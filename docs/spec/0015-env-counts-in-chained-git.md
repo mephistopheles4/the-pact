@@ -122,7 +122,8 @@ changed starting value in one function, a message and their tests.
    `@'...'@` here-string. It reads every other body, unquoted Bash
    here-documents included, since the shell expands them. A `@'` counts as an
    opener only at the end of a line, after whitespace, the line's start or
-   one of `= ( , | ;`. A body that never closes makes the scan fail. It fails
+   one of `= ( , | ;`. A literal body that never closes makes the scan fail.
+   It fails
    on either of these:
    - **A git config variable named other than as a plain read.** The names
      are the guard's `GUARDED_ENV_NAMES`, any name starting `GIT_CONFIG`,
@@ -140,7 +141,9 @@ changed starting value in one function, a message and their tests.
        preceded by `++` or `--`, is a write.
        So is any `env:` path not written as `$env:`, whatever name follows,
        as in `Remove-Item Env:NAME`.
-   - **A config override:** `-c`, quoted or not, followed by a key that
+   - **A config override:** `-c`, quoted or not, in an array or not, with
+     its key on the next line after a `\` or backtick or not, followed by a
+     key that
      `GIT_CONFIG_OVERRIDE_KEY_RE` matches, or `--config-env`, anywhere in the
      text. That covers a `-c` the per-segment check doesn't reach, such as one
      in a function body, when the call also holds a guarded git write.
@@ -319,8 +322,10 @@ where the counts show a need.
     scan. The fix, if the counts ever show a need, is to skip a body only
     where that shell's own tokenizer found one.
   - A PowerShell write spelled with a backtick line break or an inline
-    `<# #>` comment before the `=`, placed after the git write in a block
-    that runs again.
+    `<# #>` comment before the operator, `,` or `in`, or between a `++` or
+    `--` and the name, placed after the git write in a block that runs
+    again. This one is new with the Test round 1 fixes, for the owner's
+    step-5 sign-off.
 - **Loops, traps and functions in a plain command.** Today's guard lets the
   environment count there, in the text's order, and the shell may run it in
   another. This change leaves them as they are.

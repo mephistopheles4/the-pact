@@ -1965,6 +1965,7 @@ test('C3: in a chained form, each kept disqualifier still refuses', t => {
     ['bash', 'git -c credential.helper=x commit -m x | cat'],
     ['bash', 'f() { git -c credential.helper=x "$@"; }; git commit -m x | cat'],
     ['bash', 'f() { git "-c" credential.helper=x "$@"; }; git commit -m x | cat'],
+    ['bash', 'f() { git -c \\\ncredential.helper=x "$@"; }; git commit -m x | cat'],
     ['bash', 'f() { git --config-env=credential.helper=X "$@"; }; git commit -m x | cat'],
     ['bash', 'git --config-env=credential.helper=X commit -m x | cat'],
     ['bash', 'env -i git commit -m x | cat'],
@@ -1984,7 +1985,9 @@ test('C6: a git config variable named only in a literal here-document body passe
   assert.equal(ask("git commit -F - <<'EOF' | cat\nset GIT_CONFIG_GLOBAL and HOME\nEOF"), null);
   assert.equal(ask('git commit -F - <<"EOF" | cat\nset GIT_CONFIG_GLOBAL\nEOF'), null);
   assert.equal(ask("@'\nset GIT_CONFIG_GLOBAL and HOME\n'@ | git commit -F -", 'powershell'), null);
-  // A body that never closes, or a line that only ends in @', skips nothing.
+  // An unquoted << that never closes hides nothing.
+  assert.equal(ask("git commit -m 'fix cout<<x' | cat"), null);
+  // A literal body that never closes, or a line that only ends in @', skips nothing.
   for (const command of ["git commit -F - <<'EOF' | cat\nno end", "git log -1 | grep -c '@'\nf() { local GIT_CONFIG_GLOBAL=x; git push; }; f"]) {
     assert.equal(guard.chainedEnvScanOk(command), false, command);
     assert.ok(refused(ask(command)), command);

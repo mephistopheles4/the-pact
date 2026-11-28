@@ -2965,15 +2965,16 @@ const CHAIN_BASH_NAME_RE = new RegExp(String.raw`(?<!\w)${CHAIN_SCAN_NAME}(?!\w)
 const CHAIN_PS_ENV_RE = /(?<!\w)env:/gi;
 const CHAIN_PS_NAME_RE = new RegExp(String.raw`${CHAIN_SCAN_NAME}(?!\w)`, 'iy');
 const CHAIN_ASSIGN_AFTER_RE = /\s*(?:=(?!=)|[+\-*/%]=|\?\?=|,|\+\+|--)/y;
-const CHAIN_OVERRIDE_RE = /(?:^|[\s'"])-c['"]?\s*['"]?([^\s'"=]+)/g;
+const CHAIN_OVERRIDE_RE = /(?:^|[\s'"(,=])-c['"]?(?:\s|[\\`](?=\r?\n))*['"]?,?['"]?([^\s'"=,\\`]+)/g;
 const CHAIN_PS_HERESTRING_OPEN_RE = /(?:^|[\s=(,|;])@'\s*$/;
 const CHAIN_PS_IN_RE = /\s+in\b/iy;
 const CHAIN_HEREDOC_RE = /(?<!<)<<-?\s*(?:'([^'\n]*)'|"([^"\n]*)"|\\(\w+)|(\w+))/g;
 
 // Drop the bodies of literal here-documents, a Bash one with a quoted
 // delimiter and a PowerShell @'...'@, line by line. Other bodies stay, since
-// the shell expands them. A body that never closes throws, so the scan fails
-// rather than skip the rest of the command.
+// the shell expands them. A literal body that never closes throws, so the
+// scan fails rather than skip the rest of the command; an unquoted one hides
+// nothing, since its lines stay.
 function stripLiteralBodies(text) {
   const out = [];
   const pending = [];
@@ -2997,7 +2998,7 @@ function stripLiteralBodies(text) {
     }
     if (head === pending.length && CHAIN_PS_HERESTRING_OPEN_RE.test(line)) psLiteral = true;
   }
-  if (psLiteral || head < pending.length) throw new Error('unclosed literal body');
+  if (psLiteral || pending.slice(head).some(p => p.literal)) throw new Error('unclosed literal body');
   return out.join('\n');
 }
 
