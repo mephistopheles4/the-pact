@@ -561,7 +561,8 @@ write_config 'CLAUDE.md' <<'__CLAUDE_CONFIG_EOF__'
 ## The moves
 
 The moves are my practices, with or without AI. They keep my judgment above
-the tools and agents.
+the tools and agents. An agent working with me uses its own judgment in them,
+and helps me keep mine.
 
 - **Sense the work.**
   What kind of work is it, how big, how risky, and do we know enough to plan
@@ -1717,7 +1718,7 @@ check_hash() {
     echo "HASH MISMATCH: $(config_shown "$rel")"; HASH_FAILED=$((HASH_FAILED + 1))
   fi
 }
-check_hash 9c06a5bd911d1166170b69da7b60bd5f05abbe3aabb7d3d7a4fddb99b9e51a67 'CLAUDE.md'
+check_hash 5e8a73fe9a0b09d84aba19501fada5cf9533660660c13712632906f74de73dec 'CLAUDE.md'
 check_hash 1f7770bd20b3549cb5984141558a0d5464ab86a2f78960ca17995640f72ecff4 'agents/adversarial-lens.md'
 check_hash c14e9256066190071ced96b44ef2fd061f185889bfe1276cd9687856df77ecd5 'agents/behaviour-lens.md'
 check_hash 22ce9eb1439eec6b43166dcdf867fb92569745bb845f9a530188baa775b36304 'agents/conventions-lens.md'
@@ -1759,7 +1760,7 @@ fi
 # The marker names this exact script. It prints only when every file was
 # written, every hash matched and the pinned Node is on the PATH.
 if [ "$CONFIG_WRITTEN" -eq "$EXPECTED_WRITES" ] && [ "$HASH_FAILED" -eq 0 ] && [ -z "${NODE_FAILED:-}" ]; then
-  echo "pact cloud copy d4b0658a811f"
+  echo "pact cloud copy f4b3869c3abb"
 else
   echo "pact cloud copy INCOMPLETE ($CONFIG_WRITTEN of $EXPECTED_WRITES written, $HASH_FAILED hash mismatches${NODE_FAILED:+, node: $NODE_FAILED})"
 fi

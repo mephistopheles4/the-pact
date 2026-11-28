@@ -2,7 +2,7 @@
 
 Sense the work and Think before doing speak for the owner and the agent together. When the work looks risky, or a request looks misread, either one says so in one line before it starts, with what it would do instead. Rules, numbers and latest words serve the intent and none of them outranks it, a risky route is mitigated within the qualities and cost limits, and a correction is something to weigh, not a cue to swing the other way.
 
-This amends [ADR 0060](0060-the-moves-are-the-owners-practices-and-the-pact-leans-on-judgment.md): the moves are still the owner's practices, as their intro says, and the first two now also say what both sides do. It amends [ADR 0133](0133-the-rules-file-keeps-only-what-the-owner-kept.md) in one reason: that ADR kept Nudge once out of the moves because the moves are the owner's practices and a nudge is what the agent does, and two moves now say what the agent does. The intro, the other two moves and Nudge once keep their text ([ADR 0116](0116-nudge-once-stays-as-it-is.md)).
+This amends [ADR 0060](0060-the-moves-are-the-owners-practices-and-the-pact-leans-on-judgment.md): the moves are still the owner's practices, as their intro says, and the first two now also say what both sides do. It amends [ADR 0133](0133-the-rules-file-keeps-only-what-the-owner-kept.md) in one reason: that ADR kept Nudge once out of the moves because the moves are the owner's practices and a nudge is what the agent does, and two moves now say what the agent does. The intro gains one sentence, so it agrees with the two moves: "An agent working with me uses its own judgment in them, and helps me keep mine." The other two moves and Nudge once keep their text ([ADR 0116](0116-nudge-once-stays-as-it-is.md)).
 
 ## Why
 

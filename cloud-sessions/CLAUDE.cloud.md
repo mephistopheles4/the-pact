@@ -3,7 +3,8 @@
 ## The moves
 
 The moves are my practices, with or without AI. They keep my judgment above
-the tools and agents.
+the tools and agents. An agent working with me uses its own judgment in them,
+and helps me keep mine.
 
 - **Sense the work.**
   What kind of work is it, how big, how risky, and do we know enough to plan
