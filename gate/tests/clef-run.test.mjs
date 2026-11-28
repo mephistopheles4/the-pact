@@ -1327,7 +1327,8 @@ test('serve on the keeper line: a supervisor killed outright leaves no server be
   // The server is busy writing to the keeper's pipes, which break when the supervisor dies (spec 0003 C-M6).
   const f = fixture(t, { writeLoop: true });
   f.stoppers.push(() => stopFixture(f));
-  assert.equal((await ensure(f, { wait: 20, supervisorCommand: wrapperFor(f, ", line: 'keeper'") })).out.state, 'ready');
+  const { out, code } = await ensure(f, { wait: 20, supervisorCommand: wrapperFor(f, ", line: 'keeper'") });
+  assert.equal(out.state, 'ready', `keeper startup state ${out.state}, exit ${code}, reason ${out.reason ?? 'none'}`);
   const run = JSON.parse(readFileSync(f.run.run, 'utf8'));
   assert.ok(alive(run.serverPid));
   process.kill(run.pid, 'SIGKILL');
