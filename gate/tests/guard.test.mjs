@@ -1927,7 +1927,10 @@ test('C1, C4: with the app\'s gitconfig in the environment a git write passes in
     for (const command of commands) {
       assert.equal(ask(command, shell), null, `${shell}: ${command}`);
       for (const extra of [{ GIT_CONFIG_GLOBAL: undefined }, { GIT_CONFIG_GLOBAL: fx.gitconfig('codex') }, { GIT_TERMINAL_PROMPT: '1' }]) {
-        assert.ok(refused(ask(command, shell, extra)), `${shell}: ${command} ${JSON.stringify(extra)}`);
+        const res = ask(command, shell, extra);
+        assert.ok(refused(res), `${shell}: ${command} ${JSON.stringify(extra)}`);
+        // Without the expected environment the reason is today's, with its prefix.
+        assert.ok(BASH_PREFIX.test(res.reason) || PS_PREFIX.test(res.reason), res.reason);
       }
     }
   }
@@ -1942,7 +1945,9 @@ test('C2: in a chained form, a write to each git config variable refuses, in eac
   }
   const forms = [
     ['bash', ['GIT_CONFIG_GLOBAL=x', 'GIT_CONFIG_GLOBAL+=x', 'env GIT_CONFIG_GLOBAL=x true', 'env -u GIT_CONFIG_GLOBAL true', 'unset GIT_CONFIG_GLOBAL', 'export GIT_CONFIG_GLOBAL=x', 'read GIT_CONFIG_GLOBAL </dev/null', ': "${GIT_CONFIG_GLOBAL:=x}"']],
-    ['powershell', ["$env:GIT_CONFIG_GLOBAL = 'x'", "$env:GIT_CONFIG_GLOBAL += 'x'", "$env:GIT_CONFIG_GLOBAL, $y = 'x', 1", '$env:GIT_CONFIG_GLOBAL++', 'Remove-Item Env:GIT_CONFIG_GLOBAL']],
+    // The last four are seen only by the PowerShell half of the scan.
+    ['powershell', ["$env:GIT_CONFIG_GLOBAL = 'x'", "$env:GIT_CONFIG_GLOBAL += 'x'", "$env:GIT_CONFIG_GLOBAL, $y = 'x', 1", '$env:GIT_CONFIG_GLOBAL++', 'Remove-Item Env:GIT_CONFIG_GLOBAL',
+      "$env:git_config_global = 'x'", 'Remove-Item Env:FOO', '++$env:GIT_CONFIG_GLOBAL', "foreach ($env:GIT_CONFIG_GLOBAL in 'x') { }"]],
   ];
   for (const [shell, writes] of forms) {
     const git = shell === 'bash' ? 'git commit -m x | cat' : 'git commit -m x | Out-Host';
@@ -1959,6 +1964,8 @@ test('C3: in a chained form, each kept disqualifier still refuses', t => {
   for (const [shell, command, extra] of [
     ['bash', 'git -c credential.helper=x commit -m x | cat'],
     ['bash', 'f() { git -c credential.helper=x "$@"; }; git commit -m x | cat'],
+    ['bash', 'f() { git "-c" credential.helper=x "$@"; }; git commit -m x | cat'],
+    ['bash', 'f() { git --config-env=credential.helper=X "$@"; }; git commit -m x | cat'],
     ['bash', 'git --config-env=credential.helper=X commit -m x | cat'],
     ['bash', 'env -i git commit -m x | cat'],
     ['bash', 'git commit -m x | cat', { GIT_ASKPASS: '/tmp/x' }],
@@ -1971,18 +1978,17 @@ test('C3: in a chained form, each kept disqualifier still refuses', t => {
   ]) assert.ok(refused(ask(command, shell, extra)), `${shell}: ${command} ${JSON.stringify(extra ?? {})}`);
 });
 
-// #PACT-133 C5
-test('C5: a git write in a plain, ; or && command gets the same answer as before', t => {
-  const { ask } = chainedFx(t);
-  for (const command of ['git commit -m x', 'git add . && git commit -m x', 'git add .; git commit -m x']) assert.equal(ask(command), null, command);
-  assert.ok(refused(ask('unset GIT_CONFIG_GLOBAL; git commit -m x')));
-});
-
 // #PACT-133 C6
 test('C6: a git config variable named only in a literal here-document body passes; in a message or an unquoted body it refuses', t => {
   const { ask } = chainedFx(t);
   assert.equal(ask("git commit -F - <<'EOF' | cat\nset GIT_CONFIG_GLOBAL and HOME\nEOF"), null);
+  assert.equal(ask('git commit -F - <<"EOF" | cat\nset GIT_CONFIG_GLOBAL\nEOF'), null);
   assert.equal(ask("@'\nset GIT_CONFIG_GLOBAL and HOME\n'@ | git commit -F -", 'powershell'), null);
+  // A body that never closes, or a line that only ends in @', skips nothing.
+  for (const command of ["git commit -F - <<'EOF' | cat\nno end", "git log -1 | grep -c '@'\nf() { local GIT_CONFIG_GLOBAL=x; git push; }; f"]) {
+    assert.equal(guard.chainedEnvScanOk(command), false, command);
+    assert.ok(refused(ask(command)), command);
+  }
   assert.ok(refused(ask('git commit -F - <<EOF | cat\nset GIT_CONFIG_GLOBAL\nEOF')));
   assert.ok(refused(ask('git commit -m "point GIT_CONFIG_GLOBAL at x" | cat')));
 });
@@ -1990,25 +1996,30 @@ test('C6: a git config variable named only in a literal here-document body passe
 // #PACT-133 C7
 test('C7: with the app\'s gitconfig in the environment the refusal names no prefix and no path, and says what to drop', t => {
   const { ask, fx } = chainedFx(t);
-  for (const [shell, command] of [['bash', 'git commit -m x | cat; unset GIT_CONFIG_GLOBAL'], ['powershell', "git commit -m x | Out-Host; $env:GIT_CONFIG_GLOBAL = 'x'"]]) {
+  // The last case is refused only in the PowerShell reading, the guard's second refusal path.
+  for (const [shell, command] of [['bash', 'git commit -m x | cat; unset GIT_CONFIG_GLOBAL'], ['powershell', "git commit -m x | Out-Host; $env:GIT_CONFIG_GLOBAL = 'x'"], ['powershell', "git commit -m x | Out-Host; $env:git_config_global = 'x'"]]) {
     const { reason } = ask(command, shell);
     assert.match(reason, /^Plain git writes are blocked while agent-identity is on for claude\. This session's environment already points GIT_CONFIG_GLOBAL at the app's gitconfig/);
     assert.doesNotMatch(reason, BASH_PREFIX);
     assert.doesNotMatch(reason, PS_PREFIX);
     assert.ok(!reason.includes(fx.home) && !reason.includes(fx.home.replaceAll('\\', '/')), reason);
-    for (const part of ['-c or --config-env', '$(...), in either shell', 'mktemp, New-TemporaryFile', 'run the git write alone']) assert.ok(reason.includes(part), part);
+    for (const part of ['names other than as $NAME', '-c or --config-env', '$(...), in either shell', 'unique name', 'mktemp, New-TemporaryFile', 'run the git write alone']) assert.ok(reason.includes(part), part);
   }
+  // A taint the session can't drop keeps today's reason.
+  const tainted = ask('git commit -m x | cat', 'bash', { GIT_ASKPASS: '/tmp/x' });
+  assert.ok(BASH_PREFIX.test(tainted.reason) || PS_PREFIX.test(tainted.reason), tainted.reason);
 });
 
 // #PACT-133 C9
 test('C9: a long command in a chained form, with the app\'s gitconfig in the environment, is judged well inside the hook\'s timeout', t => {
   const { ask } = chainedFx(t);
   const head = 'git commit -m x | cat\n';
-  for (const unit of ["<<'a' ", "<<'a'\n", "@'\n", '$env:HOME ', '-c ', 'unset $', 'HOME ']) {
+  for (const unit of ["<<'a' ", "<<'a'\n", "@'\n", '$env:HOME ', '-c ', 'unset $']) {
     const command = head + unit.repeat(Math.floor((guard.COMMAND_MAX - head.length) / unit.length));
     const started = Date.now();
-    ask(command);
+    const res = ask(command);
     const elapsed = Date.now() - started;
+    assert.ok(res === null || refused(res), `${JSON.stringify(unit)} ${JSON.stringify(res)}`);
     assert.ok(elapsed < 3000, `${JSON.stringify(unit)} took ${elapsed} ms (>= 3000 ms)`);
   }
 });

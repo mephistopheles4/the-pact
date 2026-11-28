@@ -380,7 +380,11 @@ secret or personal detail the scan doesn't read.
   `gh-app-<provider>.gitconfig` is a regular non-symlink file and denying or (on
   simple Antigravity `run_command` calls) rewriting `CommandLine` with
   `GIT_CONFIG_GLOBAL` + `GIT_TERMINAL_PROMPT=0` under `force_ask` when
-  `GIT_CONFIG_GLOBAL` is missing or overridden. `github.json` is read lazily
+  `GIT_CONFIG_GLOBAL` is missing or overridden. In a chained command (a pipe,
+  block, subshell, background job or backtick), the environment's
+  `GIT_CONFIG_GLOBAL` counts while a whole-text scan finds no git config
+  variable changed in plain sight and no `-c` override
+  ([spec 0015](spec/0015-env-counts-in-chained-git.md)). `github.json` is read lazily
   only on candidate `gh`/`git` calls (capped at 64 KiB, failing closed `pin` on
   symlinks or schema mismatches) and never interpolated into `reason` or
   `deny` outputs.
@@ -476,7 +480,7 @@ Each "Also accepted" line above details what the class it names covers; it is no
 - **The pact gets loosened.** A steered session can leave a foothold that later sessions or installs load, or install a commit unprompted, and a configuration, a project's lists or a builder file can rewrite the security defaults or add agents.
 - **Review rests on rules.** No test runs a lens, the gate's tests are ordinary code, and work that publishes or handles credentials can run below the thorough tier.
 - **Posts are public.** Reports, step logs, fix work for a reported hole and a session's own posts stay public, except on the owner's private issue tracker (`docs/agents/issue-tracker.md`), and can carry a secret, a personal detail, a revealing path, hidden characters, or a secret or hidden character in a page-only form the poster's copies don't read.
-- **Who counts as you.** Every session posts as the owner, or as a pinned agent app and can still write as the owner by the routes above; an app's key holder counts as the owner for code, and a session holding the owner's git or `gh` credentials can make a stable tag (S2 item 75). A lead can move work through its sessions, the record doesn't show who made a call, the poster's edit checks catch accidents only, and the author checker trusts a clone's `origin` by its path.
+- **Who counts as you.** Every session posts as the owner, or as a pinned agent app and can still write as the owner by the routes above; an app's key holder counts as the owner for code, and a session holding the owner's git or `gh` credentials can make a stable tag (S2 item 75). A lead can move work through its sessions, the record doesn't show who made a call, the poster's edit checks catch accidents only, and the author checker trusts a clone's `origin` by its path. In a chained command the identity guard trusts the environment's gitconfig when nothing in plain sight changes git's config, so a write hidden from its scan, or a shell whose environment differs from the hook's, can go out as the owner (spec 0015 S5).
 
 ```mermaid
 quadrantChart

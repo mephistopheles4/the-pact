@@ -2965,12 +2965,15 @@ const CHAIN_BASH_NAME_RE = new RegExp(String.raw`(?<!\w)${CHAIN_SCAN_NAME}(?!\w)
 const CHAIN_PS_ENV_RE = /(?<!\w)env:/gi;
 const CHAIN_PS_NAME_RE = new RegExp(String.raw`${CHAIN_SCAN_NAME}(?!\w)`, 'iy');
 const CHAIN_ASSIGN_AFTER_RE = /\s*(?:=(?!=)|[+\-*/%]=|\?\?=|,|\+\+|--)/y;
-const CHAIN_OVERRIDE_RE = /(?:^|\s)-c\s*['"]?([^\s'"=]+)/g;
+const CHAIN_OVERRIDE_RE = /(?:^|[\s'"])-c['"]?\s*['"]?([^\s'"=]+)/g;
+const CHAIN_PS_HERESTRING_OPEN_RE = /(?:^|[\s=(,|;])@'\s*$/;
+const CHAIN_PS_IN_RE = /\s+in\b/iy;
 const CHAIN_HEREDOC_RE = /(?<!<)<<-?\s*(?:'([^'\n]*)'|"([^"\n]*)"|\\(\w+)|(\w+))/g;
 
 // Drop the bodies of literal here-documents, a Bash one with a quoted
 // delimiter and a PowerShell @'...'@, line by line. Other bodies stay, since
-// the shell expands them.
+// the shell expands them. A body that never closes throws, so the scan fails
+// rather than skip the rest of the command.
 function stripLiteralBodies(text) {
   const out = [];
   const pending = [];
@@ -2992,8 +2995,9 @@ function stripLiteralBodies(text) {
       const quoted = m[1] ?? m[2] ?? m[3];
       pending.push({ delim: quoted ?? m[4], literal: quoted !== undefined });
     }
-    if (head === pending.length && line.trimEnd().endsWith("@'")) psLiteral = true;
+    if (head === pending.length && CHAIN_PS_HERESTRING_OPEN_RE.test(line)) psLiteral = true;
   }
+  if (psLiteral || head < pending.length) throw new Error('unclosed literal body');
   return out.join('\n');
 }
 
@@ -3019,6 +3023,8 @@ function chainPsWrite(text) {
     if (!w) continue;
     CHAIN_ASSIGN_AFTER_RE.lastIndex = i + 4 + w[0].length;
     if (CHAIN_ASSIGN_AFTER_RE.test(text)) return true;
+    CHAIN_PS_IN_RE.lastIndex = i + 4 + w[0].length;
+    if (CHAIN_PS_IN_RE.test(text)) return true;
     let k = i - 2;
     while (k >= 0 && /\s/.test(text[k])) k--;
     if (k >= 1 && (text.slice(k - 1, k + 1) === '++' || text.slice(k - 1, k + 1) === '--')) return true;
@@ -4293,7 +4299,9 @@ export function answerCall({ command, provider, cwd, canOverwrite = false, env =
   const envHolds = Boolean(
     expectedGitconfig && envConfig &&
     normComparePath(envConfig, isWinEnv) === normComparePath(expectedGitconfig, isWinEnv) &&
-    (envPrompt === undefined || envPrompt === '0'),
+    (envPrompt === undefined || envPrompt === '0') &&
+    // A taint the session can't drop keeps today's reason.
+    ['GIT_ASKPASS', 'SSH_ASKPASS', 'GIT_CONFIG_SYSTEM', 'GIT_CONFIG_COUNT', 'GIT_CONFIG_PARAMETERS'].every(n => !getEnvVar(env, n, isWinEnv)),
   );
   const bashStates = analyzeMode(bashMode, true, analyzeOpts);
   const psStates = analyzeMode(psMode, false, analyzeOpts);

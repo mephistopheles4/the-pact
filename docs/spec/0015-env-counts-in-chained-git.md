@@ -120,8 +120,10 @@ changed starting value in one function, a message and their tests.
    only the bodies of literal here-documents: a Bash here-document whose
    delimiter is quoted (`<<'EOF'`, `<<"EOF"`, `<<\EOF`) and a PowerShell
    `@'...'@` here-string. It reads every other body, unquoted Bash
-   here-documents included, since the shell expands them. It fails on either
-   of these:
+   here-documents included, since the shell expands them. A `@'` counts as an
+   opener only at the end of a line, after whitespace, the line's start or
+   one of `= ( , | ;`. A body that never closes makes the scan fail. It fails
+   on either of these:
    - **A git config variable named other than as a plain read.** The names
      are the guard's `GUARDED_ENV_NAMES`, any name starting `GIT_CONFIG`,
      `GIT_AUTHOR_` or `GIT_COMMITTER_`, and `HOMEDRIVE`, `HOMEPATH`,
@@ -134,10 +136,11 @@ changed starting value in one function, a message and their tests.
        `export`, `env NAME=`, `read NAME`, `${NAME:=...}`, or a name in a
        commit message.
      - PowerShell syntax, any case: `$env:NAME` followed by an assignment
-       operator, `,`, `++` or `--`, or preceded by `++` or `--`, is a write.
+       operator, `,`, `++`, `--` or `in` (a `foreach` loop variable), or
+       preceded by `++` or `--`, is a write.
        So is any `env:` path not written as `$env:`, whatever name follows,
        as in `Remove-Item Env:NAME`.
-   - **A config override:** `-c` followed by a key that
+   - **A config override:** `-c`, quoted or not, followed by a key that
      `GIT_CONFIG_OVERRIDE_KEY_RE` matches, or `--config-env`, anywhere in the
      text. That covers a `-c` the per-segment check doesn't reach, such as one
      in a function body, when the call also holds a guarded git write.
@@ -146,7 +149,9 @@ changed starting value in one function, a message and their tests.
    once with a fixed set of patterns, so its time is linear in the command's
    length. C9 bounds it: a hook that times out lets the call through.
 2. **The refusal says the environment already counts.** When the environment
-   holds the expected gitconfig and a git write is still refused, the
+   holds the expected gitconfig, with prompts off and no `GIT_ASKPASS`,
+   `SSH_ASKPASS`, `GIT_CONFIG_SYSTEM`, `GIT_CONFIG_COUNT` or
+   `GIT_CONFIG_PARAMETERS` set, and a git write is still refused, the
    `identity-git` reason stops asking for a prefix. It keeps today's opening,
    `Plain git writes are blocked while agent-identity is on for <provider>.`,
    so a count can find both texts. It then says the session's environment
@@ -201,7 +206,8 @@ where a session or the owner has set it.
   another file, or `GIT_TERMINAL_PROMPT=1` in the environment, each chained
   form in C1 refuses as today.
 - **C5:** a command with no chained form gets the same answer as today; the
-  existing guard tests show it, `;` and `&&` chains included. Three tests in
+  existing guard tests show it, `;` and `&&` chains included, so it adds no
+  test of its own. Three tests in
   `guard.test.mjs` change, each of which asserted that a chained form refuses
   with the environment set: 0010's C5 (its two boundary cases now pass, and a
   chained unset refuses), PACT-130's C6 and the claude rows of PACT-130's
@@ -305,10 +311,16 @@ where the counts show a need.
   - A function defined in the same call (it needs `()` or `{}`), with a
     write placed after the git write in the text.
   - A spoofed literal-body opener: text the scan reads as a quoted
-    here-document or a `@'` body, which the other shell runs as code. Using
-    it takes a crafted command, the "polyglot quote trick" the threat model
-    already names. The fix, if the counts ever show a need, is to skip a body
-    only where that shell's own tokenizer found one.
+    here-document or a `@'` body, which a shell runs as code. That is an
+    opener written in the other shell's syntax, or one inside a Bash string
+    or comment (`echo "<<'E'"`), with its closing line later in the command.
+    It matters only where the run order differs from the text order, such as
+    a function called after the write. A body that never closes fails the
+    scan. The fix, if the counts ever show a need, is to skip a body only
+    where that shell's own tokenizer found one.
+  - A PowerShell write spelled with a backtick line break or an inline
+    `<# #>` comment before the `=`, placed after the git write in a block
+    that runs again.
 - **Loops, traps and functions in a plain command.** Today's guard lets the
   environment count there, in the text's order, and the shell may run it in
   another. This change leaves them as they are.
