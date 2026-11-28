@@ -33,9 +33,10 @@ if (cfg.exitAfterMs) setTimeout(() => process.exit(1), cfg.exitAfterMs);
 if (cfg.ignoreTerm) process.on('SIGTERM', () => {});
 // A server busy on the keeper's pipes: a broken pipe is an error event, which this one ignores, so only a signal ends it.
 if (cfg.writeLoop) { process.stdout.on('error', () => {}); setInterval(() => process.stdout.write('loading\\n'), 5); }
-createServer((req, res) => {
+createServer(async (req, res) => {
   // /props as b12211 answers it: the ready check comes before the key check (spec 0003 M6).
   if (req.url === '/props') {
+    if (cfg.propsDelayMs) await new Promise(resolve => setTimeout(resolve, cfg.propsDelayMs));
     const how = req.headers.authorization === undefined ? 'none' : req.headers.authorization === 'Bearer ' + key ? 'right' : 'wrong';
     if (cfg.propsLog) appendFileSync(cfg.propsLog, how + '\\n');
     if (cfg.anyBearer) { res.writeHead(200); return res.end('{}'); }
@@ -1326,7 +1327,8 @@ test('serve on the keeper line: a supervisor killed outright leaves no server be
   // The server is busy writing to the keeper's pipes, which break when the supervisor dies (spec 0003 C-M6).
   const f = fixture(t, { writeLoop: true });
   f.stoppers.push(() => stopFixture(f));
-  assert.equal((await ensure(f, { wait: 20, supervisorCommand: wrapperFor(f, ", line: 'keeper'") })).out.state, 'ready');
+  const { out, code } = await ensure(f, { wait: 20, supervisorCommand: wrapperFor(f, ", line: 'keeper'") });
+  assert.equal(out.state, 'ready', `keeper startup state ${out.state}, exit ${code}, reason ${out.reason ?? 'none'}`);
   const run = JSON.parse(readFileSync(f.run.run, 'utf8'));
   assert.ok(alive(run.serverPid));
   process.kill(run.pid, 'SIGKILL');
@@ -1461,7 +1463,13 @@ async function orphan(t, f, cfgExtra = {}, { started = new Date().toISOString(),
   f.setCfg({ propsLog: join(f.root, 'props.txt'), ...cfgExtra });
   const child = spawn(process.execPath, [f.stub, f.cfg, '--port', String(port), '--api-key-file', f.run.key], { stdio: 'ignore' });
   t.after(() => child.kill('SIGKILL'));
-  for (let i = 0; i < 100 && (await clef.probeProps({ port, timeoutMs: 200 })) === 'refused'; i++) await sleep(50);
+  // Retry only connection refusals. A timed-out probe can still write to the log.
+  let status = 'refused';
+  for (let i = 0; i < 100 && status === 'refused'; i++) {
+    status = await clef.probeProps({ port, timeoutMs: 2000 });
+    if (status === 'refused') await sleep(50);
+  }
+  assert.equal(typeof status, 'number', `orphan startup probe returned ${status} instead of an HTTP status`);
   clefRm(join(f.root, 'props.txt'), { force: true });
   writeFileSync(f.run.server, JSON.stringify({ run: 'old', pid: pid ?? child.pid, port, started }));
   return { child, port, key, props: () => (existsSync(join(f.root, 'props.txt')) ? readFileSync(join(f.root, 'props.txt'), 'utf8').split('\n').filter(Boolean) : []) };
@@ -1484,7 +1492,7 @@ test('serve on the keeper line: run.server names the server, is mode 0600, and g
 
 test('sweep: an orphan is ended only after it refuses no key and a wrong key and takes the run\'s key', async t => {
   const f = fixture(t);
-  const o = await orphan(t, f);
+  const o = await orphan(t, f, { propsDelayMs: 300 });
   const r = await clef.sweepServer({ dir: f.dir, boundMs: 5000 });
   assert.equal(r.result, 'ended');
   assert.deepEqual(o.props(), ['none', 'wrong', 'right']);
