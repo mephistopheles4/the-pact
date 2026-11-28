@@ -2952,6 +2952,95 @@ const GUARDED_ENV_NAMES = new Set([
   'GIT_CONFIG_COUNT', 'GIT_CONFIG_PARAMETERS', 'GIT_ASKPASS', 'SSH_ASKPASS',
 ]);
 
+// Spec 0015 S1.1: the whole-text scan that lets the environment's expected
+// GIT_CONFIG_GLOBAL count in a chained command. The guard's parse tracks writes
+// in text order, which a pipe, block, subshell or background job doesn't keep,
+// so this reads the whole text instead: any mention of a git config variable
+// other than a plain read, or a -c override, fails it. Each step is one pass
+// over the text, so its time is linear in the command's length.
+const CHAIN_SCAN_NAMES = [...GUARDED_ENV_NAMES, 'HOMEDRIVE', 'HOMEPATH', 'GIT_EXEC_PATH', 'GIT_SSH', 'GIT_SSH_COMMAND', 'XDG_CONFIG_HOME']
+  .sort((a, b) => b.length - a.length).join('|');
+const CHAIN_SCAN_NAME = String.raw`(?:${CHAIN_SCAN_NAMES}|GIT_CONFIG\w*|GIT_AUTHOR_\w+|GIT_COMMITTER_\w+)`;
+const CHAIN_BASH_NAME_RE = new RegExp(String.raw`(?<!\w)${CHAIN_SCAN_NAME}(?!\w)`, 'g');
+const CHAIN_PS_ENV_RE = /(?<!\w)env:/gi;
+const CHAIN_PS_NAME_RE = new RegExp(String.raw`${CHAIN_SCAN_NAME}(?!\w)`, 'iy');
+const CHAIN_ASSIGN_AFTER_RE = /\s*(?:=(?!=)|[+\-*/%]=|\?\?=|,|\+\+|--)/y;
+const CHAIN_OVERRIDE_RE = /(?:^|\s)-c\s*['"]?([^\s'"=]+)/g;
+const CHAIN_HEREDOC_RE = /(?<!<)<<-?\s*(?:'([^'\n]*)'|"([^"\n]*)"|\\(\w+)|(\w+))/g;
+
+// Drop the bodies of literal here-documents, a Bash one with a quoted
+// delimiter and a PowerShell @'...'@, line by line. Other bodies stay, since
+// the shell expands them.
+function stripLiteralBodies(text) {
+  const out = [];
+  const pending = [];
+  let head = 0;
+  let psLiteral = false;
+  for (const line of text.split(/\r?\n/)) {
+    if (psLiteral) {
+      if (line.startsWith("'@")) { psLiteral = false; out.push(line.slice(2)); }
+      continue;
+    }
+    if (head < pending.length) {
+      const { delim, literal } = pending[head];
+      if (line.trim() === delim) { head++; out.push(''); continue; }
+      if (!literal) out.push(line);
+      continue;
+    }
+    out.push(line);
+    for (const m of line.matchAll(CHAIN_HEREDOC_RE)) {
+      const quoted = m[1] ?? m[2] ?? m[3];
+      pending.push({ delim: quoted ?? m[4], literal: quoted !== undefined });
+    }
+    if (head === pending.length && line.trimEnd().endsWith("@'")) psLiteral = true;
+  }
+  return out.join('\n');
+}
+
+function chainBashWrite(text) {
+  for (const m of text.matchAll(CHAIN_BASH_NAME_RE)) {
+    const i = m.index;
+    const j = i + m[0].length;
+    const before = text.slice(Math.max(0, i - 5), i);
+    if (before.endsWith('${') && text[j] === '}') continue;
+    CHAIN_ASSIGN_AFTER_RE.lastIndex = j;
+    if ((before.endsWith('$') || /\$env:$/i.test(before)) && !CHAIN_ASSIGN_AFTER_RE.test(text)) continue;
+    return true;
+  }
+  return false;
+}
+
+function chainPsWrite(text) {
+  for (const m of text.matchAll(CHAIN_PS_ENV_RE)) {
+    const i = m.index;
+    if (text[i - 1] !== '$') return true;
+    CHAIN_PS_NAME_RE.lastIndex = i + 4;
+    const w = CHAIN_PS_NAME_RE.exec(text);
+    if (!w) continue;
+    CHAIN_ASSIGN_AFTER_RE.lastIndex = i + 4 + w[0].length;
+    if (CHAIN_ASSIGN_AFTER_RE.test(text)) return true;
+    let k = i - 2;
+    while (k >= 0 && /\s/.test(text[k])) k--;
+    if (k >= 1 && (text.slice(k - 1, k + 1) === '++' || text.slice(k - 1, k + 1) === '--')) return true;
+  }
+  return false;
+}
+
+function chainOverride(text) {
+  if (text.includes('--config-env')) return true;
+  for (const m of text.matchAll(CHAIN_OVERRIDE_RE)) if (GIT_CONFIG_OVERRIDE_KEY_RE.test(m[1])) return true;
+  return false;
+}
+
+export function chainedEnvScanOk(command) {
+  try {
+    const text = stripLiteralBodies(String(command));
+    return !chainBashWrite(text) && !chainPsWrite(text) && !chainOverride(text);
+  } catch {
+    return false;
+  }
+}
+
 function findLastUnquotedPsEqInTok(rawTok) {
   let inSq = false;
   let inDq = false;
@@ -3120,7 +3209,7 @@ function collectSegmentPsEnvAssigns(tokens, rawTokens) {
  * Analyze a single shell mode linearly, computing per-segment state for
  * `GIT_CONFIG_GLOBAL`, `GH_REPO`, `GIT_DIR` / `GIT_CONFIG*`, askpass/system overrides, and `cd`/`env -S`.
  */
-function analyzeMode(modeInfo, bash, { env, platform, expectedGitconfig, homeDir }) {
+function analyzeMode(modeInfo, bash, { env, platform, expectedGitconfig, homeDir, chainScanOk = () => false }) {
   const isWin = platform === 'win32';
   const envHome = getEnvVar(env, 'HOME', isWin);
   const envUserProfile = getEnvVar(env, 'USERPROFILE', isWin);
@@ -3156,7 +3245,10 @@ function analyzeMode(modeInfo, bash, { env, platform, expectedGitconfig, homeDir
   let lastGitConfigAssignSegIdx = -1;
   let lastGhRepoAssignSegIdx = -1;
   let gitConfigDisqualified = globalModeDisqualified || (envGitTerminalPrompt !== undefined && envGitTerminalPrompt !== '0');
-  let envGitConfigOk = envVarAllowed && Boolean(expectedGitconfig && envGitConfigGlobal && normComparePath(envGitConfigGlobal, isWin) === normComparePath(expectedGitconfig, isWin));
+  // Spec 0015: in a chained form the environment also counts, when the
+  // whole-text scan finds no write to a git config variable and no -c override.
+  const envChainedOk = !globalModeDisqualified && (modeInfo.hasEnclosingOrPipeOrBg || modeInfo.hasBashSubst) && chainScanOk();
+  let envGitConfigOk = (envVarAllowed || envChainedOk) && Boolean(expectedGitconfig && envGitConfigGlobal && normComparePath(envGitConfigGlobal, isWin) === normComparePath(expectedGitconfig, isWin));
 
   let curGhRepo = envGhRepo ?? '';
   let ghRepoTainted = globalModeDisqualified || (!envVarAllowed && Boolean(envGhRepo));
@@ -3968,7 +4060,12 @@ function buildGitconfigReason(provider) {
 // that runs the command sets it. A path the check would refuse as a literal
 // keeps the variable form. An unknown shell (Antigravity's send_input) gets
 // the Bash form, the only one the check accepts there.
-function buildGitDenyReason(provider, platform, shell, gitconfig) {
+function buildGitDenyReason(provider, platform, shell, gitconfig, envHolds = false) {
+  // Spec 0015 S1.2: the environment already holds the app's gitconfig, so a
+  // prefix adds nothing; say what stops it counting. Fixed text, no path.
+  if (envHolds) {
+    return `Plain git writes are blocked while agent-identity is on for ${provider}. This session's environment already points GIT_CONFIG_GLOBAL at the app's gitconfig, and it counts unless the command changes git's config. Run the command again with no prefix, after dropping: any git config variable it sets, unsets or names other than as $NAME or $env:NAME (as in a commit message); any git -c or --config-env; and any $(...), in either shell, quoted or not. For a commit message, write it to a new file with a unique name in the system's temp folder (mktemp, New-TemporaryFile) and pass -F <file>. If you can't tell what is refused, run the git write alone, in a call of its own.`;
+  }
   const literal = typeof gitconfig === 'string' && !/[$`\p{Cc}]/u.test(gitconfig) && !gitconfig.startsWith('~');
   if (platform === 'win32' && shell !== 'bash' && shell !== 'unknown') {
     if (literal && !WIN_PATH_BAD.test(gitconfig)) {
@@ -4187,7 +4284,17 @@ export function answerCall({ command, provider, cwd, canOverwrite = false, env =
   const expectedGitconfig = expectedGitconfigGuess;
   const scopeCache = new Map();
 
-  const analyzeOpts = { env, platform, expectedGitconfig, homeDir };
+  let chainScanResult;
+  const chainScanOk = () => (chainScanResult ??= chainedEnvScanOk(command));
+  const analyzeOpts = { env, platform, expectedGitconfig, homeDir, chainScanOk };
+  const isWinEnv = platform === 'win32';
+  const envPrompt = getEnvVar(env, 'GIT_TERMINAL_PROMPT', isWinEnv);
+  const envConfig = getEnvVar(env, 'GIT_CONFIG_GLOBAL', isWinEnv);
+  const envHolds = Boolean(
+    expectedGitconfig && envConfig &&
+    normComparePath(envConfig, isWinEnv) === normComparePath(expectedGitconfig, isWinEnv) &&
+    (envPrompt === undefined || envPrompt === '0'),
+  );
   const bashStates = analyzeMode(bashMode, true, analyzeOpts);
   const psStates = analyzeMode(psMode, false, analyzeOpts);
 
@@ -4392,7 +4499,7 @@ export function answerCall({ command, provider, cwd, canOverwrite = false, env =
   const bashGit = evalGitMode(bashStates, true, psStates.hasAnyModeGitAssign);
   if (bashGit.missingGitconfig) return { decision: 'deny', id: 'identity-gitconfig', reason: buildGitconfigReason(provider) };
   if (bashGit.hits.length > 0 && !psStates.hasAnyModeGitAssign && (bashStates.length > 1 || !canOverwrite || bashGit.hits[0].forceDeny)) {
-    return { decision: 'deny', id: 'identity-git', reason: buildGitDenyReason(provider, platform, shell, expectedGitconfig) };
+    return { decision: 'deny', id: 'identity-git', reason: buildGitDenyReason(provider, platform, shell, expectedGitconfig, envHolds) };
   }
   const psGit = evalGitMode(psStates, false, bashStates.hasAnyModeGitAssign);
   if (psGit.missingGitconfig) return { decision: 'deny', id: 'identity-gitconfig', reason: buildGitconfigReason(provider) };
@@ -4437,6 +4544,6 @@ export function answerCall({ command, provider, cwd, canOverwrite = false, env =
   return {
     decision: 'deny',
     id: 'identity-git',
-    reason: buildGitDenyReason(provider, platform, shell, expectedGitconfig),
+    reason: buildGitDenyReason(provider, platform, shell, expectedGitconfig, envHolds),
   };
 }

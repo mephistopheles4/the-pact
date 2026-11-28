@@ -475,7 +475,8 @@ evaluates one call and returns `null` or one decision object (`shell` accepts
        `while`, `until`, `select`, `do`, `done`, `case`, `esac`, `function`,
        `coproc`) anywhere in `command` disqualifies earlier top-level exports
        (and enclosing/`|`/`&`/subshell boundaries also disqualify
-       `env.GIT_CONFIG_GLOBAL`);
+       `env.GIT_CONFIG_GLOBAL`, unless the whole-text scan of
+       [0015](0015-env-counts-in-chained-git.md) S1.1 passes);
      - Any `unset`, `export`/`declare`/`typeset`/`readonly` carrying any flag
        (such as `export -n`, `declare +x`, `typeset +x`, `declare -x +x`,
        `-g`, `-p`, `-r`), or later reassignment touching `GIT_CONFIG_GLOBAL`;
@@ -584,7 +585,10 @@ evaluates one call and returns `null` or one decision object (`shell` accepts
            `GIT_TERMINAL_PROMPT=0` prefix that this check accepts whatever
            `HOME` or `USERPROFILE` hold (amended by PACT-130: a hook's
            environment can lack `HOME`, as Claude Code's does on Windows).
-           It names the expected gitconfig path as a quoted literal:
+           When the environment already holds the expected gitconfig, the
+           reason names no prefix and no path, and says what stops it
+           counting instead ([0015](0015-env-counts-in-chained-git.md) S1.2).
+           Otherwise it names the expected gitconfig path as a quoted literal:
            - **Bash form** (POSIX, `shell: 'bash'`, and `shell: 'unknown'` on
              any platform): `Put GIT_CONFIG_GLOBAL='<path>'
              GIT_TERMINAL_PROMPT=0 right before each git command (inside any

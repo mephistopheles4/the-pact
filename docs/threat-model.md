@@ -113,6 +113,12 @@ answer and hint, from any backend, Jev's included.
   simple `git` writes to `deny` requires updating the hook code if a live
   probe fails), returning `deny` on compound, wrapped, or overridden commands,
   `manage_task` (`send_input`), and `send_command_input`, and `deny` in Codex.
+  Where a session's environment already holds the app's gitconfig (Claude
+  Code's settings `env`), it counts in a chained command too, unless the
+  command writes a git config variable or passes a `-c` override in plain
+  sight ([spec 0015](spec/0015-env-counts-in-chained-git.md)). Hidden forms
+  there, such as `eval`, a nested shell or a built name, pass as they do in a
+  plain command, under Who counts as you.
   By the speed-bump boundary ([ADR 0175](adr/0175-the-machine-is-trusted-and-guards-catch-mistakes.md)),
   the guard catches ordinary command shapes and session mistakes, not
   arbitrary-code-execution antivirus or obfuscated shell polyglots (`bash -c`

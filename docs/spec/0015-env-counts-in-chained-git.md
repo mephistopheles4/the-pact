@@ -65,13 +65,14 @@ changed starting value in one function, a message and their tests.
   still refuses. Hidden forms (`eval`, a nested shell, a built name) pass,
   as they already do in a plain command. The owner took this side for now
   (S5).
-- **Trade-off: PowerShell `$(...)` and Bash `"$(...)"` stay refused.** The
-  owner's words named `$(...)`. Bash `$(...)` outside double quotes now
-  counts. The two forms above stay among the disqualifiers that today stop
-  the environment counting in every form, and those disqualifiers also decide
-  how the guard reads `HOME` and `USERPROFILE` in a prefix. Replayed without
-  them, not one more of the day's refusals passes. This is the owner's call
-  at sign-off.
+- **Trade-off: `$(...)` stays refused.** The owner's words named `$(...)`.
+  The guard reads every command as both Bash and PowerShell, and in the
+  PowerShell reading `$(...)` is a subexpression, one of the disqualifiers
+  that today stop the environment counting in every form. So a Bash `$(...)`
+  stays refused too, quoted or not; a backtick substitution passes. Those
+  disqualifiers also decide how the guard reads `HOME` and `USERPROFILE` in a
+  prefix. Replayed without them, not one more of the day's refusals passes.
+  The lead approved keeping them, flagged as the owner's call at sign-off.
 
 <!-- toc -->
 
@@ -100,16 +101,20 @@ changed starting value in one function, a message and their tests.
      `$(...)`, an expandable here-string holding `$`, `${env:...}`,
      `[Environment]::` or `[System.Environment]::`, a deep backtick, and a
      segment the guard can't split;
-   - every taint and disqualifier the guard applies today stays. That covers
-     a `GIT_DIR`, `GIT_CONFIG`, `GIT_COMMON_DIR`, `GIT_CONFIG_SYSTEM`,
+   - every taint and disqualifier the guard applies today stays, with the
+     answer it gives a plain command. A `GIT_CONFIG_SYSTEM`,
      `GIT_CONFIG_COUNT`, `GIT_CONFIG_PARAMETERS`, `GIT_ASKPASS` or
-     `SSH_ASKPASS` already in the environment, `-c` on the keys in
-     `GIT_CONFIG_OVERRIDE_KEY_RE`, `--config-env`, `--git-dir`, and an `env`
-     that clears or unsets (`env -i`, `env -`, `--ignore-environment`, `-u`,
-     `-S`);
+     `SSH_ASKPASS` already in the environment refuses; so do `-c` on the keys
+     in `GIT_CONFIG_OVERRIDE_KEY_RE`, `--config-env`, and an `env` that clears
+     or unsets (`env -i`, `env -`, `--ignore-environment`, `-u`, `-S`). A
+     `GIT_DIR`, `GIT_CONFIG` or `GIT_COMMON_DIR` in the environment, or
+     `--git-dir`, changes which repo the guard checks, not git's identity
+     config, and passes as it does in a plain command;
    - **the scan passes** (below).
 
-   A command with none of those forms is judged exactly as today.
+   A command with none of those forms is judged exactly as today. A chained
+   command that passes the scan gets the answer the same git write gets in a
+   plain command.
 
    **The scan** reads the command's raw text, comments included. It skips
    only the bodies of literal here-documents: a Bash here-document whose
@@ -151,7 +156,7 @@ changed starting value in one function, a message and their tests.
    - any git config variable it sets, unsets or names other than as `$NAME`
      or `$env:NAME` (as in a commit message);
    - any git `-c` or `--config-env`;
-   - any `"$(...)"` in double quotes or PowerShell `$(...)`. Write a commit
+   - any `$(...)`, in either shell, quoted or not. Write a commit
      message to a new file with a unique name in the system's temp folder
      (`mktemp`, `New-TemporaryFile`) and pass `-F <file>` instead.
 
@@ -178,8 +183,7 @@ where a session or the owner has set it.
 
 - **C1:** with the environment holding the expected gitconfig, a git write
   passes in each chained form. In Bash: a pipe, a background job, a subshell,
-  a `{ }` block, and a `$(...)` and backtick substitution outside double
-  quotes. In PowerShell: a pipe, a `( )` group, a `& { }` script block, an
+  a `{ }` block, and a backtick substitution. In PowerShell: a pipe, a `( )` group, a `& { }` script block, an
   `if` block and a `foreach` block. Each also passes with `cd "$HOME/x"` or
   `$env:USERPROFILE` read in it. Today's guard refuses each. One Bash pipe
   and one PowerShell pipe case also run through the installed hook
@@ -189,20 +193,20 @@ where a session or the owner has set it.
   a `$env:` assignment in PowerShell. A second table covers each write form
   S1.1 names, on `GIT_CONFIG_GLOBAL`, placed before and after the git write.
 - **C3:** in a chained form, one case per kept family refuses: `-c
-  credential.helper=...` (also behind a variable subcommand), `--config-env`,
-  `--git-dir`, `env -i`, `GIT_DIR` and `GIT_ASKPASS` already in the
-  environment, a `"$(...)"` in double quotes, a PowerShell `$(...)` and
-  `[Environment]::`.
+  credential.helper=...` (also in a function body), `--config-env`,
+  `env -i`, `GIT_ASKPASS`, `GIT_CONFIG_COUNT` and `GIT_CONFIG_SYSTEM` already
+  in the environment, a Bash `$(...)` quoted or not, a PowerShell `$(...)`
+  and `[Environment]::`.
 - **C4:** with the environment's `GIT_CONFIG_GLOBAL` missing or naming
   another file, or `GIT_TERMINAL_PROMPT=1` in the environment, each chained
   form in C1 refuses as today.
 - **C5:** a command with no chained form gets the same answer as today; the
-  existing guard tests show it, `;` and `&&` chains included. Two PACT-130
-  tests in `guard.test.mjs` change: C6 (~1887) and the claude rows of C2/C3
-  (~1839-1870). Each asserted that a chained form refuses with the
-  environment set and that the reason names the prefix. Their claude rows
-  move to C1 and C7; their codex and antigravity rows and the no-`HOME` hook
-  case stay.
+  existing guard tests show it, `;` and `&&` chains included. Three tests in
+  `guard.test.mjs` change, each of which asserted that a chained form refuses
+  with the environment set: 0010's C5 (its two boundary cases now pass, and a
+  chained unset refuses), PACT-130's C6 and the claude rows of PACT-130's
+  C2/C3. Their claude rows move to C1 and C7; their codex and antigravity
+  rows and the no-`HOME` hook case stay.
 - **C6:** a chained git write that names a git config variable only in a
   quoted-delimiter here-document body, or a PowerShell `@'...'@` body,
   passes. One that names it in a quoted commit message on the command line,

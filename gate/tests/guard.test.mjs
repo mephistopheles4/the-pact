@@ -1357,9 +1357,11 @@ test('C5: git write guard checks all subcommands, env/global opts, shell-mode is
   assert.equal(call('GIT_CONFIG_GLOBAL="$HOME/.pact/gh-app-codex.gitconfig" git commit -m x', { env: {} })?.id, 'identity-git');
   assert.equal(call('GIT_CONFIG_GLOBAL=~/.pact/gh-app-codex.gitconfig git commit -m x', { env: { HOME: '/other' } })?.id, 'identity-git');
 
-  // Enclosing / | / & / subshell boundaries disqualify env.GIT_CONFIG_GLOBAL.
-  assert.equal(call('(git commit -m x)', { env: { HOME: fx.home, GIT_CONFIG_GLOBAL: cfgPath } })?.id, 'identity-git');
-  assert.equal(call('echo x | git commit -m x', { env: { HOME: fx.home, GIT_CONFIG_GLOBAL: cfgPath } })?.id, 'identity-git');
+  // Enclosing / | / & / subshell boundaries keep env.GIT_CONFIG_GLOBAL only
+  // while spec 0015's whole-text scan passes.
+  assert.equal(call('(git commit -m x)', { env: { HOME: fx.home, GIT_CONFIG_GLOBAL: cfgPath } }), null);
+  assert.equal(call('echo x | git commit -m x', { env: { HOME: fx.home, GIT_CONFIG_GLOBAL: cfgPath } }), null);
+  assert.equal(call('(git commit -m x); unset GIT_CONFIG_GLOBAL', { env: { HOME: fx.home, GIT_CONFIG_GLOBAL: cfgPath } })?.id, 'identity-git');
   assert.equal(call('git status && git commit -m x', { env: { HOME: fx.home, GIT_CONFIG_GLOBAL: cfgPath } }), null);
 
   // Claude provider runs git override/unset guard while passing normal settings-env writes and skipping cleaner.
@@ -1835,10 +1837,11 @@ function identityHome(t, name) {
 
 // Each wrapper's shell on this platform, the writes it refuses, and how the
 // refusal's prefix goes on: right before each git command (Bash form), or at
-// the start of a call of its own, then the bare write (PowerShell form).
+// the start of a call of its own, then the bare write (PowerShell form). With
+// the expected gitconfig in the environment a chained write passes (spec 0015),
+// so the rows here have none; PACT-133's tests below cover that environment.
 const REFUSALS = [
-  { provider: 'claude', shell: 'bash', env: fx => ({ GIT_CONFIG_GLOBAL: fx.gitconfig('claude'), GIT_TERMINAL_PROMPT: '0' }), commands: ['(git commit -m x)', 'git commit -m x | cat'] },
-  ...(WIN ? [{ provider: 'claude', shell: 'powershell', env: fx => ({ GIT_CONFIG_GLOBAL: fx.gitconfig('claude'), GIT_TERMINAL_PROMPT: '0' }), commands: ['git commit -m x\nif ($LASTEXITCODE -ne 0) { Write-Host no }'] }] : []),
+  { provider: 'claude', shell: 'bash', env: () => ({}), commands: ['(git commit -m x)', 'git commit -m x | cat'] },
   { provider: 'codex', shell: WIN ? 'powershell' : 'bash', env: () => ({}), commands: ['git commit -m x', ...(WIN ? [] : ['(git commit -m x)'])] },
   { provider: 'antigravity', shell: 'unknown', env: () => ({}), commands: ['git commit -m x', '(git commit -m x)'] },
 ];
@@ -1883,23 +1886,129 @@ test('C4: a gitconfig path the guard would refuse as a literal keeps the $HOME /
   }
 });
 
-// #PACT-130 C6
-test('C6: the claude hook, run with no HOME, refuses a git write in a subshell, a pipe or a PowerShell block, and passes it with the prefix its refusal names', t => {
+// #PACT-130 C6 #PACT-133 C1
+test('C6: the claude hook, run with no HOME and the app\'s gitconfig in its environment, passes a git write in a subshell, a pipe or a PowerShell block, and refuses one that unsets it', t => {
   const at = installed(t);
   if (WIN) writeFileSync(join(at.dir, 'claude.cmd'), core.guardLauncherText('claude'));
   const { pactDir, ownerRepo } = makeWrapperPinAt(at, t);
   // Claude Code's hook environment on Windows has USERPROFILE but no HOME.
   const env = { HOME: undefined, USERPROFILE: at.home, GIT_CONFIG_GLOBAL: join(pactDir, 'gh-app-claude.gitconfig').replaceAll('\\', '/'), GIT_TERMINAL_PROMPT: '0' };
   const run = (tool_name, command) => runHook(at, 'claude', { tool_name, tool_input: { command }, cwd: ownerRepo.work }, { env });
-  const cases = [['Bash', '(git commit -m x)'], ['Bash', 'git commit -m x | cat'], ...(WIN ? [['PowerShell', 'git commit -m x\nif ($LASTEXITCODE -ne 0) { Write-Host no }']] : [])];
-  for (const [tool, command] of cases) {
-    const r = run(tool, command);
-    const reason = JSON.parse(r.stdout || '{}').hookSpecificOutput?.permissionDecisionReason ?? '';
-    assert.match(reason, /Plain git writes are blocked while agent-identity is on for claude/, JSON.stringify(r));
-    const ps = PS_PREFIX.exec(reason)?.[1];
-    const bash = BASH_PREFIX.exec(reason)?.[1];
-    assert.ok(ps ?? bash, reason);
-    const rewritten = ps ? `${ps} git commit -m x` : command.replace('git ', `${bash} git `);
-    assert.deepEqual(run(tool, rewritten), SILENT, rewritten);
+  const cases = [['Bash', '(git commit -m x)'], ['Bash', 'git commit -m x | cat'], ['PowerShell', 'git commit -m x | Out-Host'], ...(WIN ? [['PowerShell', 'git commit -m x\nif ($LASTEXITCODE -ne 0) { Write-Host no }']] : [])];
+  for (const [tool, command] of cases) assert.deepEqual(run(tool, command), SILENT, command);
+  for (const [tool, command] of [['Bash', 'git commit -m x | cat; unset GIT_CONFIG_GLOBAL'], ['PowerShell', "git commit -m x | Out-Host; $env:GIT_CONFIG_GLOBAL = 'x'"]]) {
+    const reason = JSON.parse(run(tool, command).stdout || '{}').hookSpecificOutput?.permissionDecisionReason ?? '';
+    assert.match(reason, /Plain git writes are blocked while agent-identity is on for claude/, command);
+  }
+});
+
+// ------------------------------------------------------------ PACT-133: the session's git config counts in chained commands (spec 0015)
+
+function chainedFx(t) {
+  const repo = makeGitRepo(t);
+  const fx = identityHome(t, 'home');
+  const env = { HOME: fx.home, USERPROFILE: fx.home, GIT_CONFIG_GLOBAL: fx.gitconfig('claude'), GIT_TERMINAL_PROMPT: '0' };
+  const ask = (command, shell = 'bash', extra = {}) => guard.answerCall({ command, provider: 'claude', cwd: repo.work, env: { ...env, ...extra }, tableFile: fx.tableFile, shell });
+  return { ask, fx };
+}
+const CHAINED_BASH = ['git commit -m x | cat', 'git commit -m x &', '(git commit -m x)', '{ git commit -m x; }', 'echo `git commit -m x`', 'cd "$HOME/x" && git commit -m x | cat'];
+const CHAINED_PS = ['git commit -m x | Out-Host', '(git commit -m x)', '& { git commit -m x }', 'if ($true) { git commit -m x }', 'foreach ($i in 1) { git commit -m x }', 'cd $env:USERPROFILE; git commit -m x | Out-Host'];
+const CHAIN_NAMES = [
+  'GIT_CONFIG_GLOBAL', 'GIT_TERMINAL_PROMPT', 'GH_REPO', 'HOME', 'USERPROFILE', 'GIT_DIR', 'GIT_CONFIG', 'GIT_COMMON_DIR', 'GIT_CONFIG_SYSTEM',
+  'GIT_CONFIG_COUNT', 'GIT_CONFIG_PARAMETERS', 'GIT_ASKPASS', 'SSH_ASKPASS', 'HOMEDRIVE', 'HOMEPATH', 'GIT_EXEC_PATH', 'GIT_SSH', 'GIT_SSH_COMMAND',
+  'XDG_CONFIG_HOME', 'GIT_CONFIG_KEY_0', 'GIT_AUTHOR_EMAIL', 'GIT_COMMITTER_NAME',
+];
+const refused = res => res?.decision === 'deny' && res.id === 'identity-git';
+
+// #PACT-133 C1 C4
+test('C1, C4: with the app\'s gitconfig in the environment a git write passes in each chained form; without it, or with prompts on, each refuses', t => {
+  const { ask, fx } = chainedFx(t);
+  for (const [shell, commands] of [['bash', CHAINED_BASH], ['powershell', CHAINED_PS]]) {
+    for (const command of commands) {
+      assert.equal(ask(command, shell), null, `${shell}: ${command}`);
+      for (const extra of [{ GIT_CONFIG_GLOBAL: undefined }, { GIT_CONFIG_GLOBAL: fx.gitconfig('codex') }, { GIT_TERMINAL_PROMPT: '1' }]) {
+        assert.ok(refused(ask(command, shell, extra)), `${shell}: ${command} ${JSON.stringify(extra)}`);
+      }
+    }
+  }
+});
+
+// #PACT-133 C2
+test('C2: in a chained form, a write to each git config variable refuses, in each write form, before or after the git write', t => {
+  const { ask } = chainedFx(t);
+  for (const name of CHAIN_NAMES) {
+    assert.ok(refused(ask(`git commit -m x | cat; ${name}=x`)), `bash ${name}`);
+    assert.ok(refused(ask(`git commit -m x | Out-Host; $env:${name} = 'x'`, 'powershell')), `powershell ${name}`);
+  }
+  const forms = [
+    ['bash', ['GIT_CONFIG_GLOBAL=x', 'GIT_CONFIG_GLOBAL+=x', 'env GIT_CONFIG_GLOBAL=x true', 'env -u GIT_CONFIG_GLOBAL true', 'unset GIT_CONFIG_GLOBAL', 'export GIT_CONFIG_GLOBAL=x', 'read GIT_CONFIG_GLOBAL </dev/null', ': "${GIT_CONFIG_GLOBAL:=x}"']],
+    ['powershell', ["$env:GIT_CONFIG_GLOBAL = 'x'", "$env:GIT_CONFIG_GLOBAL += 'x'", "$env:GIT_CONFIG_GLOBAL, $y = 'x', 1", '$env:GIT_CONFIG_GLOBAL++', 'Remove-Item Env:GIT_CONFIG_GLOBAL']],
+  ];
+  for (const [shell, writes] of forms) {
+    const git = shell === 'bash' ? 'git commit -m x | cat' : 'git commit -m x | Out-Host';
+    for (const w of writes) {
+      assert.ok(refused(ask(`${w}; ${git}`, shell)), `${shell} before: ${w}`);
+      assert.ok(refused(ask(`${git}; ${w}`, shell)), `${shell} after: ${w}`);
+    }
+  }
+});
+
+// #PACT-133 C3
+test('C3: in a chained form, each kept disqualifier still refuses', t => {
+  const { ask } = chainedFx(t);
+  for (const [shell, command, extra] of [
+    ['bash', 'git -c credential.helper=x commit -m x | cat'],
+    ['bash', 'f() { git -c credential.helper=x "$@"; }; git commit -m x | cat'],
+    ['bash', 'git --config-env=credential.helper=X commit -m x | cat'],
+    ['bash', 'env -i git commit -m x | cat'],
+    ['bash', 'git commit -m x | cat', { GIT_ASKPASS: '/tmp/x' }],
+    ['bash', 'git commit -m x | cat', { GIT_CONFIG_COUNT: '1' }],
+    ['bash', 'git commit -m x | cat', { GIT_CONFIG_SYSTEM: '/tmp/x' }],
+    ['bash', 'git commit -m "$(echo x)" | cat'],
+    ['bash', 'echo $(git commit -m x)'],
+    ['powershell', 'git commit -m $(echo x) | Out-Host'],
+    ['powershell', "[Environment]::SetEnvironmentVariable('X', 'y'); git commit -m x | Out-Host"],
+  ]) assert.ok(refused(ask(command, shell, extra)), `${shell}: ${command} ${JSON.stringify(extra ?? {})}`);
+});
+
+// #PACT-133 C5
+test('C5: a git write in a plain, ; or && command gets the same answer as before', t => {
+  const { ask } = chainedFx(t);
+  for (const command of ['git commit -m x', 'git add . && git commit -m x', 'git add .; git commit -m x']) assert.equal(ask(command), null, command);
+  assert.ok(refused(ask('unset GIT_CONFIG_GLOBAL; git commit -m x')));
+});
+
+// #PACT-133 C6
+test('C6: a git config variable named only in a literal here-document body passes; in a message or an unquoted body it refuses', t => {
+  const { ask } = chainedFx(t);
+  assert.equal(ask("git commit -F - <<'EOF' | cat\nset GIT_CONFIG_GLOBAL and HOME\nEOF"), null);
+  assert.equal(ask("@'\nset GIT_CONFIG_GLOBAL and HOME\n'@ | git commit -F -", 'powershell'), null);
+  assert.ok(refused(ask('git commit -F - <<EOF | cat\nset GIT_CONFIG_GLOBAL\nEOF')));
+  assert.ok(refused(ask('git commit -m "point GIT_CONFIG_GLOBAL at x" | cat')));
+});
+
+// #PACT-133 C7
+test('C7: with the app\'s gitconfig in the environment the refusal names no prefix and no path, and says what to drop', t => {
+  const { ask, fx } = chainedFx(t);
+  for (const [shell, command] of [['bash', 'git commit -m x | cat; unset GIT_CONFIG_GLOBAL'], ['powershell', "git commit -m x | Out-Host; $env:GIT_CONFIG_GLOBAL = 'x'"]]) {
+    const { reason } = ask(command, shell);
+    assert.match(reason, /^Plain git writes are blocked while agent-identity is on for claude\. This session's environment already points GIT_CONFIG_GLOBAL at the app's gitconfig/);
+    assert.doesNotMatch(reason, BASH_PREFIX);
+    assert.doesNotMatch(reason, PS_PREFIX);
+    assert.ok(!reason.includes(fx.home) && !reason.includes(fx.home.replaceAll('\\', '/')), reason);
+    for (const part of ['-c or --config-env', '$(...), in either shell', 'mktemp, New-TemporaryFile', 'run the git write alone']) assert.ok(reason.includes(part), part);
+  }
+});
+
+// #PACT-133 C9
+test('C9: a long command in a chained form, with the app\'s gitconfig in the environment, is judged well inside the hook\'s timeout', t => {
+  const { ask } = chainedFx(t);
+  const head = 'git commit -m x | cat\n';
+  for (const unit of ["<<'a' ", "<<'a'\n", "@'\n", '$env:HOME ', '-c ', 'unset $', 'HOME ']) {
+    const command = head + unit.repeat(Math.floor((guard.COMMAND_MAX - head.length) / unit.length));
+    const started = Date.now();
+    ask(command);
+    const elapsed = Date.now() - started;
+    assert.ok(elapsed < 3000, `${JSON.stringify(unit)} took ${elapsed} ms (>= 3000 ms)`);
   }
 });

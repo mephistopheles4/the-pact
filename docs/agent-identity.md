@@ -81,7 +81,10 @@ install into Claude Code refuses: run setup.
     launcher (`~/.pact/guard/claude.cmd` via `cmd.exe /d /c call` with
     `NoDefaultCurrentDirectoryInExePath=1` and cleared `NODE_OPTIONS` on
     Windows; `/usr/bin/env -u NODE_OPTIONS node` on POSIX). Claude Code keeps
-    `settings.json` `env` injection for normal `git` writes, and the hook
+    `settings.json` `env` injection for normal `git` writes, which counts in
+    chained `git` commands too unless the command writes a git config
+    variable or passes a `-c` override
+    ([spec 0015](spec/0015-env-counts-in-chained-git.md)), and the hook
     denies plain `gh` writes on owner repos, account-scoped `gh` writes, and
     `git` override/unset attempts (`-c credential.*`/`user.*`, `unset`,
     `--config-env`, `GIT_CONFIG_COUNT`/`GIT_CONFIG_PARAMETERS`, etc.).
