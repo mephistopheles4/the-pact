@@ -1463,8 +1463,13 @@ async function orphan(t, f, cfgExtra = {}, { started = new Date().toISOString(),
   f.setCfg({ propsLog: join(f.root, 'props.txt'), ...cfgExtra });
   const child = spawn(process.execPath, [f.stub, f.cfg, '--port', String(port), '--api-key-file', f.run.key], { stdio: 'ignore' });
   t.after(() => child.kill('SIGKILL'));
-  // A timed-out probe can still reach the stub and write to the log after it is cleared.
-  for (let i = 0; i < 100 && typeof (await clef.probeProps({ port, timeoutMs: 2000 })) !== 'number'; i++) await sleep(50);
+  // Retry only connection refusals. A timed-out probe can still write to the log.
+  let status = 'refused';
+  for (let i = 0; i < 100 && status === 'refused'; i++) {
+    status = await clef.probeProps({ port, timeoutMs: 2000 });
+    if (status === 'refused') await sleep(50);
+  }
+  assert.equal(typeof status, 'number', `orphan startup probe returned ${status} instead of an HTTP status`);
   clefRm(join(f.root, 'props.txt'), { force: true });
   writeFileSync(f.run.server, JSON.stringify({ run: 'old', pid: pid ?? child.pid, port, started }));
   return { child, port, key, props: () => (existsSync(join(f.root, 'props.txt')) ? readFileSync(join(f.root, 'props.txt'), 'utf8').split('\n').filter(Boolean) : []) };
