@@ -134,12 +134,12 @@ changed starting value in one function, a message and their tests.
        as in `Remove-Item Env:NAME`.
    - **A config override:** `-c` followed by a key that
      `GIT_CONFIG_OVERRIDE_KEY_RE` matches, or `--config-env`, anywhere in the
-     text. That covers a git write behind a variable subcommand, which the
-     per-segment check doesn't reach.
+     text. That covers a `-c` the per-segment check doesn't reach, such as one
+     in a function body, when the call also holds a guarded git write.
 
    If the scan throws, the environment doesn't count. The scan reads the text
    once with a fixed set of patterns, so its time is linear in the command's
-   length. The existing `answerCall` timing test bounds it.
+   length. C9 bounds it: a hook that times out lets the call through.
 2. **The refusal says the environment already counts.** When the environment
    holds the expected gitconfig and a git write is still refused, the
    `identity-git` reason stops asking for a prefix. It keeps today's opening,
@@ -218,6 +218,10 @@ where a session or the owner has set it.
   calls that name git (on 2026-11-28 it was 84 of 1,897, 4.4%). It also needs
   none of them to be a chained command that meets every S1.1 condition.
   Record it on PACT-133 as counts and shapes only.
+- **C9:** with the expected gitconfig in the environment and a chained form,
+  `answerCall` stays inside the existing timing budget on commands at the
+  guard's size limit. They are built from repeated quoted here-document
+  openers, `@'` openers, `$env:HOME` reads, `-c` and `unset $`.
 
 ## S3 Route, ticket, timing and boundaries
 
@@ -242,9 +246,10 @@ where a session or the owner has set it.
   - The install follows the merge on the owner's go-ahead, with its dry run
     first (AGENTS.md, Installing).
   - C8 counts the first full day after the install.
-  - One live check follows the install: a chained `git commit ... | cat` on a
-    throwaway branch in a worktree passes, and the commit's author is the
-    app. If worktree isolation refuses the pipe, use `( git commit ... )`.
+  - One live check follows the install, on a throwaway branch in a worktree.
+    A chained `git commit ... | cat` and `git push ... | cat` pass, the
+    commit's author is the app, and so is the push's actor on GitHub. If
+    worktree isolation refuses the pipe, use `( ... )`.
 
 ## S4 Rollback and stop conditions
 
@@ -264,22 +269,42 @@ where a session or the owner has set it.
 
 ## S5 What this leaves open
 
-- **What newly passes.** These forms are refused today in a chained command,
-  because a pipe, block, subshell or background job stops the environment
-  counting. After this change they pass there. They already pass today in a
-  plain or `;` command. ADR 0175 keeps them out of the guard's reach, under
-  "Who counts as you". The owner chose to accept them for now and tighten
-  later where the counts show a need.
+The forms below are refused today in a chained command, because a pipe,
+block, subshell, background job or Bash `$(...)` stops the environment
+counting; there they passed only with the prefix. After this change they pass
+with no prefix. ADR 0175 keeps them out of the guard's reach, under "Who
+counts as you". The owner chose to accept them for now and tighten later
+where the counts show a need.
+
+- **Already passing in a plain or `;` command today:**
   - Hidden code: `eval`, `source`, `.`, `exec`, `Invoke-Expression`, a nested
-    `bash -c`, `pwsh` or `cmd /c`.
-  - A name the scan can't read: one built at run time (`unset ${n}_GLOBAL`)
-    or split by quotes (`unset GIT_CONF''IG_GLOBAL`).
-  - A function or alias standing in for git with no `-c` in its text.
+    `bash -c`, `pwsh` or `cmd /c`, an expansion used as a command word, a
+    `trap` with a variable action, and PowerShell `& $sb`, `.Invoke()` or
+    `[scriptblock]::Create(...)`.
+  - A name the scan can't read: one built at run time
+    (`x=IG_GLOBAL; unset GIT_CONF$x`), quoted (`unset "$v"`, as in a loop
+    over `env | grep GIT_`), split by quotes (`unset GIT_CONF''IG_GLOBAL`),
+    or matched by pattern (`unset "${!GIT@}"`, zsh `unset -m`).
+  - A PowerShell path to the variable that isn't `env:`
+    (`Remove-Item Environment::git_config_global`, a drive made with
+    `New-PSDrive` on the Environment provider).
+  - A PowerShell alias for git, or a function defined in an earlier call.
   - A script the command runs as a program rather than sources.
   - An environment that differs from the hook's: a long-running terminal in
-    Codex or Antigravity after an earlier call unset the variable.
+    Codex or Antigravity, or Claude Code's shell snapshot or
+    `CLAUDE_ENV_FILE`, after an earlier call with no git write changed it.
+  - A remote URL that carries the owner's token
+    (`https://x:$(gh auth token)@github.com/...`).
   - A command that rewrites the gitconfig itself (`git config --global`, or a
     shell redirect into `"$GIT_CONFIG_GLOBAL"`), already accepted.
+- **With no plain-form equivalent today:**
+  - A function defined in the same call (it needs `()` or `{}`), with a
+    write placed after the git write in the text.
+  - A spoofed literal-body opener: text the scan reads as a quoted
+    here-document or a `@'` body, which the other shell runs as code. Using
+    it takes a crafted command, the "polyglot quote trick" the threat model
+    already names. The fix, if the counts ever show a need, is to skip a body
+    only where that shell's own tokenizer found one.
 - **Loops, traps and functions in a plain command.** Today's guard lets the
   environment count there, in the text's order, and the shell may run it in
   another. This change leaves them as they are.
