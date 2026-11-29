@@ -3973,7 +3973,7 @@ function buildGitconfigReason(provider) {
 // the Bash form, the only one the check accepts there.
 function buildGitDenyReason(provider, platform, shell, gitconfig, envHoldsGitconfig) {
   if (envHoldsGitconfig) {
-    return `Plain git writes are blocked while agent-identity is on for ${provider}. The session's environment already points git at the pinned app: run each git write as its own call, with no &&, ||, pipe, block, subshell or $(...), and with no GIT_CONFIG_GLOBAL prefix.`;
+    return `Plain git writes are blocked while agent-identity is on for ${provider}. The session's environment already points git at the pinned app: run each git write as its own call, with no pipe, subshell, { } block, background &, backticks or $(...), and with no GIT_CONFIG_GLOBAL prefix.`;
   }
   const literal = typeof gitconfig === 'string' && !/[$`\p{Cc}]/u.test(gitconfig) && !gitconfig.startsWith('~');
   if (platform === 'win32' && shell !== 'bash' && shell !== 'unknown') {
