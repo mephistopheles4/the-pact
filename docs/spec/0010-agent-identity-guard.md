@@ -580,7 +580,11 @@ evaluates one call and returns `null` or one decision object (`shell` accepts
          - Otherwise (`canOverwrite` is false — `claude`, `manage_task`,
            `send_command_input`, `codex` — OR command is compound, wrapped, or
            overridden): return `{ decision: 'deny', id: 'identity-git',
-           reason }`. The reason names a `GIT_CONFIG_GLOBAL` +
+           reason }`. Where `env.GIT_CONFIG_GLOBAL` already matches the expected
+           gitconfig path, the reason names no prefix (amended by PACT-137): it
+           says to run each git write as its own call, with no `&&`, `||`,
+           pipe, block, subshell or `$(...)`, and with no `GIT_CONFIG_GLOBAL`
+           prefix, in both shells. Otherwise it names a `GIT_CONFIG_GLOBAL` +
            `GIT_TERMINAL_PROMPT=0` prefix that this check accepts whatever
            `HOME` or `USERPROFILE` hold (amended by PACT-130: a hook's
            environment can lack `HOME`, as Claude Code's does on Windows).

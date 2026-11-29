@@ -98,6 +98,9 @@ install into Claude Code refuses: run setup.
   - **Codex (`codex.mjs`).** Denies plain `gh` writes and plain `git` writes
     missing `GIT_CONFIG_GLOBAL` with the exact `GIT_CONFIG_GLOBAL` +
     `GIT_TERMINAL_PROMPT=0` prefix to use.
+  - **Environment already set.** Where the session's environment holds the
+    provider's gitconfig, a `git` refusal names no prefix, whatever the
+    harness: it says to run each `git` write as its own call.
 - **Runtime pin, gitconfig, and repo-owner scoping.** At hook runtime, identity
   rules lazily read `~/.pact/github.json` only when a command holds a candidate
   `gh` or `git` segment (`env -S` or unknown `env` flag included). When

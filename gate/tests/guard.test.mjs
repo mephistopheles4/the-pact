@@ -1845,8 +1845,11 @@ const REFUSALS = [
 const BASH_PREFIX = /(GIT_CONFIG_GLOBAL=(?:'[^']*'|"(?:[^"\\]|\\.)*") GIT_TERMINAL_PROMPT=0)/;
 const PS_PREFIX = /(\$env:GIT_CONFIG_GLOBAL = (?:'(?:[^']|'')*'|"[^"]*"); \$env:GIT_TERMINAL_PROMPT = '0';)/;
 
-// #PACT-130 C2 C3
-test('C2, C3: an identity-git refusal\'s prefix, put where its text says, passes the write, with HOME and USERPROFILE absent or present', t => {
+const ON_ITS_OWN = /run each git write as its own call, with no &&, \|\|, pipe, block, subshell or \$\(\.\.\.\), and with no GIT_CONFIG_GLOBAL prefix/;
+
+// #PACT-130 C2 C3; where the env holds the gitconfig (PACT-137), the refused
+// write passes on its own instead.
+test('C2, C3: an identity-git refusal\'s advice, followed as its text says, passes the write, with HOME and USERPROFILE absent or present', t => {
   const repo = makeGitRepo(t);
   for (const name of ['home', "o'x"]) {
     const fx = identityHome(t, name);
@@ -1860,8 +1863,9 @@ test('C2, C3: an identity-git refusal\'s prefix, put where its text says, passes
           assert.equal(refused?.id, 'identity-git', at);
           const ps = PS_PREFIX.exec(refused.reason)?.[1];
           const bash = BASH_PREFIX.exec(refused.reason)?.[1];
-          assert.ok(ps ?? bash, `${at} ${refused.reason}`);
-          const rewritten = ps ? `${ps} git commit -m x` : command.replace('git ', `${bash} git `);
+          const alone = Object.hasOwn(env, 'GIT_CONFIG_GLOBAL');
+          assert.ok(alone ? ON_ITS_OWN.test(refused.reason) : ps ?? bash, `${at} ${refused.reason}`);
+          const rewritten = alone ? 'git commit -m x' : ps ? `${ps} git commit -m x` : command.replace('git ', `${bash} git `);
           assert.equal(ask(rewritten), null, `${at} ${rewritten}`);
         }
       }
@@ -1883,8 +1887,30 @@ test('C4: a gitconfig path the guard would refuse as a literal keeps the $HOME /
   }
 });
 
+// #PACT-137
+test('PACT-137: a refused chained write says to run it on its own when the environment holds the app\'s gitconfig, and names the prefix when it does not', t => {
+  const repo = makeGitRepo(t);
+  const fx = identityHome(t, 'home');
+  for (const shell of ['bash', ...(WIN ? ['powershell'] : [])]) {
+    const ask = (command, env) => guard.answerCall({ command, provider: 'claude', cwd: repo.work, env: { HOME: fx.home, USERPROFILE: fx.home, ...env }, tableFile: fx.tableFile, shell });
+    const held = { GIT_CONFIG_GLOBAL: fx.gitconfig('claude'), GIT_TERMINAL_PROMPT: '0' };
+    // `&&` alone passes; the pipe is what gets this chain refused.
+    const chained = 'git add -A && git commit -m x | cat';
+    const refused = ask(chained, held);
+    assert.equal(refused?.id, 'identity-git', shell);
+    assert.match(refused.reason, ON_ITS_OWN, shell);
+    assert.doesNotMatch(refused.reason, /GIT_CONFIG_GLOBAL[ =]*['"=]/, shell);
+    assert.equal(ask('git commit -m x', held), null, shell);
+    // Without the value, each shell keeps its own prefix form.
+    const bare = ask(chained, {});
+    assert.equal(bare?.id, 'identity-git', shell);
+    assert.match(bare.reason, shell === 'powershell' ? PS_PREFIX : BASH_PREFIX, shell);
+    assert.doesNotMatch(bare.reason, ON_ITS_OWN, shell);
+  }
+});
+
 // #PACT-130 C6
-test('C6: the claude hook, run with no HOME, refuses a git write in a subshell, a pipe or a PowerShell block, and passes it with the prefix its refusal names', t => {
+test('C6: the claude hook, run with no HOME, refuses a git write in a subshell, a pipe or a PowerShell block, and passes it on its own as its refusal says', t => {
   const at = installed(t);
   if (WIN) writeFileSync(join(at.dir, 'claude.cmd'), core.guardLauncherText('claude'));
   const { pactDir, ownerRepo } = makeWrapperPinAt(at, t);
@@ -1896,10 +1922,7 @@ test('C6: the claude hook, run with no HOME, refuses a git write in a subshell, 
     const r = run(tool, command);
     const reason = JSON.parse(r.stdout || '{}').hookSpecificOutput?.permissionDecisionReason ?? '';
     assert.match(reason, /Plain git writes are blocked while agent-identity is on for claude/, JSON.stringify(r));
-    const ps = PS_PREFIX.exec(reason)?.[1];
-    const bash = BASH_PREFIX.exec(reason)?.[1];
-    assert.ok(ps ?? bash, reason);
-    const rewritten = ps ? `${ps} git commit -m x` : command.replace('git ', `${bash} git `);
-    assert.deepEqual(run(tool, rewritten), SILENT, rewritten);
+    assert.match(reason, ON_ITS_OWN);
+    assert.deepEqual(run(tool, 'git commit -m x'), SILENT, command);
   }
 });
