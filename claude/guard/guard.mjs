@@ -3962,13 +3962,19 @@ function buildGitconfigReason(provider) {
   return `The pinned gitconfig for ${provider} is missing or unreadable; run node "$HOME/.pact/tools/gh-app.mjs" setup --provider ${provider} (or refresh).`;
 }
 
-// The prefix names the gitconfig as a quoted literal, which the
+// With the gitconfig already in the environment, a write on its own passes and
+// the refusal names no prefix: a Claude Code worktree session refuses a command
+// that sets GIT_CONFIG_GLOBAL.
+// Otherwise the prefix names the gitconfig as a quoted literal, which the
 // GIT_CONFIG_GLOBAL check accepts whatever HOME or USERPROFILE hold: a hook's
 // environment can lack HOME (Claude Code's on Windows does) while the shell
 // that runs the command sets it. A path the check would refuse as a literal
 // keeps the variable form. An unknown shell (Antigravity's send_input) gets
 // the Bash form, the only one the check accepts there.
-function buildGitDenyReason(provider, platform, shell, gitconfig) {
+function buildGitDenyReason(provider, platform, shell, gitconfig, envHoldsGitconfig) {
+  if (envHoldsGitconfig) {
+    return `Plain git writes are blocked while agent-identity is on for ${provider}. The session's environment already points git at the pinned app: run each git write as its own call, with no pipe, subshell, { } block, background &, backticks or $(...), and with no GIT_CONFIG_GLOBAL prefix.`;
+  }
   const literal = typeof gitconfig === 'string' && !/[$`\p{Cc}]/u.test(gitconfig) && !gitconfig.startsWith('~');
   if (platform === 'win32' && shell !== 'bash' && shell !== 'unknown') {
     if (literal && !WIN_PATH_BAD.test(gitconfig)) {
@@ -4094,13 +4100,15 @@ export function answerCall({ command, provider, cwd, canOverwrite = false, env =
     ? `${dirname(resolvedPinPath)}/gh-app-${provider}.gitconfig`.replaceAll('\\', '/')
     : null;
   const isWinPlatform = platform === 'win32';
+  const envGitConfigGlobal = getEnvVar(env, 'GIT_CONFIG_GLOBAL', isWinPlatform);
+  const envHoldsGitconfig = Boolean(envGitConfigGlobal && expectedGitconfigGuess &&
+    normComparePath(envGitConfigGlobal, isWinPlatform) === normComparePath(expectedGitconfigGuess, isWinPlatform));
   const envHasConfigInjection = (() => {
     for (const k of ['GIT_CONFIG_COUNT', 'GIT_CONFIG_PARAMETERS', 'GIT_CONFIG_SYSTEM']) {
       const v = getEnvVar(env, k, isWinPlatform);
       if (v !== undefined && v !== '') return true;
     }
-    const g = getEnvVar(env, 'GIT_CONFIG_GLOBAL', isWinPlatform);
-    return Boolean(g && (!expectedGitconfigGuess || normComparePath(g, isWinPlatform) !== normComparePath(expectedGitconfigGuess, isWinPlatform)));
+    return Boolean(envGitConfigGlobal) && !envHoldsGitconfig;
   })();
   let sawConfigInjectionToken = envHasConfigInjection || psMode.hasDotNetEnv || psMode.hasEnvBraced;
   let sawNonBuiltinGit = false;
@@ -4392,7 +4400,7 @@ export function answerCall({ command, provider, cwd, canOverwrite = false, env =
   const bashGit = evalGitMode(bashStates, true, psStates.hasAnyModeGitAssign);
   if (bashGit.missingGitconfig) return { decision: 'deny', id: 'identity-gitconfig', reason: buildGitconfigReason(provider) };
   if (bashGit.hits.length > 0 && !psStates.hasAnyModeGitAssign && (bashStates.length > 1 || !canOverwrite || bashGit.hits[0].forceDeny)) {
-    return { decision: 'deny', id: 'identity-git', reason: buildGitDenyReason(provider, platform, shell, expectedGitconfig) };
+    return { decision: 'deny', id: 'identity-git', reason: buildGitDenyReason(provider, platform, shell, expectedGitconfig, envHoldsGitconfig) };
   }
   const psGit = evalGitMode(psStates, false, bashStates.hasAnyModeGitAssign);
   if (psGit.missingGitconfig) return { decision: 'deny', id: 'identity-gitconfig', reason: buildGitconfigReason(provider) };
@@ -4437,6 +4445,6 @@ export function answerCall({ command, provider, cwd, canOverwrite = false, env =
   return {
     decision: 'deny',
     id: 'identity-git',
-    reason: buildGitDenyReason(provider, platform, shell, expectedGitconfig),
+    reason: buildGitDenyReason(provider, platform, shell, expectedGitconfig, envHoldsGitconfig),
   };
 }
