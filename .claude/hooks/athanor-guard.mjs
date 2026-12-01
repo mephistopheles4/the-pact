@@ -81,14 +81,33 @@ function segmentsOf(command, bash) {
     } else if (c === '"') {
       started = true;
       i++;
-      while (i < n && command[i] !== '"') {
-        if ((command[i] === (bash ? '\\' : '`') || (bash && command[i] === '`')) && command[i + 1] === '"') {
-          current += '"';
-          i += 2;
-        } else current += command[i++];
+      while (i < n) {
+        if (bash) {
+          if (command[i] === '"') break;
+          if (command[i] === '\\' && (command[i + 1] === '"' || command[i + 1] === '\\')) {
+            current += command[i + 1];
+            i += 2;
+            continue;
+          }
+        } else {
+          if (command[i] === '`' && i + 1 < n) {
+            current += command[i + 1];
+            i += 2;
+            continue;
+          }
+          if (command[i] === '"') {
+            if (command[i + 1] === '"') {
+              current += '"';
+              i += 2;
+              continue;
+            }
+            break;
+          }
+        }
+        current += command[i++];
       }
       i++;
-    } else if ((c === '@' && (command[i + 1] === "'" || command[i + 1] === '"')) && /^[ \t]*\r?\n/.test(command.slice(i + 2))) {
+    } else if (!bash && !started && (c === '@' && (command[i + 1] === "'" || command[i + 1] === '"')) && /^[ \t]*\r?\n/.test(command.slice(i + 2))) {
       // A PowerShell here-string: its body runs to a line that opens with the
       // same quote and `@`.
       const close = command.indexOf(`\n${command[i + 1]}@`, i + 2);

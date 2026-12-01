@@ -18,6 +18,7 @@ const CLAUDE_SETTINGS_PATH = join(REPO, '.claude', 'settings.json');
 const AGENTS_DIR = join(REPO, '.agents');
 const AGENTS_HOOKS_PATH = join(AGENTS_DIR, 'hooks.json');
 const CANARY = 'CANARY_SECRET_PACT_146_XYZ';
+const EXPECTED_AGY_COMMAND = 'node -e "Promise.all([import(\'node:fs\'),import(\'node:path\'),import(\'node:url\')]).then(([f,p,u])=>{let[c]=[p.basename(p.resolve()).toLowerCase()===\'.agents\'&&f.existsSync(\'hooks.json\')&&f.existsSync(\'.git\')===false?\'../.claude/hooks/athanor-guard.mjs\':\'.claude/hooks/athanor-guard.mjs\'].filter(x=>f.existsSync(x));if(c)return(import(u.pathToFileURL(p.resolve(c)).href).then(m=>m.main()))}).catch(()=>{})"||exit 0';
 
 const guard = await import(pathToFileURL(GUARD_PATH).href);
 
@@ -29,11 +30,20 @@ function agyCall(name, args) {
   return { toolCall: { name, args } };
 }
 
+function cleanEnv(overrides = {}) {
+  const env = {};
+  for (const [k, v] of Object.entries(process.env)) {
+    const low = k.toLowerCase();
+    if (low !== 'path' && low !== 'node_options') env[k] = v;
+  }
+  return { ...env, ...overrides };
+}
+
 function runDirect(input, envOverrides = {}) {
   return spawnSync(process.execPath, [GUARD_PATH], {
     input: typeof input === 'string' ? input : JSON.stringify(input),
     encoding: 'utf8',
-    env: { ...process.env, ...envOverrides },
+    env: cleanEnv(envOverrides),
   });
 }
 
@@ -53,9 +63,7 @@ function makeNodeOnlyBin(t) {
 function envWithoutAthanor(t, extra = {}) {
   const bin = makeNodeOnlyBin(t);
   const parts = WIN ? [bin, join(process.env.SystemRoot ?? 'C:\\Windows', 'System32')] : [bin];
-  const env = { ...process.env, ...extra, PATH: parts.join(delimiter) };
-  delete env.NODE_OPTIONS;
-  return env;
+  return cleanEnv({ PATH: parts.join(delimiter), ...extra });
 }
 
 function envWithStubAthanor(t, extra = {}) {
@@ -68,8 +76,7 @@ function envWithStubAthanor(t, extra = {}) {
     chmodSync(p, 0o755);
   }
   const base = envWithoutAthanor(t);
-  const env = { ...base, ...extra, PATH: `${bin}${delimiter}${base.PATH}` };
-  return env;
+  return { ...base, ...extra, PATH: `${bin}${delimiter}${base.PATH}` };
 }
 
 function runCommandInShell(command, cwd, input, env) {
@@ -111,6 +118,8 @@ test('decide refuses guarded host runs for Claude Code Bash and PowerShell witho
     ['Bash', `cd sub && npx node --test gate/tests/guard.test.mjs`],
     ['Bash', `echo $(node gate/tests/run.mjs fast)`],
     ['PowerShell', `& node gate/tests/run.mjs fast; echo ${CANARY}`],
+    ['PowerShell', `node gate\\tests\\run.mjs fast`],
+    ['PowerShell', `node --test gate\\tests\\guard.test.mjs`],
     ['PowerShell', `call node --test gate/tests/guard.test.mjs`],
     ['PowerShell', `timeout 10s node gate/tests/run.mjs full`],
   ]) {
@@ -129,6 +138,8 @@ test('decide refuses guarded host runs for Antigravity run_command, manage_task 
     [agyCall('run_command', { CommandLine: `node gate/tests/run.mjs fast && echo ${CANARY}` }), 'linux'],
     [agyCall('run_command', { CommandLine: `echo $(node gate/tests/run.mjs full)` }), 'darwin'],
     [agyCall('run_command', { CommandLine: `node gate/tests/run.mjs fast` }), 'win32'],
+    [agyCall('run_command', { CommandLine: `node gate\\tests\\run.mjs fast` }), 'win32'],
+    [agyCall('run_command', { CommandLine: `node --test gate\\tests\\guard.test.mjs` }), 'win32'],
     [agyCall('run_command', { CommandLine: `node --test gate/tests/guard.test.mjs` }), 'win32'],
     [agyCall('manage_task', { Action: 'send_input', TaskId: 't1', Input: `node gate/tests/run.mjs fast\n# ${CANARY}` }), 'linux'],
     [agyCall('manage_task', { Action: 'send_input', TaskId: 't1', Input: `& node gate/tests/run.mjs full\n` }), 'win32'],
@@ -153,13 +164,30 @@ test('run_command uses platform-aware shell escaping while typed input checks bo
   const winRun = await guard.decide(agyCall('run_command', { CommandLine: escaped }), { athanorPresent: always, platform: 'win32' });
   assert.equal(winRun?.format, 'antigravity');
 
-  // PowerShell backtick-escaped quote hides inside PowerShell, while bash treats backtick as literal/command substitution.
+  // PowerShell backtick-escaped quote hides inside PowerShell, while bash closes the quote and exposes the next command.
   const backtick = 'echo "a`" ; node gate/tests/run.mjs fast"';
   assert.equal(await guard.decide(agyCall('run_command', { CommandLine: backtick }), { athanorPresent: always, platform: 'win32' }), null);
+  assert.equal((await guard.decide(agyCall('run_command', { CommandLine: backtick }), { athanorPresent: always, platform: 'linux' }))?.format, 'antigravity');
 
-  // manage_task send_input checks both bash and PowerShell tokenization regardless of host platform.
-  const typedWin = await guard.decide(agyCall('manage_task', { Action: 'send_input', TaskId: 't1', Input: escaped }), { athanorPresent: always, platform: 'linux' });
-  assert.equal(typedWin?.format, 'antigravity');
+  // Double-quote escaping does not treat bash backtick-quote or PowerShell doubled backtick as escaping the closing quote.
+  const bashBacktickQuote = 'echo "`true`" && node gate/tests/run.mjs fast';
+  assert.equal((await guard.decide(agyCall('run_command', { CommandLine: bashBacktickQuote }), { athanorPresent: always, platform: 'linux' }))?.format, 'antigravity');
+  const psDoubleBacktick = 'echo "a``" ; node gate/tests/run.mjs fast';
+  assert.equal((await guard.decide(agyCall('run_command', { CommandLine: psDoubleBacktick }), { athanorPresent: always, platform: 'win32' }))?.format, 'antigravity');
+
+  // Typed-input tools check both bash and PowerShell tokenization regardless of host platform.
+  for (const typed of [
+    agyCall('manage_task', { Action: 'send_input', TaskId: 't1', Input: escaped }),
+    agyCall('send_command_input', { CommandId: 'c1', Input: escaped }),
+  ]) {
+    assert.equal((await guard.decide(typed, { athanorPresent: always, platform: 'linux' }))?.format, 'antigravity');
+  }
+  for (const typed of [
+    agyCall('manage_task', { Action: 'send_input', TaskId: 't1', Input: backtick }),
+    agyCall('send_command_input', { CommandId: 'c1', Input: backtick }),
+  ]) {
+    assert.equal((await guard.decide(typed, { athanorPresent: always, platform: 'win32' }))?.format, 'antigravity');
+  }
 });
 
 // ------------------------------------------------------------ C2: allowed calls, fallbacks, fail-open, probe discipline
@@ -212,6 +240,9 @@ test('bad cases: --host-fallback on changed, empty reason, space syntax, or sepa
   for (const cmd of [
     'node gate/tests/run.mjs changed --host-fallback=offline',
     'node gate/tests/run.mjs fast --host-fallback=',
+    'node gate/tests/run.mjs fast --host-fallback=   ',
+    'node --test gate/tests/guard.test.mjs --host-fallback=',
+    'node --test gate/tests/guard.test.mjs --host-fallback=   ',
     'node gate/tests/run.mjs fast --host-fallback offline',
     'echo --host-fallback=offline && node gate/tests/run.mjs fast',
     'node gate/tests/run.mjs fast # --host-fallback=offline',
@@ -241,9 +272,11 @@ test('main() formats Claude Code and Antigravity denials and stays silent (empty
   assert.equal(claudeDeny.status, 0, claudeDeny.stderr);
   assert.equal(claudeDeny.stderr, '');
   const claudeOut = JSON.parse(claudeDeny.stdout);
-  assert.equal(claudeOut.hookSpecificOutput?.hookEventName, 'PreToolUse');
-  assert.equal(claudeOut.hookSpecificOutput?.permissionDecision, 'deny');
-  assertRefusalReason(claudeOut.hookSpecificOutput?.permissionDecisionReason, 'claude stdout');
+  assert.deepEqual(Object.keys(claudeOut), ['hookSpecificOutput']);
+  assert.deepEqual(Object.keys(claudeOut.hookSpecificOutput).sort(), ['hookEventName', 'permissionDecision', 'permissionDecisionReason']);
+  assert.equal(claudeOut.hookSpecificOutput.hookEventName, 'PreToolUse');
+  assert.equal(claudeOut.hookSpecificOutput.permissionDecision, 'deny');
+  assertRefusalReason(claudeOut.hookSpecificOutput.permissionDecisionReason, 'claude stdout');
 
   // Antigravity denies
   for (const call of [
@@ -308,6 +341,7 @@ test('repo hook files and .agents/ folder match exact schemas and hold no extra 
   assert.deepEqual(Object.keys(hook).sort(), ['command', 'timeout', 'type']);
   assert.equal(hook.type, 'command');
   assert.equal(hook.timeout, 15);
+  assert.equal(hook.command, EXPECTED_AGY_COMMAND);
   const inline = extractInlineScript(hook.command);
   assert.equal(/\s/.test(inline), false, 'inline -e script contains no whitespace');
   assert.equal(/[$`\\%!<|]/.test(inline), false, 'inline -e script contains no unquoted shell metacharacters');
@@ -397,20 +431,29 @@ test('exact .agents hook command fails open when guard is absent, never climbs o
   });
 
   const badNodeOptsEnv = { ...stubEnv, NODE_OPTIONS: '--bogus-flag-that-crashes-node' };
-  const noNodePath = WIN ? join(process.env.SystemRoot ?? 'C:\\Windows', 'System32') : '/nonexistent';
-  const noNodeEnv = { ...stubEnv, PATH: noNodePath };
+  const noNodeEnv = { ...stubEnv, PATH: tempDir(t, 'pact-empty-') };
 
   for (const cwd of [repo, join(repo, '.agents')]) {
     const badOpts = runCommandInShell(hookCommand, cwd, denyCall, badNodeOptsEnv);
     assert.equal(badOpts.status, 0, badOpts.stderr);
     assert.equal(badOpts.stdout, '');
 
-    if (!WIN || !existsSync(join(noNodePath, 'node.exe'))) {
-      const noNode = runCommandInShell(hookCommand, cwd, denyCall, noNodeEnv);
-      assert.equal(noNode.status, 0, noNode.stderr);
-      assert.equal(noNode.stdout, '');
-    }
+    const noNode = runCommandInShell(hookCommand, cwd, denyCall, noNodeEnv);
+    assert.equal(noNode.status, 0, noNode.stderr);
+    assert.equal(noNode.stdout, '');
   }
+
+  // Case-insensitive directory matching: uppercase folder still resolves the guard.
+  const caseRepo = tempDir(t, 'pact-case-');
+  writeTree(caseRepo, {
+    '.claude/hooks/athanor-guard.mjs': read(GUARD_PATH),
+    '.AGENTS/hooks.json': read(AGENTS_HOOKS_PATH),
+  });
+  const upperRun = runCommandInShell(hookCommand, join(caseRepo, '.AGENTS'), denyCall, stubEnv);
+  assert.equal(upperRun.status, 0, upperRun.stderr);
+  assert.equal(upperRun.stderr, '');
+  const upperOut = JSON.parse(upperRun.stdout);
+  assert.equal(upperOut.decision, 'deny');
 });
 
 // ------------------------------------------------------------ C4: staging exclusion
