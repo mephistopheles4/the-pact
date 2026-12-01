@@ -259,16 +259,20 @@ model already holds.
 
 Draw them generously: they are how I understand a round quickly. Each review
 comment has 1 to 3. A round with few findings or none still gets one, drawing how
-the change works now, or what the spec covers. Before you pick a type, write the
-one sentence the diagram must explain: what I need to understand to decide, or to
-trust the result. It is the diagram's heading. The type follows the sentence:
+the change works now, or what the spec covers. Every diagram draws the thing
+reviewed (how it works, how its state changes, what its data holds) or a finding
+in it (where it sits, how it fails), and never draws the review itself: its
+rounds, lenses, counts or dispositions. The title line, signal table and count
+line already carry the round's own numbers. Before you pick a type, write the
+one sentence the diagram must explain: something about the work I need to
+understand to decide, or to trust the result, never about the review. It is the
+diagram's heading. The type follows the sentence:
 
 | The question | Mermaid type |
 | --- | --- |
 | How did it fail, or how does it work now? | sequence diagram |
 | How does the state change? | state diagram |
 | What should I weigh? | quadrant chart, severity against likelihood, only when the lenses give both and the points really separate |
-| What happened across rounds? | timeline |
 | What does the data hold? | ER diagram |
 | What does a spec's structure or its claims cover? | mindmap or flowchart |
 | Where does it sit? | flowchart, boundaries as dashed boxes, each finding pinned on its part; only when location is the point |
