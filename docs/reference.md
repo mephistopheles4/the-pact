@@ -52,7 +52,7 @@ Eight commands install by default (`help`, `scriptorium`, `scry`, `finis`, `deci
 | --- | --- | --- |
 | `/pact:help` (`pact-help`) | on | Orientation: enabled pact commands, active workflows, Scriptorium & config paths, missing workflow skills, and how to ask chat to edit or create workflows. |
 | `/pact:scriptorium` (`pact-scriptorium`) | on (locked) | "Build my Scriptorium page": writes the builder file from your own skills, commands, agents and configuration, checks it, and renders your page with the installed kit. |
-| `/pact:scry` (`pact-scry`) | on | "What is waiting for me?": numbered asks first, each with its question, facts and pick, followed by your steps and what waits. You reply by number; "Yes, 1 to N" takes every pick. |
+| `/pact:scry` (`pact-scry`) | on | "What needs me right now?": numbered items under **Waiting on you** (question and pick), followed by **Only you can do** and a one-line **There's also…** summary. You reply by number; "Yes, 1 to N" takes every pick. |
 | `/pact:finis` (`pact-finis`) | on | "We're done, archive this session": checks for anything outstanding, says what it is if there is, and archives the session if there isn't. |
 | `/pact:decipher` (`pact-decipher`) | on | "Explain that in plain language": restates the previous technical explanation, decision, or diff without jargon. |
 | `/pact:trace` (`pact-trace`) | on | "Why is it like this?": read-only explanation of why code, rules, or decisions exist, what alternatives were weighed, and what breaks if changed. |
