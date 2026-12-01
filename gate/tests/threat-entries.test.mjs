@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { draftEntries, parseEntries } from '../../claude/tools/coverage.mjs';
+import { checkEntries, draftEntries, parseEntries } from '../../claude/tools/coverage.mjs';
 import { REPO } from './text.mjs';
 
 const repoText = path => readFileSync(join(REPO, path), 'utf8').replace(/\r\n/g, '\n');
@@ -24,24 +24,41 @@ const SOURCES = {
   text_steers_from_coverage_hint: "`coverage`'s answer and hint, from any backend, Jev's included",
 };
 
+/** The single allow-listed qualifier on the tracker text bullet. */
+const TRACKER_QUALIFIER = " (GitHub issues; the owner's pinned private tracker text in a local session is inside the root of trust and doesn't cross, as `docs/agents/issue-tracker.md` says, and a cloud session reads it as data)";
+
 /** The only draft ids the file may split, each into its pieces. */
 const SPLIT = ['text_steers_a_session', 'out_of_scope_1', 'out_1'];
 
 /** What the Text steers a session bullet says before what goes on to `text_steers_rest`. */
 const STEERS_HEAD = 'Text steers a session. Any text a session or lens reads can move it, in auto mode before the owner sees it, ';
 
-/** What differs between Crosses and `SOURCES`: a source with no phrase there, or text no source covers. */
+/** What differs between Crosses and `SOURCES`: a non-bullet line, a missing source, or an extra source or note. */
 function sourceProblems(model) {
   const section = model.split('\n### Text into a session\n')[1]?.split('\n### ')[0] ?? '';
-  const crosses = /\*\*Crosses:\*\*([\s\S]*?)\n\n/.exec(section)?.[1] ?? '';
-  let left = crosses.replace(/\s+/g, ' ').replace(/ \([^()]*\)/g, '');
+  const crosses = /\*\*Crosses:\*\*\n([\s\S]*?)\n\n\*\*Controls:\*\*/.exec(section)?.[1] ?? '';
+  const lines = crosses.split('\n').filter(l => l !== '');
   const out = [];
-  for (const phrase of Object.values(SOURCES).sort((a, b) => b.length - a.length)) {
-    if (!left.includes(phrase)) out.push(`Crosses no longer lists: ${phrase}`);
-    left = left.replace(phrase, '');
+  const seen = new Set();
+  const byPhrase = new Map(Object.values(SOURCES).map(p => [p, p]));
+  for (const line of lines) {
+    if (!line.startsWith('- ')) {
+      out.push(`Crosses has a non-bullet line: ${line}`);
+      continue;
+    }
+    let item = line.slice(2).replace(/\.$/, '');
+    if (item === 'tracker text') {
+      out.push('Crosses no longer lists the tracker text qualifier');
+      continue;
+    }
+    if (item === `tracker text${TRACKER_QUALIFIER}`) item = 'tracker text';
+    if (!byPhrase.has(item)) out.push(`Crosses lists a source with no entry: ${item.replace(/\s+/g, '')}`);
+    else if (seen.has(item)) out.push(`Crosses lists a source twice: ${item}`);
+    else seen.add(item);
   }
-  const rest = left.replace(/\band\b|[\s,.]/g, '');
-  if (rest !== '') out.push(`Crosses lists a source with no entry: ${rest}`);
+  for (const phrase of byPhrase.keys()) {
+    if (!seen.has(phrase)) out.push(`Crosses no longer lists: ${phrase}`);
+  }
   return out;
 }
 
@@ -72,11 +89,13 @@ function problems(model, file) {
   }
   const steers = draft.entries.text_steers_a_session ?? '';
   if (!steers.startsWith(STEERS_HEAD) || !doc.entries.text_steers_rest?.endsWith(steers.slice(STEERS_HEAD.length))) out.push('text_steers_rest: no longer holds what the bullet says beyond its sources');
-  // The scope paragraph's pieces, joined, are the paragraph: as entries and as scope alike.
+  // The scope bullet's five indented sub-bullets, joined, match the draft's text as entries and as scope alike.
   for (const [map, whole] of [['entries', 'out_of_scope_1'], ['scope', 'out_1']]) {
     const pieces = ['a', 'b', 'c', 'd', 'e'].map(k => doc[map][`${whole}_${k}`]);
-    if (pieces.join(' ') !== draft[map][whole]) out.push(`${whole}: its five pieces don't make up the draft's text`);
+    if (`Out of scope: - ${pieces.join(' - ')}` !== draft[map][whole]) out.push(`${whole}: its five pieces don't make up the draft's text`);
   }
+  // #PACT-145 C3
+  checkEntries({ v: 1, source: 'draft', ...draft });
   return out;
 }
 
@@ -100,8 +119,11 @@ for (const [label, model, entries, says] of [
   ['a planted id with no source', () => MODEL, () => edited(d => (d.entries.planted = 'A planted entry.')), /planted: no draft id/],
   ['a draft id left out', () => MODEL, () => edited(d => delete d.entries.posts_are_public), /posts_are_public: a draft id the file leaves out/],
   ['a reworded class', () => reworded('Reports, step logs', 'Reports and step logs'), file, /posts_are_public: not the draft's text/],
-  ['a new source', () => reworded('a mic transcript,', 'a mic transcript, a shared whiteboard,'), file, /a source with no entry: asharedwhiteboard/],
+  ['a new source', () => reworded('- a mic transcript', '- a mic transcript\n- a shared whiteboard'), file, /a source with no entry: asharedwhiteboard/],
+  ['a parenthetical source in Crosses', () => reworded('- fetched pages', '- fetched pages (and MCP tool outputs)'), file, /a source with no entry: fetchedpages\(andMCPtooloutputs\)/],
+  ['tracker text missing its qualifier', () => reworded(`- tracker text${TRACKER_QUALIFIER}`, '- tracker text'), file, /Crosses no longer lists the tracker text qualifier/],
 ]) {
+  // #PACT-145 C3
   test(`bad case: ${label} fails the trace`, () => {
     assert.match(problems(model(), entries()).join('\n'), says);
   });
