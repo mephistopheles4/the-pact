@@ -1,0 +1,16 @@
+{
+  "athanor-guard": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command|manage_task|send_command_input",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node -e \"Promise.all([import('node:fs'),import('node:path'),import('node:url')]).then(([f,p,u])=>{let[c]=[p.basename(p.resolve())==='.agents'&&f.existsSync('hooks.json')&&f.existsSync('.git')===false?'../.claude/hooks/athanor-guard.mjs':'.claude/hooks/athanor-guard.mjs'].filter(x=>f.existsSync(x));if(c)return(import(u.pathToFileURL(p.resolve(c)).href).then(m=>m.main()))}).catch(()=>{})\"||exit 0",
+            "timeout": 15
+          }
+        ]
+      }
+    ]
+  }
+}

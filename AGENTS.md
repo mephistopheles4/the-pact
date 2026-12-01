@@ -78,17 +78,20 @@ this repo; [`docs/reference.md`](docs/reference.md) says what is here.
   cleaner's checks or the pact's deny rules. The QA pair reads every change to
   the gate's tests, the test runner and its helpers included, at Test; such a
   change is never one line.
-- **`.claude/settings.json` and `.claude/hooks/` run in every session**
-  opened here, cloud sessions included, before the permission check: a
-  change to either takes effect on the next shell call. Read every change to
-  them closely, as for `cloud-sessions/`. Settings you save from Claude Code
-  for this repo go to local scope, `.claude/settings.local.json`, never to
-  `.claude/settings.json`.
+- **`.claude/settings.json` and `.claude/hooks/` run in every Claude Code
+  session** opened here, cloud sessions included, before the permission check: a
+  change to either takes effect on the next shell call. `.agents/` runs
+  `.claude/hooks/athanor-guard.mjs` in Antigravity workspace sessions opened
+  here before shell and typed-input calls (cloud sessions load `.claude/` only).
+  Read every change to them closely, as for `cloud-sessions/`. Settings you save
+  from Claude Code for this repo go to local scope, `.claude/settings.local.json`,
+  never to `.claude/settings.json`.
 - **Read closely:** `claude/tools/`, `docs/toc.mjs`,
   the gate's code (`gate/` but its tests), `cloud-sessions/`,
-  `.claude/settings.json`, `.claude/hooks/`, `docs/agents/issue-tracker.md`
-  (whose text counts), `docs/agents/agent-apps.md`,
-  `gate/tests/workflow.test.mjs`, `.github/`, `docs/spec/`.
+  `.agents/`, `.claude/settings.json`, `.claude/hooks/`,
+  `docs/agents/issue-tracker.md` (whose text counts),
+  `docs/agents/agent-apps.md`, `gate/tests/workflow.test.mjs`, `.github/`,
+  `docs/spec/`.
 - Probes: [evals](evals/README.md#probes). The full text:
   1. **The offers paragraph** in the pact's Lenses section, all of it: a lens
      offered with a one-line reason, and answered by me; the one-line

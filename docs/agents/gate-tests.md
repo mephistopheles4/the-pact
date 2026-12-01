@@ -137,7 +137,9 @@ runs only, never a host run of `gate/tests/run.mjs`.
 
 A PreToolUse hook holds sessions to athanor. `.claude/settings.json` runs
 [`.claude/hooks/athanor-guard.mjs`](../../.claude/hooks/athanor-guard.mjs)
-before every Bash and PowerShell call, with a 15 s timeout.
+before every Bash and PowerShell call in Claude Code, and `.agents/hooks.json`
+runs it before every `run_command`, `manage_task` `send_input`, and
+`send_command_input` call in Antigravity, each with a 15 s timeout.
 
 - **What it refuses:** a host `fast`, `full` or `changed` run of the runner, and
   a direct `node --test` that names `gate/tests` (a file, a glob or the folder),
@@ -148,11 +150,12 @@ before every Bash and PowerShell call, with a 15 s timeout.
   `full` run with `--host-fallback=<reason>` (`changed` has no fallback: the
   runner rejects the flag there), and a `node --test` run with it as a word
   after the files; `athanor run -- node --test gate/tests/<file>`; every other
-  command; and everything while athanor is missing, a shim dangles, or the
-  probe fails or hangs. A bare `node --test` is out of its reach, as it is
-  out of the runner's cap, and so is a run wrapped in `bash -c`,
-  `pwsh -Command`, `nohup` or `exec`, a script run directly without `--test`,
-  or started from inside `gate/tests/`.
+  command; non-typing `manage_task` actions (`list`, `status`, `kill`); and
+  everything while athanor is missing, a shim dangles, or the probe fails or
+  hangs. A bare `node --test` is out of its reach, as it is out of the runner's
+  cap, and so is a run wrapped in `bash -c`, `pwsh -Command`, `nohup` or
+  `exec`, a script run directly without `--test`, or started from inside
+  `gate/tests/`.
 - **The fallback:** `--host-fallback='<reason>'`, in the `=` form only, on
   `fast` and `full`. Use it for any run when athanor can't run: no Docker, a copy older than
   `4121c28`, or a run that ends 124, 125 or 137. The probe can't tell those from a working athanor,
@@ -165,24 +168,33 @@ before every Bash and PowerShell call, with a 15 s timeout.
   it. Say in your report that you used the fallback. The runner prints
   `host fallback: <reason>` as given, before the run, and `--record` keeps
   it. An empty reason, the space form, or the flag on `changed` exits 2 too.
-- **Where it runs:** on the Windows host, in both tools; in WSL where athanor
-  answers there; and silently in cloud sessions and CI, which have no athanor.
-  It adds a Node start to every shell call, about a tenth of a second on the
-  Windows host.
+- **Where it runs:** on the host, in Claude Code and Antigravity; in WSL where
+  athanor answers there; and silently in cloud sessions and CI, which have no
+  athanor (cloud sessions load `.claude/` only). Codex discovers workspace
+  hooks from `.codex/hooks.json` in trusted projects (requiring manual `/hooks`
+  trust per hook hash), not `.agents/hooks.json`, so `.agents/hooks.json`
+  covers Antigravity only. It adds a Node start to every guarded call, about a
+  tenth of a second on the Windows host.
 - **It is a nudge, not a control.** It makes a skip visible; it fails open on
-  any error, gives no explicit allow, so your permission rules still apply,
-  and reads the command as data.
+  any error (`||exit 0` in `.agents/hooks.json` covers missing `node` or
+  failing `NODE_OPTIONS` before JavaScript starts), gives no explicit allow, so
+  your permission rules still apply, and reads the command as data.
 - **It is code that runs on load.** A checkout, pull, merge or rebase that
-  changes the hook script or its settings file takes effect on the next shell
-  call of every session open in that folder, before the permission check. So every change to
-  `.claude/settings.json` or `.claude/hooks/` is read closely.
-- **Keys stay out.** `.gitignore` ignores every `settings.json` but this one,
-  which a gate test holds to the `hooks` key alone. Settings you save from
-  Claude Code for this repo go to local scope, `.claude/settings.local.json`,
-  which stays ignored, never to project scope.
-- **Rolling it back:** revert its commit; open sessions pick the change up on
-  their next shell call, as Claude Code reloads a changed settings file
-  (restart one that doesn't). The flag is the way through meanwhile.
+  changes `.claude/hooks/`, `.claude/settings.json`, or `.agents/` takes effect
+  on the next guarded call of every session open in that folder, before the
+  permission check. So every change to `.agents/`, `.claude/settings.json`, or
+  `.claude/hooks/` is read closely.
+- **Keys stay out.** `.gitignore` ignores every `settings.json` and
+  `settings.local.json` but `.claude/settings.json` (held to `hooks` alone by a
+  gate test), and every `hooks.json` and `hooks.local.json` but
+  `.agents/hooks.json` (held to `athanor-guard` -> `PreToolUse` alone, with
+  `.agents/` held to `hooks.json` alone). Settings you save from Claude Code
+  for this repo go to local scope, `.claude/settings.local.json`, which stays
+  ignored, never to project scope.
+- **Rolling it back:** revert its commit; open Claude Code sessions pick the
+  change up on their next shell call, and restart any open Antigravity session
+  that caches `.agents/hooks.json` across turns. The flag is the way through
+  meanwhile.
 
 ## Writing a gate test
 

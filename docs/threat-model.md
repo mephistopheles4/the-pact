@@ -234,6 +234,14 @@ and `config.worktree` files read from clones by the guard; and the release job's
   `default-src 'none'` and `connect-src 'none'`, so it blocks loads and
   connections, not navigation, pop-ups or writes into a folder the owner
   grants it; each pin is held by hash.
+- **This repo's hooks.** `.claude/settings.json` (Claude Code) and
+  `.agents/hooks.json` (Antigravity workspace hooks) run
+  `.claude/hooks/athanor-guard.mjs` by bare `node` (with `||exit 0` and exact
+  `.agents/` path resolution to avoid `.agents/.claude/` shadowing or `../.claude/`
+  parent escape, without stripping valid `NODE_OPTIONS` or disabling Windows
+  working-folder lookup). Held by `.agents/` holding only `hooks.json` (pinned
+  in a gate test) and the checkout and read-closely rules on `.agents/`,
+  `.claude/settings.json`, and `.claude/hooks/`.
 - **The decision model, when on.** A pin table (fixed repos, one per variant; per-file size and
   sha256, checked before keeping); fixed redirect hosts, `https:` only; its
   archive readers, writing only pinned names; a pin-time Mach-O check (thin
