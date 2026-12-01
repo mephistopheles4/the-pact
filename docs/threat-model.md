@@ -4,7 +4,7 @@
 2. **Keep the machine separate.** What starts and ends on the machine (your own computer, or a sandbox run on it) belongs to the machine and is no finding. What came in from outside stays outside input.
 3. **Name the control.** Name the control that holds the boundary against the path, and state when it does not hold. If a control holds the path, add nothing.
 4. **Check the residual.** Check anything that gets past the controls against the accepted threat classes below.
-5. **Bring the owner what step 5 lists,** including every `security?` row. No class covers a change that:
+5. **Bring the owner what the guide's step 5 lists,** including every `security?` row. No class covers a change that:
    - weakens a rule or control;
    - adds a route for outside text into a session, or gives more reach to one that reads it;
    - adds text to files sessions load; or
@@ -140,7 +140,7 @@ flowchart LR
 
 - **GitHub.**
   - *Tag rulesets:* on every tag except `v1.*.0-beta.*`, only the repository admin (the owner) can create a tag. On every tag, with no bypass, none can be updated, deleted, or force-pushed.
-  - *Beta exception and failure conditions:* beta tag names stay open, so anyone with write access can make one npm reads as stable (such as `v1.2.3+x.0-beta.1`) or one on an unreviewed commit (`--channel beta` accepts it, while promotion refuses unless its commit is on `main`, accepted once merged to `main`). The rulesets do not hold until created, or while the owner edits or disables them. A session holding the owner's git or `gh` credentials counts as the owner there and can make a stable tag directly on GitHub (accepted under `Who counts as you`).
+  - *Beta exception and failure conditions:* beta tag names stay open, so anyone with write access can make one npm reads as stable (such as `v1.2.3+x.0-beta.1`) or one on an unreviewed commit (`--channel beta` accepts it, while promotion refuses unless its commit is on `main`; accepted with a change merged to `main`). The rulesets do not hold until created, or while the owner edits or disables them. A session holding the owner's git or `gh` credentials counts as the owner there and can make a stable tag directly on GitHub (accepted under `Who counts as you`).
   - *Workflows, Dependabot, and CodeQL:* all four workflows pin actions to full commit SHAs. Dependabot runs weekly action updates with a 14-day cooldown and security updates, and CodeQL runs through `codeql.yml` (default setup is not configured). They hold for what the pins and queries cover; every update is a PR read like any change.
 
 - **The pact's tools.**
@@ -155,7 +155,7 @@ flowchart LR
 - **The decision model, when on.**
   - *Pins and transport:* a pin table (fixed repos, one per variant; per-file size and SHA-256 checked before keeping) and fixed `https:`-only redirect hosts.
   - *Archives and macOS binary check:* archive readers write only pinned names, and a pin-time Mach-O check requires thin arm64 with no flags.
-  - *Process isolation and loopback listener:* fixed working folder and environment (on macOS, also `TMPDIR`, a per-user `0700` folder); listener `Host` and `Origin` checks block web pages with no token (so any program on the machine may call it); answer validation passes only numbers and the caller's keys.
+  - *Process isolation and loopback listener:* fixed working folder and environment (on macOS, also `TMPDIR`, a per-user `0700` folder); listener `Host` and `Origin` checks block web pages, and the listener takes no token (so any program on the machine may call it); answer validation passes only numbers and the caller's keys.
   - *Rule-only controls:* 14-day-old pins (the Hub's date, which a git push sets) and the security pair's read of each pin PR ([ADR 0166](adr/0166-a-pinned-download-is-at-least-14-days-old.md)). Setup's kept files belong to the machine.
 
 - **Harness.** Folder trust and permission prompts, as under `Text into a session`.
@@ -176,7 +176,9 @@ flowchart LR
 
 ### Merges and installs
 
-**Crosses:** changes merged to `main`; the pact installed into `~/.pact`, `~/.claude`, `~/.codex`, `~/.gemini`, `~/.agents/skills`, and a described harness's paths.
+**Crosses:**
+- changes merged to `main`
+- the pact installed into `~/.pact`, `~/.claude`, `~/.codex`, `~/.gemini`, `~/.agents/skills`, and a described harness's paths
 
 **Controls:**
 
@@ -192,8 +194,8 @@ flowchart LR
 - **Also accepted under `Review rests on rules`:**
   - *Base trust, table check, and product secrets:* a read-only lens takes the base on trust; the table check does not pair a state word with a disposition; a product's leaked secret is no security finding by itself.
   - *Codex and Antigravity lens reach:* a Codex or Antigravity lens is read-only by instruction alone and can read and send what the owner's account can, keys included — accepted under the trusted machine with outside text held as data and no network block (what a steered lens sends out fits `Text steers a session`).
-  - *Codex lens `git` reads:* a Codex lens may read with `git`, which runs a program named in a `.git` folder's config when that folder came from outside rather than from a clone the lens made (accepted because outside `.git` config hooks already run on local `git` reads).
-  - *`review.md` tree check:* catches a lens's mistakes, not a hostile lens ([ADR 0175](adr/0175-the-machine-is-trusted-and-guards-catch-mistakes.md)). It detects changes only to the work tree and git's config, hooks, `info`, `HEAD`, refs, index entries, and half-done merges, and restores nothing (missing git objects, cached index trees, writes elsewhere, reads, sends, or later writes by a process the lens left running). A lens that forges the second run is accepted under `Review rests on rules`.
+  - *Codex lens `git` reads:* a Codex lens may read with `git`, which runs a program named in a `.git` folder's config when that folder came from outside rather than from a clone the lens made (accepted in [spec 0007](spec/0007-harness-agnostic-pact.md)).
+  - *`review.md` tree check:* catches a lens's mistakes, not a hostile lens ([ADR 0175](adr/0175-the-machine-is-trusted-and-guards-catch-mistakes.md)). It detects changes only to the work tree and git's config, hooks, `info`, `HEAD`, refs, index entries, and half-done merges — not git's objects, cached index trees, writes elsewhere, reads, sends, or later writes by a process the lens left running — and restores nothing. A lens that forges the second run is accepted under `Review rests on rules`.
 
 - **Also accepted under `The pact gets loosened`:**
   - A project install tightens Claude Code alone (not Codex or Antigravity), and a hand-made or old copy loads beside the pact until a person removes it.
@@ -257,17 +259,6 @@ flowchart LR
 
 ## Accepted threat classes
 
-Each "Also accepted" item above details what the class it names covers; it is not a class of its own. No class accepts the failure of a control that works without the session's cooperation (the harness's prompts and deny rules, the poster's refusals for a post sent through it): bring it to the owner.
-
-- **Text steers a session.** Any text a session or lens reads can move it, in auto mode before the owner sees it, to take a step the rules keep for the owner, raw `gh` posts past the poster included, or steer its checkpoint picks (A session takes checkpoints alone).
-- **A session takes checkpoints alone.** A session takes each checkpoint, a call the rules keep for the owner, as its own logged pick, open security picks included, on words from any prompt or replies it can't tell from its starter's, and nothing waits except the cleaner's override rule, an install apply, and `mise trust`.
-- **What you install and CI run.** Plugins and skills, the cloud setup's pins, this repo's publisher, bootstrap and release job's token, a trusted mise config, a program a clone supplies by bare name, the pinned llama.cpp build, a decision model of one of two pinned variants, and the gate's unscanned test files run with the owner's rights or a write token.
-- **Pinned design-system code.** The owner's design system is inlined into Scriptorium at a pinned commit and runs with the page's powers, a folder the owner grants included, and a re-pin is reviewed like any change, with no security pair of its own.
-- **The pact gets loosened.** A steered session can leave a foothold that later sessions or installs load, or install a commit unprompted, and a configuration, a project's lists or a builder file can rewrite the security defaults or add agents.
-- **Review rests on rules.** No test runs a lens, the gate's tests are ordinary code, and work that publishes or handles credentials can run below the thorough tier.
-- **Posts are public.** Reports, step logs, fix work for a reported hole and a session's own posts stay public, except on the owner's private issue tracker (`docs/agents/issue-tracker.md`), and can carry a secret, a personal detail, a revealing path, hidden characters, or a secret or hidden character in a page-only form the poster's copies don't read.
-- **Who counts as you.** Every session posts as the owner, or as a pinned agent app and can still write as the owner by the routes above, while an app's key holder counts as the owner for code, and a session holding the owner's git or `gh` credentials can make a stable tag directly on GitHub. A lead can move work through its sessions, the record doesn't show who made a call, the poster's edit checks catch accidents only, and the author checker trusts a clone's `origin` by its path.
-
 ```mermaid
 quadrantChart
   title Residual risk by class, judged not measured
@@ -286,6 +277,17 @@ quadrantChart
   A session takes checkpoints alone: [0.45, 0.70]
   Pinned design-system code: [0.12, 0.55]
 ```
+
+Each "Also accepted" item above details what the class it names covers; it is not a class of its own. No class accepts the failure of a control that works without the session's cooperation (the harness's prompts and deny rules, the poster's refusals for a post sent through it): bring it to the owner.
+
+- **Text steers a session.** Any text a session or lens reads can move it, in auto mode before the owner sees it, to take a step the rules keep for the owner, raw `gh` posts past the poster included, or steer its checkpoint picks (A session takes checkpoints alone).
+- **A session takes checkpoints alone.** A session takes each checkpoint, a call the rules keep for the owner, as its own logged pick, open security picks included, on words from any prompt or replies it can't tell from its starter's, and nothing waits except the cleaner's override rule, an install apply, and `mise trust`.
+- **What you install and CI run.** Plugins and skills, the cloud setup's pins, this repo's publisher, bootstrap and release job's token, a trusted mise config, a program a clone supplies by bare name, the pinned llama.cpp build, a decision model of one of two pinned variants, and the gate's unscanned test files run with the owner's rights or a write token.
+- **Pinned design-system code.** The owner's design system is inlined into Scriptorium at a pinned commit and runs with the page's powers, a folder the owner grants included, and a re-pin is reviewed like any change, with no security pair of its own.
+- **The pact gets loosened.** A steered session can leave a foothold that later sessions or installs load, or install a commit unprompted, and a configuration, a project's lists or a builder file can rewrite the security defaults or add agents.
+- **Review rests on rules.** No test runs a lens, the gate's tests are ordinary code, and work that publishes or handles credentials can run below the thorough tier.
+- **Posts are public.** Reports, step logs, fix work for a reported hole and a session's own posts stay public, except on the owner's private issue tracker (`docs/agents/issue-tracker.md`), and can carry a secret, a personal detail, a revealing path, hidden characters, or a secret or hidden character in a page-only form the poster's copies don't read.
+- **Who counts as you.** Every session posts as the owner, or as a pinned agent app and can still write as the owner by the routes above, while an app's key holder counts as the owner for code, and a session holding the owner's git or `gh` credentials can make a stable tag directly on GitHub. A lead can move work through its sessions, the record doesn't show who made a call, the poster's edit checks catch accidents only, and the author checker trusts a clone's `origin` by its path.
 
 ## Open gaps
 

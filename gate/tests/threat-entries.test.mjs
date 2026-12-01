@@ -47,6 +47,10 @@ function sourceProblems(model) {
       continue;
     }
     let item = line.slice(2).replace(/\.$/, '');
+    if (item === 'tracker text') {
+      out.push('Crosses no longer lists the tracker text qualifier');
+      continue;
+    }
     if (item === `tracker text${TRACKER_QUALIFIER}`) item = 'tracker text';
     if (!byPhrase.has(item)) out.push(`Crosses lists a source with no entry: ${item.replace(/\s+/g, '')}`);
     else if (seen.has(item)) out.push(`Crosses lists a source twice: ${item}`);
@@ -117,6 +121,7 @@ for (const [label, model, entries, says] of [
   ['a reworded class', () => reworded('Reports, step logs', 'Reports and step logs'), file, /posts_are_public: not the draft's text/],
   ['a new source', () => reworded('- a mic transcript', '- a mic transcript\n- a shared whiteboard'), file, /a source with no entry: asharedwhiteboard/],
   ['a parenthetical source in Crosses', () => reworded('- fetched pages', '- fetched pages (and MCP tool outputs)'), file, /a source with no entry: fetchedpages\(andMCPtooloutputs\)/],
+  ['tracker text missing its qualifier', () => reworded(`- tracker text${TRACKER_QUALIFIER}`, '- tracker text'), file, /Crosses no longer lists the tracker text qualifier/],
 ]) {
   // #PACT-145 C3
   test(`bad case: ${label} fails the trace`, () => {
