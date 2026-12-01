@@ -245,7 +245,7 @@ async function main() {
   const claude = taken.find(h => core.builtParts(h).settings) ?? null;
   // The commands that install: the renderer's COMMANDS line, and /scriptorium whenever it is in the commit (#262).
   // They reach seam A as its --commands (#203, S8); each side works out the copy set on its own.
-  const on = project ? [] : core.commandsOn(parsed.commands, staged.keys());
+  const on = project ? [] : core.commandsOn(parsed.commands, staged.keys(), parsed.commandsOff);
   core.checkKit(on, staged.keys());
   // The tools that install: the renderer's TOOLS line alone, off by default (#280). They reach seam A as its --tools.
   const toolsOn = project ? [] : parsed.tools;
@@ -541,7 +541,9 @@ async function main() {
   const ownFiles = [...(settingsRel === null ? [] : [[settingsRel, settingsFile]]), ...hooks.map(f => [f.path, f.file]), ...(policyWill ? [[core.CODEX_CONFIG_REL, policyFile]] : []), [core.RECORD_REL, recordFile]];
   say('Configuration:');
   for (const l of core.configBlock(parsed, boundHash, record, renders.rules.map(r => r.id).sort())) say(l);
-  for (const l of core.commandsBlock(on, staged.keys(), parsed.commands)) say(l);
+  for (const l of core.commandsBlock(on, staged.keys(), parsed.commands, parsed.commandsOff)) say(l);
+  const upgradeNote = core.commandsUpgradeNote(parsed, on, project);
+  if (upgradeNote) say(upgradeNote);
   for (const l of core.toolsBlock(toolsOn, staged.keys(), project ? null : parsed.decisionModel)) say(l);
   for (const l of core.skillsBlock(parsed)) say(l);
   if (run.dirty) say(`Working tree: DIRTY (${run.dirty} path(s)); the check ran on commit ${commit}, and uncommitted edits are not checked. --apply will refuse.`);

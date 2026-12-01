@@ -1,0 +1,37 @@
+---
+description: The owner's "what can the pact do and where does everything live?", meant to be typed by the owner.
+disable-model-invocation: true
+---
+
+# help (`/pact:help` / `pact-help`)
+
+Give a short, plain-language guide to the pact setup on this machine. Change no
+files, and read no file contents from skills, plugins, or credential/app
+configurations. Cover these five sections:
+
+1. **Commands.** List only the pact commands currently installed for this harness
+   (noting any default command turned off via `commandsOff` in `~/.pact/config.json`,
+   and whether opt-in `make-it-so` is currently enabled or off), grouped by
+   what they do:
+   - *Orientation & catch-up:* `help` (`/pact:help` / `pact-help`), `scriptorium` (`/pact:scriptorium` / `pact-scriptorium`), `chronicle` (`/pact:chronicle` / `pact-chronicle`), `scry` (`/pact:scry` / `pact-scry`).
+   - *Understanding & cleanup:* `decipher` (`/pact:decipher` / `pact-decipher`), `trace` (`/pact:trace` / `pact-trace`), `banish` (`/pact:banish` / `pact-banish`).
+   - *Wrap-up & opt-in:* `finis` (`/pact:finis` / `pact-finis`), and `make-it-so` (`/pact:make-it-so` / `pact-make-it-so` — off unless enabled in `commands`).
+2. **Workflows.** List the active workflow(s) from the loaded rules file, and
+   state clearly: *"You can ask me in chat to create a new workflow or edit an
+   existing one."* Workflow edits in chat write `~/.pact/blocks/workflow.md`
+   with the matching `workflow` entry under `edits` in `~/.pact/config.json`
+   (or update `~/.pact/builder.json` and rebuild/save via Scriptorium first —
+   never live installed rules files directly), preserve `adversarial-lens` and
+   `data-lens` offers unless you decline them at a flagged checkpoint, and
+   take effect only after an install dry run and your explicit apply go-ahead.
+3. **Scriptorium.** Point to `~/.pact/scriptorium.html` to inspect or edit the
+   configuration visually in a browser, and name `/pact:scriptorium` (`pact-scriptorium`)
+   to rebuild it.
+4. **Where things live.** List `~/.pact/config.json`, `~/.pact/blocks/`,
+   `~/.pact/presets/`, `~/.pact/review.md`, `~/.pact/install.json`,
+   `~/.pact/backups/`, and the active harness's rules, commands, and skills
+   folders.
+5. **Missing skills (advisory).** Check whether skills named in the active
+   workflow exist in this harness's skills or plugins folders by **folder or
+   entry existence only** (do not open or read `SKILL.md` contents, settings, or
+   `~/.pact/` app/credential files). List any missing skill in one line each.

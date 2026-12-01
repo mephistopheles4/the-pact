@@ -108,13 +108,16 @@ test('the auto-compact window the page saves installs: a set value reaches the s
   assert.equal(existsSync(join(gone.h, '.pact', 'hooks', 'compact-handoff.mjs')), false);
 });
 
-// #203 S10: a commands list the page saves installs those commands, beside /scriptorium.
-test('a commands list the page saves installs /finis beside /scriptorium, and nothing it leaves unticked', t => {
+// #203 S10, #PACT-141 C2, C8: defaults install; opt-in make-it-so installs when ticked, and disabled defaults stay out.
+test('a commands list the page saves installs /pact:make-it-so when ticked and omits a disabled default', t => {
   const s = L.initialState();
   s.usage = 90;
-  s.commands = ['finis'];
+  s.commands = ['help', 'scry', 'decipher', 'trace', 'banish', 'chronicle', 'make-it-so'];
   const { h } = installSaved(t, s);
-  assert.deepEqual(readdirSync(join(h, '.claude', 'commands')).sort(), ['finis.md', 'scriptorium.md']);
+  assert.deepEqual(
+    readdirSync(join(h, '.claude', 'commands', 'pact')).sort(),
+    ['banish.md', 'chronicle.md', 'decipher.md', 'help.md', 'make-it-so.md', 'scriptorium.md', 'scry.md', 'trace.md'],
+  );
 });
 
 // #261 C14; #262

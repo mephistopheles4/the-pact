@@ -50,6 +50,11 @@ offer I can take or leave in a second. Then carry on with what I chose.
   `mise trust`, or a step that changes a security default, turns a control
   off or loosens it, writes a secret, changes who a session acts as, or
   starts anything that sends, fetches or posts off the machine, now or later.
+- **Show your place.** At each workflow pick, stage change, skill or lens
+  start, and checkpoint pick, print one short status line in chat before
+  acting (for example, `▸ Stage: Design (Standard) · Skill:
+  spec-driven-development` or `⚑ Checkpoint: picked Standard tier — <why>`),
+  and keep going without waiting.
 - **Keep the record** in the work's record, as the Posting section of `~/.pact/review.md` says; with no record, in chat.
 
 ## How much checking

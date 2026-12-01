@@ -55,7 +55,7 @@ import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSyn
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { AGENT_EFFORTS, CONFIG_REL, DEFAULT_CONFIG_DIR, GUARD_FORMATS, HARNESS_ID_RE, NEUTRAL_REL, PACT_COMMANDS, PACT_ID, RECORD_REL, RENDERED_REL, Refusal, TOOL_TABLES, builtParts, formatPlain, parseRecord } from '../gate/install-core.mjs';
+import { AGENT_EFFORTS, CONFIG_REL, DEFAULT_COMMANDS, DEFAULT_CONFIG_DIR, GUARD_FORMATS, HARNESS_ID_RE, NEUTRAL_REL, PACT_COMMANDS, PACT_ID, RECORD_REL, RENDERED_REL, Refusal, TOOL_TABLES, builtParts, formatPlain, parseRecord } from '../gate/install-core.mjs';
 import { KNOWN_REL, chooseHarnesses, configHarnesses, parseKnown, resolveHarnesses } from '../gate/harnesses.mjs';
 import { renderHarnesses, tierRows } from '../gate/harness-render.mjs';
 import { CLEANER_ASK, CLEANER_DENY, isInvisible, isRefused, readStrictJson, Refused, Report, scanText } from '../gate/shared.mjs';
@@ -357,6 +357,7 @@ function harnessData(root, src, renderSrc) {
   return {
     known: knownHarnesses(root),
     commandNames: [...PACT_COMMANDS],
+    defaultCommands: [...DEFAULT_COMMANDS],
     rules: src,
     open: listFrom(renderSrc, 'OPEN_MARKS'),
     templates: { 'usage-pause': setting('USAGE_TEMPLATE'), 'usage-pause-session': setting('SESSION_TEMPLATE'), 'tool-poster': tool('tool-poster'), 'tool-cleaner': tool('tool-cleaner'), 'tool-gh-app': tool('tool-gh-app') },
@@ -447,6 +448,7 @@ export function machineData(home = homedir(), root = join(dirname(fileURLToPath(
       harnesses: { ...(described.install ? { install: described.install } : {}), ...(own.length ? { own } : {}) },
       agents,
       commands: strings(config?.commands),
+      commandsOff: strings(config?.commandsOff),
       tools: strings(config?.tools),
       rows: rows.filter(r => r.harness).map(r => ({ id: r.id, in: r.in, detected: r.detected })),
     },

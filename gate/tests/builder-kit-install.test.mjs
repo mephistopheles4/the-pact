@@ -30,10 +30,10 @@ test('the builder kit installs with no commands list, holds the unrendered rules
   const h = home(t);
   const dry = install(repo, h);
   passed(dry);
-  assert.match(dry.stdout, /^ {2}\/scriptorium: on, always: part of the pact, with the builder kit under \.pact\/builder\/\r?$/m, dry.out);
+  assert.match(dry.stdout, /^ {2}\/pact:scriptorium: on, always: part of the pact, with the builder kit under \.pact\/builder\/\r?$/m, dry.out);
   passed(applyBound(repo, h));
   const kit = join(h, '.pact', 'builder');
-  assert.equal(readFileSync(join(h, '.claude', 'commands', 'scriptorium.md'), 'utf8'), SCRIPTORIUM);
+  assert.equal(readFileSync(join(h, '.claude', 'commands', 'pact', 'scriptorium.md'), 'utf8'), SCRIPTORIUM);
   assert.equal(readFileSync(join(kit, 'claude', 'rules.source.md'), 'utf8'), readFileSync(join(repo, 'claude', 'CLAUDE.md'), 'utf8'), 'the kit holds the unrendered rules');
   assert.ok(!listTree(kit).some(rel => /(^|[\\/])CLAUDE\.md$/.test(rel)), 'the kit holds no file named CLAUDE.md');
   assert.deepEqual(readdirSync(join(kit, 'claude', 'agents')).sort(), readdirSync(join(repo, 'claude', 'agents')).sort());
@@ -73,7 +73,8 @@ test('the kit holds review.md, every command and the overlay, a page from the ki
   for (const rel of ['claude/review.md', 'claude/settings.overlay.json', ...commands.map(f => `claude/commands/${f}`)]) {
     assert.equal(readFileSync(join(kit, ...rel.split('/')), 'utf8'), fromRepo(rel), `${rel} is in the kit`);
   }
-  assert.deepEqual(readdirSync(join(h, '.claude', 'commands')), ['scriptorium.md'], 'a command that is off stays out of the live folder');
+  const defaults = commands.filter(f => f !== 'make-it-so.md');
+  assert.deepEqual(readdirSync(join(h, '.claude', 'commands', 'pact')).sort(), defaults, 'default commands install while opt-in make-it-so stays out of the live folder');
   assert.equal(readFileSync(join(h, '.pact', 'review.md'), 'utf8'), fromRepo('claude/review.md'));
   assert.ok(!listTree(h).some(rel => /settings\.overlay\.json$/.test(rel) && !rel.replaceAll('\\', '/').includes('.pact/builder/')), 'the overlay is copied only to the kit');
   const overlay = JSON.parse(fromRepo('claude/settings.overlay.json'));

@@ -174,14 +174,14 @@ function renderWith(t, config, { source = SOURCE, out = tempDir(t, 'pact-render-
 }
 
 // #280 C1
-test('the renderer always prints one TOOLS line, straight after COMMANDS: none, or the tools on', t => {
-  const at = r => r.lines.filter(l => /^(?:COMMANDS|TOOLS)\b/.test(l));
-  assert.deepEqual(at(renderWith(t, null)), ['COMMANDS none', 'TOOLS none']);
-  assert.deepEqual(at(renderWith(t, '{"schema": 1}')), ['COMMANDS none', 'TOOLS none']);
-  assert.deepEqual(at(renderWith(t, '{"schema": 1, "tools": []}')), ['COMMANDS none', 'TOOLS none']);
+test('the renderer always prints one TOOLS line, straight after COMMANDS and COMMANDS_OFF: none, or the tools on', t => {
+  const at = r => r.lines.filter(l => /^(?:COMMANDS|COMMANDS_OFF|TOOLS)\b/.test(l));
+  assert.deepEqual(at(renderWith(t, null)), ['COMMANDS none', 'COMMANDS_OFF none', 'TOOLS none']);
+  assert.deepEqual(at(renderWith(t, '{"schema": 1}')), ['COMMANDS none', 'COMMANDS_OFF none', 'TOOLS none']);
+  assert.deepEqual(at(renderWith(t, '{"schema": 1, "tools": []}')), ['COMMANDS none', 'COMMANDS_OFF none', 'TOOLS none']);
   const on = renderWith(t, '{"schema": 1, "commands": ["finis"], "tools": ["poster"]}');
   assert.equal(on.code, 0, on.out);
-  assert.deepEqual(on.lines.slice(-3), ['COMMANDS finis', 'TOOLS poster', 'RESULT: pass']);
+  assert.deepEqual(on.lines.slice(-4), ['COMMANDS finis', 'COMMANDS_OFF none', 'TOOLS poster', 'RESULT: pass']);
 });
 
 // PACT-61 C1, C2: clef is a tool on the list, off by default, and adds no text to the rules file.

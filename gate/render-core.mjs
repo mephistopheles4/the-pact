@@ -44,13 +44,14 @@
 //     "edits": [ { "mark": <open mark>, "op": "replace" | "remove" | "add-after",
 //                  "file": <block path, except for remove> } ],
 //     "commands": [ <pact command name>, ... ],
+//     "commandsOff": [ <default pact command name>, ... ],
 //     "tools": [ <pact tool name>, ... ],
 //     "skills": [ { "repo": <owner/name>, "commit": <40 hex>, "paths": [ <folder>, ... ] } ],
 //     "harnesses": { "install": [ <harness id>, ... ], "own": [ <harness description>, ... ] } }
 // The harnesses key (spec 0007 S5) changes nothing in the rules file: the
 // renderer holds its outer shape, and the install checks each description.
-// The commands list (#203) turns on pact commands: unique names from
-// PACT_COMMANDS (shared.mjs). The install copies only the commands it names.
+// `DEFAULT_COMMANDS` install unless named in `commandsOff`, while `commands`
+// turns on opt-in commands (such as `make-it-so`), validated from `PACT_COMMANDS`.
 // The tools list (#280) does the same for pact tools, from PACT_TOOLS, off by
 // default; gh-app is on PACT_TOOLS but the list refuses it (see checkTools).
 // A tool that is on, but gh-app and clef (TOOLS_WITHOUT_PART), also fills its marked part of the rules file from
@@ -111,7 +112,8 @@
 //                                          RETIRED-NAME block <mark> <agent>   (after the EDIT lines: one per
 //                                          edited part whose block names a retired agent, #302; the project
 //                                          mode prints RETIRED-NAME qualities <agent>)
-//   COMMANDS none, or the commands the configuration turns on, comma-joined, in PACT_COMMANDS order
+//   COMMANDS none, empty, or the configuration's commands list, comma-joined, in PACT_COMMANDS order
+//   COMMANDS_OFF none, empty, or the configuration's commandsOff list, comma-joined, in PACT_COMMANDS order
 //   TOOLS none, or the tools the configuration turns on, comma-joined, in PACT_TOOLS order
 //   DECISION-MODEL <clef-flash|clef-full|jev>   (only when the configuration names one)
 //   SKILL <repo> <commit> <path>   (one per skill path, in list order; none with no configuration)
@@ -185,7 +187,7 @@
 import { createHash } from 'node:crypto';
 import { closeSync, constants, lstatSync, openSync, readSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { MARKER_RE, MAX_BYTES, PACT_COMMANDS, PACT_TOOLS, Refused, Report, SEGMENT_RE, readStrictJson, scanText } from './shared.mjs';
+import { DEFAULT_COMMANDS, MARKER_RE, MAX_BYTES, PACT_COMMANDS, PACT_TOOLS, Refused, Report, SEGMENT_RE, readStrictJson, scanText } from './shared.mjs';
 
 // The open marks this version knows. Hard-coded, so no file can add one.
 // Adding a mark is a change to this list and to the pact source, a spec
@@ -211,7 +213,7 @@ const BLOCK_MAX = 16 * 1024;
 const BLOCK_PATH_MAX = 200;
 const BLOCK_DEPTH_MAX = 8;
 const SCHEMA = 1;
-const TOP_KEYS = Object.freeze(['schema', 'settings', 'edits', 'agents', 'commands', 'tools', 'decision-model', 'skills', 'harnesses']);
+const TOP_KEYS = Object.freeze(['schema', 'settings', 'edits', 'agents', 'commands', 'commandsOff', 'tools', 'decision-model', 'skills', 'harnesses']);
 // The decision models `decision-model` may name: the one the coverage tool asks. A project may not set the key.
 const DECISION_MODELS = Object.freeze(['clef-flash', 'clef-full', 'jev']);
 const HARNESS_ID_RE = /^[a-z][a-z0-9-]{0,31}$/;
@@ -816,7 +818,7 @@ function checkConfig(buf, report, shown = CONFIG_SHOWN) {
   let ok = true;
   const keys = Object.keys(doc);
   if (keys.some(k => !TOP_KEYS.includes(k))) {
-    fail('config-key', 'a key that is not schema, settings, edits, agents, commands, tools, decision-model, skills or harnesses');
+    fail('config-key', 'a key that is not schema, settings, edits, agents, commands, commandsOff, tools, decision-model, skills or harnesses');
     ok = false;
   }
   if (!Object.hasOwn(doc, 'schema') || !wholeIn(doc.schema, SCHEMA, SCHEMA)) {
@@ -833,10 +835,19 @@ function checkConfig(buf, report, shown = CONFIG_SHOWN) {
     agents = checkAgentSettings(doc.agents, fail);
     if (agents === null) ok = false;
   }
-  let commands = [];
+  let commands = null;
   if (Object.hasOwn(doc, 'commands')) {
     commands = checkCommands(doc.commands, fail);
     if (commands === null) ok = false;
+  }
+  let commandsOff = null;
+  if (Object.hasOwn(doc, 'commandsOff')) {
+    commandsOff = checkCommandsOff(doc.commandsOff, fail);
+    if (commandsOff === null) ok = false;
+  }
+  if (commands !== null && commandsOff !== null && commands.some(c => commandsOff.includes(c))) {
+    fail('config-commands-overlap', 'commands and commandsOff cannot name the same command');
+    ok = false;
   }
   let tools = [];
   if (Object.hasOwn(doc, 'tools')) {
@@ -886,7 +897,7 @@ function checkConfig(buf, report, shown = CONFIG_SHOWN) {
   }
   // #603 (S7): the agent-identity switch, and only it, adds gh-app to the tools the render turns on.
   if (tools !== null && values.some(([k, v]) => k === 'agent-identity' && v === true)) tools = PACT_TOOLS.filter(c => c === 'gh-app' || tools.includes(c));
-  return ok ? { values, retired, edits, agents, commands, tools, decisionModel, skills } : null;
+  return ok ? { values, retired, edits, agents, commands, commandsOff, tools, decisionModel, skills } : null;
 }
 
 /** The harnesses key's outer shape (spec 0007 S5). */
@@ -1007,6 +1018,36 @@ function checkCommands(v, fail) {
     return null;
   }
   return PACT_COMMANDS.filter(c => v.includes(c));
+}
+
+/**
+ * The commandsOff list, checked: default-on pact commands to disable, in
+ * DEFAULT_COMMANDS order, or null after recording the refusal. Fixed non-echo
+ * refusal messages keep config strings out of logs.
+ */
+function checkCommandsOff(v, fail) {
+  if (!Array.isArray(v)) {
+    fail('config-commands-off', 'commandsOff must be a list of default pact command names');
+    return null;
+  }
+  if (v.some(n => n === 'scriptorium')) {
+    fail('config-commands-off', 'scriptorium is always on with the builder kit and cannot be turned off');
+    return null;
+  }
+  if (v.some(n => n === 'make-it-so')) {
+    fail('config-commands-off', 'make-it-so is opt-in and off by default, so it cannot be listed in commandsOff');
+    return null;
+  }
+  const offable = DEFAULT_COMMANDS.filter(c => c !== 'scriptorium');
+  if (v.some(n => !offable.some(c => c === n))) {
+    fail('config-commands-off', `commandsOff names a command that cannot be turned off or does not exist; only ${offable.join(', ')} can be turned off`);
+    return null;
+  }
+  if (new Set(v).size !== v.length) {
+    fail('config-commands-off', 'commandsOff names one command twice');
+    return null;
+  }
+  return offable.filter(c => v.includes(c));
 }
 
 /**
@@ -1516,7 +1557,8 @@ function run(argv, report) {
   const head = [];
   let swaps = [];
   let agents = [];
-  let commands = [];
+  let commands = null;
+  let commandsOff = null;
   let tools = [];
   let decisionModel = null;
   let skills = [];
@@ -1544,13 +1586,15 @@ function run(argv, report) {
     // literal `CONFIG user ${hash}`: the gate tests plant renderer faults by anchoring on that text.
     if (kind === 'default') head[0] = `CONFIG default ${hash}`;
     commands = checked.commands;
+    commandsOff = checked.commandsOff;
     tools = checked.tools;
     decisionModel = checked.decisionModel;
     skills = checked.skills;
   }
-  // Exactly one COMMANDS line, from the buffer the digest hashes (#203, S8),
-  // and one TOOLS line straight after it (#280).
-  head.push(`COMMANDS ${commands.length ? commands.join(',') : 'none'}`);
+  // Exactly one COMMANDS line and one COMMANDS_OFF line, from the buffer the
+  // digest hashes (#203, S8, PACT-141), followed straight by one TOOLS line (#280).
+  head.push(`COMMANDS ${commands === null ? 'none' : commands.length ? commands.join(',') : 'empty'}`);
+  head.push(`COMMANDS_OFF ${commandsOff === null ? 'none' : commandsOff.length ? commandsOff.join(',') : 'empty'}`);
   head.push(`TOOLS ${tools.length ? tools.join(',') : 'none'}`);
   if (decisionModel !== null) head.push(`DECISION-MODEL ${decisionModel}`);
   // One SKILL line per skill path, in list order, after the TOOLS line (#183 T4a). Each field passed its pattern.

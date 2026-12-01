@@ -154,7 +154,7 @@ test('#482 C8: a session_id outside [A-Za-z0-9-], a missing transcript and bad J
   const hash = b => createHash('sha256').update(b).digest('hex');
   const cfg = hash('cfg');
   const digest = hash(Buffer.from(`user ${cfg}\n`, 'ascii')).slice(0, 12);
-  const lines = value => ['RENDERED ' + hash('r'), 'DIFF ' + hash('d'), `CONFIG user ${cfg}`, `DIGEST ${digest}`, ...(value === null ? [] : [`VALUE auto-compact-window ${value}`]), 'COMMANDS none', 'TOOLS none', 'RESULT: pass'];
+  const lines = value => ['RENDERED ' + hash('r'), 'DIFF ' + hash('d'), `CONFIG user ${cfg}`, `DIGEST ${digest}`, ...(value === null ? [] : [`VALUE auto-compact-window ${value}`]), 'COMMANDS none', 'COMMANDS_OFF none', 'TOOLS none', 'RESULT: pass'];
   const parse = l => core.parseRenderLines(l, { project: false, hash });
   const projectLines = ['RENDERED ' + hash('r'), 'CONFIG none', 'PROJECT ' + hash('p'), `DIGEST ${digest}`, 'VALUE auto-compact-window 300000', 'RESULT: pass'];
   const elsewhere = join('/', 'tmp', 'elsewhere', 'compact-handoff.mjs');
@@ -167,7 +167,7 @@ test('#482 C8: a session_id outside [A-Za-z0-9-], a missing transcript and bad J
     { id: 'window-off-the-step', run: () => parse(lines('410001')), fails: 'render-unknown-line', why: 'steps of 10000 from 100000' },
     { id: 'window-in-exponent-form', run: () => parse(lines('4e5')), fails: 'render-unknown-line', why: 'digits only' },
     { id: 'window-negative', run: () => parse(lines('-1')), fails: 'render-unknown-line', why: 'no sign' },
-    { id: 'window-with-no-configuration', run: () => parse(['RENDERED ' + hash('r'), 'DIFF ' + hash('d'), 'CONFIG none', 'VALUE auto-compact-window 600000', 'COMMANDS none', 'TOOLS none', 'RESULT: pass']), fails: 'render-none-extras', why: 'a value needs a configuration to come from' },
+    { id: 'window-with-no-configuration', run: () => parse(['RENDERED ' + hash('r'), 'DIFF ' + hash('d'), 'CONFIG none', 'VALUE auto-compact-window 600000', 'COMMANDS none', 'COMMANDS_OFF none', 'TOOLS none', 'RESULT: pass']), fails: 'render-none-extras', why: 'a value needs a configuration to come from' },
     { id: 'window-in-a-project-render', run: () => core.parseProjectRenderLines(projectLines, hash), fails: 'project-render-unknown-line', why: 'a project render never reports the window' },
     { id: 'hook-script-already-there', run: () => core.checkNewPaths(new Map([[core.HOOK_SCRIPT_REL, hash('x')]]), { files: [] }, () => ({ exists: true })), fails: 'unlisted-live', why: 'a file the pact did not write is never laid over' },
   ];

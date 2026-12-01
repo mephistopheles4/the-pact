@@ -196,34 +196,56 @@ test("C5: each of the pact's agents renders for Antigravity, with a shell only w
   }
 });
 
+// #PACT-141 C2
 test("C9: a skill keeps its command's own disable-model-invocation where a harness can hold it, and gains it nowhere", () => {
   const open = new Map([['scry', COMMANDS.get('scry').replace('disable-model-invocation: true\n', '')]]);
-  const skill = r => file(r, 'rendered/skills/scry/SKILL.md');
-  assert.match(skill(render([CODEX])), /^---\nname: scry\ndescription: The scry answer\.\ndisable-model-invocation: true\n---\n/);
+  const skill = r => file(r, 'rendered/skills/pact-scry/SKILL.md');
+  assert.match(skill(render([CODEX])), /^---\nname: pact-scry\ndescription: The scry answer\.\ndisable-model-invocation: true\n---\n/);
   assert.doesNotMatch(skill(render([CODEX], { commands: open })), /disable-model-invocation/);
   assert.doesNotMatch(skill(render([NO_EXPLICIT])), /disable-model-invocation/);
 });
 
-test('C9: commands stay commands where there is a commands folder, with the blocks resolved', () => {
+// #PACT-141 C2
+test('C9: commands stay commands where there is a commands folder, under commands/pact/, with the blocks resolved', () => {
   const r = render([CLAUDE]);
-  assert.equal(file(r, 'rendered/claude/commands/finis.md'), command('finis', 'Check.\nArchive it.\n'));
+  assert.equal(file(r, 'rendered/claude/commands/pact/finis.md'), command('finis', 'Check.\nArchive it.\n'));
   assert.deepEqual([...r.files.keys()].filter(k => k.startsWith('rendered/skills/')), []);
 });
 
-test('C9: every command becomes a skill where there is a skills folder, kept from the model where a harness allows', () => {
+// #PACT-141 C2
+test('C9: every command becomes a pact- skill where there is a skills folder, kept from the model where a harness allows', () => {
   const r = render([CODEX, ANTI]);
-  assert.equal(file(r, 'rendered/skills/finis/SKILL.md'), '---\nname: finis\ndescription: The finis answer.\ndisable-model-invocation: true\n---\n\n# /finis\n\nCheck.\nNothing is outstanding; close this session.\n');
-  for (const name of COMMANDS.keys()) assert.equal(file(r, `rendered/skills/${name}/agents/openai.yaml`), 'policy:\n  allow_implicit_invocation: false\n');
+  assert.equal(file(r, 'rendered/skills/pact-finis/SKILL.md'), '---\nname: pact-finis\ndescription: The finis answer.\ndisable-model-invocation: true\n---\n\n# /finis\n\nCheck.\nNothing is outstanding; close this session.\n');
+  for (const name of COMMANDS.keys()) assert.equal(file(r, `rendered/skills/pact-${name}/agents/openai.yaml`), 'policy:\n  allow_implicit_invocation: false\n');
   assert.deepEqual([...render([NO_EXPLICIT]).files.keys()].filter(k => k.endsWith('openai.yaml')), []);
   assert.deepEqual([...r.files.keys()].filter(k => k.includes('/commands/')), []);
 });
 
+// #PACT-141 C2
 test('C7, C9: the one shared skill folder counts a capability only when every harness that reads it has it', () => {
   const some = h('other', { skills: { dir: '.other/skills' }, capabilities: ['archive'] });
-  assert.match(file(render([some]), 'rendered/skills/finis/SKILL.md'), /Archive it\./);
-  const mixed = file(render([some, CODEX]), 'rendered/skills/finis/SKILL.md');
+  assert.match(file(render([some]), 'rendered/skills/pact-finis/SKILL.md'), /Archive it\./);
+  const mixed = file(render([some, CODEX]), 'rendered/skills/pact-finis/SKILL.md');
   assert.doesNotMatch(mixed, /Archive it\./);
   assert.match(mixed, /\nNothing is outstanding; close this session\.\n$/);
+});
+
+// #PACT-141 C7
+test('C7: rendered rules across Claude, Codex, and Antigravity include Show your place. before Keep the record within harness caps', t => {
+  const out = tempDir(t, 'pact-c7-out-');
+  const made = runCore('render', [join(REPO, 'claude', 'CLAUDE.md'), out, tempDir(t, 'pact-c7-home-'), join(REPO, 'builder', 'default-config')]);
+  assertPasses(moduleResult(made.code, made.stdout, made.stderr));
+  const configured = readFileSync(join(out, 'CLAUDE.md'), 'utf8');
+  const harnesses = ['claude', 'codex', 'antigravity'].map(known);
+  const r = render(harnesses, { rules: configured, agents: new Map(), commands: new Map() });
+  for (const h of harnesses) {
+    const text = rulesOf(r, h.id);
+    const place = text.indexOf('- **Show your place.**');
+    const keep = text.indexOf('- **Keep the record**');
+    assert.ok(place >= 0 && keep > place, `${h.id}: Show your place. precedes Keep the record`);
+    assert.ok(text.includes('without waiting'), `${h.id}: checkpoints stay non-blocking`);
+    if (h.rules.cap) assert.ok(Buffer.byteLength(text) <= h.rules.cap, `${h.id}: ${Buffer.byteLength(text)} <= ${h.rules.cap}`);
+  }
 });
 
 test('C8: a model named outright warns in each harness but Claude Code, unless it is that harness’s own', () => {

@@ -41,7 +41,7 @@ As the work needs it.
 
 </details>
 
-The moves name no skills. You put your own skills and commands on the stages of the workflow instead, with the Scriptorium builder page: type `/scriptorium` after installing, or write a configuration file by hand (there is an example in [`examples/pact-config/`](examples/pact-config/)). With no configuration file of your own, the install renders the builder's full workflow, Level 3 · Full, as the pact's default configuration. The builder starts from it and ships six presets, [Matt Pocock's skills](https://github.com/mattpocock/skills) and Superpowers among them.
+The moves name no skills. You put your own skills and commands on the stages of the workflow instead, with the Scriptorium builder page: type `/pact:scriptorium` after installing, or write a configuration file by hand (there is an example in [`examples/pact-config/`](examples/pact-config/)). With no configuration file of your own, the install renders the builder's full workflow, Level 3 · Full, as the pact's default configuration. The builder starts from it and ships six presets, [Matt Pocock's skills](https://github.com/mattpocock/skills) and Superpowers among them.
 
 ## How much checking
 
@@ -105,13 +105,13 @@ Their reports go into the work's record word for word. The agent sorts the findi
 | `claude/CLAUDE.md` | The rules: the moves, how much checking, the lenses, the qualities that matter, and when to stop |
 | `claude/review.md` | The review procedure a session reads before it runs a lens |
 | `claude/agents/` | The lenses, in pairs, and `scout`, the search helper |
-| `claude/commands/` | The pact commands: `/scriptorium`, always installed, and `/make-it-so`, `/finis` and `/scry`, when you list them |
+| `claude/commands/` | The pact commands (`/pact:<name>` in Claude Code, `pact-<name>` in skill harnesses): `/pact:scriptorium` is always on, seven defaults (`help`, `scry`, `finis`, `decipher`, `trace`, `banish`, `chronicle`) install unless listed in `commandsOff`, and `/pact:make-it-so` is opt-in via `commands` |
 | `claude/hooks/` | The auto-compact hook, installed by default (turn it off with `auto-compact-window` set to `0`): it asks a session to keep a hand-off file and puts it back after compaction. It needs Claude Code 2.1.318 or later |
 | `claude/tools/` | The pact tools, off unless you list them: today the poster, which posts free text to GitHub, edits what a session posted, and reads it back, and the cleaner, which removes leftover worktrees and their branches: each removal is a checkpoint |
 | `familiars/` | Empty: the agents' contracts are retired |
 | `gate/` | The install gate: the pact checks itself before it installs |
 | `harnesses/` | What the install knows about each harness: Claude Code, Codex and Antigravity |
-| `builder/` | `scriptorium.html`, a page for building a configuration without writing JSON, and its presets; it installs with `/scriptorium` |
+| `builder/` | `scriptorium.html`, a page for building a configuration without writing JSON, and its presets; it installs with `/pact:scriptorium` (`pact-scriptorium`) |
 | `cloud-sessions/` | Setup for Claude Code cloud sessions |
 
 The full table, with every agent and where each file installs, is in [docs/reference.md](docs/reference.md).
