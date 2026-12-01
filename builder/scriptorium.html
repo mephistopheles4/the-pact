@@ -2,7 +2,7 @@
 <html lang="en" data-aviation-theme="deck">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-4ABOcupx6L4k3WpJsslXyjBtaHVn4ddSzFure9pVV6I=' 'sha256-ExpwyrvwQ7ughY3OfJEFi/SkV/iS7Kj0C735Q3pd73w=' 'sha256-cXJKsgIey0Eecyx9Z/fcsgSuciY8a351gBv0lddrdQY='; style-src 'sha256-dvIS1hXclUucdz7995liqmwJvdBmnSOsdhShBhLknSM='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-4ABOcupx6L4k3WpJsslXyjBtaHVn4ddSzFure9pVV6I=' 'sha256-ExpwyrvwQ7ughY3OfJEFi/SkV/iS7Kj0C735Q3pd73w=' 'sha256-fzhgb9GQRD2wP2eJfo64DureS5KhTg9isJo4t+8IIzI='; style-src 'sha256-n+9q6gjsNPk8MHevVR2dD4NJkR7g+aN9eAz++ClFSlQ='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
 <script>try{if(localStorage.getItem('aviation-scheme')==='dark')document.documentElement.setAttribute('data-aviation-scheme','dark')}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Scriptorium</title>
@@ -1245,8 +1245,15 @@ label:has(> input[type="checkbox"]) { min-height: 24px; }
 .wf-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; z-index: 1; }
 .wf-zoom { position: absolute; right: var(--av-s2); top: var(--av-s2); z-index: 3; display: flex; gap: 2px; background: var(--av-paper); border: var(--av-rule-hair) solid var(--av-ink-30); }
 .wf-zoom span { padding: 4px 6px; font-size: var(--av-t-micro); min-width: 44px; text-align: center; align-self: center; }
-.wf-toast { position: absolute; left: 50%; bottom: var(--av-s2); z-index: 3; transform: translateX(-50%); background: var(--av-ink); color: var(--av-paper); padding: 5px 12px; font-size: var(--av-t-annot); opacity: 0; transition: opacity .25s; pointer-events: none; }
+.wf-toast { position: absolute; left: 50%; bottom: calc(var(--av-s5) + var(--av-s1)); z-index: 3; transform: translateX(-50%); background: var(--av-ink); color: var(--av-paper); padding: 5px 12px; font-size: var(--av-t-annot); opacity: 0; transition: opacity .25s; pointer-events: none; }
 .wf-toast.on { opacity: 1; }
+.wf-legend { position: absolute; left: var(--av-s2); bottom: var(--av-s2); z-index: 3; pointer-events: none; display: flex; flex-wrap: wrap; gap: var(--av-s2); align-items: center; padding: 4px var(--av-s2); background: var(--av-paper); border: var(--av-rule-hair) solid var(--av-ink-30); font-size: var(--av-t-micro); color: var(--av-ink-80); }
+.wf-legend-item { display: inline-flex; align-items: center; gap: 5px; }
+.wf-legend-sw { display: inline-block; width: 16px; height: 10px; border: var(--av-rule-thin) solid var(--av-ink); }
+.wf-legend-sw--stage { border-width: var(--av-rule-bold); }
+.wf-legend-sw--skill { border-style: dotted; border-width: var(--av-rule-bold); }
+.wf-legend-sw--cond { border-style: dashed; }
+.wf-legend-sw--loop { height: 0; border-width: 0; border-top: var(--av-rule-bold) dashed var(--av-caution); }
 
 .wf-node { position: absolute; background: var(--av-paper); border: var(--av-rule-thin) solid var(--av-ink); cursor: move; user-select: none; animation: wf-pop .22s ease-out; transition: box-shadow .15s, opacity .2s; }
 .wf-node:hover { box-shadow: 3px 3px 0 var(--av-ink-12); }
@@ -1277,11 +1284,15 @@ label:has(> input[type="checkbox"]) { min-height: 24px; }
 .wf-sw[aria-checked="true"]::after { left: 16px; background: var(--av-paper); }
 .wf-skill { width: 188px; padding: var(--av-s1) var(--av-s1) var(--av-s1) var(--av-s2); border-style: dotted; border-width: var(--av-rule-bold); }
 .wf-skill .wf-q b { color: var(--av-caution); }
+.wf-badge { display: inline-block; margin-left: 6px; padding: 0 5px; font-size: 10px; line-height: 1.4; text-transform: uppercase; letter-spacing: var(--av-track-label); border: var(--av-rule-hair) solid var(--av-ink-30); color: var(--av-ink-70); vertical-align: baseline; }
+.wf-badge--normal { border-color: var(--av-normal); color: var(--av-normal); }
+.wf-badge--caution { border-color: var(--av-caution); color: var(--av-caution); font-weight: 600; }
 .wf-skill-name { font-size: var(--av-t-annot); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
 .wf-skill-cmd { font-size: var(--av-t-micro); color: var(--av-ink-70); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.wf-skill.wf-bad, .wf-skill.wf-bad.wf-pass { border-color: var(--av-failure); }
-.wf-skill.wf-bad .wf-skill-cmd { color: var(--av-ink); font-weight: 600; }
+.wf-skill.wf-skill--missing { border-color: var(--av-caution); }
 .wf-skill.wf-pass { border-color: var(--av-normal); border-style: solid; }
+.wf-skill.wf-bad, .wf-skill.wf-bad.wf-pass, .wf-skill.wf-bad.wf-skill--missing { border-color: var(--av-failure); }
+.wf-skill.wf-bad .wf-skill-cmd { color: var(--av-ink); font-weight: 600; }
 .wf-skill.wf-off { opacity: .55; }
 .wf-skill.wf-fired { animation: wf-fire .7s ease-out; }
 .wf-run { margin-left: auto; }
@@ -1313,7 +1324,24 @@ label:has(> input[type="checkbox"]) { min-height: 24px; }
 .wf-tbl td b { font-weight: 600; font-size: var(--av-t-annot); }
 
 .wf-body { padding: var(--av-s2); display: flex; flex-direction: column; gap: var(--av-s1); }
+.wf-body[hidden], .nav-group[hidden], .wf-orient[hidden] { display: none; }
 .wf-body h2 { font-size: var(--av-t-body); margin: var(--av-s1) 0 0; font-weight: 600; }
+.nav-group { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.nav-group--adv { padding-left: var(--av-s1); border-left: var(--av-rule-hair) solid var(--av-ink-30); }
+.wf-orient { display: flex; flex-direction: column; gap: var(--av-s1); padding: var(--av-s1) var(--av-s3); background: var(--av-surface); border-bottom: var(--av-rule-hair) solid var(--av-ink-30); }
+.wf-orient-bar { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--av-s2); }
+.wf-orient-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--av-s2) var(--av-s3); flex: 1; }
+.wf-orient-step { display: flex; align-items: baseline; gap: var(--av-s1); font-size: var(--av-t-annot); min-width: 14rem; flex: 1; }
+.wf-orient-note { margin: 0; font-size: var(--av-t-micro); color: var(--av-ink-80); }
+.wf-trace { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--av-s2); }
+.wf-trace-step { border: var(--av-rule-hair) solid var(--av-ink-30); background: var(--av-paper); padding: var(--av-s1) var(--av-s2); display: flex; flex-direction: column; gap: 4px; }
+.wf-trace-step--skipped { opacity: .65; }
+.wf-trace-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--av-s1); font-size: var(--av-t-annot); }
+.wf-trace-list { list-style: none; margin: 2px 0 0; padding: 0; display: flex; flex-direction: column; gap: 3px; font-size: var(--av-t-micro); }
+.wf-skill-row { display: flex; flex-direction: column; gap: 4px; border: var(--av-rule-hair) solid var(--av-ink-12); padding: var(--av-s1); background: var(--av-paper); }
+.wf-skill-row-head { display: flex; align-items: center; justify-content: space-between; gap: var(--av-s1); flex-wrap: wrap; }
+.wf-orient-slot { display: inline-flex; align-items: center; }
+@media (max-width: 1000px), (max-height: 720px) { .page { height: auto; min-height: calc(100vh - 2 * var(--av-s1)); overflow: visible; } }
 .wf-field--row { flex-direction: row; align-items: center; gap: var(--av-s1); }
 .wf-group { display: flex; flex-direction: column; gap: 4px; padding: var(--av-s1) 0; border-bottom: var(--av-rule-hair) solid var(--av-ink-12); }
 .wf-chip { border: var(--av-rule-hair) solid var(--av-ink-30); padding: 0 6px; font-size: var(--av-t-annot); }
@@ -1467,6 +1495,7 @@ dialog.settings .av-field { gap: var(--space-item); }
 </button>
     </div>
   </header>
+  <section class="wf-orient" id="orient" aria-label="Orientation guide"></section>
   <section class="wf" id="wf"></section>
 </div>
 <dialog class="av-dialog av-dialog--wide" id="export" aria-label="Export">
@@ -7759,7 +7788,9 @@ function playbooksExtra(parts) {
   const defBooks = PACT.parts.defaults.playbooks;
   const books = parts.playbooks;
   if (!Array.isArray(books) || books.length !== defBooks.length) return true;
-  const strip = x => (x.default ? { ...x, graph: undefined } : x);
+  const strip = x => (x.default
+    ? { ...x, graph: undefined }
+    : { ...x, graph: x.graph && typeof x.graph === 'object' ? { ...x.graph, layout: undefined } : x.graph });
   return books.some((pb, i) => JSON.stringify(strip(pb)) !== JSON.stringify(strip(defBooks[i])));
 }
 
@@ -8557,25 +8588,148 @@ const WF_WHEN_LABELS = {
   'sensitive-declined': 'Once, when the list matches and the route was not taken',
   words: 'In your own words',
 };
+const wfCap = t => t.charAt(0).toUpperCase() + t.slice(1);
+function whenTextOf(parts, o) {
+  if (o.when === 'words') return o.words || '(your words)';
+  if (o.when === 'tiers') return wfCap(tiersWords(parts, o.tiers));
+  return WF_WHEN_LABELS[o.when] || o.when;
+}
+function inventoryKnown(pact = PACT) {
+  return Boolean(pact && (pact.machine !== null || (pact.yours && ((pact.yours.skills && pact.yours.skills.length) || (pact.yours.commands && pact.yours.commands.length)))));
+}
+const _invCache = new WeakMap();
+function yoursSets(pact) {
+  if (!pact || !pact.yours) return { skills: new Set(), commands: new Set() };
+  let hit = _invCache.get(pact);
+  if (!hit) {
+    hit = {
+      skills: new Set((pact.yours.skills || []).map(x => x.name)),
+      commands: new Set((pact.yours.commands || []).map(x => x.name)),
+    };
+    _invCache.set(pact, hit);
+  }
+  return hit;
+}
+function skillStatus(name, state, pact = PACT) {
+  const v = String(name || '');
+  if (v.startsWith('/pact:')) {
+    const cmd = v.slice('/pact:'.length);
+    return cmd === 'scriptorium' || effectiveCommands(state).includes(cmd) ? 'installed' : 'missing';
+  }
+  if (!inventoryKnown(pact)) return 'unscanned';
+  const sets = yoursSets(pact);
+  if (v.startsWith('/')) {
+    const stem = v.slice(1);
+    return sets.commands.has(stem) ? 'installed' : 'missing';
+  }
+  const stem = v.includes(':') ? v.split(':').pop() : '';
+  return sets.skills.has(v) || (stem && sets.skills.has(stem)) ? 'installed' : 'missing';
+}
+function runPreview(state, playbookId, tierId, route = false, pact = PACT) {
+  const parts = state.parts;
+  const books = Array.isArray(parts.playbooks) && parts.playbooks.length
+    ? parts.playbooks
+    : [{ id: 'software-delivery', name: 'Software Delivery', kind: 'coding', when: '', skillPacks: [], default: true, graph: parts.workflowGraph }];
+  const pb = books.find(x => x.id === playbookId) || books.find(x => x.default) || books[0];
+  const g = pb.default ? parts.workflowGraph : pb.graph;
+  const ts = parts.tiers;
+  const idx = ts.findIndex(t => t.id === tierId);
+  const tierIdx = idx >= 0 ? idx : Math.min(1, ts.length - 1);
+  const tier = ts[tierIdx];
+  const onRoute = Boolean(route);
+  const effTierId = onRoute ? parts.sensitive.tier : tier.id;
+  const effTierIdx = onRoute ? null : ts.findIndex(t => t.id === effTierId);
+  const effTierObj = ts.find(t => t.id === effTierId) || tier;
+  const order = stagesInOrder(g);
+  const classify = (item, isSkipped) => {
+    if (isSkipped || item.on === false) return 'inactive';
+    if (item.when === 'every-build') return 'active';
+    if (item.when === 'tiers') return Array.isArray(item.tiers) && item.tiers.includes(effTierId) ? 'active' : 'inactive';
+    if (item.when === 'sensitive') return onRoute ? 'active' : 'inactive';
+    if (item.when === 'words') return 'conditional';
+    if (item.when === 'sensitive-declined') return onRoute ? 'inactive' : 'conditional';
+    return 'inactive';
+  };
+  const steps = order.map(st => {
+    const isSkipped = Array.isArray(st.skipAt) && st.skipAt.includes(effTierId);
+    const modelText = isSkipped ? 'skipped' : stageCell(parts, st, effTierIdx);
+    const skills = (g.skills || [])
+      .filter(k => k.stage === st.id && k.on !== false)
+      .map(k => ({
+        id: k.id,
+        skill: k.skill,
+        command: k.command || '',
+        mode: k.mode,
+        when: k.when,
+        whenText: whenTextOf(parts, k),
+        state: classify(k, isSkipped),
+        status: skillStatus(k.skill, state, pact),
+      }));
+    const offers = (g.offers || [])
+      .filter(o => o.stage === st.id && o.on !== false)
+      .map(o => ({
+        id: o.id,
+        agents: [...o.agents],
+        when: o.when,
+        whenText: whenTextOf(parts, o),
+        state: classify(o, isSkipped),
+      }));
+    const links = isSkipped
+      ? []
+      : (g.links || []).filter(l => l.from === st.id && l.when && l.on !== false).map(l => linkText(g, l, order));
+    return { stage: { id: st.id, name: st.name, text: st.text, model: st.model }, skipped: isSkipped, modelText, skills, offers, links };
+  });
+  return {
+    playbook: {
+      id: pb.id,
+      name: pb.name,
+      kind: pb.kind || 'coding',
+      when: pb.when || '',
+      skillPacks: [...(pb.skillPacks || [])],
+      source: `~/.pact/workflows/${pb.id}.md`,
+    },
+    tier: { id: tier.id, name: tier.name },
+    route: onRoute,
+    effTierId,
+    effTierName: effTierObj.name,
+    steps,
+  };
+}
 // The tour is the design system's: each step is an element with data-av-tour and data-av-tour-text.
 const TOUR_TEXT = {
-  library: 'The nodes library. Drag a stage, a condition or a lens onto the canvas, or click one to drop it in the middle. A pair drops as one condition with both lenses on it.',
-  zoom: "The zoom bar. The canvas holds the work's own stages: Plan, Design, Build, Test, Deploy, Maintain. Drag nodes about; drag the grid to pan; scroll to zoom, or use these.",
+  library: 'The nodes library. Drag a stage, a condition, a skill or a lens onto the canvas, or click one to drop it in the middle. A pair drops as one condition with both lenses on it.',
+  zoom: "The zoom bar. The canvas shows the active playbook's stages. Switch playbooks above, drag nodes about, drag the grid to pan, scroll to zoom, or use these.",
   stage: 'A stage. Wire by dragging from a port: a stage to the next stage, back to an earlier one, or down to a condition. A stage has one default way on; every other way out carries a condition, which is how work goes back, or skips ahead.',
-  canvas: 'A condition sits between a stage and its lenses and says when they are offered. Lenses on one condition are offered together: that is all a pair is.',
-  table: 'The workflow table, the part this canvas edits. One row per stage: what each tier sets there, the lenses offered and when, and the other ways out.',
-  sim: 'Describe a piece of work and press Run it through: a pulse travels the stages and lights the lenses that would be offered.',
-  panel: 'Edit whatever you select here. Tiers, sensitive work, the lens and agent roster and the results are in Settings, in the head.',
+  canvas: 'A condition sits between a stage and its lenses and says when they are offered; dotted skill cards show local install status and wire below a stage. Lenses on one condition are offered together.',
+  table: 'The workflow table for the active playbook. One row per stage: what each tier sets there, the lenses and skills offered, and the other ways out.',
+  sim: 'Switch the active playbook, pick a tier or open Preview to read a step-by-step run trace, or press Run it through to animate active offers and skills.',
+  panel: 'Inspect whatever you select, read the plain-English Preview, or check Skills status here. Tiers, sensitive work, Moves, Commands and Tools live under Advanced -> Settings; the lens roster, Qualities and Cost limits live under Advanced -> Agents.',
 };
 const TOUR_AT = { library: 1, zoom: 2, stage: 3, canvas: 4, table: 5, sim: 6, panel: 7 };
 const tourAt = key => ({ 'data-av-tour': String(TOUR_AT[key]), 'data-av-tour-text': TOUR_TEXT[key] });
 
 /** Mount the editor in `host`, editing state.parts in place. `changed` runs after every edit. */
-function workflowEditor(host, state, changed) {
-  const G = () => state.parts.workflowGraph;
-  const ui = { sel: null, tab: 'inspect', view: { x: 20, y: 10, k: 0.8 }, work: { tier: 'standard', route: false, declined: false }, loose: [], pulses: [], temp: null };
+function workflowEditor(host, state, changed, opts = {}) {
+  const defaultPlaybook = () => (Array.isArray(state.parts.playbooks) && (state.parts.playbooks.find(pb => pb.default) || state.parts.playbooks[0])) || { id: 'software-delivery', name: 'Software Delivery', kind: 'coding', when: '', default: true, graph: state.parts.workflowGraph };
+  const activePlaybook = () => (Array.isArray(state.parts.playbooks) && state.parts.playbooks.find(pb => pb.id === ui.playbookId)) || defaultPlaybook();
+  const G = () => {
+    const pb = activePlaybook();
+    return pb.default ? state.parts.workflowGraph : pb.graph;
+  };
+  const ui = {
+    playbookId: defaultPlaybook().id,
+    sel: null,
+    tab: 'inspect',
+    view: { x: 20, y: 10, k: 0.8 },
+    work: { tier: 'standard', route: false, declined: false },
+    preview: { playbookId: defaultPlaybook().id, tier: 'standard', route: false },
+    loose: [],
+    pulses: [],
+    temp: null,
+  };
   let uid = 0;
   let running = false;
+  let runToken = 0;
   let raf = 0;
   let drag = null;
 
@@ -8707,8 +8861,8 @@ function workflowEditor(host, state, changed) {
     if (o.when === 'sensitive-declined') return ui.work.declined;
     return false;
   }
-  const whenText = o => (o.when === 'words' ? o.words || '(your words)' : o.when === 'tiers' ? cap(tiersWords(state.parts, o.tiers)) : WF_WHEN_LABELS[o.when] || o.when);
-  const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
+  const whenText = o => whenTextOf(state.parts, o);
+  const cap = wfCap;
   /** A card's words: three lines at most on the card; the whole text is the card's help (cardHelp) and is in the inspector. */
   const wordsOf = o => el('span', { class: 'wf-words', text: whenText(o) });
   /** What a card says when it is hovered or takes the focus: its whole words, and the skill or command name the card may cut. */
@@ -8739,7 +8893,7 @@ function workflowEditor(host, state, changed) {
   // ---- the frame
   const button = (label, onclick, extra) => el('button', { type: 'button', class: extra || '', onclick }, label);
   const zbtn = (label, onclick) => el('button', { type: 'button', class: 'av-tool-chip av-tool-chip--ghost', onclick }, label);
-  const sim = el('div', { class: 'wf-bar', ...tourAt('sim') });
+  const sim = el('div', { class: 'wf-bar', id: 'wf-bar', ...tourAt('sim') });
   const library = el('div', { class: 'wf-side', id: 'wf-side', ...tourAt('library') });
   const world = el('div', { class: 'wf-world' });
   const edgesCv = el('canvas', { class: 'wf-edges', 'aria-hidden': 'true' });
@@ -8747,16 +8901,41 @@ function workflowEditor(host, state, changed) {
   const undoBtn = el('button', { type: 'button', class: 'av-tool-chip av-tool-chip--ghost', title: 'Undo (Ctrl+Z)', 'aria-label': 'Undo', onclick: () => travel(history.past, history.future) }, '↶');
   const redoBtn = el('button', { type: 'button', class: 'av-tool-chip av-tool-chip--ghost', title: 'Redo (Ctrl+Shift+Z)', 'aria-label': 'Redo', onclick: () => travel(history.future, history.past) }, '↷');
   const toastEl = el('div', { class: 'wf-toast', role: 'status' });
+  const legendItem = (cls, label) => el('span', { class: 'wf-legend-item' }, el('span', { class: `wf-legend-sw ${cls}`, 'aria-hidden': 'true' }), el('span', { text: label }));
+  const legendEl = el('div', { class: 'wf-legend', role: 'note', 'aria-label': 'Canvas legend' },
+    legendItem('wf-legend-sw--stage', 'Stage'),
+    legendItem('wf-legend-sw--skill', 'Skill'),
+    el('span', { class: 'wf-legend-item' }, el('span', { class: 'wf-badge wf-badge--caution', text: 'Missing' })),
+    legendItem('wf-legend-sw--cond', 'Lens offer'),
+    legendItem('wf-legend-sw--loop', 'Back-edge'),
+  );
   const canvas = el(
     'div',
     { class: 'wf-canvas', tabindex: '0', 'aria-label': 'The workflow canvas', ...tourAt('canvas') },
     edgesCv,
     world,
     el('div', { class: 'wf-zoom', ...tourAt('zoom') }, zbtn('−', () => zoomAt(1 / 1.15)), zoomPct, zbtn('+', () => zoomAt(1.15)), zbtn('Fit', () => fit()), zbtn('Arrange', () => arrange(true)), undoBtn, redoBtn),
+    legendEl,
     toastEl,
   );
   const table = el('div', { class: 'wf-table', id: 'wf-table', ...tourAt('table') });
   const panel = el('div', { class: 'wf-panel', id: 'wf-panel', ...tourAt('panel') });
+  const tabBtn = (id, panelId, label, key) => el('button', { type: 'button', role: 'tab', id, 'aria-selected': String(ui.tab === key), tabindex: ui.tab === key ? '0' : '-1', 'aria-controls': panelId, onclick: () => setTab(key) }, label);
+  const tabInspect = tabBtn('wf-tab-inspect', 'wf-tabpanel-inspect', 'Inspect', 'inspect');
+  const tabPreview = tabBtn('wf-tab-preview', 'wf-tabpanel-preview', 'Preview', 'preview');
+  const tabSkills = tabBtn('wf-tab-skills', 'wf-tabpanel-skills', 'Skills', 'skills');
+  const tabBar = el('div', { class: 'av-tabs', role: 'tablist', 'aria-label': 'Panel' }, tabInspect, tabPreview, tabSkills);
+  const paneInspect = el('div', { class: 'wf-body', role: 'tabpanel', id: 'wf-tabpanel-inspect', 'aria-labelledby': 'wf-tab-inspect' });
+  const panePreview = el('div', { class: 'wf-body', role: 'tabpanel', id: 'wf-tabpanel-preview', 'aria-labelledby': 'wf-tab-preview' });
+  const paneSkills = el('div', { class: 'wf-body', role: 'tabpanel', id: 'wf-tabpanel-skills', 'aria-labelledby': 'wf-tab-skills' });
+  panePreview.hidden = true;
+  paneSkills.hidden = true;
+  tabBar.addEventListener('av-tab', e => {
+    const id = e.target && e.target.id;
+    const next = id === 'wf-tab-preview' ? 'preview' : id === 'wf-tab-skills' ? 'skills' : id === 'wf-tab-inspect' ? 'inspect' : null;
+    if (next && next !== ui.tab) setTab(next);
+  });
+  panel.replaceChildren(tabBar, paneInspect, panePreview, paneSkills);
   // The design system's splitter (pick 6): the columns are flex, the handle names the panel it sizes.
   const handle = (key, label, target, axis, def, min) => el('div', { class: `av-split-handle${axis === 'y' ? ' av-split-handle--y' : ''}`, role: 'separator', tabindex: '0', 'aria-orientation': axis === 'y' ? 'horizontal' : 'vertical', 'aria-label': label, 'aria-controls': target, 'data-av-resize': key, 'data-av-resize-default': String(def), 'data-av-resize-min': String(min) });
   const sideBar = handle('side', 'Resize the library', 'wf-side', 'x', 240, 160);
@@ -8838,20 +9017,59 @@ function workflowEditor(host, state, changed) {
   }
 
   // ---- the run bar
+  function switchPlaybook(id) {
+    const books = Array.isArray(state.parts.playbooks) ? state.parts.playbooks : [];
+    const target = books.find(pb => pb.id === id) || defaultPlaybook();
+    ++runToken;
+    running = false;
+    ui.pulses = [];
+    ui.playbookId = target.id;
+    ui.preview.playbookId = target.id;
+    ui.sel = null;
+    ui.loose = [];
+    autoArrange();
+    all();
+    settleLayout();
+    history.now = snapshot();
+    fit();
+    opts.onBadgesChanged?.();
+  }
   function renderSim() {
     const w = ui.work;
+    const books = Array.isArray(state.parts.playbooks) && state.parts.playbooks.length ? state.parts.playbooks : [defaultPlaybook()];
+    const curPb = activePlaybook();
+    const pbSelect = el('select', { 'aria-label': 'Active playbook', onchange: () => switchPlaybook(pbSelect.value) },
+      ...books.map(pb => {
+        const opt = el('option', { value: pb.id, text: pb.name });
+        if (pb.id === curPb.id) opt.selected = true;
+        return opt;
+      }),
+    );
+    pbSelect.value = curPb.id;
     const pick = (label, on, fn) => chip(label, on, () => {
       fn();
+      ui.preview.tier = ui.work.tier;
+      ui.preview.route = ui.work.route;
       renderSim();
       refresh();
+      if (ui.tab === 'preview') renderPanel();
     }, on ? '' : 'av-tool-chip--ghost', true);
+    const guideSlot = el('span', { class: 'wf-orient-slot' });
     sim.replaceChildren(
-      el('span', { class: 'av-label', text: 'A piece of work' }),
+      el('span', { class: 'av-label', text: 'Playbook' }),
+      pbSelect,
+      el('span', { class: 'wf-note', text: '·' }),
+      el('span', { class: 'av-label', text: 'Work' }),
       ...state.parts.tiers.map(t => pick(t.name.toLowerCase(), workTier() === t.id, () => (w.tier = t.id))),
       el('span', { class: 'wf-note', text: '·' }),
       pick('on the sensitive route', w.route, () => (w.route = !w.route)),
-      el('span', { class: 'wf-run' }, chip('▶ Run it through', true, run)),
+      el('span', { class: 'wf-run' },
+        chip('Preview', ui.tab === 'preview', () => setTab('preview'), ui.tab === 'preview' ? '' : 'av-tool-chip--ghost'),
+        chip('▶ Run it through', true, run),
+      ),
+      guideSlot,
     );
+    opts.mountShowGuide?.(guideSlot);
   }
 
   // ---- nodes
@@ -8885,7 +9103,10 @@ function workflowEditor(host, state, changed) {
         });
         // A command the check refuses is marked with a glyph and a name that says so, never by colour alone.
         const bad = badCommand(n.k);
-        box = el('div', { class: `wf-node wf-skill${bad ? ' wf-bad' : ''}` }, el('div', { class: 'wf-row1' }, el('span', { class: 'wf-q' }, el('b', { text: `skill · ${n.k.mode}` }), wordsOf(n.k)), sw), el('div', { class: 'wf-skill-name', text: n.k.skill }), ...(Object.hasOwn(n.k, 'command') ? [el('div', { class: 'wf-skill-cmd', text: `${bad ? '⚠ ' : ''}${n.k.command}` })] : []), port('top'), dismiss(n, n.k.skill));
+        const skSt = skillStatus(n.k.skill, state, PACT);
+        const badgeCls = skSt === 'installed' ? 'wf-badge wf-badge--normal' : skSt === 'missing' ? 'wf-badge wf-badge--caution' : 'wf-badge';
+        const badgeText = skSt === 'installed' ? 'Installed' : skSt === 'missing' ? 'Missing' : 'Unscanned';
+        box = el('div', { class: `wf-node wf-skill${skSt === 'missing' ? ' wf-skill--missing' : ''}${bad ? ' wf-bad' : ''}` }, el('div', { class: 'wf-row1' }, el('span', { class: 'wf-q' }, el('b', { text: `skill · ${n.k.mode}` }), el('span', { class: badgeCls, text: badgeText }), wordsOf(n.k)), sw), el('div', { class: 'wf-skill-name', text: n.k.skill }), ...(Object.hasOwn(n.k, 'command') ? [el('div', { class: 'wf-skill-cmd', text: `${bad ? '⚠ ' : ''}${n.k.command}` })] : []), port('top'), dismiss(n, n.k.skill));
       } else box = el('div', { class: `wf-node wf-agent${n.loose ? ' wf-agent--loose' : ''}` }, n.name, port('in'), dismiss(n, n.name));
       box.dataset.id = n.id;
       box.tabIndex = 0;
@@ -8988,8 +9209,10 @@ function workflowEditor(host, state, changed) {
       tr.addEventListener('click', () => select({ node: st.id }));
       return tr;
     });
+    const pb = activePlaybook();
+    const pbLabel = pb.when ? `${pb.name} — ${pb.when}` : pb.name;
     table.replaceChildren(
-      el('div', { class: 'wf-whead' }, el('h2', { text: 'Workflow' }), el('span', { class: 'av-annot', text: 'The part the canvas edits. Click a row to select its stage.' })),
+      el('div', { class: 'wf-whead' }, el('h2', { text: `Workflow · ${pbLabel}` }), el('span', { class: 'av-annot', text: 'The part the canvas edits. Click a row to select its stage.' })),
       el('table', { class: 'wf-tbl' }, el('thead', {}, head), el('tbody', {}, ...rows)),
     );
   }
@@ -9504,10 +9727,12 @@ function workflowEditor(host, state, changed) {
   async function run() {
     if (running) return;
     running = true;
+    const tok = ++runToken;
     const g = G();
     const seen = new Set();
     let cur = stagesInOrder(g)[0];
     while (cur && !seen.has(cur.id)) {
+      if (tok !== runToken) { running = false; return; }
       seen.add(cur.id);
       const box = nodeEl(cur.id);
       if (box) box.classList.add('wf-active');
@@ -9515,9 +9740,10 @@ function workflowEditor(host, state, changed) {
       if (!skipped(st)) {
         await Promise.all(g.offers.filter(o => o.stage === st.id).map(async o => {
           await pulse(`check-${o.id}`, 380);
-          if (!passes(o)) return;
+          if (tok !== runToken || !passes(o)) return;
           await Promise.all(o.agents.map(async a => {
             await pulse(`fire-${o.id}/${a}`, 320);
+            if (tok !== runToken) return;
             const ab = nodeEl(`${o.id}/${a}`);
             if (ab) {
               ab.classList.remove('wf-fired');
@@ -9526,8 +9752,10 @@ function workflowEditor(host, state, changed) {
             }
           }));
         }));
+        if (tok !== runToken) { if (box) box.classList.remove('wf-active'); running = false; return; }
         await Promise.all((g.skills || []).filter(k => k.stage === st.id).map(async k => {
           await pulse(`use-${k.id}`, 380);
+          if (tok !== runToken) return;
           const kb = nodeEl(k.id);
           if (kb && passes(k)) {
             kb.classList.remove('wf-fired');
@@ -9537,12 +9765,14 @@ function workflowEditor(host, state, changed) {
         }));
       } else await wait(250);
       if (box) box.classList.remove('wf-active');
+      if (tok !== runToken) { running = false; return; }
       const i = g.links.findIndex(l => l.from === st.id && !l.when && l.on !== false);
       if (i < 0) break;
       await pulse(`link-${i}`, 420);
+      if (tok !== runToken) { running = false; return; }
       cur = stageById(g.links[i].to);
     }
-    running = false;
+    if (tok === runToken) running = false;
   }
 
   // ---- the panel
@@ -9806,13 +10036,149 @@ function workflowEditor(host, state, changed) {
       el('p', { class: 'av-annot', text: 'Where nodes sit, each stage\'s own note, and lenses not yet on a condition.' }),
     ];
   }
-  /** The panel beside the canvas: what is selected, and anything to fix. */
+  function badgeNode(st) {
+    const cls = st === 'installed' ? 'wf-badge wf-badge--normal' : st === 'missing' ? 'wf-badge wf-badge--caution' : 'wf-badge';
+    const text = st === 'installed' ? 'Installed' : st === 'missing' ? 'Missing' : 'Unscanned';
+    return el('span', { class: cls, text });
+  }
+  function previewTab() {
+    const books = Array.isArray(state.parts.playbooks) && state.parts.playbooks.length ? state.parts.playbooks : [defaultPlaybook()];
+    if (!books.some(b => b.id === ui.preview.playbookId)) ui.preview.playbookId = activePlaybook().id;
+    if (!state.parts.tiers.some(t => t.id === ui.preview.tier)) ui.preview.tier = workTier();
+    const pbSel = el('select', { 'aria-label': 'Preview playbook', onchange: () => { ui.preview.playbookId = pbSel.value; renderPanel(); } },
+      ...books.map(b => {
+        const opt = el('option', { value: b.id, text: b.name });
+        if (b.id === ui.preview.playbookId) opt.selected = true;
+        return opt;
+      }),
+    );
+    pbSel.value = ui.preview.playbookId;
+    const tierSel = el('select', { 'aria-label': 'Preview tier', onchange: () => { ui.preview.tier = tierSel.value; renderPanel(); } },
+      ...state.parts.tiers.map(t => {
+        const opt = el('option', { value: t.id, text: t.name });
+        if (t.id === ui.preview.tier) opt.selected = true;
+        return opt;
+      }),
+    );
+    tierSel.value = ui.preview.tier;
+    const routeSw = el('button', {
+      type: 'button',
+      class: 'wf-sw',
+      role: 'switch',
+      'aria-checked': String(ui.preview.route),
+      'aria-label': 'Preview sensitive route',
+      onclick: () => { ui.preview.route = !ui.preview.route; renderPanel(); },
+    });
+    const trace = runPreview(state, ui.preview.playbookId, ui.preview.tier, ui.preview.route, PACT);
+    const stepItems = trace.steps.map((step, i) => {
+      const actSkills = step.skills.filter(k => k.state === 'active');
+      const condSkills = step.skills.filter(k => k.state === 'conditional');
+      const actOffers = step.offers.filter(o => o.state === 'active');
+      const condOffers = step.offers.filter(o => o.state === 'conditional');
+      const inactiveCount = step.skills.filter(k => k.state === 'inactive').length + step.offers.filter(o => o.state === 'inactive').length;
+      const rows = [
+        ...actSkills.map(k => el('li', {}, el('strong', { text: `${k.mode === 'used' ? 'Use' : 'Offer'} skill: ` }), el('code', { text: k.skill }), badgeNode(k.status), ` (${k.whenText})`)),
+        ...condSkills.map(k => el('li', {}, el('strong', { text: `Conditional (${k.mode}): ` }), el('code', { text: k.skill }), badgeNode(k.status), ` when ${k.whenText}`)),
+        ...actOffers.map(o => el('li', {}, el('strong', { text: 'Offer lenses: ' }), `${o.agents.join(', ')} (${o.whenText})`)),
+        ...condOffers.map(o => el('li', {}, el('strong', { text: 'Conditional lenses: ' }), `${o.agents.join(', ')} when ${o.whenText}`)),
+        ...step.links.map(l => el('li', {}, el('strong', { text: 'Otherwise: ' }), l)),
+      ];
+      return el('li', { class: `wf-trace-step${step.skipped ? ' wf-trace-step--skipped' : ''}` },
+        el('div', { class: 'wf-trace-head' }, el('strong', { text: `${i + 1}. ${step.stage.name}` }), el('span', { class: 'av-annot', text: step.skipped ? 'Skipped' : step.modelText })),
+        el('span', { class: 'av-annot', text: step.stage.text }),
+        ...(rows.length ? [el('ul', { class: 'wf-trace-list' }, ...rows)] : []),
+        ...(inactiveCount ? [el('span', { class: 'av-annot', text: `Omitted inactive for this tier/route: ${inactiveCount}` })] : []),
+      );
+    });
+    return [
+      el('div', { class: 'wf-group' },
+        field('Playbook', pbSel),
+        field('Tier', tierSel),
+        el('div', { class: 'wf-field wf-field--row' }, el('span', { class: 'av-field-label', text: 'Sensitive route' }), routeSw),
+      ),
+      el('p', { class: 'av-annot', text: `${trace.playbook.name} (${trace.playbook.kind === 'general' ? 'General' : 'Coding'}) · Source: ${trace.playbook.source} · Effective tier: ${trace.effTierName}${trace.route ? ' (sensitive route)' : ''}. Shared across playbooks: Pick a playbook., Moves, Qualities, Cost limits, Guards.` }),
+      el('ol', { class: 'wf-trace' }, ...stepItems),
+    ];
+  }
+  function missingCount() {
+    const g = G();
+    const seen = new Set();
+    for (const k of g.skills || []) {
+      if (k.on === false) continue;
+      if (skillStatus(k.skill, state, PACT) === 'missing') seen.add(k.skill);
+    }
+    return seen.size;
+  }
+  function skillsTab() {
+    const books = Array.isArray(state.parts.playbooks) && state.parts.playbooks.length ? state.parts.playbooks : [defaultPlaybook()];
+    const cur = activePlaybook();
+    const ordered = [cur, ...books.filter(b => b.id !== cur.id)];
+    const known = inventoryKnown(PACT);
+    let anyMissing = false;
+    const groupFor = pb => {
+      const g = pb.default ? state.parts.workflowGraph : pb.graph;
+      const stNames = new Map((g.stages || []).map(s => [s.id, s.name]));
+      const byName = new Map();
+      for (const k of g.skills || []) {
+        if (!byName.has(k.skill)) byName.set(k.skill, { first: k, stages: [], modes: new Set(), anyOn: false });
+        const entry = byName.get(k.skill);
+        entry.stages.push(stNames.get(k.stage) || k.stage);
+        entry.modes.add(k.mode);
+        if (k.on !== false) entry.anyOn = true;
+      }
+      const rows = [...byName.entries()].map(([name, entry]) => {
+        const st = skillStatus(name, state, PACT);
+        if (st === 'missing') anyMissing = true;
+        const stCls = st === 'installed' ? 'av-state av-state--normal' : st === 'missing' ? 'av-state av-state--caution' : 'av-state';
+        const stTxt = st === 'installed' ? 'Installed' : st === 'missing' ? 'Missing' : 'Unscanned';
+        const selBtn = el('button', {
+          type: 'button',
+          class: 'av-tool-chip av-tool-chip--ghost',
+          onclick: () => {
+            if (activePlaybook().id !== pb.id) switchPlaybook(pb.id);
+            select({ node: entry.first.id });
+          },
+        }, 'Select');
+        return el('div', { class: 'wf-skill-row' },
+          el('div', { class: 'wf-skill-row-head' }, el('code', { text: name }), el('span', { class: stCls, text: stTxt })),
+          el('span', { class: 'av-annot', text: `Stages: ${[...new Set(entry.stages)].join(', ')} · Mode: ${[...entry.modes].join('/')}${entry.anyOn ? '' : ' (switched off)'}` }),
+          selBtn,
+        );
+      });
+      return el('div', { class: 'wf-group' },
+        el('h3', { class: 'section-title', text: pb.id === cur.id ? `${pb.name} (active)` : pb.name }),
+        ...(pb.skillPacks && pb.skillPacks.length ? [el('p', { class: 'av-annot', text: `Optional skill packs: ${pb.skillPacks.join(', ')}` })] : []),
+        ...(rows.length ? rows : [el('p', { class: 'av-annot', text: 'No skills on this playbook.' })]),
+      );
+    };
+    return [
+      ...(!known ? [el('p', { class: 'av-callout av-callout--caution', text: 'Unscanned: local skill inventory is not loaded in this page (build via /pact:scriptorium and builder/build.mjs --builder <file> to scan yours). Built-in /pact:* command states come from Advanced -> Commands.' })] : []),
+      ...ordered.map(groupFor),
+      ...(anyMissing || known ? [el('p', { class: 'av-annot', text: 'To resolve a Missing skill: install it locally or via an optional skill pack and rebuild with /pact:scriptorium, or switch the skill off in Inspect.' })] : []),
+    ];
+  }
+  function syncTabs() {
+    for (const [k, btn, pane] of [['inspect', tabInspect, paneInspect], ['preview', tabPreview, panePreview], ['skills', tabSkills, paneSkills]]) {
+      const on = ui.tab === k;
+      btn.setAttribute('aria-selected', String(on));
+      btn.setAttribute('tabindex', on ? '0' : '-1');
+      pane.hidden = !on;
+    }
+  }
+  function setTab(tab) {
+    ui.tab = tab === 'preview' || tab === 'skills' ? tab : 'inspect';
+    renderPanel();
+  }
+  /** The panel beside the canvas: persistent tabs, what is selected, Preview, and Skills. */
   function renderPanel() {
     const found = partsProblems(state.parts);
-    panel.replaceChildren(
-      el('div', { class: 'av-tabs', role: 'tablist', 'aria-label': 'Panel' }, el('button', { type: 'button', role: 'tab', id: 'wf-tab-inspect', 'aria-selected': 'true', 'aria-controls': 'wf-tabpanel', text: 'Inspect' })),
-      el('div', { class: 'wf-body', role: 'tabpanel', id: 'wf-tabpanel', 'aria-labelledby': 'wf-tab-inspect' }, ...inspect(), ...(found.length ? [el('ul', { class: 'callouts' }, ...found.map(f => el('li', { class: 'av-callout av-callout--caution', text: `${f.level === 'error' ? 'Fix' : 'Check'} · ${f.part} · ${f.text}` })))] : [])),
+    syncTabs();
+    paneInspect.replaceChildren(
+      ...inspect(),
+      ...(found.length ? [el('ul', { class: 'callouts' }, ...found.map(f => el('li', { class: 'av-callout av-callout--caution', text: `${f.level === 'error' ? 'Fix' : 'Check'} · ${f.part} · ${f.text}` })))] : []),
     );
+    panePreview.replaceChildren(...previewTab());
+    paneSkills.replaceChildren(...skillsTab());
     renderSettings();
   }
 
@@ -9856,11 +10222,14 @@ function workflowEditor(host, state, changed) {
     const s = JSON.parse(history.now);
     state.parts = s.parts;
     ui.loose = s.loose;
+    if (!Array.isArray(state.parts.playbooks) || !state.parts.playbooks.some(pb => pb.id === ui.playbookId)) ui.playbookId = defaultPlaybook().id;
+    if (!Array.isArray(state.parts.playbooks) || !state.parts.playbooks.some(pb => pb.id === ui.preview.playbookId)) ui.preview.playbookId = ui.playbookId;
     ui.sel = null;
     history.typing = false;
     all();
     changed();
     renderHistory();
+    opts.onBadgesChanged?.();
   }
   function renderHistory() {
     undoBtn.disabled = !history.past.length;
@@ -9887,6 +10256,7 @@ function workflowEditor(host, state, changed) {
     }
     record(!full);
     changed();
+    opts.onBadgesChanged?.();
   }
   function all() {
     renderSim();
@@ -9962,13 +10332,27 @@ function workflowEditor(host, state, changed) {
       openSections.clear();
     },
     reset() {
+      ++runToken;
+      running = false;
+      ui.pulses = [];
+      ui.playbookId = defaultPlaybook().id;
+      ui.preview = { playbookId: ui.playbookId, tier: workTier(), route: false };
       ui.sel = null;
       ui.loose = [];
       autoArrange();
       all();
       settleLayout();
-      record();
+      history.now = snapshot();
+      renderHistory();
+      opts.onBadgesChanged?.();
     },
+    setTab,
+    refreshBadges() {
+      renderNodes();
+      renderPanel();
+      opts.onBadgesChanged?.();
+    },
+    missingCount,
   };
 }
 
@@ -9977,10 +10361,92 @@ function boot() {
   const $ = id => document.getElementById(id);
   const root = document.documentElement;
   let status = { text: '', level: '' };
+  let editor = null; // the workflow canvas: the page itself
+  let orientDismissed = false;
+  let advancedOpen = false;
+  let skillsChipBtn = null;
+  let dismissOrientBtn = null;
+  let showGuideBtn = null;
+  let guideSlotRef = null;
 
   function setStatus(text, level) {
     status = { text, level: level || '' };
     renderOutput();
+  }
+
+  function mountShowGuide(slot = guideSlotRef) {
+    guideSlotRef = slot;
+    if (!slot) return;
+    if (!orientDismissed) {
+      showGuideBtn = null;
+      slot.replaceChildren();
+      return;
+    }
+    showGuideBtn = el('button', {
+      type: 'button',
+      id: 'wf-show-guide',
+      class: 'av-tool-chip av-tool-chip--ghost',
+      onclick: () => {
+        orientDismissed = false;
+        renderOrient();
+        mountShowGuide();
+        if (dismissOrientBtn && typeof dismissOrientBtn.focus === 'function') dismissOrientBtn.focus();
+      },
+    }, 'Show guide');
+    slot.replaceChildren(showGuideBtn);
+  }
+
+  function renderOrient() {
+    const orientEl = $('orient');
+    orientEl.hidden = orientDismissed;
+    const step = (n, title, desc) => el('li', { class: 'wf-orient-step' },
+      el('span', { class: 'av-num', text: n }),
+      el('div', {}, el('strong', { text: title }), el('span', { class: 'av-annot', text: ` ${desc}` })),
+    );
+    dismissOrientBtn = el('button', {
+      type: 'button',
+      class: 'av-tool-chip av-tool-chip--ghost',
+      'aria-label': 'Dismiss orientation guide',
+      onclick: () => {
+        orientDismissed = true;
+        renderOrient();
+        mountShowGuide();
+        if (showGuideBtn && typeof showGuideBtn.focus === 'function') showGuideBtn.focus();
+      },
+    }, 'Dismiss');
+    orientEl.replaceChildren(
+      el('div', { class: 'wf-orient-bar' },
+        el('ol', { class: 'wf-orient-steps' },
+          step('01', 'Pick a workflow (or ask in chat to add one)', 'Switch playbooks below to edit stages, skills, and offers.'),
+          step('02', 'Check skills & lenses', 'Spot amber Missing badges and read the tier-by-tier Preview.'),
+          step('03', 'Save & dry-run', 'Click Export to write ~/.pact/ files, then run the install dry run.'),
+        ),
+        dismissOrientBtn,
+      ),
+      el('p', { class: 'wf-orient-note' },
+        'Need a new workflow or want to edit one? Ask in chat to create or edit ',
+        el('code', { text: '~/.pact/workflows/<id>.md' }),
+        ' (',
+        el('code', { text: '~/.pact/blocks/workflow-<id>.md' }),
+        '), or run ',
+        el('code', { text: '/pact:help' }),
+        ' for active commands and file paths.',
+      ),
+    );
+  }
+
+  let lastSkillsLbl = 'Skills';
+  function skillsBtnLabel() {
+    if (!inventoryKnown(PACT) || !editor) return 'Skills';
+    const n = editor.missingCount();
+    return n > 0 ? `Skills (${n} missing)` : 'Skills';
+  }
+  function updateActionBadges() {
+    const next = skillsBtnLabel();
+    if (skillsChipBtn && next !== lastSkillsLbl) {
+      lastSkillsLbl = next;
+      skillsChipBtn.replaceChildren(next);
+    }
   }
 
   function renderActions() {
@@ -9991,7 +10457,39 @@ function boot() {
       showDialog('export');
     });
     const tourStart = el('button', { type: 'button', class: 'av-tool-chip av-tool-chip--ghost', 'data-av-tour-start': '' }, 'Take the tour');
-    $('actions').replaceChildren(tourStart, el('span', { id: 'reset', class: 'chips' }), chip('Presets', false, () => openPresets(), 'av-tool-chip--ghost'), chip('Settings', false, openSettings, 'av-tool-chip--ghost'), chip('Agents', false, openAgents, 'av-tool-chip--ghost'), chip('Harnesses', false, openHarnesses, 'av-tool-chip--ghost'), chip('The pact', false, openPactText, 'av-tool-chip--ghost'), scheme, exporter);
+    lastSkillsLbl = skillsBtnLabel();
+    skillsChipBtn = chip(lastSkillsLbl, false, () => editor && editor.setTab('skills'), 'av-tool-chip--ghost');
+    const everyday = el('div', { class: 'nav-group nav-group--everyday', role: 'group', 'aria-label': 'Everyday' },
+      chip('Playbooks', false, () => editor && editor.setTab('inspect'), 'av-tool-chip--ghost'),
+      skillsChipBtn,
+      chip('Commands', false, () => openSettings('commands'), 'av-tool-chip--ghost'),
+      chip('Presets', false, () => openPresets(), 'av-tool-chip--ghost'),
+    );
+    const advGroup = el('div', { class: 'nav-group nav-group--adv', id: 'actions-adv', role: 'group', 'aria-label': 'Advanced' },
+      chip('Settings', false, () => openSettings(), 'av-tool-chip--ghost'),
+      chip('Agents', false, () => openAgents(), 'av-tool-chip--ghost'),
+      chip('Harnesses', false, () => openHarnesses(), 'av-tool-chip--ghost'),
+      chip('The pact', false, () => openPactText(), 'av-tool-chip--ghost'),
+      chip('Moves', false, () => openSettings('moves'), 'av-tool-chip--ghost'),
+      chip('Tools', false, () => openSettings('tools'), 'av-tool-chip--ghost'),
+      chip('Qualities', false, () => openAgents('qualities'), 'av-tool-chip--ghost'),
+      chip('Cost Limits', false, () => openAgents('cost-limits'), 'av-tool-chip--ghost'),
+      chip('Agent Files', false, () => openAgents(), 'av-tool-chip--ghost'),
+    );
+    advGroup.hidden = !advancedOpen;
+    const advToggle = el('button', {
+      type: 'button',
+      class: `av-tool-chip${advancedOpen ? '' : ' av-tool-chip--ghost'}`,
+      'aria-expanded': String(advancedOpen),
+      'aria-controls': 'actions-adv',
+      onclick: () => {
+        advancedOpen = !advancedOpen;
+        advGroup.hidden = !advancedOpen;
+        advToggle.setAttribute('aria-expanded', String(advancedOpen));
+        advToggle.className = `av-tool-chip${advancedOpen ? '' : ' av-tool-chip--ghost'}`;
+      },
+    }, 'Advanced');
+    $('actions').replaceChildren(everyday, advToggle, advGroup, tourStart, el('span', { id: 'reset', class: 'chips' }), scheme, exporter);
     renderReset();
   }
 
@@ -10007,7 +10505,6 @@ function boot() {
     renderOutput();
   }
 
-  let editor = null; // the workflow canvas: the page itself
   const openSections = new Set();
 
   /** The settings dialog: both usage limits, the weekly one and the 5-hour session one (#142). */
@@ -10100,6 +10597,8 @@ function boot() {
           state.commands = box.checked ? [...now, c.name] : now;
           renderSettings();
           renderOutput();
+          if (editor) editor.refreshBadges();
+          updateActionBadges();
         });
       return el('label', { class: 'command-row av-check' }, box, el('code', { text: `/pact:${c.name}` }), el('span', { class: 'av-annot', text: c.what }));
     };
@@ -10107,6 +10606,8 @@ function boot() {
       state.commands = null;
       renderSettings();
       renderOutput();
+      if (editor) editor.refreshBadges();
+      updateActionBadges();
     }, set === null ? '' : 'av-tool-chip--ghost', true);
     return el(
       'div',
@@ -10300,8 +10801,9 @@ function boot() {
       }, 'av-tool-chip--ghost')),
     );
   }
-  function openSettings() {
+  function openSettings(section = null) {
     openSections.clear();
+    if (typeof section === 'string' && section) openSections.add(section);
     if (editor) editor.collapse();
     renderSettings();
     showDialog('settings');
@@ -10392,6 +10894,7 @@ function boot() {
   function renderSummary() {
     const found = problems(state);
     const edits = Object.keys(partsChanged(state)).length;
+    const pbEdits = playbooksChanged(state).filter(b => !b.default).length;
     const errors = found.filter(f => f.level === 'error').length;
     const warns = found.length - errors;
     const stateText = errors ? `${errors} to fix` : warns ? `${warns} to check` : 'Ready';
@@ -10403,6 +10906,7 @@ function boot() {
         { class: 'av-titleblock', role: 'group', 'aria-label': 'Configuration summary' },
         cell('Usage pause', state.usage === PACT.setting.off ? 'Off' : Number.isInteger(state.usage) ? `${state.usage}%` : '—'),
         cell('Parts edited', `${edits} of ${PACT.editable.length}`),
+        ...(pbEdits ? [cell('Playbooks edited', `${pbEdits} ${pbEdits === 1 ? 'playbook' : 'playbooks'} edited`)] : []),
         cell('Files to save', String(buildFiles(state).length)),
         cell('State', stamp),
       ),
@@ -10664,7 +11168,8 @@ function boot() {
       el('section', { class: 'av-tool-bar av-tool-bar--stack' }, el('div', { class: 'accs' }, roster, qualities, costLimits)),
     ));
   }
-  function openAgents() {
+  function openAgents(section = null) {
+    if (typeof section === 'string' && section) agentsOpen.add(section);
     renderAgents();
     showDialog('agents');
   }
@@ -11233,6 +11738,7 @@ function boot() {
   }
 
   if (PACT.title) $('builder-title').textContent = `The pact · configuration · ${PACT.title}`;
+  renderOrient();
   renderActions();
   renderAgents();
   renderAlways();
@@ -11246,7 +11752,8 @@ function boot() {
   }
   // The canvas is the page; Settings and Export open from the head.
   $('export-close').replaceChildren(closeX('export'));
-  editor = workflowEditor($('wf'), state, () => renderOutput());
+  editor = workflowEditor($('wf'), state, () => renderOutput(), { onBadgesChanged: updateActionBadges, mountShowGuide });
+  updateActionBadges();
   editor.show();
 }
 
