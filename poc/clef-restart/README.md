@@ -42,6 +42,20 @@ observed. The existing ready-orphan fixture checks eventual exit after sweep
 returns. [Decision code](../../claude/tools/clef.mjs#L1703)
 [Existing test](../../gate/tests/clef-run.test.mjs#L1493)
 
+## Real signal check
+
+The focused check below gives the real sweep a disposable process. It waits
+until that process has started, supplies simulated ready probe responses, and
+lets Clef send its real stop signal. It records the process state as soon as the
+sweep returns. In 20 runs under Athanor’s Linux container, all 20 processes had
+exited and were waiting for their parent to collect their exit status. A visible
+PID alone would have counted all 20 as still running. The check starts no
+replacement, and the result does not establish what happens on macOS.
+
+```powershell
+athanor run -- node poc/clef-restart/check-signal.mjs
+```
+
 ## Run locally
 
 From the repository root, run the implementation check with Node.
