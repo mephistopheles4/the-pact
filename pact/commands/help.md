@@ -21,9 +21,10 @@ configurations. Cover these five sections:
    state clearly: *"You can ask me in chat to create a new workflow or edit an
    existing one."* Workflow edits in chat write `~/.pact/blocks/workflow-<id>.md`
    with the matching `{ "id": "<id>", "file": "workflow-<id>.md" }` entry under
-   `workflows` in `~/.pact/config.json` (or update `~/.pact/builder.json`
-   `playbooks` and rebuild/save via Scriptorium first — never edit live
-   installed rules or `~/.pact/workflows/` files directly), preserve `adversarial-lens` and
+   `workflows` in `~/.pact/config.json` (or legacy `~/.pact/blocks/workflow.md` /
+   `~/.pact/builder.json` `playbooks` via Scriptorium — preserve the existing
+   `~/.pact/config.json` baseline, or copy `builder/default-config/` first if none
+   exists, and never edit live installed rules or `~/.pact/workflows/` files directly), preserve `adversarial-lens` and
    `data-lens` offers unless you decline them at a flagged checkpoint, and
    take effect only after an install dry run and your explicit apply go-ahead.
 3. **Scriptorium.** Point to `~/.pact/scriptorium.html` to inspect or edit the
@@ -34,7 +35,8 @@ configurations. Cover these five sections:
    `~/.pact/backups/`, and the active harness's rules, commands, and skills
    folders.
 5. **Missing skills (advisory).** Check whether skills named in the active
-   workflow routing index or `~/.pact/workflows/*.md` playbooks exist in this
+   workflow routing index or `~/.pact/workflows/*.md` playbooks (treating
+   entries under `Optional skill packs` as optional) exist in this
    harness's skills or plugins folders by **folder or
    entry existence only** (do not open or read `SKILL.md` contents, settings, or
    `~/.pact/` app/credential files). List any missing skill in one line each.

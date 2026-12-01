@@ -943,7 +943,10 @@ refuses. What an old enough pact refuses:
 - in a project's configuration, the `costLimits` key (`project-key`) and the
   `enough` and `enoughCosts` fields (`project-qualities`); in a builder file,
   the `costLimits` key and an Enough on a quality row;
-- `efforts` in a `harnesses.own` entry.
+- `efforts` in a `harnesses.own` entry;
+- `workflows` in `~/.pact/config.json` (plus any custom `blocks/workflow-*.md`
+  files): an older pact refuses `workflows` as an unknown key and leaves
+  `~/.pact/workflows/` on disk until deleted.
 
 One thing an older pact does not refuse: an Enough column in a Qualities
 block. A pact from before the Enough column installs that text as written, and
