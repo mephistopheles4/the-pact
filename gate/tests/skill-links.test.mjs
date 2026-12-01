@@ -33,6 +33,7 @@ const codexHome = t => {
 const SKILLS = '.agents/skills';
 const links = h => (record(h).links ?? []).map(l => [l.harness, l.path, l.target]).sort();
 
+// #PACT-141 C2
 test('C19: one apply links each skill and records the link; a command turned off and a harness taken out lose only their own links', t => {
   const repo = sharedRepo();
   const h = codexHome(t);
@@ -47,7 +48,7 @@ test('C19: one apply links each skill and records the link; a command turned off
     assert.equal(kind(h, `${SKILLS}/${n}`), 'link', n);
     pointsAt(h, `${SKILLS}/${n}`, `.pact/skills/${n}`);
   }
-  assert.ok(['pact-finis', 'pact-scriptorium', 'pact-scry'].every(n => links(h).some(([hr, pa, tg]) => hr === 'codex' && pa === `${SKILLS}/${n}` && tg === `.pact/skills/${n}`)));
+  assert.deepEqual(links(h), ['banish', 'chronicle', 'decipher', 'finis', 'help', 'scriptorium', 'scry', 'trace'].map(n => ['codex', `${SKILLS}/pact-${n}`, `.pact/skills/pact-${n}`]));
   const again = install(repo, h);
   passed(again);
   assert.match(again.stdout, /^Nothing to do\.\r?$/m, again.out);
@@ -72,6 +73,7 @@ test('C19: one apply links each skill and records the link; a command turned off
   assert.deepEqual(links(h), []);
 });
 
+// #PACT-141 C2
 test('C18: a skill folder the record does not list is yours and left as is; a recorded link replaced since the install is drift', t => {
   const repo = sharedRepo();
   const h = codexHome(t);
@@ -97,6 +99,7 @@ test('C18: a skill folder the record does not list is yours and left as is; a re
   assert.equal(read(h, `${SKILLS}/pact-finis/SKILL.md`), 'mine now\n');
 });
 
+// #PACT-141 C2
 test('bad case: a record link the install may not act on is warned about and skipped, links in another shape refuse, and so does a skills folder that is a link', t => {
   const repo = sharedRepo();
   const h = codexHome(t);
@@ -141,6 +144,7 @@ const OWN = "!path.includes('link-probe')";
 /** A repo whose one function that makes a link fails first, where `when` holds. */
 const noLinks = (t, when) => planted(t, MAKE, `if (${when}) ${FAIL}`);
 
+// #PACT-141 C2
 test('bad case: an apply that leaves a skill link unmade, or a removed one standing, reports a mismatch', t => {
   const unmade = planted(t, MAKE, `if (${OWN}) return;`);
   const h = codexHome(t);
@@ -161,6 +165,7 @@ test('bad case: an apply that leaves a skill link unmade, or a removed one stand
   assert.match(off.stdout, MISMATCHES, off.out);
 });
 
+// #PACT-141 C2
 test('bad case: a link that fails after something came to be at its path is not copied over', t => {
   const repo = planted(t, MAKE, `if (${OWN}) { mkdirSync(path, { recursive: true }); ${FAIL} }`);
   const h = codexHome(t);
@@ -171,6 +176,7 @@ test('bad case: a link that fails after something came to be at its path is not 
   assert.ok(!existsSync(at(h, `${SKILLS}/pact-finis/SKILL.md`)));
 });
 
+// #PACT-141 C2
 test('C19: a link that fails only at its own place is copied by the apply, which says so', t => {
   const repo = noLinks(t, OWN);
   const h = codexHome(t);
@@ -185,6 +191,7 @@ test('C19: a link that fails only at its own place is copied by the apply, which
   assert.match(again.stdout, /^Nothing to do\.\r?$/m, again.out);
 });
 
+// #PACT-141 C2
 test('C19: where a link cannot be made, the dry run says so and the install copies the folder; the copy comes out again', t => {
   const repo = noLinks(t, 'true');
   const h = codexHome(t);
@@ -204,7 +211,7 @@ test('C19: where a link cannot be made, the dry run says so and the install copi
   assert.equal(kind(h, `${SKILLS}/pact-finis`), 'absent', 'no empty folder is left');
 });
 
-// agy 1.2.14 lists no skill whose folder is a link, as its probe's log records, so Antigravity's are copied.
+// agy 1.2.14 lists no skill whose folder is a link, as its probe's log records, so Antigravity's are copied (#PACT-141 C2).
 test('C19: a harness that does not discover a linked skill gets copies, beside another harness\'s links, and they come out again', t => {
   const repo = sharedRepo();
   const h = codexHome(t);

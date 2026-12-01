@@ -42,6 +42,7 @@ const line = text => t => ({ ...t, [CMD]: `${t[CMD]}${text}\n` });
   test('command file: base passes after the rows', async t => assertPasses(await run(base(), t)));
 }
 
+// #PACT-141 C2
 test('seam A lists a command for install only when --commands names it', t => {
   const root = stage(t, { [CMD]: GOOD });
   const on = runSeamA(root, undefined, { commands: 'finis' });
@@ -52,7 +53,7 @@ test('seam A lists a command for install only when --commands names it', t => {
   assert.doesNotMatch(off.stdout, /^INSTALL .*commands\//m, off.out);
 });
 
-// The pact is vetted like a skill: a command's keys and body are the owner's to judge.
+// #PACT-141 C2: a command's keys and body are the owner's to judge.
 test('a command with a shell line, an argument, an include and any key passes and installs', t => {
   const body = '---\ndescription: x\nallowed-tools: Bash\n---\n\nRun !`git status` with $ARGUMENTS and read @notes.md.\n';
   const r = runSeamA(stage(t, { [CMD]: body }), undefined, { commands: 'finis' });

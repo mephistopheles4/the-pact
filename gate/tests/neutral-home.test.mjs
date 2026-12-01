@@ -87,6 +87,7 @@ const neutral = text => NEUTRAL_RULES.reduce((s, [from, to]) => {
 /** settings.json as values, its home folder read as <home> and every separator as a slash. */
 const settings = (text, h) => JSON.parse(text, (_, v) => (typeof v === 'string' ? (h ? v.replaceAll('\\', '/').replace(h.replaceAll('\\', '/'), '<home>') : v.replaceAll('\\', '/')) : v));
 
+// #PACT-141 C2, C7
 test('C3: the rules, agents, commands and settings written for Claude Code match the fixture but for the paths, the neutral phrases and the model roles', t => {
   const repo = sharedRepo();
   const h = home(t);
@@ -163,6 +164,7 @@ test('C17: one apply writes every harness in the list, records and backs up each
 
 // ------------------------------------------------------------ C5, C8, C9: each harness's own render
 
+// #PACT-141 C2, C7
 test('C5, C8, C9, C29: one apply writes each harness its own render, binds every rules file, and warns on a model named outright', t => {
   const repo = makeRepo(t);
   const h = home(t);
@@ -236,6 +238,7 @@ test('bad case: Codex\'s .toml agents are the record\'s to check, the owner\'s t
   assert.deepEqual(readdirSync(at(h, '.codex/agents')).sort(), ['data-lens.toml', 'scout.toml'], 'the pact\'s own went; the owner\'s two stay');
 });
 
+// #PACT-141 C4
 test('bad case: a skill file already in ~/.pact/skills that the record does not list refuses', t => {
   const repo = sharedRepo();
   const h = home(t);

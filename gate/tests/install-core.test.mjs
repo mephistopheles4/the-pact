@@ -344,7 +344,7 @@ const noneBase = () => ({ in: [`RENDERED ${H('a')}`, `DIFF ${H('d')}`, 'CONFIG n
     { id: 'commands-out-of-order', plant: rep('COMMANDS finis', 'COMMANDS make-it-so,finis'), fails: ['render-unknown-line'], why: 'names in PACT_COMMANDS order only' },
     { id: 'commands-none-and-name', plant: rep('COMMANDS finis', 'COMMANDS none,finis'), fails: ['render-unknown-line'], why: 'none stands alone' },
     { id: 'commands-spaced', plant: rep('COMMANDS finis', 'COMMANDS finis, make-it-so'), fails: ['render-unknown-line'], why: 'commas alone between names' },
-    // PACT-141 C3: COMMANDS_OFF straight after COMMANDS, before TOOLS.
+    // #PACT-141 C3: COMMANDS_OFF straight after COMMANDS, before TOOLS.
     { id: 'no-commands-off-line', plant: rep('COMMANDS_OFF none\n', ''), fails: ['render-commands-off-missing'], why: 'the renderer must report commandsOff' },
     { id: 'two-commands-off-lines', plant: rep('COMMANDS_OFF none', 'COMMANDS_OFF none\nCOMMANDS_OFF empty'), fails: ['render-commands-off-twice'], why: 'exactly one commandsOff line' },
     { id: 'commands-off-scriptorium', plant: rep('COMMANDS_OFF none', 'COMMANDS_OFF scriptorium'), fails: ['render-unknown-line'], why: 'scriptorium cannot be turned off' },
@@ -373,8 +373,11 @@ const noneBase = () => ({ in: [`RENDERED ${H('a')}`, `DIFF ${H('d')}`, 'CONFIG n
     { id: 'skill-count', plant: t => ({ in: t.in.replace('RESULT', `${Array.from({ length: 101 }, (_, i) => `SKILL a/b cccccccccccccccccccccccccccccccccccccccc s/k${i}`).join('\n')}\nRESULT`) }), fails: ['render-skill-count'], why: 'more than 100 skill paths' },
     { id: 'default-digest-over-user', plant: rep(`CONFIG user ${U}`, `CONFIG default ${U}`), fails: ['render-digest'], why: "the default's digest is taken over \"default\", so a user digest does not stand in" },
   ];
+  // #PACT-141 C3
   test('renderer lines: base passes', async t => assertPasses(await run(base(), t)));
+  // #PACT-141 C3
   for (const r of rows) test(`renderer lines: ${r.id}`, async t => assertFails(await run(r.plant(base()), t), r.fails, r.says));
+  // #PACT-141 C3
   test('renderer lines: base passes after the rows', async t => assertPasses(await run(base(), t)));
 }
 
@@ -401,8 +404,11 @@ const noneBase = () => ({ in: [`RENDERED ${H('a')}`, `DIFF ${H('d')}`, 'CONFIG n
     // #183 T4a C5
     { id: 'skill', plant: rep('RESULT', 'SKILL a/b cccccccccccccccccccccccccccccccccccccccc skills/x\nRESULT'), fails: ['render-none-extras'], says: /a skill source with no configuration/, why: 'a skill path with CONFIG none' },
   ];
+  // #PACT-141 C3
   test('renderer lines with no configuration: base passes', async t => assertPasses(await run(base(), t)));
+  // #PACT-141 C3
   for (const r of rows) test(`renderer lines with no configuration: ${r.id}`, async t => assertFails(await run(r.plant(base()), t), r.fails, r.says));
+  // #PACT-141 C3
   test('renderer lines with no configuration: base passes after the rows', async t => assertPasses(await run(base(), t)));
 }
 
@@ -517,6 +523,7 @@ test('the dry run: a retired checkpoint-stops draws the WARN in the spec\'s word
 });
 
 
+// #PACT-141 C3
 test('the renderer lines: the parse gives the hashes, the configuration, the edits, the values and the agent settings', () => {
   const p = core.parseRenderLines(renderBase().in.split('\n'), { project: false, hash: sha256 });
   assert.equal(p.renderHash, H('a'));
@@ -808,8 +815,11 @@ const cmdCopyBase = () => ({ in: copyBase().in.replace('RESULT', `INSTALL ${H('9
     { id: 'unknown-file-as-null', plant: t => ({ ...t, in: t.in.replace('RESULT', `INSTALL ${H('c')} claude/commands/ship-it.md null\nRESULT`), extra: 'ship-it' }), fails: ['copy-set-mismatch'], why: 'a file of no known kind never matches, even a line naming null' },
     { id: 'other-command-path', plant: rep('commands/pact/finis.md\n', 'agents/finis.md\n'), fails: ['copy-set-mismatch'], why: 'a command goes to commands/pact/<name>.md' },
   ];
+  // #PACT-141 C2, C5
   test('copy set with commands: base passes', async t => assertPasses(await run(base(), t)));
+  // #PACT-141 C2, C5
   for (const r of rows) test(`copy set with commands: ${r.id}`, async t => assertFails(await run(r.plant(base()), t), r.fails, r.says));
+  // #PACT-141 C2, C5
   test('copy set with commands: base passes after the rows', async t => assertPasses(await run(base(), t)));
 }
 
@@ -837,6 +847,7 @@ test('the copy set with tools: a listed tool pairs to .pact/tools/, an unlisted 
   assert.deepEqual(copySet(['claude/tools/poster.mjs']), [], 'no list installs no tool');
 });
 
+// #PACT-141 C2, C5
 test('the copy set with commands: a listed command pairs under commands/pact/, an unlisted pact command is left out, an unknown one pairs with null', () => {
   const e = copySet(['claude/CLAUDE.md', 'claude/commands/finis.md', 'claude/commands/make-it-so.md', 'claude/commands/ship-it.md', 'claude/commands/sub/finis.md', 'gate/a.mjs'], ['finis']);
   assert.deepEqual(e, [['claude/CLAUDE.md', '@claude/rules'], ['claude/commands/finis.md', '@claude/commands/pact/finis.md'], ['claude/commands/ship-it.md', null], ['claude/commands/sub/finis.md', null]]);
@@ -1040,11 +1051,15 @@ test('the plan: a record listing the retired cross script, under a payload witho
     { id: 'same-named-skill', plant: t => ({ ...t, present: json(['.claude/skills/pact-finis']) }), fails: ['command-skill-clash'], says: /^REFUSED: \.claude\/skills\/pact-finis exists in your home folder, and Claude Code would run that skill in place of the pact command \/pact:finis\./, why: 'a skill of the same name runs in place of the command' },
     { id: 'first-name-clashes', plant: t => ({ ...t, present: json(['.claude/skills/pact-make-it-so']) }), fails: ['command-skill-clash'], why: 'each listed name is checked' },
   ];
+  // #PACT-141 C4
   test('skill clash: base passes', async t => assertPasses(await run(base(), t)));
+  // #PACT-141 C4
   for (const r of rows) test(`skill clash: ${r.id}`, async t => assertFails(await run(r.plant(base()), t), r.fails, r.says));
+  // #PACT-141 C4
   test('skill clash: base passes after the rows', async t => assertPasses(await run(base(), t)));
 }
 
+// #PACT-141 C4
 test('skill clash: only listed names are checked, and only by the path the check names', () => {
   const asked = [];
   core.checkSkillClash(['finis'], rel => (asked.push(rel), false));
@@ -1068,11 +1083,15 @@ const COMMAND_DIRS = [CLAUDE.commands.dir];
     // unlisted-live, #280 C2: a tool is never laid over a live file the pact did not put there.
     { id: 'tool-path', plant: t => ({ ...t, files: json([['.pact/tools/poster.mjs', H('5')]]), live: json(['.pact/tools/poster.mjs']) }), fails: ['unlisted-live'], says: /pact\/tools\/poster\.mjs already exists, .* Move it, or take its name out of the tools list\./, why: 'the remedy names the tools list' },
   ];
+  // #PACT-141 C4
   test('new command paths: base passes', async t => assertPasses(await run(base(), t)));
+  // #PACT-141 C4
   for (const r of rows) test(`new command paths: ${r.id}`, async t => assertFails(await run(r.plant(base()), t), r.fails, r.says));
+  // #PACT-141 C4
   test('new command paths: base passes after the rows', async t => assertPasses(await run(base(), t)));
 }
 
+// #PACT-141 C4
 test('new command paths: agents keep their first-install behaviour, and a path not live passes', () => {
   assert.doesNotThrow(() => core.checkNewPaths(new Map([['.claude/agents/a.md', H('1')]]), null, () => ({ exists: true }), COMMAND_DIRS));
   assert.doesNotThrow(() => core.checkNewPaths(new Map([['.claude/commands/pact/finis.md', H('1')]]), null, () => ({ exists: false }), COMMAND_DIRS));

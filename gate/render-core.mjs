@@ -44,13 +44,14 @@
 //     "edits": [ { "mark": <open mark>, "op": "replace" | "remove" | "add-after",
 //                  "file": <block path, except for remove> } ],
 //     "commands": [ <pact command name>, ... ],
+//     "commandsOff": [ <default pact command name>, ... ],
 //     "tools": [ <pact tool name>, ... ],
 //     "skills": [ { "repo": <owner/name>, "commit": <40 hex>, "paths": [ <folder>, ... ] } ],
 //     "harnesses": { "install": [ <harness id>, ... ], "own": [ <harness description>, ... ] } }
 // The harnesses key (spec 0007 S5) changes nothing in the rules file: the
 // renderer holds its outer shape, and the install checks each description.
-// The commands list (#203) turns on pact commands: unique names from
-// PACT_COMMANDS (shared.mjs). The install copies only the commands it names.
+// `DEFAULT_COMMANDS` install unless named in `commandsOff`, while `commands`
+// turns on opt-in commands (such as `make-it-so`), validated from `PACT_COMMANDS`.
 // The tools list (#280) does the same for pact tools, from PACT_TOOLS, off by
 // default; gh-app is on PACT_TOOLS but the list refuses it (see checkTools).
 // A tool that is on, but gh-app and clef (TOOLS_WITHOUT_PART), also fills its marked part of the rules file from

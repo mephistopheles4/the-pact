@@ -150,6 +150,7 @@ test('C3/C4: legacy config ["scry", "finis"] upgrades flat recorded commands/ski
 
 // ------------------------------------------------------------ refusals against the live home folder (S8)
 
+// #PACT-141 C4
 test('bad case: a live file at a command path the record does not list refuses, and is left alone', t => {
   const repo = repoWithFinis(t);
   const h = homeWith(t, ['finis']);
@@ -161,6 +162,7 @@ test('bad case: a live file at a command path the record does not list refuses, 
   assert.equal(readFileSync(join(h, '.claude', 'commands', 'pact', 'finis.md'), 'utf8'), 'my own finis\n');
 });
 
+// #PACT-141 C4
 test('bad case: a same-named skill folder refuses, in the dry run and on --apply, naming it home-relative', t => {
   const repo = repoWithFinis(t);
   const h = homeWith(t, ['finis']);
@@ -172,6 +174,7 @@ test('bad case: a same-named skill folder refuses, in the dry run and on --apply
   refusedUnchanged(repo, h, /^REFUSED: \.claude\/skills\/pact-finis exists/m);
 });
 
+// #PACT-141 C4
 test('bad case: a same-named skill that is a plain file refuses', t => {
   const repo = repoWithFinis(t);
   const h = homeWith(t, ['finis']);
@@ -180,6 +183,7 @@ test('bad case: a same-named skill that is a plain file refuses', t => {
   refusedUnchanged(repo, h, /^REFUSED: \.claude\/skills\/pact-finis exists in your home folder/m);
 });
 
+// #PACT-141 C4
 test('bad case: a same-named skill that is a dangling link refuses, read without following it', t => {
   const repo = repoWithFinis(t);
   const h = homeWith(t, ['finis']);
@@ -203,6 +207,7 @@ test('bad case: a commands value that is not a list of pact commands refuses at 
   assert.match(r.stdout, /^render\| FAIL config-commands: \.pact\/config\.json: commands names a command this pact does not have/m, r.out);
 });
 
+// #PACT-141 C2, C3
 test('bad case: a listed command that is not in this pact refuses at seam A', t => {
   const repo = makeRepo(t, root => rmSync(join(root, 'claude', 'commands', 'make-it-so.md'), { force: true }));
   const h = homeWith(t, ['make-it-so']);

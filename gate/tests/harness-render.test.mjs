@@ -196,6 +196,7 @@ test("C5: each of the pact's agents renders for Antigravity, with a shell only w
   }
 });
 
+// #PACT-141 C2
 test("C9: a skill keeps its command's own disable-model-invocation where a harness can hold it, and gains it nowhere", () => {
   const open = new Map([['scry', COMMANDS.get('scry').replace('disable-model-invocation: true\n', '')]]);
   const skill = r => file(r, 'rendered/skills/pact-scry/SKILL.md');
@@ -204,12 +205,14 @@ test("C9: a skill keeps its command's own disable-model-invocation where a harne
   assert.doesNotMatch(skill(render([NO_EXPLICIT])), /disable-model-invocation/);
 });
 
+// #PACT-141 C2
 test('C9: commands stay commands where there is a commands folder, under commands/pact/, with the blocks resolved', () => {
   const r = render([CLAUDE]);
   assert.equal(file(r, 'rendered/claude/commands/pact/finis.md'), command('finis', 'Check.\nArchive it.\n'));
   assert.deepEqual([...r.files.keys()].filter(k => k.startsWith('rendered/skills/')), []);
 });
 
+// #PACT-141 C2
 test('C9: every command becomes a pact- skill where there is a skills folder, kept from the model where a harness allows', () => {
   const r = render([CODEX, ANTI]);
   assert.equal(file(r, 'rendered/skills/pact-finis/SKILL.md'), '---\nname: pact-finis\ndescription: The finis answer.\ndisable-model-invocation: true\n---\n\n# /finis\n\nCheck.\nNothing is outstanding; close this session.\n');
@@ -218,6 +221,7 @@ test('C9: every command becomes a pact- skill where there is a skills folder, ke
   assert.deepEqual([...r.files.keys()].filter(k => k.includes('/commands/')), []);
 });
 
+// #PACT-141 C2
 test('C7, C9: the one shared skill folder counts a capability only when every harness that reads it has it', () => {
   const some = h('other', { skills: { dir: '.other/skills' }, capabilities: ['archive'] });
   assert.match(file(render([some]), 'rendered/skills/pact-finis/SKILL.md'), /Archive it\./);

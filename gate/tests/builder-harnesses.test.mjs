@@ -214,7 +214,9 @@ const SHOWN_STATES = [
   }],
 ];
 
+// #PACT-141 C8
 for (const [name, edit] of SHOWN_STATES) {
+  // #PACT-141 C8
   test(`C24: what the page shows each harness receiving is what the installer's renderer writes: ${name}`, t => {
     const s = L.initialState();
     edit(s);
@@ -291,6 +293,7 @@ test('C25: with no install, the builder writes the page to ~/.pact/scriptorium.h
   assert.ok(r.stdout.includes(`WROTE ${join(m.home, '.pact', 'scriptorium.html')}`), r.stdout);
 });
 
+// #PACT-141 C8
 test('C24: the page at its fixed path lists the harnesses the dry run would see, with the config\'s models, commands and tools', t => {
   const m = machine(t, MACHINE_FILES);
   const r = m.cli(['--builder', EXAMPLE]);

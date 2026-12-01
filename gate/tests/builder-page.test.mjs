@@ -1539,6 +1539,7 @@ test('with nothing changed, the page saves a configuration that sets nothing', (
   assert.deepEqual(JSON.parse(JSON.stringify(L.buildFiles(s))), [{ path: 'config.json', text: '{\n  "schema": 1\n}\n' }]);
 });
 
+// #203, #PACT-141 C8
 test('a save keeps a commands list already in the folder\'s config.json, and won\'t replace one it can\'t read (#203, T2)', () => {
   const s = L.initialState();
   s.parts.moves[0].text = 'I sense the work my own way.';
@@ -1623,7 +1624,7 @@ test('stub page: a shared file opened in Presets starts its agent file rows unti
   assert.equal(box('The moves').checked, true);
 });
 
-// #203 S10, PACT-141: one checkbox per configurable command, /pact:scriptorium on and locked, and Leave as is.
+// #203 S10, #PACT-141 C8: one checkbox per configurable command, scriptorium on and locked, and Leave as is.
 test('stub page: unticking /pact:finis or ticking /pact:make-it-so under Settings saves them; Leave as is drops both lists', () => {
   const P = bootPage();
   openSettings(P);
@@ -1640,6 +1641,7 @@ test('stub page: unticking /pact:finis or ticking /pact:make-it-so under Setting
   assert.doesNotMatch(P.ids.output.text, /"commands(?:Off)?"/);
 });
 
+// #203, #PACT-141 C8
 test('stub page: the review step warns that a downloaded config.json holds no commands or commandsOff list, with or without a folder picker (#203, T2)', () => {
   for (const picker of [false, true]) {
     const P = bootPage({ picker });

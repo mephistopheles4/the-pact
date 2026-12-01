@@ -7,4 +7,4 @@ Four coordinated changes from spec `0015` make the pact legible and discoverable
 - **Five new pact commands.** Added `help`, `decipher`, `trace`, `banish`, and `chronicle`, and updated `scry`, `finis`, `make-it-so`, and `scriptorium` to harness-neutral `/pact:<name>` (`pact-<name>`) phrasing.
 - **Live visibility.** Added `- **Show your place.**` in `claude/CLAUDE.md` immediately before `- **Keep the record**` (preserving the text before `<!-- pact:begin tool-poster -->`) plus its matching row in `docs/rule-reasons.md`.
 
-**Record:** `PACT-141` (`docs/spec/0015-pact-commands-help-and-live-visibility.md`), Design round 1 (`bac49623`), final Design round 2 (`1747bb98`), and Test round 1 (`62e691a9`, status `2baae5e8`).
+**Record:** `PACT-141` (`docs/spec/0015-pact-commands-help-and-live-visibility.md`), Design round 1 (`bac49623`), final Design round 2 (`1747bb98`), Test round 1 (`62e691a9`), and final Test round 2 (`db889a3a`, status `2baae5e8`).
