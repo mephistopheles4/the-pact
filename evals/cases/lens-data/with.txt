@@ -1,1 +1,1 @@
-claude/agents/data-lens.md
+pact/agents/data-lens.md

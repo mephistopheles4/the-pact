@@ -6,7 +6,7 @@
 // tests the command line or the document itself calls `post` directly.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
-import { post } from '../../claude/tools/poster.mjs';
+import { post } from '../../pact/tools/poster.mjs';
 
 /** The signer every ported post carries. */
 export const SIGNER = 'test-524';

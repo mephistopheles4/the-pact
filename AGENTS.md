@@ -1,8 +1,8 @@
 # AGENTS.md — the-pact
 
-This repo holds the pact: [`claude/CLAUDE.md`](claude/CLAUDE.md) and the
-agents in [`claude/agents/`](claude/agents/), which install into `~/.claude/`
-and govern every project. `claude/` is a payload: once installed, an edit
+This repo holds the pact: [`pact/CLAUDE.md`](pact/CLAUDE.md) and the
+agents in [`pact/agents/`](pact/agents/), which install into `~/.claude/`
+and govern every project. `pact/` is a payload: once installed, an edit
 there changes every session in every repo. This file governs only changes to
 this repo; [`docs/reference.md`](docs/reference.md) says what is here.
 
@@ -86,7 +86,7 @@ this repo; [`docs/reference.md`](docs/reference.md) says what is here.
   Read every change to them closely, as for `cloud-sessions/`. Settings you save
   from Claude Code for this repo go to local scope, `.claude/settings.local.json`,
   never to `.claude/settings.json`.
-- **Read closely:** `claude/tools/`, `docs/toc.mjs`,
+- **Read closely:** `pact/tools/`, `docs/toc.mjs`,
   the gate's code (`gate/` but its tests), `cloud-sessions/`,
   `.agents/`, `.claude/settings.json`, `.claude/hooks/`,
   `docs/agents/issue-tracker.md` (whose text counts),

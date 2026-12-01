@@ -8,13 +8,13 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { makeGh, post, scan } from '../../claude/tools/poster.mjs';
+import { makeGh, post, scan } from '../../pact/tools/poster.mjs';
 import { postDoc, postOld, sent, sentWithAsk } from './poster-post.mjs';
 import { childEnv } from './gate-run.mjs';
 import { REPO, assertFails, assertPasses } from './text.mjs';
 import { tempDir, writeTree } from './tree.mjs';
 
-const POSTER = join(REPO, 'claude', 'tools', 'poster.mjs');
+const POSTER = join(REPO, 'pact', 'tools', 'poster.mjs');
 const ME = 'tester';
 const TARGET = `${ME}/sandbox`;
 const WEB = `https://github.com/${TARGET}`;

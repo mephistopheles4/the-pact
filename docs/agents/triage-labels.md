@@ -21,7 +21,7 @@ These two say whether a session can start the issue's next move without the owne
 
 ## Tier labels
 
-Every issue carries one process tier, as a label. A tier says how much checking the work needs (see "How much checking" in [`claude/CLAUDE.md`](../../claude/CLAUDE.md)); it is not the model's effort setting. Triage sets it. An issue with no tier label is not yet triaged.
+Every issue carries one process tier, as a label. A tier says how much checking the work needs (see "How much checking" in [`pact/CLAUDE.md`](../../pact/CLAUDE.md)); it is not the model's effort setting. Triage sets it. An issue with no tier label is not yet triaged.
 
 | Label | Checking |
 | --- | --- |

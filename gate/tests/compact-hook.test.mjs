@@ -11,7 +11,7 @@ import { test } from 'node:test';
 import { REPO } from './text.mjs';
 import { tempDir } from './tree.mjs';
 
-const SOURCE = join(REPO, 'claude', 'hooks', 'compact-handoff.mjs');
+const SOURCE = join(REPO, 'pact', 'hooks', 'compact-handoff.mjs');
 const SID = 'abc-123';
 
 /** A temp home with the script installed in it, and a transcript whose last assistant entry holds `used` tokens of context (split across the three usage fields). */
@@ -148,7 +148,7 @@ test('#482 C8: a session_id outside [A-Za-z0-9-], a missing transcript and bad J
 {
   const core = await import('../install-core.mjs');
   const { createHash } = await import('node:crypto');
-  const overlay = core.readSettings(readFileSync(join(REPO, 'claude', 'settings.overlay.json'), 'utf8'));
+  const overlay = core.readSettings(readFileSync(join(REPO, 'pact', 'settings.overlay.json'), 'utf8'));
   const home = join('/', 'tmp', 'claude-home');
   const inside = join(home, '.pact', 'hooks', 'compact-handoff.mjs');
   const hash = b => createHash('sha256').update(b).digest('hex');
@@ -204,7 +204,7 @@ test('#482: the default window is one number in the renderer, the install and th
   assert.deepEqual([...core.PACT_HOOKS], ['compact-handoff']);
   const seam = readFileSync(join(REPO, 'gate', 'seam-a-core.mjs'), 'utf8');
   assert.ok(seam.includes("const PACT_HOOKS = Object.freeze(['compact-handoff']);"));
-  const overlay = JSON.parse(readFileSync(join(REPO, 'claude', 'settings.overlay.json'), 'utf8'));
+  const overlay = JSON.parse(readFileSync(join(REPO, 'pact', 'settings.overlay.json'), 'utf8'));
   assert.deepEqual(Object.keys(overlay.hooks), [...core.HOOK_EVENTS]);
   assert.equal(core.HOOK_SCRIPT_REL, '.pact/hooks/compact-handoff.mjs');
 });

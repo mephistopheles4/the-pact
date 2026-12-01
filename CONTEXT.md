@@ -2,7 +2,7 @@
 
 The vocabulary for working on this repo. Use these terms as defined here. See
 [`docs/agents/domain.md`](docs/agents/domain.md) for how this file is used. The
-rules file is [`claude/CLAUDE.md`](claude/CLAUDE.md).
+rules file is [`pact/CLAUDE.md`](pact/CLAUDE.md).
 
 ## The moves and how much checking
 
@@ -31,7 +31,7 @@ rules file is [`claude/CLAUDE.md`](claude/CLAUDE.md).
 - **Default configuration:** the pact's own configuration, Level 3 · Full, generated into `builder/default-config/` from its preset; a home install with no configuration of the person's renders it, and the dry run names it.
 - **Skill source:** an entry in a configuration's `skills` list: a repo, a pinned commit and the skill folders in it, for the cloud setup to fetch.
 - **Preset:** a Scriptorium builder file shipped in `builder/presets/`, or shared, that the page loads after the person ticks what to take from it. A person's own presets live in `~/.pact/presets/` and are listed apart, under "Your presets".
-- **Builder kit:** what `/pact:scriptorium` (`pact-scriptorium`) runs from, installed under `~/.pact/builder/`: the builder, the page, the presets, the pact's agents, copies of `review.md`, the commands and the settings overlay for the page to show, the renderer, and the rules before any configuration as `claude/rules.source.md`.
+- **Builder kit:** what `/pact:scriptorium` (`pact-scriptorium`) runs from, installed under `~/.pact/builder/`: the builder, the page, the presets, the pact's agents, copies of `review.md`, the commands and the settings overlay for the page to show, the renderer, and the rules before any configuration as `pact/rules.source.md`.
 - **Yours (agent):** an agent file in `~/.claude/agents/` the pact didn't write, or changed since it wrote it. The install never overwrites, deletes or records it; the dry run lists it under "Yours, left as is".
 - **Install backup:** the dated folder under `~/.pact/backups/` that an apply writes before its first write, holding a copy of each file it replaces and a manifest that also lists each path it adds.
 - **Copy-back:** undoing an apply from its install backup by hand: each copied file put back, each added path deleted, after checking the manifest.
@@ -81,4 +81,4 @@ The roster below is a hypothesis: use on real work selects it.
 
 ## Pact commands
 
-- **Pact command:** an explicit command the pact ships in `claude/commands/`, invoked as `/pact:<name>` on Claude Code and `pact-<name>` on Codex and Antigravity, with `disable-model-invocation: true` so the model can't start it on its own. Eight defaults (`help`, `scriptorium`, `scry`, `finis`, `decipher`, `trace`, `banish`, `chronicle`) install automatically (disableable via `commandsOff` except `scriptorium`); `make-it-so` stays opt-in via `commands`.
+- **Pact command:** an explicit command the pact ships in `pact/commands/`, invoked as `/pact:<name>` on Claude Code and `pact-<name>` on Codex and Antigravity, with `disable-model-invocation: true` so the model can't start it on its own. Eight defaults (`help`, `scriptorium`, `scry`, `finis`, `decipher`, `trace`, `banish`, `chronicle`) install automatically (disableable via `commandsOff` except `scriptorium`); `make-it-so` stays opt-in via `commands`.

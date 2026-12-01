@@ -12,7 +12,7 @@ import { REPO, forClaude } from './text.mjs';
 import { home, install, listTree, makeRepo, refused, sharedRepo, total } from './install-harness.mjs';
 
 const sha256 = b => createHash('sha256').update(b).digest('hex');
-const AGENT = readFileSync(join(REPO, 'claude', 'agents', 'integrity-lens.md'), 'utf8');
+const AGENT = readFileSync(join(REPO, 'pact', 'agents', 'integrity-lens.md'), 'utf8');
 
 /** The repo's integrity-lens file with its model and effort lines set. */
 const withAgent = (model, effort) => AGENT.replace(/^model: .*$/m, `model: ${model}`).replace(/^effort: .*$/m, `effort: ${effort}`);
@@ -55,7 +55,7 @@ test('a configured install writes the rendered integrity-lens, records its hash,
   assert.equal(total(dry2, 'Drift'), 0, dry2.out);
   const r2 = install(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(dry2)] });
   assert.equal(r2.code, 0, r2.out);
-  assert.equal(readFileSync(join(h, '.claude', 'agents', 'integrity-lens.md'), 'utf8'), forClaude(readFileSync(join(repo, 'claude', 'agents', 'integrity-lens.md'), 'utf8')));
+  assert.equal(readFileSync(join(h, '.claude', 'agents', 'integrity-lens.md'), 'utf8'), forClaude(readFileSync(join(repo, 'pact', 'agents', 'integrity-lens.md'), 'utf8')));
 });
 
 // #262: no setting is marked, in the dry run or the rules file; a person may run any agent on any model.
@@ -71,7 +71,7 @@ test('a configured install sets a security-set lens and a shell lens: each WARN 
   assert.match(dry.stdout, /^ {2}WARN: the user configuration sets integrity-lens to `planning`, high effort\.\r?$/m, dry.out);
   const r = install(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(dry)] });
   assert.equal(r.code, 0, r.out);
-  const set = (name, model, effort) => Buffer.from(readFileSync(join(repo, 'claude', 'agents', `${name}.md`), 'utf8').replace(/^model: .*$/m, `model: ${model}`).replace(/^effort: .*$/m, `effort: ${effort}`));
+  const set = (name, model, effort) => Buffer.from(readFileSync(join(repo, 'pact', 'agents', `${name}.md`), 'utf8').replace(/^model: .*$/m, `model: ${model}`).replace(/^effort: .*$/m, `effort: ${effort}`));
   assert.deepEqual(readFileSync(join(h, '.claude', 'agents', 'behaviour-lens.md')), set('behaviour-lens', 'sonnet', 'medium'));
   assert.deepEqual(readFileSync(join(h, '.claude', 'agents', 'data-lens.md')), set('data-lens', 'opus', 'medium'));
   const rules = readFileSync(join(h, '.claude', 'CLAUDE.md'), 'utf8');
@@ -83,7 +83,7 @@ test('a configured install sets a security-set lens and a shell lens: each WARN 
   assert.equal(dry2.code, 0, dry2.out);
   const r2 = install(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(dry2)] });
   assert.equal(r2.code, 0, r2.out);
-  for (const a of ['behaviour-lens', 'data-lens', 'integrity-lens']) assert.equal(readFileSync(join(h, '.claude', 'agents', `${a}.md`), 'utf8'), forClaude(readFileSync(join(repo, 'claude', 'agents', `${a}.md`), 'utf8')));
+  for (const a of ['behaviour-lens', 'data-lens', 'integrity-lens']) assert.equal(readFileSync(join(h, '.claude', 'agents', `${a}.md`), 'utf8'), forClaude(readFileSync(join(repo, 'pact', 'agents', `${a}.md`), 'utf8')));
 });
 
 test('bad case: an agent setting changed between the dry run and -Apply refuses by the rendered hash', t => {

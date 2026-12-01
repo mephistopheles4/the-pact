@@ -158,7 +158,7 @@ export function parityProblems(inProcess, child) {
  * would stop there.
  */
 export function renderStage(root, claudeHome) {
-  const md = join(root, 'claude', 'CLAUDE.md');
+  const md = join(root, 'pact', 'CLAUDE.md');
   let st;
   try {
     st = lstatSync(md);

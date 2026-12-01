@@ -30,7 +30,7 @@ function expectPass(t, files, prep) {
   return r;
 }
 
-const A = 'claude/agents/probe.md';
+const A = 'pact/agents/probe.md';
 
 // ------------------------------------------------------------ the real tree
 
@@ -71,7 +71,7 @@ test('an install line carries the staged bytes hash', t => {
   const line = r.stdout.split('\n').find(l => l.endsWith(' @claude/agents/probe.md'));
   assert.ok(line, r.out);
   const [, hash, src] = line.split(' ');
-  assert.equal(src, 'claude/agents/probe.md');
+  assert.equal(src, 'pact/agents/probe.md');
   assert.match(hash, /^[0-9a-f]{64}$/);
 });
 
@@ -109,11 +109,11 @@ test('bad case: a duplicate tools key', t => {
 // The pact is vetted like a skill: which tools and keys an agent holds is the owner's to judge, not seam A's.
 test('an agent with any tools, any key or no tools line passes and installs', t => {
   const r = expectPass(t, {
-    'claude/agents/probe.md': plainAgent('probe', ['hooks: x', 'permissionMode: default'], 'tools: [Read, Bash, WebFetch, mcp__any__*]'),
-    'claude/agents/bare.md': plainAgent('bare', [], null),
+    'pact/agents/probe.md': plainAgent('probe', ['hooks: x', 'permissionMode: default'], 'tools: [Read, Bash, WebFetch, mcp__any__*]'),
+    'pact/agents/bare.md': plainAgent('bare', [], null),
   });
-  assert.match(r.stdout, /^INSTALL [0-9a-f]{64} claude\/agents\/probe\.md @claude\/agents\/probe\.md$/m);
-  assert.match(r.stdout, /^INSTALL [0-9a-f]{64} claude\/agents\/bare\.md @claude\/agents\/bare\.md$/m);
+  assert.match(r.stdout, /^INSTALL [0-9a-f]{64} pact\/agents\/probe\.md @claude\/agents\/probe\.md$/m);
+  assert.match(r.stdout, /^INSTALL [0-9a-f]{64} pact\/agents\/bare\.md @claude\/agents\/bare\.md$/m);
 });
 
 // One live path per file: two agents whose names differ only in case install to one path.
@@ -127,7 +127,7 @@ test('bad case: two agents whose names differ only in case', t => {
     folds = true;
   } catch {}
   if (folds) return t.skip('this disk folds case, so it cannot hold both files');
-  const r = expectFail(t, { 'claude/agents/probe.md': plainAgent('probe'), 'claude/agents/Probe.md': plainAgent('Probe') }, 'name-duplicate');
+  const r = expectFail(t, { 'pact/agents/probe.md': plainAgent('probe'), 'pact/agents/Probe.md': plainAgent('Probe') }, 'name-duplicate');
   assert.ok(failRules(r.stdout).includes('destination-duplicate'), r.out);
 });
 
@@ -147,7 +147,7 @@ test('bad case: a rendered file of no known kind, a rendered command or skill th
   expectFail(t, { 'rendered/skills/pact-finis/SKILL.md': 'x\u202e\n' }, 'invisible');
 });
 
-// Agents install only from claude/agents/; familiars/ holds each agent's contract.
+// Agents install only from pact/agents/; familiars/ holds each agent's contract.
 test('bad case: an agent file in familiars is of no known kind', t => {
   const r = expectFail(t, { 'familiars/probe.md': plainAgent('probe') }, 'unclassified');
   assert.doesNotMatch(r.stdout, /^INSTALL .*familiars/m);
@@ -158,8 +158,8 @@ test('bad case: a name that differs from the stem', t => {
 });
 
 test('an agent named like an object property is unlisted, not inherited', t => {
-  expectPass(t, { 'claude/agents/constructor.md': plainAgent('constructor') });
-  expectPass(t, { 'claude/agents/toString.md': plainAgent('toString') });
+  expectPass(t, { 'pact/agents/constructor.md': plainAgent('constructor') });
+  expectPass(t, { 'pact/agents/toString.md': plainAgent('toString') });
 });
 
 test('model, effort and metadata are allowed keys', t => {
@@ -267,8 +267,8 @@ test('reader: an unclosed frontmatter', t => {
 
 test('reader: invalid UTF-8', t => {
   const root = stage(t, {});
-  mkdirSync(join(root, 'claude', 'agents'), { recursive: true });
-  writeFileSync(join(root, 'claude', 'agents', 'probe.md'), Buffer.concat([Buffer.from(plainAgent('probe')), Buffer.from([0xff, 0xfe])]));
+  mkdirSync(join(root, 'pact', 'agents'), { recursive: true });
+  writeFileSync(join(root, 'pact', 'agents', 'probe.md'), Buffer.concat([Buffer.from(plainAgent('probe')), Buffer.from([0xff, 0xfe])]));
   const r = runSeamA(root);
   assert.ok(failRules(r.stdout).includes('encoding'), r.out);
 });
@@ -276,15 +276,15 @@ test('reader: invalid UTF-8', t => {
 // ------------------------------------------------------------ classification
 
 test('classification: a file of no known kind in the payload', t => {
-  expectFail(t, { 'claude/notes.txt': 'x\n' }, 'unclassified');
+  expectFail(t, { 'pact/notes.txt': 'x\n' }, 'unclassified');
 });
 
 test('classification: an agent in a subfolder', t => {
-  expectFail(t, { 'claude/agents/sub/probe.md': plainAgent('probe') }, 'unclassified');
+  expectFail(t, { 'pact/agents/sub/probe.md': plainAgent('probe') }, 'unclassified');
 });
 
 test('classification: a non-.md file among the agents', t => {
-  expectFail(t, { 'claude/agents/probe.txt': 'x\n' }, 'unclassified');
+  expectFail(t, { 'pact/agents/probe.txt': 'x\n' }, 'unclassified');
 });
 
 test('classification: a file of no known kind in familiars', t => {
@@ -301,16 +301,16 @@ test('classification: a builder file the builder kit does not list', t => {
 });
 
 test('classification: a path with unsafe characters', t => {
-  expectFail(t, { 'claude/agents/pro be.md': plainAgent('pro be') }, 'path');
+  expectFail(t, { 'pact/agents/pro be.md': plainAgent('pro be') }, 'path');
 });
 
 test('classification: a symlink in the stage', t => {
   const root = stage(t, {});
-  mkdirSync(join(root, 'claude', 'agents'), { recursive: true });
+  mkdirSync(join(root, 'pact', 'agents'), { recursive: true });
   const target = join(root, 'elsewhere.md');
   writeFileSync(target, plainAgent('probe'));
   try {
-    symlinkSync(target, join(root, 'claude', 'agents', 'probe.md'), 'file');
+    symlinkSync(target, join(root, 'pact', 'agents', 'probe.md'), 'file');
   } catch {
     t.skip('symlinks need privileges here');
     return;
@@ -321,33 +321,33 @@ test('classification: a symlink in the stage', t => {
 
 // ------------------------------------------------------------ the review procedure file (#261, S5)
 
-const RV = 'claude/review.md';
+const RV = 'pact/review.md';
 const review = body => `# Review\n\n${body}\n`;
 
 // #261 C3
 test('the review file installs to .pact/review.md and nowhere else', t => {
   const r = expectPass(t, {});
-  const lines = r.stdout.split('\n').filter(l => l.includes(' claude/review.md '));
+  const lines = r.stdout.split('\n').filter(l => l.includes(' pact/review.md '));
   assert.equal(lines.length, 1, r.out);
-  assert.match(lines[0], /^INSTALL [0-9a-f]{64} claude\/review\.md \.pact\/review\.md$/);
+  assert.match(lines[0], /^INSTALL [0-9a-f]{64} pact\/review\.md \.pact\/review\.md$/);
 });
 
 test('the diagram format file installs to .pact/review-diagrams.md beside the review file', t => {
-  const r = expectPass(t, { 'claude/review-diagrams.md': review('Draw it.') });
-  const lines = r.stdout.split('\n').filter(l => l.includes(' claude/review-diagrams.md '));
+  const r = expectPass(t, { 'pact/review-diagrams.md': review('Draw it.') });
+  const lines = r.stdout.split('\n').filter(l => l.includes(' pact/review-diagrams.md '));
   assert.equal(lines.length, 1, r.out);
-  assert.match(lines[0], /^INSTALL [0-9a-f]{64} claude\/review-diagrams\.md \.pact\/review-diagrams\.md$/);
+  assert.match(lines[0], /^INSTALL [0-9a-f]{64} pact\/review-diagrams\.md \.pact\/review-diagrams\.md$/);
 });
 
 // review-file
 test('bad case: no review file in the stage', t => {
-  expectFail(t, {}, 'review-file', root => rmSync(join(root, 'claude', 'review.md')));
+  expectFail(t, {}, 'review-file', root => rmSync(join(root, 'pact', 'review.md')));
 });
 
 // unclassified, #261 C3: the classifier takes exactly the review file beyond today's kinds.
 // unclassified
 test('bad case: a second unknown file beside the review file is still refused', t => {
-  expectFail(t, { 'claude/review2.md': review('More procedure.') }, 'unclassified');
+  expectFail(t, { 'pact/review2.md': review('More procedure.') }, 'unclassified');
 });
 
 // ADR 0069 keeps the text scanner on every installed file: a bad case for each kind beyond agents, the builder kit's included (#262 C27).
@@ -356,14 +356,14 @@ test('bad case: an invisible character in the review file', t => {
   expectFail(t, { [RV]: review(`Read this, and cross${ZWSP} the reports.`) }, 'invisible');
 });
 test('bad case: an invisible character in the diagram format file', t => {
-  expectFail(t, { 'claude/review-diagrams.md': review(`Draw it, and keep${ZWSP} the block.`) }, 'invisible');
+  expectFail(t, { 'pact/review-diagrams.md': review(`Draw it, and keep${ZWSP} the block.`) }, 'invisible');
 });
 test('bad case: an invisible character in a pact command', t => {
-  expectFail(t, { 'claude/commands/finis.md': `---\ndescription: Wrap up.\ndisable-model-invocation: true\n---\n\nWrap${ZWSP} up.\n` }, 'invisible');
+  expectFail(t, { 'pact/commands/finis.md': `---\ndescription: Wrap up.\ndisable-model-invocation: true\n---\n\nWrap${ZWSP} up.\n` }, 'invisible');
 });
 test('bad case: an invisible character in the rules file, which the renderer does not scan', t => {
   expectFail(t, {}, 'invisible', root => {
-    const p = join(root, 'claude', 'CLAUDE.md');
+    const p = join(root, 'pact', 'CLAUDE.md');
     writeFileSync(p, readFileSync(p, 'utf8').replace('# The pact', `# The${ZWSP} pact`));
   });
 });
@@ -410,16 +410,16 @@ test('gate: an internal error prints one fixed line and no detail', t => {
 test('canary: no value, key, metadata key or duplicate key is echoed', t => {
   const C = 'CANARYzq';
   const files = {
-    'claude/agents/a1.md': plainAgent('a1', [`model: ${C}: x`]),
-    'claude/agents/a2.md': plainAgent('a2', [`${C}key: x`]),
-    'claude/agents/a3.md': plainAgent('a3', ['metadata:', `  ${C.toLowerCase()}meta: x`, `  ${C.toLowerCase()}meta: y`]),
-    'claude/agents/a4.md': plainAgent('a4', [`model: ${C}`, `model: ${C}`]),
-    'claude/agents/a5.md': plainAgent('a5', [], `tools: [Read, Glob, Grep, ${C}]`),
-    'claude/agents/a6.md': plainAgent('a6', [`# ${C}`]),
-    'claude/agents/a7.md': agent([`name: ${C}`, 'description: x', READ_ONLY]),
-    'claude/agents/a8.md': plainAgent('a8', [`description: "${C}"`]),
-    'claude/agents/a9.md': plainAgent('a9', [`hooks: ${C}`]),
-    'claude/agents/a10.md': plainAgent('a10', [`  ${C}: x`]),
+    'pact/agents/a1.md': plainAgent('a1', [`model: ${C}: x`]),
+    'pact/agents/a2.md': plainAgent('a2', [`${C}key: x`]),
+    'pact/agents/a3.md': plainAgent('a3', ['metadata:', `  ${C.toLowerCase()}meta: x`, `  ${C.toLowerCase()}meta: y`]),
+    'pact/agents/a4.md': plainAgent('a4', [`model: ${C}`, `model: ${C}`]),
+    'pact/agents/a5.md': plainAgent('a5', [], `tools: [Read, Glob, Grep, ${C}]`),
+    'pact/agents/a6.md': plainAgent('a6', [`# ${C}`]),
+    'pact/agents/a7.md': agent([`name: ${C}`, 'description: x', READ_ONLY]),
+    'pact/agents/a8.md': plainAgent('a8', [`description: "${C}"`]),
+    'pact/agents/a9.md': plainAgent('a9', [`hooks: ${C}`]),
+    'pact/agents/a10.md': plainAgent('a10', [`  ${C}: x`]),
   };
   const r = runSeamA(stage(t, files));
   assert.equal(lastLine(r.stdout), 'RESULT: fail', r.out);
@@ -443,7 +443,7 @@ const READER = [
 
 for (const [name, rule, defect] of READER) {
   test(`reader: ${name} is ${rule ? `refused as ${rule}` : 'read'}`, t => {
-    const r = runSeamA(stage(t, { 'claude/settings.overlay.json': defect(realOverlay(), 'skipAutoPermissionPrompt') }));
+    const r = runSeamA(stage(t, { 'pact/settings.overlay.json': defect(realOverlay(), 'skipAutoPermissionPrompt') }));
     const rules = failRules(r.stdout);
     if (rule) assert.ok(rules.includes(rule), r.out);
     else assert.ok(!rules.includes('settings-read') && !rules.includes('settings-duplicate'), r.out);
@@ -460,7 +460,7 @@ const CHARACTERS = [
 
 for (const [cp, rule] of CHARACTERS) {
   test(`characters: U+${cp.toString(16).toUpperCase().padStart(4, '0')} is ${rule ? `refused as ${rule}` : 'allowed'}`, t => {
-    const r = runSeamA(stage(t, { 'claude/agents/parity-agent.md': agent(['name: parity-agent', 'description: A test agent.', 'tools: [Read, Glob, Grep]'], `Body ${String.fromCodePoint(cp)} here.\n`) }));
+    const r = runSeamA(stage(t, { 'pact/agents/parity-agent.md': agent(['name: parity-agent', 'description: A test agent.', 'tools: [Read, Glob, Grep]'], `Body ${String.fromCodePoint(cp)} here.\n`) }));
     if (rule) assert.ok(failRules(r.stdout).includes(rule), r.out);
     else assert.equal(r.code, 0, r.out);
   });

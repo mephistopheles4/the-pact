@@ -23,7 +23,7 @@ import { REPO } from './text.mjs';
 import { tempDir, writeTree } from './tree.mjs';
 
 const GEN = join(REPO, 'evals', 'gen.mjs');
-const RULES = readFileSync(join(REPO, 'claude', 'CLAUDE.md'), 'utf8');
+const RULES = readFileSync(join(REPO, 'pact', 'CLAUDE.md'), 'utf8');
 const CASES = readdirSync(CASES_DIR).sort();
 const LIMITS = ['--ablation none', '--runs 1', '--model haiku', '--judge-model haiku', '--max-cost-usd 1', '--no-publish', '--trust-plugin'];
 const DENY = '--disallow-tools Agent WebFetch WebSearch Bash Write Edit NotebookEdit Read Glob Grep';
@@ -40,7 +40,7 @@ test('C1: two copies per case, the without copy and the graders byte for byte', 
   assert.equal(CASES.length, 24);
   for (const name of ['lens-reader-prose', 'lens-reader-comments']) {
     assert.ok(CASES.includes(name), name);
-    assert.equal(readFileSync(join(CASES_DIR, name, 'with.txt'), 'utf8').trim(), 'claude/agents/reader-lens.md', name);
+    assert.equal(readFileSync(join(CASES_DIR, name, 'with.txt'), 'utf8').trim(), 'pact/agents/reader-lens.md', name);
     assert.equal(evalRead(readFileSync(join(CASES_DIR, name, 'prompt.md'), 'utf8')).keys.max_turns, '4', name);
     assert.ok(readFileSync(join(CASES_DIR, name, 'graders', 'criteria.md'), 'utf8').trim().length > 0, name);
   }
@@ -94,7 +94,7 @@ test('C2: read the eval\'s way, each with copy keeps its keys, the rules text an
 test('C3: the rules source is the default render, a --rules file, and --canary adds the word and its case', t => {
   const home = tempDir(t, 'pact-evals-home-');
   const ro = tempDir(t, 'pact-evals-render-');
-  const r = runCore('render', [join(REPO, 'claude', 'CLAUDE.md'), ro, home, join(REPO, 'builder', 'default-config')]);
+  const r = runCore('render', [join(REPO, 'pact', 'CLAUDE.md'), ro, home, join(REPO, 'builder', 'default-config')]);
   assert.equal(r.code, 0, r.stdout);
   const rendered = readFileSync(join(ro, 'CLAUDE.md'), 'utf8');
   assert.equal(defaultRules(), rendered);
@@ -182,16 +182,16 @@ test('a case\'s with.txt adds repo files to its with arm only, and a bad path re
     return d;
   };
   const o = out(t);
-  generate({ out: o, rulesText: 'r\n', casesDir: cases('claude/review.md\r\nAGENTS.md\n') });
+  generate({ out: o, rulesText: 'r\n', casesDir: cases('pact/review.md\r\nAGENTS.md\n') });
   const read = p => readFileSync(join(REPO, p), 'utf8');
-  assert.equal(withText(o, 'aaa').system, `${RULES_HEAD}r\n\nContents of claude/review.md:\n\n${read('claude/review.md')}\nContents of AGENTS.md:\n\n${read('AGENTS.md')}`);
+  assert.equal(withText(o, 'aaa').system, `${RULES_HEAD}r\n\nContents of pact/review.md:\n\n${read('pact/review.md')}\nContents of AGENTS.md:\n\n${read('AGENTS.md')}`);
   assert.equal(withText(o, 'zzz').system, `${RULES_HEAD}r\n`, 'a case with no with.txt carries the rules alone');
   assert.equal(readFileSync(join(o, 'evals', 'aaa-without', 'prompt.md'), 'utf8'), GOOD_CASE);
   assert.deepEqual(readdirSync(join(o, 'evals', 'aaa-with')), ['prompt.md'], 'with.txt itself is not copied');
   const outside = join(tempDir(t, 'pact-evals-outside-'), 'x.md');
   writeFileSync(outside, 'x\n');
   // An existing file outside the repo, named relatively; with the temp folder on another drive, relative() gives the absolute path.
-  for (const bad of ['no-such-file.md', relative(REPO, outside), outside, 'claude']) {
+  for (const bad of ['no-such-file.md', relative(REPO, outside), outside, 'pact']) {
     const o2 = out(t);
     assert.throws(() => generate({ out: o2, rulesText: 'r\n', casesDir: cases(null, `${bad}\n`) }), /with\.txt/, bad); // In the last case, so a write before the refusal would show.
     assert.ok(!existsSync(o2), `${bad} wrote something`);

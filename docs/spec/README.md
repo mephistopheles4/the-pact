@@ -13,6 +13,7 @@ None yet.
 
 ## All specs
 
+- [0018-move-payload-to-pact](0018-move-payload-to-pact.md) — move the neutral multi-harness payload out of `claude/` into `pact/` across installer, builder, `cloud-sessions/`, `evals/`, CI, `docs/toc.mjs`, docs, and tests with clean `.pact/builder/` upgrade and rollback handling
 - [0017-athanor-guard-multi-harness](0017-athanor-guard-multi-harness.md) — repo-local `athanor-guard` wiring across `.agents/hooks.json` (Antigravity) and `.claude/settings.json` (Claude Code) sharing `.claude/hooks/athanor-guard.mjs`, with Codex `.codex/hooks.json` discovery documented
 - [0016-reader-lens-humanizer-and-stale-comments](0016-reader-lens-humanizer-and-stale-comments.md) — refine `reader-lens` (`tell 1`–`tell 12`) for `humanizer` AI prose tells and fast-staling AI comments with explicit **Keep** false-positive guards, backed by two `evals/` cases, ADR 0044 amendment, and gate test checks
 - [0015-pact-commands-help-and-live-visibility](0015-pact-commands-help-and-live-visibility.md) — prefixed pact commands (`/pact:<name>` in Claude Code, `pact-<name>` in skill harnesses), default-on orientation and comprehension commands (`help`, `decipher`, `trace`, `banish`, `chronicle`) with `make-it-so` opt-in, and a compact live status line rule keeping checkpoints non-blocking

@@ -34,7 +34,7 @@ import {
 import { REPO, forClaude, withoutOpenMarks } from './text.mjs';
 import { tempDir, writeTree } from './tree.mjs';
 
-const PAYLOAD = ['claude', 'familiars', 'AGENTS.md'];
+const PAYLOAD = ['pact', 'familiars', 'AGENTS.md'];
 // The retired agents: the gate's own list of old reviewers, and the old builder.
 // The reviewers the pact retired (#45), the old builder, and good-enough-lens (#302).
 const RETIRED = ['plan-reviewer', 'result-checker', 'test-reviewer', 'security-reviewer', 'builder', 'good-enough-lens'];
@@ -95,7 +95,7 @@ function baseRoot(t, plant = () => {}) {
 
 // The no-configuration render, computed apart from the renderer, and the
 // committed outputs.
-const RENDER = forClaude(withoutOpenMarks(repoText('claude/CLAUDE.md')));
+const RENDER = forClaude(withoutOpenMarks(repoText('pact/CLAUDE.md')));
 const committed = () => Object.fromEntries(Object.values(OUTPUTS).map(rel => [rel, repoText(rel)]));
 
 let generated = null;
@@ -119,7 +119,7 @@ test('cloud copy: --check names only the stale output, and untracked or ignored 
   const root = baseRoot(t, r => {
     writeTree(r, {
       'familiars/planted-lens.md': '---\nname: planted-lens\ndescription: Untracked.\n---\n\nBody.\n',
-      'claude/agents/x.private.md': '---\nname: x\ndescription: Ignored.\n---\n\nBody.\n',
+      'pact/agents/x.private.md': '---\nname: x\ndescription: Ignored.\n---\n\nBody.\n',
     });
   });
   cpSync(join(REPO, 'gate'), join(root, 'gate'), { recursive: true, filter: src => !src.includes(`${join('gate', 'tests')}`) });
@@ -140,7 +140,7 @@ test('cloud copy: --check names only the stale output, and untracked or ignored 
 
 test('cloud copy: an overlay seam A refuses fails the generator with seam A\'s refusal', t => {
   const root = baseRoot(t, r => {
-    const p = join(r, 'claude', 'settings.overlay.json');
+    const p = join(r, 'pact', 'settings.overlay.json');
     const overlay = JSON.parse(readFileSync(p, 'utf8'));
     overlay.hooks = {};
     writeFileSync(p, `${JSON.stringify(overlay, null, 2)}\n`);
@@ -152,7 +152,7 @@ test('cloud copy: an overlay seam A refuses fails the generator with seam A\'s r
 test('cloud copy: a link-mode entry in the index is refused', t => {
   const root = baseRoot(t);
   const blob = git(root, ['hash-object', '-w', '--stdin'], 'review.md').trim();
-  git(root, ['update-index', '--cacheinfo', `120000,${blob},claude/review.md`]);
+  git(root, ['update-index', '--cacheinfo', `120000,${blob},pact/review.md`]);
   refuses(() => generate(root), 'cloud/not-plain');
 });
 
@@ -170,16 +170,24 @@ test('cloud copy: NODE_OPTIONS set is refused before anything runs', t => {
 
 test('cloud copy: a force-added private file is refused at the listing step', t => {
   const root = baseRoot(t);
-  writeTree(root, { 'claude/agents/x.private.md': 'private\n' });
-  git(root, ['add', '-f', 'claude/agents/x.private.md']);
+  writeTree(root, { 'pact/agents/x.private.md': 'private\n' });
+  git(root, ['add', '-f', 'pact/agents/x.private.md']);
   refuses(() => listPayload(root), 'cloud/private');
 });
 
 test('cloud copy: a force-added file in a private folder is refused at the listing step', t => {
   const root = baseRoot(t);
-  writeTree(root, { 'claude/private/notes.md': 'private\n' });
-  git(root, ['add', '-f', 'claude/private/notes.md']);
+  writeTree(root, { 'pact/private/notes.md': 'private\n' });
+  git(root, ['add', '-f', 'pact/private/notes.md']);
   refuses(() => listPayload(root), 'cloud/private');
+});
+
+// #PACT-147 C2, C4: a committed unrendered rules source file is refused at listing before staging.
+test('cloud copy: a committed rules.source.md is refused at the listing step', t => {
+  const root = baseRoot(t);
+  writeTree(root, { 'pact/rules.source.md': 'not the rules\n' });
+  git(root, ['add', '-f', 'pact/rules.source.md']);
+  refuses(() => listPayload(root), 'cloud/not-plain', /made by the install/);
 });
 
 // Gate rule cloud/not-plain; #264 S7 moved the plant to a payload file that survives.
@@ -187,15 +195,15 @@ test('cloud copy: a payload path that is not a regular file on disk is refused',
   const root = baseRoot(t);
   // A folder where the index has a plain file: the same branch a link takes,
   // and no link privilege is needed to plant it.
-  rmSync(join(root, 'claude', 'review.md'));
-  mkdirSync(join(root, 'claude', 'review.md'));
+  rmSync(join(root, 'pact', 'review.md'));
+  mkdirSync(join(root, 'pact', 'review.md'));
   refuses(() => listPayload(root), 'cloud/not-plain', /link or not a regular file/);
 });
 
 test('cloud copy: two payload paths that differ only in case are refused', t => {
   const root = baseRoot(t);
   const blob = git(root, ['hash-object', '-w', '--stdin'], 'x\n').trim();
-  git(root, ['update-index', '--add', '--cacheinfo', `100644,${blob},claude/agents/Adversarial-lens.md`]);
+  git(root, ['update-index', '--add', '--cacheinfo', `100644,${blob},pact/agents/Adversarial-lens.md`]);
   // The message names the case rule, so a missing-file refusal can't stand in for it.
   refuses(() => listPayload(root), 'cloud/not-plain', /differs only in case/);
 });
@@ -205,7 +213,7 @@ test('cloud copy: two payload paths that differ only in case are refused', t => 
 test('cloud copy: a render home holding a configuration is refused', t => {
   const home = tempDir(t, 'pact-cloud-home-');
   writeTree(home, { '.pact/config.json': '{\n  "schema": 1,\n  "settings": {\n    "usage-pause": 90\n  }\n}\n' });
-  refuses(() => renderNoConfig(join(REPO, 'claude', 'CLAUDE.md'), { home }), 'cloud/render', /applied a configuration/);
+  refuses(() => renderNoConfig(join(REPO, 'pact', 'CLAUDE.md'), { home }), 'cloud/render', /applied a configuration/);
 });
 
 // ---------------------------------------------------------------- the copy set
@@ -214,12 +222,12 @@ const RULES_BUF = Buffer.from('# Rules\n');
 const OVERLAY_BUF = Buffer.from('{}\n');
 const staged = () =>
   new Map([
-    ['claude/CLAUDE.md', RULES_BUF],
-    ['claude/settings.overlay.json', OVERLAY_BUF],
+    ['pact/CLAUDE.md', RULES_BUF],
+    ['pact/settings.overlay.json', OVERLAY_BUF],
   ]);
 const seamLines = (rules = RULES_BUF, overlay = OVERLAY_BUF) => [
-  `INSTALL ${sha256(rules)} claude/CLAUDE.md CLAUDE.md`,
-  `SETTINGS ${sha256(overlay)} claude/settings.overlay.json`,
+  `INSTALL ${sha256(rules)} pact/CLAUDE.md CLAUDE.md`,
+  `SETTINGS ${sha256(overlay)} pact/settings.overlay.json`,
   'RESULT: pass',
 ];
 
@@ -244,7 +252,7 @@ test('cloud copy: an overlay that does not match the SETTINGS hash is refused', 
 // #261 C11
 test('cloud copy: a rules file seam A refuses fails the generator', t => {
   const root = baseRoot(t, r => {
-    const p = join(r, 'claude', 'CLAUDE.md');
+    const p = join(r, 'pact', 'CLAUDE.md');
     writeFileSync(p, readFileSync(p, 'utf8').replace('## Guards', `## Gua${RLO}rds`));
   });
   refuses(() => generate(root), 'cloud/seam-a', /invisible/);
@@ -409,7 +417,7 @@ test('cloud copy: a byte changed in the setup head changes the marker', () => {
 test('cloud copy: CLAUDE.cloud.md is the no-configuration render, unchanged, holding the stop-and-ask block', () => {
   const cloud = repoText(OUTPUTS.rules);
   assert.equal(cloud, RENDER);
-  const block = /<!-- pact:begin stop-and-escalate -->\n[\s\S]*?<!-- pact:end stop-and-escalate -->\n/.exec(repoText('claude/CLAUDE.md'));
+  const block = /<!-- pact:begin stop-and-escalate -->\n[\s\S]*?<!-- pact:end stop-and-escalate -->\n/.exec(repoText('pact/CLAUDE.md'));
   assert.ok(block, 'the pact source holds the stop-and-ask block');
   assert.equal(cloud.split(block[0]).length, 2, 'the block appears once, as the source has it');
 });
@@ -443,7 +451,7 @@ test('cloud copy: the tools list is pinned empty, and the setup writes nothing u
   const setup = repoText(OUTPUTS.setup);
   assert.doesNotMatch(setup, /^write_config '[^']*tools\//m, 'no tool in the cloud copy');
   // review.md's poster paragraph applies only when the rules file says so, and the cloud rules file doesn't.
-  const paragraph = /^- \*\*The poster\.\*\* When your rules file says to post through the poster:[^\n]*\n(?: {2}[^\n]*\n)+/m.exec(repoText('claude/review.md'))?.[0];
+  const paragraph = /^- \*\*The poster\.\*\* When your rules file says to post through the poster:[^\n]*\n(?: {2}[^\n]*\n)+/m.exec(repoText('pact/review.md'))?.[0];
   assert.ok(paragraph && setup.includes(paragraph), 'the setup embeds the review file\'s poster paragraph, with its condition');
   assert.doesNotMatch(setup.replace(paragraph, ''), /poster/, 'nothing of the poster outside that paragraph');
   assert.doesNotMatch(repoText(OUTPUTS.rules), /poster/, 'the cloud rules file never turns the paragraph on');
@@ -461,20 +469,20 @@ test('cloud copy: each embedded file is its repo copy, with its hash checked, an
   const setup = repoText(OUTPUTS.setup);
   const blocks = [...setup.matchAll(new RegExp(`^write_config '([^']+)' <<'${CONFIG_DELIM}'\\n([\\s\\S]*?)^${CONFIG_DELIM}$`, 'gm'))];
   const source = dest =>
-    dest === 'CLAUDE.md' ? OUTPUTS.rules : dest === '.pact/review.md' ? 'claude/review.md' : dest === '.pact/review-diagrams.md' ? 'claude/review-diagrams.md' : dest === '.pact/hooks/compact-handoff.mjs' ? 'claude/hooks/compact-handoff.mjs' : `claude/${dest}`;
+    dest === 'CLAUDE.md' ? OUTPUTS.rules : dest === '.pact/review.md' ? 'pact/review.md' : dest === '.pact/review-diagrams.md' ? 'pact/review-diagrams.md' : dest === '.pact/hooks/compact-handoff.mjs' ? 'pact/hooks/compact-handoff.mjs' : `pact/${dest}`;
   // The whole set, from the repo apart from seam A: the rules file, every
   // shipped agent (the lenses and scout, #262 S18) and the review file.
-  const lenses = git(REPO, ['ls-files', '-z', '--', 'claude/agents/*.md']).split('\0').filter(Boolean);
+  const lenses = git(REPO, ['ls-files', '-z', '--', 'pact/agents/*.md']).split('\0').filter(Boolean);
   // #482: the cloud copy also carries the compact hook, at .pact/hooks/.
-  const want = ['CLAUDE.md', ...lenses.map(p => p.slice('claude/'.length)), '.pact/review.md', '.pact/review-diagrams.md', '.pact/hooks/compact-handoff.mjs'].sort();
-  assert.ok(lenses.length >= 9 && lenses.includes('claude/agents/scout.md'), lenses.join(', '));
+  const want = ['CLAUDE.md', ...lenses.map(p => p.slice('pact/'.length)), '.pact/review.md', '.pact/review-diagrams.md', '.pact/hooks/compact-handoff.mjs'].sort();
+  assert.ok(lenses.length >= 9 && lenses.includes('pact/agents/scout.md'), lenses.join(', '));
   assert.deepEqual(blocks.map(m => m[1]).sort(), want);
   for (const [, dest, body] of blocks) {
     assert.equal(body, dest.startsWith('agents/') ? forClaude(repoText(source(dest))) : repoText(source(dest)), dest);
     assert.match(setup, new RegExp(`^check_hash ${sha256(body)} '${dest.replace(/[.]/g, '\\.')}'$`, 'm'), dest);
   }
   assert.match(setup, new RegExp(`^EXPECTED_WRITES=${blocks.length + 1}$`, 'm'));
-  assert.equal(overlayIn(setup), repoText('claude/settings.overlay.json'));
+  assert.equal(overlayIn(setup), repoText('pact/settings.overlay.json'));
   const marker = /^ {2}echo "pact cloud copy ([0-9a-f]{12})"$/m.exec(setup)[1];
   assert.equal(sha256(setup.split(`pact cloud copy ${marker}`).join('pact cloud copy __PACT_CLOUD_MARKER__')).slice(0, 12), marker);
   assert.equal(marker, repoGenerate().marker);
@@ -613,7 +621,7 @@ test('cloud copy: both generated setup scripts parse under bash -n', { skip: (WI
 // #482 C10: the cloud tail's settings merge, run under bash and jq against a temp HOME and a temp CLAUDE_HOME apart from it.
 const userHome = home => `${home}/user`;
 function runTail(home, tail) {
-  const overlay = repoText('claude/settings.overlay.json');
+  const overlay = repoText('pact/settings.overlay.json');
   const body = tail.split('__SETTINGS_OVERLAY__').join(overlay).split('__COMPACT_WINDOW__').join('400000');
   return spawnSync('bash', ['-c', `CLAUDE_HOME="$1"\nCONFIG_WRITTEN=0\n${body}`, 'tail', home], { encoding: 'utf8', env: { ...childEnv(), HOME: userHome(home) } });
 }

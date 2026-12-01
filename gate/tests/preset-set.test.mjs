@@ -31,7 +31,7 @@ function homeWithSet(t, set = SET) {
 function renderedWith(t, home) {
   const root = stage(t);
   renderStage(root, home);
-  return { root, md: readFileSync(join(root, 'claude', 'CLAUDE.md'), 'utf8') };
+  return { root, md: readFileSync(join(root, 'pact', 'CLAUDE.md'), 'utf8') };
 }
 
 // #280 C3: seam A takes --tools beside --commands.

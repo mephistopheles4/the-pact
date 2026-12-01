@@ -13,12 +13,12 @@ import { Readable } from 'node:stream';
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { crc32, deflateRawSync, gzipSync } from 'node:zlib';
-import * as clef from '../../claude/tools/clef.mjs';
+import * as clef from '../../pact/tools/clef.mjs';
 import { REPO } from './text.mjs';
 import { tempDir } from './tree.mjs';
 
 const sha = b => createHash('sha256').update(b).digest('hex');
-const SOURCE_TEXT = readFileSync(join(REPO, 'claude', 'tools', 'clef.mjs'), 'utf8');
+const SOURCE_TEXT = readFileSync(join(REPO, 'pact', 'tools', 'clef.mjs'), 'utf8');
 
 // ------------------------------------------------------------ fixtures
 

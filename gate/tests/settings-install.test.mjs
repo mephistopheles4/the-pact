@@ -127,7 +127,7 @@ test('bad case: a banned key in the committed overlay refuses, and -Apply change
   const h = home(t);
   const r = install(repo, h, { apply: true });
   refused(r);
-  assert.match(r.stdout, /^seam-a\| FAIL settings-banned: claude\/settings\.overlay\.json: .*\(statusLine\)$/m, r.out);
+  assert.match(r.stdout, /^seam-a\| FAIL settings-banned: pact\/settings\.overlay\.json: .*\(statusLine\)$/m, r.out);
   assert.throws(() => readFileSync(join(h, '.claude', 'settings.json')));
 });
 

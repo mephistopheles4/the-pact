@@ -9,26 +9,26 @@ import { read, tempDir, writeTree } from './tree.mjs';
 
 /** Today's payload, copied from the repo, as the stage holds it. */
 export function realPayload(root) {
-  cpSync(join(REPO, 'claude'), join(root, 'claude'), { recursive: true });
+  cpSync(join(REPO, 'pact'), join(root, 'pact'), { recursive: true });
   cpSync(join(REPO, 'AGENTS.md'), join(root, 'AGENTS.md'));
   cpSync(join(REPO, 'familiars'), join(root, 'familiars'), { recursive: true });
 }
 
 /** Today's settings overlay, as the repo holds it. */
 export function realOverlay() {
-  return readFileSync(join(REPO, 'claude', 'settings.overlay.json'), 'utf8');
+  return readFileSync(join(REPO, 'pact', 'settings.overlay.json'), 'utf8');
 }
 
 /** The pact's hook script (#482), as the repo holds it. */
 export function realHook() {
-  return readFileSync(join(REPO, 'claude', 'hooks', 'compact-handoff.mjs'), 'utf8');
+  return readFileSync(join(REPO, 'pact', 'hooks', 'compact-handoff.mjs'), 'utf8');
 }
 
-/** The pact's own agent files, as { 'claude/agents/<file>': text }. */
+/** The pact's own agent files, as { 'pact/agents/<file>': text }. */
 export function realAgents() {
   const out = {};
-  for (const f of readdirSync(join(REPO, 'claude', 'agents')).sort()) {
-    if (f.endsWith('.md')) out[`claude/agents/${f}`] = read(join(REPO, 'claude', 'agents', f));
+  for (const f of readdirSync(join(REPO, 'pact', 'agents')).sort()) {
+    if (f.endsWith('.md')) out[`pact/agents/${f}`] = read(join(REPO, 'pact', 'agents', f));
   }
   return out;
 }
@@ -40,11 +40,11 @@ export function realAgents() {
 export function stage(t, files = {}) {
   const root = tempDir(t);
   writeTree(root, {
-    'claude/CLAUDE.md': read(join(REPO, 'claude', 'CLAUDE.md')),
-    'claude/review.md': read(join(REPO, 'claude', 'review.md')),
+    'pact/CLAUDE.md': read(join(REPO, 'pact', 'CLAUDE.md')),
+    'pact/review.md': read(join(REPO, 'pact', 'review.md')),
     'AGENTS.md': read(join(REPO, 'AGENTS.md')),
     ...realAgents(),
-    'claude/settings.overlay.json': realOverlay(),
+    'pact/settings.overlay.json': realOverlay(),
     'familiars/.gitkeep': '',
     ...files,
   });

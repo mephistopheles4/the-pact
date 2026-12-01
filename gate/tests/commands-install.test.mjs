@@ -1,6 +1,6 @@
 // Pact commands through the install script (#203, T1), end to end against a
 // throwaway repo and a throwaway --home folder. Each repo plants its own
-// claude/commands/finis.md over the shipped one (#203, T2), so a case doesn't
+// pact/commands/finis.md over the shipped one (#203, T2), so a case doesn't
 // depend on the shipped text. One case per new refusal, each
 // checking that a refused install changed nothing. Never touches ~/.claude.
 import assert from 'node:assert/strict';
@@ -16,8 +16,8 @@ const FINIS = ['---', 'description: Wrap this session up.', 'disable-model-invoc
 /** A repo holding the finis command, with `more` run after it is planted. */
 function repoWithFinis(t, more) {
   return makeRepo(t, root => {
-    mkdirSync(join(root, 'claude', 'commands'), { recursive: true });
-    writeFileSync(join(root, 'claude', 'commands', 'finis.md'), FINIS);
+    mkdirSync(join(root, 'pact', 'commands'), { recursive: true });
+    writeFileSync(join(root, 'pact', 'commands', 'finis.md'), FINIS);
     if (more) more(root);
   });
 }
@@ -209,10 +209,10 @@ test('bad case: a commands value that is not a list of pact commands refuses at 
 
 // #PACT-141 C2, C3
 test('bad case: a listed command that is not in this pact refuses at seam A', t => {
-  const repo = makeRepo(t, root => rmSync(join(root, 'claude', 'commands', 'make-it-so.md'), { force: true }));
+  const repo = makeRepo(t, root => rmSync(join(root, 'pact', 'commands', 'make-it-so.md'), { force: true }));
   const h = homeWith(t, ['make-it-so']);
   const r = refusedUnchanged(repo, h, /^REFUSED: the check failed\./m);
-  assert.match(r.stdout, /^seam-a\| FAIL commands-not-in-pact: --commands names make-it-so, but the stage holds no claude\/commands\/make-it-so\.md: it is not in this pact\r?$/m, r.out);
+  assert.match(r.stdout, /^seam-a\| FAIL commands-not-in-pact: --commands names make-it-so, but the stage holds no pact\/commands\/make-it-so\.md: it is not in this pact\r?$/m, r.out);
 });
 
 // ------------------------------------------------------------ the seam between the renderer, seam A and the install (S8)
@@ -271,7 +271,7 @@ test('bad case: seam A reading another list than the install refuses as a copy-s
 });
 
 test('bad case: an extra copy-set pair refuses', t => {
-  const extra = "const h = process.getBuiltinModule('node:crypto').createHash('sha256').update(fs.readFileSync(argv[0] + '/claude/commands/finis.md')).digest('hex'); r.lines.splice(r.lines.findIndex(l => l.startsWith('SETTINGS ')), 0, 'INSTALL ' + h + ' claude/commands/finis.md @claude/commands/extra.md');";
+  const extra = "const h = process.getBuiltinModule('node:crypto').createHash('sha256').update(fs.readFileSync(argv[0] + '/pact/commands/finis.md')).digest('hex'); r.lines.splice(r.lines.findIndex(l => l.startsWith('SETTINGS ')), 0, 'INSTALL ' + h + ' pact/commands/finis.md @claude/commands/extra.md');";
   const repo = repoWithFinis(t, root => wrapCheck(root, 'seam-a-core', { after: extra }));
   refusedUnchanged(repo, homeWith(t, ['finis']), /^REFUSED: the check's copy set does not match the install's own reading/m);
 });

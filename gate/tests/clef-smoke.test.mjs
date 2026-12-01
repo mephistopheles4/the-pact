@@ -10,7 +10,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { Readable } from 'node:stream';
 import { gzipSync } from 'node:zlib';
-import { SERVER } from '../../claude/tools/clef.mjs';
+import { SERVER } from '../../pact/tools/clef.mjs';
 import { KEY, changedFiles, smoke, smokeNeeded } from '../../.github/scripts/clef-smoke.mjs';
 import { tempDir } from './tree.mjs';
 
@@ -98,7 +98,7 @@ test('smokeNeeded: null runs, an empty list or other files skip, either named pa
   assert.equal(smokeNeeded(null), true);
   assert.equal(smokeNeeded([]), false);
   assert.equal(smokeNeeded(['README.md', 'gate/tests/x.mjs']), false);
-  assert.equal(smokeNeeded(['claude/tools/clef.mjs']), true);
+  assert.equal(smokeNeeded(['pact/tools/clef.mjs']), true);
   assert.equal(smokeNeeded(['a', '.github/scripts/clef-smoke.mjs']), true);
 });
 

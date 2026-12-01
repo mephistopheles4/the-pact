@@ -10,7 +10,7 @@
    - adds text to files sessions load; or
    - writes a secret or personal detail into text sessions read.
 
-The full guide is the review procedure's Threat model section ([`~/.pact/review.md`](../claude/review.md)). [`SECURITY.md`](../SECURITY.md) says how to report a hole.
+The full guide is the review procedure's Threat model section ([`~/.pact/review.md`](../pact/review.md)). [`SECURITY.md`](../SECURITY.md) says how to report a hole.
 
 <!-- toc -->
 

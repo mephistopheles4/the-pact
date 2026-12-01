@@ -40,7 +40,7 @@ export const MAX_UNCOVERED_LINES = 100;
  * commands. And README.md, written for people. Anthropic's guidance asks for a
  * table in reference files a model may read only in part (ADR 0168).
  */
-export const EXCLUDED = Object.freeze(['docs/log/', 'docs/adr/', 'gate/tests/fixtures/', 'claude/CLAUDE.md', 'cloud-sessions/CLAUDE.cloud.md', 'claude/agents/', 'claude/commands/', 'AGENTS.md', 'README.md']);
+export const EXCLUDED = Object.freeze(['docs/log/', 'docs/adr/', 'gate/tests/fixtures/', 'pact/CLAUDE.md', 'cloud-sessions/CLAUDE.cloud.md', 'pact/agents/', 'pact/commands/', 'AGENTS.md', 'README.md']);
 
 /** What a config holds when a key is left out: this repo's own values. */
 export const DEFAULTS = Object.freeze({ maxUncoveredLines: MAX_UNCOVERED_LINES, exclude: EXCLUDED });

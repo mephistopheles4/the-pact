@@ -12,7 +12,7 @@ import { stage } from './payload.mjs';
 import { GATE, OPEN_MARKS, RENDER, REPO, lastLine, withoutOpenMarks } from './text.mjs';
 import { read, tempDir } from './tree.mjs';
 
-const SOURCE = join(REPO, 'claude', 'CLAUDE.md');
+const SOURCE = join(REPO, 'pact', 'CLAUDE.md');
 
 const sha256 = b => createHash('sha256').update(b).digest('hex');
 
@@ -123,7 +123,7 @@ for (const near of [
   test(`bad case: an open mark not alone on its line refuses: ${JSON.stringify(near)}`, t => {
     const r = render(t, sourceFile(t, `# Title\n${near}\nlast\n`));
     refusedWith(r, 'placement');
-    assert.match(r.stdout, /^FAIL placement: claude\/CLAUDE\.md line 2: an open mark that is not alone on its line, exactly as written$/m, r.out);
+    assert.match(r.stdout, /^FAIL placement: pact\/CLAUDE\.md line 2: an open mark that is not alone on its line, exactly as written$/m, r.out);
   });
 }
 
@@ -170,7 +170,7 @@ test('the renderer never echoes the source', t => {
 test('a normal render leaves the stage unchanged, and writes only into its output folder', t => {
   const root = stage(t, {});
   const before = treeState(root);
-  const r = render(t, join(root, 'claude', 'CLAUDE.md'));
+  const r = render(t, join(root, 'pact', 'CLAUDE.md'));
   assert.equal(r.code, 0, r.out);
   assert.equal(treeState(root), before);
   assert.deepEqual(readdirSync(r.dir).sort(), ['CLAUDE.md', 'config.diff']);

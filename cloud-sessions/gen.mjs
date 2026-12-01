@@ -14,13 +14,13 @@
 //
 // generate(root, options) builds all three in memory:
 //
-//   1. List the payload: the files `git ls-files` lists under claude/,
+//   1. List the payload: the files `git ls-files` lists under pact/,
 //      familiars/ and AGENTS.md in `root`, so untracked and
 //      ignored files are never read. It reads their working-tree bytes once.
 //      It refuses a link, a non-plain index entry or a case clash
 //      (cloud/not-plain), and a private path (cloud/private).
-//   2. Render claude/CLAUDE.md with no configuration (renderNoConfig).
-//   3. Stage the payload with the render in place of claude/CLAUDE.md and run
+//   2. Render pact/CLAUDE.md with no configuration (renderNoConfig).
+//   3. Stage the payload with the render in place of pact/CLAUDE.md and run
 //      seam A on it. The copy set is exactly seam A's INSTALL lines, the review
 //      procedure file included; each staged file is re-hashed against its
 //      line, and the overlay against SETTINGS. The cloud copy is the default
@@ -108,9 +108,9 @@ export const TEMPLATES = Object.freeze({
   setupTail: 'tpl-setup-tail.sh',
 });
 
-const PAYLOAD = Object.freeze(['claude', 'familiars', 'AGENTS.md']);
-const RULES_SOURCE = 'claude/CLAUDE.md';
-const OVERLAY = 'claude/settings.overlay.json';
+const PAYLOAD = Object.freeze(['pact', 'familiars', 'AGENTS.md']);
+const RULES_SOURCE = 'pact/CLAUDE.md';
+const OVERLAY = 'pact/settings.overlay.json';
 const RENDER_NAME = 'CLAUDE.md';
 const PLAIN_MODES = new Set(['100644', '100755']);
 
@@ -220,6 +220,7 @@ export function listPayload(root) {
   for (const e of entries) {
     // A path is shown only once it is made of safe characters.
     const shown = DEST_RE.test(e.path) ? e.path : 'a payload path';
+    if (e.path === 'pact/rules.source.md') refuse('cloud/not-plain', `${shown} is made by the install, not a commit`);
     if (e.path.split('/').some(s => s === 'private') || e.path.endsWith('.private.md')) refuse('cloud/private', `${shown} is a private path`);
     if (!PLAIN_MODES.has(e.mode) || e.stage !== '0') refuse('cloud/not-plain', `${shown} is not a plain file in the index`);
     const k = e.path.toLowerCase();
@@ -288,12 +289,12 @@ function renderForClaude(files) {
   const known = parseKnown(guarded('reading the harness descriptions', () => readFileSync(KNOWN, 'utf8'))).filter(h => h.id === 'claude');
   const claude = resolveHarnesses({ known, home: '/cloud', platform: 'linux', inWorkTree: null });
   const agents = new Map([...files.keys()].flatMap(rel => {
-    const m = /^claude\/agents\/([^/]+)\.md$/.exec(rel);
+    const m = /^pact\/agents\/([^/]+)\.md$/.exec(rel);
     return m ? [[m[1], text(rel)]] : [];
   }));
   const made = guarded('rendering for Claude Code', () => renderHarnesses({ rules: text(RULES_SOURCE), agents, commands: new Map(), harnesses: claude })).files;
   files.set(RULES_SOURCE, Buffer.from(made.get('rendered/claude/rules.md'), 'utf8'));
-  for (const name of agents.keys()) files.set(`claude/agents/${name}.md`, Buffer.from(made.get(`rendered/claude/agents/${name}.md`), 'utf8'));
+  for (const name of agents.keys()) files.set(`pact/agents/${name}.md`, Buffer.from(made.get(`rendered/claude/agents/${name}.md`), 'utf8'));
 }
 
 // ---------------------------------------------------------------- step 3: seam A

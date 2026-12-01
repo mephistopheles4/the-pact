@@ -14,7 +14,7 @@ import { AGENT_NAMES, RETIRED_AGENTS } from '../install-core.mjs';
 import { RENDER, REPO, lastLine } from './text.mjs';
 import { tempDir } from './tree.mjs';
 
-const SOURCE = join(REPO, 'claude', 'CLAUDE.md');
+const SOURCE = join(REPO, 'pact', 'CLAUDE.md');
 const LENS = 'good-enough-lens';
 const MODEL = 'zz-distinctive-model-9';
 const SENTINEL = 'ZZSENTINELWORD';

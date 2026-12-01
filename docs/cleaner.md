@@ -1,6 +1,6 @@
 # The cleaner
 
-The cleaner (`claude/tools/cleaner.mjs`) removes leftover worktrees
+The cleaner (`pact/tools/cleaner.mjs`) removes leftover worktrees
 under `.claude/worktrees/` and their local branches with its own fixed git
 commands. It is a pact tool, off by default; turn it on by listing
 `cleaner` in the `tools` key of `~/.pact/config.json`. ADR 0124 says

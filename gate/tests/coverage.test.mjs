@@ -8,8 +8,8 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, writeF
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
-import * as coverage from '../../claude/tools/coverage.mjs';
-import { envSecrets, scan as posterScan } from '../../claude/tools/poster.mjs';
+import * as coverage from '../../pact/tools/coverage.mjs';
+import { envSecrets, scan as posterScan } from '../../pact/tools/poster.mjs';
 import { REPO } from './text.mjs';
 import { tempDir } from './tree.mjs';
 
@@ -145,7 +145,7 @@ async function world(t, { files = WITH_ENTRIES, origin, model, pact, config, cle
   const claude = tempDir(t, 'pact-coverage-claude-');
   const scratch = tempDir(t, 'pact-coverage-scratch-');
   const tools = tempDir(t, 'pact-coverage-tools-');
-  copyFileSync(join(REPO, 'claude', 'tools', 'coverage.mjs'), join(tools, 'coverage.mjs'));
+  copyFileSync(join(REPO, 'pact', 'tools', 'coverage.mjs'), join(tools, 'coverage.mjs'));
   if (clef !== null) {
     writeFileSync(join(tools, 'clef.mjs'), STUB_CLEF);
     writeFileSync(join(tools, 'plan.json'), JSON.stringify(clef));

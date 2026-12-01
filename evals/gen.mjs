@@ -115,7 +115,7 @@ export function withCopy(source, rules) {
   return ['---', ...parts.head, `append_system_prompt: ${scalar}`, '---', parts.body].join('\n');
 }
 
-/** The repo's default render: claude/CLAUDE.md with an empty home and builder/default-config. */
+/** The repo's default render: pact/CLAUDE.md with an empty home and builder/default-config. */
 export function defaultRules() {
   const tmp = mkdtempSync(join(realpathSync.native(tmpdir()), 'pact-evals-'));
   try {
@@ -123,7 +123,7 @@ export function defaultRules() {
     const home = join(tmp, 'home');
     mkdirSync(out);
     mkdirSync(home);
-    const r = renderCheck([join(REPO, 'claude', 'CLAUDE.md'), out, home, join(REPO, 'builder', 'default-config')]);
+    const r = renderCheck([join(REPO, 'pact', 'CLAUDE.md'), out, home, join(REPO, 'builder', 'default-config')]);
     if (r.failed || r.lines[r.lines.length - 1] !== 'RESULT: pass') refuse('the default render failed');
     return readFileSync(join(out, 'CLAUDE.md'), 'utf8');
   } finally {

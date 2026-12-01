@@ -137,9 +137,9 @@ test('C3: the rules, agents, commands and settings written for Claude Code match
     assert.equal(lf(read(h, `.claude/agents/${f}`)), want, `agents/${f}`);
   }
   const claudeCmd = s => s.replace(/<!-- pact:unless archive -->\n[\s\S]*?<!-- pact:end -->\n/g, '').replace(/<!-- pact:if archive -->\n|<!-- pact:end -->\n/g, '');
-  const wantCommands = readdirSync(join(REPO, 'claude', 'commands')).sort();
+  const wantCommands = readdirSync(join(REPO, 'pact', 'commands')).sort();
   assert.deepEqual(readdirSync(at(h, '.claude/commands/pact')).sort(), wantCommands);
-  for (const f of wantCommands) assert.equal(lf(read(h, `.claude/commands/pact/${f}`)), claudeCmd(lf(readFileSync(join(REPO, 'claude', 'commands', f), 'utf8'))), `commands/pact/${f}`);
+  for (const f of wantCommands) assert.equal(lf(read(h, `.claude/commands/pact/${f}`)), claudeCmd(lf(readFileSync(join(REPO, 'pact', 'commands', f), 'utf8'))), `commands/pact/${f}`);
   const want = settings(fixture('settings.merged.json'));
   assert.deepEqual(settings(read(h, '.claude/settings.json'), h), JSON.parse(moved(JSON.stringify(want))));
 });
@@ -177,7 +177,7 @@ test('C17: one apply writes every harness in the list, records and backs up each
   }
 
   // A changed source replaces the file in both harnesses, each copied first.
-  const scout = join(repo, 'claude', 'agents', 'scout.md');
+  const scout = join(repo, 'pact', 'agents', 'scout.md');
   writeFileSync(scout, `${readFileSync(scout, 'utf8')}\nOne more line.\n`);
   commitAll(repo);
   const old = read(h, '.mine/agents/scout.md');

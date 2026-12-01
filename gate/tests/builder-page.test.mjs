@@ -409,7 +409,7 @@ test('#427 claim 5: no local copy of a replaced component remains', () => {
 // #262: the builder is part of the pact: the page is staged, and installs only into the builder kit, nowhere else.
 test('the page is staged, and installs only into the builder kit', () => {
   // The Node install stages the paths its core's isStaged names (#153, S3, step 7).
-  assert.ok(isStaged('claude/CLAUDE.md') && isStaged('gate/seam-a.mjs') && isStaged(PAGE_REL), 'the install stages claude/, gate/ and the builder');
+  assert.ok(isStaged('pact/CLAUDE.md') && isStaged('gate/seam-a.mjs') && isStaged(PAGE_REL), 'the install stages pact/, gate/ and the builder');
   // With no harness in, nothing installs, so both cases are read with Claude Code in.
   const claude = [{ id: 'claude', rules: { path: '.claude/CLAUDE.md' }, agents: { dir: '.claude/agents', format: 'claude-md' }, commands: { dir: '.claude/commands' } }];
   assert.deepEqual(expectedCopySet([PAGE_REL], ['scriptorium'], [], false, claude), [[PAGE_REL, `.pact/builder/${PAGE_REL}`]]);
@@ -425,7 +425,7 @@ test('the page carries what builder/build.mjs builds from the repo now: the part
 /** A throwaway root holding the files builder/build.mjs reads, with `mutate` applied. */
 function buildRoot(t, mutate) {
   const root = tempDir(t, 'pact-builder-root-');
-  for (const d of ['claude', 'examples', 'familiars', 'harnesses', join('docs', 'brand'), join('builder', 'presets')]) cpSync(join(REPO, d), join(root, d), { recursive: true });
+  for (const d of ['pact', 'examples', 'familiars', 'harnesses', join('docs', 'brand'), join('builder', 'presets')]) cpSync(join(REPO, d), join(root, d), { recursive: true });
   // The renderer and what it reads: build.mjs runs it for the agents' classes.
   cpSync(join(REPO, 'gate'), join(root, 'gate'), { recursive: true, filter: s => !s.includes(`${join('gate', 'tests')}`) });
   mutate(root);
@@ -439,7 +439,7 @@ test('control: a copied root with nothing changed rebuilds the committed page ex
 // #261 C12
 test('bad case: a pinned block changed in the pact source makes the committed page out of date', t => {
   const root = buildRoot(t, r => {
-    const p = join(r, 'claude', 'CLAUDE.md');
+    const p = join(r, 'pact', 'CLAUDE.md');
     const was = readFileSync(p, 'utf8');
     assert.ok(was.includes('stop) and your pick.'));
     writeFileSync(p, was.replace('stop) and your pick.', 'stop) and your word.'));
@@ -506,10 +506,10 @@ test('a person\'s builder file passes, and its page carries their own skills bes
   assert.equal(JSON.stringify(D.parts.text), JSON.stringify(L.PACT.parts.text));
   assert.equal(JSON.stringify(D.always), JSON.stringify(L.PACT.always));
   // #262: the fixed clause is the stop-and-escalate block, with the text of its block in the rules file.
-  const src = readFileSync(join(REPO, 'claude', 'CLAUDE.md'), 'utf8').replace(/\r\n/g, '\n');
+  const src = readFileSync(join(REPO, 'pact', 'CLAUDE.md'), 'utf8').replace(/\r\n/g, '\n');
   for (const g of L.PACT.always) {
     const clause = new RegExp(`<!-- pact:begin ${g.mark} -->\\n([\\s\\S]*?)<!-- pact:end ${g.mark} -->`).exec(src)[1].trim().split('\n').map(l => l.trim()).join('\n');
-    assert.equal(g.text.split('\n').map(l => l.trim()).join('\n'), clause, `${g.mark} differs from its block in claude/CLAUDE.md`);
+    assert.equal(g.text.split('\n').map(l => l.trim()).join('\n'), clause, `${g.mark} differs from its block in pact/CLAUDE.md`);
   }
   assert.deepEqual(L.PACT.always.map(a => a.mark), ['stop-and-escalate']);
 });
@@ -554,7 +554,7 @@ const between = (text, m) => (new RegExp(`<!-- pact:begin ${m} -->\\n([\\s\\S]*?
 
 // #262 S9: the default graph, and the other three parts, compile byte for byte to the rules file's text.
 test('the default parts compile byte for byte to the four parts in the rules file; one cell changed on either side fails', () => {
-  const src = readFileSync(join(REPO, 'claude', 'CLAUDE.md'), 'utf8');
+  const src = readFileSync(join(REPO, 'pact', 'CLAUDE.md'), 'utf8');
   const got = compileParts(DEFAULT_PARTS);
   for (const m of PART_MARKS) assert.equal(got[m], between(src, m), m);
   const p = copyParts(DEFAULT_PARTS);
@@ -796,7 +796,7 @@ test('a builder file\'s parts load into its page; the page saves only the parts 
 // #262 addendum 4: a builder file carries the agent files written on the page; a
 // reopened page loads them back, a pact agent's file sets its model, and Save keeps them.
 test('a builder file\'s agent files load into the page, set a pact agent\'s model, and come back in Save\'s builder.json', t => {
-  const scout = readFileSync(join(REPO, 'claude', 'agents', 'scout.md'), 'utf8').replace(/^model: .*$/m, 'model: sonnet');
+  const scout = readFileSync(join(REPO, 'pact', 'agents', 'scout.md'), 'utf8').replace(/^model: .*$/m, 'model: sonnet');
   const mine = '---\nname: my-reviewer\ndescription: Reads my diffs.\ntools: Read, Glob, Grep\nmodel: opus\neffort: low\n---\n\n# my-reviewer\n';
   const file = builderFile(t, { ...GOOD, agentFiles: { scout, 'my-reviewer': mine } }, GOOD_BLOCKS);
   assert.deepEqual(checkBuilder(REPO, file).refusals, []);
@@ -1386,17 +1386,17 @@ test('stub page: "The pact" shows the pact\'s text read-only, each file byte for
   // The stub makes any element on request, so the page's own markup shows the dialog exists; the attribute shows it opened.
   assert.match(PAGE, /<dialog[^>]*\bid="pacttext"/);
   assert.equal(dialog.attrs.open, '');
-  const commandNames = readdirSync(join(REPO, 'claude', 'commands')).map(f => `/pact:${f.slice(0, -3)}`).sort();
+  const commandNames = readdirSync(join(REPO, 'pact', 'commands')).map(f => `/pact:${f.slice(0, -3)}`).sort();
   assert.deepEqual(P.find(dialog, n => n.tag === 'summary').map(n => n.textContent), ['The rules file', 'The review procedure', ...commandNames, 'The settings keys', "The cleaner's deny rules", "The cleaner's ask rules"]);
   assert.ok(P.find(dialog, n => n.tag === 'pre').some(n => n.textContent === CLEANER_DENY.join('\n')), 'each of the cleaner\'s deny rules is shown');
   assert.ok(P.find(dialog, n => n.tag === 'pre').some(n => n.textContent === CLEANER_ASK.join('\n')), 'each of the cleaner\'s ask rules is shown');
   assert.deepEqual(P.find(dialog, n => ['input', 'textarea', 'select'].includes(n.tag)), [], 'nothing in it can be edited');
   const shown = P.find(dialog, n => n.tag === 'pre').map(n => n.textContent);
   const source = rel => readFileSync(join(REPO, ...rel.split('/')), 'utf8');
-  for (const rel of ['claude/review.md', 'claude/settings.overlay.json', ...readdirSync(join(REPO, 'claude', 'commands')).map(f => `claude/commands/${f}`)]) {
+  for (const rel of ['pact/review.md', 'pact/settings.overlay.json', ...readdirSync(join(REPO, 'pact', 'commands')).map(f => `pact/commands/${f}`)]) {
     assert.ok(shown.includes(source(rel)), `${rel} is shown byte for byte`);
   }
-  const src = source('claude/CLAUDE.md');
+  const src = source('pact/CLAUDE.md');
   const rules = shown.find(s => s.startsWith(`${src.split('\n')[0]}\n`));
   assert.ok(rules, 'the rules file is shown');
   assert.doesNotMatch(rules, /<!-- pact:|\$\{/);
@@ -1455,7 +1455,7 @@ test('stub page: Add agent in the Agents panel saves agents/<name>.md, and the s
 // #203 S6: each shipped command is one only the owner starts.
 test('each shipped command is one only the owner can start', () => {
   for (const name of PACT_COMMANDS) {
-    const command = readFileSync(join(REPO, 'claude', 'commands', `${name}.md`), 'utf8').replace(/\r\n/g, '\n');
+    const command = readFileSync(join(REPO, 'pact', 'commands', `${name}.md`), 'utf8').replace(/\r\n/g, '\n');
     const front = /^---\n([\s\S]*?)\n---\n/.exec(command);
     assert.ok(front, `${name} has no front matter`);
     assert.match(front[1], /^disable-model-invocation: true$/m, name);
@@ -1657,7 +1657,7 @@ test('stub page: Settings holds these sections and switches only, and a default 
   const P = bootPage();
   openSettings(P);
   assert.deepEqual(P.find(P.ids.settings, n => n.tag === 'h3').map(n => n.textContent), ['Usage limits', 'Agent identity']);
-  const rows = new Set([...[...L.OPT_TOOLS].map(c => c.label ?? c.name), ...readdirSync(join(REPO, 'claude', 'commands')).map(f => `/pact:${f.slice(0, -3)}`)]);
+  const rows = new Set([...[...L.OPT_TOOLS].map(c => c.label ?? c.name), ...readdirSync(join(REPO, 'pact', 'commands')).map(f => `/pact:${f.slice(0, -3)}`)]);
   const others = P.find(P.ids.settings, n => n.tag === 'input' && n.attrs.type === 'checkbox').map(n => n.attrs['aria-label']).filter(l => !rows.has(l));
   assert.deepEqual(others, ['Sessions act as their own GitHub App']);
   assert.equal(Object.hasOwn(JSON.parse(L.buildFiles(L.initialState())[0].text), 'settings'), false);
@@ -2006,10 +2006,10 @@ test('the page takes each lens\'s class from the renderer: five security-set, tw
 
 // #261 C12
 test('the page shows each pact agent with its model and effort, as its file sets them, and where the pact names it', () => {
-  const names = readdirSync(join(REPO, 'claude', 'agents')).filter(f => f.endsWith('.md')).map(f => f.slice(0, -3)).sort();
+  const names = readdirSync(join(REPO, 'pact', 'agents')).filter(f => f.endsWith('.md')).map(f => f.slice(0, -3)).sort();
   assert.deepEqual(L.PACT.agents.map(a => a.name), names);
   for (const a of L.PACT.agents) {
-    const file = join(REPO, 'claude', 'agents', `${a.name}.md`);
+    const file = join(REPO, 'pact', 'agents', `${a.name}.md`);
     const head = /^---\n([\s\S]*?)\n---\n/.exec(readFileSync(file, 'utf8'))[1];
     assert.match(head, new RegExp(`^model: ${a.model}$`, 'm'));
     assert.match(head, new RegExp(`^effort: ${a.effort}$`, 'm'));
@@ -2027,7 +2027,7 @@ function rendererRefuses(t, block) {
   writeFileSync(join(h, '.pact', 'blocks', 'b.md'), block);
   const env = { ...process.env };
   delete env.NODE_OPTIONS;
-  const r = spawnSync(process.execPath, [RENDER, join(REPO, 'claude', 'CLAUDE.md'), tempDir(t, 'pact-builder-out-'), h], { encoding: 'utf8', env });
+  const r = spawnSync(process.execPath, [RENDER, join(REPO, 'pact', 'CLAUDE.md'), tempDir(t, 'pact-builder-out-'), h], { encoding: 'utf8', env });
   assert.match(lastLine(r.stdout), /^RESULT: (pass|fail)$/, r.stdout + r.stderr);
   return r.status !== 0;
 }
@@ -2042,7 +2042,7 @@ function renderSaved(t, state) {
   }
   const env = { ...process.env };
   delete env.NODE_OPTIONS;
-  return spawnSync(process.execPath, [RENDER, join(REPO, 'claude', 'CLAUDE.md'), tempDir(t, 'pact-builder-out-'), h], { encoding: 'utf8', env });
+  return spawnSync(process.execPath, [RENDER, join(REPO, 'pact', 'CLAUDE.md'), tempDir(t, 'pact-builder-out-'), h], { encoding: 'utf8', env });
 }
 
 // #262: the page's saved files for an edited move and an added one render through the renderer.
@@ -2100,8 +2100,8 @@ test('the builder kit builds a page from a builder file, refuses to rebuild itse
   mkdirSync(claudeHome);
   const kit = join(home, '.pact', 'builder');
   // The gate's own kit list, the agents and presets by their folders, so the test runs the kit that installs.
-  for (const rel of [...BUILDER_KIT.filter(r => r !== KIT_RULES_REL), 'claude/agents', 'claude/commands', 'claude/review.md', 'claude/settings.overlay.json', 'builder/presets']) cpSync(join(REPO, rel), join(kit, rel), { recursive: true });
-  cpSync(join(REPO, 'claude', 'CLAUDE.md'), join(kit, 'claude', 'rules.source.md'));
+  for (const rel of [...BUILDER_KIT.filter(r => r !== KIT_RULES_REL), 'pact/agents', 'pact/commands', 'pact/review.md', 'pact/settings.overlay.json', 'builder/presets']) cpSync(join(REPO, rel), join(kit, rel), { recursive: true });
+  cpSync(join(REPO, 'pact', 'CLAUDE.md'), join(kit, 'pact', 'rules.source.md'));
   const env = { ...process.env };
   delete env.NODE_OPTIONS;
   Object.assign(env, { HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: claudeHome });
@@ -2135,10 +2135,10 @@ test('the builder kit builds a page from a builder file, refuses to rebuild itse
     assert.equal(r.status, 1, `${out}: ${r.stdout}`);
     assert.match(r.stdout, why);
   }
-  cpSync(join(REPO, 'claude', 'CLAUDE.md'), join(kit, 'claude', 'CLAUDE.md'));
+  cpSync(join(REPO, 'pact', 'CLAUDE.md'), join(kit, 'pact', 'CLAUDE.md'));
   const both = cli(['--builder', f, '--check']);
   assert.notEqual(both.status, 0);
-  assert.match(both.stdout + both.stderr, /both claude\/CLAUDE\.md and claude\/rules\.source\.md/);
+  assert.match(both.stdout + both.stderr, /both pact\/CLAUDE\.md and pact\/rules\.source\.md/);
 });
 
 // PACT-96 S5, C5: with no --out the page goes to the fixed page path in the pact folder and replaces the last one; only that path is let into it, and only as a plain file.
@@ -2347,8 +2347,8 @@ test('taking a preset replaces only the ticked parts and agent files, and the wo
 function kitHome(t) {
   const home = join(tempDir(t, 'pact-own-'), 'user-home');
   const kit = join(home, '.pact', 'builder');
-  for (const rel of [...BUILDER_KIT.filter(r => r !== KIT_RULES_REL), 'claude/agents', 'claude/commands', 'claude/review.md', 'claude/settings.overlay.json', 'builder/presets']) cpSync(join(REPO, rel), join(kit, rel), { recursive: true });
-  cpSync(join(REPO, 'claude', 'CLAUDE.md'), join(kit, 'claude', 'rules.source.md'));
+  for (const rel of [...BUILDER_KIT.filter(r => r !== KIT_RULES_REL), 'pact/agents', 'pact/commands', 'pact/review.md', 'pact/settings.overlay.json', 'builder/presets']) cpSync(join(REPO, rel), join(kit, rel), { recursive: true });
+  cpSync(join(REPO, 'pact', 'CLAUDE.md'), join(kit, 'pact', 'rules.source.md'));
   // PACT-114: the kit's page goes to <home>/.pact by default, so every home the child could read is this temp one.
   const env = { ...process.env, CLAUDE_CONFIG_DIR: join(home, '.claude'), HOME: home, USERPROFILE: home };
   delete env.NODE_OPTIONS;

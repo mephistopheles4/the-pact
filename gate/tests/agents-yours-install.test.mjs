@@ -37,7 +37,7 @@ test('a pact agent edited in place is yours: no drift, left as is, dropped from 
   // Deleted: the pact's comes back, recorded again.
   rmSync(join(h, '.claude', 'agents', 'scout.md'));
   apply(repo, h);
-  assert.equal(readFileSync(join(h, '.claude', 'agents', 'scout.md'), 'utf8'), forClaude(readFileSync(join(repo, 'claude', 'agents', 'scout.md'), 'utf8')));
+  assert.equal(readFileSync(join(h, '.claude', 'agents', 'scout.md'), 'utf8'), forClaude(readFileSync(join(repo, 'pact', 'agents', 'scout.md'), 'utf8')));
   assert.ok(recorded(h).includes('.claude/agents/scout.md'));
 });
 

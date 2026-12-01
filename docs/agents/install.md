@@ -11,7 +11,7 @@ Read this before you install, roll back, change configuration, tools or a projec
 
 ## Changes here reach every project
 
-`claude/` is a payload, not documentation. Once installed, an edit there changes
+`pact/` is a payload, not documentation. Once installed, an edit there changes
 how every session in every repo behaves. So:
 
 - **Install with [`gate/install.mjs`](../../gate/install.mjs)**, never by
@@ -132,7 +132,7 @@ how every session in every repo behaves. So:
   own text: the dry run's warnings and the review folder's files carry it, so
   share them by verdict and counts only; the installed notice names a model
   other than those five aliases only as "a custom model".
-- **Tools.** The pact's tools live in `claude/tools/`, one file each, on the
+- **Tools.** The pact's tools live in `pact/tools/`, one file each, on the
   gate's list of tools, which the install core keeps a copy of. A tool
   is off unless the home configuration's `tools` list names it, as
   `"tools": ["poster"]`; a project configuration may not hold the list, and
@@ -150,7 +150,7 @@ how every session in every repo behaves. So:
   pact's default configuration; `--check` exits 1, and a gate test fails,
   while it is stale. A
   person's own builder comes from the `/pact:scriptorium` (`pact-scriptorium`) command
-  ([`claude/commands/scriptorium.md`](../../claude/commands/scriptorium.md)),
+  ([`pact/commands/scriptorium.md`](../../pact/commands/scriptorium.md)),
   which every install puts in place with the builder kit under
   `~/.pact/builder/`. It reads their skills, commands, agents and
   configuration, keeps the result in `~/.pact/builder.json`, and
@@ -203,7 +203,7 @@ how every session in every repo behaves. So:
 - **The cloud copy is generated.** `cloud-sessions/` holds the setup script
   for Claude Code cloud sessions. `cloud-sessions/gen.mjs` builds it, and
   `CLAUDE.cloud.md`, from the payload, through the same render and seam A a
-  home install uses. After any change to `claude/`, `familiars/`
+  home install uses. After any change to `pact/`, `familiars/`
   or the templates, regenerate it with `NODE_OPTIONS`
   cleared: `$env:NODE_OPTIONS = $null; node cloud-sessions/gen.mjs` in
   PowerShell, or `env -u NODE_OPTIONS node cloud-sessions/gen.mjs` in a POSIX

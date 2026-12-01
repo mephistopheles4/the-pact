@@ -2,7 +2,7 @@
 # Runs inside a throwaway ubuntu:24.04 container. /s = a scratch folder,
 # mounted read-only, holding the generated scripts, CLAUDE.cloud.md and repo/:
 # an export of tracked files only, made with
-#   git archive HEAD claude/agents claude/review.md | tar -x -C <scratch>/repo
+#   git archive HEAD pact/agents pact/review.md | tar -x -C <scratch>/repo
 # Never mount the working clone or your home folder: the setup runs fetched
 # code as root, with the network on. Start the container with that one mount,
 # read-only (-v <scratch>:/s:ro), and nothing else: no Docker socket, no
@@ -40,11 +40,11 @@ snapshot() {
   echo "### skills dir entries: $(ls /root/.claude/skills | wc -l)"
   echo "### diff: written CLAUDE.md vs CLAUDE.cloud.md (expect empty)"; diff -u /s/CLAUDE.cloud.md /root/.claude/CLAUDE.md && echo "(identical)"
   echo "### diff: written agents vs repo copies, scout included (expect empty)"
-  for f in /s/repo/claude/agents/*.md; do
+  for f in /s/repo/pact/agents/*.md; do
     diff -u "$f" "/root/.claude/agents/$(basename "$f")" || echo "DIFFERS: $(basename "$f")"
   done
-  echo "### agents written: $(ls /root/.claude/agents | wc -l) (expect $(ls /s/repo/claude/agents/*.md | wc -l))"
-  echo "### diff: written .pact/review.md vs claude/review.md (expect empty)"; diff -u /s/repo/claude/review.md /root/.pact/review.md && echo "(identical)"
+  echo "### agents written: $(ls /root/.claude/agents | wc -l) (expect $(ls /s/repo/pact/agents/*.md | wc -l))"
+  echo "### diff: written .pact/review.md vs pact/review.md (expect empty)"; diff -u /s/repo/pact/review.md /root/.pact/review.md && echo "(identical)"
   echo "### Node wrappers (#183 C5)"; ls /root/.local/bin
   for w in node npm npx; do echo "# $w"; cat "/root/.local/bin/$w"; done
   # npm and npx start with "env node", so they take the PATH a session has.

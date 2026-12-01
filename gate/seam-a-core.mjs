@@ -9,7 +9,7 @@
 //
 //   node seam-a.mjs <stage root> --commands <none | name,name,...> --tools <none | name,...> --compact <on | off> --harness <none | id:parts,...>
 //
-// The stage root holds claude/, familiars/ and AGENTS.md as the commit has
+// The stage root holds pact/, familiars/ and AGENTS.md as the commit has
 // them. Seam A checks install mechanics only (#262, the pact is vetted like a
 // skill): it decides what each file is and where it goes, reads each agent's
 // frontmatter so the file still parses with a name that matches its stem, runs
@@ -26,18 +26,18 @@
 // renderer's COMMANDS line gives them (#203). It is required, exactly once;
 // an unknown name, a repeat, and a name with no file in the stage refuse.
 // Only a named command is listed for install.
-// --tools does the same for the pact's tools (#280), claude/tools/<name>.mjs,
+// --tools does the same for the pact's tools (#280), pact/tools/<name>.mjs,
 // each listed for install at .pact/tools/<name>.mjs only when named. It too is
 // required exactly once, and the options may come in any order.
 // --harness names the harnesses that are in, each id with the parts it takes:
 // none, or rules, agents and commands joined by plus signs. Also exactly once.
 // With none, nothing is listed for install.
 // A harness whose render the install put under rendered/<id>/ takes its parts
-// from there alone; any other takes them from claude/. The rendered skills,
+// from there alone; any other takes them from pact/. The rendered skills,
 // rendered/skills/<command>/, install to .pact/skills/ with their command
 // (spec 0007 S7).
 // --compact (#482) is on or off, also exactly once. The pact's hook script is
-// exactly claude/hooks/<name>.mjs for a name on PACT_HOOKS; with on it is
+// exactly pact/hooks/<name>.mjs for a name on PACT_HOOKS; with on it is
 // listed for install at .pact/hooks/<name>.mjs and must be in the stage, with
 // off it is not listed.
 // It also holds the settings overlay to gate/settings-allowlist.json, and
@@ -61,17 +61,17 @@ import { BUILDER_KIT, PACT_COMMANDS, PACT_TOOLS, Refused, Report, inKit, readStr
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SETTINGS_ALLOWLIST = join(HERE, 'settings-allowlist.json');
-const OVERLAY = 'claude/settings.overlay.json';
+const OVERLAY = 'pact/settings.overlay.json';
 // The review procedure file (#261): one file, by exact path, to one fixed live path.
-const REVIEW_FILE = 'claude/review.md';
+const REVIEW_FILE = 'pact/review.md';
 const REVIEW_DEST = '.pact/review.md';
-const REVIEW_DIAGRAMS_FILE = 'claude/review-diagrams.md';
+const REVIEW_DIAGRAMS_FILE = 'pact/review-diagrams.md';
 const REVIEW_DIAGRAMS_DEST = '.pact/review-diagrams.md';
-// The pact's hook script (#482): exactly claude/hooks/<name>.mjs, installed to .pact/hooks/<name>.mjs only with --compact on.
+// The pact's hook script (#482): exactly pact/hooks/<name>.mjs, installed to .pact/hooks/<name>.mjs only with --compact on.
 const PACT_HOOKS = Object.freeze(['compact-handoff']);
 // The parts a harness may take, and the form of its id (spec 0007 S5).
 const HARNESS_PARTS = Object.freeze(['rules', 'agents', 'commands', 'guard']);
-// The shared guard (spec 0007 S8): exactly claude/guard/<name>.mjs, installed to .pact/guard/<name>.mjs only when a harness takes the guard part.
+// The shared guard (spec 0007 S8): exactly pact/guard/<name>.mjs, installed to .pact/guard/<name>.mjs only when a harness takes the guard part.
 const GUARD_SCRIPTS = Object.freeze(['guard', 'claude', 'codex', 'antigravity']);
 const HARNESS_ID_RE = /^[a-z][a-z0-9-]{0,31}$/;
 // Settings that run a command, load code or reach a tool server. Refused by
@@ -571,9 +571,9 @@ function classify(root, report) {
       else report.fail('command-file-name', rel, null, 'a rendered command that is not a pact command; the gate lists them');
     } else report.fail('unclassified', rel, null, 'a rendered file of no known kind');
   }
-  const files = [...walk(root, 'claude', report), ...walk(root, 'familiars', report)];
+  const files = [...walk(root, 'pact', report), ...walk(root, 'familiars', report)];
   // The builder kit (#203 S6): builder/ whole, and the kit's files elsewhere, each installed under .pact/builder/ with /scriptorium.
-  for (const rel of [...walk(root, 'builder', report), ...BUILDER_KIT.filter(rel => !/^(builder|claude)\//.test(rel)).flatMap(rel => walk(root, rel, report))]) {
+  for (const rel of [...walk(root, 'builder', report), ...BUILDER_KIT.filter(rel => !/^(builder|pact)\//.test(rel)).flatMap(rel => walk(root, rel, report))]) {
     if (!safePath(rel)) report.fail('path', rel, null, "a path with characters outside letters, digits, '.', '_' and '-'");
     else if (!inKit(rel)) report.fail('unclassified', rel, null, 'a builder file the builder kit does not list');
     else kit.push({ file: rel, dest: `.pact/builder/${rel}` });
@@ -584,11 +584,11 @@ function classify(root, report) {
       continue;
     }
     const seg = rel.split('/');
-    if (seg[0] === 'claude') {
+    if (seg[0] === 'pact') {
       if (inKit(rel)) kit.push({ file: rel, dest: `.pact/builder/${rel}` });
-      if (rel === 'claude/CLAUDE.md') {
+      if (rel === 'pact/CLAUDE.md') {
         installs.push({ file: rel, part: 'rules', dest: 'rules' });
-      } else if (rel === 'claude/rules.source.md') {
+      } else if (rel === 'pact/rules.source.md') {
         // The unrendered rules, copied by the install for the builder kit only.
       } else if (rel === REVIEW_FILE) {
         installs.push({ file: rel, dest: REVIEW_DEST, review: true });
@@ -601,28 +601,28 @@ function classify(root, report) {
         agents.push(a);
         installs.push(a);
       } else if (seg[1] === 'commands') {
-        // A pact command (#203): exactly claude/commands/<name>.md, the name on PACT_COMMANDS.
+        // A pact command (#203): exactly pact/commands/<name>.md, the name on PACT_COMMANDS.
         const stem = seg.length === 3 && seg[2].endsWith('.md') ? seg[2].slice(0, -3) : null;
-        if (seg.length !== 3) report.fail('command-path', rel, null, 'a subfolder in claude/commands; a command is claude/commands/<name>.md');
-        else if (!PACT_COMMANDS.some(c => c === stem)) report.fail('command-file-name', rel, null, 'a file in claude/commands that is not a pact command; the gate lists them');
+        if (seg.length !== 3) report.fail('command-path', rel, null, 'a subfolder in pact/commands; a command is pact/commands/<name>.md');
+        else if (!PACT_COMMANDS.some(c => c === stem)) report.fail('command-file-name', rel, null, 'a file in pact/commands that is not a pact command; the gate lists them');
         else commands.push({ file: rel, stem, part: 'commands', dest: `commands/pact/${seg[2]}` });
       } else if (seg[1] === 'tools') {
-        // A pact tool (#280): exactly claude/tools/<name>.mjs, the name on PACT_TOOLS.
+        // A pact tool (#280): exactly pact/tools/<name>.mjs, the name on PACT_TOOLS.
         const stem = seg.length === 3 && seg[2].endsWith('.mjs') ? seg[2].slice(0, -4) : null;
-        if (seg.length !== 3) report.fail('tool-path', rel, null, 'a subfolder in claude/tools; a tool is claude/tools/<name>.mjs');
-        else if (!PACT_TOOLS.some(c => c === stem)) report.fail('tool-file-name', rel, null, 'a file in claude/tools that is not a pact tool; the gate lists them');
+        if (seg.length !== 3) report.fail('tool-path', rel, null, 'a subfolder in pact/tools; a tool is pact/tools/<name>.mjs');
+        else if (!PACT_TOOLS.some(c => c === stem)) report.fail('tool-file-name', rel, null, 'a file in pact/tools that is not a pact tool; the gate lists them');
         else tools.push({ file: rel, stem, dest: `.pact/tools/${seg[2]}` });
       } else if (seg[1] === 'hooks') {
-        // A pact hook (#482): exactly claude/hooks/<name>.mjs, the name on PACT_HOOKS.
+        // A pact hook (#482): exactly pact/hooks/<name>.mjs, the name on PACT_HOOKS.
         const stem = seg.length === 3 && seg[2].endsWith('.mjs') ? seg[2].slice(0, -4) : null;
-        if (seg.length !== 3) report.fail('hook-path', rel, null, 'a subfolder in claude/hooks; a hook is claude/hooks/<name>.mjs');
-        else if (!PACT_HOOKS.some(c => c === stem)) report.fail('hook-file-name', rel, null, 'a file in claude/hooks that is not a pact hook; the gate lists them');
+        if (seg.length !== 3) report.fail('hook-path', rel, null, 'a subfolder in pact/hooks; a hook is pact/hooks/<name>.mjs');
+        else if (!PACT_HOOKS.some(c => c === stem)) report.fail('hook-file-name', rel, null, 'a file in pact/hooks that is not a pact hook; the gate lists them');
         else hooks.push({ file: rel, stem, dest: `.pact/hooks/${seg[2]}` });
       } else if (seg[1] === 'guard') {
-        // The shared guard (spec 0007 S8): exactly claude/guard/<name>.mjs, the name on GUARD_SCRIPTS. rules.json is the install's own, never in a commit.
+        // The shared guard (spec 0007 S8): exactly pact/guard/<name>.mjs, the name on GUARD_SCRIPTS. rules.json is the install's own, never in a commit.
         const stem = seg.length === 3 && seg[2].endsWith('.mjs') ? seg[2].slice(0, -4) : null;
-        if (seg.length !== 3) report.fail('guard-path', rel, null, 'a subfolder in claude/guard; a guard file is claude/guard/<name>.mjs');
-        else if (!GUARD_SCRIPTS.some(c => c === stem)) report.fail('guard-file-name', rel, null, 'a file in claude/guard that is not part of the guard; the gate lists them');
+        if (seg.length !== 3) report.fail('guard-path', rel, null, 'a subfolder in pact/guard; a guard file is pact/guard/<name>.mjs');
+        else if (!GUARD_SCRIPTS.some(c => c === stem)) report.fail('guard-file-name', rel, null, 'a file in pact/guard that is not part of the guard; the gate lists them');
         else guards.push({ file: rel, stem, dest: `.pact/guard/${seg[2]}` });
       } else report.fail('unclassified', rel, null, 'a payload file of no known kind');
       continue;
@@ -677,22 +677,22 @@ function run(root, listed, listedTools, compact, harnesses, report) {
   for (const c of tools) if (listedTools.includes(c.stem)) installs.push(c);
   // The hook script installs only with --compact on (#482).
   if (compact) {
-    for (const name of PACT_HOOKS) if (!hooks.some(h => h.stem === name)) report.fail('hooks-not-in-pact', null, null, `--compact on, but the stage holds no claude/hooks/${name}.mjs: it is not in this pact`);
+    for (const name of PACT_HOOKS) if (!hooks.some(h => h.stem === name)) report.fail('hooks-not-in-pact', null, null, `--compact on, but the stage holds no pact/hooks/${name}.mjs: it is not in this pact`);
     installs.push(...hooks);
   }
   // The guard installs only when a harness takes it (spec 0007 S8), and then whole.
   if (harnesses.some(h => h.parts.includes('guard'))) {
-    for (const name of GUARD_SCRIPTS) if (!guards.some(g => g.stem === name)) report.fail('guard-not-in-pact', null, null, `--harness takes the guard, but the stage holds no claude/guard/${name}.mjs: it is not in this pact`);
+    for (const name of GUARD_SCRIPTS) if (!guards.some(g => g.stem === name)) report.fail('guard-not-in-pact', null, null, `--harness takes the guard, but the stage holds no pact/guard/${name}.mjs: it is not in this pact`);
     installs.push(...guards);
   }
   // Every other installed text file passes the text scanner: valid UTF-8, no
   // hidden or control characters, so what a reader sees is what the model reads.
   for (const file of new Set([...installs, ...commands, ...tools, ...hooks, ...guards, ...kit, ...skills].map(i => i.file))) if (!agents.some(a => a.file === file)) scanText(readFileSync(join(root, ...file.split('/'))), file, report);
   for (const name of listed) {
-    if (!commands.some(c => c.stem === name)) report.fail('commands-not-in-pact', null, null, `--commands names ${name}, but the stage holds no claude/commands/${name}.md: it is not in this pact`);
+    if (!commands.some(c => c.stem === name)) report.fail('commands-not-in-pact', null, null, `--commands names ${name}, but the stage holds no pact/commands/${name}.md: it is not in this pact`);
   }
   for (const name of listedTools) {
-    if (!tools.some(c => c.stem === name)) report.fail('tools-not-in-pact', null, null, `--tools names ${name}, but the stage holds no claude/tools/${name}.mjs: it is not in this pact`);
+    if (!tools.some(c => c.stem === name)) report.fail('tools-not-in-pact', null, null, `--tools names ${name}, but the stage holds no pact/tools/${name}.mjs: it is not in this pact`);
   }
 
   const names = new Map();

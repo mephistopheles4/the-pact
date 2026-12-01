@@ -146,9 +146,9 @@ function installerRenders(t, state) {
   writeTree(join(home, '.pact'), Object.fromEntries(files.filter(f => !f.agent).map(f => [f.path, f.text])));
   const env = { ...process.env };
   delete env.NODE_OPTIONS;
-  const r = spawnSync(process.execPath, [RENDER, join(REPO, 'claude', 'CLAUDE.md'), out, home], { encoding: 'utf8', env });
+  const r = spawnSync(process.execPath, [RENDER, join(REPO, 'pact', 'CLAUDE.md'), out, home], { encoding: 'utf8', env });
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  const texts = dir => new Map(readdirSync(join(REPO, 'claude', dir)).filter(f => f.endsWith('.md')).sort().map(f => [f.slice(0, -3), readFileSync(join(REPO, 'claude', dir, f), 'utf8')]));
+  const texts = dir => new Map(readdirSync(join(REPO, 'pact', dir)).filter(f => f.endsWith('.md')).sort().map(f => [f.slice(0, -3), readFileSync(join(REPO, 'pact', dir, f), 'utf8')]));
   const agents = texts('agents');
   for (const name of agents.keys()) {
     const made = join(out, `agent-${name}.md`);
@@ -368,7 +368,7 @@ test('a page written with --out, and the committed page, read nothing from the m
 // The page's renderer is the installer's file, copied in at each build.
 test('bad case: the installer\'s harness renderer changed makes the committed page out of date', t => {
   const root = tempDir(t, 'pact-render-root-');
-  for (const d of ['claude', 'examples', 'familiars', 'gate', 'harnesses', 'builder', join('docs', 'brand')]) cpSync(join(REPO, d), join(root, d), { recursive: true, filter: s => !s.includes(join('gate', 'tests')) });
+  for (const d of ['pact', 'examples', 'familiars', 'gate', 'harnesses', 'builder', join('docs', 'brand')]) cpSync(join(REPO, d), join(root, d), { recursive: true, filter: s => !s.includes(join('gate', 'tests')) });
   assert.equal(buildPage(root, PAGE), PAGE, 'control');
   const p = join(root, 'gate', 'harness-render.mjs');
   const was = readFileSync(p, 'utf8');

@@ -61,7 +61,7 @@ test('the owner\'s own live agent is never deleted, and an old manifest deletes 
   const r = applyBound(repo, h);
   assert.equal(r.code, 0, r.out);
   assert.ok(existsSync(join(h, '.claude', 'agents', 'my-own.md')));
-  for (const f of readdirSync(join(repo, 'claude', 'agents'))) assert.ok(existsSync(join(h, '.claude', 'agents', f)), f);
+  for (const f of readdirSync(join(repo, 'pact', 'agents'))) assert.ok(existsSync(join(h, '.claude', 'agents', f)), f);
   assert.equal(readdirSync(join(h, '.pact', 'backups')).length, 2);
 });
 
@@ -69,7 +69,7 @@ test('the owner\'s own live agent is never deleted, and an old manifest deletes 
 test('applyBound with a stale kept hash falls back to a dry run, and installs what a fresh apply installs', t => {
   const repo = makeRepo(t);
   passed(applyBound(repo, home(t)));
-  const md = join(repo, 'claude', 'CLAUDE.md');
+  const md = join(repo, 'pact', 'CLAUDE.md');
   writeFileSync(md, `${readFileSync(md, 'utf8')}A changed line.\n`);
   commitAll(repo);
   const kept = home(t);
@@ -168,9 +168,9 @@ test('bad case: two paths in the commit that differ only in case refuse', t => {
   writeFileSync(tmp, plainAgent('Executability-lens'));
   const id = git(repo, 'hash-object', '-w', tmp).trim();
   rmSync(tmp);
-  git(repo, 'update-index', '--add', '--cacheinfo', `100644,${id},claude/agents/Executability-lens.md`);
+  git(repo, 'update-index', '--add', '--cacheinfo', `100644,${id},pact/agents/Executability-lens.md`);
   git(repo, 'commit', '-q', '-m', 'case collision');
-  assert.match(git(repo, 'ls-tree', '-r', '--name-only', 'HEAD', '--', 'claude/agents'), /Executability-lens\.md[\s\S]*executability-lens\.md|executability-lens\.md[\s\S]*Executability-lens\.md/);
+  assert.match(git(repo, 'ls-tree', '-r', '--name-only', 'HEAD', '--', 'pact/agents'), /Executability-lens\.md[\s\S]*executability-lens\.md|executability-lens\.md[\s\S]*Executability-lens\.md/);
   const r = install(repo, home(t));
   refused(r, /^REFUSED: the commit holds two paths that differ only in case: /m);
   assert.ok(!r.stdout.includes(MARK), 'the runner started, so the bootstrap did not refuse');
@@ -224,7 +224,7 @@ test('bad case: a live agents folder that is a link refuses', t => {
 // ADR 0069: a planted name that doesn't match its file, which seam A refuses, passes because only the commit is checked.
 test('the check runs on the commit, not on uncommitted edits, and says so', t => {
   const repo = makeRepo(t);
-  const p = join(repo, 'claude', 'agents', 'executability-lens.md');
+  const p = join(repo, 'pact', 'agents', 'executability-lens.md');
   const text = readFileSync(p, 'utf8');
   assert.match(text, /^name: executability-lens$/m);
   writeFileSync(p, text.replace(/^name: executability-lens$/m, 'name: other-lens'));
@@ -267,8 +267,8 @@ test('canary: the install never echoes agent file content', t => {
   const C = 'CANARYzq';
   const repo = makeRepo(t, root => {
     writeTree(root, {
-      'claude/agents/c1.md': plainAgent('c1', [`model: ${C}: x`, `${C}key: y`]),
-      'claude/agents/c2.md': agent([`name: ${C}`, 'description: x', READ_ONLY]),
+      'pact/agents/c1.md': plainAgent('c1', [`model: ${C}: x`, `${C}key: y`]),
+      'pact/agents/c2.md': agent([`name: ${C}`, 'description: x', READ_ONLY]),
     });
   });
   const r = install(repo, home(t));
@@ -323,9 +323,9 @@ function plantRenderer(root, from, to) {
  * the renderer run on the repo's own default folder.
  */
 function rulesOf(t, repo) {
-  const source = readFileSync(join(repo, 'claude', 'CLAUDE.md'));
+  const source = readFileSync(join(repo, 'pact', 'CLAUDE.md'));
   const out = tempDir(t, 'pact-render-');
-  const r = runCore('render', [join(repo, 'claude', 'CLAUDE.md'), out, tempDir(t, 'pact-nohome-'), join(repo, 'builder', 'default-config')]);
+  const r = runCore('render', [join(repo, 'pact', 'CLAUDE.md'), out, tempDir(t, 'pact-nohome-'), join(repo, 'builder', 'default-config')]);
   assert.equal(r.failed, false, r.lines.join('\n'));
   // The renderer's own output, which its RENDERED line names, and what Claude Code receives from it.
   const configured = readFileSync(join(out, 'CLAUDE.md'));
@@ -398,7 +398,7 @@ test('the renderer and the rules file come from the commit: working-tree-only ed
   const repo = makeRepo(t);
   const { configured } = rulesOf(t, repo);
   writeFileSync(join(repo, 'gate', 'render.mjs'), "process.stdout.write('RESULT: fail\\n');\nprocess.exit(1);\n");
-  const md = join(repo, 'claude', 'CLAUDE.md');
+  const md = join(repo, 'pact', 'CLAUDE.md');
   writeFileSync(md, `${readFileSync(md, 'utf8')}CANARYworktree\n`);
   const r = install(repo, home(t));
   assert.equal(r.code, 0, r.out);

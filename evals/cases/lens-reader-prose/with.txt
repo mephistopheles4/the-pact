@@ -1,1 +1,1 @@
-claude/agents/reader-lens.md
+pact/agents/reader-lens.md

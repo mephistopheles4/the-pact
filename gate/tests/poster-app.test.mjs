@@ -11,14 +11,14 @@ import { spawnSync } from 'node:child_process';
 import { copyFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import * as helper from '../../claude/tools/gh-app.mjs';
-import { SCHEMA, hasHeard, pinFile, post, postAsApp } from '../../claude/tools/poster.mjs';
+import * as helper from '../../pact/tools/gh-app.mjs';
+import { SCHEMA, hasHeard, pinFile, post, postAsApp } from '../../pact/tools/poster.mjs';
 import { childEnv } from './gate-run.mjs';
 import { BOT, IDS, OWNER, SLUG, world as helperWorld, writePin } from './gh-app-world.mjs';
 import { REPO } from './text.mjs';
 import { tempDir, writeTree } from './tree.mjs';
 
-const POSTER = join(REPO, 'claude', 'tools', 'poster.mjs');
+const POSTER = join(REPO, 'pact', 'tools', 'poster.mjs');
 const TARGET = `${OWNER}/sandbox`;
 const API = `https://api.github.com/repos/${TARGET}`;
 const LABEL = 'pact-604';
@@ -489,7 +489,7 @@ function child(t, { pin, copyOnly = false, as = null, installed = true } = {}) {
   writeTree(dir, { 'body.md': 'A plain body.\n', 'post.json': JSON.stringify(doc), 'empty/.keep': '', 'home/.keep': '' });
   if (pin !== undefined) writeTree(home, { '.pact/github.json': pin });
   // The install puts the helper under the home folder; a home without it is one whose agent-identity switch is off.
-  if (pin !== undefined && installed) writeTree(home, { '.pact/tools/.keep': '' }), copyFileSync(join(REPO, 'claude', 'tools', 'gh-app.mjs'), join(home, '.pact', 'tools', 'gh-app.mjs'));
+  if (pin !== undefined && installed) writeTree(home, { '.pact/tools/.keep': '' }), copyFileSync(join(REPO, 'pact', 'tools', 'gh-app.mjs'), join(home, '.pact', 'tools', 'gh-app.mjs'));
   let script = POSTER;
   if (copyOnly) {
     writeTree(dir, { 'alone/.keep': '' });

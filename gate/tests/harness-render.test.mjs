@@ -184,7 +184,7 @@ test("C5: the pact's own table gives each of its six tool names Antigravity's na
 
 // A shell is a tool an agent has only when its source lists one: the table never turns a reader into a runner.
 test("C5: each of the pact's agents renders for Antigravity, with a shell only where its source has one", () => {
-  const sources = new Map(Object.entries(realAgents()).map(([path, text]) => [path.slice('claude/agents/'.length, -'.md'.length), text.replaceAll('\r\n', '\n')]));
+  const sources = new Map(Object.entries(realAgents()).map(([path, text]) => [path.slice('pact/agents/'.length, -'.md'.length), text.replaceAll('\r\n', '\n')]));
   const r = render([ANTI], { agents: sources, tables: undefined });
   assert.ok(sources.size >= 9, `${sources.size} agents`);
   for (const [name, source] of sources) {
@@ -233,7 +233,7 @@ test('C7, C9: the one shared skill folder counts a capability only when every ha
 // #PACT-141 C7
 test('C7: rendered rules across Claude, Codex, and Antigravity include Show your place. before Keep the record within harness caps', t => {
   const out = tempDir(t, 'pact-c7-out-');
-  const made = runCore('render', [join(REPO, 'claude', 'CLAUDE.md'), out, tempDir(t, 'pact-c7-home-'), join(REPO, 'builder', 'default-config')]);
+  const made = runCore('render', [join(REPO, 'pact', 'CLAUDE.md'), out, tempDir(t, 'pact-c7-home-'), join(REPO, 'builder', 'default-config')]);
   assertPasses(moduleResult(made.code, made.stdout, made.stderr));
   const configured = readFileSync(join(out, 'CLAUDE.md'), 'utf8');
   const harnesses = ['claude', 'codex', 'antigravity'].map(known);
@@ -287,7 +287,7 @@ const rulesOf = (r, id) => file(r, `rendered/${id}/rules.md`);
 // PACT-111 C4.
 test('with the default configuration, Codex’s tier and workflow tables read the same as Claude Code’s', t => {
   const out = tempDir(t, 'pact-tier-out-');
-  const made = runCore('render', [join(REPO, 'claude', 'CLAUDE.md'), out, tempDir(t, 'pact-tier-home-'), join(REPO, 'builder', 'default-config')]);
+  const made = runCore('render', [join(REPO, 'pact', 'CLAUDE.md'), out, tempDir(t, 'pact-tier-home-'), join(REPO, 'builder', 'default-config')]);
   assertPasses(moduleResult(made.code, made.stdout, made.stderr));
   const rules = readFileSync(join(out, 'CLAUDE.md'), 'utf8');
   const r = render([known('claude'), known('codex')], { rules, agents: new Map(), commands: new Map() });
@@ -360,7 +360,7 @@ test('C9: identity rules render per provider for codex and antigravity within ca
       mkdirSync(pactDir, { recursive: true });
       writeFileSync(join(pactDir, 'config.json'), JSON.stringify({ schema: 1, settings: { 'agent-identity': on } }));
     }
-    const res = runCore('render', [join(REPO, 'claude', 'CLAUDE.md'), out, hm, join(REPO, 'builder', 'default-config')]);
+    const res = runCore('render', [join(REPO, 'pact', 'CLAUDE.md'), out, hm, join(REPO, 'builder', 'default-config')]);
     assertPasses(moduleResult(res.code, res.stdout, res.stderr));
     return readFileSync(join(out, 'CLAUDE.md'), 'utf8');
   };

@@ -5,7 +5,7 @@
 // checks each kept file again, and runs `llama-server --device none --version`
 // in the server's fixed folder and environment. The run passes only when that
 // exits 0. It starts no model and opens no port, and reads no secret. It runs the
-// server only when the change touches claude/tools/clef.mjs (which holds the pin
+// server only when the change touches pact/tools/clef.mjs (which holds the pin
 // table) or this script; otherwise it prints a skipped line and exits 0.
 //
 // usage: node .github/scripts/clef-smoke.mjs
@@ -15,7 +15,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync 
 import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { SERVER, archiveUrl, destName, fetchFile, makeTransport, paths, serveEnv, unpackServer } from '../../claude/tools/clef.mjs';
+import { SERVER, archiveUrl, destName, fetchFile, makeTransport, paths, serveEnv, unpackServer } from '../../pact/tools/clef.mjs';
 
 /** The pin row the run uses: Apple Silicon's CPU build, which names no device. */
 export const KEY = 'darwin-arm64-cpu';
@@ -42,7 +42,7 @@ export async function smoke({ dir, key = KEY, server = SERVER, transport = makeT
 }
 
 /** The files whose change makes the smoke run: the pin table's file and this script. */
-export const WATCHED = ['claude/tools/clef.mjs', '.github/scripts/clef-smoke.mjs'];
+export const WATCHED = ['pact/tools/clef.mjs', '.github/scripts/clef-smoke.mjs'];
 
 const gitRun = args => spawnSync('git', args, { encoding: 'utf8', shell: false, timeout: 60_000 });
 

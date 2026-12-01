@@ -1580,7 +1580,7 @@ counts as an `open` one in the round's N, the status comment's Open for you and
 the lens's signal mark.
 __CLAUDE_CONFIG_EOF__
 
-# Portable settings, from the-pact claude/settings.overlay.json. Plugin keys are absent here and always kept from the file.
+# Portable settings, from the-pact pact/settings.overlay.json. Plugin keys are absent here and always kept from the file.
 SETTINGS_OVERLAY='{
   "permissions": {
     "defaultMode": "auto"
@@ -1768,7 +1768,7 @@ fi
 # The marker names this exact script. It prints only when every file was
 # written, every hash matched and the pinned Node is on the PATH.
 if [ "$CONFIG_WRITTEN" -eq "$EXPECTED_WRITES" ] && [ "$HASH_FAILED" -eq 0 ] && [ -z "${NODE_FAILED:-}" ]; then
-  echo "pact cloud copy 7e3e843c61ad"
+  echo "pact cloud copy cf9aefe8ebbd"
 else
   echo "pact cloud copy INCOMPLETE ($CONFIG_WRITTEN of $EXPECTED_WRITES written, $HASH_FAILED hash mismatches${NODE_FAILED:+, node: $NODE_FAILED})"
 fi

@@ -74,14 +74,14 @@ test("today's overlay sets auto mode and no ask rules, and passes", t => {
   assert.equal(o.permissions.defaultMode, 'auto');
   const r = runSeamA(stage(t));
   assert.equal(r.code, 0, r.out);
-  assert.match(r.stdout, /^PASS settings: claude\/settings\.overlay\.json$/m);
+  assert.match(r.stdout, /^PASS settings: pact\/settings\.overlay\.json$/m);
   assert.doesNotMatch(r.stdout, /not checked until #34/);
 });
 
 test('a passing check prints exactly one SETTINGS line, with the hash of the overlay it checked', t => {
   const r = runSeamA(stage(t));
   const lines = r.stdout.split('\n').filter(l => l.startsWith('SETTINGS '));
-  assert.deepEqual(lines, [`SETTINGS ${sha256(realOverlay())} claude/settings.overlay.json`]);
+  assert.deepEqual(lines, [`SETTINGS ${sha256(realOverlay())} pact/settings.overlay.json`]);
   const all = r.stdout.split('\n');
   assert.ok(all.indexOf(lines[0]) < all.indexOf('RESULT: pass'), r.out);
 });
@@ -368,7 +368,7 @@ test("the install's retired ask rules are the pact's old rules, exactly", () => 
 }
 
 // The hook script and --compact: seam A's core on a rendered stage, with the given arguments after the stage root.
-const HOOK = 'claude/hooks/compact-handoff.mjs';
+const HOOK = 'pact/hooks/compact-handoff.mjs';
 const withHook = extra => ({ [HOOK]: realHook(), ...extra });
 const NONE = ['--commands', 'none', '--tools', 'none', '--harness', 'claude:rules+agents+commands'];
 {
@@ -380,9 +380,9 @@ const NONE = ['--commands', 'none', '--tools', 'none', '--harness', 'claude:rule
   };
   const base = () => ({ files: withHook(), argv: [...NONE, '--compact', 'on'] });
   const rows = [
-    { id: 'other-script', plant: b => ({ ...b, files: withHook({ 'claude/hooks/other.mjs': 'x\n' }) }), fails: ['hook-file-name'], why: 'only the pact\'s script is a hook' },
-    { id: 'not-an-mjs', plant: b => ({ ...b, files: withHook({ 'claude/hooks/compact-handoff.js': 'x\n' }) }), fails: ['hook-file-name'], why: 'the name is the pact\'s, the file is .mjs' },
-    { id: 'subfolder', plant: b => ({ ...b, files: withHook({ 'claude/hooks/sub/compact-handoff.mjs': 'x\n' }) }), fails: ['hook-path'], why: 'a hook is directly in claude/hooks' },
+    { id: 'other-script', plant: b => ({ ...b, files: withHook({ 'pact/hooks/other.mjs': 'x\n' }) }), fails: ['hook-file-name'], why: 'only the pact\'s script is a hook' },
+    { id: 'not-an-mjs', plant: b => ({ ...b, files: withHook({ 'pact/hooks/compact-handoff.js': 'x\n' }) }), fails: ['hook-file-name'], why: 'the name is the pact\'s, the file is .mjs' },
+    { id: 'subfolder', plant: b => ({ ...b, files: withHook({ 'pact/hooks/sub/compact-handoff.mjs': 'x\n' }) }), fails: ['hook-path'], why: 'a hook is directly in pact/hooks' },
     { id: 'no-script', plant: b => ({ ...b, files: {} }), fails: ['hooks-not-in-pact'], why: '--compact on needs the script in the stage' },
     { id: 'hidden-character', plant: b => ({ ...b, files: withHook({ [HOOK]: `${realHook()}// ‮\n` }) }), fails: ['invisible'], says: new RegExp(HOOK.replaceAll('.', '\\.')), why: 'the text scanner reads the script with --compact on' },
     { id: 'hidden-character-off', plant: b => ({ files: withHook({ [HOOK]: `${realHook()}// ‮\n` }), argv: [...NONE, '--compact', 'off'] }), fails: ['invisible'], why: 'and with --compact off, which stages nothing of it' },

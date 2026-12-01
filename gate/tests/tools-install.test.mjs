@@ -69,7 +69,7 @@ test('the poster on: the dry run warns, it installs at .pact/tools/poster.mjs by
   assert.match(dry.stdout, /^Tools:\r?\n {2}poster: on\r?$/m, dry.out);
   assert.match(dry.stdout, /^ {2}WARN: the user configuration turns on the pact tool poster; it installs to \.pact\/tools\/poster\.mjs and posts and edits on GitHub as your gh account\. Permission rules on gh commands don't see its calls, and its scan is a backstop, not a guarantee\.\r?$/m, dry.out);
   assert.match(dry.stdout, /^Add: \d+\r?\n(?: {2}.*\r?\n)* {2}\.pact\/tools\/poster\.mjs\r?$/m, dry.out);
-  assert.deepEqual(readFileSync(join(h, ...LIVE)), readFileSync(join(repo, 'claude', 'tools', 'poster.mjs')));
+  assert.deepEqual(readFileSync(join(h, ...LIVE)), readFileSync(join(repo, 'pact', 'tools', 'poster.mjs')));
   const record = JSON.parse(readFileSync(join(h, '.pact', 'install.json'), 'utf8'));
   assert.ok(record.files.some(f => f.path === '.pact/tools/poster.mjs'), 'the record lists the tool');
   assert.match(readFileSync(join(h, '.claude', 'CLAUDE.md'), 'utf8'), /^- \*\*Post through the poster,\*\*/m, 'the rules file carries its rule');
@@ -133,10 +133,10 @@ test('bad case: a changed live poster is drift, and --apply refuses', t => {
 
 // tools-not-in-pact, #280 C2: a configuration that turns on a tool the commit doesn't carry.
 test('bad case: the poster turned on in a commit that lacks it refuses at seam A', t => {
-  const repo = makeRepo(t, root => rmSync(join(root, 'claude', 'tools'), { recursive: true, force: true }));
+  const repo = makeRepo(t, root => rmSync(join(root, 'pact', 'tools'), { recursive: true, force: true }));
   const h = homeWith(t, ['poster']);
   const r = refusedUnchanged(repo, h, /^REFUSED: the check failed\./m);
-  assert.match(r.stdout, /^seam-a\| FAIL tools-not-in-pact: --tools names poster, but the stage holds no claude\/tools\/poster\.mjs: it is not in this pact\r?$/m, r.out);
+  assert.match(r.stdout, /^seam-a\| FAIL tools-not-in-pact: --tools names poster, but the stage holds no pact\/tools\/poster\.mjs: it is not in this pact\r?$/m, r.out);
 });
 
 /**
@@ -161,7 +161,7 @@ const differ = (a, b) => [...new Set([...Object.keys(a), ...Object.keys(b)])].fi
 
 // PACT-61 C1: with clef off, the apply writes and records what a commit without the tool writes; the dry run's tools block says off.
 test('clef off: the apply writes and records the same files as a commit without the tool, and the dry run says clef: off', t => {
-  const without = makeRepo(t, root => rmSync(join(root, 'claude', 'tools', 'clef.mjs'), { force: true }));
+  const without = makeRepo(t, root => rmSync(join(root, 'pact', 'tools', 'clef.mjs'), { force: true }));
   const withClef = sharedRepo();
   const [h1, h2] = [homeWith(t, []), homeWith(t, [])];
   const base = installed(without, h1);
@@ -189,7 +189,7 @@ test('clef on: the dry run warns, the apply adds .pact/tools/clef.mjs and no oth
   assert.match(dry.stdout, /^ {2}WARN: the user configuration turns on the pact tool clef; it installs to \.pact\/tools\/clef\.mjs and, when you run its setup, downloads a llama\.cpp server build \(about 12–38 MB\) and a Clef model \(about 6\.7 GB, or about 19\.5 GB for the full variant\) from GitHub and Hugging Face, then runs them on this machine, listening on 127\.0\.0\.1 only\.\r?$/m, dry.out);
   const added = Object.keys(filesOf(on)).filter(f => !f.startsWith('.claude/pact-clef/') && !(f in filesOf(off)));
   assert.deepEqual(added, ['.pact/tools/clef.mjs']);
-  assert.deepEqual(readFileSync(join(on, '.pact', 'tools', 'clef.mjs')), readFileSync(join(repo, 'claude', 'tools', 'clef.mjs')));
+  assert.deepEqual(readFileSync(join(on, '.pact', 'tools', 'clef.mjs')), readFileSync(join(repo, 'pact', 'tools', 'clef.mjs')));
   assert.deepEqual(differ(filesOf(folder), before), [], 'an install leaves the clef folder as it was');
   writeFileSync(join(on, '.pact', 'config.json'), `${JSON.stringify({ schema: 1, tools: [] })}\n`);
   installed(repo, on);
@@ -429,7 +429,7 @@ test('agent-identity on: the helper installs byte for byte, the two env keys are
   assert.match(dry.stdout, /^ {2}WARN: the agent-identity switch turns on the pact tool gh-app; it installs to \.pact\/tools\/gh-app\.mjs and mints GitHub App tokens/m, dry.out);
   assert.match(dry.stdout, /^ {2}set env\.GIT_CONFIG_GLOBAL \(the agent gitconfig\)\r?$/m, dry.out);
   assert.match(dry.stdout, /^ {2}set env\.GIT_TERMINAL_PROMPT = 0\r?$/m, dry.out);
-  assert.deepEqual(readFileSync(join(h, ...GH_APP_LIVE)), readFileSync(join(repo, 'claude', 'tools', 'gh-app.mjs')));
+  assert.deepEqual(readFileSync(join(h, ...GH_APP_LIVE)), readFileSync(join(repo, 'pact', 'tools', 'gh-app.mjs')));
   assert.deepEqual(liveEnv(h), { KEEP: 'mine', GIT_CONFIG_GLOBAL: `${h.replaceAll('\\', '/')}/.pact/gh-app-claude.gitconfig`, GIT_TERMINAL_PROMPT: '0' });
   assert.deepEqual(recordedEnv(h), { GIT_CONFIG_GLOBAL: liveEnv(h).GIT_CONFIG_GLOBAL, GIT_TERMINAL_PROMPT: '0' });
   assert.ok(recordOf(h).files.some(f => f.path === '.pact/tools/gh-app.mjs'), 'the record lists the tool');
@@ -561,7 +561,7 @@ test('coverage on: the dry run warns and names its next step, the apply adds the
   assert.ok(lines(dry).includes('  coverage: on'), dry.out);
   assert.ok(lines(dry).includes('  WARN: the user configuration turns on the pact tool coverage; it installs to .pact/tools/coverage.mjs and asks a local Clef by default; with `jev` chosen as the decision model, it sends the security findings and threat-model entries of each repo listed in ~/.pact/coverage.json to TypeSafe.'), dry.out);
   assert.ok(lines(dry).includes(needs) && lines(dry).includes('  coverage next step: set up clef; or, for jev, set "decision-model" to "jev", set TYPESAFE_API_KEY and list each repo in ~/.pact/coverage.json; docs/coverage.md says what it does.'), dry.out);
-  assert.deepEqual(readFileSync(join(h, '.pact', 'tools', 'coverage.mjs')), readFileSync(join(repo, 'claude', 'tools', 'coverage.mjs')));
+  assert.deepEqual(readFileSync(join(h, '.pact', 'tools', 'coverage.mjs')), readFileSync(join(repo, 'pact', 'tools', 'coverage.mjs')));
   const chosen = (tools, model) => {
     const dir = homeWith(t, tools);
     writeFileSync(join(dir, '.pact', 'config.json'), `${JSON.stringify({ schema: 1, tools, 'decision-model': model })}\n`);

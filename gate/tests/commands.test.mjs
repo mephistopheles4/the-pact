@@ -15,7 +15,7 @@ import { stage } from './payload.mjs';
 import { REPO, assertFails, assertPasses, moduleResult } from './text.mjs';
 import { tempDir } from './tree.mjs';
 
-const CMD = 'claude/commands/finis.md';
+const CMD = 'pact/commands/finis.md';
 const GOOD = ['---', 'description: Wrap this session up.', 'disable-model-invocation: true', '---', '', 'Wrap the session up, step by step.', ''].join('\n');
 /** A plant that replaces `from` with `to` in the command file. */
 const rep = (from, to, key = CMD) => t => ({ ...t, [key]: t[key].replace(from, to) });
@@ -32,10 +32,10 @@ const line = text => t => ({ ...t, [CMD]: `${t[CMD]}${text}\n` });
     return moduleResult(r.code, r.stdout, r.stderr);
   };
   const rows = [
-    { id: 'unlisted-name', plant: t => ({ ...t, 'claude/commands/ship-it.md': GOOD }), fails: ['command-file-name'], why: 'a fifth command needs a gate change' },
-    { id: 'name-in-capitals', plant: () => ({ 'claude/commands/Finis.md': GOOD }), fails: ['command-file-name', 'commands-not-in-pact'], why: 'names are matched exactly, so finis is not in the stage' },
-    { id: 'subfolder', plant: t => ({ ...t, 'claude/commands/more/finis.md': GOOD }), fails: ['command-path'], why: 'a command is exactly claude/commands/<name>.md' },
-    { id: 'not-markdown', plant: t => ({ ...t, 'claude/commands/finis.txt': GOOD }), fails: ['command-file-name'], why: 'only a .md file is a command' },
+    { id: 'unlisted-name', plant: t => ({ ...t, 'pact/commands/ship-it.md': GOOD }), fails: ['command-file-name'], why: 'a fifth command needs a gate change' },
+    { id: 'name-in-capitals', plant: () => ({ 'pact/commands/Finis.md': GOOD }), fails: ['command-file-name', 'commands-not-in-pact'], why: 'names are matched exactly, so finis is not in the stage' },
+    { id: 'subfolder', plant: t => ({ ...t, 'pact/commands/more/finis.md': GOOD }), fails: ['command-path'], why: 'a command is exactly pact/commands/<name>.md' },
+    { id: 'not-markdown', plant: t => ({ ...t, 'pact/commands/finis.txt': GOOD }), fails: ['command-file-name'], why: 'only a .md file is a command' },
   ];
   test('command file: base passes', async t => assertPasses(await run(base(), t)));
   for (const r of rows) test(`command file: ${r.id}`, async t => assertFails(await run(r.plant(base()), t), r.fails, r.says));
@@ -47,7 +47,7 @@ test('seam A lists a command for install only when --commands names it', t => {
   const root = stage(t, { [CMD]: GOOD });
   const on = runSeamA(root, undefined, { commands: 'finis' });
   assert.equal(on.code, 0, on.out);
-  assert.match(on.stdout, /^INSTALL [0-9a-f]{64} claude\/commands\/finis\.md @claude\/commands\/pact\/finis\.md$/m, on.out);
+  assert.match(on.stdout, /^INSTALL [0-9a-f]{64} pact\/commands\/finis\.md @claude\/commands\/pact\/finis\.md$/m, on.out);
   const off = runSeamA(root, undefined, { commands: 'none' });
   assert.equal(off.code, 0, off.out);
   assert.doesNotMatch(off.stdout, /^INSTALL .*commands\//m, off.out);
@@ -58,7 +58,7 @@ test('a command with a shell line, an argument, an include and any key passes an
   const body = '---\ndescription: x\nallowed-tools: Bash\n---\n\nRun !`git status` with $ARGUMENTS and read @notes.md.\n';
   const r = runSeamA(stage(t, { [CMD]: body }), undefined, { commands: 'finis' });
   assert.equal(r.code, 0, r.out);
-  assert.match(r.stdout, /^INSTALL [0-9a-f]{64} claude\/commands\/finis\.md @claude\/commands\/pact\/finis\.md$/m, r.out);
+  assert.match(r.stdout, /^INSTALL [0-9a-f]{64} pact\/commands\/finis\.md @claude\/commands\/pact\/finis\.md$/m, r.out);
 });
 
 // ------------------------------------------------------------ seam A: --commands (S8)
@@ -84,7 +84,7 @@ function seamWith(t, tree, argv) {
     { id: 'empty-value', plant: t => ({ ...t, argv: JSON.stringify(['--commands', '', '--tools', 'none']) }), fails: ['commands-name'], why: 'an empty list is written none' },
     { id: 'spaces', plant: t => ({ ...t, argv: JSON.stringify(['--commands', 'finis, make-it-so', '--tools', 'none']) }), fails: ['commands-name'], why: 'names joined by commas alone' },
     { id: 'repeat', plant: t => ({ ...t, argv: JSON.stringify(['--commands', 'finis,finis', '--tools', 'none']) }), fails: ['commands-repeat'], why: 'one name twice' },
-    { id: 'not-in-this-pact', plant: t => ({ ...t, argv: JSON.stringify(['--commands', 'finis,make-it-so', '--tools', 'none']) }), fails: ['commands-not-in-pact'], says: /make-it-so, but the stage holds no claude\/commands\/make-it-so\.md: it is not in this pact/, why: 'a listed name whose file is not in the stage' },
+    { id: 'not-in-this-pact', plant: t => ({ ...t, argv: JSON.stringify(['--commands', 'finis,make-it-so', '--tools', 'none']) }), fails: ['commands-not-in-pact'], says: /make-it-so, but the stage holds no pact\/commands\/make-it-so\.md: it is not in this pact/, why: 'a listed name whose file is not in the stage' },
   ];
   test('seam a commands argument: base passes', async t => assertPasses(await run(base(), t)));
   for (const r of rows) test(`seam a commands argument: ${r.id}`, async t => assertFails(await run(r.plant(base()), t), r.fails, r.says));
@@ -111,7 +111,7 @@ test('the builder kit is one list: the install keeps the same files and patterns
 
 // ------------------------------------------------------------ the renderer: the commands key (S7)
 
-const SOURCE = join(REPO, 'claude', 'CLAUDE.md');
+const SOURCE = join(REPO, 'pact', 'CLAUDE.md');
 /** The renderer's core on the real source, against a home folder holding `config` (none when null). */
 function renderWith(t, config) {
   const h = tempDir(t, 'pact-render-home-');
@@ -212,15 +212,15 @@ test('a project configuration may not hold commands or commandsOff', t => {
 // ------------------------------------------------------------ the shipped commands (C6, #203, T2)
 
 const SHIPPED = [...PACT_COMMANDS];
-const shipped = name => readFileSync(join(REPO, 'claude', 'commands', `${name}.md`), 'utf8').replace(/\r\n/g, '\n');
+const shipped = name => readFileSync(join(REPO, 'pact', 'commands', `${name}.md`), 'utf8').replace(/\r\n/g, '\n');
 
 // #PACT-141 C6
 test('C6: all shipped commands pass seam A, set disable-model-invocation, and drop stale bare names', t => {
-  const root = stage(t, Object.fromEntries(SHIPPED.map(n => [`claude/commands/${n}.md`, shipped(n)])));
+  const root = stage(t, Object.fromEntries(SHIPPED.map(n => [`pact/commands/${n}.md`, shipped(n)])));
   const r = runSeamA(root, undefined, { commands: SHIPPED.join(',') });
   assert.equal(r.code, 0, r.out);
   for (const n of SHIPPED) {
-    assert.match(r.stdout, new RegExp(`^INSTALL [0-9a-f]{64} claude/commands/${n}\\.md @claude/commands/pact/${n}\\.md$`, 'm'), r.out);
+    assert.match(r.stdout, new RegExp(`^INSTALL [0-9a-f]{64} pact/commands/${n}\\.md @claude/commands/pact/${n}\\.md$`, 'm'), r.out);
     const body = shipped(n);
     assert.match(body, /^disable-model-invocation:\s*true\s*$/m, `${n}: disable-model-invocation: true`);
     assert.doesNotMatch(body, /(?<![a-z/])\/(?:scriptorium|scry|finis|make-it-so)\b/, `${n}: no stale bare pact command references`);

@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { SCHEMA, post } from '../../claude/tools/poster.mjs';
+import { SCHEMA, post } from '../../pact/tools/poster.mjs';
 import { withRoles } from './poster-roles.mjs';
 import { tempDir, writeTree } from './tree.mjs';
 

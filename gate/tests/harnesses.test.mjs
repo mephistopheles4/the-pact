@@ -104,12 +104,12 @@ test('bad case: an efforts or <effort> model outside its shape refuses', () => {
 
 /** The agent names a known.json text names a model for that no agent file has. */
 const unknownAgents = text => {
-  const names = Object.keys(realAgents()).map(p => p.slice('claude/agents/'.length, -'.md'.length));
+  const names = Object.keys(realAgents()).map(p => p.slice('pact/agents/'.length, -'.md'.length));
   return h.parseKnown(text).flatMap(e => Object.keys(e.agentModels ?? {}).filter(k => k !== '*' && !names.includes(k)));
 };
 
 // PACT-111 C1.
-test('every agent known.json names a model for is one of claude/agents/', () => {
+test('every agent known.json names a model for is one of pact/agents/', () => {
   assert.deepEqual(unknownAgents(KNOWN_TEXT), []);
 });
 
