@@ -19,7 +19,7 @@ follow [install.md](install.md).
 
 | Path | What it is | Installs to |
 |---|---|---|
-| `pact/CLAUDE.md` | My global instructions for Claude Code | `~/.claude/CLAUDE.md` |
+| `pact/rules.md` | My global instructions for Claude Code | `~/.claude/CLAUDE.md` |
 | `pact/review.md` | The review procedure: how to give lenses their input, cross their reports by its template, post them and log each finding's fate. It also holds the record's rules, and the poster's when the poster is on. The rules file tells a session to read it before it runs a lens or posts | `~/.pact/review.md` |
 | `pact/review-diagrams.md` | The review diagrams' block, pin colours and no-diagram rule; review.md points to it | `~/.pact/review-diagrams.md` |
 | `pact/agents/` | **The unsealed agents:** the security pair: `adversarial-lens`, which lists the attack paths through a change, and `data-lens`, which finds where its data can leak; the QA pair: `behaviour-lens`, which runs the change, and `integrity-lens`, which reads its tests; the spec pair: `executability-lens`, which drafts the first ticket from the spec, and `unstated-lens`, which looks for needs nobody wrote down; the standards pair: `conventions-lens`, which checks a diff against the repo's written rules, and `reader-lens`, which checks the owner can act on its text. Each runs on the planning model by default, Opus in Claude Code. And `scout`, the one search helper, on the light model, Haiku there, at medium effort. A configuration may set any agent's model and effort, to a role or to any model by name. Builds run in a main session the owner watches, not in agents | `~/.claude/agents/` |

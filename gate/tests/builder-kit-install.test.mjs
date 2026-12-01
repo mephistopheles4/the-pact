@@ -34,7 +34,7 @@ test('the builder kit installs with no commands list, holds the unrendered rules
   passed(applyBound(repo, h));
   const kit = join(h, '.pact', 'builder');
   assert.equal(readFileSync(join(h, '.claude', 'commands', 'pact', 'scriptorium.md'), 'utf8'), SCRIPTORIUM);
-  assert.equal(readFileSync(join(kit, 'pact', 'rules.source.md'), 'utf8'), readFileSync(join(repo, 'pact', 'CLAUDE.md'), 'utf8'), 'the kit holds the unrendered rules');
+  assert.equal(readFileSync(join(kit, 'pact', 'rules.source.md'), 'utf8'), readFileSync(join(repo, 'pact', 'rules.md'), 'utf8'), 'the kit holds the unrendered rules');
   assert.ok(!listTree(kit).some(rel => /(^|[\\/])CLAUDE\.md$/.test(rel)), 'the kit holds no file named CLAUDE.md');
   assert.deepEqual(readdirSync(join(kit, 'pact', 'agents')).sort(), readdirSync(join(repo, 'pact', 'agents')).sort());
   assert.ok(existsSync(join(kit, 'gate', 'render-core.mjs')) && existsSync(join(kit, 'builder', 'presets', 'level-3-full.json')));

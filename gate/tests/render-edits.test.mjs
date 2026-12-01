@@ -16,7 +16,7 @@ import { read, tempDir, writeTree } from './tree.mjs';
 import { renderStage, runCore, runSeamA } from './gate-run.mjs';
 
 const WIN = process.platform === 'win32';
-const SOURCE = join(REPO, 'pact', 'CLAUDE.md');
+const SOURCE = join(REPO, 'pact', 'rules.md');
 const EXAMPLES = join(REPO, 'examples', 'pact-config');
 const EXAMPLE_EDITS = join(EXAMPLES, 'config-with-edits.json');
 const OPS = ['replace', 'remove', 'add-after'];
@@ -227,7 +227,7 @@ test('an added move lands at the end of the part, after the line under the moves
   const root = stage(t, { 'pact/agents/extra-agent.md': plainAgent('extra-agent') });
   const block = '- **Leave it better.**\n  Then run `extra-agent` on the diff.\n';
   renderStage(root, homeWith(t, cfg([{ mark: 'moves', op: 'add-after', file: 'x.md' }]), { 'x.md': block }));
-  assert.match(read(join(root, 'pact', 'CLAUDE.md')), /^offer I can take or leave in a second\. Then carry on with what I chose\.\n- \*\*Leave it better\.\*\*\n {2}Then run `extra-agent` on the diff\.$/m);
+  assert.match(read(join(root, 'pact', 'rules.md')), /^offer I can take or leave in a second\. Then carry on with what I chose\.\n- \*\*Leave it better\.\*\*\n {2}Then run `extra-agent` on the diff\.$/m);
   const r = runSeamA(root);
   assert.equal(r.code, 0, r.out);
 });

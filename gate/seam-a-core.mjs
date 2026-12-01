@@ -586,7 +586,7 @@ function classify(root, report) {
     const seg = rel.split('/');
     if (seg[0] === 'pact') {
       if (inKit(rel)) kit.push({ file: rel, dest: `.pact/builder/${rel}` });
-      if (rel === 'pact/CLAUDE.md') {
+      if (rel === 'pact/rules.md') {
         installs.push({ file: rel, part: 'rules', dest: 'rules' });
       } else if (rel === 'pact/rules.source.md') {
         // The unrendered rules, copied by the install for the builder kit only.

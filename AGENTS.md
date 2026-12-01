@@ -1,6 +1,6 @@
 # AGENTS.md — the-pact
 
-This repo holds the pact: [`pact/CLAUDE.md`](pact/CLAUDE.md) and the
+This repo holds the pact: [`pact/rules.md`](pact/rules.md) and the
 agents in [`pact/agents/`](pact/agents/), which install into `~/.claude/`
 and govern every project. `pact/` is a payload: once installed, an edit
 there changes every session in every repo. This file governs only changes to

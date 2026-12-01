@@ -69,7 +69,7 @@ test('the owner\'s own live agent is never deleted, and an old manifest deletes 
 test('applyBound with a stale kept hash falls back to a dry run, and installs what a fresh apply installs', t => {
   const repo = makeRepo(t);
   passed(applyBound(repo, home(t)));
-  const md = join(repo, 'pact', 'CLAUDE.md');
+  const md = join(repo, 'pact', 'rules.md');
   writeFileSync(md, `${readFileSync(md, 'utf8')}A changed line.\n`);
   commitAll(repo);
   const kept = home(t);
@@ -323,9 +323,9 @@ function plantRenderer(root, from, to) {
  * the renderer run on the repo's own default folder.
  */
 function rulesOf(t, repo) {
-  const source = readFileSync(join(repo, 'pact', 'CLAUDE.md'));
+  const source = readFileSync(join(repo, 'pact', 'rules.md'));
   const out = tempDir(t, 'pact-render-');
-  const r = runCore('render', [join(repo, 'pact', 'CLAUDE.md'), out, tempDir(t, 'pact-nohome-'), join(repo, 'builder', 'default-config')]);
+  const r = runCore('render', [join(repo, 'pact', 'rules.md'), out, tempDir(t, 'pact-nohome-'), join(repo, 'builder', 'default-config')]);
   assert.equal(r.failed, false, r.lines.join('\n'));
   // The renderer's own output, which its RENDERED line names, and what Claude Code receives from it.
   const configured = readFileSync(join(out, 'CLAUDE.md'));
@@ -398,7 +398,7 @@ test('the renderer and the rules file come from the commit: working-tree-only ed
   const repo = makeRepo(t);
   const { configured } = rulesOf(t, repo);
   writeFileSync(join(repo, 'gate', 'render.mjs'), "process.stdout.write('RESULT: fail\\n');\nprocess.exit(1);\n");
-  const md = join(repo, 'pact', 'CLAUDE.md');
+  const md = join(repo, 'pact', 'rules.md');
   writeFileSync(md, `${readFileSync(md, 'utf8')}CANARYworktree\n`);
   const r = install(repo, home(t));
   assert.equal(r.code, 0, r.out);

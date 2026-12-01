@@ -18,6 +18,6 @@ test('C1: no payload file, tool, hook, command or agent names ~/.claude/pact', (
   for (const bad of ['~/.claude/pact/review.md', 'C:\\Users\\x\\.claude\\pact', "join(home, '.claude', 'pact')", "join(claudeHome, 'pact', 'github.json')", '`${claudeDir}/pact/x`', "join(CLAUDE_HOME, 'pact')"]) assert.ok(names(bad), bad);
   for (const fine of ['~/.claude/pact-clef/', '.claude/pact-config.json', '~/.pact/review.md']) assert.ok(!names(fine), fine);
   const files = [...filesUnder('pact'), ...filesUnder('builder/default-config')];
-  assert.ok(files.includes('pact/CLAUDE.md') && files.some(f => f.startsWith('pact/tools/')) && files.some(f => f.startsWith('pact/hooks/')), files.join('\n'));
+  assert.ok(files.includes('pact/rules.md') && files.some(f => f.startsWith('pact/tools/')) && files.some(f => f.startsWith('pact/hooks/')), files.join('\n'));
   assert.deepEqual(files.filter(f => names(readFileSync(join(REPO, f), 'utf8'))), []);
 });

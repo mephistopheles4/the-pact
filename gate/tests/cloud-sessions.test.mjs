@@ -95,7 +95,7 @@ function baseRoot(t, plant = () => {}) {
 
 // The no-configuration render, computed apart from the renderer, and the
 // committed outputs.
-const RENDER = forClaude(withoutOpenMarks(repoText('pact/CLAUDE.md')));
+const RENDER = forClaude(withoutOpenMarks(repoText('pact/rules.md')));
 const committed = () => Object.fromEntries(Object.values(OUTPUTS).map(rel => [rel, repoText(rel)]));
 
 let generated = null;
@@ -213,7 +213,7 @@ test('cloud copy: two payload paths that differ only in case are refused', t => 
 test('cloud copy: a render home holding a configuration is refused', t => {
   const home = tempDir(t, 'pact-cloud-home-');
   writeTree(home, { '.pact/config.json': '{\n  "schema": 1,\n  "settings": {\n    "usage-pause": 90\n  }\n}\n' });
-  refuses(() => renderNoConfig(join(REPO, 'pact', 'CLAUDE.md'), { home }), 'cloud/render', /applied a configuration/);
+  refuses(() => renderNoConfig(join(REPO, 'pact', 'rules.md'), { home }), 'cloud/render', /applied a configuration/);
 });
 
 // ---------------------------------------------------------------- the copy set
@@ -222,11 +222,11 @@ const RULES_BUF = Buffer.from('# Rules\n');
 const OVERLAY_BUF = Buffer.from('{}\n');
 const staged = () =>
   new Map([
-    ['pact/CLAUDE.md', RULES_BUF],
+    ['pact/rules.md', RULES_BUF],
     ['pact/settings.overlay.json', OVERLAY_BUF],
   ]);
 const seamLines = (rules = RULES_BUF, overlay = OVERLAY_BUF) => [
-  `INSTALL ${sha256(rules)} pact/CLAUDE.md CLAUDE.md`,
+  `INSTALL ${sha256(rules)} pact/rules.md CLAUDE.md`,
   `SETTINGS ${sha256(overlay)} pact/settings.overlay.json`,
   'RESULT: pass',
 ];
@@ -252,7 +252,7 @@ test('cloud copy: an overlay that does not match the SETTINGS hash is refused', 
 // #261 C11
 test('cloud copy: a rules file seam A refuses fails the generator', t => {
   const root = baseRoot(t, r => {
-    const p = join(r, 'pact', 'CLAUDE.md');
+    const p = join(r, 'pact', 'rules.md');
     writeFileSync(p, readFileSync(p, 'utf8').replace('## Guards', `## Gua${RLO}rds`));
   });
   refuses(() => generate(root), 'cloud/seam-a', /invisible/);
@@ -417,7 +417,7 @@ test('cloud copy: a byte changed in the setup head changes the marker', () => {
 test('cloud copy: CLAUDE.cloud.md is the no-configuration render, unchanged, holding the stop-and-ask block', () => {
   const cloud = repoText(OUTPUTS.rules);
   assert.equal(cloud, RENDER);
-  const block = /<!-- pact:begin stop-and-escalate -->\n[\s\S]*?<!-- pact:end stop-and-escalate -->\n/.exec(repoText('pact/CLAUDE.md'));
+  const block = /<!-- pact:begin stop-and-escalate -->\n[\s\S]*?<!-- pact:end stop-and-escalate -->\n/.exec(repoText('pact/rules.md'));
   assert.ok(block, 'the pact source holds the stop-and-ask block');
   assert.equal(cloud.split(block[0]).length, 2, 'the block appears once, as the source has it');
 });

@@ -103,7 +103,7 @@ test('node: an installed file that is a hard link loses only its own name; the o
   writeFileSync(outside, before);
   rmSync(rules);
   linkSync(outside, rules);
-  writeFileSync(join(repo, 'pact', 'CLAUDE.md'), `${readFileSync(join(repo, 'pact', 'CLAUDE.md'), 'utf8')}A changed line.\n`);
+  writeFileSync(join(repo, 'pact', 'rules.md'), `${readFileSync(join(repo, 'pact', 'rules.md'), 'utf8')}A changed line.\n`);
   git(repo, 'commit', '-qam', 'change the rules');
   passed(applyBound(repo, h));
   assert.deepEqual(readFileSync(outside), before, 'the other file keeps its bytes');
@@ -111,7 +111,7 @@ test('node: an installed file that is a hard link loses only its own name; the o
   // #183 T4a: with no configuration of the person's own, the rules file holds the pact's default render.
   // ADR 0094: with no configuration, the rules file is the default's render, byte for byte.
   const out = tempDir(t, 'pact-render-');
-  assert.equal(runCore('render', [join(repo, 'pact', 'CLAUDE.md'), out, tempDir(t, 'pact-nohome-'), join(repo, 'builder', 'default-config')]).failed, false);
+  assert.equal(runCore('render', [join(repo, 'pact', 'rules.md'), out, tempDir(t, 'pact-nohome-'), join(repo, 'builder', 'default-config')]).failed, false);
   assert.equal(readFileSync(join(h, '.claude', 'CLAUDE.md'), 'utf8'), forClaude(readFileSync(join(out, 'CLAUDE.md'), 'utf8')), 'the rules file holds the default render');
 });
 

@@ -136,7 +136,7 @@ test('seam A takes --tools before or after --commands', t => {
 
 // ------------------------------------------------------------ the renderer: the tools key (C1)
 
-const SOURCE = join(REPO, 'pact', 'CLAUDE.md');
+const SOURCE = join(REPO, 'pact', 'rules.md');
 /** The renderer's core on `source`, against a home folder holding `config` (none when null); `out` gets the output. */
 function renderWith(t, config, { source = SOURCE, out = tempDir(t, 'pact-render-out-') } = {}) {
   const h = tempDir(t, 'pact-render-home-');

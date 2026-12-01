@@ -111,7 +111,7 @@ test('the builder kit is one list: the install keeps the same files and patterns
 
 // ------------------------------------------------------------ the renderer: the commands key (S7)
 
-const SOURCE = join(REPO, 'pact', 'CLAUDE.md');
+const SOURCE = join(REPO, 'pact', 'rules.md');
 /** The renderer's core on the real source, against a home folder holding `config` (none when null). */
 function renderWith(t, config) {
   const h = tempDir(t, 'pact-render-home-');

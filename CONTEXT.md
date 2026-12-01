@@ -2,7 +2,7 @@
 
 The vocabulary for working on this repo. Use these terms as defined here. See
 [`docs/agents/domain.md`](docs/agents/domain.md) for how this file is used. The
-rules file is [`pact/CLAUDE.md`](pact/CLAUDE.md).
+rules file is [`pact/rules.md`](pact/rules.md).
 
 ## The moves and how much checking
 

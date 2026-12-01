@@ -14,7 +14,7 @@
 // That object has two sources, and they never mix:
 //
 //   - The pact itself, always from this clone: its parts and locked clauses
-//     (pact/CLAUDE.md), the renderer's lists (gate/render-core.mjs) and the
+//     (pact/rules.md), the renderer's lists (gate/render-core.mjs) and the
 //     fixed blocks (gate/shared.mjs), both read as text, never run as
 //     modules, and the pact's agents (pact/agents/). A builder file cannot
 //     change any of it.
@@ -65,9 +65,9 @@ export const PAGE_REL = 'builder/scriptorium.html';
 export const EXAMPLE_BUILDER_REL = 'examples/pact-config/builder.json';
 // The presets the pact ships (#262 addendum 4): builder files, each checked as any is.
 export const PRESETS_REL = 'builder/presets';
-// The rules source: pact/CLAUDE.md in a clone, pact/rules.source.md in the
+// The rules source: pact/rules.md in a clone, pact/rules.source.md in the
 // installed builder kit, which holds no file named CLAUDE.md (#203, S6).
-export const RULES_REL = 'pact/CLAUDE.md';
+export const RULES_REL = 'pact/rules.md';
 export const KIT_RULES_REL = 'pact/rules.source.md';
 // The oldest Node the kit runs on: the pact's floor.
 export const NODE_FLOOR = 24;
@@ -471,21 +471,21 @@ export function pactData(root) {
 
   // Every editable part is one Scriptorium builds (#262): the moves are one of them.
   for (const m of editable) if (!PART_MARKS.includes(m)) fail(`the editable part ${m} is not a part Scriptorium builds`);
-  for (const m of open) if (parts.get(m) === undefined) fail(`pact/CLAUDE.md has no ${m} part`);
+  for (const m of open) if (parts.get(m) === undefined) fail(`pact/rules.md has no ${m} part`);
   const partText = {};
   for (const m of PART_MARKS) {
-    if (!editable.includes(m) || parts.get(m) === undefined) fail(`pact/CLAUDE.md has no editable ${m} part`);
+    if (!editable.includes(m) || parts.get(m) === undefined) fail(`pact/rules.md has no editable ${m} part`);
     partText[m] = parts.get(m);
   }
   const compiled = compileParts(DEFAULT_PARTS);
-  for (const m of PART_MARKS) if (compiled[m] !== partText[m]) fail(`builder/parts.mjs's default ${m} no longer compiles to the ${m} part in pact/CLAUDE.md`);
+  for (const m of PART_MARKS) if (compiled[m] !== partText[m]) fail(`builder/parts.mjs's default ${m} no longer compiles to the ${m} part in pact/rules.md`);
 
   for (const s of seq) if (s.mark && !open.includes(s.mark) && !gated.includes(s.mark)) fail(`${s.mark} is neither an open nor a fixed mark`);
   const always = seq.filter(s => s.mark && gated.includes(s.mark)).map(s => ({ mark: s.mark, text: parts.get(s.mark) }));
 
   const setting = settingFrom(renderSrc);
   const usage = parts.get(setting.name);
-  if (usage === undefined) fail(`pact/CLAUDE.md has no ${setting.name} part`);
+  if (usage === undefined) fail(`pact/rules.md has no ${setting.name} part`);
   if (usage.split(`above ${setting.def}%`).length !== 2) fail(`the ${setting.name} part does not say "above ${setting.def}%" exactly once`);
   setting.text = usage;
 

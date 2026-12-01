@@ -41,7 +41,7 @@ This change:
 
 | Current path | New path | Notes |
 | --- | --- | --- |
-| `claude/CLAUDE.md` | `pact/CLAUDE.md` | Rules source (kept as `CLAUDE.md` inside `pact/`) |
+| `claude/CLAUDE.md` | `pact/rules.md` | Rules source (renamed from `CLAUDE.md` to neutral `rules.md`) |
 | `claude/review.md` | `pact/review.md` | Review procedure |
 | `claude/review-diagrams.md` | `pact/review-diagrams.md` | Review diagram template |
 | `claude/settings.overlay.json` | `pact/settings.overlay.json` | Claude Code settings overlay |
@@ -67,7 +67,7 @@ Every gate module reading or staging the payload switches from `claude/` to `pac
 2. **`gate/shared.mjs` and `gate/install-core.mjs`:**
    - `GUARD_TABLE_REL = 'pact/guard/rules.json'`
    - `KIT_RULES_REL = 'pact/rules.source.md'`
-   - `RULES_REL = 'pact/CLAUDE.md'`
+   - `RULES_REL = 'pact/rules.md'`
    - `OVERLAY_REL = 'pact/settings.overlay.json'`
    - `REVIEW_REL = 'pact/review.md'`
    - `REVIEW_DIAGRAMS_REL = 'pact/review-diagrams.md'`
@@ -85,25 +85,25 @@ Every gate module reading or staging the payload switches from `claude/` to `pac
 3. **`gate/seam-a-core.mjs`:**
    - `OVERLAY`, `REVIEW_FILE`, `REVIEW_DIAGRAMS_FILE`, `walk(root, 'pact', report)`, `!/^(builder|pact)\//`, `seg[0] === 'pact'`.
    - Keeps `rel === 'pact/rules.source.md'` handled as the kit's unrendered rules staged by `install-run.mjs` (never committed in a repo; `install-run.mjs` and `cloud-sessions/gen.mjs` reject committed copies before staging).
-   - All `report.fail(...)` messages name `pact/...` (`pact/CLAUDE.md`, `pact/commands/...`, `pact/tools/...`, `pact/hooks/...`, `pact/guard/...`).
-4. **`gate/render-core.mjs`:** Reports `pact/CLAUDE.md` and `pact/agents/${a.name}.md`.
+   - All `report.fail(...)` messages name `pact/...` (`pact/rules.md`, `pact/commands/...`, `pact/tools/...`, `pact/hooks/...`, `pact/guard/...`).
+4. **`gate/render-core.mjs`:** Reports `pact/rules.md` and `pact/agents/${a.name}.md`.
 5. **`gate/install-run.mjs`:**
-   - Continues enforcing `if (staged.has(core.KIT_RULES_REL)) core.stops.rulesSourceInTree();` before copying `pact/CLAUDE.md` to `stage/pact/rules.source.md` for `seamA`.
+   - Continues enforcing `if (staged.has(core.KIT_RULES_REL)) core.stops.rulesSourceInTree();` before copying `pact/rules.md` to `stage/pact/rules.source.md` for `seamA`.
    - Reads `stagedTexts(stage, staged, 'pact/agents/', '.md')` and `stagedTexts(stage, staged, 'pact/commands/', '.md')`, reads `pact/agents/${name}.md`.
    - After `p.delete`, removes emptied kit subdirectories via `for (const rel of core.kitFolders(p.delete)) io.removeIfEmpty(live(home, rel))`.
 
 ## S4 Builder, Cloud Sessions, Evals, CI, `docs/toc.mjs`, and Gate Tests
 
 1. **`builder/build.mjs` and `builder/parts.mjs`:**
-   - `RULES_REL = 'pact/CLAUDE.md'` and `KIT_RULES_REL = 'pact/rules.source.md'`.
+   - `RULES_REL = 'pact/rules.md'` and `KIT_RULES_REL = 'pact/rules.source.md'`.
    - Read `pact/commands/`, `pact/agents/`, `pact/review.md`, and `pact/settings.overlay.json`; update error strings and comments to `pact/`.
    - Refresh `builder/default-config/` (`node builder/default-config.mjs`) and `builder/scriptorium.html` (`node builder/build.mjs`).
 2. **`cloud-sessions/`:**
-   - `cloud-sessions/gen.mjs`: `PAYLOAD = Object.freeze(['pact', 'familiars', 'AGENTS.md'])`, `RULES_SOURCE = 'pact/CLAUDE.md'`, `OVERLAY = 'pact/settings.overlay.json'`, `^pact\/agents\/([^/]+)\.md$`, `files.set('pact/agents/${name}.md', ...)`. In `listPayload`, refuse `e.path === 'pact/rules.source.md'` (`cloud/not-plain`) so `cloud-sessions/gen.mjs` independently blocks a committed `pact/rules.source.md` before `seamA`. Keeps `@claude/rules` / `@claude/` copy-set aliases because `claude` there is the Claude harness ID.
+   - `cloud-sessions/gen.mjs`: `PAYLOAD = Object.freeze(['pact', 'familiars', 'AGENTS.md'])`, `RULES_SOURCE = 'pact/rules.md'`, `OVERLAY = 'pact/settings.overlay.json'`, `^pact\/agents\/([^/]+)\.md$`, `files.set('pact/agents/${name}.md', ...)`. In `listPayload`, refuse `e.path === 'pact/rules.source.md'` (`cloud/not-plain`) so `cloud-sessions/gen.mjs` independently blocks a committed `pact/rules.source.md` before `seamA`. Keeps `@claude/rules` / `@claude/` copy-set aliases because `claude` there is the Claude harness ID.
    - `cloud-sessions/tpl-config-tail.sh`, `cloud-sessions/test-driver.sh`, `cloud-sessions/test-driver-wrapper.sh`: update `claude/` source paths (`claude/settings.overlay.json`, `claude/agents`, `claude/review.md`) to `pact/`.
    - Refresh generated outputs via `node cloud-sessions/gen.mjs` (`CLAUDE.cloud.md`, `cloud-setup.sh`, `cloud-setup-wrapper.sh`, `test-driver.sh`, `test-driver-wrapper.sh`).
 3. **`.github/scripts/clef-smoke.mjs`:** Import from `'../../pact/tools/clef.mjs'` and set `WATCHED = ['pact/tools/clef.mjs', '.github/scripts/clef-smoke.mjs']`.
-4. **`docs/toc.mjs`:** Update `EXCLUDED` from `'claude/CLAUDE.md'`, `'claude/agents/'`, `'claude/commands/'` to `'pact/CLAUDE.md'`, `'pact/agents/'`, `'pact/commands/'`. Because `docs/toc.mjs` changes, the PR body names each repo in `docs/reference.md`'s vendoring list (`athanor`, `grimoire`, `stacks`) as behind.
+4. **`docs/toc.mjs`:** Update `EXCLUDED` from `'claude/CLAUDE.md'`, `'claude/agents/'`, `'claude/commands/'` to `'pact/rules.md'`, `'pact/agents/'`, `'pact/commands/'`. Because `docs/toc.mjs` changes, the PR body names each repo in `docs/reference.md`'s vendoring list (`athanor`, `grimoire`, `stacks`) as behind.
 5. **`evals/`:** Update `evals/gen.mjs`, `evals/README.md`, and `evals/cases/*/with.txt` from `claude/` to `pact/`.
 
 ### Gate tests and shared test helpers
@@ -111,7 +111,7 @@ Every gate module reading or staging the payload switches from `claude/` to `pac
 1. **Shared runner and harness helpers:**
    - `gate/tests/copy-list.mjs`: `COPY_DIRS = Object.freeze(['builder', 'pact', 'familiars', 'gate', 'harnesses'])` (also consumed by `gate/tests/run.mjs` `isPayload` for `changed`-tier test selection).
    - `gate/tests/payload.mjs`: update `realPayload`, `realOverlay`, `realHook`, `realAgents`, and `stage` to `pact/` paths.
-   - `gate/tests/gate-run.mjs`: update `renderStage` to `join(root, 'pact', 'CLAUDE.md')`.
+   - `gate/tests/gate-run.mjs`: update `renderStage` to `join(root, 'pact', 'rules.md')`.
 2. **Existing test suites referencing `claude/` source paths or tool imports:**
    - Update path expectations and tool imports across `gate/tests/`: `agent-settings-install.test.mjs`, `agent-settings.test.mjs`, `agents-yours-install.test.mjs`, `builder-harnesses.test.mjs`, `builder-kit-install.test.mjs`, `builder-page.test.mjs`, `cleaner.test.mjs`, `clef-files-list.mjs`, `clef-run.test.mjs`, `clef-smoke.test.mjs`, `clef.test.mjs`, `cloud-sessions.test.mjs`, `commands-install.test.mjs`, `commands.test.mjs`, `coverage.test.mjs`, `evals.test.mjs` (including line 194 existing-directory bad-case `'claude'` -> `'pact'`), `gh-app-gitconfig.test.mjs`, `gh-app-status.test.mjs`, `gh-app-world.mjs`, `gh-app.test.mjs`, `guard-install.test.mjs`, `guard.test.mjs`, `harness-render.test.mjs`, `harnesses.test.mjs`, `install-backup.test.mjs`, `install-core.test.mjs`, `install-smoke.test.mjs`, `install.test.mjs`, `neutral-home.test.mjs`, `neutral-paths.test.mjs`, `pact-marks.test.mjs`, `poster-app.test.mjs`, `poster-doc.test.mjs`, `poster-edit.test.mjs`, `poster-key-signer.test.mjs`, `poster-post.mjs`, `poster-roles.mjs`, `poster.test.mjs`, `preset-set.test.mjs`, `render-config.test.mjs`, `render-edits.test.mjs`, `render-project.test.mjs`, `render.test.mjs`, `retired-agent.test.mjs`, `review.test.mjs`, `seam-a.test.mjs`, `settings.test.mjs`, `threat-entries.test.mjs`, `tools-install.test.mjs`, `tools.test.mjs`, `tracker-authors-app.test.mjs`, `tree-check.test.mjs`, and `workflow.test.mjs` (`sources.has('pact/tools/poster.mjs')`).
    - Add `#PACT-147` backing comments (`C<n>`) above added/modified tests with no file paths or script names in the comment text (`docs/agents/gate-tests.md`).
@@ -164,7 +164,7 @@ This change preserves all existing trust boundaries in `docs/threat-model.md`, a
 
 ## S8 Acceptance Claims
 
-- **C1 (Payload move and preserved `.claude*` files):** `pact/` contains the full moved payload (`CLAUDE.md`, `review.md`, `review-diagrams.md`, `settings.overlay.json`, `agents/`, `commands/`, `guard/`, `hooks/`, `tools/`), top-level `claude/` is absent from the tree, and repo-local `.claude/settings.json`, `.claude/hooks/athanor-guard.mjs`, and `.agents/hooks.json` remain unchanged and unstaged.
+- **C1 (Payload move and preserved `.claude*` files):** `pact/` contains the full moved payload (`rules.md`, `review.md`, `review-diagrams.md`, `settings.overlay.json`, `agents/`, `commands/`, `guard/`, `hooks/`, `tools/`), top-level `claude/` is absent from the tree, and repo-local `.claude/settings.json`, `.claude/hooks/athanor-guard.mjs`, and `.agents/hooks.json` remain unchanged and unstaged.
 - **C2 (Gate, seam-a, renderer, overlay, and bad-case refusal checks):** `gate/install.mjs`, `gate/shared.mjs`, `gate/seam-a-core.mjs`, `gate/render-core.mjs`, `gate/install-core.mjs` (including `checkOverlay`), and `gate/install-run.mjs` stage and validate `pact/` exclusively; gate tests show `seam-a` refuses unknown files/subfolders under `pact/{commands,tools,hooks,guard}`, `install-run.mjs` and `cloud-sessions/gen.mjs` refuse committed `pact/rules.source.md`, and `isStaged` excludes unmoved `claude/` paths.
 - **C3 (Builder and default config):** `node builder/default-config.mjs --check` and `node builder/build.mjs --check` exit `0`, reading from `pact/` and producing `.pact/builder/pact/...` when installed.
 - **C4 (Cloud sessions):** `env -u NODE_OPTIONS node cloud-sessions/gen.mjs --check` exits `0`, reading `pact/`, blocking committed `pact/rules.source.md`, and preserving `@claude/` harness copy-set mapping.

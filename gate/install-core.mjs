@@ -107,7 +107,7 @@ export const KIT_EXTRA = Object.freeze(['docs/brand/scriptorium/scriptorium-mark
 // The command that brings the kit. It installs whenever its file is in the commit (#262: the builder is part of the pact).
 export const KIT_COMMAND = 'scriptorium';
 export const INSTALL_FILES = Object.freeze(['gate/install.mjs', 'gate/install-run.mjs', 'gate/install-core.mjs', 'gate/install-io.mjs']);
-export const RULES_REL = 'pact/CLAUDE.md';
+export const RULES_REL = 'pact/rules.md';
 // Where the install writes each harness's render in the stage (spec 0007 S7); isStaged takes no commit's file there.
 export const RENDERED_REL = 'rendered/';
 // Each agent format's names for the pact's tools (spec 0007 S7); a tool with no name here is dropped from the agent.

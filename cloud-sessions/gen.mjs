@@ -19,8 +19,8 @@
 //      ignored files are never read. It reads their working-tree bytes once.
 //      It refuses a link, a non-plain index entry or a case clash
 //      (cloud/not-plain), and a private path (cloud/private).
-//   2. Render pact/CLAUDE.md with no configuration (renderNoConfig).
-//   3. Stage the payload with the render in place of pact/CLAUDE.md and run
+//   2. Render pact/rules.md with no configuration (renderNoConfig).
+//   3. Stage the payload with the render in place of pact/rules.md and run
 //      seam A on it. The copy set is exactly seam A's INSTALL lines, the review
 //      procedure file included; each staged file is re-hashed against its
 //      line, and the overlay against SETTINGS. The cloud copy is the default
@@ -109,7 +109,7 @@ export const TEMPLATES = Object.freeze({
 });
 
 const PAYLOAD = Object.freeze(['pact', 'familiars', 'AGENTS.md']);
-const RULES_SOURCE = 'pact/CLAUDE.md';
+const RULES_SOURCE = 'pact/rules.md';
 const OVERLAY = 'pact/settings.overlay.json';
 const RENDER_NAME = 'CLAUDE.md';
 const PLAIN_MODES = new Set(['100644', '100755']);

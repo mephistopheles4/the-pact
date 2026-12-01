@@ -26,7 +26,7 @@
 // 'sensitive' runs on the sensitive route, once I take it.
 //
 // The compiled default of each part is the text between its marks in
-// pact/CLAUDE.md, byte for byte; a builder test holds them together.
+// pact/rules.md, byte for byte; a builder test holds them together.
 
 export const PART_MARKS = Object.freeze(['moves', 'tiers', 'sensitive', 'workflow', 'lenses', 'qualities', 'cost-limits']);
 // The tiers (#262): any number from 1 to TIERS_MAX, lightest first, each with

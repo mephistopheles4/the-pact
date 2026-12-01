@@ -34,13 +34,13 @@ export function realAgents() {
 }
 
 /**
- * A stage built on the pact's real text (CLAUDE.md, the review file, AGENTS.md
+ * A stage built on the pact's real text (rules.md, the review file, AGENTS.md
  * and every agent), today's overlay, and the given files.
  */
 export function stage(t, files = {}) {
   const root = tempDir(t);
   writeTree(root, {
-    'pact/CLAUDE.md': read(join(REPO, 'pact', 'CLAUDE.md')),
+    'pact/rules.md': read(join(REPO, 'pact', 'rules.md')),
     'pact/review.md': read(join(REPO, 'pact', 'review.md')),
     'AGENTS.md': read(join(REPO, 'AGENTS.md')),
     ...realAgents(),

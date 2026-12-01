@@ -126,7 +126,7 @@ test('the apply line quotes each path and carries --project-folder, the commit a
 // ------------------------------------------------------------ the commit's tree (G7, G9)
 
 const rec = (mode, type, id, rel) => `${mode} ${type} ${id}\t${rel}\0`;
-const treeBase = () => ({ in: [rec('100644', 'blob', ID('1'), 'AGENTS.md'), rec('100644', 'blob', ID('2'), 'pact/CLAUDE.md'), rec('100644', 'blob', ID('3'), 'gate/seam-a.mjs'), rec('100755', 'blob', ID('4'), 'scripts/run.sh'), rec('100644', 'blob', ID('5'), 'gate/tests/x.test.mjs')].join('') });
+const treeBase = () => ({ in: [rec('100644', 'blob', ID('1'), 'AGENTS.md'), rec('100644', 'blob', ID('2'), 'pact/rules.md'), rec('100644', 'blob', ID('3'), 'gate/seam-a.mjs'), rec('100755', 'blob', ID('4'), 'scripts/run.sh'), rec('100644', 'blob', ID('5'), 'gate/tests/x.test.mjs')].join('') });
 {
   const base = treeBase;
   const run = t => decided(() => core.parseTree(Buffer.from(t.in)));
@@ -135,10 +135,10 @@ const treeBase = () => ({ in: [rec('100644', 'blob', ID('1'), 'AGENTS.md'), rec(
     { id: 'executable-mode', plant: rep(`100644 blob ${ID('2')}`, `100755 blob ${ID('2')}`), fails: ['tree-mode'], why: 'only plain files install' },
     { id: 'symlink-mode', plant: rep(`100644 blob ${ID('3')}`, `120000 blob ${ID('3')}`), fails: ['tree-mode'], why: 'a link in the commit' },
     { id: 'gitlink', plant: t => ({ in: `${t.in}${rec('160000', 'commit', ID('6'), 'pact/sub')}` }), fails: ['tree-mode'], why: 'a submodule in a staged folder' },
-    { id: 'space-in-path', plant: rep('pact/CLAUDE.md', 'pact/CLAU DE.md'), fails: ['tree-segment'], why: 'a character outside the safe set' },
-    { id: 'non-ascii-path', plant: rep('pact/CLAUDE.md', 'pact/CL\u00c4UDE.md'), fails: ['tree-segment'], why: 'a non-ASCII name' },
+    { id: 'space-in-path', plant: rep('pact/rules.md', 'pact/CLAU DE.md'), fails: ['tree-segment'], why: 'a character outside the safe set' },
+    { id: 'non-ascii-path', plant: rep('pact/rules.md', 'pact/CL\u00c4UDE.md'), fails: ['tree-segment'], why: 'a non-ASCII name' },
     { id: 'dot-dot-segment', plant: rep('gate/seam-a.mjs', 'gate/../seam-a.mjs'), fails: ['tree-segment'], why: 'a parent segment' },
-    { id: 'case-collision', plant: t => ({ in: `${t.in}${rec('100644', 'blob', ID('7'), 'pact/claude.md')}` }), fails: ['tree-case'], why: 'two paths one folding file system writes as one' },
+    { id: 'case-collision', plant: t => ({ in: `${t.in}${rec('100644', 'blob', ID('7'), 'pact/Rules.md')}` }), fails: ['tree-case'], why: 'two paths one folding file system writes as one' },
   ];
   test('commit tree: base passes', async t => assertPasses(await run(base(), t)));
   for (const r of rows) test(`commit tree: ${r.id}`, async t => assertFails(await run(r.plant(base()), t), r.fails, r.says));
@@ -148,7 +148,7 @@ const treeBase = () => ({ in: [rec('100644', 'blob', ID('1'), 'AGENTS.md'), rec(
 // #280 C2, #PACT-147 C2: the poster stages with the rest of the payload; legacy and unmapped folders stage nothing.
 test('the commit tree: only the staged set is checked, and gate/tests is dropped', () => {
   const staged = core.parseTree(Buffer.from(treeBase().in));
-  assert.deepEqual([...staged.keys()], ['AGENTS.md', 'pact/CLAUDE.md', 'gate/seam-a.mjs']);
+  assert.deepEqual([...staged.keys()], ['AGENTS.md', 'pact/rules.md', 'gate/seam-a.mjs']);
   assert.ok(core.isStaged('pact/tools/poster.mjs') && !core.isStaged('claude/CLAUDE.md') && !core.isStaged('claude/tools/poster.mjs') && !core.isStaged('tools/poster.mjs') && !core.isStaged('docs/x.mjs') && !core.isStaged('gate/tests/a.mjs') && core.isStaged('gate/seam-a.mjs'));
 });
 
@@ -769,12 +769,12 @@ const agentRun = t => {
 
 // ------------------------------------------------------------ seam A's copy set and overlay (S-2, S-3)
 
-const staged = new Map([['pact/CLAUDE.md', H('1')], ['pact/agents/a.md', H('2')], ['pact/agents/scout.md', H('3')], ['familiars/scout.contract.md', H('4')], ['gate/x.mjs', H('6')], ['AGENTS.md', H('7')], [core.OVERLAY_REL, H('8')], ['pact/review.md', H('d')], ['pact/review-diagrams.md', H('e')]]);
+const staged = new Map([['pact/rules.md', H('1')], ['pact/agents/a.md', H('2')], ['pact/agents/scout.md', H('3')], ['familiars/scout.contract.md', H('4')], ['gate/x.mjs', H('6')], ['AGENTS.md', H('7')], [core.OVERLAY_REL, H('8')], ['pact/review.md', H('d')], ['pact/review-diagrams.md', H('e')]]);
 /** Claude Code's description, as far as the install core reads it (harnesses/known.json). */
 const CLAUDE = { id: 'claude', rules: { path: '.claude/CLAUDE.md' }, agents: { dir: '.claude/agents', format: 'claude-md' }, commands: { dir: '.claude/commands' }, hooks: { file: '.claude/settings.json', format: 'claude' } };
 /** The copy set with Claude Code the one harness in. */
 const copySet = (rels, commands = [], tools = []) => core.expectedCopySet(rels, commands, tools, false, [CLAUDE]);
-const copyBase = () => ({ in: [`INSTALL ${H('1')} pact/CLAUDE.md @claude/rules`, `INSTALL ${H('2')} pact/agents/a.md @claude/agents/a.md`, `INSTALL ${H('3')} pact/agents/scout.md @claude/agents/scout.md`, `INSTALL ${H('d')} pact/review.md .pact/review.md`, `INSTALL ${H('e')} pact/review-diagrams.md .pact/review-diagrams.md`, 'RESULT: pass'].join('\n') });
+const copyBase = () => ({ in: [`INSTALL ${H('1')} pact/rules.md @claude/rules`, `INSTALL ${H('2')} pact/agents/a.md @claude/agents/a.md`, `INSTALL ${H('3')} pact/agents/scout.md @claude/agents/scout.md`, `INSTALL ${H('d')} pact/review.md .pact/review.md`, `INSTALL ${H('e')} pact/review-diagrams.md .pact/review-diagrams.md`, 'RESULT: pass'].join('\n') });
 // #261 C3
 {
   const base = copyBase;
@@ -842,15 +842,15 @@ const toolCopyBase = () => ({ in: copyBase().in.replace('RESULT', `INSTALL ${H('
 
 // #280 C2
 test('the copy set with tools: a listed tool pairs to .pact/tools/, an unlisted one is left out, an unknown one or a subfolder pairs with null', () => {
-  const rels = ['pact/CLAUDE.md', 'pact/tools/poster.mjs', 'pact/tools/sender.mjs', 'pact/tools/sub/poster.mjs'];
-  assert.deepEqual(copySet(rels, [], ['poster']), [['pact/CLAUDE.md', '@claude/rules'], ['pact/tools/poster.mjs', '.pact/tools/poster.mjs'], ['pact/tools/sender.mjs', null], ['pact/tools/sub/poster.mjs', null]]);
+  const rels = ['pact/rules.md', 'pact/tools/poster.mjs', 'pact/tools/sender.mjs', 'pact/tools/sub/poster.mjs'];
+  assert.deepEqual(copySet(rels, [], ['poster']), [['pact/rules.md', '@claude/rules'], ['pact/tools/poster.mjs', '.pact/tools/poster.mjs'], ['pact/tools/sender.mjs', null], ['pact/tools/sub/poster.mjs', null]]);
   assert.deepEqual(copySet(['pact/tools/poster.mjs']), [], 'no list installs no tool');
 });
 
 // #PACT-141 C2, C5
 test('the copy set with commands: a listed command pairs under commands/pact/, an unlisted pact command is left out, an unknown one pairs with null', () => {
-  const e = copySet(['pact/CLAUDE.md', 'pact/commands/finis.md', 'pact/commands/make-it-so.md', 'pact/commands/ship-it.md', 'pact/commands/sub/finis.md', 'gate/a.mjs'], ['finis']);
-  assert.deepEqual(e, [['pact/CLAUDE.md', '@claude/rules'], ['pact/commands/finis.md', '@claude/commands/pact/finis.md'], ['pact/commands/ship-it.md', null], ['pact/commands/sub/finis.md', null]]);
+  const e = copySet(['pact/rules.md', 'pact/commands/finis.md', 'pact/commands/make-it-so.md', 'pact/commands/ship-it.md', 'pact/commands/sub/finis.md', 'gate/a.mjs'], ['finis']);
+  assert.deepEqual(e, [['pact/rules.md', '@claude/rules'], ['pact/commands/finis.md', '@claude/commands/pact/finis.md'], ['pact/commands/ship-it.md', null], ['pact/commands/sub/finis.md', null]]);
   assert.deepEqual(copySet(['pact/commands/finis.md']), [], 'no list installs no command');
 });
 
@@ -872,9 +872,9 @@ test('C5: resolveDestinations, expectedCopySet, and inTargets refuse bad command
 
 // #203 S6, S8; #262: the builder kit pairs under .pact/builder/ only with /scriptorium on; the rules source goes only there, and a builder file the kit doesn't list pairs with null.
 test('the copy set with the builder kit: each kit file pairs under .pact/builder/ only with scriptorium on, the rules source only there, an unlisted builder file with null', () => {
-  const rels = ['pact/CLAUDE.md', 'pact/rules.source.md', 'pact/agents/a.md', 'builder/build.mjs', 'builder/presets/p.json', 'builder/notes.txt', 'gate/shared.mjs', 'gate/seam-a.mjs', 'examples/pact-config/builder.json', 'pact/commands/scriptorium.md'];
+  const rels = ['pact/rules.md', 'pact/rules.source.md', 'pact/agents/a.md', 'builder/build.mjs', 'builder/presets/p.json', 'builder/notes.txt', 'gate/shared.mjs', 'gate/seam-a.mjs', 'examples/pact-config/builder.json', 'pact/commands/scriptorium.md'];
   assert.deepEqual(copySet(rels, ['scriptorium']), [
-    ['pact/CLAUDE.md', '@claude/rules'],
+    ['pact/rules.md', '@claude/rules'],
     ['pact/rules.source.md', '.pact/builder/pact/rules.source.md'],
     ['pact/agents/a.md', '.pact/builder/pact/agents/a.md'], ['pact/agents/a.md', '@claude/agents/a.md'],
     ['builder/build.mjs', '.pact/builder/builder/build.mjs'],
@@ -884,7 +884,7 @@ test('the copy set with the builder kit: each kit file pairs under .pact/builder
     ['examples/pact-config/builder.json', '.pact/builder/examples/pact-config/builder.json'],
     ['pact/commands/scriptorium.md', '.pact/builder/pact/commands/scriptorium.md'], ['pact/commands/scriptorium.md', '@claude/commands/pact/scriptorium.md'],
   ]);
-  assert.deepEqual(copySet(rels, []), [['pact/CLAUDE.md', '@claude/rules'], ['pact/agents/a.md', '@claude/agents/a.md'], ['builder/notes.txt', null]], 'no kit without /scriptorium');
+  assert.deepEqual(copySet(rels, []), [['pact/rules.md', '@claude/rules'], ['pact/agents/a.md', '@claude/agents/a.md'], ['builder/notes.txt', null]], 'no kit without /scriptorium');
 });
 
 // #203 S6: with /scriptorium on, the kit is whole or the install refuses.
@@ -915,8 +915,8 @@ test('the commands on: defaults install unless in commandsOff, listed ones insta
 
 // #261 C3
 test('the copy set: contracts, practice tests, the overlay, AGENTS.md, gate files and .gitkeep never install; the review file goes to its fixed path', () => {
-  const e = copySet(['pact/CLAUDE.md', 'pact/review.md', 'pact/review-diagrams.md', 'pact/settings.overlay.json', 'familiars/.gitkeep', 'familiars/x.practice-test.md', 'familiars/x.contract.md', 'familiars/x.md', 'gate/a.mjs', 'AGENTS.md']);
-  assert.deepEqual([...e], [['pact/CLAUDE.md', '@claude/rules'], ['pact/review.md', '.pact/review.md'], ['pact/review-diagrams.md', '.pact/review-diagrams.md'], ['familiars/x.md', null]]);
+  const e = copySet(['pact/rules.md', 'pact/review.md', 'pact/review-diagrams.md', 'pact/settings.overlay.json', 'familiars/.gitkeep', 'familiars/x.practice-test.md', 'familiars/x.contract.md', 'familiars/x.md', 'gate/a.mjs', 'AGENTS.md']);
+  assert.deepEqual([...e], [['pact/rules.md', '@claude/rules'], ['pact/review.md', '.pact/review.md'], ['pact/review-diagrams.md', '.pact/review-diagrams.md'], ['familiars/x.md', null]]);
 });
 
 const OVERLAY = json({ permissions: { defaultMode: 'auto', ask: ['PowerShell(x)'] } });
@@ -942,7 +942,7 @@ const overlayBase = () => ({ in: [`SETTINGS ${sha256(OVERLAY)} pact/settings.ove
 
 const noLink = () => false;
 {
-  const base = () => ({ in: json([['pact/CLAUDE.md', '.claude/CLAUDE.md'], ['pact/agents/a.md', '.claude/agents/a.md']]), link: '' });
+  const base = () => ({ in: json([['pact/rules.md', '.claude/CLAUDE.md'], ['pact/agents/a.md', '.claude/agents/a.md']]), link: '' });
   const run = t => decided(() => core.installDestinations(new Map(JSON.parse(t.in).map(([rel, dest]) => [rel, { dest, sha256: H('1') }])), rel => rel === t.link));
   const rows = [
     { id: 'unsafe', plant: rep('".claude/agents/a.md"', '"../a.md"'), fails: ['dest-skip'], why: 'a destination outside the home folder' },
@@ -1099,7 +1099,7 @@ test('new command paths: agents keep their first-install behaviour, and a path n
 
 // #PACT-141 C2, C3
 test('the commands block lists every pact command, on or off, says which this commit lacks, and warns only for opt-in commands', () => {
-  const staged = ['pact/CLAUDE.md', 'pact/commands/help.md', 'pact/commands/finis.md', 'pact/commands/make-it-so.md'];
+  const staged = ['pact/rules.md', 'pact/commands/help.md', 'pact/commands/finis.md', 'pact/commands/make-it-so.md'];
   const b = core.commandsBlock(['help', 'finis', 'make-it-so'], staged, ['make-it-so'], ['scry']);
   assert.ok(b.includes('  /pact:help: on (default)'));
   assert.ok(b.includes('  /pact:finis: on (default)'));
@@ -1111,7 +1111,7 @@ test('the commands block lists every pact command, on or off, says which this co
     ['  WARN: the user configuration turns on the pact command /pact:make-it-so; it installs as commands/pact/make-it-so.md in each harness\'s commands folder, or as skill pact-make-it-so in ~/.pact/skills.'],
   );
   assert.equal(core.commandsBlock([], []).filter(l => l.startsWith('  WARN')).length, 0);
-  assert.equal(core.commandsBlock([], ['pact/CLAUDE.md']).at(-1), '  No configurable pact command is in this commit.', 'never an example the commit lacks');
+  assert.equal(core.commandsBlock([], ['pact/rules.md']).at(-1), '  No configurable pact command is in this commit.', 'never an example the commit lacks');
   // #262: /pact:scriptorium is always on, with no warning; a list that still names it is told to drop it.
   const always = core.commandsBlock(['scriptorium'], ['pact/commands/scriptorium.md'], ['scriptorium']);
   assert.ok(always.includes('  /pact:scriptorium: on, always: part of the pact, with the builder kit under .pact/builder/'));
@@ -1481,7 +1481,7 @@ test('the Enough note: a Qualities edit with no Enough column shows it; the ship
   const old = '| Quality | Measure | Lens |\n| --- | --- | --- |\n| Functional suitability | the acceptance claims | `behaviour-lens` |\n';
   const note = core.enoughNoteLine(withEdit('qualities'), old);
   assert.match(note, /^NOTE: the user configuration edits qualities, and its table has no Enough column, so the Cost limits limit the review itself rather than any quality's lenses;/);
-  const shipped = readFileSync(join(REPO, 'pact', 'CLAUDE.md'), 'utf8');
+  const shipped = readFileSync(join(REPO, 'pact', 'rules.md'), 'utf8');
   assert.equal(core.enoughNoteLine(withEdit('qualities'), shipped), null, 'the shipped table has the column');
   assert.equal(core.enoughNoteLine(withEdit('qualities'), `${old}| Quality | Measure | Lens | Enough |\n`), null);
   assert.equal(core.enoughNoteLine(withEdit('lenses'), old), null, 'an edit to another part');
@@ -1766,7 +1766,7 @@ test('harness guard flags, guard copy set, guard table payload, and summary line
   assert.equal(core.harnessArg([CLAUDE, codex], { guard: true, claudeGuard: true }), 'claude:rules+agents+commands+guard,codex:rules+guard');
   assert.equal(core.harnessArg([CLAUDE, codex], { guard: true, claudeGuard: false }), 'claude:rules+agents+commands,codex:rules+guard');
 
-  const guardStaged = ['pact/CLAUDE.md', 'pact/guard/guard.mjs', 'pact/guard/claude.mjs', 'pact/guard/codex.mjs', 'pact/guard/antigravity.mjs'];
+  const guardStaged = ['pact/rules.md', 'pact/guard/guard.mjs', 'pact/guard/claude.mjs', 'pact/guard/codex.mjs', 'pact/guard/antigravity.mjs'];
   assert.equal(core.expectedCopySet(guardStaged, [], [], false, [CLAUDE], false, false).some(([rel]) => rel.startsWith('pact/guard/')), false);
   assert.equal(core.expectedCopySet(guardStaged, [], [], false, [CLAUDE], false, true).filter(([rel]) => rel.startsWith('pact/guard/')).length, 4);
 

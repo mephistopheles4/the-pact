@@ -363,7 +363,7 @@ test('bad case: an invisible character in a pact command', t => {
 });
 test('bad case: an invisible character in the rules file, which the renderer does not scan', t => {
   expectFail(t, {}, 'invisible', root => {
-    const p = join(root, 'pact', 'CLAUDE.md');
+    const p = join(root, 'pact', 'rules.md');
     writeFileSync(p, readFileSync(p, 'utf8').replace('# The pact', `# The${ZWSP} pact`));
   });
 });

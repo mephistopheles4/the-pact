@@ -23,7 +23,7 @@ import { REPO } from './text.mjs';
 import { tempDir, writeTree } from './tree.mjs';
 
 const GEN = join(REPO, 'evals', 'gen.mjs');
-const RULES = readFileSync(join(REPO, 'pact', 'CLAUDE.md'), 'utf8');
+const RULES = readFileSync(join(REPO, 'pact', 'rules.md'), 'utf8');
 const CASES = readdirSync(CASES_DIR).sort();
 const LIMITS = ['--ablation none', '--runs 1', '--model haiku', '--judge-model haiku', '--max-cost-usd 1', '--no-publish', '--trust-plugin'];
 const DENY = '--disallow-tools Agent WebFetch WebSearch Bash Write Edit NotebookEdit Read Glob Grep';
@@ -94,7 +94,7 @@ test('C2: read the eval\'s way, each with copy keeps its keys, the rules text an
 test('C3: the rules source is the default render, a --rules file, and --canary adds the word and its case', t => {
   const home = tempDir(t, 'pact-evals-home-');
   const ro = tempDir(t, 'pact-evals-render-');
-  const r = runCore('render', [join(REPO, 'pact', 'CLAUDE.md'), ro, home, join(REPO, 'builder', 'default-config')]);
+  const r = runCore('render', [join(REPO, 'pact', 'rules.md'), ro, home, join(REPO, 'builder', 'default-config')]);
   assert.equal(r.code, 0, r.stdout);
   const rendered = readFileSync(join(ro, 'CLAUDE.md'), 'utf8');
   assert.equal(defaultRules(), rendered);

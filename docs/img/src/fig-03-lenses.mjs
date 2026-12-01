@@ -1,6 +1,6 @@
 // FIG. 03: the review lenses. Each pair with when it is offered and each
 // lens's question, the two-pair cap, and the path from an offer to my
-// decision. Words from pact/CLAUDE.md's Lenses section and each lens's
+// decision. Words from pact/rules.md's Lenses section and each lens's
 // description in pact/agents/.
 import { LEFT, PAD, RIGHT, block, label, notched, sheet } from './draw.mjs';
 

@@ -146,7 +146,7 @@ function installerRenders(t, state) {
   writeTree(join(home, '.pact'), Object.fromEntries(files.filter(f => !f.agent).map(f => [f.path, f.text])));
   const env = { ...process.env };
   delete env.NODE_OPTIONS;
-  const r = spawnSync(process.execPath, [RENDER, join(REPO, 'pact', 'CLAUDE.md'), out, home], { encoding: 'utf8', env });
+  const r = spawnSync(process.execPath, [RENDER, join(REPO, 'pact', 'rules.md'), out, home], { encoding: 'utf8', env });
   assert.equal(r.status, 0, r.stdout + r.stderr);
   const texts = dir => new Map(readdirSync(join(REPO, 'pact', dir)).filter(f => f.endsWith('.md')).sort().map(f => [f.slice(0, -3), readFileSync(join(REPO, 'pact', dir, f), 'utf8')]));
   const agents = texts('agents');
