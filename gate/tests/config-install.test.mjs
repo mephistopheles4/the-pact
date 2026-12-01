@@ -624,3 +624,34 @@ test('a configuration with the weekly limit off: the dry run warns, -Apply insta
   assert.ok(text.includes('Values set: usage-pause off.'));
   assert.ok(!text.includes('- **Usage.** Before anything expensive'));
 });
+
+// #PACT-142 C3: user-added non-shipped config.json.workflows playbook round-trips cleanly through dry run, apply, idempotent re-run, and cleanup on removal.
+test('C3: user config with custom workflow playbook installs under .pact/workflows/, keeps builder kit unedited, and cleans up when removed', t => {
+  const repo = sharedRepo();
+  const h = home(t);
+  const body = '# Newsletter\n\nWhen to use: Weekly digest.\n';
+  mkdirSync(join(h, '.pact', 'blocks'), { recursive: true });
+  writeFileSync(join(h, '.pact', 'blocks', 'workflow-newsletter.md'), body);
+  writeFileSync(configPath(h), `${JSON.stringify({ schema: 1, workflows: [{ id: 'newsletter', file: 'workflow-newsletter.md' }] })}\n`);
+
+  const dry = install(repo, h);
+  assert.equal(dry.code, 0, dry.out);
+  assert.match(dry.stdout, /^ {2}WARN: the user configuration sets workflow playbook newsletter\.$/m, dry.out);
+  assert.match(dry.stdout, /^WARN: SECURITY DEFAULTS: .* edits workflow\b/m, dry.out);
+
+  const applied = install(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(dry)] });
+  assert.equal(applied.code, 0, applied.out);
+  assert.equal(readFileSync(join(h, '.pact', 'workflows', 'newsletter.md'), 'utf8'), body);
+  assert.equal(existsSync(join(h, '.pact', 'builder', 'pact', 'workflows', 'newsletter.md')), false);
+
+  const second = install(repo, h);
+  assert.equal(second.code, 0, second.out);
+  assert.match(second.stdout, /^Nothing to do\.\r?$/m, second.out);
+
+  writeFileSync(configPath(h), '{"schema": 1}\n');
+  const dryDrop = install(repo, h);
+  assert.equal(dryDrop.code, 0, dryDrop.out);
+  const dropApplied = install(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(dryDrop)] });
+  assert.equal(dropApplied.code, 0, dropApplied.out);
+  assert.equal(existsSync(join(h, '.pact', 'workflows', 'newsletter.md')), false);
+});

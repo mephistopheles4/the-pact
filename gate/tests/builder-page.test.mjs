@@ -11,7 +11,7 @@ import { basename, dirname, isAbsolute, join, relative } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import vm from 'node:vm';
-import { AVIATION_PIN, EXAMPLE_BUILDER_REL, PAGE_REL, buildPage, checkBuilder, pactData, personalPresets, personalPresetsDir, shippedPresets } from '../../builder/build.mjs';
+import { AVIATION_PIN, EXAMPLE_BUILDER_REL, PAGE_REL, buildPage, checkBuilder, pactData, partsThroughRenderer, personalPresets, personalPresetsDir, shippedPresets } from '../../builder/build.mjs';
 import { DEFAULT_PARTS, MODEL_RE, agentModelOf, modelChoiceOk, PART_MARKS, compileParts, compilePlaybook, compilePlaybooks, compileWorkflowGraph, copyParts, moveSkill, partsProblems, partsTexts, upgradeParts, wireSkill } from '../../builder/parts.mjs';
 import { BUILDER_KIT, CLEANER_ASK, CLEANER_DENY, KIT_RULES_REL, PACT_COMMANDS, PACT_TOOLS, expectedCopySet, isStaged } from '../install-core.mjs';
 import { GATE, RENDER, REPO, lastLine } from './text.mjs';
@@ -1475,6 +1475,23 @@ test('--texts prints each part a builder file changes, as the page saves it, and
   assert.equal(r.status, 0, r.stdout + r.stderr);
   const parts = upgradeParts({ ...copyParts(DEFAULT_PARTS), tiers });
   assert.equal(r.stdout.slice(r.stdout.indexOf('TEXT ')), `TEXT tiers\n${compileParts(parts).tiers}\nEND tiers\n`);
+  const pb = copyParts(DEFAULT_PARTS.playbooks);
+  pb[1].when = 'Custom social campaigns';
+  const pbFile = builderFile(t, { schema: 1, playbooks: pb });
+  const pbTexts = cli(['--builder', pbFile, '--texts']);
+  assert.equal(pbTexts.status, 0, pbTexts.stdout + pbTexts.stderr);
+  const pbParts = upgradeParts({ ...copyParts(DEFAULT_PARTS), playbooks: pb }, { hasPlaybooks: true });
+  assert.equal(
+    pbTexts.stdout.slice(pbTexts.stdout.indexOf('TEXT ')),
+    `TEXT workflow\n${compileParts(pbParts).workflow}\nEND workflow\nTEXT workflow-social-media-post\n${compilePlaybook(pbParts.playbooks[1], pbParts).slice(0, -1)}\nEND workflow-social-media-post\n`,
+  );
+  const badPb = copyParts(DEFAULT_PARTS);
+  badPb.playbooks[1].when = 'Bad\u200bPost';
+  const badRes = checkBuilder(REPO, builderFile(t, { schema: 1, playbooks: badPb.playbooks }));
+  assert.equal(badRes.builder, null);
+  assert.ok(badRes.refusals.some(m => /invisible|direction-changing/.test(m)), badRes.refusals.join('; '));
+  const rendererRefused = partsThroughRenderer(REPO, badPb);
+  assert.ok(rendererRefused.some(m => m.includes('social-media-post') && /invisible/.test(m)), rendererRefused.join('; '));
   const none = cli(['--builder', builderFile(t, { schema: 1 }), '--texts']);
   assert.match(none.stdout, /^TEXTS none/m);
   assert.equal(cli(['--builder', f, '--texts', '--check']).status, 2);
@@ -2716,7 +2733,7 @@ test('saving over a builder file that holds a settings key writes a file with no
 });
 
 // #PACT-142 C1, C2, C4: multi-workflow playbooks schema, routing index, Social Media Post compilation, validation bounds, and upgrade compatibility.
-test('PACT-142: DEFAULT_PARTS.playbooks compiles routing index and deterministic playbooks, enforcing bounds, reserved Windows stems, kind-aware offers, and upgradePaths', () => {
+test('PACT-142: DEFAULT_PARTS.playbooks compiles routing index and deterministic playbooks, enforcing bounds, reserved Windows stems, kind-aware offers, and upgradePaths', async t => {
   assert.equal(Array.isArray(DEFAULT_PARTS.playbooks), true);
   assert.deepEqual(DEFAULT_PARTS.playbooks.map(w => [w.id, Boolean(w.default), w.kind]), [
     ['software-delivery', true, 'coding'],
@@ -2779,14 +2796,27 @@ test('PACT-142: DEFAULT_PARTS.playbooks compiles routing index and deterministic
     for (let i = 0; i < 6; i++) p.playbooks[1].graph.stages.push({ id: `ex-${i}`, name: `Extra ${i}`, text: 't'.repeat(290), model: 'plan', skipAt: [] });
   }).some(f => f.level === 'error' && f.part === 'workflow' && /16384/.test(f.text)));
   assert.ok(badErrs(p => (p.playbooks[0].default = false)).some(f => f.level === 'error' && f.part === 'workflow'));
+  assert.ok(badErrs(p => (p.playbooks = [])).some(f => f.level === 'error' && f.part === 'workflow'));
+  assert.ok(badErrs(p => (p.playbooks = Array.from({ length: 13 }, (_, i) => ({ ...copyParts(DEFAULT_PARTS.playbooks[1]), id: `w-${i}`, default: i === 0 })))).some(f => f.level === 'error' && f.part === 'workflow'));
+  assert.ok(badErrs(p => p.playbooks.push({ ...copyParts(DEFAULT_PARTS.playbooks[1]), default: false })).some(f => f.level === 'error' && f.part === 'workflow'));
+  assert.ok(badErrs(p => (p.playbooks[1].default = true)).some(f => f.level === 'error' && f.part === 'workflow'));
+  assert.ok(badErrs(p => (p.playbooks[1].kind = 'unknown')).some(f => f.level === 'error' && f.part === 'workflow'));
+  assert.ok(badErrs(p => (p.playbooks[1].when = 'a | b')).some(f => f.level === 'error' && f.part === 'workflow'));
+  assert.ok(badErrs(p => {
+    const s0 = p.playbooks[1].graph.skills[0];
+    p.playbooks[1].graph.skills = Array.from({ length: 35 }, (_, i) => ({ ...s0, id: `sk-${i}`, words: 'é'.repeat(200) }));
+    for (let i = 0; i < 6; i++) p.playbooks[1].graph.stages.push({ id: `ex-${i}`, name: `Extra ${i}`, text: 'é'.repeat(200), model: 'plan', skipAt: [] });
+  }).some(f => f.level === 'error' && f.part === 'workflow' && /16384/.test(f.text)), 'UTF-8 byte cap beats .length');
   // A coding playbook offering reader-lens alone warns, while general playbook social-media-post does not.
   const codingWarn = badErrs(p => p.playbooks.push({ ...copyParts(DEFAULT_PARTS.playbooks[1]), id: 'coding-extra', name: 'Coding Extra', default: false, kind: 'coding' }));
   assert.ok(codingWarn.some(f => f.level === 'warn' && /half of/.test(f.text)));
-  // Content policy walks playbook fields and stage cells/sensitiveText.
+  // Content policy walks playbook fields, stage cells/sensitiveText, name, and skillPacks.
   const urlParts = copyParts(DEFAULT_PARTS);
+  urlParts.playbooks[1].name = 'Post https://example.test/name';
   urlParts.playbooks[1].when = 'https://example.test/post';
+  urlParts.playbooks[1].skillPacks = ['https://example.test/pack'];
   urlParts.playbooks[1].graph.stages[0].sensitiveText = 'https://example.test/check';
-  assert.equal(partsTexts(urlParts).filter(([, t]) => /https:\/\/example\.test/.test(t)).length, 2);
+  assert.equal(partsTexts(urlParts).filter(([, t]) => /https:\/\/example\.test/.test(t)).length, 4);
 
   // upgradeParts preserves legacy workflowGraph-only files and trims deleted tiers from cells/skipAt/offers.
   const legacy = copyParts(DEFAULT_PARTS);
@@ -2800,7 +2830,37 @@ test('PACT-142: DEFAULT_PARTS.playbooks compiles routing index and deterministic
   const twoTiers = copyParts(DEFAULT_PARTS);
   twoTiers.tiers = twoTiers.tiers.slice(1);
   twoTiers.playbooks[1].graph.stages[0].skipAt = ['quick'];
+  twoTiers.playbooks[1].graph.offers.push({ id: 'o-tier', stage: 'brief-and-angle', when: 'tiers', tiers: ['quick', 'standard'], words: '', agents: ['reader-lens'], on: true });
   const trimmed = upgradeParts(twoTiers, { hasPlaybooks: true });
   assert.equal(trimmed.playbooks[1].graph.stages[0].cells.quick, undefined);
   assert.deepEqual(trimmed.playbooks[1].graph.stages[0].skipAt, []);
+  assert.deepEqual(trimmed.playbooks[1].graph.offers.at(-1).tiers, ['standard']);
+
+  // Scriptorium VM & stub UI multi-playbook plumbing: buildFiles, builderWith, takePreset, loadBuilder, holds.playbooks.
+  const st = L.initialState();
+  st.parts.playbooks[1].when = 'Launches and threads';
+  const savedFiles = L.buildFiles(st);
+  const cfgDoc = JSON.parse(savedFiles.find(x => x.path === 'config.json').text);
+  assert.deepEqual(cfgDoc.workflows, [{ id: 'social-media-post', file: 'workflow-social-media-post.md' }]);
+  assert.ok(savedFiles.some(x => x.path === 'blocks/workflow-social-media-post.md' && x.text.includes('Launches and threads')));
+  const builderDoc = JSON.parse(L.builderWith(null, st).text);
+  assert.equal(builderDoc.playbooks.length, 2);
+  assert.equal(builderDoc.playbooks[1].when, 'Launches and threads');
+  const loaded = checkBuilder(REPO, builderFile(t, { schema: 1, playbooks: builderDoc.playbooks }));
+  assert.deepEqual(loaded.refusals, []);
+  assert.equal(loaded.builder.ownParts.playbooks[1].when, 'Launches and threads');
+  const taken = L.initialState();
+  const shared = L.presetFromText(JSON.stringify({ schema: 1, playbooks: builderDoc.playbooks })).preset;
+  assert.ok(shared && shared.parts.playbooks);
+  L.takePreset(taken, shared, ['part:playbooks']);
+  assert.equal(taken.parts.playbooks[1].when, 'Launches and threads');
+  assert.equal(taken.parts.workflowGraph.stages[0].name, 'Plan');
+  const P = bootPage();
+  P.button(P.ids.actions, 'Presets').click();
+  const fileIn = P.find(P.ids.presets, n => n.tag === 'input' && n.attrs['aria-label'] === 'Open a builder file')[0];
+  fileIn.files = [{ name: 'pb.json', text: async () => JSON.stringify({ schema: 1, playbooks: builderDoc.playbooks }) }];
+  fileIn.listeners.change.forEach(f => f({}));
+  for (let i = 0; i < 10; i++) await new Promise(r => setTimeout(r, 0));
+  assert.match(P.ids.presets.text, /2 playbooks/);
+  assert.match(P.ids.presets.text, /Social Media Post: Launches and threads/);
 });

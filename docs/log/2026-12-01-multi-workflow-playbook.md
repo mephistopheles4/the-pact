@@ -9,7 +9,7 @@ Replaced the single-inline workflow stage table in `pact/rules.md` with a multi-
 
 ### Record
 
-- `PACT-142` ([`docs/spec/0020-multi-workflow-playbook.md`](../spec/0020-multi-workflow-playbook.md))
+- `PACT-142` ([`docs/spec/0020-multi-workflow-playbook.md`](../spec/0020-multi-workflow-playbook.md)), [PR #729](https://github.com/mephistopheles4/the-pact/pull/729)
 - Plan (`PACT-142` issue description)
 - Design round 1 & round 2, final (`db6b90fe`, status `03432e56`)
-- Test round 1 (pending PR creation & Test run)
+- Test round 1 (`behaviour-lens`, `integrity-lens`) & round 2, final (`integrity-lens`; F2 symlink reason check and F5 `partsThroughRenderer` check tightened after round 2)

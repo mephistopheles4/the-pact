@@ -11,7 +11,7 @@ import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import { renderStage, runCore } from './gate-run.mjs';
 import { stage } from './payload.mjs';
-import { RENDER, REPO, SEAM_A, assertFails, assertPasses, lastLine, moduleResult, withoutOpenMarks } from './text.mjs';
+import { RENDER, REPO, SEAM_A, applyDiff, assertFails, assertPasses, lastLine, moduleResult, withoutOpenMarks } from './text.mjs';
 import { read, tempDir, writeTree } from './tree.mjs';
 
 const WIN = process.platform === 'win32';
@@ -679,7 +679,9 @@ test('C3: user workflows render into workflow-<id>.md with WORKFLOW stdout lines
   assert.ok(ok.stdout.includes(`DIGEST ${expectedDigest}\n`), ok.stdout);
   assert.ok(ok.stdout.includes(`WORKFLOW newsletter workflow-newsletter.md ${blkHash} ${blkHash}\n`), ok.stdout);
   assert.equal(readFileSync(join(ok.dir, 'workflow-newsletter.md'), 'utf8'), body);
-  assert.ok(ok.diff.toString('utf8').includes('workflow: newsletter (blocks/workflow-newsletter.md)'));
+  const patched = applyDiff(withoutOpenMarks(readFileSync(SOURCE, 'utf8')), ok.diff.toString('utf8'));
+  assert.equal(patched, readFileSync(join(ok.dir, 'CLAUDE.md'), 'utf8'));
+  assert.ok(ok.diff.toString('utf8').endsWith('--- default/workflow: newsletter (blocks/workflow-newsletter.md)\n+++ configured/workflow: newsletter\n@@ -0,0 +1,3 @@\n+# Newsletter\n+\n+When to use: Weekly digest.\n'));
 
   const badCfg = (c, fn) => {
     const dir = tempDir(t, 'pact-render-wf-bad-');
@@ -689,10 +691,25 @@ test('C3: user workflows render into workflow-<id>.md with WORKFLOW stdout lines
     return render(t, dir);
   };
   refusedWith(badCfg({ schema: 1, workflows: [{ id: 'con', file: 'workflow-con.md' }] }), 'config-workflows');
+  refusedWith(badCfg({ schema: 1, workflows: [{ id: 'news', file: 'con.md' }] }), 'config-workflows');
+  refusedWith(badCfg({ schema: 1, workflows: [{ id: 'news', file: '../a.md' }] }), 'config-workflows');
+  refusedWith(badCfg({ schema: 1, workflows: Array.from({ length: 13 }, (_, i) => ({ id: `w-${i}`, file: `w-${i}.md` })) }), 'config-workflows');
   refusedWith(badCfg({ schema: 1, workflows: [{ id: 'news', file: 'Bad.md' }] }), 'config-workflows');
   refusedWith(badCfg({ schema: 1, workflows: [{ id: 'news', file: 'a.md' }, { id: 'news', file: 'b.md' }] }), 'config-workflows');
   refusedWith(badCfg({ schema: 1, workflows: [{ id: 'news', file: 'a.md', extra: 1 }] }), 'config-workflows');
   refusedWith(badCfg({ schema: 1, workflows: [{ id: 'news', file: 'missing.md' }] }), 'block-file');
+  refusedWith(badCfg({ schema: 1, workflows: [{ id: 'news', file: 'sym.md' }] }, d => symlinkSync(join(tempDir(t), 'gone'), join(d, '.pact', 'blocks', 'sym.md'), 'junction')), 'block-file', /the workflow playbook file is a link/);
+  const realWf = join(tempDir(t), 'real-wf.md');
+  writeFileSync(realWf, body);
+  let linkedWf = false;
+  const linkDir = tempDir(t, 'pact-render-wf-link-');
+  mkdirSync(join(linkDir, '.pact', 'blocks'), { recursive: true });
+  writeFileSync(join(linkDir, '.pact', 'config.json'), `${JSON.stringify({ schema: 1, workflows: [{ id: 'news', file: 'link.md' }] })}\n`);
+  try {
+    symlinkSync(realWf, join(linkDir, '.pact', 'blocks', 'link.md'), 'file');
+    linkedWf = true;
+  } catch {}
+  if (linkedWf) refusedWith(render(t, linkDir), 'block-file', /the workflow playbook file is a link/);
   refusedWith(badCfg({ schema: 1, workflows: [{ id: 'news', file: 'inv.md' }] }, d => writeFileSync(join(d, '.pact', 'blocks', 'inv.md'), `# Bad\u200b\n`)), 'invisible');
   refusedWith(badCfg({ schema: 1, workflows: [{ id: 'news', file: 'big.md' }] }, d => writeFileSync(join(d, '.pact', 'blocks', 'big.md'), 'x'.repeat(16385))), 'block-size');
 });

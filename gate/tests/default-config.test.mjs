@@ -168,13 +168,18 @@ test('with a person\'s configuration, the render is the same whether or not the 
   const emptyDir = t => tempDir(t, 'pact-default-empty-');
   const rows = [
     { id: 'missing', plant: () => ({ def: null }), fails: ['default-config'], says: /the pact's default configuration is missing/, why: 'no config.json in the default folder' },
-    { id: 'block-missing', plant: () => ({ def: 'block' }), fails: ['block-file'], says: /builder\/default-config\/blocks\/(?:tiers|workflow-software-delivery)\.md/, why: 'the default names a block its folder does not hold, read under the default folder' },
+    { id: 'block-missing', plant: () => ({ def: 'block' }), fails: ['block-file'], says: /builder\/default-config\/blocks\/tiers\.md/, why: 'the default names a block its folder does not hold, read under the default folder' },
+    { id: 'workflow-missing', plant: () => ({ def: 'workflow' }), fails: ['block-file'], says: /builder\/default-config\/blocks\/workflow-software-delivery\.md/, why: 'the default names a workflow block its folder does not hold, read under the default folder' },
   ];
   const resolve = (d, t) => {
     if (d.def === null) return { def: emptyDir(t) };
-    if (d.def === 'block') {
+    if (d.def === 'block' || d.def === 'workflow') {
       const dir = emptyDir(t);
       cpSync(join(REPO, DEFAULT_CONFIG_DIR, 'config.json'), join(dir, 'config.json'));
+      if (d.def === 'workflow') {
+        mkdirSync(join(dir, 'blocks'), { recursive: true });
+        for (const f of ['tiers.md', 'sensitive.md', 'cost-limits.md']) cpSync(join(REPO, DEFAULT_CONFIG_DIR, 'blocks', f), join(dir, 'blocks', f));
+      }
       return { def: dir };
     }
     return d;

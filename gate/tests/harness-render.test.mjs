@@ -9,7 +9,7 @@ import { renderHarnesses } from '../harness-render.mjs';
 import { parseKnown, resolveHarnesses } from '../harnesses.mjs';
 import { runCore } from './gate-run.mjs';
 import { realAgents } from './payload.mjs';
-import { REPO, agent, assertPasses, moduleResult } from './text.mjs';
+import { REPO, agent, assertPasses, moduleResult, withoutOpenMarks } from './text.mjs';
 import { tempDir } from './tree.mjs';
 
 const h = (id, over = {}) => ({
@@ -230,7 +230,7 @@ test('C7, C9: the one shared skill folder counts a capability only when every ha
   assert.match(mixed, /\nNothing is outstanding; close this session\.\n$/);
 });
 
-// #PACT-141 C7
+// #PACT-141 C7; #PACT-142 C1
 test('C7: rendered rules across Claude, Codex, and Antigravity include Show your place. before Keep the record within harness caps', t => {
   const out = tempDir(t, 'pact-c7-out-');
   const made = runCore('render', [join(REPO, 'pact', 'rules.md'), out, tempDir(t, 'pact-c7-home-'), join(REPO, 'builder', 'default-config')]);
@@ -244,7 +244,14 @@ test('C7: rendered rules across Claude, Codex, and Antigravity include Show your
     const keep = text.indexOf('- **Keep the record**');
     assert.ok(place >= 0 && keep > place, `${h.id}: Show your place. precedes Keep the record`);
     assert.ok(text.includes('without waiting'), `${h.id}: checkpoints stay non-blocking`);
+    assert.ok(Buffer.byteLength(text) < 14000, `${h.id}: configured ${Buffer.byteLength(text)} < 14000`);
     if (h.rules.cap) assert.ok(Buffer.byteLength(text) <= h.rules.cap, `${h.id}: ${Buffer.byteLength(text)} <= ${h.rules.cap}`);
+  }
+  const bareRules = withoutOpenMarks(readFileSync(join(REPO, 'pact', 'rules.md'), 'utf8'));
+  const br = render(harnesses, { rules: bareRules, agents: new Map(), commands: new Map() });
+  for (const h of harnesses) {
+    const text = rulesOf(br, h.id);
+    assert.ok(Buffer.byteLength(text) < 14000, `${h.id}: unconfigured ${Buffer.byteLength(text)} < 14000`);
   }
 });
 
