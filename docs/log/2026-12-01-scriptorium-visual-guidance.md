@@ -10,7 +10,7 @@ Added visual guidance, Everyday/Advanced navigation grouping, a dismissible orie
 
 ### Record
 
-- `PACT-143` ([`docs/spec/0021-scriptorium-visual-guidance.md`](../spec/0021-scriptorium-visual-guidance.md))
+- `PACT-143` ([`docs/spec/0021-scriptorium-visual-guidance.md`](../spec/0021-scriptorium-visual-guidance.md)), [PR #730](https://github.com/mephistopheles4/the-pact/pull/730) (stacked on PR #729 / `pact-142-multi-workflow-playbook`)
 - Plan (`PACT-143` issue ask)
 - Design round 1 (`f46cdf46`) & Design round 2, final (`01009b4e`; status `a4ea1e47`)
-- Test round 1 & stacked PR checks pending PR creation and CI verification
+- Test round 1 (`behaviour-lens`, `integrity-lens`) & Test round 2, final (`behaviour-lens`, `integrity-lens`; `edited(false)` Preview/Skills sync fix and strengthened `C1`–`C4` coverage)

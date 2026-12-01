@@ -2,7 +2,7 @@
 
 - **Issue:** PACT-143
 - **Tier:** Standard
-- **Status:** Ready for Build (Design Round 2 complete)
+- **Status:** Implemented (PR #730)
 
 <!-- toc -->
 
@@ -67,7 +67,7 @@ Restructure Scriptorium (`builder/scriptorium.html`) so users immediately see wh
 2. **Right-hand `#wf-panel` tabs (`Inspect`, `Preview`, `Skills`):**
    - `workflowEditor()` exposes `{ show, settings, partsEdited, collapse, reset, setTab, refreshBadges }`. `panel` mounts one persistent `.av-tabs[role="tablist"]` (`#wf-tab-inspect`, `#wf-tab-preview`, `#wf-tab-skills`) and three persistent `[role="tabpanel"]` containers (`wf-tabpanel-inspect`, `wf-tabpanel-preview`, `wf-tabpanel-skills`), while `renderPanel()` updates only tab attributes (`aria-selected`, `tabIndex`), panel `.hidden = (ui.tab !== id)`, and panel body children (`replaceChildren(...)`) — never replacing the tab buttons themselves, preserving keyboard `ArrowLeft`/`ArrowRight` focus and `aviation.behaviours` click bubbling.
    - `setTab(tab)` updates `ui.tab`, syncs tab attributes + `.hidden`, and refreshes that tab's body; a delegated `av-tab` listener keeps `ui.tab` synchronized when `aviation.behaviours` switches tabs natively.
-   - `select(sel)` switches `ui.tab = 'inspect'` whenever a canvas node/edge or table row is clicked; non-selection edits (`edited(false)`) preserve the current `ui.tab`.
+   - `select(sel)` switches `ui.tab = 'inspect'` whenever a canvas node/edge or table row is clicked; non-selection edits (`edited(false)`) preserve the current `ui.tab` and keep `paneInspect` untouched while refreshing `panePreview` and `paneSkills` so live canvas toggles update `Preview` and `Skills` immediately.
    - **`Skills` tab (`#wf-tab-skills`):**
      - When `inventoryKnown(PACT)` is `false` (`PACT.machine === null && !PACT.yours.skills.length && !PACT.yours.commands.length`), displays a clear banner noting local skill scan is not loaded (`Unscanned`) and explaining that `/pact:scriptorium` (`builder/build.mjs --builder <file>`) collects local skills into `yours`.
      - Lists skills/commands for the **active playbook first** (distinct entries grouped cleanly, with any remaining playbooks listed under labeled groups below), showing green `.av-state--normal` (`Installed`), amber `.av-state--caution` (`Missing`), or neutral `Unscanned` (`skillStatus(...) === 'unscanned'`, no amber false alarm), referencing stages, a `Select` jump button (switches `ui.playbookId` if in another playbook and selects the node), optional `pb.skillPacks` (`Optional skill packs`) when defined, and a one-line remediation note (`Install locally or via skill pack and rebuild with /pact:scriptorium, or switch the skill off`). Never uses `aria-label="skill on or off"` inside `#wf-tab-skills` so existing `builder-page.test.mjs:1292` assertions keep selecting canvas/inspector switches cleanly.

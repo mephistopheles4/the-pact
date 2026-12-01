@@ -2,7 +2,7 @@
 <html lang="en" data-aviation-theme="deck">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-4ABOcupx6L4k3WpJsslXyjBtaHVn4ddSzFure9pVV6I=' 'sha256-ExpwyrvwQ7ughY3OfJEFi/SkV/iS7Kj0C735Q3pd73w=' 'sha256-fzhgb9GQRD2wP2eJfo64DureS5KhTg9isJo4t+8IIzI='; style-src 'sha256-n+9q6gjsNPk8MHevVR2dD4NJkR7g+aN9eAz++ClFSlQ='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-4ABOcupx6L4k3WpJsslXyjBtaHVn4ddSzFure9pVV6I=' 'sha256-ExpwyrvwQ7ughY3OfJEFi/SkV/iS7Kj0C735Q3pd73w=' 'sha256-fTAqkqCu5zoierw4bOOd6IRnwWIIpdoabC58nEOa4nI='; style-src 'sha256-n+9q6gjsNPk8MHevVR2dD4NJkR7g+aN9eAz++ClFSlQ='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
 <script>try{if(localStorage.getItem('aviation-scheme')==='dark')document.documentElement.setAttribute('data-aviation-scheme','dark')}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Scriptorium</title>
@@ -8931,7 +8931,7 @@ function workflowEditor(host, state, changed, opts = {}) {
   panePreview.hidden = true;
   paneSkills.hidden = true;
   tabBar.addEventListener('av-tab', e => {
-    const id = e.target && e.target.id;
+    const id = e.target && (e.target.id || (e.target.getAttribute && e.target.getAttribute('id')));
     const next = id === 'wf-tab-preview' ? 'preview' : id === 'wf-tab-skills' ? 'skills' : id === 'wf-tab-inspect' ? 'inspect' : null;
     if (next && next !== ui.tab) setTab(next);
   });
@@ -9086,7 +9086,7 @@ function workflowEditor(host, state, changed, opts = {}) {
         const sw = el('button', { type: 'button', class: 'wf-sw', role: 'switch', 'aria-checked': String(n.o.on), 'aria-label': 'condition on or off' });
         sw.addEventListener('pointerdown', e => e.stopPropagation());
         sw.addEventListener('click', e => {
-          e.stopPropagation();
+          e.stopPropagation?.();
           n.o.on = !n.o.on;
           edited(false);
           toast(n.o.on ? 'Condition on.' : 'Condition off: its lenses are never offered.');
@@ -9095,9 +9095,9 @@ function workflowEditor(host, state, changed, opts = {}) {
         box = el('div', { class: 'wf-node wf-cond' }, el('div', { class: 'wf-row1' }, el('span', { class: 'wf-q' }, el('b', { text: 'offered' }), wordsOf(n.o)), sw), el('div', { class: 'wf-pair', text: pair ? pair.label : n.o.agents.length > 1 ? `offered together (${n.o.agents.length})` : '' }), port('top'), port('out'), dismiss(n, 'this condition'));
       } else if (n.kind === 'skill') {
         const sw = el('button', { type: 'button', class: 'wf-sw', role: 'switch', 'aria-checked': String(n.k.on), 'aria-label': 'skill on or off' });
-        sw.addEventListener('pointerdown', e => e.stopPropagation());
+        sw.addEventListener('pointerdown', e => e.stopPropagation?.());
         sw.addEventListener('click', e => {
-          e.stopPropagation();
+          e.stopPropagation?.();
           n.k.on = !n.k.on;
           edited(false);
         });
@@ -10244,7 +10244,7 @@ function workflowEditor(host, state, changed, opts = {}) {
     e.preventDefault();
   });
 
-  /** After an edit: redraw what shows it, and tell the page. `full` false keeps the panel, so a field keeps its focus. */
+  /** After an edit: redraw what shows it, and tell the page. `full` false keeps the inspect panel and Settings intact while syncing Preview and Skills. */
   function edited(full = true) {
     syncPlaybooks(state.parts);
     renderSim();
@@ -10253,6 +10253,9 @@ function workflowEditor(host, state, changed, opts = {}) {
     if (full) {
       renderLibrary();
       renderPanel();
+    } else {
+      panePreview.replaceChildren(...previewTab());
+      paneSkills.replaceChildren(...skillsTab());
     }
     record(!full);
     changed();
