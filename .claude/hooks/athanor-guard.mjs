@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-// The hook behind .claude/settings.json (#383, ADR 0104). Claude Code runs it
-// before every Bash and PowerShell call in this repo, with the call as JSON on
-// standard input. AGENTS.md makes athanor the default for local runs of the
+// The hook behind .claude/settings.json (#383, ADR 0104) and .agents/hooks.json
+// (PACT-146). Claude Code runs it before every Bash and PowerShell call, and
+// Antigravity runs it before run_command, manage_task send_input, and
+// send_command_input calls, with the call as JSON on standard input. AGENTS.md makes athanor the default for local runs of the
 // gate's tests (ADR 0099): `athanor run fast` while building, `athanor run` for
 // the full suite. The host runs `fast` and `full` only when athanor can't
 // run. Sessions still skipped that order and
@@ -80,14 +81,33 @@ function segmentsOf(command, bash) {
     } else if (c === '"') {
       started = true;
       i++;
-      while (i < n && command[i] !== '"') {
-        if ((command[i] === (bash ? '\\' : '`') || (bash && command[i] === '`')) && command[i + 1] === '"') {
-          current += '"';
-          i += 2;
-        } else current += command[i++];
+      while (i < n) {
+        if (bash) {
+          if (command[i] === '"') break;
+          if (command[i] === '\\' && (command[i + 1] === '"' || command[i + 1] === '\\')) {
+            current += command[i + 1];
+            i += 2;
+            continue;
+          }
+        } else {
+          if (command[i] === '`' && i + 1 < n) {
+            current += command[i + 1];
+            i += 2;
+            continue;
+          }
+          if (command[i] === '"') {
+            if (command[i + 1] === '"') {
+              current += '"';
+              i += 2;
+              continue;
+            }
+            break;
+          }
+        }
+        current += command[i++];
       }
       i++;
-    } else if ((c === '@' && (command[i + 1] === "'" || command[i + 1] === '"')) && /^[ \t]*\r?\n/.test(command.slice(i + 2))) {
+    } else if (!bash && !started && (c === '@' && (command[i + 1] === "'" || command[i + 1] === '"')) && /^[ \t]*\r?\n/.test(command.slice(i + 2))) {
       // A PowerShell here-string: its body runs to a line that opens with the
       // same quote and `@`.
       const close = command.indexOf(`\n${command[i + 1]}@`, i + 2);
@@ -246,17 +266,37 @@ function classify(tokens) {
   return args.some(t => t.startsWith(FLAG) && t.slice(FLAG.length).trim() !== '') ? 'named' : 'run';
 }
 
-// The seam. Returns { reason } to refuse the call, and null for everything
-// else. `athanorPresent` is called, and awaited, only after a segment of the
-// command is a guarded host run without a named fallback.
-export async function decide(input, { athanorPresent }) {
+const isPlainObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+
+function antigravityCommand(toolCall, platform) {
+  if (!isPlainObject(toolCall) || !isPlainObject(toolCall.args)) return null;
+  const { name, args } = toolCall;
+  if (name === 'run_command') return typeof args.CommandLine === 'string' ? [args.CommandLine, [platform !== 'win32']] : null;
+  if (name === 'manage_task') return args.Action === 'send_input' && typeof args.Input === 'string' ? [args.Input, [true, false]] : null;
+  if (name === 'send_command_input') return typeof args.Input === 'string' ? [args.Input, [true, false]] : null;
+  return null;
+}
+
+// The seam. Returns { format, reason } to refuse the call, and null for
+// everything else. `athanorPresent` is called, and awaited, only after a
+// segment of the command is a guarded host run without a named fallback.
+export async function decide(input, { athanorPresent, platform = process.platform } = {}) {
   try {
-    if (!input || typeof input !== 'object') return null;
-    if (input.tool_name !== 'Bash' && input.tool_name !== 'PowerShell') return null;
-    const command = input.tool_input?.command;
-    if (typeof command !== 'string') return null;
-    if (!segmentsOf(command, input.tool_name === 'Bash').some(s => classify(s) === 'run')) return null;
-    return (await athanorPresent()) ? { reason: REFUSAL } : null;
+    if (!isPlainObject(input)) return null;
+    let format = null;
+    let matched = false;
+    if ((input.tool_name === 'Bash' || input.tool_name === 'PowerShell') && typeof input.tool_input?.command === 'string') {
+      format = 'claude';
+      matched = segmentsOf(input.tool_input.command, input.tool_name === 'Bash').some(s => classify(s) === 'run');
+    } else {
+      const agy = antigravityCommand(input.toolCall, platform);
+      if (!agy) return null;
+      format = 'antigravity';
+      const [command, shells] = agy;
+      matched = shells.some(bash => segmentsOf(command, bash).some(s => classify(s) === 'run'));
+    }
+    if (!matched) return null;
+    return (await athanorPresent()) ? { format, reason: REFUSAL } : null;
   } catch {
     return null;
   }
@@ -332,11 +372,13 @@ export function probeAthanor({ env = process.env, platform = process.platform, l
   });
 }
 
-async function main() {
+export async function main() {
   try {
     const input = JSON.parse(readFileSync(0, 'utf8'));
     const refusal = await decide(input, { athanorPresent: () => probeAthanor() });
-    if (refusal) {
+    if (refusal?.format === 'antigravity') {
+      process.stdout.write(`${JSON.stringify({ decision: 'deny', reason: refusal.reason })}\n`);
+    } else if (refusal) {
       process.stdout.write(JSON.stringify({
         hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: refusal.reason },
       }));

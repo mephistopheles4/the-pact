@@ -1,6 +1,6 @@
 # Specs
 
-This folder holds the repo's specs in force, one file each: `<NNNN>-<slug>.md`. `NNNN` is four digits, the highest in the folder plus one, from `0001`; `slug` is lower-case letters, digits and hyphens. Whether a spec is in force is decided by the owner's rule, [the issue tracker doc](../agents/issue-tracker.md#linear) ("A spec counts only"), not by this file. Every file here is public, so a spec holds nothing a public record may not: no secret, personal detail, open security reason, weakness in others' software that is not yet public, or tracker id beyond a team key.
+This folder holds the repo's specs in force, one file each: `<NNNN>-<slug>.md`. `NNNN` is four digits, the highest in the folder plus one, from `0001`; `slug` is lower-case letters, digits and hyphens. Whether a spec is in force is decided by the owner's rule, [the issue tracker doc](../agents/issue-tracker.md#linear) ("A spec counts only"), not by this file. Every file here is public, so a spec holds nothing a public record may not: no secret, personal detail, open security reason, weakness in others' software that is not yet public, or tracker links or workspace/project IDs beyond a short `<KEY>-<n>` id.
 
 To add a spec: write the file, put its line at the top of "All specs" (and delete `None yet.` there if it is the first), and change nothing else. A line is one of:
 
@@ -13,6 +13,7 @@ None yet.
 
 ## All specs
 
+- [0017-athanor-guard-multi-harness](0017-athanor-guard-multi-harness.md) — repo-local `athanor-guard` wiring across `.agents/hooks.json` (Antigravity) and `.claude/settings.json` (Claude Code) sharing `.claude/hooks/athanor-guard.mjs`, with Codex `.codex/hooks.json` discovery documented
 - [0016-reader-lens-humanizer-and-stale-comments](0016-reader-lens-humanizer-and-stale-comments.md) — refine `reader-lens` (`tell 1`–`tell 12`) for `humanizer` AI prose tells and fast-staling AI comments with explicit **Keep** false-positive guards, backed by two `evals/` cases, ADR 0044 amendment, and gate test checks
 - [0015-pact-commands-help-and-live-visibility](0015-pact-commands-help-and-live-visibility.md) — prefixed pact commands (`/pact:<name>` in Claude Code, `pact-<name>` in skill harnesses), default-on orientation and comprehension commands (`help`, `decipher`, `trace`, `banish`, `chronicle`) with `make-it-so` opt-in, and a compact live status line rule keeping checkpoints non-blocking
 - [0014-easy-asks](0014-easy-asks.md) — a closed list of two easy asks in the rules file, adding an opt-in tool that sends and holds nothing to the config and a Scriptorium rebuild with the installed kit, taken as checkpoints no one holds, a lead in Auto mode included; the install's apply stays the owner's
