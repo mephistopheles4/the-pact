@@ -1,5 +1,6 @@
 ---
 description: The owner's "why does this exist?", meant to be typed by the owner.
+argument-hint: "[file-rule-or-decision]"
 disable-model-invocation: true
 ---
 

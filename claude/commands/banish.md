@@ -1,5 +1,6 @@
 ---
 description: The owner's "strip AI slop from this diff or draft", meant to be typed by the owner.
+argument-hint: "[file-or-diff]"
 disable-model-invocation: true
 ---
 

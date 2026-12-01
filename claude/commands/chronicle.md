@@ -1,5 +1,6 @@
 ---
 description: The owner's "catch me up on where this work stands", meant to be typed by the owner.
+argument-hint: "[scope]"
 disable-model-invocation: true
 ---
 

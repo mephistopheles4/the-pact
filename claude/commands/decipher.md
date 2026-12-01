@@ -1,5 +1,6 @@
 ---
 description: The owner's "explain that in plain language", meant to be typed by the owner.
+argument-hint: "[topic-or-diff]"
 disable-model-invocation: true
 ---
 
