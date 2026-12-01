@@ -1154,9 +1154,10 @@ export function checkKit(on, stagedRels) {
 }
 
 /**
- * The pact commands that install: those the configuration lists, and the
- * builder's command whenever its file is in the commit (#262), in
- * PACT_COMMANDS order. A project install installs none.
+ * The pact commands that install: `DEFAULT_COMMANDS` whenever staged and not
+ * listed in `off`, `KIT_COMMAND` whenever its file is in the commit (#262),
+ * and those `listed` in `commands`, in `PACT_COMMANDS` order. A project
+ * install installs none.
  */
 export function commandsOn(listed, stagedRels, off = []) {
   const staged = new Set(stagedRels);
@@ -1202,7 +1203,7 @@ export function checkSkillClash(commands, present) {
     const remedy = name === KIT_COMMAND
       ? ''
       : DEFAULT_COMMANDS.includes(name)
-        ? `, or add ${name} to commandsOff in ${CONFIG_REL}`
+        ? `, or add ${name} to commandsOff in ${CONFIG_REL} (and remove it from commands if listed)`
         : `, or take ${name} out of the commands list`;
     if (present(rel)) refuse('command-skill-clash', `${rel} exists in your home folder, and Claude Code would run that skill in place of the pact command /pact:${name}. Rename or move it${remedy}.`);
   }
@@ -1228,7 +1229,7 @@ export function checkNewPaths(repoFiles, record, live, commandDirs = []) {
       const m = /^pact\/([^/]+)\.md$/.exec(rel.slice(command.length + 1));
       const name = m?.[1];
       next = name && DEFAULT_COMMANDS.includes(name)
-        ? `Move it, or add ${name} to commandsOff in ${CONFIG_REL}.`
+        ? `Move it, or add ${name} to commandsOff in ${CONFIG_REL} (and remove it from commands if listed).`
         : 'Move it, or take its name out of the commands list.';
     }
     if (live(rel).exists) refuse('unlisted-live', `${formatPlain(rel)} already exists, and the install record does not list it, so the pact did not put it there. ${next}`);

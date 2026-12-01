@@ -149,7 +149,7 @@ how every session in every repo behaves. So:
   `node builder/default-config.mjs` to refresh `builder/default-config/`, the
   pact's default configuration; `--check` exits 1, and a gate test fails,
   while it is stale. A
-  person's own builder comes from the `/scriptorium` command
+  person's own builder comes from the `/pact:scriptorium` (`pact-scriptorium`) command
   ([`claude/commands/scriptorium.md`](../../claude/commands/scriptorium.md)),
   which every install puts in place with the builder kit under
   `~/.pact/builder/`. It reads their skills, commands, agents and

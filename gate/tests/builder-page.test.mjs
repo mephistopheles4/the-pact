@@ -1579,7 +1579,7 @@ test('a save reads the folder\'s config.json through keepFolderKeys: none there,
   assert.match((await keepFolderKeysIn(holding('{'), files)).refuse, /not valid JSON/);
 });
 
-// #203 S10, PACT-141 C8: the page writes coupled commands/commandsOff once edited (never scriptorium or default names in commands); left as is, keeps both from the folder.
+// #203 S10, #PACT-141 C8: the page writes coupled commands/commandsOff once edited (never scriptorium or default names in commands); left as is, keeps both from the folder.
 test('C8: commands and commandsOff are coupled under Leave as is and save cleanly without leaking legacy names', () => {
   assert.deepEqual(L.OPT_COMMANDS.map(c => c.name), PACT_COMMANDS.filter(n => n !== 'scriptorium'));
   const s = L.startState();
@@ -1594,6 +1594,14 @@ test('C8: commands and commandsOff are coupled under Leave as is and save cleanl
   s.commands = ['help', 'scriptorium', 'scry', 'finis', 'decipher', 'trace', 'banish', 'chronicle', 'make-it-so'];
   assert.deepEqual(config(s).commands, ['make-it-so']);
   assert.equal(Object.hasOwn(config(s), 'commandsOff'), false, 'all defaults on omits commandsOff');
+  const allPlusOpt = JSON.parse(L.keepFolderKeys(L.buildFiles(s), '{"schema":1,"commands":["scry"],"commandsOff":["banish"]}').files[0].text);
+  assert.deepEqual(allPlusOpt.commands, ['make-it-so'], 'coupled keepFolderKeys strips stale folder commands');
+  assert.equal(Object.hasOwn(allPlusOpt, 'commandsOff'), false, 'coupled keepFolderKeys drops stale folder commandsOff when all defaults are on');
+
+  s.commands = ['help', 'scry', 'finis', 'decipher', 'trace', 'banish', 'chronicle'];
+  const allDefaultsOnly = JSON.parse(L.keepFolderKeys(L.buildFiles(s), '{"schema":1,"commands":["scry","make-it-so"],"commandsOff":["banish"]}').files[0].text);
+  assert.deepEqual(allDefaultsOnly.commands, [], 'coupled keepFolderKeys drops unticked make-it-so and stale scry');
+  assert.equal(Object.hasOwn(allDefaultsOnly, 'commandsOff'), false, 'coupled keepFolderKeys drops stale commandsOff when all 7 defaults are enabled');
 
   s.commands = ['help', 'scry', 'decipher', 'trace', 'chronicle'];
   const edited = JSON.parse(L.keepFolderKeys(L.buildFiles(s), '{"schema":1,"commands":["scry","make-it-so"],"commandsOff":["help"]}').files[0].text);

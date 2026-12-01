@@ -90,6 +90,7 @@ function seamWith(t, tree, argv) {
   test('seam a commands argument: base passes after the rows', async t => assertPasses(await run(base(), t)));
 }
 
+// #PACT-141 C1
 test('C1: the pact command and default lists are frozen and equal in shared.mjs and install-core.mjs', () => {
   const wantDefaults = ['help', 'scriptorium', 'scry', 'finis', 'decipher', 'trace', 'banish', 'chronicle'];
   const wantAll = [...wantDefaults, 'make-it-so'];
@@ -141,7 +142,7 @@ function renderWith(t, config) {
   test('render commands key: base passes after the rows', async t => assertPasses(await run(base(), t)));
 }
 
-// C3: commandsOff validation (including scriptorium, make-it-so, overlap, non-echo) and project refusal.
+// #PACT-141 C3: commandsOff validation (including scriptorium, make-it-so, overlap, non-echo) and project refusal.
 {
   const base = () => ({ config: '{"schema": 1, "commandsOff": ["banish"]}' });
   const run = ({ config }, t) => {
@@ -159,18 +160,21 @@ function renderWith(t, config) {
     { id: 'make-it-so-forbidden', plant: () => ({ config: '{"schema": 1, "commandsOff": ["make-it-so"]}' }), fails: ['config-commands-off'], says: /make-it-so/, why: 'make-it-so is opt-in and already off by default' },
     { id: 'overlap', plant: () => ({ config: '{"schema": 1, "commands": ["banish"], "commandsOff": ["banish"]}' }), fails: ['config-commands-overlap'], why: 'a command cannot be in both commands and commandsOff' },
   ];
+  // #PACT-141 C3
   test('render commandsOff key: base passes', async t => assertPasses(await run(base(), t)));
   for (const r of rows) {
+    // #PACT-141 C3
     test(`render commandsOff key: ${r.id}`, async t => {
       const res = await run(r.plant(base()), t);
       assertFails(res, r.fails, r.says);
       assert.ok(!res.out.includes(SECRET), 'renderer failure lines never echo user config strings');
     });
   }
+  // #PACT-141 C3
   test('render commandsOff key: base passes after the rows', async t => assertPasses(await run(base(), t)));
 }
 
-// #280 C1, C3: COMMANDS and COMMANDS_OFF distinguish omitted (none) from empty ([]), right before TOOLS.
+// #280 C1, #PACT-141 C3: COMMANDS and COMMANDS_OFF distinguish omitted (none) from empty ([]), right before TOOLS.
 test('the renderer prints COMMANDS and COMMANDS_OFF straight before TOOLS in PACT_COMMANDS order', t => {
   const cmdLines = r => r.lines.filter(l => /^COMMANDS(?:_OFF)? /.test(l));
   assert.deepEqual(cmdLines(renderWith(t, null)), ['COMMANDS none', 'COMMANDS_OFF none']);
@@ -192,6 +196,7 @@ test('the commands list changes the digest, so a list changed after the dry run 
   assert.notEqual(rendered(a), rendered(b));
 });
 
+// #PACT-141 C3
 test('a project configuration may not hold commands or commandsOff', t => {
   for (const key of ['commands', 'commandsOff']) {
     const proj = tempDir(t, 'pact-project-');
@@ -208,6 +213,7 @@ test('a project configuration may not hold commands or commandsOff', t => {
 const SHIPPED = [...PACT_COMMANDS];
 const shipped = name => readFileSync(join(REPO, 'claude', 'commands', `${name}.md`), 'utf8').replace(/\r\n/g, '\n');
 
+// #PACT-141 C6
 test('C6: all shipped commands pass seam A, set disable-model-invocation and the guard, and drop stale bare names', t => {
   const root = stage(t, Object.fromEntries(SHIPPED.map(n => [`claude/commands/${n}.md`, shipped(n)])));
   const r = runSeamA(root, undefined, { commands: SHIPPED.join(',') });
@@ -233,10 +239,14 @@ test('C6: all shipped commands pass seam A, set disable-model-invocation and the
   assert.match(banish, /auth|crypto|input validation|boundary/i);
   assert.match(banish, /revert|restore|fail/i);
   const scriptorium = shipped('scriptorium');
+  const step2Start = scriptorium.indexOf('2. **List my material**');
+  const step2End = scriptorium.indexOf('3. **Carry my edited parts.**');
+  assert.ok(step2Start >= 0 && step2End > step2Start, 'scriptorium has step 2');
+  const step2 = scriptorium.slice(step2Start, step2End);
   for (const c of SHIPPED) {
-    assert.ok(scriptorium.includes(c), `scriptorium step 2 excludes ${c}`);
+    assert.ok(step2.includes(c), `scriptorium step 2 excludes ${c}`);
   }
-  assert.ok(scriptorium.includes('pact-') && scriptorium.includes('pact/') && scriptorium.includes('pact:'));
+  assert.ok(step2.includes('pact-') && step2.includes('pact/') && step2.includes('pact:'));
   assert.ok(scriptorium.includes('/pact:help') && scriptorium.includes('pact-help'));
 });
 

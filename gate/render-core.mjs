@@ -111,7 +111,8 @@
 //                                          RETIRED-NAME block <mark> <agent>   (after the EDIT lines: one per
 //                                          edited part whose block names a retired agent, #302; the project
 //                                          mode prints RETIRED-NAME qualities <agent>)
-//   COMMANDS none, or the commands the configuration turns on, comma-joined, in PACT_COMMANDS order
+//   COMMANDS none, empty, or the configuration's commands list, comma-joined, in PACT_COMMANDS order
+//   COMMANDS_OFF none, empty, or the configuration's commandsOff list, comma-joined, in PACT_COMMANDS order
 //   TOOLS none, or the tools the configuration turns on, comma-joined, in PACT_TOOLS order
 //   DECISION-MODEL <clef-flash|clef-full|jev>   (only when the configuration names one)
 //   SKILL <repo> <commit> <path>   (one per skill path, in list order; none with no configuration)

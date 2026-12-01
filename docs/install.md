@@ -1,7 +1,7 @@
 # Install the pact
 
 This how-to installs the pact: its own files into its home folder, `~/.pact`,
-and the rules file, agents and `/scriptorium` command into Claude Code's folder,
+and the rules file, agents and default `/pact:<name>` commands into Claude Code's folder,
 `~/.claude`, with its settings merged into yours. It takes about five minutes.
 
 Read the README's [Who it's for](../README.md#who-its-for) first. The rules
@@ -104,8 +104,8 @@ Claude Code's `settings.json` when `agent-identity` is on.
 ### Skill links and copies
 
 Codex and Antigravity get each command that is on as a skill. The pact keeps the
-skill in `~/.pact/skills/<name>`. In Codex's skills folder
-(`~/.agents/skills`) `<name>` is a link to it: a directory junction on
+skill in `~/.pact/skills/pact-<name>`. In Codex's skills folder
+(`~/.agents/skills`) `pact-<name>` is a link to it: a directory junction on
 Windows, a symlink elsewhere. Into Antigravity's
 (`~/.gemini/config/skills`) the apply copies the folder's files, since
 Antigravity lists no linked folder. The dry run lists each link it makes or
@@ -549,7 +549,7 @@ It installs these files in your home folder:
   `settings.json`, and `~/.pact/guard/` identity rules and launchers across
   active harnesses, only while the `agent-identity` setting is on
   ([agent-identity](agent-identity.md));
-- `.pact/builder/`, the builder kit `/scriptorium` runs: the builder
+- `.pact/builder/`, the builder kit `/pact:scriptorium` (`pact-scriptorium`) runs: the builder
   (`builder/build.mjs` and its parts module), the shipped page and presets,
   the pact's agents, the renderer it checks parts with, the brand mark, the
   example builder file, the pact's default configuration
@@ -569,7 +569,7 @@ It installs these files in your home folder:
   prune.
 
 To keep presets of your own, create `~/.pact/presets/` yourself and
-put builder files in it; `/scriptorium`'s page lists them under "Your
+put builder files in it; `/pact:scriptorium`'s page lists them under "Your
 presets". The install never writes, lists or deletes that folder.
 
 **How it writes `settings.json`.** It writes the merged file to a new file in
@@ -672,7 +672,7 @@ turns it off), and `usage-pause-session`, the 5-hour session line, unset
 by default. The builder's Settings dialog holds both. `auto-compact-window` has a section of its own. `checkpoint-stops` is retired: no checkpoint waits, and a configuration or project file that still sets it gets a dry-run WARN and the key is ignored. The canvas edits the workflow, Settings
 the tiers and sensitive work, and the Agents dialog the lens roster, the
 qualities and the cost limits; `examples/pact-config/config-parts.json` edits `tiers`, `sensitive`, `workflow`, `lenses` and `qualities`, with the
-session line set. For a builder of your own, type `/scriptorium` in any
+session line set. For a builder of your own, type `/pact:scriptorium` (`pact-scriptorium`) in any
 session.
 
 ## Install from a release
@@ -921,11 +921,16 @@ refuses. What an old enough pact refuses:
   existed refuses an `agents` key at all, and the first to take one refuses a
   setting for any lens but `integrity-lens`;
 - the keys `skills` (in a configuration or a builder file), `tools`, `commands`,
-  and `commandsOff`. An older install deletes what its own payload lacks: the poster
-  and the commands the record lists, and `commands/pact/scriptorium.md` and the
-  builder kit; an older pact refuses `commandsOff` and refuses newly added default
-  commands if named in `commands`. At a commit from before the builder kit, a
-  configuration that lists `scriptorium` in `commands` refuses;
+  and `commandsOff`. An older install deletes what its own payload lacks: the poster,
+  flat commands the record lists, and the builder kit; however, a pre-namespaced
+  installer only matches flat `.claude/commands/<name>.md` entries and skips
+  `.claude/commands/pact/*.md` (including `commands/pact/scriptorium.md`), leaving
+  `~/.claude/commands/pact/` on disk. An older pact also refuses `commandsOff` and
+  refuses newly added default commands if named in `commands`: remove `commandsOff`
+  (and any newly added command names in `commands`) from `~/.pact/config.json` before
+  rolling back, and delete `~/.claude/commands/pact/` manually afterwards. At a
+  commit from before the builder kit, a configuration that lists `scriptorium` in
+  `commands` refuses;
 - in a project's configuration, the `costLimits` key (`project-key`) and the
   `enough` and `enoughCosts` fields (`project-qualities`); in a builder file,
   the `costLimits` key and an Enough on a quality row;

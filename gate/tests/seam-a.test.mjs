@@ -138,7 +138,7 @@ test('a rendered agent beside its source passes: the two share a name by design'
 
 test('bad case: a rendered file of no known kind, a rendered command or skill that is not the pact\'s, and a rendered agent whose frontmatter fails', t => {
   // rendered/skills/ is the skills render, never a harness; a harness id is lower case.
-  for (const rel of ['rendered/claude/notes.md', 'rendered/claude/agents/sub/probe.md', 'rendered/claude/commands/rm.md', 'rendered/claude/commands/other/finis.md', 'rendered/claude/commands/pact/a/b.md', 'rendered/skills/rm/SKILL.md', 'rendered/skills/pact-rm/SKILL.md', 'rendered/skills/pact-finis/run.sh', 'rendered/skills/rules.md', 'rendered/Mine/rules.md']) expectFail(t, { [rel]: 'x\n' }, 'unclassified');
+  for (const rel of ['rendered/claude/notes.md', 'rendered/claude/agents/sub/probe.md', 'rendered/claude/commands/rm.md', 'rendered/claude/commands/x.md', 'rendered/claude/commands/other/finis.md', 'rendered/claude/commands/pact/a/b.md', 'rendered/skills/rm/SKILL.md', 'rendered/skills/pact-rm/SKILL.md', 'rendered/skills/pact-finis/run.sh', 'rendered/skills/pact-finis/x', 'rendered/skills/rules.md', 'rendered/Mine/rules.md']) expectFail(t, { [rel]: 'x\n' }, 'unclassified');
   expectFail(t, { 'rendered/claude/agents/a b.md': 'x\n' }, 'path');
   expectFail(t, { 'rendered/claude/commands/pact/rm.md': 'x\n' }, 'command-file-name');
   expectFail(t, { 'rendered/claude/agents/probe.md': plainAgent('other') }, 'name-stem');

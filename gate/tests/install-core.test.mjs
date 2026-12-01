@@ -843,12 +843,12 @@ test('the copy set with commands: a listed command pairs under commands/pact/, a
   assert.deepEqual(copySet(['claude/commands/finis.md']), [], 'no list installs no command');
 });
 
-// C5: negative path-boundary checks across resolveDestinations, expectedCopySet, and inTargets.
+// #PACT-141 C5: negative path-boundary checks across resolveDestinations, expectedCopySet, and inTargets.
 test('C5: resolveDestinations, expectedCopySet, and inTargets refuse bad command or skill subpaths', () => {
-  const staged = ['rendered/claude/commands/other/finis.md', 'rendered/claude/commands/pact/a/b.md', 'rendered/skills/pact-../SKILL.md'];
+  const staged = ['rendered/claude/commands/other/finis.md', 'rendered/claude/commands/pact/a/b.md', 'rendered/claude/commands/pact/../x.md', 'rendered/skills/pact-../SKILL.md', 'rendered/skills/pact-../x'];
   const e = core.expectedCopySet(staged, ['finis'], [], false, [CLAUDE]);
   assert.deepEqual(e, staged.map(s => [s, null]), 'bad rendered subpaths pair with null');
-  for (const badDest of ['@claude/commands/finis.md', '@claude/commands/other/finis.md', '@claude/commands/pact/a/b.md', '@claude/commands/pact/..']) {
+  for (const badDest of ['@claude/commands/finis.md', '@claude/commands/other/finis.md', '@claude/commands/pact/a/b.md', '@claude/commands/pact/..', '@claude/commands/pact/../x.md']) {
     assert.throws(() => core.resolveDestinations([['x', { dest: badDest, sha256: H('1') }]], [CLAUDE]), er => er.rule === 'dest-skip', badDest);
   }
   const targets = [{ id: 'claude', rules: '.claude/CLAUDE.md', agents: '.claude/agents', commands: '.claude/commands' }];
@@ -856,6 +856,7 @@ test('C5: resolveDestinations, expectedCopySet, and inTargets refuse bad command
   assert.equal(core.inTargets('.claude/commands/finis.md', 'claude', targets), true, 'legacy flat commands remain cleanable');
   assert.equal(core.inTargets('.claude/commands/other/finis.md', 'claude', targets), false);
   assert.equal(core.inTargets('.claude/commands/pact/a/b.md', 'claude', targets), false);
+  assert.equal(core.inTargets('.claude/commands/pact/../x.md', 'claude', targets), false);
 });
 
 // #203 S6, S8; #262: the builder kit pairs under .pact/builder/ only with /scriptorium on; the rules source goes only there, and a builder file the kit doesn't list pairs with null.
@@ -883,7 +884,7 @@ test('the builder kit: with scriptorium on, a kit file the commit lacks refuses;
   assert.doesNotThrow(() => core.checkKit(['finis'], []));
 });
 
-// PACT-141: default commands install when staged unless disabled via commandsOff; listed opt-ins install too; scriptorium ignores off.
+// #PACT-141 C2, C3: default commands install unless in commandsOff; commandsUpgradeNote handles empty commands and commandsOff suppression.
 test('the commands on: defaults install unless in commandsOff, listed ones install, and scriptorium stays on', () => {
   const staged = ['claude/commands/help.md', 'claude/commands/scriptorium.md', 'claude/commands/finis.md', 'claude/commands/make-it-so.md'];
   assert.deepEqual(core.commandsOn([], staged), ['help', 'scriptorium', 'finis']);
@@ -891,6 +892,14 @@ test('the commands on: defaults install unless in commandsOff, listed ones insta
   assert.deepEqual(core.commandsOn(['make-it-so'], staged, ['finis']), ['help', 'scriptorium', 'make-it-so']);
   assert.deepEqual(core.commandsOn([], ['claude/commands/scriptorium.md'], ['scriptorium']), ['scriptorium']);
   assert.deepEqual(core.commandsOn(['make-it-so'], ['claude/commands/scriptorium.md']), ['scriptorium', 'make-it-so']);
+
+  const parseRender = text => core.parseRenderLines(text.split('\n'), { project: false, hash: sha256 });
+  const emptyRender = parseRender(renderBase().in.replace('COMMANDS finis', 'COMMANDS empty'));
+  assert.match(core.commandsUpgradeNote(emptyRender, ['help', 'scriptorium', 'finis']), /^  NOTE: default pact commands now install automatically \(\/pact:help, \/pact:finis\); add any you do not want to "commandsOff" in \.pact\/config\.json\.$/);
+  assert.equal(core.commandsUpgradeNote(parseRender(noneBase().in), ['help', 'scriptorium', 'finis']), null);
+  assert.equal(core.commandsUpgradeNote(parseRender(renderBase().in.replace('COMMANDS finis', 'COMMANDS none')), ['help', 'scriptorium', 'finis']), null);
+  assert.equal(core.commandsUpgradeNote(parseRender(renderBase().in.replace('COMMANDS finis', 'COMMANDS empty').replace('COMMANDS_OFF none', 'COMMANDS_OFF empty')), ['help', 'scriptorium', 'finis']), null);
+  assert.equal(core.commandsUpgradeNote(parseRender(renderBase().in.replace('COMMANDS finis', 'COMMANDS empty').replace('COMMANDS_OFF none', 'COMMANDS_OFF finis')), ['help', 'scriptorium']), null);
 });
 
 // #261 C3
@@ -1069,6 +1078,7 @@ test('new command paths: agents keep their first-install behaviour, and a path n
   assert.doesNotThrow(() => core.checkNewPaths(new Map([['.claude/commands/pact/finis.md', H('1')]]), null, () => ({ exists: false }), COMMAND_DIRS));
 });
 
+// #PACT-141 C2, C3
 test('the commands block lists every pact command, on or off, says which this commit lacks, and warns only for opt-in commands', () => {
   const staged = ['claude/CLAUDE.md', 'claude/commands/help.md', 'claude/commands/finis.md', 'claude/commands/make-it-so.md'];
   const b = core.commandsBlock(['help', 'finis', 'make-it-so'], staged, ['make-it-so'], ['scry']);

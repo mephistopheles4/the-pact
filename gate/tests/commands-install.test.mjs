@@ -48,14 +48,24 @@ function refusedUnchanged(repo, h, says) {
 
 // ------------------------------------------------------------ the happy path (C2, C3)
 
+// #PACT-141 C2, C3
 test('C2/C3: default commands install under commands/pact/, make-it-so is opt-in, commandsOff deletes a default, and legacy config gets an upgrade NOTE', t => {
   const repo = repoWithFinis(t);
   const defaults = ['banish', 'chronicle', 'decipher', 'finis', 'help', 'scriptorium', 'scry', 'trace'];
 
-  // Fresh install with no commands key: installs all 8 defaults, omits make-it-so.
+  // Fresh install with no commands key: installs all 8 defaults, omits make-it-so, and emits no upgrade NOTE.
   const hDefault = home(t);
-  passed(applyBound(repo, hDefault));
+  const dryDefault = install(repo, hDefault);
+  passed(dryDefault);
+  assert.doesNotMatch(dryDefault.stdout, /NOTE: default pact commands now install automatically/, dryDefault.out);
+  passed(applyBound(repo, hDefault, { fresh: true }));
   assert.deepEqual(readdirSync(join(hDefault, '.claude', 'commands', 'pact')).sort(), defaults.map(n => `${n}.md`), 'all 8 default commands, no make-it-so');
+
+  // Empty commands array with no commandsOff emits the upgrade NOTE.
+  const hEmpty = homeWith(t, []);
+  const dryEmpty = install(repo, hEmpty);
+  passed(dryEmpty);
+  assert.match(dryEmpty.stdout, /^ {2}NOTE: default pact commands now install automatically \([^)]*\); add any you do not want to "commandsOff" in \.pact\/config\.json\.\r?$/m, dryEmpty.out);
 
   // Opt in make-it-so beside defaults: WARN line + file under .claude/commands/pact/make-it-so.md.
   const h = homeWith(t, ['make-it-so']);
@@ -80,11 +90,13 @@ test('C2/C3: default commands install under commands/pact/, make-it-so is opt-in
   assert.match(dry2.stdout, /^Delete: 2\r?\n(?: {2}\.claude\/commands\/pact\/(?:finis|make-it-so)\.md\r?\n){2}/m, dry2.out);
   assert.equal(total(dry2, 'Delete'), 2, dry2.out);
   assert.match(dry2.stdout, /^ {2}\/pact:finis: off \(disabled in commandsOff\)\r?$/m, dry2.out);
+  assert.doesNotMatch(dry2.stdout, /NOTE: default pact commands now install automatically/, dry2.out);
   passed(install(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(dry2)] }));
   assert.ok(!existsSync(join(h, '.claude', 'commands', 'pact', 'finis.md')), 'the disabled default command is deleted');
   assert.ok(!existsSync(join(h, '.claude', 'commands', 'pact', 'make-it-so.md')), 'the dropped opt-in command is deleted');
 });
 
+// #PACT-141 C3, C4
 test('C3/C4: legacy config ["scry", "finis"] upgrades flat recorded commands/skills to pact: namespace and deletes old flat paths', t => {
   const repo = repoWithFinis(t);
   const h = homeWith(t, ['scry', 'finis']);
@@ -128,6 +140,12 @@ test('C3/C4: legacy config ["scry", "finis"] upgrades flat recorded commands/ski
   assert.ok(existsSync(join(h, '.gemini', 'config', 'skills', 'pact-scry', 'SKILL.md')), 'Antigravity copy installed');
   const backups = readdirSync(join(h, '.pact', 'backups')).filter(b => existsSync(join(h, '.pact', 'backups', b, 'manifest.json')));
   assert.ok(backups.length >= 1, 'backup created for deleted flat files');
+  const backupDir = join(h, '.pact', 'backups', backups.sort().at(-1));
+  const manifest = JSON.parse(readFileSync(join(backupDir, 'manifest.json'), 'utf8'));
+  for (const [rel, text] of seedFiles) {
+    assert.ok(manifest.entries.some(e => e.path === rel && e.was === 'file'), `backup manifest lists ${rel}`);
+    assert.equal(readFileSync(join(backupDir, ...rel.split('/')), 'utf8'), text, `backed-up bytes match ${rel}`);
+  }
 });
 
 // ------------------------------------------------------------ refusals against the live home folder (S8)
@@ -138,7 +156,7 @@ test('bad case: a live file at a command path the record does not list refuses, 
   mkdirSync(join(h, '.claude', 'commands', 'pact'), { recursive: true });
   writeFileSync(join(h, '.claude', 'commands', 'pact', 'finis.md'), 'my own finis\n');
   const dry = install(repo, h);
-  refused(dry, /^REFUSED: \.claude\/commands\/pact\/finis\.md already exists, and the install record does not list it, so the pact did not put it there\. Move it, or add finis to commandsOff in \.pact\/config\.json\./m);
+  refused(dry, /^REFUSED: \.claude\/commands\/pact\/finis\.md already exists, and the install record does not list it, so the pact did not put it there\. Move it, or add finis to commandsOff in \.pact\/config\.json \(and remove it from commands if listed\)\./m);
   refusedUnchanged(repo, h, /^REFUSED: \.claude\/commands\/pact\/finis\.md already exists/m);
   assert.equal(readFileSync(join(h, '.claude', 'commands', 'pact', 'finis.md'), 'utf8'), 'my own finis\n');
 });
@@ -149,7 +167,7 @@ test('bad case: a same-named skill folder refuses, in the dry run and on --apply
   mkdirSync(join(h, '.claude', 'skills', 'pact-finis'), { recursive: true });
   writeFileSync(join(h, '.claude', 'skills', 'pact-finis', 'SKILL.md'), 'mine\n');
   const dry = install(repo, h);
-  refused(dry, /^REFUSED: \.claude\/skills\/pact-finis exists in your home folder, and Claude Code would run that skill in place of the pact command \/pact:finis\./m);
+  refused(dry, /^REFUSED: \.claude\/skills\/pact-finis exists in your home folder, and Claude Code would run that skill in place of the pact command \/pact:finis\. Rename or move it, or add finis to commandsOff in \.pact\/config\.json \(and remove it from commands if listed\)\./m);
   assert.ok(!dry.stdout.split('\n').find(l => l.startsWith('REFUSED: ')).includes(h), 'the refusal names no full path');
   refusedUnchanged(repo, h, /^REFUSED: \.claude\/skills\/pact-finis exists/m);
 });
@@ -221,6 +239,7 @@ test('bad case: a render with no COMMANDS line refuses', t => {
   refusedUnchanged(repo, homeWith(t, ['finis']), /^REFUSED: the renderer did not report which pact commands are on\./m);
 });
 
+// #PACT-141 C3, render-commands-off-missing
 test('bad case: a render with no COMMANDS_OFF line refuses', t => {
   const repo = repoWithFinis(t, root => wrapCheck(root, 'render-core', { after: "r.lines = r.lines.filter(l => !l.startsWith('COMMANDS_OFF '));" }));
   refusedUnchanged(repo, homeWith(t, ['finis']), /^REFUSED: the renderer did not report which default pact commands are off\./m);

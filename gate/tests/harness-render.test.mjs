@@ -226,9 +226,10 @@ test('C7, C9: the one shared skill folder counts a capability only when every ha
   assert.match(mixed, /\nNothing is outstanding; close this session\.\n$/);
 });
 
+// #PACT-141 C7
 test('C7: rendered rules across Claude, Codex, and Antigravity include Show your place. before Keep the record within harness caps', t => {
   const out = tempDir(t, 'pact-c7-out-');
-  const made = runCore('render', [join(REPO, 'claude', 'CLAUDE.md'), out, tempDir(t, 'pact-c7-home-')]);
+  const made = runCore('render', [join(REPO, 'claude', 'CLAUDE.md'), out, tempDir(t, 'pact-c7-home-'), join(REPO, 'builder', 'default-config')]);
   assertPasses(moduleResult(made.code, made.stdout, made.stderr));
   const configured = readFileSync(join(out, 'CLAUDE.md'), 'utf8');
   const harnesses = ['claude', 'codex', 'antigravity'].map(known);

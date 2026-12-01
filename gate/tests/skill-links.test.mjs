@@ -218,7 +218,7 @@ test('C19: a harness that does not discover a linked skill gets copies, beside a
   assert.deepEqual([kind(h, `${SKILLS}/pact-finis`), kind(h, `${AG}/pact-finis`)], ['link', 'folder']);
   assert.equal(read(h, `${AG}/pact-finis/SKILL.md`), read(h, '.pact/skills/pact-finis/SKILL.md'));
   assert.ok(record(h).files.some(f => f.path === `${AG}/pact-finis/SKILL.md` && f.harness === 'antigravity'));
-  assert.ok(links(h).filter(l => l[0] === 'codex').length === 8);
+  assert.deepEqual(links(h).map(l => l[0]), Array(8).fill('codex'));
   const again = install(repo, h);
   passed(again);
   assert.match(again.stdout, /^Nothing to do\.\r?$/m, again.out);
