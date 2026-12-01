@@ -33,11 +33,17 @@ const out = t => join(tempDir(t, 'pact-evals-'), 'out');
 const gen = args => spawnSync(process.execPath, [GEN, ...args], { env: childEnv(), encoding: 'utf8' });
 const withText = (o, c) => evalRead(readFileSync(join(o, 'evals', `${c}-with`, 'prompt.md'), 'utf8'));
 
-// #405 C1
+// #405 C1, #PACT-144 C4
 test('C1: two copies per case, the without copy and the graders byte for byte', t => {
   const o = out(t);
   generate({ out: o, rulesText: 'rules text\n' });
-  assert.equal(CASES.length, 22);
+  assert.equal(CASES.length, 24);
+  for (const name of ['lens-reader-prose', 'lens-reader-comments']) {
+    assert.ok(CASES.includes(name), name);
+    assert.equal(readFileSync(join(CASES_DIR, name, 'with.txt'), 'utf8').trim(), 'claude/agents/reader-lens.md', name);
+    assert.equal(evalRead(readFileSync(join(CASES_DIR, name, 'prompt.md'), 'utf8')).keys.max_turns, '4', name);
+    assert.ok(readFileSync(join(CASES_DIR, name, 'graders', 'criteria.md'), 'utf8').trim().length > 0, name);
+  }
   const manifest = JSON.parse(readFileSync(join(o, '.claude-plugin', 'plugin.json'), 'utf8'));
   assert.equal(manifest.name, 'pact-evals');
   assert.equal(manifest.version, '0.0.0');
@@ -45,8 +51,10 @@ test('C1: two copies per case, the without copy and the graders byte for byte', 
   for (const c of CASES) {
     const src = join(CASES_DIR, c);
     assert.ok(readFileSync(join(o, 'evals', `${c}-without`, 'prompt.md')).equals(readFileSync(join(src, 'prompt.md'))), c);
+    const graders = readdirSync(join(src, 'graders'));
+    assert.ok(graders.length > 0, `${c} has at least one grader`);
     for (const arm of ['with', 'without']) {
-      for (const g of readdirSync(join(src, 'graders'))) {
+      for (const g of graders) {
         assert.ok(readFileSync(join(o, 'evals', `${c}-${arm}`, 'graders', g)).equals(readFileSync(join(src, 'graders', g))), `${c}-${arm} ${g}`);
       }
     }
