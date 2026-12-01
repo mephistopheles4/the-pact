@@ -332,3 +332,35 @@ test("review.md's coverage hint item names the tool, the scratch folder and the 
   }
   assert.ok(section('The threat model').replace(/\s+/g, ' ').includes('Never ask it over a network or in a cloud session'), "step 2's network sentence is gone");
 });
+
+// #PACT-148 C2: offer-only stage reopens, refined never auto, generic narrow step-2 reference, and non-escalating lenses.
+test('the review procedure and lens prompts enforce offer-only stage reopens, refined never auto, and non-escalating lenses', () => {
+  const raw = readFileSync(join(REPO, 'pact', 'review.md'), 'utf8').replace(/\r\n/g, '\n');
+  const section = name => (raw.split(`\n## ${name}\n`)[1] ?? '').split('\n## ')[0].replace(/\s+/g, ' ');
+  const reviewText = raw.replace(/\s+/g, ' ');
+  assert.doesNotMatch(reviewText, /and every `security\?` row/);
+  assert.doesNotMatch(reviewText, /A high security finding reopens the stage/);
+  assert.match(section('Handling the reports'), /high security finding is an offer to me to reopen the stage: do not start a reopened round or run the security pair on your own/);
+  assert.match(section('Handling the reports'), /step-5 `security\?` or Owner's-call row/);
+  const tm = section('The threat model');
+  assert.match(tm, /it touches the rules file's sensitive-work list, read narrowly as written there\./);
+  assert.doesNotMatch(tm, /authentication and authorization|as defined there|\bauth\b|\bcrypto\b|data migrations/);
+  assert.match(tm, /clears its `security\?` mark as non-security without counting it in `N`/);
+  for (const heading of ['Handling the reports', 'Lens dispositions']) {
+    const s = section(heading);
+    assert.match(s, /A `high` security or `high` `security\?` finding, any step-5 trigger, any `medium` \(or ungraded\) confirmed security or unresolved `security\?` finding, and any security finding whose pick leaves its path open (?:comes to me and )?is never `auto`\./, heading);
+    assert.match(s, /a `low` unresolved `security\?` row with no step-5 trigger and no open path, and a `security\?` finding cleared as non-security under Threat Model steps 2–4 may settle without `Owner's call` and mark `auto`\./, heading);
+  }
+
+  const rulesText = readFileSync(join(REPO, 'pact', 'rules.md'), 'utf8').replace(/\s+/g, ' ');
+  assert.match(rulesText, /a high security finding is an offer to me to reopen the stage \|/);
+
+  for (const [name, expected] of [
+    ['executability-lens.md', /`executability-lens` does not raise the sensitive route itself.*read narrowly as written there.*never `high`, blocking, or `security\?` for a label match alone/],
+    ['unstated-lens.md', /Do not raise the sensitive route yourself;.*read narrowly as written there.*at most note it as `low` \(never `high` or `security\?` for a label match alone\)/],
+    ['behaviour-lens.md', /For work on the sensitive route or touching an external boundary in the threat model, probe abuse cases and trust-boundary bypasses\./],
+  ]) {
+    const agent = readFileSync(join(REPO, 'pact', 'agents', name), 'utf8').replace(/\s+/g, ' ');
+    assert.match(agent, expected, name);
+  }
+});

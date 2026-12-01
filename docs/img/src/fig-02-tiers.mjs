@@ -11,15 +11,15 @@ const ROWS = [
   ['Thorough', ['Too big for one session, or risky;', 'cut into tickets, each its own', 'session'], ['planning', 'model, high'], ['executor', 'model, medium']],
 ];
 const FLOOR = [
-  'By default, sensitive work is auth, crypto, input validation and data',
-  'migrations. The sensitive route: thorough, planned and built',
+  'By default, sensitive work is auth, crypto and data migrations',
+  '(narrowly read). The sensitive route: thorough, planned and built',
   'on the planning model at high, with the security pair on the spec',
   'and the diff.',
 ];
 const ROUTE = [
   'The agent recommends the route, with its why, in its tier proposal,',
   "and I take it or not. If I don't, the security pair is offered once",
-  "more at Test on a list match, and a flag I haven't answered stays",
+  "more at Test on a list match, and an offer I haven't answered stays",
   'open in the result.',
 ];
 const MODELS = [

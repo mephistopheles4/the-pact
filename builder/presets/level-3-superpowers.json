@@ -346,7 +346,7 @@
       "cost": "Review rounds",
       "counted": "Review rounds at one stage, a spec or Test, follow-ups and closing reads included; a ticket cut from an approved spec gets no spec round of its own",
       "limit": "2, the second declared final",
-      "atLimit": "A new low is noted in the review's record or filed; a new medium becomes a trade-off for me; a high security finding reopens the stage"
+      "atLimit": "A new low is noted in the review's record or filed; a new medium becomes a trade-off for me; a high security finding is an offer to me to reopen the stage"
     }
   ]
 }

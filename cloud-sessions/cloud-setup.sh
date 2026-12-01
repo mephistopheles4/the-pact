@@ -624,17 +624,18 @@ offer I can take or leave in a second. Then carry on with what I chose.
 Here the planning model is `opus`, the executor model `sonnet` and the light model `haiku`.
 
 Sensitive work gets more checking when I choose it. By default, sensitive
-work is auth, crypto, input validation and data migrations: thorough, planned
-and built on the planning model at high, with the security pair,
-`adversarial-lens` and `data-lens`, on the spec and the diff. That is the
-sensitive route. When the work matches that list, or you think it sensitive
-otherwise, say why in one line in your tier proposal and recommend the route;
-I take it or not. If I didn't take the route, offer the security pair once
-more at Test when the change matches the list. Beyond that one offer,
-sensitivity doesn't stop the run. A flag or an offer I haven't answered stays
-open, in one line, in every hand-off and in the result. If you find it later,
-say so in one line at the next hand-off or result, and keep saying it until I
-answer.
+work is auth, crypto and data migrations: thorough, planned and built on the
+planning model at high, with the security pair, `adversarial-lens` and
+`data-lens`, on the spec and the diff. That is the sensitive route. Read each
+label on that list narrowly and literally — direct work on that surface, not
+tangential local logic. Only when the work matches a label on that list, say
+which label it matches and why in one line in your tier proposal and
+recommend the route; I take it or not. If I didn't take the route, offer the
+security pair once more at Test when the change matches the list. Beyond that
+one offer, sensitivity doesn't stop the run. An offer I haven't answered
+stays open, in one line, in every hand-off and in the result. If you find a
+list match later, say so in one line at the next hand-off or result, and keep
+saying it until I answer.
 
 Your effort is the one set at the start: take it as given, never judge it
 or stop the work over it.
@@ -736,7 +737,7 @@ trade-off.
 | Hardening | Guards for paths off the sensitive-work list that the project's threat model, if any, doesn't place in scope | 0 | Reported as a note; never built unasked |
 | Follow-up issues | Issues filed from one review, each naming its trigger: an event or step that must not happen before it lands; one with no trigger counts as past the limit | 2 | The rest listed as notes in the review's record; I pick which to file |
 | Lens pairs | Lens pairs run in one review round; a lens offered alone counts as a pair | 2 | The next pair becomes a trade-off for me: which pair it would replace, and what it would check |
-| Review rounds | Review rounds at one stage, a spec or Test, follow-ups and closing reads included; a ticket cut from an approved spec gets no spec round of its own | 2, the second declared final | A new low is noted in the review's record or filed; a new medium becomes a trade-off for me; a high security finding reopens the stage |
+| Review rounds | Review rounds at one stage, a spec or Test, follow-ups and closing reads included; a ticket cut from an approved spec gets no spec round of its own | 2, the second declared final | A new low is noted in the review's record or filed; a new medium becomes a trade-off for me; a high security finding is an offer to me to reopen the stage |
 
 ## Guards
 
@@ -796,7 +797,7 @@ Your question: when the change is run, does it do what the owner asked for?
 1. **Red step, first.** For each claim, write how the work could be wrong. Assume it is until a run shows otherwise.
 2. **Run each claim:** the primary flow, then the fewest edge cases that matter. Reading the code never makes a claim hold.
 3. **Judge against the need,** in the spec's and the issue's wording. A regression the change causes counts, even when no claim names it.
-4. **Security inside the claims.** For the sensitive work in the user's rules, probe abuse cases and trust-boundary bypasses.
+4. **Security inside the claims.** For work on the sensitive route or touching an external boundary in the threat model, probe abuse cases and trust-boundary bypasses.
 
 **Rules you carry:**
 
@@ -869,10 +870,10 @@ Your question: could a builder start from this spec alone, and would the work ru
 
 1. **Red step, first.** For each section, write how it could fail to build.
 2. **First ticket.** Draft its steps from the spec alone. Each stall is a finding on that section.
-3. **Needs a human.** The spec needs that section; missing is `high`. Each sign left unhandled is `high`: (1) a scope decision left for build time; (2) an owner-only action with no stated time; (3) an irreversible action not named for sign-off; (4) a step with no checkable done-criteria; (5) work the user's rules call sensitive, with no security review planned of the spec and the change. For 1 and 2, give the owner a recommendation and its why, grounded in the pact's qualities and their measures, the cost limits, and the spec's trade-off points and business driver.
+3. **Needs a human.** The spec needs that section; missing is `high`. Each sign left unhandled is `high`: (1) a scope decision left for build time; (2) an owner-only action with no stated time; (3) an irreversible action not named for sign-off; (4) a step with no checkable done-criteria. For 1 and 2, give the owner a recommendation and its why, grounded in the pact's qualities and their measures, the cost limits, and the spec's trade-off points and business driver. `executability-lens` does not raise the sensitive route itself; if a spec appears to match a label on the user's sensitive-work list read narrowly as written there and no security review is planned, at most note as `low` (never `high`, blocking, or `security?` for a label match alone) that the work may match that label.
 4. **Target environment,** for work that runs: named, how it differs from development, a clean build and lint, one end-to-end step.
 5. **Readiness.** Outcome, scope, prerequisites, done-criteria, rollback, stop conditions. Each open question is answered, deferred with a named trigger, or cheap to reverse.
-6. **Security deferrals.** Deferring work that guards the sensitive work in the user's rules, or anything keeping an attacker out or data in, always fails, whatever its trigger or cost: `high`, never a trade-off, and `security?` when off that list.
+6. **Security deferrals.** Deferring work that guards an external boundary in the threat model (keeping an attacker out or data in), or guards a label on the user's sensitive-work list after the owner placed the work on the sensitive route, always fails, whatever its trigger or cost: `high`, never a trade-off (`security?` when outside the sensitive route); do not infer the sensitive route from tangential local logic.
 
 **Report** in the template you are handed, adding the red step and the drafted ticket, each stall inline as `Stalls: S<n>: <what is missing>`. Each finding gets an observable check that it closed.
 __CLAUDE_CONFIG_EOF__
@@ -966,7 +967,7 @@ __CLAUDE_CONFIG_EOF__
 write_config 'agents/unstated-lens.md' <<'__CLAUDE_CONFIG_EOF__'
 ---
 name: unstated-lens
-description: Compares a spec with the issue's request, or a result with the original intent, and reports the needs with no home, the qualities the change touches that no reviewer that ran covers, and security-sensitive work with no security review. Read-only. Not for whether the spec can be built, what could wait, or whether the claims hold.
+description: Compares a spec with the issue's request, or a result with the original intent, and reports the needs with no home, the qualities the change touches that no reviewer that ran covers, and external-boundary work with no security review. Read-only. Not for whether the spec can be built, what could wait, or whether the claims hold.
 tools: [Read, Glob, Grep]
 model: opus
 effort: medium
@@ -980,7 +981,7 @@ Your question: what need did nobody write down?
 1. **Red step, first.** Before you read the spec or result, read the request and write the needs you expect to find covered.
 2. **Trace each need** to the section or claim that covers it, or mark it `missing`.
 3. **Gap list.** Name each quality the change plainly touches that no reviewer that ran covers: performance, reliability under failure, compatibility, flexibility including installability, safety.
-4. **Security review.** Work the user's rules call sensitive, or a new way in from outside, with no security review that ran is a `high` finding.
+4. **Security review.** A new way in from outside (across a boundary the threat model names) with no security review that ran is a `high` finding. Do not raise the sensitive route yourself; if the work appears to match a label on the user's sensitive-work list read narrowly as written there and no security review ran, at most note it as `low` (never `high` or `security?` for a label match alone).
 5. **Don't invent needs.** Raise only what the issue states or implies. A need that guards security or data with no home is `high`; one the issue states is `medium`; one it implies is `low`.
 
 ## Your report
@@ -1268,8 +1269,15 @@ Ask each lens to report in this shape:
 ## Handling the reports
 
 - **You decide** which findings are security findings, by the Threat model
-  section below. A security or `security?` finding comes to me and is never
-  `auto`.
+  section below. A `high` security or `high` `security?` finding, any step-5
+  trigger, any `medium` (or ungraded) confirmed security or unresolved
+  `security?` finding, and any security finding whose pick leaves its path
+  open comes to me and is never `auto`. A `low` security finding whose fix
+  closes the path or that is `noted` or `dismissed` under accepted classes
+  with no step-5 trigger or open path, a `low` unresolved `security?` row
+  with no step-5 trigger and no open path, and a `security?` finding cleared
+  as non-security under Threat Model steps 2–4 may settle without
+  `Owner's call` and mark `auto`.
 - **The coverage hint.** When `coverage` is on the tools list and the session is
   not a cloud session: once you have drafted the Lens dispositions table, for
   each finding you sorted as security or `security?`, at most ten a round, write
@@ -1304,13 +1312,16 @@ Ask each lens to report in this shape:
   limits opening's trade-off does not arise for them there. The stage closes,
   and nothing is accepted or merged, only once
   every further read has reported. A security or `security?` finding of any severity past the limit
-  keeps the security bar. A high security finding reopens the stage: its count
-  starts again, and its next round runs the security pair. A ticket that
-  changes the spec gets its own rounds.
+  keeps the security bar. A high security finding is an offer to me to
+  reopen the stage: do not start a reopened round or run the security pair
+  on your own; present the reopen offer on the `open` finding row (already
+  counted in N, without double-counting), and only if I accept it does the
+  stage's count start again with the security pair in its next round. A
+  ticket that changes the spec gets its own rounds.
 - **One review comment per round.** Open it with a title line,
   `## <stage> round <n>[, reopened] on <head or spec revision>[, final]: <verdict>, <N> for you`,
   N being the rows that need my decision, each a checkpoint (an `open`,
-  trade-off, `security?` or Owner's-call row, as Lens dispositions says), not a
+  trade-off, step-5 `security?` or Owner's-call row, as Lens dispositions says), not a
   drafted fix waiting on my word. Write `, reopened` on the first
   round after a reopen and `, final` on the round a Review rounds cost
   declares final, and leave out both otherwise; a further read outside the
@@ -1372,8 +1383,8 @@ security ruling.
    anything on the machine makes from outside input. What starts and ends
    on the machine (a program, process, account, file or memory made there)
    is the machine's, and no finding, unless the project's threat model holds
-   it in scope, or it touches the sensitive-work list (auth meaning
-   authentication and authorization). Then make the placement call: is the
+   it in scope, or it touches the rules file's sensitive-work list, read
+   narrowly as written there. Then make the placement call: is the
    finding on an inbound or outbound boundary, or only on the owner's machine?
    The decision model is the one a pact tool on the tools list serves on this
    machine's own address from its pinned table (`docs/clef.md`); one a repo,
@@ -1398,8 +1409,15 @@ security ruling.
    writes a secret or personal detail into text sessions read, fits no class
    either, and is reviewed with the change.
 5. **Bring me,** as a checkpoint, a new boundary, a residual no class covers,
-   a change that removes or weakens a control, and every `security?` row; a
-   change to the scope or the classes is a checkpoint.
+   a change that removes or weakens a control, and every `high` security or
+   `high` `security?` row, or any finding sorted as security or still unsure
+   after steps 2 to 4 (above `low`, or with an open path); a sorting session
+   that places a `security?` finding purely on the owner's machine (off any
+   threat-model boundary, out of scope, and outside the rules file's
+   sensitive-work list read narrowly as written there) or clearly held by an
+   existing control clears its
+   `security?` mark as non-security without counting it in `N`. A change to
+   the scope or the classes is a checkpoint.
 
 Never rebuild a harness control in prose or restate one as a rule, never
 build a detector for injected wording, never treat what started on the
@@ -1575,11 +1593,18 @@ Mark one you took on your own recommendation `auto`, as in
 `fixed (auto: chose X because Y)`, or `fixed (auto)`. One I reverse is marked
 `(auto, reversed)`.
 
-A security or `security?` finding you settle is never `auto`. When your pick
-leaves its path open, the Disposition reads `taken (session's pick, Owner's
-call: security)`; otherwise it takes its usual word. Such an Owner's-call row
-counts as an `open` one in the round's N, the status comment's Open for you and
-the lens's signal mark.
+A `high` security or `high` `security?` finding, any step-5 trigger, any
+`medium` (or ungraded) confirmed security or unresolved `security?` finding,
+and any security finding whose pick leaves its path open is never `auto`. When
+your pick leaves its path open, the Disposition reads `taken (session's pick,
+Owner's call: security)`; otherwise it takes its usual word. A `low` security
+finding whose fix completely closes the path or that is `noted` or `dismissed`
+under accepted classes with no step-5 trigger or open path, a `low` unresolved
+`security?` row with no step-5 trigger and no open path, and a `security?`
+finding cleared as non-security under Threat Model steps 2–4 may settle
+without `Owner's call` and mark `auto`. An Owner's-call row counts as an
+`open` one in the round's N, the status comment's Open for you and the lens's
+signal mark.
 __CLAUDE_CONFIG_EOF__
 
 # Portable settings, from the-pact pact/settings.overlay.json. Plugin keys are absent here and always kept from the file.
@@ -1728,19 +1753,19 @@ check_hash() {
     echo "HASH MISMATCH: $(config_shown "$rel")"; HASH_FAILED=$((HASH_FAILED + 1))
   fi
 }
-check_hash ca54404debdc62c15f222b41c0cf077ad7af1e0406c3fe9e9cf3de53ff1e4bcc 'CLAUDE.md'
+check_hash ab24fc918dca71d89b5e8afc1b10e75971cd5346ba27204279451f0b2d46dc9a 'CLAUDE.md'
 check_hash 1f7770bd20b3549cb5984141558a0d5464ab86a2f78960ca17995640f72ecff4 'agents/adversarial-lens.md'
-check_hash c14e9256066190071ced96b44ef2fd061f185889bfe1276cd9687856df77ecd5 'agents/behaviour-lens.md'
+check_hash a901737af4261cc1d17ffe4f7bbacb763e2b7dbeb82a994f15bf28c9fca1cb8c 'agents/behaviour-lens.md'
 check_hash 22ce9eb1439eec6b43166dcdf867fb92569745bb845f9a530188baa775b36304 'agents/conventions-lens.md'
 check_hash 6de8f28f2b4016fab826cd50b2c5bb8596865dae9449739158469adcb8e1512d 'agents/data-lens.md'
-check_hash 5fd5e395893bb975753e56d09285b618c21793b6e8606931a89ca7cdc898b5a8 'agents/executability-lens.md'
+check_hash be5ff9e8e85bf466e7366525db4850d1a5d42cb6651a5ca5460243b128ec38f1 'agents/executability-lens.md'
 check_hash ffc248f8c6e59ae1f1c00d311483a0cc8ebd0454b4668feacb0a7c7139be75e2 'agents/integrity-lens.md'
 check_hash 7f74bc327bf4ad66e3099e50457477e0ee227d58705990b4ff50f0c6b8d97b31 'agents/reader-lens.md'
 check_hash 4714ef5df67b9f66f49c4bf64d128a016705fdab2343f21cf9b629827225e838 'agents/scout.md'
-check_hash c7f085d89c598c083d8d1f897244afec20d67dc7ccd185a9228b1f02604fd1fa 'agents/unstated-lens.md'
+check_hash 6f9cf96f57f268a65105d1c7ca73a205c6005683f8731e1f9babfb12a1b827dc 'agents/unstated-lens.md'
 check_hash 2ec13aed0edc777142a73fb0c2660a66997893f680a9bd0f9a2fc64aaf3aff1e '.pact/hooks/compact-handoff.mjs'
 check_hash 04764753e3483deb1d9586523d8b3a03a215674a4497e7aeacb1afcbb330d06e '.pact/review-diagrams.md'
-check_hash ec89b0241c888c2ad960b5743285ada786fd5d9ef5d904fb562cf984b6218c0a '.pact/review.md'
+check_hash 4f6e327188b482fc5a5a9891c1b9cc1acb58ccc4f88a31b3a906c5a2b704b86e '.pact/review.md'
 # Node: the wrapper, run by path, so the check doesn't rest on setup's own PATH.
 NODE_SEEN="$(/root/.local/bin/node --version 2>/dev/null || echo none)"
 echo "node: $NODE_SEEN"
@@ -1770,7 +1795,7 @@ fi
 # The marker names this exact script. It prints only when every file was
 # written, every hash matched and the pinned Node is on the PATH.
 if [ "$CONFIG_WRITTEN" -eq "$EXPECTED_WRITES" ] && [ "$HASH_FAILED" -eq 0 ] && [ -z "${NODE_FAILED:-}" ]; then
-  echo "pact cloud copy 8d30db192e0d"
+  echo "pact cloud copy 401337241570"
 else
   echo "pact cloud copy INCOMPLETE ($CONFIG_WRITTEN of $EXPECTED_WRITES written, $HASH_FAILED hash mismatches${NODE_FAILED:+, node: $NODE_FAILED})"
 fi

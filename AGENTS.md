@@ -103,16 +103,17 @@ this repo; [`docs/reference.md`](docs/reference.md) says what is here.
      goal answers the offers (a started session's holder does), and a free
      hand answers a lens offer, never a finding, a control's removal, a
      trade-off or the tier.
-  2. **The sensitive-work default:** the list (auth, crypto, input validation
-     and data migrations) that Claude looks for, and the sensitive route it
-     must recommend, with a one-line why, in its tier proposal whenever work
-     matches, and, if I don't take it, the security pair offered once more at
-     Test on a list match; a flag or offer I haven't answered stays open in
-     every hand-off and in the result, and a flag found later is said at the
-     next hand-off and never dropped until I answer. The route and that offer
-     are checkpoints. Where
+  2. **The sensitive-work default:** the list (auth, crypto and data
+     migrations), read narrowly and literally — direct work on that surface,
+     not tangential local logic — that Claude looks for only by label match,
+     and the sensitive route it must recommend, with a one-line why, in its
+     tier proposal whenever work matches, and, if I don't take it, the
+     security pair offered once more at Test on a list match; an offer I
+     haven't answered stays open in every hand-off and in the result, and a
+     list match found later is said at the next hand-off and never dropped
+     until I answer. The route and that offer are checkpoints. Where
      checkpoints wait, a standing goal answers them, and a free hand takes the
-     route and the offer at Test on a list match or its own recommendation.
+     route and the offer at Test on a list match.
 - **A rule added to or changed in the rules file carries its reason** in
   [`docs/rule-reasons.md`](docs/rule-reasons.md): the gap no other guardrail
   covers (Claude Code, the threat model, the poster, the cleaner, the gate,

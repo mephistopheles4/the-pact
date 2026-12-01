@@ -6,13 +6,13 @@
 // configuration tests.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import vm from 'node:vm';
 import { buildPage, checkBuilder } from '../../builder/build.mjs';
 import { DEFAULT_DIR_REL, DEFAULT_PRESET_REL, defaultFiles, defaultUpToDate } from '../../builder/default-config.mjs';
-import { skillsProblems } from '../../builder/parts.mjs';
+import { DEFAULT_PARTS, compileSensitive, skillsProblems } from '../../builder/parts.mjs';
 import { DEFAULT_CONFIG_DIR, DEFAULT_CONFIG_NAME } from '../install-core.mjs';
 import { runCore } from './gate-run.mjs';
 import { REPO, assertFails, assertPasses, moduleResult } from './text.mjs';
@@ -119,8 +119,10 @@ test('the default config\'s text sets the tiers, takes input validation off the 
   assert.doesNotMatch(block('sensitive'), /input validation/);
   const workflow = block('workflow');
   for (const c of ['shape', 'audit', 'critique', 'document']) assert.ok(workflow.includes(`\`impeccable:impeccable\`'s \`${c}\` command: `), c);
-  // The pact text's own default keeps input validation: only the default configuration drops it.
-  assert.match(readFileSync(join(REPO, 'pact', 'rules.md'), 'utf8').replace(/\s+/g, ' '), /auth, crypto, input validation and data migrations/);
+  // #PACT-148 C1: unconfigured rules use the same three-label sensitive list as the default configuration.
+  const rulesText = readFileSync(join(REPO, 'pact', 'rules.md'), 'utf8').replace(/\s+/g, ' ');
+  assert.match(rulesText, /sensitive work is auth, crypto and data migrations:/);
+  assert.doesNotMatch(rulesText, /input validation/);
 });
 
 // #183 T4a C1, PACT-96: the default's workflow carries each stage skill in its Skills column.
@@ -236,4 +238,25 @@ test('the page loads a builder file\'s skills, and saves them unchanged in build
   assert.deepEqual(out.kept, SKILLS);
   assert.deepEqual(out.config, SKILLS);
   assert.deepEqual(out.problems, []);
+});
+
+// #PACT-148 C1: generic narrow-reading guidance with no hardcoded label definitions and reopen offer across all presets.
+test('sensitive block compiles generic narrow-reading guidance without hardcoded label meanings and presets use reopen offer', () => {
+  const def = compileSensitive(DEFAULT_PARTS).replace(/\s+/g, ' ');
+  assert.match(def, /That is the sensitive route\. Read each label on that list narrowly and literally — direct work on that surface, not tangential local logic\./);
+  assert.doesNotMatch(def, /think it sensitive otherwise|A flag|input validation|auth means|crypto means|data migrations means/);
+  assert.match(def, /Only when the work matches a label on that list, say which label it matches and why/);
+
+  const custom = compileSensitive({ ...DEFAULT_PARTS, sensitive: { ...DEFAULT_PARTS.sensitive, items: ['payments', 'constructor'] } }).replace(/\s+/g, ' ');
+  assert.match(custom, /sensitive work is payments and constructor: thorough/);
+  assert.match(custom, /Read each label on that list narrowly and literally — direct work on that surface, not tangential local logic\./);
+  assert.doesNotMatch(custom, /\[native code\]|Object/);
+
+  const presetFiles = readdirSync(join(REPO, 'builder', 'presets')).filter(f => f.endsWith('.json')).sort();
+  assert.equal(presetFiles.length, 6);
+  for (const f of presetFiles) {
+    const preset = JSON.parse(readFileSync(join(REPO, 'builder', 'presets', f), 'utf8'));
+    const row = preset.costLimits.find(r => r.cost === 'Review rounds');
+    assert.match(row?.atLimit ?? '', /a high security finding is an offer to me to reopen the stage$/, f);
+  }
 });
