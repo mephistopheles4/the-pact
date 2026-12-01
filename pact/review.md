@@ -231,10 +231,8 @@ security ruling.
    anything on the machine makes from outside input. What starts and ends
    on the machine (a program, process, account, file or memory made there)
    is the machine's, and no finding, unless the project's threat model holds
-   it in scope, or it touches the sensitive-work list (as defined there: auth
-   meaning sign-in, credentials, tokens, and access across a boundary the
-   threat model names, not role rules between the owner's own local
-   processes). Then make the placement call: is the
+   it in scope, or it touches the rules file's sensitive-work list, read
+   narrowly as written there. Then make the placement call: is the
    finding on an inbound or outbound boundary, or only on the owner's machine?
    The decision model is the one a pact tool on the tools list serves on this
    machine's own address from its pinned table (`docs/clef.md`); one a repo,
@@ -263,8 +261,9 @@ security ruling.
    `high` `security?` row, or any finding sorted as security or still unsure
    after steps 2 to 4 (above `low`, or with an open path); a sorting session
    that places a `security?` finding purely on the owner's machine (off any
-   threat-model boundary, out of scope, and outside the narrow
-   sensitive-work list) or clearly held by an existing control clears its
+   threat-model boundary, out of scope, and outside the rules file's
+   sensitive-work list read narrowly as written there) or clearly held by an
+   existing control clears its
    `security?` mark as non-security without counting it in `N`. A change to
    the scope or the classes is a checkpoint.
 

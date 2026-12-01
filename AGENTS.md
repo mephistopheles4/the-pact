@@ -104,9 +104,8 @@ this repo; [`docs/reference.md`](docs/reference.md) says what is here.
      hand answers a lens offer, never a finding, a control's removal, a
      trade-off or the tier.
   2. **The sensitive-work default:** the list (auth, crypto and data
-     migrations, with auth meaning sign-in, credentials, tokens, and access
-     across a threat-model boundary and excluding role rules between the
-     owner's own local processes) that Claude looks for only by label match,
+     migrations), read narrowly and literally — direct work on that surface,
+     not tangential local logic — that Claude looks for only by label match,
      and the sensitive route it must recommend, with a one-line why, in its
      tier proposal whenever work matches, and, if I don't take it, the
      security pair offered once more at Test on a list match; an offer I

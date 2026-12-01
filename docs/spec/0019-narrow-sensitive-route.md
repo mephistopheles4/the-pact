@@ -62,30 +62,23 @@ external boundaries named by `docs/threat-model.md`.
      `builder/presets/level-3-full.json` keeps `'executor model, high'`, so
      `builder/default-config/` still emits the `sensitive` block edit expected by
      `gate/tests/default-config.test.mjs`.
-2. **Define the three labels narrowly where the list lives (`compileSensitive(p)` in `builder/parts.mjs`):**
-   - Maintain a `SENSITIVE_MEANINGS` lookup keyed by exact lowercase label
-     (`auth`, `crypto`, `data migrations`):
-     - `auth`: `auth means sign-in, credentials, tokens, and access across a boundary the threat model names (not role rules between the owner's own local processes)`
-     - `crypto`: `crypto means encryption, signing, and cryptographic keys`
-     - `data migrations`: `data migrations means schema or stored-data migrations on persisted user or production data`
+2. **Define the narrow-reading rule generically where the list lives (`compileSensitive(p)` in `builder/parts.mjs`):**
+   - Keep zero hardcoded label names or per-label glosses in `compileSensitive(p)`.
    - Keep the opening route sentence exact:
      `Sensitive work gets more checking when I choose it. By default, sensitive work is ${listJoin(s.items)}: ${tierName(p, s.tier)}, ${models}, with the security pair, ${tick(SECURITY_PAIR[0])} and ${tick(SECURITY_PAIR[1])}, on the spec and the diff. That is the sensitive route.`
      (preserving `gate/tests/builder-page.test.mjs` lines 583, 787, and 2216 and
      `gate/tests/default-config.test.mjs` line 118).
-   - Immediately after `"That is the sensitive route."`, collect the entries of
-     `SENSITIVE_MEANINGS` matching `s.items` (by `item.trim().toLowerCase()`, in
-     `s.items` order, deduplicated). When one or more match, emit one sentence:
-     `Read those labels narrowly: ${matched.join('; ')}.`
-     When zero standard labels match (for example, `s.items = ['payments']`),
-     omit that sentence completely and leave custom labels as written.
+   - Immediately after `"That is the sensitive route."`, emit one generic sentence
+     for whatever labels the owner puts on `s.items`:
+     `Read each label on that list narrowly and literally — direct work on that surface, not tangential local logic.`
 3. **Remove session-judged widening (`compileSensitive(p)` & `pact/rules.md`):**
    - Replace `"When the work matches that list, or you think it sensitive otherwise, say why in one line in your tier proposal and recommend the route; I take it or not."`
      with `"Only when the work matches a label on that list, say which label it matches and why in one line in your tier proposal and recommend the route; I take it or not."`
    - Replace `"A flag or an offer I haven't answered stays open..."` and
      `"If you find it later..."` with `"An offer I haven't answered stays open, in one line, in every hand-off and in the result. If you find a list match later, say so in one line at the next hand-off or result, and keep saying it until I answer."`
 4. **Align Threat Model step 2 (`pact/review.md`):**
-   - Replace `(auth meaning authentication and authorization)` in step 2 with
-     `(as defined there: auth meaning sign-in, credentials, tokens, and access across a boundary the threat model names, not role rules between the owner's own local processes)`.
+   - Replace `(auth meaning authentication and authorization)` in step 2 with no
+     hardcoded label names so it refers generically to `the rules file's sensitive-work list, read narrowly as written there`.
 
 ## S3 Lenses do not raise the sensitive route
 
@@ -93,7 +86,7 @@ external boundaries named by `docs/threat-model.md`.
    - Remove `(5) work the user's rules call sensitive, with no security review planned of the spec and the change` from item 3 (`Needs a human`) `high` unhandled signs.
    - Add to item 3: `executability-lens` does not raise the sensitive route
      itself; if a spec appears to match a label on the user's sensitive-work
-     list as narrowly defined there and no security review is planned, at most
+     list read narrowly as written there and no security review is planned, at most
      note as `low` (never `high`, blocking, or `security?` for a label match
      alone) that the work may match that label.
    - Narrow item 6 (`Security deferrals`): deferring work that guards an
@@ -101,13 +94,13 @@ external boundaries named by `docs/threat-model.md`.
      or guards a label on the sensitive-work list after the owner placed the
      work on the sensitive route, is `high` and never a trade-off (`security?`
      when outside the sensitive route); do not infer the sensitive route from
-     local single-user role rules.
+     tangential local logic.
 2. **`pact/agents/unstated-lens.md`:**
    - Update item 4 (`Security review`): a new way in from outside (across a
      boundary the threat model names) with no security review that ran is a
      `high` finding; do not raise the sensitive route yourself — if the work
-     appears to match a label on the user's sensitive-work list as narrowly
-     defined there and no security review ran, at most note it as `low` (never
+     appears to match a label on the user's sensitive-work list read narrowly as
+     written there and no security review ran, at most note it as `low` (never
      `high` or `security?` for a label match alone).
    - Update frontmatter `description` to match (`and external-boundary work with no security review`).
 3. **`pact/agents/behaviour-lens.md`:**
@@ -132,7 +125,8 @@ external boundaries named by `docs/threat-model.md`.
      with `and every high security or high security? row, or any finding sorted as security or still unsure after steps 2 to 4 (above low, or with an open path);`.
    - Under Threat Model steps 2–4, a sorting session that places a `security?`
      finding purely on the owner's machine (not on any threat-model boundary, not
-     in scope, and not matching the narrow sensitive-work list) or clearly held
+     in scope, and not matching the rules file's sensitive-work list read narrowly
+     as written there) or clearly held
      by an existing control clears its `security?` mark and handles it as a
      non-security finding without counting it in `N`.
    - In `pact/review.md` `One review comment per round`, update the `N` rule from
@@ -160,8 +154,8 @@ external boundaries named by `docs/threat-model.md`.
 ## S6 Supporting docs, generated outputs, and tests
 
 1. **Docs & Probes:**
-   - Update `AGENTS.md` Probe #2 to list `(auth, crypto and data migrations)`
-     with narrow `auth` scope, match only on the list, replace `"a flag or offer"`
+   - Update `AGENTS.md` Probe #2 to list `(auth, crypto and data migrations), read narrowly and literally — direct work on that surface, not tangential local logic`,
+     match only on the list, replace `"a flag or offer"`
      and `"a flag found later"` with `"an offer"` and `"a list match found later"`,
      and remove `"or its own recommendation"` from free-hand overrides.
    - Update `docs/threat-model.md` line 7 (`5. **Bring the owner what the guide's step 5 lists,**...`)
@@ -193,11 +187,12 @@ external boundaries named by `docs/threat-model.md`.
      assertion replacing the old 4-label check).
    - Add at most `2` new claim-backed tests (`Tests added` cost = `0`, since
      every added test backs `#PACT-148`):
-     1. `builder/parts.mjs` `compileSensitive` emits narrow definitions only for
-        matched standard labels (`auth`, `crypto`, `data migrations`), omits the
-        sentence on zero standard matches, and omits session self-widening
-        (`#PACT-148 C1`).
+     1. `builder/parts.mjs` `compileSensitive` emits the generic narrow-reading
+        sentence immediately after `"That is the sensitive route."` with zero
+        hardcoded label meanings, checks all six presets for offer-only stage
+        reopens, and omits session self-widening (`#PACT-148 C1`).
      2. `pact/review.md`, `pact/rules.md`, and the updated lens files enforce
+        generic step-2 sensitive-list referencing (zero hardcoded label names),
         offer-only stage reopens, refined `never auto`, and no `high` lens
         self-escalation (`#PACT-148 C2`).
 
@@ -224,35 +219,36 @@ external boundaries named by `docs/threat-model.md`.
   - One end-to-end step: `node gate/install.mjs --home <throwaway-dir>` against
     committed branch state exits `0`.
 - **Prerequisites:**
-  - Stacked branch `pact-148-narrow-sensitive-route` branched directly off
-    `pact-149-review-diagrams` final head (`ea9db6ec`).
+  - Branch `pact-148-narrow-sensitive-route` rebased cleanly onto `origin/main`
+    (`3d5672e0`, after `PACT-149` PR #727 merged).
   - Node `>= 24` and `athanor >= 4121c28` (or `--host-fallback=<reason>` only
     when `athanor` cannot run).
 - **Stop conditions:**
   - Any `--check` script exits non-zero, `docs/img/build.mjs` overflows a box in
     `readme-figures.test.mjs`, rendered `pact/rules.md` exceeds `24000` bytes,
     `athanor run` fails, `gate/install.mjs` dry run fails or shows unexpected
-    drift, or any CI job on the stacked PR fails.
+    drift, or any CI job on PR #728 fails.
 
 ## S8 Acceptance claims
 
 - **C1 (`pact/rules.md`, `builder/parts.mjs`, `builder/presets/`, `builder/default-config/`):**
   Rendered rules and default-config restrict the default sensitive list to
-  `auth`, `crypto`, and `data migrations`, define each narrowly where the list
-  lives (`auth` excluding local process role rules) immediately after
-  `"That is the sensitive route."` and omit that sentence when no standard label
-  matches, omit `"or you think it sensitive otherwise"`, and set `Review rounds`
-  `At the limit` to `"a high security finding is an offer to me to reopen the stage"`
-  across `pact/rules.md`, `builder/parts.mjs`, all six presets, and
-  `builder/default-config/`.
+  `auth`, `crypto`, and `data migrations`, emit `"Read each label on that list
+  narrowly and literally — direct work on that surface, not tangential local
+  logic."` immediately after `"That is the sensitive route."` with zero
+  hardcoded per-label meanings, omit `"or you think it sensitive otherwise"`,
+  and set `Review rounds` `At the limit` to `"a high security finding is an offer
+  to me to reopen the stage"` across `pact/rules.md`, `builder/parts.mjs`, all
+  six presets, and `builder/default-config/`.
 - **C2 (`pact/review.md`, `pact/agents/`):**
-  `pact/review.md` holds the narrow `auth` definition in Threat Model step 2,
-  makes `high` security stage reopening an owner offer (never automatic), lets
-  steps 2–4 clear non-boundary `security?` rows (aligned in `N`), and
+  `pact/review.md` Threat Model step 2 refers generically to `the rules file's
+  sensitive-work list, read narrowly as written there` with zero hardcoded label
+  names, makes `high` security stage reopening an owner offer (never automatic),
+  lets steps 2–4 clear non-boundary `security?` rows (aligned in `N`), and
   restricts `never auto` to `high`, `medium`/ungraded unresolved security rows,
   step-5 triggers, and open paths; `executability-lens.md`, `unstated-lens.md`,
   and `behaviour-lens.md` do not raise the sensitive route or a `high` finding
-  from local role rules (at most `low` for a label match).
+  from tangential local logic (at most `low` for a label match).
 - **C3 (Supporting docs, generated outputs, and fixture tests):**
   `README.md` (`How much checking`, `FIG. 02` alt/transcript, `Review lenses`),
   `AGENTS.md` Probe #2, `docs/threat-model.md` step 5, `CONTEXT.md`,

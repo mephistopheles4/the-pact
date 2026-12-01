@@ -86,12 +86,9 @@ offer I can take or leave in a second. Then carry on with what I chose.
 Sensitive work gets more checking when I choose it. By default, sensitive
 work is auth, crypto and data migrations: thorough, planned and built on the
 planning model at high, with the security pair, `adversarial-lens` and
-`data-lens`, on the spec and the diff. That is the sensitive route. Read
-those labels narrowly: auth means sign-in, credentials, tokens, and access
-across a boundary the threat model names (not role rules between the owner's
-own local processes); crypto means encryption, signing, and cryptographic
-keys; data migrations means schema or stored-data migrations on persisted
-user or production data. Only when the work matches a label on that list, say
+`data-lens`, on the spec and the diff. That is the sensitive route. Read each
+label on that list narrowly and literally — direct work on that surface, not
+tangential local logic. Only when the work matches a label on that list, say
 which label it matches and why in one line in your tier proposal and
 recommend the route; I take it or not. If I didn't take the route, offer the
 security pair once more at Test when the change matches the list. Beyond that

@@ -240,19 +240,17 @@ test('the page loads a builder file\'s skills, and saves them unchanged in build
   assert.deepEqual(out.problems, []);
 });
 
-// #PACT-148 C1: narrow sensitive-label definitions and custom-list isolation.
-test('sensitive block compiles narrow label meanings only for matched standard labels and omits session widening', () => {
+// #PACT-148 C1: generic narrow-reading guidance with no hardcoded label definitions and reopen offer across all presets.
+test('sensitive block compiles generic narrow-reading guidance without hardcoded label meanings and presets use reopen offer', () => {
   const def = compileSensitive(DEFAULT_PARTS).replace(/\s+/g, ' ');
-  assert.match(def, /That is the sensitive route\. Read those labels narrowly: auth means sign-in, credentials, tokens, and access across a boundary the threat model names \(not role rules between the owner's own local processes\); crypto means encryption, signing, and cryptographic keys; data migrations means schema or stored-data migrations on persisted user or production data\./);
-  assert.doesNotMatch(def, /think it sensitive otherwise|A flag|input validation/);
+  assert.match(def, /That is the sensitive route\. Read each label on that list narrowly and literally — direct work on that surface, not tangential local logic\./);
+  assert.doesNotMatch(def, /think it sensitive otherwise|A flag|input validation|auth means|crypto means|data migrations means/);
   assert.match(def, /Only when the work matches a label on that list, say which label it matches and why/);
 
-  const customOnly = compileSensitive({ ...DEFAULT_PARTS, sensitive: { ...DEFAULT_PARTS.sensitive, items: ['payments', 'constructor'] } }).replace(/\s+/g, ' ');
-  assert.match(customOnly, /sensitive work is payments and constructor: thorough/);
-  assert.doesNotMatch(customOnly, /Read those labels narrowly:/);
-
-  const mixed = compileSensitive({ ...DEFAULT_PARTS, sensitive: { ...DEFAULT_PARTS.sensitive, items: ['Crypto', 'payments', ' auth ', 'crypto'] } }).replace(/\s+/g, ' ');
-  assert.match(mixed, /Read those labels narrowly: crypto means [^;.]+; auth means [^;.]+\./);
+  const custom = compileSensitive({ ...DEFAULT_PARTS, sensitive: { ...DEFAULT_PARTS.sensitive, items: ['payments', 'constructor'] } }).replace(/\s+/g, ' ');
+  assert.match(custom, /sensitive work is payments and constructor: thorough/);
+  assert.match(custom, /Read each label on that list narrowly and literally — direct work on that surface, not tangential local logic\./);
+  assert.doesNotMatch(custom, /\[native code\]|Object/);
 
   const presetFiles = readdirSync(join(REPO, 'builder', 'presets')).filter(f => f.endsWith('.json')).sort();
   assert.equal(presetFiles.length, 6);

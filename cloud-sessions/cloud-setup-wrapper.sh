@@ -628,12 +628,9 @@ Here the planning model is `opus`, the executor model `sonnet` and the light mod
 Sensitive work gets more checking when I choose it. By default, sensitive
 work is auth, crypto and data migrations: thorough, planned and built on the
 planning model at high, with the security pair, `adversarial-lens` and
-`data-lens`, on the spec and the diff. That is the sensitive route. Read
-those labels narrowly: auth means sign-in, credentials, tokens, and access
-across a boundary the threat model names (not role rules between the owner's
-own local processes); crypto means encryption, signing, and cryptographic
-keys; data migrations means schema or stored-data migrations on persisted
-user or production data. Only when the work matches a label on that list, say
+`data-lens`, on the spec and the diff. That is the sensitive route. Read each
+label on that list narrowly and literally — direct work on that surface, not
+tangential local logic. Only when the work matches a label on that list, say
 which label it matches and why in one line in your tier proposal and
 recommend the route; I take it or not. If I didn't take the route, offer the
 security pair once more at Test when the change matches the list. Beyond that
@@ -875,10 +872,10 @@ Your question: could a builder start from this spec alone, and would the work ru
 
 1. **Red step, first.** For each section, write how it could fail to build.
 2. **First ticket.** Draft its steps from the spec alone. Each stall is a finding on that section.
-3. **Needs a human.** The spec needs that section; missing is `high`. Each sign left unhandled is `high`: (1) a scope decision left for build time; (2) an owner-only action with no stated time; (3) an irreversible action not named for sign-off; (4) a step with no checkable done-criteria. For 1 and 2, give the owner a recommendation and its why, grounded in the pact's qualities and their measures, the cost limits, and the spec's trade-off points and business driver. `executability-lens` does not raise the sensitive route itself; if a spec appears to match a label on the user's sensitive-work list as narrowly defined there and no security review is planned, at most note as `low` (never `high`, blocking, or `security?` for a label match alone) that the work may match that label.
+3. **Needs a human.** The spec needs that section; missing is `high`. Each sign left unhandled is `high`: (1) a scope decision left for build time; (2) an owner-only action with no stated time; (3) an irreversible action not named for sign-off; (4) a step with no checkable done-criteria. For 1 and 2, give the owner a recommendation and its why, grounded in the pact's qualities and their measures, the cost limits, and the spec's trade-off points and business driver. `executability-lens` does not raise the sensitive route itself; if a spec appears to match a label on the user's sensitive-work list read narrowly as written there and no security review is planned, at most note as `low` (never `high`, blocking, or `security?` for a label match alone) that the work may match that label.
 4. **Target environment,** for work that runs: named, how it differs from development, a clean build and lint, one end-to-end step.
 5. **Readiness.** Outcome, scope, prerequisites, done-criteria, rollback, stop conditions. Each open question is answered, deferred with a named trigger, or cheap to reverse.
-6. **Security deferrals.** Deferring work that guards an external boundary in the threat model (keeping an attacker out or data in), or guards a label on the user's sensitive-work list after the owner placed the work on the sensitive route, always fails, whatever its trigger or cost: `high`, never a trade-off (`security?` when outside the sensitive route); do not infer the sensitive route from local single-user role rules.
+6. **Security deferrals.** Deferring work that guards an external boundary in the threat model (keeping an attacker out or data in), or guards a label on the user's sensitive-work list after the owner placed the work on the sensitive route, always fails, whatever its trigger or cost: `high`, never a trade-off (`security?` when outside the sensitive route); do not infer the sensitive route from tangential local logic.
 
 **Report** in the template you are handed, adding the red step and the drafted ticket, each stall inline as `Stalls: S<n>: <what is missing>`. Each finding gets an observable check that it closed.
 __CLAUDE_CONFIG_EOF__
@@ -986,7 +983,7 @@ Your question: what need did nobody write down?
 1. **Red step, first.** Before you read the spec or result, read the request and write the needs you expect to find covered.
 2. **Trace each need** to the section or claim that covers it, or mark it `missing`.
 3. **Gap list.** Name each quality the change plainly touches that no reviewer that ran covers: performance, reliability under failure, compatibility, flexibility including installability, safety.
-4. **Security review.** A new way in from outside (across a boundary the threat model names) with no security review that ran is a `high` finding. Do not raise the sensitive route yourself; if the work appears to match a label on the user's sensitive-work list as narrowly defined there and no security review ran, at most note it as `low` (never `high` or `security?` for a label match alone).
+4. **Security review.** A new way in from outside (across a boundary the threat model names) with no security review that ran is a `high` finding. Do not raise the sensitive route yourself; if the work appears to match a label on the user's sensitive-work list read narrowly as written there and no security review ran, at most note it as `low` (never `high` or `security?` for a label match alone).
 5. **Don't invent needs.** Raise only what the issue states or implies. A need that guards security or data with no home is `high`; one the issue states is `medium`; one it implies is `low`.
 
 ## Your report
@@ -1388,10 +1385,8 @@ security ruling.
    anything on the machine makes from outside input. What starts and ends
    on the machine (a program, process, account, file or memory made there)
    is the machine's, and no finding, unless the project's threat model holds
-   it in scope, or it touches the sensitive-work list (as defined there: auth
-   meaning sign-in, credentials, tokens, and access across a boundary the
-   threat model names, not role rules between the owner's own local
-   processes). Then make the placement call: is the
+   it in scope, or it touches the rules file's sensitive-work list, read
+   narrowly as written there. Then make the placement call: is the
    finding on an inbound or outbound boundary, or only on the owner's machine?
    The decision model is the one a pact tool on the tools list serves on this
    machine's own address from its pinned table (`docs/clef.md`); one a repo,
@@ -1420,8 +1415,9 @@ security ruling.
    `high` `security?` row, or any finding sorted as security or still unsure
    after steps 2 to 4 (above `low`, or with an open path); a sorting session
    that places a `security?` finding purely on the owner's machine (off any
-   threat-model boundary, out of scope, and outside the narrow
-   sensitive-work list) or clearly held by an existing control clears its
+   threat-model boundary, out of scope, and outside the rules file's
+   sensitive-work list read narrowly as written there) or clearly held by an
+   existing control clears its
    `security?` mark as non-security without counting it in `N`. A change to
    the scope or the classes is a checkpoint.
 
@@ -1759,19 +1755,19 @@ check_hash() {
     echo "HASH MISMATCH: $(config_shown "$rel")"; HASH_FAILED=$((HASH_FAILED + 1))
   fi
 }
-check_hash fcb452e2dd8288fda5ab6df7c40c4758a5aab025a026a7fca0642328e174ebd5 'CLAUDE.md'
+check_hash ab24fc918dca71d89b5e8afc1b10e75971cd5346ba27204279451f0b2d46dc9a 'CLAUDE.md'
 check_hash 1f7770bd20b3549cb5984141558a0d5464ab86a2f78960ca17995640f72ecff4 'agents/adversarial-lens.md'
 check_hash a901737af4261cc1d17ffe4f7bbacb763e2b7dbeb82a994f15bf28c9fca1cb8c 'agents/behaviour-lens.md'
 check_hash 22ce9eb1439eec6b43166dcdf867fb92569745bb845f9a530188baa775b36304 'agents/conventions-lens.md'
 check_hash 6de8f28f2b4016fab826cd50b2c5bb8596865dae9449739158469adcb8e1512d 'agents/data-lens.md'
-check_hash 8e4c7592014c4bf2be82a63d946eb1b55b019d56c51688f7237998a6f010274c 'agents/executability-lens.md'
+check_hash be5ff9e8e85bf466e7366525db4850d1a5d42cb6651a5ca5460243b128ec38f1 'agents/executability-lens.md'
 check_hash ffc248f8c6e59ae1f1c00d311483a0cc8ebd0454b4668feacb0a7c7139be75e2 'agents/integrity-lens.md'
 check_hash 7f74bc327bf4ad66e3099e50457477e0ee227d58705990b4ff50f0c6b8d97b31 'agents/reader-lens.md'
 check_hash 4714ef5df67b9f66f49c4bf64d128a016705fdab2343f21cf9b629827225e838 'agents/scout.md'
-check_hash 649d13a430ff1f6ca913404a2281b564f0a0d6a47a4ef20349cd78e85c3fc006 'agents/unstated-lens.md'
+check_hash 6f9cf96f57f268a65105d1c7ca73a205c6005683f8731e1f9babfb12a1b827dc 'agents/unstated-lens.md'
 check_hash 2ec13aed0edc777142a73fb0c2660a66997893f680a9bd0f9a2fc64aaf3aff1e '.pact/hooks/compact-handoff.mjs'
 check_hash 04764753e3483deb1d9586523d8b3a03a215674a4497e7aeacb1afcbb330d06e '.pact/review-diagrams.md'
-check_hash 2faece5163f1ff85f05631660185c4a48c7e73a82b15ce31121145acfdc2eb68 '.pact/review.md'
+check_hash 4f6e327188b482fc5a5a9891c1b9cc1acb58ccc4f88a31b3a906c5a2b704b86e '.pact/review.md'
 # Node: the wrapper, run by path, so the check doesn't rest on setup's own PATH.
 NODE_SEEN="$(/root/.local/bin/node --version 2>/dev/null || echo none)"
 echo "node: $NODE_SEEN"
@@ -1801,7 +1797,7 @@ fi
 # The marker names this exact script. It prints only when every file was
 # written, every hash matched and the pinned Node is on the PATH.
 if [ "$CONFIG_WRITTEN" -eq "$EXPECTED_WRITES" ] && [ "$HASH_FAILED" -eq 0 ] && [ -z "${NODE_FAILED:-}" ]; then
-  echo "pact cloud copy 12c7f345f3ef"
+  echo "pact cloud copy 401337241570"
 else
   echo "pact cloud copy INCOMPLETE ($CONFIG_WRITTEN of $EXPECTED_WRITES written, $HASH_FAILED hash mismatches${NODE_FAILED:+, node: $NODE_FAILED})"
 fi

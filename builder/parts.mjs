@@ -322,28 +322,12 @@ function backstopStage(p) {
   return st && typeof st.name === 'string' && st.name.trim() ? st.name : 'Test';
 }
 
-const SENSITIVE_MEANINGS = {
-  auth: "auth means sign-in, credentials, tokens, and access across a boundary the threat model names (not role rules between the owner's own local processes)",
-  crypto: 'crypto means encryption, signing, and cryptographic keys',
-  'data migrations': 'data migrations means schema or stored-data migrations on persisted user or production data',
-};
-
 export function compileSensitive(p) {
   const s = p.sensitive;
   const models = s.plan === s.build ? `planned and built on ${modelWords(s.plan)}` : `planned on ${modelWords(s.plan)} and built on ${modelWords(s.build)}`;
-  const seen = new Set();
-  const meanings = [];
-  for (const item of s.items) {
-    const key = item.trim().toLowerCase();
-    if (Object.hasOwn(SENSITIVE_MEANINGS, key) && !seen.has(key)) {
-      seen.add(key);
-      meanings.push(SENSITIVE_MEANINGS[key]);
-    }
-  }
-  const narrow = meanings.length ? [`Read those labels narrowly: ${meanings.join('; ')}.`] : [];
   return wrap([
     `Sensitive work gets more checking when I choose it. By default, sensitive work is ${listJoin(s.items)}: ${tierName(p, s.tier)}, ${models}, with the security pair, ${tick(SECURITY_PAIR[0])} and ${tick(SECURITY_PAIR[1])}, on the spec and the diff. That is the sensitive route.`,
-    ...narrow,
+    'Read each label on that list narrowly and literally — direct work on that surface, not tangential local logic.',
     'Only when the work matches a label on that list, say which label it matches and why in one line in your tier proposal and recommend the route; I take it or not.',
     `If I didn't take the route, offer the security pair once more at ${backstopStage(p)} when the change matches the list. Beyond that one offer, sensitivity doesn't stop the run.`,
     "An offer I haven't answered stays open, in one line, in every hand-off and in the result.",
