@@ -8,8 +8,8 @@ disable-model-invocation: true
 
 Act only if the person's latest message names this command; otherwise say so and stop.
 
-Act only on the current uncommitted diff or files explicitly named in the
-owner's message. Remove AI slop — redundant comments, unnecessary defensive
+Act only on the current uncommitted diff, or on the files or diff explicitly
+named in the owner's message. Remove AI slop — redundant comments, unnecessary defensive
 checks on internal calls, over-abstraction, and AI prose tells — while keeping
 all auth, crypto, input-validation, path/symlink, fail-closed, and boundary
 checks intact unless backed by a failing test or explicit owner sign-off (flag

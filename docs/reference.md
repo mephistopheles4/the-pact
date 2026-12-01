@@ -56,7 +56,7 @@ Eight commands install by default (`help`, `scriptorium`, `scry`, `finis`, `deci
 | `/pact:finis` (`pact-finis`) | on | "We're done, archive this session": checks for anything outstanding, says what it is if there is, and archives the session if there isn't. |
 | `/pact:decipher` (`pact-decipher`) | on | "Explain that in plain language": restates the previous technical explanation, decision, or diff without jargon. |
 | `/pact:trace` (`pact-trace`) | on | "Why is it like this?": read-only explanation of why code, rules, or decisions exist, what alternatives were weighed, and what breaks if changed. |
-| `/pact:banish` (`pact-banish`) | on | "Strip AI slop": cleans redundant comments, unnecessary boilerplate, and prose tells in the uncommitted diff or named files while keeping safety/boundary checks intact. |
+| `/pact:banish` (`pact-banish`) | on | "Strip AI slop": cleans redundant comments, unnecessary boilerplate, and prose tells in the uncommitted diff, or in files or a diff named after the command, while keeping safety/boundary checks intact. |
 | `/pact:chronicle` (`pact-chronicle`) | on | "Catch me up": concise status summary of active workflow, stage, tier, checkpoints taken, key changes, and next step. |
 | `/pact:make-it-so` (`pact-make-it-so`) | opt-in | "Accept all recommendations": carries out every recommendation in its last message, except a `/pact:scry` item already answered; after a `/pact:scry` answer it is "Yes, 1 to N". |
 
