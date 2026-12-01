@@ -91,6 +91,7 @@ test('the shipped example sets the usage pause to 90: the rules read 90%, with t
     `DIGEST ${digest}`,
     'VALUE usage-pause 90',
     'COMMANDS none',
+    'COMMANDS_OFF none',
     'TOOLS none',
     'RESULT: pass',
     '',
@@ -189,7 +190,7 @@ test('no pact folder, an empty pact folder and a missing Claude home folder all 
   for (const h of [noPact, emptyPact, missing]) {
     const r = render(t, h);
     assert.equal(r.code, 0, r.out);
-    assert.deepEqual(r.stdout.split('\n'), [`RENDERED ${sha256(r.bytes)}`, `DIFF ${sha256(Buffer.alloc(0))}`, 'CONFIG none', 'COMMANDS none', 'TOOLS none', 'RESULT: pass', '']);
+    assert.deepEqual(r.stdout.split('\n'), [`RENDERED ${sha256(r.bytes)}`, `DIFF ${sha256(Buffer.alloc(0))}`, 'CONFIG none', 'COMMANDS none', 'COMMANDS_OFF none', 'TOOLS none', 'RESULT: pass', '']);
     assert.equal(r.bytes.toString('utf8'), withoutOpenMarks(read(SOURCE)));
   }
 });
@@ -310,9 +311,9 @@ const BAD = [
   ['schema as a string', '{"schema": "1"}', 'config-schema', /schema must be 1/],
   ['schema 1.5', '{"schema": 1.5}', 'config-schema', /schema must be 1/],
   ['no schema', '{"settings": {"usage-pause": 90}}', 'config-schema', /schema must be 1/],
-  ['an unknown key', '{"schema": 1, "extra": 1}', 'config-key', /not schema, settings, edits, agents, commands, tools, decision-model, skills or harnesses/],
-  ['a key in another case, alone', '{"schema": 1, "Settings": {}}', 'config-key', /not schema, settings, edits, agents, commands, tools, decision-model, skills or harnesses/],
-  ['a __proto__ key', '{"schema": 1, "__proto__": {"usage-pause": 1}}', 'config-key', /not schema, settings, edits, agents, commands, tools, decision-model, skills or harnesses/],
+  ['an unknown key', '{"schema": 1, "extra": 1}', 'config-key', /not schema, settings, edits, agents, commands, commandsOff, tools, decision-model, skills or harnesses/],
+  ['a key in another case, alone', '{"schema": 1, "Settings": {}}', 'config-key', /not schema, settings, edits, agents, commands, commandsOff, tools, decision-model, skills or harnesses/],
+  ['a __proto__ key', '{"schema": 1, "__proto__": {"usage-pause": 1}}', 'config-key', /not schema, settings, edits, agents, commands, commandsOff, tools, decision-model, skills or harnesses/],
   ['an unknown setting', '{"schema": 1, "settings": {"usage-paws": 90}}', 'config-settings', /not a setting/],
   ['a setting in another case, alone', '{"schema": 1, "settings": {"Usage-Pause": 90}}', 'config-settings', /not a setting/],
   ['a __proto__ setting', '{"schema": 1, "settings": {"__proto__": 90}}', 'config-settings', /not a setting/],

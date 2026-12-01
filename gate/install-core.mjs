@@ -17,9 +17,11 @@ export const AGENT_MODEL_RE = /^\S{1,128}$/;
 export const AGENT_EFFORTS = Object.freeze(['low', 'medium', 'high', 'xhigh', 'max']);
 // The old builder agents, which a first install deletes (#262). Not RETIRED_AGENTS above.
 export const RETIRED = Object.freeze(['agents/builder.md', 'agents/spec-builder.md', 'agents/security-builder.md']);
-// The pact's own commands (#203): the install's own copy of PACT_COMMANDS in
-// gate/shared.mjs, so it works out its copy set without seam A's list.
-export const PACT_COMMANDS = Object.freeze(['make-it-so', 'finis', 'scriptorium', 'scry']);
+// The pact's own commands (#203, PACT-141): the install's own copies of
+// DEFAULT_COMMANDS and PACT_COMMANDS in gate/shared.mjs, so it works out its
+// copy set without seam A's list.
+export const DEFAULT_COMMANDS = Object.freeze(['help', 'scriptorium', 'scry', 'finis', 'decipher', 'trace', 'banish', 'chronicle']);
+export const PACT_COMMANDS = Object.freeze([...DEFAULT_COMMANDS, 'make-it-so']);
 // The pact's own tools (#280): the install's own copy of PACT_TOOLS in
 // gate/shared.mjs. A tool installs to TOOLS_DEST<name>.mjs only when the
 // configuration's tools list names it; gh-app is the exception: it is on the
@@ -591,7 +593,8 @@ function retiredSettingWarn(name, value, where, project) {
 }
 /** Whether the agent-identity switch is on (#603): only a reported `VALUE agent-identity on`; no line means off. */
 export const identitySwitchOn = parsed => parsed.values.get('agent-identity') === 'on';
-const COMMANDS_RE = /^COMMANDS (none|[a-z-]+(?:,[a-z-]+)*)$/;
+const COMMANDS_RE = /^COMMANDS (none|empty|[a-z-]+(?:,[a-z-]+)*)$/;
+const COMMANDS_OFF_RE = /^COMMANDS_OFF (none|empty|[a-z-]+(?:,[a-z-]+)*)$/;
 const TOOLS_RE = /^TOOLS (none|[a-z-]+(?:,[a-z-]+)*)$/;
 const DECISION_MODEL_RE = /^DECISION-MODEL (clef-flash|clef-full|jev)$/;
 // A skill source's path (#183 T4a), as the renderer checks it: owner/name, a full commit, a relative folder whose last segment is the skill's name.
@@ -630,9 +633,13 @@ export function parseRenderLines(lines, { project, hash }) {
   const retiredSettings = new Map();
   const agentSets = new Map();
   let commands = null;
+  let commandsKeyPresent = false;
+  let commandsOff = null;
+  let commandsOffKeyPresent = false;
   let tools = null;
   let decisionModel = null;
   let commandsAt = -1;
+  let commandsOffAt = -1;
   let toolsAt = -1;
   const skills = [];
   for (const [at, l] of lines.slice(0, -1).entries()) {
@@ -688,11 +695,21 @@ export function parseRenderLines(lines, { project, hash }) {
       retiredSettings.set(m[0], m[1]);
     } else if ((m = COMMANDS_RE.exec(l))) {
       if (commands) refuse('render-commands-twice', 'the renderer reported two commands lines.');
-      const names = m[1] === 'none' ? [] : m[1].split(',');
+      commandsKeyPresent = m[1] !== 'none';
+      const names = m[1] === 'none' || m[1] === 'empty' ? [] : m[1].split(',');
       const order = PACT_COMMANDS.filter(c => names.includes(c));
       if (order.length !== names.length || order.some((c, i) => c !== names[i])) refuse('render-unknown-line', 'the renderer printed a line the install does not read.');
       commands = order;
       commandsAt = at;
+    } else if ((m = COMMANDS_OFF_RE.exec(l))) {
+      if (commandsOff) refuse('render-commands-off-twice', 'the renderer reported two commandsOff lines.');
+      commandsOffKeyPresent = m[1] !== 'none';
+      const offable = DEFAULT_COMMANDS.filter(c => c !== KIT_COMMAND);
+      const names = m[1] === 'none' || m[1] === 'empty' ? [] : m[1].split(',');
+      const order = offable.filter(c => names.includes(c));
+      if (order.length !== names.length || order.some((c, i) => c !== names[i])) refuse('render-unknown-line', 'the renderer printed a line the install does not read.');
+      commandsOff = order;
+      commandsOffAt = at;
     } else if ((m = TOOLS_RE.exec(l))) {
       if (tools) refuse('render-tools-twice', 'the renderer reported two tools lines.');
       const names = m[1] === 'none' ? [] : m[1].split(',');
@@ -706,8 +723,10 @@ export function parseRenderLines(lines, { project, hash }) {
   }
   if (!renderHash || !diffHash || configs.length !== 1) refuse('render-counts', 'the renderer did not report exactly one output hash, one diff hash and one configuration line.');
   if (!commands) refuse('render-commands-missing', 'the renderer did not report which pact commands are on.');
+  if (!commandsOff) refuse('render-commands-off-missing', 'the renderer did not report which default pact commands are off.');
   if (!tools) refuse('render-tools-missing', 'the renderer did not report which pact tools are on.');
-  if (toolsAt !== commandsAt + 1) refuse('render-unknown-line', "the renderer's TOOLS line does not come straight after its COMMANDS line.");
+  if (commandsOffAt !== commandsAt + 1 || toolsAt !== commandsOffAt + 1) refuse('render-unknown-line', "the renderer's COMMANDS_OFF and TOOLS lines do not follow its COMMANDS line in order.");
+  if (commands.some(c => commandsOff.includes(c))) refuse('render-unknown-line', 'the renderer printed a line the install does not read.');
   // #603: gh-app is on the TOOLS line exactly when the render reported the identity switch on; the two lines come from one render, so a mismatch is a fault.
   if (tools.includes('gh-app') !== (values.get('agent-identity') === 'on')) refuse('render-unknown-line', 'the renderer printed a line the install does not read.');
   if (skills.length > SKILL_PATHS_MAX) refuse('render-skill-count', `the renderer reported more than ${SKILL_PATHS_MAX} skill paths.`);
@@ -715,7 +734,7 @@ export function parseRenderLines(lines, { project, hash }) {
   if (project && config.kind !== 'none') refuse('render-project-config', "the stage's render on a project install read a configuration.");
   if (config.kind === 'none') {
     if (digest || values.size || edits.size || agentSets.size || retiredNames.length || retiredSettings.size) refuse('render-none-extras', 'the renderer reported a digest, a value, an edit, a retired name or an agent setting with no configuration.');
-    if (commands.length) refuse('render-none-extras', 'the renderer reported a pact command with no configuration.');
+    if (commandsKeyPresent || commands.length || commandsOffKeyPresent || commandsOff.length) refuse('render-none-extras', 'the renderer reported a pact command with no configuration.');
     if (tools.length) refuse('render-none-extras', 'the renderer reported a pact tool with no configuration.');
     if (decisionModel !== null) refuse('render-none-extras', 'the renderer reported a decision model with no configuration.');
     if (skills.length) refuse('render-none-extras', 'the renderer reported a skill source with no configuration.');
@@ -726,7 +745,7 @@ export function parseRenderLines(lines, { project, hash }) {
     for (const e of edits.values()) if (e.path) text += `block ${e.path} ${e.sha256}\n`;
     if (digest !== hash(Buffer.from(text, 'ascii')).slice(0, 12)) refuse('render-digest', "the renderer's configuration digest is missing or does not match the configuration hashes it reported.");
   }
-  return { renderHash, diffHash, config, digest, values, edits, blockHashes, retiredNames, retiredSettings, agentSets, commands, tools, decisionModel, skills };
+  return { renderHash, diffHash, config, digest, values, edits, blockHashes, retiredNames, retiredSettings, agentSets, commands, commandsKeyPresent, commandsOff, commandsOffKeyPresent, tools, decisionModel, skills };
 }
 
 /**
@@ -1038,16 +1057,16 @@ export function expectedCopySet(stagedRels, commands = [], tools = [], compact =
   };
   for (const rel of rels) {
     if (rel.startsWith(RENDERED_REL)) {
-      const skill = /^rendered\/skills\/([^/]+)\/(SKILL\.md|agents\/openai\.yaml)$/.exec(rel);
-      const own = /^rendered\/([^/]+)\/(?:(rules)\.md|(agents)\/([^/]+\.(?:md|toml))|(commands)\/([^/]+)\.md)$/.exec(rel);
+      const skill = /^rendered\/skills\/pact-([^/]+)\/(SKILL\.md|agents\/openai\.yaml)$/.exec(rel);
+      const own = /^rendered\/([^/]+)\/(?:(rules)\.md|(agents)\/([^/]+\.(?:md|toml))|(commands)\/pact\/([^/]+)\.md)$/.exec(rel);
       if (skill && PACT_COMMANDS.includes(skill[1])) {
-        if (commands.includes(skill[1])) pact(rel, `${SKILLS_DEST}${skill[1]}/${skill[2]}`);
+        if (commands.includes(skill[1])) pact(rel, `${SKILLS_DEST}pact-${skill[1]}/${skill[2]}`);
       } else if (own && own[1] !== 'skills') {
         const [, id, rules, agents, agent, , command] = own;
         const part = rules ? 'rules' : agents ? 'agents' : 'commands';
         if (command !== undefined && !PACT_COMMANDS.includes(command)) out.push([rel, null]);
         else if (command === undefined || commands.includes(command)) {
-          if (parts.some(p => p.id === id && p[part])) out.push([rel, `@${id}/${rules ? 'rules' : agents ? `agents/${agent}` : `commands/${command}.md`}`]);
+          if (parts.some(p => p.id === id && p[part])) out.push([rel, `@${id}/${rules ? 'rules' : agents ? `agents/${agent}` : `commands/pact/${command}.md`}`]);
         }
       } else out.push([rel, null]);
       continue;
@@ -1063,7 +1082,7 @@ export function expectedCopySet(stagedRels, commands = [], tools = [], compact =
     let m;
     if ((m = /^claude\/commands\/(.*)$/.exec(rel))) {
       const name = /^([^/]+)\.md$/.exec(m[1])?.[1];
-      if (commands.includes(name)) each(rel, 'commands', `commands/${name}.md`);
+      if (commands.includes(name)) each(rel, 'commands', `commands/pact/${name}.md`);
       else if (!PACT_COMMANDS.includes(name)) out.push([rel, null]);
     } else if ((m = /^claude\/tools\/(.*)$/.exec(rel))) {
       // A pact tool (#280): claude/tools/<name>.mjs to .pact/tools/<name>.mjs.
@@ -1101,11 +1120,14 @@ export function resolveDestinations(checked, harnesses) {
       if (!dest.startsWith(`${NEUTRAL_REL}/`)) refuse('dest-skip', `unsafe path for an install destination: ${formatPlain(dest)}.`);
       return [rel, { dest, sha256, harness: PACT_ID }];
     }
-    const m = /^@([a-z][a-z0-9-]*)\/(?:(rules)|(agents|commands)\/([^/]+))$/.exec(dest);
+    const m = /^@([a-z][a-z0-9-]*)\/(?:(rules)|(agents)\/([^/]+)|(commands)\/(pact\/[^/]+))$/.exec(dest);
     const h = m && byId.get(m[1]);
-    const base = h && (m[2] ? h.rules?.path : h[m[3]]?.dir);
+    const part = m?.[2] ? 'rules' : m?.[3] ?? m?.[5];
+    const file = m?.[4] ?? m?.[6];
+    const badSeg = file && file.split('/').some(s => s === '.' || s === '..');
+    const base = h && !badSeg && (part === 'rules' ? h.rules?.path : h[part]?.dir);
     if (!base) refuse('dest-skip', `no harness takes an install destination: ${formatPlain(dest)}.`);
-    return [rel, { dest: m[2] ? base : `${base}/${m[4]}`, sha256, harness: h.id }];
+    return [rel, { dest: part === 'rules' ? base : `${base}/${file}`, sha256, harness: h.id }];
   });
 }
 
@@ -1136,9 +1158,9 @@ export function checkKit(on, stagedRels) {
  * builder's command whenever its file is in the commit (#262), in
  * PACT_COMMANDS order. A project install installs none.
  */
-export function commandsOn(listed, stagedRels) {
+export function commandsOn(listed, stagedRels, off = []) {
   const staged = new Set(stagedRels);
-  return PACT_COMMANDS.filter(c => listed.includes(c) || (c === KIT_COMMAND && staged.has(`claude/commands/${c}.md`)));
+  return PACT_COMMANDS.filter(c => listed.includes(c) || (staged.has(`claude/commands/${c}.md`) && (c === KIT_COMMAND || (DEFAULT_COMMANDS.includes(c) && !off.includes(c)))));
 }
 
 /**
@@ -1176,8 +1198,13 @@ export function matchCopySet(lines, expected, stagedHashes, commit) {
  */
 export function checkSkillClash(commands, present) {
   for (const name of commands) {
-    const rel = `${CLAUDE_SKILLS_REL}/${name}`;
-    if (present(rel)) refuse('command-skill-clash', `${rel} exists in your home folder, and Claude Code would run that skill in place of the pact command /${name}. Rename or move it${name === KIT_COMMAND ? '' : `, or take ${name} out of the commands list`}.`);
+    const rel = `${CLAUDE_SKILLS_REL}/pact-${name}`;
+    const remedy = name === KIT_COMMAND
+      ? ''
+      : DEFAULT_COMMANDS.includes(name)
+        ? `, or add ${name} to commandsOff in ${CONFIG_REL}`
+        : `, or take ${name} out of the commands list`;
+    if (present(rel)) refuse('command-skill-clash', `${rel} exists in your home folder, and Claude Code would run that skill in place of the pact command /pact:${name}. Rename or move it${remedy}.`);
   }
 }
 
@@ -1192,9 +1219,18 @@ export function checkNewPaths(repoFiles, record, live, commandDirs = []) {
   const listed = new Set(record ? record.files.map(e => e.path) : []);
   for (const rel of repoFiles.keys()) {
     const command = commandDirs.find(d => rel.startsWith(`${d}/`));
-    const always = rel === REVIEW_DEST || rel === REVIEW_DIAGRAMS_DEST || rel.startsWith(KIT_DEST) || rel.startsWith(HOOKS_DEST) || rel.startsWith(SKILLS_DEST) || rel === `${command}/${KIT_COMMAND}.md`;
+    const always = rel === REVIEW_DEST || rel === REVIEW_DIAGRAMS_DEST || rel.startsWith(KIT_DEST) || rel.startsWith(HOOKS_DEST) || rel.startsWith(SKILLS_DEST) || rel === `${command}/pact/${KIT_COMMAND}.md`;
     if (!(command || always || rel.startsWith(TOOLS_DEST)) || listed.has(rel)) continue;
-    const next = always ? 'Move it out of the way, then install again.' : `Move it, or take its name out of the ${rel.startsWith(TOOLS_DEST) ? 'tools' : 'commands'} list.`;
+    let next;
+    if (always) next = 'Move it out of the way, then install again.';
+    else if (rel.startsWith(TOOLS_DEST)) next = 'Move it, or take its name out of the tools list.';
+    else {
+      const m = /^pact\/([^/]+)\.md$/.exec(rel.slice(command.length + 1));
+      const name = m?.[1];
+      next = name && DEFAULT_COMMANDS.includes(name)
+        ? `Move it, or add ${name} to commandsOff in ${CONFIG_REL}.`
+        : 'Move it, or take its name out of the commands list.';
+    }
     if (live(rel).exists) refuse('unlisted-live', `${formatPlain(rel)} already exists, and the install record does not list it, so the pact did not put it there. ${next}`);
   }
 }
@@ -1206,24 +1242,46 @@ export function unrecordedRules(rulesPaths, record, live) {
 }
 
 /**
- * The Commands block of a dry run (#203, S7): every pact command, on or off,
- * and how to turn one on. /scriptorium installs whenever it is in the commit
- * (#262); a list that still names it is told to drop the name, which an older
- * pact would refuse on a rollback.
+ * The Commands block of a dry run (#203, S7, PACT-141): every pact command, on
+ * or off, how defaults can be turned off with commandsOff and opt-in ones on
+ * with commands, and a NOTE when a legacy commands list still names scriptorium.
  */
-export function commandsBlock(on, stagedRels, listed = []) {
+export function commandsBlock(on, stagedRels, listed = [], off = []) {
   const staged = new Set(stagedRels);
   const out = ['Commands:'];
   for (const name of PACT_COMMANDS) {
     const here = staged.has(`claude/commands/${name}.md`);
     const always = name === KIT_COMMAND && here;
-    out.push(`  /${name}: ${always ? 'on, always: part of the pact, with the builder kit under .pact/builder/' : on.includes(name) ? 'on' : 'off'}${here ? '' : ' (not in this commit)'}`);
+    const isDefault = DEFAULT_COMMANDS.includes(name);
+    const status = always
+      ? 'on, always: part of the pact, with the builder kit under .pact/builder/'
+      : on.includes(name)
+        ? (isDefault ? 'on (default)' : 'on (opt-in)')
+        : isDefault
+          ? (off.includes(name) ? 'off (disabled in commandsOff)' : 'off')
+          : 'off (opt-in)';
+    out.push(`  /pact:${name}: ${status}${here ? '' : ' (not in this commit)'}`);
   }
-  const example = PACT_COMMANDS.find(name => name !== KIT_COMMAND && staged.has(`claude/commands/${name}.md`));
-  out.push(example ? `  To turn one on, list its name in ${CONFIG_REL}, for example: "commands": ["${example}"]` : '  No pact command that can be turned on is in this commit.');
-  for (const name of on) if (!(name === KIT_COMMAND && staged.has(`claude/commands/${name}.md`))) out.push(`  WARN: the user configuration turns on the pact command /${name}; it installs as ${name}.md in each harness's commands folder, or as a skill in ~/.pact/skills.`);
+  const defExample = DEFAULT_COMMANDS.find(name => name !== KIT_COMMAND && staged.has(`claude/commands/${name}.md`));
+  const optExample = PACT_COMMANDS.find(name => !DEFAULT_COMMANDS.includes(name) && staged.has(`claude/commands/${name}.md`));
+  if (defExample && optExample) out.push(`  Default commands install automatically unless listed in ${CONFIG_REL} under "commandsOff" (for example: "commandsOff": ["${defExample}"]). To turn on opt-in commands, list them under "commands" (for example: "commands": ["${optExample}"]).`);
+  else if (defExample) out.push(`  Default commands install automatically unless listed in ${CONFIG_REL} under "commandsOff" (for example: "commandsOff": ["${defExample}"]).`);
+  else if (optExample) out.push(`  To turn an opt-in command on, list its name in ${CONFIG_REL}, for example: "commands": ["${optExample}"].`);
+  else out.push('  No configurable pact command is in this commit.');
+  for (const name of on) {
+    if (DEFAULT_COMMANDS.includes(name)) continue;
+    out.push(`  WARN: the user configuration turns on the pact command /pact:${name}; it installs as commands/pact/${name}.md in each harness's commands folder, or as skill pact-${name} in ~/.pact/skills.`);
+  }
   if (listed.includes(KIT_COMMAND) && staged.has(`claude/commands/${KIT_COMMAND}.md`)) out.push(`  NOTE: ${CONFIG_REL} lists ${KIT_COMMAND}, which now always installs; take it out of the list, since an older pact refuses it.`);
   return out;
+}
+
+/** Dry-run upgrade notice when an existing config sets commands without commandsOff and new default commands install (PACT-141). */
+export function commandsUpgradeNote(parsed, on, project = false) {
+  if (project || parsed.config.kind !== 'user' || !parsed.commandsKeyPresent || parsed.commandsOffKeyPresent) return null;
+  const added = on.filter(c => c !== KIT_COMMAND && DEFAULT_COMMANDS.includes(c) && !parsed.commands.includes(c));
+  if (!added.length) return null;
+  return `  NOTE: default pact commands now install automatically (${added.map(c => `/pact:${c}`).join(', ')}); add any you do not want to "commandsOff" in ${CONFIG_REL}.`;
 }
 
 /**
@@ -2306,7 +2364,7 @@ export function skipReason(rel, throughLink, merged = []) {
 }
 
 const oneFile = (rel, dir, ext) => Boolean(dir) && rel.startsWith(`${dir}/`) && ext.test(rel.slice(dir.length + 1));
-const commandFile = (rel, dir) => oneFile(rel, dir, /^[^/]+\.md$/);
+const commandFile = (rel, dir) => oneFile(rel, dir, /^(?:pact\/)?[^/]+\.md$/);
 /** An agent file, in either format a harness reads: Markdown, or Codex's TOML. */
 const agentFile = (rel, dir) => oneFile(rel, dir, /^[^/]+\.(?:md|toml)$/);
 
@@ -2353,9 +2411,10 @@ export function skillsWanted(harnesses, names) {
   for (const h of harnesses) {
     if (!builtParts(h).skills) continue;
     for (const name of names) {
-      const path = `${h.skills.dir}/${name}`;
+      const skill = `pact-${name}`;
+      const path = `${h.skills.dir}/${skill}`;
       const key = path.toLowerCase();
-      if (!out.has(key)) out.set(key, { harness: h.id, path, target: `${SKILLS_DEST}${name}` });
+      if (!out.has(key)) out.set(key, { harness: h.id, path, target: `${SKILLS_DEST}${skill}` });
       if (h.capabilities.includes('skill-copies')) out.get(key).copy = true;
     }
   }

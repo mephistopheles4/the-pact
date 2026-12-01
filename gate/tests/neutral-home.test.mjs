@@ -77,6 +77,8 @@ const NEUTRAL_RULES = [
   ['| Test | Opus, low | Sonnet, medium | Sonnet, medium | Opus, high |', '| Test | planning model, low | executor model, medium | executor model, medium | planning model, high |'],
   ['| Maintain | in the session, no plan | Opus, medium | Opus, high | Opus, high |', '| Maintain | in the session, no plan | planning model, medium | planning model, high | planning model, high |'],
   ["line. A skill you can't find, say so in one line and go on with the stage.\n", "line. A skill you can't find, say so in one line and go on with the stage.\n\n**Skill order.** At each stage, take its skills in the order the table lists\nthem. Skip one whose condition doesn't fit the work or that I decline. A skill\nwhose condition names another skill, or that skill's work, runs with that\nskill.\n"],
+  // PACT-141: Show your place. precedes Keep the record without blocking.
+  ["- **Easy asks.** Two asks are easy: an edit that only adds an opt-in pact\n  tool to my pact configuration's tools list, for a tool that sends, fetches\n  and posts nothing off the machine and holds no identity; and rebuilding my\n  Scriptorium page from my own saved file as it stands, with the installed\n  Scriptorium kit. Run its dry run or check yourself, never through `npx`,\n  and put its verdict and counts in the record, never its raw output; where\n  you can't run it, the ask isn't easy. Each is a checkpoint as above that\n  no one holds, a lead in Auto mode included. Never easy: an install's apply,\n  `mise trust`, or a step that changes a security default, turns a control\n  off or loosens it, writes a secret, changes who a session acts as, or\n  starts anything that sends, fetches or posts off the machine, now or later.\n- **Keep the record**", "- **Easy asks.** Two asks are easy: an edit that only adds an opt-in pact\n  tool to my pact configuration's tools list, for a tool that sends, fetches\n  and posts nothing off the machine and holds no identity; and rebuilding my\n  Scriptorium page from my own saved file as it stands, with the installed\n  Scriptorium kit. Run its dry run or check yourself, never through `npx`,\n  and put its verdict and counts in the record, never its raw output; where\n  you can't run it, the ask isn't easy. Each is a checkpoint as above that\n  no one holds, a lead in Auto mode included. Never easy: an install's apply,\n  `mise trust`, or a step that changes a security default, turns a control\n  off or loosens it, writes a secret, changes who a session acts as, or\n  starts anything that sends, fetches or posts off the machine, now or later.\n- **Show your place.** At each workflow pick, stage change, skill or lens\n  start, and checkpoint pick, print one short status line in chat before\n  acting (for example, `▸ Stage: Design (Standard) · Skill:\n  spec-driven-development` or `⚑ Checkpoint: picked Standard tier — <why>`),\n  and keep going without waiting.\n- **Keep the record**"],
 ];
 const neutral = text => NEUTRAL_RULES.reduce((s, [from, to]) => {
   assert.equal(s.split(from).length, 2, `the fixture holds ${from} once`);
@@ -93,11 +95,13 @@ test('C3: the rules, agents, commands and settings written for Claude Code match
   passed(applyBound(repo, h));
   const rules = lf(read(h, '.claude/CLAUDE.md'));
   assert.equal(rules, neutral(moved(fixture('rules.md'))));
-  for (const dir of ['agents', 'commands']) {
-    const want = readdirSync(join(FIXTURE, dir)).sort();
-    assert.deepEqual(readdirSync(at(h, `.claude/${dir}`)).sort(), want);
-    for (const f of want) assert.equal(lf(read(h, `.claude/${dir}/${f}`)), moved(fixture(`${dir}/${f}`)), `${dir}/${f}`);
-  }
+  const wantAgents = readdirSync(join(FIXTURE, 'agents')).sort();
+  assert.deepEqual(readdirSync(at(h, '.claude/agents')).sort(), wantAgents);
+  for (const f of wantAgents) assert.equal(lf(read(h, `.claude/agents/${f}`)), moved(fixture(`agents/${f}`)), `agents/${f}`);
+  const claudeCmd = s => s.replace(/<!-- pact:unless archive -->\n[\s\S]*?<!-- pact:end -->\n/g, '').replace(/<!-- pact:if archive -->\n|<!-- pact:end -->\n/g, '');
+  const wantCommands = readdirSync(join(REPO, 'claude', 'commands')).sort();
+  assert.deepEqual(readdirSync(at(h, '.claude/commands/pact')).sort(), wantCommands);
+  for (const f of wantCommands) assert.equal(lf(read(h, `.claude/commands/pact/${f}`)), claudeCmd(lf(readFileSync(join(REPO, 'claude', 'commands', f), 'utf8'))), `commands/pact/${f}`);
   const want = settings(fixture('settings.merged.json'));
   assert.deepEqual(settings(read(h, '.claude/settings.json'), h), JSON.parse(moved(JSON.stringify(want))));
 });
@@ -180,16 +184,17 @@ test('C5, C8, C9, C29: one apply writes each harness its own render, binds every
   assert.match(read(h, '.codex/agents/data-lens.toml'), /^model = "gpt-6\.2-sol"$/m);
   assert.match(lf(read(h, '.gemini/config/agents/data-lens.md')), /^model: pro\ntools: \[view_file, find_by_name, grep_search/m);
   // C9: the skill opens with S7's line, ends with the no-archive line, and its steps archive nothing.
-  const finis = lf(read(h, '.pact/skills/finis/SKILL.md'));
-  assert.match(finis, /^---\nname: finis\n(?:.*\n)disable-model-invocation: true\n---\n[\s\S]*?\n# \/finis\n\nAct only if the person's latest message names this command; otherwise say so and stop\.\n/);
+  const finis = lf(read(h, '.pact/skills/pact-finis/SKILL.md'));
+  assert.match(finis, /^---\nname: pact-finis\n(?:.*\n)disable-model-invocation: true\n---\n[\s\S]*?\n# finis \(`\/pact:finis` \/ `pact-finis`\)\n\nAct only if the person's latest message names this command; otherwise say so and stop\.\n/);
   assert.match(finis, /Nothing is outstanding;\s+close this session\."\n$/);
-  assert.doesNotMatch(finis.slice(finis.indexOf('\n# /finis\n')), /archive/i);
-  assert.equal(read(h, '.pact/skills/finis/agents/openai.yaml'), 'policy:\n  allow_implicit_invocation: false\n');
-  // A command the configuration leaves off is no skill either.
-  assert.ok(!existsSync(at(h, '.pact/skills/scry')));
-  assert.match(read(h, '.claude/commands/finis.md'), /archive the\s+session/);
+  assert.doesNotMatch(finis.slice(finis.indexOf('\n# finis ')), /archive/i);
+  assert.equal(read(h, '.pact/skills/pact-finis/agents/openai.yaml'), 'policy:\n  allow_implicit_invocation: false\n');
+  // Opt-in make-it-so stays off unless listed; defaults like help install as skills.
+  assert.ok(!existsSync(at(h, '.pact/skills/pact-make-it-so')));
+  assert.ok(existsSync(at(h, '.pact/skills/pact-help/SKILL.md')));
+  assert.match(read(h, '.claude/commands/pact/finis.md'), /archive the\s+session/);
   const files = record(h).files;
-  for (const [id, path] of [['codex', '.codex/AGENTS.md'], ['codex', '.codex/agents/scout.toml'], ['antigravity', '.gemini/AGENTS.md'], ['antigravity', '.gemini/config/agents/scout.md'], ['pact', '.pact/skills/finis/SKILL.md']]) {
+  for (const [id, path] of [['codex', '.codex/AGENTS.md'], ['codex', '.codex/agents/scout.toml'], ['antigravity', '.gemini/AGENTS.md'], ['antigravity', '.gemini/config/agents/scout.md'], ['pact', '.pact/skills/pact-finis/SKILL.md']]) {
     assert.ok(files.some(f => f.harness === id && f.path === path), `${id} ${path}`);
   }
 
@@ -234,11 +239,11 @@ test('bad case: Codex\'s .toml agents are the record\'s to check, the owner\'s t
 test('bad case: a skill file already in ~/.pact/skills that the record does not list refuses', t => {
   const repo = sharedRepo();
   const h = home(t);
-  for (const dir of ['.codex', '.pact/skills/scriptorium']) mkdirSync(at(h, dir), { recursive: true });
-  writeFileSync(at(h, '.pact/skills/scriptorium/SKILL.md'), 'mine\n');
+  for (const dir of ['.codex', '.pact/skills/pact-scriptorium']) mkdirSync(at(h, dir), { recursive: true });
+  writeFileSync(at(h, '.pact/skills/pact-scriptorium/SKILL.md'), 'mine\n');
   const r = install(repo, h);
-  refused(r, /^REFUSED: \.pact\/skills\/scriptorium\/SKILL\.md already exists, and the install record does not list it/m);
-  assert.equal(read(h, '.pact/skills/scriptorium/SKILL.md'), 'mine\n');
+  refused(r, /^REFUSED: \.pact\/skills\/pact-scriptorium\/SKILL\.md already exists, and the install record does not list it/m);
+  assert.equal(read(h, '.pact/skills/pact-scriptorium/SKILL.md'), 'mine\n');
 });
 
 test('C6: rules over a harness cap refuse the whole install', t => {

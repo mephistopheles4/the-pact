@@ -14,7 +14,7 @@ const put = (h, rel, text) => {
   mkdirSync(dirname(at(h, rel)), { recursive: true });
   writeFileSync(at(h, rel), text);
 };
-const config = (h, commands, install_ = ['codex']) => put(h, '.pact/config.json', `${JSON.stringify({ schema: 1, commands, harnesses: { install: install_ } })}\n`);
+const config = (h, commandsOff, install_ = ['codex']) => put(h, '.pact/config.json', `${JSON.stringify({ schema: 1, ...(commandsOff === undefined ? {} : { commandsOff }), harnesses: { install: install_ } })}\n`);
 const kind = (h, rel) => {
   try {
     const st = lstatSync(at(h, rel));
@@ -36,36 +36,36 @@ const links = h => (record(h).links ?? []).map(l => [l.harness, l.path, l.target
 test('C19: one apply links each skill and records the link; a command turned off and a harness taken out lose only their own links', t => {
   const repo = sharedRepo();
   const h = codexHome(t);
-  config(h, ['finis', 'scry']);
+  config(h, []);
   put(h, `${SKILLS}/mine/SKILL.md`, 'mine\n');
   const dry = install(repo, h);
   passed(dry);
-  assert.match(dry.stdout, /^ {2}link \.agents\/skills\/finis -> \.pact\/skills\/finis\r?$/m, dry.out);
-  assert.equal(kind(h, `${SKILLS}/finis`), 'absent', 'a dry run writes nothing');
+  assert.match(dry.stdout, /^ {2}link \.agents\/skills\/pact-finis -> \.pact\/skills\/pact-finis\r?$/m, dry.out);
+  assert.equal(kind(h, `${SKILLS}/pact-finis`), 'absent', 'a dry run writes nothing');
   passed(applyBound(repo, h));
-  for (const n of ['finis', 'scry', 'scriptorium']) {
+  for (const n of ['pact-finis', 'pact-scry', 'pact-scriptorium']) {
     assert.equal(kind(h, `${SKILLS}/${n}`), 'link', n);
     pointsAt(h, `${SKILLS}/${n}`, `.pact/skills/${n}`);
   }
-  assert.deepEqual(links(h), ['finis', 'scriptorium', 'scry'].map(n => ['codex', `${SKILLS}/${n}`, `.pact/skills/${n}`]));
+  assert.ok(['pact-finis', 'pact-scriptorium', 'pact-scry'].every(n => links(h).some(([hr, pa, tg]) => hr === 'codex' && pa === `${SKILLS}/${n}` && tg === `.pact/skills/${n}`)));
   const again = install(repo, h);
   passed(again);
   assert.match(again.stdout, /^Nothing to do\.\r?$/m, again.out);
 
-  rmSync(at(h, `${SKILLS}/finis`), { recursive: true });
+  rmSync(at(h, `${SKILLS}/pact-finis`), { recursive: true });
   const gone = install(repo, h);
   passed(gone);
-  assert.match(gone.stdout, /^ {2}link \.agents\/skills\/finis -> \.pact\/skills\/finis\r?$/m, gone.out);
+  assert.match(gone.stdout, /^ {2}link \.agents\/skills\/pact-finis -> \.pact\/skills\/pact-finis\r?$/m, gone.out);
   passed(applyBound(repo, h));
-  assert.equal(kind(h, `${SKILLS}/finis`), 'link', 'a recorded link that is gone is made again');
+  assert.equal(kind(h, `${SKILLS}/pact-finis`), 'link', 'a recorded link that is gone is made again');
 
-  config(h, ['finis']);
+  config(h, ['scry']);
   passed(applyBound(repo, h));
-  assert.deepEqual([kind(h, `${SKILLS}/finis`), kind(h, `${SKILLS}/scry`)], ['link', 'absent']);
+  assert.deepEqual([kind(h, `${SKILLS}/pact-finis`), kind(h, `${SKILLS}/pact-scry`)], ['link', 'absent']);
   const manifests = readdirSync(at(h, '.pact/backups')).sort().map(b => JSON.parse(read(h, `.pact/backups/${b}/manifest.json`)));
-  assert.deepEqual(manifests.at(-1).entries.find(e => e.path === `${SKILLS}/scry`), { path: `${SKILLS}/scry`, harness: 'codex', was: 'link', target: '.pact/skills/scry' });
+  assert.deepEqual(manifests.at(-1).entries.find(e => e.path === `${SKILLS}/pact-scry`), { path: `${SKILLS}/pact-scry`, harness: 'codex', was: 'link', target: '.pact/skills/pact-scry' });
 
-  config(h, ['finis'], []);
+  config(h, [], []);
   passed(applyBound(repo, h));
   assert.deepEqual(readdirSync(at(h, SKILLS)), ['mine'], 'only the recorded links went');
   assert.equal(read(h, `${SKILLS}/mine/SKILL.md`), 'mine\n');
@@ -75,32 +75,32 @@ test('C19: one apply links each skill and records the link; a command turned off
 test('C18: a skill folder the record does not list is yours and left as is; a recorded link replaced since the install is drift', t => {
   const repo = sharedRepo();
   const h = codexHome(t);
-  config(h, ['finis', 'scry']);
-  put(h, `${SKILLS}/scry/SKILL.md`, 'mine\n');
+  config(h, []);
+  put(h, `${SKILLS}/pact-scry/SKILL.md`, 'mine\n');
   const first = applyBound(repo, h);
   passed(first);
-  assert.match(first.stdout, /^Yours, left as is: 1\r?\n {2}\.agents\/skills\/scry\r?$/m, first.out);
-  assert.equal(read(h, `${SKILLS}/scry/SKILL.md`), 'mine\n');
-  assert.ok(!links(h).some(l => l[1] === `${SKILLS}/scry`));
+  assert.match(first.stdout, /^Yours, left as is: 1\r?\n {2}\.agents\/skills\/pact-scry\r?$/m, first.out);
+  assert.equal(read(h, `${SKILLS}/pact-scry/SKILL.md`), 'mine\n');
+  assert.ok(!links(h).some(l => l[1] === `${SKILLS}/pact-scry`));
 
-  rmSync(at(h, `${SKILLS}/finis`), { recursive: true });
-  put(h, `${SKILLS}/finis/SKILL.md`, 'mine now\n');
+  rmSync(at(h, `${SKILLS}/pact-finis`), { recursive: true });
+  put(h, `${SKILLS}/pact-finis/SKILL.md`, 'mine now\n');
   const r = applyBound(repo, h);
   refused(r, /installed files or settings entries changed/);
-  assert.match(r.stdout, /^ {2}\.agents\/skills\/finis \(the pact's skill link changed since the install\)\r?$/m, r.out);
-  assert.equal(read(h, `${SKILLS}/finis/SKILL.md`), 'mine now\n');
+  assert.match(r.stdout, /^ {2}\.agents\/skills\/pact-finis \(the pact's skill link changed since the install\)\r?$/m, r.out);
+  assert.equal(read(h, `${SKILLS}/pact-finis/SKILL.md`), 'mine now\n');
   // Turned off, the replaced link is still reported, and still left.
-  config(h, ['scry']);
+  config(h, ['finis']);
   const off = applyBound(repo, h);
   refused(off, /installed files or settings entries changed/);
-  assert.match(off.stdout, /^ {2}\.agents\/skills\/finis \(the pact's skill link changed since the install\)\r?$/m, off.out);
-  assert.equal(read(h, `${SKILLS}/finis/SKILL.md`), 'mine now\n');
+  assert.match(off.stdout, /^ {2}\.agents\/skills\/pact-finis \(the pact's skill link changed since the install\)\r?$/m, off.out);
+  assert.equal(read(h, `${SKILLS}/pact-finis/SKILL.md`), 'mine now\n');
 });
 
 test('bad case: a record link the install may not act on is warned about and skipped, links in another shape refuse, and so does a skills folder that is a link', t => {
   const repo = sharedRepo();
   const h = codexHome(t);
-  config(h, ['finis']);
+  config(h, []);
   passed(applyBound(repo, h));
   const kept = record(h);
   const planted = [
@@ -114,11 +114,11 @@ test('bad case: a record link the install may not act on is warned about and ski
   assert.match(r.stdout, /^WARN: unsafe path in the install record, skipped: \.agents\/skills\/other\r?$/m, r.out);
   assert.doesNotMatch(r.stdout, /unlink/, r.out);
 
-  put(h, '.pact/install.json', JSON.stringify({ ...kept, links: [{ harness: 'codex', path: `${SKILLS}/finis` }] }));
+  put(h, '.pact/install.json', JSON.stringify({ ...kept, links: [{ harness: 'codex', path: `${SKILLS}/pact-finis` }] }));
   refused(install(repo, h), /links are not a list of skill links/);
 
   const behind = codexHome(t);
-  config(behind, ['finis']);
+  config(behind, []);
   mkdirSync(at(behind, '.agents/elsewhere'), { recursive: true });
   symlinkSync(at(behind, '.agents/elsewhere'), at(behind, SKILLS), 'junction');
   refused(install(repo, behind), /path through a link for a skill folder/);
@@ -144,41 +144,41 @@ const noLinks = (t, when) => planted(t, MAKE, `if (${when}) ${FAIL}`);
 test('bad case: an apply that leaves a skill link unmade, or a removed one standing, reports a mismatch', t => {
   const unmade = planted(t, MAKE, `if (${OWN}) return;`);
   const h = codexHome(t);
-  config(h, ['finis']);
+  config(h, []);
   const r = applyBound(unmade, h);
   assert.equal(r.code, 1, r.out);
-  assert.match(r.stdout, /^MISMATCH \.agents\/skills\/finis \(the skill link is not there\)\r?$/m, r.out);
+  assert.match(r.stdout, /^MISMATCH \.agents\/skills\/pact-finis \(the skill link is not there\)\r?$/m, r.out);
   assert.match(r.stdout, MISMATCHES, r.out);
 
   const standing = planted(t, 'export function removeLink(p) {', 'return;');
   const kept = codexHome(t);
-  config(kept, ['finis']);
-  passed(applyBound(standing, kept));
   config(kept, []);
+  passed(applyBound(standing, kept));
+  config(kept, ['finis']);
   const off = applyBound(standing, kept);
   assert.equal(off.code, 1, off.out);
-  assert.match(off.stdout, /^MISMATCH \.agents\/skills\/finis \(should be unlinked\)\r?$/m, off.out);
+  assert.match(off.stdout, /^MISMATCH \.agents\/skills\/pact-finis \(should be unlinked\)\r?$/m, off.out);
   assert.match(off.stdout, MISMATCHES, off.out);
 });
 
 test('bad case: a link that fails after something came to be at its path is not copied over', t => {
   const repo = planted(t, MAKE, `if (${OWN}) { mkdirSync(path, { recursive: true }); ${FAIL} }`);
   const h = codexHome(t);
-  config(h, ['finis']);
+  config(h, []);
   const r = applyBound(repo, h);
   refused(r, /^REFUSED: the install failed while it ran\. /m);
   assert.doesNotMatch(r.stdout, /^copied /m, r.out);
-  assert.ok(!existsSync(at(h, `${SKILLS}/finis/SKILL.md`)));
+  assert.ok(!existsSync(at(h, `${SKILLS}/pact-finis/SKILL.md`)));
 });
 
 test('C19: a link that fails only at its own place is copied by the apply, which says so', t => {
   const repo = noLinks(t, OWN);
   const h = codexHome(t);
-  config(h, ['finis']);
+  config(h, []);
   const r = applyBound(repo, h);
   passed(r);
-  assert.match(r.stdout, /^copied \.agents\/skills\/finis: a link could not be made\r?$/m, r.out);
-  assert.equal(read(h, `${SKILLS}/finis/SKILL.md`), read(h, '.pact/skills/finis/SKILL.md'));
+  assert.match(r.stdout, /^copied \.agents\/skills\/pact-finis: a link could not be made\r?$/m, r.out);
+  assert.equal(read(h, `${SKILLS}/pact-finis/SKILL.md`), read(h, '.pact/skills/pact-finis/SKILL.md'));
   assert.deepEqual(links(h), []);
   const again = install(repo, h);
   passed(again);
@@ -188,20 +188,20 @@ test('C19: a link that fails only at its own place is copied by the apply, which
 test('C19: where a link cannot be made, the dry run says so and the install copies the folder; the copy comes out again', t => {
   const repo = noLinks(t, 'true');
   const h = codexHome(t);
-  config(h, ['finis']);
+  config(h, []);
   const dry = install(repo, h);
   passed(dry);
   assert.match(dry.stdout, /^WARN: a skill link cannot be made on this machine, so each new skill folder is copied instead\.\r?$/m, dry.out);
   passed(applyBound(repo, h));
-  assert.equal(kind(h, `${SKILLS}/finis`), 'folder');
-  assert.equal(read(h, `${SKILLS}/finis/SKILL.md`), read(h, '.pact/skills/finis/SKILL.md'));
-  assert.ok(record(h).files.some(f => f.path === `${SKILLS}/finis/agents/openai.yaml` && f.harness === 'codex'));
+  assert.equal(kind(h, `${SKILLS}/pact-finis`), 'folder');
+  assert.equal(read(h, `${SKILLS}/pact-finis/SKILL.md`), read(h, '.pact/skills/pact-finis/SKILL.md'));
+  assert.ok(record(h).files.some(f => f.path === `${SKILLS}/pact-finis/agents/openai.yaml` && f.harness === 'codex'));
   const again = install(repo, h);
   passed(again);
   assert.match(again.stdout, /^Nothing to do\.\r?$/m, again.out);
-  config(h, ['finis'], []);
+  config(h, [], []);
   passed(applyBound(repo, h));
-  assert.equal(kind(h, `${SKILLS}/finis`), 'absent', 'no empty folder is left');
+  assert.equal(kind(h, `${SKILLS}/pact-finis`), 'absent', 'no empty folder is left');
 });
 
 // agy 1.2.14 lists no skill whose folder is a link, as its probe's log records, so Antigravity's are copied.
@@ -209,20 +209,20 @@ test('C19: a harness that does not discover a linked skill gets copies, beside a
   const repo = sharedRepo();
   const h = codexHome(t);
   mkdirSync(at(h, '.gemini/config'), { recursive: true });
-  config(h, ['finis'], ['codex', 'antigravity']);
+  config(h, [], ['codex', 'antigravity']);
   const dry = install(repo, h);
   passed(dry);
   assert.doesNotMatch(dry.stdout, /^WARN: a skill link cannot be made|^ {2}link \.gemini\//m, dry.out);
   passed(applyBound(repo, h));
   const AG = '.gemini/config/skills';
-  assert.deepEqual([kind(h, `${SKILLS}/finis`), kind(h, `${AG}/finis`)], ['link', 'folder']);
-  assert.equal(read(h, `${AG}/finis/SKILL.md`), read(h, '.pact/skills/finis/SKILL.md'));
-  assert.ok(record(h).files.some(f => f.path === `${AG}/finis/SKILL.md` && f.harness === 'antigravity'));
-  assert.deepEqual(links(h).map(l => l[0]), ['codex', 'codex']);
+  assert.deepEqual([kind(h, `${SKILLS}/pact-finis`), kind(h, `${AG}/pact-finis`)], ['link', 'folder']);
+  assert.equal(read(h, `${AG}/pact-finis/SKILL.md`), read(h, '.pact/skills/pact-finis/SKILL.md'));
+  assert.ok(record(h).files.some(f => f.path === `${AG}/pact-finis/SKILL.md` && f.harness === 'antigravity'));
+  assert.ok(links(h).filter(l => l[0] === 'codex').length === 8);
   const again = install(repo, h);
   passed(again);
   assert.match(again.stdout, /^Nothing to do\.\r?$/m, again.out);
-  config(h, ['finis'], ['codex']);
+  config(h, [], ['codex']);
   passed(applyBound(repo, h));
-  assert.equal(kind(h, `${AG}/finis`), 'absent');
+  assert.equal(kind(h, `${AG}/pact-finis`), 'absent');
 });

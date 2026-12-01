@@ -8,8 +8,8 @@ import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { BUILDER_KIT as INSTALL_KIT, BUILDER_KIT_PATTERNS as INSTALL_KIT_PATTERNS, PACT_COMMANDS as INSTALL_COMMANDS } from '../install-core.mjs';
-import { BUILDER_KIT, BUILDER_KIT_PATTERNS, PACT_COMMANDS } from '../shared.mjs';
+import { BUILDER_KIT as INSTALL_KIT, BUILDER_KIT_PATTERNS as INSTALL_KIT_PATTERNS, DEFAULT_COMMANDS as INSTALL_DEFAULTS, PACT_COMMANDS as INSTALL_COMMANDS } from '../install-core.mjs';
+import { BUILDER_KIT, BUILDER_KIT_PATTERNS, DEFAULT_COMMANDS, PACT_COMMANDS } from '../shared.mjs';
 import { renderStage, runCore, runSeamA } from './gate-run.mjs';
 import { stage } from './payload.mjs';
 import { REPO, assertFails, assertPasses, moduleResult } from './text.mjs';
@@ -46,7 +46,7 @@ test('seam A lists a command for install only when --commands names it', t => {
   const root = stage(t, { [CMD]: GOOD });
   const on = runSeamA(root, undefined, { commands: 'finis' });
   assert.equal(on.code, 0, on.out);
-  assert.match(on.stdout, /^INSTALL [0-9a-f]{64} claude\/commands\/finis\.md @claude\/commands\/finis\.md$/m, on.out);
+  assert.match(on.stdout, /^INSTALL [0-9a-f]{64} claude\/commands\/finis\.md @claude\/commands\/pact\/finis\.md$/m, on.out);
   const off = runSeamA(root, undefined, { commands: 'none' });
   assert.equal(off.code, 0, off.out);
   assert.doesNotMatch(off.stdout, /^INSTALL .*commands\//m, off.out);
@@ -57,7 +57,7 @@ test('a command with a shell line, an argument, an include and any key passes an
   const body = '---\ndescription: x\nallowed-tools: Bash\n---\n\nRun !`git status` with $ARGUMENTS and read @notes.md.\n';
   const r = runSeamA(stage(t, { [CMD]: body }), undefined, { commands: 'finis' });
   assert.equal(r.code, 0, r.out);
-  assert.match(r.stdout, /^INSTALL [0-9a-f]{64} claude\/commands\/finis\.md @claude\/commands\/finis\.md$/m, r.out);
+  assert.match(r.stdout, /^INSTALL [0-9a-f]{64} claude\/commands\/finis\.md @claude\/commands\/pact\/finis\.md$/m, r.out);
 });
 
 // ------------------------------------------------------------ seam A: --commands (S8)
@@ -90,10 +90,14 @@ function seamWith(t, tree, argv) {
   test('seam a commands argument: base passes after the rows', async t => assertPasses(await run(base(), t)));
 }
 
-test('the pact command list is one list: the install keeps the same names in the same order', () => {
+test('C1: the pact command and default lists are frozen and equal in shared.mjs and install-core.mjs', () => {
+  const wantDefaults = ['help', 'scriptorium', 'scry', 'finis', 'decipher', 'trace', 'banish', 'chronicle'];
+  const wantAll = [...wantDefaults, 'make-it-so'];
+  assert.deepEqual([...INSTALL_DEFAULTS], [...DEFAULT_COMMANDS]);
+  assert.deepEqual([...DEFAULT_COMMANDS], wantDefaults);
   assert.deepEqual([...INSTALL_COMMANDS], [...PACT_COMMANDS]);
-  assert.deepEqual([...PACT_COMMANDS], ['make-it-so', 'finis', 'scriptorium', 'scry']);
-  assert.ok(Object.isFrozen(PACT_COMMANDS) && Object.isFrozen(INSTALL_COMMANDS));
+  assert.deepEqual([...PACT_COMMANDS], wantAll);
+  assert.ok([DEFAULT_COMMANDS, INSTALL_DEFAULTS, PACT_COMMANDS, INSTALL_COMMANDS].every(Object.isFrozen));
 });
 
 // #203 S8: seam A and the install each keep the builder kit's list; the two copies agree.
@@ -137,16 +141,46 @@ function renderWith(t, config) {
   test('render commands key: base passes after the rows', async t => assertPasses(await run(base(), t)));
 }
 
-// #280 C1: the COMMANDS line comes last but for the TOOLS line.
-test('the renderer always prints one COMMANDS line: none, or the names on in PACT_COMMANDS order', t => {
-  const commandsLines = r => r.lines.filter(l => l.startsWith('COMMANDS'));
-  assert.deepEqual(commandsLines(renderWith(t, null)), ['COMMANDS none']);
-  assert.deepEqual(commandsLines(renderWith(t, '{"schema": 1}')), ['COMMANDS none']);
-  assert.deepEqual(commandsLines(renderWith(t, '{"schema": 1, "commands": []}')), ['COMMANDS none']);
-  const both = renderWith(t, '{"schema": 1, "commands": ["scriptorium", "make-it-so"]}');
+// C3: commandsOff validation (including scriptorium, make-it-so, overlap, non-echo) and project refusal.
+{
+  const base = () => ({ config: '{"schema": 1, "commandsOff": ["banish"]}' });
+  const run = ({ config }, t) => {
+    const r = renderWith(t, config);
+    return moduleResult(r.code, r.stdout, r.stderr);
+  };
+  const SECRET = 'SECRET_CMD_TOKEN_DO_NOT_ECHO';
+  const rows = [
+    { id: 'not-a-list', plant: () => ({ config: '{"schema": 1, "commandsOff": "banish"}' }), fails: ['config-commands-off'], why: 'a list, not one name' },
+    { id: 'an-object', plant: () => ({ config: '{"schema": 1, "commandsOff": {"banish": true}}' }), fails: ['config-commands-off'], why: 'a list, not a map' },
+    { id: 'unknown-name', plant: () => ({ config: `{"schema": 1, "commandsOff": ["${SECRET}"]}` }), fails: ['config-commands-off'], why: 'unknown name refused without echo' },
+    { id: 'not-text', plant: () => ({ config: '{"schema": 1, "commandsOff": [1]}' }), fails: ['config-commands-off'], why: 'a name is text' },
+    { id: 'repeat', plant: () => ({ config: '{"schema": 1, "commandsOff": ["banish", "banish"]}' }), fails: ['config-commands-off'], why: 'one name twice' },
+    { id: 'scriptorium-forbidden', plant: () => ({ config: '{"schema": 1, "commandsOff": ["scriptorium"]}' }), fails: ['config-commands-off'], says: /scriptorium/, why: 'scriptorium stays on with the builder kit' },
+    { id: 'make-it-so-forbidden', plant: () => ({ config: '{"schema": 1, "commandsOff": ["make-it-so"]}' }), fails: ['config-commands-off'], says: /make-it-so/, why: 'make-it-so is opt-in and already off by default' },
+    { id: 'overlap', plant: () => ({ config: '{"schema": 1, "commands": ["banish"], "commandsOff": ["banish"]}' }), fails: ['config-commands-overlap'], why: 'a command cannot be in both commands and commandsOff' },
+  ];
+  test('render commandsOff key: base passes', async t => assertPasses(await run(base(), t)));
+  for (const r of rows) {
+    test(`render commandsOff key: ${r.id}`, async t => {
+      const res = await run(r.plant(base()), t);
+      assertFails(res, r.fails, r.says);
+      assert.ok(!res.out.includes(SECRET), 'renderer failure lines never echo user config strings');
+    });
+  }
+  test('render commandsOff key: base passes after the rows', async t => assertPasses(await run(base(), t)));
+}
+
+// #280 C1, C3: COMMANDS and COMMANDS_OFF distinguish omitted (none) from empty ([]), right before TOOLS.
+test('the renderer prints COMMANDS and COMMANDS_OFF straight before TOOLS in PACT_COMMANDS order', t => {
+  const cmdLines = r => r.lines.filter(l => /^COMMANDS(?:_OFF)? /.test(l));
+  assert.deepEqual(cmdLines(renderWith(t, null)), ['COMMANDS none', 'COMMANDS_OFF none']);
+  assert.deepEqual(cmdLines(renderWith(t, '{"schema": 1}')), ['COMMANDS none', 'COMMANDS_OFF none']);
+  assert.deepEqual(cmdLines(renderWith(t, '{"schema": 1, "commands": []}')), ['COMMANDS empty', 'COMMANDS_OFF none']);
+  assert.deepEqual(cmdLines(renderWith(t, '{"schema": 1, "commandsOff": []}')), ['COMMANDS none', 'COMMANDS_OFF empty']);
+  const both = renderWith(t, '{"schema": 1, "commands": ["make-it-so", "scriptorium"], "commandsOff": ["chronicle", "banish"]}');
   assert.equal(both.code, 0, both.out);
-  assert.deepEqual(commandsLines(both), ['COMMANDS make-it-so,scriptorium']);
-  assert.equal(both.lines.at(-3), 'COMMANDS make-it-so,scriptorium', 'the line comes last but for TOOLS, before RESULT');
+  assert.deepEqual(cmdLines(both), ['COMMANDS scriptorium,make-it-so', 'COMMANDS_OFF banish,chronicle']);
+  assert.deepEqual(both.lines.slice(-4), ['COMMANDS scriptorium,make-it-so', 'COMMANDS_OFF banish,chronicle', 'TOOLS none', 'RESULT: pass']);
 });
 
 test('the commands list changes the digest, so a list changed after the dry run changes the rendered hash', t => {
@@ -158,26 +192,51 @@ test('the commands list changes the digest, so a list changed after the dry run 
   assert.notEqual(rendered(a), rendered(b));
 });
 
-test('a project configuration may not hold commands', t => {
-  const proj = tempDir(t, 'pact-project-');
-  mkdirSync(join(proj, '.claude'));
-  writeFileSync(join(proj, '.claude', 'pact-config.json'), '{"schema": 1, "settings": {"usage-pause": 50}, "commands": ["finis"]}');
-  const r = runCore('render', ['project', tempDir(t, 'pact-render-out-'), tempDir(t, 'pact-render-home-'), proj]);
-  assert.equal(r.code, 1, r.out);
-  assert.match(r.stdout, /^FAIL project-key: /m, r.out);
+test('a project configuration may not hold commands or commandsOff', t => {
+  for (const key of ['commands', 'commandsOff']) {
+    const proj = tempDir(t, 'pact-project-');
+    mkdirSync(join(proj, '.claude'));
+    writeFileSync(join(proj, '.claude', 'pact-config.json'), `{"schema": 1, "settings": {"usage-pause": 50}, "${key}": ["finis"]}`);
+    const r = runCore('render', ['project', tempDir(t, 'pact-render-out-'), tempDir(t, 'pact-render-home-'), proj]);
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.stdout, /^FAIL project-key: /m, r.out);
+  }
 });
 
-// ------------------------------------------------------------ the shipped commands (#203, T2)
+// ------------------------------------------------------------ the shipped commands (C6, #203, T2)
 
-const SHIPPED = ['make-it-so', 'finis', 'scry'];
+const SHIPPED = [...PACT_COMMANDS];
 const shipped = name => readFileSync(join(REPO, 'claude', 'commands', `${name}.md`), 'utf8').replace(/\r\n/g, '\n');
 
-test('the shipped /make-it-so, /finis and /scry pass seam A and are listed to install', t => {
+test('C6: all shipped commands pass seam A, set disable-model-invocation and the guard, and drop stale bare names', t => {
   const root = stage(t, Object.fromEntries(SHIPPED.map(n => [`claude/commands/${n}.md`, shipped(n)])));
   const r = runSeamA(root, undefined, { commands: SHIPPED.join(',') });
   assert.equal(r.code, 0, r.out);
   for (const n of SHIPPED) {
-    assert.match(r.stdout, new RegExp(`^INSTALL [0-9a-f]{64} claude/commands/${n}\\.md @claude/commands/${n}\\.md$`, 'm'), r.out);
+    assert.match(r.stdout, new RegExp(`^INSTALL [0-9a-f]{64} claude/commands/${n}\\.md @claude/commands/pact/${n}\\.md$`, 'm'), r.out);
+    const body = shipped(n);
+    assert.match(body, /^disable-model-invocation:\s*true\s*$/m, `${n}: disable-model-invocation: true`);
+    assert.ok(body.includes('Act only if the person\'s latest message names this command; otherwise say so and stop.'), `${n}: explicit invocation guard`);
+    assert.doesNotMatch(body, /(?<![a-z/])\/(?:scriptorium|scry|finis|make-it-so)\b/, `${n}: no stale bare pact command references`);
   }
+  const help = shipped('help');
+  assert.match(help, /ask me in chat to create a new workflow or edit an\s+existing one/i);
+  assert.ok(help.includes('~/.pact/blocks/workflow.md') && help.includes('~/.pact/builder.json'));
+  assert.ok(help.includes('adversarial-lens') && help.includes('data-lens') && help.includes('existence only'));
+  assert.ok(help.includes('~/.pact/scriptorium.html') && help.includes('~/.pact/backups/'));
+  for (const ro of ['decipher', 'trace', 'chronicle']) {
+    const text = shipped(ro);
+    assert.match(text, /read-only|change no files|touch no files|no files are changed|do not modify/i, `${ro}: read-only constraint`);
+  }
+  const banish = shipped('banish');
+  assert.match(banish, /uncommitted diff|explicitly named/i);
+  assert.match(banish, /auth|crypto|input validation|boundary/i);
+  assert.match(banish, /revert|restore|fail/i);
+  const scriptorium = shipped('scriptorium');
+  for (const c of SHIPPED) {
+    assert.ok(scriptorium.includes(c), `scriptorium step 2 excludes ${c}`);
+  }
+  assert.ok(scriptorium.includes('pact-') && scriptorium.includes('pact/') && scriptorium.includes('pact:'));
+  assert.ok(scriptorium.includes('/pact:help') && scriptorium.includes('pact-help'));
 });
 

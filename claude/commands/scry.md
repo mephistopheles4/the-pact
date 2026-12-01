@@ -3,7 +3,7 @@ description: The owner's "what is waiting for me?", meant to be typed by the own
 disable-model-invocation: true
 ---
 
-# /scry
+# scry (`/pact:scry` / `pact-scry`)
 
 Act only if the person's latest message names this command; otherwise say so and stop.
 
@@ -36,11 +36,11 @@ nothing else. Use no decision ids, session ids, tab names or tool names.
 
 ## My reply
 
-- My numbers belong to your latest `/scry` answer; a number you ask again keeps
+- My numbers belong to your latest `/pact:scry` (`pact-scry`) answer; a number you ask again keeps
   its number. "Yes, 1 to N", "yes to 2 and 4" and "yes except 3" answer those
   numbers with your picks; other words per number ("no to 3", "for 2, squash
   it") answer that number as I say. Numbers I leave out stay open and come back
-  at the next `/scry`. Act on each item one by one, as my confirmation for that
+  at the next `/pact:scry` (`pact-scry`). Act on each item one by one, as my confirmation for that
   item. Afterwards name each number and what you did, in plain words. Any
   record of it names the item in words (its question and the pick taken), never
   only its number.

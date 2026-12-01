@@ -608,6 +608,11 @@ offer I can take or leave in a second. Then carry on with what I chose.
   `mise trust`, or a step that changes a security default, turns a control
   off or loosens it, writes a secret, changes who a session acts as, or
   starts anything that sends, fetches or posts off the machine, now or later.
+- **Show your place.** At each workflow pick, stage change, skill or lens
+  start, and checkpoint pick, print one short status line in chat before
+  acting (for example, `▸ Stage: Design (Standard) · Skill:
+  spec-driven-development` or `⚑ Checkpoint: picked Standard tier — <why>`),
+  and keep going without waiting.
 - **Keep the record** in the work's record, as the Posting section of `~/.pact/review.md` says; with no record, in chat.
 
 ## How much checking
@@ -1718,7 +1723,7 @@ check_hash() {
     echo "HASH MISMATCH: $(config_shown "$rel")"; HASH_FAILED=$((HASH_FAILED + 1))
   fi
 }
-check_hash 5e8a73fe9a0b09d84aba19501fada5cf9533660660c13712632906f74de73dec 'CLAUDE.md'
+check_hash ca54404debdc62c15f222b41c0cf077ad7af1e0406c3fe9e9cf3de53ff1e4bcc 'CLAUDE.md'
 check_hash 1f7770bd20b3549cb5984141558a0d5464ab86a2f78960ca17995640f72ecff4 'agents/adversarial-lens.md'
 check_hash c14e9256066190071ced96b44ef2fd061f185889bfe1276cd9687856df77ecd5 'agents/behaviour-lens.md'
 check_hash 22ce9eb1439eec6b43166dcdf867fb92569745bb845f9a530188baa775b36304 'agents/conventions-lens.md'
@@ -1760,7 +1765,7 @@ fi
 # The marker names this exact script. It prints only when every file was
 # written, every hash matched and the pinned Node is on the PATH.
 if [ "$CONFIG_WRITTEN" -eq "$EXPECTED_WRITES" ] && [ "$HASH_FAILED" -eq 0 ] && [ -z "${NODE_FAILED:-}" ]; then
-  echo "pact cloud copy f4b3869c3abb"
+  echo "pact cloud copy 4ae406df15fd"
 else
   echo "pact cloud copy INCOMPLETE ($CONFIG_WRITTEN of $EXPECTED_WRITES written, $HASH_FAILED hash mismatches${NODE_FAILED:+, node: $NODE_FAILED})"
 fi

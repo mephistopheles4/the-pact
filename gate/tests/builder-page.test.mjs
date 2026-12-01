@@ -1386,7 +1386,7 @@ test('stub page: "The pact" shows the pact\'s text read-only, each file byte for
   // The stub makes any element on request, so the page's own markup shows the dialog exists; the attribute shows it opened.
   assert.match(PAGE, /<dialog[^>]*\bid="pacttext"/);
   assert.equal(dialog.attrs.open, '');
-  const commandNames = readdirSync(join(REPO, 'claude', 'commands')).map(f => `/${f.slice(0, -3)}`).sort();
+  const commandNames = readdirSync(join(REPO, 'claude', 'commands')).map(f => `/pact:${f.slice(0, -3)}`).sort();
   assert.deepEqual(P.find(dialog, n => n.tag === 'summary').map(n => n.textContent), ['The rules file', 'The review procedure', ...commandNames, 'The settings keys', "The cleaner's deny rules", "The cleaner's ask rules"]);
   assert.ok(P.find(dialog, n => n.tag === 'pre').some(n => n.textContent === CLEANER_DENY.join('\n')), 'each of the cleaner\'s deny rules is shown');
   assert.ok(P.find(dialog, n => n.tag === 'pre').some(n => n.textContent === CLEANER_ASK.join('\n')), 'each of the cleaner\'s ask rules is shown');
@@ -1453,8 +1453,8 @@ test('stub page: Add agent in the Agents panel saves agents/<name>.md, and the s
 });
 
 // #203 S6: each shipped command is one only the owner starts.
-test('each shipped command, /scriptorium, /make-it-so, /finis and /scry, is one only the owner can start', () => {
-  for (const name of ['scriptorium', 'make-it-so', 'finis', 'scry']) {
+test('each shipped command is one only the owner can start', () => {
+  for (const name of PACT_COMMANDS) {
     const command = readFileSync(join(REPO, 'claude', 'commands', `${name}.md`), 'utf8').replace(/\r\n/g, '\n');
     const front = /^---\n([\s\S]*?)\n---\n/.exec(command);
     assert.ok(front, `${name} has no front matter`);
@@ -1547,8 +1547,8 @@ test('a save keeps a commands list already in the folder\'s config.json, and won
   assert.deepEqual(L.keepFolderKeys(files, null), { files }, 'no file there');
   assert.deepEqual(L.keepFolderKeys(files, '{"schema":1,"settings":{"usage-pause":80}}'), { files }, 'a file with no commands key');
   assert.deepEqual(L.keepFolderKeys(files, '[]'), { files }, 'JSON that is not an object holds no list to keep');
-  const kept = L.keepFolderKeys(files, '{"schema":1,"settings":{"usage-pause":80},"commands":["make-it-so","finis"]}');
-  assert.deepEqual(JSON.parse(kept.files[0].text), { ...JSON.parse(files[0].text), commands: ['make-it-so', 'finis'] });
+  const kept = L.keepFolderKeys(files, '{"schema":1,"settings":{"usage-pause":80},"commands":["make-it-so","finis"],"commandsOff":["banish"]}');
+  assert.deepEqual(JSON.parse(kept.files[0].text), { ...JSON.parse(files[0].text), commands: ['make-it-so', 'finis'], commandsOff: ['banish'] });
   assert.equal(kept.files[0].path, 'config.json');
   assert.deepEqual(kept.files.slice(1), files.slice(1), 'block files pass through unchanged');
   assert.deepEqual(JSON.parse(L.keepFolderKeys(files, '{"commands":[]}').files[0].text).commands, [], 'an empty list is kept too');
@@ -1579,18 +1579,26 @@ test('a save reads the folder\'s config.json through keepFolderKeys: none there,
   assert.match((await keepFolderKeysIn(holding('{'), files)).refuse, /not valid JSON/);
 });
 
-// #203 S10: the page writes the commands list once the person sets it, in the installer's order, never /scriptorium; until then a save keeps the folder's.
-test('a commands list set on the page is saved in the installer\'s order without scriptorium, and wins over the folder\'s; left as is, the folder\'s is kept', () => {
+// #203 S10, PACT-141 C8: the page writes coupled commands/commandsOff once edited (never scriptorium or default names in commands); left as is, keeps both from the folder.
+test('C8: commands and commandsOff are coupled under Leave as is and save cleanly without leaking legacy names', () => {
   assert.deepEqual(L.OPT_COMMANDS.map(c => c.name), PACT_COMMANDS.filter(n => n !== 'scriptorium'));
   const s = L.startState();
   assert.equal(s.commands, null);
   const config = st => JSON.parse(L.buildFiles(st)[0].text);
-  assert.equal(Object.hasOwn(config(s), 'commands'), false, 'left as is, no list');
-  assert.deepEqual(JSON.parse(L.keepFolderKeys(L.buildFiles(s), '{"schema":1,"commands":["finis"]}').files[0].text).commands, ['finis'], 'left as is keeps the folder\'s');
-  s.commands = ['finis', 'scriptorium', 'make-it-so'];
-  assert.deepEqual(config(s).commands, ['make-it-so', 'finis']);
-  s.commands = [];
-  assert.deepEqual(JSON.parse(L.keepFolderKeys(L.buildFiles(s), '{"schema":1,"commands":["finis"]}').files[0].text).commands, [], 'the page\'s empty list wins');
+  assert.equal(Object.hasOwn(config(s), 'commands'), false, 'left as is, no commands list');
+  assert.equal(Object.hasOwn(config(s), 'commandsOff'), false, 'left as is, no commandsOff list');
+  const keptBoth = JSON.parse(L.keepFolderKeys(L.buildFiles(s), '{"schema":1,"commands":["scry","make-it-so"],"commandsOff":["banish"]}').files[0].text);
+  assert.deepEqual(keptBoth.commands, ['scry', 'make-it-so'], 'left as is keeps folder commands');
+  assert.deepEqual(keptBoth.commandsOff, ['banish'], 'left as is keeps folder commandsOff');
+
+  s.commands = ['help', 'scriptorium', 'scry', 'finis', 'decipher', 'trace', 'banish', 'chronicle', 'make-it-so'];
+  assert.deepEqual(config(s).commands, ['make-it-so']);
+  assert.equal(Object.hasOwn(config(s), 'commandsOff'), false, 'all defaults on omits commandsOff');
+
+  s.commands = ['help', 'scry', 'decipher', 'trace', 'chronicle'];
+  const edited = JSON.parse(L.keepFolderKeys(L.buildFiles(s), '{"schema":1,"commands":["scry","make-it-so"],"commandsOff":["help"]}').files[0].text);
+  assert.deepEqual(edited.commands, [], 'unticked make-it-so and legacy scry are stripped');
+  assert.deepEqual(edited.commandsOff, ['finis', 'banish'], 'disabled defaults become commandsOff and overwrite stale folder commandsOff');
 });
 
 // #262, owner decision after adversarial-lens F1: a shared file's agent files start unticked; its parts start ticked.
@@ -1607,29 +1615,31 @@ test('stub page: a shared file opened in Presets starts its agent file rows unti
   assert.equal(box('The moves').checked, true);
 });
 
-// #203 S10: one checkbox per opt-in command, /scriptorium on and locked, and Leave as is.
-test('stub page: ticking /finis under Settings saves it; Leave as is drops the list again', () => {
+// #203 S10, PACT-141: one checkbox per configurable command, /pact:scriptorium on and locked, and Leave as is.
+test('stub page: unticking /pact:finis or ticking /pact:make-it-so under Settings saves them; Leave as is drops both lists', () => {
   const P = bootPage();
   openSettings(P);
   const box = name => P.find(P.ids.settings, n => n.tag === 'input' && n.attrs['aria-label'] === name)[0];
-  assert.equal(box('/scriptorium').checked && box('/scriptorium').disabled, true);
-  box('/finis').checked = true;
-  box('/finis').listeners.change.forEach(f => f({}));
+  assert.equal(box('/pact:scriptorium').checked && box('/pact:scriptorium').disabled, true);
+  assert.equal(box('/pact:finis').checked, true);
+  assert.equal(box('/pact:make-it-so').checked, false);
+  box('/pact:finis').checked = false;
+  box('/pact:finis').listeners.change.forEach(f => f({}));
   P.button(P.ids.actions, 'Export').click();
-  assert.match(P.ids.output.text, /"commands": \[\s*"finis"\s*\]/);
+  assert.match(P.ids.output.text, /"commandsOff": \[\s*"finis"\s*\]/);
   P.button(P.ids.settings, 'Leave as is').click();
   P.button(P.ids.actions, 'Export').click();
-  assert.doesNotMatch(P.ids.output.text, /"commands"/);
+  assert.doesNotMatch(P.ids.output.text, /"commands(?:Off)?"/);
 });
 
-test('stub page: the review step warns that a downloaded config.json holds no commands list, with or without a folder picker (#203, T2)', () => {
+test('stub page: the review step warns that a downloaded config.json holds no commands or commandsOff list, with or without a folder picker (#203, T2)', () => {
   for (const picker of [false, true]) {
     const P = bootPage({ picker });
     P.button(P.ids.actions, 'Export').click();
     const text = P.ids.output.text;
     assert.ok(P.find(P.ids.output, n => n.tag === 'button' && n.text === 'Download config.json').length, `picker ${picker}: a download button`);
-    assert.match(text, /Unless you set the commands under Settings, a downloaded config\.json holds no commands list: if yours has one, copy its commands entry across, or the next install deletes those commands\./, `picker ${picker}`);
-    assert.equal(/keeping a commands list config\.json already holds unless you set the commands under Settings/.test(text), picker, `picker ${picker}: the save note says Save keeps the list only where Save exists`);
+    assert.match(text, /Unless you set the commands under Settings, a downloaded config\.json holds no commands or commandsOff list: if yours has either, copy it across, or the next install uses its defaults and drops opt-in commands\./, `picker ${picker}`);
+    assert.equal(/keeping any commands and commandsOff lists config\.json already holds unless you set the commands under Settings/.test(text), picker, `picker ${picker}: the save note says Save keeps the list only where Save exists`);
   }
 });
 // PACT-116 C6
@@ -1637,7 +1647,7 @@ test('stub page: Settings holds these sections and switches only, and a default 
   const P = bootPage();
   openSettings(P);
   assert.deepEqual(P.find(P.ids.settings, n => n.tag === 'h3').map(n => n.textContent), ['Usage limits', 'Agent identity']);
-  const rows = new Set([...[...L.OPT_TOOLS].map(c => c.label ?? c.name), ...readdirSync(join(REPO, 'claude', 'commands')).map(f => `/${f.slice(0, -3)}`)]);
+  const rows = new Set([...[...L.OPT_TOOLS].map(c => c.label ?? c.name), ...readdirSync(join(REPO, 'claude', 'commands')).map(f => `/pact:${f.slice(0, -3)}`)]);
   const others = P.find(P.ids.settings, n => n.tag === 'input' && n.attrs.type === 'checkbox').map(n => n.attrs['aria-label']).filter(l => !rows.has(l));
   assert.deepEqual(others, ['Sessions act as their own GitHub App']);
   assert.equal(Object.hasOwn(JSON.parse(L.buildFiles(L.initialState())[0].text), 'settings'), false);

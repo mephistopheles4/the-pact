@@ -200,10 +200,10 @@ function skills(commands, readers, files) {
   const explicit = readers.some(h => h.capabilities.includes('explicit-skills'));
   for (const [name, text] of commands) {
     const { values, rest } = frontmatter(blocks(text.replaceAll('\r\n', '\n'), keep, `the command ${name}`), `the command ${name}`);
-    const dir = `${RENDERED_REL}skills/${name}`;
+    const dir = `${RENDERED_REL}skills/pact-${name}`;
     // The command's own switch, which keeps a skill from Antigravity's model; it is added to no command that lacks it.
     const held = explicit && values.get('disable-model-invocation') === 'true' ? '\ndisable-model-invocation: true' : '';
-    files.set(`${dir}/SKILL.md`, `---\nname: ${name}\ndescription: ${values.get('description') ?? ''}${held}\n---\n${rest}`);
+    files.set(`${dir}/SKILL.md`, `---\nname: pact-${name}\ndescription: ${values.get('description') ?? ''}${held}\n---\n${rest}`);
     if (explicit) files.set(`${dir}/agents/openai.yaml`, SKILL_POLICY);
   }
 }
@@ -250,7 +250,7 @@ export function renderHarnesses({ rules, agents, commands, harnesses, tables = T
         if (model !== null && !ROLES.includes(asked)) named(`${h.agents.dir}/${file}`, [model]);
       }
     }
-    if (parts.commands) for (const [name, source] of commands) files.set(`${root}/commands/${name}.md`, blocksFor(source, h, `the command ${name}`));
+    if (parts.commands) for (const [name, source] of commands) files.set(`${root}/commands/pact/${name}.md`, blocksFor(source, h, `the command ${name}`));
   }
   const readers = harnesses.filter(h => builtParts(h, tables).skills);
   if (readers.length) skills(commands, readers, files);

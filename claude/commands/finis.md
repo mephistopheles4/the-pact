@@ -3,7 +3,7 @@ description: The owner's "we're done, archive this session", meant to be typed b
 disable-model-invocation: true
 ---
 
-# /finis
+# finis (`/pact:finis` / `pact-finis`)
 
 Act only if the person's latest message names this command; otherwise say so and stop.
 

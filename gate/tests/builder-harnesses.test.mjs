@@ -160,7 +160,10 @@ function installerRenders(t, state) {
   }
   const harnesses = installed(files[0].text, home);
   const { files: rendered } = renderHarnesses({ rules: readFileSync(join(out, 'CLAUDE.md'), 'utf8'), agents, commands: texts('commands'), harnesses });
-  return { harnesses, rendered, listed: new Set([...(JSON.parse(files[0].text).commands ?? []), 'scriptorium']) };
+  const cfg = JSON.parse(files[0].text);
+  const off = new Set(cfg.commandsOff ?? []);
+  const on = ['help', 'scriptorium', 'scry', 'finis', 'decipher', 'trace', 'banish', 'chronicle'].filter(c => !off.has(c));
+  return { harnesses, rendered, listed: new Set([...on, ...(cfg.commands ?? []), 'scriptorium']) };
 }
 
 /** The installer's renders for one harness, keyed by where the page says each file goes. */
@@ -171,10 +174,10 @@ function expected({ harnesses, rendered, listed }, id) {
     let m;
     if (rel === `rendered/${id}/rules.md`) want[`~/${h.rules.path}`] = text.replace(/^\*\*Configuration in effect\.\*\*[^\n]*\nValues set:[^\n]*(\nAgents set:[^\n]*)?$/m, '**Configuration in effect.** [The install names your configuration here.]');
     else if ((m = new RegExp(`^rendered/${id}/agents/(.+)$`).exec(rel))) want[`~/${h.agents.dir}/${m[1]}`] = text;
-    else if ((m = new RegExp(`^rendered/${id}/commands/(.+)\\.md$`).exec(rel))) {
-      if (listed.has(m[1])) want[`~/${h.commands.dir}/${m[1]}.md`] = text;
-    } else if (h.skills && (m = /^rendered\/skills\/([^/]+)\/(.+)$/.exec(rel))) {
-      if (listed.has(m[1])) want[`~/.pact/skills/${m[1]}/${m[2]}`] = text;
+    else if ((m = new RegExp(`^rendered/${id}/commands/pact/(.+)\\.md$`).exec(rel))) {
+      if (listed.has(m[1])) want[`~/${h.commands.dir}/pact/${m[1]}.md`] = text;
+    } else if (h.skills && (m = /^rendered\/skills\/pact-([^/]+)\/(.+)$/.exec(rel))) {
+      if (listed.has(m[1])) want[`~/.pact/skills/pact-${m[1]}/${m[2]}`] = text;
     }
   }
   return want;
@@ -194,7 +197,7 @@ const SHOWN_STATES = [
     s.usage = 80;
     s.session = 60;
     s.tools = ['poster', 'cleaner'];
-    s.commands = ['make-it-so', 'finis'];
+    s.commands = ['help', 'scry', 'finis', 'make-it-so'];
     s.agents.scout.model = 'planning';
     s.agents['data-lens'].effort = 'max';
     L.setHarnessModel(s, 'codex', 'planning', 'plan-x');
@@ -268,7 +271,7 @@ function tree(dir, base = dir, out = {}) {
   return out;
 }
 
-const CONFIG = JSON.stringify({ schema: 1, commands: ['finis'], tools: ['cleaner'], harnesses: { own: [OWN, { id: 'codex', models: { planning: 'plan-x', executor: 'exec-x' } }] } });
+const CONFIG = JSON.stringify({ schema: 1, commands: ['make-it-so'], commandsOff: ['banish'], tools: ['cleaner'], harnesses: { own: [OWN, { id: 'codex', models: { planning: 'plan-x', executor: 'exec-x' } }] } });
 const MACHINE_FILES = {
   '.claude/keep': '',
   '.codex/keep': '',
@@ -299,7 +302,10 @@ test('C24: the page at its fixed path lists the harnesses the dry run would see,
   assert.equal(rows.find(x => x.id === 'codex').models.planning, 'plan-x');
   const s = P.initialState();
   const claude = P.receives(s, 'claude').files.map(f => f.path);
-  assert.deepEqual(claude.filter(p => p.includes('/commands/')), ['~/.claude/commands/finis.md', '~/.claude/commands/scriptorium.md']);
+  assert.deepEqual(
+    claude.filter(p => p.includes('/commands/')).sort(),
+    ['chronicle', 'decipher', 'finis', 'help', 'make-it-so', 'scriptorium', 'scry', 'trace'].map(n => `~/.claude/commands/pact/${n}.md`),
+  );
   assert.match(P.receives(s, 'claude').files[0].text, /Remove worktrees only through the cleaner/);
 });
 

@@ -556,9 +556,9 @@ function classify(root, report) {
       report.fail('path', rel, null, "a path with characters outside letters, digits, '.', '_' and '-'");
       continue;
     }
-    const skill = /^rendered\/skills\/([^/]+)\/(SKILL\.md|agents\/openai\.yaml)$/.exec(rel);
-    const own = /^rendered\/([^/]+)\/(?:(rules)\.md|(agents)\/(([^/]+)\.(?:md|toml))|(commands)\/([^/]+)\.md)$/.exec(rel);
-    if (skill && PACT_COMMANDS.some(c => c === skill[1])) skills.push({ file: rel, stem: skill[1], dest: `.pact/skills/${skill[1]}/${skill[2]}` });
+    const skill = /^rendered\/skills\/pact-([^/]+)\/(SKILL\.md|agents\/openai\.yaml)$/.exec(rel);
+    const own = /^rendered\/([^/]+)\/(?:(rules)\.md|(agents)\/(([^/]+)\.(?:md|toml))|(commands)\/pact\/([^/]+)\.md)$/.exec(rel);
+    if (skill && PACT_COMMANDS.some(c => c === skill[1])) skills.push({ file: rel, stem: skill[1], dest: `.pact/skills/pact-${skill[1]}/${skill[2]}` });
     else if (own && own[1] !== 'skills' && HARNESS_ID_RE.test(own[1])) {
       const [, harness, rules, agentsPart, agentFile, agentStem, commandsPart, command] = own;
       rendered.add(harness);
@@ -567,7 +567,7 @@ function classify(root, report) {
         const a = { file: rel, harness, stem: agentStem, part: 'agents', dest: `agents/${agentFile}` };
         if (agentFile.endsWith('.md')) agents.push(a);
         installs.push(a);
-      } else if (commandsPart && PACT_COMMANDS.some(c => c === command)) commands.push({ file: rel, harness, stem: command, part: 'commands', dest: `commands/${command}.md` });
+      } else if (commandsPart && PACT_COMMANDS.some(c => c === command)) commands.push({ file: rel, harness, stem: command, part: 'commands', dest: `commands/pact/${command}.md` });
       else report.fail('command-file-name', rel, null, 'a rendered command that is not a pact command; the gate lists them');
     } else report.fail('unclassified', rel, null, 'a rendered file of no known kind');
   }
@@ -605,7 +605,7 @@ function classify(root, report) {
         const stem = seg.length === 3 && seg[2].endsWith('.md') ? seg[2].slice(0, -3) : null;
         if (seg.length !== 3) report.fail('command-path', rel, null, 'a subfolder in claude/commands; a command is claude/commands/<name>.md');
         else if (!PACT_COMMANDS.some(c => c === stem)) report.fail('command-file-name', rel, null, 'a file in claude/commands that is not a pact command; the gate lists them');
-        else commands.push({ file: rel, stem, part: 'commands', dest: `commands/${seg[2]}` });
+        else commands.push({ file: rel, stem, part: 'commands', dest: `commands/pact/${seg[2]}` });
       } else if (seg[1] === 'tools') {
         // A pact tool (#280): exactly claude/tools/<name>.mjs, the name on PACT_TOOLS.
         const stem = seg.length === 3 && seg[2].endsWith('.mjs') ? seg[2].slice(0, -4) : null;

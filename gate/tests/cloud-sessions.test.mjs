@@ -433,6 +433,7 @@ test('cloud copy: the command list is pinned, and empty until the cloud channels
   assert.equal(commandsArg([]), 'none');
   assert.equal(commandsArg(['make-it-so', 'finis']), 'make-it-so,finis');
   assert.match(readFileSync(join(REPO, 'cloud-sessions', 'gen.mjs'), 'utf8'), /seamCheck\(\[stage, '--commands', commandsArg\(CLOUD_COMMANDS\), '--tools', commandsArg\(CLOUD_TOOLS\), '--compact', 'on', '--harness', CLOUD_HARNESS\]\)/, 'seam A gets the constants');
+  assert.ok(repoText(OUTPUTS.rules).includes('- **Show your place.**'), 'cloud rules include Show your place. (C7)');
 });
 
 // #280 C1: the published root setup script never installs code that posts as the owner.

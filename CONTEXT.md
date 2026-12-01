@@ -81,4 +81,4 @@ The roster below is a hypothesis: use on real work selects it.
 
 ## Pact commands
 
-- **Pact command:** a slash command the pact ships in `claude/commands/`, standing for an answer the owner gives often, such as `/make-it-so`, `/finis` or `/scry`. The model can't start one on its own. `/scriptorium` always installs, with the builder kit; the others install only when the owner's configuration lists them.
+- **Pact command:** an explicit command the pact ships in `claude/commands/`, invoked as `/pact:<name>` on Claude Code and `pact-<name>` on Codex and Antigravity, with `disable-model-invocation: true` so the model can't start it on its own. Eight defaults (`help`, `scriptorium`, `scry`, `finis`, `decipher`, `trace`, `banish`, `chronicle`) install automatically (disableable via `commandsOff` except `scriptorium`); `make-it-so` stays opt-in via `commands`.

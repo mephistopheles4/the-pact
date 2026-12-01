@@ -280,10 +280,10 @@ test('the gate block: changed, added and removed lines, compared without regard 
 const U = H('7');
 const digestOf = text => sha256(Buffer.from(text, 'ascii')).slice(0, 12);
 const D = digestOf(`user ${U}\nblock a.md ${H('e')}\n`);
-const renderBase = () => ({ in: [`RENDERED ${H('a')}`, `DIFF ${H('d')}`, `CONFIG user ${U}`, `EDIT moves replace ${H('e')} a.md`, `DIGEST ${D}`, 'VALUE usage-pause 90', `AGENT data-lens sonnet high ${H('f')} security-set override local`, 'COMMANDS finis', 'TOOLS poster', 'RESULT: pass'].join('\n') });
+const renderBase = () => ({ in: [`RENDERED ${H('a')}`, `DIFF ${H('d')}`, `CONFIG user ${U}`, `EDIT moves replace ${H('e')} a.md`, `DIGEST ${D}`, 'VALUE usage-pause 90', `AGENT data-lens sonnet high ${H('f')} security-set override local`, 'COMMANDS finis', 'COMMANDS_OFF none', 'TOOLS poster', 'RESULT: pass'].join('\n') });
 const renderRun = (project = false) => t => decided(() => core.parseRenderLines(t.in.split('\n'), { project, hash: sha256 }));
 const noConfig = t => ({ in: t.in.replace(`CONFIG user ${U}`, 'CONFIG none').replace('COMMANDS finis', 'COMMANDS none').replace('TOOLS poster', 'TOOLS none') });
-const noneBase = () => ({ in: [`RENDERED ${H('a')}`, `DIFF ${H('d')}`, 'CONFIG none', 'COMMANDS none', 'TOOLS none', 'RESULT: pass'].join('\n') });
+const noneBase = () => ({ in: [`RENDERED ${H('a')}`, `DIFF ${H('d')}`, 'CONFIG none', 'COMMANDS none', 'COMMANDS_OFF none', 'TOOLS none', 'RESULT: pass'].join('\n') });
 // #261 C4
 {
   const base = renderBase;
@@ -341,18 +341,25 @@ const noneBase = () => ({ in: [`RENDERED ${H('a')}`, `DIFF ${H('d')}`, 'CONFIG n
     { id: 'two-commands-lines', plant: rep('COMMANDS finis', 'COMMANDS finis\nCOMMANDS none'), fails: ['render-commands-twice'], why: 'exactly one commands line' },
     { id: 'commands-unknown-name', plant: rep('COMMANDS finis', 'COMMANDS ship-it'), fails: ['render-unknown-line'], why: 'a name that is not a pact command' },
     { id: 'commands-repeat', plant: rep('COMMANDS finis', 'COMMANDS finis,finis'), fails: ['render-unknown-line'], why: 'one name twice' },
-    { id: 'commands-out-of-order', plant: rep('COMMANDS finis', 'COMMANDS finis,make-it-so'), fails: ['render-unknown-line'], why: 'names in PACT_COMMANDS order only' },
+    { id: 'commands-out-of-order', plant: rep('COMMANDS finis', 'COMMANDS make-it-so,finis'), fails: ['render-unknown-line'], why: 'names in PACT_COMMANDS order only' },
     { id: 'commands-none-and-name', plant: rep('COMMANDS finis', 'COMMANDS none,finis'), fails: ['render-unknown-line'], why: 'none stands alone' },
-    { id: 'commands-spaced', plant: rep('COMMANDS finis', 'COMMANDS make-it-so, finis'), fails: ['render-unknown-line'], why: 'commas alone between names' },
-    // #280 C3: the TOOLS line, as the COMMANDS line, and always straight after it.
+    { id: 'commands-spaced', plant: rep('COMMANDS finis', 'COMMANDS finis, make-it-so'), fails: ['render-unknown-line'], why: 'commas alone between names' },
+    // PACT-141 C3: COMMANDS_OFF straight after COMMANDS, before TOOLS.
+    { id: 'no-commands-off-line', plant: rep('COMMANDS_OFF none\n', ''), fails: ['render-commands-off-missing'], why: 'the renderer must report commandsOff' },
+    { id: 'two-commands-off-lines', plant: rep('COMMANDS_OFF none', 'COMMANDS_OFF none\nCOMMANDS_OFF empty'), fails: ['render-commands-off-twice'], why: 'exactly one commandsOff line' },
+    { id: 'commands-off-scriptorium', plant: rep('COMMANDS_OFF none', 'COMMANDS_OFF scriptorium'), fails: ['render-unknown-line'], why: 'scriptorium cannot be turned off' },
+    { id: 'commands-off-make-it-so', plant: rep('COMMANDS_OFF none', 'COMMANDS_OFF make-it-so'), fails: ['render-unknown-line'], why: 'make-it-so cannot be in commandsOff' },
+    { id: 'commands-off-unknown', plant: rep('COMMANDS_OFF none', 'COMMANDS_OFF ship-it'), fails: ['render-unknown-line'], why: 'unknown name in commandsOff' },
+    { id: 'commands-off-overlap', plant: rep('COMMANDS_OFF none', 'COMMANDS_OFF finis'), fails: ['render-unknown-line'], why: 'overlap between COMMANDS and COMMANDS_OFF' },
+    // #280 C3: the TOOLS line, as the COMMANDS line, and always straight after COMMANDS_OFF.
     { id: 'no-tools-line', plant: rep('TOOLS poster\n', ''), fails: ['render-tools-missing'], why: 'the renderer must say which tools are on' },
     { id: 'two-tools-lines', plant: rep('TOOLS poster', 'TOOLS poster\nTOOLS none'), fails: ['render-tools-twice'], why: 'exactly one tools line' },
     { id: 'tools-unknown-name', plant: rep('TOOLS poster', 'TOOLS sender'), fails: ['render-unknown-line'], why: 'a name that is not a pact tool' },
     { id: 'tools-repeat', plant: rep('TOOLS poster', 'TOOLS poster,poster'), fails: ['render-unknown-line'], why: 'one name twice' },
     { id: 'tools-none-and-name', plant: rep('TOOLS poster', 'TOOLS none,poster'), fails: ['render-unknown-line'], why: 'none stands alone' },
     { id: 'two-decision-models', plant: rep('TOOLS poster', 'TOOLS poster\nDECISION-MODEL jev\nDECISION-MODEL jev'), fails: ['render-unknown-line'], why: 'one model line at most' },
-    { id: 'line-between-commands-and-tools', plant: t => ({ in: t.in.replace(`AGENT data-lens sonnet high ${H('f')} security-set override local\n`, '').replace('COMMANDS finis\n', `COMMANDS finis\nAGENT data-lens sonnet high ${H('f')} security-set override local\n`) }), fails: ['render-unknown-line'], says: /TOOLS line does not come straight after its COMMANDS line/, why: 'straight after, not merely later' },
-    { id: 'tools-line-out-of-order', plant: t => ({ in: t.in.replace('COMMANDS finis\nTOOLS poster', 'TOOLS poster\nCOMMANDS finis') }), fails: ['render-unknown-line'], why: 'the TOOLS line comes straight after the COMMANDS line' },
+    { id: 'line-between-commands-and-tools', plant: t => ({ in: t.in.replace(`AGENT data-lens sonnet high ${H('f')} security-set override local\n`, '').replace('COMMANDS_OFF none\n', `COMMANDS_OFF none\nAGENT data-lens sonnet high ${H('f')} security-set override local\n`) }), fails: ['render-unknown-line'], says: /COMMANDS_OFF and TOOLS lines do not follow its COMMANDS line in order/, why: 'straight after, not merely later' },
+    { id: 'tools-line-out-of-order', plant: t => ({ in: t.in.replace('COMMANDS finis\nCOMMANDS_OFF none\nTOOLS poster', 'TOOLS poster\nCOMMANDS finis\nCOMMANDS_OFF none') }), fails: ['render-unknown-line'], why: 'the TOOLS line comes straight after COMMANDS_OFF' },
     // #183 T4a C5: SKILL lines, one per skill path, only after the TOOLS line, each name once, 100 at most.
     { id: 'skill-before-tools', plant: rep('COMMANDS finis', 'SKILL a/b cccccccccccccccccccccccccccccccccccccccc skills/x\nCOMMANDS finis'), fails: ['render-unknown-line'], why: 'a skill line before the TOOLS line' },
     { id: 'skill-dot-dot', plant: rep('RESULT', 'SKILL a/b cccccccccccccccccccccccccccccccccccccccc skills/../x\nRESULT'), fails: ['render-unknown-line'], why: 'a .. segment in a skill path' },
@@ -384,6 +391,8 @@ const noneBase = () => ({ in: [`RENDERED ${H('a')}`, `DIFF ${H('d')}`, 'CONFIG n
     { id: 'no-config-line', plant: rep('CONFIG none\n', ''), fails: ['render-counts'], why: 'no configuration line at all' },
     { id: 'two-none-lines', plant: rep('CONFIG none', 'CONFIG none\nCONFIG none'), fails: ['render-counts'], why: 'two configuration lines, both none' },
     { id: 'command-on', plant: rep('COMMANDS none', 'COMMANDS finis'), fails: ['render-none-extras'], says: /a pact command with no configuration/, why: 'a named list with CONFIG none (#203)' },
+    { id: 'commands-empty-none', plant: rep('COMMANDS none', 'COMMANDS empty'), fails: ['render-none-extras'], says: /a pact command with no configuration/, why: 'COMMANDS empty with CONFIG none' },
+    { id: 'commands-off-none-extras', plant: rep('COMMANDS_OFF none', 'COMMANDS_OFF empty'), fails: ['render-none-extras'], says: /a pact command with no configuration/, why: 'COMMANDS_OFF empty with CONFIG none' },
     { id: 'no-commands-line', plant: rep('COMMANDS none\n', ''), fails: ['render-commands-missing'], why: 'COMMANDS none is still printed' },
     // #280 C3
     { id: 'tool-on', plant: rep('TOOLS none', 'TOOLS poster'), fails: ['render-none-extras'], says: /a pact tool with no configuration/, why: 'a named tool with CONFIG none' },
@@ -517,7 +526,7 @@ test('the renderer lines: the parse gives the hashes, the configuration, the edi
   assert.deepEqual([...core.configNow(p)], [['user', U], ['block a.md', H('e')]]);
   assert.deepEqual(p.commands, ['finis']);
   assert.deepEqual(core.parseRenderLines(noneBase().in.split('\n'), { project: false, hash: sha256 }).commands, []);
-  assert.deepEqual(core.parseRenderLines(renderBase().in.replace('COMMANDS finis', 'COMMANDS make-it-so,finis,scriptorium').split('\n'), { project: false, hash: sha256 }).commands, ['make-it-so', 'finis', 'scriptorium']);
+  assert.deepEqual(core.parseRenderLines(renderBase().in.replace('COMMANDS finis', 'COMMANDS scriptorium,finis,make-it-so').split('\n'), { project: false, hash: sha256 }).commands, ['scriptorium', 'finis', 'make-it-so']);
 });
 
 // ------------------------------------------------------------ the project install (J1 to J4)
@@ -783,7 +792,7 @@ const copyBase = () => ({ in: [`INSTALL ${H('1')} claude/CLAUDE.md @claude/rules
 
 // The copy set with pact commands (#203, S8): pairs, each side working out its own.
 const cmdStaged = new Map([...staged, ['claude/commands/finis.md', H('9')], ['claude/commands/make-it-so.md', H('b')]]);
-const cmdCopyBase = () => ({ in: copyBase().in.replace('RESULT', `INSTALL ${H('9')} claude/commands/finis.md @claude/commands/finis.md\nRESULT`), list: 'finis' });
+const cmdCopyBase = () => ({ in: copyBase().in.replace('RESULT', `INSTALL ${H('9')} claude/commands/finis.md @claude/commands/pact/finis.md\nRESULT`), list: 'finis' });
 {
   const base = cmdCopyBase;
   const run = t => {
@@ -791,13 +800,13 @@ const cmdCopyBase = () => ({ in: copyBase().in.replace('RESULT', `INSTALL ${H('9
     return decided(() => core.matchCopySet(t.in.split('\n'), copySet(st.keys(), t.list ? t.list.split(',') : []), st, ID('a')));
   };
   const rows = [
-    { id: 'listed-command-left-off', plant: rep(`INSTALL ${H('9')} claude/commands/finis.md @claude/commands/finis.md\n`, ''), fails: ['copy-set-mismatch'], why: 'seam A must list a command the list names' },
-    { id: 'unlisted-command-added', plant: rep('RESULT', `INSTALL ${H('b')} claude/commands/make-it-so.md @claude/commands/make-it-so.md\nRESULT`), fails: ['copy-set-mismatch'], why: 'the two sides read different lists' },
+    { id: 'listed-command-left-off', plant: rep(`INSTALL ${H('9')} claude/commands/finis.md @claude/commands/pact/finis.md\n`, ''), fails: ['copy-set-mismatch'], why: 'seam A must list a command the list names' },
+    { id: 'unlisted-command-added', plant: rep('RESULT', `INSTALL ${H('b')} claude/commands/make-it-so.md @claude/commands/pact/make-it-so.md\nRESULT`), fails: ['copy-set-mismatch'], why: 'the two sides read different lists' },
     { id: 'install-side-list-differs', plant: t => ({ ...t, list: 'finis,make-it-so' }), fails: ['copy-set-mismatch'], why: 'the install side names a command seam A did not list' },
-    { id: 'extra-pair', plant: rep('RESULT', `INSTALL ${H('9')} claude/commands/finis.md @claude/commands/extra.md\nRESULT`), fails: ['copy-set-mismatch'], why: 'one source to a second live path no rule gives' },
-    { id: 'pair-twice', plant: rep('RESULT', `INSTALL ${H('9')} claude/commands/finis.md @claude/commands/finis.md\nRESULT`), fails: ['copy-set-twice'], why: 'a pair listed twice' },
+    { id: 'extra-pair', plant: rep('RESULT', `INSTALL ${H('9')} claude/commands/finis.md @claude/commands/pact/extra.md\nRESULT`), fails: ['copy-set-mismatch'], why: 'one source to a second live path no rule gives' },
+    { id: 'pair-twice', plant: rep('RESULT', `INSTALL ${H('9')} claude/commands/finis.md @claude/commands/pact/finis.md\nRESULT`), fails: ['copy-set-twice'], why: 'a pair listed twice' },
     { id: 'unknown-file-as-null', plant: t => ({ ...t, in: t.in.replace('RESULT', `INSTALL ${H('c')} claude/commands/ship-it.md null\nRESULT`), extra: 'ship-it' }), fails: ['copy-set-mismatch'], why: 'a file of no known kind never matches, even a line naming null' },
-    { id: 'other-command-path', plant: rep('commands/finis.md\n', 'agents/finis.md\n'), fails: ['copy-set-mismatch'], why: 'a command goes to commands/<name>.md' },
+    { id: 'other-command-path', plant: rep('commands/pact/finis.md\n', 'agents/finis.md\n'), fails: ['copy-set-mismatch'], why: 'a command goes to commands/pact/<name>.md' },
   ];
   test('copy set with commands: base passes', async t => assertPasses(await run(base(), t)));
   for (const r of rows) test(`copy set with commands: ${r.id}`, async t => assertFails(await run(r.plant(base()), t), r.fails, r.says));
@@ -828,10 +837,25 @@ test('the copy set with tools: a listed tool pairs to .pact/tools/, an unlisted 
   assert.deepEqual(copySet(['claude/tools/poster.mjs']), [], 'no list installs no tool');
 });
 
-test('the copy set with commands: a listed command pairs, an unlisted pact command is left out, an unknown one pairs with null', () => {
+test('the copy set with commands: a listed command pairs under commands/pact/, an unlisted pact command is left out, an unknown one pairs with null', () => {
   const e = copySet(['claude/CLAUDE.md', 'claude/commands/finis.md', 'claude/commands/make-it-so.md', 'claude/commands/ship-it.md', 'claude/commands/sub/finis.md', 'gate/a.mjs'], ['finis']);
-  assert.deepEqual(e, [['claude/CLAUDE.md', '@claude/rules'], ['claude/commands/finis.md', '@claude/commands/finis.md'], ['claude/commands/ship-it.md', null], ['claude/commands/sub/finis.md', null]]);
+  assert.deepEqual(e, [['claude/CLAUDE.md', '@claude/rules'], ['claude/commands/finis.md', '@claude/commands/pact/finis.md'], ['claude/commands/ship-it.md', null], ['claude/commands/sub/finis.md', null]]);
   assert.deepEqual(copySet(['claude/commands/finis.md']), [], 'no list installs no command');
+});
+
+// C5: negative path-boundary checks across resolveDestinations, expectedCopySet, and inTargets.
+test('C5: resolveDestinations, expectedCopySet, and inTargets refuse bad command or skill subpaths', () => {
+  const staged = ['rendered/claude/commands/other/finis.md', 'rendered/claude/commands/pact/a/b.md', 'rendered/skills/pact-../SKILL.md'];
+  const e = core.expectedCopySet(staged, ['finis'], [], false, [CLAUDE]);
+  assert.deepEqual(e, staged.map(s => [s, null]), 'bad rendered subpaths pair with null');
+  for (const badDest of ['@claude/commands/finis.md', '@claude/commands/other/finis.md', '@claude/commands/pact/a/b.md', '@claude/commands/pact/..']) {
+    assert.throws(() => core.resolveDestinations([['x', { dest: badDest, sha256: H('1') }]], [CLAUDE]), er => er.rule === 'dest-skip', badDest);
+  }
+  const targets = [{ id: 'claude', rules: '.claude/CLAUDE.md', agents: '.claude/agents', commands: '.claude/commands' }];
+  assert.equal(core.inTargets('.claude/commands/pact/finis.md', 'claude', targets), true);
+  assert.equal(core.inTargets('.claude/commands/finis.md', 'claude', targets), true, 'legacy flat commands remain cleanable');
+  assert.equal(core.inTargets('.claude/commands/other/finis.md', 'claude', targets), false);
+  assert.equal(core.inTargets('.claude/commands/pact/a/b.md', 'claude', targets), false);
 });
 
 // #203 S6, S8; #262: the builder kit pairs under .pact/builder/ only with /scriptorium on; the rules source goes only there, and a builder file the kit doesn't list pairs with null.
@@ -846,7 +870,7 @@ test('the copy set with the builder kit: each kit file pairs under .pact/builder
     ['builder/notes.txt', null],
     ['gate/shared.mjs', '.pact/builder/gate/shared.mjs'],
     ['examples/pact-config/builder.json', '.pact/builder/examples/pact-config/builder.json'],
-    ['claude/commands/scriptorium.md', '.pact/builder/claude/commands/scriptorium.md'], ['claude/commands/scriptorium.md', '@claude/commands/scriptorium.md'],
+    ['claude/commands/scriptorium.md', '.pact/builder/claude/commands/scriptorium.md'], ['claude/commands/scriptorium.md', '@claude/commands/pact/scriptorium.md'],
   ]);
   assert.deepEqual(copySet(rels, []), [['claude/CLAUDE.md', '@claude/rules'], ['claude/agents/a.md', '@claude/agents/a.md'], ['builder/notes.txt', null]], 'no kit without /scriptorium');
 });
@@ -859,11 +883,14 @@ test('the builder kit: with scriptorium on, a kit file the commit lacks refuses;
   assert.doesNotThrow(() => core.checkKit(['finis'], []));
 });
 
-// #262: /scriptorium installs whenever its file is in the commit; the others only when listed.
-test('the commands on: the listed ones, and scriptorium whenever the commit holds it', () => {
-  assert.deepEqual(core.commandsOn([], ['claude/commands/scriptorium.md', 'claude/commands/finis.md']), ['scriptorium']);
-  assert.deepEqual(core.commandsOn(['finis'], ['claude/commands/scriptorium.md', 'claude/commands/finis.md']), ['finis', 'scriptorium']);
-  assert.deepEqual(core.commandsOn(['finis'], ['claude/commands/finis.md']), ['finis'], 'no file, no command');
+// PACT-141: default commands install when staged unless disabled via commandsOff; listed opt-ins install too; scriptorium ignores off.
+test('the commands on: defaults install unless in commandsOff, listed ones install, and scriptorium stays on', () => {
+  const staged = ['claude/commands/help.md', 'claude/commands/scriptorium.md', 'claude/commands/finis.md', 'claude/commands/make-it-so.md'];
+  assert.deepEqual(core.commandsOn([], staged), ['help', 'scriptorium', 'finis']);
+  assert.deepEqual(core.commandsOn([], staged, ['finis']), ['help', 'scriptorium']);
+  assert.deepEqual(core.commandsOn(['make-it-so'], staged, ['finis']), ['help', 'scriptorium', 'make-it-so']);
+  assert.deepEqual(core.commandsOn([], ['claude/commands/scriptorium.md'], ['scriptorium']), ['scriptorium']);
+  assert.deepEqual(core.commandsOn(['make-it-so'], ['claude/commands/scriptorium.md']), ['scriptorium', 'make-it-so']);
 });
 
 // #261 C3
@@ -998,11 +1025,11 @@ test('the plan: a record listing the retired cross script, under a payload witho
 // ------------------------------------------------------------ pact commands against the live home folder (#203, S8)
 
 {
-  const base = () => ({ in: json(['make-it-so', 'finis']), present: json(['.claude/skills/other', '.claude/skills/finis-old', '.claude/commands/finis.md']) });
+  const base = () => ({ in: json(['make-it-so', 'finis']), present: json(['.claude/skills/other', '.claude/skills/pact-finis-old', '.claude/commands/pact/finis.md']) });
   const run = t => decided(() => core.checkSkillClash(JSON.parse(t.in), rel => JSON.parse(t.present).includes(rel)));
   const rows = [
-    { id: 'same-named-skill', plant: t => ({ ...t, present: json(['.claude/skills/finis']) }), fails: ['command-skill-clash'], says: /^REFUSED: \.claude\/skills\/finis exists in your home folder, and Claude Code would run that skill in place of the pact command \/finis\./, why: 'a skill of the same name runs in place of the command' },
-    { id: 'first-name-clashes', plant: t => ({ ...t, present: json(['.claude/skills/make-it-so']) }), fails: ['command-skill-clash'], why: 'each listed name is checked' },
+    { id: 'same-named-skill', plant: t => ({ ...t, present: json(['.claude/skills/pact-finis']) }), fails: ['command-skill-clash'], says: /^REFUSED: \.claude\/skills\/pact-finis exists in your home folder, and Claude Code would run that skill in place of the pact command \/pact:finis\./, why: 'a skill of the same name runs in place of the command' },
+    { id: 'first-name-clashes', plant: t => ({ ...t, present: json(['.claude/skills/pact-make-it-so']) }), fails: ['command-skill-clash'], why: 'each listed name is checked' },
   ];
   test('skill clash: base passes', async t => assertPasses(await run(base(), t)));
   for (const r of rows) test(`skill clash: ${r.id}`, async t => assertFails(await run(r.plant(base()), t), r.fails, r.says));
@@ -1012,7 +1039,7 @@ test('the plan: a record listing the retired cross script, under a payload witho
 test('skill clash: only listed names are checked, and only by the path the check names', () => {
   const asked = [];
   core.checkSkillClash(['finis'], rel => (asked.push(rel), false));
-  assert.deepEqual(asked, ['.claude/skills/finis']);
+  assert.deepEqual(asked, ['.claude/skills/pact-finis']);
   assert.doesNotThrow(() => core.checkSkillClash([], () => true), 'no list, no check');
 });
 
@@ -1020,10 +1047,10 @@ const COMMAND_DIRS = [CLAUDE.commands.dir];
 
 // #261 C3
 {
-  const base = () => ({ files: json([['.claude/CLAUDE.md', H('1')], ['.claude/commands/finis.md', H('2')]]), record: json({ commit: 'x', files: [{ path: '.claude/commands/finis.md', sha256: H('2') }] }), live: json(['.claude/CLAUDE.md', '.claude/commands/finis.md']) });
+  const base = () => ({ files: json([['.claude/CLAUDE.md', H('1')], ['.claude/commands/pact/finis.md', H('2')]]), record: json({ commit: 'x', files: [{ path: '.claude/commands/pact/finis.md', sha256: H('2') }] }), live: json(['.claude/CLAUDE.md', '.claude/commands/pact/finis.md']) });
   const run = t => decided(() => core.checkNewPaths(new Map(JSON.parse(t.files)), t.record === 'null' ? null : core.parseRecord(t.record), rel => ({ exists: JSON.parse(t.live).includes(rel) }), COMMAND_DIRS));
   const rows = [
-    { id: 'unlisted-live-file', plant: t => ({ ...t, record: json({ commit: 'x', files: [{ path: '.claude/CLAUDE.md', sha256: H('1') }] }) }), fails: ['unlisted-live'], says: /^REFUSED: \.claude\/commands\/finis\.md already exists, and the install record does not list it/, why: "the owner's own command is never overwritten" },
+    { id: 'unlisted-live-file', plant: t => ({ ...t, record: json({ commit: 'x', files: [{ path: '.claude/CLAUDE.md', sha256: H('1') }] }) }), fails: ['unlisted-live'], says: /^REFUSED: \.claude\/commands\/pact\/finis\.md already exists, and the install record does not list it/, why: "the owner's own command is never overwritten" },
     { id: 'first-install', plant: t => ({ ...t, record: 'null' }), fails: ['unlisted-live'], why: 'with no record, nothing live at a new command path is the pact\'s' },
     // unlisted-live, #261 C3: the review file is never laid over a live file the pact did not put there.
     { id: 'review-path', plant: t => ({ ...t, files: json([['.pact/review.md', H('4')]]), live: json(['.pact/review.md']) }), fails: ['unlisted-live'], says: /pact\/review\.md already exists, .* Move it out of the way, then install again\./, why: 'the review file has the commands rule, with its own remedy' },
@@ -1039,26 +1066,26 @@ const COMMAND_DIRS = [CLAUDE.commands.dir];
 
 test('new command paths: agents keep their first-install behaviour, and a path not live passes', () => {
   assert.doesNotThrow(() => core.checkNewPaths(new Map([['.claude/agents/a.md', H('1')]]), null, () => ({ exists: true }), COMMAND_DIRS));
-  assert.doesNotThrow(() => core.checkNewPaths(new Map([['.claude/commands/finis.md', H('1')]]), null, () => ({ exists: false }), COMMAND_DIRS));
+  assert.doesNotThrow(() => core.checkNewPaths(new Map([['.claude/commands/pact/finis.md', H('1')]]), null, () => ({ exists: false }), COMMAND_DIRS));
 });
 
-test('the commands block lists every pact command, on or off, says which this commit lacks, and how to turn one on', () => {
-  const b = core.commandsBlock(['finis'], ['claude/CLAUDE.md', 'claude/commands/finis.md']);
-  assert.deepEqual(b, [
-    'Commands:',
-    '  /make-it-so: off (not in this commit)',
-    '  /finis: on',
-    '  /scriptorium: off (not in this commit)',
-    '  /scry: off (not in this commit)',
-    '  To turn one on, list its name in .pact/config.json, for example: "commands": ["finis"]',
-    '  WARN: the user configuration turns on the pact command /finis; it installs as finis.md in each harness\'s commands folder, or as a skill in ~/.pact/skills.',
-  ]);
+test('the commands block lists every pact command, on or off, says which this commit lacks, and warns only for opt-in commands', () => {
+  const staged = ['claude/CLAUDE.md', 'claude/commands/help.md', 'claude/commands/finis.md', 'claude/commands/make-it-so.md'];
+  const b = core.commandsBlock(['help', 'finis', 'make-it-so'], staged, ['make-it-so'], ['scry']);
+  assert.ok(b.includes('  /pact:help: on (default)'));
+  assert.ok(b.includes('  /pact:finis: on (default)'));
+  assert.ok(b.includes('  /pact:scry: off (disabled in commandsOff) (not in this commit)'));
+  assert.ok(b.includes('  /pact:make-it-so: on (opt-in)'));
+  assert.ok(b.some(l => l.includes('under "commandsOff"') && l.includes('under "commands"')));
+  assert.deepEqual(
+    b.filter(l => l.startsWith('  WARN')),
+    ['  WARN: the user configuration turns on the pact command /pact:make-it-so; it installs as commands/pact/make-it-so.md in each harness\'s commands folder, or as skill pact-make-it-so in ~/.pact/skills.'],
+  );
   assert.equal(core.commandsBlock([], []).filter(l => l.startsWith('  WARN')).length, 0);
-  assert.equal(core.commandsBlock([], ['claude/CLAUDE.md']).at(-1), '  No pact command that can be turned on is in this commit.', 'never an example the commit lacks');
-  assert.match(core.commandsBlock(['scriptorium'], ['claude/commands/scriptorium.md', 'claude/commands/finis.md']).at(-1), /for example: "commands": \["finis"\]$/, 'the first staged command that can be turned on, in PACT_COMMANDS order');
-  // #262: /scriptorium is always on, with no warning; a list that still names it is told to drop it.
+  assert.equal(core.commandsBlock([], ['claude/CLAUDE.md']).at(-1), '  No configurable pact command is in this commit.', 'never an example the commit lacks');
+  // #262: /pact:scriptorium is always on, with no warning; a list that still names it is told to drop it.
   const always = core.commandsBlock(['scriptorium'], ['claude/commands/scriptorium.md'], ['scriptorium']);
-  assert.ok(always.includes('  /scriptorium: on, always: part of the pact, with the builder kit under .pact/builder/'));
+  assert.ok(always.includes('  /pact:scriptorium: on, always: part of the pact, with the builder kit under .pact/builder/'));
   assert.ok(!always.some(l => l.startsWith('  WARN')));
   assert.match(always.at(-1), /^  NOTE: \.pact\/config\.json lists scriptorium, which now always installs; take it out of the list/);
 });

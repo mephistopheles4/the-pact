@@ -9,12 +9,14 @@
 const MAX_BYTES = 1024 * 1024;
 const CHARACTER_HITS_MAX = 20;
 
-// The pact's own commands (#203), each a file claude/commands/<name>.md that
-// installs to commands/<name>.md only when the configuration's commands list
-// names it. Seam A and the renderer read this one list; the install keeps its
-// own copy (install-core.mjs), held to this one by a test. Adding a name is a
-// change to gate code, so it needs a bad case (AGENTS.md).
-const PACT_COMMANDS = Object.freeze(['make-it-so', 'finis', 'scriptorium', 'scry']);
+// The pact's own commands (#203, PACT-141), each a file claude/commands/<name>.md
+// that installs under commands/pact/<name>.md (or skills/pact-<name>/).
+// DEFAULT_COMMANDS install on by default (disableable via commandsOff, except
+// scriptorium); make-it-so stays opt-in via commands. Seam A and the renderer
+// read this list; the install keeps an equal copy held by a test.
+// Adding a name is a change to gate code, so it needs a bad case (AGENTS.md).
+const DEFAULT_COMMANDS = Object.freeze(['help', 'scriptorium', 'scry', 'finis', 'decipher', 'trace', 'banish', 'chronicle']);
+const PACT_COMMANDS = Object.freeze([...DEFAULT_COMMANDS, 'make-it-so']);
 // The pact's own tools (#280), each a file claude/tools/<name>.mjs that
 // installs to pact/tools/<name>.mjs only when the configuration's tools list
 // names it: off by default. Seam A and the renderer read this one list; the
@@ -252,6 +254,7 @@ function safePath(rel) {
 const MARKER_RE = /^ *<!-- pact:(begin|end) ([a-z][a-z0-9-]*) -->$/;
 
 export {
+  DEFAULT_COMMANDS,
   PACT_COMMANDS,
   PACT_TOOLS,
   CLEANER_ASK,
