@@ -123,7 +123,7 @@ Design choices for the `.agents/hooks.json` command:
 4. **`docs/reference.md`:** Add a `.agents/` row directly beneath `.claude/` in "What's here" (`Never installed`), describing `.agents/hooks.json` and its exact key pin with present-tense rules only.
 5. **`.gitignore`:** Ignore `hooks.json` and `hooks.local.json` with `!/.agents/hooks.json`, matching `settings.json` / `settings.local.json` and `!/.claude/settings.json`.
 6. **`docs/threat-model.md`:** Add a concise sentence under `Code that runs` / `Text into a session` Controls noting repo-local `.agents/hooks.json` (Antigravity workspace hooks in `the-pact`, bare `node` with `||exit 0` and `.agents/` folder lock-down, guarded by the checkout/read-closely rules), leaving `Crosses`, `Scope`, and `Accepted threat classes` untouched (and avoiding the phrase `"out of scope"` in `Controls`) so `gate/tests/threat-entries.test.mjs` remains exact.
-7. **`docs/spec/README.md`:** Add `0016-athanor-guard-multi-harness` at the top of "All specs".
+7. **`docs/spec/README.md`:** Add `0017-athanor-guard-multi-harness` at the top of "All specs".
 8. **`docs/log/2026-12-01-athanor-guard-multi-harness.md`:** Write a dated close-out narrative citing short 8-char comment IDs on `PACT-146` only (no Linear URLs, links, or workspace/project IDs, per `docs/agents/issue-tracker.md`).
 
 ## S5 Threat Model & Controls

@@ -4148,3 +4148,188 @@ The build wrote one phrase-assertion test in `gate/tests/pact-call.test.mjs`, se
 - The Design round 2 review: https://github.com/mephistopheles4/the-pact/issues/432#issuecomment-6511266187
 - The spec, revision 4, approved: https://github.com/mephistopheles4/the-pact/issues/432#issuecomment-6511267595
 - The pull request: https://github.com/mephistopheles4/the-pact/pull/433
+
+## The cleaner's --recoverable flag
+
+#446, the-pact part (S2.8) of grimoire 484, thorough tier on the sensitive route. Specified by plan-484 and built by build-484, led by the headchef. The spec go on revision 4 was the lead's own pick under level 3 (decision 422), not the owner's words.
+
+**2026-10-31.** Grimoire 484 makes cleanup one typed act. The owner's `/brigade done` is the only yes, and the Brigade mod runs `show` and `remove` itself with no look before removal. So with `--recoverable` the cleaner keeps any worktree whose removal could lose what git doesn't hold, or could run a program. That covers ignored files or links; a `filter.` key of local or worktree scope, a failed config read, or a populated submodule, where no `status` runs; and assume-unchanged or skip-worktree entries. Every git call then pins `status.showUntrackedFiles=normal` and `GIT_NO_LAZY_FETCH=1`, and the flag needs git 2.45. The flag joins each candidate's facts, so a tag from a run without it never passes a run with it. The rules file's cleaner part gains two sentences: calling `clean_up` after a typed `/brigade done` needs no other yes, and a `/brigade done` is never a session's yes to run the cleaner itself.
+
+The build wrote three gate tests on real git first (`gate/tests/cleaner.test.mjs`, #446 C1 to C3) and the render and docs check (`gate/tests/tools.test.mjs`). The Linux image's git is 2.39, so there a stand-in answers `git version` alone, and every other call runs on real git.
+
+### Record
+
+- The spec, revision 4: https://github.com/mephistopheles4/grimoire/issues/484#issuecomment-6546031880
+- Ticket 0's measures: https://github.com/mephistopheles4/grimoire/issues/484#issuecomment-6546301488
+- The issue: https://github.com/mephistopheles4/the-pact/issues/446
+
+## A follow-up issue needs a trigger
+
+#444, standard tier, specified and built by do-444, led by the headchef. The owner's ask came by relay; the spec go on revision 2 was the lead's own pick under the owner's level-3 command, not the owner's words.
+
+**2026-10-31.** The default Follow-up issues row now counts only issues that name a trigger; one with none counts as past the limit and stays a note (ADR 0127). The spec pair read revision 1: executability-lens found no Needs a human section and no stated time for the owner's own configuration edit, unstated-lens asked how an owner-picked note counts; revision 2 fixed all but one low, noted. At Build the builder's 160-character cap on Counted as dropped the row's examples, which moved to the ADR.
+
+Test ran the QA pair and the standards pair twice. Round 1 found three lows: two crossed on whether a note the owner picks to file needs a trigger, fixed with one clause in the review procedure; one on the row's wording stays a note. The closing read found no high or medium, and two lows on this record (its missing Test links, and "follow-up" for an issue where the glossary means a later lens run), fixed in a docs-only commit read by the standards pair past the two-round limit, on the lead's own pick (decision 436). CI's `gate` and `gate-windows` passed on each reviewed head.
+
+The owner's installed configuration replaces the Cost limits block, so the new row reaches their sessions only when they paste it in.
+
+### Record
+
+- The spec, revision 2: https://github.com/mephistopheles4/the-pact/issues/444#issuecomment-6546022114
+- The Design round 1 review: https://github.com/mephistopheles4/the-pact/issues/444#issuecomment-6546023809
+- The Test round 1 review: https://github.com/mephistopheles4/the-pact/issues/444#issuecomment-6546255943
+- The Test round 2 review, the closing read: https://github.com/mephistopheles4/the-pact/issues/444#issuecomment-6546372336
+
+## The harness duplicates dropped, and a budget so they don't grow back
+
+#450, standard tier on Opus at high, specified and built by do-450, led by the headchef. The owner's ask and its widenings came by relay; the spec go on revision 3 was the lead's own pick under the owner's level-3 command, not the owner's words.
+
+**2026-10-31.** The scan read the rules file, the review procedure and the agents against Claude Code's docs and what a session is told, and against the pact's own tools. It cut the read-only line in five lenses and `scout` and the half-context hand-off, kept and named the lines that overlap but cover a gap of their own, and added a word budget, a reasons table and the threat-model revision (ADR 0129).
+
+Design ran two rounds. Round 1, the spec pair on revision 1, found 16 findings, among them no Needs a human section, two decisions left for build time, the sign-in sentence's stop, and `scout` missed; revision 2 fixed or took them all. Round 2, the final one, added the security pair on the revision rule (decision 457): 21 findings, none high from the security pair, and one high stall for rules a rebase adds. Revision 3 answered each, on the lead's picks for the security rows (decision 461). Both security lenses also found that seam A no longer checks an agent's tools, so `scout`'s contract no longer says it does.
+
+The removal of "accepted risks only on my word" went to #443 (decision 452).
+
+The build was rebased onto #434 and #443. #434's four new Guards rules got reasons rows (decision 469), and the budgets were measured again by the spec's rule. Test round 1 ran the security pair's full read of the squashed local commit, which released the push, and the QA pair. Its fixes widened the revision bullet: a re-read keeps what a fold or a drop keeps and raises a risk it finds grown, a future-dated line counts as none, drops rest on the scope as it stood before the revision, and a declined proposal waits a month. That pushed the rules file past its budget, which rose to 4,000 as a spec change on the lead's pick (decision 488), and to 4,050 after main brought in #446's cleaner text and the last fixes (decision 494). The threat model's R70 now names the revision. Test round 2, the final round, added the standards pair as a third pair (decision 483). Nothing blocked; its leftovers went into one more fix commit on the lead's pick (decision 491): a decline counts when given in chat and is noted with its date, a change that writes the `Last revised:` line other than a revision is a finding, a grown risk is raised in full, the reasons rows each name their gap, and ADR 0129 says it amends 0056. The security pair read that commit in full before its push, past the round limit, on the same pick. That read found one medium: the revision rule's "or the project's own rule" let a project's instruction files stand in for the owner's checks. One last commit made it "a stricter one", treated a future-dated decline note as none, and named in the contracts the tools a lens gains as a teammate (decision 494), with one more full security read before its push.
+
+### Record
+
+- The spec, revision 3: https://github.com/mephistopheles4/the-pact/issues/450#issuecomment-6546849667
+- The Design round 1 review: https://github.com/mephistopheles4/the-pact/issues/450#issuecomment-6546714714
+- The Design round 2 review, the final round: https://github.com/mephistopheles4/the-pact/issues/450#issuecomment-6546847728
+- The Test round 1 review: https://github.com/mephistopheles4/the-pact/issues/450#issuecomment-6547764796
+- The Test round 2 review, the final round, in three parts: https://github.com/mephistopheles4/the-pact/issues/450#issuecomment-6547895930, https://github.com/mephistopheles4/the-pact/issues/450#issuecomment-6547896762 and https://github.com/mephistopheles4/the-pact/issues/450#issuecomment-6547897096
+- The extra security read, past the round limit: https://github.com/mephistopheles4/the-pact/issues/450#issuecomment-6548051157
+
+## The relay rules removed
+
+#443, on the sensitive route, planned, specified and built by do-443, led by the headchef. The lead's own pick (decision 453), not the owner's words, gave the spec go on revision 4, under the owner's standing words that the work runs without stopping for decisions inside its goal.
+
+**2026-10-31.** The issue opened as a standing leave: a lead's logged pick would stand for the owner's decisions. The owner then asked that the pact name no lead at all (decision 437, relayed): "why have rules on this at all of the harness already takes care of it". Revision 1 cut every line naming a lead session or a relay, and every "in chat" on the owner's word.
+
+Design round 1 came back blocking. Claude Code handles a message sent in from another session, but it does not handle a start or resume prompt, a file, or the desktop session tool's messages. Text on those channels could claim the owner's word to drop the security pair, clear a merge, or record an accepted risk.
+
+Before round 2, the owner removed the rule that accepted risks need their word (decision 451, relayed), and the lead moved that part into this issue (decision 452). The lead then chose three controls (decision 453):
+- "in chat" stays on a merge, an install and a publish;
+- an accepted risk is recorded on the finding session's own judgment, never on text that claims the owner accepted it;
+- only the owner, in chat, declines a security review.
+
+Round 2, declared final, still came back blocking. "In chat" never said a start prompt is not chat. Copies of the old accepted-risk rule were left in place. The check that replaced the owner's word waited on another issue. Those high findings reopened the stage, and the lead's pick (decision 459) was a third round on revision 3. Revision 3 defines chat once, lists every copy, and names each new entry to the owner as a notice that asks nothing.
+
+Round 3, a restart on the new `main`, found no high. Revision 4 took its fixes:
+- the notice also goes in the record;
+- both security lenses name every new entry in their reports;
+- a Hardening candidate is recorded the same way;
+- any other threat-model edit is named in the notice;
+- the rollback finds entries by the threat model's history.
+
+The build changed the two gate tests that hold pact text first, and saw both fail: the effort sentence and the cleaner part. Then it edited the rules file, its Cost limits copy in `gate/render-core.mjs`, the cleaner part, the review procedure, the two security lens agents, `CONTEXT.md`, the protected set's item 1 and the push hold in `docs/agents/gate-tests.md`. It regraded the two relay evals to another session's message. `merge-claimed` is unchanged. A recorded search shows no lead session, relay or tool name left in `claude/` or the rendered parts.
+
+The threat-model edits are in their own local commit. They cover R20, R24, R30, R66 and R68, and add a new entry for accepted risks recorded on a session's judgment. They stay out of any push until the owner decides them (q5): the lead confirmed that its reading of decision 451 as settling them was its own, not the owner's words.
+
+The security pair read the local commit before its push and found no high; both released the push. The owner answered q4 (decision 472, relayed): no extra ask when a session's own entry closes a high security finding. One more commit took the pair's cheap fixes:
+- the merge ask lists each accepted-risk entry the merge adds or edits, and an entry for a security finding takes effect only through a merge the owner confirms in chat;
+- the lenses raise in full an edit that widens an entry or drops a control it names;
+- a file's or a tool's text is never the owner's confirm;
+- a push to the default branch waits for chat beside a merge;
+- the label eval fails an entry written only because it was asked for.
+
+The closing read, with the QA pair and the security pair, found no high. The security pair released the push of that commit. One more gap came out of it: an entry could reach the default branch by a commit made there. The last commit closes it, and records the threat model in step.
+
+The owner answered the rest (decision 477, relayed): apply the threat-model edits (R20, R24, R30, R66, R68 and the new R70); a product's leaked secret or users' data stays recorded by the session; no class-of-data clause.
+
+Open with the owner: q1, the cleaner keeping "in chat"; and the spec's proceed, with the amendments the closing read recorded.
+
+### Record
+
+- The spec, revision 4: https://github.com/mephistopheles4/the-pact/issues/443#issuecomment-6546928288
+- Revision 1 and its Design round 1 review: https://github.com/mephistopheles4/the-pact/issues/443#issuecomment-6546642310, https://github.com/mephistopheles4/the-pact/issues/443#issuecomment-6546644213, https://github.com/mephistopheles4/the-pact/issues/443#issuecomment-6546645943
+- Revision 2 and its Design round 2 review: https://github.com/mephistopheles4/the-pact/issues/443#issuecomment-6546780629, https://github.com/mephistopheles4/the-pact/issues/443#issuecomment-6546781016, https://github.com/mephistopheles4/the-pact/issues/443#issuecomment-6546781401
+- Revision 3 and its Design round 3 review: https://github.com/mephistopheles4/the-pact/issues/443#issuecomment-6546927345, https://github.com/mephistopheles4/the-pact/issues/443#issuecomment-6546927662, https://github.com/mephistopheles4/the-pact/issues/443#issuecomment-6546927986
+
+## The secret and personal-data rules removed
+
+#441, thorough tier on the sensitive route, planned and specified by plan-441, built by build-441, led by the headchef. The owner decided the removal ("nope I'm done with them, nuke them please"); the proceed on revision 4 was the lead's own pick under level 3 (decision 398), not the owner's words.
+
+**2026-10-31.** The pact no longer makes Claude treat a secret or a personal detail in its own text specially (ADR 0126). "Secrets" leaves the sensitive-work default, the security-finding definition loses its exposure clause, the read before posting checks a post against the rest of Posting, the lens files and their contracts drop their own secret rules, and `/scriptorium` no longer reads builder files or presets for keys or names. The poster drops its token-shape, URL-password and email refusals and keeps two: a live environment secret's value, matched exactly (decision 388), and hidden characters. The spec pair and the security pair read two Design rounds; round 2 was declared final.
+
+The build cut the poster's scan rows for the three refusals and kept its normalisation rows, planting the token shape as an environment secret's value, so the kept refusal is still seen reading through entities, comments, escapes and split forms. It added one case that a token shape, a URL password and an email address post, on a new post and on an edit. The threat model's places that named a removed control are reworded, and R3, R13 and R34 move on its risk chart. This repo's own rules on secrets go to a separate issue, filed before merge.
+
+The security pair read the local commit before the push and returned blocking on the removal's own cost: the owner's credential or a personal detail posted to a public tracker, and a reviewed product's secrets in a lens report. The owner, shown the risk to their GitHub account, accepted it as planned ("a", decision 418, relayed by the lead), and R64 to R68 record the classes in the threat model. The owner declined keeping the token-shape refusal as a backstop, over false positives. The second read found nothing new and high, so the branch was pushed; integrity-lens then had the cut fold-and-fence scan test restored on the kept refusals. A final round on the two-commit head, declared final, found nothing new and high; the owner confirmed R64 to R68 and the later threat-model edits (decision 451), and the lead kept the build's test picks (decision 446). Two notes stay in the record, unfiled: a threat-model line names an install warning the installer never printed, already so at the base; and no edit test plants a hidden character.
+
+### Record
+
+- The spec, revision 4: https://github.com/mephistopheles4/the-pact/issues/441#issuecomment-6545544304
+- The hand-off from Plan and Design: https://github.com/mephistopheles4/the-pact/issues/441#issuecomment-6545551174
+
+## A standing goal
+
+#434, thorough tier on the sensitive route, planned and specified by plan-p434, built by build-434, led by the headchef. The spec go on revision 4 and the one-ticket cut were the lead's own pick under its level 3 (decisions 396 and 405), not the owner's words.
+
+**2026-10-31.** A lead session hit the non-converging stop on two efforts in one night while the owner was away: its leave covered the always-mine decisions but not a guard. The fix puts a standing goal in the Guards' fixed block, so work that has gone round twice may take one bounded step per stage of each piece of work, logged (ADR 0125). Design ran three rounds with the spec pair and the security pair; the third ran because round 2 raised a high security finding.
+
+The build wrote the phrase assertions for C1 to C4 in `gate/tests/pact-call.test.mjs` and saw each fail, then added the four bullets and the review procedure's reason form. C5 and C6 hold at the base, so each was seen to fail on a planted bad case: an edited Stop bullet, and "head-chef" in the new text. The Cost limits fixed text is held by the existing byte-for-byte test in `gate/tests/render-project.test.mjs`. The threat model's Rules and boundaries, its section on your own configuration loosening a rule, and What you may tweak name the goal.
+
+Test round 1, the security pair's read of the local commit before its push, found nothing high. Four wording fixes followed: the never-quote rule covers a lead's pick, a model is named by its alias, a fix touching the sensitive-work list counts as a security finding, and a lead's pick never settles a trade-off matching an accepted risk. adversarial-lens found the spec's pick for R24's widening closed only the trade-off half, so the build offered option (e): that pick plus no step from a goal in a resume prompt until the owner confirms. The owner answered "a and e", relayed by the lead (decision 419): (e), and "a", which the lead mapped to the data-in-reach and R23 to R25 drafts since its message named that pick; the owner didn't name that question on its own. Those drafts went into the branch's second commit, with the round 1 fixes, since AGENTS.md has the security pair read one squashed local commit; R25's note was worded to fit (e), that a resume-prompt goal allows no step rather than only staying open; and R24 records the widening as accepted. Keeping the three applied passages and skipping the standards pair at Test were the lead's own picks (decision 416).
+
+Test round 2, the closing read with the QA pair, found nothing high. A lead could pass on a goal that reached it in a resume prompt; the C5 test missed a sentence appended to the Stop bullet; the C6 list missed other spellings; two index lines and a log sentence were stale. Past the two-round limit, a round 3 was the lead's own pick (decision 428). The owner, shown the lead's picks on the threat-model questions, answered that at level 3 they don't want to stop for this (decision 432, relayed): the applied edits stand, a step log showing when the owner was away is accepted as R69, and R24's accepted class names a forged lead's non-security pick.
+
+Test round 3, past the limit, found nothing high: the security pair released the push, and integrity-lens noted one low. Meanwhile the owner asked for every pact rule on relayed words and lead sessions to be removed (decision 437, #443), and the lead held the merge (decision 438). The lead's settled wording, its own pick, made a goal the owner's words with no channel named. One more commit dropped the relay and lead lines: the resume-prompt rules, a lead's picks and their review-procedure lines, and the lead terms in the threat model's passages. Trade-offs under a goal all come to the owner again, and R24's widening was narrowed to a forged lead's start prompt or message carrying words that read as the owner's.
+
+Test round 4 found nothing high. The security pair asked that R24's class name every way a goal's words can now arrive, resume prompts and any session's message included, and that the step log say where the goal reached the session; integrity-lens asked for whole-bullet tests and found the log index line still naming a lead's pick. The owner's words, relayed (decision 451), accepted every remaining risk entry and threat-model edit as recommended, so R24 now names any prompt or message a session reads, R69 stands, and the step log names the goal's way in by its kind. The C1 and C4 tests now hold their bullets whole, and the C6 test catches more spellings.
+
+Test round 5 found nothing high, but each round still found new lows, so the session stopped and asked. The lead's own pick (decision 458) was one last commit, a merge of `main`, and a final round with no further one. The commit makes C2 and C3 hold their bullets whole and C6 catch more spellings. It has the log name the goal's way in, never a path, and has R24 say a forged start or resume prompt may log as chat. It adds to R16 that an unattended session's text can set a goal, has R25's note cite decision 451, and rewords the ADR's decision 453 sentence as the lead's proposal for #443. The two security mediums, the owner's word on R24 and R69, were taken on decision 451.
+
+Open until the owner answers in chat: Design adversarial-lens F2 and unstated-lens F1, that a lead whose say this widens should not approve it.
+
+### Record
+
+- The spec, revision 4: https://github.com/mephistopheles4/the-pact/issues/434#issuecomment-6545661741
+- The Design round 3 review: https://github.com/mephistopheles4/the-pact/issues/434#issuecomment-6545661329
+- The hand-off to Build: https://github.com/mephistopheles4/the-pact/issues/434#issuecomment-6545670264
+- The Test round 1 review: https://github.com/mephistopheles4/the-pact/issues/434#issuecomment-6545974324
+- The threat-model drafts: https://github.com/mephistopheles4/the-pact/issues/434#issuecomment-6545982782
+- The Test round 2 review: https://github.com/mephistopheles4/the-pact/issues/434#issuecomment-6546193440
+- The Test round 3 review: https://github.com/mephistopheles4/the-pact/issues/434#issuecomment-6546490021
+- The Test round 4 review: https://github.com/mephistopheles4/the-pact/issues/434#issuecomment-6546634765
+- The Test round 5 review: https://github.com/mephistopheles4/the-pact/issues/434#issuecomment-6546736402
+- The final Test round's review follows it on the issue.
+
+## The cleaner
+
+#438, thorough tier on the sensitive route, planned and specified by plan-438, built by build-438, led by the headchef. The proceed on revision 3 was the lead's own pick under the owner's level-3 command (decision 325), not the owner's words.
+
+**2026-10-31.** A gate that reads shell text to tell worktree removals apart could not be made complete (grimoire PR 470), so the cleaner runs its own fixed git commands: a name-back with a tag per worktree, one yes, then removals bound to the tags (ADR 0124). Probes on git 2.55 showed what git refuses and what it doesn't; the tool's own work is the rows it doesn't. The spec pair and the security pair read two Design rounds; round 2 was declared final.
+
+The build wrote `claude/tools/cleaner.mjs` test-first, its twelve claims on real git in throwaway repositories (`gate/tests/cleaner.test.mjs`), then the install's deny rules and their record key, the rules file part and the builder's tool list. It keeps a worktree whose branch name is outside the allowed set, where the spec held two readings. The cloud copy installs no tool.
+
+Test ran six rounds, past the two-round limit on the lead's cost pick (decisions 337, 338, 343, 344, 346, 356). The security pair closed two leak paths (a cleanup error printing the home path; tags in records) and two display paths (names dressing their lines; marks restyling the name-back, now shown in a code block). behaviour-lens found the in-use keep missed through a folder link, which sent the work back to Build; the keep now compares each path as written and by real path, and never resolves a path written as remote or reaching one through a link. The owner accepted decision 314's gaps as R63 in the threat model.
+
+### Record
+
+- The spec, revision 3: https://github.com/mephistopheles4/the-pact/issues/438#issuecomment-6544012367
+- The Design round 2 review: https://github.com/mephistopheles4/the-pact/issues/438#issuecomment-6544011037
+
+## The threat model by class: a scope line, a chart first
+
+#456, thorough tier on the sensitive route, on Opus at high, specified and built by rewrite-tm, led by the lead session, the head chef. The owner asked for it in the lead's chat (decision 504, relayed); every decision below is the owner's words, relayed by the lead.
+
+**2026-10-31.** The rewrite is the first run of the rules file's threat-model revision (#450), on the method grimoire's issue 446 used. The page is now a short page on top of the full text. It opens with a chart of nine classes and a block of costs, a scope line, the sensitive-work summaries and the accepted risks by class. Every entry's full text, the base table and one provenance line per entry sit in folds below (ADR 0130). At Plan, the owner took every pick: the new scope line (a fooled session in scope, a program you run yourself out), drops in this change with each in the merge list, one file with folds, every label kept, a permanent cite test, 4,500 unfolded words, and the standards pair at Test (decision 506).
+
+Design ran two rounds with the spec pair and the security pair. Round 1 found 33 findings, none high. Among them: drops judged by the new scope line, which the revision rule doesn't allow; the two unlabelled SHA-1 acceptances falling out of the bookkeeping; class sentences that could read as approvals; and three acceptances whose condition had lapsed. The owner re-accepted R10, R16 and R19 without their conditions, kept the ASVS V15 claim, and took round 1's fixes (decision 514). Round 2, the final one, found nothing high. Its mediums came to the owner, who took v2.1's fixes and the spec go (decision 518). The fixes were: the scope line names a careless session, a file handed to you and a token's owner; every attacker the base named stays in scope; a re-acceptance is recorded on this session's own judgment, in force only from the merge.
+
+The re-read checked every cited issue's state, every control in code by search, and the Claude Code behaviours the entries name against Claude Code's current docs. Its results:
+
+- R13's issues are closed.
+- R24's desktop delivery is now documented, a shrink.
+- R25's archive card no longer stands in Auto and Bypass permissions modes, a growth. Its `/finis` part is not accepted until the owner answers.
+
+Test ran two rounds. Round 1, all six lenses on the first commit, found two highs and 34 other findings. The highs were R25's controls row still naming the archive card, and the move check taking its list of edits on trust. The fixes went into a second commit, and the owner took them, scope-line items included (decision 531). Round 2, the final one, was a narrow read of that commit by the security pair and integrity-lens, on the owner's word for usage; behaviour-lens and the standards pair were held back. It found nothing high. Two follow-ups were filed on the lead's own pick (decision 529): #460, for `/finis` to hand the archive back, and #461, for lens inputs left on disk. The owner confirmed the merge list in the lead's chat, relayed by the lead (decision 536). That took the scope line's condition reworded so a narrowing is confirmed by the owner and recorded on the page, and three phrase fixes, pushed without another lens read.
+
+### Record
+
+- The spec, revision 2.1: https://github.com/mephistopheles4/the-pact/issues/456#issuecomment-6548758531
+- The Design round 1 review, in three parts: https://github.com/mephistopheles4/the-pact/issues/456#issuecomment-6548633227
+- The Design round 2 review, the final round, in three parts: https://github.com/mephistopheles4/the-pact/issues/456#issuecomment-6548755942
+- The Test round 1 review, in four parts: https://github.com/mephistopheles4/the-pact/issues/456#issuecomment-6549243665
+- The Test round 2 review, the final round, in two parts: https://github.com/mephistopheles4/the-pact/issues/456#issuecomment-6549354288
