@@ -335,12 +335,20 @@ test("review.md's coverage hint item names the tool, the scratch folder and the 
 
 // #PACT-148 C2: offer-only stage reopens, refined never auto, narrow auth, and non-escalating lenses.
 test('the review procedure and lens prompts enforce offer-only stage reopens, refined never auto, and non-escalating lenses', () => {
-  const reviewText = readFileSync(join(REPO, 'pact', 'review.md'), 'utf8').replace(/\s+/g, ' ');
-  assert.match(reviewText, /high security finding is an offer to me to reopen the stage: do not start a reopened round or run the security pair on your own/);
-  assert.match(reviewText, /step-5 `security\?` or Owner's-call row/);
-  assert.match(reviewText, /not role rules between the owner's own local processes/);
-  assert.match(reviewText, /clears its `security\?` mark as non-security without counting it in `N`/);
-  assert.match(reviewText, /low` unresolved `security\?` row with no step-5 trigger and no open path, and a `security\?` finding cleared as non-security under Threat Model steps 2–4 may settle without `Owner's call` and mark `auto`/);
+  const raw = readFileSync(join(REPO, 'pact', 'review.md'), 'utf8').replace(/\r\n/g, '\n');
+  const section = name => (raw.split(`\n## ${name}\n`)[1] ?? '').split('\n## ')[0].replace(/\s+/g, ' ');
+  const reviewText = raw.replace(/\s+/g, ' ');
+  assert.doesNotMatch(reviewText, /and every `security\?` row/);
+  assert.doesNotMatch(reviewText, /A high security finding reopens the stage/);
+  assert.match(section('Handling the reports'), /high security finding is an offer to me to reopen the stage: do not start a reopened round or run the security pair on your own/);
+  assert.match(section('Handling the reports'), /step-5 `security\?` or Owner's-call row/);
+  assert.match(section('The threat model'), /not role rules between the owner's own local processes/);
+  assert.match(section('The threat model'), /clears its `security\?` mark as non-security without counting it in `N`/);
+  for (const heading of ['Handling the reports', 'Lens dispositions']) {
+    const s = section(heading);
+    assert.match(s, /A `high` security or `high` `security\?` finding, any step-5 trigger, any `medium` \(or ungraded\) confirmed security or unresolved `security\?` finding, and any security finding whose pick leaves its path open (?:comes to me and )?is never `auto`\./, heading);
+    assert.match(s, /a `low` unresolved `security\?` row with no step-5 trigger and no open path, and a `security\?` finding cleared as non-security under Threat Model steps 2–4 may settle without `Owner's call` and mark `auto`\./, heading);
+  }
 
   const rulesText = readFileSync(join(REPO, 'pact', 'rules.md'), 'utf8').replace(/\s+/g, ' ');
   assert.match(rulesText, /a high security finding is an offer to me to reopen the stage \|/);

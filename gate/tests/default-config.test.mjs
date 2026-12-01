@@ -6,7 +6,7 @@
 // configuration tests.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import vm from 'node:vm';
@@ -247,10 +247,18 @@ test('sensitive block compiles narrow label meanings only for matched standard l
   assert.doesNotMatch(def, /think it sensitive otherwise|A flag|input validation/);
   assert.match(def, /Only when the work matches a label on that list, say which label it matches and why/);
 
-  const customOnly = compileSensitive({ ...DEFAULT_PARTS, sensitive: { ...DEFAULT_PARTS.sensitive, items: ['payments'] } }).replace(/\s+/g, ' ');
-  assert.match(customOnly, /sensitive work is payments: thorough/);
+  const customOnly = compileSensitive({ ...DEFAULT_PARTS, sensitive: { ...DEFAULT_PARTS.sensitive, items: ['payments', 'constructor'] } }).replace(/\s+/g, ' ');
+  assert.match(customOnly, /sensitive work is payments and constructor: thorough/);
   assert.doesNotMatch(customOnly, /Read those labels narrowly:/);
 
   const mixed = compileSensitive({ ...DEFAULT_PARTS, sensitive: { ...DEFAULT_PARTS.sensitive, items: ['Crypto', 'payments', ' auth ', 'crypto'] } }).replace(/\s+/g, ' ');
-  assert.match(mixed, /Read those labels narrowly: crypto means [^;]+; auth means [^.]+\./);
+  assert.match(mixed, /Read those labels narrowly: crypto means [^;.]+; auth means [^;.]+\./);
+
+  const presetFiles = readdirSync(join(REPO, 'builder', 'presets')).filter(f => f.endsWith('.json')).sort();
+  assert.equal(presetFiles.length, 6);
+  for (const f of presetFiles) {
+    const preset = JSON.parse(readFileSync(join(REPO, 'builder', 'presets', f), 'utf8'));
+    const row = preset.costLimits.find(r => r.cost === 'Review rounds');
+    assert.match(row?.atLimit ?? '', /a high security finding is an offer to me to reopen the stage$/, f);
+  }
 });

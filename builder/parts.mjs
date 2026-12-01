@@ -335,7 +335,7 @@ export function compileSensitive(p) {
   const meanings = [];
   for (const item of s.items) {
     const key = item.trim().toLowerCase();
-    if (SENSITIVE_MEANINGS[key] && !seen.has(key)) {
+    if (Object.hasOwn(SENSITIVE_MEANINGS, key) && !seen.has(key)) {
       seen.add(key);
       meanings.push(SENSITIVE_MEANINGS[key]);
     }

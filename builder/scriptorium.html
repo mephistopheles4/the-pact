@@ -2,7 +2,7 @@
 <html lang="en" data-aviation-theme="deck">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-4ABOcupx6L4k3WpJsslXyjBtaHVn4ddSzFure9pVV6I=' 'sha256-ExpwyrvwQ7ughY3OfJEFi/SkV/iS7Kj0C735Q3pd73w=' 'sha256-xwNo3ydbcNaNQJdgu4YxYVvneUZSDW9qF1U5DneULg8='; style-src 'sha256-dvIS1hXclUucdz7995liqmwJvdBmnSOsdhShBhLknSM='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-4ABOcupx6L4k3WpJsslXyjBtaHVn4ddSzFure9pVV6I=' 'sha256-ExpwyrvwQ7ughY3OfJEFi/SkV/iS7Kj0C735Q3pd73w=' 'sha256-vYwahJODQOGBO9iIKkpjlaqq+LaJL1AtSrQoeG+nvEI='; style-src 'sha256-dvIS1hXclUucdz7995liqmwJvdBmnSOsdhShBhLknSM='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
 <script>try{if(localStorage.getItem('aviation-scheme')==='dark')document.documentElement.setAttribute('data-aviation-scheme','dark')}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Scriptorium</title>
@@ -5909,7 +5909,7 @@ function compileSensitive(p) {
   const meanings = [];
   for (const item of s.items) {
     const key = item.trim().toLowerCase();
-    if (SENSITIVE_MEANINGS[key] && !seen.has(key)) {
+    if (Object.hasOwn(SENSITIVE_MEANINGS, key) && !seen.has(key)) {
       seen.add(key);
       meanings.push(SENSITIVE_MEANINGS[key]);
     }
