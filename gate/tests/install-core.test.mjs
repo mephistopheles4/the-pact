@@ -403,6 +403,8 @@ const noneBase = () => ({ in: [`RENDERED ${H('a')}`, `DIFF ${H('d')}`, 'CONFIG n
     { id: 'decision-model', plant: rep('TOOLS none', 'TOOLS none\nDECISION-MODEL jev'), fails: ['render-none-extras'], says: /a decision model with no configuration/, why: 'a named model with CONFIG none' },
     // #183 T4a C5
     { id: 'skill', plant: rep('RESULT', 'SKILL a/b cccccccccccccccccccccccccccccccccccccccc skills/x\nRESULT'), fails: ['render-none-extras'], says: /a skill source with no configuration/, why: 'a skill path with CONFIG none' },
+    // #PACT-142 C3
+    { id: 'workflow-none', plant: rep('RESULT', `WORKFLOW software-delivery workflow-software-delivery.md ${H('e')} ${H('f')}\nRESULT`), fails: ['render-none-extras'], says: /workflow/, why: 'a workflow line with CONFIG none' },
   ];
   // #PACT-141 C3
   test('renderer lines with no configuration: base passes', async t => assertPasses(await run(base(), t)));
@@ -1090,6 +1092,50 @@ const COMMAND_DIRS = [CLAUDE.commands.dir];
   // #PACT-141 C4
   test('new command paths: base passes after the rows', async t => assertPasses(await run(base(), t)));
 }
+
+// #PACT-142 C3: workflow output files, WORKFLOW digest lines, unlisted-live workflow paths, copy-set mapping, and security-defaults warnings for workflows-only configurations.
+test('C3: parseRenderLines, checkRenderOutput, expectedCopySet, checkNewPaths, and securityDefaultsLine cover multi-workflow playbooks', () => {
+  // expectedCopySet maps shipped workflow playbooks to their installed destinations and omits unknown subfolders.
+  const wfCopy = core.expectedCopySet(['pact/rules.md', 'pact/review.md', 'pact/workflows/software-delivery.md', 'pact/workflows/social-media-post.md'], [], [], false, [CLAUDE]);
+  assert.deepEqual([...wfCopy], [
+    ['pact/rules.md', '@claude/rules'],
+    ['pact/review.md', '.pact/review.md'],
+    ['pact/workflows/software-delivery.md', '.pact/workflows/software-delivery.md'],
+    ['pact/workflows/social-media-post.md', '.pact/workflows/social-media-post.md'],
+  ]);
+
+  // WORKFLOW render line parses after TOOLS, folds into DIGEST, and flags 'workflow' in securityDefaultsLine.
+  const wfDigest = digestOf(`user ${U}\nblock a.md ${H('e')}\nworkflow software-delivery workflow-software-delivery.md ${H('1')}\n`);
+  const wfLines = renderBase().in
+    .replace(`DIGEST ${D}`, `DIGEST ${wfDigest}`)
+    .replace('TOOLS poster', `TOOLS poster\nWORKFLOW software-delivery workflow-software-delivery.md ${H('1')} ${H('2')}`)
+    .replace('EDIT moves', 'EDIT moves');
+  const parsed = core.parseRenderLines(wfLines.split('\n'), { project: false, hash: sha256 });
+  assert.deepEqual(parsed.workflows, [{ id: 'software-delivery', file: 'workflow-software-delivery.md', blockSha256: H('1'), renderedSha256: H('2') }]);
+  assert.equal(parsed.blockHashes.get('workflow-software-delivery.md'), H('1'));
+  assert.match(core.securityDefaultsLine(parsed, null), /^WARN: SECURITY DEFAULTS: the user configuration edits workflow,/);
+
+  // Duplicate WORKFLOW id and bad DIGEST refuse.
+  const dup = wfLines.replace('RESULT', `WORKFLOW software-delivery workflow-software-delivery.md ${H('1')} ${H('2')}\nRESULT`);
+  assert.deepEqual(decided(() => core.parseRenderLines(dup.split('\n'), { project: false, hash: sha256 })).fails, ['render-workflow-twice']);
+  const badDigest = wfLines.replace(`DIGEST ${wfDigest}`, `DIGEST ${D}`);
+  assert.deepEqual(decided(() => core.parseRenderLines(badDigest.split('\n'), { project: false, hash: sha256 })).fails, ['render-digest']);
+
+  // checkRenderOutput accepts workflow-<id>.md only when reported and rejects missing or extra workflow files.
+  const outEntries = [
+    { name: 'CLAUDE.md', file: true, link: false, size: 10 },
+    { name: 'config.diff', file: true, link: false, size: 0 },
+    { name: 'workflow-software-delivery.md', file: true, link: false, size: 20 },
+  ];
+  assert.equal(decided(() => core.checkRenderOutput(outEntries, [], ['software-delivery'])).code, 0);
+  assert.deepEqual(decided(() => core.checkRenderOutput(outEntries.slice(0, 2), [], ['software-delivery'])).fails, ['render-output']);
+  assert.deepEqual(decided(() => core.checkRenderOutput(outEntries, [], [])).fails, ['render-output']);
+
+  // checkNewPaths refuses unlisted live files under the installed workflows directory with its custom remedy.
+  const liveWf = decided(() => core.checkNewPaths(new Map([['.pact/workflows/software-delivery.md', H('1')]]), null, rel => ({ exists: rel === '.pact/workflows/software-delivery.md' }), COMMAND_DIRS));
+  assert.deepEqual(liveWf.fails, ['unlisted-live']);
+  assert.match(liveWf.out, /rename your custom playbook/);
+});
 
 // #PACT-141 C4
 test('new command paths: agents keep their first-install behaviour, and a path not live passes', () => {

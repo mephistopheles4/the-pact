@@ -66,7 +66,8 @@ Where the dry run asks for "the owner's go-ahead", the owner is you.
 ## Where the pact installs
 
 `~` is your home folder. `~/.pact` holds the pact's own files: your
-configuration (`config.json`, `blocks/`), the builder file, presets, page and
+configuration (`config.json`, `blocks/`), installed workflow playbooks
+(`workflows/`), the builder file, presets, page and
 kit, the review procedure, the tools, the hook, your pins, the compaction
 hand-offs (`handoffs/`), the install record (`install.json`) and the backups.
 `~/.claude` holds only what Claude Code reads there. No environment variable
@@ -669,7 +670,7 @@ To change the pact's settings, such as the usage pause lines or a lens's
 model, see `examples/pact-config/` and the config builder in `builder/`. Two
 usage settings exist: `usage-pause`, the weekly line (75% by default; `false`
 turns it off), and `usage-pause-session`, the 5-hour session line, unset
-by default. The builder's Settings dialog holds both. `auto-compact-window` has a section of its own. `checkpoint-stops` is retired: no checkpoint waits, and a configuration or project file that still sets it gets a dry-run WARN and the key is ignored. The canvas edits the workflow, Settings
+by default. The builder's Settings dialog holds both. `auto-compact-window` has a section of its own. `checkpoint-stops` is retired: no checkpoint waits, and a configuration or project file that still sets it gets a dry-run WARN and the key is ignored. The canvas edits the workflow playbooks (`config.json.workflows` with `blocks/workflow-<id>.md`), Settings
 the tiers and sensitive work, and the Agents dialog the lens roster, the
 qualities and the cost limits; `examples/pact-config/config-parts.json` edits `tiers`, `sensitive`, `workflow`, `lenses` and `qualities`, with the
 session line set. For a builder of your own, type `/pact:scriptorium` (`pact-scriptorium`) in any

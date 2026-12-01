@@ -33,9 +33,18 @@ export function realAgents() {
   return out;
 }
 
+/** The pact's own workflow playbooks, as { 'pact/workflows/<file>': text }. */
+export function realWorkflows() {
+  const out = {};
+  for (const f of readdirSync(join(REPO, 'pact', 'workflows')).sort()) {
+    if (f.endsWith('.md')) out[`pact/workflows/${f}`] = read(join(REPO, 'pact', 'workflows', f));
+  }
+  return out;
+}
+
 /**
- * A stage built on the pact's real text (rules.md, the review file, AGENTS.md
- * and every agent), today's overlay, and the given files.
+ * A stage built on the pact's real text (rules.md, the review file, AGENTS.md,
+ * every agent and shipped workflow playbooks), today's overlay, and the given files.
  */
 export function stage(t, files = {}) {
   const root = tempDir(t);
@@ -44,6 +53,7 @@ export function stage(t, files = {}) {
     'pact/review.md': read(join(REPO, 'pact', 'review.md')),
     'AGENTS.md': read(join(REPO, 'AGENTS.md')),
     ...realAgents(),
+    ...realWorkflows(),
     'pact/settings.overlay.json': realOverlay(),
     'familiars/.gitkeep': '',
     ...files,

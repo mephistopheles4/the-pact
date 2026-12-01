@@ -16,7 +16,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { changedParts, checkBuilder, isKit } from './build.mjs';
+import { changedParts, changedPlaybooks, checkBuilder, isKit } from './build.mjs';
 
 export const DEFAULT_PRESET_REL = 'builder/presets/level-3-full.json';
 export const DEFAULT_DIR_REL = 'builder/default-config';
@@ -33,7 +33,13 @@ export function defaultFiles(root, preset = join(root, DEFAULT_PRESET_REL)) {
     edits.push({ mark, op: 'replace', file: `${mark}.md` });
     blocks.push({ path: `blocks/${mark}.md`, text: `${text}\n` });
   }
+  const workflows = [];
+  for (const w of changedPlaybooks(root, r.builder.ownParts)) {
+    workflows.push({ id: w.id, file: w.file });
+    blocks.push({ path: `blocks/${w.file}`, text: w.text });
+  }
   if (edits.length) config.edits = edits;
+  if (workflows.length) config.workflows = workflows;
   if (r.builder.ownSkills && r.builder.ownSkills.length) config.skills = r.builder.ownSkills;
   return [{ path: 'config.json', text: `${JSON.stringify(config, null, 2)}\n` }, ...blocks];
 }

@@ -67,6 +67,10 @@ const REVIEW_FILE = 'pact/review.md';
 const REVIEW_DEST = '.pact/review.md';
 const REVIEW_DIAGRAMS_FILE = 'pact/review-diagrams.md';
 const REVIEW_DIAGRAMS_DEST = '.pact/review-diagrams.md';
+// Multi-workflow playbooks (PACT-142): pact/workflows/<id>.md installs to .pact/workflows/<id>.md.
+const WORKFLOW_DEFAULT_FILE = 'pact/workflows/software-delivery.md';
+const WORKFLOW_STEM_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
+const WINDOWS_RESERVED_RE = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/;
 // The pact's hook script (#482): exactly pact/hooks/<name>.mjs, installed to .pact/hooks/<name>.mjs only with --compact on.
 const PACT_HOOKS = Object.freeze(['compact-handoff']);
 // The parts a harness may take, and the form of its id (spec 0007 S5).
@@ -606,6 +610,12 @@ function classify(root, report) {
         if (seg.length !== 3) report.fail('command-path', rel, null, 'a subfolder in pact/commands; a command is pact/commands/<name>.md');
         else if (!PACT_COMMANDS.some(c => c === stem)) report.fail('command-file-name', rel, null, 'a file in pact/commands that is not a pact command; the gate lists them');
         else commands.push({ file: rel, stem, part: 'commands', dest: `commands/pact/${seg[2]}` });
+      } else if (seg[1] === 'workflows') {
+        // A workflow playbook (PACT-142): exactly pact/workflows/<id>.md, id lowercase/digits/hyphens and non-reserved.
+        const stem = seg.length === 3 && seg[2].endsWith('.md') ? seg[2].slice(0, -3) : null;
+        if (seg.length !== 3) report.fail('workflow-path', rel, null, 'a subfolder in pact/workflows; a playbook is pact/workflows/<id>.md');
+        else if (stem === null || !WORKFLOW_STEM_RE.test(stem) || WINDOWS_RESERVED_RE.test(stem)) report.fail('workflow-file-name', rel, null, 'a playbook filename outside lowercase letters, digits and hyphens, 1-64 long, or a reserved Windows device name');
+        else installs.push({ file: rel, stem, dest: `.pact/workflows/${seg[2]}`, workflow: stem });
       } else if (seg[1] === 'tools') {
         // A pact tool (#280): exactly pact/tools/<name>.mjs, the name on PACT_TOOLS.
         const stem = seg.length === 3 && seg[2].endsWith('.mjs') ? seg[2].slice(0, -4) : null;
@@ -632,6 +642,7 @@ function classify(root, report) {
     else if (!(seg[1] === '.gitkeep' || seg[1].endsWith('.contract.md') || seg[1].endsWith('.practice-test.md'))) report.fail('unclassified', rel, null, 'a file in familiars of no known kind');
   }
   if (!installs.some(i => i.review)) report.fail('review-file', REVIEW_FILE, null, 'the review procedure file is missing');
+  if (!installs.some(i => i.workflow === 'software-delivery')) report.fail('workflow-file', WORKFLOW_DEFAULT_FILE, null, 'the default playbook file is missing');
   return { agents, commands, tools, hooks, guards, installs, kit, skills, rendered, overlay };
 }
 

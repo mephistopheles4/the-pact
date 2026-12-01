@@ -311,9 +311,9 @@ const BAD = [
   ['schema as a string', '{"schema": "1"}', 'config-schema', /schema must be 1/],
   ['schema 1.5', '{"schema": 1.5}', 'config-schema', /schema must be 1/],
   ['no schema', '{"settings": {"usage-pause": 90}}', 'config-schema', /schema must be 1/],
-  ['an unknown key', '{"schema": 1, "extra": 1}', 'config-key', /not schema, settings, edits, agents, commands, commandsOff, tools, decision-model, skills or harnesses/],
-  ['a key in another case, alone', '{"schema": 1, "Settings": {}}', 'config-key', /not schema, settings, edits, agents, commands, commandsOff, tools, decision-model, skills or harnesses/],
-  ['a __proto__ key', '{"schema": 1, "__proto__": {"usage-pause": 1}}', 'config-key', /not schema, settings, edits, agents, commands, commandsOff, tools, decision-model, skills or harnesses/],
+  ['an unknown key', '{"schema": 1, "extra": 1}', 'config-key', /not schema, settings, edits, agents, commands, commandsOff, tools, decision-model, skills, workflows or harnesses/],
+  ['a key in another case, alone', '{"schema": 1, "Settings": {}}', 'config-key', /not schema, settings, edits, agents, commands, commandsOff, tools, decision-model, skills, workflows or harnesses/],
+  ['a __proto__ key', '{"schema": 1, "__proto__": {"usage-pause": 1}}', 'config-key', /not schema, settings, edits, agents, commands, commandsOff, tools, decision-model, skills, workflows or harnesses/],
   ['an unknown setting', '{"schema": 1, "settings": {"usage-paws": 90}}', 'config-settings', /not a setting/],
   ['a setting in another case, alone', '{"schema": 1, "settings": {"Usage-Pause": 90}}', 'config-settings', /not a setting/],
   ['a __proto__ setting', '{"schema": 1, "settings": {"__proto__": 90}}', 'config-settings', /not a setting/],
@@ -661,4 +661,38 @@ test('a render holds one Easy asks bullet: its two asks, the check run first, no
 test('bad case: an edit that targets checkpoint-stops is refused as an unknown mark', t => {
   const bytes = Buffer.from('{"schema": 1, "edits": [{"mark": "checkpoint-stops", "op": "remove"}]}\n');
   refusedWith(render(t, homeWith(t, bytes)), 'edit-mark', /an unknown mark/);
+});
+
+// #PACT-142 C3: config.json workflows validates block files strictly, writes workflow-<id>.md, hashes DIGEST, and rejects bad/reserved/symlink/oversized entries.
+test('C3: user workflows render into workflow-<id>.md with WORKFLOW stdout lines, and reject bad ids, duplicates, symlinks, invisible chars, oversize, and extra keys', t => {
+  const h = tempDir(t, 'pact-render-wf-');
+  mkdirSync(join(h, '.pact', 'blocks'), { recursive: true });
+  const cfg = { schema: 1, workflows: [{ id: 'newsletter', file: 'workflow-newsletter.md' }] };
+  const body = '# Newsletter\n\nWhen to use: Weekly digest.\n';
+  writeFileSync(join(h, '.pact', 'config.json'), `${JSON.stringify(cfg)}\n`);
+  writeFileSync(join(h, '.pact', 'blocks', 'workflow-newsletter.md'), body);
+  const ok = render(t, h);
+  assert.equal(ok.code, 0, ok.out);
+  const cfgHash = sha256(Buffer.from(`${JSON.stringify(cfg)}\n`));
+  const blkHash = sha256(Buffer.from(body));
+  const expectedDigest = sha256(Buffer.from(`user ${cfgHash}\nworkflow newsletter workflow-newsletter.md ${blkHash}\n`)).slice(0, 12);
+  assert.ok(ok.stdout.includes(`DIGEST ${expectedDigest}\n`), ok.stdout);
+  assert.ok(ok.stdout.includes(`WORKFLOW newsletter workflow-newsletter.md ${blkHash} ${blkHash}\n`), ok.stdout);
+  assert.equal(readFileSync(join(ok.dir, 'workflow-newsletter.md'), 'utf8'), body);
+  assert.ok(ok.diff.toString('utf8').includes('workflow: newsletter (blocks/workflow-newsletter.md)'));
+
+  const badCfg = (c, fn) => {
+    const dir = tempDir(t, 'pact-render-wf-bad-');
+    mkdirSync(join(dir, '.pact', 'blocks'), { recursive: true });
+    writeFileSync(join(dir, '.pact', 'config.json'), `${JSON.stringify(c)}\n`);
+    if (fn) fn(dir);
+    return render(t, dir);
+  };
+  refusedWith(badCfg({ schema: 1, workflows: [{ id: 'con', file: 'workflow-con.md' }] }), 'config-workflows');
+  refusedWith(badCfg({ schema: 1, workflows: [{ id: 'news', file: 'Bad.md' }] }), 'config-workflows');
+  refusedWith(badCfg({ schema: 1, workflows: [{ id: 'news', file: 'a.md' }, { id: 'news', file: 'b.md' }] }), 'config-workflows');
+  refusedWith(badCfg({ schema: 1, workflows: [{ id: 'news', file: 'a.md', extra: 1 }] }), 'config-workflows');
+  refusedWith(badCfg({ schema: 1, workflows: [{ id: 'news', file: 'missing.md' }] }), 'block-file');
+  refusedWith(badCfg({ schema: 1, workflows: [{ id: 'news', file: 'inv.md' }] }, d => writeFileSync(join(d, '.pact', 'blocks', 'inv.md'), `# Bad\u200b\n`)), 'invisible');
+  refusedWith(badCfg({ schema: 1, workflows: [{ id: 'news', file: 'big.md' }] }, d => writeFileSync(join(d, '.pact', 'blocks', 'big.md'), 'x'.repeat(16385))), 'block-size');
 });

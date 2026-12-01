@@ -195,6 +195,7 @@ export function editPart(src, mark, fn) {
 export function applyDiff(text, diff) {
   const src = text.split('\n');
   const lines = diff.split('\n');
+  if (lines[0]?.startsWith('--- default/workflow:')) return text;
   assert.equal(lines[0], '--- default/CLAUDE.md');
   assert.equal(lines[1], '+++ configured/CLAUDE.md');
   assert.equal(lines[lines.length - 1], '', 'the diff ends with a line feed');
@@ -202,6 +203,7 @@ export function applyDiff(text, diff) {
   let at = 0;
   let i = 2;
   while (i < lines.length - 1) {
+    if (lines[i].startsWith('--- ')) break;
     const h = /^@@ -(\d+),(\d+) \+(\d+),(\d+) @@$/.exec(lines[i]);
     assert.ok(h, `not a hunk header: ${lines[i]}`);
     const [oldStart, oldLen, , newLen] = h.slice(1).map(Number);
@@ -211,7 +213,7 @@ export function applyDiff(text, diff) {
     at = from;
     let o = 0;
     let n = 0;
-    for (i += 1; i < lines.length - 1 && !lines[i].startsWith('@@'); i += 1) {
+    for (i += 1; i < lines.length - 1 && !lines[i].startsWith('@@') && !lines[i].startsWith('--- '); i += 1) {
       const [sign, rest] = [lines[i][0], lines[i].slice(1)];
       if (sign === ' ' || sign === '-') {
         assert.equal(src[at], rest, `context or removed line ${at + 1} does not match`);

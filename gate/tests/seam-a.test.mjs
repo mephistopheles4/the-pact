@@ -57,6 +57,9 @@ test('seam A passes on the repo payload, and lists every file it would install',
     // The review procedure file (#261), at its one fixed live path, and the diagram format file beside it.
     '.pact/review-diagrams.md',
     '.pact/review.md',
+    // Shipped multi-workflow playbooks (#PACT-142 C3).
+    '.pact/workflows/social-media-post.md',
+    '.pact/workflows/software-delivery.md',
     '@claude/rules',
   ].sort());
   for (const l of installs) assert.match(l, /^INSTALL [0-9a-f]{64} \S+ \S+$/);
@@ -369,6 +372,17 @@ test('bad case: an invisible character in the rules file, which the renderer doe
 });
 test('bad case: an invisible character in a builder kit file', t => {
   expectFail(t, { 'builder/parts.mjs': `export const X = 1;${ZWSP}\n` }, 'invisible');
+});
+
+// #PACT-142 C3
+test('playbook files classify cleanly and catch nested paths, invalid or reserved stems, invisible characters, and missing default playbook', t => {
+  const pass = expectPass(t, { 'pact/workflows/custom-post.md': '# Custom\n' });
+  assert.match(pass.stdout, /^INSTALL [0-9a-f]{64} pact\/workflows\/custom-post\.md \.pact\/workflows\/custom-post\.md$/m);
+  expectFail(t, { 'pact/workflows/sub/nested.md': '# Nested\n' }, 'workflow-path');
+  expectFail(t, { 'pact/workflows/BadName.md': '# Bad\n' }, 'workflow-file-name');
+  expectFail(t, { 'pact/workflows/con.md': '# Reserved\n' }, 'workflow-file-name');
+  expectFail(t, { 'pact/workflows/social-media-post.md': `# Social${ZWSP}\n` }, 'invisible');
+  expectFail(t, {}, 'workflow-file', root => rmSync(join(root, 'pact', 'workflows', 'software-delivery.md')));
 });
 
 // ------------------------------------------------------------ familiars

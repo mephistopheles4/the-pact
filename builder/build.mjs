@@ -59,7 +59,7 @@ import { AGENT_EFFORTS, CONFIG_REL, DEFAULT_COMMANDS, DEFAULT_CONFIG_DIR, GUARD_
 import { KNOWN_REL, chooseHarnesses, configHarnesses, parseKnown, resolveHarnesses } from '../gate/harnesses.mjs';
 import { renderHarnesses, tierRows } from '../gate/harness-render.mjs';
 import { CLEANER_ASK, CLEANER_DENY, isInvisible, isRefused, readStrictJson, Refused, Report, scanText } from '../gate/shared.mjs';
-import { DEFAULT_PARTS, PART_MARKS, acrossColumn, acrossRows, compileParts, copyParts, modelsProblems, partsProblems, partsTexts, dropRetired, reconcileTiers, RETIRED_AGENTS, skillsProblems, upgradeParts } from './parts.mjs';
+import { DEFAULT_PARTS, PART_MARKS, acrossColumn, acrossRows, compileParts, compilePlaybook, compilePlaybooks, copyParts, modelsProblems, partsProblems, partsTexts, dropRetired, reconcileTiers, RETIRED_AGENTS, skillsProblems, upgradeParts } from './parts.mjs';
 
 export const PAGE_REL = 'builder/scriptorium.html';
 export const EXAMPLE_BUILDER_REL = 'examples/pact-config/builder.json';
@@ -314,7 +314,7 @@ function rulesText(src, renderSrc) {
     'usage-pause': ['[The percentage is yours to set or turn off, under Settings:]'],
     'usage-pause-session': ['[Only when you set this line, under Settings:]', ...templateLines(renderSrc, /const SESSION_TEMPLATE = n => \[([\s\S]*?)\];/, 'SESSION_TEMPLATE')],
   };
-  for (const m of PART_MARKS) before[m] = [m === 'workflow' ? '[Editable on the canvas, apart from its fixed sentences. The page starts from the default configuration, which adds a Skills column:]' : '[Editable on this page, apart from its fixed sentences:]'];
+  for (const m of PART_MARKS) before[m] = [m === 'workflow' ? '[Editable on the canvas; the routing index points to ~/.pact/workflows/<id>.md playbooks:]' : '[Editable on this page, apart from its fixed sentences:]'];
   return src.split('\n').flatMap(line => {
     const harness = /^<!-- pact:(if|unless) ([a-z-]+) -->$/.exec(line.trim());
     if (harness) return [`[Only in a harness ${harness[1] === 'if' ? 'with' : 'without'} the ${harness[2]} capability:]`];
@@ -479,6 +479,14 @@ export function pactData(root) {
   }
   const compiled = compileParts(DEFAULT_PARTS);
   for (const m of PART_MARKS) if (compiled[m] !== partText[m]) fail(`builder/parts.mjs's default ${m} no longer compiles to the ${m} part in pact/rules.md`);
+  const wfDir = join(root, 'pact', 'workflows');
+  const workflows = {};
+  if (existsSync(wfDir)) {
+    for (const f of readdirSync(wfDir).filter(n => n.endsWith('.md')).sort()) workflows[f.slice(0, -3)] = readFileSync(join(wfDir, f), 'utf8');
+  }
+  for (const pb of DEFAULT_PARTS.playbooks) {
+    if (workflows[pb.id] !== compilePlaybook(pb, DEFAULT_PARTS)) fail(`builder/parts.mjs's default playbook ${pb.id} no longer compiles to pact/workflows/${pb.id}.md`);
+  }
 
   for (const s of seq) if (s.mark && !open.includes(s.mark) && !gated.includes(s.mark)) fail(`${s.mark} is neither an open nor a fixed mark`);
   const always = seq.filter(s => s.mark && gated.includes(s.mark)).map(s => ({ mark: s.mark, text: parts.get(s.mark) }));
@@ -492,6 +500,7 @@ export function pactData(root) {
   // Each installed agent, its model and effort as its file sets them, and
   // every part of the pact that names it: shown, never changed, by the page.
   const named = (text, a) => codeSpans(text).includes(a);
+  const workflowTexts = [partText.workflow, ...Object.values(workflows)].join('\n');
   // The agents a configuration may set, and to what: the renderer's own lists.
   const configurable = listFrom(renderSrc, 'CONFIGURABLE_AGENTS');
   // The efforts are the renderer's; a model is any the person's Models list holds (#262 S16, S19).
@@ -503,8 +512,8 @@ export function pactData(root) {
     const field = k => (new RegExp(`^${k}:[ \\t]*([A-Za-z0-9._-]+)[ \\t]*$`, 'm').exec(head[1]) ?? [])[1] ?? null;
     const runs = [
       ...always.filter(a => named(a.text, name)).map(a => ({ mark: a.mark, kind: 'gated' })),
-      // #262 S8: its offers in the workflow and its row in the roster. The page counts them from the person's own parts.
-      ...['moves', 'workflow', 'lenses'].filter(m => named(partText[m], name)).map(m => ({ mark: m, kind: 'part' })),
+      // #262 S8: its offers in the workflow/playbooks and its row in the roster.
+      ...['moves', 'workflow', 'lenses'].filter(m => named(m === 'workflow' ? workflowTexts : partText[m], name)).map(m => ({ mark: m, kind: 'part' })),
     ];
     // #262 addendum 3: the whole file, the default the page's prompt editor starts from.
     return { name, model: field('model'), effort: field('effort'), runs, configurable: configurable.includes(name), file };
@@ -516,7 +525,7 @@ export function pactData(root) {
   const compact = compactFrom(renderSrc);
   const identitySwitch = identitySwitchFrom(renderSrc);
   const retiredSettings = retiredSettingsFrom(renderSrc);
-  return { always, editable, setting, session, compact, identitySwitch, retiredSettings, parts: { marks: [...PART_MARKS], text: partText, defaults: DEFAULT_PARTS }, agents: agentInfo, agentChoices, pactText: pactText(root, src, renderSrc), harness: harnessData(root, src, renderSrc) };
+  return { always, editable, setting, session, compact, identitySwitch, retiredSettings, workflows, parts: { marks: [...PART_MARKS], text: partText, defaults: DEFAULT_PARTS }, agents: agentInfo, agentChoices, pactText: pactText(root, src, renderSrc), harness: harnessData(root, src, renderSrc) };
 }
 
 // ------------------------------------------------------------ the builder file
@@ -532,7 +541,7 @@ const YOURS_MAX = 2000;
 // The builder file's keys for the parts (#262), in PART_MARKS order: workflowGraph holds the workflow part's graph.
 const AGENT_FILES_MAX = 32;
 const AGENT_FILE_MAX = 65536;
-const PART_KEYS = Object.freeze(['moves', 'tiers', 'sensitive', 'workflowGraph', 'lenses', 'qualities', 'costLimits']);
+const PART_KEYS = Object.freeze(['moves', 'tiers', 'sensitive', 'workflowGraph', 'playbooks', 'lenses', 'qualities', 'costLimits']);
 
 /** Whether `v` holds a __proto__ key as its own, at any depth. */
 function holdsProtoKey(v) {
@@ -622,9 +631,10 @@ export function loadBuilder(file, pact) {
   let parts = null;
   let droppedRetired = false;
   if (PART_KEYS.some(k => Object.hasOwn(doc, k))) {
+    const hasPlaybooks = Object.hasOwn(doc, 'playbooks');
     parts = copyParts(DEFAULT_PARTS);
     for (const k of PART_KEYS) if (Object.hasOwn(doc, k)) parts[k] = doc[k];
-    upgradeParts(parts);
+    upgradeParts(parts, { hasPlaybooks });
     // A retired agent's name goes, with a finding and a note on the page (#302).
     if (dropRetired(parts)) droppedRetired = true;
     // Tiers from the file meet the pact's workflow when it gives none, as on the page.
@@ -689,12 +699,15 @@ export function loadBuilder(file, pact) {
 }
 
 /**
- * Run each part a builder file changes through the installer's renderer, as
- * a replace edit, in a throwaway home folder. Returns one refusal per part the
- * renderer refuses, carrying its FAIL lines.
+ * Run each part and playbook a builder file changes through the installer's
+ * renderer, as replace edits or workflow playbooks, in a throwaway home folder.
+ * Returns one refusal per item the renderer refuses, carrying its FAIL lines.
  */
 export function partsThroughRenderer(root, parts) {
-  return renderEdits(root, changedParts(root, parts).map(([m, text]) => ({ id: m, mark: m, op: 'replace', text }))).map(p => `${p.id}: the installer's renderer refuses the compiled part${p.fails}`);
+  return [
+    ...renderThrough(root, changedParts(root, parts).map(([m, text]) => ({ id: m, mark: m, op: 'replace', text })), e => ({ cfg: { schema: 1, edits: [{ mark: e.mark, op: e.op, file: 'b.md' }] }, blocks: [['b.md', `${e.text}\n`]] }), 'part'),
+    ...renderThrough(root, changedPlaybooks(root, parts), w => ({ cfg: { schema: 1, workflows: [{ id: w.id, file: w.file }] }, blocks: [[w.file, w.text]] }), 'playbook'),
+  ];
 }
 
 /** Each part `parts` changes from the pact's text, as [mark, its compiled text]: the replace edits a save writes. */
@@ -705,22 +718,36 @@ export function changedParts(root, parts) {
   return PART_MARKS.filter(m => !pact.includes(`<!-- pact:begin ${m} -->\n${compiled[m]}\n<!-- pact:end ${m} -->`)).map(m => [m, compiled[m]]);
 }
 
-/** Each { id, mark, op, text } rendered alone through the installer's renderer: [{ id, fails }] for each it refuses. */
-function renderEdits(root, edits) {
+/** Each playbook `parts` changes or adds relative to `pact/workflows/*.md`, as [{ id, file, text }]. */
+export function changedPlaybooks(root, parts) {
+  if (!parts) return [];
+  const dir = join(root, 'pact', 'workflows');
+  const shipped = new Map();
+  if (existsSync(dir)) {
+    for (const f of readdirSync(dir).filter(n => n.endsWith('.md')).sort()) shipped.set(f.slice(0, -3), readFileSync(join(dir, f), 'utf8'));
+  }
+  return compilePlaybooks(parts)
+    .filter(b => shipped.get(b.id) !== b.text)
+    .map(b => ({ id: b.id, file: `workflow-${b.id}.md`, text: b.text }));
+}
+
+function renderThrough(root, items, makeCase, kindLabel) {
+  if (!items.length) return [];
   const out = [];
   const env = { ...process.env };
   delete env.NODE_OPTIONS;
-  for (const e of edits) {
+  for (const item of items) {
     const home = mkdtempSync(join(tmpdir(), 'scriptorium-check-'));
     const dest = mkdtempSync(join(tmpdir(), 'scriptorium-out-'));
     try {
       mkdirSync(join(home, '.pact', 'blocks'), { recursive: true });
-      writeFileSync(join(home, '.pact', 'config.json'), `${JSON.stringify({ schema: 1, edits: [{ mark: e.mark, op: e.op, file: 'b.md' }] })}\n`);
-      writeFileSync(join(home, '.pact', 'blocks', 'b.md'), `${e.text}\n`);
+      const { cfg, blocks } = makeCase(item);
+      writeFileSync(join(home, '.pact', 'config.json'), `${JSON.stringify(cfg)}\n`);
+      for (const [name, content] of blocks) writeFileSync(join(home, '.pact', 'blocks', name), content);
       const r = spawnSync(process.execPath, [join(root, 'gate', 'render.mjs'), rulesPath(root), dest, home], { encoding: 'utf8', env });
       if (r.status !== 0) {
         const fails = (r.stdout || '').split('\n').filter(l => l.startsWith('FAIL '));
-        out.push({ id: e.id, fails: fails.length ? ` (${fails.join('; ')})` : '' });
+        out.push(`${item.id}: the installer's renderer refuses the compiled ${kindLabel}${fails.length ? ` (${fails.join('; ')})` : ''}`);
       }
     } finally {
       rmSync(home, { recursive: true, force: true });
@@ -1136,8 +1163,13 @@ function main(argv) {
   // Each part the file changes, as the page saves it: the block a save writes is this text and a line break (#203, S6).
   if (opts.texts) {
     const changed = changedParts(root, r.builder.ownParts);
-    if (!changed.length) process.stdout.write('TEXTS none: the file changes no part\n');
+    const playbooks = changedPlaybooks(root, r.builder.ownParts);
+    if (!changed.length && !playbooks.length) process.stdout.write('TEXTS none: the file changes no part\n');
     for (const [m, text] of changed) process.stdout.write(`TEXT ${m}\n${text}\nEND ${m}\n`);
+    for (const w of playbooks) {
+      const body = w.text.endsWith('\n') ? w.text.slice(0, -1) : w.text;
+      process.stdout.write(`TEXT workflow-${w.id}\n${body}\nEND workflow-${w.id}\n`);
+    }
     return;
   }
   const why = outProblem(root, opts.out, opts.builder, fixed);

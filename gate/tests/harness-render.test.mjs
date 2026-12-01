@@ -295,12 +295,12 @@ test('with the default configuration, Codex’s tier and workflow tables read th
   const claude = rows('claude');
   const codex = rows('codex');
   // A render that lost the tables would compare two empty lists.
-  assert.ok(claude.some(r => r[1] === 'Tier') && claude.some(r => r[1] === 'Stage'), 'the Claude rows hold the tier and workflow tables');
+  assert.ok(claude.some(r => r[1] === 'Tier') && claude.some(r => r[1] === 'Workflow'), 'the Claude rows hold the tier and workflow tables');
   assert.equal(codex.length, claude.length);
   const changed = [];
   let header = null;
   claude.forEach((row, i) => {
-    if (row[1] === 'Tier' || row[1] === 'Stage') header = row;
+    if (row[1] === 'Tier' || row[1] === 'Workflow') header = row;
     row.forEach((cell, j) => {
       if (codex[i][j] !== cell) changed.push([row[1], header[j], cell, codex[i][j]]);
     });

@@ -109,3 +109,20 @@ test('bad case: a deleted live review file is drift, and --apply refuses and cha
   refused(applyBound(repo, h));
   assert.ok(!existsSync(join(h, '.pact', 'review.md')), 'a refused apply changes nothing');
 });
+
+// #PACT-142 C1, C3: fresh home install renders rules well below caps and writes full default-config software-delivery alongside shipped playbooks while keeping kit sources unedited.
+test('C1, C3: fresh default-config home install writes workflows/software-delivery.md and social-media-post.md, keeps builder kit unedited, and holds rules below caps', t => {
+  const repo = sharedRepo();
+  const h = home(t);
+  assert.equal(applyBound(repo, h).code, 0);
+  const rulesText = readFileSync(join(h, '.claude', 'CLAUDE.md'), 'utf8');
+  assert.ok(Buffer.byteLength(rulesText, 'utf8') < 14000, `rules too large: ${Buffer.byteLength(rulesText, 'utf8')}`);
+  assert.match(rulesText, /\| Software Delivery \(default\) \|/);
+  assert.match(rulesText, /`~\/\.pact\/workflows\/software-delivery\.md`/);
+  assert.match(rulesText, /`~\/\.pact\/workflows\/social-media-post\.md`/);
+
+  const liveSw = readFileSync(join(h, '.pact', 'workflows', 'software-delivery.md'), 'utf8');
+  assert.ok(liveSw.includes('test-driven-development'), 'installed software-delivery carries level-3-full skills');
+  assert.equal(readFileSync(join(h, '.pact', 'workflows', 'social-media-post.md'), 'utf8'), readFileSync(join(repo, 'pact', 'workflows', 'social-media-post.md'), 'utf8'));
+  assert.equal(readFileSync(join(h, '.pact', 'builder', 'pact', 'workflows', 'software-delivery.md'), 'utf8'), readFileSync(join(repo, 'pact', 'workflows', 'software-delivery.md'), 'utf8'), 'kit copy remains unedited default source');
+});

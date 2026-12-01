@@ -12,7 +12,7 @@ import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import vm from 'node:vm';
 import { AVIATION_PIN, EXAMPLE_BUILDER_REL, PAGE_REL, buildPage, checkBuilder, pactData, personalPresets, personalPresetsDir, shippedPresets } from '../../builder/build.mjs';
-import { DEFAULT_PARTS, MODEL_RE, agentModelOf, modelChoiceOk, PART_MARKS, compileParts, copyParts, moveSkill, partsProblems, partsTexts, upgradeParts, wireSkill } from '../../builder/parts.mjs';
+import { DEFAULT_PARTS, MODEL_RE, agentModelOf, modelChoiceOk, PART_MARKS, compileParts, compilePlaybook, compilePlaybooks, compileWorkflowGraph, copyParts, moveSkill, partsProblems, partsTexts, upgradeParts, wireSkill } from '../../builder/parts.mjs';
 import { BUILDER_KIT, CLEANER_ASK, CLEANER_DENY, KIT_RULES_REL, PACT_COMMANDS, PACT_TOOLS, expectedCopySet, isStaged } from '../install-core.mjs';
 import { GATE, RENDER, REPO, lastLine } from './text.mjs';
 import { tempDir } from './tree.mjs';
@@ -559,8 +559,8 @@ test('the default parts compile byte for byte to the four parts in the rules fil
   for (const m of PART_MARKS) assert.equal(got[m], between(src, m), m);
   const p = copyParts(DEFAULT_PARTS);
   p.workflowGraph.offers[0].tiers = ['thorough'];
-  assert.notEqual(compileParts(p).workflow, between(src, 'workflow'), 'a cell changed in the data');
-  assert.notEqual(got.workflow, between(src.replace('| Deploy | I decide |', '| Deploy | I choose |'), 'workflow'), 'a cell changed in the rules file');
+  assert.notEqual(compileWorkflowGraph(p.workflowGraph, p), compileWorkflowGraph(DEFAULT_PARTS.workflowGraph, DEFAULT_PARTS), 'a cell changed in the data');
+  assert.notEqual(got.workflow, between(src.replace('| Social Media Post | Social posts, threads,', '| Social Media Post | Launch posts, threads,'), 'workflow'), 'a cell changed in the rules file');
 });
 
 const graphWith = f => {
@@ -577,12 +577,13 @@ test('a fourth tier compiles into its own column, and offers and the route name 
   p.sensitive.tier = 'expert';
   assert.deepEqual(partsProblems(p), []);
   const out = compileParts(p);
+  const wf = compileWorkflowGraph(p.workflowGraph, p);
   assert.match(out.tiers, /^\| \*\*Expert\*\* \| Work only I can judge \| Opus, max \| Opus, high \|$/m);
-  assert.match(out.workflow.split('\n')[0], /^\| Stage \| Quick \| Standard \| Thorough \| Expert \| Sensitive route \|/);
-  assert.match(out.workflow, /`executability-lens`, `unstated-lens`: at standard and thorough;/);
+  assert.match(wf.split('\n')[0], /^\| Stage \| Quick \| Standard \| Thorough \| Expert \| Sensitive route \|/);
+  assert.match(wf, /`executability-lens`, `unstated-lens`: at standard and thorough;/);
   assert.match(out.sensitive.replace(/\s+/g, " "), /data migrations: expert, planned/);
   p.workflowGraph.offers[0].tiers = ['thorough', 'expert'];
-  assert.match(compileParts(p).workflow, /`executability-lens`, `unstated-lens`: thorough and above;/);
+  assert.match(compileWorkflowGraph(p.workflowGraph, p), /`executability-lens`, `unstated-lens`: thorough and above;/);
 });
 
 // #262: a builder file from before tier ids keeps working, and compiles as it did.
@@ -713,10 +714,10 @@ test('a lens added to a quality reaches its row in the compiled qualities part',
 
 // #262, the owner's skill node: a skill on a stage compiles into a Skills column; the default table has none.
 test('a skill on the graph compiles into a Skills column, offered or used and when; the default table has no such column', () => {
-  assert.doesNotMatch(compileParts(DEFAULT_PARTS).workflow, /Skills, and when/);
+  assert.doesNotMatch(compileWorkflowGraph(DEFAULT_PARTS.workflowGraph, DEFAULT_PARTS), /Skills, and when/);
   const p = copyParts(DEFAULT_PARTS);
   p.workflowGraph.skills = [{ id: 'build-tdd', stage: 'build', skill: 'tdd', mode: 'used', when: 'every-build', words: '', on: true }];
-  const lines = compileParts(p).workflow.split('\n');
+  const lines = compileWorkflowGraph(p.workflowGraph, p).split('\n');
   assert.match(lines[0], /\| Lenses offered, and when \| Skills, and when \| Other ways out \|$/);
   assert.match(lines.find(l => l.startsWith('| Build |')), /\| none \| `tdd`: used, every build \| \|$/);
   assert.match(lines.find(l => l.startsWith('| Plan |')), /\| none \| none \| \|$/);
@@ -727,7 +728,7 @@ test('a skill with a command compiles to its name, then its command, then the mo
   const p = copyParts(DEFAULT_PARTS);
   const k = { id: 'plan-shape', stage: 'plan', skill: 'impeccable:impeccable', mode: 'offered', when: 'words', words: 'when a change has a UI', on: true };
   p.workflowGraph.skills = [{ ...k, command: 'shape' }, { ...k, id: 'plan-plain', skill: 'grilling' }];
-  const plan = compileParts(p).workflow.split('\n').find(l => l.startsWith('| Plan |'));
+  const plan = compileWorkflowGraph(p.workflowGraph, p).split('\n').find(l => l.startsWith('| Plan |'));
   assert.ok(plan.includes("`impeccable:impeccable`'s `shape` command: offered, when a change has a UI; `grilling`: offered, when a change has a UI"), plan);
 });
 
@@ -2100,7 +2101,7 @@ test('the builder kit builds a page from a builder file, refuses to rebuild itse
   mkdirSync(claudeHome);
   const kit = join(home, '.pact', 'builder');
   // The gate's own kit list, the agents and presets by their folders, so the test runs the kit that installs.
-  for (const rel of [...BUILDER_KIT.filter(r => r !== KIT_RULES_REL), 'pact/agents', 'pact/commands', 'pact/review.md', 'pact/settings.overlay.json', 'builder/presets']) cpSync(join(REPO, rel), join(kit, rel), { recursive: true });
+  for (const rel of [...BUILDER_KIT.filter(r => r !== KIT_RULES_REL), 'pact/agents', 'pact/commands', 'pact/workflows', 'pact/review.md', 'pact/settings.overlay.json', 'builder/presets']) cpSync(join(REPO, rel), join(kit, rel), { recursive: true });
   cpSync(join(REPO, 'pact', 'rules.md'), join(kit, 'pact', 'rules.source.md'));
   const env = { ...process.env };
   delete env.NODE_OPTIONS;
@@ -2347,7 +2348,7 @@ test('taking a preset replaces only the ticked parts and agent files, and the wo
 function kitHome(t) {
   const home = join(tempDir(t, 'pact-own-'), 'user-home');
   const kit = join(home, '.pact', 'builder');
-  for (const rel of [...BUILDER_KIT.filter(r => r !== KIT_RULES_REL), 'pact/agents', 'pact/commands', 'pact/review.md', 'pact/settings.overlay.json', 'builder/presets']) cpSync(join(REPO, rel), join(kit, rel), { recursive: true });
+  for (const rel of [...BUILDER_KIT.filter(r => r !== KIT_RULES_REL), 'pact/agents', 'pact/commands', 'pact/workflows', 'pact/review.md', 'pact/settings.overlay.json', 'builder/presets']) cpSync(join(REPO, rel), join(kit, rel), { recursive: true });
   cpSync(join(REPO, 'pact', 'rules.md'), join(kit, 'pact', 'rules.source.md'));
   // PACT-114: the kit's page goes to <home>/.pact by default, so every home the child could read is this temp one.
   const env = { ...process.env, CLAUDE_CONFIG_DIR: join(home, '.claude'), HOME: home, USERPROFILE: home };
@@ -2712,4 +2713,94 @@ test('saving over a builder file that holds a settings key writes a file with no
   // A new file, or one with no settings, never gains one.
   assert.equal(L.builderWith(null, s).skip, true, 'nothing to save, no file');
   assert.equal(JSON.parse(L.builderWith('{"schema": 1, "tiers": []}', s).text).settings, undefined);
+});
+
+// #PACT-142 C1, C2, C4: multi-workflow playbooks schema, routing index, Social Media Post compilation, validation bounds, and upgrade compatibility.
+test('PACT-142: DEFAULT_PARTS.playbooks compiles routing index and deterministic playbooks, enforcing bounds, reserved Windows stems, kind-aware offers, and upgradePaths', () => {
+  assert.equal(Array.isArray(DEFAULT_PARTS.playbooks), true);
+  assert.deepEqual(DEFAULT_PARTS.playbooks.map(w => [w.id, Boolean(w.default), w.kind]), [
+    ['software-delivery', true, 'coding'],
+    ['social-media-post', false, 'general'],
+  ]);
+  assert.deepEqual(partsProblems(DEFAULT_PARTS), []);
+
+  const compiled = compileParts(DEFAULT_PARTS);
+  assert.deepEqual(compiled.workflow.split('\n'), [
+    '| Workflow | When to use | Playbook |',
+    '| --- | --- | --- |',
+    '| Software Delivery (default) | Code changes, specs, fixes, refactors, docs, or tests | `~/.pact/workflows/software-delivery.md` |',
+    '| Social Media Post | Social posts, threads, carousels, and visual copy | `~/.pact/workflows/social-media-post.md` |',
+  ]);
+
+  const books = compilePlaybooks(DEFAULT_PARTS);
+  assert.deepEqual(books.map(b => b.id), ['software-delivery', 'social-media-post']);
+  const social = books.find(b => b.id === 'social-media-post').text;
+  assert.equal(social, compilePlaybook(DEFAULT_PARTS.playbooks[1], DEFAULT_PARTS));
+  assert.ok(social.endsWith('\n'));
+  for (const needle of [
+    '# Social Media Post',
+    '## Stages',
+    'Brief & Angle',
+    'Draft & Visual',
+    'Polish & Check',
+    'Publish',
+    'social-content',
+    'seo-audit',
+    'copywriting',
+    'impeccable',
+    'humanizer',
+    '/pact:banish',
+    '`reader-lens`',
+    '## Optional skill packs',
+    'coreyhaines31/marketingskills',
+    'pbakaus/impeccable',
+    '| Stage | Quick | Standard | Thorough | Sensitive route | Lenses offered, and when | Skills, and when | Other ways out |',
+  ]) assert.ok(social.includes(needle), `missing ${needle}`);
+
+  // skipAt precedes cells overrides cleanly.
+  const skipped = copyParts(DEFAULT_PARTS);
+  skipped.playbooks[1].graph.stages[0].skipAt = ['quick'];
+  const skippedText = compileWorkflowGraph(skipped.playbooks[1].graph, skipped);
+  assert.match(skippedText, /\| Brief & Angle \| skipped \| short brief \+ target keywords \|/);
+
+  // Invalid playbook bounds, Windows reserved stems, byte cap, and kind-aware half-pair warning.
+  const badErrs = mut => {
+    const p = copyParts(DEFAULT_PARTS);
+    mut(p);
+    return partsProblems(p);
+  };
+  assert.ok(badErrs(p => (p.playbooks[1].id = 'con')).some(f => f.level === 'error' && f.part === 'workflow' && /reserved/i.test(f.text)));
+  assert.ok(badErrs(p => (p.playbooks[1].id = 'a'.repeat(65))).some(f => f.level === 'error' && f.part === 'workflow'));
+  assert.ok(badErrs(p => (p.playbooks[1].name = 'x'.repeat(61))).some(f => f.level === 'error' && f.part === 'workflow'));
+  assert.ok(badErrs(p => (p.playbooks[1].when = 'x'.repeat(301))).some(f => f.level === 'error' && f.part === 'workflow'));
+  assert.ok(badErrs(p => {
+    const s0 = p.playbooks[1].graph.skills[0];
+    p.playbooks[1].graph.skills = Array.from({ length: 40 }, (_, i) => ({ ...s0, id: `sk-${i}`, words: 'w'.repeat(290) }));
+    for (let i = 0; i < 6; i++) p.playbooks[1].graph.stages.push({ id: `ex-${i}`, name: `Extra ${i}`, text: 't'.repeat(290), model: 'plan', skipAt: [] });
+  }).some(f => f.level === 'error' && f.part === 'workflow' && /16384/.test(f.text)));
+  assert.ok(badErrs(p => (p.playbooks[0].default = false)).some(f => f.level === 'error' && f.part === 'workflow'));
+  // A coding playbook offering reader-lens alone warns, while general playbook social-media-post does not.
+  const codingWarn = badErrs(p => p.playbooks.push({ ...copyParts(DEFAULT_PARTS.playbooks[1]), id: 'coding-extra', name: 'Coding Extra', default: false, kind: 'coding' }));
+  assert.ok(codingWarn.some(f => f.level === 'warn' && /half of/.test(f.text)));
+  // Content policy walks playbook fields and stage cells/sensitiveText.
+  const urlParts = copyParts(DEFAULT_PARTS);
+  urlParts.playbooks[1].when = 'https://example.test/post';
+  urlParts.playbooks[1].graph.stages[0].sensitiveText = 'https://example.test/check';
+  assert.equal(partsTexts(urlParts).filter(([, t]) => /https:\/\/example\.test/.test(t)).length, 2);
+
+  // upgradeParts preserves legacy workflowGraph-only files and trims deleted tiers from cells/skipAt/offers.
+  const legacy = copyParts(DEFAULT_PARTS);
+  delete legacy.playbooks;
+  legacy.workflowGraph.stages[0].text = 'Custom Plan';
+  const upgraded = upgradeParts(legacy, { hasPlaybooks: false });
+  assert.equal(upgraded.playbooks.length, 2);
+  assert.equal(upgraded.playbooks[0].graph.stages[0].text, 'Custom Plan');
+  assert.equal(upgraded.playbooks[1].id, 'social-media-post');
+
+  const twoTiers = copyParts(DEFAULT_PARTS);
+  twoTiers.tiers = twoTiers.tiers.slice(1);
+  twoTiers.playbooks[1].graph.stages[0].skipAt = ['quick'];
+  const trimmed = upgradeParts(twoTiers, { hasPlaybooks: true });
+  assert.equal(trimmed.playbooks[1].graph.stages[0].cells.quick, undefined);
+  assert.deepEqual(trimmed.playbooks[1].graph.stages[0].skipAt, []);
 });
