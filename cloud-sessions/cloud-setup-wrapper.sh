@@ -1412,16 +1412,20 @@ model already holds.
 
 Draw them generously: they are how I understand a round quickly. Each review
 comment has 1 to 3. A round with few findings or none still gets one, drawing how
-the change works now, or what the spec covers. Before you pick a type, write the
-one sentence the diagram must explain: what I need to understand to decide, or to
-trust the result. It is the diagram's heading. The type follows the sentence:
+the change works now, or what the spec covers. Every diagram draws the thing
+reviewed (how it works, how its state changes, what its data holds) or a finding
+in it (where it sits, how it fails), and never draws the review itself: its
+rounds, lenses, counts or dispositions. The title line, signal table and count
+line already carry the round's own numbers. Before you pick a type, write the
+one sentence the diagram must explain: something about the work I need to
+understand to decide, or to trust the result, never about the review. It is the
+diagram's heading. The type follows the sentence:
 
 | The question | Mermaid type |
 | --- | --- |
 | How did it fail, or how does it work now? | sequence diagram |
 | How does the state change? | state diagram |
 | What should I weigh? | quadrant chart, severity against likelihood, only when the lenses give both and the points really separate |
-| What happened across rounds? | timeline |
 | What does the data hold? | ER diagram |
 | What does a spec's structure or its claims cover? | mindmap or flowchart |
 | Where does it sit? | flowchart, boundaries as dashed boxes, each finding pinned on its part; only when location is the point |
@@ -1738,7 +1742,7 @@ check_hash 4714ef5df67b9f66f49c4bf64d128a016705fdab2343f21cf9b629827225e838 'age
 check_hash c7f085d89c598c083d8d1f897244afec20d67dc7ccd185a9228b1f02604fd1fa 'agents/unstated-lens.md'
 check_hash 2ec13aed0edc777142a73fb0c2660a66997893f680a9bd0f9a2fc64aaf3aff1e '.pact/hooks/compact-handoff.mjs'
 check_hash 04764753e3483deb1d9586523d8b3a03a215674a4497e7aeacb1afcbb330d06e '.pact/review-diagrams.md'
-check_hash b9e642f8defba65a95e669f30efce453b56860d342582d795bfeef582665ae61 '.pact/review.md'
+check_hash ec89b0241c888c2ad960b5743285ada786fd5d9ef5d904fb562cf984b6218c0a '.pact/review.md'
 # Node: the wrapper, run by path, so the check doesn't rest on setup's own PATH.
 NODE_SEEN="$(/root/.local/bin/node --version 2>/dev/null || echo none)"
 echo "node: $NODE_SEEN"
@@ -1768,7 +1772,7 @@ fi
 # The marker names this exact script. It prints only when every file was
 # written, every hash matched and the pinned Node is on the PATH.
 if [ "$CONFIG_WRITTEN" -eq "$EXPECTED_WRITES" ] && [ "$HASH_FAILED" -eq 0 ] && [ -z "${NODE_FAILED:-}" ]; then
-  echo "pact cloud copy cf9aefe8ebbd"
+  echo "pact cloud copy 8d30db192e0d"
 else
   echo "pact cloud copy INCOMPLETE ($CONFIG_WRITTEN of $EXPECTED_WRITES written, $HASH_FAILED hash mismatches${NODE_FAILED:+, node: $NODE_FAILED})"
 fi
