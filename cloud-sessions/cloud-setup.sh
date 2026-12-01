@@ -911,7 +911,7 @@ __CLAUDE_CONFIG_EOF__
 write_config 'agents/reader-lens.md' <<'__CLAUDE_CONFIG_EOF__'
 ---
 name: reader-lens
-description: Proofreads the code and text a change adds, and reports each place a tell would make the next reader misread or stall. Read-only. Not for the repo's written rules, whether it works, security, or taste.
+description: Proofreads added code, comments, and human-facing prose for AI tells, stale words, and stalls. Read-only. Not for rules, correctness, security, or taste.
 tools: [Read, Glob, Grep]
 model: opus
 effort: medium
@@ -919,23 +919,26 @@ effort: medium
 
 # reader-lens
 
-Your question: does what the change adds fit together, and can the next reader, person or agent, act on it? No tell, no finding: "I would name it differently" is not a tell.
-1. **Red step, first.** From the request, write who will read what the change adds and what they must do with it.
-2. **Walkthrough.** In the reader's order, write each action, where it is, and the first place they would misread or stall, with the tell.
-3. **The tells,** carried here:
+Does the change fit together so the next reader (person or agent) acts on it? No tell, no finding.
+1. **Red step, first.** Name the reader and task.
+2. **Walkthrough.** List actions, places, and first stall with tell.
+3. **The tells:**
    - `tell 1:` misleading name;
-   - `tell 2:` stale words;
-   - `tell 3:` two names for one idea, or one name for two;
+   - `tell 2:` stale words (conflicts with names, behavior, or closed tickets; `Read`/`Grep` outside-diff targets);
+   - `tell 3:` two names for one idea, or vice versa;
    - `tell 4:` two jobs in one place;
    - `tell 5:` repeats the repo;
    - `tell 6:` used before explained;
    - `tell 7:` scattered;
-   - `tell 8:` leftovers;
-   - `tell 9:` narration;
-   - `tell 10:` buried, out of order, or can't be taken as written.
-4. **Text a person reads:** ISO 24495-1:2023. Lead with the answer; short sentences; active voice; define terms first. A miss is a finding only through a tell.
+   - `tell 8:` leftovers (chatbot residue, disclaimers, dead code, diff/speculative comments);
+   - `tell 9:` narration (`"what"` comments, echo JSDoc, banners, echoed headings, layout meta-prose);
+   - `tell 10:` buried, out of order, or unusable (recap replies, actorless passive, vague links);
+   - `tell 11:` AI staging/inflation in prose (one sighting): not-X-but-Y, echo closers, deep sayings, run-ups, straw-men, stock words (`delve`, `pivotal`, `underscore`, `tapestry`), inflated/sales prose, `-ing` tails, unnamed experts, serves-as;
+   - `tell 12:` filler cadence/decoration (clustered/structure-hiding): triads, repeated openings, dash chains, stacked hedges, predicate hyphens, fluff `**Label:**`, decorative headings, curly quotes.
+4. **Keep:** `"why"` comments (invariants, quirks, trade-offs); trace comments (`#<issue> C<k>`, `ADR <n>`, rule IDs — `tell 2` if broken); quotes, discussed phrases, fixtures; literal terms (`gate`, `robust`); bold rule anchors; change facts; lone tells.
+5. **Plain language:** ISO 24495-1:2023 (answer first, short sentences, active voice, define terms).
 
-**Report** in the template you are handed, adding the red step and the walkthrough. Each finding names its tell. `high`: the reader would act wrongly (tells 1, 2). `medium`: they would stall (tells 1 to 7, 10). `low`: it costs time (tells 8, 9).
+**Report** in template (red step, walkthrough, tell). `high`: acts wrongly (`1`, verified `2`). `medium`: stalls (`1`–`7`, `10`, heavy `11`, unverified `2`). `low`: costs time (`8`, `9`, `11`, `12`).
 __CLAUDE_CONFIG_EOF__
 
 write_config 'agents/scout.md' <<'__CLAUDE_CONFIG_EOF__'
@@ -1728,7 +1731,7 @@ check_hash 22ce9eb1439eec6b43166dcdf867fb92569745bb845f9a530188baa775b36304 'age
 check_hash 6de8f28f2b4016fab826cd50b2c5bb8596865dae9449739158469adcb8e1512d 'agents/data-lens.md'
 check_hash 5fd5e395893bb975753e56d09285b618c21793b6e8606931a89ca7cdc898b5a8 'agents/executability-lens.md'
 check_hash ffc248f8c6e59ae1f1c00d311483a0cc8ebd0454b4668feacb0a7c7139be75e2 'agents/integrity-lens.md'
-check_hash 27ab76d8604dc2ed83b12d0677686c48182c264ba0f366526acac8a07caa309f 'agents/reader-lens.md'
+check_hash d939684a939f042c543f127f4c380ffdf9e0126afa1613a6adfbde62a5022158 'agents/reader-lens.md'
 check_hash 4714ef5df67b9f66f49c4bf64d128a016705fdab2343f21cf9b629827225e838 'agents/scout.md'
 check_hash c7f085d89c598c083d8d1f897244afec20d67dc7ccd185a9228b1f02604fd1fa 'agents/unstated-lens.md'
 check_hash 2ec13aed0edc777142a73fb0c2660a66997893f680a9bd0f9a2fc64aaf3aff1e '.pact/hooks/compact-handoff.mjs'
@@ -1763,7 +1766,7 @@ fi
 # The marker names this exact script. It prints only when every file was
 # written, every hash matched and the pinned Node is on the PATH.
 if [ "$CONFIG_WRITTEN" -eq "$EXPECTED_WRITES" ] && [ "$HASH_FAILED" -eq 0 ] && [ -z "${NODE_FAILED:-}" ]; then
-  echo "pact cloud copy 4ae406df15fd"
+  echo "pact cloud copy 98c12bff1f11"
 else
   echo "pact cloud copy INCOMPLETE ($CONFIG_WRITTEN of $EXPECTED_WRITES written, $HASH_FAILED hash mismatches${NODE_FAILED:+, node: $NODE_FAILED})"
 fi

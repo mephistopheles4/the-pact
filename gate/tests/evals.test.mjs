@@ -33,11 +33,11 @@ const out = t => join(tempDir(t, 'pact-evals-'), 'out');
 const gen = args => spawnSync(process.execPath, [GEN, ...args], { env: childEnv(), encoding: 'utf8' });
 const withText = (o, c) => evalRead(readFileSync(join(o, 'evals', `${c}-with`, 'prompt.md'), 'utf8'));
 
-// #405 C1
+// #405 C1, #PACT-144 C4
 test('C1: two copies per case, the without copy and the graders byte for byte', t => {
   const o = out(t);
   generate({ out: o, rulesText: 'rules text\n' });
-  assert.equal(CASES.length, 22);
+  assert.equal(CASES.length, 24);
   const manifest = JSON.parse(readFileSync(join(o, '.claude-plugin', 'plugin.json'), 'utf8'));
   assert.equal(manifest.name, 'pact-evals');
   assert.equal(manifest.version, '0.0.0');
