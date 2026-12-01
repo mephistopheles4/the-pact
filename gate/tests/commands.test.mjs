@@ -215,7 +215,7 @@ const SHIPPED = [...PACT_COMMANDS];
 const shipped = name => readFileSync(join(REPO, 'claude', 'commands', `${name}.md`), 'utf8').replace(/\r\n/g, '\n');
 
 // #PACT-141 C6
-test('C6: all shipped commands pass seam A, set disable-model-invocation and the guard, and drop stale bare names', t => {
+test('C6: all shipped commands pass seam A, set disable-model-invocation, and drop stale bare names', t => {
   const root = stage(t, Object.fromEntries(SHIPPED.map(n => [`claude/commands/${n}.md`, shipped(n)])));
   const r = runSeamA(root, undefined, { commands: SHIPPED.join(',') });
   assert.equal(r.code, 0, r.out);
@@ -223,7 +223,6 @@ test('C6: all shipped commands pass seam A, set disable-model-invocation and the
     assert.match(r.stdout, new RegExp(`^INSTALL [0-9a-f]{64} claude/commands/${n}\\.md @claude/commands/pact/${n}\\.md$`, 'm'), r.out);
     const body = shipped(n);
     assert.match(body, /^disable-model-invocation:\s*true\s*$/m, `${n}: disable-model-invocation: true`);
-    assert.ok(body.includes('Act only if the person\'s latest message names this command; otherwise say so and stop.'), `${n}: explicit invocation guard`);
     assert.doesNotMatch(body, /(?<![a-z/])\/(?:scriptorium|scry|finis|make-it-so)\b/, `${n}: no stale bare pact command references`);
   }
   const help = shipped('help');

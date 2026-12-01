@@ -165,10 +165,9 @@ acts on its starter's reply, on its start prompt's word, on what its hand-off
 notes say after a compaction, or on a reply it can't tell from its starter's; a
 free hand's design pick can cover what a change stores, logs or sends; an
 Antigravity session can start an owner-typed command itself, past the skill's
-switch by a read tool, a shell read or a child `agy` run, which a first
-line in the command only asks it not to, so the record can show `make-it-so`'s yes,
-open security picks included, that the owner never gave, or can end the work
-with `finis`;
+`disable-model-invocation` switch via a read tool, a shell read, or a child `agy`
+run, so the record can show `make-it-so`'s yes (open security picks included)
+that the owner never gave, or can end the work with `finis`;
 no rule or control stops that passing for the owner's word on an install
 apply or mise trust.
 

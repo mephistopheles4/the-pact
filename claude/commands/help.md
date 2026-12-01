@@ -5,8 +5,6 @@ disable-model-invocation: true
 
 # help (`/pact:help` / `pact-help`)
 
-Act only if the person's latest message names this command; otherwise say so and stop.
-
 Give a short, plain-language guide to the pact setup on this machine. Change no
 files, and read no file contents from skills, plugins, or credential/app
 configurations. Cover these five sections:

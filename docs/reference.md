@@ -44,7 +44,7 @@ follow [install.md](install.md).
 
 ## Pact commands
 
-A pact command is an explicit command (`disable-model-invocation: true`, plus explicit-invocation guard) meant to be invoked by the owner: `/pact:<name>` on Claude Code (`~/.claude/commands/pact/<name>.md`) and `pact-<name>` on Codex and Antigravity (`~/.pact/skills/pact-<name>/SKILL.md`). Text sent in as a prompt can still start one, as with any command; Claude Code's own handling of such text is the guard (threat model, Text steers a session).
+A pact command is an explicit command (`disable-model-invocation: true` in Claude Code and Antigravity, `allow_implicit_invocation: false` in Codex) meant to be invoked by the owner: `/pact:<name>` on Claude Code (`~/.claude/commands/pact/<name>.md`) and `pact-<name>` on Codex and Antigravity (`~/.pact/skills/pact-<name>/SKILL.md`). Text sent in as a prompt can still start one, as with any command; Claude Code's own handling of such text is the guard (threat model, Text steers a session).
 
 Eight commands install by default (`help`, `scriptorium`, `scry`, `finis`, `decipher`, `trace`, `banish`, `chronicle`); any default except `scriptorium` can be disabled by listing its stem in `commandsOff` in `~/.pact/config.json`. `make-it-so` is opt-in only via the `commands` list. The cloud copy installs none.
 

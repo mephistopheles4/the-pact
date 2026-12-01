@@ -5,8 +5,6 @@ disable-model-invocation: true
 
 # finis (`/pact:finis` / `pact-finis`)
 
-Act only if the person's latest message names this command; otherwise say so and stop.
-
 <!-- pact:if archive -->
 We're done: archive this session.
 <!-- pact:end -->

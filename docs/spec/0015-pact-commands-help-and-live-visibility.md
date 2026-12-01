@@ -86,8 +86,7 @@ Repo source files stay flat at `claude/commands/<name>.md` (only rendered and in
 
 ## S3 New and updated pact commands
 
-Every pact command file lives at `claude/commands/<name>.md`, sets `disable-model-invocation: true` in frontmatter, and opens with:
-`Act only if the person's latest message names this command; otherwise say so and stop.`
+Every pact command file lives at `claude/commands/<name>.md` and sets `disable-model-invocation: true` in frontmatter.
 
 Command texts use harness-neutral phrasing (or `<!-- pact:if ... -->` conditional blocks where needed) so Codex and Antigravity skills (`pact-<name>`) do not hardcode Claude Code's `/pact:<name>` slash syntax alone.
 
@@ -100,8 +99,6 @@ disable-model-invocation: true
 ---
 
 # decipher (`/pact:decipher` / `pact-decipher`)
-
-Act only if the person's latest message names this command; otherwise say so and stop.
 
 Restate your last technical explanation, decision, or diff in plain human language.
 Drop jargon, acronyms, and internal IDs; name what changed, why it matters to the owner,
@@ -192,7 +189,7 @@ Insert one bullet in `claude/CLAUDE.md` under `## How the agent helps`, immediat
 ## S6 Boundaries and what stays as it is
 
 - **Always:**
-  - Keep `disable-model-invocation: true` and the explicit-invocation guard on every pact command.
+  - Keep `disable-model-invocation: true` on every pact command.
   - Keep checkpoints non-blocking (ADR 0157 / ADR 0164).
   - Run local gate tests through athanor (`athanor run fast` / `athanor run`, or host fallback only when athanor cannot run) and require CI's three jobs (`gate`, `gate-macos`, `gate-windows`) green on the reviewed head before Test closes.
   - Keep `Tests added` cost limit at `0` unbacked or duplicate tests (every new test backs an acceptance claim).
@@ -241,7 +238,7 @@ Clean build / refresh verification commands:
 - **C3** `"commands": ["scry", "finis"]` and `"commands": []` emit `COMMANDS <...>` / `COMMANDS empty` (distinct from omitted `COMMANDS none`), install without refusal, and emit the dry-run upgrade `NOTE`; `"commands": ["make-it-so"]` adds `make-it-so`; `"commandsOff": ["banish"]` omits `banish`; bad cases refuse `"commandsOff": ["scriptorium"]`, `"commandsOff": ["make-it-so"]`, unknown names, duplicates, and overlap between `commands` and `commandsOff` (both in `render-core` without echoing user input and in `parseRenderLines`).
 - **C4** Upgrading from a prior install record holding flat `~/.claude/commands/{scriptorium,scry,finis,make-it-so}.md` and `~/.pact/skills/<name>/` backs up and removes the old flat files while installing the prefixed ones; an unrecorded user file at `~/.claude/commands/pact/help.md` is refused (`unlisted-live`, mentioning `commandsOff`).
 - **C5** Negative path-boundary bad cases prove `resolveDestinations`, `expectedCopySet`, `classify`, and `inTargets` refuse `commands/pact/../x.md`, `commands/other/finis.md`, `commands/pact/a/b.md`, and `skills/pact-../x`.
-- **C6** Every file in `claude/commands/` sets `disable-model-invocation: true` and the explicit-invocation guard; `help.md` covers commands, active workflows (including Track 1 `.pact/blocks/workflow.md` / `builder.json` + security-pair + dry-run/apply constraints), Scriptorium, *Where things live* paths, and existence-only advisory missing skills; `decipher.md`, `trace.md`, and `chronicle.md` state read-only/no-fabrication constraints; `banish.md` restricts edits to the current diff or named files, leaves boundary/auth/validation guards intact, and restores/reports on test failure; `scriptorium.md` step 2 excludes all 9 pact commands (bare, `pact-`, and `pact:`) and step 6 points to `/pact:help` and chat workflow creation; `scry.md`, `finis.md`, `make-it-so.md`, and `scriptorium.md` hold no stale bare `/scry`, `/finis`, `/make-it-so`, or `/scriptorium` references.
+- **C6** Every file in `claude/commands/` sets `disable-model-invocation: true`; `help.md` covers commands, active workflows (including Track 1 `.pact/blocks/workflow.md` / `builder.json` + security-pair + dry-run/apply constraints), Scriptorium, *Where things live* paths, and existence-only advisory missing skills; `decipher.md`, `trace.md`, and `chronicle.md` state read-only/no-fabrication constraints; `banish.md` restricts edits to the current diff or named files, leaves boundary/auth/validation guards intact, and restores/reports on test failure; `scriptorium.md` step 2 excludes all 9 pact commands (bare, `pact-`, and `pact:`) and step 6 points to `/pact:help` and chat workflow creation; `scry.md`, `finis.md`, `make-it-so.md`, and `scriptorium.md` hold no stale bare `/scry`, `/finis`, `/make-it-so`, or `/scriptorium` references.
 - **C7** The rendered rules file across Claude Code, Codex, Antigravity, and `CLAUDE.cloud.md` includes `Show your place.` anchored before `Keep the record` (keeping `beforePoster` intact), keeps checkpoints non-blocking, and stays within Antigravity's 24,000-byte and Codex's 32,768-byte caps.
 - **C8** `builder/default-config/`, `builder/scriptorium.html` (including `receives()` default-on previews, `savedConfig()`, coupled `keepFolderKeys` stripping legacy default-on/unticked `make-it-so`, `commandsOff`, and `/pact:` labels), and `cloud-sessions/` match their generators, `docs/log/` carries the dated log, and CI's `gate`, `gate-macos`, and `gate-windows` pass on the reviewed head.
 

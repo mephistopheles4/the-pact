@@ -5,8 +5,6 @@ disable-model-invocation: true
 
 # scriptorium (`/pact:scriptorium` / `pact-scriptorium`)
 
-Act only if the person's latest message names this command; otherwise say so and stop.
-
 Build my Scriptorium page from my own workflow. You write my builder file,
 `~/.pact/builder.json`; the kit in `~/.pact/builder/` checks it
 and renders the page. The shapes are in the headers of the kit's

@@ -185,9 +185,9 @@ test('C5, C8, C9, C29: one apply writes each harness its own render, binds every
   assert.match(lf(read(h, '.gemini/config/agents/behaviour-lens.md')), /^model: flash$/m);
   assert.match(read(h, '.codex/agents/data-lens.toml'), /^model = "gpt-6\.2-sol"$/m);
   assert.match(lf(read(h, '.gemini/config/agents/data-lens.md')), /^model: pro\ntools: \[view_file, find_by_name, grep_search/m);
-  // C9: the skill opens with S7's line, ends with the no-archive line, and its steps archive nothing.
+  // C9: the skill opens with its heading and no-archive phrasing, ends with the no-archive line, and its steps archive nothing.
   const finis = lf(read(h, '.pact/skills/pact-finis/SKILL.md'));
-  assert.match(finis, /^---\nname: pact-finis\n(?:.*\n)disable-model-invocation: true\n---\n[\s\S]*?\n# finis \(`\/pact:finis` \/ `pact-finis`\)\n\nAct only if the person's latest message names this command; otherwise say so and stop\.\n/);
+  assert.match(finis, /^---\nname: pact-finis\n(?:.*\n)disable-model-invocation: true\n---\n[\s\S]*?\n# finis \(`\/pact:finis` \/ `pact-finis`\)\n\nWe're done\.\n/);
   assert.match(finis, /Nothing is outstanding;\s+close this session\."\n$/);
   assert.doesNotMatch(finis.slice(finis.indexOf('\n# finis ')), /archive/i);
   assert.equal(read(h, '.pact/skills/pact-finis/agents/openai.yaml'), 'policy:\n  allow_implicit_invocation: false\n');

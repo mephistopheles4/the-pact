@@ -5,8 +5,6 @@ disable-model-invocation: true
 
 # scry (`/pact:scry` / `pact-scry`)
 
-Act only if the person's latest message names this command; otherwise say so and stop.
-
 Answer "what needs me right now?" in plain words, short enough to read and answer
 by number on a phone. Change no files, and use no internal IDs or tool names.
 

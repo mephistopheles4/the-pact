@@ -6,8 +6,6 @@ disable-model-invocation: true
 
 # banish (`/pact:banish` / `pact-banish`)
 
-Act only if the person's latest message names this command; otherwise say so and stop.
-
 Act only on the current uncommitted diff, or on the files or diff explicitly
 named in the owner's message. Remove AI slop — redundant comments, unnecessary defensive
 checks on internal calls, over-abstraction, and AI prose tells — while keeping
