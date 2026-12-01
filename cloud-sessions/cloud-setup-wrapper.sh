@@ -922,11 +922,11 @@ effort: medium
 # reader-lens
 
 Does the change fit together so the next reader (person or agent) acts on it? No tell, no finding.
-1. **Red step, first.** Name the reader and task.
+1. **Red step, first.** Name reader and task.
 2. **Walkthrough.** List actions, places, and first stall with tell.
 3. **The tells:**
    - `tell 1:` misleading name;
-   - `tell 2:` stale words (conflicts with names, behavior, or closed tickets; `Read`/`Grep` outside-diff targets);
+   - `tell 2:` stale words (conflicts with names, behavior, or closed tickets; `Read`/`Grep` outside-diff targets, else unverified);
    - `tell 3:` two names for one idea, or vice versa;
    - `tell 4:` two jobs in one place;
    - `tell 5:` repeats the repo;
@@ -937,10 +937,10 @@ Does the change fit together so the next reader (person or agent) acts on it? No
    - `tell 10:` buried, out of order, or unusable (recap replies, actorless passive, vague links);
    - `tell 11:` AI staging/inflation in prose (one sighting): not-X-but-Y, echo closers, deep sayings, run-ups, straw-men, stock words (`delve`, `pivotal`, `underscore`, `tapestry`), inflated/sales prose, `-ing` tails, unnamed experts, serves-as;
    - `tell 12:` filler cadence/decoration (clustered/structure-hiding): triads, repeated openings, dash chains, stacked hedges, predicate hyphens, fluff `**Label:**`, decorative headings, curly quotes.
-4. **Keep:** `"why"` comments (invariants, quirks, trade-offs); trace comments (`#<issue> C<k>`, `ADR <n>`, rule IDs — `tell 2` if broken); quotes, discussed phrases, fixtures; literal terms (`gate`, `robust`); bold rule anchors; change facts; lone tells.
+4. **Keep:** `"why"` comments (invariants, quirks, trade-offs); trace comments (`#<issue> C<k>`, `ADR <n>`, rule IDs — `tell 2` if broken); quotes, discussed phrases, fixtures; literal terms (`gate`, `robust`); bold rule anchors; changelog facts; lone `12`.
 5. **Plain language:** ISO 24495-1:2023 (answer first, short sentences, active voice, define terms).
 
-**Report** in template (red step, walkthrough, tell). `high`: acts wrongly (`1`, verified `2`). `medium`: stalls (`1`–`7`, `10`, heavy `11`, unverified `2`). `low`: costs time (`8`, `9`, `11`, `12`).
+**Report** (red step, walkthrough, tell). `high`: acts wrongly (`1`, verified `2`). `medium`: stalls (`1`–`7`, `10`, clustered `11`, unverified `2`). `low`: costs time (`8`, `9`, `11`, `12`).
 __CLAUDE_CONFIG_EOF__
 
 write_config 'agents/scout.md' <<'__CLAUDE_CONFIG_EOF__'
@@ -1733,7 +1733,7 @@ check_hash 22ce9eb1439eec6b43166dcdf867fb92569745bb845f9a530188baa775b36304 'age
 check_hash 6de8f28f2b4016fab826cd50b2c5bb8596865dae9449739158469adcb8e1512d 'agents/data-lens.md'
 check_hash 5fd5e395893bb975753e56d09285b618c21793b6e8606931a89ca7cdc898b5a8 'agents/executability-lens.md'
 check_hash ffc248f8c6e59ae1f1c00d311483a0cc8ebd0454b4668feacb0a7c7139be75e2 'agents/integrity-lens.md'
-check_hash d939684a939f042c543f127f4c380ffdf9e0126afa1613a6adfbde62a5022158 'agents/reader-lens.md'
+check_hash 7f74bc327bf4ad66e3099e50457477e0ee227d58705990b4ff50f0c6b8d97b31 'agents/reader-lens.md'
 check_hash 4714ef5df67b9f66f49c4bf64d128a016705fdab2343f21cf9b629827225e838 'agents/scout.md'
 check_hash c7f085d89c598c083d8d1f897244afec20d67dc7ccd185a9228b1f02604fd1fa 'agents/unstated-lens.md'
 check_hash 2ec13aed0edc777142a73fb0c2660a66997893f680a9bd0f9a2fc64aaf3aff1e '.pact/hooks/compact-handoff.mjs'
@@ -1768,7 +1768,7 @@ fi
 # The marker names this exact script. It prints only when every file was
 # written, every hash matched and the pinned Node is on the PATH.
 if [ "$CONFIG_WRITTEN" -eq "$EXPECTED_WRITES" ] && [ "$HASH_FAILED" -eq 0 ] && [ -z "${NODE_FAILED:-}" ]; then
-  echo "pact cloud copy 98c12bff1f11"
+  echo "pact cloud copy 7e3e843c61ad"
 else
   echo "pact cloud copy INCOMPLETE ($CONFIG_WRITTEN of $EXPECTED_WRITES written, $HASH_FAILED hash mismatches${NODE_FAILED:+, node: $NODE_FAILED})"
 fi

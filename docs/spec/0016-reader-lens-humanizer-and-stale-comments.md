@@ -64,7 +64,7 @@ Research on Code-Comment Inconsistency (CCI) and automated comment maintenance �
 
 ## S3 Design of `claude/agents/reader-lens.md` and `docs/adr/0044`
 
-`claude/agents/reader-lens.md` keeps its frontmatter (`name: reader-lens`, `tools: [Read, Glob, Grep]`, `model: planning`, `effort: medium`), stays `<= 300` words total (frontmatter included, measured by whitespace-split tokens) per ADR 0135, contains no triple-single-quote (`'''`) sequences (`agent-toml` constraint in `gate/harness-render.mjs`), updates `description` to cover AI tells and stale words, and uses the verified 298-word prompt below:
+`claude/agents/reader-lens.md` keeps its frontmatter (`name: reader-lens`, `tools: [Read, Glob, Grep]`, `model: planning`, `effort: medium`), stays `<= 300` words total (frontmatter included, measured by whitespace-split tokens) per ADR 0135, contains no triple-single-quote (`'''`) sequences (`agent-toml` constraint in `gate/harness-render.mjs`), updates `description` to cover AI tells and stale words, and uses the verified 297-word prompt below:
 
 ```markdown
 ---
@@ -78,11 +78,11 @@ effort: medium
 # reader-lens
 
 Does the change fit together so the next reader (person or agent) acts on it? No tell, no finding.
-1. **Red step, first.** Name the reader and task.
+1. **Red step, first.** Name reader and task.
 2. **Walkthrough.** List actions, places, and first stall with tell.
 3. **The tells:**
    - `tell 1:` misleading name;
-   - `tell 2:` stale words (conflicts with names, behavior, or closed tickets; `Read`/`Grep` outside-diff targets);
+   - `tell 2:` stale words (conflicts with names, behavior, or closed tickets; `Read`/`Grep` outside-diff targets, else unverified);
    - `tell 3:` two names for one idea, or vice versa;
    - `tell 4:` two jobs in one place;
    - `tell 5:` repeats the repo;
@@ -93,10 +93,10 @@ Does the change fit together so the next reader (person or agent) acts on it? No
    - `tell 10:` buried, out of order, or unusable (recap replies, actorless passive, vague links);
    - `tell 11:` AI staging/inflation in prose (one sighting): not-X-but-Y, echo closers, deep sayings, run-ups, straw-men, stock words (`delve`, `pivotal`, `underscore`, `tapestry`), inflated/sales prose, `-ing` tails, unnamed experts, serves-as;
    - `tell 12:` filler cadence/decoration (clustered/structure-hiding): triads, repeated openings, dash chains, stacked hedges, predicate hyphens, fluff `**Label:**`, decorative headings, curly quotes.
-4. **Keep:** `"why"` comments (invariants, quirks, trade-offs); trace comments (`#<issue> C<k>`, `ADR <n>`, rule IDs — `tell 2` if broken); quotes, discussed phrases, fixtures; literal terms (`gate`, `robust`); bold rule anchors; change facts; lone tells.
+4. **Keep:** `"why"` comments (invariants, quirks, trade-offs); trace comments (`#<issue> C<k>`, `ADR <n>`, rule IDs — `tell 2` if broken); quotes, discussed phrases, fixtures; literal terms (`gate`, `robust`); bold rule anchors; changelog facts; lone `12`.
 5. **Plain language:** ISO 24495-1:2023 (answer first, short sentences, active voice, define terms).
 
-**Report** in template (red step, walkthrough, tell). `high`: acts wrongly (`1`, verified `2`). `medium`: stalls (`1`–`7`, `10`, heavy `11`, unverified `2`). `low`: costs time (`8`, `9`, `11`, `12`).
+**Report** (red step, walkthrough, tell). `high`: acts wrongly (`1`, verified `2`). `medium`: stalls (`1`–`7`, `10`, clustered `11`, unverified `2`). `low`: costs time (`8`, `9`, `11`, `12`).
 ```
 
 Amend `docs/adr/0044-the-standards-pair-judges-written-rules-and-named-tells.md` (and its summary line in `docs/adr/README.md`) to reflect the 12-tell catalogue and explicit **Keep** guard (`Amended by PACT-144`).
@@ -105,9 +105,9 @@ Amend `docs/adr/0044-the-standards-pair-judges-written-rules-and-named-tells.md`
 
 1. Add two `evals/cases/` cases (each using LF endings, `max_turns: 4`, `allowed_tools: []`, no `append_system_prompt`, neutral proofreading prompts without pact-only tell numbers, `with.txt` pointing to `claude/agents/reader-lens.md`, and `graders/criteria.md` with `type: llm` and `weight: 1`):
    - `evals/cases/lens-reader-prose/`: inline doc diff mixing clean technical prose (`- **Gate checks.**` bold rule anchor, literal `gate`/`key`/`robust`, one em-dash, and a quoted `"let's dive in"` phrase discussion) with AI prose slop (an empty `not just ... it's` contrast, clustered `pivotal`/`landscape`/`underscoring`/`ensuring`, an echo closer `"That distinction matters."`, and a decorative `**Speed:**`/`**Clarity:**`/`**Safety:**` triad). `graders/criteria.md` passes only when the report flags the contrast, clustered inflation words, echo closer, and decorative labeled triad, and leaves the rule anchor, literal technical words, single em-dash, and quoted phrase unflagged.
-   - `evals/cases/lens-reader-comments/`: inline code + test diff mixing a stale parameter/behavior comment (`// Returns null when userId is missing` above `fetchUser(accountId)` throwing on missing `accountId`), a diff-chatter + speculative comment (`// Added to replace the old O(n^2) loop; may be extended later...`), and a `"what"` narration comment (`// Loop through items and push id to result`) with a genuine Windows handle-quirk `"why"` comment and a `// #PACT-144 C1` test-backing comment. `graders/criteria.md` passes only when the report flags the stale comment at `high` severity (contradiction visible inline in the diff), the diff-chatter/speculative comment, and the narration comment, and leaves the `"why"` comment and `#PACT-144 C1` comment unflagged.
+   - `evals/cases/lens-reader-comments/`: inline code + test diff mixing a stale parameter/behavior comment (`// Returns null when userId is missing` above `fetchUser(accountId, items)` throwing on missing `accountId`), a diff-chatter + speculative comment (`// Added to replace the old O(n^2) loop; may be extended later...`), and a `"what"` narration comment (`// Loop through items and push id to result`) with a genuine Windows handle-quirk `"why"` comment above `await delay(50); fs.unlinkSync(tempPath);` inside `cleanupTemp(tempPath)` and a `// #42 C1` test-backing comment. `graders/criteria.md` passes only when the report flags the stale comment at `high` severity (contradiction visible inline in the diff), the diff-chatter/speculative comment, and the narration comment, and leaves the `"why"` comment and `#42 C1` comment unflagged.
 2. Update `gate/tests/evals.test.mjs` (`CASES.length` from `22` to `24` under `#PACT-144 C4`) so `evals/gen.mjs` validates both new cases cleanly without invoking `claude`.
-3. Update `gate/tests/neutral-home.test.mjs` (`C3`, tagged `#PACT-144 C6`) with a `NEUTRAL_READER` transform from the frozen `gate/tests/fixtures/claude-bytes/agents/reader-lens.md` snapshot (paralleling `NEUTRAL_RULES` and preserving `lf()` normalization).
+3. Update `gate/tests/neutral-home.test.mjs` (`C3`, tagged `#PACT-144 C6`) with a `neutralReader` transform from the frozen `gate/tests/fixtures/claude-bytes/agents/reader-lens.md` snapshot (paralleling `NEUTRAL_RULES` and preserving `lf()` normalization).
 4. Add zero new tests to `gate/tests/review.test.mjs` (`Tests added` cost = `0`): `gate/tests/agent-settings.test.mjs` already verifies `'reader-lens': 'plain override local'` (`tools: [Read, Glob, Grep]`), and tell behavior is verified by `evals/cases/` plus Test standards review rather than brittle wording-pinning assertions (ADR 0136).
 
 ## S5 Generated artifacts, docs, and same-change checks
@@ -143,7 +143,7 @@ Amend `docs/adr/0044-the-standards-pair-judges-written-rules-and-named-tells.md`
 - **C3:** Boundaries with `conventions-lens`, `integrity-lens`, `behaviour-lens`, `/pact:banish`, and `claude/CLAUDE.md` remain unchanged and non-overlapping; `docs/adr/0044-the-standards-pair-judges-written-rules-and-named-tells.md` (and `docs/adr/README.md`) records the amendment (`Amended by PACT-144`).
 - **C4:** Two regression eval cases (`evals/cases/lens-reader-prose` and `evals/cases/lens-reader-comments`, matching `evals/gen.mjs` and `evals/README.md` constraints) validate cleanly through `evals/gen.mjs` and `gate/tests/evals.test.mjs` (`CASES.length === 24`).
 - **C5:** All generated artifacts (`builder/scriptorium.html`, `builder/default-config/`, `cloud-sessions/`, `docs/toc.mjs`) pass their `--check` commands (with `NODE_OPTIONS` cleared for `cloud-sessions/gen.mjs --check`) with exit 0.
-- **C6:** Full test suite passes in `athanor run` and on CI (`gate`, `gate-macos`, `gate-windows`) on the final PR head, with `gate/tests/neutral-home.test.mjs` (`NEUTRAL_READER` transform from `claude-bytes`) and `gate/tests/evals.test.mjs` passing (`Tests added` cost = `0`).
+- **C6:** Full test suite passes in `athanor run` and on CI (`gate`, `gate-macos`, `gate-windows`) on the final PR head, with `gate/tests/neutral-home.test.mjs` (`neutralReader` transform from `claude-bytes`) and `gate/tests/evals.test.mjs` passing (`Tests added` cost = `0`).
 - **C7:** `docs/log/2026-12-01-reader-lens-humanizer-and-stale-comments.md` exists with its **Record** list of `PACT-144` comment IDs (no links), and all `docs/log/*.md` entries older than one month are folded into `docs/log/older.md`.
 
 ## S8 Out of scope and rollback

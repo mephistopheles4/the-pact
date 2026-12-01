@@ -102,17 +102,17 @@ const READER_TO = [
   'description: Proofreads added code, comments, and human-facing prose for AI tells, stale words, and stalls. Read-only. Not for rules, correctness, security, or taste.\n',
   'tools: [Read, Glob, Grep]\nmodel: opus\neffort: medium\n---\n\n# reader-lens\n\n',
   'Does the change fit together so the next reader (person or agent) acts on it? No tell, no finding.\n',
-  '1. **Red step, first.** Name the reader and task.\n',
+  '1. **Red step, first.** Name reader and task.\n',
   '2. **Walkthrough.** List actions, places, and first stall with tell.\n',
   '3. **The tells:**\n',
-  '   - `tell 1:` misleading name;\n   - `tell 2:` stale words (conflicts with names, behavior, or closed tickets; `Read`/`Grep` outside-diff targets);\n   - `tell 3:` two names for one idea, or vice versa;\n',
+  '   - `tell 1:` misleading name;\n   - `tell 2:` stale words (conflicts with names, behavior, or closed tickets; `Read`/`Grep` outside-diff targets, else unverified);\n   - `tell 3:` two names for one idea, or vice versa;\n',
   '   - `tell 4:` two jobs in one place;\n   - `tell 5:` repeats the repo;\n   - `tell 6:` used before explained;\n   - `tell 7:` scattered;\n   - `tell 8:` leftovers (chatbot residue, disclaimers, dead code, diff/speculative comments);\n   - `tell 9:` narration (`"what"` comments, echo JSDoc, banners, echoed headings, layout meta-prose);\n',
   '   - `tell 10:` buried, out of order, or unusable (recap replies, actorless passive, vague links);\n',
   '   - `tell 11:` AI staging/inflation in prose (one sighting): not-X-but-Y, echo closers, deep sayings, run-ups, straw-men, stock words (`delve`, `pivotal`, `underscore`, `tapestry`), inflated/sales prose, `-ing` tails, unnamed experts, serves-as;\n',
   '   - `tell 12:` filler cadence/decoration (clustered/structure-hiding): triads, repeated openings, dash chains, stacked hedges, predicate hyphens, fluff `**Label:**`, decorative headings, curly quotes.\n',
-  '4. **Keep:** `"why"` comments (invariants, quirks, trade-offs); trace comments (`#<issue> C<k>`, `ADR <n>`, rule IDs — `tell 2` if broken); quotes, discussed phrases, fixtures; literal terms (`gate`, `robust`); bold rule anchors; change facts; lone tells.\n',
+  '4. **Keep:** `"why"` comments (invariants, quirks, trade-offs); trace comments (`#<issue> C<k>`, `ADR <n>`, rule IDs — `tell 2` if broken); quotes, discussed phrases, fixtures; literal terms (`gate`, `robust`); bold rule anchors; changelog facts; lone `12`.\n',
   '5. **Plain language:** ISO 24495-1:2023 (answer first, short sentences, active voice, define terms).\n\n',
-  '**Report** in template (red step, walkthrough, tell). `high`: acts wrongly (`1`, verified `2`). `medium`: stalls (`1`–`7`, `10`, heavy `11`, unverified `2`). `low`: costs time (`8`, `9`, `11`, `12`).',
+  '**Report** (red step, walkthrough, tell). `high`: acts wrongly (`1`, verified `2`). `medium`: stalls (`1`–`7`, `10`, clustered `11`, unverified `2`). `low`: costs time (`8`, `9`, `11`, `12`).',
 ].join('');
 const neutralReader = text => {
   assert.equal(text.split(READER_FROM).length, 2, 'the reader-lens fixture matches READER_FROM once');

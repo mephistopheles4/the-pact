@@ -5,7 +5,7 @@ Amended by `PACT-144` (2026-12-01, [spec 0016](../spec/0016-reader-lens-humanize
 The standards pair, `conventions-lens` and `reader-lens`, reads the diff at move 4 at the standard and thorough tiers. Each lens may report only against something it can point to.
 
 - **`conventions-lens` reads written rules only.** It lists the repo's written rules that apply to the change, quoted with where each is written. It reports each place the change breaks one, including a copy of a rule that no longer matches its source. A habit the code merely shows is not a rule. A repo with no written rules gets `inconclusive` with "no written rules found", never `clear`.
-- **`reader-lens` reads against a carried catalogue of ten tells.** It walks each action the next reader must take from the text, and reports where a tell would make them misread or stall. No tell, no finding. Each finding's bullet opens with its tell.
+- **`reader-lens` reads against a carried catalogue of twelve tells (originally ten; amended by `PACT-144`).** It walks each action the next reader must take from the text, and reports where a tell would make them misread or stall. No tell, no finding. Each finding's bullet opens with its tell.
 - **Both hold `Read`, `Glob` and `Grep` only,** and run on Opus at medium. Neither is a security-set lens, so each is proved by use, not by a security set.
 - **Where both report overlapping lines,** a break of the written rules also loses the reader. That crossing shows first.
 
