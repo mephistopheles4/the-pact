@@ -12,7 +12,7 @@ import { test } from 'node:test';
 import vm from 'node:vm';
 import { buildPage, checkBuilder } from '../../builder/build.mjs';
 import { DEFAULT_DIR_REL, DEFAULT_PRESET_REL, defaultFiles, defaultUpToDate } from '../../builder/default-config.mjs';
-import { skillsProblems } from '../../builder/parts.mjs';
+import { DEFAULT_PARTS, compileSensitive, skillsProblems } from '../../builder/parts.mjs';
 import { DEFAULT_CONFIG_DIR, DEFAULT_CONFIG_NAME } from '../install-core.mjs';
 import { runCore } from './gate-run.mjs';
 import { REPO, assertFails, assertPasses, moduleResult } from './text.mjs';
@@ -119,8 +119,10 @@ test('the default config\'s text sets the tiers, takes input validation off the 
   assert.doesNotMatch(block('sensitive'), /input validation/);
   const workflow = block('workflow');
   for (const c of ['shape', 'audit', 'critique', 'document']) assert.ok(workflow.includes(`\`impeccable:impeccable\`'s \`${c}\` command: `), c);
-  // The pact text's own default keeps input validation: only the default configuration drops it.
-  assert.match(readFileSync(join(REPO, 'pact', 'rules.md'), 'utf8').replace(/\s+/g, ' '), /auth, crypto, input validation and data migrations/);
+  // #PACT-148 C1: unconfigured rules use the same three-label sensitive list as the default configuration.
+  const rulesText = readFileSync(join(REPO, 'pact', 'rules.md'), 'utf8').replace(/\s+/g, ' ');
+  assert.match(rulesText, /sensitive work is auth, crypto and data migrations:/);
+  assert.doesNotMatch(rulesText, /input validation/);
 });
 
 // #183 T4a C1, PACT-96: the default's workflow carries each stage skill in its Skills column.
@@ -236,4 +238,19 @@ test('the page loads a builder file\'s skills, and saves them unchanged in build
   assert.deepEqual(out.kept, SKILLS);
   assert.deepEqual(out.config, SKILLS);
   assert.deepEqual(out.problems, []);
+});
+
+// #PACT-148 C1: narrow sensitive-label definitions and custom-list isolation.
+test('sensitive block compiles narrow label meanings only for matched standard labels and omits session widening', () => {
+  const def = compileSensitive(DEFAULT_PARTS).replace(/\s+/g, ' ');
+  assert.match(def, /That is the sensitive route\. Read those labels narrowly: auth means sign-in, credentials, tokens, and access across a boundary the threat model names \(not role rules between the owner's own local processes\); crypto means encryption, signing, and cryptographic keys; data migrations means schema or stored-data migrations on persisted user or production data\./);
+  assert.doesNotMatch(def, /think it sensitive otherwise|A flag|input validation/);
+  assert.match(def, /Only when the work matches a label on that list, say which label it matches and why/);
+
+  const customOnly = compileSensitive({ ...DEFAULT_PARTS, sensitive: { ...DEFAULT_PARTS.sensitive, items: ['payments'] } }).replace(/\s+/g, ' ');
+  assert.match(customOnly, /sensitive work is payments: thorough/);
+  assert.doesNotMatch(customOnly, /Read those labels narrowly:/);
+
+  const mixed = compileSensitive({ ...DEFAULT_PARTS, sensitive: { ...DEFAULT_PARTS.sensitive, items: ['Crypto', 'payments', ' auth ', 'crypto'] } }).replace(/\s+/g, ' ');
+  assert.match(mixed, /Read those labels narrowly: crypto means [^;]+; auth means [^.]+\./);
 });

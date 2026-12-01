@@ -109,7 +109,7 @@ export const DEFAULT_PARTS = Object.freeze({
     { id: 'standard', name: 'Standard', fits: 'Needs a short spec', plan: 'planning model, medium', build: 'executor model, medium' },
     { id: 'thorough', name: 'Thorough', fits: 'Too big for one session, or risky; cut into tickets, each its own session', plan: 'planning model, high', build: 'executor model, medium' },
   ],
-  sensitive: { items: ['auth', 'crypto', 'input validation', 'data migrations'], tier: 'thorough', plan: 'planning model, high', build: 'planning model, high' },
+  sensitive: { items: ['auth', 'crypto', 'data migrations'], tier: 'thorough', plan: 'planning model, high', build: 'planning model, high' },
   workflowGraph: {
     stages: [
       { id: 'plan', name: 'Plan', text: 'Kind, size and risk; a tier proposed.', model: 'plan', skipAt: [] },
@@ -162,7 +162,7 @@ export const DEFAULT_PARTS = Object.freeze({
     { cost: 'Hardening', counted: "Guards for paths off the sensitive-work list that the project's threat model, if any, doesn't place in scope", limit: '0', atLimit: 'Reported as a note; never built unasked' },
     { cost: 'Follow-up issues', counted: 'Issues filed from one review, each naming its trigger: an event or step that must not happen before it lands; one with no trigger counts as past the limit', limit: '2', atLimit: "The rest listed as notes in the review's record; I pick which to file" },
     { cost: 'Lens pairs', counted: 'Lens pairs run in one review round; a lens offered alone counts as a pair', limit: '2', atLimit: 'The next pair becomes a trade-off for me: which pair it would replace, and what it would check' },
-    { cost: 'Review rounds', counted: 'Review rounds at one stage, a spec or Test, follow-ups and closing reads included; a ticket cut from an approved spec gets no spec round of its own', limit: '2, the second declared final', atLimit: "A new low is noted in the review's record or filed; a new medium becomes a trade-off for me; a high security finding reopens the stage" },
+    { cost: 'Review rounds', counted: 'Review rounds at one stage, a spec or Test, follow-ups and closing reads included; a ticket cut from an approved spec gets no spec round of its own', limit: '2, the second declared final', atLimit: "A new low is noted in the review's record or filed; a new medium becomes a trade-off for me; a high security finding is an offer to me to reopen the stage" },
   ],
 });
 
@@ -322,15 +322,32 @@ function backstopStage(p) {
   return st && typeof st.name === 'string' && st.name.trim() ? st.name : 'Test';
 }
 
+const SENSITIVE_MEANINGS = {
+  auth: "auth means sign-in, credentials, tokens, and access across a boundary the threat model names (not role rules between the owner's own local processes)",
+  crypto: 'crypto means encryption, signing, and cryptographic keys',
+  'data migrations': 'data migrations means schema or stored-data migrations on persisted user or production data',
+};
+
 export function compileSensitive(p) {
   const s = p.sensitive;
   const models = s.plan === s.build ? `planned and built on ${modelWords(s.plan)}` : `planned on ${modelWords(s.plan)} and built on ${modelWords(s.build)}`;
+  const seen = new Set();
+  const meanings = [];
+  for (const item of s.items) {
+    const key = item.trim().toLowerCase();
+    if (SENSITIVE_MEANINGS[key] && !seen.has(key)) {
+      seen.add(key);
+      meanings.push(SENSITIVE_MEANINGS[key]);
+    }
+  }
+  const narrow = meanings.length ? [`Read those labels narrowly: ${meanings.join('; ')}.`] : [];
   return wrap([
     `Sensitive work gets more checking when I choose it. By default, sensitive work is ${listJoin(s.items)}: ${tierName(p, s.tier)}, ${models}, with the security pair, ${tick(SECURITY_PAIR[0])} and ${tick(SECURITY_PAIR[1])}, on the spec and the diff. That is the sensitive route.`,
-    'When the work matches that list, or you think it sensitive otherwise, say why in one line in your tier proposal and recommend the route; I take it or not.',
+    ...narrow,
+    'Only when the work matches a label on that list, say which label it matches and why in one line in your tier proposal and recommend the route; I take it or not.',
     `If I didn't take the route, offer the security pair once more at ${backstopStage(p)} when the change matches the list. Beyond that one offer, sensitivity doesn't stop the run.`,
-    "A flag or an offer I haven't answered stays open, in one line, in every hand-off and in the result.",
-    'If you find it later, say so in one line at the next hand-off or result, and keep saying it until I answer.',
+    "An offer I haven't answered stays open, in one line, in every hand-off and in the result.",
+    'If you find a list match later, say so in one line at the next hand-off or result, and keep saying it until I answer.',
   ].join(' '));
 }
 

@@ -332,3 +332,25 @@ test("review.md's coverage hint item names the tool, the scratch folder and the 
   }
   assert.ok(section('The threat model').replace(/\s+/g, ' ').includes('Never ask it over a network or in a cloud session'), "step 2's network sentence is gone");
 });
+
+// #PACT-148 C2: offer-only stage reopens, refined never auto, narrow auth, and non-escalating lenses.
+test('the review procedure and lens prompts enforce offer-only stage reopens, refined never auto, and non-escalating lenses', () => {
+  const reviewText = readFileSync(join(REPO, 'pact', 'review.md'), 'utf8').replace(/\s+/g, ' ');
+  assert.match(reviewText, /high security finding is an offer to me to reopen the stage: do not start a reopened round or run the security pair on your own/);
+  assert.match(reviewText, /step-5 `security\?` or Owner's-call row/);
+  assert.match(reviewText, /not role rules between the owner's own local processes/);
+  assert.match(reviewText, /clears its `security\?` mark as non-security without counting it in `N`/);
+  assert.match(reviewText, /low` unresolved `security\?` row with no step-5 trigger and no open path, and a `security\?` finding cleared as non-security under Threat Model steps 2–4 may settle without `Owner's call` and mark `auto`/);
+
+  const rulesText = readFileSync(join(REPO, 'pact', 'rules.md'), 'utf8').replace(/\s+/g, ' ');
+  assert.match(rulesText, /a high security finding is an offer to me to reopen the stage \|/);
+
+  for (const [name, expected] of [
+    ['executability-lens.md', /`executability-lens` does not raise the sensitive route itself.*never `high`, blocking, or `security\?` for a label match alone/],
+    ['unstated-lens.md', /Do not raise the sensitive route yourself;.*at most note it as `low` \(never `high` or `security\?` for a label match alone\)/],
+    ['behaviour-lens.md', /For work on the sensitive route or touching an external boundary in the threat model, probe abuse cases and trust-boundary bypasses\./],
+  ]) {
+    const agent = readFileSync(join(REPO, 'pact', 'agents', name), 'utf8').replace(/\s+/g, ' ');
+    assert.match(agent, expected, name);
+  }
+});

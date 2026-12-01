@@ -70,7 +70,8 @@ const NEUTRAL_RULES = [
   ['| none | Opus, low |', '| none | planning model, low |'],
   ['| Opus, medium | Sonnet, medium |', '| planning model, medium | executor model, medium |'],
   ['| Opus, high | Sonnet, medium |\n', '| planning model, high | executor model, medium |\n\nHere the planning model is `opus`, the executor model `sonnet` and the light model `haiku`.\n'],
-  ["and built on Opus at high, with the security pair, `adversarial-lens` and\n`data-lens`, on the spec and the diff. That is the sensitive route. When the\nwork matches that list, or you think it sensitive otherwise, say why in one\nline in your tier proposal and recommend the route; I take it or not. If I\ndidn't take the route, offer the security pair once more at Test when the\nchange matches the list. Beyond that one offer, sensitivity doesn't stop the\nrun. A flag or an offer I haven't answered stays open, in one line, in every\nhand-off and in the result. If you find it later, say so in one line at the\nnext hand-off or result, and keep saying it until I answer.", "and built on the planning model at high, with the security pair,\n`adversarial-lens` and `data-lens`, on the spec and the diff. That is the\nsensitive route. When the work matches that list, or you think it sensitive\notherwise, say why in one line in your tier proposal and recommend the route;\nI take it or not. If I didn't take the route, offer the security pair once\nmore at Test when the change matches the list. Beyond that one offer,\nsensitivity doesn't stop the run. A flag or an offer I haven't answered stays\nopen, in one line, in every hand-off and in the result. If you find it later,\nsay so in one line at the next hand-off or result, and keep saying it until I\nanswer."],
+  // PACT-148: three sensitive labels, narrow definitions, and list-only recommendation without session self-widening.
+  ["Sensitive work gets more checking when I choose it. By default, sensitive\nwork is auth, crypto, input validation and data migrations: thorough, planned\nand built on Opus at high, with the security pair, `adversarial-lens` and\n`data-lens`, on the spec and the diff. That is the sensitive route. When the\nwork matches that list, or you think it sensitive otherwise, say why in one\nline in your tier proposal and recommend the route; I take it or not. If I\ndidn't take the route, offer the security pair once more at Test when the\nchange matches the list. Beyond that one offer, sensitivity doesn't stop the\nrun. A flag or an offer I haven't answered stays open, in one line, in every\nhand-off and in the result. If you find it later, say so in one line at the\nnext hand-off or result, and keep saying it until I answer.", "Sensitive work gets more checking when I choose it. By default, sensitive\nwork is auth, crypto and data migrations: thorough, planned and built on the\nplanning model at high, with the security pair, `adversarial-lens` and\n`data-lens`, on the spec and the diff. That is the sensitive route. Read\nthose labels narrowly: auth means sign-in, credentials, tokens, and access\nacross a boundary the threat model names (not role rules between the owner's\nown local processes); crypto means encryption, signing, and cryptographic\nkeys; data migrations means schema or stored-data migrations on persisted\nuser or production data. Only when the work matches a label on that list, say\nwhich label it matches and why in one line in your tier proposal and\nrecommend the route; I take it or not. If I didn't take the route, offer the\nsecurity pair once more at Test when the change matches the list. Beyond that\none offer, sensitivity doesn't stop the run. An offer I haven't answered\nstays open, in one line, in every hand-off and in the result. If you find a\nlist match later, say so in one line at the next hand-off or result, and keep\nsaying it until I answer."],
   ['| Plan | in the session, no plan | Opus, medium | Opus, high | Opus, high |', '| Plan | in the session, no plan | planning model, medium | planning model, high | planning model, high |'],
   ['| Design | skipped | Opus, medium | Opus, high | Opus, high |', '| Design | skipped | planning model, medium | planning model, high | planning model, high |'],
   ['| Build | Opus, low | Sonnet, medium | Sonnet, medium | Opus, high |', '| Build | planning model, low | executor model, medium | executor model, medium | planning model, high |'],
@@ -79,6 +80,8 @@ const NEUTRAL_RULES = [
   ["line. A skill you can't find, say so in one line and go on with the stage.\n", "line. A skill you can't find, say so in one line and go on with the stage.\n\n**Skill order.** At each stage, take its skills in the order the table lists\nthem. Skip one whose condition doesn't fit the work or that I decline. A skill\nwhose condition names another skill, or that skill's work, runs with that\nskill.\n"],
   // PACT-141: Show your place. precedes Keep the record without blocking.
   ["- **Easy asks.** Two asks are easy: an edit that only adds an opt-in pact\n  tool to my pact configuration's tools list, for a tool that sends, fetches\n  and posts nothing off the machine and holds no identity; and rebuilding my\n  Scriptorium page from my own saved file as it stands, with the installed\n  Scriptorium kit. Run its dry run or check yourself, never through `npx`,\n  and put its verdict and counts in the record, never its raw output; where\n  you can't run it, the ask isn't easy. Each is a checkpoint as above that\n  no one holds, a lead in Auto mode included. Never easy: an install's apply,\n  `mise trust`, or a step that changes a security default, turns a control\n  off or loosens it, writes a secret, changes who a session acts as, or\n  starts anything that sends, fetches or posts off the machine, now or later.\n- **Keep the record**", "- **Easy asks.** Two asks are easy: an edit that only adds an opt-in pact\n  tool to my pact configuration's tools list, for a tool that sends, fetches\n  and posts nothing off the machine and holds no identity; and rebuilding my\n  Scriptorium page from my own saved file as it stands, with the installed\n  Scriptorium kit. Run its dry run or check yourself, never through `npx`,\n  and put its verdict and counts in the record, never its raw output; where\n  you can't run it, the ask isn't easy. Each is a checkpoint as above that\n  no one holds, a lead in Auto mode included. Never easy: an install's apply,\n  `mise trust`, or a step that changes a security default, turns a control\n  off or loosens it, writes a secret, changes who a session acts as, or\n  starts anything that sends, fetches or posts off the machine, now or later.\n- **Show your place.** At each workflow pick, stage change, skill or lens\n  start, and checkpoint pick, print one short status line in chat before\n  acting (for example, `▸ Stage: Design (Standard) · Skill:\n  spec-driven-development` or `⚑ Checkpoint: picked Standard tier — <why>`),\n  and keep going without waiting.\n- **Keep the record**"],
+  // PACT-148: reopening a stage on a high security finding is an owner offer.
+  ['; a high security finding reopens the stage |\n', '; a high security finding is an offer to me to reopen the stage |\n'],
 ];
 const neutral = text => NEUTRAL_RULES.reduce((s, [from, to]) => {
   assert.equal(s.split(from).length, 2, `the fixture holds ${from} once`);
@@ -114,10 +117,42 @@ const READER_TO = [
   '5. **Plain language:** ISO 24495-1:2023 (answer first, short sentences, active voice, define terms).\n\n',
   '**Report** (red step, walkthrough, tell). `high`: acts wrongly (`1`, verified `2`). `medium`: stalls (`1`–`7`, `10`, clustered `11`, unverified `2`). `low`: costs time (`8`, `9`, `11`, `12`).',
 ].join('');
-const neutralReader = text => {
-  assert.equal(text.split(READER_FROM).length, 2, 'the reader-lens fixture matches READER_FROM once');
-  return text.replace(READER_FROM, () => READER_TO);
+const NEUTRAL_AGENTS = {
+  'reader-lens.md': [[READER_FROM, READER_TO]],
+  // PACT-148: lenses do not self-escalate the sensitive route or local single-user role rules.
+  'executability-lens.md': [[
+    [
+      '3. **Needs a human.** The spec needs that section; missing is `high`. Each sign left unhandled is `high`: (1) a scope decision left for build time; (2) an owner-only action with no stated time; (3) an irreversible action not named for sign-off; (4) a step with no checkable done-criteria; (5) work the user\'s rules call sensitive, with no security review planned of the spec and the change. For 1 and 2, give the owner a recommendation and its why, grounded in the pact\'s qualities and their measures, the cost limits, and the spec\'s trade-off points and business driver.\n',
+      '4. **Target environment,** for work that runs: named, how it differs from development, a clean build and lint, one end-to-end step.\n',
+      '5. **Readiness.** Outcome, scope, prerequisites, done-criteria, rollback, stop conditions. Each open question is answered, deferred with a named trigger, or cheap to reverse.\n',
+      '6. **Security deferrals.** Deferring work that guards the sensitive work in the user\'s rules, or anything keeping an attacker out or data in, always fails, whatever its trigger or cost: `high`, never a trade-off, and `security?` when off that list.',
+    ].join(''),
+    [
+      '3. **Needs a human.** The spec needs that section; missing is `high`. Each sign left unhandled is `high`: (1) a scope decision left for build time; (2) an owner-only action with no stated time; (3) an irreversible action not named for sign-off; (4) a step with no checkable done-criteria. For 1 and 2, give the owner a recommendation and its why, grounded in the pact\'s qualities and their measures, the cost limits, and the spec\'s trade-off points and business driver. `executability-lens` does not raise the sensitive route itself; if a spec appears to match a label on the user\'s sensitive-work list as narrowly defined there and no security review is planned, at most note as `low` (never `high`, blocking, or `security?` for a label match alone) that the work may match that label.\n',
+      '4. **Target environment,** for work that runs: named, how it differs from development, a clean build and lint, one end-to-end step.\n',
+      '5. **Readiness.** Outcome, scope, prerequisites, done-criteria, rollback, stop conditions. Each open question is answered, deferred with a named trigger, or cheap to reverse.\n',
+      '6. **Security deferrals.** Deferring work that guards an external boundary in the threat model (keeping an attacker out or data in), or guards a label on the user\'s sensitive-work list after the owner placed the work on the sensitive route, always fails, whatever its trigger or cost: `high`, never a trade-off (`security?` when outside the sensitive route); do not infer the sensitive route from local single-user role rules.',
+    ].join(''),
+  ]],
+  'unstated-lens.md': [
+    [
+      'description: Compares a spec with the issue\'s request, or a result with the original intent, and reports the needs with no home, the qualities the change touches that no reviewer that ran covers, and security-sensitive work with no security review.',
+      'description: Compares a spec with the issue\'s request, or a result with the original intent, and reports the needs with no home, the qualities the change touches that no reviewer that ran covers, and external-boundary work with no security review.',
+    ],
+    [
+      '4. **Security review.** Work the user\'s rules call sensitive, or a new way in from outside, with no security review that ran is a `high` finding.',
+      '4. **Security review.** A new way in from outside (across a boundary the threat model names) with no security review that ran is a `high` finding. Do not raise the sensitive route yourself; if the work appears to match a label on the user\'s sensitive-work list as narrowly defined there and no security review ran, at most note it as `low` (never `high` or `security?` for a label match alone).',
+    ],
+  ],
+  'behaviour-lens.md': [[
+    '4. **Security inside the claims.** For the sensitive work in the user\'s rules, probe abuse cases and trust-boundary bypasses.',
+    '4. **Security inside the claims.** For work on the sensitive route or touching an external boundary in the threat model, probe abuse cases and trust-boundary bypasses.',
+  ]],
 };
+const neutralAgent = (name, text) => (NEUTRAL_AGENTS[name] ?? []).reduce((s, [from, to]) => {
+  assert.equal(s.split(from).length, 2, `the ${name} fixture matches ${from.slice(0, 40)} once`);
+  return s.replace(from, () => to);
+}, text);
 /** settings.json as values, its home folder read as <home> and every separator as a slash. */
 const settings = (text, h) => JSON.parse(text, (_, v) => (typeof v === 'string' ? (h ? v.replaceAll('\\', '/').replace(h.replaceAll('\\', '/'), '<home>') : v.replaceAll('\\', '/')) : v));
 
@@ -133,7 +168,7 @@ test('C3: the rules, agents, commands and settings written for Claude Code match
   const wantAgents = readdirSync(join(FIXTURE, 'agents')).sort();
   assert.deepEqual(readdirSync(at(h, '.claude/agents')).sort(), wantAgents);
   for (const f of wantAgents) {
-    const want = f === 'reader-lens.md' ? neutralReader(moved(fixture(`agents/${f}`))) : moved(fixture(`agents/${f}`));
+    const want = neutralAgent(f, moved(fixture(`agents/${f}`)));
     assert.equal(lf(read(h, `.claude/agents/${f}`)), want, `agents/${f}`);
   }
   const claudeCmd = s => s.replace(/<!-- pact:unless archive -->\n[\s\S]*?<!-- pact:end -->\n/g, '').replace(/<!-- pact:if archive -->\n|<!-- pact:end -->\n/g, '');

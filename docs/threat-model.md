@@ -4,7 +4,7 @@
 2. **Keep the machine separate.** What starts and ends on the machine (your own computer, or a sandbox run on it) belongs to the machine and is no finding. What came in from outside stays outside input.
 3. **Name the control.** Name the control that holds the boundary against the path, and state when it does not hold. If a control holds the path, add nothing.
 4. **Check the residual.** Check anything that gets past the controls against the accepted threat classes below.
-5. **Bring the owner what the guide's step 5 lists,** including every `security?` row. No class covers a change that:
+5. **Bring the owner what the guide's step 5 lists,** as the guide's step 5 sets out. No class covers a change that:
    - weakens a rule or control;
    - adds a route for outside text into a session, or gives more reach to one that reads it;
    - adds text to files sessions load; or

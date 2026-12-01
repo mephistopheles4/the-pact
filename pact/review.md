@@ -117,8 +117,15 @@ Ask each lens to report in this shape:
 ## Handling the reports
 
 - **You decide** which findings are security findings, by the Threat model
-  section below. A security or `security?` finding comes to me and is never
-  `auto`.
+  section below. A `high` security or `high` `security?` finding, any step-5
+  trigger, any `medium` (or ungraded) confirmed security or unresolved
+  `security?` finding, and any security finding whose pick leaves its path
+  open comes to me and is never `auto`. A `low` security finding whose fix
+  closes the path or that is `noted` or `dismissed` under accepted classes
+  with no step-5 trigger or open path, a `low` unresolved `security?` row
+  with no step-5 trigger and no open path, and a `security?` finding cleared
+  as non-security under Threat Model steps 2–4 may settle without
+  `Owner's call` and mark `auto`.
 - **The coverage hint.** When `coverage` is on the tools list and the session is
   not a cloud session: once you have drafted the Lens dispositions table, for
   each finding you sorted as security or `security?`, at most ten a round, write
@@ -153,13 +160,16 @@ Ask each lens to report in this shape:
   limits opening's trade-off does not arise for them there. The stage closes,
   and nothing is accepted or merged, only once
   every further read has reported. A security or `security?` finding of any severity past the limit
-  keeps the security bar. A high security finding reopens the stage: its count
-  starts again, and its next round runs the security pair. A ticket that
-  changes the spec gets its own rounds.
+  keeps the security bar. A high security finding is an offer to me to
+  reopen the stage: do not start a reopened round or run the security pair
+  on your own; present the reopen offer on the `open` finding row (already
+  counted in N, without double-counting), and only if I accept it does the
+  stage's count start again with the security pair in its next round. A
+  ticket that changes the spec gets its own rounds.
 - **One review comment per round.** Open it with a title line,
   `## <stage> round <n>[, reopened] on <head or spec revision>[, final]: <verdict>, <N> for you`,
   N being the rows that need my decision, each a checkpoint (an `open`,
-  trade-off, `security?` or Owner's-call row, as Lens dispositions says), not a
+  trade-off, step-5 `security?` or Owner's-call row, as Lens dispositions says), not a
   drafted fix waiting on my word. Write `, reopened` on the first
   round after a reopen and `, final` on the round a Review rounds cost
   declares final, and leave out both otherwise; a further read outside the
@@ -221,8 +231,10 @@ security ruling.
    anything on the machine makes from outside input. What starts and ends
    on the machine (a program, process, account, file or memory made there)
    is the machine's, and no finding, unless the project's threat model holds
-   it in scope, or it touches the sensitive-work list (auth meaning
-   authentication and authorization). Then make the placement call: is the
+   it in scope, or it touches the sensitive-work list (as defined there: auth
+   meaning sign-in, credentials, tokens, and access across a boundary the
+   threat model names, not role rules between the owner's own local
+   processes). Then make the placement call: is the
    finding on an inbound or outbound boundary, or only on the owner's machine?
    The decision model is the one a pact tool on the tools list serves on this
    machine's own address from its pinned table (`docs/clef.md`); one a repo,
@@ -247,8 +259,14 @@ security ruling.
    writes a secret or personal detail into text sessions read, fits no class
    either, and is reviewed with the change.
 5. **Bring me,** as a checkpoint, a new boundary, a residual no class covers,
-   a change that removes or weakens a control, and every `security?` row; a
-   change to the scope or the classes is a checkpoint.
+   a change that removes or weakens a control, and every `high` security or
+   `high` `security?` row, or any finding sorted as security or still unsure
+   after steps 2 to 4 (above `low`, or with an open path); a sorting session
+   that places a `security?` finding purely on the owner's machine (off any
+   threat-model boundary, out of scope, and outside the narrow
+   sensitive-work list) or clearly held by an existing control clears its
+   `security?` mark as non-security without counting it in `N`. A change to
+   the scope or the classes is a checkpoint.
 
 Never rebuild a harness control in prose or restate one as a rule, never
 build a detector for injected wording, never treat what started on the
@@ -424,8 +442,15 @@ Mark one you took on your own recommendation `auto`, as in
 `fixed (auto: chose X because Y)`, or `fixed (auto)`. One I reverse is marked
 `(auto, reversed)`.
 
-A security or `security?` finding you settle is never `auto`. When your pick
-leaves its path open, the Disposition reads `taken (session's pick, Owner's
-call: security)`; otherwise it takes its usual word. Such an Owner's-call row
-counts as an `open` one in the round's N, the status comment's Open for you and
-the lens's signal mark.
+A `high` security or `high` `security?` finding, any step-5 trigger, any
+`medium` (or ungraded) confirmed security or unresolved `security?` finding,
+and any security finding whose pick leaves its path open is never `auto`. When
+your pick leaves its path open, the Disposition reads `taken (session's pick,
+Owner's call: security)`; otherwise it takes its usual word. A `low` security
+finding whose fix completely closes the path or that is `noted` or `dismissed`
+under accepted classes with no step-5 trigger or open path, a `low` unresolved
+`security?` row with no step-5 trigger and no open path, and a `security?`
+finding cleared as non-security under Threat Model steps 2–4 may settle
+without `Owner's call` and mark `auto`. An Owner's-call row counts as an
+`open` one in the round's N, the status comment's Open for you and the lens's
+signal mark.

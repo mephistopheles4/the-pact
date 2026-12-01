@@ -33,7 +33,7 @@ This file is never installed.
 | Post through the poster | Says the tool is on, and points to what it can't check, in review.md: the scratch folder, deleting the file after, not working around a refusal. |
 | Remove worktrees only through the cleaner | It can't tell the owner's yes: each removal is a checkpoint (the Safety quality; `AGENTS.md`, Reviewing a change here). The line names the command: a lead may run a cleaner only when the user-level rules name its program, and the bare line named neither. |
 | Use your pinned GitHub App | Harnesses without `settings.json` environment injection (`settings-env`, Codex and Antigravity) lack pre-set `GIT_CONFIG_GLOBAL` and `GIT_TERMINAL_PROMPT`, and no other tool tells a session on turn 1 the exact gitconfig path and `gh-app.mjs gh --provider <provider>` / `poster.mjs` routes; without it, a session discovers them only after hitting a guard hook. |
-| How much checking | The tiers, the sensitive route, and the effort line. A session is told its model but not its effort. The tables name roles and one line names the harness's models for them, since no harness maps a role to a model. |
+| How much checking | The tiers, the sensitive route, and the effort line. A session is told its model but not its effort. The tables name roles and one line names the harness's models for them, since no harness maps a role to a model. Defining the three sensitive labels narrowly (`auth`, `crypto`, `data migrations`) and matching only on that list stops sessions from widening local role rules or unconfigured prose into thorough security runs; the gate and threat model guard files, not tier routing inside a session. |
 | For `<effort>`, take the effort the tier table gives (the models line) | A model named with `<effort>` is no name a session can use, and no harness reads the effort from the tables. |
 | Workflow | The owner's stages and which lens goes where. No tool sequences the work. |
 | A skill I can't invoke | The harness blocks invoking a skill with model invocation off, and a plugin skill can be missing from the session's list; without the rule the stage stalls or the skill is skipped silently. Naming the skill in the workflow is the owner's consent to run it. |
@@ -48,7 +48,7 @@ This file is never installed.
 | Qualities | The owner's quality list, with the lens that checks each. No tool measures them. |
 | Trade-off points | What a spec must record about trade-offs. No tool reads a spec. |
 | Business drivers | Which driver decides, and the default when none is written. No tool weighs a trade-off. |
-| Cost limits | What review may spend, and what happens at each limit. The harness meters usage, not review. |
+| Cost limits | What review may spend, and what happens at each limit. The harness meters usage, not review; keeping stage reopens on a high security finding as an owner offer avoids an unbounded session loop that neither the harness nor the gate caps. |
 | One rule | No finding is dropped silently at a limit. Nothing else routes findings. |
 | The security bar | When a security fix is due. No tool weighs a fix's cost against its risk. |
 | An empty limit | Who decides an unset limit. Nothing else would. |
