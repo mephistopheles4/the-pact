@@ -16,11 +16,11 @@ for (const [name, ownerLive] of [
   test(`#482 C3: Off installs what the pact installed without the feature, and on then off restores it (${name})`, t => {
     const repo = sharedRepo();
     const base = makeRepo(t, root => {
-      const p = join(root, 'claude', 'settings.overlay.json');
+      const p = join(root, 'pact', 'settings.overlay.json');
       const o = JSON.parse(readFileSync(p, 'utf8'));
       delete o.hooks;
       writeFileSync(p, `${JSON.stringify(o, null, 2)}\n`);
-      rmSync(join(root, 'claude', 'hooks'), { recursive: true });
+      rmSync(join(root, 'pact', 'hooks'), { recursive: true });
     });
     const a = home(t);
     const b = home(t);

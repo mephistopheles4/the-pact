@@ -3,7 +3,7 @@
 // builder's files and a /scriptorium command over the shipped ones, so a case
 // doesn't depend on the shipped text. Never touches ~/.claude.
 import assert from 'node:assert/strict';
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
@@ -18,8 +18,8 @@ const KIT_FROM_REPO = ['builder/build.mjs', 'builder/parts.mjs', 'builder/script
 function repoWithKit(t, more) {
   return makeRepo(t, root => {
     for (const rel of KIT_FROM_REPO) cpSync(join(REPO, rel), join(root, rel), { recursive: true });
-    mkdirSync(join(root, 'claude', 'commands'), { recursive: true });
-    writeFileSync(join(root, 'claude', 'commands', 'scriptorium.md'), SCRIPTORIUM);
+    mkdirSync(join(root, 'pact', 'commands'), { recursive: true });
+    writeFileSync(join(root, 'pact', 'commands', 'scriptorium.md'), SCRIPTORIUM);
     if (more) more(root);
   });
 }
@@ -34,9 +34,9 @@ test('the builder kit installs with no commands list, holds the unrendered rules
   passed(applyBound(repo, h));
   const kit = join(h, '.pact', 'builder');
   assert.equal(readFileSync(join(h, '.claude', 'commands', 'pact', 'scriptorium.md'), 'utf8'), SCRIPTORIUM);
-  assert.equal(readFileSync(join(kit, 'claude', 'rules.source.md'), 'utf8'), readFileSync(join(repo, 'claude', 'CLAUDE.md'), 'utf8'), 'the kit holds the unrendered rules');
+  assert.equal(readFileSync(join(kit, 'pact', 'rules.source.md'), 'utf8'), readFileSync(join(repo, 'pact', 'rules.md'), 'utf8'), 'the kit holds the unrendered rules');
   assert.ok(!listTree(kit).some(rel => /(^|[\\/])CLAUDE\.md$/.test(rel)), 'the kit holds no file named CLAUDE.md');
-  assert.deepEqual(readdirSync(join(kit, 'claude', 'agents')).sort(), readdirSync(join(repo, 'claude', 'agents')).sort());
+  assert.deepEqual(readdirSync(join(kit, 'pact', 'agents')).sort(), readdirSync(join(repo, 'pact', 'agents')).sort());
   assert.ok(existsSync(join(kit, 'gate', 'render-core.mjs')) && existsSync(join(kit, 'builder', 'presets', 'level-3-full.json')));
   assert.ok(!listTree(h).some(rel => /rules\.source\.md$/.test(rel) && !rel.replaceAll('\\', '/').startsWith('.pact/builder/')), 'the rules source goes only to the kit');
 
@@ -67,17 +67,17 @@ test('the kit holds review.md, every command and the overlay, a page from the ki
   passed(applyBound(repo, h));
   const kit = join(h, '.pact', 'builder');
   const fromRepo = rel => readFileSync(join(repo, ...rel.split('/')), 'utf8');
-  const commands = readdirSync(join(repo, 'claude', 'commands')).sort();
+  const commands = readdirSync(join(repo, 'pact', 'commands')).sort();
   assert.ok(commands.length > 1, 'the commit holds a command that is off');
-  assert.deepEqual(readdirSync(join(kit, 'claude', 'commands')).sort(), commands);
-  for (const rel of ['claude/review.md', 'claude/settings.overlay.json', ...commands.map(f => `claude/commands/${f}`)]) {
+  assert.deepEqual(readdirSync(join(kit, 'pact', 'commands')).sort(), commands);
+  for (const rel of ['pact/review.md', 'pact/settings.overlay.json', ...commands.map(f => `pact/commands/${f}`)]) {
     assert.equal(readFileSync(join(kit, ...rel.split('/')), 'utf8'), fromRepo(rel), `${rel} is in the kit`);
   }
   const defaults = commands.filter(f => f !== 'make-it-so.md');
   assert.deepEqual(readdirSync(join(h, '.claude', 'commands', 'pact')).sort(), defaults, 'default commands install while opt-in make-it-so stays out of the live folder');
-  assert.equal(readFileSync(join(h, '.pact', 'review.md'), 'utf8'), fromRepo('claude/review.md'));
+  assert.equal(readFileSync(join(h, '.pact', 'review.md'), 'utf8'), fromRepo('pact/review.md'));
   assert.ok(!listTree(h).some(rel => /settings\.overlay\.json$/.test(rel) && !rel.replaceAll('\\', '/').includes('.pact/builder/')), 'the overlay is copied only to the kit');
-  const overlay = JSON.parse(fromRepo('claude/settings.overlay.json'));
+  const overlay = JSON.parse(fromRepo('pact/settings.overlay.json'));
   const merged = JSON.parse(readFileSync(join(h, '.claude', 'settings.json'), 'utf8'));
   assert.equal(merged.permissions.defaultMode, overlay.permissions.defaultMode, 'the overlay is still merged');
   assert.equal(merged.skipAutoPermissionPrompt, overlay.skipAutoPermissionPrompt, 'the overlay is still merged');
@@ -92,17 +92,17 @@ test('the kit holds review.md, every command and the overlay, a page from the ki
   const ok = spawnSync(process.execPath, [join(kit, 'builder', 'build.mjs'), '--builder', builder, '--out', out], { encoding: 'utf8', env, cwd: work });
   assert.equal(ok.status, 0, ok.stdout + ok.stderr);
   const data = JSON.parse(/\/\* pact-data:begin \*\/ ([\s\S]*?) \/\* pact-data:end \*\//.exec(readFileSync(out, 'utf8'))[1]);
-  assert.equal(data.pactText.review, fromRepo('claude/review.md'));
-  assert.equal(data.pactText.settings, fromRepo('claude/settings.overlay.json'));
+  assert.equal(data.pactText.review, fromRepo('pact/review.md'));
+  assert.equal(data.pactText.settings, fromRepo('pact/settings.overlay.json'));
   assert.deepEqual(data.pactText.commands.map(c => c.name), commands.map(f => f.slice(0, -3)));
 });
 
 // rules-source-in-tree: the rules source is the install's own copy, never a file a commit brings.
-test('bad case: a commit holding claude/rules.source.md refuses, and changes nothing', t => {
-  const repo = repoWithKit(t, root => writeFileSync(join(root, 'claude', 'rules.source.md'), 'not the rules\n'));
+test('bad case: a commit holding pact/rules.source.md refuses, and changes nothing', t => {
+  const repo = repoWithKit(t, root => writeFileSync(join(root, 'pact', 'rules.source.md'), 'not the rules\n'));
   const h = home(t);
   const before = listTree(h);
-  refused(install(repo, h, { apply: true }), /^REFUSED: the commit holds claude\/rules\.source\.md, a file only the install makes/m);
+  refused(install(repo, h, { apply: true }), /^REFUSED: the commit holds pact\/rules\.source\.md, a file only the install makes/m);
   assert.deepEqual(listTree(h), before);
 });
 
@@ -114,4 +114,39 @@ test('bad case: a commit with /scriptorium but without a kit file refuses, and c
   const r = install(repo, h, { apply: true });
   refused(r, /^REFUSED: the commit holds \/scriptorium but not all of its builder kit: builder\/parts\.mjs\./m);
   assert.deepEqual(listTree(h), before);
+});
+
+// #PACT-147 C5, C6: upgrading deletes legacy kit files and emptied directories while keeping user files, supports kitless upgrades, and re-upgrades cleanly over leftover rollback folders.
+test('C5, C6: upgrading removes legacy kit tree while preserving user files, works with kit off, and re-upgrades over leftover empty folders', t => {
+  const repo = repoWithKit(t);
+  const h = home(t);
+  passed(applyBound(repo, h));
+
+  const recPath = join(h, '.pact', 'install.json');
+  const seedLegacyKit = () => {
+    const rec = JSON.parse(readFileSync(recPath, 'utf8'));
+    renameSync(join(h, '.pact', 'builder', 'pact'), join(h, '.pact', 'builder', 'claude'));
+    for (const f of rec.files) if (f.path?.startsWith('.pact/builder/pact/')) f.path = `.pact/builder/claude/${f.path.slice('.pact/builder/pact/'.length)}`;
+    writeFileSync(recPath, `${JSON.stringify(rec, null, 2)}\n`);
+  };
+
+  seedLegacyKit();
+  const userNote = join(h, '.pact', 'builder', 'claude', 'agents', 'mine.md');
+  writeFileSync(userNote, 'keep me\n');
+  // Simulate leftover empty directories from an older rollback installer before re-upgrading.
+  mkdirSync(join(h, '.pact', 'builder', 'pact', 'commands'), { recursive: true });
+  passed(applyBound(repo, h));
+  assert.equal(existsSync(join(h, '.pact', 'builder', 'claude', 'rules.source.md')), false);
+  assert.equal(existsSync(join(h, '.pact', 'builder', 'claude', 'commands')), false);
+  assert.equal(readFileSync(userNote, 'utf8'), 'keep me\n');
+  assert.equal(existsSync(join(h, '.pact', 'builder', 'pact', 'rules.source.md')), true);
+  assert.equal(existsSync(join(h, '.claude', 'CLAUDE.md')), true);
+
+  rmSync(join(h, '.pact', 'builder', 'claude'), { recursive: true, force: true });
+  seedLegacyKit();
+  const kitless = makeRepo(t, root => rmSync(join(root, 'pact', 'commands', 'scriptorium.md')));
+  passed(applyBound(kitless, h));
+  assert.equal(existsSync(join(h, '.pact', 'builder', 'claude')), false);
+  assert.equal(existsSync(join(h, '.pact', 'builder', 'pact')), false);
+  assert.equal(existsSync(join(h, '.claude', 'CLAUDE.md')), true);
 });

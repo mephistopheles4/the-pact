@@ -8,7 +8,7 @@ import { generateKeyPairSync, createPrivateKey, createPublicKey, createHash } fr
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { FALLBACK_ENV, NONE_TTL_MS, OWNER_MARKER, PS_ENCODED, PS_SCRIPT, REASONS, Refusal, SETS, gitconfigText, main, makeCredStore, mintToken, parseArgs, parseRepo, pemToDer } from '../../claude/tools/gh-app.mjs';
+import { FALLBACK_ENV, NONE_TTL_MS, OWNER_MARKER, PS_ENCODED, PS_SCRIPT, REASONS, Refusal, SETS, gitconfigText, main, makeCredStore, mintToken, parseArgs, parseRepo, pemToDer } from '../../pact/tools/gh-app.mjs';
 import { BOT, IDS, NODE, OWNER, SLUG, derOf, keys, leakSurface, printed, world, writePem, writePin } from './gh-app-world.mjs';
 
 const REPO = `${OWNER}/sandbox`;

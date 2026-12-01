@@ -11,11 +11,11 @@ import { request } from 'node:http';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { pathToFileURL } from 'node:url';
-import * as clef from '../../claude/tools/clef.mjs';
+import * as clef from '../../pact/tools/clef.mjs';
 import { REPO } from './text.mjs';
 import { longTmp, tempDir } from './tree.mjs';
 
-const CLEF_PATH = join(REPO, 'claude', 'tools', 'clef.mjs');
+const CLEF_PATH = join(REPO, 'pact', 'tools', 'clef.mjs');
 const SOURCE_TEXT = readFileSync(CLEF_PATH, 'utf8');
 const WIN = process.platform === 'win32';
 const sleep = ms => new Promise(r => setTimeout(r, ms));

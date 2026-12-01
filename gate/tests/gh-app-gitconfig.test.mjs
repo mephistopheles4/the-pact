@@ -7,7 +7,7 @@ import { copyFileSync, mkdirSync, readFileSync, realpathSync, writeFileSync } fr
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { OWNER_MARKER, ownerLines } from '../../claude/tools/gh-app.mjs';
+import { OWNER_MARKER, ownerLines } from '../../pact/tools/gh-app.mjs';
 import { identityGitconfigText } from '../install-core.mjs';
 import { REPO } from './text.mjs';
 import { tempDir } from './tree.mjs';
@@ -27,7 +27,7 @@ function world(t, { helper } = {}) {
   const pactHome = join(userHome, '.pact');
   mkdirSync(join(pactHome, 'tools'), { recursive: true });
   mkdirSync(join(root, 'repo'));
-  copyFileSync(join(REPO, 'claude', 'tools', 'gh-app.mjs'), join(pactHome, 'tools', 'gh-app.mjs'));
+  copyFileSync(join(REPO, 'pact', 'tools', 'gh-app.mjs'), join(pactHome, 'tools', 'gh-app.mjs'));
   writeFileSync(join(root, 'canary.mjs'), `if (process.argv[2] === 'get') process.stdout.write('username=canary\\npassword=${CANARY}\\n');\n`);
   writeFileSync(join(root, 'stub.mjs'), `if (process.argv[2] === 'get') process.stdout.write('username=x-access-token\\npassword=${STUB}\\n');\n`);
   const node = slash(process.execPath);

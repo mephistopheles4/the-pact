@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { checkEntries, draftEntries, parseEntries } from '../../claude/tools/coverage.mjs';
+import { checkEntries, draftEntries, parseEntries } from '../../pact/tools/coverage.mjs';
 import { REPO } from './text.mjs';
 
 const repoText = path => readFileSync(join(REPO, path), 'utf8').replace(/\r\n/g, '\n');

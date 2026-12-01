@@ -28,7 +28,7 @@ const STAGE_SKILLS = ['grill-with-docs', 'grimoire:eagle-eye', 'impeccable:impec
 /** A throwaway clone-shaped root holding what the builder and the generator read, with `mutate` applied. */
 function root(t, mutate = () => {}) {
   const r = tempDir(t, 'pact-default-root-');
-  for (const d of ['claude', 'examples', 'familiars', 'harnesses', join('docs', 'brand'), 'builder']) cpSync(join(REPO, d), join(r, d), { recursive: true });
+  for (const d of ['pact', 'examples', 'familiars', 'harnesses', join('docs', 'brand'), 'builder']) cpSync(join(REPO, d), join(r, d), { recursive: true });
   cpSync(join(REPO, 'gate'), join(r, 'gate'), { recursive: true, filter: s => !s.includes(join('gate', 'tests')) });
   mutate(r);
   return r;
@@ -46,7 +46,7 @@ const onPage = (page, expr) => JSON.parse(vm.runInContext(`${[...page.matchAll(S
 /** Render the pact's source against `home`, with the default folder `def` when given. */
 function render(t, home, def) {
   const out = tempDir(t, 'pact-default-out-');
-  const r = runCore('render', [join(REPO, 'claude', 'CLAUDE.md'), out, home, ...(def ? [def] : [])]);
+  const r = runCore('render', [join(REPO, 'pact', 'rules.md'), out, home, ...(def ? [def] : [])]);
   let bytes = null;
   try {
     bytes = readFileSync(join(out, 'CLAUDE.md'));
@@ -120,7 +120,7 @@ test('the default config\'s text sets the tiers, takes input validation off the 
   const workflow = block('workflow');
   for (const c of ['shape', 'audit', 'critique', 'document']) assert.ok(workflow.includes(`\`impeccable:impeccable\`'s \`${c}\` command: `), c);
   // The pact text's own default keeps input validation: only the default configuration drops it.
-  assert.match(readFileSync(join(REPO, 'claude', 'CLAUDE.md'), 'utf8').replace(/\s+/g, ' '), /auth, crypto, input validation and data migrations/);
+  assert.match(readFileSync(join(REPO, 'pact', 'rules.md'), 'utf8').replace(/\s+/g, ' '), /auth, crypto, input validation and data migrations/);
 });
 
 // #183 T4a C1, PACT-96: the default's workflow carries each stage skill in its Skills column.

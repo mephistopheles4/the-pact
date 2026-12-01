@@ -1,5 +1,5 @@
 // FIG. 02: how much checking. What each tier fits, its models, and the
-// sensitive route. Words from claude/CLAUDE.md's "How much checking".
+// sensitive route. Words from pact/rules.md's "How much checking".
 import { LEFT, PAD, RIGHT, block, label, notched, sheet } from './draw.mjs';
 
 const COLS = [112, 336, 132, 132];

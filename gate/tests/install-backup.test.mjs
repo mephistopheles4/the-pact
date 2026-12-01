@@ -84,8 +84,8 @@ test('#272 C1: an apply first copies what it replaces into a dated backup, whose
   assert.ok(!paths.includes('.claude/agents/my-own.md'), "the person's own agent is not the apply's to copy");
   // A later apply copies the record, and each overwritten pact file; settings.json only when the apply writes it.
   const rulesBefore = readFileSync(join(h, '.claude', 'CLAUDE.md'));
-  writeFileSync(join(repo, 'claude', 'CLAUDE.md'), `${readFileSync(join(repo, 'claude', 'CLAUDE.md'), 'utf8')}A changed line.\n`);
-  writeFileSync(join(repo, 'claude', 'agents', 'scout.md'), `${readFileSync(join(repo, 'claude', 'agents', 'scout.md'), 'utf8')}A changed line.\n`);
+  writeFileSync(join(repo, 'pact', 'rules.md'), `${readFileSync(join(repo, 'pact', 'rules.md'), 'utf8')}A changed line.\n`);
+  writeFileSync(join(repo, 'pact', 'agents', 'scout.md'), `${readFileSync(join(repo, 'pact', 'agents', 'scout.md'), 'utf8')}A changed line.\n`);
   git(repo, 'commit', '-qam', 'change the rules and scout');
   const scoutBefore = readFileSync(join(h, '.claude', 'agents', 'scout.md'));
   const recordBefore = readFileSync(join(h, '.pact', 'install.json'));

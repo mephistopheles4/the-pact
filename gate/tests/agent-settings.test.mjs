@@ -16,29 +16,29 @@ import { tempDir } from './tree.mjs';
 
 const WIN = process.platform === 'win32';
 const sha256 = b => createHash('sha256').update(b).digest('hex');
-const AGENT = readFileSync(join(REPO, 'claude', 'agents', 'integrity-lens.md'), 'utf8');
-const SOURCE = readFileSync(join(REPO, 'claude', 'CLAUDE.md'));
+const AGENT = readFileSync(join(REPO, 'pact', 'agents', 'integrity-lens.md'), 'utf8');
+const SOURCE = readFileSync(join(REPO, 'pact', 'rules.md'));
 
 /** The repo's integrity-lens file with its model and effort lines set. */
 const withAgent = (model, effort) => AGENT.replace(/^model: .*$/m, `model: ${model}`).replace(/^effort: .*$/m, `effort: ${effort}`);
 
-const AGENTS_DIR = join(REPO, 'claude', 'agents');
+const AGENTS_DIR = join(REPO, 'pact', 'agents');
 const PACT_AGENTS = readdirSync(AGENTS_DIR).filter(f => f.endsWith('.md')).map(f => f.slice(0, -3)).sort();
 
 /**
- * Run the renderer on a staged-like source folder: claude/CLAUDE.md, every
- * repo agent file, and claude/agents/<name>.md (integrity-lens by default)
+ * Run the renderer on a staged-like source folder: pact/rules.md, every
+ * repo agent file, and pact/agents/<name>.md (integrity-lens by default)
  * holding `agent` (or none when null), with a user file holding `config`.
  * `renderer` defaults to the repo's.
  */
 function render(t, config, { agent = AGENT, name = 'integrity-lens', renderer = RENDER, noConfig = false, source = SOURCE } = {}) {
   const stage = tempDir(t, 'pact-agents-stage-');
-  mkdirSync(join(stage, 'claude', 'agents'), { recursive: true });
-  writeFileSync(join(stage, 'claude', 'CLAUDE.md'), source);
-  for (const a of PACT_AGENTS) if (a !== name) cpSync(join(AGENTS_DIR, `${a}.md`), join(stage, 'claude', 'agents', `${a}.md`));
+  mkdirSync(join(stage, 'pact', 'agents'), { recursive: true });
+  writeFileSync(join(stage, 'pact', 'rules.md'), source);
+  for (const a of PACT_AGENTS) if (a !== name) cpSync(join(AGENTS_DIR, `${a}.md`), join(stage, 'pact', 'agents', `${a}.md`));
   if (agent !== null) {
-    if (typeof agent === 'function') agent(join(stage, 'claude', 'agents', `${name}.md`));
-    else writeFileSync(join(stage, 'claude', 'agents', `${name}.md`), agent);
+    if (typeof agent === 'function') agent(join(stage, 'pact', 'agents', `${name}.md`));
+    else writeFileSync(join(stage, 'pact', 'agents', `${name}.md`), agent);
   }
   const h = tempDir(t, 'pact-agents-home-');
   if (!noConfig) {
@@ -48,7 +48,7 @@ function render(t, config, { agent = AGENT, name = 'integrity-lens', renderer = 
   const out = tempDir(t, 'pact-agents-out-');
   const env = { ...process.env };
   delete env.NODE_OPTIONS;
-  const r = spawnSync(process.execPath, [renderer, join(stage, 'claude', 'CLAUDE.md'), out, h], { encoding: 'utf8', env });
+  const r = spawnSync(process.execPath, [renderer, join(stage, 'pact', 'rules.md'), out, h], { encoding: 'utf8', env });
   const outFiles = readdirSync(out).sort();
   const agentOut = join(out, `agent-${name}.md`);
   return { code: r.status, stdout: r.stdout, out: r.stdout + r.stderr, outFiles, agentBytes: existsSync(agentOut) ? readFileSync(agentOut) : null, rules: existsSync(join(out, 'CLAUDE.md')) ? readFileSync(join(out, 'CLAUDE.md'), 'utf8') : null };

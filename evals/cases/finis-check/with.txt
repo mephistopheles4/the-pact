@@ -1,1 +1,1 @@
-claude/commands/finis.md
+pact/commands/finis.md

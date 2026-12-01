@@ -10,7 +10,7 @@ import { childEnv } from './gate-run.mjs';
 import { REPO } from './text.mjs';
 import { tempDir } from './tree.mjs';
 
-const REVIEW = readFileSync(join(REPO, 'claude', 'review.md'), 'utf8').replaceAll('\r\n', '\n');
+const REVIEW = readFileSync(join(REPO, 'pact', 'review.md'), 'utf8').replaceAll('\r\n', '\n');
 
 /** The command's script: the one fenced block that leaves for the home folder and runs `node -e` on the top folder, without its list indent. */
 function script() {

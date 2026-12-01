@@ -6,7 +6,7 @@
 import { createPrivateKey, createPublicKey, generateKeyPairSync, randomBytes, verify } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { CLAIM_PERMISSIONS, realIo } from '../../claude/tools/gh-app.mjs';
+import { CLAIM_PERMISSIONS, realIo } from '../../pact/tools/gh-app.mjs';
 import { tempDir } from './tree.mjs';
 
 export const IDS = Object.freeze({ owner: 1000001, app: 2000001, bot: 3000001, inst: 4000001 });

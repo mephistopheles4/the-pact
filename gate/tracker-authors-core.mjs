@@ -40,7 +40,7 @@
 //
 // Node 24 or later, ESM, node: built-ins only, so the two files run on their
 // own from a temporary folder. The pin's constants below are a copy of
-// claude/tools/gh-app.mjs's, which a test holds equal.
+// pact/tools/gh-app.mjs's, which a test holds equal.
 
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -147,7 +147,7 @@ function list(run, path, max = Infinity) {
 
 // ---------------------------------------------------------------- the pin
 
-// A copy of claude/tools/gh-app.mjs's constants: this file runs alone, so it can't import them.
+// A copy of pact/tools/gh-app.mjs's constants: this file runs alone, so it can't import them.
 export const APP_PROVIDERS = Object.freeze(['claude', 'codex', 'antigravity']);
 export const APP_PERMISSIONS = Object.freeze({ contents: 'write', pull_requests: 'write', issues: 'write', workflows: 'write', actions: 'read', checks: 'read', statuses: 'read', metadata: 'read' });
 const LOGIN_RE = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;

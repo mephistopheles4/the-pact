@@ -2,7 +2,7 @@
 // harness's wrapper run through the rendered hook's exact command, the failures
 // it answers closed (C12 to C14), and the hooks file merge (C16). The install
 // that writes them is in guard-install.test.mjs. The script and wrappers under
-// test are claude/guard/.
+// test are pact/guard/.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -15,7 +15,7 @@ import { REPO } from './text.mjs';
 import { tempDir, writeTree } from './tree.mjs';
 
 const WIN = process.platform === 'win32';
-const guard = await import(pathToFileURL(join(REPO, 'claude', 'guard', 'guard.mjs')).href);
+const guard = await import(pathToFileURL(join(REPO, 'pact', 'guard', 'guard.mjs')).href);
 const ALL = core.guardRules(['cleaner']);
 
 // ------------------------------------------------------------ the rule table
@@ -187,7 +187,7 @@ function installed(t, rules = ALL) {
   const home = join(tempDir(t, 'pact-guard-'), 'a (b) hom\u00e9');
   const dir = join(home, '.pact', 'guard');
   mkdirSync(dir, { recursive: true });
-  for (const name of core.GUARD_SCRIPTS) copyFileSync(join(REPO, 'claude', 'guard', `${name}.mjs`), join(dir, `${name}.mjs`));
+  for (const name of core.GUARD_SCRIPTS) copyFileSync(join(REPO, 'pact', 'guard', `${name}.mjs`), join(dir, `${name}.mjs`));
   writeFileSync(join(dir, 'rules.json'), core.guardTableText(rules));
   if (WIN) for (const format of core.GUARD_FORMATS) writeFileSync(join(dir, `${format}.cmd`), core.guardLauncherText(format));
   const cwd = join(home, 'work');
@@ -478,15 +478,15 @@ const seam = (t, files, harness) => {
   writeTree(root, files);
   return check([root, '--commands', 'none', '--tools', 'none', '--compact', 'off', '--harness', harness]).lines;
 };
-const GUARD_STAGE = Object.fromEntries(core.GUARD_SCRIPTS.map(n => [`claude/guard/${n}.mjs`, '// x\n']));
+const GUARD_STAGE = Object.fromEntries(core.GUARD_SCRIPTS.map(n => [`pact/guard/${n}.mjs`, '// x\n']));
 const guardFails = lines => lines.filter(l => /\bguard-(path|file-name|not-in-pact)\b/.test(l)).map(l => /guard-(path|file-name|not-in-pact)/.exec(l)[0]);
 
 test('bad case: seam A refuses a guard file it does not list, one in a subfolder, and a missing one while a harness takes the guard', t => {
   assert.deepEqual(guardFails(seam(t, GUARD_STAGE, 'codex:guard')), []);
-  assert.deepEqual(guardFails(seam(t, { ...GUARD_STAGE, 'claude/guard/other.mjs': 'x\n' }, 'none')), ['guard-file-name']);
-  assert.deepEqual(guardFails(seam(t, { ...GUARD_STAGE, 'claude/guard/rules.json': '{}\n' }, 'none')), ['guard-file-name']);
-  assert.deepEqual(guardFails(seam(t, { ...GUARD_STAGE, 'claude/guard/sub/guard.mjs': 'x\n' }, 'none')), ['guard-path']);
-  const { 'claude/guard/codex.mjs': _, ...short } = GUARD_STAGE;
+  assert.deepEqual(guardFails(seam(t, { ...GUARD_STAGE, 'pact/guard/other.mjs': 'x\n' }, 'none')), ['guard-file-name']);
+  assert.deepEqual(guardFails(seam(t, { ...GUARD_STAGE, 'pact/guard/rules.json': '{}\n' }, 'none')), ['guard-file-name']);
+  assert.deepEqual(guardFails(seam(t, { ...GUARD_STAGE, 'pact/guard/sub/guard.mjs': 'x\n' }, 'none')), ['guard-path']);
+  const { 'pact/guard/codex.mjs': _, ...short } = GUARD_STAGE;
   assert.deepEqual(guardFails(seam(t, short, 'codex:guard')), ['guard-not-in-pact']);
   assert.deepEqual(guardFails(seam(t, short, 'codex:none')), []);
 });

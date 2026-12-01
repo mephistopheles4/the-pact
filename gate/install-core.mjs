@@ -29,7 +29,7 @@ export const PACT_COMMANDS = Object.freeze([...DEFAULT_COMMANDS, 'make-it-so']);
 // agent-identity switch (a later ticket of #599) installs it.
 export const PACT_TOOLS = Object.freeze(['poster', 'cleaner', 'clef', 'coverage', 'gh-app']);
 const TOOLS_DEST = '.pact/tools/';
-// The pact's hook script (#482), the install's own copy of PACT_HOOKS in gate/seam-a-core.mjs: claude/hooks/<name>.mjs installs to HOOKS_DEST<name>.mjs only while the auto-compact window is on.
+// The pact's hook script (#482), the install's own copy of PACT_HOOKS in gate/seam-a-core.mjs: pact/hooks/<name>.mjs installs to HOOKS_DEST<name>.mjs only while the auto-compact window is on.
 export const PACT_HOOKS = Object.freeze(['compact-handoff']);
 const HOOKS_DEST = '.pact/hooks/';
 export const HOOK_SCRIPT_REL = `${HOOKS_DEST}compact-handoff.mjs`;
@@ -83,31 +83,31 @@ export const RETIRED_DENY = Object.freeze([
   'Bash(claude stop *)', 'Bash(claude kill *)', 'Bash(claude daemon stop *)', 'Bash(claude respawn *)',
   'PowerShell(claude stop *)', 'PowerShell(claude kill *)', 'PowerShell(claude daemon stop *)', 'PowerShell(claude respawn *)',
 ]);
-// The shared guard's files (spec 0007 S8): claude/guard/<name>.mjs installs to
+// The shared guard's files (spec 0007 S8): pact/guard/<name>.mjs installs to
 // GUARD_DEST<name>.mjs only while a harness with a guard hook is in and a rule
 // is on. rules.json is made by the install beside them, never in a commit.
 export const GUARD_FORMATS = Object.freeze(['codex', 'antigravity']);
 export const GUARD_SCRIPTS = Object.freeze(['guard', 'claude', ...GUARD_FORMATS]);
 const GUARD_DEST = '.pact/guard/';
-export const GUARD_TABLE_REL = 'claude/guard/rules.json';
+export const GUARD_TABLE_REL = 'pact/guard/rules.json';
 export const GUARD_TABLE_DEST = `${GUARD_DEST}rules.json`;
 export const guardScriptRel = format => `${GUARD_DEST}${format}.mjs`;
 // The builder kit (#203 S6; #262), the install's own copy of seam A's list in
 // gate/shared.mjs: installed under pact/builder/ in the repo's own layout
 // whenever /scriptorium installs. Its gate files are the only gate files that
 // ever install. The agents and the presets go by pattern.
-export const BUILDER_KIT = Object.freeze(['builder/build.mjs', 'builder/default-config.mjs', 'builder/parts.mjs', 'builder/scriptorium.html', 'claude/rules.source.md', 'docs/brand/scriptorium/scriptorium-mark.svg', 'examples/pact-config/builder.json', 'gate/harness-render.mjs', 'gate/harnesses.mjs', 'gate/install-core.mjs', 'gate/render-core.mjs', 'gate/render.mjs', 'gate/shared.mjs', 'harnesses/known.json']);
-export const BUILDER_KIT_PATTERNS = Object.freeze([/^claude\/agents\/[^/]+\.md$/, /^claude\/commands\/[^/]+\.md$/, /^claude\/review\.md$/, /^claude\/settings\.overlay\.json$/, /^builder\/presets\/[^/]+\.json$/, /^builder\/default-config\/config\.json$/, /^builder\/default-config\/blocks\/[^/]+\.md$/]);
+export const BUILDER_KIT = Object.freeze(['builder/build.mjs', 'builder/default-config.mjs', 'builder/parts.mjs', 'builder/scriptorium.html', 'pact/rules.source.md', 'docs/brand/scriptorium/scriptorium-mark.svg', 'examples/pact-config/builder.json', 'gate/harness-render.mjs', 'gate/harnesses.mjs', 'gate/install-core.mjs', 'gate/render-core.mjs', 'gate/render.mjs', 'gate/shared.mjs', 'harnesses/known.json']);
+export const BUILDER_KIT_PATTERNS = Object.freeze([/^pact\/agents\/[^/]+\.md$/, /^pact\/commands\/[^/]+\.md$/, /^pact\/review\.md$/, /^pact\/settings\.overlay\.json$/, /^builder\/presets\/[^/]+\.json$/, /^builder\/default-config\/config\.json$/, /^builder\/default-config\/blocks\/[^/]+\.md$/]);
 export const inKit = rel => BUILDER_KIT.includes(rel) || BUILDER_KIT_PATTERNS.some(re => re.test(rel));
 const KIT_DEST = '.pact/builder/';
 // The unrendered rules file, which the install copies into the stage for the kit; never in a commit.
-export const KIT_RULES_REL = 'claude/rules.source.md';
-// The kit's files outside claude/, gate/ and builder/, staged by exact path.
+export const KIT_RULES_REL = 'pact/rules.source.md';
+// The kit's files outside pact/, gate/ and builder/, staged by exact path.
 export const KIT_EXTRA = Object.freeze(['docs/brand/scriptorium/scriptorium-mark.svg', 'examples/pact-config/builder.json']);
 // The command that brings the kit. It installs whenever its file is in the commit (#262: the builder is part of the pact).
 export const KIT_COMMAND = 'scriptorium';
 export const INSTALL_FILES = Object.freeze(['gate/install.mjs', 'gate/install-run.mjs', 'gate/install-core.mjs', 'gate/install-io.mjs']);
-export const RULES_REL = 'claude/CLAUDE.md';
+export const RULES_REL = 'pact/rules.md';
 // Where the install writes each harness's render in the stage (spec 0007 S7); isStaged takes no commit's file there.
 export const RENDERED_REL = 'rendered/';
 // Each agent format's names for the pact's tools (spec 0007 S7); a tool with no name here is dropped from the agent.
@@ -116,12 +116,12 @@ export const RENDERED_REL = 'rendered/';
 export const TOOL_TABLES = Object.freeze({
   'antigravity-md': Object.freeze({ Read: 'view_file', Glob: 'find_by_name', Grep: 'grep_search', Bash: 'run_command', WebFetch: 'read_url_content', WebSearch: 'search_web' }),
 });
-export const OVERLAY_REL = 'claude/settings.overlay.json';
+export const OVERLAY_REL = 'pact/settings.overlay.json';
 // The review procedure file (#261): staged here, installed to one fixed live path.
-export const REVIEW_REL = 'claude/review.md';
+export const REVIEW_REL = 'pact/review.md';
 export const REVIEW_DEST = '.pact/review.md';
 // The diagram format file review.md points to: staged and installed beside it.
-export const REVIEW_DIAGRAMS_REL = 'claude/review-diagrams.md';
+export const REVIEW_DIAGRAMS_REL = 'pact/review-diagrams.md';
 export const REVIEW_DIAGRAMS_DEST = '.pact/review-diagrams.md';
 /** The folder every harness's skills are linked from (spec 0007 S7). */
 export const SKILLS_DEST = '.pact/skills/';
@@ -338,8 +338,8 @@ export function applyLine(paths, commit, renderedHash, platform, from = null) {
 
 // ------------------------------------------------------------ the commit's tree
 
-/** True for a path the install stages: claude/ (the pact's tools in claude/tools/ among it, #280), familiars/ and gate/ but its tests, and AGENTS.md. */
-export const isStaged = rel => rel === 'AGENTS.md' || KIT_EXTRA.includes(rel) || (/^(builder|claude|familiars|gate|harnesses)\//.test(rel) && !rel.startsWith('gate/tests/'));
+/** True for a path the install stages: pact/ (the pact's tools in pact/tools/ among it, #280), familiars/ and gate/ but its tests, and AGENTS.md. */
+export const isStaged = rel => rel === 'AGENTS.md' || KIT_EXTRA.includes(rel) || (/^(builder|pact|familiars|gate|harnesses)\//.test(rel) && !rel.startsWith('gate/tests/'));
 
 /**
  * The commit's tree from `ls-tree -r -z` bytes (S6, G7), checked again from
@@ -777,7 +777,7 @@ const strictUtf8 = b => new TextDecoder('utf-8', { fatal: true, ignoreBOM: true 
  * it; an egress lens must be security-set.
  */
 export function checkAgentFile(name, set, committed, rendered, renderedHash) {
-  const rel = `claude/agents/${name}.md`;
+  const rel = `pact/agents/${name}.md`;
   if (committed === null) refuse('agent-not-committed', `the configuration sets ${name}, but the commit holds no ${rel}.`);
   if (rendered.length > RULES_CAP) refuse('agent-too-big', 'the rendered agent file is larger than 1 MiB.');
   if (renderedHash !== set.sha256) refuse('agent-hash', "the rendered agent file's hash does not match the one the renderer reported.");
@@ -1037,7 +1037,7 @@ export function harnessArg(harnesses, opts = false) {
  * harness's own file. A pact command installs only when `commands` names it, a
  * pact tool only when `tools` names it, and a gate file only as a BUILDER_KIT
  * entry under .pact/builder/. A harness with a render in the stage takes its
- * parts from there alone; any other takes them from claude/. A rendered skill
+ * parts from there alone; any other takes them from pact/. A rendered skill
  * installs into the neutral home with its command. With no harness in, nothing
  * installs. A staged file of no known kind pairs with null, which no INSTALL
  * line can match.
@@ -1080,29 +1080,29 @@ export function expectedCopySet(stagedRels, commands = [], tools = [], compact =
       continue;
     }
     let m;
-    if ((m = /^claude\/commands\/(.*)$/.exec(rel))) {
+    if ((m = /^pact\/commands\/(.*)$/.exec(rel))) {
       const name = /^([^/]+)\.md$/.exec(m[1])?.[1];
       if (commands.includes(name)) each(rel, 'commands', `commands/pact/${name}.md`);
       else if (!PACT_COMMANDS.includes(name)) out.push([rel, null]);
-    } else if ((m = /^claude\/tools\/(.*)$/.exec(rel))) {
-      // A pact tool (#280): claude/tools/<name>.mjs to .pact/tools/<name>.mjs.
+    } else if ((m = /^pact\/tools\/(.*)$/.exec(rel))) {
+      // A pact tool (#280): pact/tools/<name>.mjs to .pact/tools/<name>.mjs.
       const name = /^([^/]+)\.mjs$/.exec(m[1])?.[1];
       if (tools.includes(name)) pact(rel, `${TOOLS_DEST}${name}.mjs`);
       else if (!PACT_TOOLS.includes(name)) out.push([rel, null]);
-    } else if ((m = /^claude\/hooks\/(.*)$/.exec(rel))) {
-      // The pact's hook (#482): claude/hooks/<name>.mjs to .pact/hooks/<name>.mjs, only while the window is on.
+    } else if ((m = /^pact\/hooks\/(.*)$/.exec(rel))) {
+      // The pact's hook (#482): pact/hooks/<name>.mjs to .pact/hooks/<name>.mjs, only while the window is on.
       const name = /^([^/]+)\.mjs$/.exec(m[1])?.[1];
       if (compact && PACT_HOOKS.includes(name)) pact(rel, `${HOOKS_DEST}${name}.mjs`);
       else if (!PACT_HOOKS.includes(name)) out.push([rel, null]);
-    } else if ((m = /^claude\/guard\/(.*)$/.exec(rel))) {
-      // The shared guard (spec 0007 S8): claude/guard/<name>.mjs to .pact/guard/<name>.mjs, only while a guard hook installs.
+    } else if ((m = /^pact\/guard\/(.*)$/.exec(rel))) {
+      // The shared guard (spec 0007 S8): pact/guard/<name>.mjs to .pact/guard/<name>.mjs, only while a guard hook installs.
       const name = /^([^/]+)\.mjs$/.exec(m[1])?.[1];
       if (guarded && GUARD_SCRIPTS.includes(name)) pact(rel, `${GUARD_DEST}${name}.mjs`);
       else if (!GUARD_SCRIPTS.includes(name)) out.push([rel, null]);
     } else if (rel === REVIEW_REL) pact(rel, REVIEW_DEST);
     else if (rel === REVIEW_DIAGRAMS_REL) pact(rel, REVIEW_DIAGRAMS_DEST);
     else if (rel === RULES_REL) each(rel, 'rules', 'rules');
-    else if ((m = /^claude\/agents\/([^/]+\.md)$/.exec(rel))) each(rel, 'agents', `agents/${m[1]}`);
+    else if ((m = /^pact\/agents\/([^/]+\.md)$/.exec(rel))) each(rel, 'agents', `agents/${m[1]}`);
     else out.push([rel, null]);
   }
   return out;
@@ -1161,7 +1161,7 @@ export function checkKit(on, stagedRels) {
  */
 export function commandsOn(listed, stagedRels, off = []) {
   const staged = new Set(stagedRels);
-  return PACT_COMMANDS.filter(c => listed.includes(c) || (staged.has(`claude/commands/${c}.md`) && (c === KIT_COMMAND || (DEFAULT_COMMANDS.includes(c) && !off.includes(c)))));
+  return PACT_COMMANDS.filter(c => listed.includes(c) || (staged.has(`pact/commands/${c}.md`) && (c === KIT_COMMAND || (DEFAULT_COMMANDS.includes(c) && !off.includes(c)))));
 }
 
 /**
@@ -1251,7 +1251,7 @@ export function commandsBlock(on, stagedRels, listed = [], off = []) {
   const staged = new Set(stagedRels);
   const out = ['Commands:'];
   for (const name of PACT_COMMANDS) {
-    const here = staged.has(`claude/commands/${name}.md`);
+    const here = staged.has(`pact/commands/${name}.md`);
     const always = name === KIT_COMMAND && here;
     const isDefault = DEFAULT_COMMANDS.includes(name);
     const status = always
@@ -1263,8 +1263,8 @@ export function commandsBlock(on, stagedRels, listed = [], off = []) {
           : 'off (opt-in)';
     out.push(`  /pact:${name}: ${status}${here ? '' : ' (not in this commit)'}`);
   }
-  const defExample = DEFAULT_COMMANDS.find(name => name !== KIT_COMMAND && staged.has(`claude/commands/${name}.md`));
-  const optExample = PACT_COMMANDS.find(name => !DEFAULT_COMMANDS.includes(name) && staged.has(`claude/commands/${name}.md`));
+  const defExample = DEFAULT_COMMANDS.find(name => name !== KIT_COMMAND && staged.has(`pact/commands/${name}.md`));
+  const optExample = PACT_COMMANDS.find(name => !DEFAULT_COMMANDS.includes(name) && staged.has(`pact/commands/${name}.md`));
   if (defExample && optExample) out.push(`  Default commands install automatically unless listed in ${CONFIG_REL} under "commandsOff" (for example: "commandsOff": ["${defExample}"]). To turn on opt-in commands, list them under "commands" (for example: "commands": ["${optExample}"]).`);
   else if (defExample) out.push(`  Default commands install automatically unless listed in ${CONFIG_REL} under "commandsOff" (for example: "commandsOff": ["${defExample}"]).`);
   else if (optExample) out.push(`  To turn an opt-in command on, list its name in ${CONFIG_REL}, for example: "commands": ["${optExample}"].`);
@@ -1273,7 +1273,7 @@ export function commandsBlock(on, stagedRels, listed = [], off = []) {
     if (DEFAULT_COMMANDS.includes(name)) continue;
     out.push(`  WARN: the user configuration turns on the pact command /pact:${name}; it installs as commands/pact/${name}.md in each harness's commands folder, or as skill pact-${name} in ~/.pact/skills.`);
   }
-  if (listed.includes(KIT_COMMAND) && staged.has(`claude/commands/${KIT_COMMAND}.md`)) out.push(`  NOTE: ${CONFIG_REL} lists ${KIT_COMMAND}, which now always installs; take it out of the list, since an older pact refuses it.`);
+  if (listed.includes(KIT_COMMAND) && staged.has(`pact/commands/${KIT_COMMAND}.md`)) out.push(`  NOTE: ${CONFIG_REL} lists ${KIT_COMMAND}, which now always installs; take it out of the list, since an older pact refuses it.`);
   return out;
 }
 
@@ -1295,8 +1295,8 @@ export function toolsBlock(on, stagedRels, model = null) {
   const out = ['Tools:'];
   // #599: gh-app is not listed here; only the agent-identity switch installs it, never this list.
   const listable = PACT_TOOLS.filter(n => n !== 'gh-app');
-  for (const name of listable) out.push(`  ${name}: ${on.includes(name) ? 'on' : 'off'}${staged.has(`claude/tools/${name}.mjs`) ? '' : ' (not in this commit)'}`);
-  const example = listable.find(name => staged.has(`claude/tools/${name}.mjs`));
+  for (const name of listable) out.push(`  ${name}: ${on.includes(name) ? 'on' : 'off'}${staged.has(`pact/tools/${name}.mjs`) ? '' : ' (not in this commit)'}`);
+  const example = listable.find(name => staged.has(`pact/tools/${name}.mjs`));
   out.push(example ? `  To turn one on, list its name in ${CONFIG_REL}, for example: "tools": ["${example}"]` : '  No pact tool that can be turned on is in this commit.');
   // #603: gh-app is not listable; its line shows only while the switch has it on.
   if (on.includes('gh-app')) out.push('  gh-app: on (the agent-identity switch)');
@@ -1314,7 +1314,7 @@ export function toolsBlock(on, stagedRels, model = null) {
 /** Seam A's one SETTINGS line, bound to the staged overlay's bytes (S6, S-3). Returns the overlay as a settings map. */
 export function checkOverlay(lines, overlayHash, stagedHash, overlayText) {
   const settings = lines.filter(l => l.startsWith('SETTINGS '));
-  const m = settings.length === 1 ? /^SETTINGS ([0-9a-f]{64}) claude\/settings\.overlay\.json$/.exec(settings[0]) : null;
+  const m = settings.length === 1 ? /^SETTINGS ([0-9a-f]{64}) pact\/settings\.overlay\.json$/.exec(settings[0]) : null;
   if (!m) refuse('overlay-line', 'the check did not report exactly one settings overlay hash.');
   if (stagedHash === undefined) refuse('overlay-missing', 'the commit holds no settings overlay.');
   if (overlayHash !== m[1] || overlayHash !== stagedHash) refuse('overlay-hash', "the settings overlay's hash does not match the one the check passed.");
@@ -1733,7 +1733,7 @@ export function checkGuardHome({ platform, windowsHome }) {
 /** The Windows launcher beside a wrapper. */
 export const guardLauncherDest = format => `${GUARD_DEST}${format}.cmd`;
 /** Where the install makes a launcher in its stage, as it makes rules.json: no commit holds one. */
-export const guardLauncherRel = format => `claude/guard/${format}.cmd`;
+export const guardLauncherRel = format => `pact/guard/${format}.cmd`;
 
 // What a launcher answers when its wrapper did not end as it should, in each harness's shape.
 const LAUNCH_FAILED = "The pact's guard failed (launch); run the pact's dry run.";
@@ -2146,7 +2146,7 @@ function iniValue(v, force = false) {
 
 /**
  * The text the claude app's gitconfig must hold: the install's own copy of
- * gitconfigText in claude/tools/gh-app.mjs, which a test holds equal. `userHome`
+ * gitconfigText in pact/tools/gh-app.mjs, which a test holds equal. `userHome`
  * is the home folder; `xdg` is whether the XDG config exists.
  */
 export function identityGitconfigText({ userHome, nodePath, app, xdg }) {
@@ -2502,6 +2502,18 @@ export function skillFolders(deleted, targets) {
     }
   }
   return [...out].sort((a, b) => b.split('/').length - a.split('/').length);
+}
+
+/** The kit folders a deleted builder-kit file may leave empty, deepest first. */
+export function kitFolders(deleted) {
+  const out = new Set();
+  for (const rel of deleted) {
+    if (typeof rel !== 'string' || !isCanonical(rel)) continue;
+    const parts = rel.split('/');
+    if (parts.length < 4 || parts[0].toLowerCase() !== '.pact' || parts[1].toLowerCase() !== 'builder') continue;
+    for (let n = parts.length - 1; n >= 3; n--) out.add(parts.slice(0, n).join('/'));
+  }
+  return [...out].sort((a, b) => b.split('/').length - a.split('/').length || (a < b ? -1 : a > b ? 1 : 0));
 }
 
 /** The dry run's lines for one harness's links. */

@@ -89,8 +89,8 @@ function writeRenders({ stage, staged, taken }) {
   if (!taken.length) return { warnings: [], rules: [] };
   const { files, warnings } = renderHarnesses({
     rules: readFileSync(live(stage, core.RULES_REL), 'utf8'),
-    agents: stagedTexts(stage, staged, 'claude/agents/', '.md'),
-    commands: stagedTexts(stage, staged, 'claude/commands/', '.md'),
+    agents: stagedTexts(stage, staged, 'pact/agents/', '.md'),
+    commands: stagedTexts(stage, staged, 'pact/commands/', '.md'),
     harnesses: taken,
   });
   for (const [rel, text] of files) {
@@ -218,7 +218,7 @@ async function main() {
   const diffFile = join(renderOut, 'config.diff');
   core.checkRenderedHashes({ rules: rulesHash, diff: io.fileSha256(diffFile) }, parsed);
   for (const [name, set] of parsed.agentSets) {
-    const rel = `claude/agents/${name}.md`;
+    const rel = `pact/agents/${name}.md`;
     const out = join(renderOut, `agent-${name}.md`);
     const bytes = readFileSync(out);
     core.checkAgentFile(name, set, staged.has(rel) ? readFileSync(live(stage, rel)) : null, bytes, io.sha256(bytes));
@@ -650,6 +650,7 @@ async function main() {
     say(`deleted ${rel}`);
   }
   for (const rel of core.skillFolders(p.delete, targets)) io.removeIfEmpty(live(home, rel));
+  for (const rel of core.kitFolders(p.delete)) io.removeIfEmpty(live(home, rel));
   const put = (rel, source, sha256, harnessId) => {
     io.writeReplacing(live(home, rel), readFileSync(live(stage, source)));
     files.set(rel, { harness: harnessId, sha256 });

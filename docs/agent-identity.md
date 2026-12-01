@@ -35,7 +35,7 @@ writes per provider (`claude`, `codex` or `antigravity`). The install checks
 `claude`'s pin and gitconfig before writing; Codex and Antigravity skip
 install-time pin checks and enforce at hook runtime whenever that provider is
 pinned. The helper isn't installed until the switch is on, so run setup from the
-clone (`node claude/tools/gh-app.mjs setup --provider <provider> --app-id <n> --key <downloaded .pem>`),
+clone (`node pact/tools/gh-app.mjs setup --provider <provider> --app-id <n> --key <downloaded .pem>`),
 under the Node the install will run under (an absolute path to a program called
 `node`, not a shim; run `node ~/.pact/tools/gh-app.mjs refresh --provider <provider>`
 after moving or upgrading Node). Without `claude`'s pin and gitconfig, an
@@ -218,7 +218,7 @@ A missing or changed gitconfig doesn't block this.
 1. For Claude Code, turn `agent-identity` off and apply first: `forget` refuses
    while `settings.json` `env` points at `gh-app-claude.gitconfig`.
 2. Delete the app's key in the app's settings on GitHub.
-3. From the clone, run `node claude/tools/gh-app.mjs forget --provider <provider>`
+3. From the clone, run `node pact/tools/gh-app.mjs forget --provider <provider>`
    (for `claude`, `codex` or `antigravity`). It revokes the cached tokens and
    deletes the credentials, the pin entry and the gitconfig.
 4. Uninstall the app, which revokes every live token.

@@ -35,7 +35,7 @@ Read this before you pick a tier beyond what `AGENTS.md` gives, wait on CI, or w
       read agents: those that import `payload.mjs` or read them themselves.
       Of the install files, that's the smoke set and thirteen others, 14 of 19.
     - **Some changes still cost about a full suite.** The pact's rules file,
-      `claude/CLAUDE.md`, is read by nearly every test. A fixture edit, or a
+      `pact/rules.md`, is read by nearly every test. A fixture edit, or a
       deleted or renamed test file, is named by the copy list's entry for the
       tests folder, so every install test runs. So is an edit to
       `gate/tests/run.mjs`, which a comment in the copy list names. For such

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
-import { main } from '../../claude/tools/gh-app.mjs';
+import { main } from '../../pact/tools/gh-app.mjs';
 import { BOT, IDS, NODE, OWNER, leakSurface, printed, world } from './gh-app-world.mjs';
 
 // The exact helper line the gitconfig writes; the world's home is filled in by gitWith.

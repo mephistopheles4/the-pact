@@ -15,7 +15,7 @@ import { stage } from './payload.mjs';
 import { REPO, assertFails, assertPasses, moduleResult } from './text.mjs';
 import { tempDir } from './tree.mjs';
 
-const TOOL = 'claude/tools/poster.mjs';
+const TOOL = 'pact/tools/poster.mjs';
 const GOOD = "console.log('a tool');\n";
 
 // ------------------------------------------------------------ the tools list (C3)
@@ -37,10 +37,10 @@ test('the pact tool list is one list: the install keeps the same names in the sa
     return moduleResult(r.code, r.stdout, r.stderr);
   };
   const rows = [
-    { id: 'subfolder', plant: t => ({ ...t, 'claude/tools/more/poster.mjs': GOOD }), fails: ['tool-path'], why: 'a tool is exactly claude/tools/<name>.mjs' },
-    { id: 'unlisted-name', plant: t => ({ ...t, 'claude/tools/sender.mjs': GOOD }), fails: ['tool-file-name'], why: 'a second tool needs a gate change' },
-    { id: 'not-a-module', plant: t => ({ ...t, 'claude/tools/poster.md': GOOD }), fails: ['tool-file-name'], why: 'only a .mjs file is a tool' },
-    { id: 'name-in-capitals', plant: () => ({ 'claude/tools/Poster.mjs': GOOD }), fails: ['tool-file-name', 'tools-not-in-pact'], why: 'names are matched exactly, so poster is not in the stage' },
+    { id: 'subfolder', plant: t => ({ ...t, 'pact/tools/more/poster.mjs': GOOD }), fails: ['tool-path'], why: 'a tool is exactly pact/tools/<name>.mjs' },
+    { id: 'unlisted-name', plant: t => ({ ...t, 'pact/tools/sender.mjs': GOOD }), fails: ['tool-file-name'], why: 'a second tool needs a gate change' },
+    { id: 'not-a-module', plant: t => ({ ...t, 'pact/tools/poster.md': GOOD }), fails: ['tool-file-name'], why: 'only a .mjs file is a tool' },
+    { id: 'name-in-capitals', plant: () => ({ 'pact/tools/Poster.mjs': GOOD }), fails: ['tool-file-name', 'tools-not-in-pact'], why: 'names are matched exactly, so poster is not in the stage' },
     { id: 'hidden-character', plant: t => ({ ...t, [TOOL]: "console.log('a\u200btool');\n" }), fails: ['invisible'], why: 'the text scanner reads a tool file' },
   ];
   test('tool file: base passes', async t => assertPasses(await run(base(), t)));
@@ -53,7 +53,7 @@ test('seam A lists a tool for install only when --tools names it, at .pact/tools
   const root = stage(t, { [TOOL]: GOOD });
   const on = runSeamA(root, undefined, { tools: 'poster' });
   assert.equal(on.code, 0, on.out);
-  assert.match(on.stdout, /^INSTALL [0-9a-f]{64} claude\/tools\/poster\.mjs \.pact\/tools\/poster\.mjs$/m, on.out);
+  assert.match(on.stdout, /^INSTALL [0-9a-f]{64} pact\/tools\/poster\.mjs \.pact\/tools\/poster\.mjs$/m, on.out);
   const off = runSeamA(root, undefined, { tools: 'none' });
   assert.equal(off.code, 0, off.out);
   assert.doesNotMatch(off.stdout, /tools\//, off.out);
@@ -63,7 +63,7 @@ test('seam A lists a tool for install only when --tools names it, at .pact/tools
 test('seam A scans a tool file that is off', t => {
   const r = runSeamA(stage(t, { [TOOL]: "console.log('a\u200btool');\n" }), undefined, { tools: 'none' });
   assert.equal(r.code, 1, r.out);
-  assert.match(r.stdout, /^FAIL invisible: claude\/tools\/poster\.mjs line 1: /m, r.out);
+  assert.match(r.stdout, /^FAIL invisible: pact\/tools\/poster\.mjs line 1: /m, r.out);
 });
 
 // ------------------------------------------------------------ seam A: --tools (C3)
@@ -90,7 +90,7 @@ const HARNESS = ['--harness', 'claude:rules+agents+commands'];
     { id: 'none-and-a-name', plant: t => ({ ...t, argv: args('--tools', 'none,poster') }), fails: ['tools-name'], why: 'none stands alone' },
     { id: 'empty-value', plant: t => ({ ...t, argv: args('--tools', '') }), fails: ['tools-name'], why: 'an empty list is written none' },
     { id: 'repeat', plant: t => ({ ...t, argv: args('--tools', 'poster,poster') }), fails: ['tools-repeat'], why: 'one name twice' },
-    { id: 'not-in-this-pact', plant: t => ({ argv: t.argv }), fails: ['tools-not-in-pact'], says: /--tools names poster, but the stage holds no claude\/tools\/poster\.mjs: it is not in this pact/, why: 'a listed name whose file is not in the stage' },
+    { id: 'not-in-this-pact', plant: t => ({ argv: t.argv }), fails: ['tools-not-in-pact'], says: /--tools names poster, but the stage holds no pact\/tools\/poster\.mjs: it is not in this pact/, why: 'a listed name whose file is not in the stage' },
     { id: 'both-missing', plant: t => ({ ...t, argv: '[]' }), fails: ['commands-arg', 'tools-arg'], why: 'each list is required on its own' },
   ];
   test('seam a tools argument: base passes', async t => assertPasses(await run(base(), t)));
@@ -100,32 +100,32 @@ const HARNESS = ['--harness', 'claude:rules+agents+commands'];
 
 // #599 T1 (r2 X-N1): seam A takes the helper's file and lists it for install only when --tools names it.
 test('seam A passes over the helper file: scanned and kept off, or listed when --tools names it', t => {
-  const file = 'claude/tools/gh-app.mjs';
+  const file = 'pact/tools/gh-app.mjs';
   const root = stage(t, { [file]: GOOD });
   const off = runSeamA(root, undefined, { tools: 'none' });
   assert.equal(off.code, 0, off.out);
   assert.doesNotMatch(off.stdout, /tools\//, off.out);
   const on = runSeamA(root, undefined, { tools: 'gh-app' });
   assert.equal(on.code, 0, on.out);
-  assert.match(on.stdout, /^INSTALL [0-9a-f]{64} claude\/tools\/gh-app\.mjs \.pact\/tools\/gh-app\.mjs$/m, on.out);
+  assert.match(on.stdout, /^INSTALL [0-9a-f]{64} pact\/tools\/gh-app\.mjs \.pact\/tools\/gh-app\.mjs$/m, on.out);
   const bad = runSeamA(stage(t, { [file]: "console.log('a​tool');\n" }), undefined, { tools: 'none' });
   assert.equal(bad.code, 1, bad.out);
-  assert.match(bad.stdout, /^FAIL invisible: claude\/tools\/gh-app\.mjs line 1: /m, bad.out);
+  assert.match(bad.stdout, /^FAIL invisible: pact\/tools\/gh-app\.mjs line 1: /m, bad.out);
 });
 
 // PACT-61 C2: seam A takes clef's file and lists it for install only when --tools names it.
 test('seam A passes over the clef file: scanned and kept off, or listed when --tools names it', t => {
-  const file = 'claude/tools/clef.mjs';
+  const file = 'pact/tools/clef.mjs';
   const root = stage(t, { [file]: GOOD });
   const off = runSeamA(root, undefined, { tools: 'none' });
   assert.equal(off.code, 0, off.out);
   assert.doesNotMatch(off.stdout, /tools\//, off.out);
   const on = runSeamA(root, undefined, { tools: 'clef' });
   assert.equal(on.code, 0, on.out);
-  assert.match(on.stdout, /^INSTALL [0-9a-f]{64} claude\/tools\/clef\.mjs \.pact\/tools\/clef\.mjs$/m, on.out);
+  assert.match(on.stdout, /^INSTALL [0-9a-f]{64} pact\/tools\/clef\.mjs \.pact\/tools\/clef\.mjs$/m, on.out);
   const bad = runSeamA(stage(t, { [file]: "console.log('a​tool');\n" }), undefined, { tools: 'none' });
   assert.equal(bad.code, 1, bad.out);
-  assert.match(bad.stdout, /^FAIL invisible: claude\/tools\/clef\.mjs line 1: /m, bad.out);
+  assert.match(bad.stdout, /^FAIL invisible: pact\/tools\/clef\.mjs line 1: /m, bad.out);
 });
 
 // #280 C3
@@ -136,7 +136,7 @@ test('seam A takes --tools before or after --commands', t => {
 
 // ------------------------------------------------------------ the renderer: the tools key (C1)
 
-const SOURCE = join(REPO, 'claude', 'CLAUDE.md');
+const SOURCE = join(REPO, 'pact', 'rules.md');
 /** The renderer's core on `source`, against a home folder holding `config` (none when null); `out` gets the output. */
 function renderWith(t, config, { source = SOURCE, out = tempDir(t, 'pact-render-out-') } = {}) {
   const h = tempDir(t, 'pact-render-home-');

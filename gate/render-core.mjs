@@ -130,7 +130,7 @@
 // file's own values are its default. A model is any one line with no space
 // (#262): one word, so it stays one frontmatter line and one AGENT field. Seam
 // A then reads the rewritten file, so a value YAML cannot read refuses there. Only when a setting is given, the renderer
-// reads that agent's file from the staged claude/agents/ folder beside the
+// reads that agent's file from the staged pact/agents/ folder beside the
 // source rules file, under the source's read rules. It refuses an agent that
 // carries a metadata (seal) key. It rewrites only the frontmatter's column-0
 // model and effort lines, to checked values; an unset field keeps the file's
@@ -379,7 +379,7 @@ const cell = v => v.replace(/\\/g, '\\\\').replace(/\|/g, '\\|');
 // At most one row per quality: the install reads the count as one digit.
 const QUALITIES_MAX = 9;
 // The home Cost limits part's fixed text (#287), which a project's Cost limits
-// render under word for word. A test holds it equal to claude/CLAUDE.md's.
+// render under word for word. A test holds it equal to pact/rules.md's.
 const COST_LIMITS_FIXED = `A cost names what is counted, its limit, and what happens at the limit. A
 quality's Enough names a level and the costs it answers to; those costs hold
 back that quality's lenses. A cost no Enough names limits the review itself,
@@ -580,7 +580,7 @@ function checkMarks(lines, report) {
   let failed = false;
   const fail = (i, reason) => {
     failed = true;
-    report.fail('placement', 'claude/CLAUDE.md', i + 1, reason);
+    report.fail('placement', 'pact/rules.md', i + 1, reason);
   };
   let open = null; // the open mark now open: { name, begin }
   lines.forEach((line, i) => {
@@ -1133,13 +1133,13 @@ function readCapped(path, cap, rule, shown, report) {
 }
 
 /**
- * One configured agent's file, read from the staged claude/agents/ folder
+ * One configured agent's file, read from the staged pact/agents/ folder
  * beside the source rules file and rewritten: { name, model, effort, buf },
  * or null after recording the refusal. Only the frontmatter's column-0 model
  * and effort lines change, to allow-list constants.
  */
 function renderAgent(source, a, report) {
-  const shown = `claude/agents/${a.name}.md`;
+  const shown = `pact/agents/${a.name}.md`;
   const fail = reason => {
     report.fail('agent-file', shown, null, reason);
     return null;
@@ -1250,7 +1250,7 @@ const toLines = texts => texts.map(s => Buffer.from(s, 'utf8'));
  */
 function swapsFor(lines, pairs, values, edits, digest, report, agents = [], tools = [], pactDefault = false) {
   const fail = (name, reason) => {
-    report.fail('render', 'claude/CLAUDE.md', null, `${name}: ${reason}`);
+    report.fail('render', 'pact/rules.md', null, `${name}: ${reason}`);
     return null;
   };
   const swaps = [];

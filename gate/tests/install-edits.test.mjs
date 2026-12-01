@@ -51,7 +51,7 @@ function digestOf({ config, blocks }) {
 /** The rules file the edit should install. */
 function expectedRules(repo, c) {
   const lines = b => b.toString('utf8').slice(0, -1).split('\n');
-  let s = readFileSync(join(repo, 'claude', 'CLAUDE.md'), 'utf8').replace('When it is above 75%,', 'When it is above 90%,');
+  let s = readFileSync(join(repo, 'pact', 'rules.md'), 'utf8').replace('When it is above 75%,', 'When it is above 90%,');
   s = editPart(s, 'moves', (now, indent) => [...now, ...lines(c.blocks['team/extra.md']).map(l => `${indent}${l}`)]);
   s = editPart(s, 'config-notice', () => [
     '',
@@ -185,7 +185,7 @@ test('-ReviewFolder on a configured dry run writes the rendered rules and the di
   const want = expectedRules(repo, c);
   assert.deepEqual(readdirSync(folder).sort(), ['config.diff', 'rendered-rules.txt']);
   assert.deepEqual(readFileSync(join(folder, 'rendered-rules.txt')), want);
-  const none = withoutOpenMarks(readFileSync(join(repo, 'claude', 'CLAUDE.md'), 'utf8'));
+  const none = withoutOpenMarks(readFileSync(join(repo, 'pact', 'rules.md'), 'utf8'));
   // The diff is the configuration's, from the pact's own text; the rules shown are Claude Code's render of that.
   assert.equal(forClaude(applyDiff(none, readFileSync(join(folder, 'config.diff'), 'utf8'))), want.toString('utf8'));
   assert.deepEqual(listTree(h), before, 'the dry run wrote under the home folder');
@@ -203,7 +203,7 @@ test('-ReviewFolder with no configuration writes the default\'s rules and the di
   const diff = readFileSync(join(folder, 'config.diff'), 'utf8');
   assert.ok(diff.length > 0, 'the default changes nothing');
   const rules = readFileSync(join(folder, 'rendered-rules.txt'), 'utf8');
-  assert.equal(forClaude(applyDiff(withoutOpenMarks(readFileSync(join(repo, 'claude', 'CLAUDE.md'), 'utf8')), diff)), rules);
+  assert.equal(forClaude(applyDiff(withoutOpenMarks(readFileSync(join(repo, 'pact', 'rules.md'), 'utf8')), diff)), rules);
   assert.match(rules, /rendered with the pact's default configuration/);
 });
 
@@ -275,7 +275,7 @@ test('the review output is written only after every check passes: a refused conf
 // #261 C5
 test('the review output is written only after every check passes: seam A refusing writes none', t => {
   // An agent whose name differs from its file: the render passes, and seam A refuses it.
-  const repo = makeRepo(t, root => writeFileSync(join(root, 'claude', 'agents', 'probe.md'), '---\nname: other\ndescription: A test agent.\ntools: [Read, Glob, Grep]\n---\n\nBody.\n'));
+  const repo = makeRepo(t, root => writeFileSync(join(root, 'pact', 'agents', 'probe.md'), '---\nname: other\ndescription: A test agent.\ntools: [Read, Glob, Grep]\n---\n\nBody.\n'));
   const h = home(t);
   configure(h, '{"schema": 1, "edits": [{"mark": "moves", "op": "replace", "file": "m2.md"}]}\n', { 'm2.md': '- **Grill the idea.**\n  I grill the idea.\n' });
   const folder = join(tempDir(t), 'review');
@@ -374,7 +374,7 @@ test('bad case: a stray full path after the named options refuses, and is never 
   const repo = sharedRepo();
   const h = home(t);
   const stray = join(tempDir(t), 'stray');
-  const rendered = Buffer.from(withoutOpenMarks(readFileSync(join(repo, 'claude', 'CLAUDE.md'), 'utf8')));
+  const rendered = Buffer.from(withoutOpenMarks(readFileSync(join(repo, 'pact', 'rules.md'), 'utf8')));
   // Bound by position, the word would land on the next parameter in the block.
   const r = install(repo, h, { extra: ['--rendered-hash', sha256(rendered), stray] });
   refused(r);
@@ -426,7 +426,7 @@ test('a home cost-limits edit shows the security-defaults line and installs boun
   const blocks = { 'team/cost.md': Buffer.from(COST_BLOCK) };
   configure(h, config, blocks);
   const digest = sha256(`user ${sha256(config)}\nblock team/cost.md ${sha256(blocks['team/cost.md'])}\n`).slice(0, 12);
-  let s = readFileSync(join(repo, 'claude', 'CLAUDE.md'), 'utf8').replace('When it is above 75%,', 'When it is above 90%,');
+  let s = readFileSync(join(repo, 'pact', 'rules.md'), 'utf8').replace('When it is above 75%,', 'When it is above 90%,');
   s = editPart(s, 'cost-limits', () => COST_BLOCK.slice(0, -1).split('\n'));
   s = editPart(s, 'config-notice', () => ['', `**Configuration in effect.** This file was rendered with the configuration \`${digest}\`.`, 'Values set: usage-pause 90. Parts edited: cost-limits (replace).']);
   const want = Buffer.from(forClaude(withoutOpenMarks(s)));

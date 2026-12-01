@@ -9,7 +9,7 @@
 const MAX_BYTES = 1024 * 1024;
 const CHARACTER_HITS_MAX = 20;
 
-// The pact's own commands (#203, PACT-141), each a file claude/commands/<name>.md
+// The pact's own commands (#203, PACT-141), each a file pact/commands/<name>.md
 // that installs under commands/pact/<name>.md (or skills/pact-<name>/).
 // DEFAULT_COMMANDS install on by default (disableable via commandsOff, except
 // scriptorium); make-it-so stays opt-in via commands. Seam A and the renderer
@@ -17,7 +17,7 @@ const CHARACTER_HITS_MAX = 20;
 // Adding a name is a change to gate code, so it needs a bad case (AGENTS.md).
 const DEFAULT_COMMANDS = Object.freeze(['help', 'scriptorium', 'scry', 'finis', 'decipher', 'trace', 'banish', 'chronicle']);
 const PACT_COMMANDS = Object.freeze([...DEFAULT_COMMANDS, 'make-it-so']);
-// The pact's own tools (#280), each a file claude/tools/<name>.mjs that
+// The pact's own tools (#280), each a file pact/tools/<name>.mjs that
 // installs to pact/tools/<name>.mjs only when the configuration's tools list
 // names it: off by default. Seam A and the renderer read this one list; the
 // install keeps its own copy (install-core.mjs), held to this one by a test.
@@ -39,8 +39,8 @@ const CLEANER_ASK = Object.freeze([...CLEANER_ASK_PATTERNS.map(p => `Bash(${p})`
 // A reads this copy; the install keeps its own (install-core.mjs), held to
 // this one by a test. The rules source is the staged, unrendered rules file,
 // copied by the install; the agents and the presets go by pattern.
-const BUILDER_KIT = Object.freeze(['builder/build.mjs', 'builder/default-config.mjs', 'builder/parts.mjs', 'builder/scriptorium.html', 'claude/rules.source.md', 'docs/brand/scriptorium/scriptorium-mark.svg', 'examples/pact-config/builder.json', 'gate/harness-render.mjs', 'gate/harnesses.mjs', 'gate/install-core.mjs', 'gate/render-core.mjs', 'gate/render.mjs', 'gate/shared.mjs', 'harnesses/known.json']);
-const BUILDER_KIT_PATTERNS = Object.freeze([/^claude\/agents\/[^/]+\.md$/, /^claude\/commands\/[^/]+\.md$/, /^claude\/review\.md$/, /^claude\/settings\.overlay\.json$/, /^builder\/presets\/[^/]+\.json$/, /^builder\/default-config\/config\.json$/, /^builder\/default-config\/blocks\/[^/]+\.md$/]);
+const BUILDER_KIT = Object.freeze(['builder/build.mjs', 'builder/default-config.mjs', 'builder/parts.mjs', 'builder/scriptorium.html', 'pact/rules.source.md', 'docs/brand/scriptorium/scriptorium-mark.svg', 'examples/pact-config/builder.json', 'gate/harness-render.mjs', 'gate/harnesses.mjs', 'gate/install-core.mjs', 'gate/render-core.mjs', 'gate/render.mjs', 'gate/shared.mjs', 'harnesses/known.json']);
+const BUILDER_KIT_PATTERNS = Object.freeze([/^pact\/agents\/[^/]+\.md$/, /^pact\/commands\/[^/]+\.md$/, /^pact\/review\.md$/, /^pact\/settings\.overlay\.json$/, /^builder\/presets\/[^/]+\.json$/, /^builder\/default-config\/config\.json$/, /^builder\/default-config\/blocks\/[^/]+\.md$/]);
 const inKit = rel => BUILDER_KIT.includes(rel) || BUILDER_KIT_PATTERNS.some(re => re.test(rel));
 // The fixed blocks: marked parts of the rules file that no configuration edit
 // can target, which the builder shows as locked clauses. Since #262 the gate

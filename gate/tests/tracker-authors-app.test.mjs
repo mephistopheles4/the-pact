@@ -9,7 +9,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { CLAIM_PERMISSIONS, PROVIDERS } from '../../claude/tools/gh-app.mjs';
+import { CLAIM_PERMISSIONS, PROVIDERS } from '../../pact/tools/gh-app.mjs';
 import { APP_PERMISSIONS, APP_PROVIDERS, SLUG, check, checkAtHome, ghEnv, makeRun, pinInputFrom, tableCheck } from '../tracker-authors-core.mjs';
 import { GATE, assertFails, assertPasses } from './text.mjs';
 import { tempDir } from './tree.mjs';

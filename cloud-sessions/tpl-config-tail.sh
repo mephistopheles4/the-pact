@@ -1,4 +1,4 @@
-# Portable settings, from the-pact claude/settings.overlay.json. Plugin keys are absent here and always kept from the file.
+# Portable settings, from the-pact pact/settings.overlay.json. Plugin keys are absent here and always kept from the file.
 SETTINGS_OVERLAY='__SETTINGS_OVERLAY__'
 # The auto-compact window the cloud copy sets (#482), from the generator's own copy of the default; the cloud has no Off.
 COMPACT_WINDOW='__COMPACT_WINDOW__'

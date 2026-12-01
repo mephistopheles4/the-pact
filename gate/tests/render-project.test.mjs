@@ -306,7 +306,7 @@ const cRow = (over, base = C_ROWS[0]) => cFile([{ ...base, ...over }]);
 
 /** The home part's fixed text, as the rules file states it between the Cost limits heading and its table. */
 function homeFixedText() {
-  const rules = readFileSync(new URL('../../claude/CLAUDE.md', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
+  const rules = readFileSync(new URL('../../pact/rules.md', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
   const from = rules.indexOf('## Cost limits\n\n') + '## Cost limits\n\n'.length;
   return rules.slice(from, rules.indexOf('\n\n<!-- pact:begin cost-limits', from));
 }

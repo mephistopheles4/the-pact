@@ -1,7 +1,7 @@
 // The review output module (#53, slice 4), driven through its command line as
 // the install script runs it. Judged on what it prints and what it leaves on
 // disk. The install script's own use of it is tested in install-edits.test.mjs.
-// The last test reads the review procedure's own text, claude/review.md.
+// The last test reads the review procedure's own text, pact/review.md.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -314,7 +314,7 @@ test('it never echoes the folder or home path', t => {
 // ------------------------------------------------------------ the procedure's text
 
 test("review.md's coverage hint item names the tool, the scratch folder and the cap, changes no disposition, and step 2 stays off the network", () => {
-  const text = readFileSync(join(REPO, 'claude', 'review.md'), 'utf8').replace(/\r\n/g, '\n');
+  const text = readFileSync(join(REPO, 'pact', 'review.md'), 'utf8').replace(/\r\n/g, '\n');
   const section = name => (text.split(`\n## ${name}\n`)[1] ?? '').split('\n## ')[0];
   const item = (/\n- \*\*The coverage hint\.\*\*[\s\S]*?(?=\n- |$)/.exec(section('Handling the reports'))?.[0] ?? '').replace(/\s+/g, ' ');
   for (const says of [

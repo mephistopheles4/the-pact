@@ -112,7 +112,7 @@ test('bad case: an unreadable configuration file refuses, and -Apply writes noth
 
 /** The rules file a configuration with usage-pause `value` should install, built here from the repo's source. */
 function expectedRules(repo, bytes, value) {
-  let s = readFileSync(join(repo, 'claude', 'CLAUDE.md'), 'utf8');
+  let s = readFileSync(join(repo, 'pact', 'rules.md'), 'utf8');
   const usage = "When it is above 75%, it's a";
   const swapped = s.replace(usage, `When it is above ${value}%, it's a`);
   assert.notEqual(swapped, s, 'the usage line was found and replaced');
@@ -189,7 +189,7 @@ test('with no configuration file the install renders the pact\'s default: the no
   const { repo, home: h, r } = sharedInstall();
   assert.equal(r.code, 0, r.out);
   const out = tempDir(t, 'pact-render-');
-  const want = runCore('render', [join(repo, 'claude', 'CLAUDE.md'), out, tempDir(t, 'pact-nohome-'), join(repo, 'builder', 'default-config')]);
+  const want = runCore('render', [join(repo, 'pact', 'rules.md'), out, tempDir(t, 'pact-nohome-'), join(repo, 'builder', 'default-config')]);
   assert.equal(want.failed, false, want.lines.join('\n'));
   const rendered = Buffer.from(forClaude(readFileSync(join(out, 'CLAUDE.md'), 'utf8')));
   assert.deepEqual(readFileSync(join(h, '.claude', 'CLAUDE.md')), rendered);
@@ -598,7 +598,7 @@ test('bad case: a misspelled hash option is not dropped: after a configured dry 
 test('bad case: a stray word after the named options refuses, and is not printed', t => {
   const repo = sharedRepo();
   const h = home(t);
-  const rendered = Buffer.from(withoutOpenMarks(readFileSync(join(repo, 'claude', 'CLAUDE.md'), 'utf8')));
+  const rendered = Buffer.from(withoutOpenMarks(readFileSync(join(repo, 'pact', 'rules.md'), 'utf8')));
   const r = install(repo, h, { apply: true, extra: ['--rendered-hash', sha256(rendered), 'CANARYstray'] });
   refused(r);
   assert.match(r.stdout, /^REFUSED: the command line holds 1 word the script does not read\./m, r.out);

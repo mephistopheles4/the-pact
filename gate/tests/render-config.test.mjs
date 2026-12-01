@@ -15,7 +15,7 @@ import { RENDER, REPO, SEAM_A, assertFails, assertPasses, lastLine, moduleResult
 import { read, tempDir, writeTree } from './tree.mjs';
 
 const WIN = process.platform === 'win32';
-const SOURCE = join(REPO, 'claude', 'CLAUDE.md');
+const SOURCE = join(REPO, 'pact', 'rules.md');
 const EXAMPLE = join(REPO, 'examples', 'pact-config', 'config.json');
 const USAGE_75 = "When it is above 75%, it's a";
 
@@ -171,7 +171,7 @@ test('a session value renders the session line after the weekly one, and the not
 test('a configured render of the real source passes seam A', t => {
   const root = stage(t, {});
   renderStage(root, homeWith(t, readFileSync(EXAMPLE)));
-  assert.ok(read(join(root, 'claude', 'CLAUDE.md')).includes('When it is above 90%'));
+  assert.ok(read(join(root, 'pact', 'rules.md')).includes('When it is above 90%'));
   const env = { ...process.env };
   delete env.NODE_OPTIONS;
   const r = spawnSync(process.execPath, [SEAM_A, root, '--commands', 'none', '--tools', 'none', '--compact', 'off', '--harness', 'claude:rules+agents+commands'], { encoding: 'utf8', env });
@@ -475,7 +475,7 @@ test('a configured render leaves its inputs unchanged, and writes only into its 
       .sort()
       .join('\n');
   const before = [snap(root), snap(h)];
-  const r = render(t, h, join(root, 'claude', 'CLAUDE.md'));
+  const r = render(t, h, join(root, 'pact', 'rules.md'));
   assert.equal(r.code, 0, r.out);
   assert.deepEqual([snap(root), snap(h)], before);
   assert.deepEqual(readdirSync(r.dir).sort(), ['CLAUDE.md', 'config.diff']);

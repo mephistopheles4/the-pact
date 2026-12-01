@@ -10,7 +10,7 @@ import { stage } from './payload.mjs';
 import { OPEN_MARKS, RENDER, REPO, SEAM_A, lastLine, withoutOpenMarks } from './text.mjs';
 import { read, tempDir } from './tree.mjs';
 
-const SOURCE = join(REPO, 'claude', 'CLAUDE.md');
+const SOURCE = join(REPO, 'pact', 'rules.md');
 const LINES = read(SOURCE).split('\n');
 
 /** Every mark line in the source: { line, kind, name, indent }. */

@@ -158,7 +158,7 @@ session running:
    list it marks a copy step 3 or 6 missed.
 8. After the apply, and any sessions that push with your own credentials, set
    `agent-identity` to `true` in `~/.pact/config.json`, run
-   `node claude/tools/gh-app.mjs refresh --provider claude` in your clone, once
+   `node pact/tools/gh-app.mjs refresh --provider claude` in your clone, once
    per provider, and apply again.
 
 Backups under `~/.claude/pact/backups/` stay where they are. Never sync, share
@@ -556,7 +556,7 @@ It installs these files in your home folder:
   (`builder/default-config/`, which the install renders from its stage, and
   its generator), copies of `review.md`, the pact commands and the settings
   overlay, for the page to show, and the rules as they stand before your
-  configuration, as `claude/rules.source.md`. It holds no file named
+  configuration, as `pact/rules.source.md`. It holds no file named
   `CLAUDE.md`. The kit's builder writes a page by default to
   `.pact/scriptorium.html`, never a link or folder; the install leaves that
   file alone. Given `--out`, it writes only to a new file outside any repo,
@@ -858,6 +858,14 @@ Seen on its command line, agy 1.2.14, on Windows
   install apply or mise trust: nothing enforces that.
 
 ## Roll back to an older version
+
+**To a `claude/` commit using `~/.pact`.** Rolling back to a commit before the
+payload moved from `claude/` to `pact/` runs that commit's installer against
+its `claude/` folder: `plan` deletes `.pact/builder/pact/*` and restores
+`.pact/builder/claude/*` with no drift errors. An older installer without
+kit-folder cleanup may leave harmless empty directories under
+`~/.pact/builder/pact/`; you can delete them manually or leave them until you
+re-upgrade to `pact/`.
 
 **To a commit that installs into `~/.claude`.** Such an installer knows
 nothing of `~/.pact`. In one sitting, with no other session running:

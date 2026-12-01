@@ -83,7 +83,7 @@ without copy must not. It prints case and field names, never a reply or a path.
 A case is a folder in `cases/`, named in lower-case letters, digits and
 hyphens (not `canary`, which the built-in canary uses), holding `prompt.md`,
 `graders/*.md` and, when its rule lives outside the rules file, a `with.txt`
-naming repo files, one path a line, such as `claude/review.md`:
+naming repo files, one path a line, such as `pact/review.md`:
 
 ```markdown
 ---

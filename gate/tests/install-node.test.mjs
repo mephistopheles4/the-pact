@@ -61,9 +61,9 @@ test('node: --apply installs the files byte for byte, writes the record and the 
   assert.deepEqual(Object.keys(record), ['commit', 'digest', 'harnesses', 'config', 'files', 'entries', 'gate']);
   assert.deepEqual(record.entries.filter(e => e.key === 'autoCompactWindow').map(e => e.value), [400000]);
   const agents = record.files.filter(f => f.path.startsWith('.claude/agents/'));
-  assert.equal(agents.length, readdirSync(join(repo, 'claude', 'agents')).length);
+  assert.equal(agents.length, readdirSync(join(repo, 'pact', 'agents')).length);
   for (const f of agents) {
-    assert.equal(readFileSync(join(h, ...f.path.split('/')), 'utf8'), forClaude(readFileSync(join(repo, 'claude', ...f.path.split('/').slice(1)), 'utf8')), f.path);
+    assert.equal(readFileSync(join(h, ...f.path.split('/')), 'utf8'), forClaude(readFileSync(join(repo, 'pact', ...f.path.split('/').slice(1)), 'utf8')), f.path);
   }
   assert.ok(record.gate.some(g => g.path === 'gate/install.mjs'));
   assert.ok(!record.gate.some(g => g.path.startsWith('gate/tests/')));
@@ -103,7 +103,7 @@ test('node: an installed file that is a hard link loses only its own name; the o
   writeFileSync(outside, before);
   rmSync(rules);
   linkSync(outside, rules);
-  writeFileSync(join(repo, 'claude', 'CLAUDE.md'), `${readFileSync(join(repo, 'claude', 'CLAUDE.md'), 'utf8')}A changed line.\n`);
+  writeFileSync(join(repo, 'pact', 'rules.md'), `${readFileSync(join(repo, 'pact', 'rules.md'), 'utf8')}A changed line.\n`);
   git(repo, 'commit', '-qam', 'change the rules');
   passed(applyBound(repo, h));
   assert.deepEqual(readFileSync(outside), before, 'the other file keeps its bytes');
@@ -111,7 +111,7 @@ test('node: an installed file that is a hard link loses only its own name; the o
   // #183 T4a: with no configuration of the person's own, the rules file holds the pact's default render.
   // ADR 0094: with no configuration, the rules file is the default's render, byte for byte.
   const out = tempDir(t, 'pact-render-');
-  assert.equal(runCore('render', [join(repo, 'claude', 'CLAUDE.md'), out, tempDir(t, 'pact-nohome-'), join(repo, 'builder', 'default-config')]).failed, false);
+  assert.equal(runCore('render', [join(repo, 'pact', 'rules.md'), out, tempDir(t, 'pact-nohome-'), join(repo, 'builder', 'default-config')]).failed, false);
   assert.equal(readFileSync(join(h, '.claude', 'CLAUDE.md'), 'utf8'), forClaude(readFileSync(join(out, 'CLAUDE.md'), 'utf8')), 'the rules file holds the default render');
 });
 

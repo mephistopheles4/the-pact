@@ -14,9 +14,9 @@
 // That object has two sources, and they never mix:
 //
 //   - The pact itself, always from this clone: its parts and locked clauses
-//     (claude/CLAUDE.md), the renderer's lists (gate/render-core.mjs) and the
+//     (pact/rules.md), the renderer's lists (gate/render-core.mjs) and the
 //     fixed blocks (gate/shared.mjs), both read as text, never run as
-//     modules, and the pact's agents (claude/agents/). A builder file cannot
+//     modules, and the pact's agents (pact/agents/). A builder file cannot
 //     change any of it.
 //   - A builder file (schema below): the person's own parts, models, skills,
 //     commands and agents. The /scriptorium command writes one from
@@ -65,10 +65,10 @@ export const PAGE_REL = 'builder/scriptorium.html';
 export const EXAMPLE_BUILDER_REL = 'examples/pact-config/builder.json';
 // The presets the pact ships (#262 addendum 4): builder files, each checked as any is.
 export const PRESETS_REL = 'builder/presets';
-// The rules source: claude/CLAUDE.md in a clone, claude/rules.source.md in the
+// The rules source: pact/rules.md in a clone, pact/rules.source.md in the
 // installed builder kit, which holds no file named CLAUDE.md (#203, S6).
-export const RULES_REL = 'claude/CLAUDE.md';
-export const KIT_RULES_REL = 'claude/rules.source.md';
+export const RULES_REL = 'pact/rules.md';
+export const KIT_RULES_REL = 'pact/rules.source.md';
 // The oldest Node the kit runs on: the pact's floor.
 export const NODE_FLOOR = 24;
 
@@ -330,12 +330,12 @@ function rulesText(src, renderSrc) {
 /** The pact's own text for the page's read-only dialog (#464 T8), byte for byte from the files under `root`. */
 function pactText(root, src, renderSrc) {
   const read = rel => readFileSync(join(root, ...rel.split('/')), 'utf8');
-  const commands = readdirSync(join(root, 'claude', 'commands')).filter(f => f.endsWith('.md')).sort();
+  const commands = readdirSync(join(root, 'pact', 'commands')).filter(f => f.endsWith('.md')).sort();
   return {
     rules: rulesText(src, renderSrc),
-    review: read('claude/review.md'),
-    commands: commands.map(f => ({ name: f.slice(0, -3), text: read(`claude/commands/${f}`) })),
-    settings: read('claude/settings.overlay.json'),
+    review: read('pact/review.md'),
+    commands: commands.map(f => ({ name: f.slice(0, -3), text: read(`pact/commands/${f}`) })),
+    settings: read('pact/settings.overlay.json'),
     cleanerDeny: CLEANER_DENY.join('\n'),
     cleanerAsk: CLEANER_ASK.join('\n'),
   };
@@ -361,7 +361,7 @@ function harnessData(root, src, renderSrc) {
     rules: src,
     open: listFrom(renderSrc, 'OPEN_MARKS'),
     templates: { 'usage-pause': setting('USAGE_TEMPLATE'), 'usage-pause-session': setting('SESSION_TEMPLATE'), 'tool-poster': tool('tool-poster'), 'tool-cleaner': tool('tool-cleaner'), 'tool-gh-app': tool('tool-gh-app') },
-    commands: Object.fromEntries(readdirSync(join(root, 'claude', 'commands')).filter(f => f.endsWith('.md')).sort().map(f => [f.slice(0, -3), read(`claude/commands/${f}`)])),
+    commands: Object.fromEntries(readdirSync(join(root, 'pact', 'commands')).filter(f => f.endsWith('.md')).sort().map(f => [f.slice(0, -3), read(`pact/commands/${f}`)])),
   };
 }
 
@@ -463,7 +463,7 @@ export function pactData(root) {
   const open = listFrom(renderSrc, 'OPEN_MARKS');
   const editable = listFrom(renderSrc, 'EDITABLE');
   const gated = listFrom(readFileSync(join(root, 'gate', 'shared.mjs'), 'utf8'), 'PINNED', 'gate/shared.mjs');
-  const agentFiles = readdirSync(join(root, 'claude', 'agents'))
+  const agentFiles = readdirSync(join(root, 'pact', 'agents'))
     .filter(f => f.endsWith('.md'))
     .sort();
   const agents = agentFiles.map(f => f.slice(0, -3));
@@ -471,21 +471,21 @@ export function pactData(root) {
 
   // Every editable part is one Scriptorium builds (#262): the moves are one of them.
   for (const m of editable) if (!PART_MARKS.includes(m)) fail(`the editable part ${m} is not a part Scriptorium builds`);
-  for (const m of open) if (parts.get(m) === undefined) fail(`claude/CLAUDE.md has no ${m} part`);
+  for (const m of open) if (parts.get(m) === undefined) fail(`pact/rules.md has no ${m} part`);
   const partText = {};
   for (const m of PART_MARKS) {
-    if (!editable.includes(m) || parts.get(m) === undefined) fail(`claude/CLAUDE.md has no editable ${m} part`);
+    if (!editable.includes(m) || parts.get(m) === undefined) fail(`pact/rules.md has no editable ${m} part`);
     partText[m] = parts.get(m);
   }
   const compiled = compileParts(DEFAULT_PARTS);
-  for (const m of PART_MARKS) if (compiled[m] !== partText[m]) fail(`builder/parts.mjs's default ${m} no longer compiles to the ${m} part in claude/CLAUDE.md`);
+  for (const m of PART_MARKS) if (compiled[m] !== partText[m]) fail(`builder/parts.mjs's default ${m} no longer compiles to the ${m} part in pact/rules.md`);
 
   for (const s of seq) if (s.mark && !open.includes(s.mark) && !gated.includes(s.mark)) fail(`${s.mark} is neither an open nor a fixed mark`);
   const always = seq.filter(s => s.mark && gated.includes(s.mark)).map(s => ({ mark: s.mark, text: parts.get(s.mark) }));
 
   const setting = settingFrom(renderSrc);
   const usage = parts.get(setting.name);
-  if (usage === undefined) fail(`claude/CLAUDE.md has no ${setting.name} part`);
+  if (usage === undefined) fail(`pact/rules.md has no ${setting.name} part`);
   if (usage.split(`above ${setting.def}%`).length !== 2) fail(`the ${setting.name} part does not say "above ${setting.def}%" exactly once`);
   setting.text = usage;
 
@@ -509,8 +509,8 @@ export function pactData(root) {
     // #262 addendum 3: the whole file, the default the page's prompt editor starts from.
     return { name, model: field('model'), effort: field('effort'), runs, configurable: configurable.includes(name), file };
   };
-  const classes = agentClassesThroughRenderer(root, agentFiles.map(f => info(join('claude', 'agents', f), f.slice(0, -3))).filter(a => a.configurable));
-  const agentInfo = agentFiles.map(f => ({ ...info(join('claude', 'agents', f), f.slice(0, -3)), ...(classes[f.slice(0, -3)] ?? { security: null, egress: null }) }));
+  const classes = agentClassesThroughRenderer(root, agentFiles.map(f => info(join('pact', 'agents', f), f.slice(0, -3))).filter(a => a.configurable));
+  const agentInfo = agentFiles.map(f => ({ ...info(join('pact', 'agents', f), f.slice(0, -3)), ...(classes[f.slice(0, -3)] ?? { security: null, egress: null }) }));
 
   const session = sessionFrom(renderSrc);
   const compact = compactFrom(renderSrc);
@@ -907,7 +907,7 @@ export function overviewData(root, home = homedir()) {
       const fails = (r.stdout || '').split('\n').filter(l => l.startsWith('FAIL '));
       return { refusals: fails.length ? fails : ["the installer's renderer could not run"] };
     }
-    const texts = dir => new Map(readdirSync(join(root, 'claude', dir)).filter(f => f.endsWith('.md')).sort().map(f => [f.slice(0, -3), readFileSync(join(root, 'claude', dir, f), 'utf8')]));
+    const texts = dir => new Map(readdirSync(join(root, 'pact', dir)).filter(f => f.endsWith('.md')).sort().map(f => [f.slice(0, -3), readFileSync(join(root, 'pact', dir, f), 'utf8')]));
     const agents = texts('agents');
     // An agent the configuration sets is the renderer's own file.
     for (const name of agents.keys()) {

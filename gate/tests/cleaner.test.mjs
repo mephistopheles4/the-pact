@@ -9,8 +9,8 @@ import { closeSync, existsSync, ftruncateSync, lstatSync, mkdirSync, openSync, r
 import { basename, delimiter, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { test } from 'node:test';
 // #442: the new exports are reached through the namespace, so this file still loads on the base.
-import * as cleaner from '../../claude/tools/cleaner.mjs';
-import { clean, esc, findClaude, findGit, realOf, walkTree } from '../../claude/tools/cleaner.mjs';
+import * as cleaner from '../../pact/tools/cleaner.mjs';
+import { clean, esc, findClaude, findGit, realOf, walkTree } from '../../pact/tools/cleaner.mjs';
 import { tempDir } from './tree.mjs';
 
 const cp = String.fromCodePoint;
@@ -570,7 +570,7 @@ test('a worktree holding a session status file\'s cwd, or the cleaner\'s own, is
 
   // #442 C16: the walk calls no lstat, stat, realpath, exists or access. The fake io has only readdir and readlink, so this pins the source.
   await t.test('C16: the walk\'s code names no lstat, stat, realpath, exists or access call', () => {
-    const src = readFileSync(new URL('../../claude/tools/cleaner.mjs', import.meta.url), 'utf8');
+    const src = readFileSync(new URL('../../pact/tools/cleaner.mjs', import.meta.url), 'utf8');
     const start = src.indexOf('\nfunction walk(');
     const body = src.slice(start, src.indexOf('\n}\n', start));
     assert.ok(start > 0 && body.length > 400, 'the walk was not found');
@@ -841,7 +841,7 @@ test('PACT-52: each usage refusal prints a NEXT line that says what to do, above
   assert.equal(twice.lines.at(-1), 'RESULT: refused 2');
   assert.ok(!twice.out.includes('zz'), twice.out);
   // The cases cover every usage rule the parser can name.
-  const named = new Set([...readFileSync(new URL('../../claude/tools/cleaner.mjs', import.meta.url), 'utf8').matchAll(/rule: '(usage\/[a-z-]+)'/g)].map(m => m[1]));
+  const named = new Set([...readFileSync(new URL('../../pact/tools/cleaner.mjs', import.meta.url), 'utf8').matchAll(/rule: '(usage\/[a-z-]+)'/g)].map(m => m[1]));
   assert.deepEqual([...seen].sort(), [...named].sort());
 });
 

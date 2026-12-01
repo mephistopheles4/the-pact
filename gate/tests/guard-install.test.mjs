@@ -94,7 +94,7 @@ test('C15, C16: one apply writes the guard and merges each hook beside the perso
   assert.match(again.stdout, /^Nothing to do\.\r?$/m, again.out);
 
   // A changed guard script is installed with the hook entry as it was, so no new trust.
-  writeFileSync(join(repo, 'claude', 'guard', 'guard.mjs'), `${readFileSync(join(repo, 'claude', 'guard', 'guard.mjs'), 'utf8')}// changed\n`);
+  writeFileSync(join(repo, 'pact', 'guard', 'guard.mjs'), `${readFileSync(join(repo, 'pact', 'guard', 'guard.mjs'), 'utf8')}// changed\n`);
   commitAll(repo);
   const update = applyBound(repo, h);
   passed(update);
@@ -258,10 +258,10 @@ test('bad case: a hooks path only the install record names is held to the same b
 
 test('bad case: a commit that holds a guard table or an unknown guard file, or lacks one, installs nothing', t => {
   for (const [mutate, says] of [
-    [root => writeFileSync(join(root, 'claude', 'guard', 'rules.json'), '{"rules": []}\n'), /guard-file-name/],
-    [root => writeFileSync(join(root, 'claude', 'guard', 'other.mjs'), '// other\n'), /guard-file-name/],
+    [root => writeFileSync(join(root, 'pact', 'guard', 'rules.json'), '{"rules": []}\n'), /guard-file-name/],
+    [root => writeFileSync(join(root, 'pact', 'guard', 'other.mjs'), '// other\n'), /guard-file-name/],
     // A missing guard file is refused only where the guard installs.
-    [root => rmSync(join(root, 'claude', 'guard', 'codex.mjs')), /guard-not-in-pact/],
+    [root => rmSync(join(root, 'pact', 'guard', 'codex.mjs')), /guard-not-in-pact/],
   ]) {
     const h = three(t);
     refused(install(makeRepo(t, mutate), h), says);
@@ -369,7 +369,7 @@ const asClaude = (hook, input, opts = {}) => spawnSync(hook.command, hook.args, 
 });
 
 async function seedIdentityHome(t, extraConfig = {}, extraLive = {}) {
-  const { gitconfigText } = await import('../../claude/tools/gh-app.mjs');
+  const { gitconfigText } = await import('../../pact/tools/gh-app.mjs');
   const h = home(t);
   const cfgText = gitconfigText({ home: h, nodePath: process.execPath, app: APP_PINS.apps.claude, provider: 'claude', xdg: false });
   put(h, '.pact/github.json', APP_PINS);
@@ -429,7 +429,7 @@ test('C8, C9, C12: three-harness identity apply installs all launchers and rules
   assert.equal(recHooks.length, 1);
 
   // Seed sibling provider gitconfigs and invoke every rendered launcher against an owner git repository.
-  const { gitconfigText } = await import('../../claude/tools/gh-app.mjs');
+  const { gitconfigText } = await import('../../pact/tools/gh-app.mjs');
   for (const p of ['codex', 'antigravity']) {
     put(h, `.pact/gh-app-${p}.gitconfig`, gitconfigText({ home: h, nodePath: process.execPath, app: APP_PINS.apps[p], provider: p, xdg: false }));
   }
