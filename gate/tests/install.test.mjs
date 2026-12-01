@@ -422,3 +422,17 @@ test("bad case: a commit with seam A's core deleted refuses, since the runner ca
   assert.doesNotMatch(r.stdout, /^seam-a\| /m, r.out);
 });
 
+// #PACT-147 C2: unmoved legacy payload files committed alongside the moved tree are not staged or installed.
+test('C2: unmoved legacy payload files in a commit are ignored by staging and never installed', t => {
+  const repo = makeRepo(t, root => writeTree(root, {
+    'claude/CLAUDE.md': '# legacy rules\n',
+    'claude/agents/legacy-only.md': plainAgent('legacy-only'),
+    'claude/tools/poster.mjs': '// legacy tool\n',
+  }));
+  const h = home(t);
+  passed(applyBound(repo, h));
+  assert.equal(existsSync(join(h, '.claude', 'agents', 'legacy-only.md')), false);
+  assert.equal(existsSync(join(h, '.pact', 'builder', 'claude')), false);
+  assert.doesNotMatch(readFileSync(join(h, '.claude', 'CLAUDE.md'), 'utf8'), /# legacy rules/);
+});
+

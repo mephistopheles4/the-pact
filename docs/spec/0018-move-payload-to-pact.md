@@ -119,7 +119,7 @@ Every gate module reading or staging the payload switches from `claude/` to `pac
    - `gate/tests/install-core.test.mjs`: `kitFolders` unit and boundary tests (`C6`) + `checkOverlay` (`C2`).
    - `gate/tests/builder-kit-install.test.mjs`: end-to-end upgrade `.pact/builder/claude/*` -> `.pact/builder/pact/*`, `/scriptorium`-disabled upgrade, unrecorded user file preservation inside `.pact/builder/claude/`, rollback `pact/` -> `claude/` + re-upgrade to `pact/` (`C5`, `C6`), and `stops.rulesSourceInTree` (`pact/rules.source.md`, `C2`).
    - `gate/tests/cloud-sessions.test.mjs`: bad case verifying `listPayload` refuses a committed `pact/rules.source.md` (`C2`/`C4`).
-   - `gate/tests/seam-a.test.mjs` and `gate/tests/install.test.mjs`: `pact/` stage allow-list and unmoved `claude/` path rejection (`C2`).
+   - `gate/tests/install-core.test.mjs` (`isStaged`) and `gate/tests/install.test.mjs`: `pact/` stage allow-list and end-to-end unmoved `claude/` path exclusion (`C2`).
    - `gate/tests/run.mjs --changed --list`: verified via CLI check that editing a `pact/` path selects `install-smoke.test.mjs` (`C7`).
 
 ## S5 Upgrade and Rollback Compatibility

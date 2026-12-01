@@ -13,3 +13,5 @@ Moved the neutral multi-harness payload out of `claude/` into `pact/` (`git mv c
 - Plan (`7f5f9cc3`)
 - Design round 1 on spec rev 1 (`3fafd197`)
 - Design round 2 on spec rev 2, final (`0868deb7`, status `c14a3d44`)
+- Test round 1 on `0bd36542` (PR #726, `ccde8adc`)
+- Test round 2, final (PR #726)
