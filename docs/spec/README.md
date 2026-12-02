@@ -13,6 +13,7 @@ None yet.
 
 ## All specs
 
+- [0021-scriptorium-visual-guidance](0021-scriptorium-visual-guidance.md) — restructure Scriptorium (`builder/scriptorium.html`) with Everyday/Advanced grouping, dismissible 3-step orientation strip + chat callout, multi-workflow playbook switcher, plain-English run preview, and canvas visual hierarchy/legend with installed vs amber missing-skill badges
 - [0020-multi-workflow-playbook](0020-multi-workflow-playbook.md) — replace the single inline workflow table with a compact routing index in `pact/rules.md`, shipped playbooks under `pact/workflows/` (`software-delivery.md` and `social-media-post.md`), multi-workflow `playbooks` builder schema with backwards compatibility, and updated `/pact:help` and docs
 - [0019-narrow-sensitive-route](0019-narrow-sensitive-route.md) — restrict the sensitive route to `auth`, `crypto`, and `data migrations` narrowly defined, remove session self-widening and lens route-raising, make high security stage reopens an owner offer, and refine `never auto`
 - [0018-move-payload-to-pact](0018-move-payload-to-pact.md) — move the neutral multi-harness payload out of `claude/` into `pact/` across installer, builder, `cloud-sessions/`, `evals/`, CI, `docs/toc.mjs`, docs, and tests with clean `.pact/builder/` upgrade and rollback handling
