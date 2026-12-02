@@ -30,21 +30,22 @@ function dryRunHash(r) {
   return m[1];
 }
 
+// #97, #PACT-135: overriding both lines installs and rolls back cleanly.
 test('a configured install writes the rendered integrity-lens, records its hash, and removing the setting puts the committed file back', t => {
   const repo = sharedRepo();
   const h = home(t);
-  configure(h, { schema: 1, agents: { 'integrity-lens': { model: 'sonnet', effort: 'low' } } });
+  configure(h, { schema: 1, agents: { 'integrity-lens': { model: 'sonnet', effort: 'medium' } } });
   const dry = install(repo, h);
   assert.equal(dry.code, 0, dry.out);
-  assert.match(dry.stdout, /^ {2}WARN: the user configuration sets integrity-lens to `sonnet`, low effort\.\r?$/m, dry.out);
+  assert.match(dry.stdout, /^ {2}WARN: the user configuration sets integrity-lens to `sonnet`, medium effort\.\r?$/m, dry.out);
   assert.match(dry.stdout, /^seam-a\| RESULT: pass\r?$/m, dry.out);
   const r = install(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(dry)] });
   assert.equal(r.code, 0, r.out);
-  const want = Buffer.from(withAgent('sonnet', 'low'));
+  const want = Buffer.from(withAgent('sonnet', 'medium'));
   assert.deepEqual(readFileSync(join(h, '.claude', 'agents', 'integrity-lens.md')), want);
   const manifest = JSON.parse(readFileSync(join(h, '.pact', 'install.json'), 'utf8'));
   assert.equal(manifest.files.find(f => f.path === '.claude/agents/integrity-lens.md').sha256, sha256(want));
-  assert.match(readFileSync(join(h, '.claude', 'CLAUDE.md'), 'utf8'), /^Agents set: integrity-lens \(sonnet, low effort\)\.$/m);
+  assert.match(readFileSync(join(h, '.claude', 'CLAUDE.md'), 'utf8'), /^Agents set: integrity-lens \(sonnet, medium effort\)\.$/m);
   const again = install(repo, h);
   assert.match(again.stdout, /^Nothing to do\.\r?$/m, again.out);
 
@@ -62,20 +63,20 @@ test('a configured install writes the rendered integrity-lens, records its hash,
 test('a configured install sets a security-set lens and a shell lens: each WARN lists the setting plainly, and both files install', t => {
   const repo = sharedRepo();
   const h = home(t);
-  configure(h, { schema: 1, agents: { 'behaviour-lens': { model: 'sonnet' }, 'data-lens': { effort: 'medium' }, 'integrity-lens': { effort: 'high' } } });
+  configure(h, { schema: 1, agents: { 'behaviour-lens': { model: 'sonnet' }, 'data-lens': { effort: 'high' }, 'integrity-lens': { effort: 'high' } } });
   const dry = install(repo, h);
   assert.equal(dry.code, 0, dry.out);
-  assert.match(dry.stdout, /^ {2}WARN: the user configuration sets behaviour-lens to `sonnet`, medium effort\.\r?$/m, dry.out);
-  assert.match(dry.stdout, /^ {2}WARN: the user configuration sets data-lens to `planning`, medium effort\.\r?$/m, dry.out);
+  assert.match(dry.stdout, /^ {2}WARN: the user configuration sets behaviour-lens to `sonnet`, low effort\.\r?$/m, dry.out);
+  assert.match(dry.stdout, /^ {2}WARN: the user configuration sets data-lens to `planning`, high effort\.\r?$/m, dry.out);
   assert.doesNotMatch(dry.stdout, /not security-tested|SECURITY DEFAULTS/, dry.out);
   assert.match(dry.stdout, /^ {2}WARN: the user configuration sets integrity-lens to `planning`, high effort\.\r?$/m, dry.out);
   const r = install(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(dry)] });
   assert.equal(r.code, 0, r.out);
   const set = (name, model, effort) => Buffer.from(readFileSync(join(repo, 'pact', 'agents', `${name}.md`), 'utf8').replace(/^model: .*$/m, `model: ${model}`).replace(/^effort: .*$/m, `effort: ${effort}`));
-  assert.deepEqual(readFileSync(join(h, '.claude', 'agents', 'behaviour-lens.md')), set('behaviour-lens', 'sonnet', 'medium'));
-  assert.deepEqual(readFileSync(join(h, '.claude', 'agents', 'data-lens.md')), set('data-lens', 'opus', 'medium'));
+  assert.deepEqual(readFileSync(join(h, '.claude', 'agents', 'behaviour-lens.md')), set('behaviour-lens', 'sonnet', 'low'));
+  assert.deepEqual(readFileSync(join(h, '.claude', 'agents', 'data-lens.md')), set('data-lens', 'opus', 'high'));
   const rules = readFileSync(join(h, '.claude', 'CLAUDE.md'), 'utf8');
-  assert.match(rules, /^Agents set: behaviour-lens \(sonnet, medium effort\), data-lens \(planning, medium effort\), integrity-lens \(planning, high effort\)\.$/m);
+  assert.match(rules, /^Agents set: behaviour-lens \(sonnet, low effort\), data-lens \(planning, high effort\), integrity-lens \(planning, high effort\)\.$/m);
   assert.doesNotMatch(rules, /not security-tested|beside every report/);
   // Rollback: with the agents key gone, the next install puts back the committed files.
   configure(h, { schema: 1 });
@@ -130,10 +131,11 @@ for (const [label, config, from, to, why] of [
   ['a third file under another name', null, R_DIFF_WRITE, `${R_DIFF_WRITE}\n  writeFileSync(join(out, 'agent-behaviour-lens.md'), 'x');`, 'the renderer did not leave exactly its rules file of at most 1 MiB, its diff, and an agent file only for an agent setting it reported'],
   ['an agent file changed beyond its two lines', SET, R_AGENT_WRITE, "  for (const a of agents) { a.buf = Buffer.from(a.buf.toString('utf8').replace('tools: [Read, Glob, Grep]', 'tools: [Read, Glob, Grep, Bash]')); writeFileSync(join(out, `${AGENT_OUTPUT_PREFIX}${a.name}.md`), a.buf, { flag: 'wx' }); }", 'the rendered agent file differs from the committed one beyond its model and effort lines, or does not hold the reported values'],
   ['a model line other than the one it reports', SET, R_AGENT_WRITE, `  for (const a of agents) a.buf = Buffer.from(a.buf.toString('utf8').replace('model: sonnet', 'model: opus'));\n${R_AGENT_WRITE}`, 'the rendered agent file differs from the committed one beyond its model and effort lines, or does not hold the reported values'],
-  ['the committed lines left unchanged while it reports a setting', SET, R_AGENT_WRITE, `  for (const a of agents) a.buf = Buffer.from(a.buf.toString('utf8').replace('model: sonnet', 'model: opus').replace('effort: low', 'effort: medium'));\n${R_AGENT_WRITE}`, 'the rendered agent file differs from the committed one beyond its model and effort lines, or does not hold the reported values'],
+  ['the committed lines left unchanged while it reports a setting', SET, R_AGENT_WRITE, `  for (const a of agents) a.buf = Buffer.from(a.buf.toString('utf8').replace('model: sonnet', 'model: planning'));\n${R_AGENT_WRITE}`, 'the rendered agent file differs from the committed one beyond its model and effort lines, or does not hold the reported values'],
   ['an effort line other than the one it reports', SET, R_AGENT_WRITE, `  for (const a of agents) a.buf = Buffer.from(a.buf.toString('utf8').replace('effort: low', 'effort: medium'));\n${R_AGENT_WRITE}`, 'the rendered agent file differs from the committed one beyond its model and effort lines, or does not hold the reported values'],
   ['a body line changed in place of the frontmatter', SET, R_AGENT_WRITE, `  for (const a of agents) a.buf = Buffer.from(a.buf.toString('utf8').replace('# integrity-lens', 'model: sonnet'));\n${R_AGENT_WRITE}`, 'the rendered agent file differs from the committed one beyond its model and effort lines, or does not hold the reported values'],
 ]) {
+  // #97, #PACT-135: a renderer output contradicting its AGENT report or committed bytes refuses.
   test(`bad case: a renderer that reports ${label} refuses, and nothing is installed`, t => {
     // With no configuration, the renderer is also planted to skip the pact's default, so it reports CONFIG none (#183 T4a).
     const repo = makeRepo(t, root => {

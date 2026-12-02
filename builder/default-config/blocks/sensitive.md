@@ -1,6 +1,6 @@
 Sensitive work gets more checking when I choose it. By default, sensitive
 work is auth, crypto and data migrations: thorough, planned on the planning
-model at high and built on the executor model at high, with the security
+model at high and built on the executor model at medium, with the security
 pair, `adversarial-lens` and `data-lens`, on the spec and the diff. That is
 the sensitive route. Read each label on that list narrowly and literally —
 direct work on that surface, not tangential local logic. Only when the work

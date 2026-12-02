@@ -7,7 +7,7 @@
     "agents": { "dir": "~/.claude/agents", "format": "claude-md" },
     "commands": { "dir": "~/.claude/commands" },
     "hooks": { "file": "~/.claude/settings.json", "format": "claude" },
-    "models": { "planning": "opus", "executor": "sonnet", "light": "haiku" },
+    "models": { "planning": "opus", "executor": "opus", "light": "haiku" },
     "capabilities": ["subagents", "tool-limits", "cleaner", "archive", "native-rules", "settings-env"]
   },
   {
@@ -29,8 +29,8 @@
     "agents": { "dir": "~/.gemini/config/agents", "format": "antigravity-md" },
     "skills": { "dir": "~/.gemini/config/skills" },
     "hooks": { "file": "~/.gemini/config/hooks.json", "format": "antigravity" },
-    "models": { "planning": "gemini-4-neon-<effort>", "executor": "gemini-4-hydrogen-<effort>", "light": "flash" },
-    "agentModels": { "*": "flash", "adversarial-lens": "pro", "data-lens": "pro" },
+    "models": { "planning": "gemini-4-neon-<effort>", "executor": "gemini-4-neon-<effort>", "light": "gemini-4-hydrogen-low" },
+    "agentModels": { "*": "inherit", "scout": "flash" },
     "efforts": ["low", "medium", "high", "xhigh"],
     "capabilities": ["subagents", "tool-limits", "hook-ask", "explicit-skills", "skill-copies"]
   }

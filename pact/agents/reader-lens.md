@@ -3,7 +3,7 @@ name: reader-lens
 description: Proofreads added code, comments, and human-facing prose for AI tells, stale words, and stalls. Read-only. Not for rules, correctness, security, or taste.
 tools: [Read, Glob, Grep]
 model: planning
-effort: medium
+effort: low
 ---
 
 # reader-lens

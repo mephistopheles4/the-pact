@@ -33,7 +33,7 @@ export function forClaude(text) {
   return text
     .replace(/<!-- pact:unless (?:subagents|tool-limits|settings-env) -->\n[\s\S]*?<!-- pact:end -->\n/g, '')
     .replace(/^<!-- pact:(?:if [a-z-]+|end) -->\n/gm, '')
-    .replace('<!-- pact:models -->\n', '\nHere the planning model is `opus`, the executor model `sonnet` and the light model `haiku`.\n')
+    .replace('<!-- pact:models -->\n', '\nHere the planning model is `opus`, the executor model `opus` and the light model `haiku`.\n')
     .replace(/^model: planning$/m, 'model: opus')
     .replace(/^model: light$/m, 'model: haiku');
 }

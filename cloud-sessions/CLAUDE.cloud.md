@@ -65,7 +65,7 @@ offer I can take or leave in a second. Then carry on with what I chose.
 | **Standard** | Needs a short spec | planning model, medium | executor model, medium |
 | **Thorough** | Too big for one session, or risky; cut into tickets, each its own session | planning model, high | executor model, medium |
 
-Here the planning model is `opus`, the executor model `sonnet` and the light model `haiku`.
+Here the planning model is `opus`, the executor model `opus` and the light model `haiku`.
 
 Sensitive work gets more checking when I choose it. By default, sensitive
 work is auth, crypto and data migrations: thorough, planned and built on the

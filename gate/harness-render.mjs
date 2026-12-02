@@ -175,6 +175,14 @@ function antigravityAgent(name, text, model, table, warn) {
   return `---\n${head.join('\n')}\n---\n${rest}`;
 }
 
+/** Map a valid agent effort to a harness's supported list: the highest supported effort <= request, else the lowest supported, or null when unrecognised. */
+export function clampEffort(effort, allowed) {
+  const idx = AGENT_EFFORTS.indexOf(effort);
+  if (idx < 0) return null;
+  if (allowed.includes(effort)) return effort;
+  return [...allowed].reverse().find(e => AGENT_EFFORTS.indexOf(e) <= idx) ?? allowed[0];
+}
+
 /** One agent in a harness's format, as [file name, text, the model it names]. */
 function agentFor(name, text, h, tables, warn) {
   const { values } = frontmatter(text, `the agent ${name}`);
@@ -182,11 +190,14 @@ function agentFor(name, text, h, tables, warn) {
   // The harness's own model for this agent, over the one its role names; a model the source names stays.
   const own = ROLES.includes(asked) && h.agentModels ? (Object.hasOwn(h.agentModels, name) ? h.agentModels[name] : h.agentModels['*']) : undefined;
   let model = own ?? (asked === undefined ? null : modelFor(asked, h.models));
-  // A role's model that takes its effort in its name takes the agent file's.
+  // A role's model that takes its effort in its name takes the agent file's, clamped to what the harness supports.
   if (own === undefined && ROLES.includes(asked) && model?.includes(EFFORT_SLOT)) {
     const effort = unquoted((values.get('effort') ?? '').trim());
-    if (!(h.efforts ?? AGENT_EFFORTS).includes(effort)) refuse('agent-effort', `the agent ${name} sets no effort that the model of its role in ${h.id} takes.`);
-    model = model.replace(EFFORT_SLOT, effort);
+    const allowed = h.efforts ?? AGENT_EFFORTS;
+    const taken = clampEffort(effort, allowed);
+    if (!taken) refuse('agent-effort', `the agent ${name} sets no valid effort (${AGENT_EFFORTS.join(', ')}).`);
+    if (taken !== effort) warn(`agent ${name} asks for effort ${effort}, which ${h.id} does not take; clamped to ${taken}`);
+    model = model.replace(EFFORT_SLOT, taken);
   }
   const { format } = h.agents;
   if (format === 'codex-toml') return [`${name}.toml`, codexAgent(name, text, model), model];

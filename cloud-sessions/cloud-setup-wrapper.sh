@@ -623,7 +623,7 @@ offer I can take or leave in a second. Then carry on with what I chose.
 | **Standard** | Needs a short spec | planning model, medium | executor model, medium |
 | **Thorough** | Too big for one session, or risky; cut into tickets, each its own session | planning model, high | executor model, medium |
 
-Here the planning model is `opus`, the executor model `sonnet` and the light model `haiku`.
+Here the planning model is `opus`, the executor model `opus` and the light model `haiku`.
 
 Sensitive work gets more checking when I choose it. By default, sensitive
 work is auth, crypto and data migrations: thorough, planned and built on the
@@ -777,7 +777,7 @@ name: adversarial-lens
 description: Reviews a spec or a diff for how someone could break the change, and reports each attack path no control stops. Read-only, with web evidence. Not for data leaks, buildability, claims or style.
 tools: [Read, Glob, Grep, WebFetch, WebSearch]
 model: opus
-effort: high
+effort: medium
 ---
 
 # adversarial-lens
@@ -798,7 +798,7 @@ name: behaviour-lens
 description: Runs a finished change and checks each numbered claim against what the spec and the issue asked for. Not for whether tests can fail, a spec review, style, or a security review as such.
 tools: [Read, Glob, Grep, Bash, PowerShell, ToolSearch, mcp__Claude_Browser__*]
 model: opus
-effort: medium
+effort: low
 ---
 
 # behaviour-lens
@@ -825,7 +825,7 @@ name: conventions-lens
 description: Reviews a diff against the repo's written rules, and reports each break, including a copy of a rule that no longer matches its source. Read-only. Not for whether the text reads clearly, whether the change works, security, or what was never asked for.
 tools: [Read, Glob, Grep]
 model: opus
-effort: medium
+effort: low
 ---
 
 # conventions-lens
@@ -849,7 +849,7 @@ name: data-lens
 description: Reviews a spec or a diff for where its data can leak. Not for break-ins, buildability, claims or style.
 tools: [Read, Glob, Grep]
 model: opus
-effort: high
+effort: medium
 ---
 
 # data-lens
@@ -872,7 +872,7 @@ name: executability-lens
 description: Reviews a spec before sign-off for whether a builder could start from it alone, whether it would run, and whether it keeps the owner's safeguards. Read-only. Not for unwritten needs, security itself, style, or a built result.
 tools: [Read, Glob, Grep]
 model: opus
-effort: medium
+effort: low
 ---
 
 # executability-lens
@@ -895,7 +895,7 @@ name: integrity-lens
 description: Reviews whether the tests behind a claimed pass can fail, and whether each earns its place. Read-only. Not for whether the code is correct, a spec review, or style.
 tools: [Read, Glob, Grep]
 model: opus
-effort: medium
+effort: low
 ---
 
 # integrity-lens
@@ -926,7 +926,7 @@ name: reader-lens
 description: Proofreads added code, comments, and human-facing prose for AI tells, stale words, and stalls. Read-only. Not for rules, correctness, security, or taste.
 tools: [Read, Glob, Grep]
 model: opus
-effort: medium
+effort: low
 ---
 
 # reader-lens
@@ -959,7 +959,7 @@ name: scout
 description: Read-only search helper for researching a module or tracing what a piece of code leads to, such as where a symbol, usage or setting is, or how something is wired. Not for verdicts, reviews or design calls, edits, commands or fetching pages.
 tools: [Read, Glob, Grep]
 model: haiku
-effort: medium
+effort: low
 ---
 
 # scout
@@ -981,7 +981,7 @@ name: unstated-lens
 description: Compares a spec with the issue's request, or a result with the original intent, and reports the needs with no home, the qualities the change touches that no reviewer that ran covers, and external-boundary work with no security review. Read-only. Not for whether the spec can be built, what could wait, or whether the claims hold.
 tools: [Read, Glob, Grep]
 model: opus
-effort: medium
+effort: low
 ---
 
 # unstated-lens
@@ -1818,16 +1818,16 @@ check_hash() {
     echo "HASH MISMATCH: $(config_shown "$rel")"; HASH_FAILED=$((HASH_FAILED + 1))
   fi
 }
-check_hash cd8b016439654e0eba02e6ffc24ba4c8ee815b702eaca8af74211c2642a56f49 'CLAUDE.md'
-check_hash 1f7770bd20b3549cb5984141558a0d5464ab86a2f78960ca17995640f72ecff4 'agents/adversarial-lens.md'
-check_hash a901737af4261cc1d17ffe4f7bbacb763e2b7dbeb82a994f15bf28c9fca1cb8c 'agents/behaviour-lens.md'
-check_hash 22ce9eb1439eec6b43166dcdf867fb92569745bb845f9a530188baa775b36304 'agents/conventions-lens.md'
-check_hash 6de8f28f2b4016fab826cd50b2c5bb8596865dae9449739158469adcb8e1512d 'agents/data-lens.md'
-check_hash be5ff9e8e85bf466e7366525db4850d1a5d42cb6651a5ca5460243b128ec38f1 'agents/executability-lens.md'
-check_hash ffc248f8c6e59ae1f1c00d311483a0cc8ebd0454b4668feacb0a7c7139be75e2 'agents/integrity-lens.md'
-check_hash 7f74bc327bf4ad66e3099e50457477e0ee227d58705990b4ff50f0c6b8d97b31 'agents/reader-lens.md'
-check_hash 4714ef5df67b9f66f49c4bf64d128a016705fdab2343f21cf9b629827225e838 'agents/scout.md'
-check_hash 6f9cf96f57f268a65105d1c7ca73a205c6005683f8731e1f9babfb12a1b827dc 'agents/unstated-lens.md'
+check_hash e4e8f18872098c6b3efdea335b98ef205caf46910a1a5768375624f75fb3c209 'CLAUDE.md'
+check_hash 1a5333a776dd4971fb29aa2daae02f3f553fa312a84db3fc1e31e739e6ef7023 'agents/adversarial-lens.md'
+check_hash 8812e987a518b650c4974e5970122f75a9cb024e6b3d225b750c85c67c9fba31 'agents/behaviour-lens.md'
+check_hash 136d23d2330d56a398355c6f9f751d19825902033dcbe693d1dcf916194e7e22 'agents/conventions-lens.md'
+check_hash f9f67ca7bcb8732512a4d243116f504b9de50f566bea5a9e00c49c855483bf49 'agents/data-lens.md'
+check_hash d81a584082221b0661d56bd989284054e4e36f07a6ca20dd8e52dfdc1140b17f 'agents/executability-lens.md'
+check_hash b6f735c41cff0610c0554b48caf310f0f8c577bc398d583949f22e467b302438 'agents/integrity-lens.md'
+check_hash 94949bde336b215c439de16faf3934215fc9fa54b4967fd5afea5918e16a98d3 'agents/reader-lens.md'
+check_hash 28e4d40cbc9a6e1a3dbcf8a83a46736555cac0f9ddd8fc92cae0f1988e9e29fd 'agents/scout.md'
+check_hash b7ead454474fb82569722dd63c6c6cd7315904436b7ba16a7922328a40f3f280 'agents/unstated-lens.md'
 check_hash 2ec13aed0edc777142a73fb0c2660a66997893f680a9bd0f9a2fc64aaf3aff1e '.pact/hooks/compact-handoff.mjs'
 check_hash 04764753e3483deb1d9586523d8b3a03a215674a4497e7aeacb1afcbb330d06e '.pact/review-diagrams.md'
 check_hash 4f6e327188b482fc5a5a9891c1b9cc1acb58ccc4f88a31b3a906c5a2b704b86e '.pact/review.md'
@@ -1862,7 +1862,7 @@ fi
 # The marker names this exact script. It prints only when every file was
 # written, every hash matched and the pinned Node is on the PATH.
 if [ "$CONFIG_WRITTEN" -eq "$EXPECTED_WRITES" ] && [ "$HASH_FAILED" -eq 0 ] && [ -z "${NODE_FAILED:-}" ]; then
-  echo "pact cloud copy 4fdef42df4ca"
+  echo "pact cloud copy b82da04849bd"
 else
   echo "pact cloud copy INCOMPLETE ($CONFIG_WRITTEN of $EXPECTED_WRITES written, $HASH_FAILED hash mismatches${NODE_FAILED:+, node: $NODE_FAILED})"
 fi
