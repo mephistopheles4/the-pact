@@ -217,7 +217,8 @@ test('with no configuration file the dry run names the pact\'s default and its d
   const c = lines.indexOf('Configuration:');
   assert.match(lines[c + 1], /^ {2}configuration: the pact's default, Level 3 · Full \([0-9a-f]{12}\): you have no \.pact\/config\.json$/, dry.out);
   assert.equal(lines[c + 2], `  rendered rules file: sha256 ${hash}`);
-  for (const mark of ['tiers', 'sensitive', 'workflow', 'cost-limits']) assert.ok(lines.includes(`  WARN: the pact's default configuration edits ${mark} (replace).`), dry.out);
+  for (const mark of ['tiers', 'sensitive', 'cost-limits']) assert.ok(lines.includes(`  WARN: the pact's default configuration edits ${mark} (replace).`), dry.out);
+  assert.ok(lines.includes("  WARN: the pact's default configuration sets workflow playbook software-delivery."), dry.out);
   assert.match(dry.stdout, /^WARN: SECURITY DEFAULTS: you have no configuration of your own, so the pact's default configuration \(Level 3 · Full\) renders; it edits tiers, sensitive, workflow, cost-limits, .* No install is recorded to compare with\.\r?$/m, dry.out);
   assert.match(dry.stdout, new RegExp(`^ {2}.* --apply --commit [0-9a-f]{40} --rendered-hash ${hash}\\r?$`, 'm'), dry.out);
   // C6 at home: the default's skill sources, if any, are listed, never fetched.
@@ -622,4 +623,35 @@ test('a configuration with the weekly limit off: the dry run warns, -Apply insta
   const text = readFileSync(join(h, '.claude', 'CLAUDE.md'), 'utf8');
   assert.ok(text.includes('Values set: usage-pause off.'));
   assert.ok(!text.includes('- **Usage.** Before anything expensive'));
+});
+
+// #PACT-142 C3: user-added non-shipped config.json.workflows playbook round-trips cleanly through dry run, apply, idempotent re-run, and cleanup on removal.
+test('C3: user config with custom workflow playbook installs under .pact/workflows/, keeps builder kit unedited, and cleans up when removed', t => {
+  const repo = sharedRepo();
+  const h = home(t);
+  const body = '# Newsletter\n\nWhen to use: Weekly digest.\n';
+  mkdirSync(join(h, '.pact', 'blocks'), { recursive: true });
+  writeFileSync(join(h, '.pact', 'blocks', 'workflow-newsletter.md'), body);
+  writeFileSync(configPath(h), `${JSON.stringify({ schema: 1, workflows: [{ id: 'newsletter', file: 'workflow-newsletter.md' }] })}\n`);
+
+  const dry = install(repo, h);
+  assert.equal(dry.code, 0, dry.out);
+  assert.match(dry.stdout, /^ {2}WARN: the user configuration sets workflow playbook newsletter\.$/m, dry.out);
+  assert.match(dry.stdout, /^WARN: SECURITY DEFAULTS: .* edits workflow\b/m, dry.out);
+
+  const applied = install(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(dry)] });
+  assert.equal(applied.code, 0, applied.out);
+  assert.equal(readFileSync(join(h, '.pact', 'workflows', 'newsletter.md'), 'utf8'), body);
+  assert.equal(existsSync(join(h, '.pact', 'builder', 'pact', 'workflows', 'newsletter.md')), false);
+
+  const second = install(repo, h);
+  assert.equal(second.code, 0, second.out);
+  assert.match(second.stdout, /^Nothing to do\.\r?$/m, second.out);
+
+  writeFileSync(configPath(h), '{"schema": 1}\n');
+  const dryDrop = install(repo, h);
+  assert.equal(dryDrop.code, 0, dryDrop.out);
+  const dropApplied = install(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(dryDrop)] });
+  assert.equal(dropApplied.code, 0, dropApplied.out);
+  assert.equal(existsSync(join(h, '.pact', 'workflows', 'newsletter.md')), false);
 });

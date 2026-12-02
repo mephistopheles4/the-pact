@@ -195,38 +195,53 @@ export function editPart(src, mark, fn) {
 export function applyDiff(text, diff) {
   const src = text.split('\n');
   const lines = diff.split('\n');
-  assert.equal(lines[0], '--- default/CLAUDE.md');
-  assert.equal(lines[1], '+++ configured/CLAUDE.md');
   assert.equal(lines[lines.length - 1], '', 'the diff ends with a line feed');
   const out = [];
   let at = 0;
-  let i = 2;
-  while (i < lines.length - 1) {
-    const h = /^@@ -(\d+),(\d+) \+(\d+),(\d+) @@$/.exec(lines[i]);
-    assert.ok(h, `not a hunk header: ${lines[i]}`);
-    const [oldStart, oldLen, , newLen] = h.slice(1).map(Number);
-    const from = oldLen ? oldStart - 1 : oldStart;
-    assert.ok(from >= at, 'hunks out of order');
-    out.push(...src.slice(at, from));
-    at = from;
-    let o = 0;
-    let n = 0;
-    for (i += 1; i < lines.length - 1 && !lines[i].startsWith('@@'); i += 1) {
-      const [sign, rest] = [lines[i][0], lines[i].slice(1)];
-      if (sign === ' ' || sign === '-') {
-        assert.equal(src[at], rest, `context or removed line ${at + 1} does not match`);
-        at += 1;
-        o += 1;
+  let i = 0;
+  if (!lines[0]?.startsWith('--- default/workflow: ')) {
+    assert.equal(lines[0], '--- default/CLAUDE.md');
+    assert.equal(lines[1], '+++ configured/CLAUDE.md');
+    i = 2;
+    while (i < lines.length - 1 && !lines[i].startsWith('--- default/workflow: ')) {
+      const h = /^@@ -(\d+),(\d+) \+(\d+),(\d+) @@$/.exec(lines[i]);
+      assert.ok(h, `not a hunk header: ${lines[i]}`);
+      const [oldStart, oldLen, , newLen] = h.slice(1).map(Number);
+      const from = oldLen ? oldStart - 1 : oldStart;
+      assert.ok(from >= at, 'hunks out of order');
+      out.push(...src.slice(at, from));
+      at = from;
+      let o = 0;
+      let n = 0;
+      for (i += 1; i < lines.length - 1 && !lines[i].startsWith('@@') && !lines[i].startsWith('--- default/workflow: '); i += 1) {
+        const [sign, rest] = [lines[i][0], lines[i].slice(1)];
+        if (sign === ' ' || sign === '-') {
+          assert.equal(src[at], rest, `context or removed line ${at + 1} does not match`);
+          at += 1;
+          o += 1;
+        }
+        if (sign === ' ' || sign === '+') {
+          out.push(rest);
+          n += 1;
+        }
+        assert.ok(' -+'.includes(sign), `a diff line with no sign: ${lines[i]}`);
       }
-      if (sign === ' ' || sign === '+') {
-        out.push(rest);
-        n += 1;
-      }
-      assert.ok(' -+'.includes(sign), `a diff line with no sign: ${lines[i]}`);
+      assert.deepEqual([o, n], [oldLen, newLen], 'a hunk count does not match its lines');
     }
-    assert.deepEqual([o, n], [oldLen, newLen], 'a hunk count does not match its lines');
   }
   out.push(...src.slice(at));
+  while (i < lines.length - 1) {
+    const hdr = /^--- default\/workflow: ([a-z0-9][a-z0-9-]{0,63}) \(blocks\/([a-z0-9][a-z0-9-]{0,63}\.md)\)$/.exec(lines[i]);
+    assert.ok(hdr, `bad workflow diff header: ${lines[i]}`);
+    assert.equal(lines[i + 1], `+++ configured/workflow: ${hdr[1]}`, `bad configured workflow header: ${lines[i + 1]}`);
+    const wh = /^@@ -0,0 \+1,(\d+) @@$/.exec(lines[i + 2]);
+    assert.ok(wh, `bad workflow hunk header: ${lines[i + 2]}`);
+    const count = Number(wh[1]);
+    i += 3;
+    for (let k = 0; k < count; k++, i++) {
+      assert.ok(i < lines.length - 1 && lines[i].startsWith('+'), `bad workflow diff line: ${lines[i]}`);
+    }
+  }
   return out.join('\n');
 }
 

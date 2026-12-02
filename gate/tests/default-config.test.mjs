@@ -48,10 +48,12 @@ function render(t, home, def) {
   const out = tempDir(t, 'pact-default-out-');
   const r = runCore('render', [join(REPO, 'pact', 'rules.md'), out, home, ...(def ? [def] : [])]);
   let bytes = null;
+  let workflows = new Map();
   try {
     bytes = readFileSync(join(out, 'CLAUDE.md'));
+    for (const f of readdirSync(out).filter(n => n.startsWith('workflow-') && n.endsWith('.md'))) workflows.set(f, readFileSync(join(out, f), 'utf8'));
   } catch {}
-  return { ...r, bytes };
+  return { ...r, bytes, workflows };
 }
 
 /** A home folder whose .pact/config.json holds `doc`. */
@@ -74,7 +76,7 @@ test('bad case: a stale copy of the default fails the generator\'s --check, and 
   const r = root(t);
   const gen = args => spawnSync(process.execPath, [join(r, 'builder', 'default-config.mjs'), ...args], { encoding: 'utf8' });
   assert.equal(gen(['--check']).status, 0, 'a copied root starts up to date');
-  const block = join(r, DEFAULT_DIR_REL, 'blocks', 'workflow.md');
+  const block = join(r, DEFAULT_DIR_REL, 'blocks', 'workflow-software-delivery.md');
   writeFileSync(block, readFileSync(block, 'utf8').replace('| Plan |', '| Plan, edited |'));
   const stale = gen(['--check']);
   assert.equal(stale.status, 1, stale.stdout + stale.stderr);
@@ -106,7 +108,8 @@ test('the preset passes the builder check, holds no skills key, and the default 
   assert.equal(Object.hasOwn(preset, 'skills'), false, 'the preset names skill sources');
   assert.deepEqual(checkBuilder(REPO, join(REPO, DEFAULT_PRESET_REL)).refusals, []);
   const config = JSON.parse(readFileSync(join(REPO, DEFAULT_DIR_REL, 'config.json'), 'utf8'));
-  assert.deepEqual(config.edits.map(e => e.mark), ['tiers', 'sensitive', 'workflow', 'cost-limits']);
+  assert.deepEqual(config.edits.map(e => e.mark), ['tiers', 'sensitive', 'cost-limits']);
+  assert.deepEqual(config.workflows, [{ id: 'software-delivery', file: 'workflow-software-delivery.md' }]);
   assert.equal(Object.hasOwn(config, 'skills'), false);
 });
 
@@ -117,7 +120,7 @@ test('the default config\'s text sets the tiers, takes input validation off the 
   assert.match(block('tiers'), /\| \*\*Quick\*\* \| [^|]+ \| planning model, low \| executor model, medium \|/);
   assert.match(block('sensitive').replace(/\s+/g, ' '), /sensitive work is auth, crypto and data migrations: thorough, planned on the planning model at high and built on the executor model at high/);
   assert.doesNotMatch(block('sensitive'), /input validation/);
-  const workflow = block('workflow');
+  const workflow = block('workflow-software-delivery');
   for (const c of ['shape', 'audit', 'critique', 'document']) assert.ok(workflow.includes(`\`impeccable:impeccable\`'s \`${c}\` command: `), c);
   // #PACT-148 C1: unconfigured rules use the same three-label sensitive list as the default configuration.
   const rulesText = readFileSync(join(REPO, 'pact', 'rules.md'), 'utf8').replace(/\s+/g, ' ');
@@ -131,13 +134,15 @@ test('with no configuration of the person\'s, the default renders, and its workf
   assert.equal(r.failed, false, r.lines.join('\n'));
   assert.match(r.lines.join('\n'), /^CONFIG default [0-9a-f]{64}$/m);
   const text = r.bytes.toString('utf8');
-  const header = text.split('\n').find(l => l.startsWith('| Stage |'));
+  const playbook = r.workflows.get('workflow-software-delivery.md');
+  assert.ok(playbook, 'the default render emits workflow-software-delivery.md');
+  const header = playbook.split('\n').find(l => l.startsWith('| Stage |'));
   const col = header.split('|').map(c => c.trim()).indexOf('Skills, and when');
   assert.ok(col > 0, header);
-  const cells = text.split('\n').filter(l => /^\| (Plan|Design|Build|Test|Deploy|Maintain) \|/.test(l)).map(l => l.split('|')[col]).join(' ');
+  const cells = playbook.split('\n').filter(l => /^\| (Plan|Design|Build|Test|Deploy|Maintain) \|/.test(l)).map(l => l.split('|')[col]).join(' ');
   for (const s of STAGE_SKILLS) assert.ok(cells.includes(`\`${s}\``), `${s} is not in the Skills column`);
   // PACT-96 C15: the rendered rules file tells the agent to read and follow a skill it can't invoke, with no wait, and the preset keeps no per-skill workaround.
-  assert.match(text, /\*\*A skill I can't invoke\.\*\*[^]*?find\s+its SKILL\.md, first in my skills folder, then in the installed plugins'\s+`skills\/`\.[^]*?no wait, no checkpoint and no hand-over\s+line/);
+  assert.match(text.replace(/\s+/g, ' '), /\*\*A skill I can't invoke\.\*\* .*?find its SKILL\.md, first in my skills folder, then in the installed plugins' `skills\/`\. .*?no wait, no checkpoint and no hand-over line/);
   assert.doesNotMatch(text, /read its SKILL\.md from the pstack plugin/);
 });
 
@@ -163,13 +168,18 @@ test('with a person\'s configuration, the render is the same whether or not the 
   const emptyDir = t => tempDir(t, 'pact-default-empty-');
   const rows = [
     { id: 'missing', plant: () => ({ def: null }), fails: ['default-config'], says: /the pact's default configuration is missing/, why: 'no config.json in the default folder' },
-    { id: 'block-missing', plant: () => ({ def: 'block' }), fails: ['block-file'], says: /builder\/default-config\/blocks\/workflow\.md/, why: 'the default names a block its folder does not hold, read under the default folder' },
+    { id: 'block-missing', plant: () => ({ def: 'block' }), fails: ['block-file'], says: /builder\/default-config\/blocks\/tiers\.md/, why: 'the default names a block its folder does not hold, read under the default folder' },
+    { id: 'workflow-missing', plant: () => ({ def: 'workflow' }), fails: ['block-file'], says: /builder\/default-config\/blocks\/workflow-software-delivery\.md/, why: 'the default names a workflow block its folder does not hold, read under the default folder' },
   ];
   const resolve = (d, t) => {
     if (d.def === null) return { def: emptyDir(t) };
-    if (d.def === 'block') {
+    if (d.def === 'block' || d.def === 'workflow') {
       const dir = emptyDir(t);
       cpSync(join(REPO, DEFAULT_CONFIG_DIR, 'config.json'), join(dir, 'config.json'));
+      if (d.def === 'workflow') {
+        mkdirSync(join(dir, 'blocks'), { recursive: true });
+        for (const f of ['tiers.md', 'sensitive.md', 'cost-limits.md']) cpSync(join(REPO, DEFAULT_CONFIG_DIR, 'blocks', f), join(dir, 'blocks', f));
+      }
       return { def: dir };
     }
     return d;

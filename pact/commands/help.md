@@ -16,22 +16,27 @@ configurations. Cover these five sections:
    - *Orientation & catch-up:* `help` (`/pact:help` / `pact-help`), `scriptorium` (`/pact:scriptorium` / `pact-scriptorium`), `chronicle` (`/pact:chronicle` / `pact-chronicle`), `scry` (`/pact:scry` / `pact-scry`).
    - *Understanding & cleanup:* `decipher` (`/pact:decipher` / `pact-decipher`), `trace` (`/pact:trace` / `pact-trace`), `banish` (`/pact:banish` / `pact-banish`).
    - *Wrap-up & opt-in:* `finis` (`/pact:finis` / `pact-finis`), and `make-it-so` (`/pact:make-it-so` / `pact-make-it-so` — off unless enabled in `commands`).
-2. **Workflows.** List the active workflow(s) from the loaded rules file, and
+2. **Workflows.** List every playbook in the routing table in the loaded rules
+   file (name, when to use, and path under `~/.pact/workflows/<id>.md`), and
    state clearly: *"You can ask me in chat to create a new workflow or edit an
-   existing one."* Workflow edits in chat write `~/.pact/blocks/workflow.md`
-   with the matching `workflow` entry under `edits` in `~/.pact/config.json`
-   (or update `~/.pact/builder.json` and rebuild/save via Scriptorium first —
-   never live installed rules files directly), preserve `adversarial-lens` and
+   existing one."* Workflow edits in chat write `~/.pact/blocks/workflow-<id>.md`
+   with the matching `{ "id": "<id>", "file": "workflow-<id>.md" }` entry under
+   `workflows` in `~/.pact/config.json` (or legacy `~/.pact/blocks/workflow.md` /
+   `~/.pact/builder.json` `playbooks` via Scriptorium — preserve the existing
+   `~/.pact/config.json` baseline, or copy `builder/default-config/` first if none
+   exists, and never edit live installed rules or `~/.pact/workflows/` files directly), preserve `adversarial-lens` and
    `data-lens` offers unless you decline them at a flagged checkpoint, and
    take effect only after an install dry run and your explicit apply go-ahead.
 3. **Scriptorium.** Point to `~/.pact/scriptorium.html` to inspect or edit the
    configuration visually in a browser, and name `/pact:scriptorium` (`pact-scriptorium`)
    to rebuild it.
 4. **Where things live.** List `~/.pact/config.json`, `~/.pact/blocks/`,
-   `~/.pact/presets/`, `~/.pact/review.md`, `~/.pact/install.json`,
+   `~/.pact/workflows/`, `~/.pact/presets/`, `~/.pact/review.md`, `~/.pact/install.json`,
    `~/.pact/backups/`, and the active harness's rules, commands, and skills
    folders.
 5. **Missing skills (advisory).** Check whether skills named in the active
-   workflow exist in this harness's skills or plugins folders by **folder or
+   workflow routing index or `~/.pact/workflows/*.md` playbooks (treating
+   entries under `Optional skill packs` as optional) exist in this
+   harness's skills or plugins folders by **folder or
    entry existence only** (do not open or read `SKILL.md` contents, settings, or
    `~/.pact/` app/credential files). List any missing skill in one line each.

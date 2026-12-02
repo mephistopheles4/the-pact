@@ -12,14 +12,15 @@
       "file": "sensitive.md"
     },
     {
-      "mark": "workflow",
-      "op": "replace",
-      "file": "workflow.md"
-    },
-    {
       "mark": "cost-limits",
       "op": "replace",
       "file": "cost-limits.md"
+    }
+  ],
+  "workflows": [
+    {
+      "id": "software-delivery",
+      "file": "workflow-software-delivery.md"
     }
   ]
 }

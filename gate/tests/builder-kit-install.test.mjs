@@ -37,6 +37,7 @@ test('the builder kit installs with no commands list, holds the unrendered rules
   assert.equal(readFileSync(join(kit, 'pact', 'rules.source.md'), 'utf8'), readFileSync(join(repo, 'pact', 'rules.md'), 'utf8'), 'the kit holds the unrendered rules');
   assert.ok(!listTree(kit).some(rel => /(^|[\\/])CLAUDE\.md$/.test(rel)), 'the kit holds no file named CLAUDE.md');
   assert.deepEqual(readdirSync(join(kit, 'pact', 'agents')).sort(), readdirSync(join(repo, 'pact', 'agents')).sort());
+  assert.deepEqual(readdirSync(join(kit, 'pact', 'workflows')).sort(), readdirSync(join(repo, 'pact', 'workflows')).sort());
   assert.ok(existsSync(join(kit, 'gate', 'render-core.mjs')) && existsSync(join(kit, 'builder', 'presets', 'level-3-full.json')));
   assert.ok(!listTree(h).some(rel => /rules\.source\.md$/.test(rel) && !rel.replaceAll('\\', '/').startsWith('.pact/builder/')), 'the rules source goes only to the kit');
 

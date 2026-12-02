@@ -86,28 +86,37 @@ or stop the work over it.
 
 ## Workflow
 
-Each stage: what each tier sets, the lenses to offer, where the work goes
-next.
+Each workflow playbook sets its stages, tier rules, lens offers, skills, and
+transitions.
 
-**A skill I can't invoke.** When the table names a skill you can't invoke
-(model invocation is off, or a plugin skill is missing from your list), find
-its SKILL.md, first in my skills folder, then in the installed plugins'
-`skills/`. Read it and follow it, with no wait, no checkpoint and no hand-over
-line. A skill you can't find, say so in one line and go on with the stage.
+**Pick a playbook.** When the table below is a routing index, pick the workflow
+whose *When to use* fits the task (take Software Delivery when none is a closer
+match), announce it (`▸ Workflow: <name>`) with `Show your place.`, and read
+its playbook file before running stages; if a session switches tasks mid-run
+(for example, coding to launch post), switch and read that playbook; if a named
+playbook is missing or unreadable, stop and ask the owner before improvising
+stages. When a local override replaces the table below with an inline stage
+table, run those stages directly. `The moves`, `How much checking`, `Lenses`,
+`Qualities`, `Cost limits`, and `Guards` hold in every workflow. Run
+`/pact:scriptorium` (`Scriptorium`) to view workflows and where pact files
+live, or ask in chat to create a new workflow or edit an existing one.
 
-**Skill order.** At each stage, take its skills in the order the table lists
-them. Skip one whose condition doesn't fit the work or that I decline. A skill
-whose condition names another skill, or that skill's work, runs with that
-skill.
+**A skill I can't invoke.** When the active playbook's stage table names a
+skill you can't invoke (model invocation is off, or a plugin skill is missing
+from your list), find its SKILL.md, first in my skills folder, then in the
+installed plugins' `skills/`. Read it and follow it, with no wait, no checkpoint
+and no hand-over line. A skill you can't find, say so in one line and go on
+with the stage.
 
-| Stage | Quick | Standard | Thorough | Sensitive route | Lenses offered, and when | Other ways out |
-| --- | --- | --- | --- | --- | --- | --- |
-| Plan | in the session, no plan | planning model, medium | planning model, high | planning model, high | none | |
-| Design | skipped | planning model, medium | planning model, high | planning model, high | `executability-lens`, `unstated-lens`: standard and above; `adversarial-lens`, `data-lens`: on the sensitive route | |
-| Build | planning model, low | executor model, medium | executor model, medium | planning model, high | none | |
-| Test | planning model, low | executor model, medium | executor model, medium | planning model, high | `behaviour-lens`, `integrity-lens`: every build; `conventions-lens`, `reader-lens`: standard and above; `adversarial-lens`, `data-lens`: on the sensitive route; `adversarial-lens`, `data-lens`: once, when the change matches the list and the sensitive route wasn't taken | back to Build when a claim fails; back to Design when the intent has changed |
-| Deploy | I decide | I decide | I decide | I decide | none | |
-| Maintain | in the session, no plan | planning model, medium | planning model, high | planning model, high | none | back to Plan when a new change starts |
+**Skill order.** At each stage, take its skills in the order the active
+playbook's stage table lists them. Skip one whose condition doesn't fit the
+work or that I decline. A skill whose condition names another skill, or that
+skill's work, runs with that skill.
+
+| Workflow | When to use | Playbook |
+| --- | --- | --- |
+| Software Delivery (default) | Code changes, specs, fixes, refactors, docs, or tests | `~/.pact/workflows/software-delivery.md` |
+| Social Media Post | Social posts, threads, carousels, and visual copy | `~/.pact/workflows/social-media-post.md` |
 
 ## Lenses
 

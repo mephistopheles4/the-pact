@@ -212,11 +212,19 @@ async function main() {
   // A home install with no user file renders the pact's default from the stage (#183 T4a); a project install never does.
   const { lines: renderLines } = runCheck(render, [rulesStaged, renderOut, renderHome, ...(project ? [] : [live(stage, core.DEFAULT_CONFIG_DIR)])], 'render', 'the renderer');
   const parsed = core.parseRenderLines(renderLines, { project, hash: io.sha256 });
-  core.checkRenderOutput(io.folderEntries(renderOut), parsed.agentSets.keys());
+  core.checkRenderOutput(io.folderEntries(renderOut), parsed.agentSets.keys(), parsed.workflows.map(w => w.id));
   const rendered = readFileSync(join(renderOut, 'CLAUDE.md'));
   const rulesHash = io.sha256(rendered);
   const diffFile = join(renderOut, 'config.diff');
   core.checkRenderedHashes({ rules: rulesHash, diff: io.fileSha256(diffFile) }, parsed);
+  const renderedWorkflows = new Map();
+  for (const w of parsed.workflows) {
+    const out = join(renderOut, `workflow-${w.id}.md`);
+    const bytes = readFileSync(out);
+    core.checkWorkflowFile(w, bytes, io.sha256(bytes));
+    renderedWorkflows.set(`${core.WORKFLOWS_DEST}${w.id}.md`, { rel: `rendered/workflow-${w.id}.md`, buf: bytes, sha256: w.renderedSha256 });
+    unlinkSync(out);
+  }
   for (const [name, set] of parsed.agentSets) {
     const rel = `pact/agents/${name}.md`;
     const out = join(renderOut, `agent-${name}.md`);
@@ -339,6 +347,13 @@ async function main() {
   const mergedFiles = [...choice.rows.flatMap(r => (r.harness?.hooks ? [r.harness.hooks.file] : [])), ...recorded.flatMap(h => (h.settings ? [h.settings] : [])), ...guardRecorded.map(e => e.path), core.CODEX_CONFIG_REL];
   const linkIn = rel => io.throughHomeLink(home, rel);
   const destinations = core.resolveDestinations(checked, taken);
+  if (taken.length) {
+    for (const [destRel, wf] of renderedWorkflows) {
+      const existing = destinations.find(([, d]) => d.dest === destRel);
+      if (existing) existing[1] = { dest: destRel, sha256: wf.sha256, harness: core.PACT_ID };
+      else destinations.push([wf.rel, { dest: destRel, sha256: wf.sha256, harness: core.PACT_ID }]);
+    }
+  }
   // rules.json, and on Windows each wrapper's launcher, are the install's own, made here after seam A, which refuses a commit that holds one.
   if (guardOn) {
     const make = (rel, dest, text) => {
@@ -652,7 +667,8 @@ async function main() {
   for (const rel of core.skillFolders(p.delete, targets)) io.removeIfEmpty(live(home, rel));
   for (const rel of core.kitFolders(p.delete)) io.removeIfEmpty(live(home, rel));
   const put = (rel, source, sha256, harnessId) => {
-    io.writeReplacing(live(home, rel), readFileSync(live(stage, source)));
+    const bytes = renderedWorkflows.has(rel) ? renderedWorkflows.get(rel).buf : readFileSync(live(stage, source));
+    io.writeReplacing(live(home, rel), bytes);
     files.set(rel, { harness: harnessId, sha256 });
     writeRecord();
     say(`installed ${rel}`);

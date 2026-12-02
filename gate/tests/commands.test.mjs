@@ -227,7 +227,8 @@ test('C6: all shipped commands pass seam A, set disable-model-invocation, and dr
   }
   const help = shipped('help');
   assert.match(help, /ask me in chat to create a new workflow or edit an\s+existing one/i);
-  assert.ok(help.includes('~/.pact/blocks/workflow.md') && help.includes('~/.pact/builder.json'));
+  assert.ok(help.includes('~/.pact/blocks/workflow.md') && help.includes('~/.pact/blocks/workflow-<id>.md') && help.includes('~/.pact/workflows/') && help.includes('~/.pact/builder.json'));
+  assert.ok(help.includes('Optional skill packs') && help.includes('builder/default-config/'));
   assert.ok(help.includes('adversarial-lens') && help.includes('data-lens') && help.includes('existence only'));
   assert.ok(help.includes('~/.pact/scriptorium.html') && help.includes('~/.pact/backups/'));
   for (const ro of ['decipher', 'trace', 'chronicle']) {
@@ -248,5 +249,6 @@ test('C6: all shipped commands pass seam A, set disable-model-invocation, and dr
   }
   assert.ok(step2.includes('pact-') && step2.includes('pact/') && step2.includes('pact:'));
   assert.ok(scriptorium.includes('/pact:help') && scriptorium.includes('pact-help'));
+  assert.ok(scriptorium.includes('config.json') && scriptorium.includes('workflows') && scriptorium.includes('--texts'));
 });
 

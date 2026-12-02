@@ -97,7 +97,7 @@ flowchart LR
 
 - **The pact's tools.**
   - *Cleaner:* removes with fixed `git` commands and keeps what `git` keeps. It cannot tell whether the owner agreed, so a rule makes each removal a checkpoint (the session's own logged pick). A removal that gets past the deny rules meets only the classifier, and a forced removal rests on the cleaner's printed override rule ([ADR 0151](adr/0151-the-cleaner-forces-only-on-an-override-tag.md)).
-  - *Install and builder scanners:* check the files they take for hidden and control characters, not wording.
+  - *Install and builder scanners:* check the files they take (rules, agents, edit blocks, and `.pact/workflows/` playbook files) for hidden and control characters and path traversal, not wording.
   - *Tracker author checker (`gate/tracker-authors.mjs`):* reads who wrote what when GraphQL is refused, and trusts a clone's `origin` by its path. With an agent app pinned, it also checks the pin and counts that app's PR as insiders' code.
   - *`coverage` answer check:* bounds what its answer and hint carry so only a number from `0` to `1` for each id it sent counts.
   - *No injection detector:* no detector for injected wording is built ([ADR 0150](adr/0150-text-steering-is-accepted-and-no-detector-is-built.md)).
@@ -184,7 +184,7 @@ flowchart LR
 **Controls:**
 
 - **GitHub.** An active ruleset on `main` with no bypass actor: requires a pull request, requires `gate` and `gate-windows` to pass, and blocks deletion and force-push. It needs no approving review because a merge is a checkpoint reviewed after.
-- **The pact's tools.** The install gate (`gate/install.mjs`) runs a dry run first, applies only with the commit id the dry run printed, takes only plain files and safe paths, and checks install mechanics only (the owner vets the pact's text).
+- **The pact's tools.** The install gate (`gate/install.mjs`) runs a dry run first, applies only with the commit id the dry run printed, takes only plain files and safe paths (checking `~/.pact/workflows/*.md` playbooks and `config.json.workflows` blocks via `seam-a`, `render-core`, and `install`), and checks install mechanics only (the owner vets the pact's text).
 
 **Residual classes:** `The pact gets loosened`, `Review rests on rules`.
 

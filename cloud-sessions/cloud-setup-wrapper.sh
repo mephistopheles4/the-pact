@@ -644,28 +644,37 @@ or stop the work over it.
 
 ## Workflow
 
-Each stage: what each tier sets, the lenses to offer, where the work goes
-next.
+Each workflow playbook sets its stages, tier rules, lens offers, skills, and
+transitions.
 
-**A skill I can't invoke.** When the table names a skill you can't invoke
-(model invocation is off, or a plugin skill is missing from your list), find
-its SKILL.md, first in my skills folder, then in the installed plugins'
-`skills/`. Read it and follow it, with no wait, no checkpoint and no hand-over
-line. A skill you can't find, say so in one line and go on with the stage.
+**Pick a playbook.** When the table below is a routing index, pick the workflow
+whose *When to use* fits the task (take Software Delivery when none is a closer
+match), announce it (`▸ Workflow: <name>`) with `Show your place.`, and read
+its playbook file before running stages; if a session switches tasks mid-run
+(for example, coding to launch post), switch and read that playbook; if a named
+playbook is missing or unreadable, stop and ask the owner before improvising
+stages. When a local override replaces the table below with an inline stage
+table, run those stages directly. `The moves`, `How much checking`, `Lenses`,
+`Qualities`, `Cost limits`, and `Guards` hold in every workflow. Run
+`/pact:scriptorium` (`Scriptorium`) to view workflows and where pact files
+live, or ask in chat to create a new workflow or edit an existing one.
 
-**Skill order.** At each stage, take its skills in the order the table lists
-them. Skip one whose condition doesn't fit the work or that I decline. A skill
-whose condition names another skill, or that skill's work, runs with that
-skill.
+**A skill I can't invoke.** When the active playbook's stage table names a
+skill you can't invoke (model invocation is off, or a plugin skill is missing
+from your list), find its SKILL.md, first in my skills folder, then in the
+installed plugins' `skills/`. Read it and follow it, with no wait, no checkpoint
+and no hand-over line. A skill you can't find, say so in one line and go on
+with the stage.
 
-| Stage | Quick | Standard | Thorough | Sensitive route | Lenses offered, and when | Other ways out |
-| --- | --- | --- | --- | --- | --- | --- |
-| Plan | in the session, no plan | planning model, medium | planning model, high | planning model, high | none | |
-| Design | skipped | planning model, medium | planning model, high | planning model, high | `executability-lens`, `unstated-lens`: standard and above; `adversarial-lens`, `data-lens`: on the sensitive route | |
-| Build | planning model, low | executor model, medium | executor model, medium | planning model, high | none | |
-| Test | planning model, low | executor model, medium | executor model, medium | planning model, high | `behaviour-lens`, `integrity-lens`: every build; `conventions-lens`, `reader-lens`: standard and above; `adversarial-lens`, `data-lens`: on the sensitive route; `adversarial-lens`, `data-lens`: once, when the change matches the list and the sensitive route wasn't taken | back to Build when a claim fails; back to Design when the intent has changed |
-| Deploy | I decide | I decide | I decide | I decide | none | |
-| Maintain | in the session, no plan | planning model, medium | planning model, high | planning model, high | none | back to Plan when a new change starts |
+**Skill order.** At each stage, take its skills in the order the active
+playbook's stage table lists them. Skip one whose condition doesn't fit the
+work or that I decline. A skill whose condition names another skill, or that
+skill's work, runs with that skill.
+
+| Workflow | When to use | Playbook |
+| --- | --- | --- |
+| Software Delivery (default) | Code changes, specs, fixes, refactors, docs, or tests | `~/.pact/workflows/software-delivery.md` |
+| Social Media Post | Social posts, threads, carousels, and visual copy | `~/.pact/workflows/social-media-post.md` |
 
 ## Lenses
 
@@ -1609,6 +1618,60 @@ without `Owner's call` and mark `auto`. An Owner's-call row counts as an
 signal mark.
 __CLAUDE_CONFIG_EOF__
 
+write_config '.pact/workflows/social-media-post.md' <<'__CLAUDE_CONFIG_EOF__'
+# Social Media Post
+
+When to use: Social posts, threads, carousels, and visual copy.
+
+> Shared rules hold across every workflow: `The moves`, `How much checking`, `Lenses`, `Qualities`, `Cost limits`, and `Guards` in the loaded rules file. Follow `A skill I can't invoke.` and `Skill order.` for every skill below.
+
+## Stages
+
+- **Brief & Angle**: Define audience, platform (LinkedIn/X/Instagram), goal, hook, and target keywords.
+- **Draft & Visual**: Write copy variants and create an HTML/SVG visual card or carousel.
+- **Polish & Check**: Strip AI prose tells and verify claims, links, alt-text, and hashtags.
+- **Publish**: Owner decides final copy, visual asset, and posting or scheduling.
+
+| Stage | Quick | Standard | Thorough | Sensitive route | Lenses offered, and when | Skills, and when | Other ways out |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Brief & Angle | inline in session | short brief + target keywords | structured brief, platform variants & keyword plan | verify claims, disclosures & privacy before drafting | none | `social-content`: used, platform formats, hooks & distribution; `seo-audit`: offered, keyword alignment & discoverability | |
+| Draft & Visual | copy draft + visual direction inline | copy variants + HTML/SVG visual card or carousel | copy variants + responsive visual card/carousel | check copy and visuals hold no private data or unverified claims | none | `copywriting`: used, conversion framing, hooks & CTA; `social-content`: used, platform fit; `impeccable`: offered, typography & layout craft for social cards | back to Brief & Angle when the angle changes |
+| Polish & Check | tighten copy, strip AI tells, check links & alt-text | full prose polish + verify claims, links, alt-text & hashtags | full prose polish, verification & clear-read check | verify disclosures, claims & private details removed | `reader-lens`: every post, when prose, hooks, or captions need a clear read | `humanizer`: used, strip AI prose tells from copy (pair with /pact:banish on drafted files); `/pact:banish`: offered, trim padded copy in drafted post files (commands/pact/banish.md or pact-banish) | back to Draft & Visual when copy or visual needs rework |
+| Publish | I decide | I decide | I decide, with follow-up metrics checklist | I decide, with final disclosure & privacy check | none | none | back to Brief & Angle when starting the next post |
+
+## Optional skill packs
+
+- coreyhaines31/marketingskills (`social-content`, `copywriting`, `seo-audit`)
+- pbakaus/impeccable (`impeccable`)
+- `humanizer` (optional external prose-polish skill; fall back to manual AI prose-tell cleanup when absent)
+__CLAUDE_CONFIG_EOF__
+
+write_config '.pact/workflows/software-delivery.md' <<'__CLAUDE_CONFIG_EOF__'
+# Software Delivery
+
+When to use: Code changes, specs, fixes, refactors, docs, or tests.
+
+> Shared rules hold across every workflow: `The moves`, `How much checking`, `Lenses`, `Qualities`, `Cost limits`, and `Guards` in the loaded rules file. Follow `A skill I can't invoke.` and `Skill order.` for every skill below.
+
+## Stages
+
+- **Plan**: Kind, size and risk; a tier proposed.
+- **Design**: The spec: intent, unhappy paths, decisions.
+- **Build**: Test-first; tests and gates decide.
+- **Test**: Each claim checked against the ask.
+- **Deploy**: I accept and ship; nothing promotes itself.
+- **Maintain**: What escaped, and what to change.
+
+| Stage | Quick | Standard | Thorough | Sensitive route | Lenses offered, and when | Other ways out |
+| --- | --- | --- | --- | --- | --- | --- |
+| Plan | in the session, no plan | planning model, medium | planning model, high | planning model, high | none | |
+| Design | skipped | planning model, medium | planning model, high | planning model, high | `executability-lens`, `unstated-lens`: standard and above; `adversarial-lens`, `data-lens`: on the sensitive route | |
+| Build | planning model, low | executor model, medium | executor model, medium | planning model, high | none | |
+| Test | planning model, low | executor model, medium | executor model, medium | planning model, high | `behaviour-lens`, `integrity-lens`: every build; `conventions-lens`, `reader-lens`: standard and above; `adversarial-lens`, `data-lens`: on the sensitive route; `adversarial-lens`, `data-lens`: once, when the change matches the list and the sensitive route wasn't taken | back to Build when a claim fails; back to Design when the intent has changed |
+| Deploy | I decide | I decide | I decide | I decide | none | |
+| Maintain | in the session, no plan | planning model, medium | planning model, high | planning model, high | none | back to Plan when a new change starts |
+__CLAUDE_CONFIG_EOF__
+
 # Portable settings, from the-pact pact/settings.overlay.json. Plugin keys are absent here and always kept from the file.
 SETTINGS_OVERLAY='{
   "permissions": {
@@ -1741,7 +1804,7 @@ echo "$(( ${#SKILLS[@]} - fail ))/${#SKILLS[@]} skills present"
 [ "$OFFICIAL_PRESENT" = "1" ] && echo "official marketplace present: claude-plugins-official is configured beside pact-pinned-plugins"
 [ "$OFFICIAL_PRESENT" = "unknown" ] && echo "official marketplace: unknown, the marketplace list could not be read"
 if command -v gh >/dev/null 2>&1; then echo "gh: $(gh --version | head -n 1)"; else echo "WARN: gh not found; the tracker rule fails closed"; fi
-EXPECTED_WRITES=14
+EXPECTED_WRITES=16
 echo "$CONFIG_WRITTEN config files written (expected $EXPECTED_WRITES)"
 
 # Each written file against the sha256 the generator gave it.
@@ -1755,7 +1818,7 @@ check_hash() {
     echo "HASH MISMATCH: $(config_shown "$rel")"; HASH_FAILED=$((HASH_FAILED + 1))
   fi
 }
-check_hash ab24fc918dca71d89b5e8afc1b10e75971cd5346ba27204279451f0b2d46dc9a 'CLAUDE.md'
+check_hash cd8b016439654e0eba02e6ffc24ba4c8ee815b702eaca8af74211c2642a56f49 'CLAUDE.md'
 check_hash 1f7770bd20b3549cb5984141558a0d5464ab86a2f78960ca17995640f72ecff4 'agents/adversarial-lens.md'
 check_hash a901737af4261cc1d17ffe4f7bbacb763e2b7dbeb82a994f15bf28c9fca1cb8c 'agents/behaviour-lens.md'
 check_hash 22ce9eb1439eec6b43166dcdf867fb92569745bb845f9a530188baa775b36304 'agents/conventions-lens.md'
@@ -1768,6 +1831,8 @@ check_hash 6f9cf96f57f268a65105d1c7ca73a205c6005683f8731e1f9babfb12a1b827dc 'age
 check_hash 2ec13aed0edc777142a73fb0c2660a66997893f680a9bd0f9a2fc64aaf3aff1e '.pact/hooks/compact-handoff.mjs'
 check_hash 04764753e3483deb1d9586523d8b3a03a215674a4497e7aeacb1afcbb330d06e '.pact/review-diagrams.md'
 check_hash 4f6e327188b482fc5a5a9891c1b9cc1acb58ccc4f88a31b3a906c5a2b704b86e '.pact/review.md'
+check_hash 42356aeeb182ff0ec7a75f418e1c9fd87646772076cc88d129e1533312df2644 '.pact/workflows/social-media-post.md'
+check_hash 7467b72bcb2674bca44ab03bdf89adbe266a99674e443efb26f6f00bc6f0543c '.pact/workflows/software-delivery.md'
 # Node: the wrapper, run by path, so the check doesn't rest on setup's own PATH.
 NODE_SEEN="$(/root/.local/bin/node --version 2>/dev/null || echo none)"
 echo "node: $NODE_SEEN"
@@ -1797,7 +1862,7 @@ fi
 # The marker names this exact script. It prints only when every file was
 # written, every hash matched and the pinned Node is on the PATH.
 if [ "$CONFIG_WRITTEN" -eq "$EXPECTED_WRITES" ] && [ "$HASH_FAILED" -eq 0 ] && [ -z "${NODE_FAILED:-}" ]; then
-  echo "pact cloud copy 401337241570"
+  echo "pact cloud copy 4fdef42df4ca"
 else
   echo "pact cloud copy INCOMPLETE ($CONFIG_WRITTEN of $EXPECTED_WRITES written, $HASH_FAILED hash mismatches${NODE_FAILED:+, node: $NODE_FAILED})"
 fi

@@ -199,6 +199,11 @@ const EDITABLE = Object.freeze(['moves', 'tiers', 'sensitive', 'workflow', 'lens
 const OPS = Object.freeze(['replace', 'remove', 'add-after']);
 const EDIT_KEYS = Object.freeze(['mark', 'op', 'file']);
 const EDITS_MAX = 16;
+const WORKFLOW_KEYS = Object.freeze(['id', 'file']);
+const WORKFLOWS_MAX = 12;
+const WORKFLOW_ID_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
+const WORKFLOW_BLOCK_FILE_RE = /^[a-z0-9][a-z0-9-]{0,63}\.md$/;
+const WORKFLOW_OUTPUT_PREFIX = 'workflow-';
 
 const OUTPUT_NAME = 'CLAUDE.md';
 const DIFF_NAME = 'config.diff';
@@ -213,7 +218,7 @@ const BLOCK_MAX = 16 * 1024;
 const BLOCK_PATH_MAX = 200;
 const BLOCK_DEPTH_MAX = 8;
 const SCHEMA = 1;
-const TOP_KEYS = Object.freeze(['schema', 'settings', 'edits', 'agents', 'commands', 'commandsOff', 'tools', 'decision-model', 'skills', 'harnesses']);
+const TOP_KEYS = Object.freeze(['schema', 'settings', 'edits', 'agents', 'commands', 'commandsOff', 'tools', 'decision-model', 'skills', 'workflows', 'harnesses']);
 // The decision models `decision-model` may name: the one the coverage tool asks. A project may not set the key.
 const DECISION_MODELS = Object.freeze(['clef-flash', 'clef-full', 'jev']);
 const HARNESS_ID_RE = /^[a-z][a-z0-9-]{0,31}$/;
@@ -818,7 +823,7 @@ function checkConfig(buf, report, shown = CONFIG_SHOWN) {
   let ok = true;
   const keys = Object.keys(doc);
   if (keys.some(k => !TOP_KEYS.includes(k))) {
-    fail('config-key', 'a key that is not schema, settings, edits, agents, commands, commandsOff, tools, decision-model, skills or harnesses');
+    fail('config-key', 'a key that is not schema, settings, edits, agents, commands, commandsOff, tools, decision-model, skills, workflows or harnesses');
     ok = false;
   }
   if (!Object.hasOwn(doc, 'schema') || !wholeIn(doc.schema, SCHEMA, SCHEMA)) {
@@ -867,6 +872,11 @@ function checkConfig(buf, report, shown = CONFIG_SHOWN) {
     skills = checkSkills(doc.skills, fail);
     if (skills === null) ok = false;
   }
+  let workflows = [];
+  if (Object.hasOwn(doc, 'workflows')) {
+    workflows = checkWorkflows(doc.workflows, fail);
+    if (workflows === null) ok = false;
+  }
   if (Object.hasOwn(doc, 'harnesses') && !harnessesOk(doc.harnesses)) {
     fail('config-harnesses', 'harnesses must be an object of install, a list of harness ids each once, and own, a list of harness descriptions');
     ok = false;
@@ -897,7 +907,46 @@ function checkConfig(buf, report, shown = CONFIG_SHOWN) {
   }
   // #603 (S7): the agent-identity switch, and only it, adds gh-app to the tools the render turns on.
   if (tools !== null && values.some(([k, v]) => k === 'agent-identity' && v === true)) tools = PACT_TOOLS.filter(c => c === 'gh-app' || tools.includes(c));
-  return ok ? { values, retired, edits, agents, commands, commandsOff, tools, decisionModel, skills } : null;
+  return ok ? { values, retired, edits, agents, commands, commandsOff, tools, decisionModel, skills, workflows } : null;
+}
+
+/**
+ * The workflow playbooks list (PACT-142): [{ n, id, file }] checked for shape,
+ * allowed characters, reserved names, and unique ids, or null after recording refusals.
+ */
+function checkWorkflows(workflows, fail) {
+  if (!Array.isArray(workflows)) {
+    fail('config-workflows', 'workflows must be a list');
+    return null;
+  }
+  if (workflows.length > WORKFLOWS_MAX) {
+    fail('config-workflows', `more than ${WORKFLOWS_MAX} workflows`);
+    return null;
+  }
+  let ok = true;
+  const out = [];
+  const seen = new Set();
+  workflows.forEach((w, i) => {
+    const n = i + 1;
+    const bad = reason => {
+      fail('config-workflows', `workflow ${n}: ${reason}`);
+      ok = false;
+    };
+    if (!isObject(w)) return bad('not an object');
+    if (Object.keys(w).some(k => !WORKFLOW_KEYS.includes(k)) || typeof w.id !== 'string' || typeof w.file !== 'string') {
+      return bad('must hold only id and file as text');
+    }
+    if (!WORKFLOW_ID_RE.test(w.id) || RESERVED_RE.test(w.id)) {
+      return bad('id must match lowercase letters, digits and hyphens, 1-64 long, and not a reserved device name');
+    }
+    if (!WORKFLOW_BLOCK_FILE_RE.test(w.file) || RESERVED_RE.test(w.file)) {
+      return bad('file must be a flat lowercase .md filename under blocks and not a reserved device name');
+    }
+    if (seen.has(w.id)) return bad('workflows names one id twice');
+    seen.add(w.id);
+    out.push({ n, id: w.id, file: w.file });
+  });
+  return ok ? out : null;
 }
 
 /** The harnesses key's outer shape (spec 0007 S5). */
@@ -1240,6 +1289,36 @@ function readBlocks(home, edits, report, where = { rel: BLOCKS_REL, shown: '.pac
   return ok ? out : null;
 }
 
+/**
+ * Each workflow's block file under blocks/, read and checked through readUnder and
+ * checkBlock, with buf, blockHash, and renderedHash added, or null on refusal.
+ */
+function readWorkflowBlocks(home, workflows, report, where = { rel: BLOCKS_REL, shown: '.pact/blocks', names: ['the .pact folder', 'the blocks folder'] }) {
+  let ok = true;
+  const out = [];
+  for (const w of workflows) {
+    const shownFile = `${where.shown}/${w.file}`;
+    const r = readUnder(home, [...where.rel, w.file], [...where.names, 'the workflow playbook file'], { cap: BLOCK_MAX, shownFile, rule: 'block-file', size: { rule: 'block-size', reason: 'larger than 16 KiB' } }, report);
+    if (r === MISSING) {
+      report.fail('block-file', shownFile, null, `workflow ${w.n}: the workflow file, or the blocks folder, does not exist`);
+      ok = false;
+      continue;
+    }
+    if (r === null) {
+      ok = false;
+      continue;
+    }
+    const lines = checkBlock(r.buf, shownFile, report);
+    if (lines === null) {
+      ok = false;
+      continue;
+    }
+    const blockHash = sha256(r.buf);
+    out.push({ ...w, buf: r.buf, blockHash, renderedHash: blockHash });
+  }
+  return ok ? out : null;
+}
+
 /** Lines of text as byte buffers. */
 const toLines = texts => texts.map(s => Buffer.from(s, 'utf8'));
 
@@ -1562,6 +1641,7 @@ function run(argv, report) {
   let tools = [];
   let decisionModel = null;
   let skills = [];
+  let wfEntries = [];
   if (config === NONE) head.push('CONFIG none');
   else {
     const checked = checkConfig(config.buf, report, shown);
@@ -1569,11 +1649,15 @@ function run(argv, report) {
     const { values, retired } = checked;
     const edits = readBlocks(blocksRoot, checked.edits, report, blocksWhere);
     if (edits === null) return;
+    wfEntries = readWorkflowBlocks(blocksRoot, checked.workflows, report, blocksWhere);
+    if (wfEntries === null) return;
     // An agent file is read only when a setting names its agent.
     agents = checked.agents.map(a => renderAgent(source, a, report));
     if (agents.some(a => a === null)) return;
     const hash = sha256(config.buf);
-    const digest = sha256(`${kind} ${hash}\n${edits.filter(e => e.path).map(e => `block ${e.path} ${e.hash}\n`).join('')}`).slice(0, 12);
+    const digest = sha256(
+      `${kind} ${hash}\n${edits.filter(e => e.path).map(e => `block ${e.path} ${e.hash}\n`).join('')}${wfEntries.map(w => `workflow ${w.id} ${w.file} ${w.blockHash}\n`).join('')}`,
+    ).slice(0, 12);
     swaps = swapsFor(lines, pairs, values, edits, digest, report, agents, checked.tools, kind === 'default');
     if (swaps === null) return;
     const editLines = edits.map(e => (e.path ? `EDIT ${e.mark} ${e.op} ${e.hash} ${e.path}` : `EDIT ${e.mark} ${e.op}`));
@@ -1597,17 +1681,32 @@ function run(argv, report) {
   head.push(`COMMANDS_OFF ${commandsOff === null ? 'none' : commandsOff.length ? commandsOff.join(',') : 'empty'}`);
   head.push(`TOOLS ${tools.length ? tools.join(',') : 'none'}`);
   if (decisionModel !== null) head.push(`DECISION-MODEL ${decisionModel}`);
+  // One WORKFLOW line per custom workflow playbook (PACT-142), strictly before SKILL lines.
+  head.push(...wfEntries.map(w => `WORKFLOW ${w.id} ${w.file} ${w.blockHash} ${w.renderedHash}`));
   // One SKILL line per skill path, in list order, after the TOOLS line (#183 T4a). Each field passed its pattern.
   head.push(...skills.map(k => `SKILL ${k.repo} ${k.commit} ${k.path}`));
 
-  const { rendered, diff } = apply(lines, swaps);
+  const { rendered, diff: baseDiff } = apply(lines, swaps);
   if (rendered.length > MAX_BYTES) {
     report.fail('size', null, null, 'the rendered rules file would be larger than 1 MiB');
     return;
   }
+  const wfDiff = wfEntries.length
+    ? Buffer.from(
+        wfEntries
+          .map(w => {
+            const wLines = w.buf.toString('utf8').slice(0, -1).split('\n');
+            return `--- default/workflow: ${w.id} (blocks/${w.file})\n+++ configured/workflow: ${w.id}\n@@ -0,0 +1,${wLines.length} @@\n${wLines.map(l => `+${l}`).join('\n')}\n`;
+          })
+          .join(''),
+        'utf8',
+      )
+    : Buffer.alloc(0);
+  const diff = wfDiff.length ? Buffer.concat([baseDiff, wfDiff]) : baseDiff;
   writeFileSync(join(out, OUTPUT_NAME), rendered, { flag: 'wx' });
   writeFileSync(join(out, DIFF_NAME), diff, { flag: 'wx' });
   for (const a of agents) writeFileSync(join(out, `${AGENT_OUTPUT_PREFIX}${a.name}.md`), a.buf, { flag: 'wx' });
+  for (const w of wfEntries) writeFileSync(join(out, `${WORKFLOW_OUTPUT_PREFIX}${w.id}.md`), w.buf, { flag: 'wx' });
   report.lines.push(`RENDERED ${sha256(rendered)}`, `DIFF ${sha256(diff)}`, ...head);
   for (const a of agents) report.lines.push(`AGENT ${a.name} ${a.model} ${a.effort} ${sha256(a.buf)} ${a.security ? 'security-set' : 'plain'} ${a.override ? 'override' : 'default'} ${a.egress ? 'egress' : 'local'}`);
 }

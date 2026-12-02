@@ -32,6 +32,7 @@ const TOOLS_DEST = '.pact/tools/';
 // The pact's hook script (#482), the install's own copy of PACT_HOOKS in gate/seam-a-core.mjs: pact/hooks/<name>.mjs installs to HOOKS_DEST<name>.mjs only while the auto-compact window is on.
 export const PACT_HOOKS = Object.freeze(['compact-handoff']);
 const HOOKS_DEST = '.pact/hooks/';
+export const WORKFLOWS_DEST = '.pact/workflows/';
 export const HOOK_SCRIPT_REL = `${HOOKS_DEST}compact-handoff.mjs`;
 export const HOOK_EVENTS = Object.freeze(['PostToolUse', 'UserPromptSubmit', 'Stop', 'PreCompact', 'SessionStart']);
 const HOOK_SCRIPT_TOKEN = '__PACT_HOOK_SCRIPT__';
@@ -97,7 +98,7 @@ export const guardScriptRel = format => `${GUARD_DEST}${format}.mjs`;
 // whenever /scriptorium installs. Its gate files are the only gate files that
 // ever install. The agents and the presets go by pattern.
 export const BUILDER_KIT = Object.freeze(['builder/build.mjs', 'builder/default-config.mjs', 'builder/parts.mjs', 'builder/scriptorium.html', 'pact/rules.source.md', 'docs/brand/scriptorium/scriptorium-mark.svg', 'examples/pact-config/builder.json', 'gate/harness-render.mjs', 'gate/harnesses.mjs', 'gate/install-core.mjs', 'gate/render-core.mjs', 'gate/render.mjs', 'gate/shared.mjs', 'harnesses/known.json']);
-export const BUILDER_KIT_PATTERNS = Object.freeze([/^pact\/agents\/[^/]+\.md$/, /^pact\/commands\/[^/]+\.md$/, /^pact\/review\.md$/, /^pact\/settings\.overlay\.json$/, /^builder\/presets\/[^/]+\.json$/, /^builder\/default-config\/config\.json$/, /^builder\/default-config\/blocks\/[^/]+\.md$/]);
+export const BUILDER_KIT_PATTERNS = Object.freeze([/^pact\/agents\/[^/]+\.md$/, /^pact\/commands\/[^/]+\.md$/, /^pact\/workflows\/[^/]+\.md$/, /^pact\/review\.md$/, /^pact\/settings\.overlay\.json$/, /^builder\/presets\/[^/]+\.json$/, /^builder\/default-config\/config\.json$/, /^builder\/default-config\/blocks\/[^/]+\.md$/]);
 export const inKit = rel => BUILDER_KIT.includes(rel) || BUILDER_KIT_PATTERNS.some(re => re.test(rel));
 const KIT_DEST = '.pact/builder/';
 // The unrendered rules file, which the install copies into the stage for the kit; never in a commit.
@@ -600,6 +601,9 @@ const DECISION_MODEL_RE = /^DECISION-MODEL (clef-flash|clef-full|jev)$/;
 // A skill source's path (#183 T4a), as the renderer checks it: owner/name, a full commit, a relative folder whose last segment is the skill's name.
 const SKILL_LINE_RE = /^SKILL ([A-Za-z0-9][A-Za-z0-9-]*\/(?!\.+ )(?![A-Za-z0-9._-]*\.[Gg][Ii][Tt] )[A-Za-z0-9._-]+) ([0-9a-f]{40}) ([A-Za-z0-9._][A-Za-z0-9._-]*(?:\/[A-Za-z0-9._][A-Za-z0-9._-]*)*)$/;
 const SKILL_PATHS_MAX = 100;
+const WORKFLOW_LINE_RE = /^WORKFLOW ([a-z0-9][a-z0-9-]{0,63}) ([a-z0-9][a-z0-9-]{0,63}\.md) ([0-9a-f]{64}) ([0-9a-f]{64})$/;
+const WINDOWS_RESERVED_RE = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i;
+const WORKFLOWS_MAX = 12;
 // The pact's default configuration (#183 T4a): the stage folder the renderer
 // reads when the home folder holds no user file, and the preset it is
 // generated from, by title (a test holds the title equal to the preset's).
@@ -641,6 +645,8 @@ export function parseRenderLines(lines, { project, hash }) {
   let commandsAt = -1;
   let commandsOffAt = -1;
   let toolsAt = -1;
+  let skillAt = -1;
+  const workflows = [];
   const skills = [];
   for (const [at, l] of lines.slice(0, -1).entries()) {
     let m;
@@ -673,7 +679,15 @@ export function parseRenderLines(lines, { project, hash }) {
       const last = segs[segs.length - 1];
       if (toolsAt < 0 || segs.some(g => g === '.' || g === '..') || /^[.-]/.test(last)) refuse('render-unknown-line', 'the renderer printed a line the install does not read.');
       if (skills.some(k => k.name.toLowerCase() === last.toLowerCase())) refuse('render-skill-twice', 'the renderer reported two skill paths that install under one name.');
+      if (skillAt < 0) skillAt = at;
       skills.push({ repo: m[1], commit: m[2], path: m[3], name: last });
+    } else if ((m = WORKFLOW_LINE_RE.exec(l))) {
+      if (toolsAt < 0 || skillAt >= 0 || WINDOWS_RESERVED_RE.test(m[1]) || WINDOWS_RESERVED_RE.test(m[2])) refuse('render-unknown-line', 'the renderer printed a line the install does not read.');
+      if (workflows.some(w => w.id === m[1])) refuse('render-workflow-twice', 'the renderer reported one workflow playbook twice.');
+      if (workflows.length >= WORKFLOWS_MAX) refuse('render-workflow-count', `the renderer reported more than ${WORKFLOWS_MAX} workflow playbooks.`);
+      if (blockHashes.has(m[2]) && blockHashes.get(m[2]) !== m[3]) refuse('render-block-changed', 'the renderer reported two hashes for one block file: it changed while it was read.');
+      blockHashes.set(m[2], m[3]);
+      workflows.push({ id: m[1], file: m[2], blockSha256: m[3], renderedSha256: m[4] });
     }
     else if ((m = /^DIGEST ([0-9a-f]{12})$/.exec(l))) {
       if (digest) refuse('render-two-digests', 'the renderer reported two configuration digests.');
@@ -737,28 +751,36 @@ export function parseRenderLines(lines, { project, hash }) {
     if (commandsKeyPresent || commands.length || commandsOffKeyPresent || commandsOff.length) refuse('render-none-extras', 'the renderer reported a pact command with no configuration.');
     if (tools.length) refuse('render-none-extras', 'the renderer reported a pact tool with no configuration.');
     if (decisionModel !== null) refuse('render-none-extras', 'the renderer reported a decision model with no configuration.');
+    if (workflows.length) refuse('render-none-extras', 'the renderer reported a workflow playbook with no configuration.');
     if (skills.length) refuse('render-none-extras', 'the renderer reported a skill source with no configuration.');
   } else {
     // A retired name is reported only for a part the configuration edits with a block file (#302).
     for (const r of retiredNames) if (!edits.get(r.mark)?.path) refuse('render-retired-no-block', 'the renderer reported a retired name in a part with no edit block.');
     let text = `${config.kind} ${config.sha256}\n`;
     for (const e of edits.values()) if (e.path) text += `block ${e.path} ${e.sha256}\n`;
+    for (const w of workflows) text += `workflow ${w.id} ${w.file} ${w.blockSha256}\n`;
     if (digest !== hash(Buffer.from(text, 'ascii')).slice(0, 12)) refuse('render-digest', "the renderer's configuration digest is missing or does not match the configuration hashes it reported.");
   }
-  return { renderHash, diffHash, config, digest, values, edits, blockHashes, retiredNames, retiredSettings, agentSets, commands, commandsKeyPresent, commandsOff, commandsOffKeyPresent, tools, decisionModel, skills };
+  return { renderHash, diffHash, config, digest, values, edits, blockHashes, retiredNames, retiredSettings, agentSets, commands, commandsKeyPresent, commandsOff, commandsOffKeyPresent, tools, decisionModel, workflows, skills };
 }
 
 /**
  * The renderer's output folder (S6, R9): exactly its rules file and its diff,
- * plus one agent file per AGENT line, each a plain file within its cap.
- * `entries` are { name, file, link, size }.
+ * plus one agent file per AGENT line and one workflow file per WORKFLOW line,
+ * each a plain file within its cap. `entries` are { name, file, link, size }.
  */
-export function checkRenderOutput(entries, agentNames) {
-  const want = ['CLAUDE.md', 'config.diff', ...[...agentNames].map(n => `agent-${n}.md`)];
+export function checkRenderOutput(entries, agentNames, workflowIds = []) {
+  const want = ['CLAUDE.md', 'config.diff', ...[...agentNames].map(n => `agent-${n}.md`), ...[...workflowIds].map(id => `workflow-${id}.md`)];
   let ok = entries.length === want.length && want.every(n => entries.filter(e => e.name === n).length === 1);
   if (entries.some(e => !e.file || e.link || e.size > OUT_CAP)) ok = false;
   const rules = entries.find(e => e.name === 'CLAUDE.md');
-  if (!ok || rules.size > RULES_CAP) refuse('render-output', 'the renderer did not leave exactly its rules file of at most 1 MiB, its diff, and an agent file only for an agent setting it reported.');
+  if (!ok || rules.size > RULES_CAP) refuse('render-output', 'the renderer did not leave exactly its rules file of at most 1 MiB, its diff, and an agent file only for an agent setting it reported. Unexpected or missing workflow files are refused.');
+}
+
+/** Verify a rendered workflow playbook's size and sha256 against the WORKFLOW line. */
+export function checkWorkflowFile(wf, rendered, renderedHash) {
+  if (rendered.length > RULES_CAP) refuse('workflow-too-big', 'the rendered workflow playbook is larger than 1 MiB.');
+  if (renderedHash !== wf.renderedSha256) refuse('workflow-hash', "the rendered workflow playbook's hash does not match the one the renderer reported.");
 }
 
 /** The hashes the renderer reported against the bytes it left (R9, R10). */
@@ -1103,7 +1125,11 @@ export function expectedCopySet(stagedRels, commands = [], tools = [], compact =
     else if (rel === REVIEW_DIAGRAMS_REL) pact(rel, REVIEW_DIAGRAMS_DEST);
     else if (rel === RULES_REL) each(rel, 'rules', 'rules');
     else if ((m = /^pact\/agents\/([^/]+\.md)$/.exec(rel))) each(rel, 'agents', `agents/${m[1]}`);
-    else out.push([rel, null]);
+    else if ((m = /^pact\/workflows\/(.*)$/.exec(rel))) {
+      const stem = /^([^/]+)\.md$/.exec(m[1])?.[1];
+      if (stem && /^[a-z0-9][a-z0-9-]{0,63}$/.test(stem) && !WINDOWS_RESERVED_RE.test(stem)) pact(rel, `${WORKFLOWS_DEST}${m[1]}`);
+      else out.push([rel, null]);
+    } else out.push([rel, null]);
   }
   return out;
 }
@@ -1221,9 +1247,11 @@ export function checkNewPaths(repoFiles, record, live, commandDirs = []) {
   for (const rel of repoFiles.keys()) {
     const command = commandDirs.find(d => rel.startsWith(`${d}/`));
     const always = rel === REVIEW_DEST || rel === REVIEW_DIAGRAMS_DEST || rel.startsWith(KIT_DEST) || rel.startsWith(HOOKS_DEST) || rel.startsWith(SKILLS_DEST) || rel === `${command}/pact/${KIT_COMMAND}.md`;
-    if (!(command || always || rel.startsWith(TOOLS_DEST)) || listed.has(rel)) continue;
+    const workflow = rel.startsWith(WORKFLOWS_DEST);
+    if (!(command || always || workflow || rel.startsWith(TOOLS_DEST)) || listed.has(rel)) continue;
     let next;
     if (always) next = 'Move it out of the way, then install again.';
+    else if (workflow) next = 'Move it out of the way, or rename your custom playbook, then install again.';
     else if (rel.startsWith(TOOLS_DEST)) next = 'Move it, or take its name out of the tools list.';
     else {
       const m = /^pact\/([^/]+)\.md$/.exec(rel.slice(command.length + 1));
@@ -2650,7 +2678,7 @@ export const SECURITY_PARTS = Object.freeze(['tiers', 'sensitive', 'workflow', '
  * a person may run any agent on any model (#262).
  */
 export function securityDefaultsLine(parsed, record) {
-  const parts = SECURITY_PARTS.filter(p => parsed.edits.has(p));
+  const parts = SECURITY_PARTS.filter(p => parsed.edits.has(p) || (p === 'workflow' && parsed.workflows.length > 0));
   if (!parts.length) return null;
   if (parsed.config.kind === 'default') {
     // The record holds the default's digest, and no configuration file, when the last install rendered the default.
@@ -2702,6 +2730,7 @@ export function configBlock(parsed, rulesHash, record, ids = []) {
     for (const [k, v] of parsed.retiredSettings) out.push(retiredSettingWarn(k, v, "the pact's default configuration", false));
     out.push(`  ${CHECKPOINTS_NOTE}`);
     for (const [k, e] of parsed.edits) out.push(`  WARN: the pact's default configuration edits ${k} (${e.op}).`);
+    for (const w of parsed.workflows) out.push(`  WARN: the pact's default configuration sets workflow playbook ${w.id}.`);
     out.push(`  To keep the pact's own text instead, write a ${CONFIG_REL} of your own; docs/install.md says how.`);
     return out;
   }
@@ -2715,6 +2744,7 @@ export function configBlock(parsed, rulesHash, record, ids = []) {
   for (const [k, v] of parsed.retiredSettings) out.push(retiredSettingWarn(k, v, 'the user configuration', false));
   out.push(`  ${CHECKPOINTS_NOTE}`);
   for (const [k, e] of parsed.edits) out.push(`  WARN: the user configuration edits ${k} (${e.op}).`);
+  for (const w of parsed.workflows) out.push(`  WARN: the user configuration sets workflow playbook ${w.id}.`);
   for (const [name, a] of parsed.agentSets) out.push(`  WARN: the user configuration sets ${name} to \`${a.model}\`, ${a.effort} effort.`);
   for (const r of parsed.retiredNames) out.push(`  WARN: the user configuration's ${r.mark} block names ${r.agent}, an agent the pact retired; take the name out of the block, and where it sat in the spec pair put unstated-lens in its place.`);
   out.push('  Edited text is checked only for its characters and line ends, not for wording, meaning or file imports: read each block before you install.');

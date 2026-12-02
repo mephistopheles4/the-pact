@@ -93,8 +93,103 @@ export const PARTS_CAPS = Object.freeze({ moves: 12, stages: 12, offers: 40, lin
 export const QUALITY_NAMES = Object.freeze(['Functional suitability', 'Performance efficiency', 'Compatibility', 'Interaction capability', 'Reliability', 'Security', 'Maintainability', 'Flexibility', 'Safety']);
 // A skill node's two modes: offered (Claude offers it, I answer) or used (Claude runs it).
 export const SKILL_MODES = Object.freeze(['offered', 'used']);
+export const PLAYBOOK_KINDS = Object.freeze(['coding', 'general']);
+export const PLAYBOOK_CAPS = Object.freeze({ playbooks: 12, skillPacks: 12, cell: 180, bytes: 16384 });
+const WINDOWS_RESERVED_RE = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
 
 const SECURITY_PAIR = ['adversarial-lens', 'data-lens'];
+
+const DEFAULT_WORKFLOW_GRAPH = {
+  stages: [
+    { id: 'plan', name: 'Plan', text: 'Kind, size and risk; a tier proposed.', model: 'plan', skipAt: [] },
+    { id: 'design', name: 'Design', text: 'The spec: intent, unhappy paths, decisions.', model: 'plan', skipAt: ['quick'] },
+    { id: 'build', name: 'Build', text: 'Test-first; tests and gates decide.', model: 'build', skipAt: [] },
+    { id: 'test', name: 'Test', text: 'Each claim checked against the ask.', model: 'build', skipAt: [] },
+    { id: 'deploy', name: 'Deploy', text: 'I accept and ship; nothing promotes itself.', model: 'owner', skipAt: [] },
+    { id: 'maintain', name: 'Maintain', text: 'What escaped, and what to change.', model: 'plan', skipAt: [] },
+  ],
+  offers: [
+    { id: 'design-spec-pair', stage: 'design', when: 'tiers', tiers: ['standard', 'thorough'], words: '', agents: ['executability-lens', 'unstated-lens'], on: true },
+    { id: 'design-security-pair', stage: 'design', when: 'sensitive', words: '', agents: ['adversarial-lens', 'data-lens'], on: true },
+    { id: 'test-qa-pair', stage: 'test', when: 'every-build', words: '', agents: ['behaviour-lens', 'integrity-lens'], on: true },
+    { id: 'test-standards-pair', stage: 'test', when: 'tiers', tiers: ['standard', 'thorough'], words: '', agents: ['conventions-lens', 'reader-lens'], on: true },
+    { id: 'test-security-pair', stage: 'test', when: 'sensitive', words: '', agents: ['adversarial-lens', 'data-lens'], on: true },
+    { id: 'test-security-backstop', stage: 'test', when: 'sensitive-declined', words: '', agents: ['adversarial-lens', 'data-lens'], on: true },
+  ],
+  links: [
+    { from: 'plan', to: 'design', when: '', on: true },
+    { from: 'design', to: 'build', when: '', on: true },
+    { from: 'build', to: 'test', when: '', on: true },
+    { from: 'test', to: 'deploy', when: '', on: true },
+    { from: 'deploy', to: 'maintain', when: '', on: true },
+    { from: 'test', to: 'build', when: 'a claim fails', on: true },
+    { from: 'test', to: 'design', when: 'the intent has changed', on: true },
+    { from: 'maintain', to: 'plan', when: 'a new change starts', on: true },
+  ],
+  layout: {},
+};
+
+const SOCIAL_MEDIA_GRAPH = {
+  stages: [
+    {
+      id: 'brief-and-angle',
+      name: 'Brief & Angle',
+      text: 'Define audience, platform (LinkedIn/X/Instagram), goal, hook, and target keywords.',
+      model: 'plan',
+      skipAt: [],
+      cells: { quick: 'inline in session', standard: 'short brief + target keywords', thorough: 'structured brief, platform variants & keyword plan' },
+      sensitiveText: 'verify claims, disclosures & privacy before drafting',
+    },
+    {
+      id: 'draft-and-visual',
+      name: 'Draft & Visual',
+      text: 'Write copy variants and create an HTML/SVG visual card or carousel.',
+      model: 'build',
+      skipAt: [],
+      cells: { quick: 'copy draft + visual direction inline', standard: 'copy variants + HTML/SVG visual card or carousel', thorough: 'copy variants + responsive visual card/carousel' },
+      sensitiveText: 'check copy and visuals hold no private data or unverified claims',
+    },
+    {
+      id: 'polish-and-check',
+      name: 'Polish & Check',
+      text: 'Strip AI prose tells and verify claims, links, alt-text, and hashtags.',
+      model: 'build',
+      skipAt: [],
+      cells: { quick: 'tighten copy, strip AI tells, check links & alt-text', standard: 'full prose polish + verify claims, links, alt-text & hashtags', thorough: 'full prose polish, verification & clear-read check' },
+      sensitiveText: 'verify disclosures, claims & private details removed',
+    },
+    {
+      id: 'publish',
+      name: 'Publish',
+      text: 'Owner decides final copy, visual asset, and posting or scheduling.',
+      model: 'owner',
+      skipAt: [],
+      cells: { quick: 'I decide', standard: 'I decide', thorough: 'I decide, with follow-up metrics checklist' },
+      sensitiveText: 'I decide, with final disclosure & privacy check',
+    },
+  ],
+  offers: [
+    { id: 'polish-reader', stage: 'polish-and-check', when: 'words', words: 'every post, when prose, hooks, or captions need a clear read', agents: ['reader-lens'], on: true },
+  ],
+  links: [
+    { from: 'brief-and-angle', to: 'draft-and-visual', when: '', on: true },
+    { from: 'draft-and-visual', to: 'polish-and-check', when: '', on: true },
+    { from: 'polish-and-check', to: 'publish', when: '', on: true },
+    { from: 'draft-and-visual', to: 'brief-and-angle', when: 'the angle changes', on: true },
+    { from: 'polish-and-check', to: 'draft-and-visual', when: 'copy or visual needs rework', on: true },
+    { from: 'publish', to: 'brief-and-angle', when: 'starting the next post', on: true },
+  ],
+  skills: [
+    { id: 'brief-social', stage: 'brief-and-angle', skill: 'social-content', mode: 'used', when: 'words', words: 'platform formats, hooks & distribution', on: true },
+    { id: 'brief-seo', stage: 'brief-and-angle', skill: 'seo-audit', mode: 'offered', when: 'words', words: 'keyword alignment & discoverability', on: true },
+    { id: 'draft-copywriting', stage: 'draft-and-visual', skill: 'copywriting', mode: 'used', when: 'words', words: 'conversion framing, hooks & CTA', on: true },
+    { id: 'draft-social', stage: 'draft-and-visual', skill: 'social-content', mode: 'used', when: 'words', words: 'platform fit', on: true },
+    { id: 'draft-impeccable', stage: 'draft-and-visual', skill: 'impeccable', mode: 'offered', when: 'words', words: 'typography & layout craft for social cards', on: true },
+    { id: 'polish-humanizer', stage: 'polish-and-check', skill: 'humanizer', mode: 'used', when: 'words', words: 'strip AI prose tells from copy (pair with /pact:banish on drafted files)', on: true },
+    { id: 'polish-banish', stage: 'polish-and-check', skill: '/pact:banish', mode: 'offered', when: 'words', words: 'trim padded copy in drafted post files (commands/pact/banish.md or pact-banish)', on: true },
+  ],
+  layout: {},
+};
 
 export const DEFAULT_PARTS = Object.freeze({
   // The moves (#262): my practices, upheld at all times. Each is a lead-in and its text, one paragraph.
@@ -110,35 +205,30 @@ export const DEFAULT_PARTS = Object.freeze({
     { id: 'thorough', name: 'Thorough', fits: 'Too big for one session, or risky; cut into tickets, each its own session', plan: 'planning model, high', build: 'executor model, medium' },
   ],
   sensitive: { items: ['auth', 'crypto', 'data migrations'], tier: 'thorough', plan: 'planning model, high', build: 'planning model, high' },
-  workflowGraph: {
-    stages: [
-      { id: 'plan', name: 'Plan', text: 'Kind, size and risk; a tier proposed.', model: 'plan', skipAt: [] },
-      { id: 'design', name: 'Design', text: 'The spec: intent, unhappy paths, decisions.', model: 'plan', skipAt: ['quick'] },
-      { id: 'build', name: 'Build', text: 'Test-first; tests and gates decide.', model: 'build', skipAt: [] },
-      { id: 'test', name: 'Test', text: 'Each claim checked against the ask.', model: 'build', skipAt: [] },
-      { id: 'deploy', name: 'Deploy', text: 'I accept and ship; nothing promotes itself.', model: 'owner', skipAt: [] },
-      { id: 'maintain', name: 'Maintain', text: 'What escaped, and what to change.', model: 'plan', skipAt: [] },
-    ],
-    offers: [
-      { id: 'design-spec-pair', stage: 'design', when: 'tiers', tiers: ['standard', 'thorough'], words: '', agents: ['executability-lens', 'unstated-lens'], on: true },
-      { id: 'design-security-pair', stage: 'design', when: 'sensitive', words: '', agents: ['adversarial-lens', 'data-lens'], on: true },
-      { id: 'test-qa-pair', stage: 'test', when: 'every-build', words: '', agents: ['behaviour-lens', 'integrity-lens'], on: true },
-      { id: 'test-standards-pair', stage: 'test', when: 'tiers', tiers: ['standard', 'thorough'], words: '', agents: ['conventions-lens', 'reader-lens'], on: true },
-      { id: 'test-security-pair', stage: 'test', when: 'sensitive', words: '', agents: ['adversarial-lens', 'data-lens'], on: true },
-      { id: 'test-security-backstop', stage: 'test', when: 'sensitive-declined', words: '', agents: ['adversarial-lens', 'data-lens'], on: true },
-    ],
-    links: [
-      { from: 'plan', to: 'design', when: '', on: true },
-      { from: 'design', to: 'build', when: '', on: true },
-      { from: 'build', to: 'test', when: '', on: true },
-      { from: 'test', to: 'deploy', when: '', on: true },
-      { from: 'deploy', to: 'maintain', when: '', on: true },
-      { from: 'test', to: 'build', when: 'a claim fails', on: true },
-      { from: 'test', to: 'design', when: 'the intent has changed', on: true },
-      { from: 'maintain', to: 'plan', when: 'a new change starts', on: true },
-    ],
-    layout: {},
-  },
+  workflowGraph: DEFAULT_WORKFLOW_GRAPH,
+  playbooks: [
+    {
+      id: 'software-delivery',
+      name: 'Software Delivery',
+      when: 'Code changes, specs, fixes, refactors, docs, or tests',
+      default: true,
+      kind: 'coding',
+      graph: DEFAULT_WORKFLOW_GRAPH,
+    },
+    {
+      id: 'social-media-post',
+      name: 'Social Media Post',
+      when: 'Social posts, threads, carousels, and visual copy',
+      default: false,
+      kind: 'general',
+      skillPacks: [
+        'coreyhaines31/marketingskills (`social-content`, `copywriting`, `seo-audit`)',
+        'pbakaus/impeccable (`impeccable`)',
+        '`humanizer` (optional external prose-polish skill; fall back to manual AI prose-tell cleanup when absent)',
+      ],
+      graph: SOCIAL_MEDIA_GRAPH,
+    },
+  ],
   lenses: [
     { agents: ['behaviour-lens', 'integrity-lens'], label: 'the QA pair', asks: 'Does the change do what was asked? Can the tests behind the pass actually fail, and does each one earn its place?' },
     { agents: ['executability-lens', 'unstated-lens'], label: 'the spec pair', asks: 'Would the spec, built as written, run end to end? What need did nobody write down?' },
@@ -177,15 +267,30 @@ export function copyParts(p) {
  * "standard and above" and "thorough only" become their tiers. Anything else
  * is left for partsProblems to judge.
  */
-export function upgradeParts(p) {
+export function upgradeParts(p, opts = {}) {
   if (Array.isArray(p.tiers) && p.tiers.length === TIER_KEYS.length && p.tiers.every(t => isObj(t) && !Object.hasOwn(t, 'id'))) p.tiers = p.tiers.map((t, i) => ({ id: TIER_KEYS[i], ...t }));
   const old = { 'standard-up': ['standard', 'thorough'], thorough: ['thorough'] };
-  const g = isObj(p.workflowGraph) ? p.workflowGraph : {};
-  for (const o of [...(Array.isArray(g.offers) ? g.offers : []), ...(Array.isArray(g.skills) ? g.skills : [])])
-    if (isObj(o) && Object.hasOwn(old, o.when)) {
-      o.tiers = [...old[o.when]];
-      o.when = 'tiers';
-    }
+  const upgradeGraph = g => {
+    if (!isObj(g)) return;
+    for (const o of [...(Array.isArray(g.offers) ? g.offers : []), ...(Array.isArray(g.skills) ? g.skills : [])])
+      if (isObj(o) && Object.hasOwn(old, o.when)) {
+        o.tiers = [...old[o.when]];
+        o.when = 'tiers';
+      }
+  };
+  upgradeGraph(p.workflowGraph);
+  if (Array.isArray(p.playbooks)) for (const pb of p.playbooks) if (isObj(pb)) upgradeGraph(pb.graph);
+  const hasPlaybooks = Object.hasOwn(opts, 'hasPlaybooks') ? Boolean(opts.hasPlaybooks) : Array.isArray(p.playbooks) && p.playbooks !== DEFAULT_PARTS.playbooks;
+  if (!hasPlaybooks || !Array.isArray(p.playbooks)) {
+    const def = copyParts(DEFAULT_PARTS.playbooks[0]);
+    if (isObj(p.workflowGraph)) def.graph = p.workflowGraph;
+    p.playbooks = [def, ...copyParts(DEFAULT_PARTS.playbooks.slice(1))];
+  } else {
+    for (const pb of p.playbooks) if (isObj(pb) && !Object.hasOwn(pb, 'kind')) pb.kind = pb.id === 'social-media-post' ? 'general' : 'coding';
+    const def = p.playbooks.find(pb => isObj(pb) && pb.default) || p.playbooks[0];
+    if (isObj(def) && isObj(def.graph)) p.workflowGraph = def.graph;
+  }
+  reconcileTiers(p);
   // A builder file from before the cost limits (#278) has none: it takes the default.
   if (!Object.hasOwn(p, 'costLimits')) p.costLimits = copyParts(DEFAULT_PARTS.costLimits);
   return p;
@@ -215,8 +320,8 @@ export function dropRetired(p) {
     if (keep.includes(SPEC) && !keep.includes(SECOND)) keep.push(SECOND);
     return keep;
   };
-  const g = isObj(p.workflowGraph) ? p.workflowGraph : null;
-  if (g && Array.isArray(g.offers)) {
+  const cleanGraph = g => {
+    if (!isObj(g) || !Array.isArray(g.offers)) return;
     const pairStages = new Set();
     for (const o of g.offers) {
       if (!isObj(o)) continue;
@@ -228,7 +333,9 @@ export function dropRetired(p) {
     const same = (a, b) => a.when === b.when && JSON.stringify(a.tiers ?? null) === JSON.stringify(b.tiers ?? null);
     const covered = o => g.offers.some(q => isObj(q) && q !== o && q.stage === o.stage && Array.isArray(q.agents) && q.agents.includes(SPEC) && q.agents.includes(SECOND) && same(q, o));
     g.offers = g.offers.filter(o => !isObj(o) || !Array.isArray(o.agents) || (o.agents.length && !(o.agents.length === 1 && o.agents[0] === SECOND && dropped && pairStages.has(o.stage) && covered(o))));
-  }
+  };
+  cleanGraph(p.workflowGraph);
+  if (Array.isArray(p.playbooks)) for (const pb of p.playbooks) if (isObj(pb) && pb.graph !== p.workflowGraph) cleanGraph(pb.graph);
   if (Array.isArray(p.lenses)) {
     for (const r of p.lenses) if (isObj(r)) r.agents = clean(r.agents);
     p.lenses = p.lenses.filter(r => !isObj(r) || !Array.isArray(r.agents) || r.agents.length);
@@ -245,16 +352,24 @@ export function dropRetired(p) {
  * sources meet, such as a preset's tiers taken without its workflow.
  */
 export function reconcileTiers(p) {
-  if (!Array.isArray(p.tiers) || !p.tiers.length || !isObj(p.workflowGraph)) return p;
+  if (!Array.isArray(p.tiers) || !p.tiers.length) return p;
   const ids = p.tiers.map(t => (isObj(t) ? t.id : undefined));
   const heaviest = ids[ids.length - 1];
-  const g = p.workflowGraph;
-  for (const st of Array.isArray(g.stages) ? g.stages : []) if (isObj(st) && Array.isArray(st.skipAt)) st.skipAt = st.skipAt.filter(k => ids.includes(k));
-  for (const o of [...(Array.isArray(g.offers) ? g.offers : []), ...(Array.isArray(g.skills) ? g.skills : [])])
-    if (isObj(o) && o.when === 'tiers' && Array.isArray(o.tiers)) {
-      o.tiers = o.tiers.filter(k => ids.includes(k));
-      if (!o.tiers.length) o.tiers = [heaviest];
+  const syncGraph = g => {
+    if (!isObj(g)) return;
+    for (const st of Array.isArray(g.stages) ? g.stages : []) {
+      if (!isObj(st)) continue;
+      if (Array.isArray(st.skipAt)) st.skipAt = st.skipAt.filter(k => ids.includes(k));
+      if (isObj(st.cells)) for (const k of Object.keys(st.cells)) if (!ids.includes(k)) delete st.cells[k];
     }
+    for (const o of [...(Array.isArray(g.offers) ? g.offers : []), ...(Array.isArray(g.skills) ? g.skills : [])])
+      if (isObj(o) && o.when === 'tiers' && Array.isArray(o.tiers)) {
+        o.tiers = o.tiers.filter(k => ids.includes(k));
+        if (!o.tiers.length) o.tiers = [heaviest];
+      }
+  };
+  syncGraph(p.workflowGraph);
+  if (Array.isArray(p.playbooks)) for (const pb of p.playbooks) if (isObj(pb) && pb.graph !== p.workflowGraph) syncGraph(pb.graph);
   if (isObj(p.sensitive) && !ids.includes(p.sensitive.tier)) p.sensitive.tier = heaviest;
   return p;
 }
@@ -353,9 +468,11 @@ export function stagesInOrder(g) {
 
 /** What a tier, or the sensitive route, sets at a stage. */
 export function stageCell(p, st, tierIndex) {
+  if (tierIndex === null) return st.sensitiveText || (st.model === 'owner' ? 'I decide' : p.sensitive[st.model]);
+  const tierId = p.tiers[tierIndex].id;
+  if (st.skipAt.includes(tierId)) return 'skipped';
+  if (isObj(st.cells) && Object.hasOwn(st.cells, tierId)) return st.cells[tierId];
   if (st.model === 'owner') return 'I decide';
-  if (tierIndex === null) return p.sensitive[st.model];
-  if (st.skipAt.includes(p.tiers[tierIndex].id)) return 'skipped';
   const v = p.tiers[tierIndex][st.model];
   return v === 'none' ? 'in the session, no plan' : v;
 }
@@ -412,10 +529,10 @@ export function linkText(g, l, order = stagesInOrder(g)) {
   return `${j <= i ? 'back to' : j === i + 1 ? 'on to' : 'ahead to'} ${to ? to.name : '?'} when ${l.when}`;
 }
 
-export function compileWorkflow(p) {
-  const g = p.workflowGraph;
+/** Compile one workflow graph into its stage markdown table. */
+export function compileWorkflowGraph(g, p) {
   const order = stagesInOrder(g);
-  // A Skills column only when a skill is on the graph, so the pact's default table stays as it is.
+  // A Skills column only when a skill is on the graph, so unconfigured stage tables stay compact.
   const skills = (g.skills || []).filter(k => k.on !== false && g.stages.some(st => st.id === k.stage));
   const head = row(['Stage', ...p.tiers.map(t => t.name), 'Sensitive route', 'Lenses offered, and when', ...(skills.length ? ['Skills, and when'] : []), 'Other ways out']);
   const rows = order.map(st => row([
@@ -427,6 +544,47 @@ export function compileWorkflow(p) {
     g.links.filter(l => l.from === st.id && l.when && l.on !== false).map(l => linkText(g, l, order)).join('; '),
   ]));
   return [head, rule(p.tiers.length + 4 + (skills.length ? 1 : 0)), ...rows].join('\n');
+}
+
+/** Compile one playbook entry into its standalone markdown playbook file, ending in a line feed. */
+export function compilePlaybook(pb, p) {
+  const whenLine = String(pb.when || '').trim().replace(/\.+$/, '');
+  const order = stagesInOrder(pb.graph);
+  const lines = [
+    `# ${pb.name}`,
+    '',
+    `When to use: ${whenLine}.`,
+    '',
+    '> Shared rules hold across every workflow: `The moves`, `How much checking`, `Lenses`, `Qualities`, `Cost limits`, and `Guards` in the loaded rules file. Follow `A skill I can\'t invoke.` and `Skill order.` for every skill below.',
+    '',
+    '## Stages',
+    '',
+    ...order.map(st => `- **${st.name}**: ${st.text || ''}`),
+    '',
+    compileWorkflowGraph(pb.graph, p),
+  ];
+  if (Array.isArray(pb.skillPacks) && pb.skillPacks.length) {
+    lines.push('', '## Optional skill packs', '', ...pb.skillPacks.map(pack => `- ${pack}`));
+  }
+  return `${lines.join('\n')}\n`;
+}
+
+/** Compile the compact routing index table (`<!-- pact:begin workflow -->`). */
+export function compileWorkflow(p) {
+  const list = Array.isArray(p.playbooks) && p.playbooks.length
+    ? p.playbooks
+    : [{ id: 'software-delivery', name: 'Software Delivery', when: DEFAULT_PARTS.playbooks[0].when, default: true, graph: p.workflowGraph }];
+  const head = row(['Workflow', 'When to use', 'Playbook']);
+  const rows = list.map(pb => row([pb.default ? `${pb.name} (default)` : pb.name, pb.when, `\`~/.pact/workflows/${pb.id}.md\``]));
+  return [head, rule(3), ...rows].join('\n');
+}
+
+/** Compile all playbooks in `p`: [{ id, text }]. */
+export function compilePlaybooks(p) {
+  const list = Array.isArray(p.playbooks) && p.playbooks.length
+    ? p.playbooks
+    : [{ id: 'software-delivery', name: 'Software Delivery', when: DEFAULT_PARTS.playbooks[0].when, default: true, kind: 'coding', graph: p.workflowGraph }];
+  return list.map(pb => ({ id: pb.id, text: compilePlaybook(pb, p) }));
 }
 
 export function compileLenses(p) {
@@ -516,61 +674,74 @@ export function partsProblems(p) {
     if (!modelChoiceOk(s.plan) || !modelChoiceOk(s.build)) err('sensitive', "the route's plan and build must each be a model and an effort");
   }
 
-  const g = p.workflowGraph;
-  if (!isObj(g) || !keysIn(g, ['stages', 'offers', 'links', 'skills', 'layout']) || (Object.hasOwn(g, 'skills') && !Array.isArray(g.skills)) || !Array.isArray(g.stages) || !Array.isArray(g.offers) || !Array.isArray(g.links)) {
-    err('workflow', 'workflowGraph must hold stages, offers and links lists, and a layout');
-  } else {
+  const checkGraph = (g, scope) => {
+    const label = msg => (scope ? `${scope}: ${msg}` : msg);
+    if (!isObj(g) || !keysIn(g, ['stages', 'offers', 'links', 'skills', 'layout']) || (Object.hasOwn(g, 'skills') && !Array.isArray(g.skills)) || !Array.isArray(g.stages) || !Array.isArray(g.offers) || !Array.isArray(g.links)) {
+      err('workflow', label('workflowGraph must hold stages, offers and links lists, and a layout'));
+      return false;
+    }
+    let ok = true;
+    const werr = msg => {
+      ok = false;
+      err('workflow', label(msg));
+    };
     const ids = new Set();
-    if (!g.stages.length || g.stages.length > C.stages) err('workflow', `1 to ${C.stages} stages`);
+    if (!g.stages.length || g.stages.length > C.stages) werr(`1 to ${C.stages} stages`);
     g.stages.forEach((st, i) => {
-      if (!isObj(st) || !keysIn(st, ['id', 'name', 'text', 'model', 'skipAt']) || typeof st.id !== 'string' || !ID_RE.test(st.id)) return err('workflow', `stage ${i + 1}: needs an id of lowercase letters, digits and hyphens, and only name, text, model and skipAt beside it`);
-      if (ids.has(st.id)) err('workflow', `stage ${st.id}: the id is used twice`);
+      if (!isObj(st) || !keysIn(st, ['id', 'name', 'text', 'model', 'skipAt', 'cells', 'sensitiveText']) || typeof st.id !== 'string' || !ID_RE.test(st.id)) return werr(`stage ${i + 1}: needs an id of lowercase letters, digits and hyphens, and only name, text, model and skipAt beside it`);
+      if (ids.has(st.id)) werr(`stage ${st.id}: the id is used twice`);
       ids.add(st.id);
-      if (!lineOk(st.name, C.short) || !st.name.trim()) err('workflow', `stage ${st.id}: name must be one line of 1 to ${C.short} characters, with no bar`);
-      if (!lineOk(st.text, C.line)) err('workflow', `stage ${st.id}: text must be one line of at most ${C.line} characters`);
-      if (!STAGE_MODELS.includes(st.model)) err('workflow', `stage ${st.id}: model must be plan, build or owner`);
-      if (!Array.isArray(st.skipAt) || st.skipAt.some(k => !tierIds.has(k)) || new Set(st.skipAt).size !== st.skipAt.length) err('workflow', `stage ${st.id}: skipAt must list tiers, each once`);
+      if (!lineOk(st.name, C.short) || !st.name.trim()) werr(`stage ${st.id}: name must be one line of 1 to ${C.short} characters, with no bar`);
+      if (!lineOk(st.text, C.line)) werr(`stage ${st.id}: text must be one line of at most ${C.line} characters`);
+      if (!STAGE_MODELS.includes(st.model)) werr(`stage ${st.id}: model must be plan, build or owner`);
+      if (!Array.isArray(st.skipAt) || st.skipAt.some(k => !tierIds.has(k)) || new Set(st.skipAt).size !== st.skipAt.length) werr(`stage ${st.id}: skipAt must list tiers, each once`);
+      if (Object.hasOwn(st, 'cells') && (!isObj(st.cells) || Object.entries(st.cells).some(([k, v]) => !ID_RE.test(k) || !lineOk(v, PLAYBOOK_CAPS.cell) || !v.trim()))) {
+        werr(`stage ${st.id}: cells must map tier ids to one-line text of 1 to ${PLAYBOOK_CAPS.cell} characters, with no bar`);
+      }
+      if (Object.hasOwn(st, 'sensitiveText') && (!lineOk(st.sensitiveText, PLAYBOOK_CAPS.cell) || !st.sensitiveText.trim())) {
+        werr(`stage ${st.id}: sensitiveText must be one line of 1 to ${PLAYBOOK_CAPS.cell} characters, with no bar`);
+      }
     });
     const oids = new Set();
-    if (g.offers.length > C.offers) err('workflow', `at most ${C.offers} offers`);
+    if (g.offers.length > C.offers) werr(`at most ${C.offers} offers`);
     g.offers.forEach((o, i) => {
-      if (!isObj(o) || !keysIn(o, ['id', 'stage', 'when', 'words', 'agents', 'on', 'tiers']) || typeof o.id !== 'string' || !ID_RE.test(o.id)) return err('workflow', `offer ${i + 1}: needs an id of lowercase letters, digits and hyphens, and only stage, when, words, agents, on and tiers beside it`);
-      if (oids.has(o.id) || ids.has(o.id)) err('workflow', `offer ${o.id}: the id is used twice`);
+      if (!isObj(o) || !keysIn(o, ['id', 'stage', 'when', 'words', 'agents', 'on', 'tiers']) || typeof o.id !== 'string' || !ID_RE.test(o.id)) return werr(`offer ${i + 1}: needs an id of lowercase letters, digits and hyphens, and only stage, when, words, agents, on and tiers beside it`);
+      if (oids.has(o.id) || ids.has(o.id)) werr(`offer ${o.id}: the id is used twice`);
       oids.add(o.id);
-      if (!ids.has(o.stage)) err('workflow', `offer ${o.id}: its stage is not in the graph`);
-      if (!Object.hasOwn(OFFER_WHENS, o.when)) err('workflow', `offer ${o.id}: when must be one of ${Object.keys(OFFER_WHENS).join(', ')}`);
-      if (o.when === 'words' ? !lineOk(o.words, C.line) || !String(o.words).trim() : Object.hasOwn(o, 'words') && o.words !== '') err('workflow', `offer ${o.id}: words, one line of at most ${C.line} characters, only and always with when "words"`);
-      if (o.when === 'tiers' ? !tiersOk(o.tiers) : Object.hasOwn(o, 'tiers')) err('workflow', `offer ${o.id}: tiers, a list of the tiers, only and always with when "tiers"`);
-      if (!Array.isArray(o.agents) || !o.agents.length || o.agents.length > C.agents || o.agents.some(a => typeof a !== 'string' || !AGENT_RE.test(a)) || new Set(o.agents).size !== o.agents.length) err('workflow', `offer ${o.id}: 1 to ${C.agents} different agents, each a name of lowercase letters, digits and hyphens`);
-      if (typeof o.on !== 'boolean') err('workflow', `offer ${o.id}: on must be true or false`);
+      if (!ids.has(o.stage)) werr(`offer ${o.id}: its stage is not in the graph`);
+      if (!Object.hasOwn(OFFER_WHENS, o.when)) werr(`offer ${o.id}: when must be one of ${Object.keys(OFFER_WHENS).join(', ')}`);
+      if (o.when === 'words' ? !lineOk(o.words, C.line) || !String(o.words).trim() : Object.hasOwn(o, 'words') && o.words !== '') werr(`offer ${o.id}: words, one line of at most ${C.line} characters, only and always with when "words"`);
+      if (o.when === 'tiers' ? !tiersOk(o.tiers) : Object.hasOwn(o, 'tiers')) werr(`offer ${o.id}: tiers, a list of the tiers, only and always with when "tiers"`);
+      if (!Array.isArray(o.agents) || !o.agents.length || o.agents.length > C.agents || o.agents.some(a => typeof a !== 'string' || !AGENT_RE.test(a)) || new Set(o.agents).size !== o.agents.length) werr(`offer ${o.id}: 1 to ${C.agents} different agents, each a name of lowercase letters, digits and hyphens`);
+      if (typeof o.on !== 'boolean') werr(`offer ${o.id}: on must be true or false`);
     });
     const kids = new Set();
     const skills = g.skills || [];
-    if (skills.length > C.skills) err('workflow', `at most ${C.skills} skills`);
+    if (skills.length > C.skills) werr(`at most ${C.skills} skills`);
     skills.forEach((k, i) => {
-      if (!isObj(k) || !keysIn(k, ['id', 'stage', 'skill', 'command', 'mode', 'when', 'words', 'on', 'tiers']) || typeof k.id !== 'string' || !ID_RE.test(k.id)) return err('workflow', `skill ${i + 1}: needs an id of lowercase letters, digits and hyphens, and only stage, skill, command, mode, when, words, on and tiers beside it`);
-      if (kids.has(k.id) || oids.has(k.id) || ids.has(k.id)) err('workflow', `skill ${k.id}: the id is used twice`);
+      if (!isObj(k) || !keysIn(k, ['id', 'stage', 'skill', 'command', 'mode', 'when', 'words', 'on', 'tiers']) || typeof k.id !== 'string' || !ID_RE.test(k.id)) return werr(`skill ${i + 1}: needs an id of lowercase letters, digits and hyphens, and only stage, skill, command, mode, when, words, on and tiers beside it`);
+      if (kids.has(k.id) || oids.has(k.id) || ids.has(k.id)) werr(`skill ${k.id}: the id is used twice`);
       kids.add(k.id);
-      if (!ids.has(k.stage)) err('workflow', `skill ${k.id}: its stage is not in the graph`);
-      if (typeof k.skill !== 'string' || !SKILL_RE.test(k.skill)) err('workflow', `skill ${k.id}: the skill's name must be letters, digits, '.', '_', '-' or ':', with an optional leading /`);
-      if (Object.hasOwn(k, 'command') && (typeof k.command !== 'string' || !COMMAND_RE.test(k.command))) err('workflow', `skill ${k.id}: the command must be 1 to 40 characters: lowercase letters, digits and '-', starting with a letter`);
-      if (!SKILL_MODES.includes(k.mode)) err('workflow', `skill ${k.id}: mode must be offered or used`);
-      if (!Object.hasOwn(OFFER_WHENS, k.when)) err('workflow', `skill ${k.id}: when must be one of ${Object.keys(OFFER_WHENS).join(', ')}`);
-      if (k.when === 'words' ? !lineOk(k.words, C.line) || !String(k.words).trim() : Object.hasOwn(k, 'words') && k.words !== '') err('workflow', `skill ${k.id}: words, one line of at most ${C.line} characters, only and always with when "words"`);
-      if (k.when === 'tiers' ? !tiersOk(k.tiers) : Object.hasOwn(k, 'tiers')) err('workflow', `skill ${k.id}: tiers, a list of the tiers, only and always with when "tiers"`);
-      if (typeof k.on !== 'boolean') err('workflow', `skill ${k.id}: on must be true or false`);
+      if (!ids.has(k.stage)) werr(`skill ${k.id}: its stage is not in the graph`);
+      if (typeof k.skill !== 'string' || !SKILL_RE.test(k.skill)) werr(`skill ${k.id}: the skill's name must be letters, digits, '.', '_', '-' or ':', with an optional leading /`);
+      if (Object.hasOwn(k, 'command') && (typeof k.command !== 'string' || !COMMAND_RE.test(k.command))) werr(`skill ${k.id}: the command must be 1 to 40 characters: lowercase letters, digits and '-', starting with a letter`);
+      if (!SKILL_MODES.includes(k.mode)) werr(`skill ${k.id}: mode must be offered or used`);
+      if (!Object.hasOwn(OFFER_WHENS, k.when)) werr(`skill ${k.id}: when must be one of ${Object.keys(OFFER_WHENS).join(', ')}`);
+      if (k.when === 'words' ? !lineOk(k.words, C.line) || !String(k.words).trim() : Object.hasOwn(k, 'words') && k.words !== '') werr(`skill ${k.id}: words, one line of at most ${C.line} characters, only and always with when "words"`);
+      if (k.when === 'tiers' ? !tiersOk(k.tiers) : Object.hasOwn(k, 'tiers')) werr(`skill ${k.id}: tiers, a list of the tiers, only and always with when "tiers"`);
+      if (typeof k.on !== 'boolean') werr(`skill ${k.id}: on must be true or false`);
     });
-    if (g.links.length > C.links) err('workflow', `at most ${C.links} links`);
+    if (g.links.length > C.links) werr(`at most ${C.links} links`);
     g.links.forEach((l, i) => {
-      if (!isObj(l) || !keysIn(l, ['from', 'to', 'when', 'on']) || !ids.has(l.from) || !ids.has(l.to) || l.from === l.to) return err('workflow', `link ${i + 1}: must join two different stages of the graph, with only from, to, when and on`);
-      if (!lineOk(l.when, C.line)) err('workflow', `link ${i + 1}: when must be one line of at most ${C.line} characters`);
-      if (typeof l.on !== 'boolean') err('workflow', `link ${i + 1}: on must be true or false`);
+      if (!isObj(l) || !keysIn(l, ['from', 'to', 'when', 'on']) || !ids.has(l.from) || !ids.has(l.to) || l.from === l.to) return werr(`link ${i + 1}: must join two different stages of the graph, with only from, to, when and on`);
+      if (!lineOk(l.when, C.line)) werr(`link ${i + 1}: when must be one line of at most ${C.line} characters`);
+      if (typeof l.on !== 'boolean') werr(`link ${i + 1}: on must be true or false`);
     });
-    if (!isObj(g.layout) || Object.keys(g.layout).length > C.layout || Object.values(g.layout).some(v => !isObj(v) || !keysIn(v, ['x', 'y']) || ![v.x, v.y].every(n => Number.isFinite(n) && Math.abs(n) <= 100000))) err('workflow', `layout must map at most ${C.layout} node ids to { x, y } numbers`);
+    if (!isObj(g.layout) || Object.keys(g.layout).length > C.layout || Object.values(g.layout).some(v => !isObj(v) || !keysIn(v, ['x', 'y']) || ![v.x, v.y].every(n => Number.isFinite(n) && Math.abs(n) <= 100000))) werr(`layout must map at most ${C.layout} node ids to { x, y } numbers`);
     // S2: the builder refuses a stage with two default ways on, and default ways on in a circle.
-    if (!out.some(f => f.part === 'workflow')) {
+    if (ok) {
       const defaults = g.links.filter(l => !l.when && l.on !== false);
-      for (const st of g.stages) if (defaults.filter(l => l.from === st.id).length > 1) err('workflow', `stage ${st.id} has two default ways on: give all but one a condition`);
+      for (const st of g.stages) if (defaults.filter(l => l.from === st.id).length > 1) werr(`stage ${st.id} has two default ways on: give all but one a condition`);
       const next = new Map(defaults.map(l => [l.from, l.to]));
       for (const st of g.stages) {
         const seen = new Set();
@@ -580,8 +751,57 @@ export function partsProblems(p) {
           cur = next.get(cur);
         }
         if (cur === st.id) {
-          err('workflow', 'the default ways on go round in a circle: one of them needs a condition, or the work never ends');
+          werr('the default ways on go round in a circle: one of them needs a condition, or the work never ends');
           break;
+        }
+      }
+    }
+    return ok;
+  };
+
+  const g = p.workflowGraph;
+  checkGraph(g, '');
+
+  const playbooks = Object.hasOwn(p, 'playbooks') ? p.playbooks : null;
+  if (playbooks !== null) {
+    if (!Array.isArray(playbooks) || !playbooks.length || playbooks.length > PLAYBOOK_CAPS.playbooks) {
+      err('workflow', `playbooks must hold 1 to ${PLAYBOOK_CAPS.playbooks} playbooks`);
+    } else {
+      const pids = new Set();
+      let defaults = 0;
+      playbooks.forEach((pb, i) => {
+        if (!isObj(pb) || !keysIn(pb, ['id', 'name', 'when', 'default', 'kind', 'skillPacks', 'graph']) || typeof pb.id !== 'string' || !ID_RE.test(pb.id) || WINDOWS_RESERVED_RE.test(pb.id)) {
+          return err('workflow', `playbook ${i + 1}: needs a non-reserved id of lowercase letters, digits and hyphens (1 to 64 chars)`);
+        }
+        if (pids.has(pb.id)) err('workflow', `playbook ${pb.id}: the id is used twice`);
+        pids.add(pb.id);
+        if (!lineOk(pb.name, C.short) || !pb.name.trim()) err('workflow', `playbook ${pb.id}: name must be one line of 1 to ${C.short} characters, with no bar`);
+        if (!lineOk(pb.when, C.line) || !pb.when.trim()) err('workflow', `playbook ${pb.id}: when must be one line of 1 to ${C.line} characters, with no bar`);
+        if (Object.hasOwn(pb, 'default') && typeof pb.default !== 'boolean') err('workflow', `playbook ${pb.id}: default must be true or false`);
+        if (pb.default) defaults += 1;
+        const kind = Object.hasOwn(pb, 'kind') ? pb.kind : 'coding';
+        if (!PLAYBOOK_KINDS.includes(kind)) err('workflow', `playbook ${pb.id}: kind must be coding or general`);
+        if (Object.hasOwn(pb, 'skillPacks') && (!Array.isArray(pb.skillPacks) || pb.skillPacks.length > PLAYBOOK_CAPS.skillPacks || pb.skillPacks.some(x => !lineOk(x, C.line) || !x.trim()))) {
+          err('workflow', `playbook ${pb.id}: skillPacks must list at most ${PLAYBOOK_CAPS.skillPacks} non-empty one-line strings`);
+        }
+        if (pb.graph !== g) checkGraph(pb.graph, `playbook ${pb.id}`);
+      });
+      if (defaults !== 1) err('workflow', 'playbooks must mark exactly one playbook as default: true');
+      if (!out.some(f => f.level === 'error' && (f.part === 'workflow' || f.part === 'tiers' || f.part === 'sensitive'))) {
+        const utf8Bytes = s => {
+          let n = 0;
+          for (let i = 0; i < s.length; i++) {
+            const c = s.charCodeAt(i);
+            if (c < 0x80) n += 1;
+            else if (c < 0x800) n += 2;
+            else if (c >= 0xd800 && c <= 0xdbff) { n += 4; i += 1; }
+            else n += 3;
+          }
+          return n;
+        };
+        for (const pb of playbooks) {
+          const bytes = utf8Bytes(compilePlaybook(pb, p));
+          if (bytes > PLAYBOOK_CAPS.bytes) err('workflow', `playbook ${pb.id}: compiled playbook is ${bytes} bytes, over the ${PLAYBOOK_CAPS.bytes}-byte cap`);
         }
       }
     }
@@ -642,12 +862,23 @@ export function partsProblems(p) {
   }
 
   // A finding, never a refusal: one lens of a pair alone on an offer, at any stage (#377: every lens runs in a pair).
-  if (!out.some(f => f.level === 'error'))
-    for (const o of g.offers)
-      for (const pair of rosterPairs(p)) {
-        const has = pair.agents.filter(a => o.agents.includes(a)).length;
-        if (has === 1) out.push({ part: 'workflow', level: 'warn', text: `offer ${o.id}: half of ${pair.agents.join(' and ')} on its own; a pair's reports are crossed, so run both or neither` });
+  if (!out.some(f => f.level === 'error')) {
+    const pairs = rosterPairs(p);
+    const checkPairOffers = (offers, scope) => {
+      for (const o of offers)
+        for (const pair of pairs) {
+          const has = pair.agents.filter(a => o.agents.includes(a)).length;
+          if (has === 1) out.push({ part: 'workflow', level: 'warn', text: `${scope ? `${scope}: ` : ''}offer ${o.id}: half of ${pair.agents.join(' and ')} on its own; a pair's reports are crossed, so run both or neither` });
+        }
+    };
+    checkPairOffers(g.offers, '');
+    if (Array.isArray(playbooks)) {
+      for (const pb of playbooks) {
+        const kind = Object.hasOwn(pb, 'kind') ? pb.kind : 'coding';
+        if (!pb.default && kind !== 'general' && pb.graph !== g) checkPairOffers(pb.graph.offers, `playbook ${pb.id}`);
       }
+    }
+  }
   return out;
 }
 
@@ -657,17 +888,33 @@ export function partsTexts(p) {
   const add = (where, v) => {
     if (typeof v === 'string') out.push([where, v]);
   };
+  const graphTexts = (g, prefix) => {
+    if (!isObj(g)) return;
+    (Array.isArray(g.stages) ? g.stages : []).forEach((s, i) => {
+      if (!isObj(s)) return;
+      ['id', 'name', 'text', 'sensitiveText'].forEach(k => add(`${prefix}stage ${i + 1}`, s[k]));
+      if (isObj(s.cells)) Object.values(s.cells).forEach(v => add(`${prefix}stage ${i + 1}`, v));
+    });
+    (Array.isArray(g.offers) ? g.offers : []).forEach((o, i) => isObj(o) && ['id', 'words'].forEach(k => add(`${prefix}offer ${i + 1}`, o[k])));
+    (Array.isArray(g.skills) ? g.skills : []).forEach((s, i) => isObj(s) && ['id', 'skill', 'words'].forEach(k => add(`${prefix}skill ${i + 1}`, s[k])));
+    (Array.isArray(g.links) ? g.links : []).forEach((l, i) => isObj(l) && add(`${prefix}link ${i + 1}`, l.when));
+  };
   (Array.isArray(p.moves) ? p.moves : []).forEach((m, i) => isObj(m) && ['lead', 'text'].forEach(k => add(`move ${i + 1}`, m[k])));
   (Array.isArray(p.tiers) ? p.tiers : []).forEach((t, i) => isObj(t) && ['id', 'name', 'fits', 'plan', 'build'].forEach(k => add(`tiers ${i + 1}`, t[k])));
   if (isObj(p.sensitive)) {
     (Array.isArray(p.sensitive.items) ? p.sensitive.items : []).forEach((x, i) => add(`sensitive item ${i + 1}`, x));
     ['tier', 'plan', 'build'].forEach(k => add('sensitive', p.sensitive[k]));
   }
-  const g = isObj(p.workflowGraph) ? p.workflowGraph : {};
-  (Array.isArray(g.stages) ? g.stages : []).forEach((s, i) => isObj(s) && ['id', 'name', 'text'].forEach(k => add(`stage ${i + 1}`, s[k])));
-  (Array.isArray(g.offers) ? g.offers : []).forEach((o, i) => isObj(o) && ['id', 'words'].forEach(k => add(`offer ${i + 1}`, o[k])));
-  (Array.isArray(g.skills) ? g.skills : []).forEach((s, i) => isObj(s) && ['id', 'skill', 'words'].forEach(k => add(`skill ${i + 1}`, s[k])));
-  (Array.isArray(g.links) ? g.links : []).forEach((l, i) => isObj(l) && add(`link ${i + 1}`, l.when));
+  graphTexts(p.workflowGraph, '');
+  const wgJson = isObj(p.workflowGraph) ? JSON.stringify(p.workflowGraph) : null;
+  if (Array.isArray(p.playbooks)) {
+    p.playbooks.forEach((pb, i) => {
+      if (!isObj(pb)) return;
+      ['id', 'name', 'when'].forEach(k => add(`playbook ${i + 1}`, pb[k]));
+      (Array.isArray(pb.skillPacks) ? pb.skillPacks : []).forEach(pack => add(`playbook ${i + 1}`, pack));
+      if (!pb.default || JSON.stringify(pb.graph) !== wgJson) graphTexts(pb.graph, `playbook ${i + 1} `);
+    });
+  }
   (Array.isArray(p.lenses) ? p.lenses : []).forEach((r, i) => isObj(r) && ['label', 'asks'].forEach(k => add(`lenses row ${i + 1}`, r[k])));
   (Array.isArray(p.qualities) ? p.qualities : []).forEach((q, i) => {
     if (!isObj(q)) return;
