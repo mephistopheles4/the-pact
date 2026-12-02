@@ -23,7 +23,7 @@ A user configuration's `agents` key may set the `model` and `effort` of every le
 
 - **The owner's ask.** On #97 the owner said: "i think i wouldnt lock any, just provide a default", then "unlock all, we said we will let people configure with opinionated defaults".
 - **The protected set binds the defaults.** The protected set keeps "the security set's contents, and its rerun after a model change". The owner confirmed reading this as binding the pact's shipped defaults. A change to a shipped file's model still reruns that lens's security set. A person's override never ran there, so it is marked rather than refused.
-- **Fail closed without a hand-kept list.** ADR 0025 refused any lens showing a security sign. With the refusal gone, the same signs now classify instead. A lens that later gains a sign is marked without anyone editing a list.
+- **Fail closed without a hand-kept list.** The decision before this one refused any lens showing a security sign. With the refusal gone, the same signs now classify instead. A lens that later gains a sign is marked without anyone editing a list.
 - **`scout` stays locked.** Its seal is a digest over its own file, so a changed model line would break it. It already runs at the cheapest setting.
 
 ## How this was decided
@@ -33,4 +33,4 @@ A user configuration's `agents` key may set the `model` and `effort` of every le
   - Revision 1 (comment 6051960947) folds their findings in. The owner approved it with "looks good".
   - The Lens dispositions are in comment 6051960683.
 
-Supersedes [ADR 0025](0025-a-configuration-sets-only-non-security-lenses.md).
+Replaces ADR 0025, which let a configuration set only `integrity-lens` and refused every other agent. The owner chose defaults that people can change over locked ones.

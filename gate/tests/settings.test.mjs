@@ -262,7 +262,7 @@ test('bad case: an overlay with no defaultMode fails', t => {
 });
 
 // The PowerShell installer had no [CmdletBinding()], so
-// $PSDefaultParameterValues could not turn on -Apply (ADR 0020). The Node
+// $PSDefaultParameterValues could not turn on -Apply. The Node
 // install has no such mechanism: its parser reads the typed words alone, so
 // only --apply, spelled exactly, turns it on (#153, S6 rows A2 and A3).
 const decided = fn => {

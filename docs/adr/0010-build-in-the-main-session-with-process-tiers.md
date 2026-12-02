@@ -25,7 +25,7 @@ A build session starts building when the owner opens it on an approved spec or t
 
 ## Status
 
-Supersedes [ADR 0004](0004-gate-on-after-dispatch-needs.md) and [ADR 0005](0005-status-line-and-verbatim-relay.md). Updates [ADR 0009](0009-hand-over-user-only-skills.md): a main-session build is no longer only the owner's call, and `/implement` is no longer handed over first. The one-model-per-session rule is [ADR 0011](0011-one-model-per-session.md).
+Replaces ADR 0004, which checked each hand-off to a builder for a need of the owner's, and ADR 0005, which had a builder open its report with a status line. Both went with the builders. The reason to relay a report word for word is kept in [ADR 0012](0012-reports-for-two-readers.md). Updates [ADR 0009](0009-hand-over-user-only-skills.md): a main-session build is no longer only the owner's call, and `/implement` is no longer handed over first. The one-model-per-session rule is [ADR 0011](0011-one-model-per-session.md).
 
 ## How this was decided
 

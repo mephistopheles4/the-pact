@@ -62,3 +62,23 @@ Read this when you plan, close out or record work: plans, ADRs, logs, the PR che
   words.
 - **Vocabulary:** [`CONTEXT.md`](../../CONTEXT.md), created when a term first needs
   pinning down. See [`docs/agents/domain.md`](domain.md).
+
+## When a decision changes
+
+`docs/adr/` holds only decisions that hold now ([ADR 0183](../adr/0183-an-adr-says-only-what-holds-now.md)).
+This wins over any skill that says to keep old ADRs or mark them superseded.
+
+- **Part of it changes:** edit the ADR so it says only what holds now, in the PR
+  that makes the change. Add a dated line on what changed and why to its "How this was
+  decided", and fix its line in the index.
+- **It is replaced or reversed:** write a new ADR, with a line on what was
+  dropped and why, and delete the old file and its index line in the same PR.
+- **Before you delete one,** search the repo for its number. Move anything in
+  it that still holds (a reason, a control, an accepted risk) into a current ADR.
+- **Links:** fix each one to the deleted file. In a dated log, point it at the
+  file on GitHub at a commit that has it.
+- **Numbers are never reused.** A new ADR takes the next number after the
+  highest in the folder.
+- **Older pages still carry "Superseded in part" or "Amended" lines.** Where
+  two pages disagree, the newer one holds. Fold such lines in when you change
+  that page.

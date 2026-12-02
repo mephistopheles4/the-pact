@@ -15,7 +15,7 @@ Every lens run is now handed the base, the state before the work began, and each
 
 - **Each round was judged as if it were the first.** In #183 T2 a round-2 lens raised a path it had rated low in round 1 again as a fresh medium, with no link to round 1, and the real news, that the revision made the path easier, was lost. Another said it couldn't compare with earlier rounds, which it wasn't handed.
 - **The owner's decisions, in chat on 2026-10-18:** the baseline is the state before the work, not the previous round; it applies to all lenses and lives in the review procedure; an `unchanged` finding that isn't a security finding becomes a note; and all four parts the brainstorm found: SARIF's state words, gating on `new` and `updated` only, a re-run as a Fagan-style follow-up, and an escape for old debt.
-- **A lead word, not a column.** A `State` column would stop all eleven recorded fixtures at `table/header` and break every reader of the fixed header (ADR 0076). A lead word inside the Finding cell keeps the header and the fixtures' row checks, and a column can be added later.
+- **A lead word, not a column.** A `State` column would stop all eleven recorded fixtures at `table/header` and break every reader of the fixed header. A lead word inside the Finding cell keeps the header and the fixtures' row checks, and a column can be added later.
 
 ## Worked examples
 
@@ -37,4 +37,4 @@ Every lens run is now handed the base, the state before the work began, and each
 - **A clause per withheld channel.** Not taken: three review rounds each found a new place a withheld finding's state leaked (the Finding cell, then reason text, `noted` and placement, then a continuing report and the verdict line). One coarse rule closes the class.
 - **An automatic full pass after two follow-ups.** Not taken: the Guards' stop and ADR 0008 already handle that point.
 
-Amends [ADR 0061](0061-the-thin-gate-two-pinned-blocks-and-the-review-file.md) and [ADR 0076](0076-the-poster-checks-the-lens-dispositions-table.md).
+Amends [ADR 0061](0061-the-thin-gate-two-pinned-blocks-and-the-review-file.md), and the poster's check of the table, which [ADR 0177](0177-the-poster-keeps-its-controls-and-drops-accident-checks.md) later removed.
