@@ -23,7 +23,7 @@ const SCRIPT_RE = /<script\b[^>]*>([\s\S]*?)<\/script>/gi;
 const PIN = 'a'.repeat(40);
 const SKILLS = [{ repo: 'someone/skills', commit: PIN, paths: ['skills/one', 'skills/two'] }, { repo: 'other/more', commit: 'b'.repeat(40), paths: ['three'] }];
 // PACT-96: the default names its skills on the stages only; no skill sources.
-const STAGE_SKILLS = ['grill-with-docs', 'grimoire:eagle-eye', 'impeccable:impeccable', 'diagnosing-bugs', 'pstack:arena', 'spec-driven-development', 'planning-and-task-breakdown', 'test-driven-development', 'incremental-implementation', 'browser-testing-with-devtools', 'pr', 'shipping-and-launch', 'documentation-and-adrs'];
+const STAGE_SKILLS = ['grill-with-docs', 'grimoire:eagle-eye', 'impeccable', 'diagnosing-bugs', 'arena', 'spec-driven-development', 'planning-and-task-breakdown', 'test-driven-development', 'incremental-implementation', 'browser-testing-with-devtools', 'pr', 'shipping-and-launch', 'documentation-and-adrs'];
 
 /** A throwaway clone-shaped root holding what the builder and the generator read, with `mutate` applied. */
 function root(t, mutate = () => {}) {
@@ -122,7 +122,7 @@ test('the default config\'s text sets the tiers, takes input validation off the 
   assert.match(block('sensitive').replace(/\s+/g, ' '), /sensitive work is auth, crypto and data migrations: thorough, planned on the planning model at high and built on the executor model at medium/);
   assert.doesNotMatch(block('sensitive'), /input validation/);
   const workflow = block('workflow-software-delivery');
-  for (const c of ['shape', 'audit', 'critique', 'document']) assert.ok(workflow.includes(`\`impeccable:impeccable\`'s \`${c}\` command: `), c);
+  for (const c of ['shape', 'audit', 'critique', 'document']) assert.ok(workflow.includes(`\`impeccable\`'s \`${c}\` command: `), c);
   // #PACT-148 C1: unconfigured rules use the same three-label sensitive list as the default configuration.
   const rulesText = readFileSync(join(REPO, 'pact', 'rules.md'), 'utf8').replace(/\s+/g, ' ');
   assert.match(rulesText, /sensitive work is auth, crypto and data migrations:/);

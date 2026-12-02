@@ -234,7 +234,7 @@
       {
         "id": "plan-impeccable-shape",
         "stage": "plan",
-        "skill": "impeccable:impeccable",
+        "skill": "impeccable",
         "command": "shape",
         "mode": "offered",
         "when": "words",
@@ -253,7 +253,7 @@
       {
         "id": "plan-arena",
         "stage": "plan",
-        "skill": "pstack:arena",
+        "skill": "arena",
         "mode": "offered",
         "when": "words",
         "words": "when we need to compare solutions",
@@ -314,7 +314,7 @@
       {
         "id": "build-impeccable",
         "stage": "build",
-        "skill": "impeccable:impeccable",
+        "skill": "impeccable",
         "mode": "used",
         "when": "words",
         "words": "when a change has a UI: builds the planned UI from its brief",
@@ -323,7 +323,7 @@
       {
         "id": "build-impeccable-audit",
         "stage": "build",
-        "skill": "impeccable:impeccable",
+        "skill": "impeccable",
         "command": "audit",
         "mode": "used",
         "when": "words",
@@ -342,7 +342,7 @@
       {
         "id": "test-impeccable-critique",
         "stage": "test",
-        "skill": "impeccable:impeccable",
+        "skill": "impeccable",
         "command": "critique",
         "mode": "offered",
         "when": "words",
@@ -352,7 +352,7 @@
       {
         "id": "test-impeccable-audit",
         "stage": "test",
-        "skill": "impeccable:impeccable",
+        "skill": "impeccable",
         "command": "audit",
         "mode": "used",
         "when": "words",
@@ -385,7 +385,7 @@
       {
         "id": "maintain-impeccable-document",
         "stage": "maintain",
-        "skill": "impeccable:impeccable",
+        "skill": "impeccable",
         "command": "document",
         "mode": "offered",
         "when": "words",
