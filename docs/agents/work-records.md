@@ -65,20 +65,21 @@ Read this when you plan, close out or record work: plans, ADRs, logs, the PR che
 
 ## When a decision changes
 
-`docs/adr/` holds only decisions that hold now ([ADR 0183](../adr/0183-an-adr-says-only-what-holds-now.md)).
-This wins over any skill that says to keep old ADRs or mark them superseded.
+An ADR says only what holds now ([ADR 0183](../adr/0183-an-adr-says-only-what-holds-now.md)).
+Some older pages are not rewritten yet and carry a line such as "Superseded in
+part", "Amended by" or "Reversed by". Where two pages disagree, the newer one holds.
+This section wins over any skill that says to keep old ADRs or mark them superseded.
 
 - **Part of it changes:** edit the ADR so it says only what holds now, in the PR
-  that makes the change. Add a dated line on what changed and why to its "How this was
-  decided", and fix its line in the index.
-- **It is replaced or reversed:** write a new ADR, with a line on what was
-  dropped and why, and delete the old file and its index line in the same PR.
-- **Before you delete one,** search the repo for its number. Move anything in
-  it that still holds (a reason, a control, an accepted risk) into a current ADR.
-- **Links:** fix each one to the deleted file. In a dated log, point it at the
-  file on GitHub at a commit that has it.
+  that makes the change. Fold in any older "Superseded in part" or "Amended" line.
+  Add a dated line on what changed and why to its "How this was decided" (add the
+  section if it has none), and fix its line in the index.
+- **It is replaced or reversed,** in this order, in one PR:
+  1. Write the new ADR, with a line on what was dropped and why.
+  2. Search the repo for the old number, and move anything in the old ADR that
+     still holds (a reason, a control, an accepted risk) into a current page.
+  3. Point each link to it at the new ADR, or make it plain text. In a dated
+     log, point it at the file on GitHub at a commit that has it.
+  4. Delete the old file and its index line.
 - **Numbers are never reused.** A new ADR takes the next number after the
   highest in the folder.
-- **Older pages still carry "Superseded in part" or "Amended" lines.** Where
-  two pages disagree, the newer one holds. Fold such lines in when you change
-  that page.

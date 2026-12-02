@@ -22,7 +22,7 @@ Before checking out a commit to roll back to, a session checks it with no checko
 ## What still holds
 
 - **#217's risk acceptance stands (threat model R22).** Commits from before the Node install's cutover stay in history, the #166 build commits that still hold the old installer included. A fooled session can still check one out in any clone and run its installer's apply with no prompt. This change removes the supported route and the code for it, not the attack path. The stop above is text a session reads, not a control.
-- **ADR and log bodies stay as written.** ADRs 0048 and 0052 gain a one-line pointer to this ADR, as the repo's convention does for a decision superseded in part.
+- **ADRs 0048 and 0052** gain a one-line pointer to this ADR. Dated logs stay as written.
 - **`familiars/scout.contract.md` stays as written.** Its samples are a dated record of the owner's pick, and editing them would break scout's seal.
 
 ## Why

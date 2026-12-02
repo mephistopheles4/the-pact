@@ -42,12 +42,13 @@ The earlier rules missed a splat (`@`) after any separator but one plain space. 
 
 ## Supersedes
 
-ADR 0020, whose rules matched each spelling of the install's `-Apply` switch. What it found about matching text still holds:
+ADR 0020, whose rules matched each spelling of the install's `-Apply` switch. What it found about matching text holds for any ask rule:
 
 - **An ask rule is a prompt, not a boundary.** It matches the command text a session writes, and Claude Code's permissions page says it "isn't a security boundary around the program".
-- **No rule set catches a string built at run time.** Adding rules for those would claim a strength the guard can't have.
-- **The threat is a misread go-ahead,** not a session set on getting past the guard.
+- **No rule set catches a string built at run time.** Adding rules for those would claim a strength such a rule can't have.
+- **The threat was a misread go-ahead,** not a session set on getting past the guard.
 - **PowerShell takes four characters as a parameter's dash:** a hyphen, U+2013, U+2014 and U+2015.
+- **A typed en dash looks like a hyphen,** in review and in a console. So the install's dry run prints a backslash, and any character outside printable ASCII, as a `\u` escape.
 
 ## How this was decided
 

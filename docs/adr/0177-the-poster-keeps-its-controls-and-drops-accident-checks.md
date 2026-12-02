@@ -33,7 +33,7 @@ Each is an accident check, none is a control, and none relied on an app's identi
 | --- | --- |
 | The Lens dispositions table check (`table/`) | A format backstop for review records; it never ran on a record kept off GitHub |
 | `fence/unclosed` | It kept the table check honest; an open fence shows text as code and hides nothing from a reader of the source |
-| `text/hard-wrap`, `link/relative` | Cosmetic; an edit fixes either |
+| `text/hard-wrap`, `link/relative` | Cosmetic; an edit fixes either. GitHub shows each line break inside a paragraph of a post, and a relative link there gives a 404 |
 | The `reason` field, the `Edited:` lines and `edit/reasons` | GitHub's edit history keeps every version and its editor; the signature line still names the session. The threat model already accepts an edit of relied-on text |
 | `edit/record` | `edit/unsigned` already narrows who edits a record, and history keeps the old text |
 | `edit/leak` | The new body is still scanned |
