@@ -850,10 +850,10 @@ test('reset puts the usage value, every part and every agent back to where the p
 // #262: no setting is marked; a security-set lens off its default saves like a plain one, and no problem is found.
 test('a security-set lens off its default saves like a plain one, with no warning', () => {
   const s = L.initialState();
-  s.agents['integrity-lens'].effort = 'low';
-  s.agents['behaviour-lens'].effort = 'low';
+  s.agents['integrity-lens'].effort = 'medium';
+  s.agents['behaviour-lens'].effort = 'medium';
   s.agents['data-lens'].model = 'haiku';
-  assert.deepEqual(JSON.parse(L.buildFiles(s)[0].text).agents, { 'behaviour-lens': { effort: 'low' }, 'data-lens': { model: 'haiku' }, 'integrity-lens': { effort: 'low' } });
+  assert.deepEqual(JSON.parse(L.buildFiles(s)[0].text).agents, { 'behaviour-lens': { effort: 'medium' }, 'data-lens': { model: 'haiku' }, 'integrity-lens': { effort: 'medium' } });
   assert.deepEqual(L.problems(s), []);
 });
 
@@ -1951,6 +1951,9 @@ test('Add agent starts a new agent from the template, and refuses a taken or mal
   assert.equal(L.addAgent(s, 'my-reviewer'), null);
   assert.match(s.own['my-reviewer'], /^---\nname: my-reviewer\n/);
   assert.match(s.own['my-reviewer'], /^tools: Read, Glob, Grep$/m);
+  // PACT-135: a new agent starts on the planning role at medium effort.
+  assert.match(s.own['my-reviewer'], /^model: planning\neffort: medium$/m);
+  assert.deepEqual({ ...s.agents['my-reviewer'] }, { model: 'planning', effort: 'medium' });
   assert.deepEqual(L.ownProblems(s), []);
   assert.ok(L.buildFiles(s).some(x => x.path === 'agents/my-reviewer.md'));
   s.own['my-reviewer'] = s.own['my-reviewer'].replace('name: my-reviewer', 'name: other');
@@ -1968,14 +1971,14 @@ test('every pact agent takes a model and effort, scout included, and only a chan
   const s = L.initialState();
   assert.deepEqual(Object.keys(s.agents).sort(), L.PACT.agents.map(a => a.name));
   assert.deepEqual(JSON.parse(L.buildFiles(s)[0].text), { schema: 1 });
-  s.agents['integrity-lens'].effort = 'low';
-  assert.deepEqual(JSON.parse(L.buildFiles(s)[0].text).agents, { 'integrity-lens': { effort: 'low' } });
+  s.agents['integrity-lens'].effort = 'medium';
+  assert.deepEqual(JSON.parse(L.buildFiles(s)[0].text).agents, { 'integrity-lens': { effort: 'medium' } });
   s.agents['integrity-lens'].model = 'sonnet';
   s.agents['data-lens'].model = 'sonnet';
-  assert.deepEqual(JSON.parse(L.buildFiles(s)[0].text).agents, { 'data-lens': { model: 'sonnet' }, 'integrity-lens': { model: 'sonnet', effort: 'low' } });
+  assert.deepEqual(JSON.parse(L.buildFiles(s)[0].text).agents, { 'data-lens': { model: 'sonnet' }, 'integrity-lens': { model: 'sonnet', effort: 'medium' } });
   assert.deepEqual(L.PACT.agentChoices, { efforts: ['low', 'medium', 'high', 'xhigh', 'max'] });
-  s.agents.scout.effort = 'low';
-  assert.deepEqual(JSON.parse(L.buildFiles(s)[0].text).agents.scout, { effort: 'low' });
+  s.agents.scout.effort = 'medium';
+  assert.deepEqual(JSON.parse(L.buildFiles(s)[0].text).agents.scout, { effort: 'medium' });
 });
 
 // #262 C16

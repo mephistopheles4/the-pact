@@ -3,7 +3,7 @@ name: data-lens
 description: Reviews a spec or a diff for where its data can leak. Not for break-ins, buildability, claims or style.
 tools: [Read, Glob, Grep]
 model: planning
-effort: high
+effort: medium
 ---
 
 # data-lens

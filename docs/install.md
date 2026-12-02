@@ -339,7 +339,7 @@ parts:
   rendered hash the apply command carries. A project install never takes the
   default. The default's workflow names skills on the stages only, and its
   sensitive list matches the pact text's three labels — auth, crypto and
-  data migrations — differing only in setting the executor model at Build. It names no skill sources, so the dry run shows
+  data migrations — differing in setting the executor model at medium at Build. It names no skill sources, so the dry run shows
   no `skills:` block and nothing is fetched. A session uses a skill only if
   you installed it, or if a repo you work in carries one of that name.
 - **`WARN: SECURITY DEFAULTS:`.** Shown before every other warning when your

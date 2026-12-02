@@ -78,14 +78,15 @@ function notice(rules) {
 
 // ------------------------------------------------------------ the renderer: what renders
 
-test('integrity-lens set to sonnet and low renders: only its model and effort lines change, the AGENT line names its hash, and the notice says so', t => {
-  const r = render(t, cfg({ 'integrity-lens': { model: 'sonnet', effort: 'low' } }));
+// #97, #PACT-135: overriding both lines updates only model and effort.
+test('integrity-lens set to sonnet and medium renders: only its model and effort lines change, the AGENT line names its hash, and the notice says so', t => {
+  const r = render(t, cfg({ 'integrity-lens': { model: 'sonnet', effort: 'medium' } }));
   assert.equal(r.code, 0, r.out);
   assert.deepEqual(r.outFiles, ['CLAUDE.md', 'agent-integrity-lens.md', 'config.diff']);
-  const want = Buffer.from(withAgent('sonnet', 'low'));
+  const want = Buffer.from(withAgent('sonnet', 'medium'));
   assert.deepEqual(r.agentBytes, want);
-  assert.match(r.stdout, new RegExp(`^AGENT integrity-lens sonnet low ${sha256(want)} plain override local$`, 'm'));
-  assert.match(r.rules, /^Agents set: integrity-lens \(sonnet, low effort\)\.$/m);
+  assert.match(r.stdout, new RegExp(`^AGENT integrity-lens sonnet medium ${sha256(want)} plain override local$`, 'm'));
+  assert.match(r.rules, /^Agents set: integrity-lens \(sonnet, medium effort\)\.$/m);
   // Every byte outside the two lines is the committed file's.
   const a = AGENT.split('\n');
   const b = want.toString('utf8').split('\n');
@@ -93,11 +94,12 @@ test('integrity-lens set to sonnet and low renders: only its model and effort li
   assert.deepEqual(a.map((l, i) => (l === b[i] ? null : i)).filter(i => i !== null).map(i => a[i].split(':')[0]), ['model', 'effort']);
 });
 
+// #97, #PACT-135: an unset effort keeps the agent file's default effort.
 test('an unset field keeps the file\'s value, printed as its allow-list constant', t => {
   const r = render(t, cfg({ 'integrity-lens': { model: 'sonnet' } }));
   assert.equal(r.code, 0, r.out);
-  assert.match(r.stdout, /^AGENT integrity-lens sonnet medium [0-9a-f]{64} plain override local$/m);
-  assert.deepEqual(r.agentBytes, Buffer.from(withAgent('sonnet', 'medium')));
+  assert.match(r.stdout, /^AGENT integrity-lens sonnet low [0-9a-f]{64} plain override local$/m);
+  assert.deepEqual(r.agentBytes, Buffer.from(withAgent('sonnet', 'low')));
 });
 
 test('with no agents key, no agent file is read: a stage with none renders, and no AGENT line is printed', t => {
@@ -261,20 +263,21 @@ test('any Claude Code model and each of the five efforts render, written exactly
   }
 });
 
+// #97, #PACT-135: matching the agent file's own default is reported as default, not override.
 test('a lens set to its own values is not an override: no mark, and the AGENT line says default', t => {
-  const r = render(t, cfg({ 'data-lens': { model: 'planning', effort: 'high' } }), { name: 'data-lens', agent: readFileSync(join(AGENTS_DIR, 'data-lens.md'), 'utf8') });
+  const r = render(t, cfg({ 'data-lens': { model: 'planning', effort: 'medium' } }), { name: 'data-lens', agent: readFileSync(join(AGENTS_DIR, 'data-lens.md'), 'utf8') });
   assert.equal(r.code, 0, r.out);
-  assert.match(r.stdout, /^AGENT data-lens planning high [0-9a-f]{64} security-set default local$/m);
-  assert.match(r.rules, /^Agents set: data-lens \(planning, high effort\)\.$/m);
+  assert.match(r.stdout, /^AGENT data-lens planning medium [0-9a-f]{64} security-set default local$/m);
+  assert.match(r.rules, /^Agents set: data-lens \(planning, medium effort\)\.$/m);
   assert.doesNotMatch(notice(r.rules), /override/);
 });
 
 // #262: no setting is marked; a person may run any agent on any model.
 test('a security-set lens off its default is listed like any other: no mark in the notice, and no sentence carrying one to reports', t => {
-  const r = render(t, cfg({ 'data-lens': { model: 'sonnet' }, 'integrity-lens': { effort: 'low' } }), { name: 'data-lens', agent: readFileSync(join(AGENTS_DIR, 'data-lens.md'), 'utf8') });
+  const r = render(t, cfg({ 'data-lens': { model: 'sonnet' }, 'integrity-lens': { effort: 'medium' } }), { name: 'data-lens', agent: readFileSync(join(AGENTS_DIR, 'data-lens.md'), 'utf8') });
   assert.equal(r.code, 0, r.out);
-  assert.match(r.stdout, /^AGENT data-lens sonnet high [0-9a-f]{64} security-set override local$/m);
-  assert.match(r.rules, /^Agents set: data-lens \(sonnet, high effort\), integrity-lens \(planning, low effort\)\.$/m);
+  assert.match(r.stdout, /^AGENT data-lens sonnet medium [0-9a-f]{64} security-set override local$/m);
+  assert.match(r.rules, /^Agents set: data-lens \(sonnet, medium effort\), integrity-lens \(planning, medium effort\)\.$/m);
   assert.doesNotMatch(r.rules, /not security-tested|beside every report/);
   // The review template's "not verified" keeps its one meaning.
   assert.doesNotMatch(notice(r.rules), /not verified/);

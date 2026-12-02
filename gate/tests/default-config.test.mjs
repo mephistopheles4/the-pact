@@ -116,9 +116,10 @@ test('the preset passes the builder check, holds no skills key, and the default 
 // PACT-96 S1, C1: the owner's tiers and sensitive list, input validation off the default config's list, and the commands in the workflow's words.
 test('the default config\'s text sets the tiers, takes input validation off the sensitive list and names impeccable\'s commands', () => {
   const block = name => readFileSync(join(REPO, DEFAULT_DIR_REL, 'blocks', `${name}.md`), 'utf8');
-  assert.match(block('tiers'), /\| \*\*Standard\*\* \| Needs a short spec \| planning model, medium \| executor model, high \|/);
-  assert.match(block('tiers'), /\| \*\*Quick\*\* \| [^|]+ \| planning model, low \| executor model, medium \|/);
-  assert.match(block('sensitive').replace(/\s+/g, ' '), /sensitive work is auth, crypto and data migrations: thorough, planned on the planning model at high and built on the executor model at high/);
+  assert.match(block('tiers'), /\| \*\*Standard\*\* \| Needs a short spec \| planning model, medium \| executor model, low \|/);
+  assert.match(block('tiers'), /\| \*\*Quick\*\* \| [^|]+ \| planning model, low \| executor model, low \|/);
+  assert.match(block('tiers'), /\| \*\*Thorough\*\* \| [^|]+ \| planning model, high \| executor model, medium \|/);
+  assert.match(block('sensitive').replace(/\s+/g, ' '), /sensitive work is auth, crypto and data migrations: thorough, planned on the planning model at high and built on the executor model at medium/);
   assert.doesNotMatch(block('sensitive'), /input validation/);
   const workflow = block('workflow-software-delivery');
   for (const c of ['shape', 'audit', 'critique', 'document']) assert.ok(workflow.includes(`\`impeccable:impeccable\`'s \`${c}\` command: `), c);

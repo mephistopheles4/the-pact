@@ -45,7 +45,7 @@ The moves name no skills. You put your own skills and commands on the stages of 
 
 ## How much checking
 
-Not every change needs a spec. Each piece of work gets a tier (quick, standard or thorough), and the tier says how much checking it needs. Sensitive work, by default auth, crypto and data migrations (read narrowly and literally — direct work on that surface, not tangential local logic), gets more when I choose it. (The default configuration a home install renders with none of your own lists the same three labels, planned on the planning model at high and built on the executor model at high.) Only when the work matches a label on that list does the agent say which label and why in one line in its tier proposal and recommend the sensitive route: thorough, planned and built on the planning model at high, with the security pair on the spec and the diff. The rules name roles, the planning model and the executor model, and each harness's rules say which of its own models those are: in Claude Code, Opus and Sonnet. If I don't take it, the security pair is offered once more at Test when the change matches the list, and an offer I haven't answered stays open in the result. The rules file's Workflow table says what each tier sets at each stage, from Plan to Maintain, and which lenses to offer there.
+Not every change needs a spec. Each piece of work gets a tier (quick, standard or thorough), and the tier says how much checking it needs. Sensitive work, by default auth, crypto and data migrations (read narrowly and literally — direct work on that surface, not tangential local logic), gets more when I choose it. (The default configuration a home install renders with none of your own lists the same three labels, planned on the planning model at high and built on the executor model at medium.) Only when the work matches a label on that list does the agent say which label and why in one line in its tier proposal and recommend the sensitive route: thorough, planned and built on the planning model at high, with the security pair on the spec and the diff. The rules name roles, the planning model and the executor model, and each harness's rules say which of its own models those are: in Claude Code, Opus for both (with Haiku as the light model). If I don't take it, the security pair is offered once more at Test when the change matches the list, and an offer I haven't answered stays open in the result. The rules file's Workflow table says what each tier sets at each stage, from Plan to Maintain, and which lenses to offer there.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/fig-02-tiers-dark.svg">
@@ -61,9 +61,9 @@ Not every change needs a spec. Each piece of work gets a tier (quick, standard o
 | Standard | Needs a short spec | planning model, medium | executor model, medium |
 | Thorough | Too big for one session, or risky; cut into tickets, each its own session | planning model, high | executor model, medium |
 
-**Sensitive work · when I choose it.** By default, sensitive work is auth, crypto and data migrations (narrowly read). The default configuration, which a home install with none of your own renders, lists the same three labels, planned on the planning model at high and built on the executor model at high. The sensitive route: thorough, planned and built on the planning model at high, with the security pair on the spec and the diff. The agent recommends the route, with its why, in its tier proposal, and I take it or not. If I don't, the security pair is offered once more at Test on a list match, and an offer I haven't answered stays open in the result.
+**Sensitive work · when I choose it.** By default, sensitive work is auth, crypto and data migrations (narrowly read). The default configuration, which a home install with none of your own renders, lists the same three labels, planned on the planning model at high and built on the executor model at medium. The sensitive route: thorough, planned and built on the planning model at high, with the security pair on the spec and the diff. The agent recommends the route, with its why, in its tier proposal, and I take it or not. If I don't, the security pair is offered once more at Test on a list match, and an offer I haven't answered stays open in the result.
 
-**Models.** The planning model plans. The executor model builds, and the planning model builds quick work. The sensitive route runs on the planning model at high effort. In Claude Code they are Opus and Sonnet.
+**Models.** The planning model plans. The executor model builds, and the planning model builds quick work. The sensitive route runs on the planning model at high effort. In Claude Code both planning and executor are Opus, with Haiku as the light model.
 
 </details>
 
@@ -133,7 +133,7 @@ The full how-to, with the command for each shell, is in [docs/install.md](docs/i
 - **Claude Code.** The pact is a rules file, agents and settings for it.
 - **Node 24 or later,** the current LTS, to install and to run the gate's tests, on Windows, macOS or Linux.
 - **git.** The install reads the clone's committed files. On Windows, the gate's tests also use the `sh` that ships with Git for Windows.
-- **The models Opus and Sonnet,** and Fable for a second opinion when reviewers disagree.
+- **The models Opus and Haiku** (plus Sonnet in CI), and Fable for a second opinion when reviewers disagree.
 - **[grimoire](https://github.com/mephistopheles4/grimoire).** Its skills are optional.
 - **[Matt Pocock's skills](https://github.com/mattpocock/skills),** optional: one of the builder's presets puts them on the workflow's stages.
 - **For this repo's own work,** optional: the GitHub CLI (`gh`) for its tracker, and Docker for the Linux test run, with [athanor](https://github.com/mephistopheles4/athanor) at `4121c28` or later to run it through `athanor.json`.

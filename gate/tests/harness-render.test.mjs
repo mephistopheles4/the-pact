@@ -317,17 +317,30 @@ test('with the default configuration, Codex’s tier and workflow tables read th
 
 const SLOTTED = { models: { planning: 'neon-<effort>', executor: 'hydro-<effort>', light: 'tiny' }, efforts: ['low', 'medium', 'high', 'xhigh'] };
 
-// PACT-111 C8.
-test('an agent whose role maps to a model holding <effort> takes its file’s effort, and one it does not take, or none, refuses', () => {
+// PACT-111 C8; PACT-135.
+test('an agent whose role maps to a model holding <effort> takes its file’s effort, valid out-of-range efforts clamp with a warning, and empty or unknown efforts refuse', () => {
   const slot = h('slot', SLOTTED);
   const r = render([slot]);
   assert.match(file(r, 'rendered/slot/agents/data-lens.md'), /^model: neon-high$/m);
   assert.match(file(r, 'rendered/slot/agents/scout.md'), /^model: tiny$/m);
   const lens = to => ({ agents: new Map([['data-lens', LENS.replace('effort: high\n', to)]]) });
-  refuses(() => render([slot], lens('effort: max\n')), 'agent-effort');
+  const above = render([slot], lens('effort: max\n'));
+  assert.match(file(above, 'rendered/slot/agents/data-lens.md'), /^model: neon-xhigh$/m);
+  assert.deepEqual(above.warnings.filter(l => l.includes('clamped')), ['slot: agent data-lens asks for effort max, which slot does not take; clamped to xhigh']);
+  assert.ok(!above.warnings.some(l => l.includes('neon')), 'clamp warning never prints the configured model name');
+  const below = render([h('slot', { ...SLOTTED, efforts: ['medium', 'high'] })], lens('effort: low\n'));
+  assert.match(file(below, 'rendered/slot/agents/data-lens.md'), /^model: neon-medium$/m);
+  assert.deepEqual(below.warnings.filter(l => l.includes('clamped')), ['slot: agent data-lens asks for effort low, which slot does not take; clamped to medium']);
+  const gap = render([h('slot', { ...SLOTTED, efforts: ['low', 'high'] })], lens('effort: medium\n'));
+  assert.match(file(gap, 'rendered/slot/agents/data-lens.md'), /^model: neon-low$/m);
+  assert.deepEqual(gap.warnings.filter(l => l.includes('clamped')), ['slot: agent data-lens asks for effort medium, which slot does not take; clamped to low']);
+  // Bad cases: missing or unrecognised efforts still refuse agent-effort.
+  refuses(() => render([slot], lens('effort: ultra\n')), 'agent-effort');
   refuses(() => render([slot], lens('')), 'agent-effort');
   // With no efforts named, the harness takes all five.
-  assert.match(file(render([h('slot', { ...SLOTTED, efforts: null })], lens('effort: "max"\n')), 'rendered/slot/agents/data-lens.md'), /^model: neon-max$/m);
+  const bare = render([h('slot', { ...SLOTTED, efforts: null })], lens('effort: "max"\n'));
+  assert.match(file(bare, 'rendered/slot/agents/data-lens.md'), /^model: neon-max$/m);
+  assert.deepEqual(bare.warnings.filter(l => l.includes('clamped')), []);
 });
 
 // PACT-111 C8.

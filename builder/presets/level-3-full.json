@@ -7,21 +7,21 @@
       "name": "Quick",
       "fits": "Small, one session, no plan needed",
       "plan": "planning model, low",
-      "build": "executor model, medium"
+      "build": "executor model, low"
     },
     {
       "id": "standard",
       "name": "Standard",
       "fits": "Needs a short spec",
       "plan": "planning model, medium",
-      "build": "executor model, high"
+      "build": "executor model, low"
     },
     {
       "id": "thorough",
       "name": "Thorough",
       "fits": "Too big for one session, or risky; cut into tickets, each its own session",
       "plan": "planning model, high",
-      "build": "executor model, high"
+      "build": "executor model, medium"
     }
   ],
   "sensitive": {
@@ -32,7 +32,7 @@
     ],
     "tier": "thorough",
     "plan": "planning model, high",
-    "build": "executor model, high"
+    "build": "executor model, medium"
   },
   "workflowGraph": {
     "stages": [

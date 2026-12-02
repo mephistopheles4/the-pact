@@ -120,9 +120,9 @@ test('C24: a save keeps the folder’s agent settings the page did not change, f
   const s = L.initialState();
   const untouched = L.keepFolderKeys(L.buildFiles(s), existing, s.harnesses);
   assert.deepEqual(JSON.parse(untouched.files[0].text).agents, JSON.parse(existing).agents);
-  s.agents.scout.effort = 'low';
+  s.agents.scout.effort = 'medium';
   const changed = L.keepFolderKeys(L.buildFiles(s), existing, s.harnesses, L.touchedAgents(s));
-  assert.deepEqual(JSON.parse(changed.files[0].text).agents, { scout: { model: 'my-model', effort: 'low' }, 'data-lens': { effort: 'low' } });
+  assert.deepEqual(JSON.parse(changed.files[0].text).agents, { scout: { model: 'my-model', effort: 'medium' }, 'data-lens': { effort: 'low' } });
 });
 
 test('C24: a save applies only what the page changed over the folder\'s harnesses', () => {
@@ -330,6 +330,32 @@ test('C24: the page at its fixed path starts each agent at the folder’s settin
   assert.match(P.receives(s, 'claude').files.find(f => f.path.endsWith('/scout.md')).text, /^model: haiku$/m);
 });
 
+// PACT-135 add-on: the Tools boxes start ticked from the config's list, the clef row's model with them.
+test('the page at its fixed path starts the tools at the config\'s list and the decision model to match; with no list, both stay unset', t => {
+  const page = config => {
+    const m = machine(t, { '.claude/keep': '', '.pact/config.json': JSON.stringify(config) });
+    const r = m.cli(['--builder', EXAMPLE]);
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    return logic(readFileSync(join(m.home, '.pact', 'scriptorium.html'), 'utf8')).initialState();
+  };
+  const listed = page({ schema: 1, tools: ['poster', 'cleaner', 'clef', 'coverage'], 'decision-model': 'clef-full' });
+  assert.deepEqual([plain(listed.tools), listed.decisionModel], [['poster', 'cleaner', 'clef', 'coverage'], 'clef-full']);
+  // clef listed with no model takes the default; the menu would show it, and a save writes it.
+  const clef = page({ schema: 1, tools: ['clef'] });
+  assert.deepEqual([plain(clef.tools), clef.decisionModel], [['clef'], 'clef-flash']);
+  // clef overrides jev when listed; without clef, jev stays; unknown and out-of-order tools filter cleanly.
+  const overridden = page({ schema: 1, tools: ['clef'], 'decision-model': 'jev' });
+  assert.deepEqual([plain(overridden.tools), overridden.decisionModel], [['clef'], 'clef-flash']);
+  const jevOnly = page({ schema: 1, tools: [], 'decision-model': 'jev' });
+  assert.deepEqual([plain(jevOnly.tools), jevOnly.decisionModel], [[], 'jev']);
+  const filtered = page({ schema: 1, tools: ['coverage', 'gh-app', 'poster'], 'decision-model': 'clef-full' });
+  assert.deepEqual([plain(filtered.tools), filtered.decisionModel], [['poster', 'coverage'], null]);
+  const unknownModel = page({ schema: 1, tools: ['clef'], 'decision-model': 'unknown' });
+  assert.deepEqual([plain(unknownModel.tools), unknownModel.decisionModel], [['clef'], 'clef-flash']);
+  const none = page({ schema: 1 });
+  assert.deepEqual([none.tools, none.decisionModel], [null, null]);
+});
+
 test('C24: a harness the record lists stays in the page\'s rows after its folder is gone', t => {
   // The record is read as the installer reads it: keys in any case, and no harnesses key for none.
   const record = key => JSON.stringify({ commit: 'abc', files: [], ...(key ? { [key]: [{ id: 'codex' }] } : {}) });
@@ -408,15 +434,15 @@ test('0008 C9: one agent’s model for one harness writes only that harness’s 
 test('0008 C9: the cells show what the install would write, and choosing the default removes only that key', () => {
   const s = L.startState();
   const lens = () => cellOf(s, 'data-lens', 'antigravity');
-  assert.deepEqual([lens().model, lens().dropped, lens().fallback, lens().own], ['pro', true, 'pro', null]);
-  assert.deepEqual([cellOf(s, 'scout', 'claude').model, cellOf(s, 'scout', 'claude').effort], ['haiku', 'medium']);
+  assert.deepEqual([lens().model, lens().dropped, lens().fallback, lens().own], ['inherit', true, 'inherit', null]);
+  assert.deepEqual([cellOf(s, 'scout', 'claude').model, cellOf(s, 'scout', 'claude').effort], ['haiku', 'low']);
   assert.equal(L.addHarness(s, { ...OWN, agentModels: { '*': 'every' } }), null);
   L.setAgentModel(s, 'mine', 'scout', 'one');
   assert.deepEqual([cellOf(s, 'scout', 'mine').model, cellOf(s, 'scout', 'mine').fallback], ['one', 'every']);
   L.removeHarness(s, 'mine');
   L.setAgentModel(s, 'antigravity', 'data-lens', 'flash');
   L.setAgentModel(s, 'antigravity', 'scout', 'pro');
-  assert.deepEqual([lens().model, lens().own, lens().fallback], ['flash', 'flash', 'pro']);
+  assert.deepEqual([lens().model, lens().own, lens().fallback], ['flash', 'flash', 'inherit']);
   L.setAgentModel(s, 'antigravity', 'data-lens', null);
   assert.deepEqual(own(s), [{ id: 'antigravity', agentModels: { scout: 'pro' } }]);
 });
@@ -441,12 +467,18 @@ test('0008 C9: an agent the configuration gives a model shows it, locked, in eve
   assert.deepEqual(row('data-lens').map(c => c.locked), [null, null, null]);
 });
 
-// PACT-111 C9.
-test('0008 C9: each harness’s model dropdowns offer its known models, and Antigravity’s also its three aliases', () => {
+// PACT-111 C9; PACT-135.
+test('0008 C9: each harness’s model dropdowns offer its known models, and Antigravity’s also its four aliases', () => {
   const s = L.initialState();
-  assert.deepEqual(L.knownModels(s, 'claude'), ['opus', 'sonnet', 'haiku']);
-  assert.deepEqual(L.knownModels(s, 'antigravity'), ['flash', 'pro', 'flash_lite']);
-  assert.deepEqual(cellOf(s, 'data-lens', 'antigravity').roles.map(o => o.model), ['gemini-4-neon-high', 'gemini-4-hydrogen-high', 'flash']);
+  assert.deepEqual(L.knownModels(s, 'claude'), ['opus', 'haiku']);
+  assert.deepEqual(L.knownModels(s, 'antigravity'), ['gemini-4-hydrogen-low', 'inherit', 'pro', 'flash', 'flash_lite']);
+  assert.deepEqual(cellOf(s, 'data-lens', 'antigravity').roles.map(o => o.model), ['gemini-4-neon-medium', 'gemini-4-neon-medium', 'gemini-4-hydrogen-low']);
+  s.agents['data-lens'].effort = 'max';
+  assert.deepEqual(cellOf(s, 'data-lens', 'antigravity').roles.map(o => o.model), ['gemini-4-neon-xhigh', 'gemini-4-neon-xhigh', 'gemini-4-hydrogen-low']);
+  // Below-minimum effort clamps up to the lowest effort the harness supports.
+  assert.equal(L.addHarness(s, { ...OWN, models: { planning: 'mine-<effort>', executor: 'mine-<effort>' }, efforts: ['medium', 'high'] }), null);
+  s.agents['data-lens'].effort = 'low';
+  assert.deepEqual(cellOf(s, 'data-lens', 'mine').roles.map(o => o.model), ['mine-medium', 'mine-medium', 'mine-medium']);
 });
 
 // PACT-111 C9.
@@ -529,7 +561,7 @@ test('0008 C10: the Across-harnesses section shows for each harness what the ren
   assert.deepEqual(table.heads.map(h => h.id), KNOWN.map(h => h.id));
   holdsColumns(table, installerRenders(t, s).rendered);
   assert.deepEqual(byLabel(table)['Standard, Build'], { claude: 'executor model, medium', codex: 'executor model, medium', antigravity: 'executor model, medium' });
-  assert.equal(byLabel(table)['data-lens'].antigravity, 'pro, effort dropped');
+  assert.equal(byLabel(table)['data-lens'].antigravity, 'inherit, effort dropped');
 });
 
 const unescaped = s => s.replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&quot;', '"').replaceAll('&amp;', '&');
@@ -566,7 +598,7 @@ test('0008 C10: --overview writes the home configuration’s across table alone,
   const rows = byLabel(table);
   assert.equal(rows['Tiny, Build'].claude, 'planning model, max');
   assert.equal(rows['Standard, Build'].codex, 'executor model, medium');
-  assert.equal(rows['data-lens'].antigravity, 'pro, effort dropped');
+  assert.equal(rows['data-lens'].antigravity, 'inherit, effort dropped');
   assert.deepEqual(table.rows, L.acrossTable(L.across(m.state)).rows);
   holdsColumns(table, installerRenders(t, m.state).rendered);
   for (const piece of [m.home, m.home.replaceAll('\\', '/'), 'user-home', '~/', '.mine', 'RULES.md', 'My harness']) assert.ok(!html.includes(piece), piece);
@@ -580,7 +612,7 @@ test('0008 C10: with no config.json, --overview shows the pact’s default confi
   const out = join(tempDir(t, 'pact-overview-'), 'overview.html');
   const r = m.cli(['--overview', out]);
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.deepEqual(byLabel(overviewTable(readFileSync(out, 'utf8')))['Standard, Build'], { claude: 'executor model, high', codex: 'executor model, high', antigravity: 'executor model, high' });
+  assert.deepEqual(byLabel(overviewTable(readFileSync(out, 'utf8')))['Standard, Build'], { claude: 'executor model, low', codex: 'executor model, low', antigravity: 'executor model, low' });
 });
 
 // PACT-111 C10.
