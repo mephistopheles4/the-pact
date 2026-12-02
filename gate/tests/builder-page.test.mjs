@@ -1542,7 +1542,7 @@ test('the command line writes a page from a builder file, and refuses to write o
 function pageLogic(page = PAGE) {
   const script = pageScript(page);
   const ctx = vm.createContext({});
-  const got = vm.runInContext(`${script}\n;({ PACT, initialState, problems, buildFiles, blockProblems, atDefaults, atStart, resetAll, restoreAll, keepFolderKeys, OPT_COMMANDS, OPT_TOOLS, startState, partsChanged, builderWith, addAgent, resetPrompt, ownProblems, AGENT_TEMPLATE, fileTools, withTools, presetFromText, fileLabel, presetPicks, takePreset, startPicks, takeNote, runPreview, skillStatus, inventoryKnown });`, ctx);
+  const got = vm.runInContext(`${script}\n;({ PACT, initialState, problems, buildFiles, blockProblems, atDefaults, atStart, resetAll, restoreAll, keepFolderKeys, OPT_COMMANDS, OPT_TOOLS, startState, partsChanged, builderWith, addAgent, resetPrompt, ownProblems, AGENT_TEMPLATE, fileTools, withTools, presetFromText, fileLabel, presetPicks, takePreset, startPicks, takeNote, runPreview, skillRunKind, skillStatus, inventoryKnown });`, ctx);
   const clone = v => (v === null || typeof v !== 'object' ? v : structuredClone(v));
   const out = { PACT: clone(got.PACT), OPT_COMMANDS: clone(got.OPT_COMMANDS), OPT_TOOLS: clone(got.OPT_TOOLS) };
   for (const [k, f] of Object.entries(got)) if (typeof f === 'function') out[k] = (...a) => clone(f(...a));
@@ -2865,8 +2865,8 @@ test('PACT-142: DEFAULT_PARTS.playbooks compiles routing index and deterministic
   assert.match(P.ids.presets.text, /Social Media Post: Launches and threads/);
 });
 
-// PACT-143 C1: Everyday vs Advanced header grouping, deep-jump accordions, Skills tab, and updated TOUR_TEXT.
-test('PACT-143 C1: Everyday vs Advanced grouping, deep-jump accordions, Skills tab badges, and multi-playbook tour', t => {
+// PACT-143 C1: Everyday vs Advanced header grouping, single-purpose Inspect panel, #skills dialog, and distilled TOUR_TEXT.
+test('PACT-143 C1: Everyday vs Advanced grouping, Inspect-only panel, Skills dialog, and multi-playbook tour', t => {
   const P = bootPage();
   const findGroup = label => P.find(P.ids.actions, n => n.attrs.role === 'group' && n.attrs['aria-label'] === label)[0];
   const everyday = findGroup('Everyday');
@@ -2878,17 +2878,14 @@ test('PACT-143 C1: Everyday vs Advanced grouping, deep-jump accordions, Skills t
   assert.equal(advToggle.attrs['aria-expanded'], 'false');
   assert.deepEqual(
     P.find(everyday, n => n.tag === 'button').map(n => n.text),
-    ['Playbooks', 'Skills', 'Commands', 'Presets'],
-    'un-scanned header Skills label shows no false-alarm missing count',
+    ['Skills', 'Commands', 'Presets'],
+    'Everyday group opens Skills, Commands, and Presets dialogs only; un-scanned Skills shows no false-alarm count',
   );
   assert.deepEqual(
-    P.find(advanced, n => n.tag === 'button').map(n => n.text).slice(0, 4),
+    P.find(advanced, n => n.tag === 'button').map(n => n.text),
     ['Settings', 'Agents', 'Harnesses', 'The pact'],
-    'existing Advanced dialogs keep leading positions for button lookups',
+    'Advanced collapses to the four core dialogs with no redundant duplicates',
   );
-  for (const label of ['Moves', 'Tools', 'Qualities', 'Cost Limits', 'Agent Files']) {
-    assert.ok(P.find(advanced, n => n.tag === 'button' && n.text === label).length === 1, `Advanced holds ${label}`);
-  }
   advToggle.click();
   assert.equal(advToggle.attrs['aria-expanded'], 'true');
   assert.equal(advanced.hidden, false);
@@ -2900,47 +2897,26 @@ test('PACT-143 C1: Everyday vs Advanced grouping, deep-jump accordions, Skills t
   P.button(P.ids.actions, 'Commands').click();
   assert.equal(P.ids.settings.attrs.open, '');
   assert.equal(summaryOpen(P.ids.settings, 'Pact commands').open, true, 'Commands deep-jump opens Pact commands');
-  P.button(P.ids.actions, 'Moves').click();
-  assert.equal(summaryOpen(P.ids.settings, 'Moves').open, true, 'Moves deep-jump opens Moves');
-  assert.equal(summaryOpen(P.ids.settings, 'Pact commands').open, false, 'openSettings clears prior sections');
-  P.button(P.ids.actions, 'Tools').click();
-  assert.equal(summaryOpen(P.ids.settings, 'Pact tools').open, true, 'Tools deep-jump opens Pact tools');
-  P.button(P.ids.actions, 'Qualities').click();
-  assert.equal(P.ids.agents.attrs.open, '');
-  assert.equal(summaryOpen(P.ids.agents, 'Qualities').open, true, 'Qualities deep-jump opens Qualities');
-  P.button(P.ids.actions, 'Cost Limits').click();
-  assert.equal(summaryOpen(P.ids.agents, 'Cost limits').open, true, 'Cost Limits deep-jump opens Cost limits');
-
-  // Bare Settings click keeps h3 compatibility without leaking an event object into openSections; Agent Files opens #agents.
   P.button(P.ids.actions, 'Settings').click();
   assert.deepEqual(P.find(P.ids.settings, n => n.tag === 'h3').map(n => n.text), ['Usage limits', 'Agent identity']);
-  P.button(P.ids.actions, 'Agent Files').click();
-  assert.equal(P.ids.agents.attrs.open, '');
 
-  // Everyday -> Skills switches panel to #wf-tab-skills, Playbooks returns to #wf-tab-inspect, tab nodes stay mounted across edits, and av-tab syncs state.
+  // #wf-panel keeps only Inspect (Preview and Skills tabs removed cleanly into dialogs).
+  assert.deepEqual(
+    P.find(P.ids.wf, n => n.attrs.role === 'tab').map(n => n.text),
+    ['Inspect'],
+    'side panel stays single-purpose Inspect without confusing Preview/Skills tabs',
+  );
+  assert.equal(P.find(P.ids.wf, n => n.attrs.id === 'wf-tab-preview' || n.attrs.id === 'wf-tab-skills').length, 0);
+
+  // Everyday -> Skills opens #skills dialog cleanly, showing neutral unscanned info (no alarmist caution banner).
   P.button(P.ids.actions, 'Skills').click();
-  const inspectTab = P.find(P.ids.wf, n => n.attrs.id === 'wf-tab-inspect')[0];
-  const previewTabBtn = P.find(P.ids.wf, n => n.attrs.id === 'wf-tab-preview')[0];
-  const skillsTab = P.find(P.ids.wf, n => n.attrs.id === 'wf-tab-skills')[0];
-  const tabBar = P.find(P.ids.wf, n => n.attrs.role === 'tablist')[0];
-  const inspectPanel = P.find(P.ids.wf, n => n.attrs.id === 'wf-tabpanel-inspect')[0];
-  const previewPanel = P.find(P.ids.wf, n => n.attrs.id === 'wf-tabpanel-preview')[0];
-  const skillsPanel = P.find(P.ids.wf, n => n.attrs.id === 'wf-tabpanel-skills')[0];
-  assert.equal(skillsTab.attrs['aria-selected'], 'true');
-  assert.equal(skillsPanel.hidden, false);
-  assert.equal(inspectPanel.hidden, true);
-  assert.match(skillsPanel.text, /\/pact:scriptorium/);
-  assert.match(skillsPanel.text, /Unscanned/);
-  assert.equal(P.find(skillsPanel, n => n.attrs['aria-label'] === 'skill on or off').length, 0, 'Skills tab omits inspector switch aria-label');
-  P.button(P.ids.actions, 'Playbooks').click();
-  assert.equal(inspectPanel.hidden, false);
-  assert.equal(skillsPanel.hidden, true);
-  assert.equal(P.find(P.ids.wf, n => n.attrs.id === 'wf-tab-inspect')[0], inspectTab, 'tab bar buttons stay mounted across renderPanel');
-  assert.equal(P.find(P.ids.wf, n => n.attrs.id === 'wf-tab-skills')[0], skillsTab);
-  (tabBar.listeners['av-tab'] || []).forEach(f => f({ target: previewTabBtn }));
-  assert.equal(previewPanel.hidden, false, 'av-tab event keeps ui.tab synchronized');
+  assert.equal(P.ids.skills.attrs.open, '');
+  assert.match(P.ids.skills.text, /\/pact:scriptorium/);
+  assert.match(P.ids.skills.text, /unscanned/i);
+  assert.equal(P.find(P.ids.skills, n => String(n.className).includes('av-callout--caution')).length, 0, 'unscanned default page emits no amber caution banner');
+  assert.equal(P.find(P.ids.skills, n => n.attrs['aria-label'] === 'skill on or off').length, 0);
 
-  // Build with a scanned yours inventory: header badge deduplicates repeats, live-syncs Skills tab on canvas/Settings toggles, and Select jumps across playbooks.
+  // Build with a scanned yours inventory: header badge deduplicates repeats, live-syncs #skills dialog on canvas/Settings toggles, and Select closes dialog & inspects node.
   const scannedDoc = {
     schema: 1,
     title: 'Scanned builder',
@@ -2959,21 +2935,37 @@ test('PACT-143 C1: Everyday vs Advanced grouping, deep-jump accordions, Skills t
   assert.equal(P2.button(P2.ids.actions, 'Export'), exportBtn, 'Export keeps its connected button element on renderOutput');
 
   P2.button(P2.ids.actions, 'Skills').click();
-  const skillsPanel2 = P2.find(P2.ids.wf, n => n.attrs.id === 'wf-tabpanel-skills')[0];
-  assert.match(skillsPanel2.text, /Installed/);
-  assert.match(skillsPanel2.text, /Missing/);
-  assert.match(skillsPanel2.text, /Optional skill packs:.*coreyhaines31\/marketingskills/);
+  assert.equal(P2.ids.skills.attrs.open, '');
+  assert.match(P2.ids.skills.text, /Installed/);
+  assert.match(P2.ids.skills.text, /Missing/);
+  const smDetails = summaryOpen(P2.ids.skills, 'Social Media Post');
+  assert.ok(smDetails && !smDetails.open, 'secondary playbook sits collapsed under Skills disclosure');
+  assert.match(smDetails.text, /Optional skill packs:.*coreyhaines31\/marketingskills/);
   const eagleCard = P2.find(P2.ids.wf, n => String(n.className).split(' ').includes('wf-skill') && n.dataset.id === 'plan-eagle-eye')[0];
   const eagleSw = P2.find(eagleCard, n => n.attrs['aria-label'] === 'skill on or off')[0];
   eagleSw.click();
   const afterCardOff = /^Skills \((\d+) missing\)$/.exec(skillsBtn().text);
   assert.equal(Number(afterCardOff[1]), Number(m1[1]) - 1, 'canvas switch decrements missing count');
-  assert.match(skillsPanel2.text, /\(switched off\)/, 'F1: toggling canvas skill switch refreshes open Skills tab');
+  assert.match(P2.ids.skills.text, /\(switched off\)/, 'toggling canvas skill switch refreshes open Skills dialog');
   eagleSw.click();
 
-  // Select jump on another playbook skill switches active playbook and opens Inspect on that node.
-  const copyRow = P2.find(skillsPanel2, n => String(n.className).includes('wf-skill-row') && n.text.includes('copywriting'))[0];
-  P2.button(copyRow, 'Select').click();
+  // Select jump on another playbook skill closes #skills dialog, switches active playbook, focuses target card (without async close stealing focus back), and opens Inspect on that node.
+  const copyRow = P2.find(P2.ids.skills, n => String(n.className).includes('wf-skill-row') && n.text.includes('copywriting'))[0];
+  const proto2 = Object.getPrototypeOf(P2.ids.skills);
+  const origFocus2 = proto2.focus;
+  const focused2 = [];
+  proto2.focus = function () { focused2.push(this); };
+  try {
+    P2.button(copyRow, 'Select').click();
+    assert.equal(P2.ids.skills.attrs.open, undefined, 'Select jump closes #skills dialog');
+    assert.equal(P2.ids.skills.dataset.noReturnFocus, '1', 'Select marks dialog so async close event will not return focus to Skills button');
+    assert.ok(cardClasses(focused2.at(-1)).includes('wf-skill'), 'focusNode moves focus to selected canvas skill card');
+    (P2.ids.skills.listeners.close || []).forEach(f => f({}));
+    assert.equal(P2.ids.skills.dataset.noReturnFocus, undefined, 'close listener consumes noReturnFocus flag');
+    assert.ok(cardClasses(focused2.at(-1)).includes('wf-skill'), 'async dialog close preserves focus on canvas node');
+  } finally {
+    proto2.focus = origFocus2;
+  }
   const pbSelect = P2.find(P2.ids.wf, n => n.tag === 'select' && n.attrs['aria-label'] === 'Active playbook')[0];
   assert.equal(pbSelect.value, 'social-media-post', 'Select jump switches to secondary playbook');
   const inspectPanel2 = P2.find(P2.ids.wf, n => n.attrs.id === 'wf-tabpanel-inspect')[0];
@@ -2981,7 +2973,7 @@ test('PACT-143 C1: Everyday vs Advanced grouping, deep-jump accordions, Skills t
   assert.match(inspectPanel2.text, /Draft & Visual/);
   assert.ok(P2.find(inspectPanel2, n => n.tag === 'input' && n.value === 'copywriting').length === 1);
 
-  // Toggle /pact:banish off in Settings on Social Media Post and verify header count + Skills tab update immediately.
+  // Toggle /pact:banish off in Settings on Social Media Post and verify header count + reopened Skills dialog update immediately.
   const beforeSwitch = /^Skills \((\d+) missing\)$/.exec(skillsBtn().text);
   assert.ok(beforeSwitch, `Social Media Post missing count should render, got: ${skillsBtn().text}`);
   P2.button(P2.ids.actions, 'Commands').click();
@@ -2990,13 +2982,31 @@ test('PACT-143 C1: Everyday vs Advanced grouping, deep-jump accordions, Skills t
   banishBox.listeners.change.forEach(f => f({}));
   const afterBanishOff = /^Skills \((\d+) missing\)$/.exec(skillsBtn().text);
   assert.equal(Number(afterBanishOff[1]), Number(beforeSwitch[1]) + 1, 'disabling /pact:banish increments active missing count');
-  assert.match(P2.find(skillsPanel2, n => String(n.className).includes('wf-skill-row') && n.text.includes('/pact:banish'))[0].text, /Missing/);
+  P2.button(P2.ids.actions, 'Skills').click();
+  assert.match(P2.find(P2.ids.skills, n => String(n.className).includes('wf-skill-row') && n.text.includes('/pact:banish'))[0].text, /Missing/);
 
-  // Positive data-av-tour-text reflects multi-playbook canvas and Advanced dialog placement.
+  // Positive data-av-tour-text reflects multi-playbook canvas and distilled navigation.
   const zoomTour = P.find(P.ids.wf, n => String(n.className).split(' ').includes('wf-zoom'))[0].attrs['data-av-tour-text'];
   const panelTour = P.find(P.ids.wf, n => n.attrs.id === 'wf-panel')[0].attrs['data-av-tour-text'];
   assert.match(zoomTour, /active playbook/i);
-  assert.match(panelTour, /Preview.*Skills.*Advanced -> Settings.*Advanced -> Agents/);
+  assert.match(panelTour, /Skills.*Commands.*Advanced/);
+
+  // Adding nodes from library (addNode) works without error across Stage and Skill items, and multiple unwired skills do not get stage order prefixes.
+  const libSkill = () => P.find(P.ids.wf, n => cardClasses(n).includes('wf-lib') && n.text.includes('Skill'))[0];
+  const libStage = () => P.find(P.ids.wf, n => cardClasses(n).includes('wf-lib') && n.text.includes('Stage'))[0];
+  const beforeCount = P.find(P.ids.wf, n => cardClasses(n).includes('wf-node')).length;
+  libStage().click();
+  libSkill().click();
+  libSkill().click();
+  const afterNodes = P.find(P.ids.wf, n => cardClasses(n).includes('wf-node'));
+  assert.equal(afterNodes.length, beforeCount + 3, 'library clicks add Stage and Skill nodes cleanly without addNode errors');
+  const unwiredSkills = P.find(P.ids.wf, n => cardClasses(n).includes('wf-skill') && String(n.dataset.id || '').startsWith('skill-'));
+  assert.equal(unwiredSkills.length, 2);
+  assert.ok(unwiredSkills.every(c => !/^\d+ · skill/.test(c.text)), 'unwired skills omit stage run-order prefixes');
+  const undo = () => P.find(P.ids.wf, n => n.tag === 'button' && n.attrs['aria-label'] === 'Undo')[0];
+  undo().click();
+  undo().click();
+  undo().click();
 });
 
 // PACT-143 C2: Dismissible orientation strip, 3-step guide, chat callout, focus handoff, and #427 zero-storage compliance.
@@ -3006,8 +3016,8 @@ test('PACT-143 C2: dismissible orientation strip with 3-step guide, chat callout
   Object.getPrototypeOf(P.ids.orient).focus = function () { focusCalls.push(this); };
   assert.equal(P.ids.orient.hidden, false);
   assert.match(P.ids.orient.text, /Pick a workflow/);
-  assert.match(P.ids.orient.text, /Check skills & lenses/);
-  assert.match(P.ids.orient.text, /Save & dry-run/);
+  assert.match(P.ids.orient.text, /Check Skills & trace/);
+  assert.match(P.ids.orient.text, /Export & dry-run/);
   assert.match(P.ids.orient.text, /~\/\.pact\/workflows\//);
   assert.match(P.ids.orient.text, /\/pact:help/);
 
@@ -3032,8 +3042,8 @@ test('PACT-143 C2: dismissible orientation strip with 3-step guide, chat callout
   assert.deepEqual(pageProblems(PAGE), []);
 });
 
-// PACT-143 C3: Plain-English runPreview() and #wf-tab-preview linear trace.
-test('PACT-143 C3: runPreview resolves stageCell overrides, conditional words skills, skipped stages, and sensitive-declined filtering', () => {
+// PACT-143 C3: Plain-English runPreview(), skillRunKind() highlighting, and inline Table / Step-by-step toggle.
+test('PACT-143 C3: runPreview and skillRunKind resolve stageCell overrides, conditional offers, and inline Step-by-step view', async () => {
   const s = L.initialState();
   const quick = L.runPreview(s, 'software-delivery', 'quick', false);
   assert.equal(quick.playbook.id, 'software-delivery');
@@ -3052,6 +3062,21 @@ test('PACT-143 C3: runPreview resolves stageCell overrides, conditional words sk
   assert.equal(rTest.offers.find(o => o.id === 'test-security-backstop').state, 'inactive', 'sensitive-declined hides when route is true');
   assert.equal(rTest.offers.find(o => o.id === 'test-security-pair').state, 'active', 'when:sensitive offer activates when route is true');
 
+  // skillRunKind highlights both unconditional used/offered skills and conditional words / sensitive-declined skills.
+  const presetGraph = JSON.parse(readFileSync(join(REPO, 'builder', 'presets', 'level-3-full.json'), 'utf8')).workflowGraph;
+  const sPreset = { ...s, parts: { ...s.parts, workflowGraph: presetGraph, playbooks: s.parts.playbooks.map((pb, i) => (i === 0 ? { ...pb, graph: presetGraph } : pb)) } };
+  const planSkills = presetGraph.skills.filter(k => k.stage === 'plan');
+  const designSkill = presetGraph.skills.find(k => k.stage === 'design');
+  const grillSkill = planSkills.find(k => k.id === 'plan-grill-with-docs');
+  const eagleSkill = planSkills.find(k => k.id === 'plan-eagle-eye');
+  assert.equal(L.skillRunKind(sPreset, 'plan', grillSkill, 'standard', false), 'used');
+  assert.equal(L.skillRunKind(sPreset, 'plan', grillSkill, 'quick', false), null, 'quick excludes tiers without quick');
+  assert.equal(L.skillRunKind(sPreset, 'plan', grillSkill, 'quick', true), 'used', 'sensitive route escalates quick to thorough');
+  assert.equal(L.skillRunKind(sPreset, 'design', designSkill, 'quick', false), null, 'skipped stage yields null');
+  assert.equal(L.skillRunKind(sPreset, 'plan', eagleSkill, 'quick', false), 'offered', 'conditional words skill still pulses as offered during Run it through');
+  assert.equal(L.skillRunKind(sPreset, 'plan', { ...eagleSkill, when: 'sensitive-declined' }, 'standard', false), 'offered');
+  assert.equal(L.skillRunKind(sPreset, 'plan', { ...eagleSkill, when: 'sensitive-declined' }, 'standard', true), null);
+  assert.equal(L.skillRunKind(sPreset, 'plan', { ...eagleSkill, on: false }, 'standard', false), null);
   const smStd = L.runPreview(s, 'social-media-post', 'standard', false);
   assert.equal(smStd.steps.length, 4);
   assert.equal(smStd.steps[0].modelText, DEFAULT_PARTS.playbooks[1].graph.stages[0].cells.standard);
@@ -3059,43 +3084,73 @@ test('PACT-143 C3: runPreview resolves stageCell overrides, conditional words sk
   assert.equal(totalSmSkills, 7, 'all 7 when:words skills appear as conditional in Social Media Post preview');
   assert.ok(smStd.steps.some(st => st.offers.some(o => o.state === 'conditional' && o.agents.includes('reader-lens'))));
   assert.ok(smStd.steps.some(st => st.links.some(l => /Brief & Angle/.test(l))));
+  const smSkill0 = DEFAULT_PARTS.playbooks[1].graph.skills[0];
+  assert.equal(L.skillRunKind(s, smSkill0.stage, smSkill0, 'standard', false, 'social-media-post'), 'offered');
   const smRoute = L.runPreview(s, 'social-media-post', 'quick', true);
   assert.equal(smRoute.steps[0].modelText, DEFAULT_PARTS.playbooks[1].graph.stages[0].sensitiveText);
 
-  // Stub UI Preview tab switches cleanly, operates independently of canvas, syncs from #wf-bar, and refreshes on canvas condition toggle.
+  // Clicking sensitive route on #wf-bar keeps single active fill cleanly on the route chip (not competing with base tier chip).
   const P = bootPage();
-  P.button(P.ids.wf, 'Preview').click();
-  const previewPanel = P.find(P.ids.wf, n => n.attrs.id === 'wf-tabpanel-preview')[0];
-  assert.equal(previewPanel.hidden, false);
-  assert.ok(P.find(previewPanel, n => n.tag === 'ol' && String(n.className).includes('wf-trace')).length === 1);
-  assert.match(previewPanel.text, /behaviour-lens, integrity-lens/);
+  assert.equal(P.button(P.ids.wf, 'Preview'), undefined, 'redundant #wf-bar Preview button is removed');
+  assert.equal(P.ids.preview, undefined, 'redundant #preview dialog is removed');
+  const barChip = lbl => P.find(P.ids.wf, n => n.tag === 'button' && n.text === lbl)[0];
+  assert.ok(cardClasses(barChip('standard')).includes('av-tool-chip--on'));
+  barChip('on the sensitive route').click();
+  assert.ok(cardClasses(barChip('on the sensitive route')).includes('av-tool-chip--on'));
+  assert.ok(!cardClasses(barChip('standard')).includes('av-tool-chip--on'), 'overridden base tier steps down visually while sensitive route is active');
+  barChip('on the sensitive route').click();
+
+  // #wf-table toggles cleanly between Table and Step-by-step views, driven live by #wf-bar and canvas edits.
+  const wfTable = P.find(P.ids.wf, n => n.attrs.id === 'wf-table')[0];
+  assert.equal(P.button(wfTable, 'Table').attrs['aria-pressed'], 'true');
+  assert.equal(P.button(wfTable, 'Step-by-step').attrs['aria-pressed'], 'false');
+  P.button(wfTable, 'Step-by-step').click();
+  assert.equal(P.button(wfTable, 'Step-by-step').attrs['aria-pressed'], 'true');
+  assert.ok(P.find(wfTable, n => n.tag === 'ol' && String(n.className).includes('wf-trace')).length === 1);
+  assert.match(wfTable.text, /behaviour-lens, integrity-lens/);
   const qaCond = P.find(P.ids.wf, n => String(n.className).split(' ').includes('wf-cond') && n.dataset.id === 'test-qa-pair')[0];
   P.find(qaCond, n => n.attrs['aria-label'] === 'condition on or off')[0].click();
-  assert.doesNotMatch(previewPanel.text, /behaviour-lens, integrity-lens/, 'F1: toggling canvas condition refreshes open Preview tab');
+  assert.doesNotMatch(wfTable.text, /behaviour-lens, integrity-lens/, 'toggling canvas condition updates live Step-by-step view');
   P.find(qaCond, n => n.attrs['aria-label'] === 'condition on or off')[0].click();
 
-  const prevPb = P.find(previewPanel, n => n.tag === 'select' && n.attrs['aria-label'] === 'Preview playbook')[0];
-  prevPb.value = 'social-media-post';
-  prevPb.listeners.change.forEach(f => f({}));
-  assert.match(previewPanel.text, /social-media-post\.md/);
-  assert.match(previewPanel.text, /reader-lens/);
-  const prevTier = P.find(previewPanel, n => n.tag === 'select' && n.attrs['aria-label'] === 'Preview tier')[0];
-  prevTier.value = 'quick';
-  prevTier.listeners.change.forEach(f => f({}));
-  const prevRoute = P.find(previewPanel, n => n.attrs['aria-label'] === 'Preview sensitive route')[0];
-  prevRoute.click();
-  assert.match(previewPanel.text, /sensitive route/);
-  const canvasPb = P.find(P.ids.wf, n => n.tag === 'select' && n.attrs['aria-label'] === 'Active playbook')[0];
-  assert.equal(canvasPb.value, 'software-delivery', 'Preview controls leave active canvas playbook intact');
-
-  // Changing tier in #wf-bar syncs Preview tab live.
-  prevPb.value = 'software-delivery';
-  prevPb.listeners.change.forEach(f => f({}));
   P.button(P.ids.wf, 'quick').click();
-  assert.match(previewPanel.text, /Effective tier: Quick/);
+  assert.match(wfTable.text, /Effective tier: Quick/);
+  barChip('on the sensitive route').click();
+  assert.match(wfTable.text, /Effective tier: Thorough \(sensitive route\)/);
+  barChip('on the sensitive route').click();
+
+  const canvasPb = P.find(P.ids.wf, n => n.tag === 'select' && n.attrs['aria-label'] === 'Active playbook')[0];
+  canvasPb.value = 'social-media-post';
+  canvasPb.listeners.change.forEach(f => f({}));
+  assert.match(wfTable.text, /social-media-post\.md/);
+  assert.match(wfTable.text, /reader-lens/);
+  P.button(wfTable, 'Table').click();
+  assert.ok(P.find(wfTable, n => n.tag === 'table' && String(n.className).includes('wf-tbl')).length === 1);
+
+  // ▶ Run it through sequentially highlights used skills (.wf-fired) before offered/conditional skills (.wf-fired-offer) in PACT-99 stage order.
+  canvasPb.value = 'software-delivery';
+  canvasPb.listeners.change.forEach(f => f({}));
+  P.button(P.ids.wf, 'standard').click();
+  const fired = [];
+  for (const id of ['plan-grill-with-docs', 'plan-eagle-eye']) {
+    const card = P.find(P.ids.wf, n => cardClasses(n).includes('wf-skill') && n.dataset.id === id)[0];
+    const origAdd = card.classList.add;
+    card.classList.add = function (cls) {
+      if (cls === 'wf-fired' || cls === 'wf-fired-offer') fired.push({ id, cls });
+      return origAdd.call(this, cls);
+    };
+  }
+  P.button(P.ids.wf, '▶ Run it through').click();
+  await new Promise(r => setTimeout(r, 750));
+  const iGrill = fired.findIndex(x => x.id === 'plan-grill-with-docs' && x.cls === 'wf-fired');
+  const iEagle = fired.findIndex(x => x.id === 'plan-eagle-eye' && x.cls === 'wf-fired-offer');
+  assert.ok(iGrill >= 0, 'active used skill pulses with .wf-fired');
+  assert.ok(iEagle > iGrill, 'offered conditional skill pulses sequentially after earlier used skill with .wf-fired-offer');
+  canvasPb.value = 'social-media-post';
+  canvasPb.listeners.change.forEach(f => f({}));
 });
 
-// PACT-143 C4: Playbook switcher without false-dirty saves, skillStatus normalization, missing badges, legend, and summary.
+// PACT-143 C4: Playbook switcher without false-dirty saves, skillStatus normalization, badges, legend, and table/accessibility polish.
 test('PACT-143 C4: playbook switcher keeps untouched layout clean, skillStatus normalizes commands/plugins, and legend clears canvas nodes', async t => {
   const s = L.initialState();
   assert.equal(L.skillStatus('/pact:banish', s), 'installed');
@@ -3109,26 +3164,53 @@ test('PACT-143 C4: playbook switcher keeps untouched layout clean, skillStatus n
   assert.equal(L.skillStatus('/ship', s, fakePact), 'installed', 'leading slash stripped when checking PACT.yours.commands');
   assert.equal(L.skillStatus('never-installed', s, fakePact), 'missing');
 
-  // Switch canvas to social-media-post without editing: Undo stays disabled and Export emits clean config.json.
   const P = bootPage();
   const unscannedCard = P.find(P.ids.wf, n => cardClasses(n).includes('wf-skill') && n.dataset.id === 'plan-eagle-eye')[0];
   assert.ok(!cardClasses(unscannedCard).includes('wf-skill--missing'), 'un-scanned card carries no amber missing border');
-  assert.match(unscannedCard.text, /Unscanned/);
+  assert.ok(P.find(unscannedCard, n => cardClasses(n).includes('wf-dot--unscanned')).length === 1, 'un-scanned canvas card renders .wf-dot--unscanned icon next to skill name');
+  assert.doesNotMatch(unscannedCard.text, /Unscanned/, 'status detail moves out of canvas pill badge into Inspect');
+  assert.match(unscannedCard.text, /2 · skill · offered/, 'PACT-99 skill order position shows on multi-skill stages');
+  unscannedCard.listeners.keydown.forEach(f => f({ key: 'Enter', target: unscannedCard }));
+  const inspectUnscanned = P.find(P.ids.wf, n => n.attrs.id === 'wf-tabpanel-inspect')[0];
+  assert.match(inspectUnscanned.text, /Local status/);
+  assert.match(inspectUnscanned.text, /Unscanned/);
 
-  // Start Run it through, switch playbook mid-flight, wait past first timer so runToken cancellation settles cleanly.
+  // #wf-table renders formatted <code> elements instead of literal raw backticks; stage nodes use non-heading .wf-stage-name; dismiss uses <button>.
+  const wfTable = P.find(P.ids.wf, n => n.attrs.id === 'wf-table')[0];
+  assert.doesNotMatch(wfTable.text, /`/, 'workflow table renders clean code tags without raw backticks');
+  assert.ok(P.find(wfTable, n => n.tag === 'code' && n.text === 'grill-with-docs').length >= 1);
+  const stageCards = P.find(P.ids.wf, n => cardClasses(n).includes('wf-stage'));
+  assert.ok(stageCards.length >= 1 && stageCards.every(st => P.find(st, x => x.tag === 'h3').length === 0 && P.find(st, x => cardClasses(x).includes('wf-stage-name')).length === 1), 'stage cards use .wf-stage-name instead of skipped <h3> headings');
+  assert.ok(P.find(P.ids.wf, n => n.tag === 'button' && cardClasses(n).includes('wf-x')).length >= 1, 'card dismiss controls are native buttons');
+
+  // Start Run it through, switch playbook mid-flight, wait past first timer so runToken cancellation settles cleanly and a new run on Social Media Post starts cleanly.
   P.button(P.ids.wf, '▶ Run it through').click();
   const pbSelect = P.find(P.ids.wf, n => n.tag === 'select' && n.attrs['aria-label'] === 'Active playbook')[0];
   pbSelect.value = 'social-media-post';
   pbSelect.listeners.change.forEach(f => f({}));
-  await new Promise(r => setTimeout(r, 420));
-  assert.match(P.ids.wf.text, /Brief & Angle/);
+  await new Promise(r => setTimeout(r, 450));
+  assert.match(P.ids.wf.text, /Brief & Visual|Brief & Angle/);
   assert.match(P.ids.wf.text, /Social Media Post —/);
+  assert.equal(P.find(P.ids.wf, n => cardClasses(n).includes('wf-stage') && n.dataset.id === 'plan').length, 0);
+  const briefCard = P.find(P.ids.wf, n => cardClasses(n).includes('wf-stage') && n.dataset.id === 'brief-and-angle')[0];
+  const briefSeen = [];
+  const origBriefAdd = briefCard.classList.add;
+  briefCard.classList.add = function (cls) { briefSeen.push(cls); return origBriefAdd.call(this, cls); };
+  P.button(P.ids.wf, '▶ Run it through').click();
+  assert.ok(briefSeen.includes('wf-active'), 'switching playbook clears prior run state so new playbook runs cleanly');
+  pbSelect.value = 'software-delivery';
+  pbSelect.listeners.change.forEach(f => f({}));
+  pbSelect.value = 'social-media-post';
+  pbSelect.listeners.change.forEach(f => f({}));
   const undoBtn = P.find(P.ids.wf, n => n.tag === 'button' && n.attrs['aria-label'] === 'Undo')[0];
   assert.equal(undoBtn.disabled, true, 'viewing an untouched secondary playbook does not push undo history');
+  const sLayout = L.initialState();
+  sLayout.parts.playbooks[1].graph.layout = { 'brief-and-angle': { x: 99, y: 99 } };
+  assert.equal(L.builderWith(null, sLayout).skip, true, 'layout-only changes on secondary playbooks strip cleanly in playbooksExtra()');
   P.button(P.ids.actions, 'Export').click();
   assert.doesNotMatch(P.ids.output.text, /workflow-social-media-post\.md/, 'untouched switch triggers no false-dirty playbook save');
 
-  // Editing stage name on social-media-post updates Export files and summary; Reset restores active playbook and Preview.
+  // Editing stage name on social-media-post updates Export files and summary; Reset restores active playbook and Preview state.
   const stageCard = P.find(P.ids.wf, n => String(n.className).split(' ').includes('wf-stage') && n.dataset.id === 'brief-and-angle')[0];
   stageCard.listeners.keydown.forEach(f => f({ key: 'Enter', target: stageCard }));
   const inspectPane = P.find(P.ids.wf, n => n.attrs.id === 'wf-tabpanel-inspect')[0];
@@ -3138,32 +3220,48 @@ test('PACT-143 C4: playbook switcher keeps untouched layout clean, skillStatus n
   assert.match(P.ids.output.text, /blocks\/workflow-social-media-post\.md/);
   assert.match(P.ids.output.text, /Brief & Hook/);
   assert.match(P.ids.summary.text, /1 playbook edited|Playbooks edited/i);
+  P.button(wfTable, 'Step-by-step').click();
   P.button(P.ids.reset, 'Reset').listeners['av-reset'].forEach(f => f({}));
   assert.equal(P.find(P.ids.wf, n => n.tag === 'select' && n.attrs['aria-label'] === 'Active playbook')[0].value, 'software-delivery', 'Reset returns canvas switcher to default playbook');
-  assert.equal(P.find(P.ids.wf, n => n.tag === 'select' && n.attrs['aria-label'] === 'Preview playbook')[0].value, 'software-delivery', 'Reset returns Preview playbook to default');
+  assert.equal(P.button(wfTable, 'Table').attrs['aria-pressed'], 'true', 'Reset restores workflow view to Table');
 
-  // Canvas legend clears .wf-node and lists all 4 visual kinds.
+  // Canvas legend clears canvas cards/nodes cleanly (sits inside .wf-centre below .wf-canvas) and lists all visual kinds including status dots.
   const legend = P.find(P.ids.wf, n => String(n.className).split(' ').includes('wf-legend'))[0];
-  assert.ok(legend, 'wf-legend renders inside canvas');
+  const canvasNode = P.find(P.ids.wf, n => String(n.className).split(' ').includes('wf-canvas'))[0];
+  assert.ok(legend, 'wf-legend renders inside workflow workspace');
+  assert.equal(P.find(canvasNode, n => String(n.className).split(' ').includes('wf-legend')).length, 0, 'wf-legend sits outside .wf-canvas so it never occludes nodes');
   assert.ok(!String(legend.className).split(' ').includes('wf-node'), 'wf-legend never carries .wf-node');
   assert.match(legend.text, /Stage/);
   assert.match(legend.text, /Skill/);
+  assert.match(legend.text, /Installed/);
   assert.match(legend.text, /Missing/);
+  assert.match(legend.text, /Unscanned/);
   assert.match(legend.text, /Lens offer/);
   assert.match(legend.text, /Back-edge/);
+  assert.ok(P.find(legend, n => cardClasses(n).includes('wf-dot--installed')).length === 1);
+  assert.ok(P.find(legend, n => cardClasses(n).includes('wf-dot--missing')).length === 1);
+  assert.ok(P.find(legend, n => cardClasses(n).includes('wf-dot--unscanned')).length === 1);
 
-  // Scanned canvas .wf-skill cards render Installed / Missing badges and .wf-skill--missing class.
-  const scannedDoc = { schema: 1, title: 'Canvas badges', yours: { skills: [{ name: 'grill-with-docs', description: 'Grill' }], commands: [] } };
+  // Scanned canvas .wf-skill cards render status dots beside names + full details inside Inspect, without amber skill headings or left-gutter routing.
+  const scannedDoc = { schema: 1, title: 'Canvas dots', yours: { skills: [{ name: 'grill-with-docs', description: 'Grill' }], commands: [] } };
   const P2 = bootPage({ page: buildPage(REPO, PAGE, builderFile(t, scannedDoc)) });
   const skillCard = id => P2.find(P2.ids.wf, n => cardClasses(n).includes('wf-skill') && n.dataset.id === id)[0];
   assert.ok(!cardClasses(skillCard('plan-grill-with-docs')).includes('wf-skill--missing'));
-  assert.match(skillCard('plan-grill-with-docs').text, /Installed/);
+  assert.ok(P2.find(skillCard('plan-grill-with-docs'), n => cardClasses(n).includes('wf-dot--installed')).length === 1);
+  assert.match(skillCard('plan-grill-with-docs').text, /1 · skill · used/);
   assert.ok(cardClasses(skillCard('plan-eagle-eye')).includes('wf-skill--missing'));
-  assert.match(skillCard('plan-eagle-eye').text, /Missing/);
+  assert.ok(P2.find(skillCard('plan-eagle-eye'), n => cardClasses(n).includes('wf-dot--missing')).length === 1);
+  assert.doesNotMatch(skillCard('plan-eagle-eye').text, /Missing/, 'status details stay in Inspect instead of pill text on card');
+  skillCard('plan-eagle-eye').listeners.keydown.forEach(f => f({ key: 'Enter', target: skillCard('plan-eagle-eye') }));
+  assert.match(P2.find(P2.ids.wf, n => n.attrs.id === 'wf-tabpanel-inspect')[0].text, /Local statusMissing|Missing.*Install locally/);
+  assert.ok(PAGE.includes('.wf-skill.wf-fired-offer'));
+  assert.ok(PAGE.includes('@keyframes wf-fire-offer'));
+  assert.ok(PAGE.includes("if (e.kind === 'check' || e.kind === 'use') return curve(portPos(e.from, 'down'), portPos(e.to, 'top'));"), 'check/use links use direct vertical curves');
 
-  // CSS precedence: .wf-skill--missing before .wf-skill.wf-pass and .wf-skill.wf-bad.wf-skill--missing.
+  // CSS precedence: .wf-skill--missing before .wf-skill.wf-pass and .wf-skill.wf-bad.wf-skill--missing; .wf-skill .wf-q b uses neutral ink.
   const idxMissing = PAGE.indexOf('.wf-skill.wf-skill--missing');
   const idxPass = PAGE.indexOf('.wf-skill.wf-pass');
   const idxBad = PAGE.indexOf('.wf-skill.wf-bad, .wf-skill.wf-bad.wf-pass, .wf-skill.wf-bad.wf-skill--missing');
   assert.ok(idxMissing > 0 && idxMissing < idxPass && idxPass < idxBad, 'skill badge border precedence holds');
+  assert.match(PAGE, /\.wf-skill \.wf-q b \{ color: var\(--av-ink-70\); \}/);
 });
