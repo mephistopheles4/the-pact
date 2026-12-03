@@ -937,6 +937,11 @@ test('C4: gh write classification, tokenizer hardening, --% stop-parsing, and po
     'gh api --help',
     'gh run rerun 123',
     'gh workflow run deploy.yml',
+    'gh stack view',
+    'gh stack view --json',
+    'gh -R OwnerLogin/own stack view',
+    'gh stack link --help',
+    'gh stack merge -h',
     'gh api repos/OwnerLogin/own/issues',
     'gh api -X GET repos/OwnerLogin/own/issues -f per_page=10',
     'gh api graphql -f query="query { viewer { login } }"',
@@ -977,6 +982,16 @@ test('C4: gh write classification, tokenizer hardening, --% stop-parsing, and po
     'gh secret set S -o Stranger -b v',
     'gh secret set S -nu -b v',
     'gh variable set V --user -b v',
+    'gh stack',
+    'gh stack link 1 2',
+    'gh stack link 1 2 --help',
+    'gh stack merge 7 --yes',
+    'gh stack unstack 7',
+    'gh stack submit',
+    'gh stack push',
+    'gh stack feedback hi',
+    'gh stack link 1 2 -R Stranger/repo',
+    'gh -R Stranger/repo stack merge 7',
     'gh api repos/OwnerLogin/own/issues -f title=x',
     'gh api -XPOST repos/OwnerLogin/own/issues',
     'gh api -X POST -X GET repos/OwnerLogin/own/issues',
@@ -1127,11 +1142,14 @@ test('C4: gh write classification, tokenizer hardening, --% stop-parsing, and po
   assert.equal(nonFree?.id, 'identity-gh');
   assert.doesNotMatch(nonFree.reason, /poster\.mjs/);
   assert.match(nonFree.reason, /gh-app\.mjs" gh --provider codex/);
+  assert.equal(call('gh stack merge 7')?.reason, 'Plain gh writes are blocked while agent-identity is on for codex. Link open pull requests by number, bottom first, with node "$HOME/.pact/tools/gh-app.mjs" gh --provider codex -R <owner>/<repo> -- stack link <bottom> <next>. Don\'t use gh stack merge: it can\'t pin a reviewed head. Merge as "Stacked pull requests" in ~/.pact/review.md says.');
+  assert.equal(call('gh pr merge 1')?.reason, 'Plain gh writes are blocked while agent-identity is on for codex. Use node "$HOME/.pact/tools/gh-app.mjs" gh --provider codex -R <owner>/<repo> -- <args> (for assignees, pass --add-assignee <owner> explicitly; @me resolves to the app).');
 
   const posterOffTable = join(fx.guardDir, 'rules-noposter.json');
   writeFileSync(posterOffTable, JSON.stringify({ rules: ALL, identity: { enabled: true, posterOn: false } }));
   const freeNoPoster = call('gh pr create -t x -b y', { tableFile: posterOffTable });
   assert.doesNotMatch(freeNoPoster.reason, /poster\.mjs/);
+  assert.match(call('gh stack merge 7', { tableFile: posterOffTable })?.reason, /-- stack link <bottom> <next>\./);
 });
 
 // #PACT-120 #PACT-119 C5
