@@ -260,6 +260,7 @@ and callers.
     tok.startsWith('--show-token=')` (`auth token`, `auth login`, `auth logout`,
     `auth refresh`, `auth setup-git`, `auth switch`, and `auth status` with
     any token-printing flag are all classified as guarded writes).
+  - `stack`: `view`
 - **`GH_FREE_TEXT_WRITES`:** `pr` (`create`, `comment`, `edit`, `review`) and
   `issue` (`create`, `comment`, `edit`).
 - **`GH_ACCOUNT_SCOPED_GROUPS` (always guarded regardless of `cwd`
@@ -404,17 +405,20 @@ evaluates one call and returns `null` or one decision object (`shell` accepts
        - If the command matches `GH_ACCOUNT_SCOPED_GROUPS` (including non-`repos/`
          `gh api` writes unless `--hostname` is non-`github.com`/`*.github.com`
          on a non-full-URL endpoint), skip third-party exemption (always
-         guarded).
+         guarded). Every `gh stack` write counts as account-scoped, whatever repo
+         it names.
        - Otherwise, if `ownerScope` resolves clearly to a non-`github.com` host
          or an owner other than `pin.owner.login` (case-insensitive), skip this
          segment.
      - On match: return `{ decision: 'deny', id: 'identity-gh', reason }` where
-       `reason` is one of two exact static literal templates (interpolating
+       `reason` is one of three exact static literal templates (interpolating
        ONLY the closed-set `provider` name — NEVER `pin.owner.login`, command
        arguments, `.git/config` URLs, or error text):
        - When `doc.identity.posterOn` is true and `(group, verb)` is in
          `GH_FREE_TEXT_WRITES`:
          `Plain gh writes are blocked while agent-identity is on for <provider>. Use node "$HOME/.pact/tools/poster.mjs" for free-text GitHub posts, or node "$HOME/.pact/tools/gh-app.mjs" gh --provider <provider> -R <owner>/<repo> -- <args> for other writes (for assignees, pass --add-assignee <owner> explicitly; @me resolves to the app).`
+       - When `group` is `stack`, with `posterOn` true or false:
+         `Plain gh writes are blocked while agent-identity is on for <provider>. Link open pull requests by number, bottom first, with node "$HOME/.pact/tools/gh-app.mjs" gh --provider <provider> -R <owner>/<repo> -- stack link <bottom> <next>. Don't use gh stack merge: it can't pin a reviewed head. Merge as "Stacked pull requests" in ~/.pact/review.md says.`
        - Otherwise:
          `Plain gh writes are blocked while agent-identity is on for <provider>. Use node "$HOME/.pact/tools/gh-app.mjs" gh --provider <provider> -R <owner>/<repo> -- <args> (for assignees, pass --add-assignee <owner> explicitly; @me resolves to the app).`
 4. **Plain `git` write check** (all three providers: `'claude'`, `'antigravity'`, `'codex'`; `'claude'` keeps `canOverwrite: false`):
@@ -1198,7 +1202,7 @@ is cheaper to reverse.
   without non-owner positional `<org>/<name>`, `deploy-key`/`autolink`/`rename`,
   non-`repos/` `gh api` writes except non-full-URL agreed `HOST_RE` `--hostname`
   != `github.com`/`*.github.com`, `gh project` writes without explicit non-`@me`
-  non-owner `--owner`, and `-u`/`--user`/`-o`/`-o<org>`/`--org`/`-nu`
+  non-owner `--owner`, every `gh stack` write, and `-u`/`--user`/`-o`/`-o<org>`/`--org`/`-nu`
   secrets/variables) stay guarded regardless of `cwd`; static denial reasons
   use `"$HOME/.pact/tools/..."` and follow `posterOn` without interpolating
   `pin.owner.login` or command args.

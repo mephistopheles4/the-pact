@@ -82,6 +82,7 @@ const GH_READ_VERBS = Object.freeze({
   org: Object.freeze(new Set(['list'])),
   attestation: Object.freeze(new Set(['verify', 'download', 'inspect', 'trusted-root'])),
   auth: Object.freeze(new Set(['status'])),
+  stack: Object.freeze(new Set(['view'])),
 });
 const GH_FREE_TEXT_WRITES = Object.freeze({
   pr: Object.freeze(new Set(['create', 'comment', 'edit', 'review'])),
@@ -2275,7 +2276,7 @@ function parseGhSegment(tokens, at) {
   }
 
   const isFreeText = Boolean(GH_FREE_TEXT_WRITES[group]?.has(verb));
-  return { isWrite: true, group, verb, isFreeText, accountScoped: group === 'auth', globalRepos, hostnames: globalHostnames, restArgs, afterVerb };
+  return { isWrite: true, group, verb, isFreeText, accountScoped: group === 'auth' || group === 'stack', globalRepos, hostnames: globalHostnames, restArgs, afterVerb };
 }
 
 // ------------------------------------------------------------ URL, shorthand & repo-owner scoping
@@ -3951,7 +3952,10 @@ function checkGitOwnerScope(gitInfo, segState, { cwd, platform, scopeCache }) {
 
 // ------------------------------------------------------------ entry point: answerCall
 
-function buildGhReason(provider, posterOn, isFreeText) {
+function buildGhReason(provider, posterOn, isFreeText, group) {
+  if (group === 'stack') {
+    return `Plain gh writes are blocked while agent-identity is on for ${provider}. Link open pull requests by number, bottom first, with node "$HOME/.pact/tools/gh-app.mjs" gh --provider ${provider} -R <owner>/<repo> -- stack link <bottom> <next>. Don't use gh stack merge: it can't pin a reviewed head. Merge as "Stacked pull requests" in ~/.pact/review.md says.`;
+  }
   if (posterOn && isFreeText) {
     return `Plain gh writes are blocked while agent-identity is on for ${provider}. Use node "$HOME/.pact/tools/poster.mjs" for free-text GitHub posts, or node "$HOME/.pact/tools/gh-app.mjs" gh --provider ${provider} -R <owner>/<repo> -- <args> for other writes (for assignees, pass --add-assignee <owner> explicitly; @me resolves to the app).`;
   }
@@ -4300,7 +4304,7 @@ export function answerCall({ command, provider, cwd, canOverwrite = false, env =
         if (ghInfo.isWrite) {
           const scope = checkGhOwnerScope(ghInfo, st, { ownerLogin, cwd, platform, scopeCache });
           if (scope.match) {
-            hits.push({ key: null, forceDeny: false, st, answer: { decision: 'deny', id: 'identity-gh', reason: buildGhReason(provider, doc.identity.posterOn, ghInfo.isFreeText) } });
+            hits.push({ key: null, forceDeny: false, st, answer: { decision: 'deny', id: 'identity-gh', reason: buildGhReason(provider, doc.identity.posterOn, ghInfo.isFreeText, ghInfo.group) } });
             if (!otherHasModeGhRepo) break;
           } else if (st.usedModeGhRepo) {
             usedModeGhRepo = true;

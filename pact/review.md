@@ -416,6 +416,34 @@ when no other row answers the sentence.
   The status comment is the one your posting identity wrote; an older one
   by my account stays as it is. A tier or triage label you apply through the app
   doesn't count: my confirmation sets the tier, and you log it as a checkpoint.
+- **Stacked pull requests.** Open each one as usual, its base the branch of the
+  one below. With an agent app pinned, put each command below after
+  `node ~/.pact/tools/gh-app.mjs gh --provider <provider> -R <owner>/<repo> --`
+  (in PowerShell, `node "$HOME/.pact/tools/gh-app.mjs"`); with none, after `gh`.
+  - **Link** by number, bottom first: `stack link <bottom> <next>`, with
+    `--base <branch>` when the bottom one's base isn't the default branch. To add
+    one on top: `stack link <stack> <pr>`. Never give it a branch name, which it
+    pushes. It needs GitHub's `gh-stack` extension (tried with v0.3.0): if
+    `stack link --help` fails, tell me, and go on with unlinked pull requests.
+    To undo a wrong link, ask me: `stack unstack` is untried as the app.
+  - **Read** with `api "repos/<owner>/<repo>/stacks?pull_request=<n>"`, which
+    lists each pull request's head. `gh stack view` shows only a stack tracked in
+    your clone.
+  - **Merge** with `api -X PUT repos/<owner>/<repo>/pulls/<n>/merge-async -H "X-GitHub-Api-Version: 2026-03-10" -f merge_method=squash -f sha=<n's reviewed head>`.
+    It merges `<n>` and every open one below it, all or nothing. So first read the
+    stack, and check that each of those is out of draft, has its checks passing,
+    and is at its reviewed head. Never set `bypass_rules`, and never use
+    `gh stack merge`, which can't pin a head; `gh pr merge` refuses a stacked
+    pull request.
+  - **`pending` isn't merged.** Read
+    `api repos/<owner>/<repo>/pulls/<n>/merge-async/<uuid>`, with the same
+    header, until it says `merged`, `enqueued` or `failed`, and report which. On
+    `failed`, or with no `<uuid>`, read the stack again before any retry. If a
+    lower branch moved, the ones above need a rebase and their new heads a check.
+  - **Merge the whole stack at once when all of it is reviewed.** After a merge
+    of only the lower ones, GitHub rebases those above: their heads are new and
+    their checks run again. The old review holds only if the pull request's diff
+    is unchanged. Then pin the new head, once its checks pass.
 
 ## Lens dispositions
 

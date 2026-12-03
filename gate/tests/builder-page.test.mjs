@@ -1314,7 +1314,7 @@ test('stub page: a card carries its full words and its skill or command name as 
   assert.match(help, /grimoire:eagle-eye/);
   assert.match(help, /during grilling, when questions are linked/);
   assert.equal(card('plan-eagle-eye').attrs.tabIndex ?? card('plan-eagle-eye').tabIndex, 0, 'the card takes the focus');
-  assert.match(card('plan-impeccable-shape').attrs['data-vl-help'], /impeccable:impeccable · shape/);
+  assert.match(card('plan-impeccable-shape').attrs['data-vl-help'], /(?<!:)impeccable · shape/);
   assert.match(card('test-qa-pair').attrs['data-vl-help'], /behaviour-lens, integrity-lens/);
   // Every card is a group with a name, so the help on the focused card is announced with it.
   const everyCard = P.find(P.ids.wf, n => cardClasses(n).includes('wf-node'));

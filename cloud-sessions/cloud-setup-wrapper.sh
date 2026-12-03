@@ -1579,6 +1579,34 @@ when no other row answers the sentence.
   The status comment is the one your posting identity wrote; an older one
   by my account stays as it is. A tier or triage label you apply through the app
   doesn't count: my confirmation sets the tier, and you log it as a checkpoint.
+- **Stacked pull requests.** Open each one as usual, its base the branch of the
+  one below. With an agent app pinned, put each command below after
+  `node ~/.pact/tools/gh-app.mjs gh --provider <provider> -R <owner>/<repo> --`
+  (in PowerShell, `node "$HOME/.pact/tools/gh-app.mjs"`); with none, after `gh`.
+  - **Link** by number, bottom first: `stack link <bottom> <next>`, with
+    `--base <branch>` when the bottom one's base isn't the default branch. To add
+    one on top: `stack link <stack> <pr>`. Never give it a branch name, which it
+    pushes. It needs GitHub's `gh-stack` extension (tried with v0.3.0): if
+    `stack link --help` fails, tell me, and go on with unlinked pull requests.
+    To undo a wrong link, ask me: `stack unstack` is untried as the app.
+  - **Read** with `api "repos/<owner>/<repo>/stacks?pull_request=<n>"`, which
+    lists each pull request's head. `gh stack view` shows only a stack tracked in
+    your clone.
+  - **Merge** with `api -X PUT repos/<owner>/<repo>/pulls/<n>/merge-async -H "X-GitHub-Api-Version: 2026-03-10" -f merge_method=squash -f sha=<n's reviewed head>`.
+    It merges `<n>` and every open one below it, all or nothing. So first read the
+    stack, and check that each of those is out of draft, has its checks passing,
+    and is at its reviewed head. Never set `bypass_rules`, and never use
+    `gh stack merge`, which can't pin a head; `gh pr merge` refuses a stacked
+    pull request.
+  - **`pending` isn't merged.** Read
+    `api repos/<owner>/<repo>/pulls/<n>/merge-async/<uuid>`, with the same
+    header, until it says `merged`, `enqueued` or `failed`, and report which. On
+    `failed`, or with no `<uuid>`, read the stack again before any retry. If a
+    lower branch moved, the ones above need a rebase and their new heads a check.
+  - **Merge the whole stack at once when all of it is reviewed.** After a merge
+    of only the lower ones, GitHub rebases those above: their heads are new and
+    their checks run again. The old review holds only if the pull request's diff
+    is unchanged. Then pin the new head, once its checks pass.
 
 ## Lens dispositions
 
@@ -1830,7 +1858,7 @@ check_hash 28e4d40cbc9a6e1a3dbcf8a83a46736555cac0f9ddd8fc92cae0f1988e9e29fd 'age
 check_hash b7ead454474fb82569722dd63c6c6cd7315904436b7ba16a7922328a40f3f280 'agents/unstated-lens.md'
 check_hash 2ec13aed0edc777142a73fb0c2660a66997893f680a9bd0f9a2fc64aaf3aff1e '.pact/hooks/compact-handoff.mjs'
 check_hash 04764753e3483deb1d9586523d8b3a03a215674a4497e7aeacb1afcbb330d06e '.pact/review-diagrams.md'
-check_hash 4f6e327188b482fc5a5a9891c1b9cc1acb58ccc4f88a31b3a906c5a2b704b86e '.pact/review.md'
+check_hash b1a06ab53e058fcf931f37bf6c816473525fc3ed267d0532310d32c4e0f553d4 '.pact/review.md'
 check_hash 42356aeeb182ff0ec7a75f418e1c9fd87646772076cc88d129e1533312df2644 '.pact/workflows/social-media-post.md'
 check_hash 7467b72bcb2674bca44ab03bdf89adbe266a99674e443efb26f6f00bc6f0543c '.pact/workflows/software-delivery.md'
 # Node: the wrapper, run by path, so the check doesn't rest on setup's own PATH.
@@ -1862,7 +1890,7 @@ fi
 # The marker names this exact script. It prints only when every file was
 # written, every hash matched and the pinned Node is on the PATH.
 if [ "$CONFIG_WRITTEN" -eq "$EXPECTED_WRITES" ] && [ "$HASH_FAILED" -eq 0 ] && [ -z "${NODE_FAILED:-}" ]; then
-  echo "pact cloud copy b82da04849bd"
+  echo "pact cloud copy 307c5a248528"
 else
   echo "pact cloud copy INCOMPLETE ($CONFIG_WRITTEN of $EXPECTED_WRITES written, $HASH_FAILED hash mismatches${NODE_FAILED:+, node: $NODE_FAILED})"
 fi
