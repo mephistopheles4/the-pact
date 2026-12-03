@@ -30,5 +30,6 @@ A ticket that depends on the one before it on the chain keeps moving while that 
 
 - **Branch from the previous ticket's branch,** not from `main`, and open the PR as a draft with that branch as its base.
 - **A change lower in the stack** means every ticket above it rebases onto the new head.
-- **Merge bottom first.** When a PR merges, set the base of the one above to `main` and rebase it onto `main` without the merged commits, since the merge is a squash.
+- **Link, read and merge a GitHub stack** as Stacked pull requests in [`pact/review.md`](../../pact/review.md#posting) says. Merge the whole stack at once when all of it is reviewed.
+- **After a merge of only the lower ones,** rebase your own branch onto `main` without the merged commits and push it over GitHub's rebase, with a lease on the head you read. With more than one left, go bottom first, each onto the one below, then read the stack and check the heads. If a push is refused or the merge reads `failed`, stop and tell the owner: this push is untried. GitHub's rebased commits have `web-flow` as committer, so under [insiders' code](agent-apps.md#insiders-code) no session checks them out. With no GitHub stack, also set the pull request's base to `main`.
 - **Each PR gets its own Test evidence** on its own head, taken again after each rebase ([gate tests](gate-tests.md)).
