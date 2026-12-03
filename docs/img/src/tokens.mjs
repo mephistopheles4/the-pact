@@ -1,34 +1,28 @@
-// The figures' colours, light and dark, copied from the Aviation design
-// system, deck theme and dark layer. Each token is a hex colour and an
-// opacity, so an SVG viewer that knows only SVG 1.1 colours draws it right.
-// A source names a token; the generator looks it up for the scheme it renders.
+// Light-only cotton vellum palette copied from Vellum's tokens.json
+// (themes.sheet). Each token is [hex, opacity] so SVG 1.1 viewers draw it
+// reliably with zero CSS dependencies.
 
-const LIGHT_INK = '#22262b';
-const DARK_INK = '#ece5df';
+const INK = '#14171c';
 
 export const TOKENS = Object.freeze({
-  light: Object.freeze({
-    paper: ['#fafaf7', 1],
-    surface: ['#fafaf7', 0.72],
-    ink: [LIGHT_INK, 1],
-    ink80: [LIGHT_INK, 0.8],
-    ink70: [LIGHT_INK, 0.7],
-    ink55: [LIGHT_INK, 0.55],
-    ink30: [LIGHT_INK, 0.3],
-    ink12: [LIGHT_INK, 0.12],
-    grid: [LIGHT_INK, 0.05],
-    caution: ['#b45309', 1],
-  }),
-  dark: Object.freeze({
-    paper: ['#1a1614', 1],
-    surface: ['#201b18', 0.72],
-    ink: [DARK_INK, 1],
-    ink80: [DARK_INK, 0.8],
-    ink70: [DARK_INK, 0.7],
-    ink55: [DARK_INK, 0.55],
-    ink30: [DARK_INK, 0.28],
-    ink12: [DARK_INK, 0.11],
-    grid: [DARK_INK, 0.045],
-    caution: ['#d98a3c', 1],
-  }),
+  paper: ['#f7f8f5', 1],
+  ground: ['#f1f2ee', 1],
+  surface: ['#fdfdfb', 1],
+  paperTech: ['#eaf0f6', 1],
+  ink: [INK, 1],
+  ink80: [INK, 0.8],
+  ink70: [INK, 0.7],
+  ink55: [INK, 0.55],
+  ink30: [INK, 0.3],
+  ink12: [INK, 0.12],
+  grid: [INK, 0.18],
+  shadow: [INK, 0.08],
+  structure: ['#1b5788', 1],
+  caution: ['#a1500c', 1],
+  normal: ['#1a6d3d', 1],
+  deep: ['#0d2636', 1],
+  deepInk: ['#d8e8ee', 1],
+  washStructure: ['#1b5788', 0.07],
+  washCaution: ['#a1500c', 0.07],
+  washNormal: ['#1a6d3d', 0.07],
 });

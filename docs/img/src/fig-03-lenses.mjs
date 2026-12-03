@@ -28,8 +28,10 @@ const PAIRS = [
   },
   {
     text: 'Security pair · sensitive route, then Test',
-    stroke: 'ink',
+    stroke: 'caution',
     sw: 2,
+    color: 'caution',
+    wash: 'washCaution',
     lenses: [
       ['adversarial-lens', ['Which attack paths does', 'no control stop?']],
       ['data-lens', ['Where can the data leak?']],
@@ -48,7 +50,7 @@ let y = top;
 // The pairs, one card each, its two lenses side by side.
 for (const p of PAIRS) {
   const h = 20 + 18 + Math.max(...p.lenses.map(([, q]) => q.length)) * 18 + 12;
-  els.push(...notched({ x: LEFT, y, w: LEFT_W, h, text: p.text, stroke: p.stroke, sw: p.sw }));
+  els.push(...notched({ x: LEFT, y, w: LEFT_W, h, text: p.text, stroke: p.stroke, sw: p.sw, color: p.color, wash: p.wash }));
   p.lenses.forEach(([name, question], i) => {
     const x = LEFT + 12 + i * (LENS_W + 16);
     els.push(block({ top: y + 20, x, size: 12, lh: 18, weight: 600, lines: [name], max: LENS_W }).el);
@@ -66,14 +68,15 @@ const leftBottom = y + capH;
 const fx = RIGHT - FLOW_W;
 const FMAX = FLOW_W - 24;
 let fy = top;
-const step = (h, box) => {
+const step = (h, box, wash) => {
   els.push({ kind: 'rect', x: fx, y: fy, w: FLOW_W, h, ...box });
+  if (wash) els.push({ kind: 'rect', x: fx, y: fy, w: FLOW_W, h, fill: wash, stroke: box.stroke, sw: box.sw });
   const at = fy;
   fy += h;
   return at;
 };
 const arrow = () => {
-  els.push({ kind: 'arrow', x: fx + FLOW_W / 2, y1: fy + 4, y2: fy + 20, stroke: 'ink' });
+  els.push({ kind: 'arrow', x: fx + FLOW_W / 2, y1: fy + 4, y2: fy + 20, stroke: 'structure' });
   fy += 24;
 };
 
@@ -83,16 +86,16 @@ arrow();
 at = step(20 + 4 * 18, { fill: 'paper', stroke: 'ink30', sw: 1 });
 els.push(block({ top: at + 10, x: fx + 12, size: 12, lh: 18, lines: ['Each lens runs', 'fresh, alone.', 'Neither sees the', "other's report."], max: FMAX }).el);
 arrow();
-at = step(20 + 6 * 18, { fill: 'paper', stroke: 'ink', sw: 2 });
-els.push(block({ top: at + 10, x: fx + 12, size: 12, lh: 18, weight: 600, lines: ['The session'], max: FMAX }).el);
+at = step(20 + 6 * 18, { fill: 'paper', stroke: 'structure', sw: 2 }, 'washStructure');
+els.push(block({ top: at + 10, x: fx + 12, size: 12, lh: 18, weight: 600, color: 'structure', lines: ['The session'], max: FMAX }).el);
 els.push(block({ top: at + 28, x: fx + 12, size: 12, lh: 18, lines: ['crosses the pair', 'by a template.', 'Where both hit', 'one spot, it', 'shows first.'], max: FMAX }).el);
 arrow();
 at = step(20 + 3 * 18, { fill: 'paper', stroke: 'ink30', sw: 1 });
 els.push(block({ top: at + 10, x: fx + 12, size: 12, lh: 18, lines: ['Posted in the', 'record word for', 'word.'], max: FMAX }).el);
 arrow();
-at = step(20 + 17 + 18, { fill: 'ink', stroke: 'ink', sw: 2 });
-els.push(label({ top: at + 10, x: fx + 12, lines: ['I decide'], max: FMAX, color: 'paper' }).el);
-els.push(block({ top: at + 27, x: fx + 12, size: 12, lh: 18, color: 'paper', lines: ['Done, fix, or stop.'], max: FMAX }).el);
+at = step(20 + 17 + 18, { fill: 'deep', stroke: 'ink', sw: 2 });
+els.push(label({ top: at + 10, x: fx + 12, lines: ['I decide'], max: FMAX, color: 'deepInk' }).el);
+els.push(block({ top: at + 27, x: fx + 12, size: 12, lh: 18, color: 'deepInk', lines: ['Done, fix, or stop.'], max: FMAX }).el);
 
 const height = Math.max(leftBottom, fy) + 22 + PAD + 2;
 const frame = sheet({ height, title: 'FIG. 03 — Lenses advise. I decide.', aside: 'Review lenses' });

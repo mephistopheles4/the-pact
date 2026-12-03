@@ -33,11 +33,12 @@ const colX = i => LEFT + COLS.slice(0, i).reduce((a, b) => a + b, 0);
 const els = [];
 let y = 80;
 
-// The table: a header row, then one row per tier.
+// The table: a header row on Vellum paperTech, then one row per tier.
 const headH = 10 + 2 * 17 + 10;
 const rowH = ROWS.map(r => 12 + Math.max(1, ...r.slice(1).map(c => c.length)) * 18 + 12);
 const tableH = headH + rowH.reduce((a, b) => a + b, 0);
 els.push({ kind: 'rect', x: LEFT, y, w: CONTENT_W, h: tableH, fill: 'paper', stroke: 'ink', sw: 2 });
+els.push({ kind: 'rect', x: LEFT + 1, y: y + 1, w: CONTENT_W - 2, h: headH - 1, fill: 'paperTech' });
 HEAD.forEach((lines, i) => {
   els.push(label({ top: y + 10, x: colX(i) + 8, lines, max: COLS[i] - 16, weight: undefined }).el);
 });
@@ -60,7 +61,7 @@ y += tableH + 24;
 
 // Sensitive work.
 const floorH = 22 + FLOOR.length * 21 + 6 + ROUTE.length * 20 + 14;
-els.push(...notched({ x: LEFT, y, w: CONTENT_W, h: floorH, text: 'Sensitive work · when I choose it', stroke: 'caution', sw: 2, color: 'caution' }));
+els.push(...notched({ x: LEFT, y, w: CONTENT_W, h: floorH, text: 'Sensitive work · when I choose it', stroke: 'caution', sw: 2, color: 'caution', wash: 'washCaution' }));
 const f = block({ top: y + 22, x: LEFT + 16, size: 14, lh: 21, lines: FLOOR, max: CONTENT_W - 32 });
 els.push(f.el);
 els.push(block({ top: y + 22 + f.height + 6, x: LEFT + 16, size: 13, lh: 20, color: 'ink80', lines: ROUTE, max: CONTENT_W - 32 }).el);

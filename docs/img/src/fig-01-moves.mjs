@@ -33,7 +33,7 @@ YOU.forEach((c, i) => {
   const x = colX(i);
   els.push({ kind: 'rect', x, y: cardTop, w: CW, h: cardH, fill: 'paper', stroke: 'ink', sw: 2 });
   let top = cardTop + 12;
-  const m = label({ top, x: x + 10, lines: [c.move], max: CW - 20, weight: undefined });
+  const m = label({ top, x: x + 10, lines: [c.move], max: CW - 20, weight: undefined, color: 'structure' });
   els.push(m.el);
   top += m.height + 6;
   const t = block({ top, x: x + 10, size: 14, weight: 600, lh: 18, lines: c.title, max: CW - 20 });
@@ -41,7 +41,7 @@ YOU.forEach((c, i) => {
   top += t.height + 6;
   els.push(block({ top, x: x + 10, size: 13, lh: 20, color: 'ink80', lines: c.body, max: CW - 20 }).el);
   if (i < YOU.length - 1) {
-    els.push({ kind: 'diamond', cx: x + CW + GAP / 2, cy: cardTop + cardH / 2, r: 8.5, fill: 'paper', stroke: 'ink', sw: 1.5 });
+    els.push({ kind: 'diamond', cx: x + CW + GAP / 2, cy: cardTop + cardH / 2, r: 8.5, fill: 'paper', stroke: 'structure', sw: 1.5 });
   }
 });
 y = cardTop + cardH;
@@ -49,7 +49,7 @@ y = cardTop + cardH;
 // The seams between me and the agent.
 YOU.forEach((_, i) => {
   const cx = colX(i) + CW / 2;
-  els.push({ kind: 'line', x1: cx, y1: y, x2: cx, y2: y + 28, stroke: 'ink55', sw: 1.5, dash: '4 3' });
+  els.push({ kind: 'line', x1: cx, y1: y, x2: cx, y2: y + 28, stroke: 'structure', sw: 1.5, dash: '4 3' });
 });
 y += 34;
 
@@ -60,7 +60,7 @@ y += 27;
 const agentH = 12 + 4 * 20 + 12;
 AGENT.forEach((lines, i) => {
   const x = colX(i);
-  els.push({ kind: 'rect', x, y, w: CW, h: agentH, stroke: 'ink30', sw: 1 });
+  els.push({ kind: 'rect', x, y, w: CW, h: agentH, fill: 'ground', stroke: 'ink30', sw: 1 });
   els.push(block({ top: y + 12, x: x + 12, size: 13, lh: 20, color: 'ink80', lines, max: CW - 24 }).el);
 });
 y += agentH + 26;
@@ -73,9 +73,9 @@ els.push({ kind: 'line', x1: LEFT, y1: y - 7, x2: LEFT, y2: y + 7, stroke: 'ink'
 const MID = (LEFT + RIGHT) / 2;
 const HALF = 120;
 els.push({ kind: 'line', x1: LEFT, y1: y, x2: MID - HALF - 6, y2: y, stroke: 'ink', sw: 1.5 });
-els.push({ kind: 'diamond', cx: MID - HALF, cy: y, r: 5, fill: 'paper', stroke: 'ink', sw: 1.5 });
+els.push({ kind: 'diamond', cx: MID - HALF, cy: y, r: 5, fill: 'paper', stroke: 'structure', sw: 1.5 });
 els.push({ kind: 'text', x: MID, y: y + 4, anchor: 'middle', size: 11, weight: 600, track: 0.16, lines: [DECIDE], max: 2 * HALF - 12 });
-els.push({ kind: 'diamond', cx: MID + HALF, cy: y, r: 5, fill: 'paper', stroke: 'ink', sw: 1.5 });
+els.push({ kind: 'diamond', cx: MID + HALF, cy: y, r: 5, fill: 'paper', stroke: 'structure', sw: 1.5 });
 els.push({ kind: 'line', x1: MID + HALF + 6, y1: y, x2: RIGHT, y2: y, stroke: 'ink', sw: 1.5 });
 els.push({ kind: 'line', x1: RIGHT, y1: y - 7, x2: RIGHT, y2: y + 7, stroke: 'ink', sw: 1.5 });
 
