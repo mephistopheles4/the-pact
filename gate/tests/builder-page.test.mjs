@@ -11,7 +11,7 @@ import { basename, dirname, isAbsolute, join, relative } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import vm from 'node:vm';
-import { AVIATION_PIN, EXAMPLE_BUILDER_REL, PAGE_REL, buildPage, checkBuilder, pactData, partsThroughRenderer, personalPresets, personalPresetsDir, shippedPresets } from '../../builder/build.mjs';
+import { VELLUM_PIN, EXAMPLE_BUILDER_REL, PAGE_REL, buildPage, checkBuilder, pactData, partsThroughRenderer, personalPresets, personalPresetsDir, shippedPresets } from '../../builder/build.mjs';
 import { DEFAULT_PARTS, MODEL_RE, agentModelOf, modelChoiceOk, PART_MARKS, compileParts, compilePlaybook, compilePlaybooks, compileWorkflowGraph, copyParts, moveSkill, partsProblems, partsTexts, upgradeParts, wireSkill } from '../../builder/parts.mjs';
 import { BUILDER_KIT, CLEANER_ASK, CLEANER_DENY, KIT_RULES_REL, PACT_COMMANDS, PACT_TOOLS, expectedCopySet, isStaged } from '../install-core.mjs';
 import { GATE, RENDER, REPO, lastLine } from './text.mjs';
@@ -49,11 +49,11 @@ function directives(content) {
  * order, with only whitespace before the begin mark (and, for a script, after
  * the end mark).
  */
-function blockOf(text, name, whole, pin = AVIATION_PIN) {
-  const begin = `/* aviation-${name}:begin ${pin.commit} */\n`;
-  const end = `/* aviation-${name}:end */`;
+function blockOf(text, name, whole, pin = VELLUM_PIN) {
+  const begin = `/* vellum-${name}:begin ${pin.commit} */\n`;
+  const end = `/* vellum-${name}:end */`;
   const count = piece => text.split(piece).length - 1;
-  if (count(`aviation-${name}:begin`) !== 1 || count(`aviation-${name}:end`) !== 1 || count(begin) !== 1 || count(end) !== 1) return null;
+  if (count(`vellum-${name}:begin`) !== 1 || count(`vellum-${name}:end`) !== 1 || count(begin) !== 1 || count(end) !== 1) return null;
   const i = text.indexOf(begin);
   const j = text.indexOf(end);
   if (j < i + begin.length || text.slice(0, i).trim() || (whole && text.slice(j + end.length).trim())) return null;
@@ -78,7 +78,7 @@ const urlCounts = text => {
  * pinned design-system blocks (#427) are held by `pin` and by an allow-list of
  * the URL-shaped text each carries; every other check scans the whole page.
  */
-function pageProblems(html, pin = AVIATION_PIN) {
+function pageProblems(html, pin = VELLUM_PIN) {
   const found = new Set();
   const scripts = [...html.matchAll(SCRIPT_RE)];
   const styles = [...html.matchAll(STYLE_RE)];
@@ -145,13 +145,13 @@ const rehash = html => buildPage(REPO, html);
 const inScript = code => rehash(PAGE.replace("<script>\n'use strict';\n", `<script>\n'use strict';\n${code}\n`));
 
 /** The page with `markup` added at the start of its body. */
-const inBody = markup => PAGE.replace('<body class="av-paper">\n', `<body class="av-paper">\n${markup}\n`);
+const inBody = markup => PAGE.replace('<body class="vl-paper">\n', `<body class="vl-paper">\n${markup}\n`);
 
 /** The page's own script: the third, after the pre-paint snippet and the design system's behaviours (#427). */
 const pageScript = html => [...html.matchAll(SCRIPT_RE)][2][2];
 
-const BEGIN = name => `/* aviation-${name}:begin ${AVIATION_PIN.commit} */\n`;
-const END = name => `/* aviation-${name}:end */`;
+const BEGIN = name => `/* vellum-${name}:begin ${VELLUM_PIN.commit} */\n`;
+const END = name => `/* vellum-${name}:end */`;
 const policyOf = html => [...html.matchAll(CSP_META_RE)][0][1];
 const withPolicy = (html, fn) => html.replace(CSP_META_RE, (m, c) => m.replace(c, fn(c)));
 
@@ -222,7 +222,7 @@ function repinned(name, text) {
   const bad = withHashes(PAGE.replace(BEGIN(name), `${BEGIN(name)}${text}`));
   const element = name === 'bundle' ? [...bad.matchAll(STYLE_RE)][0][2] : [...bad.matchAll(SCRIPT_RE)][1][2];
   const block = element.slice(element.indexOf(BEGIN(name)) + BEGIN(name).length, element.indexOf(END(name)));
-  return [bad, { ...AVIATION_PIN, [name]: sha256b64(block) }];
+  return [bad, { ...VELLUM_PIN, [name]: sha256b64(block) }];
 }
 
 /** The page with one byte of the `name` block changed, halfway in, so a hash over a trimmed block would not notice it. */
@@ -246,8 +246,8 @@ const PIN_PLANTS = [
   ['the behaviours begin mark missing', h => h.replace(BEGIN('behaviours'), '')],
   ['the bundle begin mark doubled', h => h.replace(BEGIN('bundle'), `${BEGIN('bundle')}${BEGIN('bundle')}`)],
   ['the behaviours end mark doubled', h => h.replace(END('behaviours'), `${END('behaviours')}\n${END('behaviours')}`)],
-  ['a mark naming another commit', h => h.replace(BEGIN('bundle'), BEGIN('bundle').replace(AVIATION_PIN.commit, '0000000'))],
-  ['pre-paint text that differs from the constant', h => h.replace("'aviation-scheme'", "'x-scheme'")],
+  ['a mark naming another commit', h => h.replace(BEGIN('bundle'), BEGIN('bundle').replace(VELLUM_PIN.commit, '0000000'))],
+  ['pre-paint text that differs from the constant', h => h.replace("'vellum-scheme'", "'x-scheme'")],
 ];
 
 for (const [name, plant] of PIN_PLANTS) {
@@ -269,12 +269,12 @@ test('a builder file holding the marks\' text does not make or break a mark: the
 // The script order and count: the pre-paint script before the style, exactly three plain scripts.
 const SCRIPT_PLANTS = [
   ['the pre-paint script moved after the style', h => {
-    const prepaint = `<script>${AVIATION_PIN.prepaint}</script>\n`;
+    const prepaint = `<script>${VELLUM_PIN.prepaint}</script>\n`;
     return h.replace(prepaint, '').replace('</style>\n', `</style>\n${prepaint}`);
   }, /pre-paint script must come before the style/],
   ['a fourth script with an attribute', h => h.replace('</body>', '<script type="module">1</script>\n</body>'), /another script/],
   ['a fourth plain script', h => h.replace('</body>', '<script>1</script>\n</body>'), /another script/],
-  ['the pre-paint script missing', h => h.replace(`<script>${AVIATION_PIN.prepaint}</script>\n`, ''), /no pre-paint script/],
+  ['the pre-paint script missing', h => h.replace(`<script>${VELLUM_PIN.prepaint}</script>\n`, ''), /no pre-paint script/],
 ];
 
 for (const [name, plant, refusal] of SCRIPT_PLANTS) {
@@ -293,12 +293,9 @@ test('a new URL inside a pinned block is caught as external-url even when the ha
     assert.ok(pageProblems(bad).includes('pin'), `${name}: the real constants refuse it`);
   }
   const [bad, pin] = repinned('bundle', '.x { background: url(y.png); }\n');
-  assert.deepEqual(pageProblems(bad, pin), ['external-url'], 'a CSS url( inside the bundle beyond the pinned count');
-  // The bundle's one bare url( sits in a comment; making it a live reference swaps one opening for another, so no count moves.
-  const swap = withHashes(PAGE.replace('url(data:...)', 'url(x.png)'));
-  assert.notEqual(swap, PAGE, 'the swap changed nothing');
-  const swapBlock = blockOf([...swap.matchAll(STYLE_RE)][0][2], 'bundle', false);
-  assert.deepEqual(pageProblems(swap, { ...AVIATION_PIN, bundle: sha256b64(swapBlock) }), ['external-url'], 'a commented url( swapped for a live relative one');
+  assert.deepEqual(pageProblems(bad, pin), ['external-url'], 'a CSS url( inside the bundle beyond the pinned zero count');
+  const [badData, pinData] = repinned('bundle', '.x { background: url("data:image/svg+xml,x"); }\n');
+  assert.deepEqual(pageProblems(badData, pinData), ['external-url'], 'a data:image/svg+xml url( inside the bundle is caught');
 });
 
 test('text a browser reads as the end of the element or a comment, inside a pinned block, is refused as pin even when the hash constant is updated', () => {
@@ -311,7 +308,7 @@ test('text a browser reads as the end of the element or a comment, inside a pinn
   assert.notEqual(tail, PAGE);
   const element = [...tail.matchAll(STYLE_RE)][0][2];
   const block = element.slice(element.indexOf(BEGIN('bundle')) + BEGIN('bundle').length, element.indexOf(END('bundle')));
-  assert.ok(pageProblems(tail, { ...AVIATION_PIN, bundle: sha256b64(block) }).includes('pin'), 'a bundle ending in </style');
+  assert.ok(pageProblems(tail, { ...VELLUM_PIN, bundle: sha256b64(block) }).includes('pin'), 'a bundle ending in </style');
 });
 
 test('a second policy written so the pattern misses it is caught as csp-decoy', () => {
@@ -342,53 +339,31 @@ test('the policy lists exactly the three scripts\' hashes and the style\'s, and 
   for (const k of ['default-src', 'connect-src', 'img-src']) assert.deepEqual(d.get(k), ["'none'"], k);
 });
 
-const OVERRIDES_HEAD = '/* local overrides, carried to the design system (aviation-design-system#22): remove at re-pin */';
-const OVERRIDES_END = '/* end of local overrides */';
-
-/** The page's own CSS (after the bundle) and the local override block in it. */
+/** The page's own CSS (after the Vellum bundle). */
 function ownCss() {
   const style = [...PAGE.matchAll(STYLE_RE)][0][2];
   const after = style.slice(style.indexOf(END('bundle')) + END('bundle').length);
-  const from = after.indexOf(OVERRIDES_HEAD);
-  const to = after.indexOf(OVERRIDES_END);
-  assert.ok(from >= 0 && to > from, 'the local override block is there, headed and ended');
-  return { overrides: after.slice(from + OVERRIDES_HEAD.length, to), rest: after.slice(0, from) + after.slice(to + OVERRIDES_END.length) };
+  return { rest: after };
 }
 
 /** The selectors of every rule in `css`, comments taken out. */
 const selectorsOf = css => [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/(?:^|[{};])\s*([^{};@]+?)\s*\{/g)].map(m => m[1]);
 
-test('#427 claim 1: the page\'s own CSS holds no token block and no rule for classes the bundle defines, but the override block', () => {
+test('#427 claim 1: the page\'s own CSS holds no token block, no local override block, and no bare rule for classes the bundle defines', () => {
   const { rest } = ownCss();
   const bundle = blockOf([...PAGE.matchAll(STYLE_RE)][0][2], 'bundle', false);
-  const defined = new Set([...bundle.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/\.(av-[a-z0-9-]+)/g)].map(m => m[1]));
-  assert.ok(defined.has('av-tool-chip') && defined.has('av-dialog'), 'the bundle defines the classes the page used to copy');
-  assert.doesNotMatch(rest, /(?:^|[;{\s])--av-[a-z0-9-]+\s*:/, 'no design-system token is redefined');
+  const defined = new Set([...bundle.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/\.(vl-[a-z0-9-]+)/g)].map(m => m[1]));
+  assert.ok(defined.has('vl-tool-chip') && defined.has('vl-dialog'), 'the bundle defines the classes the page uses');
+  assert.doesNotMatch(rest, /(?:^|[;{\s])--vl-[a-z0-9-]+\s*:/, 'no design-system token is redefined');
+  assert.doesNotMatch(rest, /local overrides/, 'legacy local overrides have moved upstream into Vellum');
   const own = selectorsOf(rest).flatMap(sel => sel.split(',').map(x => x.trim()));
-  const copies = own.filter(sel => /^(?:\.av-[a-z0-9-]+(?::[a-z-]+(?:\([^)]*\))?|\[[^\]]*\])*)$/.test(sel) && defined.has(/^\.(av-[a-z0-9-]+)/.exec(sel)[1]));
-  assert.deepEqual(copies, [], 'a rule only for classes the bundle also defines');
-  assert.match(PAGE, /<body class="av-paper">/);
-});
-
-test('#427 S1.7: the override block holds exactly the five entries, each under a selector that matches or outranks the bundle\'s', () => {
-  const { overrides } = ownCss();
-  const sels = selectorsOf(overrides).map(s => s.replace(/\s+/g, ' '));
-  assert.deepEqual(sels, [
-    ':is(.av-tool-chip, button, textarea, input, select, summary, .av-split-handle):focus-visible',
-    '.av-paper input[type="checkbox"]:focus-visible',
-    '.av-dialog',
-    '.av-dialog[open]',
-    '.av-dialog[open]',
-    '.av-dialog[open]',
-    '.av-tour-frame',
-    '.av-input:hover:not(:disabled), .av-select:hover:not(:disabled), .av-textarea:hover:not(:disabled)',
-    '.av-input, .av-select, .av-textarea',
-    '.av-select option',
-  ]);
+  const copies = own.filter(sel => /^(?:\.vl-[a-z0-9-]+(?::[a-z-]+(?:\([^)]*\))?|\[[^\]]*\])*)$/.test(sel) && defined.has(/^\.(vl-[a-z0-9-]+)/.exec(sel)[1]));
+  assert.deepEqual(copies, [], 'no bare rule duplicates classes the Vellum bundle defines');
+  assert.match(PAGE, /<body class="vl-paper">/);
 });
 
 test('#427 claim 5: no local copy of a replaced component remains', () => {
-  for (const gone of ['wf-tabs', 'helpNotes', 'data-help', 'WF_TOUR', 'wf-spot', 'wf-resizer', 'wf-tour', 'combo-list', 'pact-config-scheme', 'scriptorium-']) {
+  for (const gone of ['wf-tabs', 'helpNotes', 'data-help', 'WF_TOUR', 'wf-spot', 'wf-resizer', 'wf-tour', 'combo-list', 'pact-config-scheme', 'scriptorium-', 'aviation', 'data-av-']) {
     assert.ok(!PAGE.includes(gone), `${gone} is gone`);
   }
   const markup = pageScript(PAGE);
@@ -400,7 +375,7 @@ test('#427 claim 5: no local copy of a replaced component remains', () => {
   assert.ok(chips.length >= 3, 'the tag chips are there');
   // The old dialog fade, backdrop and combobox list are gone; the page's own CSS (after the bundle) holds no copy of them.
   const own = ownCss();
-  for (const gone of ['allow-discrete', '::backdrop']) assert.ok(!own.rest.includes(gone) && !own.overrides.includes(gone), `${gone} is gone from the page's own CSS`);
+  for (const gone of ['allow-discrete', '::backdrop']) assert.ok(!own.rest.includes(gone), `${gone} is gone from the page's own CSS`);
   for (const kept of ['wf-sw', 'wf-toast', 'tag-input']) assert.ok(PAGE.includes(kept), `${kept} stays`);
 });
 
@@ -983,7 +958,7 @@ test('stub page: card words carry a three-line clamp and their full text, and "I
   const classes = n => String(n.className || '').split(' ');
   const words = () => P.find(P.ids.wf, n => classes(n).includes('wf-words'));
   assert.ok(words().length > 10, 'the cards draw their words');
-  for (const w of words()) assert.equal(w.attrs['data-av-help'], undefined, 'the help is on the card, not the span (C12)');
+  for (const w of words()) assert.equal(w.attrs['data-vl-help'], undefined, 'the help is on the card, not the span (C12)');
   assert.match(PAGE, /\.wf-words \{[^}]*display: -webkit-box;[^}]*-webkit-line-clamp: 3;[^}]*overflow: hidden/);
   const card = P.find(P.ids.wf, n => classes(n).includes('wf-skill') && n.text.includes('during grilling'))[0];
   card.listeners.keydown.forEach(f => f({ key: 'Enter', target: card }));
@@ -1047,13 +1022,13 @@ test('stub page: an edit that changes a card\'s height moves the cards below it 
   }
   assert.deepEqual(overlapping(after), [], 'nothing overlaps after the edit');
   // One undo step takes the words and the move back together.
-  const undo = P.button(P.ids.wf, '↶');
+  const undo = P.find(P.ids.wf, n => n.tag === 'button' && n.attrs['aria-label'] === 'Undo')[0];
   assert.equal(undo.disabled, false);
   undo.click();
   assert.deepEqual(boxes(), Object.fromEntries(Object.entries(before).map(([id, b]) => [id, { ...b, h: id === edited ? b.h + 50 : b.h }])));
   assert.equal(undo.disabled, true, 'the edit and its move were one step');
   // Redo puts the words and the move back together.
-  P.button(P.ids.wf, '↷').click();
+  P.find(P.ids.wf, n => n.tag === 'button' && n.attrs['aria-label'] === 'Redo')[0].click();
   assert.deepEqual(boxes(), after);
 });
 
@@ -1162,7 +1137,7 @@ test('stub page: the Presets list marks Level 3 as in effect on a fresh open and
     P.button(P.ids.actions, 'Presets').click();
     const on = P.find(P.ids.presets, n => n.tag === 'button' && n.attrs['aria-pressed'] === 'true');
     // The ghost style sets a dark text colour that would sit on the pressed chip's dark fill.
-    for (const n of on) assert.ok(!cardClasses(n).includes('av-tool-chip--ghost'),'a pressed chip drops the ghost style');
+    for (const n of on) assert.ok(!cardClasses(n).includes('vl-tool-chip--ghost'),'a pressed chip drops the ghost style');
     return on.map(n => n.text);
   };
   assert.deepEqual(marked(bootPage({})), ['Level 3 · Full'], 'a fresh open lands on Level 3');
@@ -1224,11 +1199,11 @@ test('stub page: an invalid command shows its rule under the field, linked by ar
   assert.equal(box().value, 'shape');
   assert.ok(box().attrs['aria-describedby'] && note(), 'the field is linked to its message');
   // The field's help must not cover its error: no help note sits on the box or on anything that holds the box or the message, and none holds the rule.
-  const helped = P.find(P.ids.wf, n => n.attrs['data-av-help'] !== undefined);
-  assert.ok(helped.some(n => /command of the skill/.test(n.attrs['data-av-help'])), 'the field still has its help');
+  const helped = P.find(P.ids.wf, n => n.attrs['data-vl-help'] !== undefined);
+  assert.ok(helped.some(n => /command of the skill/.test(n.attrs['data-vl-help'])), 'the field still has its help');
   for (const n of helped) {
-    assert.doesNotMatch(n.attrs['data-av-help'], /Lowercase letters/);
-    assert.deepEqual(P.find(n, x => x === box() || x === note()), [], `the help on "${n.attrs['data-av-help'].slice(0, 30)}" holds neither the box nor its message`);
+    assert.doesNotMatch(n.attrs['data-vl-help'], /Lowercase letters/);
+    assert.deepEqual(P.find(n, x => x === box() || x === note()), [], `the help on "${n.attrs['data-vl-help'].slice(0, 30)}" holds neither the box nor its message`);
   }
   assert.equal(note().hidden, true, 'a valid command shows no message');
   typeInto(box(), 'Bad cmd');
@@ -1270,6 +1245,7 @@ test('stub page: ↓ moves a Plan skill one place later among Plan\'s skills onl
   assert.ok(!disabled(arrow('Run grill-with-docs later')));
   arrow('Run grill-with-docs later').click();
   assert.equal(line(), 'Runs 2 of 5 at Plan');
+  assert.ok(parseFloat(card('plan-grill-with-docs').style.top) > parseFloat(card('plan-eagle-eye').style.top), 'reordering arranges canvas card position immediately');
   assert.equal(focused, arrow('Run grill-with-docs later'), 'the focus stays on the button pressed');
   // Down to the last place: the pressed button is then disabled, so the focus goes to its partner.
   for (let i = 0; i < 3; i++) arrow('Run grill-with-docs later').click();
@@ -1334,12 +1310,12 @@ test('moveSkill and wireSkill change only the stage\'s run order, and the builde
 test('stub page: a card carries its full words and its skill or command name as its help, a long name included', () => {
   const P = bootPage();
   const card = id => P.find(P.ids.wf, n => cardClasses(n).includes('wf-node') && n.dataset.id === id)[0];
-  const help = card('plan-eagle-eye').attrs['data-av-help'];
+  const help = card('plan-eagle-eye').attrs['data-vl-help'];
   assert.match(help, /grimoire:eagle-eye/);
   assert.match(help, /during grilling, when questions are linked/);
   assert.equal(card('plan-eagle-eye').attrs.tabIndex ?? card('plan-eagle-eye').tabIndex, 0, 'the card takes the focus');
-  assert.match(card('plan-impeccable-shape').attrs['data-av-help'], /impeccable:impeccable · shape/);
-  assert.match(card('test-qa-pair').attrs['data-av-help'], /behaviour-lens, integrity-lens/);
+  assert.match(card('plan-impeccable-shape').attrs['data-vl-help'], /impeccable:impeccable · shape/);
+  assert.match(card('test-qa-pair').attrs['data-vl-help'], /behaviour-lens, integrity-lens/);
   // Every card is a group with a name, so the help on the focused card is announced with it.
   const everyCard = P.find(P.ids.wf, n => cardClasses(n).includes('wf-node'));
   assert.ok(everyCard.length > 40);
@@ -1352,7 +1328,7 @@ test('stub page: a card carries its full words and its skill or command name as 
   const long = `plugin:${'a'.repeat(60)}`;
   openCard(P, card('plan-eagle-eye'));
   typeInto(P.find(P.ids.wf, n => n.attrs['aria-label'] === 'Skill or command')[0], long);
-  assert.ok(card('plan-eagle-eye').attrs['data-av-help'].includes(long), 'a cut name is whole in the help');
+  assert.ok(card('plan-eagle-eye').attrs['data-vl-help'].includes(long), 'a cut name is whole in the help');
 });
 
 // PACT-96 C13: the first fit, Fit and Arrange keep a readable zoom, and the first view starts at the first stage.
@@ -2903,12 +2879,14 @@ test('PACT-143 C1: Everyday vs Advanced grouping, Inspect-only panel, Skills dia
   P.button(P.ids.actions, 'Settings').click();
   assert.deepEqual(P.find(P.ids.settings, n => n.tag === 'h3').map(n => n.text), ['Usage limits', 'Agent identity']);
 
-  // #wf-panel keeps only Inspect (Preview and Skills tabs removed cleanly into dialogs).
-  assert.deepEqual(
-    P.find(P.ids.wf, n => n.attrs.role === 'tab').map(n => n.text),
-    ['Inspect'],
-    'side panel stays single-purpose Inspect without confusing Preview/Skills tabs',
+  // #wf-panel keeps a static non-interactive Inspect header (no fake single tab; Preview and Skills live in dialogs).
+  assert.equal(
+    P.find(P.ids.wf, n => n.attrs.role === 'tab').length,
+    0,
+    'side panel uses a static header instead of a single fake clickable tab',
   );
+  const panelHead = P.find(P.ids.wf, n => cardClasses(n).includes('wf-panel-head'))[0];
+  assert.ok(panelHead && panelHead.text.includes('Inspect'), 'static Inspect header is present');
   assert.equal(P.find(P.ids.wf, n => n.attrs.id === 'wf-tab-preview' || n.attrs.id === 'wf-tab-skills').length, 0);
 
   // Everyday -> Skills opens #skills dialog cleanly, showing neutral unscanned info (no alarmist caution banner).
@@ -2916,7 +2894,7 @@ test('PACT-143 C1: Everyday vs Advanced grouping, Inspect-only panel, Skills dia
   assert.equal(P.ids.skills.attrs.open, '');
   assert.match(P.ids.skills.text, /\/pact:scriptorium/);
   assert.match(P.ids.skills.text, /unscanned/i);
-  assert.equal(P.find(P.ids.skills, n => String(n.className).includes('av-callout--caution')).length, 0, 'unscanned default page emits no amber caution banner');
+  assert.equal(P.find(P.ids.skills, n => String(n.className).includes('vl-callout--caution')).length, 0, 'unscanned default page emits no amber caution banner');
   assert.equal(P.find(P.ids.skills, n => n.attrs['aria-label'] === 'skill on or off').length, 0);
 
   // Build with a scanned yours inventory: header badge deduplicates repeats, live-syncs #skills dialog on canvas/Settings toggles, and Select closes dialog & inspects node.
@@ -2988,9 +2966,9 @@ test('PACT-143 C1: Everyday vs Advanced grouping, Inspect-only panel, Skills dia
   P2.button(P2.ids.actions, 'Skills').click();
   assert.match(P2.find(P2.ids.skills, n => String(n.className).includes('wf-skill-row') && n.text.includes('/pact:banish'))[0].text, /Missing/);
 
-  // Positive data-av-tour-text reflects multi-playbook canvas and distilled navigation.
-  const zoomTour = P.find(P.ids.wf, n => String(n.className).split(' ').includes('wf-zoom'))[0].attrs['data-av-tour-text'];
-  const panelTour = P.find(P.ids.wf, n => n.attrs.id === 'wf-panel')[0].attrs['data-av-tour-text'];
+  // Positive data-vl-tour-text reflects multi-playbook canvas and distilled navigation.
+  const zoomTour = P.find(P.ids.wf, n => String(n.className).split(' ').includes('wf-zoom'))[0].attrs['data-vl-tour-text'];
+  const panelTour = P.find(P.ids.wf, n => n.attrs.id === 'wf-panel')[0].attrs['data-vl-tour-text'];
   assert.match(zoomTour, /active playbook/i);
   assert.match(panelTour, /Skills.*Commands.*Advanced/);
 
@@ -3040,7 +3018,7 @@ test('PACT-143 C2: dismissible orientation strip with 3-step guide, chat callout
   assert.equal(P.ids.orient.hidden, false);
   assert.equal(showGuide(), undefined, 'Show guide removes/hides when orientation restored');
   assert.equal(focusCalls.at(-1), P.find(P.ids.orient, n => n.tag === 'button' && n.attrs['aria-label'] === 'Dismiss orientation guide')[0], 'focus returns to Dismiss');
-  assert.match(PAGE, /<header class="brand-head">[\s\S]*<section class="wf-orient" id="orient"[^>]*><\/section>\s*<section class="wf" id="wf">/);
+  assert.match(PAGE, /<header class="brand-head[^"]*">[\s\S]*<section class="wf-orient" id="orient"[^>]*><\/section>\s*<section class="wf" id="wf">/);
   assert.match(PAGE, /@media \(max-width: 1000px\), \(max-height: 720px\) \{ \.page \{ height: auto;[^}]*overflow: visible; \} \}/);
   assert.deepEqual(pageProblems(PAGE), []);
 });
@@ -3097,10 +3075,10 @@ test('PACT-143 C3: runPreview and skillRunKind resolve stageCell overrides, cond
   assert.equal(P.button(P.ids.wf, 'Preview'), undefined, 'redundant #wf-bar Preview button is removed');
   assert.equal(P.ids.preview, undefined, 'redundant #preview dialog is removed');
   const barChip = lbl => P.find(P.ids.wf, n => n.tag === 'button' && n.text === lbl)[0];
-  assert.ok(cardClasses(barChip('standard')).includes('av-tool-chip--on'));
+  assert.ok(cardClasses(barChip('standard')).includes('vl-tool-chip--on'));
   barChip('on the sensitive route').click();
-  assert.ok(cardClasses(barChip('on the sensitive route')).includes('av-tool-chip--on'));
-  assert.ok(!cardClasses(barChip('standard')).includes('av-tool-chip--on'), 'overridden base tier steps down visually while sensitive route is active');
+  assert.ok(cardClasses(barChip('on the sensitive route')).includes('vl-tool-chip--on'));
+  assert.ok(!cardClasses(barChip('standard')).includes('vl-tool-chip--on'), 'overridden base tier steps down visually while sensitive route is active');
   barChip('on the sensitive route').click();
 
   // #wf-table toggles cleanly between Table and Step-by-step views, driven live by #wf-bar and canvas edits.
@@ -3224,7 +3202,7 @@ test('PACT-143 C4: playbook switcher keeps untouched layout clean, skillStatus n
   assert.match(P.ids.output.text, /Brief & Hook/);
   assert.match(P.ids.summary.text, /1 playbook edited|Playbooks edited/i);
   P.button(wfTable, 'Step-by-step').click();
-  P.button(P.ids.reset, 'Reset').listeners['av-reset'].forEach(f => f({}));
+  P.button(P.ids.reset, 'Reset').listeners['vl-reset'].forEach(f => f({}));
   assert.equal(P.find(P.ids.wf, n => n.tag === 'select' && n.attrs['aria-label'] === 'Active playbook')[0].value, 'software-delivery', 'Reset returns canvas switcher to default playbook');
   assert.equal(P.button(wfTable, 'Table').attrs['aria-pressed'], 'true', 'Reset restores workflow view to Table');
 
@@ -3266,5 +3244,5 @@ test('PACT-143 C4: playbook switcher keeps untouched layout clean, skillStatus n
   const idxPass = PAGE.indexOf('.wf-skill.wf-pass');
   const idxBad = PAGE.indexOf('.wf-skill.wf-bad, .wf-skill.wf-bad.wf-pass, .wf-skill.wf-bad.wf-skill--missing');
   assert.ok(idxMissing > 0 && idxMissing < idxPass && idxPass < idxBad, 'skill badge border precedence holds');
-  assert.match(PAGE, /\.wf-skill \.wf-q b \{ color: var\(--av-ink-70\); \}/);
+  assert.match(PAGE, /\.wf-skill \.wf-q b \{ color: var\(--vl-ink-70\); \}/);
 });
