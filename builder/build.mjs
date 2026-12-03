@@ -169,24 +169,24 @@ const SCRIPT_RE = /<script>([\s\S]*?)<\/script\s*>/gi;
 const STYLE_RE = /<style>([\s\S]*?)<\/style\s*>/i;
 
 /**
- * The aviation design system's code the page carries inline (#427), held here
+ * The Vellum design system's code the page carries inline, held here
  * in reviewed code rather than in a vendored copy:
- * - full, commit: the full commit of mephistopheles4/aviation-design-system the two dist files come from, and its short form the marks name;
- * - bundle, behaviours: the sha256 (base64) of dist/aviation.bundle.css and dist/aviation.behaviours.js, as pinned between their marks;
+ * - full, commit: the full commit of vellum the two dist files come from, and its short form the marks name;
+ * - bundle, behaviours: the sha256 (base64) of dist/vellum.bundle.css and dist/vellum.behaviours.js, as pinned between their marks;
  * - prepaint: the pre-paint snippet's text between its script tags, as the policy hashes it;
- * - urls: for each pinned block, the URL-shaped text the page checks may find in it, with its count.
+ * - urls: for each pinned block, the URL-shaped text the page checks may find in it, with its count (empty for Vellum).
  * A re-pin changes every constant here and is reviewed like any change to this repo.
  */
-const AVIATION_FULL_COMMIT = '30685ccdac9be0388d7364959f9e8d0ae44220dc';
-export const AVIATION_PIN = Object.freeze({
-  full: AVIATION_FULL_COMMIT,
-  commit: AVIATION_FULL_COMMIT.slice(0, 7),
-  bundle: 'k/HfSejIXA7d3gQrrVmyB8ckE7/jaQUHFqB18pllUvg=',
-  behaviours: 'NUy+lgcPSQoUWgSOvrWdmoTVk9lQ+vu81zNdCWLit/4=',
-  prepaint: "try{if(localStorage.getItem('aviation-scheme')==='dark')document.documentElement.setAttribute('data-aviation-scheme','dark')}catch(e){}",
+const VELLUM_FULL_COMMIT = '8b576145523931ae47dbf3e59cf937fb5a0963e0';
+export const VELLUM_PIN = Object.freeze({
+  full: VELLUM_FULL_COMMIT,
+  commit: VELLUM_FULL_COMMIT.slice(0, 7),
+  bundle: 'Whjz3EY4FmnYTEz1YPEW0b3dRgApcLsCuikZxJ7eZRE=',
+  behaviours: 'VzdQe9TjfLWhMxiI4N69e3lVXg3Rc43YujxaOZmd72Q=',
+  prepaint: "try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.setAttribute('data-vl-scheme','dark')}catch(e){}",
   urls: Object.freeze({
-    bundle: Object.freeze([['http://www.w3.org/2000/svg', 3], ['url("data:', 3], ['url(data:', 1]]),
-    behaviours: Object.freeze([['file://', 1]]),
+    bundle: Object.freeze([]),
+    behaviours: Object.freeze([]),
   }),
 });
 
@@ -197,17 +197,17 @@ export const AVIATION_PIN = Object.freeze({
  * the end mark too; and the text hashes to its constant.
  */
 function pinnedBlock(text, name, whole) {
-  const begin = `/* aviation-${name}:begin ${AVIATION_PIN.commit} */\n`;
-  const end = `/* aviation-${name}:end */`;
+  const begin = `/* vellum-${name}:begin ${VELLUM_PIN.commit} */\n`;
+  const end = `/* vellum-${name}:end */`;
   const count = piece => text.split(piece).length - 1;
-  if (count(`aviation-${name}:begin`) !== 1 || count(`aviation-${name}:end`) !== 1) fail(`the design-system pin: the ${name} marks must each appear exactly once, inside the ${name === 'bundle' ? 'style' : 'second script'}`);
-  if (count(begin) !== 1) fail(`the design-system pin: the ${name} begin mark must name commit ${AVIATION_PIN.commit}`);
+  if (count(`vellum-${name}:begin`) !== 1 || count(`vellum-${name}:end`) !== 1) fail(`the design-system pin: the ${name} marks must each appear exactly once, inside the ${name === 'bundle' ? 'style' : 'second script'}`);
+  if (count(begin) !== 1) fail(`the design-system pin: the ${name} begin mark must name commit ${VELLUM_PIN.commit}`);
   const i = text.indexOf(begin);
   const j = text.indexOf(end);
   if (j < i + begin.length) fail(`the design-system pin: the ${name} end mark comes before its begin mark`);
   if (text.slice(0, i).trim() || (whole && text.slice(j + end.length).trim())) fail(`the design-system pin: the ${name} block must ${whole ? 'be the whole script' : 'open the style'}`);
   const block = text.slice(i + begin.length, j);
-  if (sha256b64(block) !== AVIATION_PIN[name]) fail(`the design-system pin: the ${name} text does not hash to the pinned constant for commit ${AVIATION_PIN.commit}`);
+  if (sha256b64(block) !== VELLUM_PIN[name]) fail(`the design-system pin: the ${name} text does not hash to the pinned constant for commit ${VELLUM_PIN.commit}`);
   return block;
 }
 const CSP_RE = /(<meta http-equiv="Content-Security-Policy" content=")([^"]*)(">)/;
@@ -898,7 +898,7 @@ export function buildPage(root, html, builderFile = join(root, EXAMPLE_BUILDER_R
   const scripts = [...html.matchAll(SCRIPT_RE)];
   const style = STYLE_RE.exec(html);
   if (scripts.length !== 3 || !style || !CSP_RE.test(html) || (html.replace(SCRIPT_RE, '<script></script>').match(/<script\b/gi) ?? []).length !== 3) fail('the page has no pre-paint script, behaviours script, own script, style and policy meta tag, or has another script');
-  if (scripts[0][1] !== AVIATION_PIN.prepaint) fail('the design-system pin: the first script must be the pre-paint snippet, exactly');
+  if (scripts[0][1] !== VELLUM_PIN.prepaint) fail('the design-system pin: the first script must be the pre-paint snippet, exactly');
   if (scripts[0].index > html.search(/<style\b/i)) fail('the design-system pin: the pre-paint script must come before the style');
   pinnedBlock(style[1], 'bundle', false);
   pinnedBlock(scripts[1][1], 'behaviours', true);
