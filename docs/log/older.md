@@ -4333,3 +4333,37 @@ Test ran two rounds. Round 1, all six lenses on the first commit, found two high
 - The Design round 2 review, the final round, in three parts: https://github.com/mephistopheles4/the-pact/issues/456#issuecomment-6548755942
 - The Test round 1 review, in four parts: https://github.com/mephistopheles4/the-pact/issues/456#issuecomment-6549243665
 - The Test round 2 review, the final round, in two parts: https://github.com/mephistopheles4/the-pact/issues/456#issuecomment-6549354288
+
+## The record opens with the owner's ask, quoted
+
+**2026-11-01.** #462, standard tier on Opus, specified and built by ask-462, led by the headchef. The spec go, the skipped spec pair, the build on Opus and the hand-off addition are the owner's decision of 2026-11-01, posted on the issue as "Owner decision, from chat", heard by the headchef.
+
+The rules file's "Keep the record" rule opens each issue, spec or ticket with the owner's ask, quoted exactly, and the review procedure's request is that ask; a closing read's drift from it that the owner didn't ask for is a finding (ADR 0131). The rules file's budget rose from 4,050 to 4,100 words as a spec change, on the headchef's pick (decision 557), which the owner took in this session's chat ("follow headchef"), after a first build had trimmed four unasked rules to fit; the trims were reverted, and any cut is left to #464.
+
+Test ran three rounds. Round 1 found the build had paraphrased the spec's sentence and pinned the paraphrase in its test, and that one trim changed a rule's meaning; both were fixed. Round 2, a closing read, found two lows. The budget change then made round 3, one past the round limit, the closing read on the final head.
+
+### Record
+
+- The spec: https://github.com/mephistopheles4/the-pact/issues/462#issuecomment-6559675376
+
+## The rules file cut
+
+**2026-11-02.** #464 T4, standard tier on Opus, built by t4-464, led by the headchef. The owner's answers came relayed by the headchef (decisions 595 and earlier, and the plan comment).
+
+List 1 applied as decided (ADR 0133). The rules file loses most of How Claude helps; the how-to goes to review.md's Posting section and the cleaner's `show` output, which gained three fixed lines and a test. The default workflow offers `prototype` at Plan, so the default configuration changed, and the Hardening row no longer says accepted-risk candidate. The word budget dropped to the smallest multiple of 50 above the new size.
+
+### Record
+
+- The plan: https://github.com/mephistopheles4/the-pact/issues/464#issuecomment-6581138693
+
+## The threat model holds accepted threat classes
+
+**2026-11-02.** #464 T3, standard tier on Opus, specified and built by t3-464, led by the headchef. The owner's answers came relayed by the headchef (decisions 586 to 589).
+
+The plan said one line per live risk. The owner replaced that with classes, so the page went from about 2,000 lines and 61 entries to a scope line, eight classes and open issues (ADR 0132). Nine entries dropped as retired, a cost or harmless with no real attacker, or the owner's own edits, and R70 went with the rule it accepted. R25's `/finis` part, not accepted since 2026-10-31, folded into the first class on the owner's word and is on the merge list as a new acceptance.
+
+One rules bullet replaced the sensitive-list check, Accepted risks, Detail and Threat-model revision. Live docs lost their R-citations; dated ADRs and logs kept theirs.
+
+### Record
+
+- The spec: https://github.com/mephistopheles4/the-pact/issues/464#issuecomment-6579543765

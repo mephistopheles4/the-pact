@@ -135,6 +135,7 @@ skill's work, runs with that skill.
 | --- | --- | --- |
 | Software Delivery (default) | Code changes, specs, fixes, refactors, docs, or tests | `~/.pact/workflows/software-delivery.md` |
 | Social Media Post | Social posts, threads, carousels, and visual copy | `~/.pact/workflows/social-media-post.md` |
+| Website | Designing or redesigning a website, page or section, with its copy and metadata; not app screens or bugs | `~/.pact/workflows/website.md` |
 <!-- pact:end workflow -->
 
 ## Lenses

@@ -2711,12 +2711,13 @@ test('saving over a builder file that holds a settings key writes a file with no
   assert.equal(JSON.parse(L.builderWith('{"schema": 1, "tiers": []}', s).text).settings, undefined);
 });
 
-// #PACT-142 C1, C2, C4: multi-workflow playbooks schema, routing index, Social Media Post compilation, validation bounds, and upgrade compatibility.
+// #PACT-142 C1, C2, C4, and PACT-160 (Website is a default playbook, with no half-pair warning): multi-workflow playbooks schema, routing index, Social Media Post compilation, validation bounds, and upgrade compatibility.
 test('PACT-142: DEFAULT_PARTS.playbooks compiles routing index and deterministic playbooks, enforcing bounds, reserved Windows stems, kind-aware offers, and upgradePaths', async t => {
   assert.equal(Array.isArray(DEFAULT_PARTS.playbooks), true);
   assert.deepEqual(DEFAULT_PARTS.playbooks.map(w => [w.id, Boolean(w.default), w.kind]), [
     ['software-delivery', true, 'coding'],
     ['social-media-post', false, 'general'],
+    ['website', false, 'general'],
   ]);
   assert.deepEqual(partsProblems(DEFAULT_PARTS), []);
 
@@ -2726,10 +2727,11 @@ test('PACT-142: DEFAULT_PARTS.playbooks compiles routing index and deterministic
     '| --- | --- | --- |',
     '| Software Delivery (default) | Code changes, specs, fixes, refactors, docs, or tests | `~/.pact/workflows/software-delivery.md` |',
     '| Social Media Post | Social posts, threads, carousels, and visual copy | `~/.pact/workflows/social-media-post.md` |',
+    '| Website | Designing or redesigning a website, page or section, with its copy and metadata; not app screens or bugs | `~/.pact/workflows/website.md` |',
   ]);
 
   const books = compilePlaybooks(DEFAULT_PARTS);
-  assert.deepEqual(books.map(b => b.id), ['software-delivery', 'social-media-post']);
+  assert.deepEqual(books.map(b => b.id), ['software-delivery', 'social-media-post', 'website']);
   const social = books.find(b => b.id === 'social-media-post').text;
   assert.equal(social, compilePlaybook(DEFAULT_PARTS.playbooks[1], DEFAULT_PARTS));
   assert.ok(social.endsWith('\n'));
@@ -2802,9 +2804,8 @@ test('PACT-142: DEFAULT_PARTS.playbooks compiles routing index and deterministic
   delete legacy.playbooks;
   legacy.workflowGraph.stages[0].text = 'Custom Plan';
   const upgraded = upgradeParts(legacy, { hasPlaybooks: false });
-  assert.equal(upgraded.playbooks.length, 2);
+  assert.deepEqual(upgraded.playbooks.map(w => w.id), ['software-delivery', 'social-media-post', 'website']);
   assert.equal(upgraded.playbooks[0].graph.stages[0].text, 'Custom Plan');
-  assert.equal(upgraded.playbooks[1].id, 'social-media-post');
 
   const twoTiers = copyParts(DEFAULT_PARTS);
   twoTiers.tiers = twoTiers.tiers.slice(1);
@@ -2823,7 +2824,7 @@ test('PACT-142: DEFAULT_PARTS.playbooks compiles routing index and deterministic
   assert.deepEqual(cfgDoc.workflows, [{ id: 'social-media-post', file: 'workflow-social-media-post.md' }]);
   assert.ok(savedFiles.some(x => x.path === 'blocks/workflow-social-media-post.md' && x.text.includes('Launches and threads')));
   const builderDoc = JSON.parse(L.builderWith(null, st).text);
-  assert.equal(builderDoc.playbooks.length, 2);
+  assert.equal(builderDoc.playbooks.length, 3);
   assert.equal(builderDoc.playbooks[1].when, 'Launches and threads');
   const loaded = checkBuilder(REPO, builderFile(t, { schema: 1, playbooks: builderDoc.playbooks }));
   assert.deepEqual(loaded.refusals, []);
@@ -2840,7 +2841,7 @@ test('PACT-142: DEFAULT_PARTS.playbooks compiles routing index and deterministic
   fileIn.files = [{ name: 'pb.json', text: async () => JSON.stringify({ schema: 1, playbooks: builderDoc.playbooks }) }];
   fileIn.listeners.change.forEach(f => f({}));
   for (let i = 0; i < 10; i++) await new Promise(r => setTimeout(r, 0));
-  assert.match(P.ids.presets.text, /2 playbooks/);
+  assert.match(P.ids.presets.text, /3 playbooks/);
   assert.match(P.ids.presets.text, /Social Media Post: Launches and threads/);
 });
 
