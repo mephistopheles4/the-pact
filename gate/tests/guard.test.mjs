@@ -1149,6 +1149,7 @@ test('C4: gh write classification, tokenizer hardening, --% stop-parsing, and po
   writeFileSync(posterOffTable, JSON.stringify({ rules: ALL, identity: { enabled: true, posterOn: false } }));
   const freeNoPoster = call('gh pr create -t x -b y', { tableFile: posterOffTable });
   assert.doesNotMatch(freeNoPoster.reason, /poster\.mjs/);
+  assert.match(call('gh stack merge 7', { tableFile: posterOffTable })?.reason, /-- stack link <bottom> <next>\./);
 });
 
 // #PACT-120 #PACT-119 C5
