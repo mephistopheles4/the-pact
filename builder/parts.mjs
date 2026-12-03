@@ -191,6 +191,74 @@ const SOCIAL_MEDIA_GRAPH = {
   layout: {},
 };
 
+const WEBSITE_GRAPH = {
+  stages: [
+    {
+      id: 'design',
+      name: 'Design',
+      text: "Who it's for, what must not change, and a direction I pick. Then, if the look changes, a sketch with its real text; I say yes before page code.",
+      model: 'plan',
+      skipAt: [],
+      cells: { quick: 'one line in chat; the section sketched if its look changes', standard: 'short brief, 2 or 3 directions; the changed page or section sketched, desktop and phone', thorough: 'as Standard, for the whole site or a new look, plus an inner page' },
+      sensitiveText: 'use Software Delivery for that part',
+    },
+    {
+      id: 'build',
+      name: 'Build',
+      text: "The approved sketch, in the site's own stack, with its words and metadata.",
+      model: 'build',
+      skipAt: [],
+      cells: { quick: 'the section', standard: 'the page or section', thorough: 'the whole site or new look' },
+      sensitiveText: 'use Software Delivery for that part',
+    },
+    {
+      id: 'check',
+      name: 'Check',
+      text: 'The built site, never the development server, against the sketch and the ask. When a form, analytics, a tracker or an embed changes: what the page collects, where it goes, and that the privacy page is still true.',
+      model: 'build',
+      skipAt: [],
+      cells: { quick: 'the section, phone and desktop', standard: 'the pages touched: hover, focus, motion, phone and desktop, Safari and Firefox', thorough: 'as Standard, on every page' },
+      sensitiveText: 'use Software Delivery for that part',
+    },
+    {
+      id: 'ship',
+      name: 'Ship',
+      text: 'I accept and ship; then look at the live site.',
+      model: 'owner',
+      skipAt: [],
+      cells: { quick: 'I decide', standard: 'I decide', thorough: 'I decide' },
+      sensitiveText: 'use Software Delivery for that part',
+    },
+  ],
+  offers: [
+    { id: 'check-behaviour', stage: 'check', when: 'every-build', words: '', agents: ['behaviour-lens'], on: true },
+    { id: 'check-integrity', stage: 'check', when: 'tiers', tiers: ['standard', 'thorough'], words: '', agents: ['integrity-lens'], on: true },
+  ],
+  links: [
+    { from: 'design', to: 'build', when: '', on: true },
+    { from: 'build', to: 'check', when: '', on: true },
+    { from: 'check', to: 'ship', when: '', on: true },
+    { from: 'build', to: 'design', when: 'the look has to change', on: true },
+    { from: 'check', to: 'design', when: 'the look has to change', on: true },
+    { from: 'check', to: 'build', when: 'a check fails', on: true },
+    { from: 'ship', to: 'design', when: 'a new change starts', on: true },
+  ],
+  skills: [
+    { id: 'design-shape', stage: 'design', skill: 'impeccable', command: 'shape', mode: 'used', when: 'tiers', tiers: ['standard', 'thorough'], on: true },
+    { id: 'design-grilling', stage: 'design', skill: 'grilling', mode: 'offered', when: 'words', words: 'when the brief is vague', on: true },
+    { id: 'design-sketch', stage: 'design', skill: 'impeccable', mode: 'used', when: 'words', words: 'when there is a sketch', on: true },
+    { id: 'build-impeccable', stage: 'build', skill: 'impeccable', mode: 'used', when: 'words', words: 'at every tier', on: true },
+    { id: 'build-humanizer', stage: 'build', skill: 'humanizer', mode: 'used', when: 'words', words: 'on changed copy', on: true },
+    { id: 'build-seo', stage: 'build', skill: 'seo-audit', mode: 'offered', when: 'words', words: 'when titles, descriptions or addresses change', on: true },
+    { id: 'check-critique', stage: 'check', skill: 'impeccable', command: 'critique', mode: 'used', when: 'words', words: 'standard and above, run by a subagent', on: true },
+    { id: 'check-audit', stage: 'check', skill: 'impeccable', command: 'audit', mode: 'used', when: 'words', words: 'at every tier', on: true },
+    { id: 'check-browser', stage: 'check', skill: 'browser-testing-with-devtools', mode: 'offered', when: 'words', words: 'when a check needs a real browser', on: true },
+    { id: 'ship-pr', stage: 'ship', skill: 'pr', mode: 'used', when: 'words', words: 'when the site ships by pull request', on: true },
+    { id: 'ship-document', stage: 'ship', skill: 'impeccable', command: 'document', mode: 'offered', when: 'words', words: 'after the look changes', on: true },
+  ],
+  layout: {},
+};
+
 export const DEFAULT_PARTS = Object.freeze({
   // The moves (#262): my practices, upheld at all times. Each is a lead-in and its text, one paragraph.
   moves: [
@@ -227,6 +295,19 @@ export const DEFAULT_PARTS = Object.freeze({
         '`humanizer` (optional external prose-polish skill; fall back to manual AI prose-tell cleanup when absent)',
       ],
       graph: SOCIAL_MEDIA_GRAPH,
+    },
+    {
+      id: 'website',
+      name: 'Website',
+      when: 'Designing or redesigning a website, page or section, with its copy and metadata; not app screens or bugs',
+      default: false,
+      kind: 'general',
+      skillPacks: [
+        'pbakaus/impeccable (`impeccable`)',
+        '`humanizer` (optional)',
+        'coreyhaines31/marketingskills (`seo-audit`, optional)',
+      ],
+      graph: WEBSITE_GRAPH,
     },
   ],
   lenses: [

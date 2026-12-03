@@ -675,6 +675,7 @@ skill's work, runs with that skill.
 | --- | --- | --- |
 | Software Delivery (default) | Code changes, specs, fixes, refactors, docs, or tests | `~/.pact/workflows/software-delivery.md` |
 | Social Media Post | Social posts, threads, carousels, and visual copy | `~/.pact/workflows/social-media-post.md` |
+| Website | Designing or redesigning a website, page or section, with its copy and metadata; not app screens or bugs | `~/.pact/workflows/website.md` |
 
 ## Lenses
 
@@ -1700,6 +1701,34 @@ When to use: Code changes, specs, fixes, refactors, docs, or tests.
 | Maintain | in the session, no plan | planning model, medium | planning model, high | planning model, high | none | back to Plan when a new change starts |
 __CLAUDE_CONFIG_EOF__
 
+write_config '.pact/workflows/website.md' <<'__CLAUDE_CONFIG_EOF__'
+# Website
+
+When to use: Designing or redesigning a website, page or section, with its copy and metadata; not app screens or bugs.
+
+> Shared rules hold across every workflow: `The moves`, `How much checking`, `Lenses`, `Qualities`, `Cost limits`, and `Guards` in the loaded rules file. Follow `A skill I can't invoke.` and `Skill order.` for every skill below.
+
+## Stages
+
+- **Design**: Who it's for, what must not change, and a direction I pick. Then, if the look changes, a sketch with its real text; I say yes before page code.
+- **Build**: The approved sketch, in the site's own stack, with its words and metadata.
+- **Check**: The built site, never the development server, against the sketch and the ask. When a form, analytics, a tracker or an embed changes: what the page collects, where it goes, and that the privacy page is still true.
+- **Ship**: I accept and ship; then look at the live site.
+
+| Stage | Quick | Standard | Thorough | Sensitive route | Lenses offered, and when | Skills, and when | Other ways out |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Design | one line in chat; the section sketched if its look changes | short brief, 2 or 3 directions; the changed page or section sketched, desktop and phone | as Standard, for the whole site or a new look, plus an inner page | use Software Delivery for that part | none | `impeccable`'s `shape` command: used, standard and above; `grilling`: offered, when the brief is vague; `impeccable`: used, when there is a sketch | |
+| Build | the section | the page or section | the whole site or new look | use Software Delivery for that part | none | `impeccable`: used, at every tier; `humanizer`: used, on changed copy; `seo-audit`: offered, when titles, descriptions or addresses change | back to Design when the look has to change |
+| Check | the section, phone and desktop | the pages touched: hover, focus, motion, phone and desktop, Safari and Firefox | as Standard, on every page | use Software Delivery for that part | `behaviour-lens`: every build; `integrity-lens`: standard and above | `impeccable`'s `critique` command: used, standard and above, run by a subagent; `impeccable`'s `audit` command: used, at every tier; `browser-testing-with-devtools`: offered, when a check needs a real browser | back to Design when the look has to change; back to Build when a check fails |
+| Ship | I decide | I decide | I decide | use Software Delivery for that part | none | `pr`: used, when the site ships by pull request; `impeccable`'s `document` command: offered, after the look changes | back to Design when a new change starts |
+
+## Optional skill packs
+
+- pbakaus/impeccable (`impeccable`)
+- `humanizer` (optional)
+- coreyhaines31/marketingskills (`seo-audit`, optional)
+__CLAUDE_CONFIG_EOF__
+
 # Portable settings, from the-pact pact/settings.overlay.json. Plugin keys are absent here and always kept from the file.
 SETTINGS_OVERLAY='{
   "permissions": {
@@ -1832,7 +1861,7 @@ echo "$(( ${#SKILLS[@]} - fail ))/${#SKILLS[@]} skills present"
 [ "$OFFICIAL_PRESENT" = "1" ] && echo "official marketplace present: claude-plugins-official is configured beside pact-pinned-plugins"
 [ "$OFFICIAL_PRESENT" = "unknown" ] && echo "official marketplace: unknown, the marketplace list could not be read"
 if command -v gh >/dev/null 2>&1; then echo "gh: $(gh --version | head -n 1)"; else echo "WARN: gh not found; the tracker rule fails closed"; fi
-EXPECTED_WRITES=16
+EXPECTED_WRITES=17
 echo "$CONFIG_WRITTEN config files written (expected $EXPECTED_WRITES)"
 
 # Each written file against the sha256 the generator gave it.
@@ -1846,7 +1875,7 @@ check_hash() {
     echo "HASH MISMATCH: $(config_shown "$rel")"; HASH_FAILED=$((HASH_FAILED + 1))
   fi
 }
-check_hash e4e8f18872098c6b3efdea335b98ef205caf46910a1a5768375624f75fb3c209 'CLAUDE.md'
+check_hash 4c52bac137f559533866e55232c2728020f75c03b3b39cd927dc4c8a74c138b8 'CLAUDE.md'
 check_hash 1a5333a776dd4971fb29aa2daae02f3f553fa312a84db3fc1e31e739e6ef7023 'agents/adversarial-lens.md'
 check_hash 8812e987a518b650c4974e5970122f75a9cb024e6b3d225b750c85c67c9fba31 'agents/behaviour-lens.md'
 check_hash 136d23d2330d56a398355c6f9f751d19825902033dcbe693d1dcf916194e7e22 'agents/conventions-lens.md'
@@ -1861,6 +1890,7 @@ check_hash 04764753e3483deb1d9586523d8b3a03a215674a4497e7aeacb1afcbb330d06e '.pa
 check_hash b1a06ab53e058fcf931f37bf6c816473525fc3ed267d0532310d32c4e0f553d4 '.pact/review.md'
 check_hash 42356aeeb182ff0ec7a75f418e1c9fd87646772076cc88d129e1533312df2644 '.pact/workflows/social-media-post.md'
 check_hash 7467b72bcb2674bca44ab03bdf89adbe266a99674e443efb26f6f00bc6f0543c '.pact/workflows/software-delivery.md'
+check_hash 2d51df09cd32980373f4e0e13e966806cc85f20d5b79872734c42221458bb59d '.pact/workflows/website.md'
 # Node: the wrapper, run by path, so the check doesn't rest on setup's own PATH.
 NODE_SEEN="$(/root/.local/bin/node --version 2>/dev/null || echo none)"
 echo "node: $NODE_SEEN"
@@ -1890,7 +1920,7 @@ fi
 # The marker names this exact script. It prints only when every file was
 # written, every hash matched and the pinned Node is on the PATH.
 if [ "$CONFIG_WRITTEN" -eq "$EXPECTED_WRITES" ] && [ "$HASH_FAILED" -eq 0 ] && [ -z "${NODE_FAILED:-}" ]; then
-  echo "pact cloud copy 307c5a248528"
+  echo "pact cloud copy daa0f3a8c096"
 else
   echo "pact cloud copy INCOMPLETE ($CONFIG_WRITTEN of $EXPECTED_WRITES written, $HASH_FAILED hash mismatches${NODE_FAILED:+, node: $NODE_FAILED})"
 fi

@@ -57,9 +57,10 @@ test('seam A passes on the repo payload, and lists every file it would install',
     // The review procedure file (#261), at its one fixed live path, and the diagram format file beside it.
     '.pact/review-diagrams.md',
     '.pact/review.md',
-    // Shipped multi-workflow playbooks (#PACT-142 C3).
+    // Shipped multi-workflow playbooks (#PACT-142 C3, PACT-160).
     '.pact/workflows/social-media-post.md',
     '.pact/workflows/software-delivery.md',
+    '.pact/workflows/website.md',
     '@claude/rules',
   ].sort());
   for (const l of installs) assert.match(l, /^INSTALL [0-9a-f]{64} \S+ \S+$/);
