@@ -22,10 +22,9 @@ When you build something that matters, what you say to an agent deserves the car
 
 The pact is a small, runnable version of my [engineering playbook](https://aymandiab.com/work/engineering-workflow-playbook): how humans and AI agents build software together, with the human as the architect of intent and the agent as the executor. Four moves govern it. They are my practices, with or without AI, and I take each up as the work needs it. An agent working with me uses its own judgment in them, and helps me keep mine. The agent follows my lead, and when a move seems to drop, it nudges once, lightly. In the first two moves we both bring judgment: work that looks risky, or a request that looks misread, gets one line from either of us before it starts. Two guards sit under the moves: when the work goes round twice or leaves the plan, name the options and take a logged pick; and take a logged pick before expensive work when weekly usage is high. Under a standing goal I set, the session keeps going on its judgment, logs each decision for me to review, and parks the work before usage runs out. A session the goal's holder starts for it holds no goal: it takes its own logged pick on each checkpoint; my words in any chat narrow the goal. A free hand no longer widens what a session decides, since every checkpoint is its own pick.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/img/fig-01-moves-dark.svg">
+<p align="center">
   <img src="docs/img/fig-01-moves.svg" alt="FIG. 01, four moves, one owner. At each move I decide and the agent carries it out: I sense the work, think before doing, checkpoint the seams and stay the owner, each as the work needs it." width="800">
-</picture>
+</p>
 
 <details>
 <summary>Text of FIG. 01</summary>
@@ -47,10 +46,9 @@ The moves name no skills. You put your own skills and commands on the stages of 
 
 Not every change needs a spec. Each piece of work gets a tier (quick, standard or thorough), and the tier says how much checking it needs. Sensitive work, by default auth, crypto and data migrations (read narrowly and literally — direct work on that surface, not tangential local logic), gets more when I choose it. (The default configuration a home install renders with none of your own lists the same three labels, planned on the planning model at high and built on the executor model at medium.) Only when the work matches a label on that list does the agent say which label and why in one line in its tier proposal and recommend the sensitive route: thorough, planned and built on the planning model at high, with the security pair on the spec and the diff. The rules name roles, the planning model and the executor model, and each harness's rules say which of its own models those are: in Claude Code, Opus for both (with Haiku as the light model). If I don't take it, the security pair is offered once more at Test when the change matches the list, and an offer I haven't answered stays open in the result. The rules file's Workflow table says what each tier sets at each stage, from Plan to Maintain, and which lenses to offer there.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/img/fig-02-tiers-dark.svg">
+<p align="center">
   <img src="docs/img/fig-02-tiers.svg" alt="FIG. 02, rigour follows risk. What quick, standard and thorough work each fits, and the models that plan and build it. By default, auth, crypto and data migrations (narrowly read) are sensitive work; the agent recommends the sensitive route, thorough and on the planning model at high, and I take it or not." width="800">
-</picture>
+</p>
 
 <details>
 <summary>Text of FIG. 02</summary>
@@ -71,10 +69,9 @@ Not every change needs a spec. Each piece of work gets a tier (quick, standard o
 
 A lens is a reviewer agent that asks one question from one angle. Lenses are tools that help you through a stage faster, and they are offers: when the work calls for one, the agent says why in one line and offers it, and I answer. The security pair comes with the sensitive route, and is offered once more at Test on a list match if I didn't take the route. On a change of about one line that matches nothing sensitive on the list, the agent may judge that no lens is needed, and says so. A skill I typed runs its own lenses without asking again. Each lens starts fresh and never sees its partner's report. They read and report, and none of them builds anything.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/img/fig-03-lenses-dark.svg">
+<p align="center">
   <img src="docs/img/fig-03-lenses.svg" alt="FIG. 03, lenses advise, I decide. Four pairs of review lenses each ask one question, and each pair is offered with a one-line why, at most two pairs a review round; the security pair comes with the sensitive route, and once more at Test on a list match if I didn't take the route. Their reports are crossed by a template and posted in the work's record, and I decide." width="800">
-</picture>
+</p>
 
 <details>
 <summary>Text of FIG. 03</summary>

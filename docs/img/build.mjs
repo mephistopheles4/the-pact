@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// Renders the README's figures (#202) from their sources in src/, each as a
-// light and a dark SVG.
+// Renders the README's figures (#202, PACT-158) from their sources in src/,
+// each as a single light cotton-vellum SVG.
 //
-//   node docs/img/build.mjs     write the six SVGs into docs/img/
+//   node docs/img/build.mjs     write the three SVGs into docs/img/
 //
 // render() returns a map from file name to SVG text and touches no file.
 // Importing this module starts no process and writes nothing. Run as a
@@ -27,9 +27,9 @@ import { W, lh, measure } from './src/draw.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const FIGURES = [moves, tiers, lenses];
-const FONT = "'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+const FONT = "'Chivo Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
 
-export const FILES = Object.freeze(FIGURES.flatMap(f => [`${f.file}.svg`, `${f.file}-dark.svg`]));
+export const FILES = Object.freeze(FIGURES.map(f => `${f.file}.svg`));
 
 const num = v => String(Math.round(v * 100) / 100);
 const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -65,12 +65,16 @@ function element(e, t, file) {
         `<path d="M${num(x - 4)} ${num(y2 - 6)}L${num(x + 4)} ${num(y2 - 6)}L${num(x)} ${num(y2)}Z"${paint('fill', e.stroke, t)}/>`,
       ];
     }
-    case 'grid':
+    case 'grid': {
+      const x = e.x ?? 0;
+      const y = e.y ?? 0;
       return [
-        '<defs><pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">' +
-          `<path d="M24 0H0V24" fill="none"${paint('stroke', 'grid', t)} stroke-width="1"/></pattern></defs>`,
-        `<rect width="${num(e.w)}" height="${num(e.h)}" fill="url(#grid)"/>`,
+        `<rect x="${num(x)}" y="${num(y)}" width="${num(e.w)}" height="${num(e.h)}"${paint('fill', 'ground', t)}/>`,
+        '<defs><pattern id="grid" x="8" y="8" width="48" height="48" patternUnits="userSpaceOnUse">' +
+          `<path d="M19.5 24H28.5M24 19.5V28.5" fill="none"${paint('stroke', 'grid', t)} stroke-width="1"/></pattern></defs>`,
+        `<rect x="${num(x)}" y="${num(y)}" width="${num(e.w)}" height="${num(e.h)}" fill="url(#grid)"/>`,
       ];
+    }
     case 'text': {
       const out = [];
       const step = e.lh ?? lh(e.size);
@@ -92,9 +96,9 @@ function element(e, t, file) {
   }
 }
 
-/** One figure's SVG in `scheme` ('light' or 'dark'). */
-export function renderFigure(fig, scheme) {
-  const t = TOKENS[scheme];
+/** One figure's light cotton-vellum SVG. */
+export function renderFigure(fig) {
+  const t = TOKENS;
   const lines = [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${fig.height}" viewBox="0 0 ${W} ${fig.height}" font-family="${esc(FONT)}" role="img">`,
     `<rect width="${W}" height="${fig.height}"${paint('fill', 'paper', t)}/>`,
@@ -104,12 +108,11 @@ export function renderFigure(fig, scheme) {
   return `${lines.join('\n')}\n`;
 }
 
-/** Every figure in both schemes: a map from file name to SVG text. */
+/** Every figure in light cotton vellum: a map from file name to SVG text. */
 export function render() {
   const out = {};
   for (const fig of FIGURES) {
-    out[`${fig.file}.svg`] = renderFigure(fig, 'light');
-    out[`${fig.file}-dark.svg`] = renderFigure(fig, 'dark');
+    out[`${fig.file}.svg`] = renderFigure(fig);
   }
   return out;
 }

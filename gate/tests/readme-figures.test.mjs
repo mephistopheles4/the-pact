@@ -1,9 +1,10 @@
-// The README's figures (#202): docs/img/build.mjs renders each figure's
-// source in docs/img/src/ to a light and a dark SVG. These tests fail when a
-// committed SVG is stale, when the README points at an image that isn't
-// there, and when a figure's text line would overflow its box. They don't
-// check the figures' words against the rules: the "Keep the README in step with
-// the rules" rule does that (owner decision on #202).
+// The README's figures (#202, PACT-158): docs/img/build.mjs renders each
+// figure's source in docs/img/src/ to a single light cotton-vellum SVG. These
+// tests fail when a committed SVG is stale, when a dark variant still sits in
+// docs/img/, when the README points at an image that isn't there, and when a
+// figure's text line would overflow its box. They don't check the figures'
+// words against the rules: the "Keep the README in step with the rules" rule
+// does that (owner decision on #202).
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -12,18 +13,23 @@ import { FILES, renderFigure, render } from '../../docs/img/build.mjs';
 import { REPO } from './text.mjs';
 
 const FIX = 'node docs/img/build.mjs';
-const SIX = [
+const THREE = [
   'fig-01-moves.svg',
-  'fig-01-moves-dark.svg',
   'fig-02-tiers.svg',
-  'fig-02-tiers-dark.svg',
   'fig-03-lenses.svg',
+];
+const REMOVED_DARK = [
+  'fig-01-moves-dark.svg',
+  'fig-02-tiers-dark.svg',
   'fig-03-lenses-dark.svg',
 ];
 
-test('render() returns exactly the six figure files', () => {
-  assert.deepEqual(Object.keys(render()).sort(), [...SIX].sort());
-  assert.deepEqual([...FILES].sort(), [...SIX].sort());
+test('render() returns exactly the three light cotton-vellum figure files', () => {
+  assert.deepEqual(Object.keys(render()).sort(), [...THREE].sort());
+  assert.deepEqual([...FILES].sort(), [...THREE].sort());
+  for (const name of REMOVED_DARK) {
+    assert.equal(existsSync(join(REPO, 'docs', 'img', name)), false, `docs/img/${name} must not exist`);
+  }
 });
 
 test('every committed figure matches its source', () => {
@@ -52,15 +58,15 @@ test('a text line too wide for its box fails the render, naming the figure and t
     height: 100,
     elements: [{ kind: 'text', x: 0, y: 20, size: 12, lines: ['short', 'a line that is far too long for its box'], max: 100 }],
   };
-  assert.throws(() => renderFigure(fig, 'light'), /fig-test: "a line that is far too long for its box" .*too wide/);
+  assert.throws(() => renderFigure(fig), /fig-test: "a line that is far too long for its box" .*too wide/);
   const tracked = { ...fig, elements: [{ kind: 'text', x: 0, y: 20, size: 11, track: 0.16, lines: ['TEN CHARS!'], max: 85 }] };
-  assert.throws(() => renderFigure(tracked, 'light'), /too wide/, 'letter spacing is not counted');
+  assert.throws(() => renderFigure(tracked), /too wide/, 'letter spacing is not counted');
   const fits = { ...fig, elements: [{ kind: 'text', x: 0, y: 20, size: 12, lines: ['ten chars!'], max: 100 }] };
-  assert.doesNotThrow(() => renderFigure(fits, 'light'));
+  assert.doesNotThrow(() => renderFigure(fits));
   // The slack is 15%, no less and no more: ten characters at 10 px take 69 px
   // at 0.6 em plus 15%. A box of 68.5 px (what 14% would need) must fail, and
   // a box of 69.05 px (under what 16% would need) must fit.
   const at = max => ({ ...fig, elements: [{ kind: 'text', x: 0, y: 20, size: 10, lines: ['0123456789'], max }] });
-  assert.throws(() => renderFigure(at(68.5), 'light'), /too wide/, 'the slack is under 15%');
-  assert.doesNotThrow(() => renderFigure(at(69.05), 'light'), 'the slack is over 15%');
+  assert.throws(() => renderFigure(at(68.5)), /too wide/, 'the slack is under 15%');
+  assert.doesNotThrow(() => renderFigure(at(69.05)), 'the slack is over 15%');
 });
