@@ -58,6 +58,8 @@ export const CLAIM_PERMISSIONS = Object.freeze({ contents: 'write', pull_request
 export const SETS = Object.freeze({
   git: Object.freeze({ contents: 'write', workflows: 'write' }),
   post: Object.freeze({ issues: 'write', pull_requests: 'write' }),
+  // To open a pull request on a private repo, GitHub needs a token that can read the branch.
+  'pull-request': Object.freeze({ contents: 'read', issues: 'write', pull_requests: 'write' }),
   gh: CLAIM_PERMISSIONS,
 });
 const STRIPPED_ENV = new Set(['GH_TOKEN', 'GITHUB_TOKEN', 'GH_HOST', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN', 'GH_DEBUG', 'DEBUG']);
@@ -545,7 +547,7 @@ async function repoInstallation(io, { owner, name }, jwt, app, noneTarget) {
 
 /**
  * An installation token narrowed to one repo and a permission set ("git",
- * "post" or "gh"), for any repo an installation of the pinned app covers,
+ * "post", "pull-request" or "gh"), for any repo an installation of the pinned app covers,
  * whoever owns it. Module export only: no mode prints it. Refuses a repo no
  * installation covers (install/none), another app's installation, an unpinned
  * provider or one with no key, a pin that fails the pin checks on a cache miss,
