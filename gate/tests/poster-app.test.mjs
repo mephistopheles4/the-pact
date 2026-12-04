@@ -55,6 +55,10 @@ function github({ ownerId = IDS.owner, items = {}, failWrite = null, bot = BOT }
         store[`${path}/42`] = { number: 42, title: req.title, body: req.body, labels: [], user };
         return ok(store[`${path}/42`]);
       }
+      if (path === `repos/${TARGET}/pulls`) {
+        store[`${path}/43`] = { number: 43, title: req.title, body: req.body, draft: req.draft === true, head: { ref: req.head, repo: { full_name: TARGET } }, base: { ref: req.base }, user };
+        return ok(store[`${path}/43`]);
+      }
       const m = path.match(/^repos\/[^/]+\/[^/]+\/issues\/(\d+)\/comments$/);
       if (m) {
         store[`repos/${TARGET}/issues/comments/9001`] = { id: 9001, body: req.body, issue_url: `${API}/issues/${m[1]}`, user };
@@ -123,6 +127,17 @@ test('C6: in app mode a post goes out as the bot on a token narrowed to one repo
   assert.deepEqual(Object.keys(writes[0].env).filter(k => /token/i.test(k)), ['GH_TOKEN'], 'the write carries no other token variable');
   assert.equal(writes[0].env.PATH, '/bin');
   assert.ok(!text(r).includes(writes[0].env.GH_TOKEN), 'the token is in no output line');
+});
+
+// #PACT-161 C1, C2: on a private repo GitHub refuses a head the token can't read, so this post alone may read contents, and none may write them
+test('a pull request goes out as the bot on a token that may also read contents, and never write them', async t => {
+  const s = setup(t);
+  const r = await run(t, s, 'pull-request', { kind: 'pull-request', title: 'A title', head: 'my-branch', base: 'main', quote: [{ text: WORDS, source: 'chat', when: '2026-11-11', role: 'both' }], intent: { text: 'A read-back.', status: 'pending' } });
+  assert.equal(r.code, 0, text(r));
+  const mints = mintPosts(s).filter(f => f.url.includes('/access_tokens'));
+  assert.deepEqual(mints.map(f => f.body), [{ repositories: ['sandbox'], permissions: { contents: 'read', issues: 'write', pull_requests: 'write' } }]);
+  assert.deepEqual(s.gh.writes().map(c => [c.as, c.path]), [['app', `repos/${TARGET}/pulls`]]);
+  assert.ok(minted(s).includes(s.gh.writes()[0].env.GH_TOKEN), 'the write carries the minted token');
 });
 
 // #604 C6: a missing `as`, the owner's own login and another bot are refused as/not-app, with nothing minted or sent

@@ -2000,7 +2000,7 @@ export function pickProvider(pin, providers, as) {
  * exist, load() imports the helper, helperIo(mod)
  * is the helper's own io, and makeGh(env) is a gh runner for that environment.
  * With no `io.app`, or any file absent, or no app in the pin, it is `post`. Otherwise the pin is checked against GitHub's own records and a
- * `post`-set token minted, both before anything is sent; a pin that fails, or a
+ * token minted (the `pull-request` set to open one, else `post`), both before anything is sent; a pin that fails, or a
  * check that cannot run, stops the run, and the run never falls back to the
  * owner. Every await and the import sit inside the one catch, which tells only
  * the helper's refusal id.
@@ -2021,7 +2021,8 @@ export async function postAsApp(argv, io) {
     if (s.result) return s.result;
     mod.checkPin(hio, pin, provider);
     rule = 'app/token';
-    const token = await mod.mintToken({ provider, repo: s.plan.repo, set: 'post' }, hio);
+    const set = s.plan.surface === 'pull-request' ? 'pull-request' : 'post';
+    const token = await mod.mintToken({ provider, repo: s.plan.repo, set }, hio);
     if (typeof token !== 'string' || token === '') throw new TypeError('no token');
     const clean = mod.cleanEnv(io.env);
     const write = io.app.makeGh({ ...clean, GH_TOKEN: token });

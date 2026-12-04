@@ -21,7 +21,7 @@ const gitconfigFile = w => join(w.home, '.pact', 'gh-app-claude.gitconfig');
 
 // #602 C2: the request is narrowed to one repo and the set's permissions, and the JWT is the spec's.
 test('mintToken asks for one repo and the set\'s permissions, signed as the app with the stored key', async t => {
-  for (const set of ['git', 'post', 'gh']) {
+  for (const set of ['git', 'post', 'pull-request', 'gh']) {
     const w = world(t);
     const token = await mint(w, set);
     assert.match(token, /^ghs_[0-9a-f]{48}$/);
@@ -36,6 +36,7 @@ test('mintToken asks for one repo and the set\'s permissions, signed as the app 
   }
   assert.deepEqual({ ...SETS.git }, { contents: 'write', workflows: 'write' });
   assert.deepEqual({ ...SETS.post }, { issues: 'write', pull_requests: 'write' });
+  assert.deepEqual({ ...SETS['pull-request'] }, { contents: 'read', issues: 'write', pull_requests: 'write' });
 });
 
 // #602 C2: each refusal, as its own case, with nothing minted.

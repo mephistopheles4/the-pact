@@ -5,8 +5,8 @@ With the agent-identity switch on, an app pinned in
 `~/.pact/tools/` beside the poster (the pin's definition,
 [agent-identity](agent-identity.md)), the poster is in **app mode**: every post
 and edit goes out as the bot of the pinned app whose bot login is the post's
-`as`, on a `post`-set installation token the helper mints for that provider and
-the one repo; a post that names no pinned bot is refused. With any of those
+`as`, on an installation token the helper mints for that provider and
+the one repo ([its rights](#what-changes-in-app-mode)); a post that names no pinned bot is refused. With any of those
 absent, or no app in the pin, the poster is as [poster.md](poster.md) says,
 posting as your `gh` login, and none of this applies: a checkout's copy, with the
 switch off, stays yours. A `github.json` that isn't the pinned shape stops the
@@ -31,6 +31,10 @@ environment's, as for the pin file and the helper.
   author are the bot. `post/tracker` and the repo's owner (`owner/repo` by the
   pin's login, `owner/github` by its id) are the pin's owner, so a tracker
   comment the app wrote is refused when quoted as the owner's.
+- **The token's rights.** Every post and edit gets `issues: write` and
+  `pull_requests: write` (the `post` set). Opening a pull request also gets
+  `contents: read` (the `pull-request` set): on a private repo GitHub refuses a
+  branch the token can't read. No token the poster mints can write contents.
 - **The token is a secret.** A field or body that holds it is refused
   `secret/env` (named `app token`), and a `gh` error line that holds it is
   withheld.
@@ -55,6 +59,6 @@ a mark under the other author, or naming another label, is refused.
 | --- | --- |
 | `as/not-app` | `as` is missing or isn't the app's bot login |
 | `pin/check` | `github.json` isn't the pinned shape, or the pin check fails or can't run |
-| `app/token` | the helper refused or failed to mint the `post` token |
+| `app/token` | the helper refused or failed to mint the token |
 
 Every one ends exit 2 with nothing sent, as in [poster.md](poster.md).
