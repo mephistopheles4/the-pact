@@ -36,7 +36,7 @@ The charts were removed twice to fit the count (PACT-65, PACT-101). A chart is f
 
 - **Cut about 550 words of existing text.** Rejected: it rewrites controls and accepted risks to make room for others.
 - **Drop the word budgets first** (PACT-39). Rejected for this ticket: it would hold the threat model behind work not yet planned.
-- **A second page for the harnesses.** Rejected: the security lenses are handed the threat model, and a second page would hide accepted risks from them ([ADR 0130](0130-the-threat-model-keeps-its-accepted-risks-by-class.md)'s reason).
+- **A second page for the harnesses.** Rejected: the security lenses are handed the threat model, and a second page would hide accepted risks from them.
 
 ## Consequences
 

@@ -1,6 +1,6 @@
 # The threat model holds accepted threat classes
 
-The threat model, `docs/threat-model.md`, is a scope line, eight accepted threat classes of one line each, and open issues. It has no per-path entries, labels, dates, sources or scores. A finding that fits a class needs nothing, though a session may still fix one in passing if it's cheap. A finding that fits none comes to the owner as a new class, and only a merge the owner confirms in chat adds or widens one. A change that removes a control, or changes the threat model's scope, still comes to the owner. The sensitive-list check, the per-entry rules and the periodic revision are gone. This supersedes ADR 0130 and the rule on accepted risks in ADR 0129's table of reasons.
+The threat model, `docs/threat-model.md`, is a scope line, eight accepted threat classes of one line each, and open issues. It has no per-path entries, labels, dates, sources or scores. A finding that fits a class needs nothing, though a session may still fix one in passing if it's cheap. A finding that fits none comes to the owner as a new class, and only a merge the owner confirms in chat adds or widens one. A change that removes a control, or changes the threat model's scope, still comes to the owner. The sensitive-list check, the per-entry rules and the periodic revision are gone. This replaces ADR 0130, which kept each risk's own entry under nine classes, and the rule on accepted risks in ADR 0129's table of reasons.
 
 ## Why
 

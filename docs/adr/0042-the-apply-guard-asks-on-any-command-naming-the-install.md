@@ -14,7 +14,7 @@ The "ask" rules no longer try to match each spelling of an apply. They ask on an
   - `PowerShell(*.pact-install.json*)` and `Bash(*.pact-install.json*)`;
   - `PowerShell(*gh*ruleset*)`, `PowerShell(*gh*protection*)`, `Bash(*gh*uleset*)` and `Bash(*gh*rotection*)`, which guard the CI ruleset (ADR 0041).
   - Under the Bash tool, which matches case exactly, each rule drops its first letter, so a capitalised name still matches.
-- **Seam A requires all twelve in the overlay,** whatever the settings allow-list says. The twelve spelling-by-spelling rules of ADR 0020 are retired from the overlay. They stay in each live `settings.json`, because the merge only adds rules, and are harmless there.
+- **Seam A requires all twelve in the overlay,** whatever the settings allow-list says. The twelve earlier rules, one for each spelling of the old `-Apply` switch, are retired from the overlay. They stay in each live `settings.json`, because the merge only adds rules, and are harmless there.
 - **The gated clause keeps its shape** (option B). A session passes `--apply` only after the owner's go-ahead in chat. Only the flag's spelling changed, from `-Apply` to `--apply`, and seam A refuses the old text.
 - **The habit risk is accepted.** A dry run names the script, so it prompts too, and an apply's prompt can look routine. The owner's words on #153's revision 4: "I'll accept the habit risk".
 - **Person-typed applies** stay where no guard exists yet: a first install by prompt (`docs/install.md`). The cutover's first apply was handed back to a session by the owner in chat.
@@ -33,7 +33,7 @@ The "ask" rules no longer try to match each spelling of an apply. They ask on an
 - **The `gh` rules prompt falsely** on an ordinary command that holds the letters `gh` before the word, such as a commit message with "through" and then "protection".
 - **An installed mod that answers permission checks** can approve a call an ask rule would prompt for, as Claude Code's permissions documentation says.
 
-ADR 0020's miss (d), a splat after another separator, is closed: no rule looks at what follows the name. Exec options can't widen any miss, because the bootstrap and the runner refuse every one.
+The earlier rules missed a splat (`@`) after any separator but one plain space. That is closed: no rule looks at what follows the name. Exec options can't widen any miss, because the bootstrap and the runner refuse every one.
 
 ## Why
 
@@ -42,7 +42,13 @@ ADR 0020's miss (d), a splat after another separator, is closed: no rule looks a
 
 ## Supersedes
 
-[ADR 0020](0020-the-apply-guard-catches-what-text-can.md). Its reasoning on what text matching can and can't do still holds.
+ADR 0020, whose rules matched each spelling of the install's `-Apply` switch. What it found about matching text holds for any ask rule:
+
+- **An ask rule is a prompt, not a boundary.** It matches the command text a session writes, and Claude Code's permissions page says it "isn't a security boundary around the program".
+- **No rule set catches a string built at run time.** Adding rules for those would claim a strength such a rule can't have.
+- **The threat was a misread go-ahead,** not a session set on getting past the guard.
+- **PowerShell takes four characters as a parameter's dash:** a hyphen, U+2013, U+2014 and U+2015.
+- **A typed en dash looks like a hyphen,** in review and in a console. So the install's dry run prints a backslash, and any character outside printable ASCII, as a `\u` escape.
 
 ## How this was decided
 

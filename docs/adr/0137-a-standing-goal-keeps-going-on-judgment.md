@@ -9,7 +9,7 @@ The Guards' fixed block, between the `stop-and-escalate` marks in `claude/CLAUDE
 
 "Stop and ask me", the Usage part, the Always mine and Cost limits text, and `claude/review.md` are unchanged; "even what they say only I can decide" is what lets a goal pass them, so no other line needs an ending. With no goal set, everything reads as before.
 
-This replaces [0125](0125-a-standing-goal-gives-one-bounded-step-at-a-stall.md): the bounded step, its limits, "Trade-offs under a goal" and "A goal never lifts" all go. It amends [0128](0128-the-pact-names-no-lead-session-and-keeps-chat-only-where-it-closes-a-gap.md): under a goal, a merge, an install, a publish and a removal no longer wait for the owner's confirm in chat, and the decline of a security review is the session's call. The threat model gains "A standing goal decides alone" and "Removals lose local work" gains "outside a goal".
+This replaces ADR 0125, which gave a goal one bounded step where the work would otherwise stop: the bounded step, its limits, "Trade-offs under a goal" and "A goal never lifts" all go. It amends [0128](0128-the-pact-names-no-lead-session-and-keeps-chat-only-where-it-closes-a-gap.md): under a goal, a merge, an install, a publish and a removal no longer wait for the owner's confirm in chat, and the decline of a security review is the session's call. The threat model gains "A standing goal decides alone" and "Removals lose local work" gains "outside a goal".
 
 ## Why
 

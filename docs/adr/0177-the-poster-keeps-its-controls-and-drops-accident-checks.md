@@ -1,6 +1,6 @@
 # The poster keeps its controls and drops accident checks
 
-The poster loses six accident checks, none a threat-model control and none relying on an agent app, and the page-faithful copies behind its content scan (PACT-115). Supersedes [ADR 0076](0076-the-poster-checks-the-lens-dispositions-table.md), [ADR 0083](0083-the-poster-refuses-wrapped-prose-and-relative-links.md) and [ADR 0122](0122-the-poster-scan-reads-page-faithful-copies-beside-a-frozen-floor.md). Amends [ADR 0117](0117-a-review-comment-opens-with-a-human-layer-and-folds-its-data.md) (its fence check), and [ADR 0120](0120-the-poster-edits-signed-posts-with-a-reason-line.md), [ADR 0144](0144-the-status-comment-keeps-only-its-newest-reason-line.md) and [ADR 0152](0152-the-poster-takes-a-strict-json-post-with-quote-and-intent.md) (the reason lines), and [ADR 0090](0090-lens-findings-carry-their-state-against-the-base.md), [ADR 0126](0126-the-pact-has-no-secret-or-personal-data-rules.md) and [ADR 0138](0138-a-review-comment-opens-with-one-to-three-diagrams.md) (what they say of `table/state`, `edit/leak` and `fence/unclosed`).
+The poster loses six accident checks, none a threat-model control and none relying on an agent app, and the page-faithful copies behind its content scan (PACT-115). Replaces ADR 0076, the check of the Lens dispositions table; ADR 0083, the refusals of wrapped prose and relative links; and ADR 0122, the copies that read a text as GitHub's page shows it. Amends [ADR 0117](0117-a-review-comment-opens-with-a-human-layer-and-folds-its-data.md) (its fence check), and [ADR 0120](0120-the-poster-edits-signed-posts-with-a-reason-line.md), [ADR 0144](0144-the-status-comment-keeps-only-its-newest-reason-line.md) and [ADR 0152](0152-the-poster-takes-a-strict-json-post-with-quote-and-intent.md) (the reason lines), and [ADR 0090](0090-lens-findings-carry-their-state-against-the-base.md), [ADR 0126](0126-the-pact-has-no-secret-or-personal-data-rules.md) and [ADR 0138](0138-a-review-comment-opens-with-one-to-three-diagrams.md) (what they say of `table/state`, `edit/leak` and `fence/unclosed`).
 
 The owner's ask, by voice to the lead's session, as PACT-115 quotes it: "I feel like we could easily start one planning session that audits what is already covered by the threat model and what is already covered by the GitHub app and deletes all of that from the poster. But we should also make sure that it would work without the GitHub app because people could install one or the other or both, right?" The picks below were approved by the owner, relayed by the lead.
 
@@ -18,8 +18,9 @@ A check the threat model names as a control stays: the threat model relies on it
 | `edit/author`, `edit/target` | A control, and no edit of the wrong item |
 | `edit/unsigned` | With no app, the owner's own comments share the session's login, so this stops a session editing the owner's typed words |
 | The read-back compare and every exit code | The poster's core job |
+| The poster never rewrites a body | What lands is what the session wrote and checked |
 | `as/not-app`, `pin/check`, `app/token` | A control with an app |
-| `owner/repo`, `owner/github`, `as/missing`, `as/differs` | An app's token covers the repo, but nothing else does without one |
+| `owner/repo`, `owner/github`, `as/missing`, `as/differs` | An app's token covers the repo, but nothing else does without one. GitHub follows a renamed or transferred repo, so the poster asks it who owns the repo: a name the login once owned can't carry a post to its new owner |
 | The decision mark and owned lines (`edit/decision`, `post/owned-line`), read as plain text and after NFKC | With no app, a forged "Owner decision, from chat." under the owner's login counts as the owner's decision |
 | The `file/` rules and `text/body-length` | Small, and no read of the wrong file |
 | The ask and read-back machinery | It carries out `review.md`'s record rules, which neither the threat model nor an app does |
@@ -32,7 +33,7 @@ Each is an accident check, none is a control, and none relied on an app's identi
 | --- | --- |
 | The Lens dispositions table check (`table/`) | A format backstop for review records; it never ran on a record kept off GitHub |
 | `fence/unclosed` | It kept the table check honest; an open fence shows text as code and hides nothing from a reader of the source |
-| `text/hard-wrap`, `link/relative` | Cosmetic; an edit fixes either |
+| `text/hard-wrap`, `link/relative` | Cosmetic; an edit fixes either. GitHub shows each line break inside a paragraph of a post, and a relative link there gives a 404 |
 | The `reason` field, the `Edited:` lines and `edit/reasons` | GitHub's edit history keeps every version and its editor; the signature line still names the session. The threat model already accepts an edit of relied-on text |
 | `edit/record` | `edit/unsigned` already narrows who edits a record, and history keeps the old text |
 | `edit/leak` | The new body is still scanned |

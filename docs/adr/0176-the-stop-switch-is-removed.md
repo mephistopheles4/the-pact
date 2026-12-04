@@ -1,6 +1,6 @@
 # The stop switch is removed
 
-The `session-stop-deny` setting goes, with no stand-in (PACT-116). Supersedes [ADR 0169](0169-the-cleaner-stops-a-finished-session-behind-the-stop-switch.md), and [ADR 0148](0148-deny-rules-come-only-behind-a-switch-that-owns-them.md) in part. The owner never asked for it. Their words, in the lead's chat as the issue quotes them: "remove that, that was added by drift i never asked for"; and, relayed by the lead, in the PACT-116 comment "Decision (relayed): no security pair; remove the switch completely": "And I never asked for this tool, so please nuke it hard."
+The `session-stop-deny` setting goes, with no stand-in (PACT-116). Replaces ADR 0169, under which the switch also held back the cleaner's stop, and [ADR 0148](0148-deny-rules-come-only-behind-a-switch-that-owns-them.md) in part. The owner never asked for it. Their words, in the lead's chat as the issue quotes them: "remove that, that was added by drift i never asked for"; and, relayed by the lead, in the PACT-116 comment "Decision (relayed): no security pair; remove the switch completely": "And I never asked for this tool, so please nuke it hard."
 
 ## What changed
 
@@ -12,7 +12,17 @@ The `session-stop-deny` setting goes, with no stand-in (PACT-116). Supersedes [A
 ## What stays
 
 - The cleaner's own deny and ask rules, behind the cleaner's switch and recorded, as ADR 0148 set them: a deny rule still comes only behind a switch that owns it.
-- The rest of ADR 0169's stop: finished is the status file's word; the stop is tied to the folder by the session's own lock, with no twin; `remove` leaves a worktree git would refuse, reads the session again, runs `claude stop <jobId>` by absolute path with no shell, waits for the folder to be free, then removes. No `claude` on an absolute `PATH` entry means no stop.
+- The cleaner still stops a finished background session in a worktree it removes, so one ask clears both (PACT-80):
+  - **Finished is the status file's word.** Kind `bg`, status `idle`, an 8-hex `jobId` that opens the `sessionId`, a positive whole `pid`, and a file named `<pid>.json`. Anything else is live. No shell and no `claude agents` call.
+  - **Tied to the folder.** A stop is offered only for one finished session whose pid is the one in the worktree's own lock, `claude session <folder> (pid <n>)`, and whose `jobId` and `sessionId` no other status file carries. Otherwise the worktree stays in use.
+  - **The order.** `remove` leaves a worktree git would refuse, reads the session again, runs `claude stop <jobId>` by absolute path with no shell, waits up to 15 s for the folder and the pid to let go, then removes. The override's last read runs after the wait.
+  - **No `claude` on an absolute `PATH` entry** means no stop.
+
+## Why the stop is tied to the folder
+
+- **The status file is data a session or a plant can write.** The lock is git's record of the pid that made the worktree. The tie raises the cost of pointing a stop elsewhere and does not close it: a plant that also rewrites the victim's own status file and the lock gets past it, since any process of the owner's can write both.
+- **Only an idle session is stopped.** A busy or waiting one would lose its turn. Idle stands in for finished and may be waiting on its lead; the conversation stays (`claude attach <id>`).
+- **`claude agents --json` was not taken** for the state: it runs a child process whose output must be read, and the status file is read already.
 
 ## What it costs
 
