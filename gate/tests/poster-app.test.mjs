@@ -12,7 +12,7 @@ import { copyFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import * as helper from '../../pact/tools/gh-app.mjs';
-import { SCHEMA, hasHeard, pinFile, post, postAsApp } from '../../pact/tools/poster.mjs';
+import { EXAMPLES, SCHEMA, SURFACES, hasHeard, pinFile, post, postAsApp } from '../../pact/tools/poster.mjs';
 import { childEnv } from './gate-run.mjs';
 import { BOT, IDS, OWNER, SLUG, world as helperWorld, writePin } from './gh-app-world.mjs';
 import { REPO } from './text.mjs';
@@ -138,6 +138,16 @@ test('a pull request goes out as the bot on a token that may also read contents,
   assert.deepEqual(mints.map(f => f.body), [{ repositories: ['sandbox'], permissions: { contents: 'read', issues: 'write', pull_requests: 'write' } }]);
   assert.deepEqual(s.gh.writes().map(c => [c.as, c.path]), [['app', `repos/${TARGET}/pulls`]]);
   assert.ok(minted(s).includes(s.gh.writes()[0].env.GH_TOKEN), 'the write carries the minted token');
+});
+
+// #PACT-161 C2: every other surface mints the post set alone, whether or not its post then lands
+test('every post and edit but opening a pull request mints a token with no right to the contents', async t => {
+  for (const surface of Object.keys(SURFACES).filter(s => s !== 'pull-request')) {
+    const s = setup(t);
+    await run(t, s, surface, { ...EXAMPLES[surface], repo: TARGET, as: BOT, body_file: 'body.md' });
+    const mints = mintPosts(s).filter(f => f.url.includes('/access_tokens'));
+    assert.deepEqual(mints.map(f => f.body), [{ repositories: ['sandbox'], permissions: { issues: 'write', pull_requests: 'write' } }], surface);
+  }
 });
 
 // #604 C6: a missing `as`, the owner's own login and another bot are refused as/not-app, with nothing minted or sent
