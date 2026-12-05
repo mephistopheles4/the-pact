@@ -325,14 +325,12 @@ test('with the cleaner on, the rules file holds its part after the poster\'s; of
 });
 
 // #438 C13: the fixed list, pinned.
-test('the cleaner\'s deny rules are the eighteen fixed rules', () => {
-  // #439 S1.1: `claude rm *` joins the sixteen git rules, last in each shell's run.
-  const p = [...['worktree remove *', '* worktree remove *', 'branch -d *', '* branch -d *', 'branch -D *', '* branch -D *', 'branch --delete *', '* branch --delete *'].map(x => `git ${x}`), 'claude rm *'];
+test('the cleaner\'s deny rules are the sixteen fixed rules', () => {
+  // PACT-177: the sixteen git rules; `claude rm *` left them (ADR 0188).
+  const p = ['worktree remove *', '* worktree remove *', 'branch -d *', '* branch -d *', 'branch -D *', '* branch -D *', 'branch --delete *', '* branch --delete *'].map(x => `git ${x}`);
   assert.deepEqual([...CLEANER_DENY], [...p.map(x => `Bash(${x})`), ...p.map(x => `PowerShell(${x})`)]);
   assert.ok(Object.isFrozen(CLEANER_DENY));
-  assert.equal(CLEANER_DENY.length, 18);
-  assert.equal(CLEANER_DENY[8], 'Bash(claude rm *)', 'the ninth rule');
-  assert.equal(CLEANER_DENY[17], 'PowerShell(claude rm *)', 'the eighteenth rule');
+  assert.equal(CLEANER_DENY.length, 16);
   // #464 T8: the copy the page shows is this one.
   assert.deepEqual([...SHARED_DENY], [...CLEANER_DENY]);
   assert.ok(Object.isFrozen(SHARED_DENY));
@@ -394,23 +392,12 @@ function denies(rule, command) {
   return parts.some(p => re.test(p.trim()));
 }
 
-const RM_RULES = CLEANER_DENY.filter(r => r.includes('claude rm'));
-
-// #439 C5: each new rule matches its bad cases under the model above, and none of the neighbours.
-test('the matcher model: the new rules match their bad cases and none of the neighbours', () => {
-  assert.deepEqual(RM_RULES, ['Bash(claude rm *)', 'PowerShell(claude rm *)']);
-  const shells = rules => rules.map(r => [r, r.startsWith('PowerShell')]);
-  for (const [rule, ps] of shells(RM_RULES)) {
-    for (const c of ['claude rm 3fa9c1', 'claude rm', 'claude rm 3fa9c1 --force-remove-worktree --discard-unpushed']) assert.ok(denies(rule, c), `${rule} matches ${c}`);
-    if (ps) assert.ok(denies(rule, 'Claude RM 3fa9c1'), `${rule} matches the cased form`);
+// PACT-177: a session's own `claude rm` meets none of the cleaner's deny rules under the model above (ADR 0188).
+test('the matcher model: no cleaner deny rule matches claude rm, and the model can still say yes', () => {
+  for (const rule of CLEANER_DENY) {
+    for (const c of ['claude rm 3fa9c1', 'claude rm', 'Claude RM 3fa9c1', 'claude rm 3fa9c1 --force-remove-worktree --discard-unpushed']) assert.ok(!denies(rule, c), `${rule} must not match ${c}`);
   }
-  const NEIGHBOURS = ['claude --bg -w pact-1 "stop it, then rm the file"', 'claude attach 3fa9c1', 'claude agents', 'git rm x', 'claude stopwatch', 'claude rmdir x', 'claude killall', 'claude daemon status', 'claude daemon logs', 'claude respawnable', 'claude kill-switch'];
-  for (const rule of RM_RULES) {
-    for (const c of NEIGHBOURS) assert.ok(!denies(rule, c), `${rule} must not match ${c}`);
-  }
-  // The model can say no: the mid-`*` shape the spec rejects does catch a session start.
-  assert.ok(denies('Bash(claude * stop *)', 'claude --bg -w pact-1 please stop it now'));
-  // No new rule holds a `*` other than its trailing one.
-  for (const rule of RM_RULES) assert.equal(rule.split('*').length, 2, `${rule} holds one star`);
-  for (const rule of RM_RULES) assert.ok(rule.endsWith(' *)'), `${rule} ends with a space and a star`);
+  // The model can say yes: the retired rule shape does catch it.
+  assert.ok(denies('Bash(claude rm *)', 'claude rm 3fa9c1'));
+  assert.ok(denies('PowerShell(claude rm *)', 'Claude RM 3fa9c1'));
 });

@@ -2,7 +2,6 @@
   "permissions": {
     "defaultMode": "auto",
     "deny": [
-      "Bash(claude rm *)",
       "Bash(git * branch --delete *)",
       "Bash(git * branch -D *)",
       "Bash(git * branch -d *)",
@@ -11,7 +10,6 @@
       "Bash(git branch -D *)",
       "Bash(git branch -d *)",
       "Bash(git worktree remove *)",
-      "PowerShell(claude rm *)",
       "PowerShell(git * branch --delete *)",
       "PowerShell(git * branch -D *)",
       "PowerShell(git * branch -d *)",
