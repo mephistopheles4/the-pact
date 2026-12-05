@@ -619,7 +619,8 @@ export const DEFAULT_CONFIG_NAME = 'Level 3 · Full';
  * COMMANDS line names pact commands, each once, in PACT_COMMANDS order (#203).
  * One TOOLS line follows it straight after, naming pact tools the same way
  * (#280), and none with no configuration. At most one DECISION-MODEL line
- * follows, none with no configuration.
+ * follows, none with no configuration. At most one SENSITIVE line, when the
+ * configuration holds a sensitive key (PACT-155), none with no configuration.
  * A CONFIG line names a user file, the pact's default (#183 T4a) or none; the
  * digest is taken over "user" or "default" to match. SKILL lines follow the
  * TOOLS line, one per skill path, none with no configuration (#183 T4a).
@@ -642,6 +643,7 @@ export function parseRenderLines(lines, { project, hash }) {
   let commandsOffKeyPresent = false;
   let tools = null;
   let decisionModel = null;
+  let sensitive = false;
   let commandsAt = -1;
   let commandsOffAt = -1;
   let toolsAt = -1;
@@ -672,7 +674,8 @@ export function parseRenderLines(lines, { project, hash }) {
       if (!retired) refuse('render-unknown-line', 'the renderer printed a line the install does not read.');
       if (retiredNames.some(r => r.mark === m[1] && r.agent === retired)) refuse('render-retired-twice', 'the renderer reported one retired name twice.');
       retiredNames.push({ mark: m[1], agent: retired });
-    } else if (l === 'CONFIG none') configs.push({ kind: 'none' });
+    } else if (l === 'SENSITIVE set' && !sensitive) sensitive = true;
+    else if (l === 'CONFIG none') configs.push({ kind: 'none' });
     else if ((m = /^CONFIG (user|default) ([0-9a-f]{64})$/.exec(l))) configs.push({ kind: m[1], sha256: m[2] });
     else if ((m = SKILL_LINE_RE.exec(l))) {
       const segs = m[3].split('/');
@@ -751,6 +754,7 @@ export function parseRenderLines(lines, { project, hash }) {
     if (commandsKeyPresent || commands.length || commandsOffKeyPresent || commandsOff.length) refuse('render-none-extras', 'the renderer reported a pact command with no configuration.');
     if (tools.length) refuse('render-none-extras', 'the renderer reported a pact tool with no configuration.');
     if (decisionModel !== null) refuse('render-none-extras', 'the renderer reported a decision model with no configuration.');
+    if (sensitive) refuse('render-none-extras', 'the renderer reported a sensitive key with no configuration.');
     if (workflows.length) refuse('render-none-extras', 'the renderer reported a workflow playbook with no configuration.');
     if (skills.length) refuse('render-none-extras', 'the renderer reported a skill source with no configuration.');
   } else {
@@ -761,7 +765,7 @@ export function parseRenderLines(lines, { project, hash }) {
     for (const w of workflows) text += `workflow ${w.id} ${w.file} ${w.blockSha256}\n`;
     if (digest !== hash(Buffer.from(text, 'ascii')).slice(0, 12)) refuse('render-digest', "the renderer's configuration digest is missing or does not match the configuration hashes it reported.");
   }
-  return { renderHash, diffHash, config, digest, values, edits, blockHashes, retiredNames, retiredSettings, agentSets, commands, commandsKeyPresent, commandsOff, commandsOffKeyPresent, tools, decisionModel, workflows, skills };
+  return { renderHash, diffHash, config, digest, values, edits, blockHashes, retiredNames, retiredSettings, agentSets, commands, commandsKeyPresent, commandsOff, commandsOffKeyPresent, tools, decisionModel, sensitive, workflows, skills };
 }
 
 /**
@@ -2678,7 +2682,7 @@ export const SECURITY_PARTS = Object.freeze(['tiers', 'sensitive', 'workflow', '
  * a person may run any agent on any model (#262).
  */
 export function securityDefaultsLine(parsed, record) {
-  const parts = SECURITY_PARTS.filter(p => parsed.edits.has(p) || (p === 'workflow' && parsed.workflows.length > 0));
+  const parts = SECURITY_PARTS.filter(p => parsed.edits.has(p) || (p === 'workflow' && parsed.workflows.length > 0) || (p === 'sensitive' && parsed.sensitive));
   if (!parts.length) return null;
   if (parsed.config.kind === 'default') {
     // The record holds the default's digest, and no configuration file, when the last install rendered the default.
@@ -2730,6 +2734,7 @@ export function configBlock(parsed, rulesHash, record, ids = []) {
     for (const [k, v] of parsed.retiredSettings) out.push(retiredSettingWarn(k, v, "the pact's default configuration", false));
     out.push(`  ${CHECKPOINTS_NOTE}`);
     for (const [k, e] of parsed.edits) out.push(`  WARN: the pact's default configuration edits ${k} (${e.op}).`);
+    if (parsed.sensitive) out.push("  WARN: the pact's default configuration sets the sensitive list and route.");
     for (const w of parsed.workflows) out.push(`  WARN: the pact's default configuration sets workflow playbook ${w.id}.`);
     out.push(`  To keep the pact's own text instead, write a ${CONFIG_REL} of your own; docs/install.md says how.`);
     return out;
@@ -2744,6 +2749,8 @@ export function configBlock(parsed, rulesHash, record, ids = []) {
   for (const [k, v] of parsed.retiredSettings) out.push(retiredSettingWarn(k, v, 'the user configuration', false));
   out.push(`  ${CHECKPOINTS_NOTE}`);
   for (const [k, e] of parsed.edits) out.push(`  WARN: the user configuration edits ${k} (${e.op}).`);
+  if (parsed.sensitive) out.push('  WARN: the user configuration sets the sensitive list and route.');
+  if (parsed.edits.get('sensitive')?.op === 'replace') out.push("  WARN: the sensitive part is your own copy of its text, so a change to the pact's wording doesn't reach it; build your Scriptorium page again and save from it to keep your list and route as settings instead.");
   for (const w of parsed.workflows) out.push(`  WARN: the user configuration sets workflow playbook ${w.id}.`);
   for (const [name, a] of parsed.agentSets) out.push(`  WARN: the user configuration sets ${name} to \`${a.model}\`, ${a.effort} effort.`);
   for (const r of parsed.retiredNames) out.push(`  WARN: the user configuration's ${r.mark} block names ${r.agent}, an agent the pact retired; take the name out of the block, and where it sat in the spec pair put unstated-lens in its place.`);

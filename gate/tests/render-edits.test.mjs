@@ -612,3 +612,44 @@ test('a block\'s text never reaches the renderer\'s output lines on a pass', t =
   assert.ok(!r.stdout.includes(C), r.stdout);
   assert.ok(r.bytes.toString('utf8').includes(`\n${C} text.`));
 });
+
+// ------------------------------------------------------------ the sensitive key (PACT-155)
+
+const SENSITIVE = { items: ['auth', 'payments', 'personal data'], tier: 'Thorough', plan: 'planning model, high', build: 'my-model, medium', stage: 'Build' };
+const sensitiveHome = (t, over = {}, edits = [], blocks = {}) => homeWith(t, { schema: 1, sensitive: { ...SENSITIVE, ...over }, edits }, blocks);
+
+// PACT-155 C3: the person's choices sit in the pact's wording, so a change to that wording reaches them.
+test('the sensitive key fills the list, the route and the stage into the pact\'s own text, and a reworded policy sentence reaches it', t => {
+  const r = render(t, sensitiveHome(t));
+  assert.equal(r.code, 0, r.out);
+  const prose = b => b.toString('utf8').replace(/\s+/g, ' ');
+  assert.match(prose(r.bytes), /By default, sensitive work is auth, payments and personal data: thorough, planned on the planning model at high and built on my-model at medium, with the security pair,/);
+  assert.match(prose(r.bytes), /offer the security pair once more at Build when/);
+  assert.doesNotMatch(prose(r.bytes), /crypto/);
+  assert.equal(applyDiff(withoutOpenMarks(read(SOURCE)), r.diff.toString('utf8')), r.bytes.toString('utf8'));
+  const reworded = read(SOURCE).replace('That is the sensitive route.', 'That is the route I call sensitive.');
+  assert.match(prose(render(t, sensitiveHome(t), sourceFile(t, reworded)).bytes), /auth, payments and personal data: thorough,.* That is the route I call sensitive\./);
+});
+
+test('the sensitive key takes an add-after edit beside it: the filled part, then the added text', t => {
+  const r = render(t, sensitiveHome(t, {}, [{ mark: 'sensitive', op: 'add-after', file: 'more.md' }], { 'more.md': 'Payments also need a second look.\n' }));
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.bytes.toString('utf8'), /work is auth, payments and personal data:[\s\S]*until I answer\.\nPayments also need a second look\.\n/);
+});
+
+// PACT-155 C5, one bad case per family: the shape, a label, the route's words, the key beside an edit that takes the part away, and a source that no longer holds the pact's own choices.
+for (const [what, over, reason] of [
+  ['an unknown field', { extra: 1 }, /must be an object of items, tier, plan, build/],
+  ['a label over 60 characters', { items: ['a'.repeat(61)] }, /sensitive items must list 1 to 20 labels/],
+  ['a tier with a line break', { tier: 'Thorough\nand more' }, /sensitive tier must be a tier's name/],
+  ['a route with no effort', { plan: 'planning model' }, /sensitive plan and build must each be a model and an effort/],
+  ['an empty stage', { stage: ' ' }, /sensitive stage must be a stage's name/],
+]) test(`bad case: a sensitive key with ${what} refuses`, t => refusedWith(render(t, sensitiveHome(t, over)), 'config-sensitive', reason));
+
+test('bad case: the sensitive key beside an edit that replaces the part refuses', t => {
+  refusedWith(render(t, sensitiveHome(t, {}, [{ mark: 'sensitive', op: 'replace', file: 's.md' }], { 's.md': 'My own words.\n' })), 'config-sensitive', /cannot both be set; keep one/);
+});
+
+test('bad case: a source that no longer words the pact\'s own list refuses a sensitive key', t => {
+  refusedWith(render(t, sensitiveHome(t), sourceFile(t, read(SOURCE).replace('work is auth, crypto and', 'work is auth and'))), 'render', /the pact's own list and route no longer match the source/);
+});

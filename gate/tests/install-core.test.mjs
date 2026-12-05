@@ -293,6 +293,7 @@ const noneBase = () => ({ in: [`RENDERED ${H('a')}`, `DIFF ${H('d')}`, 'CONFIG n
     // #302 C3: a retired name in a block is a warning line the install reads, once per part and only for a retired agent.
     { id: 'retired-name-twice', plant: rep('RESULT', 'RETIRED-NAME block moves good-enough-lens\nRETIRED-NAME block moves good-enough-lens\nRESULT'), fails: ['render-retired-twice'], why: 'one retired name reported twice for one part' },
     { id: 'retired-name-not-retired', plant: rep('RESULT', 'RETIRED-NAME block moves scout\nRESULT'), fails: ['render-unknown-line'], why: 'a live agent is no retired name' },
+    { id: 'sensitive-twice', plant: rep('COMMANDS finis', 'SENSITIVE set\nSENSITIVE set\nCOMMANDS finis'), fails: ['render-unknown-line'], why: 'the sensitive key reported twice' },
     { id: 'retired-name-no-block', plant: rep('RESULT', 'RETIRED-NAME block tiers good-enough-lens\nRESULT'), fails: ['render-retired-no-block'], why: 'a part with no edit block cannot name a retired agent' },
     { id: 'hash-line-with-more', plant: rep(`RENDERED ${H('a')}`, `RENDERED ${H('a')} x`), fails: ['render-unknown-line'], why: 'anything after the hash' },
     { id: 'two-diff-hashes', plant: rep('CONFIG', `DIFF ${H('c')}\nCONFIG`), fails: ['render-two-diffs'], why: 'two diff hashes' },
@@ -1525,6 +1526,9 @@ test('the security-defaults line: each part Scriptorium builds alone shows it, a
     assert.doesNotMatch(line, /a\.md|blocks/, 'it names no block file');
   }
   assert.equal(core.securityDefaultsLine(withEdit('moves'), null), null);
+  // PACT-155 C5: the sensitive key shows it as an edit to the part does.
+  const set = core.parseRenderLines(renderBase().in.replace('COMMANDS ', 'SENSITIVE set\nCOMMANDS ').split('\n'), { project: false, hash: sha256 });
+  assert.match(core.securityDefaultsLine(set, null), /^WARN: SECURITY DEFAULTS: the user configuration edits sensitive, which/);
   const p = withEdit('lenses');
   const same = core.parseRecord(json({ commit: 'x', files: ['f'], config: [{ kind: 'user', sha256: U }, { kind: 'block', path: 'a.md', sha256: H('e') }] }));
   const changed = core.parseRecord(json({ commit: 'x', files: ['f'], config: [{ kind: 'user', sha256: U }, { kind: 'block', path: 'a.md', sha256: H('9') }] }));

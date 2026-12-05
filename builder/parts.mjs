@@ -5,8 +5,9 @@
 // build.mjs imports it to check a builder file and to run the compiled parts
 // through the installer's renderer, and copies its source into the builder
 // page, between the parts-code marks, with each "export " taken off. So the
-// page and the check compile with the same code. It imports nothing and
-// touches nothing: plain functions over plain data, safe in the page.
+// page and the check compile with the same code. It imports only the
+// text helpers it shares with the renderer, which build.mjs copies in ahead of
+// it, and touches nothing: plain functions over plain data, safe in the page.
 //
 // The data, in a builder file (and in the page's state):
 //   tiers:         [{ id, name, fits, plan, build }]        1 to 6, lightest first; plan may be 'none'
@@ -27,6 +28,8 @@
 //
 // The compiled default of each part is the text between its marks in
 // pact/rules.md, byte for byte; a builder test holds them together.
+
+import { fillSensitive, listJoin, wrap } from '../gate/shared.mjs';
 
 export const PART_MARKS = Object.freeze(['moves', 'tiers', 'sensitive', 'workflow', 'lenses', 'qualities', 'cost-limits']);
 // The tiers (#262): any number from 1 to TIERS_MAX, lightest first, each with
@@ -97,7 +100,6 @@ export const PLAYBOOK_KINDS = Object.freeze(['coding', 'general']);
 export const PLAYBOOK_CAPS = Object.freeze({ playbooks: 12, skillPacks: 12, cell: 180, bytes: 16384 });
 const WINDOWS_RESERVED_RE = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
 
-const SECURITY_PAIR = ['adversarial-lens', 'data-lens'];
 
 const DEFAULT_WORKFLOW_GRAPH = {
   stages: [
@@ -471,27 +473,6 @@ export function tiersWords(p, ids) {
 }
 
 const tick = n => `\`${n}\``;
-/** "a", "a and b", "a, b and c". */
-export function listJoin(xs) {
-  return xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`;
-}
-/** "planning model, high" read as "the planning model at high"; "my-model, high" as "my-model at high". */
-const modelWords = m => `${MODEL_NAMES.includes(m.split(', ')[0]) ? 'the ' : ''}${m.replace(', ', ' at ')}`;
-
-/** Prose wrapped at 77 columns, as the rules file is: words kept whole, single spaces. */
-export function wrap(text, width = 77) {
-  const out = [];
-  let line = '';
-  for (const w of text.split(' ')) {
-    if (line && line.length + 1 + w.length > width) {
-      out.push(line);
-      line = w;
-    } else line = line ? `${line} ${w}` : w;
-  }
-  if (line) out.push(line);
-  return out.join('\n');
-}
-
 /** A table row from its cells: an empty cell is one space between its bars. */
 const row = cells => `|${cells.map(c => (c ? ` ${c} ` : ' ')).join('|')}|`;
 const rule = n => row(Array.from({ length: n }, () => '---'));
@@ -503,8 +484,6 @@ export /** The moves: each a bullet with its lead-in in bold, its text wrapped u
 function compileMoves(p) {
   return `${p.moves.map(m => [`- **${m.lead}.**`, ...wrap(m.text, 75).split('\n').map(l => `  ${l}`)].join('\n')).join('\n')}\n\n${wrap(NUDGE_LINE)}`;
 }
-
-const tierName = (p, id) => (p.tiers.find(t => t.id === id) || { name: id }).name.toLowerCase();
 
 function compileTiers(p) {
   return [row(['Tier', 'Fits', 'Plan', 'Build']), rule(4), ...p.tiers.map(t => row([`**${t.name}**`, t.fits, t.plan, t.build]))].join('\n');
@@ -518,17 +497,10 @@ function backstopStage(p) {
   return st && typeof st.name === 'string' && st.name.trim() ? st.name : 'Test';
 }
 
-export function compileSensitive(p) {
+/** The sensitive part's data as config.json's `sensitive` key holds it (PACT-155): the tier and the stage by name, since the renderer knows no ids. */
+export function sensitiveSetting(p) {
   const s = p.sensitive;
-  const models = s.plan === s.build ? `planned and built on ${modelWords(s.plan)}` : `planned on ${modelWords(s.plan)} and built on ${modelWords(s.build)}`;
-  return wrap([
-    `Sensitive work gets more checking when I choose it. By default, sensitive work is ${listJoin(s.items)}: ${tierName(p, s.tier)}, ${models}, with the security pair, ${tick(SECURITY_PAIR[0])} and ${tick(SECURITY_PAIR[1])}, on the spec and the diff. That is the sensitive route.`,
-    'Read each label on that list narrowly and literally — direct work on that surface, not tangential local logic.',
-    'Only when the work matches a label on that list, say which label it matches and why in one line in your tier proposal and recommend the route; I take it or not.',
-    `If I didn't take the route, offer the security pair once more at ${backstopStage(p)} when the change matches the list. Beyond that one offer, sensitivity doesn't stop the run.`,
-    "An offer I haven't answered stays open, in one line, in every hand-off and in the result.",
-    'If you find a list match later, say so in one line at the next hand-off or result, and keep saying it until I answer.',
-  ].join(' '));
+  return { items: [...s.items], tier: (p.tiers.find(t => t.id === s.tier) || { name: s.tier }).name, plan: s.plan, build: s.build, stage: backstopStage(p) };
 }
 
 /** The stages in the order the work takes them: along the default ways on from the first, then any not reached, in list order. */
@@ -688,9 +660,13 @@ export function compileCostLimits(p) {
   return [row(['Cost', 'Counted as', 'Limit', 'At the limit']), rule(4), ...p.costLimits.map(c => row([c.cost, c.counted, c.limit, c.atLimit]))].join('\n');
 }
 
-/** Each part's text: { moves, tiers, sensitive, workflow, lenses, qualities, 'cost-limits' }. */
-export function compileParts(p) {
-  return { moves: compileMoves(p), tiers: compileTiers(p), sensitive: compileSensitive(p), workflow: compileWorkflow(p), lenses: compileLenses(p), qualities: compileQualities(p), 'cost-limits': compileCostLimits(p) };
+/**
+ * Each part's text: { moves, tiers, sensitive, workflow, lenses, qualities, 'cost-limits' }.
+ * `sensitiveText` is the pact's own sensitive part: that wording lives only in
+ * pact/rules.md, and the person's choices are filled into it (PACT-155).
+ */
+export function compileParts(p, sensitiveText) {
+  return { moves: compileMoves(p), tiers: compileTiers(p), sensitive: fillSensitive(sensitiveText, sensitiveSetting(p)), workflow: compileWorkflow(p), lenses: compileLenses(p), qualities: compileQualities(p), 'cost-limits': compileCostLimits(p) };
 }
 
 // ------------------------------------------------------------ the builder's checks

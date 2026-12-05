@@ -12,7 +12,7 @@ import { test } from 'node:test';
 import vm from 'node:vm';
 import { buildPage, checkBuilder } from '../../builder/build.mjs';
 import { DEFAULT_DIR_REL, DEFAULT_PRESET_REL, defaultFiles, defaultUpToDate } from '../../builder/default-config.mjs';
-import { DEFAULT_PARTS, compileSensitive, skillsProblems } from '../../builder/parts.mjs';
+import { skillsProblems } from '../../builder/parts.mjs';
 import { DEFAULT_CONFIG_DIR, DEFAULT_CONFIG_NAME } from '../install-core.mjs';
 import { runCore } from './gate-run.mjs';
 import { REPO, assertFails, assertPasses, moduleResult } from './text.mjs';
@@ -103,24 +103,23 @@ test('the page saves for the default preset exactly the files the generator writ
 });
 
 // PACT-96 C1, C2, C3: the preset is accepted whole; it carries no skill sources, and the default edits four parts and lists no skills.
-test('the preset passes the builder check, holds no skills key, and the default edits tiers, sensitive, workflow and cost-limits and lists no skills', () => {
+test('the preset passes the builder check, holds no skills key, and the default edits tiers, workflow and cost-limits, sets sensitive and lists no skills', () => {
   const preset = JSON.parse(readFileSync(join(REPO, DEFAULT_PRESET_REL), 'utf8'));
   assert.equal(Object.hasOwn(preset, 'skills'), false, 'the preset names skill sources');
   assert.deepEqual(checkBuilder(REPO, join(REPO, DEFAULT_PRESET_REL)).refusals, []);
   const config = JSON.parse(readFileSync(join(REPO, DEFAULT_DIR_REL, 'config.json'), 'utf8'));
-  assert.deepEqual(config.edits.map(e => e.mark), ['tiers', 'sensitive', 'cost-limits']);
+  assert.deepEqual(config.edits.map(e => e.mark), ['tiers', 'cost-limits']);
+  assert.deepEqual(config.sensitive, { items: ['auth', 'crypto', 'data migrations'], tier: 'Thorough', plan: 'planning model, high', build: 'executor model, medium', stage: 'Test' });
   assert.deepEqual(config.workflows, [{ id: 'software-delivery', file: 'workflow-software-delivery.md' }]);
   assert.equal(Object.hasOwn(config, 'skills'), false);
 });
 
-// PACT-96 S1, C1: the owner's tiers and sensitive list, input validation off the default config's list, and the commands in the workflow's words.
-test('the default config\'s text sets the tiers, takes input validation off the sensitive list and names impeccable\'s commands', () => {
+// PACT-96 S1, C1: the owner's tiers, input validation off the pact's sensitive list, and the commands in the workflow's words.
+test('the default config\'s text sets the tiers and names impeccable\'s commands', () => {
   const block = name => readFileSync(join(REPO, DEFAULT_DIR_REL, 'blocks', `${name}.md`), 'utf8');
   assert.match(block('tiers'), /\| \*\*Standard\*\* \| Needs a short spec \| planning model, medium \| executor model, low \|/);
   assert.match(block('tiers'), /\| \*\*Quick\*\* \| [^|]+ \| planning model, low \| executor model, low \|/);
   assert.match(block('tiers'), /\| \*\*Thorough\*\* \| [^|]+ \| planning model, high \| executor model, medium \|/);
-  assert.match(block('sensitive').replace(/\s+/g, ' '), /sensitive work is auth, crypto and data migrations: thorough, planned on the planning model at high and built on the executor model at medium/);
-  assert.doesNotMatch(block('sensitive'), /input validation/);
   const workflow = block('workflow-software-delivery');
   for (const c of ['shape', 'audit', 'critique', 'document']) assert.ok(workflow.includes(`\`impeccable\`'s \`${c}\` command: `), c);
   // #PACT-148 C1: unconfigured rules use the same three-label sensitive list as the default configuration.
@@ -179,7 +178,7 @@ test('with a person\'s configuration, the render is the same whether or not the 
       cpSync(join(REPO, DEFAULT_CONFIG_DIR, 'config.json'), join(dir, 'config.json'));
       if (d.def === 'workflow') {
         mkdirSync(join(dir, 'blocks'), { recursive: true });
-        for (const f of ['tiers.md', 'sensitive.md', 'cost-limits.md']) cpSync(join(REPO, DEFAULT_CONFIG_DIR, 'blocks', f), join(dir, 'blocks', f));
+        for (const f of ['tiers.md', 'cost-limits.md']) cpSync(join(REPO, DEFAULT_CONFIG_DIR, 'blocks', f), join(dir, 'blocks', f));
       }
       return { def: dir };
     }
@@ -251,18 +250,8 @@ test('the page loads a builder file\'s skills, and saves them unchanged in build
   assert.deepEqual(out.problems, []);
 });
 
-// #PACT-148 C1: generic narrow-reading guidance with no hardcoded label definitions and reopen offer across all presets.
-test('sensitive block compiles generic narrow-reading guidance without hardcoded label meanings and presets use reopen offer', () => {
-  const def = compileSensitive(DEFAULT_PARTS).replace(/\s+/g, ' ');
-  assert.match(def, /That is the sensitive route\. Read each label on that list narrowly and literally — direct work on that surface, not tangential local logic\./);
-  assert.doesNotMatch(def, /think it sensitive otherwise|A flag|input validation|auth means|crypto means|data migrations means/);
-  assert.match(def, /Only when the work matches a label on that list, say which label it matches and why/);
-
-  const custom = compileSensitive({ ...DEFAULT_PARTS, sensitive: { ...DEFAULT_PARTS.sensitive, items: ['payments', 'constructor'] } }).replace(/\s+/g, ' ');
-  assert.match(custom, /sensitive work is payments and constructor: thorough/);
-  assert.match(custom, /Read each label on that list narrowly and literally — direct work on that surface, not tangential local logic\./);
-  assert.doesNotMatch(custom, /\[native code\]|Object/);
-
+// #PACT-148 C1: the reopen offer across all presets.
+test('every preset makes a high security finding an offer to reopen the stage', () => {
   const presetFiles = readdirSync(join(REPO, 'builder', 'presets')).filter(f => f.endsWith('.json')).sort();
   assert.equal(presetFiles.length, 6);
   for (const f of presetFiles) {

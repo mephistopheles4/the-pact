@@ -47,6 +47,8 @@
 //     "commandsOff": [ <default pact command name>, ... ],
 //     "tools": [ <pact tool name>, ... ],
 //     "skills": [ { "repo": <owner/name>, "commit": <40 hex>, "paths": [ <folder>, ... ] } ],
+//     "sensitive": { "items": [ <label>, ... ], "tier": <tier name>, "plan": <model, effort>,
+//                    "build": <model, effort>, "stage": <stage name, optional> },
 //     "harnesses": { "install": [ <harness id>, ... ], "own": [ <harness description>, ... ] } }
 // The harnesses key (spec 0007 S5) changes nothing in the rules file: the
 // renderer holds its outer shape, and the install checks each description.
@@ -57,8 +59,12 @@
 // A tool that is on, but gh-app and clef (TOOLS_WITHOUT_PART), also fills its marked part of the rules file from
 // a fixed template (TOOL_PARTS); off, the part stays empty, so the render is
 // byte for byte what it is without the tool. No edit may target such a part.
-// A setting fills its open part from a fixed template with the checked number;
-// no text from the user file is ever spliced. An edit applies to an open part
+// A setting fills its open part from a fixed template with the checked number.
+// The sensitive key (PACT-155) is the one text from the user file itself that
+// reaches the rules file: its labels, tier, models and stage take the place of
+// the pact's own in the sensitive part (fillSensitive in shared.mjs), and every
+// other word of that part stays the pact's. An edit may add after the filled
+// part; one that replaces or removes it beside the key is refused. An edit applies to an open part
 // only: the notice slot, a setting's part and a tool's part are refused by name.
 // Block text is re-indented to the part's mark line, so text inside a move
 // stays inside it. When a configuration applies, the config-notice slot is
@@ -112,6 +118,7 @@
 //                                          RETIRED-NAME block <mark> <agent>   (after the EDIT lines: one per
 //                                          edited part whose block names a retired agent, #302; the project
 //                                          mode prints RETIRED-NAME qualities <agent>)
+//                                          SENSITIVE set   (after those, when the file holds a sensitive key)
 //   COMMANDS none, empty, or the configuration's commands list, comma-joined, in PACT_COMMANDS order
 //   COMMANDS_OFF none, empty, or the configuration's commandsOff list, comma-joined, in PACT_COMMANDS order
 //   TOOLS none, or the tools the configuration turns on, comma-joined, in PACT_TOOLS order
@@ -187,7 +194,7 @@
 import { createHash } from 'node:crypto';
 import { closeSync, constants, lstatSync, openSync, readSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { DEFAULT_COMMANDS, MARKER_RE, MAX_BYTES, PACT_COMMANDS, PACT_TOOLS, Refused, Report, SEGMENT_RE, readStrictJson, scanText } from './shared.mjs';
+import { DEFAULT_COMMANDS, MARKER_RE, MAX_BYTES, PACT_COMMANDS, PACT_TOOLS, Refused, Report, SEGMENT_RE, fillSensitive, readStrictJson, scanText } from './shared.mjs';
 
 // The open marks this version knows. Hard-coded, so no file can add one.
 // Adding a mark is a change to this list and to the pact source, a spec
@@ -218,7 +225,7 @@ const BLOCK_MAX = 16 * 1024;
 const BLOCK_PATH_MAX = 200;
 const BLOCK_DEPTH_MAX = 8;
 const SCHEMA = 1;
-const TOP_KEYS = Object.freeze(['schema', 'settings', 'edits', 'agents', 'commands', 'commandsOff', 'tools', 'decision-model', 'skills', 'workflows', 'harnesses']);
+const TOP_KEYS = Object.freeze(['schema', 'settings', 'edits', 'agents', 'commands', 'commandsOff', 'tools', 'decision-model', 'skills', 'workflows', 'sensitive', 'harnesses']);
 // The decision models `decision-model` may name: the one the coverage tool asks. A project may not set the key.
 const DECISION_MODELS = Object.freeze(['clef-flash', 'clef-full', 'jev']);
 const HARNESS_ID_RE = /^[a-z][a-z0-9-]{0,31}$/;
@@ -361,6 +368,11 @@ const TOOL_PARTS = new Map([
 
 // The project file, in the project folder, and the project rules file this
 // mode writes. The install script names the same constants.
+// The sensitive key (PACT-155): its fields, and the limits builder/parts.mjs sets on the same data.
+const SENSITIVE_KEYS = Object.freeze(['items', 'tier', 'plan', 'build', 'stage']);
+const SENSITIVE_ITEMS_MAX = 20;
+const SENSITIVE_TEXT_MAX = 60;
+
 const PROJECT_REL = Object.freeze(['.claude', 'pact-config.json']);
 const PROJECT_SHOWN = '.claude/pact-config.json';
 const PROJECT_NAMES = Object.freeze(["the project's .claude folder", 'the project configuration file']);
@@ -525,10 +537,11 @@ const valueText = v => (v === false ? 'off' : v === true ? 'on' : v);
 
 // The notice. It starts with an empty line, so it reads as its own paragraph.
 const NOTICE_MARK = 'config-notice';
-const NOTICE_TEMPLATE = (digest, values, edits, agents = [], pactDefault = false) => [
+const NOTICE_TEMPLATE = (digest, values, edits, agents = [], pactDefault = false, sensitive = false) => [
   '',
   `**Configuration in effect.** This file was rendered with ${pactDefault ? "the pact's default configuration" : 'the configuration'} \`${digest}\`.`,
   `Values set: ${values.length ? values.map(([k, v]) => `${k} ${valueText(v)}`).join(', ') : 'none'}. Parts edited: ${edits.length ? edits.map(e => `${e.mark} (${e.op})`).join(', ') : 'none'}.`,
+  ...(sensitive ? ['Sensitive work: the list and the route are set.'] : []),
   ...(agents.length ? [`Agents set: ${agents.map(a => `${a.name} (${noticeModel(a.model)}, ${a.effort} effort)`).join(', ')}.`] : []),
 ];
 
@@ -823,7 +836,7 @@ function checkConfig(buf, report, shown = CONFIG_SHOWN) {
   let ok = true;
   const keys = Object.keys(doc);
   if (keys.some(k => !TOP_KEYS.includes(k))) {
-    fail('config-key', 'a key that is not schema, settings, edits, agents, commands, commandsOff, tools, decision-model, skills, workflows or harnesses');
+    fail('config-key', 'a key that is not schema, settings, edits, agents, commands, commandsOff, tools, decision-model, skills, workflows, sensitive or harnesses');
     ok = false;
   }
   if (!Object.hasOwn(doc, 'schema') || !wholeIn(doc.schema, SCHEMA, SCHEMA)) {
@@ -877,6 +890,16 @@ function checkConfig(buf, report, shown = CONFIG_SHOWN) {
     workflows = checkWorkflows(doc.workflows, fail);
     if (workflows === null) ok = false;
   }
+  let sensitive = null;
+  if (Object.hasOwn(doc, 'sensitive')) {
+    sensitive = checkSensitive(doc.sensitive, fail);
+    if (sensitive === null) ok = false;
+    const e = edits && edits.find(x => x.mark === 'sensitive' && x.op !== 'add-after');
+    if (e) {
+      fail('config-sensitive', `edit ${e.n}: the sensitive key and an edit that takes the sensitive part's text away cannot both be set; keep one`);
+      ok = false;
+    }
+  }
   if (Object.hasOwn(doc, 'harnesses') && !harnessesOk(doc.harnesses)) {
     fail('config-harnesses', 'harnesses must be an object of install, a list of harness ids each once, and own, a list of harness descriptions');
     ok = false;
@@ -907,7 +930,30 @@ function checkConfig(buf, report, shown = CONFIG_SHOWN) {
   }
   // #603 (S7): the agent-identity switch, and only it, adds gh-app to the tools the render turns on.
   if (tools !== null && values.some(([k, v]) => k === 'agent-identity' && v === true)) tools = PACT_TOOLS.filter(c => c === 'gh-app' || tools.includes(c));
-  return ok ? { values, retired, edits, agents, commands, commandsOff, tools, decisionModel, skills, workflows } : null;
+  return ok ? { values, retired, edits, agents, commands, commandsOff, tools, decisionModel, skills, workflows, sensitive } : null;
+}
+
+/** The sensitive key (PACT-155), checked against the same limits as the builder's page: the key's value, or null after recording every refusal. */
+function checkSensitive(v, fail) {
+  if (!isObject(v) || Object.keys(v).some(k => !SENSITIVE_KEYS.includes(k))) {
+    fail('config-sensitive', 'sensitive must be an object of items, tier, plan, build and, if you like, stage');
+    return null;
+  }
+  let ok = true;
+  const bad = reason => {
+    fail('config-sensitive', reason);
+    ok = false;
+  };
+  const line = x => typeof x === 'string' && x.length <= SENSITIVE_TEXT_MAX && x.trim() !== '' && !/[\n\r|]/.test(x);
+  const choice = x => {
+    const m = typeof x === 'string' ? /^([^,]+), ([a-z]+)$/.exec(x) : null;
+    return m !== null && (/^(?:planning|executor|light) model$/.test(m[1]) || AGENT_MODEL_RE.test(m[1])) && AGENT_EFFORTS.includes(m[2]);
+  };
+  if (!Array.isArray(v.items) || !v.items.length || v.items.length > SENSITIVE_ITEMS_MAX || v.items.some(x => !line(x) || /[,:]/.test(x))) bad(`sensitive items must list 1 to ${SENSITIVE_ITEMS_MAX} labels, each one line of at most ${SENSITIVE_TEXT_MAX} characters, with no comma, colon or bar`);
+  if (!line(v.tier) || v.tier.includes('*')) bad(`sensitive tier must be a tier's name, one line of at most ${SENSITIVE_TEXT_MAX} characters, with no bar or asterisk`);
+  if (!choice(v.plan) || !choice(v.build)) bad('sensitive plan and build must each be a model and an effort, such as "planning model, high"');
+  if (Object.hasOwn(v, 'stage') && !line(v.stage)) bad(`sensitive stage must be a stage's name, one line of at most ${SENSITIVE_TEXT_MAX} characters, with no bar`);
+  return ok ? v : null;
 }
 
 /**
@@ -1327,7 +1373,7 @@ const toLines = texts => texts.map(s => Buffer.from(s, 'utf8'));
  * lines strictly between an open part's two mark lines; or null after
  * recording a refusal.
  */
-function swapsFor(lines, pairs, values, edits, digest, report, agents = [], tools = [], pactDefault = false) {
+function swapsFor(lines, pairs, values, edits, digest, report, agents = [], tools = [], pactDefault = false, sensitive = null) {
   const fail = (name, reason) => {
     report.fail('render', 'pact/rules.md', null, `${name}: ${reason}`);
     return null;
@@ -1343,6 +1389,15 @@ function swapsFor(lines, pairs, values, edits, digest, report, agents = [], tool
     if (now.length !== def.length || now.some((l, i) => !l.equals(def[i]))) return fail(spec.mark, 'the template at its default no longer matches the source');
     swaps.push({ ...p, with: value === spec.off ? [] : toLines(spec.template(value)) });
   }
+  let filled = null;
+  if (sensitive !== null) {
+    const p = pairs.get('sensitive');
+    if (!p) return fail('sensitive', 'the part is not in the source');
+    const text = fillSensitive(lines.slice(p.begin + 1, p.end).map(l => l.toString('utf8')).join('\n'), sensitive);
+    if (text === null) return fail('sensitive', "the pact's own list and route no longer match the source");
+    filled = toLines(text.split('\n'));
+    if (!edits.some(e => e.mark === 'sensitive')) swaps.push({ ...p, with: filled });
+  }
   for (const e of edits) {
     const p = pairs.get(e.mark);
     if (!p) return fail(e.mark, 'the part is not in the source');
@@ -1350,7 +1405,7 @@ function swapsFor(lines, pairs, values, edits, digest, report, agents = [], tool
     // move's continuation indent, so block text stays inside the move.
     const indent = /^ */.exec(lines[p.begin].toString('latin1'))[0];
     const block = e.lines ? toLines(e.lines.map(l => `${indent}${l}`)) : [];
-    const now = lines.slice(p.begin + 1, p.end);
+    const now = e.mark === 'sensitive' && filled ? filled : lines.slice(p.begin + 1, p.end);
     swaps.push({ ...p, with: e.op === 'replace' ? block : e.op === 'remove' ? [] : [...now, ...block] });
   }
   // A tool's part is empty in the source, and filled only while the tool is on.
@@ -1366,7 +1421,7 @@ function swapsFor(lines, pairs, values, edits, digest, report, agents = [], tool
   const n = pairs.get(NOTICE_MARK);
   if (!n) return fail(NOTICE_MARK, 'the slot is not in the source');
   if (n.end !== n.begin + 1) return fail(NOTICE_MARK, 'the slot is not empty in the source');
-  swaps.push({ ...n, with: toLines(NOTICE_TEMPLATE(digest, values, edits, agents, pactDefault)) });
+  swaps.push({ ...n, with: toLines(NOTICE_TEMPLATE(digest, values, edits, agents, pactDefault, sensitive !== null)) });
   return swaps;
 }
 
@@ -1658,12 +1713,13 @@ function run(argv, report) {
     const digest = sha256(
       `${kind} ${hash}\n${edits.filter(e => e.path).map(e => `block ${e.path} ${e.hash}\n`).join('')}${wfEntries.map(w => `workflow ${w.id} ${w.file} ${w.blockHash}\n`).join('')}`,
     ).slice(0, 12);
-    swaps = swapsFor(lines, pairs, values, edits, digest, report, agents, checked.tools, kind === 'default');
+    swaps = swapsFor(lines, pairs, values, edits, digest, report, agents, checked.tools, kind === 'default', checked.sensitive);
     if (swaps === null) return;
     const editLines = edits.map(e => (e.path ? `EDIT ${e.mark} ${e.op} ${e.hash} ${e.path}` : `EDIT ${e.mark} ${e.op}`));
     // A block is prose, so a retired agent's name in one is a warning, never a refusal; the line holds constants only (#302).
     const retiredLines = edits.flatMap(e => (e.retired ?? []).map(a => `RETIRED-NAME block ${e.mark} ${a}`));
     head.push(`CONFIG user ${hash}`, `DIGEST ${digest}`, ...values.map(([k, v]) => `VALUE ${k} ${valueText(v)}`), ...editLines, ...retiredLines);
+    if (checked.sensitive) head.push('SENSITIVE set');
     // A retired setting's line follows the VALUE lines (#564). It is put in after the push, which the gate tests plant faults by anchoring on.
     head.splice(2 + values.length, 0, ...retiredSettingLines(retired));
     // The pact's default names itself on its CONFIG line, the first in head (#183 T4a). The push keeps the
