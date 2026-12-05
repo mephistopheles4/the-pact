@@ -28,6 +28,9 @@ export const PACT_COMMANDS = Object.freeze([...DEFAULT_COMMANDS, 'make-it-so']);
 // list so seam A takes its file, but the tools list refuses it, and only the
 // agent-identity switch (a later ticket of #599) installs it.
 export const PACT_TOOLS = Object.freeze(['poster', 'cleaner', 'clef', 'coverage', 'gh-app']);
+// The modules that pact tools load (spec 0026 S2): the install's own copy of PACT_MODULES in gate/shared.mjs. A module
+// installs to TOOLS_DEST<name>.mjs whenever a tool named for it installs, and is never a tools-list name.
+export const PACT_MODULES = Object.freeze({ keystore: Object.freeze(['gh-app']) });
 const TOOLS_DEST = '.pact/tools/';
 // The pact's hook script (#482), the install's own copy of PACT_HOOKS in gate/seam-a-core.mjs: pact/hooks/<name>.mjs installs to HOOKS_DEST<name>.mjs only while the auto-compact window is on.
 export const PACT_HOOKS = Object.freeze(['compact-handoff']);
@@ -1155,7 +1158,9 @@ export function expectedCopySet(stagedRels, commands = [], tools = [], compact =
       // A pact tool (#280): pact/tools/<name>.mjs to .pact/tools/<name>.mjs.
       const name = /^([^/]+)\.mjs$/.exec(m[1])?.[1];
       if (tools.includes(name)) pact(rel, `${TOOLS_DEST}${name}.mjs`);
-      else if (!PACT_TOOLS.includes(name)) out.push([rel, null]);
+      else if (Object.hasOwn(PACT_MODULES, name)) {
+        if (PACT_MODULES[name].some(t => tools.includes(t))) pact(rel, `${TOOLS_DEST}${name}.mjs`);
+      } else if (!PACT_TOOLS.includes(name)) out.push([rel, null]);
     } else if ((m = /^pact\/hooks\/(.*)$/.exec(rel))) {
       // The pact's hook (#482): pact/hooks/<name>.mjs to .pact/hooks/<name>.mjs, only while the window is on.
       const name = /^([^/]+)\.mjs$/.exec(m[1])?.[1];
