@@ -779,7 +779,7 @@ installer's own floor) and `node` on the PATH.
 ## The guard across harnesses
 
 Claude Code keeps its cleaner permission rules and adds a `PreToolUse`
-(`Bash|PowerShell`) hook in `~/.claude/settings.json` for `claude.mjs` when
+(`Bash|PowerShell|Agent`) hook in `~/.claude/settings.json` for `claude.mjs` when
 `agent-identity` is on (independently of `auto-compact-window`). Codex and
 Antigravity, and a harness of your own whose hooks file takes either one's
 format, get the active rules from a `pact-guard` hook the install adds.
@@ -796,7 +796,7 @@ format, get the active rules from a `pact-guard` hook the install adds.
   (`~/.codex/hooks.json`, `~/.gemini/config/hooks.json`, run before shell
   commands and in Antigravity also before input typed into a running program). In
   Claude Code when `agent-identity` is on, it merges a `PreToolUse`
-  (`Bash|PowerShell`) group into `~/.claude/settings.json` calling
+  (`Bash|PowerShell|Agent`) group into `~/.claude/settings.json` calling
   `~/.pact/guard/claude.cmd` on Windows or `/usr/bin/env -u NODE_OPTIONS node
   ~/.pact/guard/claude.mjs` on POSIX. Your own hooks stay, the record lists only
   the pact's entries, and the apply backs up each hooks file and `settings.json`
@@ -833,6 +833,11 @@ format, get the active rules from a `pact-guard` hook the install adds.
   the harness's own permissions decide. A guard that fails refuses every call
   its hook matches with `The pact's guard failed (<code>); run the pact's dry
   run.` (in Claude Code, as a `PreToolUse` `deny` JSON).
+- **A lens keeps its own model.** In Claude Code, an `Agent` call's `model`
+  overrides the one in the agent's file. So while `agent-identity` is on, the
+  hook refuses a call to an agent whose name ends in `-lens` if it names any
+  `model`, and says to make the call again without it. Every other `Agent` call,
+  `scout`'s included, gets no answer.
 - **A speed bump, not a gate.** Another spelling gets past it, a command inside
   `bash -c "..."` included, and so does one typed into a shell that is already
   running, which Codex runs no hook for; Antigravity's hook reads a typed line,

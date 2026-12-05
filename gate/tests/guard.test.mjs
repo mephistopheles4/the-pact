@@ -1566,6 +1566,22 @@ test('C7: GUARD_SCRIPTS includes claude while GUARD_FORMATS stays codex/antigrav
   );
 });
 
+// #PACT-139 C1, C2: a lens runs on the model its own file sets, whatever model its caller is on.
+test('PACT-139: the claude wrapper refuses a lens call that names a model, and answers no other Agent call', t => {
+  const at = installed(t);
+  if (WIN) writeFileSync(join(at.dir, 'claude.cmd'), core.guardLauncherText('claude'));
+  const run = tool_input => runHook(at, 'claude', { tool_name: 'Agent', tool_input, cwd: at.cwd });
+  const lens = { subagent_type: 'behaviour-lens', description: 'd', prompt: 'p' };
+  const refusal = 'A lens runs on the model its own file sets. Make the same Agent call again without `model`.';
+
+  for (const model of ['sonnet', 'opus']) denied(run({ ...lens, model }), 'claude', refusal);
+
+  assert.deepEqual(run(lens), SILENT);
+  assert.deepEqual(run({ ...lens, subagent_type: 'scout', model: 'sonnet' }), SILENT);
+  assert.deepEqual(run({ description: 'd', prompt: 'p', model: 'sonnet' }), SILENT);
+  denied(run([]), 'claude', failure('call'));
+});
+
 // #PACT-121 #PACT-119 C2, C7, C11
 test('C2, C7, C11: claude wrapper enforces gh and git overrides with shell hint, skips cleaner, answers hookSpecificOutput deny, and fails closed', t => {
   const at = installed(t);

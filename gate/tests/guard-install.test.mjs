@@ -423,7 +423,7 @@ test('C8, C9, C12: three-harness identity apply installs all launchers and rules
 
   const claudeSettings = json(h, CLAUDE_SETTINGS);
   assert.equal(claudeSettings.autoCompactWindow, undefined);
-  const preGroup = claudeSettings.hooks.PreToolUse.find(g => g.matcher === 'Bash|PowerShell');
+  const preGroup = claudeSettings.hooks.PreToolUse.find(g => g.matcher === 'Bash|PowerShell|Agent');
   assert.ok(preGroup, 'Claude PreToolUse group installed');
   const recHooks = record(h).entries.filter(e => e.path === CLAUDE_SETTINGS && e.key === 'hooks.PreToolUse');
   assert.equal(recHooks.length, 1);
@@ -495,7 +495,7 @@ test('C8: Claude PreToolUse stays independent of auto-compact-window, refuses ma
   assert.match(driftRes.out, /hooks\.PreToolUse/);
 
   // Repairing drift, then turning agent-identity off with compact on preserves compact hooks and user PreToolUse hook, and merges before deleting guard files.
-  afterZeroWindow.hooks.PreToolUse[1].matcher = 'Bash|PowerShell';
+  afterZeroWindow.hooks.PreToolUse[1].matcher = 'Bash|PowerShell|Agent';
   put(h, CLAUDE_SETTINGS, afterZeroWindow);
   config(h, { ...OFF, settings: { 'agent-identity': false, 'auto-compact-window': 400000 } });
   const offRes = applyBound(repo, h);
