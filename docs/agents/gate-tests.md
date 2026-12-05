@@ -49,10 +49,11 @@ Read this before you pick a tier beyond what `AGENTS.md` gives, wait on CI, chan
   gets it. The install needs it too. The Linux run in a container is in
   [`gate/tests/fixtures/linux/`](../../gate/tests/fixtures/linux/) and runs
   `full` on Node 24.
-- **`changed` on the host is for when athanor can't run.** The hook refuses it
+- **`changed` runs through athanor.** The hook refuses a host run
   while athanor works, because host runs slow the owner's machine and CI's three
-  jobs cover all three platforms. When athanor can't run, `fast` with the fallback
-  covers building. athanor can't run `changed` itself ([Athanor](#athanor)).
+  jobs cover all three platforms. Run it as `athanor run changed`
+  ([Athanor](#athanor)). When athanor can't run, `fast` with the fallback
+  covers building.
 - **Test evidence is CI's three jobs passing on the reviewed head:** `gate` on
   Linux, `gate-macos` on macOS and `gate-windows` on Windows, each running
   `full`. CI runs
@@ -95,13 +96,14 @@ machine-wide slots (2 by default) before it starts. The slots count athanor
 runs only, never a host run of `gate/tests/run.mjs`.
 
 - **Run it** from the repo root: `athanor run` runs the `test` command,
-  athanor's default name, which is `full`; `athanor run fast` runs `fast`.
+  athanor's default name, which is `full`; `athanor run fast` runs `fast`;
+  `athanor run changed` runs `changed`, with its base carried.
   One file or any single command runs too, so iterate there, not on the
   host: `athanor run -- node --test gate/tests/<file>.test.mjs`. The repo's [`athanor.json`](../../athanor.json) names the image and the
   commands.
-- **It needs athanor at commit `4121c28` or later,** the first to read
-  `athanor.json`. Its version, `0.1.0`, doesn't tell the builds apart. An
-  older copy stops with exit 125 and asks for an `athanor` key in
+- **It needs athanor 0.2.0 or later,** the first to carry a command's
+  `base`, which `changed` needs. An older copy stops with exit 125, saying
+  `commands.changed` must be an array of strings or, before `4121c28`, asking for an `athanor` key in
   `package.json`: never add one, and ask the owner to update athanor,
   since an install is the owner's. Run on the host when athanor can't run:
   no Docker, or an older copy.
@@ -122,9 +124,14 @@ runs only, never a host run of `gate/tests/run.mjs`.
 - **A new file needs `git add` first** (or `athanor run --untracked`).
   athanor leaves untracked files out and says how many it left, so a new ADR
   or test file is missing from the run.
-- **No `changed` tier:** the snapshot is its own `main`, so `changed` finds
-  no changed paths and runs only `fast`, a pass that tests nothing of the
-  change.
+- **The changed tier in athanor:** the `changed` command carries
+  `origin/main` as its base, so the container holds the history from the
+  merge base onward, and the runner diffs the snapshot against
+  `origin/main`. `athanor run changed -- --list` lists the pick. For another
+  base, name it to both: `athanor run changed --base <ref> -- --base <ref>`
+  (the runner takes the last `--base`). athanor never fetches, so a stale
+  `origin/main` picks more tests, never fewer; athanor refuses a shallow or
+  partial clone. Untracked files count only with `--untracked`.
 - **Never Test evidence.** Nothing comes back but the output and the exit
   code: no record file. So a run is never Test evidence, which stays CI's three
   jobs, and nothing from it is posted.
@@ -147,7 +154,7 @@ runs it before every `run_command`, `manage_task` `send_input`, and
 - **What it refuses:** a host `fast`, `full` or `changed` run of the runner, and
   a direct `node --test` that names `gate/tests` (a file, a glob or the folder),
   bare or behind `env`, `mise x|exec --` or `npx`. Its refusal is fixed text that
-  names `athanor run fast`, `athanor run` and the fallback. Commands it doesn't
+  names `athanor run fast`, `athanor run`, `athanor run changed` and the fallback. Commands it doesn't
   match pass silently: it is a nudge, not a control.
 - **What it passes, silently:** `--list`, which runs nothing; a `fast` or
   `full` run with `--host-fallback=<reason>` (`changed` has no fallback: the
@@ -161,8 +168,8 @@ runs it before every `run_command`, `manage_task` `send_input`, and
   `gate/tests/`.
 - **The fallback:** `--host-fallback='<reason>'`, in the `=` form only, on
   `fast` and `full`. Use it for any run when athanor can't run: no Docker, a copy older than
-  `4121c28`, or a run that ends 124, 125 or 137. The probe can't tell those from a working athanor,
-  since every build reports `0.1.0`. Quote the reason, in either shell:
+  0.2.0, or a run that ends 124, 125 or 137. The probe can't tell those from a working athanor,
+  since it checks only that `athanor --version` answers. Quote the reason, in either shell:
   unquoted, PowerShell splits it into separate arguments and the runner
   refuses them. Give a short reason in your own plain words: at most 80
   letters, digits, spaces and `. , ; : ( ) -`, no word over 24, so no path,
