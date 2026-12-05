@@ -285,7 +285,7 @@ function pinnedAs(t, provider, { withClaude = true, items = {} } = {}) {
   writePin(hw, { ...(withClaude ? { claude: OTHER_CLAUDE } : {}), [provider]: { app_id: IDS.app, slug, bot_login: bot, bot_id: IDS.bot } });
   return { s: setup(t, { hw, gh: github({ bot, items }) }), slug, bot };
 }
-const pinRead = (s, slug) => s.hw.spy.spawns.some(x => x.file === 'gh' && x.args.at(-1) === `apps/${slug}`);
+const pinRead = (s, slug) => s.hw.spy.spawns.some(x => x.gh && x.args.at(-1) === `apps/${slug}`);
 
 // PACT-104 C1, C2: a post whose as is a pinned app's bot is checked, minted and posted as that app, with or without claude pinned
 for (const provider of ['codex', 'antigravity']) {

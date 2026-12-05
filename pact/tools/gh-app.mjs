@@ -10,6 +10,7 @@
 //   node gh-app.mjs setup --provider <p> --app-id <n> --key <downloaded .pem> [--store file]
 //   node gh-app.mjs git-credential --provider <p> get|store|erase
 //   node gh-app.mjs gh --provider <p> -R <owner>/<name> -- <gh args>
+//   node gh-app.mjs gh --provider <p> --shim -- <gh args>
 //   node gh-app.mjs status --provider <p> [--repo <folder>]
 //   node gh-app.mjs forget --provider <p>
 //   node gh-app.mjs refresh --provider <p>
@@ -20,31 +21,56 @@
 // makes no new key. Setup deletes the downloaded key when it succeeds, so running
 // setup again needs a new private key from the app's GitHub page.
 //
+// setup and refresh also record the real gh, found on PATH, in
+// ~/.pact/gh-path.json, and print its path. Every gh this helper runs is that
+// recorded file, never a gh found by name: gh mode in the caller's folder, and
+// the owner's own reads (the pin check, setup's login read) from an empty folder
+// without GH_CONFIG_DIR or any PACT_GH_* variable. After moving or upgrading gh,
+// run refresh.
+//
+// gh mode has two entries. With -R before `--`, it runs gh with the full `gh`
+// set for that repo. With --shim, the entry a `gh` shim calls (shimText), the
+// repo comes from -R/--repo in gh's own arguments, then GH_REPO, then, for a
+// read only, the folder's origin, read from .git as plain text; a read gets the
+// read-only `gh-read` set and a write the `gh` set. Either way gh runs with
+// GH_REPO set to that repo and PACT_GH_SHIM set, and a gh entered with
+// PACT_GH_SHIM already set is refused, so the shim never loops.
+//
 // A token is minted for any repo an installation of the pinned app covers,
 // whoever owns it. Where none covers the repo, git-credential answers with the
-// owner's own credential (git credential fill under the owner's normal config);
-// gh mode refuses such a repo. The bot stays the commit author.
+// owner's own credential (git credential fill under the owner's normal config).
+// In gh mode, a shim read there runs as the app with a `metadata: read` token
+// narrowed to one repo of the pinned owner's installation (mintPublicRead), so it
+// sees what the app sees. That repo is found once, by a short-lived
+// installation-wide `metadata: read` token revoked straight after. A write there,
+// and any call through -R, is refused.
+// The bot stays the commit author.
 //
 // <p> is claude, codex or antigravity. No mode prints an app token: mintToken is a
 // module export only, and git-credential get answers git on git's own pipe, which
 // is also where it relays the owner's own credential for a repo the app isn't on.
+// gh mode withholds an output line that holds the token, which catches accidents
+// only: gh can print the token in another form (`--jq 'env.GH_TOKEN|@base64'`).
+// The bound is the token itself, narrowed to one repo and its set.
 // Every mode catches every error at its top level and prints one fixed
 // reason line, never an error's message, a stack or JSON it failed to parse.
 // Exit codes: 0 done (a refused git-credential call too), 1 refused or
 // failed, 2 a usage fault.
 //
 // Node 24 or later, ESM, node: built-ins only. Every side effect goes through
-// one `io` object (platform, fetch, credStore, spawn, now, fs, env, stdin,
+// one `io` object (platform, fetch, credStore, spawn, now, fs, env, cwd, stdin,
 // out, err), so a test injects fakes and the suite runs on every platform.
+// Paths are this machine's (its separator and PATH delimiter), whatever
+// io.platform says; io.platform picks the store and the gh file's name.
 // Importing this file does nothing; main runs only when this file is the entry
 // script. The only network host is https://api.github.com. Windows, macOS and
 // Linux only.
 
 import { createHash, createPrivateKey, createPublicKey, sign } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, rmdirSync, unlinkSync, writeFileSync, writeSync } from 'node:fs';
+import { accessSync, closeSync, constants, existsSync, fsyncSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readSync, readdirSync, realpathSync, renameSync, rmSync, rmdirSync, statSync, unlinkSync, writeFileSync, writeSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { basename, join, resolve } from 'node:path';
+import { basename, delimiter, dirname, isAbsolute, join, parse, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Refusal, cleanEnv, envGet, keyFolder, keyFolderInUse, makeBackend, makeRun, makeStore, tidyKeyFolder } from './keystore.mjs';
 
@@ -67,6 +93,8 @@ export const SETS = Object.freeze({
   // To open a pull request on a private repo, GitHub needs a token that can read the branch.
   'pull-request': Object.freeze({ contents: 'read', issues: 'write', pull_requests: 'write' }),
   gh: CLAIM_PERMISSIONS,
+  // A read through the shim: every permission read-only, so a write misread as a read fails at GitHub.
+  'gh-read': Object.freeze({ contents: 'read', pull_requests: 'read', issues: 'read', actions: 'read', checks: 'read', statuses: 'read', metadata: 'read' }),
 });
 const GH_FORBIDDEN_FIRST = new Set(['auth', 'extension', 'extensions', 'ext', 'alias', 'config']);
 
@@ -84,6 +112,10 @@ export const REASONS = Object.freeze({
   'pin/unavailable': "the pin check could not run; nothing was posted as the owner",
   'pin/owner': 'the pinned owner differs from the owner of this login',
   'repo/shape': 'the repository is not <owner>/<name>',
+  'repo/needed': 'a gh write needs -R <owner>/<name> or GH_REPO',
+  'repo/unknown': "the repository could not be read from this folder's origin; pass -R <owner>/<name>",
+  'gh/unrecorded': 'no usable gh is recorded in ~/.pact/gh-path.json; with the real gh on PATH, run node "$HOME/.pact/tools/gh-app.mjs" refresh --provider <p>',
+  'gh/loop': 'gh was called from inside gh-app.mjs gh (PACT_GH_SHIM is set); a nested gh is refused',
   'install/owner': "the app's installation is not on the pinned owner's account, or is not the pinned app's",
   'install/none': 'the app is not installed on that repository',
   'key/missing': 'the provider has no key',
@@ -125,12 +157,13 @@ export function realIo(overrides = {}) {
     platform: process.platform,
     env: { ...process.env },
     home: homedir(),
+    cwd: process.cwd(),
     tmp: tmpdir(),
     execPath: process.execPath,
     now: () => Date.now(),
     fetch: (...a) => fetch(...a),
     spawn: (file, args, opts) => spawnSync(file, args, opts),
-    fs: { readFileSync, writeFileSync, renameSync, unlinkSync, existsSync, mkdirSync, mkdtempSync, rmSync, lstatSync, openSync, writeSync, fsyncSync, closeSync, readdirSync, rmdirSync },
+    fs: { readFileSync, writeFileSync, renameSync, unlinkSync, existsSync, mkdirSync, mkdtempSync, rmSync, lstatSync, openSync, writeSync, fsyncSync, closeSync, readdirSync, rmdirSync, statSync, accessSync, realpathSync, readSync },
     stdin: () => {
       try {
         return readFileSync(0, 'utf8');
@@ -221,9 +254,121 @@ export function readPin(io) {
   return pin;
 }
 
-/** One read as the owner's own gh login, by `gh api <path>`: no token in this process, and the keys it compares only. */
-function ownerRead(io, path) {
-  const r = makeRun(io)('gh', ['api', '--hostname', 'github.com', '--method', 'GET', path]);
+// ---------------------------------------------------------------- the recorded gh
+
+/** The file a shim's folder holds, so the search for the real gh skips that folder and a recorded gh there is refused. */
+export const SHIM_MARKER = '.pact-gh-shim';
+/** Where setup and refresh record the real gh: exactly { "gh": "<absolute path>" }, under 4 KiB. */
+export const ghPathFile = home => join(home, '.pact', 'gh-path.json');
+const GH_PATH_MAX = 4096;
+
+/** An absolute path on this machine: on Windows with its drive or share, never one relative to the current drive. */
+const fullPath = p => typeof p === 'string' && isAbsolute(p) && (sep === '/' || /^(?:[A-Za-z]:[\\/]|[\\/]{2}[^\\/])/.test(p));
+
+/** A path's real form, links resolved; throws where it can't be read. */
+const realpath = (io, p) => (io.fs.realpathSync.native ?? io.fs.realpathSync)(p);
+
+/**
+ * Whether a folder is the working folder or inside it, by real path, case ignored on Windows and macOS
+ * (signet's rule). A working folder that is home or a drive's root is the owner's own: nothing is inside it.
+ */
+function insideHere(io, dir) {
+  const real = p => {
+    try {
+      return realpath(io, p);
+    } catch {
+      return resolve(p);
+    }
+  };
+  if (typeof io.cwd !== 'string' || io.cwd === '') return false;
+  const fold = s => (io.platform === 'win32' || io.platform === 'darwin' ? s.toLowerCase() : s);
+  const trim = s => s.replace(/[\\/]+$/, '');
+  const here = fold(trim(real(io.cwd)));
+  if (here === '' || here === fold(trim(real(io.home))) || here === fold(trim(parse(here).root))) return false;
+  const d = fold(trim(real(dir)));
+  return d === here || (d.startsWith(here) && /^[\\/]/.test(d.slice(here.length)));
+}
+
+/** Whether a folder holds the shim's marker; a folder that can't be looked in counts as one. */
+function hasMarker(io, dir) {
+  try {
+    io.fs.lstatSync(join(dir, SHIM_MARKER));
+    return true;
+  } catch (e) {
+    return e?.code !== 'ENOENT';
+  }
+}
+
+/** Whether `p` can stand as the recorded gh: its real path, a regular file (gh.exe on Windows), outside a marker folder. */
+function usableGh(io, p) {
+  if (!fullPath(p) || (io.platform === 'win32' && !/\.exe$/i.test(p))) return false;
+  try {
+    const st = io.fs.lstatSync(p);
+    if (st.isSymbolicLink() || !st.isFile() || realpath(io, p) !== p) return false;
+  } catch {
+    return false;
+  }
+  return !hasMarker(io, dirname(p));
+}
+
+/**
+ * The real gh on PATH, as setup and refresh record it, or null. PATH is read in
+ * any letter case; an empty or relative entry, a folder inside the working
+ * folder and a shim's marker folder are skipped. Windows takes gh.exe only,
+ * never a .cmd, .bat or .ps1; elsewhere gh must be executable. The answer is
+ * the file's real path.
+ */
+export function findGh(io) {
+  const win = io.platform === 'win32';
+  for (const d of (envGet(io.env, 'PATH') ?? '').split(delimiter)) {
+    if (!fullPath(d) || insideHere(io, d) || hasMarker(io, d)) continue;
+    const p = join(d, win ? 'gh.exe' : 'gh');
+    let real;
+    try {
+      if (!io.fs.statSync(p).isFile()) continue;
+      // On Windows, X_OK is only an existence check.
+      if (!win) io.fs.accessSync(p, constants.X_OK);
+      real = realpath(io, p);
+    } catch {
+      continue;
+    }
+    if (!insideHere(io, dirname(real)) && usableGh(io, real)) return real;
+  }
+  return null;
+}
+
+/** The recorded gh, checked again on every use, or refused gh/unrecorded. */
+export function recordedGh(io) {
+  let v;
+  try {
+    const text = io.fs.readFileSync(ghPathFile(io.home), 'utf8');
+    v = Buffer.byteLength(text) < GH_PATH_MAX ? JSON.parse(text) : null;
+  } catch {
+    v = null;
+  }
+  if (!sameKeys(v, ['gh']) || typeof v.gh !== 'string' || !usableGh(io, v.gh)) return refuse('gh/unrecorded');
+  return v.gh;
+}
+
+/** Record the real gh for setup and refresh; a failed write is refused gh/unrecorded. */
+function writeGhPath(io, gh) {
+  try {
+    writeText(io, ghPathFile(io.home), `${JSON.stringify({ gh })}\n`);
+  } catch {
+    refuse('gh/unrecorded');
+  }
+}
+
+/** The owner calls' environment: cleanEnv without GH_CONFIG_DIR or any PACT_GH_* key, in any letter case, then `extra`. */
+function ownerEnv(env, extra = {}) {
+  const out = cleanEnv(env);
+  for (const k of Object.keys(out)) if (k.toUpperCase() === 'GH_CONFIG_DIR' || k.toUpperCase().startsWith('PACT_GH_')) delete out[k];
+  return { ...out, ...extra };
+}
+
+/** One read as the owner's own gh login, by the recorded gh's `gh api <path>`: no token in this process, and the keys it compares only. */
+function ownerRead(io, gh, path) {
+  const r = makeRun(io)(gh, ['api', '--hostname', 'github.com', '--method', 'GET', path], { env: ownerEnv(io.env) });
   if (!r.ok) return refuse('pin/unavailable');
   const v = parseJson(r.stdout);
   return isObject(v) ? v : refuse('shape');
@@ -234,18 +379,20 @@ function ownerRead(io, path) {
  * permissions exactly the set, no event), the bot's login, id and type, and the
  * owner's own login and id. A mismatch or a check that cannot run refuses, and
  * never falls back to the owner. mintToken runs this when the cache misses, so a
- * cached token is reused, unchecked, for at most the hour it lives.
+ * cached token is reused, unchecked, for at most the hour it lives. The reads
+ * run the recorded gh, or `gh` when refresh passes the one it just found.
  */
-export function checkPin(io, pin, provider) {
+export function checkPin(io, pin, provider, gh = null) {
   const a = pin.apps[provider];
   if (!a) return refuse('pin/unpinned');
+  const file = gh ?? recordedGh(io);
   let app;
   let bot;
   let me;
   try {
-    app = ownerRead(io, `apps/${a.slug}`);
-    bot = ownerRead(io, `users/${a.bot_login}`);
-    me = ownerRead(io, 'user');
+    app = ownerRead(io, file, `apps/${a.slug}`);
+    bot = ownerRead(io, file, `users/${a.bot_login}`);
+    me = ownerRead(io, file, 'user');
   } catch (e) {
     if (e instanceof Refusal && e.id === 'pin/unavailable') throw e;
     return refuse('pin/check');
@@ -394,8 +541,10 @@ function cachedNone(io, target) {
  * The app's installation that covers one repo, found through GitHub's API with
  * the app's JWT, whoever owns the repo. A 404 means no installation covers it:
  * that is remembered for NONE_TTL_MS and refused as install/none, which
- * git-credential answers by falling back to the owner; gh mode and the poster
- * refuse it.
+ * git-credential answers by falling back to the owner; gh mode answers a shim
+ * read with mintPublicRead (a `metadata: read` token narrowed to one repo of the
+ * owner's installation, found once by a short-lived installation-wide token
+ * revoked straight after), and refuses everything else there, as the poster does.
  */
 async function repoInstallation(io, { owner, name }, jwt, app, noneTarget) {
   const r = await api(io, 'GET', `/repos/${owner}/${name}/installation`, { auth: jwt });
@@ -457,6 +606,114 @@ export async function mintToken({ provider, repo, set }, io = realIo()) {
     // an uncached token is still good for this call
   }
   return v.token;
+}
+
+// The token a shim read gets on a repo no installation covers: metadata read narrowed to one repo of the owner's own
+// installation (the anchor), so it sees what the app sees of a public repo and nothing more of the owner's. Both keys
+// sit under the token prefix, where forget and setup clear them, and no repo's key can match them, since an owner
+// never starts with a dash. dropCache revokes only an entry that holds a token, so the anchor entry is just deleted.
+const PUBLIC_READ = Object.freeze({ metadata: 'read' });
+const publicReadTarget = p => `${tokenPrefix(p)}-public/public-read`;
+const anchorTarget = p => `${tokenPrefix(p)}-public/anchor`;
+const goodName = n => typeof n === 'string' && NAME_RE.test(n) && n !== '.' && n !== '..';
+
+/** The cached anchor name, or null: a malformed entry is a miss. */
+function cachedAnchor(io, target) {
+  try {
+    const bytes = io.credStore.read(target);
+    const v = bytes ? JSON.parse(bytes.toString('utf8')) : null;
+    return sameKeys(v, ['name']) && goodName(v.name) ? v.name : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * One repo name the owner's installation covers, found with a short-lived
+ * installation-wide `metadata: read` token and one listing call. That token is
+ * revoked in a finally, whatever the listing did, and is never cached, put in
+ * an env, given to gh or printed. No repo listed is install/none; a listing
+ * GitHub refuses is net; any other bad answer is shape.
+ */
+async function findAnchor(io, inst, jwt) {
+  const r = await api(io, 'POST', `/app/installations/${inst.id}/access_tokens`, { auth: jwt, body: { permissions: { ...PUBLIC_READ } } });
+  if (r.status !== 201) return refuse('net');
+  let wide = null;
+  try {
+    const v = jsonOf(r);
+    wide = typeof v.token === 'string' && v.token !== '' ? v.token : null;
+    guard(io, wide);
+    if (!wide || !TOKEN_RE.test(wide)) return refuse('shape');
+    const list = await api(io, 'GET', '/installation/repositories?per_page=1', { auth: wide });
+    if (list.status !== 200) return refuse('net');
+    const repos = jsonOf(list).repositories;
+    if (!Array.isArray(repos)) return refuse('shape');
+    if (repos.length === 0) return refuse('install/none');
+    return goodName(repos[0]?.name) ? repos[0].name : refuse('shape');
+  } finally {
+    // revoke never throws.
+    if (wide) await revoke(io, wide);
+  }
+}
+
+/**
+ * A `metadata: read` token narrowed to the anchor, one repo of the pinned
+ * owner's own installation, after the same checks as mintToken. The answer must
+ * name exactly the anchor: any other answer after a 201 has its token revoked
+ * and is refused shape. A 422 means the anchor left the installation: it is
+ * forgotten and found again, once, before a refusal (net). Module export only:
+ * no mode prints it.
+ */
+export async function mintPublicRead(io, provider) {
+  needPlatform(io);
+  if (!PROVIDERS.includes(provider)) refuse('provider');
+  if (envGet(io.env, 'NODE_TLS_REJECT_UNAUTHORIZED') === '0') refuse('tls');
+  const pin = readPin(io);
+  const app = pin.apps[provider] ?? refuse('pin/unpinned');
+  const target = publicReadTarget(provider);
+  const hit = cachedToken(io, target);
+  if (hit) return hit;
+  checkPin(io, pin, provider);
+  const der = io.credStore.read(keyTarget(provider)) ?? refuse('key/missing');
+  guard(io, der.toString('base64'));
+  const jwt = makeJwt(io, app.app_id, der);
+  const inst = await installationFor(io, `/users/${pin.owner.login}/installation`, jwt, pin, provider);
+  const anchorKey = anchorTarget(provider);
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    let anchor = cachedAnchor(io, anchorKey);
+    if (!anchor) {
+      anchor = await findAnchor(io, inst, jwt);
+      try {
+        io.credStore.write(anchorKey, Buffer.from(JSON.stringify({ name: anchor }), 'utf8'));
+      } catch {
+        // unremembered: the next read finds it again
+      }
+    }
+    const r = await api(io, 'POST', `/app/installations/${inst.id}/access_tokens`, { auth: jwt, body: { repositories: [anchor], permissions: { ...PUBLIC_READ } } });
+    if (r.status === 422) {
+      try {
+        io.credStore.delete(anchorKey);
+      } catch {
+        // a stale anchor that stays is refused again next time
+      }
+      continue;
+    }
+    if (r.status !== 201) return refuse('net');
+    const v = jsonOf(r);
+    const token = typeof v.token === 'string' && v.token !== '' ? v.token : null;
+    guard(io, token);
+    if (!token || !TOKEN_RE.test(token) || typeof v.expires_at !== 'string' || !Number.isFinite(Date.parse(v.expires_at)) || !Array.isArray(v.repositories) || v.repositories.length !== 1 || !sameLogin(v.repositories[0]?.name, anchor)) {
+      if (token) await revoke(io, token);
+      return refuse('shape');
+    }
+    try {
+      io.credStore.write(target, Buffer.from(JSON.stringify({ token, expires_at: v.expires_at }), 'utf8'));
+    } catch {
+      // an uncached token is still good for this call
+    }
+    return token;
+  }
+  return refuse('net');
 }
 
 // ---------------------------------------------------------------- the modes
@@ -591,9 +848,11 @@ async function setup(io, { provider, appId, keyPath, store }) {
       refuse('store/none');
     }
   }
+  // The real gh, found on PATH now: the owner's login is read through it, and it is recorded with the pin.
+  const gh = findGh(io) ?? refuse('gh/unrecorded');
   const run = makeRun(io);
   const me = (() => {
-    const r = run('gh', ['api', '--hostname', 'github.com', '--method', 'GET', 'user']);
+    const r = run(gh, ['api', '--hostname', 'github.com', '--method', 'GET', 'user'], { env: ownerEnv(io.env) });
     if (!r.ok) return refuse('owner/unavailable');
     const v = parseJson(r.stdout);
     return isObject(v) && isId(v.id) && LOGIN_RE.test(v.login ?? '') ? { login: v.login, id: v.id } : refuse('shape');
@@ -667,6 +926,8 @@ async function setup(io, { provider, appId, keyPath, store }) {
     next.apps[provider] = entry;
     writeText(io, pinPath(io.home), `${JSON.stringify(next, null, 2)}\n`);
     writeGitconfig(io, provider, gitconfig + ownerLines(before.gitconfig));
+    // Last, and written whole or not at all, so a failure before it leaves the old record.
+    writeGhPath(io, gh);
   } catch (e) {
     // Each put-back is tried on its own, so one that fails never leaves the others replaced.
     let incomplete = false;
@@ -704,6 +965,7 @@ async function setup(io, { provider, appId, keyPath, store }) {
   }
   say(io, `setup: ${provider} pinned as ${entry.bot_login}`);
   say(io, `setup: key fingerprint ${fp}; match it on the app's key list`);
+  say(io, `setup: gh recorded at ${gh}`);
   cacheLines(io, 'setup', { ...dropped, unconfirmed: dropped.unconfirmed + (revoked === 'revoked' ? 0 : 1) });
 }
 
@@ -711,7 +973,7 @@ async function setup(io, { provider, appId, keyPath, store }) {
 function writeGitconfig(io, provider, text) {
   const path = gitconfigPath(io.home, provider);
   writeText(io, path, text);
-  const back = makeRun(io)('git', ['config', '--file', path, '--get-all', 'credential.https://github.com.helper']);
+  const back = makeRun(io)('git', ['config', '--file', path, '--get-all', 'credential.https://github.com.helper'], { env: ownerEnv(io.env) });
   const want = text.split('\n').filter(l => l.startsWith('  helper =')).map(l => l.slice('  helper ='.length).trim());
   const got = back.stdout.split(/\r?\n/).slice(0, -1);
   const wantHelper = want[1].replace(/^"|"$/g, '').replaceAll('\\"', '"').replaceAll('\\\\', '\\');
@@ -721,15 +983,17 @@ function writeGitconfig(io, provider, text) {
 /**
  * refresh: rewrite a pinned provider's gitconfig for the Node this runs under,
  * after the pin check, from the pin and the stored key, keeping the owner's lines
- * below the marker. It makes no key, mints no token and writes nothing else; a
- * failed write puts the old file back.
+ * below the marker, and record the real gh found on PATH. It makes no key, mints
+ * no token and writes nothing else; a failed write puts the old gitconfig back.
  */
 async function refresh(io, provider) {
   const pin = readPin(io);
   const entry = pin.apps[provider];
   if (!entry) refuse('pin/unpinned');
   if (!io.credStore.read(keyTarget(provider))) refuse('key/missing');
-  checkPin(io, pin, provider);
+  // The gh found now runs the pin check, so refresh mends a missing or stale record.
+  const gh = findGh(io) ?? refuse('gh/unrecorded');
+  checkPin(io, pin, provider, gh);
   const text = gitconfigText({ home: io.home, nodePath: io.execPath, app: entry, provider, xdg: io.fs.existsSync(join(io.home, '.config', 'git', 'config')) });
   const path = gitconfigPath(io.home, provider);
   let before = null;
@@ -741,6 +1005,7 @@ async function refresh(io, provider) {
   }
   try {
     writeGitconfig(io, provider, text + ownerLines(before));
+    writeGhPath(io, gh);
   } catch (e) {
     try {
       if (before !== null) writeText(io, path, before);
@@ -751,6 +1016,7 @@ async function refresh(io, provider) {
     throw e instanceof Refusal ? e : new Refusal('gitconfig');
   }
   say(io, `refresh: ${provider} gitconfig written for the Node this runs under`);
+  say(io, `refresh: gh recorded at ${gh}`);
 }
 
 // ---------------------------------------------------------------- git-credential
@@ -786,12 +1052,14 @@ function sslVerifyOffByEnv(env) {
 /**
  * The owner's own answer for a repo the app does not cover: `git credential
  * fill` under the owner's normal config, with GIT_CONFIG_GLOBAL dropped so this
- * helper's gitconfig is out of the chain, and FALLBACK_ENV set so a chain that
- * leads back here ends. True when it printed a username and password for git.
+ * helper's gitconfig is out of the chain, GH_CONFIG_DIR and the PACT_GH_* keys
+ * dropped so a gh helper reads the owner's own login, and FALLBACK_ENV set after
+ * the drop so a chain that leads back here ends. True when it printed a username
+ * and password for git.
  */
 function ownerCredential(io, path) {
   // GIT_TERMINAL_PROMPT doesn't stop Git Credential Manager's own login window; GCM_INTERACTIVE does.
-  const env = cleanEnv(io.env, { [FALLBACK_ENV]: '1', GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' });
+  const env = ownerEnv(io.env, { [FALLBACK_ENV]: '1', GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' });
   for (const k of Object.keys(env)) if (k.toUpperCase() === 'GIT_CONFIG_GLOBAL') delete env[k];
   const r = makeRun(io)('git', ['credential', 'fill'], { env, input: `protocol=https\nhost=github.com\npath=${path}\n\n` });
   if (!r.ok) return false;
@@ -830,26 +1098,496 @@ async function gitCredential(io, provider, op) {
   }
 }
 
-// ---------------------------------------------------------------- the gh mode
+// ---------------------------------------------------------------- the folder's origin
+//
+// A copy of the guard's plain-text .git reader (guard.mjs, resolveCwdRepoScope
+// and parseGitIni), with its bounds: bounded reads, no symlink in any part of a
+// path, `gitdir:` files, commondir and config.worktree. The guard fails open to
+// "guarded"; this copy answers one { owner, name } or refuses repo/unknown, and
+// never prints a URL or a path it read. A test holds the two in step until the
+// guard's copy goes.
+
+const GITCONFIG_MAX = 1024 * 1024;
+
+/** A file's text, or null when it can't be read or is over maxBytes. */
+function readBounded(io, filePath, maxBytes) {
+  let fd;
+  try {
+    fd = io.fs.openSync(filePath, 'r');
+    const buf = Buffer.allocUnsafe(maxBytes + 1);
+    let total = 0;
+    while (total <= maxBytes) {
+      const n = io.fs.readSync(fd, buf, total, maxBytes + 1 - total, total);
+      if (n === 0) break;
+      total += n;
+    }
+    return total > maxBytes ? null : buf.subarray(0, total).toString('utf8');
+  } catch {
+    return null;
+  } finally {
+    if (fd !== undefined) {
+      try {
+        io.fs.closeSync(fd);
+      } catch {
+        // nothing more to do
+      }
+    }
+  }
+}
+
+function rejectUnsafePathShape(rawPath, isWin) {
+  if (typeof rawPath !== 'string' || rawPath === '' || /\0/.test(rawPath)) return true;
+  if (/^[\\/]{2}/.test(rawPath) || /^[\\/]\?\?[\\/]/.test(rawPath)) return true;
+  if (/^[A-Za-z]:(?![\\/])/.test(rawPath)) return true;
+  if (isWin && /^[\\/]/.test(rawPath)) return true;
+  return false;
+}
+
+function parseRootAndParts(rawPath, isWin) {
+  if (isWin) {
+    const m = /^([A-Za-z]:)[\\/](.*)$/.exec(rawPath);
+    if (m) return { isAbs: true, root: `${m[1]}/`, parts: m[2].split(/[\\/]+/) };
+    return { isAbs: false, root: null, parts: rawPath.split(/[\\/]+/) };
+  }
+  if (rawPath.startsWith('/')) return { isAbs: true, root: '/', parts: rawPath.slice(1).split(/\/+/) };
+  return { isAbs: false, root: null, parts: rawPath.split(/\/+/) };
+}
+
+function splitAbsPath(absPath, isWin) {
+  const { root, parts } = parseRootAndParts(absPath, isWin);
+  return { root, parts: parts.filter(p => p !== '' && p !== '.') };
+}
+
+function buildAbsPath(root, parts) {
+  if (parts.length === 0) return root;
+  return root.endsWith('/') ? `${root}${parts.join('/')}` : `${root}/${parts.join('/')}`;
+}
+
+/** `rawPath` resolved against `baseAbs`, each part checked with lstat before `..` collapses; null on a symlink, a junction or a UNC path. */
+function resolveNoSymlinks(io, baseAbs, rawPath, { expectDir = false, expectFile = false } = {}) {
+  const isWin = sep === '\\';
+  if (rejectUnsafePathShape(rawPath, isWin)) return null;
+  const parsed = parseRootAndParts(rawPath, isWin);
+  let root;
+  let curParts;
+  if (parsed.isAbs) {
+    root = parsed.root;
+    curParts = [];
+  } else {
+    if (typeof baseAbs !== 'string' || rejectUnsafePathShape(baseAbs, isWin)) return null;
+    if (!parseRootAndParts(baseAbs, isWin).isAbs) return null;
+    const verifiedBase = resolveNoSymlinks(io, null, baseAbs, { expectDir: true });
+    if (!verifiedBase) return null;
+    const split = splitAbsPath(verifiedBase, isWin);
+    root = split.root;
+    curParts = split.parts;
+  }
+  try {
+    const rst = io.fs.lstatSync(root);
+    if (rst.isSymbolicLink() || !rst.isDirectory()) return null;
+  } catch {
+    return null;
+  }
+  const meaningful = parsed.parts.filter(p => p !== '' && p !== '.');
+  for (let i = 0; i < meaningful.length; i += 1) {
+    const seg = meaningful[i];
+    const isLast = i === meaningful.length - 1;
+    if (seg === '..') {
+      try {
+        const st = io.fs.lstatSync(buildAbsPath(root, curParts));
+        if (st.isSymbolicLink() || !st.isDirectory()) return null;
+      } catch {
+        return null;
+      }
+      if (curParts.length > 0) curParts.pop();
+    } else {
+      curParts.push(seg);
+      let st;
+      try {
+        st = io.fs.lstatSync(buildAbsPath(root, curParts));
+      } catch {
+        return null;
+      }
+      if (st.isSymbolicLink()) return null;
+      if (!isLast) {
+        if (!st.isDirectory()) return null;
+      } else {
+        if (expectDir && !st.isDirectory()) return null;
+        if (expectFile && !st.isFile()) return null;
+      }
+    }
+  }
+  const finalPath = buildAbsPath(root, curParts);
+  try {
+    const fst = io.fs.lstatSync(finalPath);
+    if (fst.isSymbolicLink()) return null;
+    if (expectDir && !fst.isDirectory()) return null;
+    if (expectFile && !fst.isFile()) return null;
+    if (/^[\\/]{2}/.test(realpath(io, finalPath))) return null;
+  } catch {
+    return null;
+  }
+  return finalPath;
+}
+
+function parentOf(dirPath, isWin) {
+  const { root, parts } = splitAbsPath(dirPath, isWin);
+  if (parts.length === 0) return dirPath;
+  return buildAbsPath(root, parts.slice(0, -1));
+}
+
+/** The parts of one git config file this reader needs: includes, URL rewrites, extensions.worktreeConfig and each remote's urls. */
+function parseGitIni(text) {
+  let hasInclude = false;
+  let hasUrlRewrite = false;
+  let worktreeConfigRaw;
+  const remotes = new Map();
+  const ensureRemote = name => {
+    let r = remotes.get(name);
+    if (!r) {
+      r = { urls: [] };
+      remotes.set(name, r);
+    }
+    return r;
+  };
+  const result = invalid => ({ invalid, hasInclude, hasUrlRewrite, worktreeConfigRaw, remotes });
+  let curSection = '';
+  let curSub = '';
+  const lines = text.split(/\r?\n/);
+  const scanPhysicalLine = (rawLine, inQ) => {
+    for (let k = 0; k < rawLine.length; k += 1) {
+      const ch = rawLine[k];
+      if (inQ) {
+        if (ch === '\\' && k + 1 < rawLine.length) k += 1;
+        else if (ch === '"') inQ = false;
+      } else if (ch === '"') inQ = true;
+      else if (ch === '#' || ch === ';') return { text: rawLine.slice(0, k), hasComment: true, inQ };
+    }
+    return { text: rawLine, hasComment: false, inQ };
+  };
+  for (let li = 0; li < lines.length; li += 1) {
+    let line = '';
+    let inQ = false;
+    for (;;) {
+      const scanned = scanPhysicalLine(lines[li], inQ);
+      inQ = scanned.inQ;
+      if (scanned.hasComment) {
+        line += scanned.text;
+        break;
+      }
+      let trailingSlashes = 0;
+      for (let k = scanned.text.length - 1; k >= 0 && scanned.text[k] === '\\'; k -= 1) trailingSlashes += 1;
+      if (trailingSlashes % 2 === 1 && li + 1 < lines.length) {
+        line += scanned.text.slice(0, -1);
+        li += 1;
+      } else {
+        line += scanned.text;
+        break;
+      }
+    }
+    const trimmed = line.trim();
+    if (!trimmed || trimmed[0] === '#' || trimmed[0] === ';') continue;
+    if (trimmed[0] === '[') {
+      const closeIdx = trimmed.indexOf(']');
+      if (closeIdx === -1) return result(true);
+      const header = trimmed.slice(1, closeIdx).trim();
+      const qStart = header.indexOf('"');
+      if (qStart === -1) {
+        const dot = header.indexOf('.');
+        if (dot === -1) {
+          curSection = header.toLowerCase();
+          curSub = '';
+        } else {
+          curSection = header.slice(0, dot).trim().toLowerCase();
+          curSub = header.slice(dot + 1).trim();
+        }
+      } else {
+        curSection = header.slice(0, qStart).trim().toLowerCase();
+        const qEnd = header.lastIndexOf('"');
+        if (qEnd <= qStart) return result(true);
+        curSub = header.slice(qStart + 1, qEnd).replace(/\\(.)/g, '$1');
+      }
+      if (curSection === 'include' || curSection === 'includeif') hasInclude = true;
+      if (curSection === 'remote' && curSub) ensureRemote(curSub);
+      continue;
+    }
+    const eqIdx = trimmed.indexOf('=');
+    const key = (eqIdx === -1 ? trimmed : trimmed.slice(0, eqIdx)).trim().toLowerCase();
+    let val = '';
+    if (eqIdx === -1) {
+      val = null;
+    } else {
+      const rawVal = trimmed.slice(eqIdx + 1).trimStart();
+      if (rawVal.startsWith('"')) {
+        let out = '';
+        let k = 1;
+        while (k < rawVal.length && rawVal[k] !== '"') {
+          if (rawVal[k] === '\\' && k + 1 < rawVal.length) {
+            const esc = rawVal[k + 1];
+            out += esc === 'n' ? '\n' : esc === 't' ? '\t' : esc === 'b' ? '\b' : esc;
+            k += 2;
+          } else {
+            out += rawVal[k];
+            k += 1;
+          }
+        }
+        val = out;
+      } else {
+        let end = rawVal.length;
+        for (let k = 0; k < rawVal.length; k += 1) {
+          if (rawVal[k] === '#' || rawVal[k] === ';') {
+            end = k;
+            break;
+          }
+        }
+        val = rawVal.slice(0, end).trimEnd();
+      }
+    }
+    if (curSection === 'url' && (key === 'insteadof' || key === 'pushinsteadof')) hasUrlRewrite = true;
+    if (curSection === 'extensions' && key === 'worktreeconfig') worktreeConfigRaw = val;
+    // An empty url counts, so two url lines are two whatever their values.
+    if (curSection === 'remote' && curSub && key === 'url') ensureRemote(curSub).urls.push(val ?? '');
+  }
+  return result(false);
+}
+
+const isGitTruthy = v => v === null || /^(?:true|yes|on|1)$/i.test(String(v).trim());
+
+// The origin URLs gh mode takes: github.com, no user info but git@ over SSH, no port; owner and name are checked by parseRepo.
+const ORIGIN_URLS = [/^https:\/\/github\.com\/([^/]+)\/([^/]+)$/, /^git@github\.com:([^/]+)\/([^/]+)$/, /^ssh:\/\/git@github\.com\/([^/]+)\/([^/]+)$/];
 
 /**
- * gh with a `gh`-set token in GH_TOKEN, from a fresh empty folder; output lines
- * that hold the token are withheld. A repo no installation covers is refused
- * (install/none), never run as the owner: the token narrowed to one repo is what
- * bounds gh's other arguments.
+ * The caller's folder's origin as { owner, name }, read as plain text from
+ * .git, or refused repo/unknown: no .git, a symlink on the way, invalid config,
+ * an include or includeIf, a url.*.insteadOf or pushInsteadOf, other than one
+ * remote.origin.url, or a URL outside ORIGIN_URLS.
  */
-async function ghMode(io, provider, repoArg, args) {
-  // The first argument is the subcommand: a leading flag could hide a forbidden one from the check.
-  if (args.length === 0 || String(args[0]).startsWith('-') || GH_FORBIDDEN_FIRST.has(String(args[0]).toLowerCase())) refuse('gh');
-  const repo = parseRepo(repoArg);
-  const token = await mintToken({ provider, repo, set: 'gh' }, io);
-  guard(io, token);
-  const run = makeRun(io);
-  const r = run('gh', args, { env: cleanEnv(io.env, { GH_TOKEN: token, GH_REPO: `${repo.owner}/${repo.name}` }), keep: true });
-  for (const [text, stream] of [[r.stdout, 'out'], [r.stderr, 'err']]) {
-    for (const l of text.split(/\r?\n/)) if (l !== '') io[stream](`${l.includes(token) ? '(withheld)' : l}\n`);
+export function originRepo(io) {
+  const unknown = () => refuse('repo/unknown');
+  const isWin = sep === '\\';
+  const cwd = io.cwd;
+  if (typeof cwd !== 'string' || (isWin ? !/^[A-Za-z]:[\\/]/.test(cwd) : !cwd.startsWith('/'))) return unknown();
+  let dir = resolveNoSymlinks(io, null, cwd, { expectDir: true });
+  if (!dir) return unknown();
+  let gitdir = null;
+  let common = null;
+  for (;;) {
+    const sp = splitAbsPath(dir, isWin);
+    const dotGit = buildAbsPath(sp.root, [...sp.parts, '.git']);
+    let st;
+    try {
+      st = io.fs.lstatSync(dotGit);
+    } catch (e) {
+      if (e?.code !== 'ENOENT') return unknown();
+      const parent = parentOf(dir, isWin);
+      if (parent === dir) return unknown();
+      dir = parent;
+      continue;
+    }
+    if (st.isSymbolicLink()) return unknown();
+    if (st.isDirectory()) {
+      gitdir = resolveNoSymlinks(io, null, dotGit, { expectDir: true });
+      if (!gitdir) return unknown();
+      common = gitdir;
+      break;
+    }
+    if (!st.isFile()) return unknown();
+    const content = readBounded(io, dotGit, GITCONFIG_MAX);
+    const gm = content === null ? null : /^gitdir:\s*(.+?)\s*$/.exec(content.split(/\r?\n/, 1)[0]);
+    if (!gm) return unknown();
+    gitdir = resolveNoSymlinks(io, dir, gm[1], { expectDir: true });
+    if (!gitdir) return unknown();
+    const commondirFile = `${gitdir}/commondir`;
+    let cst;
+    try {
+      cst = io.fs.lstatSync(commondirFile);
+    } catch (e) {
+      if (e?.code !== 'ENOENT') return unknown();
+      common = gitdir;
+      break;
+    }
+    if (cst.isSymbolicLink() || !cst.isFile()) return unknown();
+    const cText = readBounded(io, commondirFile, GITCONFIG_MAX);
+    if (cText === null) return unknown();
+    common = resolveNoSymlinks(io, gitdir, cText.split(/\r?\n/, 1)[0].trim(), { expectDir: true });
+    if (!common) return unknown();
+    break;
   }
-  return r.ok ? 0 : 1;
+  const cfgPath = resolveNoSymlinks(io, common, 'config', { expectFile: true });
+  const cfgText = cfgPath ? readBounded(io, cfgPath, GITCONFIG_MAX) : null;
+  if (cfgText === null) return unknown();
+  const cfg = parseGitIni(cfgText);
+  if (cfg.invalid || cfg.hasInclude || cfg.hasUrlRewrite) return unknown();
+  const urls = [...(cfg.remotes.get('origin')?.urls ?? [])];
+  if (cfg.worktreeConfigRaw !== undefined && cfg.worktreeConfigRaw !== '' && isGitTruthy(cfg.worktreeConfigRaw)) {
+    let wst;
+    try {
+      wst = io.fs.lstatSync(`${gitdir}/config.worktree`);
+    } catch (e) {
+      if (e?.code !== 'ENOENT') return unknown();
+      wst = null;
+    }
+    if (wst !== null) {
+      const wtPath = resolveNoSymlinks(io, gitdir, 'config.worktree', { expectFile: true });
+      const wtText = wtPath ? readBounded(io, wtPath, GITCONFIG_MAX) : null;
+      if (wtText === null) return unknown();
+      const wt = parseGitIni(wtText);
+      if (wt.invalid || wt.hasInclude || wt.hasUrlRewrite) return unknown();
+      urls.push(...(wt.remotes.get('origin')?.urls ?? []));
+    }
+  }
+  if (urls.length !== 1) return unknown();
+  const m = ORIGIN_URLS.map(re => re.exec(urls[0])).find(Boolean);
+  if (!m) return unknown();
+  try {
+    return parseRepo(`${m[1]}/${m[2]}`, true);
+  } catch {
+    return unknown();
+  }
+}
+
+// ---------------------------------------------------------------- the gh mode
+
+// A read through the shim: a group that only reads, or a <group> <verb> pair, copied from the guard's
+// GH_READ_ONLY_GROUPS and GH_READ_VERBS without `auth` and `stack`, with run and workflow's reads added.
+const GH_READ_GROUPS = new Set(['status', 'browse', 'search', 'completion', 'help', 'version']);
+const GH_READ_VERBS = Object.freeze({
+  pr: new Set(['list', 'view', 'status', 'diff', 'checks']),
+  issue: new Set(['list', 'view', 'status']),
+  release: new Set(['list', 'view', 'download', 'verify', 'verify-asset']),
+  repo: new Set(['list', 'view', 'clone', 'gitignore', 'license', 'credits']),
+  label: new Set(['list']),
+  gist: new Set(['list', 'view', 'clone']),
+  secret: new Set(['list']),
+  variable: new Set(['list', 'get']),
+  cache: new Set(['list']),
+  ruleset: new Set(['list', 'view', 'check']),
+  project: new Set(['list', 'view', 'field-list', 'item-list']),
+  org: new Set(['list']),
+  attestation: new Set(['verify', 'download', 'inspect', 'trusted-root']),
+  run: new Set(['list', 'view', 'watch']),
+  workflow: new Set(['list', 'view', 'watch']),
+});
+
+const isGitHubHost = v => typeof v === 'string' && v.toLowerCase() === 'github.com';
+
+/** Whether every --hostname in gh's arguments names github.com. */
+function hostnamesOk(args) {
+  for (let i = 0; i < args.length; i += 1) {
+    if (args[i] === '--hostname') {
+      if (!isGitHubHost(args[i + 1])) return false;
+      i += 1;
+    } else if (args[i].startsWith('--hostname=') && !isGitHubHost(args[i].slice('--hostname='.length))) return false;
+  }
+  return true;
+}
+
+/** Whether `gh api` only reads: each flag on the allow-list, the method GET if one is named. Anything else is a write. */
+function apiReads(args) {
+  for (let i = 1; i < args.length; i += 1) {
+    const a = args[i];
+    if (!a.startsWith('-')) continue;
+    if (['--paginate', '--slurp', '-i', '--include'].includes(a) || a.startsWith('--jq=') || a.startsWith('--template=')) continue;
+    if (['--jq', '-q', '--template', '-t'].includes(a) && i + 1 < args.length) i += 1;
+    else if ((a === '-X' || a === '--method') && String(args[i + 1]).toUpperCase() === 'GET') i += 1;
+    else if (a === '--hostname' && isGitHubHost(args[i + 1])) i += 1;
+    else if (!((a.startsWith('-X') && a.slice(2).toUpperCase() === 'GET') || (a.startsWith('--method=') && a.slice('--method='.length).toUpperCase() === 'GET') || (a.startsWith('--hostname=') && isGitHubHost(a.slice('--hostname='.length))))) return false;
+  }
+  return true;
+}
+
+/** Whether a gh call only reads, by the table above; `pr checkout`, an unknown group or verb, and a flag where the verb goes are writes. */
+function ghReads(args) {
+  const [group, verb] = args;
+  if (group === 'api') return apiReads(args);
+  if (GH_READ_GROUPS.has(group)) return true;
+  return Object.hasOwn(GH_READ_VERBS, group) && GH_READ_VERBS[group].has(verb);
+}
+
+/**
+ * The repo -R/--repo names in gh's own arguments (`-R x`, `-Rx`, `--repo x`,
+ * `--repo=x`), or null. A second one, a short-flag cluster with R in it
+ * (`-wR`), or a value parseRepo refuses (a host part included) is repo/shape.
+ */
+function argRepo(args) {
+  let found = null;
+  for (let i = 0; i < args.length; i += 1) {
+    const a = args[i];
+    let v;
+    if (a === '-R' || a === '--repo') {
+      v = args[i + 1];
+      i += 1;
+    } else if (a.startsWith('--repo=')) v = a.slice('--repo='.length);
+    else if (a.startsWith('-R')) v = a.slice(a[2] === '=' ? 3 : 2);
+    else if (/^-[^-]/.test(a) && a.includes('R')) return refuse('repo/shape');
+    else continue;
+    if (found) return refuse('repo/shape');
+    found = parseRepo(v);
+  }
+  return found;
+}
+
+/**
+ * gh, the recorded file, in the caller's folder, with the minted token in
+ * GH_TOKEN, the chosen repo in GH_REPO (whatever the folder's own remote
+ * says), GH_CONFIG_DIR kept and PACT_GH_SHIM set. A line of its output that
+ * holds the token is withheld, which catches accidents only; the token,
+ * narrowed to one repo and its set, is the bound on gh's other arguments. A
+ * repo no installation covers is refused (install/none), never run as the
+ * owner. Every refusal comes before any mint.
+ */
+async function ghMode(io, provider, { repoArg, shim }, argv) {
+  const args = argv.map(String);
+  // The first argument is the subcommand: a leading flag could hide a forbidden one from the check.
+  if (args.length === 0 || args[0].startsWith('-') || GH_FORBIDDEN_FIRST.has(args[0].toLowerCase()) || !hostnamesOk(args)) refuse('gh');
+  const inArgs = argRepo(args);
+  const envText = envGet(io.env, 'GH_REPO');
+  const inEnv = envText ? parseRepo(envText) : null;
+  let repo;
+  let set = 'gh';
+  if (!shim) {
+    // Today's entry names its repo before `--`; a second one in gh's arguments is never taken.
+    if (inArgs) refuse('repo/shape');
+    repo = parseRepo(repoArg);
+  } else {
+    const reads = ghReads(args);
+    repo = inArgs ?? inEnv ?? (reads ? originRepo(io) : refuse('repo/needed'));
+    if (reads) set = 'gh-read';
+  }
+  const gh = recordedGh(io);
+  let token;
+  try {
+    token = await mintToken({ provider, repo, set }, io);
+  } catch (e) {
+    // A shim read on a repo no installation covers sees what the app sees there: a metadata token narrowed to one of the owner's repos. Writes, and today's entry, still refuse.
+    if (!(shim && set === 'gh-read' && e instanceof Refusal && e.id === 'install/none')) throw e;
+    token = await mintPublicRead(io, provider);
+  }
+  guard(io, token);
+  const env = cleanEnv(io.env);
+  for (const k of Object.keys(env)) if (k.toUpperCase() === 'GH_REPO' || k.toUpperCase() === 'PACT_GH_SHIM') delete env[k];
+  Object.assign(env, { GH_TOKEN: token, GH_REPO: `${repo.owner}/${repo.name}`, PACT_GH_SHIM: '1' });
+  // Not makeRun: gh runs in the caller's folder, by its full path, so a gh there is never the one found.
+  const r = io.spawn(gh, args, { cwd: io.cwd, env, input: '', encoding: 'utf8', shell: false, maxBuffer: 16 * 1024 * 1024, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+  for (const [text, stream] of [[r?.stdout, 'out'], [r?.stderr, 'err']]) {
+    for (const l of (typeof text === 'string' ? text : '').split(/\r?\n/)) if (l !== '') io[stream](`${l.includes(token) ? '(withheld)' : l}\n`);
+  }
+  return !r?.error && r?.status === 0 ? 0 : 1;
+}
+
+/**
+ * The text of a POSIX `sh` launcher named gh that runs gh mode's shim entry for
+ * the provider in PACT_GH_PROVIDER, with NODE_OPTIONS cleared, passing its
+ * arguments on untouched. It names home through $HOME, so no home path is in
+ * it. Its folder also holds SHIM_MARKER; installing both is T3's.
+ */
+export function shimText() {
+  return [
+    '#!/bin/sh',
+    '[ -n "$PACT_GH_PROVIDER" ] || { echo "gh: PACT_GH_PROVIDER is not set, so the pact\'s gh shim cannot run" >&2; exit 1; }',
+    'exec /usr/bin/env -u NODE_OPTIONS node "$HOME/.pact/tools/gh-app.mjs" gh --provider "$PACT_GH_PROVIDER" --shim -- "$@"',
+    '',
+  ].join('\n');
 }
 
 // ---------------------------------------------------------------- forget
@@ -1067,8 +1805,10 @@ const FLAGS = Object.freeze({
   forget: ['--provider'],
   refresh: ['--provider'],
 });
+// Flags that take no value.
+const SWITCHES = Object.freeze({ gh: ['--shim'] });
 
-/** The arguments as { mode, flags, rest, after }, or a usage refusal. Each flag once; a flag's value never starts with a dash. */
+/** The arguments as { mode, flags, rest, after }, or a usage refusal. Each flag once; a flag's value never starts with a dash; a switch's value is true. */
 export function parseArgs(argv) {
   const [mode, ...tail] = argv;
   if (typeof mode !== 'string' || !Object.hasOwn(FLAGS, mode)) return refuse('mode');
@@ -1081,7 +1821,10 @@ export function parseArgs(argv) {
       after = tail.slice(i + 1);
       break;
     }
-    if (FLAGS[mode].includes(a)) {
+    if (SWITCHES[mode]?.includes(a)) {
+      if (Object.hasOwn(flags, a)) return refuse('usage');
+      flags[a] = true;
+    } else if (FLAGS[mode].includes(a)) {
       const v = tail[i + 1];
       if (Object.hasOwn(flags, a) || typeof v !== 'string' || v === '' || v.startsWith('-')) return refuse('usage');
       flags[a] = v;
@@ -1097,6 +1840,8 @@ export function parseArgs(argv) {
 export async function main(argv, io = realIo()) {
   io.secrets ??= new Set();
   try {
+    // A gh entered from inside gh mode (its child, or an extension it ran, called the shim): refused before anything else.
+    if (Array.isArray(argv) && argv[0] === 'gh' && envGet(io.env, 'PACT_GH_SHIM') !== undefined) refuse('gh/loop');
     const { mode, flags, rest, after } = parseArgs(argv);
     const provider = flags['--provider'];
     if (mode === 'git-credential') {
@@ -1113,7 +1858,11 @@ export async function main(argv, io = realIo()) {
       await setup(io, { provider, appId, keyPath: flags['--key'], store: flags['--store'] });
       return 0;
     }
-    if (mode === 'gh') return await ghMode(io, provider, flags['-R'] ?? '', after);
+    if (mode === 'gh') {
+      const shim = flags['--shim'] === true;
+      if (shim && flags['-R'] !== undefined) refuse('usage');
+      return await ghMode(io, provider, { repoArg: flags['-R'] ?? '', shim }, after);
+    }
     if (mode === 'forget') {
       await forget(io, provider);
       return 0;

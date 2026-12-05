@@ -112,8 +112,33 @@ in the platform's secret store. `status` names it on its `store:` line.
   checked against the pin again in that time. The bot stays the commit author
   either way. Any other refusal, a failed pin check included, never falls back.
   `gh` mode and the poster don't fall back: on a repo the app isn't installed
-  on, they refuse. Other accounts can install the app only when you make it
+  on, they refuse, but for a read through the shim (below). Other accounts can install the app only when you make it
   public on GitHub.
+- **The recorded `gh`.** Setup and refresh find the real `gh` on `PATH` and
+  record it in `~/.pact/gh-path.json`, printing its path. The search takes
+  `gh.exe` only on Windows (never a `.cmd`, `.bat` or `.ps1`) and skips empty
+  and relative entries, folders inside the working folder and any folder
+  holding a `gh` shim's marker, `.pact-gh-shim`. `gh` mode and your own reads
+  (the pin check, setup's read of your login) run only that file, so a shim
+  named `gh` never answers them; your own reads run without `GH_CONFIG_DIR`
+  or any `PACT_GH_*` variable. With no usable record (none yet, or `gh` moved
+  or upgraded), they refuse: run
+  `node ~/.pact/tools/gh-app.mjs refresh --provider <provider>`.
+- **`gh` mode's two entries.** `gh-app.mjs gh --provider <provider> -R <owner>/<repo> -- <gh args>`
+  runs `gh` as the app with the app's full permission set. `--shim` in place
+  of `-R` is the entry a `gh` shim calls (`shimText()` in `gh-app.mjs`; the
+  install doesn't put one in place yet): the repo comes from `-R` or `--repo`
+  in the `gh` arguments, then `GH_REPO`, then, for a read only, the folder's
+  `origin`, read from `.git` as plain text (a `github.com` URL only, and never
+  through an `include` or an `insteadOf`). A read gets a read-only token; a
+  write needs `-R`, `--repo` or `GH_REPO`. On a repo the app isn't installed
+  on, a read through the shim runs as the app with a `metadata: read` token
+  narrowed to one repo of your installation, so it sees what the app sees
+  there; a write there is refused. That one repo is found once, by a
+  short-lived installation-wide `metadata: read` token revoked straight after.
+  Either way `gh` runs in your folder
+  with `GH_REPO` set to that repo, and a `gh` it starts that comes back to
+  `gh-app.mjs gh` is refused.
 - **Your own `git config --global` writes are kept.** In a session they land in
   the agent gitconfig. Setup and refresh keep every line below its last line,
   `# pact: the lines below are yours; setup and refresh keep them`. A

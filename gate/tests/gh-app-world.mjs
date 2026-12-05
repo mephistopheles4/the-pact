@@ -4,7 +4,7 @@
 // key and token is built at run time, so this source holds no credential.
 // Importing this file touches nothing; `world()` makes a temp home.
 import { createPrivateKey, createPublicKey, generateKeyPairSync, randomBytes, verify } from 'node:crypto';
-import { closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, renameSync, rmSync, rmdirSync, unlinkSync, writeFileSync, writeSync } from 'node:fs';
+import { accessSync, chmodSync, closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readSync, readdirSync, realpathSync, renameSync, rmSync, rmdirSync, statSync, unlinkSync, writeFileSync, writeSync } from 'node:fs';
 import { join } from 'node:path';
 import { CLAIM_PERMISSIONS, realIo } from '../../pact/tools/gh-app.mjs';
 import { tempDir } from './tree.mjs';
@@ -41,10 +41,20 @@ const newToken = stateless => (stateless
  * `state` is the fake's knobs; a test changes it before it runs the helper.
  * With `realStore`, the helper picks its own store as makeCredStore does, over
  * the world's real temp home and its fake spawn, instead of the in-memory one.
+ * The real gh is an empty file, gh.exe on Windows, in its own folder on PATH;
+ * `w.ghPath` is its real path, which gh-path.json records unless `gh` is false.
+ * The fake spawn answers that path only, and fails on a bare `gh`. The caller's
+ * folder, `io.cwd`, is an empty temp folder.
  */
-export function world(t, { platform = 'win32', env = {}, pin = true, key = true, keyPair = 'a', realStore = false } = {}) {
+export function world(t, { platform = 'win32', env = {}, pin = true, key = true, keyPair = 'a', realStore = false, gh = true } = {}) {
   const home = tempDir(t, 'pact-ghapp-home-');
   const tmp = tempDir(t, 'pact-ghapp-tmp-');
+  const cwd = tempDir(t, 'pact-ghapp-cwd-');
+  const bin = tempDir(t, 'pact-ghapp-bin-');
+  const ghFile = join(bin, platform === 'win32' ? 'gh.exe' : 'gh');
+  writeFileSync(ghFile, '');
+  chmodSync(ghFile, 0o755);
+  const ghPath = realpathSync.native(ghFile);
   // The pact folder holds the pin file and the gitconfig; Claude Code's folder holds the settings file the helper reads.
   mkdirSync(join(home, '.pact'), { recursive: true });
   mkdirSync(join(home, '.claude'), { recursive: true });
@@ -68,7 +78,13 @@ export function world(t, { platform = 'win32', env = {}, pin = true, key = true,
     revokeStatus: null,
     mintStatus: 201,
     stateless: false,
+    // An answer for every mint, or (PACT-185) a function of the request body that returns { status, body } or null to mint as usual.
     mintOverride: null,
+    // PACT-185: each token minted as usual, with the request body that asked for it.
+    minted: [],
+    // PACT-185: the repos GET /installation/repositories lists, and the status it answers with.
+    installationRepos: ['sandbox'],
+    listingStatus: 200,
     ghReadFails: new Set(),
     gh: () => ({ status: 0, stdout: '', stderr: '' }),
     git: () => ({ status: 1, stdout: '', stderr: '' }),
@@ -99,6 +115,11 @@ export function world(t, { platform = 'win32', env = {}, pin = true, key = true,
     closeSync,
     readdirSync,
     rmdirSync,
+    // The recorded gh and the .git reader (PACT-185).
+    statSync,
+    accessSync,
+    realpathSync,
+    readSync,
   };
   const fetch = async (url, init = {}) => {
     const u = new URL(url);
@@ -129,14 +150,23 @@ export function world(t, { platform = 'win32', env = {}, pin = true, key = true,
     if (rec.method === 'GET' && repoInst) return state.notInstalled.has(repoInst[1].toLowerCase()) ? res(404, { message: 'Not Found' }) : res(state.lookupStatus, state.lookupStatus === 200 ? state.installation : {});
     if (rec.method === 'POST' && path === `/app/installations/${state.installation.id}/access_tokens`) {
       if (state.mintStatus !== 201) return res(state.mintStatus, {});
-      if (state.mintOverride !== null) return res(201, state.mintOverride);
+      if (typeof state.mintOverride === 'function') {
+        const o = state.mintOverride(rec.body);
+        if (o) return res(o.status, o.body);
+      } else if (state.mintOverride !== null) return res(201, state.mintOverride);
       const token = newToken(state.stateless);
       knownTokens.add(token);
+      state.minted.push({ body: rec.body, token });
       const expires = new Date(state.now + 3600 * 1000).toISOString();
       const names = rec.body?.repositories;
       return res(201, { token, expires_at: expires, permissions: rec.body?.permissions ?? {}, ...(names ? { repositories: names.map(name => ({ name })) } : {}) });
     }
     if (rec.method === 'GET' && path === `/users/${state.bot.login}`) return res(200, state.bot);
+    if (rec.method === 'GET' && path === '/installation/repositories') {
+      if (state.listingStatus !== 200) return res(state.listingStatus, {});
+      const per = Number(u.searchParams.get('per_page') ?? 30);
+      return res(200, { total_count: state.installationRepos.length, repositories: state.installationRepos.slice(0, per).map(name => ({ name })) });
+    }
     return res(404, {});
   };
   const cwdOk = opts => {
@@ -201,14 +231,17 @@ export function world(t, { platform = 'win32', env = {}, pin = true, key = true,
   };
   const spawn = (file, args, opts = {}) => {
     cwdOk(opts);
-    spy.spawns.push({ file, args: [...args], env: opts.env, input: opts.input, cwd: opts.cwd });
-    if (file === 'gh' && args[0] === 'api' && args.includes('--method') && args[args.indexOf('--method') + 1] === 'GET') {
+    const gh = file === ghPath;
+    spy.spawns.push({ file, gh, args: [...args], env: opts.env, input: opts.input, cwd: opts.cwd });
+    // PACT-185: no gh is found by name.
+    if (file === 'gh' || file === 'gh.exe') return { error: Object.assign(new Error('spawn gh ENOENT'), { code: 'ENOENT' }), status: null, stdout: '', stderr: '' };
+    if (gh && args[0] === 'api' && args.includes('--method') && args[args.indexOf('--method') + 1] === 'GET') {
       const path = args[args.length - 1];
       if (state.ghReadFails.has(path)) return { status: 1, stdout: '', stderr: 'boom' };
       const body = path === `apps/${state.app.slug}` ? state.app : path === `users/${state.bot.login}` ? state.bot : path === 'user' ? state.me : null;
       return body ? { status: 0, stdout: text(body), stderr: '' } : { status: 1, stdout: '', stderr: '' };
     }
-    if (file === 'gh') return state.gh(args, opts);
+    if (gh) return state.gh(args, opts);
     if (file === 'git') return state.git(args, opts);
     if (file === '/usr/bin/secret-tool') return secretTool(args, opts.input);
     if (file === '/usr/bin/security') return security(args, opts.input);
@@ -227,8 +260,9 @@ export function world(t, { platform = 'win32', env = {}, pin = true, key = true,
   };
   const io = realIo({
     platform,
-    env: { SystemRoot: 'C:\\Windows', ...env },
+    env: { SystemRoot: 'C:\\Windows', PATH: bin, ...env },
     home,
+    cwd,
     tmp,
     execPath: NODE,
     now: () => state.now,
@@ -240,10 +274,16 @@ export function world(t, { platform = 'win32', env = {}, pin = true, key = true,
     err: s => spy.err.push(s),
     ...(realStore ? {} : { credStore }),
   });
-  const w = { io, state, spy, store, keyring, keychainItems, home, tmp, pair, publicKey, knownTokens, text };
+  const w = { io, state, spy, store, keyring, keychainItems, home, tmp, cwd, bin, ghPath, pair, publicKey, knownTokens, text };
   if (key) store.set('the-pact/gh-app/claude/key', Buffer.from(derOf(pair.privateKey)));
   if (pin) writePin(w);
+  if (gh) writeGhPath(w);
   return w;
+}
+
+/** gh-path.json in the world's home, recording `path` (the world's own gh by default) as setup does. */
+export function writeGhPath(w, path = w.ghPath) {
+  writeFileSync(join(w.home, '.pact', 'gh-path.json'), `${JSON.stringify({ gh: path })}\n`);
 }
 
 /** A fake git that reads the helper lines of a gitconfig file back, as setup asks it to. */
