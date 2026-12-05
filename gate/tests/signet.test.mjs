@@ -8,7 +8,7 @@ import * as fs from 'node:fs';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { FORBIDDEN_ARGS, PIN_TARGET, dataDir, logFile, main, pinFile, sessionDir, tokenTarget } from '../../pact/tools/signet.mjs';
+import { FORBIDDEN_ARGS, PIN_TARGET, dataDir, logFile, main, pinFile, readHidden, sessionDir, tokenTarget } from '../../pact/tools/signet.mjs';
 import { REPO } from './text.mjs';
 import { tempDir } from './tree.mjs';
 
@@ -224,6 +224,56 @@ test('a missing pin refuses pass-cli/missing, and setup refuses a program not na
   assert.equal(w.spawns.length, 0);
   w.err.length = 0;
   assert.equal(await main(['setup', '--provider', 'claude', '--pass-cli', 'pass-cli'], w.io), 2, 'a relative --pass-cli is a usage fault');
+
+  // A relative or empty PATH entry never supplies the pin, and setup shows the one it found before the prompt.
+  const sep = process.platform === 'win32' ? ';' : ':';
+  writeFileSync(join(w.cwd, NAME), 'planted');
+  w.err.length = 0;
+  w.io.env = { ...w.io.env, PATH: ['.', '', w.bin].join(sep) };
+  assert.equal(await main(['setup', '--provider', 'claude'], w.io), 0, refusal(w));
+  assert.equal(JSON.parse(readFileSync(pinFile(w.io), 'utf8')).path, w.passCli);
+  const found = w.err.findIndex(l => l.includes(`pass-cli found at ${w.passCli}, version 1.4.2`));
+  assert.ok(found >= 0 && found < w.err.findIndex(l => l.includes('paste the access token')), w.err.join(''));
+
+  // An absolute PATH entry inside the working folder (a clone's bin a project tool added) refuses before any spawn.
+  const w2 = world(t);
+  writeFileSync(join(w2.cwd, NAME), 'planted');
+  w2.io.env = { ...w2.io.env, PATH: [w2.cwd, w2.bin].join(sep) };
+  assert.equal(await main(['setup', '--provider', 'claude'], w2.io), 1);
+  assert.match(refusal(w2), /^signet: the pass-cli found is inside the working folder/);
+  assert.equal(w2.spawns.length, 0);
+
+  // On Windows the pin is pass-cli.exe only: a spawn of an extensionless path runs another file than the one hashed.
+  const w3 = world(t);
+  w3.io.platform = 'win32';
+  const bare = join(w3.bin, 'pass-cli');
+  writeFileSync(bare, 'x');
+  assert.equal(await main(['setup', '--provider', 'claude', '--pass-cli', bare], w3.io), 1);
+  assert.match(refusal(w3), /^signet: that program is not pass-cli/);
+  assert.equal(w3.spawns.length, 0);
+});
+
+// C4: the token is read in raw mode, and nothing typed is written back.
+test('setup reads the token with echo off: raw mode on before any key, nothing typed written back, raw mode off after', async () => {
+  const calls = [];
+  let onData = null;
+  const input = {
+    setRawMode: on => calls.push(`raw ${on}`),
+    setEncoding: () => {},
+    on: (event, f) => (calls.push(`on ${event}`), (onData = f)),
+    off: () => calls.push('off'),
+    resume: () => calls.push('resume'),
+    pause: () => calls.push('pause'),
+  };
+  const written = [];
+  const read = readHidden(input, s => written.push(s));
+  onData('pst_ab');
+  onData(`c${String.fromCharCode(127)}d::key\r`);
+  assert.equal(await read, 'pst_abd::key');
+  assert.deepEqual(calls, ['raw true', 'on data', 'resume', 'off', 'raw false', 'pause']);
+  assert.deepEqual(written, ['\n'], 'nothing typed is echoed');
+  const refused = readHidden({ ...input, setRawMode: () => { throw new Error('not a terminal'); } }, () => {});
+  await assert.rejects(refused, e => e.id === 'tty');
 });
 
 // C4: setup's refusals and its roll-back.
@@ -255,6 +305,17 @@ test('setup refuses cloud before any store call or spawn, refuses with no termin
   assert.equal(w4.store.has(tokenTarget('claude')), false);
   assert.equal(existsSync(sessionDir(w4.io, 'claude')), false);
   assert.ok(!w4.err.join('').includes('logged in as'), 'no pass-cli output');
+
+  // A store that fails to take the token rolls back the same way, with no login.
+  const w5 = world(t);
+  w5.credStore.write = (tg, b) => {
+    if (tg === tokenTarget('claude')) throw new Error('store down');
+    w5.store.set(tg, Buffer.from(b));
+  };
+  assert.equal(await main(['setup', '--provider', 'claude'], w5.io), 1);
+  assert.match(refusal(w5), /^signet: the agent identity can't log in/);
+  assert.equal(existsSync(sessionDir(w5.io, 'claude')), false);
+  assert.ok(!w5.spawns.some(s => s.args[0] === 'login'));
 });
 
 // C5: a keyring that doesn't answer fails the login, with no fallback to fs.
@@ -282,7 +343,7 @@ test('a bad reason, secret or command refuses before any spawn, and the env file
   const withReason = r => ['run', '--provider', 'claude', ...(r === null ? [] : ['--reason', r]), '--secret', `A=${REF}`, '--', 'probe'];
   for (const r of [null, 'x'.repeat(301), 'line one\nline two', `bidi${String.fromCodePoint(0x202e)}`]) await run(withReason(r), 'a reason is required');
   const withSecret = s => ['run', '--provider', 'claude', '--reason', REASON, ...s.flatMap(v => ['--secret', v]), '--', 'probe'];
-  for (const s of [[], ['a=pass://V/I/F'], ['PROTON_PASS_X=pass://V/I/F'], ['A=pass://V/I/F', 'A=pass://V/I/G'], ['A=pass://V/I'], ['A=pass://V//F'], ['A=http://V/I/F'], ...['"', "'", '$', '`', '=', '#', String.fromCharCode(92), String.fromCharCode(7)].map(c => [`A=pass://V/I${c}x/F`]), ['A=pass://V/-I/F']]) {
+  for (const s of [[], ['a=pass://V/I/F'], ['PROTON_PASS_X=pass://V/I/F'], ['NODE_OPTIONS=pass://V/I/F'], ['LD_PRELOAD=pass://V/I/F'], ['DYLD_INSERT_LIBRARIES=pass://V/I/F'], ['A=pass://V/I/F', 'A=pass://V/I/G'], ['A=pass://V/I'], ['A=pass://V//F'], ['A=http://V/I/F'], ...['"', "'", '$', '`', '=', '#', String.fromCharCode(92), String.fromCharCode(7)].map(c => [`A=pass://V/I${c}x/F`]), ['A=pass://V/-I/F']]) {
     await run(withSecret(s), 'each --secret');
   }
   const withCommand = c => ['run', '--provider', 'claude', '--reason', REASON, '--secret', `A=${REF}`, '--', ...c];
@@ -290,6 +351,12 @@ test('a bad reason, secret or command refuses before any spawn, and the env file
   await run(withCommand(['local-only']), 'the command was not found');
   await run(withCommand(['pass-cli']), 'the command was not found');
   await run(withCommand([w.passCli]), 'the command was not found');
+  // On Windows a .cmd or .bat needs a shell: refused, with the hint.
+  writeFileSync(join(w.bin, 'tool.cmd'), 'x');
+  const before = { platform: w.io.platform, env: w.io.env };
+  Object.assign(w.io, { platform: 'win32', env: { ...w.io.env, PATHEXT: '.exe;.cmd' } });
+  await run(withCommand(['tool']), 'that program needs a shell');
+  Object.assign(w.io, before);
   assert.equal(w.spawns.length + w.runs.length, 0);
 
   w.state.open = true;
@@ -298,6 +365,13 @@ test('a bad reason, secret or command refuses before any spawn, and the env file
   assert.equal(await main(runArgs(), w.io), 3, 'a failed command keeps its status');
   assert.equal(existsSync(w.runs[0].envFile), false);
   assert.deepEqual(readdirSync(w.tmp), [], 'every temp folder is gone');
+
+  // A run that throws still leaves no env file behind.
+  w.io.runThrough = async () => {
+    throw new Error('spawn failed');
+  };
+  assert.equal(await main(runArgs(), w.io), 125);
+  assert.deepEqual(readdirSync(w.tmp), []);
 });
 
 // C10: two logins on one provider don't run at once; a stale lock is removed.
@@ -344,6 +418,14 @@ test('list prints vault names or item titles only, with control and format chara
   assert.equal(await main(['list', '--provider', 'claude', '--reason', REASON, '--vault', 'Work'], w.io), 0, refusal(w));
   assert.deepEqual(w.out.join('').split('\n').filter(Boolean), ['Database  i1']);
   assert.deepEqual(w.spawns.at(-1).args, ['item', 'list', '--vault-name', 'Work', '--output', 'json']);
+  // C10: each list is a use, with its own log line, and no title in it.
+  const log = readFileSync(logFile(w.io), 'utf8').trim().split('\n').map(l => JSON.parse(l));
+  assert.deepEqual(log.map(l => [l.mode, l.reason, l.vault]), [['list', REASON, undefined], ['list', REASON, 'Work']]);
+  assert.ok(!JSON.stringify(log).includes('Database'));
+  // A vault named like a pass-cli word is a value, not a word: it lists.
+  w.out.length = 0;
+  assert.equal(await main(['list', '--provider', 'claude', '--reason', REASON, '--vault', 'export'], w.io), 0, refusal(w));
+  assert.deepEqual(w.spawns.at(-1).args, ['item', 'list', '--vault-name', 'export', '--output', 'json']);
 
   for (const bad of ['not json', JSON.stringify({ other: [] }), JSON.stringify([{ title: 'no id' }])]) {
     w.out.length = 0;
@@ -396,15 +478,18 @@ test('status prints no value; forget logs out, removes the session and the token
 });
 
 // C5, for real: the shim leaves the command no PROTON_PASS_ variable but an empty session folder, and runs it in the folder given.
-test('the --child shim starts the command with only an empty PROTON_PASS_SESSION_DIR, in the folder given', t => {
+test('the --child shim starts the command with only an empty PROTON_PASS_SESSION_DIR, in the folder given, with no shell', t => {
   const dir = tempDir(t, 'pact-signet-child-');
   const probe = join(dir, 'probe.mjs');
-  writeFileSync(probe, "import { readdirSync } from 'node:fs';\nconst names = Object.keys(process.env).filter(k => k.toUpperCase().startsWith('PROTON_PASS_'));\nconsole.log(JSON.stringify({ names, empty: readdirSync(process.env.PROTON_PASS_SESSION_DIR).length === 0, cwd: process.cwd() }));\n");
+  writeFileSync(probe, "import { readdirSync } from 'node:fs';\nconst names = Object.keys(process.env).filter(k => k.toUpperCase().startsWith('PROTON_PASS_'));\nconsole.log(JSON.stringify({ names, empty: readdirSync(process.env.PROTON_PASS_SESSION_DIR).length === 0, cwd: process.cwd(), args: process.argv.slice(2) }));\n");
+  // Words a shell would change: with no shell, the command gets each one as it was given.
+  const words = ['a&b', '$(x)', '"q" %PATH%', 'c|d;e'];
   const env = { ...process.env, PROTON_PASS_PERSONAL_ACCESS_TOKEN: 'dummy-token-value', Proton_Pass_Session_Dir: join(dir, 'session'), PROTON_PASS_AGENT_REASON: 'dummy reason' };
   delete env.NODE_OPTIONS;
-  const r = spawnSync(process.execPath, [SIGNET, '--child', dir, '--', process.execPath, probe], { env, encoding: 'utf8' });
+  const r = spawnSync(process.execPath, [SIGNET, '--child', dir, '--', process.execPath, probe, ...words], { env, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
   const seen = JSON.parse(r.stdout);
+  assert.deepEqual(seen.args, words);
   assert.deepEqual(seen.names, ['PROTON_PASS_SESSION_DIR']);
   assert.equal(seen.empty, true);
   assert.equal(seen.cwd.toLowerCase(), dir.toLowerCase());

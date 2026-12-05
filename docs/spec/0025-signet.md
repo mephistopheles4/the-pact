@@ -156,7 +156,7 @@ module, unchanged. The spec counts once it is on `main`.
    Setup also keeps the path and the file's SHA-256 in the key store (target
    `the-pact/signet/pass-cli`). Right before a login, the one spawn that gets
    the token, signet checks that `pass-cli.json`'s path equals the stored one,
-   that its base name is `pass-cli` or `pass-cli.exe`, and that the file's
+   that its base name is the one S4.2 allows, and that the file's
    SHA-256 equals the stored one; any difference refuses `pass-cli/changed`
    ("pass-cli changed since setup: run setup again"). A `pass-cli` upgrade
    needs setup again.
@@ -216,10 +216,14 @@ module, unchanged. The spec counts once it is on `main`.
      printable ASCII with no whitespace. Else it refuses `token/shape`.
    - It resolves `pass-cli`: `--pass-cli` must be an absolute path; otherwise
      it searches `PATH` (with `PATHEXT` on Windows), never the working folder.
-     The file's base name must be `pass-cli` or `pass-cli.exe`. It runs
-     `<path> --version` and writes the path and version to `pass-cli.json`.
-     Not found refuses `pass-cli/missing`; another base name refuses
-     `pass-cli/name`.
+     The file's base name must be `pass-cli`, or `pass-cli.exe` on Windows
+     (an extensionless path there runs another file than the one hashed), and
+     on Windows the `PATHEXT` names are tried before the bare name. A path
+     inside the working folder refuses `pass-cli/here`, since a project tool
+     can put a clone's folder on `PATH`. It runs `<path> --version`, prints
+     the path and version it found before it asks for the token, and writes
+     them to `pass-cli.json`. Not found refuses `pass-cli/missing`; another
+     base name refuses `pass-cli/name`.
    - It writes the token and the pin (S3.5) to the store, logs in (S4.4) and
      runs `info` (exit status only). On success it prints `signet: <provider> ready`. On any
      failure it deletes the token and the session folder it made, and
@@ -275,7 +279,8 @@ module, unchanged. The spec counts once it is on `main`.
    words as `<issue or session>: <what for>`, never outside text, and with no
    secret or reference in it.
 2. **Secrets by reference only.** At least one `--secret`. `NAME` matches
-   `[A-Z_][A-Z0-9_]*` and doesn't start with `PROTON_PASS_`; a name given twice
+   `[A-Z_][A-Z0-9_]*` and doesn't start with `PROTON_PASS_`, `NODE_`, `LD_` or
+   `DYLD_` (those would configure the shim's own node); a name given twice
    refuses. The reference is `pass://` and three non-empty parts split by `/`;
    a part may hold spaces, never a control character, quote, `$`, backtick,
    backslash, `=` or `#`, and never starts with `-`. Anything else refuses
@@ -440,7 +445,7 @@ module, unchanged. The spec counts once it is on `main`.
    `TOOL_WARNS` line: " and runs Proton Pass's CLI as each provider's agent
    identity, with its access token in the platform's secret store; it fetches
    secrets from Proton Pass into one command at a time and sends each use's
-   reason there. Its deny rules on direct pass-cli use are a speed bump, not a
+   reason, and which items it used, there. Its deny rules on direct pass-cli use are a speed bump, not a
    gate." `docs/install.md`'s Tools block, `docs/reference.md`'s tool rows and
    a `docs/agent-identity.md` pointer follow.
 6. **Generated files and the log:** `node builder/default-config.mjs`,
@@ -599,7 +604,11 @@ module, unchanged. The spec counts once it is on `main`.
   `pass-cli run` prints for one reference that doesn't exist; and whether
   `pass-cli run` resolves a reference placed in a command argument (signet
   refuses one, so this check uses `pass-cli` directly, in the owner's own
-  terminal, with a dummy item).
+  terminal, with a dummy item). Also recorded: whether `item list --output json`
+  carries field values (signet prints titles and ids only, but would then hold
+  values in memory and drop them); whether `pass-cli login` keeps the access
+  token itself in the session folder or keyring; and which config files
+  under the home folder `pass-cli` reads.
 
 ## S12 Tickets, route and boundaries
 
@@ -727,6 +736,15 @@ answered at sign-off, before T1 starts: T3's text depends on 3, 4, 5, 6 and
 - **Interrupts on Windows** (S5.3) are untested. Trigger: an env-file folder
   found left behind in practice.
 - **Whether `pass-cli` reads a config or proxy file** under the home folder:
-  signet sets the home variables from the account, so a caller can't move
-  it; what such a file could change is untested. Trigger: C12 or `pass-cli`'s
-  docs naming one.
+  signet sets the home variables from the account on every call but `run`,
+  so a caller can't move them there; `pass-cli run` keeps the caller's, since
+  the command needs them, so a file planted under a moved home could steer the
+  call that holds the live session. What such a file could change is
+  untested. Trigger: C12 or `pass-cli`'s docs naming one; then `run` gets the
+  account's home variables and the shim gives the command back the caller's.
+- **Loader variables in the store helpers:** the key store's helper calls
+  keep the caller's `LD_*`, `DYLD_*`, `COR_*`, `COMPlus_*` and `DOTNET_*`
+  variables and `SystemRoot`, so a steered session that also plants a file
+  could forge the pin record the store returns. Anything that can do that
+  can read the store itself (the S8.4 widening). T3's threat-model text names
+  the route beside S4.5's preload. Trigger: the owner's ask.

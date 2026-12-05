@@ -54,7 +54,8 @@ export const REASONS = Object.freeze({
   'token/shape': 'that is not a Proton Pass access token (pst_<token>::<key>)',
   'token/missing': 'this provider has no token: run setup in your own terminal',
   'pass-cli/missing': 'pass-cli is not where setup found it, or setup has not run: run setup again',
-  'pass-cli/name': 'that program is not pass-cli',
+  'pass-cli/name': 'that program is not pass-cli (on Windows, pass-cli.exe)',
+  'pass-cli/here': 'the pass-cli found is inside the working folder: run setup from another folder, or give --pass-cli with the one you installed',
   'pass-cli/changed': 'pass-cli changed since setup: run setup again',
   login: "the agent identity can't log in; its token may have expired: renew it in Proton Pass and run setup again",
   reason: 'a reason is required: one line, 1 to 300 printable characters, with no pass:// in it',
@@ -111,10 +112,14 @@ function runThrough(file, args, { cwd, env, onSignal }) {
   });
 }
 
-/** Read one line from the terminal with echo off. */
-function readHidden() {
+/**
+ * Read one line from the terminal with echo off: raw mode, and nothing typed is written back.
+ * @param {any} [input]
+ * @param {(s: string) => any} [write]
+ * @returns {Promise<string>}
+ */
+export function readHidden(input = process.stdin, write = s => process.stderr.write(s)) {
   return new Promise((resolve, reject) => {
-    const input = process.stdin;
     let text = '';
     const finish = ok => {
       input.off('data', onData);
@@ -124,7 +129,7 @@ function readHidden() {
         // not a terminal any more
       }
       input.pause();
-      process.stderr.write('\n');
+      write('\n');
       if (ok) resolve(text);
       else reject(new Refusal('tty'));
     };
@@ -218,6 +223,8 @@ const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 /** A path's last part, by either separator, so a Windows path reads the same on any host. */
 const baseOf = p => p.split(/[\\/]/).at(-1);
 const passName = (io, p) => PASS_NAMES.includes(io.platform === 'win32' ? baseOf(p).toLowerCase() : baseOf(p));
+// The pin's own name: on Windows only pass-cli.exe, since a spawn of an extensionless path runs another file than the one hashed.
+const pinName = (io, p) => (io.platform === 'win32' ? baseOf(p).toLowerCase() === 'pass-cli.exe' : baseOf(p) === 'pass-cli');
 
 /** Atomic text write: a sibling temp file, then a rename. */
 function writeText(io, path, text) {
@@ -256,10 +263,13 @@ const PASS_REF = /pass:\/\//i;
 
 // ---------------------------------------------------------------- pass-cli
 
-/** The arguments before the first `--`, checked against the words no signet call gives. */
+/** signet's own words before the first `--`, checked against the words no signet call gives; the vault name list takes is a value, not a word. */
 function checkArgs(args) {
   const end = args.indexOf('--');
-  for (const a of end < 0 ? args : args.slice(0, end)) if (FORBIDDEN_ARGS.includes(a)) refuse('refused');
+  const words = end < 0 ? args : args.slice(0, end);
+  words.forEach((a, i) => {
+    if (words[i - 1] !== '--vault-name' && FORBIDDEN_ARGS.includes(a)) refuse('refused');
+  });
 }
 
 /** One timed pass-cli call in a fresh empty folder, standard input closed, its output discarded unless kept. */
@@ -301,7 +311,7 @@ function checkPin(io, pin) {
   } catch {
     // compared below as missing
   }
-  if (!isObject(stored) || stored.path !== pin.path || !passName(io, pin.path) || !bytes || sha256(bytes) !== stored.sha256) refuse('pass-cli/changed');
+  if (!isObject(stored) || stored.path !== pin.path || !pinName(io, pin.path) || !bytes || sha256(bytes) !== stored.sha256) refuse('pass-cli/changed');
 }
 
 /** The provider's token from the store, withheld from every line, or null. */
@@ -341,8 +351,11 @@ async function loginOnce(io, p, pin, reason) {
         continue;
       }
       if (age > STALE_MS) {
+        // Renamed to a name of its own first, so of two signets that both saw it stale only one removes it, never the other's new lock.
+        const gone = `${lock}.${randomBytes(8).toString('hex')}.stale`;
         try {
-          io.fs.unlinkSync(lock);
+          io.fs.renameSync(lock, gone);
+          io.fs.unlinkSync(gone);
         } catch {
           // another signet took it first
         }
@@ -399,7 +412,7 @@ export function checkSecrets(values) {
     const name = v.slice(0, at);
     const ref = v.slice(at + 1);
     const parts = ref.startsWith('pass://') ? ref.slice('pass://'.length).split('/') : [];
-    if (at < 1 || !NAME_RE.test(name) || name.startsWith('PROTON_PASS_') || out.some(s => s.name === name) || parts.length !== 3 || !parts.every(goodPart)) refuse('secret');
+    if (at < 1 || !NAME_RE.test(name) || /^(?:PROTON_PASS_|NODE_|LD_|DYLD_)/.test(name) || out.some(s => s.name === name) || parts.length !== 3 || !parts.every(goodPart)) refuse('secret');
     out.push({ name, ref });
   }
   return out;
@@ -415,7 +428,8 @@ export function findProgram(io, name) {
     }
   };
   if (/[\\/]/.test(name)) return exists(name) ? name : null;
-  const exts = io.platform === 'win32' ? ['', ...(envGet(io.env, 'PATHEXT') ?? '.COM;.EXE;.BAT;.CMD').split(';').filter(Boolean)] : [''];
+  // On Windows the PATHEXT names come first, as the shell finds a program; the bare name last.
+  const exts = io.platform === 'win32' ? [...(envGet(io.env, 'PATHEXT') ?? '.COM;.EXE;.BAT;.CMD').split(';').filter(Boolean), ''] : [''];
   const dirs = (envGet(io.env, 'PATH') ?? '').split(io.platform === 'win32' ? ';' : ':').filter(d => d !== '' && isAbsolute(d));
   for (const d of dirs) for (const e of exts) if (exists(join(d, name + e))) return join(d, name + e);
   return null;
@@ -465,11 +479,17 @@ async function setup(io, p, { store, passCli }) {
   if (passCli !== undefined && !isAbsolute(passCli)) refuse('usage');
   const path = passCli ?? findProgram(io, 'pass-cli');
   if (!path || !io.fs.existsSync(path)) refuse('pass-cli/missing');
-  if (!passName(io, path)) refuse('pass-cli/name');
+  if (!pinName(io, path)) refuse('pass-cli/name');
+  // A PATH entry a project tool put inside the working folder (a clone's bin, a venv) can't supply the program the token goes to.
+  const here = join(io.cwd, '.').replace(/[\\/]$/, '');
+  const same = (a, b) => (io.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b);
+  if (same(path.slice(0, here.length), here) && /^[\\/]/.test(path.slice(here.length))) refuse('pass-cli/here');
   const v = pass(io, { path }, ['--version'], allowEnv(io, p), { keepOut: true });
   const version = /\b(\d+\.\d+\.\d+[0-9A-Za-z.+-]*)/.exec(v.stdout)?.[1];
   if (!v.ok || !version) refuse('pass-cli/missing');
 
+  // The owner sees which program gets the token before pasting it.
+  say(io, `signet: pass-cli found at ${plain(path)}, version ${plain(version)}; if that is not the one you installed, press Ctrl+C`, 'err');
   io.err(`signet: paste the access token for ${p}, then Enter (it is not shown): `);
   const token = String(await io.readHidden()).trim();
   const [secret, key, ...more] = token.split('::');
@@ -491,11 +511,11 @@ async function setup(io, p, { store, passCli }) {
     }
   }
   makeDir(io, sessionDir(io, p));
-  writeText(io, pinFile(io), `${JSON.stringify({ path, version }, null, 2)}\n`);
-  io.credStore.write(PIN_TARGET, Buffer.from(JSON.stringify({ path, sha256: sha256(io.fs.readFileSync(path)) })));
-  io.credStore.write(tokenTarget(p), Buffer.from(token));
   let ok = false;
   try {
+    writeText(io, pinFile(io), `${JSON.stringify({ path, version }, null, 2)}\n`);
+    io.credStore.write(PIN_TARGET, Buffer.from(JSON.stringify({ path, sha256: sha256(io.fs.readFileSync(path)) })));
+    io.credStore.write(tokenTarget(p), Buffer.from(token));
     login(io, p, pin);
     ok = pass(io, pin, ['info'], allowEnv(io, p)).ok;
   } catch {
