@@ -21,10 +21,10 @@ const GITCONFIG_MAX = 1024 * 1024;
 
 // A word anywhere in a call's text that could point git away from the
 // environment's gitconfig. Matched on the raw text, never parsed, so a harmless
-// mention counts too. A `-c` counts when a dotted config key follows it, so
-// `tail -c 200` doesn't.
+// mention counts too. A `-c` counts when a dotted config key or a variable
+// follows it, so `tail -c 200` doesn't.
 const GIT_OVERRIDE_WORD_RE = /GIT_CONFIG|GIT_DIR|(?:HOME|USERPROFILE)\s*=|--config-env|git\s+config|askpass|credential/i;
-const GIT_C_KEY_RE = /\s-c\s*["']?[A-Za-z][A-Za-z0-9-]*\./;
+const GIT_C_KEY_RE = /\s-c\s*["']?(?:\$|[A-Za-z][A-Za-z0-9-]*\.)/;
 
 export class GuardFailure extends Error {
   constructor(code) {

@@ -1957,12 +1957,15 @@ test('PACT-138: with the app\'s gitconfig in the environment, a git write in a p
       'git push 2>&1 | tail -c 200',
     ]) assert.equal(ask(command), null, `${shell}: ${command}`);
     // Each word sits in an echo, where only the text check sees it.
-    for (const word of ['GIT_CONFIG', 'git_dir', 'HOME=/x', '$env:HOME = 1', 'USERPROFILE=/x', 'git -c user.name=x', '--config-env', 'git config', 'core.askPass', 'credential']) {
+    for (const word of ['GIT_CONFIG', 'git_dir', 'HOME=/x', '$env:HOME = 1', 'USERPROFILE=/x', 'git -c user.name=x', 'git -c "$KV"', '--config-env', 'git config', 'core.askPass', 'credential']) {
       const command = `${piped}; echo '${word}'`;
       assert.equal(ask(command)?.id, 'identity-git', `${shell}: ${command}`);
     }
-    // An override the words don't name is still caught by the segment checks.
+    // What the words don't name is still refused by the guard's other checks.
     assert.equal(ask(`env -i ${piped}`)?.id, 'identity-git', shell);
+    assert.equal(ask('git commit -m @"\n$x\n"@')?.id, 'identity-git', shell);
+    // The environment's GH_REPO gains no trust in a pipe.
+    assert.equal(ask('gh pr create -t x -b y | cat', { ...held, GH_REPO: 'Stranger/repo' })?.id, 'identity-gh', shell);
     // Without the expected value, the text earns no trust.
     assert.equal(ask(piped, {})?.id, 'identity-git', shell);
     assert.equal(ask(piped, { GIT_CONFIG_GLOBAL: fx.gitconfig('codex') })?.id, 'identity-git', shell);

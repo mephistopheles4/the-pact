@@ -482,7 +482,7 @@ evaluates one call and returns `null` or one decision object (`shell` accepts
        also disqualify `env.GIT_CONFIG_GLOBAL`, but only when `command` has an
        override word (amended by PACT-138): `GIT_CONFIG`, `GIT_DIR`, `HOME=`,
        `USERPROFILE=`, `--config-env`, `git config`, `askpass` or
-       `credential` in any case, or `-c` followed by a dotted config key. The
+       `credential` in any case, or `-c` followed by a dotted config key or a `$`. The
        words are matched on the raw text, with no parsing, so a harmless mention
        refuses too. Every other disqualifier here still applies without one, and
        so does the refusal of nested backticks);
