@@ -1,10 +1,10 @@
 ---
-// One numbered step, with what the terminal shows beside it. [[ ]] in the output marks what to look for.
+// One step, numbered when it has `n`, with what the terminal shows beside it. [[ ]] in the output marks what to look for.
 const { id, n, name, label, output } = Astro.props;
 const parts = output.split(/\[\[([^]*?)\]\]/);
 ---
 <section class="step" id={id}>
-  <div><h2><span class="n">{n}</span>{name}</h2><slot /></div>
+  <div><h2>{n && <span class="n">{n}</span>}{name}</h2><slot /></div>
   <figure class="scr">
     <figcaption>{label}</figcaption>
     <pre tabindex="0"><code>{parts.map((t, i) => (i % 2 ? <b>{t}</b> : t))}</code></pre>

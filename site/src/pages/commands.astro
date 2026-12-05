@@ -1,0 +1,78 @@
+---
+import Doc from '../layouts/Doc.astro';
+import Command from '../components/Command.astro';
+
+const sections = [
+  ['yours', 'Only you start them'],
+  ['catch-up', 'Orientation and catch-up'],
+  ['understand', 'Understanding and cleanup'],
+  ['project', 'Project setup and audit'],
+  ['wrap-up', 'Wrap-up'],
+  ['switch', 'Turn one on or off'],
+];
+const groups = [
+  ['catch-up', 'Orientation and catch-up', [
+    ['/pact:help', 'A short guide to the pact on this machine: its commands, workflows, and where everything lives.', 'No'],
+    ['/pact:scriptorium', 'Builds your own Scriptorium page from your skills, commands, agents and configuration.', 'Writes your builder file and the page in ~/.pact'],
+    ['/pact:chronicle [scope]', 'Where the work stands: workflow, stage, tier, the checkpoints so far, the key changes and the next step.', 'No'],
+    ['/pact:scry', 'Asks two questions: what happened since we last spoke? What do you need from me?', 'No'],
+  ]],
+  ['understand', 'Understanding and cleanup', [
+    ['/pact:decipher [topic-or-diff]', 'Restates the last explanation, decision or diff in plain words, with the trade-off it carries.', 'No'],
+    ['/pact:trace [file-rule-or-decision]', 'Why a piece of code, a rule or a decision exists, what else was weighed, and what breaks if it changes.', 'No'],
+    ['/pact:banish [file-or-diff]', 'Strips AI slop from your uncommitted diff or the files you name, keeping every security check and the tests green.', 'Yes'],
+  ]],
+  ['project', 'Project setup and audit', [
+    ['/pact:inscribe', 'Sets a project up: asks about six things, such as what matters most and its threat model, and writes short files from your answers.', 'Yes, each shown to you first, and it notes the project in ~/.pact/projects.txt'],
+    ['/pact:winnow [path]', 'A security audit: lists the guards in the project that stop no attacker its threat model names, so you can choose which to cut.', 'No, and posts nothing'],
+  ]],
+  ['wrap-up', 'Wrap-up', [
+    ['/pact:finis', 'We’re done: checks whether anything is outstanding, such as work not committed or pushed, and says what. If nothing is, it archives the session.', 'No'],
+    ['/pact:make-it-so', 'Off until you turn it on. Accepts every recommendation in the agent’s last message, and carries them out.', 'As the recommendations do'],
+  ]],
+];
+---
+<Doc
+  sections={sections}
+  title="The pact’s commands · the pact"
+  description="The eleven commands the pact installs into Claude Code, what each does, whether it changes files, and how to turn one off."
+>
+  <h1 class="vl-h1">Commands</h1>
+  <p class="vl-lead">The pact installs eleven commands into Claude Code, ten of them on by default. Type one in a session. Some take an argument, shown in brackets, that points them at a file, a diff or a topic.</p>
+
+  <section class="step one" id="yours">
+    <div>
+      <h2>Only you start them</h2>
+      <p>Each command is set so the model can’t run it on its own: it runs only when you type it. To list the ones installed on your machine:</p>
+      <Command text="/pact:help" />
+    </div>
+  </section>
+
+  {groups.map(([id, name, rows]) => (
+    <section class="step one" id={id}>
+      <div>
+        <h2>{name}</h2>
+        <div class="wide">
+          <table>
+            <thead><tr><th scope="col">Command</th><th scope="col">What it does</th><th scope="col">Changes files</th></tr></thead>
+            <tbody>
+              {rows.map(([cmd, does, files]) => (
+                <tr><th scope="row"><code>{cmd}</code></th><td>{does}</td><td data-label="Changes files">{files}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  ))}
+
+  <section class="step one" id="switch">
+    <div>
+      <h2>Turn one on or off</h2>
+      <p>In <code>~/.pact/config.json</code>, list a default command under <code>commandsOff</code> to leave it out, or list <code>make-it-so</code> under <code>commands</code> to add it. <code>/pact:scriptorium</code> always installs.</p>
+      <p>For example, a configuration that keeps the pact’s defaults and changes only the commands:</p>
+      <Command shape text={'{ "schema": 1, "base": "default", "commandsOff": ["banish"], "commands": ["make-it-so"] }'} />
+      <p>Nothing changes until you install again: run the dry run, read it, then apply, as on <a href="/install/#see">the install page</a>.</p>
+    </div>
+  </section>
+</Doc>

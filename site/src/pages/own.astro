@@ -1,0 +1,105 @@
+---
+import Doc from '../layouts/Doc.astro';
+import Command from '../components/Command.astro';
+import Step from '../components/Step.astro';
+import { DOCS } from '../site.js';
+
+const sections = [
+  ['see', 'See what you have'],
+  ['scriptorium', 'Your Scriptorium'],
+  ['install', 'Install what you saved'],
+  ['workflows', 'Workflows, in chat'],
+  ['project', 'Set up a project'],
+  ['back', 'Go back'],
+];
+const SAVED = `[[WARN: SECURITY DEFAULTS: the user configuration edits tiers, ...]]
+...
+Configuration:
+  user file .pact/config.json: sha256 ...
+  block file .pact/blocks/tiers.md: sha256 ...
+  ...
+  [[WARN: the user configuration edits tiers ...]]
+...
+Dry run only. After the owner's go-ahead, run:
+  ... node gate/install.mjs --apply ...
+RESULT: pass`;
+---
+<Doc
+  sections={sections}
+  title="Make the pact your own · the pact"
+  description="Change the pact’s workflow, tiers, lenses and commands with your own Scriptorium, or for one project with /pact:inscribe. Nothing changes until you install it."
+>
+  <h1 class="vl-h1">Make it your own</h1>
+  <p class="vl-lead">The pact’s defaults are one person’s. You can change most of them, for every project or for one, and nothing changes until you install it.</p>
+
+  <section class="step one" id="see">
+    <div>
+      <h2>See what you have</h2>
+      <p>Ask the agent for a guide to the pact on your machine: the commands, the workflows, and where each file lives.</p>
+      <Command text="/pact:help" />
+      <p>To see the default workflow drawn out before you change anything, open the <a href="/scriptorium/">example Scriptorium</a>.</p>
+    </div>
+  </section>
+
+  <section class="step one" id="scriptorium">
+    <div>
+      <h2>Your Scriptorium</h2>
+      <p>Your own Scriptorium is a page on your machine that draws your workflow and lets you edit it. Type this in any session:</p>
+      <Command text="/pact:scriptorium" />
+      <p>The agent lists your own skills, commands and agents into your builder file, <code>~/.pact/builder.json</code>, checks it, and writes the page to <code>~/.pact/scriptorium.html</code>. Open that in your browser.</p>
+      <ul class="look">
+        <li><strong>The canvas</strong> edits the workflow: its stages, and the skills and lenses on each.</li>
+        <li><strong>Settings</strong> holds the tiers and the sensitive-work list.</li>
+        <li><strong>Agents</strong> holds the lens roster, the qualities and the cost limits.</li>
+        <li><strong>Presets</strong> start you from another setup, from Level 1 · Beginner to Level 3 · Full, the default. Keep your own in <code>~/.pact/presets/</code>.</li>
+      </ul>
+      <p>A save writes your configuration into <code>~/.pact</code>: <code>config.json</code>, and a file in <code>blocks/</code> for each part you changed. Parts you leave alone keep following the pact’s default, so later changes to it still reach you.</p>
+      <p>The page holds your lists in plain text. You can delete it when you’re done; <code>/pact:scriptorium</code> builds it again.</p>
+    </div>
+  </section>
+
+  <Step id="install" name="Install what you saved" label="The part to read, shortened" output={SAVED}>
+    <p>A saved configuration changes nothing by itself. In the pact’s folder, run the dry run and read its <strong>Configuration</strong> block:</p>
+    <Command text="node gate/install.mjs" />
+    <p>A <strong>security defaults</strong> warning comes first whenever your configuration, or the default it builds on, changes the tiers, the sensitive-work list, the workflow, the lenses, the qualities or the cost limits. Those decide how much is checked, so read what it names.</p>
+    <p>Then apply with the command the dry run printed, as in <a href="/install/#apply">step 4 of the install</a>.</p>
+  </Step>
+
+  <section class="step one" id="workflows">
+    <div>
+      <h2>Workflows, in chat</h2>
+      <p>You can also ask the agent in chat to create a new workflow or edit an existing one, such as one for writing posts or for a website. It writes the playbook into <code>~/.pact/blocks/</code> and names it in <code>config.json</code>.</p>
+      <p>It keeps the two security lenses unless you decline them, and the change takes effect only after a dry run and your go-ahead to apply.</p>
+    </div>
+  </section>
+
+  <section class="step one" id="project">
+    <div>
+      <h2>Set up a project</h2>
+      <p>For one project, open a session there and type:</p>
+      <Command text="/pact:inscribe" />
+      <p>It asks about six things, and writes short files from your answers into the project. You can skip any of them.</p>
+      <div class="wide">
+        <table>
+          <thead><tr><th scope="col">It asks</th><th scope="col">Who reads the answer</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">What matters most</th><td data-label="Who reads it">Every session, to settle trade-offs</td></tr>
+            <tr><th scope="row">The threat model</th><td data-label="Who reads it">The security lenses, <code>/pact:winnow</code>, and any session weighing a security finding</td></tr>
+            <tr><th scope="row">The project’s words</th><td data-label="Who reads it">Every session, for names</td></tr>
+            <tr><th scope="row">Where work is recorded</th><td data-label="Who reads it">Every session</td></tr>
+            <tr><th scope="row">How to run the checks</th><td data-label="Who reads it">Every session</td></tr>
+            <tr><th scope="row">What else is sensitive here</th><td data-label="Who reads it">The tier proposal, which adds these labels to your own list</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>It shows you each file before it writes it, only adds to files you have, and commits nothing.</p>
+    </div>
+  </section>
+
+  <section class="step one" id="back">
+    <div>
+      <h2>Go back</h2>
+      <p>When <code>/pact:scriptorium</code> saves your builder file, it keeps the one before beside it, as <code>builder.json.bak</code>. Each install backs up what it replaces into <code>~/.pact/backups/</code>, and you put files back by hand, following <a href={`${DOCS}install.md#undo-an-apply`}>the steps for undoing an install</a>.</p>
+    </div>
+  </section>
+</Doc>

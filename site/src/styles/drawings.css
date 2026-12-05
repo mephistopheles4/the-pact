@@ -1,0 +1,7 @@
+/* The inks of the drawn parts in drawings.js. */
+.paper,.blue,.pine,.none{stroke:var(--vl-ink);stroke-width:1.5}
+.paper{fill:#fdfdfb}.blue{fill:var(--blue)}.pine{fill:var(--pine)}.none{fill:none}
+.sh{filter:brightness(.88)}
+.ink{fill:none;stroke:var(--vl-ink);stroke-width:2.5}
+.hair{fill:none;stroke:var(--vl-ink-55);stroke-width:1}
+.glass{fill:rgb(27 87 136/.16);stroke:var(--vl-ink);stroke-width:3}

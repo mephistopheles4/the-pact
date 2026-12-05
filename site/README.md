@@ -13,7 +13,9 @@ npm test         # check what the visit counter may send
 
 It needs Node 24.22 or a later 24.
 
-- **Pages** are in `src/pages/`: the main page, the install page, the example Scriptorium, and the page for a wrong address.
+- **Pages** are in `src/pages/`: the main page, the documentation pages (install, first task, the four moves, tiers, lenses, commands, make it your own), the example Scriptorium, and the page for a wrong address.
+- **What is the pact's own** is in `src/site.js`: the name, header links, footer and the documentation menu. Another site can reuse `src/layouts/`, `src/components/` and `src/styles/doc.css` by writing its own `site.js` and pages. A documentation page uses `layouts/Doc.astro`, and its menu entry goes in `DOC_MENU`.
+- **The documentation pages** describe the pact as it installs: `pact/rules.md`, `pact/commands/` and `builder/default-config/`. When those change, check the page that describes them.
 - **The example Scriptorium** is built from this repository by `src/pages/scriptorium/example.html.js`, so a build needs the whole repository, not this folder alone.
 - **Two pictures are screenshots** and go out of date: `src/assets/scriptorium.webp`, of the example Scriptorium, and `public/og.png`, of the main page's opening, for link previews. Take them again when those change.
 - **The install page** repeats what `node gate/install.mjs` prints. When the install changes, run the dry run and compare.

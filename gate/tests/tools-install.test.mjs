@@ -217,7 +217,7 @@ test('the cleaner on adds its deny rules beside the owner\'s and records them; o
   installed(repo, h);
   assert.deepEqual(denies(), added, 'a second install keeps the record');
 
-  // A rule outside the fixed eighteen that the record lists stays.
+  // A rule outside the fixed sixteen that the record lists stays.
   const r = record();
   r.entries.push(planted('permissions.deny', FOREIGN));
   writeFileSync(join(h, '.pact', 'install.json'), `${JSON.stringify(r, null, 2)}\n`);
@@ -287,31 +287,9 @@ test('the cleaner on adds its two ask rules and records them; off removes only r
   assert.doesNotMatch(install(repo, off2).stdout, /two ask rules/);
 });
 
-// #439 C4: a record from before `claude rm` joined the list, holding the sixteen git rules, gets the two added.
-test('a sixteen-rule cleaner record gets the two claude rm rules on the next install', t => {
-  const repo = sharedRepo();
-  const h = homeWith(t, ['cleaner']);
-  const RM = ['Bash(claude rm *)', 'PowerShell(claude rm *)'];
-  const sixteen = CLEANER_DENY.filter(r => !RM.includes(r));
-  assert.equal(sixteen.length, 16);
-  installed(repo, h);
-  const rec = JSON.parse(readFileSync(join(h, '.pact', 'install.json'), 'utf8'));
-  writeFileSync(join(h, '.pact', 'install.json'), `${JSON.stringify({ ...rec, entries: rec.entries.filter(e => !(e.key === 'permissions.deny' && RM.includes(e.value))) }, null, 2)}\n`);
-  assert.deepEqual(recorded(h, 'permissions.deny'), sixteen, 'the planted record holds the sixteen');
-  const live = JSON.parse(readFileSync(join(h, '.claude', 'settings.json'), 'utf8'));
-  live.permissions.deny = sixteen;
-  writeFileSync(join(h, '.claude', 'settings.json'), `${JSON.stringify(live)}\n`);
-  const dry = install(repo, h);
-  passed(dry);
-  for (const r of RM) assert.ok(dry.stdout.includes(`  + permissions.deny: ${r}`), r);
-  assert.equal(dry.stdout.split('\n').filter(l => l.includes('+ permissions.deny:')).length, 2, 'only the two are added');
-  installed(repo, h);
-  assert.deepEqual(JSON.parse(readFileSync(join(h, '.claude', 'settings.json'), 'utf8')).permissions.deny, [...CLEANER_DENY].sort());
-  assert.deepEqual([...recorded(h, 'permissions.deny')].sort(), [...CLEANER_DENY].sort(), 'the record holds all eighteen');
-});
-
-// The rules a retired switch once added, written out here: an install drops each one both recorded and live.
-const RETIRED = ['stop', 'kill', 'daemon stop', 'respawn'].map(c => `claude ${c} *`).flatMap(p => [`Bash(${p})`, `PowerShell(${p})`]).sort((a, b) => Number(a[0] === 'P') - Number(b[0] === 'P'));
+// The rules the pact once added, written out here: an install drops each one both recorded and live.
+// PACT-177: the cleaner's `claude rm` pair joined the retired stop rules (ADR 0188).
+const RETIRED = ['stop', 'kill', 'daemon stop', 'respawn', 'rm'].map(c => `claude ${c} *`).flatMap(p => [`Bash(${p})`, `PowerShell(${p})`]).sort((a, b) => Number(a[0] === 'P') - Number(b[0] === 'P'));
 const OWNER_RULE = 'Bash(rm -rf ./mine *)';
 const denyOf = h => JSON.parse(readFileSync(join(h, '.claude', 'settings.json'), 'utf8')).permissions.deny;
 /** An installed home whose record lists the retired rules and whose live deny list holds them beside one owner rule. */
@@ -330,7 +308,7 @@ function retiredHome(t, repo, tools) {
 const droppedLines = r => r.stdout.split(/\r?\n/).filter(l => l.includes('- permissions.deny'));
 
 // PACT-116 C2
-test('a record listing the eight retired rules: the install drops each from settings.json and records none, with the cleaner off or on', t => {
+test('a record listing the ten retired rules: the install drops each from settings.json and records none, with the cleaner off or on', t => {
   const repo = sharedRepo();
   for (const tools of [[], ['cleaner']]) {
     const h = retiredHome(t, repo, tools);

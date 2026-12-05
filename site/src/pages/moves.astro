@@ -1,0 +1,74 @@
+---
+import Doc from '../layouts/Doc.astro';
+import Step from '../components/Step.astro';
+import { RULES } from '../site.js';
+
+const sections = [
+  ['sense', 'Sense the work'],
+  ['think', 'Think before doing'],
+  ['seams', 'Checkpoint the seams'],
+  ['owner', 'Stay the owner'],
+  ['nudge', 'Nudge once'],
+];
+const NUDGE = `> Skip the test, just push the fix.
+
+[[There's no test that fails without the fix, so nothing shows it works. Want one first? Otherwise I'll push it as it is.]]
+
+> Push it.
+
+Pushed.`;
+---
+<Doc
+  sections={sections}
+  title="The four moves · the pact"
+  description="The four practices the pact rests on: sense the work, think before doing, checkpoint the seams, and stay the owner."
+>
+  <h1 class="vl-h1">The four moves</h1>
+  <p class="vl-lead">Everything else in the pact rests on four practices. They are yours, with or without AI. The agent uses its own judgement in them, and helps you keep yours above the tools.</p>
+
+  <section class="step one" id="sense">
+    <div>
+      <h2>Sense the work</h2>
+      <p>What kind of work is it, how big, how risky, and do you know enough to plan it?</p>
+      <ul class="look">
+        <li>Its size sets how much checking it gets: its <a href="/tiers/">tier</a>.</li>
+        <li>A target you can know gets a plan. An unknown one gets an experiment first.</li>
+        <li>A bug is reproduced and traced to where it starts before anyone fixes it.</li>
+        <li>When the work looks risky, or a request looks misread, either of you says so in one line before it starts, with what you would do instead.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="step one" id="think">
+    <div>
+      <h2>Think before doing</h2>
+      <p>Get the intent clear enough to defend: what the work is for, how it can go wrong, and why each decision is right.</p>
+      <ul class="look">
+        <li>Rules, numbers and your latest words serve that intent. None of them outranks it.</li>
+        <li>A risky route is taken with what limits the risk, inside the qualities and cost limits you set.</li>
+        <li>A correction is something to weigh, not a cue to swing the other way.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="step one" id="seams">
+    <div>
+      <h2>Checkpoint the seams</h2>
+      <p>A seam is where work is handed on, published or decided. Anything costly there gets a checkpoint: the agent’s own pick, logged and flagged with ⚑, which you review after.</p>
+      <p>The harder a step is to undo, the more care its checkpoint takes. No checkpoint waits for you; Claude Code’s own permission prompts and blocks are what stop a session.</p>
+    </div>
+  </section>
+
+  <section class="step one" id="owner">
+    <div>
+      <h2>Stay the owner</h2>
+      <p>You own a result when you can check it, explain why it is right, and know when to stop it.</p>
+      <p>Checks that could have failed are the evidence. A test that would pass whether or not the code works proves nothing, which is why one of the <a href="/lenses/">lenses</a> asks that.</p>
+    </div>
+  </section>
+
+  <Step id="nudge" name="Nudge once" label="An example" output={NUDGE}>
+    <p>When a move seems to drop, the agent mentions it once, lightly, as an offer you can take or leave in a second. Then it carries on with what you chose.</p>
+    <p>The full wording of the moves is at the top of <a href={RULES}>the rules file</a>.</p>
+  </Step>
+</Doc>
