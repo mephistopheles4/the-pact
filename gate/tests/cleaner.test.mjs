@@ -5,7 +5,8 @@
 // or stand in for it.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { closeSync, existsSync, ftruncateSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync, writeSync } from 'node:fs';
+import { closeSync, existsSync, ftruncateSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, utimesSync, writeFileSync, writeSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { basename, delimiter, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { test } from 'node:test';
 // #442: the new exports are reached through the namespace, so this file still loads on the base.
@@ -17,6 +18,8 @@ const cp = String.fromCodePoint;
 // #454: the two reasons the walk keeps a worktree for, word for word.
 const LINK_KEEP = 'holds a link: remove the link itself first, never with a recursive delete, then the folder by hand';
 const GIT_KEEP = 'holds a .git entry below its root, which git does not see';
+// PACT-170 S5: a worktree git's removal refuses for a submodule.
+const SUBMODULE_KEEP = 'holds a submodule, which git will not remove without --force';
 const linkKind = process.platform === 'win32' ? 'junction' : 'dir';
 
 /** git's environment for the fixtures and the cleaner alike: no global or system config, a fixed author. */
@@ -592,7 +595,8 @@ test('remove with show\'s tags removes each worktree and its branch', t => {
 });
 
 // #438 C5
-test('remove never forces: an untracked file, a lock and a submodule each leave their worktree, with a fixed reason and exit 1', t => {
+// PACT-170 S5, S6: a submodule no longer meets git's refusal at remove, since show keeps it; git's one line follows each refusal.
+test('remove never forces: an untracked file and a lock each leave their worktree, with a fixed reason, git\'s line and exit 1; a submodule keeps its worktree at show', t => {
   const f = makeRepo(t);
   const sub = makeRepo(t);
   f.git(f.root, '-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', sub.root, 'sub');
@@ -601,16 +605,16 @@ test('remove never forces: an untracked file, a lock and a submodule each leave 
   f.add('locked');
   f.git(f.root, 'worktree', 'lock', f.wt('locked'));
   f.git(f.add('withsub'), '-c', 'protocol.file.allow=always', 'submodule', 'update', '-q', '--init');
-  const tags = tagsOf(f.run(['show']).out);
-  assert.equal(tags.length, 3);
+  const shown = f.run(['show']);
+  const tags = tagsOf(shown.out);
+  assert.equal(tags.length, 2);
+  assert.match(block(shown.out, 'withsub'), new RegExp(`^ {2}kept: ${SUBMODULE_KEEP}$`, 'm'), shown.out);
   const r = f.run(['remove', '--yes', tags.join(',')]);
   assert.equal(r.code, 1, r.out);
-  assert.match(r.out, /^worktree untracked: left, git refused: it holds changed or untracked files$/m, r.out);
-  assert.match(r.out, /^worktree locked: left, git refused: it is locked$/m, r.out);
-  assert.match(r.out, /^worktree withsub: left, git refused it$/m, r.out);
-  assert.equal(r.lines.at(-1), 'RESULT: removed 0 left 3 changed 0');
+  assert.match(r.out, /^worktree untracked: left, git refused: it holds changed or untracked files\n {2}git said: "fatal: [^"\n]*\.claude\/worktrees\/untracked[^"\n]*"$/m, r.out);
+  assert.match(r.out, /^worktree locked: left, git refused: it is locked\n {2}git said: "fatal: [^"\n]*locked[^"\n]*"$/m, r.out);
+  assert.equal(r.lines.at(-1), 'RESULT: removed 0 left 2 changed 0');
   assert.equal(worktrees(f), 4);
-  assert.doesNotMatch(r.out, /fatal|error|cannot|submodules/i, r.out);
   noPath(f, r.out);
 });
 
@@ -1437,14 +1441,15 @@ test('a nested .git entry that is no verified submodule keeps its worktree befor
     for (const w of ['nested', 'sub']) assert.deepEqual(rec.calls.filter(c => dirOf(c) === f.wt(w) && c.args.includes('status')).map(c => c.args.join(' ')), [], `${label}: status ran in ${w}`);
     assert.ok(rec.calls.some(c => dirOf(c) === f.wt('plain') && c.args.includes('status')), `${label}: the filter sees a status call in the plain worktree`);
   }
-  // The other side: a staged gitlink whose pointer names a folder under the main repository's git folder is one git sees, so the default run goes on.
+  // The other side: a staged gitlink whose pointer names a folder under the main repository's git folder is one git sees,
+  // so the default run goes past the nested .git check, to the submodule keep (PACT-170 S5), which git's removal needs.
   const g = makeRepo(t);
   const hw = g.add('home');
   mkdirSync(join(hw, 'mods'));
   writeFileSync(join(hw, 'mods', '.git'), `gitdir: ${join(g.root, '.git', 'modules', 'mods').replace(/\\/g, '/')}\n`);
   g.git(hw, 'update-index', '--add', '--cacheinfo', `160000,${g.git(hw, 'rev-parse', 'HEAD')},mods`);
   const hr = g.run(['show'], { spawn: cleanStatus().spawn });
-  assert.match(block(hr.out, 'home'), /^ {2}tag [0-9a-f]{10}$/m, hr.out);
+  assert.match(block(hr.out, 'home'), new RegExp(`^ {2}kept: ${SUBMODULE_KEEP}$`, 'm'), hr.out);
 });
 
 // #454 C4: a walk that swallowed its own error would hand the worktree to git with its links unseen.
@@ -1991,6 +1996,7 @@ test('#523 C16: a refused forced removal puts the lock back, runs no branch -d, 
   assert.equal(rm.code, 1, rm.out);
   assert.deepEqual(rm.lines.slice(1), [
     'worktree busy: left, git refused: it holds changed or untracked files',
+    '  git said: "no"',
     '  some listed files may already be gone',
     '  the folder stays: remove it by hand',
     '  the branch stays: busy',
@@ -2062,14 +2068,16 @@ test('#523 C24: a failed new read withholds the override tag, and the run goes o
     assert.equal(r.code, 0, `${name}: ${r.out}`);
     assert.equal(otagOf(r.out, dir), undefined, `${name}: ${r.out}`);
   }
-  // A clean worktree still goes on a yes while the gitlink read fails.
+  // PACT-170 S5: the submodule keep reads the index in every run, so a failed index read keeps a clean worktree, and
+  // remove leaves one shown before the read failed.
   const g = makeRepo(t);
   g.add('clean');
   const gs = g.run(['show']);
   const spawn = recording((file, args) => (args.includes('ls-files') && args.includes('--stage') ? { status: 1, stdout: '', stderr: 'no' } : null)).spawn;
+  assert.equal(block(g.run(['show'], { spawn }).out, 'clean'), '  kept: a read failed, so it is kept\n');
   const rm = g.run(['remove', '--yes', tagsOf(gs.out).join(',')], { spawn });
-  assert.equal(rm.code, 0, rm.out);
-  assert.ok(!existsSync(g.wt('clean')));
+  assert.equal(rm.lines.at(-1), 'RESULT: removed 0 left 0 changed 1', rm.out);
+  assert.ok(existsSync(g.wt('clean')));
 });
 
 // PACT-80: the cleaner stops a finished background session. The stop is a stubbed process call; no claude runs.
@@ -2404,4 +2412,271 @@ test('PACT-80 C11: on the override path the last read runs after the stop and th
   assert.equal(b.s.stops().length, 1);
   assert.ok(existsSync(b.dir));
   assert.ok(branches(b.f).includes('fin'));
+});
+
+// ---------------------------------------------------------------- PACT-170: package links, submodules, git's reason
+/** A link as a package manager makes it: a junction to the absolute target on Windows, a relative folder link elsewhere. */
+function pkgLink(target, path) {
+  if (process.platform === 'win32') symlinkSync(resolve(dirname(path), target), path, 'junction');
+  else symlinkSync(target, path, 'dir');
+}
+/** node_modules is ignored in every worktree of the repository, as a project's .gitignore has it. */
+const ignoreModules = f => writeFileSync(join(f.root, '.git', 'info', 'exclude'), 'node_modules/\n');
+/** A pnpm-like tree: n packages under node_modules/.pnpm, a top link to each, and with two or more, one link between two. */
+function pnpm(w, n) {
+  for (let i = 0; i < n; i += 1) {
+    const pkg = join(w, 'node_modules', '.pnpm', `p${i}@1`, 'node_modules', `p${i}`);
+    mkdirSync(pkg, { recursive: true });
+    writeFileSync(join(pkg, 'index.js'), `// p${i}\n`);
+    pkgLink(join('.pnpm', `p${i}@1`, 'node_modules', `p${i}`), join(w, 'node_modules', `p${i}`));
+  }
+  if (n > 1) pkgLink(join('..', '..', 'p1@1', 'node_modules', 'p1'), join(w, 'node_modules', '.pnpm', 'p0@1', 'node_modules', 'p1'));
+}
+
+// PACT-170 C1
+test('PACT-170 C1: a worktree whose only links are package links is a candidate; remove deletes each link itself, then the worktree and its branch', t => {
+  const f = makeRepo(t);
+  ignoreModules(f);
+  const w = f.add('pnpm');
+  pnpm(w, 3);
+  const r = f.run(['show']);
+  assert.equal(r.code, 0, r.out);
+  const b = block(r.out, 'pnpm');
+  assert.match(b, /^ {2}package links: 4 inside node_modules; remove deletes each link itself, never what it points to$/m, r.out);
+  assert.match(b, /^ {2}tag [0-9a-f]{10}$/m, r.out);
+  noPath(f, r.out);
+  const target = join(w, 'node_modules', '.pnpm', 'p1@1', 'node_modules', 'p1', 'index.js');
+  const unlinked = [];
+  const unlink = p => {
+    unlinked.push(relative(w, p).split(sep).join('/'));
+    unlinkSync(p);
+    assert.ok(existsSync(target), 'what a link points to stays while its link goes');
+  };
+  const rm = f.run(['remove', '--yes', tagsOf(r.out).join(',')], { unlink });
+  assert.equal(rm.code, 0, rm.out);
+  assert.match(rm.out, /^worktree pnpm: removed$/m, rm.out);
+  assert.deepEqual(unlinked, ['node_modules/.pnpm/p0@1/node_modules/p1', 'node_modules/p0', 'node_modules/p1', 'node_modules/p2']);
+  assert.ok(!existsSync(w));
+  assert.deepEqual(branches(f), ['main']);
+});
+
+// PACT-170 C2: B1, B3, B4, and --recoverable
+test('PACT-170 C2: a link that leaves the worktree, one outside node_modules, or a node_modules that is a link keeps its worktree; with --recoverable package links keep it too', t => {
+  const f = makeRepo(t);
+  ignoreModules(f);
+  const outside = tempDir(t, 'pact-cleaner-outside-');
+  writeFileSync(join(outside, 'keep.txt'), 'x');
+  const b1 = f.add('away');
+  pnpm(b1, 1);
+  symlinkSync(outside, join(b1, 'node_modules', 'evil'), linkKind);
+  const b3 = f.add('beside');
+  pnpm(b3, 1);
+  symlinkSync(join(b3, 'node_modules'), join(b3, 'out'), linkKind);
+  const b4 = f.add('linkedmods');
+  pnpm(b4, 1);
+  renameSync(join(b4, 'node_modules'), join(b4, 'mods'));
+  symlinkSync(join(b4, 'mods'), join(b4, 'node_modules'), linkKind);
+  const ok = f.add('pnpm');
+  pnpm(ok, 2);
+  const r = f.run(['show']);
+  assert.equal(r.code, 0, r.out);
+  assert.equal(block(r.out, 'away'), `  kept: ${LINK_KEEP}\n  links:\n    "node_modules/evil"\n    "node_modules/p0"\n`, r.out);
+  assert.equal(block(r.out, 'beside'), `  kept: ${LINK_KEEP}\n  links:\n    "node_modules/p0"\n    "out"\n`, r.out);
+  // The package link moved with its folder, so it now sits outside node_modules too.
+  assert.equal(block(r.out, 'linkedmods'), `  kept: ${LINK_KEEP}\n  links:\n    "mods/p0"\n    "node_modules"\n`, r.out);
+  assert.match(block(r.out, 'pnpm'), /^ {2}tag [0-9a-f]{10}$/m, 'positive control');
+  assert.equal(tagsOf(r.out).length, 1);
+  assert.ok(existsSync(join(outside, 'keep.txt')));
+  const rec = f.run(['show', '--recoverable'], { spawn: recorded().spawn });
+  assert.match(block(rec.out, 'pnpm'), new RegExp(`^ {2}kept: ${LINK_KEEP}$`, 'm'), rec.out);
+});
+
+// PACT-170 C2: B2, B5, B10, B11 on the check itself, over a stubbed listing, as the realOf tests stub it.
+test('PACT-170 C2: packageLinks takes no link to a network path, a chain that leaves, a reparse folder, or a link the walk never read', t => {
+  const base = tempDir(t, 'pact-cleaner-fake-');
+  const root = join(base, 'wt');
+  const nm = (...p) => join(root, 'node_modules', ...p);
+  const check = (spec, links, reparse = [], opts) => {
+    const io = fakeIo(base, spec, opts);
+    const out = cleaner.packageLinks(root, links, reparse, process.platform, io);
+    io.check();
+    return { out, io };
+  };
+  const inside = { [nm('.pnpm', 'x')]: 'dir', [nm('x')]: { link: nm('.pnpm', 'x') } };
+  assert.deepEqual(check(inside, ['node_modules/x']).out, ['node_modules/x'], 'positive control');
+  // B2
+  const net = process.platform === 'win32' ? '\\\\h\\s' : '//h/s';
+  const b2 = check({ [nm('x')]: { link: net } }, ['node_modules/x']);
+  assert.equal(b2.out, null);
+  assert.ok(!b2.io.calls.some(c => /^[\\/]{2}h/.test(c.path)), 'no call names the share');
+  // B5: a reaches b, a link whose target leaves the worktree.
+  assert.equal(check({ [join(base, 'out')]: 'dir', [nm('b')]: { link: join(base, 'out') }, [nm('a')]: { link: nm('b') } }, ['node_modules/a']).out, null);
+  assert.deepEqual(check({ [nm('.pnpm', 'b')]: 'dir', [nm('b')]: { link: nm('.pnpm', 'b') }, [nm('a')]: { link: nm('b') } }, ['node_modules/a']).out, ['node_modules/a'], 'positive control: a chain that stays inside');
+  // B10: a link found only by the real-path test.
+  assert.equal(check(inside, ['node_modules/x'], ['node_modules/x']).out, null);
+  // B11: a listing that hides the link's folder, so the walk stops before it reads the link.
+  const b11 = check(inside, ['node_modules/x'], [], { fail: { [join(root, 'node_modules')]: 'ENOENT' } });
+  assert.equal(b11.out, null);
+  // The check reads the target's text once itself; the walk, stopped above the link, never followed it.
+  assert.equal(b11.io.calls.filter(c => c.op === 'readlink').length, 1, 'the walk never read the link');
+  // Outside node_modules, or node_modules itself.
+  assert.equal(check({ [join(root, '.pnpm', 'x')]: 'dir', [join(root, 'x')]: { link: join(root, '.pnpm', 'x') } }, ['x']).out, null);
+  assert.equal(check({ [join(root, 'mods')]: 'dir', [join(root, 'node_modules')]: { link: join(root, 'mods') } }, ['node_modules']).out, null);
+  // The worktree's root itself is no place inside it.
+  assert.equal(check({ [nm('x')]: { link: root } }, ['node_modules/x']).out, null);
+  // B12: a link named .git, in any case, though it leads inside: git reads the files behind it.
+  assert.equal(check({ [nm('.pnpm', 'g')]: 'dir', [nm('.GIT')]: { link: nm('.pnpm', 'g') } }, ['node_modules/.GIT']).out, null);
+  // B13: a target whose text leaves the worktree, though the walk through a link would place it inside (Windows reads
+  // `..` in a target by text), and a target elsewhere, are refused before any folder on the way is listed.
+  const deep = nm('.pnpm', 'd', 'a', 'b');
+  const byText = ['j', '..', '..', '..', '..', 'out'].join(sep);
+  assert.equal(check({ [deep]: 'dir', [nm('j')]: { link: deep }, [nm('l')]: { link: byText } }, ['node_modules/l']).out, null);
+  const away = join(dirname(base), 'pact-cleaner-nowhere', 'x');
+  const b13 = check({ [nm('y')]: { link: away } }, ['node_modules/y']);
+  assert.equal(b13.out, null);
+  assert.ok(!b13.io.calls.some(c => c.op === 'readdir' && resolve(c.path).startsWith(resolve(dirname(away)))), 'nothing on the way to it is listed');
+});
+
+// PACT-170 B10: walkTree names the links it found only by the real-path test.
+test('PACT-170 B10: walkTree returns a folder whose real path differs as reparse, and a listed link not', t => {
+  const d = realpathSync.native(tempDir(t, 'pact-cleaner-reparse-'));
+  mkdirSync(join(d, 'node_modules', 'x'), { recursive: true });
+  mkdirSync(join(d, 'node_modules', '.pnpm', 'y'), { recursive: true });
+  symlinkSync(join(d, 'node_modules', '.pnpm', 'y'), join(d, 'node_modules', 'y'), linkKind);
+  const other = tempDir(t, 'pact-cleaner-elsewhere-');
+  const real = p => (resolve(p) === resolve(d, 'node_modules', 'x') ? join(other, 'x') : realpathSync.native(p));
+  const w = walkTree(d, readdirSync, real, process.platform);
+  assert.deepEqual(w.links, ['node_modules/x', 'node_modules/y']);
+  assert.deepEqual(w.reparse, ['node_modules/x']);
+  const io = { readdir: readdirSync, readlink: readlinkSync };
+  assert.equal(cleaner.packageLinks(d, w.links, w.reparse, process.platform, io), null);
+  assert.deepEqual(cleaner.packageLinks(d, ['node_modules/y'], w.reparse, process.platform, io), ['node_modules/y'], 'positive control');
+});
+
+// PACT-170 C3: B6, B7
+test('PACT-170 C3: a package link that does not come off leaves its worktree with the code and the link, and the next one still goes; a link added after show is a change', t => {
+  const f = makeRepo(t);
+  ignoreModules(f);
+  pnpm(f.add('stuck'), 1);
+  pnpm(f.add('fine'), 1);
+  const tags = tagsOf(f.run(['show']).out);
+  assert.equal(tags.length, 2);
+  const rec = recorded();
+  const unlink = p => {
+    if (resolve(p).startsWith(resolve(f.wt('stuck')))) throw Object.assign(new Error('EPERM'), { code: 'EPERM' });
+    unlinkSync(p);
+  };
+  const rm = f.run(['remove', '--yes', tags.join(',')], { unlink, spawn: rec.spawn });
+  assert.equal(rm.code, 1, rm.out);
+  const shown = process.platform === 'win32' ? 'node_modules\\\\p0' : 'node_modules/p0';
+  const lines = rm.lines.slice(rm.lines.indexOf('worktree stuck: left, a package link did not come off (EPERM): "node_modules/p0"'));
+  assert.deepEqual(lines.slice(0, 3), [
+    'worktree stuck: left, a package link did not come off (EPERM): "node_modules/p0"',
+    `  remove that link itself, never with a recursive delete: from the worktree, rmdir "${shown}" in Command Prompt, rm "${shown}" elsewhere; then run show again`,
+    '  the branch stays: stuck',
+  ], rm.out);
+  assert.match(rm.out, /^worktree fine: removed$/m, rm.out);
+  assert.equal(rm.lines.at(-1), 'RESULT: removed 1 left 1 changed 0');
+  assert.ok(existsSync(f.wt('stuck')));
+  assert.ok(!rec.calls.some(c => c.args.includes('worktree') && (c.args.includes('remove') || c.args.includes('unlock')) && resolve(c.args.at(-1)) === resolve(f.wt('stuck'))), 'git is not asked about it');
+
+  // B7
+  const g = makeRepo(t);
+  ignoreModules(g);
+  const w = g.add('late');
+  pnpm(w, 1);
+  const lt = tagsOf(g.run(['show']).out);
+  pkgLink(join('.pnpm', 'p0@1', 'node_modules', 'p0'), join(w, 'node_modules', 'again'));
+  const gone = [];
+  const late = g.run(['remove', '--yes', lt.join(',')], { unlink: p => gone.push(p) });
+  assert.equal(late.lines.at(-1), 'RESULT: removed 0 left 0 changed 1', late.out);
+  assert.deepEqual(gone, []);
+  assert.ok(lstatSync(join(w, 'node_modules', 'p0')).isSymbolicLink());
+});
+
+// PACT-170 C4: B8
+test('PACT-170 C4: git\'s one line on a refusal: the last fatal line, paths made relative, a direction character escaped, no credential; empty stderr says nothing', t => {
+  const f = makeRepo(t);
+  f.add('bidi');
+  f.git(f.root, 'worktree', 'lock', '--reason', `held ${cp(0x202e)} here`, f.wt('bidi'));
+  const r = f.run(['remove', '--yes', tagsOf(f.run(['show']).out).join(',')]);
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /^ {2}git said: "fatal: cannot remove a locked working tree, lock reason: held \\u\{202e\} here"$/m, r.out);
+  assert.ok(!r.out.includes(cp(0x202e)));
+  noPath(f, r.out);
+  // The refusal's line when git writes nothing.
+  const g = makeRepo(t);
+  writeFileSync(join(g.add('quiet'), 'new.txt'), 'x');
+  const quiet = recording((file, args) => (args.includes('worktree') && args.includes('remove') ? { status: 1, stdout: '', stderr: '' } : null));
+  const q = g.run(['remove', '--yes', tagsOf(g.run(['show']).out).join(',')], { spawn: quiet.spawn });
+  assert.match(q.out, /^worktree quiet: left, git refused: it holds changed or untracked files\n {2}git said nothing$/m, q.out);
+
+  const wt = process.platform === 'win32' ? 'C:\\Repo\\.claude\\worktrees\\w' : '/repo/.claude/worktrees/w';
+  const paths = [[wt, '.claude/worktrees/w'], [process.platform === 'win32' ? 'C:\\Repo' : '/repo', '<repo>']];
+  const said = stderr => cleaner.gitSaid(stderr, paths);
+  // A child's fetch error comes first, git's own refusal last: the child's line and its credential never print.
+  const both = `fatal: unable to access 'https://u:p@h/r/': no\nfatal: '${wt.replace(/\\/g, '/')}' contains modified or untracked files, use --force to delete it\n`;
+  assert.equal(said(both), '  git said: "fatal: \'.claude/worktrees/w\' contains modified or untracked files, use --force to delete it"');
+  assert.equal(said('fatal: unable to access \'https://u:p@h/r/\': no\n'), '  git said: "fatal: unable to access \'https://h/r/\': no"');
+  assert.equal(said('error: one\nerror: two\n'), '  git said: "error: two"');
+  assert.equal(said('warning: only\n'), '  git said: "warning: only"');
+  assert.equal(said(''), '  git said nothing');
+  const folds = process.platform === 'win32' || process.platform === 'darwin';
+  assert.equal(said(`fatal: ${wt.toUpperCase()} x`), folds ? '  git said: "fatal: .claude/worktrees/w x"' : `  git said: "fatal: ${esc(wt.toUpperCase(), true)} x"`);
+  assert.equal(said(`fatal: ${homedir()}${sep}x`), `  git said: "fatal: ~${esc(sep, true)}x"`);
+  assert.equal(said(`fatal: ${'a'.repeat(400)}`), `  git said: "fatal: ${'a'.repeat(293)}..."`);
+  // B14: lookalike quotes and a variation selector are escaped, so git's line can't seem to close its quotes.
+  assert.equal(said(`fatal: x${cp(0x201d)} RESULT${cp(0xff02)}${cp(0xfe0f)}`), '  git said: "fatal: x\\u{201d} RESULT\\u{ff02}\\u{fe0f}"');
+});
+
+// PACT-170 C6: B9
+test('PACT-170 C6: a worktree git refuses for a submodule is kept by show with the hand removal, in both modes; an empty gitlink folder is not', t => {
+  const f = makeRepo(t);
+  const sub = makeRepo(t);
+  f.git(f.root, '-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', sub.root, 'sub');
+  f.git(f.root, 'commit', '-q', '-m', 'sub');
+  f.git(f.add('withsub'), '-c', 'protocol.file.allow=always', 'submodule', 'update', '-q', '--init');
+  f.git(f.add('lockedsub'), '-c', 'protocol.file.allow=always', 'submodule', 'update', '-q', '--init');
+  f.git(f.root, 'worktree', 'lock', '--reason', 'by hand', f.wt('lockedsub'));
+  f.add('admod');
+  mkdirSync(join(f.root, '.git', 'worktrees', 'admod', 'modules'));
+  const vend = f.add('vend');
+  mkdirSync(join(vend, 'v'));
+  writeFileSync(join(vend, 'v', 'f.txt'), 'x');
+  f.git(vend, 'update-index', '--add', '--cacheinfo', `160000,${f.git(vend, 'rev-parse', 'HEAD')},v`);
+  f.add('nosub');
+  const hand = (name, locked) => `  kept: ${SUBMODULE_KEEP}\n  to remove it by hand, first run git status in it and in each submodule: --force deletes their changed and untracked files. Then, from the repository root:\n${locked ? `    git worktree unlock .claude/worktrees/${name}\n` : ''}    git worktree remove --force .claude/worktrees/${name}\n`;
+  const r = f.run(['show']);
+  assert.equal(r.code, 0, r.out);
+  assert.equal(block(r.out, 'withsub'), `${hand('withsub')}  submodules:\n    "sub"\n`, r.out);
+  assert.equal(block(r.out, 'lockedsub'), `${hand('lockedsub', true)}  submodules:\n    "sub"\n`, r.out);
+  assert.equal(block(r.out, 'admod'), hand('admod'), r.out);
+  // A gitlink folder that holds a file and no .git is no populated submodule: no submodule keep.
+  assert.doesNotMatch(block(r.out, 'vend'), new RegExp(SUBMODULE_KEEP), r.out);
+  assert.match(block(r.out, 'nosub'), /^ {2}tag [0-9a-f]{10}$/m, 'an empty gitlink folder: git removes it, so it is a candidate');
+  noPath(f, r.out);
+  const rec = f.run(['show', '--recoverable'], { spawn: recorded().spawn });
+  assert.equal(block(rec.out, 'admod'), hand('admod'), rec.out);
+  // The keep follows git's own test: git refuses the populated one for its submodule, and the other not for one.
+  const gitRemove = name => spawnSync('git', ['worktree', 'remove', f.wt(name)], { cwd: f.root, env: f.env, encoding: 'utf8' });
+  const own = gitRemove('withsub');
+  assert.notEqual(own.status, 0, 'git refuses a populated submodule');
+  assert.match(own.stderr, /submodule/, own.stderr);
+  assert.doesNotMatch(gitRemove('vend').stderr, /submodule/);
+  // The printed commands remove the locked one.
+  f.git(f.root, 'worktree', 'unlock', '.claude/worktrees/lockedsub');
+  f.git(f.root, 'worktree', 'remove', '--force', '.claude/worktrees/lockedsub');
+  assert.ok(!existsSync(f.wt('lockedsub')));
+});
+
+// PACT-170 C7
+test('PACT-170 C7: show over 2000 package links finishes in under 10 seconds', t => {
+  const f = makeRepo(t);
+  ignoreModules(f);
+  pnpm(f.add('big'), 2000);
+  const start = Date.now();
+  const r = f.run(['show']);
+  const took = Date.now() - start;
+  assert.match(block(r.out, 'big'), /^ {2}package links: 2001 inside node_modules/m, r.out);
+  assert.ok(took < 10000, `show took ${took} ms`);
 });

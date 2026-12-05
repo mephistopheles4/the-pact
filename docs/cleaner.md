@@ -92,6 +92,23 @@ with an override tag, a third line, a checkpoint, says who may pass it.
   that is not known. Its worktree goes; the branch stays.
 - **A link anywhere inside, in every run**: "holds a link: remove the
   link itself first, never with a recursive delete, then the folder by hand".
+  Package links are the exception in the default mode (spec 0025): a link
+  with a `node_modules` folder in its path, no part of the path named `.git`,
+  that the listing showed as a link, and whose target, read as text and by
+  the cleaner's own link walk (listings and link reads only, never a stat or
+  a real-path call), leads to a place inside the worktree other than its
+  root. When every link is one, the block says "package links: <n> inside
+  node_modules; remove deletes each link itself, never what it points to",
+  and `remove` deletes each link with one unlink before git runs. One link
+  that is not, a `node_modules` folder that is itself a link, or
+  `--recoverable` keeps the worktree as above.
+- **A submodule git would refuse, in every run**: "holds a submodule, which
+  git will not remove without --force". The test is git's own: a `modules`
+  folder in the worktree's admin folder, or a gitlink in its index whose
+  folder holds a `.git` entry. The block lists the submodules and the hand
+  removal: run git status in it and in each submodule first, since `--force`
+  deletes their changed and untracked files; then, from the repository root,
+  unlock it when locked, and run its `worktree remove --force` line.
 - **A `.git` file that doesn't name its own folder, in every run**: "its
   .git file names another git folder". The worktree's root `.git` file must
   name its own folder under `<main>/.git/worktrees/`, whose `gitdir` names it
@@ -336,7 +353,13 @@ empty hooks folder and `--no-optional-locks -c core.fsmonitor=false -c
 log.showSignature=false`, then the three pins, and without `GIT_DIR`, `GIT_WORK_TREE`,
 `GIT_INDEX_FILE` and `GIT_COMMON_DIR`. Its output is fixed words and relative
 names, every name escaped and every file name in quotes; it never prints an absolute path, a session or job id, a pid,
-file contents, a stash subject or git's own output.
+file contents, a stash subject or git's own output, but for one line. When
+git refuses a removal, `remove` prints `git said:` and git's last `fatal:`
+line (else its last `error:` line, else its first line), with the worktree's
+path, the repository's and your home folder made relative, any
+`user:password@` dropped, cut to 300 characters, escaped and in quotes. It
+can carry a file name and a lock's reason, and goes to chat only, never to a
+record.
 
 ## Exit codes
 
@@ -381,6 +404,14 @@ cleaner has removed the worktree, or after you have checked the worktree
 yourself.
 
 ## When it leaves something
+
+- **"git refused: ..."**, followed by `git said:` and git's own reason: git
+  would not remove the worktree. If package links were deleted first, the
+  report says so; `pnpm install` makes them again.
+- **"a package link did not come off (<code>)"**: one unlink failed, so git
+  was never asked. Remove that link itself, never with a recursive delete:
+  from the worktree, `rmdir "<link>"` in Command Prompt, `rm "<link>"`
+  elsewhere; then run `show` again.
 
 - **"the folder stays: remove it by hand"**: git dropped its record but the
   folder is still there. If the report adds "it is a link" or "it holds a
