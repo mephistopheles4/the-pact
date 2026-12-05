@@ -1,0 +1,52 @@
+---
+import '../../vendor/vellum/vellum.bundle.css';
+import '../styles/base.css';
+import mark from '../../../docs/brand/pact/pact-mark.svg?raw';
+import { GITHUB } from '../site.js';
+
+const { title, description, index = true } = Astro.props;
+const url = new URL(Astro.url.pathname, Astro.site);
+const card = new URL('/og.png', Astro.site);
+const here = path => (Astro.url.pathname.startsWith(path) ? 'page' : undefined);
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    {index ? <link rel="canonical" href={url} /> : <meta name="robots" content="noindex" />}
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="theme-color" content="#f4f6f1" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="the pact" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={url} />
+    <meta property="og:image" content={card} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Your agent does the work. You say when it’s done." />
+    <meta name="twitter:card" content="summary_large_image" />
+  </head>
+  <body class="vl-paper" data-vl-theme="sheet">
+    <a class="skip" href="#content">Skip to the content</a>
+    <header class="top">
+      <a class="brand" href="/"><Fragment set:html={mark.replace('<svg ', '<svg aria-hidden="true" ')} /><span>the pact</span></a>
+      <nav aria-label="Site">
+        <a href="/install/" aria-current={here('/install')}>Install</a>
+        <a href="/scriptorium/" aria-current={here('/scriptorium')}>Scriptorium</a>
+        <a href={GITHUB}>GitHub</a>
+      </nav>
+    </header>
+    <slot />
+    <footer>
+      <p>The pact is made by <a href="https://aymandiab.com">Ayman Diab</a> and shared under the MIT licence. <a href="https://aymandiab.com/work/engineering-workflow-playbook">Read the thinking behind it</a>.</p>
+      <p>Visits are counted with <a href="https://plausible.io/data-policy">Plausible</a>, without cookies.</p>
+    </footer>
+    <script>
+      import '../scripts/analytics.js';
+    </script>
+  </body>
+</html>

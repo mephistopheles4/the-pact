@@ -1,0 +1,39 @@
+---
+// The same task as a conversation. The visitor's scrolling reveals it.
+import { art, sheet } from '../drawings.js';
+
+const moments = [
+  { k: 'you', you: true, line: 'Add a --json option to the list command.', head: 'You say what you want', note: 'Plain words are enough. The agent acts on what they say, so say what you would want to see.' },
+  { k: 'plan', line: '⚑ Checkpoint: picked Standard tier — new output that other programs will read', more: 'I wrote a short plan first: what the option prints, and what stays as it is.', head: 'It plans, and picks how much checking', note: 'A <strong>tier</strong> sets how much checking the work gets. A <strong>checkpoint</strong> is a decision the agent takes, flags and writes down. It doesn’t wait for you, and you can overrule it.' },
+  { k: 'build', line: '▸ Stage: Build (Standard)', more: 'I wrote a test for the new option and saw it fail. Then I added the option, and the test passes.', head: 'It writes the test first', note: 'The test failed before the option existed, so its pass means something.' },
+  { k: 'test', line: '⚑ Checkpoint: running behaviour-lens — does it do what you asked?', more: 'It found one thing. With no notes, the command printed nothing, and a program reading that would fail. It now prints an empty list, and there is a test for it.', head: 'A fresh agent checks it', note: 'A <strong>lens</strong> is a review agent that asks one question. It didn’t write the code, so it looks at the result with no stake in it.' },
+  { k: 'gate', line: 'The change is on a branch, ready for you.', more: 'It adds the option and two tests. Nothing else changed.', head: 'It stops and hands over', note: 'You get what changed, what was checked and what it decided on the way. Then it is your turn.' },
+  { k: 'done', you: true, line: 'Looks right. Merge it.', head: 'You say when it’s done', note: 'The agent can check its work. Accepting it is your call.' },
+];
+const kind = line => (line[0] === '⚑' ? 'st flag' : line[0] === '▸' ? 'st' : 'type');
+---
+<section class="talk" id="talk">
+  <div class="in">
+    <div class="th">
+      <h2>The same task, up close</h2>
+      <p>An example session, with notes on what the pact changed. Scroll at your own pace.</p>
+      <p><a href="#risk">Skip the conversation</a></p>
+    </div>
+    <ol class="moms">
+      {moments.map(m => (
+        <li class:list={['mom', { you: m.you }]}>
+          <div class="rail" aria-hidden="true">
+            <i></i>
+            <svg viewBox="-92 -150 184 170" class:list={[{ accepted: m.k === 'done' }]} set:html={m.k === 'you' ? sheet : art[m.k]} />
+          </div>
+          <div class="say">
+            <p class="who">{m.you ? 'You' : 'Claude Code'}</p>
+            <p class="ln"><span class={kind(m.line)}>{m.line}</span><i class="lead" aria-hidden="true"></i></p>
+            {m.more && <p class="mo">{m.more}</p>}
+          </div>
+          <div class="tag"><h3>{m.head}</h3><p set:html={m.note} /></div>
+        </li>
+      ))}
+    </ol>
+  </div>
+</section>

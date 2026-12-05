@@ -1,0 +1,5 @@
+---
+// A command to copy or, with `shape`, the form of one the reader gets elsewhere. `counted` names the event a copy sends.
+const { text, shape = false, counted } = Astro.props;
+---
+<div class:list={['cmd', { shape }]}><pre tabindex="0"><code>{text}</code></pre>{!shape && <button type="button" class="copy" data-count={counted}>Copy</button>}</div>

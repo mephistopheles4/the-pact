@@ -39,6 +39,7 @@ follow [install.md](install.md).
 | `.agents/` | This repo's own Antigravity workspace hooks: `hooks.json` runs `.claude/hooks/athanor-guard.mjs` before every `run_command`, `manage_task` `send_input`, and `send_command_input` call, holding only `athanor-guard` -> `PreToolUse`; `.agents/` holds only `hooks.json` and every other `hooks.json` or `hooks.local.json` stays ignored | Never installed |
 | `athanor.json` | The repo's [athanor](https://github.com/mephistopheles4/athanor) configuration: the Linux run's image, and `full` and `fast` as its commands, for a local, offline run of the gate's tests | Never installed |
 | `tsconfig.json`, `typecheck/` | The type check: TypeScript reads the scripts as they are and `check.mjs` compares its complaints with `baseline.json` ([how to run it](agents/gate-tests.md#the-type-check)). Its npm packages are pinned in a folder of their own, so the root `package.json` has no dependency | Never installed |
+| `site/` | The pact's website: Astro pages with npm packages of their own, and Vellum copied in. [Its README](../site/README.md) says how to build it. The type check leaves this folder out | Never installed |
 | `cloud-sessions/` | The setup script for Claude Code cloud sessions, and the files that generate it | Run in a cloud environment's setup field |
 | `evals/` | The eval generator, a tool the owner runs on request: `gen.mjs` writes each case in `cases/` with the pact's rules text, and any files its `with.txt` names, as the appended system prompt and without, prints the `claude plugin eval` commands, and `check`s a first run; its README gives the limits | Never installed |
 | `docs/threat-entries.json` | This repo's entries for the [coverage hint](coverage.md): the threat model's accepted classes and out-of-scope text, with the class on text steering a session split by source and the scope paragraph by sentence group. A gate test holds it to `docs/threat-model.md` | Never installed |
@@ -53,7 +54,7 @@ Ten commands install by default (`help`, `scriptorium`, `scry`, `finis`, `deciph
 
 | Command | Default | What it stands for |
 | --- | --- | --- |
-| `/pact:help` (`pact-help`) | on | Orientation: enabled pact commands, active workflows, Scriptorium & config paths, missing workflow skills, and how to ask chat to edit or create workflows. |
+| `/pact:help` (`pact-help`) | on | Orientation: enabled pact commands, active workflows, Scriptorium & config paths, missing workflow skills, how to ask chat to edit or create workflows, and which of the six setup items this project has. |
 | `/pact:scriptorium` (`pact-scriptorium`) | on (locked) | "Build my Scriptorium page": writes the builder file from your own skills, commands, agents and configuration, checks it, and renders your page with the installed kit. |
 | `/pact:scry` (`pact-scry`) | on | "What needs me right now?": numbered items under **Waiting on you** (question and pick), followed by **Only you can do** and a one-line **There's also…** summary. You reply by number; "Yes, 1 to N" takes every pick. |
 | `/pact:finis` (`pact-finis`) | on | "We're done, archive this session": checks for anything outstanding, says what it is if there is, and archives the session if there isn't. |

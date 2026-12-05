@@ -1,0 +1,27 @@
+{
+  "name": "pact-site",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "^24.22.0"
+  },
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "test": "node --test",
+    "deploy": "cf deploy ./dist",
+    "deploy:preview": "cf previews deploy ./dist",
+    "deploy:check": "cf deploy ./dist --dry-run"
+  },
+  "dependencies": {
+    "@plausible-analytics/tracker": "0.4.7",
+    "astro": "7.4.13"
+  },
+  "devDependencies": {
+    "cf": "1.0.0-rc.2"
+  },
+  "overrides": {
+    "ws": "8.23.0"
+  }
+}

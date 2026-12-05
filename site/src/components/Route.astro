@@ -1,0 +1,49 @@
+---
+// One task as a route. It plays once when it comes into view, then waits at the gate.
+import { art } from '../drawings.js';
+
+const { upright = false } = Astro.props;
+const stops = [
+  ['you', 'You ask', ['In plain words.'], ['In plain words.']],
+  ['plan', 'It plans', ['It writes a short plan,', 'and picks how much', 'checking it needs.'], ['It writes a short', 'plan, and picks how', 'much checking it', 'needs.']],
+  ['build', 'It builds', ['A test first, then the', 'code.'], ['A test first, then', 'the code.']],
+  ['test', 'It checks', ['A fresh agent, called a', 'lens, reads the result.'], ['A fresh agent,', 'called a lens,', 'reads the result.']],
+  ['gate', 'It waits', ['Nothing ships itself.'], ['Nothing ships', 'itself.']],
+  ['done', 'It’s done', ['Because you said so.'], ['Because you said', 'so.']],
+];
+const at = upright ? [130, 300, 470, 640, 810, 980] : [100, 300, 500, 705, 910, 1110];
+// Where the point stops for the gate.
+const halt = upright ? at[4] - 14 : at[4] - 64;
+const line = (from, to) => (upright ? `M36 ${from}V${to}` : `M${from} 250H${to}`);
+const spot = i => (upright ? [36, at[i]] : [at[i], 250]);
+const artAt = (k, x, y) =>
+  upright
+    ? `translate(${k === 'you' ? 150 : 132} ${y + (k === 'you' ? 10 : 42)}) scale(${k === 'you' ? 1 : 0.86})`
+    : `translate(${x} ${k === 'gate' ? y + 24 : y - 14})`;
+const labelAt = (k, x, y) => (upright ? `translate(${k === 'you' ? 76 : 212} ${k === 'you' ? y + 22 : y - 26})` : `translate(${x} 292)`);
+const anchor = upright ? undefined : 'middle';
+---
+<svg
+  class:list={['route', upright ? 'vt' : 'hz']}
+  viewBox={upright ? '0 0 360 1040' : '0 84 1200 266'}
+  role="img"
+  aria-label="A task drawn as a route. You ask, the agent draws up a plan, builds it, and checks with a lens. It stops at a gate until you accept the work."
+>
+  <path class="bed" d={line(at[0], at[5])}></path>
+  {[0, 1, 2, 3].map(i => <path class={`leg leg${i + 1}`} pathLength="1" d={line(at[i], i === 3 ? halt : at[i + 1])} />)}
+  <path class="leg last" pathLength="1" d={line(halt, at[5])}></path>
+  {stops.map(([k, name, wide, tall], i) => {
+    const [x, y] = spot(i);
+    return (
+      <g class={`at-${k}`}>
+        <circle class="node" cx={x} cy={y} r="6" />
+        <g transform={artAt(k, x, y)}><g class="art" set:html={art[k]} /></g>
+        <g class="lab" transform={labelAt(k, x, y)}>
+          <text class="lh" text-anchor={anchor}>{name}</text>
+          {(upright ? tall : wide).map((t, j) => <text class="lt" text-anchor={anchor} y={upright ? 22 + j * 20 : 21 + j * 19}>{t}</text>)}
+        </g>
+      </g>
+    );
+  })}
+  <g class="token"><g class="tk2"><rect class="tk" x={spot(0)[0] - 11} y={spot(0)[1] - 11} width="22" height="22"></rect></g></g>
+</svg>

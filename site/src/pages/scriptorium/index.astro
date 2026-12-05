@@ -1,0 +1,19 @@
+---
+import Page from '../../layouts/Page.astro';
+import shot from '../../assets/scriptorium.webp';
+import '../../styles/scriptorium.css';
+---
+<Page
+  title="An example Scriptorium · the pact"
+  description="The workflow the pact installs by default, drawn stage by stage, with its skills and lenses. Change it in your browser; nothing is sent anywhere."
+>
+  <main id="content" class="sv">
+    <h1 class="vl-h1">An example Scriptorium</h1>
+    <p class="vl-lead">This is the workflow the pact installs when you have none of your own. Pick Quick, Standard or Thorough to see what changes. It names the skills and doesn’t install them; without one, the agent carries on. Nothing you do here is sent anywhere.</p>
+    <p class="cta"><a class="btn" href="/scriptorium/example.html">Open it on a full page</a></p>
+    <p class="small">It is made for a wide screen. On a phone you can look around, but editing is cramped.</p>
+    <iframe class="pic" src="/scriptorium/example.html" title="The example Scriptorium" loading="lazy"></iframe>
+    <div class="pic small"><img src={shot.src} width={shot.width} height={shot.height} alt="The Scriptorium page. A drawing of the Software Delivery workflow with its stages Plan, Design, Build and Test, and the skills and lenses attached to each." loading="lazy" /></div>
+    <p class="cta">Next, <a href="/install/">install the pact</a>.</p>
+  </main>
+</Page>
