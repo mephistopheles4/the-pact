@@ -1513,10 +1513,10 @@ export async function main(argv, io = realIo()) {
       await gitCredential(io, provider, rest[0]);
       return 0;
     }
+    // A cloud sandbox is off the machine, and the key is the root of trust: setup keeps none there, before anything else.
+    if (mode === 'setup' && (envGet(io.env, 'CLAUDE_CODE_REMOTE') ?? '') !== '') refuse('cloud');
     needPlatform(io);
     if (mode === 'setup') {
-      // A cloud sandbox is off the machine, and the key is the root of trust: setup keeps none there, before anything else.
-      if ((envGet(io.env, 'CLAUDE_CODE_REMOTE') ?? '') !== '') refuse('cloud');
       const appId = Number(flags['--app-id']);
       if (!/^[1-9][0-9]{0,15}$/.test(flags['--app-id'] ?? '') || !isId(appId) || !flags['--key']) return refuse('usage');
       if (flags['--store'] !== undefined && flags['--store'] !== 'file') return refuse('usage');

@@ -44,8 +44,9 @@ function countStore(w) {
 
 // PACT-37 C12: a cloud sandbox is off the machine, so setup keeps no key there, whatever the store.
 test('setup refuses in a cloud session before any store call, spawn, request or file read, on every platform', async t => {
-  for (const [platform, extra] of [['win32', []], ['darwin', []], ['linux', []], ['linux', ['--store', 'file']]]) {
-    const w = fresh(t, { platform, env: { CLAUDE_CODE_REMOTE: 'true' } });
+  // Any non-empty value counts, and a platform the helper doesn't run on still hears `cloud`, not `platform`.
+  for (const [platform, extra, value] of [['win32', [], 'true'], ['darwin', [], 'true'], ['linux', [], '1'], ['linux', ['--store', 'file'], 'true'], ['freebsd', [], 'true']]) {
+    const w = fresh(t, { platform, env: { CLAUDE_CODE_REMOTE: value } });
     const argv = setupArgs(w, ...extra);
     const calls = countStore(w);
     const reads = [];
