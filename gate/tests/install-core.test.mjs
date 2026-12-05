@@ -1249,18 +1249,21 @@ test('the tools block lists every pact tool, on or off, says which this commit l
     '  cleaner: on',
     '  clef: off (not in this commit)',
     '  coverage: off (not in this commit)',
+    '  signet: off (not in this commit)',
     '  To turn one on, list its name in .pact/config.json, for example: "tools": ["poster"]',
     "  WARN: the user configuration turns on the pact tool poster; it installs to .pact/tools/poster.mjs and posts and edits on GitHub as your gh account. Permission rules on gh commands don't see its calls, and its scan is a backstop, not a guarantee.",
     // #438 S2.4
     "  WARN: the user configuration turns on the pact tool cleaner; it installs to .pact/tools/cleaner.mjs and removes worktrees and local branches in the repository it runs in, and stops a finished background session in a worktree it removes. Its deny rules on raw removal commands are a speed bump, not a gate.",
   ]);
-  assert.deepEqual(core.toolsBlock([], ['pact/tools/poster.mjs']).slice(1), ['  poster: off', '  cleaner: off (not in this commit)', '  clef: off (not in this commit)', '  coverage: off (not in this commit)', '  To turn one on, list its name in .pact/config.json, for example: "tools": ["poster"]']);
-  assert.deepEqual(core.toolsBlock([], []).slice(1), ['  poster: off (not in this commit)', '  cleaner: off (not in this commit)', '  clef: off (not in this commit)', '  coverage: off (not in this commit)', '  No pact tool that can be turned on is in this commit.']);
+  assert.deepEqual(core.toolsBlock([], ['pact/tools/poster.mjs']).slice(1), ['  poster: off', '  cleaner: off (not in this commit)', '  clef: off (not in this commit)', '  coverage: off (not in this commit)', '  signet: off (not in this commit)', '  To turn one on, list its name in .pact/config.json, for example: "tools": ["poster"]']);
+  assert.deepEqual(core.toolsBlock([], []).slice(1), ['  poster: off (not in this commit)', '  cleaner: off (not in this commit)', '  clef: off (not in this commit)', '  coverage: off (not in this commit)', '  signet: off (not in this commit)', '  No pact tool that can be turned on is in this commit.']);
   // PACT-61 S4: clef's WARN line, word for word.
   const clefOn = core.toolsBlock(['clef'], ['pact/tools/clef.mjs']);
   assert.deepEqual(clefOn.at(-2), '  WARN: the user configuration turns on the pact tool clef; it installs to .pact/tools/clef.mjs and, when you run its setup, downloads a llama.cpp server build (about 12–38 MB) and a Clef model (about 6.7 GB, or about 19.5 GB for the full variant) from GitHub and Hugging Face, then runs them on this machine, listening on 127.0.0.1 only.');
   // PACT-81 C1: the line after it names the setup command and the doc.
   assert.deepEqual(clefOn.at(-1), '  clef next step: run `node ~/.pact/tools/clef.mjs setup`, then the same with `--yes`; docs/clef.md says what it does.');
+  // Spec 0026 S8.5: signet's WARN line, word for word.
+  assert.deepEqual(core.toolsBlock(['signet'], ['pact/tools/signet.mjs']).at(-1), "  WARN: the user configuration turns on the pact tool signet; it installs to .pact/tools/signet.mjs and runs Proton Pass's CLI as each provider's agent identity, with its access token in the platform's secret store, or a file you chose on Linux; it fetches secrets from Proton Pass into one command at a time and sends each use's reason, and which items it used, there. Its deny rules on direct pass-cli use are a speed bump, not a gate.");
   // With clef off, no next-step line.
   assert.ok(!core.toolsBlock([], ['pact/tools/clef.mjs']).some(l => l.includes('next step')));
 });
@@ -1375,6 +1378,20 @@ test('the cleaner\'s ask rules are read from the record\'s entries, a non-string
   const write = entries => core.recordText({ commit: 'c', digest: null, harnesses: [], userHash: null, blockHashes: new Map(), files: new Map(), entries, gateNow: new Map() });
   assert.deepEqual(core.parseRecord(write(core.CLEANER_ASK.map(entry))).cleanerAsk, [...core.CLEANER_ASK]);
   assert.deepEqual(core.parseRecord(write([])).cleanerAsk, []);
+});
+
+// Spec 0026 S8.3: turning one switch off removes only its rules, and a rule two switches share is the other's while it is on.
+test('a deny rule signet and agent identity share is added once, stays and moves to the record of the switch still on, and goes with the last', () => {
+  const identity = [...core.SWITCH_DENY['agent-identity']];
+  assert.ok(identity.length > 0 && identity.every(r => core.SWITCH_DENY.signet.includes(r)), 'the key store rules are both switches\'');
+  const both = core.switchDenyPlan(core.readSettings('{}'), ['signet', 'agent-identity'], {});
+  assert.deepEqual(both.add, [...core.SWITCH_DENY.signet], 'each rule once');
+  const live = core.readSettings(json({ permissions: { deny: [...core.SWITCH_DENY.signet] } }));
+  const recorded = { cleanerDeny: [], signetDeny: [...core.SWITCH_DENY.signet], identityDeny: [] };
+  const signetOff = core.switchDenyPlan(live, ['agent-identity'], recorded);
+  assert.deepEqual(signetOff.drop, core.SWITCH_DENY.signet.filter(r => !identity.includes(r)), 'only signet\'s own go');
+  assert.deepEqual(signetOff.record, { cleanerDeny: [], signetDeny: [], identityDeny: identity });
+  assert.deepEqual(core.switchDenyPlan(live, [], recorded).drop, [...core.SWITCH_DENY.signet], 'with both off, the shared rules go too');
 });
 
 // #265 C3: the merge takes the pact's retired ask rules out of the live list,

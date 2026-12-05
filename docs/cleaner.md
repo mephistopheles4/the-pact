@@ -342,7 +342,7 @@ After it removes a worktree, the cleaner takes the background session that
 ran there off Claude Code's session list, the one `claude agents` and
 Desktop's sidebar show, with `claude rm`. The conversation stays: `claude
 --resume` lists it, and `claude --bg --resume <id>` continues it. Sessions
-Desktop started itself are left alone. Spec 0026 has the detail.
+Desktop started itself are left alone. Spec 0027 has the detail.
 
 **The match.** Claude Code keeps a folder per background session,
 `~/.claude/jobs/<short>/state.json`, naming the worktree it made. A worktree's

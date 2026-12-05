@@ -7,9 +7,10 @@ import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { CLEANER_ASK, CLEANER_DENY, PACT_TOOLS as INSTALL_TOOLS } from '../install-core.mjs';
-import { CLEANER_ASK as SHARED_ASK, CLEANER_DENY as SHARED_DENY, PACT_TOOLS } from '../shared.mjs';
+import { CLEANER_ASK, CLEANER_DENY, PACT_MODULES as INSTALL_MODULES, PACT_TOOLS as INSTALL_TOOLS } from '../install-core.mjs';
+import { CLEANER_ASK as SHARED_ASK, CLEANER_DENY as SHARED_DENY, PACT_MODULES, PACT_TOOLS } from '../shared.mjs';
 import { TOOLS_WITHOUT_PART } from '../render-core.mjs';
+import { pactData } from '../../builder/build.mjs';
 import { renderStage, runCore, runSeamA } from './gate-run.mjs';
 import { stage } from './payload.mjs';
 import { REPO, assertFails, assertPasses, moduleResult, withOffer, withoutOpenMarks } from './text.mjs';
@@ -23,7 +24,7 @@ const GOOD = "console.log('a tool');\n";
 // #280 C3
 test('the pact tool list is one list: the install keeps the same names in the same order', () => {
   assert.deepEqual([...INSTALL_TOOLS], [...PACT_TOOLS]);
-  assert.deepEqual([...PACT_TOOLS], ['poster', 'cleaner', 'clef', 'coverage', 'gh-app']);
+  assert.deepEqual([...PACT_TOOLS], ['poster', 'cleaner', 'clef', 'coverage', 'gh-app', 'signet']);
   assert.ok(Object.isFrozen(PACT_TOOLS) && Object.isFrozen(INSTALL_TOOLS));
 });
 
@@ -57,6 +58,29 @@ test('seam A lists a tool for install only when --tools names it, at .pact/tools
   const off = runSeamA(root, undefined, { tools: 'none' });
   assert.equal(off.code, 0, off.out);
   assert.doesNotMatch(off.stdout, /tools\//, off.out);
+});
+
+// PACT-166 C3: the key store is a module, not a tool: seam A takes its file, lists it for install exactly when a tool
+// that imports it is listed, and refuses it as a --tools name.
+test('seam A lists the key store for install exactly when gh-app is listed, and never as a tool', t => {
+  const root = stage(t, { [TOOL]: GOOD, 'pact/tools/gh-app.mjs': GOOD, 'pact/tools/keystore.mjs': GOOD });
+  const KS = /^INSTALL [0-9a-f]{64} pact\/tools\/keystore\.mjs \.pact\/tools\/keystore\.mjs$/m;
+  const on = runSeamA(root, undefined, { tools: 'gh-app' });
+  assert.equal(on.code, 0, on.out);
+  assert.match(on.stdout, KS, on.out);
+  for (const tools of ['poster', 'none']) {
+    const off = runSeamA(root, undefined, { tools });
+    assert.equal(off.code, 0, off.out);
+    assert.doesNotMatch(off.stdout, /keystore/, off.out);
+  }
+  const named = runSeamA(root, undefined, { tools: 'keystore' });
+  assert.equal(named.code, 1, named.out);
+  assert.match(named.stdout, /^FAIL tools-name/m, named.out);
+});
+
+test('the module list is one list: the install keeps the same modules for the same tools', () => {
+  assert.deepEqual(INSTALL_MODULES, PACT_MODULES);
+  assert.ok(Object.isFrozen(PACT_MODULES) && Object.isFrozen(INSTALL_MODULES) && Object.isFrozen(PACT_MODULES.keystore));
 });
 
 // #280 C3: a tool file that is off is still scanned, as a command is.
@@ -163,6 +187,8 @@ function renderWith(t, config, { source = SOURCE, out = tempDir(t, 'pact-render-
     // #599 T1 (r3 X-N3): gh-app is on PACT_TOOLS so seam A takes its file, but only the agent-identity switch installs it.
     { id: 'gh-app', plant: () => ({ config: '{"schema": 1, "tools": ["gh-app"]}' }), fails: ['config-tools'], says: /gh-app cannot be turned on by the tools list/, why: 'only the agent-identity switch adds the helper' },
     { id: 'gh-app-with-another', plant: () => ({ config: '{"schema": 1, "tools": ["poster", "gh-app"]}' }), fails: ['config-tools'], says: /gh-app cannot be turned on by the tools list/, why: 'a valid name beside it does not excuse it' },
+    // PACT-166 C3: the key store is a module tools import, never a tools-list name.
+    { id: 'keystore', plant: () => ({ config: '{"schema": 1, "tools": ["keystore"]}' }), fails: ['config-tools'], why: 'a module installs with the tool that imports it' },
     { id: 'none-as-a-name', plant: () => ({ config: '{"schema": 1, "tools": ["none"]}' }), fails: ['config-tools'], why: "none is the line's word, not a name" },
     { id: 'key-in-capitals', plant: () => ({ config: '{"schema": 1, "Tools": ["poster"]}' }), fails: ['config-key'], why: 'keys are matched exactly' },
     // #280 C6: the poster's part is filled only by the tools list.
@@ -196,16 +222,20 @@ test('clef on: the TOOLS line names it, in PACT_TOOLS order, and the rules file 
   assert.deepEqual(renderWith(t, null).lines.filter(l => l.startsWith('TOOLS')), ['TOOLS none'], 'off by default');
 });
 
-// #PACT-122 #PACT-119 C9: clef and coverage are the tools with no rules part; gh-app fills its part when agent-identity is on.
-test('the tools that name nothing in the rules file are exactly clef and coverage, and every other pact tool has a part that fills when it is on', t => {
+// #PACT-122 #PACT-119 C9, spec 0026 S8.1: clef and coverage are the tools with no rules part; gh-app fills its part when agent-identity is on, signet when it is listed.
+// The Scriptorium page shows each part as the render writes it, line for line (PACT-168 Test round 1).
+test('the tools that name nothing in the rules file are exactly clef and coverage, and every other pact tool has a part that fills when it is on, shown whole on the Scriptorium page', t => {
   assert.deepEqual([...TOOLS_WITHOUT_PART], ['clef', 'coverage']);
   const withPart = PACT_TOOLS.filter(n => !TOOLS_WITHOUT_PART.includes(n));
-  assert.deepEqual(withPart, ['poster', 'cleaner', 'gh-app']);
+  assert.deepEqual(withPart, ['poster', 'cleaner', 'gh-app', 'signet']);
   const off = readFileSync(join(renderWith(t, '{"schema": 1, "tools": []}').out, 'CLAUDE.md'), 'utf8');
   for (const name of withPart) {
     const cfg = name === 'gh-app' ? '{"schema": 1, "settings": {"agent-identity": true}}' : `{"schema": 1, "tools": ["${name}"]}`;
     const on = readFileSync(join(renderWith(t, cfg).out, 'CLAUDE.md'), 'utf8');
     assert.ok(on.length > off.length, `${name} adds its part to the rules file`);
+    const shown = pactData(REPO).harness.templates[`tool-${name}`];
+    assert.ok(shown.length > 0, `the page holds ${name}'s part`);
+    for (const line of shown) assert.ok(on.split('\n').includes(line) && !off.split('\n').includes(line), `the page shows ${name}'s line as the render writes it: ${line}`);
   }
 });
 

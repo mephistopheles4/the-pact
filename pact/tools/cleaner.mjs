@@ -29,7 +29,7 @@
 // alive, and only then removes as it does for any worktree. With no claude
 // found, the cleaner stops nothing and the worktree stays in use.
 //
-// The session (PACT-36, spec 0026). A worktree's background session is the one
+// The session (PACT-36, spec 0027). A worktree's background session is the one
 // job whose ~/.claude/jobs/<short>/state.json names the folder as its
 // worktreePath, matched at read time; the job joins the tag. After a worktree
 // is counted removed, remove runs `claude agents --json --all` once, and for

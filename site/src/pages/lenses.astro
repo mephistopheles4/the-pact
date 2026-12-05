@@ -1,0 +1,97 @@
+---
+import Doc from '../layouts/Doc.astro';
+import Command from '../components/Command.astro';
+import Step from '../components/Step.astro';
+
+const sections = [
+  ['what', 'What a lens is'],
+  ['pairs', 'Four pairs'],
+  ['offers', 'Lenses are offers'],
+  ['reports', 'Where the reports go'],
+  ['limits', 'How much review'],
+  ['scout', 'Scout'],
+];
+const pairs = [
+  ['QA', 'behaviour-lens, integrity-lens', 'Does the change do what was asked? Can the tests behind the pass actually fail, and does each one earn its place?', 'At Test, on every build'],
+  ['Spec', 'executability-lens, unstated-lens', 'Would the spec, built as written, run end to end? What need did nobody write down?', 'At Design, Standard and Thorough'],
+  ['Standards', 'conventions-lens, reader-lens', 'Does the diff keep the repo’s written rules? Can the next reader act on what it says?', 'At Test, Standard and Thorough'],
+  ['Security', 'adversarial-lens, data-lens', 'Which attack paths does no control stop? Where can the data leak?', 'On the sensitive route; otherwise offered once at Test when the work matches the list'],
+];
+const TABLE = `▸ Stage: Test (Standard) · Lens: behaviour-lens
+▸ Stage: Test (Standard) · Lens: integrity-lens
+
+[[fixed]] · behaviour-lens · new 🟠 medium:
+  export fails on an empty report
+[[fixed]] · integrity-lens · new 🟡 low:
+  the test passes with the fix undone`;
+---
+<Doc
+  sections={sections}
+  title="Lenses: the pact’s reviewers · the pact"
+  description="The pact’s review agents: eight lenses in four pairs, each asking one question from one angle, and how they are offered, run and recorded."
+>
+  <h1 class="vl-h1">Lenses</h1>
+  <p class="vl-lead">A lens is a reviewer that asks one question from one angle. The pact installs eight, in four pairs. Your judgement outranks every one of them.</p>
+
+  <section class="step one" id="what">
+    <div>
+      <h2>What a lens is</h2>
+      <p>Each lens is its own agent in Claude Code. It reviews a spec or a finished change and reports what it found, what it checked and found sound, and what it couldn’t check.</p>
+      <p>Each runs fresh and alone. It never sees another lens’s report. When both lenses of a pair report on one place, two different problems meet there; it is never one problem confirmed twice.</p>
+    </div>
+  </section>
+
+  <section class="step one" id="pairs">
+    <div>
+      <h2>Four pairs</h2>
+      <p>When each pair is offered, in Software Delivery at the default <a href="/tiers/">tiers</a>:</p>
+      <div class="wide">
+        <table>
+          <thead><tr><th scope="col">Pair</th><th scope="col">Lenses</th><th scope="col">Asks</th><th scope="col">When</th></tr></thead>
+          <tbody>
+            {pairs.map(([pair, lenses, asks, when]) => (
+              <tr><th scope="row">{pair}</th><td>{lenses.split(', ').map((l, i) => <>{i > 0 && <br />}<code>{l}</code></>)}</td><td>{asks}</td><td data-label="When">{when}</td></tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section class="step one" id="offers">
+    <div>
+      <h2>Lenses are offers</h2>
+      <p>The agent says in one line why a lens fits, and offers it. The offer is a checkpoint: it takes its own pick, marks it ⚑, and goes on. Tell it to run one or to skip one.</p>
+      <ul class="look">
+        <li>On a change of about one line that touches nothing sensitive, it may skip lenses, and says so.</li>
+        <li>Lenses a repository’s own rules require always run.</li>
+      </ul>
+    </div>
+  </section>
+
+  <Step id="reports" name="Where the reports go" label="An example" output={TABLE}>
+    <p>Every lens report goes into the work’s record word for word, the security findings included. If that record is a public issue tracker, others can read it.</p>
+    <p>Beside the reports, the agent posts one table with a row per finding and what was done about it: fixed, taken, dismissed, skipped, still open, or kept as a note.</p>
+  </Step>
+
+  <section class="step one" id="limits">
+    <div>
+      <h2>How much review</h2>
+      <p>The pact’s default cost limits keep review from running on:</p>
+      <ul class="look">
+        <li>Two lens pairs in one review round. A third becomes a trade-off for you: which pair it would replace, and what it would check.</li>
+        <li>Two review rounds at one stage, the second declared final. After that, a new high security finding comes to you as an offer to reopen the stage.</li>
+      </ul>
+      <p>You can change both. See <a href="/own/">Make it your own</a>.</p>
+    </div>
+  </section>
+
+  <section class="step one" id="scout">
+    <div>
+      <h2>Scout</h2>
+      <p>The ninth agent isn’t a lens. Scout is a read-only search helper the agent uses to research a module or trace where a piece of code leads. It gives no verdicts.</p>
+      <p>To see all nine in a session:</p>
+      <Command text="/agents" />
+    </div>
+  </section>
+</Doc>
