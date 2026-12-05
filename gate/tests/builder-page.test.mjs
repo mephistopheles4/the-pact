@@ -22,6 +22,8 @@ const PAGE = readFileSync(join(REPO, PAGE_REL), 'utf8');
 const PAGE_NAME = basename(PAGE_REL);
 // The page starts at Level 3 · Full, so a save from its start is the pact's default configuration (#183 T4a).
 const DEFAULT_CONFIG = JSON.parse(readFileSync(join(REPO, 'builder', 'default-config', 'config.json'), 'utf8'));
+// PACT-169: what the page saves at the default configuration: the default as its base, and its skill sources, which a save carries as they stand.
+const AT_DEFAULT = { schema: 1, base: 'default', ...(DEFAULT_CONFIG.skills ? { skills: DEFAULT_CONFIG.skills } : {}) };
 const sha256b64 = s => createHash('sha256').update(s, 'utf8').digest('base64');
 
 // ------------------------------------------------------------ the page's checks
@@ -400,7 +402,7 @@ test('the page carries what builder/build.mjs builds from the repo now: the part
 /** A throwaway root holding the files builder/build.mjs reads, with `mutate` applied. */
 function buildRoot(t, mutate) {
   const root = tempDir(t, 'pact-builder-root-');
-  for (const d of ['pact', 'examples', 'familiars', 'harnesses', join('docs', 'brand'), join('builder', 'presets')]) cpSync(join(REPO, d), join(root, d), { recursive: true });
+  for (const d of ['pact', 'examples', 'familiars', 'harnesses', join('docs', 'brand'), join('builder', 'presets'), join('builder', 'default-config')]) cpSync(join(REPO, d), join(root, d), { recursive: true });
   // The renderer and what it reads: build.mjs runs it for the agents' classes.
   cpSync(join(REPO, 'gate'), join(root, 'gate'), { recursive: true, filter: s => !s.includes(`${join('gate', 'tests')}`) });
   mutate(root);
@@ -755,20 +757,22 @@ test('bad builder file: a web address in a link condition is refused by the cont
 
 // #262 S2, D9: a person's parts load into the page, and the page saves each changed part as a replace edit, and the sensitive one as data (PACT-155 C4).
 test('a builder file\'s parts load into its page; the page saves only the parts whose text changed, and keeps the rest of builder.json', t => {
-  const doc = { ...GOOD, sensitive: { ...copyParts(DEFAULT_PARTS).sensitive, items: ['auth', 'payments'] } };
+  // PACT-169: the file takes the default as its base, and changes only the sensitive list from the default's.
+  const doc = { ...GOOD, base: 'default', sensitive: { ...copyParts(L.PACT.defaultConfig.parts.sensitive), items: ['auth', 'payments'] } };
   const file = builderFile(t, doc, GOOD_BLOCKS);
   assert.deepEqual(checkBuilder(REPO, file).refusals, []);
   const page = buildPage(REPO, PAGE, file);
   const files = vm.runInContext(`${pageScript(page)}\n;JSON.stringify(buildFiles(initialState()))`, vm.createContext({}));
   const saved = JSON.parse(files);
   assert.deepEqual(saved.map(f => f.path), ['config.json'], 'no block file');
-  assert.deepEqual(JSON.parse(saved[0].text), { schema: 1, sensitive: { items: ['auth', 'payments'], tier: 'Thorough', plan: 'planning model, high', build: 'planning model, high', stage: 'Test' } });
+  assert.deepEqual(JSON.parse(saved[0].text), { schema: 1, base: 'default', sensitive: { ...L.PACT.defaultConfig.sensitive, items: ['auth', 'payments'] } });
   // The shipped page at its defaults saves no part, so it raises no security-defaults line.
   assert.deepEqual(L.partsChanged(L.initialState()), {});
-  const s = L.initialState();
+  // PACT-169 S4: builder.json takes the default as its base and holds only the part that differs from it.
+  const s = L.startState();
   s.parts.lenses[2].asks = 'Who needs what, unsaid?';
-  const kept = JSON.parse(L.builderWith('{"schema": 1, "title": "Mine", "yours": {}}', s).text);
-  assert.deepEqual([kept.title, kept.lenses[2].asks, Object.keys(kept).sort()], ['Mine', 'Who needs what, unsaid?', ['costLimits', 'lenses', 'moves', 'qualities', 'schema', 'sensitive', 'tiers', 'title', 'workflowGraph', 'yours']]);
+  const kept = JSON.parse(L.builderWith('{"schema": 1, "title": "Mine", "yours": {}, "tiers": []}', s).text);
+  assert.deepEqual([kept.title, kept.lenses[2].asks, Object.keys(kept).sort()], ['Mine', 'Who needs what, unsaid?', ['base', 'lenses', 'schema', 'title', 'yours']]);
 });
 
 // #262 addendum 4: a builder file carries the agent files written on the page; a
@@ -803,7 +807,7 @@ test('reset puts the usage value, every part and every agent back to where the p
   const s = L.initialState();
   assert.equal(L.atDefaults(s), true);
   assert.equal(L.atStart(s), false, 'the plain pact is not where the page starts');
-  assert.equal(L.buildFiles(s).length, 1);
+  assert.equal(L.buildFiles(L.startState()).length, 1, 'the page as it opens saves config.json alone');
   s.usage = 90;
   s.parts.moves[1].text = 'Mine.';
   // Every agent off its default, and a model added, so a reset that misses one fails.
@@ -818,9 +822,8 @@ test('reset puts the usage value, every part and every agent back to where the p
   const start = L.initialState();
   L.takePreset(start, L.PACT.presets.find(p => p.id === 'level-3-full'), L.presetPicks(L.PACT.presets.find(p => p.id === 'level-3-full')));
   assert.deepEqual(JSON.parse(JSON.stringify(s)), JSON.parse(JSON.stringify(start)));
-  // A reset page saves Level 3 · Full: its workflow edit, no settings, no agents.
-  // #183 T4a C4: what a reset page saves is the pact's default configuration, skills included once it has them.
-  assert.deepEqual(JSON.parse(L.buildFiles(s).find(f => f.path === 'config.json').text), DEFAULT_CONFIG);
+  // A reset page is at Level 3 · Full, the pact's default configuration: it saves the default as its base and nothing else (PACT-169).
+  assert.deepEqual(JSON.parse(L.buildFiles(s).find(f => f.path === 'config.json').text), AT_DEFAULT);
   L.restoreAll(s, before);
   assert.equal(JSON.stringify(s), changed);
 });
@@ -1240,7 +1243,8 @@ test('stub page: ↓ moves a Plan skill one place later among Plan\'s skills onl
     return P.ids.output.text;
   };
   const before = save();
-  assert.ok(before.indexOf('`grill-with-docs`') < before.indexOf('`grimoire:eagle-eye`'), 'grilling runs first at the start');
+  // PACT-169: at the start the workflow is the default's, so no playbook is saved until a skill moves.
+  assert.ok(!before.includes('workflow-software-delivery.md'), 'no playbook is saved at the start');
   openCard(P, card('plan-grill-with-docs'));
   assert.equal(line(), 'Runs 1 of 5 at Plan');
   assert.ok(disabled(arrow('Run grill-with-docs earlier')), 'the first skill has no earlier place');
@@ -1529,15 +1533,84 @@ function pageLogic(page = PAGE) {
 
 const L = pageLogic();
 
+// PACT-169 C7: the page as it opens is at the default configuration, so it saves the default as its base and sets nothing else.
 test('with nothing changed, the page saves a configuration that sets nothing', () => {
-  const s = L.initialState();
+  const s = L.startState();
   assert.deepEqual(L.problems(s), []);
-  assert.deepEqual(JSON.parse(JSON.stringify(L.buildFiles(s))), [{ path: 'config.json', text: '{\n  "schema": 1\n}\n' }]);
+  assert.deepEqual(JSON.parse(JSON.stringify(L.buildFiles(s))), [{ path: 'config.json', text: `${JSON.stringify(AT_DEFAULT, null, 2)}\n` }]);
+});
+
+// PACT-169 C8: a save compares each section with the default configuration at save time: one changed cell is one replace edit,
+// undone it is none, and a part the default edits that is set back to the pact's text is saved as that text.
+test('PACT-169 C8: one changed cost cell saves one replace edit, undone it saves none, and tiers set back to the pact text save that text', () => {
+  const s = L.startState();
+  const cfg = st => JSON.parse(L.buildFiles(st)[0].text);
+  const was = s.parts.costLimits[0].limit;
+  s.parts.costLimits[0].limit = '3';
+  assert.deepEqual(cfg(s), { ...AT_DEFAULT, edits: [{ mark: 'cost-limits', op: 'replace', file: 'cost-limits.md' }] });
+  s.parts.costLimits[0].limit = was;
+  assert.deepEqual(cfg(s), AT_DEFAULT, 'an edit undone saves nothing');
+  s.parts.tiers = copyParts(DEFAULT_PARTS.tiers);
+  const files = L.buildFiles(s);
+  assert.deepEqual(JSON.parse(files[0].text).edits.map(e => e.mark), ['tiers']);
+  assert.equal(files.find(f => f.path === 'blocks/tiers.md').text, `${L.PACT.parts.text.tiers}\n`, 'the pact text, saved as a replace');
+});
+
+// PACT-169 C9, S5: a builder file an older page saved holds copies of the default. A copy of the current default is tied to it on the
+// next save; a copy of an older default stays an edit and is listed as differing. The folder's files are kept as .bak first.
+test('PACT-169 C9: a frozen copy of the current default is tied to it, an older default\'s copy stays an edit, and the save keeps .bak copies', async t => {
+  const d = L.PACT.defaultConfig.parts;
+  const older = copyParts(d.costLimits);
+  older[1].limit = '1';
+  const held = { schema: 1, title: 'Mine', tiers: d.tiers, sensitive: d.sensitive, workflowGraph: d.workflowGraph, costLimits: older };
+  const page = buildPage(REPO, PAGE, builderFile(t, held, GOOD_BLOCKS));
+  const out = JSON.parse(vm.runInContext(`${pageScript(page)}\n;const s = initialState(); JSON.stringify({ files: buildFiles(s), builder: JSON.parse(builderWith(null, s).text) })`, vm.createContext({})));
+  assert.deepEqual(JSON.parse(out.files[0].text), { ...AT_DEFAULT, edits: [{ mark: 'cost-limits', op: 'replace', file: 'cost-limits.md' }] });
+  assert.deepEqual(Object.keys(out.builder), ['schema', 'base', 'costLimits']);
+  // The saved builder file reloads to the same parts: the default's, with its own cost limits; any other base is refused.
+  const again = checkBuilder(REPO, builderFile(t, out.builder, GOOD_BLOCKS));
+  assert.deepEqual(again.refusals, []);
+  assert.deepEqual([again.builder.ownParts.tiers, again.builder.ownParts.costLimits, again.builder.ownParts.workflowGraph], [d.tiers, older, d.workflowGraph]);
+  assert.match(checkBuilder(REPO, builderFile(t, { schema: 1, base: 'pact' }, GOOD_BLOCKS)).refusals.join('\n'), /base must be "default"/);
+  // Saved into a folder holding the old configuration: tiers is tied, cost-limits differs, and both files are kept as .bak.
+  const oldConfig = '{"schema":1,"edits":[{"mark":"tiers","op":"replace","file":"tiers.md"},{"mark":"cost-limits","op":"replace","file":"cost-limits.md"}]}';
+  const oldBuilder = JSON.stringify(held);
+  const files = { 'config.json': oldConfig, 'builder.json': oldBuilder };
+  const written = {};
+  const dir = {
+    name: '.pact',
+    async getFileHandle(name, opts = {}) {
+      if (!Object.hasOwn(files, name) && !opts.create) throw Object.assign(new Error('x'), { name: 'NotFoundError' });
+      return { getFile: async () => ({ text: async () => files[name] }), createWritable: async () => ({ write: async text => { written[name] = text; }, close: async () => {} }) };
+    },
+    async getDirectoryHandle() { return dir; },
+  };
+  const P = bootPage({ picker: true, folder: dir, page });
+  P.button(P.ids.actions, 'Export').click();
+  assert.match(P.ids.output.text, /Differs from the pact's default: cost-limits\. A save writes these; every other part follows the default\./);
+  P.button(P.ids.output, 'Save to a folder').click();
+  for (let i = 0; i < 20; i++) await new Promise(r => setTimeout(r, 0));
+  assert.equal(written['config.json.bak'], oldConfig);
+  assert.equal(written['builder.json.bak'], oldBuilder);
+  assert.deepEqual(JSON.parse(written['config.json']).edits, [{ mark: 'cost-limits', op: 'replace', file: 'cost-limits.md' }]);
+  assert.match(P.ids.output.text, /Saved \d+ files\. Tied to the pact's default: tiers\. Next, run the install's dry run\./);
+});
+
+// PACT-169 C9: a shared file with base gives every part, the ones it leaves out filled from the default configuration.
+test('PACT-169 C9: a shared builder file with base fills the parts it leaves out from the default, and any other base is refused', () => {
+  const d = L.PACT.defaultConfig.parts;
+  const lenses = copyParts(d.lenses);
+  lenses[2].asks = 'Who needs what, unsaid?';
+  const { preset } = L.presetFromText(JSON.stringify({ schema: 1, base: 'default', lenses }));
+  assert.deepEqual(Object.keys(preset.parts).sort(), ['costLimits', 'lenses', 'moves', 'playbooks', 'qualities', 'sensitive', 'tiers', 'workflowGraph']);
+  assert.deepEqual([preset.parts.tiers, preset.parts.costLimits, preset.parts.lenses[2].asks], [d.tiers, d.costLimits, 'Who needs what, unsaid?']);
+  assert.deepEqual(Object.keys(L.presetFromText(JSON.stringify({ schema: 1, lenses })).preset.parts), ['lenses'], 'without base, only what it gives');
+  assert.match(L.presetFromText(JSON.stringify({ schema: 1, base: 'pact' })).refuse, /base is not "default"/);
 });
 
 // #203, #PACT-141 C8
 test('a save keeps a commands list already in the folder\'s config.json, and won\'t replace one it can\'t read (#203, T2)', () => {
-  const s = L.initialState();
+  const s = L.startState();
   s.parts.moves[0].text = 'I sense the work my own way.';
   const files = L.buildFiles(s);
   assert.equal(files.length, 2, 'a block file to carry through');
@@ -1842,11 +1915,11 @@ test('stub page: Save to a picked folder keeps its commands list, and writes not
     for (let i = 0; i < 20; i++) await new Promise(r => setTimeout(r, 0));
     return folder.written;
   };
-  // The page starts from Level 3 · Full, so even an untouched save carries its workflow.
+  // The page starts from Level 3 · Full, the default configuration, so an untouched save takes it as its base and sets nothing else (PACT-169).
   const kept = await save(fakeFolder({ 'config.json': '{"schema":1,"commands":["finis"]}' }));
-  assert.deepEqual(JSON.parse(kept['config.json']), { ...DEFAULT_CONFIG, commands: ['finis'] });
+  assert.deepEqual(JSON.parse(kept['config.json']), { ...AT_DEFAULT, commands: ['finis'] });
   assert.deepEqual(await save(fakeFolder({ 'config.json': '{"schema":1,"commands":' })), {}, 'nothing is written');
-  assert.deepEqual(JSON.parse((await save(fakeFolder({})))['config.json']), DEFAULT_CONFIG, 'no file there: the save goes as built');
+  assert.deepEqual(JSON.parse((await save(fakeFolder({})))['config.json']), AT_DEFAULT, 'no file there: the save goes as built');
   // PACT-105 C24: a harness change made on the page reaches the folder's own key, over what it holds.
   const untickCodex = P => {
     P.button(P.ids.actions, 'Harnesses').click();
@@ -1893,7 +1966,7 @@ test('the settings section draws the auto-compact window right after the weekly 
 
 // #262: a moves edit saves the whole part as one replace; an empty move stops a save.
 test('an edited move saves the moves part as one replace, and an empty move stops a save', () => {
-  const s = L.initialState();
+  const s = L.startState();
   s.parts.moves[2].text = 'One line, then two.';
   assert.deepEqual(JSON.parse(L.buildFiles(s)[0].text).edits, [{ mark: 'moves', op: 'replace', file: 'moves.md' }]);
   assert.deepEqual(L.problems(s), []);
@@ -1955,9 +2028,9 @@ test('Add agent starts a new agent from the template, and refuses a taken or mal
 test('every pact agent takes a model and effort, scout included, and only a change from the file is written', () => {
   assert.deepEqual(L.PACT.agents.map(a => a.name), ['adversarial-lens', 'behaviour-lens', 'conventions-lens', 'data-lens', 'executability-lens', 'integrity-lens', 'reader-lens', 'scout', 'unstated-lens']);
   assert.ok(L.PACT.agents.every(a => a.configurable));
-  const s = L.initialState();
+  const s = L.startState();
   assert.deepEqual(Object.keys(s.agents).sort(), L.PACT.agents.map(a => a.name));
-  assert.deepEqual(JSON.parse(L.buildFiles(s)[0].text), { schema: 1 });
+  assert.deepEqual(JSON.parse(L.buildFiles(s)[0].text), AT_DEFAULT);
   s.agents['integrity-lens'].effort = 'medium';
   assert.deepEqual(JSON.parse(L.buildFiles(s)[0].text).agents, { 'integrity-lens': { effort: 'medium' } });
   s.agents['integrity-lens'].model = 'sonnet';
@@ -2035,7 +2108,7 @@ function rendererRefuses(t, block) {
   writeFileSync(join(h, '.pact', 'blocks', 'b.md'), block);
   const env = { ...process.env };
   delete env.NODE_OPTIONS;
-  const r = spawnSync(process.execPath, [RENDER, join(REPO, 'pact', 'rules.md'), tempDir(t, 'pact-builder-out-'), h], { encoding: 'utf8', env });
+  const r = spawnSync(process.execPath, [RENDER, join(REPO, 'pact', 'rules.md'), tempDir(t, 'pact-builder-out-'), h, join(REPO, 'builder', 'default-config')], { encoding: 'utf8', env });
   assert.match(lastLine(r.stdout), /^RESULT: (pass|fail)$/, r.stdout + r.stderr);
   return r.status !== 0;
 }
@@ -2050,7 +2123,7 @@ function renderSaved(t, state) {
   }
   const env = { ...process.env };
   delete env.NODE_OPTIONS;
-  return spawnSync(process.execPath, [RENDER, join(REPO, 'pact', 'rules.md'), tempDir(t, 'pact-builder-out-'), h], { encoding: 'utf8', env });
+  return spawnSync(process.execPath, [RENDER, join(REPO, 'pact', 'rules.md'), tempDir(t, 'pact-builder-out-'), h, join(REPO, 'builder', 'default-config')], { encoding: 'utf8', env });
 }
 
 // #262: the page's saved files for an edited move and an added one render through the renderer.
@@ -2108,7 +2181,7 @@ test('the builder kit builds a page from a builder file, refuses to rebuild itse
   mkdirSync(claudeHome);
   const kit = join(home, '.pact', 'builder');
   // The gate's own kit list, the agents and presets by their folders, so the test runs the kit that installs.
-  for (const rel of [...BUILDER_KIT.filter(r => r !== KIT_RULES_REL), 'pact/agents', 'pact/commands', 'pact/workflows', 'pact/review.md', 'pact/settings.overlay.json', 'builder/presets']) cpSync(join(REPO, rel), join(kit, rel), { recursive: true });
+  for (const rel of [...BUILDER_KIT.filter(r => r !== KIT_RULES_REL), 'pact/agents', 'pact/commands', 'pact/workflows', 'pact/review.md', 'pact/settings.overlay.json', 'builder/presets', 'builder/default-config']) cpSync(join(REPO, rel), join(kit, rel), { recursive: true });
   cpSync(join(REPO, 'pact', 'rules.md'), join(kit, 'pact', 'rules.source.md'));
   const env = { ...process.env };
   delete env.NODE_OPTIONS;
@@ -2355,7 +2428,7 @@ test('taking a preset replaces only the ticked parts and agent files, and the wo
 function kitHome(t) {
   const home = join(tempDir(t, 'pact-own-'), 'user-home');
   const kit = join(home, '.pact', 'builder');
-  for (const rel of [...BUILDER_KIT.filter(r => r !== KIT_RULES_REL), 'pact/agents', 'pact/commands', 'pact/workflows', 'pact/review.md', 'pact/settings.overlay.json', 'builder/presets']) cpSync(join(REPO, rel), join(kit, rel), { recursive: true });
+  for (const rel of [...BUILDER_KIT.filter(r => r !== KIT_RULES_REL), 'pact/agents', 'pact/commands', 'pact/workflows', 'pact/review.md', 'pact/settings.overlay.json', 'builder/presets', 'builder/default-config']) cpSync(join(REPO, rel), join(kit, rel), { recursive: true });
   cpSync(join(REPO, 'pact', 'rules.md'), join(kit, 'pact', 'rules.source.md'));
   // PACT-114: the kit's page goes to <home>/.pact by default, so every home the child could read is this temp one.
   const env = { ...process.env, CLAUDE_CONFIG_DIR: join(home, '.claude'), HOME: home, USERPROFILE: home };
@@ -2707,18 +2780,18 @@ test('shippedPresets and personalPresets carry no settings, flag a dropped key, 
 
 // #564 S5.1a, S7.2e: saving over a builder file that still holds settings writes a file with no settings key.
 test('saving over a builder file that holds a settings key writes a file with no settings key, even when nothing else changed', () => {
-  const s = L.initialState();
+  const s = L.startState();
   const over = L.builderWith(JSON.stringify({ schema: 1, tiers: ONE_TIER, settings: { 'checkpoint-stops': false } }), s);
   assert.equal(over.skip, undefined);
   const doc = JSON.parse(over.text);
   assert.equal(doc.settings, undefined);
-  assert.ok(Array.isArray(doc.tiers), 'the rest of the file is kept as the save sets it');
+  assert.equal(doc.tiers, undefined, 'a part that matches the default goes (PACT-169)');
   // A file holding only the key is rewritten too, rather than skipped as "nothing to save".
   const onlyKey = L.builderWith('{"schema": 1, "settings": {"checkpoint-stops": true}}', s);
   assert.equal(onlyKey.skip, undefined);
   assert.equal(JSON.parse(onlyKey.text).settings, undefined);
   // A new file, or one with no settings, never gains one.
-  assert.equal(L.builderWith(null, s).skip, true, 'nothing to save, no file');
+  assert.deepEqual(JSON.parse(L.builderWith(null, s).text), { schema: 1, base: 'default' }, 'a new file holds the base alone (PACT-169 C7)');
   assert.equal(JSON.parse(L.builderWith('{"schema": 1, "tiers": []}', s).text).settings, undefined);
 });
 
@@ -2828,7 +2901,7 @@ test('PACT-142: DEFAULT_PARTS.playbooks compiles routing index and deterministic
   assert.deepEqual(trimmed.playbooks[1].graph.offers.at(-1).tiers, ['standard']);
 
   // Scriptorium VM & stub UI multi-playbook plumbing: buildFiles, builderWith, takePreset, loadBuilder, holds.playbooks.
-  const st = L.initialState();
+  const st = L.startState();
   st.parts.playbooks[1].when = 'Launches and threads';
   const savedFiles = L.buildFiles(st);
   const cfgDoc = JSON.parse(savedFiles.find(x => x.path === 'config.json').text);
@@ -3197,9 +3270,9 @@ test('PACT-143 C4: playbook switcher keeps untouched layout clean, skillStatus n
   pbSelect.listeners.change.forEach(f => f({}));
   const undoBtn = P.find(P.ids.wf, n => n.tag === 'button' && n.attrs['aria-label'] === 'Undo')[0];
   assert.equal(undoBtn.disabled, true, 'viewing an untouched secondary playbook does not push undo history');
-  const sLayout = L.initialState();
+  const sLayout = L.startState();
   sLayout.parts.playbooks[1].graph.layout = { 'brief-and-angle': { x: 99, y: 99 } };
-  assert.equal(L.builderWith(null, sLayout).skip, true, 'layout-only changes on secondary playbooks strip cleanly in playbooksExtra()');
+  assert.deepEqual(Object.keys(JSON.parse(L.builderWith(null, sLayout).text)), ['schema', 'base'], 'layout-only changes on secondary playbooks strip cleanly in playbooksExtra()');
   P.button(P.ids.actions, 'Export').click();
   assert.doesNotMatch(P.ids.output.text, /workflow-social-media-post\.md/, 'untouched switch triggers no false-dirty playbook save');
 
