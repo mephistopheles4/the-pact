@@ -57,7 +57,7 @@
   },
   "gate/render-core.mjs": {
     "TS2339": 2,
-    "TS2769": 5
+    "TS2769": 2
   },
   "gate/seam-a-core.mjs": {
     "TS2339": 6,

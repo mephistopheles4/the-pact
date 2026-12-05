@@ -564,7 +564,7 @@ const EDIT_RE =/^EDIT (moves|tiers|sensitive|workflow|lenses|qualities|cost-limi
 const AGENT_RE = /^AGENT ([a-z-]+) (\S+) (\S+) ([0-9a-f]{64}) (plain|security-set) (default|override) (local|egress)$/;
 const VALUE_RE = /^VALUE (usage-pause|usage-pause-session) (0|[1-9][0-9]?|100)$/;
 // #482: a home render may also report the auto-compact window; a project render never does.
-const HOME_VALUE_RE = /^VALUE (?:(usage-pause|usage-pause-session) (0|[1-9][0-9]?|100)|(usage-pause) (off)|(auto-compact-window) (0|[1-9][0-9]{5,6})|(agent-identity) (on|off))$/;
+const HOME_VALUE_RE = /^VALUE (?:(usage-pause|usage-pause-session) (0|[1-9][0-9]?|100)|(usage-pause) (off)|(auto-compact-window) (0|[1-9][0-9]{5,6})|(agent-identity|setup-offer) (on|off))$/;
 // The settings the pact retired (#564): the install's own copy of RETIRED_SETTINGS in gate/render-core.mjs, as it keeps AGENT_NAMES. Each copy is pinned to the same value by its own test (install-core and builder-page).
 // The render reports each one a file sets as `RETIRED-SETTING <name> <true|false>`, at most once; the line changes nothing in the rules file.
 export const RETIRED_SETTINGS = Object.freeze(['checkpoint-stops']);
@@ -594,6 +594,15 @@ function retiredSettingWarn(name, value, where, project) {
 }
 /** Whether the agent-identity switch is on (#603): only a reported `VALUE agent-identity on`; no line means off. */
 export const identitySwitchOn = parsed => parsed.values.get('agent-identity') === 'on';
+// A first install's closing line (PACT-162).
+const FIRST_INSTALL_LINE = 'New here? Run /pact:inscribe in a project to set it up (pact-inscribe in Codex and Antigravity).';
+/**
+ * The line a first apply ends with, or null: there was an earlier record, the setup offer is off, or the command is not among those that install (`on`).
+ * @param {object | null} record
+ * @param {{ values: Map<string, string> }} parsed
+ * @param {string[]} on
+ */
+export const firstInstallLine = (record, parsed, on) => (record === null && parsed.values.get('setup-offer') !== 'off' && on.includes('inscribe') ? FIRST_INSTALL_LINE : null);
 const COMMANDS_RE = /^COMMANDS (none|empty|[a-z-]+(?:,[a-z-]+)*)$/;
 const COMMANDS_OFF_RE = /^COMMANDS_OFF (none|empty|[a-z-]+(?:,[a-z-]+)*)$/;
 const TOOLS_RE = /^TOOLS (none|[a-z-]+(?:,[a-z-]+)*)$/;

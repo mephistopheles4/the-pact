@@ -1652,10 +1652,10 @@ test('stub page: the review step warns that a downloaded config.json holds no co
 test('stub page: Settings holds these sections and switches only, and a default save writes no settings key', () => {
   const P = bootPage();
   openSettings(P);
-  assert.deepEqual(P.find(P.ids.settings, n => n.tag === 'h3').map(n => n.textContent), ['Usage limits', 'Agent identity']);
+  assert.deepEqual(P.find(P.ids.settings, n => n.tag === 'h3').map(n => n.textContent), ['Usage limits', 'Agent identity', 'Project setup']);
   const rows = new Set([...[...L.OPT_TOOLS].map(c => c.label ?? c.name), ...readdirSync(join(REPO, 'pact', 'commands')).map(f => `/pact:${f.slice(0, -3)}`)]);
   const others = P.find(P.ids.settings, n => n.tag === 'input' && n.attrs.type === 'checkbox').map(n => n.attrs['aria-label']).filter(l => !rows.has(l));
-  assert.deepEqual(others, ['Sessions act as their own GitHub App']);
+  assert.deepEqual(others, ['Sessions act as their own GitHub App', 'Offer project setup once per project']);
   assert.equal(Object.hasOwn(JSON.parse(L.buildFiles(L.initialState())[0].text), 'settings'), false);
 });
 
@@ -1747,6 +1747,15 @@ test('the identity switch is off by default, and a save writes agent-identity tr
   s.identity = true;
   assert.deepEqual(config(s).settings, { 'agent-identity': true });
   assert.equal(Object.hasOwn(config(s), 'tools'), false, 'gh-app is never listed');
+});
+
+// PACT-162 C4: the offer is on by default, and a save writes its switch only when off.
+test('the setup offer is on by default, and a save writes setup-offer false when it is off', () => {
+  const s = L.startState();
+  assert.equal(s.offer, true);
+  assert.equal(Object.hasOwn(JSON.parse(L.buildFiles(s)[0].text), 'settings'), false, 'on writes nothing');
+  s.offer = false;
+  assert.deepEqual(JSON.parse(L.buildFiles(s)[0].text).settings, { 'setup-offer': false });
 });
 
 // #280 C5: no preset, and no shared builder file, turns a tool on.
@@ -2880,7 +2889,7 @@ test('PACT-143 C1: Everyday vs Advanced grouping, Inspect-only panel, Skills dia
   assert.equal(P.ids.settings.attrs.open, '');
   assert.equal(summaryOpen(P.ids.settings, 'Pact commands').open, true, 'Commands deep-jump opens Pact commands');
   P.button(P.ids.actions, 'Settings').click();
-  assert.deepEqual(P.find(P.ids.settings, n => n.tag === 'h3').map(n => n.text), ['Usage limits', 'Agent identity']);
+  assert.deepEqual(P.find(P.ids.settings, n => n.tag === 'h3').map(n => n.text), ['Usage limits', 'Agent identity', 'Project setup']);
 
   // #wf-panel keeps a static non-interactive Inspect header (no fake single tab; Preview and Skills live in dialogs).
   assert.equal(

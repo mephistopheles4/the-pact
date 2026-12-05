@@ -10,7 +10,7 @@ import { test } from 'node:test';
 import { applyBound, home, install, listTree, makeRepo, nodeEnv, refused, sharedInstall, sharedRepo, spawnNodeInstall, total, WIN } from './install-harness.mjs';
 import { runCore } from './gate-run.mjs';
 import { plantModule, plantNoDefault } from './gate-files.mjs';
-import { REPO, forClaude, withoutOpenMarks } from './text.mjs';
+import { REPO, forClaude, withOffer, withoutOpenMarks } from './text.mjs';
 import { tempDir } from './tree.mjs';
 
 const CONFIG_REL = ['.pact', 'config.json'];
@@ -124,7 +124,7 @@ function expectedRules(repo, bytes, value) {
   );
   assert.notEqual(noticed, s, 'the notice slot was found and filled');
   s = noticed;
-  return Buffer.from(forClaude(withoutOpenMarks(s)));
+  return Buffer.from(forClaude(withoutOpenMarks(withOffer(s))));
 }
 
 /** The full rendered hash a dry run printed in its Configuration block. */

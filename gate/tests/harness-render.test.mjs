@@ -9,7 +9,7 @@ import { renderHarnesses } from '../harness-render.mjs';
 import { parseKnown, resolveHarnesses } from '../harnesses.mjs';
 import { runCore } from './gate-run.mjs';
 import { realAgents } from './payload.mjs';
-import { REPO, agent, assertPasses, moduleResult, withoutOpenMarks } from './text.mjs';
+import { OFFER, REPO, agent, assertPasses, moduleResult, withoutOpenMarks } from './text.mjs';
 import { tempDir } from './tree.mjs';
 
 const h = (id, over = {}) => ({
@@ -368,6 +368,36 @@ test('Codex’s agent files, rendered from its known description, keep their byt
   const off = '\n\n[features]\napps = false\nplugins = false\nmemories = false\nrequest_permissions_tool = false\n';
   assert.equal(file(r, 'rendered/codex/agents/data-lens.toml'), `name = "data-lens"\ndescription = "Reads for leaks. Not for \\"style\\"."\nmodel = "gpt-6.2-sol"\nmodel_reasoning_effort = "high"\ndeveloper_instructions = '''\n${SHELL_READS}\n\n# data-lens\n\nRead.\n'''${off}`);
   assert.equal(file(r, 'rendered/codex/agents/scout.toml'), `name = "scout"\ndescription = "Searches."\nmodel = "gpt-6.2-sol"\nmodel_reasoning_effort = "medium"\ndeveloper_instructions = '''\n${SHELL_READS}\n\n# scout\n'''${off}`);
+});
+
+// PACT-162 C4
+test('the setup offer is in all three apps\' rules by default, and in none with setup-offer false or inscribe off', t => {
+  const rulesFor = config => {
+    const hm = tempDir(t, 'pact-offer-home-');
+    const out = tempDir(t, 'pact-offer-out-');
+    if (config) {
+      mkdirSync(join(hm, '.pact'));
+      writeFileSync(join(hm, '.pact', 'config.json'), JSON.stringify({ schema: 1, ...config }));
+    }
+    const res = runCore('render', [join(REPO, 'pact', 'rules.md'), out, hm, join(REPO, 'builder', 'default-config')]);
+    assertPasses(moduleResult(res.code, res.stdout, res.stderr));
+    return render([known('claude'), known('codex'), known('antigravity')], { rules: readFileSync(join(out, 'CLAUDE.md'), 'utf8'), agents: new Map(), commands: new Map() });
+  };
+  for (const [config, on] of [
+    [null, true],
+    [{}, true],
+    [{ settings: { 'setup-offer': true } }, true],
+    [{ settings: { 'setup-offer': false } }, false],
+    [{ commandsOff: ['inscribe'] }, false],
+    [{ settings: { 'setup-offer': true }, commandsOff: ['inscribe'] }, false],
+  ]) {
+    const out = rulesFor(config);
+    for (const id of ['claude', 'codex', 'antigravity']) {
+      const text = rulesOf(out, id);
+      assert.equal(text.includes(OFFER), on, `${id} ${JSON.stringify(config)}`);
+      if (!on) assert.doesNotMatch(text, /Offer setup once|projects\.txt/, `${id} ${JSON.stringify(config)}`);
+    }
+  }
 });
 
 // #PACT-122 #PACT-119 C9

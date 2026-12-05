@@ -765,6 +765,8 @@ async function main() {
   // Old backups go only after a verified apply; an error here leaves them, and the run still passes (#272, S8).
   for (const l of core.pruneLines(io.pruneBackups(io.FS_OPS, { home, own: backup }))) say(l);
   say(`Installed commit ${commit} with ${parsed.config.kind === 'default' ? `the pact's default configuration ${parsed.digest}` : parsed.digest ? `configuration ${parsed.digest}` : 'no configuration'}; all files verified.`);
+  const welcome = core.firstInstallLine(record, parsed, on);
+  if (welcome) say(welcome);
   say('RESULT: pass');
 }
 

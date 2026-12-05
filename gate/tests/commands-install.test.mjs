@@ -46,6 +46,30 @@ function refusedUnchanged(repo, h, says) {
   return r;
 }
 
+// ------------------------------------------------------------ the first-install line
+
+// PACT-162 C5
+test('the first apply ends with the setup line before its result, the next does not, and neither does a first one with the offer or the command off', t => {
+  const repo = repoWithFinis(t);
+  const line = 'New here? Run /pact:inscribe in a project to set it up (pact-inscribe in Codex and Antigravity).';
+  const lines = r => r.stdout.trimEnd().split(/\r?\n/);
+  const h = home(t);
+  const first = applyBound(repo, h, { fresh: true });
+  passed(first);
+  assert.deepEqual(lines(first).slice(-2), [line, 'RESULT: pass']);
+  assert.equal(lines(first).filter(l => l === line).length, 1);
+  const next = applyBound(repo, h, { fresh: true });
+  passed(next);
+  assert.ok(!lines(next).includes(line), next.out);
+  const off = homeWith(t);
+  writeFileSync(join(off, '.pact', 'config.json'), '{"schema": 1, "settings": {"setup-offer": false}}\n');
+  for (const [why, quiet] of [['the offer', off], ['the command', homeWith(t, undefined, ['inscribe'])]]) {
+    const r = applyBound(repo, quiet, { fresh: true });
+    passed(r);
+    assert.ok(!lines(r).includes(line), `${why} is off`);
+  }
+});
+
 // ------------------------------------------------------------ the happy path (C2, C3)
 
 // #PACT-141 C2, C3

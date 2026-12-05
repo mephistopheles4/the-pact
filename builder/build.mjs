@@ -244,10 +244,7 @@ function compactFrom(renderSrc) {
   return { name: 'auto-compact-window', min: Number(m[1]), max: Number(m[2]), step: Number(m[3]), off: Number(m[4]), def: Number(m[5]) };
 }
 
-/** The agent-identity switch's name and default (#603), read from gate/render-core.mjs's text. */
-function identitySwitchFrom(renderSrc) {
-  return switchFrom(renderSrc, 'agent-identity');
-}
+/** A switch's name and default (agent-identity #603, setup-offer PACT-162), read from gate/render-core.mjs's text. */
 function switchFrom(renderSrc, name) {
   const m = new RegExp(`\\['(${name})', Object\\.freeze\\(\\{ kind: 'switch', mark: null, def: (true|false),`).exec(renderSrc);
   if (!m) fail(`gate/render-core.mjs no longer declares the ${name} setting in the expected form`);
@@ -311,6 +308,7 @@ function rulesText(src, renderSrc) {
     'tool-poster': ['[Only while the poster is on, under Settings:]', ...toolLines('tool-poster')],
     'tool-cleaner': ['[Only while the cleaner is on, under Settings:]', ...toolLines('tool-cleaner')],
     'tool-gh-app': ['[Only while agent-identity is on, under Settings:]', ...toolLines('tool-gh-app')],
+    'setup-offer': ['[Only while the setup offer, under Settings, and /pact:inscribe are on:]', ...toolLines('setup-offer')],
     'usage-pause': ['[The percentage is yours to set or turn off, under Settings:]'],
     'usage-pause-session': ['[Only when you set this line, under Settings:]', ...templateLines(renderSrc, /const SESSION_TEMPLATE = n => \[([\s\S]*?)\];/, 'SESSION_TEMPLATE')],
   };
@@ -360,7 +358,7 @@ function harnessData(root, src, renderSrc) {
     defaultCommands: [...DEFAULT_COMMANDS],
     rules: src,
     open: listFrom(renderSrc, 'OPEN_MARKS'),
-    templates: { 'usage-pause': setting('USAGE_TEMPLATE'), 'usage-pause-session': setting('SESSION_TEMPLATE'), 'tool-poster': tool('tool-poster'), 'tool-cleaner': tool('tool-cleaner'), 'tool-gh-app': tool('tool-gh-app') },
+    templates: { 'usage-pause': setting('USAGE_TEMPLATE'), 'usage-pause-session': setting('SESSION_TEMPLATE'), 'tool-poster': tool('tool-poster'), 'tool-cleaner': tool('tool-cleaner'), 'tool-gh-app': tool('tool-gh-app'), 'setup-offer': tool('setup-offer') },
     commands: Object.fromEntries(readdirSync(join(root, 'pact', 'commands')).filter(f => f.endsWith('.md')).sort().map(f => [f.slice(0, -3), read(`pact/commands/${f}`)])),
   };
 }
@@ -525,9 +523,10 @@ export function pactData(root) {
 
   const session = sessionFrom(renderSrc);
   const compact = compactFrom(renderSrc);
-  const identitySwitch = identitySwitchFrom(renderSrc);
+  const identitySwitch = switchFrom(renderSrc, 'agent-identity');
+  const offerSwitch = switchFrom(renderSrc, 'setup-offer');
   const retiredSettings = retiredSettingsFrom(renderSrc);
-  return { always, editable, setting, session, compact, identitySwitch, retiredSettings, workflows, parts: { marks: [...PART_MARKS], text: partText, defaults: DEFAULT_PARTS }, agents: agentInfo, agentChoices, pactText: pactText(root, src, renderSrc), harness: harnessData(root, src, renderSrc) };
+  return { always, editable, setting, session, compact, identitySwitch, offerSwitch, retiredSettings, workflows, parts: { marks: [...PART_MARKS], text: partText, defaults: DEFAULT_PARTS }, agents: agentInfo, agentChoices, pactText: pactText(root, src, renderSrc), harness: harnessData(root, src, renderSrc) };
 }
 
 // ------------------------------------------------------------ the builder file
