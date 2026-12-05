@@ -1186,9 +1186,9 @@ export const NEXT_FOR = Object.freeze({
   'usage/unknown-option': 'NEXT: the options are `--recoverable`, `--repo <dir>`, `--worktree <name>`, and, for `remove`, `--yes <tag>[,<tag>]...` and `--override <folder>=<tag>[,...]`. Drop the argument at the position the REFUSED line gives.',
   'usage/value': 'NEXT: the option at the position the REFUSED line gives takes a value straight after it. Add the value and run again.',
   'usage/repeated': 'NEXT: give `--recoverable`, `--repo`, `--yes` and `--override` once each, with several tags or pairs after one flag, comma between; only `--worktree` may repeat. Drop the repeat.',
-  'usage/worktree-name': 'NEXT: `--worktree` takes a plain folder name under .claude/worktrees, as show prints it: letters, digits, dot, underscore and dash, starting with a letter, digit or underscore, with no slash.',
+  'usage/worktree-name': 'NEXT: `--worktree` takes a plain folder name under .claude/worktrees, as show prints it: letters, digits, dot, underscore and dash, starting with a letter, digit or underscore, with no slash. Copy the name from a show block and run again.',
   'usage/tag': 'NEXT: `--yes` takes show\'s 10-character tags, comma between; `--override` takes `<folder>=<tag>` pairs with 16-character override tags. Copy them from the show blocks as printed.',
-  'usage/override-name': 'NEXT: each `--override` pair is `<folder>=<tag>`, the folder a plain name as show prints it, with no slash.',
+  'usage/override-name': 'NEXT: each `--override` pair is `<folder>=<tag>`, the folder a plain name as show prints it: letters, digits, dot, underscore and dash, starting with a letter, digit or underscore, with no slash. Copy the pair from the show block and run again.',
   'usage/yes-missing': 'NEXT: `remove` needs `--yes <tags>`, `--override <folder>=<tag>`, or both, from a show run just before. Run show, then remove with its tags.',
 });
 
