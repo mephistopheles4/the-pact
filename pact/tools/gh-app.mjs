@@ -628,9 +628,15 @@ function cachedAnchor(io, target) {
   }
 }
 
+/** Revoke a token gh-app will not use, and say so if GitHub did not confirm it. */
+async function dropUnused(io, token) {
+  if ((await revoke(io, token)) !== 'revoked') say(io, 'gh-app: a token revoke was not confirmed; it lives at most an hour', 'err');
+}
+
 /**
  * One repo name the owner's installation covers, found with a short-lived
- * installation-wide `metadata: read` token and one listing call. That token is
+ * installation-wide `metadata: read` token and one listing call: the first
+ * public repo listed, else the first repo. Only that name is kept. The token is
  * revoked in a finally, whatever the listing did, and is never cached, put in
  * an env, given to gh or printed. No repo listed is install/none; a listing
  * GitHub refuses is net; any other bad answer is shape.
@@ -644,15 +650,17 @@ async function findAnchor(io, inst, jwt) {
     wide = typeof v.token === 'string' && v.token !== '' ? v.token : null;
     guard(io, wide);
     if (!wide || !TOKEN_RE.test(wide)) return refuse('shape');
-    const list = await api(io, 'GET', '/installation/repositories?per_page=1', { auth: wide });
+    const list = await api(io, 'GET', '/installation/repositories?per_page=100', { auth: wide });
     if (list.status !== 200) return refuse('net');
     const repos = jsonOf(list).repositories;
     if (!Array.isArray(repos)) return refuse('shape');
     if (repos.length === 0) return refuse('install/none');
-    return goodName(repos[0]?.name) ? repos[0].name : refuse('shape');
+    // A public anchor shows nothing a session couldn't see already.
+    const pick = repos.find(x => isObject(x) && x.private === false) ?? repos[0];
+    return goodName(pick?.name) ? pick.name : refuse('shape');
   } finally {
     // revoke never throws.
-    if (wide) await revoke(io, wide);
+    if (wide) await dropUnused(io, wide);
   }
 }
 
@@ -703,7 +711,7 @@ export async function mintPublicRead(io, provider) {
     const token = typeof v.token === 'string' && v.token !== '' ? v.token : null;
     guard(io, token);
     if (!token || !TOKEN_RE.test(token) || typeof v.expires_at !== 'string' || !Number.isFinite(Date.parse(v.expires_at)) || !Array.isArray(v.repositories) || v.repositories.length !== 1 || !sameLogin(v.repositories[0]?.name, anchor)) {
-      if (token) await revoke(io, token);
+      if (token) await dropUnused(io, token);
       return refuse('shape');
     }
     try {
@@ -1353,8 +1361,8 @@ function parseGitIni(text) {
 
 const isGitTruthy = v => v === null || /^(?:true|yes|on|1)$/i.test(String(v).trim());
 
-// The origin URLs gh mode takes: github.com, no user info but git@ over SSH, no port; owner and name are checked by parseRepo.
-const ORIGIN_URLS = [/^https:\/\/github\.com\/([^/]+)\/([^/]+)$/, /^git@github\.com:([^/]+)\/([^/]+)$/, /^ssh:\/\/git@github\.com\/([^/]+)\/([^/]+)$/];
+// The origin URLs gh mode takes: github.com in any letter case, no user info but git@ over SSH, no port; owner and name are checked by parseRepo.
+const ORIGIN_URLS = [/^https:\/\/([^/@:]+)\/([^/]+)\/([^/]+)$/, /^git@([^/@:]+):([^/]+)\/([^/]+)$/, /^ssh:\/\/git@([^/@:]+)\/([^/]+)\/([^/]+)$/];
 
 /**
  * The caller's folder's origin as { owner, name }, read as plain text from
@@ -1438,9 +1446,9 @@ export function originRepo(io) {
   }
   if (urls.length !== 1) return unknown();
   const m = ORIGIN_URLS.map(re => re.exec(urls[0])).find(Boolean);
-  if (!m) return unknown();
+  if (!m || m[1].toLowerCase() !== 'github.com') return unknown();
   try {
-    return parseRepo(`${m[1]}/${m[2]}`, true);
+    return parseRepo(`${m[2]}/${m[3]}`, true);
   } catch {
     return unknown();
   }
@@ -1540,6 +1548,8 @@ async function ghMode(io, provider, { repoArg, shim }, argv) {
   const args = argv.map(String);
   // The first argument is the subcommand: a leading flag could hide a forbidden one from the check.
   if (args.length === 0 || args[0].startsWith('-') || GH_FORBIDDEN_FIRST.has(args[0].toLowerCase()) || !hostnamesOk(args)) refuse('gh');
+  // gh api takes a full URL as its endpoint and sends the token to that host: any api argument that holds a scheme is refused, flag values included.
+  if (args[0].toLowerCase() === 'api' && args.slice(1).some(a => a.includes('://'))) refuse('gh');
   const inArgs = argRepo(args);
   const envText = envGet(io.env, 'GH_REPO');
   const inEnv = envText ? parseRepo(envText) : null;

@@ -82,7 +82,7 @@ export function world(t, { platform = 'win32', env = {}, pin = true, key = true,
     mintOverride: null,
     // PACT-185: each token minted as usual, with the request body that asked for it.
     minted: [],
-    // PACT-185: the repos GET /installation/repositories lists, and the status it answers with.
+    // PACT-185: the repos GET /installation/repositories lists (a name, or a repo object), and the status it answers with; 'throw' makes the fetch reject.
     installationRepos: ['sandbox'],
     listingStatus: 200,
     ghReadFails: new Set(),
@@ -163,9 +163,11 @@ export function world(t, { platform = 'win32', env = {}, pin = true, key = true,
     }
     if (rec.method === 'GET' && path === `/users/${state.bot.login}`) return res(200, state.bot);
     if (rec.method === 'GET' && path === '/installation/repositories') {
+      if (state.listingStatus === 'throw') throw new TypeError('fetch failed');
       if (state.listingStatus !== 200) return res(state.listingStatus, {});
       const per = Number(u.searchParams.get('per_page') ?? 30);
-      return res(200, { total_count: state.installationRepos.length, repositories: state.installationRepos.slice(0, per).map(name => ({ name })) });
+      const repos = state.installationRepos.map(r => (typeof r === 'string' ? { name: r, private: false } : r));
+      return res(200, { total_count: repos.length, repositories: repos.slice(0, per) });
     }
     return res(404, {});
   };

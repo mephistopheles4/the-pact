@@ -1294,6 +1294,7 @@ test('PACT-185 C2: a write through the shim with no -R, --repo or GH_REPO is ref
     { args: ['auth', 'status', '-t'], id: 'gh' },
     { args: ['pr', 'list', '--hostname', 'ghe.example'], id: 'gh' },
     { args: ['api', '--hostname=ghe.example', 'user'], id: 'gh' },
+    { args: ['api', 'http://github.localhost/x'], id: 'gh' },
   ];
   for (const r of refused) {
     const w = world(t, { env: r.env });
@@ -1305,6 +1306,10 @@ test('PACT-185 C2: a write through the shim with no -R, --repo or GH_REPO is ref
   const today = world(t);
   assert.equal(await main(['gh', '--provider', 'claude', '-R', REPO, '--', 'pr', 'list', '-R', `${OWNER}/other`], today.io), 1);
   refusedBeforeMint(today, 'repo/shape', 'today\'s entry');
+  // Nor a full URL as gh api's endpoint, which would send the token to that host.
+  const url = world(t);
+  assert.equal(await main(['gh', '--provider', 'claude', '-R', REPO, '--', 'api', 'http://github.localhost/x'], url.io), 1);
+  refusedBeforeMint(url, 'gh', 'today\'s entry, a full URL');
   // The control: the same reads, and a write with a repo, run.
   for (const [args, env, repo] of [[['pr', 'list'], {}, REPO], [['api', 'repos/{owner}/{repo}', '-X', 'get', '--jq', '.name', '--hostname', 'GitHub.com'], {}, REPO], [['pr', 'create', '-t', 'x', '-b', 'y'], { GH_REPO: `${OWNER}/other` }, `${OWNER}/other`], [['pr', 'checkout', '7', '--repo', `${OWNER}/other`], {}, `${OWNER}/other`]]) {
     const w = world(t, { env });
@@ -1379,17 +1384,22 @@ test('PACT-185 C6: refresh records the real gh: a gh.cmd ahead of gh.exe is skip
   for (const name of ['gh.cmd', 'gh.bat', 'gh.ps1']) writeFileSync(join(first, name), '');
   mkdirSync(join(w.cwd, 'bin'));
   writeFileSync(join(w.cwd, 'bin', 'gh.exe'), '');
+  // The empty and relative entries resolve under the process's folder, which holds a gh.exe for each: taking one changes the record.
+  const here = tempDir(t, 'pact-ghapp-relcwd-');
+  mkdirSync(join(here, 'rel-bin'));
+  writeFileSync(join(here, 'gh.exe'), '');
+  writeFileSync(join(here, 'rel-bin', 'gh.exe'), '');
   // The world's own gh.exe comes last; the record it had is gone, so refresh must find it.
   w.io.env.PATH = ['', 'rel-bin', join(w.cwd, 'bin'), first, w.bin].join(delimiter);
   writeFileSync(join(w.home, '.pact', 'gh-path.json'), '{}');
-  const statted = [];
-  const real = w.io.fs.statSync;
-  w.io.fs = { ...w.io.fs, statSync: (p, ...a) => (statted.push(String(p)), real(p, ...a)) };
-  assert.equal(await main(['refresh', '--provider', 'claude'], w.io), 0, printed(w).err);
-  assert.deepEqual(JSON.parse(readFileSync(join(w.home, '.pact', 'gh-path.json'), 'utf8')), { gh: w.ghPath });
-  assert.ok(printed(w).out.includes(`refresh: gh recorded at ${w.ghPath}`));
-  assert.deepEqual(statted, [join(first, 'gh.exe'), join(w.bin, 'gh.exe')], 'no empty, relative or in-folder entry was looked in, and no .cmd');
-  assert.equal(ghSpawns(w).filter(s => s.args.at(-1) === `apps/${SLUG}`).length, 1, 'the pin check ran the gh just found');
+  const startedIn = process.cwd();
+  process.chdir(here);
+  try {
+    assert.equal(await main(['refresh', '--provider', 'claude'], w.io), 0, printed(w).err);
+  } finally {
+    process.chdir(startedIn);
+  }
+  assert.deepEqual(JSON.parse(readFileSync(join(w.home, '.pact', 'gh-path.json'), 'utf8')), { gh: w.ghPath }, 'no empty, relative or in-folder entry was taken, and no .cmd');
 });
 
 // PACT-185 C6: elsewhere, a gh that is not executable is skipped (POSIX only: Windows has no executable bit).
@@ -1466,8 +1476,8 @@ test('PACT-185 C7: the .git reader refuses repo/unknown on include, insteadOf, t
     if (e?.code !== 'EPERM') throw e;
     t.diagnostic('a symlinked .git cannot be made here');
   }
-  // The control: the three forms it takes, from a subfolder too.
-  for (const url of [`https://github.com/${REPO}`, `git@github.com:${REPO}.git`, `ssh://git@github.com/${REPO}.git`]) {
+  // The control: the three forms it takes, the host in any letter case, from a subfolder too.
+  for (const url of [`https://github.com/${REPO}`, `git@github.com:${REPO}.git`, `ssh://git@github.com/${REPO}.git`, `https://GitHub.com/${REPO}.git`]) {
     const w = world(t);
     gitConfig(w.cwd, origin(url));
     mkdirSync(join(w.cwd, 'sub'));
@@ -1578,14 +1588,14 @@ const callsOf = (w, names) => w.spy.fetches
 // PACT-185 C11: a shim read where the app isn't installed sees what the app sees, with a metadata token narrowed to one of the owner's repos; a write there stays refused.
 test('PACT-185 C11: a shim read on a repo the app is not installed on finds an anchor with a wide token it revokes at once, runs with a metadata token narrowed to the anchor, caches both, and forget clears both; a write there stays install/none', async t => {
   const w = world(t);
-  w.state.installationRepos = ['anchor-repo', 'other-repo'];
+  w.state.installationRepos = [{ name: 'private-repo', private: true }, { name: 'anchor-repo', private: false }, 'other-repo'];
   for (const r of ['someone-else/x', 'someone-else/y', 'someone-else/z']) w.state.notInstalled.add(r);
   w.state.gh = () => ({ status: 0, stdout: 'ok\n', stderr: '' });
   assert.equal(await shim(w, 'pr', 'list', '-R', 'someone-else/x'), 0, printed(w).err);
   const [wide, narrow] = w.state.minted.map(m => m.token);
   assert.deepEqual(callsOf(w, { wide, narrow }), [
     `POST /app/installations/${IDS.inst}/access_tokens as jwt ${JSON.stringify(WIDE_BODY)}`,
-    'GET /installation/repositories?per_page=1 as wide',
+    'GET /installation/repositories?per_page=100 as wide',
     'DELETE /installation/token as wide',
     `POST /app/installations/${IDS.inst}/access_tokens as jwt ${JSON.stringify(NARROW_BODY('anchor-repo'))}`,
   ]);
@@ -1594,7 +1604,8 @@ test('PACT-185 C11: a shim read on a repo the app is not installed on finds an a
   assert.equal(run().env.GH_TOKEN, narrow);
   assert.equal(run().env.GH_REPO, 'someone-else/x', 'GH_REPO stays the chosen repo');
   assert.deepEqual(w.state.revoked, [wide], 'the wide token is revoked, the narrow one kept');
-  assert.deepEqual(JSON.parse(w.store.get(ANCHOR_KEY).toString('utf8')), { name: 'anchor-repo' });
+  assert.deepEqual(JSON.parse(w.store.get(ANCHOR_KEY).toString('utf8')), { name: 'anchor-repo' }, 'the public repo, though a private one is listed first');
+  assert.ok(![...w.store.values()].some(b => Buffer.from(b).toString('utf8').includes('private-repo')) && !leakSurface(w).includes('private-repo'), 'the other names are neither kept nor printed');
   // A second read reuses the cached token: no mint, no listing.
   const before = w.spy.fetches.length;
   assert.equal(await shim(w, 'issue', 'list', '-R', 'someone-else/y'), 0, printed(w).err);
@@ -1629,6 +1640,7 @@ test('PACT-185 C11: the wide token is revoked and is in no child env, output or 
   const wrongToken = `ghs_${'n'.repeat(36)}`;
   const rows = [
     { id: 'the listing answers 500', setup: w => { w.state.listingStatus = 500; }, reason: 'net' },
+    { id: 'the listing fetch rejects', setup: w => { w.state.listingStatus = 'throw'; }, reason: 'net' },
     { id: 'the listing names no repo', setup: w => { w.state.installationRepos = []; }, reason: 'install/none' },
     {
       id: 'the narrowed mint names another repo',

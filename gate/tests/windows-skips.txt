@@ -35,4 +35,6 @@ clef-run.test.mjs Linux without setpriv: with the supervisor and the keeper both
 gh-app-store-linux.test.mjs the Secret Service for real: write, read, list, delete and nothing stored, in a throwaway gnome-keyring
 gh-app-store-linux.test.mjs with no session bus, the Secret Service refuses store, and setup refuses store/none before any request or gh call
 gh-app-store-macos.test.mjs the Keychain for real: write, read, list, delete and nothing stored, in a throwaway keychain
+gh-app.test.mjs PACT-185 C6: on POSIX, refresh skips a gh with no executable bit
+gh-app.test.mjs PACT-185 C8: the shim text under sh passes a&b, "x", $HOME, * and a space byte for byte with NODE_OPTIONS unset, and exits 1 with no provider
 signet.test.mjs the --child shim passes SIGTERM on to the command
