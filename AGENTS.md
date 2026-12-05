@@ -115,7 +115,8 @@ this repo; [`docs/reference.md`](docs/reference.md) says what is here.
      haven't answered stays open in every hand-off and in the result, and a
      list match found later is said at the next hand-off and never dropped
      until I answer. The route and that offer are checkpoints. Where
-     checkpoints wait, a standing goal answers them. Labels under "Sensitive work"
+     checkpoints wait, a standing goal answers them. A session's own pick on
+     a list match takes the route and the offer at Test. Labels under "Sensitive work"
      in a project's instructions are added to the list there; a project never
      takes one away.
 - **A rule added to or changed in the rules file carries its reason** in

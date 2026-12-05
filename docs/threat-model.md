@@ -113,11 +113,11 @@ flowchart LR
   - *Spec-change rule:* a change that loosens the cleaner's checks or the pact's deny rules is a spec change.
 
 - **Also accepted under `A session takes checkpoints alone`:**
-  - *Checkpoint log:* the session that took the pick writes the log, and the owner checks it against GitHub's history. Corrections undo only what can be undone, never what was published or sent.
+  - *Checkpoint log:* the session that took the pick writes the log, and the owner checks it against GitHub's history. Corrections undo only what can be undone, never what was published or sent. A session's own design pick, reviewed after, can decide what a change stores, logs, or sends; a secret or personal detail in it still fits no class (step 5) and meets the read before a push or post.
   - *Public security picks:* an open security pick is logged, flagged big, in the work's record on the project's issue tracker, where readers of a public tracker can read it.
   - *Decision model and `coverage` steering:* outside text can steer how a finding is framed, a decision model's numbers via a caller's `state` (its placement call bounded by the session's own), any `coverage` backend's numbers, and `coverage` hint states and names via outside text in a finding or entries file (ids included); the owner reads it as a hint.
   - *Starter relay and usage limits:* what a session's rules would tell the owner reaches them through its starter. Usage holds only as a rule, and only while a limit is set.
-  - *Prompts, goals, and compaction:* Claude Code permissions may read a start prompt as the owner's ask. A session started under a goal acts on its starter's reply, its start prompt's word, hand-off notes after a compaction, or a reply it cannot tell from its starter's. A session's own design pick can cover what a change stores, logs, or sends.
+  - *Prompts, goals, and compaction:* Claude Code permissions may read a start prompt as the owner's ask. A session started under a goal acts on its starter's reply, its start prompt's word, hand-off notes after a compaction, or a reply it cannot tell from its starter's.
   - *Antigravity command self-invocation:* an Antigravity session can start an owner-typed command itself (past the skill's `disable-model-invocation` switch) via a read tool, a shell read, or a child `agy` run. As a result, the record can show `make-it-so`'s yes (open security picks included) that the owner never gave, or end work with `finis`. No rule or control stops that passing for the owner's word on an install apply or `mise trust`.
 
 ### Code that runs
