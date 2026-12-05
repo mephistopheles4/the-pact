@@ -27,10 +27,10 @@ export const PACT_COMMANDS = Object.freeze([...DEFAULT_COMMANDS, 'make-it-so']);
 // configuration's tools list names it; gh-app is the exception: it is on the
 // list so seam A takes its file, but the tools list refuses it, and only the
 // agent-identity switch (a later ticket of #599) installs it.
-export const PACT_TOOLS = Object.freeze(['poster', 'cleaner', 'clef', 'coverage', 'gh-app']);
+export const PACT_TOOLS = Object.freeze(['poster', 'cleaner', 'clef', 'coverage', 'gh-app', 'signet']);
 // The modules that pact tools load (spec 0026 S2): the install's own copy of PACT_MODULES in gate/shared.mjs. A module
 // installs to TOOLS_DEST<name>.mjs whenever a tool named for it installs, and is never a tools-list name.
-export const PACT_MODULES = Object.freeze({ keystore: Object.freeze(['gh-app']) });
+export const PACT_MODULES = Object.freeze({ keystore: Object.freeze(['gh-app', 'signet']) });
 const TOOLS_DEST = '.pact/tools/';
 // The pact's hook script (#482), the install's own copy of PACT_HOOKS in gate/seam-a-core.mjs: pact/hooks/<name>.mjs installs to HOOKS_DEST<name>.mjs only while the auto-compact window is on.
 export const PACT_HOOKS = Object.freeze(['compact-handoff']);
@@ -46,6 +46,7 @@ const TOOL_WARNS = Object.freeze({
   cleaner: ' and removes worktrees and local branches in the repository it runs in, and stops a finished background session in a worktree it removes. Its deny rules on raw removal commands are a speed bump, not a gate.',
   clef: ' and, when you run its setup, downloads a llama.cpp server build (about 12–38 MB) and a Clef model (about 6.7 GB, or about 19.5 GB for the full variant) from GitHub and Hugging Face, then runs them on this machine, listening on 127.0.0.1 only.',
   coverage: ' and asks a local Clef by default; with `jev` chosen as the decision model, it sends the security findings and threat-model entries of each repo listed in ~/.pact/coverage.json to TypeSafe.',
+  signet: " and runs Proton Pass's CLI as each provider's agent identity, with its access token in the platform's secret store; it fetches secrets from Proton Pass into one command at a time and sends each use's reason, and which items it used, there. Its deny rules on direct pass-cli use are a speed bump, not a gate.",
   'gh-app': ' and mints GitHub App tokens from a key in the platform\'s secret store, or a file you chose on Linux, so git over HTTPS and guarded GitHub writes run as each pinned provider app across supported harnesses, with PreToolUse guards stopping unpinned writes; an askpass program, an SSH remote, an unguarded harness and a global git write outside guarded shells still go around it (docs/agent-identity.md).',
 });
 // The pact's guard rules as data (spec 0007 S8). Claude Code's permission rules

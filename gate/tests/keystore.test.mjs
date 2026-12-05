@@ -77,8 +77,28 @@ test('the file store writes to its own namespace folder only', t => {
   assert.equal(makeStore(io, { namespace: 'gh-app', file: true }).list('the-pact/gh-app/').length, 0);
 });
 
+// PACT-166 round 2 (carried to PACT-167): on a Secret Service, each namespace but gh-app keeps its items under its own pact-store value, so one tool's list decrypts no other tool's secrets; gh-app keeps `the-pact`.
+test('on a Secret Service, every call carries its own namespace pact-store value', () => {
+  for (const [namespace, value] of [['signet', 'the-pact-signet'], ['gh-app', 'the-pact']]) {
+    const { io, calls } = countingIo('linux');
+    const store = makeStore(io, { namespace });
+    const target = `the-pact/${namespace}/claude/token`;
+    store.read(target);
+    // The fake answers every lookup with the same text, so the write's read-back refuses; its store call is what counts here.
+    assert.throws(() => store.write(target, Buffer.from('v')), isStore);
+    store.delete(target);
+    store.list(`the-pact/${namespace}/`);
+    assert.deepEqual(calls.map(([, args]) => args[0]), ['lookup', 'store', 'lookup', 'clear', 'search']);
+    for (const [file, args] of calls) {
+      assert.equal(file, '/usr/bin/secret-tool');
+      const at = args.indexOf('pact-store');
+      assert.ok(at >= 0 && args[at + 1] === value, `${namespace}: ${args.join(' ')}`);
+    }
+  }
+});
+
 // C2: the module does nothing on import or when run.
-test('importing or running the key store spawns nothing, writes nothing and prints nothing', t => {
+test('importing or running the key store writes nothing and prints nothing', t => {
   const dir = tempDir(t);
   const file = join(REPO, 'pact', 'tools', 'keystore.mjs');
   // The home and temp folders point into the run's own folder, so a write to either shows up there.
