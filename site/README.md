@@ -24,7 +24,7 @@ It needs Node 24.22 or a later 24.
 
 ## Deploying
 
-Nothing is deployed yet. The site is meant for Cloudflare Workers as static files, with no code running on a request. Cloudflare's own git connection, Workers Builds, does the deploying with Cloudflare's `cf` tool, which is a release candidate. `cloudflare.config.ts` holds the settings.
+The site is served at `pact.aymandiab.com` by Cloudflare Workers, as static files, with no code running on a request. It has no workers.dev address of its own. Cloudflare's own git connection, Workers Builds, does the deploying with Cloudflare's `cf` tool, which is a release candidate. `cloudflare.config.ts` holds the settings.
 
 - A merge to `main` that touches `site/` deploys. It doesn't wait for this repository's checks.
 - A push to another branch that touches `site/` gets a preview link, on the pull request too. Anyone with the link can open it, and visits to it aren't counted.
@@ -48,10 +48,15 @@ The owner enters these on Cloudflare, under the Worker's Settings, then Build:
 
 The example Scriptorium is built from `builder/` and `pact/`, so it catches up with them at the next deploy.
 
-Cloudflare's docs don't settle these, so check them at the first deploy:
+The first deploy settled some of what Cloudflare's docs don't:
 
-- that Workers Builds signs `cf` in, as it does Wrangler
-- that the build sees the whole repository, with `site` as its root directory
-- that watch paths count from the repository's root
-- that `pact.aymandiab.com`, named under `domains` in `cloudflare.config.ts`, is created by the first deploy that carries it and stays after later ones
-- that a missing file under `/_astro/` isn’t cached for a year, as the local runtime answers it
+- Workers Builds signs `cf` in, as it does Wrangler.
+- The build sees the whole repository, with `site` as its root directory.
+- The first deploy that names `pact.aymandiab.com` under `domains` creates it.
+- A missing file under `/_astro/` is cached for a year as a 404. Built files there have new names each time, so no real file is hidden by it.
+
+Still to check:
+
+- that watch paths count from the repository's root, once the include path is `site/*`
+- that `pact.aymandiab.com` stays after later deploys
+- that a pull request's preview build posts a working link
