@@ -10,7 +10,8 @@
 // is on the machine, and says how to name the fallback:
 // `--host-fallback=<reason>` on the same command, which the runner prints.
 // A host `changed` run is refused too (#550) and has no fallback: the runner
-// rejects the flag on `changed`, and `athanor run fast` replaces it.
+// rejects the flag on `changed`. `athanor run changed` runs it in the
+// container, with `origin/main` carried as its base (PACT-171).
 // A direct `node --test` over files under gate/tests is refused the same way
 // (PACT-54), also behind `mise x --` and `npx`; the fallback is one more word
 // after the files. A bare `node --test` is out of reach (ADR 0104).
@@ -36,9 +37,9 @@ import { pathToFileURL } from 'node:url';
 // token in the command cannot come back out through it.
 const REFUSAL = [
   "Run the gate's tests through athanor: `athanor run fast` while building, `athanor run` for the full suite.",
-  'A host run of `fast` or `full` is the fallback only when athanor can\'t run (no Docker, a copy older than 4121c28, or a run that ends 124, 125 or 137).',
+  'A host run of `fast` or `full` is the fallback only when athanor can\'t run (no Docker, a copy older than 0.2.0, or a run that ends 124, 125 or 137).',
 "If that is why you are here, rerun the same command with `--host-fallback='<reason>'`, the reason quoted, so PowerShell keeps it one argument, and short, in your own plain words (no path, token or pasted error text), and say in your report that you used the fallback.",
-  'A host `changed` run is refused while athanor works and has no fallback: build with `athanor run fast`, and let CI\'s three jobs be the evidence. `--list` runs on the host as it is. AGENTS.md, "Running the gate\'s tests", has the rest.',
+  'A host `changed` run is refused while athanor works and has no fallback: run it as `athanor run changed`, with `-- --list` to list its pick, and let CI\'s three jobs be the evidence. `--list` runs on the host as it is. AGENTS.md, "Running the gate\'s tests", has the rest.',
 ].join(' ');
 
 const FLAG = '--host-fallback=';

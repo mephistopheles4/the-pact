@@ -25,7 +25,7 @@ const PACT_COMMANDS = Object.freeze([...DEFAULT_COMMANDS, 'make-it-so']);
 // gh-app (#599) is on the list so seam A takes its file, but the renderer
 // refuses it in the tools list: only the agent-identity switch installs it.
 const PACT_TOOLS = Object.freeze(['poster', 'cleaner', 'clef', 'coverage', 'gh-app', 'signet']);
-// The modules that pact tools load (spec 0025 S2), each a file pact/tools/<name>.mjs
+// The modules that pact tools load (spec 0026 S2), each a file pact/tools/<name>.mjs
 // that is never a tools-list name: it installs to .pact/tools/<name>.mjs
 // whenever a tool named for it installs. The install keeps its own copy
 // (install-core.mjs), held to this one by a test.

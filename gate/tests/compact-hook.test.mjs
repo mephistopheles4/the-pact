@@ -61,7 +61,7 @@ test('#482 C6: the hook nudges past the line (window minus 80000) and not under 
   assert.ok(c.additionalContext.includes(handoff(past).replaceAll('\\', '/')), c.additionalContext);
   // PACT-52 C5: the hooks reference asks for facts in additionalContext, not orders; the nudge says the file is due an update, what an up-to-date one holds and never holds.
   const shown = handoff(past).replaceAll('\\', '/');
-  assert.equal(c.additionalContext, `Your context is nearing the auto-compact window. The hand-off file at ${shown} is how this session's place survives compaction, and it is due an update now. An up-to-date hand-off file holds the goal and any free hand, or its end, with where it came from, by its kind, the state, the open questions and the next step. It never holds secrets, tokens or personal details.`);
+  assert.equal(c.additionalContext, `Your context is nearing the auto-compact window. The hand-off file at ${shown} is how this session's place survives compaction, and it is due an update now. An up-to-date hand-off file holds the goal, or its end, with where it came from, by its kind, and each narrowing of it with where that came from. It also holds the state, the open questions and the next step. It never holds secrets, tokens or personal details.`);
   assert.equal(readFileSync(turnFile(past), 'utf8').trim(), 'nudged');
   assert.deepEqual(readdirSync(past.h).sort(), ['.pact', 'transcript.jsonl'], 'nothing outside the pact folder');
   assert.deepEqual(readdirSync(past.cwd), [], 'nothing in the session\'s own folder');

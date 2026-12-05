@@ -1,4 +1,4 @@
-// signet (spec 0025 S3 to S7, PACT-167): every case runs main() with a world
+// signet (spec 0026 S3 to S7, PACT-167): every case runs main() with a world
 // of its own: a real temp folder as the account's home and the system temp, a
 // fake key store, and a fake spawn that answers as pass-cli does. No case runs
 // a real pass-cli or touches a real store (S10.6); the shim cases run node.

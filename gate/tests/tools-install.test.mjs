@@ -499,7 +499,7 @@ test('agent-identity unset or false: no helper, no env key, no record key, no id
   }
 });
 
-// PACT-167 C3 (spec 0025 S10.2 T2): signet alone brings the key store with it, and its WARN line; turned off, both go.
+// PACT-167 C3 (spec 0026 S10.2 T2): signet alone brings the key store with it, and its WARN line; turned off, both go.
 test('signet alone: signet and the key store install byte for byte with its WARN line, gh-app does not, and turning signet off removes both', t => {
   const repo = sharedRepo();
   const h = identityHome(t, undefined, { pin: null, gitconfig: null, tools: ['signet'] });
