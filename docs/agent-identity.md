@@ -44,6 +44,8 @@ install into Claude Code refuses: run setup.
 
 ## Where the key is kept
 
+The key store that keeps it, `keystore.mjs`, is shared with [signet](signet.md), the opt-in tool that keeps each provider's Proton Pass agent token the same way. Each tool's items are under its own name (`the-pact/gh-app/`, `the-pact/signet/`), and neither reads the other's.
+
 Setup keeps the app's private key, and the tokens it mints for up to an hour,
 in the platform's secret store. `status` names it on its `store:` line.
 

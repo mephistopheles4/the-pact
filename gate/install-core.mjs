@@ -46,7 +46,7 @@ const TOOL_WARNS = Object.freeze({
   cleaner: ' and removes worktrees and local branches in the repository it runs in, and stops a finished background session in a worktree it removes. Its deny rules on raw removal commands are a speed bump, not a gate.',
   clef: ' and, when you run its setup, downloads a llama.cpp server build (about 12–38 MB) and a Clef model (about 6.7 GB, or about 19.5 GB for the full variant) from GitHub and Hugging Face, then runs them on this machine, listening on 127.0.0.1 only.',
   coverage: ' and asks a local Clef by default; with `jev` chosen as the decision model, it sends the security findings and threat-model entries of each repo listed in ~/.pact/coverage.json to TypeSafe.',
-  signet: " and runs Proton Pass's CLI as each provider's agent identity, with its access token in the platform's secret store; it fetches secrets from Proton Pass into one command at a time and sends each use's reason, and which items it used, there. Its deny rules on direct pass-cli use are a speed bump, not a gate.",
+  signet: " and runs Proton Pass's CLI as each provider's agent identity, with its access token in the platform's secret store, or a file you chose on Linux; it fetches secrets from Proton Pass into one command at a time and sends each use's reason, and which items it used, there. Its deny rules on direct pass-cli use are a speed bump, not a gate.",
   'gh-app': ' and mints GitHub App tokens from a key in the platform\'s secret store, or a file you chose on Linux, so git over HTTPS and guarded GitHub writes run as each pinned provider app across supported harnesses, with PreToolUse guards stopping unpinned writes; an askpass program, an SSH remote, an unguarded harness and a global git write outside guarded shells still go around it (docs/agent-identity.md).',
 });
 // The pact's guard rules as data (spec 0007 S8). Claude Code's permission rules
@@ -68,16 +68,37 @@ export const GUARD_RULES = Object.freeze([
   // One contains pattern with a gap on every side, since quotes, `env -u NODE_OPTIONS`, `node.exe`, `& node` and
   // `$env:` prefixes all sit around the path; for an ask rule a match it shouldn't make only prompts.
   rule('cleaner-override', 'ask', 'cleaner', 'contains', ['cleaner.mjs', 'remove', '--override']),
+  // signet's (spec 0026 S8.3), against a steered session and a session's mistake: a session runs pass-cli only through
+  // signet, never names the agent token's variable or signet's folders, and never runs setup, the owner's to run in their
+  // own terminal. A speed bump: a quoted program name, a nested shell, an editor tool or an unguarded harness goes around
+  // them (ADR 0175). The guard reads `pass-cli.exe` as the program pass-cli; the .exe rule is for Claude Code's rules.
+  deny('pass-cli', 'signet', 'pass-cli'),
+  deny('pass-cli-exe', 'signet', 'pass-cli.exe'),
+  rule('signet-token', 'deny', 'signet', 'contains', ['PROTON_PASS_PERSONAL_ACCESS_TOKEN']),
+  rule('signet-folder', 'deny', 'signet', 'contains', ['the-pact-signet']),
+  // The store's own item names, the-pact/signet/<p>/token and the pin: the Keychain and Credential Manager hold no folder.
+  rule('signet-store', 'deny', 'signet', 'contains', ['the-pact/signet']),
+  // One part holding both words, so they must sit side by side: a reason that holds the word setup passes.
+  rule('signet-setup', 'deny', 'signet', 'contains', ['signet.mjs setup']),
+  // The installed key store, under .pact; this repo's own pact/tools/keystore.mjs is left alone.
+  rule('signet-keystore', 'deny', 'signet', 'contains', ['.pact', 'keystore.mjs']),
+  rule('identity-keystore', 'deny', 'agent-identity', 'contains', ['.pact', 'keystore.mjs']),
 ]);
 const permissionRules = (on, decision) => {
   const patterns = GUARD_RULES.filter(r => r.switch === on && r.decision === decision).map(r => (r.words ? `${r.words.join(' ')} *` : `*${r.contains.join('*')}*`));
   return Object.freeze([...patterns.map(p => `Bash(${p})`), ...patterns.map(p => `PowerShell(${p})`)]);
 };
+// The switches whose guard rules Claude Code gets as permission deny rules (spec 0026 S8.3), each with the key the
+// install record keeps its rules under. The cleaner's entries carry no key of their own, as before this table, so a
+// record an older install wrote reads as it did.
+export const DENY_KEYS = Object.freeze({ cleaner: 'cleanerDeny', signet: 'signetDeny', 'agent-identity': 'identityDeny' });
 // The cleaner's deny rules (#438 S2.3): settings.json holds them only while
 // the cleaner is on. The install adds the ones not already there and records
 // those under cleanerDeny; turning the cleaner off removes only rules both
 // recorded and on this list, so an identical rule the owner wrote stays.
 export const CLEANER_DENY = permissionRules('cleaner', 'deny');
+/** Each switch's deny rules, as Claude Code's permission rules; the cleaner's are CLEANER_DENY. */
+export const SWITCH_DENY = Object.freeze(Object.fromEntries(Object.keys(DENY_KEYS).map(s => [s, s === 'cleaner' ? CLEANER_DENY : permissionRules(s, 'deny')])));
 // The cleaner's ask rules (#523 S3b): the same switch as its deny rules, in the ask list. The install records those it
 // adds under cleanerAsk. The builder's copy is in shared.mjs, held equal to this one by a test.
 export const CLEANER_ASK = permissionRules('cleaner', 'ask');
@@ -485,6 +506,8 @@ export function parseRecord(text) {
   const shellPolicy = ci(doc, 'shellpolicy') ?? false;
   if (shellPolicy !== false && shellPolicy !== true) refuse('record-not-pact', 'the install record\'s shell policy mark is neither true nor false; fix or remove it.');
   const valuesAt = key => entries.filter(e => e.key === key && typeof e.value === 'string').map(e => e.value);
+  // A deny rule a switch other than the cleaner added carries that switch's key (spec 0026 S8.3); the cleaner's carry none.
+  const denyAt = recordKey => entries.filter(e => e.key === 'permissions.deny' && typeof e.value === 'string' && e.recordKey === recordKey).map(e => e.value);
   // The two env keys the identity switch set (#603), and the auto-compact window (#482): each only in the form the install writes.
   const identityEnv = Object.fromEntries(IDENTITY_ENV_KEYS.flatMap(k => valuesAt(`env.${k}`).slice(0, 1).map(v => [k, v])));
   const recordedWindow = entries.find(e => e.key === 'autoCompactWindow')?.value;
@@ -492,8 +515,11 @@ export function parseRecord(text) {
     harnesses: harnesses.map(h => ({ ...h })),
     shellPolicy,
     links: links.map(l => ({ harness: l.harness, path: l.path, target: l.target })),
-    entries: entries.map(e => ({ harness: e.harness, path: e.path, key: e.key, value: e.value, sha256: e.sha256 })),
-    cleanerDeny: valuesAt('permissions.deny'),
+    entries: entries.map(e => ({ harness: e.harness, path: e.path, key: e.key, ...(typeof e.recordKey === 'string' ? { recordKey: e.recordKey } : {}), value: e.value, sha256: e.sha256 })),
+    // One list per key of DENY_KEYS.
+    cleanerDeny: denyAt(undefined),
+    signetDeny: denyAt('signetDeny'),
+    identityDeny: denyAt('identityDeny'),
     identityEnv,
     cleanerAsk: valuesAt('permissions.ask'),
     autoCompactWindow: typeof recordedWindow === 'number' && compactWindowOk(recordedWindow) && recordedWindow > 0 ? recordedWindow : null,
@@ -1379,6 +1405,8 @@ export function toolsBlock(on, stagedRels, model = null) {
   out.push(example ? `  To turn one on, list its name in ${CONFIG_REL}, for example: "tools": ["${example}"]` : '  No pact tool that can be turned on is in this commit.');
   // #603: gh-app is not listable; its line shows only while the switch has it on.
   if (on.includes('gh-app')) out.push('  gh-app: on (the agent-identity switch)');
+  // Spec 0026 S9.2: the agent-identity switch never turns signet on, so its dry run says how.
+  if (on.includes('gh-app') && !on.includes('signet')) out.push("  INFO: signet, the agent's password-manager tool, is off: add `signet` to tools to turn it on (docs/signet.md)");
   for (const name of on) out.push(`  WARN: ${name === 'gh-app' ? 'the agent-identity switch' : 'the user configuration'} turns on the pact tool ${name}; it installs to ${TOOLS_DEST}${name}.mjs${TOOL_WARNS[name]}`);
   // PACT-81: a new installer learns clef's next step from the install itself.
   if (on.includes('clef')) out.push(`  clef next step: run \`node ~/.pact/tools/clef.mjs setup${model === 'clef-full' ? ' --variant full' : ''}\`, then the same with \`--yes\`; docs/clef.md says what it does.`);
@@ -1561,7 +1589,8 @@ export function mergeSettings(live, overlay, deny = NO_DENY, compact = NO_COMPAC
   return m;
 }
 
-const NO_DENY = Object.freeze({ add: [], drop: [], record: [] });
+// A plan's record is a list, or for the deny rules a list per record key (switchDenyPlan); the merge never reads it.
+const NO_DENY = Object.freeze({ add: [], drop: [], record: /** @type {any} */ ([]) });
 const NO_IDENTITY = Object.freeze({ set: new Map(), drop: [], record: {} });
 
 // ------------------------------------------------------------ the overlay's plain keys (spec 0007 S9)
@@ -1746,13 +1775,26 @@ export function compactLines(live, overlay, compact) {
 }
 
 /**
- * The cleaner's deny rules for this install (#438 S2.3): on, the fixed rules
- * not yet in the live deny list are added, and the record keeps those it
- * already held that are still fixed rules, plus the added; off, only rules
- * both recorded and fixed are dropped, and the record holds none.
+ * Every switch's deny rules for this install (#438 S2.3, spec 0026 S8.3), each
+ * switch planned as the cleaner's always were: on, its fixed rules not yet in
+ * the live deny list are added, and its record keeps those the record already
+ * held that are still its rules, plus the added; off, only rules both recorded
+ * and its own are dropped, and its record holds none. A rule is the pact's when
+ * the record lists it under any key, so a rule two switches share stays, and
+ * moves to the record of the one still on; it goes only when no switch on wants
+ * it. The retired rules' plan joins the drops. `on` names the switches on;
+ * `recorded` and the plan's record map each key of DENY_KEYS to its rules.
  */
-export function cleanerDenyPlan(live, toolsOn, recorded) {
-  return denyPlan(live, CLEANER_DENY, toolsOn.includes('cleaner'), recorded);
+export function switchDenyPlan(live, on, recorded) {
+  const all = Object.values(DENY_KEYS).flatMap(k => recorded[k] ?? []);
+  const plans = Object.entries(DENY_KEYS).map(([s, key]) => ({ key, plan: denyPlan(live, SWITCH_DENY[s], on.includes(s), all) }));
+  const wanted = new Set(Object.keys(DENY_KEYS).filter(s => on.includes(s)).flatMap(s => SWITCH_DENY[s]));
+  const drop = [...plans.flatMap(p => p.plan.drop), ...retiredDenyPlan(live, all).drop];
+  return {
+    add: [...new Set(plans.flatMap(p => p.plan.add))],
+    drop: [...new Set(drop)].filter(r => !wanted.has(r)),
+    record: Object.fromEntries(plans.map(p => [p.key, p.plan.record])),
+  };
 }
 
 /**
@@ -2110,12 +2152,15 @@ export function guardPathReason(rel, throughLink) {
  * key it set, the window, and each of the overlay's hooks, each with its value
  * and the value's hash. An entry the
  * merged settings don't hold (a hook event that isn't a list) is left out.
+ * `deny` holds the cleaner's rules, written as before; `keyedDeny` maps each
+ * other switch's record key to its rules, each entry carrying that key.
  */
-export function settingsEntries({ harness, path, merged, deny, ask, identityEnv, window, hooks, hash, overlayKeys = [], claudeGuard = null }) {
+export function settingsEntries({ harness, path, merged, deny, keyedDeny = {}, ask, identityEnv, window, hooks, hash, overlayKeys = [], claudeGuard = null }) {
   const out = [];
   // The value as the record reads it back: plain JSON, a number a number.
-  const add = (key, value) => out.push({ harness, path, key, value: JSON.parse(JSON.stringify(toJsonValue(value))), sha256: hash(Buffer.from(canonical(value), 'utf8')) });
+  const add = (key, value, recordKey = null) => out.push({ harness, path, key, ...(recordKey === null ? {} : { recordKey }), value: JSON.parse(JSON.stringify(toJsonValue(value))), sha256: hash(Buffer.from(canonical(value), 'utf8')) });
   for (const rule of deny) add('permissions.deny', rule);
+  for (const [recordKey, rules] of Object.entries(keyedDeny)) for (const rule of rules) add('permissions.deny', rule, recordKey);
   for (const rule of ask) add('permissions.ask', rule);
   for (const key of overlayKeys) {
     const value = valueAt(merged, key);
@@ -2279,9 +2324,6 @@ export function identityGitconfigVerdict(whole, expected) {
 
 /** The fixed line the dry run prints for the gitconfig check, with the verdict's parts named when it fails. */
 export const identityGitconfigLine = v => `gitconfig as expected: ${v.ok ? 'yes' : `no: ${v.parts.join(', ')}, run gh-app.mjs refresh`}`;
-
-/** Two deny plans as the one `deny` that mergeSettings and settingsChanges take: adds and drops joined; each record is kept apart by the caller. */
-export const joinDeny = (a, b) => ({ add: [...a.add, ...b.add], drop: [...a.drop, ...b.drop], record: [] });
 
 const pathIn = (map, segs) => {
   let v = map;

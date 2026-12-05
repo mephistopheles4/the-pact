@@ -423,7 +423,10 @@ parts:
   ```text
     WARN: the user configuration turns on the pact tool poster; it installs to .pact/tools/poster.mjs and posts and edits on GitHub as your gh account. Permission rules on gh commands don't see its calls, and its scan is a backstop, not a guarantee.
     WARN: the user configuration turns on the pact tool cleaner; it installs to .pact/tools/cleaner.mjs and removes worktrees and local branches in the repository it runs in, and stops a finished background session in a worktree it removes. Its deny rules on raw removal commands are a speed bump, not a gate.
+    WARN: the user configuration turns on the pact tool signet; it installs to .pact/tools/signet.mjs and runs Proton Pass's CLI as each provider's agent identity, with its access token in the platform's secret store, or a file you chose on Linux; it fetches secrets from Proton Pass into one command at a time and sends each use's reason, and which items it used, there. Its deny rules on direct pass-cli use are a speed bump, not a gate.
   ```
+
+  `signet` installs the key store, `.pact/tools/keystore.mjs`, beside it, as `gh-app` does. It fetches from Proton Pass and holds an identity per provider, so turning it on is never an easy ask. After the apply, run its `setup` yourself, in your own terminal, for each provider you use ([signet.md](signet.md)). With `agent-identity` on and `signet` not in `tools`, the dry run prints one `INFO` line saying how to turn it on.
 
   `gh-app` is turned on by `agent-identity` in `settings` (never `tools`), and
   prints its own `WARN:` line when `agent-identity` is on:
@@ -793,16 +796,21 @@ installer's own floor) and `node` on the PATH.
 
 ## The guard across harnesses
 
-Claude Code keeps its cleaner permission rules and adds a `PreToolUse`
+Claude Code keeps its permission deny rules (the cleaner's, signet's, and
+the key store's under `agent-identity`) and adds a `PreToolUse`
 (`Bash|PowerShell|Agent`) hook in `~/.claude/settings.json` for `claude.mjs` when
 `agent-identity` is on (independently of `auto-compact-window`). Codex and
 Antigravity, and a harness of your own whose hooks file takes either one's
 format, get the active rules from a `pact-guard` hook the install adds.
 
-- **When.** Only while `cleaner` or `agent-identity` is on and the install takes
-  such a harness (or `claude` with `agent-identity` on). Command rules follow
-  the cleaner ([cleaner.md](cleaner.md) lists the commands), and identity rules
-  follow [agent identity](agent-identity.md) when `agent-identity` is on.
+- **When.** Only while `cleaner`, `signet` or `agent-identity` is on and the
+  install takes such a harness (or `claude` with `agent-identity` on). Command
+  rules follow the cleaner ([cleaner.md](cleaner.md) lists the commands),
+  signet's rules follow [signet](signet.md) (a direct `pass-cli` call, the
+  token's variable, signet's folders, `signet.mjs setup` and the installed key
+  store), and identity rules follow [agent identity](agent-identity.md) when
+  `agent-identity` is on. In Claude Code, signet's rules are deny rules only, whatever
+  the switches: the hook there checks identity rules alone.
 - **What it writes.** `~/.pact/guard/`: the shared guard (`guard.mjs`),
   `rules.json` (adding `"identity": { "enabled": true, "posterOn": <boolean> }`
   when `agent-identity` is on), and the wrappers (`claude.mjs`, `codex.mjs`,
