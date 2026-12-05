@@ -102,7 +102,7 @@ Their reports go into the work's record word for word. The agent sorts the findi
 | `pact/rules.md` | The rules: the moves, how much checking, the lenses, the qualities that matter, and when to stop |
 | `pact/review.md` | The review procedure a session reads before it runs a lens |
 | `pact/agents/` | The lenses, in pairs, and `scout`, the search helper |
-| `pact/commands/` | The pact commands (`/pact:<name>` in Claude Code, `pact-<name>` in skill harnesses): `/pact:scriptorium` is always on, eight defaults (`help`, `scry`, `finis`, `decipher`, `trace`, `banish`, `chronicle`, `inscribe`) install unless listed in `commandsOff`, and `/pact:make-it-so` is opt-in via `commands` |
+| `pact/commands/` | The pact commands (`/pact:<name>` in Claude Code, `pact-<name>` in skill harnesses): `/pact:scriptorium` is always on, nine defaults (`help`, `scry`, `finis`, `decipher`, `trace`, `banish`, `chronicle`, `inscribe`, `winnow`) install unless listed in `commandsOff`, and `/pact:make-it-so` is opt-in via `commands` |
 | `pact/hooks/` | The auto-compact hook, installed by default (turn it off with `auto-compact-window` set to `0`): it asks a session to keep a hand-off file and puts it back after compaction. It needs Claude Code 2.1.318 or later |
 | `pact/tools/` | The pact tools, off unless you list them: today the poster, which posts free text to GitHub, edits what a session posted, and reads it back, and the cleaner, which removes leftover worktrees and their branches: each removal is a checkpoint |
 | `familiars/` | Empty: the agents' contracts are retired |

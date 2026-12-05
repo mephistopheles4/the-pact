@@ -446,6 +446,8 @@ test('a home cost-limits edit shows the security-defaults line and installs boun
   assert.equal(r.code, 0, r.out);
   assert.deepEqual(readFileSync(join(h, '.claude', 'CLAUDE.md')), want);
   assert.match(readFileSync(join(h, '.claude', 'CLAUDE.md'), 'utf8'), /\| Review rounds \| Rounds of lens review \| 2 \| Ask me \|/);
+  // PACT-162 C8: the rule for new guards sits outside the table, so it stays when the table is replaced.
+  assert.ok(want.includes('**A guard names its attacker.**'));
   assert.match(r.stdout, new RegExp(`^Installed commit [0-9a-f]{40} with configuration ${digest}; all files verified\.\r?$`, 'm'), r.out);
 });
 
