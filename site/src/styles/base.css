@@ -23,9 +23,9 @@ svg{display:block;overflow:visible}
 .top,.in,.w,footer{max-width:1240px;margin-inline:auto;padding-inline:24px}
 .top{display:flex;justify-content:space-between;align-items:center;gap:16px;padding-block:14px}
 .top nav{display:flex;gap:8px}
-.top nav a{padding:10px 8px}
+.top nav a{flex:none;padding:10px 8px}
 .top nav [aria-current]{font-weight:600;color:var(--vl-ink)}
-.brand{display:flex;align-items:center;gap:10px;font:700 20px/1 var(--vl-font-heading);color:var(--vl-ink)!important;text-decoration:none!important}
+.brand{flex:none;display:flex;align-items:center;gap:10px;font:700 20px/1 var(--vl-font-heading);color:var(--vl-ink)!important;text-decoration:none!important}
 .brand svg{width:40px;height:40px}
 .btn{display:inline-flex;align-items:center;min-height:48px;padding:0 22px;background:var(--vl-ink);color:var(--vl-paper)!important;font:600 17px/1.2 var(--vl-font-prose);text-decoration:none!important}
 .btn:hover{background:var(--vl-structure)}
@@ -44,4 +44,8 @@ footer p{margin:0}
 .top nav a{padding-inline:5px;font-size:15px}
 .brand{font-size:17px;gap:8px}
 .brand svg{width:32px;height:32px}
+}
+@media(max-width:370px){
+.top{flex-wrap:wrap;gap:0 16px}
+.top nav a:first-child{padding-left:0}
 }

@@ -16,6 +16,8 @@
 .before ul{margin:12px 0 0;padding:0;list-style:none;display:grid;grid-template-columns:1fr 1fr;gap:14px 36px}
 .step{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:36px;padding:30px 0;border-top:1.5px solid var(--vl-ink);align-items:start}
 .step p{margin:10px 0 0}
+.look{margin:10px 0 0;padding-left:20px}
+.look li{margin-top:6px}
 .step.one{grid-template-columns:minmax(0,64ch)}
 .n{display:inline-block;min-width:1.4em;color:var(--vl-structure)}
 .cmd{margin-top:14px;background:var(--vl-paper-tech);border:1px solid var(--vl-structure);display:flex}

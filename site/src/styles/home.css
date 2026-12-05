@@ -4,7 +4,10 @@
 .hero h1{font:400 clamp(38px,5vw,64px)/1.02 var(--vl-font-display);letter-spacing:-.01em}
 .hd{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:32px 56px;align-items:end}
 .ld{margin:0;font-size:19px;line-height:1.5}
-.hero h1,.ld,[data-say]{width:fit-content;background:var(--vl-ground);box-shadow:0 0 8px 12px var(--vl-ground)}
+.hero .cta{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px}
+.btn{position:relative;z-index:1}
+.for{font-size:16px}
+.hero h1,.ld,.for,[data-say]{width:fit-content;background:var(--vl-ground);box-shadow:0 0 8px 12px var(--vl-ground)}
 
 /* Drawing inks */
 .stage svg,.tiers svg{stroke-linejoin:miter}
@@ -65,7 +68,7 @@
 .gate:hover .plate{background:var(--vl-structure)}
 .gate:focus-visible{outline:none}
 .gate:focus-visible .plate{outline:2px solid var(--vl-caution);outline-offset:4px}
-.rtw:has(.gate:hover) .arm{transform:rotate(-5deg)}
+.stage:not(.accepted) .rtw:has(.gate:hover) .arm{transform:rotate(-5deg)}
 .accepted .gate{cursor:default}
 .accepted .gate .plate{background:var(--pine-deep)}
 .accepted .gate::before{opacity:0}

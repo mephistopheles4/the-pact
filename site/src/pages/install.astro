@@ -49,7 +49,10 @@ const FIRST = `> notes --version prints "undefined". Fix it.
 ▸ Workflow: Software Delivery
 [[⚑ Checkpoint: picked Quick tier — one small bug, one session]]
 ▸ Stage: Build (Quick)
-...`;
+
+The version was read from a file that isn't packaged. I wrote a test that failed, then fixed it. The test passes. I skipped the lenses, since it is one line. The fix is on a branch, ready for you.
+
+[[> Looks right. Merge it.]]`;
 ---
 <Page
   title="Install the pact in Claude Code"
@@ -70,8 +73,10 @@ const FIRST = `> notes --version prints "undefined". Fix it.
         <ul>
           <li><strong>It is one person’s setup.</strong> Read it, borrow from it or install it, with your own judgement.</li>
           <li><strong>It changes every Claude Code session on your machine,</strong> in every project.</li>
-          <li><strong>It turns on Claude Code’s auto mode.</strong> You can set that back afterwards, but each later install turns it on again.</li>
-          <li><strong>It takes over your own rules file.</strong> If you have a <code>~/.claude/CLAUDE.md</code>, move it somewhere safe first, or the install refuses.</li>
+          <li><strong>It installs into Codex and Antigravity too,</strong> if you have them. You can <a href={`${DOCS}install.md#where-the-pact-installs`}>leave one out</a>.</li>
+          <li><strong>It turns on Claude Code’s auto mode.</strong> Claude Code then judges most actions itself instead of asking you. You can set <code>permissions.defaultMode</code> back afterwards, but each later install turns it on again.</li>
+          <li><strong>It adds five hooks to Claude Code.</strong> They save a session’s place before a long conversation is shortened, and put it back after.</li>
+          <li><strong>It takes over your own rules file.</strong> If you have a <code>~/.claude/CLAUDE.md</code>, the install refuses until you move it somewhere safe. Step 3 tells you if you need to.</li>
           <li><strong>Review reports go where your project keeps its record,</strong> word for word, security findings included. If that is a public issue tracker, others can read them.</li>
           <li><strong>Going back is done by hand.</strong> Read <a href="#back">how</a> before you install.</li>
         </ul>
@@ -88,8 +93,15 @@ const FIRST = `> notes --version prints "undefined". Fix it.
       </Step>
 
       <Step id="see" n={3} name="See what it would change" label="The end of it, shortened" output={DRY_RUN}>
-        <p>This shows the whole install and installs nothing. <strong>Overwrite</strong> counts the files of yours it would replace. <strong>settings.json</strong> lists each setting it would change.</p>
+        <p>This shows the whole install and installs nothing.</p>
         <Command text="node gate/install.mjs" />
+        <p>It prints a lot. A warning about security defaults near the top is normal on a first install: you have no configuration yet, so you get the pact’s own. Then find <strong>Harnesses</strong>, the list of agents it found, and look for these below it:</p>
+        <ul class="look">
+          <li><strong>Overwrite</strong>, once for each place it installs to, counts the files it would replace.</li>
+          <li><strong>settings.json</strong> lists each setting it would change.</li>
+          <li><strong>A warning about <code>.claude/CLAUDE.md</code></strong> means you have a rules file of your own. Move it somewhere safe and run this again.</li>
+        </ul>
+        <p>Where it says “the owner”, that is you.</p>
       </Step>
 
       <Step id="apply" n={4} name="Install it" label={SEEN} output={APPLIED}>
@@ -104,6 +116,7 @@ const FIRST = `> notes --version prints "undefined". Fix it.
 
       <Step id="first" n={6} name="Give it one small task" label="An example" output={FIRST}>
         <p>Open a session in a project of yours and describe one small, real bug. Watch for the line marked ⚑ that says which tier it picked, what it says it skipped, and the point where it hands the work to you. If you disagree, say so in plain words.</p>
+        <p>In the example, the tier was the agent’s decision. Accepting the work was yours.</p>
       </Step>
 
       <section class="step one" id="update">
@@ -117,6 +130,7 @@ const FIRST = `> notes --version prints "undefined". Fix it.
         <div>
           <h2>Go back</h2>
           <p>Each install first copies what it will replace into <code>~/.pact/backups/</code>. There is no undo command. You put the files back yourself, following <a href={`${DOCS}install.md#undo-an-apply`}>the steps for undoing an install</a>.</p>
+          <p>If you moved a <code>CLAUDE.md</code> of your own in step 3, put that back too. The backup doesn’t hold it.</p>
         </div>
       </section>
     </main>

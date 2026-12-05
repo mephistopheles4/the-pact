@@ -18,8 +18,11 @@ const arm = ms => {
 };
 function finish() {
   clearTimeout(timer);
+  // Pause and Skip go away now, so the keyboard's place moves to the button that replaces them.
+  const lost = [button.pause, button.skip].includes(document.activeElement);
   stage.classList.remove('wait', 'play', 'paused');
   stage.classList.add('ended');
+  if (lost) button.again.focus({ preventScroll: true });
 }
 function accept(on) {
   stage.classList.toggle('accepted', on);
@@ -46,7 +49,7 @@ button.pause.addEventListener('click', () => {
     left -= performance.now() - from;
   } else arm(left);
 });
-button.skip.addEventListener('click', () => { finish(); button.again.focus(); });
+button.skip.addEventListener('click', finish);
 button.again.addEventListener('click', () => { play(); if (!still.matches) button.pause.focus(); });
 gate.addEventListener('click', () => {
   if (stage.classList.contains('accepted')) return;
@@ -62,10 +65,12 @@ stage.classList.add('ready');
 if (still.matches) finish();
 else {
   stage.classList.add('wait');
+  // On a phone the route is taller than the screen, so it waits until the visitor has scrolled to it.
+  const margin = matchMedia('(max-width: 860px)').matches ? '-55%' : '-18%';
   const first = new IntersectionObserver(([e]) => {
     if (!e.isIntersecting) return;
     first.disconnect();
     play();
-  }, { rootMargin: '0px 0px -18% 0px' });
+  }, { rootMargin: `0px 0px ${margin} 0px` });
   first.observe(stage);
 }
