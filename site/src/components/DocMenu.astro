@@ -1,15 +1,25 @@
 ---
-// The documentation menu's list. It is on the page twice: beside the text, and folded on a phone.
-import { LATER } from '../site.js';
+// The documentation menu's list, from DOC_MENU in site.js. It is on the page twice: beside the text, and folded on a phone.
+// The current page is marked, with its sections under it.
+import { DOC_MENU } from '../site.js';
 
-const { sections } = Astro.props;
+const { sections = [] } = Astro.props;
+const current = href => Astro.url.pathname === href;
 ---
-<p class="mh">Start here</p>
-<ul>
-  <li>
-    <a class="cur" aria-current="page" href="/install/">Install the pact</a>
-    <ol>{sections.map(([id, name]) => <li><a href={`#${id}`}>{name}</a></li>)}</ol>
-  </li>
-</ul>
-<p class="mh">Later pages</p>
-<ul class="lat">{LATER.map(name => <li>{name}</li>)}</ul>
+{DOC_MENU.map(({ heading, pages }) => (
+  <>
+    <p class="mh">{heading}</p>
+    <ul>
+      {pages.map(({ href, name }) =>
+        current(href) ? (
+          <li>
+            <a class="cur" aria-current="page" href={href}>{name}</a>
+            {sections.length > 0 && <ol>{sections.map(([id, title]) => <li><a href={`#${id}`}>{title}</a></li>)}</ol>}
+          </li>
+        ) : (
+          <li><a href={href}>{name}</a></li>
+        ),
+      )}
+    </ul>
+  </>
+))}
