@@ -79,7 +79,7 @@ function world({ login = ME, owner = login, tamper = x => x, answer = x => x, fa
     const method = args[args.indexOf('--method') + 1];
     const path = args[args.indexOf('--method') + 2];
     const key = `${method} ${path}`;
-    if (fail[method]) return { ok: false, stdout: '', stderr: fail[method] };
+    if (fail[method]) return { ok: false, stdout: '', ...(typeof fail[method] === 'string' ? { stderr: fail[method] } : fail[method]) };
     if (key === 'GET user') return { ok: true, stdout: JSON.stringify(user), stderr: '' };
     if (method === 'GET' && /^repos\/[^/]+\/[^/]+$/.test(path)) return { ok: true, stdout: JSON.stringify({ full_name: `${owner}/${path.split('/')[2]}`, owner: { login: owner } }), stderr: '' };
     if (method === 'POST') {
@@ -124,7 +124,8 @@ const out = r => r.lines.join('\n');
 // #294: the NEXT line. Run with a machine user that differs from the login, so a test can tell the two apart.
 const OTHER = { ...MACHINE, user: 'machineuser' };
 const nextLines = r => r.lines.filter(l => l.startsWith('NEXT:'));
-const FAILED_NEXT = (page, login = ME) => `NEXT: the post may have landed. Look at ${page} for a post by ${login} before anything else. If it is there, never post it again: tell the owner its link. If it isn't, tell the owner, and post again only on their word. If you can't tell, tell the owner, and don't post.`;
+const FAILED_NEXT = (page, login = ME) => `NEXT: the post may have landed. Look at ${page} for a post by ${login} before anything else. If it is there, never post it again: tell the owner its link. If it isn't, post it once more, with no word from the owner. If you can't tell, or this was that second try, tell the owner, and don't post.`;
+const REFUSED_NEXT = "NEXT: GitHub refused the post, so nothing was posted. Fix what the lines above name and post again, with no word from the owner. If you can't fix it, tell the owner, and go on.";
 const LANDED_NEXT = {
   link: 'NEXT: the post landed. Never post it again. Tell the owner, with the link below.',
   page: 'NEXT: the post landed. Never post it again. Tell the owner, with the page below, where it sits.',
@@ -416,11 +417,11 @@ test('a login answer that is not a login ends unavailable', t => {
 
 // #246 C10
 test('a failed post call ends failed, exit 3, with only the first line of stderr, escaped', t => {
-  const w = world({ fail: { POST: `HTTP 422: "Validation" Failed${String.fromCharCode(7)}\nsecond line` } });
+  const w = world({ fail: { POST: `HTTP 502: "Bad" Gateway${String.fromCharCode(7)}\nsecond line` } });
   const r = run(t, 'issue-comment', w, { machine: OTHER });
   assertNext(r, FAILED_NEXT(POST_PAGE), 3, 'RESULT: failed');
   // The quotes and the bell come back escaped, as JSON writes them.
-  assert.ok(r.lines.includes('gh said: "HTTP 422: \\"Validation\\" Failed\\' + 'u0007"'), out(r));
+  assert.ok(r.lines.includes('gh said: "HTTP 502: \\"Bad\\" Gateway\\' + 'u0007"'), out(r));
   assert.ok(!out(r).includes('second line'));
 });
 
@@ -468,6 +469,32 @@ for (const [surface, page] of [['issue', `${WEB}/issues`], ['pull-request', `${W
   test(`a failed post on ${surface} sends the session to ${page}`, t => {
     const r = run(t, surface, world({ fail: { POST: 'HTTP 500' } }), { machine: OTHER });
     assertNext(r, FAILED_NEXT(page), 3, 'RESULT: failed');
+  });
+}
+
+// PACT-164: GitHub's 4xx answer, as gh 2.103 prints one, says nothing landed, and the answer's own errors say why
+test('a post GitHub refused says nothing was posted, why, and to post again without the owner', t => {
+  const answer = { message: 'Validation Failed', errors: [{ resource: 'PullRequest', field: 'head', code: 'invalid', value: 'zzposted' }, 'No commits between main and x\nsecond line', { message: 'Third' }], status: '422' };
+  const r = run(t, 'pull-request', world({ fail: { POST: { stdout: JSON.stringify(answer), stderr: 'gh: Validation Failed (HTTP 422)\n' } } }), { machine: OTHER });
+  assertNext(r, REFUSED_NEXT, 3, 'RESULT: failed');
+  assert.deepEqual(r.lines.slice(0, 2), ['gh said: "gh: Validation Failed (HTTP 422)"', 'GitHub said: "PullRequest head invalid; No commits between main and x; Third"']);
+  assert.ok(!out(r).includes('zzposted'), out(r));
+  const leaky = run(t, 'pull-request', world({ fail: { POST: { stdout: JSON.stringify({ errors: `bad ${ENV_SECRET}` }), stderr: 'gh: Validation Failed (HTTP 422)\n' } } }), { env: { MY_API_KEY: ENV_SECRET } });
+  assert.ok(leaky.lines.includes('GitHub said: (withheld: secret/env)'), out(leaky));
+  assert.ok(!out(leaky).includes(ENV_SECRET));
+});
+
+// PACT-164: only gh's own status at the end of its first line counts as a refusal
+for (const [stderr, next] of [
+  ['gh: HTTP 403', REFUSED_NEXT],
+  ['gh: Not Found (HTTP 404)\ngh: This API operation needs the "repo" scope.', REFUSED_NEXT],
+  ['gh: Request Timeout (HTTP 408)', FAILED_NEXT(POST_PAGE)],
+  ['gh: Server Error (HTTP 502)', FAILED_NEXT(POST_PAGE)],
+  ['gh: was (HTTP 422) upstream reset', FAILED_NEXT(POST_PAGE)],
+  ['Post "https://api.github.com/x": connection reset (HTTP 422)', FAILED_NEXT(POST_PAGE)],
+]) {
+  test(`a post that fails with ${JSON.stringify(stderr)} ${next === REFUSED_NEXT ? 'was refused' : 'may have landed'}`, t => {
+    assertNext(run(t, 'issue-comment', world({ fail: { POST: stderr } }), { machine: OTHER }), next, 3, 'RESULT: failed');
   });
 }
 
