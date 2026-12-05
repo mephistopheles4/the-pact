@@ -3,7 +3,12 @@
   "context": "gate/tests/fixtures/linux",
   "commands": {
     "test": ["env", "-u", "NODE_OPTIONS", "node", "gate/tests/run.mjs", "full"],
-    "fast": ["env", "-u", "NODE_OPTIONS", "node", "gate/tests/run.mjs", "fast"]
+    "fast": ["env", "-u", "NODE_OPTIONS", "node", "gate/tests/run.mjs", "fast"],
+    "changed": {
+      "argv": ["env", "-u", "NODE_OPTIONS", "node", "gate/tests/run.mjs", "changed", "--base", "origin/main"],
+      "base": "origin/main",
+      "args": true
+    }
   },
   "memory": "4g",
   "cpus": 4,

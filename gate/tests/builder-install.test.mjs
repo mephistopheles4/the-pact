@@ -27,7 +27,7 @@ const sha256 = b => createHash('sha256').update(b).digest('hex');
 function pageLogic() {
   const script = [...PAGE.matchAll(SCRIPT_RE)][2][2];
   const ctx = vm.createContext({});
-  const got = vm.runInContext(`${script}\n;({ PACT, initialState, problems, buildFiles, blockProblems, atDefaults, resetAll, restoreAll, addAgent, takePreset, presetPicks, presetFromText });`, ctx);
+  const got = vm.runInContext(`${script}\n;({ PACT, initialState, startState, problems, buildFiles, blockProblems, atDefaults, resetAll, restoreAll, addAgent, takePreset, presetPicks, presetFromText });`, ctx);
   const clone = v => (v === null || typeof v !== 'object' ? v : structuredClone(v));
   const out = { PACT: clone(got.PACT) };
   for (const [k, f] of Object.entries(got)) if (typeof f === 'function') out[k] = (...a) => clone(f(...a));
@@ -79,19 +79,20 @@ function installSaved(t, state) {
 
 // #261 C15; #262: the moves part saves as one replace.
 test('a configuration the page saves with a value and an added move installs through the dry run and -Apply', t => {
-  const s = L.initialState();
+  // PACT-169: from where the page opens, the default configuration, which the save takes as its base.
+  const s = L.startState();
   s.usage = 90;
   s.parts.moves.push({ lead: 'Leave it better', text: 'I leave the code a little better than I found it.' });
   const { rules, files } = installSaved(t, s);
   assert.deepEqual(files.map(f => f.path), ['config.json', 'blocks/moves.md']);
   assert.match(rules, /When it is above 90%/);
   assert.match(rules, /^- \*\*Stay the owner\.\*\*\n(?: {2}.*\n)+- \*\*Leave it better\.\*\*\n {2}I leave the code a little better than I found it\.$/m);
-  assert.match(rules, /Values set: usage-pause 90\. Parts edited: moves \(replace\)\./);
+  assert.match(rules, /Values set: usage-pause 90\. Parts edited: moves \(replace\), tiers \(default\), cost-limits \(default\)\./);
 });
 
 // #482 C9: a saved window and a saved Off install as C2 and C3 say.
 test('the auto-compact window the page saves installs: a set value reaches the settings and the hooks, and Off installs no hook', t => {
-  const s = L.initialState();
+  const s = L.startState();
   s.compact = 600000;
   const set = installSaved(t, s);
   assert.deepEqual(set.files.map(f => f.path), ['config.json']);
@@ -99,7 +100,7 @@ test('the auto-compact window the page saves installs: a set value reaches the s
   const live = JSON.parse(readFileSync(join(set.h, '.claude', 'settings.json'), 'utf8'));
   assert.equal(live.autoCompactWindow, 600000);
   assert.deepEqual(live.hooks.Stop[0].hooks[0].args, [join(set.h, '.pact', 'hooks', 'compact-handoff.mjs'), '600000']);
-  const off = L.initialState();
+  const off = L.startState();
   off.compact = 0;
   const gone = installSaved(t, off);
   assert.match(gone.rules, /Values set: auto-compact-window 0\./);
@@ -122,7 +123,7 @@ test('a commands list the page saves installs /pact:make-it-so when ticked and o
 
 // #261 C14; #262
 test('a configuration the page saves with your own move text, a removed move and an agent setting installs through the dry run and -Apply', t => {
-  const s = L.initialState();
+  const s = L.startState();
   s.usage = 60;
   s.agents['integrity-lens'] = { model: 'sonnet', effort: 'low' };
   s.parts.moves[1].text = 'Before the spec, I say which open question I want answered first.';
@@ -130,7 +131,7 @@ test('a configuration the page saves with your own move text, a removed move and
   const { rules, h } = installSaved(t, s);
   assert.match(rules, /^## The moves\n[\s\S]*?\n- \*\*Think before doing\.\*\*\n {2}Before the spec, I say which open question I want answered first\.$/m);
   assert.doesNotMatch(rules, /Sense the work/);
-  assert.match(rules, /Values set: usage-pause 60\. Parts edited: moves \(replace\)\./);
+  assert.match(rules, /Values set: usage-pause 60\. Parts edited: moves \(replace\), tiers \(default\), cost-limits \(default\)\./);
   assert.match(rules, /^Agents set: integrity-lens \(sonnet, low effort\)\.$/m);
   assert.match(readFileSync(join(h, '.claude', 'agents', 'integrity-lens.md'), 'utf8'), /^model: sonnet\neffort: low$/m);
 });

@@ -1,4 +1,4 @@
-// The shared key store (spec 0025 S1, PACT-166): its namespace check, its
+// The shared key store (spec 0026 S1, PACT-166): its namespace check, its
 // per-namespace key folder, and that the module does nothing on import or when
 // run. gh-app's own store cases stay in gh-app*.test.mjs, which pass unchanged
 // but for their imports (C1).

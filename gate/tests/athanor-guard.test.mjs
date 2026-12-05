@@ -3,7 +3,7 @@
 // Antigravity workspace hook command, and install staging exclusions.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
@@ -127,6 +127,20 @@ test('decide refuses guarded host runs for Claude Code Bash and PowerShell witho
     assert.equal(res?.format, 'claude', `${tool}: ${cmd}`);
     assertRefusalReason(res?.reason, `${tool}: ${cmd}`);
   }
+});
+
+// #PACT-171 C1, C3: a host changed run is refused, the refusal names its
+// athanor route, and athanor.json defines that route with a base athanor
+// carries, the same ref the runner diffs against, and arguments on.
+test('a host changed run is refused with the athanor route that runs it', async () => {
+  const res = await guard.decide(claudeCall('node gate/tests/run.mjs changed', 'Bash'), { athanorPresent: async () => true });
+  assert.match(res?.reason ?? '', /`athanor run changed`/);
+  const { changed } = JSON.parse(readFileSync(join(REPO, 'athanor.json'), 'utf8')).commands;
+  assert.match(changed?.base ?? '', /^(?:origin\/|refs\/(?:remotes|tags)\/)\S+$/, 'a remote-tracking branch or a tag');
+  const at = changed.argv.indexOf('gate/tests/run.mjs');
+  assert.ok(at > 0, 'the command runs the gate runner');
+  assert.deepEqual(changed.argv.slice(at + 1), ['changed', '--base', changed.base]);
+  assert.equal(changed.args, true);
 });
 
 // #PACT-146 C1

@@ -28,7 +28,7 @@ export const PACT_COMMANDS = Object.freeze([...DEFAULT_COMMANDS, 'make-it-so']);
 // list so seam A takes its file, but the tools list refuses it, and only the
 // agent-identity switch (a later ticket of #599) installs it.
 export const PACT_TOOLS = Object.freeze(['poster', 'cleaner', 'clef', 'coverage', 'gh-app']);
-// The modules that pact tools load (spec 0025 S2): the install's own copy of PACT_MODULES in gate/shared.mjs. A module
+// The modules that pact tools load (spec 0026 S2): the install's own copy of PACT_MODULES in gate/shared.mjs. A module
 // installs to TOOLS_DEST<name>.mjs whenever a tool named for it installs, and is never a tools-list name.
 export const PACT_MODULES = Object.freeze({ keystore: Object.freeze(['gh-app']) });
 const TOOLS_DEST = '.pact/tools/';
@@ -460,6 +460,9 @@ export function parseRecord(text) {
     if (typeof kind !== 'string' || typeof sha !== 'string') continue;
     if (kind === 'user') config.set('user', sha);
     else if (kind === 'block' && typeof ci(c, 'path') === 'string') config.set(`block ${ci(c, 'path')}`, sha);
+    // A base's files (PACT-169): the default's file and the blocks the configuration took from it.
+    else if (kind === 'default') config.set('default', sha);
+    else if (kind === 'default-block' && typeof ci(c, 'path') === 'string') config.set(`default-block ${ci(c, 'path')}`, sha);
   }
   const digest = ci(doc, 'digest');
   const release = ci(doc, 'release');
@@ -507,14 +510,14 @@ export function parseRecord(text) {
  * harnesses with their paths, config, every file with its harness and hash,
  * every settings entry, and the gate. `files` is path to { harness, sha256 }.
  */
-export function recordText({ commit, release = null, digest, harnesses, userHash, blockHashes, files, links = [], entries, gateNow }) {
+export function recordText({ commit, release = null, digest, harnesses, userHash, blockHashes, baseHash = null, defaultBlockHashes = new Map(), files, links = [], entries, gateNow }) {
   const doc = {
     commit,
     // The source of the last apply: a release tag, or none for a checkout commit.
     ...(release ? { release } : {}),
     digest: digest ?? null,
     harnesses,
-    config: [...(userHash ? [{ kind: 'user', sha256: userHash }] : []), ...[...blockHashes].map(([path, sha256]) => ({ kind: 'block', path, sha256 }))],
+    config: [...(userHash ? [{ kind: 'user', sha256: userHash }] : []), ...[...blockHashes].map(([path, sha256]) => ({ kind: 'block', path, sha256 })), ...(baseHash ? [{ kind: 'default', sha256: baseHash }] : []), ...[...defaultBlockHashes].map(([path, sha256]) => ({ kind: 'default-block', path, sha256 }))],
     files: [...files].map(([path, f]) => ({ harness: f.harness, path, sha256: f.sha256 })),
     ...(links.length ? { links } : {}),
     entries,
@@ -563,7 +566,10 @@ export function checkVerdict(report, what) {
 // ------------------------------------------------------------ the renderer's lines
 
 const RETIRED_BLOCK_RE = /^RETIRED-NAME block (moves|tiers|sensitive|workflow|lenses|qualities|cost-limits) ([a-z-]+)$/;
-const EDIT_RE =/^EDIT (moves|tiers|sensitive|workflow|lenses|qualities|cost-limits) (?:(remove)|(replace|add-after) ([0-9a-f]{64}) ([A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+){0,7}))$/;
+// An edit the configuration takes from its base, the pact's default (PACT-169), ends in the word default.
+const EDIT_RE =/^EDIT (moves|tiers|sensitive|workflow|lenses|qualities|cost-limits) (?:(remove)|(replace|add-after) ([0-9a-f]{64}) ([A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+){0,7}))( default)?$/;
+const BASE_RE = /^BASE default ([0-9a-f]{64})$/;
+const SAME_AS_DEFAULT_RE = /^SAME-AS-DEFAULT (moves|tiers|sensitive|workflow|lenses|qualities|cost-limits)$/;
 const AGENT_RE = /^AGENT ([a-z-]+) (\S+) (\S+) ([0-9a-f]{64}) (plain|security-set) (default|override) (local|egress)$/;
 const VALUE_RE = /^VALUE (usage-pause|usage-pause-session) (0|[1-9][0-9]?|100)$/;
 // #482: a home render may also report the auto-compact window; a project render never does.
@@ -613,7 +619,7 @@ const DECISION_MODEL_RE = /^DECISION-MODEL (clef-flash|clef-full|jev)$/;
 // A skill source's path (#183 T4a), as the renderer checks it: owner/name, a full commit, a relative folder whose last segment is the skill's name.
 const SKILL_LINE_RE = /^SKILL ([A-Za-z0-9][A-Za-z0-9-]*\/(?!\.+ )(?![A-Za-z0-9._-]*\.[Gg][Ii][Tt] )[A-Za-z0-9._-]+) ([0-9a-f]{40}) ([A-Za-z0-9._][A-Za-z0-9._-]*(?:\/[A-Za-z0-9._][A-Za-z0-9._-]*)*)$/;
 const SKILL_PATHS_MAX = 100;
-const WORKFLOW_LINE_RE = /^WORKFLOW ([a-z0-9][a-z0-9-]{0,63}) ([a-z0-9][a-z0-9-]{0,63}\.md) ([0-9a-f]{64}) ([0-9a-f]{64})$/;
+const WORKFLOW_LINE_RE = /^WORKFLOW ([a-z0-9][a-z0-9-]{0,63}) ([a-z0-9][a-z0-9-]{0,63}\.md) ([0-9a-f]{64}) ([0-9a-f]{64})( default)?$/;
 const WINDOWS_RESERVED_RE = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i;
 const WORKFLOWS_MAX = 12;
 // The pact's default configuration (#183 T4a): the stage folder the renderer
@@ -636,6 +642,10 @@ export const DEFAULT_CONFIG_NAME = 'Level 3 · Full';
  * A CONFIG line names a user file, the pact's default (#183 T4a) or none; the
  * digest is taken over "user" or "default" to match. SKILL lines follow the
  * TOOLS line, one per skill path, none with no configuration (#183 T4a).
+ * With a base (PACT-169), one BASE line in a user configuration only; an EDIT,
+ * WORKFLOW or SENSITIVE line the base gave ends in default, and needs the
+ * BASE line; the digest takes the default's lines after the user's. A
+ * SAME-AS-DEFAULT line names a part the user replaces, once.
  * `hash` is sha256 over bytes, as hex.
  */
 export function parseRenderLines(lines, { project, hash }) {
@@ -646,6 +656,10 @@ export function parseRenderLines(lines, { project, hash }) {
   const values = new Map();
   const edits = new Map();
   const blockHashes = new Map();
+  // The blocks a base's sections were read from, in the default folder (PACT-169).
+  const defaultBlockHashes = new Map();
+  let base = null;
+  const sameAsDefault = [];
   const retiredNames = [];
   const retiredSettings = new Map();
   const agentSets = new Map();
@@ -655,6 +669,7 @@ export function parseRenderLines(lines, { project, hash }) {
   let commandsOffKeyPresent = false;
   let tools = null;
   let decisionModel = null;
+  /** @type {boolean | 'default'} The base gave it when 'default' (PACT-169). */
   let sensitive = false;
   let commandsAt = -1;
   let commandsOffAt = -1;
@@ -673,20 +688,30 @@ export function parseRenderLines(lines, { project, hash }) {
     } else if ((m = EDIT_RE.exec(l))) {
       const mark = m[1];
       if (edits.has(mark)) refuse('render-edit-twice', 'the renderer reported one open part edited twice.');
-      if (m[2]) edits.set(mark, { op: 'remove', sha256: null, path: null });
+      const source = m[6] ? 'default' : 'user';
+      const from = source === 'default' ? { source } : {};
+      if (m[2]) edits.set(mark, { op: 'remove', sha256: null, path: null, ...from });
       else {
         const bp = m[5];
+        const hashes = source === 'default' ? defaultBlockHashes : blockHashes;
         if (bp.length > 200 || bp.split('/').some(s => s === '.' || s === '..' || s.endsWith('.'))) refuse('render-block-path', 'the renderer reported a block path the install does not read.');
-        if (blockHashes.has(bp) && blockHashes.get(bp) !== m[4]) refuse('render-block-changed', 'the renderer reported two hashes for one block file: it changed while it was read.');
-        blockHashes.set(bp, m[4]);
-        edits.set(mark, { op: m[3], sha256: m[4], path: bp });
+        if (hashes.has(bp) && hashes.get(bp) !== m[4]) refuse('render-block-changed', 'the renderer reported two hashes for one block file: it changed while it was read.');
+        hashes.set(bp, m[4]);
+        edits.set(mark, { op: m[3], sha256: m[4], path: bp, ...from });
       }
     } else if ((m = RETIRED_BLOCK_RE.exec(l))) {
       const retired = RETIRED_AGENTS.find(a => a === m[2]);
       if (!retired) refuse('render-unknown-line', 'the renderer printed a line the install does not read.');
       if (retiredNames.some(r => r.mark === m[1] && r.agent === retired)) refuse('render-retired-twice', 'the renderer reported one retired name twice.');
       retiredNames.push({ mark: m[1], agent: retired });
-    } else if (l === 'SENSITIVE set' && !sensitive) sensitive = true;
+    } else if ((l === 'SENSITIVE set' || l === 'SENSITIVE set default') && !sensitive) sensitive = l === 'SENSITIVE set' ? true : 'default';
+    else if ((m = BASE_RE.exec(l))) {
+      if (base) refuse('render-base', 'the renderer reported two bases.');
+      base = m[1];
+    } else if ((m = SAME_AS_DEFAULT_RE.exec(l))) {
+      if (sameAsDefault.includes(m[1])) refuse('render-same-as-default', 'the renderer named one part twice as matching the default.');
+      sameAsDefault.push(m[1]);
+    }
     else if (l === 'CONFIG none') configs.push({ kind: 'none' });
     else if ((m = /^CONFIG (user|default) ([0-9a-f]{64})$/.exec(l))) configs.push({ kind: m[1], sha256: m[2] });
     else if ((m = SKILL_LINE_RE.exec(l))) {
@@ -700,9 +725,11 @@ export function parseRenderLines(lines, { project, hash }) {
       if (toolsAt < 0 || skillAt >= 0 || WINDOWS_RESERVED_RE.test(m[1]) || WINDOWS_RESERVED_RE.test(m[2])) refuse('render-unknown-line', 'the renderer printed a line the install does not read.');
       if (workflows.some(w => w.id === m[1])) refuse('render-workflow-twice', 'the renderer reported one workflow playbook twice.');
       if (workflows.length >= WORKFLOWS_MAX) refuse('render-workflow-count', `the renderer reported more than ${WORKFLOWS_MAX} workflow playbooks.`);
-      if (blockHashes.has(m[2]) && blockHashes.get(m[2]) !== m[3]) refuse('render-block-changed', 'the renderer reported two hashes for one block file: it changed while it was read.');
-      blockHashes.set(m[2], m[3]);
-      workflows.push({ id: m[1], file: m[2], blockSha256: m[3], renderedSha256: m[4] });
+      const source = m[5] ? 'default' : 'user';
+      const hashes = source === 'default' ? defaultBlockHashes : blockHashes;
+      if (hashes.has(m[2]) && hashes.get(m[2]) !== m[3]) refuse('render-block-changed', 'the renderer reported two hashes for one block file: it changed while it was read.');
+      hashes.set(m[2], m[3]);
+      workflows.push({ id: m[1], file: m[2], blockSha256: m[3], renderedSha256: m[4], ...(source === 'default' ? { source } : {}) });
     }
     else if ((m = /^DIGEST ([0-9a-f]{12})$/.exec(l))) {
       if (digest) refuse('render-two-digests', 'the renderer reported two configuration digests.');
@@ -769,15 +796,20 @@ export function parseRenderLines(lines, { project, hash }) {
     if (sensitive) refuse('render-none-extras', 'the renderer reported a sensitive key with no configuration.');
     if (workflows.length) refuse('render-none-extras', 'the renderer reported a workflow playbook with no configuration.');
     if (skills.length) refuse('render-none-extras', 'the renderer reported a skill source with no configuration.');
+    if (base || sameAsDefault.length) refuse('render-none-extras', "the renderer reported the pact's default beside no configuration.");
   } else {
+    // A section from the default needs a base, and a base needs a person's file (PACT-169).
+    const fromDefault = [...edits.values()].some(e => e.source === 'default') || workflows.some(w => w.source === 'default') || sensitive === 'default';
+    if ((base && config.kind !== 'user') || (fromDefault && !base)) refuse('render-base', "the renderer reported a section from the pact's default with no base in a person's configuration.");
+    // A copy of the default is named only for the person's own replace edit.
+    for (const mark of sameAsDefault) if (!edits.has(mark) || edits.get(mark).source === 'default' || edits.get(mark).op !== 'replace') refuse('render-same-as-default', "the renderer named a part as matching the default that the person's configuration does not replace.");
     // A retired name is reported only for a part the configuration edits with a block file (#302).
     for (const r of retiredNames) if (!edits.get(r.mark)?.path) refuse('render-retired-no-block', 'the renderer reported a retired name in a part with no edit block.');
-    let text = `${config.kind} ${config.sha256}\n`;
-    for (const e of edits.values()) if (e.path) text += `block ${e.path} ${e.sha256}\n`;
-    for (const w of workflows) text += `workflow ${w.id} ${w.file} ${w.blockSha256}\n`;
+    const part = source => [...[...edits.values()].filter(e => (e.source ?? 'user') === source && e.path).map(e => `block ${e.path} ${e.sha256}\n`), ...workflows.filter(w => (w.source ?? 'user') === source).map(w => `workflow ${w.id} ${w.file} ${w.blockSha256}\n`)].join('');
+    const text = `${config.kind} ${config.sha256}\n${part('user')}${base ? `default ${base}\n${part('default')}` : ''}`;
     if (digest !== hash(Buffer.from(text, 'ascii')).slice(0, 12)) refuse('render-digest', "the renderer's configuration digest is missing or does not match the configuration hashes it reported.");
   }
-  return { renderHash, diffHash, config, digest, values, edits, blockHashes, retiredNames, retiredSettings, agentSets, commands, commandsKeyPresent, commandsOff, commandsOffKeyPresent, tools, decisionModel, sensitive, workflows, skills };
+  return { renderHash, diffHash, config, digest, values, edits, blockHashes, base, defaultBlockHashes, sameAsDefault, retiredNames, retiredSettings, agentSets, commands, commandsKeyPresent, commandsOff, commandsOffKeyPresent, tools, decisionModel, sensitive, workflows, skills };
 }
 
 /**
@@ -2674,6 +2706,11 @@ export function configNow(parsed) {
   if (parsed.config.kind !== 'user') return now;
   now.set('user', parsed.config.sha256);
   for (const [bp, sha] of parsed.blockHashes) now.set(`block ${bp}`, sha);
+  // With a base (PACT-169) the default is part of the person's configuration: a change to it is a change.
+  if (parsed.base) {
+    now.set('default', parsed.base);
+    for (const [bp, sha] of parsed.defaultBlockHashes) now.set(`default-block ${bp}`, sha);
+  }
   return now;
 }
 
@@ -2705,7 +2742,11 @@ export function securityDefaultsLine(parsed, record) {
     return `WARN: SECURITY DEFAULTS: you have no configuration of your own, so the pact's default configuration (${DEFAULT_CONFIG_NAME}) renders; it edits ${parts.join(', ')}, which changes the pact's security defaults; read those parts in the rendered rules file before you install. ${was}.`;
   }
   const since = !record ? 'no install is recorded to compare with' : configStale(configNow(parsed), record.config) ? 'the configuration CHANGED since the last install' : 'the configuration is unchanged since the last install';
-  return `WARN: SECURITY DEFAULTS: the user configuration edits ${parts.join(', ')}, which changes the pact's security defaults; read those parts in the rendered rules file before you install. ${since[0].toUpperCase()}${since.slice(1)}.`;
+  // With a base (PACT-169), each part names where it comes from.
+  const fromDefault = p => (p === 'workflow' ? parsed.workflows.length > 0 && parsed.workflows.every(w => w.source === 'default') && !parsed.edits.has(p) : p === 'sensitive' && !parsed.edits.has(p) ? parsed.sensitive === 'default' : parsed.edits.get(p)?.source === 'default');
+  const named = parsed.base ? parts.map(p => (fromDefault(p) ? `${p} (default)` : p)) : parts;
+  const who = parsed.base ? `the user configuration, with the pact's default (${DEFAULT_CONFIG_NAME}) as its base,` : 'the user configuration';
+  return `WARN: SECURITY DEFAULTS: ${who} edits ${named.join(', ')}, which changes the pact's security defaults; read those parts in the rendered rules file before you install. ${since[0].toUpperCase()}${since.slice(1)}.`;
 }
 
 /**
@@ -2755,17 +2796,24 @@ export function configBlock(parsed, rulesHash, record, ids = []) {
   }
   out.push(`  user file ${CONFIG_REL}: sha256 ${parsed.config.sha256}, ${since('user')}`);
   for (const [bp, sha] of parsed.blockHashes) out.push(`  block file ${BLOCKS_REL}/${bp}: sha256 ${sha}, ${since(`block ${bp}`)}`);
-  const removed = [...last.keys()].filter(k => k.startsWith('block ') && !now.has(k)).length;
+  if (parsed.base) {
+    out.push(`  base: the pact's default, ${DEFAULT_CONFIG_NAME}: sha256 ${parsed.base}, ${since('default')}`);
+    for (const [bp, sha] of parsed.defaultBlockHashes) out.push(`  default block file ${DEFAULT_CONFIG_DIR}/blocks/${bp}: sha256 ${sha}, ${since(`default-block ${bp}`)}`);
+  }
+  const removed = [...last.keys()].filter(k => (k.startsWith('block ') || k.startsWith('default-block ')) && !now.has(k)).length;
   if (removed) out.push(`  ${removed} block file(s) the last install read are no longer used`);
   out.push(`  configuration digest: ${parsed.digest}`);
   out.push(hashLine);
   for (const [k, v] of parsed.values) out.push(k === 'usage-pause' && v === 'off' ? '  WARN: the user configuration turns usage-pause off.' : `  WARN: the user configuration sets ${k} to ${v}.`);
   for (const [k, v] of parsed.retiredSettings) out.push(retiredSettingWarn(k, v, 'the user configuration', false));
   out.push(`  ${CHECKPOINTS_NOTE}`);
-  for (const [k, e] of parsed.edits) out.push(`  WARN: the user configuration edits ${k} (${e.op}).`);
-  if (parsed.sensitive) out.push('  WARN: the user configuration sets the sensitive list and route.');
+  const by = source => (source === 'default' ? "the pact's default configuration, your base," : 'the user configuration');
+  for (const [k, e] of parsed.edits) out.push(`  WARN: ${by(e.source)} edits ${k} (${e.op}).`);
+  if (parsed.sensitive) out.push(`  WARN: ${by(parsed.sensitive === 'default' ? 'default' : 'user')} sets the sensitive list and route.`);
   if (parsed.edits.get('sensitive')?.op === 'replace') out.push("  WARN: the sensitive part is your own copy of its text, so a change to the pact's wording doesn't reach it; build your Scriptorium page again and save from it to keep your list and route as settings instead.");
-  for (const w of parsed.workflows) out.push(`  WARN: the user configuration sets workflow playbook ${w.id}.`);
+  for (const w of parsed.workflows) out.push(`  WARN: ${by(w.source)} sets workflow playbook ${w.id}.`);
+  // A block that copies the default's (PACT-169) keeps the default's later changes out.
+  for (const m of parsed.sameAsDefault) out.push(`  NOTE: ${m}: your block is a copy of the pact's default, so the default's later changes don't reach it; save from your Scriptorium page to follow the default instead.`);
   for (const [name, a] of parsed.agentSets) out.push(`  WARN: the user configuration sets ${name} to \`${a.model}\`, ${a.effort} effort.`);
   for (const r of parsed.retiredNames) out.push(`  WARN: the user configuration's ${r.mark} block names ${r.agent}, an agent the pact retired; take the name out of the block, and where it sat in the spec pair put unstated-lens in its place.`);
   out.push('  Edited text is checked only for its characters and line ends, not for wording, meaning or file imports: read each block before you install.');

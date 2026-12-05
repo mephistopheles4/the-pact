@@ -91,13 +91,22 @@ test('bad case: a stale copy of the default fails the generator\'s --check, and 
   assert.equal(gen(['--check']).status, 0, 'the rebuild removes the stray block');
 });
 
-// #183 T4a C4: the page, set to the preset taken whole, saves what the generator writes, skills included.
-test('the page saves for the default preset exactly the files the generator writes, with and without skills', t => {
+// #183 T4a C4; PACT-169 C7: the page, set to the preset taken whole, is at the default configuration: it saves the default as its base
+// and its skill sources, and nothing else, and the default it compares with is what the generator writes.
+test('the page saves for the default preset the default as its base alone, and compares with the files the generator writes, with and without skills', t => {
   for (const r of [REPO, root(t, withPresetSkills(SKILLS))]) {
     const page = buildPage(r, PAGE);
     const saved = onPage(page, `(() => { const s = initialState(); const p = PACT.presets.find(p => p.id === 'level-3-full'); takePreset(s, p, presetPicks(p)); return buildFiles(s); })()`);
-    const want = defaultFiles(r).map(f => ({ path: f.path, text: f.text }));
-    assert.deepEqual(saved.map(f => ({ path: f.path, text: f.text })), want);
+    const files = defaultFiles(r);
+    const config = JSON.parse(files[0].text);
+    assert.deepEqual(saved.map(f => ({ path: f.path, text: f.text })), [{ path: 'config.json', text: `${JSON.stringify({ schema: 1, base: 'default', ...(config.skills ? { skills: config.skills } : {}) }, null, 2)}
+` }]);
+    const d = onPage(page, 'PACT.defaultConfig');
+    assert.deepEqual(Object.keys(d.blocks), config.edits.map(e => e.mark));
+    for (const e of config.edits) assert.equal(`${d.blocks[e.mark]}
+`, files.find(f => f.path === `blocks/${e.file}`).text);
+    for (const w of config.workflows) assert.equal(d.workflows[w.id], files.find(f => f.path === `blocks/${w.file}`).text);
+    assert.deepEqual(d.sensitive, config.sensitive ?? null);
   }
   assert.deepEqual(JSON.parse(defaultFiles(root(t, withPresetSkills(SKILLS)))[0].text).skills, SKILLS);
 });
