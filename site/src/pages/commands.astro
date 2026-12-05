@@ -15,7 +15,7 @@ const groups = [
     ['/pact:help', 'A short guide to the pact on this machine: its commands, workflows, and where everything lives.', 'No'],
     ['/pact:scriptorium', 'Builds your own Scriptorium page from your skills, commands, agents and configuration.', 'Writes your builder file and the page in ~/.pact'],
     ['/pact:chronicle [scope]', 'Where the work stands: workflow, stage, tier, the checkpoints so far, the key changes and the next step.', 'No'],
-    ['/pact:scry', 'Asks two questions: what happened since we last spoke? What do you need from me?', 'Not asked to'],
+    ['/pact:scry', 'Asks two questions: what happened since we last spoke? What do you need from me?', 'No'],
   ]],
   ['understand', 'Understanding and cleanup', [
     ['/pact:decipher [topic-or-diff]', 'Restates the last explanation, decision or diff in plain words, with the trade-off it carries.', 'No'],
@@ -23,11 +23,11 @@ const groups = [
     ['/pact:banish [file-or-diff]', 'Strips AI slop from your uncommitted diff or the files you name, keeping every security check and the tests green.', 'Yes'],
   ]],
   ['project', 'Project setup and audit', [
-    ['/pact:inscribe', 'Sets a project up: asks about six things, such as what matters most and its threat model, and writes short files from your answers.', 'Yes, each shown to you first'],
+    ['/pact:inscribe', 'Sets a project up: asks about six things, such as what matters most and its threat model, and writes short files from your answers.', 'Yes, each shown to you first, and it notes the project in ~/.pact/projects.txt'],
     ['/pact:winnow [path]', 'A security audit: lists the guards in the project that stop no attacker its threat model names, so you can choose which to cut.', 'No, and posts nothing'],
   ]],
   ['wrap-up', 'Wrap-up', [
-    ['/pact:finis', 'We’re done: checks whether anything is outstanding, such as work not committed or pushed, and says what.', 'No'],
+    ['/pact:finis', 'We’re done: checks whether anything is outstanding, such as work not committed or pushed, and says what. If nothing is, it archives the session.', 'No'],
     ['/pact:make-it-so', 'Off until you turn it on. Accepts every recommendation in the agent’s last message, and carries them out.', 'As the recommendations do'],
   ]],
 ];

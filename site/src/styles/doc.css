@@ -10,6 +10,7 @@
 .mmenu{display:none}
 .doc main{padding-top:32px}
 .doc .vl-lead{margin:16px 0 0}
+.doc .vl-lead+.step{margin-top:28px}
 .doc h2{font-size:24px;line-height:1.2}
 .before{margin:28px 0 40px;padding:22px 24px;border:1.5px solid var(--vl-caution);background:var(--vl-wash-caution)}
 .before ul{margin:12px 0 0;padding:0;list-style:none;display:grid;grid-template-columns:1fr 1fr;gap:14px 36px}
@@ -33,6 +34,8 @@
 .doc thead th{border-bottom:1.5px solid var(--vl-ink);font-weight:700}
 .doc td:first-child{white-space:nowrap}
 .wide{overflow-x:auto}
+.doc th code,.doc td code{overflow-wrap:normal}
+.figcap{margin:12px 0 0;font-size:15px;color:var(--vl-ink-70)}
 .figs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px;margin:24px 0 0}
 .figs svg{width:100%;max-width:170px;height:auto;stroke-linejoin:miter}
 .figs p{margin:8px 0 0;padding-top:8px;border-top:1.5px solid var(--vl-ink);font-weight:600}

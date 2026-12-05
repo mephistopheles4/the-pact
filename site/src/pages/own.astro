@@ -61,7 +61,7 @@ RESULT: pass`;
   <Step id="install" name="Install what you saved" label="The part to read, shortened" output={SAVED}>
     <p>A saved configuration changes nothing by itself. In the pact’s folder, run the dry run and read its <strong>Configuration</strong> block:</p>
     <Command text="node gate/install.mjs" />
-    <p>A <strong>security defaults</strong> warning comes first whenever your configuration changes the tiers, the sensitive-work list, the workflow, the lenses, the qualities or the cost limits. Those decide how much is checked, so read what it names.</p>
+    <p>A <strong>security defaults</strong> warning comes first whenever your configuration, or the default it builds on, changes the tiers, the sensitive-work list, the workflow, the lenses, the qualities or the cost limits. Those decide how much is checked, so read what it names.</p>
     <p>Then apply with the command the dry run printed, as in <a href="/install/#apply">step 4 of the install</a>.</p>
   </Step>
 
@@ -83,12 +83,12 @@ RESULT: pass`;
         <table>
           <thead><tr><th scope="col">It asks</th><th scope="col">Who reads the answer</th></tr></thead>
           <tbody>
-            <tr><th scope="row">What matters most</th><td data-label="Read by">Every session, to settle trade-offs</td></tr>
-            <tr><th scope="row">The threat model</th><td data-label="Read by">The security lenses, <code>/pact:winnow</code>, and any session weighing a security finding</td></tr>
-            <tr><th scope="row">The project’s words</th><td data-label="Read by">Every session, for names</td></tr>
-            <tr><th scope="row">Where work is recorded</th><td data-label="Read by">Every session</td></tr>
-            <tr><th scope="row">How to run the checks</th><td data-label="Read by">Every session</td></tr>
-            <tr><th scope="row">What else is sensitive here</th><td data-label="Read by">The tier proposal, which adds these labels to your own list</td></tr>
+            <tr><th scope="row">What matters most</th><td data-label="Who reads it">Every session, to settle trade-offs</td></tr>
+            <tr><th scope="row">The threat model</th><td data-label="Who reads it">The security lenses, <code>/pact:winnow</code>, and any session weighing a security finding</td></tr>
+            <tr><th scope="row">The project’s words</th><td data-label="Who reads it">Every session, for names</td></tr>
+            <tr><th scope="row">Where work is recorded</th><td data-label="Who reads it">Every session</td></tr>
+            <tr><th scope="row">How to run the checks</th><td data-label="Who reads it">Every session</td></tr>
+            <tr><th scope="row">What else is sensitive here</th><td data-label="Who reads it">The tier proposal, which adds these labels to your own list</td></tr>
           </tbody>
         </table>
       </div>

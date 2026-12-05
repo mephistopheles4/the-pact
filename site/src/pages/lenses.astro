@@ -20,9 +20,10 @@ const pairs = [
 const TABLE = `▸ Stage: Test (Standard) · Lens: behaviour-lens
 ▸ Stage: Test (Standard) · Lens: integrity-lens
 
-| Finding                              | Lens           | Disposition | Rerun |
-| new: export fails on an empty report | behaviour-lens | [[fixed]]       | yes   |
-| new: test passes with the fix undone | integrity-lens | [[fixed]]       | yes   |`;
+[[fixed]] · behaviour-lens · new 🟠 medium:
+  export fails on an empty report
+[[fixed]] · integrity-lens · new 🟡 low:
+  the test passes with the fix undone`;
 ---
 <Doc
   sections={sections}
@@ -49,7 +50,7 @@ const TABLE = `▸ Stage: Test (Standard) · Lens: behaviour-lens
           <thead><tr><th scope="col">Pair</th><th scope="col">Lenses</th><th scope="col">Asks</th><th scope="col">When</th></tr></thead>
           <tbody>
             {pairs.map(([pair, lenses, asks, when]) => (
-              <tr><th scope="row">{pair}</th><td><code>{lenses}</code></td><td>{asks}</td><td data-label="When">{when}</td></tr>
+              <tr><th scope="row">{pair}</th><td>{lenses.split(', ').map((l, i) => <>{i > 0 && <br />}<code>{l}</code></>)}</td><td>{asks}</td><td data-label="When">{when}</td></tr>
             ))}
           </tbody>
         </table>

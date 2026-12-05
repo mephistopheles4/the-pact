@@ -15,15 +15,15 @@ const START = `> The export button on the reports page does nothing in Firefox. 
 
 ▸ Workflow: Software Delivery
 ▸ Stage: Plan
-[[⚑ Checkpoint: picked Quick tier — one bug, one file, one session]]
+[[⚑ Checkpoint: picked Quick tier — one bug, a one-line fix]]
 ▸ Stage: Build (Quick)
 
 I reproduced it first: Firefox blocks the download because the link is never added to the page. ...`;
 const END = `Done. The export works in Firefox and Chrome. A test that failed before the fix now passes.
 
 Picked for you:
-[[⚑ Quick tier — one bug, one file]]
-[[⚑ Lenses skipped — about one line, nothing sensitive]]
+[[⚑ Quick tier — one bug, a one-line fix]]
+[[⚑ Lenses skipped — a one-line change, nothing sensitive]]
 
 The fix is on a branch. Merging it is yours.`;
 ---
@@ -82,7 +82,7 @@ The fix is on a branch. Merging it is yours.`;
       <Command text="/pact:scry" />
       <p>Where the work stands: the workflow, stage and tier, the checkpoints so far, and the next step.</p>
       <Command text="/pact:chronicle" />
-      <p>When you’re done: the agent checks whether anything is outstanding, such as work not committed or pushed, and tells you.</p>
+      <p>When you’re done: the agent checks whether anything is outstanding, such as work not committed or pushed, and tells you. If nothing is, it archives the session.</p>
       <Command text="/pact:finis" />
     </div>
   </section>
