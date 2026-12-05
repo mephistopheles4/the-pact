@@ -136,8 +136,10 @@ in the platform's secret store. `status` names it on its `store:` line.
   narrowed to one repo of your installation, so it sees what the app sees
   there; a write there is refused. That one repo is found once, by a
   short-lived installation-wide `metadata: read` token revoked straight after.
-  It is a public repo of your installation when there is one; otherwise it is
-  a private one, whose name and metadata a session can then read. Its name is
+  It is a public repo of your installation when one is among the first hundred
+  listed at that first use; otherwise it is a private one, whose name and
+  metadata a session can then read, and it stays the anchor if it is made
+  private later. Its name is
   kept with the cached tokens until `forget`. Either way `gh` runs in your folder
   with `GH_REPO` set to that repo, and a `gh` it starts that comes back to
   `gh-app.mjs gh` is refused.

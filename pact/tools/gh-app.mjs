@@ -1548,7 +1548,7 @@ async function ghMode(io, provider, { repoArg, shim }, argv) {
   const args = argv.map(String);
   // The first argument is the subcommand: a leading flag could hide a forbidden one from the check.
   if (args.length === 0 || args[0].startsWith('-') || GH_FORBIDDEN_FIRST.has(args[0].toLowerCase()) || !hostnamesOk(args)) refuse('gh');
-  // gh api takes a full URL as its endpoint and sends the token to that host: any api argument that holds a scheme is refused, flag values included.
+  // gh api takes a full URL as its endpoint and sends the token to that host: any api argument that holds a scheme is refused, flag values included. This catches accidents only: gh also takes a host from a HOST/OWNER/REPO argument or an alias, and the narrowed token is the bound.
   if (args[0].toLowerCase() === 'api' && args.slice(1).some(a => a.includes('://'))) refuse('gh');
   const inArgs = argRepo(args);
   const envText = envGet(io.env, 'GH_REPO');
