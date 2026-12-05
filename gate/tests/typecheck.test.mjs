@@ -4,7 +4,7 @@
 // is recorded on the issue. The lock file's test at the end backs the threat
 // model's line on the type checker's packages.
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -103,6 +103,9 @@ test("typecheck: the lock file takes each package from npm's registry, by hash",
   const lock = lockFile();
   assert.ok(lock.packages['node_modules/typescript'] && lock.packages['node_modules/@types/node'], 'the listing holds both pins');
   assert.deepEqual(lockProblems(lock), []);
+  // npm would take an npm-shrinkwrap.json over this lock file, and another registry from an .npmrc.
+  const tracked = execFileSync('git', ['ls-files', '-z', 'typecheck'], { cwd: REPO, encoding: 'utf8' }).split('\0').filter(Boolean);
+  assert.deepEqual(tracked, ['baseline.json', 'check.mjs', 'package-lock.json', 'package.json'].map(f => `typecheck/${f}`));
 });
 
 for (const [label, plant] of [
