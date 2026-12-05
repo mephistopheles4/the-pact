@@ -52,6 +52,10 @@ this repo; [`docs/reference.md`](docs/reference.md) says what is here.
   run on the host meanwhile. It passes when athanor exits 0 and the runner's
   result line, the last but one, ends in `pass`. It is never Test evidence.
   [Athanor](docs/agents/gate-tests.md#athanor).
+- **The type check** runs last in CI's `gate` job. After changing a script
+  outside `gate/tests/`, run `node typecheck/check.mjs` on the host;
+  never raise a count to pass it. Install and baseline:
+  [The type check](docs/agents/gate-tests.md#the-type-check).
 - Tier picks, and writing a gate test: [gate tests](docs/agents/gate-tests.md).
 
 ## In the same change
@@ -91,6 +95,7 @@ this repo; [`docs/reference.md`](docs/reference.md) says what is here.
   `.agents/`, `.claude/settings.json`, `.claude/hooks/`,
   `docs/agents/issue-tracker.md` (whose text counts),
   `docs/agents/agent-apps.md`, `gate/tests/workflow.test.mjs`, `.github/`,
+  `typecheck/`, `tsconfig.json`,
   `docs/spec/`.
 - Probes: [evals](evals/README.md#probes). The full text:
   1. **The offers paragraph** in the pact's Lenses section, all of it: a lens
