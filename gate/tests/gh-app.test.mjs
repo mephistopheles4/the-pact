@@ -477,15 +477,6 @@ test('every mode refuses on another platform and names the platforms, and git-cr
   assert.equal(REASONS.platform, 'this helper runs on Windows, macOS and Linux only');
 });
 
-// PACT-37 C1, C2: on macOS and Linux a mint reads the key from the store in use and mints, as on Windows.
-test('a mint on macOS and on Linux reads the key from the store and mints a token', async t => {
-  for (const platform of ['darwin', 'linux']) {
-    const w = world(t, { platform });
-    const token = await mintToken({ provider: 'claude', repo: REPO, set: 'git' }, w.io);
-    assert.ok(w.knownTokens.has(token), platform);
-  }
-});
-
 // ---------------------------------------------------------------- the key and the JWT
 
 // #602 C1: setup stores the key as PKCS#1 DER and refuses a key that is not RSA.

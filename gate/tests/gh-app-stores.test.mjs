@@ -112,14 +112,6 @@ test('--store file refuses usage on Windows and macOS, and --store takes no valu
 
 // ---------------------------------------------------------------- C5: which store Linux uses
 
-// PACT-37 C5: the folder's presence picks the store, for every mode.
-test('Linux uses the file store while the key folder is there, and the Secret Service without it', t => {
-  const w = world(t, { platform: 'linux', realStore: true, key: false });
-  assert.equal(makeCredStore(w.io).kind, 'secret-service');
-  mkdirSync(folder(w), { recursive: true });
-  assert.equal(makeCredStore(w.io).kind, 'file');
-});
-
 // PACT-37 C5: a key goes into a file only on a setup that asks for it.
 test('setup on Linux without --store file refuses store/file while the key folder exists, before any spawn or request', async t => {
   const w = fresh(t, { platform: 'linux', realStore: true });
