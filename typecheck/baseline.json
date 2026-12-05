@@ -70,14 +70,12 @@
     "TS2741": 1
   },
   "pact/guard/antigravity.mjs": {
-    "TS2339": 3,
     "TS2353": 1
   },
   "pact/guard/claude.mjs": {
     "TS2353": 1
   },
   "pact/guard/codex.mjs": {
-    "TS2339": 1,
     "TS2353": 1
   },
   "pact/guard/guard.mjs": {

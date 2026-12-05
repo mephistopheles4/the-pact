@@ -468,6 +468,24 @@ test('C8, C9, C12: three-harness identity apply installs all launchers and rules
   assert.match(install(repo, h).stdout, /^Nothing to do\.\r?$/m);
 });
 
+// PACT-179 C1: signet's rules reach Claude Code's guard hook, so signet alone installs it.
+test('PACT-179 C1: with signet on and agent-identity off, Claude Code gets the guard hook, its files and signet\'s rows; signet off takes them out', t => {
+  const repo = sharedRepo();
+  const h = home(t);
+  const settings = { 'agent-identity': false, 'auto-compact-window': 0 };
+  config(h, { tools: ['signet'], commands: [], settings });
+  passed(applyBound(repo, h));
+  assert.deepEqual((json(h, CLAUDE_SETTINGS).hooks?.PreToolUse ?? []).map(g => g.matcher), ['Bash|PowerShell|Agent']);
+  assert.deepEqual(guardFiles(h), [...(WIN ? ['claude.cmd'] : []), 'antigravity.mjs', 'claude.mjs', 'codex.mjs', 'guard.mjs', 'rules.json'].sort());
+  const table = json(h, '.pact/guard/rules.json');
+  assert.ok(table.rules.some(r => r.id === 'pass-cli'), JSON.stringify(table));
+  assert.equal(table.identity, undefined, 'no identity rules with agent-identity off');
+  config(h, { tools: [], commands: [], settings });
+  passed(applyBound(repo, h));
+  assert.deepEqual(json(h, CLAUDE_SETTINGS).hooks?.PreToolUse ?? [], []);
+  assert.deepEqual(guardFiles(h), []);
+});
+
 // #PACT-122 #PACT-119 C8: Claude PreToolUse lifecycle stays independent of auto-compact-window, preserves user hooks, detects drift, writes before delete, and handles malformed live settings.
 test('C8: Claude PreToolUse stays independent of auto-compact-window, refuses matcher drift, merges before delete, and keeps bad settings untouched', async t => {
   const repo = makeRepo(t);

@@ -265,7 +265,8 @@ async function main() {
   const switches = project ? [] : [...['cleaner', 'signet'].filter(s => toolsOn.includes(s)), ...(identitySwitch ? ['agent-identity'] : [])];
   const rules = core.guardRules(switches);
   const wired = switches.length ? taken.filter(h => core.builtParts(h).guard) : [];
-  const claudeGuardOn = Boolean(claude && identitySwitch);
+  // Claude Code's hook installs with signet or agent-identity on; the cleaner alone keeps its permission rules.
+  const claudeGuardOn = Boolean(claude && (identitySwitch || switches.includes('signet')));
   const guardOn = wired.length > 0 || claudeGuardOn;
   if (guardOn) core.checkGuardHome({ platform: process.platform, windowsHome: io.present(join(home, 'AppData')) });
   const { lines: seamLines } = runCheck(seamA, [stage, '--commands', on.length ? on.join(',') : 'none', '--tools', toolsOn.length ? toolsOn.join(',') : 'none', '--compact', window > 0 ? 'on' : 'off', '--harness', core.harnessArg(taken, { guard: wired.length > 0, claudeGuard: claudeGuardOn })], 'seam-a', 'the check');
