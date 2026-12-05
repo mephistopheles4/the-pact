@@ -53,5 +53,5 @@ Cloudflare's docs don't settle these, so check them at the first deploy:
 - that Workers Builds signs `cf` in, as it does Wrangler
 - that the build sees the whole repository, with `site` as its root directory
 - that watch paths count from the repository's root
-- that a domain added on the dashboard stays after the next deploy, since the settings file names none
+- that `pact.aymandiab.com`, named under `domains` in `cloudflare.config.ts`, is created by the first deploy that carries it and stays after later ones
 - that a missing file under `/_astro/` isn’t cached for a year, as the local runtime answers it
