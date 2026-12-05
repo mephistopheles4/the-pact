@@ -410,6 +410,10 @@ trade-off.
   and I can override any cost.
 - **The security bar.** A security fix is due unless its cost is grossly out
   of proportion to the risk it closes, and I see both.
+- **A guard names its attacker.** Add a guard only against an attacker the
+  project's threat model places in scope, and say which. With no threat model,
+  add one only for work on the sensitive-work list. Any other is left out and
+  noted, unless I ask for it.
 - **An empty limit** is my judgment: a finding that spends that cost comes to
   me as a trade-off.`;
 

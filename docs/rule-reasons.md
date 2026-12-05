@@ -53,6 +53,7 @@ This file is never installed.
 | Cost limits | What review may spend, and what happens at each limit. The harness meters usage, not review; keeping stage reopens on a high security finding as an owner offer avoids an unbounded session loop that neither the harness nor the gate caps. |
 | One rule | No finding is dropped silently at a limit. Nothing else routes findings. |
 | The security bar | When a security fix is due. No tool weighs a fix's cost against its risk. |
+| A guard names its attacker | Which new guards get built. The threat model says who is in scope, but nothing ties a new guard to it, and sessions add guards that stop nobody. It sits outside the Cost limits table because a saved copy of the table would freeze it. |
 | An empty limit | Who decides an unset limit. Nothing else would. |
 | Guards | The calls the owner keeps, as logged picks, beyond the harness's confirm-first. |
 | Work that won't converge | Two rounds without converging, or off the plan, get the options named and a pick. No tool counts rounds. |
