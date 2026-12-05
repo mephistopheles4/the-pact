@@ -56,7 +56,7 @@ export const REASONS = Object.freeze({
   'pass-cli/missing': 'pass-cli is not where setup found it, or setup has not run: run setup again',
   'pass-cli/name': 'that program is not pass-cli (on Windows, pass-cli.exe)',
   'pass-cli/here': 'the pass-cli found is inside the working folder: run setup from another folder, or give --pass-cli with the full path of the one you installed',
-  'pass-cli/changed': 'pass-cli changed since setup: run setup again',
+  'pass-cli/changed': 'pass-cli changed since setup: if you upgraded it, run setup again; if you did not, reinstall it from Proton first',
   login: "the agent identity can't log in; its token may have expired: renew it in Proton Pass and run setup again",
   reason: 'a reason is required: one line, 1 to 300 printable characters, with no pass:// in it',
   secret: 'each --secret is NAME=pass://<vault>/<item>/<field>, with a name in capitals and digits not starting PROTON_PASS_, NODE_, LD_, DYLD_ or OPENSSL_, each name once',
@@ -70,7 +70,7 @@ export const REASONS = Object.freeze({
   'store/none': 'no secret store answers here: start a Secret Service (such as gnome-keyring), or run setup with --store file to keep the token in a file only you can read',
   'store/file': 'a key folder is in use at ~/.local/share/the-pact-signet: run setup with --store file to keep the token there, or forget every provider to move it',
   forget: 'forget did not finish: the lines above say which step failed',
-  refused: 'refused',
+  refused: 'refused: that is not a call signet makes; run node signet.mjs help',
 });
 
 const refuse = id => {
@@ -724,7 +724,7 @@ Rules for an agent:
 - Give a reason on every use, in your own words: "<issue or session>: <what for>". It leaves the machine, so put no secret, reference or outside text in it.
 - Name secrets by reference only. signet takes no value, and prints none.
 - Use a secret only for the task the owner asked for, in a command run on this machine.
-- Let the program read the secret from its environment, and never pass it on: not on its own command line, not over a network.
+- Let the program read the secret from its environment and use it itself. Never copy the value into another command's arguments, a file, or a request you write.
 - Never put a value in chat, a file in a repo, an issue, a pull request, a URL or a web form.
 - pass-cli masks values in the command's output, but not one encoded, sliced, written to a file, or short.
 - To run a shell line, name the shell: pwsh -NoProfile -Command ..., sh -c ....

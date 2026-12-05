@@ -293,7 +293,8 @@ const codeSpans = text => [...text.matchAll(/`([^`\n]+)`/g)].map(m => m[1]);
 function templateLines(renderSrc, re, name, number = 'N') {
   const body = re.exec(renderSrc)?.[1];
   if (!body) fail(`gate/render-core.mjs no longer declares ${name} in the expected form`);
-  return [...body.matchAll(/'([^']*)'|`([^`]*)`/g)].map(m => (m[1] ?? m[2]).replaceAll('${n}', number));
+  // A string may hold an escaped quote (signet\'s), which stays in its string and reads as the quote.
+  return [...body.matchAll(/'((?:[^'\\]|\\.)*)'|`((?:[^`\\]|\\.)*)`/g)].map(m => (m[1] ?? m[2]).replace(/\\(.)/g, '$1').replaceAll('${n}', number));
 }
 
 /**

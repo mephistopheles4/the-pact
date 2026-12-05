@@ -158,8 +158,9 @@ module, unchanged. The spec counts once it is on `main`.
    the token, signet checks that `pass-cli.json`'s path equals the stored one,
    that its base name is the one S4.2 allows, and that the file's
    SHA-256 equals the stored one; any difference refuses `pass-cli/changed`
-   ("pass-cli changed since setup: run setup again"). A `pass-cli` upgrade
-   needs setup again.
+   ("pass-cli changed since setup: if you upgraded it, run setup again; if you did not, reinstall it from Proton first"). A `pass-cli` upgrade
+   needs setup again; a `pass-cli` that changed with no upgrade may have
+   been swapped, so it is reinstalled before setup pins it again.
 6. **Each `pass-cli` call's environment** is built by signet:
    - **Every call** sets `PASS_LOG_LEVEL=error`, `PROTON_PASS_KEY_PROVIDER=keyring`
      and `PROTON_PASS_SESSION_DIR` to the provider's session folder, and
@@ -312,7 +313,8 @@ module, unchanged. The spec counts once it is on `main`.
    and `docs/signet.md`, not fixed here: a value encoded, sliced or written to
    a file; a value put on the command's own arguments or sent over a network;
    short values. The help says to let the program read the secret from its
-   environment and never pass it on.
+   environment and use it itself, and never to copy the value into another
+   command's arguments, a file, or a request the session writes.
 7. **Exit status** is the command's. signet's own refusals exit `125` (S3.8).
 
 ## S6 list, status, forget and help
@@ -365,7 +367,8 @@ module, unchanged. The spec counts once it is on `main`.
 1. **A rules part for signet:** an empty marked part in `pact/rules.md`, and
    a `TOOL_PARTS` row in `gate/render-core.mjs` with its mark and this
    template (signet is not added to `TOOLS_WITHOUT_PART`; with no row the
-   render fails). That row is the only change to `render-core.mjs`. One
+   render fails). That row and its mark in `OPEN_MARKS` are the only change to
+   `render-core.mjs`. One
    bullet:
 
    > **Secrets through signet.** When a task needs a secret I keep in my
@@ -413,7 +416,8 @@ module, unchanged. The spec counts once it is on `main`.
    so turning one switch off removes only its rules. The cleaner's record keys
    stay `cleanerDeny` and `cleanerAsk`, read and written as now, so an install
    made before this change re-applies with no duplicate and no orphaned rule;
-   signet's are `signetDeny` (and `signetAsk` should it ever have one).
+   signet's are `signetDeny` (and `signetAsk` should it ever have one), and
+   agent-identity's key store rule is `identityDeny`.
 
    The attacker each names: a steered session (`Text steers a session`), and a
    session's mistake. They are a speed bump: a quoted program name, a nested
@@ -443,7 +447,7 @@ module, unchanged. The spec counts once it is on `main`.
      which `list` prints.
 5. **Install and reference:** `signet` joins `PACT_TOOLS` (both copies), with a
    `TOOL_WARNS` line: " and runs Proton Pass's CLI as each provider's agent
-   identity, with its access token in the platform's secret store; it fetches
+   identity, with its access token in the platform's secret store, or a file you chose on Linux; it fetches
    secrets from Proton Pass into one command at a time and sends each use's
    reason, and which items it used, there. Its deny rules on direct pass-cli use are a speed bump, not a
    gate." `docs/install.md`'s Tools block, `docs/reference.md`'s tool rows and

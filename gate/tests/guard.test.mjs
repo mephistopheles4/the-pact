@@ -72,6 +72,7 @@ const ONE = {
   'pass-cli-exe': 'pass-cli.exe item list',
   'signet-token': 'printenv PROTON_PASS_PERSONAL_ACCESS_TOKEN',
   'signet-folder': 'ls ~/.local/share/the-pact-signet',
+  'signet-store': 'security find-generic-password -a the-pact -s the-pact/signet/claude/token -w',
   'signet-setup': 'node ~/.pact/tools/signet.mjs setup',
   'signet-keystore': 'node ~/.pact/tools/keystore.mjs',
   'identity-keystore': 'node ~/.pact/tools/keystore.mjs',
@@ -158,7 +159,7 @@ test('every guard rule hangs on the cleaner, signet or agent identity, and none 
 const permits = (rule, command) => new RegExp(`^${/^(?:Bash|PowerShell)\((.*)\)$/s.exec(rule)[1].split('*').map(p => p.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`, 's').test(command);
 
 // Spec 0025 S10.5: the bad case for signet's rule family.
-test('bad case: with signet on, a direct pass-cli call is denied by Claude Code\'s rules and by rules.json; off, no signet rule renders; a reason holding setup passes', t => {
+test('bad case: with signet on, a direct pass-cli call is denied by Claude Code\'s rules and by rules.json; off, no signet rule renders; a reason holding setup, and this repo\'s own key store, pass', t => {
   const view = 'pass-cli item view --vault-name V --item-title T';
   const reason = 'node ~/.pact/tools/signet.mjs run --reason "PACT-9: setup db" -- x';
   const setup = 'node ~/.pact/tools/signet.mjs setup';
@@ -168,6 +169,8 @@ test('bad case: with signet on, a direct pass-cli call is denied by Claude Code\
   assert.deepEqual(denies(view), { claude: true, guard: true });
   assert.deepEqual(denies(setup), { claude: true, guard: true });
   assert.deepEqual(denies(reason), { claude: false, guard: false });
+  // The installed key store is under .pact; this repo's own copy is not.
+  assert.deepEqual(denies('node pact/tools/keystore.mjs'), { claude: false, guard: false });
   // Off: the guard's table and Claude Code's plan hold none of signet's rules.
   const others = ['cleaner', 'agent-identity'];
   assert.ok(!core.guardRules(others).some(r => r.switch === 'signet'));

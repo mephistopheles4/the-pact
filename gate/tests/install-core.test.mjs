@@ -1205,7 +1205,7 @@ test('the tools block lists every pact tool, on or off, says which this commit l
   // PACT-81 C1: the line after it names the setup command and the doc.
   assert.deepEqual(clefOn.at(-1), '  clef next step: run `node ~/.pact/tools/clef.mjs setup`, then the same with `--yes`; docs/clef.md says what it does.');
   // Spec 0025 S8.5: signet's WARN line, word for word.
-  assert.deepEqual(core.toolsBlock(['signet'], ['pact/tools/signet.mjs']).at(-1), "  WARN: the user configuration turns on the pact tool signet; it installs to .pact/tools/signet.mjs and runs Proton Pass's CLI as each provider's agent identity, with its access token in the platform's secret store; it fetches secrets from Proton Pass into one command at a time and sends each use's reason, and which items it used, there. Its deny rules on direct pass-cli use are a speed bump, not a gate.");
+  assert.deepEqual(core.toolsBlock(['signet'], ['pact/tools/signet.mjs']).at(-1), "  WARN: the user configuration turns on the pact tool signet; it installs to .pact/tools/signet.mjs and runs Proton Pass's CLI as each provider's agent identity, with its access token in the platform's secret store, or a file you chose on Linux; it fetches secrets from Proton Pass into one command at a time and sends each use's reason, and which items it used, there. Its deny rules on direct pass-cli use are a speed bump, not a gate.");
   // With clef off, no next-step line.
   assert.ok(!core.toolsBlock([], ['pact/tools/clef.mjs']).some(l => l.includes('next step')));
 });

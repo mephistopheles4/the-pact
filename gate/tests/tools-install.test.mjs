@@ -627,6 +627,8 @@ test('agent-identity on with a settings.json that is not strict JSON: the dry ru
   const dry = install(repo, h);
   passed(dry);
   assert.match(dry.stdout, /^WARN: settings\.json is left untouched, so the agent-identity switch's two env keys are not set/m, dry.out);
+  // Spec 0025 S8.3: its key store deny rule is missing too, and the dry run says so.
+  assert.match(dry.stdout, /^WARN: settings\.json is left untouched, so the deny rules of agent-identity are not added;/m, dry.out);
   refused(install(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(dry)] }), /settings\.json is not a strict JSON object/);
   assert.equal(readFileSync(join(h, '.claude', 'settings.json'), 'utf8'), bad, 'settings.json is untouched');
   assert.ok(!existsSync(join(h, '.pact', 'install.json')), 'no record is written');

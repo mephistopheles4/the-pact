@@ -7,9 +7,9 @@ import { spawn, spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { join } from 'node:path';
+import { join, parse } from 'node:path';
 import { test } from 'node:test';
-import { FORBIDDEN_ARGS, PIN_TARGET, dataDir, logFile, main, pinFile, readHidden, sessionDir, tokenTarget } from '../../pact/tools/signet.mjs';
+import { FORBIDDEN_ARGS, PIN_TARGET, dataDir, insideHere, logFile, main, pinFile, readHidden, sessionDir, tokenTarget } from '../../pact/tools/signet.mjs';
 import { REPO } from './text.mjs';
 import { tempDir } from './tree.mjs';
 
@@ -269,6 +269,15 @@ test('a missing pin refuses pass-cli/missing, and setup refuses a program not na
   assert.equal(await main(['setup', '--provider', 'claude'], wh.io), 0, refusal(wh));
   assert.equal(JSON.parse(readFileSync(pinFile(wh.io), 'utf8')).path, join(local, NAME));
 
+  // A drive's root as the working folder holds nothing; macOS ignores case, Linux doesn't.
+  assert.equal(insideHere({ platform: process.platform, cwd: parse(wh.bin).root, home: wh.home, fs }, wh.bin), false);
+  const upperBin = join(wh.cwd.toUpperCase(), 'bin');
+  assert.equal(insideHere({ platform: 'darwin', cwd: wh.cwd, home: wh.home, fs }, join(wh.cwd, 'bin')), true);
+  if (process.platform === 'linux') {
+    assert.equal(insideHere({ platform: 'darwin', cwd: wh.cwd, home: wh.home, fs }, upperBin), true);
+    assert.equal(insideHere({ platform: 'linux', cwd: wh.cwd, home: wh.home, fs }, upperBin), false);
+  }
+
   if (process.platform !== 'win32') return;
   // On Windows the pin is pass-cli.exe only: a spawn of an extensionless path runs another file than the one hashed.
   const w3 = world(t);
@@ -289,6 +298,18 @@ test('a missing pin refuses pass-cli/missing, and setup refuses a program not na
   assert.equal(await main(runArgs(), w3.io), 125);
   assert.match(refusal(w3), /^signet: pass-cli changed/);
   assert.ok(!w3.spawns.some(sp => sp.args[0] === 'login'));
+
+  // PATHEXT in upper case still pins the file as it is named on disk.
+  const w4 = world(t);
+  w4.io.env = { ...w4.io.env, PATHEXT: '.EXE;.CMD' };
+  assert.equal(await main(['setup', '--provider', 'claude'], w4.io), 0, refusal(w4));
+  assert.equal(JSON.parse(readFileSync(pinFile(w4.io), 'utf8')).path, w4.passCli);
+  // A PATH entry with no drive is no full path: it supplies no pin.
+  const w5 = world(t);
+  w5.io.env = { ...w5.io.env, PATH: w5.bin.slice(2) };
+  assert.equal(await main(['setup', '--provider', 'claude'], w5.io), 1);
+  assert.equal(existsSync(pinFile(w5.io)), false);
+  assert.equal(w5.spawns.length, 0);
 });
 
 // C4: the token is read in raw mode, and nothing typed is written back.
@@ -357,6 +378,19 @@ test('setup refuses cloud before any store call or spawn, refuses with no termin
   // The pin, shared by every provider, is put back as it was: here, none.
   assert.equal(existsSync(pinFile(w5.io)), false);
   assert.equal(w5.store.has(PIN_TARGET), false);
+  // With another provider's pin there first, and pass-cli changed since, the failed setup puts that pin back byte for byte.
+  const w6 = world(t);
+  await setUp(w6, 'codex');
+  const pinText = readFileSync(pinFile(w6.io), 'utf8');
+  const pinRecord = Buffer.from(w6.store.get(PIN_TARGET));
+  writeFileSync(w6.passCli, 'pass-cli v2');
+  w6.credStore.write = (tg, b) => {
+    if (tg === tokenTarget('claude')) throw new Error('store down');
+    w6.store.set(tg, Buffer.from(b));
+  };
+  assert.equal(await main(['setup', '--provider', 'claude'], w6.io), 1);
+  assert.equal(readFileSync(pinFile(w6.io), 'utf8'), pinText);
+  assert.deepEqual(w6.store.get(PIN_TARGET), pinRecord);
 });
 
 // C5: a keyring that doesn't answer fails the login, with no fallback to fs.
@@ -387,6 +421,7 @@ test('a bad reason, secret or command refuses before any spawn, and the env file
   for (const s of [[], ['a=pass://V/I/F'], ['PROTON_PASS_X=pass://V/I/F'], ['NODE_OPTIONS=pass://V/I/F'], ['LD_PRELOAD=pass://V/I/F'], ['DYLD_INSERT_LIBRARIES=pass://V/I/F'], ['OPENSSL_CONF=pass://V/I/F'], ['A=pass://V/I/F', 'A=pass://V/I/G'], ['A=pass://V/I'], ['A=pass://V//F'], ['A=http://V/I/F'], ...['"', "'", '$', '`', '=', '#', String.fromCharCode(92), String.fromCharCode(7)].map(c => [`A=pass://V/I${c}x/F`]), ['A=pass://V/-I/F']]) {
     await run(withSecret(s), 'each --secret');
   }
+  assert.equal(refusal(w), 'signet: each --secret is NAME=pass://<vault>/<item>/<field>, with a name in capitals and digits not starting PROTON_PASS_, NODE_, LD_, DYLD_ or OPENSSL_, each name once');
   const withCommand = c => ['run', '--provider', 'claude', '--reason', REASON, '--secret', `A=${REF}`, '--', ...c];
   writeFileSync(join(w.cwd, 'local-only'), 'x');
   await run(withCommand(['local-only']), 'the command was not found');
@@ -448,6 +483,28 @@ test('a held login lock makes a second signet wait and find the session open; a 
   assert.equal(await main(runArgs(), w2.io), 0, refusal(w2));
   assert.deepEqual(w2.spawns.map(s => s.args[0]), ['info', 'login', 'info']);
   assert.equal(existsSync(lock2), false);
+
+  // A lock seen stale but fresh once renamed is another signet's, made after this one looked: it goes back, and this one waits.
+  const w3 = world(t);
+  await setUp(w3);
+  w3.state.open = false;
+  const lock3 = join(dataDir(w3.io), 'claude', 'login.lock');
+  writeFileSync(lock3, '');
+  utimesSync(lock3, old, old);
+  w3.io.fs = { ...fs, renameSync: (from, to) => {
+    fs.renameSync(from, to);
+    const now = Date.now() / 1000;
+    if (from === lock3) fs.utimesSync(to, now, now);
+  } };
+  let held = false;
+  w3.state.onSleep = () => {
+    held = existsSync(lock3);
+    w3.state.open = true;
+    rmSync(lock3, { force: true });
+  };
+  assert.equal(await main(runArgs(), w3.io), 0, refusal(w3));
+  assert.ok(held, 'the fresh lock was back while this signet waited');
+  assert.ok(!w3.spawns.some(s => s.args[0] === 'login'), 'the waiting signet runs no login');
 });
 
 // C8: list prints names only, each made plain; output it can't parse is withheld.
