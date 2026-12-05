@@ -1,8 +1,11 @@
 // Claude Code's wrapper for the pact's shared guard (spec 0010 S4). The
 // PreToolUse hook runs it, the call as JSON on standard input, before Bash,
 // PowerShell or Agent calls. Of the Agent calls it refuses only a lens's that
-// names a model, which would override the lens file's own. An answer is a PreToolUse hookSpecificOutput JSON deny on
-// standard output with exit 0; a call no rule matches gets no answer at all.
+// names a model, which would override the lens file's own. Bash and PowerShell
+// calls meet the rule table (signet's rows, and the cleaner's where it is on) and
+// the identity rules. An answer is a PreToolUse hookSpecificOutput JSON deny, or an
+// ask for a table ask row, on standard output with exit 0; a call no rule matches
+// gets no answer at all.
 //
 // It fails closed: whatever goes wrong once it runs, the answer is `deny` with
 // fixed text, and every path exits 0. Nothing from the call or from an error is
@@ -15,18 +18,22 @@ const INPUT_MAX = 8 * 1024 * 1024;
 const LENS_MODEL = 'A lens runs on the model its own file sets. Make the same Agent call again without `model`.';
 const TABLE = new URL('./rules.json', import.meta.url);
 
+const ID_RE = /^[a-z0-9-]{1,64}$/;
+
 let answered = false;
-function deny(reason) {
+/** @param {'deny' | 'ask'} decision @param {string} reason */
+function answer(decision, reason) {
   if (answered) return;
   answered = true;
   writeSync(1, `${JSON.stringify({
     hookSpecificOutput: {
       hookEventName: 'PreToolUse',
-      permissionDecision: 'deny',
+      permissionDecision: decision,
       permissionDecisionReason: reason,
     },
   })}\n`);
 }
+const deny = (/** @type {string} */ reason) => answer('deny', reason);
 const failed = code => deny(`The pact's guard failed (${FAILURES.includes(code) ? code : 'internal'}); run the pact's dry run.`);
 
 for (const event of ['uncaughtException', 'unhandledRejection']) {
@@ -75,7 +82,12 @@ try {
         tableFile: TABLE,
         shell: input.tool_name === 'PowerShell' ? 'powershell' : 'bash',
       });
+      // An identity deny brings its own reason. A table row's answer has none; its
+      // reason is fixed text and the rule id, never the command.
+      const tableRow = met !== null && !Object.hasOwn(met, 'reason') && typeof met.id === 'string' && ID_RE.test(met.id);
       if (met?.decision === 'deny' && typeof met.reason === 'string' && met.reason.length > 0) deny(met.reason);
+      else if (tableRow && met.decision === 'deny') deny(`The pact's guard blocks this command (rule ${met.id}).`);
+      else if (tableRow && met.decision === 'ask') answer('ask', `The pact's guard asks the owner before this command (rule ${met.id}).`);
       else if (met !== null) failed('internal');
     }
   }

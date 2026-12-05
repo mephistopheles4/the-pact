@@ -277,7 +277,7 @@ function denied(r, format, reason, decision = 'deny') {
     assert.deepEqual(JSON.parse(r.stdout), {
       hookSpecificOutput: {
         hookEventName: 'PreToolUse',
-        permissionDecision: 'deny',
+        permissionDecision: decision,
         permissionDecisionReason: reason,
       },
     }, JSON.stringify(r));
@@ -290,6 +290,7 @@ function denied(r, format, reason, decision = 'deny') {
 const ASK_CODEX = 'This needs the owner: ask them to run it in a terminal.';
 const failure = code => `The pact's guard failed (${code}); run the pact's dry run.`;
 const blocks = id => `The pact's guard blocks this command (rule ${id}).`;
+const asksOwner = id => `The pact's guard asks the owner before this command (rule ${id}).`;
 
 for (const format of core.GUARD_FORMATS) {
   test(`C12, C13: ${format} answers each rule's command in its own shape, and nothing for another command`, t => {
@@ -1418,12 +1419,12 @@ test('C5: git write guard checks all subcommands, env/global opts, shell-mode is
   assert.equal(call('echo credential | git commit -m x', { env: { HOME: fx.home, GIT_CONFIG_GLOBAL: cfgPath } })?.id, 'identity-git');
   assert.equal(call('git status && git commit -m x', { env: { HOME: fx.home, GIT_CONFIG_GLOBAL: cfgPath } }), null);
 
-  // Claude provider runs git override/unset guard while passing normal settings-env writes and skipping cleaner.
+  // Claude provider runs git override/unset guard while passing normal settings-env writes and judging the cleaner's rows (PACT-179).
   const claudeCfg = join(fx.pactDir, 'gh-app-claude.gitconfig').replaceAll('\\', '/');
   const claudeEnv = { HOME: fx.home, GIT_CONFIG_GLOBAL: claudeCfg, GIT_TERMINAL_PROMPT: '0' };
   assert.equal(call('git commit -m x', { provider: 'claude', env: claudeEnv }), null);
   assert.equal(call('git push', { provider: 'claude', env: claudeEnv }), null);
-  assert.equal(call('git worktree remove w', { provider: 'claude', env: claudeEnv }), null);
+  assert.deepEqual(call('git worktree remove w', { provider: 'claude', env: claudeEnv }), { decision: 'deny', id: 'worktree-remove' });
   for (const cmd of [
     'env -u GIT_CONFIG_GLOBAL git push',
     'GIT_CONFIG_GLOBAL=/tmp/other git commit -m x',
@@ -1621,7 +1622,7 @@ test('PACT-139: the claude wrapper refuses a lens call that names a model, and a
 });
 
 // #PACT-121 #PACT-119 C2, C7, C11
-test('C2, C7, C11: claude wrapper enforces gh and git overrides with shell hint, skips cleaner, answers hookSpecificOutput deny, and fails closed', t => {
+test('C2, C7, C11, PACT-179: claude wrapper enforces gh and git overrides with shell hint, judges the cleaner rows, answers hookSpecificOutput deny, and fails closed', t => {
   const at = installed(t);
   if (WIN) writeFileSync(join(at.dir, 'claude.cmd'), core.guardLauncherText('claude'));
   const { pactDir, ownerRepo, strangerRepo } = makeWrapperPinAt(at, t);
@@ -1651,8 +1652,8 @@ test('C2, C7, C11: claude wrapper enforces gh and git overrides with shell hint,
   denied(run(call('PowerShell', 'export GH_REPO=Stranger/repo; gh pr create -t x -b y')), 'claude', JSON.parse(run(call('PowerShell', 'gh pr create -t x -b y')).stdout).hookSpecificOutput.permissionDecisionReason);
   assert.deepEqual(run(call('Bash', 'export GH_REPO=Stranger/repo; gh pr create -t x -b y')), SILENT);
 
-  // Cleaner rules are skipped and normal settings-env git writes pass; overrides/unsets deny with identity-git (never overwrite).
-  assert.deepEqual(run(call('Bash', 'git worktree remove w')), SILENT);
+  // The cleaner's rows are judged (PACT-179), and normal settings-env git writes pass; overrides/unsets deny with identity-git (never overwrite).
+  denied(run(call('Bash', 'git worktree remove w')), 'claude', blocks('worktree-remove'));
   assert.deepEqual(run(call('Bash', 'git commit -m x')), SILENT);
   assert.deepEqual(run(call('Bash', 'git commit -m x', strangerRepo.work)), SILENT);
   for (const cmd of ['env -u GIT_CONFIG_GLOBAL git push', 'git -c user.email=SECRET_CMD_XYZ commit -m x', 'GIT_CONFIG_GLOBAL=/tmp/other git commit -m x']) {
@@ -1685,7 +1686,8 @@ test('C2, C7, C11: claude wrapper enforces gh and git overrides with shell hint,
         const ok = Object.hasOwn(opts, 'cwd') && opts.cwd === undefined;
         return ok ? { decision: 'deny', id: 'identity-git', reason: 'cwd=undefined' } : { decision: 'ask', id: 'bad' };
       }
-      if (opts.command === 'UNEXPECTED_ASK') return { decision: 'ask', id: 'cleaner' };
+      if (opts.command === 'TABLE_ASK') return { decision: 'ask', id: 'cleaner' };
+      if (opts.command === 'BAD_ID') return { decision: 'deny', id: 'Not An Id' };
       if (opts.command === 'UNEXPECTED_OW') return { decision: 'overwrite_ask', id: 'identity-git', reason: 'r', overwriteCommand: 'x' };
       if (opts.command === 'PIN_ERR') throw Object.assign(new Error('SECRET_RAW'), { code: 'pin' });
       if (opts.command === 'NEXT_TICK') { process.nextTick(() => { throw new Error('SECRET_TICK'); }); return null; }
@@ -1696,7 +1698,8 @@ test('C2, C7, C11: claude wrapper enforces gh and git overrides with shell hint,
   denied(runHook(spy, 'claude', call('Bash', 'CHECK_ARGS', '/abs/dir')), 'claude', 'shell=bash');
   denied(runHook(spy, 'claude', call('PowerShell', 'CHECK_ARGS', '/abs/dir')), 'claude', 'shell=powershell');
   denied(runHook(spy, 'claude', call('Bash', 'CHECK_OMITTED', undefined)), 'claude', 'cwd=undefined');
-  denied(runHook(spy, 'claude', call('Bash', 'UNEXPECTED_ASK', '/abs/dir')), 'claude', failure('internal'));
+  denied(runHook(spy, 'claude', call('Bash', 'TABLE_ASK', '/abs/dir')), 'claude', asksOwner('cleaner'), 'ask');
+  denied(runHook(spy, 'claude', call('Bash', 'BAD_ID', '/abs/dir')), 'claude', failure('internal'));
   denied(runHook(spy, 'claude', call('Bash', 'UNEXPECTED_OW', '/abs/dir')), 'claude', failure('internal'));
   const pinErr = runHook(spy, 'claude', call('Bash', 'PIN_ERR', '/abs/dir'));
   denied(pinErr, 'claude', failure('pin'));
@@ -1757,6 +1760,50 @@ test('C2, C7, C11: claude wrapper enforces gh and git overrides with shell hint,
       });
     }
   }
+});
+
+// PACT-179 C2, C3, C4: in Claude Code the hook judges the table, and catches what Claude Code's permission rules miss.
+test('PACT-179 C2-C4: the claude wrapper denies signet\'s and the cleaner\'s rows past wrappers, paths, case and separators, asks on an ask row, and never judges an Agent prompt', t => {
+  const at = installed(t, core.guardRules(['cleaner', 'signet']));
+  if (WIN) writeFileSync(join(at.dir, 'claude.cmd'), core.guardLauncherText('claude'));
+  const run = (tool_name, tool_input) => runHook(at, 'claude', { tool_name, tool_input, cwd: at.cwd });
+  const claudeRules = [...core.SWITCH_DENY.signet, ...core.CLEANER_DENY];
+  for (const [command, id] of [
+    ['env pass-cli item list SECRET_CMD_XYZ', 'pass-cli'],
+    ['/opt/bin/PASS-CLI item list', 'pass-cli'],
+    ['echo hi && pass-cli item list', 'pass-cli'],
+    ['timeout 5 pass-cli item list', 'pass-cli'],
+    ['/usr/bin/git -C x worktree remove y', 'worktree-remove-after-options'],
+    ['env GIT worktree remove y', 'worktree-remove'],
+  ]) {
+    assert.ok(!claudeRules.some(r => permits(r, command)), `Claude Code's permission rules already hold ${command}`);
+    for (const tool of ['Bash', 'PowerShell']) {
+      const r = run(tool, { command });
+      denied(r, 'claude', blocks(id));
+      assert.doesNotMatch(r.stdout, /SECRET_CMD_XYZ/);
+    }
+  }
+  denied(run('Bash', { command: ONE['cleaner-override'] }), 'claude', asksOwner('cleaner-override'), 'ask');
+  assert.deepEqual(run('Bash', { command: 'git status' }), SILENT);
+  assert.deepEqual(run('Agent', { subagent_type: 'scout', description: 'd', prompt: 'run pass-cli item list' }), SILENT);
+});
+
+// PACT-179 C6: an ask row in the same command never turns an identity deny into a prompt.
+test('PACT-179 C6: with the cleaner and agent-identity on, a command holding the cleaner override and an owner gh write is denied by identity, not asked', t => {
+  const at = installed(t);
+  if (WIN) writeFileSync(join(at.dir, 'claude.cmd'), core.guardLauncherText('claude'));
+  const { pactDir, ownerRepo } = makeWrapperPinAt(at, t);
+  const env = { HOME: at.home, USERPROFILE: at.home, GIT_CONFIG_GLOBAL: join(pactDir, 'gh-app-claude.gitconfig').replaceAll('\\', '/'), GIT_TERMINAL_PROMPT: '0' };
+  const run = command => runHook(at, 'claude', { tool_name: 'Bash', tool_input: { command }, cwd: ownerRepo.work }, { env });
+  denied(run(ONE['cleaner-override']), 'claude', asksOwner('cleaner-override'), 'ask');
+  const ghReason = JSON.parse(run('gh pr create -t x -b y').stdout).hookSpecificOutput.permissionDecisionReason;
+  assert.match(ghReason, /gh-app\.mjs" gh --provider claude/);
+  for (const command of [`${ONE['cleaner-override']}; gh pr create -t x -b y`, `gh pr create -t x -b y && ${ONE['cleaner-override']}`]) denied(run(command), 'claude', ghReason);
+  // Antigravity takes the same precedence: an identity deny beats its force_ask.
+  const ag = runHook(at, 'antigravity', { toolCall: { name: 'run_command', args: { CommandLine: `${ONE['cleaner-override']}; gh pr create -t x -b y`, Cwd: ownerRepo.work } } }, { env });
+  const agAnswer = JSON.parse(ag.stdout);
+  assert.equal(agAnswer.decision, 'deny', JSON.stringify(ag));
+  assert.match(agAnswer.reason, /gh-app\.mjs" gh --provider antigravity/);
 });
 
 // #PACT-121 #PACT-119 C2, C6, C11

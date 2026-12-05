@@ -4063,8 +4063,11 @@ function isOverwriteEligible(command, bashMode, psMode, bashSegState, psSegState
   return true;
 }
 
+/** @typedef {{ decision: string, id: string, reason?: string, overwriteCommand?: string }} GuardAnswer */
+
 /**
  * Evaluate one hook call against rules and (lazily) identity pins.
+ * @returns {GuardAnswer | null}
  */
 export function answerCall({ command, provider, cwd, canOverwrite = false, env = process.env, tableFile = TABLE, pinFile, platform = process.platform, shell } = {}) {
   if (typeof command !== 'string' || !PROVIDERS.includes(provider) || typeof canOverwrite !== 'boolean') fail('call');
@@ -4082,13 +4085,13 @@ export function answerCall({ command, provider, cwd, canOverwrite = false, env =
   const bashMode = tokenizeMode(command, true);
   const psMode = tokenizeMode(command, false);
 
-  // 1. Cleaner rules first (non-Claude providers) + single-pass identity candidate scan
-  const checkCleaner = provider !== 'claude' && doc.rules.length > 0;
+  // 1. Table rules first (every provider) + single-pass identity candidate scan
+  const checkTable = doc.rules.length > 0;
   const denyRulesByWord = new Map();
   const askRulesByWord = new Map();
   const denyContains = [];
   const askContains = [];
-  if (checkCleaner) {
+  if (checkTable) {
     for (let ri = 0; ri < doc.rules.length; ri++) {
       const r = doc.rules[ri];
       if (r.words) {
@@ -4135,7 +4138,7 @@ export function answerCall({ command, provider, cwd, canOverwrite = false, env =
       seg.at = at;
       seg.prog = prog;
 
-      if (checkCleaner) {
+      if (checkTable) {
         if (prog) {
           const dList = denyRulesByWord.get(prog);
           if (dList) {
@@ -4195,271 +4198,281 @@ export function answerCall({ command, provider, cwd, canOverwrite = false, env =
   }
 
   if (bestDenyIdx < Infinity) return { decision: 'deny', id: doc.rules[bestDenyIdx].id };
-  if (bestAskIdx < Infinity) return { decision: 'ask', id: doc.rules[bestAskIdx].id };
+  const tableAsk = bestAskIdx < Infinity ? { decision: 'ask', id: doc.rules[bestAskIdx].id } : null;
 
-  // 2. Lazy identity pin gate
-  if (!identityEnabled || !hasCandidate) return null;
+  // A table deny answers first. An identity deny then wins over a table ask, so an ask row
+  // in the same command never turns an identity deny into a prompt; a table ask wins over
+  // identity's other answers.
+  const identity = identityAnswer();
+  if (identity?.decision === 'deny') return identity;
+  return tableAsk ?? identity;
 
-  const pin = readPinFile(resolvedPinPath);
-  if (!pin || !Object.hasOwn(pin.apps, provider)) return null;
+  /** @returns {GuardAnswer | null} */
+  function identityAnswer() {
+    // 2. Lazy identity pin gate
+    if (!identityEnabled || !hasCandidate) return null;
 
-  const ownerLogin = pin.owner.login;
-  const pactDir = dirname(resolvedPinPath);
-  const homeDir = dirname(pactDir);
-  const expectedGitconfig = expectedGitconfigGuess;
-  const scopeCache = new Map();
+    const pin = readPinFile(resolvedPinPath);
+    if (!pin || !Object.hasOwn(pin.apps, provider)) return null;
 
-  const hasOverrideWord = GIT_OVERRIDE_WORD_RE.test(command) || GIT_C_KEY_RE.test(command);
-  const analyzeOpts = { env, platform, expectedGitconfig, homeDir, hasOverrideWord };
-  const bashStates = analyzeMode(bashMode, true, analyzeOpts);
-  const psStates = analyzeMode(psMode, false, analyzeOpts);
+    const ownerLogin = pin.owner.login;
+    const pactDir = dirname(resolvedPinPath);
+    const homeDir = dirname(pactDir);
+    const expectedGitconfig = expectedGitconfigGuess;
+    const scopeCache = new Map();
 
-  const isUnknownShell = shell === 'unknown';
-  const allowBashExempt = shell !== 'powershell' && !isUnknownShell;
-  const allowPsExempt = shell !== 'bash' && !isUnknownShell;
+    const hasOverrideWord = GIT_OVERRIDE_WORD_RE.test(command) || GIT_C_KEY_RE.test(command);
+    const analyzeOpts = { env, platform, expectedGitconfig, homeDir, hasOverrideWord };
+    const bashStates = analyzeMode(bashMode, true, analyzeOpts);
+    const psStates = analyzeMode(psMode, false, analyzeOpts);
 
-  const segsAgree = (a, b) =>
-    a.rawTokens.length === b.rawTokens.length &&
-    a.tokenOffsets.every((off, idx) => off === b.tokenOffsets[idx] && a.rawTokens[idx] === b.rawTokens[idx]);
+    const isUnknownShell = shell === 'unknown';
+    const allowBashExempt = shell !== 'powershell' && !isUnknownShell;
+    const allowPsExempt = shell !== 'bash' && !isUnknownShell;
 
-  const canCrossExempt = (exemptStates, otherStates, otherMode, hits, satisfiedInfo, allowFlag) => {
-    if (hits.length === 0) return false;
-    if (!allowFlag && !isUnknownShell) return false;
-    if (
-      otherMode.sawComment ||
-      otherMode.sawHeredoc ||
-      otherMode.sawHereString ||
-      otherMode.sawStopParse ||
-      otherMode.hasSubexprInDoubleQuotes ||
-      otherMode.hasExpandableHereStringWithDollar ||
-      otherMode.hasBashSubst ||
-      otherMode.hasDeepBacktick ||
-      otherMode.hasPsSubexpr
-    ) {
-      return false;
-    }
-    const otherByOffset = new Map();
-    for (const os of otherStates) {
-      const off = os.tokenOffsets[0] ?? -1;
-      if (!otherByOffset.has(off)) otherByOffset.set(off, os);
-    }
-    const inlineTargetOffsets = new Set();
-    let maxTargetOffset = -1;
-    let needsPrefixCheck = false;
-    for (const h of hits) {
-      if (h.forceDeny || !h.st) return false;
-      const st = h.st;
+    const segsAgree = (a, b) =>
+      a.rawTokens.length === b.rawTokens.length &&
+      a.tokenOffsets.every((off, idx) => off === b.tokenOffsets[idx] && a.rawTokens[idx] === b.rawTokens[idx]);
+
+    const canCrossExempt = (exemptStates, otherStates, otherMode, hits, satisfiedInfo, allowFlag) => {
+      if (hits.length === 0) return false;
+      if (!allowFlag && !isUnknownShell) return false;
       if (
-        st.gitConfigOverrideInSeg ||
-        st.gitCountOrParamsTainted ||
-        st.envConfigInjectionActive ||
-        st.gitDirTainted ||
-        st.effectiveGhRepoTainted ||
-        st.sawCdBefore ||
-        st.sawEnvSplitBefore
+        otherMode.sawComment ||
+        otherMode.sawHeredoc ||
+        otherMode.sawHereString ||
+        otherMode.sawStopParse ||
+        otherMode.hasSubexprInDoubleQuotes ||
+        otherMode.hasExpandableHereStringWithDollar ||
+        otherMode.hasBashSubst ||
+        otherMode.hasDeepBacktick ||
+        otherMode.hasPsSubexpr
       ) {
         return false;
       }
-      const info = satisfiedInfo.get(h.key ?? segKey(st));
-      if (!info) return false;
-      if (isUnknownShell && !info.isInline) return false;
-      const assignSeg = exemptStates[info.assignSegIdx];
-      if (!assignSeg) return false;
-      const otherAssign = otherByOffset.get(assignSeg.tokenOffsets[0] ?? -1);
-      if (!otherAssign || !segsAgree(assignSeg, otherAssign)) return false;
-      if (info.isInline) inlineTargetOffsets.add(otherAssign.tokenOffsets[0] ?? -1);
-      if (info.targetOffset > maxTargetOffset) maxTargetOffset = info.targetOffset;
-      if (!info.isInline) needsPrefixCheck = true;
-    }
-    for (let oi = 0; oi < otherStates.length && (otherStates[oi].tokenOffsets[0] ?? 0) <= maxTargetOffset; oi++) {
-      const os = otherStates[oi];
-      if (os.segSawDisqualifier && !inlineTargetOffsets.has(os.tokenOffsets[0] ?? -1)) return false;
-    }
-    if (needsPrefixCheck) {
-      let ei = 0;
-      let oi = 0;
-      while (ei < exemptStates.length && (exemptStates[ei].tokenOffsets[0] ?? 0) < maxTargetOffset) {
-        const es = exemptStates[ei++];
-        const os = otherStates[oi++];
-        if (!os || !segsAgree(es, os)) return false;
+      const otherByOffset = new Map();
+      for (const os of otherStates) {
+        const off = os.tokenOffsets[0] ?? -1;
+        if (!otherByOffset.has(off)) otherByOffset.set(off, os);
       }
-      if (oi < otherStates.length && (otherStates[oi].tokenOffsets[0] ?? 0) < maxTargetOffset) return false;
-    }
-    return true;
-  };
+      const inlineTargetOffsets = new Set();
+      let maxTargetOffset = -1;
+      let needsPrefixCheck = false;
+      for (const h of hits) {
+        if (h.forceDeny || !h.st) return false;
+        const st = h.st;
+        if (
+          st.gitConfigOverrideInSeg ||
+          st.gitCountOrParamsTainted ||
+          st.envConfigInjectionActive ||
+          st.gitDirTainted ||
+          st.effectiveGhRepoTainted ||
+          st.sawCdBefore ||
+          st.sawEnvSplitBefore
+        ) {
+          return false;
+        }
+        const info = satisfiedInfo.get(h.key ?? segKey(st));
+        if (!info) return false;
+        if (isUnknownShell && !info.isInline) return false;
+        const assignSeg = exemptStates[info.assignSegIdx];
+        if (!assignSeg) return false;
+        const otherAssign = otherByOffset.get(assignSeg.tokenOffsets[0] ?? -1);
+        if (!otherAssign || !segsAgree(assignSeg, otherAssign)) return false;
+        if (info.isInline) inlineTargetOffsets.add(otherAssign.tokenOffsets[0] ?? -1);
+        if (info.targetOffset > maxTargetOffset) maxTargetOffset = info.targetOffset;
+        if (!info.isInline) needsPrefixCheck = true;
+      }
+      for (let oi = 0; oi < otherStates.length && (otherStates[oi].tokenOffsets[0] ?? 0) <= maxTargetOffset; oi++) {
+        const os = otherStates[oi];
+        if (os.segSawDisqualifier && !inlineTargetOffsets.has(os.tokenOffsets[0] ?? -1)) return false;
+      }
+      if (needsPrefixCheck) {
+        let ei = 0;
+        let oi = 0;
+        while (ei < exemptStates.length && (exemptStates[ei].tokenOffsets[0] ?? 0) < maxTargetOffset) {
+          const es = exemptStates[ei++];
+          const os = otherStates[oi++];
+          if (!os || !segsAgree(es, os)) return false;
+        }
+        if (oi < otherStates.length && (otherStates[oi].tokenOffsets[0] ?? 0) < maxTargetOffset) return false;
+      }
+      return true;
+    };
 
-  // 3. Plain gh write check (all providers; beats any git identity match)
-  const segKey = st => `${st.tokenOffsets[st.at] ?? -1}:${JSON.stringify(st.tokens.slice(st.at))}`;
-  const evalGhMode = (states, isBash, otherHasModeGhRepo) => {
-    const hits = [];
-    const satisfiedInfo = new Map();
-    let usedModeGhRepo = false;
-    if (isBash && bashMode.hasDeepBacktick && /\bgh\b/i.test(command)) {
-      hits.push({ key: null, forceDeny: true, st: null, answer: { decision: 'deny', id: 'identity-gh', reason: buildGhReason(provider, doc.identity.posterOn, false) } });
-      return { hits, satisfiedInfo, usedModeGhRepo };
-    }
-    for (const st of states) {
-      if (!isBash && st.startsWithAssign) continue;
-      if (st.segSplitOrUnknown?.kind === 'gh') {
-        hits.push({ key: null, forceDeny: true, st, answer: { decision: 'deny', id: 'identity-gh', reason: buildGhReason(provider, doc.identity.posterOn, false) } });
-        continue;
+    // 3. Plain gh write check (all providers; beats any git identity match)
+    const segKey = st => `${st.tokenOffsets[st.at] ?? -1}:${JSON.stringify(st.tokens.slice(st.at))}`;
+    const evalGhMode = (states, isBash, otherHasModeGhRepo) => {
+      const hits = [];
+      const satisfiedInfo = new Map();
+      let usedModeGhRepo = false;
+      if (isBash && bashMode.hasDeepBacktick && /\bgh\b/i.test(command)) {
+        hits.push({ key: null, forceDeny: true, st: null, answer: { decision: 'deny', id: 'identity-gh', reason: buildGhReason(provider, doc.identity.posterOn, false) } });
+        return { hits, satisfiedInfo, usedModeGhRepo };
       }
-      if (st.segSplitOrUnknown && st.segSplitOrUnknown.kind !== 'git' && provider === 'claude') {
-        if (st.segSplitOrUnknown.type === 'env-unknown' || st.segSplitOrUnknown.badSplit) {
+      for (const st of states) {
+        if (!isBash && st.startsWithAssign) continue;
+        if (st.segSplitOrUnknown?.kind === 'gh') {
           hits.push({ key: null, forceDeny: true, st, answer: { decision: 'deny', id: 'identity-gh', reason: buildGhReason(provider, doc.identity.posterOn, false) } });
+          continue;
         }
-        continue;
-      }
-      if (st.prog === 'gh') {
-        const ghInfo = parseGhSegment(st.tokens, st.at);
-        if (ghInfo.isWrite) {
-          const scope = checkGhOwnerScope(ghInfo, st, { ownerLogin, cwd, platform, scopeCache });
-          if (scope.match) {
-            hits.push({ key: null, forceDeny: false, st, answer: { decision: 'deny', id: 'identity-gh', reason: buildGhReason(provider, doc.identity.posterOn, ghInfo.isFreeText, ghInfo.group) } });
-            if (!otherHasModeGhRepo) break;
-          } else if (st.usedModeGhRepo) {
-            usedModeGhRepo = true;
-            satisfiedInfo.set(segKey(st), {
-              assignSegIdx: st.ghRepoAssignSegIdx,
-              isInline: st.usedModeInlineGhRepo,
-              targetOffset: st.tokenOffsets[st.at] ?? 0,
-            });
-          }
-        }
-      }
-    }
-    return { hits, satisfiedInfo, usedModeGhRepo };
-  };
-
-  const bashGh = evalGhMode(bashStates, true, psStates.hasAnyModeGhRepo);
-  if (bashGh.hits.length > 0 && !psStates.hasAnyModeGhRepo) return bashGh.hits[0].answer;
-  const psGh = evalGhMode(psStates, false, bashStates.hasAnyModeGhRepo);
-  const bashGhExemptsPs = bashGh.hits.length === 0 && bashGh.usedModeGhRepo &&
-    canCrossExempt(bashStates, psStates, psMode, psGh.hits, bashGh.satisfiedInfo, allowBashExempt);
-  const psGhExemptsBash = psGh.hits.length === 0 && psGh.usedModeGhRepo &&
-    canCrossExempt(psStates, bashStates, bashMode, bashGh.hits, psGh.satisfiedInfo, allowPsExempt);
-  if (bashGh.hits.length > 0 && !psGhExemptsBash) return bashGh.hits[0].answer;
-  if (psGh.hits.length > 0 && !bashGhExemptsPs) return psGh.hits[0].answer;
-
-  // 4. Plain git write check (all providers; claude passes normal settings-env writes and catches overrides/unsets)
-
-  let gitconfigOkCache = null;
-  const verifyGitconfig = () => {
-    if (gitconfigOkCache !== null) return gitconfigOkCache;
-    let gst;
-    try {
-      gst = lstatSync(expectedGitconfig);
-      gitconfigOkCache = !gst.isSymbolicLink() && gst.isFile();
-    } catch {
-      gitconfigOkCache = false;
-    }
-    return gitconfigOkCache;
-  };
-
-  const evalGitMode = (states, isBash, otherHasModeGitAssign) => {
-    const hits = [];
-    const satisfiedInfo = new Map();
-    let guardedCount = 0;
-    let usedModeAssign = false;
-    let missingGitconfig = false;
-    if (isBash && bashMode.hasDeepBacktick) {
-      guardedCount++;
-      if (!verifyGitconfig()) return { hits, satisfiedInfo, guardedCount, usedModeAssign, missingGitconfig: true };
-      hits.push({ key: null, forceDeny: true, gitInfo: null, st: null });
-      return { hits, satisfiedInfo, guardedCount, usedModeAssign, missingGitconfig };
-    }
-    for (const st of states) {
-      if (!isBash && st.startsWithAssign) continue;
-      if (st.segSplitOrUnknown && (st.segSplitOrUnknown.kind === 'git' || st.segSplitOrUnknown.kind === 'ambiguous')) {
-        guardedCount++;
-        if (!verifyGitconfig()) {
-          missingGitconfig = true;
-          break;
-        }
-        hits.push({ key: null, forceDeny: true, gitInfo: null, st });
-        continue;
-      }
-      if (st.prog === 'git') {
-        const gitInfo = parseGitSegment(st.tokens, st.at);
-        const r9Guarded = st.envConfigInjectionActive && Boolean(gitInfo.subcmd) && !GIT_BUILTIN_READ_SUBCOMMANDS.has(gitInfo.subcmd);
-        if (!gitInfo.isGuarded && !r9Guarded) continue;
-        const scope = checkGitOwnerScope(gitInfo, st, { cwd, platform, scopeCache });
-        if (!scope.match) continue;
-        guardedCount++;
-        if (!verifyGitconfig()) {
-          missingGitconfig = true;
-          break;
-        }
-        const hasCOverride = r9Guarded || gitInfo.hasConfigEnvOpt || gitInfo.hasAliasOpt || gitInfo.cOpts.some(co => {
-          const key = co.val.includes('=') ? co.val.slice(0, co.val.indexOf('=')) : co.val;
-          return GIT_CONFIG_OVERRIDE_KEY_RE.test(key);
-        });
-        if (st.gitConfigSatisfied && !hasCOverride) {
-          if (st.usedModeAssign) {
-            usedModeAssign = true;
-            satisfiedInfo.set(segKey(st), {
-              assignSegIdx: st.gitConfigAssignSegIdx,
-              isInline: st.usedModeInlineGitConfig,
-              targetOffset: st.tokenOffsets[st.at] ?? 0,
-            });
+        if (st.segSplitOrUnknown && st.segSplitOrUnknown.kind !== 'git' && provider === 'claude') {
+          if (st.segSplitOrUnknown.type === 'env-unknown' || st.segSplitOrUnknown.badSplit) {
+            hits.push({ key: null, forceDeny: true, st, answer: { decision: 'deny', id: 'identity-gh', reason: buildGhReason(provider, doc.identity.posterOn, false) } });
           }
           continue;
         }
-        hits.push({ key: null, forceDeny: hasCOverride, gitInfo, st });
-        if (!otherHasModeGitAssign && (states.length > 1 || !canOverwrite || hasCOverride)) break;
+        if (st.prog === 'gh') {
+          const ghInfo = parseGhSegment(st.tokens, st.at);
+          if (ghInfo.isWrite) {
+            const scope = checkGhOwnerScope(ghInfo, st, { ownerLogin, cwd, platform, scopeCache });
+            if (scope.match) {
+              hits.push({ key: null, forceDeny: false, st, answer: { decision: 'deny', id: 'identity-gh', reason: buildGhReason(provider, doc.identity.posterOn, ghInfo.isFreeText, ghInfo.group) } });
+              if (!otherHasModeGhRepo) break;
+            } else if (st.usedModeGhRepo) {
+              usedModeGhRepo = true;
+              satisfiedInfo.set(segKey(st), {
+                assignSegIdx: st.ghRepoAssignSegIdx,
+                isInline: st.usedModeInlineGhRepo,
+                targetOffset: st.tokenOffsets[st.at] ?? 0,
+              });
+            }
+          }
+        }
+      }
+      return { hits, satisfiedInfo, usedModeGhRepo };
+    };
+
+    const bashGh = evalGhMode(bashStates, true, psStates.hasAnyModeGhRepo);
+    if (bashGh.hits.length > 0 && !psStates.hasAnyModeGhRepo) return bashGh.hits[0].answer;
+    const psGh = evalGhMode(psStates, false, bashStates.hasAnyModeGhRepo);
+    const bashGhExemptsPs = bashGh.hits.length === 0 && bashGh.usedModeGhRepo &&
+      canCrossExempt(bashStates, psStates, psMode, psGh.hits, bashGh.satisfiedInfo, allowBashExempt);
+    const psGhExemptsBash = psGh.hits.length === 0 && psGh.usedModeGhRepo &&
+      canCrossExempt(psStates, bashStates, bashMode, bashGh.hits, psGh.satisfiedInfo, allowPsExempt);
+    if (bashGh.hits.length > 0 && !psGhExemptsBash) return bashGh.hits[0].answer;
+    if (psGh.hits.length > 0 && !bashGhExemptsPs) return psGh.hits[0].answer;
+
+    // 4. Plain git write check (all providers; claude passes normal settings-env writes and catches overrides/unsets)
+
+    let gitconfigOkCache = null;
+    const verifyGitconfig = () => {
+      if (gitconfigOkCache !== null) return gitconfigOkCache;
+      let gst;
+      try {
+        gst = lstatSync(expectedGitconfig);
+        gitconfigOkCache = !gst.isSymbolicLink() && gst.isFile();
+      } catch {
+        gitconfigOkCache = false;
+      }
+      return gitconfigOkCache;
+    };
+
+    const evalGitMode = (states, isBash, otherHasModeGitAssign) => {
+      const hits = [];
+      const satisfiedInfo = new Map();
+      let guardedCount = 0;
+      let usedModeAssign = false;
+      let missingGitconfig = false;
+      if (isBash && bashMode.hasDeepBacktick) {
+        guardedCount++;
+        if (!verifyGitconfig()) return { hits, satisfiedInfo, guardedCount, usedModeAssign, missingGitconfig: true };
+        hits.push({ key: null, forceDeny: true, gitInfo: null, st: null });
+        return { hits, satisfiedInfo, guardedCount, usedModeAssign, missingGitconfig };
+      }
+      for (const st of states) {
+        if (!isBash && st.startsWithAssign) continue;
+        if (st.segSplitOrUnknown && (st.segSplitOrUnknown.kind === 'git' || st.segSplitOrUnknown.kind === 'ambiguous')) {
+          guardedCount++;
+          if (!verifyGitconfig()) {
+            missingGitconfig = true;
+            break;
+          }
+          hits.push({ key: null, forceDeny: true, gitInfo: null, st });
+          continue;
+        }
+        if (st.prog === 'git') {
+          const gitInfo = parseGitSegment(st.tokens, st.at);
+          const r9Guarded = st.envConfigInjectionActive && Boolean(gitInfo.subcmd) && !GIT_BUILTIN_READ_SUBCOMMANDS.has(gitInfo.subcmd);
+          if (!gitInfo.isGuarded && !r9Guarded) continue;
+          const scope = checkGitOwnerScope(gitInfo, st, { cwd, platform, scopeCache });
+          if (!scope.match) continue;
+          guardedCount++;
+          if (!verifyGitconfig()) {
+            missingGitconfig = true;
+            break;
+          }
+          const hasCOverride = r9Guarded || gitInfo.hasConfigEnvOpt || gitInfo.hasAliasOpt || gitInfo.cOpts.some(co => {
+            const key = co.val.includes('=') ? co.val.slice(0, co.val.indexOf('=')) : co.val;
+            return GIT_CONFIG_OVERRIDE_KEY_RE.test(key);
+          });
+          if (st.gitConfigSatisfied && !hasCOverride) {
+            if (st.usedModeAssign) {
+              usedModeAssign = true;
+              satisfiedInfo.set(segKey(st), {
+                assignSegIdx: st.gitConfigAssignSegIdx,
+                isInline: st.usedModeInlineGitConfig,
+                targetOffset: st.tokenOffsets[st.at] ?? 0,
+              });
+            }
+            continue;
+          }
+          hits.push({ key: null, forceDeny: hasCOverride, gitInfo, st });
+          if (!otherHasModeGitAssign && (states.length > 1 || !canOverwrite || hasCOverride)) break;
+        }
+      }
+      return { hits, satisfiedInfo, guardedCount, usedModeAssign, missingGitconfig };
+    };
+
+    const bashGit = evalGitMode(bashStates, true, psStates.hasAnyModeGitAssign);
+    if (bashGit.missingGitconfig) return { decision: 'deny', id: 'identity-gitconfig', reason: buildGitconfigReason(provider) };
+    if (bashGit.hits.length > 0 && !psStates.hasAnyModeGitAssign && (bashStates.length > 1 || !canOverwrite || bashGit.hits[0].forceDeny)) {
+      return { decision: 'deny', id: 'identity-git', reason: buildGitDenyReason(provider, platform, shell, expectedGitconfig, envHoldsGitconfig) };
+    }
+    const psGit = evalGitMode(psStates, false, bashStates.hasAnyModeGitAssign);
+    if (psGit.missingGitconfig) return { decision: 'deny', id: 'identity-gitconfig', reason: buildGitconfigReason(provider) };
+
+    const bashGitExemptsPs = bashGit.hits.length === 0 && bashGit.usedModeAssign &&
+      canCrossExempt(bashStates, psStates, psMode, psGit.hits, bashGit.satisfiedInfo, allowBashExempt);
+    const psGitExemptsBash = psGit.hits.length === 0 && psGit.usedModeAssign &&
+      canCrossExempt(psStates, bashStates, bashMode, bashGit.hits, psGit.satisfiedInfo, allowPsExempt);
+
+    const activeHit = bashGit.hits.length > 0 && !psGitExemptsBash
+      ? bashGit.hits[0]
+      : psGit.hits.length > 0 && !bashGitExemptsPs
+        ? psGit.hits[0]
+        : null;
+
+    if (!activeHit) return null;
+
+    const multiGuarded = bashGit.guardedCount > 1 || psGit.guardedCount > 1;
+    if (
+      canOverwrite &&
+      !activeHit.forceDeny &&
+      !multiGuarded &&
+      activeHit.gitInfo &&
+      bashStates.length === 1 &&
+      psStates.length === 1
+    ) {
+      const bashGitInfo = parseGitSegment(bashStates[0].tokens, bashStates[0].at);
+      const psGitInfo = parseGitSegment(psStates[0].tokens, psStates[0].at);
+      if (isOverwriteEligible(command, bashMode, psMode, bashStates[0], psStates[0], bashGitInfo, psGitInfo, expectedGitconfig, env, platform)) {
+        const overwriteCommand = platform === 'win32'
+          ? `$env:GIT_CONFIG_GLOBAL = '${expectedGitconfig.replaceAll("'", "''")}'; $env:GIT_TERMINAL_PROMPT = '0'; ${command}`
+          : `GIT_CONFIG_GLOBAL='${expectedGitconfig.replaceAll("'", "'\\''")}' GIT_TERMINAL_PROMPT=0 ${command}`;
+        return {
+          decision: 'overwrite_ask',
+          id: 'identity-git',
+          reason: `Setting GIT_CONFIG_GLOBAL for ${provider} so git writes use the pinned app.`,
+          overwriteCommand,
+        };
       }
     }
-    return { hits, satisfiedInfo, guardedCount, usedModeAssign, missingGitconfig };
-  };
 
-  const bashGit = evalGitMode(bashStates, true, psStates.hasAnyModeGitAssign);
-  if (bashGit.missingGitconfig) return { decision: 'deny', id: 'identity-gitconfig', reason: buildGitconfigReason(provider) };
-  if (bashGit.hits.length > 0 && !psStates.hasAnyModeGitAssign && (bashStates.length > 1 || !canOverwrite || bashGit.hits[0].forceDeny)) {
-    return { decision: 'deny', id: 'identity-git', reason: buildGitDenyReason(provider, platform, shell, expectedGitconfig, envHoldsGitconfig) };
+    return {
+      decision: 'deny',
+      id: 'identity-git',
+      reason: buildGitDenyReason(provider, platform, shell, expectedGitconfig, envHoldsGitconfig),
+    };
   }
-  const psGit = evalGitMode(psStates, false, bashStates.hasAnyModeGitAssign);
-  if (psGit.missingGitconfig) return { decision: 'deny', id: 'identity-gitconfig', reason: buildGitconfigReason(provider) };
-
-  const bashGitExemptsPs = bashGit.hits.length === 0 && bashGit.usedModeAssign &&
-    canCrossExempt(bashStates, psStates, psMode, psGit.hits, bashGit.satisfiedInfo, allowBashExempt);
-  const psGitExemptsBash = psGit.hits.length === 0 && psGit.usedModeAssign &&
-    canCrossExempt(psStates, bashStates, bashMode, bashGit.hits, psGit.satisfiedInfo, allowPsExempt);
-
-  const activeHit = bashGit.hits.length > 0 && !psGitExemptsBash
-    ? bashGit.hits[0]
-    : psGit.hits.length > 0 && !bashGitExemptsPs
-      ? psGit.hits[0]
-      : null;
-
-  if (!activeHit) return null;
-
-  const multiGuarded = bashGit.guardedCount > 1 || psGit.guardedCount > 1;
-  if (
-    canOverwrite &&
-    !activeHit.forceDeny &&
-    !multiGuarded &&
-    activeHit.gitInfo &&
-    bashStates.length === 1 &&
-    psStates.length === 1
-  ) {
-    const bashGitInfo = parseGitSegment(bashStates[0].tokens, bashStates[0].at);
-    const psGitInfo = parseGitSegment(psStates[0].tokens, psStates[0].at);
-    if (isOverwriteEligible(command, bashMode, psMode, bashStates[0], psStates[0], bashGitInfo, psGitInfo, expectedGitconfig, env, platform)) {
-      const overwriteCommand = platform === 'win32'
-        ? `$env:GIT_CONFIG_GLOBAL = '${expectedGitconfig.replaceAll("'", "''")}'; $env:GIT_TERMINAL_PROMPT = '0'; ${command}`
-        : `GIT_CONFIG_GLOBAL='${expectedGitconfig.replaceAll("'", "'\\''")}' GIT_TERMINAL_PROMPT=0 ${command}`;
-      return {
-        decision: 'overwrite_ask',
-        id: 'identity-git',
-        reason: `Setting GIT_CONFIG_GLOBAL for ${provider} so git writes use the pinned app.`,
-        overwriteCommand,
-      };
-    }
-  }
-
-  return {
-    decision: 'deny',
-    id: 'identity-git',
-    reason: buildGitDenyReason(provider, platform, shell, expectedGitconfig, envHoldsGitconfig),
-  };
 }
