@@ -1,7 +1,7 @@
 # Spec: the cleaner takes a removed worktree's session off the list
 
-Status: draft 2, after the Design round's first pass (the spec pair), with
-its fixes folded in. PACT-36. A delta on the cleaner
+Status: approved by the lead (decision 131), on draft 2 with one revision:
+E1 moves to Test as the lead's run (S11). PACT-36. A delta on the cleaner
 ([`docs/cleaner.md`](../cleaner.md)): every keep, tag, override and refusal
 stays as it is; after a worktree is removed, the cleaner also takes the
 background session that ran in it off Claude Code's session list. It builds
@@ -40,7 +40,7 @@ The spec counts once it is on `main`.
 - [S8 Route and boundaries](#s8-route-and-boundaries)
 - [S9 Rollback](#s9-rollback)
 - [S10 Left open](#s10-left-open)
-- [S11 What needs the owner](#s11-what-needs-the-owner)
+- [S11 E1, at Test, and who runs it](#s11-e1-at-test-and-who-runs-it)
 
 <!-- /toc -->
 
@@ -223,10 +223,10 @@ per claim below; none duplicates an existing one.
   claude's output; the last line is the `RESULT:` line as before.
 - **C11** The full suite passes on CI's three jobs, and `node
   typecheck/check.mjs` passes, on the reviewed head.
-- **C12** At Test, one owner run of the built cleaner on a real finished
-  worktree, with the real `claude`, prints `SESSIONS: taken off 1 stayed 0`,
-  and the session is gone from `claude agents`; the Test record cites the
-  line.
+- **C12** At Test, the lead's run of the built cleaner on a real finished
+  session, with the real `claude`, prints `SESSIONS: taken off 1 stayed 0`,
+  and E1's five facts (S11) hold; the Test record cites the line and the
+  facts.
 
 ## S8 Route and boundaries
 
@@ -240,7 +240,7 @@ per claim below; none duplicates an existing one.
   list while its worktree is still there; any change to the deny or ask rules;
   stopping a live session beyond what the cleaner already stops.
 - **Order:** the build starts from `main` at or after `cb9c94aa` (PACT-170),
-  once this spec is approved.
+  once this spec is approved. E1 runs at Test (S11).
 
 ## S9 Rollback
 
@@ -258,19 +258,26 @@ still in `claude --resume`. No install step changes, so nothing else moves.
    closed; measured by E1.
 3. **`claude rm` on a session whose worktree is gone** is not yet measured:
    whether it exits 0, and whether it touches the branch or anything else.
-   E1 below settles it before the build.
+   E1, at Test (S11), settles it.
 
-## S11 What needs the owner
+## S11 E1, at Test, and who runs it
 
-- **E1, before approval, from a separate terminal** (sessions are denied
-  `claude rm`): on a finished session whose worktree is already gone, run
-  `claude rm <id>`, then check five facts: (a) it exits 0; (b) the session is
-  gone from `claude agents` and from Desktop's sidebar; (c) `claude --resume`
-  still lists it; (d) `claude --bg --resume <session id>` starts it again and
-  it shows in `claude agents` (then stop it); (e) `git branch --list <its
-  branch>` is unchanged. The results are posted on PACT-36. The build starts
-  only when all five hold. If (a), (b) or (e) fails, S3 changes and the spec
-  goes back to Design; if (c) or (d) fails, S1.2's undo changes and the owner
+- **E1 is C12's run, at Test** (lead decision 131, on the owner's words; it
+  no longer gates the build). The lead runs the built cleaner from this
+  change's worktree, `show` then `remove`, on one finished session. The
+  cleaner itself runs `claude rm`. The building session records five facts
+  from that run on PACT-36: (a) `claude rm` exited 0 (the `session taken off
+  the list` line); (b) the session is gone from `claude agents` and from
+  Desktop's sidebar; (c) `claude --resume` still lists it; (d) `claude --bg
+  --resume <session id>` starts it again and it shows in `claude agents`
+  (then stop it); (e) `git branch --list <its branch>` shows what `branch -d`
+  left. If (a), (b) or (e) fails, the change goes back to Build, or to Design
+  if S3 must change; if (c) or (d) fails, S1.2's undo changes and the owner
   decides whether the feature still stands.
-- **C12** at Test: one run of the built cleaner with the real `claude`.
+- **The deny rule and the lead's cleanup.** The owner's view, relayed by the
+  lead: "you're the lead, it's your job to clean up. think that rule came from
+  drift". The deny on a session's direct `claude rm` stays, for direct calls.
+  The cleaner's checked route (S2, S3) is how the lead cleans up. A
+  follow-up: head-chef's cleanup reference still says the owner runs `claude
+  rm` by hand, and should name the cleaner instead.
 - The read-back of the ask, pending.
