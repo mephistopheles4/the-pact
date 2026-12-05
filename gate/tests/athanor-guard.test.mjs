@@ -129,13 +129,18 @@ test('decide refuses guarded host runs for Claude Code Bash and PowerShell witho
   }
 });
 
-// #PACT-171: a host changed run is refused, and the refusal names its athanor
-// route, which athanor.json must define with a base.
+// #PACT-171 C1, C3: a host changed run is refused, the refusal names its
+// athanor route, and athanor.json defines that route with a base athanor
+// carries, the same ref the runner diffs against, and arguments on.
 test('a host changed run is refused with the athanor route that runs it', async () => {
   const res = await guard.decide(claudeCall('node gate/tests/run.mjs changed', 'Bash'), { athanorPresent: async () => true });
   assert.match(res?.reason ?? '', /`athanor run changed`/);
-  const { commands } = JSON.parse(readFileSync(join(REPO, 'athanor.json'), 'utf8'));
-  assert.equal(typeof commands.changed?.base, 'string', 'athanor.json has a changed command with a base');
+  const { changed } = JSON.parse(readFileSync(join(REPO, 'athanor.json'), 'utf8')).commands;
+  assert.match(changed?.base ?? '', /^(?:origin\/|refs\/(?:remotes|tags)\/)\S+$/, 'a remote-tracking branch or a tag');
+  const at = changed.argv.indexOf('gate/tests/run.mjs');
+  assert.ok(at > 0, 'the command runs the gate runner');
+  assert.deepEqual(changed.argv.slice(at + 1), ['changed', '--base', changed.base]);
+  assert.equal(changed.args, true);
 });
 
 // #PACT-146 C1

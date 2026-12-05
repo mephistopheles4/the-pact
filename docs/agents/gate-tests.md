@@ -102,8 +102,8 @@ runs only, never a host run of `gate/tests/run.mjs`.
   host: `athanor run -- node --test gate/tests/<file>.test.mjs`. The repo's [`athanor.json`](../../athanor.json) names the image and the
   commands.
 - **It needs athanor 0.2.0 or later,** the first to carry a command's
-  `base`, which `changed` needs. An older copy stops with exit 125, over
-  the unknown `base` key or, before `4121c28`, asking for an `athanor` key in
+  `base`, which `changed` needs. An older copy stops with exit 125, saying
+  `commands.changed` must be an array of strings or, before `4121c28`, asking for an `athanor` key in
   `package.json`: never add one, and ask the owner to update athanor,
   since an install is the owner's. Run on the host when athanor can't run:
   no Docker, or an older copy.
@@ -130,7 +130,7 @@ runs only, never a host run of `gate/tests/run.mjs`.
   `origin/main`. `athanor run changed -- --list` lists the pick. For another
   base, name it to both: `athanor run changed --base <ref> -- --base <ref>`
   (the runner takes the last `--base`). athanor never fetches, so a stale
-  `origin/main` picks more tests, never fewer; it refuses a shallow or
+  `origin/main` picks more tests, never fewer; athanor refuses a shallow or
   partial clone. Untracked files count only with `--untracked`.
 - **Never Test evidence.** Nothing comes back but the output and the exit
   code: no record file. So a run is never Test evidence, which stays CI's three
