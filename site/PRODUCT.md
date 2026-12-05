@@ -31,7 +31,9 @@ The pact writes down which decisions stay with the person, what the agent settle
 
 ## Capabilities and Constraints
 
-- The first page goes from installing the pact to a first finished task. It is also the home page until there are more.
+- The main page shows what the pact does, visually and with motion, then leads to the install page. It makes sense standing still, and on a phone.
+- Documentation pages have a left menu. The first one is the full install, through to a first finished task.
+- An example Scriptorium is being considered. If it goes in, it is built from `builder/presets/level-3-full.json` when the site is built, never kept as a copy.
 - It teaches Claude Code only, and links to the install guide for Codex and Antigravity.
 - It describes the install as it is today. PACT-162 would change a first install, and the page follows once that merges.
 - No analytics, forms, embeds or third-party scripts. The layout leaves room for videos, and nothing waits for one.
