@@ -242,6 +242,8 @@ per claim below; none duplicates an existing one.
   stopping a live session beyond what the cleaner already stops.
 - **Order:** the build starts from `main` at or after `cb9c94aa` (PACT-170),
   once this spec is approved. E1 runs at Test (S11).
+  It merges only after PACT-177, which removes the pact's deny on `claude rm`,
+  is on `main` (lead decision 139); it is, as `f29022fa`.
 
 ## S9 Rollback
 
