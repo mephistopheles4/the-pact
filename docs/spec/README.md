@@ -13,6 +13,7 @@ None yet.
 
 ## All specs
 
+- [0025-cleaner-package-links](0025-cleaner-package-links.md) — the cleaner deletes links inside `node_modules` that it has walked to a place inside the worktree, then removes the worktree; any other link still keeps it; a refused git removal prints git's one line, escaped
 - [0024-gh-app-unix-stores](0024-gh-app-unix-stores.md) — `gh-app.mjs` keeps the agent app's key in the macOS Keychain or a Linux Secret Service as well as Windows Credential Manager, with an opt-in key folder on Linux, a refusal where no store answers, and none in a cloud session
 - [0023-project-setup-and-guard-audit](0023-project-setup-and-guard-audit.md) — `/pact:inscribe` sets a project up with short key files, offered once per project; `/pact:winnow` lists the guards that stop no attacker; a new guard names its attacker; a project may add sensitive labels
 - [0022-sensitive-work-as-settings](0022-sensitive-work-as-settings.md) — save the sensitive labels and route as a `sensitive` key in `config.json`, filled into the one copy of the wording in `pact/rules.md`, with saved `sensitive` edits still rendering
