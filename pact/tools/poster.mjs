@@ -58,7 +58,8 @@
 //   1  RESULT: mismatch <url>     posted, but a field differs
 //   1  RESULT: unverified <url>   posted, but the read-back failed or was unusable
 //   2  RESULT: refused <count>    a usage fault or a content refusal; nothing sent
-//   3  RESULT: failed             the post call failed; it may or may not have landed
+//   3  RESULT: failed             the post call failed; the NEXT: line says whether
+//                                 GitHub refused it, or it may have landed
 //   4  RESULT: unavailable        a read before posting failed, or the poster
 //                                 itself failed before sending; nothing sent
 //   0  RESULT: dry-run <surface>
@@ -1170,11 +1171,11 @@ const LINE_BREAKS_RE = new RegExp(`[${cp(0x85)}${cp(0x2028)}${cp(0x2029)}]`, 'g'
  * value, is withheld and only the rule is named. The scan reads the whole
  * line, so a secret longer than the cap, or across it, is still seen.
  */
-export function saidLine(stderr, ctx) {
+export function saidLine(stderr, ctx, who = 'gh') {
   const whole = String(stderr ?? '').split(/\r?\n/)[0];
   const line = whole.slice(0, 300);
   const rules = [...new Set(scan([{ field: 'stderr', text: whole }], { ...ctx, surface: null }).map(r => r.rule))];
-  return rules.length ? `gh said: (withheld: ${rules.join(', ')})` : `gh said: ${JSON.stringify(line).replace(LINE_BREAKS_RE, c => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`)}`;
+  return rules.length ? `${who} said: (withheld: ${rules.join(', ')})` : `${who} said: ${JSON.stringify(line).replace(LINE_BREAKS_RE, c => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`)}`;
 }
 
 /** A JSON answer, or undefined; never an error message, which would quote the answer. */
@@ -1184,6 +1185,38 @@ function parseJson(s) {
   } catch {
     return undefined;
   }
+}
+
+/**
+ * Whether GitHub answered a send with a refusal, so nothing landed (PACT-164):
+ * a 4xx status, which gh writes at the end of its first error line. A 408 is
+ * a timeout, so it counts as no clear answer, like a 5xx or a dropped connection.
+ */
+function wasRefused(stderr) {
+  const status = /^gh: (?:.*\(HTTP (\d{3})\)|HTTP (\d{3}))$/.exec(stderr.split(/\r?\n/)[0]);
+  const code = status?.[1] ?? status?.[2] ?? '';
+  return code.startsWith('4') && code !== '408';
+}
+
+/**
+ * Why GitHub refused: the `errors` its answer lists, which gh leaves out of its
+ * error line. Never an error's `value`, which quotes what was sent.
+ */
+function whyLines(stdout, ctx) {
+  const errors = parseJson(stdout)?.errors;
+  if (!Array.isArray(errors)) return [];
+  const why = errors
+    .map(e => (typeof e === 'string' ? [e] : [e?.resource, e?.field, e?.code, e?.message]).filter(x => typeof x === 'string').join(' '))
+    .filter(Boolean)
+    .join('; ');
+  return why ? [saidLine(why, ctx, 'GitHub')] : [];
+}
+
+/** The result of a send that failed: exit 3, with the NEXT line for a refusal or, with no clear answer, `unclear`. */
+function sendFailed(sent, ctx, refusal, unclear) {
+  const said = saidLine(sent.stderr, ctx);
+  const lines = wasRefused(sent.stderr) ? [said, ...whyLines(sent.stdout, ctx), refusal] : [said, unclear];
+  return { code: 3, lines: [...lines, 'RESULT: failed'] };
 }
 
 // ---------------------------------------------------------------- the edit checks (#413)
@@ -1503,11 +1536,15 @@ export function editFinalChecks(plan, body) {
 // ---------------------------------------------------------------- the NEXT line
 
 /**
- * The line a session reads after exit 3, where the post may have landed: the
+ * The line a session reads after exit 3 when GitHub gave no clear answer, so the post may have landed: the
  * page to look at and the login the poster checked, both known before it
  * sent, never text from gh or the body.
  */
-const failedNext = (page, login) => `NEXT: the post may have landed. Look at ${page} for a post by ${login} before anything else. If it is there, never post it again: tell the owner its link. If it isn't, tell the owner, and post again only on their word. If you can't tell, tell the owner, and don't post.`;
+const failedNext = (page, login) => `NEXT: the post may have landed. Look at ${page} for a post by ${login} before anything else. If it is there, never post it again: tell the owner its link. If it isn't, post it once more, with no word from the owner. If you can't tell, or this was that second try, tell the owner, and don't post.`;
+
+/** The lines after exit 3 when GitHub refused the send, so nothing landed. */
+const POST_REFUSED = "NEXT: GitHub refused the post, so nothing was posted. Fix what the lines above name and post again, with no word from the owner. If you can't fix it, tell the owner, and go on.";
+const EDIT_REFUSED = "NEXT: GitHub refused the edit, so nothing was changed. Fix what the lines above name and send it again, with no word from the owner. If you can't fix it, tell the owner, and go on.";
 
 /** The line after exit 1, where the post landed: the form says what the address below it is: the post's link, only the page it sits on, or, on a mismatch, the link with the fields named above. */
 const landedNext = form => `NEXT: the post landed. Never post it again. Tell the owner, with ${form}.`;
@@ -1517,7 +1554,7 @@ const LANDED_MISMATCH = landedNext('the link below and the fields named above');
 const editLanded = form => `NEXT: the edit landed. Never send it again. Tell the owner, with ${form}.`;
 const EDIT_LANDED_LINK = editLanded('the link below');
 const EDIT_LANDED_MISMATCH = editLanded('the link below and the fields named above');
-const editFailedNext = url => `NEXT: the edit may have landed. Before anything else, compare the item at ${url} with what you sent: the text between the poster's own parts against your body_file and, if you moved the read-back, that its Read-back line names your intent.comment. If all of that holds, never send it again: tell the owner its link. If any of it doesn't, tell the owner, and send it again only on their word. If you can't tell, tell the owner, and don't send it.`;
+const editFailedNext = url => `NEXT: the edit may have landed. Before anything else, compare the item at ${url} with what you sent: the text between the poster's own parts against your body_file and, if you moved the read-back, that its Read-back line names your intent.comment. If all of that holds, never send it again: tell the owner its link. If any of it doesn't, send it once more, with no word from the owner. If you can't tell, or this was that second try, tell the owner, and don't send it.`;
 
 // ---------------------------------------------------------------- one post
 
@@ -1695,7 +1732,7 @@ function editItem(plan, p, args, who, io, ctx, setPhase) {
 
   setPhase('sending');
   const sent = io.gh(args, JSON.stringify(p.request));
-  if (!sent.ok) return { code: 3, lines: [saidLine(sent.stderr, ctx), editFailedNext(url), 'RESULT: failed'] };
+  if (!sent.ok) return sendFailed(sent, ctx, EDIT_REFUSED, editFailedNext(url));
   setPhase('sent');
   const again = get(ghArgs('GET', p.path, false));
   if (!again.ok) return { code: 1, lines: [saidLine(again.stderr, ctx), EDIT_LANDED_LINK, `RESULT: unverified ${url}`] };
@@ -1917,7 +1954,7 @@ function send(s, io, app) {
 
     phase = 'sending';
     const sent = io.gh(args, JSON.stringify(p.request));
-    if (!sent.ok) return { code: 3, lines: [saidLine(sent.stderr, ctx), failedNext(near, checkedLogin), 'RESULT: failed'] };
+    if (!sent.ok) return sendFailed(sent, ctx, POST_REFUSED, failedNext(near, checkedLogin));
     phase = 'sent';
     const id = idText(parseJson(sent.stdout)?.[p.key]);
     if (id === null) return { code: 1, lines: [`the answer carried no usable ${p.key}`, LANDED_PAGE, `RESULT: unverified ${near}`] };
