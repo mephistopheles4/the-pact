@@ -48,7 +48,7 @@ test('C19: one apply links each skill and records the link; a command turned off
     assert.equal(kind(h, `${SKILLS}/${n}`), 'link', n);
     pointsAt(h, `${SKILLS}/${n}`, `.pact/skills/${n}`);
   }
-  assert.deepEqual(links(h), ['banish', 'chronicle', 'decipher', 'finis', 'help', 'scriptorium', 'scry', 'trace'].map(n => ['codex', `${SKILLS}/pact-${n}`, `.pact/skills/pact-${n}`]));
+  assert.deepEqual(links(h), ['banish', 'chronicle', 'decipher', 'finis', 'help', 'inscribe', 'scriptorium', 'scry', 'trace'].map(n => ['codex', `${SKILLS}/pact-${n}`, `.pact/skills/pact-${n}`]));
   const again = install(repo, h);
   passed(again);
   assert.match(again.stdout, /^Nothing to do\.\r?$/m, again.out);
@@ -225,7 +225,7 @@ test('C19: a harness that does not discover a linked skill gets copies, beside a
   assert.deepEqual([kind(h, `${SKILLS}/pact-finis`), kind(h, `${AG}/pact-finis`)], ['link', 'folder']);
   assert.equal(read(h, `${AG}/pact-finis/SKILL.md`), read(h, '.pact/skills/pact-finis/SKILL.md'));
   assert.ok(record(h).files.some(f => f.path === `${AG}/pact-finis/SKILL.md` && f.harness === 'antigravity'));
-  assert.deepEqual(links(h).map(l => l[0]), Array(8).fill('codex'));
+  assert.deepEqual(links(h).map(l => l[0]), Array(9).fill('codex'));
   const again = install(repo, h);
   passed(again);
   assert.match(again.stdout, /^Nothing to do\.\r?$/m, again.out);

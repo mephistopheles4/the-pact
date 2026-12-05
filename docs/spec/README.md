@@ -13,6 +13,7 @@ None yet.
 
 ## All specs
 
+- [0023-project-setup-and-guard-audit](0023-project-setup-and-guard-audit.md) — `/pact:inscribe` sets a project up with short key files, offered once per project; `/pact:winnow` lists the guards that stop no attacker; a new guard names its attacker; a project may add sensitive labels
 - [0022-sensitive-work-as-settings](0022-sensitive-work-as-settings.md) — save the sensitive labels and route as a `sensitive` key in `config.json`, filled into the one copy of the wording in `pact/rules.md`, with saved `sensitive` edits still rendering
 - [0021-scriptorium-visual-guidance](0021-scriptorium-visual-guidance.md) — restructure Scriptorium (`builder/scriptorium.html`) with Everyday/Advanced grouping, dismissible 3-step orientation strip + chat callout, multi-workflow playbook switcher, plain-English run preview, and canvas visual hierarchy/legend with installed vs amber missing-skill badges
 - [0020-multi-workflow-playbook](0020-multi-workflow-playbook.md) — replace the single inline workflow table with a compact routing index in `pact/rules.md`, shipped playbooks under `pact/workflows/` (`software-delivery.md` and `social-media-post.md`), multi-workflow `playbooks` builder schema with backwards compatibility, and updated `/pact:help` and docs

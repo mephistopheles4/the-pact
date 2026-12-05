@@ -51,15 +51,15 @@ function refusedUnchanged(repo, h, says) {
 // #PACT-141 C2, C3
 test('C2/C3: default commands install under commands/pact/, make-it-so is opt-in, commandsOff deletes a default, and legacy config gets an upgrade NOTE', t => {
   const repo = repoWithFinis(t);
-  const defaults = ['banish', 'chronicle', 'decipher', 'finis', 'help', 'scriptorium', 'scry', 'trace'];
+  const defaults = ['banish', 'chronicle', 'decipher', 'finis', 'help', 'inscribe', 'scriptorium', 'scry', 'trace'];
 
-  // Fresh install with no commands key: installs all 8 defaults, omits make-it-so, and emits no upgrade NOTE.
+  // Fresh install with no commands key: installs all 9 defaults, omits make-it-so, and emits no upgrade NOTE.
   const hDefault = home(t);
   const dryDefault = install(repo, hDefault);
   passed(dryDefault);
   assert.doesNotMatch(dryDefault.stdout, /NOTE: default pact commands now install automatically/, dryDefault.out);
   passed(applyBound(repo, hDefault, { fresh: true }));
-  assert.deepEqual(readdirSync(join(hDefault, '.claude', 'commands', 'pact')).sort(), defaults.map(n => `${n}.md`), 'all 8 default commands, no make-it-so');
+  assert.deepEqual(readdirSync(join(hDefault, '.claude', 'commands', 'pact')).sort(), defaults.map(n => `${n}.md`), 'all 9 default commands, no make-it-so');
 
   // Empty commands array with no commandsOff emits the upgrade NOTE.
   const hEmpty = homeWith(t, []);
