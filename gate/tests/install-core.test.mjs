@@ -525,6 +525,64 @@ test('the dry run: a retired checkpoint-stops draws the WARN in the spec\'s word
 });
 
 
+// PACT-169: a configuration with a base, the pact's default. Its lines name each section the default gave, the digest takes the
+// default's lines after the person's, and a section from the default needs a base in a person's file.
+const DB = H('5');
+const DD = digestOf(`user ${U}\nblock a.md ${H('e')}\ndefault ${DB}\nblock tiers.md ${H('b')}\nworkflow software-delivery workflow-software-delivery.md ${H('c')}\n`);
+const baseRender = () => ({ in: [`RENDERED ${H('a')}`, `DIFF ${H('d')}`, `CONFIG user ${U}`, `EDIT moves replace ${H('e')} a.md`, `EDIT tiers replace ${H('b')} tiers.md default`, `DIGEST ${DD}`, 'SAME-AS-DEFAULT moves', 'SENSITIVE set default', `BASE default ${DB}`, 'COMMANDS none', 'COMMANDS_OFF none', 'TOOLS none', `WORKFLOW software-delivery workflow-software-delivery.md ${H('c')} ${H('c')} default`, 'RESULT: pass'].join('\n') });
+{
+  const base = baseRender;
+  const run = renderRun();
+  const rows = [
+    { id: 'default-edit-no-base', plant: rep(`BASE default ${DB}\n`, ''), fails: ['render-base'], why: "a section from the default with no base" },
+    { id: 'base-twice', plant: rep('COMMANDS none', `BASE default ${DB}\nCOMMANDS none`), fails: ['render-base'], why: 'one base' },
+    { id: 'base-on-the-default', plant: rep(`CONFIG user ${U}`, `CONFIG default ${U}`), fails: ['render-base'], why: "the pact's default takes no base of its own" },
+    { id: 'base-left-out-of-digest', plant: rep(`DIGEST ${DD}`, `DIGEST ${digestOf(`user ${U}\nblock a.md ${H('e')}\n`)}`), fails: ['render-digest'], why: "a digest that leaves the default's lines out" },
+    { id: 'same-as-default-for-the-default', plant: rep('SAME-AS-DEFAULT moves', 'SAME-AS-DEFAULT tiers'), fails: ['render-same-as-default'], why: "only a person's own replace block can match the default" },
+    { id: 'same-as-default-twice', plant: rep('SAME-AS-DEFAULT moves', 'SAME-AS-DEFAULT moves\nSAME-AS-DEFAULT moves'), fails: ['render-same-as-default'], why: 'one part named once' },
+    { id: 'base-with-no-config', plant: t => ({ in: noneBase().in.replace('RESULT', `BASE default ${DB}\nRESULT`) }), fails: ['render-none-extras'], why: 'a base beside no configuration' },
+  ];
+  test('renderer lines with a base: base passes', async t => assertPasses(await run(base(), t)));
+  for (const r of rows) test(`renderer lines with a base: ${r.id}`, async t => assertFails(await run(r.plant(base()), t), r.fails, r.says));
+  test('renderer lines with a base: base passes after the rows', async t => assertPasses(await run(base(), t)));
+}
+
+// PACT-169 C1, C5, C6: with a base the default's files are part of the configuration the install records and compares, the dry run
+// names the base and each section's source, the security-defaults line names its parts by source, and a copied block gets a note.
+test('with a base, the record and the change check take the default, and the dry run names the base, each source and a copied block', () => {
+  const parse = text => core.parseRenderLines(text.split('\n'), { project: false, hash: sha256 });
+  const p = parse(baseRender().in);
+  assert.equal(p.base, DB);
+  assert.deepEqual([...p.blockHashes], [['a.md', H('e')]]);
+  assert.deepEqual([...p.defaultBlockHashes], [['tiers.md', H('b')], ['workflow-software-delivery.md', H('c')]]);
+  assert.deepEqual([...core.configNow(p)], [['user', U], ['block a.md', H('e')], ['default', DB], ['default-block tiers.md', H('b')], ['default-block workflow-software-delivery.md', H('c')]]);
+  const record = core.parseRecord(core.recordText({ commit: 'x', digest: DD, harnesses: [], userHash: U, blockHashes: p.blockHashes, baseHash: p.base, defaultBlockHashes: p.defaultBlockHashes, files: new Map(), entries: [], gateNow: new Map() }));
+  assert.equal(core.configStale(core.configNow(p), record.config), false, 'the same files are unchanged');
+  // A change to the default's block alone is a change.
+  const moved = parse(baseRender().in.replace(`${H('b')} tiers.md default`, `${H('9')} tiers.md default`).replace(`DIGEST ${DD}`, `DIGEST ${digestOf(`user ${U}\nblock a.md ${H('e')}\ndefault ${DB}\nblock tiers.md ${H('9')}\nworkflow software-delivery workflow-software-delivery.md ${H('c')}\n`)}`));
+  assert.equal(core.configStale(core.configNow(moved), record.config), true);
+  assert.match(core.securityDefaultsLine(moved, record), / The configuration CHANGED since the last install\.$/);
+  assert.equal(
+    core.securityDefaultsLine(p, null),
+    `WARN: SECURITY DEFAULTS: the user configuration, with the pact's default (${core.DEFAULT_CONFIG_NAME}) as its base, edits tiers (default), sensitive (default), workflow (default), which changes the pact's security defaults; read those parts in the rendered rules file before you install. No install is recorded to compare with.`,
+  );
+  const block = core.configBlock(p, H('9'), record);
+  assert.ok(block.includes(`  base: the pact's default, ${core.DEFAULT_CONFIG_NAME}: sha256 ${DB}, unchanged since the last install`), block.join('\n'));
+  assert.ok(block.includes(`  default block file ${core.DEFAULT_CONFIG_DIR}/blocks/tiers.md: sha256 ${H('b')}, unchanged since the last install`), block.join('\n'));
+  assert.ok(block.includes("  WARN: the pact's default configuration, your base, edits tiers (replace)."), block.join('\n'));
+  assert.ok(block.includes('  WARN: the user configuration edits moves (replace).'), block.join('\n'));
+  assert.ok(block.includes("  WARN: the pact's default configuration, your base, sets the sensitive list and route."), block.join('\n'));
+  assert.ok(block.includes("  WARN: the pact's default configuration, your base, sets workflow playbook software-delivery."), block.join('\n'));
+  assert.ok(block.includes("  NOTE: moves: your block is a copy of the pact's default, so the default's later changes don't reach it; save from your Scriptorium page to follow the default instead."), block.join('\n'));
+  // Without a base, no base line and no default keys; the note still shows for a copied block.
+  const plain = parse(renderBase().in.replace('RESULT', 'SAME-AS-DEFAULT moves\nRESULT'));
+  assert.equal(plain.base, null);
+  assert.deepEqual([...core.configNow(plain)], [['user', U], ['block a.md', H('e')]]);
+  const plainBlock = core.configBlock(plain, H('9'), null);
+  assert.ok(!plainBlock.some(l => l.startsWith('  base: ')), plainBlock.join('\n'));
+  assert.ok(plainBlock.some(l => l.startsWith("  NOTE: moves: your block is a copy of the pact's default")), plainBlock.join('\n'));
+});
+
 // #PACT-141 C3
 test('the renderer lines: the parse gives the hashes, the configuration, the edits, the values and the agent settings', () => {
   const p = core.parseRenderLines(renderBase().in.split('\n'), { project: false, hash: sha256 });

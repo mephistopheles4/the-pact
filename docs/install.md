@@ -335,8 +335,15 @@ parts:
   line says so. To keep the pact's own text instead, write a configuration of
   your own: `{"schema": 1}` alone renders the pact's text with only the
   configuration notice added. If you do have one, it is used whole, never
-  mixed with the default: the block lists each setting and edit, and a
-  rendered hash the apply command carries. A project install never takes the
+  mixed with the default, unless it holds `"base": "default"`: then each
+  part, `sensitive` key or workflow your file leaves alone comes from the
+  default, read beside it, so a later change to the default reaches you, and
+  a block line names the base with each of its block files. The block lists
+  each setting and edit, `WARN` lines naming whether each comes from you or
+  from the base, and a rendered hash the apply command carries. A `NOTE:`
+  line names any block of yours that is the default's byte for byte: the
+  default's later changes don't reach it until you save from the
+  Scriptorium, which drops it so the part follows the default. A project install never takes the
   default. The default's workflow names skills on the stages only, and its
   sensitive list matches the pact text's three labels — auth, crypto and
   data migrations — differing in setting the executor model at medium at Build. It names no skill sources, so the dry run shows
