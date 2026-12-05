@@ -81,4 +81,4 @@ The roster below is a hypothesis: use on real work selects it.
 
 ## Pact commands
 
-- **Pact command:** an explicit command the pact ships in `pact/commands/`, invoked as `/pact:<name>` on Claude Code and `pact-<name>` on Codex and Antigravity, with `disable-model-invocation: true` so the model can't start it on its own. Nine defaults (`help`, `scriptorium`, `scry`, `finis`, `decipher`, `trace`, `banish`, `chronicle`, `inscribe`) install automatically (disableable via `commandsOff` except `scriptorium`); `make-it-so` stays opt-in via `commands`.
+- **Pact command:** an explicit command the pact ships in `pact/commands/`, invoked as `/pact:<name>` on Claude Code and `pact-<name>` on Codex and Antigravity, with `disable-model-invocation: true` so the model can't start it on its own. Ten defaults (`help`, `scriptorium`, `scry`, `finis`, `decipher`, `trace`, `banish`, `chronicle`, `inscribe`, `winnow`) install automatically (disableable via `commandsOff` except `scriptorium`); `make-it-so` stays opt-in via `commands`.

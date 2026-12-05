@@ -214,6 +214,10 @@ trade-off.
   and I can override any cost.
 - **The security bar.** A security fix is due unless its cost is grossly out
   of proportion to the risk it closes, and I see both.
+- **A guard names its attacker.** Add a guard only against an attacker the
+  project's threat model places in scope, and say which. With no threat model,
+  add one only for work on the sensitive-work list. Any other is left out and
+  noted, unless I ask for it.
 - **An empty limit** is my judgment: a finding that spends that cost comes to
   me as a trade-off.
 
@@ -221,7 +225,7 @@ trade-off.
 | Cost | Counted as | Limit | At the limit |
 | --- | --- | --- | --- |
 | Tests added | Tests that earn no claim: none backs one, it repeats one that already does, or it pins how the work is done rather than what it does. | 2 per change | The finding becomes a trade-off for me: the test, the claim it would back, and its upkeep |
-| Hardening | Guards for paths off the sensitive-work list that the project's threat model, if any, doesn't place in scope | 0 | Reported as a note; never built unasked |
+| Hardening | Guards the rule "A guard names its attacker" leaves out | 0 | Reported as a note; never built unasked |
 | Follow-up issues | Issues filed from one review, each naming its trigger: an event or step that must not happen before it lands; one with no trigger counts as past the limit | 2 | The rest listed as notes in the review's record; I pick which to file |
 | Lens pairs | Lens pairs run in one review round; a lens offered alone counts as a pair | 2 | The next pair becomes a trade-off for me: which pair it would replace, and what it would check |
 | Review rounds | Review rounds at one stage, a spec or Test, follow-ups and closing reads included; a ticket cut from an approved spec gets no spec round of its own | 2, the second declared final | A new low is noted in the review's record or filed; a new medium becomes a trade-off for me; a high security finding is an offer to me to reopen the stage |

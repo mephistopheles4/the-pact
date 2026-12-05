@@ -15,7 +15,7 @@ const CHARACTER_HITS_MAX = 20;
 // scriptorium); make-it-so stays opt-in via commands. Seam A and the renderer
 // read this list; the install keeps an equal copy held by a test.
 // Adding a name is a change to gate code, so it needs a bad case (AGENTS.md).
-const DEFAULT_COMMANDS = Object.freeze(['help', 'scriptorium', 'scry', 'finis', 'decipher', 'trace', 'banish', 'chronicle', 'inscribe']);
+const DEFAULT_COMMANDS = Object.freeze(['help', 'scriptorium', 'scry', 'finis', 'decipher', 'trace', 'banish', 'chronicle', 'inscribe', 'winnow']);
 const PACT_COMMANDS = Object.freeze([...DEFAULT_COMMANDS, 'make-it-so']);
 // The pact's own tools (#280), each a file pact/tools/<name>.mjs that
 // installs to pact/tools/<name>.mjs only when the configuration's tools list
