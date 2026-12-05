@@ -13,6 +13,7 @@ None yet.
 
 ## All specs
 
+- [0027-cleaner-archives-sessions](0027-cleaner-archives-sessions.md) — after the cleaner removes a worktree, it takes the background session whose own record names that folder off Claude Code's session list with `claude rm`, keeping its conversation, and offers the same for sessions whose worktree is already gone; any doubt leaves the session and names it back
 - [0026-signet](0026-signet.md) — signet, an opt-in pact tool that runs Proton Pass's `pass-cli` as the agent's own identity and puts a secret into one command's environment, on a key store shared with `gh-app.mjs`
 - [0025-cleaner-package-links](0025-cleaner-package-links.md) — the cleaner deletes links inside `node_modules` that it has walked to a place inside the worktree, then removes the worktree; any other link still keeps it; a refused git removal prints git's one line, escaped
 - [0024-gh-app-unix-stores](0024-gh-app-unix-stores.md) — `gh-app.mjs` keeps the agent app's key in the macOS Keychain or a Linux Secret Service as well as Windows Credential Manager, with an opt-in key folder on Linux, a refusal where no store answers, and none in a cloud session

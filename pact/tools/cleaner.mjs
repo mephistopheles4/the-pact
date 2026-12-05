@@ -29,6 +29,15 @@
 // alive, and only then removes as it does for any worktree. With no claude
 // found, the cleaner stops nothing and the worktree stays in use.
 //
+// The session (PACT-36, spec 0027). A worktree's background session is the one
+// job whose ~/.claude/jobs/<short>/state.json names the folder as its
+// worktreePath, matched at read time; the job joins the tag. After a worktree
+// is counted removed, remove runs `claude agents --json --all` once, and for
+// each job whose entry says done or stopped, whose branch git no longer
+// lists, with nothing at its folder again, `claude rm <short>` (claude by its absolute path, no shell, 30 s). A job
+// whose worktree is already gone gets its own block and tag. Any doubt leaves
+// the session on the list, named with a fixed reason, and never sets the exit.
+//
 // The override (#523) is the one way past a refusal. A soft risk (changed or
 // untracked files, commits found nowhere else on a branch, a lock that is not
 // a stopped session's) gets a warning naming what is lost, an undo line with
@@ -498,6 +507,196 @@ export function sessionCwds(home, platform = process.platform) {
   });
 }
 
+// ---------------------------------------------------------------- the session list (PACT-36)
+
+const JOB_MAX = 64 * 1024;
+const OFF_STATES = new Set(['done', 'stopped']);
+const NO_LIST = 'the session list could not be read';
+const TWO_SESSIONS = 'more than one session names it';
+const DISAGREE = 'the session records disagree';
+const NO_CLAUDE = 'claude was not found';
+const RUNNING = 'it may still be running';
+const AGAIN = 'something is at its folder again';
+const RM_REFUSED = 'claude rm refused it';
+const BRANCH_THERE = 'its branch is still there';
+const SURE_LINE = 'its background session leaves the session list after removal; its conversation stays in claude --resume';
+const ORPHAN_LINE = 'its worktree is gone; remove takes its session off the list; its conversation stays in claude --resume';
+
+/**
+ * The background jobs Claude Code keeps, one folder each, `~/.claude/jobs/<short>/state.json` (PACT-36 S2.1, S2.2):
+ * each one's short id and the fields the match reads, through listings alone. null when the list can't be read for
+ * sure: a jobs folder, job folder or state.json that is a link or the wrong kind, a state.json over 64 KiB, one that
+ * doesn't parse, or a listing that fails. No jobs folder is an empty list. Folders not named with 8 hex are skipped.
+ */
+export function jobRecords(home, platform = process.platform, readdir = readdirSync) {
+  const list = dir => {
+    try {
+      return readdir(dir, { withFileTypes: true });
+    } catch (e) {
+      if (e?.code === 'ENOENT') return [];
+      throw e;
+    }
+  };
+  /** The entry named `name`, in any case where the file system folds case; two that differ only in case fail. */
+  const pick = (entries, name) => {
+    const exact = entries.find(e => e.name === name);
+    if (exact || !FOLDS(platform)) return exact;
+    const same = entries.filter(e => e.name.toLowerCase() === name.toLowerCase());
+    if (same.length > 1) throw new Error('names that differ only in case');
+    return same[0];
+  };
+  try {
+    const claude = join(home, '.claude');
+    const top = pick(list(claude), 'jobs');
+    if (!top) return [];
+    if (top.isSymbolicLink() || !top.isDirectory()) return null;
+    const dir = join(claude, top.name);
+    const jobs = [];
+    for (const e of list(dir)) {
+      if (!JOB_RE.test(e.name)) continue;
+      if (e.isSymbolicLink() || !e.isDirectory()) return null;
+      const folder = join(dir, e.name);
+      const s = pick(list(folder), 'state.json');
+      if (!s) continue;
+      if (s.isSymbolicLink() || !s.isFile()) return null;
+      const file = join(folder, s.name);
+      if (lstatSync(file).size > JOB_MAX) return null;
+      const doc = JSON.parse(readFileSync(file, 'utf8'));
+      if (doc === null || typeof doc !== 'object') return null;
+      jobs.push({ short: e.name, daemonShort: doc.daemonShort, template: doc.template, sessionId: doc.sessionId, worktreePath: doc.worktreePath, worktreeBranch: doc.worktreeBranch });
+    }
+    return jobs;
+  } catch {
+    return null;
+  }
+}
+
+/** A job the match may take (PACT-36 S2.3): its folder name is its daemonShort, a bg template, a sessionId the short id opens, a path. */
+const isJob = j => JOB_RE.test(j.short) && j.daemonShort === j.short && j.template === 'bg' && typeof j.sessionId === 'string' && j.sessionId.startsWith(j.short) && typeof j.worktreePath === 'string';
+
+/**
+ * The session of one worktree (PACT-36 S2.3 to S2.5), made at read time while the folder is there: null when no job
+ * names it, `{ stay }` with the reason it stays on the list, or `{ job, sessionId }` for one sure match. `where` is
+ * every form of the worktree's path; a job's path is compared in every form too, as a session's cwd is.
+ */
+export function sessionOf(jobs, where, branch, stops, platform = process.platform) {
+  if (jobs === null) return { stay: NO_LIST };
+  const same = jobs.filter(j => isJob(j) && forms(j.worktreePath).some(p => where.some(w => fold(p, platform) === fold(w, platform))));
+  if (!same.length) return null;
+  if (same.length > 1) return { stay: TWO_SESSIONS };
+  const [j] = same;
+  // The branch the job made, when it names one, and the finished session's own job, when there is one, must agree.
+  if ((j.worktreeBranch != null && j.worktreeBranch !== branch) || (stops && stops[0] !== j.short)) return { stay: DISAGREE };
+  return { job: j.short, sessionId: j.sessionId, branch };
+}
+
+/**
+ * The sessions whose worktree is already gone (PACT-36 S2.7): a job whose path, as written and never resolved, is a
+ * folder name the cleaner reads directly under this repository's .claude/worktrees, with nothing at that path and no
+ * record in git's worktree list. One block per folder name, in name order; two jobs for one name stay on the list.
+ * @returns {Item[]}
+ */
+function orphansOf(jobs, records, main, container, worktrees, platform) {
+  if (!jobs) return [];
+  const listed = new Set(records.map(r => fold(resolve(r.worktree), platform)));
+  /** @type {Map<string, { path: string, jobs: any[] }>} */
+  const byName = new Map();
+  for (const j of jobs) {
+    if (!isJob(j) || remote(j.worktreePath, platform)) continue;
+    const path = resolve(local(j.worktreePath));
+    if (fold(dirname(path), platform) !== fold(container, platform)) continue;
+    const name = basename(path);
+    if (!NAME_RE.test(name) || (worktrees.length && !worktrees.includes(name))) continue;
+    if (listed.has(fold(path, platform))) continue;
+    try {
+      if (present(path)) continue;
+    } catch {
+      continue; // a path that can't be checked is no orphan
+    }
+    const key = FOLDS(platform) ? name.toLowerCase() : name;
+    const at = byName.get(key) ?? { path, jobs: [] };
+    at.jobs.push(j);
+    byName.set(key, at);
+  }
+  return [...byName.values()].sort((a, b) => (basename(a.path) < basename(b.path) ? -1 : 1)).map(({ path, jobs: js }) => {
+    const name = basename(path);
+    if (js.length > 1) return { name, path, orphan: true, keep: TWO_SESSIONS };
+    // With no branch named, remove couldn't check that the branch is gone (S3.3), so the session stays.
+    if (typeof js[0].worktreeBranch !== 'string') return { name, path, orphan: true, keep: DISAGREE };
+    const session = { job: js[0].short, sessionId: js[0].sessionId, branch: js[0].worktreeBranch };
+    return { name, path, main, orphan: true, keep: null, session, tag: tagOf({ main, orphan: name, session }) };
+  });
+}
+
+/**
+ * Whether git lists no local branch of exactly that name (PACT-36 S3.3), in the repository's main folder. A read
+ * that fails counts as the branch being there.
+ * @param {(dir: string, args: string[]) => { ok: boolean, stdout: string }} git
+ * @param {string} main
+ * @param {string} branch
+ */
+function branchGoneIn(git, main, branch) {
+  const r = git(main, ['for-each-ref', '--format=%(refname)', `refs/heads/${branch}`]);
+  return r.ok && !r.stdout.split('\n').includes(`refs/heads/${branch}`);
+}
+
+/**
+ * Claude Code's list of background sessions, read once (PACT-36 S3.2): a map from short id to its entry, an id two
+ * entries carry mapping to null. null when claude fails, times out or prints what doesn't parse as a list.
+ */
+function agentsList(stopper) {
+  const r = stopper.spawn(stopper.claude, ['agents', '--json', '--all'], { cwd: stopper.cwd, env: stopper.env, encoding: 'utf8', timeout: STOP_MS, windowsHide: true, maxBuffer: 16 * 1024 * 1024 });
+  if (r.error || r.status !== 0 || typeof r.stdout !== 'string') return null;
+  let all;
+  try {
+    all = JSON.parse(r.stdout);
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(all)) return null;
+  const byId = new Map();
+  for (const e of all) if (e && typeof e.id === 'string') byId.set(e.id, byId.has(e.id) ? null : e);
+  return byId;
+}
+
+/**
+ * One session off the list (PACT-36 S3.2 to S3.5): null when `claude rm` took it off, else the reason it stays.
+ * @param {string} path
+ * @param {any} session
+ * @param {any} entry
+ * @param {any} stopper
+ * @param {(branch: string) => boolean} branchGone
+ */
+function takeOff(path, session, entry, stopper, branchGone) {
+  if (!entry || entry.sessionId !== session.sessionId || !OFF_STATES.has(entry.state)) return RUNNING;
+  // A branch still there may hold work claude rm could take with it: a branch the cleaner kept, or one never read.
+  if (session.branch != null && !branchGone(session.branch)) return BRANCH_THERE;
+  // Last, without following a link: anything at the folder, a new worktree of the same name included, keeps the session.
+  try {
+    if (present(path)) return AGAIN;
+  } catch {
+    return AGAIN;
+  }
+  const r = stopper.spawn(stopper.claude, ['rm', session.job], { cwd: stopper.cwd, env: stopper.env, encoding: 'utf8', timeout: STOP_MS, windowsHide: true });
+  return !r.error && r.status === 0 ? null : RM_REFUSED;
+}
+
+/**
+ * The sessions of the removed worktrees and of the orphans the yes named, one at a time in that order (PACT-36 S3):
+ * each `off` gains its `why` (null when taken off). `claude agents` runs once, and only when one session may go.
+ * @param {any[]} offs
+ * @param {any} stopper
+ * @param {(branch: string) => boolean} branchGone whether git lists no local branch of that name
+ */
+function takeOffAll(offs, stopper, branchGone) {
+  const go = offs.filter(o => o.item.session && !o.item.session.stay);
+  const listed = go.length && stopper.claude !== null ? agentsList(stopper) : null;
+  for (const o of offs) {
+    const s = o.item.session;
+    o.why = s.stay ?? (stopper.claude === null ? NO_CLAUDE : listed === null ? NO_LIST : takeOff(o.item.path, s, listed.get(s.job), stopper, branchGone));
+  }
+}
+
 /**
  * Whether `p` is a link, the installer's way: lstat sees symlinks and
  * junctions, and a real path that differs from the path given catches the
@@ -884,6 +1083,11 @@ function overrideTagOf(item, bare = false) {
 }
 
 /**
+ * One block of show: a linked worktree, or a session whose worktree is gone (`orphan`, PACT-36 S2.7).
+ * @typedef {{ name: string, path: string, branch?: string | null, tip?: string, keep: string | null, note?: string | string[], keepLists?: any[], facts?: any, risk?: any, tag?: string | null, overrideTag?: string | null, session?: { job?: string, sessionId?: string, branch?: string | null, stay?: string }, main?: string, orphan?: boolean, removedOk?: boolean, noClaude?: boolean }} Item
+ */
+
+/**
  * Every candidate and keep, read fresh: the main worktree, then each linked
  * worktree directly under <main>/.claude/worktrees/, narrowed by --worktree.
  * `lstat` stands in for the lstat of the override read's file tuples.
@@ -897,12 +1101,15 @@ export function readAll(git, { repo, worktrees, home, cwd, platform, recoverable
   const sessions = sessionCwds(home, platform);
   const used = [...sessions.filter(r => !isFinished(r)).map(r => r.cwd), cwd].flatMap(forms);
   const finished = sessions.filter(isFinished).map(r => ({ jobId: r.jobId, sessionId: r.sessionId, file: r.file, pid: r.pid, forms: forms(r.cwd) }));
+  // Claude Code's background jobs (PACT-36): a read that fails is null, which keeps every session on the list and never the run.
+  const jobs = jobRecords(home, platform, readdir);
   const origin = read(git, main, ['for-each-ref', '--format=%(symref)', 'refs/remotes/origin/HEAD']).trim();
   const defaults = origin.startsWith('refs/remotes/origin/') ? [origin.slice('refs/remotes/origin/'.length)] : ['main', 'master'];
   const stashes = read(git, main, ['stash', 'list', '-z', '--format=%gd%x1f%gs']).split('\0').filter(Boolean).map(s => s.split('\x1f'));
   // `branch -d` runs from the main worktree, so a program its own config names keeps every worktree.
   const mainKeep = recoverable ? configKeep(git, main) : null;
   const mainHeld = mainKeep ? { keep: mainKeep, lists: [] } : null;
+  /** @type {Item[]} */
   const items = [];
   for (const rec of records.slice(1)) {
     if ('bare' in rec) continue;
@@ -911,7 +1118,7 @@ export function readAll(git, { repo, worktrees, home, cwd, platform, recoverable
     const name = basename(path);
     if (worktrees.length && !worktrees.includes(name)) continue;
     const branch = typeof rec.branch === 'string' && rec.branch.startsWith('refs/heads/') ? rec.branch.slice('refs/heads/'.length) : null;
-    /** @type {{ name: string, path: string, branch: string | null, tip: string, keep: string | null, note?: string | string[], keepLists?: any[], facts?: any, risk?: any, tag?: string | null, overrideTag?: string | null }} */
+    /** @type {Item} */
     const item = { name, path, branch, tip: rec.HEAD ?? '', keep: null };
     items.push(item);
     try {
@@ -1077,6 +1284,9 @@ export function readAll(git, { repo, worktrees, home, cwd, platform, recoverable
       // What an override would take (#523): read for a folder that is present, in every run, after every keep.
       item.risk = gone ? { submodules: false, hidden: [], failed: false, changed: [], untracked: [], files: [] } : overrideRead(git, path, admin, recoverable, lstat);
       const subjects = branch === null ? [] : [`WIP on ${branch}:`, `On ${branch}:`];
+      // The session that ran here (PACT-36 S2), matched now while the folder is there and carried to the removal.
+      const session = sessionOf(jobs, where, branch, stops, platform);
+      if (session) item.session = session;
       item.facts = {
         main,
         folder: name,
@@ -1091,6 +1301,8 @@ export function readAll(git, { repo, worktrees, home, cwd, platform, recoverable
         ...(pkgLinks ? { packageLinks: pkgLinks } : {}),
         // The sessions join the facts, so a session that changes reads as changed.
         ...(stops ? { stops } : {}),
+        // The session joins the facts only when a job named the folder (or the list failed), so every other tag is as it was.
+        ...(session ? { session } : {}),
         stashes: stashes.filter(([, s]) => subjects.some(p => s?.startsWith(p))).map(([ref]) => ref),
         ...(unpushed ? { unpushed } : {}),
         // The flag joins the facts, so a tag from a run without it never passes a run with it.
@@ -1108,8 +1320,23 @@ export function readAll(git, { repo, worktrees, home, cwd, platform, recoverable
       delete item.tag;
       delete item.risk;
       delete item.overrideTag;
+      delete item.session;
     }
   }
+  // The sessions whose worktree is already gone come after the worktrees (PACT-36 S2.7).
+  for (const o of orphansOf(jobs, records, main, container, worktrees, platform)) {
+    // With no claude to take it off, an orphan's session stays, and it gets no tag (PACT-36 S3.7).
+    if (claude === null && o.session) {
+      o.keep = NO_CLAUDE;
+      o.tag = null;
+    } else if (o.session?.branch && !branchGoneIn(git, main, o.session.branch)) {
+      // Its branch still there, remove would keep the session (S3.3), so show says so and gives no tag.
+      o.keep = BRANCH_THERE;
+      o.tag = null;
+    }
+    items.push(o);
+  }
+  for (const i of items) if (claude === null && i.session?.job && !i.orphan) i.noClaude = true;
   return items;
 }
 
@@ -1147,6 +1374,8 @@ function undoLine(f, { files, stays }) {
 
 /** One candidate's name-back. */
 export function blockLines(item) {
+  // A session whose worktree is gone (PACT-36 S2.7): its own block, with a tag when one job names the folder.
+  if (item.orphan) return [`gone worktree ${folderName(item.name)}`, item.keep ? `  its session stays in the list: ${item.keep}` : `  ${ORPHAN_LINE}`, ...(item.tag ? [`  tag ${item.tag}`] : [])];
   const out = [`worktree ${folderName(item.name)}`];
   // The links list is never cut: each link is a step the owner must take by hand first.
   if (item.keep) return [...out, `  kept: ${item.keep}`, ...[item.note ?? []].flat().map(n => `  ${n}`),...(item.keepLists ?? []).flatMap(([title, names, all]) => listLines(title, names, quoted, all ? Infinity : LISTED))];
@@ -1157,6 +1386,9 @@ export function blockLines(item) {
   const untracked = over ? item.risk.untracked : f.untracked;
   const files = Boolean(over) && changed.length + untracked.length > 0;
   out.push(f.branch === null ? `  detached at ${short(f.tip)}` : `  branch ${esc(f.branch)} at ${short(f.tip)}`);
+  // The session that ran here (PACT-36 S4.1): it leaves the list after the removal, or the reason it stays.
+  const s = item.session;
+  if (s) out.push(s.stay ? `  its session stays in the list: ${s.stay}` : item.noClaude ? `  its session stays in the list: ${NO_CLAUDE}` : `  ${SURE_LINE}`);
   if (f.stops) out.push('  in use by a finished background session; remove stops it first');
   // The counts are printed so that a cut display still states the loss.
   if (files) out.push(`  WARNING: the override deletes ${changed.length} changed and ${untracked.length} untracked file(s) git holds no copy of`);
@@ -1204,7 +1436,17 @@ function removeAll(git, items, { yes, override }, platform, again, stopper) {
   const pairs = (override ?? []).map(p => ({ ...p, hit: false }));
   const main = items.find(i => i.facts)?.facts.main;
   let stopped = false;
+  /** @type {{ item: Item, at: number | null, why?: string | null }[]} The sessions to take off, after every removal (PACT-36 S3). */
+  const offs = [];
   for (const item of items) {
+    // A session whose worktree is gone goes on its own yes; there is no worktree to remove.
+    if (item.orphan) {
+      if (item.tag && wanted.has(item.tag)) {
+        wanted.delete(item.tag);
+        offs.push({ item, at: null });
+      }
+      continue;
+    }
     const matched = item.overrideTag ? pairs.filter(p => p.folder === item.name && p.tag === item.overrideTag) : [];
     const forced = matched.length > 0;
     const byYes = Boolean(item.tag) && wanted.has(item.tag);
@@ -1225,8 +1467,19 @@ function removeAll(git, items, { yes, override }, platform, again, stopper) {
       counts.left += 1;
       lines.push(`worktree ${esc(item.name)}: left, the run stopped here`);
     }
+    // Only a worktree counted removed takes its session along; one left for any reason leaves it on the list.
+    if (item.removedOk && item.session) offs.push({ item, at: lines.length });
   }
-  return { lines, ...counts, changed: wanted.size + pairs.filter(p => !p.hit).length };
+  // A branch is gone only when git lists no local branch of that exact name; a read that fails counts as there.
+  // The main folder comes from a worktree's facts, or from an orphan when --worktree named only gone worktrees.
+  const top = main ?? items.find(i => i.orphan && i.main)?.main;
+  const branchGone = /** @param {string} b */ b => typeof top === 'string' && branchGoneIn(git, top, b);
+  takeOffAll(offs, stopper, branchGone);
+  // Each worktree's session line goes under its own report; an orphan's goes at the end. Later inserts first, so each index holds.
+  for (const o of [...offs].reverse()) if (o.at !== null) lines.splice(o.at, 0, `  ${o.why ? `session stays in the list: ${o.why}` : 'session taken off the list'}`);
+  for (const o of offs) if (o.at === null) lines.push(`gone worktree ${folderName(o.item.name)}: ${o.why ? `session stays in the list: ${o.why}` : 'session taken off the list'}`);
+  const sessions = offs.length ? { off: offs.filter(o => !o.why).length, stayed: offs.filter(o => o.why).length } : null;
+  return { lines, ...counts, changed: wanted.size + pairs.filter(p => !p.hit).length, sessions };
 }
 
 /**
@@ -1354,6 +1607,7 @@ function removeCore(git, item, main, platform, lines, counts, { again: reread, f
     }
     lines.push(`${head}: removed, overridden: ${parts.join(', ')}`, undo);
     counts.removed += 1;
+    item.removedOk = true;
     return;
   }
   if (f.branch === null) lines.push(`${head}: removed`);
@@ -1365,6 +1619,7 @@ function removeCore(git, item, main, platform, lines, counts, { again: reread, f
     return;
   }
   counts.removed += 1;
+  item.removedOk = true;
 }
 
 /**
@@ -1433,10 +1688,12 @@ function cleanRun(opts, io) {
     }
     removing = true;
     // The last read of one folder, as the run's own read made it and reusing nothing from it (#523).
-    const again = name => readAll(run, { ...readWith, worktrees: [name] }).find(i => i.name === name);
+    const again = name => readAll(run, { ...readWith, worktrees: [name] }).find(i => i.name === name && !i.orphan);
     const stopper = { claude: readWith.claude, spawn: io.spawn ?? spawnSync, cwd, env: io.env, cwds: () => sessionCwds(io.home, platform).map(r => r.cwd), alive: io.alive ?? isAlive, sleep: io.sleep ?? sleepMs, now: io.now ?? Date.now, unlink: io.unlink ?? unlinkSync };
     const r = removeAll(run, items, opts, platform, again, stopper);
-    return { code: r.left || r.changed ? 1 : 0, lines: [...r.lines, `RESULT: removed ${r.removed} left ${r.left} changed ${r.changed}`] };
+    // The sessions' count sits above the RESULT line, which stays the last (PACT-36 S4.3); a session that stays never changes the exit.
+    const sessions = r.sessions ? [`SESSIONS: taken off ${r.sessions.off} stayed ${r.sessions.stayed}`] : [];
+    return { code: r.left || r.changed ? 1 : 0, lines: [...r.lines, ...sessions, `RESULT: removed ${r.removed} left ${r.left} changed ${r.changed}`] };
   } catch (e) {
     // removeAll catches each removal's own failure; this is a failure around them.
     if (removing) return { code: 1, lines: ['the cleaner stopped part way; check git worktree list before running it again', 'RESULT: removed 0 left 0 changed 0'] };

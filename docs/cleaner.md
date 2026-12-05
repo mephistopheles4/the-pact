@@ -14,6 +14,7 @@ why it works this way.
 - [With `--recoverable`](#with---recoverable)
 - [A stopped session's lock](#a-stopped-sessions-lock)
 - [A finished session](#a-finished-session)
+- [The session](#the-session)
 - [What it never does](#what-it-never-does)
 - [Exit codes](#exit-codes)
 - [Deny rules](#deny-rules)
@@ -335,12 +336,72 @@ owner process can; the tie stops only one that leaves them as written.
 
 The report line starts `session stopped, `.
 
+## The session
+
+After it removes a worktree, the cleaner takes the background session that
+ran there off Claude Code's session list, the one `claude agents` and
+Desktop's sidebar show, with `claude rm`. The conversation stays: `claude
+--resume` lists it, and `claude --bg --resume <id>` continues it. Sessions
+Desktop started itself are left alone. Spec 0027 has the detail.
+
+**The match.** Claude Code keeps a folder per background session,
+`~/.claude/jobs/<short>/state.json`, naming the worktree it made. A worktree's
+session is the one job whose `worktreePath` names that folder, compared as a
+session's `cwd` is, while the folder is still there. Its `worktreeBranch` and,
+for a finished session, the status file's `jobId` must agree. The job joins
+the tag, so a job that appears, goes or changes since `show` leaves the
+worktree as changed. A jobs folder, job folder or `state.json` that is a link
+or the wrong kind, one over 64 KiB, or one that doesn't parse leaves every
+session on the list; the run goes on.
+
+**`show`** says, after the branch line, `its background session leaves the
+session list after removal; its conversation stays in claude --resume`, or
+`its session stays in the list: <reason>`.
+
+**A session whose worktree is already gone** gets its own block: `gone
+worktree <name>`, with a tag. A job counts when its path, normalised, is a
+folder directly under this repository's `.claude/worktrees/`, nothing is at
+that path, and git lists no worktree there. `remove --yes` with its tag takes
+the session off and removes nothing else. While git still lists the job's
+branch, the block says `its session stays in the list: its branch is still
+there` and has no tag.
+
+**`remove`,** after every removal, and only for a worktree it counts as
+removed:
+
+1. It runs `claude agents --json --all` once, by absolute path, no shell,
+   30 s. The job's entry must carry the same `sessionId` and say `done` or
+   `stopped`; else `it may still be running`. If its output can't be read:
+   `the session list could not be read`.
+2. It checks that git lists no local branch of the job's branch name; else
+   `its branch is still there`, since that branch may hold work `claude rm`
+   could take with it. A gone worktree's job that names no branch stays:
+   `the session records disagree`.
+3. It checks, without following a link, that nothing is at the worktree's
+   path; else `something is at its folder again`.
+4. It runs `claude rm <short>`, by absolute path, no shell, 30 s; a non-zero
+   exit is `claude rm refused it`.
+
+Each removed worktree's report gains `session taken off the list` or `session
+stays in the list: <reason>`. When any session matched, `SESSIONS: taken off
+<t> stayed <s>` comes just above the `RESULT:` line. A session that stays
+never changes the exit code. With no `claude` found, every session stays:
+`claude was not found`.
+
+What it can't close: a folder made at the same path between the check in step
+3 and `claude rm`'s own check could be deleted by `claude rm`, if its own check
+lets it.
+
 ## What it never does
 
 It forces only on a fresh override pair, and passes `--force` at most once,
 in a `git worktree remove`; it never passes `-f`, `-D` or `--delete`, never
 pushes or prunes, never touches a stash, and never removes anything its
-name-back didn't name with the same facts. It asks no remote for anything, but
+name-back didn't name with the same facts. It runs `claude rm` only on one
+sure match, only once the folder is gone (removed by git in that run, or
+already gone for a gone-worktree block), its branch is gone, and nothing is
+there again. It
+asks no remote for anything, but
 in a partial clone a read without `--recoverable` could make git fetch a
 missing object. It never stops a live session. It unlocks a session lock, and lifts any other lock only for an
 override. Without an override, git's own refusals stand: a worktree with
@@ -371,6 +432,10 @@ never to a record.
 | 1 | `RESULT: removed <r> left <l> changed <c>` | something named in `--yes` or `--override` was left, or changed or gone since the name-back |
 | 2 | `RESULT: refused <count>` | a usage fault; nothing ran. A `NEXT:` line of fixed words, above the result, says what to do instead, once for each rule refused |
 | 4 | `RESULT: unavailable` | git missing or older than 2.36 (2.45 with `--recoverable`), `.claude` or `.claude/worktrees` a link, the sessions check failed (including the sessions folder or a status file being a link or the wrong kind), or a read failed |
+
+After `remove`, a `SESSIONS: taken off <t> stayed <s>` line sits above
+`RESULT:` when any session matched ([The session](#the-session)); it never
+sets the exit code.
 
 It needs Node 24 and git 2.36 or later (2.45 with `--recoverable`), and runs on Windows, Linux, WSL and
 macOS. The cloud copy doesn't install it.
