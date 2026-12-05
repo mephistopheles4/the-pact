@@ -15,7 +15,7 @@ The cleaner's two deny rules on a raw `claude rm`, `Bash(claude rm *)` and `Powe
 
 ## What it costs
 
-- A session's raw `claude rm` meets no deny rule of the pact's; the harness's own permissions and its auto-mode classifier are what stand before it. `claude rm <id>` deletes the session's worktree with whatever is left in it, uncommitted and untracked files included. Under ADR 0175 the session is trusted, and the rules file's cleaner line is the guard against a mistake.
+- A session's raw `claude rm` meets no deny rule of the pact's, in Claude Code or in the guard hook in Codex and Antigravity. In Claude Code its auto-mode classifier is what stands before it (a mod's approval skips that); in Codex under full access and Antigravity under auto-proceed, nothing does. `claude rm <id>` deletes the session's worktree with whatever is left in it, uncommitted and untracked files included. The owner reads ADR 0175's class as covering this; for these two rules the rules file's cleaner line is the guard against a mistake. ADR 0175's other speed bumps, the cleaner's sixteen git rules among them, stay.
 - Rolling back to a pact from between #439 and this change with the cleaner on adds the pair again, as that pact's own rule.
 
 ## How this was decided
