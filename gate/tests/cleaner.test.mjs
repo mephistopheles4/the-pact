@@ -2955,14 +2955,35 @@ test('PACT-36 C13: a branch still there keeps the session: one branch -d kept, o
   g.git(g.root, 'branch', 'ahead');
   plantJob(g, J1, { worktreePath: g.wt('ahead'), worktreeBranch: 'ahead' });
   plantJob(g, J2, { worktreePath: g.wt('nobranch') });
+  plantJob(g, J3, { worktreePath: g.wt('later'), worktreeBranch: 'later' });
   const gs = sessionIo(t, g);
   const shown = g.run(['show'], gs.over);
+  // show and remove agree: a gone worktree's branch still there gets no tag.
+  assert.match(shown.out, /^gone worktree ahead\n {2}its session stays in the list: its branch is still there$/m, shown.out);
+  assert.doesNotMatch(shown.out, /^gone worktree ahead\n.*\n {2}tag /m, 'no tag while its branch is there');
   assert.match(shown.out, /^gone worktree nobranch\n {2}its session stays in the list: the session records disagree$/m, shown.out);
   assert.doesNotMatch(shown.out, /^gone worktree nobranch\n.*\n {2}tag /m, 'no tag for a job naming no branch');
+  // A branch made between show and remove: remove's fresh read sees it, counts the gone worktree as changed, keeps the session.
+  g.git(g.root, 'branch', 'later');
   const rg = g.run(['remove', '--yes', tagsOf(shown.out).join(',')], gs.over);
-  assert.match(rg.out, /^gone worktree ahead: session stays in the list: its branch is still there$/m, rg.out);
+  assert.match(rg.out, /^RESULT: removed 0 left 0 changed 1$/m, rg.out);
   assert.equal(gs.of('rm').length, 0, rg.out);
-  assert.ok(branches(g).includes('ahead'), 'the branch is untouched');
+  assert.ok(branches(g).includes('ahead') && branches(g).includes('later'), 'the branches are untouched');
+});
+
+// PACT-36 C13 (a gone worktree named alone)
+test('PACT-36 C13: a gone worktree named alone with --worktree, its branch gone: remove takes its session off', t => {
+  const f = makeRepo(t);
+  f.add('other');
+  plantJob(f, J1, { worktreePath: f.wt('alone'), worktreeBranch: 'worktree-alone' });
+  const s = sessionIo(t, f);
+  const shown = f.run(['show', '--worktree', 'alone'], s.over);
+  // remove narrowed the same way reads no worktree, only the gone one: the case a live run met.
+  const r = f.run(['remove', '--worktree', 'alone', '--yes', tagsOf(shown.out).join(',')], s.over);
+  assert.match(shown.out, /^gone worktree alone\n {2}its worktree is gone; remove takes its session off the list; its conversation stays in claude --resume\n {2}tag [0-9a-f]{10}$/m, shown.out);
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /^gone worktree alone: session taken off the list\nSESSIONS: taken off 1 stayed 0$/m, r.out);
+  assert.deepEqual(s.of('rm').map(c => c.args), [['rm', J1]]);
 });
 
 // PACT-36 C7

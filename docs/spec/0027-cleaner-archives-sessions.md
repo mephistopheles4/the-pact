@@ -113,7 +113,11 @@ Here, to archive a session is to take it off Claude Code's session list with
    id, `sessionId` and folder name. The state is not in the tag: `remove`
    reads it (S3.2), so `claude agents` runs once per `remove` (C9a) and
    never in `show`. With no claude found, the block says its session stays
-   and has no tag. `--worktree`
+   and has no tag. A block whose job's branch git still lists (S3.3, read
+   in `show` too, so `show` and `remove` agree) says its session stays, `its
+   branch is still there`, and has no tag. The block carries the repository's
+   main folder, so `remove` can check the branch when `--worktree` names only
+   gone worktrees. `--worktree`
    narrows these blocks by folder name as it does any other.
 
 ## S3 Taking it off the list
@@ -276,7 +280,7 @@ still in `claude --resume`. No install step changes, so nothing else moves.
 3. **`claude rm` on a session whose worktree is gone** is not yet measured:
    whether it exits 0, and whether it touches the branch or anything else.
    E1, at Test (S11), settles it. Until then, S3.3 keeps any session whose
-   branch is still there (lead decision 141).
+   branch is still there (lead decision 164).
 
 ## S11 E1, at Test, and who runs it
 
@@ -292,7 +296,7 @@ still in `claude --resume`. No install step changes, so nothing else moves.
   left. If (a), (b) or (e) fails, the change goes back to Build, or to Design
   if S3 must change; if (c) or (d) fails, S1.2's undo changes and the owner
   decides whether the feature still stands.
-- **E1's branch case** (lead decision 141), a finding for the record, not a
+- **E1's branch case** (lead decision 164), a finding for the record, not a
   gate: a finished session whose branch holds commits found nowhere else, its
   worktree gone and its branch kept. The lead runs `claude rm <short>` on it
   by hand, since S3.3 keeps the cleaner from doing so, and the record says

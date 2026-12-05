@@ -362,7 +362,9 @@ session list after removal; its conversation stays in claude --resume`, or
 worktree <name>`, with a tag. A job counts when its path, normalised, is a
 folder directly under this repository's `.claude/worktrees/`, nothing is at
 that path, and git lists no worktree there. `remove --yes` with its tag takes
-the session off and removes nothing else.
+the session off and removes nothing else. While git still lists the job's
+branch, the block says `its session stays in the list: its branch is still
+there` and has no tag.
 
 **`remove`,** after every removal, and only for a worktree it counts as
 removed:

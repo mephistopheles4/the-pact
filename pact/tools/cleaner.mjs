@@ -624,8 +624,20 @@ function orphansOf(jobs, records, main, container, worktrees, platform) {
     // With no branch named, remove couldn't check that the branch is gone (S3.3), so the session stays.
     if (typeof js[0].worktreeBranch !== 'string') return { name, path, orphan: true, keep: DISAGREE };
     const session = { job: js[0].short, sessionId: js[0].sessionId, branch: js[0].worktreeBranch };
-    return { name, path, orphan: true, keep: null, session, tag: tagOf({ main, orphan: name, session }) };
+    return { name, path, main, orphan: true, keep: null, session, tag: tagOf({ main, orphan: name, session }) };
   });
+}
+
+/**
+ * Whether git lists no local branch of exactly that name (PACT-36 S3.3), in the repository's main folder. A read
+ * that fails counts as the branch being there.
+ * @param {(dir: string, args: string[]) => { ok: boolean, stdout: string }} git
+ * @param {string} main
+ * @param {string} branch
+ */
+function branchGoneIn(git, main, branch) {
+  const r = git(main, ['for-each-ref', '--format=%(refname)', `refs/heads/${branch}`]);
+  return r.ok && !r.stdout.split('\n').includes(`refs/heads/${branch}`);
 }
 
 /**
@@ -1072,7 +1084,7 @@ function overrideTagOf(item, bare = false) {
 
 /**
  * One block of show: a linked worktree, or a session whose worktree is gone (`orphan`, PACT-36 S2.7).
- * @typedef {{ name: string, path: string, branch?: string | null, tip?: string, keep: string | null, note?: string | string[], keepLists?: any[], facts?: any, risk?: any, tag?: string | null, overrideTag?: string | null, session?: { job?: string, sessionId?: string, branch?: string | null, stay?: string }, orphan?: boolean, removedOk?: boolean, noClaude?: boolean }} Item
+ * @typedef {{ name: string, path: string, branch?: string | null, tip?: string, keep: string | null, note?: string | string[], keepLists?: any[], facts?: any, risk?: any, tag?: string | null, overrideTag?: string | null, session?: { job?: string, sessionId?: string, branch?: string | null, stay?: string }, main?: string, orphan?: boolean, removedOk?: boolean, noClaude?: boolean }} Item
  */
 
 /**
@@ -1317,6 +1329,10 @@ export function readAll(git, { repo, worktrees, home, cwd, platform, recoverable
     if (claude === null && o.session) {
       o.keep = NO_CLAUDE;
       o.tag = null;
+    } else if (o.session?.branch && !branchGoneIn(git, main, o.session.branch)) {
+      // Its branch still there, remove would keep the session (S3.3), so show says so and gives no tag.
+      o.keep = BRANCH_THERE;
+      o.tag = null;
     }
     items.push(o);
   }
@@ -1455,10 +1471,9 @@ function removeAll(git, items, { yes, override }, platform, again, stopper) {
     if (item.removedOk && item.session) offs.push({ item, at: lines.length });
   }
   // A branch is gone only when git lists no local branch of that exact name; a read that fails counts as there.
-  const branchGone = /** @param {string} b */ b => {
-    const r = git(main, ['for-each-ref', '--format=%(refname)', `refs/heads/${b}`]);
-    return r.ok && !r.stdout.split('\n').includes(`refs/heads/${b}`);
-  };
+  // The main folder comes from a worktree's facts, or from an orphan when --worktree named only gone worktrees.
+  const top = main ?? items.find(i => i.orphan && i.main)?.main;
+  const branchGone = /** @param {string} b */ b => typeof top === 'string' && branchGoneIn(git, top, b);
   takeOffAll(offs, stopper, branchGone);
   // Each worktree's session line goes under its own report; an orphan's goes at the end. Later inserts first, so each index holds.
   for (const o of [...offs].reverse()) if (o.at !== null) lines.splice(o.at, 0, `  ${o.why ? `session stays in the list: ${o.why}` : 'session taken off the list'}`);
