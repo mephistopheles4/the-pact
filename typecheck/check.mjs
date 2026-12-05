@@ -1,0 +1,112 @@
+// The type check: runs the pinned tsc over the repo's scripts and compares its
+// complaints, counted by file and error code, with baseline.json. Any
+// difference fails, a lower count too, so a fixed complaint can't come back
+// unseen.
+//
+//   npm ci --prefix typecheck --ignore-scripts --no-audit --no-fund
+//   node typecheck/check.mjs            exits 0 on a match, 1 on anything else
+//   node typecheck/check.mjs --lower    writes lower counts, never higher ones;
+//                                       with no baseline.json, writes the first
+import { spawnSync } from 'node:child_process';
+import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const TSC = join(HERE, 'node_modules', 'typescript', 'bin', 'tsc');
+const BASELINE = join(HERE, 'baseline.json');
+// What noImplicitAny says where a type isn't written down. The option is on
+// because without it tsc lets any property be read from a plain object in a
+// JavaScript file, a removed one too; the scripts carry few types yet, so these are left out.
+const NO_TYPE_WRITTEN = new Set(['TS7005', 'TS7006', 'TS7008', 'TS7011', 'TS7018', 'TS7019', 'TS7023', 'TS7024', 'TS7031', 'TS7034', 'TS7053']);
+const COMPLAINT = /^(.+?)\(\d+,\d+\): error (TS\d+): /;
+
+/** What tsc complained about, or why its output can't be trusted. */
+function readResult({ error, signal, status, stdout, stderr }) {
+  const found = [];
+  const unread = [];
+  for (const line of (stdout ?? '').split(/\r?\n/)) {
+    const m = COMPLAINT.exec(line);
+    if (m) found.push({ file: m[1], code: m[2], line });
+    // An indented line explains the complaint above it.
+    else if (line && !/^\s/.test(line)) unread.push(line);
+  }
+  // tsc exits 0 with no complaint, and 1 or 2 with some.
+  const ended = status === 0 ? !found.length : (status === 1 || status === 2) && found.length > 0;
+  if (!error && !signal && !unread.length && ended) return { found: found.filter(f => !NO_TYPE_WRITTEN.has(f.code)) };
+  const why = error?.message ?? signal ?? `exit ${status}`;
+  return { broken: [`tsc did not finish a check (${why}).`, ...unread, ...(stderr ? [stderr.trim()] : [])] };
+}
+
+/** The complaints as counts, file then code, in a fixed order. */
+function countsOf(found) {
+  const counts = {};
+  const keys = found.map(f => [f.file, f.code]).sort((a, b) => (a.join(' ') < b.join(' ') ? -1 : 1));
+  for (const [file, code] of keys) {
+    counts[file] ??= {};
+    counts[file][code] = (counts[file][code] ?? 0) + 1;
+  }
+  return counts;
+}
+
+/**
+ * One run of the check. `compile` returns spawnSync's result, `baseline` is the
+ * file's text or null, and `write` takes the new text.
+ */
+export function check({ args, compile, baseline, write }) {
+  const fail = (...lines) => ({ ok: false, lines: [...lines, 'typecheck: fail'] });
+  const lower = args[0] === '--lower';
+  if (args.length > (lower ? 1 : 0)) return fail(`Unknown arguments: ${args.join(' ')}. The only one is --lower.`);
+
+  let want = null;
+  if (baseline !== null) {
+    try {
+      want = JSON.parse(baseline);
+    } catch (e) {
+      return fail(`typecheck/baseline.json is not JSON: ${e.message}`);
+    }
+  } else if (!lower) return fail('typecheck/baseline.json is missing.');
+
+  const { found, broken } = readResult(compile());
+  if (broken) return fail(...broken);
+  const got = countsOf(found);
+
+  const above = [];
+  const below = [];
+  if (want) {
+    for (const file of new Set([...Object.keys(got), ...Object.keys(want)])) {
+      for (const code of new Set([...Object.keys(got[file] ?? {}), ...Object.keys(want[file] ?? {})])) {
+        const now = got[file]?.[code] ?? 0;
+        const then = want[file]?.[code] ?? 0;
+        if (now === then) continue;
+        const says = `${file}: ${code} ${now}, baseline ${then}`;
+        if (now < then) below.push(says);
+        else above.push(says, ...found.filter(f => f.file === file && f.code === code).map(f => `  ${f.line}`));
+      }
+    }
+  }
+  if (above.length) return fail('More complaints than the baseline. Fix the new one; the lines below may hold old ones too.', ...above);
+  if (lower) {
+    write(`${JSON.stringify(got, null, 2)}\n`);
+    return { ok: true, lines: ['Wrote typecheck/baseline.json.', 'typecheck: pass'] };
+  }
+  if (below.length) return fail('Fewer complaints than the baseline. Run node typecheck/check.mjs --lower and commit the result.', ...below);
+  return { ok: true, lines: [`${found.length} known complaints, none new.`, 'typecheck: pass'] };
+}
+
+function main() {
+  if (!existsSync(TSC)) {
+    console.log('tsc is not installed. Run: npm ci --prefix typecheck --ignore-scripts --no-audit --no-fund\ntypecheck: fail');
+    return 1;
+  }
+  const { ok, lines } = check({
+    args: process.argv.slice(2),
+    compile: () => spawnSync(process.execPath, [TSC, '-p', '.', '--pretty', 'false'], { cwd: dirname(HERE), encoding: 'utf8', maxBuffer: 1 << 26, windowsHide: true }),
+    baseline: existsSync(BASELINE) ? readFileSync(BASELINE, 'utf8') : null,
+    write: text => writeFileSync(BASELINE, text),
+  });
+  console.log(lines.join('\n'));
+  return ok ? 0 : 1;
+}
+
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) process.exitCode = main();

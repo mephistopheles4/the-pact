@@ -126,7 +126,7 @@ flowchart LR
 - plugins and skills
 - the cloud setup's upstream pins
 - this repo's publisher
-- CI actions and dependencies
+- CI actions and dependencies, the type checker's npm packages among them
 - `mise` configs
 - a program a clone or version pin supplies that runs by bare name
 - the pinned design system inlined into Scriptorium
@@ -147,6 +147,7 @@ flowchart LR
   - *Workflow test allow-lists (`gate/tests/workflow.test.mjs`):* holds all four workflows to no `pull_request_target`, no secret, no deployment environment, and read-only tokens except one exact allow-list each on `codeql.yml` (`security-events: write` in one job, skipped for Dependabot), `claude.yml` (`id-token: write` and caps, with no key in the repo), and `release.yml` (`contents: write` in one job with no checkout, the sole use of `workflow_run`).
   - *Claude workflow OIDC WIF (`.github/workflows/claude.yml`):* the Anthropic Console's federation rule bounds who receives an Anthropic token; the job's guard, the action's actor check, and Anthropic's workflow validation bound who receives the Claude job's write token.
   - *Automated beta tagging (`.github/workflows/release.yml`) and owner stable promotion (`gate/release-promote.mjs`):* `release.yml` tags only this repo's `main` tip as a beta after `gate` passes a push there while `PACT_RELEASES` is `on`. A stable tag comes only from the repository admin running `node gate/release-promote.mjs` under their own account and naming a beta on `main`.
+  - *Type checker packages (`typecheck/`):* `npm ci` takes only the versions and hashes in `typecheck/package-lock.json` and runs no install script. In CI they are fetched last in the `gate` job, after the dry run and the suite, on a read-only token with no secret; `workflow.test.mjs` holds those lines and their place. The 14-day age of a new pin is a rule only.
   - *Workflow test limits:* `workflow.test.mjs` refuses `#`-line expressions, `secrets`, and deployment environments, though a read split across lines or an oddly spelled job token can pass. It holds only while the test itself is unchanged; a change to it is read like any change.
   - *Bootstrap and launcher path-safety:* the `npx` bootstrap takes only an exact release tag (stable unless asked) and checks the clone's head (keeping the clone consistent, not intact; npm picks the bootstrap, so tag rulesets decide it). Neither the bootstrap's `git` nor the guard hook's `node` (`claude.mjs`, `codex.mjs`, and `antigravity.mjs` — via Windows `.cmd` launchers using `cmd.exe /d /c`, `NoDefaultCurrentDirectoryInExePath=1`, and cleared `NODE_OPTIONS`, or POSIX `/usr/bin/env -u NODE_OPTIONS node` for `claude.mjs` and `env -u NODE_OPTIONS node` for `codex.mjs` and `antigravity.mjs`) is ever taken from the working folder.
   - *Guard plain-text `.git` reader:* to scope a write to its repo (any GitHub repo for `git`, the pinned owner's repos for `gh`), the guard reads `.git/config`, `gitdir:`, `commondir`, and `config.worktree` directly as bounded plain text (up to 1 MiB) and spawns zero `git` subprocesses in `cwd`, rejecting UNC/network/device paths, Windows drive-relative/drive-less paths, and symlinks or junctions segment-by-segment before `realpathSync`.
@@ -169,6 +170,7 @@ flowchart LR
   - *`npx` and npm cache:* typing the `npx` command trusts GitHub and the tag rulesets, and npm may reuse a cached copy.
   - *Release job token and ruleset timing:* the release job's `contents: write` token while the job runs (and any change merged to `main` that uses it) can create a beta tag or push a branch no ruleset covers, and before the tag rulesets exist can also make a stable tag or move or delete a tag.
   - *Upstream pins, plugins, and unscanned tests:* cloud setup's pins are git SHA-1 ids; pinned plugins send what they send by design; the gate's test files are not scanned; the code-scanning token can read and dismiss alerts on `main`.
+  - *Type checker packages:* a bad TypeScript release that passes the age rule and review can fake the type check's own result in CI, and runs with the owner's rights where a session runs the check on the owner's machine.
   - *Local decision model binary and weights:* a bad build or model that passes the age rule and review runs with the owner's rights, and a crafted model could exploit a parser bug.
   - *Claude GitHub workflows:* a Claude run started by an allowed actor reads anyone's text, which can steer the run and the Claude app token it can read up to a merge on `main`, or leak that token or an Anthropic token publicly past its caps (both accepted). A PR's edited `claude.yml` runs on a review comment with its own steps, the repo's secrets, and an Anthropic token, but no app token. Until the owner pins and scopes the federation rule, any workflow of the owner's can mint an Anthropic token ([spec 0006](spec/0006-claude-workflows-wif.md) W5 has the rest).
 
@@ -283,7 +285,7 @@ Each "Also accepted" item above details what the class it names covers; it is no
 
 - **Text steers a session.** Any text a session or lens reads can move it, in auto mode before the owner sees it, to take a step the rules keep for the owner, raw `gh` posts past the poster included, or steer its checkpoint picks (A session takes checkpoints alone).
 - **A session takes checkpoints alone.** A session takes each checkpoint, a call the rules keep for the owner, as its own logged pick, open security picks included, on words from any prompt or replies it can't tell from its starter's, and nothing waits except the cleaner's override rule, an install apply, and `mise trust`.
-- **What you install and CI run.** Plugins and skills, the cloud setup's pins, this repo's publisher, bootstrap and release job's token, a trusted mise config, a program a clone supplies by bare name, the pinned llama.cpp build, a decision model of one of two pinned variants, and the gate's unscanned test files run with the owner's rights or a write token.
+- **What you install and CI run.** Plugins and skills, the cloud setup's pins, this repo's publisher, bootstrap and release job's token, a trusted mise config, a program a clone supplies by bare name, the pinned llama.cpp build, a decision model of one of two pinned variants, the type checker's pinned npm packages, and the gate's unscanned test files run with the owner's rights or a write token.
 - **Pinned design-system code.** The owner's design system is inlined into Scriptorium at a pinned commit and runs with the page's powers, a folder the owner grants included, and a re-pin is reviewed like any change, with no security pair of its own.
 - **The pact gets loosened.** A steered session can leave a foothold that later sessions or installs load, or install a commit unprompted, and a configuration, a project's lists or a builder file can rewrite the security defaults or add agents.
 - **Review rests on rules.** No test runs a lens, the gate's tests are ordinary code, and work that publishes or handles credentials can run below the thorough tier.
@@ -295,4 +297,5 @@ Each "Also accepted" item above details what the class it names covers; it is no
 - No setting yet for trusted accounts on a team repo.
 - The poster's edit checks read the source text, not GitHub's rendered page.
 - `~/.pact` is outside Claude Code's protected paths, and no ask rule covers it.
+- Not yet the owner's: the type checker's packages under `What you install and CI run` (PACT-153, [ADR 0184](adr/0184-the-type-check-holds-todays-complaints-as-a-baseline.md)).
 - Not yet the owner's: PACT-105's other class widenings and placements; treat each as open ([ADR 0173](adr/0173-the-threat-model-takes-codex-and-antigravity.md)).

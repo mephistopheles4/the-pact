@@ -64,11 +64,14 @@ const DRY_STEP = `mkdir -p "$RUNNER_TEMP/pact-home/.claude"\n${DRY_RUN}\n`;
 const REAL_DRY_STEP = `mkdir -p "$RUNNER_TEMP/pact-home/.claude"\nmkdir -p "$HOME/.claude/agents"\n${DRY_RUN}\n`;
 // Spec 0003 M7: the macOS job also runs the pinned server once (--device none --version) through .github/scripts/clef-smoke.mjs, so a Mac run shows the real server starting.
 const SMOKE = 'env -u NODE_OPTIONS node .github/scripts/clef-smoke.mjs';
+// PACT-153: the type check runs in the one job that was already required, and last, so the packages it fetches are not on disk while the dry run and the suite run.
+const TYPECHECK = ['env -u NODE_OPTIONS npm ci --prefix typecheck --ignore-scripts --no-audit --no-fund', 'env -u NODE_OPTIONS node typecheck/check.mjs'];
+// Each job's id, runner, full-tier line, dry-run step and the run lines after the full tier.
 const GATE_JOBS = [
-  ['gate', 'ubuntu-24.04', FULL, DRY_STEP, false],
+  ['gate', 'ubuntu-24.04', FULL, DRY_STEP, TYPECHECK],
   // Spec 0003 M7 (amended): the macOS arm64 job plants the real Claude folder as Windows does, a tightening of the dry run, with its skips checked against its own committed list.
-  ['gate-macos', 'macos-15', `${FULL} --skips gate/tests/macos-skips.txt`, REAL_DRY_STEP, true],
-  ['gate-windows', 'windows-2025', `${FULL} --skips gate/tests/windows-skips.txt`, REAL_DRY_STEP, false],
+  ['gate-macos', 'macos-15', `${FULL} --skips gate/tests/macos-skips.txt`, REAL_DRY_STEP, [SMOKE]],
+  ['gate-windows', 'windows-2025', `${FULL} --skips gate/tests/windows-skips.txt`, REAL_DRY_STEP, []],
 ];
 // Pull requests share a group per ref, so a newer push cancels the older run; each push to main has a group of its own commit.
 const CANCELS = 'does not hold the concurrency group that cancels an older run only on a pull request';
@@ -99,7 +102,7 @@ function lockdownProblems(src) {
   if (!same(w.concurrency, CONCURRENCY)) out.push(CANCELS);
   const jobs = isMap(w.jobs) ? w.jobs : {};
   if (!same(Object.keys(jobs).sort(), GATE_JOBS.map(([id]) => id).sort())) out.push('holds other jobs than gate, gate-macos and gate-windows');
-  for (const [id, runner, fullLine, dryStep, smoke] of GATE_JOBS) {
+  for (const [id, runner, fullLine, dryStep, last] of GATE_JOBS) {
     if (!isMap(jobs[id])) continue;
     const job = jobs[id];
     const win = id === 'gate-windows';
@@ -107,9 +110,9 @@ function lockdownProblems(src) {
     // The check's name is what the ruleset requires.
     if (job.name !== id) out.push(`${id}'s check is not named ${id}`);
     const raw = Array.isArray(job.steps) ? job.steps : [];
-    if (raw.length !== (smoke ? 5 : 4)) out.push(`${id} holds other steps than checkout, setup-node, the dry run, the full tier${smoke ? ' and the server smoke run' : ''}`);
+    if (raw.length !== 4 + last.length) out.push(`${id} holds other steps than checkout, setup-node, the dry run, the full tier and the ${last.length} after it`);
     const runKeys = ['name', 'run', ...(win ? ['shell'] : [])];
-    [['uses', 'with'], ['uses', 'with'], runKeys, runKeys, ...(smoke ? [runKeys] : [])].forEach((keys, i) => extras(`${id}'s step ${i + 1}`, raw[i], keys));
+    [['uses', 'with'], ['uses', 'with'], runKeys, runKeys, ...last.map(() => runKeys)].forEach((keys, i) => extras(`${id}'s step ${i + 1}`, raw[i], keys));
     extras(`${id}'s step 1's with`, raw[0]?.with, ['persist-credentials']);
     extras(`${id}'s step 2's with`, raw[1]?.with, ['node-version']);
     if (isMap(raw[2]) && raw[2].run !== dryStep) out.push(`${id}'s dry-run step runs other lines than the dry run`);
@@ -124,7 +127,9 @@ function lockdownProblems(src) {
     const full = steps.filter(s => s.run === fullLine);
     if (!dryRun.length) out.push(`${id} does not run the install dry run`);
     if (!full.length) out.push(`${id} does not run the full tier`);
-    if (smoke && !(isMap(raw[4]) && raw[4].run === SMOKE)) out.push(`${id} does not run the pinned server smoke step`);
+    last.forEach((line, i) => {
+      if (!(isMap(raw[4 + i]) && raw[4 + i].run === line)) out.push(`${id}'s step ${5 + i} does not run ${line}`);
+    });
     // Git Bash runs the env -u lines above unchanged; pwsh, the runner's default, would not.
     if (win && [...dryRun, ...full].some(s => s.shell !== 'bash')) out.push(`${id} does not run its steps in bash`);
   }
@@ -611,6 +616,23 @@ const realFolder = (names = readdirSync(WORKFLOWS), read = n => readFileSync(joi
 test('the gate workflow keeps its lockdown', () => {
   assert.deepEqual(lockdownProblems(readFileSync(WORKFLOW, 'utf8')), []);
 });
+
+// PACT-153 C6: the required job's type check can't be dropped, let install scripts run, or move ahead of the suite.
+const FETCH_STEP = '      - name: Fetch the type checker\n        run: ' + TYPECHECK[0] + '\n';
+const CHECK_STEP = '      - name: Type check\n        run: ' + TYPECHECK[1] + '\n';
+const SUITE_STEP = '      - name: Gate suite, full tier\n        run: ' + FULL + '\n';
+for (const [label, plant, says] of [
+  ['drops the type check', s => s.replace(CHECK_STEP, ''), "gate's step 6 does not run " + TYPECHECK[1]],
+  ["lets the type checker's packages run install scripts", s => s.replace(' --ignore-scripts', ''), "gate's step 5 does not run " + TYPECHECK[0]],
+  ['fetches the packages before the suite', s => s.replace(SUITE_STEP + FETCH_STEP, FETCH_STEP + SUITE_STEP), "gate's step 5 does not run " + TYPECHECK[0]],
+]) {
+  test('bad case: the gate allow-list catches a workflow that ' + label, () => {
+    const src = readFileSync(WORKFLOW, 'utf8').replace(/\r\n/g, '\n');
+    const planted = plant(src);
+    assert.notEqual(planted, src, 'the plant changed the file');
+    assert.ok(lockdownProblems(planted).includes(says), lockdownProblems(planted).join('\n'));
+  });
+}
 
 test('every workflow file keeps the lockdown, and only the gate workflow names a gate job', () => {
   assert.deepEqual(folderProblems(realFolder()), []);

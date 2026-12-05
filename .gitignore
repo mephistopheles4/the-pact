@@ -21,3 +21,6 @@ private/
 
 # Handover notes belong in ~/.claude/handover/, never in a repo
 .claude/handover/
+
+# The type checker's packages (typecheck/), fetched by npm ci
+node_modules/
