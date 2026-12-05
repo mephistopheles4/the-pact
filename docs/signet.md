@@ -19,7 +19,7 @@ A `pass-cli` upgrade changes its SHA-256, so run setup again after one. If signe
 
 - `run --provider <p> --reason "<text>" --secret NAME=pass://<vault>/<item>/<field> [--secret ...] -- <command> [args...]` runs one command with each named secret in its environment. A command name with no folder is found on `PATH`, passing over `PATH` folders inside the working folder, and runs with no shell: name the shell to run a shell line (`sh -c ...`, `pwsh -NoProfile -Command ...`).
 - `list --provider <p> --reason "<text>" [--vault <name>]` prints vault names, or one vault's item titles with their ids. A name with a control or format character is printed with `?` in its place.
-- `status`, `forget` and `help` print no value. `forget` logs out, deletes the session folder and deletes the token; revoking the agent is yours, in Proton Pass.
+- `status`, `forget` and `help` print no value. `forget` logs out, deletes the session folder, deletes `pass-cli`'s own keyring entry for it on Windows, and deletes the token; revoking the agent is yours, in Proton Pass. On macOS and Linux that `pass-cli` entry stays: its name there is not yet known.
 
 Every use needs a reason, in the session's own words: `<issue or session>: <what for>`. It goes to Proton Pass, so it holds no secret, reference or outside text.
 

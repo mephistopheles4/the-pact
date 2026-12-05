@@ -9,7 +9,7 @@ import { mkdirSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { realIo as ghAppIo } from '../../pact/tools/gh-app.mjs';
-import { NAMESPACES, Refusal, keyFolder, makeStore } from '../../pact/tools/keystore.mjs';
+import { NAMESPACES, Refusal, deletePassCliKey, keyFolder, makeStore } from '../../pact/tools/keystore.mjs';
 import { REPO } from './text.mjs';
 import { tempDir } from './tree.mjs';
 
@@ -50,6 +50,27 @@ test('the key store refuses a target or prefix outside its namespace before any 
     assert.throws(() => ghAppIo(io).credStore.read('the-pact/signet/claude/token'), isStore, `${platform} gh-app realIo`);
     assert.equal(calls.length, 0, `${platform} gh-app realIo: no backend ran`);
   }
+});
+
+// Spec 0026 S6.3 (C12): the one target outside a namespace the store touches is pass-cli's own session key, deleted
+// only, only on Windows, only by its exact shape; any other target or platform refuses `store` before a spawn.
+test('the key store deletes pass-cli\'s session key only by its exact shape, only on Windows', () => {
+  const KEY = `cli-local-key:${'0'.repeat(64)}.ProtonPassCLI`;
+  for (const platform of ['darwin', 'linux', 'freebsd']) {
+    const { io, calls } = countingIo(platform);
+    assert.throws(() => deletePassCliKey(io, KEY), isStore, platform);
+    assert.equal(calls.length, 0, `${platform}: no backend ran`);
+  }
+  const { io, calls } = countingIo('win32');
+  for (const target of ['the-pact/gh-app/claude/key', 'ProtonPass-PAT', `cli-local-key:${'0'.repeat(63)}.ProtonPassCLI`, `cli-local-key:${'A'.repeat(64)}.ProtonPassCLI`, `${KEY}x`, `x${KEY}`, '', null]) {
+    assert.throws(() => deletePassCliKey(io, target), isStore, String(target));
+  }
+  assert.equal(calls.length, 0, 'no backend ran for a refused target');
+  io.spawn = (...a) => (calls.push(a), { status: 0, stdout: 'OK', stderr: '' });
+  deletePassCliKey(io, KEY);
+  assert.equal(calls.length, 1);
+  assert.match(String(calls[0][2].input), /^delete\n/);
+  assert.equal(Buffer.from(String(calls[0][2].input).split('\n')[1], 'base64').toString('utf8'), KEY);
 });
 
 // C2: a target inside the namespace reaches the backend.

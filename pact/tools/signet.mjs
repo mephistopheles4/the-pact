@@ -29,7 +29,7 @@ import * as fs from 'node:fs';
 import { constants as osConstants, tmpdir, userInfo } from 'node:os';
 import { isAbsolute, join, parse, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Refusal, envGet, keyFolder, keyFolderInUse, makeStore, tidyKeyFolder } from './keystore.mjs';
+import { Refusal, deletePassCliKey, envGet, keyFolder, keyFolderInUse, makeStore, tidyKeyFolder } from './keystore.mjs';
 
 export const PROVIDERS = Object.freeze(['claude', 'codex', 'antigravity']);
 const NS = 'signet';
@@ -181,6 +181,7 @@ export function realIo(overrides = {}) {
     ...overrides,
   };
   io.secrets ??= new Set();
+  io.dropPassCliKey ??= (/** @type {string} */ target) => deletePassCliKey(io, target);
   return io;
 }
 
@@ -685,13 +686,36 @@ function status(io, p) {
     pin = null;
   }
   say(io, `pass-cli: ${pin ? `${pin.path} ${pin.version}` : 'missing'}`);
-  say(io, `session: ${pin && pass(io, pin, ['info'], allowEnv(io, p)).ok ? 'open' : 'closed'}`);
+  // With no token there is no session to ask about, and asking would make pass-cli create the session folder again.
+  say(io, `session: ${pin && token === 'present' && pass(io, pin, ['info'], allowEnv(io, p)).ok ? 'open' : 'closed'}`);
   say(io, `log: ${logFile(io)}`);
 }
 
-/** forget: log out, delete the session folder, delete the token; each step runs whatever the one before did. */
+/**
+ * pass-cli's own keyring entry for a provider's session (spec 0026 S6.3, as C12 found with pass-cli 2.7.1): on Windows a
+ * generic credential named for the SHA-256 of the session's `.session` folder, in its canonical `\\?\` form. It is the
+ * session's alone, and `logout` leaves it. Off Windows its form is unknown: null.
+ * @param {any} io
+ * @param {string} p
+ * @returns {string | null}
+ */
+export function passCliKeyName(io, p) {
+  if (io.platform !== 'win32') return null;
+  let base;
+  try {
+    base = (io.fs.realpathSync.native ?? io.fs.realpathSync)(dataDir(io));
+  } catch {
+    return null;
+  }
+  const dir = [String(base).replace(/\\+$/, ''), p, 'session', '.session'].join('\\');
+  const canonical = dir.startsWith('\\\\') ? `\\\\?\\UNC\\${dir.slice(2)}` : `\\\\?\\${dir}`;
+  return `cli-local-key:${sha256(Buffer.from(canonical, 'utf8'))}.ProtonPassCLI`;
+}
+
+/** forget: log out, delete the session folder and pass-cli's key for it, delete the token; each step runs whatever the one before did. */
 function forget(io, p) {
   const failed = [];
+  const key = passCliKeyName(io, p);
   try {
     const pin = loadPin(io);
     if (!pass(io, pin, ['logout', '--force'], allowEnv(io, p)).ok) failed.push('logout');
@@ -699,6 +723,13 @@ function forget(io, p) {
     failed.push('logout');
   }
   if (!removeTree(io, sessionDir(io, p))) failed.push('session folder');
+  if (key) {
+    try {
+      io.dropPassCliKey(key);
+    } catch {
+      failed.push('pass-cli key');
+    }
+  }
   try {
     io.credStore.delete(tokenTarget(p));
     if (io.credStore.kind === 'file') tidyKeyFolder(io, NS);

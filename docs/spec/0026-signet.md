@@ -331,17 +331,23 @@ module, unchanged. The spec counts once it is on `main`.
 2. **`status --provider <p>`** prints, never a value:
    `token: present|absent`, `store: <kind>`,
    `pass-cli: <pinned path> <version>|missing`, `session: open|closed` (from
-   `info`'s exit status; its output is discarded, since it can carry account
-   details) and `log: <path>`. `docs/signet.md` says to check the pinned path.
+   `info`'s exit status, asked only while the token is present, since an
+   `info` with no session makes `pass-cli` create the session folder again;
+   its output is discarded, since it can carry account details) and
+   `log: <path>`. `docs/signet.md` says to check the pinned path.
 3. **`forget --provider <p>`** runs `pass-cli logout --force` with the
-   provider's session folder, deletes that folder and deletes the token from
-   the store. Each step runs though one before it failed; it says which
+   provider's session folder, deletes that folder, deletes `pass-cli`'s own
+   keyring entry for it, and deletes the token from the store. Each step runs though one before it failed; it says which
    failed. It never touches the use log or Proton Pass's record of the agent:
-   revoking the agent is the owner's step in their own account. What
-   `pass-cli` leaves in the OS keyring is recorded by C12, and `forget` and
-   `docs/signet.md` remove it as C12 finds, but only an entry tied to
-   signet's own session folder: if C12 finds one keyring entry shared with
-   the owner's own `pass-cli` login, `forget` leaves it and says so.
+   revoking the agent is the owner's step in their own account. C12 found
+   (`pass-cli` 2.7.1, Windows) one keyring entry per session folder, which
+   `logout` leaves: the generic credential
+   `cli-local-key:<sha256 of the .session folder's canonical \\?\ path>.ProtonPassCLI`,
+   tied to that folder and shared with no other login. `forget` names it
+   before the folder goes and deletes it after, through the key store's one
+   delete outside a namespace: that exact shape, on Windows only. On macOS
+   and Linux its form is unrecorded, so `forget` leaves it and
+   `docs/signet.md` says so.
 4. **`help`** prints the modes, then the rules for an agent: set a reason in
    your own words; reference, never value; use a secret only for the task the
    owner asked for, in a command run on this machine; never put a value in

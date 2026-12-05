@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, utimesSync, w
 import { createHash } from 'node:crypto';
 import { join, parse } from 'node:path';
 import { test } from 'node:test';
-import { FORBIDDEN_ARGS, PIN_TARGET, dataDir, insideHere, logFile, main, pinFile, readHidden, sessionDir, tokenTarget } from '../../pact/tools/signet.mjs';
+import { FORBIDDEN_ARGS, PIN_TARGET, dataDir, insideHere, logFile, main, passCliKeyName, pinFile, readHidden, sessionDir, tokenTarget } from '../../pact/tools/signet.mjs';
 import { REPO } from './text.mjs';
 import { tempDir } from './tree.mjs';
 
@@ -40,6 +40,7 @@ function world(t, { env = {} } = {}) {
   const runs = [];
   const out = [];
   const err = [];
+  const keysDropped = [];
   const credStore = {
     kind: 'fake',
     read: tg => (state.storeCalls++, store.has(tg) ? Buffer.from(store.get(tg)) : null),
@@ -74,6 +75,10 @@ function world(t, { env = {} } = {}) {
       if (verb === 'vault' || verb === 'item') return { status: 0, stdout: state.listOut };
       return { status: 2, stdout: '' };
     },
+    dropPassCliKey: target => {
+      if (state.keyDown) throw new Error('store down');
+      keysDropped.push(target);
+    },
     runThrough: async (file, args, opts) => {
       const envFile = args[args.indexOf('--env-file') + 1];
       runs.push({ file, args, opts, envText: readFileSync(envFile, 'utf8'), envFile });
@@ -81,7 +86,7 @@ function world(t, { env = {} } = {}) {
     },
     fs,
   };
-  return { root, home, tmp, bin, cwd, passCli, io, state, store, spawns, runs, out, err, credStore };
+  return { root, home, tmp, bin, cwd, passCli, io, state, store, spawns, runs, out, err, credStore, keysDropped };
 }
 
 /** setup for a provider, as the owner would run it; the record of its calls is then cleared. */
@@ -581,6 +586,46 @@ test('status prints no value; forget logs out, removes the session and the token
   assert.equal(await main(['forget', '--provider', 'claude'], w2.io), 1);
   assert.match(w2.err.join(''), /forget: token failed/);
   assert.equal(existsSync(sessionDir(w2.io, 'claude')), false, 'the steps before it ran');
+});
+
+// C8, C12 (F-C12-2): with no token, status asks pass-cli nothing, so it never makes a session folder again after forget.
+test('status with no token says the session is closed and spawns nothing', async t => {
+  const w = world(t);
+  await setUp(w);
+  assert.equal(await main(['forget', '--provider', 'claude'], w.io), 0, refusal(w));
+  w.spawns.length = 0;
+  w.out.length = 0;
+  assert.equal(await main(['status', '--provider', 'claude'], w.io), 0);
+  assert.ok(w.out.join('').includes('token: absent') && w.out.join('').includes('session: closed'));
+  assert.deepEqual(w.spawns, []);
+});
+
+// C12 (F-C12-1), spec S6.3: pass-cli 2.7.1 keeps one keyring entry per session folder, named from the folder's canonical
+// path. This name is the one C12 saw for the claude session under C:\Users\mephi.
+test('on Windows, pass-cli\'s keyring entry for a session is named from its canonical .session path', () => {
+  const io = { platform: 'win32', home: 'C:\\Users\\mephi', fs: { realpathSync: { native: p => p } } };
+  if (process.platform === 'win32') {
+    assert.equal(passCliKeyName(io, 'claude'), 'cli-local-key:025d601748662e6b7d98db828e9f7f6f06b3438ca2e6be97f276d2646d702110.ProtonPassCLI');
+  }
+  assert.equal(passCliKeyName({ ...io, platform: 'darwin' }, 'claude'), null, 'unknown off Windows');
+  assert.equal(passCliKeyName({ ...io, fs: { realpathSync: { native: () => { throw new Error('ENOENT'); } } } }, 'claude'), null);
+});
+
+test('on Windows, forget deletes pass-cli\'s keyring entry for the session after the folder, and names the step when it fails', { skip: process.platform !== 'win32' && 'the entry is named on Windows only' }, async t => {
+  const w = world(t);
+  await setUp(w);
+  const name = passCliKeyName(w.io, 'claude');
+  assert.ok(name);
+  assert.equal(await main(['forget', '--provider', 'claude'], w.io), 0, refusal(w));
+  assert.deepEqual(w.keysDropped, [name]);
+  assert.equal(w.store.has(tokenTarget('claude')), false);
+
+  const w2 = world(t);
+  await setUp(w2);
+  w2.state.keyDown = true;
+  assert.equal(await main(['forget', '--provider', 'claude'], w2.io), 1);
+  assert.match(w2.err.join(''), /forget: pass-cli key failed/);
+  assert.equal(w2.store.has(tokenTarget('claude')), false, 'the token step still ran');
 });
 
 // C5, for real: the shim leaves the command no PROTON_PASS_ variable but an empty session folder, and runs it in the folder given.
