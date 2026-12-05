@@ -41,7 +41,7 @@ The owner enters these on Cloudflare, under the Worker's Settings, then Build:
 | Build command | `npm run build` |
 | Deploy command | `npm run deploy` |
 | Enable Preview Builds | on |
-| Preview command | `npm run deploy:preview` |
+| Preview command | `npm run deploy:preview`, which builds the site itself, since Cloudflare runs no build command for a preview branch |
 | Build watch paths, include | `site/*` |
 | Build variable, for the Node version | `NODE_VERSION` = `24` |
 | Build variable, to send Cloudflare no usage data | `CF_SEND_TELEMETRY` = `false` |
