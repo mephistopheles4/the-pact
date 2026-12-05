@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { FORBIDDEN_ARGS, PIN_TARGET, dataDir, logFile, main, pinFile, readHidden, sessionDir, tokenTarget } from '../../pact/tools/signet.mjs';
@@ -226,31 +227,68 @@ test('a missing pin refuses pass-cli/missing, and setup refuses a program not na
   assert.equal(await main(['setup', '--provider', 'claude', '--pass-cli', 'pass-cli'], w.io), 2, 'a relative --pass-cli is a usage fault');
 
   // A relative or empty PATH entry never supplies the pin, and setup shows the one it found before the prompt.
+  // The process runs in the folder holding the decoy, where a relative entry would find it.
   const sep = process.platform === 'win32' ? ';' : ':';
   writeFileSync(join(w.cwd, NAME), 'planted');
   w.err.length = 0;
   w.io.env = { ...w.io.env, PATH: ['.', '', w.bin].join(sep) };
-  assert.equal(await main(['setup', '--provider', 'claude'], w.io), 0, refusal(w));
+  const startedIn = process.cwd();
+  process.chdir(w.cwd);
+  try {
+    assert.equal(await main(['setup', '--provider', 'claude'], w.io), 0, refusal(w));
+  } finally {
+    process.chdir(startedIn);
+  }
   assert.equal(JSON.parse(readFileSync(pinFile(w.io), 'utf8')).path, w.passCli);
   const found = w.err.findIndex(l => l.includes(`pass-cli found at ${w.passCli}, version 1.4.2`));
   assert.ok(found >= 0 && found < w.err.findIndex(l => l.includes('paste the access token')), w.err.join(''));
 
-  // An absolute PATH entry inside the working folder (a clone's bin a project tool added) refuses before any spawn.
+  // An absolute PATH entry inside the working folder (a clone's bin a project tool added) never supplies the pin:
+  // passed over for one outside it, and named when it is the only one, before any spawn.
   const w2 = world(t);
+  const clone = join(w2.cwd, 'node_modules', '.bin');
+  mkdirSync(clone, { recursive: true });
+  writeFileSync(join(clone, NAME), 'planted');
   writeFileSync(join(w2.cwd, NAME), 'planted');
-  w2.io.env = { ...w2.io.env, PATH: [w2.cwd, w2.bin].join(sep) };
+  const upper = process.platform === 'win32' ? w2.cwd.toUpperCase() : w2.cwd;
+  w2.io.env = { ...w2.io.env, PATH: [clone, upper].join(sep) };
   assert.equal(await main(['setup', '--provider', 'claude'], w2.io), 1);
   assert.match(refusal(w2), /^signet: the pass-cli found is inside the working folder/);
   assert.equal(w2.spawns.length, 0);
+  w2.err.length = 0;
+  w2.io.env = { ...w2.io.env, PATH: [clone, upper, w2.bin].join(sep) };
+  assert.equal(await main(['setup', '--provider', 'claude'], w2.io), 0, refusal(w2));
+  assert.equal(JSON.parse(readFileSync(pinFile(w2.io), 'utf8')).path, w2.passCli);
 
+  // A terminal that opens in the home folder finds a pass-cli installed under it.
+  const wh = world(t);
+  const local = join(wh.home, '.local', 'bin');
+  mkdirSync(local, { recursive: true });
+  writeFileSync(join(local, NAME), 'pass-cli v1');
+  Object.assign(wh.io, { cwd: wh.home, env: { ...wh.io.env, PATH: local } });
+  assert.equal(await main(['setup', '--provider', 'claude'], wh.io), 0, refusal(wh));
+  assert.equal(JSON.parse(readFileSync(pinFile(wh.io), 'utf8')).path, join(local, NAME));
+
+  if (process.platform !== 'win32') return;
   // On Windows the pin is pass-cli.exe only: a spawn of an extensionless path runs another file than the one hashed.
   const w3 = world(t);
-  w3.io.platform = 'win32';
   const bare = join(w3.bin, 'pass-cli');
   writeFileSync(bare, 'x');
   assert.equal(await main(['setup', '--provider', 'claude', '--pass-cli', bare], w3.io), 1);
   assert.match(refusal(w3), /^signet: that program is not pass-cli/);
   assert.equal(w3.spawns.length, 0);
+  // A path with no drive is no full path: the file hashed could be another than the file run.
+  assert.equal(await main(['setup', '--provider', 'claude', '--pass-cli', w3.passCli.slice(2)], w3.io), 2);
+  // And at run time: a pin naming an extensionless file refuses before the login.
+  await setUp(w3);
+  w3.state.open = false;
+  writeFileSync(pinFile(w3.io), JSON.stringify({ path: bare, version: '1.4.2' }));
+  w3.store.set(PIN_TARGET, Buffer.from(JSON.stringify({ path: bare, sha256: createHash('sha256').update('x').digest('hex') })));
+  w3.spawns.length = 0;
+  w3.err.length = 0;
+  assert.equal(await main(runArgs(), w3.io), 125);
+  assert.match(refusal(w3), /^signet: pass-cli changed/);
+  assert.ok(!w3.spawns.some(sp => sp.args[0] === 'login'));
 });
 
 // C4: the token is read in raw mode, and nothing typed is written back.
@@ -316,6 +354,9 @@ test('setup refuses cloud before any store call or spawn, refuses with no termin
   assert.match(refusal(w5), /^signet: the agent identity can't log in/);
   assert.equal(existsSync(sessionDir(w5.io, 'claude')), false);
   assert.ok(!w5.spawns.some(s => s.args[0] === 'login'));
+  // The pin, shared by every provider, is put back as it was: here, none.
+  assert.equal(existsSync(pinFile(w5.io)), false);
+  assert.equal(w5.store.has(PIN_TARGET), false);
 });
 
 // C5: a keyring that doesn't answer fails the login, with no fallback to fs.
@@ -343,7 +384,7 @@ test('a bad reason, secret or command refuses before any spawn, and the env file
   const withReason = r => ['run', '--provider', 'claude', ...(r === null ? [] : ['--reason', r]), '--secret', `A=${REF}`, '--', 'probe'];
   for (const r of [null, 'x'.repeat(301), 'line one\nline two', `bidi${String.fromCodePoint(0x202e)}`]) await run(withReason(r), 'a reason is required');
   const withSecret = s => ['run', '--provider', 'claude', '--reason', REASON, ...s.flatMap(v => ['--secret', v]), '--', 'probe'];
-  for (const s of [[], ['a=pass://V/I/F'], ['PROTON_PASS_X=pass://V/I/F'], ['NODE_OPTIONS=pass://V/I/F'], ['LD_PRELOAD=pass://V/I/F'], ['DYLD_INSERT_LIBRARIES=pass://V/I/F'], ['A=pass://V/I/F', 'A=pass://V/I/G'], ['A=pass://V/I'], ['A=pass://V//F'], ['A=http://V/I/F'], ...['"', "'", '$', '`', '=', '#', String.fromCharCode(92), String.fromCharCode(7)].map(c => [`A=pass://V/I${c}x/F`]), ['A=pass://V/-I/F']]) {
+  for (const s of [[], ['a=pass://V/I/F'], ['PROTON_PASS_X=pass://V/I/F'], ['NODE_OPTIONS=pass://V/I/F'], ['LD_PRELOAD=pass://V/I/F'], ['DYLD_INSERT_LIBRARIES=pass://V/I/F'], ['OPENSSL_CONF=pass://V/I/F'], ['A=pass://V/I/F', 'A=pass://V/I/G'], ['A=pass://V/I'], ['A=pass://V//F'], ['A=http://V/I/F'], ...['"', "'", '$', '`', '=', '#', String.fromCharCode(92), String.fromCharCode(7)].map(c => [`A=pass://V/I${c}x/F`]), ['A=pass://V/-I/F']]) {
     await run(withSecret(s), 'each --secret');
   }
   const withCommand = c => ['run', '--provider', 'claude', '--reason', REASON, '--secret', `A=${REF}`, '--', ...c];
@@ -351,12 +392,20 @@ test('a bad reason, secret or command refuses before any spawn, and the env file
   await run(withCommand(['local-only']), 'the command was not found');
   await run(withCommand(['pass-cli']), 'the command was not found');
   await run(withCommand([w.passCli]), 'the command was not found');
-  // On Windows a .cmd or .bat needs a shell: refused, with the hint.
-  writeFileSync(join(w.bin, 'tool.cmd'), 'x');
-  const before = { platform: w.io.platform, env: w.io.env };
-  Object.assign(w.io, { platform: 'win32', env: { ...w.io.env, PATHEXT: '.exe;.cmd' } });
-  await run(withCommand(['tool']), 'that program needs a shell');
+  // On Windows a .cmd or .bat needs a shell: refused, with the hint; the PATHEXT name is found before the bare one.
+  // A PATH entry that is the working folder, written in full, supplies no command either.
+  writeFileSync(join(w.cwd, 'here-only'), 'x');
+  const before = { env: w.io.env };
+  w.io.env = { ...w.io.env, PATH: [w.cwd, w.bin].join(process.platform === 'win32' ? ';' : ':') };
+  await run(withCommand(['here-only']), 'the command was not found');
   Object.assign(w.io, before);
+  if (process.platform === 'win32') {
+    writeFileSync(join(w.bin, 'tool.cmd'), 'x');
+    writeFileSync(join(w.bin, 'tool'), 'x');
+    w.io.env = { ...w.io.env, PATHEXT: '.exe;.cmd' };
+    await run(withCommand(['tool']), 'that program needs a shell');
+    Object.assign(w.io, before);
+  }
   assert.equal(w.spawns.length + w.runs.length, 0);
 
   w.state.open = true;

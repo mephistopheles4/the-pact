@@ -221,11 +221,11 @@ test('clef on: the TOOLS line names it, in PACT_TOOLS order, and the rules file 
   assert.deepEqual(renderWith(t, null).lines.filter(l => l.startsWith('TOOLS')), ['TOOLS none'], 'off by default');
 });
 
-// #PACT-122 #PACT-119 C9: clef and coverage are the tools with no rules part; gh-app fills its part when agent-identity is on.
-test('the tools that name nothing in the rules file are exactly clef, coverage and signet (until its part lands, spec 0025 T3), and every other pact tool has a part that fills when it is on', t => {
-  assert.deepEqual([...TOOLS_WITHOUT_PART], ['clef', 'coverage', 'signet']);
+// #PACT-122 #PACT-119 C9, spec 0025 S8.1: clef and coverage are the tools with no rules part; gh-app fills its part when agent-identity is on, signet when it is listed.
+test('the tools that name nothing in the rules file are exactly clef and coverage, and every other pact tool has a part that fills when it is on', t => {
+  assert.deepEqual([...TOOLS_WITHOUT_PART], ['clef', 'coverage']);
   const withPart = PACT_TOOLS.filter(n => !TOOLS_WITHOUT_PART.includes(n));
-  assert.deepEqual(withPart, ['poster', 'cleaner', 'gh-app']);
+  assert.deepEqual(withPart, ['poster', 'cleaner', 'gh-app', 'signet']);
   const off = readFileSync(join(renderWith(t, '{"schema": 1, "tools": []}').out, 'CLAUDE.md'), 'utf8');
   for (const name of withPart) {
     const cfg = name === 'gh-app' ? '{"schema": 1, "settings": {"agent-identity": true}}' : `{"schema": 1, "tools": ["${name}"]}`;

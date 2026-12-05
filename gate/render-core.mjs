@@ -202,7 +202,7 @@ import { DEFAULT_COMMANDS, MARKER_RE, MAX_BYTES, PACT_COMMANDS, PACT_TOOLS, Refu
 // The open marks this version knows. Hard-coded, so no file can add one.
 // Adding a mark is a change to this list and to the pact source, a spec
 // change like any other change here.
-const OPEN_MARKS = Object.freeze(['config-notice', 'usage-pause', 'usage-pause-session', 'tool-poster', 'tool-cleaner', 'tool-gh-app', 'setup-offer', 'moves', 'tiers', 'sensitive', 'workflow', 'lenses', 'qualities', 'cost-limits']);
+const OPEN_MARKS = Object.freeze(['config-notice', 'usage-pause', 'usage-pause-session', 'tool-poster', 'tool-cleaner', 'tool-gh-app', 'tool-signet', 'setup-offer', 'moves', 'tiers', 'sensitive', 'workflow', 'lenses', 'qualities', 'cost-limits']);
 // The open marks an edit may target: every open mark but the notice slot, a
 // setting's part, a tool's part and the setup offer's.
 const EDITABLE = Object.freeze(['moves', 'tiers', 'sensitive', 'workflow', 'lenses', 'qualities', 'cost-limits']);
@@ -374,9 +374,9 @@ const settingRule = (name, spec) => (spec.kind === 'switch' ? `${name} must be t
 // names its command (PACT-80): a lead may run a cleaner only when the
 // user-level rules name its program.
 // The pact tools that name nothing in the rules file, so a tool being on adds no part for them.
-// signet (spec 0025) has no part until its rules part lands (T3, PACT-168).
-export const TOOLS_WITHOUT_PART = Object.freeze(['clef', 'coverage', 'signet']);
-const TOOL_PARTS = new Map([
+export const TOOLS_WITHOUT_PART = Object.freeze(['clef', 'coverage']);
+// One value type for every row, so each row is checked against it rather than against the first.
+const TOOL_PARTS = new Map(/** @type {Array<[string, Readonly<{ mark: string, template: readonly string[] }>]>} */ ([
   ['poster', Object.freeze({
     mark: 'tool-poster',
     template: Object.freeze(['- **Post through the poster,** as that section says.']),
@@ -389,7 +389,11 @@ const TOOL_PARTS = new Map([
     mark: 'tool-gh-app',
     template: Object.freeze(['- **Use your pinned GitHub App:** set `GIT_CONFIG_GLOBAL` to `"$env:USERPROFILE/.pact/gh-app-__PACT_PROVIDER__.gitconfig"` (POSIX: `"$HOME/.pact/gh-app-__PACT_PROVIDER__.gitconfig"`) and `GIT_TERMINAL_PROMPT=0` on git writes, and run GitHub writes through `"$HOME/.pact/tools/poster.mjs"` (when on) or `node "$HOME/.pact/tools/gh-app.mjs" gh --provider __PACT_PROVIDER__`.']),
   })],
-]);
+  ['signet', Object.freeze({
+    mark: 'tool-signet',
+    template: Object.freeze(['- **Secrets through signet.** When a task needs a secret I keep in my password manager, run `node ~/.pact/tools/signet.mjs help` (PowerShell: `node "$HOME/.pact/tools/signet.mjs" help`) and reach it only through signet\'s `run`. Never ask me to paste one, and never print, post or store a value.']),
+  })],
+]));
 
 // The project file, in the project folder, and the project rules file this
 // mode writes. The install script names the same constants.

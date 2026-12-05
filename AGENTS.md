@@ -130,7 +130,7 @@ this repo; [`docs/reference.md`](docs/reference.md) says what is here.
 - **The agent-facing docs say what holds now:** this file, `CONTEXT.md`, the
   docs under `docs/agents/`, and `docs/README.md`, `reference.md`,
   `rule-reasons.md`, `install.md`, `cleaner.md`, `poster.md`,
-  `poster-app.md` and `agent-identity.md`; a new doc a session must read is
+  `poster-app.md`, `agent-identity.md` and `signet.md`; a new doc a session must read is
   added here. How a rule came to be (issue and ADR cites as history, "since",
   "was retired", dated trails) goes on the issue, or in an ADR or a dated log
   when one is owed, not in them.

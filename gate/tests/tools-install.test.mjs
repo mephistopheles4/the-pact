@@ -9,8 +9,8 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { CLEANER_ASK, CLEANER_DENY, identityGitconfigText } from '../install-core.mjs';
-import { home, install, listTree, makeRepo, passed, refused, sharedRepo, total } from './install-harness.mjs';
+import { CLEANER_ASK, CLEANER_DENY, SWITCH_DENY, guardRules, guardTableText, identityGitconfigText } from '../install-core.mjs';
+import { applyBound, home, install, listTree, makeRepo, passed, refused, sharedRepo, total } from './install-harness.mjs';
 import { tempDir } from './tree.mjs';
 
 const LIVE = ['.pact', 'tools', 'poster.mjs'];
@@ -512,6 +512,64 @@ test('signet alone: signet and the key store install byte for byte with its WARN
   installed(repo, h);
   assert.ok(!existsSync(join(h, '.pact', 'tools', 'signet.mjs')));
   assert.ok(!existsSync(join(h, ...KEYSTORE_LIVE)), 'no tool needs the key store, so it goes');
+});
+
+// PACT-168 (spec 0025 S9.2, S10.2 T3)
+test('agent-identity on with signet off: the dry run prints one INFO line on how to turn signet on; signet on, or the switch off, prints none', t => {
+  const repo = sharedRepo();
+  const INFO = "  INFO: signet, the agent's password-manager tool, is off: add `signet` to tools to turn it on (docs/signet.md)";
+  const infos = h => {
+    const r = install(repo, h);
+    passed(r);
+    return r.stdout.split(/\r?\n/).filter(l => l === INFO).length;
+  };
+  assert.equal(infos(identityHome(t, true)), 1);
+  assert.equal(infos(identityHome(t, true, { tools: ['signet'] })), 0);
+  assert.equal(infos(identityHome(t, false, { pin: null, gitconfig: null })), 0);
+});
+
+const denyEntries = h => entriesOf(h).filter(e => e.key === 'permissions.deny');
+/** The deny rules the record holds under `recordKey`, null for the cleaner's, which carry none. */
+const denyUnder = (h, recordKey) => denyEntries(h).filter(e => (e.recordKey ?? null) === recordKey).map(e => e.value);
+
+// PACT-168 (spec 0025 S8.3, S10.2 T3)
+test('signet as the only switch: the apply writes its guard rules into rules.json, wires the hook into Codex, and adds its deny rules to Claude Code under signetDeny', t => {
+  const repo = sharedRepo();
+  const h = homeWith(t, ['signet']);
+  mkdirSync(join(h, '.codex'));
+  const dry = install(repo, h);
+  passed(dry);
+  passed(applyBound(repo, h));
+  const rules = guardRules(['signet']);
+  assert.ok(rules.length > 0 && rules.every(r => r.switch === 'signet'));
+  assert.ok(dry.stdout.split(/\r?\n/).includes(`Guard rules (.pact/guard/rules.json): ${rules.map(r => `${r.id} (${r.decision})`).join(', ')}`), dry.out);
+  assert.equal(readFileSync(join(h, '.pact', 'guard', 'rules.json'), 'utf8'), guardTableText(rules));
+  const codex = JSON.parse(readFileSync(join(h, '.codex', 'hooks.json'), 'utf8'));
+  assert.deepEqual(codex.hooks.PreToolUse.map(g => g.hooks[0].statusMessage), ['pact-guard']);
+  assert.deepEqual([...denyOf(h)], [...SWITCH_DENY.signet].sort());
+  assert.deepEqual(denyUnder(h, 'signetDeny'), [...SWITCH_DENY.signet]);
+  assert.equal(denyEntries(h).length, SWITCH_DENY.signet.length, 'every deny rule is recorded under signetDeny');
+});
+
+// PACT-168 (spec 0025 S8.3, S10.2 T3)
+test('signet over an install whose record holds the cleaner\'s rules under cleanerDeny: no rule twice, none unrecorded, and turning signet off removes only its own', t => {
+  const repo = sharedRepo();
+  const h = homeWith(t, ['cleaner']);
+  const tools = list => writeFileSync(join(h, '.pact', 'config.json'), `${JSON.stringify({ schema: 1, tools: list })}\n`);
+  installed(repo, h);
+  assert.deepEqual(denyEntries(h).map(e => Object.keys(e).join()), CLEANER_DENY.map(() => 'harness,path,key,value,sha256'), 'the cleaner\'s entries in the form they always had');
+  tools(['cleaner', 'signet']);
+  installed(repo, h);
+  const live = denyOf(h);
+  assert.equal(new Set(live).size, live.length, 'no rule twice');
+  assert.deepEqual([...live].sort(), [...new Set([...CLEANER_DENY, ...SWITCH_DENY.signet])].sort());
+  assert.deepEqual(denyUnder(h, null), [...CLEANER_DENY]);
+  assert.deepEqual(denyUnder(h, 'signetDeny'), [...SWITCH_DENY.signet]);
+  tools(['cleaner']);
+  installed(repo, h);
+  assert.deepEqual([...denyOf(h)], [...CLEANER_DENY].sort());
+  assert.deepEqual(denyUnder(h, null), [...CLEANER_DENY]);
+  assert.deepEqual(denyUnder(h, 'signetDeny'), []);
 });
 
 // #603 C5: each way the switch's preconditions fail refuses, in the dry run and the apply, and changes nothing.

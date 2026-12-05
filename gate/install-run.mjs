@@ -262,7 +262,7 @@ async function main() {
   // The guard (spec 0007 S8): its command rules follow the switches, whichever harnesses are in. Its files and hooks
   // install while a harness with a guard hook is in and a rule is on.
   const identitySwitch = !project && core.identitySwitchOn(parsed);
-  const switches = project ? [] : [...(toolsOn.includes('cleaner') ? ['cleaner'] : []), ...(identitySwitch ? ['agent-identity'] : [])];
+  const switches = project ? [] : [...['cleaner', 'signet'].filter(s => toolsOn.includes(s)), ...(identitySwitch ? ['agent-identity'] : [])];
   const rules = core.guardRules(switches);
   const wired = switches.length ? taken.filter(h => core.builtParts(h).guard) : [];
   const claudeGuardOn = Boolean(claude && identitySwitch);
@@ -420,7 +420,9 @@ async function main() {
   };
   let identity = { set: new Map(), drop: [], record: record ? record.identityEnv : {}, conflicts: [] };
   let identityBlock = [];
-  let deny = { add: [], drop: [], record: record ? record.cleanerDeny : [] };
+  // Spec 0025 S8.3: every switch's deny rules, each recorded under its own key.
+  const recordedDeny = Object.fromEntries(Object.values(core.DENY_KEYS).map(k => [k, record ? record[k] : []]));
+  let deny = { add: [], drop: [], record: recordedDeny };
   // #523: the cleaner's ask rules, with the cleaner's switch.
   let askPlan = { add: [], drop: [], record: record ? record.cleanerAsk : [] };
   let settings;
@@ -441,10 +443,8 @@ async function main() {
     // #523: the cleaner on, its ask rules are not added to a file left untouched; say which.
     if (mergeTools.includes('cleaner')) notes.push(`WARN: settings.json is left untouched, so the cleaner's two ask rules on remove --override are not added: ${core.CLEANER_ASK.map(core.formatPlain).join(', ')}`);
   } else {
-    const cleanerPlan = core.cleanerDenyPlan(liveSettings, mergeTools, record ? record.cleanerDeny : []);
-    const retiredPlan = core.retiredDenyPlan(liveSettings, record ? record.cleanerDeny : []);
-    // cleanerDeny holds every recorded deny rule, the retired ones included; each plan filters it by its own rules.
-    deny = { ...core.joinDeny(cleanerPlan, retiredPlan), record: cleanerPlan.record };
+    // cleanerDeny holds the retired rules too; each switch's plan, and the retired one, filters every recorded deny rule by its own.
+    deny = core.switchDenyPlan(liveSettings, [...mergeTools.filter(s => s in core.DENY_KEYS), ...(identityOn ? ['agent-identity'] : [])], recordedDeny);
     askPlan = core.cleanerAskPlan(liveSettings, mergeTools, record ? record.cleanerAsk : []);
     identity = core.identityEnvPlan(liveSettings, identityOn, record ? record.identityEnv : {}, core.identityEnvWanted(home));
     if (identity.conflicts.length) throw refusal('identity-env', `the agent-identity switch is on, but settings.json already sets env ${identity.conflicts.join(' and ')}; take it out first, since the install never overwrites your own env.`);
@@ -473,7 +473,7 @@ async function main() {
   const lastEntries = claudeRecorded.filter(e => e.path === settingsRel);
   const entries = settingsRel === null || liveSettings === null
     ? claudeRecorded
-    : claude ? core.settingsEntries({ harness: claude.id, path: settingsRel, merged, deny: deny.record, ask: askPlan.record, identityEnv: identity.record, window, hooks: overlay.get('hooks'), hash: io.sha256, overlayKeys: plain.record, claudeGuard: claudeGuardGroup }) : [];
+    : claude ? core.settingsEntries({ harness: claude.id, path: settingsRel, merged, deny: deny.record.cleanerDeny, keyedDeny: Object.fromEntries(Object.entries(deny.record).filter(([k]) => k !== 'cleanerDeny')), ask: askPlan.record, identityEnv: identity.record, window, hooks: overlay.get('hooks'), hash: io.sha256, overlayKeys: plain.record, claudeGuard: claudeGuardGroup }) : [];
   const settingsDrift = liveSettings === null ? [] : core.entryDrift(lastEntries.filter(e => !core.OVERLAY_KEYS.includes(e.key)), liveSettings);
   // The guard's hook, one keyed merge per hooks file (spec 0007 S8).
   const hooks = core.guardPlans(guardRecorded, wired.map(h => ({ harness: h.id, path: h.hooks.file, format: h.hooks.format, command: core.guardCommand({ script: join(home, ...core.guardScriptRel(h.hooks.format).split('/')), platform: process.platform, systemRoot: process.env.SystemRoot }) })));

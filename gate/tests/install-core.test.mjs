@@ -1322,6 +1322,20 @@ test('the cleaner\'s ask rules are read from the record\'s entries, a non-string
   assert.deepEqual(core.parseRecord(write([])).cleanerAsk, []);
 });
 
+// Spec 0025 S8.3: turning one switch off removes only its rules, and a rule two switches share is the other's while it is on.
+test('a deny rule signet and agent identity share is added once, stays and moves to the record of the switch still on, and goes with the last', () => {
+  const identity = [...core.SWITCH_DENY['agent-identity']];
+  assert.ok(identity.length > 0 && identity.every(r => core.SWITCH_DENY.signet.includes(r)), 'the key store rules are both switches\'');
+  const both = core.switchDenyPlan(core.readSettings('{}'), ['signet', 'agent-identity'], {});
+  assert.deepEqual(both.add, [...core.SWITCH_DENY.signet], 'each rule once');
+  const live = core.readSettings(json({ permissions: { deny: [...core.SWITCH_DENY.signet] } }));
+  const recorded = { cleanerDeny: [], signetDeny: [...core.SWITCH_DENY.signet], identityDeny: [] };
+  const signetOff = core.switchDenyPlan(live, ['agent-identity'], recorded);
+  assert.deepEqual(signetOff.drop, core.SWITCH_DENY.signet.filter(r => !identity.includes(r)), 'only signet\'s own go');
+  assert.deepEqual(signetOff.record, { cleanerDeny: [], signetDeny: [], identityDeny: identity });
+  assert.deepEqual(core.switchDenyPlan(live, [], recorded).drop, [...core.SWITCH_DENY.signet], 'with both off, the shared rules go too');
+});
+
 // #265 C3: the merge takes the pact's retired ask rules out of the live list,
 // matched exactly, and leaves the owner's own rules, look-alikes included.
 test('the merge drops every retired ask rule, exactly, and keeps the owner\'s own', () => {
