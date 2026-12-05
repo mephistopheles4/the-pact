@@ -1838,7 +1838,7 @@ export function claudeGuardHookEntry({ script, platform, systemRoot }) {
   return new Map([['type', 'command'], ['command', '/usr/bin/env'], ['args', ['-u', 'NODE_OPTIONS', 'node', script]], ['timeout', new Num('15')]]);
 }
 
-const CLAUDE_GUARD_MATCHER = 'Bash|PowerShell';
+export const CLAUDE_GUARD_MATCHER = 'Bash|PowerShell|Agent';
 
 /**
  * Recognizes the pact's Claude Code PreToolUse inner hook: exact type, timeout 15,

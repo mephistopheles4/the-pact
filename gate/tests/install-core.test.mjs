@@ -1790,7 +1790,14 @@ test('hardened hook entry shapes, planner transitions, and live settings checks 
   assert.equal(preList.length, 2);
   assert.equal(preList[0].get('matcher'), 'Bash');
   assert.deepEqual(preList[0].get('hooks').map(h => JSON.parse(core.settingsText(h))), [userHook]);
-  assert.equal(preList[1].get('matcher'), 'Bash|PowerShell');
+  assert.equal(preList[1].get('matcher'), 'Bash|PowerShell|Agent');
+
+  // #PACT-139 C3: an older install's entry, alone under the matcher without Agent, moves to the new one in place.
+  const ours = JSON.parse(core.settingsText(posix));
+  const older = core.readSettings(json({ hooks: { PreToolUse: [{ matcher: 'Bash|PowerShell', hooks: [ours] }, { matcher: 'Edit', hooks: [userHook] }] } }));
+  const moved = core.claudeGuardPlan(older, posix, { key: posixKey, platform: 'linux' });
+  assert.equal(moved.op, 'updated');
+  assert.deepEqual(JSON.parse(core.settingsText(moved.hooks)).PreToolUse, [{ matcher: 'Bash|PowerShell|Agent', hooks: [ours] }, { matcher: 'Edit', hooks: [userHook] }]);
 
   // Removal drops only our hook and removes the root hooks map if nothing remains.
   const removed = core.claudeGuardPlan(new Map([['hooks', fixed.hooks]]), null, { key: posixKey, platform: 'linux', command: '/usr/bin/env' });
@@ -1799,12 +1806,12 @@ test('hardened hook entry shapes, planner transitions, and live settings checks 
   const removedOnly = core.claudeGuardPlan(afterAdd, null, { key: posixKey, platform: 'linux', command: '/usr/bin/env' });
   assert.equal(removedOnly.op, 'removed');
   assert.equal(removedOnly.hooks.get('PreToolUse').length, 1);
-  const pureOurs = core.readSettings(json({ hooks: { PreToolUse: [{ matcher: 'Bash|PowerShell', hooks: [JSON.parse(core.settingsText(posix))] }] } }));
+  const pureOurs = core.readSettings(json({ hooks: { PreToolUse: [{ matcher: 'Bash|PowerShell|Agent', hooks: [JSON.parse(core.settingsText(posix))] }] } }));
   assert.deepEqual(core.claudeGuardPlan(pureOurs, null, { key: posixKey, platform: 'linux', command: '/usr/bin/env' }), { hooks: undefined, op: 'removed' });
 
   // Merge, settings entries, drift, and live warnings handle the hardened hook independently of auto-compact-window.
   const overlay = core.readSettings(json({ permissions: { defaultMode: 'auto' } }));
-  const claudeGroup = core.readSettings(json({ matcher: 'Bash|PowerShell', hooks: [JSON.parse(core.settingsText(posix))] }));
+  const claudeGroup = core.readSettings(json({ matcher: 'Bash|PowerShell|Agent', hooks: [JSON.parse(core.settingsText(posix))] }));
   const guardOpts = { entry: posix, key: posixKey, platform: 'linux', command: '/usr/bin/env' };
   const mergedNoCompact = core.mergeSettings(new Map(), overlay, undefined, { window: 0, script: '/h/c.mjs', recorded: null, platform: 'linux' }, undefined, undefined, [], guardOpts);
   assert.equal(mergedNoCompact.has('autoCompactWindow'), false);
@@ -1815,7 +1822,7 @@ test('hardened hook entry shapes, planner transitions, and live settings checks 
   assert.equal(entries[0].key, 'hooks.PreToolUse');
   assert.deepEqual(core.entryDrift(entries, mergedNoCompact), []);
   // Adding a sibling user hook inside the same group passes drift, whereas changing the matcher drifts.
-  const withSibling = core.readSettings(json({ hooks: { PreToolUse: [{ matcher: 'Bash|PowerShell', hooks: [userHook, JSON.parse(core.settingsText(posix))] }] } }));
+  const withSibling = core.readSettings(json({ hooks: { PreToolUse: [{ matcher: 'Bash|PowerShell|Agent', hooks: [userHook, JSON.parse(core.settingsText(posix))] }] } }));
   assert.deepEqual(core.entryDrift(entries, withSibling), []);
   const wrongMatcherLive = core.readSettings(json({ hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [JSON.parse(core.settingsText(posix))] }] } }));
   assert.equal(core.entryDrift(entries, wrongMatcherLive).length, 1);
