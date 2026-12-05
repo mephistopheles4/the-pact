@@ -1,0 +1,89 @@
+---
+import Doc from '../layouts/Doc.astro';
+import Command from '../components/Command.astro';
+import Step from '../components/Step.astro';
+
+const sections = [
+  ['pick', 'Pick something small'],
+  ['lines', 'Read the first lines'],
+  ['checkpoints', 'Checkpoints don’t stop the work'],
+  ['disagree', 'Say so when you disagree'],
+  ['end', 'The end is yours'],
+  ['catch-up', 'Catch up and close'],
+];
+const START = `> The export button on the reports page does nothing in Firefox. Fix it.
+
+▸ Workflow: Software Delivery
+▸ Stage: Plan
+[[⚑ Checkpoint: picked Quick tier — one bug, one file, one session]]
+▸ Stage: Build (Quick)
+
+I reproduced it first: Firefox blocks the download because the link is never added to the page. ...`;
+const END = `Done. The export works in Firefox and Chrome. A test that failed before the fix now passes.
+
+Picked for you:
+[[⚑ Quick tier — one bug, one file]]
+[[⚑ Lenses skipped — about one line, nothing sensitive]]
+
+The fix is on a branch. Merging it is yours.`;
+---
+<Doc
+  sections={sections}
+  title="Your first task with the pact"
+  description="What happens when you give a pact session its first real piece of work: the lines it prints, the decisions it takes for you, and the ones that stay yours."
+>
+  <h1 class="vl-h1">Your first task</h1>
+  <p class="vl-lead">What a session under the pact does with its first real piece of work, what it decides for you, and what stays yours. This page assumes you have <a href="/install/">installed the pact</a>.</p>
+
+  <section class="step one" id="pick">
+    <div>
+      <h2>Pick something small</h2>
+      <p>Choose one real bug or small change in a project of yours: something you could check yourself in a few minutes. Describe it as you would to a colleague.</p>
+      <p>You don’t need to name a workflow, a tier or a lens. The agent picks them, and tells you what it picked.</p>
+    </div>
+  </section>
+
+  <Step id="lines" name="Read the first lines" label="An example" output={START}>
+    <p>At each choice it makes, the agent prints one short line before it acts, then keeps going without waiting for you.</p>
+    <ul class="look">
+      <li><strong>▸ Workflow</strong> names the playbook it follows. Code changes go to Software Delivery.</li>
+      <li><strong>▸ Stage</strong> says where it is in that playbook: Plan, Design, Build, Test, Deploy or Maintain.</li>
+      <li><strong>⚑ Checkpoint</strong> marks a decision the pact keeps for you, with the agent’s pick and why. Here, the <a href="/tiers/">tier</a>.</li>
+    </ul>
+    <p>A bug is reproduced and traced to where it starts before anyone fixes it, so expect that first.</p>
+  </Step>
+
+  <section class="step one" id="checkpoints">
+    <div>
+      <h2>Checkpoints don’t stop the work</h2>
+      <p>A checkpoint is a call the pact keeps for you: the tier, whether to run a <a href="/lenses/">lens</a>, a step that is hard to undo. The agent takes its own pick, writes it down marked ⚑, lists it again in its result, and carries on. You review after. The harder a step is to undo, the more care its checkpoint takes.</p>
+      <p>The pact adds no stop of its own. Claude Code’s own permission prompts still ask you, as they always do.</p>
+    </div>
+  </section>
+
+  <section class="step one" id="disagree">
+    <div>
+      <h2>Say so when you disagree</h2>
+      <p>If a pick looks wrong, say it in plain words: “make this Standard”, “run the lenses”, “that’s not what I meant”. The agent weighs a correction against what the work is for. It doesn’t swing the other way just because you spoke last.</p>
+      <p>It speaks up too. When the work looks riskier than it sounded, or your request looks misread, it says so in one line before it starts, with what it would do instead. When one of <a href="/moves/">the four moves</a> seems to drop, it mentions it once, and then does what you chose.</p>
+    </div>
+  </section>
+
+  <Step id="end" name="The end is yours" label="An example" output={END}>
+    <p>When the work is done, the agent hands it over with what it checked and each pick it took for you. Accepting it is yours. In Software Delivery the Deploy stage reads: “I accept and ship; nothing promotes itself.”</p>
+    <p>The picks go in the work’s record: where the project keeps its work, such as the issue the task came from. With no record, they stay in the chat. <a href="/own/#project">Setting up a project</a> tells the agent where its record is.</p>
+  </Step>
+
+  <section class="step one" id="catch-up">
+    <div>
+      <h2>Catch up and close</h2>
+      <p>Three <a href="/commands/">commands</a> help when you come back to a session or finish with one. Only you can start them.</p>
+      <p>What happened while you were away, and what the agent needs from you:</p>
+      <Command text="/pact:scry" />
+      <p>Where the work stands: the workflow, stage and tier, the checkpoints so far, and the next step.</p>
+      <Command text="/pact:chronicle" />
+      <p>When you’re done: the agent checks whether anything is outstanding, such as work not committed or pushed, and tells you.</p>
+      <Command text="/pact:finis" />
+    </div>
+  </section>
+</Doc>

@@ -1,0 +1,86 @@
+---
+import Doc from '../layouts/Doc.astro';
+import { tier } from '../drawings.js';
+import '../styles/drawings.css';
+
+const sections = [
+  ['three', 'Three tiers'],
+  ['changes', 'What a tier changes'],
+  ['who', 'Who picks it'],
+  ['sensitive', 'Sensitive work'],
+];
+const figs = [
+  ['Quick', tier(1)],
+  ['Standard', tier(2)],
+  ['Thorough', tier(4)],
+  ['Sensitive route', tier(4, true)],
+];
+---
+<Doc
+  sections={sections}
+  title="Tiers: how much checking work gets · the pact"
+  description="Quick, Standard and Thorough: how the pact sizes a piece of work, what each tier changes, and the route it recommends for sensitive work."
+>
+  <h1 class="vl-h1">Tiers</h1>
+  <p class="vl-lead">A tier is how much checking a piece of work gets. The agent proposes one from the work’s size and risk, and you can change it.</p>
+
+  <div class="figs" aria-hidden="true">
+    {figs.map(([name, drawing]) => (
+      <div>
+        <svg viewBox="-80 -150 160 170" set:html={drawing} />
+        <p>{name}</p>
+      </div>
+    ))}
+  </div>
+
+  <section class="step one" id="three">
+    <div>
+      <h2>Three tiers</h2>
+      <p>These are the pact’s defaults. In Claude Code the planning model and the executor model are both Opus, unless you change them; “low”, “medium” and “high” are how much effort it is asked to spend.</p>
+      <div class="wide">
+        <table>
+          <thead><tr><th scope="col">Tier</th><th scope="col">Fits</th><th scope="col">Plan</th><th scope="col">Build</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Quick</th><td data-label="Fits">Small, one session, no plan needed</td><td data-label="Plan">planning model, low</td><td data-label="Build">executor model, low</td></tr>
+            <tr><th scope="row">Standard</th><td data-label="Fits">Needs a short spec</td><td data-label="Plan">planning model, medium</td><td data-label="Build">executor model, low</td></tr>
+            <tr><th scope="row">Thorough</th><td data-label="Fits">Too big for one session, or risky; cut into tickets, each its own session</td><td data-label="Plan">planning model, high</td><td data-label="Build">executor model, medium</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section class="step one" id="changes">
+    <div>
+      <h2>What a tier changes</h2>
+      <p>In Software Delivery, the workflow for code:</p>
+      <ul class="look">
+        <li><strong>Quick</strong> skips the written spec. At Test, the work’s claims are checked by the two lenses every build gets.</li>
+        <li><strong>Standard</strong> writes a short spec first, and offers two more <a href="/lenses/">lens pairs</a>: one on the spec, one on the finished change.</li>
+        <li><strong>Thorough</strong> plans and builds with more effort, and cuts the work into tickets, each in its own session.</li>
+      </ul>
+      <p>The <a href="/scriptorium/">example Scriptorium</a> shows each stage at each tier.</p>
+    </div>
+  </section>
+
+  <section class="step one" id="who">
+    <div>
+      <h2>Who picks it</h2>
+      <p>The tier is a checkpoint. The agent proposes it with a one-line reason, marks it ⚑, and goes on. If you think the work needs more checking or less, say so, and it carries on at the tier you chose.</p>
+    </div>
+  </section>
+
+  <section class="step one" id="sensitive">
+    <div>
+      <h2>Sensitive work</h2>
+      <p>Some work gets more checking when you choose it. By default that is <strong>auth, crypto and data migrations</strong>, read narrowly: work directly on that surface, not code that merely sits near it.</p>
+      <p>When the work matches one of those labels, the agent names the label and why in one line, and recommends the <strong>sensitive route</strong>: Thorough, planned on the planning model at high effort, built on the executor model at medium, with the two security lenses on the spec and on the finished change.</p>
+      <ul class="look">
+        <li>A match never forces the route. You take it or not.</li>
+        <li>If you don’t, the agent offers the security lenses once more at Test.</li>
+        <li>An offer you haven’t answered stays open, in one line, in every hand-off and in the result.</li>
+        <li>A project can add its own labels under “Sensitive work” in its instructions. It can’t take one away. <a href="/own/#project">Setting up a project</a> asks for them.</li>
+      </ul>
+    </div>
+  </section>
+</Doc>
