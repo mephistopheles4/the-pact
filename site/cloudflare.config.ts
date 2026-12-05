@@ -7,5 +7,7 @@ export default defineConfig({
     name: 'the-pact-site',
     compatibilityDate: '2026-11-19',
     assets: { notFoundHandling: '404-page' },
+    // Each deploy creates this address for the Worker and keeps it; it serves production only.
+    domains: ['pact.aymandiab.com'],
   },
 });
