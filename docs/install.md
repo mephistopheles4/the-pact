@@ -522,6 +522,8 @@ RESULT: pass
 ```
 
 The `pruned` lines show only when the apply removed old backups (step 3).
+With no earlier install record, the line before the result says that
+`/pact:inscribe` sets a project up, unless `setup-offer` or that command is off.
 These `WARN:` lines may follow, with or without them: `WARN: .pact/backups holds
 <n> backup(s) named later than this run's; ...`, `WARN: .pact/backups holds <n>
 entry(ies) the install does not recognise as backups; ...` and `WARN: the prune
@@ -670,7 +672,11 @@ To change the pact's settings, such as the usage pause lines or a lens's
 model, see `examples/pact-config/` and the config builder in `builder/`. Two
 usage settings exist: `usage-pause`, the weekly line (75% by default; `false`
 turns it off), and `usage-pause-session`, the 5-hour session line, unset
-by default. The builder's Settings dialog holds both. `auto-compact-window` has a section of its own. `checkpoint-stops` is retired: no checkpoint waits, and a configuration or project file that still sets it gets a dry-run WARN and the key is ignored. The canvas edits the workflow playbooks (`config.json.workflows` with `blocks/workflow-<id>.md`), Settings
+by default. The builder's Settings dialog holds both. `auto-compact-window` has a section of its own. `"setup-offer": false` takes out
+the rule that offers `/pact:inscribe` once per project; it is on by default, the
+builder's Settings holds its switch, and a project can't set it. Sessions note
+each offer in `~/.pact/projects.txt`, which the install never reads, writes or
+deletes. To be offered again, delete the project's line. `checkpoint-stops` is retired: no checkpoint waits, and a configuration or project file that still sets it gets a dry-run WARN and the key is ignored. The canvas edits the workflow playbooks (`config.json.workflows` with `blocks/workflow-<id>.md`), Settings
 the tiers and sensitive work, and the Agents dialog the lens roster, the
 qualities and the cost limits; `examples/pact-config/config-parts.json` edits `tiers`, `workflow`, `lenses` and `qualities`, with the
 session line and the `sensitive` key set. The `sensitive` key holds your labels
@@ -956,6 +962,7 @@ refuses. What an old enough pact refuses:
   `enough` and `enoughCosts` fields (`project-qualities`); in a builder file,
   the `costLimits` key and an Enough on a quality row;
 - `efforts` in a `harnesses.own` entry;
+- `setup-offer` in `settings`: take it out;
 - `sensitive` in `~/.pact/config.json`: an older pact refuses it as an unknown
   key. Take it out, or save again from the older pact's Scriptorium page, which
   writes an edit to the `sensitive` part instead;
