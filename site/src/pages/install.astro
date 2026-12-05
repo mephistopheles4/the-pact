@@ -1,10 +1,8 @@
 ---
-import Page from '../layouts/Page.astro';
+import Doc from '../layouts/Doc.astro';
 import Command from '../components/Command.astro';
-import DocMenu from '../components/DocMenu.astro';
 import Step from '../components/Step.astro';
 import { DOCS, GITHUB } from '../site.js';
-import '../styles/doc.css';
 
 const sections = [
   ['before', 'Before you start'],
@@ -55,96 +53,85 @@ The version was read from a file that isn't packaged. I wrote a test that failed
 
 [[> Looks right. Merge it.]]`;
 ---
-<Page
+<Doc
+  sections={sections}
   title="Install the pact in Claude Code"
   description="Install the pact step by step: see everything it would change first, then install it, check that it took, and give your agent one small task."
 >
-  <div class="doc">
-    <nav class="menu" aria-label="Documentation"><DocMenu sections={sections} /></nav>
-    <details class="mmenu">
-      <summary>Menu: Install the pact</summary>
-      <nav aria-label="Documentation"><DocMenu sections={sections} /></nav>
-    </details>
-    <main id="content">
-      <h1 class="vl-h1">Install the pact</h1>
-      <p class="vl-lead">From nothing to your first finished task, in Claude Code. For Codex or Antigravity, use the <a href={`${DOCS}install.md`}>complete install reference</a>.</p>
+  <h1 class="vl-h1">Install the pact</h1>
+  <p class="vl-lead">From nothing to your first finished task, in Claude Code. For Codex or Antigravity, use the <a href={`${DOCS}install.md`}>complete install reference</a>.</p>
 
-      <section class="before" id="before">
-        <h2>Before you start</h2>
-        <ul>
-          <li><strong>It is one person’s setup.</strong> Read it, borrow from it or install it, with your own judgement.</li>
-          <li><strong>It changes every Claude Code session on your machine,</strong> in every project.</li>
-          <li><strong>It installs into Codex and Antigravity too,</strong> if you have them. You can <a href={`${DOCS}install.md#where-the-pact-installs`}>leave one out</a>.</li>
-          <li><strong>It turns on Claude Code’s auto mode.</strong> Claude Code then judges most actions itself instead of asking you. You can set <code>permissions.defaultMode</code> back afterwards, but each later install turns it on again.</li>
-          <li><strong>It adds five hooks to Claude Code.</strong> They save a session’s place before a long conversation is shortened, and put it back after.</li>
-          <li><strong>It takes over your own rules file.</strong> If you have a <code>~/.claude/CLAUDE.md</code>, the install refuses until you move it somewhere safe. Step 3 tells you if you need to.</li>
-          <li><strong>Review reports go where your project keeps its record,</strong> word for word, security findings included. If that is a public issue tracker, others can read them.</li>
-          <li><strong>Going back is done by hand.</strong> Read <a href="#back">how</a> before you install.</li>
-        </ul>
-      </section>
+  <section class="before" id="before">
+    <h2>Before you start</h2>
+    <ul>
+      <li><strong>It is one person’s setup.</strong> Read it, borrow from it or install it, with your own judgement.</li>
+      <li><strong>It changes every Claude Code session on your machine,</strong> in every project.</li>
+      <li><strong>It installs into Codex and Antigravity too,</strong> if you have them. You can <a href={`${DOCS}install.md#where-the-pact-installs`}>leave one out</a>.</li>
+      <li><strong>It turns on Claude Code’s auto mode.</strong> Claude Code then judges most actions itself instead of asking you. You can set <code>permissions.defaultMode</code> back afterwards, but each later install turns it on again.</li>
+      <li><strong>It adds five hooks to Claude Code.</strong> They save a session’s place before a long conversation is shortened, and put it back after.</li>
+      <li><strong>It takes over your own rules file.</strong> If you have a <code>~/.claude/CLAUDE.md</code>, the install refuses until you move it somewhere safe. Step 3 tells you if you need to.</li>
+      <li><strong>Review reports go where your project keeps its record,</strong> word for word, security findings included. If that is a public issue tracker, others can read them.</li>
+      <li><strong>Going back is done by hand.</strong> Read <a href="#back">how</a> before you install.</li>
+    </ul>
+  </section>
 
-      <Step id="check" n={1} name="Check what you need" label={SEEN} output={'v24.22.0\ngit version 2.51.0'}>
-        <p>You need Claude Code, git, and Node 24 or later.</p>
-        <Command text={'node --version\ngit --version'} />
-      </Step>
+  <Step id="check" n={1} name="Check what you need" label={SEEN} output={'v24.22.0\ngit version 2.51.0'}>
+    <p>You need Claude Code, git, and Node 24 or later.</p>
+    <Command text={'node --version\ngit --version'} />
+  </Step>
 
-      <Step id="get" n={2} name="Get the pact" label={SEEN} output={"Cloning into 'the-pact'...\n..."}>
-        <p>Clone it, and stay in its folder for the next two steps. Read the rules in <code>pact/rules.md</code> as you would anything that changes how your agent behaves.</p>
-        <Command text={`git clone ${GITHUB}.git\ncd the-pact`} counted="Copy Install Command" />
-      </Step>
+  <Step id="get" n={2} name="Get the pact" label={SEEN} output={"Cloning into 'the-pact'...\n..."}>
+    <p>Clone it, and stay in its folder for the next two steps. Read the rules in <code>pact/rules.md</code> as you would anything that changes how your agent behaves.</p>
+    <Command text={`git clone ${GITHUB}.git\ncd the-pact`} counted="Copy Install Command" />
+  </Step>
 
-      <Step id="see" n={3} name="See what it would change" label="The end of it, shortened" output={DRY_RUN}>
-        <p>This shows the whole install and installs nothing.</p>
-        <Command text="node gate/install.mjs" />
-        <p>It prints a lot. A warning about security defaults near the top is normal on a first install: you have no configuration yet, so you get the pact’s own. Then find <strong>Harnesses</strong>, the list of agents it found, and look for these below it:</p>
-        <ul class="look">
-          <li><strong>Overwrite</strong>, once for each place it installs to, counts the files it would replace.</li>
-          <li><strong>settings.json</strong> lists each setting it would change.</li>
-          <li><strong>A warning about <code>.claude/CLAUDE.md</code></strong> means you have a rules file of your own. Move it somewhere safe and run this again.</li>
-        </ul>
-        <p>Where it says “the owner”, that is you.</p>
-      </Step>
+  <Step id="see" n={3} name="See what it would change" label="The end of it, shortened" output={DRY_RUN}>
+    <p>This shows the whole install and installs nothing.</p>
+    <Command text="node gate/install.mjs" />
+    <p>It prints a lot. A warning about security defaults near the top is normal on a first install: you have no configuration yet, so you get the pact’s own. Then find <strong>Harnesses</strong>, the list of agents it found, and look for these below it:</p>
+    <ul class="look">
+      <li><strong>Overwrite</strong>, once for each place it installs to, counts the files it would replace.</li>
+      <li><strong>settings.json</strong> lists each setting it would change.</li>
+      <li><strong>A warning about <code>.claude/CLAUDE.md</code></strong> means you have a rules file of your own. Move it somewhere safe and run this again.</li>
+    </ul>
+    <p>Where it says “the owner”, that is you.</p>
+  </Step>
 
-      <Step id="apply" n={4} name="Install it" label={SEEN} output={APPLIED}>
-        <p>Copy the command that step 3 printed under “Dry run only”, and run it. If the pact’s files or the rules you were shown have changed since, it refuses, and you run step 3 again. It has this shape:</p>
-        <Command shape text="node gate/install.mjs --apply --commit <commit> --rendered-hash <hash>" />
-      </Step>
+  <Step id="apply" n={4} name="Install it" label={SEEN} output={APPLIED}>
+    <p>Copy the command that step 3 printed under “Dry run only”, and run it. If the pact’s files or the rules you were shown have changed since, it refuses, and you run step 3 again. It has this shape:</p>
+    <Command shape text="node gate/install.mjs --apply --commit <commit> --rendered-hash <hash>" />
+  </Step>
 
-      <Step id="took" n={5} name="Check that it took" label="The list should include" output={AGENTS}>
-        <p>Start a new Claude Code session in any other folder, and type this. The lenses review work. Scout searches code.</p>
-        <Command text="/agents" />
-      </Step>
+  <Step id="took" n={5} name="Check that it took" label="The list should include" output={AGENTS}>
+    <p>Start a new Claude Code session in any other folder, and type this. The lenses review work. Scout searches code.</p>
+    <Command text="/agents" />
+  </Step>
 
-      <Step id="first" n={6} name="Give it one small task" label="An example" output={FIRST}>
-        <p>Open a session in a project of yours and describe one small, real bug. Watch for the line marked ⚑ that says which tier it picked, what it says it skipped, and the point where it hands the work to you. If you disagree, say so in plain words.</p>
-        <p>In the example, the tier was the agent’s decision. Accepting the work was yours.</p>
-      </Step>
+  <Step id="first" n={6} name="Give it one small task" label="An example" output={FIRST}>
+    <p>Open a session in a project of yours and describe one small, real bug. Watch for the line marked ⚑ that says which tier it picked, what it says it skipped, and the point where it hands the work to you. If you disagree, say so in plain words.</p>
+    <p>In the example, <a href="/tiers/">the tier</a> was the agent’s decision. <a href="/first-task/">Accepting the work</a> was yours.</p>
+  </Step>
 
-      <section class="step one" id="project">
-        <div>
-          <h2>Set up a project</h2>
-          <p>When you want more from it in one project, open a session there and type this. It asks a few questions, such as what matters most and what to protect against, and you can skip any of them.</p>
-          <Command text="/pact:inscribe" />
-          <p>It shows you each file before it writes it, only adds to files you have, and commits nothing.</p>
-        </div>
-      </section>
-      <section class="step one" id="update">
-        <div>
-          <h2>Update it later</h2>
-          <p>In the pact’s folder, get the new version, then do steps 3 and 4 again.</p>
-          <Command text="git pull --ff-only" />
-        </div>
-      </section>
-      <section class="step one" id="back">
-        <div>
-          <h2>Go back</h2>
-          <p>Each install first copies what it will replace into <code>~/.pact/backups/</code>. There is no undo command. You put the files back yourself, following <a href={`${DOCS}install.md#undo-an-apply`}>the steps for undoing an install</a>.</p>
-          <p>If you moved a <code>CLAUDE.md</code> of your own in step 3, put that back too. The backup doesn’t hold it.</p>
-        </div>
-      </section>
-    </main>
-  </div>
-  <script>
-    import '../scripts/install.js';
-  </script>
-</Page>
+  <section class="step one" id="project">
+    <div>
+      <h2>Set up a project</h2>
+      <p>When you want more from it in one project, open a session there and type this. It asks a few questions, such as what matters most and what to protect against, and you can skip any of them.</p>
+      <Command text="/pact:inscribe" />
+      <p>It shows you each file before it writes it, only adds to files you have, and commits nothing.</p>
+    </div>
+  </section>
+  <section class="step one" id="update">
+    <div>
+      <h2>Update it later</h2>
+      <p>In the pact’s folder, get the new version, then do steps 3 and 4 again.</p>
+      <Command text="git pull --ff-only" />
+    </div>
+  </section>
+  <section class="step one" id="back">
+    <div>
+      <h2>Go back</h2>
+      <p>Each install first copies what it will replace into <code>~/.pact/backups/</code>. There is no undo command. You put the files back yourself, following <a href={`${DOCS}install.md#undo-an-apply`}>the steps for undoing an install</a>.</p>
+      <p>If you moved a <code>CLAUDE.md</code> of your own in step 3, put that back too. The backup doesn’t hold it.</p>
+    </div>
+  </section>
+</Doc>

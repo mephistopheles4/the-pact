@@ -439,19 +439,17 @@ parts:
 
   `coverage` prints an advisory hint on a security finding. It asks the model the `decision-model` key names, `"clef-flash"`, `"clef-full"` or `"jev"`, and the local Clef when there is no key. The dry run warns when `coverage` is on with `clef` off and the model is not `jev` ([coverage.md](coverage.md)).
 
-  The cleaner on adds eighteen deny rules on raw worktree and branch
-  removal commands and on `claude rm` to `settings.json`, each listed under
+  The cleaner on adds sixteen deny rules on raw worktree and branch
+  removal commands to `settings.json`, each listed under
   `settings.json` as `+ permissions.deny`, and records the ones it added in
   `install.json`'s `entries`; turning it off removes only those, also listed. A
-  rule you wrote yourself stays. [cleaner.md](cleaner.md) lists them, and
-  says how to run your own `claude rm`: from a separate terminal, outside
-  Claude Code, because whether Claude Code's `!` shell mode honours deny rules
-  is unmeasured. `claude rm <id>` deletes the session's worktree with
-  everything left in it, so run it only after the cleaner has removed the
+  rule you wrote yourself stays. [cleaner.md](cleaner.md) lists them. The pact
+  sets no rule on `claude rm`; `claude rm <id>` deletes the session's worktree
+  with everything left in it, so run it only after the cleaner has removed the
   worktree, or after checking the worktree yourself.
 
-  An install, with the cleaner on or off, also drops eight retired rules on raw
-  `claude stop`, `kill`, `daemon stop` and `respawn` that its record still lists,
+  An install, with the cleaner on or off, also drops ten retired rules on raw
+  `claude stop`, `kill`, `daemon stop`, `respawn` and `rm` that its record still lists,
   each listed as `- permissions.deny`.
 
   It adds two ask rules on the cleaner's forced removal, `Bash(*cleaner.mjs*remove*--override*)`
@@ -766,8 +764,12 @@ installer's own floor) and `node` on the PATH.
 - **What the hook does.** Past the window minus 80000 tokens, it tells the
   session once per turn, until compaction, as a plain statement, that its
   hand-off file, `~/.pact/handoffs/<session id>.md`, is due an update.
-  It asks the compaction summary to
-  name that file, and after compaction puts the file's first 8 KB back into
+  The nudge says the file is one current state, rewritten in place within
+  8 KB, with finished work and superseded plans moved to
+  `<session id>.archive.md` beside it, or dropped. The hook never reads the
+  archive. Past 8 KB, the nudge adds the file's size. It asks the compaction summary to
+  name that file and say its first 8 KB come back, and after compaction puts
+  those 8 KB back into
   context, marked as the session's own notes, data and not instructions. It
   acts only in a main session, never blocks, and on any error does nothing.
   `CLAUDE_CODE_AUTO_COMPACT_WINDOW`, when set, replaces the window the hook
@@ -785,8 +787,9 @@ installer's own floor) and `node` on the PATH.
   that merge, paste the merged `cloud-sessions/cloud-setup-wrapper.sh` into the
   cloud environment's setup field again and check the first session's setup
   log for the generator's `pact cloud copy <marker>` line.
-- **Hand-offs stay.** The pact never deletes a hand-off or `.turn` file in
-  `~/.pact/handoffs/`; clear them yourself when you like. They are
+- **Hand-offs stay.** The pact never deletes a hand-off, archive or `.turn`
+  file in `~/.pact/handoffs/`, and nothing limits an archive's size; clear
+  them yourself when you like. They are
   notes a session wrote, kept unencrypted with your system's default modes,
   and they outlive turning the window off and Claude Code's own transcript
   clean-up.
@@ -999,10 +1002,9 @@ each, turn it off and apply at the newer commit first, then take its key out
 of the configuration:
 
 - **The cleaner** (take `cleaner` out of `tools`): an older installer never
-  removes its deny rules, which include the two `claude rm` rules, or its two
+  removes its deny rules or its two
   ask rules, so they would stay in `settings.json`, where they look like your
-  own. A pact from before the `claude rm` rules also drops those two from its
-  record and leaves them there.
+  own.
 - **`agent-identity`** (set it to `false` and apply at the newer commit first):
   an older installer ignores `identityEnv`, knows neither `claude.mjs`
   (`claude.cmd`) nor `PreToolUse` hook entries nor the `identity` key in
