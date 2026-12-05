@@ -79,7 +79,6 @@ test('seam A lists the key store for install exactly when gh-app is listed, and 
 
 test('the module list is one list: the install keeps the same modules for the same tools', () => {
   assert.deepEqual(INSTALL_MODULES, PACT_MODULES);
-  assert.deepEqual(PACT_MODULES, { keystore: ['gh-app'] });
   assert.ok(Object.isFrozen(PACT_MODULES) && Object.isFrozen(INSTALL_MODULES) && Object.isFrozen(PACT_MODULES.keystore));
 });
 

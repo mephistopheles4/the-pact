@@ -36,7 +36,7 @@ const isObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 
 /** Remember a value that must never be printed or written (the caller's io.secrets). */
 function guard(io, ...values) {
-  for (const v of values) if (typeof v === 'string' && v.length >= 8) io.secrets?.add(v);
+  for (const v of values) if (typeof v === 'string' && v.length >= 8) io.secrets.add(v);
 }
 
 // The variables that carry or redirect a GitHub credential, which no store call, and no gh or git call of gh-app's, inherits.
@@ -161,7 +161,7 @@ export function makeBackend(io, namespace) {
   if (!NAMESPACES.includes(namespace)) refuse('store');
   if (io.platform === 'win32') return credentialManager(io);
   if (io.platform === 'darwin') return keychain(io);
-  if (io.platform === 'linux') return keyFolderInUse(io, namespace) ? fileStore(io, namespace) : secretService(io);
+  if (io.platform === 'linux') return keyFolderInUse(io, namespace) ? fileStore(io, namespace) : secretService(io, namespace);
   const no = () => refuse('platform');
   return { kind: null, read: no, write: no, delete: no, list: no };
 }
@@ -178,7 +178,8 @@ export function makeStore(io, { namespace, file = false } = {}) {
   if (!NAMESPACES.includes(namespace)) refuse('store');
   const root = `the-pact/${namespace}/`;
   const inside = t => {
-    if (typeof t !== 'string' || !t.startsWith(root)) refuse('store');
+    // A dot segment never names a target: refused, so no backend that ever read paths could step out of the namespace.
+    if (typeof t !== 'string' || !t.startsWith(root) || !TARGET_RE.test(t) || t.split('/').some(s => s === '.' || s === '..')) refuse('store');
   };
   const backend = file ? fileStore(io, namespace) : makeBackend(io, namespace);
   return {
@@ -254,20 +255,23 @@ function keychain(io) {
 
 /**
  * A Secret Service (Linux and WSL), such as gnome-keyring, through libsecret's
- * secret-tool. Each item carries two attributes, pact-store=the-pact and
- * pact-target=<target>, and holds the bytes as base64 text. secret-tool needs
+ * secret-tool. Each item carries two attributes, pact-store=the-pact (gh-app)
+ * or the-pact-<namespace> (any other), and pact-target=<target>, and holds the bytes as base64 text. secret-tool needs
  * DBUS_SESSION_BUS_ADDRESS and XDG_RUNTIME_DIR, which the cleaned environment
  * keeps. Its stderr is kept to tell "nothing stored" (exit 1, no output at all)
  * from a failure, and is never printed.
  */
 const SECRET_TOOL = '/usr/bin/secret-tool';
-function secretService(io) {
+function secretService(io, namespace) {
   const run = makeRun(io);
+  // Each namespace's items carry their own pact-store value, so a list decrypts no other tool's secrets;
+  // gh-app's stays the-pact, as before the lift (spec 0025 S1.4).
+  const STORE = namespace === 'gh-app' ? 'the-pact' : `the-pact-${namespace}`;
   const tool = (args, input = '') => run(SECRET_TOOL, args, { input, keep: true });
   const quiet = r => r.status === 1 && r.stdout === '' && r.stderr.trim() === '';
   const read = t => {
     checkTarget(t);
-    const r = tool(['lookup', 'pact-store', 'the-pact', 'pact-target', t]);
+    const r = tool(['lookup', 'pact-store', STORE, 'pact-target', t]);
     if (quiet(r)) return null;
     const text = r.stdout.trim();
     if (!r.ok || !/^[A-Za-z0-9+/]+={0,2}$/.test(text)) return refuse('store');
@@ -279,17 +283,17 @@ function secretService(io) {
     write(t, bytes) {
       checkTarget(t);
       const data = Buffer.from(bytes);
-      if (!tool(['store', `--label=the-pact ${t}`, 'pact-store', 'the-pact', 'pact-target', t], data.toString('base64')).ok) refuse('store');
+      if (!tool(['store', `--label=the-pact ${t}`, 'pact-store', STORE, 'pact-target', t], data.toString('base64')).ok) refuse('store');
       // A store that answered 0 but kept something else, or nothing, is a failure.
       if (!read(t)?.equals(data)) refuse('store');
     },
     delete(t) {
       checkTarget(t);
-      const r = tool(['clear', 'pact-store', 'the-pact', 'pact-target', t]);
+      const r = tool(['clear', 'pact-store', STORE, 'pact-target', t]);
       if (!r.ok && !(r.status === 1 && r.stderr.trim() === '')) refuse('store');
     },
     list(prefix) {
-      const r = tool(['search', '--all', 'pact-store', 'the-pact']);
+      const r = tool(['search', '--all', 'pact-store', STORE]);
       if (quiet(r)) return [];
       if (!r.ok) return refuse('store');
       // search prints every item's secret: each is withheld before anything prints.

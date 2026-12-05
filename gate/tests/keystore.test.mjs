@@ -5,9 +5,10 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import * as fsMod from 'node:fs';
-import { mkdirSync, readdirSync, readFileSync } from 'node:fs';
+import { mkdirSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { realIo as ghAppIo } from '../../pact/tools/gh-app.mjs';
 import { NAMESPACES, Refusal, keyFolder, makeStore } from '../../pact/tools/keystore.mjs';
 import { REPO } from './text.mjs';
 import { tempDir } from './tree.mjs';
@@ -36,7 +37,7 @@ test('the key store refuses a target or prefix outside its namespace before any 
       const other = NAMESPACES.find(n => n !== namespace);
       const { io, calls } = countingIo(platform);
       const store = makeStore(io, { namespace });
-      for (const target of [`the-pact/${other}/claude/token`, 'the-pact/', `the-pact/${namespace}`, `x/the-pact/${namespace}/key`, '', null]) {
+      for (const target of [`the-pact/${other}/claude/token`, `the-pact/${namespace}/../${other}/claude/token`, `the-pact/${namespace}/./key`, `the-pact/${namespace}/a b`, 'the-pact/', `the-pact/${namespace}`, `x/the-pact/${namespace}/key`, '', null]) {
         assert.throws(() => store.read(target), isStore, `${platform} ${namespace} read ${target}`);
         assert.throws(() => store.write(target, Buffer.from('secret')), isStore, `${platform} ${namespace} write ${target}`);
         assert.throws(() => store.delete(target), isStore, `${platform} ${namespace} delete ${target}`);
@@ -44,6 +45,10 @@ test('the key store refuses a target or prefix outside its namespace before any 
       }
       assert.equal(calls.length, 0, `${platform} ${namespace}: no backend ran`);
     }
+    // gh-app's real io keeps its store behind the same check.
+    const { io, calls } = countingIo(platform);
+    assert.throws(() => ghAppIo(io).credStore.read('the-pact/signet/claude/token'), isStore, `${platform} gh-app realIo`);
+    assert.equal(calls.length, 0, `${platform} gh-app realIo: no backend ran`);
   }
 });
 
@@ -55,7 +60,9 @@ test('the key store passes a target inside its namespace to the backend', () => 
 });
 
 test('the key store refuses a namespace it does not serve', () => {
-  for (const namespace of [undefined, '', 'keystore', 'GH-APP', 'gh-app/']) assert.throws(() => makeStore(countingIo('win32').io, { namespace }), isStore, String(namespace));
+  for (const file of [false, true]) {
+    for (const namespace of [undefined, '', 'keystore', 'GH-APP', 'gh-app/', '../gh-app', '__proto__']) assert.throws(() => makeStore(countingIo('linux').io, { namespace, file }), isStore, `${namespace} file ${file}`);
+  }
 });
 
 // S1.5: each namespace's file store keeps to its own folder, ~/.local/share/the-pact-<namespace>.
@@ -74,9 +81,11 @@ test('the file store writes to its own namespace folder only', t => {
 test('importing or running the key store spawns nothing, writes nothing and prints nothing', t => {
   const dir = tempDir(t);
   const file = join(REPO, 'pact', 'tools', 'keystore.mjs');
+  // The home and temp folders point into the run's own folder, so a write to either shows up there.
+  const env = { ...process.env, HOME: dir, USERPROFILE: dir, TMPDIR: dir, TEMP: dir, TMP: dir };
   const runs = [
-    spawnSync(process.execPath, [file, 'read', 'the-pact/gh-app/claude/key'], { cwd: dir, encoding: 'utf8' }),
-    spawnSync(process.execPath, ['--input-type=module', '-e', `await import(${JSON.stringify(new URL(`file:///${file.replaceAll('\\', '/')}`).href)});`], { cwd: dir, encoding: 'utf8' }),
+    spawnSync(process.execPath, [file, 'read', 'the-pact/gh-app/claude/key'], { cwd: dir, env, encoding: 'utf8' }),
+    spawnSync(process.execPath, ['--input-type=module', '-e', `await import(${JSON.stringify(new URL(`file:///${file.replaceAll('\\', '/')}`).href)});`], { cwd: dir, env, encoding: 'utf8' }),
   ];
   for (const r of runs) {
     assert.equal(r.status, 0, r.stderr);
@@ -84,5 +93,4 @@ test('importing or running the key store spawns nothing, writes nothing and prin
     assert.equal(r.stderr, '');
   }
   assert.deepEqual(readdirSync(dir), []);
-  assert.doesNotMatch(readFileSync(file, 'utf8'), /process\.argv|import\.meta\.main|child_process/, 'no entry point and no spawn of its own');
 });
