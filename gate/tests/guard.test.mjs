@@ -1375,9 +1375,9 @@ test('C5: git write guard checks all subcommands, env/global opts, shell-mode is
   assert.equal(call('GIT_CONFIG_GLOBAL="$HOME/.pact/gh-app-codex.gitconfig" git commit -m x', { env: {} })?.id, 'identity-git');
   assert.equal(call('GIT_CONFIG_GLOBAL=~/.pact/gh-app-codex.gitconfig git commit -m x', { env: { HOME: '/other' } })?.id, 'identity-git');
 
-  // Enclosing / | / & / subshell boundaries disqualify env.GIT_CONFIG_GLOBAL.
-  assert.equal(call('(git commit -m x)', { env: { HOME: fx.home, GIT_CONFIG_GLOBAL: cfgPath } })?.id, 'identity-git');
-  assert.equal(call('echo x | git commit -m x', { env: { HOME: fx.home, GIT_CONFIG_GLOBAL: cfgPath } })?.id, 'identity-git');
+  // Enclosing / | / & / subshell boundaries disqualify env.GIT_CONFIG_GLOBAL when the text has an override word (PACT-138).
+  assert.equal(call('(git commit -m credential)', { env: { HOME: fx.home, GIT_CONFIG_GLOBAL: cfgPath } })?.id, 'identity-git');
+  assert.equal(call('echo credential | git commit -m x', { env: { HOME: fx.home, GIT_CONFIG_GLOBAL: cfgPath } })?.id, 'identity-git');
   assert.equal(call('git status && git commit -m x', { env: { HOME: fx.home, GIT_CONFIG_GLOBAL: cfgPath } }), null);
 
   // Claude provider runs git override/unset guard while passing normal settings-env writes and skipping cleaner.
@@ -1855,8 +1855,8 @@ function identityHome(t, name) {
 // refusal's prefix goes on: right before each git command (Bash form), or at
 // the start of a call of its own, then the bare write (PowerShell form).
 const REFUSALS = [
-  { provider: 'claude', shell: 'bash', env: fx => ({ GIT_CONFIG_GLOBAL: fx.gitconfig('claude'), GIT_TERMINAL_PROMPT: '0' }), commands: ['(git commit -m x)', 'git commit -m x | cat'] },
-  ...(WIN ? [{ provider: 'claude', shell: 'powershell', env: fx => ({ GIT_CONFIG_GLOBAL: fx.gitconfig('claude'), GIT_TERMINAL_PROMPT: '0' }), commands: ['git commit -m x\nif ($LASTEXITCODE -ne 0) { Write-Host no }'] }] : []),
+  { provider: 'claude', shell: 'bash', env: fx => ({ GIT_CONFIG_GLOBAL: fx.gitconfig('claude'), GIT_TERMINAL_PROMPT: '0' }), commands: ['(git commit -m credential)', 'git commit -m credential | cat'] },
+  ...(WIN ? [{ provider: 'claude', shell: 'powershell', env: fx => ({ GIT_CONFIG_GLOBAL: fx.gitconfig('claude'), GIT_TERMINAL_PROMPT: '0' }), commands: ['git commit -m credential\nif ($LASTEXITCODE -ne 0) { Write-Host no }'] }] : []),
   { provider: 'codex', shell: WIN ? 'powershell' : 'bash', env: () => ({}), commands: ['git commit -m x', ...(WIN ? [] : ['(git commit -m x)'])] },
   { provider: 'antigravity', shell: 'unknown', env: () => ({}), commands: ['git commit -m x', '(git commit -m x)', 'git commit -m x | cat'] },
 ];
@@ -1912,9 +1912,9 @@ test('PACT-137: a refused chained write says to run it on its own when the envir
   for (const shell of ['bash', ...(WIN ? ['powershell'] : [])]) {
     const ask = (command, env) => guard.answerCall({ command, provider: 'claude', cwd: repo.work, env: { HOME: fx.home, USERPROFILE: fx.home, ...env }, tableFile: fx.tableFile, shell });
     const held = { GIT_CONFIG_GLOBAL: fx.gitconfig('claude'), GIT_TERMINAL_PROMPT: '0' };
-    // `&&` alone passes; the pipe is what gets this chain refused.
+    // `&&` alone passes; the pipe with an override word gets this chain refused.
     assert.equal(ask('git add -A && git commit -m x', held), null, shell);
-    const chained = 'git add -A && git commit -m x | cat';
+    const chained = 'git add -A && git commit -m credential | cat';
     const refused = ask(chained, held);
     assert.equal(refused?.id, 'identity-git', shell);
     assert.match(refused.reason, ON_ITS_OWN, shell);
@@ -1934,18 +1934,50 @@ test('PACT-137: a refused chained write says to run it on its own when the envir
   }
   // The other refusal exit: a harness that could rewrite a simple write.
   const env = { HOME: fx.home, GIT_CONFIG_GLOBAL: fx.gitconfig('antigravity') };
-  assert.match(guard.answerCall({ command: 'git commit -m x &', provider: 'antigravity', cwd: repo.work, env, tableFile: fx.tableFile, shell: 'bash', canOverwrite: true })?.reason ?? '', ON_ITS_OWN);
+  assert.match(guard.answerCall({ command: 'git commit -m credential &', provider: 'antigravity', cwd: repo.work, env, tableFile: fx.tableFile, shell: 'bash', canOverwrite: true })?.reason ?? '', ON_ITS_OWN);
+});
+
+// #PACT-138
+test('PACT-138: with the app\'s gitconfig in the environment, a git write in a pipe, subshell, block or substitution passes unless the text has an override word', t => {
+  const repo = makeGitRepo(t);
+  const fx = identityHome(t, 'home');
+  const held = { GIT_CONFIG_GLOBAL: fx.gitconfig('claude'), GIT_TERMINAL_PROMPT: '0' };
+  const piped = 'git push origin HEAD 2>&1 | tail -2';
+  for (const shell of ['bash', 'powershell']) {
+    const ask = (command, env = held) => guard.answerCall({ command, provider: 'claude', cwd: repo.work, env: { HOME: fx.home, USERPROFILE: fx.home, ...env }, tableFile: fx.tableFile, shell });
+    for (const command of [
+      piped,
+      '(git commit -m x)',
+      '{ git commit -m x; }',
+      'git push &',
+      'git commit -m x\nif ($LASTEXITCODE -ne 0) { Write-Host no }',
+      'git commit -m "$(cat msg.txt)"',
+      'git push origin $(git branch --show-current)',
+      'git push origin `git branch --show-current`',
+      'git push 2>&1 | tail -c 200',
+    ]) assert.equal(ask(command), null, `${shell}: ${command}`);
+    // Each word sits in an echo, where only the text check sees it.
+    for (const word of ['GIT_CONFIG', 'git_dir', 'HOME=/x', '$env:HOME = 1', 'USERPROFILE=/x', 'git -c user.name=x', '--config-env', 'git config', 'core.askPass', 'credential']) {
+      const command = `${piped}; echo '${word}'`;
+      assert.equal(ask(command)?.id, 'identity-git', `${shell}: ${command}`);
+    }
+    // An override the words don't name is still caught by the segment checks.
+    assert.equal(ask(`env -i ${piped}`)?.id, 'identity-git', shell);
+    // Without the expected value, the text earns no trust.
+    assert.equal(ask(piped, {})?.id, 'identity-git', shell);
+    assert.equal(ask(piped, { GIT_CONFIG_GLOBAL: fx.gitconfig('codex') })?.id, 'identity-git', shell);
+  }
 });
 
 // #PACT-130 C6
-test('C6: the claude hook, run with no HOME, refuses a git write in a subshell, a pipe or a PowerShell block, and passes it on its own as its refusal says', t => {
+test('C6: the claude hook, run with no HOME, refuses a git write with an override word in a subshell, a pipe or a PowerShell block, and passes it on its own as its refusal says', t => {
   const at = installed(t);
   if (WIN) writeFileSync(join(at.dir, 'claude.cmd'), core.guardLauncherText('claude'));
   const { pactDir, ownerRepo } = makeWrapperPinAt(at, t);
   // Claude Code's hook environment on Windows has USERPROFILE but no HOME.
   const env = { HOME: undefined, USERPROFILE: at.home, GIT_CONFIG_GLOBAL: join(pactDir, 'gh-app-claude.gitconfig').replaceAll('\\', '/'), GIT_TERMINAL_PROMPT: '0' };
   const run = (tool_name, command) => runHook(at, 'claude', { tool_name, tool_input: { command }, cwd: ownerRepo.work }, { env });
-  const cases = [['Bash', '(git commit -m x)'], ['Bash', 'git commit -m x | cat'], ...(WIN ? [['PowerShell', 'git commit -m x\nif ($LASTEXITCODE -ne 0) { Write-Host no }']] : [])];
+  const cases = [['Bash', '(git commit -m credential)'], ['Bash', 'git commit -m credential | cat'], ...(WIN ? [['PowerShell', 'git commit -m credential\nif ($LASTEXITCODE -ne 0) { Write-Host no }']] : [])];
   for (const [tool, command] of cases) {
     const r = run(tool, command);
     const reason = JSON.parse(r.stdout || '{}').hookSpecificOutput?.permissionDecisionReason ?? '';

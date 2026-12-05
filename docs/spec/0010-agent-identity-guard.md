@@ -478,8 +478,14 @@ evaluates one call and returns `null` or one decision object (`shell` accepts
        shell control keyword (`if`, `then`, `elif`, `else`, `fi`, `for`,
        `while`, `until`, `select`, `do`, `done`, `case`, `esac`, `function`,
        `coproc`) anywhere in `command` disqualifies earlier top-level exports
-       (and enclosing/`|`/`&`/subshell boundaries also disqualify
-       `env.GIT_CONFIG_GLOBAL`);
+       (and enclosing/`|`/`&`/subshell boundaries, backticks and `$(...)`
+       also disqualify `env.GIT_CONFIG_GLOBAL`, but only when `command` has an
+       override word (amended by PACT-138): `GIT_CONFIG`, `GIT_DIR`, `HOME=`,
+       `USERPROFILE=`, `--config-env`, `git config`, `askpass` or
+       `credential` in any case, or `-c` followed by a dotted config key. The
+       words are matched on the raw text, with no parsing, so a harmless mention
+       refuses too. Every other disqualifier here still applies without one, and
+       so does the refusal of nested backticks);
      - Any `unset`, `export`/`declare`/`typeset`/`readonly` carrying any flag
        (such as `export -n`, `declare +x`, `typeset +x`, `declare -x +x`,
        `-g`, `-p`, `-r`), or later reassignment touching `GIT_CONFIG_GLOBAL`;
@@ -494,7 +500,8 @@ evaluates one call and returns `null` or one decision object (`shell` accepts
        `Clear-Variable`, `sv`, `rv`, `clv` targeting `HOME`, `USERPROFILE`, or
        `GIT_CONFIG_GLOBAL`), `${env:...}`, `[Environment]::`,
        `[System.Environment]::`, PowerShell `"$(...)"` subexpressions inside
-       double quotes, PowerShell expandable `@"..."@` here-strings containing
+       double quotes (for `env.GIT_CONFIG_GLOBAL`, only with an override word,
+       as above), PowerShell expandable `@"..."@` here-strings containing
        `$` or `$(`, or `cmd` `/c` / `/d`.
    - **Raw-quoting path validation (no expansion on quote-stripped tokens):**
      inspect the raw unstripped right-hand side of the assignment:
