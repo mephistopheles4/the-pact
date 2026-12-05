@@ -23,7 +23,7 @@ const ALL = core.guardRules(['cleaner']);
 const both = patterns => [...patterns.map(p => `Bash(${p})`), ...patterns.map(p => `PowerShell(${p})`)];
 
 test('C11: the permission rules made from the table are, for each switch, the same text as before the table', () => {
-  assert.deepEqual([...core.CLEANER_DENY], both(['git worktree remove *', 'git * worktree remove *', 'git branch -d *', 'git * branch -d *', 'git branch -D *', 'git * branch -D *', 'git branch --delete *', 'git * branch --delete *', 'claude rm *']));
+  assert.deepEqual([...core.CLEANER_DENY], both(['git worktree remove *', 'git * worktree remove *', 'git branch -d *', 'git * branch -d *', 'git branch -D *', 'git * branch -D *', 'git branch --delete *', 'git * branch --delete *']));
   assert.deepEqual([...core.CLEANER_ASK], both(['*cleaner.mjs*remove*--override*']));
 });
 
@@ -66,7 +66,6 @@ const ONE = {
   'branch-force-d-after-options': 'git -c a=b branch -D old',
   'branch-delete': 'git branch --delete old',
   'branch-delete-after-options': 'git --no-pager branch --delete old',
-  'session-remove': 'claude rm 1a2b',
   'cleaner-override': 'node ~/.pact/tools/cleaner.mjs remove w1 --override dirty',
 };
 
@@ -108,7 +107,7 @@ test('a command behind quotes, wrappers, separators, paths or either shell\'s co
     '<<Q\nB\n<<B\ngit worktree remove w',
     'git worktree remove',
   ]) assert.equal(guard.judge(command, ALL)?.decision, 'deny', command);
-  for (const command of ['npx claude rm 1', 'npx -y claude@2 rm 1', 'claude.cmd rm 1']) assert.equal(guard.judge(command, ALL)?.id, 'session-remove', command);
+  for (const command of ['npx git worktree remove w', 'npx -y git worktree remove w', 'git.cmd worktree remove w']) assert.equal(guard.judge(command, ALL)?.id, 'worktree-remove', command);
 });
 
 test('a command no rule matches gets no answer, words inside data included', () => {
@@ -128,6 +127,10 @@ test('a command no rule matches gets no answer, words inside data included', () 
     '$m = @"\nsay \\"\ngit worktree remove w\n"@',
     'ls # git worktree remove w',
     'claude rmx 1',
+    // PACT-177: a session's own `claude rm` meets no rule of the pact's (ADR 0188).
+    'claude rm 1a2b',
+    'npx claude rm 1',
+    'claude.cmd rm 1',
     'claude "stop the build"',
     'node cleaner.mjs show --override',
     'claude --bg "please stop here"',

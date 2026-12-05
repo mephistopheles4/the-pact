@@ -4,22 +4,25 @@
 //
 //   PostToolUse, UserPromptSubmit  past the line (window minus 80000 tokens),
 //                                  once per turn, ask the session to update its
-//                                  hand-off file
+//                                  hand-off file, one current state within 8 KB,
+//                                  and say its size when it is past that
 //   Stop                           the turn is over: the next may nudge again
 //   PreCompact                     ask the summary to name the hand-off file
 //   SessionStart (compact)         put the hand-off file back into context
 //
 // The hand-off lives in <pact home>/handoffs/<session_id>.md, <pact home> being
 // the folder above this script's own (<pact home>/hooks/). A small
-// <session_id>.turn file holds `open` or `nudged`. The pact never deletes
-// either. The hook acts only in a main session (a subagent's input carries
+// <session_id>.turn file holds `open` or `nudged`. The nudge names
+// <session_id>.archive.md beside the hand-off for history, which the hook never reads.
+// The hook never writes a hand-off or archive file, and the pact never deletes
+// any of them. The hook acts only in a main session (a subagent's input carries
 // agent_id), reads at most the last 256 KB of the transcript, makes no network
 // call, never blocks, and on any error exits 0 with no output.
 //
 // Node 24 or later, ESM, node: built-ins only. It runs on the `node` found on
 // the PATH, which need not be the installer's.
 
-import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -80,6 +83,7 @@ function main() {
   const handoff = join(dir, `${sid}.md`);
   const turn = join(dir, `${sid}.turn`);
   const shown = handoff.replaceAll('\\', '/');
+  const archived = join(dir, `${sid}.archive.md`).replaceAll('\\', '/');
 
   const say = (name, text) => process.stdout.write(`${JSON.stringify({ hookSpecificOutput: { hookEventName: name, additionalContext: text } })}\n`);
   const setTurn = word => {
@@ -87,7 +91,13 @@ function main() {
     writeFileSync(turn, `${word}\n`);
   };
   const nudge = name => {
-    say(name, `Your context is nearing the auto-compact window. The hand-off file at ${shown} is how this session's place survives compaction, and it is due an update now. An up-to-date hand-off file holds the goal, or its end, with where it came from, by its kind, and each narrowing of it with where that came from. It also holds the state, the open questions and the next step. It never holds secrets, tokens or personal details.`);
+    // PACT-14: the size is read on its own, so a file that can't be read leaves the nudge whole, without the size sentence.
+    let size = 0;
+    try {
+      if (existsSync(handoff)) size = statSync(handoff).size;
+    } catch {}
+    const over = size > FILE_CAP ? ` It is now ${Math.ceil(size / 1024)} KB, and only its first 8 KB come back.` : '';
+    say(name, `Your context is nearing the auto-compact window. The hand-off file at ${shown} is how this session's place survives compaction, and it is due an update now. An up-to-date hand-off file holds the goal, or its end, with where it came from, by its kind, and each narrowing of it with where that came from. It also holds the state, the open questions and the next step. It never holds secrets, tokens or personal details. It is one current state, rewritten in place rather than added to, and it fits in the 8 KB that comes back after compaction. Finished work and superseded plans go to ${archived}, which never comes back on its own, or they are dropped.${over}`);
     setTurn('nudged');
   };
 
@@ -96,7 +106,7 @@ function main() {
     return;
   }
   if (event === 'PreCompact') {
-    if (existsSync(handoff)) process.stdout.write(`When you summarise, name the hand-off file ${shown} and say to read it before going on.\n`);
+    if (existsSync(handoff)) process.stdout.write(`When you summarise, name the hand-off file ${shown}; its first 8 KB come back into context after compaction, so say to read beyond them only where they point to more.\n`);
     return;
   }
   if (event === 'SessionStart') {

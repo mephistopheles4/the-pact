@@ -430,9 +430,9 @@ macOS. The cloud copy doesn't install it.
 
 ## Deny rules
 
-`claude rm` joins the git rules because it deletes a session's
-worktree with whatever is left in it, uncommitted and untracked files
-included, which git's own keeps don't bound.
+With the cleaner on, the install adds sixteen deny rules on raw
+`git worktree remove`, `git branch -d`, `-D` and `--delete`, each as a
+`Bash(...)` and a `PowerShell(...)` rule, to `settings.json`.
 It records the ones it added in `install.json`'s `entries`, and
 turning the cleaner off removes only those; a rule you wrote yourself stays.
 
@@ -450,13 +450,12 @@ in one case: without managed settings or a Team or Enterprise login, an
 installed mod can approve a call a deny rule refuses, and in auto mode that
 call skips the classifier.
 
-**Your own `claude rm`.** Run `claude rm <id>` from a separate terminal,
-outside Claude Code. That works whether or not Claude Code's `!` shell mode
-honours deny rules; whether it does is **unmeasured**, and Claude Code's own
-docs are silent on it. `claude rm <id>` deletes the session's worktree with
-everything left in it, including what the cleaner kept: run it only after the
-cleaner has removed the worktree, or after you have checked the worktree
-yourself.
+**`claude rm`.** The pact sets no rule on it, for you or a session
+([ADR 0188](adr/0188-claude-rm-is-not-denied.md)). `claude rm <id>` deletes the
+session's worktree with everything left in it, including what the cleaner
+kept: run it only after the cleaner has removed the worktree, or after you
+have checked the worktree yourself. An install drops the two `claude rm` deny
+rules an older pact added, where its record lists them.
 
 ## When it leaves something
 
@@ -497,8 +496,5 @@ yourself.
 ## Rolling back
 
 Turn the cleaner off and apply first: that removes its recorded deny rules,
-the `claude rm` pair included, its two ask rules, and the tool. An older installer refuses a
-configuration that names `cleaner`, and would leave the rules in place. When
-rolling back to a pact from before the `claude rm` rules there is a second reason: an older installer drops the two
-`claude rm` rules from its record but leaves them in `settings.json`, where
-they look like your own.
+its two ask rules, and the tool. An older installer refuses a
+configuration that names `cleaner`, and would leave the rules in place.
