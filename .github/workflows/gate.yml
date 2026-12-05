@@ -30,7 +30,8 @@
 # typecheck/package-lock.json, with no install script run. Both fetches come
 # after the suite, so no fetched package is on disk while the dry run and the
 # suite run, and in that job alone, which is already required; neither the
-# keyring nor the types depend on the platform.
+# keyring nor the types depend on the platform. A bad Secret Service package
+# runs as root and could fake the keyring test's and the type check's results.
 # The file is held to an exact allow-list (#351), as codeql.yml is.
 #
 # Locked down for a public repo: a read-only token, no secrets, no

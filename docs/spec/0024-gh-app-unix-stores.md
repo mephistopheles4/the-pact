@@ -114,10 +114,11 @@ Linux. The spec counts once it is on `main`.
    - The cleaned environment keeps `DBUS_SESSION_BUS_ADDRESS` and
      `XDG_RUNTIME_DIR`, which `secret-tool` needs.
 4. **File (Linux and WSL, opt-in only),** in `~/.local/share/the-pact-gh-app/`,
-   a fixed path that no environment variable moves. It is outside `~/.pact`,
+   a fixed path that no environment variable but `HOME` moves. It is outside `~/.pact`,
    which sessions read as routine, so a broad search there never pulls the
-   key into a session's context. `agent-identity.md` says sessions never read
-   this folder.
+   key into a session's context. `agent-identity.md` says sessions have no
+   reason to read this folder, and that nothing stops one that does, and that
+   `HOME` places it, so it belongs on a local disk only.
    - The folder is made with mode `0700`. Each entry is one file named by the
      SHA-256 hex of its target, made with mode `0600`, holding
      `{"target": ..., "data": <base64>}`.
@@ -163,8 +164,10 @@ Linux. The spec counts once it is on `main`.
 7. **Setup refuses `cloud` in a cloud session** (`CLAUDE_CODE_REMOTE` set to
    any non-empty value), on every platform and store, before anything else:
    "a cloud session keeps no app key". A cloud sandbox is off the machine,
-   and the key is the root of trust, so it never goes there, whether in a
-   file or in a keyring. The other modes are unchanged there: with no key,
+   and the key is the root of trust, so setup keeps none there, whether in a
+   file or in a keyring. The check is against accidents only: a session can
+   clear the variable, and another cloud or remote Linux sandbox sets none;
+   that residual is open with the owner. The other modes are unchanged there: with no key,
    they refuse `key/missing` as today. Same precedent as `coverage`'s
    `coverage/cloud`.
 
@@ -206,8 +209,8 @@ Linux. The spec counts once it is on `main`.
 3. **The threat model's "Key at rest" entry** says where the key is on each
    platform, and that with `--store file` it sits in clear text in the
    owner's home and its backups. That stays on the machine, as the entry
-   already holds, because setup refuses in a cloud session (S3.7), whose
-   sandbox is off the machine. Every store lets a process running as the owner read the
+   already holds while setup runs on the owner's machine: it refuses in a
+   Claude Code cloud session (S3.7), against accidents only. Every store lets a process running as the owner read the
    key without a prompt, as Credential Manager does today. No scope or class
    changes.
 4. **`docs/reference.md`'s helper line** and **a dated log** for the gate

@@ -59,15 +59,23 @@ in the platform's secret store. `status` names it on its `store:` line.
   Start one, such as gnome-keyring, or run setup with `--store file`.
 - **The key folder** holds the key and the tokens in clear text, each file
   readable by you alone, so any program running as you can read them, and so
-  can your backups. It sits outside `~/.pact`, which sessions read: sessions
-  never read this folder. While it exists every mode uses it, and setup
-  without `--store file` refuses.
+  can your backups. It sits outside `~/.pact`, which sessions read, so
+  sessions have no reason to read it, though nothing stops one that does.
+  `HOME` places it: use `--store file` only where your home is on a local
+  disk, not a network or synced folder or a Windows drive under `/mnt/`, and
+  never with `HOME` inside a repository. While it exists every mode uses it,
+  and setup without `--store file` refuses.
 - **Moving between stores:** run `forget` for each provider (it removes the key
   folder once it is empty), then `setup`, with or without `--store file`.
   Setup never copies a key from one store to another, so a move takes a new
-  key from the app's page.
-- **A cloud session keeps no key:** setup refuses there, since a cloud sandbox
-  is off your machine.
+  key from the app's page. A move to the key folder without `forget` first
+  leaves the old key in the Secret Service, where status and `forget` no
+  longer see it; remove it by hand as below.
+- **A Claude Code cloud session keeps no key:** setup refuses where
+  `CLAUDE_CODE_REMOTE` is set, since a cloud sandbox is off your machine. That
+  check is against accidents only: a session can clear the variable, and
+  another cloud or remote Linux box, such as a Codex cloud task or a
+  Codespace, sets none. Run setup only on your own machine.
 - **Every store lets a program running as you read the key without a
   prompt,** as Credential Manager always has.
 - **To remove the entries by hand,** when `forget` can't reach the store, take

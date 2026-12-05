@@ -396,7 +396,7 @@ function secretService(io) {
 
 // ---------------------------------------------------------------- the key folder (Linux, setup --store file only)
 
-/** The key folder: a fixed path outside ~/.pact, which sessions read, and no environment variable moves it. */
+/** The key folder: a fixed path under HOME, outside ~/.pact, which sessions read. */
 const keyFolder = home => join(home, '.local', 'share', 'the-pact-gh-app');
 const ENTRY_RE = /^[0-9a-f]{64}$/;
 const TEMP_RE = /^[0-9a-f]{64}\.[0-9a-f]{16}\.tmp$/;
