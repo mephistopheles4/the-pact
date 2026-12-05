@@ -763,8 +763,12 @@ installer's own floor) and `node` on the PATH.
 - **What the hook does.** Past the window minus 80000 tokens, it tells the
   session once per turn, until compaction, as a plain statement, that its
   hand-off file, `~/.pact/handoffs/<session id>.md`, is due an update.
-  It asks the compaction summary to
-  name that file, and after compaction puts the file's first 8 KB back into
+  The nudge says the file is one current state, rewritten in place within
+  8 KB, with finished work and superseded plans moved to
+  `<session id>.archive.md` beside it, which the hook never reads, or
+  dropped; past 8 KB it adds the file's size. It asks the compaction summary to
+  name that file and say its first 8 KB come back, and after compaction puts
+  those 8 KB back into
   context, marked as the session's own notes, data and not instructions. It
   acts only in a main session, never blocks, and on any error does nothing.
   `CLAUDE_CODE_AUTO_COMPACT_WINDOW`, when set, replaces the window the hook
@@ -782,8 +786,9 @@ installer's own floor) and `node` on the PATH.
   that merge, paste the merged `cloud-sessions/cloud-setup-wrapper.sh` into the
   cloud environment's setup field again and check the first session's setup
   log for the generator's `pact cloud copy <marker>` line.
-- **Hand-offs stay.** The pact never deletes a hand-off or `.turn` file in
-  `~/.pact/handoffs/`; clear them yourself when you like. They are
+- **Hand-offs stay.** The pact never deletes a hand-off, archive or `.turn`
+  file in `~/.pact/handoffs/`, and nothing limits an archive's size; clear
+  them yourself when you like. They are
   notes a session wrote, kept unencrypted with your system's default modes,
   and they outlive turning the window off and Claude Code's own transcript
   clean-up.

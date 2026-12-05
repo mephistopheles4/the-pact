@@ -112,7 +112,8 @@ how every session in every repo behaves. So:
   *Compaction point:* on Windows CLI, a session compacts near 365000 to 370000
   with the hooks installed; fails if it compacts elsewhere. *Nudge and
   hand-off:* the session gets the nudge past 320000 and writes
-  `~/.pact/handoffs/<session id>.md` with no permission prompt; fails on
+  `~/.pact/handoffs/<session id>.md`, and its `.archive.md` when it moves
+  history there, with no permission prompt; fails on
   no nudge, a nudge on every tool call, or a prompt for the write. *Across
   compaction:* the first turn after compaction shows the "own notes" line and
   the file's text, and the summary names the file; fails if either is

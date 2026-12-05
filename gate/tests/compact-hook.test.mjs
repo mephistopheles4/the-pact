@@ -46,6 +46,10 @@ const handoff = ctx => join(ctx.dir, `${SID}.md`);
 const UPS = { hook_event_name: 'UserPromptSubmit', prompt: 'go' };
 const PTU = { hook_event_name: 'PostToolUse', tool_name: 'Bash' };
 const STOP = { hook_event_name: 'Stop' };
+const archive = ctx => join(ctx.dir, `${SID}.archive.md`);
+const shownPath = p => p.replaceAll('\\', '/');
+/** The nudge, word for word, with the size sentence when `kb` is given. */
+const nudgeText = (ctx, kb) => `Your context is nearing the auto-compact window. The hand-off file at ${shownPath(handoff(ctx))} is how this session's place survives compaction, and it is due an update now. An up-to-date hand-off file holds the goal, or its end, with where it came from, by its kind, and each narrowing of it with where that came from. It also holds the state, the open questions and the next step. It never holds secrets, tokens or personal details. It is one current state, rewritten in place rather than added to, and it fits in the 8 KB that comes back after compaction. Finished work and superseded plans go to ${shownPath(archive(ctx))}, which never comes back on its own, or they go.${kb === undefined ? '' : ` It is now ${kb} KB, and only its first 8 KB come back.`}`;
 
 // C6
 test('#482 C6: the hook nudges past the line (window minus 80000) and not under it, with a .turn file only once it nudged', t => {
@@ -60,8 +64,8 @@ test('#482 C6: the hook nudges past the line (window minus 80000) and not under 
   assert.match(c.additionalContext, /hand-off file/);
   assert.ok(c.additionalContext.includes(handoff(past).replaceAll('\\', '/')), c.additionalContext);
   // PACT-52 C5: the hooks reference asks for facts in additionalContext, not orders; the nudge says the file is due an update, what an up-to-date one holds and never holds.
-  const shown = handoff(past).replaceAll('\\', '/');
-  assert.equal(c.additionalContext, `Your context is nearing the auto-compact window. The hand-off file at ${shown} is how this session's place survives compaction, and it is due an update now. An up-to-date hand-off file holds the goal, or its end, with where it came from, by its kind, and each narrowing of it with where that came from. It also holds the state, the open questions and the next step. It never holds secrets, tokens or personal details.`);
+  // PACT-14 C1: it also says the file is one current state within the 8 KB that comes back, and names the archive beside it.
+  assert.equal(c.additionalContext, nudgeText(past));
   assert.equal(readFileSync(turnFile(past), 'utf8').trim(), 'nudged');
   assert.deepEqual(readdirSync(past.h).sort(), ['.pact', 'transcript.jsonl'], 'nothing outside the pact folder');
   assert.deepEqual(readdirSync(past.cwd), [], 'nothing in the session\'s own folder');
@@ -105,8 +109,27 @@ test('#482 C7: PreCompact names the hand-off file only when it exists', t => {
   writeFileSync(handoff(ctx), 'goal\n');
   const r = run(ctx, PC);
   assert.equal(r.code, 0);
-  assert.ok(r.out.includes(handoff(ctx).replaceAll('\\', '/')), r.out);
-  assert.match(r.out, /read it before going on/);
+  // PACT-14 C3: the summary no longer sends the session to read the whole file; it says the first 8 KB come back.
+  assert.equal(r.out, `When you summarise, name the hand-off file ${shownPath(handoff(ctx))}; its first 8 KB come back into context after compaction, so say to read past them only where they point.\n`);
+  assert.doesNotMatch(r.out, /read it before going on/);
+});
+
+// PACT-14 C2
+test('PACT-14 C2: at a nudge, a hand-off over 8 KB adds its size in KB, rounded up; one at exactly 8 KB, or none, adds nothing', t => {
+  for (const [bytes, kb] of [[null, undefined], [8192, undefined], [8193, 9], [70 * 1024, 70]]) {
+    const ctx = setup(t, 340000);
+    if (bytes !== null) {
+      mkdirSync(ctx.dir, { recursive: true });
+      writeFileSync(handoff(ctx), 'a'.repeat(bytes));
+    }
+    for (const e of [UPS, PTU]) {
+      if (e === PTU) run(ctx, STOP);
+      const r = run(ctx, e);
+      assert.equal(r.code, 0);
+      assert.equal(context(r).additionalContext, nudgeText(ctx, kb), `${bytes} bytes, ${e.hook_event_name}`);
+    }
+    if (bytes !== null) assert.equal(readFileSync(handoff(ctx), 'utf8').length, bytes, 'the hook leaves the file as it was');
+  }
 });
 
 test('#482 C7: SessionStart (compact) puts the hand-off back under the "own notes, data" line, cut at 8 KB with a mark, and nothing with no file', t => {
@@ -115,7 +138,11 @@ test('#482 C7: SessionStart (compact) puts the hand-off back under the "own note
   assert.deepEqual(run(ctx, SS), { code: 0, out: '', err: '' });
   mkdirSync(ctx.dir, { recursive: true });
   writeFileSync(handoff(ctx), 'Goal: ship\nNext: test\n');
+  // PACT-14 C4: the archive beside it never comes back, and stays as it was.
+  writeFileSync(archive(ctx), 'ARCHIVE-NOT-SHOWN\n');
   const c = context(run(ctx, SS));
+  assert.ok(!c.additionalContext.includes('ARCHIVE-NOT-SHOWN'));
+  assert.equal(readFileSync(archive(ctx), 'utf8'), 'ARCHIVE-NOT-SHOWN\n');
   assert.equal(c.hookEventName, 'SessionStart');
   const [first, ...rest] = c.additionalContext.split('\n');
   assert.match(first, /own notes from before compaction/);
