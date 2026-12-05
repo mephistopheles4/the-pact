@@ -7,7 +7,7 @@ disable-model-invocation: true
 
 Give a short, plain-language guide to the pact setup on this machine. Change no
 files, and read no file contents from skills, plugins, or credential/app
-configurations. Cover these five sections:
+configurations. Cover these six sections:
 
 1. **Commands.** List only the pact commands currently installed for this harness
    (noting any default command turned off via `commandsOff` in `~/.pact/config.json`,
@@ -41,3 +41,14 @@ configurations. Cover these five sections:
    harness's skills or plugins folders by **folder or
    entry existence only** (do not open or read `SKILL.md` contents, settings, or
    `~/.pact/` app/credential files). List any missing skill in one line each.
+6. **This project.** Outside a git repository, say so in one line and stop.
+   Otherwise list the six items `/pact:inscribe` sets up, each as "here" with
+   its path, or "missing": what matters most ("Business drivers" in the
+   instructions file), the threat model (a Markdown file whose name holds
+   "threat model" in any spelling, or one the instructions file links to), the
+   project's words (`CONTEXT.md`, or a word list the instructions file links
+   to), where work is recorded, how to run the checks ("Checks"), and what else
+   is sensitive here ("Sensitive work"). The instructions file is the project's
+   `AGENTS.md`, or its `CLAUDE.md` when that is the only one. Check only that
+   files, links and headings exist; write nothing. If any item is missing, end
+   with one line: run `/pact:inscribe` (`pact-inscribe`) to set it up.

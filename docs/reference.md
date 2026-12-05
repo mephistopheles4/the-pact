@@ -53,7 +53,7 @@ Ten commands install by default (`help`, `scriptorium`, `scry`, `finis`, `deciph
 
 | Command | Default | What it stands for |
 | --- | --- | --- |
-| `/pact:help` (`pact-help`) | on | Orientation: enabled pact commands, active workflows, Scriptorium & config paths, missing workflow skills, and how to ask chat to edit or create workflows. |
+| `/pact:help` (`pact-help`) | on | Orientation: enabled pact commands, active workflows, Scriptorium & config paths, missing workflow skills, how to ask chat to edit or create workflows, and which of the six setup items this project has. |
 | `/pact:scriptorium` (`pact-scriptorium`) | on (locked) | "Build my Scriptorium page": writes the builder file from your own skills, commands, agents and configuration, checks it, and renders your page with the installed kit. |
 | `/pact:scry` (`pact-scry`) | on | "What needs me right now?": numbered items under **Waiting on you** (question and pick), followed by **Only you can do** and a one-line **There's also…** summary. You reply by number; "Yes, 1 to N" takes every pick. |
 | `/pact:finis` (`pact-finis`) | on | "We're done, archive this session": checks for anything outstanding, says what it is if there is, and archives the session if there isn't. |
