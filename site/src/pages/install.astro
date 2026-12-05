@@ -14,6 +14,7 @@ const sections = [
   ['apply', 'Install it'],
   ['took', 'Check that it took'],
   ['first', 'Give it one small task'],
+  ['project', 'Set up a project'],
   ['update', 'Update it later'],
   ['back', 'Go back'],
 ];
@@ -21,7 +22,7 @@ const SEEN = 'You should see something like';
 const DRY_RUN = `== claude (Claude Code) ==
 Drift: 0
 [[Overwrite: 0]]
-Add: 18
+Add: 19
 ...
 [[settings.json: would be created from the overlay]]
   set permissions.defaultMode = "auto"
@@ -119,6 +120,14 @@ The version was read from a file that isn't packaged. I wrote a test that failed
         <p>In the example, the tier was the agent’s decision. Accepting the work was yours.</p>
       </Step>
 
+      <section class="step one" id="project">
+        <div>
+          <h2>Set up a project</h2>
+          <p>When you want more from it in one project, open a session there and type this. It asks a few questions, such as what matters most and what to protect against, and you can skip any of them.</p>
+          <Command text="/pact:inscribe" />
+          <p>It shows you each file before it writes it, only adds to files you have, and commits nothing.</p>
+        </div>
+      </section>
       <section class="step one" id="update">
         <div>
           <h2>Update it later</h2>
