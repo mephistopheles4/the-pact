@@ -799,8 +799,8 @@ format, get the active rules from a `pact-guard` hook the install adds.
   signet's rules follow [signet](signet.md) (a direct `pass-cli` call, the
   token's variable, signet's folders, `signet.mjs setup` and the installed key
   store), and identity rules follow [agent identity](agent-identity.md) when
-  `agent-identity` is on. With signet on and `agent-identity` off, Claude Code
-  gets signet's rules as deny rules only, with no hook.
+  `agent-identity` is on. In Claude Code, signet's rules are deny rules only, whatever
+  the switches: the hook there checks identity rules alone.
 - **What it writes.** `~/.pact/guard/`: the shared guard (`guard.mjs`),
   `rules.json` (adding `"identity": { "enabled": true, "posterOn": <boolean> }`
   when `agent-identity` is on), and the wrappers (`claude.mjs`, `codex.mjs`,
