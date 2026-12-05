@@ -98,6 +98,9 @@ list match later, say so in one line at the next hand-off or result, and keep
 saying it until I answer.
 <!-- pact:end sensitive -->
 
+Labels under "Sensitive work" in a project's instructions are added to the
+sensitive-work list for that project.
+
 Your effort is the one set at the start: take it as given, never judge it
 or stop the work over it.
 

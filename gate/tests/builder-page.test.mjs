@@ -1588,19 +1588,19 @@ test('C8: commands and commandsOff are coupled under Leave as is and save cleanl
   assert.deepEqual(keptBoth.commands, ['scry', 'make-it-so'], 'left as is keeps folder commands');
   assert.deepEqual(keptBoth.commandsOff, ['banish'], 'left as is keeps folder commandsOff');
 
-  s.commands = ['help', 'scriptorium', 'scry', 'finis', 'decipher', 'trace', 'banish', 'chronicle', 'make-it-so'];
+  s.commands = ['help', 'scriptorium', 'scry', 'finis', 'decipher', 'trace', 'banish', 'chronicle', 'inscribe', 'make-it-so'];
   assert.deepEqual(config(s).commands, ['make-it-so']);
   assert.equal(Object.hasOwn(config(s), 'commandsOff'), false, 'all defaults on omits commandsOff');
   const allPlusOpt = JSON.parse(L.keepFolderKeys(L.buildFiles(s), '{"schema":1,"commands":["scry"],"commandsOff":["banish"]}').files[0].text);
   assert.deepEqual(allPlusOpt.commands, ['make-it-so'], 'coupled keepFolderKeys strips stale folder commands');
   assert.equal(Object.hasOwn(allPlusOpt, 'commandsOff'), false, 'coupled keepFolderKeys drops stale folder commandsOff when all defaults are on');
 
-  s.commands = ['help', 'scry', 'finis', 'decipher', 'trace', 'banish', 'chronicle'];
+  s.commands = ['help', 'scry', 'finis', 'decipher', 'trace', 'banish', 'chronicle', 'inscribe'];
   const allDefaultsOnly = JSON.parse(L.keepFolderKeys(L.buildFiles(s), '{"schema":1,"commands":["scry","make-it-so"],"commandsOff":["banish"]}').files[0].text);
   assert.deepEqual(allDefaultsOnly.commands, [], 'coupled keepFolderKeys drops unticked make-it-so and stale scry');
-  assert.equal(Object.hasOwn(allDefaultsOnly, 'commandsOff'), false, 'coupled keepFolderKeys drops stale commandsOff when all 7 defaults are enabled');
+  assert.equal(Object.hasOwn(allDefaultsOnly, 'commandsOff'), false, 'coupled keepFolderKeys drops stale commandsOff when all 8 defaults are enabled');
 
-  s.commands = ['help', 'scry', 'decipher', 'trace', 'chronicle'];
+  s.commands = ['help', 'scry', 'decipher', 'trace', 'chronicle', 'inscribe'];
   const edited = JSON.parse(L.keepFolderKeys(L.buildFiles(s), '{"schema":1,"commands":["scry","make-it-so"],"commandsOff":["help"]}').files[0].text);
   assert.deepEqual(edited.commands, [], 'unticked make-it-so and legacy scry are stripped');
   assert.deepEqual(edited.commandsOff, ['finis', 'banish'], 'disabled defaults become commandsOff and overwrite stale folder commandsOff');

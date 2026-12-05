@@ -20,7 +20,7 @@ export const RETIRED = Object.freeze(['agents/builder.md', 'agents/spec-builder.
 // The pact's own commands (#203, PACT-141): the install's own copies of
 // DEFAULT_COMMANDS and PACT_COMMANDS in gate/shared.mjs, so it works out its
 // copy set without seam A's list.
-export const DEFAULT_COMMANDS = Object.freeze(['help', 'scriptorium', 'scry', 'finis', 'decipher', 'trace', 'banish', 'chronicle']);
+export const DEFAULT_COMMANDS = Object.freeze(['help', 'scriptorium', 'scry', 'finis', 'decipher', 'trace', 'banish', 'chronicle', 'inscribe']);
 export const PACT_COMMANDS = Object.freeze([...DEFAULT_COMMANDS, 'make-it-so']);
 // The pact's own tools (#280): the install's own copy of PACT_TOOLS in
 // gate/shared.mjs. A tool installs to TOOLS_DEST<name>.mjs only when the

@@ -639,6 +639,9 @@ stays open, in one line, in every hand-off and in the result. If you find a
 list match later, say so in one line at the next hand-off or result, and keep
 saying it until I answer.
 
+Labels under "Sensitive work" in a project's instructions are added to the
+sensitive-work list for that project.
+
 Your effort is the one set at the start: take it as given, never judge it
 or stop the work over it.
 
@@ -1875,7 +1878,7 @@ check_hash() {
     echo "HASH MISMATCH: $(config_shown "$rel")"; HASH_FAILED=$((HASH_FAILED + 1))
   fi
 }
-check_hash 4c52bac137f559533866e55232c2728020f75c03b3b39cd927dc4c8a74c138b8 'CLAUDE.md'
+check_hash 573c35c50f36111fcfec17574382791cb03dc9755e6b89f9c65bc712b6f2d359 'CLAUDE.md'
 check_hash 1a5333a776dd4971fb29aa2daae02f3f553fa312a84db3fc1e31e739e6ef7023 'agents/adversarial-lens.md'
 check_hash 8812e987a518b650c4974e5970122f75a9cb024e6b3d225b750c85c67c9fba31 'agents/behaviour-lens.md'
 check_hash 136d23d2330d56a398355c6f9f751d19825902033dcbe693d1dcf916194e7e22 'agents/conventions-lens.md'
@@ -1920,7 +1923,7 @@ fi
 # The marker names this exact script. It prints only when every file was
 # written, every hash matched and the pinned Node is on the PATH.
 if [ "$CONFIG_WRITTEN" -eq "$EXPECTED_WRITES" ] && [ "$HASH_FAILED" -eq 0 ] && [ -z "${NODE_FAILED:-}" ]; then
-  echo "pact cloud copy 70eef1905e79"
+  echo "pact cloud copy 72431c0346bf"
 else
   echo "pact cloud copy INCOMPLETE ($CONFIG_WRITTEN of $EXPECTED_WRITES written, $HASH_FAILED hash mismatches${NODE_FAILED:+, node: $NODE_FAILED})"
 fi
