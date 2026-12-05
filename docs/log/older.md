@@ -4367,3 +4367,39 @@ One rules bullet replaced the sensitive-list check, Accepted risks, Detail and T
 ### Record
 
 - The spec: https://github.com/mephistopheles4/the-pact/issues/464#issuecomment-6579543765
+
+## The cleaner's warning names no release
+
+**2026-11-03** — Quick tier, on Opus. The owner asked for this in a session, after an install's dry run showed the warning; there is no issue.
+
+The installer's warning for the cleaner told the reader to turn it on only after a named Brigade release. That sentence goes from the warning and its test, from `docs/install.md`, from `docs/cleaner.md` and from the cleaner's line on the Scriptorium page. The warning keeps what the tool does and that its deny rules are a speed bump, not a gate. The installer never checked that advice against anything installed.
+
+The deny rules themselves are unchanged. `claude/tools/cleaner.mjs` and ADR 0124 still name Brigade.
+
+### Record
+
+- No issue comments: the request and the choices were made in the session.
+
+## Scriptorium shows the pact's text
+
+**2026-11-03** — #464 T8, standard tier on Opus, built by t8-464, led by the headchef (decision 606).
+
+The page gains a read-only dialog, "The pact's text, not configurable", with folds for the rules file, `review.md`, each command and the settings keys. The rules fold is the whole of `claude/CLAUDE.md` without its mark comments. Configurable parts keep their source text between two labels, and the rules that render only when something is on stand at their place, read from the renderer's text.
+
+The builder kit gains `claude/review.md`, `claude/commands/*.md` and `claude/settings.overlay.json`, as patterns, so `checkKit` asks for nothing new. They are copies for the page to show. Live installs don't change: a command that is off stays out of `commands/`, and the overlay is still merged.
+
+The lens agents were already readable in Agents. The pact installs no hooks. The cleaner's sixteen deny rules have their own fold (decision 607), from a copy in `gate/shared.mjs`, since `gate/install-core.mjs` imports nothing and isn't in the kit; a test holds the two copies equal. The lines a project configuration writes are named as left out.
+
+### Record
+
+- The spec: https://github.com/mephistopheles4/the-pact/issues/464#issuecomment-6608819434
+
+## The lenses cut
+
+**2026-11-03** — #464 T5, standard tier on Opus, built by t5-464, led by the headchef. The owner's answers came relayed by the headchef (decision 600).
+
+The eight lens files drop from about 950 to 2,000 words to at most 300, and `scout` from 580 to under 200. The word budgets drop to match. The nine `familiars/` contracts go, and the folder stays with its `.gitkeep` (ADR 0135). The security pair and the QA pair read the change, on the lenses as installed before this cut.
+
+### Record
+
+- The spec: https://github.com/mephistopheles4/the-pact/issues/464#issuecomment-6606532217

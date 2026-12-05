@@ -231,12 +231,14 @@ test('C6: all shipped commands pass seam A, set disable-model-invocation, and dr
   assert.ok(help.includes('Optional skill packs') && help.includes('builder/default-config/'));
   assert.ok(help.includes('adversarial-lens') && help.includes('data-lens') && help.includes('existence only'));
   assert.ok(help.includes('~/.pact/scriptorium.html') && help.includes('~/.pact/backups/'));
+  // PACT-162: the command list in help holds every command.
+  for (const c of SHIPPED) assert.ok(help.includes(`/pact:${c}`), `help lists ${c}`);
   for (const ro of ['decipher', 'trace', 'chronicle']) {
     const text = shipped(ro);
     assert.match(text, /read-only|change no files|touch no files|no files are changed|do not modify/i, `${ro}: read-only constraint`);
   }
-  // PACT-162 C10: typing /setup finds the command by this word, which must stand alone.
-  assert.match(shipped('inscribe'), /^description:.*\bsetup\b/m);
+  // PACT-162 C10: typing /setup finds the command by this word, which must stand alone; YAML would misread a colon and a space.
+  assert.match(shipped('inscribe'), /^description: (?!.*: ).*\bsetup\b/m);
   const banish = shipped('banish');
   assert.match(banish, /uncommitted diff|explicitly named/i);
   assert.match(banish, /auth|crypto|input validation|boundary/i);

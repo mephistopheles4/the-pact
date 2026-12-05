@@ -39,9 +39,9 @@ Status: approved to build (Standard tier, `PACT-162`), in four pull requests
   start of a word in a command's description, so the descriptions hold the
   single words "setup" and "audit". The rest of the wording may change. A
   description holds no colon followed by a space, which YAML would misread.
-- In Codex and Antigravity, what the menu matches is checked at build time and
-  recorded. If one matches names only, nothing is added for it: the offer,
-  `/pact:help` and the first-install line name the command there.
+- Codex (0.173.0) and Antigravity (1.5.24) match names only, so `setup` finds
+  nothing there. Nothing is added for them: the offer, `/pact:help` and the
+  first-install line name the command.
 - Both are prompt files in `pact/commands/` with
   `disable-model-invocation: true`, typed by the person only, on by default,
   and can be turned off in `commandsOff`. No new script or tool.
@@ -71,8 +71,12 @@ Status: approved to build (Standard tier, `PACT-162`), in four pull requests
 | What else is sensitive here | "Sensitive work" in the instructions file | The tier proposal (S7) |
 
 - **The instructions file** is the project's `AGENTS.md`, or its `CLAUDE.md`
-  when that is the only one. With neither, it writes `AGENTS.md`, and a
-  `CLAUDE.md` holding only `@AGENTS.md`, since Claude Code loads that name.
+  when that is the only one. With neither, it writes `AGENTS.md`. Claude Code
+  loads only `CLAUDE.md`, so when it writes to `AGENTS.md` and no `CLAUDE.md`
+  loads it, it adds the line `@AGENTS.md` there, making the file if needed.
+- **There, but not where sessions look.** A threat model or word list with no
+  link, or drivers or sensitive labels not under the table's heading, gets just
+  the link or the heading, with no question.
 - **Short.** Limits for a new project: 20 lines added to the instructions file,
   40 for the threat model, 10 terms in `CONTEXT.md`. A skipped item leaves no
   empty heading.
@@ -202,8 +206,8 @@ In Cost limits, beside "The security bar":
 ## S7 A project's own sensitive work
 
 One sentence after the sensitive part, outside its marks: "Labels under
-'Sensitive work' in a project's instructions are added to this list there." It
-only adds. Taking a label away stays in the person's own configuration, since a
+'Sensitive work' in a project's instructions are added to the sensitive-work
+list for that project." It only adds. Taking a label away stays in the person's own configuration, since a
 cloned project's file should not switch a check off. `AGENTS.md`'s full text of
 the sensitive-work default says the same.
 
