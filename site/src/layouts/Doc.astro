@@ -1,0 +1,29 @@
+---
+// A documentation page: the menu beside the text, folded above it on a phone. `sections` are [id, title] pairs for the menu.
+import Page from './Page.astro';
+import DocMenu from '../components/DocMenu.astro';
+import { DOC_MENU } from '../site.js';
+import '../styles/doc.css';
+
+const { title, description, sections = [] } = Astro.props;
+const pages = DOC_MENU.flatMap(group => group.pages);
+const at = pages.findIndex(({ href }) => href === Astro.url.pathname);
+const page = pages[at];
+const next = at >= 0 ? pages[at + 1] : undefined;
+---
+<Page title={title} description={description}>
+  <div class="doc">
+    <nav class="menu" aria-label="Documentation"><DocMenu sections={sections} /></nav>
+    <details class="mmenu">
+      <summary>Menu{page && `: ${page.name}`}</summary>
+      <nav aria-label="Documentation"><DocMenu sections={sections} /></nav>
+    </details>
+    <main id="content">
+      <slot />
+      {next && <p class="pager">Next: <a href={next.href}>{next.name}</a></p>}
+    </main>
+  </div>
+  <script>
+    import '../scripts/doc.js';
+  </script>
+</Page>
