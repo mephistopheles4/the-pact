@@ -180,9 +180,9 @@ pair, after a finished session is stopped and after the override's last read
   letter case. Any `user:password@` after `<scheme>://` is dropped. Then the line is cut to 300
   characters, with `...` after a cut, then escaped and quoted as a file name
   is: every control, format, separator or direction character escaped, a
-  quote escaped, in quotes. On this line only, lookalike quotes (`\p{Pi}`,
-  `\p{Pf}`, U+FF02) and variation selectors are escaped too, so outside text
-  can't seem to close the quotes.
+  quote escaped, in quotes. On this line only, every character outside ASCII
+  is escaped too (lookalike quotes, marks, variation selectors), so outside
+  text can't seem to close the quotes.
 - The line can carry a file name git quotes and, for a lock taken after
   `show`, the lock's reason, which the cleaner prints nowhere else. Like
   every line of `remove`, it goes to chat only, never to a record.
@@ -255,7 +255,10 @@ real links (a junction on Windows, a directory symlink elsewhere).
 - **B13** A target whose text, `..` resolved by text, leaves the worktree
   though the walk through a link would place it inside: not a package link.
   A target outside the worktree: not one, and no folder on the way to it is
-  listed.
+  listed. A link whose target passes through a second link that leads
+  outside: not one, and the walk lists and reads nothing outside the
+  worktree (its io refuses any folder neither inside nor above the root, and
+  any link outside it).
 - **B14** git's line holding `”`, `＂` and a variation selector: each
   escaped.
 

@@ -251,9 +251,10 @@ const SAID_MAX = 300;
 
 /**
  * The one line of git's own words a refused removal prints (PACT-170 S6): the
- * first stderr line that starts `fatal:` or `error:`, else the first with
- * text; each known absolute path made relative, cut to 300 characters, then
- * escaped and quoted as a file name is.
+ * last stderr line that starts `fatal:` (git's own die comes last), else the
+ * last that starts `error:`, else the first with text; each known absolute
+ * path and the home folder made relative, a URL's `user:password@` dropped,
+ * cut to 300 characters, then escaped and quoted as a file name is.
  * @param {string | undefined} stderr
  * @param {[string, string][]} paths
  * @param {string} [platform]
@@ -276,9 +277,9 @@ export function gitSaid(stderr, paths, platform = process.platform) {
   // A credential written into a remote URL never prints.
   line = line.replace(/([A-Za-z][A-Za-z0-9+.-]*:\/\/)[^/\s@]*@/g, '$1');
   if (line.length > SAID_MAX) line = `${line.slice(0, SAID_MAX)}...`;
-  // Beyond what every name gets, lookalike quotes and variation selectors, so outside text in git's line can't seem
-  // to close its quotes (spec round 2, P5).
-  const shown = esc(line, true).replace(/[\p{Pi}\p{Pf}\uFF02\uFE00-\uFE0F\u{E0100}-\u{E01EF}]/gu, /** @param {string} ch */ ch => `\\u{${ch.codePointAt(0)?.toString(16)}}`);
+  // Beyond what every name gets, every character outside ASCII, so no lookalike quote, mark or selector in outside
+  // text can seem to close the line's quotes (spec round 2 P5, Test round F2).
+  const shown = esc(line, true).replace(/[^\x00-\x7F]/gu, /** @param {string} ch */ ch => `\\u{${ch.codePointAt(0)?.toString(16)}}`);
   return `  git said: "${shown}"`;
 }
 
@@ -602,9 +603,15 @@ function submodulesOf(git, path, admin) {
 export function packageLinks(root, links, reparse, platform, io) {
   /** @type {Map<string, any>} */
   const seen = new Map();
+  // The walk on one link can follow another before that link's own text check, so the walk's io refuses any folder
+  // that is neither inside the worktree nor above it, and any link outside it: the walk then answers REMOTE, and
+  // nothing outside is listed or read (Test round, adversarial F1).
+  /** @param {string} p */
+  const outside = p => Object.assign(new Error(`outside the worktree: ${p}`), { code: 'EOUTSIDE' });
   const cached = {
     /** @param {string} dir @param {any} opts */
     readdir: (dir, opts) => {
+      if (!within(dir, root, platform) && !within(root, dir, platform)) throw outside(dir);
       if (!seen.has(dir)) {
         try {
           seen.set(dir, { list: io.readdir(dir, opts) });
@@ -616,7 +623,11 @@ export function packageLinks(root, links, reparse, platform, io) {
       if (hit.error) throw hit.error;
       return hit.list;
     },
-    readlink: io.readlink,
+    /** @param {string} p */
+    readlink: p => {
+      if (!within(p, root, platform)) throw outside(p);
+      return io.readlink(p);
+    },
   };
   const odd = new Set(reparse);
   for (const link of links) {

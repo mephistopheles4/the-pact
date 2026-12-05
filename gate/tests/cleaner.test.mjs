@@ -2535,6 +2535,11 @@ test('PACT-170 C2: packageLinks takes no link to a network path, a chain that le
   const b13 = check({ [nm('y')]: { link: away } }, ['node_modules/y']);
   assert.equal(b13.out, null);
   assert.ok(!b13.io.calls.some(c => c.op === 'readdir' && resolve(c.path).startsWith(resolve(dirname(away)))), 'nothing on the way to it is listed');
+  // B13, chained: a's text stays inside, but the walk reaches j, whose target is outside. Nothing outside is listed or read.
+  const far = join(dirname(base), 'pact-cleaner-far');
+  const chain = check({ [join(far, 'x')]: 'dir', [nm('j')]: { link: far }, [nm('a')]: { link: join('j', 'x') } }, ['node_modules/a', 'node_modules/j']);
+  assert.equal(chain.out, null);
+  assert.ok(!chain.io.calls.some(c => resolve(c.path).startsWith(resolve(far))), 'nothing outside is listed or read');
 });
 
 // PACT-170 B10: walkTree names the links it found only by the real-path test.
@@ -2627,6 +2632,8 @@ test('PACT-170 C4: git\'s one line on a refusal: the last fatal line, paths made
   assert.equal(said(`fatal: ${'a'.repeat(400)}`), `  git said: "fatal: ${'a'.repeat(293)}..."`);
   // B14: lookalike quotes and a variation selector are escaped, so git's line can't seem to close its quotes.
   assert.equal(said(`fatal: x${cp(0x201d)} RESULT${cp(0xff02)}${cp(0xfe0f)}`), '  git said: "fatal: x\\u{201d} RESULT\\u{ff02}\\u{fe0f}"');
+  // Every character outside ASCII, other lookalikes and marks included.
+  assert.equal(said(`fatal: ${cp(0x301e)}${cp(0x2033)}${cp(0x0301)}`), '  git said: "fatal: \\u{301e}\\u{2033}\\u{301}"');
 });
 
 // PACT-170 C6: B9
@@ -2667,6 +2674,38 @@ test('PACT-170 C6: a worktree git refuses for a submodule is kept by show with t
   f.git(f.root, 'worktree', 'unlock', '.claude/worktrees/lockedsub');
   f.git(f.root, 'worktree', 'remove', '--force', '.claude/worktrees/lockedsub');
   assert.ok(!existsSync(f.wt('lockedsub')));
+});
+
+// PACT-170 C5
+test('PACT-170 C5: a worktree with no links has no packageLinks key in its facts, so its tag is as before; one with package links has it', t => {
+  const f = makeRepo(t);
+  ignoreModules(f);
+  f.add('plain');
+  pnpm(f.add('pnpm'), 1);
+  const run = cleaner.makeGit({ git: findGit(f.env) ?? 'git', env: f.env, cwd: tempDir(t, 'pact-cleaner-cwd-'), hooks: tempDir(t, 'pact-cleaner-hooks-') });
+  const items = cleaner.readAll(run, { repo: f.root, worktrees: ['plain', 'pnpm'], home: f.home, cwd: f.root, platform: process.platform });
+  const plain = items.find(i => i.name === 'plain');
+  const pkg = items.find(i => i.name === 'pnpm');
+  assert.ok(plain?.facts && !('packageLinks' in plain.facts), JSON.stringify(plain?.facts));
+  assert.equal(plain.tag, cleaner.tagOf(plain.facts));
+  assert.deepEqual(pkg?.facts?.packageLinks, ['node_modules/p0'], 'positive control');
+});
+
+// PACT-170 C4 and S4 step 4: git's line on a refused unlock; the line after git refuses a worktree whose package links went.
+test('PACT-170 C4: a refused unlock prints git\'s line; a refused removal after package links were deleted says so', t => {
+  const f = makeRepo(t);
+  f.add('stopped');
+  sessionLock(f, 'stopped');
+  const no = recording((file, args) => (args.includes('worktree') && args.includes('unlock') ? { status: 1, stdout: '', stderr: 'fatal: x\n' } : null));
+  const u = f.run(['remove', '--yes', tagsOf(f.run(['show']).out).join(',')], { spawn: no.spawn });
+  assert.match(u.out, /^worktree stopped: [^\n]*left, git refused: it is locked\n {2}git said: "fatal: x"$/m, u.out);
+
+  const g = makeRepo(t);
+  ignoreModules(g);
+  pnpm(g.add('pnpm'), 1);
+  const refuse = recording((file, args) => (args.includes('worktree') && args.includes('remove') ? { status: 1, stdout: '', stderr: 'fatal: y\n' } : null));
+  const rm = g.run(['remove', '--yes', tagsOf(g.run(['show']).out).join(',')], { spawn: refuse.spawn });
+  assert.match(rm.out, /^ {2}git said: "fatal: y"\n {2}its package links were deleted; a package install puts them back$/m, rm.out);
 });
 
 // PACT-170 C7

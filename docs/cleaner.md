@@ -358,8 +358,10 @@ git refuses a removal, `remove` prints `git said:` and git's last `fatal:`
 line (else its last `error:` line, else its first line), with the worktree's
 path, the repository's and your home folder made relative, any
 `user:password@` dropped, cut to 300 characters, escaped and in quotes. It
-can carry a file name and a lock's reason, and goes to chat only, never to a
-record.
+can carry a file name, a lock's reason (a session's lock names its pid), and
+a path git writes in a form not made relative, such as a short name or
+another drive; a token in a URL's query is not dropped. It goes to chat only,
+never to a record.
 
 ## Exit codes
 
