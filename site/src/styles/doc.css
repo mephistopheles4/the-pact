@@ -7,10 +7,10 @@
 .doc nav a:hover{background:var(--vl-wash-structure)}
 .doc nav .cur{font-weight:600;background:var(--blue-wash)}
 .doc nav ol{margin:4px 0 0 10px;border-left:1px solid var(--vl-ink-30)}
-.lat li{padding:6px 10px;color:var(--vl-ink-70)}
 .mmenu{display:none}
 .doc main{padding-top:32px}
 .doc .vl-lead{margin:16px 0 0}
+.doc .vl-lead+.step{margin-top:28px}
 .doc h2{font-size:24px;line-height:1.2}
 .before{margin:28px 0 40px;padding:22px 24px;border:1.5px solid var(--vl-caution);background:var(--vl-wash-caution)}
 .before ul{margin:12px 0 0;padding:0;list-style:none;display:grid;grid-template-columns:1fr 1fr;gap:14px 36px}
@@ -29,6 +29,17 @@
 .scr figcaption{padding:9px 16px;font-size:14px;border-bottom:1px solid rgb(159 192 214/.4)}
 .scr pre{padding:14px 16px 18px}
 .scr b{font-weight:600;color:#fff;background:rgb(159 192 214/.22)}
+.doc table{width:100%;margin:16px 0 0;border-collapse:collapse;font-size:16px}
+.doc th,.doc td{padding:10px 14px 10px 0;text-align:left;vertical-align:top;border-bottom:1px solid var(--vl-ink-30)}
+.doc thead th{border-bottom:1.5px solid var(--vl-ink);font-weight:700}
+.doc td:first-child{white-space:nowrap}
+.wide{overflow-x:auto}
+.doc th code,.doc td code{overflow-wrap:normal}
+.figcap{margin:12px 0 0;font-size:15px;color:var(--vl-ink-70)}
+.figs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px;margin:24px 0 0}
+.figs svg{width:100%;max-width:170px;height:auto;stroke-linejoin:miter}
+.figs p{margin:8px 0 0;padding-top:8px;border-top:1.5px solid var(--vl-ink);font-weight:600}
+.pager{margin:40px 0 0;padding-top:20px;border-top:1.5px solid var(--vl-ink);font-size:18px}
 @media(scripting:none){.copy{display:none}}
 @media(max-width:860px){
 .doc{display:block;padding:0 16px}
@@ -40,6 +51,14 @@
 .doc main{padding-top:24px}
 .doc h1{font-size:36px}
 .before ul,.step{grid-template-columns:minmax(0,1fr)}
+.figs{grid-template-columns:1fr 1fr}
+.doc thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.doc tbody,.doc tr,.doc tbody th,.doc tbody td{display:block}
+.doc tr{padding:12px 0;border-bottom:1px solid var(--vl-ink-30)}
+.doc tr:last-child{border-bottom:0}
+.doc tbody th,.doc tbody td{padding:2px 0;border:0}
+.doc td[data-label]::before{content:attr(data-label) ": ";font-weight:600}
+.doc td:first-child{white-space:normal}
 .step{gap:16px}
 .before{padding:18px 16px}
 }

@@ -65,7 +65,6 @@ export const GUARD_RULES = Object.freeze([
   deny('branch-force-d-after-options', 'cleaner', 'git * branch -D'),
   deny('branch-delete', 'cleaner', 'git branch --delete'),
   deny('branch-delete-after-options', 'cleaner', 'git * branch --delete'),
-  deny('session-remove', 'cleaner', 'claude rm'),
   // One contains pattern with a gap on every side, since quotes, `env -u NODE_OPTIONS`, `node.exe`, `& node` and
   // `$env:` prefixes all sit around the path; for an ask rule a match it shouldn't make only prompts.
   rule('cleaner-override', 'ask', 'cleaner', 'contains', ['cleaner.mjs', 'remove', '--override']),
@@ -82,11 +81,12 @@ export const CLEANER_DENY = permissionRules('cleaner', 'deny');
 // The cleaner's ask rules (#523 S3b): the same switch as its deny rules, in the ask list. The install records those it
 // adds under cleanerAsk. The builder's copy is in shared.mjs, held equal to this one by a test.
 export const CLEANER_ASK = permissionRules('cleaner', 'ask');
-// Rules a retired switch once added. An install drops each one both recorded and still in permissions.deny, and records none.
-// The list goes with the next change to the install record's format, or on the owner's word (ADR 0176).
+// Rules the pact once added and no longer does: a retired switch's stop rules (ADR 0176) and the cleaner's
+// `claude rm` pair (ADR 0188). An install drops each one both recorded and still in permissions.deny, and records none.
+// The list goes with the next change to the install record's format, or on the owner's word.
 export const RETIRED_DENY = Object.freeze([
-  'Bash(claude stop *)', 'Bash(claude kill *)', 'Bash(claude daemon stop *)', 'Bash(claude respawn *)',
-  'PowerShell(claude stop *)', 'PowerShell(claude kill *)', 'PowerShell(claude daemon stop *)', 'PowerShell(claude respawn *)',
+  'Bash(claude stop *)', 'Bash(claude kill *)', 'Bash(claude daemon stop *)', 'Bash(claude respawn *)', 'Bash(claude rm *)',
+  'PowerShell(claude stop *)', 'PowerShell(claude kill *)', 'PowerShell(claude daemon stop *)', 'PowerShell(claude respawn *)', 'PowerShell(claude rm *)',
 ]);
 // The shared guard's files (spec 0007 S8): pact/guard/<name>.mjs installs to
 // GUARD_DEST<name>.mjs only while a harness with a guard hook is in and a rule
