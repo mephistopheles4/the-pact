@@ -113,7 +113,7 @@ how every session in every repo behaves. So:
   with the hooks installed; fails if it compacts elsewhere. *Nudge and
   hand-off:* the session gets the nudge past 320000 and writes
   `~/.pact/handoffs/<session id>.md`, and its `.archive.md` when it moves
-  history there, with no permission prompt; fails on
+  finished work there, with no permission prompt; fails on
   no nudge, a nudge on every tool call, or a prompt for the write. *Across
   compaction:* the first turn after compaction shows the "own notes" line and
   the file's text, and the summary names the file; fails if either is

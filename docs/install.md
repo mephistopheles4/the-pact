@@ -765,8 +765,8 @@ installer's own floor) and `node` on the PATH.
   hand-off file, `~/.pact/handoffs/<session id>.md`, is due an update.
   The nudge says the file is one current state, rewritten in place within
   8 KB, with finished work and superseded plans moved to
-  `<session id>.archive.md` beside it, which the hook never reads, or
-  dropped; past 8 KB it adds the file's size. It asks the compaction summary to
+  `<session id>.archive.md` beside it, or dropped. The hook never reads the
+  archive. Past 8 KB, the nudge adds the file's size. It asks the compaction summary to
   name that file and say its first 8 KB come back, and after compaction puts
   those 8 KB back into
   context, marked as the session's own notes, data and not instructions. It

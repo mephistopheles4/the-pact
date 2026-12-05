@@ -1024,7 +1024,7 @@ write_config '.pact/hooks/compact-handoff.mjs' <<'__CLAUDE_CONFIG_EOF__'
 // The hand-off lives in <pact home>/handoffs/<session_id>.md, <pact home> being
 // the folder above this script's own (<pact home>/hooks/). A small
 // <session_id>.turn file holds `open` or `nudged`. The nudge names
-// <session_id>.archive.md beside it for history, which the hook never reads.
+// <session_id>.archive.md beside the hand-off for history, which the hook never reads.
 // The hook never writes a hand-off or archive file, and the pact never deletes
 // any of them. The hook acts only in a main session (a subagent's input carries
 // agent_id), reads at most the last 256 KB of the transcript, makes no network
@@ -1108,7 +1108,7 @@ function main() {
       if (existsSync(handoff)) size = statSync(handoff).size;
     } catch {}
     const over = size > FILE_CAP ? ` It is now ${Math.ceil(size / 1024)} KB, and only its first 8 KB come back.` : '';
-    say(name, `Your context is nearing the auto-compact window. The hand-off file at ${shown} is how this session's place survives compaction, and it is due an update now. An up-to-date hand-off file holds the goal, or its end, with where it came from, by its kind, and each narrowing of it with where that came from. It also holds the state, the open questions and the next step. It never holds secrets, tokens or personal details. It is one current state, rewritten in place rather than added to, and it fits in the 8 KB that comes back after compaction. Finished work and superseded plans go to ${archived}, which never comes back on its own, or they go.${over}`);
+    say(name, `Your context is nearing the auto-compact window. The hand-off file at ${shown} is how this session's place survives compaction, and it is due an update now. An up-to-date hand-off file holds the goal, or its end, with where it came from, by its kind, and each narrowing of it with where that came from. It also holds the state, the open questions and the next step. It never holds secrets, tokens or personal details. It is one current state, rewritten in place rather than added to, and it fits in the 8 KB that comes back after compaction. Finished work and superseded plans go to ${archived}, which never comes back on its own, or they are dropped.${over}`);
     setTurn('nudged');
   };
 
@@ -1117,7 +1117,7 @@ function main() {
     return;
   }
   if (event === 'PreCompact') {
-    if (existsSync(handoff)) process.stdout.write(`When you summarise, name the hand-off file ${shown}; its first 8 KB come back into context after compaction, so say to read past them only where they point.\n`);
+    if (existsSync(handoff)) process.stdout.write(`When you summarise, name the hand-off file ${shown}; its first 8 KB come back into context after compaction, so say to read beyond them only where they point to more.\n`);
     return;
   }
   if (event === 'SessionStart') {
@@ -1902,7 +1902,7 @@ check_hash b6f735c41cff0610c0554b48caf310f0f8c577bc398d583949f22e467b302438 'age
 check_hash 94949bde336b215c439de16faf3934215fc9fa54b4967fd5afea5918e16a98d3 'agents/reader-lens.md'
 check_hash 28e4d40cbc9a6e1a3dbcf8a83a46736555cac0f9ddd8fc92cae0f1988e9e29fd 'agents/scout.md'
 check_hash b7ead454474fb82569722dd63c6c6cd7315904436b7ba16a7922328a40f3f280 'agents/unstated-lens.md'
-check_hash 1f7b43f0a6a43ce92efc4b5c9e62ecf2ca988d391e7e24fcea287d231b6cb1ce '.pact/hooks/compact-handoff.mjs'
+check_hash 6ab599a72488af0c7efb85a45f680209b62b4c18751c6b5355dd0fdaead8d26f '.pact/hooks/compact-handoff.mjs'
 check_hash 04764753e3483deb1d9586523d8b3a03a215674a4497e7aeacb1afcbb330d06e '.pact/review-diagrams.md'
 check_hash 88ebac3706f2194fac49ca5239b45481e706c6d04e07faaad6a4c93406152963 '.pact/review.md'
 check_hash 42356aeeb182ff0ec7a75f418e1c9fd87646772076cc88d129e1533312df2644 '.pact/workflows/social-media-post.md'
@@ -1937,7 +1937,7 @@ fi
 # The marker names this exact script. It prints only when every file was
 # written, every hash matched and the pinned Node is on the PATH.
 if [ "$CONFIG_WRITTEN" -eq "$EXPECTED_WRITES" ] && [ "$HASH_FAILED" -eq 0 ] && [ -z "${NODE_FAILED:-}" ]; then
-  echo "pact cloud copy 64d7da1c486d"
+  echo "pact cloud copy 3e7819897c40"
 else
   echo "pact cloud copy INCOMPLETE ($CONFIG_WRITTEN of $EXPECTED_WRITES written, $HASH_FAILED hash mismatches${NODE_FAILED:+, node: $NODE_FAILED})"
 fi

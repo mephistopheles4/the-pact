@@ -49,7 +49,7 @@ const STOP = { hook_event_name: 'Stop' };
 const archive = ctx => join(ctx.dir, `${SID}.archive.md`);
 const shownPath = p => p.replaceAll('\\', '/');
 /** The nudge, word for word, with the size sentence when `kb` is given. */
-const nudgeText = (ctx, kb) => `Your context is nearing the auto-compact window. The hand-off file at ${shownPath(handoff(ctx))} is how this session's place survives compaction, and it is due an update now. An up-to-date hand-off file holds the goal, or its end, with where it came from, by its kind, and each narrowing of it with where that came from. It also holds the state, the open questions and the next step. It never holds secrets, tokens or personal details. It is one current state, rewritten in place rather than added to, and it fits in the 8 KB that comes back after compaction. Finished work and superseded plans go to ${shownPath(archive(ctx))}, which never comes back on its own, or they go.${kb === undefined ? '' : ` It is now ${kb} KB, and only its first 8 KB come back.`}`;
+const nudgeText = (ctx, kb) => `Your context is nearing the auto-compact window. The hand-off file at ${shownPath(handoff(ctx))} is how this session's place survives compaction, and it is due an update now. An up-to-date hand-off file holds the goal, or its end, with where it came from, by its kind, and each narrowing of it with where that came from. It also holds the state, the open questions and the next step. It never holds secrets, tokens or personal details. It is one current state, rewritten in place rather than added to, and it fits in the 8 KB that comes back after compaction. Finished work and superseded plans go to ${shownPath(archive(ctx))}, which never comes back on its own, or they are dropped.${kb === undefined ? '' : ` It is now ${kb} KB, and only its first 8 KB come back.`}`;
 
 // C6
 test('#482 C6: the hook nudges past the line (window minus 80000) and not under it, with a .turn file only once it nudged', t => {
@@ -109,9 +109,10 @@ test('#482 C7: PreCompact names the hand-off file only when it exists', t => {
   writeFileSync(handoff(ctx), 'goal\n');
   const r = run(ctx, PC);
   assert.equal(r.code, 0);
-  // PACT-14 C3: the summary no longer sends the session to read the whole file; it says the first 8 KB come back.
-  assert.equal(r.out, `When you summarise, name the hand-off file ${shownPath(handoff(ctx))}; its first 8 KB come back into context after compaction, so say to read past them only where they point.\n`);
-  assert.doesNotMatch(r.out, /read it before going on/);
+  // PACT-14 C3: the summary says the first 8 KB come back, not to read the whole file.
+  assert.equal(r.out, `When you summarise, name the hand-off file ${shownPath(handoff(ctx))}; its first 8 KB come back into context after compaction, so say to read beyond them only where they point to more.\n`);
+  // PACT-14 C4: PreCompact writes no archive.
+  assert.equal(existsSync(archive(ctx)), false);
 });
 
 // PACT-14 C2
@@ -129,6 +130,7 @@ test('PACT-14 C2: at a nudge, a hand-off over 8 KB adds its size in KB, rounded 
       assert.equal(context(r).additionalContext, nudgeText(ctx, kb), `${bytes} bytes, ${e.hook_event_name}`);
     }
     if (bytes !== null) assert.equal(readFileSync(handoff(ctx), 'utf8').length, bytes, 'the hook leaves the file as it was');
+    assert.equal(existsSync(archive(ctx)), false, 'a nudge writes no archive (C4)');
   }
 });
 
