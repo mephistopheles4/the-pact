@@ -75,6 +75,8 @@ export function world(t, { platform = 'win32', env = {}, pin = true, key = true,
     helperReadBack: null,
     // The fake Secret Service behind /usr/bin/secret-tool: 'up', 'down' (no session bus) or 'missing' (no program).
     keyring: 'up',
+    // The fake Keychain behind /usr/bin/security: 'up', or 'locked' (every call fails, and -i stores nothing yet exits 0).
+    keychain: 'up',
   };
   const knownTokens = new Set();
   const fsSpy = {
@@ -170,6 +172,33 @@ export function world(t, { platform = 'win32', env = {}, pin = true, key = true,
     }
     return { status: 1, stdout: '', stderr: 'secret-tool: usage\n' };
   };
+  // The fake Keychain's items, service (the target) to the base64 text stored, all under account the-pact.
+  // It answers as /usr/bin/security does: -i reads commands on stdin and exits 0 whatever they did,
+  // find-generic-password -w prints the password and a newline, and 44 is "not found".
+  const keychainItems = new Map();
+  const NOT_FOUND = { status: 44, stdout: '', stderr: 'security: SecKeychainSearchCopyNext: The specified item could not be found in the keychain.\n' };
+  const flag = (words, f) => (words.includes(f) ? words[words.indexOf(f) + 1] : undefined);
+  const security = (args, input) => {
+    if (args[0] === '-i') {
+      if (state.keychain === 'up') {
+        for (const line of String(input ?? '').split('\n')) {
+          const words = line.trim().split(/\s+/);
+          if (words[0] === 'add-generic-password' && flag(words, '-a') === 'the-pact') keychainItems.set(flag(words, '-s'), flag(words, '-w'));
+        }
+      }
+      return { status: 0, stdout: '', stderr: '' };
+    }
+    if (state.keychain === 'locked') return { status: 36, stdout: '', stderr: 'security: User interaction is not allowed.\n' };
+    const target = flag(args, '-s');
+    if (args[0] === 'find-generic-password') return keychainItems.has(target) && flag(args, '-a') === 'the-pact' ? { status: 0, stdout: `${keychainItems.get(target)}\n`, stderr: '' } : NOT_FOUND;
+    if (args[0] === 'delete-generic-password') return keychainItems.delete(target) ? { status: 0, stdout: '', stderr: '' } : NOT_FOUND;
+    if (args[0] === 'dump-keychain') {
+      const records = [...keychainItems.keys()].map(t => `keychain: "/Users/example/Library/Keychains/login.keychain-db"\nversion: 512\nclass: "genp"\nattributes:\n    0x00000007 <blob>="${t}"\n    "acct"<blob>="the-pact"\n    "svce"<blob>="${t}"\n`);
+      records.push('keychain: "/Users/example/Library/Keychains/login.keychain-db"\nversion: 512\nclass: "genp"\nattributes:\n    "acct"<blob>="someone-else"\n    "svce"<blob>="the-pact/gh-app/claude/token/not/ours/git"\n');
+      return { status: 0, stdout: records.join(''), stderr: '' };
+    }
+    return { status: 1, stdout: '', stderr: 'security: usage\n' };
+  };
   const spawn = (file, args, opts = {}) => {
     cwdOk(opts);
     spy.spawns.push({ file, args: [...args], env: opts.env, input: opts.input, cwd: opts.cwd });
@@ -182,6 +211,7 @@ export function world(t, { platform = 'win32', env = {}, pin = true, key = true,
     if (file === 'gh') return state.gh(args, opts);
     if (file === 'git') return state.git(args, opts);
     if (file === '/usr/bin/secret-tool') return secretTool(args, opts.input);
+    if (file === '/usr/bin/security') return security(args, opts.input);
     return { status: 1, stdout: '', stderr: '' };
   };
   const credStore = {
@@ -210,7 +240,7 @@ export function world(t, { platform = 'win32', env = {}, pin = true, key = true,
     err: s => spy.err.push(s),
     ...(realStore ? {} : { credStore }),
   });
-  const w = { io, state, spy, store, keyring, home, tmp, pair, publicKey, knownTokens, text };
+  const w = { io, state, spy, store, keyring, keychainItems, home, tmp, pair, publicKey, knownTokens, text };
   if (key) store.set('the-pact/gh-app/claude/key', Buffer.from(derOf(pair.privateKey)));
   if (pin) writePin(w);
   return w;

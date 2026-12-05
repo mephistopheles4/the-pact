@@ -267,6 +267,83 @@ test('on Linux with no Secret Service, setup refuses store/none before any reque
   }
 });
 
+// ---------------------------------------------------------------- C1: the Keychain (macOS)
+
+const SECURITY = '/usr/bin/security';
+const securityCalls = w => w.spy.spawns.filter(s => s.file === SECURITY);
+
+// PACT-37 C1: the key goes to the Keychain as one command line on security -i's standard input.
+test('on macOS, setup stores the key in the Keychain through security -i, and a mint reads it', async t => {
+  const w = fresh(t, { platform: 'darwin', realStore: true });
+  assert.equal(await main(setupArgs(w), w.io), 0, printed(w).err);
+  const b64 = derOf(keys().a.privateKey).toString('base64');
+  assert.equal(w.keychainItems.get(KEY), b64);
+  const add = securityCalls(w).find(s => s.args[0] === '-i');
+  assert.deepEqual(add.args, ['-i'], 'the command and the key go on standard input');
+  assert.equal(add.input, `add-generic-password -U -a the-pact -s ${KEY} -w ${b64}\n`);
+  for (const s of securityCalls(w)) assert.ok(!s.args.join(' ').includes(b64.slice(0, 40)), 'no argument holds the key');
+  w.io.credStore = makeCredStore(w.io);
+  assert.equal(w.io.credStore.kind, 'keychain');
+  const token = await mintToken({ provider: 'claude', repo: REPO, set: 'git' }, w.io);
+  assert.ok(w.knownTokens.has(token));
+});
+
+// PACT-37 C1: security -i exits 0 whatever its command did, so only the read-back tells.
+test('a Keychain write that does not read back refuses store, and a locked keychain refuses every call', t => {
+  const w = world(t, { platform: 'darwin', realStore: true, key: false });
+  w.state.keychain = 'locked';
+  const store = makeCredStore(w.io);
+  assert.throws(() => store.write(KEY, Buffer.from('secret')), isStore);
+  assert.equal(w.keychainItems.size, 0);
+  for (const call of [() => store.read(KEY), () => store.delete(KEY), () => store.list('the-pact/')]) assert.throws(call, isStore);
+});
+
+// PACT-37 C1: 44 is "nothing stored"; anything else that is not the shape refuses store.
+test('security answers: 44 is nothing stored, and any other failure refuses store', t => {
+  const w = world(t, { platform: 'darwin', realStore: true, key: false });
+  const answer = r => {
+    w.io.spawn = () => r;
+    return makeCredStore(w.io);
+  };
+  assert.equal(answer({ status: 44, stdout: '', stderr: 'not found\n' }).read(KEY), null);
+  assert.deepEqual(answer({ status: 0, stdout: 'c2VjcmV0\n', stderr: '' }).read(KEY), Buffer.from('secret'));
+  for (const r of [{ status: 0, stdout: 'not base64!\n', stderr: '' }, { status: 0, stdout: '', stderr: '' }, { status: 51, stdout: '', stderr: 'x' }, { error: new Error('spawn ENOENT'), status: null, stdout: '', stderr: '' }]) {
+    assert.throws(() => answer(r).read(KEY), isStore, JSON.stringify(r));
+  }
+  answer({ status: 44, stdout: '', stderr: '' }).delete(KEY);
+  assert.throws(() => answer({ status: 36, stdout: '', stderr: '' }).delete(KEY), isStore);
+  assert.throws(() => answer({ status: 1, stdout: '', stderr: '' }).list('the-pact/'), isStore);
+});
+
+// PACT-37 C1: every word on the -i line is checked before it is sent, so security's own word splitting can't be steered.
+test('a Keychain call with a word outside the set never runs, and the throwaway keychain is the last argument', t => {
+  const w = world(t, { platform: 'darwin', realStore: true, key: false });
+  w.io.keychain = '/tmp/a keychain with spaces.keychain-db';
+  assert.throws(() => makeCredStore(w.io).write(KEY, Buffer.from('secret')), isStore);
+  assert.equal(securityCalls(w).length, 0);
+  w.io.keychain = '/tmp/pact-test.keychain-db';
+  const store = makeCredStore(w.io);
+  store.write(KEY, Buffer.from('secret'));
+  store.read(KEY);
+  store.list('the-pact/');
+  store.delete(KEY);
+  const [add, ...rest] = securityCalls(w);
+  assert.match(add.input, / \/tmp\/pact-test\.keychain-db\n$/);
+  for (const s of rest) assert.equal(s.args.at(-1), '/tmp/pact-test.keychain-db', s.args[0]);
+});
+
+// PACT-37 C1: list reads the services of this account's items from dump-keychain, which decrypts nothing.
+test('the Keychain list reads the service of each item whose account is the-pact', t => {
+  const w = world(t, { platform: 'darwin', realStore: true, key: false });
+  const store = makeCredStore(w.io);
+  const tok = 'the-pact/gh-app/claude/token/example-owner/sandbox/git';
+  store.write(KEY, Buffer.from('a'));
+  store.write(tok, Buffer.from('b'));
+  store.write('the-pact/gh-app/codex/key', Buffer.from('c'));
+  assert.deepEqual(store.list('the-pact/gh-app/claude/').sort(), [KEY, tok].sort());
+  assert.deepEqual(securityCalls(w).find(s => s.args[0] === 'dump-keychain').args, ['dump-keychain']);
+});
+
 // ---------------------------------------------------------------- C6: status names the store
 
 // PACT-37 C6: status says which store it read the key from.

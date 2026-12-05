@@ -287,10 +287,59 @@ const checkTarget = t => {
 };
 const B64_RE = /^[A-Za-z0-9+/]*={0,2}$/;
 
-// The Keychain and the Secret Service backends come in later slices.
+/**
+ * The macOS Keychain, through /usr/bin/security: generic passwords under
+ * account the-pact, service <target>, the bytes as base64 text. A write goes
+ * as one command line on `security -i`'s standard input, so the key is never
+ * in an argument; -i exits 0 whatever its command did, so the write reads the
+ * item back. `io.keychain` names a throwaway keychain for the tests; a run
+ * from the command line never sets it, and no environment variable does, so
+ * the user's default keychain is used. A locked keychain fails every call.
+ */
+const SECURITY = '/usr/bin/security';
+const WORD_RE = /^[A-Za-z0-9+/=._-]+$/;
 function keychain(io) {
-  const no = () => refuse('store');
-  return { kind: 'keychain', read: no, write: no, delete: no, list: no };
+  const run = makeRun(io);
+  const kc = typeof io.keychain === 'string' ? [io.keychain] : [];
+  const security = (args, input = '') => run(SECURITY, [...args, ...kc], { input });
+  const read = t => {
+    checkTarget(t);
+    const r = security(['find-generic-password', '-a', 'the-pact', '-s', t, '-w']);
+    if (r.status === 44) return null;
+    const text = r.stdout.trim();
+    if (!r.ok || !/^[A-Za-z0-9+/]+={0,2}$/.test(text)) return refuse('store');
+    return Buffer.from(text, 'base64');
+  };
+  return {
+    kind: 'keychain',
+    read,
+    write(t, bytes) {
+      checkTarget(t);
+      const data = Buffer.from(bytes);
+      // security -i splits its line into words itself: each word is checked, so none can carry a quote, a space or a newline.
+      const words = ['add-generic-password', '-U', '-a', 'the-pact', '-s', t, '-w', data.toString('base64'), ...kc];
+      if (!words.every(w => WORD_RE.test(w))) refuse('store');
+      run(SECURITY, ['-i'], { input: `${words.join(' ')}\n` });
+      if (!read(t)?.equals(data)) refuse('store');
+    },
+    delete(t) {
+      checkTarget(t);
+      const r = security(['delete-generic-password', '-a', 'the-pact', '-s', t]);
+      if (!r.ok && r.status !== 44) refuse('store');
+    },
+    list(prefix) {
+      // Without -d, dump-keychain decrypts nothing: it prints each item's attributes only.
+      const r = security(['dump-keychain']);
+      if (!r.ok) return refuse('store');
+      const found = [];
+      for (const record of r.stdout.split(/^keychain: /m)) {
+        if (!/^\s*"acct"<blob>="the-pact"$/m.test(record)) continue;
+        const svce = /^\s*"svce"<blob>="([^"]*)"$/m.exec(record)?.[1];
+        if (svce !== undefined && TARGET_RE.test(svce) && svce.startsWith(prefix)) found.push(svce);
+      }
+      return [...new Set(found)];
+    },
+  };
 }
 
 /**
