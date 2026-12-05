@@ -16,10 +16,10 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { changedParts, changedPlaybooks, checkBuilder, isKit } from './build.mjs';
+import { DEFAULT_PRESET_REL, changedParts, changedPlaybooks, checkBuilder, isKit } from './build.mjs';
 import { sensitiveSetting } from './parts.mjs';
 
-export const DEFAULT_PRESET_REL = 'builder/presets/level-3-full.json';
+export { DEFAULT_PRESET_REL };
 export const DEFAULT_DIR_REL = 'builder/default-config';
 
 /** The default's files from the preset under `root`: [{ path, text }], config.json first, paths relative to the default folder. */

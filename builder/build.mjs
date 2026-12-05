@@ -26,6 +26,10 @@
 // The builder file:
 //   { "schema": 1, "title": <text, optional>,
 //     "yours": { "skills" | "commands" | "agents": [ { "name", "description" } ] },
+//     "base": "default": with it, a part the file leaves out comes from the
+//       default configuration's preset, not the pact text; optional (PACT-169).
+//       The page always writes it, and saves only the parts that differ from
+//       the default, here and in config.json,
 //     "moves", "tiers", "sensitive", "workflowGraph", "lenses", "qualities", "costLimits": the
 //       parts Scriptorium builds, each optional, in the shapes builder/parts.mjs
 //       describes (#262),
@@ -529,7 +533,9 @@ export function pactData(root) {
   const identitySwitch = switchFrom(renderSrc, 'agent-identity');
   const offerSwitch = switchFrom(renderSrc, 'setup-offer');
   const retiredSettings = retiredSettingsFrom(renderSrc);
-  return { always, editable, setting, session, compact, identitySwitch, offerSwitch, retiredSettings, workflows, parts: { marks: [...PART_MARKS], text: partText, defaults: DEFAULT_PARTS }, agents: agentInfo, agentChoices, pactText: pactText(root, src, renderSrc), harness: harnessData(root, src, renderSrc) };
+  const data = { always, editable, setting, session, compact, identitySwitch, offerSwitch, retiredSettings, workflows, parts: { marks: [...PART_MARKS], text: partText, defaults: DEFAULT_PARTS }, agents: agentInfo, agentChoices, pactText: pactText(root, src, renderSrc), harness: harnessData(root, src, renderSrc) };
+  // PACT-169: the page saves against the pact's default configuration, and a builder file with base fills its parts from it.
+  return { ...data, defaultConfig: defaultConfigData(root, data) };
 }
 
 // ------------------------------------------------------------ the builder file
@@ -546,6 +552,30 @@ const YOURS_MAX = 2000;
 const AGENT_FILES_MAX = 32;
 const AGENT_FILE_MAX = 65536;
 const PART_KEYS = Object.freeze(['moves', 'tiers', 'sensitive', 'workflowGraph', 'playbooks', 'lenses', 'qualities', 'costLimits']);
+// The preset the pact's default configuration is written from (#183 T4a); builder/default-config.mjs takes it from here.
+export const DEFAULT_PRESET_REL = 'builder/presets/level-3-full.json';
+
+/**
+ * The pact's default configuration as the page compares with it (PACT-169): the
+ * text of each block it edits a part with, by mark, without the block's last
+ * line break; its sensitive key or null; each workflow's text by id; and the
+ * parts its preset gives, as a builder file with base fills them in. `pact`
+ * is the pact data without this half.
+ */
+function defaultConfigData(root, pact) {
+  const dir = join(root, DEFAULT_CONFIG_DIR);
+  const config = JSON.parse(readFileSync(join(dir, 'config.json'), 'utf8'));
+  const blocks = {};
+  for (const e of config.edits ?? []) {
+    if (e.op !== 'replace') fail(`${DEFAULT_CONFIG_DIR}/config.json edits ${e.mark} with ${e.op}; the page compares only replace edits`);
+    blocks[e.mark] = readFileSync(join(dir, 'blocks', e.file), 'utf8').replace(/\n$/, '');
+  }
+  const workflows = {};
+  for (const w of config.workflows ?? []) workflows[w.id] = readFileSync(join(dir, 'blocks', w.file), 'utf8');
+  const r = loadBuilder(join(root, DEFAULT_PRESET_REL), pact);
+  if (!r.builder) fail(`the default configuration's preset is refused: ${r.refusals.join('; ')}`);
+  return { blocks, sensitive: config.sensitive ?? null, workflows, parts: r.builder.ownParts };
+}
 
 /** Whether `v` holds a __proto__ key as its own, at any depth. */
 function holdsProtoKey(v) {
@@ -603,7 +633,11 @@ export function loadBuilder(file, pact) {
   if (holdsEscapedChar(doc)) return { builder: null, refusals: ['the builder file holds an escaped invisible, direction-changing or control character in a key or string'], findings };
   const givenParts = PART_KEYS.filter(k => Object.hasOwn(doc, k));
   if (Object.hasOwn(doc, 'presets') || Object.hasOwn(doc, 'workflows')) refuse('presets and workflows left the builder (#262): bind a skill to a stage as a skill node in workflowGraph instead');
-  else if (!keysOnly(doc, ['schema', 'title', 'yours', ...PART_KEYS, 'models', 'agentFiles', 'skills', 'settings'])) refuse(`a top-level key that is not schema, title, yours, ${PART_KEYS.join(', ')}, models, agentFiles, skills or settings; the pact's own text is never part of a builder file`);
+  else if (!keysOnly(doc, ['schema', 'title', 'yours', 'base', ...PART_KEYS, 'models', 'agentFiles', 'skills', 'settings'])) refuse(`a top-level key that is not schema, title, yours, base, ${PART_KEYS.join(', ')}, models, agentFiles, skills or settings; the pact's own text is never part of a builder file`);
+  // PACT-169: with base, a part the file leaves out is the pact's default configuration's, not the pact text's.
+  if (Object.hasOwn(doc, 'base') && doc.base !== 'default') refuse('base must be "default"');
+  const base = doc.base === 'default';
+  if (base && !pact.defaultConfig) refuse("base names the pact's default configuration, which this kit has not read");
   if (doc.schema !== 1) refuse('schema must be 1');
   if (Object.hasOwn(doc, 'title') && (typeof doc.title !== 'string' || !LINE_RE.test(doc.title) || doc.title.length > 80)) refuse('title must be one line of at most 80 characters');
 
@@ -631,12 +665,14 @@ export function loadBuilder(file, pact) {
       }
   }
 
-  // The four parts (#262): a key the file leaves out keeps the pact's default.
+  // The four parts (#262): a key the file leaves out keeps the pact's default, or with base the default configuration's (PACT-169).
   let parts = null;
   let droppedRetired = false;
-  if (PART_KEYS.some(k => Object.hasOwn(doc, k))) {
-    const hasPlaybooks = Object.hasOwn(doc, 'playbooks');
-    parts = copyParts(DEFAULT_PARTS);
+  const fromBase = base && pact.defaultConfig;
+  if (PART_KEYS.some(k => Object.hasOwn(doc, k)) || fromBase) {
+    // The default's playbooks stand unless the file gives a workflow of its own.
+    const hasPlaybooks = Object.hasOwn(doc, 'playbooks') || (fromBase && !Object.hasOwn(doc, 'workflowGraph'));
+    parts = copyParts(fromBase ? pact.defaultConfig.parts : DEFAULT_PARTS);
     for (const k of PART_KEYS) if (Object.hasOwn(doc, k)) parts[k] = doc[k];
     upgradeParts(parts, { hasPlaybooks });
     // A retired agent's name goes, with a finding and a note on the page (#302).

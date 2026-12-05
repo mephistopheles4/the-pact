@@ -12,7 +12,8 @@ and renders the page. The shapes are in the headers of the kit's
 `NODE_OPTIONS` cleared (in PowerShell, `$env:NODE_OPTIONS = $null; node ...`).
 
 1. **Start** from my builder file if it exists, keeping what it holds; else
-   from `{ "schema": 1 }`.
+   from `{ "schema": 1 }`. Either way, give it `"base": "default"` if it has
+   none, so each part it leaves out follows the pact's default configuration.
 2. **List my material** in the `yours` lists, for each harness
    `~/.pact/install.json` lists under `harnesses`: my skills (that harness's
    skills folder, and my plugins' `skills/`), commands (its commands folder, but

@@ -149,7 +149,7 @@ test('a deny anywhere beats an ask, and with a switch off its commands pass', ()
   assert.equal(guard.judge(ONE['worktree-remove'], core.guardRules([])), null);
 });
 
-// PACT-116 C5, widened by spec 0025 S10.5
+// PACT-116 C5, widened by spec 0026 S10.5
 test('every guard rule hangs on the cleaner, signet or agent identity, and none stops, kills or respawns a session or the daemon', () => {
   assert.deepEqual([...new Set(core.GUARD_RULES.map(r => r.switch))], ['cleaner', 'signet', 'agent-identity']);
   for (const command of ['claude stop 1a2b', 'claude kill 1a2b', 'claude daemon stop now', 'claude respawn 1a2b']) assert.equal(guard.judge(command, core.GUARD_RULES), null, command);
@@ -158,7 +158,7 @@ test('every guard rule hangs on the cleaner, signet or agent identity, and none 
 /** Whether Claude Code's permission rule, `Bash(...)` or `PowerShell(...)`, holds the command: `*` stands for any text. */
 const permits = (rule, command) => new RegExp(`^${/^(?:Bash|PowerShell)\((.*)\)$/s.exec(rule)[1].split('*').map(p => p.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`, 's').test(command);
 
-// Spec 0025 S10.5: the bad case for signet's rule family.
+// Spec 0026 S10.5: the bad case for signet's rule family.
 test('bad case: with signet on, a direct pass-cli call is denied by Claude Code\'s rules and by rules.json; off, no signet rule renders; a reason holding setup, and this repo\'s own key store, pass', t => {
   const view = 'pass-cli item view --vault-name V --item-title T';
   const reason = 'node ~/.pact/tools/signet.mjs run --reason "PACT-9: setup db" -- x';

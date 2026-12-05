@@ -420,7 +420,7 @@ async function main() {
   };
   let identity = { set: new Map(), drop: [], record: record ? record.identityEnv : {}, conflicts: [] };
   let identityBlock = [];
-  // Spec 0025 S8.3: every switch's deny rules, each recorded under its own key.
+  // Spec 0026 S8.3: every switch's deny rules, each recorded under its own key.
   const recordedDeny = Object.fromEntries(Object.values(core.DENY_KEYS).map(k => [k, record ? record[k] : []]));
   let deny = { add: [], drop: [], record: recordedDeny };
   // #523: the cleaner's ask rules, with the cleaner's switch.
@@ -442,7 +442,7 @@ async function main() {
     if (identityOn) notes.push("WARN: settings.json is left untouched, so the agent-identity switch's two env keys are not set; git in a session stays your own until they are.");
     // #523: the cleaner on, its ask rules are not added to a file left untouched; say which.
     if (mergeTools.includes('cleaner')) notes.push(`WARN: settings.json is left untouched, so the cleaner's two ask rules on remove --override are not added: ${core.CLEANER_ASK.map(core.formatPlain).join(', ')}`);
-    // Spec 0025 S8.3: signet's and agent-identity's deny rules are Claude Code's only stop where no guard hook runs; say they are missing.
+    // Spec 0026 S8.3: signet's and agent-identity's deny rules are Claude Code's only stop where no guard hook runs; say they are missing.
     const unadded = [...(mergeTools.includes('signet') ? ['signet'] : []), ...(identityOn ? ['agent-identity'] : [])];
     if (unadded.length) notes.push(`WARN: settings.json is left untouched, so the deny rules of ${unadded.join(' and ')} are not added; Claude Code doesn't stop what they name until they are.`);
   } else {
@@ -637,7 +637,7 @@ async function main() {
     const kept = recorded.filter(old => !now.some(t => targetsText(t) === targetsText(old)) && ([...files].some(([rel, f]) => f.harness === old.id && core.inTargets(rel, old.id, [old]) && !core.inTargets(rel, old.id, now)) || [...linksNow.values()].some(l => l.harness === old.id && !now.some(t => t.id === old.id))));
     const sorted = new Map([...files].sort(([a], [b]) => (a < b ? -1 : 1)));
     // The window stays recorded when the settings file is left untouched.
-    io.writeReplacing(recordFile, core.recordText({ commit, release: opts.release, digest: parsed.digest, harnesses: [...now, ...kept], userHash: parsed.config.kind === 'user' ? parsed.config.sha256 : null, blockHashes: parsed.config.kind === 'user' ? parsed.blockHashes : new Map(), files: sorted, links: [...linksNow.values()].sort((a, b) => (a.path < b.path ? -1 : 1)), entries: [...entriesNow, ...[...hookEntries.values()].flat()], gateNow }));
+    io.writeReplacing(recordFile, core.recordText({ commit, release: opts.release, digest: parsed.digest, harnesses: [...now, ...kept], userHash: parsed.config.kind === 'user' ? parsed.config.sha256 : null, blockHashes: parsed.config.kind === 'user' ? parsed.blockHashes : new Map(), baseHash: parsed.base, defaultBlockHashes: parsed.base ? parsed.defaultBlockHashes : new Map(), files: sorted, links: [...linksNow.values()].sort((a, b) => (a.path < b.path ? -1 : 1)), entries: [...entriesNow, ...[...hookEntries.values()].flat()], gateNow }));
   };
   const writeHooks = f => {
     io.writeReplacing(f.file, core.settingsText(f.merged));

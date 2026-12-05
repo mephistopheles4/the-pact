@@ -1,6 +1,6 @@
 # `signet`, secrets by reference
 
-`signet` is an opt-in pact tool. It lets a session use a password or API key you keep in Proton Pass without seeing it. It runs Proton Pass's CLI, `pass-cli`, as an agent identity of its own for each provider (`claude`, `codex`, `antigravity`), and puts the secrets a command names into that one command's environment. The design is [spec 0025](spec/0025-signet.md).
+`signet` is an opt-in pact tool. It lets a session use a password or API key you keep in Proton Pass without seeing it. It runs Proton Pass's CLI, `pass-cli`, as an agent identity of its own for each provider (`claude`, `codex`, `antigravity`), and puts the secrets a command names into that one command's environment. The design is [spec 0026](spec/0026-signet.md).
 
 **What leaves the machine.** signet fetches secrets from Proton Pass, and each use's reason, and which items it used, go there with it. `pass-cli`'s own telemetry is not documented. Each provider has an identity in your Proton Pass account. What a session sees goes to its model provider (Anthropic, OpenAI or Google) with the rest of the session: the `pass://` references it names, the vault and item names `list` prints, and any value that gets past masking. So turning it on is never an easy ask: you turn it on yourself.
 

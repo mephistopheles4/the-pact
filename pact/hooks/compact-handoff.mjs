@@ -87,7 +87,7 @@ function main() {
     writeFileSync(turn, `${word}\n`);
   };
   const nudge = name => {
-    say(name, `Your context is nearing the auto-compact window. The hand-off file at ${shown} is how this session's place survives compaction, and it is due an update now. An up-to-date hand-off file holds the goal and any free hand, or its end, with where it came from, by its kind, the state, the open questions and the next step. It never holds secrets, tokens or personal details.`);
+    say(name, `Your context is nearing the auto-compact window. The hand-off file at ${shown} is how this session's place survives compaction, and it is due an update now. An up-to-date hand-off file holds the goal, or its end, with where it came from, by its kind, and each narrowing of it with where that came from. It also holds the state, the open questions and the next step. It never holds secrets, tokens or personal details.`);
     setTurn('nudged');
   };
 

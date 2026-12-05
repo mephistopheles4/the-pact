@@ -1,4 +1,4 @@
-// The pact's shared key store (spec 0025 S1), lifted from gh-app.mjs as
+// The pact's shared key store (spec 0026 S1), lifted from gh-app.mjs as
 // spec 0024 left it: one interface { kind, read, write, delete, list } over the
 // platform's secret store (Windows Credential Manager, the macOS Keychain, a
 // Secret Service on Linux and WSL) or, on Linux with setup --store file, a
@@ -167,7 +167,7 @@ export function makeBackend(io, namespace) {
 }
 
 /**
- * The store a tool keeps its secrets in (spec 0025 S1.3): its namespace's
+ * The store a tool keeps its secrets in (spec 0026 S1.3): its namespace's
  * backend, or with `file` the key folder whatever is there, behind a check
  * that refuses `store` for any target or list prefix outside
  * `the-pact/<namespace>/` before a backend runs.
@@ -265,7 +265,7 @@ const SECRET_TOOL = '/usr/bin/secret-tool';
 function secretService(io, namespace) {
   const run = makeRun(io);
   // Each namespace's items carry their own pact-store value, so a list decrypts no other tool's secrets;
-  // gh-app's stays the-pact, as before the lift (spec 0025 S1.4).
+  // gh-app's stays the-pact, as before the lift (spec 0026 S1.4).
   const STORE = namespace === 'gh-app' ? 'the-pact' : `the-pact-${namespace}`;
   const tool = (args, input = '') => run(SECRET_TOOL, args, { input, keep: true });
   const quiet = r => r.status === 1 && r.stdout === '' && r.stderr.trim() === '';

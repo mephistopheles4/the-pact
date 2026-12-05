@@ -499,7 +499,7 @@ test('agent-identity unset or false: no helper, no env key, no record key, no id
   }
 });
 
-// PACT-167 C3 (spec 0025 S10.2 T2): signet alone brings the key store with it, and its WARN line; turned off, both go.
+// PACT-167 C3 (spec 0026 S10.2 T2): signet alone brings the key store with it, and its WARN line; turned off, both go.
 test('signet alone: signet and the key store install byte for byte with its WARN line, gh-app does not, and turning signet off removes both', t => {
   const repo = sharedRepo();
   const h = identityHome(t, undefined, { pin: null, gitconfig: null, tools: ['signet'] });
@@ -514,7 +514,7 @@ test('signet alone: signet and the key store install byte for byte with its WARN
   assert.ok(!existsSync(join(h, ...KEYSTORE_LIVE)), 'no tool needs the key store, so it goes');
 });
 
-// PACT-168 (spec 0025 S9.2, S10.2 T3)
+// PACT-168 (spec 0026 S9.2, S10.2 T3)
 test('agent-identity on with signet off: the dry run prints one INFO line on how to turn signet on; signet on, or the switch off, prints none', t => {
   const repo = sharedRepo();
   const INFO = "  INFO: signet, the agent's password-manager tool, is off: add `signet` to tools to turn it on (docs/signet.md)";
@@ -532,7 +532,7 @@ const denyEntries = h => entriesOf(h).filter(e => e.key === 'permissions.deny');
 /** The deny rules the record holds under `recordKey`, null for the cleaner's, which carry none. */
 const denyUnder = (h, recordKey) => denyEntries(h).filter(e => (e.recordKey ?? null) === recordKey).map(e => e.value);
 
-// PACT-168 (spec 0025 S8.3, S10.2 T3)
+// PACT-168 (spec 0026 S8.3, S10.2 T3)
 test('signet as the only switch: the apply writes its guard rules into rules.json, wires the hook into Codex, and adds its deny rules to Claude Code under signetDeny', t => {
   const repo = sharedRepo();
   const h = homeWith(t, ['signet']);
@@ -551,7 +551,7 @@ test('signet as the only switch: the apply writes its guard rules into rules.jso
   assert.equal(denyEntries(h).length, SWITCH_DENY.signet.length, 'every deny rule is recorded under signetDeny');
 });
 
-// PACT-168 (spec 0025 S8.3, S10.2 T3)
+// PACT-168 (spec 0026 S8.3, S10.2 T3)
 test('signet over an install whose record holds the cleaner\'s rules under cleanerDeny: no rule twice, none unrecorded, and turning signet off removes only its own', t => {
   const repo = sharedRepo();
   const h = homeWith(t, ['cleaner']);
@@ -627,7 +627,7 @@ test('agent-identity on with a settings.json that is not strict JSON: the dry ru
   const dry = install(repo, h);
   passed(dry);
   assert.match(dry.stdout, /^WARN: settings\.json is left untouched, so the agent-identity switch's two env keys are not set/m, dry.out);
-  // Spec 0025 S8.3: its key store deny rule is missing too, and the dry run says so.
+  // Spec 0026 S8.3: its key store deny rule is missing too, and the dry run says so.
   assert.match(dry.stdout, /^WARN: settings\.json is left untouched, so the deny rules of agent-identity are not added;/m, dry.out);
   refused(install(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(dry)] }), /settings\.json is not a strict JSON object/);
   assert.equal(readFileSync(join(h, '.claude', 'settings.json'), 'utf8'), bad, 'settings.json is untouched');

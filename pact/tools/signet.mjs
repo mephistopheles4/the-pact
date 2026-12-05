@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// signet (spec 0025): runs Proton Pass's CLI, pass-cli, as one provider's
+// signet (spec 0026): runs Proton Pass's CLI, pass-cli, as one provider's
 // agent identity, so a session uses a secret by reference and never sees its
 // value. Each provider's access token is kept in the pact's key store
 // (keystore.mjs, namespace signet), and goes into exactly one process: the

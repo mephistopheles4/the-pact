@@ -49,7 +49,8 @@
 //     "skills": [ { "repo": <owner/name>, "commit": <40 hex>, "paths": [ <folder>, ... ] } ],
 //     "sensitive": { "items": [ <label>, ... ], "tier": <tier name>, "plan": <model, effort>,
 //                    "build": <model, effort>, "stage": <stage name, optional> },
-//     "harnesses": { "install": [ <harness id>, ... ], "own": [ <harness description>, ... ] } }
+//     "harnesses": { "install": [ <harness id>, ... ], "own": [ <harness description>, ... ] },
+//     "base": "default" }
 // The harnesses key (spec 0007 S5) changes nothing in the rules file: the
 // renderer holds its outer shape, and the install checks each description.
 // `DEFAULT_COMMANDS` install unless named in `commandsOff`, while `commands`
@@ -90,14 +91,27 @@
 // renderer reads the pact's default configuration instead: DEFAULT_CONFIG_REL
 // and its blocks under DEFAULT_BLOCKS_REL in that folder, under the same read
 // rules, rooted at that folder. It prints CONFIG default in place of CONFIG
-// user, and its digest and notice name the default. A user file always wins
-// whole: the default is never read beside it. Without the fourth argument, as
-// on a project install, no user file means no configuration.
+// user, and its digest and notice name the default. A user file wins whole,
+// and the default is never read beside it, unless the file holds
+// "base": "default" (PACT-169): then the default is read beside it, under the
+// same rules, and holding only schema, sensitive, edits and workflows. Each
+// section the user file leaves alone comes from the default: an edit by its
+// mark (the user's edits for a mark, and their sensitive key for the
+// sensitive part, replace all the default's for it, whatever the op), the
+// sensitive key, and a workflow by its id; each block is read from its own
+// file's folder. base with no default folder to read is refused. Without the
+// fourth argument, as on a project install, no user file means no
+// configuration. With a user file and the fourth argument, a user replace
+// block that is byte for byte the default's for that mark is named on a
+// SAME-AS-DEFAULT line; that read is quiet, and fails no render.
 //
 // The digest is the first 12 hex characters of the sha256 of one line per
 // file read: "user <sha256 of the user file>\n" (or "default <sha256>\n"
 // for the default), then for each edit with a block, in edit order,
-// "block <block path> <sha256 of the block file>\n".
+// "block <block path> <sha256 of the block file>\n", then
+// "workflow <id> <file> <sha256 of its block>\n" for each workflow. With a
+// base, the default's lines follow the user's: "default <sha256>\n", then its
+// block and workflow lines for the sections it gave.
 //
 // With no configuration, the output is the source with its open-mark lines
 // removed and every other byte unchanged. A line that is not an open-mark line
@@ -121,7 +135,11 @@
 //                                          RETIRED-NAME block <mark> <agent>   (after the EDIT lines: one per
 //                                          edited part whose block names a retired agent, #302; the project
 //                                          mode prints RETIRED-NAME qualities <agent>)
-//                                          SENSITIVE set   (after those, when the file holds a sensitive key)
+//                                          SAME-AS-DEFAULT <mark>   (one per user replace block that is the default's)
+//                                          SENSITIVE set   (after those, when the file holds a sensitive key;
+//                                          SENSITIVE set default when the base gave it)
+//                                          BASE default <sha256 of the default file>   (with a base)
+//                                          An EDIT or WORKFLOW line ends in " default" when the base gave it.
 //   COMMANDS none, empty, or the configuration's commands list, comma-joined, in PACT_COMMANDS order
 //   COMMANDS_OFF none, empty, or the configuration's commandsOff list, comma-joined, in PACT_COMMANDS order
 //   TOOLS none, or the tools the configuration turns on, comma-joined, in PACT_TOOLS order
@@ -228,7 +246,10 @@ const BLOCK_MAX = 16 * 1024;
 const BLOCK_PATH_MAX = 200;
 const BLOCK_DEPTH_MAX = 8;
 const SCHEMA = 1;
-const TOP_KEYS = Object.freeze(['schema', 'settings', 'edits', 'agents', 'commands', 'commandsOff', 'tools', 'decision-model', 'skills', 'workflows', 'sensitive', 'harnesses']);
+const TOP_KEYS = Object.freeze(['schema', 'settings', 'edits', 'agents', 'commands', 'commandsOff', 'tools', 'decision-model', 'skills', 'workflows', 'sensitive', 'harnesses', 'base']);
+// The one base a configuration may name (PACT-169), and the keys a default file may hold to be one: the sections the merge knows.
+const BASE_VALUE = 'default';
+const BASE_KEYS = Object.freeze(['schema', 'sensitive', 'edits', 'workflows']);
 // The decision models `decision-model` may name: the one the coverage tool asks. A project may not set the key.
 const DECISION_MODELS = Object.freeze(['clef-flash', 'clef-full', 'jev']);
 const HARNESS_ID_RE = /^[a-z][a-z0-9-]{0,31}$/;
@@ -570,10 +591,10 @@ const valueText = v => (v === false ? 'off' : v === true ? 'on' : v);
 
 // The notice. It starts with an empty line, so it reads as its own paragraph.
 const NOTICE_MARK = 'config-notice';
-const NOTICE_TEMPLATE = (digest, values, edits, agents = [], pactDefault = false, sensitive = false) => [
+const NOTICE_TEMPLATE = (digest, values, edits, agents = [], pactDefault = false, sensitive = false, base = false) => [
   '',
-  `**Configuration in effect.** This file was rendered with ${pactDefault ? "the pact's default configuration" : 'the configuration'} \`${digest}\`.`,
-  `Values set: ${values.length ? values.map(([k, v]) => `${k} ${valueText(v)}`).join(', ') : 'none'}. Parts edited: ${edits.length ? edits.map(e => `${e.mark} (${e.op})`).join(', ') : 'none'}.`,
+  `**Configuration in effect.** This file was rendered with ${pactDefault ? "the pact's default configuration" : 'the configuration'} \`${digest}\`${base ? ", with the pact's default as its base" : ''}.`,
+  `Values set: ${values.length ? values.map(([k, v]) => `${k} ${valueText(v)}`).join(', ') : 'none'}. Parts edited: ${edits.length ? edits.map(e => `${e.mark} (${e.source === 'default' ? 'default' : e.op})`).join(', ') : 'none'}.`,
   ...(sensitive ? ['Sensitive work: the list and the route are set.'] : []),
   ...(agents.length ? [`Agents set: ${agents.map(a => `${a.name} (${noticeModel(a.model)}, ${a.effort} effort)`).join(', ')}.`] : []),
 ];
@@ -869,7 +890,7 @@ function checkConfig(buf, report, shown = CONFIG_SHOWN) {
   let ok = true;
   const keys = Object.keys(doc);
   if (keys.some(k => !TOP_KEYS.includes(k))) {
-    fail('config-key', 'a key that is not schema, settings, edits, agents, commands, commandsOff, tools, decision-model, skills, workflows, sensitive or harnesses');
+    fail('config-key', 'a key that is not schema, settings, edits, agents, commands, commandsOff, tools, decision-model, skills, workflows, sensitive, harnesses or base');
     ok = false;
   }
   if (!Object.hasOwn(doc, 'schema') || !wholeIn(doc.schema, SCHEMA, SCHEMA)) {
@@ -933,6 +954,11 @@ function checkConfig(buf, report, shown = CONFIG_SHOWN) {
       ok = false;
     }
   }
+  const base = Object.hasOwn(doc, 'base');
+  if (base && doc.base !== BASE_VALUE) {
+    fail('config-base', `base must be "${BASE_VALUE}"`);
+    ok = false;
+  }
   if (Object.hasOwn(doc, 'harnesses') && !harnessesOk(doc.harnesses)) {
     fail('config-harnesses', 'harnesses must be an object of install, a list of harness ids each once, and own, a list of harness descriptions');
     ok = false;
@@ -963,7 +989,7 @@ function checkConfig(buf, report, shown = CONFIG_SHOWN) {
   }
   // #603 (S7): the agent-identity switch, and only it, adds gh-app to the tools the render turns on.
   if (tools !== null && values.some(([k, v]) => k === 'agent-identity' && v === true)) tools = PACT_TOOLS.filter(c => c === 'gh-app' || tools.includes(c));
-  return ok ? { values, retired, edits, agents, commands, commandsOff, tools, decisionModel, skills, workflows, sensitive } : null;
+  return ok ? { values, retired, edits, agents, commands, commandsOff, tools, decisionModel, skills, workflows, sensitive, base, keys } : null;
 }
 
 /** The sensitive key (PACT-155), checked against the same limits as the builder's page: the key's value, or null after recording every refusal. */
@@ -1406,7 +1432,7 @@ const toLines = texts => texts.map(s => Buffer.from(s, 'utf8'));
  * lines strictly between an open part's two mark lines; or null after
  * recording a refusal.
  */
-function swapsFor(lines, pairs, values, edits, digest, report, agents = [], tools = [], pactDefault = false, sensitive = null, offer = false) {
+function swapsFor(lines, pairs, values, edits, digest, report, agents = [], tools = [], pactDefault = false, sensitive = null, offer = false, base = false) {
   const fail = (name, reason) => {
     report.fail('render', 'pact/rules.md', null, `${name}: ${reason}`);
     return null;
@@ -1461,7 +1487,7 @@ function swapsFor(lines, pairs, values, edits, digest, report, agents = [], tool
   const n = pairs.get(NOTICE_MARK);
   if (!n) return fail(NOTICE_MARK, 'the slot is not in the source');
   if (n.end !== n.begin + 1) return fail(NOTICE_MARK, 'the slot is not empty in the source');
-  swaps.push({ ...n, with: toLines(NOTICE_TEMPLATE(digest, values, edits, agents, pactDefault, sensitive !== null)) });
+  swaps.push({ ...n, with: toLines(NOTICE_TEMPLATE(digest, values, edits, agents, pactDefault, sensitive !== null, base)) });
   return swaps;
 }
 
@@ -1678,6 +1704,63 @@ function runProject(out, home, projectFolder, report) {
   );
 }
 
+// Where the default's blocks are read (#183 T4a), rooted at the default folder.
+const DEFAULT_BLOCKS_WHERE = Object.freeze({ rel: DEFAULT_BLOCKS_REL, shown: DEFAULT_BLOCKS_SHOWN, names: ['the default blocks folder'] });
+
+/** The pact's default configuration file in `defaultDir`, read and checked: { buf, checked }, or null after recording a refusal. */
+function readDefaultConfig(defaultDir, report) {
+  const r = readUnder(defaultDir, DEFAULT_CONFIG_REL, DEFAULT_CONFIG_NAMES, { cap: CONFIG_MAX, shownFile: DEFAULT_CONFIG_SHOWN, rule: 'default-config', size: { rule: 'config-size', reason: 'larger than 64 KiB' }, rootLabel: "the pact's default configuration folder" }, report);
+  if (r === null) return null;
+  if (r === MISSING) {
+    report.fail('default-config', DEFAULT_CONFIG_SHOWN, null, "the pact's default configuration is missing");
+    return null;
+  }
+  const checked = checkConfig(r.buf, report, DEFAULT_CONFIG_SHOWN);
+  return checked === null ? null : { buf: r.buf, checked };
+}
+
+/**
+ * The sections a configuration with base takes from the default (PACT-169):
+ * { hash, edits, workflows, sensitive }, each edit and workflow marked as the
+ * default's and its block read from the default folder; or null after
+ * recording a refusal. The person's edits for a mark, and their sensitive key
+ * for the sensitive part, replace all the default's for it, whatever the op;
+ * the person's workflow wins for its id.
+ */
+function readBase(defaultDir, user, report) {
+  const d = readDefaultConfig(defaultDir, report);
+  if (d === null) return null;
+  if (d.checked.keys.some(k => !BASE_KEYS.includes(k))) {
+    report.fail('default-config', DEFAULT_CONFIG_SHOWN, null, 'a key that is not schema, sensitive, edits or workflows, so the default cannot be a base');
+    return null;
+  }
+  const marks = new Set(user.edits.map(e => e.mark));
+  if (user.sensitive !== null) marks.add('sensitive');
+  const edits = readBlocks(defaultDir, d.checked.edits.filter(e => !marks.has(e.mark)), report, DEFAULT_BLOCKS_WHERE);
+  if (edits === null) return null;
+  const ids = new Set(user.workflows.map(w => w.id));
+  const workflows = readWorkflowBlocks(defaultDir, d.checked.workflows.filter(w => !ids.has(w.id)), report, DEFAULT_BLOCKS_WHERE);
+  if (workflows === null) return null;
+  const sensitive = marks.has('sensitive') ? null : d.checked.sensitive;
+  return { hash: sha256(d.buf), edits: edits.map(e => ({ ...e, source: 'default' })), workflows: workflows.map(w => ({ ...w, source: 'default' })), sensitive };
+}
+
+/**
+ * The marks whose person's replace block is byte for byte the default's own
+ * for that mark (PACT-169): the copies a Scriptorium save would tie to the
+ * default. Read quietly: a default that can't be read names none, and never
+ * fails a render that doesn't take it as its base.
+ */
+function sameAsDefault(defaultDir, edits) {
+  const quiet = new Report();
+  const d = readDefaultConfig(defaultDir, quiet);
+  if (d === null) return [];
+  const blocks = readBlocks(defaultDir, d.checked.edits.filter(e => e.op === 'replace'), quiet, DEFAULT_BLOCKS_WHERE);
+  if (blocks === null) return [];
+  const theirs = new Map(blocks.map(e => [e.mark, e.hash]));
+  return edits.filter(e => e.source !== 'default' && e.op === 'replace' && theirs.get(e.mark) === e.hash).map(e => e.mark);
+}
+
 function run(argv, report) {
   const usage = 'usage: node render.mjs <source rules file> <output folder> <home folder> [<default configuration folder>], or node render.mjs project <output folder> <home folder> <project folder>';
   if (argv.some(a => a === '' || a.startsWith('-'))) {
@@ -1725,7 +1808,7 @@ function run(argv, report) {
     config = r;
     kind = 'default';
     shown = DEFAULT_CONFIG_SHOWN;
-    blocksWhere = { rel: DEFAULT_BLOCKS_REL, shown: DEFAULT_BLOCKS_SHOWN, names: ['the default blocks folder'] };
+    blocksWhere = DEFAULT_BLOCKS_WHERE;
     blocksRoot = defaultDir;
   }
   const head = [];
@@ -1742,24 +1825,40 @@ function run(argv, report) {
     const checked = checkConfig(config.buf, report, shown);
     if (checked === null) return;
     const { values, retired } = checked;
-    const edits = readBlocks(blocksRoot, checked.edits, report, blocksWhere);
-    if (edits === null) return;
-    wfEntries = readWorkflowBlocks(blocksRoot, checked.workflows, report, blocksWhere);
-    if (wfEntries === null) return;
+    // A base (PACT-169) needs the default beside the person's file: a home install's render reads it.
+    let base = null;
+    if (kind === 'user' && checked.base) {
+      if (defaultDir === null) {
+        report.fail('config-base', CONFIG_SHOWN, null, "base names the pact's default configuration, and this render was given no default folder to read: take base out of config.json, or run the install, which passes it");
+        return;
+      }
+      base = readBase(defaultDir, checked, report);
+      if (base === null) return;
+    }
+    const own = readBlocks(blocksRoot, checked.edits, report, blocksWhere);
+    if (own === null) return;
+    const ownWorkflows = readWorkflowBlocks(blocksRoot, checked.workflows, report, blocksWhere);
+    if (ownWorkflows === null) return;
+    // The person's sections first, then the default's for the rest; the digest and the lines keep this order.
+    const edits = base ? [...own, ...base.edits] : own;
+    wfEntries = base ? [...ownWorkflows, ...base.workflows] : ownWorkflows;
+    const sensitive = checked.sensitive ?? base?.sensitive ?? null;
+    const same = kind === 'user' && defaultDir !== null ? sameAsDefault(defaultDir, edits) : [];
     // An agent file is read only when a setting names its agent.
     agents = checked.agents.map(a => renderAgent(source, a, report));
     if (agents.some(a => a === null)) return;
     const hash = sha256(config.buf);
-    const digest = sha256(
-      `${kind} ${hash}\n${edits.filter(e => e.path).map(e => `block ${e.path} ${e.hash}\n`).join('')}${wfEntries.map(w => `workflow ${w.id} ${w.file} ${w.blockHash}\n`).join('')}`,
-    ).slice(0, 12);
-    swaps = swapsFor(lines, pairs, values, edits, digest, report, agents, checked.tools, kind === 'default', checked.sensitive, offerOn(values, checked.commandsOff));
+    const part = (es, ws) => `${es.filter(e => e.path).map(e => `block ${e.path} ${e.hash}\n`).join('')}${ws.map(w => `workflow ${w.id} ${w.file} ${w.blockHash}\n`).join('')}`;
+    const digest = sha256(`${kind} ${hash}\n${part(own, ownWorkflows)}${base ? `default ${base.hash}\n${part(base.edits, base.workflows)}` : ''}`).slice(0, 12);
+    swaps = swapsFor(lines, pairs, values, edits, digest, report, agents, checked.tools, kind === 'default', sensitive, offerOn(values, checked.commandsOff), base !== null);
     if (swaps === null) return;
-    const editLines = edits.map(e => (e.path ? `EDIT ${e.mark} ${e.op} ${e.hash} ${e.path}` : `EDIT ${e.mark} ${e.op}`));
+    const from = e => (e.source === 'default' ? ' default' : '');
+    const editLines = edits.map(e => (e.path ? `EDIT ${e.mark} ${e.op} ${e.hash} ${e.path}${from(e)}` : `EDIT ${e.mark} ${e.op}${from(e)}`));
     // A block is prose, so a retired agent's name in one is a warning, never a refusal; the line holds constants only (#302).
     const retiredLines = edits.flatMap(e => (e.retired ?? []).map(a => `RETIRED-NAME block ${e.mark} ${a}`));
-    head.push(`CONFIG user ${hash}`, `DIGEST ${digest}`, ...values.map(([k, v]) => `VALUE ${k} ${valueText(v)}`), ...editLines, ...retiredLines);
-    if (checked.sensitive) head.push('SENSITIVE set');
+    head.push(`CONFIG user ${hash}`, `DIGEST ${digest}`, ...values.map(([k, v]) => `VALUE ${k} ${valueText(v)}`), ...editLines, ...retiredLines, ...same.map(m => `SAME-AS-DEFAULT ${m}`));
+    if (sensitive) head.push(checked.sensitive ? 'SENSITIVE set' : 'SENSITIVE set default');
+    if (base) head.push(`BASE default ${base.hash}`);
     // A retired setting's line follows the VALUE lines (#564). It is put in after the push, which the gate tests plant faults by anchoring on.
     head.splice(2 + values.length, 0, ...retiredSettingLines(retired));
     // The pact's default names itself on its CONFIG line, the first in head (#183 T4a). The push keeps the
@@ -1778,7 +1877,7 @@ function run(argv, report) {
   head.push(`TOOLS ${tools.length ? tools.join(',') : 'none'}`);
   if (decisionModel !== null) head.push(`DECISION-MODEL ${decisionModel}`);
   // One WORKFLOW line per custom workflow playbook (PACT-142), strictly before SKILL lines.
-  head.push(...wfEntries.map(w => `WORKFLOW ${w.id} ${w.file} ${w.blockHash} ${w.renderedHash}`));
+  head.push(...wfEntries.map(w => `WORKFLOW ${w.id} ${w.file} ${w.blockHash} ${w.renderedHash}${w.source === 'default' ? ' default' : ''}`));
   // One SKILL line per skill path, in list order, after the TOOLS line (#183 T4a). Each field passed its pattern.
   head.push(...skills.map(k => `SKILL ${k.repo} ${k.commit} ${k.path}`));
 

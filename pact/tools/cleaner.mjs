@@ -49,7 +49,12 @@
 //
 // Output is fixed words, names relative to .claude/worktrees/ or the
 // worktree, branch names, short hashes, stash refs and counts, every name
-// escaped. git's own output is never printed. The last line is a RESULT line:
+// escaped. git's own output is never printed, but for one line when git refuses
+// a removal (PACT-170): its last fatal line, paths made relative, any URL
+// credential dropped, cut to 300 characters, escaped and quoted. Package links
+// (inside node_modules, leading inside the worktree, read without a stat or a
+// real-path call) don't keep a worktree in the default mode; remove unlinks
+// each before git runs. The last line is a RESULT line:
 //   0  RESULT: shown <n> <tags>              or  removed <r> left 0 changed 0
 //   1  RESULT: removed <r> left <l> changed <c>
 //   2  RESULT: refused <count>     a usage fault; nothing run, with a NEXT: line
@@ -68,7 +73,7 @@
 
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { lstatSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync } from 'node:fs';
+import { lstatSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, unlinkSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, delimiter, dirname, isAbsolute, join, parse, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -238,8 +243,44 @@ export function makeGit({ git, env, cwd, hooks, recoverable = false, spawn = spa
   const pins = ['-c', 'status.showUntrackedFiles=normal', '-c', 'core.checkStat=default', '-c', 'core.trustctime=true'];
   return (dir, args) => {
     const r = spawn(git, ['--no-optional-locks', '-c', 'core.fsmonitor=false', '-c', 'log.showSignature=false', '-c', `core.hooksPath=${hooks}`, ...pins, '-C', dir, ...args], { cwd, env: clean, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, windowsHide: true });
-    return { ok: !r.error && r.status === 0, stdout: typeof r.stdout === 'string' ? r.stdout : '' };
+    return { ok: !r.error && r.status === 0, stdout: typeof r.stdout === 'string' ? r.stdout : '', stderr: typeof r.stderr === 'string' ? r.stderr : '' };
   };
+}
+
+const SAID_MAX = 300;
+
+/**
+ * The one line of git's own words a refused removal prints (PACT-170 S6): the
+ * last stderr line that starts `fatal:` (git's own die comes last), else the
+ * last that starts `error:`, else the first with text; each known absolute
+ * path and the home folder made relative, a URL's `user:password@` dropped,
+ * cut to 300 characters, then escaped and quoted as a file name is.
+ * @param {string | undefined} stderr
+ * @param {[string, string][]} paths
+ * @param {string} [platform]
+ */
+export function gitSaid(stderr, paths, platform = process.platform) {
+  const lines = (stderr ?? '').split(/\r?\n/);
+  // git's own `die` comes last, after any line a child status, a filter or a fetch wrote.
+  /** @param {RegExp} re */
+  const last = re => lines.findLast(l => re.test(l));
+  let line = last(/^fatal:/) ?? last(/^error:/) ?? lines.find(l => l.trim() !== '');
+  if (line === undefined) return '  git said nothing';
+  const flags = FOLDS(platform) ? 'gi' : 'g';
+  // The worktree's and the main worktree's paths first, then the home folder as a backstop.
+  for (const [abs, rel] of [...paths, [homedir(), '~']]) {
+    if (!abs) continue;
+    for (const form of new Set([abs, abs.replace(/\\/g, '/'), abs.replace(/\//g, '\\')])) {
+      line = line.replace(new RegExp(form.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), flags), rel);
+    }
+  }
+  // A credential written into a remote URL never prints.
+  line = line.replace(/([A-Za-z][A-Za-z0-9+.-]*:\/\/)[^/\s@]*@/g, '$1');
+  if (line.length > SAID_MAX) line = `${line.slice(0, SAID_MAX)}...`;
+  // Beyond what every name gets, every character outside ASCII, so no lookalike quote, mark or selector in outside
+  // text can seem to close the line's quotes (spec round 2 P5, Test round F2).
+  const shown = esc(line, true).replace(/[^\x00-\x7F]/gu, /** @param {string} ch */ ch => `\\u{${ch.codePointAt(0)?.toString(16)}}`);
+  return `  git said: "${shown}"`;
 }
 
 /** A read that must succeed: its stdout, or the run is unavailable. */
@@ -342,7 +383,7 @@ function walk(p, platform, io) {
       continue;
     }
     if (remote(join(cur, part), platform)) return REMOTE;
-    const unwalked = { real: cur, rest: [part, ...todo] };
+    const unwalked = { real: cur, rest: [part, ...todo], hops };
     let list;
     try {
       list = io.readdir(cur, { withFileTypes: true });
@@ -375,7 +416,7 @@ function walk(p, platform, io) {
       return unwalked; // a file, a device or an unknown type is never gone into
     }
   }
-  return { real: cur, rest: [] };
+  return { real: cur, rest: [], hops };
 }
 
 /**
@@ -519,6 +560,99 @@ const UNSEEN = 'a submodule folder holds files git does not see';
 const READ_FAILED = 'a read failed, so it is kept';
 const LINK_KEEP = 'holds a link: remove the link itself first, never with a recursive delete, then the folder by hand';
 const GIT_KEEP = 'holds a .git entry below its root, which git does not see';
+const SUBMODULE_KEEP = 'holds a submodule, which git will not remove without --force';
+
+/**
+ * The submodules git's removal refuses for (PACT-170), as git's own test
+ * before a removal reads them: each gitlink in the worktree's index whose path
+ * holds a `.git` entry (a populated submodule), or [] when only the admin
+ * folder's `modules` folder is there; null
+ * when git would find none. A git read that fails, or an index path that could
+ * climb out of the worktree, throws.
+ * @param {(dir: string, args: string[]) => { ok: boolean, stdout: string }} git
+ * @param {string} path
+ * @param {string | null} admin
+ * @returns {string[] | null}
+ */
+function submodulesOf(git, path, admin) {
+  const stage = read(git, path, ['ls-files', '--stage', '-z']).split('\0').filter(e => e.startsWith('160000 ')).map(e => e.slice(e.indexOf('\t') + 1));
+  if (stage.some(climbs)) throw new Error('an index path climbs');
+  // Populated as git reads it: a `.git` entry at the gitlink's path. A folder holding files and no `.git` is not
+  // one, and git refuses it, if at all, for its untracked files (checked against git in the gate, PACT-170 B9).
+  const held = stage.filter(p => present(join(path, p, '.git'))).sort();
+  if (held.length) return held;
+  return admin !== null && present(join(admin, 'modules')) ? [] : null;
+}
+
+/**
+ * The links of `links` that are package links (PACT-170 S2), sorted, when
+ * every one is; else null. A package link sits below a `node_modules` part,
+ * was listed as a link (not in `reparse`), and the cleaner's own walk, which
+ * lists folders and reads links and never stats or resolves a part no listing
+ * showed (#442), read it and reached a place inside `root` and not `root`
+ * itself, with no `.` or `..` left unwalked. No real-path call runs on what
+ * the walk reached. `root` is the root `walkTree` accepted. The listings are
+ * cached for one call.
+ * @param {string} root
+ * @param {string[]} links
+ * @param {string[]} reparse
+ * @param {string} platform
+ * @param {{ readdir: Function, readlink: Function }} io
+ * @returns {string[] | null}
+ */
+export function packageLinks(root, links, reparse, platform, io) {
+  /** @type {Map<string, any>} */
+  const seen = new Map();
+  // The walk on one link can follow another before that link's own text check, so the walk's io refuses any folder
+  // that is neither inside the worktree nor above it, and any link outside it: the walk then answers REMOTE, and
+  // nothing outside is listed or read (Test round, adversarial F1).
+  /** @param {string} p */
+  const outside = p => Object.assign(new Error(`outside the worktree: ${p}`), { code: 'EOUTSIDE' });
+  const cached = {
+    /** @param {string} dir @param {any} opts */
+    readdir: (dir, opts) => {
+      if (!within(dir, root, platform) && !within(root, dir, platform)) throw outside(dir);
+      if (!seen.has(dir)) {
+        try {
+          seen.set(dir, { list: io.readdir(dir, opts) });
+        } catch (e) {
+          seen.set(dir, { error: e });
+        }
+      }
+      const hit = seen.get(dir);
+      if (hit.error) throw hit.error;
+      return hit.list;
+    },
+    /** @param {string} p */
+    readlink: p => {
+      if (!within(p, root, platform)) throw outside(p);
+      return io.readlink(p);
+    },
+  };
+  const odd = new Set(reparse);
+  for (const link of links) {
+    const parts = link.split('/');
+    // A link named .git is a pointer git reads files behind, so where it leads is not enough (spec round 2, P1).
+    if (odd.has(link) || !parts.slice(0, -1).includes('node_modules') || parts.some(p => p.toLowerCase() === '.git')) return null;
+    const at = join(root, ...parts);
+    let w;
+    try {
+      // The target read as text first: one that is not a plain local path, or that its own text places outside the
+      // worktree (Windows resolves `..` in a target by text; another drive), is refused before any folder is listed.
+      const target = cached.readlink(at);
+      if (typeof target !== 'string' || !plainTarget(target, platform) || remote(target, platform)) return null;
+      const byText = resolve(dirname(at), local(target));
+      if (!within(byText, root, platform) || fold(byText, platform) === fold(root, platform)) return null;
+      w = walk(at, platform, cached);
+    } catch {
+      return null;
+    }
+    if (typeof w === 'string' || !(w.hops >= 1) || w.rest.some(/** @param {string} p */ p => p === '.' || p === '..')) return null;
+    const reached = join(w.real, ...w.rest);
+    if (!within(reached, root, platform) || fold(reached, platform) === fold(root, platform)) return null;
+  }
+  return [...links].sort();
+}
 
 /**
  * What git's removal would walk into or past without the cleaner seeing it
@@ -533,6 +667,8 @@ const GIT_KEEP = 'holds a .git entry below its root, which git does not see';
 export function walkTree(root, readdir = readdirSync, real = realpathSync.native, platform = process.platform) {
   const links = [];
   const gits = [];
+  // The links found only by the real-path test, never by the listing (PACT-170 S2).
+  const reparse = [];
   const stack = [''];
   const realRoot = real(root);
   // A root swapped for a link after the caller's link check would be read through, so it is a failed read.
@@ -545,12 +681,14 @@ export function walkTree(root, readdir = readdirSync, real = realpathSync.native
       else if (e.name.toLowerCase() === '.git') {
         if (rel) gits.push(at);
       } else if (e.isDirectory()) {
-        if (fold(real(join(root, at)), platform) !== fold(join(realRoot, at), platform)) links.push(at);
-        else stack.push(at);
+        if (fold(real(join(root, at)), platform) !== fold(join(realRoot, at), platform)) {
+          links.push(at);
+          reparse.push(at);
+        } else stack.push(at);
       }
     }
   }
-  return { links: links.sort(), gits: gits.sort() };
+  return { links: links.sort(), gits: gits.sort(), reparse: reparse.sort() };
 }
 
 /**
@@ -750,7 +888,7 @@ function overrideTagOf(item, bare = false) {
  * worktree directly under <main>/.claude/worktrees/, narrowed by --worktree.
  * `lstat` stands in for the lstat of the override read's file tuples.
  */
-export function readAll(git, { repo, worktrees, home, cwd, platform, recoverable = false, claude = null, readdir = readdirSync, lstat = lstatSync }) {
+export function readAll(git, { repo, worktrees, home, cwd, platform, recoverable = false, claude = null, readdir = readdirSync, readlink = readlinkSync, lstat = lstatSync }) {
   const records = parseWorktrees(read(git, repo, ['worktree', 'list', '--porcelain', '-z']));
   if (!records.length) throw new Unavailable('a read failed');
   const main = realpathSync.native(records[0].worktree);
@@ -773,6 +911,7 @@ export function readAll(git, { repo, worktrees, home, cwd, platform, recoverable
     const name = basename(path);
     if (worktrees.length && !worktrees.includes(name)) continue;
     const branch = typeof rec.branch === 'string' && rec.branch.startsWith('refs/heads/') ? rec.branch.slice('refs/heads/'.length) : null;
+    /** @type {{ name: string, path: string, branch: string | null, tip: string, keep: string | null, note?: string | string[], keepLists?: any[], facts?: any, risk?: any, tag?: string | null, overrideTag?: string | null }} */
     const item = { name, path, branch, tip: rec.HEAD ?? '', keep: null };
     items.push(item);
     try {
@@ -832,7 +971,8 @@ export function readAll(git, { repo, worktrees, home, cwd, platform, recoverable
       // The walk runs no git and enters no link (it lists, and resolves the real path of each folder a listing
       // showed as plain), so it comes before any git call in the worktree (#442): git's status, its config and
       // its index reads follow a junction on Windows, and a session can plant one aimed at a share.
-      let walked = { links: [], gits: [] };
+      /** @type {{ links: string[], gits: string[], reparse: string[] }} */
+      let walked = { links: [], gits: [], reparse: [] };
       if (present(path)) {
         try {
           walked = walkTree(path, readdir, undefined, platform);
@@ -842,9 +982,14 @@ export function readAll(git, { repo, worktrees, home, cwd, platform, recoverable
           continue;
         }
       }
+      // Without the flag, links that are all package links (PACT-170 S2) read on: each was walked, by listings and
+      // link reads alone, to a place inside the worktree, so nothing git follows in it leaves it. remove deletes them.
+      /** @type {string[] | null} */
+      let pkgLinks = null;
+      if (walked.links.length && !recoverable) pkgLinks = packageLinks(path, walked.links, walked.reparse, platform, { readdir, readlink });
       // The main worktree's config keep reads nothing in this folder, so it still comes first. A link keeps the
       // worktree with no git call in it, so the changed and untracked files git would name are not listed.
-      if (walked.links.length && !(recoverable && mainHeld)) {
+      if (walked.links.length && !pkgLinks && !(recoverable && mainHeld)) {
         item.keep = LINK_KEEP;
         item.keepLists = [['links', walked.links, true], ['.git entries', walked.gits]];
         continue;
@@ -885,6 +1030,30 @@ export function readAll(git, { repo, worktrees, home, cwd, platform, recoverable
           continue;
         }
       }
+      // git's own test before a removal (PACT-170 S5): a `modules` folder in the admin folder, or a gitlink whose path
+      // holds a .git entry, and git refuses without --force, so a tag would only meet a refusal. No override takes
+      // it either (#523). The keep names the hand removal, an unlock first when git lists a lock.
+      if (!gone) {
+        let subs;
+        try {
+          subs = submodulesOf(git, path, admin);
+        } catch {
+          item.keep = READ_FAILED;
+          item.keepLists = [];
+          continue;
+        }
+        if (subs) {
+          const dir = `.claude/worktrees/${esc(name)}`;
+          item.keep = SUBMODULE_KEEP;
+          item.note = [
+            'to remove it by hand, first run git status in it and in each submodule: --force deletes their changed and untracked files. Then, from the repository root:',
+            ...('locked' in rec ? [`  git worktree unlock ${dir}`] : []),
+            `  git worktree remove --force ${dir}`,
+          ];
+          item.keepLists = [['submodules', subs]];
+          continue;
+        }
+      }
       let status = '';
       if (!gone) {
         const r = git(path, ['status', '--porcelain=v1', '-z', '--ignored', '--no-renames']);
@@ -918,6 +1087,8 @@ export function readAll(git, { repo, worktrees, home, cwd, platform, recoverable
         gone,
         branchKept: unpushed ? COMMITS : branch !== null && defaults.includes(branch) ? 'the default branch' : null,
         ...lists,
+        // The package links join the facts only when there are any, so every other tag is as it was (PACT-170 C5).
+        ...(pkgLinks ? { packageLinks: pkgLinks } : {}),
         // The sessions join the facts, so a session that changes reads as changed.
         ...(stops ? { stops } : {}),
         stashes: stashes.filter(([, s]) => subjects.some(p => s?.startsWith(p))).map(([ref]) => ref),
@@ -978,7 +1149,7 @@ function undoLine(f, { files, stays }) {
 export function blockLines(item) {
   const out = [`worktree ${folderName(item.name)}`];
   // The links list is never cut: each link is a step the owner must take by hand first.
-  if (item.keep) return [...out, `  kept: ${item.keep}`, ...(item.note ? [`  ${item.note}`] : []), ...(item.keepLists ?? []).flatMap(([title, names, all]) => listLines(title, names, quoted, all ? Infinity : LISTED))];
+  if (item.keep) return [...out, `  kept: ${item.keep}`, ...[item.note ?? []].flat().map(n => `  ${n}`),...(item.keepLists ?? []).flatMap(([title, names, all]) => listLines(title, names, quoted, all ? Infinity : LISTED))];
   const f = item.facts;
   const over = item.overrideTag ?? null;
   // With an override tag, the lists are the override read's: every file, no folder collapsed, none cut.
@@ -1001,6 +1172,8 @@ export function blockLines(item) {
     out.push(...listLines('untracked files, git will refuse', f.untracked));
   }
   out.push(...listLines('ignored, deleted with the folder, with everything inside', f.ignored));
+  // The count, not the list: a pnpm install makes thousands (PACT-170 S3).
+  if (f.packageLinks) out.push(`  package links: ${f.packageLinks.length} inside node_modules; remove deletes each link itself, never what it points to`);
   // Stash refs are git's own stash@{n}, never a name someone chose.
   out.push(...listLines('stash entries made on it, kept: the cleaner never touches stashes', f.stashes, esc));
   // The commits are named by their own warning.
@@ -1131,15 +1304,33 @@ function removeCore(git, item, main, platform, lines, counts, { again: reread, f
     // After a stop the sessions are gone from a fresh read, so its tag is compared with the one the facts give without them.
     if (!fresh || fresh.overrideTag !== (f.stops ? overrideTagOf(item, true) : item.overrideTag)) return left('left, it changed since the read');
   }
+  // Package links go first, each by one unlink of the link itself, never recursive and never its target (PACT-170 S4);
+  // unlink refuses a real folder. The first failure leaves this worktree alone, before any lock is lifted.
+  for (const link of f.packageLinks ?? []) {
+    try {
+      stopper.unlink(join(item.path, ...link.split('/')));
+    } catch (e) {
+      const code = typeof e?.code === 'string' && /^[A-Z0-9_]+$/.test(e.code) ? e.code : 'unknown';
+      const shown = platform === 'win32' ? link.replace(/\//g, '\\') : link;
+      return left(`left, a package link did not come off (${code}): ${quoted(link)}`, [`  remove that link itself, never with a recursive delete: from the worktree, rmdir ${quoted(shown)} in Command Prompt, rm ${quoted(shown)} elsewhere; then run show again`]);
+    }
+  }
+  const linksGone = f.packageLinks ? ['  its package links were deleted; a package install puts them back'] : [];
+  // git's own words on a refusal, one line, its paths made relative (PACT-170 S6).
+  const said = /** @param {{ stderr?: string }} r */ r => [gitSaid(r.stderr, [[item.path, `.claude/worktrees/${f.folder}`], [main, '<repo>']], platform)];
   const listed = again ? item.risk.changed.length + item.risk.untracked.length : 0;
   // A stopped session's own lock comes off just before the removal; git's other refusals still stand. An override lifts any lock.
   const lifted = f.lock !== null && (Boolean(again) || isSessionLock(f.lock, f.folder));
-  if (lifted && !git(main, ['worktree', 'unlock', item.path]).ok) return left('left, git refused: it is locked');
+  if (lifted) {
+    const u = git(main, ['worktree', 'unlock', item.path]);
+    if (!u.ok) return left('left, git refused: it is locked', [...said(u), ...linksGone]);
+  }
   // --force at most once, only with listed files, so git's own lock check and, without files, its check for changed files still hold.
-  const ok = git(main, ['worktree', 'remove', ...(listed ? ['--force'] : []), item.path]).ok;
+  const rm = git(main, ['worktree', 'remove', ...(listed ? ['--force'] : []), item.path]);
+  const ok = rm.ok;
   // A refusal leaves the lock as it was found.
   const relock = !ok && lifted ? (git(main, ['worktree', 'lock', ...(f.lock === '' ? [] : ['--reason', f.lock]), item.path]).ok ? [] : ['  the lock was not put back']) : [];
-  const note = listed ? ['  some listed files may already be gone'] : [];
+  const note = [...(ok ? [] : [...said(rm), ...linksGone]), ...(listed ? ['  some listed files may already be gone'] : [])];
   if (present(item.path)) {
     const link = isLink(item.path, platform) ? ['  it is a link: remove the link, not what it points to'] : holdsLink(item.path) ? ['  it holds a link: remove the link itself first, never with a recursive delete'] : [];
     return left(ok ? 'left' : refusedFor(f), [...note, ...relock, '  the folder stays: remove it by hand', ...link]);
@@ -1231,7 +1422,7 @@ function cleanRun(opts, io) {
     const [major, minor] = recoverable ? RECOVERABLE_FLOOR : GIT_FLOOR;
     if (!v || Number(v[1]) * 1000 + Number(v[2]) < major * 1000 + minor) return unavailable(`git is missing or older than ${major}.${minor}`);
     const platform = io.platform ?? process.platform;
-    const readWith = { repo, home: io.home, cwd: io.cwd, platform, recoverable, claude: findClaude(io.env, io.platform), readdir: io.readdir, lstat: io.lstat };
+    const readWith = { repo, home: io.home, cwd: io.cwd, platform, recoverable, claude: findClaude(io.env, io.platform), readdir: io.readdir, readlink: io.readlink, lstat: io.lstat };
     const items = readAll(run, { ...readWith, worktrees: opts.worktrees });
     if (opts.command === 'show') {
       const tags = items.filter(i => i.tag).map(i => i.tag);
@@ -1243,7 +1434,7 @@ function cleanRun(opts, io) {
     removing = true;
     // The last read of one folder, as the run's own read made it and reusing nothing from it (#523).
     const again = name => readAll(run, { ...readWith, worktrees: [name] }).find(i => i.name === name);
-    const stopper = { claude: readWith.claude, spawn: io.spawn ?? spawnSync, cwd, env: io.env, cwds: () => sessionCwds(io.home, platform).map(r => r.cwd), alive: io.alive ?? isAlive, sleep: io.sleep ?? sleepMs, now: io.now ?? Date.now };
+    const stopper = { claude: readWith.claude, spawn: io.spawn ?? spawnSync, cwd, env: io.env, cwds: () => sessionCwds(io.home, platform).map(r => r.cwd), alive: io.alive ?? isAlive, sleep: io.sleep ?? sleepMs, now: io.now ?? Date.now, unlink: io.unlink ?? unlinkSync };
     const r = removeAll(run, items, opts, platform, again, stopper);
     return { code: r.left || r.changed ? 1 : 0, lines: [...r.lines, `RESULT: removed ${r.removed} left ${r.left} changed ${r.changed}`] };
   } catch (e) {

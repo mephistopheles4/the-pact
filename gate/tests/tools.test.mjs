@@ -222,7 +222,7 @@ test('clef on: the TOOLS line names it, in PACT_TOOLS order, and the rules file 
   assert.deepEqual(renderWith(t, null).lines.filter(l => l.startsWith('TOOLS')), ['TOOLS none'], 'off by default');
 });
 
-// #PACT-122 #PACT-119 C9, spec 0025 S8.1: clef and coverage are the tools with no rules part; gh-app fills its part when agent-identity is on, signet when it is listed.
+// #PACT-122 #PACT-119 C9, spec 0026 S8.1: clef and coverage are the tools with no rules part; gh-app fills its part when agent-identity is on, signet when it is listed.
 // The Scriptorium page shows each part as the render writes it, line for line (PACT-168 Test round 1).
 test('the tools that name nothing in the rules file are exactly clef and coverage, and every other pact tool has a part that fills when it is on, shown whole on the Scriptorium page', t => {
   assert.deepEqual([...TOOLS_WITHOUT_PART], ['clef', 'coverage']);
