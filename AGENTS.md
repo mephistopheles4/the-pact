@@ -118,7 +118,9 @@ this repo; [`docs/reference.md`](docs/reference.md) says what is here.
      list match found later is said at the next hand-off and never dropped
      until I answer. The route and that offer are checkpoints. Where
      checkpoints wait, a standing goal answers them, and a free hand takes the
-     route and the offer at Test on a list match.
+     route and the offer at Test on a list match. Labels under "Sensitive work"
+     in a project's instructions are added to the list there; a project never
+     takes one away.
 - **A rule added to or changed in the rules file carries its reason** in
   [`docs/rule-reasons.md`](docs/rule-reasons.md): the gap no other guardrail
   covers (Claude Code, the threat model, the poster, the cleaner, the gate,
