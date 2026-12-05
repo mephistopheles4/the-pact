@@ -38,7 +38,7 @@ Grant agents no vault other Proton users write to: `list` brings those names int
 ## The records
 
 - **The use log,** `uses.jsonl` in signet's data folder (`~/.local/share/the-pact-signet-data/`, or `%LOCALAPPDATA%\the-pact-signet-data\` on Windows), gets one line per `run` and `list` before anything runs: the time, the provider, the reason, and for `run` the secret names, their references and the command's name. Never a value. A session can edit it, and a use that skips signet never reaches it. Prune it when you like.
-- **`pass-cli agent monitor`,** in your own account, is the record a session can't edit. Whether it records the reason for a `run` is open until your own first run; it does for item views and edits.
+- **`pass-cli agent monitor`,** in your own account, is the record a session can't edit. It records each `run` as an `ItemRead` of the item, with signet's reason (C12), as it does item views and edits.
 
 ## A leaked token
 

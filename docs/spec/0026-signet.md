@@ -362,8 +362,8 @@ module, unchanged. The spec counts once it is on `main`.
    the command's first word as a base name. Never a value, an argument or the
    token. A failed append refuses `log` before any spawn.
 2. **What it is for:** Proton Pass records the reason for `item view` and
-   edits in `pass-cli agent monitor`, but whether it records one for `run` is
-   untested (GRIM-68). The log gives the owner every use made through signet.
+   edits in `pass-cli agent monitor`, and C12 found it records a `run` as an
+   `ItemRead` with signet's reason. The log gives the owner every use made through signet.
    It is a record against mistakes: a session can edit it, and a use that
    skips signet never reaches it. `docs/signet.md` names `agent monitor` as
    the record a session can't edit. The log is kept until the owner prunes it.
