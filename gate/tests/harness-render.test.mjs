@@ -370,7 +370,7 @@ test('Codex’s agent files, rendered from its known description, keep their byt
   assert.equal(file(r, 'rendered/codex/agents/scout.toml'), `name = "scout"\ndescription = "Searches."\nmodel = "gpt-6.2-sol"\nmodel_reasoning_effort = "medium"\ndeveloper_instructions = '''\n${SHELL_READS}\n\n# scout\n'''${off}`);
 });
 
-// PACT-162 C4
+// #PACT-162 C4
 test('the setup offer is in all three apps\' rules by default, and in none with setup-offer false or inscribe off', t => {
   const rulesFor = config => {
     const hm = tempDir(t, 'pact-offer-home-');

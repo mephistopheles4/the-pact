@@ -16,15 +16,13 @@ export const OPEN_MARKS = Object.freeze(['config-notice', 'usage-pause', 'usage-
 const OPEN_MARK_LINE_RE = new RegExp(`^ *<!-- pact:(?:begin|end) (?:${OPEN_MARKS.join('|')}) -->$`);
 
 // The one-time setup offer (PACT-162), written out here too: every configured render holds it until it or the command is off.
-export const OFFER = `- **Offer setup once,** in a session I started, never a subagent, in a git
-  repository with no threat model (a Markdown file named so in any spelling, or
-  linked from its instructions) and no "Business drivers" there. If no line in
-  \`~/.pact/projects.txt\` names it, add \`offered <repository>\` at its end. Then
-  say in one line that \`/pact:inscribe\` (\`pact-inscribe\` outside Claude Code)
-  sets a project up, and go on. If adding it needs my permission, say nothing.
-  If I say no, add \`never <repository>\`. \`<repository>\` is the \`origin\` address
-  as \`host/owner/name\`, lower case, no sign-in part, port or \`.git\`; with none,
-  what \`git rev-parse --path-format=absolute --git-common-dir\` prints.`;
+export const OFFER = `- **Offer setup once,** in a session I started, in a git repository with no
+  threat model file and no "Business drivers". Its key is the \`origin\`
+  address as \`host/owner/name\`, lower case, no sign-in, port or \`.git\`; with
+  no \`origin\`, its git folder path. If no line in \`~/.pact/projects.txt\` has
+  the key, add \`offered <key>\` and tell me in one line that \`/pact:inscribe\`
+  sets this project up. If adding the line needs my permission, do neither.
+  If I say no, add \`never <key>\`.`;
 const OFFER_SLOT = '<!-- pact:begin setup-offer -->\n<!-- pact:end setup-offer -->\n';
 
 /** The source with the setup offer in its slot, as a configured render has it. */

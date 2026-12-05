@@ -352,8 +352,7 @@ parts:
   A `NOTE:` line follows it when you edit `qualities` and the table has no
   Enough column: the shipped cost rows then reach no quality's lenses, so
   they limit the review itself, Hardening at 0 included, so no lens builds a
-  guard for a path off the sensitive-work list that the project's threat model,
-  if any, doesn't place in scope.
+  guard that the rule "A guard names its attacker" leaves out.
   The `sensitive` key counts as an edit to that part. The line names the parts you edit and says whether your configuration
   changed since the last install. Read those parts in the rendered rules file
   (`--review-folder` writes it out) before you install. Only your home
@@ -378,9 +377,9 @@ parts:
   any other key is: accepted threat classes live only in a threat model.
 - **`Commands:`.** The pact's commands, `/pact:help`, `/pact:scriptorium`,
   `/pact:scry`, `/pact:finis`, `/pact:decipher`, `/pact:trace`, `/pact:banish`,
-  `/pact:chronicle`, `/pact:inscribe`, and `/pact:make-it-so`, each `on`, `off`, or `(not in this commit)`.
+  `/pact:chronicle`, `/pact:inscribe`, `/pact:winnow`, and `/pact:make-it-so`, each `on`, `off`, or `(not in this commit)`.
   `/pact:scriptorium` reads `on, always: part of the pact, with the builder kit under .pact/builder/`:
-  it builds your own Scriptorium page and always installs. The other eight default
+  it builds your own Scriptorium page and always installs. The other nine default
   commands install automatically (`on (default)`) unless listed in `commandsOff`
   in `~/.pact/config.json` (for example `"commandsOff": ["banish"]`). `/pact:make-it-so`
   stays off unless listed in `commands` (`"commands": ["make-it-so"]`), and gets

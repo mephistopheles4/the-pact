@@ -590,7 +590,7 @@ test('bad case: agent-identity takes no value but true or false', t => {
   }
 });
 
-// PACT-162 C4: the offer's switch takes only true or false.
+// #PACT-162 C4: the offer's switch takes only true or false.
 test('bad case: setup-offer takes no value but true or false', t => {
   refusedWith(render(t, homeWith(t, Buffer.from('{"schema": 1, "settings": {"setup-offer": "off"}}\n'))), 'config-value', /setup-offer must be true or false/);
 });

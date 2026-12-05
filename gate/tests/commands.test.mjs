@@ -93,7 +93,7 @@ function seamWith(t, tree, argv) {
 
 // #PACT-141 C1
 test('C1: the pact command and default lists are frozen and equal in shared.mjs and install-core.mjs', () => {
-  const wantDefaults = ['help', 'scriptorium', 'scry', 'finis', 'decipher', 'trace', 'banish', 'chronicle', 'inscribe'];
+  const wantDefaults = ['help', 'scriptorium', 'scry', 'finis', 'decipher', 'trace', 'banish', 'chronicle', 'inscribe', 'winnow'];
   const wantAll = [...wantDefaults, 'make-it-so'];
   assert.deepEqual([...INSTALL_DEFAULTS], [...DEFAULT_COMMANDS]);
   assert.deepEqual([...DEFAULT_COMMANDS], wantDefaults);
@@ -237,8 +237,9 @@ test('C6: all shipped commands pass seam A, set disable-model-invocation, and dr
     const text = shipped(ro);
     assert.match(text, /read-only|change no files|touch no files|no files are changed|do not modify/i, `${ro}: read-only constraint`);
   }
-  // PACT-162 C10: typing /setup finds the command by this word, which must stand alone; YAML would misread a colon and a space.
+  // #PACT-162 C10: typing /setup or /audit finds the command by this word, which must stand alone; YAML would misread a colon and a space.
   assert.match(shipped('inscribe'), /^description: (?!.*: ).*\bsetup\b/m);
+  assert.match(shipped('winnow'), /^description: (?!.*: ).*\baudit\b/m);
   const banish = shipped('banish');
   assert.match(banish, /uncommitted diff|explicitly named/i);
   assert.match(banish, /auth|crypto|input validation|boundary/i);

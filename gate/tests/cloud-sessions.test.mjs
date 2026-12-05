@@ -430,7 +430,7 @@ test('cloud copy: CLAUDE.cloud.md carries no configuration and the shipped usage
   assert.doesNotMatch(cloud, /Configuration in effect/);
   assert.doesNotMatch(cloud, /Config: [0-9a-f]{12}/);
   assert.match(cloud, /When it is above 75%, it's a/);
-  // PACT-162 C4: a cloud session has no commands and forgets the offer's file.
+  // #PACT-162 C4: a cloud session has no commands and forgets the offer's file.
   assert.doesNotMatch(cloud, /Offer setup once/);
   for (const name of RETIRED) assert.doesNotMatch(cloud, new RegExp(`(?<![\\w-])${name}(?![\\w-])`), name);
 });

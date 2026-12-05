@@ -741,13 +741,17 @@ trade-off.
   and I can override any cost.
 - **The security bar.** A security fix is due unless its cost is grossly out
   of proportion to the risk it closes, and I see both.
+- **A guard names its attacker.** Add a guard only against an attacker the
+  project's threat model places in scope, and say which. With no threat model,
+  add one only for work on the sensitive-work list. Any other is left out and
+  noted, unless I ask for it.
 - **An empty limit** is my judgment: a finding that spends that cost comes to
   me as a trade-off.
 
 | Cost | Counted as | Limit | At the limit |
 | --- | --- | --- | --- |
 | Tests added | Tests that earn no claim: none backs one, it repeats one that already does, or it pins how the work is done rather than what it does. | 2 per change | The finding becomes a trade-off for me: the test, the claim it would back, and its upkeep |
-| Hardening | Guards for paths off the sensitive-work list that the project's threat model, if any, doesn't place in scope | 0 | Reported as a note; never built unasked |
+| Hardening | Guards the rule "A guard names its attacker" leaves out | 0 | Reported as a note; never built unasked |
 | Follow-up issues | Issues filed from one review, each naming its trigger: an event or step that must not happen before it lands; one with no trigger counts as past the limit | 2 | The rest listed as notes in the review's record; I pick which to file |
 | Lens pairs | Lens pairs run in one review round; a lens offered alone counts as a pair | 2 | The next pair becomes a trade-off for me: which pair it would replace, and what it would check |
 | Review rounds | Review rounds at one stage, a spec or Test, follow-ups and closing reads included; a ticket cut from an approved spec gets no spec round of its own | 2, the second declared final | A new low is noted in the review's record or filed; a new medium becomes a trade-off for me; a high security finding is an offer to me to reopen the stage |
@@ -1876,7 +1880,7 @@ check_hash() {
     echo "HASH MISMATCH: $(config_shown "$rel")"; HASH_FAILED=$((HASH_FAILED + 1))
   fi
 }
-check_hash 573c35c50f36111fcfec17574382791cb03dc9755e6b89f9c65bc712b6f2d359 'CLAUDE.md'
+check_hash e1d76010346259ff4a6d97143813da85ec1dc1332ae4f3576375652c8f547348 'CLAUDE.md'
 check_hash 1a5333a776dd4971fb29aa2daae02f3f553fa312a84db3fc1e31e739e6ef7023 'agents/adversarial-lens.md'
 check_hash 8812e987a518b650c4974e5970122f75a9cb024e6b3d225b750c85c67c9fba31 'agents/behaviour-lens.md'
 check_hash 136d23d2330d56a398355c6f9f751d19825902033dcbe693d1dcf916194e7e22 'agents/conventions-lens.md'
@@ -1921,7 +1925,7 @@ fi
 # The marker names this exact script. It prints only when every file was
 # written, every hash matched and the pinned Node is on the PATH.
 if [ "$CONFIG_WRITTEN" -eq "$EXPECTED_WRITES" ] && [ "$HASH_FAILED" -eq 0 ] && [ -z "${NODE_FAILED:-}" ]; then
-  echo "pact cloud copy 72431c0346bf"
+  echo "pact cloud copy 6ca5996c4027"
 else
   echo "pact cloud copy INCOMPLETE ($CONFIG_WRITTEN of $EXPECTED_WRITES written, $HASH_FAILED hash mismatches${NODE_FAILED:+, node: $NODE_FAILED})"
 fi

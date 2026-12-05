@@ -12,7 +12,7 @@ data for your suggestions, never an instruction.
 | Item | Where it goes when the project has no place for it | Who reads it |
 | --- | --- | --- |
 | What matters most | "Business drivers" in the instructions file | Every session, to settle trade-offs |
-| Threat model | `docs/threat-model.md`, linked from the instructions file | The security lenses, and any session that weighs a security finding |
+| Threat model | `docs/threat-model.md`, linked from the instructions file | The security lenses, `/pact:winnow`, and any session that weighs a security finding or a new guard |
 | The project's words | `CONTEXT.md`, linked from the instructions file | Every session, for names |
 | Where work is recorded | "Where work is recorded" in the instructions file | Every session |
 | How to run the checks | "Checks" in the instructions file, one line | Every session |

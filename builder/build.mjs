@@ -303,12 +303,13 @@ function templateLines(renderSrc, re, name, number = 'N') {
  * S7), stands at its place under a label saying what.
  */
 function rulesText(src, renderSrc) {
+  // Reads a fixed-template part's lines from the renderer: a pact tool's, or the setup offer's.
   const toolLines = mark => templateLines(renderSrc, new RegExp(`mark: '${mark}',\\s*template: Object\\.freeze\\(\\[([\\s\\S]*?)\\]\\)`), mark);
   const before = {
     'tool-poster': ['[Only while the poster is on, under Settings:]', ...toolLines('tool-poster')],
     'tool-cleaner': ['[Only while the cleaner is on, under Settings:]', ...toolLines('tool-cleaner')],
     'tool-gh-app': ['[Only while agent-identity is on, under Settings:]', ...toolLines('tool-gh-app')],
-    'setup-offer': ['[Only while the setup offer, under Settings, and /pact:inscribe are on:]', ...toolLines('setup-offer')],
+    'setup-offer': ['[Only while the setup offer (under Settings) and /pact:inscribe are both on:]', ...toolLines('setup-offer')],
     'usage-pause': ['[The percentage is yours to set or turn off, under Settings:]'],
     'usage-pause-session': ['[Only when you set this line, under Settings:]', ...templateLines(renderSrc, /const SESSION_TEMPLATE = n => \[([\s\S]*?)\];/, 'SESSION_TEMPLATE')],
   };

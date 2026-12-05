@@ -338,15 +338,13 @@ const SETTINGS = new Map(/** @type {[string, any][]} */ ([
 const SETUP_OFFER = Object.freeze({
   mark: 'setup-offer',
   template: Object.freeze([
-    '- **Offer setup once,** in a session I started, never a subagent, in a git',
-    '  repository with no threat model (a Markdown file named so in any spelling, or',
-    '  linked from its instructions) and no "Business drivers" there. If no line in',
-    '  `~/.pact/projects.txt` names it, add `offered <repository>` at its end. Then',
-    '  say in one line that `/pact:inscribe` (`pact-inscribe` outside Claude Code)',
-    '  sets a project up, and go on. If adding it needs my permission, say nothing.',
-    '  If I say no, add `never <repository>`. `<repository>` is the `origin` address',
-    '  as `host/owner/name`, lower case, no sign-in part, port or `.git`; with none,',
-    '  what `git rev-parse --path-format=absolute --git-common-dir` prints.',
+    '- **Offer setup once,** in a session I started, in a git repository with no',
+    '  threat model file and no "Business drivers". Its key is the `origin`',
+    '  address as `host/owner/name`, lower case, no sign-in, port or `.git`; with',
+    '  no `origin`, its git folder path. If no line in `~/.pact/projects.txt` has',
+    '  the key, add `offered <key>` and tell me in one line that `/pact:inscribe`',
+    '  sets this project up. If adding the line needs my permission, do neither.',
+    '  If I say no, add `never <key>`.',
   ]),
 });
 /**
@@ -436,6 +434,10 @@ trade-off.
   and I can override any cost.
 - **The security bar.** A security fix is due unless its cost is grossly out
   of proportion to the risk it closes, and I see both.
+- **A guard names its attacker.** Add a guard only against an attacker the
+  project's threat model places in scope, and say which. With no threat model,
+  add one only for work on the sensitive-work list. Any other is left out and
+  noted, unless I ask for it.
 - **An empty limit** is my judgment: a finding that spends that cost comes to
   me as a trade-off.`;
 

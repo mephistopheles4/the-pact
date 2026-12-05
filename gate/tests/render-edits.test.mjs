@@ -464,6 +464,7 @@ test('a block of exactly 16 KiB is read; one byte more refuses, by the cap', t =
   refusedWith(render(t, homeWith(t, cfg([{ mark: 'moves', op: 'add-after', file: 'b.md' }]), { 'b.md': over })), 'block-size', /larger than 16 KiB/);
 });
 
+// #261 C10
 test('bad case: a render that blocks push past 1 MiB refuses, though every block is within its cap', t => {
   const parts = [
     '<!-- pact:begin config-notice -->',
