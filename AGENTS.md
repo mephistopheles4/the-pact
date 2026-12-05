@@ -28,7 +28,8 @@ this repo; [`docs/reference.md`](docs/reference.md) says what is here.
   or `env -u NODE_OPTIONS node gate/tests/run.mjs <tier>` in a POSIX shell.
   `full` is the full suite; `fast` leaves out the install tests; `changed`
   adds what your change can reach (`--base <ref>`, `--list`).
-- **Local runs go through athanor** (`athanor run`, `athanor run fast`); run on
+- **Local runs go through athanor** (`athanor run`, `athanor run fast`,
+  `athanor run changed`, with `-- --list` to list its pick); run on
   the host only when athanor can't, with the fallback reason its hook asks for.
 - **The full suite runs** at Test, by CI's three jobs on the reviewed head; and
   locally after a rebase or merge that brought in other work, and after a
@@ -47,8 +48,8 @@ this repo; [`docs/reference.md`](docs/reference.md) says what is here.
 - **Post test output only from record mode** (`--record <file>`); read a
   `changed` record's `pick:` and `unmapped:` lines first. Keep raw reporter
   output outside the repo.
-- **An athanor run** needs athanor at commit `4121c28` or later; an older
-  copy exits 125 over `package.json`: ask the owner to update it, and
+- **An athanor run** needs athanor 0.2.0 or later; an older copy exits 125:
+  ask the owner to update it, and
   run on the host meanwhile. It passes when athanor exits 0 and the runner's
   result line, the last but one, ends in `pass`. It is never Test evidence.
   [Athanor](docs/agents/gate-tests.md#athanor).

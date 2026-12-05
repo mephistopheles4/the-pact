@@ -1,5 +1,7 @@
 # The gate's tests run locally through athanor
 
+Superseded in part by [ADR 0186](0186-the-changed-tier-runs-through-athanor-with-a-carried-base.md) (2026-12-05): `changed` runs through athanor with a carried base, and the rule names athanor 0.2.0.
+
 athanor, the owner's local Docker test runner in its own repo, runs the gate's tests in a fresh, offline Linux container on any Docker host, and holds athanor runs on the machine to its shared slots (#361). The repo's `athanor.json` names the Linux run's image, `gate/tests/fixtures/linux/`, and two commands: `test`, athanor's default name, which runs `full`, and `fast`. Running the suite on the host stays the default way; athanor is an option.
 
 ## Decisions
