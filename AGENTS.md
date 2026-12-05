@@ -105,9 +105,7 @@ this repo; [`docs/reference.md`](docs/reference.md) says what is here.
      unasked, which never lifts the sensitive flag, the Guards, my decisions
      or the read before posting; and the review procedure read before any
      post. A lens offer and the tier are checkpoints. Where the rules file says checkpoints wait, a standing
-     goal answers the offers (a started session's holder does), and a free
-     hand answers a lens offer, never a finding, a control's removal, a
-     trade-off or the tier.
+     goal answers the offers (a started session's holder does).
   2. **The sensitive-work default:** the list (auth, crypto and data
      migrations), read narrowly and literally — direct work on that surface,
      not tangential local logic — that Claude looks for only by label match,
@@ -117,8 +115,7 @@ this repo; [`docs/reference.md`](docs/reference.md) says what is here.
      haven't answered stays open in every hand-off and in the result, and a
      list match found later is said at the next hand-off and never dropped
      until I answer. The route and that offer are checkpoints. Where
-     checkpoints wait, a standing goal answers them, and a free hand takes the
-     route and the offer at Test on a list match. Labels under "Sensitive work"
+     checkpoints wait, a standing goal answers them. Labels under "Sensitive work"
      in a project's instructions are added to the list there; a project never
      takes one away.
 - **A rule added to or changed in the rules file carries its reason** in
