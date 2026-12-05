@@ -1,0 +1,97 @@
+---
+import Page from '../layouts/Page.astro';
+import Route from '../components/Route.astro';
+import Talk from '../components/Talk.astro';
+import { tier } from '../drawings.js';
+import shot from '../assets/scriptorium.webp';
+import '../styles/home.css';
+
+const tiers = [
+  ['Quick', tier(1), 'Small work that fits one session. No written plan.'],
+  ['Standard', tier(2), 'A short plan first. The agent suggests lenses for the plan and the result, with a reason.'],
+  ['Thorough', tier(4), 'Risky, or too big for one session. It is cut into pieces, each with its own session.'],
+  ['Sensitive', tier(4, true), 'Sign-in and permissions, cryptography, and data migrations. The agent recommends Thorough, with two security lenses.'],
+];
+---
+<Page
+  title="The pact: written terms for working with an AI coding agent"
+  description="The pact says which decisions stay yours, what your coding agent settles and writes down, and what gets checked before work counts as done."
+>
+  <main id="content">
+    <section class="hero vl-grid">
+      <div class="in">
+        <div class="hd">
+          <h1>Your agent does the work. You say when it’s done.</h1>
+          <div>
+            <p class="ld">The pact is a set of written terms for working with an AI coding agent. They say which decisions stay yours, what the agent settles and writes down for you, and what gets checked before work counts as done.</p>
+            <p class="cta"><a class="btn" href="/install/">Install the pact</a></p>
+          </div>
+        </div>
+        <div class="stage">
+          <div class="rtw">
+            <Route />
+            <Route upright />
+            <button type="button" class="gate">
+              <span class="plate">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path class="shk" d="M7 11V7.5a5 5 0 0 1 10 0V11"></path><path class="lk" d="M4.5 11h15v10h-15Z"></path><path class="key" d="M12 14.5v3"></path></svg>
+                <span data-label>Accept the work</span>
+              </span>
+            </button>
+          </div>
+          <div class="under">
+            <p aria-live="polite" data-say>The task is waiting at the gate. Press it to let the work through.</p>
+            <div class="ctl">
+              <button type="button" data-act="pause">Pause</button>
+              <button type="button" data-act="skip">Skip to the end</button>
+              <button type="button" data-act="again">Play again</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <Talk />
+
+    <section class="w" id="risk">
+      <h2>The checking grows with the risk</h2>
+      <p class="sub">The agent picks a tier and tells you. You can ask for more or less at any point.</p>
+      <div class="tiers">
+        {tiers.map(([name, drawing, text]) => (
+          <div>
+            <svg viewBox="-80 -150 160 170" aria-hidden="true" set:html={drawing} />
+            <h3>{name}</h3>
+            <p>{text}</p>
+          </div>
+        ))}
+      </div>
+    </section>
+
+    <section class="w scr-sec">
+      <div>
+        <h2>See the workflow, then make it yours</h2>
+        <p>The Scriptorium is a page that draws the workflow the pact installs: each stage, the skills on it, and when a lens is offered. Change it there, export it, and install your own version.</p>
+        <p class="cta"><a class="btn" href="/scriptorium/">Open the example Scriptorium</a></p>
+      </div>
+      <a class="pic" href="/scriptorium/" tabindex="-1" aria-hidden="true"><img src={shot.src} width={shot.width} height={shot.height} alt="" loading="lazy" /></a>
+    </section>
+
+    <section class="w">
+      <div class="inst">
+        <div>
+          <h2>Try it on one small task</h2>
+          <p>The install first shows you everything it would change, and changes nothing until you run a second command.</p>
+          <p class="cta"><a class="btn" href="/install/">Install the pact</a></p>
+        </div>
+        <ul>
+          <li>It is one person’s setup, shared for you to read, borrow from or install.</li>
+          <li>It changes every Claude Code session on your machine.</li>
+          <li>It backs up what it replaces. Going back is done by hand.</li>
+        </ul>
+      </div>
+    </section>
+  </main>
+  <script>
+    import '../scripts/route.js';
+    import '../scripts/talk.js';
+  </script>
+</Page>

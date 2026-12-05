@@ -1,0 +1,5 @@
+---
+// A command to copy or, with `shape`, the form of one the reader gets elsewhere.
+const { text, shape = false } = Astro.props;
+---
+<div class:list={['cmd', { shape }]}><pre tabindex="0"><code>{text}</code></pre>{!shape && <button type="button" class="copy">Copy</button>}</div>

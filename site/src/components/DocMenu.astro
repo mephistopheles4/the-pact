@@ -1,0 +1,15 @@
+---
+// The documentation menu's list. It is on the page twice: beside the text, and folded on a phone.
+import { LATER } from '../site.js';
+
+const { sections } = Astro.props;
+---
+<p class="mh">Start here</p>
+<ul>
+  <li>
+    <a class="cur" aria-current="page" href="/install/">Install the pact</a>
+    <ol>{sections.map(([id, name]) => <li><a href={`#${id}`}>{name}</a></li>)}</ol>
+  </li>
+</ul>
+<p class="mh">Later pages</p>
+<ul class="lat">{LATER.map(name => <li>{name}</li>)}</ul>

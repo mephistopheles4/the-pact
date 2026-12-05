@@ -1,0 +1,43 @@
+.doc{max-width:1240px;margin:auto;padding:0 24px;display:grid;grid-template-columns:232px minmax(0,1fr);gap:56px;border-top:2px solid var(--vl-ink)}
+.menu{position:sticky;top:0;align-self:start;max-height:100vh;overflow:auto;padding:28px 4px 20px 0;font-size:15px}
+.mh{margin:0 0 6px;font-weight:700}
+.doc nav ul+.mh{margin-top:22px}
+.doc nav ul,.doc nav ol{list-style:none;margin:0;padding:0}
+.doc nav a{display:block;padding:6px 10px;color:var(--vl-ink);text-decoration:none}
+.doc nav a:hover{background:var(--vl-wash-structure)}
+.doc nav .cur{font-weight:600;background:var(--blue-wash)}
+.doc nav ol{margin:4px 0 0 10px;border-left:1px solid var(--vl-ink-30)}
+.lat li{padding:6px 10px;color:var(--vl-ink-70)}
+.mmenu{display:none}
+.doc main{padding-top:32px}
+.doc .vl-lead{margin:16px 0 0}
+.doc h2{font-size:24px;line-height:1.2}
+.before{margin:28px 0 40px;padding:22px 24px;border:1.5px solid var(--vl-caution);background:var(--vl-wash-caution)}
+.before ul{margin:12px 0 0;padding:0;list-style:none;display:grid;grid-template-columns:1fr 1fr;gap:14px 36px}
+.step{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:36px;padding:30px 0;border-top:1.5px solid var(--vl-ink);align-items:start}
+.step p{margin:10px 0 0}
+.step.one{grid-template-columns:minmax(0,64ch)}
+.n{display:inline-block;min-width:1.4em;color:var(--vl-structure)}
+.cmd{margin-top:14px;background:var(--vl-paper-tech);border:1px solid var(--vl-structure);display:flex}
+.cmd pre{flex:1;padding:12px 14px}
+.cmd.shape{background:none;border-style:dashed}
+.copy{flex:none;min-height:44px;width:72px;border:0;border-left:1px solid var(--vl-structure);background:none;color:var(--vl-structure);font-size:14px;font-weight:600}
+.copy:hover{background:var(--vl-structure);color:var(--vl-paper)}
+.scr{margin:0;background:var(--vl-deep);color:var(--vl-deep-ink)}
+.scr figcaption{padding:9px 16px;font-size:14px;border-bottom:1px solid rgb(159 192 214/.4)}
+.scr pre{padding:14px 16px 18px}
+.scr b{font-weight:600;color:#fff;background:rgb(159 192 214/.22)}
+@media(scripting:none){.copy{display:none}}
+@media(max-width:860px){
+.doc{display:block;padding:0 16px}
+.menu{display:none}
+.mmenu{display:block;margin:16px 0 0;border:1.5px solid var(--vl-ink)}
+.mmenu summary{padding:12px 14px;font-weight:600;cursor:pointer}
+.mmenu nav{padding:4px 14px 14px}
+.doc nav a{padding-block:10px}
+.doc main{padding-top:24px}
+.doc h1{font-size:36px}
+.before ul,.step{grid-template-columns:minmax(0,1fr)}
+.step{gap:16px}
+.before{padding:18px 16px}
+}

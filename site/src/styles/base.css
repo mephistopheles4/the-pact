@@ -1,0 +1,47 @@
+/* What every page shares. Colours, type and focus rings come from Vellum. */
+@font-face{font-family:"Archivo Black";font-weight:400;font-display:swap;src:url(../../vendor/vellum/fonts/archivo-black-400-latin.woff2) format("woff2")}
+@font-face{font-family:"Archivo";font-weight:600 700;font-display:swap;src:url(../../vendor/vellum/fonts/archivo-latin.woff2) format("woff2")}
+@font-face{font-family:"Public Sans";font-weight:400 700;font-display:swap;src:url(../../vendor/vellum/fonts/public-sans-latin.woff2) format("woff2")}
+@font-face{font-family:"Chivo Mono";font-weight:400 600;font-display:swap;src:url(../../vendor/vellum/fonts/chivo-mono-latin.woff2) format("woff2")}
+
+:root{--blue:#b9d0e3;--blue-wash:#dfe9f1;--pine:#a9cdb5;--pine-deep:#1a6d3d;--ochre:#dc8a42}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:24px}
+body{margin:0;overflow-x:clip;background:var(--vl-paper)}
+::selection{background:var(--blue);color:var(--vl-ink)}
+h1,h2,h3{font-family:var(--vl-font-heading);text-wrap:balance;margin:0}
+p,li{text-wrap:pretty}
+pre,code,.st,.type,.q{font-variant-ligatures:none}
+code{font-family:var(--vl-font-mono);font-size:.92em;overflow-wrap:anywhere}
+pre{margin:0;font:14px/1.6 var(--vl-font-mono);white-space:pre-wrap;overflow-wrap:anywhere}
+pre code{font-size:1em}
+button{font-family:var(--vl-font-prose);cursor:pointer}
+svg{display:block;overflow:visible}
+
+.skip{position:absolute;left:16px;top:-80px;z-index:2;padding:12px 16px;background:var(--vl-ink);color:var(--vl-paper)!important}
+.skip:focus{top:12px}
+.top,.in,.w,footer{max-width:1240px;margin-inline:auto;padding-inline:24px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:16px;padding-block:14px}
+.top nav{display:flex;gap:8px}
+.top nav a{padding:10px 8px}
+.top nav [aria-current]{font-weight:600;color:var(--vl-ink)}
+.brand{display:flex;align-items:center;gap:10px;font:700 20px/1 var(--vl-font-heading);color:var(--vl-ink)!important;text-decoration:none!important}
+.brand svg{width:40px;height:40px}
+.btn{display:inline-flex;align-items:center;min-height:48px;padding:0 22px;background:var(--vl-ink);color:var(--vl-paper)!important;font:600 17px/1.2 var(--vl-font-prose);text-decoration:none!important}
+.btn:hover{background:var(--vl-structure)}
+.cta{margin:20px 0 0}
+.pic{display:block;border:2px solid var(--vl-ink);background:var(--vl-paper)}
+.pic img{display:block;width:100%;height:auto}
+footer{margin-top:88px;padding-block:24px 40px;display:flex;flex-wrap:wrap;gap:4px 32px;justify-content:space-between;font-size:15px}
+footer p{margin:0}
+.w{padding-top:88px}
+.lost{min-height:50vh;padding-top:64px}
+
+@media(max-width:860px){
+.top,.in,.w,footer{padding-inline:16px}
+.w{padding-top:64px}
+.top nav{gap:2px}
+.top nav a{padding-inline:5px;font-size:15px}
+.brand{font-size:17px;gap:8px}
+.brand svg{width:32px;height:32px}
+}
