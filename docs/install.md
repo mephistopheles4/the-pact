@@ -354,7 +354,7 @@ parts:
   they limit the review itself, Hardening at 0 included, so no lens builds a
   guard for a path off the sensitive-work list that the project's threat model,
   if any, doesn't place in scope.
-  The line names the parts you edit and says whether your configuration
+  The `sensitive` key counts as an edit to that part. The line names the parts you edit and says whether your configuration
   changed since the last install. Read those parts in the rendered rules file
   (`--review-folder` writes it out) before you install. Only your home
   configuration may edit them; a project's `.claude/pact-config.json` may
@@ -672,8 +672,15 @@ usage settings exist: `usage-pause`, the weekly line (75% by default; `false`
 turns it off), and `usage-pause-session`, the 5-hour session line, unset
 by default. The builder's Settings dialog holds both. `auto-compact-window` has a section of its own. `checkpoint-stops` is retired: no checkpoint waits, and a configuration or project file that still sets it gets a dry-run WARN and the key is ignored. The canvas edits the workflow playbooks (`config.json.workflows` with `blocks/workflow-<id>.md`), Settings
 the tiers and sensitive work, and the Agents dialog the lens roster, the
-qualities and the cost limits; `examples/pact-config/config-parts.json` edits `tiers`, `sensitive`, `workflow`, `lenses` and `qualities`, with the
-session line set. For a builder of your own, type `/pact:scriptorium` (`pact-scriptorium`) in any
+qualities and the cost limits; `examples/pact-config/config-parts.json` edits `tiers`, `workflow`, `lenses` and `qualities`, with the
+session line and the `sensitive` key set. The `sensitive` key holds your labels
+(`items`), the route's `tier`, `plan` and `build`, and the `stage` that offers
+the security pair once more (Test when left out). The pact's own wording goes
+around them, so a change to it reaches you at the next install. An edit that
+replaces the `sensitive` part still works, and its text stays as you saved it:
+the dry run warns of that, and saving again from a rebuilt Scriptorium page
+moves your choices to the key. The old `blocks/sensitive.md` is then unused,
+and yours to delete. For a builder of your own, type `/pact:scriptorium` (`pact-scriptorium`) in any
 session.
 
 ## Install from a release
@@ -944,6 +951,9 @@ refuses. What an old enough pact refuses:
   `enough` and `enoughCosts` fields (`project-qualities`); in a builder file,
   the `costLimits` key and an Enough on a quality row;
 - `efforts` in a `harnesses.own` entry;
+- `sensitive` in `~/.pact/config.json`: an older pact refuses it as an unknown
+  key. Take it out, or save again from the older pact's Scriptorium page, which
+  writes an edit to the `sensitive` part instead;
 - `workflows` in `~/.pact/config.json` (plus any custom `blocks/workflow-*.md`
   files): an older pact refuses `workflows` as an unknown key and leaves
   `~/.pact/workflows/` on disk until deleted.

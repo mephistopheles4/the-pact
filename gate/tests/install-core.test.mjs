@@ -1525,6 +1525,9 @@ test('the security-defaults line: each part Scriptorium builds alone shows it, a
     assert.doesNotMatch(line, /a\.md|blocks/, 'it names no block file');
   }
   assert.equal(core.securityDefaultsLine(withEdit('moves'), null), null);
+  // PACT-155 C5: the sensitive key shows it as an edit to the part does.
+  const set = core.parseRenderLines(renderBase().in.replace('COMMANDS ', 'SENSITIVE set\nCOMMANDS ').split('\n'), { project: false, hash: sha256 });
+  assert.match(core.securityDefaultsLine(set, null), /^WARN: SECURITY DEFAULTS: the user configuration edits sensitive, which/);
   const p = withEdit('lenses');
   const same = core.parseRecord(json({ commit: 'x', files: ['f'], config: [{ kind: 'user', sha256: U }, { kind: 'block', path: 'a.md', sha256: H('e') }] }));
   const changed = core.parseRecord(json({ commit: 'x', files: ['f'], config: [{ kind: 'user', sha256: U }, { kind: 'block', path: 'a.md', sha256: H('9') }] }));

@@ -7,11 +7,8 @@
     "TS2769": 1
   },
   "builder/build.mjs": {
-    "TS2339": 2,
+    "TS2339": 1,
     "TS2345": 1
-  },
-  "builder/default-config.mjs": {
-    "TS2339": 3
   },
   "builder/parts.mjs": {
     "TS2339": 1

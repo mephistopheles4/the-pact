@@ -1,15 +1,21 @@
 {
   "schema": 1,
+  "sensitive": {
+    "items": [
+      "auth",
+      "crypto",
+      "data migrations"
+    ],
+    "tier": "Thorough",
+    "plan": "planning model, high",
+    "build": "executor model, medium",
+    "stage": "Test"
+  },
   "edits": [
     {
       "mark": "tiers",
       "op": "replace",
       "file": "tiers.md"
-    },
-    {
-      "mark": "sensitive",
-      "op": "replace",
-      "file": "sensitive.md"
     },
     {
       "mark": "cost-limits",

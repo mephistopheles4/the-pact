@@ -258,7 +258,7 @@ test('C5, C8, C9, C29: one apply writes each harness its own render, binds every
   const repo = makeRepo(t);
   const h = home(t);
   for (const dir of ['.codex', '.gemini/config', '.pact']) mkdirSync(at(h, dir), { recursive: true });
-  writeFileSync(at(h, '.pact/config.json'), '{"schema": 1, "commands": ["finis"], "agents": {"scout": {"model": "my-model"}}, "harnesses": {"install": ["claude", "codex", "antigravity"]}}\n');
+  writeFileSync(at(h, '.pact/config.json'), '{"schema": 1, "commands": ["finis"], "agents": {"scout": {"model": "my-model"}}, "sensitive": {"items": ["auth", "payments"], "tier": "Thorough", "plan": "planning model, high", "build": "executor model, medium"}, "harnesses": {"install": ["claude", "codex", "antigravity"]}}\n');
 
   const dry = install(repo, h);
   passed(dry);
@@ -267,6 +267,8 @@ test('C5, C8, C9, C29: one apply writes each harness its own render, binds every
   assert.doesNotMatch(dry.stdout, /does not build Antigravity/);
   passed(applyBound(repo, h, { fresh: true }));
 
+  // PACT-155 C4: the labels and the route reach every harness's rules file.
+  for (const f of ['.claude/CLAUDE.md', '.codex/AGENTS.md', '.gemini/AGENTS.md']) assert.match(lf(read(h, f)).replace(/\s+/g, ' '), /sensitive work is auth and payments: thorough, planned on the planning model at high and built on the executor model at medium, with the security pair/, f);
   const rules = read(h, '.codex/AGENTS.md');
   assert.match(rules, /^Here the planning model is `gpt-6\.2-sol`, the executor model `gpt-6\.2-sol` and the light model `gpt-6\.2-sol`\.$/m);
   assert.doesNotMatch(rules, /\b(?:Opus|Sonnet|Haiku)\b|<!-- pact:(?:if|unless|end -->|models)/);
