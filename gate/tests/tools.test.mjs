@@ -7,8 +7,8 @@ import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { CLEANER_ASK, CLEANER_DENY, PACT_TOOLS as INSTALL_TOOLS } from '../install-core.mjs';
-import { CLEANER_ASK as SHARED_ASK, CLEANER_DENY as SHARED_DENY, PACT_TOOLS } from '../shared.mjs';
+import { CLEANER_ASK, CLEANER_DENY, PACT_MODULES as INSTALL_MODULES, PACT_TOOLS as INSTALL_TOOLS } from '../install-core.mjs';
+import { CLEANER_ASK as SHARED_ASK, CLEANER_DENY as SHARED_DENY, PACT_MODULES, PACT_TOOLS } from '../shared.mjs';
 import { TOOLS_WITHOUT_PART } from '../render-core.mjs';
 import { renderStage, runCore, runSeamA } from './gate-run.mjs';
 import { stage } from './payload.mjs';
@@ -57,6 +57,29 @@ test('seam A lists a tool for install only when --tools names it, at .pact/tools
   const off = runSeamA(root, undefined, { tools: 'none' });
   assert.equal(off.code, 0, off.out);
   assert.doesNotMatch(off.stdout, /tools\//, off.out);
+});
+
+// PACT-166 C3: the key store is a module, not a tool: seam A takes its file, lists it for install exactly when a tool
+// that imports it is listed, and refuses it as a --tools name.
+test('seam A lists the key store for install exactly when gh-app is listed, and never as a tool', t => {
+  const root = stage(t, { [TOOL]: GOOD, 'pact/tools/gh-app.mjs': GOOD, 'pact/tools/keystore.mjs': GOOD });
+  const KS = /^INSTALL [0-9a-f]{64} pact\/tools\/keystore\.mjs \.pact\/tools\/keystore\.mjs$/m;
+  const on = runSeamA(root, undefined, { tools: 'gh-app' });
+  assert.equal(on.code, 0, on.out);
+  assert.match(on.stdout, KS, on.out);
+  for (const tools of ['poster', 'none']) {
+    const off = runSeamA(root, undefined, { tools });
+    assert.equal(off.code, 0, off.out);
+    assert.doesNotMatch(off.stdout, /keystore/, off.out);
+  }
+  const named = runSeamA(root, undefined, { tools: 'keystore' });
+  assert.equal(named.code, 1, named.out);
+  assert.match(named.stdout, /^FAIL tools-name/m, named.out);
+});
+
+test('the module list is one list: the install keeps the same modules for the same tools', () => {
+  assert.deepEqual(INSTALL_MODULES, PACT_MODULES);
+  assert.ok(Object.isFrozen(PACT_MODULES) && Object.isFrozen(INSTALL_MODULES) && Object.isFrozen(PACT_MODULES.keystore));
 });
 
 // #280 C3: a tool file that is off is still scanned, as a command is.
@@ -163,6 +186,8 @@ function renderWith(t, config, { source = SOURCE, out = tempDir(t, 'pact-render-
     // #599 T1 (r3 X-N3): gh-app is on PACT_TOOLS so seam A takes its file, but only the agent-identity switch installs it.
     { id: 'gh-app', plant: () => ({ config: '{"schema": 1, "tools": ["gh-app"]}' }), fails: ['config-tools'], says: /gh-app cannot be turned on by the tools list/, why: 'only the agent-identity switch adds the helper' },
     { id: 'gh-app-with-another', plant: () => ({ config: '{"schema": 1, "tools": ["poster", "gh-app"]}' }), fails: ['config-tools'], says: /gh-app cannot be turned on by the tools list/, why: 'a valid name beside it does not excuse it' },
+    // PACT-166 C3: the key store is a module tools import, never a tools-list name.
+    { id: 'keystore', plant: () => ({ config: '{"schema": 1, "tools": ["keystore"]}' }), fails: ['config-tools'], why: 'a module installs with the tool that imports it' },
     { id: 'none-as-a-name', plant: () => ({ config: '{"schema": 1, "tools": ["none"]}' }), fails: ['config-tools'], why: "none is the line's word, not a name" },
     { id: 'key-in-capitals', plant: () => ({ config: '{"schema": 1, "Tools": ["poster"]}' }), fails: ['config-key'], why: 'keys are matched exactly' },
     // #280 C6: the poster's part is filled only by the tools list.

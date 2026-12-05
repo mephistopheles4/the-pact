@@ -514,7 +514,7 @@ function child(t, { pin, copyOnly = false, as = null, installed = true } = {}) {
   writeTree(dir, { 'body.md': 'A plain body.\n', 'post.json': JSON.stringify(doc), 'empty/.keep': '', 'home/.keep': '' });
   if (pin !== undefined) writeTree(home, { '.pact/github.json': pin });
   // The install puts the helper under the home folder; a home without it is one whose agent-identity switch is off.
-  if (pin !== undefined && installed) writeTree(home, { '.pact/tools/.keep': '' }), copyFileSync(join(REPO, 'pact', 'tools', 'gh-app.mjs'), join(home, '.pact', 'tools', 'gh-app.mjs'));
+  if (pin !== undefined && installed) writeTree(home, { '.pact/tools/.keep': '' }), copyFileSync(join(REPO, 'pact', 'tools', 'gh-app.mjs'), join(home, '.pact', 'tools', 'gh-app.mjs')), copyFileSync(join(REPO, 'pact', 'tools', 'keystore.mjs'), join(home, '.pact', 'tools', 'keystore.mjs'));
   let script = POSTER;
   if (copyOnly) {
     writeTree(dir, { 'alone/.keep': '' });
