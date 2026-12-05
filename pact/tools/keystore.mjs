@@ -191,6 +191,17 @@ export function makeStore(io, { namespace, file = false } = {}) {
   };
 }
 
+/**
+ * pass-cli's own keyring entry for one signet session (spec 0026 S6.3): the one target outside
+ * `the-pact/<namespace>/` the store touches, and only to delete it, only on Windows, only by this exact shape.
+ */
+export const PASS_CLI_KEY_RE = /^cli-local-key:[0-9a-f]{64}\.ProtonPassCLI$/;
+/** @param {any} io @param {unknown} target */
+export function deletePassCliKey(io, target) {
+  if (io.platform !== 'win32' || typeof target !== 'string' || !PASS_CLI_KEY_RE.test(target)) refuse('store');
+  credentialManager(io).delete(/** @type {string} */ (target));
+}
+
 /** Every target is ASCII from this set (spec 0024 S1.2); a store refuses any other. */
 const TARGET_RE = /^[A-Za-z0-9._/-]{1,200}$/;
 const checkTarget = t => {

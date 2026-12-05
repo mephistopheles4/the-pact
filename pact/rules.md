@@ -70,6 +70,8 @@ offer I can take or leave in a second. Then carry on with what I chose.
 <!-- pact:begin tool-gh-app -->
 <!-- pact:end tool-gh-app -->
 <!-- pact:end -->
+<!-- pact:begin tool-signet -->
+<!-- pact:end tool-signet -->
 <!-- pact:begin setup-offer -->
 <!-- pact:end setup-offer -->
 

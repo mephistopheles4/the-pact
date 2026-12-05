@@ -30,7 +30,7 @@ test('C11: the permission rules made from the table are, for each switch, the sa
 test('a rule whose switch is off is not in the table; the rendered table reads back as its rules', () => {
   assert.deepEqual(core.guardRules([]), []);
   assert.deepEqual([...new Set(core.guardRules(['cleaner']).map(r => r.switch))], ['cleaner']);
-  assert.equal(new Set(ALL.map(r => r.id)).size, core.GUARD_RULES.length);
+  assert.equal(new Set(core.GUARD_RULES.map(r => r.id)).size, core.GUARD_RULES.length);
   assert.deepEqual(guard.parseTable(core.guardTableText(ALL)), JSON.parse(JSON.stringify(ALL)));
   assert.deepEqual(guard.parseTable(core.guardTableText([])), []);
 });
@@ -68,11 +68,21 @@ const ONE = {
   'branch-delete-after-options': 'git --no-pager branch --delete old',
   'session-remove': 'claude rm 1a2b',
   'cleaner-override': 'node ~/.pact/tools/cleaner.mjs remove w1 --override dirty',
+  'pass-cli': 'pass-cli item list',
+  'pass-cli-exe': 'pass-cli.exe item list',
+  'signet-token': 'printenv PROTON_PASS_PERSONAL_ACCESS_TOKEN',
+  'signet-folder': 'ls ~/.local/share/the-pact-signet',
+  'signet-store': 'security find-generic-password -a the-pact -s the-pact/signet/claude/token -w',
+  'signet-setup': 'node ~/.pact/tools/signet.mjs setup',
+  'signet-keystore': 'node ~/.pact/tools/keystore.mjs',
+  'identity-keystore': 'node ~/.pact/tools/keystore.mjs',
 };
+// The guard reads `pass-cli.exe` as the program pass-cli, so the plain rule meets it first; the .exe rule is Claude Code's.
+const MET_BY = { 'pass-cli-exe': 'pass-cli' };
 
-test('each rule of the table is met by its command', () => {
+test('each rule of the table is met by its command, with its switch on', () => {
   assert.deepEqual(Object.keys(ONE), core.GUARD_RULES.map(r => r.id));
-  for (const r of core.GUARD_RULES) assert.deepEqual(guard.judge(ONE[r.id], ALL), { decision: r.decision, id: r.id }, ONE[r.id]);
+  for (const r of core.GUARD_RULES) assert.deepEqual(guard.judge(ONE[r.id], core.guardRules([r.switch])), { decision: r.decision, id: MET_BY[r.id] ?? r.id }, ONE[r.id]);
 });
 
 test('a command behind quotes, wrappers, separators, paths or either shell\'s continuation is met', () => {
@@ -139,10 +149,35 @@ test('a deny anywhere beats an ask, and with a switch off its commands pass', ()
   assert.equal(guard.judge(ONE['worktree-remove'], core.guardRules([])), null);
 });
 
-// PACT-116 C5
-test('every guard rule hangs on the cleaner, and none stops, kills or respawns a session or the daemon', () => {
-  assert.deepEqual([...new Set(core.GUARD_RULES.map(r => r.switch))], ['cleaner']);
+// PACT-116 C5, widened by spec 0026 S10.5
+test('every guard rule hangs on the cleaner, signet or agent identity, and none stops, kills or respawns a session or the daemon', () => {
+  assert.deepEqual([...new Set(core.GUARD_RULES.map(r => r.switch))], ['cleaner', 'signet', 'agent-identity']);
   for (const command of ['claude stop 1a2b', 'claude kill 1a2b', 'claude daemon stop now', 'claude respawn 1a2b']) assert.equal(guard.judge(command, core.GUARD_RULES), null, command);
+});
+
+/** Whether Claude Code's permission rule, `Bash(...)` or `PowerShell(...)`, holds the command: `*` stands for any text. */
+const permits = (rule, command) => new RegExp(`^${/^(?:Bash|PowerShell)\((.*)\)$/s.exec(rule)[1].split('*').map(p => p.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`, 's').test(command);
+
+// Spec 0026 S10.5: the bad case for signet's rule family.
+test('bad case: with signet on, a direct pass-cli call is denied by Claude Code\'s rules and by rules.json; off, no signet rule renders; a reason holding setup, and this repo\'s own key store, pass', t => {
+  const view = 'pass-cli item view --vault-name V --item-title T';
+  const reason = 'node ~/.pact/tools/signet.mjs run --reason "PACT-9: setup db" -- x';
+  const setup = 'node ~/.pact/tools/signet.mjs setup';
+  const table = join(tempDir(t, 'pact-signet-rules-'), 'rules.json');
+  writeFileSync(table, core.guardTableText(core.guardRules(['signet'])));
+  const denies = command => ({ claude: core.SWITCH_DENY.signet.some(r => permits(r, command)), guard: guard.answer(command, pathToFileURL(table))?.decision === 'deny' });
+  assert.deepEqual(denies(view), { claude: true, guard: true });
+  assert.deepEqual(denies(setup), { claude: true, guard: true });
+  assert.deepEqual(denies(reason), { claude: false, guard: false });
+  // The installed key store is under .pact; this repo's own copy is not.
+  assert.deepEqual(denies('node pact/tools/keystore.mjs'), { claude: false, guard: false });
+  // Off: the guard's table and Claude Code's plan hold none of signet's rules.
+  const others = ['cleaner', 'agent-identity'];
+  assert.ok(!core.guardRules(others).some(r => r.switch === 'signet'));
+  assert.equal(guard.judge(view, core.guardRules(others)), null);
+  const plan = core.switchDenyPlan(core.readSettings('{}'), others, {});
+  assert.ok(plan.add.length > 0, 'the other switches add their own');
+  assert.ok(!plan.add.some(r => permits(r, view) || permits(r, setup)), plan.add.join('\n'));
 });
 
 test('a long adversarial command is judged well inside the hook\'s timeout', () => {
@@ -262,10 +297,10 @@ for (const format of core.GUARD_FORMATS) {
       else denied(got, format, `The pact's guard asks the owner before this command (rule ${r.id}).`, 'force_ask');
     };
     // Two rules go through the hook, one of each decision: worktree-remove (deny) and cleaner-override (ask). Every other rule
-    // goes to the wrapper by node alone, with no shell to start, so a wrapper that answers one rule differently is still caught.
+    // of the table goes to the wrapper by node alone, with no shell to start, so a wrapper that answers one rule differently is still caught.
     const hooked = ['worktree-remove', 'cleaner-override'].map(id => core.GUARD_RULES.find(x => x.id === id));
     for (const r of hooked) answered(runHook(at, format, CALLS[format](ONE[r.id])), r);
-    for (const r of core.GUARD_RULES.filter(x => !hooked.includes(x))) answered(runWrapper(at, format, CALLS[format](ONE[r.id])), r);
+    for (const r of ALL.filter(x => !hooked.includes(x))) answered(runWrapper(at, format, CALLS[format](ONE[r.id])), r);
     // The tokenizer's cases reach the guard whole through the hook: later lines, continuations, quotes.
     for (const command of ['ls\ngit worktree remove w', 'git worktree \\\nremove w', 'git worktree `\nremove w', "cat <<'EOF'\ntext\nEOF\ngit worktree remove w", '"git" \'worktree\' remove "w x"']) denied(runHook(at, format, CALLS[format](command)), format, blocks('worktree-remove'));
     for (const command of ['git status', 'git commit -m "x; git worktree remove w"', "git commit -F - <<'EOF'\ngit worktree remove w\nEOF"]) assert.deepEqual(runHook(at, format, CALLS[format](command)), SILENT, command);

@@ -6,9 +6,10 @@ import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { createHash } from 'node:crypto';
+import { join, parse } from 'node:path';
 import { test } from 'node:test';
-import { FORBIDDEN_ARGS, PIN_TARGET, dataDir, logFile, main, pinFile, readHidden, sessionDir, tokenTarget } from '../../pact/tools/signet.mjs';
+import { FORBIDDEN_ARGS, PIN_TARGET, dataDir, insideHere, logFile, main, passCliKeyName, pinFile, readHidden, sessionDir, tokenTarget } from '../../pact/tools/signet.mjs';
 import { REPO } from './text.mjs';
 import { tempDir } from './tree.mjs';
 
@@ -39,6 +40,7 @@ function world(t, { env = {} } = {}) {
   const runs = [];
   const out = [];
   const err = [];
+  const keysDropped = [];
   const credStore = {
     kind: 'fake',
     read: tg => (state.storeCalls++, store.has(tg) ? Buffer.from(store.get(tg)) : null),
@@ -73,6 +75,10 @@ function world(t, { env = {} } = {}) {
       if (verb === 'vault' || verb === 'item') return { status: 0, stdout: state.listOut };
       return { status: 2, stdout: '' };
     },
+    dropPassCliKey: target => {
+      if (state.keyDown) throw new Error('store down');
+      keysDropped.push(target);
+    },
     runThrough: async (file, args, opts) => {
       const envFile = args[args.indexOf('--env-file') + 1];
       runs.push({ file, args, opts, envText: readFileSync(envFile, 'utf8'), envFile });
@@ -80,7 +86,7 @@ function world(t, { env = {} } = {}) {
     },
     fs,
   };
-  return { root, home, tmp, bin, cwd, passCli, io, state, store, spawns, runs, out, err, credStore };
+  return { root, home, tmp, bin, cwd, passCli, io, state, store, spawns, runs, out, err, credStore, keysDropped };
 }
 
 /** setup for a provider, as the owner would run it; the record of its calls is then cleared. */
@@ -226,31 +232,89 @@ test('a missing pin refuses pass-cli/missing, and setup refuses a program not na
   assert.equal(await main(['setup', '--provider', 'claude', '--pass-cli', 'pass-cli'], w.io), 2, 'a relative --pass-cli is a usage fault');
 
   // A relative or empty PATH entry never supplies the pin, and setup shows the one it found before the prompt.
+  // The process runs in the folder holding the decoy, where a relative entry would find it.
   const sep = process.platform === 'win32' ? ';' : ':';
   writeFileSync(join(w.cwd, NAME), 'planted');
   w.err.length = 0;
   w.io.env = { ...w.io.env, PATH: ['.', '', w.bin].join(sep) };
-  assert.equal(await main(['setup', '--provider', 'claude'], w.io), 0, refusal(w));
+  const startedIn = process.cwd();
+  process.chdir(w.cwd);
+  try {
+    assert.equal(await main(['setup', '--provider', 'claude'], w.io), 0, refusal(w));
+  } finally {
+    process.chdir(startedIn);
+  }
   assert.equal(JSON.parse(readFileSync(pinFile(w.io), 'utf8')).path, w.passCli);
   const found = w.err.findIndex(l => l.includes(`pass-cli found at ${w.passCli}, version 1.4.2`));
   assert.ok(found >= 0 && found < w.err.findIndex(l => l.includes('paste the access token')), w.err.join(''));
 
-  // An absolute PATH entry inside the working folder (a clone's bin a project tool added) refuses before any spawn.
+  // An absolute PATH entry inside the working folder (a clone's bin a project tool added) never supplies the pin:
+  // passed over for one outside it, and named when it is the only one, before any spawn.
   const w2 = world(t);
+  const clone = join(w2.cwd, 'node_modules', '.bin');
+  mkdirSync(clone, { recursive: true });
+  writeFileSync(join(clone, NAME), 'planted');
   writeFileSync(join(w2.cwd, NAME), 'planted');
-  w2.io.env = { ...w2.io.env, PATH: [w2.cwd, w2.bin].join(sep) };
+  const upper = process.platform === 'win32' ? w2.cwd.toUpperCase() : w2.cwd;
+  w2.io.env = { ...w2.io.env, PATH: [clone, upper].join(sep) };
   assert.equal(await main(['setup', '--provider', 'claude'], w2.io), 1);
   assert.match(refusal(w2), /^signet: the pass-cli found is inside the working folder/);
   assert.equal(w2.spawns.length, 0);
+  w2.err.length = 0;
+  w2.io.env = { ...w2.io.env, PATH: [clone, upper, w2.bin].join(sep) };
+  assert.equal(await main(['setup', '--provider', 'claude'], w2.io), 0, refusal(w2));
+  assert.equal(JSON.parse(readFileSync(pinFile(w2.io), 'utf8')).path, w2.passCli);
 
+  // A terminal that opens in the home folder finds a pass-cli installed under it.
+  const wh = world(t);
+  const local = join(wh.home, '.local', 'bin');
+  mkdirSync(local, { recursive: true });
+  writeFileSync(join(local, NAME), 'pass-cli v1');
+  Object.assign(wh.io, { cwd: wh.home, env: { ...wh.io.env, PATH: local } });
+  assert.equal(await main(['setup', '--provider', 'claude'], wh.io), 0, refusal(wh));
+  assert.equal(JSON.parse(readFileSync(pinFile(wh.io), 'utf8')).path, join(local, NAME));
+
+  // A drive's root as the working folder holds nothing; macOS ignores case, Linux doesn't.
+  assert.equal(insideHere({ platform: process.platform, cwd: parse(wh.bin).root, home: wh.home, fs }, wh.bin), false);
+  const upperBin = join(wh.cwd.toUpperCase(), 'bin');
+  assert.equal(insideHere({ platform: 'darwin', cwd: wh.cwd, home: wh.home, fs }, join(wh.cwd, 'bin')), true);
+  if (process.platform === 'linux') {
+    assert.equal(insideHere({ platform: 'darwin', cwd: wh.cwd, home: wh.home, fs }, upperBin), true);
+    assert.equal(insideHere({ platform: 'linux', cwd: wh.cwd, home: wh.home, fs }, upperBin), false);
+  }
+
+  if (process.platform !== 'win32') return;
   // On Windows the pin is pass-cli.exe only: a spawn of an extensionless path runs another file than the one hashed.
   const w3 = world(t);
-  w3.io.platform = 'win32';
   const bare = join(w3.bin, 'pass-cli');
   writeFileSync(bare, 'x');
   assert.equal(await main(['setup', '--provider', 'claude', '--pass-cli', bare], w3.io), 1);
   assert.match(refusal(w3), /^signet: that program is not pass-cli/);
   assert.equal(w3.spawns.length, 0);
+  // A path with no drive is no full path: the file hashed could be another than the file run.
+  assert.equal(await main(['setup', '--provider', 'claude', '--pass-cli', w3.passCli.slice(2)], w3.io), 2);
+  // And at run time: a pin naming an extensionless file refuses before the login.
+  await setUp(w3);
+  w3.state.open = false;
+  writeFileSync(pinFile(w3.io), JSON.stringify({ path: bare, version: '1.4.2' }));
+  w3.store.set(PIN_TARGET, Buffer.from(JSON.stringify({ path: bare, sha256: createHash('sha256').update('x').digest('hex') })));
+  w3.spawns.length = 0;
+  w3.err.length = 0;
+  assert.equal(await main(runArgs(), w3.io), 125);
+  assert.match(refusal(w3), /^signet: pass-cli changed/);
+  assert.ok(!w3.spawns.some(sp => sp.args[0] === 'login'));
+
+  // PATHEXT in upper case still pins the file as it is named on disk.
+  const w4 = world(t);
+  w4.io.env = { ...w4.io.env, PATHEXT: '.EXE;.CMD' };
+  assert.equal(await main(['setup', '--provider', 'claude'], w4.io), 0, refusal(w4));
+  assert.equal(JSON.parse(readFileSync(pinFile(w4.io), 'utf8')).path, w4.passCli);
+  // A PATH entry with no drive is no full path: it supplies no pin.
+  const w5 = world(t);
+  w5.io.env = { ...w5.io.env, PATH: w5.bin.slice(2) };
+  assert.equal(await main(['setup', '--provider', 'claude'], w5.io), 1);
+  assert.equal(existsSync(pinFile(w5.io)), false);
+  assert.equal(w5.spawns.length, 0);
 });
 
 // C4: the token is read in raw mode, and nothing typed is written back.
@@ -316,6 +380,22 @@ test('setup refuses cloud before any store call or spawn, refuses with no termin
   assert.match(refusal(w5), /^signet: the agent identity can't log in/);
   assert.equal(existsSync(sessionDir(w5.io, 'claude')), false);
   assert.ok(!w5.spawns.some(s => s.args[0] === 'login'));
+  // The pin, shared by every provider, is put back as it was: here, none.
+  assert.equal(existsSync(pinFile(w5.io)), false);
+  assert.equal(w5.store.has(PIN_TARGET), false);
+  // With another provider's pin there first, and pass-cli changed since, the failed setup puts that pin back byte for byte.
+  const w6 = world(t);
+  await setUp(w6, 'codex');
+  const pinText = readFileSync(pinFile(w6.io), 'utf8');
+  const pinRecord = Buffer.from(w6.store.get(PIN_TARGET));
+  writeFileSync(w6.passCli, 'pass-cli v2');
+  w6.credStore.write = (tg, b) => {
+    if (tg === tokenTarget('claude')) throw new Error('store down');
+    w6.store.set(tg, Buffer.from(b));
+  };
+  assert.equal(await main(['setup', '--provider', 'claude'], w6.io), 1);
+  assert.equal(readFileSync(pinFile(w6.io), 'utf8'), pinText);
+  assert.deepEqual(w6.store.get(PIN_TARGET), pinRecord);
 });
 
 // C5: a keyring that doesn't answer fails the login, with no fallback to fs.
@@ -343,20 +423,29 @@ test('a bad reason, secret or command refuses before any spawn, and the env file
   const withReason = r => ['run', '--provider', 'claude', ...(r === null ? [] : ['--reason', r]), '--secret', `A=${REF}`, '--', 'probe'];
   for (const r of [null, 'x'.repeat(301), 'line one\nline two', `bidi${String.fromCodePoint(0x202e)}`]) await run(withReason(r), 'a reason is required');
   const withSecret = s => ['run', '--provider', 'claude', '--reason', REASON, ...s.flatMap(v => ['--secret', v]), '--', 'probe'];
-  for (const s of [[], ['a=pass://V/I/F'], ['PROTON_PASS_X=pass://V/I/F'], ['NODE_OPTIONS=pass://V/I/F'], ['LD_PRELOAD=pass://V/I/F'], ['DYLD_INSERT_LIBRARIES=pass://V/I/F'], ['A=pass://V/I/F', 'A=pass://V/I/G'], ['A=pass://V/I'], ['A=pass://V//F'], ['A=http://V/I/F'], ...['"', "'", '$', '`', '=', '#', String.fromCharCode(92), String.fromCharCode(7)].map(c => [`A=pass://V/I${c}x/F`]), ['A=pass://V/-I/F']]) {
+  for (const s of [[], ['a=pass://V/I/F'], ['PROTON_PASS_X=pass://V/I/F'], ['NODE_OPTIONS=pass://V/I/F'], ['LD_PRELOAD=pass://V/I/F'], ['DYLD_INSERT_LIBRARIES=pass://V/I/F'], ['OPENSSL_CONF=pass://V/I/F'], ['A=pass://V/I/F', 'A=pass://V/I/G'], ['A=pass://V/I'], ['A=pass://V//F'], ['A=http://V/I/F'], ...['"', "'", '$', '`', '=', '#', String.fromCharCode(92), String.fromCharCode(7)].map(c => [`A=pass://V/I${c}x/F`]), ['A=pass://V/-I/F']]) {
     await run(withSecret(s), 'each --secret');
   }
+  assert.equal(refusal(w), 'signet: each --secret is NAME=pass://<vault>/<item>/<field>, with a name in capitals and digits not starting PROTON_PASS_, NODE_, LD_, DYLD_ or OPENSSL_, each name once');
   const withCommand = c => ['run', '--provider', 'claude', '--reason', REASON, '--secret', `A=${REF}`, '--', ...c];
   writeFileSync(join(w.cwd, 'local-only'), 'x');
   await run(withCommand(['local-only']), 'the command was not found');
   await run(withCommand(['pass-cli']), 'the command was not found');
   await run(withCommand([w.passCli]), 'the command was not found');
-  // On Windows a .cmd or .bat needs a shell: refused, with the hint.
-  writeFileSync(join(w.bin, 'tool.cmd'), 'x');
-  const before = { platform: w.io.platform, env: w.io.env };
-  Object.assign(w.io, { platform: 'win32', env: { ...w.io.env, PATHEXT: '.exe;.cmd' } });
-  await run(withCommand(['tool']), 'that program needs a shell');
+  // On Windows a .cmd or .bat needs a shell: refused, with the hint; the PATHEXT name is found before the bare one.
+  // A PATH entry that is the working folder, written in full, supplies no command either.
+  writeFileSync(join(w.cwd, 'here-only'), 'x');
+  const before = { env: w.io.env };
+  w.io.env = { ...w.io.env, PATH: [w.cwd, w.bin].join(process.platform === 'win32' ? ';' : ':') };
+  await run(withCommand(['here-only']), 'the command was not found');
   Object.assign(w.io, before);
+  if (process.platform === 'win32') {
+    writeFileSync(join(w.bin, 'tool.cmd'), 'x');
+    writeFileSync(join(w.bin, 'tool'), 'x');
+    w.io.env = { ...w.io.env, PATHEXT: '.exe;.cmd' };
+    await run(withCommand(['tool']), 'that program needs a shell');
+    Object.assign(w.io, before);
+  }
   assert.equal(w.spawns.length + w.runs.length, 0);
 
   w.state.open = true;
@@ -399,6 +488,28 @@ test('a held login lock makes a second signet wait and find the session open; a 
   assert.equal(await main(runArgs(), w2.io), 0, refusal(w2));
   assert.deepEqual(w2.spawns.map(s => s.args[0]), ['info', 'login', 'info']);
   assert.equal(existsSync(lock2), false);
+
+  // A lock seen stale but fresh once renamed is another signet's, made after this one looked: it goes back, and this one waits.
+  const w3 = world(t);
+  await setUp(w3);
+  w3.state.open = false;
+  const lock3 = join(dataDir(w3.io), 'claude', 'login.lock');
+  writeFileSync(lock3, '');
+  utimesSync(lock3, old, old);
+  w3.io.fs = { ...fs, renameSync: (from, to) => {
+    fs.renameSync(from, to);
+    const now = Date.now() / 1000;
+    if (from === lock3) fs.utimesSync(to, now, now);
+  } };
+  let held = false;
+  w3.state.onSleep = () => {
+    held = existsSync(lock3);
+    w3.state.open = true;
+    rmSync(lock3, { force: true });
+  };
+  assert.equal(await main(runArgs(), w3.io), 0, refusal(w3));
+  assert.ok(held, 'the fresh lock was back while this signet waited');
+  assert.ok(!w3.spawns.some(s => s.args[0] === 'login'), 'the waiting signet runs no login');
 });
 
 // C8: list prints names only, each made plain; output it can't parse is withheld.
@@ -475,6 +586,46 @@ test('status prints no value; forget logs out, removes the session and the token
   assert.equal(await main(['forget', '--provider', 'claude'], w2.io), 1);
   assert.match(w2.err.join(''), /forget: token failed/);
   assert.equal(existsSync(sessionDir(w2.io, 'claude')), false, 'the steps before it ran');
+});
+
+// C8, C12 (F-C12-2): with no token, status asks pass-cli nothing, so it never makes a session folder again after forget.
+test('status with no token says the session is closed and spawns nothing', async t => {
+  const w = world(t);
+  await setUp(w);
+  assert.equal(await main(['forget', '--provider', 'claude'], w.io), 0, refusal(w));
+  w.spawns.length = 0;
+  w.out.length = 0;
+  assert.equal(await main(['status', '--provider', 'claude'], w.io), 0);
+  assert.ok(w.out.join('').includes('token: absent') && w.out.join('').includes('session: closed'));
+  assert.deepEqual(w.spawns, []);
+});
+
+// C12 (F-C12-1), spec S6.3: pass-cli 2.7.1 keeps one keyring entry per session folder, named from the folder's canonical
+// path. This name is the one C12 saw for the claude session under C:\Users\mephi.
+test('on Windows, pass-cli\'s keyring entry for a session is named from its canonical .session path', () => {
+  const io = { platform: 'win32', home: 'C:\\Users\\mephi', fs: { realpathSync: { native: p => p } } };
+  if (process.platform === 'win32') {
+    assert.equal(passCliKeyName(io, 'claude'), 'cli-local-key:025d601748662e6b7d98db828e9f7f6f06b3438ca2e6be97f276d2646d702110.ProtonPassCLI');
+  }
+  assert.equal(passCliKeyName({ ...io, platform: 'darwin' }, 'claude'), null, 'unknown off Windows');
+  assert.equal(passCliKeyName({ ...io, fs: { realpathSync: { native: () => { throw new Error('ENOENT'); } } } }, 'claude'), null);
+});
+
+test('on Windows, forget deletes pass-cli\'s keyring entry for the session after the folder, and names the step when it fails', { skip: process.platform !== 'win32' && 'the entry is named on Windows only' }, async t => {
+  const w = world(t);
+  await setUp(w);
+  const name = passCliKeyName(w.io, 'claude');
+  assert.ok(name);
+  assert.equal(await main(['forget', '--provider', 'claude'], w.io), 0, refusal(w));
+  assert.deepEqual(w.keysDropped, [name]);
+  assert.equal(w.store.has(tokenTarget('claude')), false);
+
+  const w2 = world(t);
+  await setUp(w2);
+  w2.state.keyDown = true;
+  assert.equal(await main(['forget', '--provider', 'claude'], w2.io), 1);
+  assert.match(w2.err.join(''), /forget: pass-cli key failed/);
+  assert.equal(w2.store.has(tokenTarget('claude')), false, 'the token step still ran');
 });
 
 // C5, for real: the shim leaves the command no PROTON_PASS_ variable but an empty session folder, and runs it in the folder given.

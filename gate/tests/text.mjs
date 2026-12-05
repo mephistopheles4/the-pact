@@ -12,7 +12,7 @@ export const RENDER = join(GATE, 'render.mjs');
 
 // The open marks the pact source carries (#53), written out here rather than
 // read from gate/render.mjs, so the tests' expected render is their own.
-export const OPEN_MARKS = Object.freeze(['config-notice', 'usage-pause', 'usage-pause-session', 'tool-poster', 'tool-cleaner', 'tool-gh-app', 'setup-offer', 'moves', 'tiers', 'sensitive', 'workflow', 'lenses', 'qualities', 'cost-limits']);
+export const OPEN_MARKS = Object.freeze(['config-notice', 'usage-pause', 'usage-pause-session', 'tool-poster', 'tool-cleaner', 'tool-gh-app', 'tool-signet', 'setup-offer', 'moves', 'tiers', 'sensitive', 'workflow', 'lenses', 'qualities', 'cost-limits']);
 const OPEN_MARK_LINE_RE = new RegExp(`^ *<!-- pact:(?:begin|end) (?:${OPEN_MARKS.join('|')}) -->$`);
 
 // The one-time setup offer (PACT-162), written out here too: every configured render holds it until it or the command is off.

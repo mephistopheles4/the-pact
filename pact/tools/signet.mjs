@@ -27,9 +27,9 @@ import { createHash, randomBytes } from 'node:crypto';
 import { spawn as spawnAsync, spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import { constants as osConstants, tmpdir, userInfo } from 'node:os';
-import { isAbsolute, join } from 'node:path';
+import { isAbsolute, join, parse, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Refusal, envGet, keyFolder, keyFolderInUse, makeStore, tidyKeyFolder } from './keystore.mjs';
+import { Refusal, deletePassCliKey, envGet, keyFolder, keyFolderInUse, makeStore, tidyKeyFolder } from './keystore.mjs';
 
 export const PROVIDERS = Object.freeze(['claude', 'codex', 'antigravity']);
 const NS = 'signet';
@@ -55,11 +55,11 @@ export const REASONS = Object.freeze({
   'token/missing': 'this provider has no token: run setup in your own terminal',
   'pass-cli/missing': 'pass-cli is not where setup found it, or setup has not run: run setup again',
   'pass-cli/name': 'that program is not pass-cli (on Windows, pass-cli.exe)',
-  'pass-cli/here': 'the pass-cli found is inside the working folder: run setup from another folder, or give --pass-cli with the one you installed',
-  'pass-cli/changed': 'pass-cli changed since setup: run setup again',
+  'pass-cli/here': 'the pass-cli found is inside the working folder: run setup from another folder, or give --pass-cli with the full path of the one you installed',
+  'pass-cli/changed': 'pass-cli changed since setup: if you upgraded it, run setup again; if you did not, reinstall it from Proton first',
   login: "the agent identity can't log in; its token may have expired: renew it in Proton Pass and run setup again",
   reason: 'a reason is required: one line, 1 to 300 printable characters, with no pass:// in it',
-  secret: 'each --secret is NAME=pass://<vault>/<item>/<field>, with a name in capitals and digits not starting PROTON_PASS_, each name once',
+  secret: 'each --secret is NAME=pass://<vault>/<item>/<field>, with a name in capitals and digits not starting PROTON_PASS_, NODE_, LD_, DYLD_ or OPENSSL_, each name once',
   'secret/env': 'a variable in the environment holds pass://; unset it, and pass references with --secret only',
   command: 'the command was not found on PATH, is pass-cli, or holds pass://',
   'command/shell': 'that program needs a shell: name the shell, as in pwsh -NoProfile -Command ... or sh -c ...',
@@ -70,7 +70,7 @@ export const REASONS = Object.freeze({
   'store/none': 'no secret store answers here: start a Secret Service (such as gnome-keyring), or run setup with --store file to keep the token in a file only you can read',
   'store/file': 'a key folder is in use at ~/.local/share/the-pact-signet: run setup with --store file to keep the token there, or forget every provider to move it',
   forget: 'forget did not finish: the lines above say which step failed',
-  refused: 'refused',
+  refused: 'refused: that is not a call signet makes; run node signet.mjs help',
 });
 
 const refuse = id => {
@@ -181,6 +181,7 @@ export function realIo(overrides = {}) {
     ...overrides,
   };
   io.secrets ??= new Set();
+  io.dropPassCliKey ??= (/** @type {string} */ target) => deletePassCliKey(io, target);
   return io;
 }
 
@@ -292,7 +293,7 @@ function loadPin(io) {
   } catch {
     return refuse('pass-cli/missing');
   }
-  if (!isObject(v) || typeof v.path !== 'string' || !isAbsolute(v.path) || typeof v.version !== 'string' || !io.fs.existsSync(v.path)) refuse('pass-cli/missing');
+  if (!isObject(v) || typeof v.path !== 'string' || !fullPath(io, v.path) || typeof v.version !== 'string' || !io.fs.existsSync(v.path)) refuse('pass-cli/missing');
   return { path: v.path, version: v.version };
 }
 
@@ -355,6 +356,14 @@ async function loginOnce(io, p, pin, reason) {
         const gone = `${lock}.${randomBytes(8).toString('hex')}.stale`;
         try {
           io.fs.renameSync(lock, gone);
+          // A lock that turns out fresh was another signet's, made after this one looked: it goes back, unless a newer one is there.
+          if (io.now() - io.fs.lstatSync(gone).mtimeMs <= STALE_MS) {
+            try {
+              io.fs.linkSync(gone, lock);
+            } catch {
+              // a newer lock holds the name
+            }
+          }
           io.fs.unlinkSync(gone);
         } catch {
           // another signet took it first
@@ -412,10 +421,36 @@ export function checkSecrets(values) {
     const name = v.slice(0, at);
     const ref = v.slice(at + 1);
     const parts = ref.startsWith('pass://') ? ref.slice('pass://'.length).split('/') : [];
-    if (at < 1 || !NAME_RE.test(name) || /^(?:PROTON_PASS_|NODE_|LD_|DYLD_)/.test(name) || out.some(s => s.name === name) || parts.length !== 3 || !parts.every(goodPart)) refuse('secret');
+    if (at < 1 || !NAME_RE.test(name) || /^(?:PROTON_PASS_|NODE_|LD_|DYLD_|OPENSSL_)/.test(name) || out.some(s => s.name === name) || parts.length !== 3 || !parts.every(goodPart)) refuse('secret');
     out.push({ name, ref });
   }
   return out;
+}
+
+/** A full path: absolute, and on Windows with its drive or share, so the file hashed is the file run. */
+const fullPath = (io, p) => isAbsolute(p) && (io.platform !== 'win32' || /^(?:[A-Za-z]:[\\/]|[\\/]{2}[^\\/])/.test(p));
+
+/** A path's real form, links and case resolved where the file system can; the path itself where it can't. */
+function realOf(io, p) {
+  try {
+    return (io.fs.realpathSync.native ?? io.fs.realpathSync)(p);
+  } catch {
+    return resolve(p);
+  }
+}
+
+/**
+ * Whether a folder is the working folder or inside it, by real path, case ignored on Windows and macOS.
+ * A working folder that is the home folder or a drive's root is the owner's own: nothing is inside it, so a
+ * program installed under home is found from a terminal that opens there.
+ */
+export function insideHere(io, dir) {
+  const fold = s => (io.platform === 'win32' || io.platform === 'darwin' ? s.toLowerCase() : s);
+  const trim = s => s.replace(/[\\/]+$/, '');
+  const here = fold(trim(realOf(io, io.cwd)));
+  if (here === '' || here === fold(trim(realOf(io, io.home))) || here === fold(trim(parse(here).root))) return false;
+  const d = fold(trim(realOf(io, dir)));
+  return d === here || (d.startsWith(here) && /^[\\/]/.test(d.slice(here.length)));
 }
 
 /** A program on PATH (with PATHEXT on Windows), never in the working folder; a name with a separator is taken as given. */
@@ -430,7 +465,7 @@ export function findProgram(io, name) {
   if (/[\\/]/.test(name)) return exists(name) ? name : null;
   // On Windows the PATHEXT names come first, as the shell finds a program; the bare name last.
   const exts = io.platform === 'win32' ? [...(envGet(io.env, 'PATHEXT') ?? '.COM;.EXE;.BAT;.CMD').split(';').filter(Boolean), ''] : [''];
-  const dirs = (envGet(io.env, 'PATH') ?? '').split(io.platform === 'win32' ? ';' : ':').filter(d => d !== '' && isAbsolute(d));
+  const dirs = (envGet(io.env, 'PATH') ?? '').split(io.platform === 'win32' ? ';' : ':').filter(d => d !== '' && fullPath(io, d) && !insideHere(io, d));
   // The extension in lower case, as a program is named on disk, whatever case PATHEXT gives it.
   for (const d of dirs) for (const e of exts.map(x => x.toLowerCase())) if (exists(join(d, name + e))) return join(d, name + e);
   return null;
@@ -477,14 +512,13 @@ async function setup(io, p, { store, passCli }) {
     }
   }
   // pass-cli: an absolute --pass-cli, or PATH, never the working folder.
-  if (passCli !== undefined && !isAbsolute(passCli)) refuse('usage');
+  if (passCli !== undefined && !fullPath(io, passCli)) refuse('usage');
   const path = passCli ?? findProgram(io, 'pass-cli');
+  // A PATH entry a project tool put inside the working folder (a clone's bin, a venv) can't supply the program the token goes to:
+  // findProgram skips such entries, and a pass-cli found only there is named, so the owner knows why.
+  if (passCli === undefined && !path && findProgram({ ...io, cwd: io.home }, 'pass-cli')) refuse('pass-cli/here');
   if (!path || !io.fs.existsSync(path)) refuse('pass-cli/missing');
   if (!pinName(io, path)) refuse('pass-cli/name');
-  // A PATH entry a project tool put inside the working folder (a clone's bin, a venv) can't supply the program the token goes to.
-  const here = join(io.cwd, '.').replace(/[\\/]$/, '');
-  const same = (a, b) => (io.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b);
-  if (same(path.slice(0, here.length), here) && /^[\\/]/.test(path.slice(here.length))) refuse('pass-cli/here');
   const v = pass(io, { path }, ['--version'], allowEnv(io, p), { keepOut: true });
   const version = /\b(\d+\.\d+\.\d+[0-9A-Za-z.+-]*)/.exec(v.stdout)?.[1];
   if (!v.ok || !version) refuse('pass-cli/missing');
@@ -512,6 +546,8 @@ async function setup(io, p, { store, passCli }) {
     }
   }
   makeDir(io, sessionDir(io, p));
+  // The pin is shared by every provider: a failed setup puts back the one it found.
+  const pinBefore = { file: readOptionalText(io, pinFile(io)), record: readPinRecord(io) };
   let ok = false;
   try {
     writeText(io, pinFile(io), `${JSON.stringify({ path, version }, null, 2)}\n`);
@@ -529,9 +565,42 @@ async function setup(io, p, { store, passCli }) {
       // said by the refusal below
     }
     removeTree(io, sessionDir(io, p));
+    restorePin(io, pinBefore);
     refuse('login');
   }
   say(io, `signet: ${p} ready`);
+}
+
+function readOptionalText(io, path) {
+  try {
+    return io.fs.readFileSync(path, 'utf8');
+  } catch {
+    return null;
+  }
+}
+
+function readPinRecord(io) {
+  try {
+    return io.credStore.read(PIN_TARGET);
+  } catch {
+    return null;
+  }
+}
+
+/** Puts back the pin file and record a failed setup found, or removes those it made. */
+function restorePin(io, before) {
+  try {
+    if (before.file === null) io.fs.rmSync(pinFile(io), { force: true });
+    else writeText(io, pinFile(io), before.file);
+  } catch {
+    // said by the refusal that follows
+  }
+  try {
+    if (before.record) io.credStore.write(PIN_TARGET, before.record);
+    else io.credStore.delete(PIN_TARGET);
+  } catch {
+    // said by the refusal that follows
+  }
 }
 
 /** run: one command with the named secrets in its environment, by reference. */
@@ -617,13 +686,36 @@ function status(io, p) {
     pin = null;
   }
   say(io, `pass-cli: ${pin ? `${pin.path} ${pin.version}` : 'missing'}`);
-  say(io, `session: ${pin && pass(io, pin, ['info'], allowEnv(io, p)).ok ? 'open' : 'closed'}`);
+  // With no token there is no session to ask about, and asking would make pass-cli create the session folder again.
+  say(io, `session: ${pin && token === 'present' && pass(io, pin, ['info'], allowEnv(io, p)).ok ? 'open' : 'closed'}`);
   say(io, `log: ${logFile(io)}`);
 }
 
-/** forget: log out, delete the session folder, delete the token; each step runs whatever the one before did. */
+/**
+ * pass-cli's own keyring entry for a provider's session (spec 0026 S6.3, as C12 found with pass-cli 2.7.1): on Windows a
+ * generic credential named for the SHA-256 of the session's `.session` folder, in its canonical `\\?\` form. It is the
+ * session's alone, and `logout` leaves it. Off Windows its form is unknown: null.
+ * @param {any} io
+ * @param {string} p
+ * @returns {string | null}
+ */
+export function passCliKeyName(io, p) {
+  if (io.platform !== 'win32') return null;
+  let base;
+  try {
+    base = (io.fs.realpathSync.native ?? io.fs.realpathSync)(dataDir(io));
+  } catch {
+    return null;
+  }
+  const dir = [String(base).replace(/\\+$/, ''), p, 'session', '.session'].join('\\');
+  const canonical = dir.startsWith('\\\\') ? `\\\\?\\UNC\\${dir.slice(2)}` : `\\\\?\\${dir}`;
+  return `cli-local-key:${sha256(Buffer.from(canonical, 'utf8'))}.ProtonPassCLI`;
+}
+
+/** forget: log out, delete the session folder and pass-cli's key for it, delete the token; each step runs whatever the one before did. */
 function forget(io, p) {
   const failed = [];
+  const key = passCliKeyName(io, p);
   try {
     const pin = loadPin(io);
     if (!pass(io, pin, ['logout', '--force'], allowEnv(io, p)).ok) failed.push('logout');
@@ -631,6 +723,13 @@ function forget(io, p) {
     failed.push('logout');
   }
   if (!removeTree(io, sessionDir(io, p))) failed.push('session folder');
+  if (key) {
+    try {
+      io.dropPassCliKey(key);
+    } catch {
+      failed.push('pass-cli key');
+    }
+  }
   try {
     io.credStore.delete(tokenTarget(p));
     if (io.credStore.kind === 'file') tidyKeyFolder(io, NS);
@@ -656,7 +755,7 @@ Rules for an agent:
 - Give a reason on every use, in your own words: "<issue or session>: <what for>". It leaves the machine, so put no secret, reference or outside text in it.
 - Name secrets by reference only. signet takes no value, and prints none.
 - Use a secret only for the task the owner asked for, in a command run on this machine.
-- Let the program read the secret from its environment, and never pass it on: not on its own command line, not over a network.
+- Let the program read the secret from its environment and use it itself. Never copy the value into another command's arguments, a file, or a request you write.
 - Never put a value in chat, a file in a repo, an issue, a pull request, a URL or a web form.
 - pass-cli masks values in the command's output, but not one encoded, sliced, written to a file, or short.
 - To run a shell line, name the shell: pwsh -NoProfile -Command ..., sh -c ....
