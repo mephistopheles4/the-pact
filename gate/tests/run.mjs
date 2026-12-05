@@ -464,7 +464,8 @@ export function parseArgs(argv) {
   if (opts.base !== null && opts.base.startsWith('-')) return { error: `a base that starts with a dash` };
   // A narrower pick skips fewer tests, so only full can match the list.
   if (opts.skips !== null && opts.tier !== 'full') return { error: `--skips is for the full tier only` };
-  // changed runs on the host anyway (athanor can't), so it has nothing to fall back from.
+  // changed has no host fallback: athanor runs it (`athanor run changed`), and
+  // when athanor can't, a fast run with the fallback covers building.
   if (opts.hostFallback !== null && opts.tier === 'changed') return { error: `--host-fallback is for the fast and full tiers only` };
   return { opts };
 }
