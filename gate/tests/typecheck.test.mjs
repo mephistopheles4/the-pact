@@ -1,10 +1,15 @@
 // PACT-153 C3 and C4: the type check passes only when tsc ran and its
 // complaints match the baseline exactly. The compiler is handed in as a result,
 // since no job has it on disk while the suite runs; what the real one catches
-// is recorded on the issue.
+// is recorded on the issue. The lock file's test at the end backs the threat
+// model's line on the type checker's packages.
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { check } from '../../typecheck/check.mjs';
+import { REPO } from './text.mjs';
 
 const A = "a.mjs(3,7): error TS2339: Property 'x' does not exist on type '{}'.";
 const A2 = "a.mjs(9,1): error TS2339: Property 'y' does not exist on type '{}'.";
@@ -49,7 +54,8 @@ for (const [label, over, says] of [
   ['an error that names no file', { result: said(A, B, "error TS5023: Unknown compiler option 'x'.") }, 'TS5023'],
   ['a missing baseline', { baseline: null }, 'baseline.json'],
   ['a baseline that is not JSON', { baseline: '{' }, 'baseline.json'],
-  ['an argument it does not know', { args: ['--raise'] }, '--raise'],
+  ['a baseline that holds null', { baseline: 'null' }, 'baseline.json'],
+  ['a baseline that holds null under --lower', { baseline: 'null', args: ['--lower'] }, 'baseline.json'],
 ]) {
   test(`typecheck: fails on ${label}`, () => {
     const r = outcome(over);
@@ -74,3 +80,39 @@ test('typecheck: --lower writes the first baseline when there is none, and not a
   assert.equal(failed.ok, false);
   assert.deepEqual(failed.wrote, []);
 });
+
+// C4, as CI starts it: a failure reaches the exit code. The argument is refused before the compiler is looked for, so the run is the same with and without the packages.
+test('typecheck: run as a script, a failure exits 1 and says so last', () => {
+  const r = spawnSync(process.execPath, [join(REPO, 'typecheck', 'check.mjs'), '--raise'], { encoding: 'utf8' });
+  assert.equal(r.status, 1, r.stderr);
+  assert.match(r.stdout, /--raise[^]*\ntypecheck: fail\n$/);
+});
+
+/** Where a lock file takes a package from anywhere but its own name and version on npm's registry, or without a hash. */
+function lockProblems(lock) {
+  return Object.entries(lock.packages).flatMap(([path, { version, resolved, integrity }]) => {
+    if (path === '') return [];
+    const name = path.slice(path.lastIndexOf('node_modules/') + 'node_modules/'.length);
+    const want = `https://registry.npmjs.org/${name}/-/${name.split('/').at(-1)}-${version}.tgz`;
+    return resolved === want && /^sha512-[A-Za-z0-9+/]{86}==$/.test(integrity ?? '') ? [] : [path];
+  });
+}
+const lockFile = () => JSON.parse(readFileSync(join(REPO, 'typecheck', 'package-lock.json'), 'utf8'));
+
+test("typecheck: the lock file takes each package from npm's registry, by hash", () => {
+  const lock = lockFile();
+  assert.ok(lock.packages['node_modules/typescript'] && lock.packages['node_modules/@types/node'], 'the listing holds both pins');
+  assert.deepEqual(lockProblems(lock), []);
+});
+
+for (const [label, plant] of [
+  ['from another host', e => (e.resolved = e.resolved.replace('registry.npmjs.org', 'registry.example.org'))],
+  ['under another name', e => (e.resolved = e.resolved.replaceAll('typescript', 'typescrlpt'))],
+  ['with no hash', e => delete e.integrity],
+]) {
+  test(`typecheck: the lock file check catches a package taken ${label}`, () => {
+    const lock = lockFile();
+    plant(lock.packages['node_modules/typescript']);
+    assert.deepEqual(lockProblems(lock), ['node_modules/typescript']);
+  });
+}

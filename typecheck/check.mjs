@@ -65,6 +65,8 @@ export function check({ args, compile, baseline, write }) {
     } catch (e) {
       return fail(`typecheck/baseline.json is not JSON: ${e.message}`);
     }
+    // null below means there is no baseline yet, so one that says null can't stand.
+    if (want === null || typeof want !== 'object' || Array.isArray(want)) return fail('typecheck/baseline.json does not hold an object.');
   } else if (!lower) return fail('typecheck/baseline.json is missing.');
 
   const { found, broken } = readResult(compile());
@@ -94,14 +96,15 @@ export function check({ args, compile, baseline, write }) {
   return { ok: true, lines: [`${found.length} known complaints, none new.`, 'typecheck: pass'] };
 }
 
+function compile() {
+  if (!existsSync(TSC)) return { status: null, error: new Error('it is not installed; run npm ci --prefix typecheck --ignore-scripts --no-audit --no-fund') };
+  return spawnSync(process.execPath, [TSC, '-p', '.', '--pretty', 'false'], { cwd: dirname(HERE), encoding: 'utf8', maxBuffer: 1 << 26, windowsHide: true });
+}
+
 function main() {
-  if (!existsSync(TSC)) {
-    console.log('tsc is not installed. Run: npm ci --prefix typecheck --ignore-scripts --no-audit --no-fund\ntypecheck: fail');
-    return 1;
-  }
   const { ok, lines } = check({
     args: process.argv.slice(2),
-    compile: () => spawnSync(process.execPath, [TSC, '-p', '.', '--pretty', 'false'], { cwd: dirname(HERE), encoding: 'utf8', maxBuffer: 1 << 26, windowsHide: true }),
+    compile,
     baseline: existsSync(BASELINE) ? readFileSync(BASELINE, 'utf8') : null,
     write: text => writeFileSync(BASELINE, text),
   });
