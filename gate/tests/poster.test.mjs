@@ -474,12 +474,12 @@ for (const [surface, page] of [['issue', `${WEB}/issues`], ['pull-request', `${W
 
 // PACT-164: GitHub's 4xx answer, as gh 2.103 prints one, says nothing landed, and the answer's own errors say why
 test('a post GitHub refused says nothing was posted, why, and to post again without the owner', t => {
-  const answer = { message: 'Validation Failed', errors: [{ resource: 'PullRequest', field: 'head', code: 'invalid', value: 'zzposted' }, { message: 'No commits between main and x' }], status: '422' };
+  const answer = { message: 'Validation Failed', errors: [{ resource: 'PullRequest', field: 'head', code: 'invalid', value: 'zzposted' }, 'No commits between main and x\nsecond line', { message: 'Third' }], status: '422' };
   const r = run(t, 'pull-request', world({ fail: { POST: { stdout: JSON.stringify(answer), stderr: 'gh: Validation Failed (HTTP 422)\n' } } }), { machine: OTHER });
   assertNext(r, REFUSED_NEXT, 3, 'RESULT: failed');
-  assert.deepEqual(r.lines.slice(0, 2), ['gh said: "gh: Validation Failed (HTTP 422)"', 'GitHub said: "PullRequest head invalid; No commits between main and x"']);
+  assert.deepEqual(r.lines.slice(0, 2), ['gh said: "gh: Validation Failed (HTTP 422)"', 'GitHub said: "PullRequest head invalid; No commits between main and x; Third"']);
   assert.ok(!out(r).includes('zzposted'), out(r));
-  const leaky = run(t, 'pull-request', world({ fail: { POST: { stdout: JSON.stringify({ errors: [`bad ${ENV_SECRET}`] }), stderr: 'gh: Validation Failed (HTTP 422)\n' } } }), { env: { MY_API_KEY: ENV_SECRET } });
+  const leaky = run(t, 'pull-request', world({ fail: { POST: { stdout: JSON.stringify({ errors: `bad ${ENV_SECRET}` }), stderr: 'gh: Validation Failed (HTTP 422)\n' } } }), { env: { MY_API_KEY: ENV_SECRET } });
   assert.ok(leaky.lines.includes('GitHub said: (withheld: secret/env)'), out(leaky));
   assert.ok(!out(leaky).includes(ENV_SECRET));
 });
@@ -490,8 +490,8 @@ for (const [stderr, next] of [
   ['gh: Not Found (HTTP 404)\ngh: This API operation needs the "repo" scope.', REFUSED_NEXT],
   ['gh: Request Timeout (HTTP 408)', FAILED_NEXT(POST_PAGE)],
   ['gh: Server Error (HTTP 502)', FAILED_NEXT(POST_PAGE)],
-  ['gh: was (HTTP 422) upstream (HTTP 502)', FAILED_NEXT(POST_PAGE)],
-  ['Post "https://api.github.com/x": read: connection reset', FAILED_NEXT(POST_PAGE)],
+  ['gh: was (HTTP 422) upstream reset', FAILED_NEXT(POST_PAGE)],
+  ['Post "https://api.github.com/x": connection reset (HTTP 422)', FAILED_NEXT(POST_PAGE)],
 ]) {
   test(`a post that fails with ${JSON.stringify(stderr)} ${next === REFUSED_NEXT ? 'was refused' : 'may have landed'}`, t => {
     assertNext(run(t, 'issue-comment', world({ fail: { POST: stderr } }), { machine: OTHER }), next, 3, 'RESULT: failed');

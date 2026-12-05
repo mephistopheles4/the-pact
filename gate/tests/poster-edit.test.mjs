@@ -350,7 +350,7 @@ test('C11: mismatch, unverified, failed and unavailable, each with its NEXT line
   // PACT-164: a 4xx answer means the edit didn't land.
   const refusedEdit = edit(t, s, world({ fail: { 'PATCH before': 'gh: Validation Failed (HTTP 422)' } }));
   assert.equal(refusedEdit.code, 3);
-  assert.deepEqual(refusedEdit.lines.slice(-2), ["NEXT: GitHub refused the edit, so nothing was changed. Fix what the lines above name and send it again, with no word from the owner. If you can't fix it, tell the owner, and go on.", 'RESULT: failed']);
+  assert.deepEqual(refusedEdit.lines, ['gh said: "gh: Validation Failed (HTTP 422)"', "NEXT: GitHub refused the edit, so nothing was changed. Fix what the lines above name and send it again, with no word from the owner. If you can't fix it, tell the owner, and go on.", 'RESULT: failed']);
   for (const w of [world({ fail: { [`GET ${PATHS[s]} before`]: 'HTTP 502: Bad Gateway' } }), world({ store: { ...items(), [PATHS[s]]: { id: 9001, body: SIGNED, user: 'not an object', issue_url: `${API}/issues/5` } } })]) {
     const r2 = edit(t, s, w);
     assert.equal(r2.code, 4, text(r2));

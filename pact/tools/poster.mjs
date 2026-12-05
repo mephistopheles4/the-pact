@@ -1200,13 +1200,12 @@ function wasRefused(stderr) {
 
 /**
  * Why GitHub refused: the `errors` its answer lists, which gh leaves out of its
- * error line. Never an error's `value`, which quotes what was sent.
+ * error line: a list or one string, the first line of each. Never an error's
+ * `value`, which quotes what was sent.
  */
 function whyLines(stdout, ctx) {
-  const errors = parseJson(stdout)?.errors;
-  if (!Array.isArray(errors)) return [];
-  const why = errors
-    .map(e => (typeof e === 'string' ? [e] : [e?.resource, e?.field, e?.code, e?.message]).filter(x => typeof x === 'string').join(' '))
+  const why = [parseJson(stdout)?.errors].flat()
+    .map(e => (typeof e === 'string' ? [e] : [e?.resource, e?.field, e?.code, e?.message]).filter(x => typeof x === 'string').join(' ').split(LINE_END_RE)[0])
     .filter(Boolean)
     .join('; ');
   return why ? [saidLine(why, ctx, 'GitHub')] : [];
