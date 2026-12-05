@@ -70,7 +70,7 @@ const GH_FORBIDDEN_FIRST = new Set(['auth', 'extension', 'extensions', 'ext', 'a
 /** The fixed words a refusal can print. A refusal carries an id from here, never a message. */
 export const REASONS = Object.freeze({
   usage: 'usage: see the header of gh-app.mjs',
-  platform: 'this helper runs on Windows only',
+  platform: 'this helper runs on Windows, macOS and Linux only',
   provider: 'the provider is not claude, codex or antigravity',
   'pin/missing': 'there is no pin file, or it is not the pinned shape',
   'pin/unpinned': 'that provider is not pinned',
@@ -258,8 +258,20 @@ public static class PactCred {
 export const PS_ENCODED = Buffer.from(PS_SOURCE, 'utf16le').toString('base64');
 export const PS_SCRIPT = PS_SOURCE;
 
-/** The credential store: read, write, delete and list generic credentials, each one PowerShell call. */
+/**
+ * The store the helper keeps the key and its tokens in, picked by platform: an
+ * object { kind, read, write, delete, list }. read gives a Buffer, or null when
+ * nothing is stored; delete succeeds when nothing is stored; any other failure
+ * refuses `store`, and no call prints or carries a store's own output.
+ */
 export function makeCredStore(io) {
+  if (io.platform === 'win32') return credentialManager(io);
+  const no = () => refuse('platform');
+  return { kind: null, read: no, write: no, delete: no, list: no };
+}
+
+/** Windows Credential Manager: read, write, delete and list generic credentials, each one PowerShell call. */
+function credentialManager(io) {
   const run = makeRun(io);
   const root = envGet(io.env, 'SYSTEMROOT');
   const ps = `${/^[A-Za-z]:\\[A-Za-z0-9 _.\\-]{1,120}$/.test(root ?? '') ? root : 'C:\\Windows'}\\System32\\WindowsPowerShell\\v1.0\\powershell.exe`;
@@ -271,6 +283,7 @@ export function makeCredStore(io) {
     return lines;
   };
   return {
+    kind: 'credential-manager',
     read(target) {
       const [first] = call('read', target);
       if (first === 'NONE') return null;
@@ -482,8 +495,9 @@ async function revoke(io, token) {
 
 // ---------------------------------------------------------------- mintToken
 
-const needWindows = io => {
-  if (io.platform !== 'win32') refuse('platform');
+const PLATFORMS = new Set(['win32', 'darwin', 'linux']);
+const needPlatform = io => {
+  if (!PLATFORMS.has(io.platform)) refuse('platform');
 };
 
 /** The cached token for this target, or null: a malformed or near-expiry entry is a miss, and nothing of it is printed. */
@@ -554,7 +568,7 @@ async function repoInstallation(io, { owner, name }, jwt, app, noneTarget) {
  * and certificate checks off.
  */
 export async function mintToken({ provider, repo, set }, io = realIo()) {
-  needWindows(io);
+  needPlatform(io);
   if (!PROVIDERS.includes(provider)) refuse('provider');
   if (!Object.hasOwn(SETS, set)) refuse('usage');
   if (envGet(io.env, 'NODE_TLS_REJECT_UNAUTHORIZED') === '0') refuse('tls');
@@ -922,7 +936,7 @@ async function gitCredential(io, provider, op) {
     if (envGet(io.env, FALLBACK_ENV) !== undefined) refuse('refused');
     q = readRequest(io.stdin());
     if (q.protocol !== 'https' || q.host !== 'github.com' || typeof q.path !== 'string') refuse('repo/shape');
-    needWindows(io);
+    needPlatform(io);
     // git reads GIT_SSL_NO_VERIFY as set for any value, an empty one included.
     if (envGet(io.env, 'GIT_SSL_NO_VERIFY') !== undefined || sslVerifyOffByEnv(io.env)) refuse('tls');
     const token = await mintToken({ provider, repo: parseRepo(q.path, true), set: 'git' }, io);
@@ -1207,7 +1221,7 @@ export async function main(argv, io = realIo()) {
       await gitCredential(io, provider, rest[0]);
       return 0;
     }
-    needWindows(io);
+    needPlatform(io);
     if (mode === 'setup') {
       const appId = Number(flags['--app-id']);
       if (!/^[1-9][0-9]{0,15}$/.test(flags['--app-id'] ?? '') || !isId(appId) || !flags['--key']) return refuse('usage');

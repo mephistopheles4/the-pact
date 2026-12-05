@@ -56,7 +56,7 @@ test('mintToken asks for one repo and the set\'s permissions, signed as the app 
     { id: 'no-pin-file', reason: 'pin/missing', world: { pin: false }, run: w => mint(w) },
     { id: 'tls-off', reason: 'tls', world: { env: { NODE_TLS_REJECT_UNAUTHORIZED: '0' } }, run: w => mint(w) },
     { id: 'tls-off-lowercase-name', reason: 'tls', world: { env: { node_tls_reject_unauthorized: '0' } }, run: w => mint(w) },
-    { id: 'not-windows', reason: 'platform', world: { platform: 'linux' }, run: w => mint(w) },
+    { id: 'another-platform', reason: 'platform', world: { platform: 'freebsd' }, run: w => mint(w) },
     // S4's check: each field of GitHub's own record.
     { id: 'pin-app-id-differs', reason: 'pin/check', setup: w => { w.state.app.id = 5; }, run: w => mint(w) },
     { id: 'pin-app-owner-differs', reason: 'pin/check', setup: w => { w.state.app.owner.id = 5; }, run: w => mint(w) },
@@ -273,7 +273,7 @@ test('git-credential get prints username and password on stdout only for an http
     { id: 'ssl-verify-zero-by-git-c', lines: GOOD_ASK, env: { GIT_CONFIG_PARAMETERS: "'http.sslVerify'='00'" }, reason: 'tls' },
     { id: 'ssl-verify-empty-by-git-c', lines: GOOD_ASK, env: { GIT_CONFIG_PARAMETERS: "'http.sslVerify'=''" }, reason: 'tls' },
     { id: 'ssl-verify-off-by-config-count', lines: GOOD_ASK, env: { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'http.sslVerify', GIT_CONFIG_VALUE_0: 'false' }, reason: 'tls' },
-    { id: 'not-windows', lines: GOOD_ASK, platform: 'darwin', reason: 'platform' },
+    { id: 'another-platform', lines: GOOD_ASK, platform: 'freebsd', reason: 'platform' },
     { id: 'pin-fails', lines: GOOD_ASK, setup: w => { w.state.app.events = ['push']; }, reason: 'pin/check' },
   ];
   for (const r of rows) {
@@ -466,13 +466,23 @@ test('parseRepo: owner/name only; a .git suffix is dropped only when asked', () 
   for (const bad of ['', 'a', 'a/', '/b', 'a/b/c', 'a b/c', '-a/b', 'a/..', 'a/.', 'a/b c', 'a/b;c', 5, null]) assert.throws(() => parseRepo(bad), e => e.id === 'repo/shape', String(bad));
 });
 
-// #602 C6 (added): the helper is Windows only, and a refusal prints nothing on stdout (#602 C3).
-test('every mode refuses off Windows and names the platform, and git-credential prints nothing on stdout', async t => {
+// PACT-37 C8 (was #602 C6): the helper runs on Windows, macOS and Linux only, and a refusal prints nothing on stdout (#602 C3).
+test('every mode refuses on another platform and names the platforms, and git-credential prints nothing on stdout', async t => {
   for (const argv of [['status'], ['forget'], ['gh', '-R', REPO, '--', 'issue', 'list'], ['setup', '--app-id', '1', '--key', 'x.pem']]) {
-    const w = world(t, { platform: 'linux' });
+    const w = world(t, { platform: 'freebsd' });
     assert.equal(await main([argv[0], '--provider', 'claude', ...argv.slice(1)], w.io), 1, argv[0]);
     assert.equal(printed(w).err, `gh-app: ${REASONS.platform}\n`);
     assert.equal(w.spy.spawns.length + w.spy.fetches.length, 0);
+  }
+  assert.equal(REASONS.platform, 'this helper runs on Windows, macOS and Linux only');
+});
+
+// PACT-37 C1, C2: on macOS and Linux a mint reads the key from the store in use and mints, as on Windows.
+test('a mint on macOS and on Linux reads the key from the store and mints a token', async t => {
+  for (const platform of ['darwin', 'linux']) {
+    const w = world(t, { platform });
+    const token = await mintToken({ provider: 'claude', repo: REPO, set: 'git' }, w.io);
+    assert.ok(w.knownTokens.has(token), platform);
   }
 });
 
@@ -1013,6 +1023,7 @@ test('the credential store calls PowerShell by its fixed path with a fixed scrip
   const secret = Buffer.from('s3cret-key-bytes-'.repeat(8));
   const reply = { value: 'OK' };
   const io = {
+    platform: 'win32',
     env: { SystemRoot: 'C:\\Windows' },
     tmp: join(process.cwd(), '.'),
     fs: { mkdtempSync: () => 'tmp-run', rmSync: () => {} },
@@ -1022,6 +1033,7 @@ test('the credential store calls PowerShell by its fixed path with a fixed scrip
     },
   };
   const cs = makeCredStore(io);
+  assert.equal(cs.kind, 'credential-manager');
   cs.write('the-pact/gh-app/claude/key', secret);
   reply.value = `OK ${secret.toString('base64')}`;
   assert.deepEqual(cs.read('the-pact/gh-app/claude/key'), secret);
@@ -1048,10 +1060,10 @@ test('the credential store calls PowerShell by its fixed path with a fixed scrip
 // #602 C8 (added): a credential store that fails or answers off-shape refuses rather than carrying on.
 test('the credential store refuses an error answer, a failed process and an answer that is not the shape', () => {
   for (const [stdout, status] of [['ERR 5', 0], ['OK', 1], ['', 0], ['garbage', 0]]) {
-    const io = { env: {}, tmp: '.', fs: { mkdtempSync: () => 'x', rmSync: () => {} }, spawn: () => ({ status, stdout, stderr: '' }) };
+    const io = { platform: 'win32', env: {}, tmp: '.', fs: { mkdtempSync: () => 'x', rmSync: () => {} }, spawn: () => ({ status, stdout, stderr: '' }) };
     assert.throws(() => makeCredStore(io).read('t'), e => e instanceof Refusal && e.id === 'store', `${stdout}/${status}`);
   }
-  const io = { env: {}, tmp: '.', fs: { mkdtempSync: () => 'x', rmSync: () => {} }, spawn: () => ({ status: 0, stdout: 'ERR 5', stderr: '' }) };
+  const io = { platform: 'win32', env: {}, tmp: '.', fs: { mkdtempSync: () => 'x', rmSync: () => {} }, spawn: () => ({ status: 0, stdout: 'ERR 5', stderr: '' }) };
   assert.throws(() => makeCredStore(io).write('t', Buffer.from('x')), e => e.id === 'store');
 });
 

@@ -143,6 +143,7 @@ export function world(t, { platform = 'win32', env = {}, pin = true, key = true,
     return { status: 1, stdout: '', stderr: '' };
   };
   const credStore = {
+    kind: { win32: 'credential-manager', darwin: 'keychain', linux: 'secret-service' }[platform] ?? null,
     read: tgt => (store.has(tgt) ? Buffer.from(store.get(tgt)) : null),
     write: (tgt, b) => {
       store.set(tgt, Buffer.from(b));
