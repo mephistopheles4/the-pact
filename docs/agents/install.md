@@ -84,8 +84,8 @@ how every session in every repo behaves. So:
   weekly `usage-pause`; unset, the rules file has no session line.
   `usage-pause` also takes `false`, which renders no weekly line. Rolling back
   past any of these is in [install](../install.md#roll-back-to-an-older-version).
-- **The cleaner's rules.** With the cleaner on, the install adds its deny rules,
-  `claude rm *` among them, to `permissions.deny` and records the ones it added
+- **The cleaner's rules.** With the cleaner on, the install adds its sixteen deny rules
+  to `permissions.deny` and records the ones it added
   in the record's `entries`; with it off, the install removes only rules both
   recorded and on its list.
   `parseRecord` refuses `entries` that are not a list of settings entries. The install adds `CLEANER_ASK`'s two
@@ -98,12 +98,13 @@ how every session in every repo behaves. So:
   deny rules are a speed bump: a flag before the
   subcommand and a wrapped call get past them.
 - **Retired deny rules.** With the cleaner on or off, an install drops each rule
-  in `RETIRED_DENY` that is both recorded and live, and records none. With
+  in `RETIRED_DENY` (the stop rules and the `claude rm` pair) that is both recorded
+  and live, and records none. With
   `settings.json` not strict JSON, the file is left alone and the record keeps
   them until an install can read it.
 - **The field check for the deny rules,** run after the owner applies with the
   cleaner on; a session reports the result and does not apply for the owner: a
-  harmless `claude rm not-a-real-id` is refused by permission. *On a failure:*
+  harmless `git branch -D not-a-real-branch` is refused by permission. *On a failure:*
   open an issue with what was seen.
 - **The agent identity switch.** Read [agent-identity](../agent-identity.md) first.
 - **The retired checkpoints key.** `checkpoint-stops` set to `true` or `false` in a configuration, a project file or a builder file is ignored, with a dry-run WARN or a page note. Any other value is refused.

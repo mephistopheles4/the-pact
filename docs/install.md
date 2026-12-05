@@ -436,19 +436,17 @@ parts:
 
   `coverage` prints an advisory hint on a security finding. It asks the model the `decision-model` key names, `"clef-flash"`, `"clef-full"` or `"jev"`, and the local Clef when there is no key. The dry run warns when `coverage` is on with `clef` off and the model is not `jev` ([coverage.md](coverage.md)).
 
-  The cleaner on adds eighteen deny rules on raw worktree and branch
-  removal commands and on `claude rm` to `settings.json`, each listed under
+  The cleaner on adds sixteen deny rules on raw worktree and branch
+  removal commands to `settings.json`, each listed under
   `settings.json` as `+ permissions.deny`, and records the ones it added in
   `install.json`'s `entries`; turning it off removes only those, also listed. A
-  rule you wrote yourself stays. [cleaner.md](cleaner.md) lists them, and
-  says how to run your own `claude rm`: from a separate terminal, outside
-  Claude Code, because whether Claude Code's `!` shell mode honours deny rules
-  is unmeasured. `claude rm <id>` deletes the session's worktree with
-  everything left in it, so run it only after the cleaner has removed the
+  rule you wrote yourself stays. [cleaner.md](cleaner.md) lists them. The pact
+  sets no rule on `claude rm`; `claude rm <id>` deletes the session's worktree
+  with everything left in it, so run it only after the cleaner has removed the
   worktree, or after checking the worktree yourself.
 
-  An install, with the cleaner on or off, also drops eight retired rules on raw
-  `claude stop`, `kill`, `daemon stop` and `respawn` that its record still lists,
+  An install, with the cleaner on or off, also drops ten retired rules on raw
+  `claude stop`, `kill`, `daemon stop`, `respawn` and `rm` that its record still lists,
   each listed as `- permissions.deny`.
 
   It adds two ask rules on the cleaner's forced removal, `Bash(*cleaner.mjs*remove*--override*)`
@@ -996,10 +994,9 @@ each, turn it off and apply at the newer commit first, then take its key out
 of the configuration:
 
 - **The cleaner** (take `cleaner` out of `tools`): an older installer never
-  removes its deny rules, which include the two `claude rm` rules, or its two
+  removes its deny rules or its two
   ask rules, so they would stay in `settings.json`, where they look like your
-  own. A pact from before the `claude rm` rules also drops those two from its
-  record and leaves them there.
+  own.
 - **`agent-identity`** (set it to `false` and apply at the newer commit first):
   an older installer ignores `identityEnv`, knows neither `claude.mjs`
   (`claude.cmd`) nor `PreToolUse` hook entries nor the `identity` key in
