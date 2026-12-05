@@ -1559,8 +1559,8 @@ when no other row answers the sentence.
   on GitHub myself; never put a fix in the squash message, and never edit the
   body with plain `gh`. Delete both files
   once its post ends, whatever the result (verified, failed, unverified,
-  mismatch or unavailable), after a failed edit once you have checked whether
-  it landed, or once you drop it; keep one refused for a lens
+  mismatch or unavailable), after a failed post or edit once you have checked whether
+  it landed and sent it again if its `NEXT:` line says to, or once you drop it; keep one refused for a lens
   report until I have answered, then delete it. Before the session ends,
   delete every such file still there, whatever my answer. `verified` means
   what landed is what was sent. Its scan, for hidden characters and a live
@@ -1888,7 +1888,7 @@ check_hash 28e4d40cbc9a6e1a3dbcf8a83a46736555cac0f9ddd8fc92cae0f1988e9e29fd 'age
 check_hash b7ead454474fb82569722dd63c6c6cd7315904436b7ba16a7922328a40f3f280 'agents/unstated-lens.md'
 check_hash 2ec13aed0edc777142a73fb0c2660a66997893f680a9bd0f9a2fc64aaf3aff1e '.pact/hooks/compact-handoff.mjs'
 check_hash 04764753e3483deb1d9586523d8b3a03a215674a4497e7aeacb1afcbb330d06e '.pact/review-diagrams.md'
-check_hash b1a06ab53e058fcf931f37bf6c816473525fc3ed267d0532310d32c4e0f553d4 '.pact/review.md'
+check_hash 88ebac3706f2194fac49ca5239b45481e706c6d04e07faaad6a4c93406152963 '.pact/review.md'
 check_hash 42356aeeb182ff0ec7a75f418e1c9fd87646772076cc88d129e1533312df2644 '.pact/workflows/social-media-post.md'
 check_hash 7467b72bcb2674bca44ab03bdf89adbe266a99674e443efb26f6f00bc6f0543c '.pact/workflows/software-delivery.md'
 check_hash 2d51df09cd32980373f4e0e13e966806cc85f20d5b79872734c42221458bb59d '.pact/workflows/website.md'
@@ -1921,7 +1921,7 @@ fi
 # The marker names this exact script. It prints only when every file was
 # written, every hash matched and the pinned Node is on the PATH.
 if [ "$CONFIG_WRITTEN" -eq "$EXPECTED_WRITES" ] && [ "$HASH_FAILED" -eq 0 ] && [ -z "${NODE_FAILED:-}" ]; then
-  echo "pact cloud copy 08373eb7a36b"
+  echo "pact cloud copy 72431c0346bf"
 else
   echo "pact cloud copy INCOMPLETE ($CONFIG_WRITTEN of $EXPECTED_WRITES written, $HASH_FAILED hash mismatches${NODE_FAILED:+, node: $NODE_FAILED})"
 fi

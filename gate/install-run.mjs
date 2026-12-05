@@ -454,7 +454,7 @@ async function main() {
     const claudeGuardKey = core.pathKey(claudeGuardTarget, process.platform);
     const claudeGuardCmd = claudeGuardEntry ? claudeGuardEntry.get('command') : (process.platform === 'win32' ? null : '/usr/bin/env');
     const claudeGuardOpts = { entry: claudeGuardEntry, key: claudeGuardKey, platform: process.platform, command: claudeGuardCmd };
-    claudeGuardGroup = claudeGuardEntry ? new Map([['matcher', 'Bash|PowerShell'], ['hooks', [claudeGuardEntry]]]) : null;
+    claudeGuardGroup = claudeGuardEntry ? new Map([['matcher', core.CLAUDE_GUARD_MATCHER], ['hooks', [claudeGuardEntry]]]) : null;
     claudeGuardOp = core.claudeGuardPlan(liveSettings, claudeGuardEntry, claudeGuardOpts).op;
     const applied = claude ? overlay : new Map();
     plain = core.overlayKeysPlan(liveSettings, applied, record ? record.entries.filter(e => e.path === settingsRel) : []);

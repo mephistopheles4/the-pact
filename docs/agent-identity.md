@@ -76,7 +76,7 @@ install into Claude Code refuses: run setup.
 - **Cross-harness identity guard (`~/.pact/guard/`).** Installs the shared guard
   (`guard.mjs`), `rules.json` (with `"identity": { "enabled": true, "posterOn": <boolean> }`),
   and the per-harness wrappers even when `cleaner` is off:
-  - **Claude Code (`claude.mjs`).** Merges a `PreToolUse` (`Bash|PowerShell`)
+  - **Claude Code (`claude.mjs`).** Merges a `PreToolUse` (`Bash|PowerShell|Agent`)
     hook into `~/.claude/settings.json` running `claude.mjs` through a hardened
     launcher (`~/.pact/guard/claude.cmd` via `cmd.exe /d /c call` with
     `NoDefaultCurrentDirectoryInExePath=1` and cleared `NODE_OPTIONS` on
@@ -84,7 +84,8 @@ install into Claude Code refuses: run setup.
     `settings.json` `env` injection for normal `git` writes, and the hook
     denies plain `gh` writes on owner repos, account-scoped `gh` writes, and
     `git` override/unset attempts (`-c credential.*`/`user.*`, `unset`,
-    `--config-env`, `GIT_CONFIG_COUNT`/`GIT_CONFIG_PARAMETERS`, etc.).
+    `--config-env`, `GIT_CONFIG_COUNT`/`GIT_CONFIG_PARAMETERS`, etc.). The same
+    hook refuses a [lens call that names a model](install.md#the-guard-across-harnesses).
   - **Antigravity (`antigravity.mjs`).** Intercepts both plain `gh` writes and
     plain `git` writes missing `GIT_CONFIG_GLOBAL`. On eligible single simple
     `git` `run_command` calls, it unconditionally emits `decision: "force_ask"`

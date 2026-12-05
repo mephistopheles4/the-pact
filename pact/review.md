@@ -394,8 +394,8 @@ when no other row answers the sentence.
   on GitHub myself; never put a fix in the squash message, and never edit the
   body with plain `gh`. Delete both files
   once its post ends, whatever the result (verified, failed, unverified,
-  mismatch or unavailable), after a failed edit once you have checked whether
-  it landed, or once you drop it; keep one refused for a lens
+  mismatch or unavailable), after a failed post or edit once you have checked whether
+  it landed and sent it again if its `NEXT:` line says to, or once you drop it; keep one refused for a lens
   report until I have answered, then delete it. Before the session ends,
   delete every such file still there, whatever my answer. `verified` means
   what landed is what was sent. Its scan, for hidden characters and a live

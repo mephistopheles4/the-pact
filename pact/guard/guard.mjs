@@ -19,6 +19,13 @@ export const COMMAND_MAX = 1024 * 1024;
 const PIN_MAX = 64 * 1024;
 const GITCONFIG_MAX = 1024 * 1024;
 
+// A word anywhere in a call's text that could point git away from the
+// environment's gitconfig. Matched on the raw text, never parsed, so a harmless
+// mention counts too. A `-c` counts when a dotted config key or a variable
+// follows it, so `tail -c 200` doesn't.
+const GIT_OVERRIDE_WORD_RE = /GIT_CONFIG|GIT_DIR|(?:HOME|USERPROFILE)\s*=|--config-env|git\s+config|askpass|credential/i;
+const GIT_C_KEY_RE = /\s-c\s*["']?(?:\$|[A-Za-z][A-Za-z0-9-]*\.)/;
+
 export class GuardFailure extends Error {
   constructor(code) {
     super(code);
@@ -3121,7 +3128,7 @@ function collectSegmentPsEnvAssigns(tokens, rawTokens) {
  * Analyze a single shell mode linearly, computing per-segment state for
  * `GIT_CONFIG_GLOBAL`, `GH_REPO`, `GIT_DIR` / `GIT_CONFIG*`, askpass/system overrides, and `cd`/`env -S`.
  */
-function analyzeMode(modeInfo, bash, { env, platform, expectedGitconfig, homeDir }) {
+function analyzeMode(modeInfo, bash, { env, platform, expectedGitconfig, homeDir, hasOverrideWord }) {
   const isWin = platform === 'win32';
   const envHome = getEnvVar(env, 'HOME', isWin);
   const envUserProfile = getEnvVar(env, 'USERPROFILE', isWin);
@@ -3137,15 +3144,18 @@ function analyzeMode(modeInfo, bash, { env, platform, expectedGitconfig, homeDir
   const envGitCommonDir = getEnvVar(env, 'GIT_COMMON_DIR', isWin);
   const envGhRepo = getEnvVar(env, 'GH_REPO', isWin);
 
+  const envSyntaxDisqualified = modeInfo.hasExpandableHereStringWithDollar || modeInfo.hasEnvBraced || modeInfo.hasDotNetEnv;
   const globalModeDisqualified =
+    envSyntaxDisqualified ||
     modeInfo.hasSubexprInDoubleQuotes ||
-    modeInfo.hasExpandableHereStringWithDollar ||
-    modeInfo.hasEnvBraced ||
-    modeInfo.hasDotNetEnv ||
     (!bash && modeInfo.hasPsSubexpr);
 
   const exportsAllowed = !globalModeDisqualified && !modeInfo.hasNonSemiSep && !modeInfo.hasControlKeyword && !modeInfo.hasBashSubst;
   const envVarAllowed = !globalModeDisqualified && !modeInfo.hasEnclosingOrPipeOrBg && !modeInfo.hasBashSubst;
+  // The environment's gitconfig also holds in a pipe, subshell, block,
+  // background or substitution when no word in the text could override it.
+  // Assignments in the text never gain from this: each one is such a word.
+  const trustsEnvGitConfig = envVarAllowed || (!envSyntaxDisqualified && !hasOverrideWord);
 
   let curExportGitConfigOk = false;
   let gitConfigGlobalExported = envGitConfigGlobal !== undefined;
@@ -3156,8 +3166,8 @@ function analyzeMode(modeInfo, bash, { env, platform, expectedGitconfig, homeDir
   );
   let lastGitConfigAssignSegIdx = -1;
   let lastGhRepoAssignSegIdx = -1;
-  let gitConfigDisqualified = globalModeDisqualified || (envGitTerminalPrompt !== undefined && envGitTerminalPrompt !== '0');
-  let envGitConfigOk = envVarAllowed && Boolean(expectedGitconfig && envGitConfigGlobal && normComparePath(envGitConfigGlobal, isWin) === normComparePath(expectedGitconfig, isWin));
+  let gitConfigDisqualified = (globalModeDisqualified && !trustsEnvGitConfig) || (envGitTerminalPrompt !== undefined && envGitTerminalPrompt !== '0');
+  let envGitConfigOk = trustsEnvGitConfig && Boolean(expectedGitconfig && envGitConfigGlobal && normComparePath(envGitConfigGlobal, isWin) === normComparePath(expectedGitconfig, isWin));
 
   let curGhRepo = envGhRepo ?? '';
   let ghRepoTainted = globalModeDisqualified || (!envVarAllowed && Boolean(envGhRepo));
@@ -4199,7 +4209,8 @@ export function answerCall({ command, provider, cwd, canOverwrite = false, env =
   const expectedGitconfig = expectedGitconfigGuess;
   const scopeCache = new Map();
 
-  const analyzeOpts = { env, platform, expectedGitconfig, homeDir };
+  const hasOverrideWord = GIT_OVERRIDE_WORD_RE.test(command) || GIT_C_KEY_RE.test(command);
+  const analyzeOpts = { env, platform, expectedGitconfig, homeDir, hasOverrideWord };
   const bashStates = analyzeMode(bashMode, true, analyzeOpts);
   const psStates = analyzeMode(psMode, false, analyzeOpts);
 

@@ -1,6 +1,7 @@
 // Claude Code's wrapper for the pact's shared guard (spec 0010 S4). The
-// PreToolUse hook runs it, the call as JSON on standard input, before Bash or
-// PowerShell calls. An answer is a PreToolUse hookSpecificOutput JSON deny on
+// PreToolUse hook runs it, the call as JSON on standard input, before Bash,
+// PowerShell or Agent calls. Of the Agent calls it refuses only a lens's that
+// names a model, which would override the lens file's own. An answer is a PreToolUse hookSpecificOutput JSON deny on
 // standard output with exit 0; a call no rule matches gets no answer at all.
 //
 // It fails closed: whatever goes wrong once it runs, the answer is `deny` with
@@ -11,6 +12,7 @@ import { writeSync } from 'node:fs';
 
 const FAILURES = ['input', 'size', 'call', 'table', 'guard', 'pin', 'internal'];
 const INPUT_MAX = 8 * 1024 * 1024;
+const LENS_MODEL = 'A lens runs on the model its own file sets. Make the same Agent call again without `model`.';
 const TABLE = new URL('./rules.json', import.meta.url);
 
 let answered = false;
@@ -49,7 +51,10 @@ try {
   else {
     const input = JSON.parse(Buffer.concat(chunks).toString('utf8'));
     code = 'call';
-    if (
+    if (isPlainObject(input) && input.tool_name === 'Agent' && isPlainObject(input.tool_input)) {
+      const { subagent_type: agent } = input.tool_input;
+      if (typeof agent === 'string' && agent.endsWith('-lens') && Object.hasOwn(input.tool_input, 'model')) deny(LENS_MODEL);
+    } else if (
       !isPlainObject(input) ||
       (input.tool_name !== 'Bash' && input.tool_name !== 'PowerShell') ||
       !isPlainObject(input.tool_input) ||

@@ -79,8 +79,9 @@ is why the body is a file and only the short text (title, quote, read-back)
 is inline. As `review.md` says, delete both files once their post
 ends, whatever the result (verified, failed, unverified, mismatch or
 unavailable), or once you drop it: they hold the owner's exact words. After a
-failed edit, [check whether it landed](#after-exit-3-did-it-land) first, since
-the check reads the body file. Keep a
+failed post or edit, keep them until you have
+[checked whether it landed](#after-exit-3-did-it-land) and sent it again if it
+didn't. Keep a
 file holding a lens report that the poster refused until the owner has
 answered, then delete it. Before the session ends, delete every such file
 still there, whatever the owner's answer.
@@ -396,7 +397,9 @@ The last line is always a `RESULT:` line on standard output. The lines above
 it name rules, fields, positions and sizes, never the text; the one
 exception is the `NEXT:` line, which holds fixed words, a page and a login.
 A line `gh` wrote to standard error is shown as its first line, escaped, or
-withheld with only the rule it trips named. The poster never retries.
+withheld with only the rule it trips named. When GitHub refused the send, the
+errors its answer lists are shown the same way on a `GitHub said:` line, without
+the values they quote. The poster never retries.
 
 On exit 1 and exit 3 the poster prints one `NEXT:` line, straight above the
 `RESULT:` line, saying what the session does next, so a session that never
@@ -414,13 +417,13 @@ page and login are the ones the poster checked before it sent, never text from
 | 1 | `RESULT: mismatch <url>` | Posted, but a field differs; a `MISMATCH` line names each field, and a `NEXT:` line says the post landed and must not be posted again | Never posts again; deletes the post file and the body file; tells the owner which field |
 | 1 | `RESULT: unverified <url>` | Posted, but the check of what landed failed or couldn't be read; a `NEXT:` line says the post landed and must not be posted again, with the link, or with only the page it sits on if the poster never read its id | Never posts again; deletes the post file and the body file; opens the URL and tells the owner |
 | 2 | `RESULT: refused <count>` | A usage fault or a content refusal; a `REFUSED` line names each rule and where it sits. Nothing was sent | Fixes what the `REFUSED` lines name and posts again. A lens report refused for hidden characters or a live environment secret's value stays local, unedited, and the owner is told where it is, in chat. A refusal no text fix clears, or a second one it can't explain: tells the owner and goes on |
-| 3 | `RESULT: failed` | The post call failed. The post may or may not have landed; a `NEXT:` line names the page to look at and the login to look for | Checks whether it landed, as below, and never posts again on its own; then deletes the post file and the body file |
+| 3 | `RESULT: failed` | The post call failed. Either GitHub refused it and nothing was posted, or it gave no clear answer and the post may have landed; the `NEXT:` line says which, and for the second names the page to look at and the login to look for | Refused: fixes what the lines above `NEXT:` name and posts again. No clear answer: checks whether it landed, as below, and posts once more if it didn't. Then deletes the post file and the body file |
 | 4 | `RESULT: unavailable` | A read before posting failed (the login or the repo), or the poster failed before sending. Nothing was sent | Deletes the post file and the body file; tells the owner and goes on, as `review.md` says. `gh auth status` and the network are what to check |
 
 An edit ends the same ways, with its own words. Its link is the item's,
 known before it sends. Its exit 1 `NEXT:` line says the edit landed and must
-never be sent again. Its exit 3 line names the item and says to compare it with
-what was sent. A failed or unusable read of the item, a 404 included,
+never be sent again. Its exit 3 line says GitHub refused the edit, or names the item and
+says to compare it with what was sent. A failed or unusable read of the item, a 404 included,
 is exit 4, with nothing sent. A dry run of an edit doesn't read the item, so
 the item's checks don't run, and it says so (Edits).
 
@@ -429,6 +432,11 @@ sends, and exit 1 after. A label GitHub gives back in another capitalisation
 is a `NOTE` line, not a mismatch.
 
 ### After exit 3: did it land?
+
+A 4xx status from GitHub is a refusal: nothing landed, so there is nothing to
+look for. The session fixes the reason and posts again without asking the owner.
+A timeout (408 included), a dropped connection or a 5xx is no clear answer, and
+the rest of this section holds.
 
 For a post, the `NEXT:` line names the page and the login to look for. Read
 the target's newest items by that login, and look for the post you meant to
@@ -442,8 +450,9 @@ send:
 - **`issue-edit`, `pull-request-edit`, `issue-comment-edit`, `review-thread-reply-edit`:** read the body of the item the `NEXT:` line links, with the `gh api` command under [Edits](#edits). The edit landed if the text between the poster's own parts is your `body_file` and, where you moved the read-back, its `Read-back:` line names your `intent.comment`: then never send it again, and tell the owner its link
 
 If the post is there, don't post again: treat it as unverified, and give the
-owner its URL. If it isn't, tell the owner, and post again only on their word.
-If you can't tell, tell the owner, and don't post.
+owner its URL. If it isn't, post it once more, with no word from the owner. If
+you can't tell, or the second try also ends with no clear answer, tell the
+owner, and don't post.
 
 ## Rule ids
 
