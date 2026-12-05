@@ -154,6 +154,8 @@ test('each shipped example block is known-good on its own, under each operation 
       assert.equal(r.code, 0, `${path} ${op}\n${r.out}`);
     }
   }
+  const parts = render(t, homeWith(t, readFileSync(join(EXAMPLES, 'config-parts.json')), exampleBlocks()));
+  assert.equal(parts.code, 0, parts.out);
 });
 
 // #261 C14
@@ -629,6 +631,16 @@ test('the sensitive key fills the list, the route and the stage into the pact\'s
   assert.equal(applyDiff(withoutOpenMarks(read(SOURCE)), r.diff.toString('utf8')), r.bytes.toString('utf8'));
   const reworded = read(SOURCE).replace('That is the sensitive route.', 'That is the route I call sensitive.');
   assert.match(prose(render(t, sensitiveHome(t), sourceFile(t, reworded)).bytes), /auth, payments and personal data: thorough,.* That is the route I call sensitive\./);
+});
+
+// PACT-155 C2: a configuration saved before the key renders the person's own text, as it did.
+test('an edit that replaces the sensitive part, with no key, renders its block word for word', t => {
+  const bytes = Buffer.from('By my own words, sensitive work is auth and payments.\nSay so.\n');
+  const edits = [{ mark: 'sensitive', op: 'replace', path: 's.md', bytes }];
+  const config = JSON.stringify(cfg([{ mark: 'sensitive', op: 'replace', file: 's.md' }]));
+  const r = render(t, homeWith(t, config, { 's.md': bytes }));
+  assert.equal(r.code, 0, r.out);
+  assert.equal(r.bytes.toString('utf8'), expected(read(SOURCE), { digest: digestOf(Buffer.from(config), edits), edits }));
 });
 
 test('the sensitive key takes an add-after edit beside it: the filled part, then the added text', t => {
