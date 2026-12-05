@@ -36,7 +36,7 @@ The pact writes down which decisions stay with the person, what the agent settle
 - An example Scriptorium has its own page. It is built from `builder/presets/level-3-full.json` each time the site is built, and no copy is kept. The pictures of it are screenshots.
 - It teaches Claude Code only, and links to the install guide for Codex and Antigravity.
 - It describes the install as it is today. PACT-162 would change a first install, and the page follows once that merges.
-- No analytics, forms, embeds or third-party scripts. The layout leaves room for videos, and nothing waits for one.
+- Visits are counted with Plausible, on the live address only. No forms, embeds or scripts from elsewhere. The layout leaves room for videos, and nothing waits for one.
 - Articles stay on aymandiab.com. The site may link to them.
 - What is specific to the pact should be easy to swap, since grimoire may copy the site later. Nothing is built for grimoire now.
 - Terms follow `CONTEXT.md` at the repository root.

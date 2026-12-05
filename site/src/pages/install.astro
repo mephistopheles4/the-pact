@@ -89,7 +89,7 @@ The version was read from a file that isn't packaged. I wrote a test that failed
 
       <Step id="get" n={2} name="Get the pact" label={SEEN} output={"Cloning into 'the-pact'...\n..."}>
         <p>Clone it, and stay in its folder for the next two steps. Read the rules in <code>pact/rules.md</code> as you would anything that changes how your agent behaves.</p>
-        <Command text={`git clone ${GITHUB}.git\ncd the-pact`} />
+        <Command text={`git clone ${GITHUB}.git\ncd the-pact`} counted="Copy Install Command" />
       </Step>
 
       <Step id="see" n={3} name="See what it would change" label="The end of it, shortened" output={DRY_RUN}>

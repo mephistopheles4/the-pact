@@ -28,5 +28,6 @@ node_modules/
 # The website's build output (site/)
 site/dist/
 site/.astro/
+site/.cloudflare/
 # What the design skill keeps while it works
 site/.impeccable/

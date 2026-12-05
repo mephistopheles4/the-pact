@@ -43,7 +43,10 @@ const here = path => (Astro.url.pathname.startsWith(path) ? 'page' : undefined);
     <slot />
     <footer>
       <p>The pact is made by <a href="https://aymandiab.com">Ayman Diab</a> and shared under the MIT licence. <a href="https://aymandiab.com/work/engineering-workflow-playbook">Read the thinking behind it</a>.</p>
-      <p>This site collects nothing about you.</p>
+      <p>Visits are counted with <a href="https://plausible.io/data-policy">Plausible</a>, without cookies.</p>
     </footer>
+    <script>
+      import '../scripts/analytics.js';
+    </script>
   </body>
 </html>

@@ -1,0 +1,11 @@
+// How Cloudflare serves the site: the built files, with no code of ours running on a request.
+// Without this file `cf` would set the project up itself, inside the build, and could change how the site is served.
+import { defineConfig } from 'cf/config';
+
+export default defineConfig({
+  worker: {
+    name: 'the-pact-site',
+    compatibilityDate: '2026-11-19',
+    assets: { notFoundHandling: '404-page' },
+  },
+});

@@ -9,6 +9,8 @@ export default defineConfig({
         "default-src 'none'",
         "img-src 'self'",
         "font-src 'self'",
+        // Where the visit counter posts. Its script is bundled with the site.
+        "connect-src https://plausible.io",
         // The example Scriptorium, which carries a stricter policy of its own.
         "frame-src 'self'",
         "base-uri 'none'",
