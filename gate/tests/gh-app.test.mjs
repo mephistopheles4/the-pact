@@ -9,7 +9,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { FALLBACK_ENV, NONE_TTL_MS, OWNER_MARKER, PS_ENCODED, PS_SCRIPT, REASONS, Refusal, SETS, gitconfigText, main, makeCredStore, mintToken, parseArgs, parseRepo, pemToDer } from '../../pact/tools/gh-app.mjs';
-import { BOT, IDS, NODE, OWNER, SLUG, derOf, keys, leakSurface, printed, world, writePem, writePin } from './gh-app-world.mjs';
+import { BOT, IDS, NODE, OWNER, SLUG, derOf, keys, leakSurface, printed, readBack, world, writePem, writePin } from './gh-app-world.mjs';
 
 const REPO = `${OWNER}/sandbox`;
 const mint = (w, set = 'git', repo = REPO, provider = 'claude') => mintToken({ provider, repo, set }, w.io);
@@ -541,19 +541,6 @@ test('gitconfigText names the Node setup runs under, wherever it is, with forwar
 // ---------------------------------------------------------------- C1: setup
 
 /** The fake git for setup's read-back: it answers `git config --file <f> --get-all ...` from the file's own text. */
-const readBack = w => {
-  w.state.git = args => {
-    if (args[0] === 'config' && args[1] === '--file') {
-      const body = readFileSync(args[2], 'utf8');
-      const values = [...body.matchAll(/^  helper =(?: (.*))?$/gm)].map(m => {
-        const v = (m[1] ?? '').trim();
-        return v.startsWith('"') ? v.slice(1, -1).replaceAll('\\"', '"').replaceAll('\\\\', '\\') : v;
-      });
-      return { status: 0, stdout: values.map(v => `${v}\n`).join(''), stderr: '' };
-    }
-    return { status: 1, stdout: '', stderr: '' };
-  };
-};
 const setupArgs = (w, provider = 'claude', extra = {}) => ['setup', '--provider', provider, '--app-id', String(extra.appId ?? IDS.app), '--key', extra.key ?? writePem(w, 'download.pem')];
 const fresh = (t, o = {}) => {
   const w = world(t, { pin: false, key: false, ...o });

@@ -4,7 +4,7 @@
 // key and token is built at run time, so this source holds no credential.
 // Importing this file touches nothing; `world()` makes a temp home.
 import { createPrivateKey, createPublicKey, generateKeyPairSync, randomBytes, verify } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, renameSync, rmSync, rmdirSync, unlinkSync, writeFileSync, writeSync } from 'node:fs';
 import { join } from 'node:path';
 import { CLAIM_PERMISSIONS, realIo } from '../../pact/tools/gh-app.mjs';
 import { tempDir } from './tree.mjs';
@@ -39,8 +39,10 @@ const newToken = stateless => (stateless
  * One fake world: a home folder, a fake GitHub, an in-memory credential store
  * and a spy over every process, file write, output line and request.
  * `state` is the fake's knobs; a test changes it before it runs the helper.
+ * With `realStore`, the helper picks its own store as makeCredStore does, over
+ * the world's real temp home and its fake spawn, instead of the in-memory one.
  */
-export function world(t, { platform = 'win32', env = {}, pin = true, key = true, keyPair = 'a' } = {}) {
+export function world(t, { platform = 'win32', env = {}, pin = true, key = true, keyPair = 'a', realStore = false } = {}) {
   const home = tempDir(t, 'pact-ghapp-home-');
   const tmp = tempDir(t, 'pact-ghapp-tmp-');
   // The pact folder holds the pin file and the gitconfig; Claude Code's folder holds the settings file the helper reads.
@@ -85,6 +87,14 @@ export function world(t, { platform = 'win32', env = {}, pin = true, key = true,
     mkdirSync,
     mkdtempSync,
     rmSync,
+    // The file store's calls (PACT-37).
+    lstatSync,
+    openSync,
+    writeSync,
+    fsyncSync,
+    closeSync,
+    readdirSync,
+    rmdirSync,
   };
   const fetch = async (url, init = {}) => {
     const u = new URL(url);
@@ -166,12 +176,27 @@ export function world(t, { platform = 'win32', env = {}, pin = true, key = true,
     stdin: () => state.stdin ?? '',
     out: s => spy.out.push(s),
     err: s => spy.err.push(s),
-    credStore,
+    ...(realStore ? {} : { credStore }),
   });
   const w = { io, state, spy, store, home, tmp, pair, publicKey, knownTokens, text };
   if (key) store.set('the-pact/gh-app/claude/key', Buffer.from(derOf(pair.privateKey)));
   if (pin) writePin(w);
   return w;
+}
+
+/** A fake git that reads the helper lines of a gitconfig file back, as setup asks it to. */
+export function readBack(w) {
+  w.state.git = args => {
+    if (args[0] === 'config' && args[1] === '--file') {
+      const body = readFileSync(args[2], 'utf8');
+      const values = [...body.matchAll(/^  helper =(?: (.*))?$/gm)].map(m => {
+        const v = (m[1] ?? '').trim();
+        return v.startsWith('"') ? v.slice(1, -1).replaceAll('\\"', '"').replaceAll('\\\\', '\\') : v;
+      });
+      return { status: 0, stdout: values.map(v => `${v}\n`).join(''), stderr: '' };
+    }
+    return { status: 1, stdout: '', stderr: '' };
+  };
 }
 
 /** The PKCS#1 DER of a PEM private key, as the helper stores it. */

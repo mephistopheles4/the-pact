@@ -1,9 +1,13 @@
 #!/usr/bin/env node
 // The GitHub App helper (#599, T1). While an app is pinned, a session's
 // writes to GitHub go out as the provider's own GitHub App, with tokens minted
-// without a prompt from a key kept in Windows Credential Manager.
+// without a prompt from a key kept in the platform's secret store: Windows
+// Credential Manager, the macOS Keychain, or a Secret Service on Linux and WSL
+// (such as gnome-keyring). On Linux, setup --store file keeps it in a folder
+// only the owner can read instead, ~/.local/share/the-pact-gh-app (spec 0024).
+// Setup keeps no key in a cloud session.
 //
-//   node gh-app.mjs setup --provider <p> --app-id <n> --key <downloaded .pem>
+//   node gh-app.mjs setup --provider <p> --app-id <n> --key <downloaded .pem> [--store file]
 //   node gh-app.mjs git-credential --provider <p> get|store|erase
 //   node gh-app.mjs gh --provider <p> -R <owner>/<name> -- <gh args>
 //   node gh-app.mjs status --provider <p> [--repo <folder>]
@@ -33,11 +37,12 @@
 // one `io` object (platform, fetch, credStore, spawn, now, fs, env, stdin,
 // out, err), so a test injects fakes and the suite runs on every platform.
 // Importing this file does nothing; main runs only when this file is the entry
-// script. The only network host is https://api.github.com. Windows only.
+// script. The only network host is https://api.github.com. Windows, macOS and
+// Linux only.
 
-import { createHash, createPrivateKey, createPublicKey, sign } from 'node:crypto';
+import { createHash, createPrivateKey, createPublicKey, randomBytes, sign } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, rmdirSync, unlinkSync, writeFileSync, writeSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -88,6 +93,9 @@ export const REASONS = Object.freeze({
   net: 'GitHub could not be reached or refused the call (the app may not be installed on your account)',
   shape: 'GitHub answered with something that is not the expected shape',
   store: 'the credential store failed',
+  'store/none': 'no secret store answers here: start a Secret Service (such as gnome-keyring), or run setup with --store file to keep the key in a file only you can read',
+  'store/file': 'a key folder is in use at ~/.local/share/the-pact-gh-app: run setup with --store file to keep the key there, or forget every provider to move it',
+  cloud: 'a cloud session keeps no app key',
   app: 'the app does not match: id, owner, permissions or events differ from the pinned set',
   gitconfig: 'the gitconfig could not be written or did not read back as expected',
   git: 'git failed',
@@ -121,7 +129,7 @@ export function realIo(overrides = {}) {
     now: () => Date.now(),
     fetch: (...a) => fetch(...a),
     spawn: (file, args, opts) => spawnSync(file, args, opts),
-    fs: { readFileSync, writeFileSync, renameSync, unlinkSync, existsSync, mkdirSync, mkdtempSync, rmSync },
+    fs: { readFileSync, writeFileSync, renameSync, unlinkSync, existsSync, mkdirSync, mkdtempSync, rmSync, lstatSync, openSync, writeSync, fsyncSync, closeSync, readdirSync, rmdirSync },
     stdin: () => {
       try {
         return readFileSync(0, 'utf8');
@@ -266,8 +274,167 @@ export const PS_SCRIPT = PS_SOURCE;
  */
 export function makeCredStore(io) {
   if (io.platform === 'win32') return credentialManager(io);
+  if (io.platform === 'darwin') return keychain(io);
+  if (io.platform === 'linux') return keyFolderInUse(io) ? fileStore(io) : secretService(io);
   const no = () => refuse('platform');
   return { kind: null, read: no, write: no, delete: no, list: no };
+}
+
+/** Every target is ASCII from this set (spec 0024 S1.2); a store refuses any other. */
+const TARGET_RE = /^[A-Za-z0-9._/-]{1,200}$/;
+const checkTarget = t => {
+  if (typeof t !== 'string' || !TARGET_RE.test(t)) refuse('store');
+};
+const B64_RE = /^[A-Za-z0-9+/]*={0,2}$/;
+
+// The Keychain and the Secret Service backends come in later slices.
+function keychain(io) {
+  const no = () => refuse('store');
+  return { kind: 'keychain', read: no, write: no, delete: no, list: no };
+}
+function secretService(io) {
+  const no = () => refuse('store');
+  return { kind: 'secret-service', read: no, write: no, delete: no, list: no };
+}
+
+// ---------------------------------------------------------------- the key folder (Linux, setup --store file only)
+
+/** The key folder: a fixed path outside ~/.pact, which sessions read, and no environment variable moves it. */
+const keyFolder = home => join(home, '.local', 'share', 'the-pact-gh-app');
+const ENTRY_RE = /^[0-9a-f]{64}$/;
+const TEMP_RE = /^[0-9a-f]{64}\.[0-9a-f]{16}\.tmp$/;
+
+/** Whether anything is at the key folder's path, as lstat sees it: a file, a link or a path lstat cannot read counts, and then every call refuses. */
+function keyFolderInUse(io) {
+  try {
+    io.fs.lstatSync(keyFolder(io.home));
+    return true;
+  } catch (e) {
+    return e?.code !== 'ENOENT';
+  }
+}
+
+/**
+ * The file store: one file per target in the key folder, named by the
+ * target's SHA-256 hex, mode 0600, holding {"target": ..., "data": <base64>}.
+ * The folder is mode 0700. It checks no owner, mode or link on a read: the
+ * threat model puts other local accounts out of scope (spec 0024 S2.4).
+ */
+function fileStore(io) {
+  const dir = keyFolder(io.home);
+  /** true when the folder is there, false when nothing is; anything but a folder refuses. */
+  const present = () => {
+    let st;
+    try {
+      st = io.fs.lstatSync(dir);
+    } catch (e) {
+      if (e?.code === 'ENOENT') return false;
+      return refuse('store');
+    }
+    return st.isDirectory() ? true : refuse('store');
+  };
+  const entry = t => join(dir, createHash('sha256').update(t, 'utf8').digest('hex'));
+  const parse = (text, t) => {
+    let v;
+    try {
+      v = JSON.parse(text);
+    } catch {
+      return refuse('store');
+    }
+    if (!isObject(v) || typeof v.target !== 'string' || !TARGET_RE.test(v.target) || typeof v.data !== 'string' || !B64_RE.test(v.data)) return refuse('store');
+    if (t !== undefined && v.target !== t) return refuse('store');
+    return v;
+  };
+  const readEntry = (path, t) => {
+    let text;
+    try {
+      text = io.fs.readFileSync(path, 'utf8');
+    } catch (e) {
+      if (e?.code === 'ENOENT') return null;
+      return refuse('store');
+    }
+    return parse(text, t);
+  };
+  return {
+    kind: 'file',
+    read(t) {
+      checkTarget(t);
+      if (!present()) return null;
+      const v = readEntry(entry(t), t);
+      return v ? Buffer.from(v.data, 'base64') : null;
+    },
+    write(t, bytes) {
+      checkTarget(t);
+      if (!present()) refuse('store');
+      const final = entry(t);
+      const temp = `${final}.${randomBytes(8).toString('hex')}.tmp`;
+      let fd = null;
+      try {
+        fd = io.fs.openSync(temp, 'wx', 0o600);
+        io.fs.writeSync(fd, JSON.stringify({ target: t, data: Buffer.from(bytes).toString('base64') }));
+        io.fs.fsyncSync(fd);
+        io.fs.closeSync(fd);
+        fd = null;
+        io.fs.renameSync(temp, final);
+      } catch {
+        try {
+          if (fd !== null) io.fs.closeSync(fd);
+        } catch {
+          // closing is best effort; the removal below is what matters
+        }
+        try {
+          io.fs.unlinkSync(temp);
+        } catch {
+          // never made, or already gone
+        }
+        refuse('store');
+      }
+    },
+    delete(t) {
+      checkTarget(t);
+      if (!present()) return;
+      try {
+        io.fs.unlinkSync(entry(t));
+      } catch (e) {
+        if (e?.code !== 'ENOENT') refuse('store');
+      }
+    },
+    list(prefix) {
+      if (!present()) return [];
+      let names;
+      try {
+        names = io.fs.readdirSync(dir);
+      } catch {
+        return refuse('store');
+      }
+      return names.filter(n => ENTRY_RE.test(n)).map(n => readEntry(join(dir, n))?.target).filter(t => typeof t === 'string' && t.startsWith(prefix));
+    },
+  };
+}
+
+/** After forget: remove the file store's leftover temp files, then the folder if it is empty. 'removed', 'left', or 'none' when there is no folder. */
+function tidyKeyFolder(io) {
+  const dir = keyFolder(io.home);
+  let names;
+  try {
+    names = io.fs.readdirSync(dir);
+  } catch (e) {
+    if (e?.code === 'ENOENT') return 'none';
+    return refuse('store');
+  }
+  for (const n of names.filter(x => TEMP_RE.test(x))) {
+    try {
+      io.fs.unlinkSync(join(dir, n));
+    } catch {
+      // left; the folder then stays, and forget says so
+    }
+  }
+  try {
+    io.fs.rmdirSync(dir);
+    return 'removed';
+  } catch {
+    return 'left';
+  }
 }
 
 /** Windows Credential Manager: read, write, delete and list generic credentials, each one PowerShell call. */
@@ -722,7 +889,21 @@ export function gitconfigText({ home, nodePath, app, provider, xdg = false }) {
 }
 
 /** setup: pin one app and store its key. Nothing is written until the key write, after the owner, app, installation and test-token checks. */
-async function setup(io, { provider, appId, keyPath }) {
+async function setup(io, { provider, appId, keyPath, store }) {
+  // Which store takes the key, before any gh call, request or file read (spec 0024 S3).
+  let makeFolder = false;
+  if (store === 'file') {
+    if (io.platform !== 'linux') refuse('usage');
+    makeFolder = !keyFolderInUse(io);
+    io.credStore = fileStore(io);
+  } else if (io.platform === 'linux') {
+    if (keyFolderInUse(io)) refuse('store/file');
+    try {
+      io.credStore.read(keyTarget(provider));
+    } catch {
+      refuse('store/none');
+    }
+  }
   const run = makeRun(io);
   const me = (() => {
     const r = run('gh', ['api', '--hostname', 'github.com', '--method', 'GET', 'user']);
@@ -782,6 +963,16 @@ async function setup(io, { provider, appId, keyPath }) {
   const gitconfig = gitconfigText({ home: io.home, nodePath: io.execPath, app: entry, provider, xdg: io.fs.existsSync(join(io.home, '.config', 'git', 'config')) });
 
   // The checks above wrote nothing. From here each write is put back on a failure.
+  let madeFolder = false;
+  if (makeFolder) {
+    try {
+      io.fs.mkdirSync(join(io.home, '.local', 'share'), { recursive: true });
+      io.fs.mkdirSync(keyFolder(io.home), { mode: 0o700 });
+      madeFolder = true;
+    } catch {
+      refuse('store');
+    }
+  }
   const before = { key: io.credStore.read(keyTarget(provider)), pin: (() => { try { return io.fs.readFileSync(pinPath(io.home), 'utf8'); } catch { return null; } })(), gitconfig: (() => { try { return io.fs.readFileSync(gitconfigPath(io.home, provider), 'utf8'); } catch { return null; } })() };
   try {
     io.credStore.write(keyTarget(provider), der);
@@ -803,6 +994,7 @@ async function setup(io, { provider, appId, keyPath }) {
       if (before.key) io.credStore.write(keyTarget(provider), before.key);
       else io.credStore.delete(keyTarget(provider));
     });
+    if (madeFolder) attempt(() => io.fs.rmdirSync(keyFolder(io.home)));
     for (const [path, text] of [[pinPath(io.home), before.pin], [gitconfigPath(io.home, provider), before.gitconfig]]) {
       if (text === null) {
         try {
@@ -1002,6 +1194,7 @@ async function forget(io, provider) {
   } catch {
     refuse('store');
   }
+  if (io.credStore.kind === 'file' && tidyKeyFolder(io) === 'left') say(io, "forget: the key folder still holds another provider's entries");
   let pin = null;
   try {
     pin = readPin(io);
@@ -1081,12 +1274,14 @@ async function status(io, provider, repoDir) {
   }
   say(io, `pin check: ${check}`);
   let key = false;
+  let answers = true;
   try {
     key = Boolean(io.credStore.read(keyTarget(provider)));
   } catch {
-    key = false;
+    answers = false;
   }
   say(io, `key: ${key ? 'present' : 'absent'}`);
+  say(io, `store: ${io.credStore.kind ?? 'none'}${answers ? '' : ' (not answering)'}`);
   const cfgPath = gitconfigPath(io.home, provider);
   let nodeExists = false;
   let nodeNamed = slash(io.execPath);
@@ -1178,7 +1373,7 @@ async function status(io, provider, repoDir) {
 // ---------------------------------------------------------------- command line
 
 const FLAGS = Object.freeze({
-  setup: ['--provider', '--app-id', '--key'],
+  setup: ['--provider', '--app-id', '--key', '--store'],
   'git-credential': ['--provider'],
   gh: ['--provider', '-R'],
   status: ['--provider', '--repo'],
@@ -1223,9 +1418,12 @@ export async function main(argv, io = realIo()) {
     }
     needPlatform(io);
     if (mode === 'setup') {
+      // A cloud sandbox is off the machine, and the key is the root of trust: setup keeps none there, before anything else.
+      if ((envGet(io.env, 'CLAUDE_CODE_REMOTE') ?? '') !== '') refuse('cloud');
       const appId = Number(flags['--app-id']);
       if (!/^[1-9][0-9]{0,15}$/.test(flags['--app-id'] ?? '') || !isId(appId) || !flags['--key']) return refuse('usage');
-      await setup(io, { provider, appId, keyPath: flags['--key'] });
+      if (flags['--store'] !== undefined && flags['--store'] !== 'file') return refuse('usage');
+      await setup(io, { provider, appId, keyPath: flags['--key'], store: flags['--store'] });
       return 0;
     }
     if (mode === 'gh') return await ghMode(io, provider, flags['-R'] ?? '', after);
