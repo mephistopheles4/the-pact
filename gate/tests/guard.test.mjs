@@ -1574,7 +1574,7 @@ test('PACT-139: the claude wrapper refuses a lens call that names a model, and a
   const lens = { subagent_type: 'behaviour-lens', description: 'd', prompt: 'p' };
   const refusal = 'A lens runs on the model its own file sets. Make the same Agent call again without `model`.';
 
-  for (const model of ['sonnet', 'opus']) denied(run({ ...lens, model }), 'claude', refusal);
+  for (const [subagent_type, model] of [['behaviour-lens', 'sonnet'], ['adversarial-lens', 'opus']]) denied(run({ ...lens, subagent_type, model }), 'claude', refusal);
 
   assert.deepEqual(run(lens), SILENT);
   assert.deepEqual(run({ ...lens, subagent_type: 'scout', model: 'sonnet' }), SILENT);

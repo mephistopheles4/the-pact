@@ -1792,6 +1792,13 @@ test('hardened hook entry shapes, planner transitions, and live settings checks 
   assert.deepEqual(preList[0].get('hooks').map(h => JSON.parse(core.settingsText(h))), [userHook]);
   assert.equal(preList[1].get('matcher'), 'Bash|PowerShell|Agent');
 
+  // #PACT-139 C3: an older install's entry, alone under the matcher without Agent, moves to the new one in place.
+  const ours = JSON.parse(core.settingsText(posix));
+  const older = core.readSettings(json({ hooks: { PreToolUse: [{ matcher: 'Bash|PowerShell', hooks: [ours] }, { matcher: 'Edit', hooks: [userHook] }] } }));
+  const moved = core.claudeGuardPlan(older, posix, { key: posixKey, platform: 'linux' });
+  assert.equal(moved.op, 'updated');
+  assert.deepEqual(JSON.parse(core.settingsText(moved.hooks)).PreToolUse, [{ matcher: 'Bash|PowerShell|Agent', hooks: [ours] }, { matcher: 'Edit', hooks: [userHook] }]);
+
   // Removal drops only our hook and removes the root hooks map if nothing remains.
   const removed = core.claudeGuardPlan(new Map([['hooks', fixed.hooks]]), null, { key: posixKey, platform: 'linux', command: '/usr/bin/env' });
   assert.equal(removed.op, 'removed');
