@@ -499,6 +499,21 @@ test('agent-identity unset or false: no helper, no env key, no record key, no id
   }
 });
 
+// PACT-167 C3 (spec 0025 S10.2 T2): signet alone brings the key store with it, and its WARN line; turned off, both go.
+test('signet alone: signet and the key store install byte for byte with its WARN line, gh-app does not, and turning signet off removes both', t => {
+  const repo = sharedRepo();
+  const h = identityHome(t, undefined, { pin: null, gitconfig: null, tools: ['signet'] });
+  const dry = installed(repo, h);
+  assert.ok(dry.stdout.includes('  WARN: the user configuration turns on the pact tool signet; it installs to .pact/tools/signet.mjs and runs Proton Pass'), dry.out);
+  assert.deepEqual(readFileSync(join(h, '.pact', 'tools', 'signet.mjs')), readFileSync(join(repo, 'pact', 'tools', 'signet.mjs')));
+  assert.deepEqual(readFileSync(join(h, ...KEYSTORE_LIVE)), readFileSync(join(repo, 'pact', 'tools', 'keystore.mjs')));
+  assert.ok(!existsSync(join(h, ...GH_APP_LIVE)), 'signet does not turn gh-app on');
+  setIdentity(h, undefined, []);
+  installed(repo, h);
+  assert.ok(!existsSync(join(h, '.pact', 'tools', 'signet.mjs')));
+  assert.ok(!existsSync(join(h, ...KEYSTORE_LIVE)), 'no tool needs the key store, so it goes');
+});
+
 // #603 C5: each way the switch's preconditions fail refuses, in the dry run and the apply, and changes nothing.
 for (const row of [
   { id: 'no-pin', opts: { pin: null }, says: /\.pact\/github\.json holds no claude app; run gh-app\.mjs setup first/ },

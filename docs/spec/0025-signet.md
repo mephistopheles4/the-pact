@@ -85,7 +85,10 @@ module, unchanged. The spec counts once it is on `main`.
    `the-pact/gh-app/...`, its Secret Service attributes and Keychain account
    stay `the-pact`, and its file folder stays
    `~/.local/share/the-pact-gh-app/`. A key stored before the lift reads
-   after it with no migration.
+   after it with no migration. Any other namespace keeps its Secret Service
+   items under `pact-store=the-pact-<namespace>`, so one tool's `list`
+   decrypts no other tool's items; signet's are cleared by hand with
+   `secret-tool clear pact-store the-pact-signet`.
 5. **The file backend's folder is per namespace:**
    `~/.local/share/the-pact-<namespace>/`, chosen as 0024 S3.2 says, per
    tool. `--store file` is each tool's own setup option. The words of

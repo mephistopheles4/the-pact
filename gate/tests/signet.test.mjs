@@ -1,0 +1,430 @@
+// signet (spec 0025 S3 to S7, PACT-167): every case runs main() with a world
+// of its own: a real temp folder as the account's home and the system temp, a
+// fake key store, and a fake spawn that answers as pass-cli does. No case runs
+// a real pass-cli or touches a real store (S10.6); the shim cases run node.
+import assert from 'node:assert/strict';
+import { spawn, spawnSync } from 'node:child_process';
+import * as fs from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { FORBIDDEN_ARGS, PIN_TARGET, dataDir, logFile, main, pinFile, sessionDir, tokenTarget } from '../../pact/tools/signet.mjs';
+import { REPO } from './text.mjs';
+import { tempDir } from './tree.mjs';
+
+const SIGNET = join(REPO, 'pact', 'tools', 'signet.mjs');
+const TOKEN = 'pst_abcdefghijklmnop::KEYabcdefghijkl';
+const REF = 'pass://Work/Database/password';
+const REASON = 'PACT-9: migrate the test database';
+const NAME = process.platform === 'win32' ? 'pass-cli.exe' : 'pass-cli';
+
+/**
+ * A world: home, tmp and bin folders under one temp root; pass-cli and a probe
+ * command in bin; an in-memory store; spawn and runThrough fakes that record
+ * every call. `state` steers the fake pass-cli.
+ */
+function world(t, { env = {} } = {}) {
+  const root = tempDir(t, 'pact-signet-test-');
+  const home = join(root, 'home');
+  const tmp = join(root, 'tmp');
+  const bin = join(root, 'bin');
+  const cwd = join(root, 'work');
+  for (const d of [home, tmp, bin, cwd]) mkdirSync(d, { recursive: true });
+  const passCli = join(bin, NAME);
+  writeFileSync(passCli, 'pass-cli v1');
+  writeFileSync(join(bin, 'probe'), 'probe');
+  const store = new Map();
+  const state = { open: false, loginOk: true, runStatus: 0, listOut: '[]', storeCalls: 0 };
+  const spawns = [];
+  const runs = [];
+  const out = [];
+  const err = [];
+  const credStore = {
+    kind: 'fake',
+    read: tg => (state.storeCalls++, store.has(tg) ? Buffer.from(store.get(tg)) : null),
+    write: (tg, b) => (state.storeCalls++, store.set(tg, Buffer.from(b))),
+    delete: tg => (state.storeCalls++, store.delete(tg)),
+  };
+  const io = {
+    platform: process.platform,
+    env: { PATH: bin, ...env },
+    home,
+    tmp,
+    cwd,
+    execPath: process.execPath,
+    script: SIGNET,
+    now: () => Date.now(),
+    sleep: async () => state.onSleep?.(),
+    terminal: () => true,
+    readHidden: async () => state.token ?? TOKEN,
+    out: s => out.push(s),
+    err: s => err.push(s),
+    credStore,
+    spawn: (file, args, opts) => {
+      spawns.push({ file, args, opts });
+      const [verb] = args;
+      if (verb === '--version') return { status: 0, stdout: 'pass-cli 1.4.2 (abc)' };
+      if (verb === 'info') return { status: state.open ? 0 : 1, stdout: 'account details' };
+      if (verb === 'login') {
+        state.open = state.loginOk && opts.env.PROTON_PASS_PERSONAL_ACCESS_TOKEN === TOKEN;
+        return { status: state.open ? 0 : 1, stdout: 'logged in as someone' };
+      }
+      if (verb === 'logout') return (state.open = false), { status: 0, stdout: '' };
+      if (verb === 'vault' || verb === 'item') return { status: 0, stdout: state.listOut };
+      return { status: 2, stdout: '' };
+    },
+    runThrough: async (file, args, opts) => {
+      const envFile = args[args.indexOf('--env-file') + 1];
+      runs.push({ file, args, opts, envText: readFileSync(envFile, 'utf8'), envFile });
+      return state.runStatus;
+    },
+    fs,
+  };
+  return { root, home, tmp, bin, cwd, passCli, io, state, store, spawns, runs, out, err, credStore };
+}
+
+/** setup for a provider, as the owner would run it; the record of its calls is then cleared. */
+async function setUp(w, provider = 'claude') {
+  const status = await main(['setup', '--provider', provider], w.io);
+  assert.equal(status, 0, w.err.join(''));
+  w.spawns.length = 0;
+  w.out.length = 0;
+  w.err.length = 0;
+}
+
+const runArgs = (extra = []) => ['run', '--provider', 'claude', '--reason', REASON, '--secret', `DB_PASSWORD=${REF}`, ...extra, '--', 'probe', '--flag', 'x'];
+/** The last line on stderr: a refusal, after setup's prompt if there was one. */
+const refusal = w => (w.err.at(-1) ?? '').trim();
+
+// C6, C5, C7: run's exact pass-cli call, the token in one login's environment only, no forbidden word, and the command's status.
+test('run calls pass-cli exactly as S5.4 says, with the token only in the one login call, and returns the command status', async t => {
+  const w = world(t);
+  await setUp(w);
+  w.state.open = false;
+  w.state.runStatus = 7;
+  const status = await main(runArgs(), w.io);
+  assert.equal(status, 7, refusal(w));
+  assert.equal(w.runs.length, 1);
+  const [r] = w.runs;
+  assert.equal(r.file, w.passCli);
+  const envFile = r.args[2];
+  assert.deepEqual(r.args, ['run', '--env-file', envFile, '--', process.execPath, SIGNET, '--child', w.cwd, '--', join(w.bin, 'probe'), '--flag', 'x']);
+  assert.equal(r.envText, `DB_PASSWORD=${REF}\n`);
+  assert.equal(existsSync(envFile), false, 'the env file is gone');
+  assert.equal(existsSync(join(envFile, '..')), false, 'its folder is gone');
+  assert.equal(r.opts.timeout, undefined, 'run has no time limit');
+  const all = [...w.spawns.map(s => ({ args: s.args, env: s.opts.env })), { args: r.args, env: r.opts.env }];
+  for (const s of w.spawns) {
+    assert.equal(s.file, w.passCli, 'every spawn runs the pinned path');
+    assert.equal(s.opts.timeout, 60000);
+    assert.equal(s.opts.shell, false);
+  }
+  for (const s of all) {
+    assert.ok(!s.args.some(a => a.includes(TOKEN)), 'the token is in no arguments');
+    assert.ok(!s.args.some(a => FORBIDDEN_ARGS.includes(a)), s.args.join(' '));
+    assert.equal(s.env.PASS_LOG_LEVEL, 'error');
+    assert.equal(s.env.PROTON_PASS_KEY_PROVIDER, 'keyring');
+    assert.equal(s.env.PROTON_PASS_AGENT_REASON, REASON);
+    assert.equal(s.env.PROTON_PASS_SESSION_DIR, sessionDir(w.io, 'claude'));
+  }
+  const withToken = all.filter(s => Object.values(s.env).includes(TOKEN));
+  assert.deepEqual(withToken.map(s => s.args), [['login']]);
+  assert.ok(!w.out.join('').includes(TOKEN) && !w.err.join('').includes(TOKEN));
+  const log = readFileSync(logFile(w.io), 'utf8').trim().split('\n').map(l => JSON.parse(l));
+  assert.equal(log.length, 1);
+  assert.deepEqual({ ...log[0], time: 'x' }, { time: 'x', provider: 'claude', mode: 'run', reason: REASON, secrets: [{ name: 'DB_PASSWORD', ref: REF }], command: 'probe' });
+});
+
+// C7, C5: the environments. run's is the caller's less what would redirect or reveal pass-cli; info and login get the allow-list, with the account's home.
+test('run strips log, proxy, TLS and PROTON_PASS_ variables in any case; info and login get only the allow-list, with the account home', async t => {
+  const planted = { Pass_Log_Level: 'debug', rust_log: 'trace', Https_Proxy: 'http://x', SSL_CERT_FILE: 'c', SSLKEYLOGFILE: 'k', proton_pass_key_provider: 'fs', PROTON_PASS_SESSION_DIR: 'elsewhere', HOME: 'h', USERPROFILE: 'u', LOCALAPPDATA: 'l', OTHER_VAR: 'kept' };
+  const w = world(t, { env: planted });
+  await setUp(w);
+  w.state.open = false;
+  assert.equal(await main(runArgs(), w.io), 0, refusal(w));
+  const runEnv = w.runs[0].opts.env;
+  for (const k of ['Pass_Log_Level', 'rust_log', 'Https_Proxy', 'SSL_CERT_FILE', 'SSLKEYLOGFILE', 'proton_pass_key_provider']) assert.ok(!(k in runEnv), k);
+  assert.equal(runEnv.OTHER_VAR, 'kept');
+  const allowed = new Set(['PATH', 'HOME', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'PASS_LOG_LEVEL', 'PROTON_PASS_KEY_PROVIDER', 'PROTON_PASS_SESSION_DIR', 'PROTON_PASS_AGENT_REASON', 'PROTON_PASS_PERSONAL_ACCESS_TOKEN']);
+  for (const s of w.spawns) {
+    assert.deepEqual(Object.keys(s.opts.env).filter(k => !allowed.has(k)), [], s.args[0]);
+    assert.equal(s.opts.env.HOME, w.home);
+    assert.equal(s.opts.env.USERPROFILE, w.home);
+    assert.equal(s.opts.env.PROTON_PASS_KEY_PROVIDER, 'keyring');
+  }
+});
+
+// C6: a pass:// reference anywhere but --secret refuses before any spawn, store call or log line.
+test('a pass:// value in the environment, the reason or a command word refuses before any spawn', async t => {
+  const cases = [
+    [{ SOME_VAR: 'PASS://Work/x/y' }, runArgs(), 'a variable in the environment holds pass://'],
+    [{}, ['run', '--provider', 'claude', '--reason', 'see PASS://Work/x/y', '--secret', `A=${REF}`, '--', 'probe'], 'a reason is required'],
+    [{}, ['run', '--provider', 'claude', '--reason', REASON, '--secret', `A=${REF}`, '--', 'probe', 'pass://Work/x/y'], 'the command was not found on PATH, is pass-cli, or holds pass://'],
+  ];
+  for (const [env, argv, words] of cases) {
+    const w = world(t, { env });
+    await setUp(w);
+    const calls = w.state.storeCalls;
+    assert.equal(await main(argv, w.io), 125);
+    assert.ok(refusal(w).startsWith(`signet: ${words}`), refusal(w));
+    assert.equal(w.spawns.length + w.runs.length, 0);
+    assert.equal(w.state.storeCalls, calls);
+    assert.equal(existsSync(logFile(w.io)), false);
+  }
+});
+
+// C5: the data folder is the account's; a caller's home variables can't move it or plant a pass-cli.
+test('home and app-data variables pointing at a planted folder do not move the data folder or the pinned pass-cli', async t => {
+  const w = world(t);
+  const fake = join(w.root, 'planted');
+  const plantedBin = join(fake, NAME);
+  for (const d of [join(fake, 'AppData', 'Local', 'the-pact-signet-data'), join(fake, '.local', 'share', 'the-pact-signet-data')]) {
+    mkdirSync(d, { recursive: true });
+    writeFileSync(join(d, 'pass-cli.json'), JSON.stringify({ path: plantedBin, version: '9.9.9' }));
+  }
+  writeFileSync(plantedBin, 'planted');
+  await setUp(w);
+  w.io.env = { ...w.io.env, HOME: fake, USERPROFILE: fake, LOCALAPPDATA: join(fake, 'AppData', 'Local'), XDG_DATA_HOME: join(fake, '.local', 'share') };
+  assert.equal(await main(runArgs(), w.io), 0, refusal(w));
+  assert.ok(pinFile(w.io).startsWith(w.home));
+  assert.ok([...w.spawns, ...w.runs].every(s => s.file === w.passCli));
+  for (const s of w.spawns) assert.equal(s.opts.env.HOME, w.home);
+});
+
+// C4, C5: the pin is checked right before the login; a changed file or path refuses with no login spawn.
+test('a pinned pass-cli whose bytes or path changed since setup refuses pass-cli/changed before the login', async t => {
+  for (const change of ['bytes', 'path']) {
+    const w = world(t);
+    await setUp(w);
+    w.state.open = false;
+    if (change === 'bytes') writeFileSync(w.passCli, 'pass-cli v2');
+    else {
+      const moved = join(w.bin, 'other', NAME);
+      mkdirSync(join(w.bin, 'other'));
+      writeFileSync(moved, 'pass-cli v1');
+      writeFileSync(pinFile(w.io), JSON.stringify({ path: moved, version: '1.4.2' }));
+    }
+    assert.equal(await main(runArgs(), w.io), 125);
+    assert.match(refusal(w), /^signet: pass-cli changed since setup/);
+    assert.ok(!w.spawns.some(s => s.args[0] === 'login'));
+  }
+});
+
+// C4: no pin, a pinned file gone, and a --pass-cli that isn't pass-cli.
+test('a missing pin refuses pass-cli/missing, and setup refuses a program not named pass-cli', async t => {
+  const w = world(t);
+  assert.equal(await main(runArgs(), w.io), 125);
+  assert.match(refusal(w), /^signet: pass-cli is not where setup found it/);
+  assert.equal(w.spawns.length, 0);
+  const other = join(w.bin, 'not-pass');
+  writeFileSync(other, 'x');
+  w.err.length = 0;
+  assert.equal(await main(['setup', '--provider', 'claude', '--pass-cli', other], w.io), 1);
+  assert.match(refusal(w), /^signet: that program is not pass-cli/);
+  assert.equal(w.spawns.length, 0);
+  w.err.length = 0;
+  assert.equal(await main(['setup', '--provider', 'claude', '--pass-cli', 'pass-cli'], w.io), 2, 'a relative --pass-cli is a usage fault');
+});
+
+// C4: setup's refusals and its roll-back.
+test('setup refuses cloud before any store call or spawn, refuses with no terminal or a bad token, and rolls back a failed login', async t => {
+  const w = world(t, { env: { CLAUDE_CODE_REMOTE: 'true' } });
+  assert.equal(await main(['setup', '--provider', 'claude'], w.io), 1);
+  assert.match(refusal(w), /^signet: a cloud session keeps no Proton Pass token/);
+  assert.equal(w.state.storeCalls + w.spawns.length, 0);
+  assert.equal(existsSync(dataDir(w.io)), false);
+
+  const w2 = world(t);
+  w2.io.terminal = () => false;
+  assert.equal(await main(['setup', '--provider', 'claude'], w2.io), 1);
+  assert.match(refusal(w2), /^signet: setup reads the token from a terminal only/);
+  assert.equal(w2.spawns.length, 0);
+
+  for (const bad of ['pst_abc', 'abc::def', 'pst_a b::key', 'pst_abc::', 'pst_abc::key::more', '']) {
+    const w3 = world(t);
+    w3.state.token = bad;
+    assert.equal(await main(['setup', '--provider', 'claude'], w3.io), 1);
+    assert.match(refusal(w3), /^signet: that is not a Proton Pass access token/, bad);
+    assert.equal(w3.store.size, 0);
+  }
+
+  const w4 = world(t);
+  w4.state.loginOk = false;
+  assert.equal(await main(['setup', '--provider', 'claude'], w4.io), 1);
+  assert.match(refusal(w4), /^signet: the agent identity can't log in/);
+  assert.equal(w4.store.has(tokenTarget('claude')), false);
+  assert.equal(existsSync(sessionDir(w4.io, 'claude')), false);
+  assert.ok(!w4.err.join('').includes('logged in as'), 'no pass-cli output');
+});
+
+// C5: a keyring that doesn't answer fails the login, with no fallback to fs.
+test('a login that fails refuses login, and no call sets the key provider to anything but keyring', async t => {
+  const w = world(t);
+  await setUp(w);
+  w.state.open = false;
+  w.state.loginOk = false;
+  assert.equal(await main(runArgs(), w.io), 125);
+  assert.match(refusal(w), /^signet: the agent identity can't log in/);
+  assert.equal(w.runs.length, 0);
+  assert.ok(w.spawns.every(s => s.opts.env.PROTON_PASS_KEY_PROVIDER === 'keyring'));
+  assert.deepEqual(w.spawns.map(s => s.args[0]), ['info', 'login', 'info']);
+});
+
+// C6: the reason, the secrets and the command, each checked before any spawn.
+test('a bad reason, secret or command refuses before any spawn, and the env file is gone after a failed command', async t => {
+  const w = world(t);
+  await setUp(w);
+  const run = async (argv, words) => {
+    w.err.length = 0;
+    assert.equal(await main(argv, w.io), 125, argv.join(' '));
+    assert.ok(refusal(w).startsWith(`signet: ${words}`), `${argv.join(' ')}: ${refusal(w)}`);
+  };
+  const withReason = r => ['run', '--provider', 'claude', ...(r === null ? [] : ['--reason', r]), '--secret', `A=${REF}`, '--', 'probe'];
+  for (const r of [null, 'x'.repeat(301), 'line one\nline two', `bidi${String.fromCodePoint(0x202e)}`]) await run(withReason(r), 'a reason is required');
+  const withSecret = s => ['run', '--provider', 'claude', '--reason', REASON, ...s.flatMap(v => ['--secret', v]), '--', 'probe'];
+  for (const s of [[], ['a=pass://V/I/F'], ['PROTON_PASS_X=pass://V/I/F'], ['A=pass://V/I/F', 'A=pass://V/I/G'], ['A=pass://V/I'], ['A=pass://V//F'], ['A=http://V/I/F'], ...['"', "'", '$', '`', '=', '#', String.fromCharCode(92), String.fromCharCode(7)].map(c => [`A=pass://V/I${c}x/F`]), ['A=pass://V/-I/F']]) {
+    await run(withSecret(s), 'each --secret');
+  }
+  const withCommand = c => ['run', '--provider', 'claude', '--reason', REASON, '--secret', `A=${REF}`, '--', ...c];
+  writeFileSync(join(w.cwd, 'local-only'), 'x');
+  await run(withCommand(['local-only']), 'the command was not found');
+  await run(withCommand(['pass-cli']), 'the command was not found');
+  await run(withCommand([w.passCli]), 'the command was not found');
+  assert.equal(w.spawns.length + w.runs.length, 0);
+
+  w.state.open = true;
+  w.state.runStatus = 3;
+  w.err.length = 0;
+  assert.equal(await main(runArgs(), w.io), 3, 'a failed command keeps its status');
+  assert.equal(existsSync(w.runs[0].envFile), false);
+  assert.deepEqual(readdirSync(w.tmp), [], 'every temp folder is gone');
+});
+
+// C10: two logins on one provider don't run at once; a stale lock is removed.
+test('a held login lock makes a second signet wait and find the session open; a stale lock is removed', async t => {
+  const w = world(t);
+  await setUp(w);
+  w.state.open = false;
+  const lock = join(dataDir(w.io), 'claude', 'login.lock');
+  writeFileSync(lock, '');
+  // The other signet finishes its login while this one waits.
+  w.state.onSleep = () => {
+    w.state.open = true;
+    rmSync(lock);
+  };
+  assert.equal(await main(runArgs(), w.io), 0, refusal(w));
+  assert.ok(!w.spawns.some(s => s.args[0] === 'login'), 'the waiting signet runs no login');
+
+  const w2 = world(t);
+  await setUp(w2);
+  w2.state.open = false;
+  const lock2 = join(dataDir(w2.io), 'claude', 'login.lock');
+  writeFileSync(lock2, '');
+  const old = (Date.now() - 300000) / 1000;
+  utimesSync(lock2, old, old);
+  assert.equal(await main(runArgs(), w2.io), 0, refusal(w2));
+  assert.deepEqual(w2.spawns.map(s => s.args[0]), ['info', 'login', 'info']);
+  assert.equal(existsSync(lock2), false);
+});
+
+// C8: list prints names only, each made plain; output it can't parse is withheld.
+test('list prints vault names or item titles only, with control and format characters as ?, and withholds output of another shape', async t => {
+  const w = world(t);
+  await setUp(w);
+  w.state.open = true;
+  const rlo = String.fromCodePoint(0x202e);
+  const zw = String.fromCodePoint(0x200b);
+  w.state.listOut = JSON.stringify({ vaults: [{ name: `Work${rlo}cod.exe`, vault_id: 'secret-id', share_id: 's' }, { name: `a${zw}b\nc` }] });
+  assert.equal(await main(['list', '--provider', 'claude', '--reason', REASON], w.io), 0, refusal(w));
+  assert.deepEqual(w.out.join('').split('\n').filter(Boolean), ['Work?cod.exe', 'a?b?c']);
+  assert.deepEqual(w.spawns.at(-1).args, ['vault', 'list', '--output', 'json']);
+
+  w.out.length = 0;
+  w.state.listOut = JSON.stringify([{ id: 'i1', title: 'Database', content: { password: 'hunter2hunter2' } }]);
+  assert.equal(await main(['list', '--provider', 'claude', '--reason', REASON, '--vault', 'Work'], w.io), 0, refusal(w));
+  assert.deepEqual(w.out.join('').split('\n').filter(Boolean), ['Database  i1']);
+  assert.deepEqual(w.spawns.at(-1).args, ['item', 'list', '--vault-name', 'Work', '--output', 'json']);
+
+  for (const bad of ['not json', JSON.stringify({ other: [] }), JSON.stringify([{ title: 'no id' }])]) {
+    w.out.length = 0;
+    w.err.length = 0;
+    w.state.listOut = bad;
+    assert.equal(await main(['list', '--provider', 'claude', '--reason', REASON, '--vault', 'Work'], w.io), 1);
+    assert.match(refusal(w), /^signet: pass-cli's list output was not the expected shape/);
+    assert.deepEqual(w.out, []);
+  }
+  w.err.length = 0;
+  assert.equal(await main(['list', '--provider', 'claude', '--reason', REASON, '--vault', '-x'], w.io), 2);
+});
+
+// C10: a use log that can't be written stops the use before any spawn.
+test('a use log that cannot be written refuses log before any spawn', async t => {
+  const w = world(t);
+  await setUp(w);
+  mkdirSync(logFile(w.io));
+  assert.equal(await main(runArgs(), w.io), 125);
+  assert.match(refusal(w), /^signet: the use log could not be written/);
+  assert.equal(w.spawns.length + w.runs.length, 0);
+});
+
+// C8: status and forget print no value, and forget says which step failed.
+test('status prints no value; forget logs out, removes the session and the token, and names a failed step', async t => {
+  const w = world(t);
+  await setUp(w);
+  w.state.open = true;
+  assert.equal(await main(['status', '--provider', 'claude'], w.io), 0);
+  const lines = w.out.join('').split('\n').filter(Boolean);
+  assert.deepEqual(lines.map(l => l.split(':')[0]), ['token', 'store', 'pass-cli', 'session', 'log']);
+  assert.ok(lines.includes('token: present') && lines.includes('session: open'));
+  assert.ok(!w.out.join('').includes(TOKEN) && !w.out.join('').includes('account details'));
+
+  w.out.length = 0;
+  assert.equal(await main(['forget', '--provider', 'claude'], w.io), 0, refusal(w));
+  assert.equal(w.store.has(tokenTarget('claude')), false);
+  assert.equal(w.store.has(PIN_TARGET), true, 'the pin stays for the other providers');
+  assert.equal(existsSync(sessionDir(w.io, 'claude')), false);
+  assert.equal(w.spawns.at(-1).args.join(' '), 'logout --force');
+
+  const w2 = world(t);
+  await setUp(w2);
+  w2.credStore.delete = () => {
+    throw new Error('store down');
+  };
+  assert.equal(await main(['forget', '--provider', 'claude'], w2.io), 1);
+  assert.match(w2.err.join(''), /forget: token failed/);
+  assert.equal(existsSync(sessionDir(w2.io, 'claude')), false, 'the steps before it ran');
+});
+
+// C5, for real: the shim leaves the command no PROTON_PASS_ variable but an empty session folder, and runs it in the folder given.
+test('the --child shim starts the command with only an empty PROTON_PASS_SESSION_DIR, in the folder given', t => {
+  const dir = tempDir(t, 'pact-signet-child-');
+  const probe = join(dir, 'probe.mjs');
+  writeFileSync(probe, "import { readdirSync } from 'node:fs';\nconst names = Object.keys(process.env).filter(k => k.toUpperCase().startsWith('PROTON_PASS_'));\nconsole.log(JSON.stringify({ names, empty: readdirSync(process.env.PROTON_PASS_SESSION_DIR).length === 0, cwd: process.cwd() }));\n");
+  const env = { ...process.env, PROTON_PASS_PERSONAL_ACCESS_TOKEN: 'dummy-token-value', Proton_Pass_Session_Dir: join(dir, 'session'), PROTON_PASS_AGENT_REASON: 'dummy reason' };
+  delete env.NODE_OPTIONS;
+  const r = spawnSync(process.execPath, [SIGNET, '--child', dir, '--', process.execPath, probe], { env, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  const seen = JSON.parse(r.stdout);
+  assert.deepEqual(seen.names, ['PROTON_PASS_SESSION_DIR']);
+  assert.equal(seen.empty, true);
+  assert.equal(seen.cwd.toLowerCase(), dir.toLowerCase());
+  assert.ok(!r.stdout.includes('dummy'));
+});
+
+test('the --child shim passes SIGTERM on to the command', { skip: process.platform === 'win32' && 'CI cannot send a console signal to a child on Windows' }, async t => {
+  const dir = tempDir(t, 'pact-signet-sig-');
+  const probe = join(dir, 'probe.mjs');
+  writeFileSync(probe, "process.on('SIGTERM', () => { console.log('got SIGTERM'); process.exit(0); });\nconsole.log('ready');\nsetInterval(() => {}, 1000);\n");
+  const env = { ...process.env };
+  delete env.NODE_OPTIONS;
+  const child = spawn(process.execPath, [SIGNET, '--child', dir, '--', process.execPath, probe], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+  let text = '';
+  await new Promise(resolve => {
+    child.stdout.on('data', d => {
+      text += d;
+      if (text.includes('ready')) child.kill('SIGTERM');
+    });
+    child.on('exit', resolve);
+  });
+  assert.match(text, /got SIGTERM/);
+});
