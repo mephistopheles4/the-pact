@@ -13,6 +13,7 @@ None yet.
 
 ## All specs
 
+- [0024-gh-app-unix-stores](0024-gh-app-unix-stores.md) — `gh-app.mjs` keeps the agent app's key in the macOS Keychain or a Linux Secret Service as well as Windows Credential Manager, with an opt-in key folder on Linux, a refusal where no store answers, and none in a cloud session
 - [0023-project-setup-and-guard-audit](0023-project-setup-and-guard-audit.md) — `/pact:inscribe` sets a project up with short key files, offered once per project; `/pact:winnow` lists the guards that stop no attacker; a new guard names its attacker; a project may add sensitive labels
 - [0022-sensitive-work-as-settings](0022-sensitive-work-as-settings.md) — save the sensitive labels and route as a `sensitive` key in `config.json`, filled into the one copy of the wording in `pact/rules.md`, with saved `sensitive` edits still rendering
 - [0021-scriptorium-visual-guidance](0021-scriptorium-visual-guidance.md) — restructure Scriptorium (`builder/scriptorium.html`) with Everyday/Advanced grouping, dismissible 3-step orientation strip + chat callout, multi-workflow playbook switcher, plain-English run preview, and canvas visual hierarchy/legend with installed vs amber missing-skill badges

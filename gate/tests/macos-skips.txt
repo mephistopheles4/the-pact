@@ -19,3 +19,5 @@ guard.test.mjs C14: on Windows a launcher whose wrapper can't run, or ends any o
 clef-run.test.mjs Linux without setpriv: a sweep leaves a live supervisor's server, and a supervisor killed outright leaves no server behind within 2 seconds
 clef-run.test.mjs Linux without setpriv: with the keeper sent SIGKILL, the supervisor ends the server, records run.fail and stops
 clef-run.test.mjs Linux without setpriv: with the supervisor and the keeper both killed, ensure under another's lock leaves the orphan, the keyed probe finds it, and the next ensure ends it through the /proc sweep
+gh-app-store-linux.test.mjs the Secret Service for real: write, read, list, delete and nothing stored, in a throwaway gnome-keyring
+gh-app-store-linux.test.mjs with no session bus, the Secret Service refuses store, and setup refuses store/none before any request or gh call

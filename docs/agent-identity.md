@@ -17,6 +17,7 @@ them.
 <!-- toc -->
 
 - [Setting it up](#setting-it-up)
+- [Where the key is kept](#where-the-key-is-kept)
 - [What it does](#what-it-does)
 - [What it doesn't stop](#what-it-doesnt-stop)
 - [What the install checks](#what-the-install-checks)
@@ -40,6 +41,52 @@ under the Node the install will run under (an absolute path to a program called
 `node`, not a shim; run `node ~/.pact/tools/gh-app.mjs refresh --provider <provider>`
 after moving or upgrading Node). Without `claude`'s pin and gitconfig, an
 install into Claude Code refuses: run setup.
+
+## Where the key is kept
+
+Setup keeps the app's private key, and the tokens it mints for up to an hour,
+in the platform's secret store. `status` names it on its `store:` line.
+
+| Platform | Store | What it needs |
+| --- | --- | --- |
+| Windows | Credential Manager | nothing more |
+| macOS | your default keychain, the login keychain on most Macs | an unlocked keychain: over SSH, run `security unlock-keychain` first |
+| Linux and WSL | a Secret Service, such as gnome-keyring | `/usr/bin/secret-tool` (on Debian and Ubuntu, the `libsecret-tools` package) and a running, unlocked Secret Service on your session bus |
+| Linux and WSL, by choice | the key folder, `~/.local/share/the-pact-gh-app/` | `setup --store file` |
+
+- **No Secret Service answers** on most WSL installs and headless boxes. There,
+  setup refuses with "no secret store answers here" before it calls GitHub.
+  Start one, such as gnome-keyring, or run setup with `--store file`.
+- **The key folder** holds the key and the tokens in clear text, each file
+  readable by you alone, so any program running as you can read them, and so
+  can your backups. It sits outside `~/.pact`, which sessions read, so
+  sessions have no reason to read it, though nothing stops one that does.
+  `HOME` places it: use `--store file` only where your home is on a local
+  disk, not a network or synced folder or a Windows drive under `/mnt/`, and
+  never with `HOME` inside a repository. While it exists every mode uses it,
+  and setup without `--store file` refuses.
+- **Moving between stores:** run `forget` for each provider (it removes the key
+  folder once it is empty), then `setup`, with or without `--store file`.
+  Setup never copies a key from one store to another, so a move takes a new
+  key from the app's page. A move to the key folder without `forget` first
+  leaves the old key in the Secret Service, where status and `forget` no
+  longer see it; remove it by hand as below.
+- **A Claude Code cloud session keeps no key:** setup refuses where
+  `CLAUDE_CODE_REMOTE` is set, since a cloud sandbox is off your machine. That
+  check is against accidents only: a session can clear the variable, and
+  another cloud or remote Linux box, such as a Codex cloud task or a
+  Codespace, sets none. Run setup only on your own machine.
+- **Every store lets a program running as you read the key without a
+  prompt,** as Credential Manager always has.
+- **To remove the entries by hand,** when `forget` can't reach the store, take
+  every item named `the-pact/gh-app/<provider>/…`:
+  - Windows: Credential Manager, under Windows Credentials, Generic Credentials.
+  - macOS: `security delete-generic-password -a the-pact -s the-pact/gh-app/<provider>/key`,
+    and the same for each `…/token/…` item Keychain Access lists.
+  - Linux with a Secret Service: `secret-tool clear pact-store the-pact`
+    removes every item the helper made, for every provider.
+  - The key folder: delete `~/.local/share/the-pact-gh-app/`, which holds every
+    provider's key.
 
 ## What it does
 
@@ -221,7 +268,9 @@ A missing or changed gitconfig doesn't block this.
 2. Delete the app's key in the app's settings on GitHub.
 3. From the clone, run `node pact/tools/gh-app.mjs forget --provider <provider>`
    (for `claude`, `codex` or `antigravity`). It revokes the cached tokens and
-   deletes the credentials, the pin entry and the gitconfig.
+   deletes the key and tokens from the store in use, the pin entry and the
+   gitconfig. On a machine where it can't reach the store, remove them
+   [by hand](#where-the-key-is-kept).
 4. Uninstall the app, which revokes every live token.
 
 ## A leaked key
@@ -233,7 +282,10 @@ In this order:
 3. Delete the old key on GitHub.
 4. Install the app again on all your repos.
 5. Run `gh-app.mjs setup --provider <provider> --app-id <n> --key <downloaded .pem>`
-   with the new key. It revokes the cached tokens.
+   with the new key, adding `--store file` if the key folder is in use. It
+   replaces the key in the store and revokes the cached tokens. On another
+   machine that kept the old key, run `forget`, or remove it
+   [by hand](#where-the-key-is-kept).
 
 Between steps 1 and 3, every repo answers "not installed", so git pushes go
 out with your own credentials: do steps 2 and 3 right after step 1. From step

@@ -4,7 +4,7 @@
 // key and token is built at run time, so this source holds no credential.
 // Importing this file touches nothing; `world()` makes a temp home.
 import { createPrivateKey, createPublicKey, generateKeyPairSync, randomBytes, verify } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, renameSync, rmSync, rmdirSync, unlinkSync, writeFileSync, writeSync } from 'node:fs';
 import { join } from 'node:path';
 import { CLAIM_PERMISSIONS, realIo } from '../../pact/tools/gh-app.mjs';
 import { tempDir } from './tree.mjs';
@@ -39,8 +39,10 @@ const newToken = stateless => (stateless
  * One fake world: a home folder, a fake GitHub, an in-memory credential store
  * and a spy over every process, file write, output line and request.
  * `state` is the fake's knobs; a test changes it before it runs the helper.
+ * With `realStore`, the helper picks its own store as makeCredStore does, over
+ * the world's real temp home and its fake spawn, instead of the in-memory one.
  */
-export function world(t, { platform = 'win32', env = {}, pin = true, key = true, keyPair = 'a' } = {}) {
+export function world(t, { platform = 'win32', env = {}, pin = true, key = true, keyPair = 'a', realStore = false } = {}) {
   const home = tempDir(t, 'pact-ghapp-home-');
   const tmp = tempDir(t, 'pact-ghapp-tmp-');
   // The pact folder holds the pin file and the gitconfig; Claude Code's folder holds the settings file the helper reads.
@@ -71,6 +73,10 @@ export function world(t, { platform = 'win32', env = {}, pin = true, key = true,
     gh: () => ({ status: 0, stdout: '', stderr: '' }),
     git: () => ({ status: 1, stdout: '', stderr: '' }),
     helperReadBack: null,
+    // The fake Secret Service behind /usr/bin/secret-tool: 'up', 'down' (no session bus) or 'missing' (no program).
+    keyring: 'up',
+    // The fake Keychain behind /usr/bin/security: 'up', or 'locked' (every call fails, and -i stores nothing yet exits 0).
+    keychain: 'up',
   };
   const knownTokens = new Set();
   const fsSpy = {
@@ -85,6 +91,14 @@ export function world(t, { platform = 'win32', env = {}, pin = true, key = true,
     mkdirSync,
     mkdtempSync,
     rmSync,
+    // The file store's calls (PACT-37).
+    lstatSync,
+    openSync,
+    writeSync,
+    fsyncSync,
+    closeSync,
+    readdirSync,
+    rmdirSync,
   };
   const fetch = async (url, init = {}) => {
     const u = new URL(url);
@@ -129,6 +143,62 @@ export function world(t, { platform = 'win32', env = {}, pin = true, key = true,
     const entries = existsSync(opts.cwd) ? readdirSync(opts.cwd) : ['?'];
     spy.cwdChecks.push({ cwd: opts.cwd, entries, underTmp: String(opts.cwd).startsWith(tmp) });
   };
+  // The fake Secret Service's items, target to the base64 text stored. It answers as
+  // secret-tool does in the athanor image: lookup prints the secret with no newline,
+  // search prints each item's label and secret on stdout and its attributes on stderr.
+  const keyring = new Map();
+  const secretTool = (args, input) => {
+    if (state.keyring === 'missing') return { error: Object.assign(new Error('spawn ENOENT'), { code: 'ENOENT' }), status: null, stdout: '', stderr: '' };
+    if (state.keyring === 'down') return { status: 1, stdout: '', stderr: 'secret-tool: Cannot autolaunch D-Bus without X11 $DISPLAY\n' };
+    const [op, ...rest] = args;
+    const words = op === 'store' || op === 'search' ? rest.slice(1) : rest;
+    const attrs = {};
+    for (let i = 0; i + 1 < words.length; i += 2) attrs[words[i]] = words[i + 1];
+    if (attrs['pact-store'] !== 'the-pact') return { status: 1, stdout: '', stderr: 'secret-tool: no such attributes\n' };
+    const target = attrs['pact-target'];
+    if (op === 'store') {
+      keyring.set(target, String(input ?? ''));
+      return { status: 0, stdout: '', stderr: '' };
+    }
+    if (op === 'lookup') return keyring.has(target) ? { status: 0, stdout: keyring.get(target), stderr: '' } : { status: 1, stdout: '', stderr: '' };
+    if (op === 'clear') return keyring.delete(target) ? { status: 0, stdout: '', stderr: '' } : { status: 1, stdout: '', stderr: '' };
+    if (op === 'search') {
+      const items = [...keyring.entries()];
+      return {
+        status: 0,
+        stdout: items.map(([t, v], i) => `[/${i + 1}]\nlabel = the-pact ${t}\nsecret = ${v}\ncreated = 2026-11-21 12:00:00\nmodified = 2026-11-21 12:00:00\n`).join(''),
+        stderr: items.map(([t]) => `attribute.pact-store = the-pact\nattribute.pact-target = ${t}\n`).join(''),
+      };
+    }
+    return { status: 1, stdout: '', stderr: 'secret-tool: usage\n' };
+  };
+  // The fake Keychain's items, service (the target) to the base64 text stored, all under account the-pact.
+  // It answers as /usr/bin/security does: -i reads commands on stdin and exits 0 whatever they did,
+  // find-generic-password -w prints the password and a newline, and 44 is "not found".
+  const keychainItems = new Map();
+  const NOT_FOUND = { status: 44, stdout: '', stderr: 'security: SecKeychainSearchCopyNext: The specified item could not be found in the keychain.\n' };
+  const flag = (words, f) => (words.includes(f) ? words[words.indexOf(f) + 1] : undefined);
+  const security = (args, input) => {
+    if (args[0] === '-i') {
+      if (state.keychain === 'up') {
+        for (const line of String(input ?? '').split('\n')) {
+          const words = line.trim().split(/\s+/);
+          if (words[0] === 'add-generic-password' && flag(words, '-a') === 'the-pact') keychainItems.set(flag(words, '-s'), flag(words, '-w'));
+        }
+      }
+      return { status: 0, stdout: '', stderr: '' };
+    }
+    if (state.keychain === 'locked') return { status: 36, stdout: '', stderr: 'security: User interaction is not allowed.\n' };
+    const target = flag(args, '-s');
+    if (args[0] === 'find-generic-password') return keychainItems.has(target) && flag(args, '-a') === 'the-pact' ? { status: 0, stdout: `${keychainItems.get(target)}\n`, stderr: '' } : NOT_FOUND;
+    if (args[0] === 'delete-generic-password') return keychainItems.delete(target) ? { status: 0, stdout: '', stderr: '' } : NOT_FOUND;
+    if (args[0] === 'dump-keychain') {
+      const records = [...keychainItems.keys()].map(t => `keychain: "/Users/example/Library/Keychains/login.keychain-db"\nversion: 512\nclass: "genp"\nattributes:\n    0x00000007 <blob>="${t}"\n    "acct"<blob>="the-pact"\n    "svce"<blob>="${t}"\n`);
+      records.push('keychain: "/Users/example/Library/Keychains/login.keychain-db"\nversion: 512\nclass: "genp"\nattributes:\n    "acct"<blob>="someone-else"\n    "svce"<blob>="the-pact/gh-app/claude/token/not/ours/git"\n');
+      return { status: 0, stdout: records.join(''), stderr: '' };
+    }
+    return { status: 1, stdout: '', stderr: 'security: usage\n' };
+  };
   const spawn = (file, args, opts = {}) => {
     cwdOk(opts);
     spy.spawns.push({ file, args: [...args], env: opts.env, input: opts.input, cwd: opts.cwd });
@@ -140,9 +210,12 @@ export function world(t, { platform = 'win32', env = {}, pin = true, key = true,
     }
     if (file === 'gh') return state.gh(args, opts);
     if (file === 'git') return state.git(args, opts);
+    if (file === '/usr/bin/secret-tool') return secretTool(args, opts.input);
+    if (file === '/usr/bin/security') return security(args, opts.input);
     return { status: 1, stdout: '', stderr: '' };
   };
   const credStore = {
+    kind: { win32: 'credential-manager', darwin: 'keychain', linux: 'secret-service' }[platform] ?? null,
     read: tgt => (store.has(tgt) ? Buffer.from(store.get(tgt)) : null),
     write: (tgt, b) => {
       store.set(tgt, Buffer.from(b));
@@ -165,12 +238,27 @@ export function world(t, { platform = 'win32', env = {}, pin = true, key = true,
     stdin: () => state.stdin ?? '',
     out: s => spy.out.push(s),
     err: s => spy.err.push(s),
-    credStore,
+    ...(realStore ? {} : { credStore }),
   });
-  const w = { io, state, spy, store, home, tmp, pair, publicKey, knownTokens, text };
+  const w = { io, state, spy, store, keyring, keychainItems, home, tmp, pair, publicKey, knownTokens, text };
   if (key) store.set('the-pact/gh-app/claude/key', Buffer.from(derOf(pair.privateKey)));
   if (pin) writePin(w);
   return w;
+}
+
+/** A fake git that reads the helper lines of a gitconfig file back, as setup asks it to. */
+export function readBack(w) {
+  w.state.git = args => {
+    if (args[0] === 'config' && args[1] === '--file') {
+      const body = readFileSync(args[2], 'utf8');
+      const values = [...body.matchAll(/^  helper =(?: (.*))?$/gm)].map(m => {
+        const v = (m[1] ?? '').trim();
+        return v.startsWith('"') ? v.slice(1, -1).replaceAll('\\"', '"').replaceAll('\\\\', '\\') : v;
+      });
+      return { status: 0, stdout: values.map(v => `${v}\n`).join(''), stderr: '' };
+    }
+    return { status: 1, stdout: '', stderr: '' };
+  };
 }
 
 /** The PKCS#1 DER of a PEM private key, as the helper stores it. */

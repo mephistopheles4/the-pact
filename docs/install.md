@@ -422,7 +422,7 @@ parts:
   prints its own `WARN:` line when `agent-identity` is on:
 
   ```text
-    WARN: the agent-identity switch turns on the pact tool gh-app; it installs to .pact/tools/gh-app.mjs and mints GitHub App tokens from a key in Windows Credential Manager, so git over HTTPS and guarded GitHub writes run as each pinned provider app across supported harnesses, with PreToolUse guards stopping unpinned writes; an askpass program, an SSH remote, an unguarded harness and a global git write outside guarded shells still go around it (docs/agent-identity.md).
+    WARN: the agent-identity switch turns on the pact tool gh-app; it installs to .pact/tools/gh-app.mjs and mints GitHub App tokens from a key in the platform's secret store, or a file you chose on Linux, so git over HTTPS and guarded GitHub writes run as each pinned provider app across supported harnesses, with PreToolUse guards stopping unpinned writes; an askpass program, an SSH remote, an unguarded harness and a global git write outside guarded shells still go around it (docs/agent-identity.md).
   ```
 
   To turn Clef on, list `"clef"` in `tools`; after the apply, run `node ~/.pact/tools/clef.mjs setup`, then the same with `--yes` ([clef.md](clef.md)). With `"decision-model": "clef-full"`, the first command is `setup --variant full`.
