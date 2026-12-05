@@ -2719,3 +2719,237 @@ test('PACT-170 C7: show over 2000 package links finishes in under 10 seconds', t
   assert.match(block(r.out, 'big'), /^ {2}package links: 2001 inside node_modules/m, r.out);
   assert.ok(took < 10000, `show took ${took} ms`);
 });
+
+// PACT-36: the cleaner takes a removed worktree's background session off the list. claude is a stubbed process call
+// that answers `agents --json --all` from the planted jobs and records `rm`; no claude runs.
+const jobsOf = f => join(f.home, '.claude', 'jobs');
+const J1 = 'b1b2c3d4';
+const J2 = 'c1c2c3d4';
+const J3 = 'd1d2c3d4';
+/** A job folder as Claude Code keeps it: `state.json` with the worktree it made. */
+function plantJob(f, short, over = {}) {
+  const doc = { daemonShort: short, template: 'bg', sessionId: `${short}-0000-4000-8000-000000000000`, ...over };
+  mkdirSync(join(jobsOf(f), short), { recursive: true });
+  writeFileSync(join(jobsOf(f), short, 'state.json'), JSON.stringify(doc));
+  return doc;
+}
+/** A worktree and its job. */
+const withJob = (f, name, short, over = {}) => {
+  const dir = f.add(name);
+  plantJob(f, short, { worktreePath: dir, worktreeBranch: name, ...over });
+  return dir;
+};
+/**
+ * The io of a run with claude on PATH (or not): `agents` lists every planted job in `states` (default `done`), or
+ * answers `list()`; `rm` answers `rm(id)` (exit 0 by default); `stop` removes the status files of its job.
+ * `afterBranch` runs after each real `git branch -d`.
+ */
+function sessionIo(t, f, { states = {}, rm, list, claude = true, afterBranch } = {}) {
+  const { env, exe } = stopEnv(t, f, { claude });
+  const ok = { status: 0, stdout: '', stderr: '' };
+  const rec = recording((file, args, opts) => {
+    if (afterBranch && args.includes('branch') && args.includes('-d')) {
+      const r = spawnSync(file, args, opts);
+      afterBranch();
+      return r;
+    }
+    if (file !== exe) return null;
+    if (args[0] === 'agents') {
+      if (list) return list();
+      const all = existsSync(jobsOf(f)) ? readdirSync(jobsOf(f)).map(id => ({ id, sessionId: JSON.parse(readFileSync(join(jobsOf(f), id, 'state.json'), 'utf8')).sessionId, kind: 'background', state: states[id] ?? 'done' })) : [];
+      return { status: 0, stdout: JSON.stringify(all), stderr: '' };
+    }
+    if (args[0] === 'rm') return rm?.(args[1]) ?? { status: 0, stdout: `removed ${args[1]}`, stderr: '' };
+    if (args[0] === 'stop' && existsSync(sessionsOf(f))) {
+      for (const n of readdirSync(sessionsOf(f))) if (JSON.parse(readFileSync(join(sessionsOf(f), n), 'utf8')).jobId === args[1]) rmSync(join(sessionsOf(f), n));
+    }
+    return ok;
+  });
+  const of = word => rec.calls.filter(c => c.file === exe && c.args[0] === word);
+  return { over: { env, spawn: rec.spawn, sleep: () => {}, now: () => 0, alive: () => false }, rec, exe, of };
+}
+const showThen = (f, s, argv = ['show']) => {
+  const shown = f.run(argv, s.over);
+  return { shown, r: f.run(['remove', '--yes', tagsOf(shown.out).join(',')], s.over) };
+};
+const SURE = '  its background session leaves the session list after removal; its conversation stays in claude --resume';
+
+// PACT-36 C1, C3a, C9 (the SESSIONS line)
+test('PACT-36 C1, C3a: a removed worktree with one done job: show names it, remove runs claude rm once after the removal and branch -d', t => {
+  const f = makeRepo(t);
+  withJob(f, 'done1', J1);
+  const s = sessionIo(t, f);
+  const { shown, r } = showThen(f, s);
+  assert.match(block(shown.out, 'done1'), new RegExp(`^ {2}branch done1 at [0-9a-f]{7}\\n${SURE}\\n`), shown.out);
+  assert.equal(s.of('agents').length, 1, 'show runs no claude agents; remove runs it once');
+  assert.equal(r.code, 0, r.out);
+  assert.deepEqual(s.of('rm').map(c => c.args), [['rm', J1]]);
+  const at = c => s.rec.calls.indexOf(c);
+  const removal = s.rec.calls.find(c => c.args.includes('worktree') && c.args.includes('remove'));
+  const branchD = s.rec.calls.find(c => c.args.includes('branch') && c.args.includes('-d'));
+  assert.ok(at(removal) < at(s.of('rm')[0]) && at(branchD) < at(s.of('rm')[0]), 'claude rm runs after the removal and branch -d');
+  assert.match(r.out, /^worktree done1: removed\n {2}session taken off the list\nSESSIONS: taken off 1 stayed 0\nRESULT: removed 1 left 0 changed 0$/m, r.out);
+  assert.ok(!existsSync(f.wt('done1')));
+});
+
+// PACT-36 C2
+test('PACT-36 C2: a worktree that is left gets no claude rm', t => {
+  const f = makeRepo(t);
+  writeFileSync(join(withJob(f, 'dirty', J1), 'new.txt'), 'x\n');
+  const s = sessionIo(t, f);
+  const { r } = showThen(f, s);
+  assert.equal(r.code, 1, r.out);
+  assert.equal(s.of('rm').length, 0, r.out);
+  assert.doesNotMatch(r.out, /session/, r.out);
+});
+
+// PACT-36 C3, C3a
+test('PACT-36 C3: two jobs, a job naming another branch, or a finished session of another job: the session stays, with the reason', t => {
+  const f = makeRepo(t);
+  const two = withJob(f, 'two', J1);
+  plantJob(f, J2, { worktreePath: two, worktreeBranch: 'two' });
+  withJob(f, 'other', J3, { worktreeBranch: 'elsewhere' });
+  const s = sessionIo(t, f);
+  const { shown, r } = showThen(f, s);
+  assert.match(block(shown.out, 'two'), /^ {2}its session stays in the list: more than one session names it$/m, shown.out);
+  assert.match(block(shown.out, 'other'), /^ {2}its session stays in the list: the session records disagree$/m, shown.out);
+  assert.equal(s.of('rm').length, 0, r.out);
+  assert.equal(s.of('agents').length, 0, 'nothing may go, so claude agents is not asked');
+  assert.match(r.out, /^worktree two: removed\n {2}session stays in the list: more than one session names it$/m, r.out);
+  assert.match(r.out, /^SESSIONS: taken off 0 stayed 2$/m, r.out);
+  assert.equal(r.code, 0, 'a session that stays never makes the exit non-zero');
+
+  const g = makeRepo(t);
+  const dir = finished(g, 'fin');
+  plantJob(g, J1, { worktreePath: dir, worktreeBranch: 'fin' });
+  const gs = sessionIo(t, g);
+  const shownG = g.run(['show'], gs.over);
+  assert.match(block(shownG.out, 'fin'), /^ {2}its session stays in the list: the session records disagree$/m, shownG.out);
+  const rg = g.run(['remove', '--yes', tagsOf(shownG.out).join(',')], gs.over);
+  assert.match(rg.out, /^worktree fin: session stopped, removed\n {2}session stays in the list: the session records disagree$/m, rg.out);
+  assert.equal(gs.of('rm').length, 0);
+});
+
+// PACT-36 C3b
+test('PACT-36 C3b: a job whose worktree is gone gets its own block and tag; remove takes its session off and removes no worktree', t => {
+  const f = makeRepo(t);
+  f.add('keep');
+  plantJob(f, J1, { worktreePath: f.wt('gone1'), worktreeBranch: 'gone1' });
+  // Not orphans: a path outside this repository's .claude/worktrees, a folder that is there, and one git still lists.
+  plantJob(f, J2, { worktreePath: join(tempDir(t, 'pact-cleaner-else-'), '.claude', 'worktrees', 'far') });
+  mkdirSync(f.wt('there'), { recursive: true });
+  plantJob(f, J3, { worktreePath: f.wt('there') });
+  plantJob(f, 'e1e2c3d4', { worktreePath: f.wt('keep'), worktreeBranch: 'keep' });
+  const s = sessionIo(t, f);
+  const shown = f.run(['show'], s.over);
+  assert.match(shown.out, /^gone worktree gone1\n {2}its worktree is gone; remove takes its session off the list; its conversation stays in claude --resume\n {2}tag [0-9a-f]{10}$/m, shown.out);
+  assert.equal((shown.out.match(/^gone worktree /gm) ?? []).length, 1, shown.out);
+  const gone = /^gone worktree gone1\n.*\n {2}tag ([0-9a-f]{10})$/m.exec(shown.out)[1];
+  assert.ok(tagsOf(shown.out).includes(gone), 'its tag is in the RESULT line');
+  const before = worktrees(f);
+  const r = f.run(['remove', '--yes', gone], s.over);
+  assert.equal(r.code, 0, r.out);
+  assert.deepEqual(s.of('rm').map(c => c.args), [['rm', J1]]);
+  assert.equal(worktrees(f), before, 'no worktree removed');
+  assert.match(r.out, /^gone worktree gone1: session taken off the list\nSESSIONS: taken off 1 stayed 0\nRESULT: removed 0 left 0 changed 0$/m, r.out);
+});
+
+// PACT-36 C4
+test('PACT-36 C4: a job in another state, or missing from claude agents: no claude rm, "it may still be running"', t => {
+  const f = makeRepo(t);
+  withJob(f, 'busy1', J1);
+  withJob(f, 'missing', J2);
+  withJob(f, 'stopped1', J3);
+  const s = sessionIo(t, f, {
+    list: () => ({ status: 0, stdout: JSON.stringify([{ id: J1, sessionId: `${J1}-0000-4000-8000-000000000000`, state: 'working' }, { id: J3, sessionId: `${J3}-0000-4000-8000-000000000000`, state: 'stopped' }]), stderr: '' }),
+  });
+  const { r } = showThen(f, s);
+  assert.match(r.out, /^worktree busy1: removed\n {2}session stays in the list: it may still be running$/m, r.out);
+  assert.match(r.out, /^worktree missing: removed\n {2}session stays in the list: it may still be running$/m, r.out);
+  assert.deepEqual(s.of('rm').map(c => c.args), [['rm', J3]], 'only the stopped one goes');
+});
+
+// PACT-36 C5
+test('PACT-36 C5: a folder at the worktree\'s path after the removal keeps the session', t => {
+  const f = makeRepo(t);
+  withJob(f, 'back', J1);
+  const s = sessionIo(t, f, { afterBranch: () => mkdirSync(f.wt('back')) });
+  const { r } = showThen(f, s);
+  assert.match(r.out, /^worktree back: removed\n {2}session stays in the list: something is at its folder again$/m, r.out);
+  assert.equal(s.of('rm').length, 0);
+});
+
+// PACT-36 C6
+test('PACT-36 C6: a jobs folder that is a link, or a state.json that is not a file: no claude rm, the removal goes on', t => {
+  const f = makeRepo(t);
+  withJob(f, 'linked', J1);
+  const real = tempDir(t, 'pact-cleaner-realjobs-');
+  renameSync(join(jobsOf(f), J1), join(real, J1));
+  rmSync(jobsOf(f), { recursive: true });
+  if (!plantLink(real, jobsOf(f), linkKind)) return t.skip('no link can be made here');
+  const s = sessionIo(t, f);
+  const { shown, r } = showThen(f, s);
+  assert.match(block(shown.out, 'linked'), /^ {2}its session stays in the list: the session list could not be read$/m, shown.out);
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /^worktree linked: removed\n {2}session stays in the list: the session list could not be read$/m, r.out);
+  assert.equal(s.of('rm').length, 0);
+
+  const g = makeRepo(t);
+  withJob(g, 'odd', J1);
+  rmSync(join(jobsOf(g), J1, 'state.json'));
+  mkdirSync(join(jobsOf(g), J1, 'state.json'));
+  const gs = sessionIo(t, g);
+  const rg = showThen(g, gs).r;
+  assert.match(rg.out, /^worktree odd: removed\n {2}session stays in the list: the session list could not be read$/m, rg.out);
+  assert.equal(gs.of('rm').length, 0);
+});
+
+// PACT-36 C7
+test('PACT-36 C7: a job that appears between show and remove leaves the worktree as changed', t => {
+  const f = makeRepo(t);
+  const dir = f.add('late');
+  const s = sessionIo(t, f);
+  const shown = f.run(['show'], s.over);
+  plantJob(f, J1, { worktreePath: dir, worktreeBranch: 'late' });
+  const r = f.run(['remove', '--yes', tagsOf(shown.out).join(',')], s.over);
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /^RESULT: removed 0 left 0 changed 1$/m, r.out);
+  assert.ok(existsSync(dir));
+  assert.equal(s.of('rm').length, 0);
+});
+
+// PACT-36 C8
+test('PACT-36 C8: no claude on PATH: the removal goes on and the session stays, saying so', t => {
+  const f = makeRepo(t);
+  withJob(f, 'noc', J1);
+  plantJob(f, J2, { worktreePath: f.wt('gone2') });
+  const s = sessionIo(t, f, { claude: false });
+  const { shown, r } = showThen(f, s);
+  assert.match(block(shown.out, 'noc'), /^ {2}its session stays in the list: claude was not found$/m, shown.out);
+  assert.match(shown.out, /^gone worktree gone2\n {2}its session stays in the list: claude was not found$/m, shown.out);
+  assert.doesNotMatch(shown.out, /^gone worktree gone2\n.*\n {2}tag /m, 'no tag with no claude');
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /^worktree noc: removed\n {2}session stays in the list: claude was not found$/m, r.out);
+});
+
+// PACT-36 C9, C9a, C10
+test('PACT-36 C9, C9a, C10: claude rm refusing one goes on to the next; claude agents runs once; nothing printed names an id or a path', t => {
+  const f = makeRepo(t);
+  withJob(f, 'a1', J1);
+  withJob(f, 'a2', J2);
+  plantJob(f, J3, { worktreePath: f.wt('a3') });
+  const s = sessionIo(t, f, { rm: id => (id === J1 ? { status: 1, stdout: `no ${id}`, stderr: `${f.home} refused` } : null) });
+  const { shown, r } = showThen(f, s);
+  assert.equal(s.of('agents').length, 1, 'once, in remove');
+  assert.deepEqual(s.of('rm').map(c => c.args[1]), [J1, J2, J3]);
+  assert.match(r.out, /^worktree a1: removed\n {2}session stays in the list: claude rm refused it$/m, r.out);
+  assert.match(r.out, /^worktree a2: removed\n {2}session taken off the list$/m, r.out);
+  assert.match(r.out, /^SESSIONS: taken off 2 stayed 1\nRESULT: removed 2 left 0 changed 0$/m, r.out);
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.lines.at(-1), /^RESULT: /);
+  for (const out of [shown.out, r.out]) {
+    noPath(f, out);
+    for (const id of [J1, J2, J3]) assert.ok(!out.includes(id), out);
+    assert.doesNotMatch(out, /refused$|removed [0-9a-f]{8}|no [0-9a-f]{8}/m, out);
+  }
+});

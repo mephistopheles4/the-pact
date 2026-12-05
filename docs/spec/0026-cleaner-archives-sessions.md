@@ -12,14 +12,13 @@ The spec counts once it is on `main`.
   should not still show, and the cleaner should do it "without having to
   confirm five million times". One show, one answer, for worktree and session
   together. Where nothing else decides, take the option cheaper to reverse.
-- **Trade-off: fewer confirmations against a command the pact denies to
-  sessions.** The pact denies `claude rm` to sessions because it deletes the
-  session's worktree with whatever is left in it. The cleaner runs it itself,
-  as it already runs `claude stop`, but only after git has removed the
-  worktree and the folder is checked gone (S3). The worktree is no longer
-  there for `claude rm` to delete, so the deny rule's reason doesn't apply.
-  The deny rule stays for sessions. This loosens what the pact lets run, so
-  it is a spec change (AGENTS.md, Reviewing a change here).
+- **Trade-off: fewer confirmations against a command that deletes a
+  worktree.** `claude rm` deletes the session's worktree with whatever is left
+  in it. The cleaner runs it itself, as it already runs `claude stop`, but
+  only after git has removed the worktree and the folder is checked gone
+  (S3), so there is nothing left for it to delete. The pact's deny rule on a
+  session's direct `claude rm` is PACT-177's, which removes it; this spec
+  neither relies on it nor changes it.
 - **Trade-off: a sure match against archiving every session.** A session is
   taken off the list only when its own record names the removed folder
   exactly (S2). Any doubt leaves it on the list and names it back. Cost: a
@@ -108,7 +107,10 @@ The spec counts once it is on `main`.
    git's worktree list holds no entry for it. The block names the folder name
    and says `its worktree is gone; remove takes its session off the list; its
    conversation stays in claude --resume`, and ends with a tag over the short
-   id, `sessionId`, folder name and the state S3.2 reads. `--worktree`
+   id, `sessionId` and folder name. The state is not in the tag: `remove`
+   reads it (S3.2), so `claude agents` runs once per `remove` (C9a) and
+   never in `show`. With no claude found, the block says its session stays
+   and has no tag. `--worktree`
    narrows these blocks by folder name as it does any other.
 
 ## S3 Taking it off the list
@@ -120,9 +122,9 @@ The spec counts once it is on `main`.
    removal: its session goes when its fresh tag is in `--yes`, through S3.2
    to S3.4 like any other.
 2. **The live check.** The cleaner runs `claude agents --json --all` (claude
-   by its absolute path, no shell, 30 s) once in `show`, for the orphans'
-   tags, and once in `remove`, after the last removal and before the first
-   `claude rm`. It finds the entry whose `id` is the job's short id and whose
+   by its absolute path, no shell, 30 s) once per `remove`, after the last
+   removal and before the first `claude rm`, and only when some session may
+   go; never in `show`. It finds the entry whose `id` is the job's short id and whose
    `sessionId` equals the job's `sessionId`. Its `state` must be `done` or
    `stopped`; any other state, no entry, or output that doesn't parse leaves
    the session: "it may still be running" or "the session list could not be
@@ -166,19 +168,18 @@ The spec counts once it is on `main`.
 1. **`docs/cleaner.md`:** a section "The session" after "A finished session",
    saying S1 to S4 in the doc's own words; "What it never does" gains that it
    runs `claude rm` only on a sure match, only after the folder is gone; the
-   "Your own `claude rm`" paragraph says the cleaner now does it for a removed
-   worktree's session; the exit-code table gains the `SESSIONS:` line.
+   exit-code table gains the `SESSIONS:` line. The "Deny rules" section is
+   PACT-177's and is left as it is.
 2. **`pact/tools/cleaner.mjs`'s head comment** gains a paragraph for S2 and S3.
 3. **The rules file's cleaner line** is unchanged; `show`'s own last lines
    already say what the session shows and runs.
-4. **`docs/threat-model.md`:** the Cleaner control line says the cleaner runs
-   `claude rm` itself, after git removed the folder, on a sure match; the deny
-   rule on `claude rm` stays for sessions. No new class: a mistake-catcher
-   under [ADR 0175](../adr/0175-the-machine-is-trusted-and-guards-catch-mistakes.md),
+4. **`docs/threat-model.md`:** no change here; PACT-177 owns the cleaner
+   rules' line. The checks in S2 and S3 are mistake-catchers under
+   [ADR 0175](../adr/0175-the-machine-is-trusted-and-guards-catch-mistakes.md),
    naming no attacker.
-5. **Install:** no change. The deny rules, the ask rules and the
-   cross-harness guard stay as they are; the cleaner's child process is not a
-   session's shell call.
+5. **Install:** no change. The deny and ask rules and the cross-harness guard
+   are not touched here; the cleaner's child process is not a session's shell
+   call.
 
 ## S6 Tests
 
@@ -276,8 +277,8 @@ still in `claude --resume`. No install step changes, so nothing else moves.
   decides whether the feature still stands.
 - **The deny rule and the lead's cleanup.** The owner's view, relayed by the
   lead: "you're the lead, it's your job to clean up. think that rule came from
-  drift". The deny on a session's direct `claude rm` stays, for direct calls.
-  The cleaner's checked route (S2, S3) is how the lead cleans up. A
+  drift". The deny's removal is PACT-177. The cleaner's checked route (S2,
+  S3) is how the lead cleans up. A
   follow-up: head-chef's cleanup reference still says the owner runs `claude
   rm` by hand, and should name the cleaner instead.
 - The read-back of the ask, pending.
