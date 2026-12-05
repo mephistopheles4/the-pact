@@ -766,7 +766,7 @@ test('a builder file\'s parts load into its page; the page saves only the parts 
   const saved = JSON.parse(files);
   assert.deepEqual(saved.map(f => f.path), ['config.json'], 'no block file');
   assert.deepEqual(JSON.parse(saved[0].text), { schema: 1, base: 'default', sensitive: { ...L.PACT.defaultConfig.sensitive, items: ['auth', 'payments'] } });
-  // The shipped page at its defaults saves no part, so it raises no security-defaults line.
+  // The plain pact text changes no part against itself.
   assert.deepEqual(L.partsChanged(L.initialState()), {});
   // PACT-169 S4: builder.json takes the default as its base and holds only the part that differs from it.
   const s = L.startState();
@@ -808,6 +808,7 @@ test('reset puts the usage value, every part and every agent back to where the p
   assert.equal(L.atDefaults(s), true);
   assert.equal(L.atStart(s), false, 'the plain pact is not where the page starts');
   assert.equal(L.buildFiles(L.startState()).length, 1, 'the page as it opens saves config.json alone');
+  assert.deepEqual(L.buildFiles(s).map(f => f.path), ['config.json', 'blocks/tiers.md', 'blocks/cost-limits.md', 'blocks/workflow-software-delivery.md'], 'the plain pact text saves, as that text, each part the default edits');
   s.usage = 90;
   s.parts.moves[1].text = 'Mine.';
   // Every agent off its default, and a model added, so a reset that misses one fails.
@@ -1245,6 +1246,8 @@ test('stub page: ↓ moves a Plan skill one place later among Plan\'s skills onl
   const before = save();
   // PACT-169: at the start the workflow is the default's, so no playbook is saved until a skill moves.
   assert.ok(!before.includes('workflow-software-delivery.md'), 'no playbook is saved at the start');
+  const def = L.PACT.defaultConfig.workflows['software-delivery'];
+  assert.ok(def.indexOf('`grill-with-docs`') < def.indexOf('`grimoire:eagle-eye`'), 'grilling runs first in the default the page starts from');
   openCard(P, card('plan-grill-with-docs'));
   assert.equal(line(), 'Runs 1 of 5 at Plan');
   assert.ok(disabled(arrow('Run grill-with-docs earlier')), 'the first skill has no earlier place');
@@ -1593,7 +1596,7 @@ test('PACT-169 C9: a frozen copy of the current default is tied to it, an older 
   assert.equal(written['config.json.bak'], oldConfig);
   assert.equal(written['builder.json.bak'], oldBuilder);
   assert.deepEqual(JSON.parse(written['config.json']).edits, [{ mark: 'cost-limits', op: 'replace', file: 'cost-limits.md' }]);
-  assert.match(P.ids.output.text, /Saved \d+ files\. Tied to the pact's default: tiers\. Next, run the install's dry run\./);
+  assert.match(P.ids.output.text, /Saved \d+ files\. Now follows the pact's default: tiers\. Next, run the install's dry run\./);
 });
 
 // PACT-169 C9: a shared file with base gives every part, the ones it leaves out filled from the default configuration.

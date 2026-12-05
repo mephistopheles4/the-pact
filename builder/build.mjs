@@ -26,11 +26,10 @@
 // The builder file:
 //   { "schema": 1, "title": <text, optional>,
 //     "yours": { "skills" | "commands" | "agents": [ { "name", "description" } ] },
-//     "base": "default": the parts the file leaves out are the pact's default
-//       configuration's, its preset's, not the pact text's; optional (PACT-169).
-//       The page always writes it, with only the parts that differ from the
-//       default's, and saves config.json the same way: base, and only the
-//       sections whose text differs from the default configuration's,
+//     "base": "default": with it, a part the file leaves out comes from the
+//       default configuration's preset, not the pact text; optional (PACT-169).
+//       The page always writes it, and saves only the parts that differ from
+//       the default, here and in config.json,
 //     "moves", "tiers", "sensitive", "workflowGraph", "lenses", "qualities", "costLimits": the
 //       parts Scriptorium builds, each optional, in the shapes builder/parts.mjs
 //       describes (#262),
