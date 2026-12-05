@@ -33,8 +33,8 @@
 // job whose ~/.claude/jobs/<short>/state.json names the folder as its
 // worktreePath, matched at read time; the job joins the tag. After a worktree
 // is counted removed, remove runs `claude agents --json --all` once, and for
-// each job whose entry says done or stopped, with nothing at its folder again,
-// `claude rm <short>` (claude by its absolute path, no shell, 30 s). A job
+// each job whose entry says done or stopped, whose branch git no longer
+// lists, with nothing at its folder again, `claude rm <short>` (claude by its absolute path, no shell, 30 s). A job
 // whose worktree is already gone gets its own block and tag. Any doubt leaves
 // the session on the list, named with a fixed reason, and never sets the exit.
 //
@@ -518,6 +518,7 @@ const NO_CLAUDE = 'claude was not found';
 const RUNNING = 'it may still be running';
 const AGAIN = 'something is at its folder again';
 const RM_REFUSED = 'claude rm refused it';
+const BRANCH_THERE = 'its branch is still there';
 const SURE_LINE = 'its background session leaves the session list after removal; its conversation stays in claude --resume';
 const ORPHAN_LINE = 'its worktree is gone; remove takes its session off the list; its conversation stays in claude --resume';
 
@@ -586,7 +587,7 @@ export function sessionOf(jobs, where, branch, stops, platform = process.platfor
   const [j] = same;
   // The branch the job made, when it names one, and the finished session's own job, when there is one, must agree.
   if ((j.worktreeBranch != null && j.worktreeBranch !== branch) || (stops && stops[0] !== j.short)) return { stay: DISAGREE };
-  return { job: j.short, sessionId: j.sessionId };
+  return { job: j.short, sessionId: j.sessionId, branch };
 }
 
 /**
@@ -620,7 +621,9 @@ function orphansOf(jobs, records, main, container, worktrees, platform) {
   return [...byName.values()].sort((a, b) => (basename(a.path) < basename(b.path) ? -1 : 1)).map(({ path, jobs: js }) => {
     const name = basename(path);
     if (js.length > 1) return { name, path, orphan: true, keep: TWO_SESSIONS };
-    const session = { job: js[0].short, sessionId: js[0].sessionId };
+    // With no branch named, remove couldn't check that the branch is gone (S3.3), so the session stays.
+    if (typeof js[0].worktreeBranch !== 'string') return { name, path, orphan: true, keep: DISAGREE };
+    const session = { job: js[0].short, sessionId: js[0].sessionId, branch: js[0].worktreeBranch };
     return { name, path, orphan: true, keep: null, session, tag: tagOf({ main, orphan: name, session }) };
   });
 }
@@ -644,9 +647,18 @@ function agentsList(stopper) {
   return byId;
 }
 
-/** One session off the list (PACT-36 S3.2 to S3.4): null when `claude rm` took it off, else the reason it stays. */
-function takeOff(path, session, entry, stopper) {
+/**
+ * One session off the list (PACT-36 S3.2 to S3.5): null when `claude rm` took it off, else the reason it stays.
+ * @param {string} path
+ * @param {any} session
+ * @param {any} entry
+ * @param {any} stopper
+ * @param {(branch: string) => boolean} branchGone
+ */
+function takeOff(path, session, entry, stopper, branchGone) {
   if (!entry || entry.sessionId !== session.sessionId || !OFF_STATES.has(entry.state)) return RUNNING;
+  // A branch still there may hold work claude rm could take with it: a branch the cleaner kept, or one never read.
+  if (session.branch != null && !branchGone(session.branch)) return BRANCH_THERE;
   // Last, without following a link: anything at the folder, a new worktree of the same name included, keeps the session.
   try {
     if (present(path)) return AGAIN;
@@ -660,13 +672,16 @@ function takeOff(path, session, entry, stopper) {
 /**
  * The sessions of the removed worktrees and of the orphans the yes named, one at a time in that order (PACT-36 S3):
  * each `off` gains its `why` (null when taken off). `claude agents` runs once, and only when one session may go.
+ * @param {any[]} offs
+ * @param {any} stopper
+ * @param {(branch: string) => boolean} branchGone whether git lists no local branch of that name
  */
-function takeOffAll(offs, stopper) {
+function takeOffAll(offs, stopper, branchGone) {
   const go = offs.filter(o => o.item.session && !o.item.session.stay);
   const listed = go.length && stopper.claude !== null ? agentsList(stopper) : null;
   for (const o of offs) {
     const s = o.item.session;
-    o.why = s.stay ?? (stopper.claude === null ? NO_CLAUDE : listed === null ? NO_LIST : takeOff(o.item.path, s, listed.get(s.job), stopper));
+    o.why = s.stay ?? (stopper.claude === null ? NO_CLAUDE : listed === null ? NO_LIST : takeOff(o.item.path, s, listed.get(s.job), stopper, branchGone));
   }
 }
 
@@ -1057,7 +1072,7 @@ function overrideTagOf(item, bare = false) {
 
 /**
  * One block of show: a linked worktree, or a session whose worktree is gone (`orphan`, PACT-36 S2.7).
- * @typedef {{ name: string, path: string, branch?: string | null, tip?: string, keep: string | null, note?: string | string[], keepLists?: any[], facts?: any, risk?: any, tag?: string | null, overrideTag?: string | null, session?: { job?: string, sessionId?: string, stay?: string }, orphan?: boolean, removedOk?: boolean, noClaude?: boolean }} Item
+ * @typedef {{ name: string, path: string, branch?: string | null, tip?: string, keep: string | null, note?: string | string[], keepLists?: any[], facts?: any, risk?: any, tag?: string | null, overrideTag?: string | null, session?: { job?: string, sessionId?: string, branch?: string | null, stay?: string }, orphan?: boolean, removedOk?: boolean, noClaude?: boolean }} Item
  */
 
 /**
@@ -1298,7 +1313,7 @@ export function readAll(git, { repo, worktrees, home, cwd, platform, recoverable
   }
   // The sessions whose worktree is already gone come after the worktrees (PACT-36 S2.7).
   for (const o of orphansOf(jobs, records, main, container, worktrees, platform)) {
-    // With no claude to take it off, an orphan's session stays, and it gets no tag (PACT-36 S3.6).
+    // With no claude to take it off, an orphan's session stays, and it gets no tag (PACT-36 S3.7).
     if (claude === null && o.session) {
       o.keep = NO_CLAUDE;
       o.tag = null;
@@ -1439,7 +1454,12 @@ function removeAll(git, items, { yes, override }, platform, again, stopper) {
     // Only a worktree counted removed takes its session along; one left for any reason leaves it on the list.
     if (item.removedOk && item.session) offs.push({ item, at: lines.length });
   }
-  takeOffAll(offs, stopper);
+  // A branch is gone only when git lists no local branch of that exact name; a read that fails counts as there.
+  const branchGone = /** @param {string} b */ b => {
+    const r = git(main, ['for-each-ref', '--format=%(refname)', `refs/heads/${b}`]);
+    return r.ok && !r.stdout.split('\n').includes(`refs/heads/${b}`);
+  };
+  takeOffAll(offs, stopper, branchGone);
   // Each worktree's session line goes under its own report; an orphan's goes at the end. Later inserts first, so each index holds.
   for (const o of [...offs].reverse()) if (o.at !== null) lines.splice(o.at, 0, `  ${o.why ? `session stays in the list: ${o.why}` : 'session taken off the list'}`);
   for (const o of offs) if (o.at === null) lines.push(`gone worktree ${folderName(o.item.name)}: ${o.why ? `session stays in the list: ${o.why}` : 'session taken off the list'}`);

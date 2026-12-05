@@ -45,6 +45,9 @@ The spec counts once it is on `main`.
 
 ## S1 What "archive" means here
 
+Here, to archive a session is to take it off Claude Code's session list with
+`claude rm`.
+
 1. **A background session has no Desktop record of its own.** Desktop's
    sidebar shows `claude --bg` sessions from the same list `claude agents`
    shows. Measured on the owner's machine, 2026-12-05: none of 29 background
@@ -101,8 +104,8 @@ The spec counts once it is on `main`.
    removal by hand) gets its own block in `show`, so the backlog clears in the
    same one answer. A job is such an orphan when it passes S2.3's first three
    checks, its `worktreePath`, as written, is `<main>/.claude/worktrees/<name>`
-   for this repository's main folder (compared as the cleaner compares paths
-   as written; never resolved), `<name>` passes the cleaner's folder-name
+   for this repository's main folder (normalised as the cleaner normalises
+   any path, `..` segments folded; never through a link), `<name>` passes the cleaner's folder-name
    rule, nothing exists at that path (checked without following a link), and
    git's worktree list holds no entry for it. The block names the folder name
    and says `its worktree is gone; remove takes its session off the list; its
@@ -120,7 +123,7 @@ The spec counts once it is on `main`.
    `branch -d` waits for), after `branch -d` has run. A worktree that is left,
    for any reason, leaves its session on the list. An orphan (S2.7) has no
    removal: its session goes when its fresh tag is in `--yes`, through S3.2
-   to S3.4 like any other.
+   to S3.5 like any other.
 2. **The live check.** The cleaner runs `claude agents --json --all` (claude
    by its absolute path, no shell, 30 s) once per `remove`, after the last
    removal and before the first `claude rm`, and only when some session may
@@ -129,22 +132,30 @@ The spec counts once it is on `main`.
    `stopped`; any other state, no entry, or output that doesn't parse leaves
    the session: "it may still be running" or "the session list could not be
    read".
-3. **The folder check, last.** Right before the call, the cleaner checks
+3. **The branch check.** The job's branch (the worktree's branch, or an
+   orphan's `worktreeBranch`) must be gone: git's local branches hold no
+   branch of that exact name (`git for-each-ref refs/heads/<branch>`). A
+   branch still there, or a read that fails, leaves the session: "its branch
+   is still there". It may hold work `claude rm` could take with it: a branch
+   the cleaner kept, or an orphan's branch it never read. An orphan whose job
+   names no branch stays on the list: "the session records disagree".
+4. **The folder check, last.** Right before the call, the cleaner checks
    again, without following a link, that nothing exists at the worktree's
    path. Anything there, a new worktree of the same name included, leaves the
    session: "something is at its folder again". This narrows, and doesn't
    close, the window in which `claude rm` would delete a folder made after the
    check (S10.2).
-4. **The call.** `claude rm <short>`, claude by its absolute path, no shell,
+5. **The call.** `claude rm <short>`, claude by its absolute path, no shell,
    30 s, from an empty folder. Exit 0 is "session taken off the list"; any
    other exit, a timeout or a signal is "claude rm refused it". Its output is
    never printed.
-5. **One at a time,** in the order the worktrees were removed. A failure
+6. **One at a time,** in the order the worktrees were removed. A failure
    leaves that session alone and goes on.
-6. **No claude found** (no absolute `PATH` entry; no shim, as now): every
+7. **No claude found** (claude is found only through an absolute `PATH`
+   entry, never a shim, as the stop step already does): every
    matched session stays on the list, "claude was not found", and removal
    goes on.
-7. **`--recoverable` changes nothing here**: taking a session off the list
+8. **`--recoverable` changes nothing here**: taking a session off the list
    keeps its conversation, so it is recoverable.
 
 ## S4 What show and remove print
@@ -167,8 +178,9 @@ The spec counts once it is on `main`.
 
 1. **`docs/cleaner.md`:** a section "The session" after "A finished session",
    saying S1 to S4 in the doc's own words; "What it never does" gains that it
-   runs `claude rm` only on a sure match, only after the folder is gone; the
-   exit-code table gains the `SESSIONS:` line. The "Deny rules" section is
+   runs `claude rm` only on a sure match, only once the folder is gone
+   (removed by git in that run, or already gone for an orphan) and its branch
+   is gone; a sentence under the exit-code table names the `SESSIONS:` line. The "Deny rules" section is
    PACT-177's and is left as it is.
 2. **`pact/tools/cleaner.mjs`'s head comment** gains a paragraph for S2 and S3.
 3. **The rules file's cleaner line** is unchanged; `show`'s own last lines
@@ -222,6 +234,8 @@ per claim below; none duplicates an existing one.
   once.
 - **C10** No output line holds a session id, job id, pid, absolute path or
   claude's output; the last line is the `RESULT:` line as before.
+- **C13** A removed worktree whose branch `branch -d` kept, or an orphan
+  whose branch is still there: no `claude rm`, "its branch is still there".
 - **C11** The full suite passes on CI's three jobs, and `node
   typecheck/check.mjs` passes, on the reviewed head.
 - **C12** At Test, the lead's run of the built cleaner on a real finished
@@ -256,12 +270,13 @@ still in `claude --resume`. No install step changes, so nothing else moves.
    private store while the app runs. Left for a later issue, or for the app's
    own archive.
 2. **The window after the folder check.** A worktree made at the same path
-   between S3.3's check and `claude rm`'s own check could be deleted by
-   `claude rm`, if its own "if it's safe" check lets it. Narrowed by S3.3, not
+   between S3.4's check and `claude rm`'s own check could be deleted by
+   `claude rm`, if its own "if it's safe" check lets it. Narrowed by S3.4, not
    closed; measured by E1.
 3. **`claude rm` on a session whose worktree is gone** is not yet measured:
    whether it exits 0, and whether it touches the branch or anything else.
-   E1, at Test (S11), settles it.
+   E1, at Test (S11), settles it. Until then, S3.3 keeps any session whose
+   branch is still there (lead decision 141).
 
 ## S11 E1, at Test, and who runs it
 
@@ -277,10 +292,15 @@ still in `claude --resume`. No install step changes, so nothing else moves.
   left. If (a), (b) or (e) fails, the change goes back to Build, or to Design
   if S3 must change; if (c) or (d) fails, S1.2's undo changes and the owner
   decides whether the feature still stands.
+- **E1's branch case** (lead decision 141), a finding for the record, not a
+  gate: a finished session whose branch holds commits found nowhere else, its
+  worktree gone and its branch kept. The lead runs `claude rm <short>` on it
+  by hand, since S3.3 keeps the cleaner from doing so, and the record says
+  whether `git branch --list <its branch>` still shows the branch at the same
+  commit.
 - **The deny rule and the lead's cleanup.** The owner's view, relayed by the
   lead: "you're the lead, it's your job to clean up. think that rule came from
   drift". The deny's removal is PACT-177. The cleaner's checked route (S2,
   S3) is how the lead cleans up. A
   follow-up: head-chef's cleanup reference still says the owner runs `claude
   rm` by hand, and should name the cleaner instead.
-- The read-back of the ask, pending.
