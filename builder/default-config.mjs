@@ -27,6 +27,7 @@ export function defaultFiles(root, preset = join(root, DEFAULT_PRESET_REL)) {
   const r = checkBuilder(root, preset);
   if (!r.builder) throw new Error(`default-config: the preset is refused: ${r.refusals.join('; ')}`);
   if (r.builder.ownAgentFiles) throw new Error('default-config: the preset sets agent files, and the default writes none');
+  /** @type {Record<string, any>} */
   const config = { schema: 1 };
   const blocks = [];
   const edits = [];

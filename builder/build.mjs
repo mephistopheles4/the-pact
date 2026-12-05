@@ -473,6 +473,7 @@ export function pactData(root) {
   // Every editable part is one Scriptorium builds (#262): the moves are one of them.
   for (const m of editable) if (!PART_MARKS.includes(m)) fail(`the editable part ${m} is not a part Scriptorium builds`);
   for (const m of open) if (parts.get(m) === undefined) fail(`pact/rules.md has no ${m} part`);
+  /** @type {Record<string, string>} */
   const partText = {};
   for (const m of PART_MARKS) {
     if (!editable.includes(m) || parts.get(m) === undefined) fail(`pact/rules.md has no editable ${m} part`);
