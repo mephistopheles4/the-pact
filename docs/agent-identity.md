@@ -236,8 +236,9 @@ the `env` keys and `PreToolUse` hook are not set, and the apply refuses.
 ## Turning it off
 
 Set it to `false`, dry run, and apply on your word. The tool goes, and so do the
-recorded `env` keys, Claude Code's `PreToolUse` hook entry, the `identity`
-block in `rules.json` (and `.pact/guard/` if `cleaner` is also off), and the
+recorded `env` keys, Claude Code's `PreToolUse` hook entry (unless `signet` is
+on), the `identity` block in `rules.json` (and `.pact/guard/` if `cleaner` and
+`signet` are also off), and the
 `Use your pinned GitHub App` rule in Codex and Antigravity `AGENTS.md`. A key or
 hook you wrote yourself stays. A recorded key you changed shows as drift and the
 apply refuses: put its value back, or follow [Updating later](install.md#updating-later).
@@ -247,8 +248,9 @@ A missing or changed gitconfig doesn't block this.
 
 1. Set `agent-identity` to `false` in `~/.pact/config.json`, run the dry run and
    apply **at the newer commit first**, so Claude Code's `PreToolUse` hook
-   entry, `env` keys, `.pact/guard/claude.mjs` (`claude.cmd`), the `identity`
-   block in `rules.json` (and `.pact/guard/` if `cleaner` is also off), and the
+   entry and `.pact/guard/claude.mjs` (`claude.cmd`) (both unless `signet` is
+   on), `env` keys, the `identity` block in `rules.json` (and `.pact/guard/` if
+   `cleaner` and `signet` are also off), and the
    `Use your pinned GitHub App` rule in Codex and Antigravity `AGENTS.md` are
    removed cleanly. An older installer knows neither
    `claude.mjs` (`claude.cmd`), nor the `identity` key in `rules.json`, nor

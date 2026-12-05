@@ -1801,7 +1801,9 @@ test('PACT-179 C6: with the cleaner and agent-identity on, a command holding the
   for (const command of [`${ONE['cleaner-override']}; gh pr create -t x -b y`, `gh pr create -t x -b y && ${ONE['cleaner-override']}`]) denied(run(command), 'claude', ghReason);
   // Antigravity takes the same precedence: an identity deny beats its force_ask.
   const ag = runHook(at, 'antigravity', { toolCall: { name: 'run_command', args: { CommandLine: `${ONE['cleaner-override']}; gh pr create -t x -b y`, Cwd: ownerRepo.work } } }, { env });
-  assert.equal(JSON.parse(ag.stdout).decision, 'deny', JSON.stringify(ag));
+  const agAnswer = JSON.parse(ag.stdout);
+  assert.equal(agAnswer.decision, 'deny', JSON.stringify(ag));
+  assert.match(agAnswer.reason, /gh-app\.mjs" gh --provider antigravity/);
 });
 
 // #PACT-121 #PACT-119 C2, C6, C11

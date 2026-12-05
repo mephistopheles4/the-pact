@@ -480,7 +480,8 @@ test('PACT-179 C1: with signet on and agent-identity off, Claude Code gets the g
   const table = json(h, '.pact/guard/rules.json');
   assert.ok(table.rules.some(r => r.id === 'pass-cli'), JSON.stringify(table));
   assert.equal(table.identity, undefined, 'no identity rules with agent-identity off');
-  config(h, { tools: [], commands: [], settings });
+  // The cleaner alone keeps Claude Code to its permission rules (S5.2): no hook, no guard files.
+  config(h, { tools: ['cleaner'], commands: [], settings });
   passed(applyBound(repo, h));
   assert.deepEqual(json(h, CLAUDE_SETTINGS).hooks?.PreToolUse ?? [], []);
   assert.deepEqual(guardFiles(h), []);
