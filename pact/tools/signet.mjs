@@ -431,7 +431,8 @@ export function findProgram(io, name) {
   // On Windows the PATHEXT names come first, as the shell finds a program; the bare name last.
   const exts = io.platform === 'win32' ? [...(envGet(io.env, 'PATHEXT') ?? '.COM;.EXE;.BAT;.CMD').split(';').filter(Boolean), ''] : [''];
   const dirs = (envGet(io.env, 'PATH') ?? '').split(io.platform === 'win32' ? ';' : ':').filter(d => d !== '' && isAbsolute(d));
-  for (const d of dirs) for (const e of exts) if (exists(join(d, name + e))) return join(d, name + e);
+  // The extension in lower case, as a program is named on disk, whatever case PATHEXT gives it.
+  for (const d of dirs) for (const e of exts.map(x => x.toLowerCase())) if (exists(join(d, name + e))) return join(d, name + e);
   return null;
 }
 
