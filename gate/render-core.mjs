@@ -1824,7 +1824,7 @@ function run(argv, report) {
     let base = null;
     if (kind === 'user' && checked.base) {
       if (defaultDir === null) {
-        report.fail('config-base', CONFIG_SHOWN, null, "base names the pact's default configuration, and this render reads none: base works on a home install only");
+        report.fail('config-base', CONFIG_SHOWN, null, "base names the pact's default configuration, and this render was given no default folder to read: take base out of config.json, or run the install, which passes it");
         return;
       }
       base = readBase(defaultDir, checked, report);

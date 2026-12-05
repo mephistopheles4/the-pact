@@ -341,8 +341,9 @@ parts:
   a block line names the base with each of its block files. The block lists
   each setting and edit, `WARN` lines naming whether each comes from you or
   from the base, and a rendered hash the apply command carries. A `NOTE:`
-  line names any block of yours that is the default's byte for byte: a
-  Scriptorium save ties it to the default. A project install never takes the
+  line names any block of yours that is the default's byte for byte: the
+  default's later changes don't reach it until you save from the
+  Scriptorium, which drops it so the part follows the default. A project install never takes the
   default. The default's workflow names skills on the stages only, and its
   sensitive list matches the pact text's three labels — auth, crypto and
   data migrations — differing in setting the executor model at medium at Build. It names no skill sources, so the dry run shows

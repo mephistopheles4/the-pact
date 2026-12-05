@@ -573,14 +573,14 @@ test('with a base, the record and the change check take the default, and the dry
   assert.ok(block.includes('  WARN: the user configuration edits moves (replace).'), block.join('\n'));
   assert.ok(block.includes("  WARN: the pact's default configuration, your base, sets the sensitive list and route."), block.join('\n'));
   assert.ok(block.includes("  WARN: the pact's default configuration, your base, sets workflow playbook software-delivery."), block.join('\n'));
-  assert.ok(block.includes("  NOTE: moves: your block matches the pact's default; a Scriptorium save ties it to the default, so later changes to the default reach you."), block.join('\n'));
+  assert.ok(block.includes("  NOTE: moves: your block is a copy of the pact's default, so the default's later changes don't reach it; save from your Scriptorium page to follow the default instead."), block.join('\n'));
   // Without a base, no base line and no default keys; the note still shows for a copied block.
   const plain = parse(renderBase().in.replace('RESULT', 'SAME-AS-DEFAULT moves\nRESULT'));
   assert.equal(plain.base, null);
   assert.deepEqual([...core.configNow(plain)], [['user', U], ['block a.md', H('e')]]);
   const plainBlock = core.configBlock(plain, H('9'), null);
   assert.ok(!plainBlock.some(l => l.startsWith('  base: ')), plainBlock.join('\n'));
-  assert.ok(plainBlock.some(l => l.startsWith('  NOTE: moves: your block matches')), plainBlock.join('\n'));
+  assert.ok(plainBlock.some(l => l.startsWith("  NOTE: moves: your block is a copy of the pact's default")), plainBlock.join('\n'));
 });
 
 // #PACT-141 C3

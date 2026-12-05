@@ -84,6 +84,9 @@ test('with base, the person\'s own edit, sensitive key and workflow win over the
   assert.match(r.all, /^EDIT tiers remove$/m);
   assert.match(r.all, /^EDIT cost-limits replace [0-9a-f]{64} cost-limits\.md default$/m);
   assert.match(r.all, /^SENSITIVE set$/m);
+  // The person's list renders, not the default's: only the default's names crypto and data migrations.
+  assert.match(r.text, /work is auth\b/);
+  assert.doesNotMatch(r.text, /data migrations/);
   assert.match(r.all, /^WORKFLOW software-delivery mine\.md [0-9a-f]{64} [0-9a-f]{64}$/m);
   assert.equal(r.workflows.get('workflow-software-delivery.md'), mine.toString('utf8'));
   assert.match(r.text, /Parts edited: tiers \(remove\), cost-limits \(default\)\./);
@@ -127,7 +130,7 @@ test('a replace block equal to the default\'s is named SAME-AS-DEFAULT, with or 
   const base = () => ({ doc: BASE });
   const rows = [
     { id: 'base-value', plant: () => ({ doc: { schema: 1, base: 'pact' } }), fails: ['config-base'], says: /base must be "default"/, why: 'the one base there is' },
-    { id: 'base-no-default-folder', plant: () => ({ doc: BASE, def: () => null }), fails: ['config-base'], says: /a home install only/, why: 'a render that reads no default cannot honour base' },
+    { id: 'base-no-default-folder', plant: () => ({ doc: BASE, def: () => null }), fails: ['config-base'], says: /no default folder to read/, why: 'a render that reads no default cannot honour base' },
     { id: 'default-extra-key', plant: () => ({ doc: BASE, def: t => defaultCopy(t, d => writeFileSync(join(d, 'config.json'), JSON.stringify({ ...JSON.parse(readFileSync(join(DEF, 'config.json'), 'utf8')), commands: [] }))) }), fails: ['default-config'], says: /not schema, sensitive, edits or workflows/, why: 'a default key the merge does not know' },
     { id: 'default-missing', plant: () => ({ doc: BASE, def: t => tempDir(t, 'pact-base-empty-') }), fails: ['default-config'], says: /the pact's default configuration is missing/, why: 'base with no default to read' },
   ];
@@ -135,3 +138,20 @@ test('a replace block equal to the default\'s is named SAME-AS-DEFAULT, with or 
   for (const r of rows) test(`base checks: ${r.id}`, t => assertFails(run(r.plant(), t), r.fails, r.says));
   test('base checks: base passes after the rows', t => assertPasses(run(base(), t)));
 }
+
+// Build pick on S1/C4 (spec r3): a project install reads only the home file's values, so base is taken and changes nothing there:
+// no default is read, no section is named as the default's, and the project file renders as it does without base.
+test('a project install takes a home file with base and reads no default', t => {
+  const proj = tempDir(t, 'pact-base-proj-');
+  mkdirSync(join(proj, '.claude'));
+  writeFileSync(join(proj, '.claude', 'pact-config.json'), '{"schema": 1, "settings": {"usage-pause": 50}}\n');
+  const run = doc => {
+    const out = tempDir(t, 'pact-base-proj-out-');
+    const r = runCore('render', ['project', out, homeWith(t, doc), proj]);
+    return { ...r, all: r.lines.join('\n'), bytes: readFileSync(join(out, 'pact-project.md')) };
+  };
+  const base = run(BASE);
+  assert.equal(base.failed, false, base.all);
+  assert.doesNotMatch(base.all, /^BASE |\bdefault$/m);
+  assert.deepEqual(base.bytes, run({ schema: 1 }).bytes, 'the same project file as without base');
+});
