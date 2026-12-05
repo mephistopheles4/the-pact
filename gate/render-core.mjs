@@ -59,6 +59,9 @@
 // A tool that is on, but gh-app and clef (TOOLS_WITHOUT_PART), also fills its marked part of the rules file from
 // a fixed template (TOOL_PARTS); off, the part stays empty, so the render is
 // byte for byte what it is without the tool. No edit may target such a part.
+// The setup offer (PACT-162) has a part of its own, filled from SETUP_OFFER by any
+// configuration, unless setup-offer is false or commandsOff names inscribe. With
+// no configuration, as in the cloud copy, it stays empty.
 // A setting fills its open part from a fixed template with the checked number.
 // The sensitive key (PACT-155) is the one text from the user file itself that
 // reaches the rules file: its labels, tier, models and stage take the place of
@@ -199,9 +202,9 @@ import { DEFAULT_COMMANDS, MARKER_RE, MAX_BYTES, PACT_COMMANDS, PACT_TOOLS, Refu
 // The open marks this version knows. Hard-coded, so no file can add one.
 // Adding a mark is a change to this list and to the pact source, a spec
 // change like any other change here.
-const OPEN_MARKS = Object.freeze(['config-notice', 'usage-pause', 'usage-pause-session', 'tool-poster', 'tool-cleaner', 'tool-gh-app', 'moves', 'tiers', 'sensitive', 'workflow', 'lenses', 'qualities', 'cost-limits']);
+const OPEN_MARKS = Object.freeze(['config-notice', 'usage-pause', 'usage-pause-session', 'tool-poster', 'tool-cleaner', 'tool-gh-app', 'setup-offer', 'moves', 'tiers', 'sensitive', 'workflow', 'lenses', 'qualities', 'cost-limits']);
 // The open marks an edit may target: every open mark but the notice slot, a
-// setting's part and a tool's part.
+// setting's part, a tool's part and the setup offer's.
 const EDITABLE = Object.freeze(['moves', 'tiers', 'sensitive', 'workflow', 'lenses', 'qualities', 'cost-limits']);
 const OPS = Object.freeze(['replace', 'remove', 'add-after']);
 const EDIT_KEYS = Object.freeze(['mark', 'op', 'file']);
@@ -321,14 +324,35 @@ const SESSION_PROJECT_LINE = n =>
   `- **Session usage pause.** In this project, it's a checkpoint when the 5-hour session limit is above ${n}% or above the line in my user rules, whichever is lower.`;
 // `def: null` marks a setting with no default: its part is empty in the
 // source, and a project may set it whatever the user's file says.
-const SETTINGS = new Map([
+const SETTINGS = new Map(/** @type {[string, any][]} */ ([
   ['usage-pause', Object.freeze({ mark: 'usage-pause', min: 0, max: 100, def: 75, off: false, template: USAGE_TEMPLATE, tighter: 'lower', projectLine: USAGE_PROJECT_LINE })],
   ['usage-pause-session', Object.freeze({ mark: 'usage-pause-session', min: 0, max: 100, def: null, template: SESSION_TEMPLATE, tighter: 'lower', projectLine: SESSION_PROJECT_LINE })],
   // #482: the auto-compact window, in tokens. It has no part in the rules file (mark: null), so its value never changes the rules text. 0 turns it off. A project may not set it.
   ['auto-compact-window', Object.freeze({ mark: null, min: 100000, max: 1000000, step: 10000, off: 0, def: 400000, template: null, tighter: null, projectLine: null })],
   // #603: the agent-identity switch, `true` or `false`, off by default. It has no part in the rules file (mark: null); on, the TOOLS line gains gh-app and the install owns two env keys. A project may not set it.
   ['agent-identity', Object.freeze({ kind: 'switch', mark: null, def: false, template: null, tighter: null, projectLine: null })],
-]);
+  // PACT-162: the setup offer's switch, on by default. Its part is SETUP_OFFER's, which the command's own switch empties too, so it has no mark here. A project may not set it.
+  ['setup-offer', Object.freeze({ kind: 'switch', mark: null, def: true, template: null, tighter: null, projectLine: null })],
+]));
+// The one-time offer to run /pact:inscribe (PACT-162): the open mark it fills, and its fixed text. How it names a repository is pact/commands/inscribe.md's rule, so both write the same name.
+const SETUP_OFFER = Object.freeze({
+  mark: 'setup-offer',
+  template: Object.freeze([
+    '- **Offer setup once,** in a session I started, in a git repository with no',
+    '  threat model file and no "Business drivers". Its key is the `origin`',
+    '  address as `host/owner/name`, lower case, no sign-in, port or `.git`; with',
+    '  no `origin`, its git folder path. If no line in `~/.pact/projects.txt` has',
+    '  the key, add `offered <key>` and tell me in one line that `/pact:inscribe`',
+    '  sets this project up. If adding the line needs my permission, do neither.',
+    '  If I say no, add `never <key>`.',
+  ]),
+});
+/**
+ * Whether the rules carry the offer: the switch is not off, and the command it names is on.
+ * @param {any[][]} values
+ * @param {string[] | null} commandsOff
+ */
+const offerOn = (values, commandsOff) => !values.some(([k, v]) => k === 'setup-offer' && v === false) && !(commandsOff ?? []).includes('inscribe');
 // The settings the pact retired (#564). A key naming one, in a user or a project
 // file, is ignored, never refused: it has no value line, no part and no project
 // line, and the render prints one RETIRED-SETTING line for it. Any value but
@@ -1377,7 +1401,7 @@ const toLines = texts => texts.map(s => Buffer.from(s, 'utf8'));
  * lines strictly between an open part's two mark lines; or null after
  * recording a refusal.
  */
-function swapsFor(lines, pairs, values, edits, digest, report, agents = [], tools = [], pactDefault = false, sensitive = null) {
+function swapsFor(lines, pairs, values, edits, digest, report, agents = [], tools = [], pactDefault = false, sensitive = null, offer = false) {
   const fail = (name, reason) => {
     report.fail('render', 'pact/rules.md', null, `${name}: ${reason}`);
     return null;
@@ -1421,6 +1445,13 @@ function swapsFor(lines, pairs, values, edits, digest, report, agents = [], tool
     if (!p) return fail(mark, 'the part is not in the source');
     if (p.end !== p.begin + 1) return fail(mark, 'the part is not empty in the source');
     swaps.push({ ...p, with: toLines(template) });
+  }
+  // The setup offer's part is empty in the source, so a render with no configuration never carries it.
+  if (offer) {
+    const p = pairs.get(SETUP_OFFER.mark);
+    if (!p) return fail(SETUP_OFFER.mark, 'the part is not in the source');
+    if (p.end !== p.begin + 1) return fail(SETUP_OFFER.mark, 'the part is not empty in the source');
+    swaps.push({ ...p, with: toLines(SETUP_OFFER.template) });
   }
   const n = pairs.get(NOTICE_MARK);
   if (!n) return fail(NOTICE_MARK, 'the slot is not in the source');
@@ -1717,7 +1748,7 @@ function run(argv, report) {
     const digest = sha256(
       `${kind} ${hash}\n${edits.filter(e => e.path).map(e => `block ${e.path} ${e.hash}\n`).join('')}${wfEntries.map(w => `workflow ${w.id} ${w.file} ${w.blockHash}\n`).join('')}`,
     ).slice(0, 12);
-    swaps = swapsFor(lines, pairs, values, edits, digest, report, agents, checked.tools, kind === 'default', checked.sensitive);
+    swaps = swapsFor(lines, pairs, values, edits, digest, report, agents, checked.tools, kind === 'default', checked.sensitive, offerOn(values, checked.commandsOff));
     if (swaps === null) return;
     const editLines = edits.map(e => (e.path ? `EDIT ${e.mark} ${e.op} ${e.hash} ${e.path}` : `EDIT ${e.mark} ${e.op}`));
     // A block is prose, so a retired agent's name in one is a warning, never a refusal; the line holds constants only (#302).

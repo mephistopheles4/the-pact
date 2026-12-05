@@ -11,7 +11,7 @@ import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import { renderStage, runCore } from './gate-run.mjs';
 import { stage } from './payload.mjs';
-import { RENDER, REPO, SEAM_A, applyDiff, assertFails, assertPasses, lastLine, moduleResult, withoutOpenMarks } from './text.mjs';
+import { RENDER, REPO, SEAM_A, applyDiff, assertFails, assertPasses, lastLine, moduleResult, withOffer, withoutOpenMarks } from './text.mjs';
 import { read, tempDir, writeTree } from './tree.mjs';
 
 const WIN = process.platform === 'win32';
@@ -72,7 +72,7 @@ function expected(srcText, digest, value) {
     `Values set: ${value === undefined ? 'none' : `usage-pause ${value}`}. Parts edited: none.`,
   ];
   s = s.replace(slot, `<!-- pact:begin config-notice -->\n${notice.join('\n')}\n<!-- pact:end config-notice -->\n`);
-  return withoutOpenMarks(s);
+  return withoutOpenMarks(withOffer(s));
 }
 
 // ------------------------------------------------------------ a configuration that applies
@@ -442,11 +442,13 @@ for (const [label, change, reason] of PLACEMENT) {
 
 // #261 C10
 test('bad case: a render larger than 1 MiB refuses, though its source is within the cap', t => {
-  // A source of exactly 1 MiB with only the two parts a configuration fills:
-  // the notice and the wider value outgrow the four mark lines stripped.
+  // A source of exactly 1 MiB with only the three parts a configuration fills:
+  // the notice, the offer and the wider value outgrow the six mark lines stripped.
   const parts = [
     '<!-- pact:begin config-notice -->',
     '<!-- pact:end config-notice -->',
+    '<!-- pact:begin setup-offer -->',
+    '<!-- pact:end setup-offer -->',
     '<!-- pact:begin usage-pause -->',
     '- **Usage.** Before anything expensive, check my weekly usage if you can,',
     "  and tell me the figure and a rough cost. When it is above 75%, it's a",
@@ -552,10 +554,10 @@ test('an auto-compact window of 0 still prints as a number, and the rules keep t
 });
 
 // PACT-116 C3: the closed list of settings, so the unknown-setting refusals cover every other name.
-test('the renderer declares exactly four settings', () => {
-  const table = /const SETTINGS = new Map\(\[\n([\s\S]*?)\n\]\);/.exec(readFileSync(join(REPO, 'gate', 'render-core.mjs'), 'utf8'));
+test('the renderer declares exactly five settings', () => {
+  const table = /const SETTINGS = new Map\(.*\[\n([\s\S]*?)\n\]\)\);/.exec(readFileSync(join(REPO, 'gate', 'render-core.mjs'), 'utf8'));
   assert.ok(table, 'the renderer declares its settings in the expected form');
-  assert.deepEqual([...table[1].matchAll(/^  \['([a-z-]+)', /gm)].map(m => m[1]), ['usage-pause', 'usage-pause-session', 'auto-compact-window', 'agent-identity']);
+  assert.deepEqual([...table[1].matchAll(/^  \['([a-z-]+)', /gm)].map(m => m[1]), ['usage-pause', 'usage-pause-session', 'auto-compact-window', 'agent-identity', 'setup-offer']);
 });
 
 // #603 C8, #PACT-122 #PACT-119 C9: agent-identity fills the conditional gh-app guidance in the raw render when on, and empties it when off (harness rendering strips settings-env later).
@@ -586,6 +588,11 @@ test('bad case: agent-identity takes no value but true or false', t => {
   for (const bad of ['1', '0', '"on"', '"true"', 'null', '[]']) {
     refusedWith(render(t, homeWith(t, Buffer.from(`{"schema": 1, "settings": {"agent-identity": ${bad}}}\n`))), 'config-value', /agent-identity must be true or false/);
   }
+});
+
+// #PACT-162 C4: the offer's switch takes only true or false.
+test('bad case: setup-offer takes no value but true or false', t => {
+  refusedWith(render(t, homeWith(t, Buffer.from('{"schema": 1, "settings": {"setup-offer": "off"}}\n'))), 'config-value', /setup-offer must be true or false/);
 });
 
 // config-value

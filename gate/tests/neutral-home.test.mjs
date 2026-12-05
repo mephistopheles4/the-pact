@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, 
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { applyBound, commitAll, git, home, install, makeRepo, passed, refused, sharedRepo } from './install-harness.mjs';
-import { REPO } from './text.mjs';
+import { OFFER, REPO } from './text.mjs';
 import { tempDir } from './tree.mjs';
 
 const MINE = Object.freeze({
@@ -75,6 +75,8 @@ const NEUTRAL_RULES = [
   // PACT-162: a new guard names its attacker, and the Hardening row points to that rule.
   ['and I see both.\n', 'and I see both.\n- **A guard names its attacker.** Add a guard only against an attacker the\n  project\'s threat model places in scope, and say which. With no threat model,\n  add one only for work on the sensitive-work list. Any other is left out and\n  noted, unless I ask for it.\n'],
   ["Guards for paths off the sensitive-work list that the project's threat model, if any, doesn't place in scope", 'Guards the rule "A guard names its attacker" leaves out'],
+  // PACT-162: the setup offer closes the list.
+  ['\n\n## How much checking\n', `\n${OFFER}\n\n## How much checking\n`],
   // PACT-162: a project may add sensitive labels.
   ['saying it until I answer.\n', 'saying it until I answer.\n\nLabels under "Sensitive work" in a project\'s instructions are added to the\nsensitive-work list for that project.\n'],
   ['| Plan | in the session, no plan | Opus, medium | Opus, high | Opus, high |', '| Plan | in the session, no plan | planning model, medium | planning model, high | planning model, high |'],

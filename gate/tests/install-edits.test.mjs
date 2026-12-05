@@ -9,7 +9,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { home, install, listTree, makeRepo, refused, sharedRepo, wrapCheck } from './install-harness.mjs';
 import { plantModule, plantNoDefault } from './gate-files.mjs';
-import { REPO, applyDiff, editPart, forClaude, withoutOpenMarks } from './text.mjs';
+import { REPO, applyDiff, editPart, forClaude, withOffer, withoutOpenMarks } from './text.mjs';
 import { tempDir } from './tree.mjs';
 
 const sha256 = b => createHash('sha256').update(b).digest('hex');
@@ -58,7 +58,7 @@ function expectedRules(repo, c) {
     `**Configuration in effect.** This file was rendered with the configuration \`${digestOf(c)}\`.`,
     'Values set: usage-pause 90. Parts edited: moves (add-after).',
   ]);
-  return Buffer.from(forClaude(withoutOpenMarks(s)));
+  return Buffer.from(forClaude(withoutOpenMarks(withOffer(s))));
 }
 
 function dryRunHash(r) {
@@ -431,7 +431,7 @@ test('a home cost-limits edit shows the security-defaults line and installs boun
   let s = readFileSync(join(repo, 'pact', 'rules.md'), 'utf8').replace('When it is above 75%,', 'When it is above 90%,');
   s = editPart(s, 'cost-limits', () => COST_BLOCK.slice(0, -1).split('\n'));
   s = editPart(s, 'config-notice', () => ['', `**Configuration in effect.** This file was rendered with the configuration \`${digest}\`.`, 'Values set: usage-pause 90. Parts edited: cost-limits (replace).']);
-  const want = Buffer.from(forClaude(withoutOpenMarks(s)));
+  const want = Buffer.from(forClaude(withoutOpenMarks(withOffer(s))));
 
   const dry = install(repo, h);
   assert.equal(dry.code, 0, dry.out);
@@ -446,7 +446,7 @@ test('a home cost-limits edit shows the security-defaults line and installs boun
   assert.equal(r.code, 0, r.out);
   assert.deepEqual(readFileSync(join(h, '.claude', 'CLAUDE.md')), want);
   assert.match(readFileSync(join(h, '.claude', 'CLAUDE.md'), 'utf8'), /\| Review rounds \| Rounds of lens review \| 2 \| Ask me \|/);
-  // PACT-162 C8: the rule for new guards sits outside the table, so it stays when the table is replaced.
+  // #PACT-162 C8: the rule for new guards sits outside the table, so it stays when the table is replaced.
   assert.ok(want.includes('**A guard names its attacker.**'));
   assert.match(r.stdout, new RegExp(`^Installed commit [0-9a-f]{40} with configuration ${digest}; all files verified\.\r?$`, 'm'), r.out);
 });
