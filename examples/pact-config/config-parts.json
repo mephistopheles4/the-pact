@@ -4,9 +4,14 @@
     "usage-pause": 90,
     "usage-pause-session": 80
   },
+  "sensitive": {
+    "items": ["auth", "crypto", "input validation", "data migrations", "payments", "personal data"],
+    "tier": "Thorough",
+    "plan": "planning model, high",
+    "build": "planning model, high"
+  },
   "edits": [
     { "mark": "tiers", "op": "replace", "file": "tiers-plan-standard-on-high.md" },
-    { "mark": "sensitive", "op": "replace", "file": "sensitive-payments.md" },
     { "mark": "workflow", "op": "replace", "file": "workflow-qa-pair-from-standard.md" },
     { "mark": "lenses", "op": "replace", "file": "lenses-own-reviewer.md" },
     { "mark": "qualities", "op": "replace", "file": "qualities-performance-first.md" }

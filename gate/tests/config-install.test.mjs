@@ -217,7 +217,8 @@ test('with no configuration file the dry run names the pact\'s default and its d
   const c = lines.indexOf('Configuration:');
   assert.match(lines[c + 1], /^ {2}configuration: the pact's default, Level 3 · Full \([0-9a-f]{12}\): you have no \.pact\/config\.json$/, dry.out);
   assert.equal(lines[c + 2], `  rendered rules file: sha256 ${hash}`);
-  for (const mark of ['tiers', 'sensitive', 'cost-limits']) assert.ok(lines.includes(`  WARN: the pact's default configuration edits ${mark} (replace).`), dry.out);
+  for (const mark of ['tiers', 'cost-limits']) assert.ok(lines.includes(`  WARN: the pact's default configuration edits ${mark} (replace).`), dry.out);
+  assert.ok(lines.includes("  WARN: the pact's default configuration sets the sensitive list and route."), dry.out);
   assert.ok(lines.includes("  WARN: the pact's default configuration sets workflow playbook software-delivery."), dry.out);
   assert.match(dry.stdout, /^WARN: SECURITY DEFAULTS: you have no configuration of your own, so the pact's default configuration \(Level 3 · Full\) renders; it edits tiers, sensitive, workflow, cost-limits, .* No install is recorded to compare with\.\r?$/m, dry.out);
   assert.match(dry.stdout, new RegExp(`^ {2}.* --apply --commit [0-9a-f]{40} --rendered-hash ${hash}\\r?$`, 'm'), dry.out);

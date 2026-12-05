@@ -21,6 +21,12 @@
 # another on main. The group is repo-wide, so a run of another workflow naming
 # it could cancel one; a run on main that was cancelled is re-run before an
 # install or a rollback reads it.
+#
+# The gate job ends with the type check (PACT-153): npm ci fetches TypeScript
+# and Node's types, pinned by hash in typecheck/package-lock.json, with no
+# install script run. It comes last, so no fetched package is on disk while the
+# dry run and the suite run, and in that job alone, which is already required;
+# the types don't depend on the platform.
 # The file is held to an exact allow-list (#351), as codeql.yml is.
 #
 # Locked down for a public repo: a read-only token, no secrets, no
@@ -60,6 +66,10 @@ jobs:
           env -u NODE_OPTIONS node gate/install.mjs --home "$RUNNER_TEMP/pact-home"
       - name: Gate suite, full tier
         run: env -u NODE_OPTIONS node gate/tests/run.mjs full
+      - name: Fetch the type checker
+        run: env -u NODE_OPTIONS npm ci --prefix typecheck --ignore-scripts --no-audit --no-fund
+      - name: Type check
+        run: env -u NODE_OPTIONS node typecheck/check.mjs
   gate-macos:
     name: gate-macos
     runs-on: macos-15

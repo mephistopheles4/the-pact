@@ -253,7 +253,54 @@ function safePath(rel) {
 
 const MARKER_RE = /^ *<!-- pact:(begin|end) ([a-z][a-z0-9-]*) -->$/;
 
+// ---------------------------------------------------------------- the sensitive part
+
+/** "a", "a and b", "a, b and c". */
+function listJoin(xs) {
+  return xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`;
+}
+
+/** Prose wrapped at 77 columns, as the rules file is: words kept whole, single spaces. */
+function wrap(text, width = 77) {
+  const out = [];
+  let line = '';
+  for (const w of text.split(' ')) {
+    if (line && line.length + 1 + w.length > width) {
+      out.push(line);
+      line = w;
+    } else line = line ? `${line} ${w}` : w;
+  }
+  if (line) out.push(line);
+  return out.join('\n');
+}
+
+/**
+ * The sensitive part's text with a person's choices in it (PACT-155), or null
+ * when `text` no longer holds the pact's own choices exactly once each.
+ * `setting` is config.json's `sensitive` key: { items, tier, plan, build, stage? }.
+ * The renderer, the builder and its page all fill the part with this;
+ * build.mjs copies it and the two helpers above into the page by their source.
+ */
+function fillSensitive(text, setting) {
+  // "planning model, high" reads as "the planning model at high"; "my-model, high" as "my-model at high".
+  const on = m => `${/^(?:planning|executor|light) model, /.test(m) ? 'the ' : ''}${m.replace(', ', ' at ')}`;
+  const phrases = s => [
+    `once more at ${s.stage ?? 'Test'}`,
+    `${listJoin(s.items)}: ${s.tier.toLowerCase()}, ${s.plan === s.build ? `planned and built on ${on(s.plan)}` : `planned on ${on(s.plan)} and built on ${on(s.build)}`}`,
+  ];
+  // The choices pact/rules.md itself words.
+  const own = phrases({ items: ['auth', 'crypto', 'data migrations'], tier: 'Thorough', plan: 'planning model, high', build: 'planning model, high' });
+  const mine = phrases(setting);
+  let prose = text.split('\n').join(' ');
+  if (own.some(o => prose.split(o).length !== 2)) return null;
+  own.forEach((o, i) => (prose = prose.split(o).join(mine[i])));
+  return wrap(prose);
+}
+
 export {
+  fillSensitive,
+  listJoin,
+  wrap,
   DEFAULT_COMMANDS,
   PACT_COMMANDS,
   PACT_TOOLS,

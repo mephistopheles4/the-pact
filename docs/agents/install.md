@@ -67,6 +67,11 @@ how every session in every repo behaves. So:
   edited. When a configuration applies, `--apply` needs that full rendered hash
   handed back as `--rendered-hash <hash>`, and refuses if it does not match this
   run's render.
+- **Sensitive work is data.** The `sensitive` key holds the labels, the route
+  and the stage of its one later offer, and the renderer fills them into the
+  pact's own sentence. The wording lives only in `pact/rules.md`: when you
+  reword the list, the route or the stage there, change `fillSensitive` in
+  `gate/shared.mjs` with it, or the render refuses.
 - **The parts Scriptorium builds.** Seven open parts, `moves`, `tiers`,
   `sensitive`, `workflow`, `lenses`, `qualities` and `cost-limits`, can be
   edited in the home configuration only; a project configuration may edit no

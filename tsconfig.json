@@ -1,0 +1,18 @@
+{
+  "compilerOptions": {
+    "target": "es2024",
+    "lib": ["es2024"],
+    "module": "nodenext",
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "strict": false,
+    "noImplicitAny": true,
+    "erasableSyntaxOnly": true,
+    "allowImportingTsExtensions": true,
+    "typeRoots": ["./typecheck/node_modules/@types"],
+    "types": ["node"]
+  },
+  "include": ["**/*.mjs", "**/*.ts", "**/*.mts", ".claude/hooks/*", ".github/scripts/*"],
+  "exclude": ["**/node_modules", "gate/tests", "**/private"]
+}

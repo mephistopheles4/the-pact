@@ -58,8 +58,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { AGENT_EFFORTS, CONFIG_REL, DEFAULT_COMMANDS, DEFAULT_CONFIG_DIR, GUARD_FORMATS, HARNESS_ID_RE, NEUTRAL_REL, PACT_COMMANDS, PACT_ID, RECORD_REL, RENDERED_REL, Refusal, TOOL_TABLES, builtParts, formatPlain, parseRecord } from '../gate/install-core.mjs';
 import { KNOWN_REL, chooseHarnesses, configHarnesses, parseKnown, resolveHarnesses } from '../gate/harnesses.mjs';
 import { renderHarnesses, tierRows } from '../gate/harness-render.mjs';
-import { CLEANER_ASK, CLEANER_DENY, isInvisible, isRefused, readStrictJson, Refused, Report, scanText } from '../gate/shared.mjs';
-import { DEFAULT_PARTS, PART_MARKS, acrossColumn, acrossRows, compileParts, compilePlaybook, compilePlaybooks, copyParts, modelsProblems, partsProblems, partsTexts, dropRetired, reconcileTiers, RETIRED_AGENTS, skillsProblems, upgradeParts } from './parts.mjs';
+import { CLEANER_ASK, CLEANER_DENY, fillSensitive, isInvisible, isRefused, listJoin, readStrictJson, Refused, Report, scanText, wrap } from '../gate/shared.mjs';
+import { DEFAULT_PARTS, PART_MARKS, acrossColumn, acrossRows, compileParts, compilePlaybook, compilePlaybooks, copyParts, modelsProblems, partsProblems, partsTexts, dropRetired, reconcileTiers, RETIRED_AGENTS, sensitiveSetting, skillsProblems, upgradeParts } from './parts.mjs';
 
 export const PAGE_REL = 'builder/scriptorium.html';
 export const EXAMPLE_BUILDER_REL = 'examples/pact-config/builder.json';
@@ -118,8 +118,8 @@ function markMarkup(root) {
   return svg.replace(/ width="24" height="24"/, ' width="34" height="34"');
 }
 
-/** builder/parts.mjs as page script: its header comment and every "export " taken off. */
-const partsCode = () => readFileSync(PARTS_FILE, 'utf8').replace(/^(?:\/\/.*\n)+\n/, '').replace(/^export /gm, '');
+/** builder/parts.mjs as page script: its header comment, its import and every "export " taken off, and what it imports put ahead of it. */
+const partsCode = () => `${[listJoin, wrap, fillSensitive].join('\n')}\n\n${readFileSync(PARTS_FILE, 'utf8').replace(/^(?:\/\/.*\n)+\n/, '').replace(/^import .*\n\n/gm, '').replace(/^export /gm, '')}`;
 /**
  * The installer's harness code as page script: gate/harnesses.mjs and
  * gate/harness-render.mjs, each wrapped in its own function so its names stay
@@ -473,12 +473,13 @@ export function pactData(root) {
   // Every editable part is one Scriptorium builds (#262): the moves are one of them.
   for (const m of editable) if (!PART_MARKS.includes(m)) fail(`the editable part ${m} is not a part Scriptorium builds`);
   for (const m of open) if (parts.get(m) === undefined) fail(`pact/rules.md has no ${m} part`);
+  /** @type {Record<string, string>} */
   const partText = {};
   for (const m of PART_MARKS) {
     if (!editable.includes(m) || parts.get(m) === undefined) fail(`pact/rules.md has no editable ${m} part`);
     partText[m] = parts.get(m);
   }
-  const compiled = compileParts(DEFAULT_PARTS);
+  const compiled = compileParts(DEFAULT_PARTS, partText.sensitive);
   for (const m of PART_MARKS) if (compiled[m] !== partText[m]) fail(`builder/parts.mjs's default ${m} no longer compiles to the ${m} part in pact/rules.md`);
   const wfDir = join(root, 'pact', 'workflows');
   const workflows = {};
@@ -706,16 +707,17 @@ export function loadBuilder(file, pact) {
  */
 export function partsThroughRenderer(root, parts) {
   return [
-    ...renderThrough(root, changedParts(root, parts).map(([m, text]) => ({ id: m, mark: m, op: 'replace', text })), e => ({ cfg: { schema: 1, edits: [{ mark: e.mark, op: e.op, file: 'b.md' }] }, blocks: [['b.md', `${e.text}\n`]] }), 'part'),
+    ...renderThrough(root, changedParts(root, parts).map(([m, text]) => ({ id: m, mark: m, op: 'replace', text })), e => (e.mark === 'sensitive' ? { cfg: { schema: 1, sensitive: sensitiveSetting(parts) }, blocks: [] } : { cfg: { schema: 1, edits: [{ mark: e.mark, op: e.op, file: 'b.md' }] }, blocks: [['b.md', `${e.text}\n`]] }), 'part'),
     ...renderThrough(root, changedPlaybooks(root, parts), w => ({ cfg: { schema: 1, workflows: [{ id: w.id, file: w.file }] }, blocks: [[w.file, w.text]] }), 'playbook'),
   ];
 }
 
-/** Each part `parts` changes from the pact's text, as [mark, its compiled text]: the replace edits a save writes. */
+/** Each part `parts` changes from the pact's text, as [mark, its compiled text]: a save writes each as a replace edit, and the sensitive one as the `sensitive` key. */
 export function changedParts(root, parts) {
   if (!parts) return [];
   const pact = readFileSync(rulesPath(root), 'utf8');
-  const compiled = compileParts(parts);
+  const own = /<!-- pact:begin sensitive -->\n([\s\S]*?)\n<!-- pact:end sensitive -->/.exec(pact);
+  const compiled = compileParts(parts, own[1]);
   return PART_MARKS.filter(m => !pact.includes(`<!-- pact:begin ${m} -->\n${compiled[m]}\n<!-- pact:end ${m} -->`)).map(m => [m, compiled[m]]);
 }
 

@@ -526,11 +526,13 @@ test('bad case: builder text the page\'s content policy refuses is refused by th
 // ------------------------------------------------------------ the four parts Scriptorium builds (#262)
 
 const between = (text, m) => (new RegExp(`<!-- pact:begin ${m} -->\\n([\\s\\S]*?)\\n<!-- pact:end ${m} -->`).exec(text) || [])[1];
+/** The parts' text, with the sensitive choices filled into the pact's own wording, as the builder does it. */
+const partsText = p => compileParts(p, between(readFileSync(join(REPO, 'pact', 'rules.md'), 'utf8'), 'sensitive'));
 
 // #262 S9: the default graph, and the other three parts, compile byte for byte to the rules file's text.
 test('the default parts compile byte for byte to the four parts in the rules file; one cell changed on either side fails', () => {
   const src = readFileSync(join(REPO, 'pact', 'rules.md'), 'utf8');
-  const got = compileParts(DEFAULT_PARTS);
+  const got = partsText(DEFAULT_PARTS);
   for (const m of PART_MARKS) assert.equal(got[m], between(src, m), m);
   const p = copyParts(DEFAULT_PARTS);
   p.workflowGraph.offers[0].tiers = ['thorough'];
@@ -551,7 +553,7 @@ test('a fourth tier compiles into its own column, and offers and the route name 
   p.tiers.push({ id: 'expert', name: 'Expert', fits: 'Work only I can judge', plan: 'Opus, max', build: 'Opus, high' });
   p.sensitive.tier = 'expert';
   assert.deepEqual(partsProblems(p), []);
-  const out = compileParts(p);
+  const out = partsText(p);
   const wf = compileWorkflowGraph(p.workflowGraph, p);
   assert.match(out.tiers, /^\| \*\*Expert\*\* \| Work only I can judge \| Opus, max \| Opus, high \|$/m);
   assert.match(wf.split('\n')[0], /^\| Stage \| Quick \| Standard \| Thorough \| Expert \| Sensitive route \|/);
@@ -571,7 +573,7 @@ test('a builder file with three tiers and no ids, and the retired conditions, is
   }
   assert.ok(partsProblems(p).length > 0, 'refused before the upgrade');
   assert.deepEqual(partsProblems(upgradeParts(p)), []);
-  assert.deepEqual(compileParts(p), compileParts(DEFAULT_PARTS));
+  assert.deepEqual(partsText(p), partsText(DEFAULT_PARTS));
 });
 
 // #262: the builder refuses a tier list it can't compile, and a pointer at a tier that isn't there.
@@ -641,7 +643,7 @@ test('bad cost limits: none or ten, an empty cost, a duplicate name in any case,
 test('the Enough column joins the qualities table only when a row sets a level or a cost, as "level, then each cost, with a middle dot between"', () => {
   const dot = String.fromCharCode(0xb7);
   const p = copyParts(DEFAULT_PARTS);
-  const rows = parts => compileParts(parts).qualities.split('\n');
+  const rows = parts => partsText(parts).qualities.split('\n');
   assert.equal(rows(p)[0], '| Quality | Measure | Lens | Enough |');
   assert.equal(rows(p).find(l => l.startsWith('| Functional suitability |')), ['| Functional suitability | the acceptance claims | `behaviour-lens`, `integrity-lens`, `unstated-lens` | Tests added', 'Follow-up issues |'].join(` ${dot} `));
   assert.equal(rows(p).find(l => l.startsWith('| Security |')), `| Security | an ASVS 5.0 level or chapters | \`adversarial-lens\`, \`data-lens\` | Hardening ${dot} Follow-up issues |`);
@@ -682,7 +684,7 @@ test('a builder file from before #278 upgrades with the default cost limits, and
 test('a lens added to a quality reaches its row in the compiled qualities part', () => {
   const p = copyParts(DEFAULT_PARTS);
   p.qualities[0].lenses = [...p.qualities[0].lenses, 'reader-lens'];
-  const rowOf = parts => compileParts(parts).qualities.split('\n').find(l => l.startsWith(`| ${p.qualities[0].quality} |`));
+  const rowOf = parts => partsText(parts).qualities.split('\n').find(l => l.startsWith(`| ${p.qualities[0].quality} |`));
   assert.match(rowOf(p), /`unstated-lens`, `reader-lens` \| /);
   assert.doesNotMatch(rowOf(DEFAULT_PARTS), /reader-lens/);
 });
@@ -751,16 +753,16 @@ test('bad builder file: a web address in a link condition is refused by the cont
   assert.ok(r.refusals.some(m => /^link \d+: holds text the page's content policy refuses/.test(m)), JSON.stringify(r.refusals));
 });
 
-// #262 S2, D9: a person's parts load into the page, and the page saves each changed part as a replace edit.
+// #262 S2, D9: a person's parts load into the page, and the page saves each changed part as a replace edit, and the sensitive one as data (PACT-155 C4).
 test('a builder file\'s parts load into its page; the page saves only the parts whose text changed, and keeps the rest of builder.json', t => {
   const doc = { ...GOOD, sensitive: { ...copyParts(DEFAULT_PARTS).sensitive, items: ['auth', 'payments'] } };
   const file = builderFile(t, doc, GOOD_BLOCKS);
   assert.deepEqual(checkBuilder(REPO, file).refusals, []);
   const page = buildPage(REPO, PAGE, file);
   const files = vm.runInContext(`${pageScript(page)}\n;JSON.stringify(buildFiles(initialState()))`, vm.createContext({}));
-  const [config, ...blocks] = JSON.parse(files);
-  assert.deepEqual(JSON.parse(config.text).edits, [{ mark: 'sensitive', op: 'replace', file: 'sensitive.md' }]);
-  assert.match(blocks[0].text, /sensitive\nwork is auth and payments: thorough/);
+  const saved = JSON.parse(files);
+  assert.deepEqual(saved.map(f => f.path), ['config.json'], 'no block file');
+  assert.deepEqual(JSON.parse(saved[0].text), { schema: 1, sensitive: { items: ['auth', 'payments'], tier: 'Thorough', plan: 'planning model, high', build: 'planning model, high', stage: 'Test' } });
   // The shipped page at its defaults saves no part, so it raises no security-defaults line.
   assert.deepEqual(L.partsChanged(L.initialState()), {});
   const s = L.initialState();
@@ -1450,7 +1452,7 @@ test('--texts prints each part a builder file changes, as the page saves it, and
   const r = cli(['--builder', f, '--texts']);
   assert.equal(r.status, 0, r.stdout + r.stderr);
   const parts = upgradeParts({ ...copyParts(DEFAULT_PARTS), tiers });
-  assert.equal(r.stdout.slice(r.stdout.indexOf('TEXT ')), `TEXT tiers\n${compileParts(parts).tiers}\nEND tiers\n`);
+  assert.equal(r.stdout.slice(r.stdout.indexOf('TEXT ')), `TEXT tiers\n${partsText(parts).tiers}\nEND tiers\n`);
   const pb = copyParts(DEFAULT_PARTS.playbooks);
   pb[1].when = 'Custom social campaigns';
   const pbFile = builderFile(t, { schema: 1, playbooks: pb });
@@ -1459,7 +1461,7 @@ test('--texts prints each part a builder file changes, as the page saves it, and
   const pbParts = upgradeParts({ ...copyParts(DEFAULT_PARTS), playbooks: pb }, { hasPlaybooks: true });
   assert.equal(
     pbTexts.stdout.slice(pbTexts.stdout.indexOf('TEXT ')),
-    `TEXT workflow\n${compileParts(pbParts).workflow}\nEND workflow\nTEXT workflow-social-media-post\n${compilePlaybook(pbParts.playbooks[1], pbParts).slice(0, -1)}\nEND workflow-social-media-post\n`,
+    `TEXT workflow\n${partsText(pbParts).workflow}\nEND workflow\nTEXT workflow-social-media-post\n${compilePlaybook(pbParts.playbooks[1], pbParts).slice(0, -1)}\nEND workflow-social-media-post\n`,
   );
   const badPb = copyParts(DEFAULT_PARTS);
   badPb.playbooks[1].when = 'Bad\u200bPost';
@@ -2210,7 +2212,7 @@ test('every shipped preset carries its tiers and a workflow that offers the secu
     const all = upgradeParts({ ...copyParts(DEFAULT_PARTS), ...copyParts(p.parts) });
     const declined = all.workflowGraph.offers.find(o => o.when === 'sensitive-declined');
     const stage = all.workflowGraph.stages.find(st => st.id === declined.stage).name;
-    assert.match(compileParts(all).sensitive.replace(/\s+/g, ' '), new RegExp(`once more at ${stage} when`), p.id);
+    assert.match(partsText(all).sensitive.replace(/\s+/g, ' '), new RegExp(`once more at ${stage} when`), p.id);
   }
 });
 
@@ -2721,7 +2723,7 @@ test('PACT-142: DEFAULT_PARTS.playbooks compiles routing index and deterministic
   ]);
   assert.deepEqual(partsProblems(DEFAULT_PARTS), []);
 
-  const compiled = compileParts(DEFAULT_PARTS);
+  const compiled = partsText(DEFAULT_PARTS);
   assert.deepEqual(compiled.workflow.split('\n'), [
     '| Workflow | When to use | Playbook |',
     '| --- | --- | --- |',

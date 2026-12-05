@@ -24,6 +24,10 @@ and renders the page. The shapes are in the headers of the kit's
    edits or custom `workflows` entry it names, write `playbooks` / part keys
    so `build.mjs --builder <file> --texts` prints them equal to my blocks in
    `~/.pact/blocks/`, byte for byte. If you can't, leave it out and tell me.
+   A `sensitive` key is data: write the builder file's `sensitive` with the same
+   `items`, `plan` and `build`, and the id of the tier it names. For an edit to
+   `sensitive`, carry its list and route the same way; its wording becomes the
+   pact's, so tell me what changes.
    Name each to me: a part or playbook change changes the security defaults.
 4. **Check:**
    `env -u NODE_OPTIONS node ~/.pact/builder/builder/build.mjs --builder <file> --check`.

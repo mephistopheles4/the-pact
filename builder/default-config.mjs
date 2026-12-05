@@ -9,7 +9,7 @@
 // It writes what the Scriptorium page saves for the preset taken whole:
 // config.json, with no settings (#564), one replace edit per part whose compiled text differs
 // from the pact's, and blocks/<mark>.md for each, the part's text and a line
-// break; then the preset's skills list, when it has one. The page and this
+// break, but the sensitive part, which is the `sensitive` key (PACT-155); then the preset's skills list, when it has one. The page and this
 // script compile with the same code (builder/parts.mjs), and a gate test holds
 // their files equal. A preset that sets agent files can't be the default: the
 // default writes no agent file.
@@ -17,6 +17,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { changedParts, changedPlaybooks, checkBuilder, isKit } from './build.mjs';
+import { sensitiveSetting } from './parts.mjs';
 
 export const DEFAULT_PRESET_REL = 'builder/presets/level-3-full.json';
 export const DEFAULT_DIR_REL = 'builder/default-config';
@@ -26,10 +27,15 @@ export function defaultFiles(root, preset = join(root, DEFAULT_PRESET_REL)) {
   const r = checkBuilder(root, preset);
   if (!r.builder) throw new Error(`default-config: the preset is refused: ${r.refusals.join('; ')}`);
   if (r.builder.ownAgentFiles) throw new Error('default-config: the preset sets agent files, and the default writes none');
+  /** @type {Record<string, any>} */
   const config = { schema: 1 };
   const blocks = [];
   const edits = [];
   for (const [mark, text] of changedParts(root, r.builder.ownParts)) {
+    if (mark === 'sensitive') {
+      config.sensitive = sensitiveSetting(r.builder.ownParts);
+      continue;
+    }
     edits.push({ mark, op: 'replace', file: `${mark}.md` });
     blocks.push({ path: `blocks/${mark}.md`, text: `${text}\n` });
   }

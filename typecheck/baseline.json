@@ -1,0 +1,114 @@
+{
+  ".claude/hooks/athanor-guard.mjs": {
+    "TS2339": 1,
+    "TS2353": 1
+  },
+  "bin/pact.mjs": {
+    "TS2769": 1
+  },
+  "builder/build.mjs": {
+    "TS2339": 1,
+    "TS2345": 1
+  },
+  "builder/parts.mjs": {
+    "TS2339": 1
+  },
+  "cloud-sessions/gen.mjs": {
+    "TS2339": 2,
+    "TS2554": 1
+  },
+  "docs/img/src/fig-02-tiers.mjs": {
+    "TS2741": 1
+  },
+  "docs/img/src/fig-03-lenses.mjs": {
+    "TS2741": 1
+  },
+  "evals/gen.mjs": {
+    "TS2339": 3,
+    "TS2345": 3,
+    "TS2739": 1
+  },
+  "gate/harnesses.mjs": {
+    "TS2339": 7
+  },
+  "gate/install-core.mjs": {
+    "TS2339": 4,
+    "TS2345": 1,
+    "TS2554": 2,
+    "TS2769": 5
+  },
+  "gate/install-io.mjs": {
+    "TS2362": 1,
+    "TS2363": 1
+  },
+  "gate/install-run.mjs": {
+    "TS2322": 1,
+    "TS2345": 3,
+    "TS2367": 1,
+    "TS2556": 1,
+    "TS2769": 2
+  },
+  "gate/install.mjs": {
+    "TS2345": 1
+  },
+  "gate/release-promote.mjs": {
+    "TS2339": 2,
+    "TS2488": 1
+  },
+  "gate/render-core.mjs": {
+    "TS2339": 2,
+    "TS2769": 5
+  },
+  "gate/seam-a-core.mjs": {
+    "TS2339": 6,
+    "TS2345": 1
+  },
+  "gate/tracker-authors-core.mjs": {
+    "TS2339": 3,
+    "TS2769": 1
+  },
+  "gate/tracker-authors.mjs": {
+    "TS2741": 1
+  },
+  "pact/guard/antigravity.mjs": {
+    "TS2339": 3,
+    "TS2353": 1
+  },
+  "pact/guard/claude.mjs": {
+    "TS2353": 1
+  },
+  "pact/guard/codex.mjs": {
+    "TS2339": 1,
+    "TS2353": 1
+  },
+  "pact/guard/guard.mjs": {
+    "TS18047": 2,
+    "TS2339": 17
+  },
+  "pact/tools/cleaner.mjs": {
+    "TS2339": 28
+  },
+  "pact/tools/clef.mjs": {
+    "TS2339": 21,
+    "TS2345": 1,
+    "TS2554": 3,
+    "TS2739": 4,
+    "TS2741": 2,
+    "TS2769": 1,
+    "TS2810": 4
+  },
+  "pact/tools/coverage.mjs": {
+    "TS2339": 7,
+    "TS2353": 1
+  },
+  "pact/tools/gh-app.mjs": {
+    "TS2339": 19,
+    "TS2556": 1
+  },
+  "pact/tools/poster.mjs": {
+    "TS2339": 47,
+    "TS2345": 2,
+    "TS2551": 1,
+    "TS2741": 2
+  }
+}

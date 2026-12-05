@@ -142,6 +142,8 @@ test('an edit to each part Scriptorium builds shows the security-defaults line f
   assert.equal(lines[at], "WARN: SECURITY DEFAULTS: the user configuration edits tiers, sensitive, workflow, lenses, which changes the pact's security defaults; read those parts in the rendered rules file before you install. No install is recorded to compare with.", dry.out);
   assert.equal(lines.findIndex(l => l.includes('WARN')), at, 'no warning comes before it');
   assert.ok(!/blocks\//.test(lines[at]));
+  // PACT-155 C2: a sensitive block saved before the key keeps working, and the dry run says its wording is frozen.
+  assert.ok(lines.some(l => l.startsWith('  WARN: the sensitive part is your own copy of its text, so a change to the pact\'s wording doesn\'t reach it;')), dry.out);
 });
 
 // #261 C14
