@@ -1,0 +1,774 @@
+#!/usr/bin/env node
+// signet (spec 0026): runs Proton Pass's CLI, pass-cli, as one provider's
+// agent identity, so a session uses a secret by reference and never sees its
+// value. Each provider's access token is kept in the pact's key store
+// (keystore.mjs, namespace signet), and goes into exactly one process: the
+// pass-cli login.
+//
+//   node signet.mjs setup  --provider <p> [--store file] [--pass-cli <path>]
+//   node signet.mjs run    --provider <p> --reason "<text>" --secret NAME=pass://<vault>/<item>/<field> [--secret ...] -- <command> [args...]
+//   node signet.mjs list   --provider <p> --reason "<text>" [--vault <name>]
+//   node signet.mjs status --provider <p>
+//   node signet.mjs forget --provider <p>
+//   node signet.mjs help
+//
+// <p> is claude, codex or antigravity. A closed command set: each mode runs
+// only the pass-cli calls the spec names, with options signet builds, so no
+// mode prints a value or the token. Every refusal prints one fixed line,
+// `signet: <words>`, on stderr. run exits 125 on its own refusal and the
+// command's status otherwise; the other modes exit 2 for a usage fault and 1
+// for any other refusal.
+//
+// Node 24 or later, ESM, node: built-ins and keystore.mjs only. Every side
+// effect goes through one `io` object, so a test injects fakes. Importing this
+// file does nothing; main runs only when it is the entry script.
+
+import { createHash, randomBytes } from 'node:crypto';
+import { spawn as spawnAsync, spawnSync } from 'node:child_process';
+import * as fs from 'node:fs';
+import { constants as osConstants, tmpdir, userInfo } from 'node:os';
+import { isAbsolute, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { Refusal, envGet, keyFolder, keyFolderInUse, makeStore, tidyKeyFolder } from './keystore.mjs';
+
+export const PROVIDERS = Object.freeze(['claude', 'codex', 'antigravity']);
+const NS = 'signet';
+const PASS_NAMES = Object.freeze(['pass-cli', 'pass-cli.exe']);
+const LIMIT_MS = 60 * 1000;
+const STALE_MS = 120 * 1000;
+/** @type {readonly NodeJS.Signals[]} */
+const SIGNALS = Object.freeze(['SIGINT', 'SIGTERM', 'SIGHUP']);
+// Words no signet call ever gives pass-cli before a `--` (spec S3.3): each could print a value or the token, or change the vault.
+export const FORBIDDEN_ARGS = Object.freeze(['view', 'totp', 'inject', 'export', 'agent', 'personal-access-token', 'create', 'update', 'trash', '--pat', '--show-secrets', '--no-masking']);
+
+// ---------------------------------------------------------------- reasons
+
+/** The fixed words a refusal can print. A refusal carries an id from here, never a message. */
+export const REASONS = Object.freeze({
+  usage: 'usage: run node signet.mjs help',
+  mode: 'unknown mode: run node signet.mjs help',
+  provider: 'the provider is not claude, codex or antigravity',
+  platform: 'signet runs on Windows, macOS and Linux only',
+  cloud: 'a cloud session keeps no Proton Pass token',
+  tty: 'setup reads the token from a terminal only: run it in your own terminal',
+  'token/shape': 'that is not a Proton Pass access token (pst_<token>::<key>)',
+  'token/missing': 'this provider has no token: run setup in your own terminal',
+  'pass-cli/missing': 'pass-cli is not where setup found it, or setup has not run: run setup again',
+  'pass-cli/name': 'that program is not pass-cli (on Windows, pass-cli.exe)',
+  'pass-cli/here': 'the pass-cli found is inside the working folder: run setup from another folder, or give --pass-cli with the one you installed',
+  'pass-cli/changed': 'pass-cli changed since setup: run setup again',
+  login: "the agent identity can't log in; its token may have expired: renew it in Proton Pass and run setup again",
+  reason: 'a reason is required: one line, 1 to 300 printable characters, with no pass:// in it',
+  secret: 'each --secret is NAME=pass://<vault>/<item>/<field>, with a name in capitals and digits not starting PROTON_PASS_, each name once',
+  'secret/env': 'a variable in the environment holds pass://; unset it, and pass references with --secret only',
+  command: 'the command was not found on PATH, is pass-cli, or holds pass://',
+  'command/shell': 'that program needs a shell: name the shell, as in pwsh -NoProfile -Command ... or sh -c ...',
+  log: 'the use log could not be written, so nothing ran',
+  list: 'pass-cli could not list',
+  'list/shape': "pass-cli's list output was not the expected shape, so it is withheld",
+  store: 'the key store failed',
+  'store/none': 'no secret store answers here: start a Secret Service (such as gnome-keyring), or run setup with --store file to keep the token in a file only you can read',
+  'store/file': 'a key folder is in use at ~/.local/share/the-pact-signet: run setup with --store file to keep the token there, or forget every provider to move it',
+  forget: 'forget did not finish: the lines above say which step failed',
+  refused: 'refused',
+});
+
+const refuse = id => {
+  throw new Refusal(Object.hasOwn(REASONS, id) ? id : 'refused');
+};
+const isObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+
+// ---------------------------------------------------------------- io
+
+/** Run a program with the standard streams passed through, passing signals on; resolves its exit status. */
+function runThrough(file, args, { cwd, env, onSignal }) {
+  return new Promise(resolve => {
+    let child;
+    try {
+      child = spawnAsync(file, args, { cwd, env, stdio: 'inherit', shell: false, windowsHide: false });
+    } catch {
+      resolve(127);
+      return;
+    }
+    /** @type {Array<[NodeJS.Signals, () => void]>} */
+    const handlers = SIGNALS.map(sig => [
+      sig,
+      () => {
+        onSignal?.();
+        try {
+          child.kill(sig);
+        } catch {
+          // gone already
+        }
+      },
+    ]);
+    for (const [sig, h] of handlers) process.on(sig, h);
+    const done = status => {
+      for (const [sig, h] of handlers) process.off(sig, h);
+      resolve(status);
+    };
+    child.on('error', () => done(127));
+    child.on('exit', (code, signal) => done(code ?? (signal ? 128 + (osConstants.signals[signal] ?? 0) : 1)));
+  });
+}
+
+/**
+ * Read one line from the terminal with echo off: raw mode, and nothing typed is written back.
+ * @param {any} [input]
+ * @param {(s: string) => any} [write]
+ * @returns {Promise<string>}
+ */
+export function readHidden(input = process.stdin, write = s => process.stderr.write(s)) {
+  return new Promise((resolve, reject) => {
+    let text = '';
+    const finish = ok => {
+      input.off('data', onData);
+      try {
+        input.setRawMode(false);
+      } catch {
+        // not a terminal any more
+      }
+      input.pause();
+      write('\n');
+      if (ok) resolve(text);
+      else reject(new Refusal('tty'));
+    };
+    const onData = chunk => {
+      for (const ch of String(chunk)) {
+        if (ch === '\r' || ch === '\n') return finish(true);
+        if (ch === '\u0003' || ch === '\u0004') return finish(false);
+        if (ch === '\u007f' || ch === '\b') text = text.slice(0, -1);
+        else text += ch;
+      }
+      return undefined;
+    };
+    try {
+      input.setRawMode(true);
+    } catch {
+      reject(new Refusal('tty'));
+      return;
+    }
+    input.setEncoding('utf8');
+    input.on('data', onData);
+    input.resume();
+  });
+}
+
+/**
+ * The real io. A test passes its own, with only what it fakes.
+ * @returns {any}
+ */
+export function realIo(overrides = {}) {
+  /** @type {any} */
+  const io = {
+    platform: process.platform,
+    env: { ...process.env },
+    // The account record's home, never HOME or USERPROFILE (spec S3.4).
+    home: userInfo().homedir,
+    tmp: tmpdir(),
+    cwd: process.cwd(),
+    execPath: process.execPath,
+    script: fileURLToPath(import.meta.url),
+    now: () => Date.now(),
+    sleep: ms => new Promise(r => setTimeout(r, ms)),
+    spawn: (file, args, opts) => spawnSync(file, args, opts),
+    runThrough,
+    fs,
+    terminal: () => Boolean(process.stdin.isTTY && process.stderr.isTTY),
+    readHidden,
+    out: s => process.stdout.write(s),
+    err: s => process.stderr.write(s),
+    ...overrides,
+  };
+  io.secrets ??= new Set();
+  return io;
+}
+
+/** Remember a value that must never be printed or written. */
+function guard(io, ...values) {
+  for (const v of values) if (typeof v === 'string' && v.length >= 8) io.secrets.add(v);
+}
+
+/** One line out, unless it holds a value this run read from the store. */
+function say(io, line, stream = 'out') {
+  const text = String(line);
+  io[stream](`${[...io.secrets].some(s => text.includes(s)) ? '(withheld)' : text}\n`);
+}
+
+/** A name someone else wrote, with control, format and separator characters shown as `?`. */
+export const plain = s => String(s).replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '?');
+
+// ---------------------------------------------------------------- places
+
+/** signet's data folder under the account's home: outside ~/.pact, which sessions read as routine. */
+export const dataDir = io => (io.platform === 'win32' ? join(io.home, 'AppData', 'Local', 'the-pact-signet-data') : join(io.home, '.local', 'share', 'the-pact-signet-data'));
+const providerDir = (io, p) => join(dataDir(io), p);
+export const sessionDir = (io, p) => join(providerDir(io, p), 'session');
+const lockPath = (io, p) => join(providerDir(io, p), 'login.lock');
+export const pinFile = io => join(dataDir(io), 'pass-cli.json');
+export const logFile = io => join(dataDir(io), 'uses.jsonl');
+export const tokenTarget = p => `the-pact/signet/${p}/token`;
+export const PIN_TARGET = 'the-pact/signet/pass-cli';
+
+const makeDir = (io, path) => io.fs.mkdirSync(path, { recursive: true, mode: 0o700 });
+const removeTree = (io, path) => {
+  try {
+    io.fs.rmSync(path, { recursive: true, force: true });
+    return true;
+  } catch {
+    return false;
+  }
+};
+const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
+/** A path's last part, by either separator, so a Windows path reads the same on any host. */
+const baseOf = p => p.split(/[\\/]/).at(-1);
+const passName = (io, p) => PASS_NAMES.includes(io.platform === 'win32' ? baseOf(p).toLowerCase() : baseOf(p));
+// The pin's own name: on Windows only pass-cli.exe, since a spawn of an extensionless path runs another file than the one hashed.
+const pinName = (io, p) => (io.platform === 'win32' ? baseOf(p).toLowerCase() === 'pass-cli.exe' : baseOf(p) === 'pass-cli');
+
+/** Atomic text write: a sibling temp file, then a rename. */
+function writeText(io, path, text) {
+  const temp = `${path}.${randomBytes(8).toString('hex')}.tmp`;
+  io.fs.writeFileSync(temp, text, { mode: 0o600, flag: 'wx' });
+  io.fs.renameSync(temp, path);
+}
+
+// ---------------------------------------------------------------- environments
+
+const ALLOWED = new Set(['PATH', 'PATHEXT', 'TEMP', 'TMP', 'TMPDIR', 'SYSTEMROOT', 'XDG_RUNTIME_DIR', 'DBUS_SESSION_BUS_ADDRESS', 'LANG', 'LANGUAGE']);
+const RUN_STRIPPED = new Set(['PASS_LOG_LEVEL', 'RUST_LOG', 'RUST_BACKTRACE', 'HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'NO_PROXY', 'SSL_CERT_FILE', 'SSL_CERT_DIR', 'SSLKEYLOGFILE']);
+const isPassVar = k => k.toUpperCase().startsWith('PROTON_PASS_');
+
+/** What every pass-cli call gets: its log level, the OS keyring for the session key, the provider's session folder, and the reason. */
+function baseEnv(io, p, reason) {
+  return { PASS_LOG_LEVEL: 'error', PROTON_PASS_KEY_PROVIDER: 'keyring', PROTON_PASS_SESSION_DIR: sessionDir(io, p), ...(reason === undefined ? {} : { PROTON_PASS_AGENT_REASON: reason }) };
+}
+
+/** The allow-list environment (spec S3.6): a few system variables, the account's own home variables, and the base. */
+export function allowEnv(io, p, reason) {
+  const out = {};
+  for (const [k, v] of Object.entries(io.env ?? {})) if (typeof v === 'string' && (ALLOWED.has(k.toUpperCase()) || /^LC_/i.test(k))) out[k] = v;
+  const home = { HOME: io.home, USERPROFILE: io.home, APPDATA: join(io.home, 'AppData', 'Roaming'), LOCALAPPDATA: join(io.home, 'AppData', 'Local') };
+  return { ...out, ...home, ...baseEnv(io, p, reason) };
+}
+
+/** run's environment: the caller's, less what would redirect or reveal pass-cli, plus the base. */
+export function runEnv(io, p, reason) {
+  const out = {};
+  for (const [k, v] of Object.entries(io.env ?? {})) if (typeof v === 'string' && !isPassVar(k) && !RUN_STRIPPED.has(k.toUpperCase())) out[k] = v;
+  return { ...out, ...baseEnv(io, p, reason) };
+}
+
+const PASS_REF = /pass:\/\//i;
+
+// ---------------------------------------------------------------- pass-cli
+
+/** signet's own words before the first `--`, checked against the words no signet call gives; the vault name list takes is a value, not a word. */
+function checkArgs(args) {
+  const end = args.indexOf('--');
+  const words = end < 0 ? args : args.slice(0, end);
+  words.forEach((a, i) => {
+    if (words[i - 1] !== '--vault-name' && FORBIDDEN_ARGS.includes(a)) refuse('refused');
+  });
+}
+
+/** One timed pass-cli call in a fresh empty folder, standard input closed, its output discarded unless kept. */
+function pass(io, pin, args, env, { keepOut = false } = {}) {
+  checkArgs(args);
+  const cwd = io.fs.mkdtempSync(join(io.tmp, 'pact-signet-'));
+  try {
+    const r = io.spawn(pin.path, args, { cwd, env, input: '', encoding: 'utf8', shell: false, timeout: LIMIT_MS, windowsHide: true, maxBuffer: 16 * 1024 * 1024, stdio: ['pipe', 'pipe', 'pipe'] });
+    return { ok: !r?.error && r?.status === 0, stdout: keepOut && typeof r?.stdout === 'string' ? r.stdout : '' };
+  } finally {
+    removeTree(io, cwd);
+  }
+}
+
+/** The pinned pass-cli from pass-cli.json, or refused `pass-cli/missing`. */
+function loadPin(io) {
+  let v;
+  try {
+    v = JSON.parse(io.fs.readFileSync(pinFile(io), 'utf8'));
+  } catch {
+    return refuse('pass-cli/missing');
+  }
+  if (!isObject(v) || typeof v.path !== 'string' || !isAbsolute(v.path) || typeof v.version !== 'string' || !io.fs.existsSync(v.path)) refuse('pass-cli/missing');
+  return { path: v.path, version: v.version };
+}
+
+/** Right before a login: the pinned path, its name and its bytes must be setup's (spec S3.5). */
+function checkPin(io, pin) {
+  let stored;
+  try {
+    const bytes = io.credStore.read(PIN_TARGET);
+    stored = bytes ? JSON.parse(bytes.toString('utf8')) : null;
+  } catch {
+    stored = null;
+  }
+  let bytes = null;
+  try {
+    bytes = io.fs.readFileSync(pin.path);
+  } catch {
+    // compared below as missing
+  }
+  if (!isObject(stored) || stored.path !== pin.path || !pinName(io, pin.path) || !bytes || sha256(bytes) !== stored.sha256) refuse('pass-cli/changed');
+}
+
+/** The provider's token from the store, withheld from every line, or null. */
+function readToken(io, p) {
+  const bytes = io.credStore.read(tokenTarget(p));
+  if (!bytes) return null;
+  const token = bytes.toString('utf8');
+  guard(io, token);
+  return token;
+}
+
+/** The one call that gets the token: a login with it in its environment only, never as --pat. */
+function login(io, p, pin, reason) {
+  const token = readToken(io, p);
+  if (!token) refuse('token/missing');
+  checkPin(io, pin);
+  pass(io, pin, ['login'], { ...allowEnv(io, p, reason), PROTON_PASS_PERSONAL_ACCESS_TOKEN: token });
+}
+
+/**
+ * One login under the provider's lock; a held lock is waited on, a stale one removed.
+ * @returns {Promise<void>}
+ */
+async function loginOnce(io, p, pin, reason) {
+  makeDir(io, providerDir(io, p));
+  const lock = lockPath(io, p);
+  for (let tries = 0; tries < 2; tries += 1) {
+    let fd;
+    try {
+      fd = io.fs.openSync(lock, 'wx', 0o600);
+    } catch (e) {
+      if (e?.code !== 'EEXIST') return refuse('login');
+      let age = 0;
+      try {
+        age = io.now() - io.fs.lstatSync(lock).mtimeMs;
+      } catch {
+        continue;
+      }
+      if (age > STALE_MS) {
+        // Renamed to a name of its own first, so of two signets that both saw it stale only one removes it, never the other's new lock.
+        const gone = `${lock}.${randomBytes(8).toString('hex')}.stale`;
+        try {
+          io.fs.renameSync(lock, gone);
+          io.fs.unlinkSync(gone);
+        } catch {
+          // another signet took it first
+        }
+        continue;
+      }
+      // Another signet is logging in: wait for it, then the caller checks the session again.
+      const until = io.now() + LIMIT_MS;
+      while (io.now() < until && io.fs.existsSync(lock)) await io.sleep(250);
+      return undefined;
+    }
+    try {
+      io.fs.closeSync(fd);
+      login(io, p, pin, reason);
+    } finally {
+      try {
+        io.fs.unlinkSync(lock);
+      } catch {
+        // gone already
+      }
+    }
+    return undefined;
+  }
+  return refuse('login');
+}
+
+/** An open session, by `info`'s exit status, with one login if it is closed. */
+async function ensureSession(io, p, pin, reason) {
+  const env = allowEnv(io, p, reason);
+  if (pass(io, pin, ['info'], env).ok) return;
+  await loginOnce(io, p, pin, reason);
+  if (!pass(io, pin, ['info'], env).ok) refuse('login');
+}
+
+// ---------------------------------------------------------------- checks
+
+const REASON_RE = /^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]{1,300}$/u;
+/** A reason: one printable line of 1 to 300 characters, with no reference in it. */
+export function checkReason(reason) {
+  if (typeof reason !== 'string' || !REASON_RE.test(reason) || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(reason) || reason.trim() === '' || PASS_REF.test(reason)) refuse('reason');
+  return reason;
+}
+
+const NAME_RE = /^[A-Z_][A-Z0-9_]*$/;
+// A reference part: no control character, quote, $, backtick, backslash, = or #, and never a leading dash.
+const PART_RE = /^(?!-)[^\p{Cc}"'$`\\=#/]+$/u;
+export const goodPart = s => typeof s === 'string' && PART_RE.test(s) && s.trim() !== '';
+
+/** The --secret values as [{ name, ref }], or refused `secret`. */
+export function checkSecrets(values) {
+  if (values.length === 0) refuse('secret');
+  const out = [];
+  for (const v of values) {
+    const at = v.indexOf('=');
+    const name = v.slice(0, at);
+    const ref = v.slice(at + 1);
+    const parts = ref.startsWith('pass://') ? ref.slice('pass://'.length).split('/') : [];
+    if (at < 1 || !NAME_RE.test(name) || /^(?:PROTON_PASS_|NODE_|LD_|DYLD_)/.test(name) || out.some(s => s.name === name) || parts.length !== 3 || !parts.every(goodPart)) refuse('secret');
+    out.push({ name, ref });
+  }
+  return out;
+}
+
+/** A program on PATH (with PATHEXT on Windows), never in the working folder; a name with a separator is taken as given. */
+export function findProgram(io, name) {
+  const exists = p => {
+    try {
+      return io.fs.statSync(p).isFile();
+    } catch {
+      return false;
+    }
+  };
+  if (/[\\/]/.test(name)) return exists(name) ? name : null;
+  // On Windows the PATHEXT names come first, as the shell finds a program; the bare name last.
+  const exts = io.platform === 'win32' ? [...(envGet(io.env, 'PATHEXT') ?? '.COM;.EXE;.BAT;.CMD').split(';').filter(Boolean), ''] : [''];
+  const dirs = (envGet(io.env, 'PATH') ?? '').split(io.platform === 'win32' ? ';' : ':').filter(d => d !== '' && isAbsolute(d));
+  // The extension in lower case, as a program is named on disk, whatever case PATHEXT gives it.
+  for (const d of dirs) for (const e of exts.map(x => x.toLowerCase())) if (exists(join(d, name + e))) return join(d, name + e);
+  return null;
+}
+
+// ---------------------------------------------------------------- the use log
+
+/** One JSON line per use, in a single write, before anything runs; never a value, an argument or the token. */
+function logUse(io, entry) {
+  try {
+    makeDir(io, dataDir(io));
+    const fd = io.fs.openSync(logFile(io), 'a', 0o600);
+    try {
+      io.fs.writeSync(fd, `${JSON.stringify({ time: new Date(io.now()).toISOString(), ...entry })}\n`);
+    } finally {
+      io.fs.closeSync(fd);
+    }
+  } catch {
+    refuse('log');
+  }
+}
+
+// ---------------------------------------------------------------- the modes
+
+const needPlatform = io => {
+  if (!['win32', 'darwin', 'linux'].includes(io.platform)) refuse('platform');
+};
+
+/** setup: the owner's own step, in their own terminal. */
+async function setup(io, p, { store, passCli }) {
+  if (!io.terminal()) refuse('tty');
+  // Which store takes the token, before any spawn or file write (as gh-app's setup, spec 0024 S3).
+  let makeFolder = false;
+  if (store === 'file') {
+    if (io.platform !== 'linux') refuse('usage');
+    makeFolder = !keyFolderInUse(io, NS);
+    io.credStore = makeStore(io, { namespace: NS, file: true });
+  } else if (io.platform === 'linux') {
+    if (keyFolderInUse(io, NS)) refuse('store/file');
+    try {
+      io.credStore.read(tokenTarget(p));
+    } catch {
+      refuse('store/none');
+    }
+  }
+  // pass-cli: an absolute --pass-cli, or PATH, never the working folder.
+  if (passCli !== undefined && !isAbsolute(passCli)) refuse('usage');
+  const path = passCli ?? findProgram(io, 'pass-cli');
+  if (!path || !io.fs.existsSync(path)) refuse('pass-cli/missing');
+  if (!pinName(io, path)) refuse('pass-cli/name');
+  // A PATH entry a project tool put inside the working folder (a clone's bin, a venv) can't supply the program the token goes to.
+  const here = join(io.cwd, '.').replace(/[\\/]$/, '');
+  const same = (a, b) => (io.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b);
+  if (same(path.slice(0, here.length), here) && /^[\\/]/.test(path.slice(here.length))) refuse('pass-cli/here');
+  const v = pass(io, { path }, ['--version'], allowEnv(io, p), { keepOut: true });
+  const version = /\b(\d+\.\d+\.\d+[0-9A-Za-z.+-]*)/.exec(v.stdout)?.[1];
+  if (!v.ok || !version) refuse('pass-cli/missing');
+
+  // The owner sees which program gets the token before pasting it.
+  say(io, `signet: pass-cli found at ${plain(path)}, version ${plain(version)}; if that is not the one you installed, press Ctrl+C`, 'err');
+  io.err(`signet: paste the access token for ${p}, then Enter (it is not shown): `);
+  const token = String(await io.readHidden()).trim();
+  const [secret, key, ...more] = token.split('::');
+  if (more.length || !/^pst_[\x21-\x7e]+$/.test(secret ?? '') || !/^[\x21-\x7e]+$/.test(key ?? '') || token.includes(':::')) refuse('token/shape');
+  guard(io, token);
+
+  // A provider that already has a token: its old session is logged out first.
+  const pin = { path, version };
+  if (readToken(io, p)) {
+    pass(io, pin, ['logout', '--force'], allowEnv(io, p));
+    removeTree(io, sessionDir(io, p));
+  }
+  if (makeFolder) {
+    try {
+      io.fs.mkdirSync(join(io.home, '.local', 'share'), { recursive: true });
+      io.fs.mkdirSync(keyFolder(io.home, NS), { mode: 0o700 });
+    } catch {
+      refuse('store');
+    }
+  }
+  makeDir(io, sessionDir(io, p));
+  let ok = false;
+  try {
+    writeText(io, pinFile(io), `${JSON.stringify({ path, version }, null, 2)}\n`);
+    io.credStore.write(PIN_TARGET, Buffer.from(JSON.stringify({ path, sha256: sha256(io.fs.readFileSync(path)) })));
+    io.credStore.write(tokenTarget(p), Buffer.from(token));
+    login(io, p, pin);
+    ok = pass(io, pin, ['info'], allowEnv(io, p)).ok;
+  } catch {
+    ok = false;
+  }
+  if (!ok) {
+    try {
+      io.credStore.delete(tokenTarget(p));
+    } catch {
+      // said by the refusal below
+    }
+    removeTree(io, sessionDir(io, p));
+    refuse('login');
+  }
+  say(io, `signet: ${p} ready`);
+}
+
+/** run: one command with the named secrets in its environment, by reference. */
+async function run(io, p, { reason, secrets, command }) {
+  checkReason(reason);
+  const refs = checkSecrets(secrets);
+  if (command.length === 0 || command.some(w => PASS_REF.test(w))) refuse('command');
+  if (Object.values(io.env ?? {}).some(v => typeof v === 'string' && PASS_REF.test(v))) refuse('secret/env');
+  const program = findProgram(io, command[0]);
+  if (!program || passName(io, program)) refuse('command');
+  if (io.platform === 'win32' && /\.(?:cmd|bat)$/i.test(program)) refuse('command/shell');
+  const pin = loadPin(io);
+  logUse(io, { provider: p, mode: 'run', reason, secrets: refs, command: baseOf(program) });
+  await ensureSession(io, p, pin, reason);
+
+  // The env file holds references only, in a folder of signet's own, gone when the run ends however it ends.
+  const folder = io.fs.mkdtempSync(join(io.tmp, 'pact-signet-env-'));
+  const work = io.fs.mkdtempSync(join(io.tmp, 'pact-signet-'));
+  const tidy = () => {
+    removeTree(io, folder);
+    removeTree(io, work);
+  };
+  try {
+    try {
+      io.fs.chmodSync(folder, 0o700);
+    } catch {
+      // a platform with no modes
+    }
+    const file = join(folder, `${randomBytes(16).toString('hex')}.env`);
+    io.fs.writeFileSync(file, refs.map(s => `${s.name}=${s.ref}\n`).join(''), { mode: 0o600, flag: 'wx' });
+    const args = ['run', '--env-file', file, '--', io.execPath, io.script, '--child', io.cwd, '--', program, ...command.slice(1)];
+    checkArgs(args);
+    return await io.runThrough(pin.path, args, { cwd: work, env: runEnv(io, p, reason), onSignal: tidy });
+  } finally {
+    tidy();
+  }
+}
+
+/** list: vault names, or one vault's item titles with their ids, and nothing else from the JSON. */
+async function list(io, p, { reason, vault }) {
+  checkReason(reason);
+  if (vault !== undefined && !goodPart(vault)) refuse('usage');
+  const pin = loadPin(io);
+  logUse(io, { provider: p, mode: 'list', reason, ...(vault === undefined ? {} : { vault }) });
+  await ensureSession(io, p, pin, reason);
+  const args = vault === undefined ? ['vault', 'list', '--output', 'json'] : ['item', 'list', '--vault-name', vault, '--output', 'json'];
+  const r = pass(io, pin, args, allowEnv(io, p, reason), { keepOut: true });
+  if (!r.ok) refuse('list');
+  let v;
+  try {
+    v = JSON.parse(r.stdout);
+  } catch {
+    return refuse('list/shape');
+  }
+  const rows = Array.isArray(v) ? v : isObject(v) ? (vault === undefined ? v.vaults : v.items) : null;
+  if (!Array.isArray(rows)) refuse('list/shape');
+  const lines = rows.map(row => {
+    if (!isObject(row)) return null;
+    if (vault === undefined) return typeof row.name === 'string' ? plain(row.name) : null;
+    const title = row.title ?? row.content?.title;
+    const id = row.id ?? row.item_id;
+    return typeof title === 'string' && typeof id === 'string' ? `${plain(title)}  ${plain(id)}` : null;
+  });
+  if (lines.some(l => l === null)) refuse('list/shape');
+  for (const l of lines) say(io, l);
+}
+
+/** status: never a value. */
+function status(io, p) {
+  let token = 'absent';
+  let answers = true;
+  try {
+    if (io.credStore.read(tokenTarget(p))) token = 'present';
+  } catch {
+    answers = false;
+  }
+  say(io, `token: ${answers ? token : 'unknown'}`);
+  say(io, `store: ${io.credStore.kind ?? 'none'}${answers ? '' : ' (not answering)'}`);
+  let pin = null;
+  try {
+    pin = loadPin(io);
+  } catch {
+    pin = null;
+  }
+  say(io, `pass-cli: ${pin ? `${pin.path} ${pin.version}` : 'missing'}`);
+  say(io, `session: ${pin && pass(io, pin, ['info'], allowEnv(io, p)).ok ? 'open' : 'closed'}`);
+  say(io, `log: ${logFile(io)}`);
+}
+
+/** forget: log out, delete the session folder, delete the token; each step runs whatever the one before did. */
+function forget(io, p) {
+  const failed = [];
+  try {
+    const pin = loadPin(io);
+    if (!pass(io, pin, ['logout', '--force'], allowEnv(io, p)).ok) failed.push('logout');
+  } catch {
+    failed.push('logout');
+  }
+  if (!removeTree(io, sessionDir(io, p))) failed.push('session folder');
+  try {
+    io.credStore.delete(tokenTarget(p));
+    if (io.credStore.kind === 'file') tidyKeyFolder(io, NS);
+  } catch {
+    failed.push('token');
+  }
+  for (const step of failed) say(io, `forget: ${step} failed`, 'err');
+  if (failed.length) refuse('forget');
+  say(io, `signet: ${p} forgotten; revoking the agent itself is yours, in Proton Pass`);
+}
+
+export const HELP = `signet: use a secret from Proton Pass by reference, as your provider's agent identity
+
+  node signet.mjs run    --provider <p> --reason "<text>" --secret NAME=pass://<vault>/<item>/<field> [--secret ...] -- <command> [args...]
+  node signet.mjs list   --provider <p> --reason "<text>" [--vault <name>]
+  node signet.mjs status --provider <p>
+  node signet.mjs forget --provider <p>
+  node signet.mjs setup  --provider <p> [--store file] [--pass-cli <path>]   (the owner's, in their own terminal)
+
+<p> is claude, codex or antigravity.
+
+Rules for an agent:
+- Give a reason on every use, in your own words: "<issue or session>: <what for>". It leaves the machine, so put no secret, reference or outside text in it.
+- Name secrets by reference only. signet takes no value, and prints none.
+- Use a secret only for the task the owner asked for, in a command run on this machine.
+- Let the program read the secret from its environment, and never pass it on: not on its own command line, not over a network.
+- Never put a value in chat, a file in a repo, an issue, a pull request, a URL or a web form.
+- pass-cli masks values in the command's output, but not one encoded, sliced, written to a file, or short.
+- To run a shell line, name the shell: pwsh -NoProfile -Command ..., sh -c ....
+- On a refusal, say so in one line and ask the owner. Never work around it.`;
+
+// ---------------------------------------------------------------- the child shim
+
+/** --child <folder> -- <program> [args...]: start the program with no pass-cli session in reach (spec S4.6). */
+async function child(io, argv) {
+  const [folder, sep, ...command] = argv;
+  if (typeof folder !== 'string' || !isAbsolute(folder) || sep !== '--' || command.length === 0) refuse('usage');
+  const env = {};
+  for (const [k, v] of Object.entries(io.env ?? {})) if (typeof v === 'string' && !isPassVar(k)) env[k] = v;
+  const empty = io.fs.mkdtempSync(join(io.tmp, 'pact-signet-none-'));
+  env.PROTON_PASS_SESSION_DIR = empty;
+  try {
+    return await io.runThrough(command[0], command.slice(1), { cwd: folder, env });
+  } finally {
+    removeTree(io, empty);
+  }
+}
+
+// ---------------------------------------------------------------- command line
+
+const FLAGS = Object.freeze({
+  setup: ['--provider', '--store', '--pass-cli'],
+  run: ['--provider', '--reason', '--secret'],
+  list: ['--provider', '--reason', '--vault'],
+  status: ['--provider'],
+  forget: ['--provider'],
+  help: [],
+});
+
+/** The arguments as { mode, flags, secrets, command }, or a usage refusal. Each flag once but --secret; a value never starts with a dash. */
+export function parseArgs(argv) {
+  const [mode, ...tail] = argv;
+  if (typeof mode !== 'string' || !Object.hasOwn(FLAGS, mode)) return refuse('mode');
+  const flags = {};
+  const secrets = [];
+  let command = null;
+  for (let i = 0; i < tail.length; i += 1) {
+    const a = tail[i];
+    if (a === '--' && mode === 'run') {
+      command = tail.slice(i + 1);
+      break;
+    }
+    if (!FLAGS[mode].includes(a)) return refuse('usage');
+    const v = tail[i + 1];
+    if (typeof v !== 'string' || v === '' || v.startsWith('-')) return refuse('usage');
+    if (a === '--secret') secrets.push(v);
+    else if (Object.hasOwn(flags, a)) return refuse('usage');
+    else flags[a] = v;
+    i += 1;
+  }
+  if (mode === 'help') return { mode, flags, secrets, command: [] };
+  if (!Object.hasOwn(flags, '--provider') || !PROVIDERS.includes(flags['--provider'])) return refuse('provider');
+  if (mode === 'run' && command === null) return refuse('usage');
+  if (flags['--store'] !== undefined && flags['--store'] !== 'file') return refuse('usage');
+  return { mode, flags, secrets, command: command ?? [] };
+}
+
+/** Run one command line; returns the exit status. Every refusal ends as one fixed line. */
+export async function main(argv, io = realIo()) {
+  io.secrets ??= new Set();
+  const mode = argv[0];
+  try {
+    if (mode === '--child') return await child(io, argv.slice(1));
+    const { flags, secrets, command } = parseArgs(argv);
+    if (mode === 'help') {
+      io.out(`${HELP}\n`);
+      return 0;
+    }
+    const p = flags['--provider'];
+    // A cloud sandbox keeps no token: refused before any store call, spawn or file read.
+    if (mode === 'setup' && (envGet(io.env, 'CLAUDE_CODE_REMOTE') ?? '') !== '') refuse('cloud');
+    needPlatform(io);
+    io.credStore ??= makeStore(io, { namespace: NS });
+    if (mode === 'setup') {
+      await setup(io, p, { store: flags['--store'], passCli: flags['--pass-cli'] });
+      return 0;
+    }
+    if (mode === 'run') return await run(io, p, { reason: flags['--reason'], secrets, command });
+    if (mode === 'list') {
+      await list(io, p, { reason: flags['--reason'], vault: flags['--vault'] });
+      return 0;
+    }
+    if (mode === 'forget') {
+      forget(io, p);
+      return 0;
+    }
+    status(io, p);
+    return 0;
+  } catch (e) {
+    const id = e instanceof Refusal && Object.hasOwn(REASONS, e.id) ? e.id : 'refused';
+    try {
+      say(io, `signet: ${REASONS[id]}`, 'err');
+    } catch {
+      // nothing more to say
+    }
+    if (mode === 'run' || mode === '--child') return 125;
+    return id === 'usage' || id === 'mode' || id === 'provider' ? 2 : 1;
+  }
+}
+
+/** Whether this file is the entry script. */
+function isEntry() {
+  if (typeof import.meta.main === 'boolean') return import.meta.main;
+  try {
+    return typeof process.argv[1] === 'string' && fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+}
+
+if (isEntry()) process.exitCode = await main(process.argv.slice(2));

@@ -395,7 +395,8 @@ const settingRule = (name, spec) => (spec.kind === 'switch' ? `${name} must be t
 // names its command (PACT-80): a lead may run a cleaner only when the
 // user-level rules name its program.
 // The pact tools that name nothing in the rules file, so a tool being on adds no part for them.
-export const TOOLS_WITHOUT_PART = Object.freeze(['clef', 'coverage']);
+// signet (spec 0026) has no part until its rules part lands (T3, PACT-168).
+export const TOOLS_WITHOUT_PART = Object.freeze(['clef', 'coverage', 'signet']);
 const TOOL_PARTS = new Map([
   ['poster', Object.freeze({
     mark: 'tool-poster',
