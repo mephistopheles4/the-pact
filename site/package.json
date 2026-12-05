@@ -11,7 +11,7 @@
     "preview": "astro preview",
     "test": "node --test",
     "deploy": "cf deploy ./dist",
-    "deploy:preview": "cf previews deploy ./dist",
+    "deploy:preview": "npm run build && cf previews deploy ./dist",
     "deploy:check": "cf deploy ./dist --dry-run"
   },
   "dependencies": {

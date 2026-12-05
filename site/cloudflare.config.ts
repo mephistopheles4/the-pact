@@ -9,5 +9,8 @@ export default defineConfig({
     assets: { notFoundHandling: '404-page' },
     // Each deploy creates this address for the Worker and keeps it; it serves production only.
     domains: ['pact.aymandiab.com'],
+    // A preview build gets its own link on workers.dev; the site itself stays off workers.dev.
+    workersDev: false,
+    previewUrls: true,
   },
 });
