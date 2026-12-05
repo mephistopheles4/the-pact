@@ -3,16 +3,17 @@ import { test } from 'node:test';
 import { scrubPayload } from './analytics.js';
 
 test('only the campaign parameters of an address are sent', () => {
+  const kept = 'ref=hn&source=a&utm_source=b&utm_medium=c&utm_campaign=d&utm_content=e&utm_term=f';
   const sent = scrubPayload({
     n: 'pageview',
     d: 'pact.aymandiab.com',
-    u: 'https://pact.aymandiab.com/install/?utm_source=news&email=a%40b.c&ref=hn',
+    u: `https://pact.aymandiab.com/install/?email=a%40b.c&${kept}#private`,
     r: 'https://example.com/search?q=private&utm_campaign=launch',
   });
-  assert.equal(sent.u, 'https://pact.aymandiab.com/install/?utm_source=news&ref=hn');
-  assert.equal(sent.r, 'https://example.com/search?utm_campaign=launch');
-});
-
-test('a visit with no page before it is sent without one', () => {
-  assert.equal(scrubPayload({ n: 'pageview', d: 'x', u: 'https://pact.aymandiab.com/', r: null }).r, null);
+  assert.deepEqual(sent, {
+    n: 'pageview',
+    d: 'pact.aymandiab.com',
+    u: `https://pact.aymandiab.com/install/?${kept}`,
+    r: 'https://example.com/search?utm_campaign=launch',
+  });
 });

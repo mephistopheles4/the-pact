@@ -17,7 +17,7 @@ It needs Node 24.22 or a later 24.
 - **The example Scriptorium** is built from this repository by `src/pages/scriptorium/example.html.js`, so a build needs the whole repository, not this folder alone.
 - **Two pictures are screenshots** and go out of date: `src/assets/scriptorium.webp`, of the example Scriptorium, and `public/og.png`, of the main page's opening, for link previews. Take them again when those change.
 - **The install page** repeats what `node gate/install.mjs` prints. When the install changes, run the dry run and compare.
-- **Visits** are counted with Plausible, through `src/scripts/analytics.js`. It counts page views, and copies of the clone command as `Copy Install Command`. Only `pact.aymandiab.com` sends anything. The domain, and a goal with that name, have to exist in the Plausible account.
+- **Visits** are counted with Plausible, through `src/scripts/analytics.js`. It counts page views, how long a page was read and how far it was scrolled, and copies of the clone command as `Copy Install Command`. Only `pact.aymandiab.com` sends anything. The domain, and a goal with that name, have to exist in the Plausible account.
 - **Vellum** is copied into `vendor/vellum/`, whose README names the commit.
 - **`public/_headers`** holds response headers in Cloudflare's format.
 - **A package** is added or updated only to a version at least 14 days old, with `npm install --ignore-scripts --before=<date>`. `ws` is held at a fixed version in `overrides` because the one `cf` asks for has a known flaw. Drop it when `cf` asks for 8.23.0 or later.
@@ -43,6 +43,7 @@ The owner enters these on Cloudflare, under the Worker's Settings, then Build:
 | Enable Preview Builds | on |
 | Preview command | `npm run deploy:preview` |
 | Build watch paths, include | `site/*` |
+| Build variable, for the Node version | `NODE_VERSION` = `24` |
 | Build variable, to send Cloudflare no usage data | `CF_SEND_TELEMETRY` = `false` |
 
 The example Scriptorium is built from `builder/` and `pact/`, so it catches up with them at the next deploy.
@@ -53,3 +54,4 @@ Cloudflare's docs don't settle these, so check them at the first deploy:
 - that the build sees the whole repository, with `site` as its root directory
 - that watch paths count from the repository's root
 - that a domain added on the dashboard stays after the next deploy, since the settings file names none
+- that a missing file under `/_astro/` isn’t cached for a year, as the local runtime answers it
