@@ -50,6 +50,7 @@ test('status on a good setup: pass, the pact helper alone, the bot address, noth
     `bot: ${BOT}`,
     'pin check: pass',
     'key: present',
+    'store: credential-manager',
     'gitconfig node path exists: no',
     'helpers: 1',
     'helper 1: scope global, pact',

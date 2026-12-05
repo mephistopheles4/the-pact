@@ -292,9 +292,57 @@ function keychain(io) {
   const no = () => refuse('store');
   return { kind: 'keychain', read: no, write: no, delete: no, list: no };
 }
+
+/**
+ * A Secret Service (Linux and WSL), such as gnome-keyring, through libsecret's
+ * secret-tool. Each item carries two attributes, pact-store=the-pact and
+ * pact-target=<target>, and holds the bytes as base64 text. secret-tool needs
+ * DBUS_SESSION_BUS_ADDRESS and XDG_RUNTIME_DIR, which the cleaned environment
+ * keeps. Its stderr is kept to tell "nothing stored" (exit 1, no output at all)
+ * from a failure, and is never printed.
+ */
+const SECRET_TOOL = '/usr/bin/secret-tool';
 function secretService(io) {
-  const no = () => refuse('store');
-  return { kind: 'secret-service', read: no, write: no, delete: no, list: no };
+  const run = makeRun(io);
+  const tool = (args, input = '') => run(SECRET_TOOL, args, { input, keep: true });
+  const quiet = r => r.status === 1 && r.stdout === '' && r.stderr.trim() === '';
+  const read = t => {
+    checkTarget(t);
+    const r = tool(['lookup', 'pact-store', 'the-pact', 'pact-target', t]);
+    if (quiet(r)) return null;
+    const text = r.stdout.trim();
+    if (!r.ok || !/^[A-Za-z0-9+/]+={0,2}$/.test(text)) return refuse('store');
+    return Buffer.from(text, 'base64');
+  };
+  return {
+    kind: 'secret-service',
+    read,
+    write(t, bytes) {
+      checkTarget(t);
+      const data = Buffer.from(bytes);
+      if (!tool(['store', `--label=the-pact ${t}`, 'pact-store', 'the-pact', 'pact-target', t], data.toString('base64')).ok) refuse('store');
+      // A store that answered 0 but kept something else, or nothing, is a failure.
+      if (!read(t)?.equals(data)) refuse('store');
+    },
+    delete(t) {
+      checkTarget(t);
+      const r = tool(['clear', 'pact-store', 'the-pact', 'pact-target', t]);
+      if (!r.ok && !(r.status === 1 && r.stderr.trim() === '')) refuse('store');
+    },
+    list(prefix) {
+      const r = tool(['search', '--all', 'pact-store', 'the-pact']);
+      if (quiet(r)) return [];
+      if (!r.ok) return refuse('store');
+      // search prints every item's secret: each is withheld before anything prints.
+      const lines = `${r.stdout}\n${r.stderr}`.split(/\r?\n/);
+      for (const l of lines) if (l.startsWith('secret = ')) guard(io, l.slice('secret = '.length).trim());
+      // The target attributes, on whichever stream this secret-tool prints them; else the labels setup wrote.
+      const pick = re => lines.map(l => re.exec(l)?.[1]).filter(v => v !== undefined);
+      const attrs = pick(/^attribute\.pact-target = (\S+)$/);
+      const found = attrs.length ? attrs : pick(/^label = the-pact (\S+)$/);
+      return [...new Set(found)].filter(t => TARGET_RE.test(t) && t.startsWith(prefix));
+    },
+  };
 }
 
 // ---------------------------------------------------------------- the key folder (Linux, setup --store file only)

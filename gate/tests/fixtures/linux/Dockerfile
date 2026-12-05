@@ -28,8 +28,12 @@
 FROM node:24-bookworm-slim@sha256:d6aa754f16b3197301076f047b5def2f02ea1dbbc2ca920407d46d7ec7f87b20
 
 RUN apt-get update \
- && apt-get install -y --no-install-recommends git ca-certificates jq \
+ && apt-get install -y --no-install-recommends git ca-certificates jq libsecret-tools gnome-keyring dbus \
  && rm -rf /var/lib/apt/lists/*
+
+# The Secret Service cases of the agent app's key store (PACT-37) run here,
+# and fail rather than skip if the programs are missing.
+ENV PACT_KEYRING_TESTS=required
 
 COPY run.sh /usr/local/bin/pact-linux-run
 

@@ -10,7 +10,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSy
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { REASONS, Refusal, main, makeCredStore, mintToken } from '../../pact/tools/gh-app.mjs';
-import { IDS, OWNER, derOf, keys, printed, readBack, world, writePem } from './gh-app-world.mjs';
+import { IDS, OWNER, derOf, keys, printed, readBack, world, writePem, writePin } from './gh-app-world.mjs';
 
 const REPO = `${OWNER}/sandbox`;
 const KEY = 'the-pact/gh-app/claude/key';
@@ -157,6 +157,114 @@ test('forget leaves the key folder while another provider has an entry in it, an
   assert.equal(existsSync(entryPath(w, KEY)), false);
   assert.deepEqual(w.io.credStore.read(other), Buffer.from('another key'));
   assert.match(printed(w).out, /^forget: the key folder still holds another provider's entries$/m);
+});
+
+// ---------------------------------------------------------------- C2, C3: the Secret Service (Linux and WSL)
+
+const SECRET_TOOL = '/usr/bin/secret-tool';
+const toolCalls = w => w.spy.spawns.filter(s => s.file === SECRET_TOOL);
+
+// PACT-37 C2: the key goes to the Secret Service on standard input, never in an argument.
+test('on Linux with a Secret Service, setup stores the key there through secret-tool, and a mint reads it', async t => {
+  const w = fresh(t, { platform: 'linux', realStore: true });
+  assert.equal(await main(setupArgs(w), w.io), 0, printed(w).err);
+  const b64 = derOf(keys().a.privateKey).toString('base64');
+  assert.equal(w.keyring.get(KEY), b64);
+  const stored = toolCalls(w).find(s => s.args[0] === 'store');
+  assert.deepEqual(stored.args, ['store', `--label=the-pact ${KEY}`, 'pact-store', 'the-pact', 'pact-target', KEY]);
+  assert.equal(stored.input, b64, 'the key goes in on standard input, with no newline');
+  for (const s of toolCalls(w)) assert.ok(!s.args.join(' ').includes(b64.slice(0, 40)), 'no argument holds the key');
+  w.io.credStore = makeCredStore(w.io);
+  assert.equal(w.io.credStore.kind, 'secret-service');
+  const token = await mintToken({ provider: 'claude', repo: REPO, set: 'git' }, w.io);
+  assert.ok(w.knownTokens.has(token));
+});
+
+// PACT-37 C2: "nothing stored", a failure and a missing program are told apart (spec 0024 S2.3).
+test('secret-tool answers: exit 1 with no output is nothing stored, and any other failure refuses store', t => {
+  const w = world(t, { platform: 'linux', realStore: true, key: false });
+  const answer = r => {
+    w.io.spawn = () => r;
+    return makeCredStore(w.io);
+  };
+  assert.equal(answer({ status: 1, stdout: '', stderr: '' }).read(KEY), null);
+  assert.deepEqual(answer({ status: 0, stdout: 'c2VjcmV0', stderr: '' }).read(KEY), Buffer.from('secret'));
+  for (const r of [
+    { status: 1, stdout: '', stderr: 'secret-tool: No such secret collection at path: /\n' },
+    { status: 1, stdout: 'x', stderr: '' },
+    { status: 0, stdout: 'not base64!', stderr: '' },
+    { status: 0, stdout: '', stderr: '' },
+    { error: Object.assign(new Error('spawn ENOENT'), { code: 'ENOENT' }), status: null, stdout: '', stderr: '' },
+  ]) assert.throws(() => answer(r).read(KEY), isStore, JSON.stringify(r));
+  answer({ status: 1, stdout: '', stderr: '' }).delete(KEY);
+  assert.throws(() => answer({ status: 1, stdout: '', stderr: 'secret-tool: locked\n' }).delete(KEY), isStore);
+  // The write reads the item back, and refuses unless it holds what was written.
+  assert.throws(() => answer({ status: 0, stdout: 'b3RoZXI=', stderr: '' }).write(KEY, Buffer.from('secret')), isStore);
+  // A target outside the set never reaches the program.
+  const calls = [];
+  w.io.spawn = (...a) => (calls.push(a), { status: 0, stdout: '', stderr: '' });
+  assert.throws(() => makeCredStore(w.io).read('the-pact/gh-app/claude/key x'), isStore);
+  assert.equal(calls.length, 0);
+});
+
+// PACT-37 C2: list reads the target attributes from either stream, or the labels when no attribute line is there.
+test('the Secret Service list reads each target from the attribute lines on either stream, else the labels', t => {
+  const w = world(t, { platform: 'linux', realStore: true, key: false });
+  const item = (t2, v) => `[/1]\nlabel = the-pact ${t2}\nsecret = ${v}\n`;
+  const attr = t2 => `attribute.pact-store = the-pact\nattribute.pact-target = ${t2}\n`;
+  const a = 'the-pact/gh-app/claude/token/o/r/git';
+  const b = 'the-pact/gh-app/codex/key';
+  const cases = [
+    [{ status: 0, stdout: item(a, 'c2VjcmV0') + item(b, 'c2VjcmV0'), stderr: attr(a) + attr(b) }, [a]],
+    [{ status: 0, stdout: item(a, 'c2VjcmV0') + attr(a), stderr: '' }, [a]],
+    [{ status: 0, stdout: item(a, 'c2VjcmV0'), stderr: '' }, [a]],
+    [{ status: 0, stdout: '', stderr: '' }, []],
+    [{ status: 1, stdout: '', stderr: '' }, []],
+  ];
+  for (const [r, want] of cases) {
+    w.io.spawn = () => r;
+    assert.deepEqual(makeCredStore(w.io).list('the-pact/gh-app/claude/'), want, JSON.stringify(r));
+  }
+  w.io.spawn = () => ({ status: 1, stdout: '', stderr: 'secret-tool: Cannot autolaunch D-Bus without X11 $DISPLAY\n' });
+  assert.throws(() => makeCredStore(w.io).list('the-pact/'), isStore);
+});
+
+// PACT-37 C2: search --all prints every item's secret; each is withheld before anything prints.
+test('no output of setup, status or forget holds a secret that search --all returned', async t => {
+  const w = fresh(t, { platform: 'linux', realStore: true });
+  assert.equal(await main(setupArgs(w), w.io), 0, printed(w).err);
+  const cached = Buffer.from(JSON.stringify({ token: 'ghs_0123456789abcdefghijklmnopqrstuvwx', expires_at: '2026-11-21T13:00:00Z' })).toString('base64');
+  w.keyring.set('the-pact/gh-app/claude/token/example-owner/sandbox/git', cached);
+  w.keyring.set('the-pact/gh-app/codex/key', 'b3RoZXIgcHJvdmlkZXIncyBrZXkgYnl0ZXM=');
+  await main(['status', '--provider', 'claude'], w.io);
+  await main(['forget', '--provider', 'claude'], w.io);
+  const search = toolCalls(w).filter(s => s.args[0] === 'search');
+  assert.ok(search.length > 0, 'a list ran');
+  for (const secret of [cached, 'b3RoZXIgcHJvdmlkZXIncyBrZXkgYnl0ZXM=']) {
+    assert.ok(w.io.secrets.has(secret), 'withheld');
+    assert.ok(!`${printed(w).out}${printed(w).err}`.includes(secret));
+  }
+});
+
+// PACT-37 C3: with no Secret Service and no key folder, setup stops before GitHub or the key file.
+test('on Linux with no Secret Service, setup refuses store/none before any request, gh call or key file read, and a mint refuses store', async t => {
+  for (const keyring of ['down', 'missing']) {
+    const w = fresh(t, { platform: 'linux', realStore: true });
+    w.state.keyring = keyring;
+    const argv = setupArgs(w);
+    const reads = [];
+    const readFile = w.io.fs.readFileSync;
+    w.io.fs.readFileSync = (...a) => (reads.push(String(a[0])), readFile(...a));
+    assert.equal(await main(argv, w.io), 1, keyring);
+    assert.equal(printed(w).err, `gh-app: ${REASONS['store/none']}\n`);
+    assert.equal(w.spy.fetches.length, 0);
+    assert.deepEqual([...new Set(w.spy.spawns.map(s => s.file))], [SECRET_TOOL]);
+    assert.deepEqual(reads, [], 'no file read, the key file included');
+    assert.equal(w.keyring.size, 0);
+    assert.equal(existsSync(join(w.home, '.pact', 'github.json')), false);
+    writePin(w);
+    await assert.rejects(mintToken({ provider: 'claude', repo: REPO, set: 'git' }, w.io), isStore);
+  }
 });
 
 // ---------------------------------------------------------------- C6: status names the store

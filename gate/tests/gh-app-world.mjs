@@ -73,6 +73,8 @@ export function world(t, { platform = 'win32', env = {}, pin = true, key = true,
     gh: () => ({ status: 0, stdout: '', stderr: '' }),
     git: () => ({ status: 1, stdout: '', stderr: '' }),
     helperReadBack: null,
+    // The fake Secret Service behind /usr/bin/secret-tool: 'up', 'down' (no session bus) or 'missing' (no program).
+    keyring: 'up',
   };
   const knownTokens = new Set();
   const fsSpy = {
@@ -139,6 +141,35 @@ export function world(t, { platform = 'win32', env = {}, pin = true, key = true,
     const entries = existsSync(opts.cwd) ? readdirSync(opts.cwd) : ['?'];
     spy.cwdChecks.push({ cwd: opts.cwd, entries, underTmp: String(opts.cwd).startsWith(tmp) });
   };
+  // The fake Secret Service's items, target to the base64 text stored. It answers as
+  // secret-tool does in the athanor image: lookup prints the secret with no newline,
+  // search prints each item's label and secret on stdout and its attributes on stderr.
+  const keyring = new Map();
+  const secretTool = (args, input) => {
+    if (state.keyring === 'missing') return { error: Object.assign(new Error('spawn ENOENT'), { code: 'ENOENT' }), status: null, stdout: '', stderr: '' };
+    if (state.keyring === 'down') return { status: 1, stdout: '', stderr: 'secret-tool: Cannot autolaunch D-Bus without X11 $DISPLAY\n' };
+    const [op, ...rest] = args;
+    const words = op === 'store' || op === 'search' ? rest.slice(1) : rest;
+    const attrs = {};
+    for (let i = 0; i + 1 < words.length; i += 2) attrs[words[i]] = words[i + 1];
+    if (attrs['pact-store'] !== 'the-pact') return { status: 1, stdout: '', stderr: 'secret-tool: no such attributes\n' };
+    const target = attrs['pact-target'];
+    if (op === 'store') {
+      keyring.set(target, String(input ?? ''));
+      return { status: 0, stdout: '', stderr: '' };
+    }
+    if (op === 'lookup') return keyring.has(target) ? { status: 0, stdout: keyring.get(target), stderr: '' } : { status: 1, stdout: '', stderr: '' };
+    if (op === 'clear') return keyring.delete(target) ? { status: 0, stdout: '', stderr: '' } : { status: 1, stdout: '', stderr: '' };
+    if (op === 'search') {
+      const items = [...keyring.entries()];
+      return {
+        status: 0,
+        stdout: items.map(([t, v], i) => `[/${i + 1}]\nlabel = the-pact ${t}\nsecret = ${v}\ncreated = 2026-11-21 12:00:00\nmodified = 2026-11-21 12:00:00\n`).join(''),
+        stderr: items.map(([t]) => `attribute.pact-store = the-pact\nattribute.pact-target = ${t}\n`).join(''),
+      };
+    }
+    return { status: 1, stdout: '', stderr: 'secret-tool: usage\n' };
+  };
   const spawn = (file, args, opts = {}) => {
     cwdOk(opts);
     spy.spawns.push({ file, args: [...args], env: opts.env, input: opts.input, cwd: opts.cwd });
@@ -150,6 +181,7 @@ export function world(t, { platform = 'win32', env = {}, pin = true, key = true,
     }
     if (file === 'gh') return state.gh(args, opts);
     if (file === 'git') return state.git(args, opts);
+    if (file === '/usr/bin/secret-tool') return secretTool(args, opts.input);
     return { status: 1, stdout: '', stderr: '' };
   };
   const credStore = {
@@ -178,7 +210,7 @@ export function world(t, { platform = 'win32', env = {}, pin = true, key = true,
     err: s => spy.err.push(s),
     ...(realStore ? {} : { credStore }),
   });
-  const w = { io, state, spy, store, home, tmp, pair, publicKey, knownTokens, text };
+  const w = { io, state, spy, store, keyring, home, tmp, pair, publicKey, knownTokens, text };
   if (key) store.set('the-pact/gh-app/claude/key', Buffer.from(derOf(pair.privateKey)));
   if (pin) writePin(w);
   return w;

@@ -234,9 +234,9 @@ Linux. The spec counts once it is on `main`.
    `gnome-keyring-daemon --start --components=secrets`, and takes the
    variables it prints. It then runs write, read, list, delete and the
    nothing-stored cases. Its first assertion is a successful write, so a
-   keyring that didn't start fails the case and never skips it. If `store`
-   finds no `default` collection, the child makes one before the cases, and
-   the test says how. **The no-keyring case** runs the store with
+   keyring that didn't start fails the case and never skips it. `--unlock`
+   makes the login keyring the default collection, as a run in the athanor
+   image showed, so no other step makes one. **The no-keyring case** runs the store with
    `DBUS_SESSION_BUS_ADDRESS` and `DISPLAY` removed from its environment. It
    checks that `read` refuses `store`, and that `main(['setup', ...])` refuses
    `store/none` before any network call or `gh` call. Where the programs are
