@@ -394,6 +394,7 @@ test('malformed settings entries in the record refuse', t => {
 const APP = { app_id: 2000001, slug: 'example-owner-claude', bot_login: 'example-owner-claude[bot]', bot_id: 3000001 };
 const PIN = `${JSON.stringify({ owner: { login: 'example-owner', id: 1000001 }, apps: { claude: APP } })}\n`;
 const GH_APP_LIVE = ['.pact', 'tools', 'gh-app.mjs'];
+const KEYSTORE_LIVE = ['.pact', 'tools', 'keystore.mjs'];
 const ENV_KEYS = ['GIT_CONFIG_GLOBAL', 'GIT_TERMINAL_PROMPT'];
 
 /** The text setup writes for the claude app in this home folder, under the Node the install runs under. */
@@ -433,6 +434,10 @@ test('agent-identity on: the helper installs byte for byte, the two env keys are
   assert.deepEqual(liveEnv(h), { KEEP: 'mine', GIT_CONFIG_GLOBAL: `${h.replaceAll('\\', '/')}/.pact/gh-app-claude.gitconfig`, GIT_TERMINAL_PROMPT: '0' });
   assert.deepEqual(recordedEnv(h), { GIT_CONFIG_GLOBAL: liveEnv(h).GIT_CONFIG_GLOBAL, GIT_TERMINAL_PROMPT: '0' });
   assert.ok(recordOf(h).files.some(f => f.path === '.pact/tools/gh-app.mjs'), 'the record lists the tool');
+  // PACT-166 C3: the key store gh-app imports installs beside it, byte for byte, and is recorded, with no tool line of its own.
+  assert.deepEqual(readFileSync(join(h, ...KEYSTORE_LIVE)), readFileSync(join(repo, 'pact', 'tools', 'keystore.mjs')));
+  assert.ok(recordOf(h).files.some(f => f.path === '.pact/tools/keystore.mjs'), 'the record lists the key store');
+  assert.doesNotMatch(dry.stdout, /pact tool keystore|keystore: (?:on|off)/, dry.out);
   // A second install changes nothing.
   const again = installed(repo, h);
   assert.match(again.stdout, /^Nothing to do\.\r?$/m, again.out);
@@ -446,13 +451,15 @@ test('agent-identity off: the tool and the two recorded env keys go, the owner\'
   setIdentity(h, false);
   rmSync(join(h, '.pact', 'gh-app-claude.gitconfig'));
   const dry = installed(repo, h);
-  assert.equal(total(dry, 'Delete'), process.platform === 'win32' ? 7 : 6, dry.out);
+  assert.equal(total(dry, 'Delete'), process.platform === 'win32' ? 8 : 7, dry.out);
   assert.match(dry.stdout, /^ {2}\.pact\/tools\/gh-app\.mjs\r?$/m, dry.out);
+  assert.match(dry.stdout, /^ {2}\.pact\/tools\/keystore\.mjs\r?$/m, dry.out);
   assert.match(dry.stdout, /^ {2}\.pact\/guard\/rules\.json\r?$/m, dry.out);
   assert.match(dry.stdout, /^ {2}hook PreToolUse: removed\r?$/m, dry.out);
   assert.match(dry.stdout, /^ {2}- env\.GIT_CONFIG_GLOBAL\r?$/m, dry.out);
   assert.ok(!dry.stdout.includes('gitconfig as expected'), 'the check is skipped');
   assert.ok(!existsSync(join(h, ...GH_APP_LIVE)));
+  assert.ok(!existsSync(join(h, ...KEYSTORE_LIVE)), 'no tool needs the key store, so it goes');
   assert.ok(!existsSync(join(h, '.pact', 'guard', 'rules.json')));
   assert.deepEqual(liveEnv(h), { KEEP: 'mine' });
   assert.deepEqual(recordedEnv(h), {});
@@ -485,6 +492,7 @@ test('agent-identity unset or false: no helper, no env key, no record key, no id
     const h = identityHome(t, on, { pin: null, gitconfig: null });
     const dry = installed(repo, h);
     assert.ok(!existsSync(join(h, ...GH_APP_LIVE)));
+    assert.ok(!existsSync(join(h, ...KEYSTORE_LIVE)), 'no key store without a tool that needs it');
     assert.ok(ENV_KEYS.every(k => !(k in (liveEnv(h) ?? {}))), 'no env key');
     assert.deepEqual(recordedEnv(h), {});
     assert.doesNotMatch(dry.stdout, /^agent-identity:|gitconfig as expected|gh-app/m, dry.out);

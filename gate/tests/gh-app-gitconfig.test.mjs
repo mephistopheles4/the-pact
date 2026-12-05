@@ -28,6 +28,8 @@ function world(t, { helper } = {}) {
   mkdirSync(join(pactHome, 'tools'), { recursive: true });
   mkdirSync(join(root, 'repo'));
   copyFileSync(join(REPO, 'pact', 'tools', 'gh-app.mjs'), join(pactHome, 'tools', 'gh-app.mjs'));
+  // gh-app imports the key store beside it, as the install puts it (spec 0025 S2.1).
+  copyFileSync(join(REPO, 'pact', 'tools', 'keystore.mjs'), join(pactHome, 'tools', 'keystore.mjs'));
   writeFileSync(join(root, 'canary.mjs'), `if (process.argv[2] === 'get') process.stdout.write('username=canary\\npassword=${CANARY}\\n');\n`);
   writeFileSync(join(root, 'stub.mjs'), `if (process.argv[2] === 'get') process.stdout.write('username=x-access-token\\npassword=${STUB}\\n');\n`);
   const node = slash(process.execPath);

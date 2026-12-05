@@ -57,7 +57,7 @@ import { createHash } from 'node:crypto';
 import { lstatSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { BUILDER_KIT, PACT_COMMANDS, PACT_TOOLS, Refused, Report, inKit, readStrictJson, safePath, scanText, shown } from './shared.mjs';
+import { BUILDER_KIT, PACT_COMMANDS, PACT_MODULES, PACT_TOOLS, Refused, Report, inKit, readStrictJson, safePath, scanText, shown } from './shared.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SETTINGS_ALLOWLIST = join(HERE, 'settings-allowlist.json');
@@ -548,6 +548,7 @@ function classify(root, report) {
   const agents = [];
   const commands = [];
   const tools = [];
+  const modules = [];
   const hooks = [];
   const guards = [];
   const installs = [];
@@ -620,7 +621,9 @@ function classify(root, report) {
         // A pact tool (#280): exactly pact/tools/<name>.mjs, the name on PACT_TOOLS.
         const stem = seg.length === 3 && seg[2].endsWith('.mjs') ? seg[2].slice(0, -4) : null;
         if (seg.length !== 3) report.fail('tool-path', rel, null, 'a subfolder in pact/tools; a tool is pact/tools/<name>.mjs');
-        else if (!PACT_TOOLS.some(c => c === stem)) report.fail('tool-file-name', rel, null, 'a file in pact/tools that is not a pact tool; the gate lists them');
+        // A module a tool imports (spec 0025 S2.3): recorded apart from the tools, never a --tools name.
+        else if (Object.hasOwn(PACT_MODULES, stem)) modules.push({ file: rel, stem, dest: `.pact/tools/${seg[2]}` });
+        else if (!PACT_TOOLS.some(c => c === stem)) report.fail('tool-file-name', rel, null, 'a file in pact/tools that is not a pact tool or module; the gate lists them');
         else tools.push({ file: rel, stem, dest: `.pact/tools/${seg[2]}` });
       } else if (seg[1] === 'hooks') {
         // A pact hook (#482): exactly pact/hooks/<name>.mjs, the name on PACT_HOOKS.
@@ -643,7 +646,7 @@ function classify(root, report) {
   }
   if (!installs.some(i => i.review)) report.fail('review-file', REVIEW_FILE, null, 'the review procedure file is missing');
   if (!installs.some(i => i.workflow === 'software-delivery')) report.fail('workflow-file', WORKFLOW_DEFAULT_FILE, null, 'the default playbook file is missing');
-  return { agents, commands, tools, hooks, guards, installs, kit, skills, rendered, overlay };
+  return { agents, commands, tools, modules, hooks, guards, installs, kit, skills, rendered, overlay };
 }
 
 // ---------------------------------------------------------------- the rules
@@ -672,7 +675,7 @@ function expand(installs, harnesses, rendered) {
 function run(root, listed, listedTools, compact, harnesses, report) {
   // @@TEST-CRASH-HOOK@@
   const settingsAllow = loadSettingsAllowlist(report);
-  const { agents, commands, tools, hooks, guards, installs, kit, skills, rendered, overlay } = classify(root, report);
+  const { agents, commands, tools, modules, hooks, guards, installs, kit, skills, rendered, overlay } = classify(root, report);
   let settingsHash = checkSettings(root, overlay, settingsAllow, report);
 
   for (const a of agents) {
@@ -686,6 +689,8 @@ function run(root, listed, listedTools, compact, harnesses, report) {
   for (const c of skills) if (listed.includes(c.stem)) installs.push(c);
   // Only those --tools names are installed (#280); a tool is off by default.
   for (const c of tools) if (listedTools.includes(c.stem)) installs.push(c);
+  // A module installs whenever a tool that imports it does (spec 0025 S2.1).
+  for (const m of modules) if (PACT_MODULES[m.stem].some(t => listedTools.includes(t))) installs.push(m);
   // The hook script installs only with --compact on (#482).
   if (compact) {
     for (const name of PACT_HOOKS) if (!hooks.some(h => h.stem === name)) report.fail('hooks-not-in-pact', null, null, `--compact on, but the stage holds no pact/hooks/${name}.mjs: it is not in this pact`);
@@ -698,7 +703,7 @@ function run(root, listed, listedTools, compact, harnesses, report) {
   }
   // Every other installed text file passes the text scanner: valid UTF-8, no
   // hidden or control characters, so what a reader sees is what the model reads.
-  for (const file of new Set([...installs, ...commands, ...tools, ...hooks, ...guards, ...kit, ...skills].map(i => i.file))) if (!agents.some(a => a.file === file)) scanText(readFileSync(join(root, ...file.split('/'))), file, report);
+  for (const file of new Set([...installs, ...commands, ...tools, ...modules, ...hooks, ...guards, ...kit, ...skills].map(i => i.file))) if (!agents.some(a => a.file === file)) scanText(readFileSync(join(root, ...file.split('/'))), file, report);
   for (const name of listed) {
     if (!commands.some(c => c.stem === name)) report.fail('commands-not-in-pact', null, null, `--commands names ${name}, but the stage holds no pact/commands/${name}.md: it is not in this pact`);
   }
