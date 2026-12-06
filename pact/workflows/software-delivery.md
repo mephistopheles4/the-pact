@@ -17,7 +17,7 @@ When to use: Code changes, specs, fixes, refactors, docs, or tests.
 | --- | --- | --- | --- | --- | --- | --- |
 | Plan | in the session, no plan | planning model, medium | planning model, high | planning model, high | none | |
 | Design | skipped | planning model, medium | planning model, high | planning model, high | `executability-lens`, `unstated-lens`: standard and above; `adversarial-lens`, `data-lens`: on the sensitive route | |
-| Build | planning model, low | executor model, medium | executor model, medium | planning model, high | none | |
-| Test | planning model, low | executor model, medium | executor model, medium | planning model, high | `behaviour-lens`, `integrity-lens`: every build; `conventions-lens`, `reader-lens`: standard and above; `adversarial-lens`, `data-lens`: on the sensitive route; `adversarial-lens`, `data-lens`: once, when the change matches the list and the sensitive route wasn't taken | back to Build when a claim fails; back to Design when the intent has changed |
+| Build | planning model, low | executor model, medium | executor model, medium | executor model, medium | none | |
+| Test | planning model, low | executor model, medium | executor model, medium | executor model, medium | `behaviour-lens`, `integrity-lens`: every build; `conventions-lens`, `reader-lens`: standard and above; `adversarial-lens`, `data-lens`: on the sensitive route; `adversarial-lens`, `data-lens`: once, when the change matches the list and the sensitive route wasn't taken | back to Build when a claim fails; back to Design when the intent has changed |
 | Deploy | I decide | I decide | I decide | I decide | none | |
 | Maintain | in the session, no plan | planning model, medium | planning model, high | planning model, high | none | back to Plan when a new change starts |

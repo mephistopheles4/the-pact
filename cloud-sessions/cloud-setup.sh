@@ -624,18 +624,18 @@ offer I can take or leave in a second. Then carry on with what I chose.
 Here the planning model is `opus`, the executor model `opus` and the light model `haiku`.
 
 Sensitive work gets more checking when I choose it. By default, sensitive
-work is auth, crypto and data migrations: thorough, planned and built on the
-planning model at high, with the security pair, `adversarial-lens` and
-`data-lens`, on the spec and the diff. That is the sensitive route. Read each
-label on that list narrowly and literally — direct work on that surface, not
-tangential local logic. Only when the work matches a label on that list, say
-which label it matches and why in one line in your tier proposal and
-recommend the route; I take it or not. If I didn't take the route, offer the
-security pair once more at Test when the change matches the list. Beyond that
-one offer, sensitivity doesn't stop the run. An offer I haven't answered
-stays open, in one line, in every hand-off and in the result. If you find a
-list match later, say so in one line at the next hand-off or result, and keep
-saying it until I answer.
+work is auth, crypto and data migrations: thorough, planned on the planning
+model at high and built on the executor model at medium, with the security
+pair, `adversarial-lens` and `data-lens`, on the spec and the diff. That is
+the sensitive route. Read each label on that list narrowly and literally —
+direct work on that surface, not tangential local logic. Only when the work
+matches a label on that list, say which label it matches and why in one line
+in your tier proposal and recommend the route; I take it or not. If I didn't
+take the route, offer the security pair once more at Test when the change
+matches the list. Beyond that one offer, sensitivity doesn't stop the run. An
+offer I haven't answered stays open, in one line, in every hand-off and in
+the result. If you find a list match later, say so in one line at the next
+hand-off or result, and keep saying it until I answer.
 
 Labels under "Sensitive work" in a project's instructions are added to the
 sensitive-work list for that project.
@@ -1710,8 +1710,8 @@ When to use: Code changes, specs, fixes, refactors, docs, or tests.
 | --- | --- | --- | --- | --- | --- | --- |
 | Plan | in the session, no plan | planning model, medium | planning model, high | planning model, high | none | |
 | Design | skipped | planning model, medium | planning model, high | planning model, high | `executability-lens`, `unstated-lens`: standard and above; `adversarial-lens`, `data-lens`: on the sensitive route | |
-| Build | planning model, low | executor model, medium | executor model, medium | planning model, high | none | |
-| Test | planning model, low | executor model, medium | executor model, medium | planning model, high | `behaviour-lens`, `integrity-lens`: every build; `conventions-lens`, `reader-lens`: standard and above; `adversarial-lens`, `data-lens`: on the sensitive route; `adversarial-lens`, `data-lens`: once, when the change matches the list and the sensitive route wasn't taken | back to Build when a claim fails; back to Design when the intent has changed |
+| Build | planning model, low | executor model, medium | executor model, medium | executor model, medium | none | |
+| Test | planning model, low | executor model, medium | executor model, medium | executor model, medium | `behaviour-lens`, `integrity-lens`: every build; `conventions-lens`, `reader-lens`: standard and above; `adversarial-lens`, `data-lens`: on the sensitive route; `adversarial-lens`, `data-lens`: once, when the change matches the list and the sensitive route wasn't taken | back to Build when a claim fails; back to Design when the intent has changed |
 | Deploy | I decide | I decide | I decide | I decide | none | |
 | Maintain | in the session, no plan | planning model, medium | planning model, high | planning model, high | none | back to Plan when a new change starts |
 __CLAUDE_CONFIG_EOF__
@@ -1890,7 +1890,7 @@ check_hash() {
     echo "HASH MISMATCH: $(config_shown "$rel")"; HASH_FAILED=$((HASH_FAILED + 1))
   fi
 }
-check_hash e1d76010346259ff4a6d97143813da85ec1dc1332ae4f3576375652c8f547348 'CLAUDE.md'
+check_hash 180774b76c2c45d15e87c3c3d888c556df3ca633fb75e719172da17bbe8ffbc7 'CLAUDE.md'
 check_hash 1a5333a776dd4971fb29aa2daae02f3f553fa312a84db3fc1e31e739e6ef7023 'agents/adversarial-lens.md'
 check_hash 8812e987a518b650c4974e5970122f75a9cb024e6b3d225b750c85c67c9fba31 'agents/behaviour-lens.md'
 check_hash 136d23d2330d56a398355c6f9f751d19825902033dcbe693d1dcf916194e7e22 'agents/conventions-lens.md'
@@ -1904,7 +1904,7 @@ check_hash 6ab599a72488af0c7efb85a45f680209b62b4c18751c6b5355dd0fdaead8d26f '.pa
 check_hash 04764753e3483deb1d9586523d8b3a03a215674a4497e7aeacb1afcbb330d06e '.pact/review-diagrams.md'
 check_hash 88ebac3706f2194fac49ca5239b45481e706c6d04e07faaad6a4c93406152963 '.pact/review.md'
 check_hash 42356aeeb182ff0ec7a75f418e1c9fd87646772076cc88d129e1533312df2644 '.pact/workflows/social-media-post.md'
-check_hash 7467b72bcb2674bca44ab03bdf89adbe266a99674e443efb26f6f00bc6f0543c '.pact/workflows/software-delivery.md'
+check_hash 75965781a13c54ee4a622aa6345b7a8685cd17c69910f0869e864c76cfaeff52 '.pact/workflows/software-delivery.md'
 check_hash 2d51df09cd32980373f4e0e13e966806cc85f20d5b79872734c42221458bb59d '.pact/workflows/website.md'
 # Node: the wrapper, run by path, so the check doesn't rest on setup's own PATH.
 NODE_SEEN="$(/root/.local/bin/node --version 2>/dev/null || echo none)"
@@ -1935,7 +1935,7 @@ fi
 # The marker names this exact script. It prints only when every file was
 # written, every hash matched and the pinned Node is on the PATH.
 if [ "$CONFIG_WRITTEN" -eq "$EXPECTED_WRITES" ] && [ "$HASH_FAILED" -eq 0 ] && [ -z "${NODE_FAILED:-}" ]; then
-  echo "pact cloud copy 3e7819897c40"
+  echo "pact cloud copy 4758692e8045"
 else
   echo "pact cloud copy INCOMPLETE ($CONFIG_WRITTEN of $EXPECTED_WRITES written, $HASH_FAILED hash mismatches${NODE_FAILED:+, node: $NODE_FAILED})"
 fi

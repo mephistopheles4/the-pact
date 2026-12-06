@@ -12,9 +12,9 @@ const ROWS = [
 ];
 const FLOOR = [
   'By default, sensitive work is auth, crypto and data migrations',
-  '(narrowly read). The sensitive route: thorough, planned and built',
-  'on the planning model at high, with the security pair on the spec',
-  'and the diff.',
+  '(narrowly read). The sensitive route: thorough, planned on the',
+  'planning model at high and built on the executor model at medium,',
+  'with the security pair on the spec and the diff.',
 ];
 const ROUTE = [
   'The agent recommends the route, with its why, in its tier proposal,',
@@ -25,7 +25,7 @@ const ROUTE = [
 const MODELS = [
   ['Plans', 'Planning model'],
   ['Builds', 'Executor from standard'],
-  ['Sensitive route', 'Planning model, high'],
+  ['Sensitive route', 'Executor model, medium'],
 ];
 
 const CONTENT_W = RIGHT - LEFT;
