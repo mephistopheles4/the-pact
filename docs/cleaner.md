@@ -379,8 +379,8 @@ removed:
    `the session records disagree`.
 3. It checks, without following a link, that nothing is at the worktree's
    path; else `something is at its folder again`.
-4. It runs `claude rm <short>`, by absolute path, no shell, 30 s; a non-zero
-   exit is `claude rm refused it`.
+4. It runs `claude rm <short>`, by absolute path, no shell, its output
+   discarded, 30 s; a non-zero exit or a timeout is `claude rm refused it`.
 
 Each removed worktree's report gains `session taken off the list` or `session
 stays in the list: <reason>`. When any session matched, `SESSIONS: taken off

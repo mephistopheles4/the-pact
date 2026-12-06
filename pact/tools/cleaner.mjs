@@ -34,7 +34,7 @@
 // worktreePath, matched at read time; the job joins the tag. After a worktree
 // is counted removed, remove runs `claude agents --json --all` once, and for
 // each job whose entry says done or stopped, whose branch git no longer
-// lists, with nothing at its folder again, `claude rm <short>` (claude by its absolute path, no shell, 30 s). A job
+// lists, with nothing at its folder again, `claude rm <short>` (claude by its absolute path, no shell, its output discarded, 30 s). A job
 // whose worktree is already gone gets its own block and tag. Any doubt leaves
 // the session on the list, named with a fixed reason, and never sets the exit.
 //
@@ -677,7 +677,8 @@ function takeOff(path, session, entry, stopper, branchGone) {
   } catch {
     return AGAIN;
   }
-  const r = stopper.spawn(stopper.claude, ['rm', session.job], { cwd: stopper.cwd, env: stopper.env, encoding: 'utf8', timeout: STOP_MS, windowsHide: true });
+  // Its output is never read, so none is kept: output past a buffer would set r.error and read as a refusal (PACT-184).
+  const r = stopper.spawn(stopper.claude, ['rm', session.job], { cwd: stopper.cwd, env: stopper.env, stdio: 'ignore', timeout: STOP_MS, windowsHide: true });
   return !r.error && r.status === 0 ? null : RM_REFUSED;
 }
 
