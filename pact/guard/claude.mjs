@@ -83,11 +83,12 @@ try {
         shell: input.tool_name === 'PowerShell' ? 'powershell' : 'bash',
       });
       // An identity deny brings its own reason. A table row's answer has none; its
-      // reason is fixed text and the rule id, never the command.
+      // reason is fixed text, the rule id and the row's why (PACT-202), never the command.
       const tableRow = met !== null && !Object.hasOwn(met, 'reason') && typeof met.id === 'string' && ID_RE.test(met.id);
+      const why = tableRow && typeof met.why === 'string' ? ` ${met.why}` : '';
       if (met?.decision === 'deny' && typeof met.reason === 'string' && met.reason.length > 0) deny(met.reason);
-      else if (tableRow && met.decision === 'deny') deny(`The pact's guard blocks this command (rule ${met.id}).`);
-      else if (tableRow && met.decision === 'ask') answer('ask', `The pact's guard asks the owner before this command (rule ${met.id}).`);
+      else if (tableRow && met.decision === 'deny') deny(`The pact's guard blocks this command (rule ${met.id}).${why}`);
+      else if (tableRow && met.decision === 'ask') answer('ask', `The pact's guard asks the owner before this command (rule ${met.id}).${why}`);
       else if (met !== null) failed('internal');
     }
   }

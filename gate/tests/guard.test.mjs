@@ -50,8 +50,25 @@ test('bad case: a table of any other shape is a table failure', () => {
     { ...good, words: undefined },
     { ...good, contains: ['x'] },
     { id: 'a', decision: 'ask', contains: [1] },
+    // PACT-202 C3: a why that is not 1 to 400 characters of text with no control character.
+    { ...good, why: 1 },
+    { ...good, why: '' },
+    { ...good, why: 'x'.repeat(401) },
+    { ...good, why: 'a\nb' },
   ].map(r => JSON.stringify({ rules: [r] }))];
   for (const text of bad) assert.throws(() => guard.parseTable(text), { code: 'table' }, text);
+});
+
+/**
+ * PACT-202 C1: a why is fixed text that names no path value: no `~`, drive letter, `%`, absolute path, or `$` other
+ * than in $HOME and $PATH.
+ */
+const whyOk = why => typeof why === 'string' && why.length >= 1 && why.length <= 400 && !/\p{Cc}/u.test(why) &&
+  !/~|[A-Za-z]:[\\/]|%|(?:^|[\s"'(])\//.test(why) && !/\$(?!HOME\b|PATH\b)/.test(why);
+
+test('PACT-202 C1: every rule of the table says why it blocks and what to do, and names no path value; bad case: a planted path fails', () => {
+  for (const r of core.GUARD_RULES) assert.ok(whyOk(r.why), `${r.id}: ${r.why}`);
+  for (const bad of ['Run C:\\Users\\x\\cleaner.mjs.', 'Run ~/.pact/tools/cleaner.mjs.', 'Run /home/x/cleaner.mjs.', 'Set $GH_TOKEN.', 'Use %USERPROFILE%.']) assert.ok(!whyOk(bad), bad);
 });
 
 // ------------------------------------------------------------ matching
@@ -289,18 +306,23 @@ function denied(r, format, reason, decision = 'deny') {
     assert.deepEqual(JSON.parse(r.stdout), { decision, reason }, JSON.stringify(r));
   }
 }
-const ASK_CODEX = 'This needs the owner: ask them to run it in a terminal.';
 const failure = code => `The pact's guard failed (${code}); run the pact's dry run.`;
-const blocks = id => `The pact's guard blocks this command (rule ${id}).`;
-const asksOwner = id => `The pact's guard asks the owner before this command (rule ${id}).`;
+/** PACT-202: a table row's refusal, its rule's why after the id; a row with no why keeps the text before it. */
+const whyOf = id => core.GUARD_RULES.find(r => r.id === id).why;
+const blocks = id => `The pact's guard blocks this command (rule ${id}). ${whyOf(id)}`;
+const asksOwner = id => `The pact's guard asks the owner before this command (rule ${id}). ${whyOf(id)}`;
+const askCodex = id => `This needs the owner (rule ${id}). ${whyOf(id)} Ask them to run it in a terminal.`;
+const blocksBare = id => `The pact's guard blocks this command (rule ${id}).`;
+/** An identity row's answer from answerCall: its why with it. */
+const rowDeny = id => ({ decision: 'deny', id, why: whyOf(id) });
 
 for (const format of core.GUARD_FORMATS) {
   test(`C12, C13: ${format} answers each rule's command in its own shape, and nothing for another command`, t => {
     const at = installed(t);
     const answered = (got, r) => {
       if (r.decision === 'deny') denied(got, format, blocks(r.id));
-      else if (format === 'codex') denied(got, format, ASK_CODEX);
-      else denied(got, format, `The pact's guard asks the owner before this command (rule ${r.id}).`, 'force_ask');
+      else if (format === 'codex') denied(got, format, askCodex(r.id));
+      else denied(got, format, asksOwner(r.id), 'force_ask');
     };
     // Two rules go through the hook, one of each decision: worktree-remove (deny) and cleaner-override (ask). Every other rule
     // of the table goes to the wrapper by node alone, with no shell to start, so a wrapper that answers one rule differently is still caught.
@@ -310,6 +332,9 @@ for (const format of core.GUARD_FORMATS) {
     // The tokenizer's cases reach the guard whole through the hook: later lines, continuations, quotes.
     for (const command of ['ls\ngit worktree remove w', 'git worktree \\\nremove w', 'git worktree `\nremove w', "cat <<'EOF'\ntext\nEOF\ngit worktree remove w", '"git" \'worktree\' remove "w x"']) denied(runHook(at, format, CALLS[format](command)), format, blocks('worktree-remove'));
     for (const command of ['git status', 'git commit -m "x; git worktree remove w"', "git commit -F - <<'EOF'\ngit worktree remove w\nEOF"]) assert.deepEqual(runHook(at, format, CALLS[format](command)), SILENT, command);
+    // PACT-202 C4: a table whose rows carry no why answers as before.
+    const bare = installed(t, ALL.map(({ why, ...r }) => r));
+    denied(runWrapper(bare, format, CALLS[format](ONE['worktree-remove'])), format, blocksBare('worktree-remove'));
   });
 
   // #PACT-121 #PACT-119 C2, C11
@@ -366,7 +391,7 @@ test('C12: antigravity judges a line typed into a running program as it judges a
   const run = call => runHook(at, 'antigravity', call);
   denied(run(typed('git worktree remove w\n')), 'antigravity', blocks('worktree-remove'));
   denied(run(typed('ls\ngit branch -D old\n')), 'antigravity', blocks('branch-force-d'));
-  denied(run(typed('node cleaner.mjs remove --override x\n')), 'antigravity', `The pact's guard asks the owner before this command (rule cleaner-override).`, 'force_ask');
+  denied(run(typed('node cleaner.mjs remove --override x\n')), 'antigravity', asksOwner('cleaner-override'), 'force_ask');
   assert.deepEqual(run(typed('git status\n')), SILENT);
   denied(run(tool('send_command_input', { CommandId: 'c', Input: 'git worktree remove w\n' })), 'antigravity', blocks('worktree-remove'));
   // The actions agy lists that type nothing get no answer, whatever else they carry.
@@ -1426,7 +1451,7 @@ test('C5: git write guard checks all subcommands, env/global opts, shell-mode is
   const claudeEnv = { HOME: fx.home, GIT_CONFIG_GLOBAL: claudeCfg, GIT_TERMINAL_PROMPT: '0' };
   assert.equal(call('git commit -m x', { provider: 'claude', env: claudeEnv }), null);
   assert.equal(call('git push', { provider: 'claude', env: claudeEnv }), null);
-  assert.deepEqual(call('git worktree remove w', { provider: 'claude', env: claudeEnv }), { decision: 'deny', id: 'worktree-remove' });
+  assert.deepEqual(call('git worktree remove w', { provider: 'claude', env: claudeEnv }), rowDeny('worktree-remove'));
   for (const cmd of [
     'env -u GIT_CONFIG_GLOBAL git push',
     'GIT_CONFIG_GLOBAL=/tmp/other git commit -m x',
@@ -1462,7 +1487,8 @@ test('C6: precedence (cleaner > gh > git) and Antigravity overwrite_ask vs deny 
   assert.equal(askOw?.decision, 'overwrite_ask', JSON.stringify(askOw));
   assert.equal(askOw.id, 'identity-git');
   assert.equal(askOw.overwriteCommand, `$env:GIT_CONFIG_GLOBAL = '${cfgPath.replaceAll("'", "''")}'; $env:GIT_TERMINAL_PROMPT = '0'; git commit -m "cleaner.mjs remove --override"`);
-  assert.match(askOw.reason, /\(rule cleaner-override\)\.$/);
+  // PACT-202: the table's ask carries its why after the rule's id.
+  assert.ok(askOw.reason.endsWith(`(rule cleaner-override). ${whyOf('cleaner-override')}`), askOw.reason);
 
   const posixOw = call('git commit -m x', { platform: 'linux', env: { HOME: fx.home } });
   assert.equal(posixOw?.decision, 'overwrite_ask');
@@ -1707,7 +1733,7 @@ test('C2, C7, C11, PACT-179: claude wrapper enforces gh and git overrides with s
   denied(runHook(spy, 'claude', call('Bash', 'CHECK_ARGS', '/abs/dir')), 'claude', 'shell=bash');
   denied(runHook(spy, 'claude', call('PowerShell', 'CHECK_ARGS', '/abs/dir')), 'claude', 'shell=powershell');
   denied(runHook(spy, 'claude', call('Bash', 'CHECK_OMITTED', undefined)), 'claude', 'cwd=undefined');
-  denied(runHook(spy, 'claude', call('Bash', 'TABLE_ASK', '/abs/dir')), 'claude', asksOwner('cleaner'), 'ask');
+  denied(runHook(spy, 'claude', call('Bash', 'TABLE_ASK', '/abs/dir')), 'claude', `The pact's guard asks the owner before this command (rule cleaner).`, 'ask');
   denied(runHook(spy, 'claude', call('Bash', 'BAD_ID', '/abs/dir')), 'claude', failure('internal'));
   denied(runHook(spy, 'claude', call('Bash', 'UNEXPECTED_OW', '/abs/dir')), 'claude', failure('internal'));
   const pinErr = runHook(spy, 'claude', call('Bash', 'PIN_ERR', '/abs/dir'));
@@ -1794,6 +1820,10 @@ test('PACT-179 C2-C4: the claude wrapper denies signet\'s and the cleaner\'s row
   }
   denied(run('Bash', { command: ONE['cleaner-override'] }), 'claude', asksOwner('cleaner-override'), 'ask');
   assert.deepEqual(run('Bash', { command: 'git status' }), SILENT);
+  // PACT-202 C2: an identity row, the family Claude Code's hook alone judges, says its why too.
+  const rows = installed(t, core.guardRules(['agent-identity'], { identityRows: true }));
+  if (WIN) writeFileSync(join(rows.dir, 'claude.cmd'), core.guardLauncherText('claude'));
+  denied(runHook(rows, 'claude', { tool_name: 'Bash', tool_input: { command: 'gh auth token' }, cwd: rows.cwd }), 'claude', blocks('identity-gh-auth-token'));
   assert.deepEqual(run('Agent', { subagent_type: 'scout', description: 'd', prompt: 'run pass-cli item list' }), SILENT);
 });
 
@@ -2283,14 +2313,14 @@ const GIT_CONFIG_ALLOWED = ['git config --get credential.helper', 'git config --
 // PACT-186 C11: the gh auth rows read the segment's text lower-cased, gh.exe as gh, with the subcommand bounded as a word.
 test('PACT-186 C11: the gh auth rows refuse each spelling of gh auth <sub> and gh auth status -t, and allow gh auth status, a title naming auth login, and each S4 Done command', t => {
   const at = rowsHome(t);
-  for (const [command, id] of GH_AUTH_REFUSED) assert.deepEqual(rowAnswer(at, command), { decision: 'deny', id }, command);
+  for (const [command, id] of GH_AUTH_REFUSED) assert.deepEqual(rowAnswer(at, command), rowDeny(id), command);
   for (const command of ['gh auth status', 'gh auth status --hostname github.com', 'gh auth status -h github.com', 'gh auth status -hgithub.com', 'gh auth status -a','gh issue create --title "fix auth login"', 'gh auth tokens', ...DONE]) assert.equal(rowAnswer(at, command), null, command);
 });
 
 // PACT-186 C12: the env rows, one case per shape family, in mixed case.
 test('PACT-186 C12: the env rows refuse each override shape, in any letter case, and let through only the value each row\'s unless names', t => {
   const at = rowsHome(t);
-  for (const [command, id] of ENV_REFUSED) assert.deepEqual(rowAnswer(at, command), { decision: 'deny', id }, command);
+  for (const [command, id] of ENV_REFUSED) assert.deepEqual(rowAnswer(at, command), rowDeny(id), command);
   for (const command of ENV_ALLOWED) assert.equal(rowAnswer(at, command), null, command);
   // The recorded path itself is the pinned gitconfig too, and a value running past it is not.
   const recorded = join(at.home, '.pact', 'gh-app-claude.gitconfig').replaceAll('\\', '/');
@@ -2298,7 +2328,7 @@ test('PACT-186 C12: the env rows refuse each override shape, in any letter case,
   assert.equal(rowAnswer(at, `GIT_CONFIG_GLOBAL='${recorded}.x' git push`)?.id, 'identity-env-gitconfig');
 
   // PACT-187 C4, C5: env's options, read as the rows read them, then as the rows alone answer them in each shell.
-  for (const [command, id] of ENV_OPTION_REFUSED) assert.deepEqual(rowAnswer(at, command), { decision: 'deny', id }, command);
+  for (const [command, id] of ENV_OPTION_REFUSED) assert.deepEqual(rowAnswer(at, command), rowDeny(id), command);
   for (const command of ENV_OPTION_ALLOWED) assert.equal(rowAnswer(at, command), null, command);
   const only = rowsOnlyHome(t);
   for (const [command, id] of ENV_OPTION_REFUSED) refusedRowsOnly(only, command, undefined, { id });
@@ -2361,7 +2391,7 @@ test('PACT-186 C12: the env rows refuse each override shape, in any letter case,
 // PACT-186 C13: the gitConfig rows, among git's global options and on git config writes.
 test('PACT-186 C13: the gitConfig rows refuse git -c and git config writes on their keys and allow the reads; git -c user.name is the parser\'s', t => {
   const at = rowsHome(t);
-  for (const [command, id] of GIT_CONFIG_REFUSED) assert.deepEqual(rowAnswer(at, command), { decision: 'deny', id }, command);
+  for (const [command, id] of GIT_CONFIG_REFUSED) assert.deepEqual(rowAnswer(at, command), rowDeny(id), command);
   for (const command of GIT_CONFIG_ALLOWED) assert.equal(rowAnswer(at, command), null, command);
   assert.equal(rowAnswer(at, 'git -c user.name=x commit'), null, 'no row');
   const pin = makePinFixture(t);
@@ -2452,11 +2482,11 @@ test('PACT-186 C19: with ghEnv and provider claude, a candidate gh call is denie
     [`env -S'-u GH_CONFIG_DIR' "/c/Program Files/GitHub CLI/gh" pr create`, 'identity-env-clear'],
     ['env -vC . -u GH_CONFIG_DIR gh api user', 'identity-env-gh-config'],
     ['bash -c "env -S \'-u GH_CONFIG_DIR\' gh pr view 1"', 'identity-env-clear'],
-  ]) assert.deepEqual(rowAnswer(at, command, { env: good }), { decision: 'deny', id }, command);
+  ]) assert.deepEqual(rowAnswer(at, command, { env: good }), rowDeny(id), command);
   // An option no row meets, an unset the token row lets through, still meets the structural deny.
   structural('env -v -u GH_TOKEN gh api user', ENV_OPTION);
   // env -i is the env-clear row's before the structural deny is reached.
-  assert.deepEqual(rowAnswer(at, 'env -i gh pr view 1', { env: good }), { decision: 'deny', id: 'identity-env-clear' });
+  assert.deepEqual(rowAnswer(at, 'env -i gh pr view 1', { env: good }), rowDeny('identity-env-clear'));
   const NAMED = /names the pact's gh config folder/;
   structural('mv ~/.pact/gh-config/hosts.yml ~/h.bak; "/c/Program Files/GitHub CLI/gh.exe" api /user; mv ~/h.bak ~/.pact/gh-config/hosts.yml', NAMED);
   // The folder by its variable in each shell's spelling, and by a glob that still names hosts.yml (d238).
