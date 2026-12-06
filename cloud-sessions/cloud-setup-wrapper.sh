@@ -1621,6 +1621,10 @@ when no other row answers the sentence.
     header, until it says `merged`, `enqueued` or `failed`, and report which. On
     `failed`, or with no `<uuid>`, read the stack again before any retry. If a
     lower branch moved, the ones above need a rebase and their new heads a check.
+  - **Ready as one.** Keep every pull request in a stack a draft until all
+    of them are through Test; then mark them ready together, and move their
+    tracker items together: to the review state then, to the done state when
+    the stack merges, as the tracker doc says.
   - **Merge the whole stack at once when all of it is reviewed.** After a merge
     of only the lower ones, GitHub rebases those above: their heads are new and
     their checks run again. The old review holds only if the pull request's diff
@@ -1904,7 +1908,7 @@ check_hash 28e4d40cbc9a6e1a3dbcf8a83a46736555cac0f9ddd8fc92cae0f1988e9e29fd 'age
 check_hash b7ead454474fb82569722dd63c6c6cd7315904436b7ba16a7922328a40f3f280 'agents/unstated-lens.md'
 check_hash 6ab599a72488af0c7efb85a45f680209b62b4c18751c6b5355dd0fdaead8d26f '.pact/hooks/compact-handoff.mjs'
 check_hash 04764753e3483deb1d9586523d8b3a03a215674a4497e7aeacb1afcbb330d06e '.pact/review-diagrams.md'
-check_hash 88ebac3706f2194fac49ca5239b45481e706c6d04e07faaad6a4c93406152963 '.pact/review.md'
+check_hash 756e3ebea7c726b1bed24cdfbffa48175472af6d5db59058d7c728c1e09b9de9 '.pact/review.md'
 check_hash 42356aeeb182ff0ec7a75f418e1c9fd87646772076cc88d129e1533312df2644 '.pact/workflows/social-media-post.md'
 check_hash 75965781a13c54ee4a622aa6345b7a8685cd17c69910f0869e864c76cfaeff52 '.pact/workflows/software-delivery.md'
 check_hash 2d51df09cd32980373f4e0e13e966806cc85f20d5b79872734c42221458bb59d '.pact/workflows/website.md'
@@ -1937,7 +1941,7 @@ fi
 # The marker names this exact script. It prints only when every file was
 # written, every hash matched and the pinned Node is on the PATH.
 if [ "$CONFIG_WRITTEN" -eq "$EXPECTED_WRITES" ] && [ "$HASH_FAILED" -eq 0 ] && [ -z "${NODE_FAILED:-}" ]; then
-  echo "pact cloud copy 4758692e8045"
+  echo "pact cloud copy 17637cb10e74"
 else
   echo "pact cloud copy INCOMPLETE ($CONFIG_WRITTEN of $EXPECTED_WRITES written, $HASH_FAILED hash mismatches${NODE_FAILED:+, node: $NODE_FAILED})"
 fi
