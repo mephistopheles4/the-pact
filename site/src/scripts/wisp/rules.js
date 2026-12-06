@@ -25,13 +25,13 @@ export function follow(state, { head, pointer, girth, amp, now, scrolled }) {
 }
 
 /**
- * The website's passes, in seconds: the first after the fade, the wait between two, and how long one lasts; and how
- * many it makes before it stays still, so that the motion ends on its own (WCAG 2.2.2) until the next scroll.
+ * The website's passes, in seconds: the first after the fade, the wait between two, and how long one lasts. They go on
+ * for as long as the page is open, as the owner asked: something alive is still there when the reader comes back.
  */
-export const PASSES = { first: [3, 6], between: [8, 28], lasts: [10, 13], most: 3 };
+export const PASSES = { first: [3, 6], between: [8, 28], lasts: [10, 13] };
 
-/** Whether one more pass is due: not past the last one, and not while the install steps are on screen. */
-export const isPassDue = (made, isInstallSeen) => made < PASSES.most && !isInstallSeen;
+/** Whether a pass is due now: not while the install steps are on screen. */
+export const isPassDue = isInstallSeen => !isInstallSeen;
 
 /**
  * Whether a scroll, once it has gone, brings it back: with a mouse at once, and on touch only once the reader has

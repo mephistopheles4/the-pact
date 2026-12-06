@@ -264,8 +264,8 @@ function start() {
   let pulseIter = null;
   let heartAt = 0;
   let visit = null;
-  /** Passes made since it last faded, the last scroll, and the wait for a touch reader to stop scrolling. */
-  let passes = 0, scrollMs = 0, backTimer = 0;
+  /** The last scroll, and the wait for a touch reader to stop scrolling. */
+  let scrollMs = 0, backTimer = 0;
   const inst = document.querySelector('.inst');
   const isInstallSeen = () => { const r = inst?.getBoundingClientRect(); return !!r && r.bottom > 0 && r.top < innerHeight; };
   let visitTimer = 0;
@@ -407,7 +407,7 @@ function start() {
     if (scrolledAgain && (was === 'fade' || was === 'idle')) comeBack(to);
     follower = track(follower, { head: body.head, pointer: to, girth: body.girth, amp: body.amp, now: clock, scrolled: scrolledAgain });
     scrolledAgain = false;
-    if (follower.phase === 'idle' && was !== 'idle') { passes = 0; later(within(PASSES.first, random())); }
+    if (follower.phase === 'idle' && was !== 'idle') later(within(PASSES.first, random()));
     const free = { focus: null, home: null, swell: 0, pinch: null, lift: 0, squash: 1, pal: 'free' };
     if (follower.phase === 'crawl') Object.assign(want, free, { aim: follower.aim, crawl: true, gather: 0, girth: 26 * FOLLOW, heat: 0.25, amp: 1 });
     else if (follower.phase === 'hover') Object.assign(want, free, { aim: follower.aim, crawl: false, stiff: 2.4, gather: 0.85, girth: 24 * FOLLOW, heat: 0.3, amp: 1 });
@@ -439,9 +439,8 @@ function start() {
   function pass() {
     if (phase !== 'after' || follower.phase !== 'idle' || calm.matches) return;
     if (document.hidden) return later(4);
-    // After the last pass it stays still until the next scroll; over the install steps it waits.
-    if (!isPassDue(passes, isInstallSeen())) return passes < PASSES.most ? later(4) : undefined;
-    passes++;
+    // Over the install steps it waits; otherwise it passes by for as long as the page is open.
+    if (!isPassDue(isInstallSeen())) return later(4);
     const scale = min(1, 0.5 + innerWidth / 2600);
     body.seed = between(0, 20);
     visit = {

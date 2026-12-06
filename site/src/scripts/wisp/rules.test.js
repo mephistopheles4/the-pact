@@ -53,12 +53,13 @@ test('a new scroll while it fades or after it has gone sends it crawling to the 
   assert.equal(isBackDue(false, 1), true);
 });
 
-test('it passes by first 3 to 6 s after the fade, then every 8 to 28 s, for 10 to 13 s each time, three times at most and never over the install steps (claim 9)', () => {
+test('it passes by first 3 to 6 s after the fade, then every 8 to 28 s, for 10 to 13 s each time, for as long as the page is open, and never over the install steps (claim 9)', () => {
   assert.deepEqual([within(PASSES.first, 0), within(PASSES.first, 1)], [3, 6]);
   assert.deepEqual([within(PASSES.between, 0), within(PASSES.between, 1)], [8, 28]);
   assert.deepEqual([within(PASSES.lasts, 0), within(PASSES.lasts, 1)], [10, 13]);
-  assert.deepEqual([0, 1, 2, 3].map(made => isPassDue(made, false)), [true, true, true, false]);
-  assert.equal(isPassDue(0, true), false);
+  assert.equal('most' in PASSES, false, 'no limit on how many');
+  assert.equal(isPassDue(false), true);
+  assert.equal(isPassDue(true), false);
 });
 
 test('its glow in the conversation leaves the softest words 4.5 to 1, and is as strong as that allows (claim 10)', () => {
