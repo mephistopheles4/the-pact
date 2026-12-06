@@ -113,6 +113,10 @@ worktree was kept before its status):
    for reparse points), it holds no link and no `.git` entry, and no
    `commondir`, `objects/info/alternates` or `info/grafts` file, any of which
    would point git's reads, or git's forced delete, somewhere else (#442).
+   Its `config` and `config.worktree`, read as files by `git config --file
+   <f> --no-includes --list`, hold no include, no value naming a network
+   path [git folder], and no `core.worktree` but the submodule's own folder
+   [elsewhere].
 5. **No submodule or worktree of its own** [nested], [worktrees]. No git
    folder holds a `modules` or a `worktrees` folder.
 
@@ -138,7 +142,9 @@ submodule's folder, each with `-c protocol.allow=never`:
    --not --remotes` prints nothing: every commit a branch, tag, stash, replace
    ref, HEAD or HEAD's reflog holds is on a remote-tracking ref.
 10. **No hidden edits** [hidden]. `git ls-files -v` marks no entry
-    assume-unchanged or skip-worktree: git can't say what those hold.
+    assume-unchanged or skip-worktree: git can't say what those hold. Each
+    gitlink in its own index that is not populated has an empty or missing
+    folder [unseen].
 11. **Clean by its own status** [sub changed]. `git status --porcelain=v1 -z
     --ignored --untracked-files=normal --no-renames --ignore-submodules=none`
     lists no changed and no untracked entry. Its ignored entries, folders
@@ -220,7 +226,7 @@ ignored, say) is such a mistake, and is not guarded.
 | Changed or untracked files in the worktree or a submodule keep it | No attacker: a session's unfinished work, which `--force` deletes. |
 | `--ignore-submodules=none` on the worktree's status and the submodule's | A clone's `.gitmodules` setting `ignore = all`, which would hide a dirty submodule from the status and let `--force` delete its files. Outside input. |
 | A submodule's `.git` listed by the walk, its pointer under `<main>/.git` with no link (kept from #442, #454) | A clone's committed link or pointer that would point `git -C` at another repository, whose clean reads would vouch for a submodule they never read. Outside input. |
-| Each git folder in `<admin>/modules`, walked before any git call reads it: no link, no `.git` entry, no `commondir`, alternates or grafts file | A session steered by outside text planting a junction or a redirect file there: git's reads would send the owner's sign-in to a share (#442), or git's forced delete would follow a junction out of the worktree. In scope. |
+| Each git folder in `<admin>/modules`, walked before any git call reads it: no link, no `.git` entry, no `commondir`, alternates or grafts file; its config read as a file: no include, no network path, no `core.worktree` elsewhere | A session steered by outside text planting a junction or a redirect file there: git's reads would send the owner's sign-in to a share (#442), or git's forced delete would follow a junction out of the worktree. In scope. |
 | `rev-parse --show-toplevel` is the submodule's own folder | A `core.worktree` in its git folder, a session's mistake or a steered session's, pointing the clean reads at another folder while `--force` deletes this one. |
 | `-c protocol.allow=never` on every read of a submodule | A partial clone whose missing object would make a read fetch from the host a clone's `.gitmodules` names. Outside input. |
 | A remote, and every commit on it, reflog included | No attacker: a session's commits in the submodule, on a branch, a stash or a detached HEAD, which the removal deletes with the admin folder. |
@@ -271,7 +277,12 @@ submodule's commits in place.
 - **B18** A replace ref grafting a pushed commit onto a local one, the
   reflog expired [commits].
 - **B19** A submodule whose `.git` names the main checkout's git folder for
-  it, outside the admin folder [git folder].
+  it, outside the admin folder [outside].
+- **B20** An `include.path` in the submodule's config, and a config value
+  naming a network path [git folder]; `core.worktree` naming a missing
+  folder [elsewhere], which git's own reads can't name.
+- **B21** A gitlink in the submodule's own index, not populated, whose folder
+  holds a file [unseen].
 
 ## S7 Acceptance claims
 
@@ -283,7 +294,7 @@ submodule's commits in place.
 - **C2** Ignored files in the submodule are listed and covered by the tag:
   one added after `show` makes `remove` report the worktree changed and
   remove nothing; so does a commit made in the submodule after `show`.
-- **C3** B1 to B19 each hold as S6 says.
+- **C3** B1 to B21 each hold as S6 says.
 - **C4** A worktree locked by a stopped session, its submodule settled: the
   lock is lifted and the worktree removed, as for any worktree.
 - **C5** With `--recoverable` a settled worktree is still kept, as today.

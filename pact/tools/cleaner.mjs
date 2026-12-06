@@ -1016,6 +1016,14 @@ function subsBefore(git, { path, admin, main, subs, lock, name, platform }) {
       const w = walkTree(d, readdirSync, undefined, /** @type {NodeJS.Platform} */ (platform));
       if (w.links.length || w.gits.length) return { why: nsGitDir(p) };
       if (['commondir', join('objects', 'info', 'alternates'), join('info', 'grafts')].some(f => present(join(d, f)))) return { why: nsGitDir(p) };
+      // Its config, read as a file with no includes before git loads it: an include, a network path or a work tree
+      // elsewhere would point git's first read in the submodule somewhere else.
+      for (const f of ['config', 'config.worktree']) {
+        const file = join(d, f);
+        if (!present(file)) continue;
+        const why = configWhy(read(git, path, ['config', '--file', file, '--no-includes', '--list', '-z']), d, join(path, ...p.split('/')), p, platform);
+        if (why) return { why };
+      }
       if (present(join(d, 'modules'))) return { why: nsNested(p) };
       if (present(join(d, 'worktrees'))) return { why: nsWorktrees(p) };
     }
@@ -1023,6 +1031,28 @@ function subsBefore(git, { path, admin, main, subs, lock, name, platform }) {
   } catch {
     return { why: NS_READ };
   }
+}
+
+/**
+ * Why a submodule git folder's config, as `git config --list -z` printed it with no includes, keeps the worktree
+ * (spec 0028 S2.4): an include, a value naming a network path, or a `core.worktree` that is not the submodule's
+ * folder `at`, resolved from the git folder `d` as git resolves it. Else null.
+ * @param {string} out
+ * @param {string} d
+ * @param {string} at
+ * @param {string} p
+ * @param {string} platform
+ */
+function configWhy(out, d, at, p, platform) {
+  for (const e of out.split('\0')) {
+    if (!e) continue;
+    const nl = e.indexOf('\n');
+    const key = (nl < 0 ? e : e.slice(0, nl)).toLowerCase();
+    const value = nl < 0 ? '' : e.slice(nl + 1);
+    if (key.startsWith('include.') || key.startsWith('includeif.') || remote(value, platform)) return nsGitDir(p);
+    if (key === 'core.worktree' && fold(realOf(resolve(d, value)), platform) !== fold(realOf(at), platform)) return nsElsewhere(p);
+  }
+  return null;
 }
 
 /**
@@ -1052,6 +1082,9 @@ function settle(git, { path, subs, lists, platform }) {
       if (take(at, ['rev-list', '--all', '--reflog', '--not', '--remotes']).trim()) return { why: nsCommits(p) };
       // ls-files -v marks an assume-unchanged entry with a lower-case letter and a skip-worktree one with S.
       if (take(at, ['ls-files', '-v', '-z']).split('\0').some(e => /^(?:[a-z]|S) /.test(e))) return { why: nsHidden(p) };
+      // A gitlink of its own that is not populated: no read sees what its folder holds, and --force deletes it.
+      const inner = take(at, ['ls-files', '--stage', '-z']).split('\0').filter(e => e.startsWith('160000 ')).map(e => e.slice(e.indexOf('\t') + 1)).find(q => holdsAny(join(at, ...q.split('/'))));
+      if (inner !== undefined) return { why: nsUnseen(`${p}/${inner}`) };
       // Untracked and ignored folders collapsed, so a large ignored tree is one name.
       const own = parseStatus(take(at, ['status', '--porcelain=v1', '-z', '--ignored', '--untracked-files=normal', '--no-renames', '--ignore-submodules=none']));
       // A backstop: the worktree's status already sees this when git passes the cleaner's -c pins to its child

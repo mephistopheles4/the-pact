@@ -3056,9 +3056,10 @@ test('PACT-184: a claude rm that writes more than a pipe buffer holds still coun
 
 const SETTLED = '  submodules, clean, every commit on a remote; remove passes --force once for them:';
 /** A repository whose main commit holds a submodule `sub`, cloned from a second repository, so its remote-tracking refs hold its commits. */
-function subRepo(t, { gitmodules } = {}) {
+function subRepo(t, { gitmodules, prep } = {}) {
   const f = makeRepo(t);
   const src = makeRepo(t);
+  prep?.(src);
   f.git(f.root, '-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', src.root, 'sub');
   if (gitmodules) f.git(f.root, 'config', '-f', '.gitmodules', ...gitmodules);
   f.git(f.root, 'add', '.gitmodules');
@@ -3223,6 +3224,8 @@ test('PACT-175 C3: a submodule git folder the cleaner can\'t read through, or wh
   const b14 = sub('b14');
   f.git(b14, 'config', 'core.worktree', sub('b14src').replace(/\\/g, '/'));
   writeFileSync(join(b14, 'unseen.txt'), 'x');
+  // B14: core.worktree naming a missing folder: only the config read, before git follows it, can say where it points.
+  f.git(sub('b14gone'), 'config', 'core.worktree', join(away, 'gone').replace(/\\/g, '/'));
   const b15 = sub('b15');
   f.git(b15, 'update-index', '--skip-worktree', 'a.txt');
   writeFileSync(join(b15, 'a.txt'), 'hidden edit\n');
@@ -3243,6 +3246,10 @@ test('PACT-175 C3: a submodule git folder the cleaner can\'t read through, or wh
   f.git(b18, 'replace', '--graft', remoteTip, local);
   // The graft hides the local commit from a plain read; the cleaner must still find it.
   assert.equal(f.git(b18, 'rev-list', local, '--not', '--remotes'), '');
+  // B20: an include in the submodule's config (a missing local file here; a share in the attack).
+  f.git(sub('b20'), 'config', 'include.path', join(away, 'missing.cfg').replace(/\\/g, '/'));
+  // B20: a config value naming a network path, which git never reads for a status.
+  f.git(sub('b20net'), 'config', 'remote.extra.url', '//pact.invalid/share/r');
   // B19: a submodule whose git folder is the main checkout's, outside this worktree's admin folder.
   f.git(f.root, '-c', 'protocol.file.allow=always', 'submodule', 'update', '-q', '--init');
   const b19 = sub('b19');
@@ -3253,17 +3260,31 @@ test('PACT-175 C3: a submodule git folder the cleaner can\'t read through, or wh
   const lines = {
     b13: 'the git folder of submodule "sub" holds a link, or a file that points git elsewhere',
     b14: 'git reads another folder for submodule "sub"',
+    b14gone: 'git reads another folder for submodule "sub"',
     b15: 'submodule "sub" holds edits git is told not to check',
     b16: 'submodule "sub" has worktrees of its own',
     b17: 'submodule folder "vend" holds files git does not see',
     b18: 'submodule "sub" holds commits found nowhere else',
     b19: 'the git folder of submodule "sub" is outside the worktree\'s admin folder',
+    b20: 'the git folder of submodule "sub" holds a link, or a file that points git elsewhere',
+    b20net: 'the git folder of submodule "sub" holds a link, or a file that points git elsewhere',
     ...(linked ? { b12: 'the git folder of submodule "sub" holds a link, or a file that points git elsewhere' } : {}),
   };
   for (const [name, why] of Object.entries(lines)) {
     assert.match(block(shown.out, name), notSettled(why), `${name}: ${shown.out}`);
     assert.doesNotMatch(block(shown.out, name), /^ {2}tag /m, name);
   }
+  // B21: the submodule's own gitlink, not populated, whose folder holds a file.
+  const deep = subRepo(t, { prep: src => {
+    src.git(src.root, 'update-index', '--add', '--cacheinfo', `160000,${src.git(src.root, 'rev-parse', 'HEAD')},nested`);
+    src.git(src.root, 'commit', '-q', '-m', 'nested');
+  } });
+  const b21 = join(deep.withSub('b21'), 'sub');
+  mkdirSync(join(b21, 'nested'), { recursive: true });
+  writeFileSync(join(b21, 'nested', 'f.txt'), 'x');
+  const deepShown = deep.f.run(['show']);
+  assert.match(block(deepShown.out, 'b21'), notSettled('submodule folder "sub/nested" holds files git does not see'), deepShown.out);
+  assert.equal(tagsOf(deepShown.out).length, 0, deepShown.out);
 });
 
 // PACT-175 C3: B11

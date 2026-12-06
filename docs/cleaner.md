@@ -122,13 +122,17 @@ with an override tag, a third line, a checkpoint, says who may pass it.
     `modules` holds nothing else;
   - each git folder, walked before any git call reads it, holds no link,
     `.git` entry, `commondir`, alternates or grafts file, and no `modules` or
-    `worktrees` folder;
+    `worktrees` folder; its config, read as a file, has no include, no value
+    naming a network path, and no `core.worktree` but the submodule's folder;
   - no changed or untracked file in the worktree, by a status that no
     `.gitmodules` setting can make skip a submodule;
   - in each submodule: git reads that folder (no `core.worktree` elsewhere),
     it has a remote-tracking ref, every commit in it (branches, tags,
-    stashes, HEAD's reflog) is on one, no edits are hidden from git, and its
-    own status lists no changed or untracked file.
+    stashes, HEAD's reflog) is on one, no edits are hidden from git, no
+    gitlink of its own that isn't populated holds files, and its own status
+    lists no changed or untracked file. A submodule's remote-tracking refs
+    come from the host its `.gitmodules` names, which may not be the
+    owner's.
 
   Every read in a submodule runs with `-c protocol.allow=never`, so none can
   fetch. Just before git runs, `remove` reads the folder once more and leaves
