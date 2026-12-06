@@ -13,10 +13,6 @@
   "builder/parts.mjs": {
     "TS2339": 1
   },
-  "cloud-sessions/gen.mjs": {
-    "TS2339": 2,
-    "TS2554": 1
-  },
   "docs/img/src/fig-02-tiers.mjs": {
     "TS2741": 1
   },

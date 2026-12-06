@@ -217,17 +217,15 @@ test('#482 C8: a session_id outside [A-Za-z0-9-], a missing transcript and bad J
   }
 }
 
-// The parity test for the default and the hook names (#482): the installer's, the generator's and the renderer's copies agree.
-test('#482: the default window is one number in the renderer, the install and the cloud generator, and the hook names agree', async () => {
+// The parity test for the default and the hook names (#482): the installer's and the renderer's copies agree.
+test('#482: the default window is one number in the renderer and the install, and the hook names agree', async () => {
   const core = await import('../install-core.mjs');
-  const gen = await import('../../cloud-sessions/gen.mjs');
   const src = readFileSync(join(REPO, 'gate', 'render-core.mjs'), 'utf8');
   const m = /\['auto-compact-window', Object\.freeze\(\{[^}]*min: (\d+), max: (\d+), step: (\d+), off: (\d+), def: (\d+),/.exec(src);
   assert.ok(m, 'the renderer declares the setting in the expected form');
   const [min, max, step, off, def] = m.slice(1).map(Number);
   assert.deepEqual([min, max, step, off, def], [100000, 1000000, 10000, 0, 400000]);
   assert.equal(core.AUTO_COMPACT_DEFAULT, def);
-  assert.equal(gen.CLOUD_COMPACT_WINDOW, def);
   assert.equal(core.compactWindowOk(min) && core.compactWindowOk(max) && core.compactWindowOk(off), true);
   assert.equal(core.compactWindowOk(min - step) || core.compactWindowOk(max + step) || core.compactWindowOk(min + 1), false);
   assert.deepEqual([...core.PACT_HOOKS], ['compact-handoff']);
