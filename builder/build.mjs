@@ -9,6 +9,8 @@
 //   node builder/build.mjs --builder <file> --texts        check it, then print each part it changes as the page saves it
 //   node builder/build.mjs --overview <page>               write the setup the install would write now, across harnesses, to a new page (spec 0008 D6)
 //
+// The page's own script is builder/scriptorium.mjs (PACT-153), which the type
+// check reads; the build puts it into the page from its 'use strict' line on.
 // The page runs from disk with no network, so everything it shows is carried
 // inside it, as one JSON object in its script between the pact-data marks.
 // That object has two sources, and they never mix:

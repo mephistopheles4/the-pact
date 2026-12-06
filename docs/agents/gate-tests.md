@@ -210,6 +210,8 @@ runs it before every `run_command`, `manage_task` `send_input`, and
 
 `typecheck/check.mjs` runs TypeScript over the repo's scripts as they are, from the root `tsconfig.json`, and compares its complaints with `typecheck/baseline.json`, which holds how many each file has of each error code. It writes nothing but the baseline, and no script is built.
 
+- **Two runs.** The root `tsconfig.json` has Node's types. Scriptorium's page script, `builder/scriptorium.mjs`, needs the browser's too, so `typecheck/tsconfig.page.json` checks it alone with both, and the check counts only that file's complaints from the second run. The Node scripts never see `document` or `window`.
+
 - **Run it** from the repo root, on the host, since athanor is offline:
 
   ```sh
@@ -220,7 +222,8 @@ runs it before every `run_command`, `manage_task` `send_input`, and
   The first line is needed once in a worktree. It passes when it exits 0 and its last line is `typecheck: pass`.
 - **More complaints than the baseline:** fix the new one, with a JSDoc type where TypeScript can't tell. It prints every complaint of that kind in the file, old ones too. Raising a count by hand, `@ts-ignore` and `@ts-nocheck` loosen the check: name each in the pull request, with why.
 - **Fewer:** run `node typecheck/check.mjs --lower` and commit the baseline. It never raises a count.
-- **What it doesn't see:** `gate/tests/`, `site/`, Scriptorium's page script, an ordinary argument left out of a call, a property read from a value whose type TypeScript can't tell, a property read with square brackets, a decorator, which Node refuses, and one complaint swapped for another of the same code in the same file. A parameter with no type written is not a complaint.
+- **The page script's types** that name another module, as `import('./build.mjs')`, go above its `'use strict'` line: the build starts the page there, and the page's content policy refuses `import(` anywhere in it.
+- **What it doesn't see:** `gate/tests/`, `site/`, an ordinary argument left out of a call, a property read from a value whose type TypeScript can't tell, a property read with square brackets, a decorator, which Node refuses, and one complaint swapped for another of the same code in the same file. A parameter with no type written is not a complaint.
 - **A new TypeScript or Node types version** is a pull request of its own, with every version it changes in the lock file at least 14 days old: change both pins by hand, run `npm install --prefix typecheck --ignore-scripts`, delete the baseline and run `--lower` to write it again, and read what changed in it. `dependabot.yml` has no npm entry. If GitHub opens a security update for `typecheck/` anyway, handle it the same way. `npm audit signatures --prefix typecheck` checks the packages against npm's signatures.
 - **`main` can fail after two merges that each passed,** since a branch need not be up to date to merge. Run the check on `main`, then fix the new complaint or run `--lower`, in a pull request.
 - **npm's registry down** fails CI's `gate` job: run it again later.
