@@ -648,12 +648,13 @@ for (const [label, plant, says] of [
   });
 }
 
-// PACT-102: the Node 26 job can't fall back to the floor or go, and the floor jobs can't move to 26.
+// PACT-102: the Node 26 job can't fall back to the floor, leave gate's pinned commits or go, and the floor jobs can't move to 26. Each plant is anchored to its own job.
 const NODE26_SETUP = "          node-version: '26'\n";
 const NODE26_JOB = /\n {2}gate-node26:\n[\s\S]*$/;
 for (const [label, plant, says] of [
   ['runs the Node 26 job on Node 24', s => s.replace(NODE26_SETUP, "          node-version: '24'\n"), 'gate-node26 runs another Node than 26'],
-  ['moves gate to Node 26', s => s.replace("          node-version: '24'\n", NODE26_SETUP), 'gate runs another Node than 24'],
+  ['moves gate to Node 26', s => s.replace(/(\n {2}gate:\n[\s\S]*?node-version: )'24'/, "$1'26'"), 'gate runs another Node than 24'],
+  ['pins the Node 26 job to another setup-node commit', s => s.replace(/(\n {2}gate-node26:\n[\s\S]*?setup-node@)[0-9a-f]{40}/, `$1${'0'.repeat(40)}`), "gate-node26's step 2 is not pinned to gate's commit"],
   ['drops the Node 26 job', s => s.replace(NODE26_JOB, '\n'), 'holds other jobs than gate, gate-macos, gate-windows and gate-node26'],
 ]) {
   test('bad case: the gate allow-list catches a workflow that ' + label, () => {
@@ -672,6 +673,13 @@ const OTHER = "name: other\non:\n  pull_request:\npermissions:\n  contents: read
 test('a CRLF line ending and a tab are not read as a stray line break', () => {
   const files = new Map([...realFolder(), ['other.yml', OTHER.replace('echo ok', 'echo\tok').replace(/\n/g, '\r\n')]]);
   assert.ok(!folderProblems(files).includes('other.yml holds a line break or control character other than a line feed'), folderProblems(files).join('\n'));
+});
+
+
+// PACT-102 C4: another workflow file can't take the Node 26 job's name.
+test('bad case: the folder check catches a second workflow file with a job named gate-node26', () => {
+  const files = new Map([...realFolder(), ['other.yml', OTHER.replace('  lint:', '  gate-node26:')]]);
+  assert.ok(folderProblems(files).includes('other.yml defines a job or check named gate-node26'), folderProblems(files).join('\n'));
 });
 
 // #244 C2: the CodeQL workflow as it is passes its allow-list.
