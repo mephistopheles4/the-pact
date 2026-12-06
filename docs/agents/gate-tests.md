@@ -113,7 +113,7 @@ runs only, never a host run of `gate/tests/run.mjs`.
   line, so the result line is the last but one.
 - **The image is the Linux run's** in
   [`gate/tests/fixtures/linux/`](../../gate/tests/fixtures/linux/): Node 24
-  pinned by digest, git, jq (for the cloud setup's settings merge),
+  pinned by digest, git, jq,
   `secret-tool`, gnome-keyring and dbus (for the agent app's real keyring
   test, which `PACT_KEYRING_TESTS=required` makes fail rather than skip), no
   PowerShell, and a user that isn't root. athanor
@@ -333,9 +333,7 @@ runs it before every `run_command`, `manage_task` `send_input`, and
 - **What is never a cut candidate.** The two bullets on silent failures and
   on minus-one never reach these:
   - an install case: ADR 0047 and "Cutting an install case" govern those cuts;
-  - a test that guards the settings guard;
-  - any test in `gate/tests/cloud-sessions.test.mjs`, which guards a
-    published script that runs as root.
+  - a test that guards the settings guard.
 
   When it is unclear whether a test falls under this list, it does. A cut
   finding from `integrity-lens` on a test in this list is dismissed, naming

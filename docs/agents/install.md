@@ -1,6 +1,6 @@
 # Installing, and changing what installs
 
-Read this before you install, roll back, change configuration, tools or a project install, or touch the builder page or the cloud copy. `AGENTS.md`'s "Installing" gives the go-ahead and dry-run-first rules; [install](../install.md) is the owner's how-to; this adds what a session needs.
+Read this before you install, roll back, change configuration, tools or a project install, or touch the builder page. `AGENTS.md`'s "Installing" gives the go-ahead and dry-run-first rules; [install](../install.md) is the owner's how-to; this adds what a session needs.
 
 <!-- toc -->
 
@@ -93,8 +93,7 @@ how every session in every repo behaves. So:
   `permissions.ask`, recorded the same way; `cleanerAskPlan` is `denyPlan`
   over the ask list, and `mergeSettings` applies it after the retired-ask filter. With `settings.json` not strict JSON and the
   cleaner on, a `WARN:` line names both rules. Each plan filters its record
-  by its own list. Neither list is in the overlay or the allow-list, and
-  the cloud copy adds neither. The ask rules' misses are listed in ADR 0151. The
+  by its own list. Neither list is in the overlay or the allow-list. The ask rules' misses are listed in ADR 0151. The
   deny rules are a speed bump: a flag before the
   subcommand and a wrapped call get past them.
 - **Each switch's deny rules.** `switchDenyPlan` runs one deny plan per switch
@@ -216,21 +215,6 @@ how every session in every repo behaves. So:
   installed, not the configuration files: a file changed after the dry run
   still installs if it renders the same bytes, which can never be looser
   than the configuration the dry run showed.
-- **The cloud copy is generated.** `cloud-sessions/` holds the setup script
-  for Claude Code cloud sessions. `cloud-sessions/gen.mjs` builds it, and
-  `CLAUDE.cloud.md`, from the payload, through the same render and seam A a
-  home install uses. After any change to `pact/`, `familiars/`
-  or the templates, regenerate it with `NODE_OPTIONS`
-  cleared: `$env:NODE_OPTIONS = $null; node cloud-sessions/gen.mjs` in
-  PowerShell, or `env -u NODE_OPTIONS node cloud-sessions/gen.mjs` in a POSIX
-  shell. `gate/tests/cloud-sessions.test.mjs`, in the `fast` tier, fails until
-  you do. When the wrapper changes, the owner pastes the merged
-  `cloud-sessions/cloud-setup-wrapper.sh` into the cloud environment's setup
-  field again and checks the first session's setup log for the generator's
-  `pact cloud copy <marker>` line; the generator prints that reminder.
-  Read every change to `cloud-sessions/` and to that test closely: the
-  script is published, runs as root, and carries the pact's rules and a
-  settings overlay.
 
 ## Rolling back
 

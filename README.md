@@ -109,7 +109,6 @@ Their reports go into the work's record word for word. The agent sorts the findi
 | `gate/` | The install gate: the pact checks itself before it installs |
 | `harnesses/` | What the install knows about each harness: Claude Code, Codex and Antigravity |
 | `builder/` | `scriptorium.html`, a page for building a configuration without writing JSON, and its presets; it installs with `/pact:scriptorium` (`pact-scriptorium`) |
-| `cloud-sessions/` | Setup for Claude Code cloud sessions |
 
 The full table, with every agent and where each file installs, is in [docs/reference.md](docs/reference.md).
 
