@@ -2319,6 +2319,10 @@ test('PACT-186 C19: with ghEnv and provider claude, a candidate gh call is denie
   structural("Copy-Item \"$env:APPDATA\\GitHub CLI\\config.yml\" \"$env:GH_CONFIG_DIR\\c.yml\"; & 'C:\\Program Files\\GitHub CLI\\gh.exe' api /user", NAMED);
   structural('cmd /c "copy %APPDATA%\\GitHub CLI\\hosts.yml %GH_CONFIG_DIR% && gh api /user"', NAMED);
   structural('mv ~/.pact/gh-c*/hosts.yml ~/h.bak; gh api user', NAMED);
+  // The folder by its 8.3 name, split by quotes, and after a Windows path's backslash (PACT-188).
+  structural('robocopy C:\\x C:\\Users\\u\\.pact\\GH-CON~1 /MIR; gh api user', NAMED);
+  structural("mv ~/.pact/gh-co''nfig ~/x; gh api user", NAMED);
+  structural('robocopy C:\\x C:\\Users\\u\\.pact\\gh-config /MIR; gh api user', NAMED);
   for (const extra of ['config.yml', 'notes.txt']) {
     writeFileSync(join(ghConfig, extra), extra === 'config.yml' ? 'hosts: {}\n' : 'x');
     structural('gh pr view 1', /holds a file besides hosts\.yml/);
@@ -2327,6 +2331,7 @@ test('PACT-186 C19: with ghEnv and provider claude, a candidate gh call is denie
   // The controls: an intact folder, env NAME=value with no option, and a call naming gh-config with no gh word, which is no candidate.
   assert.equal(rowAnswer(at, 'gh pr view 1', { env: good }), null, 'intact');
   assert.equal(rowAnswer(at, 'env FOO=1 gh pr view 1', { env: good }), null, 'env with no option');
+  assert.equal(rowAnswer(at, 'gh pr list --label high-confidence', { env: good }), null, 'gh-conf inside a word');
   assert.equal(rowAnswer(at, 'echo gh-config', { env: good }), null, 'no gh word, so not a candidate');
   assert.equal(rowAnswer(at, 'git status', { env: { GITHUB_TOKEN: token } }), null, 'not a gh call');
   // Without ghEnv in the table the check doesn't run.
