@@ -2395,7 +2395,7 @@ test('PACT-186 C12: the env rows refuse each override shape, in any letter case,
 // itself, in any letter case), and is matched in time its length bounds, where each * as .* backtracked exponentially.
 test('PACT-197 G1: an Env: glob keeps its answers, and a glob of many stars is answered under 3000 ms', t => {
   const at = rowsHome(t);
-  for (const command of ['Remove-Item Env:g?_C*DIR', 'Remove-Item Env:*_provider']) assert.deepEqual(rowAnswer(at, command), { decision: 'deny', id: 'identity-env-gh-config' }, command);
+  for (const command of ['Remove-Item Env:g?_C*DIR', 'Remove-Item Env:*_provider']) assert.deepEqual(rowAnswer(at, command), rowDeny('identity-env-gh-config'), command);
   for (const command of ['Remove-Item Env:GH.CONFIG*', 'Remove-Item Env:GH_?', 'Remove-Item Env:*Q']) assert.equal(rowAnswer(at, command), null, command);
   // A unit outside ASCII matches no ASCII letter, as flag i without u had it: the Kelvin sign is not k, and long s is not s.
   const kelvin = String.fromCharCode(0x212a);
@@ -2405,7 +2405,7 @@ test('PACT-197 G1: an Env: glob keeps its answers, and a glob of many stars is a
     assert.equal(rowAnswer(at, `Remove-Item Env:${other}`), null, other);
   }
   // The bad case: 64 stars, then a letter that ends a row's name (R) or none (Q); HOME, compared on every call, ends in neither.
-  for (const [last, expected] of [['R', { decision: 'deny', id: 'identity-env-gh-config' }], ['Q', null]]) {
+  for (const [last, expected] of [['R', rowDeny('identity-env-gh-config')], ['Q', null]]) {
     const glob = `${'*'.repeat(64)}${last}`;
     const started = Date.now();
     assert.deepEqual(rowAnswer(at, `Remove-Item Env:${glob}`), expected, glob);
