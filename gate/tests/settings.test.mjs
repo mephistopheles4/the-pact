@@ -361,6 +361,7 @@ test("the install's retired ask rules are the pact's old rules, exactly", () => 
     { id: 'extra-inner-hook', plant: o => o.hooks.PostToolUse[0].hooks.push({ type: 'command', command: 'node', args: ['x.mjs'], timeout: 15 }), fails: ['settings-value'], why: 'one inner hook per group' },
     { id: 'changed-timeout', plant: o => (o.hooks.Stop[0].hooks[0].timeout = 600), fails: ['settings-value'], why: 'a stuck hook is bounded by the allow-list\'s timeout' },
     { id: 'shell-string', plant: o => (o.hooks.Stop[0].hooks[0] = { type: 'command', command: 'node x.mjs' }), fails: ['settings-value'], why: 'exec form only, never a shell string' },
+    { id: 'emptied-block', plant: o => (o.hooks = {}), fails: ['settings-value'], why: 'the block lists five events and no fewer' },
   ];
   test('the hooks block: base passes', async t => assertPasses(await run(realOverlay(), t)));
   for (const r of rows) test(`the hooks block: ${r.id}`, async t => assertFails(await run(overlayWith(r.plant), t), r.fails, r.says));

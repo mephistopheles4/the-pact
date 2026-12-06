@@ -276,8 +276,10 @@ rules S4 keeps.
   `git grep -n -i "cloud setup" builder/scriptorium.mjs builder/scriptorium.html`
   returns only code comments and the embedded copies of pact files, and
   `node builder/build.mjs --check` passes.
-- **C10:** CI's three jobs pass on the reviewed head; `Tests: +0 −45`, with the
-  `#482` test and the builder-page `Check · skills` assertion edited, not cut.
+- **C10:** CI's three jobs pass on the reviewed head; `Tests: +1 −45`, with the
+  `#482` test and the builder-page `Check · skills` assertion edited, not cut, and one
+  `#482` C5 row in `settings.test.mjs` added for the emptied hooks block that the
+  deleted file alone planted (Test round 1, the lead's pick).
 
 Notes for the owner, never built unasked: retire the `skills` key, and reword
 the installer's dry-run line "fetched only by the cloud setup" (S4.3); drop `jq` from the test images if
