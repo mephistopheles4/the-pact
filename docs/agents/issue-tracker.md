@@ -405,7 +405,7 @@ Holds for a local session in a repo with a pair (the owner's local pin) in `~/.p
 
 A stack of pull requests, each based on the branch of the one below it, moves as one unit in the tracker.
 
-- **Ready together.** Keep every pull request in the stack a draft until each one is through Test. Then mark them all ready at once; never mark one ready while another is still in Test.
+- **Ready together.** Keep every pull request in the stack a draft until each one is through Test. Then mark them all ready at once.
 - **In review together.** When the stack is marked ready, move every item the stack works on to its review state at once: `In Review` on Linear. A GitHub issue stays open, with the stack's pull requests linked on it.
 - **Merge together.** Merge the whole stack at once, when all of it is reviewed.
 - **Done together.** When the stack merges, move every item it works on to its done state at once: `Done` on Linear; on GitHub, close each issue the stack's merge did not close.
