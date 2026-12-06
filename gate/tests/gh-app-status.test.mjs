@@ -173,6 +173,11 @@ test('status reads the gitconfig\'s node path and says only whether it still exi
   await main(['status', '--provider', 'claude'], w.io);
   assert.ok(printed(w).out.includes('gitconfig node path exists: yes'));
   assert.ok(!printed(w).out.includes('nodejs'), 'the path is not printed');
+  // PACT-194: the form setup and refresh write now, with NODE_OPTIONS cleared before the node path.
+  writeFileSync(join(w.home, '.pact', 'gh-app-claude.gitconfig'), `[credential "https://github.com"]\n  helper =\n  helper = "!NODE_OPTIONS= \\"${NODE.replaceAll('\\', '/')}\\" \\"x/gh-app.mjs\\" git-credential --provider claude"\n`);
+  w.spy.out.length = 0;
+  await main(['status', '--provider', 'claude'], w.io);
+  assert.ok(printed(w).out.includes('gitconfig node path exists: yes'), 'the new form is read');
   w.io.fs = { ...w.io.fs, existsSync: () => false };
   w.spy.out.length = 0;
   await main(['status', '--provider', 'claude'], w.io);

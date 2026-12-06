@@ -10,7 +10,7 @@ import { chmodSync, closeSync, existsSync, lstatSync, mkdirSync, openSync, readF
 import { delimiter, dirname, isAbsolute, join } from 'node:path';
 import { test } from 'node:test';
 import { answerCall } from '../../pact/guard/guard.mjs';
-import { FALLBACK_ENV, NONE_TTL_MS, OWNER_MARKER, REASONS, Refusal, SETS, SHIM_MARKER, gitconfigText, main, makeCredStore, mintPublicRead, mintToken, originRepo, parseArgs, parseRepo, pemToDer, shimText, tlsUnsafe } from '../../pact/tools/gh-app.mjs';
+import { FALLBACK_ENV, NONE_TTL_MS, OWNER_MARKER, REASONS, Refusal, SETS, SHIM_MARKER, gitconfigText, main, makeCredStore, mintPublicRead, mintToken, originRepo, parseArgs, parseRepo, pemToDer, shimText } from '../../pact/tools/gh-app.mjs';
 import { PS_ENCODED, PS_SCRIPT } from '../../pact/tools/keystore.mjs';
 import { guardRules } from '../install-core.mjs';
 import { BOT, IDS, NODE, OWNER, SLUG, derOf, keys, leakSurface, printed, readBack, world, writeGhPath, writePem, writePin } from './gh-app-world.mjs';
@@ -98,16 +98,18 @@ test('mintToken asks for one repo and the set\'s permissions, signed as the app 
 {
   const cases = [
     { id: 'widened-authority-set', world: { caSets: () => ({ default: ['ca-1', 'ca-2', 'proxy-ca'], bundled: ['ca-1', 'ca-2'] }) } },
+    { id: 'same-length-authority-set-one-entry-differs', world: { caSets: () => ({ default: ['ca-1', 'proxy-ca'], bundled: ['ca-1', 'ca-2'] }) } },
     { id: 'authority-sets-throw', world: { caSets: () => { throw new Error('no getCACertificates'); } } },
     { id: 'no-authority-sets', world: { caSets: null } },
     { id: 'config-file-option', world: { execArgv: ['--config-file=node.config.json'] } },
     { id: 'node-options-quoted-keylog-lowercase-key', world: { env: { node_options: '--tls""-keylog=keys.log' } } },
     { id: 'tls-reject-decoy-first', world: { env: { node_tls_reject_unauthorized: '1', NODE_TLS_REJECT_UNAUTHORIZED: '0' } } },
-    { id: 'sslkeylogfile', world: { env: { SSLKEYLOGFILE: 'keys.log' } } },
+    { id: 'sslkeylogfile-lowercase-key', world: { env: { sslkeylogfile: 'keys.log' } } },
   ];
-  const runs = [['mintToken', w => mint(w)], ['mintPublicRead', w => mintPublicRead(w.io, 'claude')]];
+  // Every case through the mint; the public read's own call site once.
+  const runs = c => [['mintToken', w => mint(w)], ...(c === cases[0] ? [['mintPublicRead', w => mintPublicRead(w.io, 'claude')]] : [])];
   for (const c of cases) {
-    for (const [what, run] of runs) {
+    for (const [what, run] of runs(c)) {
       test(`PACT-194 C1: ${what} refuses tls: ${c.id}`, async t => {
         const w = world(t, c.world);
         const reads = [];
@@ -120,10 +122,6 @@ test('mintToken asks for one repo and the set\'s permissions, signed as the app 
       });
     }
   }
-  // PACT-194 C2: with equal sets and nothing set, the check lets the call through.
-  test('PACT-194 C2: tlsUnsafe is false for equal authority sets and no option', t => {
-    assert.equal(tlsUnsafe(world(t).io), false);
-  });
 }
 
 // PACT-194 C3: a real Node child, with a minimal environment, prints only true or false for
@@ -134,14 +132,15 @@ test('mintToken asks for one repo and the set\'s permissions, signed as the app 
   const base = Object.fromEntries(['PATH', 'SystemRoot'].map(k => [k, process.env[k]]).filter(([, v]) => v !== undefined));
   const rows = [
     { id: 'an extra authority', env: () => ({ NODE_EXTRA_CA_CERTS: extraCa }), want: 'true' },
-    { id: "OpenSSL's store", env: () => ({ NODE_OPTIONS: '--use-openssl-ca' }), want: 'true' },
+    // As a flag, with the child reading its own execArgv as empty, so only the trust sets can make it true.
+    { id: "OpenSSL's store, the sets alone", env: () => ({}), flags: ['--use-openssl-ca'], args: ['sets-only'], want: 'true' },
     { id: 'a key log', env: t => ({ NODE_OPTIONS: `--tls-keylog=${join(tempDir(t, 'pact-keylog-'), 'keys.log')}` }), want: 'true' },
     { id: 'a Node option on the command line', env: () => ({}), flags: ['--max-old-space-size=4096'], want: 'true' },
     { id: 'nothing set', env: () => ({}), want: 'false' },
   ];
   for (const r of rows) {
     test(`PACT-194 C3: a Node child reads tlsUnsafe as ${r.want} with ${r.id}`, t => {
-      const run = spawnSync(process.execPath, [...(r.flags ?? []), child], { env: { ...base, ...r.env(t) }, encoding: 'utf8' });
+      const run = spawnSync(process.execPath, [...(r.flags ?? []), child, ...(r.args ?? [])], { env: { ...base, ...r.env(t) }, encoding: 'utf8' });
       assert.equal(run.stdout, r.want);
     });
   }

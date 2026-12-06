@@ -424,8 +424,8 @@ const envAll = (/** @type {Record<string, string | undefined>} */ env, /** @type
 /**
  * True when a call to GitHub could be read off the machine (PACT-194, ADR 0193): certificate
  * checks are off; Node trusts any authority beyond its bundled set, whichever setting widened it;
- * or a Node option or key log is set. Any Node option, not a match on the key-log switch's words:
- * Node parses quotes in NODE_OPTIONS, a config file sets options execArgv doesn't show, and the
+ * or a Node option or key log is set. It refuses any Node option, because a match on the key-log
+ * switch's words misses spellings Node takes: Node parses quotes in NODE_OPTIONS, a config file sets options execArgv doesn't show, and the
  * heap-snapshot flags could write the key to a file (ADR 0032, control 2). It fails closed when
  * the sets can't be read.
  * @param {{ env?: Record<string, string | undefined>, execArgv?: string[], caSets?: () => { default: string[], bundled: string[] } }} io

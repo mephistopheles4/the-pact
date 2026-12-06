@@ -369,10 +369,13 @@ rest:
 - A TLS-inspecting proxy whose certificate authority you give Node
   (`NODE_EXTRA_CA_CERTS`, `--use-system-ca`, `NODE_USE_SYSTEM_CA`, OpenSSL's
   store), any `NODE_OPTIONS` or Node option, and `SSLKEYLOGFILE` make
-  `gh-app.mjs` refuse (`tls`) before it calls GitHub. Unset it for the call
-  (`env -u NODE_OPTIONS node …`), or turn `agent-identity` off. The credential
-  helper's line clears `NODE_OPTIONS` itself, so `git push` isn't stopped by it.
-- The helper script, the gitconfig, `NODE_OPTIONS` and the Node program stay
+  `gh-app.mjs` refuse (`tls`) before it calls GitHub. To run the call, unset
+  each variable for it (`env -u NODE_OPTIONS node …` in a POSIX shell,
+  `$env:NODE_OPTIONS = $null` in PowerShell), start Node without the option,
+  and take the proxy's authority out of OpenSSL's store; or turn
+  `agent-identity` off. The credential helper's line clears `NODE_OPTIONS`
+  itself, so `git push` isn't stopped by it.
+- The helper script, the gitconfig and the Node program stay
   writable by your account, and `setup` and `refresh` write any Node, so only the next dry run
   refuses a changed Claude gitconfig.
 
