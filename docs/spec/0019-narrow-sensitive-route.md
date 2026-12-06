@@ -62,6 +62,8 @@ external boundaries named by `docs/threat-model.md`.
      `builder/presets/level-3-full.json` keeps `'executor model, high'`, so
      `builder/default-config/` still emits the `sensitive` block edit expected by
      `gate/tests/default-config.test.mjs`.
+   - Superseded by `PACT-182`: `DEFAULT_PARTS.sensitive.build` is
+     `'executor model, medium'`, the same as the preset.
 2. **Define the narrow-reading rule generically where the list lives (`compileSensitive(p)` in `builder/parts.mjs`):**
    - Keep zero hardcoded label names or per-label glosses in `compileSensitive(p)`.
    - Keep the opening route sentence exact:

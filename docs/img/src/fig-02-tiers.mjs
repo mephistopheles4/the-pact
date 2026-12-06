@@ -25,7 +25,7 @@ const ROUTE = [
 const MODELS = [
   ['Plans', 'Planning model'],
   ['Builds', 'Executor from standard'],
-  ['Sensitive route', 'Plan high, build medium'],
+  ['Sensitive route', 'Executor model, medium'],
 ];
 
 const CONTENT_W = RIGHT - LEFT;
