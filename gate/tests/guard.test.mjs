@@ -2265,16 +2265,14 @@ const PS_PIPED_GITCONFIG = [
   '$env:GIT_CONFIG_GLOBAL = "$HOME/.pact/gh-app-claude.gitconfig"\n | Out-String\ngit push',
   '$env:GIT_CONFIG_GLOBAL = "$HOME/.pact/gh-app-claude.gitconfig"\n\n# c\n| Out-String\ngit push',
 ];
-// PACT-195 P1, P3: the PATH row no longer reads PATH= in a text program's quoted text, a here-string or a hashtable key;
-// an inline PATH that keeps $PATH still passes. Each in both shells, unless a shell is named.
+// PACT-195 P1, P3: the PATH row no longer reads PATH= in a text program's text or quoted argument; an inline PATH that
+// keeps $PATH still passes. Each in both shells.
 const PATH_ALLOWED = [
   ["node -e 'const path=require(\"path\"); console.log(path)'"],
   ["python -c \"path='x'; print(path)\""],
   ["printf 'PATH=%s\\n' x > f.txt"],
   ['git commit -m "PATH=/x"'],
   ['echo "PATH=/x"'],
-  ["$o = [pscustomobject]@{ Name='a'; Path='b' }; $o", ['powershell']],
-  ["@'\nPath=x\n'@ | Set-Content f.txt", ['powershell']],
   ['PATH=$PATH:/x git push'],
 ];
 // PACT-195 P2: still refused, each with the branch whose loss would let it through.
@@ -2285,6 +2283,7 @@ const PATH_REFUSED = [
   ["echo 'PATH=/x gh pr create' > f; watch 'sh f'"],
   ["printf 'export PATH=/x\\n' > e.sh; . ./e.sh; gh pr create"],
   ["echo 'PATH=/x gh pr create' | $SHELL"],
+  ["echo 'PATH=/x gh pr create' | nohup $SHELL"],
   ["echo 'PATH=/x' | xargs -I{} env {} gh pr create"],
   // E0 (rev 2.2 D3): a shell in a variable or a wildcard, a `.` anywhere, a stdin evaluator, and the call operator.
   ["X=sh; echo 'PATH=/x gh pr create' | $X", ['bash']],
@@ -2301,10 +2300,6 @@ const PATH_REFUSED = [
   // E1 tied to E2's list.
   ["watch -n5 'cd r && PATH=/x gh pr create'"],
   ["npm pkg set 'scripts.x=PATH=/x gh pr create'"],
-  // E1's here-string clause (D2): PowerShell alone, a real here-string header, and the segment's first word.
-  ["trap @'x;PATH=/x gh pr create' EXIT"],
-  ["git submodule foreach @'\nPATH=/x gh pr create\n'@"],
-  ["watch @'\nPATH=/x gh pr create\n'@"],
   // E2's first-word list, its git and gh operand rule, awk off it, and its start read from the raw token.
   ['export "PATH=/x"; gh pr create'],
   ['env "PATH=/x" gh pr create'],
@@ -2315,17 +2310,7 @@ const PATH_REFUSED = [
   ['PATH="/x" node -e \'require("child_process").spawnSync("gh", ["pr", "create"])\''],
   // E1 judged per token.
   ["FOO=1 PATH=/x node -e 'x'"],
-  // E3 in PowerShell alone, only at a key (D5), and only in a call with no env text and no Start-Process (D6).
-  ['echo @{; PATH=/x gh pr create; echo }', ['bash']],
-  ["$null=@{a=(git submodule foreach 'PATH=/x gh pr create')}", ['powershell']],
-  ["@{a=(git rebase -x 'x; PATH=/x gh pr create' HEAD~1)}", ['powershell']],
-  ["@{PATH='C:\\x'}.GetEnumerator() | ForEach-Object { Set-Item \"Env:$($_.Key)\" $_.Value }; gh pr create", ['powershell']],
-  ["$h = @{PATH='C:\\x'}; Set-Item Env:X $h.PATH; gh pr create", ['powershell']],
-  ["Start-Process gh -En @{PATH='C:\\x'}", ['powershell']],
-  // E3: an @{ with no closing } makes no span.
-  ['git log @{u; PATH=/x gh pr create'],
-  // Plain regressions: today's refusals.
-  // Bash's reading refuses this one on its own: its word $e=@{PATH=C:\x} starts outside the hashtable.
+  // Plain regressions: today's refusals, a PowerShell hashtable key included.
   ["$e=@{PATH='C:\\x'}; Start-Process gh -Environment $e", ['powershell']],
   ['PATH=/x git push'],
   ['PATH=/c/Program\\ Files/x gh pr create'],

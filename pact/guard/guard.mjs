@@ -525,8 +525,7 @@ function tokenizeMode(command, bash, depth = 0) {
   };
 
   const mergeSubMode = sub => {
-    // PACT-195: a nested segment's offsets count from the nested text, not the call's.
-    for (const s of sub.segments) segments.push({ ...s, nested: true });
+    for (const s of sub.segments) segments.push(s);
     hasNonSemiSep = true;
     hasEnclosingOrPipeOrBg = true;
     if (sub.hasControlKeyword) hasControlKeyword = true;
@@ -1720,7 +1719,6 @@ const TEXT_PROGRAMS = new Set([
   'write-output', 'write-host', 'set-content', 'add-content', 'out-file', 'git', 'gh',
 ]);
 const MESSAGE_FLAGS = new Set(['-m', '--message', '--body', '-b', '--title', '-t', '--notes']);
-const START_PROCESS_PIECES = new Set(['start-process', 'saps', 'start']);
 // A redirection operator, the tokenizer's list with >& and <&: whole, it takes the next token as its target.
 const REDIR_SRC = '(?:\\d*(?:>>?|<<<|<>|<|>&|<&)|&>>?)';
 const REDIR_WHOLE_RE = new RegExp(`^${REDIR_SRC}$`);
@@ -1772,11 +1770,11 @@ function firstWordAt(tokens) {
 
 /**
  * Whether a segment's own words fail E0 (PACT-195 rev 2.2 D3): a first word built at run time or PowerShell's call
- * operator, or a `.` that isn't the segment's last token. A PowerShell variable assignment's first word, and in a
- * PowerShell call a variable standing alone, are not built at run time.
- * @param {string[]} tokens @param {boolean} powershell
+ * operator, or a `.` that isn't the segment's last token. A PowerShell variable assignment's first word is not built at
+ * run time.
+ * @param {string[]} tokens
  */
-function segmentRunsBuiltWord(tokens, powershell) {
+function segmentRunsBuiltWord(tokens) {
   if (tokens.some((t, k) => t === '.' && k < tokens.length - 1)) return true;
   const first = firstWordAt(tokens);
   const word = tokens[first];
@@ -1785,84 +1783,31 @@ function segmentRunsBuiltWord(tokens, powershell) {
   if (!/[$%*?[{+]/.test(word)) return false;
   if (/^\$[\w:]+$/.test(word) && (tokens[first + 1] ?? '').startsWith('=')) return false;
   if (/^\$[\w:]+=/.test(word)) return false;
-  if (powershell && tokens.length === 1 && /^\$[\w:]+$/.test(word)) return false;
   return true;
 }
 
 /**
- * The call-level facts the PATH row's exemptions read (PACT-195 E0, E3), each worked out once, when first asked.
- * @param {string} command @param {string | undefined} shell
- * @param {{ segments: { tokens: string[] }[] }[]} modes
+ * The call-level fact the PATH row's exemptions read (PACT-195 E0), worked out once, when first asked.
+ * @param {string} command @param {{ segments: { tokens: string[] }[] }[]} modes
  */
-function pathCallFacts(command, shell, modes) {
-  const powershell = shell === 'powershell';
+function pathCallFacts(command, modes) {
   /** @type {boolean | undefined} */
   let noShell;
-  /** @type {boolean | undefined} */
-  let noStartProcess;
-  /** @type {[number, number][] | undefined} */
-  let spans;
-  const segments = () => modes.flatMap(m => m.segments);
   return {
-    powershell,
     // E0: no piece of any token in either reading is a shell or an evaluator, no segment runs a word built at run
     // time, dot-sources or uses the call operator, and the call defines no stand-in for a text program.
-    noShell: () => (noShell ??= !STAND_IN_RE.test(command) && !segments().some(s => segmentRunsBuiltWord(s.tokens, powershell) || s.tokens.some(holdsShellPiece))),
-    noEnvText: () => !/env/i.test(command),
-    // D6: no piece of the call names Start-Process, whose -Environment takes any abbreviation.
-    noStartProcess: () => (noStartProcess ??= !segments().some(s => s.tokens.some(t => piecesOf(t).some(({ names }) => names.some(n => START_PROCESS_PIECES.has(n)))))),
-    spans: () => (spans ??= psHashtableSpans(command)),
+    noShell: () => (noShell ??= !STAND_IN_RE.test(command) && !modes.some(m => m.segments.some(s => segmentRunsBuiltWord(s.tokens) || s.tokens.some(holdsShellPiece)))),
   };
 }
 
 /**
- * A call's hashtable spans under PowerShell's quoting, each from its opening at-sign and brace to its closing brace:
- * '…' with '' doubled, "…" and bare text with backtick escapes, here-strings skipped. An opening with no matching
- * closing brace makes no span.
- * @param {string} text @returns {[number, number][]}
- */
-function psHashtableSpans(text) {
-  /** @type {[number, number][]} */
-  const spans = [];
-  /** @type {number[]} each open brace: a hashtable's start, or -1 for any other brace */
-  const open = [];
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i];
-    if (c === '@' && (text[i + 1] === "'" || text[i + 1] === '"') && /^[ \t]*\r?\n/.test(text.slice(i + 2, i + 2 + 64))) {
-      const close = text.indexOf(`\n${text[i + 1]}@`, i + 2);
-      if (close === -1) break;
-      i = close + 2;
-    } else if (c === "'") {
-      for (i++; i < text.length; i++) {
-        if (text[i] === "'" && text[i + 1] === "'") i++;
-        else if (text[i] === "'") break;
-      }
-    } else if (c === '"') {
-      for (i++; i < text.length; i++) {
-        if (text[i] === '`') i++;
-        else if (text[i] === '"') break;
-      }
-    } else if (c === '`') i++;
-    else if (c === '@' && text[i + 1] === '{') {
-      open.push(i);
-      i++;
-    } else if (c === '{') open.push(-1);
-    else if (c === '}' && open.length > 0) {
-      const at = /** @type {number} */ (open.pop());
-      if (at !== -1) spans.push([at, i]);
-    }
-  }
-  return spans;
-}
-
-/**
- * Whether a PATH hit ASSIGN_RE finds at `at` in a segment's joined text is dropped (PACT-195): E0 holds, and one of E1,
- * E2 or E3 does. Any other hit keeps today's reading.
- * @param {{ tokens: string[], rawTokens: string[], tokenOffsets: number[], nested?: boolean }} seg @param {number} at
+ * Whether a PATH hit ASSIGN_RE finds at `at` in a segment's joined text is dropped (PACT-195): E0 holds, and E1 or E2
+ * does. Any other hit keeps today's reading, a PowerShell hashtable key's and a here-string's included.
+ * @param {{ tokens: string[], rawTokens: string[] }} seg @param {number} at
  * @param {ReturnType<typeof pathCallFacts>} call
  */
 function pathHitDropped(seg, at, call) {
-  const { tokens, rawTokens, tokenOffsets } = seg;
+  const { tokens, rawTokens } = seg;
   let i = 0;
   let start = 0;
   while (i < tokens.length && start + tokens[i].length <= at) start += tokens[i++].length + 1;
@@ -1871,19 +1816,10 @@ function pathHitDropped(seg, at, call) {
   const first = firstWordAt(tokens);
   const word = (tokens[first] ?? '').toLowerCase().replace(/\.exe$/, '');
   const textProgram = TEXT_PROGRAMS.has(word) && ((word !== 'git' && word !== 'gh') || (i > first && MESSAGE_FLAGS.has(tokens[i - 1])));
-  const raw = rawTokens[i] ?? '';
-  // E1: inside a known text program's text, or, in PowerShell, a real here-string that is its segment's first word.
-  const hereString = call.powershell && /^@(['"])[ \t]*\r?\n/.test(raw) && i === first;
-  if (at > start && (textProgram || hereString)) return true;
+  // E1: inside a known text program's text.
+  if (at > start && textProgram) return true;
   // E2: a quoted argument of a known text program.
-  if (textProgram && /^(?:['"]|\$'|@['"])/.test(raw)) return true;
-  // E3: a hashtable key, in a PowerShell call that holds no env text and no Start-Process, read in a top-level segment.
-  // A key starts its segment, or follows the hashtable's opening at-sign and brace in its own word.
-  const atKey = (i === 0 && at === start) || tokens[i].slice(0, at - start).endsWith('@{');
-  if (call.powershell && atKey && !seg.nested && call.noEnvText() && call.noStartProcess()) {
-    const off = tokenOffsets[i] ?? -1;
-    if (call.spans().some(([s, e]) => off >= s && off < e)) return true;
-  }
+  if (textProgram && /^(?:['"]|\$'|@['"])/.test(rawTokens[i] ?? '')) return true;
   return false;
 }
 
@@ -4868,8 +4804,8 @@ export function answerCall({ command, provider, cwd, canOverwrite = false, parse
   if (envRows.length > 0) {
     // Each segment's overrides, read once for the whole call, so that a GIT_CONFIG_GLOBAL spelling is judged against
     // every HOME override and every other spelling in the call (PACT-187 S3.4, S3.5).
-    // PACT-195: the PATH row's exemptions read the segment's tokens and the call's shell, its shell words and its hashtables.
-    const pathCall = pathCallFacts(command, shell, [bashMode, psMode]);
+    // PACT-195: the PATH row's exemptions read the segment's tokens and the call's shell words.
+    const pathCall = pathCallFacts(command, [bashMode, psMode]);
     for (const modeInfo of [bashMode, psMode]) {
       for (const seg of modeInfo.segments) {
         const segAt = programAt(seg.tokens);

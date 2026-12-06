@@ -203,12 +203,11 @@ in the platform's secret store. `status` names it on its `store:` line.
     - **`PATH=` as text.** The `PATH` row doesn't read a `PATH=` in a quoted
       argument of an interpreter (`node`, `python`, `perl` and the like) or a
       text writer (`printf`, `echo`, `jq`, `grep`, `curl`, `Set-Content` and
-      the like), in a `git` or `gh` message (`-m`, `--body`, `--title`), in a
-      PowerShell here-string that starts its command, or in a PowerShell
-      hashtable key in a call with no `env` text and no `Start-Process`,
+      the like), or in a `git` or `gh` message (`-m`, `--body`, `--title`),
       unless the call also holds a shell or an evaluator such as `sh`, `eval`,
       `xargs`, `make` or a dot-sourced file, a program named at run time, or
-      a function or alias named like one of those text programs.
+      a function or alias named like one of those text programs; a
+      PowerShell hashtable key or here-string still counts as a change.
     - **The pinned gitconfig's spellings.** A `GIT_CONFIG_GLOBAL` assignment
       passes only as written in these forms, each one in the call judged on
       its raw text: the recorded path written out, in any shell; in Bash,
