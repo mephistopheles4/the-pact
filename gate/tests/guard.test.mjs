@@ -2339,6 +2339,8 @@ test('PACT-186 C12: the env rows refuse each override shape, in any letter case,
     ['GIT_CONFIG_GLOBAL=~/.pact/gh-app-claude.gitconfig git push', 'bash'],
     [`GIT_CONFIG_GLOBAL='${only.gitconfig}' git push`, 'bash'],
     [`$env:GIT_CONFIG_GLOBAL = '${only.gitconfig}'; git push`, 'powershell'],
+    // A comment line of many # after the value is no pipe, and reading it takes linear time (CodeQL's backtracking alert).
+    [`$env:GIT_CONFIG_GLOBAL = '${only.gitconfig}'\n${'#'.repeat(5000)}\ngit push`, 'powershell'],
     ...GITCONFIG_BY_VARIABLE,
   ];
   for (const [command, shell] of C6_ALLOWED) allowedRowsOnly(only, command, [shell]);

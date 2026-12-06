@@ -1877,10 +1877,17 @@ function rawPsRhsAt(text, at) {
       else if (c === '"') q = null;
     } else if (c === '`') i++;
     else if (c === '"' || c === "'") q = c;
-    else if (c === ';' || (c === '\n' && !/^(?:\s|#[^\n]*)*\|/.test(text.slice(i + 1)))) break;
+    else if (c === ';') break;
+    else if (c === '\n') {
+      PS_PIPE_CONTINUES_RE.lastIndex = i + 1;
+      if (!PS_PIPE_CONTINUES_RE.test(text)) break;
+      i = PS_PIPE_CONTINUES_RE.lastIndex - 1; // on to the |, so no line is scanned twice
+    }
   }
   return text.slice(at, Math.min(i, text.length)).trim();
 }
+// Lines that are blank or hold only a comment, each ended by a newline, then a |: one way to match, so linear time.
+const PS_PIPE_CONTINUES_RE = /(?:[^\S\n]*(?:#[^\n]*)?\n)*[^\S\n]*\|/y;
 
 /**
  * The raw spellings of GIT_CONFIG_GLOBAL assignments in a segment's raw text (PACT-187 S3.4), in order: NAME=value as a
