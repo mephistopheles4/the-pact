@@ -3241,20 +3241,22 @@ test('PACT-175 C3: a submodule git folder the cleaner can\'t read through, or wh
   f.git(b18, 'checkout', '-q', '--detach', remoteTip);
   f.git(b18, 'reflog', 'expire', '--expire=now', '--all');
   f.git(b18, 'replace', '--graft', remoteTip, local);
+  // The graft hides the local commit from a plain read; the cleaner must still find it.
+  assert.equal(f.git(b18, 'rev-list', local, '--not', '--remotes'), '');
   // B19: a submodule whose git folder is the main checkout's, outside this worktree's admin folder.
   f.git(f.root, '-c', 'protocol.file.allow=always', 'submodule', 'update', '-q', '--init');
   const b19 = sub('b19');
   writeFileSync(join(b19, '.git'), `gitdir: ${join(f.root, '.git', 'modules', 'sub').replace(/\\/g, '/')}\n`);
   const shown = f.run(['show']);
   const lines = {
-    b13: 'submodule "sub" has a git folder the cleaner does not read through',
+    b13: 'the git folder of submodule "sub" holds a link, or a file that points git elsewhere',
     b14: 'git reads another folder for submodule "sub"',
     b15: 'submodule "sub" holds edits git is told not to check',
     b16: 'submodule "sub" has worktrees of its own',
     b17: 'submodule folder "vend" holds files git does not see',
     b18: 'submodule "sub" holds commits found nowhere else',
-    b19: 'submodule "sub" has a git folder the cleaner does not read through',
-    ...(linked ? { b12: 'submodule "sub" has a git folder the cleaner does not read through' } : {}),
+    b19: 'the git folder of submodule "sub" is outside the worktree\'s admin folder',
+    ...(linked ? { b12: 'the git folder of submodule "sub" holds a link, or a file that points git elsewhere' } : {}),
   };
   for (const [name, why] of Object.entries(lines)) {
     assert.match(block(shown.out, name), notSettled(why), `${name}: ${shown.out}`);

@@ -111,15 +111,16 @@ with an override tag, a third line, a checkpoint, says who may pass it.
   deletes their changed and untracked files; then, from the repository root,
   unlock it when locked, and run its `worktree remove --force` line.
   **A settled submodule is the exception** in the default mode (spec 0028):
-  when every populated submodule is settled, the worktree is a candidate, its
+  when every populated submodule is settled, the worktree gets a yes tag, its
   block says "submodules, clean, every commit on a remote; remove passes
   --force once for them", lists the submodules' ignored files, and `remove`
   runs `git worktree remove --force` once. Settled means, checked in this
   order, the first failure named on a `not settled:` line under the kept line:
   - no lock but a stopped session's;
   - no files in a gitlink folder that isn't populated;
-  - each submodule's git folder inside the admin folder's `modules`, which
-    holds nothing else, walked before any git call reads it, holding no link,
+  - each submodule's git folder sits in the admin folder's `modules`, and
+    `modules` holds nothing else;
+  - each git folder, walked before any git call reads it, holds no link,
     `.git` entry, `commondir`, alternates or grafts file, and no `modules` or
     `worktrees` folder;
   - no changed or untracked file in the worktree, by a status that no
@@ -247,7 +248,8 @@ the tags or the lines.
 **What a forced removal does.** `git worktree unlock` for any lock, then `git
 worktree remove --force` when there are listed files, or a plain `git
 worktree remove` otherwise; `--force` is never given twice, so git's own lock
-check still holds at removal time. On a refusal, the lock is put back with its
+check still holds at removal time. For a settled worktree, `remove` lifts
+only a stopped session's lock and passes `--force` once. On a refusal, the lock is put back with its
 old reason and the report says `some listed files may already be gone` when
 files were listed. `branch -d` runs unless the branch stays.
 

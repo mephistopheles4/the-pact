@@ -1,5 +1,7 @@
 # The cleaner forces only on an override tag the owner gives for that run
 
+Amended by [ADR 0189](0189-the-cleaner-forces-git-past-a-settled-submodule.md) (2026-12-05): a worktree whose submodules are settled is forced on a yes, with no override.
+
 [ADR 0124](0124-the-cleaner-removes-worktrees-with-fixed-commands-and-never-forces.md) said the cleaner never forces. This reverses that (#523). When only a **soft risk** stands in the way, `remove --override <folder>=<tag>[,<folder>=<tag>]` passes `git worktree remove --force` once for that worktree, after the block named everything that would be lost. The cleaner still never passes `-f`, `-D` or `--delete`, and never touches a remote or a stash. It supersedes [ADR 0063](0063-the-pact-sets-no-ask-rules-and-defers-to-the-harness.md) in part: the cleaner's switch adds two ask rules, the only ones the pact sets.
 
 ## What it covers

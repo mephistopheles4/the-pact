@@ -774,7 +774,7 @@ const SUBMODULE_KEEP = 'holds a submodule, which git will not remove without --f
 const NS_LOCKED = 'it is locked, and not by a stopped session';
 const NS_CHANGED = 'changed or untracked files, listed below';
 const NS_ADMIN = "its admin folder holds something other than its submodules' git folders";
-const NS_READ = 'a read in a submodule failed';
+const NS_READ = 'a read failed while checking its submodules';
 /** @param {string} p */
 const nsNested = p => `submodule ${quoted(p)} holds a submodule of its own`;
 /** @param {string} p */
@@ -786,7 +786,9 @@ const nsChanged = p => `submodule ${quoted(p)} holds changed or untracked files`
 /** @param {string} p */
 const nsUnseen = p => `submodule folder ${quoted(p)} holds files git does not see`;
 /** @param {string} p */
-const nsGitDir = p => `submodule ${quoted(p)} has a git folder the cleaner does not read through`;
+const nsOutside = p => `the git folder of submodule ${quoted(p)} is outside the worktree's admin folder`;
+/** @param {string} p */
+const nsGitDir = p => `the git folder of submodule ${quoted(p)} holds a link, or a file that points git elsewhere`;
 /** @param {string} p */
 const nsWorktrees = p => `submodule ${quoted(p)} has worktrees of its own`;
 /** @param {string} p */
@@ -983,7 +985,8 @@ const SUB_PINS = ['-c', 'protocol.allow=never'];
  * The checks on a worktree's populated submodules `subs` that run before any git call reads them (PACT-175, spec 0028
  * S2.1 to S2.5), by listings and small reads alone: the lock, the folders of gitlinks that are not populated, and each
  * submodule's git folder, which must sit in the admin folder's `modules`, hold no link and nothing that points git
- * elsewhere, no `modules` and no `worktrees`. Returns the first failure's line, or null.
+ * elsewhere, no `modules` and no `worktrees`. Returns `{ why }`, the first failure's line, or `{ dirs }`, each
+ * submodule's git folder in the order of `subs`.
  * @param {(dir: string, args: string[]) => { ok: boolean, stdout: string }} git
  * @param {{ path: string, admin: string | null, main: string, subs: string[], lock: string | null, name: string, platform: string }} at
  * @returns {{ why: string } | { dirs: string[] }}
@@ -1002,7 +1005,7 @@ function subsBefore(git, { path, admin, main, subs, lock, name, platform }) {
     for (const p of subs) {
       const d = submoduleGitDir(main, join(path, ...p.split('/'), '.git'), platform);
       // Its git folder in the admin folder's modules, where the removal deletes it and nothing else reads it.
-      if (d === null || !within(d, modules, platform) || fold(d, platform) === fold(modules, platform)) return { why: nsGitDir(p) };
+      if (d === null || !within(d, modules, platform) || fold(d, platform) === fold(modules, platform)) return { why: nsOutside(p) };
       dirs.push(d);
     }
     if (dirs.some((d, i) => dirs.some((e, j) => i !== j && within(d, e, platform)))) return { why: NS_ADMIN };
@@ -1023,7 +1026,7 @@ function subsBefore(git, { path, admin, main, subs, lock, name, platform }) {
 }
 
 /**
- * Whether the populated submodules `subs` of the worktree at `path` are settled (PACT-175, spec 0028 S2.6 to S2.11),
+ * Reads whether the populated submodules `subs` of the worktree at `path` are settled (spec 0028 S2.6 to S2.11),
  * read after the worktree's status and `subsBefore`: `{ facts }`, one `{ path, head, ignored }` each, or `{ why }`,
  * the first check that fails. Every git call goes through the cleaner's runner, `-C` the submodule's folder.
  * @param {(dir: string, args: string[]) => { ok: boolean, stdout: string }} git
@@ -1051,6 +1054,8 @@ function settle(git, { path, subs, lists, platform }) {
       if (take(at, ['ls-files', '-v', '-z']).split('\0').some(e => /^(?:[a-z]|S) /.test(e))) return { why: nsHidden(p) };
       // Untracked and ignored folders collapsed, so a large ignored tree is one name.
       const own = parseStatus(take(at, ['status', '--porcelain=v1', '-z', '--ignored', '--untracked-files=normal', '--no-renames', '--ignore-submodules=none']));
+      // A backstop: the worktree's status already sees this when git passes the cleaner's -c pins to its child
+      // status, which no test can make fail; this one names its flags itself.
       if (own.changed.length || own.untracked.length) return { why: nsChanged(p) };
       facts.push({ path: p, head: take(at, ['rev-parse', '--verify', '--end-of-options', 'HEAD']).trim(), ignored: [...own.ignored].sort() });
     }

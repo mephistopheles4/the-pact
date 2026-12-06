@@ -10,7 +10,7 @@ PACT-175. Amends [ADR 0151](0151-the-cleaner-forces-only-on-an-override-tag.md),
 
 ## Why
 
-Every worktree of a repository with a submodule was kept, and sessions may never force a removal, so finished worktrees piled up for the owner to remove by hand. git's refusal guards a submodule's repository, which the removal deletes with the admin folder; when every commit in it is on a remote and nothing in its folder is unsaved, that guard protects nothing.
+Every worktree of a repository with a submodule was kept, and sessions may never force a removal, so finished worktrees piled up for the owner to remove by hand. git's refusal guards a submodule's repository, which the removal deletes with the admin folder; when every commit in it is on a remote and nothing in its folder is unsaved, the refusal guards nothing that isn't already on a remote.
 
 ## What it costs
 

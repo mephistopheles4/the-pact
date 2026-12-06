@@ -92,18 +92,18 @@ when all of these hold. The first that fails keeps it, with the S3 line
 named in brackets.
 
 **Before any git call reads a submodule** (by listings and small reads
-alone; today no git call reads these git folders at all, since the worktree
-is kept before its status):
+alone; before this change no git call read these git folders, since the
+worktree was kept before its status):
 
 1. **Lock** [locked]. No lock, or the lock Claude Code wrote for a stopped
    background session (`isSessionLock`). Any other lock keeps it.
 2. **No unseen files** [unseen]. Each gitlink in the index that is not
    populated has an empty or missing folder. git reads nothing in it, and
    `--force` deletes what is there.
-3. **Its git folders sit in the admin folder** [git folder], [admin]. Each
-   populated submodule's git folder, as its `.git` file names it, is inside
-   `<admin>/modules`, which is no link, and none is inside another
-   [git folder or admin]. Every entry under `<admin>/modules`, read by
+3. **Its git folders sit in the admin folder.** Each populated submodule's
+   git folder, as its `.git` file names it, is inside `<admin>/modules`
+   [outside]. `<admin>/modules` is no link, and no git folder is inside
+   another [admin]. Every entry under `<admin>/modules`, read by
    listings alone and never followed, is a folder on the way to one of them
    or one of them [admin]: a git folder there that no populated submodule
    uses, such as one left by `git submodule deinit`, would go with the admin
@@ -165,7 +165,8 @@ worktree before any status, as "a filter program could run".
   line after the kept line naming the first failure:
   - [locked] `  not settled: it is locked, and not by a stopped session`
   - [unseen] `  not settled: submodule folder "<path>" holds files git does not see`
-  - [git folder] `  not settled: submodule "<path>" has a git folder the cleaner does not read through`
+  - [outside] `  not settled: the git folder of submodule "<path>" is outside the worktree's admin folder`
+  - [git folder] `  not settled: the git folder of submodule "<path>" holds a link, or a file that points git elsewhere`
   - [admin] `  not settled: its admin folder holds something other than its submodules' git folders`
   - [nested] `  not settled: submodule "<path>" holds a submodule of its own`
   - [worktrees] `  not settled: submodule "<path>" has worktrees of its own`
@@ -176,7 +177,7 @@ worktree before any status, as "a filter program could run".
   - [commits] `  not settled: submodule "<path>" holds commits found nowhere else`
   - [hidden] `  not settled: submodule "<path>" holds edits git is told not to check`
   - [sub changed] `  not settled: submodule "<path>" holds changed or untracked files`
-  - [read] `  not settled: a read in a submodule failed`
+  - [read] `  not settled: a read failed while checking its submodules`
   It gets no tag and no override tag, as today.
 
 ## S4 remove
