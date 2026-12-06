@@ -525,7 +525,8 @@ function tokenizeMode(command, bash, depth = 0) {
   };
 
   const mergeSubMode = sub => {
-    for (const s of sub.segments) segments.push(s);
+    // PACT-195: a nested segment's offsets count from the nested text, not the call's.
+    for (const s of sub.segments) segments.push({ ...s, nested: true });
     hasNonSemiSep = true;
     hasEnclosingOrPipeOrBg = true;
     if (sub.hasControlKeyword) hasControlKeyword = true;
@@ -1706,15 +1707,152 @@ function envOptionHits(words, i, add) {
   }
 }
 
+// PACT-195 E0: a shell or an evaluator, as a piece names it, and a variable that names a shell.
+const RUNS_SHELL_TEXT = new Set([
+  'bash', 'sh', 'zsh', 'dash', 'ksh', 'ash', 'mksh', 'fish', 'nu', 'busybox', 'tcsh', 'csh', 'pwsh', 'powershell', 'cmd', 'wsl', 'script', 'su',
+  'eval', 'source', 'invoke-expression', 'iex', 'xargs', 'parallel',
+]);
+const SHELL_VARIABLE_RE = /^(?:\$\{?|%)(?:env:)?(?:shell|bash|0|comspec)(?![A-Za-z0-9_])/i;
+// E2: the programs that never run a quoted argument as shell text; git and gh only for a message operand.
+const TEXT_PROGRAMS = new Set([
+  'node', 'deno', 'bun', 'python', 'python3', 'py', 'perl', 'ruby', 'printf', 'echo', 'jq', 'grep', 'rg', 'curl',
+  'write-output', 'write-host', 'set-content', 'add-content', 'out-file', 'git', 'gh',
+]);
+const MESSAGE_FLAGS = new Set(['-m', '--message', '--body', '-b', '--title', '-t', '--notes']);
+
+/**
+ * Whether a quote-stripped token holds a shell or an evaluator as a piece: split on whitespace and ; | & ( ) `.
+ * @param {string} token
+ */
+function holdsShellPiece(token) {
+  for (const piece of token.split(/[\s;|&()`]+/)) {
+    if (piece === '') continue;
+    if (SHELL_VARIABLE_RE.test(piece)) return true;
+    const lower = piece.toLowerCase();
+    const last = lower.slice(Math.max(lower.lastIndexOf('/'), lower.lastIndexOf('\\')) + 1);
+    if ([lower, last].some(p => RUNS_SHELL_TEXT.has(p) || RUNS_SHELL_TEXT.has(p.replace(/\.exe$/, '')))) return true;
+  }
+  return false;
+}
+
+/**
+ * The index of a segment's first word: its literal first token after leading assignment words and redirections.
+ * @param {string[]} tokens
+ */
+function firstWordAt(tokens) {
+  let i = 0;
+  while (i < tokens.length) {
+    const redir = /^\d*(?:&>|>>|>|<)/.exec(tokens[i]);
+    if (redir) i += redir[0] === tokens[i] ? 2 : 1;
+    else if (ASSIGNMENT.test(tokens[i])) i++;
+    else break;
+  }
+  return i;
+}
+
+/**
+ * The call-level facts the PATH row's exemptions read (PACT-195 E0, E3), each worked out once, when first asked.
+ * @param {string} command @param {string | undefined} shell
+ * @param {{ segments: { tokens: string[] }[] }[]} modes
+ */
+function pathCallFacts(command, shell, modes) {
+  /** @type {boolean | undefined} */
+  let noShell;
+  /** @type {[number, number][] | undefined} */
+  let spans;
+  return {
+    powershell: shell === 'powershell',
+    // E0: no piece of any token in either reading is a shell or an evaluator, and no segment's first word is `.`.
+    noShell: () => (noShell ??= !modes.some(m => m.segments.some(s => s.tokens[firstWordAt(s.tokens)] === '.' || s.tokens.some(holdsShellPiece)))),
+    noEnvText: () => !/env/i.test(command),
+    spans: () => (spans ??= psHashtableSpans(command)),
+  };
+}
+
+/**
+ * A call's hashtable spans under PowerShell's quoting, each from its opening at-sign and brace to its closing brace:
+ * '…' with '' doubled, "…" and bare text with backtick escapes, here-strings skipped. An opening with no matching
+ * closing brace makes no span.
+ * @param {string} text @returns {[number, number][]}
+ */
+function psHashtableSpans(text) {
+  /** @type {[number, number][]} */
+  const spans = [];
+  /** @type {number[]} each open brace: a hashtable's start, or -1 for any other brace */
+  const open = [];
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === '@' && (text[i + 1] === "'" || text[i + 1] === '"') && /^[ \t]*\r?\n/.test(text.slice(i + 2, i + 2 + 64))) {
+      const close = text.indexOf(`\n${text[i + 1]}@`, i + 2);
+      if (close === -1) break;
+      i = close + 2;
+    } else if (c === "'") {
+      for (i++; i < text.length; i++) {
+        if (text[i] === "'" && text[i + 1] === "'") i++;
+        else if (text[i] === "'") break;
+      }
+    } else if (c === '"') {
+      for (i++; i < text.length; i++) {
+        if (text[i] === '`') i++;
+        else if (text[i] === '"') break;
+      }
+    } else if (c === '`') i++;
+    else if (c === '@' && text[i + 1] === '{') {
+      open.push(i);
+      i++;
+    } else if (c === '{') open.push(-1);
+    else if (c === '}' && open.length > 0) {
+      const at = /** @type {number} */ (open.pop());
+      if (at !== -1) spans.push([at, i]);
+    }
+  }
+  return spans;
+}
+
+/**
+ * Whether a PATH hit ASSIGN_RE finds at `at` in a segment's joined text is dropped (PACT-195): E0 holds, and one of E1,
+ * E2 or E3 does. Any other hit keeps today's reading.
+ * @param {{ tokens: string[], rawTokens: string[], tokenOffsets: number[], nested?: boolean }} seg @param {number} at
+ * @param {ReturnType<typeof pathCallFacts>} call
+ */
+function pathHitDropped(seg, at, call) {
+  const { tokens, rawTokens, tokenOffsets } = seg;
+  let i = 0;
+  let start = 0;
+  while (i < tokens.length && start + tokens[i].length <= at) start += tokens[i++].length + 1;
+  if (i === tokens.length || at < start) return false;
+  if (!call.noShell()) return false;
+  const first = firstWordAt(tokens);
+  const word = (tokens[first] ?? '').toLowerCase().replace(/\.exe$/, '');
+  const textProgram = TEXT_PROGRAMS.has(word) && ((word !== 'git' && word !== 'gh') || (i > first && MESSAGE_FLAGS.has(tokens[i - 1])));
+  const raw = rawTokens[i] ?? '';
+  // E1: inside a known text program's text, or a here-string's.
+  if (at > start && (textProgram || /^@['"]/.test(raw))) return true;
+  // E2: a quoted argument of a known text program.
+  if (textProgram && /^(?:['"]|\$'|@['"])/.test(raw)) return true;
+  // E3: a hashtable key, in a PowerShell call that holds no env text, read in a top-level segment.
+  if (call.powershell && !seg.nested && call.noEnvText()) {
+    const off = tokenOffsets[i] ?? -1;
+    if (call.spans().some(([s, e]) => off >= s && off < e)) return true;
+  }
+  return false;
+}
+
 /**
  * The environment overrides a segment's text holds, as { name, glob, kind, op, value }. `kind` is set (an assignment),
- * unset, clear (the whole environment) or other (a shape whose value isn't read). Names are upper-cased.
+ * unset, clear (the whole environment) or other (a shape whose value isn't read). Names are upper-cased. With `path`,
+ * a PATH assignment the PACT-195 exemptions cover is dropped; the text is then the segment's tokens joined by spaces.
+ * @param {string} text @param {string} [segProg]
+ * @param {{ seg: Parameters<typeof pathHitDropped>[0], call: ReturnType<typeof pathCallFacts> } | null} [path]
  */
-function envHits(text, segProg = '') {
+function envHits(text, segProg = '', path = null) {
   /** @type {{ name: string, glob: RegExp | null, kind: string, op: string, value: string }[]} */
   const hits = [];
   const add = (name, kind, op = '=', value = '') => hits.push({ name: name.toUpperCase(), glob: null, kind, op, value });
-  for (const m of text.matchAll(ASSIGN_RE)) add(m[1], 'set', m[2], valueAt(text, m.index + m[0].length));
+  for (const m of text.matchAll(ASSIGN_RE)) {
+    if (path && m[1].toUpperCase() === 'PATH' && pathHitDropped(path.seg, m.index, path.call)) continue;
+    add(m[1], 'set', m[2], valueAt(text, m.index + m[0].length));
+  }
   for (const m of text.matchAll(PS_ASSIGN_RE)) {
     let at = m.index + m[0].length;
     while (text[at] === ' ' || text[at] === '\t') at++;
@@ -4681,10 +4819,12 @@ export function answerCall({ command, provider, cwd, canOverwrite = false, parse
   if (envRows.length > 0) {
     // Each segment's overrides, read once for the whole call, so that a GIT_CONFIG_GLOBAL spelling is judged against
     // every HOME override and every other spelling in the call (PACT-187 S3.4, S3.5).
+    // PACT-195: the PATH row's exemptions read the segment's tokens and the call's shell, its shell words and its hashtables.
+    const pathCall = pathCallFacts(command, shell, [bashMode, psMode]);
     for (const modeInfo of [bashMode, psMode]) {
       for (const seg of modeInfo.segments) {
         const segAt = programAt(seg.tokens);
-        seg.envHits = envHits(seg.tokens.join(' '), segAt < seg.tokens.length ? programName(seg.tokens[segAt]) : '');
+        seg.envHits = envHits(seg.tokens.join(' '), segAt < seg.tokens.length ? programName(seg.tokens[segAt]) : '', { seg, call: pathCall });
       }
     }
     const setHits = setEnvVarHits(command);

@@ -2265,6 +2265,55 @@ const PS_PIPED_GITCONFIG = [
   '$env:GIT_CONFIG_GLOBAL = "$HOME/.pact/gh-app-claude.gitconfig"\n | Out-String\ngit push',
   '$env:GIT_CONFIG_GLOBAL = "$HOME/.pact/gh-app-claude.gitconfig"\n\n# c\n| Out-String\ngit push',
 ];
+// PACT-195 P1, P3: the PATH row no longer reads PATH= in a text program's quoted text, a here-string or a hashtable key;
+// an inline PATH that keeps $PATH still passes. Each in both shells, unless a shell is named.
+const PATH_ALLOWED = [
+  ["node -e 'const path=require(\"path\"); console.log(path)'"],
+  ["python -c \"path='x'; print(path)\""],
+  ["printf 'PATH=%s\\n' x > f.txt"],
+  ['git commit -m "PATH=/x"'],
+  ['echo "PATH=/x"'],
+  ["$o = [pscustomobject]@{ Name='a'; Path='b' }; $o", ['powershell']],
+  ["@'\nPath=x\n'@ | Set-Content f.txt", ['powershell']],
+  ['PATH=$PATH:/x git push'],
+];
+// PACT-195 P2: still refused, each with the branch whose loss would let it through.
+const PATH_REFUSED = [
+  // E0: a shell or an evaluator anywhere in the call, compared per piece, a dot-sourced file and a variable shell.
+  ["printf 'PATH=/x gh pr create' | sh"],
+  ["echo 'PATH=/x git push' | bash"],
+  ["echo 'PATH=/x gh pr create' > f; watch 'sh f'"],
+  ["printf 'export PATH=/x\\n' > e.sh; . ./e.sh; gh pr create"],
+  ["echo 'PATH=/x gh pr create' | $SHELL"],
+  ["echo 'PATH=/x' | xargs -I{} env {} gh pr create"],
+  // E1 tied to E2's list.
+  ["watch -n5 'cd r && PATH=/x gh pr create'"],
+  ["npm pkg set 'scripts.x=PATH=/x gh pr create'"],
+  // E2's first-word list, its git and gh operand rule, awk off it, and its start read from the raw token.
+  ['export "PATH=/x"; gh pr create'],
+  ['env "PATH=/x" gh pr create'],
+  ["declare -x 'PATH=/x'; git push"],
+  ["git submodule foreach 'PATH=/x gh pr create'"],
+  ["gh alias set co '!PATH=/x gh pr create'"],
+  ["awk 'BEGIN{system(\"PATH=/x gh pr create\")}'"],
+  ['PATH="/x" git push'],
+  // E1 judged per token.
+  ['FOO=1 PATH=/x gh pr create'],
+  // E3 in PowerShell alone, and only in a call with no env text.
+  ['echo @{; PATH=/x gh pr create; echo }', ['bash']],
+  ["@{PATH='C:\\x'}.GetEnumerator() | ForEach-Object { Set-Item \"Env:$($_.Key)\" $_.Value }; gh pr create", ['powershell']],
+  ["$e=@{PATH='C:\\x'}; Start-Process gh -Environment $e", ['powershell']],
+  // Plain regressions: today's refusals.
+  ['PATH=/x git push'],
+  ['PATH=/c/Program\\ Files/x gh pr create'],
+  ['export PATH=/x; gh pr create'],
+  ['if true; then PATH=/x gh pr create; fi'],
+  ['timeout 5 env PATH=/x gh pr create'],
+  ['sudo PATH=/x gh pr create'],
+  ['git log @{u; PATH=/x gh pr create'],
+  ["$env:Path = 'C:\\x'; gh pr create", ['powershell']],
+  ["[Environment]::SetEnvironmentVariable('Path', 'C:\\x', 'Process')", ['powershell']],
+];
 const GIT_CONFIG_REFUSED = [
   ['git -c credential.helper= push', 'identity-git-config'],
   ['git -c Credential.helper= push', 'identity-git-config'],
@@ -2306,6 +2355,9 @@ test('PACT-186 C12: the env rows refuse each override shape, in any letter case,
   // PACT-187 C8, in the rows alone too.
   for (const [command, id] of [...N_REFUSED, ...GH_AUTH_REFUSED.filter(([c]) => /-at |-ath|=true/.test(c))]) refusedRowsOnly(only, command, undefined, { id });
   for (const command of ['gh auth status', 'gh auth status -h github.com']) allowedRowsOnly(only, command);
+  // PACT-195 P1 to P3: the PATH row's exemptions, in the rows alone.
+  for (const [command, shells] of PATH_ALLOWED) allowedRowsOnly(only, command, shells);
+  for (const [command, shells] of PATH_REFUSED) refusedRowsOnly(only, command, shells, { id: 'identity-env-path' });
 
   // PACT-187 C6: GIT_CONFIG_GLOBAL judged on its raw text, per shell, with HOME or USERPROFILE untouched and at the pin's home.
   const C6_REFUSED = [
