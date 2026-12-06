@@ -7,7 +7,7 @@
 //   hover   it hovers where it caught up, then fades into the page
 //   idle    from then on it passes by now and then; a new scroll brings it back to the pointer
 import { FULL, LUMPS as N, PALETTES, RINGS, brush, clamp, createWhim, ease, inkOf, mix } from '../../vendor/wisp/skin.js';
-import { PASSES, follow as track, glowUnder, isLeaving, within } from './wisp/rules.js';
+import { PASSES, follow as track, glowUnder, isBackDue, isLeaving, isPassDue, within } from './wisp/rules.js';
 
 const stage = document.querySelector('.stage');
 const gate = stage?.querySelector('.gate');
@@ -264,6 +264,10 @@ function start() {
   let pulseIter = null;
   let heartAt = 0;
   let visit = null;
+  /** Passes made since it last faded, the last scroll, and the wait for a touch reader to stop scrolling. */
+  let passes = 0, scrollMs = 0, backTimer = 0;
+  const inst = document.querySelector('.inst');
+  const isInstallSeen = () => { const r = inst?.getBoundingClientRect(); return !!r && r.bottom > 0 && r.top < innerHeight; };
   let visitTimer = 0;
   let landed = [false, false, false, false];
   let imploded = false;
@@ -403,7 +407,7 @@ function start() {
     if (scrolledAgain && (was === 'fade' || was === 'idle')) comeBack(to);
     follower = track(follower, { head: body.head, pointer: to, girth: body.girth, amp: body.amp, now: clock, scrolled: scrolledAgain });
     scrolledAgain = false;
-    if (follower.phase === 'idle' && was !== 'idle') later(within(PASSES.first, random()));
+    if (follower.phase === 'idle' && was !== 'idle') { passes = 0; later(within(PASSES.first, random())); }
     const free = { focus: null, home: null, swell: 0, pinch: null, lift: 0, squash: 1, pal: 'free' };
     if (follower.phase === 'crawl') Object.assign(want, free, { aim: follower.aim, crawl: true, gather: 0, girth: 26 * FOLLOW, heat: 0.25, amp: 1 });
     else if (follower.phase === 'hover') Object.assign(want, free, { aim: follower.aim, crawl: false, stiff: 2.4, gather: 0.85, girth: 24 * FOLLOW, heat: 0.3, amp: 1 });
@@ -435,6 +439,9 @@ function start() {
   function pass() {
     if (phase !== 'after' || follower.phase !== 'idle' || calm.matches) return;
     if (document.hidden) return later(4);
+    // After the last pass it stays still until the next scroll; over the install steps it waits.
+    if (!isPassDue(passes, isInstallSeen())) return passes < PASSES.most ? later(4) : undefined;
+    passes++;
     const scale = min(1, 0.5 + innerWidth / 2600);
     body.seed = between(0, 20);
     visit = {
@@ -546,7 +553,14 @@ function start() {
   addEventListener('pointerdown', e => { pointer = { x: e.clientX, y: e.clientY }; }, { passive: true });
   addEventListener('scroll', () => {
     if (calm.matches) return requestAnimationFrame(still);
-    if (phase === 'after') scrolledAgain = true;
+    if (phase === 'after') {
+      scrollMs = performance.now();
+      clearTimeout(backTimer);
+      if (isBackDue(fine.matches, 0)) scrolledAgain = true;
+      else backTimer = setTimeout(() => { if (isBackDue(false, (performance.now() - scrollMs) / 1000)) { scrolledAgain = true; wake(); } }, 1000);
+      // On touch the wait wakes it, not the scroll.
+      if (!scrolledAgain) return;
+    }
     wake();
   }, { passive: true });
   addEventListener('resize', () => (calm.matches ? still() : wake()));

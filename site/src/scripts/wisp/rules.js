@@ -24,8 +24,20 @@ export function follow(state, { head, pointer, girth, amp, now, scrolled }) {
   return { phase, restAt, since, aim };
 }
 
-/** The website's passes, in seconds: the first after the fade, the wait between two, and how long one lasts. */
-export const PASSES = { first: [3, 6], between: [8, 28], lasts: [10, 13] };
+/**
+ * The website's passes, in seconds: the first after the fade, the wait between two, and how long one lasts; and how
+ * many it makes before it stays still, so that the motion ends on its own (WCAG 2.2.2) until the next scroll.
+ */
+export const PASSES = { first: [3, 6], between: [8, 28], lasts: [10, 13], most: 3 };
+
+/** Whether one more pass is due: not past the last one, and not while the install steps are on screen. */
+export const isPassDue = (made, isInstallSeen) => made < PASSES.most && !isInstallSeen;
+
+/**
+ * Whether a scroll, once it has gone, brings it back: with a mouse at once, and on touch only once the reader has
+ * stopped scrolling for a second, so that it does not sit on the words being read.
+ */
+export const isBackDue = (isFine, sinceScroll) => isFine || sinceScroll >= 1;
 export const within = ([least, most], chance) => least + chance * (most - least);
 
 /**
