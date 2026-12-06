@@ -620,9 +620,10 @@ function orphansOf(jobs, records, main, container, worktrees, platform) {
   }
   return [...byName.values()].sort((a, b) => (basename(a.path) < basename(b.path) ? -1 : 1)).map(({ path, jobs: js }) => {
     const name = basename(path);
-    if (js.length > 1) return { name, path, orphan: true, keep: TWO_SESSIONS };
+    // A gone worktree is never kept; only its session can stay, and why is the session's `stay`, as a worktree's is.
+    if (js.length > 1) return { name, path, orphan: true, keep: null, session: { stay: TWO_SESSIONS } };
     // With no branch named, remove couldn't check that the branch is gone (S3.3), so the session stays.
-    if (typeof js[0].worktreeBranch !== 'string') return { name, path, orphan: true, keep: DISAGREE };
+    if (typeof js[0].worktreeBranch !== 'string') return { name, path, orphan: true, keep: null, session: { stay: DISAGREE } };
     const session = { job: js[0].short, sessionId: js[0].sessionId, branch: js[0].worktreeBranch };
     return { name, path, main, orphan: true, keep: null, session, tag: tagOf({ main, orphan: name, session }) };
   });
@@ -1085,7 +1086,7 @@ function overrideTagOf(item, bare = false) {
 
 /**
  * One block of show: a linked worktree, or a session whose worktree is gone (`orphan`, PACT-36 S2.7).
- * @typedef {{ name: string, path: string, branch?: string | null, tip?: string, keep: string | null, note?: string | string[], keepLists?: any[], facts?: any, risk?: any, tag?: string | null, overrideTag?: string | null, session?: { job?: string, sessionId?: string, branch?: string | null, stay?: string }, main?: string, orphan?: boolean, removedOk?: boolean, noClaude?: boolean }} Item
+ * @typedef {{ name: string, path: string, branch?: string | null, tip?: string, keep: string | null, note?: string | string[], keepLists?: any[], facts?: any, risk?: any, tag?: string | null, overrideTag?: string | null, session?: { job?: string, sessionId?: string, branch?: string | null, stay?: string }, main?: string, orphan?: boolean, removedOk?: boolean }} Item
  */
 
 /**
@@ -1327,17 +1328,18 @@ export function readAll(git, { repo, worktrees, home, cwd, platform, recoverable
   // The sessions whose worktree is already gone come after the worktrees (PACT-36 S2.7).
   for (const o of orphansOf(jobs, records, main, container, worktrees, platform)) {
     // With no claude to take it off, an orphan's session stays, and it gets no tag (PACT-36 S3.7).
-    if (claude === null && o.session) {
-      o.keep = NO_CLAUDE;
+    if (claude === null && o.session?.job) {
+      o.session = { ...o.session, stay: NO_CLAUDE };
       o.tag = null;
     } else if (o.session?.branch && !branchGoneIn(git, main, o.session.branch)) {
       // Its branch still there, remove would keep the session (S3.3), so show says so and gives no tag.
-      o.keep = BRANCH_THERE;
+      o.session = { ...o.session, stay: BRANCH_THERE };
       o.tag = null;
     }
     items.push(o);
   }
-  for (const i of items) if (claude === null && i.session?.job && !i.orphan) i.noClaude = true;
+  // With no claude, a worktree's sure match stays too. A new object, so the facts' session, which the tag covers, is unchanged.
+  for (const i of items) if (claude === null && i.session?.job && !i.orphan) i.session = { ...i.session, stay: NO_CLAUDE };
   return items;
 }
 
@@ -1376,7 +1378,7 @@ function undoLine(f, { files, stays }) {
 /** One candidate's name-back. */
 export function blockLines(item) {
   // A session whose worktree is gone (PACT-36 S2.7): its own block, with a tag when one job names the folder.
-  if (item.orphan) return [`gone worktree ${folderName(item.name)}`, item.keep ? `  its session stays in the list: ${item.keep}` : `  ${ORPHAN_LINE}`, ...(item.tag ? [`  tag ${item.tag}`] : [])];
+  if (item.orphan) return [`gone worktree ${folderName(item.name)}`, item.session?.stay ? `  its session stays in the list: ${item.session.stay}` : `  ${ORPHAN_LINE}`, ...(item.tag ? [`  tag ${item.tag}`] : [])];
   const out = [`worktree ${folderName(item.name)}`];
   // The links list is never cut: each link is a step the owner must take by hand first.
   if (item.keep) return [...out, `  kept: ${item.keep}`, ...[item.note ?? []].flat().map(n => `  ${n}`),...(item.keepLists ?? []).flatMap(([title, names, all]) => listLines(title, names, quoted, all ? Infinity : LISTED))];
@@ -1389,7 +1391,7 @@ export function blockLines(item) {
   out.push(f.branch === null ? `  detached at ${short(f.tip)}` : `  branch ${esc(f.branch)} at ${short(f.tip)}`);
   // The session that ran here (PACT-36 S4.1): it leaves the list after the removal, or the reason it stays.
   const s = item.session;
-  if (s) out.push(s.stay ? `  its session stays in the list: ${s.stay}` : item.noClaude ? `  its session stays in the list: ${NO_CLAUDE}` : `  ${SURE_LINE}`);
+  if (s) out.push(s.stay ? `  its session stays in the list: ${s.stay}` : `  ${SURE_LINE}`);
   if (f.stops) out.push('  in use by a finished background session; remove stops it first');
   // The counts are printed so that a cut display still states the loss.
   if (files) out.push(`  WARNING: the override deletes ${changed.length} changed and ${untracked.length} untracked file(s) git holds no copy of`);
