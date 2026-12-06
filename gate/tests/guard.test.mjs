@@ -2364,6 +2364,13 @@ test('PACT-197 G1: an Env: glob keeps its answers, and a glob of many stars is a
   const at = rowsHome(t);
   for (const command of ['Remove-Item Env:g?_C*DIR', 'Remove-Item Env:*_provider']) assert.deepEqual(rowAnswer(at, command), { decision: 'deny', id: 'identity-env-gh-config' }, command);
   for (const command of ['Remove-Item Env:GH.CONFIG*', 'Remove-Item Env:GH_?', 'Remove-Item Env:*Q']) assert.equal(rowAnswer(at, command), null, command);
+  // A unit outside ASCII matches no ASCII letter, as flag i without u had it: the Kelvin sign is not k, and long s is not s.
+  const kelvin = String.fromCharCode(0x212a);
+  const longS = String.fromCharCode(0x17f);
+  for (const [ascii, other] of [['GIT_AS?PASS', `GIT_AS${kelvin}PASS`], ['PACT_GH_?HIM', `PACT_GH_${longS}HIM`]]) {
+    assert.ok(rowAnswer(at, `Remove-Item Env:${ascii.toLowerCase()}`), ascii);
+    assert.equal(rowAnswer(at, `Remove-Item Env:${other}`), null, other);
+  }
   // The bad case: 64 stars, then a letter that ends a row's name (R) or none (Q); HOME, compared on every call, ends in neither.
   for (const [last, expected] of [['R', { decision: 'deny', id: 'identity-env-gh-config' }], ['Q', null]]) {
     const glob = `${'*'.repeat(64)}${last}`;
@@ -2372,6 +2379,12 @@ test('PACT-197 G1: an Env: glob keeps its answers, and a glob of many stars is a
     const elapsed = Date.now() - started;
     assert.ok(elapsed < 3000, `${glob} took ${elapsed} ms (>= 3000 ms)`);
   }
+  // About 1 MiB of short globs, each one tested against every row's names; none names one.
+  const many = `Remove-Item ${Array.from({ length: 100_000 }, (_, i) => `Env:???${'QJXZVW'[i % 6]}`).join(' ')}`;
+  const started = Date.now();
+  assert.equal(rowAnswer(at, many), null, 'many short globs');
+  const elapsed = Date.now() - started;
+  assert.ok(elapsed < 3000, `many short globs took ${elapsed} ms (>= 3000 ms)`);
 });
 
 // PACT-186 C13: the gitConfig rows, among git's global options and on git config writes.

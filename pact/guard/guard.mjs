@@ -1661,15 +1661,22 @@ const bare = w => w.replace(/^['"(]+/, '').replace(/[;&|)'"]+$/, '');
 const endsCommand = w => /[;&|]$/.test(w);
 /** @typedef {{ test: (name: string) => boolean }} NameGlob */
 /**
- * A UTF-16 unit as a case-insensitive RegExp without the u flag compares it: upper-cased, unless that changes its length or takes it into ASCII.
- * @param {string} c
+ * A UTF-16 unit's code as a case-insensitive RegExp without the u flag compares it: upper-cased, unless that changes its
+ * length or takes it into ASCII.
+ * @param {number} code
  */
-function foldUnit(c) {
-  const u = c.toUpperCase();
-  return u.length !== 1 || (c.charCodeAt(0) >= 128 && u.charCodeAt(0) < 128) ? c : u;
+function foldCode(code) {
+  if (code < 128) return code >= 97 && code <= 122 ? code - 32 : code;
+  const u = String.fromCharCode(code).toUpperCase();
+  return u.length !== 1 || u.charCodeAt(0) < 128 ? code : u.charCodeAt(0);
 }
-// The units a RegExp's . never matches: line feed, carriage return, U+2028 and U+2029.
-const LINE_ENDS = new Set([0x0a, 0x0d, 0x2028, 0x2029].map(code => String.fromCharCode(code)));
+/**
+ * Whether a unit's code is one a RegExp's . never matches: line feed, carriage return, U+2028 or U+2029.
+ * @param {number} code
+ */
+const lineEnd = code => code === 0x0a || code === 0x0d || code === 0x2028 || code === 0x2029;
+const STAR = -1;
+const ANY = -2;
 /**
  * A glob over names, as an Env: operand holds one, with the answers the RegExp `^…$` (flag i) made from it gave: `*` any
  * run and `?` any one unit, neither of them a line end, and every other unit itself in any letter case. It is matched
@@ -1678,30 +1685,32 @@ const LINE_ENDS = new Set([0x0a, 0x0d, 0x2028, 0x2029].map(code => String.fromCh
  * @param {string} p @returns {NameGlob}
  */
 function globRe(p) {
-  /** @type {string[]} */
+  /** @type {number[]} */
   const parts = [];
   for (let i = 0; i < p.length; i++) {
     const c = p[i];
-    if (c === '*' && parts.at(-1) === '*') continue;
-    parts.push(c === '*' || c === '?' ? c : foldUnit(c));
+    if (c === '*' && parts.at(-1) === STAR) continue;
+    parts.push(c === '*' ? STAR : c === '?' ? ANY : foldCode(p.charCodeAt(i)));
   }
-  const fixed = parts.filter(c => c !== '*').length;
+  const fixed = parts.filter(c => c !== STAR).length;
   return {
     test(name) {
       const n = name.length;
       // Each part but a star takes one unit of the name, so a glob holding more of them than the name has units can't match.
       if (fixed > n) return false;
-      let row = Array.from({ length: n + 1 }, (_, j) => j === 0);
+      let row = new Uint8Array(n + 1);
+      let next = new Uint8Array(n + 1);
+      row[0] = 1;
       for (const c of parts) {
-        const next = Array.from({ length: n + 1 }, () => false);
-        for (let j = 0; j <= n; j++) {
-          const unit = name[j - 1];
-          if (c === '*') next[j] = row[j] || (j > 0 && next[j - 1] && !LINE_ENDS.has(unit));
-          else if (j > 0 && row[j - 1]) next[j] = c === '?' ? !LINE_ENDS.has(unit) : foldUnit(unit) === c;
+        next[0] = c === STAR ? row[0] : 0;
+        for (let j = 1; j <= n; j++) {
+          const code = name.charCodeAt(j - 1);
+          if (c === STAR) next[j] = row[j] || (next[j - 1] && !lineEnd(code)) ? 1 : 0;
+          else next[j] = row[j - 1] && (c === ANY ? !lineEnd(code) : foldCode(code) === c) ? 1 : 0;
         }
-        row = next;
+        [row, next] = [next, row];
       }
-      return row[n];
+      return row[n] === 1;
     },
   };
 }
