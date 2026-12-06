@@ -2,7 +2,7 @@
 <html lang="en" data-vl-theme="sheet">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-/w6RU8mwLI9zkk1AkI/0OsTlv1XvPDooq1TvQoF1m7k='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-3+waij/QpL7WBnsHfK3w8sAiV6Y6iPuW8b/IWIOGNo4='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
 <script>try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.setAttribute('data-vl-scheme','dark')}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Scriptorium</title>
@@ -3336,7 +3336,7 @@ input[type="number"].vl-input { width: 5.5em; font-variant-numeric: tabular-nums
 </script>
 <script>
 'use strict';
-const PACT = /* pact-data:begin */ {
+const PACT = /** @type {PactData} */ (/* pact-data:begin */ {
  "always": [
   {
    "mark": "stop-and-escalate",
@@ -8231,7 +8231,7 @@ const PACT = /* pact-data:begin */ {
   "agents": []
  },
  "machine": null
-} /* pact-data:end */;
+} /* pact-data:end */);
 
 /* parts-code:begin */
 function listJoin(xs) {

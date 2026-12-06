@@ -19,6 +19,8 @@ import { tempDir } from './tree.mjs';
 
 const WIN = process.platform === 'win32';
 const PAGE = readFileSync(join(REPO, PAGE_REL), 'utf8');
+// The page's own script as the type check reads it (PACT-153 step 3); buildPage puts it into the page.
+const MODULE = readFileSync(join(REPO, 'builder', 'scriptorium.mjs'), 'utf8');
 const PAGE_NAME = basename(PAGE_REL);
 // The page starts at Level 3 · Full, so a save from its start is the pact's default configuration (#183 T4a).
 const DEFAULT_CONFIG = JSON.parse(readFileSync(join(REPO, 'builder', 'default-config', 'config.json'), 'utf8'));
@@ -143,8 +145,8 @@ function pageProblems(html, pin = VELLUM_PIN) {
 /** The page with its policy hashes (and carried data) rebuilt, as builder/build.mjs writes it. */
 const rehash = html => buildPage(REPO, html);
 
-/** The page with `code` added as the first line of its script, hashes rebuilt, so only the planted rule can fire. */
-const inScript = code => rehash(PAGE.replace("<script>\n'use strict';\n", `<script>\n'use strict';\n${code}\n`));
+/** The page built with `code` added as the first line of its script's module, hashes rebuilt, so only the planted rule can fire. */
+const inScript = code => buildPage(REPO, PAGE, undefined, [], null, MODULE.replace("\n'use strict';\n", `\n'use strict';\n${code}\n`));
 
 /** The page with `markup` added at the start of its body. */
 const inBody = markup => PAGE.replace('<body class="vl-paper">\n', `<body class="vl-paper">\n${markup}\n`);
@@ -287,6 +289,13 @@ for (const [name, plant, refusal] of SCRIPT_PLANTS) {
     assert.ok(pageProblems(bad).includes('scripts'), `expected scripts, got ${JSON.stringify(pageProblems(bad))}`);
   });
 }
+
+// PACT-153 step 3, claim 7: the module's imports are for the type check alone; one outside the marks the build fills would reach the page.
+test('bad module: an import outside the parts-code and render-code marks is refused by buildPage', () => {
+  const bad = MODULE.replace("\n'use strict';\n", "\n'use strict';\nimport { x } from './x.mjs';\n");
+  assert.notEqual(bad, MODULE, 'the plant changed nothing');
+  assert.throws(() => buildPage(REPO, PAGE, undefined, [], null, bad), /imports or exports outside/);
+});
 
 test('a new URL inside a pinned block is caught as external-url even when the hash constant is updated to match', () => {
   for (const name of ['bundle', 'behaviours']) {

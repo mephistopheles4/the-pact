@@ -122,7 +122,7 @@ export const guardScriptRel = format => `${GUARD_DEST}${format}.mjs`;
 // gate/shared.mjs: installed under pact/builder/ in the repo's own layout
 // whenever /scriptorium installs. Its gate files are the only gate files that
 // ever install. The agents and the presets go by pattern.
-export const BUILDER_KIT = Object.freeze(['builder/build.mjs', 'builder/default-config.mjs', 'builder/parts.mjs', 'builder/scriptorium.html', 'pact/rules.source.md', 'docs/brand/scriptorium/scriptorium-mark.svg', 'examples/pact-config/builder.json', 'gate/harness-render.mjs', 'gate/harnesses.mjs', 'gate/install-core.mjs', 'gate/render-core.mjs', 'gate/render.mjs', 'gate/shared.mjs', 'harnesses/known.json']);
+export const BUILDER_KIT = Object.freeze(['builder/build.mjs', 'builder/default-config.mjs', 'builder/parts.mjs', 'builder/scriptorium.html', 'builder/scriptorium.mjs', 'pact/rules.source.md', 'docs/brand/scriptorium/scriptorium-mark.svg', 'examples/pact-config/builder.json', 'gate/harness-render.mjs', 'gate/harnesses.mjs', 'gate/install-core.mjs', 'gate/render-core.mjs', 'gate/render.mjs', 'gate/shared.mjs', 'harnesses/known.json']);
 export const BUILDER_KIT_PATTERNS = Object.freeze([/^pact\/agents\/[^/]+\.md$/, /^pact\/commands\/[^/]+\.md$/, /^pact\/workflows\/[^/]+\.md$/, /^pact\/review\.md$/, /^pact\/settings\.overlay\.json$/, /^builder\/presets\/[^/]+\.json$/, /^builder\/default-config\/config\.json$/, /^builder\/default-config\/blocks\/[^/]+\.md$/]);
 export const inKit = rel => BUILDER_KIT.includes(rel) || BUILDER_KIT_PATTERNS.some(re => re.test(rel));
 const KIT_DEST = '.pact/builder/';

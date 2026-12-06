@@ -97,6 +97,8 @@ const PARTS_FILE = join(dirname(fileURLToPath(import.meta.url)), 'parts.mjs');
 // The installer's harness descriptions and renderer, copied in from gate/ (spec
 // 0007 S11), so the page shows what the install would write.
 const RENDER_CODE_RE = /\/\* render-code:begin \*\/[\s\S]*?\/\* render-code:end \*\//;
+// The page's own script (PACT-153), kept as a module the type check reads and put into the page at each build.
+const PAGE_CODE_FILE = join(dirname(fileURLToPath(import.meta.url)), 'scriptorium.mjs');
 // The Scriptorium mark (#275), copied into the page's head as plain markup.
 const MARK_REL = 'docs/brand/scriptorium/scriptorium-mark.svg';
 const MARK_SLOT_RE = /(<span class="brand-mark" aria-hidden="true">)[\s\S]*?(<\/span>)/;
@@ -120,6 +122,23 @@ function markMarkup(root) {
     if (attrs.replace(/([^\s=]+)="([^"]*)"/g, '').trim()) fail(`${MARK_REL} holds an attribute the page cannot read`);
   }
   return svg.replace(/ width="24" height="24"/, ' width="34" height="34"');
+}
+
+/**
+ * builder/scriptorium.mjs as the page's own script: from its 'use strict'
+ * line on, so its header and the types above that line stay out of the page.
+ * Its imports stand between the parts-code and render-code marks, which
+ * buildPage fills; one anywhere else would reach the page, which runs it as a
+ * plain script, so it is refused.
+ * @param {string} text the module's text
+ */
+function pageCode(text) {
+  const at = text.search(/^'use strict';$/m);
+  if (at < 0) fail("builder/scriptorium.mjs has no 'use strict' line, where the page's script starts");
+  const code = text.slice(at);
+  // A statement only: import( and import.meta are the content policy's to judge.
+  if (/^\s*(?:import\b(?!\s*[(.])|export\b)/m.test(code.replace(PARTS_CODE_RE, '').replace(RENDER_CODE_RE, ''))) fail('builder/scriptorium.mjs imports or exports outside its parts-code and render-code marks, which the page cannot carry');
+  return code;
 }
 
 /** builder/parts.mjs as page script: its header comment, its import and every "export " taken off, and what it imports put ahead of it. */
@@ -918,9 +937,18 @@ export function personalPresets(root, pact, dir = personalPresetsDir(root)) {
   return { presets, findings };
 }
 
-/** The page `html` with its data object rebuilt from the pact and the builder file, and its policy hashes recomputed. */
-export function buildPage(root, html, builderFile = join(root, EXAMPLE_BUILDER_REL), ownPresets = [], machine = null) {
+/**
+ * The page `html` with its own script taken from `code`, the text of
+ * builder/scriptorium.mjs, its data object rebuilt from the pact and the
+ * builder file, and its policy hashes recomputed.
+ */
+export function buildPage(root, html, builderFile = join(root, EXAMPLE_BUILDER_REL), ownPresets = [], machine = null, code = readFileSync(PAGE_CODE_FILE, 'utf8')) {
   if (!DATA_RE.test(html)) fail('the page has no pact-data marks');
+  // The page's own script is the one holding the data marks; the module takes its place whole.
+  const holders = [...html.matchAll(SCRIPT_RE)].filter(m => DATA_RE.test(m[1]));
+  if (holders.length !== 1) fail('the page has the pact-data marks in more than one script, or outside a script');
+  const [{ index, 0: whole }] = holders;
+  html = `${html.slice(0, index)}<script>\n${pageCode(code)}</script>${html.slice(index + whole.length)}`;
   const pact = pactData(root);
   const { builder, refusals } = loadBuilder(builderFile, pact);
   if (!builder) fail(`the builder file is refused: ${refusals.join('; ')}`);
