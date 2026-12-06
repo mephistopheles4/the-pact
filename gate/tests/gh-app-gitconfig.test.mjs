@@ -7,7 +7,7 @@ import { copyFileSync, mkdirSync, readFileSync, realpathSync, writeFileSync } fr
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { OWNER_MARKER, ownerLines } from '../../pact/tools/gh-app.mjs';
+import { OWNER_MARKER, REASONS, ownerLines } from '../../pact/tools/gh-app.mjs';
 import { identityGitconfigText } from '../install-core.mjs';
 import { REPO } from './text.mjs';
 import { tempDir } from './tree.mjs';
@@ -106,5 +106,16 @@ test('the agent gitconfig under real git: with the real helper and no pin, fill 
   const fill = w.git(['credential', 'fill'], FILL);
   assert.notEqual(fill.status, 0, 'the fill fails');
   assert.ok(!`${fill.stdout}${fill.stderr}`.includes(CANARY), 'no fall back to the system helper');
+  assert.ok(!fill.stdout.includes('password='), 'no credential came out');
+});
+
+// PACT-194: the real helper line clears an inherited NODE_OPTIONS, so the helper's Node starts and
+// stops at the missing pin, not at the tls refusal a set NODE_OPTIONS would bring.
+test('the agent gitconfig under real git: the helper line clears an inherited NODE_OPTIONS, so the fill stops at the pin, not tls', t => {
+  const w = world(t);
+  const fill = w.git(['credential', 'fill'], FILL, { NODE_OPTIONS: '--no-deprecation' });
+  assert.notEqual(fill.status, 0, 'the fill fails');
+  assert.ok(fill.stderr.includes(REASONS['pin/missing']), 'the helper ran and reached the pin check');
+  assert.ok(!fill.stderr.includes(REASONS.tls), 'NODE_OPTIONS did not reach the helper');
   assert.ok(!fill.stdout.includes('password='), 'no credential came out');
 });

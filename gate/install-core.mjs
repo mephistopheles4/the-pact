@@ -2469,7 +2469,7 @@ function iniValue(v, force = false) {
  */
 export function identityGitconfigText({ userHome, nodePath, app, xdg }) {
   const h = slashed(userHome);
-  const helper = `!"${slashed(nodePath)}" "${h.replace(/\/$/, '')}/.pact/tools/gh-app.mjs" git-credential --provider claude`;
+  const helper = `!NODE_OPTIONS= "${slashed(nodePath)}" "${h.replace(/\/$/, '')}/.pact/tools/gh-app.mjs" git-credential --provider claude`;
   return [
     '[include]',
     `  path = ${iniValue(`${h}/.gitconfig`)}`,

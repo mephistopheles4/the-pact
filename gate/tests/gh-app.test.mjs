@@ -10,7 +10,7 @@ import { chmodSync, closeSync, existsSync, lstatSync, mkdirSync, openSync, readF
 import { delimiter, dirname, isAbsolute, join } from 'node:path';
 import { test } from 'node:test';
 import { answerCall } from '../../pact/guard/guard.mjs';
-import { FALLBACK_ENV, NONE_TTL_MS, OWNER_MARKER, REASONS, Refusal, SETS, SHIM_MARKER, gitconfigText, main, makeCredStore, mintToken, originRepo, parseArgs, parseRepo, pemToDer, shimText } from '../../pact/tools/gh-app.mjs';
+import { FALLBACK_ENV, NONE_TTL_MS, OWNER_MARKER, REASONS, Refusal, SETS, SHIM_MARKER, gitconfigText, main, makeCredStore, mintPublicRead, mintToken, originRepo, parseArgs, parseRepo, pemToDer, shimText } from '../../pact/tools/gh-app.mjs';
 import { PS_ENCODED, PS_SCRIPT } from '../../pact/tools/keystore.mjs';
 import { guardRules } from '../install-core.mjs';
 import { BOT, IDS, NODE, OWNER, SLUG, derOf, keys, leakSurface, printed, readBack, world, writeGhPath, writePem, writePin } from './gh-app-world.mjs';
@@ -89,6 +89,59 @@ test('mintToken asks for one repo and the set\'s permissions, signed as the app 
       await refusesWith(r.run(w), r.reason);
       assert.equal(w.store.has(`the-pact/gh-app/claude/token/${OWNER}/sandbox/git`), false, 'nothing cached');
       assert.equal(w.store.has(`the-pact/gh-app/claude/token/${OWNER}/sandbox/none`), false, 'no "not installed" remembered');
+    });
+  }
+}
+
+// PACT-194 C1: Node trusting more than its bundled authorities, or any Node option or key log set,
+// refuses `tls` before any fetch, key read or pin check: the bad case for the trust family.
+{
+  const cases = [
+    { id: 'widened-authority-set', world: { caSets: () => ({ default: ['ca-1', 'ca-2', 'proxy-ca'], bundled: ['ca-1', 'ca-2'] }) } },
+    { id: 'same-length-authority-set-one-entry-differs', world: { caSets: () => ({ default: ['ca-1', 'proxy-ca'], bundled: ['ca-1', 'ca-2'] }) } },
+    { id: 'authority-sets-throw', world: { caSets: () => { throw new Error('no getCACertificates'); } } },
+    { id: 'no-authority-sets', world: { caSets: null } },
+    { id: 'config-file-option', world: { execArgv: ['--config-file=node.config.json'] } },
+    { id: 'node-options-quoted-keylog-lowercase-key', world: { env: { node_options: '--tls""-keylog=keys.log' } } },
+    { id: 'tls-reject-decoy-first', world: { env: { node_tls_reject_unauthorized: '1', NODE_TLS_REJECT_UNAUTHORIZED: '0' } } },
+    { id: 'sslkeylogfile-lowercase-key', world: { env: { sslkeylogfile: 'keys.log' } } },
+  ];
+  // Every case through the mint; the public read's own call site once.
+  const runs = c => [['mintToken', w => mint(w)], ...(c === cases[0] ? [['mintPublicRead', w => mintPublicRead(w.io, 'claude')]] : [])];
+  for (const c of cases) {
+    for (const [what, run] of runs(c)) {
+      test(`PACT-194 C1: ${what} refuses tls: ${c.id}`, async t => {
+        const w = world(t, c.world);
+        const reads = [];
+        const read = w.io.credStore.read;
+        w.io.credStore.read = tgt => (reads.push(tgt), read(tgt));
+        await refusesWith(run(w), 'tls');
+        assert.deepEqual(w.spy.fetches, [], 'no fetch');
+        assert.deepEqual(reads, [], 'no key or token read');
+        assert.deepEqual(w.spy.spawns, [], 'no pin check');
+      });
+    }
+  }
+}
+
+// PACT-194 C3: a real Node child, with a minimal environment, prints only true or false for
+// tlsUnsafe(realIo()): each way of widening trust or setting an option, as Node itself reads it.
+{
+  const child = join(import.meta.dirname, 'fixtures', 'tls-unsafe-child.mjs');
+  const extraCa = join(import.meta.dirname, 'fixtures', 'tls-extra-ca.pem');
+  const base = Object.fromEntries(['PATH', 'SystemRoot'].map(k => [k, process.env[k]]).filter(([, v]) => v !== undefined));
+  const rows = [
+    { id: 'an extra authority', env: () => ({ NODE_EXTRA_CA_CERTS: extraCa }), want: 'true' },
+    // As a flag, with the child reading its own execArgv as empty, so only the trust sets can make it true.
+    { id: "OpenSSL's store, the sets alone", env: () => ({}), flags: ['--use-openssl-ca'], args: ['sets-only'], want: 'true' },
+    { id: 'a key log', env: t => ({ NODE_OPTIONS: `--tls-keylog=${join(tempDir(t, 'pact-keylog-'), 'keys.log')}` }), want: 'true' },
+    { id: 'a Node option on the command line', env: () => ({}), flags: ['--max-old-space-size=4096'], want: 'true' },
+    { id: 'nothing set', env: () => ({}), want: 'false' },
+  ];
+  for (const r of rows) {
+    test(`PACT-194 C3: a Node child reads tlsUnsafe as ${r.want} with ${r.id}`, t => {
+      const run = spawnSync(process.execPath, [...(r.flags ?? []), child, ...(r.args ?? [])], { env: { ...base, ...r.env(t) }, encoding: 'utf8' });
+      assert.equal(run.stdout, r.want);
     });
   }
 }
@@ -400,6 +453,25 @@ test('gh gives gh the one repo in GH_REPO', async t => {
   assert.equal(seen.GH_REPO, REPO);
 });
 
+// PACT-194 C4: the owner's pin reads and the shim's gh lose SSL_CERT_FILE and SSL_CERT_DIR in any
+// letter case, which point Go's trust at a file off Windows and macOS; both keep the proxy.
+test('PACT-194 C4: the pin reads and the gh mode\'s gh get no SSL_CERT_FILE or SSL_CERT_DIR, and keep HTTPS_PROXY', async t => {
+  const env = { SSL_CERT_FILE: 'proxy-ca.pem', ssl_cert_dir: 'certs', HTTPS_PROXY: 'http://proxy.example:8080' };
+  const w = world(t, { env });
+  let seen;
+  w.state.gh = (args, opts) => {
+    seen = opts.env;
+    return { status: 0, stdout: '', stderr: '' };
+  };
+  assert.equal(await main(['gh', '--provider', 'claude', '-R', REPO, '--', 'pr', 'view', '7'], w.io), 0);
+  const reads = w.spy.spawns.filter(s => s.gh && s.args[0] === 'api');
+  assert.ok(reads.length > 0, 'the pin reads ran');
+  for (const childEnv of [...reads.map(s => s.env), seen]) {
+    assert.deepEqual(Object.keys(childEnv).filter(k => /^ssl_cert_(file|dir)$/i.test(k)), [], 'no certificate variable');
+    assert.equal(childEnv.HTTPS_PROXY, env.HTTPS_PROXY, 'the proxy stays');
+  }
+});
+
 // ---------------------------------------------------------------- the gh mode
 
 // #602 C3: the token reaches only the child gh, and a line that holds it is withheld; PACT-185 S4: gh runs in the caller's folder, the owner's reads in an empty one.
@@ -518,7 +590,7 @@ test('gitconfigText is the spec\'s file: forward slashes, the include, the empty
     '  email = 3000001+example-owner-claude[bot]@users.noreply.github.com',
     '[credential "https://github.com"]',
     '  helper =',
-    '  helper = "!\\"C:/Program Files/nodejs/node.exe\\" \\"C:/Users/alice/.pact/tools/gh-app.mjs\\" git-credential --provider claude"',
+    '  helper = "!NODE_OPTIONS= \\"C:/Program Files/nodejs/node.exe\\" \\"C:/Users/alice/.pact/tools/gh-app.mjs\\" git-credential --provider claude"',
     '  useHttpPath = true',
     '# pact: the lines below are yours; setup and refresh keep them',
     '',
@@ -536,7 +608,7 @@ test('gitconfigText quotes and escapes a path that holds a quote, a backslash or
 // #602 C1: the helper line names the Node setup runs under.
 test('gitconfigText names the Node setup runs under, wherever it is, with forward slashes', () => {
   const mise = 'C:\\Users\\alice\\AppData\\Local\\mise\\installs\\node\\24.22.0\\node.exe';
-  assert.match(gitconfigText({ ...EXAMPLE, nodePath: mise }), /helper = "!\\"C:\/Users\/alice\/AppData\/Local\/mise\/installs\/node\/24\.22\.0\/node\.exe\\" /);
+  assert.match(gitconfigText({ ...EXAMPLE, nodePath: mise }), /helper = "!NODE_OPTIONS= \\"C:\/Users\/alice\/AppData\/Local\/mise\/installs\/node\/24\.22\.0\/node\.exe\\" /);
 });
 
 // ---------------------------------------------------------------- C1: setup
