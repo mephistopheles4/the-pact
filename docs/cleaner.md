@@ -106,7 +106,9 @@ with an override tag, a third line, a checkpoint, says who may pass it.
 - **A submodule git would refuse, in every run**: "holds a submodule, which
   git will not remove without --force". The test is git's own: a `modules`
   folder in the worktree's admin folder, or a gitlink in its index whose
-  folder holds a `.git` entry. The block lists the submodules and the hand
+  folder holds a `.git` entry. A record whose folder is gone is kept for a
+  `modules` folder in its admin folder too, read with no git run, so a
+  submodule's git folder there is never deleted unread. The block lists the submodules and the hand
   removal: run git status in it and in each submodule first, since `--force`
   deletes their changed and untracked files; then, from the repository root,
   unlock it when locked, and run its `worktree remove --force` line.
@@ -144,6 +146,12 @@ with an override tag, a third line, a checkpoint, says who may pass it.
   git run and only from small regular files. The check runs before any git
   call in the worktree, since git's setup probes the folder the file names, so
   a file naming a share would send your sign-in there.
+- **Config that points git's first read elsewhere, in every run**: "its git
+  config includes another file, names a network path, or is a link", or, for
+  any `core.worktree`, "its config points git at another folder". git loads
+  the repository's `config` and the worktree's own `config.worktree` at its
+  first call in the worktree, includes and all, so the cleaner reads both
+  first, as files with no includes, from the main worktree.
 - **A `.git` entry below its root, in every run**: "holds a .git entry
   below its root, which git does not see". A file or folder named `.git` in any
   letter case that is not a populated submodule's `.git` as git sees it: a
