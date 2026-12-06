@@ -51,6 +51,14 @@
 // chat; remove's lines go to chat only. Every git call carries the pins that
 // keep a setting from hiding an untracked file or an edit.
 //
+// A settled submodule (PACT-175, spec 0028). Without --recoverable, a worktree
+// whose populated submodules are all settled gets a yes tag: no lock but a
+// stopped session's, each git folder in the admin folder's modules and walked
+// before git reads it, the worktree clean, and in each submodule every commit
+// on a remote-tracking ref, nothing hidden and nothing changed or untracked.
+// remove reads the folder once more, then passes --force once, which git
+// refuses on a locked worktree.
+//
 // --recoverable (#446) also keeps a worktree
 // whose removal could lose what git does not hold, or run a program: ignored
 // files or links, a filter a session could have set, a populated submodule,
@@ -620,9 +628,10 @@ function orphansOf(jobs, records, main, container, worktrees, platform) {
   }
   return [...byName.values()].sort((a, b) => (basename(a.path) < basename(b.path) ? -1 : 1)).map(({ path, jobs: js }) => {
     const name = basename(path);
-    if (js.length > 1) return { name, path, orphan: true, keep: TWO_SESSIONS };
+    // A gone worktree is never kept; only its session can stay, and why is the session's `stay`, as a worktree's is.
+    if (js.length > 1) return { name, path, orphan: true, keep: null, session: { stay: TWO_SESSIONS } };
     // With no branch named, remove couldn't check that the branch is gone (S3.3), so the session stays.
-    if (typeof js[0].worktreeBranch !== 'string') return { name, path, orphan: true, keep: DISAGREE };
+    if (typeof js[0].worktreeBranch !== 'string') return { name, path, orphan: true, keep: null, session: { stay: DISAGREE } };
     const session = { job: js[0].short, sessionId: js[0].sessionId, branch: js[0].worktreeBranch };
     return { name, path, main, orphan: true, keep: null, session, tag: tagOf({ main, orphan: name, session }) };
   });
@@ -761,6 +770,31 @@ const READ_FAILED = 'a read failed, so it is kept';
 const LINK_KEEP = 'holds a link: remove the link itself first, never with a recursive delete, then the folder by hand';
 const GIT_KEEP = 'holds a .git entry below its root, which git does not see';
 const SUBMODULE_KEEP = 'holds a submodule, which git will not remove without --force';
+// Why a worktree holding submodules is not settled (PACT-175, spec 0028 S3): the first check that fails.
+const NS_LOCKED = 'it is locked, and not by a stopped session';
+const NS_CHANGED = 'changed or untracked files, listed below';
+const NS_ADMIN = "its admin folder holds something other than its submodules' git folders";
+const NS_READ = 'a read failed while checking its submodules';
+/** @param {string} p */
+const nsNested = p => `submodule ${quoted(p)} holds a submodule of its own`;
+/** @param {string} p */
+const nsRemote = p => `submodule ${quoted(p)} has no remote-tracking ref`;
+/** @param {string} p */
+const nsCommits = p => `submodule ${quoted(p)} holds commits found nowhere else`;
+/** @param {string} p */
+const nsChanged = p => `submodule ${quoted(p)} holds changed or untracked files`;
+/** @param {string} p */
+const nsUnseen = p => `submodule folder ${quoted(p)} holds files git does not see`;
+/** @param {string} p */
+const nsOutside = p => `the git folder of submodule ${quoted(p)} is outside the worktree's admin folder`;
+/** @param {string} p */
+const nsGitDir = p => `the git folder of submodule ${quoted(p)} holds a link, or a file that points git elsewhere`;
+/** @param {string} p */
+const nsWorktrees = p => `submodule ${quoted(p)} has worktrees of its own`;
+/** @param {string} p */
+const nsHidden = p => `submodule ${quoted(p)} holds edits git is told not to check`;
+/** @param {string} p */
+const nsElsewhere = p => `git reads another folder for submodule ${quoted(p)}`;
 
 /**
  * The submodules git's removal refuses for (PACT-170), as git's own test
@@ -899,17 +933,168 @@ export function walkTree(root, readdir = readdirSync, real = realpathSync.native
  * with no git run.
  */
 function submoduleHome(main, p, platform) {
+  return submoduleGitDir(main, p, platform) !== null;
+}
+
+/** The git folder a submodule's `.git` file at `p` names, when `submoduleHome` would say yes; else null. */
+function submoduleGitDir(main, p, platform) {
   try {
     const st = lstatSync(p);
-    if (!st.isFile() || st.size > POINTER_MAX) return false;
+    if (!st.isFile() || st.size > POINTER_MAX) return null;
     const m = /^gitdir: (.+?)\r?\n?$/.exec(readFileSync(p, 'utf8'));
-    if (!m) return false;
+    if (!m) return null;
     const target = resolve(dirname(p), m[1]);
     const gitDir = join(main, '.git');
-    if (remote(target, platform) || !within(target, gitDir, platform) || fold(target, platform) === fold(gitDir, platform)) return false;
-    return !throughLink(gitDir, relative(gitDir, target).split(sep).join('/'), platform);
+    if (remote(target, platform) || !within(target, gitDir, platform) || fold(target, platform) === fold(gitDir, platform)) return null;
+    return throughLink(gitDir, relative(gitDir, target).split(sep).join('/'), platform) ? null : target;
   } catch {
-    return false;
+    return null;
+  }
+}
+
+/**
+ * Whether the admin folder's `modules` folder holds nothing but the submodules' git folders `dirs` (PACT-175 S2.3):
+ * every entry, read by listings alone and never followed, is a folder on the way to one of them or one of them,
+ * whose contents are not walked. A missing folder holds nothing. A listing that fails throws.
+ * @param {string} modules
+ * @param {string[]} dirs
+ * @param {string} platform
+ */
+function modulesHoldOnly(modules, dirs, platform) {
+  if (!present(modules)) return true;
+  const want = dirs.map(d => fold(d, platform));
+  const stack = [modules];
+  while (stack.length) {
+    const d = /** @type {string} */ (stack.pop());
+    for (const e of readdirSync(d, { withFileTypes: true })) {
+      const at = join(d, e.name);
+      const f = fold(at, platform);
+      if (e.isSymbolicLink() || !e.isDirectory()) return false;
+      if (want.includes(f)) continue;
+      if (!want.some(w => w.startsWith(f + sep))) return false;
+      stack.push(at);
+    }
+  }
+  return true;
+}
+
+// The flag of every git call that reads a submodule (PACT-175 S2): no protocol, so no read can fetch.
+const SUB_PINS = ['-c', 'protocol.allow=never'];
+
+/**
+ * The checks on a worktree's populated submodules `subs` that run before any git call reads them (PACT-175, spec 0028
+ * S2.1 to S2.5), by listings and small reads alone: the lock, the folders of gitlinks that are not populated, and each
+ * submodule's git folder, which must sit in the admin folder's `modules`, hold no link and nothing that points git
+ * elsewhere, no `modules` and no `worktrees`. Returns `{ why }`, the first failure's line, or `{ dirs }`, each
+ * submodule's git folder in the order of `subs`.
+ * @param {(dir: string, args: string[]) => { ok: boolean, stdout: string }} git
+ * @param {{ path: string, admin: string | null, main: string, subs: string[], lock: string | null, name: string, platform: string }} at
+ * @returns {{ why: string } | { dirs: string[] }}
+ */
+function subsBefore(git, { path, admin, main, subs, lock, name, platform }) {
+  if (lock !== null && !isSessionLock(lock, name)) return { why: NS_LOCKED };
+  try {
+    // A gitlink that is not populated: git reads nothing in its folder, and --force deletes what is there.
+    const stage = read(git, path, ['ls-files', '--stage', '-z']).split('\0').filter(e => e.startsWith('160000 ')).map(e => e.slice(e.indexOf('\t') + 1));
+    const unseen = stage.find(p => !subs.includes(p) && holdsAny(join(path, ...p.split('/'))));
+    if (unseen !== undefined) return { why: nsUnseen(unseen) };
+    if (admin === null) return { why: NS_READ };
+    const modules = join(admin, 'modules');
+    if (isLink(modules, platform)) return { why: NS_ADMIN };
+    const dirs = [];
+    for (const p of subs) {
+      const d = submoduleGitDir(main, join(path, ...p.split('/'), '.git'), platform);
+      // Its git folder in the admin folder's modules, where the removal deletes it and nothing else reads it.
+      if (d === null || !within(d, modules, platform) || fold(d, platform) === fold(modules, platform)) return { why: nsOutside(p) };
+      dirs.push(d);
+    }
+    if (dirs.some((d, i) => dirs.some((e, j) => i !== j && within(d, e, platform)))) return { why: NS_ADMIN };
+    if (!modulesHoldOnly(modules, dirs, platform)) return { why: NS_ADMIN };
+    for (const [i, p] of subs.entries()) {
+      const d = dirs[i];
+      // Listed before any git reads it (#442): a link there could send git, or git's forced delete, elsewhere.
+      const w = walkTree(d, readdirSync, undefined, /** @type {NodeJS.Platform} */ (platform));
+      if (w.links.length || w.gits.length) return { why: nsGitDir(p) };
+      if (['commondir', join('objects', 'info', 'alternates'), join('info', 'grafts')].some(f => present(join(d, f)))) return { why: nsGitDir(p) };
+      // Its config, read as a file with no includes before git loads it: an include, a network path or a work tree
+      // elsewhere would point git's first read in the submodule somewhere else.
+      for (const f of ['config', 'config.worktree']) {
+        const file = join(d, f);
+        if (!present(file)) continue;
+        const why = configWhy(read(git, path, ['config', '--file', file, '--no-includes', '--list', '-z']), d, join(path, ...p.split('/')), p, platform);
+        if (why) return { why };
+      }
+      if (present(join(d, 'modules'))) return { why: nsNested(p) };
+      if (present(join(d, 'worktrees'))) return { why: nsWorktrees(p) };
+    }
+    return { dirs };
+  } catch {
+    return { why: NS_READ };
+  }
+}
+
+/**
+ * Why a submodule git folder's config, as `git config --list -z` printed it with no includes, keeps the worktree
+ * (spec 0028 S2.4): an include, a value naming a network path, or a `core.worktree` that is not the submodule's
+ * folder `at`, resolved from the git folder `d` as git resolves it. Else null.
+ * @param {string} out
+ * @param {string} d
+ * @param {string} at
+ * @param {string} p
+ * @param {string} platform
+ */
+function configWhy(out, d, at, p, platform) {
+  for (const e of out.split('\0')) {
+    if (!e) continue;
+    const nl = e.indexOf('\n');
+    const key = (nl < 0 ? e : e.slice(0, nl)).toLowerCase();
+    const value = nl < 0 ? '' : e.slice(nl + 1);
+    if (key.startsWith('include.') || key.startsWith('includeif.') || remote(value, platform)) return nsGitDir(p);
+    if (key === 'core.worktree' && fold(realOf(resolve(d, value)), platform) !== fold(realOf(at), platform)) return nsElsewhere(p);
+  }
+  return null;
+}
+
+/**
+ * Reads whether the populated submodules `subs` of the worktree at `path` are settled (spec 0028 S2.6 to S2.11),
+ * read after the worktree's status and `subsBefore`: `{ facts }`, one `{ path, head, ignored }` each, or `{ why }`,
+ * the first check that fails. Every git call goes through the cleaner's runner, `-C` the submodule's folder.
+ * @param {(dir: string, args: string[]) => { ok: boolean, stdout: string }} git
+ * @param {{ path: string, subs: string[], lists: { changed: string[], untracked: string[] }, platform: string }} at
+ * @returns {{ why: string } | { facts: { path: string, head: string, ignored: string[] }[] }}
+ */
+function settle(git, { path, subs, lists, platform }) {
+  if (lists.changed.length || lists.untracked.length) return { why: NS_CHANGED };
+  /** @param {string} dir @param {string[]} args */
+  const take = (dir, args) => {
+    const r = git(dir, [...SUB_PINS, ...args]);
+    if (!r.ok) throw new Error('a read failed');
+    return r.stdout;
+  };
+  try {
+    const facts = [];
+    for (const p of subs) {
+      const at = join(path, ...p.split('/'));
+      // git must read this folder: a core.worktree set in the git folder points it elsewhere.
+      if (fold(resolve(take(at, ['rev-parse', '--show-toplevel']).trim()), platform) !== fold(realOf(at), platform)) return { why: nsElsewhere(p) };
+      if (!take(at, ['for-each-ref', '--format=%(refname)', 'refs/remotes/']).trim()) return { why: nsRemote(p) };
+      // HEAD's reflog too: a commit left by a checkout is in no ref, and the removal deletes the submodule's history.
+      if (take(at, ['rev-list', '--all', '--reflog', '--not', '--remotes']).trim()) return { why: nsCommits(p) };
+      // ls-files -v marks an assume-unchanged entry with a lower-case letter and a skip-worktree one with S.
+      if (take(at, ['ls-files', '-v', '-z']).split('\0').some(e => /^(?:[a-z]|S) /.test(e))) return { why: nsHidden(p) };
+      // A gitlink of its own that is not populated: no read sees what its folder holds, and --force deletes it.
+      const inner = take(at, ['ls-files', '--stage', '-z']).split('\0').filter(e => e.startsWith('160000 ')).map(e => e.slice(e.indexOf('\t') + 1)).find(q => holdsAny(join(at, ...q.split('/'))));
+      if (inner !== undefined) return { why: nsUnseen(`${p}/${inner}`) };
+      // Untracked and ignored folders collapsed, so a large ignored tree is one name.
+      const own = parseStatus(take(at, ['status', '--porcelain=v1', '-z', '--ignored', '--untracked-files=normal', '--no-renames', '--ignore-submodules=none']));
+      // A backstop: the worktree's status already sees this when git passes the cleaner's -c pins to its child
+      // status, which no test can make fail; this one names its flags itself.
+      if (own.changed.length || own.untracked.length) return { why: nsChanged(p) };
+      facts.push({ path: p, head: take(at, ['rev-parse', '--verify', '--end-of-options', 'HEAD']).trim(), ignored: [...own.ignored].sort() });
+    }
+    return { facts };
+  } catch {
+    return { why: NS_READ };
   }
 }
 
@@ -1004,6 +1189,12 @@ export function heldBack(git, path, platform = process.platform) {
   return null;
 }
 
+/** The yes tag a fresh read gives once a worktree's sessions are stopped: its facts without the stops (PACT-175 S4). */
+function bareTag(facts) {
+  const { stops, ...rest } = facts;
+  return tagOf(rest);
+}
+
 /** The tag: the first `length` hex (10 for a yes tag, 16 for an override tag) of SHA-256 over the JSON of a candidate's full facts. */
 export const tagOf = (facts, length = 10) => createHash('sha256').update(JSON.stringify(facts)).digest('hex').slice(0, length);
 
@@ -1085,7 +1276,7 @@ function overrideTagOf(item, bare = false) {
 
 /**
  * One block of show: a linked worktree, or a session whose worktree is gone (`orphan`, PACT-36 S2.7).
- * @typedef {{ name: string, path: string, branch?: string | null, tip?: string, keep: string | null, note?: string | string[], keepLists?: any[], facts?: any, risk?: any, tag?: string | null, overrideTag?: string | null, session?: { job?: string, sessionId?: string, branch?: string | null, stay?: string }, main?: string, orphan?: boolean, removedOk?: boolean, noClaude?: boolean }} Item
+ * @typedef {{ name: string, path: string, branch?: string | null, tip?: string, keep: string | null, note?: string | string[], keepLists?: any[], facts?: any, risk?: any, tag?: string | null, overrideTag?: string | null, session?: { job?: string, sessionId?: string, branch?: string | null, stay?: string }, main?: string, orphan?: boolean, removedOk?: boolean }} Item
  */
 
 /**
@@ -1241,8 +1432,21 @@ export function readAll(git, { repo, worktrees, home, cwd, platform, recoverable
       // git's own test before a removal (PACT-170 S5): a `modules` folder in the admin folder, or a gitlink whose path
       // holds a .git entry, and git refuses without --force, so a tag would only meet a refusal. No override takes
       // it either (#523). The keep names the hand removal, an unlock first when git lists a lock.
+      /** @type {string[] | null} */
+      let subs = null;
+      const dir = `.claude/worktrees/${esc(name)}`;
+      /** @param {string | null} why @param {any[]} lists */
+      const subKeep = (why, lists = []) => {
+        item.keep = SUBMODULE_KEEP;
+        item.note = [
+          ...(why ? [`not settled: ${why}`] : []),
+          'to remove it by hand, first run git status in it and in each submodule: --force deletes their changed and untracked files. Then, from the repository root:',
+          ...('locked' in rec ? [`  git worktree unlock ${dir}`] : []),
+          `  git worktree remove --force ${dir}`,
+        ];
+        item.keepLists = [...lists, ['submodules', subs ?? []]];
+      };
       if (!gone) {
-        let subs;
         try {
           subs = submodulesOf(git, path, admin);
         } catch {
@@ -1250,21 +1454,26 @@ export function readAll(git, { repo, worktrees, home, cwd, platform, recoverable
           item.keepLists = [];
           continue;
         }
-        if (subs) {
-          const dir = `.claude/worktrees/${esc(name)}`;
-          item.keep = SUBMODULE_KEEP;
-          item.note = [
-            'to remove it by hand, first run git status in it and in each submodule: --force deletes their changed and untracked files. Then, from the repository root:',
-            ...('locked' in rec ? [`  git worktree unlock ${dir}`] : []),
-            `  git worktree remove --force ${dir}`,
-          ];
-          item.keepLists = [['submodules', subs]];
+        // A modules folder with no populated submodule, or any with --recoverable, is kept as before. A populated one
+        // reads on, after status, to the settled check (PACT-175, spec 0028 S2).
+        if (subs && (recoverable || !subs.length)) {
+          subKeep(null);
+          continue;
+        }
+      }
+      // The checks that run before any git call reads a submodule (PACT-175 S2.1 to S2.5), its status included.
+      if (subs) {
+        const before = subsBefore(git, { path, admin, main, subs, lock: 'locked' in rec ? String(rec.locked) : null, name, platform });
+        if ('why' in before) {
+          subKeep(before.why);
           continue;
         }
       }
       let status = '';
       if (!gone) {
-        const r = git(path, ['status', '--porcelain=v1', '-z', '--ignored', '--no-renames']);
+        // --ignore-submodules=none: a submodule's changed or untracked files, or a HEAD the index doesn't record, show
+        // as a change whatever .gitmodules or a setting says (PACT-175 S2.2). Only a gitlink is affected.
+        const r = git(path, [...(subs ? SUB_PINS : []), 'status', '--porcelain=v1', '-z', '--ignored', '--no-renames', '--ignore-submodules=none']);
         if (!r.ok && recoverable) {
           item.keep = READ_FAILED;
           continue;
@@ -1281,6 +1490,17 @@ export function readAll(git, { repo, worktrees, home, cwd, platform, recoverable
         item.keep = lists.changed.length || lists.untracked.length ? CHANGED : IGNORED;
         item.keepLists = named;
         continue;
+      }
+      // A worktree whose submodules are settled reads on with them in its facts; any other keeps it (PACT-175).
+      /** @type {{ path: string, head: string, ignored: string[] }[] | null} */
+      let settled = null;
+      if (subs) {
+        const s = settle(git, { path, subs, lists, platform });
+        if ('why' in s) {
+          subKeep(s.why, s.why === NS_CHANGED ? [['changed files', lists.changed], ['untracked files', lists.untracked]] : []);
+          continue;
+        }
+        settled = s.facts.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
       }
       // What an override would take (#523): read for a folder that is present, in every run, after every keep.
       item.risk = gone ? { submodules: false, hidden: [], failed: false, changed: [], untracked: [], files: [] } : overrideRead(git, path, admin, recoverable, lstat);
@@ -1300,6 +1520,8 @@ export function readAll(git, { repo, worktrees, home, cwd, platform, recoverable
         ...lists,
         // The package links join the facts only when there are any, so every other tag is as it was (PACT-170 C5).
         ...(pkgLinks ? { packageLinks: pkgLinks } : {}),
+        // The settled submodules join the facts only when there are any, so every other tag is as it was (PACT-175 S3).
+        ...(settled ? { submodules: settled } : {}),
         // The sessions join the facts, so a session that changes reads as changed.
         ...(stops ? { stops } : {}),
         // The session joins the facts only when a job named the folder (or the list failed), so every other tag is as it was.
@@ -1327,17 +1549,18 @@ export function readAll(git, { repo, worktrees, home, cwd, platform, recoverable
   // The sessions whose worktree is already gone come after the worktrees (PACT-36 S2.7).
   for (const o of orphansOf(jobs, records, main, container, worktrees, platform)) {
     // With no claude to take it off, an orphan's session stays, and it gets no tag (PACT-36 S3.7).
-    if (claude === null && o.session) {
-      o.keep = NO_CLAUDE;
+    if (claude === null && o.session?.job) {
+      o.session = { ...o.session, stay: NO_CLAUDE };
       o.tag = null;
     } else if (o.session?.branch && !branchGoneIn(git, main, o.session.branch)) {
       // Its branch still there, remove would keep the session (S3.3), so show says so and gives no tag.
-      o.keep = BRANCH_THERE;
+      o.session = { ...o.session, stay: BRANCH_THERE };
       o.tag = null;
     }
     items.push(o);
   }
-  for (const i of items) if (claude === null && i.session?.job && !i.orphan) i.noClaude = true;
+  // With no claude, a worktree's sure match stays too. A new object, so the facts' session, which the tag covers, is unchanged.
+  for (const i of items) if (claude === null && i.session?.job && !i.orphan) i.session = { ...i.session, stay: NO_CLAUDE };
   return items;
 }
 
@@ -1376,7 +1599,7 @@ function undoLine(f, { files, stays }) {
 /** One candidate's name-back. */
 export function blockLines(item) {
   // A session whose worktree is gone (PACT-36 S2.7): its own block, with a tag when one job names the folder.
-  if (item.orphan) return [`gone worktree ${folderName(item.name)}`, item.keep ? `  its session stays in the list: ${item.keep}` : `  ${ORPHAN_LINE}`, ...(item.tag ? [`  tag ${item.tag}`] : [])];
+  if (item.orphan) return [`gone worktree ${folderName(item.name)}`, item.session?.stay ? `  its session stays in the list: ${item.session.stay}` : `  ${ORPHAN_LINE}`, ...(item.tag ? [`  tag ${item.tag}`] : [])];
   const out = [`worktree ${folderName(item.name)}`];
   // The links list is never cut: each link is a step the owner must take by hand first.
   if (item.keep) return [...out, `  kept: ${item.keep}`, ...[item.note ?? []].flat().map(n => `  ${n}`),...(item.keepLists ?? []).flatMap(([title, names, all]) => listLines(title, names, quoted, all ? Infinity : LISTED))];
@@ -1389,7 +1612,7 @@ export function blockLines(item) {
   out.push(f.branch === null ? `  detached at ${short(f.tip)}` : `  branch ${esc(f.branch)} at ${short(f.tip)}`);
   // The session that ran here (PACT-36 S4.1): it leaves the list after the removal, or the reason it stays.
   const s = item.session;
-  if (s) out.push(s.stay ? `  its session stays in the list: ${s.stay}` : item.noClaude ? `  its session stays in the list: ${NO_CLAUDE}` : `  ${SURE_LINE}`);
+  if (s) out.push(s.stay ? `  its session stays in the list: ${s.stay}` : `  ${SURE_LINE}`);
   if (f.stops) out.push('  in use by a finished background session; remove stops it first');
   // The counts are printed so that a cut display still states the loss.
   if (files) out.push(`  WARNING: the override deletes ${changed.length} changed and ${untracked.length} untracked file(s) git holds no copy of`);
@@ -1407,6 +1630,11 @@ export function blockLines(item) {
   out.push(...listLines('ignored, deleted with the folder, with everything inside', f.ignored));
   // The count, not the list: a pnpm install makes thousands (PACT-170 S3).
   if (f.packageLinks) out.push(`  package links: ${f.packageLinks.length} inside node_modules; remove deletes each link itself, never what it points to`);
+  // A settled worktree's submodules, every one, and their ignored files, which go with the folder (PACT-175 S3).
+  if (f.submodules) {
+    out.push(...listLines('submodules, clean, every commit on a remote; remove passes --force once for them', f.submodules.map(s => s.path), quoted, Infinity));
+    out.push(...listLines('ignored in submodules, deleted with the folder', f.submodules.flatMap(s => s.ignored.map(n => `${s.path}/${n}`))));
+  }
   // Stash refs are git's own stash@{n}, never a name someone chose.
   out.push(...listLines('stash entries made on it, kept: the cleaner never touches stashes', f.stashes, esc));
   // The commits are named by their own warning.
@@ -1547,6 +1775,17 @@ function removeCore(git, item, main, platform, lines, counts, { again: reread, f
       stopper.sleep(POLL_MS);
     }
   }
+  // A settled worktree's last read (PACT-175 S4): --force will skip git's own check, so work written since remove's
+  // read, a stopping session's included, leaves the worktree. After a stop, the tag is the one built without the sessions.
+  if (f.submodules && !forced) {
+    let fresh = null;
+    try {
+      fresh = reread(item.name);
+    } catch {
+      // a failed read is a change
+    }
+    if (!fresh || fresh.tag !== (f.stops ? bareTag(f) : item.tag)) return left('left, it changed since the read');
+  }
   // The last read, before any lock is lifted: a hard keep that now holds, any fact that differs, or a read that throws leaves the worktree.
   if (again) {
     let fresh = null;
@@ -1579,8 +1818,10 @@ function removeCore(git, item, main, platform, lines, counts, { again: reread, f
     const u = git(main, ['worktree', 'unlock', item.path]);
     if (!u.ok) return left('left, git refused: it is locked', [...said(u), ...linksGone]);
   }
-  // --force at most once, only with listed files, so git's own lock check and, without files, its check for changed files still hold.
-  const rm = git(main, ['worktree', 'remove', ...(listed ? ['--force'] : []), item.path]);
+  // --force at most once: with an override's listed files, or for settled submodules on a yes (PACT-175 S4), which an
+  // override never reaches. git's own lock check still holds, since one --force never removes a locked worktree.
+  const force = listed > 0 || (Boolean(f.submodules) && !again);
+  const rm = git(main, ['worktree', 'remove', ...(force ? ['--force'] : []), item.path]);
   const ok = rm.ok;
   // A refusal leaves the lock as it was found.
   const relock = !ok && lifted ? (git(main, ['worktree', 'lock', ...(f.lock === '' ? [] : ['--reason', f.lock]), item.path]).ok ? [] : ['  the lock was not put back']) : [];
