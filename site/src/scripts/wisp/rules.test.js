@@ -26,9 +26,13 @@ test('on reaching the pointer it stops following, and hovers and fades there eve
   s = follow(s, { head: at(296, 298), pointer: at(900, 50), girth: 39, amp: 1, now: 3, scrolled: false });
   assert.equal(s.phase, 'hover');
   assert.deepEqual(s.aim, at(295, 298));
+  s = follow(s, { head: at(296, 298), pointer: at(900, 50), girth: 39, amp: 1, now: 3.7, scrolled: false });
+  assert.equal(s.phase, 'hover', 'it hovers about 1.8 s');
   s = follow(s, { head: at(296, 298), pointer: at(900, 50), girth: 39, amp: 1, now: 3.9, scrolled: false });
   assert.equal(s.phase, 'fade');
   assert.deepEqual(s.aim, at(295, 298));
+  s = follow(s, { head: at(296, 298), pointer: at(900, 50), girth: 39, amp: 0.02, now: 4.5, scrolled: false });
+  assert.equal(s.phase, 'fade', 'it is gone only once it has faded all but out');
   s = follow(s, { head: at(296, 298), pointer: at(900, 50), girth: 39, amp: 0.01, now: 5, scrolled: false });
   assert.equal(s.phase, 'idle');
 });
@@ -52,6 +56,7 @@ test('it passes by first 3 to 6 s after the fade, then every 8 to 28 s, for 10 t
 });
 
 test('its glow in the conversation leaves the softest words 4.5 to 1, and is as strong as that allows (claim 10)', () => {
+  // The page's own colours: `.who` is --vl-deep-line (#9fc0d6) on .talk's --vl-deep (#0d2636), in Vellum's tokens.
   const who = [159, 192, 214].map(p => p / 255);
   const deep = [13, 38, 54].map(p => p / 255);
   const skin = PALETTES.listening;
