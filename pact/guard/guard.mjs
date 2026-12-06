@@ -3908,6 +3908,7 @@ function analyzeMode(modeInfo, bash, { env, platform, expectedGitconfig, homeDir
     }
   };
 
+  /** @type {any[] & { hasAnyModeGitAssign?: boolean, hasAnyModeGhRepo?: boolean }} */
   const segStates = [];
   let hasAnyModeGitAssign = false;
   let hasAnyModeGhRepo = false;
@@ -4017,6 +4018,7 @@ function analyzeMode(modeInfo, bash, { env, platform, expectedGitconfig, homeDir
     let segEnvClearedGhRepo = false;
     const segEnvUnsets = [];
     let segSplitOrUnknown = null;
+    /** @type {{ rawRhs: string, fromEnvWrapper: boolean, escapedName: boolean } | null} */
     let inlineGitConfigLast = null;
     let inlineGhRepoLast = null;
     let inlineOverridesCount = false;
@@ -4709,6 +4711,7 @@ const rowAnswer = (decision, row) => (Object.hasOwn(row, 'why') ? { decision, id
  * Evaluate one hook call against rules and (lazily) identity pins. With `parser: false` (PACT-187 S4) the identity
  * parser isn't called: the answer is the table's alone, its rows, the hook's gh and git environment checks and its
  * asks. No hook passes it yet; T4b sets it for Claude Code on win32 with the gh environment.
+ * @param {{ command?: string, provider?: string, cwd?: string, canOverwrite?: boolean, parser?: boolean, env?: NodeJS.ProcessEnv, tableFile?: URL, pinFile?: URL | string, platform?: NodeJS.Platform, shell?: string }} [call]
  * @returns {GuardAnswer | null}
  */
 export function answerCall({ command, provider, cwd, canOverwrite = false, parser = true, env = process.env, tableFile = TABLE, pinFile, platform = process.platform, shell } = {}) {

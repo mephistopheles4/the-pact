@@ -654,6 +654,7 @@ function checkMarks(lines, report) {
     failed = true;
     report.fail('placement', 'pact/rules.md', i + 1, reason);
   };
+  /** @type {{ name: string, begin: number } | null} */
   let open = null; // the open mark now open: { name, begin }
   lines.forEach((line, i) => {
     const m = markOf(line);

@@ -78,7 +78,10 @@ function sourceParts(text) {
   return { head: lines.slice(1, end), body: lines.slice(end + 1).join('\n') };
 }
 
-/** Reads `key: value` lines; a value is kept as written. */
+/**
+ * Reads `key: value` lines; a value is kept as written.
+ * @returns {Record<string, string>}
+ */
 function keysOf(head) {
   const keys = {};
   for (const line of head) {
@@ -164,7 +167,10 @@ export function extraText(dir, name) {
   }).join('');
 }
 
-/** One case source, checked: its name, its front matter, no tools, no system prompt of its own. */
+/**
+ * One case source, checked: its name, its front matter, no tools, no system prompt of its own.
+ * @returns {{ name: string, source: string, keys: Record<string, string>, body: string, extra: string, graders: [string, Buffer][] }}
+ */
 function readCase(dir, name) {
   if (!NAME.test(name)) refuse(`case ${JSON.stringify(name)}: the name must be lower-case letters, digits and hyphens`);
   if (name === 'canary') refuse('case canary: the name is kept for the built-in canary');
@@ -192,6 +198,7 @@ const evalLine = (out, kase, json) => `claude plugin eval "${out}" --eval-dir ev
  * writes. A refusal throws before anything is written. Returns the lines to print.
  * `rulesText` is the rules text itself; `rulesFile` is a path, as --rules takes;
  * with neither, the default render.
+ * @param {{ out: string, rulesText?: string, rulesFile?: string, canary?: boolean, casesDir?: string }} opts
  */
 export function generate({ out, rulesText, rulesFile, canary = false, casesDir = CASES_DIR }) {
   const target = resolve(out);
@@ -209,6 +216,7 @@ export function generate({ out, rulesText, rulesFile, canary = false, casesDir =
   const cases = readdirSync(casesDir).sort().map(n => readCase(casesDir, n));
   if (canary) cases.push({ name: 'canary', source: CANARY_PROMPT, keys: keysOf(sourceParts(CANARY_PROMPT).head), body: sourceParts(CANARY_PROMPT).body, extra: '', graders: [['word.md', Buffer.from(CANARY_GRADER)]] });
 
+  /** @type {Map<string, string | Buffer>} */
   const files = new Map([[join('.claude-plugin', 'plugin.json'), MANIFEST]]);
   for (const c of cases) {
     const w = withCopy(c.source, text + c.extra);
@@ -292,6 +300,7 @@ function main(argv) {
       process.stdout.write(`${lines.join('\n')}\nRESULT: ${ok ? 'pass' : 'fail'}\n`);
       return ok ? 0 : 1;
     }
+    /** @type {{ canary: boolean, rulesFile?: string }} */
     const opts = { canary: false };
     const rest = [];
     for (let i = 0; i < argv.length; i++) {

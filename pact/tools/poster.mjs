@@ -797,6 +797,13 @@ function askSegments(p, blankQuotes = false) {
 }
 
 /**
+ * What one post will send, built by buildPlan from the post file and its body
+ * file: the fields as the post file names them, with `late` the refusals held
+ * for the scan, `sessionPart` the body file's text and `body` the rendered body.
+ * @typedef {{ surface: string, labels: string[], draft: boolean, dryRun: boolean, heard: any, repo?: { owner: string, name: string }, as?: string, issue?: string, pr?: string, comment?: string, base?: string, head?: { sent: string, branch: string }, title?: string, kind?: string, answers?: any, quote?: any[], intent?: any, intentSkip?: string, intentNone?: string, startNone?: string, signer?: string, late?: { rule: string, where: string }[], sessionPart?: string, body?: string }} Plan
+ */
+
+/**
  * The body the poster sends, built from fixed parts, one blank line between
  * each (S5.1): the decision mark and `Answers:` line, the ask block, the
  * intent block, the session's body file, and `Signed:`.
@@ -820,6 +827,7 @@ export function buildPlan(parsed, now = new Date(), heard = false) {
   const { surface, options } = parsed;
   const refusals = [];
   // `heard`: app mode, where a chat decision is marked "Heard in chat by", never with the owner's mark (#599, S8).
+  /** @type {Plan} */
   const plan = { surface, labels: [], draft: false, dryRun: options.get('dry-run') === true, heard };
   const file = options.get('post');
   const r = readText(file);
@@ -1036,6 +1044,10 @@ function removeAll(s, re) {
  * until nothing changes, at most five rounds. HTML comments are removed with
  * their contents, as the page shows them; with `keepComments`, only their
  * markers go, as the source shows them.
+ * @param {string} text
+ * @param {boolean} [keepComments]
+ * @param {(s: string) => string} [strip]
+ * @param {Readonly<Record<string, string>>} [names]
  */
 export function normalise(text, keepComments = false, strip = stripUnseen, names = NAMED) {
   let s = text;
@@ -1059,7 +1071,7 @@ export function normalise(text, keepComments = false, strip = stripUnseen, names
  * the six.
  */
 function copies(text) {
-  return [[stripUnseen, NAMED], [stripInvisible, NAMED], [stripInvisible, FLOOR_NAMED]]
+  return /** @type {[(s: string) => string, Readonly<Record<string, string>>][]} */ ([[stripUnseen, NAMED], [stripInvisible, NAMED], [stripInvisible, FLOOR_NAMED]])
     .flatMap(([strip, names]) => [normalise(text, false, strip, names), normalise(text, true, strip, names)]);
 }
 
@@ -1344,6 +1356,7 @@ export function editBodyChecks(plan) {
  * The checks on the item GitHub returned, as { unusable, refusals }. An
  * answer that isn't an object, or whose author or target field has the wrong
  * type, is unusable; a null body counts as empty.
+ * @returns {{ unusable: boolean, refusals: { rule: string, where: string }[], body?: string }}
  */
 export function editItemChecks(plan, item, login) {
   const bad = { unusable: true, refusals: [] };
@@ -1508,7 +1521,10 @@ function confirmChecks(plan, ask, who, io, ctx) {
   return fits ? { label: labels[0], heard: byBot } : { refusals };
 }
 
-/** An ask-item edit's checks after the item read (S6.1a): { refusals } or { lines } when one fails, else {}. Sets what the render needs on `plan`. */
+/**
+ * An ask-item edit's checks after the item read (S6.1a): { refusals } or { lines } when one fails, else {}. Sets what the render needs on `plan`.
+ * @returns {{ refusals?: { rule: string, where: string }[], lines?: string[] }}
+ */
 function askEdit(plan, ask, who, io, ctx) {
   const asked = plan.quote !== undefined || plan.intentNone !== undefined || plan.startNone !== undefined;
   if (ask === null && !asked) return {};

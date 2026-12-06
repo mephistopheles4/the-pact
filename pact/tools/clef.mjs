@@ -752,6 +752,10 @@ const bad = msg => new Refused('clef-archive', msg);
  * other method refuse. `data` is read only for a regular file and only when
  * `want(path)` says so. Every entry name goes through pathProblem.
  */
+/**
+ * @param {Buffer} buf
+ * @param {{ maxBytes?: number, want?: (path: string) => boolean }} [opts]
+ */
 export function readZip(buf, { maxBytes, want = () => true } = {}) {
   const limit = maxBytes ?? buf.length * 1000;
   let eocd = -1;
@@ -795,6 +799,7 @@ export function readZip(buf, { maxBytes, want = () => true } = {}) {
     if (pathProblem(checked) !== null) throw bad('an entry name that fails the path check');
     forms.add(`${kind}:${method === 0 ? 'stored' : method === 8 ? 'deflate' : `method-${method}`}`);
     if (kind === 'other') throw bad('an entry that is not a file, a folder or a link');
+    /** @type {{ path: string, kind: string, data: Buffer | null, target?: string }} */
     const entry = { path: checked, kind, data: null };
     if (kind === 'file') {
       if (method !== 0 && method !== 8) throw bad('a compression method this reader does not read');
@@ -846,6 +851,10 @@ function paxQuiet(body) {
  * a folder or a link refuse. Every entry name goes through pathProblem
  * (a leading `./` is dropped first).
  */
+/**
+ * @param {Buffer} tgz
+ * @param {{ maxBytes?: number, want?: (path: string) => boolean }} [opts]
+ */
 export function readTgz(tgz, { maxBytes, want = () => true } = {}) {
   let buf;
   try {
@@ -884,6 +893,7 @@ export function readTgz(tgz, { maxBytes, want = () => true } = {}) {
     }
     if (pathProblem(path) !== null) throw bad('an entry name that fails the path check');
     forms.add(`${kind}:ustar`);
+    /** @type {{ path: string, kind: string, data: Buffer | null, target?: string }} */
     const entry = { path, kind, data: null };
     if (kind === 'link') entry.target = head.toString('latin1', 157, 257).replace(/\0.*$/, '');
     if (kind === 'file') {
@@ -970,6 +980,7 @@ const machineOf = () => {
 };
 
 /** The glibc this node runs on, as the report states it (`'2.35'`), or null on a system with none (musl). */
+/** @param {any} [report] process.report, whose JSON report Node's types leave unshaped. */
 export function runtimeGlibc(report = process.report) {
   let prior;
   try {
@@ -1347,6 +1358,10 @@ export const forwardTimeoutMs = backend => (backend === 'cpu' ? 180_000 : 60_000
 /** The files the supervisor keeps in the clef folder. */
 export const runPaths = dir => ({ run: join(dir, 'run.json'), lock: join(dir, 'run.lock'), key: join(dir, 'run.key'), fail: join(dir, 'run.fail'), log: join(dir, 'serve.log'), server: join(dir, 'run.server') });
 
+/**
+ * @param {unknown} v
+ * @returns {v is Record<string, any>}
+ */
 const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 const unit = v => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 1;
 
@@ -1406,6 +1421,7 @@ function loadCrashLine(fail, setup) {
 
 /** The environment the supervisor and the server run with: a named list from the caller, a fixed PATH, and on Linux the runtime folder as the library path. */
 export function serveEnv(env, platform, runtime) {
+  /** @type {Record<string, string>} */
   const out = {};
   for (const n of ENV_PASS) if (env[n] !== undefined) out[n] = env[n];
   const root = env.SYSTEMROOT ?? env.SystemRoot ?? 'C:\\Windows';
@@ -1442,6 +1458,10 @@ export function lifetimeLine({ platform, exists = existsSync }) {
 }
 
 /** The keeper's one message, as the supervisor builds it: a command, its folder and its environment, each a plain string or list of strings. */
+/**
+ * @param {unknown} m
+ * @returns {m is { file: string, args: string[], cwd: string, env: Record<string, string> }}
+ */
 const launchMessage = m =>
   isObj(m) && Object.keys(m).sort().join() === 'args,cwd,env,file' && typeof m.file === 'string' && Array.isArray(m.args) && m.args.every(a => typeof a === 'string') && typeof m.cwd === 'string' && isObj(m.env) && Object.values(m.env).every(v => typeof v === 'string');
 
@@ -1516,9 +1536,14 @@ export function launchCommand({ platform, exe, exePrefix = [], args, setpriv = S
 }
 
 /** One GET or POST to a loopback port: { status, json } (json null when the body is not JSON), or null on any failure. */
+/**
+ * @param {{ port: number, path: string, method?: string, token?: string, body?: any, timeoutMs?: number }} opts
+ * @returns {Promise<{ status: number, json: any } | null>}
+ */
 function httpJson({ port, path, method = 'GET', token, body, timeoutMs = 5000 }) {
   return new Promise(resolveP => {
     const data = body === undefined ? null : Buffer.from(JSON.stringify(body));
+    /** @type {Record<string, string | number>} */
     const headers = { host: `127.0.0.1:${port}`, accept: 'application/json' };
     if (token) headers.authorization = `Bearer ${token}`;
     if (data) {
@@ -1656,7 +1681,7 @@ export function probeProps({ port, key = null, timeoutMs = 5000 }) {
       end('timeout');
       req.destroy();
     });
-    req.on('error', e => end(e.code === 'ECONNREFUSED' ? 'refused' : 'error'));
+    req.on('error', (/** @type {NodeJS.ErrnoException} */ e) => end(e.code === 'ECONNREFUSED' ? 'refused' : 'error'));
     req.end();
   });
 }
@@ -1868,7 +1893,7 @@ function freePort() {
     const s = createNetServer();
     s.once('error', reject);
     s.listen(0, '127.0.0.1', () => {
-      const { port } = s.address();
+      const { port } = /** @type {import('node:net').AddressInfo} */ (s.address());
       s.close(() => resolveP(port));
     });
   });
@@ -1886,6 +1911,7 @@ function freePort() {
  * pdeathsig, exists (the file test that picks the lifetime line), the timings,
  * scriptUrl, forwardScale (shortens the forward timeout), and onKeeperOptions
  * (shown the options the keeper is forked with).
+ * @param {{ dir: string, platform?: NodeJS.Platform, env?: NodeJS.ProcessEnv, server?: any, models?: any, exe?: string, exePrefix?: string[], pdeathsig?: boolean, exists?: (path: string) => boolean, idleMs?: number, checkMs?: number, startTimeoutMs?: number, pollMs?: number, scriptUrl?: string, now?: () => number, line?: string, keeperPidMs?: number, kill?: (pid: number, sig: NodeJS.Signals | number) => unknown, onKeeperOptions?: (options: object) => void, forwardScale?: number }} opts
  */
 export async function serve({ dir, platform = process.platform, env = process.env, server = SERVER, models = MODELS, exe, exePrefix = [], pdeathsig = true, exists = existsSync, idleMs = IDLE_MS, checkMs = CHECK_MS, startTimeoutMs = START_TIMEOUT_MS, pollMs = 250, scriptUrl = import.meta.url, now = Date.now, line = lifetimeLine({ platform, exists }), keeperPidMs = KEEPER_PID_MS, kill = (pid, sig) => process.kill(pid, sig), onKeeperOptions = () => {}, forwardScale = 1 }) {
   const ready = notSetUp(dir, platform, server, models);
@@ -1910,6 +1936,7 @@ export async function serve({ dir, platform = process.platform, env = process.en
   let isReady = false;
   let lastForward = now();
   let inFlight = 0;
+  /** @type {import('node:child_process').ChildProcess | null} */
   let child;
   let httpServer;
   let resolveDone;
@@ -1922,11 +1949,13 @@ export async function serve({ dir, platform = process.platform, env = process.en
   const useKeeper = line === 'keeper';
   let serverPid = null;
   let gotGone = false;
+  /** @type {Promise<void>} */
   const childExited = new Promise(r => {
     try {
       const keeperEnv = serveEnv(env, platform, p.runtime);
       // Spec 0005 U6: the keeper's node never loads a kept library; the one message carries the server's environment.
       if (platform === 'linux') delete keeperEnv.LD_LIBRARY_PATH;
+      /** @type {import('node:child_process').ForkOptions} */
       const keeperOptions = { cwd: p.runtime, env: keeperEnv, stdio: ['ignore', 'pipe', 'pipe', 'ipc'], execArgv: [], windowsHide: true };
       onKeeperOptions(keeperOptions);
       child = useKeeper
@@ -2123,13 +2152,13 @@ export async function serve({ dir, platform = process.platform, env = process.en
   });
   httpServer.on('clientError', (e, socket) => socket.destroy());
   try {
-    await new Promise((resolveP, reject) => {
+    await /** @type {Promise<void>} */ (new Promise((resolveP, reject) => {
       httpServer.once('error', reject);
       httpServer.listen(0, '127.0.0.1', resolveP);
-    });
+    }));
     // Inside the try: a failure here ends the keeper and the server, as one after rp.run does.
     if (useKeeper) writeFileSync(rp.server, `${JSON.stringify({ run: runId, pid: serverPid, port: serverPort, started: new Date(now()).toISOString() })}\n`);
-    const port = httpServer.address().port;
+    const port = /** @type {import('node:net').AddressInfo} */ (httpServer.address()).port;
     writeFileSync(rp.run, `${JSON.stringify({ port, run: runId, pid: process.pid, serverPid: serverPidOf(), started: new Date(now()).toISOString() })}\n`);
   } catch (e) {
     // The server is already running: end it before the failure goes up, or nothing would.
@@ -2183,6 +2212,8 @@ function stateOf(live) {
  * `clef ensure` (S7): one result, { out, code }, with `note`, a line for stderr,
  * after a load crash. It never fetches. States: ready, starting, not-set-up
  * (exit 3), failed (exit 4).
+ * @param {{ dir: string, wait?: number, platform?: NodeJS.Platform, env?: NodeJS.ProcessEnv, execPath?: string, scriptPath?: string, supervisorCommand?: any, server?: any, models?: any, now?: () => number, procRoot?: string, kill?: any, liveCheck?: (dir: string) => Promise<any>, line?: string, sweep?: any }} opts
+ * @returns {Promise<{ out: object, code: number, note?: string }>}
  */
 export async function ensure({ dir, wait = 0, platform = process.platform, env = process.env, execPath = process.execPath, scriptPath = fileURLToPath(import.meta.url), supervisorCommand, server = SERVER, models = MODELS, now = Date.now, procRoot, kill, liveCheck = liveSupervisor, line = lifetimeLine({ platform }), sweep = sweepServer }) {
   const rp = runPaths(dir);
@@ -2245,6 +2276,7 @@ export async function ensure({ dir, wait = 0, platform = process.platform, env =
  * `clef stop` (S7): ends only the supervisor its /health just reported, then
  * clears run.json, run.key and run.fail. With none live it ends nothing.
  * Returns { lines, code }.
+ * @param {{ dir: string, platform?: NodeJS.Platform, procRoot?: string, kill?: any, waitMs?: number, line?: string, orphanWaitMs?: number, sweep?: any }} opts
  */
 export async function stopRun({ dir, platform = process.platform, procRoot, kill, waitMs = 10_000, line = lifetimeLine({ platform }), orphanWaitMs = 60_000, sweep = sweepServer }) {
   const rp = runPaths(dir);
@@ -2321,6 +2353,7 @@ function folderBytes(path) {
 /**
  * `clef remove` (S7): prints the clef folder and its size. With `yes` it stops a
  * live supervisor, then deletes the clef folder, following no link out of it.
+ * @param {{ dir: string, yes?: boolean, platform?: NodeJS.Platform, procRoot?: string, kill?: any, line?: string, orphanWaitMs?: number, sweep?: any }} opts
  */
 export async function removeRun({ dir, yes = false, platform = process.platform, procRoot, kill, line = lifetimeLine({ platform }), orphanWaitMs, sweep }) {
   const lines = [`clef folder: ${quote(dir)}`, `size: ${mb(folderBytes(dir))}`];
@@ -2339,7 +2372,11 @@ const quote = s => JSON.stringify(String(s)).slice(1, -1);
 
 const MODES = Object.freeze({ setup: ['--cpu', '--yes'], verify: [], ensure: [], serve: [], stop: [], status: [], remove: ['--yes'] });
 
-/** Runs one mode. `out` and `err` take a line for stdout and stderr; returns the exit code. */
+/**
+ * Runs one mode. `out` and `err` take a line for stdout and stderr; returns the exit code.
+ * @param {string[]} argv
+ * @param {{ env?: NodeJS.ProcessEnv, platform?: NodeJS.Platform, arch?: string, execPath?: string, cwd?: string, out?: (line: string) => unknown, err?: (line: string) => unknown, transport?: any, exists?: (path: string) => boolean, free?: any, chdir?: (dir: string) => void, account?: string, serveOptions?: object, real?: (path: string) => string, sweep?: any, orphanWaitMs?: number }} [opts]
+ */
 export async function main(argv, { env = process.env, platform = process.platform, arch = process.arch, execPath = process.execPath, cwd = process.cwd(), out = l => process.stdout.write(`${l}\n`), err = l => process.stderr.write(`${l}\n`), transport = makeTransport(), exists = existsSync, free, chdir = process.chdir.bind(process), account = accountHome(), serveOptions = {}, real = realOf, sweep = sweepServer, orphanWaitMs = 60_000 } = {}) {
   const refuse = (word, why) => {
     out(`REFUSED ${word}: ${why}`);

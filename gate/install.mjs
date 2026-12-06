@@ -37,6 +37,7 @@ let work = null;
 let child = null;
 let backupStarted = false;
 
+/** @returns {never} */
 function refuse(why, outcome) {
   say(`REFUSED: ${why} ${outcome || 'Nothing was changed.'}`);
   say('RESULT: refused');

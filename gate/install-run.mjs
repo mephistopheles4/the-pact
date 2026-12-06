@@ -26,6 +26,7 @@ function leftoverNote(tmp, own) {
   const left = io.leftoverWorkFolders(tmp, own);
   if (left) say(`NOTE: ${left} other pact-install-* folder(s) in the temp folder; an install stopped hard left them, and they may hold configuration text. docs/install.md says how to delete them.`);
 }
+/** @type {boolean | 'project'} */
 let writing = false;
 // #272: set when the backup step is about to create something, so a run that ends before CHECKS DONE names the staging folder; then the backup's name.
 let backupStarted = false;
@@ -493,7 +494,7 @@ async function main() {
     const claudeGuardKey = core.pathKey(claudeGuardTarget, process.platform);
     const claudeGuardCmd = claudeGuardEntry ? claudeGuardEntry.get('command') : (process.platform === 'win32' ? null : '/usr/bin/env');
     const claudeGuardOpts = { entry: claudeGuardEntry, key: claudeGuardKey, platform: process.platform, command: claudeGuardCmd };
-    claudeGuardGroup = claudeGuardEntry ? new Map([['matcher', core.CLAUDE_GUARD_MATCHER], ['hooks', [claudeGuardEntry]]]) : null;
+    claudeGuardGroup = claudeGuardEntry ? new Map(/** @type {[string, any][]} */ ([['matcher', core.CLAUDE_GUARD_MATCHER], ['hooks', [claudeGuardEntry]]])) : null;
     claudeGuardOp = core.claudeGuardPlan(liveSettings, claudeGuardEntry, claudeGuardOpts).op;
     const applied = claude ? overlay : new Map();
     plain = core.overlayKeysPlan(liveSettings, applied, record ? record.entries.filter(e => e.path === settingsRel) : []);
@@ -676,6 +677,7 @@ async function main() {
   for (const e of record ? record.files : []) if (e.path !== null && core.inTargets(e.path, e.harness, targets) && core.skipReason(e.path, linkIn, mergedFiles) === null && !p.yours.includes(e.path) && liveAt(e.path).file) files.set(e.path, { harness: e.harness, sha256: e.sha256 });
   for (const [rel, sha] of repoFiles) if (!changed.has(rel)) files.set(rel, { harness: owner(rel), sha256: sha });
   // The links on disk: the last install's that still stand, then each as it is made or removed.
+  /** @type {(l: { path: string, harness: string, target: string }) => [string, { harness: string, path: string, target: string }]} */
   const linkOf = l => [l.path, { harness: l.harness, path: l.path, target: l.target }];
   const linksNow = new Map([...links.keep, ...links.remove].map(linkOf));
   let entriesNow = claudeRecorded;
@@ -834,7 +836,8 @@ try {
   await main();
 } catch (e) {
   for (const l of gateLines) say(l);
-  const left = writing === 'project' ? core.PROJECT_LEFT : `The home folder may hold part of this install.${backup ? ` ${core.backupKept(backup)}` : ''}`;
+  // main() sets writing; TypeScript still reads the narrowed `false` here.
+  const left = /** @type {boolean | 'project'} */ (writing) === 'project' ? core.PROJECT_LEFT : `The home folder may hold part of this install.${backup ? ` ${core.backupKept(backup)}` : ''}`;
   // Between BACKUP STARTED and CHECKS DONE only the backup's own refusal knows what it removed (#272, S9).
   const staged = backupStarted && !writing;
   if (e instanceof core.Refusal) say(`REFUSED: ${e.why} ${writing ? left : staged && !e.rule.startsWith('backup-') ? core.STAGING_LEFT : e.outcome}`);
