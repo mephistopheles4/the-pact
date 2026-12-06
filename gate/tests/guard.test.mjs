@@ -2379,12 +2379,14 @@ test('PACT-197 G1: an Env: glob keeps its answers, and a glob of many stars is a
     const elapsed = Date.now() - started;
     assert.ok(elapsed < 3000, `${glob} took ${elapsed} ms (>= 3000 ms)`);
   }
-  // About 1 MiB of short globs, each one tested against every row's names; none names one.
-  const many = `Remove-Item ${Array.from({ length: 100_000 }, (_, i) => `Env:???${'QJXZVW'[i % 6]}`).join(' ')}`;
+  // About half a MiB of globs, each one tested against every row's names and none naming one: alternating ? and *, which
+  // no star run shortens and no name is too short for, then a letter no name ends in. Half, so the bound holds what the
+  // globs cost and not what the rest of the reading costs on a slow runner.
+  const many = `Remove-Item ${Array.from({ length: 20_000 }, (_, i) => `Env:${'?*'.repeat(10)}${'QJXZVW'[i % 6]}`).join(' ')}`;
   const started = Date.now();
-  assert.equal(rowAnswer(at, many), null, 'many short globs');
+  assert.equal(rowAnswer(at, many), null, 'many globs');
   const elapsed = Date.now() - started;
-  assert.ok(elapsed < 3000, `many short globs took ${elapsed} ms (>= 3000 ms)`);
+  assert.ok(elapsed < 3000, `many globs took ${elapsed} ms (>= 3000 ms)`);
 });
 
 // PACT-186 C13: the gitConfig rows, among git's global options and on git config writes.
