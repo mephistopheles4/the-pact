@@ -443,7 +443,11 @@ test('C8, C9, C12: three-harness identity apply installs all launchers and rules
   assert.equal(ghBlocked.status, 0, ghBlocked.stderr);
   const ghParsed = JSON.parse(ghBlocked.stdout).hookSpecificOutput;
   assert.equal(ghParsed.permissionDecision, 'deny');
-  assert.match(ghParsed.permissionDecisionReason, /poster\.mjs.*gh-app\.mjs" gh --provider claude/);
+  // PACT-187 T4b: on Windows the install writes the gh environment, so Claude Code's hook is in the cell and answers from
+  // the rows alone, where R-POST sends the plain gh write to the poster; elsewhere the parser's advice names gh-app.
+  assert.match(ghParsed.permissionDecisionReason, process.platform === 'win32'
+    ? /^The pact's guard sends plain gh writes to the poster here: post through the poster \(poster\.mjs\)/
+    : /poster\.mjs.*gh-app\.mjs" gh --provider claude/);
   const gitClean = asClaude(claudeHook, { tool_name: 'Bash', tool_input: { command: 'git commit -m ok' }, cwd: ownerDir }, { cwd: ownerDir, env: claudeEnv });
   assert.equal(gitClean.status, 0, gitClean.stderr);
   assert.equal(gitClean.stdout.trim(), '');
