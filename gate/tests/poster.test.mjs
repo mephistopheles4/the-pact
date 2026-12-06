@@ -341,6 +341,21 @@ test('gh runs from a new empty folder under tmp, removed after, with GH_DEBUG an
   assert.equal(seen[1].input, '{"body":"b"}');
 });
 
+// PACT-186 C17: an owner-mode post from a session reaches the owner's own login: gh's child sees none of the gh environment's folder or shim keys.
+test('PACT-186 C17: in owner mode, with GH_CONFIG_DIR and PACT_GH_* set in any case, the poster\'s gh child sees neither, and runs bare gh', t => {
+  const seen = [];
+  const gh = makeGh({
+    env: { GH_CONFIG_DIR: '/placeholder', gh_config_dir: '/placeholder', PACT_GH_PROVIDER: 'claude', Pact_Gh_Shim: '1', KEEP: 'yes' },
+    tmp: tempDir(t, 'pact-poster-tmp-'),
+    run: (args, opts, file) => {
+      seen.push({ env: opts.env, file });
+      return { status: 0, stdout: '{}', stderr: '' };
+    },
+  });
+  assert.equal(gh(['api', 'user']).ok, true);
+  assert.deepEqual(seen, [{ env: { KEEP: 'yes' }, file: 'gh' }]);
+});
+
 // #246 C11: a failed spawn, or a non-zero exit, is a failed call, never a pass
 test('a gh that cannot start, or exits non-zero, is a failed call', t => {
   const failing = r => makeGh({ env: {}, tmp: tempDir(t), run: () => r })(['api', 'user']).ok;

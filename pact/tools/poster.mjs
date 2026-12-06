@@ -1124,12 +1124,17 @@ export function scan(fields, ctx) {
 
 // ---------------------------------------------------------------- gh
 
-/** The environment gh runs with: the caller's, without GH_DEBUG or DEBUG in any case. */
+/**
+ * The environment gh runs with: the caller's, without GH_DEBUG, DEBUG,
+ * GH_CONFIG_DIR or any PACT_GH_* key in any case. A session's GH_CONFIG_DIR
+ * names the pact's placeholder login, so an owner's post from a session still
+ * reaches the owner's own gh login, as it does outside one.
+ */
 export function ghEnv(env) {
   const out = {};
   for (const [k, v] of Object.entries(env ?? {})) {
     const upper = k.toUpperCase();
-    if (upper !== 'GH_DEBUG' && upper !== 'DEBUG') out[k] = v;
+    if (upper !== 'GH_DEBUG' && upper !== 'DEBUG' && upper !== 'GH_CONFIG_DIR' && !upper.startsWith('PACT_GH_')) out[k] = v;
   }
   return out;
 }
@@ -1143,16 +1148,18 @@ function envValue(env, name) {
 /**
  * A gh runner: each call runs gh with `args` and `input` on standard input,
  * from a new, empty folder under `tmp` that is removed afterwards, so a file
- * planted in the caller's folder can't run as gh. `run` stands in for the
- * process call in tests. Returns { ok, stdout, stderr }.
+ * planted in the caller's folder can't run as gh. `gh` is the file it runs,
+ * bare `gh` by default. `run` stands in for the process call in tests, and
+ * gets that file third. Returns { ok, stdout, stderr }.
+ * @param {{ env: object, tmp: string, run?: Function, gh?: string }} opts
  */
-export function makeGh({ env, tmp, run }) {
+export function makeGh({ env, tmp, run, gh = 'gh' }) {
   const clean = ghEnv(env);
-  const call = run ?? ((args, opts) => spawnSync('gh', args, opts));
+  const call = run ?? ((args, opts, file) => spawnSync(file, args, opts));
   return (args, input) => {
     const cwd = mkdtempSync(join(tmp, 'pact-poster-'));
     try {
-      const r = call(args, { cwd, env: clean, input: input ?? '', encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, windowsHide: true });
+      const r = call(args, { cwd, env: clean, input: input ?? '', encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, windowsHide: true }, gh);
       return { ok: !r.error && r.status === 0, stdout: typeof r.stdout === 'string' ? r.stdout : '', stderr: typeof r.stderr === 'string' ? r.stderr : '' };
     } finally {
       rmSync(cwd, { recursive: true, force: true });
@@ -2034,7 +2041,8 @@ export function pickProvider(pin, providers, as) {
  * `io` is `post`'s, with `io.app`: has() says whether `github.json`, the helper
  * the install put under the home folder and the helper beside the poster all
  * exist, load() imports the helper, helperIo(mod)
- * is the helper's own io, and makeGh(env) is a gh runner for that environment.
+ * is the helper's own io, and makeGh(env, gh) is a gh runner for that environment that runs the file gh
+ * names (the helper's recorded gh, where it has a usable record) or bare gh.
  * With no `io.app`, or any file absent, or no app in the pin, it is `post`. Otherwise the pin is checked against GitHub's own records and a
  * token minted (the `pull-request` set to open one, else `post`), both before anything is sent; a pin that fails, or a
  * check that cannot run, stops the run, and the run never falls back to the
@@ -2060,9 +2068,16 @@ export async function postAsApp(argv, io) {
     const set = s.plan.surface === 'pull-request' ? 'pull-request' : 'post';
     const token = await mod.mintToken({ provider, repo: s.plan.repo, set }, hio);
     if (typeof token !== 'string' || token === '') throw new TypeError('no token');
-    const clean = mod.cleanEnv(io.env);
-    const write = io.app.makeGh({ ...clean, GH_TOKEN: token });
-    const read = io.app.makeGh(clean);
+    // The helper's recorded gh, where it has a usable record; else bare gh, as before it kept one.
+    let gh;
+    try {
+      gh = mod.recordedGh(hio);
+    } catch (e) {
+      if (!(e instanceof mod.Refusal)) throw e;
+    }
+    const write = io.app.makeGh({ ...mod.cleanEnv(io.env), GH_TOKEN: token }, gh);
+    // The reads are the owner's own, with no GH_CONFIG_DIR or PACT_GH_* to point gh at the session's placeholder login.
+    const read = io.app.makeGh(mod.ownerEnv(io.env), gh);
     return send(s, { ...io, gh: write, read }, { ...app, token });
   } catch (e) {
     return stoppedApp(rule, mod && e instanceof mod.Refusal ? e : null);
@@ -2078,7 +2093,7 @@ function realApp(env, tmp) {
     has: () => existsSync(pinFile(home)) && existsSync(join(home, '.pact', 'tools', 'gh-app.mjs')) && existsSync(join(dirname(fileURLToPath(import.meta.url)), 'gh-app.mjs')),
     load: () => import('./gh-app.mjs'),
     helperIo: mod => mod.realIo({ env }),
-    makeGh: e => makeGh({ env: e, tmp }),
+    makeGh: (e, gh) => makeGh({ env: e, tmp, gh }),
   };
 }
 

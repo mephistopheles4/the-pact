@@ -440,6 +440,10 @@ when no other row answers the sentence.
     header, until it says `merged`, `enqueued` or `failed`, and report which. On
     `failed`, or with no `<uuid>`, read the stack again before any retry. If a
     lower branch moved, the ones above need a rebase and their new heads a check.
+  - **Ready as one.** Keep every pull request in a stack a draft until all
+    of them are through Test; then mark them ready together, and move their
+    tracker items together: to the review state then, to the done state when
+    the stack merges, as the tracker doc says.
   - **Merge the whole stack at once when all of it is reviewed.** After a merge
     of only the lower ones, GitHub rebases those above: their heads are new and
     their checks run again. The old review holds only if the pull request's diff

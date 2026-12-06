@@ -44,11 +44,15 @@ function dryRunHash(r) {
   return m[1];
 }
 
-/** A dry run, then --apply with its hash. */
+// PACT-186: the gh environment's gate shut on every platform, as under Claude Code cloud, so a test of the
+// switch's own two keys sees the same install on Windows as elsewhere (guard-install.test.mjs tests the gh environment).
+const GATE_SHUT = { CLAUDE_CODE_REMOTE: '1', CLAUDECODE: undefined };
+
+/** A dry run, then --apply with its hash, with the gh environment's gate shut. */
 function installed(repo, h) {
-  const dry = install(repo, h);
+  const dry = install(repo, h, { env: GATE_SHUT });
   passed(dry);
-  passed(install(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(dry)] }));
+  passed(install(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(dry)], env: GATE_SHUT }));
   return dry;
 }
 
