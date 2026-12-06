@@ -2262,6 +2262,8 @@ const PS_PIPED_GITCONFIG = [
   `$env:GIT_CONFIG_GLOBAL = "$HOME/.pact/gh-app-claude.gitconfig" | ForEach-Object { 'x' }; git push`,
   '$env:GIT_CONFIG_GLOBAL = "$HOME/.pact/gh-app-claude.gitconfig" | Out-String; git push',
   `$env:GIT_CONFIG_GLOBAL = "$HOME/.pact/gh-app-claude.gitconfig"\n  | ForEach-Object { 'x' }\ngit push`,
+  '$env:GIT_CONFIG_GLOBAL = "$HOME/.pact/gh-app-claude.gitconfig"\n | Out-String\ngit push',
+  '$env:GIT_CONFIG_GLOBAL = "$HOME/.pact/gh-app-claude.gitconfig"\n\n# c\n| Out-String\ngit push',
 ];
 const GIT_CONFIG_REFUSED = [
   ['git -c credential.helper= push', 'identity-git-config'],
@@ -2516,13 +2518,13 @@ test('PACT-187 C7: with ghEnv and provider claude, a git call is denied identity
   // A link to a regular file is not the pinned gitconfig either.
   const real = join(at.home, 'real.gitconfig');
   writeFileSync(real, '[credential]\n\thelper = ""\n');
-  let linked = true;
   try {
     symlinkSync(real, pinned, 'file');
-  } catch {
-    linked = false; // Windows without the right to make links: the link case runs where it can.
+  } catch (e) {
+    if (e.code !== 'EPERM') throw e;
+    symlinkSync(at.home, pinned, 'junction'); // Windows without the right to make links: a junction isn't a file either.
   }
-  if (linked) lost(at.env, 'the pinned gitconfig is missing');
+  lost(at.env, 'the pinned gitconfig is missing');
   rmSync(pinned, { force: true });
   writeFileSync(pinned, '[credential]\n\thelper = ""\n');
   // An askpass session's git read passes (A6 declined), and so does an intact environment.

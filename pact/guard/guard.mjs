@@ -1859,7 +1859,8 @@ function rawBashValueAt(text, at) {
 
 /**
  * A PowerShell assignment's raw right-hand side from `at`: to the statement's end, trimmed. Outside quotes that is a ;
- * or a newline not followed by optional space and | (PowerShell 7 goes on with a line that starts with |). A | doesn't
+ * or a newline not followed by a | after any whitespace, blank lines or comment lines (PowerShell 7 goes on with a line
+ * that starts with |; reading on too far only lengthens the value, which then fails). A | doesn't
  * end it, since the right-hand side is a whole pipeline (PACT-187 T1).
  * @param {string} text @param {number} at
  */
@@ -1876,7 +1877,7 @@ function rawPsRhsAt(text, at) {
       else if (c === '"') q = null;
     } else if (c === '`') i++;
     else if (c === '"' || c === "'") q = c;
-    else if (c === ';' || (c === '\n' && !/^[ \t]*\|/.test(text.slice(i + 1)))) break;
+    else if (c === ';' || (c === '\n' && !/^(?:\s|#[^\n]*)*\|/.test(text.slice(i + 1)))) break;
   }
   return text.slice(at, Math.min(i, text.length)).trim();
 }
