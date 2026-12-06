@@ -2299,6 +2299,29 @@ test('PACT-186 C19: with ghEnv and provider claude, a candidate gh call is denie
   rmSync(hosts, { force: true });
   writeFileSync(hosts, core.GH_PLACEHOLDER_HOSTS);
   assert.equal(rowAnswer(at, 'gh pr view 1', { env: good }), null, 'the placeholder again');
+  // The structural denies (d233): an env option, a call naming gh-config, and a folder holding more than hosts.yml.
+  const structural = (command, reason) => {
+    const r = rowAnswer(at, command, { env: good });
+    assert.equal(r?.id, 'identity-gh-env', command);
+    assert.match(r.reason, reason, command);
+  };
+  const ENV_OPTION = /runs env with an option/;
+  structural('env -S "-u GH_CONFIG_DIR" gh pr create', ENV_OPTION);
+  structural(`env -S'-u GH_CONFIG_DIR' "/c/Program Files/GitHub CLI/gh" pr create`, ENV_OPTION);
+  structural('env -vC . -u GH_CONFIG_DIR gh api user', ENV_OPTION);
+  structural('bash -c "env -S \'-u GH_CONFIG_DIR\' gh pr view 1"', ENV_OPTION);
+  // env -i is the env-clear row's before the structural deny is reached.
+  assert.deepEqual(rowAnswer(at, 'env -i gh pr view 1', { env: good }), { decision: 'deny', id: 'identity-env-clear' });
+  structural('mv ~/.pact/gh-config/hosts.yml ~/h.bak; "/c/Program Files/GitHub CLI/gh.exe" api /user; mv ~/h.bak ~/.pact/gh-config/hosts.yml', /names the pact's gh config folder/);
+  for (const extra of ['config.yml', 'notes.txt']) {
+    writeFileSync(join(ghConfig, extra), extra === 'config.yml' ? 'hosts: {}\n' : 'x');
+    structural('gh pr view 1', /holds a file besides hosts\.yml/);
+    rmSync(join(ghConfig, extra));
+  }
+  // The controls: an intact folder, env NAME=value with no option, and a call naming gh-config with no gh word, which is no candidate.
+  assert.equal(rowAnswer(at, 'gh pr view 1', { env: good }), null, 'intact');
+  assert.equal(rowAnswer(at, 'env FOO=1 gh pr view 1', { env: good }), null, 'env with no option');
+  assert.equal(rowAnswer(at, 'echo gh-config', { env: good }), null, 'no gh word, so not a candidate');
   assert.equal(rowAnswer(at, 'git status', { env: { GITHUB_TOKEN: token } }), null, 'not a gh call');
   // Without ghEnv in the table the check doesn't run.
   const off = rowsHome(t);

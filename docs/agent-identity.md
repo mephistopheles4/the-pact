@@ -174,9 +174,10 @@ in the platform's secret store. `status` names it on its `store:` line.
     An apply that writes the gh environment runs
     `gh-app.mjs refresh --provider claude` itself, once, after its writes,
     so you don't run it by hand after that apply. The install's bootstrap
-    runs it with your own environment, less the gh token keys,
-    `GH_CONFIG_DIR` and the `PACT_GH_` keys, with `HOME` and `USERPROFILE`
-    naming the home it installed into, and it calls GitHub as you;
+    runs it with your own environment, less the gh token keys, `GH_HOST`,
+    `GH_DEBUG`, `DEBUG`, `GH_CONFIG_DIR`, the `PACT_GH_` keys and
+    `NODE_OPTIONS`, then sets `HOME` and `USERPROFILE` to the home the apply
+    wrote to. It calls GitHub as you;
     if it fails, the apply exits 1 and says to run refresh yourself. After an apply that changes the gh environment it says
     `restart open Claude Code sessions; they keep the environment they started with`.
   - **The guard's rows.** `rules.json` gains Claude Code rows that refuse
@@ -187,13 +188,21 @@ in the platform's secret store. `status` names it on its `store:` line.
     `$PATH` pass; an `Env:` operand of any command counts as a change), and `git -c` or
     `git config` writes on `credential.`, `url.`, `http.`, `include`,
     `remote.`, `branch.`, `alias.`, `core.askpass` and `core.sshcommand`. The
-    `gh auth` rows and `git --config-env` are also Claude Code deny rules. With
-    the gh environment installed, the hook denies a `gh` call when its own
-    environment lost a key the install wrote (`GH_CONFIG_DIR` elsewhere, a
-    token key or `GH_HOST` set, or `PACT_GH_PROVIDER` other than `claude`),
-    naming the key and saying to restart the session; and when the gh config
-    folder's `hosts.yml` is not the placeholder the install wrote (missing,
-    changed, or a link), naming the file and saying to apply again.
+    `gh auth` rows and `git --config-env` are also Claude Code deny rules.
+  - **The hook's gh check.** With the gh environment installed, the hook
+    denies a call that holds `gh` as a word, each with a fixed reason that
+    names the case and never a value, when:
+    - its own environment lost a key the install wrote (`GH_CONFIG_DIR`
+      elsewhere, a token key or `GH_HOST` set, or `PACT_GH_PROVIDER` other
+      than `claude`), naming the key and saying to restart the session;
+    - the call runs `env` with an option word before its command (`-S`,
+      `-u`, `-i`, `-C`, `--unset=` and the rest); `env NAME=value` with no
+      option is left to the rows;
+    - the call's text names `gh-config`;
+    - the gh config folder holds any file besides `hosts.yml`, or can't be
+      read;
+    - `hosts.yml` is not the placeholder the install wrote (missing,
+      changed, or a link), saying to apply again.
   - **`status`** adds `gh environment`, `gh token in environment` (key names
     only), `gh config folder`, `gh shim first` (naming each `PATH` folder
     ahead of the shim that holds a `gh`) and `PATH since install`.

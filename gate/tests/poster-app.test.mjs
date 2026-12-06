@@ -109,8 +109,8 @@ const ownerReads = s => {
 };
 
 // ---------------------------------------------------------------- PACT-186 C17: the recorded gh, and the owner's reads
+
 // PACT-186 C17: in app mode the poster runs the helper's recorded gh; with no usable record the pin check refuses first.
-// PACT-186 C17: in app mode the poster runs the helper's recorded gh where it has a usable record, else bare gh.
 test('PACT-186 C17: in app mode the poster runs the helper\'s recorded gh, its reads see no GH_CONFIG_DIR or PACT_GH_*, and with no gh-path.json the pin check refuses before anything is sent', async t => {
   const env = { GH_CONFIG_DIR: '/placeholder', gh_config_dir: '/placeholder', PACT_GH_PROVIDER: 'claude', pact_gh_shim: '1', PATH: '/bin' };
   const recordedRun = async (s, as = BOT) => {

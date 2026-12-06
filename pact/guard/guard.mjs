@@ -10,7 +10,7 @@
 // call, .git/config, github.json, or any error's own text is ever part of an
 // answer's reason or failure message.
 
-import { closeSync, lstatSync, openSync, readFileSync, readSync, realpathSync } from 'node:fs';
+import { closeSync, lstatSync, openSync, readFileSync, readSync, readdirSync, realpathSync } from 'node:fs';
 import { dirname, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -1859,6 +1859,48 @@ function ghHostsIntact(ghConfig) {
     return false;
   }
 }
+
+/**
+ * Whether the gh config folder holds hosts.yml and nothing else: gh reads a config.yml there before hosts.yml, so any
+ * other file may stand in for the placeholder. A read that fails is not the placeholder alone.
+ * @param {string} ghConfig
+ */
+function ghConfigHoldsHostsOnly(ghConfig) {
+  try {
+    const names = readdirSync(ghConfig);
+    return names.length === 1 && names[0] === 'hosts.yml';
+  } catch {
+    return false;
+  }
+}
+
+// env by any path, .exe or not, then its NAME=value words, then an option word: in a nested shell's string too.
+const ENV_OPTION_RE = /(?:^|[\s;&|('"`/\\])env(?:\.exe)?\s+(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*-/i;
+
+/**
+ * Whether a segment runs env with an option word before its command (-S, -u, -i, -vC, --unset=, --split-string and
+ * the rest): each can take the gh environment away in a spelling the env rows don't read. env NAME=value with no option
+ * is left to the env rows.
+ * @param {string[]} tokens
+ */
+function envWithOption(tokens) {
+  for (let i = 0; i < tokens.length; i++) {
+    const t = tokens[i];
+    if (ENV_OPTION_RE.test(t)) return true;
+    const name = t.slice(Math.max(t.lastIndexOf('/'), t.lastIndexOf('\\')) + 1).toLowerCase().replace(/\.exe$/, '');
+    if (name !== 'env') continue;
+    for (let k = i + 1; k < tokens.length; k++) {
+      if (tokens[k].startsWith('-')) return true;
+      if (!/^[A-Za-z_][A-Za-z0-9_]*=/.test(tokens[k])) break;
+    }
+  }
+  return false;
+}
+
+/** The fixed reasons for the structural denies of a gh call: the case, never a value. */
+const GH_ENV_OPTION_REASON = "The pact's guard blocks gh here: this call runs env with an option (such as -S, -u, -i or -C), which can take the gh environment away. Run gh without env options; env NAME=value with no option is judged by the env rules.";
+const GH_CONFIG_NAMED_REASON = "The pact's guard blocks gh here: this call names the pact's gh config folder (gh-config), which holds the placeholder login gh must read. Leave that folder to the install.";
+const GH_CONFIG_EXTRA_REASON = "The pact's guard blocks gh here: the pact's gh config folder holds a file besides hosts.yml, which gh could read in place of the placeholder login. gh-app.mjs status counts the folder's files; remove what the pact didn't write.";
 
 /** The fixed reason for a gh call refused because hosts.yml isn't the placeholder: the file's name, never its content. */
 const GH_HOSTS_REASON = "The pact's guard blocks gh here: the pact's gh config folder does not hold the placeholder hosts.yml the install wrote, so gh could reach your own login. Run the install's dry run, then its apply, to put it back.";
@@ -4421,6 +4463,7 @@ export function answerCall({ command, provider, cwd, canOverwrite = false, env =
   // PACT-186: with the gh environment installed, a candidate gh call is checked against the hook's own environment (Claude Code's alone).
   const ghEnvCheck = identityEnabled && doc.identity.ghEnv === true && provider === 'claude';
   let ghCandidate = false;
+  let envOptionSeen = false;
 
   for (const modeInfo of [bashMode, psMode]) {
     for (const seg of modeInfo.segments) {
@@ -4467,6 +4510,7 @@ export function answerCall({ command, provider, cwd, canOverwrite = false, env =
         for (const { ri, r } of gitConfigRows) if (ri < bestDenyIdx && gitConfigRowMet(r, tokens, at)) bestDenyIdx = ri;
       }
       if (ghEnvCheck && !ghCandidate) ghCandidate = GH_WORD_RE.test(anyCaseText(tokens.join(' ')));
+      if (ghEnvCheck && !envOptionSeen) envOptionSeen = envWithOption(tokens);
 
       if (identityEnabled && !hasCandidate) {
         if (!sawConfigInjectionToken) {
@@ -4504,6 +4548,10 @@ export function answerCall({ command, provider, cwd, canOverwrite = false, env =
     const ghConfig = `${dirname(resolvedPinPath)}/gh-config`;
     const lost = ghEnvLost(env, ghConfig, isWinPlatform);
     if (lost.length > 0) return { decision: 'deny', id: 'identity-gh-env', reason: ghEnvReason(lost) };
+    // The structural denies: no env option, no hand on the gh config folder, and a folder holding the placeholder alone.
+    if (envOptionSeen) return { decision: 'deny', id: 'identity-gh-env', reason: GH_ENV_OPTION_REASON };
+    if (command.toLowerCase().includes('gh-config')) return { decision: 'deny', id: 'identity-gh-env', reason: GH_CONFIG_NAMED_REASON };
+    if (!ghConfigHoldsHostsOnly(ghConfig)) return { decision: 'deny', id: 'identity-gh-env', reason: GH_CONFIG_EXTRA_REASON };
     if (!ghHostsIntact(ghConfig)) return { decision: 'deny', id: 'identity-gh-env', reason: GH_HOSTS_REASON };
   }
 
