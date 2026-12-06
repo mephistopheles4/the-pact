@@ -3277,7 +3277,7 @@ function boot() {
         limit('Weekly limit', state.usage, s.min, s.max, s.def, v => (state.usage = v), v => (state.usage = v), '%', 1, s.off),
         el('p', { class: 'vl-annot', text: `Before anything expensive, Claude gives the weekly figure; above this line, it waits for your go-ahead. Default ${s.def}%, allowed ${s.min} to ${s.max}. Off: no weekly line at all, and no weekly figure.` }),
         limit('Auto-compact window', state.compact, cw.min, cw.max, cw.def, v => (state.compact = v), v => (state.compact = v), 'tokens', cw.step, cw.off),
-        el('p', { class: 'vl-annot', text: `Claude Code compacts a session near this many tokens, a little below it. From 80000 tokens under the window, a hook asks the session each turn to keep a hand-off file, and after compaction the file comes back into context. On by default at ${cw.def}, allowed ${cw.min} to ${cw.max} in steps of ${cw.step}; Off removes the hooks. The cloud setup always uses ${cw.def}.` }),
+        el('p', { class: 'vl-annot', text: `Claude Code compacts a session near this many tokens, a little below it. From 80000 tokens under the window, a hook asks the session each turn to keep a hand-off file, and after compaction the file comes back into context. On by default at ${cw.def}, allowed ${cw.min} to ${cw.max} in steps of ${cw.step}; Off removes the hooks.` }),
       ),
       el(
         'section',
@@ -4004,7 +4004,7 @@ function boot() {
             return row(`agent:${n}`, `Agent file: ${n}`, says.count, lines(says.lines), el('pre', { class: 'preset-file', text: chosen.agentFiles[n] }));
           }) : []),
           // #183 T4a: where each skill comes from, at which commit, named for the cloud setup to fetch and install as root.
-          ...(chosen.skills ? [row('skills', 'Skill sources', plural(chosen.skills.reduce((n, k) => n + k.paths.length, 0), 'skill'), lines(chosen.skills.map(k => `${k.repo} at ${k.commit.slice(0, 12)}: ${k.paths.join(', ')}`)), el('p', { class: 'vl-annot', text: 'These are for the cloud setup to fetch at their commits, once it reads a configuration (#183 T4b); a home install only lists them. Read a source before you take it.' }))] : [])),
+          ...(chosen.skills ? [row('skills', 'Skill sources', plural(chosen.skills.reduce((n, k) => n + k.paths.length, 0), 'skill'), lines(chosen.skills.map(k => `${k.repo} at ${k.commit.slice(0, 12)}: ${k.paths.join(', ')}`)), el('p', { class: 'vl-annot', text: 'Nothing fetches these; a home install only lists them. Read a source before you take it.' }))] : [])),
         ...(kept.length ? [el('p', { class: 'vl-annot', text: `Not in this preset, so yours stays: ${kept.join(', ')}.` })] : []),
         el('div', { class: 'chips' },
           chip('Take these', true, () => {
@@ -4463,7 +4463,7 @@ function boot() {
       ...found.map(f => el('li', { class: 'vl-callout vl-callout--caution', text: `${f.level === 'error' ? 'Fix' : 'Check'} · ${f.where} · ${f.text}` })),
     ];
     // A builder file's skill sources reach config.json with no view of their own, so Export names each before Save.
-    if (state.skills.length) notes.push(el('li', { class: 'vl-callout vl-callout--caution', text: `Check · skills · this configuration names skill sources that the cloud setup will fetch from #183 T4b on: ${state.skills.map(s => `${s.repo} at ${String(s.commit).slice(0, 7)}, ${s.paths.length} path${s.paths.length === 1 ? '' : 's'}`).join('; ')}. Save them only if you chose them.` }));
+    if (state.skills.length) notes.push(el('li', { class: 'vl-callout vl-callout--caution', text: `Check · skills · this configuration names skill sources, which nothing fetches: ${state.skills.map(s => `${s.repo} at ${String(s.commit).slice(0, 7)}, ${s.paths.length} path${s.paths.length === 1 ? '' : 's'}`).join('; ')}. Save them only if you chose them.` }));
     // PACT-169: what a save would write, named against the default configuration it takes as its base.
     const differ = sectionNames(sectionsToSave(state));
     if (status.text) notes.push(el('li', { class: `vl-callout${status.level === 'error' ? ' vl-callout--caution' : status.level === 'ok' ? ' vl-callout--normal' : ''}`, text: status.text }));

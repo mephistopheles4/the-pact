@@ -1,5 +1,7 @@
 # The pact has a default configuration, and a configuration names skill sources
 
+Superseded in part by [ADR 0191](0191-the-cloud-setup-is-retired-for-now.md) (2026-12-06): nothing fetches a configuration's skill sources while the cloud setup is retired; the default configuration and the `skills` key hold.
+
 Since #183 (T4a), a home install with no `~/.claude/pact/config.json` no longer renders the pact's plain text: it renders the pact's default configuration, Level 3 · Full, the configuration the Scriptorium page starts from. And a configuration, or a builder file, may carry a `skills` list naming skill folders in pinned repos, for the cloud setup to fetch once it reads a configuration (T4b); in T4a nothing fetches them.
 
 ## What changed

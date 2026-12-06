@@ -1,5 +1,7 @@
 # The cloud copy is generated through the render and seam A, and test-checked
 
+Superseded by [ADR 0191](0191-the-cloud-setup-is-retired-for-now.md) (2026-12-06): the cloud setup is retired for now.
+
 The pact's copy for Claude Code cloud sessions is no longer kept by hand. `cloud-sessions/gen.mjs` builds `CLAUDE.cloud.md`, `cloud-setup.sh` and `cloud-setup-wrapper.sh` from the payload. It uses the same render and the same gate (seam A) a home install uses. A test fails whenever a committed output is stale.
 
 - **Same sources as a home install.** The generator renders `claude/CLAUDE.md` with no configuration and stages the payload with the render in its place. It then runs seam A on that stage. The files the setup embeds are exactly seam A's `INSTALL` lines: the rules file, the nine lenses, `scout` and the cross script. The overlay is the one seam A hashed.

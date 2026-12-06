@@ -484,9 +484,8 @@ parts:
   with its pin's first 12 characters. Each entry is
   `{"repo": "owner/name", "commit": "<40 hex>", "paths": ["<folder>", ...]}`:
   one entry per repo, a full commit id, and at most 100 paths in all, whose
-  last segments, the skills' names, are unique. They are for the cloud setup
-  to fetch, once it reads a configuration; until then nothing
-  fetches them. This install fetches and installs none, and a session here
+  last segments, the skills' names, are unique. This install fetches and installs none, and nothing
+  else fetches them while the cloud setup is retired (ADR 0191); a session here
   uses one only if you installed it yourself, or if a repo you work in carries a skill of that name, which it then uses. The block names your repos, so
   share a dry run by its verdict and counts only. A bad list refuses (`config-skills`).
 - **`NOTE: … other pact-install-* folder(s) in the temp folder`.** An install
@@ -742,7 +741,7 @@ anything is fetched.
 
 ## The auto-compact window and its hooks
 
-Every install, and every cloud session, sets Claude Code's auto-compact
+Every install sets Claude Code's auto-compact
 window and installs a small hook that carries a session through compaction.
 It needs Claude Code 2.1.318 or later, Node 24 or later (the
 installer's own floor) and `node` on the PATH.
@@ -783,13 +782,6 @@ installer's own floor) and `node` on the PATH.
 - **Off.** `0` removes the pact's hook entries (and an event or `hooks` they
   leave empty), the script, and an `autoCompactWindow` the pact set; a value
   you set by hand stays, with a note.
-- **The cloud.** The cloud copy takes no configuration, so it always sets
-  400000 and has no Off. To turn it off there, revert the cloud part of this setting
-  (`gen.mjs`'s `--compact on`, the hooks block in `tpl-config-tail.sh`), run
-  `node cloud-sessions/gen.mjs`, and merge that on the owner's word. After
-  that merge, paste the merged `cloud-sessions/cloud-setup-wrapper.sh` into the
-  cloud environment's setup field again and check the first session's setup
-  log for the generator's `pact cloud copy <marker>` line.
 - **Hand-offs stay.** The pact never deletes a hand-off, archive or `.turn`
   file in `~/.pact/handoffs/`, and nothing limits an archive's size; clear
   them yourself when you like. They are

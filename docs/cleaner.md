@@ -469,7 +469,7 @@ After `remove`, a `SESSIONS: taken off <t> stayed <s>` line sits above
 sets the exit code.
 
 It needs Node 24 and git 2.36 or later (2.45 with `--recoverable`), and runs on Windows, Linux, WSL and
-macOS. The cloud copy doesn't install it.
+macOS.
 
 ## Deny rules
 

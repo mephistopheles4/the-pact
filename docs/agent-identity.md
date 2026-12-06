@@ -264,7 +264,7 @@ in the platform's secret store. `status` names it on its `store:` line.
 - **Session guidance.** Renders a one-line `Use your pinned GitHub App` rule
   into `AGENTS.md` for Codex and Antigravity naming each provider's gitconfig
   path and `gh-app.mjs` / `poster.mjs` routes.
-- **Left alone.** Your terminal and the cloud copy.
+- **Left alone.** Your terminal.
 
 ## What it doesn't stop
 

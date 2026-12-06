@@ -88,11 +88,11 @@ this repo; [`docs/reference.md`](docs/reference.md) says what is here.
   change to either takes effect on the next shell call. `.agents/` runs
   `.claude/hooks/athanor-guard.mjs` in Antigravity workspace sessions opened
   here before shell and typed-input calls (cloud sessions load `.claude/` only).
-  Read every change to them closely, as for `cloud-sessions/`. Settings you save
+  Read every change to them closely, as for the gate's code. Settings you save
   from Claude Code for this repo go to local scope, `.claude/settings.local.json`,
   never to `.claude/settings.json`.
 - **Read closely:** `pact/tools/`, `docs/toc.mjs`,
-  the gate's code (`gate/` but its tests), `cloud-sessions/`,
+  the gate's code (`gate/` but its tests),
   `.agents/`, `.claude/settings.json`, `.claude/hooks/`,
   `docs/agents/issue-tracker.md` (whose text counts),
   `docs/agents/agent-apps.md`, `gate/tests/workflow.test.mjs`, `.github/`,
