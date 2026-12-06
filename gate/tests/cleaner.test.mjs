@@ -605,6 +605,8 @@ test('remove never forces: an untracked file and a lock each leave their worktre
   f.add('locked');
   f.git(f.root, 'worktree', 'lock', f.wt('locked'));
   f.git(f.add('withsub'), '-c', 'protocol.file.allow=always', 'submodule', 'update', '-q', '--init');
+  // An untracked file in it, so the submodule is not settled (PACT-175 C8).
+  writeFileSync(join(f.wt('withsub'), 'sub', 'new.txt'), 'x');
   const shown = f.run(['show']);
   const tags = tagsOf(shown.out);
   assert.equal(tags.length, 2);
@@ -2645,6 +2647,8 @@ test('PACT-170 C6: a worktree git refuses for a submodule is kept by show with t
   f.git(f.add('withsub'), '-c', 'protocol.file.allow=always', 'submodule', 'update', '-q', '--init');
   f.git(f.add('lockedsub'), '-c', 'protocol.file.allow=always', 'submodule', 'update', '-q', '--init');
   f.git(f.root, 'worktree', 'lock', '--reason', 'by hand', f.wt('lockedsub'));
+  // An untracked file in each, so neither submodule is settled (PACT-175 C8).
+  for (const name of ['withsub', 'lockedsub']) writeFileSync(join(f.wt(name), 'sub', 'new.txt'), 'x');
   f.add('admod');
   mkdirSync(join(f.root, '.git', 'worktrees', 'admod', 'modules'));
   const vend = f.add('vend');
@@ -2652,11 +2656,11 @@ test('PACT-170 C6: a worktree git refuses for a submodule is kept by show with t
   writeFileSync(join(vend, 'v', 'f.txt'), 'x');
   f.git(vend, 'update-index', '--add', '--cacheinfo', `160000,${f.git(vend, 'rev-parse', 'HEAD')},v`);
   f.add('nosub');
-  const hand = (name, locked) => `  kept: ${SUBMODULE_KEEP}\n  to remove it by hand, first run git status in it and in each submodule: --force deletes their changed and untracked files. Then, from the repository root:\n${locked ? `    git worktree unlock .claude/worktrees/${name}\n` : ''}    git worktree remove --force .claude/worktrees/${name}\n`;
+  const hand = (name, locked, why) => `  kept: ${SUBMODULE_KEEP}\n${why ? `  not settled: ${why}\n` : ''}  to remove it by hand, first run git status in it and in each submodule: --force deletes their changed and untracked files. Then, from the repository root:\n${locked ? `    git worktree unlock .claude/worktrees/${name}\n` : ''}    git worktree remove --force .claude/worktrees/${name}\n`;
   const r = f.run(['show']);
   assert.equal(r.code, 0, r.out);
-  assert.equal(block(r.out, 'withsub'), `${hand('withsub')}  submodules:\n    "sub"\n`, r.out);
-  assert.equal(block(r.out, 'lockedsub'), `${hand('lockedsub', true)}  submodules:\n    "sub"\n`, r.out);
+  assert.equal(block(r.out, 'withsub'), `${hand('withsub', false, 'changed or untracked files, listed below')}  changed files:\n    "sub"\n  submodules:\n    "sub"\n`, r.out);
+  assert.equal(block(r.out, 'lockedsub'), `${hand('lockedsub', true, 'it is locked, and not by a stopped session')}  submodules:\n    "sub"\n`, r.out);
   assert.equal(block(r.out, 'admod'), hand('admod'), r.out);
   // A gitlink folder that holds a file and no .git is no populated submodule: no submodule keep.
   assert.doesNotMatch(block(r.out, 'vend'), new RegExp(SUBMODULE_KEEP), r.out);
@@ -3046,4 +3050,228 @@ test('PACT-184: a claude rm that writes more than a pipe buffer holds still coun
   const { r } = showThen(f, s);
   assert.equal(r.code, 0, r.out);
   assert.match(r.out, /^worktree loud: removed\n {2}session taken off the list\nSESSIONS: taken off 1 stayed 0$/m, r.out);
+});
+
+// ---------------------------------------------------------------- PACT-175: settled submodules (spec 0028)
+
+const SETTLED = '  submodules, clean, every commit on a remote; remove passes --force once for them:';
+/** A repository whose main commit holds a submodule `sub`, cloned from a second repository, so its remote-tracking refs hold its commits. */
+function subRepo(t, { gitmodules } = {}) {
+  const f = makeRepo(t);
+  const src = makeRepo(t);
+  f.git(f.root, '-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', src.root, 'sub');
+  if (gitmodules) f.git(f.root, 'config', '-f', '.gitmodules', ...gitmodules);
+  f.git(f.root, 'add', '.gitmodules');
+  f.git(f.root, 'commit', '-q', '-m', 'sub');
+  // A worktree with the submodule initialised inside it: its git folder is under the worktree's admin folder.
+  const withSub = name => {
+    const dir = f.add(name);
+    f.git(dir, '-c', 'protocol.file.allow=always', 'submodule', 'update', '-q', '--init');
+    return dir;
+  };
+  return { f, src, withSub };
+}
+const removeCalls = rec => rec.calls.filter(c => c.args.includes('worktree') && c.args.includes('remove'));
+const notSettled = why => new RegExp(`^ {2}kept: ${SUBMODULE_KEEP}\\n {2}not settled: ${why}\\n {2}to remove it by hand`);
+
+// PACT-175 C1, C6
+test('PACT-175 C1, C6: a settled submodule: show gives a tag; remove passes --force once and removes the worktree, its admin folder and its branch', t => {
+  const { f, src, withSub } = subRepo(t);
+  withSub('settled');
+  f.add('plain');
+  const srcHead = src.git(src.root, 'rev-parse', 'HEAD');
+  const shown = f.run(['show']);
+  const tag = /^worktree settled\n(?: {2}.*\n)*? {2}tag ([0-9a-f]{10})$/m.exec(shown.out)?.[1];
+  assert.equal(block(shown.out, 'settled'), `  branch settled at ${f.git(f.root, 'rev-parse', '--short=7', 'settled')}\n${SETTLED}\n    "sub"\n  tag ${tag}\n`, shown.out);
+  assert.equal(tagsOf(shown.out).length, 2, shown.out);
+  const rec = recording();
+  const r = f.run(['remove', '--yes', tagsOf(shown.out).join(',')], { spawn: rec.spawn });
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /^worktree settled: removed$/m, r.out);
+  assert.ok(!existsSync(f.wt('settled')), 'the folder is gone');
+  assert.ok(!existsSync(join(f.root, '.git', 'worktrees', 'settled')), 'the admin folder, with the submodule\'s git folder, is gone');
+  assert.ok(!branches(f).includes('settled'), 'the branch is gone');
+  const calls = removeCalls(rec);
+  const forced = calls.find(c => c.args.includes(f.wt('settled')));
+  assert.equal(forced.args.filter(a => a === '--force' || a === '-f').length, 1, 'one --force, never twice');
+  assert.equal(calls.find(c => c.args.includes(f.wt('plain'))).args.includes('--force'), false, 'no other worktree gains --force');
+  assert.equal(calls.length, 2);
+  assert.equal(src.git(src.root, 'rev-parse', 'HEAD'), srcHead, 'the source repository is as it was');
+  noPath(f, shown.out + r.out);
+});
+
+// PACT-175 C2
+test('PACT-175 C2: a submodule\'s ignored files are listed and covered by the tag; one added, or a commit made, after show reads as changed', t => {
+  const { f, withSub } = subRepo(t);
+  const dir = withSub('ign');
+  writeFileSync(join(dir, 'sub', '.env'), 'x');
+  const shown = f.run(['show']);
+  assert.match(block(shown.out, 'ign'), new RegExp(`^${SETTLED}\\n {4}"sub"\\n {2}ignored in submodules, deleted with the folder:\\n {4}"sub/\\.env"\\n {2}tag `, 'm'), shown.out);
+  // A second ignored file after show: the submodule's own .gitignore ignores build/.
+  mkdirSync(join(dir, 'sub', 'build'));
+  writeFileSync(join(dir, 'sub', 'build', 'out.txt'), 'y');
+  const r = f.run(['remove', '--yes', tagsOf(shown.out).join(',')]);
+  assert.match(r.out, /^RESULT: removed 0 left 0 changed 1$/m, r.out);
+  assert.ok(existsSync(dir));
+
+  const g = subRepo(t);
+  const gd = g.withSub('moved');
+  const shownG = g.f.run(['show']);
+  g.f.git(join(gd, 'sub'), 'commit', '-q', '--allow-empty', '-m', 'local');
+  const rg = g.f.run(['remove', '--yes', tagsOf(shownG.out).join(',')]);
+  assert.match(rg.out, /^RESULT: removed 0 left 0 changed 1$/m, rg.out);
+  assert.ok(existsSync(gd));
+});
+
+// PACT-175 C3: B1 to B5, B7 to B10
+test('PACT-175 C3: each unsettled submodule keeps its worktree, with its line and no tag, and remove leaves it', t => {
+  const { f, withSub } = subRepo(t);
+  const sub = name => join(withSub(name), 'sub');
+  writeFileSync(join(sub('b1'), 'new.txt'), 'x');
+  writeFileSync(join(sub('b2'), 'a.txt'), 'changed\n');
+  const b3 = sub('b3');
+  const at = f.git(b3, 'rev-parse', 'HEAD');
+  f.git(b3, 'checkout', '-q', '-b', 'side');
+  f.git(b3, 'commit', '-q', '--allow-empty', '-m', 'side only');
+  f.git(b3, 'checkout', '-q', '--detach', at);
+  const b4 = sub('b4');
+  f.git(b4, 'commit', '-q', '--allow-empty', '-m', 'detached only');
+  f.git(b4, 'checkout', '-q', '--detach', at);
+  const b5 = sub('b5');
+  writeFileSync(join(b5, 'a.txt'), 'stashed\n');
+  f.git(b5, 'stash', '-q');
+  withSub('b7');
+  f.git(f.root, 'worktree', 'lock', '--reason', 'by hand', f.wt('b7'));
+  withSub('b8');
+  mkdirSync(join(f.root, '.git', 'worktrees', 'b8', 'modules', 'other'), { recursive: true });
+  writeFileSync(join(f.root, '.git', 'worktrees', 'b8', 'modules', 'other', 'HEAD'), 'ref: refs/heads/main\n');
+  writeFileSync(join(withSub('b9'), 'top.txt'), 'x');
+  f.git(sub('b10'), 'remote', 'remove', 'origin');
+  withSub('ok');
+  const shown = f.run(['show']);
+  const CHANGED = 'changed or untracked files, listed below';
+  const COMMITS = 'submodule "sub" holds commits found nowhere else';
+  const lines = {
+    b1: CHANGED, b2: CHANGED, b3: COMMITS, b4: COMMITS, b5: COMMITS,
+    b7: 'it is locked, and not by a stopped session', b8: 'its admin folder holds something other than its submodules\' git folders',
+    b9: CHANGED, b10: 'submodule "sub" has no remote-tracking ref',
+  };
+  for (const [name, why] of Object.entries(lines)) {
+    assert.match(block(shown.out, name), notSettled(why), `${name}: ${shown.out}`);
+    assert.doesNotMatch(block(shown.out, name), /^ {2}(?:override )?tag /m, name);
+  }
+  assert.match(block(shown.out, 'b1'), /^ {2}changed files:\n {4}"sub"\n {2}submodules:\n {4}"sub"\n$/m, shown.out);
+  assert.match(block(shown.out, 'b9'), /^ {2}untracked files:\n {4}"top\.txt"\n/m, shown.out);
+  assert.match(block(shown.out, 'b7'), /^ {4}git worktree unlock \.claude\/worktrees\/b7$/m, shown.out);
+  assert.equal(tagsOf(shown.out).length, 1, 'only ok has a tag');
+  const before = worktrees(f);
+  const r = f.run(['remove', '--yes', tagsOf(shown.out).join(',')]);
+  assert.match(r.out, /^RESULT: removed 1 left 0 changed 0$/m, r.out);
+  assert.equal(worktrees(f), before - 1, 'only ok goes');
+  for (const name of Object.keys(lines)) assert.ok(existsSync(f.wt(name)), name);
+  assert.ok(f.git(f.root, 'worktree', 'list', '--porcelain').includes('locked by hand'), 'b7 is still locked');
+  assert.ok(f.git(b4, 'rev-list', '--reflog', '--not', '--remotes'), 'b4\'s commit is still there');
+});
+
+// PACT-175 C3: B6
+test('PACT-175 C3 B6: .gitmodules setting ignore = all hides no untracked file in a submodule', t => {
+  const { f, withSub } = subRepo(t, { gitmodules: ['submodule.sub.ignore', 'all'] });
+  writeFileSync(join(withSub('b6'), 'sub', 'new.txt'), 'x');
+  const shown = f.run(['show']);
+  assert.match(block(shown.out, 'b6'), notSettled('changed or untracked files, listed below'), shown.out);
+  assert.deepEqual(tagsOf(shown.out), []);
+});
+
+// PACT-175 C4
+test('PACT-175 C4: a settled worktree locked by a stopped session: the lock is lifted and the worktree removed', t => {
+  const { f, withSub } = subRepo(t);
+  withSub('stopped');
+  sessionLock(f, 'stopped');
+  const shown = f.run(['show']);
+  assert.match(block(shown.out, 'stopped'), /^ {2}locked by a stopped session; remove unlocks it$/m, shown.out);
+  const r = f.run(['remove', '--yes', tagsOf(shown.out).join(',')]);
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /^worktree stopped: removed$/m, r.out);
+  assert.ok(!existsSync(f.wt('stopped')));
+});
+
+// PACT-175 C5, C7
+test('PACT-175 C5, C7: --recoverable, in use and commits found nowhere else on its branch each still hold for a settled worktree', t => {
+  const { f, withSub } = subRepo(t);
+  withSub('rec');
+  const busy = withSub('busy');
+  f.git(withSub('ahead'), 'commit', '-q', '--allow-empty', '-m', 'only here');
+  const r = f.run(['show', '--recoverable'], { spawn: recorded().spawn });
+  assert.match(block(r.out, 'rec'), /^ {2}kept: a filter program could run$/m, r.out);
+  const used = f.run(['show'], { cwd: busy });
+  assert.equal(block(used.out, 'busy'), '  kept: in use\n', used.out);
+  assert.match(block(used.out, 'ahead'), new RegExp(`^${SETTLED}$`, 'm'), used.out);
+  assert.doesNotMatch(block(used.out, 'ahead'), /^ {2}tag /m, 'commits found nowhere else on a branch: no yes tag');
+});
+
+// PACT-175 C3: B12 to B19
+test('PACT-175 C3: a submodule git folder the cleaner can\'t read through, or what git hides, keeps the worktree before or as git reads it', t => {
+  const { f, withSub } = subRepo(t);
+  const admin = name => join(f.root, '.git', 'worktrees', name, 'modules', 'sub');
+  const sub = name => join(withSub(name), 'sub');
+  sub('b12');
+  const away = tempDir(t, 'pact-cleaner-away-');
+  const linked = plantLink(away, join(admin('b12'), 'planted'), linkKind);
+  sub('b13');
+  writeFileSync(join(admin('b13'), 'objects', 'info', 'alternates'), `${away}\n`);
+  // B14: core.worktree names a clean checkout of the same commit, so git's reads miss the file in b14's own folder.
+  const b14 = sub('b14');
+  f.git(b14, 'config', 'core.worktree', sub('b14src').replace(/\\/g, '/'));
+  writeFileSync(join(b14, 'unseen.txt'), 'x');
+  const b15 = sub('b15');
+  f.git(b15, 'update-index', '--skip-worktree', 'a.txt');
+  writeFileSync(join(b15, 'a.txt'), 'hidden edit\n');
+  f.git(sub('b16'), 'worktree', 'add', '-q', join(tempDir(t, 'pact-cleaner-subwt-'), 'w'));
+  // B17: a second gitlink, not populated, whose folder holds a file.
+  const b17 = withSub('b17');
+  f.git(b17, 'update-index', '--add', '--cacheinfo', `160000,${f.git(join(b17, 'sub'), 'rev-parse', 'HEAD')},vend`);
+  mkdirSync(join(b17, 'vend'));
+  writeFileSync(join(b17, 'vend', 'f.txt'), 'x');
+  f.git(b17, 'commit', '-q', '-m', 'vend');
+  // B18: a replace ref that grafts a remote commit onto a local one, so --not --remotes would hide it.
+  const b18 = sub('b18');
+  const remoteTip = f.git(b18, 'rev-parse', 'HEAD');
+  f.git(b18, 'commit', '-q', '--allow-empty', '-m', 'hidden by a graft');
+  const local = f.git(b18, 'rev-parse', 'HEAD');
+  f.git(b18, 'checkout', '-q', '--detach', remoteTip);
+  f.git(b18, 'reflog', 'expire', '--expire=now', '--all');
+  f.git(b18, 'replace', '--graft', remoteTip, local);
+  // B19: a submodule whose git folder is the main checkout's, outside this worktree's admin folder.
+  f.git(f.root, '-c', 'protocol.file.allow=always', 'submodule', 'update', '-q', '--init');
+  const b19 = sub('b19');
+  writeFileSync(join(b19, '.git'), `gitdir: ${join(f.root, '.git', 'modules', 'sub').replace(/\\/g, '/')}\n`);
+  const shown = f.run(['show']);
+  const lines = {
+    b13: 'submodule "sub" has a git folder the cleaner does not read through',
+    b14: 'git reads another folder for submodule "sub"',
+    b15: 'submodule "sub" holds edits git is told not to check',
+    b16: 'submodule "sub" has worktrees of its own',
+    b17: 'submodule folder "vend" holds files git does not see',
+    b18: 'submodule "sub" holds commits found nowhere else',
+    b19: 'submodule "sub" has a git folder the cleaner does not read through',
+    ...(linked ? { b12: 'submodule "sub" has a git folder the cleaner does not read through' } : {}),
+  };
+  for (const [name, why] of Object.entries(lines)) {
+    assert.match(block(shown.out, name), notSettled(why), `${name}: ${shown.out}`);
+    assert.doesNotMatch(block(shown.out, name), /^ {2}tag /m, name);
+  }
+});
+
+// PACT-175 C3: B11
+test('PACT-175 B11: a file written in a submodule while its finished session stops leaves the worktree, with no unlock and no removal', t => {
+  const { f } = subRepo(t);
+  const dir = finished(f, 'fin');
+  f.git(dir, '-c', 'protocol.file.allow=always', 'submodule', 'update', '-q', '--init');
+  const s = stopIo(t, f, { during: () => writeFileSync(join(dir, 'sub', 'late.txt'), 'x') });
+  const r = f.run(yesOf(f, s, 'fin'), s.over);
+  assert.equal(s.stops().length, 1, r.out);
+  assert.match(r.out, /^worktree fin: session stopped, left, it changed since the read$/m, r.out);
+  assert.equal(removeCalls(s.rec).length, 0, r.out);
+  assert.ok(!s.rec.calls.some(c => c.args.includes('unlock')), 'no unlock');
+  assert.ok(existsSync(join(dir, 'sub', 'late.txt')));
 });

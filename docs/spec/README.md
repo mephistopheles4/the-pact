@@ -13,6 +13,7 @@ None yet.
 
 ## All specs
 
+- [0028-cleaner-settled-submodules](0028-cleaner-settled-submodules.md) — a delta on 0025: a worktree whose submodules are clean, with every commit on a remote, gets a yes tag, and remove passes git's --force once for it; anything else stays kept
 - [0027-cleaner-archives-sessions](0027-cleaner-archives-sessions.md) — after the cleaner removes a worktree, it takes the background session whose own record names that folder off Claude Code's session list with `claude rm`, keeping its conversation, and offers the same for sessions whose worktree is already gone; any doubt leaves the session and names it back
 - [0026-signet](0026-signet.md) — signet, an opt-in pact tool that runs Proton Pass's `pass-cli` as the agent's own identity and puts a secret into one command's environment, on a key store shared with `gh-app.mjs`
 - [0025-cleaner-package-links](0025-cleaner-package-links.md) — the cleaner deletes links inside `node_modules` that it has walked to a place inside the worktree, then removes the worktree; any other link still keeps it; a refused git removal prints git's one line, escaped
