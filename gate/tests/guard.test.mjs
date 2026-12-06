@@ -2296,14 +2296,15 @@ const PATH_REFUSED = [
   ["git submodule foreach 'PATH=/x gh pr create'"],
   ["gh alias set co '!PATH=/x gh pr create'"],
   ["awk 'BEGIN{system(\"PATH=/x gh pr create\")}'"],
-  ['PATH="/x" git push'],
+  ['PATH="/x" node -e \'require("child_process").spawnSync("gh", ["pr", "create"])\''],
   // E1 judged per token.
-  ['FOO=1 PATH=/x gh pr create'],
+  ["FOO=1 PATH=/x node -e 'x'"],
   // E3 in PowerShell alone, and only in a call with no env text.
   ['echo @{; PATH=/x gh pr create; echo }', ['bash']],
   ["@{PATH='C:\\x'}.GetEnumerator() | ForEach-Object { Set-Item \"Env:$($_.Key)\" $_.Value }; gh pr create", ['powershell']],
-  ["$e=@{PATH='C:\\x'}; Start-Process gh -Environment $e", ['powershell']],
   // Plain regressions: today's refusals.
+  // Bash's reading refuses this one on its own: its word $e=@{PATH=C:\x} starts outside the hashtable.
+  ["$e=@{PATH='C:\\x'}; Start-Process gh -Environment $e", ['powershell']],
   ['PATH=/x git push'],
   ['PATH=/c/Program\\ Files/x gh pr create'],
   ['export PATH=/x; gh pr create'],
