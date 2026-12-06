@@ -9,7 +9,7 @@ import { GH_PLACEHOLDER_HOSTS, SHIM_MARKER, main } from '../../pact/tools/gh-app
 import { BOT, IDS, NODE, OWNER, leakSurface, printed, world } from './gh-app-world.mjs';
 
 // The exact helper line the gitconfig writes; the world's home is filled in by gitWith.
-const PACT = '!"C:/Program Files/nodejs/node.exe" "@HOME@/.pact/tools/gh-app.mjs" git-credential --provider claude';
+const PACT = '!NODE_OPTIONS= "C:/Program Files/nodejs/node.exe" "@HOME@/.pact/tools/gh-app.mjs" git-credential --provider claude';
 const BOT_EMAIL = `${IDS.bot}+${BOT}@users.noreply.github.com`;
 const CANARY = `canary${'q'.repeat(18)}`;
 

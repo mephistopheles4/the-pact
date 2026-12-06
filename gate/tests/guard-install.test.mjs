@@ -631,9 +631,12 @@ const recordedKeys = h => record(h).entries.filter(e => e.key.startsWith('env.')
 /** Each refresh run, in order, as the harness's stand-in recorded it: { keys, home, userprofile }. */
 const refreshes = h => (existsSync(at(h, 'refresh-runs')) ? readFileSync(at(h, 'refresh-runs'), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)) : []);
 const runs = h => refreshes(h).length;
-// What the owner's shell holds beside KEEP: a key of their own, and gh's token, host, config and pact keys and NODE_OPTIONS, which the refresh never gets.
-const OWNER_ENV = { PACT_TEST_OWNER_KEY: '1', GH_TOKEN: 'x', GITHUB_TOKEN: 'x', GH_ENTERPRISE_TOKEN: 'x', GITHUB_ENTERPRISE_TOKEN: 'x', GH_HOST: 'example.invalid', GH_CONFIG_DIR: '/elsewhere', PACT_GH_PROVIDER: 'codex', NODE_OPTIONS: '--no-deprecation' };
-const DROPPED = /^(GH_TOKEN|GITHUB_TOKEN|GH_ENTERPRISE_TOKEN|GITHUB_ENTERPRISE_TOKEN|GH_HOST|GH_CONFIG_DIR|PACT_GH_.*|NODE_OPTIONS)$/i;
+// What the owner's shell holds beside KEEP: a key of their own, gh's token, host, config and pact keys,
+// NODE_OPTIONS and the certificate keys, which the refresh never gets (PACT-194 C5: an allow-list) ...
+const OWNER_ENV = { PACT_TEST_OWNER_KEY: '1', GH_TOKEN: 'x', GITHUB_TOKEN: 'x', GH_ENTERPRISE_TOKEN: 'x', GITHUB_ENTERPRISE_TOKEN: 'x', GH_HOST: 'example.invalid', GH_CONFIG_DIR: '/elsewhere', PACT_GH_PROVIDER: 'codex', NODE_OPTIONS: '--no-deprecation', NODE_EXTRA_CA_CERTS: '/elsewhere/ca.pem', SSL_CERT_FILE: '/elsewhere/ca.pem' };
+const DROPPED = /^(PACT_TEST_OWNER_KEY|GH_TOKEN|GITHUB_TOKEN|GH_ENTERPRISE_TOKEN|GITHUB_ENTERPRISE_TOKEN|GH_HOST|GH_CONFIG_DIR|PACT_GH_.*|NODE_OPTIONS|NODE_EXTRA_CA_CERTS|SSL_CERT_FILE)$/i;
+// ... and the keys on the list that gh and the key stores need, planted on every OS.
+const LISTED_ENV = { APPDATA: '/elsewhere/appdata', HTTPS_PROXY: 'http://proxy.invalid:8080', DBUS_SESSION_BUS_ADDRESS: 'unix:path=/elsewhere/bus' };
 const TOKEN = `ghp_${'Zq8'.repeat(12)}`;
 const holdsPartOf = (text, secret) => [...Array(secret.length - 5).keys()].some(i => text.includes(secret.slice(i, i + 6)));
 
@@ -650,13 +653,12 @@ test('PACT-186 C2, C3, C4, C5, C7: the gh environment installs its four files an
   assert.match(dry.stdout, /^ {2}set env\.GITHUB_ENTERPRISE_TOKEN = ""\r?$/m, dry.out);
   assert.match(dry.stdout, /^ {2}the apply runs gh-app\.mjs refresh, which calls GitHub as you \(the pin check\)\r?$/m, dry.out);
   assert.ok(!dry.stdout.includes(configDir) && !dry.stdout.includes(core.ghConfigDir(h).replaceAll('/', '\\')), 'no GH_CONFIG_DIR value');
-  const applied = applyBound(repo, h, { env: { ...NO_SESSION, ...OWNER_ENV } });
+  const applied = applyBound(repo, h, { env: { ...NO_SESSION, ...OWNER_ENV, ...LISTED_ENV } });
   passed(applied);
   assert.equal(runs(h), 1, 'refresh ran once');
-  // C7: the bootstrap runs it, with the owner's environment beyond the runner's KEEP, less gh's token, config and pact keys.
+  // C7, PACT-194 C5: the bootstrap runs it with the allow-listed keys only: none of the owner's others.
   const [{ keys: given, home: givenHome, userprofile }] = refreshes(h);
-  assert.ok(given.includes('PACT_TEST_OWNER_KEY'), JSON.stringify(given));
-  if (process.env.APPDATA !== undefined) assert.ok(given.some(k => k.toUpperCase() === 'APPDATA'), JSON.stringify(given));
+  for (const k of Object.keys(LISTED_ENV)) assert.ok(given.some(g => g.toUpperCase() === k), `${k} reaches the refresh`);
   assert.deepEqual(given.filter(k => DROPPED.test(k)), []);
   // It acts on the home the apply wrote to, --home's, not the test process's own.
   assert.deepEqual([givenHome, userprofile], [h, h]);

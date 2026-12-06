@@ -73,6 +73,7 @@ import { spawnSync } from 'node:child_process';
 import { accessSync, closeSync, constants, existsSync, fsyncSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readSync, readdirSync, realpathSync, renameSync, rmSync, rmdirSync, statSync, unlinkSync, writeFileSync, writeSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, delimiter, dirname, isAbsolute, join, parse, posix, resolve, sep, win32 } from 'node:path';
+import * as tls from 'node:tls';
 import { fileURLToPath } from 'node:url';
 import { Refusal, cleanEnv, envGet, keyFolder, keyFolderInUse, makeBackend, makeRun, makeStore, tidyKeyFolder } from './keystore.mjs';
 
@@ -123,7 +124,7 @@ export const REASONS = Object.freeze({
   'key/missing': 'the provider has no key',
   'key/not-rsa': 'the key is not an RSA key of 2048 bits or more',
   'key/read': 'the key file could not be read',
-  tls: 'certificate checks are switched off in the environment',
+  tls: 'certificate checks are off or widened, or Node options are set, in the environment (NODE_TLS_REJECT_UNAUTHORIZED, an extra or system certificate authority, NODE_OPTIONS, a node option, SSLKEYLOGFILE)',
   net: 'GitHub could not be reached or refused the call (the app may not be installed on your account)',
   shape: 'GitHub answered with something that is not the expected shape',
   store: 'the credential store failed',
@@ -162,6 +163,9 @@ export function realIo(overrides = {}) {
     cwd: process.cwd(),
     tmp: tmpdir(),
     execPath: process.execPath,
+    // PACT-194: what Node trusts and how it was started, read by tlsUnsafe. A test fakes both.
+    caSets: () => ({ default: tls.getCACertificates('default'), bundled: tls.getCACertificates('bundled') }),
+    execArgv: process.execArgv,
     now: () => Date.now(),
     fetch: (...a) => fetch(...a),
     spawn: (file, args, opts) => spawnSync(file, args, opts),
@@ -412,11 +416,43 @@ export function checkPin(io, pin, provider, gh = null) {
 
 // ---------------------------------------------------------------- GitHub
 
+/** Every value of an environment key, matched in any letter case: a decoy can't hide the key Node reads. */
+const envAll = (/** @type {Record<string, string | undefined>} */ env, /** @type {string} */ name) => Object.entries(env ?? {})
+  .filter(([k]) => k.toLowerCase() === name.toLowerCase())
+  .map(([, v]) => v ?? '');
+
+/**
+ * True when a call to GitHub could be read off the machine (PACT-194, ADR 0193): certificate
+ * checks are off; Node trusts any authority beyond its bundled set, whichever setting widened it;
+ * or a Node option or key log is set. Any Node option, not a match on the key-log switch's words:
+ * Node parses quotes in NODE_OPTIONS, a config file sets options execArgv doesn't show, and the
+ * heap-snapshot flags could write the key to a file (ADR 0032, control 2). It fails closed when
+ * the sets can't be read.
+ * @param {{ env?: Record<string, string | undefined>, execArgv?: string[], caSets?: () => { default: string[], bundled: string[] } }} io
+ */
+export function tlsUnsafe(io) {
+  const env = io.env ?? {};
+  if (envAll(env, 'NODE_TLS_REJECT_UNAUTHORIZED').some(v => v === '0')) return true;
+  if (envAll(env, 'NODE_OPTIONS').some(v => v !== '')) return true;
+  if (envAll(env, 'SSLKEYLOGFILE').some(v => v !== '')) return true;
+  if (!Array.isArray(io.execArgv) || io.execArgv.length > 0) return true;
+  let sets;
+  try {
+    sets = io.caSets?.();
+  } catch {
+    return true;
+  }
+  const d = sets?.default;
+  const b = sets?.bundled;
+  if (!Array.isArray(d) || !Array.isArray(b) || d.length !== b.length) return true;
+  return d.some((c, i) => c !== b[i]);
+}
+
 /** One GitHub call. `auth` is a JWT or an installation token; the body is JSON. Returns { status, json }. */
 async function api(io, method, path, { auth, body } = {}) {
   if (!path.startsWith('/')) refuse('shape');
   // Every request carries a credential, so none goes out with certificate checks off.
-  if (envGet(io.env, 'NODE_TLS_REJECT_UNAUTHORIZED') === '0') refuse('tls');
+  if (tlsUnsafe(io)) refuse('tls');
   guard(io, auth);
   let res;
   let text;
@@ -581,7 +617,7 @@ export async function mintToken({ provider, repo, set }, io = realIo()) {
   needPlatform(io);
   if (!PROVIDERS.includes(provider)) refuse('provider');
   if (!Object.hasOwn(SETS, set)) refuse('usage');
-  if (envGet(io.env, 'NODE_TLS_REJECT_UNAUTHORIZED') === '0') refuse('tls');
+  if (tlsUnsafe(io)) refuse('tls');
   // An object repo is held to the same shape as the text form: callers in code (the poster, T3) pass either.
   const { owner, name } = parseRepo(typeof repo === 'string' ? repo : isObject(repo) ? `${repo.owner}/${repo.name}` : null);
   const pin = readPin(io);
@@ -683,7 +719,7 @@ async function findAnchor(io, inst, jwt) {
 export async function mintPublicRead(io, provider) {
   needPlatform(io);
   if (!PROVIDERS.includes(provider)) refuse('provider');
-  if (envGet(io.env, 'NODE_TLS_REJECT_UNAUTHORIZED') === '0') refuse('tls');
+  if (tlsUnsafe(io)) refuse('tls');
   const pin = readPin(io);
   const app = pin.apps[provider] ?? refuse('pin/unpinned');
   const target = publicReadTarget(provider);
@@ -843,7 +879,8 @@ export function ownerLines(text) {
 export function gitconfigText({ home, nodePath, app, provider, xdg = false }) {
   const h = slash(home);
   const node = slash(nodePath);
-  const helper = `!"${node}" "${helperPath(home)}" git-credential --provider ${provider}`;
+  // PACT-194: NODE_OPTIONS cleared, as both shims clear it, so an owner's global one never trips the tls refusal.
+  const helper = `!NODE_OPTIONS= "${node}" "${helperPath(home)}" git-credential --provider ${provider}`;
   return [
     '[include]',
     `  path = ${iniValue(`${h}/.gitconfig`)}`,
@@ -1890,7 +1927,8 @@ async function status(io, provider, repoDir) {
   let nodeNamed = slash(io.execPath);
   try {
     const text = io.fs.readFileSync(cfgPath, 'utf8');
-    const m = /^\s*helper = "!\\"([^"\\]+)\\"/m.exec(text);
+    // A gitconfig written before PACT-194 has no `NODE_OPTIONS= ` before the node path.
+    const m = /^\s*helper = "!(?:NODE_OPTIONS= )?\\"([^"\\]+)\\"/m.exec(text);
     nodeExists = Boolean(m) && io.fs.existsSync(m[1]);
     if (m) nodeNamed = m[1];
   } catch {
@@ -1931,7 +1969,7 @@ async function status(io, provider, repoDir) {
       effective.length = 0;
       continue;
     }
-    effective.push({ scope: m[1], cls: helperClass(text, `!"${nodeNamed}" "${helperPath(io.home)}" git-credential --provider ${provider}`) });
+    effective.push({ scope: m[1], cls: helperClass(text, `!NODE_OPTIONS= "${nodeNamed}" "${helperPath(io.home)}" git-credential --provider ${provider}`) });
   }
   const at = effective.findIndex(h => h.cls === 'pact');
   say(io, `helpers: ${effective.length}`);
