@@ -3035,3 +3035,15 @@ test('PACT-36 C9, C9a, C10: claude rm refusing one goes on to the next; claude a
     assert.doesNotMatch(out, /refused$|removed [0-9a-f]{8}|no [0-9a-f]{8}/m, out);
   }
 });
+
+// PACT-184
+test('PACT-184: a claude rm that writes more than a pipe buffer holds still counts as taken off', t => {
+  const f = makeRepo(t);
+  withJob(f, 'loud', J1);
+  // A real child with the options the cleaner passed, writing 2 MiB to each stream: past Node's 1 MiB default buffer.
+  const loud = `process.stdout.write('x'.repeat(2 * 1024 * 1024)); process.stderr.write('y'.repeat(2 * 1024 * 1024));`;
+  const s = sessionIo(t, f, { rm: () => spawnSync(process.execPath, ['-e', loud], s.of('rm').at(-1).opts) });
+  const { r } = showThen(f, s);
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /^worktree loud: removed\n {2}session taken off the list\nSESSIONS: taken off 1 stayed 0$/m, r.out);
+});
