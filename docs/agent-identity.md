@@ -175,11 +175,10 @@ in the platform's secret store. `status` names it on its `store:` line.
     An apply that writes the gh environment runs
     `gh-app.mjs refresh --provider claude` itself, once, after its writes,
     so you don't run it by hand after that apply. The install's bootstrap
-    runs it with a named list of your variables: the system and home keys,
-    `APPDATA`, `LOCALAPPDATA`, `ProgramData`, `USERNAME`, `COMPUTERNAME`,
-    `PATHEXT`, `XDG_CONFIG_HOME`, the Linux key store's `DBUS_SESSION_BUS_ADDRESS`
-    and `XDG_RUNTIME_DIR`, and the proxy variables. It then sets `HOME` and
-    `USERPROFILE` to the home the apply wrote to. It calls GitHub as you;
+    runs it with your own environment, less the gh token keys, `GH_HOST`,
+    `GH_DEBUG`, `DEBUG`, `GH_CONFIG_DIR`, the `PACT_GH_` keys and
+    `NODE_OPTIONS`, then sets `HOME` and `USERPROFILE` to the home the apply
+    wrote to. It calls GitHub as you;
     if it fails, the apply exits 1 and says to run refresh yourself. After an apply that changes the gh environment it says
     `restart open Claude Code sessions; they keep the environment they started with`.
   - **The guard's rows.** `rules.json` gains Claude Code rows that refuse
@@ -366,18 +365,7 @@ rest:
   `gh alias set` run by the real `gh` past the shim (the shim refuses both)
   writes a `config.yml` into the folder, after which every `gh`
   call is refused until that file is removed.
-- A TLS-inspecting proxy whose certificate authority you give Node
-  (`NODE_EXTRA_CA_CERTS`, `--use-system-ca`, `NODE_USE_SYSTEM_CA`, OpenSSL's
-  store), any `NODE_OPTIONS` or Node option, and `SSLKEYLOGFILE` make
-  `gh-app.mjs` refuse (`tls`) before it calls GitHub. To run the call, unset
-  each variable for it (`env -u NODE_OPTIONS node …` in a POSIX shell,
-  `$env:NODE_OPTIONS = $null` in PowerShell), start Node without the option,
-  and take the proxy's authority out of OpenSSL's store; or turn
-  `agent-identity` off. The credential helper's line clears `NODE_OPTIONS`
-  itself, so `git push` isn't stopped by it. A Node built to trust OpenSSL's
-  default store, as some Linux distributions ship it, reads as widened and
-  refuses on every call: run the pact with an official Node build.
-- The helper script, the gitconfig and the Node program stay
+- The helper script, the gitconfig, `NODE_OPTIONS` and the Node program stay
   writable by your account, and `setup` and `refresh` write any Node, so only the next dry run
   refuses a changed Claude gitconfig.
 

@@ -40,8 +40,7 @@ function guard(io, ...values) {
 }
 
 // The variables that carry or redirect a GitHub credential, which no store call, and no gh or git call of gh-app's, inherits.
-// SSL_CERT_FILE and SSL_CERT_DIR point Go's (gh's) certificate trust at a file off Windows and macOS (PACT-194).
-const STRIPPED_ENV = new Set(['GH_TOKEN', 'GITHUB_TOKEN', 'GH_HOST', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN', 'GH_DEBUG', 'DEBUG', 'SSL_CERT_FILE', 'SSL_CERT_DIR']);
+const STRIPPED_ENV = new Set(['GH_TOKEN', 'GITHUB_TOKEN', 'GH_HOST', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN', 'GH_DEBUG', 'DEBUG']);
 
 // ---------------------------------------------------------------- the runner
 
