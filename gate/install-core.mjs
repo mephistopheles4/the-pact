@@ -70,7 +70,9 @@ const WHY_WORKTREE = 'A worktree is removed only through the cleaner, which chec
 const WHY_BRANCH = 'A local branch is deleted only through the cleaner, which checks it first. Run node "$HOME/.pact/tools/cleaner.mjs" show, then remove --yes with the tags it printed.';
 const WHY_PASS_CLI = 'A session reaches Proton Pass only through signet, which runs pass-cli as the agent identity. Run node "$HOME/.pact/tools/signet.mjs" help, then use its run.';
 const WHY_SIGNET_STORE = 'Signet\'s folders and store entries hold its tokens and pin, which a session never reads or changes. Use node "$HOME/.pact/tools/signet.mjs" status --provider <provider>, or its help.';
-const WHY_GH_AUTH = 'gh auth would change or print gh\'s login and bypass the pinned app. Write to GitHub through node "$HOME/.pact/tools/gh-app.mjs" gh --provider <provider> -R <owner>/<repo> -- <args>; to check the login, run its status --provider <provider>.';
+// The command a session writes to GitHub with while agent-identity is on.
+const GH_APP_WRITE = 'node "$HOME/.pact/tools/gh-app.mjs" gh --provider <provider> -R <owner>/<repo> -- <args>';
+const WHY_GH_AUTH = `gh auth would change or print gh's login and bypass the pinned app. Write to GitHub through ${GH_APP_WRITE}; to check the login, run its status --provider <provider>.`;
 /** @type {readonly GuardRule[]} */
 export const GUARD_RULES = Object.freeze([
   deny('worktree-remove', 'cleaner', 'git worktree remove', WHY_WORKTREE),
@@ -103,7 +105,7 @@ export const GUARD_RULES = Object.freeze([
   rule('signet-keystore', 'deny', 'signet', 'contains', ['.pact', 'keystore.mjs'],
     'The installed key store holds signet\'s tokens, which a session never reaches. Use signet\'s run for a secret; node "$HOME/.pact/tools/signet.mjs" help says how.'),
   rule('identity-keystore', 'deny', 'agent-identity', 'contains', ['.pact', 'keystore.mjs'],
-    'The installed key store holds the agent apps\' keys, which a session never reaches. Write to GitHub through node "$HOME/.pact/tools/gh-app.mjs" gh or the poster.'),
+    `The installed key store holds the agent apps' keys, which a session never reaches. Write to GitHub through ${GH_APP_WRITE}, or through the poster.`),
   // The identity rows (PACT-186): Claude Code's alone, so a row carries `harness` and the hook of any other harness skips
   // it. They install only where the gh environment is measured (GH_ENV_MEASURED), and stand beside the guard's identity
   // parser, which still judges every call. An `env` row names variables, in any letter case, and meets a shape that
@@ -115,15 +117,15 @@ export const GUARD_RULES = Object.freeze([
   identityRow('identity-env-clear', 'env', ['*'],
     'Clearing the environment drops the gh and git settings that keep writes on the pinned app. Run the command without clearing the environment.'),
   identityRow('identity-env-gh-config', 'env', ['GH_CONFIG_DIR', 'PACT_GH_SHIM', 'PACT_GH_PROVIDER'],
-    'These variables choose gh\'s config and the pact\'s gh shim, which keep gh writes on the pinned app. Leave them as the install set them, and write through node "$HOME/.pact/tools/gh-app.mjs" gh.'),
+    `These variables choose gh's config and the pact's gh shim, which keep gh writes on the pinned app. Leave them as the install set them, and write through ${GH_APP_WRITE}.`),
   identityRow('identity-env-gh-token', 'env', ['GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN', 'GH_HOST'],
-    'A token or host variable would make gh act as someone other than the pinned app. Leave it unset or empty, and write through node "$HOME/.pact/tools/gh-app.mjs" gh, which uses the app\'s own token.', { unless: 'empty' }),
+    `A token or host variable would make gh act as someone other than the pinned app. Leave it unset or empty, and write through ${GH_APP_WRITE}, which uses the app's own token.`, { unless: 'empty' }),
   identityRow('identity-env-git', 'env', ['GIT_CONFIG_SYSTEM', 'GIT_CONFIG_COUNT', 'GIT_CONFIG_PARAMETERS', 'GIT_ASKPASS', 'SSH_ASKPASS', 'GIT_SSH_COMMAND', 'GIT_SSH'],
     'These variables steer git\'s config, credentials or SSH, and could take a git write off the pinned app. Leave them as the session holds them, and run the git command without setting them.'),
   identityRow('identity-env-prompt', 'env', ['GIT_TERMINAL_PROMPT'],
     'GIT_TERMINAL_PROMPT must stay 0, so git never asks for a login. Leave it alone or set it to 0.', { unless: 'prompt-off' }),
   identityRow('identity-env-gitconfig', 'env', ['GIT_CONFIG_GLOBAL'],
-    'GIT_CONFIG_GLOBAL may name only the pinned app\'s gitconfig, which the install set. Leave it as the session holds it, or set it to that gitconfig.', { unless: 'pinned-gitconfig' }),
+    'GIT_CONFIG_GLOBAL may name only the pinned app\'s gitconfig, which the install set. Leave it as the session holds it, and run the git command without setting it.', { unless: 'pinned-gitconfig' }),
   identityRow('identity-env-path', 'env', ['PATH'],
     'A PATH that drops the pact\'s gh shim lets gh run past the pinned app. Add to PATH and keep its old value in the new one; never replace it.', { unless: 'keeps-path' }),
   identityRow('identity-git-config', 'gitConfig', ['credential.', 'url.', 'http.', 'include', 'remote.', 'branch.', 'alias.', 'core.askpass', 'core.sshcommand'],
