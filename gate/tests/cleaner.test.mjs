@@ -3300,3 +3300,63 @@ test('PACT-175 B11: a file written in a submodule while its finished session sto
   assert.ok(!s.rec.calls.some(c => c.args.includes('unlock')), 'no unlock');
   assert.ok(existsSync(join(dir, 'sub', 'late.txt')));
 });
+
+// ---------------------------------------------------------------- PACT-189, PACT-192
+
+// PACT-189
+test('PACT-189: a gone worktree whose admin folder still holds a submodule\'s git folder is kept with no tag, and remove leaves its record', t => {
+  const { f, withSub } = subRepo(t);
+  rmSync(withSub('gonesub'), { recursive: true, force: true });
+  rmSync(f.add('goneplain'), { recursive: true, force: true });
+  assert.ok(existsSync(join(f.root, '.git', 'worktrees', 'gonesub', 'modules', 'sub')), 'the submodule\'s git folder is still there');
+  const shown = f.run(['show']);
+  assert.match(block(shown.out, 'gonesub'), new RegExp(`^ {2}kept: ${SUBMODULE_KEEP}$`, 'm'), shown.out);
+  assert.doesNotMatch(block(shown.out, 'gonesub'), /^ {2}(?:override )?tag /m, shown.out);
+  assert.match(block(shown.out, 'goneplain'), /^ {2}tag [0-9a-f]{10}$/m, 'a gone worktree with no modules folder is still a candidate');
+  const r = f.run(['remove', '--yes', tagsOf(shown.out).join(',')]);
+  assert.match(r.out, /^RESULT: removed 1 left 0 changed 0$/m, r.out);
+  assert.ok(existsSync(join(f.root, '.git', 'worktrees', 'gonesub', 'modules', 'sub')), 'the submodule\'s git folder stays');
+});
+
+// PACT-192
+test('PACT-192: an include, a network-path value or a core.worktree in the worktree\'s own config.worktree, or in the repository\'s config, keeps it before git runs in it, in either mode', t => {
+  const OWN = 'its git config includes another file, names a network path, or is a link';
+  const f = makeRepo(t);
+  f.git(f.root, 'config', 'extensions.worktreeConfig', 'true');
+  const away = tempDir(t, 'pact-cleaner-away-');
+  // A missing local file here; a share in the attack.
+  const missing = join(away, 'missing.cfg').replace(/\\/g, '/');
+  f.git(f.add('inc'), 'config', '--worktree', 'include.path', missing);
+  f.git(f.add('net'), 'config', '--worktree', 'remote.extra.url', '//pact.invalid/share/r');
+  const wtree = f.add('wtree');
+  f.git(wtree, 'config', '--worktree', 'core.worktree', wtree.replace(/\\/g, '/'));
+  f.add('linked');
+  const target = join(away, 'cfg');
+  writeFileSync(target, '');
+  const planted = plantLink(target, join(f.root, '.git', 'worktrees', 'linked', 'config.worktree'), 'file');
+  f.add('plain');
+  const lines = { inc: OWN, net: OWN, wtree: 'its config points git at another folder', ...(planted ? { linked: OWN } : {}) };
+  for (const flags of [[], ['--recoverable']]) {
+    const label = flags.join(' ') || 'default';
+    const rec = recorded();
+    const r = f.run(['show', ...flags], { spawn: rec.spawn });
+    assert.equal(r.code, 0, `${label}: ${r.out}`);
+    for (const [name, why] of Object.entries(lines)) {
+      assert.equal(block(r.out, name), `  kept: ${why}\n`, `${label} ${name}: ${r.out}`);
+      assert.deepEqual(rec.calls.filter(c => dirOf(c) === f.wt(name)).map(c => c.args.join(' ')), [], `${label} ${name}: git ran in the worktree`);
+    }
+    assert.match(block(r.out, 'plain'), /^ {2}tag [0-9a-f]{10}$/m, `${label}: ${r.out}`);
+    assert.ok(rec.calls.some(c => dirOf(c) === f.wt('plain')), `${label}: the filter sees git calls in the plain worktree`);
+  }
+  // The repository's config: an include git loads only in one worktree keeps it before git runs in it.
+  const g = makeRepo(t);
+  const one = g.add('one');
+  g.git(g.root, 'config', `includeIf.gitdir:${one.replace(/\\/g, '/')}/.path`, missing);
+  for (const flags of [[], ['--recoverable']]) {
+    const label = flags.join(' ') || 'default';
+    const rec = recorded();
+    const r = g.run(['show', ...flags], { spawn: rec.spawn });
+    assert.equal(block(r.out, 'one'), `  kept: ${OWN}\n`, `${label}: ${r.out}`);
+    assert.deepEqual(rec.calls.filter(c => dirOf(c) === one).map(c => c.args.join(' ')), [], `${label}: git ran in the worktree`);
+  }
+});

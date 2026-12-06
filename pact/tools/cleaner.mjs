@@ -758,6 +758,7 @@ const LOCAL_PROGRAM = /^(?:local|worktree)\t(?:filter|lfs|hook)\./i;
 // A work tree set in config points git's reads at another folder than the one git's own check removes.
 const LOCAL_WORKTREE = /^(?:local|worktree)\tcore\.worktree$/i;
 const ELSEWHERE = 'its config points git at another folder';
+const OWN_CONFIG = 'its git config includes another file, names a network path, or is a link';
 const POINTER = 'its .git file names another git folder';
 const POINTER_MAX = 4096;
 const FILTER = 'a filter program could run';
@@ -1098,6 +1099,65 @@ function settle(git, { path, subs, lists, platform }) {
   }
 }
 
+/**
+ * Why the config files git loads at its first call in a linked worktree keep it (PACT-192): the repository's `config`
+ * and the admin folder's `config.worktree`, each read as a file with no includes, from the main worktree, before any
+ * git call in the worktree. A file that is a link, an include, or a value naming a network path keeps it, as does any
+ * `core.worktree`, and a read that fails. Else null.
+ * @param {(dir: string, args: string[]) => { ok: boolean, stdout: string }} git
+ * @param {string} main
+ * @param {string} admin
+ * @param {string} platform
+ * @returns {string | null}
+ */
+function ownConfigKeep(git, main, admin, platform) {
+  try {
+    for (const file of [join(main, '.git', 'config'), join(admin, 'config.worktree')]) {
+      if (!present(file)) continue;
+      if (isLink(file, platform)) return OWN_CONFIG;
+      const r = git(main, ['config', '--file', file, '--no-includes', '--list', '-z']);
+      if (!r.ok) return READ_FAILED;
+      for (const e of r.stdout.split('\0')) {
+        if (!e) continue;
+        const nl = e.indexOf('\n');
+        const key = (nl < 0 ? e : e.slice(0, nl)).toLowerCase();
+        if (key.startsWith('include.') || key.startsWith('includeif.') || (nl >= 0 && remote(e.slice(nl + 1), platform))) return OWN_CONFIG;
+        if (key === 'core.worktree') return ELSEWHERE;
+      }
+    }
+  } catch {
+    return READ_FAILED;
+  }
+  return null;
+}
+
+/**
+ * Whether the admin folder of the gone worktree at `path` holds a `modules` folder (PACT-189): each folder under
+ * `<main>/.git/worktrees` whose `gitdir` file names `path`'s `.git` is read, with no git run. A listing or read that
+ * fails throws, and so does a record no admin folder names.
+ * @param {string} main
+ * @param {string} path
+ * @param {string} platform
+ */
+function goneModules(main, path, platform) {
+  const root = join(main, '.git', 'worktrees');
+  const dotGit = fold(join(path, '.git'), platform);
+  let found = false;
+  for (const e of readdirSync(root, { withFileTypes: true })) {
+    if (!e.isDirectory()) continue;
+    const admin = join(root, e.name);
+    const back = join(admin, 'gitdir');
+    const st = lstatSync(back, { throwIfNoEntry: false });
+    if (!st || !st.isFile() || st.size > POINTER_MAX) continue;
+    const named = resolve(admin, readFileSync(back, 'utf8').trim());
+    if (remote(named, platform) || fold(named, platform) !== dotGit) continue;
+    found = true;
+    if (present(join(admin, 'modules'))) return true;
+  }
+  if (!found) throw new Error('no admin folder names the worktree');
+  return false;
+}
+
 /** Why the config read from `dir` keeps a worktree: a program or a work tree a session could have set, or a read that fails; else null. */
 export function configKeep(git, dir) {
   const config = git(dir, ['config', '--show-scope', '--list', '--name-only']);
@@ -1398,14 +1458,20 @@ export function readAll(git, { repo, worktrees, home, cwd, platform, recoverable
       // The main worktree's keep holds a gone record too, since `branch -d` runs there.
       // The pointer check runs in every run (#442): git's setup reads the root `.git` pointer and probes the folder it
       // names before any other work, so a pointer naming a share must keep the worktree before git runs in it.
+      // The worktree's own config files are read next, as files, in every run (PACT-192): git loads them, includes and
+      // all, at its first call in the worktree.
       let admin = null;
+      /** @type {string | null} */
+      let own = null;
       const held = recoverable && mainHeld
         ? mainHeld
         : gone
           ? (recoverable && present(path) ? { keep: READ_FAILED, lists: [] } : null)
           : (admin = pointsHome(main, path, platform)) === null
             ? { keep: POINTER, lists: [] }
-            : recoverable ? heldBack(git, path, platform) : null;
+            : (own = ownConfigKeep(git, main, admin, platform)) !== null
+              ? { keep: own, lists: [] }
+              : recoverable ? heldBack(git, path, platform) : null;
       if (held) {
         item.keep = held.keep;
         item.keepLists = held.lists;
@@ -1457,6 +1523,21 @@ export function readAll(git, { repo, worktrees, home, cwd, platform, recoverable
         // A modules folder with no populated submodule, or any with --recoverable, is kept as before. A populated one
         // reads on, after status, to the settled check (PACT-175, spec 0028 S2).
         if (subs && (recoverable || !subs.length)) {
+          subKeep(null);
+          continue;
+        }
+      } else {
+        // A gone folder's admin folder can still hold a submodule's git folder, which the removal deletes unread
+        // (PACT-189): its `modules` keeps the record, as it keeps one whose folder is there.
+        let modules;
+        try {
+          modules = goneModules(main, path, platform);
+        } catch {
+          item.keep = READ_FAILED;
+          item.keepLists = [];
+          continue;
+        }
+        if (modules) {
           subKeep(null);
           continue;
         }
