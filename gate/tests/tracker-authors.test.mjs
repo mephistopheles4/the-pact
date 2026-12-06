@@ -276,6 +276,16 @@ test('tracker authors: an extra argument refuses with exit 2', t => {
 
 // ------------------------------------------------------------ the runner and the output
 
+// PACT-186 C17: the checker reads as the owner on purpose, so its gh child never sees the session's gh config folder or shim keys.
+test('PACT-186 C17: the checker\'s gh child sees no GH_CONFIG_DIR or PACT_GH_* in any case, pinned or not, and runs bare gh', t => {
+  const env = { GH_CONFIG_DIR: '/placeholder', gh_config_dir: '/placeholder', PACT_GH_PROVIDER: 'claude', Pact_Gh_Shim: '1', KEEP: 'x' };
+  const seen = [];
+  const spawn = (cmd, args, o) => (seen.push({ cmd, env: o.env }), { status: 0, stdout: '{}' });
+  makeRun({ env, tmp: tempDir(t), spawn })('user');
+  makeRun({ env, tmp: tempDir(t), spawn, strip: true })('user');
+  assert.deepEqual(seen, [{ cmd: 'gh', env: { KEEP: 'x' } }, { cmd: 'gh', env: { KEEP: 'x' } }]);
+});
+
 // #183 C12
 test('tracker authors: the runner pins the host, drops the debug variables, and runs gh without a shell from a new empty folder', t => {
   assert.deepEqual(ghArgs('user'), ['api', '--hostname', 'github.com', '--method', 'GET', 'user']);

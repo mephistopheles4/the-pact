@@ -263,7 +263,31 @@ async function main() {
   // install while a harness with a guard hook is in and a rule is on.
   const identitySwitch = !project && core.identitySwitchOn(parsed);
   const switches = project ? [] : [...['cleaner', 'signet'].filter(s => toolsOn.includes(s)), ...(identitySwitch ? ['agent-identity'] : [])];
-  const rules = core.guardRules(switches);
+  // PACT-186: the identity rows, and the gh environment, only where they were measured.
+  let ghGate = core.ghEnvGate({ identityOn: identitySwitch, claudeTaken: Boolean(claude), platform: process.platform, remote: process.env.CLAUDE_CODE_REMOTE });
+  // The settings writer, a seam a test plants over.
+  let writeSettings = (file, bytes) => io.writeReplacing(file, bytes);
+  // @@TEST-GH-ENV-HOOK@@
+  const rules = core.guardRules(switches, { identityRows: ghGate.met });
+  // PACT-186 S2.5: the gh environment, with the gate met. Its PATH is the install's own outside a Claude Code session; inside one, the recorded literal is kept, and with none the gh environment is skipped.
+  const ghShimDir = join(home, '.pact', 'gh-shim');
+  const recordedPath = record?.identityEnv?.PATH;
+  const ghLines = [];
+  let ghEnv = null;
+  if (ghGate.met) {
+    if (process.env.CLAUDECODE !== undefined) {
+      if (typeof recordedPath === 'string') {
+        ghEnv = { path: recordedPath };
+        ghLines.push('PATH: kept as installed; run the install from your own terminal to take your PATH now');
+      } else ghLines.push('WARN: gh environment: skipped, since this runs inside a Claude Code session and no PATH is recorded; run the install from your own terminal to take your PATH now');
+    } else {
+      const { tail, dropped } = core.ghPathTail({ path: process.env.PATH, shimDir: ghShimDir, cwd: process.env.PACT_INSTALL_CWD ?? '', home, platform: process.platform });
+      ghEnv = { path: core.ghPathValue({ shimDir: ghShimDir, tail, platform: process.platform }) };
+      if (dropped) ghLines.push(`PATH: ${dropped} entr${dropped === 1 ? 'y' : 'ies'} left out (empty, relative, the shim folder, or inside the working folder)`);
+      if (typeof recordedPath === 'string' && recordedPath !== ghEnv.path) ghLines.push('PATH: changed since install');
+    }
+    if (ghEnv && !core.ghNodeOk(process.execPath)) throw new core.Refusal('identity-node', 'this Node\'s path holds a character cmd or PowerShell would read as more than a path, so the gh shims and Claude Code\'s guard launcher cannot name it; run the install with a Node at a plain path.');
+  }
   const wired = switches.length ? taken.filter(h => core.builtParts(h).guard) : [];
   // Claude Code's hook installs with signet or agent-identity on; the cleaner alone keeps its permission rules.
   const claudeGuardOn = Boolean(claude && (identitySwitch || switches.includes('signet')));
@@ -363,10 +387,21 @@ async function main() {
       writeFileSync(live(stage, rel), bytes);
       destinations.push([rel, { dest, sha256: io.sha256(bytes), harness: core.PACT_ID }]);
     };
-    make(core.GUARD_TABLE_REL, core.GUARD_TABLE_DEST, core.guardTableText(rules, identitySwitch ? { enabled: true, posterOn: toolsOn.includes('poster') } : null));
+    make(core.GUARD_TABLE_REL, core.GUARD_TABLE_DEST, core.guardTableText(rules, identitySwitch ? { enabled: true, posterOn: toolsOn.includes('poster'), ghEnv: ghEnv !== null } : null));
     if (process.platform === 'win32') {
       const launcherFormats = new Set([...wired.map(h => h.hooks.format), ...(claudeGuardOn ? ['claude'] : [])]);
-      for (const format of launcherFormats) make(core.guardLauncherRel(format), core.guardLauncherDest(format), core.guardLauncherText(format));
+      // PACT-186: with the gh environment, Claude Code's launcher names the install's Node, since the session's PATH is the recorded one.
+      for (const format of launcherFormats) make(core.guardLauncherRel(format), core.guardLauncherDest(format), core.guardLauncherText(format, format === 'claude' && ghEnv ? { node: process.execPath } : {}));
+    }
+  }
+  // PACT-186 S2.5: the gh environment's four files, made and recorded as rules.json is.
+  if (ghEnv) {
+    const texts = core.ghEnvTexts(process.execPath);
+    for (const [rel, dest] of core.GH_ENV_FILES) {
+      const bytes = Buffer.from(texts.get(dest), 'utf8');
+      mkdirSync(dirname(live(stage, rel)), { recursive: true });
+      writeFileSync(live(stage, rel), bytes);
+      destinations.push([rel, { dest, sha256: io.sha256(bytes), harness: core.PACT_ID }]);
     }
   }
   // The skill folders (spec 0007 S7): a link each, or the files copied where no link can be made.
@@ -435,7 +470,7 @@ async function main() {
   let claudeGuardOp = null;
   let claudeGuardGroup = null;
   const mergeTools = claude ? toolsOn : [];
-  if (identityOn) identityBlock = identityChecks();
+  if (identityOn) identityBlock = [...identityChecks(), ...(ghGate.line ? [`  ${ghGate.line}`] : [])];
   if (settingsRel === null) settings = null;
   else if (liveSettings === null) {
     settings = 'not a strict JSON object: left untouched';
@@ -448,9 +483,9 @@ async function main() {
     if (unadded.length) notes.push(`WARN: settings.json is left untouched, so the deny rules of ${unadded.join(' and ')} are not added; Claude Code doesn't stop what they name until they are.`);
   } else {
     // cleanerDeny holds the retired rules too; each switch's plan, and the retired one, filters every recorded deny rule by its own.
-    deny = core.switchDenyPlan(liveSettings, [...mergeTools.filter(s => s in core.DENY_KEYS), ...(identityOn ? ['agent-identity'] : [])], recordedDeny);
+    deny = core.switchDenyPlan(liveSettings, [...mergeTools.filter(s => s in core.DENY_KEYS), ...(identityOn ? ['agent-identity'] : [])], recordedDeny, { identityRows: ghGate.met });
     askPlan = core.cleanerAskPlan(liveSettings, mergeTools, record ? record.cleanerAsk : []);
-    identity = core.identityEnvPlan(liveSettings, identityOn, record ? record.identityEnv : {}, core.identityEnvWanted(home));
+    identity = core.identityEnvPlan(liveSettings, identityOn, record ? record.identityEnv : {}, core.identityEnvWanted(home, ghEnv));
     if (identity.conflicts.length) throw refusal('identity-env', `the agent-identity switch is on, but settings.json already sets env ${identity.conflicts.join(' and ')}; take it out first, since the install never overwrites your own env.`);
     const claudeGuardScript = join(home, ...core.guardScriptRel('claude').split('/'));
     const claudeGuardTarget = process.platform === 'win32' ? claudeGuardScript.replace(/\.mjs$/, '.cmd') : claudeGuardScript;
@@ -472,6 +507,20 @@ async function main() {
     compactBlock = core.compactLines(liveSettings, applied, compact);
   }
   const settingsWill = settings !== null && settings.startsWith('would');
+  // PACT-186 S2.5: what the gh environment's keys and files do in this run.
+  const ghKey = k => core.GH_ENV_KEYS.includes(k);
+  const ghDests = core.GH_ENV_FILES.map(([, dest]) => dest);
+  const ghFilesWritten = [...p.overwrite, ...p.add].some(rel => ghDests.includes(rel));
+  const ghKeysSet = settingsWill && [...identity.set.keys()].some(ghKey);
+  const ghLeaving = settingsWill && identity.drop.some(ghKey);
+  const ghWrites = ghEnv !== null && (ghFilesWritten || ghKeysSet);
+  const ghChanged = ghFilesWritten || ghKeysSet || ghLeaving || p.delete.some(rel => ghDests.includes(rel));
+  // A folder the gh environment leaves stays while it holds a file the pact didn't write.
+  const ghOwnNames = [...core.GH_ENV_FILES.map(([, dest]) => dest.split('/').at(-1)), ...core.GH_CONFIG_KNOWN];
+  const ghFolderKept = rel => (ghEnv === null && io.present(live(home, rel)) ? io.folderEntries(live(home, rel)).some(e => !ghOwnNames.includes(e.name)) : false);
+  for (const rel of core.GH_ENV_FOLDERS) if (ghFolderKept(rel)) ghLines.push(`WARN: ${rel} holds files the pact didn't write, so it stays when the gh environment goes`);
+  if (ghWrites) ghLines.push('the apply runs gh-app.mjs refresh, which calls GitHub as you (the pin check)');
+  if (ghLines.length) identityBlock = [...identityBlock, ...ghLines.map(l => `  ${l}`)];
   // The overlay's two plain keys are never drift: each apply sets them again, with a warning, and the record holds them for take-out.
   // The entries the record keeps next: those the merged settings hold, or, for a file left untouched, the last ones.
   const lastEntries = claudeRecorded.filter(e => e.path === settingsRel);
@@ -648,9 +697,11 @@ async function main() {
   };
   // A hook goes before the files it runs are deleted, and comes after the files it runs are written, so no entry names a missing wrapper.
   for (const f of hooksWill.filter(f => !f.want.length)) writeHooks(f);
-  if (settingsWill && claudeGuardOp === 'removed') {
-    io.writeReplacing(settingsFile, core.settingsText(merged));
-    entriesNow = entriesNow.filter(e => e.key !== 'hooks.PreToolUse');
+  // PACT-186: the gh environment's keys go before its files, so GH_CONFIG_DIR never names a missing folder.
+  const settingsEarly = settingsWill && (claudeGuardOp === 'removed' || ghLeaving);
+  if (settingsEarly) {
+    writeSettings(settingsFile, core.settingsText(merged));
+    entriesNow = ghLeaving ? entries : entriesNow.filter(e => e.key !== 'hooks.PreToolUse');
     writeRecord();
     say('merged settings.json');
   }
@@ -670,7 +721,8 @@ async function main() {
   }
   for (const rel of core.skillFolders(p.delete, targets)) io.removeIfEmpty(live(home, rel));
   for (const rel of core.kitFolders(p.delete)) io.removeIfEmpty(live(home, rel));
-  const put = (rel, source, sha256, harnessId) => {
+  if (ghEnv === null) for (const rel of core.GH_ENV_FOLDERS) io.removeIfEmpty(live(home, rel));
+  const put =(rel, source, sha256, harnessId) => {
     const bytes = renderedWorkflows.has(rel) ? renderedWorkflows.get(rel).buf : readFileSync(live(stage, source));
     io.writeReplacing(live(home, rel), bytes);
     files.set(rel, { harness: harnessId, sha256 });
@@ -694,8 +746,8 @@ async function main() {
     writeRecord();
     say(`linked ${l.path} -> ${l.target}`);
   }
-  if (settingsWill && claudeGuardOp !== 'removed') {
-    io.writeReplacing(settingsFile, core.settingsText(merged));
+  if (settingsWill && !settingsEarly) {
+    writeSettings(settingsFile, core.settingsText(merged));
     say('merged settings.json');
   }
   entriesNow = entries;
@@ -768,9 +820,13 @@ async function main() {
   }
   // Old backups go only after a verified apply; an error here leaves them, and the run still passes (#272, S8).
   for (const l of core.pruneLines(io.pruneBackups(io.FS_OPS, { home, own: backup }))) say(l);
+  if (ghChanged) say('restart open Claude Code sessions; they keep the environment they started with');
   say(`Installed commit ${commit} with ${parsed.config.kind === 'default' ? `the pact's default configuration ${parsed.digest}` : parsed.digest ? `configuration ${parsed.digest}` : 'no configuration'}; all files verified.`);
   const welcome = core.firstInstallLine(record, parsed, on);
   if (welcome) say(welcome);
+  // PACT-186 S2.5: the gh environment was written, so the bootstrap runs gh-app.mjs refresh once, with the
+  // owner's own environment this runner never gets; it reads this line only right before the pass.
+  if (ghWrites) say(core.GH_REFRESH_MARK);
   say('RESULT: pass');
 }
 

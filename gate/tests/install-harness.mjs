@@ -71,6 +71,7 @@ function buildRepo(root, mutate) {
     cpSync(join(REPO, ...f.split('/')), to);
   }
   writeFileSync(join(root, '.gitignore'), 'settings.json\n');
+  plantRefresh(root);
   if (mutate) mutate(root);
   git(root, 'init', '-q', '-b', 'main');
   git(root, 'config', 'user.email', 'test@example.invalid');
@@ -91,9 +92,30 @@ if (process.env.PACT_TEST_COUNT_STARTS) {
 /** The node starts the harness has made in this process so far. */
 export const starts = () => started;
 
+// PACT-186 C7: the bootstrap's gh-app.mjs refresh calls GitHub as the owner, so
+// no install a test runs reaches it. Every repo the harness builds has it
+// planted over: each run appends one JSON line, { keys, home, userprofile }
+// (the names of the environment it was given, and its HOME and USERPROFILE),
+// to <home>/refresh-runs, and fails while <home>/refresh-fails exists.
+export const REFRESH_HOOK = '// @@TEST-REFRESH-HOOK@@';
+const REFRESH_STAND_IN = "refreshRun = (node, script, env) => { const h = join(dirname(script), '..', '..'); writeFileSync(join(h, 'refresh-runs'), `${JSON.stringify({ keys: Object.keys(env), home: env.HOME, userprofile: env.USERPROFILE })}\\n`, { flag: 'a' }); return { status: existsSync(join(h, 'refresh-fails')) ? 1 : 0 }; };";
+function plantRefresh(root) {
+  const p = join(root, 'gate', 'install.mjs');
+  const s = readFileSync(p, 'utf8');
+  assert.equal(s.split(REFRESH_HOOK).length, 2, 'the bootstrap holds the refresh hook once');
+  writeFileSync(p, s.replace(REFRESH_HOOK, () => REFRESH_STAND_IN));
+}
+/** Refuses a run of a bootstrap whose refresh is not planted over. */
+function standInOnly(args) {
+  for (const a of args.map(String).filter(a => /(^|[\\/])install\.mjs$/i.test(a))) {
+    if (existsSync(a) && readFileSync(a, 'utf8').includes(REFRESH_HOOK)) throw new Error(`${a}: its gh-app.mjs refresh is not planted over, so an apply could call GitHub as the owner; build the repo with makeRepo or sharedRepo`);
+  }
+}
+
 /** Runs node with `args`, one of which must name the Node install script (#153). */
 export function spawnNodeInstall(args, options) {
   if (!args.some(a => /install(-run)?\.mjs$/i.test(String(a)))) throw new Error('spawnNodeInstall: no argument names the Node install script, so this is not an install');
+  standInOnly(args);
   started += 1;
   return spawnSync(process.execPath, args, options);
 }
@@ -101,6 +123,7 @@ export function spawnNodeInstall(args, options) {
 /** spawnNodeInstall's async form, for a test that signals or waits on a running install. */
 export function spawnNodeInstallAsync(args, options) {
   if (!args.some(a => /install(-run)?\.mjs$/i.test(String(a)))) throw new Error('spawnNodeInstallAsync: no argument names the Node install script, so this is not an install');
+  standInOnly(args);
   started += 1;
   return spawn(process.execPath, args, options);
 }
