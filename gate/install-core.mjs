@@ -3085,7 +3085,7 @@ export function skillsBlock(parsed) {
   if (!parsed.skills.length) return [];
   const repos = [...new Set(parsed.skills.map(k => k.repo))];
   return [
-    `skills: ${parsed.skills.length} path${parsed.skills.length === 1 ? '' : 's'} from ${repos.length} repo${repos.length === 1 ? '' : 's'}, fetched only by the cloud setup`,
+    `skills: ${parsed.skills.length} path${parsed.skills.length === 1 ? '' : 's'} from ${repos.length} repo${repos.length === 1 ? '' : 's'}, which nothing fetches`,
     ...repos.map(r => {
       const own = parsed.skills.filter(k => k.repo === r);
       return `  ${r} at ${own[0].commit.slice(0, 12)}: ${own.length} path${own.length === 1 ? '' : 's'}`;

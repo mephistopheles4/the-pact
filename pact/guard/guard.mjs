@@ -1659,11 +1659,107 @@ function valueAt(text, at) {
 /** A word of a segment's text with its quotes, and a separator after it, taken off. */
 const bare = w => w.replace(/^['"(]+/, '').replace(/[;&|)'"]+$/, '');
 const endsCommand = w => /[;&|]$/.test(w);
-/** A glob over names, as an Env: operand holds one, compared in any letter case. */
+/** @typedef {{ test: (name: string) => boolean }} NameGlob */
+/**
+ * A UTF-16 unit's code as a case-insensitive RegExp without the u flag compares it: upper-cased, unless that changes its
+ * length or takes it into ASCII.
+ * @param {number} code
+ */
+function foldCode(code) {
+  if (code < 128) return code >= 97 && code <= 122 ? code - 32 : code;
+  const u = String.fromCharCode(code).toUpperCase();
+  return u.length !== 1 || u.charCodeAt(0) < 128 ? code : u.charCodeAt(0);
+}
+/**
+ * Whether a unit's code is one a RegExp's . never matches: line feed, carriage return, U+2028 or U+2029.
+ * @param {number} code
+ */
+const lineEnd = code => code === 0x0a || code === 0x0d || code === 0x2028 || code === 0x2029;
+const STAR = -1;
+const ANY = -2;
+// The longest name matched with one 32-bit row, a bit per prefix length; a longer name, or one holding a line end, takes
+// the rows of bytes.
+const BIT_NAME_MAX = 29;
+/** @typedef {{ n: number, codes: number[], bits: boolean, masks: Map<number, number> }} NameInfo */
+/** The names globs are tested against, each folded once: the rows' names and the few the readers add. @type {Map<string, NameInfo>} */
+const NAME_INFO = new Map();
+/** @param {string} name @returns {NameInfo} */
+function nameInfo(name) {
+  let info = NAME_INFO.get(name);
+  if (info) return info;
+  const codes = [];
+  let ends = false;
+  for (let j = 0; j < name.length; j++) {
+    const code = name.charCodeAt(j);
+    if (lineEnd(code)) ends = true;
+    codes.push(foldCode(code));
+  }
+  info = { n: name.length, codes, bits: !ends && name.length <= BIT_NAME_MAX, masks: new Map() };
+  if (NAME_INFO.size < 256) NAME_INFO.set(name, info);
+  return info;
+}
+/**
+ * The bits of the prefix lengths a folded unit can end: bit j + 1 when the name's unit j is that unit.
+ * @param {NameInfo} info @param {number} code
+ */
+function unitMask(info, code) {
+  let mask = info.masks.get(code);
+  if (mask !== undefined) return mask;
+  mask = 0;
+  for (let j = 0; j < info.n; j++) if (info.codes[j] === code) mask |= 1 << (j + 1);
+  if (info.masks.size < 64) info.masks.set(code, mask);
+  return mask;
+}
+/**
+ * A glob over names, as an Env: operand holds one, with the answers the RegExp `^…$` (flag i) made from it gave: `*` any
+ * run and `?` any one unit, neither of them a line end, and every other unit itself in any letter case. It is matched
+ * row by row over the name, after a run of stars is taken as one, so its time is bounded by the glob's length times the
+ * name's; each `*` read as `.*` backtracked in time exponential in the stars (PACT-197). A row of a short name with no
+ * line end is one 32-bit number, so each part costs a few operations, and about 1 MiB of globs, each tested against
+ * every row's names, is answered in well under a second.
+ * @param {string} p @returns {NameGlob}
+ */
 function globRe(p) {
-  let src = '';
-  for (const c of p) src += c === '*' ? '.*' : c === '?' ? '.' : c.replace(/[.+^${}()|[\]\\]/g, '\\$&');
-  return new RegExp(`^${src}$`, 'i');
+  /** @type {number[]} */
+  const parts = [];
+  for (let i = 0; i < p.length; i++) {
+    const c = p[i];
+    if (c === '*' && parts.at(-1) === STAR) continue;
+    parts.push(c === '*' ? STAR : c === '?' ? ANY : foldCode(p.charCodeAt(i)));
+  }
+  const fixed = parts.filter(c => c !== STAR).length;
+  return {
+    test(name) {
+      const info = nameInfo(name);
+      const n = info.n;
+      // Each part but a star takes one unit of the name, so a glob holding more of them than the name has units can't match.
+      if (fixed > n) return false;
+      if (info.bits) {
+        const full = (1 << (n + 1)) - 1;
+        let row = 1;
+        for (const c of parts) {
+          // A star keeps every prefix from the shortest one reached; the name holds no line end for it to stop at.
+          if (c === STAR) row = full & ~((row & -row) - 1);
+          else row = (row << 1) & (c === ANY ? full : unitMask(info, c));
+          if (row === 0) return false;
+        }
+        return ((row >>> n) & 1) === 1;
+      }
+      let row = new Uint8Array(n + 1);
+      let next = new Uint8Array(n + 1);
+      row[0] = 1;
+      for (const c of parts) {
+        next[0] = c === STAR ? row[0] : 0;
+        for (let j = 1; j <= n; j++) {
+          const code = name.charCodeAt(j - 1);
+          if (c === STAR) next[j] = row[j] || (next[j - 1] && !lineEnd(code)) ? 1 : 0;
+          else next[j] = row[j - 1] && (c === ANY ? !lineEnd(code) : foldCode(code) === c) ? 1 : 0;
+        }
+        [row, next] = [next, row];
+      }
+      return row[n] === 1;
+    },
+  };
 }
 
 /**
@@ -1711,7 +1807,7 @@ function envOptionHits(words, i, add) {
  * unset, clear (the whole environment) or other (a shape whose value isn't read). Names are upper-cased.
  */
 function envHits(text, segProg = '') {
-  /** @type {{ name: string, glob: RegExp | null, kind: string, op: string, value: string }[]} */
+  /** @type {{ name: string, glob: NameGlob | null, kind: string, op: string, value: string }[]} */
   const hits = [];
   const add = (name, kind, op = '=', value = '') => hits.push({ name: name.toUpperCase(), glob: null, kind, op, value });
   for (const m of text.matchAll(ASSIGN_RE)) add(m[1], 'set', m[2], valueAt(text, m.index + m[0].length));
@@ -4709,7 +4805,7 @@ export function answerCall({ command, provider, cwd, canOverwrite = false, parse
    * no fewer than the assignments its quote-stripped text holds, so none is hidden from this reading; each PowerShell
    * assignment's whole right-hand side in the call's text, a pipeline included; and each SetEnvironmentVariable
    * literal, which nothing may follow but , or ).
-   * @param {{ name: string, glob: RegExp | null, kind: string }[]} setHits
+   * @param {{ name: string, glob: NameGlob | null, kind: string }[]} setHits
    */
   function rawGitconfigOk(setHits) {
     const all = [bashMode, psMode].flatMap(m => m.segments.flatMap(s => s.envHits)).concat(setHits);

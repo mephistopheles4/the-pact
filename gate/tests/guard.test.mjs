@@ -2391,6 +2391,37 @@ test('PACT-186 C12: the env rows refuse each override shape, in any letter case,
   }
 });
 
+// #PACT-197 G1: an Env: glob keeps the answers its RegExp gave (* any run, ? any one character, every other character
+// itself, in any letter case), and is matched in time its length bounds, where each * as .* backtracked exponentially.
+test('PACT-197 G1: an Env: glob keeps its answers, and a glob of many stars is answered under 3000 ms', t => {
+  const at = rowsHome(t);
+  for (const command of ['Remove-Item Env:g?_C*DIR', 'Remove-Item Env:*_provider']) assert.deepEqual(rowAnswer(at, command), { decision: 'deny', id: 'identity-env-gh-config' }, command);
+  for (const command of ['Remove-Item Env:GH.CONFIG*', 'Remove-Item Env:GH_?', 'Remove-Item Env:*Q']) assert.equal(rowAnswer(at, command), null, command);
+  // A unit outside ASCII matches no ASCII letter, as flag i without u had it: the Kelvin sign is not k, and long s is not s.
+  const kelvin = String.fromCharCode(0x212a);
+  const longS = String.fromCharCode(0x17f);
+  for (const [ascii, other] of [['GIT_AS?PASS', `GIT_AS${kelvin}PASS`], ['PACT_GH_?HIM', `PACT_GH_${longS}HIM`]]) {
+    assert.ok(rowAnswer(at, `Remove-Item Env:${ascii.toLowerCase()}`), ascii);
+    assert.equal(rowAnswer(at, `Remove-Item Env:${other}`), null, other);
+  }
+  // The bad case: 64 stars, then a letter that ends a row's name (R) or none (Q); HOME, compared on every call, ends in neither.
+  for (const [last, expected] of [['R', { decision: 'deny', id: 'identity-env-gh-config' }], ['Q', null]]) {
+    const glob = `${'*'.repeat(64)}${last}`;
+    const started = Date.now();
+    assert.deepEqual(rowAnswer(at, `Remove-Item Env:${glob}`), expected, glob);
+    const elapsed = Date.now() - started;
+    assert.ok(elapsed < 3000, `${glob} took ${elapsed} ms (>= 3000 ms)`);
+  }
+  // About half a MiB of globs, each one tested against every row's names and none naming one: alternating ? and *, which
+  // no star run shortens and no name is too short for, then a letter no name ends in. Half, so the bound holds what the
+  // globs cost and not what the rest of the reading costs on a slow runner.
+  const many = `Remove-Item ${Array.from({ length: 20_000 }, (_, i) => `Env:${'?*'.repeat(10)}${'QJXZVW'[i % 6]}`).join(' ')}`;
+  const started = Date.now();
+  assert.equal(rowAnswer(at, many), null, 'many globs');
+  const elapsed = Date.now() - started;
+  assert.ok(elapsed < 3000, `many globs took ${elapsed} ms (>= 3000 ms)`);
+});
+
 // PACT-186 C13: the gitConfig rows, among git's global options and on git config writes.
 test('PACT-186 C13: the gitConfig rows refuse git -c and git config writes on their keys and allow the reads; git -c user.name is the parser\'s', t => {
   const at = rowsHome(t);

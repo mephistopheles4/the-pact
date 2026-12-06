@@ -986,8 +986,7 @@ export function partsTexts(p) {
 
 // A configuration's skill sources: [{ repo: 'owner/name', commit: <40 hex>, paths: [dir in repo] }].
 // They name each path's folder at its commit, to install as a skill named by
-// the path's last segment, for the cloud setup to fetch once #183 T4b ships;
-// until then nothing fetches them. The
+// the path's last segment; nothing fetches them. The
 // installer's renderer keeps its own copy of these checks (a gate file imports
 // nothing from builder/), and a test holds the two equal on every bad case.
 export const SKILL_REPO_RE = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.+$)(?![A-Za-z0-9._-]*\.[Gg][Ii][Tt]$)[A-Za-z0-9._-]+$/;

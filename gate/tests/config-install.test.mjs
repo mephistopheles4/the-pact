@@ -225,7 +225,7 @@ test('with no configuration file the dry run names the pact\'s default and its d
   assert.match(dry.stdout, new RegExp(`^ {2}.* --apply --commit [0-9a-f]{40} --rendered-hash ${hash}\\r?$`, 'm'), dry.out);
   // C6 at home: the default's skill sources, if any, are listed, never fetched.
   const paths = (JSON.parse(readFileSync(join(repo, 'builder', 'default-config', 'config.json'), 'utf8')).skills || []).flatMap(e => e.paths);
-  if (paths.length) assert.match(dry.stdout, new RegExp(`^skills: ${paths.length} paths? from \\d+ repos?, fetched only by the cloud setup\\r?$`, 'm'), dry.out);
+  if (paths.length) assert.match(dry.stdout, new RegExp(`^skills: ${paths.length} paths? from \\d+ repos?, which nothing fetches\\r?$`, 'm'), dry.out);
   else assert.doesNotMatch(dry.stdout, /^skills: /m, dry.out);
   // D3: the default binds the apply as a person's configuration does; without the hash, nothing is written.
   const bare = install(repo, h, { apply: true });
@@ -249,7 +249,7 @@ test('a configuration with skills: the dry run lists them by repo and says this 
   const dry = install(repo, h);
   assert.equal(dry.code, 0, dry.out);
   const lines = dry.stdout.replaceAll('\r\n', '\n').split('\n');
-  const at = lines.indexOf('skills: 2 paths from 1 repo, fetched only by the cloud setup');
+  const at = lines.indexOf('skills: 2 paths from 1 repo, which nothing fetches');
   assert.ok(at > lines.indexOf('Configuration:'), dry.out);
   assert.deepEqual(lines.slice(at + 1, at + 3), [`  someone/skills at ${pin.slice(0, 12)}: 2 paths`, '  This install fetches and installs none of them; a session here uses one only if you installed it yourself, or if a repo you work in carries a skill of that name, which it then uses.']);
   const r = install(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(dry)] });
