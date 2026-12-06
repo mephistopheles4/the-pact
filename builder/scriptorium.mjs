@@ -18,6 +18,31 @@
  *   & NonNullable<ReturnType<Build['loadBuilder']>['builder']>
  *   & { presets: ReturnType<Build['shippedPresets']>, ownPresets: ReturnType<Build['personalPresets']>['presets'], machine: ReturnType<Build['machineData']>['data'] | null }} PactData
  */
+/**
+ * A preset as the page holds it: a shipped one as the build carries it, or one
+ * read from a file, which may also say it dropped a retired agent.
+ * @typedef {ReturnType<Build['shippedPresets']>[number] & { droppedRetired?: boolean }} Preset
+ */
+/**
+ * config.json as a save writes it: only what differs from the default configuration.
+ * @typedef {{ schema: number, base: string, settings?: Record<string, unknown>,
+ *   agents?: Record<string, { model?: string, effort?: string }>, commands?: string[], commandsOff?: string[],
+ *   tools?: string[], 'decision-model'?: string, harnesses?: ReturnType<typeof harnessesWith>,
+ *   sensitive?: ReturnType<typeof sectionsToSave>['sensitive'], edits?: { mark: string, op: string, file: string }[],
+ *   workflows?: { id: string, file: string }[], skills?: unknown[] }} SavedConfig
+ */
+/**
+ * One file a save writes, its path relative to the .pact folder; an own agent file's, marked agent, to ~/.claude.
+ * @typedef {{ path: string, text: string, agent?: boolean }} SaveFile
+ */
+/**
+ * What the page hands the workflow editor, each optional.
+ * @typedef {{ onBadgesChanged?: () => void, mountShowGuide?: (slot: HTMLElement) => void, onSkillsSync?: () => void }} EditorOptions
+ */
+/**
+ * The browser's folder picker, which TypeScript's DOM types don't hold yet.
+ * @typedef {Window & { showDirectoryPicker?: (options: { id: string, mode: string }) => Promise<FileSystemDirectoryHandle> }} PickerWindow
+ */
 
 'use strict';
 const PACT = /** @type {PactData} */ (/* pact-data:begin */ {} /* pact-data:end */);
@@ -237,9 +262,13 @@ function problems(state) {
   return out;
 }
 
-/** The files a save writes: [{ path, text }], the configuration first, paths relative to the .pact folder; an own agent file's, marked `agent`, relative to ~/.claude. */
+/**
+ * The files a save writes: [{ path, text }], the configuration first, paths relative to the .pact folder; an own agent file's, marked `agent`, relative to ~/.claude.
+ * @returns {SaveFile[]}
+ */
 function buildFiles(state) {
   // PACT-169: every save takes the pact's default configuration as its base, and writes only the sections that differ from it.
+  /** @type {SavedConfig} */
   const config = { schema: 1, base: 'default' };
   if (state.usage !== PACT.setting.def) config.settings = { [PACT.setting.name]: state.usage };
   if (state.session !== null) config.settings = { ...config.settings, [PACT.session.name]: state.session };
@@ -974,6 +1003,7 @@ function presetFromText(text, title = 'A shared file') {
   reconcileTiers(all);
   const bad = partsProblems(all).filter(f => f.level === 'error');
   if (bad.length) return { refuse: bad.slice(0, 3).map(f => `${f.part}: ${f.text}`).join('; ') };
+  /** @type {Preset} */
   const preset = { id: 'file', title: typeof doc.title === 'string' && doc.title.trim() ? doc.title.trim().slice(0, 80) : title, parts: Object.fromEntries(Object.keys(PRESET_PARTS).filter(k => base || Object.hasOwn(doc, k)).map(k => [k, all[k]])) };
   if (droppedRetired) preset.droppedRetired = true;
   if (Object.hasOwn(doc, 'models')) {
@@ -1111,7 +1141,7 @@ function el(tag, props, ...kids) {
 function svgIcon(name, cls = 'vl-icon') {
   const src = document.getElementById(`wf-ic-${name}`);
   if (src && typeof src.cloneNode === 'function') {
-    const n = src.cloneNode(true);
+    const n = /** @type {Element} */ (src.cloneNode(true));
     n.removeAttribute('id');
     if (cls) n.setAttribute('class', cls);
     return n;
@@ -1337,7 +1367,10 @@ const TOUR_TEXT = {
 const TOUR_AT = { library: 1, zoom: 2, stage: 3, canvas: 4, table: 5, sim: 6, panel: 7 };
 const tourAt = key => ({ 'data-vl-tour': String(TOUR_AT[key]), 'data-vl-tour-text': TOUR_TEXT[key] });
 
-/** Mount the editor in `host`, editing state.parts in place. `changed` runs after every edit. */
+/**
+ * Mount the editor in `host`, editing state.parts in place. `changed` runs after every edit.
+ * @param {EditorOptions} [opts]
+ */
 function workflowEditor(host, state, changed, opts = {}) {
   const defaultPlaybook = () => (Array.isArray(state.parts.playbooks) && (state.parts.playbooks.find(pb => pb.default) || state.parts.playbooks[0])) || { id: 'software-delivery', name: 'Software Delivery', kind: 'coding', when: '', default: true, graph: state.parts.workflowGraph };
   const activePlaybook = () => (Array.isArray(state.parts.playbooks) && state.parts.playbooks.find(pb => pb.id === ui.playbookId)) || defaultPlaybook();
@@ -1345,6 +1378,13 @@ function workflowEditor(host, state, changed, opts = {}) {
     const pb = activePlaybook();
     return pb.default ? state.parts.workflowGraph : pb.graph;
   };
+  /**
+   * The editor's own view: perTier is set when the panel shows a stage's models per tier,
+   * and fitted once the canvas has been fitted to the window.
+   * @type {{ playbookId: string, sel: any, view: { x: number, y: number, k: number },
+   *   work: { tier: string, route: boolean, declined: boolean }, tableView: string, loose: any[], pulses: any[],
+   *   temp: any, perTier?: boolean, fitted?: boolean }}
+   */
   const ui = {
     playbookId: defaultPlaybook().id,
     sel: null,
@@ -1414,8 +1454,9 @@ function workflowEditor(host, state, changed, opts = {}) {
     const off = g.skills.some(x => x.stage === k.stage && x.on === false);
     const earlier = `Run ${k.skill} earlier`;
     const later = `Run ${k.skill} later`;
+    /** @type {(n: Element, label: string) => HTMLElement | null} */
     const find = (n, label) => {
-      if (n.getAttribute && n.getAttribute('aria-label') === label) return n;
+      if (n.getAttribute && n.getAttribute('aria-label') === label) return /** @type {HTMLElement} */ (n);
       for (const c of Array.from(n.children || [])) {
         const f = find(c, label);
         if (f) return f;
@@ -1568,11 +1609,14 @@ function workflowEditor(host, state, changed, opts = {}) {
   const cols = el('div', { class: 'wf-cols' }, library, sideBar, el('div', { class: 'wf-centre' }, canvas, legendEl, tableBar, table), panelBar, panel);
   host.replaceChildren(sim, cols);
 
+  // The timer that hides the toast, so a new one restarts it.
+  /** @type {ReturnType<typeof setTimeout> | undefined} */
+  let toastTimer;
   function toast(msg) {
     toastEl.textContent = msg;
     toastEl.classList.add('on');
-    clearTimeout(toast.h);
-    toast.h = setTimeout(() => toastEl.classList.remove('on'), 2400);
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove('on'), 2400);
   }
 
   // ---- library
@@ -2113,7 +2157,7 @@ function workflowEditor(host, state, changed, opts = {}) {
     }
     if (d.mode === 'link') {
       const over = document.elementFromPoint(e.clientX, e.clientY);
-      const box = over && over.closest('.wf-node');
+      const box = over && /** @type {HTMLElement | null} */ (over.closest('.wf-node'));
       if (box) connect(d.from, box.dataset.id);
     }
   });
@@ -2455,6 +2499,7 @@ function workflowEditor(host, state, changed, opts = {}) {
 
   // ---- the panel
   const field = (label, control) => el('label', { class: 'vl-field' }, el('span', { class: 'vl-field-label', text: label }), control);
+  /** @param {Record<string, string>} [extra] attributes beside the value; class adds to the field's own */
   const input = (value, set, extra = {}) => {
     const { class: cls, ...rest } = extra;
     const i = el('input', { type: 'text', class: cls ? `vl-input ${cls}` : 'vl-input', ...rest });
@@ -2471,6 +2516,7 @@ function workflowEditor(host, state, changed, opts = {}) {
    * "In your words": a text box of three rows that grows to its text. The value is still one line, so a
    * newline typed or pasted becomes a space, in the box and in what is saved.
    */
+  /** @param {Record<string, string>} [extra] attributes beside the value; class adds to the box's own */
   const wordsBox = (value, set, extra = {}) => {
     const { class: cls, ...rest } = extra;
     const t = el('textarea', { rows: '3', class: cls ? `vl-textarea ${cls}` : 'vl-textarea', 'aria-label': 'In your words', ...rest });
@@ -3030,14 +3076,14 @@ function boot() {
   }
 
   function dialogOpen(id) {
-    const d = $(id);
+    const d = /** @type {HTMLDialogElement | null} */ ($(id));
     if (!d) return false;
     if (d.open) return true;
     const attr = typeof d.getAttribute === 'function' ? d.getAttribute('open') : null;
     return attr !== null && attr !== undefined;
   }
   function closeDialog(id) {
-    const d = $(id);
+    const d = /** @type {HTMLDialogElement | null} */ ($(id));
     if (!d) return;
     if (typeof d.close === 'function') d.close();
     else if (typeof d.removeAttribute === 'function') d.removeAttribute('open');
@@ -3489,10 +3535,10 @@ function boot() {
   }
   /** Open a dialog; a click on its backdrop, outside the sheet, closes it. */
   function showDialog(id) {
-    const d = $(id);
+    const d = /** @type {HTMLDialogElement} */ ($(id));
     if (d.dataset) delete d.dataset.noReturnFocus;
     // The backdrop click is Vellum's (dialog.vl-dialog). The page records the opener and gives focus back to it on close.
-    const opener = document.activeElement;
+    const opener = /** @type {HTMLElement | null} */ (document.activeElement);
     d.addEventListener('close', () => {
       if (d.dataset && d.dataset.noReturnFocus === '1') {
         delete d.dataset.noReturnFocus;
@@ -3504,7 +3550,7 @@ function boot() {
     else d.setAttribute('open', '');
     // Focus starts on the dialog's title, as the ARIA dialog pattern advises for a dialog with much to read:
     // a screen reader starts at the top, Tab goes on to the first control, and no control's note pops up.
-    const title = typeof d.querySelector === 'function' && d.querySelector('.vl-tool-title');
+    const title = typeof d.querySelector === 'function' && /** @type {HTMLElement | null} */ (d.querySelector('.vl-tool-title'));
     if (title && typeof title.focus === 'function') {
       title.tabIndex = -1;
       title.focus();
@@ -3961,7 +4007,7 @@ function boot() {
           chip('Take these', true, () => {
             const before = JSON.stringify(state);
             for (const n of takePreset(state, chosen, [...picks])) fromPreset.add(n);
-            $('presets').close();
+            /** @type {HTMLDialogElement} */ ($('presets')).close();
             renderAll();
             resetAt = JSON.stringify(state);
             const offered = offerUndoAfterPreset(before);
@@ -3985,6 +4031,7 @@ function boot() {
   const ownModel = new Set(); // the model boxes opened for a name that is not in the harness's list
   const openReceived = new Set(); // the files left open under "What each receives"
   let shownHarness = null;
+  /** @type {Record<string, any>} */
   const harnessDraft = {}; // what is typed in the add form, kept while the dialog redraws
   let harnessWhy = '';
   let harnessFormOpen = false;
@@ -3999,7 +4046,7 @@ function boot() {
     renderOutput();
     const box = $('harnesses');
     if (!at || typeof box.querySelectorAll !== 'function') return;
-    const to = [...box.querySelectorAll('input, select, button, summary')].find(n => named(n) === at) || box.querySelector('.vl-tool-title');
+    const to = /** @type {HTMLElement | undefined} */ ([...box.querySelectorAll('input, select, button, summary')].find(n => named(n) === at) || box.querySelector('.vl-tool-title'));
     if (!to) return;
     if (to.tagName === 'H2') to.tabIndex = -1;
     to.focus();
@@ -4335,7 +4382,7 @@ function boot() {
   async function saveToFolder(files) {
     let dir;
     try {
-      dir = await window.showDirectoryPicker({ id: 'pact-config', mode: 'readwrite' });
+      dir = await /** @type {PickerWindow} */ (window).showDirectoryPicker({ id: 'pact-config', mode: 'readwrite' });
     } catch (e) {
       if (e && e.name === 'AbortError') return setStatus('Save cancelled. Nothing was written.', '');
       return setStatus('The folder could not be opened. Use the download buttons instead.', 'error');
@@ -4405,7 +4452,7 @@ function boot() {
     const found = problems(state);
     const errors = found.filter(f => f.level === 'error');
     const files = buildFiles(state);
-    const canPick = typeof window.showDirectoryPicker === 'function' && window.isSecureContext;
+    const canPick = typeof /** @type {PickerWindow} */ (window).showDirectoryPicker === 'function' && window.isSecureContext;
     const save = chip('Save to a folder', !errors.length && canPick, () => saveToFolder(files));
     if (errors.length || !canPick) save.disabled = true;
 
