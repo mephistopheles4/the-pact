@@ -1,7 +1,9 @@
 # Spec: retire the cloud setup for now
 
-Status: draft 4 (Standard tier, `PACT-191`), after Design round 1; renumbered from 0028; ADR renumbered from 0190. Counts once on `main`. Build
-starts only after PR 784 merges, since that PR regenerates the cloud files.
+Status: draft 5 (Standard tier, `PACT-191`), after Design round 1 and the
+lead's read; renumbered from 0028; ADR renumbered from 0190. Counts once on
+`main`. Build starts only after PR 784 (merged) and PR 782 merge, and on the
+owner's go.
 
 - **Business driver:** the owner's ask, "can we retire cloud setup for now?
   it's not working and we keep maintaining it". Cloud sessions are already out
@@ -78,16 +80,18 @@ Delete, in one commit:
    change" section names no cloud step at the base (the regenerate step lives
    in `docs/agents/install.md`, S5.1); if a merged PR has added one by build
    time, it goes too, and C2's grep covers it.
-4. **Scriptorium's user-facing text** (`builder/scriptorium.html`, the page
-   script, edited by hand like any change to the page): the auto-compact
+4. **Scriptorium's user-facing text,** edited in the page script's source,
+   `builder/scriptorium.mjs`, which PR 782 makes the source and
+   `node builder/build.mjs` copies into `builder/scriptorium.html`. PR 782
+   touches the same file, so it merges first, and this edit follows it. The auto-compact
    annotation's "The cloud setup always uses ..." sentence goes; the skills
    row's "for the cloud setup to fetch at their commits" and the check
    callout's "that the cloud setup will fetch from #183 T4b on" say instead
    that nothing fetches the sources while the cloud setup is retired. The
    matching assertion in `gate/tests/builder-page.test.mjs` (the `Check ·
    skills` line) changes with it, a test edited, not added. Code comments in
-   the page and `builder/parts.mjs` stay (S4.2). Then `node builder/build.mjs`
-   if `--check` reports the page stale.
+   the page script and `builder/parts.mjs` stay (S4.2). Then run
+   `node builder/build.mjs` to carry the edit into `builder/scriptorium.html`.
 
 ## S4 What stays
 
@@ -228,12 +232,13 @@ rules S4 keeps.
 - Windows host, PowerShell and Git Bash; Node 24 through mise; athanor 0.2.0 or
   later for local runs; CI's `gate`, `gate-macos` and `gate-windows` jobs for
   Test evidence.
-- **Order:** wait for PR 784 to merge; branch from `main` after it (rebase this
-  branch); `git grep -n "cloud-sessions"` again on that `main`, since another
+- **Order:** wait for PR 784 and PR 782 to merge and for the owner's go; merge
+  `main` into this branch as a new commit (no rebase, no force-push);
+  `git grep -n "cloud-sessions"` again on that `main`, since another
   merged PR may have added a reference; then S2, S3, S5, S6, in that order,
   committing in slices.
-- **Stop and report to the lead** if: PR 784 is closed unmerged (the folder is
-  then deleted as it stands, which is fine, but say so); a gate test other than
+- **Stop and report to the lead** if: PR 782 is closed unmerged (then the
+  edit goes in `builder/scriptorium.html` as before, said to the lead first); a gate test other than
   those S2 and S3 name fails because a file is gone; `node typecheck/check.mjs`
   reports any change but the removed entry; or a doc line can't be sorted into
   "machinery" or "behaviour".
@@ -241,7 +246,8 @@ rules S4 keeps.
   typecheck/check.mjs`; `node docs/toc.mjs --check` (a doc crossing 100 lines
   or a heading change in one needs `node docs/toc.mjs`); `node
   builder/build.mjs --check` and `node builder/default-config.mjs --check`
-  pass (`builder/default-config/` unchanged; the page changed only as S3.4 says).
+  pass (`builder/default-config/` unchanged; the page script and page changed
+  only as S3.4 says).
 
 ## S10 Acceptance claims
 
@@ -268,8 +274,10 @@ rules S4 keeps.
   search (S7) and the way back; 0038, 0088 and 0091 carry the replaced mark (or are handled by
   PR 732's rule), and 0094 its in-part mark.
 - **C9:** Scriptorium's page shows no text that the cloud setup uses a value
-  or will fetch skill sources: `git grep -n -i "cloud setup" builder/scriptorium.html`
-  returns only code comments and the embedded copies of pact files.
+  or will fetch skill sources:
+  `git grep -n -i "cloud setup" builder/scriptorium.mjs builder/scriptorium.html`
+  returns only code comments and the embedded copies of pact files, and
+  `node builder/build.mjs --check` passes.
 - **C10:** CI's three jobs pass on the reviewed head; `Tests: +0 −41`, with the
   `#482` test and the builder-page `Check · skills` assertion edited, not cut.
 
