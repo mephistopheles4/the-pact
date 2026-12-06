@@ -2312,7 +2312,13 @@ test('PACT-186 C19: with ghEnv and provider claude, a candidate gh call is denie
   structural('bash -c "env -S \'-u GH_CONFIG_DIR\' gh pr view 1"', ENV_OPTION);
   // env -i is the env-clear row's before the structural deny is reached.
   assert.deepEqual(rowAnswer(at, 'env -i gh pr view 1', { env: good }), { decision: 'deny', id: 'identity-env-clear' });
-  structural('mv ~/.pact/gh-config/hosts.yml ~/h.bak; "/c/Program Files/GitHub CLI/gh.exe" api /user; mv ~/h.bak ~/.pact/gh-config/hosts.yml', /names the pact's gh config folder/);
+  const NAMED = /names the pact's gh config folder/;
+  structural('mv ~/.pact/gh-config/hosts.yml ~/h.bak; "/c/Program Files/GitHub CLI/gh.exe" api /user; mv ~/h.bak ~/.pact/gh-config/hosts.yml', NAMED);
+  // The folder by its variable in each shell's spelling, and by a glob that still names hosts.yml (d238).
+  structural('cp "$APPDATA/GitHub CLI/hosts.yml" "$GH_CONFIG_DIR/"; "/c/Program Files/GitHub CLI/gh.exe" api /user', NAMED);
+  structural("Copy-Item \"$env:APPDATA\\GitHub CLI\\config.yml\" \"$env:GH_CONFIG_DIR\\c.yml\"; & 'C:\\Program Files\\GitHub CLI\\gh.exe' api /user", NAMED);
+  structural('cmd /c "copy %APPDATA%\\GitHub CLI\\hosts.yml %GH_CONFIG_DIR% && gh api /user"', NAMED);
+  structural('mv ~/.pact/gh-c*/hosts.yml ~/h.bak; gh api user', NAMED);
   for (const extra of ['config.yml', 'notes.txt']) {
     writeFileSync(join(ghConfig, extra), extra === 'config.yml' ? 'hosts: {}\n' : 'x');
     structural('gh pr view 1', /holds a file besides hosts\.yml/);

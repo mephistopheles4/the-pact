@@ -198,7 +198,7 @@ in the platform's secret store. `status` names it on its `store:` line.
     - the call runs `env` with an option word before its command (`-S`,
       `-u`, `-i`, `-C`, `--unset=` and the rest); `env NAME=value` with no
       option is left to the rows;
-    - the call's text names `gh-config`;
+    - the call's text names `gh-config`, `GH_CONFIG_DIR` (in any shell's spelling) or `hosts.yml`;
     - the gh config folder holds any file besides `hosts.yml`, or can't be
       read;
     - `hosts.yml` is not the placeholder the install wrote (missing,

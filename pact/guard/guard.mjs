@@ -1899,7 +1899,9 @@ function envWithOption(tokens) {
 
 /** The fixed reasons for the structural denies of a gh call: the case, never a value. */
 const GH_ENV_OPTION_REASON = "The pact's guard blocks gh here: this call runs env with an option (such as -S, -u, -i or -C), which can take the gh environment away. Run gh without env options; env NAME=value with no option is judged by the env rules.";
-const GH_CONFIG_NAMED_REASON = "The pact's guard blocks gh here: this call names the pact's gh config folder (gh-config), which holds the placeholder login gh must read. Leave that folder to the install.";
+// gh-config, gh_config (GH_CONFIG_DIR in any shell's spelling) or the file it holds: the call could move or swap the placeholder login before gh runs.
+const GH_CONFIG_NAMED_RE = /gh[-_]conf|hosts\.yml/;
+const GH_CONFIG_NAMED_REASON = "The pact's guard blocks gh here: this call names the pact's gh config folder (gh-config or GH_CONFIG_DIR) or its hosts.yml, which holds the placeholder login gh must read. Leave that folder to the install, and run gh in a call of its own.";
 const GH_CONFIG_EXTRA_REASON = "The pact's guard blocks gh here: the pact's gh config folder holds a file besides hosts.yml, which gh could read in place of the placeholder login. gh-app.mjs status counts the folder's files; remove what the pact didn't write.";
 
 /** The fixed reason for a gh call refused because hosts.yml isn't the placeholder: the file's name, never its content. */
@@ -4550,7 +4552,7 @@ export function answerCall({ command, provider, cwd, canOverwrite = false, env =
     if (lost.length > 0) return { decision: 'deny', id: 'identity-gh-env', reason: ghEnvReason(lost) };
     // The structural denies: no env option, no hand on the gh config folder, and a folder holding the placeholder alone.
     if (envOptionSeen) return { decision: 'deny', id: 'identity-gh-env', reason: GH_ENV_OPTION_REASON };
-    if (command.toLowerCase().includes('gh-config')) return { decision: 'deny', id: 'identity-gh-env', reason: GH_CONFIG_NAMED_REASON };
+    if (GH_CONFIG_NAMED_RE.test(command.toLowerCase())) return { decision: 'deny', id: 'identity-gh-env', reason: GH_CONFIG_NAMED_REASON };
     if (!ghConfigHoldsHostsOnly(ghConfig)) return { decision: 'deny', id: 'identity-gh-env', reason: GH_CONFIG_EXTRA_REASON };
     if (!ghHostsIntact(ghConfig)) return { decision: 'deny', id: 'identity-gh-env', reason: GH_HOSTS_REASON };
   }
