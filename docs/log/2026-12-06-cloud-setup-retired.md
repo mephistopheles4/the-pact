@@ -2,7 +2,7 @@
 
 The owner asked to retire the cloud setup for now: it wasn't working, and every change to the pact text still regenerated it, kept its tests passing and asked for a re-paste.
 
-- **Gone:** `cloud-sessions/` (the generator, `CLAUDE.cloud.md`, both setup scripts, the templates, the test drivers and the Node release keys), `gate/tests/cloud-sessions.test.mjs` with its 41 tests, and the three skip-list lines that named it.
+- **Gone:** `cloud-sessions/` (the generator, `CLAUDE.cloud.md`, both setup scripts, the templates, the test drivers and the Node release keys), `gate/tests/cloud-sessions.test.mjs` with its 45 tests, and the three skip-list lines that named it.
 - **Changed to follow:** the `#482` parity test no longer imports the generator, and still holds the renderer and the installer equal; the type-check baseline drops the generator's entry; AGENTS.md drops `cloud-sessions/` from Read closely; and Scriptorium no longer says the cloud setup uses a window or will fetch skill sources.
 - **Kept:** every rule about what a cloud session may do, and the `skills` key, which nothing fetches now.
 - **Docs and the threat model** stop describing the cloud copy, and the threat model no longer lists its pins.

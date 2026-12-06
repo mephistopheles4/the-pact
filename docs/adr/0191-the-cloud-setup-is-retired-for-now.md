@@ -11,7 +11,7 @@ PACT-191. Supersedes [ADR 0038](0038-the-cloud-copy-is-generated-through-the-ren
 
 ## Why
 
-The owner's call: "can we retire cloud setup for now? it's not working and we keep maintaining it". Cloud sessions were already out of the owner's scope, yet every change to the pact text regenerated the copy, kept its 41 tests passing and asked for a re-paste.
+The owner's call: "can we retire cloud setup for now? it's not working and we keep maintaining it". Cloud sessions were already out of the owner's scope, yet every change to the pact text regenerated the copy, kept its 45 tests passing and asked for a re-paste.
 
 ## What it costs
 

@@ -6,7 +6,7 @@ Status: built in PR 786 (Standard tier, `PACT-191`). Counts once on `main`.
   it's not working and we keep maintaining it". Cloud sessions are already out
   of the owner's scope, yet every change to the pact text regenerates
   `cloud-sessions/`, keeps its gate tests passing and asks for a re-paste.
-- **Trade-off:** maintainability (no generator, no 41 cloud tests, no re-paste
+- **Trade-off:** maintainability (no generator, no 45 cloud tests, no re-paste
   after each pact change) against availability of a cloud session that starts
   with the pact installed. The owner's ask decides it: the setup goes. A cloud
   session that still runs keeps its behaviour rules (S4), so it is held by
@@ -50,7 +50,7 @@ Delete, in one commit:
    `tpl-config-tail.sh`; its drivers `test-driver.sh`,
    `test-driver-wrapper.sh`; and `keys/` (`README.md`, `mise-minisign.pub`,
    `node-release-keys.kbx`), which only the cloud setup's Node pin uses.
-2. `gate/tests/cloud-sessions.test.mjs` (41 tests), which exists only for that
+2. `gate/tests/cloud-sessions.test.mjs` (45 tests from 41 test calls, two of them loops), which exists only for that
    folder. Deleting it removes checks, so this spec is the spec change
    AGENTS.md asks for.
 3. The three skip lines that name that test file:
@@ -276,7 +276,7 @@ rules S4 keeps.
   `git grep -n -i "cloud setup" builder/scriptorium.mjs builder/scriptorium.html`
   returns only code comments and the embedded copies of pact files, and
   `node builder/build.mjs --check` passes.
-- **C10:** CI's three jobs pass on the reviewed head; `Tests: +0 −41`, with the
+- **C10:** CI's three jobs pass on the reviewed head; `Tests: +0 −45`, with the
   `#482` test and the builder-page `Check · skills` assertion edited, not cut.
 
 Notes for the owner, never built unasked: retire the `skills` key, and reword
