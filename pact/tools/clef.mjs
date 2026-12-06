@@ -1936,7 +1936,7 @@ export async function serve({ dir, platform = process.platform, env = process.en
   let isReady = false;
   let lastForward = now();
   let inFlight = 0;
-  /** @type {import('node:child_process').ChildProcess | null} */
+  /** @type {ReturnType<typeof fork> | null} */
   let child;
   let httpServer;
   let resolveDone;
@@ -1955,7 +1955,7 @@ export async function serve({ dir, platform = process.platform, env = process.en
       const keeperEnv = serveEnv(env, platform, p.runtime);
       // Spec 0005 U6: the keeper's node never loads a kept library; the one message carries the server's environment.
       if (platform === 'linux') delete keeperEnv.LD_LIBRARY_PATH;
-      /** @type {import('node:child_process').ForkOptions} */
+      /** @type {Parameters<typeof fork>[2]} */
       const keeperOptions = { cwd: p.runtime, env: keeperEnv, stdio: ['ignore', 'pipe', 'pipe', 'ipc'], execArgv: [], windowsHide: true };
       onKeeperOptions(keeperOptions);
       child = useKeeper
