@@ -1858,8 +1858,9 @@ function rawBashValueAt(text, at) {
 }
 
 /**
- * A PowerShell assignment's raw right-hand side from `at`: to the statement's end (;, a newline or |, outside quotes),
- * trimmed.
+ * A PowerShell assignment's raw right-hand side from `at`: to the statement's end, trimmed. Outside quotes that is a ;
+ * or a newline not followed by optional space and | (PowerShell 7 goes on with a line that starts with |). A | doesn't
+ * end it, since the right-hand side is a whole pipeline (PACT-187 T1).
  * @param {string} text @param {number} at
  */
 function rawPsRhsAt(text, at) {
@@ -1875,7 +1876,7 @@ function rawPsRhsAt(text, at) {
       else if (c === '"') q = null;
     } else if (c === '`') i++;
     else if (c === '"' || c === "'") q = c;
-    else if (c === ';' || c === '\n' || c === '|') break;
+    else if (c === ';' || (c === '\n' && !/^[ \t]*\|/.test(text.slice(i + 1)))) break;
   }
   return text.slice(at, Math.min(i, text.length)).trim();
 }
@@ -4690,8 +4691,9 @@ export function answerCall({ command, provider, cwd, canOverwrite = false, parse
 
   /**
    * Whether every raw spelling of GIT_CONFIG_GLOBAL in the call passes (PACT-187 S3.4): each segment's, which must be
-   * no fewer than the assignments its quote-stripped text holds, so none is hidden from this reading, and each
-   * SetEnvironmentVariable literal, which nothing may follow but , or ).
+   * no fewer than the assignments its quote-stripped text holds, so none is hidden from this reading; each PowerShell
+   * assignment's whole right-hand side in the call's text, a pipeline included; and each SetEnvironmentVariable
+   * literal, which nothing may follow but , or ).
    * @param {{ name: string, glob: RegExp | null, kind: string }[]} setHits
    */
   function rawGitconfigOk(setHits) {
@@ -4715,6 +4717,12 @@ export function answerCall({ command, provider, cwd, canOverwrite = false, parse
         if (spellings.length < assigned) return false;
         if (!spellings.every(s => rawGitconfigPasses(s.value, s.startsWord, ctx))) return false;
       }
+    }
+    // A PowerShell assignment's right-hand side runs past the | that ends its segment, so it is read from the call's text too.
+    for (const m of command.matchAll(PS_ASSIGN_RE)) {
+      if ((m[1] ?? m[2]).toUpperCase() !== 'GIT_CONFIG_GLOBAL' || m[3] !== '=') continue;
+      const value = rawPsRhsAt(command, m.index + m[0].length);
+      if (!/^\$null$/i.test(value) && !rawGitconfigPasses(value, false, ctx)) return false;
     }
     for (const m of command.matchAll(SET_ENV_VAR_RE)) {
       if (m[2].toUpperCase() !== 'GIT_CONFIG_GLOBAL' || !m[3]) continue;
