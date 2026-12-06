@@ -182,13 +182,35 @@ in the platform's secret store. `status` names it on its `store:` line.
     `restart open Claude Code sessions; they keep the environment they started with`.
   - **The guard's rows.** `rules.json` gains Claude Code rows that refuse
     `gh auth token`, `login`, `logout`, `switch`, `refresh`, `setup-git`,
-    `git-credential` and `gh auth status -t` (in a cluster such as `-at` too),
+    `git-credential` and `-t` after `gh auth` (in a cluster such as `-at` too,
+    and inside `--show-token`),
     a command that sets, clears or unsets one of the keys (an empty token key,
     `GIT_TERMINAL_PROMPT=0`, the pinned gitconfig and a `PATH` that keeps
-    `$PATH` pass; an `Env:` operand of any command counts as a change), and `git -c` or
+    `$PATH` pass; an `Env:` or `Environment::` operand of any command counts
+    as a change), and `git -c` or
     `git config` writes on `credential.`, `url.`, `http.`, `include`,
     `remote.`, `branch.`, `alias.`, `core.askpass` and `core.sshcommand`. The
     `gh auth` rows and `git --config-env` are also Claude Code deny rules.
+    - **`env`'s options.** Every `env -S` is a clear of the whole
+      environment, in any spelling: `-S` alone or with its string glued on,
+      `S` in a cluster, and `--split-string` or any prefix of it from `--s`.
+      `env`'s other long options count by their prefixes too (`--u` for
+      `--unset`, `--i` for `--ignore-environment`), and `-a`, `-C` and their
+      long forms skip their operand, so a `-u` after them still counts.
+      `local`, `declare` or `typeset` with a key and no `=` counts as an
+      unset.
+    - **The pinned gitconfig's spellings.** A `GIT_CONFIG_GLOBAL` assignment
+      passes only as written in these forms, each one in the call judged on
+      its raw text: the recorded path written out, in any shell; in Bash,
+      `$HOME/.pact/gh-app-claude.gitconfig`, the same in double quotes,
+      `"$HOME"/.pact/gh-app-claude.gitconfig`, or `~/.pact/gh-app-claude.gitconfig`
+      unquoted; in PowerShell, `"$env:USERPROFILE/.pact/gh-app-claude.gitconfig"`
+      or `"$HOME/.pact/gh-app-claude.gitconfig"`, with nothing after it in
+      the statement, and in `SetEnvironmentVariable` only in double quotes.
+      A spelling by a variable passes only when the call doesn't change
+      `HOME` or `USERPROFILE` and the hook's own variable is the pin's home.
+      Single quotes around a variable, `\$`, a PowerShell `` ` `` escape and
+      anything else are refused.
   - **The hook's gh check.** With the gh environment installed, the hook
     denies a call that holds `gh` as a word, each with a fixed reason that
     names the case and never a value, when:
@@ -203,6 +225,14 @@ in the platform's secret store. `status` names it on its `store:` line.
       read;
     - `hosts.yml` is not the placeholder the install wrote (missing,
       changed, or a link), saying to apply again.
+  - **The hook's git check.** Beside the gh check, the hook denies a call
+    that holds `git` as a word (`git.exe` too), with a fixed reason that
+    names the key and never a value and says to restart the session or
+    apply again, when its own environment's `GIT_CONFIG_GLOBAL` is missing
+    or isn't the pinned gitconfig, when `GIT_CONFIG_COUNT`,
+    `GIT_CONFIG_PARAMETERS` or `GIT_CONFIG_SYSTEM` is set, or when the
+    pinned gitconfig is missing, a link or not a file. In a session opened
+    before the install, even `git status` is refused until it restarts.
   - **`status`** adds `gh environment`, `gh token in environment` (key names
     only), `gh config folder`, `gh shim first` (naming each `PATH` folder
     ahead of the shim that holds a `gh`) and `PATH since install`.
