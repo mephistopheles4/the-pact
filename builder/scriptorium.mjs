@@ -13,9 +13,12 @@
 /**
  * The data object the build writes between the pact-data marks, typed from the
  * build's own functions: a field the build stops writing is a complaint here.
+ * The builder file's half is the accepted branch of loadBuilder's result: the
+ * refused one writes builder: null, which TypeScript, not yet strict, reads as
+ * any, and any would swallow the whole type.
  * @typedef {typeof import('./build.mjs')} Build
  * @typedef {ReturnType<Build['pactData']>
- *   & NonNullable<ReturnType<Build['loadBuilder']>['builder']>
+ *   & Extract<ReturnType<Build['loadBuilder']>, { givenParts: string[] }>['builder']
  *   & { presets: ReturnType<Build['shippedPresets']>, ownPresets: ReturnType<Build['personalPresets']>['presets'], machine: ReturnType<Build['machineData']>['data'] | null }} PactData
  */
 /**
@@ -143,7 +146,7 @@ function initialState() {
   // but a page that looked at the machine starts tools at its config's list, so its boxes show ticked, with the clef row's model to match.
   const { tools, decisionModel } = startingTools(PACT.machine);
   // #183 T4a: skills holds the skill sources, named for the cloud setup to fetch, as the builder file gives them; a save writes them into config.json.
-  return { usage: PACT.setting.def, session: null, compact: PACT.compact.def, identity: PACT.identitySwitch.def, offer: PACT.offerSwitch.def, agents, agentsAt: JSON.parse(JSON.stringify(agents)), own, parts: copyParts(PACT.ownParts || PACT.parts.defaults), models: [...(PACT.ownModels || MODEL_NAMES)], commands: null, tools, decisionModel, harnesses: { take: {}, models: {}, add: {}, remove: [], agentModels: {} }, skills: JSON.parse(JSON.stringify(PACT.ownSkills || [])) };
+  return { usage: /** @type {number | false} */ (PACT.setting.def), session: null, compact: PACT.compact.def, identity: PACT.identitySwitch.def, offer: PACT.offerSwitch.def, agents, agentsAt: JSON.parse(JSON.stringify(agents)), own, parts: copyParts(PACT.ownParts || PACT.parts.defaults), models: [...(PACT.ownModels || MODEL_NAMES)], commands: null, tools, decisionModel, harnesses: { take: {}, models: {}, add: {}, remove: [], agentModels: {} }, skills: JSON.parse(JSON.stringify(PACT.ownSkills || [])) };
 }
 
 /** Each agent's fields the person changed on this page, by agent name. */
