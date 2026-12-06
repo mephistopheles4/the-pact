@@ -274,7 +274,7 @@ export const DEFAULT_PARTS = Object.freeze({
     { id: 'standard', name: 'Standard', fits: 'Needs a short spec', plan: 'planning model, medium', build: 'executor model, medium' },
     { id: 'thorough', name: 'Thorough', fits: 'Too big for one session, or risky; cut into tickets, each its own session', plan: 'planning model, high', build: 'executor model, medium' },
   ],
-  sensitive: { items: ['auth', 'crypto', 'data migrations'], tier: 'thorough', plan: 'planning model, high', build: 'planning model, high' },
+  sensitive: { items: ['auth', 'crypto', 'data migrations'], tier: 'thorough', plan: 'planning model, high', build: 'executor model, medium' },
   workflowGraph: DEFAULT_WORKFLOW_GRAPH,
   playbooks: [
     {

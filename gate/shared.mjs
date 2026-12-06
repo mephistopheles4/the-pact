@@ -294,7 +294,7 @@ function fillSensitive(text, setting) {
     `${listJoin(s.items)}: ${s.tier.toLowerCase()}, ${s.plan === s.build ? `planned and built on ${on(s.plan)}` : `planned on ${on(s.plan)} and built on ${on(s.build)}`}`,
   ];
   // The choices pact/rules.md itself words.
-  const own = phrases({ items: ['auth', 'crypto', 'data migrations'], tier: 'Thorough', plan: 'planning model, high', build: 'planning model, high' });
+  const own = phrases({ items: ['auth', 'crypto', 'data migrations'], tier: 'Thorough', plan: 'planning model, high', build: 'executor model, medium' });
   const mine = phrases(setting);
   let prose = text.split('\n').join(' ');
   if (own.some(o => prose.split(o).length !== 2)) return null;

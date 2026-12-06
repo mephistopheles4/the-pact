@@ -111,14 +111,15 @@ test('the page saves for the default preset the default as its base alone, and c
   assert.deepEqual(JSON.parse(defaultFiles(root(t, withPresetSkills(SKILLS)))[0].text).skills, SKILLS);
 });
 
-// PACT-96 C1, C2, C3: the preset is accepted whole; it carries no skill sources, and the default edits four parts and lists no skills.
-test('the preset passes the builder check, holds no skills key, and the default edits tiers, workflow and cost-limits, sets sensitive and lists no skills', () => {
+// PACT-96 C1, C2, C3: the preset is accepted whole; it carries no skill sources, and the default edits tiers, workflow and cost-limits and lists no skills.
+// PACT-182 C3: the default sets no sensitive key, so its route is the rules text's own, and the two can't drift apart.
+test('the preset passes the builder check, holds no skills key, and the default edits tiers, workflow and cost-limits, leaves sensitive to the rules text and lists no skills', () => {
   const preset = JSON.parse(readFileSync(join(REPO, DEFAULT_PRESET_REL), 'utf8'));
   assert.equal(Object.hasOwn(preset, 'skills'), false, 'the preset names skill sources');
   assert.deepEqual(checkBuilder(REPO, join(REPO, DEFAULT_PRESET_REL)).refusals, []);
   const config = JSON.parse(readFileSync(join(REPO, DEFAULT_DIR_REL, 'config.json'), 'utf8'));
   assert.deepEqual(config.edits.map(e => e.mark), ['tiers', 'cost-limits']);
-  assert.deepEqual(config.sensitive, { items: ['auth', 'crypto', 'data migrations'], tier: 'Thorough', plan: 'planning model, high', build: 'executor model, medium', stage: 'Test' });
+  assert.equal(Object.hasOwn(config, 'sensitive'), false, "the default configuration's sensitive route differs from pact/rules.md's");
   assert.deepEqual(config.workflows, [{ id: 'software-delivery', file: 'workflow-software-delivery.md' }]);
   assert.equal(Object.hasOwn(config, 'skills'), false);
 });

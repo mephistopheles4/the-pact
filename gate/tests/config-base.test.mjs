@@ -57,7 +57,7 @@ test('with base and no edits, each section is the default\'s, read from the defa
   assert.match(r.all, /^BASE default [0-9a-f]{64}$/m);
   assert.match(r.all, /^EDIT tiers replace [0-9a-f]{64} tiers\.md default$/m);
   assert.match(r.all, /^EDIT cost-limits replace [0-9a-f]{64} cost-limits\.md default$/m);
-  assert.match(r.all, /^SENSITIVE set default$/m);
+  assert.doesNotMatch(r.all, /^SENSITIVE/m);
   assert.match(r.all, /^WORKFLOW software-delivery workflow-software-delivery\.md [0-9a-f]{64} [0-9a-f]{64} default$/m);
   assert.ok(r.text.includes(defBlock('cost-limits.md').toString('utf8').split('\n')[2]), 'the default\'s cost-limits row is in the render');
   assert.match(r.text, /Parts edited: tiers \(default\), cost-limits \(default\)\./);
@@ -72,6 +72,15 @@ test('with base and no edits, each section is the default\'s, read from the defa
   assert.equal(after.failed, false, after.all);
   assert.match(after.text, /\| Hardening \(changed\) \|/);
   assert.notEqual(digestOf(after), digestOf(r));
+  // A default that sets a sensitive key passes it on.
+  const withKey = defaultCopy(t, d => {
+    const c = JSON.parse(readFileSync(join(d, 'config.json'), 'utf8'));
+    writeFileSync(join(d, 'config.json'), JSON.stringify({ ...c, sensitive: { items: ['auth', 'payments'], tier: 'Thorough', plan: 'planning model, high', build: 'executor model, medium' } }));
+  });
+  const keyed = render(t, home, withKey);
+  assert.equal(keyed.failed, false, keyed.all);
+  assert.match(keyed.all, /^SENSITIVE set default$/m);
+  assert.match(keyed.text.replace(/\s+/g, ' '), /sensitive work is auth and payments: thorough,/);
 });
 
 // C2: the person's edits for a mark replace all the default's for it, whatever their op; sensitive and a workflow id do the same.
