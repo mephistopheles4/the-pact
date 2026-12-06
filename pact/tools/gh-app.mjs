@@ -32,7 +32,9 @@
 // set for that repo. With --shim, the entry a `gh` shim calls (shimText), the
 // repo comes from -R/--repo in gh's own arguments, then GH_REPO, then, for a
 // read only, the folder's origin, read from .git as plain text; a read gets the
-// read-only `gh-read` set and a write the `gh` set. Either way gh runs with
+// read-only `gh-read` set and a write the `gh` set, and gh reads the caller's
+// standard input. A read with no repo named and no .git up the caller's folders
+// takes the public-read token below and runs with no GH_REPO. Otherwise gh runs with
 // GH_REPO set to that repo and PACT_GH_SHIM set, and a gh entered with
 // PACT_GH_SHIM already set is refused, so the shim never loops.
 //
@@ -70,7 +72,7 @@ import { createHash, createPrivateKey, createPublicKey, sign } from 'node:crypto
 import { spawnSync } from 'node:child_process';
 import { accessSync, closeSync, constants, existsSync, fsyncSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readSync, readdirSync, realpathSync, renameSync, rmSync, rmdirSync, statSync, unlinkSync, writeFileSync, writeSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { basename, delimiter, dirname, isAbsolute, join, parse, resolve, sep } from 'node:path';
+import { basename, delimiter, dirname, isAbsolute, join, parse, posix, resolve, sep, win32 } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Refusal, cleanEnv, envGet, keyFolder, keyFolderInUse, makeBackend, makeRun, makeStore, tidyKeyFolder } from './keystore.mjs';
 
@@ -258,6 +260,11 @@ export function readPin(io) {
 
 /** The file a shim's folder holds, so the search for the real gh skips that folder and a recorded gh there is refused. */
 export const SHIM_MARKER = '.pact-gh-shim';
+/** gh's config with the placeholder login (T0's text), which GH_CONFIG_DIR names while the gh environment is installed; the install writes the same (a test keeps them equal). */
+export const GH_PLACEHOLDER_HOSTS = 'github.com:\n    user: pact-no-login\n    oauth_token: pact-no-login\n    git_protocol: https\n';
+/** Where the gh environment is measured, as the install's GH_ENV_MEASURED. */
+const GH_ENV_MEASURED = Object.freeze({ claude: Object.freeze(['win32']) });
+const GH_TOKEN_KEYS = Object.freeze(['GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN']);
 /** Where setup and refresh record the real gh: exactly { "gh": "<absolute path>" }, under 4 KiB. */
 export const ghPathFile = home => join(home, '.pact', 'gh-path.json');
 const GH_PATH_MAX = 4096;
@@ -360,7 +367,7 @@ function writeGhPath(io, gh) {
 }
 
 /** The owner calls' environment: cleanEnv without GH_CONFIG_DIR or any PACT_GH_* key, in any letter case, then `extra`. */
-function ownerEnv(env, extra = {}) {
+export function ownerEnv(env, extra = {}) {
   const out = cleanEnv(env);
   for (const k of Object.keys(out)) if (k.toUpperCase() === 'GH_CONFIG_DIR' || k.toUpperCase().startsWith('PACT_GH_')) delete out[k];
   return { ...out, ...extra };
@@ -669,7 +676,8 @@ async function findAnchor(io, inst, jwt) {
  * owner's own installation, after the same checks as mintToken. The answer must
  * name exactly the anchor: any other answer after a 201 has its token revoked
  * and is refused shape. A 422 means the anchor left the installation: it is
- * forgotten and found again, once, before a refusal (net). Module export only:
+ * forgotten and found again, once, before a refusal (net). So is a cached
+ * anchor the answer marks private, after its token is revoked. Module export only:
  * no mode prints it.
  */
 export async function mintPublicRead(io, provider) {
@@ -689,6 +697,7 @@ export async function mintPublicRead(io, provider) {
   const anchorKey = anchorTarget(provider);
   for (let attempt = 0; attempt < 2; attempt += 1) {
     let anchor = cachedAnchor(io, anchorKey);
+    const fresh = !anchor;
     if (!anchor) {
       anchor = await findAnchor(io, inst, jwt);
       try {
@@ -713,6 +722,17 @@ export async function mintPublicRead(io, provider) {
     if (!token || !TOKEN_RE.test(token) || typeof v.expires_at !== 'string' || !Number.isFinite(Date.parse(v.expires_at)) || !Array.isArray(v.repositories) || v.repositories.length !== 1 || !sameLogin(v.repositories[0]?.name, anchor)) {
       if (token) await dropUnused(io, token);
       return refuse('shape');
+    }
+    // A cached anchor that has turned private may no longer be the public one the listing would pick: its token is revoked,
+    // the anchor forgotten, and the listing run again, once. A fresh anchor is taken as found, private or not.
+    if (!fresh && v.repositories[0]?.private === true) {
+      await dropUnused(io, token);
+      try {
+        io.credStore.delete(anchorKey);
+      } catch {
+        // a stale anchor that stays is checked again next time
+      }
+      continue;
     }
     try {
       io.credStore.write(target, Buffer.from(JSON.stringify({ token, expires_at: v.expires_at }), 'utf8'));
@@ -1504,6 +1524,23 @@ function apiReads(args) {
   return true;
 }
 
+/** The `gh api` flags that take the next argument as their value. */
+const API_VALUE_FLAGS = new Set(['-X', '--method', '-H', '--header', '-q', '--jq', '-t', '--template', '--hostname', '--cache', '-p', '--preview', '-f', '--raw-field', '-F', '--field', '--input']);
+
+/**
+ * The arguments after `api` up to and including its endpoint: the first one
+ * that is neither a flag nor the value of a flag that takes one. With no
+ * endpoint, every argument after `api`.
+ * @param {string[]} args
+ */
+function apiHead(args) {
+  for (let i = 1; i < args.length; i += 1) {
+    if (API_VALUE_FLAGS.has(args[i])) i += 1;
+    else if (!args[i].startsWith('-')) return args.slice(1, i + 1);
+  }
+  return args.slice(1);
+}
+
 /** Whether a gh call only reads, by the table above; `pr checkout`, an unknown group or verb, and a flag where the verb goes are writes. */
 function ghReads(args) {
   const [group, verb] = args;
@@ -1536,6 +1573,25 @@ function argRepo(args) {
 }
 
 /**
+ * Whether no `.git` entry is found walking up from the caller's absolute folder
+ * (PACT-186 L3). A folder that can't be looked in counts as holding one, so the
+ * read falls to originRepo and its refusal.
+ */
+function noCloneUp(io) {
+  const cwd = io.cwd;
+  if (typeof cwd !== 'string' || !(sep === '\\' ? /^[A-Za-z]:[\\/]/.test(cwd) : cwd.startsWith('/'))) return false;
+  for (let dir = resolve(cwd); ; dir = dirname(dir)) {
+    try {
+      io.fs.lstatSync(join(dir, '.git'));
+      return false;
+    } catch (e) {
+      if (e?.code !== 'ENOENT' && e?.code !== 'ENOTDIR') return false;
+    }
+    if (dirname(dir) === dir) return true;
+  }
+}
+
+/**
  * gh, the recorded file, in the caller's folder, with the minted token in
  * GH_TOKEN, the chosen repo in GH_REPO (whatever the folder's own remote
  * says), GH_CONFIG_DIR kept and PACT_GH_SHIM set. A line of its output that
@@ -1548,8 +1604,8 @@ async function ghMode(io, provider, { repoArg, shim }, argv) {
   const args = argv.map(String);
   // The first argument is the subcommand: a leading flag could hide a forbidden one from the check.
   if (args.length === 0 || args[0].startsWith('-') || GH_FORBIDDEN_FIRST.has(args[0].toLowerCase()) || !hostnamesOk(args)) refuse('gh');
-  // gh api takes a full URL as its endpoint and sends the token to that host: any api argument that holds a scheme is refused, flag values included. This catches accidents only: gh also takes a host from a HOST/OWNER/REPO argument or an alias, and the narrowed token is the bound.
-  if (args[0].toLowerCase() === 'api' && args.slice(1).some(a => a.includes('://'))) refuse('gh');
+  // gh api takes a full URL as its endpoint and sends the token to that host: an endpoint, or any argument before it, that holds a scheme is refused, flag values included. A field after the endpoint may hold a URL. This catches accidents only: gh also takes a host from a HOST/OWNER/REPO argument or an alias, and the narrowed token is the bound.
+  if (args[0].toLowerCase() === 'api' && apiHead(args).some(a => a.includes('://'))) refuse('gh');
   const inArgs = argRepo(args);
   const envText = envGet(io.env, 'GH_REPO');
   const inEnv = envText ? parseRepo(envText) : null;
@@ -1561,24 +1617,30 @@ async function ghMode(io, provider, { repoArg, shim }, argv) {
     repo = parseRepo(repoArg);
   } else {
     const reads = ghReads(args);
-    repo = inArgs ?? inEnv ?? (reads ? originRepo(io) : refuse('repo/needed'));
+    // PACT-186 L3: a read outside any clone, naming no repo, sees what the app sees: the public-read token, with no GH_REPO.
+    repo = inArgs ?? inEnv ?? (reads ? (noCloneUp(io) ? null : originRepo(io)) : refuse('repo/needed'));
     if (reads) set = 'gh-read';
   }
   const gh = recordedGh(io);
   let token;
-  try {
-    token = await mintToken({ provider, repo, set }, io);
-  } catch (e) {
-    // A shim read on a repo no installation covers sees what the app sees there: a metadata token narrowed to one of the owner's repos. Writes, and today's entry, still refuse.
-    if (!(shim && set === 'gh-read' && e instanceof Refusal && e.id === 'install/none')) throw e;
-    token = await mintPublicRead(io, provider);
+  if (repo === null) token = await mintPublicRead(io, provider);
+  else {
+    try {
+      token = await mintToken({ provider, repo, set }, io);
+    } catch (e) {
+      // A shim read on a repo no installation covers sees what the app sees there: a metadata token narrowed to one of the owner's repos. Writes, and today's entry, still refuse.
+      if (!(shim && set === 'gh-read' && e instanceof Refusal && e.id === 'install/none')) throw e;
+      token = await mintPublicRead(io, provider);
+    }
   }
   guard(io, token);
   const env = cleanEnv(io.env);
   for (const k of Object.keys(env)) if (k.toUpperCase() === 'GH_REPO' || k.toUpperCase() === 'PACT_GH_SHIM') delete env[k];
-  Object.assign(env, { GH_TOKEN: token, GH_REPO: `${repo.owner}/${repo.name}`, PACT_GH_SHIM: '1' });
-  // Not makeRun: gh runs in the caller's folder, by its full path, so a gh there is never the one found.
-  const r = io.spawn(gh, args, { cwd: io.cwd, env, input: '', encoding: 'utf8', shell: false, maxBuffer: 16 * 1024 * 1024, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+  Object.assign(env, { GH_TOKEN: token, ...(repo === null ? {} : { GH_REPO: `${repo.owner}/${repo.name}` }), PACT_GH_SHIM: '1' });
+  // Not makeRun: gh runs in the caller's folder, by its full path, so a gh there is never the one found. Through the shim, gh
+  // reads the caller's standard input, as a plain gh would; today's entry gives it none.
+  const stdin = shim ? { stdio: ['inherit', 'pipe', 'pipe'] } : { input: '', stdio: ['pipe', 'pipe', 'pipe'] };
+  const r = io.spawn(gh, args, { cwd: io.cwd, env, encoding: 'utf8', shell: false, maxBuffer: 16 * 1024 * 1024, windowsHide: true, ...stdin });
   for (const [text, stream] of [[r?.stdout, 'out'], [r?.stderr, 'err']]) {
     for (const l of (typeof text === 'string' ? text : '').split(/\r?\n/)) if (l !== '') io[stream](`${l.includes(token) ? '(withheld)' : l}\n`);
   }
@@ -1589,13 +1651,21 @@ async function ghMode(io, provider, { repoArg, shim }, argv) {
  * The text of a POSIX `sh` launcher named gh that runs gh mode's shim entry for
  * the provider in PACT_GH_PROVIDER, with NODE_OPTIONS cleared, passing its
  * arguments on untouched. It names home through $HOME, so no home path is in
- * it. Its folder also holds SHIM_MARKER; installing both is T3's.
+ * it. Its folder also holds SHIM_MARKER; installing both is T3's. With `node`,
+ * an absolute path to Node, single-quoted, it runs that Node rather than the
+ * first one on PATH; without it, Node is found by name.
+ * @param {{ node?: string }} [opts]
  */
-export function shimText() {
+export function shimText({ node } = {}) {
+  let runner = 'node';
+  if (node !== undefined) {
+    if (typeof node !== 'string' || !(posix.isAbsolute(node) || win32.isAbsolute(node)) || /[\x00-\x1f\x7f]/.test(node)) throw new TypeError('shimText: node must be an absolute path');
+    runner = `'${node.replaceAll("'", "'\\''")}'`;
+  }
   return [
     '#!/bin/sh',
     '[ -n "$PACT_GH_PROVIDER" ] || { echo "gh: PACT_GH_PROVIDER is not set, so the pact\'s gh shim cannot run" >&2; exit 1; }',
-    'exec /usr/bin/env -u NODE_OPTIONS node "$HOME/.pact/tools/gh-app.mjs" gh --provider "$PACT_GH_PROVIDER" --shim -- "$@"',
+    `exec /usr/bin/env -u NODE_OPTIONS ${runner} "$HOME/.pact/tools/gh-app.mjs" gh --provider "$PACT_GH_PROVIDER" --shim -- "$@"`,
     '',
   ].join('\n');
 }
@@ -1680,6 +1750,104 @@ function urlApplies(url, owner, name) {
   if (host !== 'github.com' && !(wild && wild.test('github.com'))) return false;
   const path = (m[2] ?? '').replace(/\/$/, '').toLowerCase();
   return path === '' || `/${owner}/${name}`.toLowerCase() === path || `/${owner}/${name}.git`.toLowerCase() === path || `/${owner}`.toLowerCase() === path;
+}
+
+/**
+ * The PATH the install writes now (S10.16): the shim folder, then PATH minus the
+ * shim folder, empty and relative entries, and entries inside the working folder
+ * unless it is home or a drive's root. As the install's ghPathTail, by text.
+ */
+function ghPathNow(io, shimDir) {
+  const win = io.platform === 'win32';
+  const fold = s => (win || io.platform === 'darwin' ? s.toLowerCase() : s).replaceAll('\\', '/').replace(/\/+$/, '');
+  const absolute = d => (win ? /^(?:[A-Za-z]:[\\/]|[\\/]{2}[^\\/])/.test(d) : d.startsWith('/'));
+  const here = fold(String(io.cwd ?? ''));
+  const own = here === fold(io.home) || here === '' || (win && /^[a-z]:$/.test(here));
+  const inside = d => !own && (fold(d) === here || fold(d).startsWith(`${here}/`));
+  const sepChar = win ? ';' : ':';
+  const tail = (envGet(io.env, 'PATH') ?? '').split(sepChar).filter(d => absolute(d) && fold(d) !== fold(shimDir) && !inside(d)).join(sepChar);
+  return tail ? `${shimDir}${sepChar}${tail}` : shimDir;
+}
+
+/**
+ * status's five gh environment lines (PACT-186 S2.5). Each names a key, a
+ * folder or a count; none prints a token, a file's content or name, or
+ * GH_CONFIG_DIR's or PATH's value.
+ */
+function ghEnvLines(io, provider) {
+  const pact = join(io.home, '.pact');
+  const read = p => {
+    try {
+      return io.fs.readFileSync(p, 'utf8');
+    } catch {
+      return null;
+    }
+  };
+  const win = io.platform === 'win32';
+  const same = (a, b) => {
+    const norm = p => resolve(p).replaceAll('\\', '/').replace(/\/+$/, '');
+    return win ? norm(a).toLowerCase() === norm(b).toLowerCase() : norm(a) === norm(b);
+  };
+  let installed = false;
+  try {
+    installed = provider === 'claude' && JSON.parse(read(join(pact, 'guard', 'rules.json')) ?? 'null')?.identity?.ghEnv === true;
+  } catch {
+    installed = false;
+  }
+  const measured = (GH_ENV_MEASURED[provider] ?? []).includes(io.platform);
+  const out = [`gh environment: ${installed ? 'installed' : measured ? 'not installed' : `not installed (${provider} on ${io.platform} is not measured)`}`];
+  const tokens = GH_TOKEN_KEYS.filter(k => (envGet(io.env, k) ?? '') !== '');
+  out.push(`gh token in environment: ${tokens.length ? tokens.join(', ') : 'none'}`);
+  const cfgDir = join(pact, 'gh-config');
+  let names = null;
+  try {
+    names = io.fs.readdirSync(cfgDir);
+  } catch {
+    names = null;
+  }
+  const dirEnv = envGet(io.env, 'GH_CONFIG_DIR');
+  const named = dirEnv === undefined || dirEnv === '' ? 'unset' : same(dirEnv, cfgDir) ? "the pact's folder" : 'elsewhere';
+  let folder = 'absent';
+  if (names !== null) {
+    const hostsOk = read(join(cfgDir, 'hosts.yml')) === GH_PLACEHOLDER_HOSTS;
+    const others = names.filter(n => n !== 'hosts.yml').length;
+    folder = hostsOk && others === 0 ? 'placeholder' : `not the placeholder (hosts.yml ${hostsOk ? 'matches' : 'differs'}; ${others} other file${others === 1 ? '' : 's'})`;
+  }
+  out.push(`gh config folder: ${folder}; GH_CONFIG_DIR ${named === 'unset' ? 'is unset' : named === 'elsewhere' ? 'names another folder' : "names the pact's folder"}`);
+  const sepChar = win ? ';' : ':';
+  const dirs = (envGet(io.env, 'PATH') ?? '').split(sepChar).filter(d => d !== '');
+  const marked = d => {
+    try {
+      io.fs.lstatSync(join(d, SHIM_MARKER));
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  const holdsGh = d => ['gh', 'gh.exe', 'gh.ps1'].some(n => {
+    try {
+      return io.fs.statSync(join(d, n)).isFile();
+    } catch {
+      return false;
+    }
+  });
+  const at = dirs.findIndex(marked);
+  const ahead = at < 0 ? [] : dirs.slice(0, at).filter(holdsGh);
+  out.push(`gh shim first: ${at < 0 ? 'no (not on PATH)' : ahead.length ? `no: ${ahead.join(', ')}` : 'yes'}`);
+  let since = 'not recorded';
+  if (envGet(io.env, 'CLAUDECODE') !== undefined) since = 'not checked in a session';
+  else {
+    let recordedPath;
+    try {
+      const entries = JSON.parse(read(join(pact, 'install.json')) ?? 'null')?.entries;
+      recordedPath = Array.isArray(entries) ? entries.find(e => e?.key === 'env.PATH' && typeof e.value === 'string')?.value : undefined;
+    } catch {
+      recordedPath = undefined;
+    }
+    if (recordedPath !== undefined) since = recordedPath === ghPathNow(io, join(pact, 'gh-shim')) ? 'same' : 'changed';
+  }
+  out.push(`PATH since install: ${since}`);
+  return out;
 }
 
 async function status(io, provider, repoDir) {
@@ -1801,6 +1969,7 @@ async function status(io, provider, repoDir) {
   say(io, `remote url carries credentials: ${creds}`);
   const header = git(['config', '--get-urlmatch', 'http.extraHeader', target]);
   say(io, `http extraHeader applies: ${header.ok && header.stdout.trim() !== '' ? 'yes' : 'no'}`);
+  for (const l of ghEnvLines(io, provider)) say(io, l);
   if (!pinned) return 1;
   return check === 'pass' ? 0 : 1;
 }

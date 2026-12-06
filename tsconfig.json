@@ -14,5 +14,5 @@
     "types": ["node"]
   },
   "include": ["**/*.mjs", "**/*.ts", "**/*.mts", ".claude/hooks/*", ".github/scripts/*"],
-  "exclude": ["**/node_modules", "gate/tests", "**/private", "site"]
+  "exclude": ["**/node_modules", "gate/tests", "**/private", "site", "builder/scriptorium.mjs"]
 }

@@ -62,12 +62,17 @@ export const ghArgs = path => ['api', '--hostname', 'github.com', '--method', 'G
 // What gh reads from the environment that could swap the account a read runs as.
 const TOKEN_VARS = new Set(['GH_TOKEN', 'GITHUB_TOKEN', 'GH_HOST', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN']);
 
-/** The environment gh runs with: the caller's, without GH_DEBUG or DEBUG in any case, and with `strip` set, without the token and host variables too. */
+/**
+ * The environment gh runs with: the caller's, without GH_DEBUG, DEBUG,
+ * GH_CONFIG_DIR or any PACT_GH_* key in any case, and with `strip` set, without
+ * the token and host variables too. The reads are the owner's own on purpose: a
+ * session's GH_CONFIG_DIR names the pact's placeholder login, never the owner's.
+ */
 export function ghEnv(env, strip = false) {
   const out = {};
   for (const [k, v] of Object.entries(env ?? {})) {
     const upper = k.toUpperCase();
-    if (upper !== 'GH_DEBUG' && upper !== 'DEBUG' && !(strip && TOKEN_VARS.has(upper))) out[k] = v;
+    if (upper !== 'GH_DEBUG' && upper !== 'DEBUG' && upper !== 'GH_CONFIG_DIR' && !upper.startsWith('PACT_GH_') && !(strip && TOKEN_VARS.has(upper))) out[k] = v;
   }
   return out;
 }

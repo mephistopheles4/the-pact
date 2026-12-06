@@ -156,10 +156,11 @@ how every session in every repo behaves. So:
   marked part of the rules file, which stays empty while it is off. The cloud
   copy installs none.
 - **The builder page.** [`builder/scriptorium.html`](../../builder/scriptorium.html)
-  builds a configuration without writing JSON. After a change to the pact
-  text, the renderer's lists, the example blocks or a preset in
-  `builder/presets/`, run `node builder/build.mjs` to refresh it; a gate test
-  fails until you do. After a change to the pact text, the builder or
+  builds a configuration without writing JSON. Its own script is
+  [`builder/scriptorium.mjs`](../../builder/scriptorium.mjs): edit it there,
+  never in the page. After a change to it, the pact text, the renderer's
+  lists, the example blocks or a preset in `builder/presets/`, run
+  `node builder/build.mjs` to refresh the page; a gate test fails until you do. After a change to the pact text, the builder or
   `builder/presets/level-3-full.json`, also run
   `node builder/default-config.mjs` to refresh `builder/default-config/`, the
   pact's default configuration; `--check` exits 1, and a gate test fails,
