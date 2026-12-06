@@ -571,7 +571,9 @@ function makeGitRepo(t, { remoteUrl = 'https://github.com/OwnerLogin/my-repo.git
  * PACT-187 T4b S5.3: every identity deny a case asserts with the parser on (an id starting identity-gh or
  * identity-git, or an identity-env-* row's) goes through this helper, which asserts it and records the case for C5,
  * the file's last test, to replay from the rows alone. `ask` runs the case on its own fixture; `opts` are the
- * options C5 passes to rowsOnlyHome (the table's posterOn).
+ * options C5 passes to rowsOnlyHome (the table's posterOn). The replay keeps only the command, the shell and posterOn,
+ * and drops the fixture's env, platform and cwd, so an entry's T4B_LOOSENED label can name a different cause than the
+ * one that made the parser refuse; the replay still fails closed, since a case the rows allow must be named.
  * @param {string} command @param {string | undefined} shell @param {string | null} id null: any identity id
  * @param {() => any} ask @param {{ posterOn?: boolean }} [opts]
  */
@@ -2728,11 +2730,14 @@ test('PACT-187 T4b C3: H6 refuses git push and lets git status through with an a
   const at = rowsOnlyHome(t);
   const both = ['bash', 'powershell'];
   const check = (label, opts = {}) => {
-    refusedRowsOnly(at, 'git push', both, { id: 'identity-git-env', ...opts });
-    allowedRowsOnly(at, 'git status', both, opts);
-    allowedRowsOnly(at, 'git -C sub --no-pager log -1', both, opts);
-    refusedRowsOnly(at, 'git fetch', both, { id: 'identity-git-env', ...opts });
-    assert.ok(label);
+    for (const shell of both) {
+      for (const command of ['git push', 'git fetch']) {
+        const r = rowsOnly(at, command, shell, opts);
+        assert.equal(r?.decision, 'deny', `${label}, ${shell}: ${command}`);
+        assert.equal(r.id, 'identity-git-env', `${label}, ${shell}: ${command}`);
+      }
+      for (const command of ['git status', 'git -C sub --no-pager log -1']) assert.equal(rowsOnly(at, command, shell, opts), null, `${label}, ${shell}: ${command}`);
+    }
   };
   check('environment', { env: { ...at.env, GIT_ASKPASS: 'x' } });
   check('ssh environment', { env: { ...at.env, SSH_ASKPASS: 'x' } });
@@ -2755,6 +2760,20 @@ test('PACT-187 T4b C3: H6 refuses git push and lets git status through with an a
   check('an include it can\'t read');
 });
 
+// #PACT-187 T4b C3: H6, an include that isn't a regular file. Its open would block, so the read runs in a child with a timeout.
+test('PACT-187 T4b C3: H6 counts an include that is a FIFO as unreadable, and refuses git push without blocking', { skip: WIN && 'Windows has no FIFO a test can make' }, t => {
+  const at = rowsOnlyHome(t);
+  const fifo = join(at.home, 'fifo.gitconfig');
+  assert.equal(spawnSync('mkfifo', [fifo]).status, 0, 'mkfifo');
+  writeFileSync(join(at.home, '.pact', 'gh-app-claude.gitconfig'), `[credential]\n\thelper = ""\n[include]\n\tpath = ${fifo}\n`);
+  const guardUrl = pathToFileURL(join(REPO, 'pact', 'guard', 'guard.mjs')).href;
+  const script = `import { answerCall } from ${JSON.stringify(guardUrl)}; let s = ''; process.stdin.on('data', d => { s += d; }).on('end', () => { console.log(answerCall(JSON.parse(s))?.id ?? 'allowed'); });`;
+  const call = { command: 'git push', provider: 'claude', cwd: at.cwd, env: at.env, tableFile: at.tableFile, platform: process.platform, shell: 'bash', parser: false };
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', script], { input: JSON.stringify(call), encoding: 'utf8', timeout: 10_000 });
+  assert.equal(r.signal, null, 'the guard blocked on the FIFO until the timeout');
+  assert.equal(r.stdout.trim(), 'identity-git-env', r.stderr);
+});
+
 // #PACT-187 T4b C4
 test('PACT-187 T4b C4: each relief lets its exact shape through, and each anchor\'s near-miss stays refused', t => {
   const at = rowsOnlyHome(t);
@@ -2762,6 +2781,7 @@ test('PACT-187 T4b C4: each relief lets its exact shape through, and each anchor
   for (const command of ['Get-ChildItem env:', 'gci env:\\ | Sort-Object Name', 'ls env: | Where-Object Name -like PACT* | Select-Object Name, Value', 'dir env: | Format-Table Name | Out-String']) allowedRowsOnly(at, command, ['powershell']);
   refusedRowsOnly(at, 'Get-ChildItem env:', ['bash']);
   for (const command of ['Get-ChildItem env: | ForEach-Object { $_.Name }', 'function ls { Remove-Item env:GIT_ASKPASS }; Get-ChildItem env:', 'Get-ChildItem env:; git push']) refusedRowsOnly(at, command, ['powershell']);
+  refusedRowsOnly(at, 'Get-ChildItem env: | Where-Object Name\nRemove-Item Env:GIT_CONFIG_GLOBAL', ['powershell']);
   // S4.3: the pact's own env -u NODE_OPTIONS form before gh-app.mjs or poster.mjs.
   for (const command of ['env -u NODE_OPTIONS node ~/.pact/tools/gh-app.mjs gh --provider claude -- pr view 1', 'env -u NODE_OPTIONS node "$HOME/.pact/tools/poster.mjs" pull-request --post p.json', 'env -u NODE_OPTIONS /usr/bin/node /home/u/.pact/tools/gh-app.mjs gh --provider claude -- pr view 1']) allowedRowsOnly(at, command, ['bash']);
   for (const command of ['env -u NODE_OPTIONS node ~/.pact/tools/gh-app.mjs gh --provider claude -- pr view 1; env -u X gh pr view 1', 'env -u GH_TOKEN node ~/.pact/tools/gh-app.mjs gh --provider claude -- pr view 1', 'env -u NODE_OPTIONS node ./.pact/tools/gh-app.mjs gh --provider claude -- pr view 1']) refusedRowsOnly(at, command, ['bash'], { id: 'identity-gh-env' });
@@ -2786,7 +2806,7 @@ test('PACT-187 T4b C6: with posterOn, in the cell, R-POST sends gh writes to the
     for (const command of ['gh pr view 1', 'gh api repos/o/r', 'node ~/.pact/tools/poster.mjs pull-request --post p.json']) assert.equal(inCell(at, command, { shell }), null, `${shell}: ${command}`);
   }
   const off = cellHome(t, { posterOn: false });
-  for (const command of writes.slice(0, 4)) assert.equal(inCell(off, command), null, `posterOn off: ${command}`);
+  for (const command of writes) assert.equal(inCell(off, command), null, `posterOn off: ${command}`);
   for (const command of writes) assert.notEqual(inCell(at, command, { platform: 'linux' })?.id, 'identity-gh-post', `linux: ${command}`);
 });
 
@@ -2811,7 +2831,10 @@ test('PACT-187 T4b C8: in the cell, a C11 pad with H6 reading a pinned gitconfig
 
 // ------------------------------------------------------------ PACT-187 T4b S5.3: the known shapes, replayed from the rows alone
 
-/** S5.1's labels a T4B_LOOSENED entry may carry. */
+/**
+ * S5.1's labels a T4B_LOOSENED entry may carry, and one more: identity-env-path is S4.1's label, the PATH check the
+ * cell retires, not an S5.1 row.
+ */
 const S51_LABELS = new Set([
   'gh write', 'gh read', 'git -c user.*', 'git -c other', 'git write', 'environment built at run time', 'git read',
   'GIT_CONFIG_GLOBAL spelling', 'GH token or config env', 'git config write', 'GIT_CONFIG or GH_REPO', 'HOME or USERPROFILE override',

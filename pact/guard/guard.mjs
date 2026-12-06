@@ -2192,10 +2192,14 @@ function gitDirSet(modes, setHits) {
 }
 
 const GITCONFIG_READ_MAX = 1024 * 1024;
-/** A gitconfig file's text for H6: null when it doesn't exist, false when it exists and can't be read. */
+/**
+ * A gitconfig file's text for H6: null when it doesn't exist, false when it exists and can't be read. A link is
+ * followed (an owner's ~/.gitconfig is often a dotfiles link), but a target that isn't a regular file, such as a FIFO
+ * whose open would block the hook past its timeout, counts as unreadable.
+ */
 function readGitconfigText(file) {
   try {
-    statSync(file);
+    if (!statSync(file).isFile()) return false;
   } catch (e) {
     if (e?.code === 'ENOENT' || e?.code === 'ENOTDIR') return null;
     return false;
@@ -2362,9 +2366,11 @@ function identityCheckAnswer(kind, cx) {
 
 // ------------------------------------------------------------ the reliefs (PACT-187 T4b S4.2 to S4.4)
 
-// S4.2: the whole call one Get-ChildItem env: pipeline, with only listed stages of literal words.
+// S4.2: the whole call one Get-ChildItem env: pipeline, with only listed stages of literal words. The pipeline is one
+// line: its spaces are spaces and tabs, and a call holding \r or \n is never a listing (envListing), since a line
+// break starts a new statement that the relief would otherwise blind the rows to.
 const ENV_WORD = String.raw`[^\s{@$(\[${'`'};&|'"]+`;
-const ENV_LISTING_RE = new RegExp(String.raw`^\s*(?:Get-ChildItem|gci|ls|dir)\s+(?:env:\\|env:|Env:)(?:\s*\|\s*(?:(?:Where-Object|Select-Object|Sort-Object|Format-Table|Format-List)(?:\s+${ENV_WORD})+|Out-String))*\s*$`);
+const ENV_LISTING_RE = new RegExp(String.raw`^[ \t]*(?:Get-ChildItem|gci|ls|dir)[ \t]+(?:env:\\|env:|Env:)(?:[ \t]*\|[ \t]*(?:(?:Where-Object|Select-Object|Sort-Object|Format-Table|Format-List)(?:[ \t]+${ENV_WORD})+|Out-String))*[ \t]*$`);
 const TOKEN_KEY_TEXT = '(GH_TOKEN|GITHUB_TOKEN|GH_ENTERPRISE_TOKEN|GITHUB_ENTERPRISE_TOKEN)';
 // S4.4: the pact's own token diagnostics, each printing only set, True or False.
 const TOKEN_DIAG_BASH_RE = new RegExp(`^echo "${TOKEN_KEY_TEXT}=\\$\\{\\1:\\+set\\}"$`);
@@ -5105,7 +5111,7 @@ export function answerCall({ command, provider, cwd, canOverwrite = false, parse
   /** @type {{ provider: string, expectedGitconfig: string | null, isWin: boolean, rawGitconfigOk?: boolean }} */
   const envCtx = { provider, expectedGitconfig: expectedGitconfigGuess, isWin: isWinPlatform };
   // PACT-187 T4b S4.2: a whole call that only lists the Env: drive gets no env row's answer.
-  const envListing = shell === 'powershell' && ENV_LISTING_RE.test(command);
+  const envListing = shell === 'powershell' && !/[\r\n]/.test(command) && ENV_LISTING_RE.test(command);
   let setHits = [];
   if (envRows.length > 0 || checkRows.length > 0) {
     // Each segment's overrides, read once for the whole call, so that a GIT_CONFIG_GLOBAL spelling is judged against

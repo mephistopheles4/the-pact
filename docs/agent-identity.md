@@ -253,7 +253,9 @@ in the platform's secret store. `status` names it on its `store:` line.
     - With `GIT_DIR` or `GIT_COMMON_DIR` set, in the call or the hook's
       environment, or an askpass in the hook's environment, the pinned
       gitconfig or a file its `[include]` names, only listed `git` reads
-      run (`status`, `log`, `diff`, `show` and the like).
+      run (`status`, `log`, `diff`, `show` and the like). In a partial or
+      blobless clone, some listed reads (`log -p`, `show`, `diff`, `blame`,
+      `grep`) can fetch missing objects from the remote.
     - A `git -c` key and a `git config` key must be written out, with no
       `$`, backtick or quote.
     - With `posterOn`, a plain `gh` write is sent to the poster
