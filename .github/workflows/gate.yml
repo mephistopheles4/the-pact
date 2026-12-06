@@ -34,6 +34,11 @@
 # runs as root and could fake the keyring test's and the type check's results.
 # The file is held to an exact allow-list (#351), as codeql.yml is.
 #
+# A fourth job, gate-node26 (PACT-102), runs the dry run and the full tier on
+# Ubuntu with Node 26, the next line after the Node 24 floor the other three
+# jobs keep. It is not a required check, and Test evidence and installs rely
+# on the other three alone.
+#
 # Locked down for a public repo: a read-only token, no secrets, no
 # pull_request_target, each action pinned to a full commit SHA, and the
 # checkout's token not left in the clone for later steps. Nothing is uploaded.
@@ -121,3 +126,20 @@ jobs:
       - name: Gate suite, full tier
         shell: bash
         run: env -u NODE_OPTIONS node gate/tests/run.mjs full --skips gate/tests/windows-skips.txt
+  gate-node26:
+    name: gate-node26
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '26'
+      - name: Install dry run against an empty home folder
+        run: |
+          mkdir -p "$RUNNER_TEMP/pact-home/.claude"
+          env -u NODE_OPTIONS node gate/install.mjs --home "$RUNNER_TEMP/pact-home"
+      - name: Gate suite, full tier
+        run: env -u NODE_OPTIONS node gate/tests/run.mjs full

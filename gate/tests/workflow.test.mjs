@@ -2,7 +2,7 @@
 // repo with a read-only token, holds no secret, never runs on
 // pull_request_target, pins every action to a full commit SHA, leaves no
 // token in the checkout, uploads nothing, and runs the dry run and the full
-// tier, install tests included (#303), on the Node floor. Every other workflow file keeps the same lockdown,
+// tier, install tests included (#303), on the Node floor, and once on Node 26 (PACT-102). Every other workflow file keeps the same lockdown,
 // and none may define a job named gate, the required check's name (#166). It
 // reads the files' text; it can't see what GitHub does with them, which the
 // S15 CI probe records.
@@ -71,12 +71,14 @@ const KEYRING = [
   'sudo apt-get update && sudo apt-get install -y --no-install-recommends libsecret-tools gnome-keyring dbus',
   { run: 'env -u NODE_OPTIONS node --test gate/tests/gh-app-store-linux.test.mjs', env: { PACT_KEYRING_TESTS: 'required' } },
 ];
-// Each job's id, runner, full-tier line, dry-run step and the steps after the full tier: a run line, or { run, env }.
+// Each job's id, runner, Node version, full-tier line, dry-run step and the steps after the full tier: a run line, or { run, env }.
 const GATE_JOBS = [
-  ['gate', 'ubuntu-24.04', FULL, DRY_STEP, [...KEYRING, ...TYPECHECK]],
+  ['gate', 'ubuntu-24.04', '24', FULL, DRY_STEP, [...KEYRING, ...TYPECHECK]],
   // Spec 0003 M7 (amended): the macOS arm64 job plants the real Claude folder as Windows does, a tightening of the dry run, with its skips checked against its own committed list.
-  ['gate-macos', 'macos-15', `${FULL} --skips gate/tests/macos-skips.txt`, REAL_DRY_STEP, [SMOKE]],
-  ['gate-windows', 'windows-2025', `${FULL} --skips gate/tests/windows-skips.txt`, REAL_DRY_STEP, []],
+  ['gate-macos', 'macos-15', '24', `${FULL} --skips gate/tests/macos-skips.txt`, REAL_DRY_STEP, [SMOKE]],
+  ['gate-windows', 'windows-2025', '24', `${FULL} --skips gate/tests/windows-skips.txt`, REAL_DRY_STEP, []],
+  // PACT-102: one job on Node 26, on Linux, beside the three on the Node 24 floor.
+  ['gate-node26', 'ubuntu-24.04', '26', FULL, DRY_STEP, []],
 ];
 // Pull requests share a group per ref, so a newer push cancels the older run; each push to main has a group of its own commit.
 const CANCELS = 'does not hold the concurrency group that cancels an older run only on a pull request';
@@ -106,8 +108,8 @@ function lockdownProblems(src) {
   if (!same(w.on, { pull_request: null, push: { branches: ['main'] } })) out.push('does not run on every pull request and every push to main');
   if (!same(w.concurrency, CONCURRENCY)) out.push(CANCELS);
   const jobs = isMap(w.jobs) ? w.jobs : {};
-  if (!same(Object.keys(jobs).sort(), GATE_JOBS.map(([id]) => id).sort())) out.push('holds other jobs than gate, gate-macos and gate-windows');
-  for (const [id, runner, fullLine, dryStep, last] of GATE_JOBS) {
+  if (!same(Object.keys(jobs).sort(), GATE_JOBS.map(([id]) => id).sort())) out.push('holds other jobs than gate, gate-macos, gate-windows and gate-node26');
+  for (const [id, runner, node, fullLine, dryStep, last] of GATE_JOBS) {
     if (!isMap(jobs[id])) continue;
     const job = jobs[id];
     const win = id === 'gate-windows';
@@ -127,7 +129,7 @@ function lockdownProblems(src) {
     if (Object.hasOwn(job, 'strategy')) out.push(`${id} runs on a matrix`);
     const steps = Array.isArray(job.steps) ? job.steps.filter(isMap) : [];
     if (!steps.some(s => /^actions\/checkout@/.test(s.uses ?? ''))) out.push(`${id} does not check the repo out`);
-    if (!steps.some(s => /^actions\/setup-node@/.test(s.uses ?? '') && s.with?.['node-version'] === '24')) out.push(`${id} runs another Node than the floor`);
+    if (!steps.some(s => /^actions\/setup-node@/.test(s.uses ?? '') && s.with?.['node-version'] === node)) out.push(`${id} runs another Node than ${node}`);
     const dryRun = steps.filter(s => typeof s.run === 'string' && s.run.split('\n').some(l => l.trim() === DRY_RUN));
     const full = steps.filter(s => s.run === fullLine);
     if (!dryRun.length) out.push(`${id} does not run the install dry run`);
@@ -140,9 +142,9 @@ function lockdownProblems(src) {
     // Git Bash runs the env -u lines above unchanged; pwsh, the runner's default, would not.
     if (win && [...dryRun, ...full].some(s => s.shell !== 'bash')) out.push(`${id} does not run its steps in bash`);
   }
-  // F4: the Windows job uses the very commits of checkout and setup-node that gate uses.
+  // F4: every other job uses the very commits of checkout and setup-node that gate uses.
   const pinned = id => (Array.isArray(jobs[id]?.steps) ? jobs[id].steps : []).map(s => (isMap(s) ? s.uses : undefined));
-  for (const id of ['gate-macos', 'gate-windows']) {
+  for (const [id] of GATE_JOBS.slice(1)) {
     [0, 1].forEach(i => {
       if (pinned(id)[i] !== pinned('gate')[i]) out.push(`${id}'s step ${i + 1} is not pinned to gate's commit`);
     });
@@ -582,7 +584,7 @@ function premiseProblems(files) {
 
 // #356: a control character but a tab or a line feed (C0, DEL and C1, the QA pair's read), a lone carriage return and next line among them, or a Unicode line break.
 const BREAKS = /[\x00-\x08\x0b-\x1f\x7f-\x9f\u2028\u2029]/;
-/** Where the workflow folder breaks the lockdown: the gate workflow's own, the allow-lists of the CodeQL workflow and the Claude workflow, every other file's common lockdown, no review workflow, and no other job named gate or gate-windows. */
+/** Where the workflow folder breaks the lockdown: the gate workflow's own, the allow-lists of the CodeQL workflow and the Claude workflow, every other file's common lockdown, no review workflow, and no other job named after a gate job. */
 function folderProblems(files) {
   const out = [];
   if (!files.has('gate.yml')) out.push('has no gate.yml');
@@ -637,6 +639,22 @@ for (const [label, plant, says] of [
   ['fetches the packages before the suite', s => s.replace(SUITE_STEP + KEYRING_STEPS + FETCH_STEP, FETCH_STEP + SUITE_STEP + KEYRING_STEPS), "gate's step 5 does not run " + KEYRING[0]],
   ['fetches the Secret Service programs before the suite', s => s.replace(SUITE_STEP + KEYRING_STEPS, KEYRING_STEPS + SUITE_STEP), "gate's step 5 does not run " + KEYRING[0]],
   ['runs the keyring file without requiring it to run', s => s.replace(REQUIRED, ''), `gate's step 6 does not run ${KEYRING[1].run} with ${JSON.stringify(KEYRING[1].env)}`],
+]) {
+  test('bad case: the gate allow-list catches a workflow that ' + label, () => {
+    const src = readFileSync(WORKFLOW, 'utf8').replace(/\r\n/g, '\n');
+    const planted = plant(src);
+    assert.notEqual(planted, src, 'the plant changed the file');
+    assert.ok(lockdownProblems(planted).includes(says), lockdownProblems(planted).join('\n'));
+  });
+}
+
+// PACT-102: the Node 26 job can't fall back to the floor or go, and the floor jobs can't move to 26.
+const NODE26_SETUP = "          node-version: '26'\n";
+const NODE26_JOB = /\n {2}gate-node26:\n[\s\S]*$/;
+for (const [label, plant, says] of [
+  ['runs the Node 26 job on Node 24', s => s.replace(NODE26_SETUP, "          node-version: '24'\n"), 'gate-node26 runs another Node than 26'],
+  ['moves gate to Node 26', s => s.replace("          node-version: '24'\n", NODE26_SETUP), 'gate runs another Node than 24'],
+  ['drops the Node 26 job', s => s.replace(NODE26_JOB, '\n'), 'holds other jobs than gate, gate-macos, gate-windows and gate-node26'],
 ]) {
   test('bad case: the gate allow-list catches a workflow that ' + label, () => {
     const src = readFileSync(WORKFLOW, 'utf8').replace(/\r\n/g, '\n');
