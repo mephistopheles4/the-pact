@@ -1,6 +1,6 @@
 # Spec: retire the cloud setup for now
 
-Status: draft 3 (Standard tier, `PACT-191`), after Design round 1; renumbered from 0028. Counts once on `main`. Build
+Status: draft 4 (Standard tier, `PACT-191`), after Design round 1; renumbered from 0028; ADR renumbered from 0190. Counts once on `main`. Build
 starts only after PR 784 merges, since that PR regenerates the cloud files.
 
 - **Business driver:** the owner's ask, "can we retire cloud setup for now?
@@ -141,7 +141,7 @@ session behaviour stays (S4.1).
    - `docs/install.md`: delete "The cloud." bullet of the auto-compact section
      and "and every cloud session" from its opening; reword the skills-key
      paragraph to say nothing fetches the sources while the cloud setup is
-     retired (ADR 0190); remove any other step that runs `gen.mjs` or re-pastes
+     retired (ADR 0191); remove any other step that runs `gen.mjs` or re-pastes
      the wrapper.
    - `docs/cleaner.md` ("The cloud copy doesn't install it") and
      `docs/agent-identity.md` ("Left alone. Your terminal and the cloud copy"):
@@ -153,7 +153,7 @@ session behaviour stays (S4.1).
      over every agent-facing doc AGENTS.md lists, `README.md`,
      `docs/install.md`, `docs/cleaner.md`, `docs/agent-identity.md` and
      `CONTEXT.md` returns only the lines S4 keeps and the retirement's own
-     text (the ones that say the setup is retired, or name ADR 0190).
+     text (the ones that say the setup is retired, or name ADR 0191).
 2. **`docs/rule-reasons.md`:** no rule in the rules file changes, and it names
    no cloud copy, so nothing is owed.
 3. **The threat model** (`docs/threat-model.md` and `docs/threat-entries.json`
@@ -168,15 +168,15 @@ session behaviour stays (S4.1).
 
 ## S6 Decision records and specs
 
-1. **A new ADR, 0190 "The cloud setup is retired for now",** (or the next free
+1. **A new ADR, 0191 "The cloud setup is retired for now",** (or the next free
    number at build time) with an index line in `docs/adr/README.md`. It holds:
    the owner's reason; what went (S2); what stays and why (S4); the last
    commit that held `cloud-sessions/` (S7); how to bring it back (S7).
 2. **The ADRs mainly about the cloud setup,** 0038 (the generated copy), 0088
    (the pinned Node) and 0091 (pinned third-party code), are replaced in full
-   by 0190, and 0094 in part (its rule that the cloud setup fetches skill
+   by 0191, and 0094 in part (its rule that the cloud setup fetches skill
    sources). Each is handled by the rule for a changed decision as it stands on
-   `main` at build time: today, a "Superseded by 0190" mark on the old ADR and
+   `main` at build time: today, a "Superseded by 0191" mark on the old ADR and
    its index line; if PR 732 has merged by then, its rule instead (move what
    still holds, delete the old ADR). ADRs that only mention the cloud setup in
    passing stay as they are.
@@ -189,7 +189,7 @@ session behaviour stays (S4.1).
 
 ## S7 How "for now" is recorded, and how it comes back
 
-- "For now" lives in ADR 0190's title and body. The ADR names the commit to
+- "For now" lives in ADR 0191's title and body. The ADR names the commit to
   restore without a hash, so nothing is owed after the merge: "the squash
   commit on `main` whose title starts `PACT-191:`", found with
   `git log --oneline --grep "^PACT-191:" origin/main`; its parent is the last
@@ -197,7 +197,7 @@ session behaviour stays (S4.1).
 - **To bring it back:** revert that commit on a branch, rerun
   `env -u NODE_OPTIONS node cloud-sessions/gen.mjs` (PowerShell:
   `$env:NODE_OPTIONS = $null; node cloud-sessions/gen.mjs`) so the copy matches
-  the pact as it then stands, run the full suite, mark 0190 superseded by a new
+  the pact as it then stands, run the full suite, mark 0191 superseded by a new
   ADR, and have the owner paste the new wrapper into the cloud environment's
   setup field and check the first session's `pact cloud copy <marker>` line.
   The gate's code may have moved since; a revert that no longer applies is
@@ -264,7 +264,7 @@ rules S4 keeps.
   (S5.1's grep).
 - **C7:** the threat model's two files no longer name the cloud setup's pins,
   and keep every cloud-session line.
-- **C8:** ADR 0190 is indexed, names the commit to restore by its title
+- **C8:** ADR 0191 is indexed, names the commit to restore by its title
   search (S7) and the way back; 0038, 0088 and 0091 carry the replaced mark (or are handled by
   PR 732's rule), and 0094 its in-part mark.
 - **C9:** Scriptorium's page shows no text that the cloud setup uses a value
