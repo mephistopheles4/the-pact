@@ -3246,6 +3246,8 @@ test('PACT-175 C3: a submodule git folder the cleaner can\'t read through, or wh
   // B19: a submodule whose git folder is the main checkout's, outside this worktree's admin folder.
   f.git(f.root, '-c', 'protocol.file.allow=always', 'submodule', 'update', '-q', '--init');
   const b19 = sub('b19');
+  // Removed first: Git for Windows hides a .git file, and Windows refuses to overwrite a hidden file.
+  rmSync(join(b19, '.git'));
   writeFileSync(join(b19, '.git'), `gitdir: ${join(f.root, '.git', 'modules', 'sub').replace(/\\/g, '/')}\n`);
   const shown = f.run(['show']);
   const lines = {
