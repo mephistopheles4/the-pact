@@ -145,7 +145,7 @@ function initialState() {
   // #203 S10: commands starts null, "leave as is": a save keeps the folder's own commands list until the person sets one here. #280: so does tools,
   // but a page that looked at the machine starts tools at its config's list, so its boxes show ticked, with the clef row's model to match.
   const { tools, decisionModel } = startingTools(PACT.machine);
-  // #183 T4a: skills holds the skill sources, named for the cloud setup to fetch, as the builder file gives them; a save writes them into config.json.
+  // #183 T4a: skills holds the skill sources, which nothing fetches, as the builder file gives them; a save writes them into config.json.
   return { usage: /** @type {number | false} */ (PACT.setting.def), session: null, compact: PACT.compact.def, identity: PACT.identitySwitch.def, offer: PACT.offerSwitch.def, agents, agentsAt: JSON.parse(JSON.stringify(agents)), own, parts: copyParts(PACT.ownParts || PACT.parts.defaults), models: [...(PACT.ownModels || MODEL_NAMES)], commands: null, tools, decisionModel, harnesses: { take: {}, models: {}, add: {}, remove: [], agentModels: {} }, skills: JSON.parse(JSON.stringify(PACT.ownSkills || [])) };
 }
 
@@ -326,7 +326,7 @@ function buildFiles(state) {
   }
   if (edits.length) config.edits = edits;
   if (workflows.length) config.workflows = workflows;
-  // The skill sources, as they stand (#183 T4a): named for the cloud setup to fetch; a home install lists them.
+  // The skill sources, as they stand (#183 T4a), which nothing fetches; a home install lists them.
   if (state.skills.length) config.skills = JSON.parse(JSON.stringify(state.skills));
   const agentFiles = Object.keys(state.own).sort().map(name => ({ path: `agents/${name}.md`, text: ownFile(state, name), agent: true }));
   return [{ path: 'config.json', text: `${JSON.stringify(config, null, 2)}\n` }, ...blocks, ...agentFiles];
@@ -1054,7 +1054,7 @@ function presetPicks(preset) {
  */
 function startPicks(preset) {
   const shipped = PACT.presets.includes(preset);
-  // #183 T4a: skill sources name third-party code for the cloud setup (from T4b), so a shared file's skill sources start unticked too.
+  // #183 T4a: skill sources name third-party code, so a shared file's skill sources start unticked too.
   return presetPicks(preset).filter(k => shipped || (!k.startsWith('agent:') && k !== 'skills'));
 }
 
@@ -4003,7 +4003,7 @@ function boot() {
             const says = agentSays(n, chosen.agentFiles[n]);
             return row(`agent:${n}`, `Agent file: ${n}`, says.count, lines(says.lines), el('pre', { class: 'preset-file', text: chosen.agentFiles[n] }));
           }) : []),
-          // #183 T4a: where each skill comes from, at which commit, named for the cloud setup to fetch and install as root.
+          // #183 T4a: where each skill comes from, at which commit; nothing fetches it.
           ...(chosen.skills ? [row('skills', 'Skill sources', plural(chosen.skills.reduce((n, k) => n + k.paths.length, 0), 'skill'), lines(chosen.skills.map(k => `${k.repo} at ${k.commit.slice(0, 12)}: ${k.paths.join(', ')}`)), el('p', { class: 'vl-annot', text: 'Nothing fetches these; a home install only lists them. Read a source before you take it.' }))] : [])),
         ...(kept.length ? [el('p', { class: 'vl-annot', text: `Not in this preset, so yours stays: ${kept.join(', ')}.` })] : []),
         el('div', { class: 'chips' },

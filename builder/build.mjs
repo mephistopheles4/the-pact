@@ -38,8 +38,8 @@
 //     "models": [<model>]: the Models list every dropdown offers, optional (#262 S19),
 //     "agentFiles": { <agent name>: <the whole agent file> }: the agent files
 //       written or edited on the page, optional (#262 addendum 4),
-//     "skills": [ { "repo", "commit", "paths" } ]: the skill sources the cloud
-//       setup fetches, each repo at a full commit, optional (#183 T4a); a save
+//     "skills": [ { "repo", "commit", "paths" } ]: the skill sources, which
+//       nothing fetches, each repo at a full commit, optional (#183 T4a); a save
 //       writes them into config.json as they stand,
 //     "settings": { "checkpoint-stops": <true or false> }: the one retired setting a
 //       file may still hold (#564); it is dropped when the file loads, with a note,

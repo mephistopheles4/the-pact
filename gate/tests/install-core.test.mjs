@@ -430,7 +430,7 @@ test('the renderer lines: the pact\'s default parses with its skill paths, and t
   assert.equal(p.config.kind, 'default');
   assert.deepEqual(p.skills.map(k => [k.repo, k.path, k.name]), [['a/b', 'skills/x', 'x'], ['a/b', 'skills/y', 'y'], ['c/d', 'z', 'z']]);
   assert.deepEqual(core.skillsBlock(p), [
-    'skills: 3 paths from 2 repos, fetched only by the cloud setup',
+    'skills: 3 paths from 2 repos, which nothing fetches',
     '  a/b at cccccccccccc: 2 paths',
     '  c/d at dddddddddddd: 1 path',
     '  This install fetches and installs none of them; a session here uses one only if you installed it yourself, or if a repo you work in carries a skill of that name, which it then uses.',
