@@ -110,6 +110,33 @@ with an override tag, a third line, a checkpoint, says who may pass it.
   removal: run git status in it and in each submodule first, since `--force`
   deletes their changed and untracked files; then, from the repository root,
   unlock it when locked, and run its `worktree remove --force` line.
+  **A settled submodule is the exception** in the default mode (spec 0028):
+  when every populated submodule is settled, the worktree gets a yes tag, its
+  block says "submodules, clean, every commit on a remote; remove passes
+  --force once for them", lists the submodules' ignored files, and `remove`
+  runs `git worktree remove --force` once. Settled means, checked in this
+  order, the first failure named on a `not settled:` line under the kept line:
+  - no lock but a stopped session's;
+  - no files in a gitlink folder that isn't populated;
+  - each submodule's git folder sits in the admin folder's `modules`, and
+    `modules` holds nothing else;
+  - each git folder, walked before any git call reads it, holds no link,
+    `.git` entry, `commondir`, alternates or grafts file, and no `modules` or
+    `worktrees` folder; its config, read as a file, has no include, no value
+    naming a network path, and no `core.worktree` but the submodule's folder;
+  - no changed or untracked file in the worktree, by a status that no
+    `.gitmodules` setting can make skip a submodule;
+  - in each submodule: git reads that folder (no `core.worktree` elsewhere),
+    it has a remote-tracking ref, every commit in it (branches, tags,
+    stashes, HEAD's reflog) is on one, no edits are hidden from git, no
+    gitlink of its own that isn't populated holds files, and its own status
+    lists no changed or untracked file. A submodule's remote-tracking refs
+    come from the host its `.gitmodules` names, which may not be the
+    owner's.
+
+  Every read in a submodule runs with `-c protocol.allow=never`, so none can
+  fetch. Just before git runs, `remove` reads the folder once more and leaves
+  it, "left, it changed since the read", if anything differs.
 - **A `.git` file that doesn't name its own folder, in every run**: "its
   .git file names another git folder". The worktree's root `.git` file must
   name its own folder under `<main>/.git/worktrees/`, whose `gitdir` names it
@@ -153,7 +180,8 @@ override.
   which host it would touch.
 - **Submodule data:** a gitlink in the index, or a `modules` folder in its
   admin folder. Forcing past git's own check deletes a submodule's
-  repository, which no list names.
+  repository, which no list names. A settled one goes on a yes instead (see
+  What it keeps).
 - **Edits git is told not to check** (an assume-unchanged or skip-worktree
   entry): the cleaner can't list what they hold. The block says `no override:`
   and names the files, since a yes deletes those edits too. The worktree keeps
@@ -224,7 +252,8 @@ the tags or the lines.
 **What a forced removal does.** `git worktree unlock` for any lock, then `git
 worktree remove --force` when there are listed files, or a plain `git
 worktree remove` otherwise; `--force` is never given twice, so git's own lock
-check still holds at removal time. On a refusal, the lock is put back with its
+check still holds at removal time. For a settled worktree, `remove` lifts
+only a stopped session's lock and passes `--force` once. On a refusal, the lock is put back with its
 old reason and the report says `some listed files may already be gone` when
 files were listed. `branch -d` runs unless the branch stays.
 
@@ -394,8 +423,9 @@ lets it.
 
 ## What it never does
 
-It forces only on a fresh override pair, and passes `--force` at most once,
-in a `git worktree remove`; it never passes `-f`, `-D` or `--delete`, never
+It forces only on a fresh override pair, or on a yes for a worktree whose
+submodules are settled, and passes `--force` at most once, in a `git
+worktree remove`, so git still refuses a locked worktree; it never passes `-f`, `-D` or `--delete`, never
 pushes or prunes, never touches a stash, and never removes anything its
 name-back didn't name with the same facts. It runs `claude rm` only on one
 sure match, only once the folder is gone (removed by git in that run, or
@@ -405,7 +435,8 @@ asks no remote for anything, but
 in a partial clone a read without `--recoverable` could make git fetch a
 missing object. It never stops a live session. It unlocks a session lock, and lifts any other lock only for an
 override. Without an override, git's own refusals stand: a worktree with
-changed or untracked files, another lock or a submodule is left. Without
+changed or untracked files, another lock or a submodule that isn't settled is
+left. Without
 `--recoverable`, a worktree's ignored files, such as `.env`, go with its
 folder; the name-back says so.
 

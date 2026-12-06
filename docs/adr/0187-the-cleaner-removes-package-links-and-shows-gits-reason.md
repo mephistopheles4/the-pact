@@ -1,5 +1,7 @@
 # The cleaner removes package links and shows git's reason
 
+Amended by [ADR 0189](0189-the-cleaner-forces-git-past-a-settled-submodule.md) (2026-12-05): a submodule that is settled no longer keeps its worktree.
+
 PACT-170. It loosens the "holds a link" keep (#442, #454) for package links, and makes one exception to "git's own output is never printed". [Spec 0025](../spec/0025-cleaner-package-links.md) has the details and the bad cases.
 
 ## Decision
