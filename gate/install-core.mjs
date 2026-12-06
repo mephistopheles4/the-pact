@@ -56,7 +56,7 @@ const TOOL_WARNS = Object.freeze({
 // more words, or the parts a command's text holds in order.
 /**
  * @typedef {{ id: string, decision: string, switch: string, harness?: string, words?: readonly string[], contains?: readonly string[],
- *   env?: readonly string[], gitConfig?: readonly string[], unless?: string, anyCase?: boolean, wordEnd?: boolean }} GuardRule
+ *   env?: readonly string[], gitConfig?: readonly string[], unless?: string, anyCase?: boolean, wordEnd?: boolean, flagCluster?: boolean }} GuardRule
  */
 /** @returns {GuardRule} */
 const rule = (id, decision, on, key, list) => Object.freeze({ id, decision, switch: on, [key]: Object.freeze(list) });
@@ -95,7 +95,8 @@ export const GUARD_RULES = Object.freeze([
   // overrides, clears or unsets one; `*` meets only a shape that clears the whole environment; `unless` lets one value
   // through. A `gitConfig` row names config key prefixes, and meets `git -c` and a `git config` write on one. An
   // `anyCase` row is matched against the segment's text lower-cased, `gh.exe` read as gh; with `wordEnd`, its last part
-  // ends a word. Only the contains rows become Claude Code's deny rules; the hook alone judges the rest.
+  // ends a word; with `flagCluster`, its last part, a short flag, also meets a cluster of short flags holding its letter.
+  // Only the contains rows become Claude Code's deny rules; the hook alone judges the rest.
   identityRow('identity-env-clear', 'env', ['*']),
   identityRow('identity-env-gh-config', 'env', ['GH_CONFIG_DIR', 'PACT_GH_SHIM', 'PACT_GH_PROVIDER']),
   identityRow('identity-env-gh-token', 'env', ['GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN', 'GH_HOST'], { unless: 'empty' }),
@@ -106,8 +107,8 @@ export const GUARD_RULES = Object.freeze([
   identityRow('identity-git-config', 'gitConfig', ['credential.', 'url.', 'http.', 'include', 'remote.', 'branch.', 'alias.', 'core.askpass', 'core.sshcommand']),
   identityRow('identity-git-config-env', 'contains', ['git', '--config-env']),
   ...['token', 'login', 'logout', 'switch', 'refresh', 'setup-git', 'git-credential'].map(sub => identityRow(`identity-gh-auth-${sub}`, 'contains', ['gh auth', ` ${sub}`], { anyCase: true, wordEnd: true })),
-  // `-t` stands for --show-token too, which holds it.
-  identityRow('identity-gh-auth-status-token', 'contains', ['gh auth status', '-t'], { anyCase: true }),
+  // `-t` stands for --show-token too, which holds it; flagCluster meets a short-flag cluster holding t, such as -at.
+  identityRow('identity-gh-auth-status-token', 'contains', ['gh auth status', '-t'], { anyCase: true, flagCluster: true }),
 ]);
 /**
  * One identity row (PACT-186): a deny on the agent-identity switch, for Claude Code's hook alone.

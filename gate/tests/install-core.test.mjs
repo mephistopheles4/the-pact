@@ -1427,6 +1427,8 @@ test('PACT-186 C3: the install\'s placeholder, marker and POSIX shim equal gh-ap
   const ghApp = await import('../../pact/tools/gh-app.mjs');
   const node = 'C:\\Program Files\\nodejs\\node.exe';
   assert.equal(core.GH_PLACEHOLDER_HOSTS, ghApp.GH_PLACEHOLDER_HOSTS);
+  // The guard's copy, which its hook compares hosts.yml with.
+  assert.equal((await import('../../pact/guard/guard.mjs')).GH_PLACEHOLDER_HOSTS, core.GH_PLACEHOLDER_HOSTS);
   assert.equal(core.GH_SHIM_MARKER, ghApp.SHIM_MARKER);
   for (const n of [node.replaceAll('\\', '/'), "/opt/it's/node"]) assert.equal(core.ghShimText({ node: n }), ghApp.shimText({ node: n }));
   const texts = core.ghEnvTexts(node);

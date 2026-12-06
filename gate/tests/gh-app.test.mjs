@@ -1743,6 +1743,7 @@ test('PACT-186 C16: shimText with an absolute Node runs it single-quoted, withou
   assert.equal(shimText({ node: "/opt/it's/node" }), plain.replace('NODE_OPTIONS node ', "NODE_OPTIONS '/opt/it'\\''s/node' "));
   assert.equal(shimText({ node: 'C:\\Program Files\\nodejs\\node.exe' }), plain.replace('NODE_OPTIONS node ', "NODE_OPTIONS 'C:\\Program Files\\nodejs\\node.exe' "));
   for (const node of ['node', 'bin/node', '/a\nb/node']) assert.throws(() => shimText({ node }), TypeError, JSON.stringify(node));
+  // Windows has no sh by that name for spawnSync; there C10 runs the same shim under Git Bash, with the install's Node.
   if (process.platform === 'win32') return;
   // Under sh, the named Node runs with the arguments untouched.
   const home = tempDir(t, 'pact-ghapp-shimnode-');
@@ -1783,7 +1784,11 @@ const PWSH = WIN ? join(process.env.ProgramFiles ?? 'C:\\Program Files', 'PowerS
 test('PACT-186 C8: with GH_CONFIG_DIR at the placeholder folder and the token keys empty, the real gh answers pact-no-login and leaves only hosts.yml', winOnly, async t => {
   const ghApp = await import('../../pact/tools/gh-app.mjs');
   const which = spawnSync('where.exe', ['gh'], { encoding: 'utf8' });
-  if (which.status !== 0) return t.skip('gh is not installed here');
+  // On CI (gate-windows) C8 must run, so a runner image without gh fails it rather than skipping.
+  if (which.status !== 0) {
+    assert.ok(!process.env.CI, 'gh is not installed on this CI runner, where C8 must run');
+    return t.skip('gh is not installed here');
+  }
   const cfg = tempDir(t, 'pact-gh-config-');
   writeFileSync(join(cfg, 'hosts.yml'), ghApp.GH_PLACEHOLDER_HOSTS);
   const env = { ...process.env, GH_CONFIG_DIR: cfg, GH_TOKEN: '', GITHUB_TOKEN: '', GH_ENTERPRISE_TOKEN: '', GITHUB_ENTERPRISE_TOKEN: '' };
@@ -1793,6 +1798,8 @@ test('PACT-186 C8: with GH_CONFIG_DIR at the placeholder folder and the token ke
   assert.ok(String(token.stdout).trim() === 'pact-no-login', 'gh auth token does not answer the placeholder');
   assert.ok(/^password=pact-no-login$/m.test(String(cred.stdout)), 'gh auth git-credential does not answer the placeholder');
   assert.deepEqual(readdirSync(cfg), ['hosts.yml']);
+  // The hook compares hosts.yml with the placeholder before each gh call, so gh must leave its bytes as they are.
+  assert.ok(readFileSync(join(cfg, 'hosts.yml'), 'utf8') === ghApp.GH_PLACEHOLDER_HOSTS, 'gh rewrote hosts.yml');
 });
 
 /** A home with the installed gh.ps1 and a stand-in gh-app.mjs that prints its argv, stdin and NODE_OPTIONS. */

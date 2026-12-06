@@ -1589,12 +1589,18 @@ function wordsMatch(tokens, at, words) {
   return true;
 }
 
-/** Whether the segment's text holds each part in order; with `wordEnd`, the last part ends a word. */
-function containsMatch(text, parts, wordEnd = false) {
+/**
+ * Whether the segment's text holds each part in order; with `wordEnd`, the last part ends a word; with `flagCluster`,
+ * the last part, a short flag such as -t, also meets a word of short flags that holds its letter, such as -at.
+ */
+function containsMatch(text, parts, wordEnd = false, flagCluster = false) {
   let from = 0;
   for (let p = 0; p < parts.length; p++) {
     const part = parts[p];
     let at = text.indexOf(part, from);
+    if (flagCluster && p === parts.length - 1 && at === -1) {
+      return new RegExp(`(?<![\\w-])-[a-z]*${part[1]}[a-z]*(?=$|[\\s'";|&)])`, 'i').test(text.slice(from));
+    }
     if (wordEnd && p === parts.length - 1) {
       while (at !== -1 && /[a-z0-9_]/i.test(text[at + part.length] ?? '')) at = text.indexOf(part, at + 1);
     }
@@ -1621,6 +1627,8 @@ const PS_ASSIGN_RE = new RegExp(`\\$(?:env:(${NAME_TEXT})|\\{env:(${NAME_TEXT})\
 const JSON_KEY_RE = new RegExp(`"(${NAME_TEXT})"\\s*:`, 'g');
 // An Env: drive operand, its name or wildcard after Env:, Env:\ or Env:/.
 const ENV_DRIVE_RE = /(?:^|[^A-Za-z0-9_])env:[\\/]?([^\s;|&'"`]*)/gi;
+// The same operand in any command's text, but not $env:NAME or ${env:NAME}, which are variables.
+const ENV_OPERAND_RE = /(?:^|[^A-Za-z0-9_${])env:[\\/]?([^\s;|&'"`]*)/gi;
 // [Environment]::SetEnvironmentVariable('NAME' or ("NAME", read on the call's whole text: the tokenizer splits at the parenthesis.
 const SET_ENV_VAR_RE = new RegExp(`SetEnvironmentVariable\\s*\\(\\s*(['"])(${NAME_TEXT})\\1\\s*(?:,\\s*(?:(['"])([^'"]*)\\3|(\\$null)(?![A-Za-z0-9_])))?`, 'gi');
 const PS_ENV_REMOVE_CMDS = new Set(['remove-item', 'del', 'rm', 'ri', 'erase', 'clear-item', 'cli']);
@@ -1659,6 +1667,7 @@ function globRe(p) {
  * unset, clear (the whole environment) or other (a shape whose value isn't read). Names are upper-cased.
  */
 function envHits(text) {
+  /** @type {{ name: string, glob: RegExp | null, kind: string, op: string, value: string }[]} */
   const hits = [];
   const add = (name, kind, op = '=', value = '') => hits.push({ name: name.toUpperCase(), glob: null, kind, op, value });
   for (const m of text.matchAll(ASSIGN_RE)) add(m[1], 'set', m[2], valueAt(text, m.index + m[0].length));
@@ -1670,17 +1679,27 @@ function envHits(text) {
     else add(m[1] ?? m[2], 'set', m[3], value);
   }
   for (const m of text.matchAll(JSON_KEY_RE)) add(m[1], 'other');
+  /** Each Env: drive operand `re` finds in `s`: a name, or a glob over names. @type {(s: string, re: RegExp, kind: string) => void} */
+  const driveHits = (s, re, kind) => {
+    for (const m of s.matchAll(re)) {
+      const p = m[1].replace(/[\\/]+$/, '') || '*';
+      if (/[*?[]/.test(p)) hits.push({ name: p.toUpperCase(), glob: globRe(p), kind, op: '=', value: '' });
+      else if (new RegExp(`^${NAME_TEXT}$`).test(p)) add(p, kind);
+    }
+  };
+  let itemCmd = false;
   const words = text.split(/\s+/).filter(Boolean);
   for (let i = 0; i < words.length; i++) {
     const w = bare(words[i]).toLowerCase();
     const prog = w.slice(Math.max(w.lastIndexOf('/'), w.lastIndexOf('\\')) + 1).replace(/\.exe$/, '');
-    if (prog === 'unset' || prog === 'export' || prog === 'declare') {
+    if (prog === 'unset' || prog === 'export' || prog === 'declare' || prog === 'typeset') {
       const ops = [];
       let unexport = prog === 'unset';
       for (let k = i + 1; k < words.length && !endsCommand(words[k - 1]); k++) {
         const o = bare(words[k]);
         if (prog === 'export' && /^-[A-Za-z]*n[A-Za-z]*$/.test(o)) unexport = true;
-        else if (prog === 'declare' && /^\+[A-Za-z]*x[A-Za-z]*$/.test(o)) unexport = true;
+        // typeset is bash's other name for declare.
+        else if (prog !== 'export' && prog !== 'unset' && /^\+[A-Za-z]*x[A-Za-z]*$/.test(o)) unexport = true;
         else if (!/^[-+]/.test(o) && o !== '') ops.push(o.split('=')[0]);
       }
       if (unexport) for (const o of ops) if (new RegExp(`^${NAME_TEXT}$`).test(o)) add(o, 'unset');
@@ -1692,9 +1711,10 @@ function envHits(text) {
           if (k + 1 < words.length) add(bare(words[++k]), 'unset');
         } else if (o.startsWith('--unset=')) add(o.slice('--unset='.length), 'unset');
         else if (o === '-C' || o === '--chdir' || o === '-S' || o === '--split-string') k++;
-        else if (/^-[A-Za-z0-9]+$/.test(o)) {
-          if (o.includes('i')) add('*', 'clear');
+        else if (/^-[A-Za-z0-9_]+$/.test(o)) {
+          // A cluster's flags end at its u, whose name may be glued on: -uGH_TOKEN, -iuGH_CONFIG_DIR.
           const u = o.indexOf('u');
+          if (o.slice(1, u === -1 ? undefined : u).includes('i')) add('*', 'clear');
           if (u !== -1) {
             const rest = o.slice(u + 1);
             if (rest !== '') add(rest, 'unset');
@@ -1704,10 +1724,12 @@ function envHits(text) {
         if (endsCommand(words[k])) break;
       }
     } else if (prog === 'exec') {
-      for (let k = i + 1; k < words.length && /^-[A-Za-z]+$/.test(bare(words[k])); k++) {
+      // A cluster's flags end at its a, whose name may be glued on: -a_name, -cla name.
+      for (let k = i + 1; k < words.length && /^-[A-Za-z0-9_]+$/.test(bare(words[k])); k++) {
         const o = bare(words[k]);
-        if (o.includes('c')) add('*', 'clear');
-        if (o.endsWith('a')) k++;
+        const a = o.indexOf('a');
+        if (o.slice(1, a === -1 ? undefined : a).includes('c')) add('*', 'clear');
+        if (a === o.length - 1) k++;
       }
     } else if (START_PROCESS_CMDS.has(prog)) {
       for (let k = i + 1; k < words.length && !endsCommand(words[k - 1]); k++) {
@@ -1715,16 +1737,14 @@ function envHits(text) {
         if (o.length > 1 && o.startsWith('-') && 'usenewenvironment'.startsWith(o.slice(1))) add('*', 'clear');
       }
     } else if (PS_ENV_ITEM_CMDS.has(prog)) {
+      itemCmd = true;
       const kind = PS_ENV_REMOVE_CMDS.has(prog) ? 'unset' : 'other';
-      for (let k = i + 1; k < words.length && !endsCommand(words[k - 1]); k++) {
-        for (const m of words[k].matchAll(ENV_DRIVE_RE)) {
-          const p = m[1].replace(/[\\/]+$/, '') || '*';
-          if (/[*?[]/.test(p)) hits.push({ name: p.toUpperCase(), glob: globRe(p), kind, op: '=', value: '' });
-          else if (new RegExp(`^${NAME_TEXT}$`).test(p)) add(p, kind);
-        }
-      }
+      for (let k = i + 1; k < words.length && !endsCommand(words[k - 1]); k++) driveHits(words[k], ENV_DRIVE_RE, kind);
     }
   }
+  // An Env: operand of any other command (Get-ChildItem Env:X | Remove-Item, Set-Content Env:X) is read as other;
+  // a misfire on a read such as Get-Item Env:GH_TOKEN is accepted. $env:NAME is a variable, never an operand.
+  if (!itemCmd) driveHits(text, ENV_OPERAND_RE, 'other');
   return hits;
 }
 
@@ -1800,7 +1820,8 @@ const GH_ENV_TOKEN_KEYS = Object.freeze(['GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPR
 
 /**
  * The keys of the hook's own environment that differ from what the install wrote (PACT-186): GH_CONFIG_DIR, when it
- * isn't the pact's gh config folder, compared as paths are; each token key that isn't empty. Names only, never a value.
+ * isn't the pact's gh config folder, compared as paths are; each token key that isn't empty; PACT_GH_PROVIDER, when it
+ * isn't claude; GH_HOST, when it is set and not empty. Names only, never a value.
  */
 function ghEnvLost(env, ghConfig, isWin) {
   const lost = [];
@@ -1810,11 +1831,37 @@ function ghEnvLost(env, ghConfig, isWin) {
     const v = getEnvVar(env, k, isWin);
     if (v !== undefined && v !== '') lost.push(k);
   }
+  if (getEnvVar(env, 'PACT_GH_PROVIDER', isWin) !== 'claude') lost.push('PACT_GH_PROVIDER');
+  const host = getEnvVar(env, 'GH_HOST', isWin);
+  if (host !== undefined && host !== '') lost.push('GH_HOST');
   return lost;
 }
 
 /** The fixed reason for a gh call refused because the hook's environment lost the gh environment: the keys, never a value. */
 const ghEnvReason = lost => `The pact's guard blocks gh here: this session's environment does not hold the gh environment the install wrote (${lost.join(', ')}). A session opened before the install's apply keeps the environment it started with: restart the Claude Code session.`;
+
+/** The placeholder login the install writes as the gh config folder's hosts.yml: install-core's and gh-app.mjs's GH_PLACEHOLDER_HOSTS, held equal by a test. */
+export const GH_PLACEHOLDER_HOSTS = 'github.com:\n    user: pact-no-login\n    oauth_token: pact-no-login\n    git_protocol: https\n';
+const GH_HOSTS_MAX = 4096;
+
+/**
+ * Whether the gh config folder's hosts.yml is still the placeholder: a regular file, not a link, at most 4 KB, whose
+ * bytes are the placeholder's. Without it, a gh.exe reached past the shim falls back to the owner's own login.
+ * @param {string} ghConfig
+ */
+function ghHostsIntact(ghConfig) {
+  const file = `${ghConfig}/hosts.yml`;
+  try {
+    const st = lstatSync(file);
+    if (!st.isFile() || st.size > GH_HOSTS_MAX) return false;
+    return readFileSync(file, 'utf8') === GH_PLACEHOLDER_HOSTS;
+  } catch {
+    return false;
+  }
+}
+
+/** The fixed reason for a gh call refused because hosts.yml isn't the placeholder: the file's name, never its content. */
+const GH_HOSTS_REASON = "The pact's guard blocks gh here: the pact's gh config folder does not hold the placeholder hosts.yml the install wrote, so gh could reach your own login. Run the install's dry run, then its apply, to put it back.";
 
 const isNames = v => Array.isArray(v) && v.length > 0 && v.every(n => typeof n === 'string' && (n === '*' || new RegExp(`^${NAME_TEXT}$`).test(n)));
 
@@ -1842,7 +1889,8 @@ function validateRules(rules) {
     // PACT-186: a row for one harness, and the options of the identity rows' kinds.
     if (Object.hasOwn(r, 'harness') && !PROVIDERS.includes(r.harness)) fail('table');
     if (Object.hasOwn(r, 'unless') && (kinds[0] !== 'env' || !ENV_UNLESS.has(r.unless))) fail('table');
-    for (const flag of ['anyCase', 'wordEnd']) if (Object.hasOwn(r, flag) && (kinds[0] !== 'contains' || typeof r[flag] !== 'boolean')) fail('table');
+    for (const flag of ['anyCase', 'wordEnd', 'flagCluster']) if (Object.hasOwn(r, flag) && (kinds[0] !== 'contains' || typeof r[flag] !== 'boolean')) fail('table');
+    if (r.flagCluster === true && !/^-[a-z]$/.test(r.contains.at(-1))) fail('table');
   }
   return rules;
 }
@@ -4404,11 +4452,11 @@ export function answerCall({ command, provider, cwd, canOverwrite = false, env =
           const textOf = r => (r.anyCase ? (lowered ??= anyCaseText(segText)) : segText);
           let lowered;
           for (const { ri, r } of denyContains) {
-            if (ri < bestDenyIdx && containsMatch(textOf(r), r.contains, r.wordEnd === true)) bestDenyIdx = ri;
+            if (ri < bestDenyIdx && containsMatch(textOf(r), r.contains, r.wordEnd === true, r.flagCluster === true)) bestDenyIdx = ri;
           }
           if (bestDenyIdx === Infinity) {
             for (const { ri, r } of askContains) {
-              if (ri < bestAskIdx && containsMatch(textOf(r), r.contains, r.wordEnd === true)) bestAskIdx = ri;
+              if (ri < bestAskIdx && containsMatch(textOf(r), r.contains, r.wordEnd === true, r.flagCluster === true)) bestAskIdx = ri;
             }
           }
         }
@@ -4453,8 +4501,10 @@ export function answerCall({ command, provider, cwd, canOverwrite = false, env =
   const tableAsk = bestAskIdx < Infinity ? { decision: 'ask', id: rows[bestAskIdx].id } : null;
 
   if (ghCandidate) {
-    const lost = ghEnvLost(env, `${dirname(resolvedPinPath)}/gh-config`, isWinPlatform);
+    const ghConfig = `${dirname(resolvedPinPath)}/gh-config`;
+    const lost = ghEnvLost(env, ghConfig, isWinPlatform);
     if (lost.length > 0) return { decision: 'deny', id: 'identity-gh-env', reason: ghEnvReason(lost) };
+    if (!ghHostsIntact(ghConfig)) return { decision: 'deny', id: 'identity-gh-env', reason: GH_HOSTS_REASON };
   }
 
   // A table deny answers first. An identity deny then wins over a table ask, so an ask row

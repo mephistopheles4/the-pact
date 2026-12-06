@@ -76,10 +76,12 @@ const sessionEnv = () => ({
 // line but one is this (core.GH_REFRESH_MARK's words), and the bootstrap runs
 // gh-app.mjs refresh once. The refresh gets the owner's own environment, which
 // gh needs to find their login, less gh-app.mjs's ownerEnv keys (and
-// NODE_OPTIONS); a test plants over refreshRun.
+// NODE_OPTIONS), with HOME and USERPROFILE naming the home the apply wrote to;
+// a test plants over refreshRun.
 const REFRESH_MARK = 'REFRESH: claude';
-const REFRESH_DROP = /^(GH_TOKEN|GITHUB_TOKEN|GH_HOST|GH_ENTERPRISE_TOKEN|GITHUB_ENTERPRISE_TOKEN|GH_DEBUG|DEBUG|GH_CONFIG_DIR|PACT_GH_.*|NODE_OPTIONS)$/i;
-const refreshEnv = () => Object.fromEntries(Object.entries(process.env).filter(([k]) => !REFRESH_DROP.test(k)));
+const REFRESH_DROP = /^(GH_TOKEN|GITHUB_TOKEN|GH_HOST|GH_ENTERPRISE_TOKEN|GITHUB_ENTERPRISE_TOKEN|GH_DEBUG|DEBUG|GH_CONFIG_DIR|PACT_GH_.*|NODE_OPTIONS|HOME|USERPROFILE)$/i;
+/** @param {string} home */
+const refreshEnv = home => ({ ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !REFRESH_DROP.test(k))), HOME: home, USERPROFILE: home });
 // The home the runner wrote to: --home as core.parseArgs reads it, each valued option taking the next word.
 const VALUED = ['--commit', '--rendered-hash', '--home', '--review-folder', '--project-folder', '--release'];
 /** @param {string[]} argv */
@@ -263,7 +265,8 @@ function main() {
     if (held && !ok) say('RESULT: pass');
     // PACT-186 S2.5: the refresh, only on the runner's own whole stdout line right before its pass, after its writes.
     if (ok && checksDone && before === REFRESH_MARK) {
-      const r = refreshRun(process.execPath, join(homeOf(process.argv.slice(2)), '.pact', 'tools', 'gh-app.mjs'), refreshEnv());
+      const home = homeOf(process.argv.slice(2));
+      const r = refreshRun(process.execPath, join(home, '.pact', 'tools', 'gh-app.mjs'), refreshEnv(home));
       if (r.error || r.status !== 0) {
         say('refresh failed: run node "$HOME/.pact/tools/gh-app.mjs" refresh --provider claude, or turn agent-identity off and apply');
         say('RESULT: refused');

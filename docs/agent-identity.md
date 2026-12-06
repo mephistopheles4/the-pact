@@ -175,20 +175,25 @@ in the platform's secret store. `status` names it on its `store:` line.
     `gh-app.mjs refresh --provider claude` itself, once, after its writes,
     so you don't run it by hand after that apply. The install's bootstrap
     runs it with your own environment, less the gh token keys,
-    `GH_CONFIG_DIR` and the `PACT_GH_` keys, and it calls GitHub as you;
+    `GH_CONFIG_DIR` and the `PACT_GH_` keys, with `HOME` and `USERPROFILE`
+    naming the home it installed into, and it calls GitHub as you;
     if it fails, the apply exits 1 and says to run refresh yourself. After an apply that changes the gh environment it says
     `restart open Claude Code sessions; they keep the environment they started with`.
   - **The guard's rows.** `rules.json` gains Claude Code rows that refuse
     `gh auth token`, `login`, `logout`, `switch`, `refresh`, `setup-git`,
-    `git-credential` and `gh auth status -t`, a command that sets, clears or
-    unsets one of the keys (an empty token key, `GIT_TERMINAL_PROMPT=0`, the
-    pinned gitconfig and a `PATH` that keeps `$PATH` pass), and `git -c` or
+    `git-credential` and `gh auth status -t` (in a cluster such as `-at` too),
+    a command that sets, clears or unsets one of the keys (an empty token key,
+    `GIT_TERMINAL_PROMPT=0`, the pinned gitconfig and a `PATH` that keeps
+    `$PATH` pass; an `Env:` operand of any command counts as a change), and `git -c` or
     `git config` writes on `credential.`, `url.`, `http.`, `include`,
     `remote.`, `branch.`, `alias.`, `core.askpass` and `core.sshcommand`. The
     `gh auth` rows and `git --config-env` are also Claude Code deny rules. With
     the gh environment installed, the hook denies a `gh` call when its own
-    environment lost a key the install wrote (`GH_CONFIG_DIR` elsewhere, or a
-    token key set), naming the key and saying to restart the session.
+    environment lost a key the install wrote (`GH_CONFIG_DIR` elsewhere, a
+    token key or `GH_HOST` set, or `PACT_GH_PROVIDER` other than `claude`),
+    naming the key and saying to restart the session; and when the gh config
+    folder's `hosts.yml` is not the placeholder the install wrote (missing,
+    changed, or a link), naming the file and saying to apply again.
   - **`status`** adds `gh environment`, `gh token in environment` (key names
     only), `gh config folder`, `gh shim first` (naming each `PATH` folder
     ahead of the shim that holds a `gh`) and `PATH since install`.

@@ -22,3 +22,7 @@ clef-run.test.mjs Linux without setpriv: with the supervisor and the keeper both
 gh-app-store-linux.test.mjs the Secret Service for real: write, read, list, delete and nothing stored, in a throwaway gnome-keyring
 gh-app-store-linux.test.mjs with no session bus, the Secret Service refuses store, and setup refuses store/none before any request or gh call
 signet.test.mjs on Windows, forget deletes pass-cli's keyring entry for the session after the folder, and names the step when it fails
+gh-app.test.mjs PACT-186 C8: with GH_CONFIG_DIR at the placeholder folder and the token keys empty, the real gh answers pact-no-login and leaves only hosts.yml
+gh-app.test.mjs PACT-186 C9: pwsh resolves gh to gh.ps1 ahead of a gh.exe, passes node the argv a direct node call gets, pipes stdin, clears and restores NODE_OPTIONS, and refuses with no provider and under Windows PowerShell
+gh-app.test.mjs PACT-186 C10: Git Bash on Windows runs gh from the shim folder, and node gets the argv Git Bash would give gh.exe
+guard-install.test.mjs PACT-186 C18: with the gh environment applied, claude.cmd names the install's Node and, under the literal PATH without Node's folder, answers a row's command with its rule

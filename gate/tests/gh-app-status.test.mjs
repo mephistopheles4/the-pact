@@ -236,8 +236,7 @@ test('PACT-186 C15: status names each non-empty gh token key, GITHUB_ENTERPRISE_
   assert.equal(r.code, 0);
   assert.ok(r.lines.includes('gh token in environment: GITHUB_TOKEN, GITHUB_ENTERPRISE_TOKEN'), r.lines.join(' | '));
   assert.ok(noPartOf(leakSurface(r.w), TOKEN));
-  const none = await run(t, { helpers: GOOD });
-  assert.deepEqual(ghLines(none.lines), ['gh environment: not installed', 'gh token in environment: none', 'gh config folder: absent; GH_CONFIG_DIR is unset', 'gh shim first: no (not on PATH)', 'PATH since install: not recorded']);
+  // With no token key set, the default five lines are the good-setup status test's.
 });
 
 // PACT-186 C15: a config folder that isn't the placeholder is said so, with a count, and nothing of what it holds.

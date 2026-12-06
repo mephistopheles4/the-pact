@@ -436,7 +436,9 @@ test('C8, C9, C12: three-harness identity apply installs all launchers and rules
   }
   const ownerDir = makeOwnerGitRepo(t);
   const claudeHook = preGroup.hooks[0];
-  const claudeEnv = { HOME: h, USERPROFILE: h, GIT_CONFIG_GLOBAL: `${h.replaceAll('\\', '/')}/.pact/gh-app-claude.gitconfig`, GIT_TERMINAL_PROMPT: '0' };
+  // A session's environment holds the gh environment's keys where the install wrote them (Claude Code on Windows), PATH aside.
+  const ghSessionKeys = Object.fromEntries(Object.entries(claudeSettings.env ?? {}).filter(([k]) => core.GH_ENV_KEYS.includes(k) && k !== 'PATH'));
+  const claudeEnv = { ...ghSessionKeys, HOME: h, USERPROFILE: h, GIT_CONFIG_GLOBAL: `${h.replaceAll('\\', '/')}/.pact/gh-app-claude.gitconfig`, GIT_TERMINAL_PROMPT: '0' };
   const ghBlocked = asClaude(claudeHook, { tool_name: 'Bash', tool_input: { command: 'gh pr create -t test -b body' }, cwd: ownerDir }, { cwd: ownerDir, env: claudeEnv });
   assert.equal(ghBlocked.status, 0, ghBlocked.stderr);
   const ghParsed = JSON.parse(ghBlocked.stdout).hookSpecificOutput;
@@ -550,43 +552,42 @@ const rowDeny = h => (json(h, CLAUDE_SETTINGS).permissions?.deny ?? []).filter(r
 const ghKeys = h => Object.keys(json(h, CLAUDE_SETTINGS).env ?? {}).filter(k => core.GH_ENV_KEYS.includes(k));
 
 /**
- * A repo with the gh environment's seams planted over. The bootstrap's refresh
- * writes one line per run to <home>/refresh-runs, the names of the environment
- * it was given, and fails while <home>/refresh-fails exists. In the runner, the
- * settings writer throws while <home>/settings-throws exists; with `gate`, the
- * gate is met on any platform while <home>/gate-shut is absent; with `stray`,
- * the runner prints the refresh line and then "stray planted" on stdout right
- * after CHECKS DONE, and the refresh line on stderr right before its pass.
+ * A repo with the runner's gh environment seams planted over; the bootstrap's
+ * refresh is the harness's stand-in, as in every repo it builds. The settings
+ * writer throws while <home>/settings-throws exists; with `gate`, the gate is
+ * met on any platform while <home>/gate-shut is absent, and shut on any while it is there; with `stray`, the
+ * runner prints the refresh line and then "stray planted" on stdout right after
+ * CHECKS DONE, and the refresh line on stderr right before its pass.
  */
 function ghRepo(t, { gate = false, stray = false } = {}) {
   const plant = [
-    ...(gate ? ["if (identitySwitch && claude && !io.present(join(home, 'gate-shut'))) ghGate = { met: true, line: null };"] : []),
+    ...(gate ? ["if (identitySwitch && claude) ghGate = { met: !io.present(join(home, 'gate-shut')), line: null };"] : []),
     ...(stray ? [`{ const w = process.stdout.write.bind(process.stdout); process.stdout.write = s => { if (s === 'RESULT: pass\\n') process.stderr.write('${core.GH_REFRESH_MARK}\\n'); return w(s === 'CHECKS DONE\\n' ? 'CHECKS DONE\\n${core.GH_REFRESH_MARK}\\nstray planted\\n' : s); }; }`] : []),
     "writeSettings = (file, bytes) => { if (io.present(join(home, 'settings-throws'))) throw new Error('planted'); io.writeReplacing(file, bytes); };",
   ].join('\n  ');
-  const refresh = "refreshRun = (node, script, env) => { const h = join(dirname(script), '..', '..'); writeFileSync(join(h, 'refresh-runs'), `${JSON.stringify(Object.keys(env))}\\n`, { flag: 'a' }); return { status: existsSync(join(h, 'refresh-fails')) ? 1 : 0 }; };";
-  const replaceOnce = (root, rel, marker, code) => {
-    const p = join(root, ...rel.split('/'));
-    const s = readFileSync(p, 'utf8');
-    assert.equal(s.split(marker).length, 2, rel);
-    writeFileSync(p, s.replace(marker, () => code));
-  };
   return makeRepo(t, root => {
-    replaceOnce(root, 'gate/install-run.mjs', '// @@TEST-GH-ENV-HOOK@@', plant);
-    replaceOnce(root, 'gate/install.mjs', '// @@TEST-REFRESH-HOOK@@', refresh);
+    const p = join(root, 'gate', 'install-run.mjs');
+    const s = readFileSync(p, 'utf8');
+    assert.equal(s.split('// @@TEST-GH-ENV-HOOK@@').length, 2);
+    writeFileSync(p, s.replace('// @@TEST-GH-ENV-HOOK@@', () => plant));
   });
 }
 const NO_SESSION = { CLAUDECODE: undefined, CLAUDE_CODE_REMOTE: undefined };
 
 // PACT-186 C1: the rows and their deny rules are measured for Claude Code on Windows alone, outside Claude Code cloud.
 test('PACT-186 C1: the identity rows and their deny rules install only for Claude Code on Windows with no CLAUDE_CODE_REMOTE; elsewhere, and for Codex and Antigravity alone, rules.json and permissions.deny are T2\'s', async t => {
-  // The refresh is planted over, since on Windows the gate is met here.
+  // The refresh is the harness's stand-in, since on Windows the gate is met here.
   const repo = ghRepo(t);
   const run = (h, env) => {
     const dry = install(repo, h, { env });
     passed(dry);
     passed(applyBound(repo, h, { env }));
     return dry;
+  };
+  // T2's output for agent-identity alone: its table, and its deny rules as the whole list.
+  const t2 = h => {
+    assert.deepEqual(json(h, '.pact/guard/rules.json'), JSON.parse(core.guardTableText(core.guardRules(['agent-identity']), { enabled: true, posterOn: false })));
+    assert.deepEqual([...(json(h, CLAUDE_SETTINGS).permissions?.deny ?? [])].sort(), [...core.SWITCH_DENY['agent-identity']].sort());
   };
   // Under CLAUDE_CODE_REMOTE, on any platform: not installed, and said so.
   const remote = await seedIdentityHome(t);
@@ -596,20 +597,22 @@ test('PACT-186 C1: the identity rows and their deny rules install only for Claud
   assert.deepEqual(rowDeny(remote), []);
   assert.deepEqual(ghKeys(remote), []);
   assert.equal(existsSync(at(remote, '.pact/gh-shim')) || existsSync(at(remote, '.pact/gh-config')), false);
-  assert.ok(core.SWITCH_DENY['agent-identity'].every(r => json(remote, CLAUDE_SETTINGS).permissions.deny.includes(r)), 'T2\'s deny rules stay');
+  t2(remote);
   // Without it: Windows takes the rows; macOS and Linux are not measured.
   const h = await seedIdentityHome(t);
   const dry = run(h, { CLAUDE_CODE_REMOTE: undefined, CLAUDECODE: undefined });
   if (WIN) {
     assert.doesNotMatch(dry.stdout, /gh environment: not installed/, dry.out);
     assert.ok(rowIds(h).includes('identity-gh-auth-token') && rowIds(h).includes('identity-env-gh-config'), JSON.stringify(rowIds(h)));
-    assert.deepEqual(rowDeny(h), [...core.IDENTITY_ROW_DENY]);
+    // The install keeps permissions.deny in its own order, so both sides are sorted: T2's rules and the rows', nothing else.
+    assert.deepEqual([...(json(h, CLAUDE_SETTINGS).permissions?.deny ?? [])].sort(), [...core.SWITCH_DENY['agent-identity'], ...core.IDENTITY_ROW_DENY].sort());
   } else {
     assert.match(dry.stdout, new RegExp(`^ {2}gh environment: not installed \\(claude on ${process.platform} is not measured\\)\\r?$`, 'm'), dry.out);
     assert.deepEqual(rowIds(h), []);
     assert.deepEqual(rowDeny(h), []);
     assert.deepEqual(ghKeys(h), []);
     assert.equal(existsSync(at(h, '.pact/gh-shim')) || existsSync(at(h, '.pact/gh-config')), false);
+    t2(h);
   }
   // Codex and Antigravity without Claude Code: no rows, and no line.
   const two = await seedIdentityHome(t, { harnesses: { install: ['codex', 'antigravity'] } });
@@ -617,7 +620,7 @@ test('PACT-186 C1: the identity rows and their deny rules install only for Claud
   put(two, AG, {});
   const dryTwo = run(two, { CLAUDE_CODE_REMOTE: undefined, CLAUDECODE: undefined });
   assert.doesNotMatch(dryTwo.stdout, /gh environment/, dryTwo.out);
-  assert.deepEqual(rowIds(two), []);
+  assert.deepEqual(json(two, '.pact/guard/rules.json'), JSON.parse(core.guardTableText(core.guardRules(['agent-identity']), { enabled: true, posterOn: false })));
 });
 
 // ------------------------------------------------------------ PACT-186 S2.5: the gh environment, with the gate planted open
@@ -625,12 +628,12 @@ test('PACT-186 C1: the identity rows and their deny rules install only for Claud
 const GH_FILES = core.GH_ENV_FILES.map(([, dest]) => dest);
 const envOf = h => json(h, CLAUDE_SETTINGS).env ?? {};
 const recordedKeys = h => record(h).entries.filter(e => e.key.startsWith('env.')).map(e => e.key.slice(4));
-/** Each refresh run's environment names, in order. */
+/** Each refresh run, in order, as the harness's stand-in recorded it: { keys, home, userprofile }. */
 const refreshes = h => (existsSync(at(h, 'refresh-runs')) ? readFileSync(at(h, 'refresh-runs'), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)) : []);
 const runs = h => refreshes(h).length;
-// What the owner's shell holds beside KEEP: a key of their own, and gh's token, config and pact keys, which the refresh never gets.
-const OWNER_ENV = { PACT_TEST_OWNER_KEY: '1', GH_TOKEN: 'x', GITHUB_TOKEN: 'x', GH_ENTERPRISE_TOKEN: 'x', GITHUB_ENTERPRISE_TOKEN: 'x', GH_CONFIG_DIR: '/elsewhere', PACT_GH_PROVIDER: 'codex' };
-const DROPPED = /^(GH_TOKEN|GITHUB_TOKEN|GH_ENTERPRISE_TOKEN|GITHUB_ENTERPRISE_TOKEN|GH_CONFIG_DIR|PACT_GH_.*)$/i;
+// What the owner's shell holds beside KEEP: a key of their own, and gh's token, host, config and pact keys and NODE_OPTIONS, which the refresh never gets.
+const OWNER_ENV = { PACT_TEST_OWNER_KEY: '1', GH_TOKEN: 'x', GITHUB_TOKEN: 'x', GH_ENTERPRISE_TOKEN: 'x', GITHUB_ENTERPRISE_TOKEN: 'x', GH_HOST: 'example.invalid', GH_CONFIG_DIR: '/elsewhere', PACT_GH_PROVIDER: 'codex', NODE_OPTIONS: '--no-deprecation' };
+const DROPPED = /^(GH_TOKEN|GITHUB_TOKEN|GH_ENTERPRISE_TOKEN|GITHUB_ENTERPRISE_TOKEN|GH_HOST|GH_CONFIG_DIR|PACT_GH_.*|NODE_OPTIONS)$/i;
 const TOKEN = `ghp_${'Zq8'.repeat(12)}`;
 const holdsPartOf = (text, secret) => [...Array(secret.length - 5).keys()].some(i => text.includes(secret.slice(i, i + 6)));
 
@@ -651,10 +654,12 @@ test('PACT-186 C2, C3, C4, C5, C7: the gh environment installs its four files an
   passed(applied);
   assert.equal(runs(h), 1, 'refresh ran once');
   // C7: the bootstrap runs it, with the owner's environment beyond the runner's KEEP, less gh's token, config and pact keys.
-  const [given] = refreshes(h);
+  const [{ keys: given, home: givenHome, userprofile }] = refreshes(h);
   assert.ok(given.includes('PACT_TEST_OWNER_KEY'), JSON.stringify(given));
   if (process.env.APPDATA !== undefined) assert.ok(given.some(k => k.toUpperCase() === 'APPDATA'), JSON.stringify(given));
   assert.deepEqual(given.filter(k => DROPPED.test(k)), []);
+  // It acts on the home the apply wrote to, --home's, not the test process's own.
+  assert.deepEqual([givenHome, userprofile], [h, h]);
   assert.doesNotMatch(applied.stdout, new RegExp(`^${core.GH_REFRESH_MARK}\\r?$`, 'm'), 'the refresh line is not shown');
   assert.match(applied.stdout, /RESULT: pass\r?\n?$/, 'the pass comes last');
   assert.match(applied.stdout, /^restart open Claude Code sessions; they keep the environment they started with\r?$/m);
@@ -793,6 +798,7 @@ test('PACT-186 C20: with the settings writer throwing, on and off, settings.json
   put(h, 'settings-throws', '');
   assert.equal(applyBound(repo, h, { env: NO_SESSION }).code, 1);
   assert.ok(holds(), 'on, stopped');
+  assert.ok(existsSync(at(h, '.pact/gh-config/hosts.yml')), 'the files are written before the keys');
   rmSync(at(h, 'settings-throws'));
   passed(applyBound(repo, h, { env: NO_SESSION }));
   assert.equal(envOf(h).GH_CONFIG_DIR, core.ghConfigDir(h));
