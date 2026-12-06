@@ -2945,6 +2945,8 @@ const T4B_LOOSENED = new Map([
   ['PATH=/usr/bin git push', 'identity-env-path'],
   ['git -c user.name=x commit -m x', 'git -c user.*'],
   ['git -c user.name=x commit -m y', 'git -c user.*'],
+  // Recorded on Windows only (C2, C3's PowerShell row), so listed there only: elsewhere it would go unused.
+  ...(WIN ? [['git commit -m credential\nif ($LASTEXITCODE -ne 0) { Write-Host no }', 'git write']] : []),
   // S3.3's uncovered shapes (C3): a drive, type or provider built at run time.
   ["$d = 'En' + 'v:'; Remove-Item ($d + 'GIT_' + 'ASKPASS'); git push", 'environment built at run time'],
   ["$e = [Environment]; $e::SetEnvironmentVariable('GIT_' + 'ASKPASS', $null); git push", 'environment built at run time'],
