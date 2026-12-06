@@ -46,11 +46,7 @@ const newToken = stateless => (stateless
  * The fake spawn answers that path only, and fails on a bare `gh`. The caller's
  * folder, `io.cwd`, is an empty temp folder.
  */
-// PACT-194: Node's trust and options, faked: by default the default set equals the bundled one and no option is set.
-const SAME_CAS = Object.freeze(['ca-1', 'ca-2']);
-const EQUAL_CAS = () => ({ default: [...SAME_CAS], bundled: [...SAME_CAS] });
-
-export function world(t, { platform = 'win32', env = {}, pin = true, key = true, keyPair = 'a', realStore = false, gh = true, caSets = EQUAL_CAS, execArgv = [] } = {}) {
+export function world(t, { platform = 'win32', env = {}, pin = true, key = true, keyPair = 'a', realStore = false, gh = true } = {}) {
   const home = tempDir(t, 'pact-ghapp-home-');
   const tmp = tempDir(t, 'pact-ghapp-tmp-');
   const cwd = tempDir(t, 'pact-ghapp-cwd-');
@@ -272,8 +268,6 @@ export function world(t, { platform = 'win32', env = {}, pin = true, key = true,
     cwd,
     tmp,
     execPath: NODE,
-    caSets,
-    execArgv,
     now: () => state.now,
     fetch,
     spawn,
