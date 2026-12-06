@@ -4,13 +4,17 @@
 // needs Windows, the network or a real key, and the suite runs on both CI
 // jobs. Keys and tokens are built at run time; no key is committed.
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { generateKeyPairSync, createPrivateKey, createPublicKey, createHash } from 'node:crypto';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { chmodSync, closeSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
+import { delimiter, isAbsolute, join } from 'node:path';
 import { test } from 'node:test';
-import { FALLBACK_ENV, NONE_TTL_MS, OWNER_MARKER, REASONS, Refusal, SETS, gitconfigText, main, makeCredStore, mintToken, parseArgs, parseRepo, pemToDer } from '../../pact/tools/gh-app.mjs';
+import { answerCall } from '../../pact/guard/guard.mjs';
+import { FALLBACK_ENV, NONE_TTL_MS, OWNER_MARKER, REASONS, Refusal, SETS, SHIM_MARKER, gitconfigText, main, makeCredStore, mintToken, originRepo, parseArgs, parseRepo, pemToDer, shimText } from '../../pact/tools/gh-app.mjs';
 import { PS_ENCODED, PS_SCRIPT } from '../../pact/tools/keystore.mjs';
-import { BOT, IDS, NODE, OWNER, SLUG, derOf, keys, leakSurface, printed, readBack, world, writePem, writePin } from './gh-app-world.mjs';
+import { guardRules } from '../install-core.mjs';
+import { BOT, IDS, NODE, OWNER, SLUG, derOf, keys, leakSurface, printed, readBack, world, writeGhPath, writePem, writePin } from './gh-app-world.mjs';
+import { tempDir } from './tree.mjs';
 
 const REPO = `${OWNER}/sandbox`;
 const mint = (w, set = 'git', repo = REPO, provider = 'claude') => mintToken({ provider, repo, set }, w.io);
@@ -217,7 +221,7 @@ test('the pin reads go through gh api with the owner\'s own login: no token, str
   const canary = `owner-${'x'.repeat(24)}`;
   const w = world(t, { env: { GH_TOKEN: canary, GITHUB_TOKEN: canary, GH_HOST: 'evil.example', GH_ENTERPRISE_TOKEN: canary, GH_DEBUG: 'api', DEBUG: '1', Path: 'C:\\x' } });
   await mint(w);
-  const reads = w.spy.spawns.filter(s => s.file === 'gh');
+  const reads = w.spy.spawns.filter(s => s.gh);
   assert.deepEqual(reads.map(s => s.args.at(-1)), [`apps/${SLUG}`, `users/${BOT}`, 'user']);
   for (const s of reads) {
     assert.deepEqual(s.args.slice(0, 4), ['api', '--hostname', 'github.com', '--method']);
@@ -387,8 +391,8 @@ test('gh refuses auth, extension, ext, alias and config as its first argument, e
   }
 });
 
-// #602 C5 (added): gh mode narrows a call to one repo, since gh runs from an empty folder.
-test('gh gives gh the one repo in GH_REPO, since it runs from an empty folder', async t => {
+// #602 C5 (added): gh mode narrows a call to one repo.
+test('gh gives gh the one repo in GH_REPO', async t => {
   const w = world(t);
   let seen;
   w.state.gh = (args, opts) => { seen = opts.env; return { status: 0, stdout: '', stderr: '' }; };
@@ -398,8 +402,8 @@ test('gh gives gh the one repo in GH_REPO, since it runs from an empty folder', 
 
 // ---------------------------------------------------------------- the gh mode
 
-// #602 C3: the token reaches only the child gh, and a line that holds it is withheld.
-test('gh runs gh with a gh-set token in GH_TOKEN from a fresh empty folder, strips the rest, and withholds a line that holds the token', async t => {
+// #602 C3: the token reaches only the child gh, and a line that holds it is withheld; PACT-185 S4: gh runs in the caller's folder, the owner's reads in an empty one.
+test('gh runs gh with a gh-set token in GH_TOKEN in the caller\'s folder, strips the rest, and withholds a line that holds the token', async t => {
   const canary = `owner-${'z'.repeat(24)}`;
   const w = world(t, { env: { GH_TOKEN: canary, GITHUB_TOKEN: canary, GH_ENTERPRISE_TOKEN: canary, GITHUB_ENTERPRISE_TOKEN: canary, GH_DEBUG: '1', DEBUG: 'x', GH_HOST: 'evil.example' } });
   let seen;
@@ -419,8 +423,13 @@ test('gh runs gh with a gh-set token in GH_TOKEN from a fresh empty folder, stri
   assert.ok(!leakSurface(w).includes(seen.env.GH_TOKEN));
   assert.ok(!leakSurface(w).includes(canary));
   const last = w.spy.cwdChecks.at(-1);
-  assert.deepEqual(last.entries, []);
-  assert.ok(last.underTmp);
+  assert.equal(last.cwd, w.cwd, 'gh runs in the caller\'s folder');
+  const owner = w.spy.cwdChecks.slice(0, -1);
+  assert.equal(owner.length, 3, 'the three pin reads');
+  for (const c of owner) {
+    assert.deepEqual(c.entries, [], 'each owner read runs from an empty folder');
+    assert.ok(c.underTmp);
+  }
 });
 
 // #602 C5 (added): gh mode's exit code follows gh's.
@@ -435,13 +444,13 @@ test('gh uses the app on an installed repo of another account, refuses one it is
   const w = world(t);
   w.state.gh = () => ({ status: 0, stdout: 'ok\n', stderr: '' });
   assert.equal(await main(['gh', '--provider', 'claude', '-R', 'someone-else/x', '--', 'issue', 'list'], w.io), 0);
-  const withApp = w.spy.spawns.find(s => s.file === 'gh' && s.args[0] === 'issue');
+  const withApp = w.spy.spawns.find(s => s.gh && s.args[0] === 'issue');
   assert.match(withApp.env.GH_TOKEN, /^ghs_/);
   assert.equal(withApp.env.GH_REPO, 'someone-else/x');
   const u = world(t);
   u.state.notInstalled.add('someone-else/x');
   assert.equal(await main(['gh', '--provider', 'claude', '-R', 'someone-else/x', '--', 'repo', 'edit', 'example-owner/private', '--visibility', 'public'], u.io), 1);
-  assert.equal(u.spy.spawns.filter(s => s.file === 'gh' && s.args[0] === 'repo').length, 0, 'gh never runs as the owner');
+  assert.equal(u.spy.spawns.filter(s => s.gh && s.args[0] === 'repo').length, 0, 'gh never runs as the owner');
   assert.equal(printed(u).err, `gh-app: ${REASONS['install/none']}\n`);
   const v = world(t);
   assert.equal(await main(['gh', '--provider', 'claude', '--', 'issue', 'list'], v.io), 1);
@@ -1123,7 +1132,7 @@ for (const prior of [STALE, null]) test(`refresh ${prior ? 'rewrites a stale' : 
   const pinBefore = readFileSync(join(w.home, '.pact', 'github.json'), 'utf8');
   assert.equal(await main(['refresh', '--provider', 'claude'], w.io), 0, printed(w).err);
   assert.equal(readFileSync(gitconfigFile(w), 'utf8'), gitconfigText({ home: w.home, nodePath: NODE, provider: 'claude', app: readPinFile(w).apps.claude, xdg: false }));
-  assert.ok(w.spy.spawns.some(s => s.file === 'gh' && s.args.includes(`apps/${SLUG}`)), 'the pin was checked');
+  assert.ok(w.spy.spawns.some(s => s.gh && s.args.includes(`apps/${SLUG}`)), 'the pin was checked');
   assert.ok(w.spy.spawns.some(s => s.file === 'git' && s.args[0] === 'config'), 'the helper line was read back');
   assert.equal(w.spy.fetches.length, 0, 'no token minted');
   assert.deepEqual(w.store.get('the-pact/gh-app/claude/key'), keyBefore, 'the key is unchanged');
@@ -1210,4 +1219,456 @@ test('refresh writes the XDG include when that config exists', async t => {
   writeFileSync(join(w.home, '.config', 'git', 'config'), '[core]\n');
   assert.equal(await main(['refresh', '--provider', 'claude'], w.io), 0, printed(w).err);
   assert.match(readFileSync(gitconfigFile(w), 'utf8'), /\.config\/git\/config/);
+});
+
+// ---------------------------------------------------------------- PACT-185: the gh shim
+
+const shim = (w, ...args) => main(['gh', '--provider', 'claude', '--shim', '--', ...args], w.io);
+const ghFileName = w => (w.io.platform === 'win32' ? 'gh.exe' : 'gh');
+/** A .git/config in the world's caller's folder. */
+const gitConfig = (dir, text) => {
+  mkdirSync(join(dir, '.git'), { recursive: true });
+  writeFileSync(join(dir, '.git', 'config'), text);
+};
+const origin = url => `[core]\n\tbare = false\n[remote "origin"]\n\turl = ${url}\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n`;
+/** A folder holding a stand-in for the shim, named as gh is, and its marker. */
+const shimFolder = (t, name) => {
+  const d = tempDir(t, 'pact-ghapp-shim-');
+  writeFileSync(join(d, name), shimText());
+  chmodSync(join(d, name), 0o755);
+  writeFileSync(join(d, SHIM_MARKER), '');
+  return d;
+};
+const ghSpawns = w => w.spy.spawns.filter(s => s.gh);
+const refusedBeforeMint = (w, id, what) => {
+  assert.equal(printed(w).err, `gh-app: ${REASONS[id]}\n`, what);
+  assert.equal(printed(w).out, '', what);
+  assert.equal(w.spy.fetches.length, 0, `${what}: no mint`);
+  assert.equal(w.spy.spawns.filter(s => s.gh && s.args[0] !== 'api').length, 0, `${what}: gh never ran`);
+};
+
+// PACT-185 C1: the shim never loops: the search skips its folder, every gh run is the recorded one, and a nested gh is refused.
+test('PACT-185 C1: with the shim and its marker first on PATH, setup records the real gh and gh mode and the pin check run it; a gh entered with PACT_GH_SHIM set is refused gh/loop', async t => {
+  const w = fresh(t);
+  const shimDir = shimFolder(t, ghFileName(w));
+  w.io.env.PATH = [shimDir, w.bin].join(delimiter);
+  writeFileSync(join(w.home, '.pact', 'gh-path.json'), '{}');
+  assert.equal(await main(setupArgs(w), w.io), 0, printed(w).err);
+  assert.deepEqual(JSON.parse(readFileSync(join(w.home, '.pact', 'gh-path.json'), 'utf8')), { gh: w.ghPath });
+  assert.match(printed(w).out, /^setup: gh recorded at /m, 'setup prints the recorded path');
+  w.state.gh = () => ({ status: 0, stdout: 'ok\n', stderr: '' });
+  assert.equal(await main(['gh', '--provider', 'claude', '-R', REPO, '--', 'issue', 'list'], w.io), 0, printed(w).err);
+  assert.equal(await shim(w, 'issue', 'list', '-R', REPO), 0, printed(w).err);
+  assert.ok(ghSpawns(w).some(s => s.args.at(-1) === `apps/${SLUG}`), 'the pin check ran the recorded gh');
+  assert.equal(ghSpawns(w).filter(s => s.args[0] === 'issue').length, 2);
+  assert.ok(w.spy.spawns.every(s => !String(s.file).startsWith(shimDir)), 'nothing ran from the shim\'s folder');
+  for (const argv of [['-R', REPO, '--', 'issue', 'list'], ['--shim', '--', 'issue', 'list', '-R', REPO]]) {
+    const v = world(t, { env: { PACT_GH_SHIM: '1' } });
+    assert.equal(await main(['gh', '--provider', 'claude', ...argv], v.io), 1);
+    assert.equal(printed(v).err, `gh-app: ${REASONS['gh/loop']}\n`);
+    assert.equal(v.spy.spawns.length + v.spy.fetches.length, 0, 'refused before anything else');
+  }
+});
+
+// PACT-185 C2: through the shim a write needs -R, --repo or GH_REPO, even where origin reads; a read takes origin.
+test('PACT-185 C2: a write through the shim with no -R, --repo or GH_REPO is refused repo/needed, repo flags are held to one plain owner/name, and a read takes origin', async t => {
+  const writes = [
+    ['pr', 'create', '-t', 'x', '-b', 'y'],
+    ['pr', 'checkout', '7'],
+    ['pr', 'frobnicate'],
+    ['api', '-XPOST', 'repos/o/n/issues'],
+    ['api', '-X', 'post', 'repos/o/n/issues'],
+    ['api', '--method=DELETE', 'repos/o/n'],
+    ['api', '-fk=v', 'repos/o/n/issues'],
+    ['api', '--field=k=v', 'repos/o/n/issues'],
+    ['api', '--input=f', 'repos/o/n/issues'],
+    ['api', '-iXPOST', 'repos/o/n/issues'],
+  ];
+  const refused = [
+    ...writes.map(args => ({ args, id: 'repo/needed' })),
+    { args: ['pr', 'list', '-wR', `${OWNER}/x`], id: 'repo/shape' },
+    { args: ['pr', 'list', '-R', `${OWNER}/x`, '-R', `${OWNER}/y`], id: 'repo/shape' },
+    { args: ['pr', 'list', '--repo=a/b', `-R${OWNER}/y`], id: 'repo/shape' },
+    { args: ['pr', 'list', '-R', `github.com/${OWNER}/x`], id: 'repo/shape' },
+    { args: ['pr', 'list'], env: { GH_REPO: `github.com/${OWNER}/x` }, id: 'repo/shape' },
+    { args: ['auth', 'status', '-t'], id: 'gh' },
+    { args: ['pr', 'list', '--hostname', 'ghe.example'], id: 'gh' },
+    { args: ['api', '--hostname=ghe.example', 'user'], id: 'gh' },
+    { args: ['api', 'http://github.localhost/x'], id: 'gh' },
+  ];
+  for (const r of refused) {
+    const w = world(t, { env: r.env });
+    gitConfig(w.cwd, origin(`https://github.com/${OWNER}/sandbox.git`));
+    assert.equal(await shim(w, ...r.args), 1, r.args.join(' '));
+    refusedBeforeMint(w, r.id, r.args.join(' '));
+  }
+  // Today's entry takes no second repo in gh's own arguments.
+  const today = world(t);
+  assert.equal(await main(['gh', '--provider', 'claude', '-R', REPO, '--', 'pr', 'list', '-R', `${OWNER}/other`], today.io), 1);
+  refusedBeforeMint(today, 'repo/shape', 'today\'s entry');
+  // Nor a full URL as gh api's endpoint, which would send the token to that host.
+  const url = world(t);
+  assert.equal(await main(['gh', '--provider', 'claude', '-R', REPO, '--', 'api', 'http://github.localhost/x'], url.io), 1);
+  refusedBeforeMint(url, 'gh', 'today\'s entry, a full URL');
+  // The control: the same reads, and a write with a repo, run.
+  for (const [args, env, repo] of [[['pr', 'list'], {}, REPO], [['api', 'repos/{owner}/{repo}', '-X', 'get', '--jq', '.name', '--hostname', 'GitHub.com'], {}, REPO], [['pr', 'create', '-t', 'x', '-b', 'y'], { GH_REPO: `${OWNER}/other` }, `${OWNER}/other`], [['pr', 'checkout', '7', '--repo', `${OWNER}/other`], {}, `${OWNER}/other`]]) {
+    const w = world(t, { env });
+    gitConfig(w.cwd, origin(`https://github.com/${REPO}.git`));
+    assert.equal(await shim(w, ...args), 0, `${args.join(' ')}: ${printed(w).err}`);
+    assert.equal(ghSpawns(w).at(-1).env.GH_REPO, repo, args.join(' '));
+  }
+});
+
+// PACT-185 C3: a read mints the read-only set, a write the gh set, cached apart.
+test('PACT-185 C3: a read through the shim mints exactly the gh-read set for one repo, a write the gh set, and the two cache under different keys', async t => {
+  assert.deepEqual({ ...SETS['gh-read'] }, { contents: 'read', pull_requests: 'read', issues: 'read', actions: 'read', checks: 'read', statuses: 'read', metadata: 'read' });
+  const w = world(t);
+  assert.equal(await shim(w, 'pr', 'list', '-R', REPO), 0, printed(w).err);
+  assert.equal(await shim(w, 'pr', 'create', '-R', REPO, '-t', 'x', '-b', 'y'), 0, printed(w).err);
+  assert.equal(await main(['gh', '--provider', 'claude', '-R', REPO, '--', 'pr', 'list'], w.io), 0, printed(w).err);
+  const bodies = w.spy.fetches.filter(f => f.method === 'POST').map(f => f.body);
+  assert.deepEqual(bodies, [{ repositories: ['sandbox'], permissions: { ...SETS['gh-read'] } }, { repositories: ['sandbox'], permissions: { ...SETS.gh } }], 'a read, then a write; today\'s entry reuses the gh token');
+  assert.deepEqual([...w.store.keys()].filter(k => k.includes('/token/')).sort(), [`the-pact/gh-app/claude/token/${OWNER}/sandbox/gh`, `the-pact/gh-app/claude/token/${OWNER}/sandbox/gh-read`]);
+  const [read, write] = ghSpawns(w).filter(s => s.args[0] === 'pr');
+  assert.notEqual(read.env.GH_TOKEN, write.env.GH_TOKEN);
+});
+
+// PACT-185 C4: the owner's calls never see the session's gh config folder or the shim's variables.
+test('PACT-185 C4: with GH_CONFIG_DIR at a placeholder and the shim first on PATH, setup, the pin check and the owner fallback run, and none of their children sees GH_CONFIG_DIR or PACT_GH_*', async t => {
+  const placeholder = tempDir(t, 'pact-ghapp-placeholder-');
+  const env = { GH_CONFIG_DIR: placeholder, gh_config_dir: placeholder, PACT_GH_PROVIDER: 'claude', pact_gh_shim: '1', PACT_GH_OTHER: 'x' };
+  const w = fresh(t, { env });
+  w.io.env.PATH = [shimFolder(t, ghFileName(w)), w.bin].join(delimiter);
+  assert.equal(await main(setupArgs(w), w.io), 0, printed(w).err);
+  const owned = `gho_${'k'.repeat(36)}`;
+  w.state.git = args => (args[0] === 'credential' ? { status: 0, stdout: `username=owner-login\npassword=${owned}\n`, stderr: '' } : { status: 1, stdout: '', stderr: '' });
+  assert.equal(await ask(w, GOOD_ASK), 0);
+  assert.match(printed(w).out, /password=ghs_/, 'the pin check passed and a token was minted');
+  w.state.notInstalled.add('someone-else/sandbox');
+  assert.equal(await ask(w, ['protocol=https', 'host=github.com', 'path=someone-else/sandbox.git']), 0);
+  assert.ok(printed(w).out.includes(owned), 'the owner fallback ran');
+  const kinds = new Set(w.spy.spawns.map(s => (s.gh ? s.args.at(-1) : `${s.file} ${s.args[0]}`)));
+  for (const k of ['user', `apps/${SLUG}`, 'git config', 'git credential']) assert.ok(kinds.has(k), `${k} ran`);
+  for (const s of w.spy.spawns) {
+    const seen = Object.keys(s.env).filter(k => k.toUpperCase() === 'GH_CONFIG_DIR' || (k.toUpperCase().startsWith('PACT_GH_') && k !== FALLBACK_ENV));
+    assert.deepEqual(seen, [], `${s.file} ${s.args.join(' ')}`);
+  }
+  assert.equal(w.spy.spawns.find(s => s.args[0] === 'credential').env[FALLBACK_ENV], '1', 'the fallback marker is set after the drop');
+});
+
+// PACT-185 C5: gh mode runs the recorded gh by its full path in the caller's folder, with the chosen repo and token.
+test('PACT-185 C5: gh mode runs the recorded absolute gh in the caller\'s folder with GH_REPO the chosen repo over the folder\'s remote, GH_TOKEN set and GH_CONFIG_DIR kept; a gh in the folder never runs, and an echoed token is withheld', async t => {
+  const w = world(t, { env: { GH_CONFIG_DIR: 'C:\\placeholder', GH_REPO: REPO } });
+  gitConfig(w.cwd, origin('https://github.com/someone-else/other.git'));
+  for (const name of ['gh', 'gh.exe', 'gh.cmd']) writeFileSync(join(w.cwd, name), '');
+  w.state.gh = (args, opts) => ({ status: 0, stdout: `made\n${opts.env.GH_TOKEN}\n`, stderr: '' });
+  assert.equal(await shim(w, 'pr', 'create', '-t', 'x', '-b', 'y'), 0, printed(w).err);
+  const [run] = ghSpawns(w).filter(s => s.args[0] === 'pr');
+  assert.equal(run.file, w.ghPath);
+  assert.ok(isAbsolute(run.file));
+  assert.equal(run.cwd, w.cwd);
+  assert.equal(run.env.GH_REPO, REPO);
+  assert.match(run.env.GH_TOKEN, /^ghs_/);
+  assert.equal(run.env.GH_CONFIG_DIR, 'C:\\placeholder');
+  assert.equal(run.env.PACT_GH_SHIM, '1');
+  assert.ok(w.spy.spawns.every(s => !String(s.file).startsWith(w.cwd)), 'no gh from the caller\'s folder ran');
+  assert.equal(printed(w).out, 'made\n(withheld)\n');
+  assert.ok(!leakSurface(w).includes(run.env.GH_TOKEN));
+});
+
+// PACT-185 C6: setup and refresh record the real gh: gh.exe only on Windows, empty and relative PATH entries skipped.
+test('PACT-185 C6: refresh records the real gh: a gh.cmd ahead of gh.exe is skipped, and so are empty, relative and in-folder PATH entries', async t => {
+  const w = world(t);
+  readBack(w);
+  const first = tempDir(t, 'pact-ghapp-cmd-');
+  for (const name of ['gh.cmd', 'gh.bat', 'gh.ps1']) writeFileSync(join(first, name), '');
+  mkdirSync(join(w.cwd, 'bin'));
+  writeFileSync(join(w.cwd, 'bin', 'gh.exe'), '');
+  // The empty and relative entries resolve under the process's folder, which holds a gh.exe for each: taking one changes the record.
+  const here = tempDir(t, 'pact-ghapp-relcwd-');
+  mkdirSync(join(here, 'rel-bin'));
+  writeFileSync(join(here, 'gh.exe'), '');
+  writeFileSync(join(here, 'rel-bin', 'gh.exe'), '');
+  // The world's own gh.exe comes last; the record it had is gone, so refresh must find it.
+  w.io.env.PATH = ['', 'rel-bin', join(w.cwd, 'bin'), first, w.bin].join(delimiter);
+  writeFileSync(join(w.home, '.pact', 'gh-path.json'), '{}');
+  const startedIn = process.cwd();
+  process.chdir(here);
+  try {
+    assert.equal(await main(['refresh', '--provider', 'claude'], w.io), 0, printed(w).err);
+  } finally {
+    process.chdir(startedIn);
+  }
+  assert.deepEqual(JSON.parse(readFileSync(join(w.home, '.pact', 'gh-path.json'), 'utf8')), { gh: w.ghPath }, 'no empty, relative or in-folder entry was taken, and no .cmd');
+});
+
+// PACT-185 C6: elsewhere, a gh that is not executable is skipped (POSIX only: Windows has no executable bit).
+test('PACT-185 C6: on POSIX, refresh skips a gh with no executable bit', { skip: process.platform === 'win32' }, async t => {
+  const w = world(t, { platform: 'linux' });
+  readBack(w);
+  const first = tempDir(t, 'pact-ghapp-noexec-');
+  writeFileSync(join(first, 'gh'), '');
+  chmodSync(join(first, 'gh'), 0o644);
+  w.io.env.PATH = [first, w.bin].join(delimiter);
+  assert.equal(await main(['refresh', '--provider', 'claude'], w.io), 0, printed(w).err);
+  assert.deepEqual(JSON.parse(readFileSync(join(w.home, '.pact', 'gh-path.json'), 'utf8')), { gh: w.ghPath });
+});
+
+// PACT-185 C6: a record that is not a usable gh is refused before any mint.
+test('PACT-185 C6: a recorded .cmd, a symlink, a path in a marker folder, a missing or relative record are refused gh/unrecorded before any mint', async t => {
+  const rows = [
+    { id: 'a .cmd', path: w => { const p = join(tempDir(t, 'pact-ghapp-cmd-'), 'gh.cmd'); writeFileSync(p, ''); return p; } },
+    { id: 'a marker folder', path: w => { const d = shimFolder(t, 'gh.exe'); return realpathSync.native(join(d, 'gh.exe')); } },
+    { id: 'a symlink', path: w => { const p = join(tempDir(t, 'pact-ghapp-link-'), 'gh.exe'); try { symlinkSync(w.ghPath, p, 'file'); } catch { return null; } return p; } },
+    { id: 'a missing file', path: w => join(w.bin, 'nothing.exe') },
+    { id: 'a relative path', path: () => 'gh.exe' },
+    { id: 'no record', path: () => undefined },
+  ];
+  for (const r of rows) {
+    const w = world(t);
+    const p = r.path(w);
+    if (p === null) {
+      t.diagnostic(`${r.id}: a symlink cannot be made here`);
+      continue;
+    }
+    if (p === undefined) writeFileSync(join(w.home, '.pact', 'gh-path.json'), 'not json');
+    else writeGhPath(w, p);
+    assert.equal(await main(['gh', '--provider', 'claude', '-R', REPO, '--', 'issue', 'list'], w.io), 1, r.id);
+    refusedBeforeMint(w, 'gh/unrecorded', r.id);
+    assert.equal(w.spy.spawns.length, 0, `${r.id}: nothing ran`);
+  }
+});
+
+// PACT-185 C7: the copied reader refuses what it can't read for sure, and prints nothing of the URL.
+test('PACT-185 C7: the .git reader refuses repo/unknown on include, insteadOf, two origin URLs and a URL with a token in it, and prints no part of the URL', async t => {
+  const CANARY = `canary${'q'.repeat(18)}`;
+  const rows = [
+    { id: 'include', config: `[include]\n\tpath = ${CANARY}\n${origin(`https://github.com/${OWNER}/sandbox.git`)}` },
+    { id: 'includeIf', config: `${origin(`https://github.com/${OWNER}/sandbox.git`)}[includeIf "gitdir:${CANARY}/"]\n\tpath = x\n` },
+    { id: 'insteadOf', config: `${origin(`gh:${OWNER}/sandbox`)}[url "https://github.com/${CANARY}/"]\n\tinsteadOf = gh:\n` },
+    { id: 'pushInsteadOf', config: `${origin(`https://github.com/${OWNER}/sandbox.git`)}[url "https://github.com/${CANARY}/"]\n\tpushInsteadOf = https://github.com/\n` },
+    { id: 'two origin URLs', config: `${origin(`https://github.com/${OWNER}/sandbox.git`)}\turl = https://github.com/${CANARY}/x.git\n` },
+    { id: 'a token in the URL', config: origin(`https://x-access-token:${CANARY}@github.com/${OWNER}/sandbox.git`) },
+    { id: 'a port', config: origin(`https://github.com:443/${OWNER}/${CANARY}.git`) },
+    { id: 'another host', config: origin(`https://gitlab.com/${OWNER}/${CANARY}.git`) },
+    { id: 'plain http', config: origin(`http://github.com/${OWNER}/${CANARY}.git`) },
+    { id: 'a user other than git over SSH', config: origin(`${CANARY}@github.com:${OWNER}/sandbox.git`) },
+    { id: 'invalid config', config: `[remote "origin"\n\turl = https://github.com/${OWNER}/${CANARY}.git\n` },
+    { id: 'no origin', config: '[core]\n\tbare = false\n' },
+    { id: 'no .git', config: null },
+  ];
+  for (const r of rows) {
+    const w = world(t);
+    if (r.config !== null) gitConfig(w.cwd, r.config);
+    assert.equal(await shim(w, 'pr', 'list'), 1, r.id);
+    refusedBeforeMint(w, 'repo/unknown', r.id);
+    assert.ok(!leakSurface(w).includes(CANARY), `${r.id}: nothing of the URL is printed`);
+  }
+  // A symlinked .git is refused too, where a link can be made.
+  const s = world(t);
+  const real = tempDir(t, 'pact-ghapp-realgit-');
+  writeFileSync(join(real, 'config'), origin(`https://github.com/${REPO}.git`));
+  try {
+    symlinkSync(real, join(s.cwd, '.git'), process.platform === 'win32' ? 'junction' : 'dir');
+    assert.equal(await shim(s, 'pr', 'list'), 1);
+    refusedBeforeMint(s, 'repo/unknown', 'a symlinked .git');
+  } catch (e) {
+    if (e?.code !== 'EPERM') throw e;
+    t.diagnostic('a symlinked .git cannot be made here');
+  }
+  // The control: the three forms it takes, the host in any letter case, from a subfolder too.
+  for (const url of [`https://github.com/${REPO}`, `git@github.com:${REPO}.git`, `ssh://git@github.com/${REPO}.git`, `https://GitHub.com/${REPO}.git`]) {
+    const w = world(t);
+    gitConfig(w.cwd, origin(url));
+    mkdirSync(join(w.cwd, 'sub'));
+    w.io.cwd = join(w.cwd, 'sub');
+    assert.equal(await shim(w, 'pr', 'list'), 0, `${url}: ${printed(w).err}`);
+    assert.equal(ghSpawns(w).at(-1).env.GH_REPO, REPO, url);
+  }
+});
+
+// PACT-185 C8: the shim's text under a real sh passes its arguments through byte for byte.
+test('PACT-185 C8: the shim text under sh passes a&b, "x", $HOME, * and a space byte for byte with NODE_OPTIONS unset, and exits 1 with no provider', { skip: process.platform === 'win32' }, t => {
+  const home = tempDir(t, 'pact-ghapp-shimhome-');
+  mkdirSync(join(home, '.pact', 'tools'), { recursive: true });
+  writeFileSync(join(home, '.pact', 'tools', 'gh-app.mjs'), 'process.stdout.write(JSON.stringify({ argv: process.argv.slice(2), nodeOptions: process.env.NODE_OPTIONS ?? null }));\n');
+  const file = join(home, 'gh');
+  writeFileSync(file, shimText());
+  assert.ok(!shimText().includes(home) && !shimText().includes(process.env.HOME ?? '\0'), 'no home path in the text');
+  const args = ['a&b', '"x"', '$HOME', '*', 'a b'];
+  const base = { PATH: process.env.PATH, HOME: home };
+  const r = spawnSync('sh', [file, ...args], { cwd: home, env: { ...base, PACT_GH_PROVIDER: 'claude', NODE_OPTIONS: '--max-old-space-size=256' }, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(JSON.parse(r.stdout), { argv: ['gh', '--provider', 'claude', '--shim', '--', ...args], nodeOptions: null });
+  const off = spawnSync('sh', [file, 'pr', 'list'], { cwd: home, env: base, encoding: 'utf8' });
+  assert.equal(off.status, 1);
+  assert.equal(off.stdout, '');
+  assert.equal(off.stderr.trim().split('\n').length, 1, 'one line');
+});
+
+// PACT-185 C9: the copied .git reader and the guard's agree on shared fixtures, through answerCall's outcomes.
+test('PACT-185 C9: where gh-app reads owner O, a gh write there is denied with pin owner O and allowed with another; where gh-app refuses, the guard denies for both', async t => {
+  const pinFor = login => {
+    const home = tempDir(t, 'pact-ghapp-pin-');
+    mkdirSync(join(home, '.pact', 'guard'), { recursive: true });
+    writeFileSync(join(home, '.pact', 'guard', 'rules.json'), JSON.stringify({ rules: guardRules(['cleaner']), identity: { enabled: true, posterOn: true } }));
+    writeFileSync(join(home, '.pact', 'github.json'), JSON.stringify({ owner: { login, id: 99 }, apps: { claude: { app_id: 13, slug: 'my-claude-app', bot_login: 'my-claude-app[bot]', bot_id: 24 } } }));
+    return { home, tableFile: join(home, '.pact', 'guard', 'rules.json') };
+  };
+  const owners = { own: pinFor('OwnerLogin'), other: pinFor('SomeoneElse') };
+  const denied = (cwd, pin) => answerCall({ command: 'gh pr create -t x -b y', provider: 'claude', cwd, canOverwrite: false, env: { HOME: pin.home }, tableFile: pin.tableFile, platform: process.platform })?.decision === 'deny';
+  const fsIo = cwd => ({ cwd, fs: { lstatSync, realpathSync, openSync, readSync, closeSync } });
+  // A copy of the guard test's makeGitRepo: a work folder whose .git is a folder, or a linked worktree's gitdir file.
+  const repoAt = ({ config, worktreeConfig = null, linked = false, sub = false }) => {
+    const root = tempDir(t, 'pact-ghapp-repo-');
+    const work = join(root, 'repo');
+    mkdirSync(work, { recursive: true });
+    if (!linked) gitConfig(work, config);
+    else {
+      const common = join(root, 'main-git');
+      const wt = join(common, 'worktrees', 'wt1');
+      mkdirSync(wt, { recursive: true });
+      writeFileSync(join(work, '.git'), `gitdir: ${wt}\n`);
+      writeFileSync(join(wt, 'commondir'), '../..\n');
+      writeFileSync(join(common, 'config'), config);
+      if (worktreeConfig !== null) writeFileSync(join(wt, 'config.worktree'), worktreeConfig);
+    }
+    if (!sub) return work;
+    mkdirSync(join(work, 'a', 'b'), { recursive: true });
+    return join(work, 'a', 'b');
+  };
+  const reads = [
+    { id: 'https', cwd: repoAt({ config: origin('https://github.com/OwnerLogin/my-repo.git') }) },
+    { id: 'scp', cwd: repoAt({ config: origin('git@github.com:OwnerLogin/my-repo.git') }) },
+    { id: 'ssh', cwd: repoAt({ config: origin('ssh://git@github.com/OwnerLogin/my-repo') }) },
+    { id: 'a subfolder', cwd: repoAt({ config: origin('https://github.com/OwnerLogin/my-repo.git'), sub: true }) },
+    { id: 'a linked worktree', cwd: repoAt({ config: origin('https://github.com/OwnerLogin/my-repo.git'), linked: true }) },
+    { id: 'origin in config.worktree', cwd: repoAt({ config: '[extensions]\n\tworktreeConfig = true\n', worktreeConfig: origin('https://github.com/OwnerLogin/my-repo.git'), linked: true }) },
+  ];
+  for (const r of reads) {
+    assert.deepEqual(originRepo(fsIo(r.cwd)), { owner: 'OwnerLogin', name: 'my-repo' }, r.id);
+    assert.equal(denied(r.cwd, owners.own), true, `${r.id}: denied with pin owner O`);
+    assert.equal(denied(r.cwd, owners.other), false, `${r.id}: allowed with another pin owner`);
+  }
+  const refusals = [
+    { id: 'include', cwd: repoAt({ config: `[include]\n\tpath = x\n${origin('https://github.com/SomeoneElse/r.git')}` }) },
+    { id: 'insteadOf', cwd: repoAt({ config: `${origin('https://github.com/SomeoneElse/r.git')}[url "https://github.com/"]\n\tinsteadOf = gh:\n` }) },
+    { id: 'include in config.worktree', cwd: repoAt({ config: `[extensions]\n\tworktreeConfig = yes\n${origin('https://github.com/SomeoneElse/r.git')}`, worktreeConfig: '[include]\n\tpath = /x\n', linked: true }) },
+  ];
+  const linkRoot = tempDir(t, 'pact-ghapp-linked-');
+  const target = repoAt({ config: origin('https://github.com/SomeoneElse/r.git') });
+  try {
+    mkdirSync(join(linkRoot, 'repo'));
+    symlinkSync(join(target, '.git'), join(linkRoot, 'repo', '.git'), process.platform === 'win32' ? 'junction' : 'dir');
+    refusals.push({ id: 'a symlinked .git', cwd: join(linkRoot, 'repo') });
+  } catch (e) {
+    if (e?.code !== 'EPERM') throw e;
+    t.diagnostic('a symlinked .git cannot be made here');
+  }
+  for (const r of refusals) {
+    assert.throws(() => originRepo(fsIo(r.cwd)), e => e instanceof Refusal && e.id === 'repo/unknown', r.id);
+    assert.equal(denied(r.cwd, owners.own), true, `${r.id}: the guard denies for pin owner O`);
+    assert.equal(denied(r.cwd, owners.other), true, `${r.id}: and for another pin owner`);
+  }
+});
+
+const PUBLIC_READ_KEY = 'the-pact/gh-app/claude/token/-public/public-read';
+const ANCHOR_KEY = 'the-pact/gh-app/claude/token/-public/anchor';
+const WIDE_BODY = { permissions: { metadata: 'read' } };
+const NARROW_BODY = name => ({ repositories: [name], permissions: { metadata: 'read' } });
+/** Each call to GitHub but the pin's installation lookups, as "<method> <path>" with the token it carried, by name. */
+const callsOf = (w, names) => w.spy.fetches
+  .filter(f => !/\/installation$/.test(new URL(f.url).pathname))
+  .map(f => {
+    const auth = (f.headers?.Authorization ?? '').replace('Bearer ', '');
+    const who = Object.entries(names).find(([, v]) => v === auth)?.[0] ?? (auth.split('.').length === 3 ? 'jwt' : 'other');
+    return `${f.method} ${new URL(f.url).pathname}${new URL(f.url).search} as ${who}${f.body ? ` ${JSON.stringify(f.body)}` : ''}`;
+  });
+
+// PACT-185 C11: a shim read where the app isn't installed sees what the app sees, with a metadata token narrowed to one of the owner's repos; a write there stays refused.
+test('PACT-185 C11: a shim read on a repo the app is not installed on finds an anchor with a wide token it revokes at once, runs with a metadata token narrowed to the anchor, caches both, and forget clears both; a write there stays install/none', async t => {
+  const w = world(t);
+  w.state.installationRepos = [{ name: 'private-repo', private: true }, { name: 'anchor-repo', private: false }, 'other-repo'];
+  for (const r of ['someone-else/x', 'someone-else/y', 'someone-else/z']) w.state.notInstalled.add(r);
+  w.state.gh = () => ({ status: 0, stdout: 'ok\n', stderr: '' });
+  assert.equal(await shim(w, 'pr', 'list', '-R', 'someone-else/x'), 0, printed(w).err);
+  const [wide, narrow] = w.state.minted.map(m => m.token);
+  assert.deepEqual(callsOf(w, { wide, narrow }), [
+    `POST /app/installations/${IDS.inst}/access_tokens as jwt ${JSON.stringify(WIDE_BODY)}`,
+    'GET /installation/repositories?per_page=100 as wide',
+    'DELETE /installation/token as wide',
+    `POST /app/installations/${IDS.inst}/access_tokens as jwt ${JSON.stringify(NARROW_BODY('anchor-repo'))}`,
+  ]);
+  assert.ok(w.spy.fetches.some(f => new URL(f.url).pathname === `/users/${OWNER}/installation`), 'the owner\'s own installation');
+  const run = () => ghSpawns(w).filter(s => s.args[0] !== 'api').at(-1);
+  assert.equal(run().env.GH_TOKEN, narrow);
+  assert.equal(run().env.GH_REPO, 'someone-else/x', 'GH_REPO stays the chosen repo');
+  assert.deepEqual(w.state.revoked, [wide], 'the wide token is revoked, the narrow one kept');
+  assert.deepEqual(JSON.parse(w.store.get(ANCHOR_KEY).toString('utf8')), { name: 'anchor-repo' }, 'the public repo, though a private one is listed first');
+  assert.ok(![...w.store.values()].some(b => Buffer.from(b).toString('utf8').includes('private-repo')) && !leakSurface(w).includes('private-repo'), 'the other names are neither kept nor printed');
+  // A second read reuses the cached token: no mint, no listing.
+  const before = w.spy.fetches.length;
+  assert.equal(await shim(w, 'issue', 'list', '-R', 'someone-else/y'), 0, printed(w).err);
+  assert.equal(run().env.GH_TOKEN, narrow);
+  assert.ok(w.spy.fetches.slice(before).every(f => f.method === 'GET' && /\/installation$/.test(new URL(f.url).pathname)), 'only the repo\'s own lookup');
+  // With the token gone and the anchor kept, the next read mints narrow at once: no wide mint, no listing.
+  w.store.delete(PUBLIC_READ_KEY);
+  const mark = w.spy.fetches.length;
+  assert.equal(await shim(w, 'issue', 'list', '-R', 'someone-else/z'), 0, printed(w).err);
+  const third = w.state.minted.at(-1).token;
+  assert.deepEqual(w.spy.fetches.slice(mark).filter(f => f.method !== 'GET' || !/\/installation$/.test(new URL(f.url).pathname)).map(f => `${f.method} ${JSON.stringify(f.body)}`), [`POST ${JSON.stringify(NARROW_BODY('anchor-repo'))}`]);
+  assert.equal(run().env.GH_TOKEN, third);
+  // A write there, and today's entry, stay refused, with no mint.
+  w.spy.err.length = 0;
+  const mints = w.state.minted.length;
+  assert.equal(await shim(w, 'pr', 'create', '-R', 'someone-else/x', '-t', 'x', '-b', 'y'), 1);
+  assert.equal(await main(['gh', '--provider', 'claude', '-R', 'someone-else/x', '--', 'pr', 'list'], w.io), 1);
+  assert.equal(printed(w).err, `gh-app: ${REASONS['install/none']}\n`.repeat(2));
+  assert.equal(w.state.minted.length, mints, 'no mint');
+  assert.equal(ghSpawns(w).filter(s => s.args[0] === 'pr' && s.args[1] !== 'list').length, 0, 'gh never ran for the write');
+  // forget clears the token and the anchor; the anchor is deleted, never sent as a token to revoke.
+  w.spy.out.length = 0;
+  w.spy.err.length = 0;
+  assert.equal(await main(['forget', '--provider', 'claude'], w.io), 0, printed(w).err);
+  assert.equal(w.store.has(PUBLIC_READ_KEY) || w.store.has(ANCHOR_KEY), false, 'forget clears both');
+  assert.ok(w.state.revoked.includes(third), 'and revokes the cached token');
+  assert.doesNotMatch(printed(w).out, /not confirmed/, 'the anchor entry is not taken for a token');
+});
+
+// PACT-185 C11: the installation-wide token finds the anchor and nothing else: it is revoked, and reaches no child, output or cache, whatever happens.
+test('PACT-185 C11: the wide token is revoked and is in no child env, output or cache when the listing fails, when it lists no repo, and when the narrowed mint names the wrong repo', async t => {
+  const wrongToken = `ghs_${'n'.repeat(36)}`;
+  const rows = [
+    { id: 'the listing answers 500', setup: w => { w.state.listingStatus = 500; }, reason: 'net' },
+    { id: 'the listing fetch rejects', setup: w => { w.state.listingStatus = 'throw'; }, reason: 'net' },
+    { id: 'the listing names no repo', setup: w => { w.state.installationRepos = []; }, reason: 'install/none' },
+    {
+      id: 'the narrowed mint names another repo',
+      setup: w => {
+        w.knownTokens.add(wrongToken);
+        w.state.mintOverride = body => (body.repositories ? { status: 201, body: { token: wrongToken, expires_at: new Date(w.state.now + 3.6e6).toISOString(), repositories: [{ name: 'not-the-anchor' }] } } : null);
+      },
+      reason: 'shape',
+      alsoRevoked: wrongToken,
+    },
+  ];
+  for (const r of rows) {
+    const w = world(t);
+    w.state.notInstalled.add('someone-else/x');
+    r.setup(w);
+    assert.equal(await shim(w, 'pr', 'list', '-R', 'someone-else/x'), 1, r.id);
+    assert.equal(printed(w).err, `gh-app: ${REASONS[r.reason]}\n`, r.id);
+    assert.equal(w.state.minted.length, 1, `${r.id}: one wide mint`);
+    assert.deepEqual(w.state.minted[0].body, WIDE_BODY, r.id);
+    const wide = w.state.minted[0].token;
+    const bad = [wide, ...(r.alsoRevoked ? [r.alsoRevoked] : [])];
+    assert.deepEqual(w.state.revoked, bad, `${r.id}: revoked`);
+    assert.equal(ghSpawns(w).filter(s => s.args[0] === 'pr').length, 0, `${r.id}: gh never ran`);
+    for (const tok of bad) {
+      assert.ok(w.spy.spawns.every(s => !Object.values(s.env ?? {}).includes(tok)), `${r.id}: in no child env`);
+      assert.ok(!leakSurface(w).includes(tok), `${r.id}: in no output`);
+      assert.ok([...w.store.values()].every(b => !Buffer.from(b).toString('utf8').includes(tok)), `${r.id}: in no cache entry`);
+    }
+    assert.equal(w.store.has(PUBLIC_READ_KEY), false, `${r.id}: nothing cached`);
+  }
 });
