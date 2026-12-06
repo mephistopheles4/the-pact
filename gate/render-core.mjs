@@ -75,8 +75,8 @@
 // filled with a fixed notice naming its digest, its values and its edited
 // parts.
 //
-// The skills list (#183 T4a) names skill folders in pinned repos, for the
-// cloud setup to fetch once it reads a configuration (#183 T4b); the renderer
+// The skills list (#183 T4a) names skill folders in pinned repos, which nothing
+// fetches; the renderer
 // only checks it and reports it, and the install fetches nothing. Each entry is one repo, named once (compared
 // without case), at a full 40-hex lowercase commit, with one or more paths;
 // each path's segments are letters, digits, '.', '_' or '-', none starting
@@ -253,7 +253,7 @@ const BASE_KEYS = Object.freeze(['schema', 'sensitive', 'edits', 'workflows']);
 // The decision models `decision-model` may name: the one the coverage tool asks. A project may not set the key.
 const DECISION_MODELS = Object.freeze(['clef-flash', 'clef-full', 'jev']);
 const HARNESS_ID_RE = /^[a-z][a-z0-9-]{0,31}$/;
-// Skill sources (#183 T4a): named for the cloud setup to fetch; the render only
+// Skill sources (#183 T4a): nothing fetches them; the render only
 // checks them and reports each path. builder/parts.mjs's skillsProblems holds
 // the same checks for the builder and its page, and a test holds the two equal.
 const SKILL_REPO_RE = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.+$)(?![A-Za-z0-9._-]*\.[Gg][Ii][Tt]$)[A-Za-z0-9._-]+$/;

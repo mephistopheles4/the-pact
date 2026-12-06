@@ -35,12 +35,12 @@ export const MAX_UNCOVERED_LINES = 100;
 /**
  * Paths left out, repo-relative with forward slashes: a prefix ends in '/'.
  * The logs and ADRs (the issue's own exclusions), test fixtures, which must
- * stay byte for byte, and what sessions load whole: the rules file with its
- * rendered cloud copy, AGENTS.md (CLAUDE.md imports it), the agents and the
+ * stay byte for byte, and what sessions load whole: the rules file,
+ * AGENTS.md (CLAUDE.md imports it), the agents and the
  * commands. And README.md, written for people. Anthropic's guidance asks for a
  * table in reference files a model may read only in part (ADR 0168).
  */
-export const EXCLUDED = Object.freeze(['docs/log/', 'docs/adr/', 'gate/tests/fixtures/', 'pact/rules.md', 'cloud-sessions/CLAUDE.cloud.md', 'pact/agents/', 'pact/commands/', 'AGENTS.md', 'README.md']);
+export const EXCLUDED = Object.freeze(['docs/log/', 'docs/adr/', 'gate/tests/fixtures/', 'pact/rules.md', 'pact/agents/', 'pact/commands/', 'AGENTS.md', 'README.md']);
 
 /** What a config holds when a key is left out: this repo's own values. */
 export const DEFAULTS = Object.freeze({ maxUncoveredLines: MAX_UNCOVERED_LINES, exclude: EXCLUDED });
