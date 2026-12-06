@@ -53,8 +53,11 @@ const TOOL_WARNS = Object.freeze({
 // below are made from this table, and so is rules.json, which the shared guard
 // reads in a harness with a hook. Each rule: an id, a decision, the switch it
 // hangs on, and either the command words it matches, `*` standing for one or
-// more words, or the parts a command's text holds in order. Each carries a `why` (PACT-202): fixed text, why it blocks
-// and what to run instead, which every harness's refusal shows after the rule's id. It names no path value or secret.
+// more words, or the parts a command's text holds in order. Each carries a
+// `why` (PACT-202): fixed text, why it blocks and what to run instead, which
+// the guard's hooks show after the rule's id. Claude Code with only the
+// cleaner on has no hook, and its permission rules show Claude Code's own
+// text. A why names no path value or secret.
 /**
  * @typedef {{ id: string, decision: string, switch: string, why: string, harness?: string, words?: readonly string[], contains?: readonly string[],
  *   env?: readonly string[], gitConfig?: readonly string[], unless?: string, anyCase?: boolean, wordEnd?: boolean, flagCluster?: boolean }} GuardRule
@@ -63,11 +66,11 @@ const TOOL_WARNS = Object.freeze({
 const rule = (id, decision, on, key, list, why) => Object.freeze({ id, decision, switch: on, [key]: Object.freeze(list), why });
 const deny = (id, on, words, why) => rule(id, 'deny', on, 'words', words.split(' '), why);
 // The whys a family of rows shares.
-const WHY_WORKTREE = 'A worktree is removed only through the cleaner, which checks it first and stops a finished session in it. Run node "$HOME/.pact/tools/cleaner.mjs" show, then remove with the tags it prints.';
-const WHY_BRANCH = 'A local branch is deleted only through the cleaner, which checks it first. Run node "$HOME/.pact/tools/cleaner.mjs" show, then remove with the tags it prints.';
+const WHY_WORKTREE = 'A worktree is removed only through the cleaner, which checks it first and stops a finished session in it. Run node "$HOME/.pact/tools/cleaner.mjs" show, then remove --yes with the tags it printed.';
+const WHY_BRANCH = 'A local branch is deleted only through the cleaner, which checks it first. Run node "$HOME/.pact/tools/cleaner.mjs" show, then remove --yes with the tags it printed.';
 const WHY_PASS_CLI = 'A session reaches Proton Pass only through signet, which runs pass-cli as the agent identity. Run node "$HOME/.pact/tools/signet.mjs" help, then use its run.';
-const WHY_SIGNET_STORE = 'Signet\'s folders and store entries hold its tokens and pin, which a session never reads or changes. Use node "$HOME/.pact/tools/signet.mjs" status or help.';
-const WHY_GH_AUTH = 'gh auth here would change or hand out gh\'s login, past the pinned app. gh-app.mjs keeps the app\'s login: run node "$HOME/.pact/tools/gh-app.mjs" status --provider <provider>.';
+const WHY_SIGNET_STORE = 'Signet\'s folders and store entries hold its tokens and pin, which a session never reads or changes. Use node "$HOME/.pact/tools/signet.mjs" status --provider <provider>, or its help.';
+const WHY_GH_AUTH = 'gh auth would change or print gh\'s login and bypass the pinned app. Write to GitHub through node "$HOME/.pact/tools/gh-app.mjs" gh --provider <provider> -R <owner>/<repo> -- <args>; to check the login, run its status --provider <provider>.';
 /** @type {readonly GuardRule[]} */
 export const GUARD_RULES = Object.freeze([
   deny('worktree-remove', 'cleaner', 'git worktree remove', WHY_WORKTREE),
@@ -81,7 +84,7 @@ export const GUARD_RULES = Object.freeze([
   // One contains pattern with a gap on every side, since quotes, `env -u NODE_OPTIONS`, `node.exe`, `& node` and
   // `$env:` prefixes all sit around the path; for an ask rule a match it shouldn't make only prompts.
   rule('cleaner-override', 'ask', 'cleaner', 'contains', ['cleaner.mjs', 'remove', '--override'],
-    '--override removes a worktree the cleaner\'s checks would keep, so the owner decides. Without it, run remove --yes with the tags show printed.'),
+    '--override removes a worktree the cleaner\'s checks would keep, so the owner decides. Without it, run node "$HOME/.pact/tools/cleaner.mjs" show, then remove --yes with the tags it printed.'),
   // signet's (spec 0026 S8.3), against a steered session and a session's mistake: a session runs pass-cli only through
   // signet, never names the agent token's variable or signet's folders, and never runs setup, the owner's to run in their
   // own terminal. A speed bump: a quoted program name, a nested shell, an editor tool or an unguarded harness goes around
@@ -114,17 +117,17 @@ export const GUARD_RULES = Object.freeze([
   identityRow('identity-env-gh-config', 'env', ['GH_CONFIG_DIR', 'PACT_GH_SHIM', 'PACT_GH_PROVIDER'],
     'These variables choose gh\'s config and the pact\'s gh shim, which keep gh writes on the pinned app. Leave them as the install set them, and write through node "$HOME/.pact/tools/gh-app.mjs" gh.'),
   identityRow('identity-env-gh-token', 'env', ['GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN', 'GH_HOST'],
-    'A token or host variable would make gh act as someone other than the pinned app. Leave it unset or empty; gh-app.mjs gh gives the app\'s own token.', { unless: 'empty' }),
+    'A token or host variable would make gh act as someone other than the pinned app. Leave it unset or empty, and write through node "$HOME/.pact/tools/gh-app.mjs" gh, which uses the app\'s own token.', { unless: 'empty' }),
   identityRow('identity-env-git', 'env', ['GIT_CONFIG_SYSTEM', 'GIT_CONFIG_COUNT', 'GIT_CONFIG_PARAMETERS', 'GIT_ASKPASS', 'SSH_ASKPASS', 'GIT_SSH_COMMAND', 'GIT_SSH'],
-    'These variables steer git\'s config, credentials or SSH, and could take a git write off the pinned app. Leave them as the session holds them.'),
+    'These variables steer git\'s config, credentials or SSH, and could take a git write off the pinned app. Leave them as the session holds them, and run the git command without setting them.'),
   identityRow('identity-env-prompt', 'env', ['GIT_TERMINAL_PROMPT'],
-    'GIT_TERMINAL_PROMPT stays 0, so git never asks for a login. Set it to 0 or leave it alone.', { unless: 'prompt-off' }),
+    'GIT_TERMINAL_PROMPT must stay 0, so git never asks for a login. Leave it alone or set it to 0.', { unless: 'prompt-off' }),
   identityRow('identity-env-gitconfig', 'env', ['GIT_CONFIG_GLOBAL'],
     'GIT_CONFIG_GLOBAL may name only the pinned app\'s gitconfig, which the install set. Leave it as the session holds it, or set it to that gitconfig.', { unless: 'pinned-gitconfig' }),
   identityRow('identity-env-path', 'env', ['PATH'],
-    'A PATH that drops the pact\'s gh shim lets gh run past the pinned app. Add to PATH (keep $PATH in the new value), never replace it.', { unless: 'keeps-path' }),
+    'A PATH that drops the pact\'s gh shim lets gh run past the pinned app. Add to PATH and keep its old value in the new one; never replace it.', { unless: 'keeps-path' }),
   identityRow('identity-git-config', 'gitConfig', ['credential.', 'url.', 'http.', 'include', 'remote.', 'branch.', 'alias.', 'core.askpass', 'core.sshcommand'],
-    'These git config keys steer credentials, remotes, URLs, includes and aliases, and could take a git write off the pinned app. Don\'t set them in a call; ask the owner to change git\'s config.'),
+    'These git config keys steer credentials, remotes, URLs, includes and aliases, and could take a git write off the pinned app. Don\'t set them with git -c or git config; ask the owner to change git\'s config.'),
   identityRow('identity-git-config-env', 'contains', ['git', '--config-env'],
     'git --config-env sets git config from a variable, and could take a git write off the pinned app. Run git without it.'),
   ...['token', 'login', 'logout', 'switch', 'refresh', 'setup-git', 'git-credential'].map(sub => identityRow(`identity-gh-auth-${sub}`, 'contains', ['gh auth', ` ${sub}`], WHY_GH_AUTH, { anyCase: true, wordEnd: true })),

@@ -55,6 +55,7 @@ test('bad case: a table of any other shape is a table failure', () => {
     { ...good, why: '' },
     { ...good, why: 'x'.repeat(401) },
     { ...good, why: 'a\nb' },
+    { ...good, why: 'a\tb' },
   ].map(r => JSON.stringify({ rules: [r] }))];
   for (const text of bad) assert.throws(() => guard.parseTable(text), { code: 'table' }, text);
 });
@@ -335,6 +336,8 @@ for (const format of core.GUARD_FORMATS) {
     // PACT-202 C4: a table whose rows carry no why answers as before.
     const bare = installed(t, ALL.map(({ why, ...r }) => r));
     denied(runWrapper(bare, format, CALLS[format](ONE['worktree-remove'])), format, blocksBare('worktree-remove'));
+    const bareAsk = format === 'codex' ? 'This needs the owner: ask them to run it in a terminal.' : `The pact's guard asks the owner before this command (rule cleaner-override).`;
+    denied(runWrapper(bare, format, CALLS[format](ONE['cleaner-override'])), format, bareAsk, 'force_ask');
   });
 
   // #PACT-121 #PACT-119 C2, C11

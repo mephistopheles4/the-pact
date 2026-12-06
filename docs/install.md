@@ -845,7 +845,8 @@ format, get the active rules from a `pact-guard` hook the install adds.
   prompt (`force_ask`) in Antigravity and deny in Codex. Each refusal or ask
   from a rule names the rule, why it blocks and what to run instead, such as
   the cleaner's `show` or `signet.mjs help`: fixed text each row of the table
-  carries as `why`, never anything from the command. Under `agent-identity`,
+  carries as `why`, never anything from the command. Claude Code with only the
+  cleaner on has no hook, so its permission rules show Claude Code's own text. Under `agent-identity`,
   when the provider is pinned in `~/.pact/github.json` (unpinned Codex and
   Antigravity pass through; a symlinked, oversized, or malformed `github.json`
   fails closed `pin`), `identity-gh` denies plain `gh` writes on owner repos
