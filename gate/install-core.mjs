@@ -107,8 +107,9 @@ export const GUARD_RULES = Object.freeze([
   identityRow('identity-git-config', 'gitConfig', ['credential.', 'url.', 'http.', 'include', 'remote.', 'branch.', 'alias.', 'core.askpass', 'core.sshcommand']),
   identityRow('identity-git-config-env', 'contains', ['git', '--config-env']),
   ...['token', 'login', 'logout', 'switch', 'refresh', 'setup-git', 'git-credential'].map(sub => identityRow(`identity-gh-auth-${sub}`, 'contains', ['gh auth', ` ${sub}`], { anyCase: true, wordEnd: true })),
-  // `-t` stands for --show-token too, which holds it; flagCluster meets a short-flag cluster holding t, such as -at.
-  identityRow('identity-gh-auth-status-token', 'contains', ['gh auth status', '-t'], { anyCase: true, flagCluster: true }),
+  // `-t` stands for --show-token too, which holds it; flagCluster meets a short-flag cluster holding t, such as -at, whose
+  // letters before t hold no h, which takes a value. Any -t after gh auth counts, so -at before status does too (PACT-187 N8).
+  identityRow('identity-gh-auth-status-token', 'contains', ['gh auth', '-t'], { anyCase: true, flagCluster: true }),
 ]);
 /**
  * One identity row (PACT-186): a deny on the agent-identity switch, for Claude Code's hook alone.

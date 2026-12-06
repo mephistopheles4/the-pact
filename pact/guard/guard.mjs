@@ -1591,7 +1591,8 @@ function wordsMatch(tokens, at, words) {
 
 /**
  * Whether the segment's text holds each part in order; with `wordEnd`, the last part ends a word; with `flagCluster`,
- * the last part, a short flag such as -t, also meets a word of short flags that holds its letter, such as -at.
+ * the last part, a short flag such as -t, also meets a cluster of short flags that holds its letter, such as -at or
+ * -athgithub.com: the letters before it hold no h, which takes a value (gh's -h <host>), and anything may follow.
  */
 function containsMatch(text, parts, wordEnd = false, flagCluster = false) {
   let from = 0;
@@ -1599,7 +1600,7 @@ function containsMatch(text, parts, wordEnd = false, flagCluster = false) {
     const part = parts[p];
     let at = text.indexOf(part, from);
     if (flagCluster && p === parts.length - 1 && at === -1) {
-      return new RegExp(`(?<![\\w-])-[a-z]*${part[1]}[a-z]*(?=$|[\\s'";|&)])`, 'i').test(text.slice(from));
+      return new RegExp(`(?<![\\w-])-[a-gi-z]*${part[1]}`, 'i').test(text.slice(from));
     }
     if (wordEnd && p === parts.length - 1) {
       while (at !== -1 && /[a-z0-9_]/i.test(text[at + part.length] ?? '')) at = text.indexOf(part, at + 1);
@@ -1625,10 +1626,13 @@ const ASSIGN_RE = new RegExp(`(?<![A-Za-z0-9_\\-./])(${NAME_TEXT})(\\+?=)`, 'g')
 const PS_ASSIGN_RE = new RegExp(`\\$(?:env:(${NAME_TEXT})|\\{env:(${NAME_TEXT})\\})\\s*(\\+?=)(?!=)`, 'gi');
 // "NAME": the JSON form, as in --settings '{"env":{...}}'.
 const JSON_KEY_RE = new RegExp(`"(${NAME_TEXT})"\\s*:`, 'g');
-// An Env: drive operand, its name or wildcard after Env:, Env:\ or Env:/.
-const ENV_DRIVE_RE = /(?:^|[^A-Za-z0-9_])env:[\\/]?([^\s;|&'"`]*)/gi;
+// An Env: drive operand, its name or wildcard after Env:, Env:\ or Env:/, or after the provider's own path,
+// Environment:: or Microsoft.PowerShell.Core\Environment:: (PACT-187 N6).
+const ENV_DRIVE_RE = /(?:^|[^A-Za-z0-9_])(?:env:|(?:microsoft\.powershell\.core\\)?environment::)[\\/]?([^\s;|&'"`]*)/gi;
 // The same operand in any command's text, but not $env:NAME or ${env:NAME}, which are variables.
-const ENV_OPERAND_RE = /(?:^|[^A-Za-z0-9_${])env:[\\/]?([^\s;|&'"`]*)/gi;
+const ENV_OPERAND_RE = /(?:^|[^A-Za-z0-9_${])(?:env:|(?:microsoft\.powershell\.core\\)?environment::)[\\/]?([^\s;|&'"`]*)/gi;
+// $env:NAME or ${env:NAME} followed by a comma: one target of a list assignment, whose value isn't read (PACT-187 N7).
+const PS_LIST_TARGET_RE = new RegExp(`\\$(?:env:(${NAME_TEXT})|\\{env:(${NAME_TEXT})\\})\\s*,`, 'gi');
 // [Environment]::SetEnvironmentVariable('NAME' or ("NAME", read on the call's whole text: the tokenizer splits at the parenthesis.
 const SET_ENV_VAR_RE = new RegExp(`SetEnvironmentVariable\\s*\\(\\s*(['"])(${NAME_TEXT})\\1\\s*(?:,\\s*(?:(['"])([^'"]*)\\3|(\\$null)(?![A-Za-z0-9_])))?`, 'gi');
 const PS_ENV_REMOVE_CMDS = new Set(['remove-item', 'del', 'rm', 'ri', 'erase', 'clear-item', 'cli']);
@@ -1663,10 +1667,50 @@ function globRe(p) {
 }
 
 /**
+ * env's options, the second reading (PACT-187 S3.1 to S3.3), whose hits are added to the first's. A word starting with
+ * -- is matched, case-sensitively, by its part before any = as GNU env's prefixes: --u… unset, --i… ignore-environment
+ * (a clear), --s… split-string, --c… chdir and --a… argv0. A cluster's letters are read left to right: i is a clear;
+ * the first of u, a, C and S ends it, the rest of the word, or else the next word, being its operand; u's operand is an
+ * unset and S is a clear, since -S splits a string into more options the rows never see. Every other letter is a flag.
+ * @param {string[]} words @param {number} i the index of env's word
+ * @param {(name: string, kind: string) => void} add
+ */
+function envOptionHits(words, i, add) {
+  for (let k = i + 1; k < words.length; k++) {
+    const o = bare(words[k]);
+    const next = () => (k + 1 < words.length ? bare(words[++k]) : '');
+    if (o === '-') add('*', 'clear');
+    else if (o === '--') break;
+    else if (o.startsWith('--')) {
+      const eq = o.indexOf('=');
+      const name = o.slice(2, eq === -1 ? undefined : eq);
+      const prefixOf = (/** @type {string} */ full) => name.length > 0 && full.startsWith(name);
+      if (prefixOf('unset')) {
+        const operand = eq === -1 ? next() : o.slice(eq + 1);
+        if (operand !== '') add(operand, 'unset');
+      } else if (prefixOf('ignore-environment') || prefixOf('split-string')) add('*', 'clear');
+      else if ((prefixOf('chdir') || prefixOf('argv0')) && eq === -1) next();
+    } else if (o.startsWith('-') && o.length > 1) {
+      for (let c = 1; c < o.length; c++) {
+        const letter = o[c];
+        if (letter === 'i') add('*', 'clear');
+        else if ('uaCS'.includes(letter)) {
+          const operand = c + 1 < o.length ? o.slice(c + 1) : next();
+          if (letter === 'u' && operand !== '') add(operand, 'unset');
+          else if (letter === 'S') add('*', 'clear');
+          break;
+        }
+      }
+    } else if (!o.includes('=')) break;
+    if (endsCommand(words[k])) break;
+  }
+}
+
+/**
  * The environment overrides a segment's text holds, as { name, glob, kind, op, value }. `kind` is set (an assignment),
  * unset, clear (the whole environment) or other (a shape whose value isn't read). Names are upper-cased.
  */
-function envHits(text) {
+function envHits(text, segProg = '') {
   /** @type {{ name: string, glob: RegExp | null, kind: string, op: string, value: string }[]} */
   const hits = [];
   const add = (name, kind, op = '=', value = '') => hits.push({ name: name.toUpperCase(), glob: null, kind, op, value });
@@ -1678,6 +1722,7 @@ function envHits(text) {
     if (m[3] === '=' && /^\$null$/i.test(value)) add(m[1] ?? m[2], 'unset');
     else add(m[1] ?? m[2], 'set', m[3], value);
   }
+  for (const m of text.matchAll(PS_LIST_TARGET_RE)) add(m[1] ?? m[2], 'other');
   for (const m of text.matchAll(JSON_KEY_RE)) add(m[1], 'other');
   /** Each Env: drive operand `re` finds in `s`: a name, or a glob over names. @type {(s: string, re: RegExp, kind: string) => void} */
   const driveHits = (s, re, kind) => {
@@ -1687,23 +1732,34 @@ function envHits(text) {
       else if (new RegExp(`^${NAME_TEXT}$`).test(p)) add(p, kind);
     }
   };
-  let itemCmd = false;
+  // N5 (PACT-187): only the segment's own program, as an item command, keeps the Env: operand scan to its operands.
+  const itemCmd = PS_ENV_ITEM_CMDS.has(segProg);
   const words = text.split(/\s+/).filter(Boolean);
   for (let i = 0; i < words.length; i++) {
     const w = bare(words[i]).toLowerCase();
     const prog = w.slice(Math.max(w.lastIndexOf('/'), w.lastIndexOf('\\')) + 1).replace(/\.exe$/, '');
-    if (prog === 'unset' || prog === 'export' || prog === 'declare' || prog === 'typeset') {
+    if (prog === 'unset' || prog === 'export' || prog === 'declare' || prog === 'typeset' || prog === 'local') {
       const ops = [];
       let unexport = prog === 'unset';
       for (let k = i + 1; k < words.length && !endsCommand(words[k - 1]); k++) {
         const o = bare(words[k]);
         if (prog === 'export' && /^-[A-Za-z]*n[A-Za-z]*$/.test(o)) unexport = true;
-        // typeset is bash's other name for declare.
+        // typeset is bash's other name for declare, and local takes declare's options.
         else if (prog !== 'export' && prog !== 'unset' && /^\+[A-Za-z]*x[A-Za-z]*$/.test(o)) unexport = true;
-        else if (!/^[-+]/.test(o) && o !== '') ops.push(o.split('=')[0]);
+        else if (!/^[-+]/.test(o) && o !== '') {
+          ops.push(o.split('=')[0]);
+          // N4 (PACT-187): under local, declare or typeset, a name with no = is a new, empty variable that hides the
+          // session's, so it reads as an unset. declare -p NAME is a misfire.
+          if (prog !== 'export' && prog !== 'unset' && !o.includes('=') && new RegExp(`^${NAME_TEXT}$`).test(o)) add(o, 'unset');
+        }
       }
       if (unexport) for (const o of ops) if (new RegExp(`^${NAME_TEXT}$`).test(o)) add(o, 'unset');
+    } else if (w === '-psprovider' || w.startsWith('-psprovider:')) {
+      // N6 (PACT-187): a drive on the Environment provider reaches every variable.
+      const v = w === '-psprovider' ? bare(words[i + 1] ?? '').toLowerCase() : w.slice('-psprovider:'.length);
+      if (/^(?:microsoft\.powershell\.core\\)?environment$/.test(v)) add('*', 'clear');
     } else if (prog === 'env') {
+      envOptionHits(words, i, add);
       for (let k = i + 1; k < words.length; k++) {
         const o = bare(words[k]);
         if (o === '-' || o === '-i' || o === '--ignore-environment') add('*', 'clear');
@@ -1737,7 +1793,6 @@ function envHits(text) {
         if (o.length > 1 && o.startsWith('-') && 'usenewenvironment'.startsWith(o.slice(1))) add('*', 'clear');
       }
     } else if (PS_ENV_ITEM_CMDS.has(prog)) {
-      itemCmd = true;
       const kind = PS_ENV_REMOVE_CMDS.has(prog) ? 'unset' : 'other';
       for (let k = i + 1; k < words.length && !endsCommand(words[k - 1]); k++) driveHits(words[k], ENV_DRIVE_RE, kind);
     }
@@ -1770,10 +1825,109 @@ function envLetThrough(unless, hit, ctx) {
   if (unless === 'empty') return v === '';
   if (unless === 'prompt-off') return v === '0';
   if (unless === 'pinned-gitconfig') {
+    // PACT-187 S3.4: the call's raw spellings of GIT_CONFIG_GLOBAL must pass too, every one of them.
+    if (ctx.rawGitconfigOk !== true) return false;
     if (v.split(/[\\/]/).includes('..')) return false;
     const file = `.pact[\\\\/]gh-app-${ctx.provider}\\.gitconfig`;
     if (new RegExp(`^(?:\\$HOME|~|\\$env:USERPROFILE)[\\\\/]${file}$`).test(v.replace(/^\$env:userprofile/i, '$env:USERPROFILE'))) return true;
     return Boolean(ctx.expectedGitconfig) && !v.includes('$') && !v.startsWith('~') && normComparePath(v, ctx.isWin) === normComparePath(ctx.expectedGitconfig, ctx.isWin);
+  }
+  return false;
+}
+
+/**
+ * A bash assignment's raw value from `at`: to the first space or separator outside quotes, with its quotes and
+ * escapes kept.
+ * @param {string} text @param {number} at
+ */
+function rawBashValueAt(text, at) {
+  let q = null;
+  let i = at;
+  for (; i < text.length; i++) {
+    const c = text[i];
+    if (q === "'") {
+      if (c === "'") q = null;
+    } else if (q === '"') {
+      if (c === '\\') i++;
+      else if (c === '"') q = null;
+    } else if (c === '\\') i++;
+    else if (c === '"' || c === "'") q = c;
+    else if (/[\s;|&)]/.test(c)) break;
+  }
+  return text.slice(at, Math.min(i, text.length));
+}
+
+/**
+ * A PowerShell assignment's raw right-hand side from `at`: to the statement's end (;, a newline or |, outside quotes),
+ * trimmed.
+ * @param {string} text @param {number} at
+ */
+function rawPsRhsAt(text, at) {
+  let q = null;
+  let i = at;
+  for (; i < text.length; i++) {
+    const c = text[i];
+    if (q === "'") {
+      if (c === "'" && text[i + 1] === "'") i++;
+      else if (c === "'") q = null;
+    } else if (q === '"') {
+      if (c === '`') i++;
+      else if (c === '"') q = null;
+    } else if (c === '`') i++;
+    else if (c === '"' || c === "'") q = c;
+    else if (c === ';' || c === '\n' || c === '|') break;
+  }
+  return text.slice(at, Math.min(i, text.length)).trim();
+}
+
+/**
+ * The raw spellings of GIT_CONFIG_GLOBAL assignments in a segment's raw text (PACT-187 S3.4), in order: NAME=value as a
+ * word, and $env:NAME = value to the statement's end. A `$null` right-hand side is an unset, not a spelling.
+ * @param {string} raw @returns {{ value: string, startsWord: boolean }[]}
+ */
+function rawGitconfigSpellings(raw) {
+  const found = [];
+  for (const m of raw.matchAll(ASSIGN_RE)) {
+    if (m[1].toUpperCase() !== 'GIT_CONFIG_GLOBAL' || m[2] !== '=') continue;
+    found.push({ index: m.index, value: rawBashValueAt(raw, m.index + m[0].length), startsWord: m.index === 0 || /[\s;&|(]/.test(raw[m.index - 1]) });
+  }
+  for (const m of raw.matchAll(PS_ASSIGN_RE)) {
+    if ((m[1] ?? m[2]).toUpperCase() !== 'GIT_CONFIG_GLOBAL' || m[3] !== '=') continue;
+    const value = rawPsRhsAt(raw, m.index + m[0].length);
+    if (!/^\$null$/i.test(value)) found.push({ index: m.index, value, startsWord: false });
+  }
+  return found.sort((a, b) => a.index - b.index).map(({ value, startsWord }) => ({ value, startsWord }));
+}
+
+/**
+ * Whether one raw spelling of GIT_CONFIG_GLOBAL is one the guard lets through (PACT-187 S3.4, S3.5): the recorded
+ * path written out in any shell; in bash, $HOME/…, "$HOME/…", "$HOME"/… or, starting its word, ~/…; in PowerShell,
+ * "$env:USERPROFILE/…" or "$HOME/…". A spelling by a variable needs no override of HOME or USERPROFILE in the call and
+ * the hook's own variable at the pin's home.
+ * @param {string} raw @param {boolean} startsWord
+ * @param {{ shell?: string, provider: string, expectedGitconfig: string | null, isWin: boolean, homeTainted: boolean, hookHomeOk: boolean, hookProfileOk: boolean }} ctx
+ */
+function rawGitconfigPasses(raw, startsWord, ctx) {
+  if (!ctx.expectedGitconfig) return false;
+  const ps = ctx.shell === 'powershell';
+  let inner = null;
+  if (raw.length >= 2 && raw[0] === "'" && raw.endsWith("'")) {
+    inner = raw.slice(1, -1);
+    if (ps) inner = inner.replaceAll("''", "'");
+    else if (inner.includes("'")) inner = null;
+  } else if (raw.length >= 2 && raw[0] === '"' && raw.endsWith('"')) {
+    inner = raw.slice(1, -1);
+    if (!ps) inner = inner.replace(/\\([\\"])/g, '$1');
+  } else if (!/['"]/.test(raw)) inner = raw;
+  if (inner !== null && !/[$`]/.test(inner) && !inner.startsWith('~') && normComparePath(inner, ctx.isWin) === normComparePath(ctx.expectedGitconfig, ctx.isWin)) return true;
+  if (ctx.homeTainted) return false;
+  const file = `[\\\\/]\\.pact[\\\\/]gh-app-${ctx.provider}\\.gitconfig`;
+  if (ctx.shell === 'bash') {
+    if ([`^\\$HOME${file}$`, `^"\\$HOME${file}"$`, `^"\\$HOME"${file}$`].some(re => new RegExp(re).test(raw))) return ctx.hookHomeOk;
+    if (startsWord && new RegExp(`^~${file}$`).test(raw)) return ctx.hookHomeOk;
+  } else if (ps) {
+    if (new RegExp(`^"\\$env:USERPROFILE${file}"$`, 'i').test(raw)) return ctx.hookProfileOk;
+    if (new RegExp(`^"\\$HOME${file}"$`, 'i').test(raw)) return ctx.hookHomeOk;
   }
   return false;
 }
@@ -1836,6 +1990,41 @@ function ghEnvLost(env, ghConfig, isWin) {
   if (host !== undefined && host !== '') lost.push('GH_HOST');
   return lost;
 }
+
+/** Whether a segment's text, lower-cased with `git.exe` read as git, holds `git` as a word, as GH_WORD_RE holds gh. */
+const GIT_WORD_RE = /(?<![a-z0-9_.-])git(?![a-z0-9_.-])/;
+const gitWordText = (/** @type {string} */ text) => text.toLowerCase().replaceAll('git.exe', 'git');
+/** What gitEnvLost names when the pinned gitconfig isn't a regular file. */
+const GITCONFIG_MISSING = 'the pinned gitconfig is missing';
+
+/**
+ * What the hook's own environment lost of the git environment the install wrote (PACT-187 S3.6): GIT_CONFIG_GLOBAL,
+ * when missing or not the pinned gitconfig, compared as paths are; GIT_CONFIG_COUNT, GIT_CONFIG_PARAMETERS and
+ * GIT_CONFIG_SYSTEM, when set and not empty; and the pinned gitconfig, when missing, a link or not a file. Names only,
+ * never a value.
+ * @param {object} env @param {string} expectedGitconfig @param {boolean} isWin @returns {string[]}
+ */
+function gitEnvLost(env, expectedGitconfig, isWin) {
+  const lost = [];
+  const global = getEnvVar(env, 'GIT_CONFIG_GLOBAL', isWin);
+  if (!global || normComparePath(global, isWin) !== normComparePath(expectedGitconfig, isWin)) lost.push('GIT_CONFIG_GLOBAL');
+  for (const k of ['GIT_CONFIG_COUNT', 'GIT_CONFIG_PARAMETERS', 'GIT_CONFIG_SYSTEM']) {
+    const v = getEnvVar(env, k, isWin);
+    if (v !== undefined && v !== '') lost.push(k);
+  }
+  let file = false;
+  try {
+    const st = lstatSync(expectedGitconfig);
+    file = !st.isSymbolicLink() && st.isFile();
+  } catch {
+    file = false;
+  }
+  if (!file) lost.push(GITCONFIG_MISSING);
+  return lost;
+}
+
+/** The fixed reason for a git call refused because the hook's environment lost the git environment: the keys, never a value. */
+const gitEnvReason = (/** @type {string[]} */ lost) => `The pact's guard blocks git here: this session's environment does not hold the git environment the install wrote (${lost.join(', ')}). A session opened before the install's apply keeps the environment it started with: restart the Claude Code session, or apply the install again.`;
 
 /** The fixed reason for a gh call refused because the hook's environment lost the gh environment: the keys, never a value. */
 const ghEnvReason = lost => `The pact's guard blocks gh here: this session's environment does not hold the gh environment the install wrote (${lost.join(', ')}). A session opened before the install's apply keeps the environment it started with: restart the Claude Code session.`;
@@ -4389,13 +4578,29 @@ function isOverwriteEligible(command, bashMode, psMode, bashSegState, psSegState
 }
 
 /** @typedef {{ decision: string, id: string, reason?: string, overwriteCommand?: string }} GuardAnswer */
+/**
+ * The identity parser's answer (PACT-187 S2.2): a deny, or Antigravity's rewrite, never an allow. Each hook acts only
+ * on deny, ask and overwrite_ask and fails `internal` on any other decision; this type is the early warning.
+ * @typedef {{ decision: 'deny' | 'overwrite_ask', id: string, reason: string, overwriteCommand?: string }} IdentityAnswer
+ */
 
 /**
- * Evaluate one hook call against rules and (lazily) identity pins.
+ * The identity rewrite with the table's ask added to its reason (PACT-187 S2.1): the owner is still asked, and what
+ * they approve is the rewritten command. The added text is fixed but for the rule's id.
+ * @param {IdentityAnswer} identity @param {{ decision: string, id: string }} tableAsk @returns {IdentityAnswer}
+ */
+function withTableAsk(identity, tableAsk) {
+  return { ...identity, reason: `${identity.reason} The pact's guard also asks the owner before this command (rule ${tableAsk.id}).` };
+}
+
+/**
+ * Evaluate one hook call against rules and (lazily) identity pins. With `parser: false` (PACT-187 S4) the identity
+ * parser isn't called: the answer is the table's alone, its rows, the hook's gh and git environment checks and its
+ * asks. No hook passes it yet; T4b sets it for Claude Code on win32 with the gh environment.
  * @returns {GuardAnswer | null}
  */
-export function answerCall({ command, provider, cwd, canOverwrite = false, env = process.env, tableFile = TABLE, pinFile, platform = process.platform, shell } = {}) {
-  if (typeof command !== 'string' || !PROVIDERS.includes(provider) || typeof canOverwrite !== 'boolean') fail('call');
+export function answerCall({ command, provider, cwd, canOverwrite = false, parser = true, env = process.env, tableFile = TABLE, pinFile, platform = process.platform, shell } = {}) {
+  if (typeof command !== 'string' || !PROVIDERS.includes(provider) || typeof canOverwrite !== 'boolean' || typeof parser !== 'boolean') fail('call');
   if (shell !== undefined && !SHELLS.includes(shell)) fail('call');
   if (command.length > COMMAND_MAX) fail('size');
 
@@ -4462,15 +4667,62 @@ export function answerCall({ command, provider, cwd, canOverwrite = false, env =
   let sawConfigInjectionToken = envHasConfigInjection || psMode.hasDotNetEnv || psMode.hasEnvBraced;
   let sawNonBuiltinGit = false;
   // PACT-186: what the env rows' `unless` compares with, and the overrides SetEnvironmentVariable makes in the whole call.
+  /** @type {{ provider: string, expectedGitconfig: string | null, isWin: boolean, rawGitconfigOk?: boolean }} */
   const envCtx = { provider, expectedGitconfig: expectedGitconfigGuess, isWin: isWinPlatform };
   if (envRows.length > 0) {
-    const hits = setEnvVarHits(command);
-    if (hits.length > 0) for (const { ri, r } of envRows) if (ri < bestDenyIdx && envRowMet(r, hits, envCtx)) bestDenyIdx = ri;
+    // Each segment's overrides, read once for the whole call, so that a GIT_CONFIG_GLOBAL spelling is judged against
+    // every HOME override and every other spelling in the call (PACT-187 S3.4, S3.5).
+    for (const modeInfo of [bashMode, psMode]) {
+      for (const seg of modeInfo.segments) {
+        const segAt = programAt(seg.tokens);
+        seg.envHits = envHits(seg.tokens.join(' '), segAt < seg.tokens.length ? programName(seg.tokens[segAt]) : '');
+      }
+    }
+    const setHits = setEnvVarHits(command);
+    envCtx.rawGitconfigOk = rawGitconfigOk(setHits);
+    if (setHits.length > 0) for (const { ri, r } of envRows) if (ri < bestDenyIdx && envRowMet(r, setHits, envCtx)) bestDenyIdx = ri;
   }
   // PACT-186: with the gh environment installed, a candidate gh call is checked against the hook's own environment (Claude Code's alone).
   const ghEnvCheck = identityEnabled && doc.identity.ghEnv === true && provider === 'claude';
   let ghCandidate = false;
+  let gitCandidate = false;
   let envOptionSeen = false;
+
+  /**
+   * Whether every raw spelling of GIT_CONFIG_GLOBAL in the call passes (PACT-187 S3.4): each segment's, which must be
+   * no fewer than the assignments its quote-stripped text holds, so none is hidden from this reading, and each
+   * SetEnvironmentVariable literal, which nothing may follow but , or ).
+   * @param {{ name: string, glob: RegExp | null, kind: string }[]} setHits
+   */
+  function rawGitconfigOk(setHits) {
+    const all = [bashMode, psMode].flatMap(m => m.segments.flatMap(s => s.envHits)).concat(setHits);
+    const pinHome = resolvedPinPath ? dirname(dirname(resolvedPinPath)) : null;
+    const sameAsPinHome = name => {
+      const v = getEnvVar(env, name, isWinPlatform);
+      return Boolean(v && pinHome) && normComparePath(v, isWinPlatform) === normComparePath(pinHome, isWinPlatform);
+    };
+    const ctx = {
+      shell, provider, expectedGitconfig: expectedGitconfigGuess, isWin: isWinPlatform,
+      // S3.5: any override of HOME or USERPROFILE in the call, a clear of the whole environment included.
+      homeTainted: all.some(h => h.kind === 'clear' || ['HOME', 'USERPROFILE'].some(n => (h.glob ? h.glob.test(n) : h.name === n))),
+      hookHomeOk: sameAsPinHome('HOME'),
+      hookProfileOk: sameAsPinHome('USERPROFILE'),
+    };
+    for (const modeInfo of [bashMode, psMode]) {
+      for (const seg of modeInfo.segments) {
+        const assigned = seg.envHits.filter(h => h.name === 'GIT_CONFIG_GLOBAL' && h.kind === 'set' && h.op === '=').length;
+        const spellings = rawGitconfigSpellings(seg.rawTokens.join(' '));
+        if (spellings.length < assigned) return false;
+        if (!spellings.every(s => rawGitconfigPasses(s.value, s.startsWord, ctx))) return false;
+      }
+    }
+    for (const m of command.matchAll(SET_ENV_VAR_RE)) {
+      if (m[2].toUpperCase() !== 'GIT_CONFIG_GLOBAL' || !m[3]) continue;
+      if (!/^\s*[,)]/.test(command.slice(m.index + m[0].length))) return false;
+      if (!rawGitconfigPasses(`${m[3]}${m[4]}${m[3]}`, false, ctx)) return false;
+    }
+    return true;
+  }
 
   for (const modeInfo of [bashMode, psMode]) {
     for (const seg of modeInfo.segments) {
@@ -4511,12 +4763,13 @@ export function answerCall({ command, provider, cwd, canOverwrite = false, env =
           }
         }
         if (envRows.length > 0) {
-          const hits = envHits(tokens.join(' '));
+          const hits = seg.envHits;
           if (hits.length > 0) for (const { ri, r } of envRows) if (ri < bestDenyIdx && envRowMet(r, hits, envCtx)) bestDenyIdx = ri;
         }
         for (const { ri, r } of gitConfigRows) if (ri < bestDenyIdx && gitConfigRowMet(r, tokens, at)) bestDenyIdx = ri;
       }
       if (ghEnvCheck && !ghCandidate) ghCandidate = GH_WORD_RE.test(anyCaseText(tokens.join(' ')));
+      if (ghEnvCheck && !gitCandidate) gitCandidate = GIT_WORD_RE.test(gitWordText(tokens.join(' ')));
       if (ghEnvCheck && !envOptionSeen) envOptionSeen = envWithOption(tokens);
 
       if (identityEnabled && !hasCandidate) {
@@ -4561,15 +4814,20 @@ export function answerCall({ command, provider, cwd, canOverwrite = false, env =
     if (!ghConfigHoldsHostsOnly(ghConfig)) return { decision: 'deny', id: 'identity-gh-env', reason: GH_CONFIG_EXTRA_REASON };
     if (!ghHostsIntact(ghConfig)) return { decision: 'deny', id: 'identity-gh-env', reason: GH_HOSTS_REASON };
   }
+  // PACT-187 S3.6: a call holding git as a word is checked against the hook's own git environment, as gh is.
+  if (gitCandidate) {
+    const lost = gitEnvLost(env, expectedGitconfigGuess, isWinPlatform);
+    if (lost.length > 0) return { decision: 'deny', id: 'identity-git-env', reason: gitEnvReason(lost) };
+  }
 
-  // A table deny answers first. An identity deny then wins over a table ask, so an ask row
-  // in the same command never turns an identity deny into a prompt; a table ask wins over
-  // identity's other answers.
-  const identity = identityAnswer();
-  if (identity?.decision === 'deny') return identity;
-  return tableAsk ?? identity;
+  // A table deny answers first. An identity answer then wins over a table ask: a deny, so an ask row in the same
+  // command never turns it into a prompt, and Antigravity's rewrite, which carries the ask in its reason, so the
+  // command the owner approves is the rewritten one (PACT-187 S2).
+  const identity = parser ? identityAnswer() : null;
+  if (identity) return identity.decision === 'overwrite_ask' && tableAsk ? withTableAsk(identity, tableAsk) : identity;
+  return tableAsk;
 
-  /** @returns {GuardAnswer | null} */
+  /** @returns {IdentityAnswer | null} */
   function identityAnswer() {
     // 2. Lazy identity pin gate
     if (!identityEnabled || !hasCandidate) return null;
@@ -4665,6 +4923,7 @@ export function answerCall({ command, provider, cwd, canOverwrite = false, env =
     // 3. Plain gh write check (all providers; beats any git identity match)
     const segKey = st => `${st.tokenOffsets[st.at] ?? -1}:${JSON.stringify(st.tokens.slice(st.at))}`;
     const evalGhMode = (states, isBash, otherHasModeGhRepo) => {
+      /** @type {{ key: string | null, forceDeny: boolean, st: any, answer: IdentityAnswer }[]} */
       const hits = [];
       const satisfiedInfo = new Map();
       let usedModeGhRepo = false;
