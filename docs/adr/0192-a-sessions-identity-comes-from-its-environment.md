@@ -1,0 +1,20 @@
+# A session's identity comes from its environment
+
+Framed by [ADR 0175](0175-the-machine-is-trusted-and-guards-catch-mistakes.md): the guard catches mistakes and ordinary command shapes, not a session set on getting past it.
+
+## Decision
+
+- **The environment carries the app's identity.** Where the gh environment is installed (Claude Code on Windows, measured), the install's `settings.json` `env` gives every shell the session starts a placeholder login (`GH_CONFIG_DIR` pointing at a folder whose `hosts.yml` holds `pact-no-login`), a `gh` shim first on `PATH` that runs `gh` as the app, the four token keys set empty, and `GIT_CONFIG_GLOBAL` pointing at the app's gitconfig. A plain `gh` or `git` call then acts as the app without the guard reading what it does.
+- **The guard checks for overrides.** It no longer has to judge each call's target for the app to be used. Its identity rows refuse a command that changes, clears or unsets a key the environment carries, or rewrites git's credential and URL settings, and the hook's gh and git checks refuse a call holding `gh` or `git` as a word when the hook's own environment, or the gh config folder, isn't what the install wrote. Each refusal names keys, never a value.
+- **The identity parser goes only per measured harness and OS.** It still runs in every harness, beside the rows in Claude Code, and goes for a harness and OS only after a measurement shows the environment holds there, under the per-OS gate (`GH_ENV_MEASURED`). Elsewhere (Codex, Antigravity, macOS, Linux, Claude Code cloud) the parser alone holds.
+- **This narrows `Who counts as you`, without closing it.** Against ordinary command shapes, a session's `gh` and `git` now carry the app. The class stays: the credential helper's owner fallback hands the owner's own credential to a git call on a repo no installation covers, the keyring stays readable, and a program the session writes can start `gh` without the placeholder. A steered session's reach to the owner's login is unchanged while the owner fallback stands.
+
+## Why
+
+The parser judged each command's text to decide whether it would reach the owner's login, and every new spelling was a new gap. With the identity in the environment, an ordinary call is the app's by default, and the guard only has to notice a call that changes that environment, which is a shorter list of shapes to read.
+
+## What it costs
+
+- Two setups to describe and keep true until every harness and OS is measured: the environment with the rows, and the parser.
+- A session opened before the install's apply keeps its old environment, and the hook refuses its `gh` and `git` calls until it restarts.
+- The routes the threat model lists under `Who counts as you` (the owner fallback, the keyring, a program that drops the key, a writable gh config folder, paths past the shim) stay open, and the proxy and certificate routes stay Hardening notes until fixed.

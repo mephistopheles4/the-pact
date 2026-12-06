@@ -290,7 +290,9 @@ in the platform's secret store. `status` names it on its `store:` line.
   pass through. `gh` writes are scoped to `pin.owner.login` repos: third-party
   and non-owner org repos pass through. Account-scoped `gh` writes and
   unreadable or unresolvable remotes fail closed (guarded). `gh run` and
-  `gh workflow` writes and `git pull` are exempt.
+  `gh workflow` writes and `git pull` are exempt. This parser still runs in
+  Claude Code beside the rows and the hook's gh and git checks, and alone in
+  every other harness.
 - **Session guidance.** Renders a one-line `Use your pinned GitHub App` rule
   into `AGENTS.md` for Codex and Antigravity naming each provider's gitconfig
   path and `gh-app.mjs` / `poster.mjs` routes.
@@ -312,25 +314,55 @@ rest:
   the gitconfig sets only the HTTPS helper. That is accepted: `status` reports
   `remote protocol: ssh`, and `git remote set-url origin https://github.com/<owner>/<repo>.git`
   moves the push to the app.
-- A plain `gh` write to another owner's repo where the app is installed: it goes
-  out as your own login. `gh-app.mjs gh` runs it as the app, and nothing makes a
-  session use it.
+- A plain `gh` write to another owner's repo where the app is installed. With
+  the gh environment, it goes through the shim and runs as the app. Without it
+  (Codex, Antigravity, macOS, Linux, Claude Code cloud), it goes out as your
+  own login: `gh-app.mjs gh` runs it as the app, and nothing makes a session
+  use it.
 - A `git` write to a gist or another `*.github.com` host: the guard asks for the
   app's gitconfig, but its helper covers `github.com` only, so your own
   credential is used.
 - Your own `author.*`, `committer.*` and signing settings, which the include loads.
-- Your own git credential, for a repo the app isn't installed on, a made-up
-  one included: the helper can't tell git's call from a session's, so a
-  session that runs `git credential fill` for such a repo reads your
-  credential, which is often account-wide.
+- Your own git credential, for any repo the app isn't installed on, even one
+  that doesn't exist: the helper can't tell git's call from a session's, so a
+  session can read it. It is often account-wide (your `gh` token where your
+  helper is `gh auth git-credential`).
 - `GIT_CONFIG_GLOBAL` makes a session's `git config --global` write to the agent
-  gitconfig, so `gh auth setup-git` swaps the helper out. The guard refuses a
+  gitconfig, so a command that sets up git's helper swaps the pact's out. The guard refuses a
   missing or symlinked gitconfig, and the next dry run refuses a changed Claude
   gitconfig until you run `node ~/.pact/tools/gh-app.mjs refresh --provider <provider>`.
-- Nested shell wrappers (`bash -c`, `pwsh -Command`, `cmd /c`, `Start-Process`),
-  `git pull` (excluded from guarded `git` write subcommands), `gh run` and
-  `gh workflow` writes (exempt while `gh-app.mjs` holds `actions: read` only),
-  and unpinned non-Claude providers.
+- Nested shell wrappers (`bash -c`, `pwsh -Command`, `cmd /c`, `Start-Process`).
+  In Claude Code a nested shell inherits the session's environment, so it
+  carries the app for `git`; with the gh environment, a nested `bash -c` or
+  `pwsh -Command` carries it for `gh` too, and a nested `cmd /c` reaches the
+  real `gh`, which holds the placeholder login. Elsewhere, for Codex and
+  Antigravity, and for `gh` in Claude Code off Windows, they stay a gap.
+- `gh run` and `gh workflow` writes. With the gh environment they run as the
+  app, which holds `actions: read`, so GitHub refuses them. Without it they are
+  exempt and go out as your own login.
+- `git pull` (excluded from guarded `git` write subcommands) and unpinned
+  non-Claude providers.
+- With the gh environment (Claude Code on Windows), these routes stay, as
+  [the threat model](threat-model.md#what-leaves-the-machine) lists in full
+  under `Who counts as you`:
+  - a glob that names neither the gh config folder nor its file;
+  - moving the folder aside;
+  - a renamed copy of `gh`;
+  - an option word held in a variable;
+  - a character built at runtime just before the folder's name;
+  - another program reading the keyring or Credential Manager;
+  - a `gh` ahead of the shim in Git Bash (`status` reports it);
+  - the gh config folder is writable, and the Write and Edit tools reach it
+    unchecked;
+  - `gh` started by `cmd` or by a program, past the shim;
+  - a program that drops the gh config setting before it starts `gh`;
+  - a read from outside a clone uses the anchor repo's token, and the anchor
+    may be a private repo.
+
+  Two checks misfire, and both fail closed: a word such as `gh-confirmed` or
+  `my_gh_conf` in a call holding `gh` is refused, and `gh config set` or
+  `gh alias set` writes a `config.yml` into the folder, after which every `gh`
+  call is refused until that file is removed.
 - The helper script, the gitconfig, `NODE_OPTIONS` and the Node program stay
   writable by your account, and `setup` and `refresh` write any Node, so only the next dry run
   refuses a changed Claude gitconfig.
