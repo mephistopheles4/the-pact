@@ -74,25 +74,14 @@ const sessionEnv = () => ({
 });
 // PACT-186 S2.5: after an apply that wrote the gh environment, the runner's last
 // line but one is this (core.GH_REFRESH_MARK's words), and the bootstrap runs
-// gh-app.mjs refresh once, with HOME and USERPROFILE naming the home the apply
-// wrote to; a test plants over refreshRun.
+// gh-app.mjs refresh once. The refresh gets the owner's own environment, which
+// gh needs to find their login, less gh-app.mjs's ownerEnv keys (and
+// NODE_OPTIONS), with HOME and USERPROFILE naming the home the apply wrote to;
+// a test plants over refreshRun.
 const REFRESH_MARK = 'REFRESH: claude';
-// PACT-194 S3.3: the refresh gets a named list of the owner's variables, as every
-// other child the install starts does, not the owner's whole environment. Each key
-// is matched in any letter case and keeps its own name:
-// - KEEP: the system and home keys every child gets;
-// - APPDATA, LOCALAPPDATA, ProgramData, USERNAME, COMPUTERNAME, PATHEXT: the
-//   Windows key store's read and gh's config folder on Windows;
-// - XDG_CONFIG_HOME: gh's config folder where it is set, which takes precedence;
-// - DBUS_SESSION_BUS_ADDRESS, XDG_RUNTIME_DIR: the Linux key store;
-// - the proxy variables: an owner behind a plain proxy needs them, and a proxy
-//   reads nothing without a certificate authority gh trusts.
-// What still passes: APPDATA and XDG_CONFIG_HOME let a prefix on the apply point
-// the owner's gh at another config folder, and the proxy variables pass by design
-// (docs/threat-model.md, "What leaves the machine").
-const REFRESH_KEEP = KEEP.concat(['APPDATA', 'LOCALAPPDATA', 'ProgramData', 'USERNAME', 'COMPUTERNAME', 'PATHEXT', 'XDG_CONFIG_HOME', 'DBUS_SESSION_BUS_ADDRESS', 'XDG_RUNTIME_DIR', 'HTTPS_PROXY', 'HTTP_PROXY', 'NO_PROXY', 'ALL_PROXY']).map(k => k.toUpperCase());
+const REFRESH_DROP = /^(GH_TOKEN|GITHUB_TOKEN|GH_HOST|GH_ENTERPRISE_TOKEN|GITHUB_ENTERPRISE_TOKEN|GH_DEBUG|DEBUG|GH_CONFIG_DIR|PACT_GH_.*|NODE_OPTIONS|HOME|USERPROFILE)$/i;
 /** @param {string} home */
-const refreshEnv = home => ({ ...Object.fromEntries(Object.entries(process.env).filter(([k]) => REFRESH_KEEP.indexOf(k.toUpperCase()) !== -1)), HOME: home, USERPROFILE: home });
+const refreshEnv = home => ({ ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !REFRESH_DROP.test(k))), HOME: home, USERPROFILE: home });
 // The home the runner wrote to: --home as core.parseArgs reads it, each valued option taking the next word.
 const VALUED = ['--commit', '--rendered-hash', '--home', '--review-folder', '--project-folder', '--release'];
 /** @param {string[]} argv */
