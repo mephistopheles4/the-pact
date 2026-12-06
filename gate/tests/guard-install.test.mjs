@@ -87,7 +87,7 @@ test('C15, C16: one apply writes the guard and merges each hook beside the perso
   assert.match(run.stderr, /rule worktree-remove/);
   const typed = asAntigravity(ag['pact-guard'].PreToolUse[0].hooks[0].command, { toolCall: { name: 'manage_task', args: { Action: 'send_input', Input: 'git worktree remove w\n' } } });
   assert.equal(typed.status, 0, `${typed.stdout}${typed.stderr}`);
-  assert.deepEqual(JSON.parse(typed.stdout), { decision: 'deny', reason: "The pact's guard blocks this command (rule worktree-remove)." });
+  assert.deepEqual(JSON.parse(typed.stdout), { decision: 'deny', reason: `The pact's guard blocks this command (rule worktree-remove). ${core.GUARD_RULES.find(r => r.id === 'worktree-remove').why}` });
 
   const again = install(repo, h);
   passed(again);

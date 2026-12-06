@@ -53,42 +53,59 @@ const TOOL_WARNS = Object.freeze({
 // below are made from this table, and so is rules.json, which the shared guard
 // reads in a harness with a hook. Each rule: an id, a decision, the switch it
 // hangs on, and either the command words it matches, `*` standing for one or
-// more words, or the parts a command's text holds in order.
+// more words, or the parts a command's text holds in order. Each carries a
+// `why` (PACT-202): fixed text, why it blocks and what to run instead, which
+// the guard's hooks show after the rule's id. Claude Code with only the
+// cleaner on has no hook, and its permission rules show Claude Code's own
+// text. A why names no path value or secret.
 /**
- * @typedef {{ id: string, decision: string, switch: string, harness?: string, words?: readonly string[], contains?: readonly string[],
+ * @typedef {{ id: string, decision: string, switch: string, why: string, harness?: string, words?: readonly string[], contains?: readonly string[],
  *   env?: readonly string[], gitConfig?: readonly string[], unless?: string, anyCase?: boolean, wordEnd?: boolean, flagCluster?: boolean }} GuardRule
  */
 /** @returns {GuardRule} */
-const rule = (id, decision, on, key, list) => Object.freeze({ id, decision, switch: on, [key]: Object.freeze(list) });
-const deny = (id, on, words) => rule(id, 'deny', on, 'words', words.split(' '));
+const rule = (id, decision, on, key, list, why) => Object.freeze({ id, decision, switch: on, [key]: Object.freeze(list), why });
+const deny = (id, on, words, why) => rule(id, 'deny', on, 'words', words.split(' '), why);
+// The whys a family of rows shares.
+const WHY_WORKTREE = 'A worktree is removed only through the cleaner, which checks it first and stops a finished session in it. Run node "$HOME/.pact/tools/cleaner.mjs" show, then remove --yes with the tags it printed.';
+const WHY_BRANCH = 'A local branch is deleted only through the cleaner, which checks it first. Run node "$HOME/.pact/tools/cleaner.mjs" show, then remove --yes with the tags it printed.';
+const WHY_PASS_CLI = 'A session reaches Proton Pass only through signet, which runs pass-cli as the agent identity. Run node "$HOME/.pact/tools/signet.mjs" help, then use its run.';
+const WHY_SIGNET_STORE = 'Signet\'s folders and store entries hold its tokens and pin, which a session never reads or changes. Use node "$HOME/.pact/tools/signet.mjs" status --provider <provider>, or its help.';
+// The command a session writes to GitHub with while agent-identity is on.
+const GH_APP_WRITE = 'node "$HOME/.pact/tools/gh-app.mjs" gh --provider <provider> -R <owner>/<repo> -- <args>';
+const WHY_GH_AUTH = `gh auth would change or print gh's login and bypass the pinned app. Write to GitHub through ${GH_APP_WRITE}; to check the login, run its status --provider <provider>.`;
 /** @type {readonly GuardRule[]} */
 export const GUARD_RULES = Object.freeze([
-  deny('worktree-remove', 'cleaner', 'git worktree remove'),
-  deny('worktree-remove-after-options', 'cleaner', 'git * worktree remove'),
-  deny('branch-d', 'cleaner', 'git branch -d'),
-  deny('branch-d-after-options', 'cleaner', 'git * branch -d'),
-  deny('branch-force-d', 'cleaner', 'git branch -D'),
-  deny('branch-force-d-after-options', 'cleaner', 'git * branch -D'),
-  deny('branch-delete', 'cleaner', 'git branch --delete'),
-  deny('branch-delete-after-options', 'cleaner', 'git * branch --delete'),
+  deny('worktree-remove', 'cleaner', 'git worktree remove', WHY_WORKTREE),
+  deny('worktree-remove-after-options', 'cleaner', 'git * worktree remove', WHY_WORKTREE),
+  deny('branch-d', 'cleaner', 'git branch -d', WHY_BRANCH),
+  deny('branch-d-after-options', 'cleaner', 'git * branch -d', WHY_BRANCH),
+  deny('branch-force-d', 'cleaner', 'git branch -D', WHY_BRANCH),
+  deny('branch-force-d-after-options', 'cleaner', 'git * branch -D', WHY_BRANCH),
+  deny('branch-delete', 'cleaner', 'git branch --delete', WHY_BRANCH),
+  deny('branch-delete-after-options', 'cleaner', 'git * branch --delete', WHY_BRANCH),
   // One contains pattern with a gap on every side, since quotes, `env -u NODE_OPTIONS`, `node.exe`, `& node` and
   // `$env:` prefixes all sit around the path; for an ask rule a match it shouldn't make only prompts.
-  rule('cleaner-override', 'ask', 'cleaner', 'contains', ['cleaner.mjs', 'remove', '--override']),
+  rule('cleaner-override', 'ask', 'cleaner', 'contains', ['cleaner.mjs', 'remove', '--override'],
+    '--override removes a worktree the cleaner\'s checks would keep, so the owner decides. Without it, run node "$HOME/.pact/tools/cleaner.mjs" show, then remove --yes with the tags it printed.'),
   // signet's (spec 0026 S8.3), against a steered session and a session's mistake: a session runs pass-cli only through
   // signet, never names the agent token's variable or signet's folders, and never runs setup, the owner's to run in their
   // own terminal. A speed bump: a quoted program name, a nested shell, an editor tool or an unguarded harness goes around
   // them (ADR 0175). The guard reads `pass-cli.exe` as the program pass-cli; the .exe rule is for Claude Code's rules.
-  deny('pass-cli', 'signet', 'pass-cli'),
-  deny('pass-cli-exe', 'signet', 'pass-cli.exe'),
-  rule('signet-token', 'deny', 'signet', 'contains', ['PROTON_PASS_PERSONAL_ACCESS_TOKEN']),
-  rule('signet-folder', 'deny', 'signet', 'contains', ['the-pact-signet']),
+  deny('pass-cli', 'signet', 'pass-cli', WHY_PASS_CLI),
+  deny('pass-cli-exe', 'signet', 'pass-cli.exe', WHY_PASS_CLI),
+  rule('signet-token', 'deny', 'signet', 'contains', ['PROTON_PASS_PERSONAL_ACCESS_TOKEN'],
+    'A session never names the agent token\'s variable: signet puts the token into pass-cli itself. Use signet\'s run; node "$HOME/.pact/tools/signet.mjs" help says how.'),
+  rule('signet-folder', 'deny', 'signet', 'contains', ['the-pact-signet'], WHY_SIGNET_STORE),
   // The store's own item names, the-pact/signet/<p>/token and the pin: the Keychain and Credential Manager hold no folder.
-  rule('signet-store', 'deny', 'signet', 'contains', ['the-pact/signet']),
+  rule('signet-store', 'deny', 'signet', 'contains', ['the-pact/signet'], WHY_SIGNET_STORE),
   // One part holding both words, so they must sit side by side: a reason that holds the word setup passes.
-  rule('signet-setup', 'deny', 'signet', 'contains', ['signet.mjs setup']),
+  rule('signet-setup', 'deny', 'signet', 'contains', ['signet.mjs setup'],
+    'Signet\'s setup is the owner\'s to run in their own terminal. Ask the owner to run it; node "$HOME/.pact/tools/signet.mjs" help lists what a session may run.'),
   // The installed key store, under .pact; this repo's own pact/tools/keystore.mjs is left alone.
-  rule('signet-keystore', 'deny', 'signet', 'contains', ['.pact', 'keystore.mjs']),
-  rule('identity-keystore', 'deny', 'agent-identity', 'contains', ['.pact', 'keystore.mjs']),
+  rule('signet-keystore', 'deny', 'signet', 'contains', ['.pact', 'keystore.mjs'],
+    'The installed key store holds signet\'s tokens, which a session never reaches. Use signet\'s run for a secret; node "$HOME/.pact/tools/signet.mjs" help says how.'),
+  rule('identity-keystore', 'deny', 'agent-identity', 'contains', ['.pact', 'keystore.mjs'],
+    `The installed key store holds the agent apps' keys, which a session never reaches. Write to GitHub through ${GH_APP_WRITE}, or through the poster.`),
   // The identity rows (PACT-186): Claude Code's alone, so a row carries `harness` and the hook of any other harness skips
   // it. They install only where the gh environment is measured (GH_ENV_MEASURED), and stand beside the guard's identity
   // parser, which still judges every call. An `env` row names variables, in any letter case, and meets a shape that
@@ -97,26 +114,36 @@ export const GUARD_RULES = Object.freeze([
   // `anyCase` row is matched against the segment's text lower-cased, `gh.exe` read as gh; with `wordEnd`, its last part
   // ends a word; with `flagCluster`, its last part, a short flag, also meets a cluster of short flags holding its letter.
   // Only the contains rows become Claude Code's deny rules; the hook alone judges the rest.
-  identityRow('identity-env-clear', 'env', ['*']),
-  identityRow('identity-env-gh-config', 'env', ['GH_CONFIG_DIR', 'PACT_GH_SHIM', 'PACT_GH_PROVIDER']),
-  identityRow('identity-env-gh-token', 'env', ['GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN', 'GH_HOST'], { unless: 'empty' }),
-  identityRow('identity-env-git', 'env', ['GIT_CONFIG_SYSTEM', 'GIT_CONFIG_COUNT', 'GIT_CONFIG_PARAMETERS', 'GIT_ASKPASS', 'SSH_ASKPASS', 'GIT_SSH_COMMAND', 'GIT_SSH']),
-  identityRow('identity-env-prompt', 'env', ['GIT_TERMINAL_PROMPT'], { unless: 'prompt-off' }),
-  identityRow('identity-env-gitconfig', 'env', ['GIT_CONFIG_GLOBAL'], { unless: 'pinned-gitconfig' }),
-  identityRow('identity-env-path', 'env', ['PATH'], { unless: 'keeps-path' }),
-  identityRow('identity-git-config', 'gitConfig', ['credential.', 'url.', 'http.', 'include', 'remote.', 'branch.', 'alias.', 'core.askpass', 'core.sshcommand']),
-  identityRow('identity-git-config-env', 'contains', ['git', '--config-env']),
-  ...['token', 'login', 'logout', 'switch', 'refresh', 'setup-git', 'git-credential'].map(sub => identityRow(`identity-gh-auth-${sub}`, 'contains', ['gh auth', ` ${sub}`], { anyCase: true, wordEnd: true })),
+  identityRow('identity-env-clear', 'env', ['*'],
+    'Clearing the environment drops the gh and git settings that keep writes on the pinned app. Run the command without clearing the environment.'),
+  identityRow('identity-env-gh-config', 'env', ['GH_CONFIG_DIR', 'PACT_GH_SHIM', 'PACT_GH_PROVIDER'],
+    `These variables choose gh's config and the pact's gh shim, which keep gh writes on the pinned app. Leave them as the install set them, and write through ${GH_APP_WRITE}.`),
+  identityRow('identity-env-gh-token', 'env', ['GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN', 'GH_HOST'],
+    `A token or host variable would make gh act as someone other than the pinned app. Leave it unset or empty, and write through ${GH_APP_WRITE}, which uses the app's own token.`, { unless: 'empty' }),
+  identityRow('identity-env-git', 'env', ['GIT_CONFIG_SYSTEM', 'GIT_CONFIG_COUNT', 'GIT_CONFIG_PARAMETERS', 'GIT_ASKPASS', 'SSH_ASKPASS', 'GIT_SSH_COMMAND', 'GIT_SSH'],
+    'These variables steer git\'s config, credentials or SSH, and could take a git write off the pinned app. Leave them as the session holds them, and run the git command without setting them.'),
+  identityRow('identity-env-prompt', 'env', ['GIT_TERMINAL_PROMPT'],
+    'GIT_TERMINAL_PROMPT must stay 0, so git never asks for a login. Leave it alone or set it to 0.', { unless: 'prompt-off' }),
+  identityRow('identity-env-gitconfig', 'env', ['GIT_CONFIG_GLOBAL'],
+    'GIT_CONFIG_GLOBAL may name only the pinned app\'s gitconfig, which the install set. Leave it as the session holds it, and run the git command without setting it.', { unless: 'pinned-gitconfig' }),
+  identityRow('identity-env-path', 'env', ['PATH'],
+    'A PATH that drops the pact\'s gh shim lets gh run past the pinned app. Add to PATH and keep its old value in the new one; never replace it.', { unless: 'keeps-path' }),
+  identityRow('identity-git-config', 'gitConfig', ['credential.', 'url.', 'http.', 'include', 'remote.', 'branch.', 'alias.', 'core.askpass', 'core.sshcommand'],
+    'These git config keys steer credentials, remotes, URLs, includes and aliases, and could take a git write off the pinned app. Don\'t set them with git -c or git config; ask the owner to change git\'s config.'),
+  identityRow('identity-git-config-env', 'contains', ['git', '--config-env'],
+    'git --config-env sets git config from a variable, and could take a git write off the pinned app. Run git without it.'),
+  ...['token', 'login', 'logout', 'switch', 'refresh', 'setup-git', 'git-credential'].map(sub => identityRow(`identity-gh-auth-${sub}`, 'contains', ['gh auth', ` ${sub}`], WHY_GH_AUTH, { anyCase: true, wordEnd: true })),
   // `-t` stands for --show-token too, which holds it; flagCluster meets a short-flag cluster holding t, such as -at, whose
   // letters before t hold no h, which takes a value. Any -t after gh auth counts, so -at before status does too (PACT-187 N8).
-  identityRow('identity-gh-auth-status-token', 'contains', ['gh auth', '-t'], { anyCase: true, flagCluster: true }),
+  identityRow('identity-gh-auth-status-token', 'contains', ['gh auth', '-t'],
+    '-t (--show-token) would print gh\'s token. Run gh auth status without it, or node "$HOME/.pact/tools/gh-app.mjs" status --provider <provider>.', { anyCase: true, flagCluster: true }),
 ]);
 /**
  * One identity row (PACT-186): a deny on the agent-identity switch, for Claude Code's hook alone.
- * @param {string} id @param {string} key @param {string[]} list @param {object} [extra] @returns {GuardRule}
+ * @param {string} id @param {string} key @param {string[]} list @param {string} why @param {object} [extra] @returns {GuardRule}
  */
-function identityRow(id, key, list, extra = {}) {
-  return Object.freeze({ id, decision: 'deny', switch: 'agent-identity', harness: 'claude', [key]: Object.freeze(list), ...extra });
+function identityRow(id, key, list, why, extra = {}) {
+  return Object.freeze({ id, decision: 'deny', switch: 'agent-identity', harness: 'claude', [key]: Object.freeze(list), why, ...extra });
 }
 /** Claude Code's permission rules for a list of rows: a words row as its words then `*`, a contains row as its parts between `*`s. */
 const permissionsOf = (/** @type {readonly GuardRule[]} */ rows) => {

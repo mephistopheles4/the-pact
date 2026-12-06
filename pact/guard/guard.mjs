@@ -2211,6 +2211,7 @@ const isNames = v => Array.isArray(v) && v.length > 0 && v.every(n => typeof n =
 // ------------------------------------------------------------ rule table parsing
 
 const ID_RE = /^[a-z0-9-]{1,64}$/;
+const WHY_MAX = 400;
 const isWords = v => Array.isArray(v) && v.length > 0 && v.every(w => typeof w === 'string' && w !== '');
 const isPlainObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isId = n => Number.isSafeInteger(n) && n > 0;
@@ -2234,6 +2235,8 @@ function validateRules(rules) {
     if (Object.hasOwn(r, 'unless') && (kinds[0] !== 'env' || !ENV_UNLESS.has(r.unless))) fail('table');
     for (const flag of ['anyCase', 'wordEnd', 'flagCluster']) if (Object.hasOwn(r, flag) && (kinds[0] !== 'contains' || typeof r[flag] !== 'boolean')) fail('table');
     if (r.flagCluster === true && !/^-[a-z]$/.test(r.contains.at(-1))) fail('table');
+    // PACT-202: a row's why, fixed text the install wrote, shown after its id; one a wrapper can't print whole fails.
+    if (Object.hasOwn(r, 'why') && !(typeof r.why === 'string' && r.why.length >= 1 && r.why.length <= WHY_MAX && !/\p{Cc}/u.test(r.why))) fail('table');
   }
   return rules;
 }
@@ -4682,7 +4685,7 @@ function isOverwriteEligible(command, bashMode, psMode, bashSegState, psSegState
   return true;
 }
 
-/** @typedef {{ decision: string, id: string, reason?: string, overwriteCommand?: string }} GuardAnswer */
+/** @typedef {{ decision: string, id: string, why?: string, reason?: string, overwriteCommand?: string }} GuardAnswer */
 /**
  * The identity parser's answer (PACT-187 S2.2): a deny, or Antigravity's rewrite, never an allow. Each hook acts only
  * on deny, ask and overwrite_ask and fails `internal` on any other decision; this type is the early warning.
@@ -4691,12 +4694,16 @@ function isOverwriteEligible(command, bashMode, psMode, bashSegState, psSegState
 
 /**
  * The identity rewrite with the table's ask added to its reason (PACT-187 S2.1): the owner is still asked, and what
- * they approve is the rewritten command. The added text is fixed but for the rule's id.
- * @param {IdentityAnswer} identity @param {{ decision: string, id: string }} tableAsk @returns {IdentityAnswer}
+ * they approve is the rewritten command. The added text is fixed but for the rule's id and its why (PACT-202).
+ * @param {IdentityAnswer} identity @param {{ decision: string, id: string, why?: string }} tableAsk @returns {IdentityAnswer}
  */
 function withTableAsk(identity, tableAsk) {
-  return { ...identity, reason: `${identity.reason} The pact's guard also asks the owner before this command (rule ${tableAsk.id}).` };
+  const why = tableAsk.why === undefined ? '' : ` ${tableAsk.why}`;
+  return { ...identity, reason: `${identity.reason} The pact's guard also asks the owner before this command (rule ${tableAsk.id}).${why}` };
 }
+
+/** A table row's answer: its decision and id, and its why when it has one (PACT-202). */
+const rowAnswer = (decision, row) => (Object.hasOwn(row, 'why') ? { decision, id: row.id, why: row.why } : { decision, id: row.id });
 
 /**
  * Evaluate one hook call against rules and (lazily) identity pins. With `parser: false` (PACT-187 S4) the identity
@@ -4913,8 +4920,8 @@ export function answerCall({ command, provider, cwd, canOverwrite = false, parse
     }
   }
 
-  if (bestDenyIdx < Infinity) return { decision: 'deny', id: rows[bestDenyIdx].id };
-  const tableAsk = bestAskIdx < Infinity ? { decision: 'ask', id: rows[bestAskIdx].id } : null;
+  if (bestDenyIdx < Infinity) return rowAnswer('deny', rows[bestDenyIdx]);
+  const tableAsk = bestAskIdx < Infinity ? rowAnswer('ask', rows[bestAskIdx]) : null;
 
   if (ghCandidate) {
     const ghConfig = `${dirname(resolvedPinPath)}/gh-config`;

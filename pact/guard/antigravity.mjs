@@ -7,8 +7,8 @@
 // every path exits 0.
 //
 // It fails closed: whatever goes wrong once it runs, the answer is `deny`.
-// Every reason is fixed text, a rule's id or a code from FAILURES; nothing
-// from the call or from an error is ever printed.
+// Every reason is fixed text, a rule's id and why, or a code from FAILURES;
+// nothing from the call or from an error is ever printed.
 
 import { writeSync } from 'node:fs';
 
@@ -51,6 +51,8 @@ function judged(name, args) {
 }
 
 const SAYS = { deny: 'blocks this command', ask: 'asks the owner before this command' };
+/** A table row's why (PACT-202), after its rule's id, or nothing. */
+const whyOf = met => (typeof met.why === 'string' ? ` ${met.why}` : '');
 
 const isPlainObject = x => x !== null && typeof x === 'object' && !Array.isArray(x);
 
@@ -100,9 +102,9 @@ try {
           failed('internal');
         }
       } else if (met?.decision === 'deny') {
-        say('deny', typeof met.reason === 'string' ? met.reason : `The pact's guard ${SAYS.deny} (rule ${met.id}).`);
+        say('deny', typeof met.reason === 'string' ? met.reason : `The pact's guard ${SAYS.deny} (rule ${met.id}).${whyOf(met)}`);
       } else if (met?.decision === 'ask') {
-        say('force_ask', `The pact's guard ${SAYS.ask} (rule ${met.id}).`);
+        say('force_ask', `The pact's guard ${SAYS.ask} (rule ${met.id}).${whyOf(met)}`);
       } else if (met !== null) {
         failed('internal');
       }

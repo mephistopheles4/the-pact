@@ -5,8 +5,8 @@
 // answer at all. Codex's hooks can't ask, so an ask rule is a denial.
 //
 // It fails closed: whatever goes wrong once it runs, the answer is a denial.
-// Every reason is fixed text, a rule's id or a code from FAILURES; nothing
-// from the call or from an error is ever printed.
+// Every reason is fixed text, a rule's id and why, or a code from FAILURES;
+// nothing from the call or from an error is ever printed.
 
 import { writeSync } from 'node:fs';
 
@@ -58,8 +58,10 @@ try {
         tableFile: TABLE,
         shell: process.platform === 'win32' ? 'powershell' : 'bash',
       });
-      if (met?.decision === 'deny') deny(typeof met.reason === 'string' ? met.reason : `The pact's guard blocks this command (rule ${met.id}).`);
-      else if (met?.decision === 'ask') deny('This needs the owner: ask them to run it in a terminal.');
+      // A table row's answer carries its why (PACT-202) after the rule's id.
+      const why = typeof met?.why === 'string' ? ` ${met.why}` : '';
+      if (met?.decision === 'deny') deny(typeof met.reason === 'string' ? met.reason : `The pact's guard blocks this command (rule ${met.id}).${why}`);
+      else if (met?.decision === 'ask') deny(why ? `This needs the owner (rule ${met.id}).${why} Ask them to run it in a terminal.` : 'This needs the owner: ask them to run it in a terminal.');
       else if (met !== null) failed('internal');
     }
   }
