@@ -1177,7 +1177,7 @@ function main(argv) {
   const root = join(dirname(fileURLToPath(import.meta.url)), '..');
   const page = join(root, PAGE_REL);
   const usage = () => {
-    process.stdout.write('usage: node builder/build.mjs [--check] | --builder <file> [--check | --out <page> | --texts] | --overview <page>\n');
+    process.stdout.write('usage: node builder/build.mjs [--check] | --builder <file> [--check | --out <page> | --texts] | --overview <page>\nNEXT: run it again with the options the usage line shows.\n');
     process.exitCode = 2;
   };
   const major = Number(process.versions.node.split('.')[0]);
