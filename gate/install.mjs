@@ -4,7 +4,8 @@
 //        [--home <path>] [--review-folder <path>] [--project-folder <path>]
 // The only part of the install that runs from the working tree, so it stays
 // small, imports only node: built-ins, uses only syntax Node 16 parses (an old
-// Node still reaches the floor message) and never reads the options. It stages
+// Node still reaches the floor message) and reads no option but --home, only
+// after the runner passed and asked for gh-app.mjs refresh. It stages
 // HEAD's files through one batched git read, each blob checked by its id, and
 // starts the runner (gate/install-run.mjs) from the stage, committed code only,
 // with an allow-listed environment and a time limit. Every error becomes a
@@ -12,8 +13,8 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { accessSync, constants, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { delimiter, dirname, join } from 'node:path';
+import { homedir, tmpdir } from 'node:os';
+import { delimiter, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const FLOOR = 24; // the current Node LTS (#153, D4 as amended)
@@ -63,6 +64,35 @@ const allowEnv = extra => {
   for (const k of KEEP) if (process.env[k] !== undefined) env[k] = process.env[k];
   return Object.assign(env, extra);
 };
+// PACT-186: the runner's gh environment gate and PATH source read whether this
+// runs inside a Claude Code session, or Claude Code cloud, and its working
+// folder: only the runner gets these, as a mark each, never git.
+const sessionEnv = () => ({
+  ...(process.env.CLAUDECODE !== undefined ? { CLAUDECODE: '1' } : {}),
+  ...(process.env.CLAUDE_CODE_REMOTE !== undefined ? { CLAUDE_CODE_REMOTE: '1' } : {}),
+  PACT_INSTALL_CWD: process.cwd(),
+});
+// PACT-186 S2.5: after an apply that wrote the gh environment, the runner's last
+// line but one is this (core.GH_REFRESH_MARK's words), and the bootstrap runs
+// gh-app.mjs refresh once. The refresh gets the owner's own environment, which
+// gh needs to find their login, less gh-app.mjs's ownerEnv keys (and
+// NODE_OPTIONS); a test plants over refreshRun.
+const REFRESH_MARK = 'REFRESH: claude';
+const REFRESH_DROP = /^(GH_TOKEN|GITHUB_TOKEN|GH_HOST|GH_ENTERPRISE_TOKEN|GITHUB_ENTERPRISE_TOKEN|GH_DEBUG|DEBUG|GH_CONFIG_DIR|PACT_GH_.*|NODE_OPTIONS)$/i;
+const refreshEnv = () => Object.fromEntries(Object.entries(process.env).filter(([k]) => !REFRESH_DROP.test(k)));
+// The home the runner wrote to: --home as core.parseArgs reads it, each valued option taking the next word.
+const VALUED = ['--commit', '--rendered-hash', '--home', '--review-folder', '--project-folder', '--release'];
+/** @param {string[]} argv */
+function homeOf(argv) {
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === '--home') return resolve(argv[i + 1]);
+    if (VALUED.includes(argv[i])) i++;
+  }
+  return homedir();
+}
+/** @type {(node: string, script: string, env: Record<string, string | undefined>) => { error?: Error, status: number | null }} */
+let refreshRun = (node, script, env) => spawnSync(node, [script, 'refresh', '--provider', 'claude'], { env, stdio: 'ignore', windowsHide: true, timeout: 120000 });
+// @@TEST-REFRESH-HOOK@@
 const sha1 = (kind, b) => createHash('sha1').update(`${kind} ${b.length}\0`).update(b).digest('hex');
 const same = (a, b) => (FOLD ? a.toLowerCase() === b.toLowerCase() : a === b);
 
@@ -189,21 +219,33 @@ function main() {
   // The runner: committed code only, with no exec options, an allow-listed
   // environment, its own process group on Unix, and the command line as typed.
   const args = [runner, work, commit, String(dirty.size), '--'].concat(process.argv.slice(2));
-  child = spawn(process.execPath, args, { cwd: stage, env: allowEnv({}), stdio: ['ignore', 'pipe', 'pipe'], detached: !WIN, windowsHide: true });
+  child = spawn(process.execPath, args, { cwd: stage, env: allowEnv(sessionEnv()), stdio: ['ignore', 'pipe', 'pipe'], detached: !WIN, windowsHide: true });
   let timedOut = false;
   let checksDone = false;
+  /** @type {string | null} */
   let last = null;
+  /** @type {string | null} */
+  let before = null;
+  // A RESULT: pass is shown once the next line comes or the run ends, so a failed refresh can end the run instead.
+  let held = false;
   let partial = '';
   const timer = setTimeout(() => {
     timedOut = true;
     killTree();
   }, LIMIT_MS);
-  // Only the runner's stdout is relayed; its stderr is drained, never shown.
+  // Only the runner's stdout is relayed; its stderr is drained, never shown. The refresh line is never shown.
   const relay = line => {
     backupStarted = line === 'BACKUP STARTED' || (backupStarted && line !== 'CHECKS DONE');
-    if (line !== 'CHECKS DONE') return say((last = line));
-    checksDone = true;
-    clearTimeout(timer);
+    if (line === 'CHECKS DONE') {
+      checksDone = true;
+      clearTimeout(timer);
+      return;
+    }
+    if (held) say('RESULT: pass');
+    before = last;
+    last = line;
+    held = line === 'RESULT: pass';
+    if (!held && line !== REFRESH_MARK) say(line);
   };
   child.stdout.setEncoding('utf8');
   child.stdout.on('data', chunk => {
@@ -218,6 +260,19 @@ function main() {
     if (partial) relay(partial);
     // ADR 0032's control 4: a pass is exit 0 and a last line of exactly RESULT: pass.
     const ok = !timedOut && code === 0 && last === 'RESULT: pass';
+    if (held && !ok) say('RESULT: pass');
+    // PACT-186 S2.5: the refresh, only on the runner's own whole stdout line right before its pass, after its writes.
+    if (ok && checksDone && before === REFRESH_MARK) {
+      const r = refreshRun(process.execPath, join(homeOf(process.argv.slice(2)), '.pact', 'tools', 'gh-app.mjs'), refreshEnv());
+      if (r.error || r.status !== 0) {
+        say('refresh failed: run node "$HOME/.pact/tools/gh-app.mjs" refresh --provider claude, or turn agent-identity off and apply');
+        say('RESULT: refused');
+        process.exitCode = 1;
+        cleanup();
+        return;
+      }
+    }
+    if (ok) say('RESULT: pass');
     if (timedOut) say(`REFUSED: the install's checks did not finish within ${LIMIT_MS / 1000} s. ${backupStarted ? STAGED : 'Nothing was changed.'}`);
     else if (!ok && last !== 'RESULT: refused') say(checksDone ? 'REFUSED: the install runner failed after it began writing; the home folder may hold part of this install.' : `REFUSED: the install runner did not end with a pass. ${backupStarted ? STAGED : 'Nothing was changed.'}`);
     if (!ok && (timedOut || last !== 'RESULT: refused')) say('RESULT: refused');

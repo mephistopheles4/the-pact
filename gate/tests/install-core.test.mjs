@@ -1394,6 +1394,87 @@ test('a deny rule signet and agent identity share is added once, stays and moves
   assert.deepEqual(core.switchDenyPlan(live, [], recorded).drop, [...core.SWITCH_DENY.signet], 'with both off, the shared rules go too');
 });
 
+// PACT-186 C1: the gh environment's gate, measured for Claude Code on Windows alone, filters both the table's rows and the identity deny rules.
+test('PACT-186 C1: the gate is met only with the switch on, Claude Code taken, a measured platform and no CLAUDE_CODE_REMOTE; unmet, the rows and their deny rules are T2\'s', () => {
+  const base = { identityOn: true, claudeTaken: true, platform: 'win32', remote: undefined };
+  assert.deepEqual(core.ghEnvGate(base), { met: true, line: null });
+  assert.deepEqual(core.ghEnvGate({ ...base, identityOn: false }), { met: false, line: null });
+  assert.deepEqual(core.ghEnvGate({ ...base, claudeTaken: false }), { met: false, line: null });
+  for (const platform of ['linux', 'darwin']) assert.deepEqual(core.ghEnvGate({ ...base, platform }), { met: false, line: `gh environment: not installed (claude on ${platform} is not measured)` });
+  for (const remote of ['1', '']) assert.deepEqual(core.ghEnvGate({ ...base, remote }), { met: false, line: 'gh environment: not installed (claude on win32 under CLAUDE_CODE_REMOTE is not measured)' });
+  // The rows: only with the gate met, all under agent-identity for Claude Code, and none ever without a harness.
+  const rows = core.guardRules(['agent-identity'], { identityRows: true }).filter(r => r.harness);
+  assert.ok(rows.length > 0 && rows.every(r => r.harness === 'claude' && r.switch === 'agent-identity'));
+  assert.deepEqual(core.guardRules(['agent-identity']).filter(r => r.harness), []);
+  assert.deepEqual(core.guardRules(['cleaner'], { identityRows: true }).filter(r => r.harness), [], 'the switch off');
+  // The deny rules: the contains rows' rules join with the gate met, and an unmet gate's plan is T2's, dropping a recorded one.
+  const t2 = core.switchDenyPlan(core.readSettings('{}'), ['agent-identity'], {});
+  const met = core.switchDenyPlan(core.readSettings('{}'), ['agent-identity'], {}, { identityRows: true });
+  assert.ok(core.IDENTITY_ROW_DENY.length > 0);
+  assert.deepEqual(met.add, [...new Set([...core.SWITCH_DENY['agent-identity'], ...core.IDENTITY_ROW_DENY])]);
+  assert.deepEqual(t2.add, [...core.SWITCH_DENY['agent-identity']]);
+  assert.ok(core.IDENTITY_ROW_DENY.every(r => /^(?:Bash|PowerShell)\(.*\)$/s.test(r)) && core.IDENTITY_ROW_DENY.some(r => r.includes('gh auth')));
+  const live = core.readSettings(JSON.stringify({ permissions: { deny: [...met.add] } }));
+  assert.deepEqual(core.switchDenyPlan(live, ['agent-identity'], met.record).drop, [...core.IDENTITY_ROW_DENY], 'the gate unmet next time');
+  assert.deepEqual(core.switchDenyPlan(live, ['agent-identity'], met.record, { identityRows: true }).drop, []);
+  // ghEnv reaches the table only when asked for.
+  assert.equal(JSON.parse(core.guardTableText([], { enabled: true, posterOn: true })).identity.ghEnv, undefined);
+  assert.equal(JSON.parse(core.guardTableText([], { enabled: true, posterOn: true, ghEnv: true })).identity.ghEnv, true);
+});
+
+// PACT-186 C3: the install keeps its own copies of gh-app.mjs's placeholder and shim texts; they stay equal.
+test('PACT-186 C3: the install\'s placeholder, marker and POSIX shim equal gh-app.mjs\'s; gh.ps1 and Claude Code\'s launcher name the install\'s Node, and without one the launcher is T2\'s', async () => {
+  const ghApp = await import('../../pact/tools/gh-app.mjs');
+  const node = 'C:\\Program Files\\nodejs\\node.exe';
+  assert.equal(core.GH_PLACEHOLDER_HOSTS, ghApp.GH_PLACEHOLDER_HOSTS);
+  assert.equal(core.GH_SHIM_MARKER, ghApp.SHIM_MARKER);
+  for (const n of [node.replaceAll('\\', '/'), "/opt/it's/node"]) assert.equal(core.ghShimText({ node: n }), ghApp.shimText({ node: n }));
+  const texts = core.ghEnvTexts(node);
+  assert.deepEqual([...texts.keys()], core.GH_ENV_FILES.map(([, dest]) => dest));
+  assert.equal(texts.get('.pact/gh-shim/gh'), ghApp.shimText({ node: node.replaceAll('\\', '/') }));
+  assert.equal(texts.get(`.pact/gh-shim/${core.GH_SHIM_MARKER}`), '');
+  const ps1 = texts.get('.pact/gh-shim/gh.ps1');
+  assert.ok(ps1.includes(`$input | & '${node}' "$HOME\\.pact\\tools\\gh-app.mjs" gh --provider $env:PACT_GH_PROVIDER --shim -- $argv`), ps1);
+  assert.ok(ps1.includes("'run gh from pwsh 7, or use gh-app.mjs gh'") && ps1.includes('$env:NODE_OPTIONS = $saved'));
+  assert.ok(core.ghShimPs1Text({ node: "C:\\it's\\node.exe" }).includes("& 'C:\\it''s\\node.exe'"), 'a quote doubled');
+  const launcher = core.guardLauncherText('claude', { node });
+  assert.ok(launcher.includes(`call "${node}" "%~dp0claude.mjs"`) && launcher.includes('After a Node upgrade or move, run the install\'s apply from your own terminal.'));
+  assert.ok(core.guardLauncherText('claude').includes('call node "%~dp0claude.mjs"') && !core.guardLauncherText('claude').includes('Node upgrade'));
+  for (const bad of ['C:\\100%\\node.exe', 'C:\\a&b\\node.exe', 'node']) assert.equal(core.ghNodeOk(bad), false, bad);
+  assert.equal(core.ghNodeOk(node), true);
+});
+
+// PACT-186 C2, C5: the seven keys join the switch's plan; a key the owner changed stays on off.
+test('PACT-186 C2, C5: with the gh environment the plan sets nine keys, a case twin is a conflict, its dry-run lines hide two values, and leaving drops only the keys still as recorded', () => {
+  const live = env => core.readSettings(JSON.stringify({ env }));
+  const wanted = core.identityEnvWanted('C:\\Users\\u', { path: 'C:\\Users\\u\\.pact\\gh-shim;C:\\Windows' });
+  assert.deepEqual([...wanted.keys()], [...core.IDENTITY_ENV_KEYS]);
+  assert.equal(wanted.get('GH_CONFIG_DIR'), 'C:/Users/u/.pact/gh-config');
+  const on = core.identityEnvPlan(live({}), true, {}, wanted);
+  assert.equal(on.set.size, 9);
+  const lines = core.settingsChanges(live({}), new Map(), undefined, undefined, on).join('\n');
+  assert.ok(!lines.includes('gh-config') && !lines.includes('C:\\Windows'), lines);
+  assert.match(lines, /set env\.GH_TOKEN = ""/);
+  assert.deepEqual(core.identityEnvPlan(live({ Path: 'x' }), true, {}, wanted).conflicts, ['PATH']);
+  assert.deepEqual(core.identityEnvPlan(live({ gh_config_dir: 'x' }), true, {}, wanted).conflicts, ['GH_CONFIG_DIR']);
+  // The gh environment going while the switch stays on: its recorded keys drop; one the owner changed stays.
+  const recorded = Object.fromEntries(wanted);
+  const moved = { ...recorded, GH_TOKEN: 'mine' };
+  const leaving = core.identityEnvPlan(live(moved), true, recorded, core.identityEnvWanted('C:\\Users\\u'));
+  assert.deepEqual(leaving.drop, core.GH_ENV_KEYS.filter(k => k !== 'GH_TOKEN'));
+  assert.deepEqual(core.identityEnvPlan(live(moved), false, recorded, wanted).drop, core.IDENTITY_ENV_KEYS.filter(k => k !== 'GH_TOKEN'));
+});
+
+// PACT-186 C6: the PATH tail, cleaned by signet's rule.
+test('PACT-186 C6: the PATH tail drops the shim folder, empty and relative entries and the working folder\'s own, unless the working folder is home or a drive\'s root', () => {
+  const base = { shimDir: 'C:\\Users\\u\\.pact\\gh-shim', home: 'C:\\Users\\u', platform: 'win32' };
+  const path = ['C:\\Users\\u\\.pact\\gh-shim', '', 'rel', 'C:\\src\\repo\\bin', 'C:\\Windows', 'c:\\users\\U\\.PACT\\gh-shim\\'].join(';');
+  assert.deepEqual(core.ghPathTail({ ...base, path, cwd: 'C:\\src\\repo' }), { tail: 'C:\\Windows', dropped: 5 });
+  for (const cwd of ['C:\\Users\\u', 'C:\\']) assert.deepEqual(core.ghPathTail({ ...base, path, cwd }), { tail: 'C:\\src\\repo\\bin;C:\\Windows', dropped: 4 }, cwd);
+  assert.equal(core.ghPathValue({ shimDir: 's', tail: 'a;b', platform: 'win32' }), 's;a;b');
+  assert.deepEqual(core.ghPathTail({ path: '/usr/bin::x:/home/u/.pact/gh-shim', shimDir: '/home/u/.pact/gh-shim', cwd: '/home/u', home: '/home/u', platform: 'linux' }), { tail: '/usr/bin', dropped: 3 });
+});
+
 // #265 C3: the merge takes the pact's retired ask rules out of the live list,
 // matched exactly, and leaves the owner's own rules, look-alikes included.
 test('the merge drops every retired ask rule, exactly, and keeps the owner\'s own', () => {
@@ -1703,7 +1784,7 @@ test('the identity keys are read from the record\'s entries, others are ignored,
   assert.deepEqual(core.parseRecord(core.recordText({ ...base, entries: Object.entries(kept).map(([k, v]) => entry(`env.${k}`, v)) })).identityEnv, kept);
   const doc = entries => json({ commit: ID('a'), files: [{ path: 'x', sha256: H('3') }], entries });
   // Another env key, or a value that is no string, never reaches identityEnv.
-  for (const other of [entry('env.PATH', 'x'), entry('env.GIT_CONFIG_GLOBAL', 1)]) assert.deepEqual(core.parseRecord(doc([other])).identityEnv, {}, JSON.stringify(other));
+  for (const other of [entry('env.NODE_ENV', 'x'), entry('env.GIT_CONFIG_GLOBAL', 1)]) assert.deepEqual(core.parseRecord(doc([other])).identityEnv, {}, JSON.stringify(other));
   for (const bad of [{ GIT_CONFIG_GLOBAL: 'x' }, ['GIT_CONFIG_GLOBAL'], 'x', [{ key: 'env.GIT_CONFIG_GLOBAL', value: 'x' }]]) assert.equal(decided(() => core.parseRecord(doc(bad))).fails[0], 'record-not-pact', JSON.stringify(bad));
 });
 

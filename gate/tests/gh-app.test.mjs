@@ -6,8 +6,8 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { generateKeyPairSync, createPrivateKey, createPublicKey, createHash } from 'node:crypto';
-import { chmodSync, closeSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
-import { delimiter, isAbsolute, join } from 'node:path';
+import { chmodSync, closeSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
+import { delimiter, dirname, isAbsolute, join } from 'node:path';
 import { test } from 'node:test';
 import { answerCall } from '../../pact/guard/guard.mjs';
 import { FALLBACK_ENV, NONE_TTL_MS, OWNER_MARKER, REASONS, Refusal, SETS, SHIM_MARKER, gitconfigText, main, makeCredStore, mintToken, originRepo, parseArgs, parseRepo, pemToDer, shimText } from '../../pact/tools/gh-app.mjs';
@@ -1455,7 +1455,7 @@ test('PACT-185 C7: the .git reader refuses repo/unknown on include, insteadOf, t
     { id: 'a user other than git over SSH', config: origin(`${CANARY}@github.com:${OWNER}/sandbox.git`) },
     { id: 'invalid config', config: `[remote "origin"\n\turl = https://github.com/${OWNER}/${CANARY}.git\n` },
     { id: 'no origin', config: '[core]\n\tbare = false\n' },
-    { id: 'no .git', config: null },
+    // PACT-186 L3: no .git up the folders is a public read now, in the C16 test below.
   ];
   for (const r of rows) {
     const w = world(t);
@@ -1670,5 +1670,195 @@ test('PACT-185 C11: the wide token is revoked and is in no child env, output or 
       assert.ok([...w.store.values()].every(b => !Buffer.from(b).toString('utf8').includes(tok)), `${r.id}: in no cache entry`);
     }
     assert.equal(w.store.has(PUBLIC_READ_KEY), false, `${r.id}: nothing cached`);
+  }
+});
+
+// ---------------------------------------------------------------- PACT-186: T2's hand-ons (S2.1)
+
+// PACT-186 C16: the scheme check reads gh api's endpoint and what comes before it, never a field after it.
+test('PACT-186 C16: gh api is refused for a scheme in its endpoint or in a flag value before it, and runs with a URL in a field after the endpoint', async t => {
+  for (const args of [['api', '-H', 'x: https://e', 'https://e/x'], ['api', '-H', 'x: https://e', 'repos/o/n'], ['api', '--method', 'GET', 'https://e/x']]) {
+    const w = world(t);
+    assert.equal(await main(['gh', '--provider', 'claude', '-R', REPO, '--', ...args], w.io), 1, args.join(' '));
+    refusedBeforeMint(w, 'gh', args.join(' '));
+  }
+  const w = world(t);
+  assert.equal(await main(['gh', '--provider', 'claude', '-R', REPO, '--', 'api', 'graphql', '-f', 'q=see https://x'], w.io), 0, printed(w).err);
+  assert.deepEqual(ghSpawns(w).at(-1).args, ['api', 'graphql', '-f', 'q=see https://x']);
+});
+
+// PACT-186 C16: through the shim gh reads the caller's standard input; today's entry gives it none.
+test('PACT-186 C16: through --shim gh inherits the caller\'s standard input with no input of its own; the -R entry keeps an empty one', async t => {
+  const w = world(t);
+  assert.equal(await shim(w, 'pr', 'list', '-R', REPO), 0, printed(w).err);
+  const viaShim = ghSpawns(w).at(-1);
+  assert.equal(viaShim.stdio?.[0], 'inherit');
+  assert.equal(viaShim.input, undefined);
+  assert.equal(await main(['gh', '--provider', 'claude', '-R', REPO, '--', 'pr', 'list'], w.io), 0, printed(w).err);
+  const today = ghSpawns(w).at(-1);
+  assert.equal(today.input, '');
+  assert.equal(today.stdio?.[0], 'pipe');
+});
+
+const UNCONFIRMED = 'gh-app: a token revoke was not confirmed; it lives at most an hour\n';
+
+// PACT-186 C16: a cached anchor that turned private is found again, once; a fresh one is taken as found.
+test('PACT-186 C16: a cached anchor the mint marks private has its token revoked and is found again once; a private-only listing\'s fresh anchor is taken; an unconfirmed revoke prints its line', async t => {
+  const turned = revokeStatus => {
+    const w = world(t);
+    w.state.notInstalled.add('someone-else/x');
+    w.state.installationRepos = [{ name: 'was-public', private: true }, { name: 'now-public', private: false }];
+    w.store.set(ANCHOR_KEY, Buffer.from(JSON.stringify({ name: 'was-public' }), 'utf8'));
+    w.state.revokeStatus = revokeStatus;
+    return w;
+  };
+  const w = turned(null);
+  assert.equal(await shim(w, 'pr', 'list', '-R', 'someone-else/x'), 0, printed(w).err);
+  const [first, wide, second] = w.state.minted.map(m => m.token);
+  assert.deepEqual(w.state.minted.map(m => m.body), [NARROW_BODY('was-public'), WIDE_BODY, NARROW_BODY('now-public')]);
+  assert.deepEqual(w.state.revoked, [first, wide], 'the private anchor\'s token, then the listing\'s');
+  assert.deepEqual(JSON.parse(w.store.get(ANCHOR_KEY).toString('utf8')), { name: 'now-public' });
+  assert.equal(ghSpawns(w).filter(s => s.args[0] === 'pr').at(-1).env.GH_TOKEN, second);
+  assert.equal(printed(w).err, '');
+  // A revoke GitHub doesn't confirm says so: once for the private anchor's token, once for the listing's.
+  const u = turned(500);
+  assert.equal(await shim(u, 'pr', 'list', '-R', 'someone-else/x'), 0, printed(u).err);
+  assert.equal(printed(u).err, UNCONFIRMED.repeat(2));
+  // A private-only listing: the fresh anchor is taken as found, its token kept.
+  const p = world(t);
+  p.state.notInstalled.add('someone-else/x');
+  p.state.installationRepos = [{ name: 'only-private', private: true }];
+  assert.equal(await shim(p, 'pr', 'list', '-R', 'someone-else/x'), 0, printed(p).err);
+  const [pWide, pNarrow] = p.state.minted.map(m => m.token);
+  assert.deepEqual(p.state.revoked, [pWide]);
+  assert.equal(ghSpawns(p).filter(s => s.args[0] === 'pr').at(-1).env.GH_TOKEN, pNarrow);
+  assert.deepEqual(JSON.parse(p.store.get(ANCHOR_KEY).toString('utf8')), { name: 'only-private' });
+});
+
+// PACT-186 C16: the shim text can name the install's own Node.
+test('PACT-186 C16: shimText with an absolute Node runs it single-quoted, without one stays T2\'s text, and refuses a relative one', t => {
+  const plain = shimText();
+  assert.match(plain, /^exec \/usr\/bin\/env -u NODE_OPTIONS node "\$HOME\/\.pact\/tools\/gh-app\.mjs" /m);
+  assert.equal(shimText({}), plain);
+  assert.equal(shimText({ node: "/opt/it's/node" }), plain.replace('NODE_OPTIONS node ', "NODE_OPTIONS '/opt/it'\\''s/node' "));
+  assert.equal(shimText({ node: 'C:\\Program Files\\nodejs\\node.exe' }), plain.replace('NODE_OPTIONS node ', "NODE_OPTIONS 'C:\\Program Files\\nodejs\\node.exe' "));
+  for (const node of ['node', 'bin/node', '/a\nb/node']) assert.throws(() => shimText({ node }), TypeError, JSON.stringify(node));
+  if (process.platform === 'win32') return;
+  // Under sh, the named Node runs with the arguments untouched.
+  const home = tempDir(t, 'pact-ghapp-shimnode-');
+  mkdirSync(join(home, '.pact', 'tools'), { recursive: true });
+  writeFileSync(join(home, '.pact', 'tools', 'gh-app.mjs'), 'process.stdout.write(JSON.stringify(process.argv.slice(2)));\n');
+  writeFileSync(join(home, 'gh'), shimText({ node: process.execPath }));
+  const r = spawnSync('sh', [join(home, 'gh'), 'a b'], { cwd: home, env: { PATH: '/usr/bin:/bin', HOME: home, PACT_GH_PROVIDER: 'claude' }, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(JSON.parse(r.stdout), ['gh', '--provider', 'claude', '--shim', '--', 'a b']);
+});
+
+// PACT-186 C16 (L3): a read outside any clone sees what the app sees.
+test('PACT-186 C16: a shim read with no -R, no GH_REPO and no .git up the folders mints metadata: read on the anchor and sets no GH_REPO; an unreadable origin stays repo/unknown and a write repo/needed', async t => {
+  const w = world(t);
+  w.state.installationRepos = [{ name: 'anchor', private: false }];
+  assert.equal(await shim(w, 'pr', 'list'), 0, printed(w).err);
+  assert.deepEqual(w.state.minted.map(m => m.body), [WIDE_BODY, NARROW_BODY('anchor')]);
+  const run = ghSpawns(w).filter(s => s.args[0] === 'pr').at(-1);
+  assert.equal(run.env.GH_TOKEN, w.state.minted.at(-1).token);
+  assert.equal(Object.keys(run.env).some(k => k.toUpperCase() === 'GH_REPO'), false, 'no GH_REPO');
+  // A clone whose origin is rewritten by insteadOf is still unknown, and a write outside a clone still needs its repo.
+  const c = world(t);
+  gitConfig(c.cwd, `${origin(`gh:${OWNER}/sandbox`)}[url "https://github.com/"]\n\tinsteadOf = gh:\n`);
+  assert.equal(await shim(c, 'pr', 'list'), 1);
+  refusedBeforeMint(c, 'repo/unknown', 'insteadOf');
+  const n = world(t);
+  assert.equal(await shim(n, 'pr', 'create', '-t', 'x'), 1);
+  refusedBeforeMint(n, 'repo/needed', 'a write');
+});
+
+// ---------------------------------------------------------------- PACT-186: on Windows, the real gh and the launchers
+
+const WIN = process.platform === 'win32';
+const winOnly = { skip: !WIN && 'the gh environment is measured on Windows only (gate-windows runs it)' };
+const PWSH = WIN ? join(process.env.ProgramFiles ?? 'C:\\Program Files', 'PowerShell', '7', 'pwsh.exe') : '';
+
+// PACT-186 C8: the real gh, under the gh environment's keys, answers the placeholder and writes nothing into its folder.
+test('PACT-186 C8: with GH_CONFIG_DIR at the placeholder folder and the token keys empty, the real gh answers pact-no-login and leaves only hosts.yml', winOnly, async t => {
+  const ghApp = await import('../../pact/tools/gh-app.mjs');
+  const which = spawnSync('where.exe', ['gh'], { encoding: 'utf8' });
+  if (which.status !== 0) return t.skip('gh is not installed here');
+  const cfg = tempDir(t, 'pact-gh-config-');
+  writeFileSync(join(cfg, 'hosts.yml'), ghApp.GH_PLACEHOLDER_HOSTS);
+  const env = { ...process.env, GH_CONFIG_DIR: cfg, GH_TOKEN: '', GITHUB_TOKEN: '', GH_ENTERPRISE_TOKEN: '', GITHUB_ENTERPRISE_TOKEN: '' };
+  const token = spawnSync('gh', ['auth', 'token'], { env, encoding: 'utf8', cwd: cfg });
+  const cred = spawnSync('gh', ['auth', 'git-credential', 'get'], { env, input: 'protocol=https\nhost=github.com\n\n', encoding: 'utf8', cwd: cfg });
+  // Compared here, so gh's own answer never reaches a message.
+  assert.ok(String(token.stdout).trim() === 'pact-no-login', 'gh auth token does not answer the placeholder');
+  assert.ok(/^password=pact-no-login$/m.test(String(cred.stdout)), 'gh auth git-credential does not answer the placeholder');
+  assert.deepEqual(readdirSync(cfg), ['hosts.yml']);
+});
+
+/** A home with the installed gh.ps1 and a stand-in gh-app.mjs that prints its argv, stdin and NODE_OPTIONS. */
+async function ps1Home(t) {
+  const core = await import('../install-core.mjs');
+  const home = tempDir(t, 'pact-ghps1-');
+  const shimDir = join(home, '.pact', 'gh-shim');
+  mkdirSync(shimDir, { recursive: true });
+  mkdirSync(join(home, '.pact', 'tools'), { recursive: true });
+  mkdirSync(join(home, '.pact', 'gh-config'), { recursive: true });
+  for (const [rel, text] of core.ghEnvTexts(process.execPath)) writeFileSync(join(home, ...rel.split('/')), text);
+  writeFileSync(join(home, '.pact', 'tools', 'gh-app.mjs'), "let i = '';\nprocess.stdin.on('data', d => { i += d; });\nprocess.stdin.on('end', () => process.stdout.write(JSON.stringify({ argv: process.argv.slice(2), stdin: i, nodeOptions: process.env.NODE_OPTIONS ?? null })));\n");
+  // A stand-in that prints its argv as node.exe gets it from the same line.
+  writeFileSync(join(home, 'argv.mjs'), 'process.stdout.write(JSON.stringify(process.argv.slice(2)));\n');
+  return { home, shimDir };
+}
+
+// PACT-186 C9: gh.ps1 is the gh PowerShell picks, and it hands node what a direct call would.
+test('PACT-186 C9: pwsh resolves gh to gh.ps1 ahead of a gh.exe, passes node the argv a direct node call gets, pipes stdin, clears and restores NODE_OPTIONS, and refuses with no provider and under Windows PowerShell', winOnly, async t => {
+  const { home, shimDir } = await ps1Home(t);
+  const exeDir = tempDir(t, 'pact-ghexe-');
+  writeFileSync(join(exeDir, 'gh.exe'), '');
+  const base = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => k.toUpperCase() !== 'PATH')), USERPROFILE: home, HOME: home, PACT_GH_PROVIDER: 'claude', PATH: [shimDir, exeDir, dirname(process.execPath), join(process.env.SystemRoot, 'System32')].join(';') };
+  const ps = (command, env = base, input) => spawnSync(PWSH, ['-NoProfile', '-NonInteractive', '-Command', command], { env, input, encoding: 'utf8' });
+  assert.match(ps('(Get-Command gh).Source').stdout.trim(), /gh\.ps1$/i);
+  const cases = ['"a b"', "'say \"hi\"'", "'x&y'", "'50%'", "'a^b'", "'wow!'", "''", '"line`nbreak"', 'number,title', "'-x:y'"];
+  for (const c of cases) {
+    const viaShim = ps(`gh pr list ${c}`);
+    assert.equal(viaShim.status, 0, `${c}: ${viaShim.stderr}`);
+    const direct = ps(`& '${process.execPath}' '${join(home, 'argv.mjs')}' pr list ${c}`);
+    assert.deepEqual(JSON.parse(viaShim.stdout).argv, ['gh', '--provider', 'claude', '--shim', '--', ...JSON.parse(direct.stdout)], c);
+  }
+  // -R:x reaches a script split in two, as pwsh 7.6 measured, and gh mode refuses that shape, as it does the joined one.
+  assert.deepEqual(JSON.parse(ps('gh pr list -R:x').stdout).argv.slice(-2), ['-R:', 'x']);
+  for (const split of [['-R:', 'x'], ['-R:x']]) {
+    const w = world(t);
+    assert.equal(await shim(w, 'pr', 'list', ...split), 1);
+    refusedBeforeMint(w, 'repo/shape', split.join(' '));
+  }
+  // NODE_OPTIONS: absent in the child, the caller's again after.
+  const opts = ps("$env:NODE_OPTIONS = '--no-warnings'; $o = gh x | ConvertFrom-Json; \"$($o.nodeOptions)|$env:NODE_OPTIONS\"");
+  assert.equal(opts.stdout.trim(), '|--no-warnings');
+  // Piped text reaches stdin.
+  assert.equal(JSON.parse(ps("'piped' | gh x").stdout).stdin.trim(), 'piped');
+  // No provider: one line, exit 1.
+  const noProvider = ps('gh x; exit $LASTEXITCODE', { ...base, PACT_GH_PROVIDER: '' });
+  assert.equal(noProvider.status, 1);
+  assert.equal(noProvider.stderr.trim().split(/\r?\n/).length, 1, noProvider.stderr);
+  // Windows PowerShell 5.1, its policy bypassed: one line, exit 1.
+  const old = spawnSync(join(process.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'), ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', join(shimDir, 'gh.ps1'), 'x'], { env: base, encoding: 'utf8' });
+  assert.equal(old.status, 1);
+  assert.equal(old.stderr.trim(), 'run gh from pwsh 7, or use gh-app.mjs gh');
+});
+
+// PACT-186 C10: Git Bash runs the POSIX shim from the shim folder.
+test('PACT-186 C10: Git Bash on Windows runs gh from the shim folder, and node gets the argv Git Bash would give gh.exe', winOnly, async t => {
+  const { home, shimDir } = await ps1Home(t);
+  const bash = join(process.env.ProgramFiles ?? 'C:\\Program Files', 'Git', 'bin', 'bash.exe');
+  const env = { ...process.env, HOME: home, PACT_GH_PROVIDER: 'claude' };
+  const posix = p => p.replace(/^([A-Za-z]):/, (_, d) => `/${d.toLowerCase()}`).replaceAll('\\', '/');
+  const sh = command => spawnSync(bash, ['-c', `export PATH="${posix(shimDir)}:$PATH"; ${command}`], { env, encoding: 'utf8', input: '' });
+  assert.equal(sh('type -P gh').stdout.trim(), `${posix(shimDir)}/gh`);
+  for (const c of ['"a b"', "'x&y'", "''", 'number,title', '-R:x']) {
+    const viaShim = sh(`gh pr list ${c}`);
+    assert.equal(viaShim.status, 0, `${c}: ${viaShim.stderr}`);
+    const direct = sh(`"${posix(process.execPath)}" "${posix(join(home, 'argv.mjs'))}" pr list ${c}`);
+    assert.deepEqual(JSON.parse(viaShim.stdout).argv, ['gh', '--provider', 'claude', '--shim', '--', ...JSON.parse(direct.stdout)], c);
   }
 });

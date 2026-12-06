@@ -8,7 +8,7 @@
 // built at run time.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import * as helper from '../../pact/tools/gh-app.mjs';
@@ -107,6 +107,31 @@ const ownerReads = s => {
   const reads = s.gh.calls.filter(c => c.method === 'GET');
   assert.ok(reads.length > 0 && reads.every(c => c.as === 'owner' && !Object.keys(c.env).some(k => /^(?:GH|GITHUB)_TOKEN$/i.test(k))), 'every read is the owner\'s, with no token variable');
 };
+
+// ---------------------------------------------------------------- PACT-186 C17: the recorded gh, and the owner's reads
+
+// PACT-186 C17: in app mode the poster runs the helper's recorded gh where it has a usable record, else bare gh.
+test('PACT-186 C17: in app mode the poster runs the helper\'s recorded gh, its reads see no GH_CONFIG_DIR or PACT_GH_*, and with no gh-path.json a read goes through bare gh', async t => {
+  const env = { GH_CONFIG_DIR: '/placeholder', gh_config_dir: '/placeholder', PACT_GH_PROVIDER: 'claude', pact_gh_shim: '1', PATH: '/bin' };
+  const recordedRun = async (s, as = BOT) => {
+    const files = [];
+    const runner = s.io.app.makeGh;
+    s.io.app.makeGh = (e, gh) => (files.push(gh), runner(e));
+    const r = await run(t, s, 'issue-comment', note, { as });
+    assert.equal(r.code, 0, text(r));
+    return files;
+  };
+  const s = setup(t, { env });
+  assert.deepEqual(await recordedRun(s), [s.hw.ghPath, s.hw.ghPath], 'the write\'s runner, then the reads\'');
+  const reads = s.gh.calls.filter(c => c.method === 'GET');
+  assert.ok(reads.length > 0);
+  for (const c of reads) assert.deepEqual(Object.keys(c.env).filter(k => /^(?:GH_CONFIG_DIR|PACT_GH_)/i.test(k)), [], `${c.path}: no gh environment key`);
+  // Outside app mode, with no gh-path.json, the post reads and goes out through bare gh, as before T2 kept a record.
+  const n = setup(t, { env, has: () => false });
+  rmSync(join(n.hw.home, '.pact', 'gh-path.json'));
+  assert.deepEqual(await recordedRun(n, null), [], 'no app runner');
+  assert.ok(n.gh.calls.some(c => c.method === 'GET' && c.as === 'owner'), 'a read ran');
+});
 
 // ---------------------------------------------------------------- C6: app mode posts only as the app
 

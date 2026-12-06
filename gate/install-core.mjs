@@ -54,8 +54,14 @@ const TOOL_WARNS = Object.freeze({
 // reads in a harness with a hook. Each rule: an id, a decision, the switch it
 // hangs on, and either the command words it matches, `*` standing for one or
 // more words, or the parts a command's text holds in order.
+/**
+ * @typedef {{ id: string, decision: string, switch: string, harness?: string, words?: readonly string[], contains?: readonly string[],
+ *   env?: readonly string[], gitConfig?: readonly string[], unless?: string, anyCase?: boolean, wordEnd?: boolean }} GuardRule
+ */
+/** @returns {GuardRule} */
 const rule = (id, decision, on, key, list) => Object.freeze({ id, decision, switch: on, [key]: Object.freeze(list) });
 const deny = (id, on, words) => rule(id, 'deny', on, 'words', words.split(' '));
+/** @type {readonly GuardRule[]} */
 export const GUARD_RULES = Object.freeze([
   deny('worktree-remove', 'cleaner', 'git worktree remove'),
   deny('worktree-remove-after-options', 'cleaner', 'git * worktree remove'),
@@ -83,11 +89,57 @@ export const GUARD_RULES = Object.freeze([
   // The installed key store, under .pact; this repo's own pact/tools/keystore.mjs is left alone.
   rule('signet-keystore', 'deny', 'signet', 'contains', ['.pact', 'keystore.mjs']),
   rule('identity-keystore', 'deny', 'agent-identity', 'contains', ['.pact', 'keystore.mjs']),
+  // The identity rows (PACT-186): Claude Code's alone, so a row carries `harness` and the hook of any other harness skips
+  // it. They install only where the gh environment is measured (GH_ENV_MEASURED), and stand beside the guard's identity
+  // parser, which still judges every call. An `env` row names variables, in any letter case, and meets a shape that
+  // overrides, clears or unsets one; `*` meets only a shape that clears the whole environment; `unless` lets one value
+  // through. A `gitConfig` row names config key prefixes, and meets `git -c` and a `git config` write on one. An
+  // `anyCase` row is matched against the segment's text lower-cased, `gh.exe` read as gh; with `wordEnd`, its last part
+  // ends a word. Only the contains rows become Claude Code's deny rules; the hook alone judges the rest.
+  identityRow('identity-env-clear', 'env', ['*']),
+  identityRow('identity-env-gh-config', 'env', ['GH_CONFIG_DIR', 'PACT_GH_SHIM', 'PACT_GH_PROVIDER']),
+  identityRow('identity-env-gh-token', 'env', ['GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN', 'GH_HOST'], { unless: 'empty' }),
+  identityRow('identity-env-git', 'env', ['GIT_CONFIG_SYSTEM', 'GIT_CONFIG_COUNT', 'GIT_CONFIG_PARAMETERS', 'GIT_ASKPASS', 'SSH_ASKPASS', 'GIT_SSH_COMMAND', 'GIT_SSH']),
+  identityRow('identity-env-prompt', 'env', ['GIT_TERMINAL_PROMPT'], { unless: 'prompt-off' }),
+  identityRow('identity-env-gitconfig', 'env', ['GIT_CONFIG_GLOBAL'], { unless: 'pinned-gitconfig' }),
+  identityRow('identity-env-path', 'env', ['PATH'], { unless: 'keeps-path' }),
+  identityRow('identity-git-config', 'gitConfig', ['credential.', 'url.', 'http.', 'include', 'remote.', 'branch.', 'alias.', 'core.askpass', 'core.sshcommand']),
+  identityRow('identity-git-config-env', 'contains', ['git', '--config-env']),
+  ...['token', 'login', 'logout', 'switch', 'refresh', 'setup-git', 'git-credential'].map(sub => identityRow(`identity-gh-auth-${sub}`, 'contains', ['gh auth', ` ${sub}`], { anyCase: true, wordEnd: true })),
+  // `-t` stands for --show-token too, which holds it.
+  identityRow('identity-gh-auth-status-token', 'contains', ['gh auth status', '-t'], { anyCase: true }),
 ]);
-const permissionRules = (on, decision) => {
-  const patterns = GUARD_RULES.filter(r => r.switch === on && r.decision === decision).map(r => (r.words ? `${r.words.join(' ')} *` : `*${r.contains.join('*')}*`));
+/**
+ * One identity row (PACT-186): a deny on the agent-identity switch, for Claude Code's hook alone.
+ * @param {string} id @param {string} key @param {string[]} list @param {object} [extra] @returns {GuardRule}
+ */
+function identityRow(id, key, list, extra = {}) {
+  return Object.freeze({ id, decision: 'deny', switch: 'agent-identity', harness: 'claude', [key]: Object.freeze(list), ...extra });
+}
+/** Claude Code's permission rules for a list of rows: a words row as its words then `*`, a contains row as its parts between `*`s. */
+const permissionsOf = (/** @type {readonly GuardRule[]} */ rows) => {
+  const patterns = rows.map(r => (r.words ? `${r.words.join(' ')} *` : `*${r.contains.join('*')}*`));
   return Object.freeze([...patterns.map(p => `Bash(${p})`), ...patterns.map(p => `PowerShell(${p})`)]);
 };
+// A switch's rules, the identity rows aside: those come with the gh environment's gate (IDENTITY_ROW_DENY).
+const permissionRules = (on, decision) => permissionsOf(GUARD_RULES.filter(r => r.switch === on && r.decision === decision && !r.harness));
+/** The identity rows' Claude Code deny rules (PACT-186): their contains rows only, added to identityDeny while the gate is met. */
+export const IDENTITY_ROW_DENY = permissionsOf(GUARD_RULES.filter(r => r.harness && r.contains && r.decision === 'deny'));
+/**
+ * Where the gh environment and the identity rows are measured (PACT-186 S2.3): each harness and the platforms it was
+ * measured on. Changing it is a spec change.
+ */
+export const GH_ENV_MEASURED = Object.freeze({ claude: Object.freeze(['win32']) });
+/**
+ * The gh environment's gate (PACT-186 S2.3): met when the agent-identity switch is on with Claude Code taken, on a
+ * platform GH_ENV_MEASURED lists, and with CLAUDE_CODE_REMOTE unset (`remote` is its value, undefined when unset).
+ * Unmet with the switch on and Claude Code taken, `line` is the dry run's line saying so; otherwise it is null.
+ */
+export function ghEnvGate({ identityOn, claudeTaken, platform, remote }) {
+  if (!identityOn || !claudeTaken) return { met: false, line: null };
+  const measured = (GH_ENV_MEASURED.claude ?? []).includes(platform) && remote === undefined;
+  return measured ? { met: true, line: null } : { met: false, line: `gh environment: not installed (claude on ${formatPlain(platform)}${remote === undefined ? '' : ' under CLAUDE_CODE_REMOTE'} is not measured)` };
+}
 // The switches whose guard rules Claude Code gets as permission deny rules (spec 0026 S8.3), each with the key the
 // install record keeps its rules under. The cleaner's entries carry no key of their own, as before this table, so a
 // record an older install wrote reads as it did.
@@ -1785,11 +1837,13 @@ export function compactLines(live, overlay, compact) {
  * it. The retired rules' plan joins the drops. `on` names the switches on;
  * `recorded` and the plan's record map each key of DENY_KEYS to its rules.
  */
-export function switchDenyPlan(live, on, recorded) {
+export function switchDenyPlan(live, on, recorded, { identityRows = false } = {}) {
   const all = Object.values(DENY_KEYS).flatMap(k => recorded[k] ?? []);
-  const plans = Object.entries(DENY_KEYS).map(([s, key]) => ({ key, plan: denyPlan(live, SWITCH_DENY[s], on.includes(s), all) }));
-  const wanted = new Set(Object.keys(DENY_KEYS).filter(s => on.includes(s)).flatMap(s => SWITCH_DENY[s]));
-  const drop = [...plans.flatMap(p => p.plan.drop), ...retiredDenyPlan(live, all).drop];
+  // PACT-186: with the gh environment's gate met, agent-identity's rules take the identity rows' too; unmet, a recorded one goes.
+  const fixedOf = s => (s === 'agent-identity' && identityRows ? [...SWITCH_DENY[s], ...IDENTITY_ROW_DENY] : SWITCH_DENY[s]);
+  const plans = Object.entries(DENY_KEYS).map(([s, key]) => ({ key, plan: denyPlan(live, fixedOf(s), on.includes(s), all) }));
+  const wanted = new Set(Object.keys(DENY_KEYS).filter(s => on.includes(s)).flatMap(fixedOf));
+  const drop = [...plans.flatMap(p => p.plan.drop), ...retiredDenyPlan(live, all).drop, ...denyPlan(live, IDENTITY_ROW_DENY, false, all).drop];
   return {
     add: [...new Set(plans.flatMap(p => p.plan.add))],
     drop: [...new Set(drop)].filter(r => !wanted.has(r)),
@@ -1823,11 +1877,11 @@ function denyPlan(live, fixed, on, recorded, list = 'deny') {
 
 // ------------------------------------------------------------ the guard's hook entry (spec 0007 S8)
 
-/** The rules the switches leave on: `on` names the switches that are. */
-export const guardRules = on => GUARD_RULES.filter(r => on.includes(r.switch));
+/** The rules the switches leave on: `on` names the switches that are. The identity rows come only with `identityRows`, the gh environment's gate met (PACT-186). */
+export const guardRules = (on, { identityRows = false } = {}) => GUARD_RULES.filter(r => on.includes(r.switch) && (!r.harness || identityRows));
 
-/** rules.json's text for those rules, with optional identity configuration. */
-export const guardTableText = (rules, identity = null) => `${JSON.stringify(identity?.enabled ? { rules, identity: { enabled: true, posterOn: Boolean(identity.posterOn) } } : { rules }, null, 2)}\n`;
+/** rules.json's text for those rules, with optional identity configuration; `ghEnv` marks the gh environment installed (PACT-186). */
+export const guardTableText = (rules, identity = null) => `${JSON.stringify(identity?.enabled ? { rules, identity: { enabled: true, posterOn: Boolean(identity.posterOn), ...(identity.ghEnv ? { ghEnv: true } : {}) } } : { rules }, null, 2)}\n`;
 
 /** The dry run's Guard rules line, covering cleaner rules and identity guard rules when active. */
 export function guardRulesLine(rules, { identity = false, wired = false } = {}) {
@@ -1866,6 +1920,11 @@ const LAUNCH_ANSWERS = Object.freeze({
   // Antigravity's documentation says a non-zero exit lets the call through, so the denial is its JSON answer.
   antigravity: [`echo {"decision":"deny","reason":"${LAUNCH_FAILED}"}`, 'exit /b 0'],
 });
+// PACT-186: Claude Code's launcher naming its Node adds what to do after a Node upgrade or move.
+const LAUNCH_ANSWERS_NODE = Object.freeze({
+  ...LAUNCH_ANSWERS,
+  claude: ['echo {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"The pact\'s guard could not start; run the pact\'s dry run. After a Node upgrade or move, run the install\'s apply from your own terminal."}}', 'exit /b 0'],
+});
 
 /**
  * A format's Windows launcher (S8). It clears NODE_OPTIONS, sets
@@ -1874,16 +1933,22 @@ const LAUNCH_ANSWERS = Object.freeze({
  * whatever the wrapper wrote; anything else ends as that harness's denial. An
  * ERRORLEVEL variable of the session's would hide the real code, so it is
  * cleared; `call` lets a node that is itself a batch file return here.
+ * PACT-186: with `node` (Claude Code's, while the gh environment is installed),
+ * it runs that Node by its absolute path, since the session's PATH is the one
+ * the install wrote, and its could-not-start answer says what to do after a
+ * Node upgrade or move.
+ * @param {string} format
+ * @param {{ node?: string }} [opts]
  */
-export const guardLauncherText = format => `${[
+export const guardLauncherText = (format, { node } = {}) => `${[
   '@echo off',
   'setlocal',
   'set "ERRORLEVEL="',
   'set "NODE_OPTIONS="',
   'set "NoDefaultCurrentDirectoryInExePath=1"',
-  `call node "%~dp0${format}.mjs"`,
+  `call ${node === undefined ? 'node' : `"${node}"`} "%~dp0${format}.mjs"`,
   'if %ERRORLEVEL% EQU 0 exit /b 0',
-  ...LAUNCH_ANSWERS[format],
+  ...(node === undefined ? LAUNCH_ANSWERS[format] : LAUNCH_ANSWERS_NODE[format]),
 ].join('\r\n')}\r\n`;
 
 // Characters cmd or PowerShell would read as more than part of a path, inside double quotes too.
@@ -2198,39 +2263,156 @@ export function entryDrift(entries, live) {
 
 // ------------------------------------------------------------ the agent-identity switch (#603, S7)
 
-/** The two env keys the switch owns in settings.json: the install sets them while it is on, records them in its entries, and removes only a key whose live value is the recorded one; a recorded key changed since is drift. */
-export const IDENTITY_ENV_KEYS = Object.freeze(['GIT_CONFIG_GLOBAL', 'GIT_TERMINAL_PROMPT']);
+/** The gh environment's env keys (PACT-186 S2.5): set only while it is installed. */
+export const GH_ENV_KEYS = Object.freeze(['GH_CONFIG_DIR', 'GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN', 'PACT_GH_PROVIDER', 'PATH']);
+/** The env keys the switch owns in settings.json: the install sets them while it is on, records them in its entries, and removes only a key whose live value is the recorded one; a recorded key changed since is drift. */
+export const IDENTITY_ENV_KEYS = Object.freeze(['GIT_CONFIG_GLOBAL', 'GIT_TERMINAL_PROMPT', ...GH_ENV_KEYS]);
 const slashed = p => String(p).replaceAll('\\', '/');
 /** The gitconfig setup writes for the claude app, in the neutral home under the home folder. */
 export const identityGitconfigPath = home => `${slashed(home).replace(/\/$/, '')}/.pact/gh-app-claude.gitconfig`;
-/** The value the install gives each switch-owned key, a Map in key order. */
-export const identityEnvWanted = home => new Map([['GIT_CONFIG_GLOBAL', identityGitconfigPath(home)], ['GIT_TERMINAL_PROMPT', '0']]);
+/** The gh config folder GH_CONFIG_DIR names, holding the placeholder login. */
+export const ghConfigDir = home => `${slashed(home).replace(/\/$/, '')}/.pact/gh-config`;
+/**
+ * The value the install gives each switch-owned key, a Map in key order. With
+ * `gh` ({ path }), the gh environment's seven keys follow, PATH last.
+ * @param {string} home
+ * @param {{ path: string } | null} [gh]
+ */
+export const identityEnvWanted = (home, gh = null) => {
+  /** @type {[string, string][]} */
+  const pairs = [['GIT_CONFIG_GLOBAL', identityGitconfigPath(home)], ['GIT_TERMINAL_PROMPT', '0']];
+  if (gh) pairs.push(['GH_CONFIG_DIR', ghConfigDir(home)], ['GH_TOKEN', ''], ['GITHUB_TOKEN', ''], ['GH_ENTERPRISE_TOKEN', ''], ['GITHUB_ENTERPRISE_TOKEN', ''], ['PACT_GH_PROVIDER', 'claude'], ['PATH', gh.path]);
+  return new Map(pairs);
+};
 
 /**
  * The switch's env plan: `set` (key to value, only where the live value differs),
  * `drop` (keys), `record` (what the record holds next) and `conflicts` (keys the
  * owner's own env already sets). On, a key is the install's own only when the
- * record lists it with the live value; any other live value is the owner's and a
- * conflict, and the install never overwrites it. Off, only a recorded key whose
- * live value is still the recorded one is dropped.
+ * record lists it with the live value; any other live value, or a live key that
+ * differs from it only in letter case, is the owner's and a conflict, and the
+ * install never overwrites it. A recorded key no longer wanted, and off every
+ * recorded key, is dropped only while its live value is still the recorded one.
  */
 export function identityEnvPlan(live, on, recorded, wanted) {
   const env = isMap(live.get('env')) ? live.get('env') : new Map();
   const ours = k => Object.hasOwn(recorded, k) && env.get(k) === recorded[k];
-  if (!on) return { set: new Map(), drop: IDENTITY_ENV_KEYS.filter(k => env.has(k) && ours(k)), record: {}, conflicts: [] };
+  const leaving = IDENTITY_ENV_KEYS.filter(k => (!on || !wanted.has(k)) && env.has(k) && ours(k));
+  if (!on) return { set: new Map(), drop: leaving, record: {}, conflicts: [] };
   const set = new Map();
   const record = {};
   const conflicts = [];
   for (const [k, v] of wanted) {
-    if (env.has(k) && !ours(k)) {
+    const twin = [...env.keys()].some(x => x !== k && x.toLowerCase() === k.toLowerCase());
+    if (twin || (env.has(k) && !ours(k))) {
       conflicts.push(k);
       continue;
     }
     record[k] = v;
     if (env.get(k) !== v) set.set(k, v);
   }
-  return { set, drop: [], record, conflicts };
+  return { set, drop: leaving, record, conflicts };
 }
+
+// ------------------------------------------------------------ the gh environment (PACT-186 S2.5)
+
+/** gh's config with the placeholder login, T0's text; gh-app.mjs holds the same (a test keeps them equal). */
+export const GH_PLACEHOLDER_HOSTS = 'github.com:\n    user: pact-no-login\n    oauth_token: pact-no-login\n    git_protocol: https\n';
+/** The marker in the shim's folder, gh-app.mjs's SHIM_MARKER. */
+export const GH_SHIM_MARKER = '.pact-gh-shim';
+/**
+ * The gh environment's files: the stage path each is made at, and its home path.
+ * @type {readonly (readonly [string, string])[]}
+ */
+export const GH_ENV_FILES = Object.freeze(['hosts.yml', 'gh', 'gh.ps1', GH_SHIM_MARKER].map(
+  /** @returns {readonly [string, string]} */
+  name => Object.freeze([`gh-env/${name}`, `.pact/${name === 'hosts.yml' ? 'gh-config' : 'gh-shim'}/${name}`]),
+));
+/** The two folders the gh environment's files sit in; off removes each once empty. */
+export const GH_ENV_FOLDERS = Object.freeze(['.pact/gh-config', '.pact/gh-shim']);
+/** The runner's line, right before its pass, that asks the bootstrap to run gh-app.mjs refresh; install.mjs holds the same words. */
+export const GH_REFRESH_MARK = 'REFRESH: claude';
+/** The files gh writes into its config folder on its own: none, per T0's measure. */
+export const GH_CONFIG_KNOWN = Object.freeze([]);
+/** The lines a dry run prints for the two values it never shows. */
+const GH_ENV_HIDDEN = Object.freeze({ GH_CONFIG_DIR: "the pact's gh config folder", PATH: 'the shim folder, then your PATH' });
+
+/** Whether `node` may be named in the shims and Claude Code's launcher: identityNodeOk's Node, with nothing cmd or PowerShell would read as more than a path. */
+export const ghNodeOk = node => identityNodeOk(node) && !WIN_PATH_BAD.test(node);
+
+/**
+ * gh-app.mjs's shimText, the POSIX launcher named gh, with `node` single-quoted
+ * (its slashes forward, for Git Bash); a test keeps the two equal.
+ * @param {{ node: string }} opts
+ */
+export function ghShimText({ node }) {
+  return [
+    '#!/bin/sh',
+    '[ -n "$PACT_GH_PROVIDER" ] || { echo "gh: PACT_GH_PROVIDER is not set, so the pact\'s gh shim cannot run" >&2; exit 1; }',
+    `exec /usr/bin/env -u NODE_OPTIONS '${node.replaceAll("'", "'\\''")}' "$HOME/.pact/tools/gh-app.mjs" gh --provider "$PACT_GH_PROVIDER" --shim -- "$@"`,
+    '',
+  ].join('\n');
+}
+
+/**
+ * gh.ps1, the shim PowerShell finds for gh (S10.14). It refuses under
+ * PowerShell before 7 and with no provider, each with one line; joins back with
+ * a comma an argument PowerShell read as a list; runs `node` with NODE_OPTIONS
+ * removed, restoring the caller's in a finally; pipes its input to node; and
+ * exits with node's code.
+ * @param {{ node: string }} opts
+ */
+export function ghShimPs1Text({ node }) {
+  return `${[
+    "# The pact's gh shim for PowerShell: gh mode's shim entry, for the provider in PACT_GH_PROVIDER.",
+    "if ($PSVersionTable.PSVersion.Major -lt 7) { [Console]::Error.WriteLine('run gh from pwsh 7, or use gh-app.mjs gh'); exit 1 }",
+    "if (-not $env:PACT_GH_PROVIDER) { [Console]::Error.WriteLine(\"gh: PACT_GH_PROVIDER is not set, so the pact's gh shim cannot run\"); exit 1 }",
+    '$argv = @(foreach ($a in $args) { if ($a -is [array]) { $a -join \',\' } else { $a } })',
+    '$saved = $env:NODE_OPTIONS',
+    '$code = 1',
+    'try {',
+    '  $env:NODE_OPTIONS = $null',
+    `  $input | & '${node.replaceAll("'", "''")}' "$HOME\\.pact\\tools\\gh-app.mjs" gh --provider $env:PACT_GH_PROVIDER --shim -- $argv`,
+    '  $code = $LASTEXITCODE',
+    '} finally {',
+    '  $env:NODE_OPTIONS = $saved',
+    '}',
+    'exit $code',
+  ].join('\r\n')}\r\n`;
+}
+
+/** Each gh environment file's text, keyed by its home path. */
+export const ghEnvTexts = node => new Map([
+  ['.pact/gh-config/hosts.yml', GH_PLACEHOLDER_HOSTS],
+  ['.pact/gh-shim/gh', ghShimText({ node: slashed(node) })],
+  ['.pact/gh-shim/gh.ps1', ghShimPs1Text({ node })],
+  [`.pact/gh-shim/${GH_SHIM_MARKER}`, ''],
+]);
+
+/**
+ * The PATH tail after the shim folder (S10.16): the install's own PATH, minus
+ * the shim folder, empty and relative entries, and entries inside the install's
+ * working folder unless that folder is home or a drive's root (signet's rule).
+ * Paths compare by letter case where the platform folds it.
+ * @param {{ path: string | undefined, shimDir: string, cwd: string, home: string, platform: string }} opts
+ * @returns {{ tail: string, dropped: number }}
+ */
+export function ghPathTail({ path, shimDir, cwd, home, platform }) {
+  const win = platform === 'win32';
+  const sep = win ? ';' : ':';
+  const fold = s => (win || platform === 'darwin' ? s.toLowerCase() : s).replaceAll('\\', '/').replace(/\/+$/, '');
+  const absolute = d => (win ? /^(?:[A-Za-z]:[\\/]|[\\/]{2}[^\\/])/.test(d) : d.startsWith('/'));
+  const here = fold(String(cwd ?? ''));
+  const root = win ? /^[a-z]:$/.test(here) || here === '' : here === '';
+  const own = here === fold(home) || root;
+  const inside = d => !own && (fold(d) === here || fold(d).startsWith(`${here}/`));
+  const entries = String(path ?? '').split(sep);
+  const kept = entries.filter(d => absolute(d) && fold(d) !== fold(shimDir) && !inside(d));
+  return { tail: kept.join(sep), dropped: entries.length - kept.length };
+}
+
+/** PATH's value: the shim folder, then the tail. */
+export const ghPathValue = ({ shimDir, tail, platform }) => (tail ? `${shimDir}${platform === 'win32' ? ';' : ':'}${tail}` : shimDir);
 
 /**
  * Whether `p` is a Node the gitconfig may name: an absolute path to a program
@@ -2363,7 +2545,9 @@ export function settingsChanges(live, overlay, deny = NO_DENY, ask = NO_DENY, id
   for (const rule of ask.add) if (!shown.has(`  + permissions.ask: ${formatRule(rule)}`)) out.push(`  + permissions.ask: ${formatRule(rule)}`);
   for (const rule of ask.drop) out.push(`  - permissions.ask: ${formatRule(rule)}`);
   // #603: the identity switch's env keys. The gitconfig's path is the owner's own, so it is named, not printed.
-  for (const [k, v] of identity.set) out.push(k === 'GIT_CONFIG_GLOBAL' ? `  set env.${k} (the agent gitconfig)` : `  set env.${k} = ${formatPlain(v)}`);
+  // PACT-186: GH_CONFIG_DIR's and PATH's values are never printed.
+  const hidden = { GIT_CONFIG_GLOBAL: 'the agent gitconfig', ...GH_ENV_HIDDEN };
+  for (const [k, v] of identity.set) out.push(Object.hasOwn(hidden, k) ? `  set env.${k} (${hidden[k]})` : `  set env.${k} = ${v === '' ? '""' : formatPlain(v)}`);
   for (const k of identity.drop) out.push(`  - env.${k}`);
   return out;
 }

@@ -126,12 +126,15 @@ in the platform's secret store. `status` names it on its `store:` line.
   `node ~/.pact/tools/gh-app.mjs refresh --provider <provider>`.
 - **`gh` mode's two entries.** `gh-app.mjs gh --provider <provider> -R <owner>/<repo> -- <gh args>`
   runs `gh` as the app with the app's full permission set. `--shim` in place
-  of `-R` is the entry a `gh` shim calls (`shimText()` in `gh-app.mjs`; the
-  install doesn't put one in place yet): the repo comes from `-R` or `--repo`
+  of `-R` is the entry a `gh` shim calls (the gh environment, below): the repo
+  comes from `-R` or `--repo`
   in the `gh` arguments, then `GH_REPO`, then, for a read only, the folder's
   `origin`, read from `.git` as plain text (a `github.com` URL only, and never
   through an `include` or an `insteadOf`). A read gets a read-only token; a
-  write needs `-R`, `--repo` or `GH_REPO`. On a repo the app isn't installed
+  write needs `-R`, `--repo` or `GH_REPO`. A read that names no repo, run in
+  a folder with no `.git` above it, takes the `metadata: read` token below and
+  runs with no `GH_REPO`; a clone whose `origin` can't be read is still
+  refused. On a repo the app isn't installed
   on, a read through the shim runs as the app with a `metadata: read` token
   narrowed to one repo of your installation, so it sees what the app sees
   there; a write there is refused. That one repo is found once, by a
@@ -143,6 +146,52 @@ in the platform's secret store. `status` names it on its `store:` line.
   kept with the cached tokens until `forget`. Either way `gh` runs in your folder
   with `GH_REPO` set to that repo, and a `gh` it starts that comes back to
   `gh-app.mjs gh` is refused.
+- **The gh environment (Claude Code on Windows).** A session's plain `gh` runs
+  as the app. It installs only with the switch on, Claude Code taken, on
+  Windows, and outside Claude Code cloud (`CLAUDE_CODE_REMOTE` unset); anywhere
+  else the dry run says `gh environment: not installed (<harness> on <platform> is not measured)`,
+  and Codex, Antigravity, macOS and Linux get no part of it.
+  - **Files.** `~/.pact/gh-config/hosts.yml`, a placeholder login
+    (`pact-no-login`), so the real `gh`, reached any way but the shim, sends
+    the placeholder and gets a 401; and in `~/.pact/gh-shim/` the shim `gh`
+    (Git Bash), `gh.ps1` (PowerShell 7) and the marker `.pact-gh-shim`. Both
+    shims run `gh-app.mjs gh --shim` with the install's own Node, named by its
+    full path, and `gh.ps1` refuses under Windows PowerShell 5.1 with
+    `run gh from pwsh 7, or use gh-app.mjs gh`. Claude Code's guard launcher,
+    `claude.cmd`, names the same Node.
+  - **Seven more `env` keys.** `GH_CONFIG_DIR` (the pact's gh config folder),
+    `GH_TOKEN`, `GITHUB_TOKEN`, `GH_ENTERPRISE_TOKEN` and
+    `GITHUB_ENTERPRISE_TOKEN` (empty), `PACT_GH_PROVIDER` (`claude`) and
+    `PATH`: the shim folder, then the install's own `PATH`, less empty and
+    relative entries and folders inside the working folder. The dry run never
+    prints `GH_CONFIG_DIR`'s or `PATH`'s value. Run from inside a Claude Code
+    session, the install keeps the `PATH` it recorded (`PATH: kept as installed`),
+    or, with none recorded, skips the gh environment with a WARN; run it from
+    your own terminal. A `PATH` that changed since is said
+    (`PATH: changed since install`) and rewritten by the apply.
+  - **Order and refresh.** The files are written before the keys, and the
+    keys go before the files, so `GH_CONFIG_DIR` never names a missing folder.
+    An apply that writes the gh environment runs
+    `gh-app.mjs refresh --provider claude` itself, once, after its writes,
+    so you don't run it by hand after that apply. The install's bootstrap
+    runs it with your own environment, less the gh token keys,
+    `GH_CONFIG_DIR` and the `PACT_GH_` keys, and it calls GitHub as you;
+    if it fails, the apply exits 1 and says to run refresh yourself. After an apply that changes the gh environment it says
+    `restart open Claude Code sessions; they keep the environment they started with`.
+  - **The guard's rows.** `rules.json` gains Claude Code rows that refuse
+    `gh auth token`, `login`, `logout`, `switch`, `refresh`, `setup-git`,
+    `git-credential` and `gh auth status -t`, a command that sets, clears or
+    unsets one of the keys (an empty token key, `GIT_TERMINAL_PROMPT=0`, the
+    pinned gitconfig and a `PATH` that keeps `$PATH` pass), and `git -c` or
+    `git config` writes on `credential.`, `url.`, `http.`, `include`,
+    `remote.`, `branch.`, `alias.`, `core.askpass` and `core.sshcommand`. The
+    `gh auth` rows and `git --config-env` are also Claude Code deny rules. With
+    the gh environment installed, the hook denies a `gh` call when its own
+    environment lost a key the install wrote (`GH_CONFIG_DIR` elsewhere, or a
+    token key set), naming the key and saying to restart the session.
+  - **`status`** adds `gh environment`, `gh token in environment` (key names
+    only), `gh config folder`, `gh shim first` (naming each `PATH` folder
+    ahead of the shim that holds a `gh`) and `PATH since install`.
 - **Your own `git config --global` writes are kept.** In a session they land in
   the agent gitconfig. Setup and refresh keep every line below its last line,
   `# pact: the lines below are yours; setup and refresh keep them`. A
@@ -254,7 +303,12 @@ With the switch on and `claude` in the install list, before any write:
   called `node`. The dry run prints `gitconfig as expected: yes`, or `no`
   with the part that differs (node path, include list or other lines) and "run
   gh-app.mjs refresh", and refuses on a `no`. It never prints a line of the file.
-- Your own `env` doesn't already set either key. The install never overwrites it.
+- Your own `env` doesn't already set any of its keys, in any letter case
+  (`Path` counts as `PATH`). The install never overwrites it.
+- With the gh environment, its Node's path holds nothing `cmd` or PowerShell
+  would read as more than a path. The shims and `claude.cmd` name that Node,
+  so after a Node upgrade or move, run the install's apply from your own
+  terminal; until then the guard denies every call, saying so.
 
 Codex and Antigravity skip install-time pin and gitconfig checks so one config
 works before every provider is pinned.
@@ -271,7 +325,10 @@ on), the `identity` block in `rules.json` (and `.pact/guard/` if `cleaner` and
 `Use your pinned GitHub App` rule in Codex and Antigravity `AGENTS.md`. A key or
 hook you wrote yourself stays. A recorded key you changed shows as drift and the
 apply refuses: put its value back, or follow [Updating later](install.md#updating-later).
-A missing or changed gitconfig doesn't block this.
+A missing or changed gitconfig doesn't block this. The gh environment goes too:
+its keys first, then its four files and its two folders; a folder holding a
+file the pact didn't write stays, with a WARN naming the folder.
+`~/.pact/gh-path.json` stays: `gh` mode and the git helper use it.
 
 ## Rolling back
 
@@ -284,7 +341,10 @@ A missing or changed gitconfig doesn't block this.
    removed cleanly. An older installer knows neither
    `claude.mjs` (`claude.cmd`), nor the `identity` key in `rules.json`, nor
    `settings-env` in `harnesses/known.json`, refuses `agent-identity` when
-   unsupported, and ignores `identityEnv`.
+   unsupported, and ignores `identityEnv`. An installer from before the gh
+   environment leaves `GH_CONFIG_DIR`, the four token keys, `PACT_GH_PROVIDER`
+   and `PATH` in `settings.json`, and deletes the files they name, so turn
+   the switch off at this commit first.
 2. Take `agent-identity` out of `~/.pact/config.json` when rolling back to a
    commit before it existed.
 3. Run the four rollback checks in

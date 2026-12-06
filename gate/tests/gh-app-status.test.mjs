@@ -2,10 +2,10 @@
 // do, never a path, a value or a secret. Every case runs in-process against the
 // fake world helper with a scripted git.
 import assert from 'node:assert/strict';
-import { writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
-import { main } from '../../pact/tools/gh-app.mjs';
+import { GH_PLACEHOLDER_HOSTS, SHIM_MARKER, main } from '../../pact/tools/gh-app.mjs';
 import { BOT, IDS, NODE, OWNER, leakSurface, printed, world } from './gh-app-world.mjs';
 
 // The exact helper line the gitconfig writes; the world's home is filled in by gitWith.
@@ -62,6 +62,12 @@ test('status on a good setup: pass, the pact helper alone, the bot address, noth
     'http.sslVerify off: no',
     'remote url carries credentials: no',
     'http extraHeader applies: no',
+    // PACT-186: the gh environment's five lines.
+    'gh environment: not installed',
+    'gh token in environment: none',
+    'gh config folder: absent; GH_CONFIG_DIR is unset',
+    'gh shim first: no (not on PATH)',
+    'PATH since install: not recorded',
   ]);
 });
 
@@ -216,4 +222,90 @@ test('status reads a helper as the pact\'s only when its text is the exact line 
 test('status counts a helper keyed by the default port and by user info as applying to github.com', async t => {
   const r = await run(t, { helpers: [H('global', 'manager', 'https://user@github.com:443')] });
   assert.ok(r.lines.includes('helpers: 1'));
+});
+
+// ---------------------------------------------------------------- PACT-186 C15: the gh environment's five lines
+
+const TOKEN = `ghp_${'Wk4'.repeat(12)}`;
+const ghLines = lines => lines.slice(lines.findIndex(l => l.startsWith('gh environment:')));
+const noPartOf = (text, secret) => ![...Array(secret.length - 5).keys()].some(i => text.includes(secret.slice(i, i + 6)));
+
+// PACT-186 C15: a token in the session's environment is named by key.
+test('PACT-186 C15: status names each non-empty gh token key, GITHUB_ENTERPRISE_TOKEN included, never its value, and keeps its exit code', async t => {
+  const r = await run(t, { helpers: GOOD }, { world: { env: { GITHUB_TOKEN: TOKEN, GITHUB_ENTERPRISE_TOKEN: TOKEN, GH_TOKEN: '' } } });
+  assert.equal(r.code, 0);
+  assert.ok(r.lines.includes('gh token in environment: GITHUB_TOKEN, GITHUB_ENTERPRISE_TOKEN'), r.lines.join(' | '));
+  assert.ok(noPartOf(leakSurface(r.w), TOKEN));
+  const none = await run(t, { helpers: GOOD });
+  assert.deepEqual(ghLines(none.lines), ['gh environment: not installed', 'gh token in environment: none', 'gh config folder: absent; GH_CONFIG_DIR is unset', 'gh shim first: no (not on PATH)', 'PATH since install: not recorded']);
+});
+
+// PACT-186 C15: a config folder that isn't the placeholder is said so, with a count, and nothing of what it holds.
+test('PACT-186 C15: a token-shaped hosts.yml and a file named like a token read as not the placeholder, and neither shows', async t => {
+  const r = await run(t, { helpers: GOOD }, {
+    setup: w => {
+      mkdirSync(join(w.home, '.pact', 'gh-config'));
+      writeFileSync(join(w.home, '.pact', 'gh-config', 'hosts.yml'), `github.com:\n    oauth_token: ${TOKEN}\n`);
+      writeFileSync(join(w.home, '.pact', 'gh-config', `${TOKEN}.yml`), '');
+      w.io.env.GH_CONFIG_DIR = join(w.home, '.pact', 'gh-config');
+    },
+  });
+  assert.ok(r.lines.includes("gh config folder: not the placeholder (hosts.yml differs; 1 other file); GH_CONFIG_DIR names the pact's folder"), r.lines.join(' | '));
+  assert.ok(noPartOf(leakSurface(r.w), TOKEN));
+  const placeholder = await run(t, { helpers: GOOD }, {
+    setup: w => {
+      mkdirSync(join(w.home, '.pact', 'gh-config'));
+      writeFileSync(join(w.home, '.pact', 'gh-config', 'hosts.yml'), GH_PLACEHOLDER_HOSTS);
+      w.io.env.GH_CONFIG_DIR = join(w.home, 'elsewhere');
+    },
+  });
+  assert.ok(placeholder.lines.includes('gh config folder: placeholder; GH_CONFIG_DIR names another folder'), placeholder.lines.join(' | '));
+});
+
+// PACT-186 C15: a gh ahead of the shim on PATH is named by its folder.
+test('PACT-186 C15: a folder holding gh.exe ahead of the shim folder is named, the shim first says yes, and the PATH line compares the recorded literal', async t => {
+  let ahead = '';
+  const r = await run(t, { helpers: GOOD }, {
+    setup: w => {
+      const shim = join(w.home, '.pact', 'gh-shim');
+      mkdirSync(shim);
+      writeFileSync(join(shim, SHIM_MARKER), '');
+      ahead = join(w.home, 'ahead');
+      mkdirSync(ahead);
+      writeFileSync(join(ahead, 'gh.exe'), '');
+      w.io.env.PATH = [ahead, shim, w.io.env.PATH].join(';');
+    },
+  });
+  assert.ok(r.lines.includes(`gh shim first: no: ${ahead}`), r.lines.join(' | '));
+  const first = await run(t, { helpers: GOOD }, {
+    setup: w => {
+      const shim = join(w.home, '.pact', 'gh-shim');
+      mkdirSync(shim);
+      writeFileSync(join(shim, SHIM_MARKER), '');
+      // The shim folder alone: the world's own folders are POSIX paths, which a win32 PATH reads as relative.
+      w.io.env.PATH = shim;
+      w.io.cwd = w.home;
+      writeFileSync(join(w.home, '.pact', 'install.json'), JSON.stringify({ entries: [{ key: 'env.PATH', value: w.io.env.PATH }] }));
+    },
+  });
+  assert.ok(first.lines.includes('gh shim first: yes'), first.lines.join(' | '));
+  assert.ok(first.lines.includes('PATH since install: same'), first.lines.join(' | '));
+  const changed = await run(t, { helpers: GOOD }, { setup: w => writeFileSync(join(w.home, '.pact', 'install.json'), JSON.stringify({ entries: [{ key: 'env.PATH', value: 'x' }] })) });
+  assert.ok(changed.lines.includes('PATH since install: changed'));
+  const inSession = await run(t, { helpers: GOOD }, { world: { env: { CLAUDECODE: '1' } }, setup: w => writeFileSync(join(w.home, '.pact', 'install.json'), JSON.stringify({ entries: [{ key: 'env.PATH', value: 'x' }] })) });
+  assert.ok(inSession.lines.includes('PATH since install: not checked in a session'));
+});
+
+// PACT-186 C15: off Windows the gh environment is not measured, and status says so.
+test('PACT-186 C15: on darwin the line says not installed, not measured; with the table\'s ghEnv on Windows, installed', async t => {
+  const mac = await run(t, { helpers: GOOD }, { world: { platform: 'darwin' } });
+  assert.ok(mac.lines.includes('gh environment: not installed (claude on darwin is not measured)'), mac.lines.join(' | '));
+  const on = await run(t, { helpers: GOOD }, {
+    setup: w => {
+      mkdirSync(join(w.home, '.pact', 'guard'));
+      writeFileSync(join(w.home, '.pact', 'guard', 'rules.json'), JSON.stringify({ rules: [], identity: { enabled: true, posterOn: true, ghEnv: true } }));
+    },
+  });
+  assert.ok(on.lines.includes('gh environment: installed'));
+  assert.equal(on.code, 0);
 });

@@ -83,6 +83,7 @@ export function world(t, { platform = 'win32', env = {}, pin = true, key = true,
     // PACT-185: each token minted as usual, with the request body that asked for it.
     minted: [],
     // PACT-185: the repos GET /installation/repositories lists (a name, or a repo object), and the status it answers with; 'throw' makes the fetch reject.
+    // PACT-186: a narrowed mint's answer marks a repo private when this list holds it as an object with private: true.
     installationRepos: ['sandbox'],
     listingStatus: 200,
     ghReadFails: new Set(),
@@ -159,7 +160,7 @@ export function world(t, { platform = 'win32', env = {}, pin = true, key = true,
       state.minted.push({ body: rec.body, token });
       const expires = new Date(state.now + 3600 * 1000).toISOString();
       const names = rec.body?.repositories;
-      return res(201, { token, expires_at: expires, permissions: rec.body?.permissions ?? {}, ...(names ? { repositories: names.map(name => ({ name })) } : {}) });
+      return res(201, { token, expires_at: expires, permissions: rec.body?.permissions ?? {}, ...(names ? { repositories: names.map(name => ({ name, private: state.installationRepos.some(x => typeof x === 'object' && x?.name === name && x.private === true) })) } : {}) });
     }
     if (rec.method === 'GET' && path === `/users/${state.bot.login}`) return res(200, state.bot);
     if (rec.method === 'GET' && path === '/installation/repositories') {
@@ -234,7 +235,7 @@ export function world(t, { platform = 'win32', env = {}, pin = true, key = true,
   const spawn = (file, args, opts = {}) => {
     cwdOk(opts);
     const gh = file === ghPath;
-    spy.spawns.push({ file, gh, args: [...args], env: opts.env, input: opts.input, cwd: opts.cwd });
+    spy.spawns.push({ file, gh, args: [...args], env: opts.env, input: opts.input, cwd: opts.cwd, stdio: opts.stdio });
     // PACT-185: no gh is found by name.
     if (file === 'gh' || file === 'gh.exe') return { error: Object.assign(new Error('spawn gh ENOENT'), { code: 'ENOENT' }), status: null, stdout: '', stderr: '' };
     if (gh && args[0] === 'api' && args.includes('--method') && args[args.indexOf('--method') + 1] === 'GET') {

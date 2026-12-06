@@ -435,6 +435,8 @@ parts:
     WARN: the agent-identity switch turns on the pact tool gh-app; it installs to .pact/tools/gh-app.mjs and mints GitHub App tokens from a key in the platform's secret store, or a file you chose on Linux, so git over HTTPS and guarded GitHub writes run as each pinned provider app across supported harnesses, with PreToolUse guards stopping unpinned writes; an askpass program, an SSH remote, an unguarded harness and a global git write outside guarded shells still go around it (docs/agent-identity.md).
   ```
 
+  An apply that writes Claude Code's gh environment ([agent-identity](agent-identity.md)) runs `node ~/.pact/tools/gh-app.mjs refresh --provider claude` itself, once its writes are done, so you don't run it by hand after that apply. If the refresh fails, the apply exits 1 and says to run it yourself.
+
   To turn Clef on, list `"clef"` in `tools`; after the apply, run `node ~/.pact/tools/clef.mjs setup`, then the same with `--yes` ([clef.md](clef.md)). With `"decision-model": "clef-full"`, the first command is `setup --variant full`.
 
   `coverage` prints an advisory hint on a security finding. It asks the model the `decision-model` key names, `"clef-flash"`, `"clef-full"` or `"jev"`, and the local Clef when there is no key. The dry run warns when `coverage` is on with `clef` off and the model is not `jev` ([coverage.md](coverage.md)).
