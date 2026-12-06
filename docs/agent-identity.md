@@ -374,7 +374,9 @@ rest:
   `$env:NODE_OPTIONS = $null` in PowerShell), start Node without the option,
   and take the proxy's authority out of OpenSSL's store; or turn
   `agent-identity` off. The credential helper's line clears `NODE_OPTIONS`
-  itself, so `git push` isn't stopped by it.
+  itself, so `git push` isn't stopped by it. A Node built to trust OpenSSL's
+  default store, as some Linux distributions ship it, reads as widened and
+  refuses on every call: run the pact with an official Node build.
 - The helper script, the gitconfig and the Node program stay
   writable by your account, and `setup` and `refresh` write any Node, so only the next dry run
   refuses a changed Claude gitconfig.
