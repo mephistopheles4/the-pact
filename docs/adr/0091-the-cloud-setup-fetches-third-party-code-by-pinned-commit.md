@@ -1,5 +1,7 @@
 # The cloud setup fetches third-party code by pinned commit
 
+Superseded by [ADR 0191](0191-the-cloud-setup-is-retired-for-now.md) (2026-12-06): the cloud setup is retired for now.
+
 The cloud setup no longer fetches skills and plugins at their latest versions (#183, T3). Each third-party repo it fetches is pinned by commit in `CLOUD_REPO_PINS` in `cloud-sessions/gen.mjs`, which `assemble()` writes as one read-only bash array, `REPO_PIN`. `fetch_pinned` is the only way the setup fetches a repo: `git init`, `git fetch --depth 1` of the pinned commit, `git checkout FETCH_HEAD`, and a `git rev-parse HEAD` backstop. A fetch that fails leaves what was there and names the repo in the Result. It never falls back to fetching at HEAD.
 
 ## Why
