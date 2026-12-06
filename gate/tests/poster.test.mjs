@@ -8,7 +8,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { makeGh, post, scan } from '../../pact/tools/poster.mjs';
+import { NEXT_FOR, makeGh, post, scan } from '../../pact/tools/poster.mjs';
 import { postDoc, postOld, sent, sentWithAsk } from './poster-post.mjs';
 import { childEnv } from './gate-run.mjs';
 import { REPO, assertFails, assertPasses } from './text.mjs';
@@ -253,7 +253,7 @@ test('a repo GitHub says another account owns is refused after the repo read, wi
   const w = world({ owner: 'someone' });
   const r = run(t, 'issue-comment', w);
   assert.equal(r.code, 2, out(r));
-  assert.deepEqual(r.lines, ['REFUSED owner/github repo', 'RESULT: refused 1']);
+  assert.deepEqual(r.lines, ['REFUSED owner/github repo', NEXT_FOR['owner/github'], 'RESULT: refused 1']);
   assert.deepEqual(w.calls.map(c => c.args.at(-1)), ['user', 'repos/tester/sandbox']);
 });
 
@@ -535,18 +535,20 @@ test('a Unicode line break in gh\'s error line does not frame a second NEXT: lin
   }
 });
 
-// #294 C3: results that name no next step print no NEXT line
-test('a verified post, a dry run, a refusal and an unavailable result print no NEXT line', t => {
+// #294 C3: results that name no next step print no NEXT line. PACT-209: every refusal names one, so a refusal prints its own.
+test('a verified post, a dry run and an unavailable result print no NEXT line; a refusal prints its own', t => {
   const rs = [
     [run(t, 'issue-comment', world(), { machine: OTHER }), 0],
     [run(t, 'issue-comment', world(), { extra: ['--dry-run'], machine: OTHER }), 0],
-    [run(t, 'issue-comment', world(), { repo: 'someone/sandbox', machine: OTHER }), 2],
     [run(t, 'issue-comment', world({ fail: { GET: 'gh: not logged in' } }), { machine: OTHER }), 4],
   ];
   for (const [r, code] of rs) {
     assert.equal(r.code, code, out(r));
     assert.deepEqual(nextLines(r), [], out(r));
   }
+  const refused = run(t, 'issue-comment', world(), { repo: 'someone/sandbox', machine: OTHER });
+  assert.equal(refused.code, 2, out(refused));
+  assert.deepEqual(nextLines(refused), [NEXT_FOR['owner/repo']], out(refused));
 });
 
 // ---------------------------------------------------------------- refusals: rows of planted cases, run as dry runs

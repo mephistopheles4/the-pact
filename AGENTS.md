@@ -83,6 +83,13 @@ this repo; [`docs/reference.md`](docs/reference.md) says what is here.
   cleaner's checks or the pact's deny rules. The QA pair reads every change to
   the gate's tests, the test runner and its helpers included, at Test; such a
   change is never one line.
+- **Every refusal names its way out.** Each refusal a tool, check or hook here
+  prints says what failed and then, on a `NEXT:` line, what to do instead, as
+  the cleaner's `REFUSED` and `NEXT:` lines do. A hook's deny reason, which the
+  harness shows as one text, says both in it. A new refusal comes with its next
+  step, or the refusal test fails: here
+  `gate/tests/refusal-next.test.mjs`, which holds each tool's and the
+  install's refusals to their `NEXT` tables.
 - **`.claude/settings.json` and `.claude/hooks/` run in every Claude Code
   session** opened here, cloud sessions included, before the permission check: a
   change to either takes effect on the next shell call. `.agents/` runs

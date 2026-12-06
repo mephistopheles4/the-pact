@@ -9,8 +9,11 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { REASONS, Refusal, main, makeCredStore, mintToken } from '../../pact/tools/gh-app.mjs';
+import { REASONS, Refusal, main, makeCredStore, mintToken, refusalLines } from '../../pact/tools/gh-app.mjs';
 import { IDS, OWNER, derOf, keys, printed, readBack, world, writePem, writePin } from './gh-app-world.mjs';
+
+/** What a refusal prints on stderr (PACT-209): its reason line, then its NEXT line. */
+const said = id => refusalLines(id).map(l => `${l}\n`).join('');
 
 const REPO = `${OWNER}/sandbox`;
 const KEY = 'the-pact/gh-app/claude/key';
@@ -53,7 +56,7 @@ test('setup refuses in a cloud session before any store call, spawn, request or 
     const readFile = w.io.fs.readFileSync;
     w.io.fs.readFileSync = (...a) => (reads.push(String(a[0])), readFile(...a));
     assert.equal(await main(argv, w.io), 1, platform);
-    assert.equal(printed(w).err, `gh-app: ${REASONS.cloud}\n`);
+    assert.equal(printed(w).err, said('cloud'));
     assert.deepEqual([calls, reads, w.spy.spawns.length, w.spy.fetches.length], [[], [], 0, 0], platform);
     assert.equal(existsSync(folder(w)), false);
   }
@@ -105,7 +108,7 @@ test('--store file refuses usage on Windows and macOS, and --store takes no valu
   for (const [platform, value] of [['win32', 'file'], ['darwin', 'file'], ['linux', 'keychain']]) {
     const w = fresh(t, { platform });
     assert.equal(await main(setupArgs(w, '--store', value), w.io), 2, platform);
-    assert.equal(printed(w).err, `gh-app: ${REASONS.usage}\n`);
+    assert.equal(printed(w).err, said('usage'));
     assert.equal(w.spy.spawns.length + w.spy.fetches.length, 0);
   }
 });
@@ -117,7 +120,7 @@ test('setup on Linux without --store file refuses store/file while the key folde
   const w = fresh(t, { platform: 'linux', realStore: true });
   mkdirSync(folder(w), { recursive: true });
   assert.equal(await main(setupArgs(w), w.io), 1);
-  assert.equal(printed(w).err, `gh-app: ${REASONS['store/file']}\n`);
+  assert.equal(printed(w).err, said('store/file'));
   assert.equal(w.spy.spawns.length + w.spy.fetches.length, 0);
   assert.deepEqual(readdirSync(folder(w)), []);
 });
@@ -249,7 +252,7 @@ test('on Linux with no Secret Service, setup refuses store/none before any reque
     const readFile = w.io.fs.readFileSync;
     w.io.fs.readFileSync = (...a) => (reads.push(String(a[0])), readFile(...a));
     assert.equal(await main(argv, w.io), 1, keyring);
-    assert.equal(printed(w).err, `gh-app: ${REASONS['store/none']}\n`);
+    assert.equal(printed(w).err, said('store/none'));
     assert.equal(w.spy.fetches.length, 0);
     assert.deepEqual([...new Set(w.spy.spawns.map(s => s.file))], [SECRET_TOOL]);
     assert.deepEqual(reads, [], 'no file read, the key file included');

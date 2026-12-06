@@ -1831,13 +1831,23 @@ export const NEXT_FOR = Object.freeze({
   'file/empty': 'NEXT: the named file is empty. Write the text into it, or drop the post.',
   'text/body-length': 'NEXT: the text is over 65,536 characters. Cut it down, or split it into several posts.',
   'text/hidden-line': "NEXT: the text opens an HTML comment or a fold it doesn't close, which hides what follows it. Close it, or remove it.",
+  // Printed once, after the other NEXT lines, by `refused`: it also covers the missing --post.
+  'usage/unknown-option': OLD_OPTION_NEXT,
+  'as/not-app': "NEXT: an agent app is pinned, so a post goes out as the app alone. Set `as` to the app's bot login, `<slug>[bot]`, as `gh-app.mjs status --provider <provider>` prints it, and post again.",
+  'as/missing': "NEXT: GH_TOKEN or GITHUB_TOKEN is set, so the post must name who it posts as. Set `as` to the login that token belongs to and post again, or unset the token to post as your gh login.",
+  'as/differs': "NEXT: `as` must be the login gh posts as. Set `as` to that login (`gh api user` names it), or drop `as`, and post again; never switch gh's login to make it fit.",
+  'owner/repo': "NEXT: the poster posts only to a repo the posting identity's owner owns. Check `repo` against the item's page; for a repo someone else owns, tell the owner, and post nothing.",
+  'owner/github': "NEXT: GitHub says the repo has another owner now (a rename or a transfer). Check `repo` against the item's page and post again with the right name; if it moved to someone else, tell the owner, and post nothing.",
+  'owner/head': "NEXT: a pull request's `head` names a branch in the post's own repo: drop the `<owner>:` part, or make it the repo's owner, and post again.",
+  'pin/check': "NEXT: the pinned app could not be checked, so nothing was sent. Run `gh-app.mjs status --provider <provider>` and follow its lines; if it doesn't print \"pin check: pass\", tell the owner, and post nothing.",
+  'app/token': "NEXT: no token could be made for the pinned app, so nothing was sent. Run `gh-app.mjs status --provider <provider>` and follow its lines; check that the app is installed on this repo. If that doesn't clear it, tell the owner, and post nothing.",
 });
 
 /** A refused run: exit 2, a REFUSED line for each refusal, one NEXT line for each rule, straight above RESULT. */
 const refused = refusals => {
   // An old command line is told its one fixed line, which already covers the missing --post.
   const old = refusals.some(r => r.rule === 'usage/unknown-option');
-  const next = [...new Set(refusals.filter(r => !(old && r.rule === 'usage/missing-option')).map(r => NEXT_FOR[`${r.rule} ${r.where}`] ?? NEXT_FOR[`${r.rule} ${r.where.replace(/\[\d+\]/g, '[n]')}`] ?? NEXT_FOR[r.rule]).filter(Boolean))];
+  const next = [...new Set(refusals.filter(r => !(old && (r.rule === 'usage/missing-option' || r.rule === 'usage/unknown-option'))).map(r => NEXT_FOR[`${r.rule} ${r.where}`] ?? NEXT_FOR[`${r.rule} ${r.where.replace(/\[\d+\]/g, '[n]')}`] ?? NEXT_FOR[r.rule]).filter(Boolean))];
   return {
     code: 2,
     lines: [...refusals.map(r => `REFUSED ${r.rule} ${r.where}`), ...next, ...(old ? [OLD_OPTION_NEXT] : []), `RESULT: refused ${refusals.length}`],
@@ -2005,7 +2015,7 @@ const idOf = e => (typeof e?.id === 'string' && /^[a-z]{1,12}(?:\/[a-z]{1,12})?$
 
 const stoppedApp = (rule, e) => ({
   code: 2,
-  lines: [`REFUSED ${rule} ${rule === 'pin/check' ? 'pin' : 'token'}`, `NOTE: gh-app said ${idOf(e)}; nothing was sent, and nothing was posted as the owner`, 'RESULT: refused 1'],
+  lines: [`REFUSED ${rule} ${rule === 'pin/check' ? 'pin' : 'token'}`, `NOTE: gh-app said ${idOf(e)}; nothing was sent, and nothing was posted as the owner`, NEXT_FOR[/** @type {'pin/check' | 'app/token'} */ (rule)], 'RESULT: refused 1'],
 });
 
 /** The post file's `as`, or undefined when it can't be read or isn't a string; `prepare` refuses such a file on its own read (PACT-104). */

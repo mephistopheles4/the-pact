@@ -99,8 +99,11 @@ async function setUp(w, provider = 'claude') {
 }
 
 const runArgs = (extra = []) => ['run', '--provider', 'claude', '--reason', REASON, '--secret', `DB_PASSWORD=${REF}`, ...extra, '--', 'probe', '--flag', 'x'];
-/** The last line on stderr: a refusal, after setup's prompt if there was one. */
-const refusal = w => (w.err.at(-1) ?? '').trim();
+/** A refusal's reason line on stderr, after setup's prompt if there was one: the line before its NEXT line (PACT-209). */
+const refusal = w => {
+  const last = (w.err.at(-1) ?? '').trim();
+  return last.startsWith('NEXT: ') ? (w.err.at(-2) ?? '').trim() : last;
+};
 
 // C6, C5, C7: run's exact pass-cli call, the token in one login's environment only, no forbidden word, and the command's status.
 test('run calls pass-cli exactly as S5.4 says, with the token only in the one login call, and returns the command status', async t => {

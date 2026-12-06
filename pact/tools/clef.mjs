@@ -2337,12 +2337,39 @@ export async function removeRun({ dir, yes = false, platform = process.platform,
 
 const quote = s => JSON.stringify(String(s)).slice(1, -1);
 
+const CLEF = 'node "$HOME/.pact/tools/clef.mjs"';
+const NOT_KEPT = `NEXT: nothing was kept. Run ${CLEF} setup again later; if it refuses the same way, tell the owner: the download no longer matches its pin.`;
+
+/**
+ * The next step each refusal word names (PACT-209), printed as a `NEXT:` line straight after the REFUSED line:
+ * fixed words. A test holds every refusal word in this file to an entry here; a word from elsewhere, such as an
+ * error's own code, gets the usage line.
+ */
+export const NEXT_FOR = Object.freeze({
+  usage: 'NEXT: the modes are setup, verify, ensure, status, stop and remove, with the options the header of clef.mjs lists; fix the command line and run again, or see docs/clef.md.',
+  'clef-pin': "NEXT: the pin table in this copy of clef.mjs is damaged, so nothing was fetched. Run the pact's dry run and tell the owner.",
+  'clef-platform': 'NEXT: fix what the line names on this system and run setup again, or leave Clef off: a session then makes the placement call on its own model.',
+  'clef-node': 'NEXT: run setup with a node installed outside the folder the command starts from, from a scratch folder outside every repo.',
+  'clef-redirect': NOT_KEPT,
+  'clef-size': NOT_KEPT,
+  'clef-hash': NOT_KEPT,
+  'clef-archive': NOT_KEPT,
+  'clef-space': "NEXT: free the space the line names on the clef folder's drive, then run setup again.",
+  'clef-home': 'NEXT: run it from a scratch folder outside every repo and the Claude home, with CLAUDE_CONFIG_DIR unset or an absolute path; remove any link the line names from the clef folder.',
+  'clef-running': `NEXT: run ${CLEF} stop, then run again.`,
+  'clef-orphan': `NEXT: wait for the earlier server to finish loading, run ${CLEF} stop again, then run again.`,
+  'clef-keep': `NEXT: keep is the supervisor's own mode; run ${CLEF} ensure instead.`,
+  'clef-fetch': `NEXT: check that the network answers, then run ${CLEF} setup again.`,
+  'clef-setup': `NEXT: run ${CLEF} status to see the state, and ${CLEF} setup if it is not set up, then run again.`,
+});
+
 const MODES = Object.freeze({ setup: ['--cpu', '--yes'], verify: [], ensure: [], serve: [], stop: [], status: [], remove: ['--yes'] });
 
 /** Runs one mode. `out` and `err` take a line for stdout and stderr; returns the exit code. */
 export async function main(argv, { env = process.env, platform = process.platform, arch = process.arch, execPath = process.execPath, cwd = process.cwd(), out = l => process.stdout.write(`${l}\n`), err = l => process.stderr.write(`${l}\n`), transport = makeTransport(), exists = existsSync, free, chdir = process.chdir.bind(process), account = accountHome(), serveOptions = {}, real = realOf, sweep = sweepServer, orphanWaitMs = 60_000 } = {}) {
   const refuse = (word, why) => {
     out(`REFUSED ${word}: ${why}`);
+    out(NEXT_FOR[/** @type {keyof typeof NEXT_FOR} */ (word)] ?? NEXT_FOR.usage);
     out(`RESULT: refused ${word}`);
     return 2;
   };

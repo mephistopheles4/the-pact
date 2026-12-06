@@ -22,7 +22,8 @@ environment's, as for the pin file and the helper.
   subscribed, the bot's login, id and type, and `GET user` under your own `gh`
   login against the pin's owner. A check that fails or can't run ends
   `REFUSED pin/check pin`. A refused or failed mint ends `REFUSED app/token token`.
-  Each carries one `NOTE:` line naming only the helper's fixed reason id. Nothing
+  Each carries one `NOTE:` line naming only the helper's fixed reason id, then a
+  `NEXT:` line saying what to do instead. Nothing
   is sent, and nothing falls back to your login.
 - **Reads stay yours.** The repo read, the item an edit reads, a tracker comment
   and every read-back run on your `gh` login with the token variables stripped.

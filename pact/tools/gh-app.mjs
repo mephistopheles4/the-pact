@@ -140,6 +140,55 @@ export const REASONS = Object.freeze({
   refused: 'refused',
 });
 
+const HELPER = 'node "$HOME/.pact/tools/gh-app.mjs"';
+
+/**
+ * The next step each refusal names (PACT-209), printed as a `NEXT:` line straight after the reason line: fixed
+ * words, one per id in REASONS, so no refusal leaves a session guessing. A test holds the two tables to the same ids.
+ */
+export const NEXT = Object.freeze({
+  usage: 'NEXT: the modes and their options are in the header of gh-app.mjs; fix the command line and run again.',
+  platform: 'NEXT: run it on Windows, macOS or Linux, or post as the owner through the poster with the agent-identity switch off.',
+  provider: 'NEXT: give --provider claude, codex or antigravity, the harness this session runs in, and run again.',
+  'pin/missing': 'NEXT: ~/.pact/github.json is written by setup alone. Tell the owner: setup pins the app, and a hand-edited pin file needs setup again.',
+  'pin/unpinned': `NEXT: run ${HELPER} status --provider <p> for each provider to see which is pinned and use that one; to pin another, the owner runs setup.`,
+  'pin/check': `NEXT: nothing was sent. Run ${HELPER} status --provider <p> and tell the owner what it prints; the app on GitHub and the pin must match again before anything posts.`,
+  'owner/unavailable': 'NEXT: run gh auth status; sign gh in as the owner (the owner does, in their own terminal), then run again.',
+  'pin/unavailable': 'NEXT: GitHub could not be asked, so nothing was sent. Run again once GitHub answers; if it keeps failing, tell the owner, and post nothing.',
+  'pin/owner': 'NEXT: gh is signed in as someone other than the pinned owner. The owner signs gh in as themselves, or runs setup again for this account.',
+  'repo/shape': 'NEXT: give the repository as <owner>/<name>, with no URL, path or .git, and run again.',
+  'repo/needed': 'NEXT: add -R <owner>/<name> before `--`, or set GH_REPO, and run again.',
+  'repo/unknown': 'NEXT: pass -R <owner>/<name> before `--` and run again.',
+  'gh/unrecorded': `NEXT: with the real gh on PATH, run ${HELPER} refresh --provider <p>, then run again.`,
+  'gh/loop': 'NEXT: call gh-app.mjs gh from the session itself, never from inside a gh it ran (an extension or alias); run the inner command as its own call.',
+  'install/owner': "NEXT: install the pinned app on the pinned owner's account, from the app's GitHub page, or tell the owner; then run again.",
+  'install/none': "NEXT: install the app on this repository from the app's GitHub page (the owner does), or post as the owner through the poster.",
+  'key/missing': `NEXT: the owner runs setup for this provider with a new private key from the app's GitHub page; until then, run ${HELPER} status --provider <p> to see what is pinned.`,
+  'key/not-rsa': "NEXT: download a new private key from the app's GitHub page (an RSA key, as GitHub makes them) and run setup with it.",
+  'key/read': 'NEXT: give --key the full path of the downloaded .pem file, one this account may read, and run setup again.',
+  tls: 'NEXT: unset NODE_TLS_REJECT_UNAUTHORIZED, GIT_SSL_NO_VERIFY and any other setting that turns certificate checks off, then run again.',
+  net: `NEXT: check that GitHub answers and that the app is installed on the account; run ${HELPER} status --provider <p>, then run again.`,
+  shape: 'NEXT: run again; if GitHub keeps answering this way, tell the owner, and post nothing.',
+  store: `NEXT: run ${HELPER} status --provider <p>; if the store still fails, tell the owner, whose own terminal may unlock it.`,
+  'store/none': 'NEXT: start a Secret Service (such as gnome-keyring), or run setup with --store file, then run again.',
+  'store/file': 'NEXT: run setup with --store file, or forget every provider first, then run setup again.',
+  cloud: 'NEXT: run setup on the owner\'s own computer; a cloud session posts through its starter or as the owner.',
+  app: "NEXT: the app on GitHub changed from the pinned set. Tell the owner: they set the app back, or run setup again to pin what it is now.",
+  gitconfig: `NEXT: check that ~/.pact may be written, then run ${HELPER} refresh --provider <p>.`,
+  git: 'NEXT: check that git runs (git --version), then run again; if it still fails, tell the owner.',
+  left: 'NEXT: remove the file or pin entry the line above names, then run forget again.',
+  settings: "NEXT: remove that setting from the settings file, or fix the file so it reads as settings, then run the pact's dry run and apply.",
+  mode: 'NEXT: the modes are setup, git-credential, gh, status, forget and refresh; the header of gh-app.mjs has their options.',
+  gh: 'NEXT: the gh commands this helper runs are listed in its header; run another way, such as through the poster, or ask the owner.',
+  refused: `NEXT: run ${HELPER} status --provider <p> and follow its lines; if that doesn't clear it, tell the owner.`,
+});
+
+/** The lines a refusal prints on stderr: the reason, then its next step. @param {string} id @returns {string[]} */
+export const refusalLines = id => {
+  const key = /** @type {keyof typeof REASONS} */ (Object.hasOwn(REASONS, id) ? id : 'refused');
+  return [`gh-app: ${REASONS[key]}`, NEXT[key]];
+};
+
 // The key store's refusal (keystore.mjs): its ids, store and platform, are in REASONS too. cleanEnv stays
 // gh-app's export as before the lift: the poster cleans its gh calls' environment with it.
 export { Refusal, cleanEnv };
@@ -1122,7 +1171,7 @@ async function gitCredential(io, provider, op) {
       say(io, 'gh-app: the app is not installed on that repository; git used your own credentials', 'err');
       return;
     }
-    say(io, `gh-app: ${REASONS[Object.hasOwn(REASONS, id) ? id : 'refused']}`, 'err');
+    for (const line of refusalLines(id)) say(io, line, 'err');
   }
 }
 
@@ -2054,7 +2103,7 @@ export async function main(argv, io = realIo()) {
   } catch (e) {
     const id = e instanceof Refusal ? e.id : 'refused';
     try {
-      say(io, `gh-app: ${REASONS[Object.hasOwn(REASONS, id) ? id : 'refused']}`, 'err');
+      for (const line of refusalLines(id)) say(io, line, 'err');
     } catch {
       // nothing more to say
     }

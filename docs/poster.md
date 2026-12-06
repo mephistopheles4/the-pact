@@ -404,9 +404,8 @@ the values they quote. The poster never retries.
 On exit 1 and exit 3 the poster prints one `NEXT:` line, straight above the
 `RESULT:` line, saying what the session does next, so a session that never
 sees this page still knows. An exit 2 prints one `NEXT:` line for each rule it
-refused, above `RESULT:`, saying what to do instead: every rule below but the
-`owner/` and `as/` ones, whose `where` already names the login or the repo to
-fix. The exit 1 and exit 3 line's
+refused, above `RESULT:`, saying what to do instead: every rule below, and app
+mode's `pin/check` and `app/token` too. The exit 1 and exit 3 line's
 page and login are the ones the poster checked before it sent, never text from
 `gh` or the body.
 
