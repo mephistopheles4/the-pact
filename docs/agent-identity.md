@@ -152,7 +152,8 @@ in the platform's secret store. `status` names it on its `store:` line.
   else the dry run says `gh environment: not installed (<harness> on <platform> is not measured)`,
   and Codex, Antigravity, macOS and Linux get no part of it.
   - **Files.** `~/.pact/gh-config/hosts.yml`, a placeholder login
-    (`pact-no-login`), so the real `gh`, reached any way but the shim, sends
+    (`pact-no-login`), so the real `gh`, reached any way but the shim, the
+    credential helper's owner fallback or the pin check's own read, sends
     the placeholder and gets a 401; and in `~/.pact/gh-shim/` the shim `gh`
     (Git Bash), `gh.ps1` (PowerShell 7) and the marker `.pact-gh-shim`. Both
     shims run `gh-app.mjs gh --shim` with the install's own Node, named by its
@@ -290,9 +291,9 @@ in the platform's secret store. `status` names it on its `store:` line.
   pass through. `gh` writes are scoped to `pin.owner.login` repos: third-party
   and non-owner org repos pass through. Account-scoped `gh` writes and
   unreadable or unresolvable remotes fail closed (guarded). `gh run` and
-  `gh workflow` writes and `git pull` are exempt. This parser still runs in
-  Claude Code beside the rows and the hook's gh and git checks, and alone in
-  every other harness.
+  `gh workflow` writes and `git pull` are exempt. The identity parser still
+  runs in Claude Code beside the identity rows and the hook's gh and git
+  checks, and alone in every other harness.
 - **Session guidance.** Renders a one-line `Use your pinned GitHub App` rule
   into `AGENTS.md` for Codex and Antigravity naming each provider's gitconfig
   path and `gh-app.mjs` / `poster.mjs` routes.
@@ -361,7 +362,8 @@ rest:
 
   Two checks misfire, and both fail closed: a word such as `gh-confirmed` or
   `my_gh_conf` in a call holding `gh` is refused, and `gh config set` or
-  `gh alias set` writes a `config.yml` into the folder, after which every `gh`
+  `gh alias set` run by the real `gh` past the shim (the shim refuses both)
+  writes a `config.yml` into the folder, after which every `gh`
   call is refused until that file is removed.
 - The helper script, the gitconfig, `NODE_OPTIONS` and the Node program stay
   writable by your account, and `setup` and `refresh` write any Node, so only the next dry run
