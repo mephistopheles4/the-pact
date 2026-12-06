@@ -208,7 +208,7 @@ runs it before every `run_command`, `manage_task` `send_input`, and
 
 ## The type check
 
-`typecheck/check.mjs` runs TypeScript over the repo's scripts as they are, from the root `tsconfig.json`, and compares its complaints with `typecheck/baseline.json`, which holds how many each file has of each error code. It writes nothing but the baseline, and no script is built.
+`typecheck/check.mjs` runs TypeScript over the repo's scripts as they are, from the root `tsconfig.json` and, for Scriptorium's page script, `typecheck/tsconfig.page.json`, and compares its complaints with `typecheck/baseline.json`, which holds how many each file has of each error code. It writes nothing but the baseline, and no script is built.
 
 - **Two runs.** The root `tsconfig.json` has Node's types. Scriptorium's page script, `builder/scriptorium.mjs`, needs the browser's too, so `typecheck/tsconfig.page.json` checks it alone with both, and the check counts only that file's complaints from the second run. The Node scripts never see `document` or `window`.
 

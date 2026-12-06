@@ -1,4 +1,4 @@
-# 2026-12-06: Scriptorium's page script is a module the type check reads (`PACT-153`, step 3)
+# 2026-12-05: Scriptorium's page script is a module the type check reads (`PACT-153`, step 3)
 
 Scriptorium's own page script moved out of `builder/scriptorium.html` into `builder/scriptorium.mjs` ([ADR 0190](../adr/0190-scriptoriums-page-script-is-a-module-the-type-check-reads.md)). The page is built from it and behaves as before.
 
@@ -12,4 +12,5 @@ Scriptorium's own page script moved out of `builder/scriptorium.html` into `buil
 ## Record
 
 - Issue: `PACT-153`, step 3 of its order
-- Spec, its review round and the Test records: comments on `PACT-153`
+- Spec, revision 1: comment `a840bf48` on `PACT-153`; its review round, with revision 2's changes: comment `0776c234`
+- Test records: the Test round comments on `PACT-153`

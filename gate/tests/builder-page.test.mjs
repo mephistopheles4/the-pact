@@ -291,10 +291,12 @@ for (const [name, plant, refusal] of SCRIPT_PLANTS) {
 }
 
 // PACT-153 step 3, claim 7: the module's imports are for the type check alone; one outside the marks the build fills would reach the page.
-test('bad module: an import outside the parts-code and render-code marks is refused by buildPage', () => {
-  const bad = MODULE.replace("\n'use strict';\n", "\n'use strict';\nimport { x } from './x.mjs';\n");
-  assert.notEqual(bad, MODULE, 'the plant changed nothing');
-  assert.throws(() => buildPage(REPO, PAGE, undefined, [], null, bad), /imports or exports outside/);
+test('bad module: an import or export outside the parts-code and render-code marks is refused by buildPage', () => {
+  for (const line of ["import { x } from './x.mjs';", 'export const x = 1;']) {
+    const bad = MODULE.replace("\n'use strict';\n", `\n'use strict';\n${line}\n`);
+    assert.notEqual(bad, MODULE, 'the plant changed nothing');
+    assert.throws(() => buildPage(REPO, PAGE, undefined, [], null, bad), /imports or exports outside/, line);
+  }
 });
 
 test('a new URL inside a pinned block is caught as external-url even when the hash constant is updated to match', () => {

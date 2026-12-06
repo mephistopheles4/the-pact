@@ -5,7 +5,7 @@ Scriptorium's own page script lives in `builder/scriptorium.mjs` (PACT-153, step
 ## Why
 
 - **The regressions the type check was added for were in this script:** a removed property still read, a name used outside its block. Inside the HTML page no checker read it.
-- **The owner's split keeps it JavaScript with JSDoc.** The page embeds it, and browsers don't run TypeScript.
+- **JavaScript with JSDoc, not TypeScript,** as PACT-153's order sets for this step: the page embeds the script, and browsers don't run TypeScript.
 
 ## The decision
 
@@ -19,7 +19,7 @@ Scriptorium's own page script lives in `builder/scriptorium.mjs` (PACT-153, step
 
 - **Two files to keep in step:** a change to the page's code is made in the module and rebuilt; `node builder/build.mjs --check` fails until it is.
 - **`tsc` runs twice** in the check.
-- **JSDoc casts and typedefs** in the module, and the casts' comments in the page.
+- **JSDoc casts and typedefs** in the module; the casts, as comments, also ship in the built page.
 
 ## Not taken
 
