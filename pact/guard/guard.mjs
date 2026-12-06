@@ -1711,6 +1711,7 @@ function envOptionHits(words, i, add) {
 const RUNS_SHELL_TEXT = new Set([
   'bash', 'sh', 'zsh', 'dash', 'ksh', 'ash', 'mksh', 'fish', 'nu', 'busybox', 'tcsh', 'csh', 'pwsh', 'powershell', 'cmd', 'wsl', 'script', 'su',
   'eval', 'source', 'invoke-expression', 'iex', 'xargs', 'parallel',
+  'make', 'crontab', 'at', 'batch', 'doas', 'sudo', 'expect', 'tclsh',
 ]);
 const SHELL_VARIABLE_RE = /^(?:\$\{?|%)(?:env:)?(?:shell|bash|0|comspec)(?![A-Za-z0-9_])/i;
 // E2: the programs that never run a quoted argument as shell text; git and gh only for a message operand.
@@ -1719,20 +1720,40 @@ const TEXT_PROGRAMS = new Set([
   'write-output', 'write-host', 'set-content', 'add-content', 'out-file', 'git', 'gh',
 ]);
 const MESSAGE_FLAGS = new Set(['-m', '--message', '--body', '-b', '--title', '-t', '--notes']);
+const START_PROCESS_PIECES = new Set(['start-process', 'saps', 'start']);
+// A redirection operator, the tokenizer's list with >& and <&: whole, it takes the next token as its target.
+const REDIR_SRC = '(?:\\d*(?:>>?|<<<|<>|<|>&|<&)|&>>?)';
+const REDIR_WHOLE_RE = new RegExp(`^${REDIR_SRC}$`);
+const REDIR_PREFIX_RE = new RegExp(`^${REDIR_SRC}`);
+// D4: a function or an alias, defined in the call, named like a text program; or any alias command.
+const TEXT_PROGRAM_NAMES = [...TEXT_PROGRAMS].join('|');
+const STAND_IN_RE = new RegExp(
+  `\\bfunction\\s+(?:${TEXT_PROGRAM_NAMES})(?![\\w-])|(?<![\\w-])(?:${TEXT_PROGRAM_NAMES})\\s*\\(\\s*\\)|\\balias\\s+['"]?(?:${TEXT_PROGRAM_NAMES})=|(?<![\\w-])(?:set-alias|new-alias|sal|nal)(?![\\w-])`,
+  'i',
+);
 
 /**
- * Whether a quote-stripped token holds a shell or an evaluator as a piece: split on whitespace and ; | & ( ) `.
+ * A quote-stripped token's pieces, split on whitespace and ; | & ( ) ` = { } :, each with the names it is compared as:
+ * itself, its last / or \ part, and each of those with .exe taken off, lower-cased.
+ * @param {string} token @returns {{ piece: string, names: string[] }[]}
+ */
+function piecesOf(token) {
+  const out = [];
+  for (const piece of token.split(/[\s;|&()`={}:]+/)) {
+    if (piece === '') continue;
+    const lower = piece.toLowerCase();
+    const last = lower.slice(Math.max(lower.lastIndexOf('/'), lower.lastIndexOf('\\')) + 1);
+    out.push({ piece, names: [lower, last, lower.replace(/\.exe$/, ''), last.replace(/\.exe$/, '')] });
+  }
+  return out;
+}
+
+/**
+ * Whether a quote-stripped token holds a shell or an evaluator as a piece, or a variable that names a shell.
  * @param {string} token
  */
 function holdsShellPiece(token) {
-  for (const piece of token.split(/[\s;|&()`]+/)) {
-    if (piece === '') continue;
-    if (SHELL_VARIABLE_RE.test(piece)) return true;
-    const lower = piece.toLowerCase();
-    const last = lower.slice(Math.max(lower.lastIndexOf('/'), lower.lastIndexOf('\\')) + 1);
-    if ([lower, last].some(p => RUNS_SHELL_TEXT.has(p) || RUNS_SHELL_TEXT.has(p.replace(/\.exe$/, '')))) return true;
-  }
-  return false;
+  return piecesOf(token).some(({ piece, names }) => SHELL_VARIABLE_RE.test(piece) || names.some(n => RUNS_SHELL_TEXT.has(n)));
 }
 
 /**
@@ -1742,12 +1763,30 @@ function holdsShellPiece(token) {
 function firstWordAt(tokens) {
   let i = 0;
   while (i < tokens.length) {
-    const redir = /^\d*(?:&>|>>|>|<)/.exec(tokens[i]);
-    if (redir) i += redir[0] === tokens[i] ? 2 : 1;
-    else if (ASSIGNMENT.test(tokens[i])) i++;
+    if (REDIR_WHOLE_RE.test(tokens[i])) i += 2;
+    else if (REDIR_PREFIX_RE.test(tokens[i]) || ASSIGNMENT.test(tokens[i])) i++;
     else break;
   }
   return i;
+}
+
+/**
+ * Whether a segment's own words fail E0 (PACT-195 rev 2.2 D3): a first word built at run time or PowerShell's call
+ * operator, or a `.` that isn't the segment's last token. A PowerShell variable assignment's first word, and in a
+ * PowerShell call a variable standing alone, are not built at run time.
+ * @param {string[]} tokens @param {boolean} powershell
+ */
+function segmentRunsBuiltWord(tokens, powershell) {
+  if (tokens.some((t, k) => t === '.' && k < tokens.length - 1)) return true;
+  const first = firstWordAt(tokens);
+  const word = tokens[first];
+  if (word === undefined) return false;
+  if (word === '&') return true;
+  if (!/[$%*?[{+]/.test(word)) return false;
+  if (/^\$[\w:]+$/.test(word) && (tokens[first + 1] ?? '').startsWith('=')) return false;
+  if (/^\$[\w:]+=/.test(word)) return false;
+  if (powershell && tokens.length === 1 && /^\$[\w:]+$/.test(word)) return false;
+  return true;
 }
 
 /**
@@ -1756,15 +1795,22 @@ function firstWordAt(tokens) {
  * @param {{ segments: { tokens: string[] }[] }[]} modes
  */
 function pathCallFacts(command, shell, modes) {
+  const powershell = shell === 'powershell';
   /** @type {boolean | undefined} */
   let noShell;
+  /** @type {boolean | undefined} */
+  let noStartProcess;
   /** @type {[number, number][] | undefined} */
   let spans;
+  const segments = () => modes.flatMap(m => m.segments);
   return {
-    powershell: shell === 'powershell',
-    // E0: no piece of any token in either reading is a shell or an evaluator, and no segment's first word is `.`.
-    noShell: () => (noShell ??= !modes.some(m => m.segments.some(s => s.tokens[firstWordAt(s.tokens)] === '.' || s.tokens.some(holdsShellPiece)))),
+    powershell,
+    // E0: no piece of any token in either reading is a shell or an evaluator, no segment runs a word built at run
+    // time, dot-sources or uses the call operator, and the call defines no stand-in for a text program.
+    noShell: () => (noShell ??= !STAND_IN_RE.test(command) && !segments().some(s => segmentRunsBuiltWord(s.tokens, powershell) || s.tokens.some(holdsShellPiece))),
     noEnvText: () => !/env/i.test(command),
+    // D6: no piece of the call names Start-Process, whose -Environment takes any abbreviation.
+    noStartProcess: () => (noStartProcess ??= !segments().some(s => s.tokens.some(t => piecesOf(t).some(({ names }) => names.some(n => START_PROCESS_PIECES.has(n)))))),
     spans: () => (spans ??= psHashtableSpans(command)),
   };
 }
@@ -1826,12 +1872,15 @@ function pathHitDropped(seg, at, call) {
   const word = (tokens[first] ?? '').toLowerCase().replace(/\.exe$/, '');
   const textProgram = TEXT_PROGRAMS.has(word) && ((word !== 'git' && word !== 'gh') || (i > first && MESSAGE_FLAGS.has(tokens[i - 1])));
   const raw = rawTokens[i] ?? '';
-  // E1: inside a known text program's text, or a here-string's.
-  if (at > start && (textProgram || /^@['"]/.test(raw))) return true;
+  // E1: inside a known text program's text, or, in PowerShell, a real here-string that is its segment's first word.
+  const hereString = call.powershell && /^@(['"])[ \t]*\r?\n/.test(raw) && i === first;
+  if (at > start && (textProgram || hereString)) return true;
   // E2: a quoted argument of a known text program.
   if (textProgram && /^(?:['"]|\$'|@['"])/.test(raw)) return true;
-  // E3: a hashtable key, in a PowerShell call that holds no env text, read in a top-level segment.
-  if (call.powershell && !seg.nested && call.noEnvText()) {
+  // E3: a hashtable key, in a PowerShell call that holds no env text and no Start-Process, read in a top-level segment.
+  // A key starts its segment, or follows the hashtable's opening at-sign and brace in its own word.
+  const atKey = (i === 0 && at === start) || tokens[i].slice(0, at - start).endsWith('@{');
+  if (call.powershell && atKey && !seg.nested && call.noEnvText() && call.noStartProcess()) {
     const off = tokenOffsets[i] ?? -1;
     if (call.spans().some(([s, e]) => off >= s && off < e)) return true;
   }

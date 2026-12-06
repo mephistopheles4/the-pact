@@ -2286,9 +2286,25 @@ const PATH_REFUSED = [
   ["printf 'export PATH=/x\\n' > e.sh; . ./e.sh; gh pr create"],
   ["echo 'PATH=/x gh pr create' | $SHELL"],
   ["echo 'PATH=/x' | xargs -I{} env {} gh pr create"],
+  // E0 (rev 2.2 D3): a shell in a variable or a wildcard, a `.` anywhere, a stdin evaluator, and the call operator.
+  ["X=sh; echo 'PATH=/x gh pr create' | $X", ['bash']],
+  ["echo 'PATH=/x gh pr create' | /bin/?h", ['bash']],
+  ["printf 'export PATH=/x\\n' > e.sh; if . ./e.sh; then gh pr create; fi", ['bash']],
+  ["printf 'all:\\n\\t PATH=/x gh pr create\\n' | make -f -", ['bash']],
+  ["$X='sh'; echo 'PATH=/x gh pr create' | & $X", ['powershell']],
+  ["$X='s'+'h'; echo 'PATH=/x gh pr create' | & $X", ['powershell']],
+  // E0 (D4): a function or an alias that stands in for a text program.
+  ['echo() { export "$1"; }; echo \'PATH=/x\'; gh pr create', ['bash']],
+  ['function printf { export "$@"; }; printf \'PATH=/x\'; gh pr create', ['bash']],
+  // The first word (D1): a redirection read wrongly.
+  ["&>> echo export 'PATH=/x'; gh pr create", ['bash']],
   // E1 tied to E2's list.
   ["watch -n5 'cd r && PATH=/x gh pr create'"],
   ["npm pkg set 'scripts.x=PATH=/x gh pr create'"],
+  // E1's here-string clause (D2): PowerShell alone, a real here-string header, and the segment's first word.
+  ["trap @'x;PATH=/x gh pr create' EXIT"],
+  ["git submodule foreach @'\nPATH=/x gh pr create\n'@"],
+  ["watch @'\nPATH=/x gh pr create\n'@"],
   // E2's first-word list, its git and gh operand rule, awk off it, and its start read from the raw token.
   ['export "PATH=/x"; gh pr create'],
   ['env "PATH=/x" gh pr create'],
@@ -2299,9 +2315,15 @@ const PATH_REFUSED = [
   ['PATH="/x" node -e \'require("child_process").spawnSync("gh", ["pr", "create"])\''],
   // E1 judged per token.
   ["FOO=1 PATH=/x node -e 'x'"],
-  // E3 in PowerShell alone, and only in a call with no env text.
+  // E3 in PowerShell alone, only at a key (D5), and only in a call with no env text and no Start-Process (D6).
   ['echo @{; PATH=/x gh pr create; echo }', ['bash']],
+  ["$null=@{a=(git submodule foreach 'PATH=/x gh pr create')}", ['powershell']],
+  ["@{a=(git rebase -x 'x; PATH=/x gh pr create' HEAD~1)}", ['powershell']],
   ["@{PATH='C:\\x'}.GetEnumerator() | ForEach-Object { Set-Item \"Env:$($_.Key)\" $_.Value }; gh pr create", ['powershell']],
+  ["$h = @{PATH='C:\\x'}; Set-Item Env:X $h.PATH; gh pr create", ['powershell']],
+  ["Start-Process gh -En @{PATH='C:\\x'}", ['powershell']],
+  // E3: an @{ with no closing } makes no span.
+  ['git log @{u; PATH=/x gh pr create'],
   // Plain regressions: today's refusals.
   // Bash's reading refuses this one on its own: its word $e=@{PATH=C:\x} starts outside the hashtable.
   ["$e=@{PATH='C:\\x'}; Start-Process gh -Environment $e", ['powershell']],
@@ -2311,7 +2333,6 @@ const PATH_REFUSED = [
   ['if true; then PATH=/x gh pr create; fi'],
   ['timeout 5 env PATH=/x gh pr create'],
   ['sudo PATH=/x gh pr create'],
-  ['git log @{u; PATH=/x gh pr create'],
   ["$env:Path = 'C:\\x'; gh pr create", ['powershell']],
   ["[Environment]::SetEnvironmentVariable('Path', 'C:\\x', 'Process')", ['powershell']],
 ];
