@@ -6,4 +6,4 @@
 .talk{position:relative;z-index:31;isolation:isolate;clip-path:inset(0)}
 .talk>.wisp-night{z-index:0;mix-blend-mode:normal}
 .talk>:not(.wisp-night){position:relative;z-index:1}
-@media print{.wisp{display:none}}
+@media print,(forced-colors:active){.wisp{display:none}}

@@ -30,11 +30,12 @@ export const within = ([least, most], chance) => least + chance * (most - least)
 
 /**
  * How strong it may glow on a dark ground under text: as strong as looks right, and no stronger than leaves the
- * text 4.5 to 1 on each colour of the skin it shows there. Grimoire's rule for the night, for one skin.
+ * text 4.5 to 1 on each colour of every skin it may show there: it can still be turning from the banner's skins
+ * as it crosses the words. Grimoire's rule for the night.
  */
-export function glowUnder(text, ground, skin) {
+export function glowUnder(text, ground, skins) {
   const own = light(text);
-  const colours = [0, 3, 6, 9].map(i => skin.slice(i, i + 3));
+  const colours = skins.flatMap(skin => [0, 3, 6, 9].map(i => skin.slice(i, i + 3)));
   const isReadable = strength => colours.every(colour => {
     const under = light(colour.map((part, i) => Math.min(1, mix(ground[i], 1.08 * mix(part * part, part, 0.28), strength))));
     return (Math.max(own, under) + 0.05) / (Math.min(own, under) + 0.05) >= 4.5;

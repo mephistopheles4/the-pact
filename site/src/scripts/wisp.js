@@ -61,7 +61,7 @@ function start() {
   let nightPaint = nightCanvas ? brush(nightCanvas) : null;
   const nightInk = talk ? inkOf(getComputedStyle(talk).backgroundColor) : [0, 0, 0];
   const softest = talk?.querySelector('.who') ?? talk;
-  const NIGHT = talk ? glowUnder(inkOf(getComputedStyle(softest).color), nightInk, PAL.free) : 0;
+  const NIGHT = talk ? glowUnder(inkOf(getComputedStyle(softest).color), nightInk, Object.values(PAL)) : 0;
 
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   const fine = matchMedia('(hover: hover) and (pointer: fine)');
@@ -488,6 +488,11 @@ function start() {
   let frame = 0, last = 0, owed = 0;
   function tick(time) {
     frame = 0;
+    // The banner's Pause holds Wisp where it is, and it rests while the banner waits to be scrolled to; the class
+    // watcher below wakes it again.
+    if (phase !== 'after' && (stage.classList.contains('paused') || (stage.classList.contains('wait') && body.amp < 0.01))) return;
+    // At most about sixty pictures a second, whatever the screen's rate.
+    if (time - last < 15) { frame = requestAnimationFrame(tick); return; }
     const dt = clamp(time - last, 0, 100) / 1000;
     last = time;
     clock += dt;

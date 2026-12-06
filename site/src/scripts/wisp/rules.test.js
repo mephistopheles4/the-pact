@@ -59,10 +59,11 @@ test('its glow in the conversation leaves the softest words 4.5 to 1, and is as 
   // The page's own colours: `.who` is --vl-deep-line (#9fc0d6) on .talk's --vl-deep (#0d2636), in Vellum's tokens.
   const who = [159, 192, 214].map(p => p / 255);
   const deep = [13, 38, 54].map(p => p / 255);
-  const skin = PALETTES.listening;
-  const s = glowUnder(who, deep, skin);
-  const contrast = strength => Math.min(...[0, 3, 6, 9].map(i => {
-    const under = light(skin.slice(i, i + 3).map((p, k) => Math.min(1, deep[k] + (1.08 * (p * p + (p - p * p) * 0.28) - deep[k]) * strength)));
+  // Its own cobalt, and the banner's skins it may still be turning from: working, thinking and hearing.
+  const skins = [PALETTES.listening, PALETTES.working, PALETTES.thinking, PALETTES.hearing];
+  const s = glowUnder(who, deep, skins);
+  const contrast = strength => Math.min(...skins.flatMap(skin => [0, 3, 6, 9].map(i => skin.slice(i, i + 3))).map(colour => {
+    const under = light(colour.map((p, k) => Math.min(1, deep[k] + (1.08 * (p * p + (p - p * p) * 0.28) - deep[k]) * strength)));
     const a = light(who);
     return (Math.max(a, under) + 0.05) / (Math.min(a, under) + 0.05);
   }));
