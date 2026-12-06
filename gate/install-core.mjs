@@ -56,7 +56,8 @@ const TOOL_WARNS = Object.freeze({
 // more words, or the parts a command's text holds in order.
 /**
  * @typedef {{ id: string, decision: string, switch: string, harness?: string, words?: readonly string[], contains?: readonly string[],
- *   env?: readonly string[], gitConfig?: readonly string[], unless?: string, anyCase?: boolean, wordEnd?: boolean, flagCluster?: boolean }} GuardRule
+ *   env?: readonly string[], gitConfig?: readonly string[], identityCheck?: string, unless?: string, anyCase?: boolean, wordEnd?: boolean,
+ *   flagCluster?: boolean }} GuardRule
  */
 /** @returns {GuardRule} */
 const rule = (id, decision, on, key, list) => Object.freeze({ id, decision, switch: on, [key]: Object.freeze(list) });
@@ -110,13 +111,22 @@ export const GUARD_RULES = Object.freeze([
   // `-t` stands for --show-token too, which holds it; flagCluster meets a short-flag cluster holding t, such as -at, whose
   // letters before t hold no h, which takes a value. Any -t after gh auth counts, so -at before status does too (PACT-187 N8).
   identityRow('identity-gh-auth-status-token', 'contains', ['gh auth', '-t'], { anyCase: true, flagCluster: true }),
+  // The identity checks (PACT-187 T4b S3): an `identityCheck` row names a check the guard's hook runs, never a static deny
+  // rule, and refuses with the check's own id and fixed reason. Each names the forms that pass; anything else is refused.
+  identityRow('identity-check-gitconfig-quoted', 'identityCheck', 'gitconfig-quoted'),
+  identityRow('identity-check-gitconfig-home', 'identityCheck', 'gitconfig-home'),
+  identityRow('identity-check-env-literal', 'identityCheck', 'env-literal'),
+  identityRow('identity-check-key-form', 'identityCheck', 'key-form'),
+  identityRow('identity-check-git-dir', 'identityCheck', 'git-dir'),
+  identityRow('identity-check-askpass', 'identityCheck', 'askpass'),
+  identityRow('identity-check-git-config-literal', 'identityCheck', 'git-config-literal'),
 ]);
 /**
  * One identity row (PACT-186): a deny on the agent-identity switch, for Claude Code's hook alone.
- * @param {string} id @param {string} key @param {string[]} list @param {object} [extra] @returns {GuardRule}
+ * @param {string} id @param {string} key @param {string[] | string} list a check's id for an identityCheck row @param {object} [extra] @returns {GuardRule}
  */
 function identityRow(id, key, list, extra = {}) {
-  return Object.freeze({ id, decision: 'deny', switch: 'agent-identity', harness: 'claude', [key]: Object.freeze(list), ...extra });
+  return Object.freeze({ id, decision: 'deny', switch: 'agent-identity', harness: 'claude', [key]: typeof list === 'string' ? list : Object.freeze(list), ...extra });
 }
 /** Claude Code's permission rules for a list of rows: a words row as its words then `*`, a contains row as its parts between `*`s. */
 const permissionsOf = (/** @type {readonly GuardRule[]} */ rows) => {

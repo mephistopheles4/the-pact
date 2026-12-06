@@ -10,8 +10,8 @@
 // call, .git/config, github.json, or any error's own text is ever part of an
 // answer's reason or failure message.
 
-import { closeSync, lstatSync, openSync, readFileSync, readSync, readdirSync, realpathSync } from 'node:fs';
-import { dirname, posix } from 'node:path';
+import { closeSync, lstatSync, openSync, readFileSync, readSync, readdirSync, realpathSync, statSync } from 'node:fs';
+import { dirname, isAbsolute, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /** The longest command the guard reads; a longer one is refused, so a huge command can't outrun the hook's timeout. */
@@ -1978,6 +1978,418 @@ function gitConfigRowMet(row, tokens, at) {
   return args.some(a => !a.startsWith('-') && keyed(a));
 }
 
+// ------------------------------------------------------------ the identity checks (PACT-187 T4b S3)
+
+/**
+ * The checks an `identityCheck` row names (PACT-187 T4b S3): H1 gitconfig-quoted, H2 gitconfig-home, H3 env-literal,
+ * H4 key-form, H5 git-dir, H6 askpass, S3.7 git-config-literal. Each only refuses more, and each grammar names the
+ * forms that pass; anything else is refused. Each reason is fixed text naming a key or a rule, never a value.
+ */
+const IDENTITY_CHECKS = Object.freeze(new Set(['gitconfig-quoted', 'gitconfig-home', 'env-literal', 'key-form', 'git-dir', 'askpass', 'git-config-literal']));
+
+/** The keys H4 guards (S3.4): the identity rows' keys but PATH, and S3.5's GIT_DIR and GIT_COMMON_DIR. */
+const KEY_FORM_NAMES = Object.freeze([
+  'GH_CONFIG_DIR', 'PACT_GH_SHIM', 'PACT_GH_PROVIDER', 'GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN', 'GH_HOST',
+  'GIT_CONFIG_SYSTEM', 'GIT_CONFIG_COUNT', 'GIT_CONFIG_PARAMETERS', 'GIT_ASKPASS', 'SSH_ASKPASS', 'GIT_SSH_COMMAND', 'GIT_SSH',
+  'GIT_TERMINAL_PROMPT', 'GIT_CONFIG_GLOBAL', 'GIT_DIR', 'GIT_COMMON_DIR',
+]);
+/** A guarded key's name as a whole word, in any letter case; GIT_CONFIG_KEY_<n> and GIT_CONFIG_VALUE_<n> too. */
+const KEY_NAME_RE = new RegExp(`(?<![A-Za-z0-9_])(?:${KEY_FORM_NAMES.join('|')}|GIT_CONFIG_(?:KEY|VALUE)_[0-9]+)(?![A-Za-z0-9_])`, 'gi');
+/**
+ * H3's triggers (S3.3), in any letter case: [Environment]:: and [System.Environment]::, the provider's Environment::,
+ * ${env:, and Env: not preceded by $ (a $env:NAME read or assignment is H4's and H1's).
+ */
+const ENV_TRIGGER_RE = /\[\s*(?:System\.)?Environment\s*\]::|Environment::|\$\{env:|(?<!\$)(?<!\$\{)env:/gi;
+const ENV_LITERAL_NAME = '[A-Za-z_][A-Za-z0-9_]*';
+const ENV_SCOPE = "\\s*,\\s*'(?:Process|User|Machine)'";
+// The method forms that may follow [Environment]:: or [System.Environment]:: (S3.3), read from the trigger's end.
+const ENV_METHOD_RE = new RegExp(`^(?:SetEnvironmentVariable\\(\\s*'${ENV_LITERAL_NAME}'\\s*,\\s*(?:'[^']*'|\\$null)(?:${ENV_SCOPE})?\\s*\\)|GetEnvironmentVariable\\(\\s*'${ENV_LITERAL_NAME}'(?:${ENV_SCOPE})?\\s*\\))`, 'i');
+// Env:<NAME>, Env:\<NAME> or Env:/<NAME>, then whitespace, ;, |, ) or the call's end (S3.3).
+const ENV_DRIVE_FORM_RE = new RegExp(`^env:[\\\\/]?${ENV_LITERAL_NAME}(?:[\\s;|)]|$)`, 'i');
+const ENV_BRACED_FORM_RE = new RegExp(`^\\$\\{env:${ENV_LITERAL_NAME}\\}`, 'i');
+// What may not follow a run of closing brackets after $env:NAME (S3.4): an assignment, or ++ or --.
+const PS_ASSIGN_AFTER_RE = /^(?:=(?!=)|\+=|-=|\*=|\/=|%=|\?\?=|\+\+|--)/;
+const PS_READ_OP_RE = /^-(?:eq|ne|like|notlike|match|and|or)(?![A-Za-z0-9_])/;
+
+/** Whether the text from `j`, after a $env:NAME, makes it a read (S3.4): a listed end, a listed operator, or a closing run no assignment follows. */
+function psReadFollows(s, j) {
+  let k = j;
+  while (s[k] === ' ' || s[k] === '\t') k++;
+  if (k >= s.length) return true;
+  const c = s[k];
+  // A newline ends a statement, as ; does.
+  if (c === ';' || c === '|' || c === ',' || c === '"' || c === '\n' || c === '\r') return true;
+  if (c === ')' || c === ']' || c === '}') {
+    let m = k;
+    while (s[m] === ')' || s[m] === ']' || s[m] === '}') m++;
+    while (s[m] === ' ' || s[m] === '\t') m++;
+    return !PS_ASSIGN_AFTER_RE.test(s.slice(m, m + 3));
+  }
+  return PS_READ_OP_RE.test(s.slice(k, k + 9));
+}
+
+/** Whether a guarded key's name at `i`, `len` long, in the call's raw text is in one of H4's listed forms (S3.4). */
+function keyFormOk(s, i, len) {
+  const end = i + len;
+  const before = s.slice(Math.max(0, i - 64), i);
+  // Bash reads: $NAME, ${NAME}, ${NAME:+set}.
+  if (before.endsWith('${')) return s[end] === '}' || s.startsWith(':+set}', end);
+  if (before.endsWith('$')) return true;
+  // PowerShell: ${env:NAME}, a read or an assignment the rows judge.
+  if (/\$\{env:$/i.test(before)) return s[end] === '}' && (psReadFollows(s, end + 1) || /^\s*\+?=(?!=)/.test(s.slice(end + 1, end + 64)));
+  // PowerShell: $env:NAME, a read, or an assignment the rows judge ($env:NAME = and +=).
+  if (/\$env:$/i.test(before)) return psReadFollows(s, end) || /^\s*\+?=(?!=)/.test(s.slice(end, end + 64));
+  // S3.3's literal forms: Env:NAME, Env:\NAME, Env:/NAME, and the methods' quoted name.
+  if (/(?<![$A-Za-z0-9_])env:[\\/]?$/i.test(before)) return true;
+  if (/(?:Set|Get)EnvironmentVariable\(\s*'$/i.test(before)) return s[end] === "'";
+  // Bash: NAME= and NAME+=, standing alone as ASSIGN_RE reads them.
+  if (/^\+?=/.test(s.slice(end, end + 2)) && !/[A-Za-z0-9_\-./]$/.test(before)) return true;
+  // env -u NAME, env --unset=NAME, unset NAME.
+  if (/(?:^|[^A-Za-z0-9_-])-u\s*$/.test(before) || /(?:^|\s)--unset(?:=|\s+)$/.test(before)) return true;
+  if (/(?:^|[\s;&|(])unset\s+(?:-[A-Za-z]+\s+)?(?:[A-Za-z_][A-Za-z0-9_]*\s+)*$/.test(before)) return true;
+  return false;
+}
+
+/**
+ * Whether the tokens hide a match of `re` the raw text doesn't show (S3's preamble, X1): a token holding one its raw
+ * spelling doesn't, or a match anywhere in the tokens with no whole occurrence in the raw text. Matches compare in
+ * upper case.
+ * @param {string} command @param {any[]} modes @param {RegExp} re
+ */
+function hiddenMatch(command, modes, re) {
+  const found = text => new Set([...text.matchAll(re)].map(m => m[0].toUpperCase()));
+  const raw = found(command);
+  for (const m of modes) {
+    for (const seg of m.segments) {
+      for (let i = 0; i < seg.tokens.length; i++) {
+        const tok = seg.tokens[i];
+        if (!re.test(tok)) continue;
+        re.lastIndex = 0;
+        const inRaw = found(seg.rawTokens[i] ?? tok);
+        for (const name of found(tok)) if (!inRaw.has(name) || !raw.has(name)) return true;
+      }
+    }
+  }
+  return false;
+}
+
+/** H4 (S3.4): each guarded key's name is in a listed form, and none is hidden from the raw text. */
+function keyFormsOk(command, modes) {
+  for (const m of command.matchAll(KEY_NAME_RE)) if (!keyFormOk(command, m.index, m[0].length)) return false;
+  return !hiddenMatch(command, modes, KEY_NAME_RE);
+}
+
+/** Whether a call holds `git` or `gh` as a word, in its raw text or either reading's tokens (S3.3's scope). */
+function holdsGitOrGh(command, modes) {
+  const texts = [command, ...modes.flatMap(m => m.segments.map(s => s.tokens.join(' ')))];
+  return texts.some(t => GIT_WORD_RE.test(gitWordText(t)) || GH_WORD_RE.test(anyCaseText(t)));
+}
+
+/** H3 (S3.3): near git or gh, each environment trigger takes one of the exact literal forms, and none is hidden. */
+function envLiteralsOk(command, modes) {
+  if (!holdsGitOrGh(command, modes)) return true;
+  for (const m of command.matchAll(ENV_TRIGGER_RE)) {
+    const t = m[0].toLowerCase();
+    const rest = command.slice(m.index);
+    if (t.startsWith('[')) {
+      if (!ENV_METHOD_RE.test(command.slice(m.index + m[0].length, m.index + m[0].length + 256))) return false;
+    } else if (t === '${env:') {
+      if (!ENV_BRACED_FORM_RE.test(rest.slice(0, 256))) return false;
+    } else if (t === 'env:') {
+      if (!ENV_DRIVE_FORM_RE.test(rest.slice(0, 256))) return false;
+    } else return false; // Environment::, the provider's path, has no listed form.
+  }
+  return !hiddenMatch(command, modes, ENV_TRIGGER_RE);
+}
+
+/** A PowerShell assignment's right-hand side H1 lets through (S3.1): one quoted string, or the pinned file by $HOME or $env:USERPROFILE in double quotes. */
+function gitconfigQuoted(value, provider) {
+  if (/^'(?:[^']|'')*'$/.test(value) || /^"[^"`$]*"$/.test(value)) return true;
+  return new RegExp(`^"\\$(?:HOME|env:USERPROFILE)[\\\\/]\\.pact[\\\\/]gh-app-${provider}\\.gitconfig"$`, 'i').test(value);
+}
+
+/** H1 (S3.1): every PowerShell assignment of GIT_CONFIG_GLOBAL, in either spelling, is quoted. */
+function gitconfigAssignsQuoted(command, provider) {
+  for (const m of command.matchAll(PS_ASSIGN_RE)) {
+    if ((m[1] ?? m[2]).toUpperCase() !== 'GIT_CONFIG_GLOBAL') continue;
+    if (m[3] !== '=' || !gitconfigQuoted(rawPsRhsAt(command, m.index + m[0].length), provider)) return false;
+  }
+  return true;
+}
+
+/**
+ * H2 (S3.2): a GIT_CONFIG_GLOBAL assignment past the call's first statement (the text before its first ;, newline,
+ * && , || or |) passes only as the recorded path written out.
+ * @param {string} command @param {Parameters<typeof rawGitconfigPasses>[2]} ctx rawGitconfigPasses's context
+ */
+function gitconfigHomeFirst(command, ctx) {
+  const ends = [';', '\n', '\r', '&&', '|'].map(sep => command.indexOf(sep)).filter(n => n !== -1);
+  const first = ends.length > 0 ? Math.min(...ends) : command.length;
+  const literal = { ...ctx, homeTainted: true };
+  for (const m of command.matchAll(ASSIGN_RE)) {
+    if (m.index < first || m[1].toUpperCase() !== 'GIT_CONFIG_GLOBAL') continue;
+    const startsWord = m.index === 0 || /[\s;&|(]/.test(command[m.index - 1]);
+    if (!rawGitconfigPasses(rawBashValueAt(command, m.index + m[0].length), startsWord, literal)) return false;
+  }
+  for (const m of command.matchAll(PS_ASSIGN_RE)) {
+    if (m.index < first || (m[1] ?? m[2]).toUpperCase() !== 'GIT_CONFIG_GLOBAL') continue;
+    const value = rawPsRhsAt(command, m.index + m[0].length);
+    if (!/^\$null$/i.test(value) && !rawGitconfigPasses(value, false, literal)) return false;
+  }
+  for (const m of command.matchAll(SET_ENV_VAR_RE)) {
+    if (m.index < first || m[2].toUpperCase() !== 'GIT_CONFIG_GLOBAL' || !m[3]) continue;
+    if (!rawGitconfigPasses(`${m[3]}${m[4]}${m[3]}`, false, literal)) return false;
+  }
+  return true;
+}
+
+/** S3.6's read list: git subcommands that reach no remote, with branch, tag and config limited to their listing forms. */
+const GIT_READ_LIST = Object.freeze(new Set(['status', 'log', 'diff', 'show', 'rev-parse', 'ls-files', 'ls-tree', 'cat-file', 'blame', 'grep', 'describe', 'shortlog', 'reflog']));
+const GIT_CONFIG_LIST_FLAGS = Object.freeze(new Set(['--get', '--get-all', '--list', '-l']));
+
+/** Whether a git segment, from its program at `at`, is a read on S3.6's list, its program and subcommand literal words. */
+function gitListedRead(seg, at) {
+  const { tokens, rawTokens } = seg;
+  if (rawTokens[at] !== tokens[at]) return false;
+  let i = at + 1;
+  for (;;) {
+    const t = tokens[i];
+    if (t === '-C' && i + 1 < tokens.length) i += 2;
+    else if (t === '--no-pager') i++;
+    else break;
+  }
+  const sub = tokens[i];
+  if (sub === undefined || rawTokens[i] !== sub) return false;
+  const args = tokens.slice(i + 1);
+  if (GIT_READ_LIST.has(sub)) return true;
+  if (sub === 'branch') return args.length === 0 || (args[0] === '--list' && args.slice(1).every(a => !a.startsWith('-')));
+  if (sub === 'tag') return args.length === 0 || ((args[0] === '-l' || args[0] === '--list') && args.slice(1).every(a => !a.startsWith('-')));
+  if (sub === 'config') return GIT_CONFIG_LIST_FLAGS.has(args[0]);
+  return false;
+}
+
+/**
+ * Whether every git call in the call's segments, read in both modes at programAt, is a listed read (S3.5, S3.6). A
+ * wrapper with an unknown flag before a git word fails, as the parser's did.
+ */
+function gitCallsListed(modes) {
+  for (const m of modes) {
+    for (const seg of m.segments) {
+      const at = programAt(seg.tokens);
+      if (at >= seg.tokens.length) continue;
+      if (programName(seg.tokens[at]) === 'git') {
+        if (!gitListedRead(seg, at)) return false;
+      } else if (inspectWrapperUnknown(seg.tokens, at)?.kind === 'git') return false;
+    }
+  }
+  return true;
+}
+
+/** The overrides of GIT_DIR or GIT_COMMON_DIR the call's text makes (S3.5): set, or a shape whose value isn't read. */
+function gitDirSet(modes, setHits) {
+  const hits = [...modes.flatMap(m => m.segments.flatMap(s => s.envHits ?? [])), ...setHits];
+  return hits.some(h => (h.kind === 'set' || h.kind === 'other') && ['GIT_DIR', 'GIT_COMMON_DIR'].some(n => (h.glob ? h.glob.test(n) : h.name === n)));
+}
+
+const GITCONFIG_READ_MAX = 1024 * 1024;
+/** A gitconfig file's text for H6: null when it doesn't exist, false when it exists and can't be read. */
+function readGitconfigText(file) {
+  try {
+    statSync(file);
+  } catch (e) {
+    if (e?.code === 'ENOENT' || e?.code === 'ENOTDIR') return null;
+    return false;
+  }
+  const text = readBounded(file, GITCONFIG_READ_MAX);
+  return text === null ? false : text;
+}
+
+/** Whether a gitconfig's text holds a literal askpass key: core.askpass anywhere, or askpass under [core] (S3.6). */
+function holdsAskpass(text) {
+  if (/core\.askpass/i.test(text)) return true;
+  let core = false;
+  for (const line of text.split(/\r?\n/)) {
+    const head = /^\s*\[([^\]]*)\]/.exec(line);
+    if (head) {
+      core = /^\s*core\s*$/i.test(head[1]);
+      if (core && /\]\s*askpass\b/i.test(line)) return true;
+    } else if (core && /^\s*askpass\s*(?:=|$)/i.test(line)) return true;
+  }
+  return false;
+}
+
+/** The path values of a gitconfig's own [include] sections, unquoted as git reads them. */
+function includePaths(text) {
+  const paths = [];
+  let inInclude = false;
+  for (const line of text.split(/\r?\n/)) {
+    const head = /^\s*\[([^\]]*)\]/.exec(line);
+    if (head) inInclude = /^\s*include\s*$/i.test(head[1]);
+    else if (inInclude) {
+      const m = /^\s*path\s*=\s*(.*?)\s*$/i.exec(line);
+      if (m) paths.push(m[1].startsWith('"') && m[1].endsWith('"') && m[1].length >= 2 ? m[1].slice(1, -1).replace(/\\(.)/g, '$1') : m[1]);
+    }
+  }
+  return paths;
+}
+
+/**
+ * What H6 finds of an askpass (S3.6), as the names its reason gives: GIT_ASKPASS or SSH_ASKPASS in the hook's
+ * environment, core.askpass in the pinned gitconfig or a file its [include] names, or a file that exists and can't be
+ * read. A missing include counts as none, as git skips it; an include inside an included file isn't followed.
+ */
+function askpassFound(env, isWin, pinnedGitconfig) {
+  const found = ['GIT_ASKPASS', 'SSH_ASKPASS'].filter(k => {
+    const v = getEnvVar(env, k, isWin);
+    return v !== undefined && v !== '';
+  });
+  if (found.length > 0 || !pinnedGitconfig) return found;
+  const pinned = readGitconfigText(pinnedGitconfig);
+  if (pinned === false) return ['an unreadable gitconfig'];
+  if (pinned === null) return found;
+  if (holdsAskpass(pinned)) return ['core.askpass'];
+  const home = getEnvVar(env, 'HOME', isWin) ?? getEnvVar(env, 'USERPROFILE', isWin);
+  for (const p of includePaths(pinned)) {
+    const file = p.startsWith('~/') ? (home ? `${home}/${p.slice(2)}` : null) : isAbsolute(p) ? p : `${dirname(pinnedGitconfig)}/${p}`;
+    if (file === null) return ['an unreadable gitconfig'];
+    const text = readGitconfigText(file);
+    if (text === false) return ['an unreadable gitconfig'];
+    if (text !== null && holdsAskpass(text)) return ['core.askpass'];
+  }
+  return found;
+}
+
+/** S3.7's literal key: a -c value or a git config key as written, with no $, backtick or quote in its key. */
+function gitConfigKeyLiteral(raw) {
+  const eq = raw.indexOf('=');
+  const key = eq === -1 ? raw : raw.slice(0, eq);
+  if (!/^[A-Za-z0-9]/.test(key) || /[$`'"]/.test(key)) return false;
+  // ^[A-Za-z0-9][A-Za-z0-9.-]*(\.[^=$`'"]*)?: past the first character outside [A-Za-z0-9.-], a dot must come before it.
+  const k = key.search(/[^A-Za-z0-9.-]/);
+  return k === -1 || key.slice(1, k).includes('.');
+}
+const GIT_CONFIG_VALUE_OPTS = Object.freeze(new Set(['-f', '--file', '--blob', '--type', '--default', '--comment', '--value']));
+
+/** S3.7: in every git segment of both modes, each -c value and each git config set's key word is literal, as written. */
+function gitConfigKeysLiteral(modes) {
+  for (const m of modes) {
+    for (const seg of m.segments) {
+      const { tokens, rawTokens } = seg;
+      const at = programAt(tokens);
+      if (at >= tokens.length || programName(tokens[at]) !== 'git') continue;
+      const raw = k => rawTokens[k] ?? tokens[k];
+      let i = at + 1;
+      for (; i < tokens.length; i++) {
+        const t = tokens[i];
+        if (t === '-c') {
+          if (!gitConfigKeyLiteral(raw(i + 1) ?? '')) return false;
+          i++;
+        } else if (t.startsWith('-c')) {
+          if (!gitConfigKeyLiteral(raw(i).slice(2))) return false;
+        } else if (GIT_GLOBAL_VALUE_OPTS.has(t)) i++;
+        else if (!t.startsWith('-')) break;
+      }
+      if (tokens[i] !== 'config') continue;
+      const args = tokens.slice(i + 1);
+      const firstWord = args.find(a => !a.startsWith('-'));
+      if (args.some(a => GIT_CONFIG_READ_FLAGS.has(a)) || firstWord === 'get' || firstWord === 'list') continue;
+      let k = i + 1;
+      const nextWord = () => {
+        while (k < tokens.length && tokens[k].startsWith('-')) k += GIT_CONFIG_VALUE_OPTS.has(tokens[k]) ? 2 : 1;
+        return k < tokens.length ? k : -1;
+      };
+      let w = nextWord();
+      if (w !== -1 && ['set', 'unset', 'rename-section', 'remove-section'].includes(tokens[w])) {
+        k = w + 1;
+        w = nextWord();
+      }
+      if (w !== -1 && !gitConfigKeyLiteral(raw(w))) return false;
+    }
+  }
+  return true;
+}
+
+/** The fixed reasons of the identity checks: a key or a rule, never a value, a path or the command. */
+const CHECK_REASON = Object.freeze({
+  'gitconfig-quoted': "The pact's guard blocks this command: a PowerShell assignment of GIT_CONFIG_GLOBAL must be one quoted string (an unquoted path runs as a command).",
+  'gitconfig-home': "The pact's guard blocks this command: GIT_CONFIG_GLOBAL by $HOME, ~ or $env:USERPROFILE counts only in the call's first statement; later, write the recorded path out, or run the git call on its own.",
+  'env-literal': "The pact's guard blocks this command: beside git or gh, the environment is reached only by a literal name, as SetEnvironmentVariable('NAME', 'value'), GetEnvironmentVariable('NAME'), Env:NAME or ${env:NAME}.",
+  'key-form': "The pact's guard blocks this command: it names a key of the gh or git environment in a form the guard doesn't read (a read is $NAME, ${NAME} or $env:NAME; an assignment is NAME= or $env:NAME =). Leave those keys to the install.",
+  'git-dir': "The pact's guard blocks this git call: the call sets GIT_DIR or GIT_COMMON_DIR, and with either set only a listed git read runs (status, log, diff, show and the like).",
+  'git-config-literal': "The pact's guard blocks this git call: a git -c value or a git config key must be written out, with no $, backtick or quote in its key.",
+});
+const gitDirEnvReason = (/** @type {string[]} */ keys) => `The pact's guard blocks this git call: this session's environment holds ${keys.join(' and ')}, and with it set only a listed git read runs (status, log, diff, show and the like).`;
+const askpassReason = (/** @type {string[]} */ found) => `The pact's guard blocks this git call: an askpass is set (${found.join(', ')}), so only a listed git read runs (status, log, diff, show and the like); an askpass is the owner's own credential.`;
+
+/**
+ * One identity check's answer, or null (PACT-187 T4b S3).
+ * @param {string} kind
+ * @param {{ command: string, modes: any[], setHits: any[], env: object, isWin: boolean, provider: string, pinnedGitconfig: string | null, rawCtx: Parameters<typeof rawGitconfigPasses>[2] }} cx
+ * @returns {{ id: string, reason: string } | null}
+ */
+function identityCheckAnswer(kind, cx) {
+  const { command, modes } = cx;
+  switch (kind) {
+    case 'gitconfig-quoted':
+      return gitconfigAssignsQuoted(command, cx.provider) ? null : { id: 'identity-env-gitconfig-quoted', reason: CHECK_REASON[kind] };
+    case 'gitconfig-home':
+      return gitconfigHomeFirst(command, cx.rawCtx) ? null : { id: 'identity-env-gitconfig-home', reason: CHECK_REASON[kind] };
+    case 'env-literal':
+      return envLiteralsOk(command, modes) ? null : { id: 'identity-env-literal', reason: CHECK_REASON[kind] };
+    case 'key-form':
+      return keyFormsOk(command, modes) ? null : { id: 'identity-env-key-form', reason: CHECK_REASON[kind] };
+    case 'git-dir': {
+      const inText = gitDirSet(modes, cx.setHits);
+      const inEnv = ['GIT_DIR', 'GIT_COMMON_DIR'].filter(k => {
+        const v = getEnvVar(cx.env, k, cx.isWin);
+        return v !== undefined && v !== '';
+      });
+      if ((!inText && inEnv.length === 0) || gitCallsListed(modes)) return null;
+      return inText ? { id: 'identity-env-gitdir', reason: CHECK_REASON[kind] } : { id: 'identity-git-env', reason: gitDirEnvReason(inEnv) };
+    }
+    case 'askpass': {
+      // The files are read only when a git call isn't a listed read.
+      if (gitCallsListed(modes)) return null;
+      const found = askpassFound(cx.env, cx.isWin, cx.pinnedGitconfig);
+      return found.length === 0 ? null : { id: 'identity-git-env', reason: askpassReason(found) };
+    }
+    case 'git-config-literal':
+      return gitConfigKeysLiteral(modes) ? null : { id: 'identity-git-config', reason: CHECK_REASON[kind] };
+    default:
+      fail('table');
+  }
+}
+
+// ------------------------------------------------------------ the reliefs (PACT-187 T4b S4.2 to S4.4)
+
+// S4.2: the whole call one Get-ChildItem env: pipeline, with only listed stages of literal words.
+const ENV_WORD = String.raw`[^\s{@$(\[${'`'};&|'"]+`;
+const ENV_LISTING_RE = new RegExp(String.raw`^\s*(?:Get-ChildItem|gci|ls|dir)\s+(?:env:\\|env:|Env:)(?:\s*\|\s*(?:(?:Where-Object|Select-Object|Sort-Object|Format-Table|Format-List)(?:\s+${ENV_WORD})+|Out-String))*\s*$`);
+const TOKEN_KEY_TEXT = '(GH_TOKEN|GITHUB_TOKEN|GH_ENTERPRISE_TOKEN|GITHUB_ENTERPRISE_TOKEN)';
+// S4.4: the pact's own token diagnostics, each printing only set, True or False.
+const TOKEN_DIAG_BASH_RE = new RegExp(`^echo "${TOKEN_KEY_TEXT}=\\$\\{\\1:\\+set\\}"$`);
+const TOKEN_DIAG_PS_RE = new RegExp(`^"${TOKEN_KEY_TEXT}=\\$\\(\\[bool\\]\\$env:\\1\\)"$`);
+
+/** S4.4: whether a segment's raw text is exactly one of the pact's token diagnostics, in a shell that runs it. */
+function tokenDiagnostic(seg, shell) {
+  const text = seg.rawTokens.join(' ');
+  return (shell !== 'powershell' && TOKEN_DIAG_BASH_RE.test(text)) || (shell !== 'bash' && TOKEN_DIAG_PS_RE.test(text));
+}
+
+// S4.3: env -u NODE_OPTIONS, then node, then the pact's gh-app.mjs or poster.mjs, then anything.
+const NODE_PROGRAM_RE = /^(?:node|(?:\/|[A-Za-z]:[\\/]).*[\\/]node(?:\.exe)?)$/;
+const PACT_TOOL_RE = /^(?:\/|[A-Za-z]:[\\/]|~(?=\/)|\$HOME(?=\/)).*\/\.pact\/tools\/(?:gh-app|poster)\.mjs$/;
+const ENV_WORD_RE = /(?<![A-Za-z0-9_.$-])env(?:\.exe)?(?![A-Za-z0-9_.:-])/gi;
+
+/** S4.3: whether a segment is the pact's own env -u NODE_OPTIONS form, as the only env in the call. */
+function pactNodeEnv(seg, command) {
+  const { tokens } = seg;
+  if (tokens[0] !== 'env' || tokens[1] !== '-u' || tokens[2] !== 'NODE_OPTIONS') return false;
+  if (!NODE_PROGRAM_RE.test(tokens[3] ?? '') || !PACT_TOOL_RE.test(tokens[4] ?? '')) return false;
+  if (/[`$]/.test(tokens[3]) || /[`]/.test(tokens[4]) || /\$/.test(tokens[4].replace(/^\$HOME\//, ''))) return false;
+  return [...command.matchAll(ENV_WORD_RE)].length === 1;
+}
+
 /** The gh environment's token keys, each of which the install sets empty. */
 const GH_ENV_TOKEN_KEYS = Object.freeze(['GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN']);
 
@@ -2125,6 +2537,8 @@ const SHAPES = {
   contains: isWords,
   env: isNames,
   gitConfig: isWords,
+  // PACT-187 T4b S3: a hook-only check the guard knows, never a static deny rule.
+  identityCheck: v => typeof v === 'string' && IDENTITY_CHECKS.has(v),
 };
 
 function validateRules(rules) {
@@ -2135,6 +2549,7 @@ function validateRules(rules) {
     if (kinds.length !== 1 || !SHAPES[kinds[0]](r[kinds[0]])) fail('table');
     // PACT-186: a row for one harness, and the options of the identity rows' kinds.
     if (Object.hasOwn(r, 'harness') && !PROVIDERS.includes(r.harness)) fail('table');
+    if (kinds[0] === 'identityCheck' && (!Object.hasOwn(r, 'harness') || r.decision !== 'deny')) fail('table');
     if (Object.hasOwn(r, 'unless') && (kinds[0] !== 'env' || !ENV_UNLESS.has(r.unless))) fail('table');
     for (const flag of ['anyCase', 'wordEnd', 'flagCluster']) if (Object.hasOwn(r, flag) && (kinds[0] !== 'contains' || typeof r[flag] !== 'boolean')) fail('table');
     if (r.flagCluster === true && !/^-[a-z]$/.test(r.contains.at(-1))) fail('table');
@@ -4602,14 +5017,19 @@ function withTableAsk(identity, tableAsk) {
   return { ...identity, reason: `${identity.reason} The pact's guard also asks the owner before this command (rule ${tableAsk.id}).` };
 }
 
+/** The fixed reason of R-POST (PACT-187 T4b S5.2), the poster's routing check: it never names the command. */
+const POST_ROUTE_REASON = "The pact's guard sends plain gh writes to the poster here: post through the poster (poster.mjs), or gh-app.mjs gh for a write the poster doesn't take.";
+
 /**
  * Evaluate one hook call against rules and (lazily) identity pins. With `parser: false` (PACT-187 S4) the identity
- * parser isn't called: the answer is the table's alone, its rows, the hook's gh and git environment checks and its
- * asks. No hook passes it yet; T4b sets it for Claude Code on win32 with the gh environment.
+ * parser isn't called: the answer is the table's alone, its rows, the hook's gh and git environment checks, its asks
+ * and R-POST. With `parser: 'cell'` (PACT-187 T4b S2.1) the call answers that way exactly when the platform is win32,
+ * the table's identity block holds ghEnv true and CLAUDE_CODE_REMOTE is unset or empty; otherwise the parser runs.
+ * Claude Code's hook passes 'cell'; the others keep the default, true.
  * @returns {GuardAnswer | null}
  */
-export function answerCall({ command, provider, cwd, canOverwrite = false, parser = true, env = process.env, tableFile = TABLE, pinFile, platform = process.platform, shell } = {}) {
-  if (typeof command !== 'string' || !PROVIDERS.includes(provider) || typeof canOverwrite !== 'boolean' || typeof parser !== 'boolean') fail('call');
+export function answerCall({ command, provider, cwd, canOverwrite = false, parser = /** @type {boolean | 'cell'} */ (true), env = process.env, tableFile = TABLE, pinFile, platform = process.platform, shell } = {}) {
+  if (typeof command !== 'string' || !PROVIDERS.includes(provider) || typeof canOverwrite !== 'boolean' || (typeof parser !== 'boolean' && parser !== 'cell')) fail('call');
   if (shell !== undefined && !SHELLS.includes(shell)) fail('call');
   if (command.length > COMMAND_MAX) fail('size');
 
@@ -4620,8 +5040,12 @@ export function answerCall({ command, provider, cwd, canOverwrite = false, parse
     fail('table');
   }
   const doc = parseTableDoc(tableText);
-  // PACT-186: a row for another harness is dropped before any matching.
-  const rows = doc.rules.filter(r => !r.harness || r.harness === provider);
+  const isWinPlatform = platform === 'win32';
+  // PACT-187 T4b S2.1, S2.2: the cell answers from the rows alone; anything but ghEnv true leaves the parser on.
+  const rowsOnly = parser === false || (parser === 'cell' && isWinPlatform && doc.identity?.ghEnv === true && !getEnvVar(env, 'CLAUDE_CODE_REMOTE', isWinPlatform));
+  // PACT-186: a row for another harness is dropped before any matching. PACT-187 T4b S4.1: answering from the rows
+  // alone, the PATH row's command-text check is retired; the hook's own PATH stays ghEnvLost's.
+  const rows = doc.rules.filter(r => (!r.harness || r.harness === provider) && !(rowsOnly && r.unless === 'keeps-path'));
 
   const bashMode = tokenizeMode(command, true);
   const psMode = tokenizeMode(command, false);
@@ -4635,11 +5059,14 @@ export function answerCall({ command, provider, cwd, canOverwrite = false, parse
   // The identity rows' own kinds (PACT-186), every one a deny.
   const envRows = [];
   const gitConfigRows = [];
+  // PACT-187 T4b S3: the identity checks, in the table's order.
+  const checkRows = [];
   if (checkTable) {
     for (let ri = 0; ri < rows.length; ri++) {
       const r = rows[ri];
       if (r.env) envRows.push({ ri, r });
       else if (r.gitConfig) gitConfigRows.push({ ri, r });
+      else if (r.identityCheck) checkRows.push({ ri, r });
       else if (r.words) {
         const map = r.decision === 'deny' ? denyRulesByWord : askRulesByWord;
         let list = map.get(r.words[0]);
@@ -4662,7 +5089,6 @@ export function answerCall({ command, provider, cwd, canOverwrite = false, parse
   const expectedGitconfigGuess = resolvedPinPath
     ? `${dirname(resolvedPinPath)}/gh-app-${provider}.gitconfig`.replaceAll('\\', '/')
     : null;
-  const isWinPlatform = platform === 'win32';
   const envGitConfigGlobal = getEnvVar(env, 'GIT_CONFIG_GLOBAL', isWinPlatform);
   const envHoldsGitconfig = Boolean(envGitConfigGlobal && expectedGitconfigGuess &&
     normComparePath(envGitConfigGlobal, isWinPlatform) === normComparePath(expectedGitconfigGuess, isWinPlatform));
@@ -4678,16 +5104,22 @@ export function answerCall({ command, provider, cwd, canOverwrite = false, parse
   // PACT-186: what the env rows' `unless` compares with, and the overrides SetEnvironmentVariable makes in the whole call.
   /** @type {{ provider: string, expectedGitconfig: string | null, isWin: boolean, rawGitconfigOk?: boolean }} */
   const envCtx = { provider, expectedGitconfig: expectedGitconfigGuess, isWin: isWinPlatform };
-  if (envRows.length > 0) {
+  // PACT-187 T4b S4.2: a whole call that only lists the Env: drive gets no env row's answer.
+  const envListing = shell === 'powershell' && ENV_LISTING_RE.test(command);
+  let setHits = [];
+  if (envRows.length > 0 || checkRows.length > 0) {
     // Each segment's overrides, read once for the whole call, so that a GIT_CONFIG_GLOBAL spelling is judged against
-    // every HOME override and every other spelling in the call (PACT-187 S3.4, S3.5).
+    // every HOME override and every other spelling in the call (PACT-187 S3.4, S3.5). S4.4: the pact's own token
+    // diagnostics, exactly, hold none.
     for (const modeInfo of [bashMode, psMode]) {
       for (const seg of modeInfo.segments) {
         const segAt = programAt(seg.tokens);
-        seg.envHits = envHits(seg.tokens.join(' '), segAt < seg.tokens.length ? programName(seg.tokens[segAt]) : '');
+        seg.envHits = envListing || tokenDiagnostic(seg, shell) ? [] : envHits(seg.tokens.join(' '), segAt < seg.tokens.length ? programName(seg.tokens[segAt]) : '');
       }
     }
-    const setHits = setEnvVarHits(command);
+    setHits = setEnvVarHits(command);
+  }
+  if (envRows.length > 0) {
     envCtx.rawGitconfigOk = rawGitconfigOk(setHits);
     if (setHits.length > 0) for (const { ri, r } of envRows) if (ri < bestDenyIdx && envRowMet(r, setHits, envCtx)) bestDenyIdx = ri;
   }
@@ -4786,7 +5218,8 @@ export function answerCall({ command, provider, cwd, canOverwrite = false, parse
       }
       if (ghEnvCheck && !ghCandidate) ghCandidate = GH_WORD_RE.test(anyCaseText(tokens.join(' ')));
       if (ghEnvCheck && !gitCandidate) gitCandidate = GIT_WORD_RE.test(gitWordText(tokens.join(' ')));
-      if (ghEnvCheck && !envOptionSeen) envOptionSeen = envWithOption(tokens);
+      // PACT-187 T4b S4.3: the pact's own env -u NODE_OPTIONS form, the only env in the call, isn't one.
+      if (ghEnvCheck && !envOptionSeen) envOptionSeen = envWithOption(tokens) && !pactNodeEnv(seg, command);
 
       if (identityEnabled && !hasCandidate) {
         if (!sawConfigInjectionToken) {
@@ -4817,6 +5250,19 @@ export function answerCall({ command, provider, cwd, canOverwrite = false, parse
     }
   }
 
+  // PACT-187 T4b S3: each identity check before the best deny so far, in the table's order; the first that refuses
+  // answers with its own id and fixed reason.
+  if (checkRows.length > 0) {
+    const cx = {
+      command, modes: [bashMode, psMode], setHits, env, isWin: isWinPlatform, provider, pinnedGitconfig: expectedGitconfigGuess,
+      rawCtx: { shell, provider, expectedGitconfig: expectedGitconfigGuess, isWin: isWinPlatform, homeTainted: true, hookHomeOk: false, hookProfileOk: false },
+    };
+    for (const { ri, r } of checkRows) {
+      if (ri >= bestDenyIdx) break;
+      const met = identityCheckAnswer(r.identityCheck, cx);
+      if (met) return { decision: 'deny', id: met.id, reason: met.reason };
+    }
+  }
   if (bestDenyIdx < Infinity) return { decision: 'deny', id: rows[bestDenyIdx].id };
   const tableAsk = bestAskIdx < Infinity ? { decision: 'ask', id: rows[bestAskIdx].id } : null;
 
@@ -4839,9 +5285,31 @@ export function answerCall({ command, provider, cwd, canOverwrite = false, parse
   // A table deny answers first. An identity answer then wins over a table ask: a deny, so an ask row in the same
   // command never turns it into a prompt, and Antigravity's rewrite, which carries the ask in its reason, so the
   // command the owner approves is the rewritten one (PACT-187 S2).
-  const identity = parser ? identityAnswer() : null;
+  if (rowsOnly) return postRoute() ?? tableAsk;
+  const identity = identityAnswer();
   if (identity) return identity.decision === 'overwrite_ask' && tableAsk ? withTableAsk(identity, tableAsk) : identity;
   return tableAsk;
+
+  /**
+   * R-POST (PACT-187 T4b S5.2), the poster's routing check, answering from the rows alone with posterOn: a segment the
+   * guard's gh write reader counts as a write, in either mode at programAt, or a wrapper with an unknown flag before a
+   * gh word. A policy check, not an identity one: a write it misses still goes out as the app.
+   * @returns {IdentityAnswer | null}
+   */
+  function postRoute() {
+    if (doc.identity?.posterOn !== true) return null;
+    for (const modeInfo of [bashMode, psMode]) {
+      for (const seg of modeInfo.segments) {
+        const at = programAt(seg.tokens);
+        if (at >= seg.tokens.length) continue;
+        const write = programName(seg.tokens[at]) === 'gh'
+          ? parseGhSegment(seg.tokens, at).isWrite
+          : inspectWrapperUnknown(seg.tokens, at)?.kind === 'gh';
+        if (write) return { decision: 'deny', id: 'identity-gh-post', reason: POST_ROUTE_REASON };
+      }
+    }
+    return null;
+  }
 
   /** @returns {IdentityAnswer | null} */
   function identityAnswer() {

@@ -78,6 +78,8 @@ try {
         provider: 'claude',
         cwd: Object.hasOwn(input, 'cwd') ? input.cwd : undefined,
         canOverwrite: false,
+        // PACT-187 T4b: on win32 with the gh environment, outside the cloud, the rows alone answer.
+        parser: 'cell',
         env: process.env,
         tableFile: TABLE,
         shell: input.tool_name === 'PowerShell' ? 'powershell' : 'bash',
