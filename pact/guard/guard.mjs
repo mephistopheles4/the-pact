@@ -1659,11 +1659,51 @@ function valueAt(text, at) {
 /** A word of a segment's text with its quotes, and a separator after it, taken off. */
 const bare = w => w.replace(/^['"(]+/, '').replace(/[;&|)'"]+$/, '');
 const endsCommand = w => /[;&|]$/.test(w);
-/** A glob over names, as an Env: operand holds one, compared in any letter case. */
+/** @typedef {{ test: (name: string) => boolean }} NameGlob */
+/**
+ * A UTF-16 unit as a case-insensitive RegExp without the u flag compares it: upper-cased, unless that changes its length or takes it into ASCII.
+ * @param {string} c
+ */
+function foldUnit(c) {
+  const u = c.toUpperCase();
+  return u.length !== 1 || (c.charCodeAt(0) >= 128 && u.charCodeAt(0) < 128) ? c : u;
+}
+// The units a RegExp's . never matches: line feed, carriage return, U+2028 and U+2029.
+const LINE_ENDS = new Set([0x0a, 0x0d, 0x2028, 0x2029].map(code => String.fromCharCode(code)));
+/**
+ * A glob over names, as an Env: operand holds one, with the answers the RegExp `^…$` (flag i) made from it gave: `*` any
+ * run and `?` any one unit, neither of them a line end, and every other unit itself in any letter case. It is matched
+ * row by row over the name, after a run of stars is taken as one, so its time is bounded by the glob's length times the
+ * name's; each `*` read as `.*` backtracked in time exponential in the stars (PACT-197).
+ * @param {string} p @returns {NameGlob}
+ */
 function globRe(p) {
-  let src = '';
-  for (const c of p) src += c === '*' ? '.*' : c === '?' ? '.' : c.replace(/[.+^${}()|[\]\\]/g, '\\$&');
-  return new RegExp(`^${src}$`, 'i');
+  /** @type {string[]} */
+  const parts = [];
+  for (let i = 0; i < p.length; i++) {
+    const c = p[i];
+    if (c === '*' && parts.at(-1) === '*') continue;
+    parts.push(c === '*' || c === '?' ? c : foldUnit(c));
+  }
+  const fixed = parts.filter(c => c !== '*').length;
+  return {
+    test(name) {
+      const n = name.length;
+      // Each part but a star takes one unit of the name, so a glob holding more of them than the name has units can't match.
+      if (fixed > n) return false;
+      let row = Array.from({ length: n + 1 }, (_, j) => j === 0);
+      for (const c of parts) {
+        const next = Array.from({ length: n + 1 }, () => false);
+        for (let j = 0; j <= n; j++) {
+          const unit = name[j - 1];
+          if (c === '*') next[j] = row[j] || (j > 0 && next[j - 1] && !LINE_ENDS.has(unit));
+          else if (j > 0 && row[j - 1]) next[j] = c === '?' ? !LINE_ENDS.has(unit) : foldUnit(unit) === c;
+        }
+        row = next;
+      }
+      return row[n];
+    },
+  };
 }
 
 /**
@@ -1711,7 +1751,7 @@ function envOptionHits(words, i, add) {
  * unset, clear (the whole environment) or other (a shape whose value isn't read). Names are upper-cased.
  */
 function envHits(text, segProg = '') {
-  /** @type {{ name: string, glob: RegExp | null, kind: string, op: string, value: string }[]} */
+  /** @type {{ name: string, glob: NameGlob | null, kind: string, op: string, value: string }[]} */
   const hits = [];
   const add = (name, kind, op = '=', value = '') => hits.push({ name: name.toUpperCase(), glob: null, kind, op, value });
   for (const m of text.matchAll(ASSIGN_RE)) add(m[1], 'set', m[2], valueAt(text, m.index + m[0].length));
@@ -4702,7 +4742,7 @@ export function answerCall({ command, provider, cwd, canOverwrite = false, parse
    * no fewer than the assignments its quote-stripped text holds, so none is hidden from this reading; each PowerShell
    * assignment's whole right-hand side in the call's text, a pipeline included; and each SetEnvironmentVariable
    * literal, which nothing may follow but , or ).
-   * @param {{ name: string, glob: RegExp | null, kind: string }[]} setHits
+   * @param {{ name: string, glob: NameGlob | null, kind: string }[]} setHits
    */
   function rawGitconfigOk(setHits) {
     const all = [bashMode, psMode].flatMap(m => m.segments.flatMap(s => s.envHits)).concat(setHits);
