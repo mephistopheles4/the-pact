@@ -2319,10 +2319,12 @@ test('PACT-186 C19: with ghEnv and provider claude, a candidate gh call is denie
   structural("Copy-Item \"$env:APPDATA\\GitHub CLI\\config.yml\" \"$env:GH_CONFIG_DIR\\c.yml\"; & 'C:\\Program Files\\GitHub CLI\\gh.exe' api /user", NAMED);
   structural('cmd /c "copy %APPDATA%\\GitHub CLI\\hosts.yml %GH_CONFIG_DIR% && gh api /user"', NAMED);
   structural('mv ~/.pact/gh-c*/hosts.yml ~/h.bak; gh api user', NAMED);
-  // The folder by its 8.3 name, split by quotes, and after a Windows path's backslash (PACT-188).
-  structural('robocopy C:\\x C:\\Users\\u\\.pact\\GH-CON~1 /MIR; gh api user', NAMED);
+  // The folder by its 8.3 name, split by a quote or a backslash, and right after a closing quote or an escape code for / (PACT-188).
+  structural('robocopy C:/x C:/Users/u/.pact/GH-CON~1 /MIR; gh api user', NAMED);
   structural("mv ~/.pact/gh-co''nfig ~/x; gh api user", NAMED);
-  structural('robocopy C:\\x C:\\Users\\u\\.pact\\gh-config /MIR; gh api user', NAMED);
+  structural('mv ~/.pact/gh-con\\fig ~/x; gh api user', NAMED);
+  structural('cp -r "$APPDATA/GitHub CLI/." "$P"gh-config; gh api user', NAMED);
+  structural("mv $'/home/u/.pact\\x2fgh-config' /tmp/x; gh api user", NAMED);
   for (const extra of ['config.yml', 'notes.txt']) {
     writeFileSync(join(ghConfig, extra), extra === 'config.yml' ? 'hosts: {}\n' : 'x');
     structural('gh pr view 1', /holds a file besides hosts\.yml/);

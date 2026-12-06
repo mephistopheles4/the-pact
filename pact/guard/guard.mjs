@@ -1900,14 +1900,12 @@ function envWithOption(tokens) {
 /** The fixed reasons for the structural denies of a gh call: the case, never a value. */
 const GH_ENV_OPTION_REASON = "The pact's guard blocks gh here: this call runs env with an option (such as -S, -u, -i or -C), which can take the gh environment away. Run gh without env options; env NAME=value with no option is judged by the env rules.";
 // gh-config, gh_config (GH_CONFIG_DIR in any shell's spelling), its 8.3 name GH-CON~1, or the file it holds: the call could move or swap the
-// placeholder login before gh runs. Not inside a word (high-confidence). Read with quotes and escapes taken out (gh-co''nfig, gh-con^fig), once
-// keeping backslashes, since a Windows path's \ before gh-config stands for the word boundary, and once without them (gh-con\fig).
-const GH_CONFIG_NAMED_RE = /(?<![a-z0-9])gh[-_]con(?:f|~)|hosts\.yml/;
-/** @param {string} command */
-const ghConfigNamed = command => {
-  const text = command.toLowerCase().replace(/["'`^]/g, '');
-  return GH_CONFIG_NAMED_RE.test(text) || GH_CONFIG_NAMED_RE.test(text.replace(/\\/g, ''));
-};
+// placeholder login before gh runs. Quotes, escapes and line continuations may split the name (gh-co''nfig, gh-co$'n'fig, gh-con\fig,
+// gh-con^fig, "hosts".yml). The name must not follow a letter or digit (high-confidence), read on the text as written, so "$P"gh-config and
+// .pact\gh-config still count, and a digit closing an escape code (\x2f, \057) doesn't count as one.
+const GH_CONFIG_SPLIT = String.raw`["'${'`'}^\\$\r\n]*`;
+const GH_CONFIG_START = String.raw`(?:(?<![a-z0-9])|(?<=\\(?:x[0-9a-f]{1,2}|u[0-9a-f]{1,8}|[0-7]{1,3})))`;
+const GH_CONFIG_NAMED_RE = new RegExp(`${GH_CONFIG_START}${['g', 'h', '[-_]', 'c', 'o', 'n', '[f~]'].join(GH_CONFIG_SPLIT)}|${['h', 'o', 's', 't', 's', '\\.', 'y', 'm', 'l'].join(GH_CONFIG_SPLIT)}`);
 const GH_CONFIG_NAMED_REASON = "The pact's guard blocks gh here: this call names the pact's gh config folder (gh-config or GH_CONFIG_DIR) or its hosts.yml, which holds the placeholder login gh must read. Leave that folder to the install, and run gh in a call of its own.";
 const GH_CONFIG_EXTRA_REASON = "The pact's guard blocks gh here: the pact's gh config folder holds a file besides hosts.yml, which gh could read in place of the placeholder login. gh-app.mjs status counts the folder's files; remove what the pact didn't write.";
 
@@ -4559,7 +4557,7 @@ export function answerCall({ command, provider, cwd, canOverwrite = false, env =
     if (lost.length > 0) return { decision: 'deny', id: 'identity-gh-env', reason: ghEnvReason(lost) };
     // The structural denies: no env option, no hand on the gh config folder, and a folder holding the placeholder alone.
     if (envOptionSeen) return { decision: 'deny', id: 'identity-gh-env', reason: GH_ENV_OPTION_REASON };
-    if (ghConfigNamed(command)) return { decision: 'deny', id: 'identity-gh-env', reason: GH_CONFIG_NAMED_REASON };
+    if (GH_CONFIG_NAMED_RE.test(command.toLowerCase())) return { decision: 'deny', id: 'identity-gh-env', reason: GH_CONFIG_NAMED_REASON };
     if (!ghConfigHoldsHostsOnly(ghConfig)) return { decision: 'deny', id: 'identity-gh-env', reason: GH_CONFIG_EXTRA_REASON };
     if (!ghHostsIntact(ghConfig)) return { decision: 'deny', id: 'identity-gh-env', reason: GH_HOSTS_REASON };
   }
