@@ -484,8 +484,8 @@ parts:
   with its pin's first 12 characters. Each entry is
   `{"repo": "owner/name", "commit": "<40 hex>", "paths": ["<folder>", ...]}`:
   one entry per repo, a full commit id, and at most 100 paths in all, whose
-  last segments, the skills' names, are unique. Nothing fetches them while
-  the cloud setup is retired (ADR 0191). This install fetches and installs none, and a session here
+  last segments, the skills' names, are unique. This install fetches and installs none, and nothing
+  else fetches them while the cloud setup is retired (ADR 0191); a session here
   uses one only if you installed it yourself, or if a repo you work in carries a skill of that name, which it then uses. The block names your repos, so
   share a dry run by its verdict and counts only. A bad list refuses (`config-skills`).
 - **`NOTE: … other pact-install-* folder(s) in the temp folder`.** An install

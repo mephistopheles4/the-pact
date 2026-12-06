@@ -1428,7 +1428,7 @@ test('stub page: Export names each skill source the configuration carries before
   assert.notEqual(withSkills, PAGE, 'the plant must reach the Export notes');
   const P = bootPage({ page: withSkills });
   P.button(P.ids.actions, 'Export').click();
-  assert.match(P.ids.output.text, /Check · skills · this configuration names skill sources, which nothing fetches while the cloud setup is retired: owner\/skills at aaaaaaa, 2 paths\. Save them only if you chose them\./);
+  assert.match(P.ids.output.text, /Check · skills · this configuration names skill sources, which nothing fetches: owner\/skills at aaaaaaa, 2 paths\. Save them only if you chose them\./);
   const plain = bootPage();
   plain.button(plain.ids.actions, 'Export').click();
   const named = (DEFAULT_CONFIG.skills ?? []).map(s => `${s.repo} at ${s.commit.slice(0, 7)}, ${s.paths.length} path${s.paths.length === 1 ? '' : 's'}`).join('; ');

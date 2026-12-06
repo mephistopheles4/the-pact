@@ -1,9 +1,6 @@
 # Spec: retire the cloud setup for now
 
-Status: draft 5 (Standard tier, `PACT-191`), after Design round 1 and the
-lead's read; renumbered from 0028; ADR renumbered from 0190. Counts once on
-`main`. Build starts only after PR 784 (merged) and PR 782 merge, and on the
-owner's go.
+Status: built in PR 786 (Standard tier, `PACT-191`). Counts once on `main`.
 
 - **Business driver:** the owner's ask, "can we retire cloud setup for now?
   it's not working and we keep maintaining it". Cloud sessions are already out
@@ -177,7 +174,7 @@ session behaviour stays (S4.1).
    the owner's reason; what went (S2); what stays and why (S4); the last
    commit that held `cloud-sessions/` (S7); how to bring it back (S7).
 2. **The ADRs mainly about the cloud setup,** 0038 (the generated copy), 0088
-   (the pinned Node) and 0091 (pinned third-party code), are replaced in full
+   (the pinned Node) and 0091 (pinned third-party code), are superseded
    by 0191, and 0094 in part (its rule that the cloud setup fetches skill
    sources). Each is handled by the rule for a changed decision as it stands on
    `main` at build time: today, a "Superseded by 0191" mark on the old ADR and
@@ -197,7 +194,8 @@ session behaviour stays (S4.1).
   restore without a hash, so nothing is owed after the merge: "the squash
   commit on `main` whose title starts `PACT-191:`", found with
   `git log --oneline --grep "^PACT-191:" origin/main`; its parent is the last
-  commit that held `cloud-sessions/`.
+  commit that held `cloud-sessions/`. This repo squash-merges, so the search
+  finds one commit; if it finds more, revert each, newest first.
 - **To bring it back:** revert that commit on a branch, rerun
   `env -u NODE_OPTIONS node cloud-sessions/gen.mjs` (PowerShell:
   `$env:NODE_OPTIONS = $null; node cloud-sessions/gen.mjs`) so the copy matches
@@ -271,7 +269,7 @@ rules S4 keeps.
 - **C7:** the threat model's two files no longer name the cloud setup's pins,
   and keep every cloud-session line.
 - **C8:** ADR 0191 is indexed, names the commit to restore by its title
-  search (S7) and the way back; 0038, 0088 and 0091 carry the replaced mark (or are handled by
+  search (S7) and the way back; 0038, 0088 and 0091 carry the superseded mark (or are handled by
   PR 732's rule), and 0094 its in-part mark.
 - **C9:** Scriptorium's page shows no text that the cloud setup uses a value
   or will fetch skill sources:

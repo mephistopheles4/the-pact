@@ -5,7 +5,7 @@ PACT-191. Supersedes [ADR 0038](0038-the-cloud-copy-is-generated-through-the-ren
 ## Decision
 
 - **The pact no longer generates, tests or ships a copy for Claude Code cloud sessions.** `cloud-sessions/` is gone: the generator, `CLAUDE.cloud.md`, both setup scripts, the templates, the test drivers and the Node release keys. So is `gate/tests/cloud-sessions.test.mjs`. A change to the pact text no longer regenerates anything for the cloud, and the owner no longer re-pastes a setup script.
-- **Every rule about what a cloud session may do stays,** word for word: it never posts to Linear, the coverage hint and the decision model are never asked there, the agent app's and signet's setups refuse there, and the threat model's lines on cloud sandboxes and messages to cloud sessions. A cloud session that still runs is held by those rules and by this repo's own `CLAUDE.md`, `AGENTS.md` and `.claude/`, which Claude Code loads; only the pact is not installed there.
+- **Every rule about what a cloud session may do stays,** word for word: it never posts to Linear, the coverage hint and the decision model are never asked there, and the agent app's and signet's setups refuse there. The threat model's lines on cloud sandboxes and messages to cloud sessions stay too. A cloud session that still runs is held by those rules and by this repo's own `CLAUDE.md`, `AGENTS.md` and `.claude/`, which Claude Code loads; only the pact is not installed there.
 - **The `skills` configuration key stays,** with its checks. Nothing fetches the sources it names while the setup is retired.
 - **The threat model no longer lists the cloud setup's pins,** since nothing installs them.
 
@@ -20,7 +20,7 @@ The owner's call: "can we retire cloud setup for now? it's not working and we ke
 
 ## How it comes back
 
-"For now" means it can come back. The commit to restore is the squash commit on `main` whose title starts `PACT-191:`; find it with `git log --oneline --grep "^PACT-191:" origin/main`. Its parent is the last commit that held `cloud-sessions/`.
+"For now" means it can come back. The commit to restore is the squash commit on `main` whose title starts `PACT-191:`; find it with `git log --oneline --grep "^PACT-191:" origin/main`. Its parent is the last commit that held `cloud-sessions/`. This repo squash-merges, so the search finds one commit; if it finds more, revert each, newest first.
 
 1. Revert that commit on a branch.
 2. Run `env -u NODE_OPTIONS node cloud-sessions/gen.mjs` (in PowerShell, `$env:NODE_OPTIONS = $null; node cloud-sessions/gen.mjs`), so the copy matches the pact as it then stands, and run the full suite.

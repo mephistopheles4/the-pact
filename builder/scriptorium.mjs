@@ -4004,7 +4004,7 @@ function boot() {
             return row(`agent:${n}`, `Agent file: ${n}`, says.count, lines(says.lines), el('pre', { class: 'preset-file', text: chosen.agentFiles[n] }));
           }) : []),
           // #183 T4a: where each skill comes from, at which commit, named for the cloud setup to fetch and install as root.
-          ...(chosen.skills ? [row('skills', 'Skill sources', plural(chosen.skills.reduce((n, k) => n + k.paths.length, 0), 'skill'), lines(chosen.skills.map(k => `${k.repo} at ${k.commit.slice(0, 12)}: ${k.paths.join(', ')}`)), el('p', { class: 'vl-annot', text: 'Nothing fetches these while the cloud setup is retired (ADR 0191); a home install only lists them. Read a source before you take it.' }))] : [])),
+          ...(chosen.skills ? [row('skills', 'Skill sources', plural(chosen.skills.reduce((n, k) => n + k.paths.length, 0), 'skill'), lines(chosen.skills.map(k => `${k.repo} at ${k.commit.slice(0, 12)}: ${k.paths.join(', ')}`)), el('p', { class: 'vl-annot', text: 'Nothing fetches these; a home install only lists them. Read a source before you take it.' }))] : [])),
         ...(kept.length ? [el('p', { class: 'vl-annot', text: `Not in this preset, so yours stays: ${kept.join(', ')}.` })] : []),
         el('div', { class: 'chips' },
           chip('Take these', true, () => {
@@ -4463,7 +4463,7 @@ function boot() {
       ...found.map(f => el('li', { class: 'vl-callout vl-callout--caution', text: `${f.level === 'error' ? 'Fix' : 'Check'} · ${f.where} · ${f.text}` })),
     ];
     // A builder file's skill sources reach config.json with no view of their own, so Export names each before Save.
-    if (state.skills.length) notes.push(el('li', { class: 'vl-callout vl-callout--caution', text: `Check · skills · this configuration names skill sources, which nothing fetches while the cloud setup is retired: ${state.skills.map(s => `${s.repo} at ${String(s.commit).slice(0, 7)}, ${s.paths.length} path${s.paths.length === 1 ? '' : 's'}`).join('; ')}. Save them only if you chose them.` }));
+    if (state.skills.length) notes.push(el('li', { class: 'vl-callout vl-callout--caution', text: `Check · skills · this configuration names skill sources, which nothing fetches: ${state.skills.map(s => `${s.repo} at ${String(s.commit).slice(0, 7)}, ${s.paths.length} path${s.paths.length === 1 ? '' : 's'}`).join('; ')}. Save them only if you chose them.` }));
     // PACT-169: what a save would write, named against the default configuration it takes as its base.
     const differ = sectionNames(sectionsToSave(state));
     if (status.text) notes.push(el('li', { class: `vl-callout${status.level === 'error' ? ' vl-callout--caution' : status.level === 'ok' ? ' vl-callout--normal' : ''}`, text: status.text }));
