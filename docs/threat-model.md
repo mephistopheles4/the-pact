@@ -124,7 +124,6 @@ flowchart LR
 
 **Crosses:**
 - plugins and skills
-- the cloud setup's upstream pins
 - this repo's publisher
 - CI actions and dependencies, the type checker's npm packages and the Secret Service programs from Ubuntu's archive among them
 - `mise` configs
@@ -170,7 +169,7 @@ flowchart LR
 - **Also accepted under `What you install and CI run`:**
   - *`npx` and npm cache:* typing the `npx` command trusts GitHub and the tag rulesets, and npm may reuse a cached copy.
   - *Release job token and ruleset timing:* the release job's `contents: write` token while the job runs (and any change merged to `main` that uses it) can create a beta tag or push a branch no ruleset covers, and before the tag rulesets exist can also make a stable tag or move or delete a tag.
-  - *Upstream pins, plugins, and unscanned tests:* cloud setup's pins are git SHA-1 ids; pinned plugins send what they send by design; the gate's test files are not scanned; the code-scanning token can read and dismiss alerts on `main`.
+  - *Upstream pins, plugins, and unscanned tests:* pinned plugins send what they send by design; the gate's test files are not scanned; the code-scanning token can read and dismiss alerts on `main`.
   - *Type checker packages:* TypeScript is a prebuilt program no one here reads as source. A bad release that passes the age rule and review can fake the type check's own result in CI, and runs with the owner's rights where a session runs the check on the owner's machine.
   - *Secret Service packages:* the `gate` job takes `libsecret-tools`, `gnome-keyring` and `dbus` from Ubuntu's archive unpinned, after the dry run and the suite; a bad one runs as root on the runner and can fake the keyring test's and the type check's results (accepted by the owner, PACT-37).
   - *Local decision model binary and weights:* a bad build or model that passes the age rule and review runs with the owner's rights, and a crafted model could exploit a parser bug.
@@ -296,7 +295,7 @@ Each "Also accepted" item above details what the class it names covers; it is no
 
 - **Text steers a session.** Any text a session or lens reads can move it, in auto mode before the owner sees it, to take a step the rules keep for the owner, raw `gh` posts past the poster included, or steer its checkpoint picks (A session takes checkpoints alone).
 - **A session takes checkpoints alone.** A session takes each checkpoint, a call the rules keep for the owner, as its own logged pick, open security picks included, on words from any prompt or replies it can't tell from its starter's, and nothing waits except the cleaner's override rule, an install apply, and `mise trust`.
-- **What you install and CI run.** Plugins and skills, the cloud setup's pins, this repo's publisher, bootstrap and release job's token, a trusted mise config, a program a clone supplies by bare name, the pinned llama.cpp build, a decision model of one of two pinned variants, the type checker's pinned npm packages, the `gate` job's unpinned Secret Service packages, and the gate's unscanned test files run with the owner's rights or a write token.
+- **What you install and CI run.** Plugins and skills, this repo's publisher, bootstrap and release job's token, a trusted mise config, a program a clone supplies by bare name, the pinned llama.cpp build, a decision model of one of two pinned variants, the type checker's pinned npm packages, the `gate` job's unpinned Secret Service packages, and the gate's unscanned test files run with the owner's rights or a write token.
 - **Pinned design-system code.** The owner's design system is inlined into Scriptorium at a pinned commit and runs with the page's powers, a folder the owner grants included, and a re-pin is reviewed like any change, with no security pair of its own.
 - **The pact gets loosened.** A steered session can leave a foothold that later sessions or installs load, or install a commit unprompted, and a configuration, a project's lists or a builder file can rewrite the security defaults or add agents.
 - **Review rests on rules.** No test runs a lens, the gate's tests are ordinary code, and work that publishes or handles credentials can run below the thorough tier.
