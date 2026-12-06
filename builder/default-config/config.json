@@ -1,16 +1,5 @@
 {
   "schema": 1,
-  "sensitive": {
-    "items": [
-      "auth",
-      "crypto",
-      "data migrations"
-    ],
-    "tier": "Thorough",
-    "plan": "planning model, high",
-    "build": "executor model, medium",
-    "stage": "Test"
-  },
   "edits": [
     {
       "mark": "tiers",

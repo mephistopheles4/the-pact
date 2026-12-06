@@ -765,7 +765,7 @@ test('a builder file\'s parts load into its page; the page saves only the parts 
   const files = vm.runInContext(`${pageScript(page)}\n;JSON.stringify(buildFiles(initialState()))`, vm.createContext({}));
   const saved = JSON.parse(files);
   assert.deepEqual(saved.map(f => f.path), ['config.json'], 'no block file');
-  assert.deepEqual(JSON.parse(saved[0].text), { schema: 1, base: 'default', sensitive: { ...L.PACT.defaultConfig.sensitive, items: ['auth', 'payments'] } });
+  assert.deepEqual(JSON.parse(saved[0].text), { schema: 1, base: 'default', sensitive: { items: ['auth', 'payments'], tier: 'Thorough', plan: 'planning model, high', build: 'executor model, medium', stage: 'Test' } });
   // The plain pact text changes no part against itself.
   assert.deepEqual(L.partsChanged(L.initialState()), {});
   // PACT-169 S4: builder.json takes the default as its base and holds only the part that differs from it.

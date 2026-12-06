@@ -634,7 +634,7 @@ test('the sensitive key fills the list, the route and the stage into the pact\'s
   assert.match(prose(r.bytes), /offer the security pair once more at Build when/);
   assert.doesNotMatch(prose(r.bytes), /crypto/);
   assert.equal(applyDiff(withoutOpenMarks(read(SOURCE)), r.diff.toString('utf8')), r.bytes.toString('utf8'));
-  const reworded = read(SOURCE).replace('That is the sensitive route.', 'That is the route I call sensitive.');
+  const reworded = read(SOURCE).replace(/That is\s+the sensitive route\./, 'That is the route I call sensitive.');
   assert.match(prose(render(t, sensitiveHome(t), sourceFile(t, reworded)).bytes), /auth, payments and personal data: thorough,.* That is the route I call sensitive\./);
 });
 
