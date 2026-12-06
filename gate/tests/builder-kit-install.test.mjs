@@ -12,7 +12,7 @@ import { REPO } from './text.mjs';
 import { tempDir } from './tree.mjs';
 
 const SCRIPTORIUM = ['---', 'description: Build your pact configuration.', 'disable-model-invocation: true', '---', '', 'Build the page.', ''].join('\n');
-const KIT_FROM_REPO = ['builder/build.mjs', 'builder/parts.mjs', 'builder/scriptorium.html', 'builder/presets', 'examples/pact-config/builder.json', 'docs/brand/scriptorium/scriptorium-mark.svg'];
+const KIT_FROM_REPO = ['builder/build.mjs', 'builder/parts.mjs', 'builder/scriptorium.html', 'builder/scriptorium.mjs', 'builder/presets', 'examples/pact-config/builder.json', 'docs/brand/scriptorium/scriptorium-mark.svg'];
 
 /** A repo holding the builder and the scriptorium command, with `more` run after. */
 function repoWithKit(t, more) {

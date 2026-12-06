@@ -677,7 +677,7 @@ const AGENT_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const SKILL_RE = /^\/?[A-Za-z0-9][A-Za-z0-9:._-]{0,79}$/;
 // A skill's own command (PACT-96): lowercase letters, digits and '-', from a letter, 1 to 40 characters.
 export const COMMAND_RE = /^[a-z][a-z0-9-]{0,39}$/;
-const isObj = v => typeof v === 'object' && v !== null && !Array.isArray(v);
+export const isObj = v => typeof v === 'object' && v !== null && !Array.isArray(v);
 const keysIn = (o, ks) => Object.keys(o).every(k => ks.includes(k));
 // One line of text that keeps a table cell whole: no line break and no bar.
 const lineOk = (v, max) => typeof v === 'string' && v.length <= max && !/[\n\r|]/.test(v);

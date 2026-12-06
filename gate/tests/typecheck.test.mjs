@@ -1,5 +1,6 @@
 // PACT-153 C3 and C4: the type check passes only when tsc ran and its
-// complaints match the baseline exactly. The compiler is handed in as a result,
+// complaints match the baseline exactly. Step 3's claim 9: tsc runs twice, and
+// the page project counts only the page script's complaints. The compiler is handed in as a result,
 // since no job has it on disk while the suite runs; what the real one catches
 // is recorded on the issue. The lock file's test at the end backs the threat
 // model's line on the type checker's packages.
@@ -16,11 +17,16 @@ const A2 = "a.mjs(9,1): error TS2339: Property 'y' does not exist on type '{}'."
 const B = 'lib/b.mjs(1,2): error TS2554: Expected 0 arguments, but got 1.\n  A line that explains it.';
 const said = (...lines) => ({ status: lines.length ? 2 : 0, signal: null, stdout: lines.map(l => `${l}\n`).join(''), stderr: '' });
 const BASELINE = { 'a.mjs': { TS2339: 1 }, 'lib/b.mjs': { TS2554: 1 } };
+// What the page project says: the page script, and a shared file it imports, seen again with the browser's types.
+const P = "builder/scriptorium.mjs(5,3): error TS2339: Property 'gone' does not exist on type 'PactData'.";
+const PAGE_BASELINE = { ...BASELINE, 'builder/scriptorium.mjs': { TS2339: 1 } };
 
 /** One run over a compiler result and a baseline, with what it wrote. */
-function outcome({ result = said(A, B), baseline = JSON.stringify(BASELINE), args = [] } = {}) {
+function outcome({ result = said(A, B), page = said(), baseline = JSON.stringify(BASELINE), args = [] } = {}) {
   const wrote = [];
-  const r = check({ args, compile: () => result, baseline, write: text => wrote.push(JSON.parse(text)) });
+  const runs = [];
+  const r = check({ args, compile: project => (runs.push(project), project === 'tsconfig.json' ? result : page), baseline, write: text => wrote.push(JSON.parse(text)) });
+  if (r.ok) assert.deepEqual(runs, ['tsconfig.json', 'typecheck/tsconfig.page.json']);
   return { ...r, text: r.lines.join('\n'), wrote };
 }
 
@@ -56,6 +62,9 @@ for (const [label, over, says] of [
   ['a baseline that is not JSON', { baseline: '{' }, 'baseline.json'],
   ['a baseline that holds null', { baseline: 'null' }, 'baseline.json'],
   ['a baseline that holds null under --lower', { baseline: 'null', args: ['--lower'] }, 'baseline.json'],
+  ['a page script complaint the baseline does not name', { page: said(P) }, P],
+  ['a page project that never started', { page: { status: null, signal: null, error: new Error('spawn ENOENT'), stdout: '', stderr: '' } }, 'spawn ENOENT'],
+  ['a page project that crashed', { page: { ...said(P), status: 134, stderr: 'fatal' }, baseline: JSON.stringify(PAGE_BASELINE) }, 'exit 134'],
 ]) {
   test(`typecheck: fails on ${label}`, () => {
     const r = outcome(over);
@@ -64,6 +73,11 @@ for (const [label, over, says] of [
     assert.deepEqual(r.wrote, []);
   });
 }
+
+test('typecheck: the page project counts the page script once, and nothing in the files it imports', () => {
+  assert.equal(outcome({ page: said(P, A, B), baseline: JSON.stringify(PAGE_BASELINE) }).ok, true);
+  assert.equal(outcome({ page: said(A2) }).ok, true);
+});
 
 test('typecheck: --lower drops a fixed complaint, and writes nothing while another count is above', () => {
   const lower = outcome({ result: said(A), args: ['--lower'] });
@@ -105,7 +119,7 @@ test("typecheck: the lock file takes each package from npm's registry, by hash",
   assert.deepEqual(lockProblems(lock), []);
   // npm would take an npm-shrinkwrap.json over this lock file, and another registry from an .npmrc.
   const tracked = execFileSync('git', ['ls-files', '-z', 'typecheck'], { cwd: REPO, encoding: 'utf8' }).split('\0').filter(Boolean);
-  assert.deepEqual(tracked, ['baseline.json', 'check.mjs', 'package-lock.json', 'package.json'].map(f => `typecheck/${f}`));
+  assert.deepEqual(tracked, ['baseline.json', 'check.mjs', 'package-lock.json', 'package.json', 'tsconfig.page.json'].map(f => `typecheck/${f}`));
 });
 
 for (const [label, plant] of [

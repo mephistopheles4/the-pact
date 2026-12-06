@@ -7,6 +7,11 @@
 //   node typecheck/check.mjs            exits 0 on a match, 1 on anything else
 //   node typecheck/check.mjs --lower    writes lower counts, never higher ones;
 //                                       with no baseline.json, writes the first
+//
+// tsc runs twice: on the root tsconfig.json, with Node's types, and on
+// tsconfig.page.json, which adds the browser's types for Scriptorium's page
+// script alone. The page run counts only that script's complaints, so a file
+// both runs reach is counted once, from the root run.
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -20,6 +25,10 @@ const BASELINE = join(HERE, 'baseline.json');
 // JavaScript file, a removed one too; the scripts carry few types yet, so these are left out.
 const NO_TYPE_WRITTEN = new Set(['TS7005', 'TS7006', 'TS7008', 'TS7011', 'TS7018', 'TS7019', 'TS7023', 'TS7024', 'TS7031', 'TS7034', 'TS7053']);
 const COMPLAINT = /^(.+?)\(\d+,\d+\): error (TS\d+): /;
+// The two projects, from the repo root, and the files the page project counts.
+const ROOT_PROJECT = 'tsconfig.json';
+const PAGE_PROJECT = 'typecheck/tsconfig.page.json';
+const PAGE_FILES = new Set(['builder/scriptorium.mjs']);
 
 /** What tsc complained about, or why its output can't be trusted. */
 function readResult({ error, signal, status, stdout, stderr }) {
@@ -69,8 +78,11 @@ export function check({ args, compile, baseline, write }) {
     if (want === null || typeof want !== 'object' || Array.isArray(want)) return fail('typecheck/baseline.json does not hold an object.');
   } else if (!lower) return fail('typecheck/baseline.json is missing.');
 
-  const { found, broken } = readResult(compile());
-  if (broken) return fail(...broken);
+  const root = readResult(compile(ROOT_PROJECT));
+  if (root.broken) return fail(...root.broken);
+  const page = readResult(compile(PAGE_PROJECT));
+  if (page.broken) return fail(`${PAGE_PROJECT}:`, ...page.broken);
+  const found = [...root.found, ...page.found.filter(f => PAGE_FILES.has(f.file))];
   const got = countsOf(found);
 
   const above = [];
@@ -96,9 +108,10 @@ export function check({ args, compile, baseline, write }) {
   return { ok: true, lines: [`${found.length} known complaints, none new.`, 'typecheck: pass'] };
 }
 
-function compile() {
+/** One tsc run over `project`, a tsconfig file's path from the repo root. */
+function compile(project) {
   if (!existsSync(TSC)) return { status: null, error: new Error('it is not installed; run npm ci --prefix typecheck --ignore-scripts --no-audit --no-fund') };
-  return spawnSync(process.execPath, [TSC, '-p', '.', '--pretty', 'false'], { cwd: dirname(HERE), encoding: 'utf8', maxBuffer: 1 << 26, windowsHide: true });
+  return spawnSync(process.execPath, [TSC, '-p', project, '--pretty', 'false'], { cwd: dirname(HERE), encoding: 'utf8', maxBuffer: 1 << 26, windowsHide: true });
 }
 
 function main() {
