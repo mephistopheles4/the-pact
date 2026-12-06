@@ -234,6 +234,66 @@ in the platform's secret store. `status` names it on its `store:` line.
     `GIT_CONFIG_PARAMETERS` or `GIT_CONFIG_SYSTEM` is set, or when the
     pinned gitconfig is missing, a link or not a file. In a session opened
     before the install, even `git status` is refused until it restarts.
+  - **The rows answer alone.** With the gh environment installed, Claude
+    Code's hook answers from the rows and the hook's checks alone: the
+    identity parser doesn't run there. Outside Claude Code cloud, on
+    Windows, with `ghEnv` in `rules.json`, that holds; anywhere else the
+    parser runs as before. In its place, the rows gain these Claude Code
+    checks, each with a fixed reason that names a key or a rule, never a
+    value or the command:
+    - A PowerShell `GIT_CONFIG_GLOBAL` assignment must be quoted, and a
+      `$HOME`, `~` or `$env:USERPROFILE` spelling of it counts only in the
+      call's first statement.
+    - Beside a `git` or `gh` word, `[Environment]::`, `Environment::`,
+      `${env:` and an `Env:` drive pass only in their literal forms
+      (`SetEnvironmentVariable('NAME', 'value')`, `Env:NAME` and the like).
+    - A guarded key's name passes only as a read, an assignment the rows
+      judge, `env -u` or `unset`. So `$env:GIT_CONFIG_COUNT++` is refused,
+      and so is `grep GH_TOKEN docs`.
+    - With `GIT_DIR` or `GIT_COMMON_DIR` set, in the call or the hook's
+      environment, or an askpass in the hook's environment, the pinned
+      gitconfig or a file its `[include]` names, only listed `git` reads
+      run (`status`, `log`, `diff`, `show` and the like). In a partial or
+      blobless clone, some listed reads (`log -p`, `show`, `diff`, `blame`,
+      `grep`) can fetch missing objects from the remote.
+    - A `git -c` key and a `git config` key must be written out, with no
+      `$`, backtick or quote.
+    - With `posterOn`, a plain `gh` write is sent to the poster
+      (`poster.mjs`), or to `gh-app.mjs gh` for a write the poster doesn't
+      take. It is the guard's gh write reader: a write it misses goes out
+      as the app, without the poster's scans.
+
+    The `PATH` command-text check is retired there. Three of the pact's own
+    shapes pass: a whole-call `Get-ChildItem env:` listing in PowerShell,
+    `env -u NODE_OPTIONS node …/.pact/tools/gh-app.mjs` (or `poster.mjs`),
+    and the token diagnostics `echo "GH_TOKEN=${GH_TOKEN:+set}"` in Bash and
+    `"GH_TOKEN=$([bool]$env:GH_TOKEN)"` in PowerShell.
+  - **What the parser caught and the rows let through.** These are named
+    loosenings. Each example is made up:
+    - **gh write:** a plain `gh pr create` acts as the app through the shim;
+      a `gh.exe` write reaches only the placeholder login.
+    - **gh read:** `gh pr view 1` runs as the app or reaches the placeholder.
+    - **`git -c user.*`, `author.`, `committer.`:** `git -c user.name=x commit -m y`.
+    - **`git -c other`:** `git -c core.editor=vim commit -m x`. A whole
+      `-c` option held in a variable (`git $opt push`) isn't seen either.
+    - **git write:** a plain `git push` to any remote, in a pipe, a
+      subshell or a wrapper (`time git commit -m x`), or beside a guarded
+      word in an echo (`git push; echo 'core.askPass'`), acts as the app
+      through the environment's gitconfig.
+    - **git read:** `git log -1`.
+    - **Environment access built at run time:** `$d = 'En' + 'v:'`,
+      `[type]'Environment'`, `New-PSDrive` with positional arguments, or an
+      edited `ProcessStartInfo` environment.
+    - **`GIT_CONFIG_GLOBAL` spellings** the rows pass, as above.
+    - **GH token or config names** beside a `gh` write, which nothing assigns.
+    - **`git config` writes** on keys the rows don't guard (`git config core.editor vim`).
+    - **`GIT_CONFIG`, `GH_REPO`, `HOME`, `USERPROFILE`:** no row
+      (`$env:GH_REPO = "other/repo"; gh pr view 1`).
+    - **A nested shell:** `bash -c 'git push'`.
+    - **`gh auth -ht`:** `-h` takes `t` as the host.
+    - **An askpass in Git for Windows' system gitconfig,** or an
+      `[include]` inside an included file.
+    - **`--git-dir`, `--work-tree` and `-C` on a write:** `git -C ../other commit -m x`.
   - **`status`** adds `gh environment`, `gh token in environment` (key names
     only), `gh config folder`, `gh shim first` (naming each `PATH` folder
     ahead of the shim that holds a `gh`) and `PATH since install`.
@@ -291,9 +351,10 @@ in the platform's secret store. `status` names it on its `store:` line.
   pass through. `gh` writes are scoped to `pin.owner.login` repos: third-party
   and non-owner org repos pass through. Account-scoped `gh` writes and
   unreadable or unresolvable remotes fail closed (guarded). `gh run` and
-  `gh workflow` writes and `git pull` are exempt. The identity parser still
-  runs in Claude Code beside the identity rows and the hook's gh and git
-  checks, and alone in every other harness.
+  `gh workflow` writes and `git pull` are exempt. The identity parser runs
+  in Claude Code beside the identity rows and the hook's gh and git checks
+  everywhere but where the gh environment is installed (above), and alone
+  in every other harness.
 - **Session guidance.** Renders a one-line `Use your pinned GitHub App` rule
   into `AGENTS.md` for Codex and Antigravity naming each provider's gitconfig
   path and `gh-app.mjs` / `poster.mjs` routes.

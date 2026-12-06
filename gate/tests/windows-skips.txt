@@ -16,6 +16,7 @@ agent-settings.test.mjs bad case: an agent file that is a link is refused
 clef-run.test.mjs ensure: the orphan sweep runs only while it holds run.lock
 clef-run.test.mjs sweepOrphans: ends a process whose exe lies under runtime/ and whose parent is not the live supervisor, and nothing else
 config-install.test.mjs bad case: an unreadable configuration file refuses, and -Apply writes nothing
+guard.test.mjs PACT-187 T4b C3: H6 counts an include that is a FIFO as unreadable, and refuses git push without blocking
 install-node.test.mjs node: a configuration blocks folder that cannot be read refuses
 install-node.test.mjs node: a signal stops the runner and removes the work folder
 install-project.test.mjs bad case: a special-file configuration refuses

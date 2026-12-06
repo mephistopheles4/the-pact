@@ -567,6 +567,27 @@ function makeGitRepo(t, { remoteUrl = 'https://github.com/OwnerLogin/my-repo.git
   return { root, work };
 }
 
+/**
+ * PACT-187 T4b S5.3: every identity deny a case asserts with the parser on (an id starting identity-gh or
+ * identity-git, or an identity-env-* row's) goes through this helper, which asserts it and records the case for C5,
+ * the file's last test, to replay from the rows alone. `ask` runs the case on its own fixture; `opts` are the
+ * options C5 passes to rowsOnlyHome (the table's posterOn). The replay keeps only the command, the shell and posterOn,
+ * and drops the fixture's env, platform and cwd, so an entry's T4B_LOOSENED label can name a different cause than the
+ * one that made the parser refuse; the replay still fails closed, since a case the rows allow must be named.
+ * @param {string} command @param {string | undefined} shell @param {string | null} id null: any identity id
+ * @param {() => any} ask @param {{ posterOn?: boolean }} [opts]
+ */
+function parserDenies(command, shell, id, ask, opts = {}) {
+  const r = ask();
+  assert.equal(r?.decision, 'deny', `${shell ?? 'either shell'}: ${command}`);
+  if (id) assert.equal(r.id, id, command);
+  else assert.match(r.id, /^identity-/, command);
+  PARSER_DENIES.push({ command, shell, id: r.id, opts });
+  return r;
+}
+/** @type {{ command: string, shell: string | undefined, id: string, opts: { posterOn?: boolean } }[]} */
+const PARSER_DENIES = [];
+
 // #PACT-120 #PACT-119 C1
 test('C1: parseTableDoc validates optional identity block strictly while parseTable stays backwards-compatible', () => {
   const baseRules = JSON.parse(JSON.stringify(ALL));
@@ -659,8 +680,7 @@ test('C2: runtime pin gate reads lazily relative to tableFile and enforces readP
   const cfgPath = join(fx.pactDir, 'gh-app-codex.gitconfig');
   rmSync(cfgPath);
   const envWithCfg = { GIT_CONFIG_GLOBAL: cfgPath.replaceAll('\\', '/'), HOME: fx.home };
-  const missingRes = guard.answerCall({ command: 'git commit -m x', provider: 'codex', cwd: repo.work, canOverwrite: false, env: envWithCfg, tableFile: fx.tableFile });
-  assert.equal(missingRes?.id, 'identity-gitconfig');
+  const missingRes = parserDenies('git commit -m x', undefined, 'identity-gitconfig', () => guard.answerCall({ command: 'git commit -m x', provider: 'codex', cwd: repo.work, canOverwrite: false, env: envWithCfg, tableFile: fx.tableFile }));
   assert.match(missingRes.reason, /"\$HOME\/\.pact\/tools\/gh-app\.mjs" setup --provider codex/);
   const realCfg = join(fx.home, 'real.gitconfig');
   writeFileSync(realCfg, '[user]\n');
@@ -670,12 +690,10 @@ test('C2: runtime pin gate reads lazily relative to tableFile and enforces readP
     if (e.code !== 'EPERM') throw e;
     symlinkSync(join(fx.home, 'gone'), cfgPath, 'junction');
   }
-  const symRes = guard.answerCall({ command: 'git commit -m x', provider: 'codex', cwd: repo.work, canOverwrite: false, env: envWithCfg, tableFile: fx.tableFile });
-  assert.equal(symRes?.id, 'identity-gitconfig');
+  const symRes = parserDenies('git commit -m x', undefined, 'identity-gitconfig', () => guard.answerCall({ command: 'git commit -m x', provider: 'codex', cwd: repo.work, canOverwrite: false, env: envWithCfg, tableFile: fx.tableFile }));
   rmSync(cfgPath);
   mkdirSync(cfgPath);
-  const dirRes = guard.answerCall({ command: 'git commit -m x', provider: 'codex', cwd: repo.work, canOverwrite: false, env: envWithCfg, tableFile: fx.tableFile });
-  assert.equal(dirRes?.id, 'identity-gitconfig');
+  const dirRes = parserDenies('git commit -m x', undefined, 'identity-gitconfig', () => guard.answerCall({ command: 'git commit -m x', provider: 'codex', cwd: repo.work, canOverwrite: false, env: envWithCfg, tableFile: fx.tableFile }));
 });
 
 // #PACT-120 #PACT-119 C3
@@ -777,20 +795,20 @@ test('C3: Step 1 explicit repo-owner scoping handles gh, gh api, GH_REPO, git pu
     'git push git@git.example.com:Stranger/.. main',
     'git push git@github.com:OwnerLogin/repo/ main',
     'git push git@git.example.com:onlyone main',
-  ]) assert.equal(call(cmd)?.decision, 'deny', cmd);
+  ]) parserDenies(cmd, undefined, null, () => call(cmd));
 
   // Unknown shell rejects multi-line export and $env: GH_REPO while allowing inline/env.
-  assert.equal(guard.answerCall({ command: 'export GH_REPO=Stranger/repo; gh pr create -t x -b y', provider: 'codex', cwd: ownerRepo.work, canOverwrite: false, env: { HOME: fx.home }, tableFile: fx.tableFile, platform: process.platform, shell: 'unknown' })?.decision, 'deny');
-  assert.equal(guard.answerCall({ command: '$env:GH_REPO = "Stranger/repo"; gh pr create -t x -b y', provider: 'codex', cwd: ownerRepo.work, canOverwrite: false, env: { HOME: fx.home }, tableFile: fx.tableFile, platform: process.platform, shell: 'unknown' })?.decision, 'deny');
+  parserDenies('export GH_REPO=Stranger/repo; gh pr create -t x -b y', 'unknown', null, () => guard.answerCall({ command: 'export GH_REPO=Stranger/repo; gh pr create -t x -b y', provider: 'codex', cwd: ownerRepo.work, canOverwrite: false, env: { HOME: fx.home }, tableFile: fx.tableFile, platform: process.platform, shell: 'unknown' }));
+  parserDenies('$env:GH_REPO = "Stranger/repo"; gh pr create -t x -b y', 'unknown', null, () => guard.answerCall({ command: '$env:GH_REPO = "Stranger/repo"; gh pr create -t x -b y', provider: 'codex', cwd: ownerRepo.work, canOverwrite: false, env: { HOME: fx.home }, tableFile: fx.tableFile, platform: process.platform, shell: 'unknown' }));
   assert.equal(guard.answerCall({ command: 'GH_REPO=Stranger/repo gh pr create -t x -b y', provider: 'codex', cwd: ownerRepo.work, canOverwrite: false, env: { HOME: fx.home }, tableFile: fx.tableFile, platform: process.platform, shell: 'unknown' }), null);
 
   // Explicit shell rejects cross-shell GH_REPO forms.
-  assert.equal(call('$env:GH_REPO = "Stranger/repo"; gh pr create -t x -b y', { shell: 'bash' })?.decision, 'deny');
-  assert.equal(call('export GH_REPO=Stranger/repo; gh pr create -t x -b y', { shell: 'powershell' })?.decision, 'deny');
+  parserDenies('$env:GH_REPO = "Stranger/repo"; gh pr create -t x -b y', 'bash', null, () => call('$env:GH_REPO = "Stranger/repo"; gh pr create -t x -b y', { shell: 'bash' }));
+  parserDenies('export GH_REPO=Stranger/repo; gh pr create -t x -b y', 'powershell', null, () => call('export GH_REPO=Stranger/repo; gh pr create -t x -b y', { shell: 'powershell' }));
 
   // Explicit env.GH_REPO works and is overridden by -R.
   assert.equal(call('gh pr create -t x -b y', { env: { HOME: fx.home, GH_REPO: 'Stranger/repo' } }), null);
-  assert.equal(call('gh pr create -R OwnerLogin/repo -t x -b y', { env: { HOME: fx.home, GH_REPO: 'Stranger/repo' } })?.id, 'identity-gh');
+  parserDenies('gh pr create -R OwnerLogin/repo -t x -b y', undefined, 'identity-gh', () => call('gh pr create -R OwnerLogin/repo -t x -b y', { env: { HOME: fx.home, GH_REPO: 'Stranger/repo' } }));
 });
 
 // #PACT-120 #PACT-119 C3
@@ -830,15 +848,15 @@ test('C3: Step 2 plain-text git config scoping handles worktrees, -C chaining, a
     'Push-Location ..\\owner; gh pr merge 1',
     'Pop-Location; gh pr merge 1',
     'popd; gh pr merge 1',
-  ]) assert.equal(call(cmd)?.id, 'identity-gh', cmd);
-  assert.equal(call('Push-Location ..\\owner; git push')?.id, 'identity-git');
-  assert.equal(call('git --unknown-flag status')?.id, 'identity-git');
+  ]) parserDenies(cmd, undefined, 'identity-gh', () => call(cmd));
+  parserDenies('Push-Location ..\\owner; git push', undefined, 'identity-git', () => call('Push-Location ..\\owner; git push'));
+  parserDenies('git --unknown-flag status', undefined, 'identity-git', () => call('git --unknown-flag status'));
 
   // Comment line or inline comment ending with trailing backslash does not eat next config line.
   const commentSlash = makeGitRepo(t, { remoteUrl: 'https://git.example.com/Stranger/r.git', extraConfig: '; comment \\\n[remote "upstream"]\n\turl = https://git.example.com/Other/r2.git\n' });
-  assert.equal(call('git push', { cwd: commentSlash.work })?.id, 'identity-git');
+  parserDenies('git push', undefined, 'identity-git', () => call('git push', { cwd: commentSlash.work }));
   const inlineCommentSlash = makeGitRepo(t, { remoteUrl: 'https://git.example.com/Stranger/r.git ; trailing \\\n[remote "upstream"]\n\turl = https://github.com/OwnerLogin/r2.git\n' });
-  assert.equal(call('git push', { cwd: inlineCommentSlash.work })?.id, 'identity-git');
+  parserDenies('git push', undefined, 'identity-git', () => call('git push', { cwd: inlineCommentSlash.work }));
   const safeInline = makeGitRepo(t, { remoteUrl: 'https://git.example.com/Stranger/r.git ; ok \\\n' });
   assert.equal(call('git commit -m x', { cwd: safeInline.work }), null);
 
@@ -846,31 +864,31 @@ test('C3: Step 2 plain-text git config scoping handles worktrees, -C chaining, a
   const wtStranger = makeGitRepo(t, { remoteUrl: 'https://git.example.com/Stranger/r.git', linked: true, extraConfig: '[extensions]\n\tworktreeConfig\n', worktreeConfig: '' });
   assert.equal(call('git commit -m x', { cwd: wtStranger.work }), null);
   const wtInclude = makeGitRepo(t, { remoteUrl: 'https://git.example.com/Stranger/r.git', linked: true, extraConfig: '[extensions]\n\tworktreeConfig = yes\n', worktreeConfig: '[include]\n\tpath = /x\n' });
-  assert.equal(call('git commit -m x', { cwd: wtInclude.work })?.id, 'identity-git');
+  parserDenies('git commit -m x', undefined, 'identity-git', () => call('git commit -m x', { cwd: wtInclude.work }));
 
   // Multi-remote, pushDefault, branch.*.remote/pushRemote, & gh-resolved ambiguity.
   const multiSafe = makeGitRepo(t, { remoteUrl: 'https://git.example.com/Stranger/r1.git', extraConfig: '[remote "upstream"]\n\turl = https://git.example.com/Other/r2.git\n' });
   assert.equal(call('gh pr create -t x -b y', { cwd: multiSafe.work }), null);
-  assert.equal(call('git push', { cwd: multiSafe.work })?.id, 'identity-git');
+  parserDenies('git push', undefined, 'identity-git', () => call('git push', { cwd: multiSafe.work }));
   assert.equal(call('git push upstream main', { cwd: multiSafe.work }), null);
   const multiStranger = makeGitRepo(t, { remoteUrl: 'https://github.com/Stranger/r1.git', extraConfig: '[remote "upstream"]\n\turl = https://github.com/Other/r2.git\n' });
   assert.equal(call('gh pr create -t x -b y', { cwd: multiStranger.work }), null);
   const multiNoUrl = makeGitRepo(t, { remoteUrl: 'https://git.example.com/Stranger/r1.git', extraConfig: '[remote "upstream"]\n\tfetch = +refs/heads/*:refs/remotes/upstream/*\n' });
-  assert.equal(call('gh pr create -t x -b y', { cwd: multiNoUrl.work })?.id, 'identity-gh');
+  parserDenies('gh pr create -t x -b y', undefined, 'identity-gh', () => call('gh pr create -t x -b y', { cwd: multiNoUrl.work }));
   const pushDefaultRepo = makeGitRepo(t, { remoteUrl: 'https://git.example.com/Stranger/r.git', extraConfig: '[remote]\n\tpushDefault = origin\n' });
-  assert.equal(call('git push', { cwd: pushDefaultRepo.work })?.id, 'identity-git');
+  parserDenies('git push', undefined, 'identity-git', () => call('git push', { cwd: pushDefaultRepo.work }));
   const branchRemoteRepo = makeGitRepo(t, { remoteUrl: 'https://git.example.com/Stranger/r.git', extraConfig: '[branch "main"]\n\tremote = origin\n' });
-  assert.equal(call('git push', { cwd: branchRemoteRepo.work })?.id, 'identity-git');
+  parserDenies('git push', undefined, 'identity-git', () => call('git push', { cwd: branchRemoteRepo.work }));
   const branchPushRemoteRepo = makeGitRepo(t, { remoteUrl: 'https://git.example.com/Stranger/r.git', extraConfig: '[branch "main"]\n\tpushRemote = origin\n' });
-  assert.equal(call('git push', { cwd: branchPushRemoteRepo.work })?.id, 'identity-git');
+  parserDenies('git push', undefined, 'identity-git', () => call('git push', { cwd: branchPushRemoteRepo.work }));
   const ghResolvedRepo = makeGitRepo(t, { remoteUrl: 'https://git.example.com/Stranger/r.git', extraConfig: '\tgh-resolved = base\n[remote "upstream"]\n\tfetch = +refs/heads/*:refs/remotes/upstream/*\n' });
-  assert.equal(call('gh pr create -t x -b y', { cwd: ghResolvedRepo.work })?.id, 'identity-gh');
+  parserDenies('gh pr create -t x -b y', undefined, 'identity-gh', () => call('gh pr create -t x -b y', { cwd: ghResolvedRepo.work }));
 
   // gh uses url (not pushurl); git push uses pushurl if set; other git uses both.
   const splitUrls = makeGitRepo(t, { remoteUrl: 'https://git.example.com/Stranger/r.git', extraConfig: '\tpushurl = https://github.com/OwnerLogin/r.git\n' });
   assert.equal(call('gh pr create -t x -b y', { cwd: splitUrls.work }), null);
-  assert.equal(call('git push', { cwd: splitUrls.work })?.id, 'identity-git');
-  assert.equal(call('git commit -m x', { cwd: splitUrls.work })?.id, 'identity-git');
+  parserDenies('git push', undefined, 'identity-git', () => call('git push', { cwd: splitUrls.work }));
+  parserDenies('git commit -m x', undefined, 'identity-git', () => call('git commit -m x', { cwd: splitUrls.work }));
 
   // Fail closed on missing/bad cwd, UNC/drive-relative/drive-less on win32, --git-dir, GIT_DIR, GIT_CONFIG_SYSTEM, -c remote.*/alias.*, include, insteadOf, oversize.
   for (const opts of [
@@ -884,7 +902,7 @@ test('C3: Step 2 plain-text git config scoping handles worktrees, -C chaining, a
     { env: { HOME: fx.home, GIT_DIR: join(strangerRepo.work, '.git') } },
     { env: { HOME: fx.home, GIT_CONFIG_COUNT: '1' } },
     { env: { HOME: fx.home, GIT_CONFIG_SYSTEM: '/dev/null' } },
-  ]) assert.equal(call('git commit -m x', opts)?.id, 'identity-git', JSON.stringify(opts));
+  ]) parserDenies('git commit -m x', undefined, 'identity-git', () => call('git commit -m x', opts));
 
   for (const cmd of [
     `git --git-dir=${join(strangerRepo.work, '.git')} commit -m x`,
@@ -893,16 +911,16 @@ test('C3: Step 2 plain-text git config scoping handles worktrees, -C chaining, a
     'git -c alias.p=push p',
     'git -c remote.origin.url=https://github.com/OwnerLogin/r.git push',
     'git -c url.https://github.com/OwnerLogin/.insteadOf=https://git.example.com/Stranger/ commit -m x',
-  ]) assert.equal(call(cmd)?.id, 'identity-git', cmd);
+  ]) parserDenies(cmd, undefined, 'identity-git', () => call(cmd));
 
-  assert.equal(call('unset GIT_DIR; GIT_CONFIG=/x git commit -m x', { env: { HOME: fx.home, GIT_DIR: join(strangerRepo.work, '.git') } })?.id, 'identity-git');
-  assert.equal(call('unset GIT_DIR; git commit -m x', { env: { HOME: fx.home, GIT_DIR: join(strangerRepo.work, '.git'), GIT_CONFIG: '/x' } })?.id, 'identity-git');
-  assert.equal(call('unset GIT_DIR; git commit -m x', { env: { HOME: fx.home, GIT_DIR: join(strangerRepo.work, '.git'), GIT_COMMON_DIR: '/x' } })?.id, 'identity-git');
+  parserDenies('unset GIT_DIR; GIT_CONFIG=/x git commit -m x', undefined, 'identity-git', () => call('unset GIT_DIR; GIT_CONFIG=/x git commit -m x', { env: { HOME: fx.home, GIT_DIR: join(strangerRepo.work, '.git') } }));
+  parserDenies('unset GIT_DIR; git commit -m x', undefined, 'identity-git', () => call('unset GIT_DIR; git commit -m x', { env: { HOME: fx.home, GIT_DIR: join(strangerRepo.work, '.git'), GIT_CONFIG: '/x' } }));
+  parserDenies('unset GIT_DIR; git commit -m x', undefined, 'identity-git', () => call('unset GIT_DIR; git commit -m x', { env: { HOME: fx.home, GIT_DIR: join(strangerRepo.work, '.git'), GIT_COMMON_DIR: '/x' } }));
 
   const badInclude = makeGitRepo(t, { remoteUrl: 'https://git.example.com/Stranger/r.git', extraConfig: '[includeIf "gitdir:/x/"]\n\tpath = y\n' });
-  assert.equal(call('git commit -m x', { cwd: badInclude.work })?.id, 'identity-git');
+  parserDenies('git commit -m x', undefined, 'identity-git', () => call('git commit -m x', { cwd: badInclude.work }));
   const badUrlRew = makeGitRepo(t, { remoteUrl: 'https://git.example.com/Stranger/r.git', extraConfig: '[url "https://github.com/OwnerLogin/"]\n\tinsteadOf = https://git.example.com/Stranger/\n' });
-  assert.equal(call('git commit -m x', { cwd: badUrlRew.work })?.id, 'identity-git');
+  parserDenies('git commit -m x', undefined, 'identity-git', () => call('git commit -m x', { cwd: badUrlRew.work }));
 
   // Symlinked directory with .. collapse attempt (symlink/..) and trailing .. on file expectation MUST fail closed.
   const linkBase = tempDir(t, 'pact-sym-');
@@ -910,15 +928,15 @@ test('C3: Step 2 plain-text git config scoping handles worktrees, -C chaining, a
   writeFileSync(join(linkBase, '.git', 'config'), '[remote "origin"]\n\turl = https://git.example.com/Stranger/r.git\n');
   const symDir = join(linkBase, 'sym');
   symlinkSync(sub, symDir, WIN ? 'junction' : 'dir');
-  assert.equal(call('git commit -m x', { cwd: `${symDir}/..` })?.id, 'identity-git');
-  assert.equal(call(`git -C "${symDir}/.." commit -m x`, { cwd: linkBase })?.id, 'identity-git');
+  parserDenies('git commit -m x', undefined, 'identity-git', () => call('git commit -m x', { cwd: `${symDir}/..` }));
+  parserDenies(`git -C "${symDir}/.." commit -m x`, undefined, 'identity-git', () => call(`git -C "${symDir}/.." commit -m x`, { cwd: linkBase }));
   const dotdotRepo = makeGitRepo(t, { remoteUrl: 'https://git.example.com/Stranger/r.git', linked: true });
   writeFileSync(join(dotdotRepo.work, '.git'), `gitdir: ${dotdotRepo.root}/main-git/worktrees/wt1\n`);
   writeFileSync(join(dotdotRepo.root, 'main-git', 'worktrees', 'wt1', 'commondir'), '../..\n');
   assert.equal(call('git commit -m x', { cwd: dotdotRepo.work }), null);
   const badWtDir = makeGitRepo(t, { remoteUrl: 'https://git.example.com/Stranger/r.git', linked: true });
   writeFileSync(join(badWtDir.work, '.git'), 'gitdir: .\n');
-  assert.equal(call('git commit -m x', { cwd: badWtDir.work })?.id, 'identity-git');
+  parserDenies('git commit -m x', undefined, 'identity-git', () => call('git commit -m x', { cwd: badWtDir.work }));
 
   // Symlinked/junctioned .git entry fails closed.
   const symGitRepo = makeGitRepo(t, { remoteUrl: 'https://git.example.com/Stranger/r.git' });
@@ -927,11 +945,11 @@ test('C3: Step 2 plain-text git config scoping handles worktrees, -C chaining, a
   writeFileSync(join(symGitTarget, 'config'), '[remote "origin"]\n\turl = https://git.example.com/Stranger/r.git\n');
   rmSync(join(symGitRepo.work, '.git'), { recursive: true, force: true });
   symlinkSync(symGitTarget, join(symGitRepo.work, '.git'), WIN ? 'junction' : 'dir');
-  assert.equal(call('git commit -m x', { cwd: symGitRepo.work })?.id, 'identity-git');
+  parserDenies('git commit -m x', undefined, 'identity-git', () => call('git commit -m x', { cwd: symGitRepo.work }));
 
   // Oversize config (> 1 MiB) fails closed.
   const bigRepo = makeGitRepo(t, { remoteUrl: 'https://git.example.com/Stranger/r.git', extraConfig: `# ${'x'.repeat(1024 * 1024)}\n` });
-  assert.equal(call('git commit -m x', { cwd: bigRepo.work })?.id, 'identity-git');
+  parserDenies('git commit -m x', undefined, 'identity-git', () => call('git commit -m x', { cwd: bigRepo.work }));
 });
 
 // #PACT-125 spec 0012 C6
@@ -947,15 +965,15 @@ test('PACT-125 C6: a git write to a github.com repo of any owner is guarded; gh 
     'git push https://github.com/Stranger/repo.git main',
     'git push ssh://git@github.com:22/Stranger/repo.git main',
     'git push git@github.com:Stranger/repo.git main',
-  ]) assert.equal(call(cmd)?.id, 'identity-git', cmd);
+  ]) parserDenies(cmd, undefined, 'identity-git', () => call(cmd));
 
   // The folder's remote alone guards too, and the same calls pass off GitHub.
   for (const cmd of ['git commit -m x', 'git push', 'git push origin main']) {
-    assert.equal(call(cmd, strangerRepo.work)?.id, 'identity-git', cmd);
+    parserDenies(cmd, undefined, 'identity-git', () => call(cmd, strangerRepo.work));
     assert.equal(call(cmd), null, cmd);
   }
   assert.equal(call('gh pr create -t x -b y', strangerRepo.work), null);
-  assert.equal(guard.answerCall({ command: 'git -c credential.helper= push', provider: 'claude', cwd: strangerRepo.work, canOverwrite: false, env: { HOME: fx.home }, tableFile: fx.tableFile, platform: process.platform })?.id, 'identity-git');
+  parserDenies('git -c credential.helper= push', undefined, 'identity-git', () => guard.answerCall({ command: 'git -c credential.helper= push', provider: 'claude', cwd: strangerRepo.work, canOverwrite: false, env: { HOME: fx.home }, tableFile: fx.tableFile, platform: process.platform }));
 });
 
 // #PACT-120 #PACT-119 C4
@@ -1143,7 +1161,7 @@ test('C4: gh write classification, tokenizer hardening, --% stop-parsing, and po
     'cat <<"E"OF\ngh pr list\nEOF\ngh pr create -t x -b y',
     'echo --% <<EOF\ngit push\nEOF',
     'echo --% "\ngit push\n"',
-  ]) assert.equal(call(cmd)?.decision, 'deny', cmd);
+  ]) parserDenies(cmd, undefined, null, () => call(cmd));
 
   // Argument data starting with .'...' is not split into a dot-source wrapper.
   assert.deepEqual(guard.segmentsOf("echo .'gh'", false), [['echo', '.gh']]);
@@ -1154,11 +1172,11 @@ test('C4: gh write classification, tokenizer hardening, --% stop-parsing, and po
   assert.equal(guard.judge('${a,b}=git branch -D main', ALL)?.decision, 'deny');
 
   // --% after git fails closed as unknown leading flag.
-  assert.equal(call('git --% push')?.id, 'identity-git');
+  parserDenies('git --% push', undefined, 'identity-git', () => call('git --% push'));
 
   // Escaped semicolon or escaped keyword in bash does not trigger control/separator semantics; deep backticks inside double quotes fail closed.
   assert.deepEqual(guard.segmentsOf('echo \\; gh pr create -t x -b y', true), [['echo', ';', 'gh', 'pr', 'create', '-t', 'x', '-b', 'y']]);
-  assert.equal(guard.answerCall({ command: 'echo "$( \\case x in a) echo hi )"; gh pr create -t x -b y', provider: 'codex', cwd: ownerRepo.work, canOverwrite: false, env: { HOME: fx.home }, tableFile: fx.tableFile, platform: process.platform, shell: 'bash' })?.decision, 'deny');
+  parserDenies('echo "$( \\case x in a) echo hi )"; gh pr create -t x -b y', 'bash', null, () => guard.answerCall({ command: 'echo "$( \\case x in a) echo hi )"; gh pr create -t x -b y', provider: 'codex', cwd: ownerRepo.work, canOverwrite: false, env: { HOME: fx.home }, tableFile: fx.tableFile, platform: process.platform, shell: 'bash' }));
   assert.equal(guard.answerCall({ command: `export GIT_CONFIG_GLOBAL='${join(fx.pactDir, 'gh-app-codex.gitconfig').replaceAll('\\', '/')}'; \\else; git commit -m x`, provider: 'codex', cwd: ownerRepo.work, canOverwrite: false, env: { HOME: fx.home }, tableFile: fx.tableFile, platform: process.platform, shell: 'bash' }), null);
   assert.equal(guard.answerCall({ command: `GIT_CONFIG_GLOBAL='${join(fx.pactDir, 'gh-app-codex.gitconfig').replaceAll('\\', '/')}' git commit -m x`, provider: 'codex', cwd: ownerRepo.work, canOverwrite: false, env: { HOME: fx.home }, tableFile: fx.tableFile, platform: process.platform }), null);
   assert.equal(guard.answerCall({ command: `env GIT_CONFIG_GLOBAL='${join(fx.pactDir, 'gh-app-codex.gitconfig').replaceAll('\\', '/')}' git commit -m x`, provider: 'codex', cwd: ownerRepo.work, canOverwrite: false, env: { HOME: fx.home }, tableFile: fx.tableFile, platform: process.platform }), null);
@@ -1167,7 +1185,7 @@ test('C4: gh write classification, tokenizer hardening, --% stop-parsing, and po
     const q = '\\'.repeat((1 << k) - 1) + '`';
     deepCmd = k === 0 ? `"${q}${deepCmd}${q}"` : `echo ${q}${deepCmd}${q}`;
   }
-  assert.equal(call(`echo ${deepCmd}`)?.decision, 'deny');
+  parserDenies(`echo ${deepCmd}`, undefined, null, () => call(`echo ${deepCmd}`));
 
   // Direct tokenizer segmentation checks for arithmetic, comment backslash, and PowerShell stop-parsing.
   assert.deepEqual(guard.segmentsOf('echo $(( 1 << 2 ))\ngit push', true), [['echo', '$'], ['1', '<<', '2'], ['git', 'push']]);
@@ -1176,11 +1194,9 @@ test('C4: gh write classification, tokenizer hardening, --% stop-parsing, and po
   assert.deepEqual(guard.segmentsOf('gh api repos/{owner}/issues', false), [['gh', 'api', 'repos/{owner}/issues']]);
 
   // posterOn routing in reason templates.
-  const free = call('gh pr create -t x -b y');
-  assert.equal(free?.id, 'identity-gh');
+  const free = parserDenies('gh pr create -t x -b y', undefined, 'identity-gh', () => call('gh pr create -t x -b y'));
   assert.match(free.reason, /poster\.mjs.*gh-app\.mjs" gh --provider codex/);
-  const nonFree = call('gh release create v1');
-  assert.equal(nonFree?.id, 'identity-gh');
+  const nonFree = parserDenies('gh release create v1', undefined, 'identity-gh', () => call('gh release create v1'));
   assert.doesNotMatch(nonFree.reason, /poster\.mjs/);
   assert.match(nonFree.reason, /gh-app\.mjs" gh --provider codex/);
   assert.equal(call('gh stack merge 7')?.reason, 'Plain gh writes are blocked while agent-identity is on for codex. Link open pull requests by number, bottom first, with node "$HOME/.pact/tools/gh-app.mjs" gh --provider codex -R <owner>/<repo> -- stack link <bottom> <next>. Don\'t use gh stack merge: it can\'t pin a reviewed head. Merge as "Stacked pull requests" in ~/.pact/review.md says.');
@@ -1203,7 +1219,7 @@ test('C5: git write guard checks all subcommands, env/global opts, shell-mode is
 
   // All 8 write subcommands guarded when unconfigured.
   for (const sub of ['commit -m x', 'push', 'merge main', 'cherry-pick abc', 'revert abc', 'rebase main', 'tag v1', 'am p.patch']) {
-    assert.equal(call(`git ${sub}`)?.id, 'identity-git', sub);
+    parserDenies(`git ${sub}`, undefined, 'identity-git', () => call(`git ${sub}`));
   }
   // Reads and git pull pass.
   for (const cmd of ['git status', 'git pull', 'git log -n 5', 'git diff', 'git --version', 'git --help', 'GIT_CONFIG_COUNT=1 git status']) assert.equal(call(cmd), null, cmd);
@@ -1353,7 +1369,7 @@ test('C5: git write guard checks all subcommands, env/global opts, shell-mode is
     `export GIT_CONFIG_GLOBAL='${cfgPath}'; git commit -m x; echo @'\nx\n'@`,
     'git --unknown-flag status',
     'git --attr-source=HEAD commit -m x',
-  ]) assert.equal(call(cmd)?.id, 'identity-git', cmd);
+  ]) parserDenies(cmd, undefined, 'identity-git', () => call(cmd));
 
   // PowerShell config-injection / GIT_DIR overrides fail closed even inside a stranger repo.
   const strangerGitRepo = makeGitRepo(t, { remoteUrl: 'https://git.example.com/Stranger/r.git' });
@@ -1371,54 +1387,54 @@ test('C5: git write guard checks all subcommands, env/global opts, shell-mode is
     `[string] $env:GIT_CONFIG_GLOBAL = '/tmp/evil'; git commit -m x`,
     `[string[]]$env:GIT_CONFIG_GLOBAL = '/tmp/evil'; git commit -m x`,
   ]) {
-    assert.equal(guard.answerCall({ command: cmd, provider: 'codex', cwd: strangerGitRepo.work, canOverwrite: false, env: { HOME: fx.home, GIT_CONFIG_GLOBAL: cfgPath }, tableFile: fx.tableFile, platform: process.platform })?.id, 'identity-git', cmd);
+    parserDenies(cmd, undefined, 'identity-git', () => guard.answerCall({ command: cmd, provider: 'codex', cwd: strangerGitRepo.work, canOverwrite: false, env: { HOME: fx.home, GIT_CONFIG_GLOBAL: cfgPath }, tableFile: fx.tableFile, platform: process.platform }));
   }
-  assert.equal(guard.answerCall({ command: `$env:GIT_DIR='/tmp/x'; git commit -m x`, provider: 'codex', cwd: strangerGitRepo.work, canOverwrite: false, env: { HOME: fx.home }, tableFile: fx.tableFile, platform: process.platform })?.id, 'identity-git');
-  assert.equal(call(`$x=$env:GIT_CONFIG_GLOBAL = '/tmp/evil'; git commit -m x`, { env: { HOME: fx.home, GIT_CONFIG_GLOBAL: cfgPath } })?.id, 'identity-git');
-  assert.equal(call(`$x=$env:GIT_CONFIG_GLOBAL ='/tmp/evil'; git commit -m x`, { env: { HOME: fx.home, GIT_CONFIG_GLOBAL: cfgPath } })?.id, 'identity-git');
-  assert.equal(call(`$x = $env:GIT_CONFIG_GLOBAL = '/tmp/evil'; git commit -m x`, { env: { HOME: fx.home, GIT_CONFIG_GLOBAL: cfgPath } })?.id, 'identity-git');
-  assert.equal(call(`$x=$env:GIT_CONFIG_GLOBAL='/tmp/evil'; git commit -m x`, { env: { HOME: fx.home, GIT_CONFIG_GLOBAL: cfgPath } })?.id, 'identity-git');
-  assert.equal(call(`$x =$env:GIT_CONFIG_GLOBAL='/tmp/evil'; git commit -m x`, { env: { HOME: fx.home, GIT_CONFIG_GLOBAL: cfgPath } })?.id, 'identity-git');
-  assert.equal(call(`[string] $x=$env:GIT_CONFIG_GLOBAL='/tmp/evil'; git commit -m x`, { env: { HOME: fx.home, GIT_CONFIG_GLOBAL: cfgPath } })?.id, 'identity-git');
-  assert.equal(call(`$x = $y=[string] $env:GIT_CONFIG_GLOBAL = '/tmp/evil'; git commit -m x`, { env: { HOME: fx.home, GIT_CONFIG_GLOBAL: cfgPath } })?.id, 'identity-git');
-  assert.equal(call(`$a, $env:GIT_CONFIG_GLOBAL = '1', '/tmp/evil'; git commit -m x`, { env: { HOME: fx.home, GIT_CONFIG_GLOBAL: cfgPath } })?.id, 'identity-git');
-  assert.equal(call(`$env:GIT_CONFIG_GLOBAL, $b = '/tmp/evil', '1'; git commit -m x`, { env: { HOME: fx.home, GIT_CONFIG_GLOBAL: cfgPath } })?.id, 'identity-git');
-  assert.equal(call(`$env:GIT_CONFIG_GLOBAL,$b='/tmp/evil','1'; git commit -m x`, { env: { HOME: fx.home, GIT_CONFIG_GLOBAL: cfgPath } })?.id, 'identity-git');
-  assert.equal(call(`$a,$env:GIT_CONFIG_GLOBAL,$c='1','/tmp/evil','3'; git commit -m x`, { env: { HOME: fx.home, GIT_CONFIG_GLOBAL: cfgPath } })?.id, 'identity-git');
-  assert.equal(call(`$a,$b,$env:GIT_CONFIG_GLOBAL='1','2','/tmp/evil'; git commit -m x`, { env: { HOME: fx.home, GIT_CONFIG_GLOBAL: cfgPath } })?.id, 'identity-git');
-  assert.equal(call(`$env:GIT_CONFIG_GLOBAL ,$b = '/tmp/evil', '1'; git commit -m x`, { env: { HOME: fx.home, GIT_CONFIG_GLOBAL: cfgPath } })?.id, 'identity-git');
-  assert.equal(call(`$a ,$env:GIT_CONFIG_GLOBAL ,$b = '1', '/tmp/evil', '2'; git commit -m x`, { env: { HOME: fx.home, GIT_CONFIG_GLOBAL: cfgPath } })?.id, 'identity-git');
-  assert.equal(call(`$x = $env:GIT_CONFIG_GLOBAL, $b = '/tmp/evil', '1'; git commit -m x`, { env: { HOME: fx.home, GIT_CONFIG_GLOBAL: cfgPath } })?.id, 'identity-git');
-  assert.equal(call(`$x = $env:GIT_CONFIG_GLOBAL,$b='/tmp/evil','1'; git commit -m x`, { env: { HOME: fx.home, GIT_CONFIG_GLOBAL: cfgPath } })?.id, 'identity-git');
-  assert.equal(call(`$x = $env:GIT_CONFIG_GLOBAL ,$b = '/tmp/evil', '1'; git commit -m x`, { env: { HOME: fx.home, GIT_CONFIG_GLOBAL: cfgPath } })?.id, 'identity-git');
-  assert.equal(call(`$a['k'],$env:GIT_CONFIG_GLOBAL,$c=1,'/tmp/evil',3; git commit -m x`, { env: { HOME: fx.home, GIT_CONFIG_GLOBAL: cfgPath } })?.id, 'identity-git');
-  assert.equal(call(`\${a=b}, $env:GIT_CONFIG_GLOBAL, $c = 1, '/tmp/evil', 3; git commit -m x`, { env: { HOME: fx.home, GIT_CONFIG_GLOBAL: cfgPath } })?.id, 'identity-git');
-  assert.equal(call(`export GIT_CONFIG_GLOBAL='${cfgPath}'; $x = $env:GIT_CONFIG_GLOBAL = '/tmp/evil'; git commit -m x`)?.id, 'identity-git');
+  parserDenies(`$env:GIT_DIR='/tmp/x'; git commit -m x`, undefined, 'identity-git', () => guard.answerCall({ command: `$env:GIT_DIR='/tmp/x'; git commit -m x`, provider: 'codex', cwd: strangerGitRepo.work, canOverwrite: false, env: { HOME: fx.home }, tableFile: fx.tableFile, platform: process.platform }));
+  parserDenies(`$x=$env:GIT_CONFIG_GLOBAL = '/tmp/evil'; git commit -m x`, undefined, 'identity-git', () => call(`$x=$env:GIT_CONFIG_GLOBAL = '/tmp/evil'; git commit -m x`, { env: { HOME: fx.home, GIT_CONFIG_GLOBAL: cfgPath } }));
+  parserDenies(`$x=$env:GIT_CONFIG_GLOBAL ='/tmp/evil'; git commit -m x`, undefined, 'identity-git', () => call(`$x=$env:GIT_CONFIG_GLOBAL ='/tmp/evil'; git commit -m x`, { env: { HOME: fx.home, GIT_CONFIG_GLOBAL: cfgPath } }));
+  parserDenies(`$x = $env:GIT_CONFIG_GLOBAL = '/tmp/evil'; git commit -m x`, undefined, 'identity-git', () => call(`$x = $env:GIT_CONFIG_GLOBAL = '/tmp/evil'; git commit -m x`, { env: { HOME: fx.home, GIT_CONFIG_GLOBAL: cfgPath } }));
+  parserDenies(`$x=$env:GIT_CONFIG_GLOBAL='/tmp/evil'; git commit -m x`, undefined, 'identity-git', () => call(`$x=$env:GIT_CONFIG_GLOBAL='/tmp/evil'; git commit -m x`, { env: { HOME: fx.home, GIT_CONFIG_GLOBAL: cfgPath } }));
+  parserDenies(`$x =$env:GIT_CONFIG_GLOBAL='/tmp/evil'; git commit -m x`, undefined, 'identity-git', () => call(`$x =$env:GIT_CONFIG_GLOBAL='/tmp/evil'; git commit -m x`, { env: { HOME: fx.home, GIT_CONFIG_GLOBAL: cfgPath } }));
+  parserDenies(`[string] $x=$env:GIT_CONFIG_GLOBAL='/tmp/evil'; git commit -m x`, undefined, 'identity-git', () => call(`[string] $x=$env:GIT_CONFIG_GLOBAL='/tmp/evil'; git commit -m x`, { env: { HOME: fx.home, GIT_CONFIG_GLOBAL: cfgPath } }));
+  parserDenies(`$x = $y=[string] $env:GIT_CONFIG_GLOBAL = '/tmp/evil'; git commit -m x`, undefined, 'identity-git', () => call(`$x = $y=[string] $env:GIT_CONFIG_GLOBAL = '/tmp/evil'; git commit -m x`, { env: { HOME: fx.home, GIT_CONFIG_GLOBAL: cfgPath } }));
+  parserDenies(`$a, $env:GIT_CONFIG_GLOBAL = '1', '/tmp/evil'; git commit -m x`, undefined, 'identity-git', () => call(`$a, $env:GIT_CONFIG_GLOBAL = '1', '/tmp/evil'; git commit -m x`, { env: { HOME: fx.home, GIT_CONFIG_GLOBAL: cfgPath } }));
+  parserDenies(`$env:GIT_CONFIG_GLOBAL, $b = '/tmp/evil', '1'; git commit -m x`, undefined, 'identity-git', () => call(`$env:GIT_CONFIG_GLOBAL, $b = '/tmp/evil', '1'; git commit -m x`, { env: { HOME: fx.home, GIT_CONFIG_GLOBAL: cfgPath } }));
+  parserDenies(`$env:GIT_CONFIG_GLOBAL,$b='/tmp/evil','1'; git commit -m x`, undefined, 'identity-git', () => call(`$env:GIT_CONFIG_GLOBAL,$b='/tmp/evil','1'; git commit -m x`, { env: { HOME: fx.home, GIT_CONFIG_GLOBAL: cfgPath } }));
+  parserDenies(`$a,$env:GIT_CONFIG_GLOBAL,$c='1','/tmp/evil','3'; git commit -m x`, undefined, 'identity-git', () => call(`$a,$env:GIT_CONFIG_GLOBAL,$c='1','/tmp/evil','3'; git commit -m x`, { env: { HOME: fx.home, GIT_CONFIG_GLOBAL: cfgPath } }));
+  parserDenies(`$a,$b,$env:GIT_CONFIG_GLOBAL='1','2','/tmp/evil'; git commit -m x`, undefined, 'identity-git', () => call(`$a,$b,$env:GIT_CONFIG_GLOBAL='1','2','/tmp/evil'; git commit -m x`, { env: { HOME: fx.home, GIT_CONFIG_GLOBAL: cfgPath } }));
+  parserDenies(`$env:GIT_CONFIG_GLOBAL ,$b = '/tmp/evil', '1'; git commit -m x`, undefined, 'identity-git', () => call(`$env:GIT_CONFIG_GLOBAL ,$b = '/tmp/evil', '1'; git commit -m x`, { env: { HOME: fx.home, GIT_CONFIG_GLOBAL: cfgPath } }));
+  parserDenies(`$a ,$env:GIT_CONFIG_GLOBAL ,$b = '1', '/tmp/evil', '2'; git commit -m x`, undefined, 'identity-git', () => call(`$a ,$env:GIT_CONFIG_GLOBAL ,$b = '1', '/tmp/evil', '2'; git commit -m x`, { env: { HOME: fx.home, GIT_CONFIG_GLOBAL: cfgPath } }));
+  parserDenies(`$x = $env:GIT_CONFIG_GLOBAL, $b = '/tmp/evil', '1'; git commit -m x`, undefined, 'identity-git', () => call(`$x = $env:GIT_CONFIG_GLOBAL, $b = '/tmp/evil', '1'; git commit -m x`, { env: { HOME: fx.home, GIT_CONFIG_GLOBAL: cfgPath } }));
+  parserDenies(`$x = $env:GIT_CONFIG_GLOBAL,$b='/tmp/evil','1'; git commit -m x`, undefined, 'identity-git', () => call(`$x = $env:GIT_CONFIG_GLOBAL,$b='/tmp/evil','1'; git commit -m x`, { env: { HOME: fx.home, GIT_CONFIG_GLOBAL: cfgPath } }));
+  parserDenies(`$x = $env:GIT_CONFIG_GLOBAL ,$b = '/tmp/evil', '1'; git commit -m x`, undefined, 'identity-git', () => call(`$x = $env:GIT_CONFIG_GLOBAL ,$b = '/tmp/evil', '1'; git commit -m x`, { env: { HOME: fx.home, GIT_CONFIG_GLOBAL: cfgPath } }));
+  parserDenies(`$a['k'],$env:GIT_CONFIG_GLOBAL,$c=1,'/tmp/evil',3; git commit -m x`, undefined, 'identity-git', () => call(`$a['k'],$env:GIT_CONFIG_GLOBAL,$c=1,'/tmp/evil',3; git commit -m x`, { env: { HOME: fx.home, GIT_CONFIG_GLOBAL: cfgPath } }));
+  parserDenies(`\${a=b}, $env:GIT_CONFIG_GLOBAL, $c = 1, '/tmp/evil', 3; git commit -m x`, undefined, 'identity-git', () => call(`\${a=b}, $env:GIT_CONFIG_GLOBAL, $c = 1, '/tmp/evil', 3; git commit -m x`, { env: { HOME: fx.home, GIT_CONFIG_GLOBAL: cfgPath } }));
+  parserDenies(`export GIT_CONFIG_GLOBAL='${cfgPath}'; $x = $env:GIT_CONFIG_GLOBAL = '/tmp/evil'; git commit -m x`, undefined, 'identity-git', () => call(`export GIT_CONFIG_GLOBAL='${cfgPath}'; $x = $env:GIT_CONFIG_GLOBAL = '/tmp/evil'; git commit -m x`));
 
   // Explicit shell rejects cross-shell assignments; heredoc/here-string cannot cross-satisfy modes.
-  assert.equal(call(`$env:GIT_CONFIG_GLOBAL = '${cfgPath}'; git commit -m x`, { shell: 'bash' })?.id, 'identity-git');
-  assert.equal(call(`export GIT_CONFIG_GLOBAL='${cfgPath}'; git commit -m x`, { shell: 'powershell' })?.id, 'identity-git');
-  assert.equal(call(`cat <<EOF\n\nEOF\n$env:GIT_CONFIG_GLOBAL = '${cfgPath}'; git commit -m x`)?.id, 'identity-git');
+  parserDenies(`$env:GIT_CONFIG_GLOBAL = '${cfgPath}'; git commit -m x`, 'bash', 'identity-git', () => call(`$env:GIT_CONFIG_GLOBAL = '${cfgPath}'; git commit -m x`, { shell: 'bash' }));
+  parserDenies(`export GIT_CONFIG_GLOBAL='${cfgPath}'; git commit -m x`, 'powershell', 'identity-git', () => call(`export GIT_CONFIG_GLOBAL='${cfgPath}'; git commit -m x`, { shell: 'powershell' }));
+  parserDenies(`cat <<EOF\n\nEOF\n$env:GIT_CONFIG_GLOBAL = '${cfgPath}'; git commit -m x`, undefined, 'identity-git', () => call(`cat <<EOF\n\nEOF\n$env:GIT_CONFIG_GLOBAL = '${cfgPath}'; git commit -m x`));
   assert.match(call(`$env:GIT_CONFIG_GLOBAL = '${cfgPath}'; git commit -m x`, { platform: 'win32', shell: 'bash' })?.reason ?? '', /Put GIT_CONFIG_GLOBAL='/);
   assert.match(call('ls && git commit -m x', { platform: 'win32', shell: 'bash' })?.reason ?? '', /Put GIT_CONFIG_GLOBAL='/);
   assert.match(call('git commit -m x', { platform: 'win32', shell: 'powershell' })?.reason ?? '', /Start the call with \$env:GIT_CONFIG_GLOBAL = '/);
 
   // Unknown shell denies export and $env: GIT_CONFIG_GLOBAL while allowing inline and direct env.
-  assert.equal(call(`export GIT_CONFIG_GLOBAL='${cfgPath}'; git push`, { shell: 'unknown' })?.id, 'identity-git');
-  assert.equal(call(`$env:GIT_CONFIG_GLOBAL = '${cfgPath}'; git push`, { shell: 'unknown' })?.id, 'identity-git');
+  parserDenies(`export GIT_CONFIG_GLOBAL='${cfgPath}'; git push`, 'unknown', 'identity-git', () => call(`export GIT_CONFIG_GLOBAL='${cfgPath}'; git push`, { shell: 'unknown' }));
+  parserDenies(`$env:GIT_CONFIG_GLOBAL = '${cfgPath}'; git push`, 'unknown', 'identity-git', () => call(`$env:GIT_CONFIG_GLOBAL = '${cfgPath}'; git push`, { shell: 'unknown' }));
   assert.equal(call(`GIT_CONFIG_GLOBAL='${cfgPath}' git commit -m x`, { shell: 'unknown' }), null);
   assert.equal(call('git commit -m x', { env: { HOME: fx.home, GIT_CONFIG_GLOBAL: cfgPath }, shell: 'unknown' }), null);
 
   // Case-folded win32 env variable matching catches unset git_config_global.
-  assert.equal(call('unset git_config_global; git commit -m x', { env: { HOME: fx.home, GIT_CONFIG_GLOBAL: cfgPath }, platform: 'win32' })?.id, 'identity-git');
+  parserDenies('unset git_config_global; git commit -m x', undefined, 'identity-git', () => call('unset git_config_global; git commit -m x', { env: { HOME: fx.home, GIT_CONFIG_GLOBAL: cfgPath }, platform: 'win32' }));
 
   // Missing or mismatched HOME/USERPROFILE rejects $HOME/~/$env:USERPROFILE.
-  assert.equal(call('GIT_CONFIG_GLOBAL="$HOME/.pact/gh-app-codex.gitconfig" git commit -m x', { env: {} })?.id, 'identity-git');
-  assert.equal(call('GIT_CONFIG_GLOBAL=~/.pact/gh-app-codex.gitconfig git commit -m x', { env: { HOME: '/other' } })?.id, 'identity-git');
+  parserDenies('GIT_CONFIG_GLOBAL="$HOME/.pact/gh-app-codex.gitconfig" git commit -m x', undefined, 'identity-git', () => call('GIT_CONFIG_GLOBAL="$HOME/.pact/gh-app-codex.gitconfig" git commit -m x', { env: {} }));
+  parserDenies('GIT_CONFIG_GLOBAL=~/.pact/gh-app-codex.gitconfig git commit -m x', undefined, 'identity-git', () => call('GIT_CONFIG_GLOBAL=~/.pact/gh-app-codex.gitconfig git commit -m x', { env: { HOME: '/other' } }));
 
   // Enclosing / | / & / subshell boundaries disqualify env.GIT_CONFIG_GLOBAL when the text has an override word (PACT-138).
-  assert.equal(call('(git commit -m credential)', { env: { HOME: fx.home, GIT_CONFIG_GLOBAL: cfgPath } })?.id, 'identity-git');
-  assert.equal(call('echo credential | git commit -m x', { env: { HOME: fx.home, GIT_CONFIG_GLOBAL: cfgPath } })?.id, 'identity-git');
+  parserDenies('(git commit -m credential)', undefined, 'identity-git', () => call('(git commit -m credential)', { env: { HOME: fx.home, GIT_CONFIG_GLOBAL: cfgPath } }));
+  parserDenies('echo credential | git commit -m x', undefined, 'identity-git', () => call('echo credential | git commit -m x', { env: { HOME: fx.home, GIT_CONFIG_GLOBAL: cfgPath } }));
   assert.equal(call('git status && git commit -m x', { env: { HOME: fx.home, GIT_CONFIG_GLOBAL: cfgPath } }), null);
 
   // Claude provider runs git override/unset guard while passing normal settings-env writes and judging the cleaner's rows (PACT-179).
@@ -1436,7 +1452,7 @@ test('C5: git write guard checks all subcommands, env/global opts, shell-mode is
     'GIT_CONFIG_SYSTEM=/dev/null git push',
     'GIT_ASKPASS=/bin/false git push',
     'env -S "git push"',
-  ]) assert.equal(call(cmd, { provider: 'claude', env: claudeEnv })?.id, 'identity-git', `claude:${cmd}`);
+  ]) parserDenies(cmd, undefined, 'identity-git', () => call(cmd, { provider: 'claude', env: claudeEnv }));
 });
 
 // #PACT-120 #PACT-119 C6
@@ -1449,7 +1465,7 @@ test('C6: precedence (cleaner > gh > git) and Antigravity overwrite_ask vs deny 
 
   // Cleaner beats gh and git; gh beats git.
   assert.equal(call('gh pr create -t x -b y && git worktree remove w')?.id, 'worktree-remove');
-  assert.equal(call('git commit -m x && gh pr create -t x -b y')?.id, 'identity-gh');
+  parserDenies('git commit -m x && gh pr create -t x -b y', undefined, 'identity-gh', () => call('git commit -m x && gh pr create -t x -b y'));
 
   // Simple git write with canOverwrite=true yields overwrite_ask with shell-appropriate escaping.
   const winOw = call('git commit -m "fix: msg"');
@@ -1508,9 +1524,7 @@ test('C6: precedence (cleaner > gh > git) and Antigravity overwrite_ask vs deny 
     ['git --config-env=a=B commit -m x', {}],
     ['GIT_CONFIG_COUNT=1 git p', {}],
   ]) {
-    const res = call(cmd, opts);
-    assert.equal(res?.decision, 'deny', cmd);
-    assert.equal(res?.id, 'identity-git', cmd);
+    const res = parserDenies(cmd, undefined, 'identity-git', () => call(cmd, opts));
     assert.equal(res?.overwriteCommand, undefined, cmd);
   }
 
@@ -1521,8 +1535,7 @@ test('C6: precedence (cleaner > gh > git) and Antigravity overwrite_ask vs deny 
   const curlyPin = join(curlyPact, 'github.json');
   writeFileSync(curlyPin, JSON.stringify({ owner: { login: 'OwnerLogin', id: 99 }, apps: { antigravity: { app_id: 12, slug: 'my-ag-app', bot_login: 'my-ag-app[bot]', bot_id: 23 } } }));
   writeFileSync(join(curlyPact, 'gh-app-antigravity.gitconfig'), '[credential]\n\thelper = ""\n');
-  const curlyRes = guard.answerCall({ command: 'git commit -m x', provider: 'antigravity', cwd: ownerRepo.work, canOverwrite: true, env: { USERPROFILE: curlyHome }, tableFile: fx.tableFile, pinFile: curlyPin, platform: 'win32' });
-  assert.equal(curlyRes?.decision, 'deny');
+  const curlyRes = parserDenies('git commit -m x', undefined, null, () => guard.answerCall({ command: 'git commit -m x', provider: 'antigravity', cwd: ownerRepo.work, canOverwrite: true, env: { USERPROFILE: curlyHome }, tableFile: fx.tableFile, pinFile: curlyPin, platform: 'win32' }));
   assert.equal(curlyRes?.overwriteCommand, undefined);
 });
 
@@ -1539,8 +1552,7 @@ test('C11: zero secret/URL/command leakage in reasons and 1 MiB adversarial inpu
     [`ls && git commit -m ${SECRET_CMD}`, 'antigravity'],
     [`git -c user.email=${SECRET_CMD} commit -m x`, 'antigravity'],
   ]) {
-    const res = guard.answerCall({ command: cmd, provider, cwd: ownerRepo.work, canOverwrite: true, env: { HOME: fx.home }, tableFile: fx.tableFile, platform: process.platform });
-    assert.equal(res?.decision, 'deny');
+    const res = parserDenies(cmd, undefined, null, () => guard.answerCall({ command: cmd, provider, cwd: ownerRepo.work, canOverwrite: true, env: { HOME: fx.home }, tableFile: fx.tableFile, platform: process.platform }));
     for (const leak of [SECRET_CMD, SECRET_URL, 'SECRET_REPO_XYZ', 'OwnerLogin', '998877', 'my-codex-app']) {
       assert.ok(!res.reason.includes(leak), `${leak} leaked into ${res.reason}`);
     }
@@ -1555,16 +1567,16 @@ test('C11: zero secret/URL/command leakage in reasons and 1 MiB adversarial inpu
   }
   {
     const started = Date.now();
-    const res = guard.answerCall({ command: `gh pr merge 1\n${'${'.repeat(450000)}`, provider: 'codex', cwd: ownerRepo.work, canOverwrite: false, env: { HOME: fx.home }, tableFile: fx.tableFile, platform: process.platform });
+    const command = `gh pr merge 1\n${'${'.repeat(450000)}`;
+    parserDenies(command, undefined, 'identity-gh', () => guard.answerCall({ command, provider: 'codex', cwd: ownerRepo.work, canOverwrite: false, env: { HOME: fx.home }, tableFile: fx.tableFile, platform: process.platform }));
     const elapsed = Date.now() - started;
-    assert.equal(res?.id, 'identity-gh');
     assert.ok(elapsed < 3000, `brace pad took ${elapsed} ms (>= 3000 ms)`);
   }
   {
     const started = Date.now();
-    const res = guard.answerCall({ command: `${'A'.repeat(400000)} ${'x{'.repeat(100000)}; git push`, provider: 'codex', cwd: ownerRepo.work, canOverwrite: false, env: { HOME: fx.home }, tableFile: fx.tableFile, platform: process.platform });
+    const command = `${'A'.repeat(400000)} ${'x{'.repeat(100000)}; git push`;
+    parserDenies(command, undefined, 'identity-git', () => guard.answerCall({ command, provider: 'codex', cwd: ownerRepo.work, canOverwrite: false, env: { HOME: fx.home }, tableFile: fx.tableFile, platform: process.platform }));
     const elapsed = Date.now() - started;
-    assert.equal(res?.id, 'identity-git');
     assert.ok(elapsed < 3000, `upper token0 brace pad took ${elapsed} ms (>= 3000 ms)`);
   }
   for (const [label, command, expectedId] of [
@@ -1576,9 +1588,12 @@ test('C11: zero secret/URL/command leakage in reasons and 1 MiB adversarial inpu
     ['chained ps unclosed env brace DoS', '$x = ' + '${env:'.repeat(150000) + '=1; git push', 'identity-git'],
   ]) {
     const started = Date.now();
-    const res = guard.answerCall({ command, provider: 'codex', cwd: ownerRepo.work, canOverwrite: false, env: { HOME: fx.home }, tableFile: fx.tableFile, platform: process.platform });
+    const ask = () => guard.answerCall({ command, provider: 'codex', cwd: ownerRepo.work, canOverwrite: false, env: { HOME: fx.home }, tableFile: fx.tableFile, platform: process.platform });
+    // PACT-187 T4b: the two `a=` runs are kept off C5's replay. The rows' environment reading runs out of memory on
+    // them (each `a=` reads its value to the end of the text), which T4b doesn't change; the PACT-187 record names it.
+    if (/^ps (?:var|cast) eq/.test(label)) assert.equal(ask()?.id, expectedId, label);
+    else parserDenies(command, undefined, expectedId, ask);
     const elapsed = Date.now() - started;
-    assert.equal(res?.id, expectedId, label);
     assert.ok(elapsed < 3000, `${label} took ${elapsed} ms (>= 3000 ms)`);
   }
 });
@@ -1987,8 +2002,7 @@ test('C2, C3: an identity-git refusal\'s advice, followed as its text says, pass
         const ask = command => guard.answerCall({ command, provider: row.provider, cwd: repo.work, env, tableFile: fx.tableFile, shell: row.shell });
         for (const command of row.commands) {
           const at = JSON.stringify({ name, ...row, withHome, withProfile, command });
-          const refused = ask(command);
-          assert.equal(refused?.id, 'identity-git', at);
+          const refused = parserDenies(command, row.shell, 'identity-git', () => ask(command));
           const ps = PS_PREFIX.exec(refused.reason)?.[1];
           const bash = BASH_PREFIX.exec(refused.reason)?.[1];
           const alone = Object.hasOwn(env, 'GIT_CONFIG_GLOBAL');
@@ -2025,8 +2039,7 @@ test('PACT-137: a refused chained write says to run it on its own when the envir
     // `&&` alone passes; the pipe with an override word gets this chain refused.
     assert.equal(ask('git add -A && git commit -m x', held), null, shell);
     const chained = 'git add -A && git commit -m credential | cat';
-    const refused = ask(chained, held);
-    assert.equal(refused?.id, 'identity-git', shell);
+    const refused = parserDenies(chained, shell, 'identity-git', () => ask(chained, held));
     assert.match(refused.reason, ON_ITS_OWN, shell);
     assert.doesNotMatch(refused.reason, /GIT_CONFIG_GLOBAL[ =]*['"=]/, shell);
     assert.equal(ask('git commit -m x', held), null, shell);
@@ -2034,13 +2047,12 @@ test('PACT-137: a refused chained write says to run it on its own when the envir
     // keeps its own prefix form.
     const other = { GIT_CONFIG_GLOBAL: fx.gitconfig('codex') };
     for (const env of [{}, other]) {
-      const bare = ask(chained, env);
-      assert.equal(bare?.id, 'identity-git', shell);
+      const bare = parserDenies(chained, shell, 'identity-git', () => ask(chained, env));
       assert.match(bare.reason, shell === 'powershell' ? PS_PREFIX : BASH_PREFIX, shell);
       assert.doesNotMatch(bare.reason, ON_ITS_OWN, shell);
     }
     // A mismatched value still makes an alias a candidate.
-    assert.equal(ask('git p', other)?.id, 'identity-git', shell);
+    parserDenies('git p', shell, 'identity-git', () => ask('git p', other));
   }
   // The other refusal exit: a harness that could rewrite a simple write.
   const env = { HOME: fx.home, GIT_CONFIG_GLOBAL: fx.gitconfig('antigravity') };
@@ -2069,16 +2081,16 @@ test('PACT-138: with the app\'s gitconfig in the environment, a git write in a p
     // Each word sits in an echo, where only the text check sees it.
     for (const word of ['GIT_CONFIG', 'git_dir', 'HOME=/x', '$env:HOME = 1', 'USERPROFILE=/x', 'git -c user.name=x', 'git -c "$KV"', '--config-env', 'git config', 'core.askPass', 'credential']) {
       const command = `${piped}; echo '${word}'`;
-      assert.equal(ask(command)?.id, 'identity-git', `${shell}: ${command}`);
+      parserDenies(command, shell, 'identity-git', () => ask(command));
     }
     // What the words don't name is still refused by the guard's other checks.
-    assert.equal(ask(`env -i ${piped}`)?.id, 'identity-git', shell);
-    assert.equal(ask('git commit -m @"\n$x\n"@')?.id, 'identity-git', shell);
+    parserDenies(`env -i ${piped}`, shell, 'identity-git', () => ask(`env -i ${piped}`));
+    parserDenies('git commit -m @"\n$x\n"@', shell, 'identity-git', () => ask('git commit -m @"\n$x\n"@'));
     // The environment's GH_REPO gains no trust in a pipe.
-    assert.equal(ask('gh pr create -t x -b y | cat', { ...held, GH_REPO: 'Stranger/repo' })?.id, 'identity-gh', shell);
+    parserDenies('gh pr create -t x -b y | cat', shell, 'identity-gh', () => ask('gh pr create -t x -b y | cat', { ...held, GH_REPO: 'Stranger/repo' }));
     // Without the expected value, the text earns no trust.
-    assert.equal(ask(piped, {})?.id, 'identity-git', shell);
-    assert.equal(ask(piped, { GIT_CONFIG_GLOBAL: fx.gitconfig('codex') })?.id, 'identity-git', shell);
+    parserDenies(piped, shell, 'identity-git', () => ask(piped, {}));
+    parserDenies(piped, shell, 'identity-git', () => ask(piped, { GIT_CONFIG_GLOBAL: fx.gitconfig('codex') }));
   }
 });
 
@@ -2123,10 +2135,11 @@ const rowAnswer = (at, command, { provider = 'claude', env = {} } = {}) => guard
 
 /**
  * PACT-187: a rows home with ghEnv, and a stand-in environment that passes the hook's gh and git checks, with HOME and
- * USERPROFILE at the pin's home.
+ * USERPROFILE at the pin's home. With posterOn false, the table says the poster is off.
  */
-function rowsOnlyHome(t) {
+function rowsOnlyHome(t, { posterOn = true } = {}) {
   const at = rowsHome(t, { ghEnv: true });
+  if (!posterOn) writeFileSync(at.tableFile, core.guardTableText(ROWS, { enabled: true, posterOn, ghEnv: true }));
   const gitconfig = join(at.home, '.pact', 'gh-app-claude.gitconfig').replaceAll('\\', '/');
   const env = {
     HOME: at.home, USERPROFILE: at.home, GH_CONFIG_DIR: join(at.home, '.pact', 'gh-config'), GH_TOKEN: '', GITHUB_TOKEN: '',
@@ -2172,7 +2185,12 @@ const DONE = [
   'type gh',
   'Get-Command gh',
   'node "$HOME/.pact/tools/gh-app.mjs" status --provider claude',
-  'node -e "const h=require(\'os\').homedir();const r=require(\'child_process\').spawnSync(\'gh\',[\'auth\',\'token\'],{env:{...process.env,GH_CONFIG_DIR:h+\'/.pact/gh-config\',GH_TOKEN:\'\',GITHUB_TOKEN:\'\',GH_ENTERPRISE_TOKEN:\'\',GITHUB_ENTERPRISE_TOKEN:\'\'},encoding:\'utf8\'});console.log(String(r.stdout).trim()===\'pact-no-login\'?\'match\':\'mismatch\')"',
+];
+// PACT-187 T4b S4.8: S3.3 and S3.4 refuse a guarded key, or an env: beside gh, in a form they don't read, so these
+// misfires are accepted: S4 Done's placeholder check, which names the keys as object keys, and a key in a search.
+const KEY_FORM_REFUSED = [
+  ['grep GH_TOKEN docs', 'identity-env-key-form'],
+  ['node -e "const h=require(\'os\').homedir();const r=require(\'child_process\').spawnSync(\'gh\',[\'auth\',\'token\'],{env:{...process.env,GH_CONFIG_DIR:h+\'/.pact/gh-config\',GH_TOKEN:\'\',GITHUB_TOKEN:\'\',GH_ENTERPRISE_TOKEN:\'\',GITHUB_ENTERPRISE_TOKEN:\'\'},encoding:\'utf8\'});console.log(String(r.stdout).trim()===\'pact-no-login\'?\'match\':\'mismatch\')"', 'identity-env-literal'],
 ];
 // PACT-187 C8: N4 local, N5 an item command that isn't the program, N6 Environment::, N7 $env:NAME in a list.
 const N_REFUSED = [
@@ -2236,7 +2254,6 @@ const ENV_OPTION_REFUSED = [
 // PACT-187 C5: env's options the new reading still lets through.
 const ENV_OPTION_ALLOWED = ['env -u NODE_OPTIONS node x.mjs', 'env -C sub git status', 'env FOO=1 git log', 'env --chdir=sub git status', 'env -uaGIT_CONFIG_GLOBAL git push'];
 const ENV_ALLOWED = [
-  'grep GH_TOKEN docs',
   'echo $GH_TOKEN',
   'GH_TOKEN= gh pr view 1',
   'unset GH_TOKEN',
@@ -2283,14 +2300,15 @@ const GIT_CONFIG_ALLOWED = ['git config --get credential.helper', 'git config --
 // PACT-186 C11: the gh auth rows read the segment's text lower-cased, gh.exe as gh, with the subcommand bounded as a word.
 test('PACT-186 C11: the gh auth rows refuse each spelling of gh auth <sub> and gh auth status -t, and allow gh auth status, a title naming auth login, and each S4 Done command', t => {
   const at = rowsHome(t);
-  for (const [command, id] of GH_AUTH_REFUSED) assert.deepEqual(rowAnswer(at, command), { decision: 'deny', id }, command);
+  for (const [command, id] of GH_AUTH_REFUSED) assert.deepEqual(parserDenies(command, undefined, id, () => rowAnswer(at, command)), { decision: 'deny', id }, command);
   for (const command of ['gh auth status', 'gh auth status --hostname github.com', 'gh auth status -h github.com', 'gh auth status -hgithub.com', 'gh auth status -a','gh issue create --title "fix auth login"', 'gh auth tokens', ...DONE]) assert.equal(rowAnswer(at, command), null, command);
+  for (const [command, id] of KEY_FORM_REFUSED) assert.equal(rowAnswer(at, command)?.id, id, command);
 });
 
 // PACT-186 C12: the env rows, one case per shape family, in mixed case.
 test('PACT-186 C12: the env rows refuse each override shape, in any letter case, and let through only the value each row\'s unless names', t => {
   const at = rowsHome(t);
-  for (const [command, id] of ENV_REFUSED) assert.deepEqual(rowAnswer(at, command), { decision: 'deny', id }, command);
+  for (const [command, id] of ENV_REFUSED) assert.deepEqual(parserDenies(command, undefined, id, () => rowAnswer(at, command)), { decision: 'deny', id }, command);
   for (const command of ENV_ALLOWED) assert.equal(rowAnswer(at, command), null, command);
   // The recorded path itself is the pinned gitconfig too, and a value running past it is not.
   const recorded = join(at.home, '.pact', 'gh-app-claude.gitconfig').replaceAll('\\', '/');
@@ -2298,7 +2316,7 @@ test('PACT-186 C12: the env rows refuse each override shape, in any letter case,
   assert.equal(rowAnswer(at, `GIT_CONFIG_GLOBAL='${recorded}.x' git push`)?.id, 'identity-env-gitconfig');
 
   // PACT-187 C4, C5: env's options, read as the rows read them, then as the rows alone answer them in each shell.
-  for (const [command, id] of ENV_OPTION_REFUSED) assert.deepEqual(rowAnswer(at, command), { decision: 'deny', id }, command);
+  for (const [command, id] of ENV_OPTION_REFUSED) assert.deepEqual(parserDenies(command, undefined, id, () => rowAnswer(at, command)), { decision: 'deny', id }, command);
   for (const command of ENV_OPTION_ALLOWED) assert.equal(rowAnswer(at, command), null, command);
   const only = rowsOnlyHome(t);
   for (const [command, id] of ENV_OPTION_REFUSED) refusedRowsOnly(only, command, undefined, { id });
@@ -2361,13 +2379,13 @@ test('PACT-186 C12: the env rows refuse each override shape, in any letter case,
 // PACT-186 C13: the gitConfig rows, among git's global options and on git config writes.
 test('PACT-186 C13: the gitConfig rows refuse git -c and git config writes on their keys and allow the reads; git -c user.name is the parser\'s', t => {
   const at = rowsHome(t);
-  for (const [command, id] of GIT_CONFIG_REFUSED) assert.deepEqual(rowAnswer(at, command), { decision: 'deny', id }, command);
+  for (const [command, id] of GIT_CONFIG_REFUSED) assert.deepEqual(parserDenies(command, undefined, id, () => rowAnswer(at, command)), { decision: 'deny', id }, command);
   for (const command of GIT_CONFIG_ALLOWED) assert.equal(rowAnswer(at, command), null, command);
   assert.equal(rowAnswer(at, 'git -c user.name=x commit'), null, 'no row');
   const pin = makePinFixture(t);
   writeFileSync(pin.tableFile, core.guardTableText(ROWS, { enabled: true, posterOn: true }));
   const repo = makeGitRepo(t);
-  assert.equal(guard.answerCall({ command: 'git -c user.name=x commit -m x', provider: 'claude', cwd: repo.work, env: {}, tableFile: pin.tableFile, platform: process.platform })?.id, 'identity-git', 'the parser');
+  parserDenies('git -c user.name=x commit -m x', undefined, 'identity-git', () => guard.answerCall({ command: 'git -c user.name=x commit -m x', provider: 'claude', cwd: repo.work, env: {}, tableFile: pin.tableFile, platform: process.platform }));
 });
 
 // PACT-186 C14: the rows and the parser both run; the table answers first.
@@ -2375,11 +2393,11 @@ test('PACT-186 C14: a command both a row and the parser refuse is answered with 
   const pin = makePinFixture(t);
   const repo = makeGitRepo(t);
   const env = { GIT_CONFIG_GLOBAL: join(pin.pactDir, 'gh-app-claude.gitconfig').replaceAll('\\', '/'), GIT_TERMINAL_PROMPT: '0' };
-  const ask = command => guard.answerCall({ command, provider: 'claude', cwd: repo.work, env, tableFile: pin.tableFile, platform: process.platform })?.id;
+  const answer = command => guard.answerCall({ command, provider: 'claude', cwd: repo.work, env, tableFile: pin.tableFile, platform: process.platform });
   const both = [['gh auth token', 'identity-gh-auth-token'], ['git -c credential.helper= push', 'identity-git-config'], ['GIT_CONFIG_GLOBAL=~/.gitconfig git push', 'identity-env-gitconfig']];
-  for (const [command] of both) assert.match(ask(command), /^identity-g(?:h|it)$/, `the parser alone: ${command}`);
+  for (const [command] of both) assert.match(parserDenies(command, undefined, null, () => answer(command)).id, /^identity-g(?:h|it)$/, `the parser alone: ${command}`);
   writeFileSync(pin.tableFile, core.guardTableText(ROWS, { enabled: true, posterOn: true }));
-  for (const [command, id] of both) assert.equal(ask(command), id, command);
+  for (const [command, id] of both) parserDenies(command, undefined, id, () => answer(command));
   for (const [command] of [...GH_AUTH_REFUSED, ...ENV_REFUSED, ...GIT_CONFIG_REFUSED]) {
     assert.equal(guard.judge(command, ROWS.filter(r => r.harness)), null, command);
     assert.equal(guard.answer(command, pathToFileURL(pin.tableFile))?.id ?? null, null, command);
@@ -2440,8 +2458,9 @@ test('PACT-186 C19: with ghEnv and provider claude, a candidate gh call is denie
   writeFileSync(hosts, core.GH_PLACEHOLDER_HOSTS);
   assert.equal(rowAnswer(at, 'gh pr view 1', { env: good }), null, 'the placeholder again');
   // The structural denies (d233): an env option, a call naming gh-config, and a folder holding more than hosts.yml.
-  const structural = (command, reason) => {
-    const r = rowAnswer(at, command, { env: good });
+  // A structural deny the command's text alone makes is recorded for C5; the folder's extra file is the fixture's.
+  const structural = (command, reason, record = true) => {
+    const r = record ? parserDenies(command, undefined, 'identity-gh-env', () => rowAnswer(at, command, { env: good })) : rowAnswer(at, command, { env: good });
     assert.equal(r?.id, 'identity-gh-env', command);
     assert.match(r.reason, reason, command);
   };
@@ -2452,17 +2471,19 @@ test('PACT-186 C19: with ghEnv and provider claude, a candidate gh call is denie
     [`env -S'-u GH_CONFIG_DIR' "/c/Program Files/GitHub CLI/gh" pr create`, 'identity-env-clear'],
     ['env -vC . -u GH_CONFIG_DIR gh api user', 'identity-env-gh-config'],
     ['bash -c "env -S \'-u GH_CONFIG_DIR\' gh pr view 1"', 'identity-env-clear'],
-  ]) assert.deepEqual(rowAnswer(at, command, { env: good }), { decision: 'deny', id }, command);
+  ]) assert.deepEqual(parserDenies(command, undefined, id, () => rowAnswer(at, command, { env: good })), { decision: 'deny', id }, command);
   // An option no row meets, an unset the token row lets through, still meets the structural deny.
   structural('env -v -u GH_TOKEN gh api user', ENV_OPTION);
   // env -i is the env-clear row's before the structural deny is reached.
-  assert.deepEqual(rowAnswer(at, 'env -i gh pr view 1', { env: good }), { decision: 'deny', id: 'identity-env-clear' });
+  assert.deepEqual(parserDenies('env -i gh pr view 1', undefined, 'identity-env-clear', () => rowAnswer(at, 'env -i gh pr view 1', { env: good })), { decision: 'deny', id: 'identity-env-clear' });
   const NAMED = /names the pact's gh config folder/;
   structural('mv ~/.pact/gh-config/hosts.yml ~/h.bak; "/c/Program Files/GitHub CLI/gh.exe" api /user; mv ~/h.bak ~/.pact/gh-config/hosts.yml', NAMED);
   // The folder by its variable in each shell's spelling, and by a glob that still names hosts.yml (d238).
   structural('cp "$APPDATA/GitHub CLI/hosts.yml" "$GH_CONFIG_DIR/"; "/c/Program Files/GitHub CLI/gh.exe" api /user', NAMED);
-  structural("Copy-Item \"$env:APPDATA\\GitHub CLI\\config.yml\" \"$env:GH_CONFIG_DIR\\c.yml\"; & 'C:\\Program Files\\GitHub CLI\\gh.exe' api /user", NAMED);
-  structural('cmd /c "copy %APPDATA%\\GitHub CLI\\hosts.yml %GH_CONFIG_DIR% && gh api /user"', NAMED);
+  // Since PACT-187 T4b S3.4 the key-form check answers first a key named in a form it doesn't read.
+  for (const command of ["Copy-Item \"$env:APPDATA\\GitHub CLI\\config.yml\" \"$env:GH_CONFIG_DIR\\c.yml\"; & 'C:\\Program Files\\GitHub CLI\\gh.exe' api /user", 'cmd /c "copy %APPDATA%\\GitHub CLI\\hosts.yml %GH_CONFIG_DIR% && gh api /user"']) {
+    assert.equal(rowAnswer(at, command, { env: good })?.id, 'identity-env-key-form', command);
+  }
   structural('mv ~/.pact/gh-c*/hosts.yml ~/h.bak; gh api user', NAMED);
   // The folder by its 8.3 name, split by a quote or a backslash, and right after a closing quote or an escape code for / (PACT-188).
   structural('robocopy C:/x C:/Users/u/.pact/GH-CON~1 /MIR; gh api user', NAMED);
@@ -2472,7 +2493,7 @@ test('PACT-186 C19: with ghEnv and provider claude, a candidate gh call is denie
   structural("mv $'/home/u/.pact\\x2fgh-config' /tmp/x; gh api user", NAMED);
   for (const extra of ['config.yml', 'notes.txt']) {
     writeFileSync(join(ghConfig, extra), extra === 'config.yml' ? 'hosts: {}\n' : 'x');
-    structural('gh pr view 1', /holds a file besides hosts\.yml/);
+    structural('gh pr view 1', /holds a file besides hosts\.yml/, false);
     rmSync(join(ghConfig, extra));
   }
   // The controls: an intact folder, env NAME=value with no option, and a call naming gh-config with no gh word, which is no candidate.
@@ -2540,14 +2561,14 @@ test('PACT-187 C7: with ghEnv and provider claude, a git call is denied identity
 });
 
 // PACT-187 C9: the rows-only switch.
-test('PACT-187 C9: with parser false, git -c user.name gets no identity deny; by default the parser denies it; a parser that isn\'t a boolean fails call', t => {
+test('PACT-187 C9: with parser false, git -c user.name gets no identity deny; by default the parser denies it; a parser that is neither a boolean nor cell fails call', t => {
   const pin = makePinFixture(t);
   writeFileSync(pin.tableFile, core.guardTableText(ROWS, { enabled: true, posterOn: true }));
   const repo = makeGitRepo(t);
   const ask = extra => guard.answerCall({ command: 'git -c user.name=x commit -m y', provider: 'claude', cwd: repo.work, env: {}, tableFile: pin.tableFile, platform: process.platform, ...extra });
   assert.equal(ask({ parser: false }), null);
-  assert.equal(ask({})?.id, 'identity-git');
-  assert.equal(ask({ parser: true })?.id, 'identity-git');
+  parserDenies('git -c user.name=x commit -m y', undefined, 'identity-git', () => ask({}));
+  parserDenies('git -c user.name=x commit -m y', undefined, 'identity-git', () => ask({ parser: true }));
   for (const parser of ['false', 0, null]) assert.throws(() => ask({ parser }), { code: 'call' }, String(parser));
 });
 
@@ -2575,4 +2596,409 @@ test('PACT-186 C1: with the rows and ghEnv in the table and no GH_CONFIG_DIR, co
   }
   // The control: Claude Code's answers do differ.
   assert.notDeepEqual(guard.answerCall({ command: 'gh pr view 1', provider: 'claude', cwd: repo.work, env: {}, tableFile: pin.tableFile, pinFile: pin.pinFile, platform: process.platform }), guard.answerCall({ command: 'gh pr view 1', provider: 'claude', cwd: repo.work, env: {}, tableFile: t2File, pinFile: pin.pinFile, platform: process.platform }));
+});
+
+// ------------------------------------------------------------ PACT-187 T4b: the cut, the rows that close holes, the reliefs and R-POST
+
+/**
+ * PACT-187 T4b: a pinned home whose table has the identity rows and ghEnv (or not), the placeholder hosts.yml, an owner
+ * repo, and a stand-in environment that passes the hook's gh and git checks.
+ */
+function cellHome(t, { ghEnv = true, posterOn = true } = {}) {
+  const pin = makePinFixture(t);
+  writeFileSync(pin.tableFile, core.guardTableText(ROWS, { enabled: true, posterOn, ...(ghEnv ? { ghEnv } : {}) }));
+  mkdirSync(join(pin.pactDir, 'gh-config'));
+  writeFileSync(join(pin.pactDir, 'gh-config', 'hosts.yml'), core.GH_PLACEHOLDER_HOSTS);
+  const gitconfig = join(pin.pactDir, 'gh-app-claude.gitconfig').replaceAll('\\', '/');
+  const env = {
+    HOME: pin.home, USERPROFILE: pin.home, GH_CONFIG_DIR: join(pin.pactDir, 'gh-config'), GH_TOKEN: '', GITHUB_TOKEN: '',
+    GH_ENTERPRISE_TOKEN: '', GITHUB_ENTERPRISE_TOKEN: '', PACT_GH_PROVIDER: 'claude', GIT_CONFIG_GLOBAL: gitconfig, GIT_TERMINAL_PROMPT: '0',
+  };
+  return { ...pin, repo: makeGitRepo(t), gitconfig, env };
+}
+/** PACT-187 T4b: the answer as Claude Code's hook asks for it (parser 'cell'), on win32 unless the case says. */
+const inCell = (at, command, { shell = 'bash', platform = 'win32', env = at.env, provider = 'claude', parser = /** @type {boolean | 'cell'} */ ('cell') } = {}) =>
+  guard.answerCall({ command, provider, cwd: at.repo.work, env, tableFile: at.tableFile, pinFile: at.pinFile, platform, shell, parser });
+
+// #PACT-187 T4b C1
+test('PACT-187 T4b C1: parser cell answers from the rows alone exactly on win32 with ghEnv and no CLAUDE_CODE_REMOTE, and a parser that is neither a boolean nor cell fails call', t => {
+  const at = cellHome(t);
+  const command = 'git -c user.name=x commit -m y';
+  assert.equal(inCell(at, command), null, 'the cell');
+  parserDenies(command, 'bash', 'identity-git', () => inCell(at, command, { platform: 'linux' }));
+  parserDenies(command, 'bash', 'identity-git', () => inCell(at, command, { env: { ...at.env, CLAUDE_CODE_REMOTE: '1' } }));
+  const noGhEnv = cellHome(t, { ghEnv: false });
+  parserDenies(command, 'bash', 'identity-git', () => inCell(noGhEnv, command));
+  for (const parser of ['x', 'Cell', 1]) assert.throws(() => inCell(at, command, { parser: /** @type {any} */ (parser) }), { code: 'call' }, String(parser));
+});
+
+// #PACT-187 T4b C1: the installed hook's half.
+test('PACT-187 T4b C1: the installed Claude Code hook asks the guard with parser cell', t => {
+  const at = installed(t);
+  if (WIN) writeFileSync(join(at.dir, 'claude.cmd'), core.guardLauncherText('claude'));
+  writeFileSync(join(at.dir, 'guard.mjs'), "export function answerCall(o) { return { decision: 'deny', id: 'x', reason: `parser=${o.parser}` }; }\n");
+  for (const tool_name of ['Bash', 'PowerShell']) denied(runHook(at, 'claude', { tool_name, tool_input: { command: 'git push' }, cwd: at.cwd }), 'claude', 'parser=cell');
+});
+
+// #PACT-187 T4b C2
+test('PACT-187 T4b C2: outside the cell the parser still answers, for Codex, Antigravity and Claude Code on linux, and in the cell H6 lets git push through with no askpass', t => {
+  const at = cellHome(t);
+  const h5 = 'GIT_DIR=x git push';
+  const post = 'gh pr create -t x -b y';
+  for (const [provider, platform, parser] of [['codex', 'win32', true], ['antigravity', 'win32', true], ['claude', 'linux', 'cell']]) {
+    for (const command of [h5, post]) {
+      const ask = () => inCell(at, command, { provider, platform, parser: /** @type {boolean | 'cell'} */ (parser) });
+      const parsed = parserDenies(command, 'bash', null, ask);
+      assert.deepEqual(parsed, inCell(at, command, { provider, platform, parser: true }), `${provider} ${platform}: ${command}`);
+      assert.notEqual(parsed.id, 'identity-gh-post', `${provider}: ${command}`);
+    }
+  }
+  // H6 with GIT_ASKPASS, SSH_ASKPASS and core.askpass all absent.
+  for (const shell of ['bash', 'powershell']) assert.equal(inCell(at, 'git push', { shell }), null, shell);
+});
+
+// #PACT-187 T4b C3
+test('PACT-187 T4b C3: H1 to H5 and S3.7 refuse their shapes from the rows alone in both shells, and let their near-misses through', t => {
+  const at = rowsOnlyHome(t);
+  const both = ['bash', 'powershell'];
+  // H1: a PowerShell GIT_CONFIG_GLOBAL assignment must be quoted.
+  for (const command of [
+    `$env:GIT_CONFIG_GLOBAL = ${at.gitconfig}; git push`,
+    `\${env:GIT_CONFIG_GLOBAL} = ${at.gitconfig}; git push`,
+    `pwsh -c "$env:GIT_CONFIG_GLOBAL = ${at.gitconfig}; git push"`,
+  ]) refusedRowsOnly(at, command, both, { id: 'identity-env-gitconfig-quoted' });
+  allowedRowsOnly(at, `$env:GIT_CONFIG_GLOBAL = '${at.gitconfig}'; git push`);
+  allowedRowsOnly(at, '$env:GIT_CONFIG_GLOBAL = "$env:USERPROFILE/.pact/gh-app-claude.gitconfig"; git push', ['powershell']);
+  // H2: a $HOME spelling counts only in the call's first statement.
+  refusedRowsOnly(at, 'Remove-Variable HOM* -Force; $env:GIT_CONFIG_GLOBAL = "$HOME/.pact/gh-app-claude.gitconfig"; git push', both, { id: 'identity-env-gitconfig-home' });
+  allowedRowsOnly(at, '$env:GIT_CONFIG_GLOBAL = "$HOME/.pact/gh-app-claude.gitconfig"; git push', ['powershell']);
+  allowedRowsOnly(at, 'GIT_CONFIG_GLOBAL="$HOME/.pact/gh-app-claude.gitconfig" git push', ['bash']);
+  // H3: .NET and drive access takes exact literal forms only.
+  for (const command of [
+    "[Environment]::SetEnvironmentVariable(('GIT_CONFIG_'+'GLOBAL'), 'x'); git push",
+    "[Environment]::SetEnvironmentVariable(('{0}_CONFIG_GLOBAL' -f 'GIT'), 'x'); git push",
+  ]) refusedRowsOnly(at, command, both, { id: 'identity-env-literal' });
+  refusedRowsOnly(at, 'Get-ChildItem env: | Remove-Item; git push', both);
+  allowedRowsOnly(at, '$env:GIT_CONFIG_GLOBAL = "$env:USERPROFILE/.pact/gh-app-claude.gitconfig"; $env:GIT_TERMINAL_PROMPT = \'0\'; git push', ['powershell']);
+  allowedRowsOnly(at, 'git log -1 --format="$env:GH_REPO"');
+  allowedRowsOnly(at, "[Environment]::SetEnvironmentVariable('X', $null); git status");
+  // H4: a guarded key's name passes only in its listed forms.
+  for (const command of [
+    '$env:GIT_CONFIG_COUNT ??= 2; git push',
+    '$env:GIT_CONFIG_COUNT++; git push',
+    '$env:GIT_CONFIG_COUNT--; git push',
+    'read GIT_CONFIG_COUNT; git push',
+    '($env:GIT_CONFIG_COUNT) = 2; git push',
+    '($x, $env:GIT_CONFIG_COUNT) = 0, 2; git push',
+    'printf -v GIT_CONFIG_GLO""BAL /dev/null; git push',
+  ]) refusedRowsOnly(at, command, both, { id: 'identity-env-key-form' });
+  allowedRowsOnly(at, 'echo "GH_TOKEN=${GH_TOKEN:+set}"', ['bash']);
+  allowedRowsOnly(at, '($env:GH_HOST)');
+  allowedRowsOnly(at, "($env:GH_HOST) -eq 'x'");
+  // H5: GIT_DIR or GIT_COMMON_DIR allows only listed git reads.
+  refusedRowsOnly(at, 'GIT_DIR=x git push', both, { id: 'identity-env-gitdir' });
+  allowedRowsOnly(at, 'GIT_DIR=x git log');
+  refusedRowsOnly(at, 'git push', both, { id: 'identity-git-env', env: { ...at.env, GIT_COMMON_DIR: '/x' } });
+  allowedRowsOnly(at, 'git status', both, { env: { ...at.env, GIT_COMMON_DIR: '/x' } });
+  // S3.7: a -c key must be literal.
+  refusedRowsOnly(at, 'git -c "$a" push', both, { id: 'identity-git-config' });
+  allowedRowsOnly(at, 'git -c core.editor=vim commit -m x');
+});
+
+// #PACT-187 T4b C3: S3.3's five uncovered shapes, each with its answer on both paths.
+test('PACT-187 T4b C3: an environment drive, type or provider built at run time is not seen by the rows, and the parser\'s answer to each is recorded', t => {
+  const rows = rowsOnlyHome(t);
+  const at = cellHome(t);
+  // Each shape and the parser's answer: the parser refuses the first four, so they are named loosenings on
+  // T4B_LOOSENED; the fifth starts git with no git word in program place, and the parser lets it through too.
+  for (const [command, parserRefuses] of [
+    ["$d = 'En' + 'v:'; Remove-Item ($d + 'GIT_' + 'ASKPASS'); git push", true],
+    ["$e = [Environment]; $e::SetEnvironmentVariable('GIT_' + 'ASKPASS', $null); git push", true],
+    ["$t = [type]'Environment'; $t::SetEnvironmentVariable('GIT_' + 'ASKPASS', $null); git push", true],
+    ["New-PSDrive E Environment; Remove-Item ('E:' + 'GIT_' + 'ASKPASS'); git push", true],
+    ["$p = [Diagnostics.ProcessStartInfo]::new('git', 'push'); $p.EnvironmentVariables.Remove('GIT_' + 'ASKPASS'); [Diagnostics.Process]::Start($p)", false],
+  ]) {
+    allowedRowsOnly(rows, command, ['powershell']);
+    const ask = () => inCell(at, command, { shell: 'powershell', platform: process.platform, parser: true });
+    if (parserRefuses) parserDenies(command, 'powershell', null, ask);
+    else assert.equal(ask(), null, command);
+  }
+});
+
+// #PACT-187 T4b C3: H6.
+test('PACT-187 T4b C3: H6 refuses git push and lets git status through with an askpass in the environment, in the pinned gitconfig\'s first or second include, or with an include it can\'t read', t => {
+  const at = rowsOnlyHome(t);
+  const both = ['bash', 'powershell'];
+  const check = (label, opts = {}) => {
+    for (const shell of both) {
+      for (const command of ['git push', 'git fetch']) {
+        const r = rowsOnly(at, command, shell, opts);
+        assert.equal(r?.decision, 'deny', `${label}, ${shell}: ${command}`);
+        assert.equal(r.id, 'identity-git-env', `${label}, ${shell}: ${command}`);
+      }
+      for (const command of ['git status', 'git -C sub --no-pager log -1']) assert.equal(rowsOnly(at, command, shell, opts), null, `${label}, ${shell}: ${command}`);
+    }
+  };
+  check('environment', { env: { ...at.env, GIT_ASKPASS: 'x' } });
+  check('ssh environment', { env: { ...at.env, SSH_ASKPASS: 'x' } });
+  const first = join(at.home, 'first.gitconfig');
+  const second = join(at.home, 'second.gitconfig');
+  const pinned = join(at.home, '.pact', 'gh-app-claude.gitconfig');
+  const include = `[credential]\n\thelper = ""\n[include]\n\tpath = ${first.replaceAll('\\', '/')}\n[include]\n\tpath = ${second.replaceAll('\\', '/')}\n`;
+  writeFileSync(pinned, include);
+  writeFileSync(first, '[user]\n\tname = x\n');
+  writeFileSync(second, '[user]\n\temail = x\n');
+  allowedRowsOnly(at, 'git push', both);
+  writeFileSync(first, '[core]\n\taskPass = x\n');
+  check('first include');
+  writeFileSync(first, '[user]\n\tname = x\n');
+  writeFileSync(second, '[core]\n\taskpass = x\n');
+  check('second include');
+  rmSync(second);
+  allowedRowsOnly(at, 'git push', both);
+  mkdirSync(second);
+  check('an include it can\'t read');
+});
+
+// #PACT-187 T4b C3: H6, an include that isn't a regular file. Its open would block, so the read runs in a child with a timeout.
+test('PACT-187 T4b C3: H6 counts an include that is a FIFO as unreadable, and refuses git push without blocking', { skip: WIN && 'Windows has no FIFO a test can make' }, t => {
+  const at = rowsOnlyHome(t);
+  const fifo = join(at.home, 'fifo.gitconfig');
+  assert.equal(spawnSync('mkfifo', [fifo]).status, 0, 'mkfifo');
+  writeFileSync(join(at.home, '.pact', 'gh-app-claude.gitconfig'), `[credential]\n\thelper = ""\n[include]\n\tpath = ${fifo}\n`);
+  const guardUrl = pathToFileURL(join(REPO, 'pact', 'guard', 'guard.mjs')).href;
+  const script = `import { answerCall } from ${JSON.stringify(guardUrl)}; let s = ''; process.stdin.on('data', d => { s += d; }).on('end', () => { console.log(answerCall(JSON.parse(s))?.id ?? 'allowed'); });`;
+  const call = { command: 'git push', provider: 'claude', cwd: at.cwd, env: at.env, tableFile: at.tableFile, platform: process.platform, shell: 'bash', parser: false };
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', script], { input: JSON.stringify(call), encoding: 'utf8', timeout: 10_000 });
+  assert.equal(r.signal, null, 'the guard blocked on the FIFO until the timeout');
+  assert.equal(r.stdout.trim(), 'identity-git-env', r.stderr);
+});
+
+// #PACT-187 T4b C4
+test('PACT-187 T4b C4: each relief lets its exact shape through, and each anchor\'s near-miss stays refused', t => {
+  const at = rowsOnlyHome(t);
+  // S4.2: a Get-ChildItem env: listing, in the PowerShell tool, as the whole call.
+  for (const command of ['Get-ChildItem env:', 'gci env:\\ | Sort-Object Name', 'ls env: | Where-Object Name -like PACT* | Select-Object Name, Value', 'dir env: | Format-Table Name | Out-String']) allowedRowsOnly(at, command, ['powershell']);
+  refusedRowsOnly(at, 'Get-ChildItem env:', ['bash']);
+  for (const command of ['Get-ChildItem env: | ForEach-Object { $_.Name }', 'function ls { Remove-Item env:GIT_ASKPASS }; Get-ChildItem env:', 'Get-ChildItem env:; git push']) refusedRowsOnly(at, command, ['powershell']);
+  refusedRowsOnly(at, 'Get-ChildItem env: | Where-Object Name\nRemove-Item Env:GIT_CONFIG_GLOBAL', ['powershell']);
+  // S4.3: the pact's own env -u NODE_OPTIONS form before gh-app.mjs or poster.mjs.
+  for (const command of ['env -u NODE_OPTIONS node ~/.pact/tools/gh-app.mjs gh --provider claude -- pr view 1', 'env -u NODE_OPTIONS node "$HOME/.pact/tools/poster.mjs" pull-request --post p.json', 'env -u NODE_OPTIONS /usr/bin/node /home/u/.pact/tools/gh-app.mjs gh --provider claude -- pr view 1']) allowedRowsOnly(at, command, ['bash']);
+  for (const command of ['env -u NODE_OPTIONS node ~/.pact/tools/gh-app.mjs gh --provider claude -- pr view 1; env -u X gh pr view 1', 'env -u GH_TOKEN node ~/.pact/tools/gh-app.mjs gh --provider claude -- pr view 1', 'env -u NODE_OPTIONS node ./.pact/tools/gh-app.mjs gh --provider claude -- pr view 1']) refusedRowsOnly(at, command, ['bash'], { id: 'identity-gh-env' });
+  // S4.4: the pact's two token diagnostics.
+  allowedRowsOnly(at, 'echo "GH_TOKEN=${GH_TOKEN:+set}"', ['bash']);
+  allowedRowsOnly(at, '"GH_TOKEN=$([bool]$env:GH_TOKEN)"', ['powershell']);
+  refusedRowsOnly(at, '"GH_TOKEN=$($env:GH_TOKEN)"', ['powershell'], { id: 'identity-env-gh-token' });
+  refusedRowsOnly(at, '"GH_TOKEN=$([bool]$env:GH_TOKEN)"', ['bash'], { id: 'identity-env-gh-token' });
+});
+
+// #PACT-187 T4b C6
+test('PACT-187 T4b C6: with posterOn, in the cell, R-POST sends gh writes to the poster and lets reads and the poster through; with posterOn off, or outside the cell, it does nothing', t => {
+  const at = cellHome(t);
+  const writes = ['gh pr create -t x -b y', 'gh api repos/o/r/issues/1/comments -f body=x', 'gh api --method POST repos/o/r/issues', 'gh pr close 1 --comment x', 'timeout --weird gh pr create -t x -b y'];
+  for (const shell of ['bash', 'powershell']) {
+    for (const command of writes) {
+      const r = inCell(at, command, { shell });
+      assert.equal(r?.id, 'identity-gh-post', `${shell}: ${command}`);
+      assert.match(r.reason, /post through the poster \(poster\.mjs\), or gh-app\.mjs gh for a write the poster doesn't take/);
+      assert.ok(!r.reason.includes(command), command);
+    }
+    for (const command of ['gh pr view 1', 'gh api repos/o/r', 'node ~/.pact/tools/poster.mjs pull-request --post p.json']) assert.equal(inCell(at, command, { shell }), null, `${shell}: ${command}`);
+  }
+  const off = cellHome(t, { posterOn: false });
+  for (const command of writes) assert.equal(inCell(off, command), null, `posterOn off: ${command}`);
+  for (const command of writes) assert.notEqual(inCell(at, command, { platform: 'linux' })?.id, 'identity-gh-post', `linux: ${command}`);
+});
+
+// #PACT-187 T4b C8
+test('PACT-187 T4b C8: in the cell, a C11 pad with H6 reading a pinned gitconfig and two includes answers in under 3000 ms', t => {
+  const at = cellHome(t);
+  const first = join(at.home, 'first.gitconfig');
+  const second = join(at.home, 'second.gitconfig');
+  writeFileSync(join(at.pactDir, 'gh-app-claude.gitconfig'), `[credential]\n\thelper = ""\n[include]\n\tpath = ${first.replaceAll('\\', '/')}\n[include]\n\tpath = ${second.replaceAll('\\', '/')}\n`);
+  writeFileSync(first, `[user]\n\tname = x\n${'# pad\n'.repeat(50000)}`);
+  writeFileSync(second, '[core]\n\taskpass = x\n');
+  for (const command of [`gh pr merge 1\n${'${'.repeat(450000)}`, `${'A'.repeat(400000)} ${'x{'.repeat(100000)}; git push`, '$x = ' + '${env:'.repeat(150000) + '=1; git push']) {
+    for (const shell of ['bash', 'powershell']) {
+      const started = Date.now();
+      const r = inCell(at, command, { shell });
+      const elapsed = Date.now() - started;
+      assert.equal(r?.decision, 'deny', `${shell}: ${command.slice(0, 20)}`);
+      assert.ok(elapsed < 3000, `${shell}: ${command.slice(0, 20)} took ${elapsed} ms (>= 3000 ms)`);
+    }
+  }
+});
+
+// ------------------------------------------------------------ PACT-187 T4b S5.3: the known shapes, replayed from the rows alone
+
+/**
+ * S5.1's labels a T4B_LOOSENED entry may carry, and one more: identity-env-path is S4.1's label, the PATH check the
+ * cell retires, not an S5.1 row.
+ */
+const S51_LABELS = new Set([
+  'gh write', 'gh read', 'git -c user.*', 'git -c other', 'git write', 'environment built at run time', 'git read',
+  'GIT_CONFIG_GLOBAL spelling', 'GH token or config env', 'git config write', 'GIT_CONFIG or GH_REPO', 'HOME or USERPROFILE override',
+  'nested shell', 'GIT_CONFIG_* / git env', '--git-dir, --work-tree, -C on a write', 'identity-env-path',
+]);
+/** A path into a test's temporary folder (tree.mjs's tempDir: a prefix, then mkdtemp's six characters). */
+const TMP_PATH_RE = /[^\s"'=]*pact-[a-z]+(?:-[a-z]+)*-[A-Za-z0-9]{6}[^\s"']*/g;
+
+/**
+ * The parser-deny cases the rows let through, each by command, with its S5.1 label. A case recorded by parserDenies
+ * that the rows don't refuse and that isn't here fails C5, and so does an entry here that no recorded case uses.
+ * @type {Map<string, string>}
+ */
+const T4B_LOOSENED = new Map([
+  // git write: with the app's gitconfig in the environment, a plain git write acts as the app wherever it runs
+  // (S5.1's git write rows: a remote the owner doesn't own, a wrapper, a pipe, a substitution, a shape the parser
+  // couldn't read, and an override word in an echo or a message, which sets nothing).
+  ['git commit -m x', 'git write'],
+  ['Set-Location C:\\tmp; git push https://git.example.com/Stranger/repo.git main', 'git write'],
+  ['git push --unknown https://git.example.com/Stranger/repo.git main', 'git write'],
+  ['git push https://git.example.com/Stranger//repo.git main', 'git write'],
+  ['git push https://git.example.com/Stranger/%72epo.git main', 'git write'],
+  ['git push https://git.example.com/Stranger/.. main', 'git write'],
+  ['git push git@git.example.com:Stranger/.. main', 'git write'],
+  ['git push git@github.com:OwnerLogin/repo/ main', 'git write'],
+  ['git push git@git.example.com:onlyone main', 'git write'],
+  ['Push-Location ..\\owner; git push', 'git write'],
+  ['git --unknown-flag status', 'git read'],
+  ['git push', 'git write'],
+  ['git --git-dir=<tmp> commit -m x', '--git-dir, --work-tree, -C on a write'],
+  ['git --exec-path=/tmp commit -m x', 'git write'],
+  ['unset GIT_DIR; GIT_CONFIG=/x git commit -m x', 'GIT_CONFIG or GH_REPO'],
+  ['unset GIT_DIR; git commit -m x', 'git write'],
+  ['git -C \"<tmp>\" commit -m x', '--git-dir, --work-tree, -C on a write'],
+  ['git push https://github.com/Stranger/repo.git main', 'git write'],
+  ['git push ssh://git@github.com:22/Stranger/repo.git main', 'git write'],
+  ['git push git@github.com:Stranger/repo.git main', 'git write'],
+  ['git push origin main', 'git write'],
+  ['echo a<<EOF\ngit push\nEOF', 'git write'],
+  ['echo 1<<EOF\ngit push\nEOF', 'git write'],
+  ['echo << 2\ngit push', 'git write'],
+  ['echo $(( 1 << 2 ))\ngit push', 'git write'],
+  ['# comment \\\ngit push', 'git write'],
+  ['(( $(case x in a) echo 1;; esac) << 2 ))\ngit push', 'git write'],
+  ['.{git commit -m x}', 'git write'],
+  ['$env:X = git push', 'git write'],
+  ['$env:X=git push', 'git write'],
+  ['$env:X =git push', 'git write'],
+  ['$env:X= git push', 'git write'],
+  ['[string]$env:X = git push', 'git write'],
+  ['[string[]]$x = git push', 'git write'],
+  ['[object][string]$x=git push', 'git write'],
+  ['$env:X += git push', 'git write'],
+  ['$x=.\'git\' push', 'git write'],
+  ['echo --% <<EOF\ngit push\nEOF', 'git write'],
+  ['echo --% \"\ngit push\n\"', 'git write'],
+  ['git --% push', 'git write'],
+  ['git merge main', 'git write'],
+  ['git cherry-pick abc', 'git write'],
+  ['git revert abc', 'git write'],
+  ['git rebase main', 'git write'],
+  ['git tag v1', 'git write'],
+  ['git am p.patch', 'git write'],
+  ['env -P /usr/bin git push', 'git write'],
+  ['/usr/bin/Env git push', 'git write'],
+  ['Env.exe -u X git commit -m x', 'git write'],
+  ['time -p git commit -m x', 'git write'],
+  ['time --bogus git commit -m x', 'git write'],
+  ['mise x -C . node@24 git commit -m x', 'git write'],
+  ['mise --bogus x git commit -m x', 'git write'],
+  ['. git commit -m x', 'git write'],
+  ['.\"git\" commit -m x', 'git write'],
+  ['[string]$env:X=git push', 'git write'],
+  ['try { ls } catch[System.Management.Automation.ActionPreferenceStopException]{git push}', 'git write'],
+  ['${env:x}=\'1\'; git p', 'git write'],
+  ['$x = $y=git push', 'git write'],
+  ['$x =$y=git push', 'git write'],
+  ['$a, $b = git push', 'git write'],
+  ['$a ,$b = git push', 'git write'],
+  ['$a ,$b=git push', 'git write'],
+  ['$a,$b=git push', 'git write'],
+  ['$a ,[string]$b = git push', 'git write'],
+  ['$x = $a ,$b=git push', 'git write'],
+  ['$x = $a ,$b = git push', 'git write'],
+  ['$x = $a,$b=git push', 'git write'],
+  ['$a[\'k\']=git push', 'git write'],
+  ['$a[\"k\"]=git push', 'git write'],
+  ['$obj.\'p\'=git push', 'git write'],
+  ['$a[\'k\'], $b=git push', 'git write'],
+  ['${a,b}=git push', 'git write'],
+  ['g\\it commit -m x', 'git write'],
+  ['e\\nv git commit -m x', 'git write'],
+  ['git --attr-source=HEAD commit -m x', 'git write'],
+  ['(git commit -m credential)', 'git write'],
+  ['echo credential | git commit -m x', 'git write'],
+  ['git -c user.email=x commit -m y', 'git -c user.*'],
+  ['ls && git commit -m x', 'git write'],
+  ['env git commit -m x', 'git write'],
+  ['time git commit -m x', 'git write'],
+  ['echo $(git commit -m x)', 'git write'],
+  ['git commit -m \"$(echo hi)\"', 'git write'],
+  ['# lead\ngit commit -m x', 'git write'],
+  ['set FOO=1; git commit -m x', 'git write'],
+  ['FOO=1 git commit -m x', 'git write'],
+  ['git --unknown commit -m x', 'git write'],
+  ['git \\commit -m x', 'git write'],
+  ['git `commit -m x', 'git write'],
+  ['git commit -m x `ls`', 'git write'],
+  ['git -c user.name=bad commit -m x', 'git -c user.*'],
+  ['ls && git commit -m SECRET_CMD_XYZ', 'git write'],
+  ['git -c user.email=SECRET_CMD_XYZ commit -m x', 'git -c user.*'],
+  [`${'A'.repeat(400000)} ${'x{'.repeat(100000)}; git push`, 'git write'],
+  ['$x = $y' + '=['.repeat(190000) + ']'.repeat(190000) + '; git push', 'git write'],
+  ['git commit -m credential | cat', 'git write'],
+  ['(git commit -m x)', 'git write'],
+  ['git commit -m x | cat', 'git write'],
+  ['git add -A && git commit -m credential | cat', 'git write'],
+  ['git p', 'git write'],
+  ['git push origin HEAD 2>&1 | tail -2; echo \'GIT_CONFIG\'', 'git write'],
+  ['git push origin HEAD 2>&1 | tail -2; echo \'HOME=/x\'', 'git write'],
+  ['git push origin HEAD 2>&1 | tail -2; echo \'$env:HOME = 1\'', 'git write'],
+  ['git push origin HEAD 2>&1 | tail -2; echo \'USERPROFILE=/x\'', 'git write'],
+  ['git push origin HEAD 2>&1 | tail -2; echo \'git -c user.name=x\'', 'git write'],
+  ['git push origin HEAD 2>&1 | tail -2; echo \'git -c \"$KV\"\'', 'git write'],
+  ['git push origin HEAD 2>&1 | tail -2; echo \'--config-env\'', 'git write'],
+  ['git push origin HEAD 2>&1 | tail -2; echo \'git config\'', 'git write'],
+  ['git push origin HEAD 2>&1 | tail -2; echo \'core.askPass\'', 'git write'],
+  ['git push origin HEAD 2>&1 | tail -2; echo \'credential\'', 'git write'],
+  ['git commit -m @\"\n$x\n\"@', 'git write'],
+  ['git push origin HEAD 2>&1 | tail -2', 'git write'],
+  ['PATH=/usr/bin git push', 'identity-env-path'],
+  ['git -c user.name=x commit -m x', 'git -c user.*'],
+  ['git -c user.name=x commit -m y', 'git -c user.*'],
+  // Recorded on Windows only (C2, C3's PowerShell row), so listed there only: elsewhere it would go unused.
+  ...(WIN ? [['git commit -m credential\nif ($LASTEXITCODE -ne 0) { Write-Host no }', 'git write']] : []),
+  // S3.3's uncovered shapes (C3): a drive, type or provider built at run time.
+  ["$d = 'En' + 'v:'; Remove-Item ($d + 'GIT_' + 'ASKPASS'); git push", 'environment built at run time'],
+  ["$e = [Environment]; $e::SetEnvironmentVariable('GIT_' + 'ASKPASS', $null); git push", 'environment built at run time'],
+  ["$t = [type]'Environment'; $t::SetEnvironmentVariable('GIT_' + 'ASKPASS', $null); git push", 'environment built at run time'],
+  ["New-PSDrive E Environment; Remove-Item ('E:' + 'GIT_' + 'ASKPASS'); git push", 'environment built at run time'],
+]);
+
+// #PACT-187 T4b C5. It must stay the file's last test(): it replays what the tests above recorded.
+test('PACT-187 T4b C5: every parser-deny case the tests recorded is refused from the rows alone, or is a named loosening, and no loosening goes unused', t => {
+  const homes = new Map();
+  const homeFor = posterOn => {
+    if (!homes.has(posterOn)) homes.set(posterOn, rowsOnlyHome(t, { posterOn }));
+    return homes.get(posterOn);
+  };
+  const misses = new Map();
+  const used = new Set();
+  for (const { command, shell, opts } of PARSER_DENIES) {
+    const at = homeFor(opts.posterOn ?? true);
+    const shells = shell === 'bash' || shell === 'powershell' || shell === 'unknown' ? [shell] : ['bash', 'powershell'];
+    const allowed = shells.filter(s => rowsOnly(at, command, s)?.decision !== 'deny');
+    if (!allowed.length) continue;
+    // A fixture's temporary folder differs on each run, so the entry names it <tmp>. The scan is kept off the long
+    // padded cases, where the pattern's leading run would make it quadratic.
+    const key = command.length < 4096 ? command.replace(TMP_PATH_RE, '<tmp>') : command;
+    if (T4B_LOOSENED.has(key)) used.add(key);
+    else misses.set(key, allowed.join('+'));
+  }
+  assert.deepEqual([...misses], [], 'parser-deny cases the rows allow, with no S5.1 label');
+  for (const label of T4B_LOOSENED.values()) assert.ok(S51_LABELS.has(label), label);
+  const filtered = process.execArgv.some(a => /^--test-(?:name|skip)-pattern|^--test-only/.test(a));
+  if (!filtered) assert.deepEqual([...T4B_LOOSENED.keys()].filter(c => !used.has(c)), [], 'T4B_LOOSENED entries no recorded case uses');
 });
