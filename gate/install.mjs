@@ -277,7 +277,7 @@ function main() {
       const r = refreshRun(process.execPath, join(home, '.pact', 'tools', 'gh-app.mjs'), refreshEnv(home));
       if (r.error || r.status !== 0) {
         say('REFUSED: the gh-app refresh failed after the install wrote its files.');
-        say('NEXT: run node "$HOME/.pact/tools/gh-app.mjs" refresh --provider claude, or turn agent-identity off and apply.');
+        say('NEXT: run node "$HOME/.pact/tools/gh-app.mjs" refresh --provider claude, or tell the owner, who can turn agent-identity off and apply.');
         say('RESULT: refused');
         process.exitCode = 1;
         cleanup();

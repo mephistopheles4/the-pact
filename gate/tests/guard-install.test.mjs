@@ -720,7 +720,7 @@ test('PACT-186 C2, C3, C4, C5, C7: the gh environment installs its four files an
   put(failing, 'refresh-fails', '');
   const r = applyBound(repo, failing, { env: NO_SESSION });
   assert.equal(r.code, 1, r.out);
-  assert.match(r.stdout, /^REFUSED: the gh-app refresh failed after the install wrote its files\.\r?\nNEXT: run node "\$HOME\/\.pact\/tools\/gh-app\.mjs" refresh --provider claude, or turn agent-identity off and apply\.\r?$/m, r.out);
+  assert.match(r.stdout, /^REFUSED: the gh-app refresh failed after the install wrote its files\.\r?\nNEXT: run node "\$HOME\/\.pact\/tools\/gh-app\.mjs" refresh --provider claude, or tell the owner, who can turn agent-identity off and apply\.\r?$/m, r.out);
   assert.match(r.stdout, / off and apply\.\r?\nRESULT: refused\r?\n?$/, 'the run ends refused');
   assert.doesNotMatch(r.stdout, /^RESULT: pass/m, r.out);
   assert.equal(envOf(failing).GH_CONFIG_DIR, core.ghConfigDir(failing), 'the writes stand');

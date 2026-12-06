@@ -157,6 +157,8 @@ test('#272 C9: the dry run and the apply say what the backup takes, and a refusa
   const h2 = ownHome(t);
   const after = applyBound(broken, h2);
   refused(after, new RegExp(`^REFUSED: the install failed while it ran\\. The home folder may hold part of this install\\. The files it replaced are in \\.pact/backups/${backups(h2)[0]}; see Undo an apply in docs/install\\.md\\.$`, 'm'));
+  // PACT-209: a run that began writing names only the owner's step, never the rule's own.
+  assert.match(after.stdout, /^REFUSED: the install failed while it ran\..*\r?\nNEXT: stop and tell the owner: the home folder may hold part of this install\./m, after.out);
 });
 
 // ADR 0094: a home install with no configuration renders the pact's default, so its apply carries the rendered hash.

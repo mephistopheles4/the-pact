@@ -1,14 +1,16 @@
-// Every refusal names its way out (PACT-209). Each refusal a pact tool or the
-// install prints says what failed and then, on a NEXT: line, what to do
-// instead. Each tool keeps its next steps in a table beside its refusals: these
-// cases hold every refusal word the tool's code can print to an entry there, and
-// drive one refusal of each tool through its real printer to see the NEXT line
-// come after the refusal line. poster-app.test.mjs runs the poster file itself
-// into `as/not-app`, the refusal that started this. The hooks' texts are held
-// by guard.test.mjs (PACT-202 C1) and athanor-guard.test.mjs.
+// Every refusal names its way out (PACT-209). Each refusal a pact tool, the
+// install, the release bootstrap, the builder or the test runner prints says
+// what failed and then, on a NEXT: line, what to do instead. Each keeps its next
+// steps in a table beside its refusals: these cases hold every refusal word its
+// code can print to an entry there, and drive one refusal of each through its
+// real printer to see the NEXT line come after the refusal line. The install
+// harness's `refused` checks the NEXT line of every install a test refuses;
+// poster-app.test.mjs runs the poster file itself into `as/not-app`, the refusal
+// that started this. The hooks' texts are held by guard.test.mjs (PACT-202 C1)
+// and athanor-guard.test.mjs.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import * as clef from '../../pact/tools/clef.mjs';
@@ -17,7 +19,10 @@ import * as coverage from '../../pact/tools/coverage.mjs';
 import * as ghApp from '../../pact/tools/gh-app.mjs';
 import * as poster from '../../pact/tools/poster.mjs';
 import * as signet from '../../pact/tools/signet.mjs';
+import * as builder from '../../builder/build.mjs';
+import * as bootstrap from '../../bin/pact.mjs';
 import * as core from '../install-core.mjs';
+import * as runner from './run.mjs';
 import { childEnv } from './gate-run.mjs';
 import { REPO } from './text.mjs';
 import { tempDir } from './tree.mjs';
@@ -33,6 +38,8 @@ const unmapped = (text, re, has) => words(text, re).filter(w => !has(w));
 /**
  * The refusal lines in printed output that no NEXT: line follows: each refusal
  * line needs a `NEXT: <words>` line after it, before the RESULT line or the end.
+ * One NEXT line answers every refusal above it, as the poster and the cleaner
+ * print one per rule; the table scans hold each rule to its own entry.
  */
 function missingNext(lines, isRefusal = l => /^REFUSED[ :]/.test(l)) {
   const out = [];
@@ -95,7 +102,9 @@ for (const [name, mod, files] of [
       assert.deepEqual(printed, [`${name}: ${mod.REASONS[id]}`, mod.NEXT[id]], id);
       assert.deepEqual(missingNext(printed, isRefusal), [], id);
     }
-    // Driven: an unknown mode through main prints the reason, then its NEXT line, on stderr.
+    // Driven, for signet: an unknown mode through main prints the reason, then its NEXT line, on stderr.
+    // gh-app.test.mjs's unknown-mode case drives gh-app's.
+    if (name === 'gh-app') return;
     const out = [];
     const err = [];
     const code = await mod.main(['bogus', '--provider', 'claude'], { env: {}, platform: process.platform, out: s => out.push(s), err: s => err.push(s), secrets: new Set() });
@@ -132,4 +141,28 @@ test('PACT-209: every install rule has a NEXT line, and the bootstrap prints one
   const r = spawnSync(process.execPath, [join(REPO, 'gate', 'install.mjs')], { cwd, env, encoding: 'utf8' });
   assert.equal(r.status, 1, r.stdout + r.stderr);
   assert.deepEqual(lines(r.stdout), ['REFUSED: GIT_DIR is set; it redirects git. Nothing was changed.', 'NEXT: unset it in this shell and run the install again.', 'RESULT: refused']);
+});
+
+test('PACT-209: every release-bootstrap refusal rule has a NEXT line, and a usage refusal prints it', t => {
+  assert.deepEqual(unmapped(source('bin/pact.mjs'), /\brefuse\(\s*'([a-z-]+)'/g, r => Object.hasOwn(bootstrap.NEXT_FOR, r)), []);
+  const cwd = tempDir(t, 'pact-refusal-next-');
+  const r = spawnSync(process.execPath, [join(REPO, 'bin', 'pact.mjs'), '--bogus'], { cwd, env: childEnv(), encoding: 'utf8' });
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.deepEqual(lines(r.stdout).slice(-3).map(l => l.split(' ')[0]), ['REFUSED:', 'NEXT:', 'RESULT:'], r.stdout);
+  assert.equal(lines(r.stdout).at(-2), bootstrap.NEXT_FOR['bootstrap-args'], r.stdout);
+});
+
+test("PACT-209: the builder's check and the test runner print a NEXT line after a refusal", t => {
+  const cwd = tempDir(t, 'pact-refusal-next-');
+  const page = join(cwd, 'page.html');
+  writeFileSync(page, 'x');
+  const built = spawnSync(process.execPath, [join(REPO, 'builder', 'build.mjs'), '--overview', page], { cwd, env: childEnv(), encoding: 'utf8' });
+  assert.equal(built.status, 1, built.stdout + built.stderr);
+  assert.deepEqual(missingNext(lines(built.stdout), l => l.startsWith('REFUSE ')), [], built.stdout);
+  assert.ok(lines(built.stdout).includes(builder.NEXT_FOR.path), built.stdout);
+  const ran = spawnSync(process.execPath, [join(REPO, 'gate', 'tests', 'run.mjs'), 'bogus'], { cwd, env: childEnv(), encoding: 'utf8' });
+  assert.equal(ran.status, 2, ran.stdout + ran.stderr);
+  const said = lines(ran.stdout + ran.stderr);
+  assert.ok(said.some(l => l.startsWith('RESULT: refused')), said.join('\n'));
+  assert.equal(said[said.findIndex(l => l.startsWith('RESULT: refused')) - 1], runner.NEXT_FOR.usage, said.join('\n'));
 });

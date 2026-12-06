@@ -177,7 +177,7 @@ export const NEXT = Object.freeze({
   gitconfig: `NEXT: check that ~/.pact may be written, then run ${HELPER} refresh --provider <p>.`,
   git: 'NEXT: check that git runs (git --version), then run again; if it still fails, tell the owner.',
   left: 'NEXT: remove the file or pin entry the line above names, then run forget again.',
-  settings: "NEXT: remove that setting from the settings file, or fix the file so it reads as settings, then run the pact's dry run and apply.",
+  settings: "NEXT: remove that setting from the settings file, or fix the file so it reads as settings, then run the pact's dry run and show it to the owner, who applies it.",
   mode: 'NEXT: the modes are setup, git-credential, gh, status, forget and refresh; the header of gh-app.mjs has their options.',
   gh: 'NEXT: the gh commands this helper runs are listed in its header; run another way, such as through the poster, or ask the owner.',
   refused: `NEXT: run ${HELPER} status --provider <p> and follow its lines; if that doesn't clear it, tell the owner.`,
