@@ -412,7 +412,7 @@ const TOOL_PARTS = new Map(/** @type {Array<[string, Readonly<{ mark: string, te
   })],
   ['signet', Object.freeze({
     mark: 'tool-signet',
-    template: Object.freeze(['- **Secrets through signet.** When a task needs a secret I keep in my password manager, run `node ~/.pact/tools/signet.mjs help` (PowerShell: `node "$HOME/.pact/tools/signet.mjs" help`) and reach it only through signet\'s `run`. Never ask me to paste one, and never print, post or store a value.']),
+    template: Object.freeze(['- **Secrets through signet.** When a task needs a secret I keep in my password manager, run `node ~/.pact/tools/signet.mjs help` (PowerShell: `node "$HOME/.pact/tools/signet.mjs" help`) and reach it only through signet\'s `run`. When it needs one I have not saved yet, ask me to save it in Proton Pass, in the vault kept for agents only, and reach it by its Proton Pass reference the same way. Never ask me to paste one, and never print, post or store a value.']),
   })],
 ]));
 
