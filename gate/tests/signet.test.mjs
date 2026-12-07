@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, utimesSync, w
 import { createHash } from 'node:crypto';
 import { join, parse } from 'node:path';
 import { test } from 'node:test';
-import { FORBIDDEN_ARGS, PIN_TARGET, dataDir, insideHere, logFile, main, passCliKeyName, pinFile, readHidden, sessionDir, tokenTarget } from '../../pact/tools/signet.mjs';
+import { FORBIDDEN_ARGS, NEXT, PIN_TARGET, REASONS, dataDir, insideHere, logFile, main, passCliKeyName, pinFile, readHidden, sessionDir, tokenTarget } from '../../pact/tools/signet.mjs';
 import { REPO } from './text.mjs';
 import { tempDir } from './tree.mjs';
 
@@ -99,8 +99,23 @@ async function setUp(w, provider = 'claude') {
 }
 
 const runArgs = (extra = []) => ['run', '--provider', 'claude', '--reason', REASON, '--secret', `DB_PASSWORD=${REF}`, ...extra, '--', 'probe', '--flag', 'x'];
-/** The last line on stderr: a refusal, after setup's prompt if there was one. */
-const refusal = w => (w.err.at(-1) ?? '').trim();
+/**
+ * A refusal's reason line on stderr, after setup's prompt if there was one. It is also the message of
+ * asserts on runs that pass, so it checks only a refusal: a `signet:` reason must have its id's NEXT
+ * line straight after it, last (PACT-209).
+ */
+const refusal = w => {
+  const last = (w.err.at(-1) ?? '').trim();
+  if (!last.startsWith('NEXT: ')) {
+    assert.ok(!Object.values(REASONS).some(r => last === `signet: ${r}`), `a refusal with no NEXT line: ${last}`);
+    return last;
+  }
+  const reason = (w.err.at(-2) ?? '').trim();
+  const id = Object.keys(REASONS).find(k => reason === `signet: ${REASONS[k]}`);
+  assert.equal(last, id === undefined ? last : NEXT[id], w.err.join(''));
+  assert.ok(Object.values(NEXT).includes(last), last);
+  return reason;
+};
 
 // C6, C5, C7: run's exact pass-cli call, the token in one login's environment only, no forbidden word, and the command's status.
 test('run calls pass-cli exactly as S5.4 says, with the token only in the one login call, and returns the command status', async t => {

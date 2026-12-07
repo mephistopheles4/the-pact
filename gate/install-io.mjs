@@ -331,7 +331,7 @@ function removeTree(ops, home, rel, last) {
     return;
   }
   if (throughLinkWith(ops, home, rel)) throw new Error('a folder to remove resolves elsewhere');
-  for (const n of ops.readdir(p).sort((a, b) => (a === last) - (b === last))) {
+  for (const n of ops.readdir(p).sort((a, b) => Number(a === last) - Number(b === last))) {
     removeTree(ops, home, `${rel}/${n}`);
   }
   ops.rmdir(p);

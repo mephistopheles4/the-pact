@@ -42,6 +42,12 @@ export async function promote(beta, env = process.env, run = execFileSync) {
   const token = tokenFor(env, run);
   const api = env.GITHUB_API_URL || 'https://api.github.com';
   const repo = env.GITHUB_REPOSITORY || 'mephistopheles4/the-pact';
+  /**
+   * One GitHub REST call; its JSON answer, as GitHub shapes it.
+   * @param {string} path
+   * @param {object} [body]
+   * @returns {Promise<any>}
+   */
   async function call(path, body) {
     const r = await fetch(`${api}/repos/${repo}/${path}`, {
       method: body ? 'POST' : 'GET',

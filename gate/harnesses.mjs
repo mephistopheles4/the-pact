@@ -21,6 +21,7 @@ const NAME_MAX = 64;
 const CAP_MAX = 16 * 1024 * 1024;
 
 // Each part's keys: its path key, and the others.
+/** @type {Readonly<Record<string, { path: string, more: string[], ext?: string, formats?: readonly string[] }>>} */
 const PARTS = Object.freeze({
   rules: { path: 'path', more: ['cap', 'sharedCap'], ext: '.md' },
   agents: { path: 'dir', more: ['format'], formats: AGENT_FORMATS },
@@ -70,6 +71,7 @@ const effortList = v => Array.isArray(v) && v.length > 0 && v.every(e => AGENT_E
 /**
  * One entry's given fields, checked and with paths made home-relative.
  * `ctx.inWorkTree` null skips the work-tree check.
+ * @returns {Partial<Record<'name' | 'detect' | 'rules' | 'agents' | 'skills' | 'commands' | 'hooks' | 'models' | 'agentModels' | 'efforts' | 'defaultInstall' | 'capabilities', any>>}
  */
 function checkFields(entry, id, ctx) {
   const out = {};

@@ -11,8 +11,11 @@ import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { REASONS, Refusal, main, realIo } from '../../pact/tools/gh-app.mjs';
+import { Refusal, main, realIo, refusalLines } from '../../pact/tools/gh-app.mjs';
 import { tempDir } from './tree.mjs';
+
+/** What a refusal prints on stderr (PACT-209): its reason line, then its NEXT line. */
+const said = id => refusalLines(id).map(l => `${l}\n`).join('');
 
 const PROGRAMS = ['/usr/bin/secret-tool', '/usr/bin/dbus-run-session', '/usr/bin/gnome-keyring-daemon'];
 const CHILD = fileURLToPath(new URL('./fixtures/gh-app-keyring-child.mjs', import.meta.url));
@@ -63,7 +66,7 @@ test('with no session bus, the Secret Service refuses store, and setup refuses s
   assert.equal(io.credStore.kind, 'secret-service');
   assert.throws(() => io.credStore.read('the-pact/gh-app/claude/key'), e => e instanceof Refusal && e.id === 'store');
   assert.equal(await main(['setup', '--provider', 'claude', '--app-id', '1', '--key', join(dir, 'download.pem')], io), 1);
-  assert.equal(err.join(''), `gh-app: ${REASONS['store/none']}\n`);
+  assert.equal(err.join(''), said('store/none'));
   assert.equal(fetches.length, 0);
   assert.deepEqual([...new Set(spawns)], ['/usr/bin/secret-tool']);
 });

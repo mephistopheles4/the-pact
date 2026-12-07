@@ -349,6 +349,7 @@ export function copyParts(p) {
  * place: three tiers with no ids take TIER_KEYS, and the retired conditions
  * "standard and above" and "thorough only" become their tiers. Anything else
  * is left for partsProblems to judge.
+ * @param {{ hasPlaybooks?: boolean }} [opts]
  */
 export function upgradeParts(p, opts = {}) {
   if (Array.isArray(p.tiers) && p.tiers.length === TIER_KEYS.length && p.tiers.every(t => isObj(t) && !Object.hasOwn(t, 'id'))) p.tiers = p.tiers.map((t, i) => ({ id: TIER_KEYS[i], ...t }));

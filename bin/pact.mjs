@@ -38,6 +38,20 @@ const refuse = (rule, why) => {
   throw new Refusal(rule, why);
 };
 
+// The next step each refusal names (PACT-209): fixed words on a NEXT: line straight after the REFUSED line.
+const AGAIN = 'NEXT: run the command again; if it refuses the same way, tell the owner.';
+export const NEXT_FOR = Object.freeze({
+  'bootstrap-args': 'NEXT: fix the command line as the line above says (docs/install.md lists the options) and run it again.',
+  'bootstrap-git': 'NEXT: install git, or put its folder on PATH as a full path, and run the command again.',
+  'bootstrap-choice': 'NEXT: run the command again with --default or --builder.',
+  'home-path': 'NEXT: give --home the full path of a folder that exists on this machine, and run the command again.',
+  'home-work-tree': 'NEXT: give --home a folder outside any repository, and run the command again.',
+  'release-head': AGAIN,
+  'release-clone': 'NEXT: check that GitHub answers and the folder ~/.pact/source may be written, then run the command again.',
+  'release-list': 'NEXT: check that GitHub answers, then run the command again.',
+  'release-none': 'NEXT: name a release tag that exists (see the releases page), or drop --release or --channel, and run the command again.',
+});
+
 function parseArgs(argv) {
   const out = { choice: null, home: null, channel: null, release: null };
   const usage = () => refuse('bootstrap-args', 'the command takes --default or --builder, --home <path>, and one of --channel stable|beta or --release v1.<n>.0[-beta.<k>], each once. It never applies: run the apply line the dry run prints.');
@@ -169,7 +183,10 @@ async function askTerminal() {
   }
 }
 
-/** One run. Returns the exit code. The options are the command's own; a test hands in the rest. */
+/**
+ * One run. Returns the exit code. The options are the command's own; a test hands in the rest.
+ * @param {{ argv?: string[], env?: NodeJS.ProcessEnv, url?: string, tty?: boolean, ask?: () => Promise<string>, say?: (line: string) => void, stdio?: import('node:child_process').StdioOptions }} [opts]
+ */
 export async function main({
   argv = process.argv.slice(2),
   env = process.env,
@@ -218,6 +235,7 @@ export async function main({
     return pass(args, run) ? 0 : 1;
   } catch (e) {
     say(`REFUSED: ${e instanceof Refusal ? `${e.message} [${e.rule}]` : 'the bootstrap failed.'}`);
+    say((e instanceof Refusal && NEXT_FOR[/** @type {keyof typeof NEXT_FOR} */ (e.rule)]) || AGAIN);
     say('RESULT: refused');
     return 1;
   }
