@@ -146,6 +146,20 @@ in the platform's secret store. `status` names it on its `store:` line.
   kept with the cached tokens until `forget`. Either way `gh` runs in your folder
   with `GH_REPO` set to that repo, and a `gh` it starts that comes back to
   `gh-app.mjs gh` is refused.
+- **CI watches poll once a minute at most.** In both entries, `gh run watch`,
+  and `gh pr checks` with `--watch`, are refused before any token is minted
+  when `--interval` (or `-i`) is missing, under 60 or not a whole number: the
+  app's hourly REST quota is shared by every session on it, and gh's default
+  watch polls every few seconds. Wait for the Brigade pane's PR note, or rerun
+  with `--interval 60` or more.
+- **A count of `gh` runs.** Each `gh` run that gets as far as starting `gh`
+  adds one to `~/.pact/gh-app-calls.json`, under its UTC hour and
+  `<provider>/<session>`, so an overrun of the quota shows which sessions made
+  the calls. The session is `CLAUDE_CODE_SESSION_ID` for Claude Code; Codex,
+  Antigravity and a missing or odd id count as `unknown`. It keeps 48 hours,
+  holds no call text, token or output, and counts runs, not the REST calls
+  one run makes. A count that can't be read or written is skipped, never a
+  reason to stop the call, and two sessions writing at once can lose one.
 - **The gh environment (Claude Code on Windows).** A session's plain `gh` runs
   as the app. It installs only with the switch on, Claude Code taken, on
   Windows, and outside Claude Code cloud (`CLAUDE_CODE_REMOTE` unset); anywhere
@@ -416,7 +430,9 @@ apply refuses: put its value back, or follow [Updating later](install.md#updatin
 A missing or changed gitconfig doesn't block this. The gh environment goes too:
 its keys first, then its four files and its two folders; a folder holding a
 file the pact didn't write stays, with a WARN naming the folder.
-`~/.pact/gh-path.json` stays: `gh` mode and the git helper use it.
+`~/.pact/gh-path.json` stays: `gh` mode and the git helper use it. So does
+`~/.pact/gh-app-calls.json`, the count of `gh` runs; delete it yourself if you
+want it gone.
 
 ## Rolling back
 

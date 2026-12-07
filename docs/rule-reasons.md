@@ -69,7 +69,9 @@ This file is never installed.
 waits on CI. Every session on one `gh` login shares its hourly REST quota,
 `gh run watch` refreshes every 3 seconds by default, and once the quota is
 spent no session on that login can read CI runs, jobs or logs until it resets.
-Nothing else paces a watch or checks the quota first.
+While an agent app is pinned, `gh-app.mjs` refuses a watch that polls more
+often than once a minute; with no app pinned, and for the quota as a whole,
+nothing else paces a watch or checks the quota first.
 
 ## What no read looks for
 
