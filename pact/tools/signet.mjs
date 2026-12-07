@@ -327,6 +327,9 @@ function baseEnv(io, p, reason) {
 
 /**
  * The allow-list environment (spec S3.6): a few system variables, the account's own home variables, and the base.
+ * @param {any} io
+ * @param {string} p
+ * @param {string} [reason]
  * @param {Backend} [backend]
  */
 export function allowEnv(io, p, reason, backend = PROTON) {
