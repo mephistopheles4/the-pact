@@ -693,7 +693,10 @@ fake `pass-cli` is now. No test runs a real `op` or `pass-cli`.
     reference whose item name holds `=` and `#` resolves and masks, which
     checks S3.2 and S5.2 against the real `pass-cli`. A second `run` names an
     item whose title holds `$HOME` and `${HOME}` literally, and it must resolve
-    to that item, not to an expanded name.
+    to that item, not to an expanded name. A third names an item whose title
+    holds `?`, a backtick and a backslash, and it must resolve to that item;
+    on a mismatch, those characters go back on the banned list (PACT-235 Test
+    round 1).
 
   The result, with no value, goes on the issue.
 
