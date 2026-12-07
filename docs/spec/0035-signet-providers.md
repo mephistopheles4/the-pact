@@ -221,7 +221,7 @@ provider's password manager is decided. The spec counts once it is on `main`.
      unknown`, `store: <kind> (not answering)`, both program lines and
      `session: closed`, and exits 0, as it reports a failed store today.
    - **`status` with no `--provider`** prints one line per S4.3 candidate,
-     `<p>: <manager id>|none|unknown`, and no other line, so the owner can
+     `<p>: <manager id>|none|unknown|both`, and no other line, so the owner can
      see every provider set up, custom ones included. It prints no pin, path
      or value.
 5. **help** gives one text for both managers:

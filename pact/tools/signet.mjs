@@ -10,7 +10,7 @@
 // The rest of signet reaches the manager only through the row's members.
 //
 //   node signet.mjs setup  --provider <p> [--store file] [--program <path>]
-//   node signet.mjs run    --provider <p> --reason "<text>" --secret NAME=pass://<vault>/<item>/<field> [--secret ...] -- <command> [args...]
+//   node signet.mjs run    --provider <p> --reason "<text>" --secret NAME=<pass://... or op://...> [--secret ...] -- <command> [args...]
 //   node signet.mjs list   --provider <p> --reason "<text>" [--vault <name>]
 //   node signet.mjs status --provider <p>
 //   node signet.mjs forget --provider <p>
@@ -35,7 +35,15 @@ import { isAbsolute, join, parse, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Refusal, deletePassCliKey, envGet, keyFolder, keyFolderInUse, makeStore, tidyKeyFolder } from './keystore.mjs';
 
+// The harness names. A provider may also take any name the rule below takes (spec 0035 S2).
 export const PROVIDERS = Object.freeze(['claude', 'codex', 'antigravity']);
+// A provider's name (spec 0035 S2.1): lower case only, so two names never share a folder on a file system that ignores
+// case, and no `.`, `/` or `\`, so a name is one folder and one store target part, never a path.
+const PROVIDER_RE = /^[a-z](?:[a-z0-9-]{0,30}[a-z0-9])?$/;
+// The pin targets' last parts, and Windows device names, since the name becomes a folder (spec 0035 S2.2).
+const RESERVED = new Set(['pass-cli', 'op', 'con', 'prn', 'aux', 'nul', ...[1, 2, 3, 4, 5, 6, 7, 8, 9].flatMap(n => [`com${n}`, `lpt${n}`])]);
+/** Whether a name is a provider's: the rule's, and not reserved. @param {unknown} p */
+export const providerName = p => typeof p === 'string' && PROVIDER_RE.test(p) && !RESERVED.has(p);
 const NS = 'signet';
 const PASS_NAMES = Object.freeze(['pass-cli', 'pass-cli.exe']);
 const OP_NAMES = Object.freeze(['op', 'op.exe']);
@@ -56,7 +64,7 @@ export const OP_FORBIDDEN_ARGS = Object.freeze(['read', 'inject', 'get', 'create
 export const REASONS = Object.freeze({
   usage: 'usage: run node signet.mjs help',
   mode: 'unknown mode: run node signet.mjs help',
-  provider: 'the provider is not claude, codex or antigravity',
+  provider: 'the provider name is not 1 to 32 lower-case letters, digits or dashes starting with a letter, or it is reserved',
   platform: 'signet runs on Windows, macOS and Linux only',
   cloud: 'a cloud session keeps no Proton Pass token',
   'node-debug': 'NODE_DEBUG is set: Node would print the login\'s environment, with the token, to stderr',
@@ -95,7 +103,7 @@ const SIGNET = 'node "$HOME/.pact/tools/signet.mjs"';
 export const NEXT = Object.freeze({
   usage: `NEXT: run ${SIGNET} help for the modes and their options, fix the command line and run again.`,
   mode: `NEXT: the modes are setup, run, list, status, forget and help; run ${SIGNET} help.`,
-  provider: 'NEXT: give --provider claude, codex or antigravity, the harness this session runs in, and run again.',
+  provider: 'NEXT: give --provider your harness\'s name (claude, codex or antigravity), or another name only when the owner names it for the task; then run again.',
   platform: 'NEXT: run it on Windows, macOS or Linux; elsewhere, ask the owner how to reach the secret.',
   cloud: "NEXT: a cloud session gets no secret through signet. Hand the step that needs it back to the owner's local session.",
   'node-debug': 'NEXT: unset NODE_DEBUG in the shell that runs signet, then run it again.',
@@ -119,8 +127,8 @@ export const NEXT = Object.freeze({
   'store/none': 'NEXT: start a Secret Service (such as gnome-keyring), or run setup with --store file, then run again.',
   'store/file': 'NEXT: run setup with --store file, or forget every provider first, then run setup again.',
   forget: 'NEXT: fix the step the lines above name, then run forget again.',
-  manager: 'NEXT: the owner sets settings.password-manager in ~/.pact/config.json to proton-pass or 1password, or removes it, and installs again.',
-  'manager/other': `NEXT: the owner runs ${SIGNET} forget --provider <p>, then setup again with the manager the setting names.`,
+  manager: 'NEXT: pass setup --manager proton-pass or 1password, or set settings.password-manager in ~/.pact/config.json to one of them, or remove it.',
+  'manager/other': `NEXT: the owner runs ${SIGNET} forget --provider <p>, then setup --provider <p> --manager <id> in their own terminal.`,
   'program/old': 'NEXT: the owner updates the password manager program, then runs setup again.',
   refused: `NEXT: run ${SIGNET} help and use one of the calls it lists.`,
 });
@@ -697,7 +705,7 @@ async function setup(io, p, b, { store, passCli }) {
 
   // The owner sees which program gets the token before pasting it.
   say(io, `signet: ${b.program} found at ${plain(path)}, version ${plain(version)}; if that is not the one you installed, press Ctrl+C`, 'err');
-  io.err(`signet: paste the access token for ${p}, then Enter (it is not shown): `);
+  io.err(`signet: paste the ${b.label} token for ${p}, then Enter (it is not shown): `);
   const token = String(await io.readHidden()).trim();
   if (!b.checkToken(token)) refuse('token/shape');
   guard(io, token);
@@ -776,10 +784,7 @@ function restorePin(io, before, b) {
  * the command.
  */
 async function run(io, p, b, { reason, secrets, command }) {
-  checkReason(reason);
   const refs = checkSecrets(secrets, b);
-  if (command.length === 0 || command.some(w => ANY_REF.test(w))) refuse('command');
-  if (Object.values(io.env ?? {}).some(v => typeof v === 'string' && ANY_REF.test(v))) refuse('secret/env');
   const program = findProgram(io, command[0]);
   if (!program || managerProgram(io, program)) refuse('command');
   if (io.platform === 'win32' && /\.(?:cmd|bat)$/i.test(program)) refuse('command/shell');
@@ -801,7 +806,6 @@ async function run(io, p, b, { reason, secrets, command }) {
 
 /** list: vault names, or one vault's item titles with their ids, and nothing else from the JSON. */
 async function list(io, p, b, { reason, vault }) {
-  checkReason(reason);
   if (vault !== undefined && !b.checkPart(vault)) refuse('usage');
   const pin = loadPin(io, b);
   logUse(io, { provider: p, manager: b.id, mode: 'list', reason, ...(vault === undefined ? {} : { vault }) });
@@ -833,27 +837,90 @@ function protonRows(v, vault) {
   return lines.some(l => l === null) ? null : lines;
 }
 
-/** status: never a value. */
-function status(io, p, b) {
-  say(io, `manager: ${b.id}`);
-  let token = 'absent';
-  let answers = true;
+/**
+ * The provider's manager, from the store alone (spec 0035 S3.1): the row whose token target holds a token for it.
+ * 'none' with no token, 'both' when more than one row holds one, 'unknown' when any row's read fails. No setting.
+ * @param {any} io @param {string} p
+ * @returns {{ state: 'one', row: Backend } | { state: 'none' | 'both' | 'unknown', row: null }}
+ */
+function managerFor(io, p) {
+  const held = [];
   try {
-    if (io.credStore.read(b.targets.token(p))) token = 'present';
+    for (const row of Object.values(BACKENDS)) if (io.credStore.read(row.targets.token(p))) held.push(row);
   } catch {
-    answers = false;
+    return { state: 'unknown', row: null };
   }
-  say(io, `token: ${answers ? token : 'unknown'}`);
-  say(io, `store: ${io.credStore.kind ?? 'none'}${answers ? '' : ' (not answering)'}`);
+  if (held.length > 1) return { state: 'both', row: null };
+  return held.length ? { state: 'one', row: held[0] } : { state: 'none', row: null };
+}
+
+/** The provider's manager for run and list: fails closed on a store that doesn't answer, both tokens or none. @param {any} io @param {string} p */
+function providerManager(io, p) {
+  const m = managerFor(io, p);
+  if (m.state === 'unknown') refuse('store');
+  if (m.state === 'both') refuse('manager/other');
+  if (m.state === 'none') refuse('token/missing');
+  return /** @type {Backend} */ (m.row);
+}
+
+/** A row's pin line: its path and version, or missing. @param {any} io @param {Backend} b */
+function pinLine(io, b) {
   let pin = null;
   try {
     pin = loadPin(io, b);
   } catch {
     pin = null;
   }
-  say(io, `${b.program}: ${pin ? `${pin.path} ${pin.version}` : 'missing'}`);
-  // With no token there is no session to ask about, and asking would make pass-cli create the session folder again.
-  say(io, `session: ${pin && token === 'present' && b.open(io, p, pin) ? 'open' : 'closed'}`);
+  return { pin, line: `${b.program}: ${pin ? `${pin.path} ${pin.version}` : 'missing'}` };
+}
+
+/**
+ * The providers that may hold a token (spec 0035 S4.3): the harness names, and each folder in signet's data folder
+ * whose name the rule takes. setup makes `<data>/<p>/` for every provider it sets up. A data folder that can't be read
+ * (but missing) throws, so a caller keeps what it would drop.
+ * @param {any} io
+ */
+function candidates(io) {
+  /** @type {string[]} */
+  let names = [];
+  try {
+    /** @type {import('node:fs').Dirent[]} */
+    const entries = io.fs.readdirSync(dataDir(io), { withFileTypes: true });
+    names = entries.filter(d => d.isDirectory()).map(d => d.name);
+  } catch (e) {
+    if (/** @type {any} */ (e)?.code !== 'ENOENT') throw e;
+  }
+  return [...new Set([...PROVIDERS, ...names.filter(providerName)])].sort();
+}
+
+/** status: never a value. With no provider, one line per provider that may hold a token, and its manager (spec 0035 S4.4). */
+function status(io, p) {
+  if (p === undefined) {
+    for (const q of candidates(io)) {
+      const m = managerFor(io, q);
+      say(io, `${q}: ${m.state === 'one' ? /** @type {Backend} */ (m.row).id : m.state === 'both' ? 'both' : m.state}`);
+    }
+    return;
+  }
+  const m = managerFor(io, p);
+  if (m.state === 'both') refuse('manager/other');
+  if (m.state !== 'one') {
+    // No manager, or a store that doesn't answer: both managers' pins, and no session to ask about.
+    say(io, `manager: ${m.state}`);
+    say(io, `token: ${m.state === 'none' ? 'absent' : 'unknown'}`);
+    say(io, `store: ${io.credStore.kind ?? 'none'}${m.state === 'none' ? '' : ' (not answering)'}`);
+    for (const row of Object.values(BACKENDS)) say(io, pinLine(io, row).line);
+    say(io, 'session: closed');
+    say(io, `log: ${logFile(io)}`);
+    return;
+  }
+  const b = /** @type {Backend} */ (m.row);
+  say(io, `manager: ${b.id}`);
+  say(io, 'token: present');
+  say(io, `store: ${io.credStore.kind ?? 'none'}`);
+  const { pin, line } = pinLine(io, b);
+  say(io, line);
+  say(io, `session: ${pin && b.open(io, p, pin) ? 'open' : 'closed'}`);
   say(io, `log: ${logFile(io)}`);
 }
 
@@ -960,7 +1027,7 @@ function opForget(io, p) {
     failed.push('token');
   }
   try {
-    if (PROVIDERS.every(q => !io.credStore.read(opTokenTarget(q)))) {
+    if (candidates(io).every(q => !io.credStore.read(opTokenTarget(q)))) {
       io.credStore.delete(OP_PIN_TARGET);
       io.fs.rmSync(opPinFile(io), { force: true });
     }
@@ -970,43 +1037,26 @@ function opForget(io, p) {
   return failed;
 }
 
-export const HELP = `signet: use a secret from Proton Pass by reference, as your provider's agent identity
+export const HELP = `signet: use a secret from your password manager by reference, as your provider's agent identity
 
-  node signet.mjs run    --provider <p> --reason "<text>" --secret NAME=pass://<vault>/<item>/<field> [--secret ...] -- <command> [args...]
+  node signet.mjs run    --provider <p> --reason "<text>" --secret NAME=<reference> [--secret ...] -- <command> [args...]
   node signet.mjs list   --provider <p> --reason "<text>" [--vault <name>]
-  node signet.mjs status --provider <p>
+  node signet.mjs status [--provider <p>]
   node signet.mjs forget --provider <p>
-  node signet.mjs setup  --provider <p> [--store file] [--program <path>]   (the owner's, in their own terminal)
+  node signet.mjs setup  --provider <p> [--manager proton-pass|1password] [--store file] [--program <path>]   (the owner's, in their own terminal)
 
-<p> is claude, codex or antigravity.
+<p> is your harness's name (claude, codex or antigravity), or another only when the owner names it for the task.
+A provider uses the password manager it was set up with: status --provider <p> names it. Its references:
+- Proton Pass: pass://<vault>/<item>/<field>, each part with no / and no control character, not starting with a dash.
+- 1Password: op://<vault>/<item>/[<section>/]<field>, each part letters, digits, spaces, dots, underscores or dashes, not starting with a dash. A part with other characters is given by its ID, which list prints for items.
 
 Rules for an agent:
-- Give a reason on every use, in your own words: "<issue or session>: <what for>". It leaves the machine, so put no secret, reference or outside text in it.
+- Give a reason on every use, in your own words: "<issue or session>: <what for>". With Proton Pass it leaves the machine; with 1Password it stays in signet's use log on this machine, which any process running as you can rewrite. Put no secret, reference or outside text in it.
 - Name secrets by reference only. signet takes no value, and prints none.
 - Use a secret only for the task the owner asked for, in a command run on this machine.
 - Let the program read the secret from its environment and use it itself. Never copy the value into another command's arguments, a file, or a request you write.
 - Never put a value in chat, a file in a repo, an issue, a pull request, a URL or a web form.
-- pass-cli masks values in the command's output, but not one encoded, sliced, written to a file, or short.
-- To run a shell line, name the shell: pwsh -NoProfile -Command ..., sh -c ....
-- On a refusal, say so in one line and ask the owner. Never work around it.`;
-
-export const OP_HELP = `signet: use a secret from 1Password by reference, as your provider's agent identity
-
-  node signet.mjs run    --provider <p> --reason "<text>" --secret NAME=op://<vault>/<item>/[<section>/]<field> [--secret ...] -- <command> [args...]
-  node signet.mjs list   --provider <p> --reason "<text>" [--vault <name>]
-  node signet.mjs status --provider <p>
-  node signet.mjs forget --provider <p>
-  node signet.mjs setup  --provider <p> [--store file] [--program <path>]   (the owner's, in their own terminal)
-
-<p> is claude, codex or antigravity.
-
-Rules for an agent:
-- Give a reason on every use, in your own words: "<issue or session>: <what for>". 1Password records no reason: it stays in signet's use log on this machine, which any process running as you can rewrite. Put no secret, reference or outside text in it.
-- Name secrets by reference only. signet takes no value, and prints none. A part 1Password's references can't hold is given by its ID, which list prints for items.
-- Use a secret only for the task the owner asked for, in a command run on this machine.
-- Let the program read the secret from its environment and use it itself. Never copy the value into another command's arguments, a file, or a request you write.
-- Never put a value in chat, a file in a repo, an issue, a pull request, a URL or a web form.
-- op masks values in the command's output, as a best effort, but not one encoded, sliced, written to a file, or short.
+- The manager masks values in the command's output (1Password as a best effort), but not one encoded, sliced, written to a file, or short.
 - To run a shell line, name the shell: pwsh -NoProfile -Command ..., sh -c ....
 - On a refusal, say so in one line and ask the owner. Never work around it.`;
 
@@ -1094,7 +1144,6 @@ const PROTON = Object.freeze({
   // pass-cli's keyring key for the session (Windows) may outlive the token and folder after a part-failed forget; its delete succeeds when nothing is there.
   leftover: /** @param {any} io @param {string} p */ (io, p) => passCliKeyName(io, p) !== null,
   revoke: 'revoking the agent itself is yours, in Proton Pass',
-  help: HELP,
   targets: Object.freeze({ token: tokenTarget, pin: PIN_TARGET, pinFile, folder: sessionDir }),
   words: Object.freeze({}),
 });
@@ -1129,7 +1178,7 @@ function opTokenEnv(io, p, pin) {
 /** Whether the op pin is still there with no provider holding a 1Password token; a store that doesn't answer counts. */
 function opPinLeft(io) {
   try {
-    if (PROVIDERS.some(q => io.credStore.read(opTokenTarget(q)))) return false;
+    if (candidates(io).some(q => io.credStore.read(opTokenTarget(q)))) return false;
     return io.fs.existsSync(opPinFile(io)) || Boolean(io.credStore.read(OP_PIN_TARGET));
   } catch {
     return true;
@@ -1228,7 +1277,6 @@ const ONEPASS = Object.freeze({
   // The op pin once no provider holds a 1Password token: a part-failed forget may have left it.
   leftover: opPinLeft,
   revoke: 'revoking the service account is yours, in 1Password',
-  help: OP_HELP,
   targets: Object.freeze({ token: opTokenTarget, pin: OP_PIN_TARGET, pinFile: opPinFile, folder: opConfigDir }),
   words: OP_WORDS,
 });
@@ -1258,10 +1306,24 @@ export function managerOf(io) {
   return BACKENDS[/** @type {keyof typeof BACKENDS} */ (value)];
 }
 
+/**
+ * The words for a refusal raised before the provider's manager is known, and forget's closing line when no manager held
+ * anything: the setting's row, else Proton Pass's. It never refuses (spec 0035 S3.4).
+ * @param {any} io
+ * @returns {Backend}
+ */
+function wordsRow(io) {
+  try {
+    return io.fs ? managerOf(io) : PROTON;
+  } catch {
+    return PROTON;
+  }
+}
+
 // ---------------------------------------------------------------- command line
 
 const FLAGS = Object.freeze({
-  setup: ['--provider', '--store', '--program', '--pass-cli'],
+  setup: ['--provider', '--manager', '--store', '--program', '--pass-cli'],
   run: ['--provider', '--reason', '--secret'],
   list: ['--provider', '--reason', '--vault'],
   status: ['--provider'],
@@ -1273,6 +1335,7 @@ const FLAGS = Object.freeze({
 export function parseArgs(argv) {
   const [mode, ...tail] = argv;
   if (typeof mode !== 'string' || !Object.hasOwn(FLAGS, mode)) return refuse('mode');
+  /** @type {Record<string, string>} */
   const flags = {};
   const secrets = [];
   let command = null;
@@ -1291,7 +1354,10 @@ export function parseArgs(argv) {
     i += 1;
   }
   if (mode === 'help') return { mode, flags, secrets, command: [] };
-  if (!Object.hasOwn(flags, '--provider') || !PROVIDERS.includes(flags['--provider'])) return refuse('provider');
+  // status alone may leave out the provider, to list the providers set up (spec 0035 S4.4).
+  if (!Object.hasOwn(flags, '--provider') ? mode !== 'status' : !providerName(flags['--provider'])) return refuse('provider');
+  // A manager is one of BACKENDS' own keys, so `constructor` is no manager (spec 0035 S4.1).
+  if (flags['--manager'] !== undefined && !Object.hasOwn(BACKENDS, flags['--manager'])) return refuse('usage');
   if (mode === 'run' && command === null) return refuse('usage');
   if (flags['--store'] !== undefined && flags['--store'] !== 'file') return refuse('usage');
   // --pass-cli is --program's old name (spec 0034 S2.5): one of the two, never both.
@@ -1309,15 +1375,8 @@ export async function main(argv, io = realIo()) {
     if (mode === '--child') return await child(io, argv.slice(1));
     const { flags, secrets, command } = parseArgs(argv);
     if (mode === 'help') {
-      // The help names the configured manager; a setting no row has still gets Proton's, as help never refuses.
-      /** @type {Backend} */
-      let shown = PROTON;
-      try {
-        if (io.fs) shown = managerOf(io);
-      } catch {
-        shown = PROTON;
-      }
-      io.out(`${shown.help}\n`);
+      // One text for both managers, whatever the setting (spec 0035 S4.5).
+      io.out(`${HELP}\n`);
       return 0;
     }
     const p = flags['--provider'];
@@ -1329,16 +1388,22 @@ export async function main(argv, io = realIo()) {
     // Attacker: a session's mistake (0026 S4.5).
     if (Object.entries(io.env ?? {}).some(([k, v]) => k.toUpperCase() === 'NODE_DEBUG' && typeof v === 'string' && v !== '')) refuse('node-debug');
     needPlatform(io);
-    // forget runs every row's steps whatever the setting (spec 0034 S4.9), so a value no row has never blocks it.
-    try {
-      b = managerOf(io);
-    } catch (e) {
-      if (mode !== 'forget' || !(e instanceof Refusal)) throw e;
-      b = PROTON;
-    }
+    // The setting is setup's default manager only (spec 0035 S3.2, S4.1): --manager skips it, and a value no row has
+    // refuses setup alone. Every other mode reads the provider's manager from the store.
+    if (mode === 'setup') b = flags['--manager'] !== undefined ? BACKENDS[/** @type {keyof typeof BACKENDS} */ (flags['--manager'])] : managerOf(io);
     io.credStore ??= makeStore(io, { namespace: NS });
     // --pass-cli is Proton's old name for --program (spec 0034 S2.5): with 1Password it is a usage slip.
     if (mode === 'setup' && b !== PROTON && flags['--pass-cli'] !== undefined) refuse('usage');
+    if (mode === 'run' || mode === 'list') {
+      // What the caller typed is checked before the store is read for the provider's manager: a pass:// or op://
+      // value in the reason, the command or the environment refuses with no store call (spec 0034 S3.1).
+      checkReason(flags['--reason']);
+      if (mode === 'run') {
+        if (command.length === 0 || command.some(w => ANY_REF.test(w))) refuse('command');
+        if (Object.values(io.env ?? {}).some(v => typeof v === 'string' && ANY_REF.test(v))) refuse('secret/env');
+      }
+      b = providerManager(io, p);
+    }
     if (mode === 'setup') {
       await setup(io, p, b, { store: flags['--store'], passCli: flags['--program'] ?? flags['--pass-cli'] });
       return 0;
@@ -1349,15 +1414,15 @@ export async function main(argv, io = realIo()) {
       return 0;
     }
     if (mode === 'forget') {
-      forget(io, p, b);
+      forget(io, p, wordsRow(io));
       return 0;
     }
-    status(io, p, b);
+    status(io, p);
     return 0;
   } catch (e) {
     const id = e instanceof Refusal && Object.hasOwn(REASONS, e.id) ? e.id : 'refused';
     try {
-      for (const line of refusalLines(id, b)) say(io, line, 'err');
+      for (const line of refusalLines(id, b ?? wordsRow(io))) say(io, line, 'err');
     } catch {
       // nothing more to say
     }
