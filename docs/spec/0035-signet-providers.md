@@ -1,6 +1,7 @@
 # Spec: signet's custom providers, each with its own password manager
 
-Status: draft 1, before Design round 1. PACT-242. A delta on
+Status: draft 2, after Design round 1 (the spec pair and the security pair),
+with its fixes folded in. PACT-242. A delta on
 [0034](0034-signet-1password.md) (signet with 1Password) and
 [0026](0026-signet.md) (signet): signet keeps its modes, backends, refusals
 and guard. What changes is which names a provider can take, and where a
@@ -26,8 +27,10 @@ provider's password manager is decided. The spec counts once it is on `main`.
   `config.json` would show in the builder, but a session can edit that file,
   so a steered session could switch a provider's manager. The store already
   holds at most one manager's token per provider (0034 S2.2). Reading the
-  manager from the store needs no new file and no migration, and no session
-  can change it, since only setup writes the store (Q1). The builder no longer
+  manager from the store needs no new file and no migration. Only setup
+  writes the store through signet; a process running as the owner can still
+  write it past the guard's speed bump (`Agents share your OS user`), which
+  is harder than editing a settings file and gains no secret (Q1). The builder no longer
   shows which manager each provider uses; `status` does.
 - **Trade-off: free names against a registry.** A list of allowed names in
   `config.json` would bound nothing a session can't edit. The bound is that
@@ -76,12 +79,16 @@ provider's password manager is decided. The spec counts once it is on `main`.
    a provider holds one manager's token at most, so a switch reaches only a
    manager the owner set up for it.
 3. **forget's pin cleanup** deletes the 1Password pin once none of the three
-   providers holds a 1Password token (`PROVIDERS.every(...)`).
+   providers holds a 1Password token (`PROVIDERS.every(...)` in `opForget`),
+   and the 1Password row's `leftover`, `opPinLeft`, makes the same check
+   (`PROVIDERS.some(...)`) to decide whether forget has 1Password work left.
 4. **The text follows the setting.** The render fills `__PACT_MANAGER__` in
    signet's rule bullet with the setting's label (`gate/render-core.mjs`); the
    dry run picks signet's and linear-app's WARN lines from `TOOL_WARNS` or its
-   1Password table by the setting (`gate/install-core.mjs`); the builder fills
-   the same placeholder (`builder/build.mjs`).
+   1Password table by the setting (`gate/install-core.mjs`'s `toolsBlock`,
+   whose `manager` parameter `gate/install-run.mjs` passes); the builder fills
+   the same placeholder (`builder/build.mjs`), and the Scriptorium page swaps
+   the label in signet's part by the chosen value (`builder/scriptorium.mjs`).
 5. **linear-app** has its own `managerOf`, read once per invocation. Its
    reference check, readiness check (`signetReady`: the program line of the
    configured manager), `linear-app.json` reading and words follow it.
@@ -113,15 +120,22 @@ provider's password manager is decided. The spec counts once it is on `main`.
    only by variables a session sets, so a binding would be a speed bump that
    reads as a gate. The threat model's reach line names custom providers
    (S6.3), and `docs/signet.md` says to `forget` a test provider once its
-   check is done. ⚑ This is an auth residual, so it goes to the owner (S10.2).
+   check is done.
+   - **A session picks its provider,** so it can pick one whose manager
+     leaves a wider trail gap: through a 1Password provider, the command can
+     read the service-account token from its parent, and no reason leaves the
+     machine (0034 S7.4). The mitigation is the owner's grant: a custom
+     provider's agent or service account reaches a test-only vault, carries
+     an expiry, and is forgotten and revoked once its use is done.
+   - ⚑ This is an auth residual, so it goes to the owner (S10.2).
 5. **The term (Q6).** `CONTEXT.md` defines it: "**Provider** (signet): the
    name signet keeps an agent identity under: a harness's name, or one the
    owner picks." The flag stays `--provider`.
 6. **The refusal.** `provider`'s words become "the provider name is not 1 to
    32 lower-case letters, digits or dashes starting with a letter, or it is
-   reserved", and its `NEXT` line "give --provider the name the owner set up:
-   claude, codex or antigravity for this session's harness, or a name of
-   their own; then run again."
+   reserved", and its `NEXT` line "give --provider your harness's name
+   (claude, codex or antigravity), or another name only when the owner names
+   it for the task; then run again."
 
 ## S3 A provider's manager
 
@@ -134,10 +148,14 @@ provider's password manager is decided. The spec counts once it is on `main`.
    - **more than one:** refuses `manager/other` in every mode but `forget`
      and `help`, never picking one (Q11). Only a store written around signet
      can hold both, since setup refuses it;
-   - **a read that fails:** refuses `store`, as a failed token read does now.
+   - **a read that fails,** any row's, even when another row's read found a
+     token: `run` and `list` refuse `store`, failing closed; `status` reports
+     it (S4.4).
+   - **The cost:** one store read per row where there was one, on each `run`,
+     `list` and `status`; accepted, since each read is one store call.
 2. **`run`, `list` and `status` read no setting.** `managerOf` is called only
-   by `setup` (S4.1) and by `help` (S4.5), and for refusal words before a
-   provider's manager is known (S3.4). So editing `config.json` no longer
+   by `setup` (S4.1), and for refusal words before a provider's manager is
+   known (S3.4). `help` reads none (S4.5). So editing `config.json` no longer
    steers a run, and a setting value no row has refuses only `setup`.
 3. **No migration.** A provider set up before this change holds the token of
    the manager the setting named then, so it keeps that manager whatever the
@@ -147,7 +165,15 @@ provider's password manager is decided. The spec counts once it is on `main`.
    `provider`, `node-debug`, a store failure) takes the words of the
    setting's row, and Proton Pass's when the setting is missing or no row
    has it; reading the setting for words never refuses.
-5. **What stays per manager,** from 0034 S2.4: each manager's own token
+5. **NEXT lines that change,** each held by `refusal-next.test.mjs`:
+   - `manager/other`: "NEXT: the owner runs signet.mjs forget --provider
+     <p>, then setup --provider <p> --manager <id> in their own terminal."
+   - `manager` (now refused by setup alone): "NEXT: pass setup --manager
+     proton-pass or 1password, or set settings.password-manager in
+     ~/.pact/config.json to one of them, or remove it."
+   - `store` keeps "run status", since status no longer refuses `store`
+     (S4.4).
+6. **What stays per manager,** from 0034 S2.4: each manager's own token
    target, pin, pin file and per-provider folder. Pins stay shared by the
    providers on one manager.
 
@@ -157,7 +183,8 @@ provider's password manager is decided. The spec counts once it is on `main`.
    - **Default:** the `password-manager` setting's value, read by `managerOf`;
      a setting no row has refuses `manager`, as now, and `--manager` given
      skips the read.
-   - **Any other `--manager` value** refuses `usage`.
+   - **Any other `--manager` value** refuses `usage`. The value is matched as
+     an own key of `BACKENDS` (`Object.hasOwn`), so `constructor` refuses.
    - **`--pass-cli`** stays `--program`'s synonym with Proton Pass and refuses
      `usage` with 1Password, now judged by the manager setup uses.
    - **The other manager's state** for the provider refuses `manager/other`,
@@ -175,6 +202,8 @@ provider's password manager is decided. The spec counts once it is on `main`.
    - **The candidates:** the three harness names, and each folder name in
      signet's data folder that the name rule takes and isn't reserved.
    - **The pin goes** when no candidate holds a 1Password token.
+   - **`opPinLeft`,** the 1Password row's `leftover`, takes the same
+     candidates, so the two never disagree.
    - **Why the folders, not the store's listing:** on Linux the Secret
      Service lists by decrypting every item of the namespace (`secret-tool
      search --all`), and setup makes `<data>/<p>/` for every provider it sets
@@ -188,14 +217,21 @@ provider's password manager is decided. The spec counts once it is on `main`.
    (`pass-cli: ...`, then `op: ...`), each pin's path and version or
    `missing`, and `session: closed`; it reads no setting. With both tokens,
    `status` refuses `manager/other`.
+   - **A store read that fails:** status prints `manager: unknown`, `token:
+     unknown`, `store: <kind> (not answering)`, both program lines and
+     `session: closed`, and exits 0, as it reports a failed store today.
+   - **`status` with no `--provider`** prints one line per S4.3 candidate,
+     `<p>: <manager id>|none|unknown`, and no other line, so the owner can
+     see every provider set up, custom ones included. It prints no pin, path
+     or value.
 5. **help** gives one text for both managers:
    - both reference forms, `pass://<vault>/<item>/<field>` and
      `op://<vault>/<item>/[<section>/]<field>`, with each manager's part rule;
    - "a provider uses the manager it was set up with: `status --provider
      <p>` names it";
    - what leaves the machine with each manager, in 0034's words;
-   - `<p>`'s line: "a harness name (claude, codex or antigravity) or a name
-     the owner set up".
+   - `<p>`'s line: "your harness's name (claude, codex or antigravity), or
+     another only when the owner names it for the task".
 
    `HELP` and `OP_HELP` become one `HELP`, and each row's `help` member
    goes.
@@ -233,13 +269,17 @@ provider's password manager is decided. The spec counts once it is on `main`.
    in the vault kept for agents only, and reach it by its reference the same
    way." It renders the same whatever the setting.
    - `MANAGER_TOKEN`, `managerLabel` and the render's fill go;
-     `builder/build.mjs` stops filling the placeholder.
+     `builder/build.mjs` stops filling the placeholder, and
+     `builder/scriptorium.mjs` drops its label swap in `tool-signet`.
+   - **`MANAGER_LABELS` stays:** the builder parses it from render-core's
+     source for the setting's control.
    - **Its row in `docs/rule-reasons.md`** says the text names no manager
      because a provider's manager lives in the store.
    - **The default configuration is rebuilt** (`node
      builder/default-config.mjs`).
 2. **The WARN lines (Q9).** One signet line and one linear-app line, the same
-   whatever the setting; the 1Password table goes.
+   whatever the setting; the 1Password table goes, and so does `toolsBlock`'s
+   `manager` parameter and the value `gate/install-run.mjs` passes it.
    - **signet:** " and runs Proton Pass's CLI or 1Password's for each
      provider, as you set each one up, with that provider's token in the
      platform's secret store, or a file you chose on Linux; it fetches secrets
@@ -261,18 +301,34 @@ provider's password manager is decided. The spec counts once it is on `main`.
      provider's agent grants reach" becomes "any secret the grants of every
      provider you set up reach, custom ones included, across the managers
      they use".
-   - **The setting:** 0034's line that a session editing `config.json` can
-     switch the manager goes; a provider's manager is what its stored token
-     says, which only setup writes.
+   - **Per provider, not per machine,** each line that ties a manager's flow,
+     control or residual to "the manager chosen" or the setting:
+     - *What leaves the machine*, the two `signet` lines: "for each provider
+       set up with Proton Pass" and "for each provider set up with
+       1Password";
+     - signet's *Secrets by reference*: "in the scheme of the provider's
+       manager, the one whose token it holds";
+     - *1Password's token in the environment*: "for each provider set up
+       with 1Password", the expiry condition holding for every such
+       provider, custom ones included;
+     - `Scope`'s 1Password entry: "when the owner sets up a provider with
+       it".
+   - **The setting:** `docs/signet.md`'s line that signet reads the setting
+     on every run goes (S6.4). A provider's manager is what its stored token
+     says; setup writes it through signet, and a process running as the owner
+     can write the store past the guard's speed bump (`Agents share your OS
+     user`).
    - **No new boundary, provider or class.** Both managers were already in
      `Scope`.
 4. **Docs.**
    - **`docs/signet.md`:** "Choosing the manager" becomes "Providers and their
      managers": custom names and their rule; `setup --manager`; the setting
      as setup's default; that a provider keeps its manager until `forget`;
-     that every provider set up joins what any session can reach, so a test
-     provider is forgotten once its check is done; the reference forms by
-     manager. "Turning it off" and "A leaked token" name custom providers.
+     that every provider set up joins what any session can reach, so a custom
+     provider's agent or service account gets a test-only vault and an
+     expiry, and is forgotten and revoked once its use is done; that `status`
+     with no `--provider` lists the providers set up; the line that signet
+     reads the setting on every run goes; the reference forms by manager. "Turning it off" and "A leaked token" name custom providers.
    - **`docs/linear-app.md`:** references in the provider's manager's scheme;
      its providers stay the three harnesses.
    - **`docs/install.md`'s tools block, `docs/reference.md`,
@@ -290,7 +346,8 @@ All against fakes, in `gate/tests/signet.test.mjs`,
 runs a real `op` or `pass-cli`.
 
 1. **Names:** one passing custom name (`test-1p`) reaches setup, run, status
-   and forget, with its targets and folder under its own name. One bad-case
+   and forget beside `claude` in one test store, and each one's targets and
+   folder stay its own. One bad-case
    family for the rule and the reserved list: an upper-case name, a name with
    `.`, `pass-cli` and `nul` each refuse `provider`.
 2. **The manager from the store:**
@@ -299,23 +356,31 @@ runs a real `op` or `pass-cli`.
      same test store;
    - a setting no row has refuses neither `run` nor `status`;
    - a provider with both tokens refuses `manager/other` in `run`, `list` and
-     `status`, and `forget` clears both.
+     `status`, and `forget` clears both;
+   - a failed read of the other row refuses `store` in `run` while the
+     provider's own token reads fine.
 3. **setup:** `--manager 1password` with the setting on `proton-pass` sets up
-   1Password; `--manager` with another value refuses `usage`; `--pass-cli`
+   1Password; `--manager constructor` refuses `usage`; `--pass-cli`
    with `--manager 1password` refuses `usage`; with no `--manager`, a bad
    setting refuses `manager`.
-4. **status:** `manager: none` for a provider with no token.
-5. **forget's pin cleanup:** the `op` pin stays while a custom provider's
-   folder and 1Password token are there, and goes when the last one is
-   forgotten.
+4. **status:** `manager: none` for a provider with no token; `manager:
+   unknown` with exit 0 on a failed store read; with no `--provider`, one
+   line per provider set up, the custom one included.
+5. **forget's pin cleanup:** forgetting a harness provider keeps the `op`
+   pin while a custom provider holds a 1Password token (`opForget` and
+   `opPinLeft` both), and it goes when the last one is forgotten.
 6. **help:** one text, both reference forms.
 7. **linear-app:** readiness by the `manager:` line, with a provider on each
    manager in one test; a reference in the other scheme refuses `ref`;
    `manager: none` refuses `signet/not-ready`; no mode reads the setting.
 8. **Render and install:** signet's bullet renders the same with the setting
    on either value; the WARN lines are the same with either value.
-9. **Refusal tables:** `provider`'s new words with a `NEXT` line; linear-app's
-   table without `manager`.
+9. **Refusal tables:** `provider`'s, `manager/other`'s and `manager`'s new
+   words with their `NEXT` lines; linear-app's table without `manager`.
+10. **The text checks at T2's Test,** recorded on its issue: a search of
+    `docs/threat-model.md` finds no "chosen" or "setting picks" tied to
+    signet, `docs/signet.md` no "reads it on every run", and `CONTEXT.md`
+    holds S2.5's definition.
 
 ## S8 Acceptance claims
 
@@ -336,14 +401,23 @@ runs a real `op` or `pass-cli`.
   signet's status names for the provider; it reads no setting. (S5, S7.7)
 - **C6 Text, install and docs.** The rule bullet and the WARN lines name no
   single manager and render the same whatever the setting; the threat
-  model's reach line, the docs and `CONTEXT.md` read as S6 says. (S6, S7.6,
-  S7.8, S7.9)
+  model's lines, the docs and `CONTEXT.md` read as S6 says. (S6, S7.6,
+  S7.8, S7.9, S7.10)
+- **C8 Named interfaces.** These change: the `provider` rule and words,
+  `--manager`, `status`'s `manager: none|unknown` and its no-provider form,
+  one help text, the `manager/other` and `manager` NEXT lines,
+  linear-app's `manager` id (gone), and the setting's meaning (setup's
+  default). These stay: the store targets, the data folder's layout, the use
+  log's fields, the `--provider` flag, every other refusal id, and the
+  setting's key and values. (S2–S6, S7.9)
 - **C7 Live, by the owner, after the stack merges and installs** (the issue's
   own step). On the owner's machine: `setup --provider <a custom name>
   --manager 1password`, then 0034's C11 1Password steps on it; and, with no
   change to Claude's setup, `status --provider claude` still names
-  `proton-pass` and Claude's Linear login still mints. The result, with no
-  value, goes on PACT-232.
+  `proton-pass` and Claude's Linear login still mints. It ends with
+  `forget --provider <the custom name>` and the owner revoking that service
+  account in 1Password; `status --provider <the custom name>` then prints
+  `manager: none`. The result, with no value, goes on PACT-232.
 
 ## S9 Tickets, route and rollback
 
@@ -358,14 +432,15 @@ runs a real `op` or `pass-cli`.
    | T2 linear-app and the text | linear-app's manager from status; the rule bullet; the WARN lines; the builder and Scriptorium words; the threat model; the docs; `CONTEXT.md`; generated files; the dated log | C5, C6 |
 
    - **A ticket's build is done** when its claims' tests pass under
-     `athanor run changed`; its Test evidence is CI's `gate`, `gate-macos`
+     `athanor run changed` and `node typecheck/check.mjs` passes; its Test evidence is CI's `gate`, `gate-macos`
      and `gate-windows` passing on its reviewed head.
    - **C7 runs after merge and install,** as the issue says; it is not a gate
      run.
 3. **Files:**
    - **Changed:** `pact/tools/signet.mjs`; `pact/tools/linear-app.mjs`;
      `gate/render-core.mjs` (signet's `TOOL_PARTS` row, the placeholder);
-     `gate/install-core.mjs` (`TOOL_WARNS` and the 1Password table);
+     `gate/install-core.mjs` (`TOOL_WARNS`, the 1Password table,
+     `toolsBlock`); `gate/install-run.mjs` (its `toolsBlock` call);
      `builder/build.mjs`, `builder/scriptorium.mjs`,
      `builder/default-config/`; the tests S7 names; `docs/signet.md`,
      `docs/linear-app.md`, `docs/install.md`, `docs/reference.md`,
@@ -374,8 +449,9 @@ runs a real `op` or `pass-cli`.
    - **Not changed:** `keystore.mjs`, `gh-app.mjs`, `poster.mjs`, the guard's
      rows, the install pin's shape, any Grimoire file.
 4. **Rollback.**
-   - **Before reverting T1,** run `forget` for each custom provider: an older
-     signet refuses its name, so it can't forget it after. Then set
+   - **Before reverting T1,** run `forget` for each custom provider (`status`
+     with no `--provider` lists them) and revoke its agent or service account:
+     an older signet refuses its name, so it can't forget it after. Then set
      `password-manager` to the manager the harness providers hold, since an
      older signet picks the manager by the setting again; a harness provider
      on the other manager gets `forget` and setup again.
@@ -392,11 +468,16 @@ are due before the stack leaves draft.
 1. **The route and tier:** sensitive (auth), Thorough; the lead's pick.
 2. **The reach residual (S2.4):** any session can name any provider set up,
    so a custom provider's grant joins what every session can reach, until
-   the owner forgets it. No binding of session to provider.
+   the owner forgets it. No binding of session to provider. A session can
+   pick a 1Password provider, whose token the command can read and whose
+   use leaves no reason off the machine. The mitigation the owner would be
+   accepting: each custom provider's grant is a test-only vault with an
+   expiry, and it is forgotten and revoked when done (C7 ends that way).
 3. **Q1 to Q12:** the lead's picks, Q8 and Q9 on this session's pushback.
 4. **This session's own picks, flagged:** forget's pin cleanup by folder
    names, not the store's listing (S4.3); `status` printing both program
-   lines for a provider with no manager (S4.4); one help text (S4.5).
+   lines for a provider with no manager, and listing providers with no
+   `--provider` (S4.4); one help text (S4.5).
 
 ## S11 Left open
 
