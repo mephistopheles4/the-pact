@@ -126,7 +126,10 @@ function world(t, { env = {}, signetOn = true, platform = process.platform, prog
         state.childEnv = childIo.env;
         return { status: code, stdout: cout.join(''), stderr: cerr.join('') };
       }
-      const prog = file.replace(/\\/g, '/').split('/').pop().replace(/\.exe$/, '');
+      // Through npm's shim (PACT-231): this Node, with the package's entry first.
+      const npm = file === process.execPath && typeof args[0] === 'string' ? /node_modules[\\/]@(anthropic-ai|openai)[\\/]/.exec(args[0]) : null;
+      if (npm) args = args.slice(1);
+      const prog = npm ? (npm[1] === 'openai' ? 'codex' : 'claude') : file.replace(/\\/g, '/').split('/').pop().replace(/\.exe$/, '');
       if (prog === 'claude' || prog === 'codex') {
         if (state.harnessCode !== null) return { status: state.harnessCode, stdout: '', stderr: 'failed' };
         return prog === 'claude' ? fakeClaude(home, args) : fakeCodex(state.codex, args);
@@ -931,6 +934,61 @@ test('C5 S8.5: forget removes the pact\'s entry only, and says so when it leaves
   assert.deepEqual(w.state.codex.get('linear-homunculus'), other);
   assert.match(all(w), /the Codex entry linear-homunculus is not linear-app's, so it stays/);
   assert.ok(!w.spawns.some(s => s.args[1] === 'remove'), 'no remove ran');
+});
+
+/** npm's global layout in `bin`: `<name>.cmd`, and `node_modules/<pkg>` with its package.json and entry files. */
+function npmIn(bin, name, pkg, meta, files) {
+  writeFileSync(join(bin, `${name}.cmd`), '@ECHO off\r\n');
+  const root = join(bin, 'node_modules', ...pkg.split('/'));
+  mkdirSync(root, { recursive: true });
+  writeFileSync(join(root, 'package.json'), JSON.stringify(meta));
+  for (const f of files) {
+    mkdirSync(join(root, f, '..'), { recursive: true });
+    writeFileSync(join(root, f), '');
+  }
+  return fs.realpathSync(root);
+}
+
+// PACT-231 C1: on Windows, npm's .cmd for claude or codex runs as this Node and the package's entry; the .cmd never runs.
+test('PACT-231 C1: an npm .cmd for claude or codex is run through its package entry; a .cmd that leads to none is refused with its NEXT', async t => {
+  const cases = [
+    ['claude', '@anthropic-ai/claude-code', 'cli.js'],
+    ['codex', '@openai/codex', 'bin/codex.js'],
+  ];
+  for (const [p, pkg, entry] of cases) {
+    const w = world(t, { platform: 'win32', programs: [] });
+    const root = npmIn(w.bin, p, pkg, { name: pkg, bin: { [p]: entry } }, [entry]);
+    assert.equal(await main(setupArgs(p), w.io), 0, all(w));
+    const through = w.spawns.filter(s => s.file === process.execPath && s.args[0] === join(root, ...entry.split('/')));
+    assert.ok(through.length > 0, JSON.stringify(w.spawns.map(s => [s.file, s.args[0]])));
+    assert.ok(w.spawns.every(s => !/\.(?:cmd|bat)$/i.test(s.file) && !s.opts?.shell), 'the shim never runs, and no shell');
+    if (p === 'codex') assert.ok(w.state.codex.has('linear-homunculus'));
+    else assert.ok(Object.hasOwn(JSON.parse(readFileSync(join(w.home, '.claude.json'), 'utf8')).mcpServers, 'linear-homunculus'));
+  }
+  // A package that bundles its own .exe runs it as itself.
+  const x = world(t, { platform: 'win32', programs: [] });
+  const xr = npmIn(x.bin, 'codex', '@openai/codex', { name: '@openai/codex', bin: { codex: 'bin/codex.exe' } }, ['bin/codex.exe']);
+  assert.equal(await main(setupArgs('codex'), x.io), 0, all(x));
+  assert.ok(x.spawns.some(s => s.file === join(xr, 'bin', 'codex.exe')));
+  // Off Windows a .cmd is never read; on Windows one that leads to no package entry is refused with the new NEXT.
+  const bad = [
+    ['another package', { name: 'codex', bin: { codex: 'bin/codex.js' } }],
+    ['an entry that climbs out', { name: '@openai/codex', bin: { codex: '../../../work/evil.js' } }],
+    ['an entry of another kind', { name: '@openai/codex', bin: { codex: 'bin/codex.ps1' } }],
+  ];
+  for (const [why, meta] of bad) {
+    const v = world(t, { platform: 'win32', programs: [] });
+    npmIn(v.bin, 'codex', '@openai/codex', meta, ['bin/codex.js', 'bin/codex.ps1']);
+    writeFileSync(join(v.cwd, 'evil.js'), '');
+    assert.equal(await main(setupArgs('codex'), v.io), 1, why);
+    assert.equal(refusal(v), 'program/cmd', why);
+    assert.match(all(v), /^NEXT: .*npm.*\.exe/m, why);
+    assert.equal(v.fetches.length, 0, why);
+  }
+  const l = world(t, { platform: 'linux', programs: [] });
+  npmIn(l.bin, 'codex', '@openai/codex', { name: '@openai/codex', bin: { codex: 'bin/codex.js' } }, ['bin/codex.js']);
+  assert.equal(await main(setupArgs('codex'), l.io), 1);
+  assert.equal(refusal(l), 'program/missing');
 });
 
 test('C5 S8.5: a .cmd program, a missing program and a Node inside the working folder are refused before any mint', async t => {
