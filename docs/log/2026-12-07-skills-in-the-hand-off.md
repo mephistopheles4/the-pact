@@ -1,6 +1,6 @@
 # 2026-12-07: the hand-off keeps the skills invoked (`PACT-241`)
 
-The owner asked by voice, relayed by the head-chef lead, for an official section in the hand-off so that every session remembers after compaction what skills it ran. The owner named two categories: the skills the owner invoked first, and the skills the agent invoked second (ADR 0194).
+The owner asked by voice, relayed by the head-chef lead, for an official section in the hand-off so that every session remembers after compaction what skills it ran. The owner named two categories: the skills the owner invoked first, and the skills the agent invoked second (ADR 0195).
 
 - **The nudge** (`pact/hooks/compact-handoff.mjs`) puts `### Skills the owner invoked` first under the `## Standing yeses` heading, ahead of the yeses, kept and left as the yeses are, so the 3 KB cut never reaches it first. It names the file's second section, `## Skills the agent invoked`: names only, on one line, and a name leaves only when the work it served has merged.
 - **After compaction** the owner's skills come back first with the yeses. The agent's section comes back next, or first with no yeses, from wherever it sits, within 512 bytes, and the rest of the file fills what is left of the 8 KB. A file with neither comes back as before.
