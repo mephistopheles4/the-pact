@@ -51,6 +51,7 @@ const TOOL_WARNS = Object.freeze({
   clef: ' and, when you run its setup, downloads a llama.cpp server build (about 12–38 MB) and a Clef model (about 6.7 GB, or about 19.5 GB for the full variant) from GitHub and Hugging Face, then runs them on this machine, listening on 127.0.0.1 only.',
   coverage: ' and asks a local Clef by default; with `jev` chosen as the decision model, it sends the security findings and threat-model entries of each repo listed in ~/.pact/coverage.json to TypeSafe.',
   signet: " and runs Proton Pass's CLI as each provider's agent identity, with its access token in the platform's secret store, or a file you chose on Linux; it fetches secrets from Proton Pass into one command at a time and sends each use's reason, and which items it used, there. Its deny rules on direct pass-cli use are a speed bump, not a gate.",
+  'linear-app': " and holds each provider's Linear token in the platform's secret store, or a file you chose on Linux, with references to the Linear client in Proton Pass; it mints through signet and sends the mint and each Linear connector call to Linear only. It needs signet. Its deny rules on its minting modes and its store are a speed bump, not a gate.",
   'gh-app': ' and mints GitHub App tokens from a key in the platform\'s secret store, or a file you chose on Linux, so git over HTTPS and guarded GitHub writes run as each pinned provider app across supported harnesses, with PreToolUse guards stopping unpinned writes; an askpass program, an SSH remote, an unguarded harness and a global git write outside guarded shells still go around it (docs/agent-identity.md).',
 });
 // The pact's guard rules as data (spec 0007 S8). Claude Code's permission rules
@@ -74,6 +75,7 @@ const WHY_WORKTREE = 'A worktree is removed only through the cleaner, which chec
 const WHY_BRANCH = 'A local branch is deleted only through the cleaner, which checks it first. Run node "$HOME/.pact/tools/cleaner.mjs" show, then remove --yes with the tags it printed.';
 const WHY_PASS_CLI = 'A session reaches Proton Pass only through signet, which runs pass-cli as the agent identity. Run node "$HOME/.pact/tools/signet.mjs" help, then use its run.';
 const WHY_SIGNET_STORE = 'Signet\'s folders and store entries hold its tokens and pin, which a session never reads or changes. Use node "$HOME/.pact/tools/signet.mjs" status --provider <provider>, or its help.';
+const WHY_LINEAR_APP = 'Linear goes through your harness\'s Linear connector. Ask the owner to run linear-app setup or mint in their own terminal.';
 // The command a session writes to GitHub with while agent-identity is on.
 const GH_APP_WRITE = 'node "$HOME/.pact/tools/gh-app.mjs" gh --provider <provider> -R <owner>/<repo> -- <args>';
 const WHY_GH_AUTH = `gh auth would change or print gh's login and bypass the pinned app. Write to GitHub through ${GH_APP_WRITE}; to check the login, run its status --provider <provider>.`;
@@ -108,6 +110,12 @@ export const GUARD_RULES = Object.freeze([
   // The installed key store, under .pact; this repo's own pact/tools/keystore.mjs is left alone.
   rule('signet-keystore', 'deny', 'signet', 'contains', ['.pact', 'keystore.mjs'],
     'The installed key store holds signet\'s tokens, which a session never reaches. Use signet\'s run for a secret; node "$HOME/.pact/tools/signet.mjs" help says how.'),
+  // linear-app's (spec 0033 S7.2): a session may run its status and help; its modes that mint, serve or remove a token
+  // are the owner's or the harness's, in any segment, a signet.mjs run's command included, and so is a read of its store
+  // items. A speed bump, as signet's rows are. The harness starts header and bridge itself, outside the guard.
+  ...['setup', 'mint', 'header', 'bridge', 'forget'].map(mode => rule(`linear-app-${mode}`, 'deny', 'linear-app', 'contains', [`linear-app.mjs ${mode}`], WHY_LINEAR_APP)),
+  rule('linear-app-child-mint', 'deny', 'linear-app', 'contains', ['--child-mint'], WHY_LINEAR_APP),
+  rule('linear-app-store', 'deny', 'linear-app', 'contains', ['the-pact/linear-app'], WHY_LINEAR_APP),
   rule('identity-keystore', 'deny', 'agent-identity', 'contains', ['.pact', 'keystore.mjs'],
     `The installed key store holds the agent apps' keys, which a session never reaches. Write to GitHub through ${GH_APP_WRITE}, or through the poster.`),
   // The identity rows (PACT-186): Claude Code's alone, so a row carries `harness` and the hook of any other harness skips
@@ -176,7 +184,7 @@ export function ghEnvGate({ identityOn, claudeTaken, platform, remote }) {
 // The switches whose guard rules Claude Code gets as permission deny rules (spec 0026 S8.3), each with the key the
 // install record keeps its rules under. The cleaner's entries carry no key of their own, as before this table, so a
 // record an older install wrote reads as it did.
-export const DENY_KEYS = Object.freeze({ cleaner: 'cleanerDeny', signet: 'signetDeny', 'agent-identity': 'identityDeny' });
+export const DENY_KEYS = Object.freeze({ cleaner: 'cleanerDeny', signet: 'signetDeny', 'linear-app': 'linearAppDeny', 'agent-identity': 'identityDeny' });
 // The cleaner's deny rules (#438 S2.3): settings.json holds them only while
 // the cleaner is on. The install adds the ones not already there and records
 // those under cleanerDeny; turning the cleaner off removes only rules both
@@ -688,6 +696,7 @@ export function parseRecord(text) {
     // One list per key of DENY_KEYS.
     cleanerDeny: denyAt(undefined),
     signetDeny: denyAt('signetDeny'),
+    linearAppDeny: denyAt('linearAppDeny'),
     identityDeny: denyAt('identityDeny'),
     identityEnv,
     cleanerAsk: valuesAt('permissions.ask'),
@@ -1578,8 +1587,7 @@ export function toolsBlock(on, stagedRels, model = null) {
   const staged = new Set(stagedRels);
   const out = ['Tools:'];
   // #599: gh-app is not listed here; only the agent-identity switch installs it, never this list.
-  // Spec 0033: linear-app is not listed until its deny rules ship; the tools list refuses it.
-  const listable = PACT_TOOLS.filter(n => n !== 'gh-app' && n !== 'linear-app');
+  const listable = PACT_TOOLS.filter(n => n !== 'gh-app');
   for (const name of listable) out.push(`  ${name}: ${on.includes(name) ? 'on' : 'off'}${staged.has(`pact/tools/${name}.mjs`) ? '' : ' (not in this commit)'}`);
   const example = listable.find(name => staged.has(`pact/tools/${name}.mjs`));
   out.push(example ? `  To turn one on, list its name in ${CONFIG_REL}, for example: "tools": ["${example}"]` : '  No pact tool that can be turned on is in this commit.');
@@ -1587,6 +1595,8 @@ export function toolsBlock(on, stagedRels, model = null) {
   if (on.includes('gh-app')) out.push('  gh-app: on (the agent-identity switch)');
   // Spec 0026 S9.2: the agent-identity switch never turns signet on, so its dry run says how.
   if (on.includes('gh-app') && !on.includes('signet')) out.push("  INFO: signet, the agent's password-manager tool, is off: add `signet` to tools to turn it on (docs/signet.md)");
+  // Spec 0033 S7.1: linear-app mints through signet, so without it every mint refuses.
+  if (on.includes('linear-app') && !on.includes('signet')) out.push('  WARN: linear-app is on but signet is off: every mint goes through signet, so add `signet` to tools (docs/linear-app.md)');
   for (const name of on) out.push(`  WARN: ${name === 'gh-app' ? 'the agent-identity switch' : 'the user configuration'} turns on the pact tool ${name}; it installs to ${TOOLS_DEST}${name}.mjs${TOOL_WARNS[name]}`);
   // PACT-81: a new installer learns clef's next step from the install itself.
   if (on.includes('clef')) out.push(`  clef next step: run \`node ~/.pact/tools/clef.mjs setup${model === 'clef-full' ? ' --variant full' : ''}\`, then the same with \`--yes\`; docs/clef.md says what it does.`);

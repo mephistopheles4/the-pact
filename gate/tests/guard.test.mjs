@@ -92,6 +92,13 @@ const ONE = {
   'signet-store': 'security find-generic-password -a the-pact -s the-pact/signet/claude/token -w',
   'signet-setup': 'node ~/.pact/tools/signet.mjs setup',
   'signet-keystore': 'node ~/.pact/tools/keystore.mjs',
+  'linear-app-setup': 'node ~/.pact/tools/linear-app.mjs setup --provider claude',
+  'linear-app-mint': 'node ~/.pact/tools/linear-app.mjs mint --provider codex',
+  'linear-app-header': 'node ~/.pact/tools/linear-app.mjs header --provider claude',
+  'linear-app-bridge': 'node ~/.pact/tools/linear-app.mjs bridge --provider antigravity',
+  'linear-app-forget': 'node ~/.pact/tools/linear-app.mjs forget --provider claude',
+  'linear-app-child-mint': 'node ~/.pact/tools/signet.mjs run --reason x -- node ~/.pact/tools/linear-app.mjs --child-mint',
+  'linear-app-store': 'security find-generic-password -a the-pact -s the-pact/linear-app/claude/token -w',
   'identity-keystore': 'node ~/.pact/tools/keystore.mjs',
 };
 // The guard reads `pass-cli.exe` as the program pass-cli, so the plain rule meets it first; the .exe rule is Claude Code's.
@@ -173,8 +180,8 @@ test('a deny anywhere beats an ask, and with a switch off its commands pass', ()
 });
 
 // PACT-116 C5, widened by spec 0026 S10.5
-test('every guard rule hangs on the cleaner, signet or agent identity, and none stops, kills or respawns a session or the daemon', () => {
-  assert.deepEqual([...new Set(core.GUARD_RULES.map(r => r.switch))], ['cleaner', 'signet', 'agent-identity']);
+test('every guard rule hangs on the cleaner, signet, linear-app or agent identity, and none stops, kills or respawns a session or the daemon', () => {
+  assert.deepEqual([...new Set(core.GUARD_RULES.map(r => r.switch))], ['cleaner', 'signet', 'linear-app', 'agent-identity']);
   for (const command of ['claude stop 1a2b', 'claude kill 1a2b', 'claude daemon stop now', 'claude respawn 1a2b']) assert.equal(guard.judge(command, core.GUARD_RULES), null, command);
 });
 
@@ -201,6 +208,21 @@ test('bad case: with signet on, a direct pass-cli call is denied by Claude Code\
   const plan = core.switchDenyPlan(core.readSettings('{}'), others, {});
   assert.ok(plan.add.length > 0, 'the other switches add their own');
   assert.ok(!plan.add.some(r => permits(r, view) || permits(r, setup)), plan.add.join('\n'));
+});
+
+// Spec 0033 S8.8 (C6): the bad case for linear-app's rule family.
+test('bad case: with linear-app on, a session running mint, --child-mint under signet run, or reading its store item is denied by Claude Code\'s rules and by rules.json; status and help pass; off, none renders', t => {
+  const mint = 'node ~/.pact/tools/linear-app.mjs mint --provider claude';
+  const child = 'node ~/.pact/tools/signet.mjs run --reason "x" -- node ~/.pact/tools/linear-app.mjs --child-mint';
+  const store = 'cmdkey /list:the-pact/linear-app/claude/token';
+  const table = join(tempDir(t, 'pact-linear-app-rules-'), 'rules.json');
+  writeFileSync(table, core.guardTableText(core.guardRules(['linear-app'])));
+  const denies = command => ({ claude: core.SWITCH_DENY['linear-app'].some(r => permits(r, command)), guard: guard.answer(command, pathToFileURL(table))?.decision === 'deny' });
+  for (const command of [mint, child, store]) assert.deepEqual(denies(command), { claude: true, guard: true }, command);
+  for (const command of ['node ~/.pact/tools/linear-app.mjs status --provider claude', 'node ~/.pact/tools/linear-app.mjs help']) assert.deepEqual(denies(command), { claude: false, guard: false }, command);
+  const others = ['cleaner', 'signet', 'agent-identity'];
+  assert.ok(!core.guardRules(others).some(r => r.switch === 'linear-app'));
+  for (const command of [mint, child, store]) assert.equal(guard.judge(command, core.guardRules(others)), null, command);
 });
 
 test('a long adversarial command is judged well inside the hook\'s timeout', () => {
