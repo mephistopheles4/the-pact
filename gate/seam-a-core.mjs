@@ -540,17 +540,25 @@ function walk(root, top, report) {
 }
 
 /**
+ * One staged file: where it comes from (`file`) and where it installs (`dest`),
+ * with what classify() and the agent check learn of it.
+ * @typedef {{ file: string, dest: string, part?: string, stem?: string, harness?: string, review?: boolean, workflow?: string, name?: string }} StagedFile
+ */
+
+/**
  * What each staged file is. Returns { agents, installs } where each agent is
  * { file, stem, dest } and each install is { file, dest }. Matching
  * is exact and case-sensitive: `x.CONTRACT.md` is an agent, not a contract.
  */
 function classify(root, report) {
+  /** @type {StagedFile[]} */
   const agents = [];
   const commands = [];
   const tools = [];
   const modules = [];
   const hooks = [];
   const guards = [];
+  /** @type {StagedFile[]} */
   const installs = [];
   const kit = [];
   const skills = [];

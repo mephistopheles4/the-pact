@@ -73,6 +73,47 @@ export const REASONS = Object.freeze({
   refused: 'refused: that is not a call signet makes; run node signet.mjs help',
 });
 
+const SIGNET = 'node "$HOME/.pact/tools/signet.mjs"';
+
+/**
+ * The next step each refusal names (PACT-209), printed as a `NEXT:` line straight after the reason line: fixed
+ * words, one per id in REASONS, never a value. A test holds the two tables to the same ids.
+ */
+export const NEXT = Object.freeze({
+  usage: `NEXT: run ${SIGNET} help for the modes and their options, fix the command line and run again.`,
+  mode: `NEXT: the modes are setup, run, list, status, forget and help; run ${SIGNET} help.`,
+  provider: 'NEXT: give --provider claude, codex or antigravity, the harness this session runs in, and run again.',
+  platform: 'NEXT: run it on Windows, macOS or Linux; elsewhere, ask the owner how to reach the secret.',
+  cloud: "NEXT: a cloud session gets no secret through signet. Hand the step that needs it back to the owner's local session.",
+  tty: 'NEXT: the owner runs setup in their own terminal; a session never pastes or pipes the token.',
+  'token/shape': "NEXT: copy the agent identity's access token from Proton Pass again, whole, and paste it at setup's prompt.",
+  'token/missing': `NEXT: the owner runs ${SIGNET} setup --provider <p> in their own terminal; then run again.`,
+  'pass-cli/missing': `NEXT: the owner runs ${SIGNET} setup --provider <p> again, with --pass-cli <path> if pass-cli is not on PATH.`,
+  'pass-cli/name': 'NEXT: give --pass-cli the full path of pass-cli itself (pass-cli.exe on Windows), not a wrapper or another program.',
+  'pass-cli/here': 'NEXT: run setup from a folder outside every repo, or give --pass-cli with the full path of the pass-cli you installed.',
+  'pass-cli/changed': 'NEXT: if the owner upgraded pass-cli, they run setup again; if not, they reinstall it from Proton before anything runs.',
+  login: 'NEXT: the owner renews the agent identity\'s token in Proton Pass and runs setup again in their own terminal.',
+  reason: 'NEXT: give --reason one line saying why the secret is needed, 1 to 300 printable characters with no pass://, and run again.',
+  secret: 'NEXT: write each --secret as NAME=pass://<vault>/<item>/<field>, the name in capitals and digits, not starting PROTON_PASS_, NODE_, LD_, DYLD_ or OPENSSL_, each name once.',
+  'secret/env': 'NEXT: unset the variable that holds pass://, pass the reference with --secret, and run again.',
+  command: 'NEXT: name a program on PATH after `--`, not pass-cli, with no pass:// in its arguments; pass references with --secret.',
+  'command/shell': 'NEXT: name the shell after `--`, as in pwsh -NoProfile -Command ... or sh -c ..., and run again.',
+  log: "NEXT: check that ~/.pact may be written and has room, then run again; nothing ran.",
+  list: `NEXT: run ${SIGNET} status --provider <p>; if it is ready, run list again, else the owner runs setup.`,
+  'list/shape': 'NEXT: pass-cli may have changed its output. Tell the owner; name the secret by its reference with run instead.',
+  store: `NEXT: run ${SIGNET} status --provider <p>; if the store still fails, tell the owner, whose own terminal may unlock it.`,
+  'store/none': 'NEXT: start a Secret Service (such as gnome-keyring), or run setup with --store file, then run again.',
+  'store/file': 'NEXT: run setup with --store file, or forget every provider first, then run setup again.',
+  forget: 'NEXT: fix the step the lines above name, then run forget again.',
+  refused: `NEXT: run ${SIGNET} help and use one of the calls it lists.`,
+});
+
+/** The lines a refusal prints on stderr: the reason, then its next step. @param {string} id @returns {string[]} */
+export const refusalLines = id => {
+  const key = /** @type {keyof typeof REASONS} */ (Object.hasOwn(REASONS, id) ? id : 'refused');
+  return [`signet: ${REASONS[key]}`, NEXT[key]];
+};
+
 const refuse = id => {
   throw new Refusal(Object.hasOwn(REASONS, id) ? id : 'refused');
 };
@@ -851,7 +892,7 @@ export async function main(argv, io = realIo()) {
   } catch (e) {
     const id = e instanceof Refusal && Object.hasOwn(REASONS, e.id) ? e.id : 'refused';
     try {
-      say(io, `signet: ${REASONS[id]}`, 'err');
+      for (const line of refusalLines(id)) say(io, line, 'err');
     } catch {
       // nothing more to say
     }

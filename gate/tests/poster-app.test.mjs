@@ -12,7 +12,7 @@ import { copyFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import * as helper from '../../pact/tools/gh-app.mjs';
-import { EXAMPLES, SCHEMA, SURFACES, hasHeard, pinFile, post, postAsApp } from '../../pact/tools/poster.mjs';
+import { EXAMPLES, NEXT_FOR, SCHEMA, SURFACES, hasHeard, pinFile, post, postAsApp } from '../../pact/tools/poster.mjs';
 import { childEnv } from './gate-run.mjs';
 import { BOT, IDS, OWNER, SLUG, world as helperWorld, writePin } from './gh-app-world.mjs';
 import { REPO } from './text.mjs';
@@ -221,7 +221,7 @@ test('C6: a pin that fails S4\'s check, or a check that cannot run, ends refused
     change(s.hw);
     const r = await run(t, s, 'issue-comment', note);
     assert.equal(r.code, 2, `${what}: ${text(r)}`);
-    assert.deepEqual(r.lines, ['REFUSED pin/check pin', `NOTE: gh-app said ${id}; nothing was sent, and nothing was posted as the owner`, 'RESULT: refused 1'], what);
+    assert.deepEqual(r.lines, ['REFUSED pin/check pin', `NOTE: gh-app said ${id}; nothing was sent, and nothing was posted as the owner`, NEXT_FOR['pin/check'], 'RESULT: refused 1'], what);
     assert.equal(s.gh.writes().length, 0, what);
     assert.equal(mintPosts(s).length, 0, `${what}: nothing minted`);
   }
@@ -233,7 +233,7 @@ test('C6: a github.json that is not the pinned shape stops the poster, and does 
     const s = setup(t);
     writeFileSync(join(s.hw.home, '.pact', 'github.json'), body);
     const r = await run(t, s, 'issue-comment', note);
-    assert.deepEqual(r.lines, ['REFUSED pin/check pin', 'NOTE: gh-app said pin/missing; nothing was sent, and nothing was posted as the owner', 'RESULT: refused 1'], body);
+    assert.deepEqual(r.lines, ['REFUSED pin/check pin', 'NOTE: gh-app said pin/missing; nothing was sent, and nothing was posted as the owner', NEXT_FOR['pin/check'], 'RESULT: refused 1'], body);
     assert.equal(s.gh.calls.length, 0);
     assert.ok(!text(r).includes('not json'));
   }
@@ -244,7 +244,7 @@ test('C6: a helper that cannot load, or throws, and a malformed or refused mint 
   const CANARY = 'canary-message-8f3a';
   const loads = setup(t, { load: async () => { throw new Error(CANARY); } });
   const l = await run(t, loads, 'issue-comment', note);
-  assert.deepEqual(l.lines, ['REFUSED pin/check pin', 'NOTE: gh-app said unknown; nothing was sent, and nothing was posted as the owner', 'RESULT: refused 1']);
+  assert.deepEqual(l.lines, ['REFUSED pin/check pin', 'NOTE: gh-app said unknown; nothing was sent, and nothing was posted as the owner', NEXT_FOR['pin/check'], 'RESULT: refused 1']);
   assert.equal(loads.gh.writes().length, 0);
   const throws = setup(t, { load: async () => ({ ...helper, checkPin: () => { throw new Error(CANARY); } }) });
   const th = await run(t, throws, 'issue-comment', note);
@@ -253,7 +253,7 @@ test('C6: a helper that cannot load, or throws, and a malformed or refused mint 
   for (const answer of [undefined, '']) {
     const none = setup(t, { load: async () => ({ ...helper, mintToken: async () => answer }) });
     const nr = await run(t, none, 'issue-comment', note);
-    assert.deepEqual(nr.lines, ['REFUSED app/token token', 'NOTE: gh-app said unknown; nothing was sent, and nothing was posted as the owner', 'RESULT: refused 1'], String(answer));
+    assert.deepEqual(nr.lines, ['REFUSED app/token token', 'NOTE: gh-app said unknown; nothing was sent, and nothing was posted as the owner', NEXT_FOR['app/token'], 'RESULT: refused 1'], String(answer));
     assert.equal(none.gh.writes().length, 0);
   }
   const rows = [
@@ -267,7 +267,7 @@ test('C6: a helper that cannot load, or throws, and a malformed or refused mint 
     const s = setup(t);
     change(s.hw);
     const r = await run(t, s, 'issue-comment', note);
-    assert.deepEqual(r.lines, ['REFUSED app/token token', `NOTE: gh-app said ${id}; nothing was sent, and nothing was posted as the owner`, 'RESULT: refused 1'], what);
+    assert.deepEqual(r.lines, ['REFUSED app/token token', `NOTE: gh-app said ${id}; nothing was sent, and nothing was posted as the owner`, NEXT_FOR['app/token'], 'RESULT: refused 1'], what);
     assert.equal(s.gh.writes().length, 0, what);
     assert.ok(![...s.hw.spy.out, ...s.hw.spy.err].join('').includes(CANARY));
   }
@@ -565,6 +565,9 @@ test('the poster file run as a child decides its mode from the pin file under it
   const pinned = child(t, { pin: PIN() });
   assert.equal(pinned.status, 2, pinned.stdout + pinned.stderr);
   assert.ok(pinned.stdout.split('\n').includes('REFUSED as/not-app as'), pinned.stdout);
+  // PACT-209: the refusal names its way out, straight after the REFUSED line.
+  const said = pinned.stdout.split('\n');
+  assert.equal(said[said.indexOf('REFUSED as/not-app as') + 1], NEXT_FOR['as/not-app'], pinned.stdout);
   const asBot = child(t, { pin: PIN(), as: BOT });
   assert.equal(asBot.status, 0, asBot.stdout + asBot.stderr);
   assert.ok(asBot.stdout.split('\n').includes(DRY_APP), asBot.stdout);

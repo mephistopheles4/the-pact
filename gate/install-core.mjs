@@ -335,6 +335,90 @@ const refuse = (rule, why, outcome) => {
   throw new Refusal(rule, why, outcome);
 };
 
+// The next step each refusal names (PACT-209), printed as a NEXT: line straight after its REFUSED line: fixed
+// words, by the refusal's rule, an exact entry first, else its family's. A test holds every rule in the install's
+// code to one of them.
+const DRY_AGAIN = 'then run the dry run again: node gate/install.mjs.';
+const INTERNAL_NEXT = "NEXT: the install's own parts disagree, so nothing was changed. Check out a commit whose CI passed, as docs/install.md says, and run the dry run again; if it refuses the same way, stop and tell the owner.";
+const APPLY_AGAIN = 'NEXT: run the dry run again and apply with the exact command it prints.';
+const SETTINGS_NEXT = `NEXT: fix the settings file the line names so it is a strict JSON object of the shape Claude Code reads, ${DRY_AGAIN}`;
+const LINK_NEXT = `NEXT: put a plain folder or file with the same content in place of the link the line names, ${DRY_AGAIN}`;
+const PATH_NEXT = 'NEXT: give a full path on this machine, outside any repository, with only the characters the line lists, and run again.';
+const MOVE_NEXT = `NEXT: move the file the line names out of the way (keep a copy if it is yours), ${DRY_AGAIN} For an install from before ~/.pact, docs/install.md has the one-time removal.`;
+const IDENTITY_SETUP = `NEXT: the owner runs node "$HOME/.pact/tools/gh-app.mjs" setup for the claude app, or turns agent-identity off; ${DRY_AGAIN}`;
+const BACKUP_NEXT = `NEXT: check free space and that ~/.pact/backups is a plain folder you may write, remove what the line names, ${DRY_AGAIN}`;
+const RECORD_NEXT = `NEXT: move the install record the line names aside (keep a copy), ${DRY_AGAIN} docs/install.md says what a fresh record means.`;
+export const PROJECT_PARTIAL_NEXT = "NEXT: check the project's .claude/rules folder for what the write left and remove it, then run the project install's dry run again.";
+export const PARTIAL_NEXT = 'NEXT: stop and tell the owner: the home folder may hold part of this install. docs/install.md, "Roll back to an older version", says how to put a backup back.';
+
+export const NEXT_FOR = Object.freeze({
+  'apply-dirty': `NEXT: commit or stash what the working tree holds, ${DRY_AGAIN} Then apply with the command it prints.`,
+  'apply-drift': "NEXT: stop and show the owner the dry run: whether to keep or replace those edits is theirs, as docs/install.md says.",
+  'apply-needs-hash': APPLY_AGAIN,
+  'hash-mismatch': APPLY_AGAIN,
+  'commit-mismatch': APPLY_AGAIN,
+  'args-apply-commit': APPLY_AGAIN,
+  'apply-settings': SETTINGS_NEXT,
+  'hooks-not-object': SETTINGS_NEXT,
+  'hooks-shape': SETTINGS_NEXT,
+  'hooks-path': `NEXT: fix the hooks path the line names, ${DRY_AGAIN}`,
+  'backup-name-taken': 'NEXT: run the install again.',
+  'backup-staging-left': `NEXT: check each staging folder the line names, keep any settings you need from it, delete it, ${DRY_AGAIN}`,
+  'blocks-unreadable': `NEXT: check that you may read the configuration blocks folder, ${DRY_AGAIN}`,
+  'config-link': LINK_NEXT,
+  'project-link': 'NEXT: put a plain folder or file in place of the link the line names, then run the project install again.',
+  'command-skill-clash': `NEXT: rename or remove the skill the line names from your home folder, ${DRY_AGAIN}`,
+  'guard-windows-home': "NEXT: run the install with the Node of the system that home belongs to: a Windows Node for a Windows home.",
+  'home-work-tree': PATH_NEXT,
+  'identity-pin': IDENTITY_SETUP,
+  'identity-gitconfig-missing': IDENTITY_SETUP,
+  'identity-node': `NEXT: run the install with a Node installed at a plain path, ${DRY_AGAIN}`,
+  'identity-env': `NEXT: take the env setting the line names out of settings.json, ${DRY_AGAIN}`,
+  'temp-left': `NEXT: remove the .pact-tmp file the line names, ${DRY_AGAIN}`,
+  'unlisted-live': MOVE_NEXT,
+  'unrecorded-target': MOVE_NEXT,
+  'review-failed': `NEXT: check that the --review-folder may be written, ${DRY_AGAIN}`,
+  'run-args': 'NEXT: run node gate/install.mjs from the root of the clone; it starts the runner itself.',
+  'run-work-folder': 'NEXT: run node gate/install.mjs from the root of the clone; it starts the runner itself.',
+});
+
+/** The families, by the start of a rule: the next step for every rule of the family that has no entry of its own. */
+const NEXT_FAMILIES = Object.freeze([
+  ['args-', 'NEXT: fix the command line as the line above says (docs/install.md lists the options), and start again with the dry run: node gate/install.mjs.'],
+  ['path-', PATH_NEXT],
+  ['backup-', BACKUP_NEXT],
+  ['blocks-', LINK_NEXT],
+  ['record-', RECORD_NEXT],
+  ['identity-', INTERNAL_NEXT],
+  ['project-render-', INTERNAL_NEXT],
+  ['project-', INTERNAL_NEXT],
+  ['render-', INTERNAL_NEXT],
+  ['agent-', INTERNAL_NEXT],
+  ['copy-set-', INTERNAL_NEXT],
+  ['dest-', INTERNAL_NEXT],
+  ['overlay-', INTERNAL_NEXT],
+  ['reachable-', INTERNAL_NEXT],
+  ['tree-', INTERNAL_NEXT],
+  ['verdict-', INTERNAL_NEXT],
+  ['workflow-', INTERNAL_NEXT],
+  ['hook-', INTERNAL_NEXT],
+  ['rules-', INTERNAL_NEXT],
+  ['stage-', INTERNAL_NEXT],
+  ['module-', INTERNAL_NEXT],
+  ['kit-', INTERNAL_NEXT],
+  ['harness-', INTERNAL_NEXT],
+]);
+
+/** The NEXT line for a refusal's rule, or null for a rule no entry or family covers (which a test refuses). @param {string} rule @returns {string | null} */
+export function nextFor(rule) {
+  if (Object.hasOwn(NEXT_FOR, rule)) return NEXT_FOR[/** @type {keyof typeof NEXT_FOR} */ (rule)];
+  const family = NEXT_FAMILIES.find(([start]) => rule.startsWith(start));
+  return family ? family[1] : null;
+}
+
+/** The NEXT line for a failure that is no refusal of the install's own: the install's code failed while it ran. */
+export const FAILED_NEXT = 'NEXT: run the dry run again; if it fails the same way, stop and tell the owner.';
+
 // ------------------------------------------------------------ printing
 
 /** Text from outside the install (a record, a check's line) made safe to print: no control, format or separator character. */
@@ -1196,7 +1280,10 @@ export function targetsOf(h) {
   return { id: h.id, ...(p.rules ? { rules: h.rules.path } : {}), ...(p.agents ? { agents: h.agents.dir } : {}), ...(p.commands ? { commands: h.commands.dir } : {}), ...(p.skills ? { skills: h.skills.dir } : {}), ...(p.settings ? { settings: h.hooks.file } : {}) };
 }
 
-/** Seam A's --harness value for the harnesses that are in: `none`, or each id with the parts it takes; `guard` for wired harnesses and `claudeGuard` for Claude Code. */
+/**
+ * Seam A's --harness value for the harnesses that are in: `none`, or each id with the parts it takes; `guard` for wired harnesses and `claudeGuard` for Claude Code.
+ * @param {boolean | { guard?: boolean, claudeGuard?: boolean }} [opts]
+ */
 export function harnessArg(harnesses, opts = false) {
   const { guard, claudeGuard } = typeof opts === 'object' && opts !== null ? opts : { guard: Boolean(opts), claudeGuard: false };
   const list = harnesses.map(h => {
@@ -1551,7 +1638,7 @@ function toMaps(v) {
 export function readSettings(text) {
   let v;
   try {
-    v = JSON.parse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text, (k, val, ctx) => (typeof val === 'number' ? new Num(ctx.source) : val));
+    v = JSON.parse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text, /** @param {string} k @param {any} val @param {{ source: string }} [ctx] Node 24 hands the number's source text (ES2025, past the checked lib). */ (k, val, ctx) => (typeof val === 'number' ? new Num(ctx.source) : val));
   } catch {
     return null;
   }
@@ -1561,7 +1648,8 @@ export function readSettings(text) {
 }
 
 function toJsonValue(v) {
-  if (v instanceof Num) return JSON.rawJSON(v.raw);
+  // JSON.rawJSON is Node 24's (ES2025), past the checked lib.
+  if (v instanceof Num) return /** @type {any} */ (JSON).rawJSON(v.raw);
   if (Array.isArray(v)) return v.map(toJsonValue);
   if (isMap(v)) {
     const o = Object.create(null);
@@ -1711,6 +1799,7 @@ export function overlayKeysPlan(live, overlay, recorded) {
  * What the hooks and the window need from the install: `window` (0 is off),
  * `script` (the installed script's absolute path, or null for no hook handling),
  * `recorded` (the window the last install set, or null) and `platform`.
+ * @type {Readonly<{ window: number, script: string | null, recorded: number | null, platform: NodeJS.Platform }>}
  */
 const NO_COMPACT = Object.freeze({ window: 0, script: null, recorded: null, platform: 'linux' });
 
@@ -2016,9 +2105,9 @@ export function guardCommand({ script, platform, systemRoot }) {
 export function claudeGuardHookEntry({ script, platform, systemRoot }) {
   const folder = checkGuardScriptPath({ script, platform, systemRoot });
   if (platform === 'win32') {
-    return new Map([['type', 'command'], ['command', `${folder}\\System32\\cmd.exe`], ['args', ['/d', '/c', 'call', script.replace(/\.mjs$/, '.cmd')]], ['timeout', new Num('15')]]);
+    return new Map(/** @type {[string, any][]} */ ([['type', 'command'], ['command', `${folder}\\System32\\cmd.exe`], ['args', ['/d', '/c', 'call', script.replace(/\.mjs$/, '.cmd')]], ['timeout', new Num('15')]]));
   }
-  return new Map([['type', 'command'], ['command', '/usr/bin/env'], ['args', ['-u', 'NODE_OPTIONS', 'node', script]], ['timeout', new Num('15')]]);
+  return new Map(/** @type {[string, any][]} */ ([['type', 'command'], ['command', '/usr/bin/env'], ['args', ['-u', 'NODE_OPTIONS', 'node', script]], ['timeout', new Num('15')]]));
 }
 
 export const CLAUDE_GUARD_MATCHER = 'Bash|PowerShell|Agent';
@@ -2056,7 +2145,7 @@ export function claudeGuardPlan(live, wantEntry, { key, platform, command = null
     const out = new Map(liveHooks ?? []);
     const list = out.get('PreToolUse');
     if (list !== undefined && !Array.isArray(list)) refuse('hooks-shape', "settings.json's hooks.PreToolUse is not a list, so the pact's guard cannot be added; fix the file first.");
-    const wantGroup = new Map([['matcher', CLAUDE_GUARD_MATCHER], ['hooks', [wantEntry]]]);
+    const wantGroup = new Map(/** @type {[string, any][]} */ ([['matcher', CLAUDE_GUARD_MATCHER], ['hooks', [wantEntry]]]));
     const mine = (list ?? []).flatMap(g => innerHooks(g).filter(isOurs).map(h => [isMap(g) ? g.get('matcher') : undefined, canonical(h)]));
     const held = mine.length === 1 && mine[0][0] === CLAUDE_GUARD_MATCHER && mine[0][1] === canonical(wantEntry);
     if (held) return { hooks: new Map(liveHooks), op: null };
@@ -3155,6 +3244,7 @@ const byPath = (a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
  * settings file the apply writes (`settings`: its path, harness and the hash of
  * the bytes the merge read, or null when it creates the file); the record
  * (`record`: its hash, or null when there is none).
+ * @param {{ copy: Iterable<string>, add: Iterable<string>, live: (rel: string) => any, settings?: any[], record: any, harnessOf?: (rel: string) => string, links?: { add: any[], remove: any[] } }} opts
  */
 export function backupEntries({ copy, add, live, settings = [], record, harnessOf = () => PACT_ID, links = { add: [], remove: [] } }) {
   const out = [];

@@ -946,7 +946,7 @@ test('claudeHome: CLAUDE_CONFIG_DIR is used as an absolute path, a relative one 
       const out = [];
       const code = await clef.main(['verify'], { env: { CLAUDE_CONFIG_DIR: value }, cwd, out: l => out.push(l), chdir: () => { throw new Error('chdir'); } });
       assert.equal(code, 2, value);
-      assert.match(out.at(-2), /^REFUSED clef-home: /);
+      assert.match(out.at(-3), /^REFUSED clef-home: /);
       assert.equal(out.at(-1), 'RESULT: refused clef-home');
     }
     assert.deepEqual(readdirSync(start), [], 'nothing was made inside the starting folder');
@@ -977,7 +977,7 @@ test('claudeHome: CLAUDE_CONFIG_DIR is used as an absolute path, a relative one 
       const out = [];
       const code = await clef.main(['verify'], { env: {}, cwd: start, account: null, out: l => out.push(l), chdir: () => { throw new Error('chdir'); } });
       assert.equal(code, 2);
-      assert.match(out.at(-2), /^REFUSED clef-home: /);
+      assert.match(out.at(-3), /^REFUSED clef-home: /);
       assert.equal(out.at(-1), 'RESULT: refused clef-home');
       assert.deepEqual(readdirSync(start), []);
     } finally {
@@ -1007,7 +1007,7 @@ test('claudeHome: CLAUDE_CONFIG_DIR is used as an absolute path, a relative one 
     const out = [];
     const code = await clef.main(['verify'], { env: { CLAUDE_CONFIG_DIR: join(root, 'cfg') }, cwd: start, out: l => out.push(l), chdir: () => { throw new Error('chdir'); } });
     assert.equal(code, 2);
-    assert.match(out.at(-2), /^REFUSED clef-home: /);
+    assert.match(out.at(-3), /^REFUSED clef-home: /);
     assert.equal(out.at(-1), 'RESULT: refused clef-home');
   });
 }
@@ -1034,7 +1034,7 @@ test('main: a refusal prints REFUSED and RESULT with the word, and exits 2', asy
   const env = { CLAUDE_CONFIG_DIR: tempDir(t, 'clef-claude-') };
   const code = await clef.main(['setup'], { env, platform: 'freebsd', arch: 'x64', execPath: 'C:\\node\\node.exe', cwd: tempDir(t, 'clef-start-'), out: l => out.push(l), chdir: () => {}, exists: () => false, transport: transportOf(() => ({ status: 500 })) });
   assert.equal(code, 2);
-  assert.match(out.at(-2), /^REFUSED clef-platform: /);
+  assert.match(out.at(-3), /^REFUSED clef-platform: /);
   assert.equal(out.at(-1), 'RESULT: refused clef-platform');
 });
 

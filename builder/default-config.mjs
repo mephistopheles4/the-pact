@@ -75,13 +75,13 @@ export function defaultUpToDate(root, files = defaultFiles(root)) {
 function main(argv) {
   const root = join(dirname(fileURLToPath(import.meta.url)), '..');
   if (argv.length > 1 || (argv.length === 1 && argv[0] !== '--check')) {
-    process.stdout.write('usage: node builder/default-config.mjs [--check]\n');
+    process.stdout.write('usage: node builder/default-config.mjs [--check]\nNEXT: run it again with the options the usage line shows.\n');
     process.exitCode = 2;
     return;
   }
   // The builder kit carries the default as it was installed; only a clone regenerates it.
   if (isKit(root)) {
-    process.stdout.write('REFUSE the builder kit never rebuilds the default configuration: run this in a clone of the pact\n');
+    process.stdout.write('REFUSE the builder kit never rebuilds the default configuration\nNEXT: run this in a clone of the pact.\n');
     process.exitCode = 1;
     return;
   }

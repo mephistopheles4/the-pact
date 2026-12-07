@@ -281,6 +281,10 @@ function antigravityCommand(toolCall, platform) {
 // The seam. Returns { format, reason } to refuse the call, and null for
 // everything else. `athanorPresent` is called, and awaited, only after a
 // segment of the command is a guarded host run without a named fallback.
+/**
+ * @param {any} input
+ * @param {{ athanorPresent?: () => boolean | Promise<boolean>, platform?: NodeJS.Platform }} [opts]
+ */
 export async function decide(input, { athanorPresent, platform = process.platform } = {}) {
   try {
     if (!isPlainObject(input)) return null;
