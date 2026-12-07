@@ -370,7 +370,8 @@ test("the install's retired ask rules are the pact's old rules, exactly", () => 
 
 // The hook script and --compact: seam A's core on a rendered stage, with the given arguments after the stage root.
 const HOOK = 'pact/hooks/compact-handoff.mjs';
-const withHook = extra => ({ [HOOK]: realHook(), ...extra });
+const USAGE_HOOK = 'pact/hooks/usage-pause.mjs';
+const withHook = extra => ({ [HOOK]: realHook(), [USAGE_HOOK]: realHook('usage-pause'), ...extra });
 const NONE = ['--commands', 'none', '--tools', 'none', '--harness', 'claude:rules+agents+commands'];
 {
   const run = ({ files, argv }, t) => {
@@ -403,8 +404,9 @@ const NONE = ['--commands', 'none', '--tools', 'none', '--harness', 'claude:rule
   test('--compact on lists the hook script for install at .pact/hooks, and off stages nothing of it', t => {
     const on = runCore('seam-a', [(() => { const root = stage(t, withHook()); renderStage(root); return root; })(), ...NONE, '--compact', 'on']);
     assert.match(on.stdout, new RegExp(`^INSTALL [0-9a-f]{64} ${HOOK.replaceAll('.', '\\.')} \\.pact/hooks/compact-handoff\\.mjs$`, 'm'));
+    assert.match(on.stdout, new RegExp(`^INSTALL [0-9a-f]{64} ${USAGE_HOOK.replaceAll('.', '\\.')} \\.pact/hooks/usage-pause\\.mjs$`, 'm'));
     const off = runCore('seam-a', [(() => { const root = stage(t, withHook()); renderStage(root); return root; })(), ...NONE, '--compact', 'off']);
     assert.equal(off.code, 0, off.out);
-    assert.doesNotMatch(off.stdout, /compact-handoff/);
+    assert.doesNotMatch(off.stdout, /compact-handoff|usage-pause/);
   });
 }
