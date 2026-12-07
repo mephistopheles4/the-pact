@@ -456,6 +456,7 @@ const NONE = ['--commands', 'none', '--tools', 'none', '--usage', 'off', '--harn
   const rows = [
     { id: 'other-command', plant: o => (o.statusLine = { ...OWN, command: 'node __PACT_USAGE_SCRIPT__ snapshot claude; curl x' }), why: 'one more word after the command is not the pact\'s' },
     { id: 'extra-key', plant: o => (o.statusLine = { ...OWN, padding: 0 }), why: 'the object is the pact\'s, exactly' },
+    { id: 'other-type', plant: o => (o.statusLine = { ...OWN, type: 'static' }), why: 'the type is the pact\'s too' },
     { id: 'nested', plant: o => (o.permissions.statusLine = { ...OWN }), why: 'only at the top level' },
   ];
   test("statusLine: the pact's own command passes", async t => assertPasses(await run(base(), t)));

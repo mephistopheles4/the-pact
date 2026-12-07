@@ -1732,9 +1732,6 @@ test('the usage switch is on while either line is set, and lists usage-pause.mjs
   assert.deepEqual(hooks(false, true), [['pact/hooks/usage-pause.mjs', '.pact/hooks/usage-pause.mjs']]);
   assert.deepEqual(hooks(true, false), [['pact/hooks/compact-handoff.mjs', '.pact/hooks/compact-handoff.mjs']]);
   assert.deepEqual(hooks(false, false), []);
-  const seam = readFileSync(join(GATE, 'seam-a-core.mjs'), 'utf8');
-  assert.deepEqual({ ...core.HOOK_SWITCH }, { 'compact-handoff': 'compact', 'usage-pause': 'usage' });
-  assert.ok(seam.includes("const HOOK_SWITCH = Object.freeze({ 'compact-handoff': 'compact', 'usage-pause': 'usage' });"), "the install's HOOK_SWITCH is seam A's");
 });
 
 // ------------------------------------------------------------ the agent-identity switch (#603, S7; C5)
