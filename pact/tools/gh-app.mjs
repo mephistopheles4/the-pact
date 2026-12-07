@@ -89,7 +89,7 @@ const SKEW_MS = 5 * 60 * 1000;
 export const NONE_TTL_MS = 10 * 60 * 1000;
 // Set on the git that answers for the owner, so a helper chain that leads back here ends at once.
 export const FALLBACK_ENV = 'PACT_GH_APP_OWNER_FALLBACK';
-export const CLAIM_PERMISSIONS = Object.freeze({ contents: 'write', pull_requests: 'write', issues: 'write', workflows: 'write', actions: 'read', checks: 'read', statuses: 'read', metadata: 'read' });
+export const CLAIM_PERMISSIONS = Object.freeze({ contents: 'write', pull_requests: 'write', issues: 'write', workflows: 'write', actions: 'write', checks: 'read', statuses: 'read', metadata: 'read' });
 export const SETS = Object.freeze({
   git: Object.freeze({ contents: 'write', workflows: 'write' }),
   post: Object.freeze({ issues: 'write', pull_requests: 'write' }),
