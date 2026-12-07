@@ -1266,7 +1266,7 @@ test('the tools block lists every pact tool, on or off, says which this commit l
   // Spec 0026 S8.5: signet's WARN line, word for word.
   assert.deepEqual(core.toolsBlock(['signet'], ['pact/tools/signet.mjs']).at(-1), "  WARN: the user configuration turns on the pact tool signet; it installs to .pact/tools/signet.mjs and runs Proton Pass's CLI as each provider's agent identity, with its access token in the platform's secret store, or a file you chose on Linux; it fetches secrets from Proton Pass into one command at a time and sends each use's reason, and which items it used, there. Its deny rules on direct pass-cli use are a speed bump, not a gate.");
   // Spec 0033 S7.1: linear-app's WARN line word for word, and the WARN when signet is off.
-  const linearWarn = "  WARN: the user configuration turns on the pact tool linear-app; it installs to .pact/tools/linear-app.mjs and holds each provider's Linear token in the platform's secret store, or a file you chose on Linux, with references to the Linear client in Proton Pass; it mints through signet, which sends each mint's reason and the items it read to Proton Pass, and sends the mint, the revoke of any token it replaces or refuses, and each Linear connector call to Linear. It needs signet. Its deny rules on its minting modes and its store are a speed bump, not a gate.";
+  const linearWarn = "  WARN: the user configuration turns on the pact tool linear-app; it installs to .pact/tools/linear-app.mjs and holds each provider's Linear token in the platform's secret store, or a file you chose on Linux, with references to the Linear client in Proton Pass; it mints through signet, which sends each mint's reason and the items it read to Proton Pass, and sends the mint, the revoke of any token it replaces or refuses, and each Linear connector call to Linear. It needs signet.";
   const signetOffWarn = '  WARN: linear-app is on but signet is off: every mint goes through signet, so add `signet` to tools (docs/linear-app.md)';
   const linearAlone = core.toolsBlock(['linear-app'], ['pact/tools/linear-app.mjs']);
   assert.ok(linearAlone.includes(linearWarn) && linearAlone.includes(signetOffWarn), linearAlone.join('\n'));
@@ -1397,7 +1397,7 @@ test('a deny rule signet and agent identity share is added once, stays and moves
   const recorded = { cleanerDeny: [], signetDeny: [...core.SWITCH_DENY.signet], identityDeny: [] };
   const signetOff = core.switchDenyPlan(live, ['agent-identity'], recorded);
   assert.deepEqual(signetOff.drop, core.SWITCH_DENY.signet.filter(r => !identity.includes(r)), 'only signet\'s own go');
-  assert.deepEqual(signetOff.record, { cleanerDeny: [], signetDeny: [], linearAppDeny: [], identityDeny: identity });
+  assert.deepEqual(signetOff.record, { cleanerDeny: [], signetDeny: [], identityDeny: identity });
   assert.deepEqual(core.switchDenyPlan(live, [], recorded).drop, [...core.SWITCH_DENY.signet], 'with both off, the shared rules go too');
 });
 

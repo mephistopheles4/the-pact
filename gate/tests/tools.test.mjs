@@ -197,7 +197,7 @@ function renderWith(t, config, { source = SOURCE, out = tempDir(t, 'pact-render-
   test('render tools key: base passes', async t => assertPasses(await run(base(), t)));
   for (const r of rows) test(`render tools key: ${r.id}`, async t => assertFails(await run(r.plant(base()), t), r.fails, r.says));
   test('render tools key: base passes after the rows', async t => assertPasses(await run(base(), t)));
-  // Spec 0033 S7.1: with its deny rules shipped, the tools list turns linear-app on.
+  // Spec 0033 S7.1: the tools list turns linear-app on.
   test('render tools key: linear-app beside signet passes', async t => assertPasses(await run({ ...base(), config: '{"schema": 1, "tools": ["signet", "linear-app"]}' }, t)));
 }
 

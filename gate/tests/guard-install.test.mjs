@@ -494,30 +494,6 @@ test('PACT-179 C1: with signet on and agent-identity off, Claude Code gets the g
   assert.deepEqual(guardFiles(h), []);
 });
 
-// Spec 0033 C6: linear-app's rules reach every harness's guard and Claude Code's deny rules, and leave with it.
-test('C6: with linear-app on, Claude Code gets the guard hook, its deny rules under linearAppDeny and the rows in rules.json; linear-app off takes them out', t => {
-  const repo = sharedRepo();
-  const h = home(t);
-  const settings = { 'agent-identity': false, 'auto-compact-window': 0 };
-  const deny = () => (json(h, CLAUDE_SETTINGS).permissions?.deny ?? []).filter(r => core.SWITCH_DENY['linear-app'].includes(r));
-  config(h, { tools: ['signet', 'linear-app'], commands: [], settings });
-  passed(applyBound(repo, h));
-  assert.deepEqual((json(h, CLAUDE_SETTINGS).hooks?.PreToolUse ?? []).map(g => g.matcher), ['Bash|PowerShell|Agent']);
-  const ids = json(h, '.pact/guard/rules.json').rules.map(r => r.id);
-  for (const r of core.GUARD_RULES.filter(x => x.switch === 'linear-app')) assert.ok(ids.includes(r.id), r.id);
-  assert.deepEqual(deny().sort(), [...core.SWITCH_DENY['linear-app']].sort());
-  // Off, with signet still on: the record's linearAppDeny takes linear-app's own rules out, and signet's rows stay.
-  config(h, { tools: ['signet'], commands: [], settings });
-  passed(applyBound(repo, h));
-  assert.deepEqual(deny(), []);
-  const after = json(h, '.pact/guard/rules.json').rules.map(r => r.id);
-  assert.ok(after.includes('pass-cli') && !after.some(id => id.startsWith('linear-app-')), after.join(' '));
-  // linear-app alone still installs Claude Code's hook (claudeGuardOn).
-  config(h, { tools: ['linear-app'], commands: [], settings });
-  passed(applyBound(repo, h));
-  assert.deepEqual((json(h, CLAUDE_SETTINGS).hooks?.PreToolUse ?? []).map(g => g.matcher), ['Bash|PowerShell|Agent']);
-});
-
 // #PACT-122 #PACT-119 C8: Claude PreToolUse lifecycle stays independent of auto-compact-window, preserves user hooks, detects drift, writes before delete, and handles malformed live settings.
 test('C8: Claude PreToolUse stays independent of auto-compact-window, refuses matcher drift, merges before delete, and keeps bad settings untouched', async t => {
   const repo = makeRepo(t);

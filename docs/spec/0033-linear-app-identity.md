@@ -28,8 +28,8 @@ from 0026 S5. The spec counts once it is on `main`.
 - **Trade-off: a speed bump against a wall.** The machine and every process
   the owner starts are trusted (threat model, Scope). The header helper must
   hand the token to the harness, so any process running as the owner can get
-  it, a steered session included. The deny rules (S7.2) stop a session's
-  mistake and the plain routes, as signet's do.
+  it, a steered session included. No deny rule stands in front of the tool:
+  access is controlled in Linear (S7.2, withdrawn in d742).
 - **Paired with signet.** The owner, by voice, relayed by the lead: "Well,
   maybe a better idea would be to pair it with signet." Today each mint reads
   the client id and secret from Proton Pass through a per-harness
@@ -403,19 +403,11 @@ provider picks the app.
    tools description, in the same style as signet's line: what it holds (each
    provider's Linear token in the platform's secret store, and references to
    the Linear client in Proton Pass), what it sends (the mint, through signet,
-   and the MCP traffic, to Linear only), that it needs signet, and that its
-   deny rules are a speed bump. The dry run warns when `linear-app` is on the
+   and the MCP traffic, to Linear only), and that it needs signet. The dry run warns when `linear-app` is on the
    tools list and `signet` isn't.
-2. **Deny rules and the guard,** in the same places signet's are (Claude
-   Code's deny rules and its guard hook, and the shared guard for Codex and
-   Antigravity): a session may run `linear-app.mjs status` and `help`. It may
-   not run `setup`, `mint`, `header`, `bridge`, `forget` or `--child-mint`
-   (in any segment, a `signet.mjs run`'s command included), or run a store
-   read of `the-pact/linear-app/` (the target text in any command, as
-   signet's rows match its store items). Each deny reason names its way out:
-   "Linear goes through your harness's Linear connector. Ask the owner to run
-   linear-app setup or mint in their own terminal." The harness starts
-   `header` and `bridge` itself, outside the guard.
+2. ~~**Deny rules and the guard.**~~ **Withdrawn (d742).** The owner's words (d742), relayed by the lead: "why? what does that stop other than refreshing login? access is controlled on linear. if I don't want a human user to have access I remove them there".
+   No deny rule or guard row stands in front of linear-app: a session may run
+   any of its modes, `setup` and `mint` included.
 3. **The threat model** gains, in `docs/threat-model.md` and
    `docs/threat-entries.json`:
    The owner narrowed this list (S12.7, d734): the two entries under `Who
@@ -510,9 +502,7 @@ claim in S10.
    session.
 7. Requests (C3): `NODE_TLS_REJECT_UNAUTHORIZED=0` refuses before any
    request; `header` refuses a server URL or name other than S5.1's.
-8. The guard and deny rules (C6): one bad case per family: a session
-   running `mint`, one running `--child-mint` under `signet.mjs run`, and
-   one reading the store target.
+8. ~~The guard and deny rules (C6).~~ Withdrawn with S7.2 (d742).
 
 ## S9 Moving over and rolling back
 
@@ -563,9 +553,9 @@ claim in S10.
   token is revoked, and two minters leave one stored token.
 - **C5** Setup never overwrites an entry that isn't the pact's without
   `--replace`, never prints a value from one, and `forget` never removes one.
-- **C6** A session's attempt to run `mint`, `setup`, `header`, `bridge`,
+- **C6** ~~A session's attempt to run `mint`, `setup`, `header`, `bridge`,
   `forget` or `--child-mint`, or to read the store targets, is denied with a
-  way out, in all three harnesses.
+  way out, in all three harnesses.~~ Withdrawn with S7.2 (d742).
 - **C7** The install never writes an MCP entry; seam A's ban is unchanged.
 
 ## S11 Tickets, environments and stop conditions
@@ -579,8 +569,8 @@ claim in S10.
      `gate/install-core.mjs`, so it waits on #808 (PACT-152 T4c, open) too.
    - **T2** `bridge` (S5.2) and the three harness entries (S6), with
      S8.4–5. C5 by fakes.
-   - **T3** The install, deny rules, guard, threat model entries, docs and
-     same-change duties (S7), with S8.8. C6, C7. It waits on #808, which
+   - **T3** The install, threat model entries, docs and same-change duties
+     (S7). C7 (S7.2, S8.8 and C6 withdrawn in d742). It waits on #808, which
      changes `gate/install-core.mjs` too. **The real runs happen here,** at
      T3's Test, once the install puts the tool on the owner's machine (the
      pact's rules forbid copying a tool into `~/.pact` by hand): C1 and C2

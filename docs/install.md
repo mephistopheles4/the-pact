@@ -80,7 +80,7 @@ A **harness** is a program the rules install into. The pact knows three, in
 `codex` and `antigravity`. The install writes each one's rules and agents.
 [Skills](#skill-links-and-copies) give Codex and Antigravity the commands, and
 [the guard](#the-guard-across-harnesses) adds a hook to those two, and to
-Claude Code's `settings.json` when `signet`, `linear-app` or `agent-identity` is on.
+Claude Code's `settings.json` when `signet` or `agent-identity` is on.
 
 - **Detection.** A known harness is found when its `detect` folder exists
   (`~/.claude`, `~/.codex`, `~/.gemini/config`).
@@ -840,24 +840,22 @@ share used, the line and the reset. It never stops a turn.
 
 ## The guard across harnesses
 
-Claude Code keeps its permission deny rules (the cleaner's, signet's,
-linear-app's, and the key store's under `agent-identity`) and adds a `PreToolUse`
+Claude Code keeps its permission deny rules (the cleaner's, signet's, and
+the key store's under `agent-identity`) and adds a `PreToolUse`
 (`Bash|PowerShell|Agent`) hook in `~/.claude/settings.json` for `claude.mjs` when
-`signet`, `linear-app` or `agent-identity` is on (independently of `auto-compact-window`). Codex and
+`signet` or `agent-identity` is on (independently of `auto-compact-window`). Codex and
 Antigravity, and a harness of your own whose hooks file takes either one's
 format, get the active rules from a `pact-guard` hook the install adds.
 
-- **When.** Only while `cleaner`, `signet`, `linear-app` or `agent-identity` is on and the
-  install takes such a harness (or `claude` with `signet`, `linear-app` or `agent-identity`
+- **When.** Only while `cleaner`, `signet` or `agent-identity` is on and the
+  install takes such a harness (or `claude` with `signet` or `agent-identity`
   on; the cleaner alone keeps Claude Code to its permission rules). Command
   rules follow the cleaner ([cleaner.md](cleaner.md) lists the commands),
   signet's rules follow [signet](signet.md) (a direct `pass-cli` call, the
   token's variable, signet's folders, `signet.mjs setup` and the installed key
-  store), linear-app's rules follow [linear-app](linear-app.md) (its `setup`,
-  `mint`, `header`, `bridge`, `forget` and `--child-mint`, and its store items and
-  folder), and identity rules follow [agent identity](agent-identity.md) when
+  store), and identity rules follow [agent identity](agent-identity.md) when
   `agent-identity` is on. In Claude Code the hook judges the whole table too:
-  signet's and linear-app's rows, and the cleaner's where it is on, by the program's base name in
+  signet's rows, and the cleaner's where it is on, by the program's base name in
   lower case, past wrappers such as `env` or `timeout` and in every segment of a
   command. A table ask row asks as Claude Code's own ask does, which
   `bypassPermissions` skips. An identity deny wins over a table ask in every
@@ -869,14 +867,14 @@ format, get the active rules from a `pact-guard` hook the install adds.
   entries), the install adds one `pact-guard` hook in each harness's hooks file
   (`~/.codex/hooks.json`, `~/.gemini/config/hooks.json`, run before shell
   commands and in Antigravity also before input typed into a running program). In
-  Claude Code when `signet`, `linear-app` or `agent-identity` is on, it merges a `PreToolUse`
+  Claude Code when `signet` or `agent-identity` is on, it merges a `PreToolUse`
   (`Bash|PowerShell|Agent`) group into `~/.claude/settings.json` calling
   `~/.pact/guard/claude.cmd` on Windows or `/usr/bin/env -u NODE_OPTIONS node
   ~/.pact/guard/claude.mjs` on POSIX. Your own hooks stay, the record lists only
   the pact's entries, and the apply backs up each hooks file and `settings.json`
   it changes.
 - **On Windows** the install also writes a `.cmd` launcher beside each active
-  guarded wrapper (`~/.pact/guard/claude.cmd` when `signet`, `linear-app` or `agent-identity`
+  guarded wrapper (`~/.pact/guard/claude.cmd` when `signet` or `agent-identity`
   is on for Claude Code, and `codex.cmd`/`antigravity.cmd` for active Codex/Antigravity
   formats), and the hook calls it through `cmd.exe` and passes its exit code
   on, so one command works under PowerShell, where Codex runs hooks, and under

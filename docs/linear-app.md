@@ -36,7 +36,7 @@ A token lasts 30 days. With 3 days or less left, the next connect replaces it an
 
 ## What a session can and can't do
 
-A session may run `status` and `help`. With linear-app on, the guard and Claude Code's deny rules stop a session running `setup`, `mint`, `header`, `bridge`, `forget` or `--child-mint`, a `signet.mjs run`'s command included. They also stop any command naming the store items (`the-pact/linear-app`) or the Linux store's folder and attribute (`the-pact-linear-app`). The harness starts `header` and `bridge` itself, outside the guard. These rules are a speed bump, not a gate: another spelling, a nested shell or an unguarded harness goes around them.
+A session may run any of linear-app's modes, `setup` and `mint` included; no guard or deny rule stands in front of them. Who reaches Linear is controlled in Linear: to take an app's access away, remove it there.
 
 What it doesn't stop:
 - Any process running as you can read the tokens at rest.

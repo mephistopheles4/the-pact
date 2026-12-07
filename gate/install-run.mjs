@@ -266,7 +266,7 @@ async function main() {
   // The guard (spec 0007 S8): its command rules follow the switches, whichever harnesses are in. Its files and hooks
   // install while a harness with a guard hook is in and a rule is on.
   const identitySwitch = !project && core.identitySwitchOn(parsed);
-  const switches = project ? [] : [...['cleaner', 'signet', 'linear-app'].filter(s => toolsOn.includes(s)), ...(identitySwitch ? ['agent-identity'] : [])];
+  const switches = project ? [] : [...['cleaner', 'signet'].filter(s => toolsOn.includes(s)), ...(identitySwitch ? ['agent-identity'] : [])];
   // PACT-186: the identity rows, and the gh environment, only where they were measured.
   let ghGate = core.ghEnvGate({ identityOn: identitySwitch, claudeTaken: Boolean(claude), platform: process.platform, remote: process.env.CLAUDE_CODE_REMOTE });
   // The settings writer, a seam a test plants over.
@@ -293,8 +293,8 @@ async function main() {
     if (ghEnv && !core.ghNodeOk(process.execPath)) throw new core.Refusal('identity-node', 'this Node\'s path holds a character cmd or PowerShell would read as more than a path, so the gh shims and Claude Code\'s guard launcher cannot name it; run the install with a Node at a plain path.');
   }
   const wired = switches.length ? taken.filter(h => core.builtParts(h).guard) : [];
-  // Claude Code's hook installs with signet, linear-app or agent-identity on; the cleaner alone keeps its permission rules.
-  const claudeGuardOn = Boolean(claude && (identitySwitch || switches.includes('signet') || switches.includes('linear-app')));
+  // Claude Code's hook installs with signet or agent-identity on; the cleaner alone keeps its permission rules.
+  const claudeGuardOn = Boolean(claude && (identitySwitch || switches.includes('signet')));
   const guardOn = wired.length > 0 || claudeGuardOn;
   if (guardOn) core.checkGuardHome({ platform: process.platform, windowsHome: io.present(join(home, 'AppData')) });
   const { lines: seamLines } = runCheck(seamA, [stage, '--commands', on.length ? on.join(',') : 'none', '--tools', toolsOn.length ? toolsOn.join(',') : 'none', '--compact', window > 0 ? 'on' : 'off', '--usage', usage ? 'on' : 'off', '--harness', core.harnessArg(taken, { guard: wired.length > 0, claudeGuard: claudeGuardOn })], 'seam-a', 'the check');
@@ -490,8 +490,8 @@ async function main() {
     if (identityOn) notes.push("WARN: settings.json is left untouched, so the agent-identity switch's two env keys are not set; git in a session stays your own until they are.");
     // #523: the cleaner on, its ask rules are not added to a file left untouched; say which.
     if (mergeTools.includes('cleaner')) notes.push(`WARN: settings.json is left untouched, so the cleaner's two ask rules on remove --override are not added: ${core.CLEANER_ASK.map(core.formatPlain).join(', ')}`);
-    // Spec 0026 S8.3, spec 0033 S7.2: signet's, linear-app's and agent-identity's deny rules are Claude Code's only stop where no guard hook runs; say they are missing.
-    const unadded = [...['signet', 'linear-app'].filter(s => mergeTools.includes(s)), ...(identityOn ? ['agent-identity'] : [])];
+    // Spec 0026 S8.3: signet's and agent-identity's deny rules are Claude Code's only stop where no guard hook runs; say they are missing.
+    const unadded = [...(mergeTools.includes('signet') ? ['signet'] : []), ...(identityOn ? ['agent-identity'] : [])];
     if (unadded.length) notes.push(`WARN: settings.json is left untouched, so the deny rules of ${unadded.join(' and ')} are not added; Claude Code doesn't stop what they name until they are.`);
   } else {
     // cleanerDeny holds the retired rules too; each switch's plan, and the retired one, filters every recorded deny rule by its own.
