@@ -23,7 +23,7 @@
 // file does nothing; main runs only when it is the entry script.
 
 import { randomBytes } from 'node:crypto';
-import { spawn as spawnAsync } from 'node:child_process';
+import { spawn as spawnAsync, spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import { tmpdir, userInfo } from 'node:os';
 import { join } from 'node:path';
@@ -50,6 +50,8 @@ const MINT_LIMIT_MS = 120 * 1000;
 const ID_VAR = 'LINEAR_APP_CLIENT_ID';
 const SECRET_VAR = 'LINEAR_APP_CLIENT_SECRET';
 const CHILD = 'linear-app-child:';
+// Set by a background mint for its child: mint only when the stored token is near its end or gone (renewal, not rotation).
+const RENEW_VAR = 'LINEAR_APP_RENEW_ONLY';
 
 // ---------------------------------------------------------------- reasons
 
@@ -196,7 +198,10 @@ export function realIo(overrides = {}) {
     sleep: ms => new Promise(r => setTimeout(r, ms)),
     alive,
     fetch: (/** @type {Parameters<typeof fetch>} */ ...a) => fetch(...a),
-    spawn: runCaptured,
+    // The key store's helper programs run through spawn, whose result it reads at once: spawnSync, as signet and gh-app give it.
+    spawn: (file, args, opts) => spawnSync(file, args, opts),
+    // signet's calls run through run, captured and timed.
+    run: runCaptured,
     startDetached,
     fs,
     out: s => process.stdout.write(s),
@@ -321,9 +326,9 @@ const noTls = io => {
 
 /**
  * One form POST to a fixed Linear URL: no redirect followed, a 15-second limit. Resolves { status, text }, or refuses `net`.
- * @param {any} io @param {string} url @param {Record<string, string>} form @param {{ bearer?: string }} [opts]
+ * @param {any} io @param {string} url @param {Record<string, string>} form
  */
-async function postForm(io, url, form, { bearer } = {}) {
+async function postForm(io, url, form) {
   if (url !== TOKEN_URL && url !== REVOKE_URL) refuse('refused');
   noTls(io);
   let res;
@@ -337,7 +342,6 @@ async function postForm(io, url, form, { bearer } = {}) {
         'Content-Type': 'application/x-www-form-urlencoded',
         Accept: 'application/json',
         'User-Agent': 'the-pact-linear-app',
-        ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}),
       },
       body: new URLSearchParams(form).toString(),
     });
@@ -348,12 +352,16 @@ async function postForm(io, url, form, { bearer } = {}) {
   return { status: res.status, text: text.length > 1024 * 1024 ? '' : text };
 }
 
-/** Revoke a token at Linear (S4.5): 'revoked' for a 2xx, or a 400 or 401 that says it is no longer good; else 'failed'. Never throws. */
+/**
+ * Revoke a token at Linear (S4.5), the token in the form body only: Linear's docs forbid combining it with the legacy
+ * Authorization header. 'revoked' for a 2xx, or a 401 (the token no longer authenticates); anything else, a 400
+ * included, is 'failed', so the caller says to rotate the client secret. Never throws.
+ */
 async function revoke(io, token) {
   guard(io, token);
   try {
-    const r = await postForm(io, REVOKE_URL, { token, token_type_hint: 'access_token' }, { bearer: token });
-    return (r.status >= 200 && r.status < 300) || r.status === 400 || r.status === 401 ? 'revoked' : 'failed';
+    const r = await postForm(io, REVOKE_URL, { token, token_type_hint: 'access_token' });
+    return (r.status >= 200 && r.status < 300) || r.status === 401 ? 'revoked' : 'failed';
   } catch {
     return 'failed';
   }
@@ -365,9 +373,11 @@ const sameSet = (a, b) => a.length === b.length && a.every((s, i) => s === b[i])
 
 // ---------------------------------------------------------------- the lock (S4.7)
 
-/** Whether the provider's lock is held by a live minter; a lock that is stale counts as free. */
-function lockHeld(io, p) {
-  const path = lockPath(io, p);
+/**
+ * Whether a lock file is held by a live minter: there, under 120 s old and not dated in the future, holding the
+ * process id of a running process. One being written (empty, under 2 s old) is held; anything else is stale.
+ */
+function heldFile(io, path) {
   let st;
   try {
     st = io.fs.lstatSync(path);
@@ -376,14 +386,19 @@ function lockHeld(io, p) {
   }
   const age = io.now() - st.mtimeMs;
   if (age > STALE_MS || age < -2000) return false;
-  let pid = NaN;
+  let text;
   try {
-    pid = Number.parseInt(io.fs.readFileSync(path, 'utf8'), 10);
+    text = io.fs.readFileSync(path, 'utf8');
   } catch {
     return false;
   }
-  return !(Number.isSafeInteger(pid) && pid > 0 && !io.alive(pid));
+  if (text === '') return age < 2000;
+  if (!/^[1-9][0-9]{0,9}$/.test(text)) return false;
+  return Boolean(io.alive(Number(text)));
 }
+
+/** Whether the provider's lock is held by a live minter; a stale lock counts as free. */
+const lockHeld = (io, p) => heldFile(io, lockPath(io, p));
 
 /** Wait up to `ms` for the lock to be free; true when it is. */
 async function waitFree(io, p, ms) {
@@ -413,10 +428,24 @@ async function takeLock(io, p, ms) {
       const gone = `${path}.${randomBytes(8).toString('hex')}.stale`;
       try {
         io.fs.renameSync(path, gone);
+      } catch {
+        continue; // another minter moved it first
+      }
+      // What was moved may be another minter's fresh lock, taken after this one looked: it goes back, unless a newer one is there.
+      const fresh = heldFile(io, gone);
+      if (fresh) {
+        try {
+          io.fs.linkSync(gone, path);
+        } catch {
+          // a newer lock holds the name
+        }
+      }
+      try {
         io.fs.unlinkSync(gone);
       } catch {
-        // another minter took it first
+        // gone already
       }
+      if (fresh) break;
     }
     if (io.now() >= until) return refuse('lock/held');
     await io.sleep(250);
@@ -441,9 +470,10 @@ const childSay = (io, words) => say(io, `${CHILD} ${words}`);
 async function childMint(io, p) {
   const id = envGet(io.env, ID_VAR);
   const secret = envGet(io.env, SECRET_VAR);
+  const renewOnly = envGet(io.env, RENEW_VAR) === '1';
   // Both values leave this process's environment before any other spawn, so the store's helper programs never inherit them.
-  for (const k of Object.keys(io.env ?? {})) if ([ID_VAR, SECRET_VAR].includes(k.toUpperCase())) delete io.env[k];
-  if (io.env !== process.env) for (const k of [ID_VAR, SECRET_VAR]) delete process.env[k];
+  for (const k of Object.keys(io.env ?? {})) if ([ID_VAR, SECRET_VAR, RENEW_VAR].includes(k.toUpperCase())) delete io.env[k];
+  if (io.env !== process.env) for (const k of [ID_VAR, SECRET_VAR, RENEW_VAR]) delete process.env[k];
   if (typeof id !== 'string' || id === '' || typeof secret !== 'string' || secret === '') {
     childSay(io, 'refused child/env');
     return 1;
@@ -463,6 +493,12 @@ async function childMint(io, p) {
       old = readRecord(io, p);
     } catch {
       old = null;
+    }
+    // A background renewal that queued behind another mint finds a fresh token: it mints nothing, so the token
+    // another connector was just served is not revoked.
+    if (renewOnly && old && old.expires - io.now() > RENEW_MS) {
+      childSay(io, `ok ${new Date(old.expires).toISOString()} old=none`);
+      return 0;
     }
     const r = await postForm(io, TOKEN_URL, { grant_type: 'client_credentials', scope: SCOPES.join(','), client_id: id, client_secret: secret });
     let v = null;
@@ -547,7 +583,7 @@ async function mint(io, p, { wait }) {
     if (!wait) return false;
     refuse('lock/held');
   }
-  const r = await inEmptyFolder(io, cwd => io.spawn(io.execPath, signetArgs(io, p, entry), { cwd, env: cleanEnv(io.env), stdio: ['ignore', 'pipe', 'pipe'], timeout: MINT_LIMIT_MS }));
+  const r = await inEmptyFolder(io, cwd => io.run(io.execPath, signetArgs(io, p, entry), { cwd, env: { ...cleanEnv(io.env), ...(wait ? {} : { [RENEW_VAR]: '1' }) }, stdio: ['ignore', 'pipe', 'pipe'], timeout: MINT_LIMIT_MS }));
   const lines = String(r?.stdout ?? '').split(/\r?\n/);
   const ok = lines.map(l => CHILD_OK_RE.exec(l)).find(Boolean);
   if (r?.status === 0 && ok) {
@@ -595,7 +631,7 @@ async function setup(io, p, { name, idRef, secretRef, store }) {
   if (!NAME_RE.test(name)) refuse('usage');
   if (!isRef(idRef) || !isRef(secretRef)) refuse('ref');
   if (!signetOn(io)) refuse('signet/off');
-  const st = await inEmptyFolder(io, cwd => io.spawn(io.execPath, [signetScript(io), 'status', '--provider', p], { cwd, env: cleanEnv(io.env), stdio: ['ignore', 'pipe', 'pipe'], timeout: 60 * 1000 }));
+  const st = await inEmptyFolder(io, cwd => io.run(io.execPath, [signetScript(io), 'status', '--provider', p], { cwd, env: cleanEnv(io.env), stdio: ['ignore', 'pipe', 'pipe'], timeout: 60 * 1000 }));
   const lines = String(st?.stdout ?? '').split(/\r?\n/).map(l => l.trim());
   if (st?.status !== 0 || !lines.includes('token: present') || !lines.some(l => l.startsWith('pass-cli: ') && l !== 'pass-cli: missing')) refuse('signet/not-ready');
   // Which store takes the token, before the first mint (as signet's and gh-app's setup).

@@ -2,7 +2,7 @@
 <html lang="en" data-vl-theme="sheet">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-9Ncn+f8xBE3MAI00e1ULf/CgJ9Ha/cgOLAOlme2SGXA='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-1h9KypVaH+mcZljuO6r2kxze1S3PZKC7rcEZL5FHjwo='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
 <script>try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.setAttribute('data-vl-scheme','dark')}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Scriptorium</title>
@@ -10721,7 +10721,6 @@ const OPT_TOOLS = Object.freeze([
   { name: 'clef', label: 'Install a decision-one model', what: "Clef Flash and Clef Full are local decision models, run with no Ollama. Choosing one turns on the tool clef: when you run its setup, it downloads a llama.cpp server build (about 12–38 MB) and a Clef model (about 6.7 GB, or about 19.5 GB for the full variant) from GitHub and Hugging Face, then runs them on this machine, listening on 127.0.0.1 only. Jev runs at TypeSafe, and choosing it installs nothing here. It adds nothing to the rules file." },
   { name: 'coverage', what: "Adds an advisory coverage hint for a security finding: it asks the decision model whether the project's threat model already covers it, and rules nothing. With Clef nothing leaves this machine; with Jev, the findings of the repos you list go to TypeSafe. It adds nothing to the rules file." },
   { name: 'signet', what: "Lets an agent use a secret from Proton Pass by reference, as its own agent identity, without seeing the value. It runs Proton Pass's CLI with each provider's access token kept in the platform's secret store, puts secrets into one command at a time, and sends each use's reason, and which items it used, to Proton Pass. You run its setup yourself, in your own terminal (docs/signet.md)." },
-  { name: 'linear-app', what: "Lets each provider's sessions write to Linear as that provider's own Linear app. It mints each app's token with the app's client id and secret, read from Proton Pass through signet, which it needs, keeps the token in the platform's secret store, and sends the client and the token to Linear only. You run its setup yourself, in your own terminal." },
 ]);
 // The decision models the menu offers, the default first; a save writes the one chosen as decision-model.
 const DECISION_MODELS = Object.freeze([

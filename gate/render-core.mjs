@@ -1142,7 +1142,13 @@ function checkTools(v, fail) {
     fail('config-tools', 'gh-app cannot be turned on by the tools list; only the agent-identity switch installs it');
     return null;
   }
-  const listable = PACT_TOOLS.filter(c => c !== 'gh-app');
+  // Spec 0033: linear-app is on PACT_TOOLS so seam A takes its file, but the list refuses it until its deny rules
+  // and guard rows ship (T3): with none, any session could have its header print the Linear token.
+  if (v.some(n => n === 'linear-app')) {
+    fail('config-tools', 'linear-app cannot be turned on yet: its deny rules and guard rows are not in this pact');
+    return null;
+  }
+  const listable = PACT_TOOLS.filter(c => c !== 'gh-app' && c !== 'linear-app');
   if (v.some(n => !listable.some(c => c === n))) {
     fail('config-tools', `tools names a tool this pact does not have; only ${listable.join(', ')} can be turned on`);
     return null;

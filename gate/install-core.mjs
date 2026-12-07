@@ -26,7 +26,9 @@ export const PACT_COMMANDS = Object.freeze([...DEFAULT_COMMANDS, 'make-it-so']);
 // gate/shared.mjs. A tool installs to TOOLS_DEST<name>.mjs only when the
 // configuration's tools list names it; gh-app is the exception: it is on the
 // list so seam A takes its file, but the tools list refuses it, and only the
-// agent-identity switch (a later ticket of #599) installs it.
+// agent-identity switch (a later ticket of #599) installs it. linear-app (spec
+// 0033) is on it the same way, and the tools list refuses it until its deny
+// rules ship.
 export const PACT_TOOLS = Object.freeze(['poster', 'cleaner', 'clef', 'coverage', 'gh-app', 'signet', 'linear-app']);
 // The modules that pact tools load (spec 0026 S2): the install's own copy of PACT_MODULES in gate/shared.mjs. A module
 // installs to TOOLS_DEST<name>.mjs whenever a tool named for it installs, and is never a tools-list name.
@@ -49,7 +51,6 @@ const TOOL_WARNS = Object.freeze({
   clef: ' and, when you run its setup, downloads a llama.cpp server build (about 12–38 MB) and a Clef model (about 6.7 GB, or about 19.5 GB for the full variant) from GitHub and Hugging Face, then runs them on this machine, listening on 127.0.0.1 only.',
   coverage: ' and asks a local Clef by default; with `jev` chosen as the decision model, it sends the security findings and threat-model entries of each repo listed in ~/.pact/coverage.json to TypeSafe.',
   signet: " and runs Proton Pass's CLI as each provider's agent identity, with its access token in the platform's secret store, or a file you chose on Linux; it fetches secrets from Proton Pass into one command at a time and sends each use's reason, and which items it used, there. Its deny rules on direct pass-cli use are a speed bump, not a gate.",
-  'linear-app': " and keeps each provider's Linear app token in the platform's secret store, or a file you chose on Linux, with references to the app's client id and secret in Proton Pass; it needs signet, through which each mint reads the client, and sends the client to Linear's token endpoint and the token to Linear only. No deny rule stops a session running it yet.",
   'gh-app': ' and mints GitHub App tokens from a key in the platform\'s secret store, or a file you chose on Linux, so git over HTTPS and guarded GitHub writes run as each pinned provider app across supported harnesses, with PreToolUse guards stopping unpinned writes; an askpass program, an SSH remote, an unguarded harness and a global git write outside guarded shells still go around it (docs/agent-identity.md).',
 });
 // The pact's guard rules as data (spec 0007 S8). Claude Code's permission rules
@@ -1577,7 +1578,8 @@ export function toolsBlock(on, stagedRels, model = null) {
   const staged = new Set(stagedRels);
   const out = ['Tools:'];
   // #599: gh-app is not listed here; only the agent-identity switch installs it, never this list.
-  const listable = PACT_TOOLS.filter(n => n !== 'gh-app');
+  // Spec 0033: linear-app is not listed until its deny rules ship; the tools list refuses it.
+  const listable = PACT_TOOLS.filter(n => n !== 'gh-app' && n !== 'linear-app');
   for (const name of listable) out.push(`  ${name}: ${on.includes(name) ? 'on' : 'off'}${staged.has(`pact/tools/${name}.mjs`) ? '' : ' (not in this commit)'}`);
   const example = listable.find(name => staged.has(`pact/tools/${name}.mjs`));
   out.push(example ? `  To turn one on, list its name in ${CONFIG_REL}, for example: "tools": ["${example}"]` : '  No pact tool that can be turned on is in this commit.');

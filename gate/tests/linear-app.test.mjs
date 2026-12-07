@@ -8,11 +8,16 @@ import * as fs from 'node:fs';
 import { mkdirSync, readFileSync, readdirSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { NEXT, REASONS, SCOPES, TOKEN_URL, REVOKE_URL, MCP_URL, configFile, lockPath, main, tokenTarget } from '../../pact/tools/linear-app.mjs';
+import * as linearApp from '../../pact/tools/linear-app.mjs';
+import { NEXT, REASONS, SCOPES, configFile, lockPath, main, realIo, tokenTarget } from '../../pact/tools/linear-app.mjs';
 import { REPO } from './text.mjs';
 import { tempDir } from './tree.mjs';
 
 const TOOL = join(REPO, 'pact', 'tools', 'linear-app.mjs');
+// The spec's three URLs (S3.7), written out: a tool that sent anywhere else would get the fake's 404.
+const TOKEN_URL = 'https://api.linear.app/oauth/token';
+const REVOKE_URL = 'https://api.linear.app/oauth/revoke';
+const MCP_URL = 'https://mcp.linear.app/mcp';
 const ID_REF = 'pass://Agents/linear_famulus/client_id';
 const SECRET_REF = 'pass://Agents/linear_famulus/client_secret';
 const CLIENT_ID = 'cid_0123456789abcdef';
@@ -91,7 +96,7 @@ function world(t, { env = {}, signetOn = true, platform = process.platform } = {
       return new Response('', { status: 404 });
     },
     // The fake signet: `status` answers as state says; `run` runs the child in this process, with the two values in its environment.
-    spawn: async (file, args, opts) => {
+    run: async (file, args, opts) => {
       spawns.push({ file, args, opts });
       if (args[1] === 'status') return { status: state.statusCode, stdout: state.statusOut, stderr: '' };
       if (args[1] === 'run') {
@@ -100,6 +105,7 @@ function world(t, { env = {}, signetOn = true, platform = process.platform } = {
         const childArgs = args.slice(sep + 3);
         const cout = [];
         const cerr = [];
+        state.runEnv = opts.env;
         const childIo = { ...io, env: { ...opts.env, LINEAR_APP_CLIENT_ID: CLIENT_ID, LINEAR_APP_CLIENT_SECRET: CLIENT_SECRET }, out: s => cout.push(s), err: s => cerr.push(s), secrets: new Set(), credStore };
         const code = await main(childArgs, childIo);
         state.childEnv = childIo.env;
@@ -202,17 +208,16 @@ test('C1 S8.1: the child refuses without both variables, and removes both from i
 });
 
 test('C1 S8.1: a scope mismatch and a short lifetime each revoke the new token and store nothing', async t => {
-  for (const json of [
-    { access_token: 'lin_oauth_badscope_123456', expires_in: 30 * 86400, scope: 'read write admin issues:create comments:create' },
-    { access_token: 'lin_oauth_badscope_123456', expires_in: 30 * 86400, scope: 'read,issues:create,comments:create' },
-    { access_token: 'lin_oauth_badscope_123456', expires_in: 28 * 86400, scope: SCOPES.join(',') },
-    { access_token: 'lin_oauth_badscope_123456', expires_in: '2592000', scope: SCOPES.join(',') },
+  for (const [json, want] of [
+    [{ access_token: 'lin_oauth_badscope_123456', expires_in: 30 * 86400, scope: 'read write admin issues:create comments:create' }, 'grant/scopes'],
+    [{ access_token: 'lin_oauth_badscope_123456', expires_in: 30 * 86400, scope: 'read,issues:create,comments:create' }, 'grant/scopes'],
+    [{ access_token: 'lin_oauth_badscope_123456', expires_in: 28 * 86400, scope: SCOPES.join(',') }, 'grant/lifetime'],
+    [{ access_token: 'lin_oauth_badscope_123456', expires_in: '2592000', scope: SCOPES.join(',') }, 'grant/lifetime'],
   ]) {
     const w = world(t);
     w.state.grant = { status: 200, json };
     assert.equal(await main(setupArgs(), w.io), 1, all(w));
-    const id = refusal(w);
-    assert.ok(id === 'grant/scopes' || id === 'grant/lifetime', id);
+    assert.equal(refusal(w), want);
     assert.equal(w.store.has(tokenTarget('claude')), false);
     const revokes = w.fetches.filter(f => f.url === REVOKE_URL);
     assert.equal(revokes.length, 1);
@@ -251,6 +256,7 @@ test('C4 S8.1: a good mint stores the new token and revokes the one it replaced,
   assert.equal(body.get('token'), old);
   assert.equal(body.get('token_type_hint'), 'access_token');
   assert.equal(revokes[0].opts.headers['Content-Type'], 'application/x-www-form-urlencoded');
+  assert.equal(Object.keys(revokes[0].opts.headers).some(h => h.toLowerCase() === 'authorization'), false, 'the token goes in the body only');
   assert.match(w.out.join(''), /old token revoked/);
 });
 
@@ -366,6 +372,7 @@ test('C4 S8.3: header with no valid token mints within its budget, and its outpu
   };
   assert.equal(await main(['header', '--provider', 'claude'], w.io), 0, all(w));
   assert.deepEqual(w.out, [`{"Authorization":"Bearer lin_oauth_newer_7777777"}\n`]);
+  assert.deepEqual(w.state.detached.map(d => d.args), [[TOOL, 'mint', '--provider', 'claude', '--background']]);
   // Past the budget: nothing on standard output, and the way out.
   const v = world(t, { env: headerEnv });
   await setUp(v);
@@ -376,6 +383,7 @@ test('C4 S8.3: header with no valid token mints within its budget, and its outpu
   assert.equal(refusal(v), 'header/none');
   assert.match(v.err.join(''), /NEXT: run linear-app\.mjs mint --provider claude in your own terminal/);
   assert.ok(v.state.clock - start <= 8000, String(v.state.clock - start));
+  assert.equal(v.state.detached.length, 1, 'the mint was started');
 });
 
 test('C3 S8.7: header refuses a server URL or name other than S5.1\'s, with nothing on standard output', async t => {
@@ -511,7 +519,10 @@ test('C1: setup keeps the other providers\' entries, and a server name must be p
   await setUp(w, 'claude');
   await setUp(w, 'antigravity');
   assert.deepEqual(Object.keys(JSON.parse(readFileSync(configFile(w.io), 'utf8'))).sort(), ['antigravity', 'claude']);
+  clear(w);
   assert.equal(await main(['setup', '--provider', 'codex', '--name', 'bad name', '--client-id', ID_REF, '--client-secret', SECRET_REF], w.io), 2);
+  assert.equal(refusal(w), 'usage');
+  assert.equal(w.spawns.length, 0);
 });
 
 // ------------------------------------------------------------ S8.7 requests (C3)
@@ -565,8 +576,8 @@ test('forget revokes the stored token, deletes it and the provider\'s entry, and
   clear(w);
   assert.equal(await main(['forget', '--provider', 'claude'], w.io), 0);
   assert.match(w.out.join(''), /revoke: none/);
-  // A failed revoke still deletes, and says to rotate.
-  w.state.revokeStatus = 500;
+  // A failed revoke still deletes, and says to rotate: a 400 is a failure, not a token already gone.
+  w.state.revokeStatus = 400;
   clear(w);
   assert.equal(await main(['forget', '--provider', 'codex'], w.io), 0);
   assert.match(all(w), /revoke: failed/);
@@ -587,4 +598,90 @@ test('the command line: every mode but help and status needs a provider; an unkn
   assert.equal(await main(['help'], w.io), 0);
   assert.match(w.out.join(''), /linear-app\.mjs setup/);
   assert.doesNotMatch(w.out.join(''), /--child-mint|--background/);
+});
+
+// ------------------------------------------------------------ round 1 fixes
+
+test('C3 S3.7: the three URLs are the spec\'s, exactly', () => {
+  assert.equal(linearApp.TOKEN_URL, TOKEN_URL);
+  assert.equal(linearApp.REVOKE_URL, REVOKE_URL);
+  assert.equal(linearApp.MCP_URL, MCP_URL);
+});
+
+test('C1: the real io gives the key store a runner whose result it can read at once, not a promise', t => {
+  const io = realIo();
+  const r = io.spawn(process.execPath, ['-e', 'process.stdout.write(require("fs").readFileSync(0, "utf8"))'], { input: 'fed on stdin', encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] });
+  assert.equal(typeof r?.then, 'undefined', 'a synchronous result');
+  assert.equal(r.status, 0);
+  assert.equal(r.stdout, 'fed on stdin');
+});
+
+test('C4 S4.7: a stale lock whose rename moves another minter\'s fresh lock puts it back, so only one minter holds it', async t => {
+  const w = world(t);
+  await setUp(w);
+  const lock = lockPath(w.io, 'claude');
+  mkdirSync(join(w.home, '.pact', 'linear-app'), { recursive: true });
+  writeFileSync(lock, '999');
+  utimesSync(lock, new Date(NOW - 200 * 1000), new Date(NOW - 200 * 1000));
+  // B takes the stale lock between A's look and A's rename: A's rename then moves B's fresh lock.
+  const fsA = { ...fs };
+  let once = true;
+  fsA.renameSync = (from, to) => {
+    if (once && from === lock) {
+      once = false;
+      fs.rmSync(lock);
+      fs.writeFileSync(lock, '200', { flag: 'wx' });
+      utimesSync(lock, new Date(NOW), new Date(NOW));
+    }
+    return fs.renameSync(from, to);
+  };
+  w.state.alive = pid => pid === 200;
+  const io = { ...w.io, fs: fsA, alive: pid => pid === 200, env: { LINEAR_APP_CLIENT_ID: CLIENT_ID, LINEAR_APP_CLIENT_SECRET: CLIENT_SECRET } };
+  // B finishes while A waits: A then takes the lock and mints.
+  let waitedOnB = false;
+  w.state.onSleep = () => {
+    if (readFileSync(lock, 'utf8') === '200') {
+      waitedOnB = true;
+      assert.equal(w.fetches.length, 0, 'A did not mint while B held the lock');
+      fs.rmSync(lock);
+    }
+  };
+  assert.equal(await main(['--child-mint', '--provider', 'claude'], io), 0, all(w));
+  assert.equal(w.fetches.filter(f => f.url === TOKEN_URL).length, 1);
+  assert.ok(waitedOnB, "A put B's lock back and waited for it, rather than removing it");
+});
+
+test('C4 S4.7: a lock that holds no process id is stale; one being written is held', async t => {
+  const w = world(t);
+  await setUp(w);
+  mkdirSync(join(w.home, '.pact', 'linear-app'), { recursive: true });
+  w.state.aliveOther = true;
+  writeFileSync(lockPath(w.io, 'claude'), 'not a pid');
+  utimesSync(lockPath(w.io, 'claude'), new Date(NOW), new Date(NOW));
+  assert.equal(await main(['mint', '--provider', 'claude'], w.io), 0, all(w));
+  assert.equal(record(w).token, 'lin_oauth_token_2_abcdef');
+  writeFileSync(lockPath(w.io, 'claude'), '');
+  utimesSync(lockPath(w.io, 'claude'), new Date(NOW), new Date(NOW));
+  clear(w);
+  assert.equal(await main(['mint', '--provider', 'claude', '--background'], w.io), 0);
+  assert.equal(w.spawns.length, 0, 'a lock being written is held');
+});
+
+test('C4: a background renewal that finds a fresh token mints nothing and revokes nothing; a mint the owner runs always mints', async t => {
+  const w = world(t);
+  await setUp(w);
+  clear(w);
+  assert.equal(await main(['mint', '--provider', 'claude', '--background'], w.io), 0, all(w));
+  assert.equal(w.state.runEnv.LINEAR_APP_RENEW_ONLY, '1');
+  assert.equal(w.fetches.length, 0);
+  assert.equal(record(w).token, 'lin_oauth_token_1_abcdef');
+  // Near its end, it renews.
+  w.state.clock = NOW + 28 * DAY;
+  assert.equal(await main(['mint', '--provider', 'claude', '--background'], w.io), 0, all(w));
+  assert.equal(record(w).token, 'lin_oauth_token_2_abcdef');
+  // The owner's mint, with a fresh token, still mints (rotation after a leak).
+  clear(w);
+  assert.equal(await main(['mint', '--provider', 'claude'], w.io), 0, all(w));
+  assert.equal(w.state.runEnv.LINEAR_APP_RENEW_ONLY, undefined);
+  assert.equal(record(w).token, 'lin_oauth_token_3_abcdef');
 });
