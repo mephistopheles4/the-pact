@@ -530,9 +530,12 @@ test('gh counts each run per hour under its provider and session, keeps 48 hours
   delete w.io.env.CLAUDE_CODE_SESSION_ID;
   assert.equal(await runIssueList(w), 0);
   assert.deepEqual(JSON.parse(readFileSync(callsFile(w), 'utf8')), { hours: { '2026-11-21T12': { 'claude/abc-123': 2, 'claude/def-456': 1, 'claude/unknown': 2 } } });
-  w.state.now += 48 * 3600 * 1000;
+  w.state.now += 47 * 3600 * 1000;
   assert.equal(await runIssueList(w), 0);
-  assert.deepEqual(Object.keys(JSON.parse(readFileSync(callsFile(w), 'utf8')).hours), ['2026-11-23T12'], 'an hour 48 hours old is dropped');
+  assert.deepEqual(Object.keys(JSON.parse(readFileSync(callsFile(w), 'utf8')).hours).sort(), ['2026-11-21T12', '2026-11-23T11'], 'an hour 47 hours old is kept');
+  w.state.now += 3600 * 1000;
+  assert.equal(await runIssueList(w), 0);
+  assert.deepEqual(Object.keys(JSON.parse(readFileSync(callsFile(w), 'utf8')).hours).sort(), ['2026-11-23T11', '2026-11-23T12'], 'an hour 48 hours old is dropped');
   // A run refused at the mint never reached gh, so it is not counted.
   const before = readFileSync(callsFile(w), 'utf8');
   w.state.notInstalled.add('someone-else/x');
@@ -556,6 +559,12 @@ test('gh runs with gh\'s own exit code when the count file is corrupt or cannot 
   v.state.gh = () => ({ status: 1, stdout: '', stderr: '' });
   assert.equal(await runIssueList(v), 1);
   assert.equal(printed(v).err, '', 'nothing said about the count');
+  // A count that throws past its own write (the temp file can't be made) still leaves gh's exit.
+  const u = world(t);
+  u.io.fs = { ...u.io.fs, mkdirSync: () => { throw Object.assign(new Error('EACCES'), { code: 'EACCES' }); } };
+  u.state.gh = () => ({ status: 0, stdout: '', stderr: '' });
+  assert.equal(await runIssueList(u), 0);
+  assert.equal(existsSync(callsFile(u)), false);
 });
 
 // ---------------------------------------------------------------- the command line

@@ -146,8 +146,8 @@ in the platform's secret store. `status` names it on its `store:` line.
   kept with the cached tokens until `forget`. Either way `gh` runs in your folder
   with `GH_REPO` set to that repo, and a `gh` it starts that comes back to
   `gh-app.mjs gh` is refused.
-- **CI watches poll once a minute at most.** In both entries, `gh run watch`,
-  and `gh pr checks` with `--watch`, are refused before any token is minted
+- **CI watches poll once a minute at most.** In both entries, `gh run watch`
+  and `gh pr checks --watch` are refused before any token is minted
   when `--interval` (or `-i`) is missing, under 60 or not a whole number: the
   app's hourly REST quota is shared by every session on it, and gh's default
   watch polls every few seconds. Wait for the Brigade pane's PR note, or rerun

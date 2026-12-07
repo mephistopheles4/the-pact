@@ -141,7 +141,7 @@ export const REASONS = Object.freeze({
   settings: "the settings env points at this provider's gitconfig, or the settings file cannot be read as settings; remove that setting or fix the file, and apply first",
   mode: 'unknown mode',
   gh: 'that gh command is not allowed here',
-  'gh/poll': "a CI watch with no --interval, or one under 60 seconds, polls GitHub fast enough to spend the app's shared hourly quota",
+  'gh/poll': "a CI watch with no --interval, or one under 60 or not a whole number of seconds, polls GitHub fast enough to spend the app's shared hourly quota",
   refused: 'refused',
 });
 
@@ -1764,7 +1764,7 @@ async function ghMode(io, provider, { repoArg, shim }, argv) {
   if (args.length === 0 || args[0].startsWith('-') || GH_FORBIDDEN_FIRST.has(args[0].toLowerCase()) || !hostnamesOk(args)) refuse('gh');
   // gh api takes a full URL as its endpoint and sends the token to that host: an endpoint, or any argument before it, that holds a scheme is refused, flag values included. A field after the endpoint may hold a URL. This catches accidents only: gh also takes a host from a HOST/OWNER/REPO argument or an alias, and the narrowed token is the bound.
   if (args[0].toLowerCase() === 'api' && apiHead(args).some(a => a.includes('://'))) refuse('gh');
-  // PACT-229: a CI watch polling faster than once a minute spends the app's shared hourly quota for every session.
+  // PACT-229: a CI watch polling faster than once a minute spends the hourly quota every session on the app shares.
   if (pollsTooFast(args)) refuse('gh/poll');
   const inArgs = argRepo(args);
   const envText = envGet(io.env, 'GH_REPO');
