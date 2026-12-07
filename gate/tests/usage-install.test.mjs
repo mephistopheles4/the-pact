@@ -26,6 +26,7 @@ test('spec 0030 C12: usage-pause.mjs installs while a usage line is set, with th
   passed(applyBound(repo, h));
   assert.equal(existsSync(usageScript(h)), true, 'the default weekly line is on');
   assert.equal(existsSync(compactScript(h)), false, 'the window is off');
+  assert.deepEqual(Object.keys(usageHooks(h)).sort(), ['PostToolUse', 'UserPromptSubmit'], "the window off leaves the usage hook's groups in place");
   config(h, settings({ 'auto-compact-window': 0, 'usage-pause': false, 'usage-pause-session': 80 }));
   passed(applyBound(repo, h));
   assert.equal(existsSync(usageScript(h)), true, 'the session line alone keeps it');
