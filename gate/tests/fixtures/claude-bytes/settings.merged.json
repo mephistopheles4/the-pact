@@ -21,7 +21,8 @@
     ],
     "ask": [
       "Bash(*cleaner.mjs*remove*--override*)",
-      "PowerShell(*cleaner.mjs*remove*--override*)"
+      "PowerShell(*cleaner.mjs*remove*--override*)",
+      "mcp__terminal__run_in_terminal"
     ]
   },
   "skipAutoPermissionPrompt": true,

@@ -1770,6 +1770,8 @@ export function mergeSettings(live, overlay, deny = NO_DENY, compact = NO_COMPAC
     if (!isMap(m.get('permissions'))) m.set('permissions', new Map());
     const p = m.get('permissions');
     p.set('ask', union(p.get('ask'), ask.add).filter(r => !ask.drop.includes(r)));
+    // PACT-240: a removal that empties the ask list takes the list with it, as it found the file before the install.
+    if (ask.drop.length && p.get('ask').length === 0) p.delete('ask');
   }
   // #603: the identity switch's two env keys, set or dropped as the plan says; an env left empty goes with them.
   if (identity.set.size || identity.drop.length) {

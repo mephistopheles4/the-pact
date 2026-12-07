@@ -108,6 +108,7 @@ test('the terminal ask rule is recorded, kept on a second install, and taken out
   assert.deepEqual(readLive(h).permissions.ask, ['Bash(mine)', ...TERMINAL_ASK]);
   assert.deepEqual(recordedAsk(h), [...TERMINAL_ASK]);
   const again = install(repo, h);
+  assert.equal(again.code, 0, again.out);
   assert.doesNotMatch(again.stdout, /permissions\.ask: mcp__terminal/, again.out);
   config(h, ['codex']);
   const out = install(repo, h);
@@ -118,10 +119,12 @@ test('the terminal ask rule is recorded, kept on a second install, and taken out
   // The bad case: a copy the owner wrote before any install is not the pact's, so taking Claude Code out leaves it.
   const own = withCodex([...TERMINAL_ASK]);
   config(own, ['claude', 'codex']);
-  assert.equal(applyBound(repo, own).code, 0);
+  const ownIn = applyBound(repo, own);
+  assert.equal(ownIn.code, 0, ownIn.out);
   assert.deepEqual(recordedAsk(own), [], 'the owner\'s copy is not recorded');
   config(own, ['codex']);
-  assert.equal(applyBound(repo, own).code, 0);
+  const ownOut = applyBound(repo, own);
+  assert.equal(ownOut.code, 0, ownOut.out);
   assert.deepEqual(readLive(own).permissions.ask, [...TERMINAL_ASK]);
 });
 
