@@ -780,7 +780,8 @@ installer's own floor) and `node` on the PATH.
   narrowing in your own words, with when, where and what it applies to; a
   rewrite copies it word for word and adds new ones, and an entry leaves for
   the archive only when you withdraw it, your newer words replace it, or the
-  work it names has merged. Under it, `### Skills the owner invoked` lists
+  work it names has merged. First under its heading, ahead of the yeses,
+  `### Skills the owner invoked` lists
   each skill you typed or asked for in the work, with when and what for, kept
   and left the same way. The file's second section, `## Skills the agent
   invoked`, names each skill the session invoked on its own, names only, on
@@ -792,7 +793,7 @@ installer's own floor) and `node` on the PATH.
   `## Standing yeses` section comes back first, from wherever it sits in the
   file, within 3 KB of the 8 KB, with a line saying a question to you that one
   of them answers is already answered and that at Turbo a checkpoint never
-  waits on one. Your skills come back inside it. The `## Skills the agent
+  waits on one. Your skills come back first inside it. The `## Skills the agent
   invoked` section comes back next, or first with no Standing yeses, from
   wherever it sits, within 512 bytes. It
   acts only in a main session, never blocks, and on any error does nothing.
