@@ -325,7 +325,10 @@ function baseEnv(io, p, reason) {
   return { PASS_LOG_LEVEL: 'error', PROTON_PASS_KEY_PROVIDER: 'keyring', PROTON_PASS_SESSION_DIR: sessionDir(io, p), ...(reason === undefined ? {} : { PROTON_PASS_AGENT_REASON: reason }) };
 }
 
-/** The allow-list environment (spec S3.6): a few system variables, the account's own home variables, and the base. */
+/**
+ * The allow-list environment (spec S3.6): a few system variables, the account's own home variables, and the base.
+ * @param {any} [backend]
+ */
 export function allowEnv(io, p, reason, backend = PROTON) {
   /** @type {Record<string, string>} */
   const out = {};
@@ -416,7 +419,10 @@ function loadPin(io, b = PROTON) {
   return { path: v.path, version: v.version };
 }
 
-/** Right before a login: the pinned path, its name and its bytes must be setup's (spec S3.5). */
+/**
+ * Right before a login: the pinned path, its name and its bytes must be setup's (spec S3.5).
+ * @param {any} [b]
+ */
 function checkPin(io, pin, b = PROTON) {
   let stored;
   try {
@@ -434,7 +440,10 @@ function checkPin(io, pin, b = PROTON) {
   if (!isObject(stored) || stored.path !== pin.path || !b.pinName(io, pin.path) || !bytes || sha256(bytes) !== stored.sha256) refuse('pass-cli/changed');
 }
 
-/** The provider's token from the store, withheld from every line, or null. */
+/**
+ * The provider's token from the store, withheld from every line, or null.
+ * @param {any} [b]
+ */
 function readToken(io, p, b = PROTON) {
   const bytes = io.credStore.read(b.targets.token(p));
   if (!bytes) return null;
@@ -1294,6 +1303,7 @@ export async function main(argv, io = realIo()) {
     const { flags, secrets, command } = parseArgs(argv);
     if (mode === 'help') {
       // The help names the configured manager; a setting no row has still gets Proton's, as help never refuses.
+      /** @type {any} */
       let shown = PROTON;
       try {
         if (io.fs) shown = managerOf(io);
