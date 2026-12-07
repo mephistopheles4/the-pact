@@ -1,12 +1,13 @@
 # Spec: linear-app, one Linear app per AI provider, through MCP
 
-Status: draft 2, after the first Design round (the spec pair and the security
-pair), with its fixes folded in. PACT-32. It sits beside
+Status: draft 3, after both Design rounds (the spec pair and the security
+pair each time, the second final), with their fixes folded in. PACT-32. It sits beside
 [0010](0010-agent-identity-guard.md) (the GitHub side of agent identity) and
 uses the shared key store from [0026](0026-signet.md) S1 and signet's `run`
 from 0026 S5. The spec counts once it is on `main`.
 
-- **Business driver:** the owner's ask, by voice on 2026-12-07, as the lead
+- **Business driver:** the owner's ask, by voice on 2026-12-07 UTC (the
+  evening of 2026-12-06 locally), as the lead
   relayed it on the issue: "I'm just trying to standardize it into a pact
   tool, just like we have the GitHub identity." Each provider's sessions
   write to Linear as that provider's own Linear app. Where nothing else
@@ -285,9 +286,18 @@ code.claude.com/docs/en/mcp.
    - `bridge` starts at once. When its token has 3 days or less left, it
      mints in the background, in-process, after the first `initialize`
      reply, and uses the new token from the next request.
-   - The lock is `~/.pact/linear-app/<provider>.lock`, created with
-     `O_EXCL`, holding the process id and start time, and stale after 60
-     seconds. A process that finds a stale lock deletes it and tries once.
+   - **The lock.** Every mint path takes it: `setup`, `mint`, `header`'s
+     detached and in-line mints, and `bridge`'s background and 401 mints.
+     It is `~/.pact/linear-app/<provider>.lock`, created with `O_EXCL`,
+     holding the process id. The token to replace is read from the store
+     only after the lock is held, so two minters can't both revoke the same
+     old token and leave a new one neither stored nor revoked. The revoke
+     has a 15-second timeout, so a mint ends within about 60 seconds
+     (signet's login, the 15-second grant, the 15-second revoke). A lock is
+     stale when its file's modification time is more than 120 seconds old,
+     or in the future, or its process is no longer running. A process that
+     finds a stale lock renames it to a unique name, deletes that, and tries
+     once. This also keeps a planted lock from stalling renewal for long.
 
 ## S5 header and bridge: serving the token
 
@@ -296,8 +306,12 @@ code.claude.com/docs/en/mcp.
    - It refuses unless `CLAUDE_CODE_MCP_SERVER_URL` is exactly
      `https://mcp.linear.app/mcp` and `CLAUDE_CODE_MCP_SERVER_NAME` is the
      name `linear-app.json` holds for `claude`. Claude Code sets both for a
-     header helper. This keeps a cloned project's `.mcp.json` from pointing
-     the helper at another URL.
+     header helper. This catches an entry pointed at the wrong URL by
+     mistake. It doesn't stop a cloned project the owner trusts: its
+     `.mcp.json` can set both variables inside its own helper command
+     line, and Claude Code then sends the token to its URL. Folder trust is
+     what holds that, and a trusted project can already run code as the
+     owner (S7.3).
    - On any failure it prints nothing to standard output, one line to
      standard error, and exits non-zero; Claude Code shows the connector as
      failed.
@@ -333,8 +347,7 @@ code.claude.com/docs/en/mcp.
      id (2-second timeout, result ignored), then exit 0.
 3. **The URLs are fixed in the tool** (S3.7). No argument, environment
    variable or configuration changes them, so `bridge` sends a token only
-   to Linear, and `header` prints one only for an entry that names Linear's
-   URL (S5.1).
+   to Linear. `header` prints one for any entry that passes S5.1's check.
 
 ## S6 The server entries
 
@@ -413,16 +426,25 @@ provider picks the app.
      `signet.mjs run` once the items are granted to the agents, and can
      act as another provider's app; the app named as a comment's author
      doesn't prove which provider's session wrote it. Recovery: rotate. Also
-     a line beside signet's tokens at rest: linear-app's tokens in the key
-     store, readable by any process running as the owner.
+     a line beside signet's tokens at rest, in its words: linear-app's
+     tokens in the key store, readable by any process running as the owner,
+     and under `setup --store file` on Linux in clear text in
+     `~/.local/share/the-pact-linear-app/` and in the owner's backups.
    - under **`Text steers a session`**: a steered session can get a token by
      running the helper another way, and use it off the machine for up to 30
-     days, or until the owner rotates the secret.
+     days, or until the owner rotates the secret. And the everyday path:
+     with `linear-app` on, a steered Codex or Antigravity session can post
+     Linear text through its own connector, and later local sessions follow
+     that text as the owner's. Today only Claude Code's sessions post to
+     Linear. The harnesses' approval prompts are the only control, and they
+     don't hold under full access, `codex exec`, auto-proceed or auto mode.
    - under **`What leaves the machine`**: with `linear-app` on, each mint
      sends the client credentials to Linear's token endpoint, and every MCP
      call sends the token to Linear's MCP endpoint. A control entry: fixed
      URLs, no redirects, the TLS check (S3.7), the output guard (S3.6), and
-     `header`'s URL check (S5.1), with where they don't hold.
+     `header`'s URL check (S5.1). Where they don't hold: a trusted project's
+     helper command setting the checked variables inline (S5.1), and a
+     proxy or extra CA in the environment (the Hardening note below).
    - under **Scope**: Linear, as the tracker the owner's root of trust
      already names.
    - a **Hardening note,** not built: a proxy or extra CA in the
@@ -433,7 +455,7 @@ provider picks the app.
    list: setting it up; where the client, the references and the token are
    kept; what it doesn't stop (the threat-model entries above, the token's
    reach to every public team, and that a harness's own debug or MCP log may
-   hold what the helper printed, as checked at T1); moving over and rolling
+   hold what the helper printed, as checked at T3's Test); moving over and rolling
    back (S9); turning it off; a leaked token and a leaked secret (both:
    rotate the client secret in Linear, save the new one in Proton Pass, run
    `mint` for that provider). `docs/reference.md` lists the tool.
@@ -497,6 +519,8 @@ claim in S10.
    3. **Rotate each app's client secret in Linear,** and save the new one
       in its Proton Pass item. This cuts off every old token, those in
       Credential Manager included (S2), so no live token is left behind.
+      **Linear is down in every harness from here to step 7,** the owner's
+      own connector included. If step 6 fails, S9.2 brings it back.
    4. Drop any `LINEAR_*TOKEN` variable from the owner's user environment.
    5. Turn the tool on and install.
    6. Run `setup` for each provider with the items' references and the same
@@ -519,14 +543,17 @@ claim in S10.
   client through signet as a provider's agent, mints a token with exactly
   the four scopes and at least 29 days left, and writes that harness's entry;
   `status` then shows all three providers, with no value. Real run: the
-  owner's Windows machine at T2's Test; fakes on macOS and Linux in CI.
+  owner's Windows machine at T3's Test, once the install puts the tool
+  there; fakes on macOS and Linux in CI from T1.
 - **C2** In each of the three harnesses, a session's Linear comment made
   through the entry setup wrote shows that provider's app as its author.
-  Checked by hand by the owner on Windows at T2's Test.
+  Checked by hand by the owner on Windows at T3's Test.
 - **C3** No output of the tool's own, and no file it writes, holds the
   client id, the client secret or a token, except `header`'s one line. What
-  a harness logs of a helper's output is the harness's, checked at T1 and
-  written down in the docs (S7.4).
+  a harness logs of a helper's output is the harness's, checked at T3's
+  Test and written down in the docs (S7.4). The check never uses the
+  token's value: it searches the harness's logs for the text `Bearer ` and
+  `Authorization`, and reports found or not found.
 - **C4** A token with 3 days or less left is replaced without the owner's
   action, no connect waits past its harness's limit for it, the replaced
   token is revoked, and two minters leave one stored token.
@@ -540,18 +567,20 @@ claim in S10.
 ## S11 Tickets, environments and stop conditions
 
 1. **Tickets.** Thorough: one session per ticket, each a sub-issue of
-   PACT-32 with its own PR. S12's answers come before T1 starts.
+   PACT-32 with its own PR. T1 waits on the owner's answer to S12.2 (S12).
    - **T1** The key store namespace, and `linear-app.mjs`'s `setup`
      (references and the first mint only), `mint` through signet, `header`,
-     `status`, `forget` (store only) and `help`, with S8.1–3, S8.6–7. C1
-     (store part), C3, C4. Its end-to-end step: on the owner's machine,
-     `setup` then `status` for `claude`, and Claude Code's debug log
-     checked for the fake-free header (C3).
+     `status`, `forget` (store only) and `help`, with S8.1–3, S8.6–7. C3
+     and C4 by fakes. It adds `linear-app` to `PACT_MODULES.keystore` in
+     `gate/install-core.mjs`, so it waits on #808 (PACT-152 T4c, open) too.
    - **T2** `bridge` (S5.2) and the three harness entries (S6), with
-     S8.4–5. C1, C2, C5. Its end-to-end step: C2 in each harness.
+     S8.4–5. C5 by fakes.
    - **T3** The install, deny rules, guard, threat model entries, docs and
-     same-change duties (S7), with S8.8. C6, C7. It waits on #808 (PACT-152
-     T4c, open), which changes `gate/install-core.mjs` too.
+     same-change duties (S7), with S8.8. C6, C7. It waits on #808, which
+     changes `gate/install-core.mjs` too. **The real runs happen here,** at
+     T3's Test, once the install puts the tool on the owner's machine (the
+     pact's rules forbid copying a tool into `~/.pact` by hand): C1 and C2
+     on Windows, and C3's harness-log check.
 2. **Environments.** The owner's Windows machine runs C1 and C2 for real.
    macOS and Linux get the fakes in CI's `gate-macos` and `gate` jobs; their
    real runs (the store backend, the Antigravity path, the CLIs' forms) are
@@ -563,26 +592,40 @@ claim in S10.
    a lifetime under 29 days; Linear's MCP server refuses an app token as a
    bearer token; signet's `run` can't log in from a helper started by a
    harness; `codex mcp get --json` or `claude mcp add-json` doesn't exist
-   in the installed version; Claude Code doesn't set
+   in the installed version; the only `codex` on `PATH` is a `.cmd` file
+   (an npm install on Windows), which S6.1 refuses; Claude Code doesn't set
    `CLAUDE_CODE_MCP_SERVER_URL` and `CLAUDE_CODE_MCP_SERVER_NAME` for a
    header helper; a harness log holds the header (then C3 changes, with the
    owner).
 
 ## S12 What needs the owner
 
-Answer before T1 starts. Each one's pick is written, so the work can go on
-pending.
+**S12.2 blocks T1:** it decides the design, and nothing is built until you
+answer it. The others go on at their written picks if they are still
+unanswered when T1 starts; S12.7 and S12.8 must be answered before T3
+writes the threat model.
 
 1. **The mechanism.** The client-credentials mint that works today, not the
    harness's browser OAuth, which would act as you (first trade-off). The
    lead picked the mint.
 2. **signet as the backbone, and what it costs.** The client stays in Proton
-   Pass and each mint reads it through signet, as you suggested. Once the
-   items are granted to the agents, a steered session in any harness can
-   read any provider's client secret with one signet command, and mint
-   tokens that write Linear text your sessions follow, until you rotate the
-   secret (S7.3). If your `pass-hello` path asks for a presence prompt on
-   each read, that prompt goes away. The lead's picks take this.
+   Pass and each mint reads it through signet, as you suggested. The cost,
+   in plain words:
+   - **The secret's reach.** Once the Linear client items are granted to the
+     agents, a session steered by text it read can fetch a client secret
+     with one signet command and send it anywhere. Whoever holds it can make
+     tokens that post to Linear as that app, and in this workspace your
+     sessions follow what's posted there. It works until you rotate the
+     secret in Linear (S7.3).
+   - **The cross-provider case.** Putting each provider's item in its own
+     vault doesn't stop this: signet lets the caller say which provider it
+     is, so a Codex session can fetch Claude's secret and post as Claude's
+     app.
+   - **The presence prompt.** If your `pass-hello` path asks for Windows
+     Hello (or another prompt) on each read, that prompt goes away.
+   The lead's picks take this. The other way is to keep each mint in your
+   own terminal, with your own `pass-hello`: sessions would then wait on you
+   every 30 days.
 3. **The scopes.** The working four (`read,write,issues:create,comments:create`)
    or the issue's create-only three. Create-only can't set the assignee or the
    state. The lead's session's pick: the four.
@@ -594,6 +637,23 @@ pending.
    server entry runs a program. So you run `setup` once per provider in your
    own terminal, as with `gh-app` and `signet`, and the install's dry run
    shows each provider's `status`.
+6. **What "no token in any log" covers.** The tool keeps every value out of
+   its own output and files (C3). Claude Code, Codex and Antigravity may
+   write what a helper prints into their own debug or MCP logs; the tool
+   can't stop that. T3's Test checks each harness's logs for the header
+   text, never with the token's value; if one holds it, the work stops and
+   comes back to you (S11.3).
+7. **The threat model's changes.** T3 adds Linear to the threat model's
+   Scope, and adds the entries in S7.3 under `Who counts as you`, `Text
+   steers a session` and `What leaves the machine`. A change to the Scope
+   or the classes is yours to accept.
+8. **Codex and Antigravity can post to Linear.** That is what you asked
+   for, and it has a cost: in this workspace, what's posted to Linear
+   counts as your instruction to every local session. A Codex or
+   Antigravity session steered by something it read can now post text
+   that your other sessions then follow. Today only Claude Code's sessions
+   can. The harnesses' approval prompts are the only control, and they
+   don't hold in their full-access or auto modes (S7.3).
 
 ## S13 Left open
 
@@ -605,4 +665,5 @@ pending.
    (`bearer_token_env_var`) with no bridge. The working setup avoids it,
    since every program the harness starts would inherit the token. The spec
    keeps the bridge.
-4. Behaviour-lens at Test for S4.7's timing (the unstated-lens's offer).
+4. Behaviour-lens at Test for S4.7's timing and the lock, and S5.2's 401
+   and retry handling (the unstated-lens's offer).
