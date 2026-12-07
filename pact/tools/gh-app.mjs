@@ -9,6 +9,7 @@
 //
 //   node gh-app.mjs setup --provider <p> --app-id <n> --key <downloaded .pem> [--store file]
 //   node gh-app.mjs git-credential --provider <p> get|store|erase
+//   node gh-app.mjs git --provider <p> -- <git args>
 //   node gh-app.mjs gh --provider <p> -R <owner>/<name> -- <gh args>
 //   node gh-app.mjs gh --provider <p> --shim -- <gh args>
 //   node gh-app.mjs status --provider <p> [--repo <folder>]
@@ -133,6 +134,7 @@ export const REASONS = Object.freeze({
   app: 'the app does not match: id, owner, permissions or events differ from the pinned set',
   gitconfig: 'the gitconfig could not be written or did not read back as expected',
   git: 'git failed',
+  'git/override': 'that git option, subcommand or config write is not allowed through gh-app.mjs git',
   left: 'the key and tokens are gone, but the pin entry in ~/.pact/github.json or the file ~/.pact/gh-app-<provider>.gitconfig could not be removed; remove it yourself, then run forget again',
   settings: "the settings env points at this provider's gitconfig, or the settings file cannot be read as settings; remove that setting or fix the file, and apply first",
   mode: 'unknown mode',
@@ -176,9 +178,10 @@ export const NEXT = Object.freeze({
   app: "NEXT: the app on GitHub changed from the pinned set. Tell the owner: they set the app back, or run setup again to pin what it is now.",
   gitconfig: `NEXT: check that ~/.pact may be written, then run ${HELPER} refresh --provider <p>.`,
   git: 'NEXT: check that git runs (git --version), then run again; if it still fails, tell the owner.',
+  'git/override': 'NEXT: drop the config override, credential subcommand, execution option or git config write and run the git command again.',
   left: 'NEXT: remove the file or pin entry the line above names, then run forget again.',
   settings: "NEXT: remove that setting from the settings file, or fix the file so it reads as settings, then run the pact's dry run and show it to the owner, who applies it.",
-  mode: 'NEXT: the modes are setup, git-credential, gh, status, forget and refresh; the header of gh-app.mjs has their options.',
+  mode: 'NEXT: the modes are setup, git-credential, git, gh, status, forget and refresh; the header of gh-app.mjs has their options.',
   gh: 'NEXT: the gh commands this helper runs are listed in its header; run another way, such as through the poster, or ask the owner.',
   refused: `NEXT: run ${HELPER} status --provider <p> and follow its lines; if that doesn't clear it, tell the owner.`,
 });
@@ -1712,6 +1715,152 @@ async function ghMode(io, provider, { repoArg, shim }, argv) {
 }
 
 /**
+ * The real git on PATH (spec 0030 S2.3), or null. Skips empty/relative entries
+ * and folders inside io.cwd; resolves symlinks via realpath before verifying
+ * !insideHere and a regular non-symlink file (.exe on Windows).
+ */
+export function findGit(io) {
+  const win = io.platform === 'win32';
+  for (const d of (envGet(io.env, 'PATH') ?? '').split(delimiter)) {
+    if (!fullPath(d) || insideHere(io, d)) continue;
+    const p = join(d, win ? 'git.exe' : 'git');
+    let real;
+    try {
+      if (!io.fs.statSync(p).isFile()) continue;
+      if (!win) io.fs.accessSync(p, constants.X_OK);
+      real = realpath(io, p);
+      if (insideHere(io, dirname(real))) continue;
+      if (win && !/\.exe$/i.test(real)) continue;
+      const st = io.fs.lstatSync(real);
+      if (st.isSymbolicLink() || !st.isFile() || realpath(io, real) !== real) continue;
+    } catch {
+      continue;
+    }
+    return real;
+  }
+  return null;
+}
+
+const GIT_MODE_VALUE_OPTS = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--super-prefix', '--list-cmds', '--attr-source']);
+const GIT_MODE_NOARG_OPTS = new Set([
+  '-p', '--paginate', '-P', '--no-pager', '--bare', '--no-replace-objects', '--no-lazy-fetch',
+  '--no-optional-locks', '--no-advice', '--literal-pathspecs', '--glob-pathspecs', '--noglob-pathspecs',
+  '--icase-pathspecs', '--version', '-v', '--help', '-h', '--html-path', '--man-path', '--info-path',
+]);
+const GIT_MODE_OVERRIDE_KEY_RE = /^(?:credential|user|author|committer|include|includeif|http|url|remote|branch|alias|pager|gpg|filter|difftool|mergetool)(?:\.|$)|^core\.(?:askpass|sshcommand|fsmonitor|hookspath|pager|editor|gitproxy)$|^diff\.external$|^diff\..*\.(?:textconv|command)$|^merge\..*\.driver$|^sequence\.editor$|^protocol\..*\.allow$/i;
+const GIT_MODE_CONFIG_READ_FLAGS = new Set(['--get', '--get-all', '--get-regexp', '--get-urlmatch', '--list', '-l', '--help', '-h']);
+const GIT_MODE_CONFIG_WRITE_FLAGS = new Set(['--add', '--unset', '--unset-all', '--replace-all', '--rename-section', '--remove-section', '--edit', '-e', '--fixed-value']);
+const GIT_MODE_CONFIG_WRITE_SUBCMDS = new Set(['set', 'unset', 'rename-section', 'remove-section', 'edit']);
+const GIT_MODE_STRIP_ENV = new Set([
+  'GIT_CONFIG_COUNT', 'GIT_CONFIG_PARAMETERS', 'GIT_CONFIG_SYSTEM', 'GIT_CONFIG',
+  'GIT_ASKPASS', 'SSH_ASKPASS', 'GIT_SSH_COMMAND', 'GIT_SSH',
+  'GIT_CONFIG_GLOBAL', 'GIT_TERMINAL_PROMPT',
+  'GIT_EXEC_PATH', 'GIT_PAGER', 'GIT_EDITOR', 'GIT_SEQUENCE_EDITOR', 'GIT_EXTERNAL_DIFF',
+  'GIT_CURL_VERBOSE', 'GIT_TRACE_CURL', 'GIT_TRACE_REDACT', 'NODE_OPTIONS',
+  FALLBACK_ENV,
+]);
+
+/**
+ * Defense-in-depth check on <git args> for `gh-app.mjs git` (spec 0030 S2.2):
+ * refuses `--config-env`, `--exec-path`, unknown leading options, `--` before
+ * the subcommand, guarded `-c` keys, `credential`/`credential-*` subcommands,
+ * and non-read-only `git config` calls.
+ */
+function checkGitArgs(args) {
+  const checkCOpt = val => {
+    const eq = val.indexOf('=');
+    const key = eq === -1 ? '' : val.slice(0, eq).trim();
+    if (!key || GIT_MODE_OVERRIDE_KEY_RE.test(key)) refuse('git/override');
+  };
+  let i = 0;
+  while (i < args.length) {
+    const a = args[i];
+    if (a === '--') refuse('git/override');
+    if (!a.startsWith('-') || a === '-') break;
+    if (a === '--config-env' || a.startsWith('--config-env=') || a === '--exec-path' || a.startsWith('--exec-path=')) refuse('git/override');
+    if (a === '-c') {
+      if (i + 1 >= args.length) refuse('git/override');
+      checkCOpt(args[i + 1]);
+      i += 2;
+      continue;
+    }
+    if (a.startsWith('-c') && a.length > 2) {
+      checkCOpt(a.slice(2));
+      i += 1;
+      continue;
+    }
+    if (a.startsWith('-C') && a.length > 2) {
+      i += 1;
+      continue;
+    }
+    if (GIT_MODE_VALUE_OPTS.has(a)) {
+      if (i + 1 >= args.length) refuse('git/override');
+      i += 2;
+      continue;
+    }
+    const eq = a.indexOf('=');
+    if (eq !== -1 && GIT_MODE_VALUE_OPTS.has(a.slice(0, eq))) {
+      i += 1;
+      continue;
+    }
+    if (GIT_MODE_NOARG_OPTS.has(a)) {
+      i += 1;
+      continue;
+    }
+    refuse('git/override');
+  }
+  const sub = (args[i] ?? '').toLowerCase();
+  if (sub === 'credential' || sub.startsWith('credential-')) refuse('git/override');
+  if (sub === 'config') {
+    const rest = args.slice(i + 1);
+    const first = (rest[0] ?? '').toLowerCase();
+    if (GIT_MODE_CONFIG_WRITE_SUBCMDS.has(first)) refuse('git/override');
+    let hasRead = first === 'get' || first === 'list';
+    for (let j = hasRead ? 1 : 0; j < rest.length; j += 1) {
+      const t = rest[j];
+      if (t === '--') break;
+      if (GIT_MODE_CONFIG_WRITE_FLAGS.has(t)) refuse('git/override');
+      if (GIT_MODE_CONFIG_READ_FLAGS.has(t)) hasRead = true;
+    }
+    if (!hasRead) refuse('git/override');
+  }
+}
+
+/**
+ * git mode (spec 0030 S2): runs PATH-resolved git in io.cwd with
+ * GIT_CONFIG_GLOBAL pinned to the provider's regular gitconfig and
+ * GIT_TERMINAL_PROMPT=0, stripping override/trace/exec/NODE_OPTIONS vars.
+ */
+function gitMode(io, provider, argv) {
+  const args = argv.map(String);
+  if (args.length === 0) refuse('usage');
+  const pin = readPin(io);
+  if (!Object.hasOwn(pin.apps, provider)) refuse('pin/unpinned');
+  const cfgPath = gitconfigPath(io.home, provider);
+  let cfgOk = false;
+  try {
+    const st = io.fs.lstatSync(cfgPath);
+    cfgOk = !st.isSymbolicLink() && st.isFile();
+  } catch {
+    cfgOk = false;
+  }
+  if (!cfgOk) refuse('gitconfig');
+  if (envGet(io.env, 'GIT_SSL_NO_VERIFY') !== undefined || sslVerifyOffByEnv(io.env)) refuse('tls');
+  checkGitArgs(args);
+  const git = findGit(io);
+  if (!git) refuse('git');
+  const env = cleanEnv(io.env);
+  for (const k of Object.keys(env)) {
+    if (GIT_MODE_STRIP_ENV.has(k.toUpperCase())) delete env[k];
+  }
+  env.GIT_CONFIG_GLOBAL = slash(cfgPath);
+  env.GIT_TERMINAL_PROMPT = '0';
+  const r = io.spawn(git, args, { cwd: io.cwd, env, shell: false, stdio: 'inherit', windowsHide: true });
+  if (r?.error) refuse('git');
+  return typeof r?.status === 'number' ? r.status : 1;
+}
+
+/**
  * The text of a POSIX `sh` launcher named gh that runs gh mode's shim entry for
  * the provider in PACT_GH_PROVIDER, with NODE_OPTIONS cleared, passing its
  * arguments on untouched. It names home through $HOME, so no home path is in
@@ -2043,6 +2192,7 @@ async function status(io, provider, repoDir) {
 const FLAGS = Object.freeze({
   setup: ['--provider', '--app-id', '--key', '--store'],
   'git-credential': ['--provider'],
+  git: ['--provider'],
   gh: ['--provider', '-R'],
   status: ['--provider', '--repo'],
   forget: ['--provider'],
@@ -2060,7 +2210,7 @@ export function parseArgs(argv) {
   let after = [];
   for (let i = 0; i < tail.length; i += 1) {
     const a = tail[i];
-    if (a === '--' && mode === 'gh') {
+    if (a === '--' && (mode === 'gh' || mode === 'git')) {
       after = tail.slice(i + 1);
       break;
     }
@@ -2100,6 +2250,9 @@ export async function main(argv, io = realIo()) {
       if (flags['--store'] !== undefined && flags['--store'] !== 'file') return refuse('usage');
       await setup(io, { provider, appId, keyPath: flags['--key'], store: flags['--store'] });
       return 0;
+    }
+    if (mode === 'git') {
+      return gitMode(io, provider, after);
     }
     if (mode === 'gh') {
       const shim = flags['--shim'] === true;

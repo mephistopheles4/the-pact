@@ -123,12 +123,46 @@ function effortWarnings(lines, h, warn) {
   for (const why of said) warn(why);
 }
 
-function rulesFor(rules, h, warn) {
+const SAFE_UNQUOTED_TOOL_RE = /^[A-Za-z0-9_./:-]+$/;
+const SAFE_QUOTED_TOOL_RE = /^[\p{L}\p{N}_./: ()-]+$/u;
+const WIN_PATH_BAD = /[\u2018\u2019\u201A\u201B\uFF07]/;
+
+/**
+ * Format a literal path to a pact tool for Antigravity (spec 0030 S4.3),
+ * matching `guard.mjs`'s `formatLiteralTool`. Falls back to
+ * `"$HOME/.pact/tools/<tool>"` when `home` is null or holds unsafe characters.
+ */
+function literalToolPath(home, toolName, platform) {
+  if (typeof home !== 'string' || !home) {
+    return { text: `"$HOME/.pact/tools/${toolName}"`, isLiteral: false };
+  }
+  const full = `${home.replaceAll('\\', '/').replace(/\/+$/, '')}/.pact/tools/${toolName}`;
+  if (!SAFE_QUOTED_TOOL_RE.test(full) || (platform === 'win32' && WIN_PATH_BAD.test(full))) {
+    return { text: `"$HOME/.pact/tools/${toolName}"`, isLiteral: false };
+  }
+  return { text: SAFE_UNQUOTED_TOOL_RE.test(full) ? full : `'${full}'`, isLiteral: true };
+}
+
+const DEFAULT_PLATFORM = typeof process !== 'undefined' ? process.platform : 'linux';
+
+function rulesFor(rules, h, warn, home = null, platform = DEFAULT_PLATFORM) {
   const m = h.models;
   const line = m && `Here the planning model is \`${m.planning}\`, the executor model \`${m.executor}\` and the light model \`${m.light ?? m.executor}\`.${Object.values(m).some(v => v?.includes(EFFORT_SLOT)) ? ` For \`${EFFORT_SLOT}\`, take the effort the tier table gives.` : ''}`;
   const keep = (kind, c) => (c === 'settings-env' && kind === 'unless' && !PROVIDERS.includes(h.id) ? false : h.capabilities.includes(c) === (kind === 'if'));
   let blockText = blocks(rules, keep, 'the rules file');
-  if (PROVIDERS.includes(h.id) && !h.capabilities.includes('settings-env')) blockText = blockText.replaceAll('__PACT_PROVIDER__', h.id);
+  if (PROVIDERS.includes(h.id) && !h.capabilities.includes('settings-env')) {
+    blockText = blockText.replaceAll('__PACT_PROVIDER__', h.id);
+    // Spec 0030 S4.3: Antigravity uses `gh-app.mjs git` and literal tool paths so commands stay prefix-matchable without env prefixes.
+    if (h.id === 'antigravity' && /^- \*\*Use your pinned GitHub App:\*\* .*$/m.test(blockText)) {
+      const ghApp = literalToolPath(home, 'gh-app.mjs', platform);
+      const poster = literalToolPath(home, 'poster.mjs', platform);
+      const next = `- **Use your pinned GitHub App:** run git writes through \`node ${ghApp.text} git --provider antigravity -- <git args>\`, and run GitHub writes through \`node ${poster.text}\` (when on) or \`node ${ghApp.text} gh --provider antigravity\`.`;
+      blockText = blockText.replace(/^- \*\*Use your pinned GitHub App:\*\* .*$/m, next);
+      if (ghApp.isLiteral) {
+        warn('its rules hold your literal home path for prefix-matched tool commands; sessions read that file and may quote it.');
+      }
+    }
+  }
   const lines = blockText.split('\n');
   effortWarnings(lines, h, warn);
   return lines.flatMap(l => (MODELS_RE.test(l) ? (line ? ['', line] : []) : [l])).join('\n');
@@ -224,7 +258,7 @@ function skills(commands, readers, files) {
  * `rules`, `agents` and `commands` are the configured texts, the latter two by
  * name; `tables` the tool names per agent format.
  */
-export function renderHarnesses({ rules, agents, commands, harnesses, tables = TOOL_TABLES }) {
+export function renderHarnesses({ rules, agents, commands, harnesses, tables = TOOL_TABLES, home = null, platform = DEFAULT_PLATFORM }) {
   const files = new Map();
   const warnings = [];
   for (const h of harnesses) {
@@ -244,7 +278,7 @@ export function renderHarnesses({ rules, agents, commands, harnesses, tables = T
 
     for (const k of Object.keys(h.agentModels ?? {})) if (k !== '*' && !agents.has(k)) warn(`agentModels names ${k}, which is no agent of the pact`);
 
-    const text = rulesFor(rules, h, warn);
+    const text = rulesFor(rules, h, warn, home, platform);
     const size = Buffer.byteLength(text);
     const { cap, sharedCap } = h.rules;
     const limit = Math.min(cap ?? Infinity, sharedCap ?? Infinity);

@@ -86,13 +86,14 @@ function stagedTexts(stage, staged, dir, ext) {
  * rendered/ and hashed as staged, from the configured rules and agents and the
  * commit's commands. Returns its warnings and each harness's rules hash.
  */
-function writeRenders({ stage, staged, taken }) {
+function writeRenders({ stage, staged, taken, home }) {
   if (!taken.length) return { warnings: [], rules: [] };
   const { files, warnings } = renderHarnesses({
     rules: readFileSync(live(stage, core.RULES_REL), 'utf8'),
     agents: stagedTexts(stage, staged, 'pact/agents/', '.md'),
     commands: stagedTexts(stage, staged, 'pact/commands/', '.md'),
     harnesses: taken,
+    home,
   });
   for (const [rel, text] of files) {
     const bytes = Buffer.from(text, 'utf8');
@@ -244,7 +245,7 @@ async function main() {
   // The harnesses: a project install takes none.
   const choice = project ? { rows: [], warnings: [] } : chooseHarnesses({ stage, staged, home, parsed, record });
   const taken = choice.rows.filter(r => r.in).map(r => r.harness);
-  const renders = writeRenders({ stage, staged, taken });
+  const renders = writeRenders({ stage, staged, taken, home });
   // One hash over every harness's rules binds the apply (spec 0007 S9); the review folder gets Claude Code's, or the first harness's.
   const boundHash = core.boundHash(renders.rules, rulesHash, io.sha256);
   const reviewed = renders.rules.find(r => r.id === 'claude') ?? renders.rules[0] ?? null;

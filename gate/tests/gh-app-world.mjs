@@ -55,6 +55,10 @@ export function world(t, { platform = 'win32', env = {}, pin = true, key = true,
   writeFileSync(ghFile, '');
   chmodSync(ghFile, 0o755);
   const ghPath = realpathSync.native(ghFile);
+  const gitFile = join(bin, platform === 'win32' ? 'git.exe' : 'git');
+  writeFileSync(gitFile, '');
+  chmodSync(gitFile, 0o755);
+  const gitPath = realpathSync.native(gitFile);
   // The pact folder holds the pin file and the gitconfig; Claude Code's folder holds the settings file the helper reads.
   mkdirSync(join(home, '.pact'), { recursive: true });
   mkdirSync(join(home, '.claude'), { recursive: true });
@@ -245,7 +249,7 @@ export function world(t, { platform = 'win32', env = {}, pin = true, key = true,
       return body ? { status: 0, stdout: text(body), stderr: '' } : { status: 1, stdout: '', stderr: '' };
     }
     if (gh) return state.gh(args, opts);
-    if (file === 'git') return state.git(args, opts);
+    if (file === 'git' || file === gitPath) return state.git(args, opts);
     if (file === '/usr/bin/secret-tool') return secretTool(args, opts.input);
     if (file === '/usr/bin/security') return security(args, opts.input);
     return { status: 1, stdout: '', stderr: '' };
@@ -277,7 +281,7 @@ export function world(t, { platform = 'win32', env = {}, pin = true, key = true,
     err: s => spy.err.push(s),
     ...(realStore ? {} : { credStore }),
   });
-  const w = { io, state, spy, store, keyring, keychainItems, home, tmp, cwd, bin, ghPath, pair, publicKey, knownTokens, text };
+  const w = { io, state, spy, store, keyring, keychainItems, home, tmp, cwd, bin, ghPath, gitPath, pair, publicKey, knownTokens, text };
   if (key) store.set('the-pact/gh-app/claude/key', Buffer.from(derOf(pair.privateKey)));
   if (pin) writePin(w);
   if (gh) writeGhPath(w);

@@ -258,16 +258,24 @@ in the platform's secret store. `status` names it on its `store:` line.
     `git` override/unset attempts (`-c credential.*`/`user.*`, `unset`,
     `--config-env`, `GIT_CONFIG_COUNT`/`GIT_CONFIG_PARAMETERS`, etc.). The same
     hook refuses a [lens call that names a model](install.md#the-guard-across-harnesses).
-  - **Antigravity (`antigravity.mjs`).** Intercepts both plain `gh` writes and
-    plain `git` writes missing `GIT_CONFIG_GLOBAL`. On eligible single simple
-    `git` `run_command` calls, it unconditionally emits `decision: "force_ask"`
-    paired with `overwrite.CommandLine` (`GIT_CONFIG_GLOBAL` and
-    `GIT_TERMINAL_PROMPT=0`, never `"allow"`; verified in headless `agy -p`,
-    pending interactive confirmation, and switching simple `git` writes to
-    `deny` requires updating the hook code if a live probe fails). It returns
-    `deny` with the exact `GIT_CONFIG_GLOBAL` + `GIT_TERMINAL_PROMPT=0` prefix
-    on compound, wrapped, or overridden `git` commands and on `manage_task`
+  - **Antigravity (`antigravity.mjs`).** Intercepts plain `gh` writes, plain
+    `git` writes missing `GIT_CONFIG_GLOBAL`, and `gh-app.mjs git` calls (unwrapping
+    `gh-app.mjs git` for table rules and failing closed on Node flags, planted
+    paths, mismatched providers, tainted `HOME`/`USERPROFILE`, or config/credential
+    overrides). On eligible single simple `git` `run_command` calls, it emits
+    `decision: "force_ask"` paired with `overwrite.CommandLine` routing through
+    `gh-app.mjs git --provider antigravity -- <git args>` with the literal tool
+    path (never `"allow"`). It returns `deny` with `gh-app.mjs git` guidance on
+    compound, wrapped, or overridden `git` commands and on `manage_task`
     (`send_input`) / `send_command_input`.
+  - **`git` mode (`gh-app.mjs git --provider <provider> -- <git args>`).**
+    Verifies the pin, the provider's regular non-symlink gitconfig, TLS settings,
+    and closed option/override/credential/`git config` rules; resolves `git` on
+    `PATH` via `realpath` (skipping `cwd`); starts from `cleanEnv` and strips
+    `GIT_*` override, trace, execution, `SSH_ASKPASS`, `NODE_OPTIONS`, and
+    fallback variables; sets `GIT_CONFIG_GLOBAL` and `GIT_TERMINAL_PROMPT=0`;
+    and spawns `git` with `shell: false` and inherited stdio, returning its exit
+    code.
   - **Codex (`codex.mjs`).** Denies plain `gh` writes and plain `git` writes
     missing `GIT_CONFIG_GLOBAL` with the exact `GIT_CONFIG_GLOBAL` +
     `GIT_TERMINAL_PROMPT=0` prefix to use.
@@ -295,8 +303,10 @@ in the platform's secret store. `status` names it on its `store:` line.
   runs in Claude Code beside the identity rows and the hook's gh and git
   checks, and alone in every other harness.
 - **Session guidance.** Renders a one-line `Use your pinned GitHub App` rule
-  into `AGENTS.md` for Codex and Antigravity naming each provider's gitconfig
-  path and `gh-app.mjs` / `poster.mjs` routes.
+  into `AGENTS.md` for Codex (naming its gitconfig path and `gh-app.mjs` /
+  `poster.mjs`) and Antigravity (naming literal tool paths for `gh-app.mjs git`,
+  `gh-app.mjs gh`, and `poster.mjs`, with a dry-run warning that the rules hold
+  the literal home path).
 - **Left alone.** Your terminal.
 
 ## What it doesn't stop
