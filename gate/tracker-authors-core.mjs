@@ -157,7 +157,7 @@ function list(run, path, max = Infinity) {
 
 // A copy of pact/tools/gh-app.mjs's constants: this file runs alone, so it can't import them.
 export const APP_PROVIDERS = Object.freeze(['claude', 'codex', 'antigravity']);
-export const APP_PERMISSIONS = Object.freeze({ contents: 'write', pull_requests: 'write', issues: 'write', workflows: 'write', actions: 'read', checks: 'read', statuses: 'read', metadata: 'read' });
+export const APP_PERMISSIONS = Object.freeze({ contents: 'write', pull_requests: 'write', issues: 'write', workflows: 'write', actions: 'write', checks: 'read', statuses: 'read', metadata: 'read' });
 const LOGIN_RE = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
 const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{0,38})$/;
 const isId = v => Number.isSafeInteger(v) && v > 0;
