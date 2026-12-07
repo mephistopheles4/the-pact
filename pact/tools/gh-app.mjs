@@ -131,7 +131,7 @@ export const REASONS = Object.freeze({
   'store/none': 'no secret store answers here: start a Secret Service (such as gnome-keyring), or run setup with --store file to keep the key in a file only you can read',
   'store/file': 'a key folder is in use at ~/.local/share/the-pact-gh-app: run setup with --store file to keep the key there, or forget every provider to move it',
   cloud: 'a cloud session keeps no app key',
-  app: 'the app does not match: id, owner, permissions or events differ from the pinned set',
+  app: 'the app does not match: its id or owner is not the one named, or it subscribes to an event',
   gitconfig: 'the gitconfig could not be written or did not read back as expected',
   git: 'git failed',
   'git/override': 'that git option, subcommand or config write is not allowed through gh-app.mjs git',
@@ -175,7 +175,7 @@ export const NEXT = Object.freeze({
   'store/none': 'NEXT: start a Secret Service (such as gnome-keyring), or run setup with --store file, then run again.',
   'store/file': 'NEXT: run setup with --store file, or forget every provider first, then run setup again.',
   cloud: 'NEXT: run setup on the owner\'s own computer; a cloud session posts through its starter or as the owner.',
-  app: "NEXT: the app on GitHub changed from the pinned set. Tell the owner: they set the app back, or run setup again to pin what it is now.",
+  app: "NEXT: check that --app-id is the app's id from its GitHub page, that the app is yours, and that its webhook is off; then run setup again.",
   gitconfig: `NEXT: check that ~/.pact may be written, then run ${HELPER} refresh --provider <p>.`,
   git: 'NEXT: check that git runs (git --version), then run again; if it still fails, tell the owner.',
   'git/override': 'NEXT: drop the config override, credential subcommand, execution option or git config write and run the git command again.',
@@ -280,8 +280,6 @@ export function parseRepo(s, git = false) {
   if (!LOGIN_RE.test(m[1]) || !NAME_RE.test(name) || name === '.' || name === '..') return refuse('repo/shape');
   return { owner: m[1], name };
 }
-
-const samePermissions = (got, want) => isObject(got) && Object.keys(got).length === Object.keys(want).length && Object.entries(want).every(([k, v]) => got[k] === v);
 
 // ---------------------------------------------------------------- the pin file
 
@@ -440,9 +438,10 @@ function ownerRead(io, gh, path) {
 
 /**
  * The pin checks: the app's public record against the pin (id, owner,
- * permissions exactly the set, no event), the bot's login, id and type, and the
- * owner's own login and id. A mismatch or a check that cannot run refuses, and
- * never falls back to the owner. mintToken runs this when the cache misses, so a
+ * no event), the bot's login, id and type, and the owner's own login and id.
+ * The app's permissions are not compared: they are the owner's to change, each
+ * token asks for its own set, and GitHub grants none the app lacks. A mismatch
+ * or a check that cannot run refuses, and never falls back to the owner. mintToken runs this when the cache misses, so a
  * cached token is reused, unchecked, for at most the hour it lives. The reads
  * run the recorded gh, or `gh` when refresh passes the one it just found.
  */
@@ -462,7 +461,7 @@ export function checkPin(io, pin, provider, gh = null) {
     return refuse('pin/check');
   }
   const events = app.events;
-  if (app.id !== a.app_id || app.owner?.id !== pin.owner.id || !samePermissions(app.permissions, CLAIM_PERMISSIONS) || !Array.isArray(events) || events.length !== 0) return refuse('pin/check');
+  if (app.id !== a.app_id || app.owner?.id !== pin.owner.id || !Array.isArray(events) || events.length !== 0) return refuse('pin/check');
   if (bot.id !== a.bot_id || bot.type !== 'Bot' || !sameLogin(bot.login, a.bot_login)) return refuse('pin/check');
   if (me.id !== pin.owner.id || !sameLogin(me.login, pin.owner.login)) return refuse('pin/check');
 }
@@ -966,7 +965,7 @@ async function setup(io, { provider, appId, keyPath, store }) {
   const appRes = await api(io, 'GET', '/app', { auth: jwt });
   if (appRes.status !== 200) return refuse('net');
   const app = jsonOf(appRes);
-  if (app.id !== appId || app.owner?.id !== me.id || !samePermissions(app.permissions, CLAIM_PERMISSIONS) || !Array.isArray(app.events) || app.events.length !== 0 || typeof app.slug !== 'string' || !SLUG_RE.test(app.slug)) return refuse('app');
+  if (app.id !== appId || app.owner?.id !== me.id || !Array.isArray(app.events) || app.events.length !== 0 || typeof app.slug !== 'string' || !SLUG_RE.test(app.slug)) return refuse('app');
   const slug = app.slug;
   const fp = fingerprint(der);
 
