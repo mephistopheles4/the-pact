@@ -31,7 +31,7 @@ The commands here are for a POSIX shell. In PowerShell, write the script's path 
 
 A token lasts 30 days. With 3 days or less left, the next connect replaces it and revokes the old one, with no step of yours. `mint --provider <p>` replaces it by hand.
 
-linear-app reads no setting. `setup` and `guide` ask signet's `status` which manager the provider uses; setup refuses `signet/not-ready` while signet names none. linear-app's providers are the three harnesses: a custom signet provider has no harness to connect.
+linear-app reads no `password-manager` setting. `setup` and `guide` ask signet's `status` which manager the provider uses; setup refuses `signet/not-ready` while signet names none. linear-app's providers are the three harnesses: a custom signet provider has no harness to connect.
 
 ## Switching managers
 

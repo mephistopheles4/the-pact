@@ -591,6 +591,8 @@ test('C1 S8.6: setup refuses when signet is off, and when signet is not ready by
     ['token: present\npass-cli: /bin/pass-cli 1.4.2\n', 0],
     ['manager: none\ntoken: absent\npass-cli: /bin/pass-cli 1.4.2\nop: /bin/op 2.30.0\n', 0],
     ['manager: bitwarden\ntoken: present\npass-cli: /bin/pass-cli 1.4.2\n', 0],
+    // The named manager's own program line counts: 1Password's op missing is not ready beside a pinned pass-cli.
+    ['manager: 1password\ntoken: present\npass-cli: /bin/pass-cli 1.4.2\nop: missing\n', 0],
   ]) {
     const w = world(t);
     Object.assign(w.state, { statusOut, statusCode });
