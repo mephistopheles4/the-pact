@@ -46,6 +46,21 @@ test('mintToken asks for one repo and the set\'s permissions, signed as the app 
   assert.deepEqual({ ...SETS.post }, { issues: 'write', pull_requests: 'write' });
 });
 
+// PACT-225 C1: the owner's own change to the app's permissions passes the pin check, and the mint still asks for the set's own permissions.
+test('mintToken mints after the owner changes the app\'s permissions, asking only for the set\'s own', async t => {
+  const changes = {
+    'gained actions write': p => { p.actions = 'write'; },
+    'gained administration write': p => { p.administration = 'write'; },
+    'lost checks': p => { delete p.checks; },
+  };
+  for (const [what, change] of Object.entries(changes)) {
+    const w = world(t);
+    change(w.state.app.permissions);
+    assert.match(await mint(w, 'gh'), /^ghs_/, what);
+    assert.deepEqual(w.spy.fetches.find(f => f.method === 'POST').body.permissions, SETS.gh, what);
+  }
+});
+
 // #602 C2: each refusal, as its own case, with nothing minted.
 {
   const rows = [
@@ -68,9 +83,6 @@ test('mintToken asks for one repo and the set\'s permissions, signed as the app 
     // S4's check: each field of GitHub's own record.
     { id: 'pin-app-id-differs', reason: 'pin/check', setup: w => { w.state.app.id = 5; }, run: w => mint(w) },
     { id: 'pin-app-owner-differs', reason: 'pin/check', setup: w => { w.state.app.owner.id = 5; }, run: w => mint(w) },
-    { id: 'pin-app-gained-a-permission', reason: 'pin/check', setup: w => { w.state.app.permissions.administration = 'write'; }, run: w => mint(w) },
-    { id: 'pin-app-lost-a-permission', reason: 'pin/check', setup: w => { delete w.state.app.permissions.checks; }, run: w => mint(w) },
-    { id: 'pin-app-permission-raised', reason: 'pin/check', setup: w => { w.state.app.permissions.checks = 'write'; }, run: w => mint(w) },
     { id: 'pin-app-subscribes-an-event', reason: 'pin/check', setup: w => { w.state.app.events = ['push']; }, run: w => mint(w) },
     { id: 'pin-bot-id-differs', reason: 'pin/check', setup: w => { w.state.bot.id = 5; }, run: w => mint(w) },
     { id: 'pin-bot-is-a-user', reason: 'pin/check', setup: w => { w.state.bot.type = 'User'; }, run: w => mint(w) },
@@ -581,6 +593,15 @@ test('setup stores the key as DER, writes the pin and the gitconfig, reads the h
   assert.deepEqual(order, ['GET /app', `GET /users/${OWNER}/installation`, `POST /app/installations/${IDS.inst}/access_tokens`, `GET /users/${SLUG}%5Bbot%5D`, 'DELETE /installation/token']);
 });
 
+// PACT-225 C2: setup pins an app whatever permissions the owner gave it, so setup is a way back after any change.
+test('setup pins an app whose permissions differ from the gh set', async t => {
+  const w = fresh(t);
+  Object.assign(w.state.app.permissions, { actions: 'write', administration: 'write', emails: 'read' });
+  delete w.state.app.permissions.checks;
+  assert.equal(await main(setupArgs(w), w.io), 0, printed(w).err);
+  assert.equal(readPinFile(w).apps.claude.app_id, IDS.app);
+});
+
 // #602 C1: setup writes the gitconfig, and its XDG include only when that config exists.
 test('setup writes the XDG include only when that config exists', async t => {
   const w = fresh(t);
@@ -627,10 +648,7 @@ for (const provider of ['codex', 'antigravity']) {
     { id: 'wrong-app-id', setup: w => { w.state.app.id = 5; } },
     { id: 'app-owner-is-another-account', setup: w => { w.state.app.owner.id = 5; } },
     { id: 'installation-on-another-account', setup: w => { w.state.installation.account.id = 5; } },
-    { id: 'app-has-administration', setup: w => { w.state.app.permissions.administration = 'write'; } },
-    { id: 'app-lacks-a-permission', setup: w => { delete w.state.app.permissions.workflows; } },
     { id: 'app-subscribes-an-event', setup: w => { w.state.app.events = ['issues']; } },
-    { id: 'app-has-an-account-permission', setup: w => { w.state.app.permissions.emails = 'read'; } },
     { id: 'the-test-mint-fails', setup: w => { w.state.mintStatus = 403; } },
     { id: 'the-bot-is-not-a-bot', setup: w => { w.state.bot.type = 'User'; } },
     { id: 'key-is-not-rsa', pem: generateKeyPairSync('ec', { namedCurve: 'P-256', privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } }).privateKey },

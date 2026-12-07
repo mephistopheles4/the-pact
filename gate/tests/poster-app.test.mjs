@@ -206,7 +206,6 @@ test('C6: a dry run in app mode still checks as, reads and mints nothing, and sa
 // #604 C6, S4: a pin that fails, or a check that cannot run, stops with a fixed line, and nothing posts as the owner
 test('C6: a pin that fails S4\'s check, or a check that cannot run, ends refused pin/check with the helper\'s id, and no write or mint is made', async t => {
   const rows = [
-    ['the app gained a permission', w => { w.state.app.permissions = { ...w.state.app.permissions, administration: 'write' }; }, 'pin/check'],
     ['the app subscribed to an event', w => { w.state.app.events = ['push']; }, 'pin/check'],
     ['the app id differs', w => { w.state.app.id = 5; }, 'pin/check'],
     ['the app is owned by another account', w => { w.state.app.owner = { id: 5 }; }, 'pin/check'],
