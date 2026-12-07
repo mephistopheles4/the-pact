@@ -1,0 +1,828 @@
+#!/usr/bin/env node
+// linear-app (spec 0033): one Linear app per AI provider. It mints each
+// provider's app-actor token by Linear's client-credentials grant, reading the
+// app's client id and secret from Proton Pass through signet's `run`, keeps the
+// token in the pact's key store (keystore.mjs, namespace linear-app), and
+// serves it to Claude Code's Linear connector as a header helper.
+//
+//   node linear-app.mjs setup  --provider <p> --name <server name> --client-id <pass ref> --client-secret <pass ref> [--store file]
+//   node linear-app.mjs mint   --provider <p>
+//   node linear-app.mjs header --provider claude
+//   node linear-app.mjs status [--provider <p>]
+//   node linear-app.mjs forget --provider <p>
+//   node linear-app.mjs help
+//
+// <p> is claude, codex or antigravity. The client id and secret stay in Proton
+// Pass: ~/.pact/linear-app.json keeps only their references. No mode prints a
+// value or a token, but header, whose one line is the header itself (S5.1).
+// Every refusal prints `linear-app: <words>`, then a NEXT: line, on stderr.
+// Exit 2 for a usage fault, 1 for any other refusal.
+//
+// Node 24 or later, ESM, node: built-ins and keystore.mjs only. Every side
+// effect goes through one `io` object, so a test injects fakes. Importing this
+// file does nothing; main runs only when it is the entry script.
+
+import { randomBytes } from 'node:crypto';
+import { spawn as spawnAsync } from 'node:child_process';
+import * as fs from 'node:fs';
+import { tmpdir, userInfo } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { Refusal, cleanEnv, envGet, keyFolder, keyFolderInUse, makeStore, tidyKeyFolder } from './keystore.mjs';
+
+export const PROVIDERS = Object.freeze(['claude', 'codex', 'antigravity']);
+const NS = 'linear-app';
+/** The three places a request goes (S3.7). No argument, variable or file changes them. */
+export const TOKEN_URL = 'https://api.linear.app/oauth/token';
+export const REVOKE_URL = 'https://api.linear.app/oauth/revoke';
+export const MCP_URL = 'https://mcp.linear.app/mcp';
+/** The scopes every mint asks for (S4.3), never admin. */
+export const SCOPES = Object.freeze(['read', 'write', 'issues:create', 'comments:create']);
+const DAY_MS = 24 * 60 * 60 * 1000;
+const MIN_LIFE_S = 29 * 24 * 60 * 60;
+const RENEW_MS = 3 * DAY_MS;
+const REQUEST_MS = 15 * 1000;
+const LOCK_WAIT_MS = 30 * 1000;
+const STALE_MS = 120 * 1000;
+const HEADER_BUDGET_MS = 8 * 1000;
+// How long a mint's signet run may take before it is stopped: signet's login, the grant, the revoke and the lock wait.
+const MINT_LIMIT_MS = 120 * 1000;
+const ID_VAR = 'LINEAR_APP_CLIENT_ID';
+const SECRET_VAR = 'LINEAR_APP_CLIENT_SECRET';
+const CHILD = 'linear-app-child:';
+
+// ---------------------------------------------------------------- reasons
+
+/** The fixed words a refusal can print. A refusal carries an id from here, never a message. */
+export const REASONS = Object.freeze({
+  usage: 'usage: run node linear-app.mjs help',
+  mode: 'unknown mode: run node linear-app.mjs help',
+  provider: 'the provider is not claude, codex or antigravity',
+  platform: 'linear-app runs on Windows, macOS and Linux only',
+  cloud: 'a cloud session keeps no Linear token',
+  tls: 'NODE_TLS_REJECT_UNAUTHORIZED is 0, so certificate checks are off and no request goes to Linear',
+  ref: '--client-id and --client-secret each take a Proton Pass reference, pass://<vault>/<item>/<field>, never a value',
+  'signet/off': 'signet is not on the tools list, and linear-app reads the Linear client through it',
+  'signet/not-ready': "signet is not ready for this provider: it has no token, or no pass-cli",
+  'signet/refused': 'signet refused the mint',
+  'config/missing': 'this provider is not set up',
+  'child/env': 'the mint ran without the client id and secret in its environment',
+  'grant/refused': 'Linear refused the grant',
+  'grant/shape': "Linear's answer to the grant was not the expected shape; the new token, if any, was not kept",
+  'grant/scopes': 'Linear granted other scopes than the four asked for, so the token was revoked and not kept',
+  'grant/lifetime': 'Linear granted a token with under 29 days to run, so it was revoked and not kept',
+  net: 'Linear could not be reached',
+  'lock/held': 'another mint for this provider is running',
+  'mint/failed': 'the mint did not finish',
+  'header/provider': 'header serves Claude Code only: give --provider claude',
+  'header/server': "the server URL or name Claude Code passed is not this provider's Linear connector",
+  'header/none': 'there is no valid Linear token, and none could be minted in time',
+  store: 'the key store failed',
+  'store/none': 'no secret store answers here: start a Secret Service (such as gnome-keyring), or run setup with --store file to keep the token in a file only you can read',
+  'store/file': 'a key folder is in use at ~/.local/share/the-pact-linear-app: run setup with --store file to keep the token there, or forget every provider to move it',
+  forget: 'forget did not finish: the lines above say which step failed',
+  refused: 'refused: that is not a call linear-app makes; run node linear-app.mjs help',
+});
+
+const TOOL = 'node "$HOME/.pact/tools/linear-app.mjs"';
+const SIGNET = 'node "$HOME/.pact/tools/signet.mjs"';
+
+/** The next step each refusal names, printed straight after its reason: fixed words, one per id in REASONS. */
+export const NEXT = Object.freeze({
+  usage: `NEXT: run ${TOOL} help for the modes and their options, fix the command line and run again.`,
+  mode: `NEXT: the modes are setup, mint, header, status, forget and help; run ${TOOL} help.`,
+  provider: 'NEXT: give --provider claude, codex or antigravity, and run again.',
+  platform: 'NEXT: run it on Windows, macOS or Linux.',
+  cloud: "NEXT: a cloud session reaches Linear through its own connector. Hand the step back to the owner's local session.",
+  tls: 'NEXT: unset NODE_TLS_REJECT_UNAUTHORIZED and any other setting that turns certificate checks off, then run again.',
+  ref: 'NEXT: save the client id and secret in Proton Pass and give each as pass://<vault>/<item>/<field>; signet reads them.',
+  'signet/off': 'NEXT: add `signet` to the tools list in ~/.pact/config.json, install, and set signet up for this provider in your own terminal.',
+  'signet/not-ready': `NEXT: run ${SIGNET} setup --provider <p> in your own terminal, then ${SIGNET} status --provider <p>.`,
+  'signet/refused': `NEXT: run ${SIGNET} status --provider <p> in your own terminal`,
+  'config/missing': `NEXT: the owner runs ${TOOL} setup --provider <p> in their own terminal.`,
+  'child/env': `NEXT: run ${TOOL} mint --provider <p>, which starts the mint through signet.`,
+  'grant/refused': "NEXT: check the app's client id and secret in Proton Pass, and that the client-credentials grant is on in the app's settings in Linear, then mint again.",
+  'grant/shape': `NEXT: run ${TOOL} mint --provider <p> again; if it fails the same way, tell the owner.`,
+  'grant/scopes': "NEXT: check the app's scopes in Linear's settings, then mint again; if the token could not be revoked, rotate the client secret in Linear.",
+  'grant/lifetime': 'NEXT: tell the owner: Linear changed its token lifetime, so the tool needs a change; if the token could not be revoked, rotate the client secret in Linear.',
+  net: `NEXT: check the network, then run ${TOOL} mint --provider <p> again.`,
+  'lock/held': `NEXT: wait for the other mint to finish, then run ${TOOL} status --provider <p>; mint again only if the token is still old.`,
+  'mint/failed': `NEXT: run ${TOOL} mint --provider <p> in your own terminal and read its lines.`,
+  'header/provider': 'NEXT: Claude Code runs header --provider claude; Codex and Antigravity reach Linear another way.',
+  'header/server': `NEXT: the owner checks the Linear server entry in Claude Code against linear-app.json, or runs ${TOOL} setup --provider claude again.`,
+  'header/none': 'NEXT: run linear-app.mjs mint --provider claude in your own terminal',
+  store: `NEXT: run ${TOOL} status --provider <p>; if the store still fails, tell the owner, whose own terminal may unlock it.`,
+  'store/none': 'NEXT: start a Secret Service (such as gnome-keyring), or run setup with --store file, then run again.',
+  'store/file': 'NEXT: run setup with --store file, or forget every provider first, then run setup again.',
+  forget: 'NEXT: fix the step the lines above name, then run forget again.',
+  refused: `NEXT: run ${TOOL} help and use one of the calls it lists.`,
+});
+
+/** The lines a refusal prints on stderr: the reason, then its next step. @param {string} id @returns {string[]} */
+export const refusalLines = id => {
+  const key = /** @type {keyof typeof REASONS} */ (Object.hasOwn(REASONS, id) ? id : 'refused');
+  return [`linear-app: ${REASONS[key]}`, NEXT[key]];
+};
+
+/** @param {string} id @returns {never} */
+const refuse = id => {
+  throw new Refusal(Object.hasOwn(REASONS, id) ? id : 'refused');
+};
+const isObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+
+// ---------------------------------------------------------------- io
+
+/**
+ * Run a program with its standard input closed and its output captured, never passed through; resolves
+ * { status, stdout, stderr }. A run past its limit is stopped and counts as failed.
+ */
+function runCaptured(file, args, opts) {
+  return new Promise(resolve => {
+    let child;
+    try {
+      child = spawnAsync(file, args, { ...opts, shell: false, windowsHide: true });
+    } catch {
+      resolve({ status: 127, stdout: '', stderr: '' });
+      return;
+    }
+    const out = [];
+    const err = [];
+    child.stdout?.on('data', b => out.push(b));
+    child.stderr?.on('data', b => err.push(b));
+    const timer = setTimeout(() => child.kill(), opts.timeout ?? MINT_LIMIT_MS);
+    const done = status => {
+      clearTimeout(timer);
+      resolve({ status, stdout: Buffer.concat(out).toString('utf8'), stderr: Buffer.concat(err).toString('utf8') });
+    };
+    child.on('error', () => done(127));
+    child.on('close', code => done(code ?? 1));
+  });
+}
+
+/** Start a program on its own, its standard streams ignored, and let this process exit without it. */
+function startDetached(file, args, { cwd, env }) {
+  const child = spawnAsync(file, args, { cwd, env, detached: true, stdio: 'ignore', shell: false, windowsHide: true });
+  child.on('error', () => {});
+  child.unref();
+}
+
+/** Whether a process id names a running process. */
+function alive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return e?.code === 'EPERM';
+  }
+}
+
+/**
+ * The real io. A test passes its own, with only what it fakes.
+ * @returns {any}
+ */
+export function realIo(overrides = {}) {
+  /** @type {any} */
+  const io = {
+    platform: process.platform,
+    env: { ...process.env },
+    // The account record's home, never HOME or USERPROFILE, as signet takes it.
+    home: userInfo().homedir,
+    tmp: tmpdir(),
+    cwd: process.cwd(),
+    pid: process.pid,
+    execPath: process.execPath,
+    script: fileURLToPath(import.meta.url),
+    now: () => Date.now(),
+    sleep: ms => new Promise(r => setTimeout(r, ms)),
+    alive,
+    fetch: (/** @type {Parameters<typeof fetch>} */ ...a) => fetch(...a),
+    spawn: runCaptured,
+    startDetached,
+    fs,
+    out: s => process.stdout.write(s),
+    err: s => process.stderr.write(s),
+    ...overrides,
+  };
+  io.secrets ??= new Set();
+  return io;
+}
+
+/** Remember a value that must never be printed or written. */
+function guard(io, ...values) {
+  for (const v of values) if (typeof v === 'string' && v.length >= 8) io.secrets.add(v);
+}
+
+/** One line out, unless it holds a value this run has seen. */
+function say(io, line, stream = 'out') {
+  const text = String(line);
+  io[stream](`${[...io.secrets].some(s => text.includes(s)) ? '(withheld)' : text}\n`);
+}
+
+// ---------------------------------------------------------------- places
+
+/** The references, the server name per provider: ~/.pact/linear-app.json, written by setup alone. */
+export const configFile = io => join(io.home, '.pact', 'linear-app.json');
+/** The lock folder, never inside the key store's own folder, whose existence would switch Linux to the file store. */
+const lockDir = io => join(io.home, '.pact', 'linear-app');
+export const lockPath = (io, p) => join(lockDir(io), `${p}.lock`);
+export const tokenTarget = p => `the-pact/linear-app/${p}/token`;
+const signetScript = io => join(io.home, '.pact', 'tools', 'signet.mjs');
+const pactConfig = io => join(io.home, '.pact', 'config.json');
+
+/** Atomic text write: a sibling temp file, then a rename. */
+function writeText(io, path, text) {
+  const temp = `${path}.${randomBytes(8).toString('hex')}.tmp`;
+  io.fs.writeFileSync(temp, text, { mode: 0o600, flag: 'wx' });
+  try {
+    io.fs.renameSync(temp, path);
+  } catch (e) {
+    try {
+      io.fs.unlinkSync(temp);
+    } catch {
+      // never made, or gone
+    }
+    throw e;
+  }
+}
+
+// ---------------------------------------------------------------- references and the config file
+
+// A reference part, as signet takes one: no control character, quote, $, backtick, backslash, = or #, never a leading dash.
+const PART_RE = /^(?!-)[^\p{Cc}"'$`\\=#/]+$/u;
+/** A Proton Pass reference of signet's form (spec 0026 S5.2), and nothing else. */
+export function isRef(v) {
+  if (typeof v !== 'string' || !v.startsWith('pass://')) return false;
+  const parts = v.slice('pass://'.length).split('/');
+  return parts.length === 3 && parts.every(s => PART_RE.test(s) && s.trim() !== '');
+}
+const NAME_RE = /^[A-Za-z0-9_-]{1,64}$/;
+
+/** linear-app.json as an object of provider entries; a file that is missing reads as none, one that is not the shape refuses. */
+function readConfig(io) {
+  let text;
+  try {
+    text = io.fs.readFileSync(configFile(io), 'utf8');
+  } catch (e) {
+    if (e?.code === 'ENOENT') return {};
+    return refuse('config/missing');
+  }
+  let v;
+  try {
+    v = JSON.parse(text);
+  } catch {
+    return refuse('config/missing');
+  }
+  if (!isObject(v)) refuse('config/missing');
+  const out = {};
+  for (const p of PROVIDERS) {
+    const e = v[p];
+    if (e === undefined) continue;
+    if (isObject(e) && typeof e.name === 'string' && NAME_RE.test(e.name) && isRef(e.client_id_ref) && isRef(e.client_secret_ref)) out[p] = { name: e.name, client_id_ref: e.client_id_ref, client_secret_ref: e.client_secret_ref };
+  }
+  return out;
+}
+
+function entryFor(io, p) {
+  const e = readConfig(io)[p];
+  return e ?? refuse('config/missing');
+}
+
+function writeConfig(io, cfg) {
+  io.fs.mkdirSync(join(io.home, '.pact'), { recursive: true });
+  writeText(io, configFile(io), `${JSON.stringify(cfg, null, 2)}\n`);
+}
+
+// ---------------------------------------------------------------- the stored token
+
+const TOKEN_RE = /^[\x21-\x7e]{8,4096}$/;
+
+/** The provider's stored token record, or null when there is none or it is not the shape; the token is withheld from every line. */
+function readRecord(io, p) {
+  const bytes = io.credStore.read(tokenTarget(p));
+  if (!bytes) return null;
+  let v;
+  try {
+    v = JSON.parse(bytes.toString('utf8'));
+  } catch {
+    return null;
+  }
+  if (!isObject(v) || typeof v.token !== 'string' || !TOKEN_RE.test(v.token)) return null;
+  guard(io, v.token);
+  const expires = Date.parse(v.expires_at);
+  if (!Number.isFinite(expires) || !Array.isArray(v.scopes) || !v.scopes.every(s => typeof s === 'string')) return null;
+  return { token: v.token, expires, scopes: v.scopes };
+}
+
+// ---------------------------------------------------------------- requests
+
+const noTls = io => {
+  if (envGet(io.env, 'NODE_TLS_REJECT_UNAUTHORIZED') === '0') refuse('tls');
+};
+
+/**
+ * One form POST to a fixed Linear URL: no redirect followed, a 15-second limit. Resolves { status, text }, or refuses `net`.
+ * @param {any} io @param {string} url @param {Record<string, string>} form @param {{ bearer?: string }} [opts]
+ */
+async function postForm(io, url, form, { bearer } = {}) {
+  if (url !== TOKEN_URL && url !== REVOKE_URL) refuse('refused');
+  noTls(io);
+  let res;
+  let text;
+  try {
+    res = await io.fetch(url, {
+      method: 'POST',
+      redirect: 'error',
+      signal: AbortSignal.timeout(REQUEST_MS),
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        Accept: 'application/json',
+        'User-Agent': 'the-pact-linear-app',
+        ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}),
+      },
+      body: new URLSearchParams(form).toString(),
+    });
+    text = await res.text();
+  } catch {
+    return refuse('net');
+  }
+  return { status: res.status, text: text.length > 1024 * 1024 ? '' : text };
+}
+
+/** Revoke a token at Linear (S4.5): 'revoked' for a 2xx, or a 400 or 401 that says it is no longer good; else 'failed'. Never throws. */
+async function revoke(io, token) {
+  guard(io, token);
+  try {
+    const r = await postForm(io, REVOKE_URL, { token, token_type_hint: 'access_token' }, { bearer: token });
+    return (r.status >= 200 && r.status < 300) || r.status === 400 || r.status === 401 ? 'revoked' : 'failed';
+  } catch {
+    return 'failed';
+  }
+}
+
+/** The granted scopes, split on commas and spaces, sorted and de-duplicated. */
+const scopeSet = v => [...new Set((Array.isArray(v) ? v.join(' ') : String(v ?? '')).split(/[\s,]+/).filter(Boolean))].sort();
+const sameSet = (a, b) => a.length === b.length && a.every((s, i) => s === b[i]);
+
+// ---------------------------------------------------------------- the lock (S4.7)
+
+/** Whether the provider's lock is held by a live minter; a lock that is stale counts as free. */
+function lockHeld(io, p) {
+  const path = lockPath(io, p);
+  let st;
+  try {
+    st = io.fs.lstatSync(path);
+  } catch {
+    return false;
+  }
+  const age = io.now() - st.mtimeMs;
+  if (age > STALE_MS || age < -2000) return false;
+  let pid = NaN;
+  try {
+    pid = Number.parseInt(io.fs.readFileSync(path, 'utf8'), 10);
+  } catch {
+    return false;
+  }
+  return !(Number.isSafeInteger(pid) && pid > 0 && !io.alive(pid));
+}
+
+/** Wait up to `ms` for the lock to be free; true when it is. */
+async function waitFree(io, p, ms) {
+  const until = io.now() + ms;
+  while (lockHeld(io, p)) {
+    if (io.now() >= until) return false;
+    await io.sleep(250);
+  }
+  return true;
+}
+
+/** Take the provider's lock, waiting up to `ms`; a stale one is renamed away and the take tried once more. */
+async function takeLock(io, p, ms) {
+  io.fs.mkdirSync(lockDir(io), { recursive: true, mode: 0o700 });
+  const path = lockPath(io, p);
+  const until = io.now() + ms;
+  for (;;) {
+    for (let tries = 0; tries < 2; tries += 1) {
+      try {
+        io.fs.writeFileSync(path, String(io.pid), { flag: 'wx', mode: 0o600 });
+        return;
+      } catch (e) {
+        if (e?.code !== 'EEXIST') return refuse('lock/held');
+      }
+      if (lockHeld(io, p)) break;
+      // Stale: renamed to a name of its own first, so of two minters that both saw it stale only one removes it.
+      const gone = `${path}.${randomBytes(8).toString('hex')}.stale`;
+      try {
+        io.fs.renameSync(path, gone);
+        io.fs.unlinkSync(gone);
+      } catch {
+        // another minter took it first
+      }
+    }
+    if (io.now() >= until) return refuse('lock/held');
+    await io.sleep(250);
+  }
+}
+
+function dropLock(io, p) {
+  const path = lockPath(io, p);
+  try {
+    if (io.fs.readFileSync(path, 'utf8') === String(io.pid)) io.fs.unlinkSync(path);
+  } catch {
+    // gone already
+  }
+}
+
+// ---------------------------------------------------------------- the child (S4.1): runs inside signet's run
+
+/** One status line for the parent, on standard output: fixed words, never a value. */
+const childSay = (io, words) => say(io, `${CHILD} ${words}`);
+
+/** --child-mint: the request, the checks, the store write and the old token's revoke. */
+async function childMint(io, p) {
+  const id = envGet(io.env, ID_VAR);
+  const secret = envGet(io.env, SECRET_VAR);
+  // Both values leave this process's environment before any other spawn, so the store's helper programs never inherit them.
+  for (const k of Object.keys(io.env ?? {})) if ([ID_VAR, SECRET_VAR].includes(k.toUpperCase())) delete io.env[k];
+  if (io.env !== process.env) for (const k of [ID_VAR, SECRET_VAR]) delete process.env[k];
+  if (typeof id !== 'string' || id === '' || typeof secret !== 'string' || secret === '') {
+    childSay(io, 'refused child/env');
+    return 1;
+  }
+  guard(io, id, secret);
+  try {
+    noTls(io);
+    await takeLock(io, p, LOCK_WAIT_MS);
+  } catch (e) {
+    childSay(io, `refused ${e instanceof Refusal ? e.id : 'mint/failed'}`);
+    return 1;
+  }
+  try {
+    // The token to replace is read only now, with the lock held.
+    let old = null;
+    try {
+      old = readRecord(io, p);
+    } catch {
+      old = null;
+    }
+    const r = await postForm(io, TOKEN_URL, { grant_type: 'client_credentials', scope: SCOPES.join(','), client_id: id, client_secret: secret });
+    let v = null;
+    try {
+      v = JSON.parse(r.text);
+    } catch {
+      v = null;
+    }
+    if (r.status !== 200) {
+      const code = isObject(v) && typeof v.error === 'string' && /^[a-z_]{1,40}$/.test(v.error) ? v.error : 'unexpected';
+      childSay(io, `refused grant/refused ${r.status} ${code}`);
+      return 1;
+    }
+    const token = isObject(v) && typeof v.access_token === 'string' && TOKEN_RE.test(v.access_token) ? v.access_token : null;
+    if (token) guard(io, token);
+    const life = isObject(v) ? v.expires_in : undefined;
+    let failed = null;
+    if (!token) failed = 'grant/shape';
+    else if (!sameSet(scopeSet(v.scope), [...SCOPES].sort())) failed = 'grant/scopes';
+    else if (typeof life !== 'number' || !Number.isFinite(life) || life < MIN_LIFE_S) failed = 'grant/lifetime';
+    if (failed) {
+      const gone = token ? await revoke(io, token) : 'none';
+      childSay(io, `refused ${failed} revoke=${gone}`);
+      return 1;
+    }
+    const expiresAt = new Date(io.now() + life * 1000).toISOString();
+    try {
+      io.credStore.write(tokenTarget(p), Buffer.from(JSON.stringify({ token, expires_at: expiresAt, scopes: [...SCOPES].sort() })));
+    } catch {
+      const gone = await revoke(io, token);
+      childSay(io, `refused store revoke=${gone}`);
+      return 1;
+    }
+    const oldState = old && old.token !== token ? await revoke(io, old.token) : 'none';
+    childSay(io, `ok ${expiresAt} old=${oldState}`);
+    return 0;
+  } catch (e) {
+    childSay(io, `refused ${e instanceof Refusal ? e.id : 'mint/failed'}`);
+    return 1;
+  } finally {
+    dropLock(io, p);
+  }
+}
+
+// ---------------------------------------------------------------- the parent: the mint through signet
+
+const CHILD_OK_RE = /^linear-app-child: ok (\d{4}-\d{2}-\d{2})T[0-9:.]+Z old=(revoked|failed|none)$/;
+const CHILD_NO_RE = /^linear-app-child: refused ([a-z]+(?:\/[a-z-]+)?)(?: (\d{3}) ([a-z_]{1,40}))?(?: revoke=(revoked|failed|none))?$/;
+
+/** The signet command line that runs the child (S4.1), with references only. */
+export function signetArgs(io, p, entry) {
+  return [
+    signetScript(io), 'run', '--provider', p,
+    '--reason', `linear-app: mint the ${p} Linear token`,
+    '--secret', `${ID_VAR}=${entry.client_id_ref}`, '--secret', `${SECRET_VAR}=${entry.client_secret_ref}`,
+    '--', io.execPath, io.script, '--child-mint', '--provider', p,
+  ];
+}
+
+/** A fresh, empty folder for a spawn, so nothing planted in the caller's folder runs; removed afterwards. */
+async function inEmptyFolder(io, fn) {
+  const cwd = io.fs.mkdtempSync(join(io.tmp, 'pact-linear-app-'));
+  try {
+    return await fn(cwd);
+  } finally {
+    try {
+      io.fs.rmSync(cwd, { recursive: true, force: true });
+    } catch {
+      // an empty folder left behind
+    }
+  }
+}
+
+/**
+ * Mint the provider's token: signet runs the child with the client in its environment; this process reads only the
+ * child's status line and the exit status. `wait` false quits quietly when another mint holds the lock.
+ */
+async function mint(io, p, { wait }) {
+  noTls(io);
+  const entry = entryFor(io, p);
+  if (!(await waitFree(io, p, wait ? LOCK_WAIT_MS : 0))) {
+    if (!wait) return false;
+    refuse('lock/held');
+  }
+  const r = await inEmptyFolder(io, cwd => io.spawn(io.execPath, signetArgs(io, p, entry), { cwd, env: cleanEnv(io.env), stdio: ['ignore', 'pipe', 'pipe'], timeout: MINT_LIMIT_MS }));
+  const lines = String(r?.stdout ?? '').split(/\r?\n/);
+  const ok = lines.map(l => CHILD_OK_RE.exec(l)).find(Boolean);
+  if (r?.status === 0 && ok) {
+    say(io, `linear-app: ${p} token minted, good until ${ok[1]}`);
+    if (ok[2] === 'revoked') say(io, 'linear-app: old token revoked');
+    if (ok[2] === 'failed') {
+      say(io, 'linear-app: old token revoke failed', 'err');
+      say(io, `NEXT: run linear-app.mjs mint --provider ${p} again, or rotate the client secret in Linear`, 'err');
+    }
+    return true;
+  }
+  const no = lines.map(l => CHILD_NO_RE.exec(l)).find(Boolean);
+  if (no && Object.hasOwn(REASONS, no[1])) {
+    if (no[1] === 'grant/refused' && no[2]) say(io, `linear-app: Linear refused the grant: HTTP ${no[2]}, ${no[3] ?? 'unexpected'}`, 'err');
+    if (no[4] === 'failed') say(io, 'linear-app: the new token could not be revoked: rotate the client secret in Linear', 'err');
+    refuse(no[1]);
+  }
+  if (r?.status === 125) {
+    const line = String(r?.stderr ?? '').split(/\r?\n/).find(l => /^signet: [\x20-\x7e]{1,300}$/.test(l));
+    if (line) say(io, `linear-app: signet said: ${line}`, 'err');
+    refuse('signet/refused');
+  }
+  return refuse('mint/failed');
+}
+
+// ---------------------------------------------------------------- the modes
+
+const needPlatform = io => {
+  if (!['win32', 'darwin', 'linux'].includes(io.platform)) refuse('platform');
+};
+
+/** Whether signet is on the configuration's tools list. */
+function signetOn(io) {
+  try {
+    const v = JSON.parse(io.fs.readFileSync(pactConfig(io), 'utf8'));
+    return isObject(v) && Array.isArray(v.tools) && v.tools.includes('signet');
+  } catch {
+    return false;
+  }
+}
+
+/** setup (S3.4): references only, signet ready, then the first mint. The owner's, in their own terminal. */
+async function setup(io, p, { name, idRef, secretRef, store }) {
+  noTls(io);
+  if (!NAME_RE.test(name)) refuse('usage');
+  if (!isRef(idRef) || !isRef(secretRef)) refuse('ref');
+  if (!signetOn(io)) refuse('signet/off');
+  const st = await inEmptyFolder(io, cwd => io.spawn(io.execPath, [signetScript(io), 'status', '--provider', p], { cwd, env: cleanEnv(io.env), stdio: ['ignore', 'pipe', 'pipe'], timeout: 60 * 1000 }));
+  const lines = String(st?.stdout ?? '').split(/\r?\n/).map(l => l.trim());
+  if (st?.status !== 0 || !lines.includes('token: present') || !lines.some(l => l.startsWith('pass-cli: ') && l !== 'pass-cli: missing')) refuse('signet/not-ready');
+  // Which store takes the token, before the first mint (as signet's and gh-app's setup).
+  if (store === 'file') {
+    if (io.platform !== 'linux') refuse('usage');
+    io.credStore = makeStore(io, { namespace: NS, file: true });
+    if (!keyFolderInUse(io, NS)) {
+      try {
+        io.fs.mkdirSync(join(io.home, '.local', 'share'), { recursive: true });
+        io.fs.mkdirSync(keyFolder(io.home, NS), { mode: 0o700 });
+      } catch {
+        refuse('store');
+      }
+    }
+  } else if (io.platform === 'linux') {
+    if (keyFolderInUse(io, NS)) refuse('store/file');
+    try {
+      io.credStore.read(tokenTarget(p));
+    } catch {
+      refuse('store/none');
+    }
+  }
+  const cfg = readConfig(io);
+  cfg[p] = { name, client_id_ref: idRef, client_secret_ref: secretRef };
+  try {
+    writeConfig(io, cfg);
+  } catch {
+    refuse('store');
+  }
+  await mint(io, p, { wait: true });
+  say(io, `linear-app: ${p} set up`);
+}
+
+/** header (S5.1): exactly one line, the header, on standard output; renewal starts on its own. */
+async function header(io, p) {
+  if (p !== 'claude') refuse('header/provider');
+  noTls(io);
+  const entry = entryFor(io, p);
+  if (envGet(io.env, 'CLAUDE_CODE_MCP_SERVER_URL') !== MCP_URL || envGet(io.env, 'CLAUDE_CODE_MCP_SERVER_NAME') !== entry.name) refuse('header/server');
+  const startMint = () => {
+    try {
+      io.startDetached(io.execPath, [io.script, 'mint', '--provider', p, '--background'], { cwd: io.tmp, env: cleanEnv(io.env) });
+    } catch {
+      // the next connect tries again
+    }
+  };
+  const valid = () => {
+    try {
+      const rec = readRecord(io, p);
+      return rec && rec.expires > io.now() ? rec : null;
+    } catch {
+      return null;
+    }
+  };
+  let rec = valid();
+  if (rec) {
+    if (rec.expires - io.now() <= RENEW_MS) startMint();
+  } else {
+    startMint();
+    const until = io.now() + HEADER_BUDGET_MS;
+    while (!rec && io.now() < until) {
+      await io.sleep(250);
+      rec = valid();
+    }
+    if (!rec) refuse('header/none');
+  }
+  // The one line that carries a token: the header Claude Code sends to Linear.
+  io.out(`${JSON.stringify({ Authorization: `Bearer ${rec.token}` })}\n`);
+}
+
+/** status: each provider's setup and token, never a value. */
+function status(io, only) {
+  let cfg;
+  try {
+    cfg = readConfig(io);
+  } catch {
+    cfg = {};
+    say(io, 'linear-app.json: not the expected shape');
+  }
+  for (const p of only ? [only] : PROVIDERS) {
+    say(io, cfg[p] ? `${p}: set up as ${cfg[p].name}` : `${p}: not set up`);
+    let line;
+    try {
+      const rec = readRecord(io, p);
+      const day = rec ? new Date(rec.expires).toISOString().slice(0, 10) : '';
+      if (!rec) line = 'absent';
+      else if (rec.expires <= io.now()) line = `expired ${day}`;
+      else line = `present, expires ${day}, scopes ${[...rec.scopes].sort().join(',')}`;
+    } catch {
+      line = 'unknown (the store is not answering)';
+    }
+    say(io, `${p} token: ${line}`);
+  }
+  say(io, `store: ${io.credStore.kind ?? 'none'}`);
+}
+
+/** forget (S3.3, store only): revoke the stored token, delete it and the provider's entry. */
+async function forget(io, p) {
+  noTls(io);
+  const failed = [];
+  let rec = null;
+  try {
+    rec = readRecord(io, p);
+  } catch {
+    failed.push('token read');
+  }
+  const gone = rec ? await revoke(io, rec.token) : 'none';
+  say(io, `linear-app: revoke: ${gone}`);
+  if (gone === 'failed') say(io, 'NEXT: rotate the client secret in Linear, so the old token stops working, and save the new one in Proton Pass.', 'err');
+  try {
+    io.credStore.delete(tokenTarget(p));
+    if (io.credStore.kind === 'file') tidyKeyFolder(io, NS);
+  } catch {
+    failed.push('token');
+  }
+  try {
+    const cfg = readConfig(io);
+    if (cfg[p]) {
+      delete cfg[p];
+      writeConfig(io, cfg);
+    }
+  } catch {
+    failed.push('linear-app.json');
+  }
+  for (const step of failed) say(io, `forget: ${step} failed`, 'err');
+  if (failed.length) refuse('forget');
+  say(io, `linear-app: ${p} forgotten; the Linear client stays in Proton Pass`);
+}
+
+export const HELP = `linear-app: each provider writes to Linear as its own Linear app
+
+  node linear-app.mjs status [--provider <p>]
+  node linear-app.mjs help
+  node linear-app.mjs setup  --provider <p> --name <server name> --client-id <pass ref> --client-secret <pass ref> [--store file]   (the owner's, in their own terminal)
+  node linear-app.mjs mint   --provider <p>      (the owner's, in their own terminal)
+  node linear-app.mjs forget --provider <p>      (the owner's, in their own terminal)
+  node linear-app.mjs header --provider claude   (Claude Code runs it, as the Linear connector's header helper)
+
+<p> is claude, codex or antigravity. A <pass ref> is pass://<vault>/<item>/<field>: the
+client id and secret stay in Proton Pass, and each mint reads them through signet.
+
+Rules for an agent:
+- Reach Linear through your harness's Linear connector. Never run setup, mint, header or forget.
+- status and help print no value; nothing else is yours to run.
+- On a refusal, say so in one line and ask the owner. Never work around it.`;
+
+// ---------------------------------------------------------------- command line
+
+const FLAGS = Object.freeze({
+  setup: ['--provider', '--name', '--client-id', '--client-secret', '--store'],
+  mint: ['--provider', '--background'],
+  header: ['--provider'],
+  status: ['--provider'],
+  forget: ['--provider'],
+  help: [],
+  '--child-mint': ['--provider'],
+});
+// Flags that take no value.
+const SWITCHES = Object.freeze(['--background']);
+
+/** The arguments as { mode, flags }, or a usage refusal. Each flag once; a value never starts with a dash. */
+export function parseArgs(argv) {
+  const [mode, ...tail] = argv;
+  if (typeof mode !== 'string' || !Object.hasOwn(FLAGS, mode)) return refuse('mode');
+  const flags = {};
+  for (let i = 0; i < tail.length; i += 1) {
+    const a = tail[i];
+    if (!FLAGS[mode].includes(a) || Object.hasOwn(flags, a)) return refuse('usage');
+    if (SWITCHES.includes(a)) {
+      flags[a] = true;
+      continue;
+    }
+    const v = tail[i + 1];
+    if (typeof v !== 'string' || v === '' || v.startsWith('-')) return refuse('usage');
+    flags[a] = v;
+    i += 1;
+  }
+  if (mode === 'help') return { mode, flags };
+  const p = flags['--provider'];
+  if (p === undefined && mode === 'status') return { mode, flags };
+  if (!PROVIDERS.includes(p)) return refuse('provider');
+  if (mode === 'setup' && ['--name', '--client-id', '--client-secret'].some(f => flags[f] === undefined)) return refuse('usage');
+  if (flags['--store'] !== undefined && flags['--store'] !== 'file') return refuse('usage');
+  return { mode, flags };
+}
+
+/** Run one command line; returns the exit status. Every refusal ends as one fixed reason line and its NEXT line. */
+export async function main(argv, io = realIo()) {
+  io.secrets ??= new Set();
+  const mode = argv[0];
+  try {
+    const { flags } = parseArgs(argv);
+    if (mode === 'help') {
+      io.out(`${HELP}\n`);
+      return 0;
+    }
+    const p = flags['--provider'];
+    // A cloud sandbox keeps no token: refused before any store call, spawn or file read.
+    if (mode === 'setup' && (envGet(io.env, 'CLAUDE_CODE_REMOTE') ?? '') !== '') refuse('cloud');
+    needPlatform(io);
+    io.credStore ??= makeStore(io, { namespace: NS });
+    if (mode === '--child-mint') return await childMint(io, p);
+    if (mode === 'setup') await setup(io, p, { name: flags['--name'], idRef: flags['--client-id'], secretRef: flags['--client-secret'], store: flags['--store'] });
+    else if (mode === 'mint') await mint(io, p, { wait: flags['--background'] !== true });
+    else if (mode === 'header') await header(io, p);
+    else if (mode === 'forget') await forget(io, p);
+    else status(io, p);
+    return 0;
+  } catch (e) {
+    const id = e instanceof Refusal && Object.hasOwn(REASONS, e.id) ? e.id : 'refused';
+    try {
+      for (const line of refusalLines(id)) say(io, line, 'err');
+    } catch {
+      // nothing more to say
+    }
+    return id === 'usage' || id === 'mode' || id === 'provider' ? 2 : 1;
+  }
+}
+
+/** Whether this file is the entry script. */
+function isEntry() {
+  if (typeof import.meta.main === 'boolean') return import.meta.main;
+  try {
+    return typeof process.argv[1] === 'string' && fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+}
+
+if (isEntry()) process.exitCode = await main(process.argv.slice(2));

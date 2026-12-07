@@ -24,7 +24,7 @@ const GOOD = "console.log('a tool');\n";
 // #280 C3
 test('the pact tool list is one list: the install keeps the same names in the same order', () => {
   assert.deepEqual([...INSTALL_TOOLS], [...PACT_TOOLS]);
-  assert.deepEqual([...PACT_TOOLS], ['poster', 'cleaner', 'clef', 'coverage', 'gh-app', 'signet']);
+  assert.deepEqual([...PACT_TOOLS], ['poster', 'cleaner', 'clef', 'coverage', 'gh-app', 'signet', 'linear-app']);
   assert.ok(Object.isFrozen(PACT_TOOLS) && Object.isFrozen(INSTALL_TOOLS));
 });
 
@@ -224,8 +224,8 @@ test('clef on: the TOOLS line names it, in PACT_TOOLS order, and the rules file 
 
 // #PACT-122 #PACT-119 C9, spec 0026 S8.1: clef and coverage are the tools with no rules part; gh-app fills its part when agent-identity is on, signet when it is listed.
 // The Scriptorium page shows each part as the render writes it, line for line (PACT-168 Test round 1).
-test('the tools that name nothing in the rules file are exactly clef and coverage, and every other pact tool has a part that fills when it is on, shown whole on the Scriptorium page', t => {
-  assert.deepEqual([...TOOLS_WITHOUT_PART], ['clef', 'coverage']);
+test('the tools that name nothing in the rules file are exactly clef, coverage and linear-app, and every other pact tool has a part that fills when it is on, shown whole on the Scriptorium page', t => {
+  assert.deepEqual([...TOOLS_WITHOUT_PART], ['clef', 'coverage', 'linear-app']);
   const withPart = PACT_TOOLS.filter(n => !TOOLS_WITHOUT_PART.includes(n));
   assert.deepEqual(withPart, ['poster', 'cleaner', 'gh-app', 'signet']);
   const off = readFileSync(join(renderWith(t, '{"schema": 1, "tools": []}').out, 'CLAUDE.md'), 'utf8');

@@ -57,7 +57,7 @@
 // turns on opt-in commands (such as `make-it-so`), validated from `PACT_COMMANDS`.
 // The tools list (#280) does the same for pact tools, from PACT_TOOLS, off by
 // default; gh-app is on PACT_TOOLS but the list refuses it (see checkTools).
-// A tool that is on, but gh-app and clef (TOOLS_WITHOUT_PART), also fills its marked part of the rules file from
+// A tool that is on, but gh-app and those in TOOLS_WITHOUT_PART, also fills its marked part of the rules file from
 // a fixed template (TOOL_PARTS); off, the part stays empty, so the render is
 // byte for byte what it is without the tool. No edit may target such a part.
 // The setup offer (PACT-162) has a part of its own, filled from SETUP_OFFER by any
@@ -395,7 +395,7 @@ const settingRule = (name, spec) => (spec.kind === 'switch' ? `${name} must be t
 // names its command (PACT-80): a lead may run a cleaner only when the
 // user-level rules name its program.
 // The pact tools that name nothing in the rules file, so a tool being on adds no part for them.
-export const TOOLS_WITHOUT_PART = Object.freeze(['clef', 'coverage']);
+export const TOOLS_WITHOUT_PART = Object.freeze(['clef', 'coverage', 'linear-app']);
 // One value type for every row, so each row is checked against it rather than against the first.
 const TOOL_PARTS = new Map(/** @type {Array<[string, Readonly<{ mark: string, template: readonly string[] }>]>} */ ([
   ['poster', Object.freeze({
