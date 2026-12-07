@@ -782,11 +782,11 @@ becomes "no trail", and that one fact goes back to the owner.
 4. **C11, the live check,** is the owner's, on their machine, with their
    1Password account. This spec reads "I don't want any host tests" as the
    gate's test runs, not C11, which is a hand check of the real programs.
-   The owner confirms that reading, since the stop conditions hang on C11.
+   Settled: C11 stands, since it is not a gate run (the lead's pick, d793).
 5. **The standards pair at Test** (conventions and reader) would be a third
    lens pair beside the QA and security pairs. It would read the renamed
    option, the new status and log lines, the setting key and the docs. The
-   owner picks whether it runs.
+   owner picks whether it runs. Settled: it doesn't run (the lead's pick, d793).
 6. **This session's own picks, flagged:**
    - the backend table in one file (S2.3);
    - the `op` deny rows whatever the setting (S7.3);
@@ -794,8 +794,10 @@ becomes "no trail", and that one fact goes back to the owner.
    - two security mediums found in the final round, fixed here rather than
      brought back as open trade-offs: the caller's `NODE_OPTIONS` kept off
      the shim (S4.3), and forget clearing a manager's state whenever any of
-     it is left, not only when its token is (S4.9). The owner may undo
-     either.
+     it is left, not only when its token is (S4.9). Settled: both kept,
+     with the class's chart placement (the lead's pick, d793). The
+     agent-identity framing stays in the threat model, not the rules file
+     (d793).
 
 ## S12 Left open
 
