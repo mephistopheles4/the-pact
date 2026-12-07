@@ -88,14 +88,17 @@ const ONE = {
   'pass-cli': 'pass-cli item list',
   'pass-cli-exe': 'pass-cli.exe item list',
   'signet-token': 'printenv PROTON_PASS_PERSONAL_ACCESS_TOKEN',
+  op: 'op item get Database --vault Agents',
+  'op-exe': 'op.exe vault list',
+  'signet-op-token': 'printenv OP_SERVICE_ACCOUNT_TOKEN',
   'signet-folder': 'ls ~/.local/share/the-pact-signet',
   'signet-store': 'security find-generic-password -a the-pact -s the-pact/signet/claude/token -w',
   'signet-setup': 'node ~/.pact/tools/signet.mjs setup',
   'signet-keystore': 'node ~/.pact/tools/keystore.mjs',
   'identity-keystore': 'node ~/.pact/tools/keystore.mjs',
 };
-// The guard reads `pass-cli.exe` as the program pass-cli, so the plain rule meets it first; the .exe rule is Claude Code's.
-const MET_BY = { 'pass-cli-exe': 'pass-cli' };
+// The guard reads `pass-cli.exe` as the program pass-cli, and `op.exe` as op, so the plain rule meets it first; the .exe rule is Claude Code's.
+const MET_BY = { 'pass-cli-exe': 'pass-cli', 'op-exe': 'op' };
 
 test('each rule of the table is met by its command, with its switch on', () => {
   // The identity rows (PACT-186) carry a harness, so judge skips them; their own cases are below.

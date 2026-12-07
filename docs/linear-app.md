@@ -2,9 +2,9 @@
 
 `linear-app` is an opt-in pact tool. It connects each provider's harness (`claude`, `codex`, `antigravity`) to Linear as that provider's own Linear app. Comments and issues a session writes through its harness's Linear connector then show that app as their author. The tool's job is the connection and the identity. What a session reads or writes on Linear is the harness's business.
 
-It keeps each provider's Linear token in the platform's secret store, the same stores signet uses. It mints the token from a Linear OAuth client (`client_credentials`), whose id and secret stay in Proton Pass and are read through signet. It needs signet.
+It keeps each provider's Linear token in the platform's secret store, the same stores signet uses. It mints the token from a Linear OAuth client (`client_credentials`), whose id and secret stay in your password manager (Proton Pass or 1Password, as signet's `password-manager` setting picks) and are read through signet. It needs signet.
 
-**What leaves the machine.** Each mint sends a provider's client id and secret to Linear's token endpoint. It reads them through signet, which sends the mint's reason and the two items' references to Proton Pass. A mint that replaces a token, a mint that is refused, and `forget` send the token in question to Linear's revoke endpoint. Every connector call sends that provider's token to Linear's MCP endpoint.
+**What leaves the machine.** Each mint sends a provider's client id and secret to Linear's token endpoint. It reads them through signet. With Proton Pass, signet sends the mint's reason and the two items' references to Proton Pass. With 1Password, signet sends the provider's service-account token to 1Password and reads the two items, and the reason stays on the machine. A mint that replaces a token, a mint that is refused, and `forget` send the token in question to Linear's revoke endpoint. Every connector call sends that provider's token to Linear's MCP endpoint.
 
 The commands here are for a POSIX shell. In PowerShell, write the script's path in quotes from `$HOME`: `node "$HOME/.pact/tools/linear-app.mjs" help`.
 
@@ -14,12 +14,13 @@ The commands here are for a POSIX shell. In PowerShell, write the script's path 
 2. **Add `linear-app` to `tools`** in `~/.pact/config.json` (or tick it in Scriptorium), with `signet`, then apply the install. The dry run warns when `linear-app` is on and `signet` isn't.
 3. **Run the guide** and follow it, one provider at a time: `node ~/.pact/tools/linear-app.mjs guide --provider claude`. Run it again after each step: it shows what is done and the next step. It says:
    - how to make the provider's Linear OAuth app: its name, client credentials on, and the scopes the mint asks for;
-   - where to save the client id and secret in Proton Pass: an item titled `linear-app-<p>` (`<p>` is `claude`, `codex` or `antigravity`), with fields `Client ID` and `Client Secret`. Any item and field names work as long as the setup command names them; `--item <title>` points the guide at another item;
+   - where to save the client id and secret in your password manager: an item titled `linear-app-<p>` (`<p>` is `claude`, `codex` or `antigravity`), with fields `Client ID` and `Client Secret`. Any item and field names work as long as the setup command names them; `--item <title>` points the guide at another item;
    - the setup command, with the references it found through signet's `list`. With several vaults, give `--vault <name>`.
 
    The guide prints no value and runs no setup itself.
 4. **Run the setup command the guide printed,** yourself or through a session you ask to. Run it from a new empty folder: setup refuses a folder that holds the Node it runs on.
    `node ~/.pact/tools/linear-app.mjs setup --provider claude --name <server name> --client-id "pass://<vault>/<item>/Client ID" --client-secret "pass://<vault>/<item>/Client Secret"`.
+   Each reference is in the scheme of the manager signet's setting picks: `pass://<vault>/<item>/<field>` for Proton Pass, or `op://<vault>/<item>/[<section>/]<field>` for 1Password, where an item whose title has characters other than letters, digits, spaces, dots, underscores and dashes is named by its ID, as the guide does. signet's `list` prints no vault IDs, so a vault with such a name needs renaming, or its ID from 1Password written in yourself. The guide prints the setup command only for a vault and item named with letters, digits, spaces and `. _ - ( ) , : ' + @ #`, since a shell expands or ends a quoted string on other characters (`$`, a backtick, a backslash, `!`, PowerShell's curly quotes): rename it, or write the command yourself with the reference quoted for your shell.
    It mints a token, stores it, and writes the provider's server entry under `--name`:
    - for Claude Code, through `claude mcp`;
    - for Codex, through `codex mcp`;
@@ -30,9 +31,15 @@ The commands here are for a POSIX shell. In PowerShell, write the script's path 
 
 A token lasts 30 days. With 3 days or less left, the next connect replaces it and revokes the old one, with no step of yours. `mint --provider <p>` replaces it by hand.
 
+linear-app reads signet's `password-manager` setting from `~/.pact/config.json` once each run, as signet does: no file or no setting reads as Proton Pass. Any other value refuses `manager`: the password-manager setting is not `proton-pass` or `1password`. Set it to one of the two, or take it out.
+
+## Switching managers
+
+The references follow the setting, so after you switch signet to the other manager (see [signet](signet.md#choosing-the-manager)), the old references read as no entry. Save each client's id and secret in the new manager where that provider's agent grants reach them, then run `linear-app setup` again for each provider, with references in the new scheme.
+
 ## Where things are kept
 
-- **The client id and secret:** in Proton Pass, read through signet at each mint. `~/.pact/linear-app.json` keeps only their `pass://` references.
+- **The client id and secret:** in your password manager, read through signet at each mint. `~/.pact/linear-app.json` keeps only their references, in the configured scheme (`pass://` or `op://`). An entry in the other scheme reads as no entry.
 - **The token:** in Credential Manager on Windows, the Keychain on macOS, or a Secret Service on Linux and WSL. After `setup --store file` on Linux, it is in clear text in `~/.local/share/the-pact-linear-app/`, and in your backups.
 - **The entries:**
   - Claude Code's runs `header` as the connector's header helper;
@@ -54,14 +61,14 @@ The [threat model](threat-model.md) has the full entries.
 
 ## A leaked token or secret
 
-For either: rotate the client secret in Linear, save the new one in its Proton Pass item, then run `node ~/.pact/tools/linear-app.mjs mint --provider <p>`. Rotating the secret cuts off every token minted from it.
+For either: rotate the client secret in Linear, save the new one in its password manager item, then run `node ~/.pact/tools/linear-app.mjs mint --provider <p>`. Rotating the secret cuts off every token minted from it.
 
 ## Moving over from your own scripts
 
 In order:
 1. Set signet up for each provider if it isn't.
 2. Put each Linear client item where the provider agents' grants reach it.
-3. **Rotate each app's client secret in Linear,** and save the new one in its Proton Pass item. This cuts off every old token, those your scripts stored included. **Linear is down in every harness from here to step 7,** your own connector included. If step 6 fails, rolling back brings it back.
+3. **Rotate each app's client secret in Linear,** and save the new one in its password manager item. This cuts off every old token, those your scripts stored included. **Linear is down in every harness from here to step 7,** your own connector included. If step 6 fails, rolling back brings it back.
 4. Drop any `LINEAR_*TOKEN` variable from your user environment.
 5. Turn the tool on and install.
 6. Run `setup` for each provider with the items' references and the same server name, with `--replace` over your existing entry.

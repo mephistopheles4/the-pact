@@ -331,6 +331,9 @@ const BAD = [
   ['a value over the range', '{"schema": 1, "settings": {"usage-pause": 101}}', 'config-value', /from 0 to 100/],
   ['a value under the range', '{"schema": 1, "settings": {"usage-pause": -1}}', 'config-value', /from 0 to 100/],
   ['a value that overflows', '{"schema": 1, "settings": {"usage-pause": 1e400}}', 'config-value', /from 0 to 100/],
+  // Spec 0034 S2.1, S8.7: a third password manager, and one in another case, refuse with the two values named.
+  ['a password manager that is not a choice', '{"schema": 1, "settings": {"password-manager": "bitwarden"}}', 'config-value', /password-manager must be proton-pass or 1password/],
+  ['a password manager in another case', '{"schema": 1, "settings": {"password-manager": "1Password"}}', 'config-value', /password-manager must be proton-pass or 1password/],
   ['harnesses as a list', '{"schema": 1, "harnesses": []}', 'config-harnesses', /harnesses must be an object/],
   ['an unknown harnesses key', '{"schema": 1, "harnesses": {"extra": 1}}', 'config-harnesses', /harnesses must be an object/],
   ['an install id given twice', '{"schema": 1, "harnesses": {"install": ["claude", "claude"]}}', 'config-harnesses', /harnesses must be an object/],
@@ -554,10 +557,10 @@ test('an auto-compact window of 0 still prints as a number, and the rules keep t
 });
 
 // PACT-116 C3: the closed list of settings, so the unknown-setting refusals cover every other name.
-test('the renderer declares exactly five settings', () => {
+test('the renderer declares exactly six settings', () => {
   const table = /const SETTINGS = new Map\(.*\[\n([\s\S]*?)\n\]\)\);/.exec(readFileSync(join(REPO, 'gate', 'render-core.mjs'), 'utf8'));
   assert.ok(table, 'the renderer declares its settings in the expected form');
-  assert.deepEqual([...table[1].matchAll(/^  \['([a-z-]+)', /gm)].map(m => m[1]), ['usage-pause', 'usage-pause-session', 'auto-compact-window', 'agent-identity', 'setup-offer']);
+  assert.deepEqual([...table[1].matchAll(/^  \['([a-z-]+)', /gm)].map(m => m[1]), ['usage-pause', 'usage-pause-session', 'auto-compact-window', 'agent-identity', 'setup-offer', 'password-manager']);
 });
 
 // #603 C8, #PACT-122 #PACT-119 C9: agent-identity fills the conditional gh-app guidance in the raw render when on, and empties it when off (harness rendering strips settings-env later).
@@ -719,4 +722,22 @@ test('C3: user workflows render into workflow-<id>.md with WORKFLOW stdout lines
   if (linkedWf) refusedWith(render(t, linkDir), 'block-file', /the workflow playbook file is a link/);
   refusedWith(badCfg({ schema: 1, workflows: [{ id: 'news', file: 'inv.md' }] }, d => writeFileSync(join(d, '.pact', 'blocks', 'inv.md'), `# Bad\u200b\n`)), 'invisible');
   refusedWith(badCfg({ schema: 1, workflows: [{ id: 'news', file: 'big.md' }] }, d => writeFileSync(join(d, '.pact', 'blocks', 'big.md'), 'x'.repeat(16385))), 'block-size');
+});
+
+// Spec 0034 C1, S7.1, S8.7: password-manager prints its VALUE line and fills signet's part with its label, both places.
+test('"password-manager" prints its VALUE line and names its manager in signet\'s part', t => {
+  for (const [v, label] of [['1password', '1Password'], ['proton-pass', 'Proton Pass']]) {
+    const bytes = Buffer.from(`{"schema": 1, "tools": ["signet"], "settings": {"password-manager": "${v}"}}\n`);
+    const r = render(t, homeWith(t, bytes));
+    assert.equal(r.code, 0, r.out);
+    assert.match(r.stdout, new RegExp(`^VALUE password-manager ${v}$`, 'm'), r.out);
+    const text = r.bytes.toString('utf8');
+    assert.ok(text.includes(`ask me to save it in ${label}, in the vault kept for agents only, and reach it by its ${label} reference the same way.`), v);
+    assert.ok(!text.includes('__PACT_MANAGER__'), v);
+  }
+  // Unset: no VALUE line, and Proton Pass's words, as before the setting existed.
+  const r = render(t, homeWith(t, Buffer.from('{"schema": 1, "tools": ["signet"]}\n')));
+  assert.equal(r.code, 0, r.out);
+  assert.doesNotMatch(r.stdout, /^VALUE password-manager/m, r.out);
+  assert.ok(r.bytes.toString('utf8').includes('ask me to save it in Proton Pass, in the vault kept for agents only, and reach it by its Proton Pass reference the same way.'));
 });

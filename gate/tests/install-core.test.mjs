@@ -1771,6 +1771,26 @@ test('the usage switch is on while either line is set, and lists usage-pause.mjs
 // ------------------------------------------------------------ the agent-identity switch (#603, S7; C5)
 
 // #603 C5: the switch parses as on or off, a project render refuses it, and gh-app is on the TOOLS line exactly when it is on.
+// Spec 0034 C1, S7.2, S8.7: the password manager's VALUE line is read, a third value is not, and 1Password's WARN words.
+test('the renderer lines: VALUE password-manager takes proton-pass or 1password, and 1Password changes signet\'s and linear-app\'s WARN lines', () => {
+  const parse = text => core.parseRenderLines(text.split('\n'), { project: false, hash: sha256 });
+  assert.equal(parse(renderBase().in.replace('RESULT', 'VALUE password-manager 1password\nRESULT')).values.get('password-manager'), '1password');
+  assert.equal(parse(renderBase().in).values.has('password-manager'), false, 'no line, no value');
+  assert.equal(decided(() => parse(renderBase().in.replace('RESULT', 'VALUE password-manager bitwarden\nRESULT'))).fails[0], 'render-unknown-line');
+  const staged = ['pact/tools/signet.mjs', 'pact/tools/linear-app.mjs'];
+  const op = core.toolsBlock(['signet', 'linear-app'], staged, null, '1password');
+  assert.ok(op.includes("  WARN: the user configuration turns on the pact tool signet; it installs to .pact/tools/signet.mjs and runs 1Password's CLI with each provider's service-account token, kept in the platform's secret store, or a file you chose on Linux, and passed to each `op` call, where a command run through signet can read it; it fetches secrets from 1Password into one command at a time; each use's reason stays in signet's local log. Its deny rules on direct op use are a speed bump, not a gate."), op.join('\n'));
+  assert.ok(op.includes("  WARN: the user configuration turns on the pact tool linear-app; it installs to .pact/tools/linear-app.mjs and holds each provider's Linear token in the platform's secret store, or a file you chose on Linux, with references to the Linear client in 1Password; it mints through signet, which reads the items as a 1Password service account, and sends the mint, the revoke of any token it replaces or refuses, and each Linear connector call to Linear. It needs signet."), op.join('\n'));
+  assert.deepEqual(core.toolsBlock(['signet', 'linear-app'], staged, null, 'proton-pass'), core.toolsBlock(['signet', 'linear-app'], staged), 'Proton Pass is the default, word for word');
+});
+
+// Spec 0034 C10, S7.3, S8.8: op, op.exe and the service-account token's variable are denied with signet on, whatever the setting.
+test('signet\'s deny rules hold op, op.exe and OP_SERVICE_ACCOUNT_TOKEN, for Claude Code and in rules.json', () => {
+  for (const r of ['Bash(op *)', 'PowerShell(op *)', 'Bash(op.exe *)', 'PowerShell(op.exe *)', 'Bash(*OP_SERVICE_ACCOUNT_TOKEN*)', 'PowerShell(*OP_SERVICE_ACCOUNT_TOKEN*)']) assert.ok(core.SWITCH_DENY.signet.includes(r), r);
+  const ids = core.guardRules(['signet']).map(r => r.id);
+  for (const id of ['op', 'op-exe', 'signet-op-token']) assert.ok(ids.includes(id), id);
+});
+
 test('the renderer lines: the identity switch is on only for VALUE agent-identity on, which TOOLS gh-app must match', () => {
   const parse = text => core.parseRenderLines(text.split('\n'), { project: false, hash: sha256 });
   const on = renderBase().in.replace('RESULT', 'VALUE agent-identity on\nRESULT').replace('TOOLS poster', 'TOOLS poster,gh-app');

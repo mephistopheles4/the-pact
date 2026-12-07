@@ -515,6 +515,17 @@ const denyEntries = h => entriesOf(h).filter(e => e.key === 'permissions.deny');
 /** The deny rules the record holds under `recordKey`, null for the cleaner's, which carry none. */
 const denyUnder = (h, recordKey) => denyEntries(h).filter(e => (e.recordKey ?? null) === recordKey).map(e => e.value);
 
+// Spec 0034 C10, S8.7: the dry run reads password-manager from the user's file and gives 1Password's WARN line.
+test('password-manager 1password: the dry run gives signet 1Password\'s WARN line, not Proton Pass\'s', t => {
+  const repo = sharedRepo();
+  const h = homeWith(t, ['signet']);
+  writeFileSync(join(h, '.pact', 'config.json'), `${JSON.stringify({ schema: 1, tools: ['signet'], settings: { 'password-manager': '1password' } })}\n`);
+  const dry = install(repo, h);
+  passed(dry);
+  assert.ok(dry.stdout.includes("  WARN: the user configuration turns on the pact tool signet; it installs to .pact/tools/signet.mjs and runs 1Password's CLI"), dry.out);
+  assert.ok(!dry.stdout.includes('runs Proton Pass'), dry.out);
+});
+
 // PACT-168 (spec 0026 S8.3, S10.2 T3)
 test('signet as the only switch: the apply writes its guard rules into rules.json, wires the hook into Codex, and adds its deny rules to Claude Code under signetDeny', t => {
   const repo = sharedRepo();

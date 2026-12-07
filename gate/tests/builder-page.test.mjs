@@ -1540,7 +1540,7 @@ test('the command line writes a page from a builder file, and refuses to write o
 function pageLogic(page = PAGE) {
   const script = pageScript(page);
   const ctx = vm.createContext({});
-  const got = vm.runInContext(`${script}\n;({ PACT, initialState, problems, buildFiles, blockProblems, atDefaults, atStart, resetAll, restoreAll, keepFolderKeys, OPT_COMMANDS, OPT_TOOLS, startState, partsChanged, builderWith, addAgent, resetPrompt, ownProblems, AGENT_TEMPLATE, fileTools, withTools, presetFromText, fileLabel, presetPicks, takePreset, startPicks, takeNote, runPreview, skillRunKind, skillStatus, inventoryKnown });`, ctx);
+  const got = vm.runInContext(`${script}\n;({ PACT, initialState, problems, buildFiles, blockProblems, atDefaults, atStart, resetAll, restoreAll, keepFolderKeys, OPT_COMMANDS, OPT_TOOLS, startState, partsChanged, builderWith, addAgent, resetPrompt, ownProblems, AGENT_TEMPLATE, fileTools, withTools, presetFromText, fileLabel, presetPicks, takePreset, startPicks, takeNote, runPreview, skillRunKind, skillStatus, inventoryKnown, rendering });`, ctx);
   const clone = v => (v === null || typeof v !== 'object' ? v : structuredClone(v));
   const out = { PACT: clone(got.PACT), OPT_COMMANDS: clone(got.OPT_COMMANDS), OPT_TOOLS: clone(got.OPT_TOOLS) };
   for (const [k, f] of Object.entries(got)) if (typeof f === 'function') out[k] = (...a) => clone(f(...a));
@@ -1741,7 +1741,7 @@ test('stub page: the review step warns that a downloaded config.json holds no co
 test('stub page: Settings holds these sections and switches only, and a default save writes no settings key', () => {
   const P = bootPage();
   openSettings(P);
-  assert.deepEqual(P.find(P.ids.settings, n => n.tag === 'h3').map(n => n.textContent), ['Usage limits', 'Agent identity', 'Project setup']);
+  assert.deepEqual(P.find(P.ids.settings, n => n.tag === 'h3').map(n => n.textContent), ['Usage limits', 'Agent identity', 'Password manager', 'Project setup']);
   const rows = new Set([...[...L.OPT_TOOLS].map(c => c.label ?? c.name), ...readdirSync(join(REPO, 'pact', 'commands')).map(f => `/pact:${f.slice(0, -3)}`)]);
   const others = P.find(P.ids.settings, n => n.tag === 'input' && n.attrs.type === 'checkbox').map(n => n.attrs['aria-label']).filter(l => !rows.has(l));
   assert.deepEqual(others, ['Sessions act as their own GitHub App', 'Offer project setup once per project']);
@@ -1845,6 +1845,20 @@ test('the setup offer is on by default, and a save writes setup-offer false when
   assert.equal(Object.hasOwn(JSON.parse(L.buildFiles(s)[0].text), 'settings'), false, 'on writes nothing');
   s.offer = false;
   assert.deepEqual(JSON.parse(L.buildFiles(s)[0].text).settings, { 'setup-offer': false });
+});
+
+// Spec 0034 S2.1, S7.1: the password manager is Proton Pass by default and saves nothing; 1Password saves the setting
+// and names 1Password in signet's part on the review step.
+test('the password manager is Proton Pass by default, and a save writes password-manager 1password when chosen', () => {
+  const s = L.startState();
+  assert.equal(s.manager, 'proton-pass');
+  assert.equal(Object.hasOwn(JSON.parse(L.buildFiles(s)[0].text), 'settings'), false, 'the default writes nothing');
+  s.manager = '1password';
+  assert.deepEqual(JSON.parse(L.buildFiles(s)[0].text).settings, { 'password-manager': '1password' });
+  s.tools = ['signet'];
+  const rules = String(L.rendering(s).input.rules);
+  assert.ok(rules.includes('ask me to save it in 1Password, in the vault kept for agents only, and reach it by its 1Password reference'), 'the review step names 1Password');
+  assert.ok(!rules.includes('Proton Pass'), 'and not Proton Pass');
 });
 
 // #280 C5: no preset, and no shared builder file, turns a tool on.
@@ -2978,7 +2992,7 @@ test('PACT-143 C1: Everyday vs Advanced grouping, Inspect-only panel, Skills dia
   assert.equal(P.ids.settings.attrs.open, '');
   assert.equal(summaryOpen(P.ids.settings, 'Pact commands').open, true, 'Commands deep-jump opens Pact commands');
   P.button(P.ids.actions, 'Settings').click();
-  assert.deepEqual(P.find(P.ids.settings, n => n.tag === 'h3').map(n => n.text), ['Usage limits', 'Agent identity', 'Project setup']);
+  assert.deepEqual(P.find(P.ids.settings, n => n.tag === 'h3').map(n => n.text), ['Usage limits', 'Agent identity', 'Password manager', 'Project setup']);
 
   // #wf-panel keeps a static non-interactive Inspect header (no fake single tab; Preview and Skills live in dialogs).
   assert.equal(

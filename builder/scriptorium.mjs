@@ -146,7 +146,7 @@ function initialState() {
   // but a page that looked at the machine starts tools at its config's list, so its boxes show ticked, with the clef row's model to match.
   const { tools, decisionModel } = startingTools(PACT.machine);
   // #183 T4a: skills holds the skill sources, which nothing fetches, as the builder file gives them; a save writes them into config.json.
-  return { usage: /** @type {number | false} */ (PACT.setting.def), session: null, compact: PACT.compact.def, identity: PACT.identitySwitch.def, offer: PACT.offerSwitch.def, agents, agentsAt: JSON.parse(JSON.stringify(agents)), own, parts: copyParts(PACT.ownParts || PACT.parts.defaults), models: [...(PACT.ownModels || MODEL_NAMES)], commands: null, tools, decisionModel, harnesses: { take: {}, models: {}, add: {}, remove: [], agentModels: {} }, skills: JSON.parse(JSON.stringify(PACT.ownSkills || [])) };
+  return { usage: /** @type {number | false} */ (PACT.setting.def), session: null, compact: PACT.compact.def, identity: PACT.identitySwitch.def, offer: PACT.offerSwitch.def, manager: PACT.managerChoice.def, agents, agentsAt: JSON.parse(JSON.stringify(agents)), own, parts: copyParts(PACT.ownParts || PACT.parts.defaults), models: [...(PACT.ownModels || MODEL_NAMES)], commands: null, tools, decisionModel, harnesses: { take: {}, models: {}, add: {}, remove: [], agentModels: {} }, skills: JSON.parse(JSON.stringify(PACT.ownSkills || [])) };
 }
 
 /** Each agent's fields the person changed on this page, by agent name. */
@@ -281,6 +281,8 @@ function buildFiles(state) {
   if (state.identity !== PACT.identitySwitch.def) config.settings = { ...config.settings, [PACT.identitySwitch.name]: state.identity };
   // PACT-162: the setup offer's switch is written only when off.
   if (state.offer !== PACT.offerSwitch.def) config.settings = { ...config.settings, [PACT.offerSwitch.name]: state.offer };
+  // Spec 0034 S2.1: the password manager is written only when it is not the default.
+  if (state.manager !== PACT.managerChoice.def) config.settings = { ...config.settings, [PACT.managerChoice.name]: state.manager };
   // Only the fields that differ from the agent file's own are written.
   const agents = {};
   for (const a of PACT.agents) {
@@ -806,6 +808,10 @@ function configuredRules(config, files) {
     fill[name] = set[name] === false ? [] : templates[name].map(l => l.replace('${n}', set[name]));
   }
   for (const tool of config.tools || []) if (templates[`tool-${tool}`]) fill[`tool-${tool}`] = templates[`tool-${tool}`];
+  // signet's part names the configured password manager, as the render fills it (spec 0034 S7.1): the page's lines
+  // carry the default's label, swapped here for the one chosen.
+  const { labels, def, name: managerKey } = PACT.managerChoice;
+  if (fill['tool-signet']) fill['tool-signet'] = fill['tool-signet'].map(l => l.replaceAll(labels[def], labels[set[managerKey] ?? def]));
   if (set[PACT.identitySwitch.name] === true) fill['tool-gh-app'] = templates['tool-gh-app'];
   if (set[PACT.offerSwitch.name] !== false && !(config.commandsOff || []).includes('inscribe')) fill['setup-offer'] = templates['setup-offer'];
   const blocks = Object.fromEntries((config.edits || []).map(e => [e.mark, files.find(f => f.path === `blocks/${e.file}`).text.slice(0, -1).split('\n')]));
@@ -912,8 +918,8 @@ const OPT_TOOLS = Object.freeze([
   { name: 'cleaner', what: "Removes leftover worktrees under .claude/worktrees/ and their local branches, only those it named back and you said yes to; it forces only on an override pair you gave for that run. Turning it on adds a rule to the rules file, deny rules on raw removal commands and two ask rules on remove --override to settings.json." },
   { name: 'clef', label: 'Install a decision-one model', what: "Clef Flash and Clef Full are local decision models, run with no Ollama. Choosing one turns on the tool clef: when you run its setup, it downloads a llama.cpp server build (about 12–38 MB) and a Clef model (about 6.7 GB, or about 19.5 GB for the full variant) from GitHub and Hugging Face, then runs them on this machine, listening on 127.0.0.1 only. Jev runs at TypeSafe, and choosing it installs nothing here. It adds nothing to the rules file." },
   { name: 'coverage', what: "Adds an advisory coverage hint for a security finding: it asks the decision model whether the project's threat model already covers it, and rules nothing. With Clef nothing leaves this machine; with Jev, the findings of the repos you list go to TypeSafe. It adds nothing to the rules file." },
-  { name: 'signet', what: "Lets an agent use a secret from Proton Pass by reference, as its own agent identity, without seeing the value. It runs Proton Pass's CLI with each provider's access token kept in the platform's secret store, puts secrets into one command at a time, and sends each use's reason, and which items it used, to Proton Pass. You run its setup yourself, in your own terminal (docs/signet.md)." },
-  { name: 'linear-app', what: "Lets each provider's sessions reach Linear through their harness's Linear connector as that provider's own Linear app. It keeps each provider's Linear token in the platform's secret store, mints it through signet from the Linear client you keep in Proton Pass, and sends the mint, the revoke of any token it replaces or refuses, and each connector call to Linear; signet sends each mint's reason and the items it read to Proton Pass. It needs signet. Its guide walks the setup one provider at a time (docs/linear-app.md)." },
+  { name: 'signet', what: "Lets an agent use a secret from your password manager (Proton Pass or 1Password, under Settings) by reference, as its own agent identity, without seeing the value. It runs the manager's CLI with each provider's token kept in the platform's secret store, and puts secrets into one command at a time. With Proton Pass it sends each use's reason, and which items it used, to Proton Pass; with 1Password the reason stays in signet's local log, and a command run through signet can read the token. You run its setup yourself, in your own terminal (docs/signet.md)." },
+  { name: 'linear-app', what: "Lets each provider's sessions reach Linear through their harness's Linear connector as that provider's own Linear app. It keeps each provider's Linear token in the platform's secret store, mints it through signet from the Linear client you keep in your password manager (Proton Pass or 1Password), and sends the mint, the revoke of any token it replaces or refuses, and each connector call to Linear; with Proton Pass, signet sends each mint's reason and the items it read to Proton Pass. It needs signet. Its guide walks the setup one provider at a time (docs/linear-app.md)." },
 ]);
 // The decision models the menu offers, the default first; a save writes the one chosen as decision-model.
 const DECISION_MODELS = Object.freeze([
@@ -3290,6 +3296,13 @@ function boot() {
       el(
         'section',
         { class: 'vl-tool-bar vl-tool-bar--stack' },
+        el('h3', { class: 'section-title', text: 'Password manager' }),
+        managerRow(),
+        el('p', { class: 'vl-annot', text: 'The password manager signet reaches, and linear-app\'s references name: Proton Pass by default. Each manager has its own token for each provider, so after a switch you run signet\'s setup again, and linear-app\'s with references in the new scheme. Only your own configuration sets it (docs/signet.md).' }),
+      ),
+      el(
+        'section',
+        { class: 'vl-tool-bar vl-tool-bar--stack' },
         el('h3', { class: 'section-title', text: 'Project setup' }),
         offerRow(),
         el('p', { class: 'vl-annot', text: 'On by default. In a project with no threat model and no Business drivers, the first session you start says in one line that /pact:inscribe can set it up, and notes that in ~/.pact/projects.txt, so it is said once per project. Off, or with /pact:inscribe off under Pact commands, no session says it. The command works either way while it is on.' }),
@@ -3351,6 +3364,21 @@ function boot() {
       renderOutput();
     });
     return el('label', { class: 'command-row vl-check' }, box, el('code', { text: PACT.identitySwitch.name }), el('span', { class: 'vl-annot', text: 'Sessions act as their own GitHub App' }));
+  }
+  /** The password manager (spec 0034 S2.1): a two-way choice, Proton Pass by default; another, a save writes password-manager. */
+  function managerRow() {
+    const pick = el('select', { 'aria-label': 'Password manager' });
+    for (const c of PACT.managerChoice.choices) {
+      const o = el('option', { value: c, text: PACT.managerChoice.labels[c] });
+      o.selected = state.manager === c;
+      pick.append(o);
+    }
+    pick.addEventListener('change', () => {
+      state.manager = pick.value;
+      renderSettings();
+      renderOutput();
+    });
+    return el('label', { class: 'command-row' }, el('code', { text: PACT.managerChoice.name }), pick);
   }
   /** The setup offer's switch (PACT-162): one checkbox, on by default; off, a save writes setup-offer false. */
   function offerRow() {
