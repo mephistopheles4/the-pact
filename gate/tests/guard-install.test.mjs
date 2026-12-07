@@ -23,7 +23,9 @@ const put = (h, rel, doc) => {
 const config = (h, doc) => put(h, '.pact/config.json', { schema: 1, ...doc });
 // No command, so no skill is asked on: the table holds the switches' rules alone.
 const ON = { tools: ['cleaner'], commands: [] };
-const OFF = { tools: [], commands: [] };
+// The usage hook (spec 0030) is off where a test checks the guard alone; C15 has both on.
+const NO_USAGE = { settings: { 'usage-pause': false } };
+const OFF = { tools: [], commands: [], ...NO_USAGE };
 const COMMAND_MATCHER = 'run_command|manage_task|send_command_input';
 const MINE = { matcher: '^Bash$', hooks: [{ type: 'command', command: 'echo mine', timeout: 5 }] };
 const MY_GROUP = { PreToolUse: [{ matcher: 'run_command', hooks: [{ command: 'echo mine' }] }] };
@@ -123,7 +125,8 @@ test('C16: the apply backs up each hooks file it changes, and with every rule of
   assert.deepEqual(guardEntries(h), []);
   assert.deepEqual(guardFiles(h), []);
   // The hooks come out before the files they run are deleted.
-  assert.ok(off.stdout.indexOf(`merged ${CODEX}`) < off.stdout.indexOf('deleted .pact/guard/codex.mjs'), off.out);
+  const merged = off.stdout.indexOf(`merged ${CODEX}`);
+  assert.ok(merged >= 0 && merged < off.stdout.indexOf('deleted .pact/guard/codex.mjs'), off.out);
 });
 
 test('C16: a hooks file the record doesn\'t list is merged, not refused; one that doesn\'t exist is made; a harness taken out loses only the pact\'s entry', t => {
@@ -132,11 +135,11 @@ test('C16: a hooks file the record doesn\'t list is merged, not refused; one tha
   mkdirSync(join(h, '.codex'));
   mkdirSync(join(h, '.gemini', 'config'), { recursive: true });
   put(h, AG, { mine: MY_GROUP });
-  config(h, ON);
+  config(h, { ...ON, ...NO_USAGE });
   passed(applyBound(repo, h));
   assert.equal(json(h, CODEX).hooks.PreToolUse.length, 1);
   assert.deepEqual(Object.keys(json(h, AG)), ['mine', 'pact-guard']);
-  config(h, { ...ON, harnesses: { install: ['claude', 'antigravity'] } });
+  config(h, { ...ON, ...NO_USAGE, harnesses: { install: ['claude', 'antigravity'] } });
   const out = applyBound(repo, h);
   passed(out);
   assert.deepEqual(json(h, CODEX), {});

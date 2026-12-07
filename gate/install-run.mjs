@@ -375,8 +375,9 @@ async function main() {
   // The plan (L1 to L3). Each live state it reads is kept, so the backup compares its copies with what the plan saw (#272, S7).
   const recorded = record ? record.harnesses : [];
   const targets = [...taken.map(core.targetsOf), ...recorded];
-  const guardRecorded = (record ? record.entries : []).filter(e => core.guardFormatOf(e) !== null);
-  const claudeRecorded = (record ? record.entries : []).filter(e => core.guardFormatOf(e) === null);
+  // A hooks file's entries, the guard's and the usage hook's, and the rest, Claude Code's settings.
+  const guardRecorded = (record ? record.entries : []).filter(e => core.hookKeyOf(e) !== null);
+  const claudeRecorded = (record ? record.entries : []).filter(e => core.hookKeyOf(e) === null);
   const mergedFiles = [...choice.rows.flatMap(r => (r.harness?.hooks ? [r.harness.hooks.file] : [])), ...recorded.flatMap(h => (h.settings ? [h.settings] : [])), ...guardRecorded.map(e => e.path), core.CODEX_CONFIG_REL];
   const linkIn = rel => io.throughHomeLink(home, rel);
   const destinations = core.resolveDestinations(checked, taken);
@@ -541,7 +542,15 @@ async function main() {
     : claude ? core.settingsEntries({ harness: claude.id, path: settingsRel, merged, deny: deny.record.cleanerDeny, keyedDeny: Object.fromEntries(Object.entries(deny.record).filter(([k]) => k !== 'cleanerDeny')), ask: askPlan.record, identityEnv: identity.record, window, hooks: core.hooksFor(overlay.get('hooks'), core.pathKey(hookScript, process.platform), process.platform), hash: io.sha256, overlayKeys: plain.record, claudeGuard: claudeGuardGroup, usage: usagePlan.on ? { hooks: core.usageHooksFor(overlay.get('hooks'), usageScript, process.platform), key: core.pathKey(usageScript, process.platform), platform: process.platform } : null }) : [];
   const settingsDrift = liveSettings === null ? [] : core.entryDrift(lastEntries.filter(e => !core.OVERLAY_KEYS.includes(e.key)), liveSettings);
   // The guard's hook, one keyed merge per hooks file (spec 0007 S8).
-  const hooks = core.guardPlans(guardRecorded, wired.map(h => ({ harness: h.id, path: h.hooks.file, format: h.hooks.format, command: core.guardCommand({ script: join(home, ...core.guardScriptRel(h.hooks.format).split('/')), platform: process.platform, systemRoot: process.env.SystemRoot }) })));
+  // The usage hook (spec 0030 S5) beside it in each hooks file of a harness that is in, while usage-pause is on.
+  const usageCommand = core.usageHookCommand(usageScript, lines, process.platform);
+  const usageWired = usage && usageCommand !== null ? taken.filter(h => core.builtParts(h).guard) : [];
+  const hooks = core.guardPlans(guardRecorded, [
+    ...wired.map(h => ({ harness: h.id, path: h.hooks.file, format: h.hooks.format, command: core.guardCommand({ script: join(home, ...core.guardScriptRel(h.hooks.format).split('/')), platform: process.platform, systemRoot: process.env.SystemRoot }) })),
+    ...usageWired.flatMap(h => core.usageHookKeys(h.hooks.format).map(key => ({ harness: h.id, path: h.hooks.file, format: h.hooks.format, key, command: usageCommand }))),
+    // The Antigravity CLI's status line, where the CLI is: the hook gets its figures only from there.
+    ...usageWired.filter(h => h.hooks.format === 'antigravity' && io.liveState(live(home, core.AG_CLI_SETTINGS.split('/').slice(0, -1).join('/'))).exists).map(h => ({ harness: h.id, path: core.AG_CLI_SETTINGS, format: 'antigravity', key: core.AG_STATUS_KEY, script: usageScript, command: '' })),
+  ]);
   for (const f of hooks) {
     const why = f.path.toLowerCase() === settingsRel?.toLowerCase() ? 'the path of settings.json' : core.guardPathReason(f.path, linkIn);
     if (why) core.stops.hooksPath(f.path, why);
@@ -551,11 +560,12 @@ async function main() {
     f.bytes = state.exists ? io.readOptional(f.file) : null;
     const current = f.bytes === null ? new Map() : core.readSettings(f.bytes.toString('utf8'));
     if (current === null) core.stops.hooksNotObject(f.path);
-    Object.assign(f, core.guardMerge(current, f));
+    Object.assign(f, core.guardMerge(current, f, process.platform));
     f.drifted = core.guardDrift(f, current);
     f.entries = core.guardEntries(f, io.sha256);
     // The trust step goes to each harness whose entry is new or changed.
-    f.trust = f.added.includes('codex');
+    f.trust = f.addedKeys.includes('guard.codex');
+    f.usageTrust = f.addedKeys.some(k => k.startsWith('usage.codex.'));
   }
   core.checkLinks(links);
   const hooksWill = hooks.filter(f => f.changed);
@@ -710,12 +720,16 @@ async function main() {
     say(`merged ${f.path}`);
   };
   // A hook goes before the files it runs are deleted, and comes after the files it runs are written, so no entry names a missing wrapper.
-  for (const f of hooksWill.filter(f => !f.want.length)) writeHooks(f);
+  // A file that only loses hooks (the usage hook's off, with the guard kept) is written early too.
+  const hooksEarly = hooksWill.filter(f => !f.want.length || !f.addedKeys.length);
+  for (const f of hooksEarly) writeHooks(f);
   // PACT-186: the gh environment's keys go before its files, so GH_CONFIG_DIR never names a missing folder.
-  const settingsEarly = settingsWill && (claudeGuardOp === 'removed' || ghLeaving);
+  // Spec 0030: the usage hook's entries and statusLine go before usage-pause.mjs; off, its block lists nothing but what goes.
+  const usageLeaving = !usagePlan.on && usageLinesOut.length > 1;
+  const settingsEarly = settingsWill && (claudeGuardOp === 'removed' || ghLeaving || usageLeaving);
   if (settingsEarly) {
     writeSettings(settingsFile, core.settingsText(merged));
-    entriesNow = ghLeaving ? entries : entriesNow.filter(e => e.key !== 'hooks.PreToolUse');
+    entriesNow = ghLeaving || usageLeaving ? entries : entriesNow.filter(e => e.key !== 'hooks.PreToolUse');
     writeRecord();
     say('merged settings.json');
   }
@@ -766,8 +780,9 @@ async function main() {
   }
   entriesNow = entries;
   writeRecord();
-  for (const f of hooksWill.filter(f => f.want.length)) writeHooks(f);
+  for (const f of hooksWill.filter(f => !hooksEarly.includes(f))) writeHooks(f);
   for (const f of hooks.filter(f => f.trust)) say(core.CODEX_TRUST_LINE);
+  for (const f of hooks.filter(f => f.usageTrust)) say(core.CODEX_USAGE_TRUST_LINE);
   if (policyWill) {
     io.writeReplacing(policyFile, policyNext);
     say(core.SHELL_POLICY_APPLY_LINE);

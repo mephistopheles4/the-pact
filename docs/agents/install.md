@@ -87,7 +87,10 @@ how every session in every repo behaves. So:
   installs; `compact-handoff.mjs` follows `--compact` alone. In Claude Code
   the merge adds the usage hook's two entries and sets `statusLine`, wrapping
   an owner's command (base64url after `--wrap`); off, or with Claude Code taken
-  out, it unwraps the command and puts the owner's `statusLine` back. Rolling back
+  out, it unwraps the command and puts the owner's `statusLine` back. Codex and
+  Antigravity get `pact-usage` entries in their hooks files, and the
+  Antigravity CLI's `settings.json` the same wrapped `statusLine`, stacked,
+  each a keyed entry beside the guard's. Rolling back
   past any of these is in [install](../install.md#roll-back-to-an-older-version).
 - **The cleaner's rules.** With the cleaner on, the install adds its sixteen deny rules
   to `permissions.deny` and records the ones it added

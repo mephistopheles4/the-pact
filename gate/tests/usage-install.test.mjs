@@ -5,7 +5,7 @@
 // settings.test.mjs.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { config, live, writeLive } from './compact-harness.mjs';
@@ -18,6 +18,12 @@ const usageOff = settings({ 'usage-pause': false });
 /** The usage hook's inner hooks in the live settings, by event. */
 const usageHooks = h => Object.fromEntries(Object.entries(live(h).hooks ?? {}).map(([e, gs]) => [e, gs.flatMap(g => g.hooks).filter(x => x.args?.[0] === usageScript(h))]).filter(([, hs]) => hs.length));
 const passed = r => assert.equal(r.code, 0, r.out);
+/** Both lines are in the output, `first` before `then`. */
+const before = (r, first, then) => {
+  const a = r.stdout.indexOf(first);
+  const b = r.stdout.indexOf(then);
+  assert.ok(a >= 0 && b >= 0 && a < b, `${first} before ${then}\n${r.out}`);
+};
 
 test('spec 0030 C12: usage-pause.mjs installs while a usage line is set, with the window off, and goes when both lines are off', t => {
   const repo = sharedRepo();
@@ -57,7 +63,10 @@ test("spec 0030 S5: the hook groups carry the configuration's lines, the pact's 
   const offDry = install(repo, h);
   passed(offDry);
   assert.match(offDry.stdout, /^ {2}- statusLine$/m, offDry.out);
-  passed(applyBound(repo, h));
+  const off = applyBound(repo, h);
+  passed(off);
+  // The settings stop naming the script before it is deleted.
+  before(off, 'merged settings.json', 'deleted .pact/hooks/usage-pause.mjs');
   assert.deepEqual(usageHooks(h), {});
   assert.equal(Object.hasOwn(live(h), 'statusLine'), false);
 });
@@ -122,4 +131,128 @@ test("spec 0030 S5: a status line the pact can't wrap is left as it is, with a w
   passed(applyBound(repo, h));
   assert.deepEqual(live(h).statusLine, owner);
   assert.equal(Object.keys(usageHooks(h)).length, 2);
+});
+
+// spec 0030 S5: Codex and Antigravity get the usage hook in their hooks files, beside the person's own hooks.
+const CODEX = ['.codex', 'hooks.json'];
+const AG = ['.gemini', 'config', 'hooks.json'];
+const hooksFile = (h, rel) => JSON.parse(readFileSync(join(h, ...rel), 'utf8'));
+test('spec 0030 S5: the usage hook goes into the Codex and Antigravity hooks files with its lines, runs as the harness runs it, and comes out off or with the harness taken out', t => {
+  const repo = sharedRepo();
+  const h = home(t);
+  mkdirSync(join(h, '.codex'));
+  mkdirSync(join(h, '.gemini', 'config'), { recursive: true });
+  const mine = { matcher: '^Bash$', hooks: [{ type: 'command', command: 'echo mine', timeout: 5 }] };
+  writeFileSync(join(h, ...CODEX), JSON.stringify({ hooks: { UserPromptSubmit: [mine] } }));
+  writeFileSync(join(h, ...AG), JSON.stringify({ mine: { PreToolUse: [mine] } }));
+  config(h, settings({ 'usage-pause': 90, 'usage-pause-session': 80 }));
+  const dry = install(repo, h);
+  passed(dry);
+  assert.match(dry.stdout, /^\.codex\/hooks\.json: would be merged\r?\n {2}pact-usage hook: added\r?$/m, dry.out);
+  assert.match(dry.stdout, /^ *Codex: open \/hooks and trust pact-usage; /m, dry.out);
+  assert.doesNotMatch(dry.stdout, /trust pact-guard/, 'no guard, so no guard trust step');
+  assert.match(dry.stdout, /^\.gemini\/config\/hooks\.json: would be merged\r?\n {2}pact-usage hook: added\r?$/m, dry.out);
+  passed(applyBound(repo, h));
+  const quoted = process.platform === 'win32' ? usageScript(h).replaceAll('\\', '/') : usageScript(h);
+  const command = `node "${quoted}" hook --weekly 90 --session 80`;
+  const codex = hooksFile(h, CODEX);
+  assert.deepEqual(codex.hooks.UserPromptSubmit, [mine, { hooks: [{ type: 'command', command, timeout: 15, statusMessage: 'pact-usage' }] }], "the person's group stays first");
+  assert.deepEqual(codex.hooks.PostToolUse, [{ hooks: [{ type: 'command', command, timeout: 15, statusMessage: 'pact-usage' }] }]);
+  const ag = hooksFile(h, AG);
+  assert.deepEqual(ag, { mine: { PreToolUse: [mine] }, 'pact-usage': { PreInvocation: [{ hooks: [{ type: 'command', command, timeout: 15 }] }] } });
+  const keys = JSON.parse(readFileSync(join(h, '.pact', 'install.json'), 'utf8')).entries.map(e => e.key).filter(k => k.startsWith('usage.')).sort();
+  assert.deepEqual(keys, ['usage.antigravity.PreInvocation', 'usage.codex.PostToolUse', 'usage.codex.UserPromptSubmit']);
+  // The command, run through a shell as the harness runs it, reads the input and exits quietly under the lines.
+  const ran = spawnSync(command, { shell: true, input: JSON.stringify({ hookEventName: 'PreInvocation', conversationId: 'c', invocationNum: 1 }), encoding: 'utf8' });
+  assert.equal(ran.status, 0, ran.stderr);
+  assert.equal(ran.stdout, '');
+  // A second install changes nothing.
+  const again = install(repo, h);
+  passed(again);
+  assert.doesNotMatch(again.stdout, /pact-usage hook|trust pact-usage/, again.out);
+  // Antigravity taken out: only its usage group goes.
+  writeFileSync(join(h, '.pact', 'config.json'), `${JSON.stringify({ schema: 1, settings: { 'usage-pause': 90, 'usage-pause-session': 80 }, harnesses: { install: ['claude', 'codex'] } })}\n`);
+  passed(applyBound(repo, h));
+  assert.deepEqual(hooksFile(h, AG), { mine: { PreToolUse: [mine] } });
+  assert.equal(hooksFile(h, CODEX).hooks.PostToolUse.length, 1);
+  // Off, with the guard on beside it: the Codex groups go before the script does, the guard's stays, and so does the person's hook.
+  const on = settings({ 'usage-pause': 90, 'usage-pause-session': 80 });
+  config(h, { ...on, tools: ['cleaner'], harnesses: { install: ['claude', 'codex'] } });
+  passed(applyBound(repo, h));
+  // The guard off with usage on: the guard's group goes, the usage hook's stay.
+  config(h, { ...on, tools: [], harnesses: { install: ['claude', 'codex'] } });
+  passed(applyBound(repo, h));
+  assert.equal(hooksFile(h, CODEX).hooks.PreToolUse, undefined, "the guard's group goes");
+  assert.equal(hooksFile(h, CODEX).hooks.PostToolUse.length, 1, "the usage hook's stays");
+  config(h, { ...on, tools: ['cleaner'], harnesses: { install: ['claude', 'codex'] } });
+  passed(applyBound(repo, h));
+  config(h, { ...usageOff, tools: ['cleaner'], harnesses: { install: ['claude', 'codex'] } });
+  const offDry = install(repo, h);
+  assert.match(offDry.stdout, /^ {2}pact-usage hook: removed\r?$/m, offDry.out);
+  assert.doesNotMatch(offDry.stdout, /pact-guard hook/, offDry.out);
+  const off = applyBound(repo, h);
+  passed(off);
+  before(off, 'merged .codex/hooks.json', 'deleted .pact/hooks/usage-pause.mjs');
+  const after = hooksFile(h, CODEX).hooks;
+  assert.deepEqual(after.UserPromptSubmit, [mine]);
+  assert.equal(after.PostToolUse, undefined);
+  assert.equal(after.PreToolUse.length, 1, "the guard's group stays");
+});
+
+// spec 0030 S5, C13: the Antigravity CLI's status line, stacked below its own; an owner's command wrapped and put back.
+const AG_CLI = ['.gemini', 'antigravity-cli', 'settings.json'];
+test("spec 0030 S5, C13: the Antigravity CLI's status line is the pact's, stacked; an owner's is wrapped, still shows, and comes back as it was", t => {
+  const repo = sharedRepo();
+  const h = home(t);
+  mkdirSync(join(h, '.gemini', 'config'), { recursive: true });
+  // No CLI folder: nothing is written there.
+  config(h, {});
+  passed(applyBound(repo, h));
+  assert.equal(existsSync(join(h, ...AG_CLI)), false, 'no CLI, no status line');
+  // The CLI with no status line: the pact's goes in, stacked.
+  mkdirSync(join(h, '.gemini', 'antigravity-cli'));
+  writeFileSync(join(h, ...AG_CLI), JSON.stringify({ theme: 'dark' }));
+  const dry = install(repo, h);
+  passed(dry);
+  assert.match(dry.stdout, /^\.gemini\/antigravity-cli\/settings\.json: would be merged\r?\n {2}set statusLine \(the pact's snapshot command\)\r?$/m, dry.out);
+  passed(applyBound(repo, h));
+  const quoted = process.platform === 'win32' ? usageScript(h).replaceAll('\\', '/') : usageScript(h);
+  assert.deepEqual(hooksFile(h, AG_CLI), { theme: 'dark', statusLine: { type: 'command', command: `node "${quoted}" snapshot antigravity`, stack_with_default: true } });
+  const entry = JSON.parse(readFileSync(join(h, '.pact', 'install.json'), 'utf8')).entries.find(e => e.key === 'usage.antigravity.statusLine');
+  assert.deepEqual([entry?.harness, entry?.path, entry?.value], ['antigravity', '.gemini/antigravity-cli/settings.json', hooksFile(h, AG_CLI).statusLine]);
+  // Off takes it out.
+  config(h, usageOff);
+  passed(applyBound(repo, h));
+  assert.deepEqual(hooksFile(h, AG_CLI), { theme: 'dark' });
+  // An owner's line, with no type (the CLI's default) and a field of its own: wrapped, run, and put back when Antigravity goes.
+  const owner = { command: 'node -e "process.stdout.write(\'mine\')"', padding: 1 };
+  writeFileSync(join(h, ...AG_CLI), JSON.stringify({ theme: 'dark', statusLine: owner }));
+  config(h, settings({}));
+  const wrapDry = install(repo, h);
+  passed(wrapDry);
+  assert.match(wrapDry.stdout, /^ {2}statusLine: wraps your command\r?$/m, wrapDry.out);
+  assert.doesNotMatch(wrapDry.stdout, /process\.stdout/, "the owner's command is never printed");
+  passed(applyBound(repo, h));
+  const wrapped = hooksFile(h, AG_CLI).statusLine;
+  assert.deepEqual(Object.keys(wrapped), ['command', 'padding']);
+  const now = Math.floor(Date.now() / 1000);
+  const payload = JSON.stringify({ quota: { 'gemini-weekly': { remaining_fraction: 0.6, reset_in_seconds: 86400 } } });
+  const ran = spawnSync(wrapped.command, { shell: true, input: payload, encoding: 'utf8' });
+  assert.equal(ran.stdout, 'mine', ran.stderr);
+  assert.ok(JSON.parse(readFileSync(join(h, '.pact', 'usage', 'antigravity.json'), 'utf8')).at >= now - 5, 'the snapshot is written');
+  writeFileSync(join(h, '.pact', 'config.json'), `${JSON.stringify({ schema: 1, harnesses: { install: ['claude'] } })}\n`);
+  passed(applyBound(repo, h));
+  assert.equal(JSON.stringify(hooksFile(h, AG_CLI).statusLine), JSON.stringify(owner));
+  // An owner's line switched off is wrapped with a warning; the CLI taken off since is not drift.
+  writeFileSync(join(h, ...AG_CLI), JSON.stringify({ statusLine: { ...owner, enabled: false } }));
+  config(h, {});
+  const offLine = install(repo, h);
+  passed(offLine);
+  assert.match(offLine.stdout, /WARN: .*antigravity-cli\/settings\.json: statusLine there is switched off/, offLine.out);
+  passed(applyBound(repo, h));
+  rmSync(join(h, '.gemini', 'antigravity-cli'), { recursive: true });
+  const gone = applyBound(repo, h);
+  passed(gone);
+  assert.doesNotMatch(gone.stdout, /changed since the install/, gone.out);
+  assert.equal(existsSync(join(h, ...AG_CLI)), false, 'the file is not made again');
 });
