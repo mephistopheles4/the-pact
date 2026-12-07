@@ -4,15 +4,16 @@ Amends [ADR 0193](0193-the-hand-off-keeps-the-owners-standing-yeses-first.md).
 
 ## Decision
 
-- **A fixed second section.** A hand-off file's second section is `## Skills`, in two lists in this order: `### Invoked by the owner`, each skill the owner typed or asked for, then `### Invoked by the agent`, each skill the session invoked on its own, each entry with when and what it was for. The nudge says a rewrite keeps both lists and adds new entries, and that an entry leaves only when the work it served has merged.
-- **The hook puts it back second.** At SessionStart after compaction, the hook finds the section wherever it sits and puts it back right after the Standing yeses, or first when there are none, within 1.5 KB. The rest of the file fills what is left of the 8 KB. A line ahead of the notes says what the section holds. PreCompact tells the summary to leave the Skills to the file. The hook still only reads the file.
-- **The owner's skills first.** A skill the owner invoked is the owner's call about how the work runs; one the agent invoked is the session's own pick. The order keeps that line visible, as the owner asked.
+- **The owner's skills sit with the Standing yeses.** Inside `## Standing yeses`, a `### Skills the owner invoked` list holds each skill the owner typed or asked for in the work, with when and what it was for. It is kept and left as the yeses are, and comes back first and word for word with them, within their 3 KB.
+- **The agent's skills are a short second section.** `## Skills the agent invoked` names each skill the session invoked on its own, names only, on one line. A rewrite keeps it and adds new names; a name leaves only when the work it served has merged. After compaction the hook puts it back right after the Standing yeses, or first when there are none, from wherever it sits, within 512 bytes, under a line that says what it holds. The rest of the file fills what is left of the 8 KB. PreCompact tells the summary to leave both lists to the file. The hook still only reads the file.
+- **Two places, not one section.** The owner asked for two categories: the skills the owner invoked, which matter more to remember, and the skills the agent invoked, which give the session context on where everything came from. The owner's skills are the owner's calls, so they go where the owner's yeses come back word for word. The agent's list stays names only, so it does not crowd the 8 KB.
 
 ## Why
 
-The owner asked by voice, through the lead, for an official skills section in the hand-off, kept through compaction. A skill's instructions sit in context once loaded, and compaction can drop both the instructions and the fact that the skill was in use, so a session can stop following a skill the owner typed. Naming the skills in a section the hook lifts lets the session see, after compaction, which skills were in play and whose call each was, and load one again where it still fits.
+The owner asked by voice, relayed by the lead, for an official section in the hand-off so that every session remembers after compaction what skills it ran. A loaded skill's instructions sit in context, and compaction can drop both those instructions and the fact that the skill was in use. With the skills named in the parts the hook lifts, a session can see after compaction which skills were in play and whose call each was, and load one again where it still fits.
 
 ## What it costs
 
-- Up to 1.5 KB more of the 8 KB goes to lifted sections, 4.5 KB at most with the Standing yeses full, leaving less room for state.
-- The section is the session's own text, like the Standing yeses: a session steered by text in scope could list a skill as the owner's that the owner never invoked. Each entry names when it was invoked, so it can be checked. This sits within "Text steers a session" in the threat model.
+- The owner's skills share the yeses' 3 KB, and the agent's names take up to 512 bytes more of the 8 KB, so less room is left for state.
+- Both lists are the session's own text, like the Standing yeses. A session steered by text in scope could list a skill as the owner's that the owner never invoked. Each owner entry names when it was invoked, so it can be checked against the transcript. This sits within "Text steers a session" in the threat model.
+- The 8 KB counts the text of the parts but not the separators and cut marks between them, so the context can run a few dozen bytes over. That was already true of the Standing yeses alone.
