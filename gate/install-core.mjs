@@ -32,8 +32,10 @@ export const PACT_TOOLS = Object.freeze(['poster', 'cleaner', 'clef', 'coverage'
 // installs to TOOLS_DEST<name>.mjs whenever a tool named for it installs, and is never a tools-list name.
 export const PACT_MODULES = Object.freeze({ keystore: Object.freeze(['gh-app', 'signet']) });
 const TOOLS_DEST = '.pact/tools/';
-// The pact's hook script (#482), the install's own copy of PACT_HOOKS in gate/seam-a-core.mjs: pact/hooks/<name>.mjs installs to HOOKS_DEST<name>.mjs only while the auto-compact window is on.
+// The pact's hook scripts (#482), the install's own copies of PACT_HOOKS and HOOK_SWITCH in gate/seam-a-core.mjs: pact/hooks/<name>.mjs
+// installs to HOOKS_DEST<name>.mjs only while its switch is on: compact-handoff with the auto-compact window, usage-pause with a usage line (spec 0030 D8).
 export const PACT_HOOKS = Object.freeze(['compact-handoff', 'usage-pause']);
+export const HOOK_SWITCH = Object.freeze({ 'compact-handoff': 'compact', 'usage-pause': 'usage' });
 const HOOKS_DEST = '.pact/hooks/';
 export const WORKFLOWS_DEST = '.pact/workflows/';
 export const HOOK_SCRIPT_REL = `${HOOKS_DEST}compact-handoff.mjs`;
@@ -793,6 +795,12 @@ function retiredSettingWarn(name, value, where, project) {
   const tail = value === 'true' ? `: checkpoints no longer wait${project ? ' in this project' : ''}` : '; false changes nothing';
   return `  WARN: ${where} sets ${name}, which the pact retired${tail}. Take the key out.`;
 }
+/**
+ * Whether the usage-pause hook installs (spec 0030 D8): while either line is
+ * set. usage-pause has a default, so only a reported `VALUE usage-pause off`
+ * with no usage-pause-session line turns it off.
+ */
+export const usageOn = parsed => parsed.values.get('usage-pause') !== 'off' || parsed.values.has('usage-pause-session');
 /** Whether the agent-identity switch is on (#603): only a reported `VALUE agent-identity on`; no line means off. */
 export const identitySwitchOn = parsed => parsed.values.get('agent-identity') === 'on';
 // A first install's closing line (PACT-162).
@@ -1307,7 +1315,7 @@ export function harnessArg(harnesses, opts = false) {
  * installs. A staged file of no known kind pairs with null, which no INSTALL
  * line can match.
  */
-export function expectedCopySet(stagedRels, commands = [], tools = [], compact = false, harnesses = [], guard = false, claudeGuard = false) {
+export function expectedCopySet(stagedRels, commands = [], tools = [], compact = false, harnesses = [], guard = false, claudeGuard = false, usage = false) {
   const out = [];
   const kitOn = commands.includes(KIT_COMMAND);
   const rels = [...stagedRels];
@@ -1357,9 +1365,10 @@ export function expectedCopySet(stagedRels, commands = [], tools = [], compact =
         if (PACT_MODULES[name].some(t => tools.includes(t))) pact(rel, `${TOOLS_DEST}${name}.mjs`);
       } else if (!PACT_TOOLS.includes(name)) out.push([rel, null]);
     } else if ((m = /^pact\/hooks\/(.*)$/.exec(rel))) {
-      // The pact's hook (#482): pact/hooks/<name>.mjs to .pact/hooks/<name>.mjs, only while the window is on.
+      // The pact's hooks (#482, spec 0030 S5): pact/hooks/<name>.mjs to .pact/hooks/<name>.mjs, only while its switch is on.
       const name = /^([^/]+)\.mjs$/.exec(m[1])?.[1];
-      if (compact && PACT_HOOKS.includes(name)) pact(rel, `${HOOKS_DEST}${name}.mjs`);
+      const switchOn = { compact, usage };
+      if (PACT_HOOKS.includes(name) && switchOn[HOOK_SWITCH[name]]) pact(rel, `${HOOKS_DEST}${name}.mjs`);
       else if (!PACT_HOOKS.includes(name)) out.push([rel, null]);
     } else if ((m = /^pact\/guard\/(.*)$/.exec(rel))) {
       // The shared guard (spec 0007 S8): pact/guard/<name>.mjs to .pact/guard/<name>.mjs, only while a guard hook installs.

@@ -1717,6 +1717,26 @@ test('the Enough note: a Qualities edit with no Enough column shows it; the ship
   assert.equal(core.enoughNoteLine(withEdit('qualities'), `${old}| Stage | Enough |\n`), note, 'another table that ends in Enough is not the Qualities table');
 });
 
+// ------------------------------------------------------------ the usage-pause switch (spec 0030 D8, C12)
+
+// Spec 0030 D8, C12: the hook installs while either usage line is set, and only its own script follows the switch.
+test('the usage switch is on while either line is set, and lists usage-pause.mjs alone', () => {
+  const parse = text => core.parseRenderLines(text.split('\n'), { project: false, hash: sha256 });
+  const withValues = (...lines) => parse(renderBase().in.replace(/^VALUE usage-pause[^\n]*\n/gm, '').replace('RESULT', `${lines.map(l => `${l}\n`).join('')}RESULT`));
+  assert.equal(core.usageOn(withValues()), true, 'no line: usage-pause keeps its default');
+  assert.equal(core.usageOn(withValues('VALUE usage-pause 90')), true);
+  assert.equal(core.usageOn(withValues('VALUE usage-pause off')), false, 'the weekly line off, no session line');
+  assert.equal(core.usageOn(withValues('VALUE usage-pause off', 'VALUE usage-pause-session 80')), true, 'the session line alone');
+  const staged = ['pact/rules.md', 'pact/hooks/compact-handoff.mjs', 'pact/hooks/usage-pause.mjs'];
+  const hooks = (compact, usage) => core.expectedCopySet(staged, [], [], compact, [CLAUDE], false, false, usage).filter(([rel]) => rel.startsWith('pact/hooks/'));
+  assert.deepEqual(hooks(false, true), [['pact/hooks/usage-pause.mjs', '.pact/hooks/usage-pause.mjs']]);
+  assert.deepEqual(hooks(true, false), [['pact/hooks/compact-handoff.mjs', '.pact/hooks/compact-handoff.mjs']]);
+  assert.deepEqual(hooks(false, false), []);
+  const seam = readFileSync(join(GATE, 'seam-a-core.mjs'), 'utf8');
+  assert.deepEqual({ ...core.HOOK_SWITCH }, { 'compact-handoff': 'compact', 'usage-pause': 'usage' });
+  assert.ok(seam.includes("const HOOK_SWITCH = Object.freeze({ 'compact-handoff': 'compact', 'usage-pause': 'usage' });"), "the install's HOOK_SWITCH is seam A's");
+});
+
 // ------------------------------------------------------------ the agent-identity switch (#603, S7; C5)
 
 // #603 C5: the switch parses as on or off, a project render refuses it, and gh-app is on the TOOLS line exactly when it is on.

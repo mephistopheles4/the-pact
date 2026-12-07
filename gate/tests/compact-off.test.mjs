@@ -7,7 +7,8 @@ import { test } from 'node:test';
 import { config, files, live, windowCfg, withoutNotice, writeLive } from './compact-harness.mjs';
 import { applyBound, home, install, makeRepo, sharedRepo } from './install-harness.mjs';
 
-// C3: Off against a repo with no hooks feature at all (the payload as it was: no script, an overlay without the hooks block), installed with the same Off.
+// C3: Off against a repo with no hooks feature at all (the payload as it was: no compact-handoff script, an overlay without the hooks block), installed with the same Off.
+// usage-pause.mjs stays: it follows its own switch (spec 0030 D8), on in both homes.
 // The base commit itself is not in a shallow CI checkout, so the feature-less payload stands for it.
 for (const [name, ownerLive] of [
   ['a live file with no hooks', { permissions: { allow: ['Read'] }, theme: 'dark' }],
@@ -20,7 +21,7 @@ for (const [name, ownerLive] of [
       const o = JSON.parse(readFileSync(p, 'utf8'));
       delete o.hooks;
       writeFileSync(p, `${JSON.stringify(o, null, 2)}\n`);
-      rmSync(join(root, 'pact', 'hooks'), { recursive: true });
+      rmSync(join(root, 'pact', 'hooks', 'compact-handoff.mjs'));
     });
     const a = home(t);
     const b = home(t);
@@ -50,7 +51,7 @@ for (const [name, ownerLive] of [
     assert.equal(readFileSync(join(a, '.claude', 'settings.json'), 'utf8'), readFileSync(join(b, '.claude', 'settings.json'), 'utf8'));
     assert.deepEqual(files(a), files(b));
     for (const p of files(a)) assert.deepEqual(readFileSync(join(a, p)), readFileSync(join(b, p)), p);
-    assert.equal(readdirSync(join(a, '.pact', 'hooks')).length, 0, 'the installed script is gone');
+    assert.deepEqual(readdirSync(join(a, '.pact', 'hooks')), ['usage-pause.mjs'], 'the compact script is gone; the usage one follows its own switch');
     assert.deepEqual(JSON.parse(readFileSync(join(a, '.pact', 'install.json'), 'utf8')).entries.filter(e => e.key === 'autoCompactWindow'), [], 'the record holds no window');
   });
 }

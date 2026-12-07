@@ -260,6 +260,8 @@ async function main() {
   const toolsOn = project ? [] : parsed.tools;
   // The auto-compact window (#482): the renderer's VALUE line, else the default; 0 is off, and a project install is always off. It reaches seam A as --compact.
   const window = claude ? core.compactWindow(parsed) : 0;
+  // The usage-pause hook (spec 0030 D8): while a usage line is set and a harness is in; a project install never. It reaches seam A as --usage.
+  const usage = !project && taken.length > 0 && core.usageOn(parsed);
   // The guard (spec 0007 S8): its command rules follow the switches, whichever harnesses are in. Its files and hooks
   // install while a harness with a guard hook is in and a rule is on.
   const identitySwitch = !project && core.identitySwitchOn(parsed);
@@ -294,8 +296,8 @@ async function main() {
   const claudeGuardOn = Boolean(claude && (identitySwitch || switches.includes('signet')));
   const guardOn = wired.length > 0 || claudeGuardOn;
   if (guardOn) core.checkGuardHome({ platform: process.platform, windowsHome: io.present(join(home, 'AppData')) });
-  const { lines: seamLines } = runCheck(seamA, [stage, '--commands', on.length ? on.join(',') : 'none', '--tools', toolsOn.length ? toolsOn.join(',') : 'none', '--compact', window > 0 ? 'on' : 'off', '--harness', core.harnessArg(taken, { guard: wired.length > 0, claudeGuard: claudeGuardOn })], 'seam-a', 'the check');
-  const checked = core.matchCopySet(seamLines, core.expectedCopySet(staged.keys(), on, toolsOn, window > 0, taken, wired.length > 0, claudeGuardOn), staged, commit);
+  const { lines: seamLines } = runCheck(seamA, [stage, '--commands', on.length ? on.join(',') : 'none', '--tools', toolsOn.length ? toolsOn.join(',') : 'none', '--compact', window > 0 ? 'on' : 'off', '--usage', usage ? 'on' : 'off', '--harness', core.harnessArg(taken, { guard: wired.length > 0, claudeGuard: claudeGuardOn })], 'seam-a', 'the check');
+  const checked = core.matchCopySet(seamLines, core.expectedCopySet(staged.keys(), on, toolsOn, window > 0, taken, wired.length > 0, claudeGuardOn, usage), staged, commit);
   const overlayBytes = readFileSync(live(stage, core.OVERLAY_REL));
   const checkedOverlay = core.checkOverlay(seamLines, io.sha256(overlayBytes), staged.get(core.OVERLAY_REL), overlayBytes.toString('utf8'));
   // After the hash check, and only then: the hook script's path and the window replace the overlay's two tokens.

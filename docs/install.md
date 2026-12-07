@@ -681,7 +681,10 @@ To change the pact's settings, such as the usage pause lines or a lens's
 model, see `examples/pact-config/` and the config builder in `builder/`. Two
 usage settings exist: `usage-pause`, the weekly line (75% by default; `false`
 turns it off), and `usage-pause-session`, the 5-hour session line, unset
-by default. The builder's Settings dialog holds both. `auto-compact-window` has a section of its own. `"setup-offer": false` takes out
+by default. The builder's Settings dialog holds both. While either is set,
+the install puts the usage hook script at `~/.pact/hooks/usage-pause.mjs`,
+apart from `auto-compact-window`; with both off it takes the script out. No
+setting calls it yet. `auto-compact-window` has a section of its own. `"setup-offer": false` takes out
 the rule that offers `/pact:inscribe` once per project; it is on by default, the
 builder's Settings holds its switch, and a project can't set it. Sessions note
 each offer in `~/.pact/projects.txt`, which the install never reads, writes or

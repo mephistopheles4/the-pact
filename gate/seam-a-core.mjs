@@ -7,7 +7,7 @@
 // Seam A: the pact's own static check, run by the install (gate/install-run.mjs)
 // on a staged copy of what it is about to install. Zero dependencies.
 //
-//   node seam-a.mjs <stage root> --commands <none | name,name,...> --tools <none | name,...> --compact <on | off> --harness <none | id:parts,...>
+//   node seam-a.mjs <stage root> --commands <none | name,name,...> --tools <none | name,...> --compact <on | off> --usage <on | off> --harness <none | id:parts,...>
 //
 // The stage root holds pact/, familiars/ and AGENTS.md as the commit has
 // them. Seam A checks install mechanics only (#262, the pact is vetted like a
@@ -36,10 +36,12 @@
 // from there alone; any other takes them from pact/. The rendered skills,
 // rendered/skills/<command>/, install to .pact/skills/ with their command
 // (spec 0007 S7).
-// --compact (#482) is on or off, also exactly once. The pact's hook script is
-// exactly pact/hooks/<name>.mjs for a name on PACT_HOOKS; with on it is
-// listed for install at .pact/hooks/<name>.mjs and must be in the stage, with
-// off it is not listed.
+// --compact (#482) and --usage (spec 0030 S5) are each on or off, also exactly
+// once. A pact hook script is exactly pact/hooks/<name>.mjs for a name on
+// PACT_HOOKS, and HOOK_SWITCH names the flag it follows: compact-handoff
+// --compact, usage-pause --usage. With its flag on it is listed for install at
+// .pact/hooks/<name>.mjs and must be in the stage; with it off it is not
+// listed.
 // It also holds the settings overlay to gate/settings-allowlist.json, and
 // prints its hash as one SETTINGS line, which the install's merge must match.
 //
@@ -71,8 +73,9 @@ const REVIEW_DIAGRAMS_DEST = '.pact/review-diagrams.md';
 const WORKFLOW_DEFAULT_FILE = 'pact/workflows/software-delivery.md';
 const WORKFLOW_STEM_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const WINDOWS_RESERVED_RE = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/;
-// The pact's hook script (#482): exactly pact/hooks/<name>.mjs, installed to .pact/hooks/<name>.mjs only with --compact on.
+// The pact's hook script (#482): exactly pact/hooks/<name>.mjs, installed to .pact/hooks/<name>.mjs only with its HOOK_SWITCH flag on.
 const PACT_HOOKS = Object.freeze(['compact-handoff', 'usage-pause']);
+const HOOK_SWITCH = Object.freeze({ 'compact-handoff': 'compact', 'usage-pause': 'usage' });
 // The parts a harness may take, and the form of its id (spec 0007 S5).
 const HARNESS_PARTS = Object.freeze(['rules', 'agents', 'commands', 'guard']);
 // The shared guard (spec 0007 S8): exactly pact/guard/<name>.mjs, installed to .pact/guard/<name>.mjs only when a harness takes the guard part.
@@ -82,7 +85,11 @@ const HARNESS_ID_RE = /^[a-z][a-z0-9-]{0,31}$/;
 // name as an object key at any depth of the overlay, whatever the settings
 // allow-list says. Hard-coded here so an allow-list edit cannot unban one.
 // `hooks` left this list in #482: the overlay carries the pact's own hooks
-// block, which the allow-list holds exactly, tokens included.
+// block, which the allow-list holds exactly, tokens included. `statusLine`
+// stays on it, but passes at the overlay's top level when it is exactly
+// PACT_STATUS_LINE (spec 0030 S5): the pact's own snapshot command, its script
+// path a token the install fills. Any other value, or one nested deeper,
+// refuses.
 const BANNED_SETTINGS = Object.freeze([
   'mcpServers',
   'statusLine',
@@ -97,6 +104,7 @@ const BANNED_SETTINGS = Object.freeze([
   'enabledMcpjsonServers',
 ]);
 const BANNED_SETTINGS_SET = new Set(BANNED_SETTINGS);
+const PACT_STATUS_LINE = Object.freeze({ type: 'command', command: 'node __PACT_USAGE_SCRIPT__ snapshot claude' });
 // The only permission mode the overlay may set, whatever the allow-list says.
 const SETTINGS_MODE = 'auto';
 // The two overlay keys whose children are key paths of their own.
@@ -466,7 +474,11 @@ function checkSettings(root, present, allow, report) {
   };
 
   const banned = new Set();
-  eachKey(doc, k => BANNED_SETTINGS_SET.has(k) && banned.add(k));
+  // The pact's own status line, exactly, at the top level: checked here, then out of the key walk below.
+  const ownStatusLine = Object.hasOwn(doc, 'statusLine') && sameJson(doc.statusLine, PACT_STATUS_LINE);
+  const walked = { ...doc };
+  if (ownStatusLine) delete walked.statusLine;
+  eachKey(walked, k => BANNED_SETTINGS_SET.has(k) && banned.add(k));
   for (const k of BANNED_SETTINGS) if (banned.has(k)) fail('settings-banned', `a command-running setting (${k})`);
 
   const perms = doc.permissions;
@@ -680,7 +692,7 @@ function expand(installs, harnesses, rendered) {
   return installs.flatMap(i => (i.part ? harnesses.filter(h => takes(i, h)).map(h => ({ file: i.file, dest: `@${h.id}/${i.dest}` })) : [i]));
 }
 
-function run(root, listed, listedTools, compact, harnesses, report) {
+function run(root, listed, listedTools, switches, harnesses, report) {
   // @@TEST-CRASH-HOOK@@
   const settingsAllow = loadSettingsAllowlist(report);
   const { agents, commands, tools, modules, hooks, guards, installs, kit, skills, rendered, overlay } = classify(root, report);
@@ -699,10 +711,13 @@ function run(root, listed, listedTools, compact, harnesses, report) {
   for (const c of tools) if (listedTools.includes(c.stem)) installs.push(c);
   // A module installs whenever a tool that imports it does (spec 0026 S2.1).
   for (const m of modules) if (PACT_MODULES[m.stem].some(t => listedTools.includes(t))) installs.push(m);
-  // The hook script installs only with --compact on (#482).
-  if (compact) {
-    for (const name of PACT_HOOKS) if (!hooks.some(h => h.stem === name)) report.fail('hooks-not-in-pact', null, null, `--compact on, but the stage holds no pact/hooks/${name}.mjs: it is not in this pact`);
-    installs.push(...hooks);
+  // Each hook script installs only with its flag on (#482, spec 0030 S5).
+  for (const name of PACT_HOOKS) {
+    const flag = HOOK_SWITCH[name];
+    if (!switches[flag]) continue;
+    const h = hooks.find(x => x.stem === name);
+    if (h) installs.push(h);
+    else report.fail('hooks-not-in-pact', null, null, `--${flag} on, but the stage holds no pact/hooks/${name}.mjs: it is not in this pact`);
   }
   // The guard installs only when a harness takes it (spec 0007 S8), and then whole.
   if (harnesses.some(h => h.parts.includes('guard'))) {
@@ -755,15 +770,15 @@ function run(root, listed, listedTools, compact, harnesses, report) {
 /**
  * The command line: the stage root, then --commands and --tools, each exactly
  * once and in either order, each with none or names joined by commas, each
- * name once, --compact on or off, once, and --harness, once. Returns { root,
- * commands, tools, compact, harnesses }, or undefined after recording
+ * name once, --compact and --usage on or off, once each, and --harness, once.
+ * Returns { root, commands, tools, compact, usage, harnesses }, or undefined after recording
  * every refusal. A name it prints is its list's own constant, never the
  * argument's text.
  */
 function parseArgs(argv, report) {
-  const usage = () => report.fail('usage', null, null, 'usage: node seam-a.mjs <stage root> --commands <none | name,name,...> --tools <none | name,...> --compact <on | off> --harness <none | id:parts,...>');
+  const usage = () => report.fail('usage', null, null, 'usage: node seam-a.mjs <stage root> --commands <none | name,name,...> --tools <none | name,...> --compact <on | off> --usage <on | off> --harness <none | id:parts,...>');
   if (argv.length === 0 || argv[0] === '' || argv[0].startsWith('-')) return usage();
-  const given = { '--commands': [], '--tools': [], '--compact': [], '--harness': [] };
+  const given = { '--commands': [], '--tools': [], '--compact': [], '--usage': [], '--harness': [] };
   for (let i = 1; i < argv.length; i += 2) {
     if (!Object.hasOwn(given, argv[i])) return usage();
     given[argv[i]].push(argv[i + 1]);
@@ -782,14 +797,16 @@ function parseArgs(argv, report) {
   };
   const commands = list('--commands', PACT_COMMANDS, { arg: 'commands-arg', name: 'commands-name', repeat: 'commands-repeat' }, 'command', 'commands');
   const tools = list('--tools', PACT_TOOLS, { arg: 'tools-arg', name: 'tools-name', repeat: 'tools-repeat' }, 'tool', 'tools');
-  // --compact (#482): exactly once, on or off.
-  const compactValues = given['--compact'];
-  if (compactValues.length !== 1) return report.fail('compact-arg', null, null, compactValues.length ? '--compact is given more than once' : 'no --compact: give on or off');
-  if (compactValues[0] !== 'on' && compactValues[0] !== 'off') return report.fail('compact-arg', null, null, '--compact takes on or off');
+  // --compact (#482) and --usage (spec 0030 S5): each exactly once, on or off.
+  for (const [flag, rule] of [['--compact', 'compact-arg'], ['--usage', 'usage-arg']]) {
+    const values = given[flag];
+    if (values.length !== 1) return report.fail(rule, null, null, values.length ? `${flag} is given more than once` : `no ${flag}: give on or off`);
+    if (values[0] !== 'on' && values[0] !== 'off') return report.fail(rule, null, null, `${flag} takes on or off`);
+  }
   const harnesses = harnessList(given['--harness']);
   if (harnesses === null) return report.fail('harness-arg', null, null, '--harness takes, once, none or harness ids each once, each followed by a colon and none or its parts (rules, agents, commands, guard) joined by plus signs');
   if (commands === undefined || tools === undefined) return undefined;
-  return { root: argv[0], commands, tools, compact: compactValues[0] === 'on', harnesses };
+  return { root: argv[0], commands, tools, compact: given['--compact'][0] === 'on', usage: given['--usage'][0] === 'on', harnesses };
 }
 
 /** --harness's values as [{ id, parts }], or null when it is not in its form. */
@@ -815,7 +832,7 @@ export function check(argv) {
   const report = new Report();
   try {
     const args = parseArgs(argv, report);
-    if (args) run(args.root, args.commands, args.tools, args.compact, args.harnesses, report);
+    if (args) run(args.root, args.commands, args.tools, { compact: args.compact, usage: args.usage }, args.harnesses, report);
   } catch {
     // Never a pass, and never the error's text: it can quote a file.
     report.fail('internal', null, null, 'the check itself failed');
