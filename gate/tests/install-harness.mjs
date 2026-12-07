@@ -264,11 +264,13 @@ export function total(r, title) {
   return found.reduce((sum, m) => sum + Number(m[1]), 0);
 }
 
-/** An install that refused: exit 1, a REFUSED line, and the bootstrap's RESULT: refused last. */
+/** An install that refused: exit 1, a REFUSED line, its NEXT line (PACT-209) just above the bootstrap's RESULT: refused last. */
 export function refused(r, says) {
   assert.equal(r.code, 1, r.out);
   assert.match(r.stdout, /^REFUSED: /m, r.out);
-  assert.equal(r.stdout.trimEnd().split('\n').at(-1), 'RESULT: refused', r.out);
+  const lines = r.stdout.trimEnd().split(/\r?\n/);
+  assert.equal(lines.at(-1), 'RESULT: refused', r.out);
+  assert.match(lines.at(-2) ?? '', /^NEXT: \S/, r.out);
   if (says) assert.match(r.stdout, says, r.out);
 }
 

@@ -161,7 +161,7 @@ Before these platforms were added, the pinned server and the `flash` model ran s
 | `stop` | Ends the supervisor and its server, and clears a recorded failure. |
 | `remove [--yes]` | Without `--yes`, names what it would delete and its size. With it, stops a live supervisor and deletes the clef folder. |
 
-A refusal is one line, `REFUSED <word>: <reason>`. Every mode but `ensure` ends with `RESULT: pass`, `RESULT: fail ...` or `RESULT: refused <word>` (exit 0, 1 or 2); `ensure` prints its JSON line and exits as its table says.
+A refusal is two lines, `REFUSED <word>: <reason>` and then a `NEXT:` line saying what to do instead. Every mode but `ensure` ends with `RESULT: pass`, `RESULT: fail ...` or `RESULT: refused <word>` (exit 0, 1 or 2); `ensure` prints its JSON line and exits as its table says.
 
 **Changing the variant.** Run `clef stop`, then `clef setup --variant <variant> --yes`; setup refuses `clef-running` while a supervisor lives. `flash` is the default, so a `setup` with no `--variant` selects `flash`, whatever was set up before. A downloaded model stays on disk when you switch, and switching back hashes it instead of downloading it again; both together take about 26 GB. `remove --yes` deletes them. A `setup.json` written before variants existed reads as `flash`.
 

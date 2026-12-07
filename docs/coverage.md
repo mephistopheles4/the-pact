@@ -70,7 +70,7 @@ In PowerShell, write the script as `"$HOME/.pact/tools/coverage.mjs"`.
 | `unavailable (<word>)` | no answer could be used (exit 1) |
 | `no threat model` | the base holds neither file |
 
-A `REFUSED coverage/<word>` line (exit 2) says why nothing was asked. A request over 30,000 characters is refused (`coverage/size`), on every model.
+A `REFUSED coverage/<word>` line (exit 2) says why nothing was asked, and the `NEXT:` line after it what to do instead. A request over 30,000 characters is refused (`coverage/size`), on every model.
 
 A long finding that is mostly code can come back `unavailable (status-502)` from a local Clef while still under that limit: the model counts tokens, and code takes more of them. Shorten the evidence and ask again.
 

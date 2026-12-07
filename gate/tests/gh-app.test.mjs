@@ -10,11 +10,14 @@ import { chmodSync, closeSync, existsSync, lstatSync, mkdirSync, openSync, readF
 import { delimiter, dirname, isAbsolute, join } from 'node:path';
 import { test } from 'node:test';
 import { answerCall } from '../../pact/guard/guard.mjs';
-import { FALLBACK_ENV, NONE_TTL_MS, OWNER_MARKER, REASONS, Refusal, SETS, SHIM_MARKER, gitconfigText, main, makeCredStore, mintToken, originRepo, parseArgs, parseRepo, pemToDer, shimText } from '../../pact/tools/gh-app.mjs';
+import { FALLBACK_ENV, NONE_TTL_MS, OWNER_MARKER, REASONS, Refusal, SETS, SHIM_MARKER, gitconfigText, main, makeCredStore, mintToken, originRepo, parseArgs, parseRepo, pemToDer, refusalLines, shimText } from '../../pact/tools/gh-app.mjs';
 import { PS_ENCODED, PS_SCRIPT } from '../../pact/tools/keystore.mjs';
 import { guardRules } from '../install-core.mjs';
 import { BOT, IDS, NODE, OWNER, SLUG, derOf, keys, leakSurface, printed, readBack, world, writeGhPath, writePem, writePin } from './gh-app-world.mjs';
 import { tempDir } from './tree.mjs';
+
+/** What a refusal prints on stderr (PACT-209): its reason line, then its NEXT line. */
+const said = id => refusalLines(id).map(l => `${l}\n`).join('');
 
 const REPO = `${OWNER}/sandbox`;
 const mint = (w, set = 'git', repo = REPO, provider = 'claude') => mintToken({ provider, repo, set }, w.io);
@@ -289,7 +292,7 @@ test('git-credential get prints username and password on stdout only for an http
       assert.equal(await ask(w, r.lines), 0);
       const { out, err } = printed(w);
       assert.equal(out, '');
-      assert.equal(err, `gh-app: ${REASONS[r.reason]}\n`);
+      assert.equal(err, said(r.reason));
       assert.equal(w.spy.fetches.filter(f => f.method === 'POST').length, 0);
     });
   }
@@ -329,14 +332,14 @@ test('git-credential get falls back only for install/none, and prints nothing wh
   w.state.git = () => ({ status: 0, stdout: 'protocol=https\nhost=github.com\nusername=owner-login\n', stderr: '' });
   assert.equal(await ask(w, ['protocol=https', 'host=github.com', 'path=someone-else/sandbox']), 0);
   assert.equal(printed(w).out, '');
-  assert.equal(printed(w).err, `gh-app: ${REASONS['install/none']}\n`);
+  assert.equal(printed(w).err, said('install/none'));
   for (const [why, change, id] of [['a refused mint', s => { s.state.mintStatus = 403; }, 'net'], ['a failed lookup', s => { s.state.lookupStatus = 500; }, 'net'], ['another app\'s installation', s => { s.state.installation.app_id = 77; }, 'install/owner'], ['a failed pin check', s => { s.state.app.events = ['push']; }, 'pin/check']]) {
     const v = world(t);
     change(v);
     v.state.git = () => { throw new Error('the owner\'s git ran'); };
     assert.equal(await ask(v, GOOD_ASK), 0);
     assert.equal(printed(v).out, '', why);
-    assert.equal(printed(v).err, `gh-app: ${REASONS[id]}\n`, why);
+    assert.equal(printed(v).err, said(id), why);
   }
 });
 
@@ -369,7 +372,7 @@ test('there is no mode that prints a token: `token` is an unknown mode, and so i
     const w = world(t);
     assert.equal(await main(argv, w.io), 2);
     assert.equal(printed(w).out, '');
-    assert.equal(printed(w).err, `gh-app: ${REASONS.mode}\n`);
+    assert.equal(printed(w).err, said('mode'));
   }
 });
 
@@ -379,7 +382,7 @@ test('gh refuses auth, extension, ext, alias and config as its first argument, e
     const w = world(t);
     assert.equal(await main(['gh', '--provider', 'claude', '-R', REPO, '--', first, 'token'], w.io), 1, first);
     assert.equal(w.spy.fetches.length, 0, 'refused before any mint');
-    assert.equal(printed(w).err, `gh-app: ${REASONS.gh}\n`);
+    assert.equal(printed(w).err, said('gh'));
   }
   const w = world(t);
   assert.equal(await main(['gh', '--provider', 'claude', '-R', REPO, '--'], w.io), 1, 'no gh command at all');
@@ -451,7 +454,7 @@ test('gh uses the app on an installed repo of another account, refuses one it is
   u.state.notInstalled.add('someone-else/x');
   assert.equal(await main(['gh', '--provider', 'claude', '-R', 'someone-else/x', '--', 'repo', 'edit', 'example-owner/private', '--visibility', 'public'], u.io), 1);
   assert.equal(u.spy.spawns.filter(s => s.gh && s.args[0] === 'repo').length, 0, 'gh never runs as the owner');
-  assert.equal(printed(u).err, `gh-app: ${REASONS['install/none']}\n`);
+  assert.equal(printed(u).err, said('install/none'));
   const v = world(t);
   assert.equal(await main(['gh', '--provider', 'claude', '--', 'issue', 'list'], v.io), 1);
 });
@@ -481,7 +484,7 @@ test('every mode refuses on another platform and names the platforms, and git-cr
   for (const argv of [['status'], ['forget'], ['gh', '-R', REPO, '--', 'issue', 'list'], ['setup', '--app-id', '1', '--key', 'x.pem']]) {
     const w = world(t, { platform: 'freebsd' });
     assert.equal(await main([argv[0], '--provider', 'claude', ...argv.slice(1)], w.io), 1, argv[0]);
-    assert.equal(printed(w).err, `gh-app: ${REASONS.platform}\n`);
+    assert.equal(printed(w).err, said('platform'));
     assert.equal(w.spy.spawns.length + w.spy.fetches.length, 0);
   }
   assert.equal(REASONS.platform, 'this helper runs on Windows, macOS and Linux only');
@@ -843,7 +846,7 @@ test('setup says the gh login could not be read, not that the pin check failed, 
   const w = fresh(t);
   w.state.ghReadFails.add('user');
   assert.equal(await main(setupArgs(w), w.io), 1);
-  assert.equal(printed(w).err, `gh-app: ${REASONS['owner/unavailable']}\n`);
+  assert.equal(printed(w).err, said('owner/unavailable'));
   untouched(w);
 });
 
@@ -918,7 +921,7 @@ test('forget refuses while the settings env points GIT_CONFIG_GLOBAL at the gitc
     writeFileSync(gitconfigFile(w), 'x\n');
     writeFileSync(join(w.home, '.claude', 'settings.json'), JSON.stringify({ env: { GIT_CONFIG_GLOBAL: spell(gitconfigFile(w)) } }));
     assert.equal(await main(['forget', '--provider', 'claude'], w.io), 1);
-    assert.equal(printed(w).err, `gh-app: ${REASONS.settings}\n`);
+    assert.equal(printed(w).err, said('settings'));
     assert.equal(w.store.size, 2);
     assert.deepEqual(Object.keys(readPinFile(w).apps), ['claude']);
     assert.ok(existsSync(gitconfigFile(w)));
@@ -945,7 +948,7 @@ test('forget reads a settings file with a byte-order mark, and refuses one that 
     const code = await main(['forget', '--provider', 'claude'], w.io);
     if (c.refused) {
       assert.equal(code, 1, c.name);
-      assert.equal(printed(w).err, `gh-app: ${REASONS.settings}\n`, c.name);
+      assert.equal(printed(w).err, said('settings'), c.name);
       assert.equal(w.store.size, 2, `${c.name}: the key and the cache are kept`);
       assert.deepEqual(Object.keys(readPinFile(w).apps), ['claude'], c.name);
       assert.ok(existsSync(gitconfigFile(w)), c.name);
@@ -960,7 +963,7 @@ test('forget does not say forgotten when the pin cannot be written or the gitcon
   writeFileSync(gitconfigFile(pinFails), 'x\n');
   pinFails.io.fs = { ...pinFails.io.fs, renameSync: () => { throw Object.assign(new Error('denied'), { code: 'EPERM' }); } };
   assert.equal(await main(['forget', '--provider', 'claude'], pinFails.io), 1);
-  assert.equal(printed(pinFails).err, `gh-app: ${REASONS.left}\n`);
+  assert.equal(printed(pinFails).err, said('left'));
   assert.doesNotMatch(printed(pinFails).out, /forgotten/);
 
   const cfgFails = world(t);
@@ -968,7 +971,7 @@ test('forget does not say forgotten when the pin cannot be written or the gitcon
   const real = cfgFails.io.fs.unlinkSync;
   cfgFails.io.fs = { ...cfgFails.io.fs, unlinkSync: p => { if (String(p).endsWith('.gitconfig')) throw Object.assign(new Error('denied'), { code: 'EPERM' }); return real(p); } };
   assert.equal(await main(['forget', '--provider', 'claude'], cfgFails.io), 1);
-  assert.equal(printed(cfgFails).err, `gh-app: ${REASONS.left}\n`);
+  assert.equal(printed(cfgFails).err, said('left'));
 });
 
 // #602 C1 (r4 X-N1): forget completes with an expired cached token.
@@ -1093,7 +1096,7 @@ test('a malformed mint answer, even one that echoes a secret, gives only a fixed
   w.state.stdin = GOOD_ASK.join('\n') + '\n\n';
   assert.equal(await main(['git-credential', '--provider', 'claude', 'get'], w.io), 0);
   assert.equal(printed(w).out, '');
-  assert.equal(printed(w).err, `gh-app: ${REASONS.shape}\n`);
+  assert.equal(printed(w).err, said('shape'));
   assert.ok(!leakSurface(w).includes(echo.slice(-40)));
 });
 
@@ -1206,7 +1209,7 @@ test('refresh refuses owner lines that open a credential, url, http or include s
     const prior = bad === 'FIRST' ? `${STALE}  useHttpPath = true\n${OWNER_MARKER}\n\thelper = store\n` : `${STALE}  useHttpPath = true\n${OWNER_MARKER}\n[alias]\n\tco = checkout\n${bad}`;
     const w = refreshed(t, prior);
     assert.equal(await main(['refresh', '--provider', 'claude'], w.io), 1, bad);
-    assert.equal(printed(w).err.trim().split('\n').at(-1), `gh-app: ${REASONS.gitconfig}`, bad);
+    assert.ok(printed(w).err.endsWith(said('gitconfig')), bad);
     assert.equal(gitconfigNow(w), prior, bad);
   }
 });
@@ -1241,7 +1244,7 @@ const shimFolder = (t, name) => {
 };
 const ghSpawns = w => w.spy.spawns.filter(s => s.gh);
 const refusedBeforeMint = (w, id, what) => {
-  assert.equal(printed(w).err, `gh-app: ${REASONS[id]}\n`, what);
+  assert.equal(printed(w).err, said(id), what);
   assert.equal(printed(w).out, '', what);
   assert.equal(w.spy.fetches.length, 0, `${what}: no mint`);
   assert.equal(w.spy.spawns.filter(s => s.gh && s.args[0] !== 'api').length, 0, `${what}: gh never ran`);
@@ -1265,7 +1268,7 @@ test('PACT-185 C1: with the shim and its marker first on PATH, setup records the
   for (const argv of [['-R', REPO, '--', 'issue', 'list'], ['--shim', '--', 'issue', 'list', '-R', REPO]]) {
     const v = world(t, { env: { PACT_GH_SHIM: '1' } });
     assert.equal(await main(['gh', '--provider', 'claude', ...argv], v.io), 1);
-    assert.equal(printed(v).err, `gh-app: ${REASONS['gh/loop']}\n`);
+    assert.equal(printed(v).err, said('gh/loop'));
     assert.equal(v.spy.spawns.length + v.spy.fetches.length, 0, 'refused before anything else');
   }
 });
@@ -1623,7 +1626,7 @@ test('PACT-185 C11: a shim read on a repo the app is not installed on finds an a
   const mints = w.state.minted.length;
   assert.equal(await shim(w, 'pr', 'create', '-R', 'someone-else/x', '-t', 'x', '-b', 'y'), 1);
   assert.equal(await main(['gh', '--provider', 'claude', '-R', 'someone-else/x', '--', 'pr', 'list'], w.io), 1);
-  assert.equal(printed(w).err, `gh-app: ${REASONS['install/none']}\n`.repeat(2));
+  assert.equal(printed(w).err, said('install/none').repeat(2));
   assert.equal(w.state.minted.length, mints, 'no mint');
   assert.equal(ghSpawns(w).filter(s => s.args[0] === 'pr' && s.args[1] !== 'list').length, 0, 'gh never ran for the write');
   // forget clears the token and the anchor; the anchor is deleted, never sent as a token to revoke.
@@ -1657,7 +1660,7 @@ test('PACT-185 C11: the wide token is revoked and is in no child env, output or 
     w.state.notInstalled.add('someone-else/x');
     r.setup(w);
     assert.equal(await shim(w, 'pr', 'list', '-R', 'someone-else/x'), 1, r.id);
-    assert.equal(printed(w).err, `gh-app: ${REASONS[r.reason]}\n`, r.id);
+    assert.equal(printed(w).err, said(r.reason), r.id);
     assert.equal(w.state.minted.length, 1, `${r.id}: one wide mint`);
     assert.deepEqual(w.state.minted[0].body, WIDE_BODY, r.id);
     const wide = w.state.minted[0].token;

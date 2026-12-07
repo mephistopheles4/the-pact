@@ -1141,27 +1141,37 @@ function replaceFile(out, text) {
   }
 }
 
+// The next steps the builder's refusals name (PACT-209): fixed words on a NEXT: line after the REFUSE lines.
+export const NEXT_FOR = Object.freeze({
+  check: 'NEXT: fix each thing the REFUSE lines name in the builder file or preset, then run the check again.',
+  path: 'NEXT: give a page path the REFUSE line allows (a new file outside the repository, in a folder that exists), then run again.',
+  write: "NEXT: check that the page's folder may be written and has room, then run again.",
+  node: `NEXT: install Node ${NODE_FLOOR} or later and run the builder again.`,
+});
+
 function printCheck(name, r) {
   for (const m of r.refusals) process.stdout.write(`REFUSE ${m}\n`);
   for (const m of r.findings) process.stdout.write(`FINDING ${m}\n`);
+  if (r.refusals.length) process.stdout.write(`${NEXT_FOR.check}\n`);
   process.stdout.write(`RESULT: ${r.refusals.length ? 'refused' : 'pass'} (${name}: ${r.refusals.length} refusal${r.refusals.length === 1 ? '' : 's'}, ${r.findings.length} finding${r.findings.length === 1 ? '' : 's'})\n`);
 }
 
 /** `--overview <file>`: the across-harnesses page for this machine's configuration. It installs nothing. */
 function writeOverview(root, file) {
-  const refuse = why => {
-    process.stdout.write(`REFUSE ${why}\n`);
+  /** @param {string} why @param {string} [next] */
+  const refuse = (why, next = NEXT_FOR.check) => {
+    process.stdout.write(`REFUSE ${why}\n${next}\n`);
     process.exitCode = 1;
   };
   const why = outProblem(root, file, null);
-  if (why) return refuse(`--overview ${why}`);
+  if (why) return refuse(`--overview ${why}`, NEXT_FOR.path);
   const data = overviewData(root);
-  if (data.refusals) return data.refusals.forEach(refuse);
+  if (data.refusals) return data.refusals.forEach(r => refuse(r));
   try {
     // Past the refusals above, data holds the columns.
     writeFileSync(resolve(file), overviewPage(/** @type {{ columns: any, names: string[] }} */ (data)), { flag: 'wx' });
   } catch (e) {
-    return refuse(`the page could not be written (${e.code || 'error'})`);
+    return refuse(`the page could not be written (${e.code || 'error'})`, NEXT_FOR.write);
   }
   process.stdout.write(`WROTE ${resolve(file)}\n`);
   process.stdout.write('NOTE the page holds your model names and tier names in plain text: you may delete the file when you are done with it\n');
@@ -1171,12 +1181,12 @@ function main(argv) {
   const root = join(dirname(fileURLToPath(import.meta.url)), '..');
   const page = join(root, PAGE_REL);
   const usage = () => {
-    process.stdout.write('usage: node builder/build.mjs [--check] | --builder <file> [--check | --out <page> | --texts] | --overview <page>\n');
+    process.stdout.write('usage: node builder/build.mjs [--check] | --builder <file> [--check | --out <page> | --texts] | --overview <page>\nNEXT: run it again with the options the usage line shows.\n');
     process.exitCode = 2;
   };
   const major = Number(process.versions.node.split('.')[0]);
   if (major < NODE_FLOOR) {
-    process.stdout.write(`REFUSE this is Node ${process.versions.node}; the builder needs Node ${NODE_FLOOR} or later\n`);
+    process.stdout.write(`REFUSE this is Node ${process.versions.node}; the builder needs Node ${NODE_FLOOR} or later\n${NEXT_FOR.node}\n`);
     process.exitCode = 1;
     return;
   }
@@ -1194,7 +1204,7 @@ function main(argv) {
   if (!opts.builder) {
     if (opts.out || opts.texts) return usage();
     if (isKit(root)) {
-      process.stdout.write('REFUSE the builder kit never rebuilds its own page: give --builder <file>, with --check or --out <page>\n');
+      process.stdout.write('REFUSE the builder kit never rebuilds its own page\nNEXT: give --builder <file>, with --check or --out <page>, and run again.\n');
       process.exitCode = 1;
       return;
     }
@@ -1249,7 +1259,7 @@ function main(argv) {
   }
   const why = outProblem(root, opts.out, opts.builder, fixed);
   if (why) {
-    process.stdout.write(`REFUSE ${fixed ? 'the page path' : '--out'} ${why}\n`);
+    process.stdout.write(`REFUSE ${fixed ? 'the page path' : '--out'} ${why}\n${NEXT_FOR.path}\n`);
     process.exitCode = 1;
     return;
   }
@@ -1261,7 +1271,7 @@ function main(argv) {
     if (fixed) replaceFile(resolve(opts.out), html);
     else writeFileSync(resolve(opts.out), html, { flag: 'wx' });
   } catch (e) {
-    process.stdout.write(`REFUSE the page could not be written (${e.code || 'error'})\n`);
+    process.stdout.write(`REFUSE the page could not be written (${e.code || 'error'})\n${NEXT_FOR.write}\n`);
     process.exitCode = 1;
     return;
   }
