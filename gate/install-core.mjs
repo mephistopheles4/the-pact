@@ -33,7 +33,7 @@ export const PACT_TOOLS = Object.freeze(['poster', 'cleaner', 'clef', 'coverage'
 export const PACT_MODULES = Object.freeze({ keystore: Object.freeze(['gh-app', 'signet']) });
 const TOOLS_DEST = '.pact/tools/';
 // The pact's hook script (#482), the install's own copy of PACT_HOOKS in gate/seam-a-core.mjs: pact/hooks/<name>.mjs installs to HOOKS_DEST<name>.mjs only while the auto-compact window is on.
-export const PACT_HOOKS = Object.freeze(['compact-handoff']);
+export const PACT_HOOKS = Object.freeze(['compact-handoff', 'usage-pause']);
 const HOOKS_DEST = '.pact/hooks/';
 export const WORKFLOWS_DEST = '.pact/workflows/';
 export const HOOK_SCRIPT_REL = `${HOOKS_DEST}compact-handoff.mjs`;
