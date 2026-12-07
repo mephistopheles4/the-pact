@@ -6,7 +6,7 @@ more of them, and what the pact could change. The trigger: a grimoire test
 ran right at its 5000 ms limit, so main went red on Windows only (GRIM-237),
 and new grimoire tests built a unix socket path past macOS's 104-byte limit,
 red on macOS only (GRIM-213). The owner wants no blanket ban: a timing-bound
-test can have a solid reason. This note is evidence, not rule text.
+test can have a solid reason. This note gathers evidence; it sets no rule.
 
 How it was checked: each outside claim was read at the page that owns it
 (paper PDF, arXiv abstract or HTML, the company's own blog, the man page or
@@ -32,10 +32,10 @@ in athanor.
 ## Answers
 
 - **Timing is this repo's largest source of red CI.** Of 19 failed gate
-  runs in 300 (2026-11-28 to 2026-12-07), 9 failed on a wall-clock bound or
-  a real-time race between processes. All 3 failures on `main` were real-time
-  races in the Clef tests. Four tests in about 1,900 assert wall time; three
-  of them failed in those nine days.
+  runs in 300 (2026-11-28 to 2026-12-07, UTC), 9 failed on a wall-clock
+  bound or a real-time race between processes. All 3 failures on `main` were
+  real-time races in the Clef tests. Seven tests in about 1,900 assert wall
+  time; three of them failed in those ten days.
 - **An AI's tests are a little flakier, and copy what they see.** LLM tests
   for four databases had "a slightly higher proportion of flaky tests"
   than the existing ones, and both models "transferred the flakiness from
@@ -52,7 +52,7 @@ in athanor.
   against 2n), not absolute speed, and allow slack. A bound that sits near
   the observed time measures the runner, not the code.
   [Go maplinear][go-map], [Chromium][chromium]
-- **The fix for agents is a check that can fail, not a prompt.** Meta keeps
+- **For agents, the sources rely on checks that can fail.** Meta keeps
   an LLM test only if it passes five runs out of five. Firefox reruns every
   added or changed test before merge. Anthropic's Claude Code guidance says
   "'All tests pass' on its own tells you very little". [Meta TestGen][testgen],
@@ -62,7 +62,7 @@ in athanor.
 
 ## This repo's own CI
 
-The gate workflow ran 300 times from 2026-11-28 to 2026-12-07; 19 runs
+The gate workflow ran 300 times from 2026-11-28 to 2026-12-07 (UTC); 19 runs
 failed. No run was rerun on the same commit, so none is proven flaky: each
 was cleared by a new commit. Sorted by what failed:
 
@@ -74,19 +74,23 @@ was cleared by a new commit. Sorted by what failed:
 | Install and identity tests | 2 | Windows, macOS |
 | A failure outside the test reporter | 4 | Windows 3, macOS 1 |
 
-The four tests that assert wall time:
+The seven tests that assert wall time. "Seen" is the whole test's time from
+the logs, or the timed span where a failure message gave it:
 
 | Test | Bound | Seen | Failed |
 | --- | --- | --- | --- |
-| guard: a long adversarial command is judged well inside the hook's timeout | 12,000 ms | 2.0–9.3 s passing, 12.5 s failing | once, macOS |
-| guard C11: 1 MiB adversarial inputs complete under 3000 ms | 3,000 ms per input | 3.1–3.9 s on the failing input | three times, macOS |
-| guard PACT-197 G1: a glob of many stars is answered under 3000 ms | 3,000 ms | 3.6–5.5 s, then about 255 ms for the whole test once fixed | once, on its own PR |
-| coverage: a crafted heading line does not stall the draft | 2,000 ms | about 3 ms | never |
+| guard: a long adversarial command is judged well inside the hook's timeout | under 12,000 ms | 2.0–9.3 s passing, 12.5 s failing | once, macOS |
+| guard C11: 1 MiB adversarial inputs complete under 3000 ms | under 3,000 ms per input | 3.1–3.9 s on the failing input | three times, macOS |
+| guard PACT-197 G1: a glob of many stars is answered under 3000 ms | under 3,000 ms | 3.6–5.5 s, then about 255 ms for the whole test once fixed | once, on its own PR |
+| coverage: a crafted heading line does not stall the draft | under 2,000 ms | 3–13 ms | never |
+| cleaner PACT-170 C7: show over 2000 package links finishes in under 10 seconds | under 10,000 ms for `show` | whole test 0.7–2.1 s on Linux, 2.4–7.1 s on macOS, 17.5–25.7 s on Windows; the timed span isn't logged | never |
+| clef: an orphan still loading keeps its record | under 1,000 ms | whole test 2.1–2.3 s; the timed span isn't logged | never |
+| clef: a live pid whose port stays closed for 2 s | at least 1,900 ms | not logged | never |
 
 What they show:
 
-- **The two that held have a wide margin.** The coverage test runs in about
-  3 ms against 2,000 ms. G1, once fixed, runs in about 255 ms for the whole
+- **The two that held have a wide margin.** The coverage test runs in 3 to
+  13 ms against 2,000 ms. G1, once fixed, runs in about 255 ms for the whole
   test against 3,000 ms per timing (three athanor runs, 4 CPUs). The bad
   cases they guard against, exponential backtracking, take far longer than
   the bound, so the margin costs nothing.
@@ -101,12 +105,15 @@ What they show:
   The test can't tell a slow runner from a slow guard.
 - **C11's bound sits close to what macOS takes.** It failed three times on
   macOS, by 4 to 30%.
-- **The races are on `main`.** The Clef sweep test ("an orphan that finishes
-  loading during the sweep is ended") failed on `main` twice and on a branch
-  once, each at about 5.1 s, after PACT-107 had already fixed one race in
-  the same tests. The repo's rule sends a failure on code a change doesn't
-  touch to one rerun and then to the owner (`docs/agents/gate-tests.md`), but
-  nothing records that the same test failed before.
+- **The races are on `main`.** Two Clef sweep tests failed with the same
+  error, "orphan startup probe returned refused", at about 5.1 s: "an
+  orphan that finishes loading during the sweep is ended" on `main` once and
+  on a branch once, and "a record whose listener is a record dated before
+  boot" on `main` once. The third failure on `main` was a Clef stop test.
+  PACT-107 had already fixed one race in these tests. The repo's rule sends
+  a `gate-windows` failure on code a change doesn't touch to one rerun and
+  then to the owner (`docs/agents/gate-tests.md`); no rule covers the Linux
+  and macOS jobs, and nothing records that the same test failed before.
 
 Grimoire's two cases fit the same sorting. GRIM-237's test drives a fake
 clock through about 26 simulated seconds, one step a second; each step costs
@@ -243,24 +250,29 @@ for its cost.
    time it was seen to take on the slowest CI job, and keeps a margin of
    about 10× (the two tests here that held have 10× and more). A complexity
    claim compares growth (n against 2n) where it can. This keeps timing
-   tests and asks each to show it measures the code, not the runner. Home:
-   "Writing a gate test" in `docs/agents/gate-tests.md` here; the pact's
-   `test-driven-development` skill for every repo.
+   tests and asks each to show it measures the code under claim. Home:
+   "Writing a gate test" in `docs/agents/gate-tests.md` here; for every
+   repo, the Build row of the pact's Software Delivery playbook, or
+   `integrity-lens` (item 5). The `test-driven-development` skill that
+   playbook names comes from a plugin, which the pact doesn't edit.
 2. **Changing a bound shows the numbers.** Raising a bound or shrinking a
    timed input to make a red test pass cites the measured times, as the type
    check's "never raise a count to pass it" does for counts. It answers the
    cheap move the gaming studies name. Home: same as 1.
 3. **A near-limit report.** The runner already prints each test's duration
-   on all three OS jobs. A small script could list tests whose slowest run
-   passes half their bound, or half the harness's default timeout where
-   they set none (GRIM-237's case). Cheap, read-only, and it would have
-   shown the adversarial-command test at 9.3 s of 12 s. Home: this repo's
-   gate first, then grimoire.
+   on all three OS jobs. A test that asserts wall time would also print its
+   timed span, and a small script would list tests whose slowest passing
+   run takes more than half their bound, and tests with no bound of their
+   own whose duration takes more than half the harness's default timeout
+   (GRIM-237's case). Cheap and read-only; it would have shown the
+   adversarial-command test at 9.3 s of 12 s. Home: this repo's gate first,
+   then grimoire.
 4. **A recurring failure gets an issue.** When a test fails on code the
    change didn't touch, the session looks for an issue on that test and
-   adds the run to it, or files one. The Clef sweep test failed on `main`
-   three times with no record linking them. Home: the gate-windows bullet
-   in `docs/agents/gate-tests.md`, widened to every job.
+   adds the run to it, or files one. Clef sweep and stop tests failed on
+   `main` three times in one day with no record linking them. Home: the
+   gate-windows bullet in `docs/agents/gate-tests.md`, widened to every
+   job.
 5. **`integrity-lens` asks one more question:** can this test fail for a
    reason outside the claim (clock, OS, order, load, a path's length)? It
    reads every new test already. Home: `pact/agents/`, a pact text change.
@@ -271,8 +283,8 @@ for its cost.
 7. **Rerun new tests before merge,** five times on each of the three jobs.
    Meta's and Firefox's practice. It costs CI time on every PR and, by the
    rerun figures, finds only frequent flakiness; it can't catch a test that
-   fails only on a starved runner. Weigh it after 3, which shows whether the
-   problem is frequent.
+   fails only on a starved runner. Weigh it after the near-limit report
+   (item 3) shows how often tests run close to their limits.
 
 Not proposed: a ban on timing-bound tests, quarantine (Google's warning),
 or automatic retries in CI, which would hide the races on `main`.
@@ -317,8 +329,8 @@ or automatic retries in CI, which would hide the races on `main`.
 [case]: https://learn.microsoft.com/en-us/windows/wsl/case-sensitivity
 [gitattr]: https://git-scm.com/docs/gitattributes
 
-The CI figures cover gate runs 2026-11-28 to 2026-12-07 as `gh run list`
-returned them on 2026-12-06. Durations come from the spec reporter's
+The CI figures cover gate runs 2026-11-28 to 2026-12-07, in UTC, as
+`gh run list` returned them late on 2026-12-06, local time. Durations come from the spec reporter's
 per-test times in each failed job's log; passing runs' times come from the
 same logs, where the failing job printed them. The Jhanglani category
 figures (non-determinism, file I/O) could not be read verbatim and are left
