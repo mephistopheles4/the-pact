@@ -134,8 +134,9 @@ how every session in every repo behaves. So:
   finished work there, with no permission prompt; fails on
   no nudge, a nudge on every tool call, or a prompt for the write. *Across
   compaction:* the first turn after compaction shows the "own notes" line and
-  the file's text, with its `## Standing yeses` section first, and the summary names the file; fails if either is
-  missing. *Surfaces:* the same three on the Desktop Code tab, a `claude --bg`
+  the file's text, with its `## Standing yeses` section first, its `### Skills the owner invoked`
+  list inside it, and its `## Skills the agent invoked` section second, and the
+  summary names the file; fails if any of these is missing. *Surfaces:* the same three on the Desktop Code tab, a `claude --bg`
   session, a cloud session and an Opus session; the Windows run watches
   whether a `node` in a cloned project's folder is run before the PATH's.
   *On any failure:* at home, set `auto-compact-window` to `0` and install; in
