@@ -750,12 +750,14 @@ function editAgConfig(io, change) {
   const servers = { ...(v.mcpServers ?? {}) };
   change(servers);
   const next = { ...v, mcpServers: servers };
+  let copied = false;
   try {
     io.fs.mkdirSync(join(io.home, '.gemini', 'antigravity'), { recursive: true });
     if (existed) {
       try {
         io.fs.copyFileSync(path, `${path}${AG_BACKUP}`, io.fs.constants.COPYFILE_EXCL);
         io.fs.chmodSync(`${path}${AG_BACKUP}`, mode);
+        copied = true;
       } catch (e) {
         if (e?.code !== 'EEXIST') throw e;
       }
@@ -776,6 +778,7 @@ function editAgConfig(io, change) {
   } catch {
     refuse('entry/write');
   }
+  return copied;
 }
 
 /**
@@ -792,13 +795,19 @@ function harnessFor(io, p) {
         const servers = isObject(v) && isObject(v.mcpServers) ? v.mcpServers : {};
         if (!Object.hasOwn(servers, name)) return { kind: 'none' };
         const e = servers[name];
-        const want = claudeEntry(io);
-        const ours = isObject(e) && e.type === 'http' && e.url === MCP_URL && e.headersHelper === want.headersHelper;
+        // The pact's by the tool's path and the provider (S6.3), whichever Node runs it: a Node upgrade changes that path.
+        const tail = ` ${quoteArg(io.script)} header --provider claude`;
+        const helper = isObject(e) && typeof e.headersHelper === 'string' ? e.headersHelper : '';
+        const ours = isObject(e) && e.type === 'http' && e.url === MCP_URL && helper.endsWith(tail) && /^"[^"]+"$/.test(helper.slice(0, -tail.length));
         return { kind: ours ? 'ours' : 'other', shape: shapeOf(e, isObject(e) ? e.command : undefined) };
+      },
+      ready: () => {
+        claude();
       },
       write: async (name, replace) => {
         if (replace && (await runHarness(io, claude(), ['mcp', 'remove', '--scope', 'user', name]))?.status !== 0) refuse('entry/write');
         if ((await runHarness(io, claude(), ['mcp', 'add-json', '--scope', 'user', name, JSON.stringify(claudeEntry(io))]))?.status !== 0) refuse('entry/write');
+        return false;
       },
       remove: async name => {
         if ((await runHarness(io, claude(), ['mcp', 'remove', '--scope', 'user', name]))?.status !== 0) refuse('entry/write');
@@ -822,12 +831,16 @@ function harnessFor(io, p) {
           return refuse('entry/read');
         }
         const tr = isObject(v) && isObject(v.transport) ? v.transport : {};
-        const ours = tr.type === 'stdio' && tr.command === io.execPath && runsTool(io, p, tr.command, tr.args) && tr.args.length === 4;
+        const ours = tr.type === 'stdio' && runsTool(io, p, tr.command, tr.args) && tr.args.length === 4;
         return { kind: ours ? 'ours' : 'other', shape: shapeOf(tr, tr.command) };
       },
       write: async (name, replace) => {
         if (replace && (await runHarness(io, codex(), ['mcp', 'remove', name]))?.status !== 0) refuse('entry/write');
         if ((await runHarness(io, codex(), ['mcp', 'add', name, '--', io.execPath, ...bridgeArgs(io, p)]))?.status !== 0) refuse('entry/write');
+        return false;
+      },
+      ready: () => {
+        codex();
       },
       remove: async name => {
         if ((await runHarness(io, codex(), ['mcp', 'remove', name]))?.status !== 0) refuse('entry/write');
@@ -841,9 +854,10 @@ function harnessFor(io, p) {
       const servers = v?.mcpServers ?? {};
       if (!Object.hasOwn(servers, name)) return { kind: 'none' };
       const e = servers[name];
-      const ours = isObject(e) && e.command === io.execPath && runsTool(io, p, e.command, e.args) && e.args.length === 4;
+      const ours = isObject(e) && runsTool(io, p, e.command, e.args) && e.args.length === 4;
       return { kind: ours ? 'ours' : 'other', shape: shapeOf(e, isObject(e) ? e.command : undefined) };
     },
+    ready: () => {},
     write: async name => editAgConfig(io, servers => {
       servers[name] = { command: io.execPath, args: bridgeArgs(io, p) };
     }),
@@ -921,7 +935,8 @@ async function bridge(io, p) {
     const text = JSON.stringify(v);
     // A reply that would carry the token is not relayed; a request still gets its answer, as an error.
     if ([...io.secrets].some(x => text.includes(x))) {
-      if (isObject(v) && Object.hasOwn(v, 'id')) io.out(`${JSON.stringify({ jsonrpc: '2.0', id: v.id, error: { code: -32000, message: 'Linear MCP reply withheld: it held a token' } })}\n`);
+      const id = isObject(v) && Object.hasOwn(v, 'id') && [...io.secrets].some(x => JSON.stringify(v.id ?? null).includes(x)) ? null : v?.id;
+      if (isObject(v) && Object.hasOwn(v, 'id')) io.out(`${JSON.stringify({ jsonrpc: '2.0', id, error: { code: -32000, message: 'Linear MCP reply withheld: it held a token' } })}\n`);
       return;
     }
     io.out(`${text}\n`);
@@ -1051,6 +1066,7 @@ async function setup(io, p, { name, idRef, secretRef, store, replace }) {
   const h = harnessFor(io, p);
   const before = await h.read(name);
   if (before.kind === 'other' && !replace) refuse('entry/other');
+  h.ready();
   // Which store takes the token, before the first mint (as signet's and gh-app's setup).
   if (store === 'file') {
     if (io.platform !== 'linux') refuse('usage');
@@ -1079,10 +1095,14 @@ async function setup(io, p, { name, idRef, secretRef, store, replace }) {
     refuse('store');
   }
   await mint(io, p, { wait: true });
-  // The entry is written only once the mint has passed (S3.4).
-  if (before.kind === 'other') say(io, `linear-app: replacing the ${HARNESS[p]} entry ${name}: ${before.shape}`);
-  await h.write(name, before.kind !== 'none');
+  // The entry is written only once the mint has passed (S3.4), and read again first: Codex's add and the Antigravity
+  // edit replace a name without asking, so one that appeared during the mint is refused as before.
+  const now = await h.read(name);
+  if (now.kind === 'other' && before.kind !== 'other') refuse('entry/other');
+  if (now.kind === 'other') say(io, `linear-app: replacing the ${HARNESS[p]} entry ${name}: ${now.shape}`);
+  const copied = await h.write(name, now.kind !== 'none');
   say(io, `linear-app: ${HARNESS[p]} entry ${name} written`);
+  if (copied) say(io, `linear-app: the original ${basename(agConfig(io))} was copied to ${basename(agConfig(io))}${AG_BACKUP} first`);
   say(io, `linear-app: ${p} set up`);
 }
 

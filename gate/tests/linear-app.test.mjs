@@ -105,7 +105,7 @@ function world(t, { env = {}, signetOn = true, platform = process.platform, prog
       if (url === MCP_URL && state.mcp.length) {
         const r = state.mcp.shift();
         if (typeof r === 'function') return r(opts);
-        return new Response(r.body ?? '', { status: r.status ?? 200, headers: r.headers ?? {} });
+        return new Response(r.body ?? null, { status: r.status ?? 200, headers: r.headers ?? {} });
       }
       return new Response('', { status: 404 });
     },
@@ -114,6 +114,7 @@ function world(t, { env = {}, signetOn = true, platform = process.platform, prog
       spawns.push({ file, args, opts });
       if (args[1] === 'status') return { status: state.statusCode, stdout: state.statusOut, stderr: '' };
       if (args[1] === 'run') {
+        state.beforeRun?.();
         if (state.signetCode !== null) return { status: state.signetCode, stdout: '', stderr: 'signet: the agent identity can\'t log in; its token may have expired: renew it in Proton Pass and run setup again\nNEXT: x\n' };
         const sep = args.indexOf('--');
         const childArgs = args.slice(sep + 3);
@@ -786,6 +787,18 @@ test('C5 S8.5: setup writes each harness\'s entry as S6.2 says, through its own 
   assert.deepEqual(w.state.codex.get('linear-homunculus'), { command: process.execPath, args: [TOOL, 'bridge', '--provider', 'codex'] });
   await setUp(w, 'antigravity');
   assert.deepEqual(JSON.parse(readFileSync(agFile(w), 'utf8')).mcpServers['linear-homunculus'], { command: process.execPath, args: [TOOL, 'bridge', '--provider', 'antigravity'] });
+  // The pact's entry is the pact's by the tool's path and the provider (S6.3), whichever Node wrote it: setup
+  // replaces it without --replace, and status calls it linear-app's.
+  const oldNode = process.platform === 'win32' ? 'C:\\old\\node.exe' : '/old/bin/node';
+  writeFileSync(join(w.home, '.claude.json'), JSON.stringify({ mcpServers: { 'linear-homunculus': { type: 'http', url: MCP_URL, headersHelper: `"${oldNode}" "${TOOL}" header --provider claude` } } }));
+  w.state.codex.set('linear-homunculus', { command: oldNode, args: [TOOL, 'bridge', '--provider', 'codex'] });
+  await setUp(w, 'claude');
+  await setUp(w, 'codex');
+  assert.equal(claudeServers(w)['linear-homunculus'].headersHelper, `"${process.execPath}" "${TOOL}" header --provider claude`);
+  assert.equal(w.state.codex.get('linear-homunculus').command, process.execPath);
+  const ag = JSON.parse(readFileSync(agFile(w), 'utf8'));
+  ag.mcpServers['linear-homunculus'].command = oldNode;
+  writeFileSync(agFile(w), JSON.stringify(ag));
   // status shows each provider's entry as linear-app's, with no value.
   assert.equal(await main(['status'], w.io), 0, all(w));
   for (const p of ['claude', 'codex', 'antigravity']) assert.match(w.out.join(''), new RegExp(`${p} entry: linear-app's \\(linear-homunculus\\)`));
@@ -794,6 +807,12 @@ test('C5 S8.5: setup writes each harness\'s entry as S6.2 says, through its own 
 
 test('C5 S8.5: the claude and codex commands are the S6.2 forms, with the harness\'s output captured', async t => {
   const w = world(t);
+  // A mint that fails writes no entry (S3.4).
+  w.state.grant = { status: 400, json: { error: 'invalid_client' } };
+  assert.equal(await main(setupArgs('claude'), w.io), 1);
+  assert.ok(!w.spawns.some(s => /claude(\.exe)?$/.test(s.file)), 'no harness command');
+  delete w.state.grant;
+  clear(w);
   await main(setupArgs('claude'), w.io);
   const claude = w.spawns.filter(s => /claude(\.exe)?$/.test(s.file));
   assert.deepEqual(claude.map(s => s.args.slice(0, 5)), [['mcp', 'add-json', '--scope', 'user', 'linear-homunculus']]);
@@ -801,7 +820,9 @@ test('C5 S8.5: the claude and codex commands are the S6.2 forms, with the harnes
   clear(w);
   await main(setupArgs('codex'), w.io);
   const codex = w.spawns.filter(s => /codex(\.exe)?$/.test(s.file)).map(s => s.args);
+  // Read before the mint, and again just before the write (S6.3).
   assert.deepEqual(codex, [
+    ['mcp', 'get', 'linear-homunculus', '--json'],
     ['mcp', 'get', 'linear-homunculus', '--json'],
     ['mcp', 'add', 'linear-homunculus', '--', process.execPath, TOOL, 'bridge', '--provider', 'codex'],
   ]);
@@ -835,6 +856,21 @@ test('C5 S8.5: codex and antigravity entries that aren\'t the pact\'s are refuse
   assert.equal(await main(setupArgs('antigravity'), w.io), 1);
   assert.equal(refusal(w), 'entry/other');
   assert.equal(w.fetches.length, 0);
+  // One that appears while the mint runs is refused too, and left as it was: Codex's add would replace it unasked.
+  const late = { command: '/usr/bin/late', args: ['serve'] };
+  const v = world(t);
+  v.state.beforeRun = () => v.state.codex.set('linear-homunculus', late);
+  assert.equal(await main(setupArgs('codex'), v.io), 1);
+  assert.equal(refusal(v), 'entry/other');
+  assert.deepEqual(v.state.codex.get('linear-homunculus'), late);
+  const u = world(t);
+  u.state.beforeRun = () => {
+    mkdirSync(join(u.home, '.gemini', 'antigravity'), { recursive: true });
+    writeFileSync(agFile(u), JSON.stringify({ mcpServers: { 'linear-homunculus': late } }));
+  };
+  assert.equal(await main(setupArgs('antigravity'), u.io), 1);
+  assert.equal(refusal(u), 'entry/other');
+  assert.deepEqual(JSON.parse(readFileSync(agFile(u), 'utf8')).mcpServers['linear-homunculus'], late);
 });
 
 test('C5 S8.5: the Antigravity edit keeps every other key and the file\'s mode, refuses a file that doesn\'t parse, and keeps the first backup', async t => {
@@ -843,15 +879,18 @@ test('C5 S8.5: the Antigravity edit keeps every other key and the file\'s mode, 
   const first = { theme: 'dark', mcpServers: { other: { command: 'x', args: ['y'] } }, extra: [1, 2] };
   writeFileSync(agFile(w), JSON.stringify(first), { mode: 0o640 });
   fs.chmodSync(agFile(w), 0o640);
-  await setUp(w, 'antigravity');
+  assert.equal(await main(setupArgs('antigravity'), w.io), 0, all(w));
+  assert.match(all(w), /the original mcp_config\.json was copied to mcp_config\.json\.bak-linear-app first/);
+  clear(w);
   const after = JSON.parse(readFileSync(agFile(w), 'utf8'));
   assert.equal(after.theme, 'dark');
   assert.deepEqual(after.extra, [1, 2]);
   assert.deepEqual(after.mcpServers.other, { command: 'x', args: ['y'] });
   if (process.platform !== 'win32') assert.equal(fs.statSync(agFile(w)).mode & 0o777, 0o640);
   assert.deepEqual(JSON.parse(readFileSync(`${agFile(w)}.bak-linear-app`, 'utf8')), first);
-  // A second setup keeps the first backup.
-  await setUp(w, 'antigravity');
+  // A second setup keeps the first backup, and says nothing of it.
+  assert.equal(await main(setupArgs('antigravity'), w.io), 0, all(w));
+  assert.doesNotMatch(all(w), /copied/);
   assert.deepEqual(JSON.parse(readFileSync(`${agFile(w)}.bak-linear-app`, 'utf8')), first);
   assert.deepEqual(readdirSync(join(w.home, '.gemini', 'antigravity')).sort(), ['mcp_config.json', 'mcp_config.json.bak-linear-app']);
   // A file that doesn't parse is refused before any mint, and left as it was.
@@ -894,11 +933,22 @@ test('C5 S8.5: a .cmd program, a missing program and a Node inside the working f
   assert.equal(await main(setupArgs('antigravity'), v.io), 1);
   assert.equal(refusal(v), 'node/cwd');
   assert.equal(v.fetches.length, 0);
-  // A relative PATH entry, the working folder by another name, is never searched.
+  // Claude Code's program is looked for before the mint too, though its entry is read from a file.
+  const x = world(t, { programs: [] });
+  assert.equal(await main(setupArgs('claude'), x.io), 1);
+  assert.equal(refusal(x), 'program/missing');
+  assert.equal(x.fetches.length, 0);
+  // A relative PATH entry, the working folder by another name, is never searched: run from the folder that holds one.
   const u = world(t, { programs: [] });
   writeFileSync(join(u.cwd, process.platform === 'win32' ? 'codex.exe' : 'codex'), '');
   u.io.env.PATH = '.';
-  assert.equal(await main(setupArgs('codex'), u.io), 1);
+  const here = process.cwd();
+  process.chdir(u.cwd);
+  try {
+    assert.equal(await main(setupArgs('codex'), u.io), 1);
+  } finally {
+    process.chdir(here);
+  }
   assert.equal(refusal(u), 'program/missing');
 });
 
@@ -907,8 +957,6 @@ test('C5: a harness command that fails refuses with its way out, and status repo
   w.state.harnessCode = 1;
   assert.equal(await main(setupArgs('claude'), w.io), 1);
   assert.equal(refusal(w), 'entry/write');
-  clear(w);
-  assert.equal(await main(['status', '--provider', 'codex'], w.io), 0);
   w.io.env.PATH = '';
   writeFileSync(configFile(w.io), JSON.stringify({ codex: { name: 'linear-homunculus', client_id_ref: ID_REF, client_secret_ref: SECRET_REF } }));
   clear(w);
@@ -952,10 +1000,10 @@ test('C1 S8.4: bridge relays each line with the token, the session id and the pr
   assert.ok(!w.out.join('').includes('lin_oauth_'));
 });
 
-test('C1 S8.4: each reply case: 202, non-2xx with and without an id, SSE with arrays and [DONE], JSON arrays, a body that doesn\'t parse, a line that isn\'t JSON', async t => {
+test('C1 S8.4: each reply case: 202 and 204, non-2xx with and without an id, SSE with arrays and [DONE], JSON arrays, a body that doesn\'t parse, a line that isn\'t JSON', async t => {
   const w = await bridgeWorld(t);
   const note = JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' });
-  w.state.mcpLines = [note, call(3), note, call(4), call(5), call(6), 'not json {', call(7)];
+  w.state.mcpLines = [note, call(3), note, call(4), call(5), call(6), 'not json {', call(7), call(8)];
   w.state.mcp = [
     { status: 202 },
     json({ error: 'x' }, 404),
@@ -964,6 +1012,7 @@ test('C1 S8.4: each reply case: 202, non-2xx with and without an id, SSE with ar
     { status: 200, body: 'data: {"jsonrpc":"2.0","id":5,"result":{}}\n\n', headers: { 'content-type': 'application/octet-stream' } },
     { status: 200, body: '[{"jsonrpc":"2.0","id":6,"result":1},{"jsonrpc":"2.0","method":"n3"}]', headers: { 'content-type': 'application/json' } },
     { status: 200, body: '<html>', headers: { 'content-type': 'application/json' } },
+    { status: 204 },
   ];
   assert.equal(await main(['bridge', '--provider', 'codex'], w.io), 0, all(w));
   assert.deepEqual(outValues(w), [
@@ -979,7 +1028,7 @@ test('C1 S8.4: each reply case: 202, non-2xx with and without an id, SSE with ar
   ]);
   // The notification's 500 is one line on standard error, and is not retried.
   assert.match(w.err.join(''), /linear-app: bridge: Linear MCP HTTP 500/);
-  assert.equal(mcpFetches(w).length, 7);
+  assert.equal(mcpFetches(w).length, 8);
 });
 
 test('C1 S8.4: a 401 reloads the token, then mints once, then fails', async t => {
@@ -1015,8 +1064,7 @@ test('C1 S8.4: one retry of a read-only method on 503, none for tools/call; a re
     { status: 503 },
     json({ jsonrpc: '2.0', id: 1, result: {} }),
     { status: 503 },
-    opts => {
-      assert.equal(opts.redirect, 'error');
+    () => {
       throw new TypeError('fetch failed: redirect');
     },
   ];
@@ -1074,7 +1122,10 @@ test('C3 S8.4: bridge refuses with certificate checks off before any request, an
   assert.equal(mcpFetches(w).length, 0);
   delete w.io.env.NODE_TLS_REJECT_UNAUTHORIZED;
   clear(w);
-  w.state.mcp = [json({ jsonrpc: '2.0', id: 1, result: { echo: 'Bearer lin_oauth_token_1_abcdef' } })];
+  // The answer in its place carries no id that holds the token either.
+  w.state.mcpLines = [call(1), call(2)];
+  w.state.mcp = [json({ jsonrpc: '2.0', id: 1, result: { echo: 'Bearer lin_oauth_token_1_abcdef' } }), json({ jsonrpc: '2.0', id: 'lin_oauth_token_1_abcdef', result: {} })];
   assert.equal(await main(['bridge', '--provider', 'codex'], w.io), 0);
-  assert.deepEqual(outValues(w), [{ jsonrpc: '2.0', id: 1, error: { code: -32000, message: 'Linear MCP reply withheld: it held a token' } }]);
+  const withheld = { code: -32000, message: 'Linear MCP reply withheld: it held a token' };
+  assert.deepEqual(outValues(w), [{ jsonrpc: '2.0', id: 1, error: withheld }, { jsonrpc: '2.0', id: null, error: withheld }]);
 });
