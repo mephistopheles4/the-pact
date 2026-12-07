@@ -627,7 +627,7 @@ const ISSUE_ARGV = (...labels) => ['issue', '--repo', TARGET, '--title-file', '@
     { id: 'number-17-digits', plant: asSurface(COMMENT_ARGV('12345678901234567')), fails: ['post/pattern'], why: 'over sixteen digits' },
     { id: 'number-unsafe', plant: asSurface(COMMENT_ARGV('9007199254740993')), fails: ['post/pattern'], why: 'sixteen digits past the safe integers' },
     { id: 'label-long', plant: asSurface(ISSUE_ARGV('x'.repeat(51))), fails: ['post/pattern'], why: 'a label over 50' },
-    { id: 'label-slash', plant: asSurface(ISSUE_ARGV('a/b')), fails: ['post/pattern'], why: 'a character outside the set' },
+    { id: 'label-control', plant: asSurface(ISSUE_ARGV('a\tb')), fails: ['post/pattern'], why: 'a control character' },
     { id: 'label-empty', plant: asSurface(ISSUE_ARGV('')), fails: ['post/pattern'], why: 'an empty label' },
     { id: 'body-directory', plant: tree => setOpt('--body', '@sub')({ ...tree, 'sub/x.md': 'x\n' }), fails: ['file/not-regular'], why: 'a directory' },
     { id: 'body-missing', plant: setOpt('--body', '@nothing.md'), fails: ['file/unreadable'], why: 'no such file' },

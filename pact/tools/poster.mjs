@@ -147,7 +147,8 @@ const AS_SOURCE = '^[A-Za-z0-9-]{1,39}(?:\\[bot\\])?$';
 const REPO_RE = /^([A-Za-z0-9-]{1,39})\/([A-Za-z0-9._-]{1,100})$/;
 const NUMBER_RE = /^[1-9][0-9]{0,15}$/;
 const BRANCH_RE = /^[A-Za-z0-9._/-]{1,255}$/;
-const LABEL_RE = /^[A-Za-z0-9 :._-]{1,50}$/;
+// A label (PACT-231): 1 to 50 code points, none a control, format or surrogate character, or a line or paragraph separator.
+const LABEL_RE = /^[^\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]{1,50}$/u;
 const LABEL_SOURCE = '[a-z0-9][a-z0-9-]{0,49}';
 // The one upper-case shape a signer takes (#580): `pr-<KEY>-<n>`, the key a team's, the number the item's. No other upper-case label opens.
 const KEYED_SOURCE = 'pr-[A-Z][A-Z0-9]{1,9}-[1-9][0-9]{0,15}';
@@ -431,7 +432,8 @@ function validate(schema, value, path, out) {
     case 'string': {
       const n = chars(value);
       if ((schema.minLength !== undefined && n < schema.minLength) || (schema.maxLength !== undefined && n > schema.maxLength)) return bad('post/length');
-      if (schema.pattern !== undefined && !new RegExp(schema.pattern).test(value)) bad(schema['x-rule'] ?? 'post/pattern');
+      // With the u flag, as JSON Schema reads a pattern, so `\p{...}` works and a count is in code points (PACT-231).
+      if (schema.pattern !== undefined && !new RegExp(schema.pattern, 'u').test(value)) bad(schema['x-rule'] ?? 'post/pattern');
       return;
     }
     case 'integer':

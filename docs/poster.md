@@ -363,7 +363,7 @@ fields are also scanned, each as its own field, so a refusal names it:
 | `as` | A login the `gh` login must equal; needed when `GH_TOKEN` or `GITHUB_TOKEN` is set | `post/pattern`, `as/differs`, `as/missing` |
 | `kind` | One of the nine kinds (Kinds, above); not on an edit | `post/pattern`, `post/kind`, `post/field` |
 | `title` | One line of 1 to 120 characters, no space at either end | `post/length`, `post/pattern` |
-| `labels` | 0 to 10 label names: letters, digits, spaces and `:._-`, at most 50 characters. A label the repo doesn't have is created by GitHub, and stays | `post/pattern` |
+| `labels` | 0 to 10 label names: any text of 1 to 50 characters (code points) with no control, format or surrogate character and no line or paragraph separator. A label the repo doesn't have is created by GitHub, and stays | `post/pattern` |
 | `answers` | `issue <n>`, `pull request <n>` or `comment <id>`; a `decision` only | `post/pattern`, `post/field` |
 | `head`, `base` | A branch; `head` may be `owner:branch` with the repo's own owner | `post/pattern`, `owner/head` |
 | `draft` | A boolean; opens the pull request as a draft | `post/type` |
