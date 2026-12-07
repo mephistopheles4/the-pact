@@ -341,6 +341,8 @@ const fold = (p, platform) => (platform === 'win32' ? resolve(p).toLowerCase() :
 // Two separators open a network or device path; resolving one on Windows can
 // contact its host. A device prefix before a drive letter is a local path.
 const NET_RE = /^[\\/]{2}/;
+// An NT path (`\??\UNC\host\share`, `\??\GLOBALROOT\Device\Mup\...`) opens a share too; one naming a drive is local.
+const NT_RE = /^[\\/]\?\?[\\/](?![A-Za-z]:)/;
 const DEVICE_DRIVE_RE = /^[\\/]{2}[?.][\\/](?=[A-Za-z]:)/;
 const local = p => p.replace(DEVICE_DRIVE_RE, '');
 
@@ -351,7 +353,7 @@ const AUTOFS_RE = /^\/net(?:\/|$)/;
 const AUTOFS_MAC_RE = /^\/(?:net|network\/servers)(?:\/|$)/i;
 
 /** Whether reading `p` could reach another host: a network path, or an autofs path under /net (macOS: also /Network/Servers). */
-const remote = (p, platform) => NET_RE.test(local(p)) || (platform === 'darwin' ? AUTOFS_MAC_RE.test(p) : platform !== 'win32' && AUTOFS_RE.test(p));
+const remote = (p, platform) => NET_RE.test(local(p)) || NT_RE.test(p) || (platform === 'darwin' ? AUTOFS_MAC_RE.test(p) : platform !== 'win32' && AUTOFS_RE.test(p));
 
 /**
  * Whether a link target, as `readlink` returned it, may be followed (#442).

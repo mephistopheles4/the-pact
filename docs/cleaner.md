@@ -152,7 +152,11 @@ with an override tag, a third line, a checkpoint, says who may pass it.
   any `core.worktree`, "its config points git at another folder". git loads
   the repository's `config` and the worktree's own `config.worktree` at its
   first call in the worktree, includes and all, so the cleaner reads both
-  first, as files with no includes, from the main worktree.
+  first, as files with no includes, from the main worktree. A network path
+  here is a value opening with two slashes or `\??\` (no drive after it),
+  or under an autofs root. The repository's config is loaded by git's own
+  reads in the main worktree before this check, which covers only the
+  linked worktrees.
 - **A `.git` entry below its root, in every run**: "holds a .git entry
   below its root, which git does not see". A file or folder named `.git` in any
   letter case that is not a populated submodule's `.git` as git sees it: a

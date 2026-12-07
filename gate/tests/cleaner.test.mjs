@@ -3333,6 +3333,8 @@ test('PACT-192: an include, a network-path value or a core.worktree in the workt
   const missing = join(away, 'missing.cfg').replace(/\\/g, '/');
   f.git(f.add('inc'), 'config', '--worktree', 'include.path', missing);
   f.git(f.add('net'), 'config', '--worktree', 'remote.extra.url', '//pact.invalid/share/r');
+  // The NT spelling of a share, which Windows opens as one.
+  f.git(f.add('netnt'), 'config', '--worktree', 'core.excludesFile', '\\??\\UNC\\pact.invalid\\share\\x');
   const wtree = f.add('wtree');
   f.git(wtree, 'config', '--worktree', 'core.worktree', wtree.replace(/\\/g, '/'));
   f.add('linked');
@@ -3341,7 +3343,7 @@ test('PACT-192: an include, a network-path value or a core.worktree in the workt
   const planted = plantLink(target, join(f.root, '.git', 'worktrees', 'linked', 'config.worktree'), 'file');
   if (!planted) t.diagnostic('no link could be made here, so the linked config.worktree case is not checked');
   f.add('plain');
-  const lines = { inc: OWN, net: OWN, wtree: 'its config points git at another folder', ...(planted ? { linked: OWN } : {}) };
+  const lines = { inc: OWN, net: OWN, netnt: OWN, wtree: 'its config points git at another folder', ...(planted ? { linked: OWN } : {}) };
   for (const flags of [[], ['--recoverable']]) {
     const label = flags.join(' ') || 'default';
     const rec = recorded();
