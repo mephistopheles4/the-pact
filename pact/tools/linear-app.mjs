@@ -102,6 +102,7 @@ export const REASONS = Object.freeze({
   'entry/file': "Antigravity's mcp_config.json is not a JSON object with an mcpServers object, so setup left it alone",
   'entry/read': "the harness's server entry could not be read",
   'entry/write': "the harness's server entry could not be written",
+  'guide/list': "signet could not list this provider's vaults or items",
   refused: 'refused: that is not a call linear-app makes; run node linear-app.mjs help',
 });
 
@@ -111,7 +112,7 @@ const SIGNET = 'node "$HOME/.pact/tools/signet.mjs"';
 /** The next step each refusal names, printed straight after its reason: fixed words, one per id in REASONS. */
 export const NEXT = Object.freeze({
   usage: `NEXT: run ${TOOL} help for the modes and their options, fix the command line and run again.`,
-  mode: `NEXT: the modes are setup, mint, header, bridge, status, forget and help; run ${TOOL} help.`,
+  mode: `NEXT: the modes are guide, setup, mint, header, bridge, status, forget and help; run ${TOOL} help.`,
   provider: 'NEXT: give --provider claude, codex or antigravity, and run again.',
   platform: 'NEXT: run it on Windows, macOS or Linux.',
   cloud: "NEXT: a cloud session reaches Linear through its own connector. Hand the step back to the owner's local session.",
@@ -120,7 +121,7 @@ export const NEXT = Object.freeze({
   'signet/off': 'NEXT: add `signet` to the tools list in ~/.pact/config.json, install, and set signet up for this provider in your own terminal.',
   'signet/not-ready': `NEXT: run ${SIGNET} setup --provider <p> in your own terminal, then ${SIGNET} status --provider <p>.`,
   'signet/refused': `NEXT: run ${SIGNET} status --provider <p> in your own terminal`,
-  'config/missing': `NEXT: the owner runs ${TOOL} setup --provider <p> in their own terminal.`,
+  'config/missing': `NEXT: run ${TOOL} guide --provider <p>, which walks the setup.`,
   'child/env': `NEXT: run ${TOOL} mint --provider <p>, which starts the mint through signet.`,
   'grant/refused': "NEXT: check the app's client id and secret in Proton Pass, and that the client-credentials grant is on in the app's settings in Linear, then mint again.",
   'grant/shape': `NEXT: run ${TOOL} mint --provider <p> again; if it fails the same way, tell the owner.`,
@@ -138,11 +139,12 @@ export const NEXT = Object.freeze({
   forget: 'NEXT: fix the step the lines above name, then run forget again.',
   'program/missing': 'NEXT: install the harness, or put the folder that holds its program on PATH, then run setup again.',
   'program/cmd': "NEXT: reinstall with npm install -g @anthropic-ai/claude-code or @openai/codex, so the package beside the .cmd names a .js or .exe entry inside itself, or use the harness's native installer, or put the program's own .exe on PATH; then run setup again.",
-  'node/cwd': 'NEXT: run linear-app from a folder that does not hold the Node it runs on, such as your home folder.',
+  'node/cwd': 'NEXT: make a new empty folder, change to it, and run linear-app again: the folder you ran from holds the Node it runs on.',
   'entry/other': `NEXT: run setup again with another --name, or with --replace to replace that entry; ${TOOL} status shows what is there.`,
   'entry/file': 'NEXT: fix ~/.gemini/antigravity/mcp_config.json so it parses, or move it aside, then run setup again.',
   'entry/read': `NEXT: run the harness's own command (claude mcp list, codex mcp list) to check it works, then run ${TOOL} status again.`,
   'entry/write': `NEXT: run the harness's own command (claude mcp list, codex mcp list) to check it works, then run ${TOOL} setup again; the token is minted already.`,
+  'guide/list': `NEXT: run ${SIGNET} status --provider <p>; once it is ready, run ${TOOL} guide again.`,
   refused: `NEXT: run ${TOOL} help and use one of the calls it lists.`,
 });
 
@@ -1098,15 +1100,20 @@ function signetOn(io) {
   }
 }
 
-/** setup (S3.4): references only, signet ready, then the first mint. The owner's, in their own terminal. */
+/** Whether signet says it is ready for the provider: an agent token and a pass-cli. */
+async function signetReady(io, p) {
+  const st = await inEmptyFolder(io, cwd => io.run(io.execPath, [signetScript(io), 'status', '--provider', p], { cwd, env: cleanEnv(io.env), stdio: ['ignore', 'pipe', 'pipe'], timeout: 60 * 1000 }));
+  const lines = String(st?.stdout ?? '').split(/\r?\n/).map(l => l.trim());
+  return st?.status === 0 && lines.includes('token: present') && lines.some(l => l.startsWith('pass-cli: ') && l !== 'pass-cli: missing');
+}
+
+/** setup (S3.4): references only, signet ready, then the first mint. Run on the owner's word. */
 async function setup(io, p, { name, idRef, secretRef, store, replace }) {
   noTls(io);
   if (!NAME_RE.test(name)) refuse('usage');
   if (!isRef(idRef) || !isRef(secretRef)) refuse('ref');
   if (!signetOn(io)) refuse('signet/off');
-  const st = await inEmptyFolder(io, cwd => io.run(io.execPath, [signetScript(io), 'status', '--provider', p], { cwd, env: cleanEnv(io.env), stdio: ['ignore', 'pipe', 'pipe'], timeout: 60 * 1000 }));
-  const lines = String(st?.stdout ?? '').split(/\r?\n/).map(l => l.trim());
-  if (st?.status !== 0 || !lines.includes('token: present') || !lines.some(l => l.startsWith('pass-cli: ') && l !== 'pass-cli: missing')) refuse('signet/not-ready');
+  if (!(await signetReady(io, p))) refuse('signet/not-ready');
   // The harness entry is checked before the mint (S6.3): one that isn't the pact's is never replaced without --replace.
   nodeOutsideCwd(io);
   const h = harnessFor(io, p);
@@ -1227,6 +1234,83 @@ async function status(io, only) {
   say(io, `store: ${io.credStore.kind ?? 'none'}`);
 }
 
+// ---------------------------------------------------------------- guide (PACT-233)
+
+const APPS_URL = 'https://linear.app/settings/api/applications/new';
+// The field names the guide prescribes: the labels Linear's app page shows. Any name works if setup names it.
+const FIELDS = Object.freeze(['Client ID', 'Client Secret']);
+const SERVER = 'linear';
+
+/** signet list for the provider: vault names, or one vault's item titles with their ids; a refusal names its way out. */
+async function signetList(io, p, vault) {
+  const args = [signetScript(io), 'list', '--provider', p, '--reason', `linear-app guide: find the ${p} Linear client item`];
+  if (vault !== undefined) args.push('--vault', vault);
+  const r = await inEmptyFolder(io, cwd => io.run(io.execPath, args, { cwd, env: cleanEnv(io.env), stdio: ['ignore', 'pipe', 'pipe'], timeout: 2 * 60 * 1000 }));
+  if (r?.status !== 0) refuse('guide/list');
+  return String(r?.stdout ?? '').split(/\r?\n/).filter(l => l.trim() !== '');
+}
+
+/**
+ * guide: for each provider, what is done and the next step. It reads signet's status and list, never a value, and
+ * runs no setup, mint or forget: the setup command it prints is the user's, or a session's on the owner's word.
+ */
+async function guide(io, only, { vault, item }) {
+  let cfg;
+  try {
+    cfg = readConfig(io);
+  } catch {
+    cfg = {};
+  }
+  for (const p of only ? [only] : PROVIDERS) {
+    if (cfg[p]) {
+      await status(io, p);
+      say(io, `${p}: done. To undo: ${TOOL} forget --provider ${p}, or remove the app in Linear's settings.`);
+      continue;
+    }
+    say(io, `${p}: not set up. The steps:`);
+    if (!signetOn(io)) {
+      say(io, `  1. signet: add \`signet\` to the tools list in ~/.pact/config.json, with linear-app, apply the install, then set signet up for ${p} (docs/signet.md), and run this guide again.`);
+      continue;
+    }
+    if (!(await signetReady(io, p))) {
+      say(io, `  1. signet: not ready for ${p}. Run ${SIGNET} setup --provider ${p} (docs/signet.md), then this guide again.`);
+      continue;
+    }
+    const title = item ?? `linear-app-${p}`;
+    say(io, '  1. signet: ready.');
+    say(io, `  2. In Linear, open ${APPS_URL} and make an OAuth app named "${HARNESS[p]}": its name is the author of what ${HARNESS[p]} sessions write. Linear asks for a callback URL: give http://localhost, which client credentials never use. Turn on client credentials. The mint asks for the scopes ${SCOPES.join(',')}, never admin.`);
+    say(io, `  3. In Proton Pass, in a vault ${p}'s signet identity reaches, make an item titled "${title}" holding the app's client id and secret in two fields named "${FIELDS[0]}" and "${FIELDS[1]}", the secret as a hidden field. Any field names work, as long as the setup command names them.`);
+    let where = vault;
+    if (where === undefined) {
+      const vaults = await signetList(io, p);
+      if (vaults.length === 0) {
+        say(io, `  4. ${p}'s signet identity reaches no vault: share a vault with it in Proton Pass, save the item there (step 3), then run this guide again.`);
+        continue;
+      }
+      if (vaults.length !== 1) {
+        say(io, `  4. ${p}'s signet identity reaches ${vaults.length} vaults: run this guide again with --vault <name>, one of:`);
+        for (const v of vaults) say(io, `    ${v}`);
+        continue;
+      }
+      where = vaults[0];
+    }
+    const items = await signetList(io, p, where);
+    if (!items.some(l => l === title || l.startsWith(`${title}  `))) {
+      say(io, `  4. There is no item "${title}" in the vault ${where} yet: make it (step 3), or name yours with --item <title>, then run this guide again.`);
+      continue;
+    }
+    const [idRef, secretRef] = FIELDS.map(f => `pass://${where}/${title}/${f}`);
+    if (!isRef(idRef) || !isRef(secretRef)) {
+      say(io, `  4. "${title}" in ${where} can't be named in a reference: rename the vault or item without quotes, $, backticks, backslashes, = or #, then run this guide again.`);
+      continue;
+    }
+    say(io, `  4. Found "${title}" in ${where}. Run setup from a new empty folder (it refuses one that holds its Node):`);
+    say(io, `    ${TOOL} setup --provider ${p} --name ${SERVER} --client-id "${idRef}" --client-secret "${secretRef}"`);
+    say(io, `    It mints the first token and writes ${HARNESS[p]}'s server entry "${SERVER}". If an entry of that name is there and isn't linear-app's, it leaves it: give another --name, or add --replace.`);
+    say(io, `  5. Then run ${TOOL} status --provider ${p}, and reconnect ${HARNESS[p]}'s Linear connector. To undo: ${TOOL} forget --provider ${p}, or remove the app in Linear's settings.`);
+  }
+}
+
 /** forget (S3.3, store only): revoke the stored token, delete it and the provider's entry. */
 async function forget(io, p) {
   noTls(io);
@@ -1281,11 +1365,12 @@ async function forget(io, p) {
 
 export const HELP = `linear-app: each provider writes to Linear as its own Linear app
 
+  node linear-app.mjs guide  [--provider <p>] [--vault <name>] [--item <title>]   (start here: what is done, and the next step)
   node linear-app.mjs status [--provider <p>]
   node linear-app.mjs help
-  node linear-app.mjs setup  --provider <p> --name <server name> --client-id <pass ref> --client-secret <pass ref> [--replace] [--store file]   (the owner's, in their own terminal)
-  node linear-app.mjs mint   --provider <p>      (the owner's, in their own terminal)
-  node linear-app.mjs forget --provider <p>      (the owner's, in their own terminal)
+  node linear-app.mjs setup  --provider <p> --name <server name> --client-id <pass ref> --client-secret <pass ref> [--replace] [--store file]
+  node linear-app.mjs mint   --provider <p>
+  node linear-app.mjs forget --provider <p>
   node linear-app.mjs header --provider claude   (Claude Code runs it, as the Linear connector's header helper)
   node linear-app.mjs bridge --provider <p>      (Codex and Antigravity run it, as the Linear connector)
 
@@ -1295,16 +1380,20 @@ never replaces an entry that isn't linear-app's without --replace, and forget re
 only linear-app's own.
 
 <p> is claude, codex or antigravity. A <pass ref> is pass://<vault>/<item>/<field>: the
-client id and secret stay in Proton Pass, and each mint reads them through signet.
+client id and secret stay in Proton Pass, and each mint reads them through signet. guide
+prints the Linear app's settings, the item and field names to save, and the setup command
+with the references it found through signet list; it runs no setup itself.
 
 Rules for an agent:
-- Reach Linear through your harness's Linear connector. Never run setup, mint, header, bridge or forget.
-- status and help print no value; nothing else is yours to run.
+- Reach Linear through your harness's Linear connector. Never run header or bridge.
+- guide, status and help print no value: run them when it helps.
+- Run setup, mint or forget only when the owner asks for it in this session.
 - On a refusal, say so in one line and ask the owner. Never work around it.`;
 
 // ---------------------------------------------------------------- command line
 
 const FLAGS = Object.freeze({
+  guide: ['--provider', '--vault', '--item'],
   setup: ['--provider', '--name', '--client-id', '--client-secret', '--replace', '--store'],
   mint: ['--provider', '--background'],
   header: ['--provider'],
@@ -1336,7 +1425,9 @@ export function parseArgs(argv) {
   }
   if (mode === 'help') return { mode, flags };
   const p = flags['--provider'];
-  if (p === undefined && mode === 'status') return { mode, flags };
+  // A vault or item the guide names goes into a reference, so it takes a reference part's form.
+  for (const f of ['--vault', '--item']) if (flags[f] !== undefined && !(PART_RE.test(flags[f]) && flags[f].trim() !== '')) return refuse('usage');
+  if (p === undefined && (mode === 'status' || mode === 'guide')) return { mode, flags };
   if (!PROVIDERS.includes(p)) return refuse('provider');
   if (mode === 'setup' && ['--name', '--client-id', '--client-secret'].some(f => flags[f] === undefined)) return refuse('usage');
   if (flags['--store'] !== undefined && flags['--store'] !== 'file') return refuse('usage');
@@ -1364,6 +1455,7 @@ export async function main(argv, io = realIo()) {
     else if (mode === 'header') await header(io, p);
     else if (mode === 'bridge') await bridge(io, p);
     else if (mode === 'forget') await forget(io, p);
+    else if (mode === 'guide') await guide(io, p, { vault: flags['--vault'], item: flags['--item'] });
     else await status(io, p);
     return 0;
   } catch (e) {

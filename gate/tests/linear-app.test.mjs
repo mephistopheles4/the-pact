@@ -10,7 +10,7 @@ import { mkdirSync, readFileSync, readdirSync, utimesSync, writeFileSync } from 
 import { join } from 'node:path';
 import { test } from 'node:test';
 import * as linearApp from '../../pact/tools/linear-app.mjs';
-import { NEXT, REASONS, SCOPES, configFile, lockPath, main, realIo, tokenTarget } from '../../pact/tools/linear-app.mjs';
+import { HELP, NEXT, REASONS, SCOPES, configFile, lockPath, main, parseArgs, realIo, tokenTarget } from '../../pact/tools/linear-app.mjs';
 import { REPO } from './text.mjs';
 import { tempDir } from './tree.mjs';
 
@@ -59,6 +59,9 @@ function world(t, { env = {}, signetOn = true, platform = process.platform, prog
     harnessCode: null,
     mcp: [],
     mcpLines: [],
+    // The fake Proton Pass, as signet list shows it: each vault's item titles.
+    vaults: { Agents: ['linear-app-claude', 'something else'] },
+    listCode: 0,
   };
   const spawns = [];
   const fetches = [];
@@ -113,6 +116,13 @@ function world(t, { env = {}, signetOn = true, platform = process.platform, prog
     run: async (file, args, opts) => {
       spawns.push({ file, args, opts });
       if (args[1] === 'status') return { status: state.statusCode, stdout: state.statusOut, stderr: '' };
+      // The fake signet list: vault names, or one vault's item titles with their ids, as signet prints them.
+      if (args[1] === 'list') {
+        if (state.listCode !== 0) return { status: state.listCode, stdout: '', stderr: 'signet: pass-cli could not list\nNEXT: x\n' };
+        const at = args.indexOf('--vault');
+        const lines = at === -1 ? Object.keys(state.vaults) : (state.vaults[args[at + 1]] ?? []).map((title, i) => `${title}  item${i}`);
+        return { status: 0, stdout: lines.map(l => `${l}\n`).join(''), stderr: '' };
+      }
       if (args[1] === 'run') {
         state.beforeRun?.();
         if (state.signetCode !== null) return { status: state.signetCode, stdout: '', stderr: 'signet: the agent identity can\'t log in; its token may have expired: renew it in Proton Pass and run setup again\nNEXT: x\n' };
@@ -642,6 +652,123 @@ test('C1: status shows each provider with no value', async t => {
   clear(w);
   assert.equal(await main(['status', '--provider', 'claude'], w.io), 0);
   assert.match(w.out.join(''), /^claude token: unknown \(the store is not answering\)$/m);
+});
+
+// ------------------------------------------------------------ the guide (PACT-233)
+
+/** The guide's setup line from `setup` on, split as a shell splits it on spaces and double quotes. */
+function setupLine(text) {
+  const line = text.split('\n').find(l => / setup --provider /.test(l));
+  assert.ok(line, text);
+  return [...line.slice(line.indexOf(' setup ') + 1).matchAll(/"([^"]*)"|(\S+)/g)].map(m => m[1] ?? m[2]);
+}
+const signetCalls = w => w.spawns.filter(s => String(s.args[0]).endsWith('signet.mjs')).map(s => s.args[1]);
+
+test('C1 guide: a provider set up already shows done, its token and how to undo it, and lists nothing', async t => {
+  const w = world(t);
+  await setUp(w, 'claude');
+  assert.equal(await main(['guide', '--provider', 'claude'], w.io), 0, all(w));
+  const text = w.out.join('');
+  assert.match(text, /^claude: set up as linear-homunculus$/m);
+  assert.match(text, /^claude token: present, expires 2027-01-06/m);
+  assert.match(text, /forget --provider claude/);
+  assert.match(text, /remove the app in Linear/);
+  // status's own entry read is all it does: no signet call, request or harness command beyond that read.
+  assert.deepEqual(signetCalls(w), []);
+  assert.equal(w.fetches.length, 0);
+});
+
+test('C2 guide: with signet off, or not ready, it shows only that step', async t => {
+  const w = world(t, { signetOn: false });
+  assert.equal(await main(['guide', '--provider', 'codex'], w.io), 0, all(w));
+  assert.match(w.out.join(''), /add `signet` to the tools list/);
+  assert.doesNotMatch(w.out.join(''), /linear\.app\/settings/);
+  assert.deepEqual(signetCalls(w), []);
+  const v = world(t);
+  v.state.statusCode = 1;
+  assert.equal(await main(['guide', '--provider', 'codex'], v.io), 0, all(v));
+  assert.match(v.out.join(''), /signet\.mjs" setup --provider codex/);
+  assert.doesNotMatch(v.out.join(''), /linear\.app\/settings/);
+  assert.deepEqual(signetCalls(v), ['status']);
+});
+
+test('C3 C5 guide: with the item found it prints the Linear settings, the fields and a setup command setup takes, and runs nothing else', async t => {
+  const w = world(t);
+  assert.equal(await main(['guide', '--provider', 'claude'], w.io), 0, all(w));
+  const text = w.out.join('');
+  assert.match(text, /https:\/\/linear\.app\/settings\/api\/applications\/new/);
+  assert.match(text, /"Claude Code"/);
+  assert.match(text, /client credentials/i);
+  assert.match(text, new RegExp(SCOPES.join(',')));
+  assert.match(text, /"Client ID" and "Client Secret"/);
+  assert.match(text, /any field names work/i);
+  const { mode, flags } = parseArgs(setupLine(text));
+  assert.equal(mode, 'setup');
+  assert.equal(flags['--provider'], 'claude');
+  assert.equal(flags['--client-id'], 'pass://Agents/linear-app-claude/Client ID');
+  assert.equal(flags['--client-secret'], 'pass://Agents/linear-app-claude/Client Secret');
+  assert.ok(linearApp.isRef(flags['--client-id']) && linearApp.isRef(flags['--client-secret']));
+  // Only signet's status and list ran: no mint, no harness command, no request, nothing stored.
+  assert.deepEqual(signetCalls(w), ['status', 'list', 'list']);
+  assert.equal(w.spawns.length, 3);
+  assert.equal(w.fetches.length, 0);
+  assert.equal(w.store.size, 0);
+  assert.equal(fs.existsSync(configFile(w.io)), false);
+});
+
+test('C4 guide: several vaults and no --vault lists them; --vault and --item pick where to look', async t => {
+  const w = world(t);
+  // A title that only starts with the one looked for is not it.
+  w.state.vaults = { Agents: [], Dev: ['linear_homunculus', 'linear-app-claude-old'] };
+  assert.equal(await main(['guide', '--provider', 'claude'], w.io), 0, all(w));
+  let text = w.out.join('');
+  assert.match(text, /^ {4}Agents$/m);
+  assert.match(text, /^ {4}Dev$/m);
+  assert.match(text, /--vault <name>/);
+  assert.doesNotMatch(text, / setup --provider /);
+  assert.deepEqual(signetCalls(w), ['status', 'list']);
+  assert.equal(w.spawns.length, 2);
+  clear(w);
+  assert.equal(await main(['guide', '--provider', 'claude', '--vault', 'Dev'], w.io), 0, all(w));
+  text = w.out.join('');
+  assert.match(text, /no item "linear-app-claude" in the vault Dev/);
+  assert.doesNotMatch(text, / setup --provider /);
+  assert.equal(w.spawns.length, 2);
+  clear(w);
+  assert.equal(await main(['guide', '--provider', 'claude', '--vault', 'Dev', '--item', 'linear_homunculus'], w.io), 0, all(w));
+  assert.equal(parseArgs(setupLine(w.out.join(''))).flags['--client-id'], 'pass://Dev/linear_homunculus/Client ID');
+  // A vault name no reference can hold is refused before any list.
+  clear(w);
+  assert.equal(await main(['guide', '--provider', 'claude', '--vault', 'a$b'], w.io), 2);
+  assert.equal(refusal(w), 'usage');
+  assert.deepEqual(signetCalls(w), []);
+  // The one vault listed holds a character no reference can: no setup line, and the way to rename it.
+  const u = world(t);
+  u.state.vaults = { 'a#b': ['linear-app-claude'] };
+  assert.equal(await main(['guide', '--provider', 'claude'], u.io), 0, all(u));
+  assert.match(u.out.join(''), /can't be named in a reference/);
+  assert.doesNotMatch(u.out.join(''), / setup --provider /);
+  // No vault reached: the step says to share one, and no setup line.
+  const z = world(t);
+  z.state.vaults = {};
+  assert.equal(await main(['guide', '--provider', 'claude'], z.io), 0, all(z));
+  assert.match(z.out.join(''), /reaches no vault: share a vault with it/);
+  assert.doesNotMatch(z.out.join(''), / setup --provider /);
+  // A list signet refuses names its way out.
+  const v = world(t);
+  v.state.listCode = 1;
+  assert.equal(await main(['guide', '--provider', 'claude'], v.io), 1);
+  assert.equal(refusal(v), 'guide/list');
+});
+
+test('C6: the help lets a session run setup on the owner\'s word, and the folder refusal names a new empty folder', () => {
+  assert.doesNotMatch(HELP, /Never run setup/);
+  assert.doesNotMatch(HELP, /the owner's, in their own terminal/);
+  assert.match(HELP, /only when the owner asks for it/);
+  assert.match(HELP, / guide /);
+  assert.doesNotMatch(NEXT['node/cwd'], /home folder/);
+  assert.match(NEXT['node/cwd'], /new empty folder/);
+  assert.match(NEXT['config/missing'], / guide --provider <p>/);
 });
 
 test('forget revokes the stored token, deletes it and the provider\'s entry, and leaves the others', async t => {

@@ -11,10 +11,15 @@ The commands here are for a POSIX shell. In PowerShell, write the script's path 
 ## Turning it on
 
 1. **Set signet up** for each provider you use (see [signet](signet.md)).
-2. **Make one Linear OAuth app per provider** in Linear, with `client_credentials` on, and save each client's id and secret in Proton Pass where that provider's agent grants reach them.
-3. **Add `linear-app` to `tools`** in `~/.pact/config.json` (or tick it in Scriptorium), with `signet`, then apply the install. The dry run warns when `linear-app` is on and `signet` isn't.
-4. **Run setup yourself, in your own terminal,** never through a session:
-   `node ~/.pact/tools/linear-app.mjs setup --provider claude --name <server name> --client-id pass://<vault>/<item>/<field> --client-secret pass://<vault>/<item>/<field>`.
+2. **Add `linear-app` to `tools`** in `~/.pact/config.json` (or tick it in Scriptorium), with `signet`, then apply the install. The dry run warns when `linear-app` is on and `signet` isn't.
+3. **Run the guide** and follow it, one provider at a time: `node ~/.pact/tools/linear-app.mjs guide --provider claude`. Run it again after each step: it shows what is done and the next step. It says:
+   - how to make the provider's Linear OAuth app: its name, client credentials on, and the scopes the mint asks for;
+   - where to save the client id and secret in Proton Pass: an item titled `linear-app-<p>` (`<p>` is `claude`, `codex` or `antigravity`), with fields `Client ID` and `Client Secret`. Any item and field names work as long as the setup command names them; `--item <title>` points the guide at another item;
+   - the setup command, with the references it found through signet's `list`. With several vaults, give `--vault <name>`.
+
+   The guide prints no value and runs no setup itself.
+4. **Run the setup command the guide printed,** yourself or through a session you ask to. Run it from a new empty folder: setup refuses a folder that holds the Node it runs on.
+   `node ~/.pact/tools/linear-app.mjs setup --provider claude --name <server name> --client-id "pass://<vault>/<item>/Client ID" --client-secret "pass://<vault>/<item>/Client Secret"`.
    It mints a token, stores it, and writes the provider's server entry under `--name`:
    - for Claude Code, through `claude mcp`;
    - for Codex, through `codex mcp`;
@@ -36,7 +41,7 @@ A token lasts 30 days. With 3 days or less left, the next connect replaces it an
 
 ## What a session can and can't do
 
-A session may run any of linear-app's modes, `setup` and `mint` included; no guard or deny rule stands in front of them. Who reaches Linear is controlled in Linear: to take an app's access away, remove it there.
+A session may run any of linear-app's modes, `setup` and `mint` included; no guard or deny rule stands in front of them. The tool's help asks a session to run `setup`, `mint` and `forget` only on the owner's word. Who reaches Linear is controlled in Linear: to take an app's access away, remove it there.
 
 What it doesn't stop:
 - Any process running as you can read the tokens at rest.
