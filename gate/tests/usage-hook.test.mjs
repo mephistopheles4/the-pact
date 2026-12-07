@@ -188,6 +188,8 @@ test('PACT-152 C10: the newest token_count in a Codex transcript becomes the sna
     tokenCount(now - 60, { used_percent: 10, window_minutes: 300, resets_at: now + 100 }, { used_percent: 10, window_minutes: 10080, resets_at: now + 200 }),
     JSON.stringify({ timestamp: new Date().toISOString(), type: 'response_item', payload: { type: 'message', content: 'token_count' } }),
     tokenCount(now - 5, { used_percent: 92.5, window_minutes: 300, resets_in_seconds: 1800 }, { used_percent: 40, window_minutes: 10080, resets_at: now + 86400 }),
+    // A newer token_count with no figures (Codex writes rate_limits null on some turns) is passed over.
+    JSON.stringify({ timestamp: new Date().toISOString(), type: 'event_msg', payload: { type: 'token_count', info: null, rate_limits: null } }),
     'not json',
   ]);
   const r = run(ctx, ['hook', '--weekly', '95', '--session', '90'], CODEX('c-1', p));

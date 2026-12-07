@@ -936,6 +936,13 @@ Seen on its command line, agy 1.2.14, on Windows
 
 ## Roll back to an older version
 
+**To a commit before the usage hook's install (spec 0030).** An older
+installer leaves the pact's `statusLine` and usage hook entries in
+`settings.json`, calling a script it takes out. First set
+`"usage-pause": false`, take `usage-pause-session` out, and apply at the newer
+commit: that removes them and puts your own status line command back. Then
+roll back.
+
 **To a `claude/` commit using `~/.pact`.** Rolling back to a commit before the
 payload moved from `claude/` to `pact/` runs that commit's installer against
 its `claude/` folder: `plan` deletes `.pact/builder/pact/*` and restores

@@ -146,7 +146,8 @@ function fromCodexTranscript(path) {
     const msg = doc?.payload ?? doc;
     if (msg?.type !== 'token_count') continue;
     const rl = msg.rate_limits;
-    if (!rl || typeof rl !== 'object') return null;
+    // A token_count with no figures (rate_limits null) is passed over for an older one.
+    if (!rl || typeof rl !== 'object') continue;
     const stamp = typeof doc.timestamp === 'string' ? Date.parse(doc.timestamp) / 1000 : NaN;
     const at = Number.isFinite(stamp) ? Math.floor(stamp) : now();
     /** @type {Figures} */

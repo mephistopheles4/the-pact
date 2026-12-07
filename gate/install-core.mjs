@@ -2003,7 +2003,8 @@ const USAGE_SESSION_TOKEN = '__PACT_USAGE_SESSION__';
 export const USAGE_PAUSE_DEFAULT = 75;
 // The longest --wrap value the script takes (its WRAP_RE).
 const WRAP_MAX = 8192;
-const PACT_STATUS_RE = /^node "([^"]+)" snapshot claude(?: --wrap ([A-Za-z0-9_-]+))?$/;
+// The pact's snapshot command at the start of a statusLine command; text after it (a hand edit) still marks the line as the pact's.
+const PACT_STATUS_RE = /^node "([^"]+)" snapshot claude(?: --wrap ([A-Za-z0-9_-]+))?(?=$|\s)/;
 
 /**
  * What the usage hook needs from the install: `on`, `script` (the installed
@@ -2045,20 +2046,21 @@ const shellPath = (script, platform) => {
 };
 
 /**
- * A live statusLine the pact wrote (spec 0030 D3, D9): its command is the
- * pact's snapshot command for this script, alone or with --wrap. Returns {
- * original }, the owner's statusLine it wrapped (the same object with the
- * unwrapped command, in the same key order) or null when it wrapped none; null
- * when the value is not the pact's.
+ * A live statusLine the pact wrote (spec 0030 D3, D9): its command starts with
+ * the pact's snapshot command for this script, alone or with --wrap, whatever
+ * fields or text were added since. Returns { original }, the owner's statusLine
+ * it wrapped (the same object with the unwrapped command, in the same key
+ * order) or null when it wrapped none or the --wrap value no longer decodes;
+ * null when the value is not the pact's.
  */
 /** @param {any} v @param {string} key @param {NodeJS.Platform} platform @returns {{ original: Map<string, any> | null } | null} */
 export function ownStatusLine(v, key, platform) {
   if (!isMap(v) || v.get('type') !== 'command' || typeof v.get('command') !== 'string') return null;
   const m = PACT_STATUS_RE.exec(v.get('command'));
   if (!m || pathKey(m[1], platform) !== key) return null;
-  if (m[2] === undefined) return v.size === 2 ? { original: null } : null;
+  if (m[2] === undefined) return { original: null };
   const text = Buffer.from(m[2], 'base64url').toString('utf8');
-  if (Buffer.from(text, 'utf8').toString('base64url') !== m[2]) return null;
+  if (Buffer.from(text, 'utf8').toString('base64url') !== m[2]) return { original: null };
   const original = new Map(v);
   original.set('command', text);
   return { original };
@@ -2090,7 +2092,8 @@ export function statusLinePlan(live, overlay, usage) {
   if (!isMap(tmpl) || typeof tmpl.get('command') !== 'string' || quoted === null) return { value: cur, op: 'unsafe-path' };
   const base = tmpl.get('command').replace(USAGE_SCRIPT_TOKEN, quoted);
   let want;
-  if (original === null) want = new Map(tmpl).set('command', base);
+  // The pact's own line keeps any field added to it since; a new one is the overlay's.
+  if (original === null) want = new Map(ours ? cur : tmpl).set('command', base);
   else {
     const cmd = isMap(original) && original.get('type') === 'command' ? original.get('command') : null;
     const b64 = typeof cmd === 'string' && cmd !== '' ? Buffer.from(cmd, 'utf8').toString('base64url') : '';

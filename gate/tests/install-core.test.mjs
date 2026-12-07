@@ -2091,3 +2091,30 @@ test('C6: kitFolders bounds directory cleanup to builder subdirectories and plan
   assert.deepEqual(rolledBack.add, ['.pact/builder/claude/rules.source.md', '.pact/builder/claude/agents/a.md']);
   assert.deepEqual(rolledBack.drift, []);
 });
+
+// spec 0030 C13. A hand edit to the pact's statusLine is drift, which stops --apply; once the owner moves the record
+// away, the next install reads the edited line, and it must still know the line as the pact's.
+test("spec 0030 C13: the pact's status line edited by hand is still the pact's: a field added is kept, text after --wrap goes, and off puts the owner's back", () => {
+  const script = '/h/.pact/hooks/usage-pause.mjs';
+  const overlay = core.readSettings('{"statusLine":{"type":"command","command":"node __PACT_USAGE_SCRIPT__ snapshot claude"}}');
+  const on = { on: true, script, platform: /** @type {NodeJS.Platform} */ ('linux'), weekly: '75', session: 'off' };
+  const off = { ...on, on: false };
+  const base = `node "${script}" snapshot claude`;
+  const plan = (/** @type {any} */ sl, /** @type {any} */ u) => {
+    const p = core.statusLinePlan(core.readSettings(JSON.stringify({ statusLine: sl })), overlay, u);
+    return { op: p.op, value: p.value === undefined ? undefined : JSON.parse(core.settingsText(new Map([['v', p.value]]))).v };
+  };
+  // The pact's own line with a field added: kept, not wrapped; off takes it out rather than leave a dead command.
+  assert.deepEqual(plan({ type: 'command', command: base, padding: 0 }, on), { op: 'kept', value: { type: 'command', command: base, padding: 0 } });
+  assert.deepEqual(plan({ type: 'command', command: `${base} --x`, padding: 0 }, on), { op: 'updated', value: { type: 'command', command: base, padding: 0 } });
+  assert.deepEqual(plan({ type: 'command', command: base, padding: 0 }, off), { op: 'removed', value: undefined });
+  // A wrapped line with text added after the --wrap value: the wrap is put back as it was, not nested; off puts the owner's back.
+  const wrapped = `${base} --wrap ${Buffer.from('echo mine').toString('base64url')}`;
+  assert.deepEqual(plan({ type: 'command', command: `${wrapped} --extra` }, on), { op: 'updated', value: { type: 'command', command: wrapped } });
+  assert.deepEqual(plan({ type: 'command', command: `${wrapped} --extra` }, off), { op: 'restored', value: { type: 'command', command: 'echo mine' } });
+  // A --wrap value that no longer decodes: the line is still the pact's, and off takes it out.
+  assert.deepEqual(plan({ type: 'command', command: `${base} --wrap A` }, off), { op: 'removed', value: undefined });
+  // Another script's snapshot command, or a word run on after "claude", is not the pact's.
+  assert.equal(plan({ type: 'command', command: 'node "/other/usage-pause.mjs" snapshot claude' }, on).op, 'wrapped');
+  assert.equal(plan({ type: 'command', command: `${base}x` }, on).op, 'wrapped');
+});
