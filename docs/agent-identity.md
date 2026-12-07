@@ -349,8 +349,8 @@ rest:
   real `gh`, which holds the placeholder login. Elsewhere, for Codex and
   Antigravity, and for `gh` in Claude Code off Windows, they stay a gap.
 - `gh run` and `gh workflow` writes. With the gh environment they run as the
-  app, which holds `actions: read`, so GitHub refuses them. Without it they are
-  exempt and go out as your own login.
+  app, with a token that holds `actions: write`. Without it they are exempt
+  and go out as your own login.
 - `git pull` (excluded from guarded `git` write subcommands) and unpinned
   non-Claude providers.
 - With the gh environment (Claude Code on Windows), these routes stay, as

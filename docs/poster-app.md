@@ -18,9 +18,9 @@ environment's, as for the pin file and the helper.
 - **`as` is required** and must be a pinned bot's login, matched exactly (`as/not-app`, told with the
   other content refusals, so a dry run shows it).
 - **The pin is checked once per run,** against GitHub's own records, by the
-  helper's pin check: the app's id, owner and exact permissions with no event
-  subscribed, the bot's login, id and type, and `GET user` under your own `gh`
-  login against the pin's owner. A check that fails or can't run ends
+  helper's pin check: the app's id and owner with no event subscribed (its
+  permissions are yours to change and aren't compared), the bot's login, id
+  and type, and `GET user` under your own `gh` login against the pin's owner. A check that fails or can't run ends
   `REFUSED pin/check pin`. A refused or failed mint ends `REFUSED app/token token`.
   Each carries one `NOTE:` line naming only the helper's fixed reason id, then a
   `NEXT:` line saying what to do instead. Nothing
