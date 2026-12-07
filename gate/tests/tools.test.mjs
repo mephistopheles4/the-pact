@@ -187,8 +187,6 @@ function renderWith(t, config, { source = SOURCE, out = tempDir(t, 'pact-render-
     // #599 T1 (r3 X-N3): gh-app is on PACT_TOOLS so seam A takes its file, but only the agent-identity switch installs it.
     { id: 'gh-app', plant: () => ({ config: '{"schema": 1, "tools": ["gh-app"]}' }), fails: ['config-tools'], says: /gh-app cannot be turned on by the tools list/, why: 'only the agent-identity switch adds the helper' },
     { id: 'gh-app-with-another', plant: () => ({ config: '{"schema": 1, "tools": ["poster", "gh-app"]}' }), fails: ['config-tools'], says: /gh-app cannot be turned on by the tools list/, why: 'a valid name beside it does not excuse it' },
-    // Spec 0033 (PACT-32 T1): linear-app is on PACT_TOOLS so seam A takes its file, but the list refuses it until its deny rules ship.
-    { id: 'linear-app', plant: () => ({ config: '{"schema": 1, "tools": ["signet", "linear-app"]}' }), fails: ['config-tools'], says: /linear-app cannot be turned on yet/, why: 'no deny rule stops a session printing its token yet' },
     // PACT-166 C3: the key store is a module tools import, never a tools-list name.
     { id: 'keystore', plant: () => ({ config: '{"schema": 1, "tools": ["keystore"]}' }), fails: ['config-tools'], why: 'a module installs with the tool that imports it' },
     { id: 'none-as-a-name', plant: () => ({ config: '{"schema": 1, "tools": ["none"]}' }), fails: ['config-tools'], why: "none is the line's word, not a name" },
@@ -199,6 +197,8 @@ function renderWith(t, config, { source = SOURCE, out = tempDir(t, 'pact-render-
   test('render tools key: base passes', async t => assertPasses(await run(base(), t)));
   for (const r of rows) test(`render tools key: ${r.id}`, async t => assertFails(await run(r.plant(base()), t), r.fails, r.says));
   test('render tools key: base passes after the rows', async t => assertPasses(await run(base(), t)));
+  // Spec 0033 S7.1: the tools list turns linear-app on.
+  test('render tools key: linear-app beside signet passes', async t => assertPasses(await run({ ...base(), config: '{"schema": 1, "tools": ["signet", "linear-app"]}' }, t)));
 }
 
 // #280 C1
