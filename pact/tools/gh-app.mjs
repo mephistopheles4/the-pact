@@ -1715,7 +1715,7 @@ async function ghMode(io, provider, { repoArg, shim }, argv) {
 }
 
 /**
- * The real git on PATH (spec 0030 S2.3), or null. Skips empty/relative entries
+ * The real git on PATH (spec 0032 S2.3), or null. Skips empty/relative entries
  * and folders inside io.cwd; resolves symlinks via realpath before verifying
  * !insideHere and a regular non-symlink file (.exe on Windows).
  */
@@ -1761,7 +1761,7 @@ const GIT_MODE_STRIP_ENV = new Set([
 ]);
 
 /**
- * Defense-in-depth check on <git args> for `gh-app.mjs git` (spec 0030 S2.2):
+ * Defense-in-depth check on <git args> for `gh-app.mjs git` (spec 0032 S2.2):
  * refuses `--config-env`, `--exec-path`, unknown leading options, `--` before
  * the subcommand, guarded `-c` keys, `credential`/`credential-*` subcommands,
  * and non-read-only `git config` calls.
@@ -1829,7 +1829,7 @@ function checkGitArgs(args) {
 }
 
 /**
- * git mode (spec 0030 S2): runs PATH-resolved git in io.cwd with
+ * git mode (spec 0032 S2): runs PATH-resolved git in io.cwd with
  * GIT_CONFIG_GLOBAL pinned to the provider's regular gitconfig and
  * GIT_TERMINAL_PROMPT=0, stripping override/trace/exec/NODE_OPTIONS vars.
  */

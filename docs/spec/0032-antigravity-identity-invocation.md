@@ -273,7 +273,7 @@ node <path>/gh-app.mjs git --provider <p> -- <git args>
   `"$HOME/..."` for harnesses without literal paths).
 - Update `docs/rule-reasons.md` if the `Use your pinned GitHub App` entry
   refers to the old Antigravity prefix wording.
-- `docs/spec/README.md` lists `0030-antigravity-identity-invocation`. Run
+- `docs/spec/README.md` lists `0032-antigravity-identity-invocation`. Run
   `node docs/toc.mjs` if any heading changes in a doc over 100 lines.
 
 ## S6 Acceptance claims

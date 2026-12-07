@@ -19,9 +19,9 @@ export function realOverlay() {
   return readFileSync(join(REPO, 'pact', 'settings.overlay.json'), 'utf8');
 }
 
-/** The pact's hook script (#482), as the repo holds it. */
-export function realHook() {
-  return readFileSync(join(REPO, 'pact', 'hooks', 'compact-handoff.mjs'), 'utf8');
+/** A pact hook script (#482, PACT-152), as the repo holds it: compact-handoff unless another name is given. */
+export function realHook(name = 'compact-handoff') {
+  return readFileSync(join(REPO, 'pact', 'hooks', `${name}.mjs`), 'utf8');
 }
 
 /** The pact's own agent files, as { 'pact/agents/<file>': text }. */

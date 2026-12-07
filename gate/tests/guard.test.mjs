@@ -1480,7 +1480,7 @@ test('C6: precedence (cleaner > gh > git) and Antigravity overwrite_ask vs deny 
   assert.equal(call('gh pr create -t x -b y && git worktree remove w')?.id, 'worktree-remove');
   assert.equal(call('git commit -m x && gh pr create -t x -b y')?.id, 'identity-gh');
 
-  // Simple git write with canOverwrite=true yields overwrite_ask routing through gh-app.mjs git with literal path (spec 0030).
+  // Simple git write with canOverwrite=true yields overwrite_ask routing through gh-app.mjs git with literal path (spec 0032).
   const winOw = call('git commit -m "fix: msg"');
   assert.equal(winOw?.decision, 'overwrite_ask');
   assert.equal(winOw?.id, 'identity-git');
@@ -1502,7 +1502,7 @@ test('C6: precedence (cleaner > gh > git) and Antigravity overwrite_ask vs deny 
   assert.equal(call('git commit -m "-c user.email=x"')?.decision, 'overwrite_ask');
   assert.equal(call('git -c "foo=bar" commit -m \'a`b\'')?.decision, 'overwrite_ask');
 
-  // Single-quote in pin directory is outside the strict literal allow-list and falls back to deny (spec 0030 S3.2).
+  // Single-quote in pin directory is outside the strict literal allow-list and falls back to deny (spec 0032 S3.2).
   const qHome = join(tempDir(t, 'pact-q-'), "o'x");
   const qPact = join(qHome, '.pact');
   mkdirSync(qPact, { recursive: true });
@@ -1857,7 +1857,7 @@ test('C2, C6, C11: antigravity wrapper handles overwrite_ask on run_command only
   const agEnv = { HOME: at.home, USERPROFILE: at.home };
   const run = (call, opts = {}) => runHook(at, 'antigravity', call, { env: agEnv, ...opts });
 
-  // Simple git write on run_command returns force_ask + overwrite (never allow), routing through gh-app.mjs git (spec 0030).
+  // Simple git write on run_command returns force_ask + overwrite (never allow), routing through gh-app.mjs git (spec 0032).
   const ow = run({ toolCall: { name: 'run_command', args: { CommandLine: 'git commit -m "SECRET_CMD_XYZ"', Cwd: ownerRepo.work } }, stepIdx: 1 });
   assert.equal(ow.code, 0, JSON.stringify(ow));
   const owJson = JSON.parse(ow.stdout);
@@ -2643,7 +2643,7 @@ test('PACT-186 C1: with the rows and ghEnv in the table and no GH_CONFIG_DIR, co
   assert.notDeepEqual(guard.answerCall({ command: 'gh pr view 1', provider: 'claude', cwd: repo.work, env: {}, tableFile: pin.tableFile, pinFile: pin.pinFile, platform: process.platform }), guard.answerCall({ command: 'gh pr view 1', provider: 'claude', cwd: repo.work, env: {}, tableFile: t2File, pinFile: pin.pinFile, platform: process.platform }));
 });
 
-// ---------------------------------------------------------------- PACT-215: gh-app.mjs git unwrapping & literal paths (spec 0030 C3–C6)
+// ---------------------------------------------------------------- PACT-215: gh-app.mjs git unwrapping & literal paths (spec 0032 C3–C6)
 
 test('PACT-215 C3–C6: guard unwraps gh-app.mjs git for table rules, fails closed on bad shapes/tainted HOME, passes clean calls, and uses literal tool paths for Antigravity', t => {
   const fx = makePinFixture(t);

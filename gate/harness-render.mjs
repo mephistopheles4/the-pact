@@ -128,7 +128,7 @@ const SAFE_QUOTED_TOOL_RE = /^[\p{L}\p{N}_./: ()-]+$/u;
 const WIN_PATH_BAD = /[\u2018\u2019\u201A\u201B\uFF07]/;
 
 /**
- * Format a literal path to a pact tool for Antigravity (spec 0030 S4.3),
+ * Format a literal path to a pact tool for Antigravity (spec 0032 S4.3),
  * matching `guard.mjs`'s `formatLiteralTool`. Falls back to
  * `"$HOME/.pact/tools/<tool>"` when `home` is null or holds unsafe characters.
  */
@@ -152,7 +152,7 @@ function rulesFor(rules, h, warn, home = null, platform = DEFAULT_PLATFORM) {
   let blockText = blocks(rules, keep, 'the rules file');
   if (PROVIDERS.includes(h.id) && !h.capabilities.includes('settings-env')) {
     blockText = blockText.replaceAll('__PACT_PROVIDER__', h.id);
-    // Spec 0030 S4.3: Antigravity uses `gh-app.mjs git` and literal tool paths so commands stay prefix-matchable without env prefixes.
+    // Spec 0032 S4.3: Antigravity uses `gh-app.mjs git` and literal tool paths so commands stay prefix-matchable without env prefixes.
     if (h.id === 'antigravity' && /^- \*\*Use your pinned GitHub App:\*\* .*$/m.test(blockText)) {
       const ghApp = literalToolPath(home, 'gh-app.mjs', platform);
       const poster = literalToolPath(home, 'poster.mjs', platform);

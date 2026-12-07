@@ -1873,7 +1873,7 @@ test('PACT-186 C10: Git Bash on Windows runs gh from the shim folder, and node g
   }
 });
 
-// ---------------------------------------------------------------- PACT-215: gh-app.mjs git mode (spec 0030 C1, C2)
+// ---------------------------------------------------------------- PACT-215: gh-app.mjs git mode (spec 0032 C1, C2)
 
 function gitWorld(t, opts = {}) {
   const w = world(t, opts);

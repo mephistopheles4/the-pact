@@ -72,7 +72,7 @@ const WORKFLOW_DEFAULT_FILE = 'pact/workflows/software-delivery.md';
 const WORKFLOW_STEM_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const WINDOWS_RESERVED_RE = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/;
 // The pact's hook script (#482): exactly pact/hooks/<name>.mjs, installed to .pact/hooks/<name>.mjs only with --compact on.
-const PACT_HOOKS = Object.freeze(['compact-handoff']);
+const PACT_HOOKS = Object.freeze(['compact-handoff', 'usage-pause']);
 // The parts a harness may take, and the form of its id (spec 0007 S5).
 const HARNESS_PARTS = Object.freeze(['rules', 'agents', 'commands', 'guard']);
 // The shared guard (spec 0007 S8): exactly pact/guard/<name>.mjs, installed to .pact/guard/<name>.mjs only when a harness takes the guard part.

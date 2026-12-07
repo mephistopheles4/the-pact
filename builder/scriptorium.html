@@ -2,7 +2,7 @@
 <html lang="en" data-vl-theme="sheet">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-k9YT4IGdBkzMlzRcVUhygrd1aT9SfyDA3kJx8HIPkS0='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-vm/0651P/TSQ/cT7ZYOvWuAonwbQnnjMW6Pj2t0ocv0='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
 <script>try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.setAttribute('data-vl-scheme','dark')}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Scriptorium</title>
@@ -9697,7 +9697,7 @@ const SAFE_QUOTED_TOOL_RE = /^[\p{L}\p{N}_./: ()-]+$/u;
 const WIN_PATH_BAD = /[\u2018\u2019\u201A\u201B\uFF07]/;
 
 /**
- * Format a literal path to a pact tool for Antigravity (spec 0030 S4.3),
+ * Format a literal path to a pact tool for Antigravity (spec 0032 S4.3),
  * matching `guard.mjs`'s `formatLiteralTool`. Falls back to
  * `"$HOME/.pact/tools/<tool>"` when `home` is null or holds unsafe characters.
  */
@@ -9721,7 +9721,7 @@ function rulesFor(rules, h, warn, home = null, platform = DEFAULT_PLATFORM) {
   let blockText = blocks(rules, keep, 'the rules file');
   if (PROVIDERS.includes(h.id) && !h.capabilities.includes('settings-env')) {
     blockText = blockText.replaceAll('__PACT_PROVIDER__', h.id);
-    // Spec 0030 S4.3: Antigravity uses `gh-app.mjs git` and literal tool paths so commands stay prefix-matchable without env prefixes.
+    // Spec 0032 S4.3: Antigravity uses `gh-app.mjs git` and literal tool paths so commands stay prefix-matchable without env prefixes.
     if (h.id === 'antigravity' && /^- \*\*Use your pinned GitHub App:\*\* .*$/m.test(blockText)) {
       const ghApp = literalToolPath(home, 'gh-app.mjs', platform);
       const poster = literalToolPath(home, 'poster.mjs', platform);
