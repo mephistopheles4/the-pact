@@ -1517,6 +1517,7 @@ export async function main(argv, io = realIo()) {
     const { flags } = parseArgs(argv);
     if (mode === 'help') {
       // The help names the configured manager; a setting that isn't one still gets Proton Pass's, as help never refuses.
+      /** @type {Manager} */
       let m = MANAGERS['proton-pass'];
       try {
         m = managerOf(io);
