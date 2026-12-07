@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // linear-app (spec 0033): one Linear app per AI provider. It mints each
 // provider's app-actor token by Linear's client-credentials grant, reading the
-// app's client id and secret from Proton Pass through signet's `run`, keeps the
+// app's client id and secret from the password manager signet's setting picks
+// (Proton Pass or 1Password) through signet's `run`, keeps the
 // token in the pact's key store (keystore.mjs, namespace linear-app), and
 // serves it to Claude Code's Linear connector as a header helper, and to Codex's
 // and Antigravity's as a stdio bridge. setup writes each harness's server entry.
@@ -14,8 +15,8 @@
 //   node linear-app.mjs forget --provider <p>
 //   node linear-app.mjs help
 //
-// <p> is claude, codex or antigravity. The client id and secret stay in Proton
-// Pass: ~/.pact/linear-app.json keeps only their references. No mode prints a
+// <p> is claude, codex or antigravity. The client id and secret stay in the
+// password manager: ~/.pact/linear-app.json keeps only their references. No mode prints a
 // value or a token, but header, whose one line is the header itself (S5.1);
 // bridge relays Linear's MCP replies, and adds none of its own to them (S5.2).
 // Every refusal prints `linear-app: <words>`, then a NEXT: line, on stderr.
@@ -77,7 +78,7 @@ export const REASONS = Object.freeze({
   tls: 'NODE_TLS_REJECT_UNAUTHORIZED is 0, so certificate checks are off and no request goes to Linear',
   ref: '--client-id and --client-secret each take a Proton Pass reference, pass://<vault>/<item>/<field>, never a value',
   'signet/off': 'signet is not on the tools list, and linear-app reads the Linear client through it',
-  'signet/not-ready': "signet is not ready for this provider: it has no token, or no pass-cli",
+  'signet/not-ready': "signet is not ready for this provider: it has no token, or no password manager's program",
   'signet/refused': 'signet refused the mint',
   'config/missing': 'this provider is not set up',
   'child/env': 'the mint ran without the client id and secret in its environment',
@@ -103,6 +104,7 @@ export const REASONS = Object.freeze({
   'entry/read': "the harness's server entry could not be read",
   'entry/write': "the harness's server entry could not be written",
   'guide/list': "signet could not list this provider's vaults or items",
+  manager: 'the password-manager setting in ~/.pact/config.json is not proton-pass or 1password',
   refused: 'refused: that is not a call linear-app makes; run node linear-app.mjs help',
 });
 
@@ -145,13 +147,27 @@ export const NEXT = Object.freeze({
   'entry/read': `NEXT: run the harness's own command (claude mcp list, codex mcp list) to check it works, then run ${TOOL} status again.`,
   'entry/write': `NEXT: run the harness's own command (claude mcp list, codex mcp list) to check it works, then run ${TOOL} setup again; the token is minted already.`,
   'guide/list': `NEXT: run ${SIGNET} status --provider <p>; once it is ready, run ${TOOL} guide again.`,
+  manager: 'NEXT: set "password-manager" in ~/.pact/config.json to "proton-pass" or "1password", or remove it, then run again.',
   refused: `NEXT: run ${TOOL} help and use one of the calls it lists.`,
 });
 
-/** The lines a refusal prints on stderr: the reason, then its next step. @param {string} id @returns {string[]} */
-export const refusalLines = id => {
+// The words that name the manager, with 1Password chosen (spec 0034 S6.3); every other id's words serve both.
+export const OP_REASONS = Object.freeze({
+  ref: '--client-id and --client-secret each take a 1Password reference, op://<vault>/<item>/[<section>/]<field>, never a value',
+});
+export const OP_NEXT = Object.freeze({
+  ref: 'NEXT: save the client id and secret in 1Password and give each as op://<vault>/<item>/[<section>/]<field>, with each name only letters, digits, spaces, dots, underscores and dashes (an ID where a name holds anything else); signet reads them.',
+  'grant/refused': "NEXT: check the app's client id and secret in 1Password, and that the client-credentials grant is on in the app's settings in Linear, then mint again.",
+});
+
+/**
+ * The lines a refusal prints on stderr: the reason, then its next step, in the configured manager's words.
+ * @param {string} id @param {{ id: string } | null} [m] @returns {string[]}
+ */
+export const refusalLines = (id, m = null) => {
   const key = /** @type {keyof typeof REASONS} */ (Object.hasOwn(REASONS, id) ? id : 'refused');
-  return [`linear-app: ${REASONS[key]}`, NEXT[key]];
+  const op = m?.id === '1password';
+  return [`linear-app: ${(op && OP_REASONS[key]) || REASONS[key]}`, (op && OP_NEXT[key]) || NEXT[key]];
 };
 
 /** @param {string} id @returns {never} */
@@ -287,13 +303,44 @@ function writeText(io, path, text) {
 
 // ---------------------------------------------------------------- references and the config file
 
-// A reference part, as signet takes one: no control character, quote, $, backtick, backslash, = or #, never a leading dash.
-const PART_RE = /^(?!-)[^\p{Cc}"'$`\\=#/]+$/u;
-/** A Proton Pass reference of signet's form (spec 0026 S5.2), and nothing else. */
-export function isRef(v) {
-  if (typeof v !== 'string' || !v.startsWith('pass://')) return false;
-  const parts = v.slice('pass://'.length).split('/');
-  return parts.length === 3 && parts.every(s => PART_RE.test(s) && s.trim() !== '');
+// Each password manager's reference rule, the same as signet's own (spec 0034 S3, S6.1); linear-app imports nothing from
+// signet, and a test holds the two to the same cases. Proton: no control or format character, line or paragraph
+// separator, or `/`, never a leading dash, three parts. 1Password: letters, digits, spaces, dots, underscores and dashes,
+// never a leading dash, three parts or four with a section.
+const PROTON_PART_RE = /^(?!-)[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}/]+$/u;
+const OP_PART_RE = /^(?!-)[A-Za-z0-9._ -]+$/;
+export const MANAGERS = Object.freeze({
+  'proton-pass': Object.freeze({ id: 'proton-pass', label: 'Proton Pass', scheme: 'pass://', parts: Object.freeze([3]), part: PROTON_PART_RE, program: 'pass-cli' }),
+  '1password': Object.freeze({ id: '1password', label: '1Password', scheme: 'op://', parts: Object.freeze([3, 4]), part: OP_PART_RE, program: 'op' }),
+});
+/** @typedef {typeof MANAGERS['proton-pass'] | typeof MANAGERS['1password']} Manager */
+
+/**
+ * The configured password manager, read once per invocation (spec 0034 S6.1): a missing file, a missing key or JSON
+ * that doesn't parse reads as Proton Pass; any other value refuses `manager`.
+ * @param {any} io @returns {Manager}
+ */
+export function managerOf(io) {
+  let v;
+  try {
+    v = JSON.parse(io.fs.readFileSync(pactConfig(io), 'utf8'));
+  } catch {
+    return MANAGERS['proton-pass'];
+  }
+  if (!isObject(v) || !Object.hasOwn(v, 'settings') || !isObject(v.settings) || !Object.hasOwn(v.settings, 'password-manager')) return MANAGERS['proton-pass'];
+  const name = v.settings['password-manager'];
+  if (name !== 'proton-pass' && name !== '1password') refuse('manager');
+  return MANAGERS[name];
+}
+
+/**
+ * A reference of signet's form for the manager (spec 0034 S3, S6.1), and nothing else.
+ * @param {unknown} v @param {Manager} [m]
+ */
+export function isRef(v, m = MANAGERS['proton-pass']) {
+  if (typeof v !== 'string' || !v.startsWith(m.scheme)) return false;
+  const parts = v.slice(m.scheme.length).split('/');
+  return m.parts.includes(parts.length) && parts.every(s => typeof s === 'string' && m.part.test(s) && s.trim() !== '');
 }
 const NAME_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
@@ -317,7 +364,8 @@ function readConfig(io) {
   for (const p of PROVIDERS) {
     const e = v[p];
     if (e === undefined) continue;
-    if (isObject(e) && typeof e.name === 'string' && NAME_RE.test(e.name) && isRef(e.client_id_ref) && isRef(e.client_secret_ref)) out[p] = { name: e.name, client_id_ref: e.client_id_ref, client_secret_ref: e.client_secret_ref };
+    // An entry in the other manager's scheme reads as no entry (spec 0034 S6.1).
+    if (isObject(e) && typeof e.name === 'string' && NAME_RE.test(e.name) && isRef(e.client_id_ref, io.manager) && isRef(e.client_secret_ref, io.manager)) out[p] = { name: e.name, client_id_ref: e.client_id_ref, client_secret_ref: e.client_secret_ref };
   }
   return out;
 }
@@ -1100,18 +1148,18 @@ function signetOn(io) {
   }
 }
 
-/** Whether signet says it is ready for the provider: an agent token and a pass-cli. */
+/** Whether signet says it is ready for the provider: an agent token and the configured manager's program. */
 async function signetReady(io, p) {
   const st = await inEmptyFolder(io, cwd => io.run(io.execPath, [signetScript(io), 'status', '--provider', p], { cwd, env: cleanEnv(io.env), stdio: ['ignore', 'pipe', 'pipe'], timeout: 60 * 1000 }));
   const lines = String(st?.stdout ?? '').split(/\r?\n/).map(l => l.trim());
-  return st?.status === 0 && lines.includes('token: present') && lines.some(l => l.startsWith('pass-cli: ') && l !== 'pass-cli: missing');
+  return st?.status === 0 && lines.includes('token: present') && lines.some(l => l.startsWith(`${io.manager.program}: `) && l !== `${io.manager.program}: missing`);
 }
 
 /** setup (S3.4): references only, signet ready, then the first mint. Run on the owner's word. */
 async function setup(io, p, { name, idRef, secretRef, store, replace }) {
   noTls(io);
   if (!NAME_RE.test(name)) refuse('usage');
-  if (!isRef(idRef) || !isRef(secretRef)) refuse('ref');
+  if (!isRef(idRef, io.manager) || !isRef(secretRef, io.manager)) refuse('ref');
   if (!signetOn(io)) refuse('signet/off');
   if (!(await signetReady(io, p))) refuse('signet/not-ready');
   // The harness entry is checked before the mint (S6.3): one that isn't the pact's is never replaced without --replace.
@@ -1279,12 +1327,12 @@ async function guide(io, only, { vault, item }) {
     const title = item ?? `linear-app-${p}`;
     say(io, '  1. signet: ready.');
     say(io, `  2. In Linear, open ${APPS_URL} and make an OAuth app named "${HARNESS[p]}": its name is the author of what ${HARNESS[p]} sessions write. Linear asks for a callback URL: give http://localhost, which client credentials never use. Turn on client credentials. The mint asks for the scopes ${SCOPES.join(',')}, never admin.`);
-    say(io, `  3. In Proton Pass, in a vault ${p}'s signet identity reaches, make an item titled "${title}" holding the app's client id and secret in two fields named "${FIELDS[0]}" and "${FIELDS[1]}", the secret as a hidden field. Any field names work, as long as the setup command names them.`);
+    say(io, `  3. In ${io.manager.label}, in a vault ${p}'s signet identity reaches, make an item titled "${title}" holding the app's client id and secret in two fields named "${FIELDS[0]}" and "${FIELDS[1]}", the secret as a hidden field. Any field names work, as long as the setup command names them.`);
     let where = vault;
     if (where === undefined) {
       const vaults = await signetList(io, p);
       if (vaults.length === 0) {
-        say(io, `  4. ${p}'s signet identity reaches no vault: share a vault with it in Proton Pass, save the item there (step 3), then run this guide again.`);
+        say(io, `  4. ${p}'s signet identity reaches no vault: share a vault with it in ${io.manager.label}, save the item there (step 3), then run this guide again.`);
         continue;
       }
       if (vaults.length !== 1) {
@@ -1295,13 +1343,18 @@ async function guide(io, only, { vault, item }) {
       where = vaults[0];
     }
     const items = await signetList(io, p, where);
-    if (!items.some(l => l === title || l.startsWith(`${title}  `))) {
+    const found = items.find(l => l === title || l.startsWith(`${title}  `));
+    if (!found) {
       say(io, `  4. There is no item "${title}" in the vault ${where} yet: make it (step 3), or name yours with --item <title>, then run this guide again.`);
       continue;
     }
-    const [idRef, secretRef] = FIELDS.map(f => `pass://${where}/${title}/${f}`);
-    if (!isRef(idRef) || !isRef(secretRef)) {
-      say(io, `  4. "${title}" in ${where} can't be named in a reference: rename the vault or item without quotes, $, backticks, backslashes, = or #, then run this guide again.`);
+    // 1Password's references take a part only of letters, digits, spaces, dots, underscores and dashes; an item whose
+    // title has others is named by the ID list printed (spec 0034 S3.3).
+    const named = io.manager.id === '1password' && !io.manager.part.test(title) ? found.slice(title.length).trim() : title;
+    const [idRef, secretRef] = FIELDS.map(f => `${io.manager.scheme}${where}/${named}/${f}`);
+    if (!isRef(idRef, io.manager) || !isRef(secretRef, io.manager)) {
+      const rule = io.manager.id === '1password' ? 'only letters, digits, spaces, dots, underscores and dashes' : 'no control or format characters, no /, and no leading dash';
+      say(io, `  4. "${title}" in ${where} can't be named in a reference: rename the vault or item with ${rule}, then run this guide again.`);
       continue;
     }
     say(io, `  4. Found "${title}" in ${where}. Run setup from a new empty folder (it refuses one that holds its Node):`);
@@ -1329,7 +1382,7 @@ async function forget(io, p) {
   }
   const gone = rec ? await revoke(io, rec.token) : 'none';
   say(io, `linear-app: revoke: ${gone}`);
-  if (gone === 'failed') say(io, 'NEXT: rotate the client secret in Linear, so the old token stops working, and save the new one in Proton Pass.', 'err');
+  if (gone === 'failed') say(io, `NEXT: rotate the client secret in Linear, so the old token stops working, and save the new one in ${io.manager.label}.`, 'err');
   try {
     io.credStore.delete(tokenTarget(p));
     if (io.credStore.kind === 'file') tidyKeyFolder(io, NS);
@@ -1360,7 +1413,7 @@ async function forget(io, p) {
   }
   for (const step of failed) say(io, `forget: ${step} failed`, 'err');
   if (failed.length) refuse('forget');
-  say(io, `linear-app: ${p} forgotten; the Linear client stays in Proton Pass`);
+  say(io, `linear-app: ${p} forgotten; the Linear client stays in ${io.manager.label}`);
 }
 
 export const HELP = `linear-app: each provider writes to Linear as its own Linear app
@@ -1389,6 +1442,12 @@ Rules for an agent:
 - guide, status and help print no value: run them when it helps.
 - Run setup, mint or forget only when the owner asks for it in this session.
 - On a refusal, say so in one line and ask the owner. Never work around it.`;
+
+// The help with 1Password chosen: its references and where the client stays (spec 0034 S6.3).
+export const OP_HELP = HELP.replace('--client-id <pass ref> --client-secret <pass ref>', '--client-id <op ref> --client-secret <op ref>').replace(
+  'A <pass ref> is pass://<vault>/<item>/<field>: the\nclient id and secret stay in Proton Pass, and each mint reads them through signet.',
+  'An <op ref> is op://<vault>/<item>/[<section>/]<field>: the\nclient id and secret stay in 1Password, and each mint reads them through signet.',
+);
 
 // ---------------------------------------------------------------- command line
 
@@ -1426,7 +1485,8 @@ export function parseArgs(argv) {
   if (mode === 'help') return { mode, flags };
   const p = flags['--provider'];
   // A vault or item the guide names goes into a reference, so it takes a reference part's form.
-  for (const f of ['--vault', '--item']) if (flags[f] !== undefined && !(PART_RE.test(flags[f]) && flags[f].trim() !== '')) return refuse('usage');
+  // A name some manager's reference can hold: Proton Pass's rule, the wider of the two; guide checks the configured one.
+  for (const f of ['--vault', '--item']) if (flags[f] !== undefined && !(PROTON_PART_RE.test(flags[f]) && flags[f].trim() !== '')) return refuse('usage');
   if (p === undefined && (mode === 'status' || mode === 'guide')) return { mode, flags };
   if (!PROVIDERS.includes(p)) return refuse('provider');
   if (mode === 'setup' && ['--name', '--client-id', '--client-secret'].some(f => flags[f] === undefined)) return refuse('usage');
@@ -1441,9 +1501,18 @@ export async function main(argv, io = realIo()) {
   try {
     const { flags } = parseArgs(argv);
     if (mode === 'help') {
-      io.out(`${HELP}\n`);
+      // The help names the configured manager; a setting that isn't one still gets Proton Pass's, as help never refuses.
+      let m = MANAGERS['proton-pass'];
+      try {
+        m = managerOf(io);
+      } catch {
+        // the default's words
+      }
+      io.out(`${m.id === '1password' ? OP_HELP : HELP}\n`);
       return 0;
     }
+    // Settled once, before any store call or spawn (spec 0034 S6.1).
+    io.manager = managerOf(io);
     const p = flags['--provider'];
     // A cloud sandbox keeps no token: refused before any store call, spawn or file read.
     if (mode === 'setup' && (envGet(io.env, 'CLAUDE_CODE_REMOTE') ?? '') !== '') refuse('cloud');
@@ -1461,7 +1530,7 @@ export async function main(argv, io = realIo()) {
   } catch (e) {
     const id = e instanceof Refusal && Object.hasOwn(REASONS, e.id) ? e.id : 'refused';
     try {
-      for (const line of refusalLines(id)) say(io, line, 'err');
+      for (const line of refusalLines(id, io.manager ?? null)) say(io, line, 'err');
     } catch {
       // nothing more to say
     }

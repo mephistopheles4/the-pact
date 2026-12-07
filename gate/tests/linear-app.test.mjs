@@ -10,7 +10,8 @@ import { mkdirSync, readFileSync, readdirSync, utimesSync, writeFileSync } from 
 import { join } from 'node:path';
 import { test } from 'node:test';
 import * as linearApp from '../../pact/tools/linear-app.mjs';
-import { HELP, NEXT, REASONS, SCOPES, configFile, lockPath, main, parseArgs, realIo, tokenTarget } from '../../pact/tools/linear-app.mjs';
+import { HELP, MANAGERS, NEXT, OP_HELP, OP_NEXT, OP_REASONS, REASONS, SCOPES, configFile, isRef, lockPath, main, parseArgs, realIo, tokenTarget } from '../../pact/tools/linear-app.mjs';
+import { BACKENDS } from '../../pact/tools/signet.mjs';
 import { REPO } from './text.mjs';
 import { tempDir } from './tree.mjs';
 
@@ -564,7 +565,9 @@ test('C1 S8.6: setup refuses anything but a reference in --client-id and --clien
     [ID_REF, 'lin_secret_value'],
     ['pass://Agents/item', SECRET_REF],
     [ID_REF, 'pass://Agents/item/field/extra'],
-    ['pass://Agents/it"em/field', SECRET_REF],
+    ['pass://Agents/-item/field', SECRET_REF],
+    ['pass://Agents/it\u0007em/field', SECRET_REF],
+    ['op://Agents/item/field', SECRET_REF],
   ]) {
     const w = world(t);
     assert.equal(await main(['setup', '--provider', 'claude', '--name', 'linear-homunculus', '--client-id', id, '--client-secret', secret], w.io), 1);
@@ -739,12 +742,12 @@ test('C4 guide: several vaults and no --vault lists them; --vault and --item pic
   assert.equal(parseArgs(setupLine(w.out.join(''))).flags['--client-id'], 'pass://Dev/linear_homunculus/Client ID');
   // A vault name no reference can hold is refused before any list.
   clear(w);
-  assert.equal(await main(['guide', '--provider', 'claude', '--vault', 'a$b'], w.io), 2);
+  assert.equal(await main(['guide', '--provider', 'claude', '--vault', 'a/b'], w.io), 2);
   assert.equal(refusal(w), 'usage');
   assert.deepEqual(signetCalls(w), []);
   // The one vault listed holds a character no reference can: no setup line, and the way to rename it.
   const u = world(t);
-  u.state.vaults = { 'a#b': ['linear-app-claude'] };
+  u.state.vaults = { '-ab': ['linear-app-claude'] };
   assert.equal(await main(['guide', '--provider', 'claude'], u.io), 0, all(u));
   assert.match(u.out.join(''), /can't be named in a reference/);
   assert.doesNotMatch(u.out.join(''), / setup --provider /);
@@ -1332,4 +1335,109 @@ test('C3 S8.4: bridge refuses with certificate checks off before any request, an
   assert.equal(await main(['bridge', '--provider', 'codex'], w.io), 0);
   const withheld = { code: -32000, message: 'Linear MCP reply withheld: it held a token' };
   assert.deepEqual(outValues(w), [{ jsonrpc: '2.0', id: 1, error: withheld }, { jsonrpc: '2.0', id: null, error: withheld }]);
+});
+
+// ---------------------------------------------------------------- the password manager (spec 0034 S6)
+
+const OP_ID = 'op://Agents/Linear famulus/client_id';
+const OP_SECRET = 'op://Agents/Linear famulus/creds/client_secret';
+const OP_STATUS = 'manager: 1password\ntoken: present\nstore: fake\nop: /bin/op 2.30.0\nsession: open\nlog: x\n';
+/** Sets the password-manager setting in the world's config.json, keeping its tools list. */
+function setManager(w, value) {
+  const path = join(w.home, '.pact', 'config.json');
+  const cfg = JSON.parse(readFileSync(path, 'utf8'));
+  writeFileSync(path, JSON.stringify({ ...cfg, settings: { 'password-manager': value } }));
+}
+/** A 1Password refusal's reason, after checking its NEXT line, in 1Password's words where they differ. */
+function opRefusal(w) {
+  const lines = w.err.join('').split('\n').filter(Boolean);
+  const id = Object.keys(REASONS).find(k => lines.at(-2) === `linear-app: ${OP_REASONS[k] ?? REASONS[k]}`);
+  assert.ok(id, `no refusal line: ${lines.join(' | ')}`);
+  assert.equal(lines.at(-1), OP_NEXT[id] ?? NEXT[id]);
+  return id;
+}
+
+// S6.1, S8.9: isRef carries signet's own two rules; each case gets the same answer from both.
+test('S8.9: isRef takes each manager\'s scheme and parts exactly as signet does', () => {
+  const cases = ['pass://Agents/item/field', 'pass://Agents/it"em $x=#/field', 'pass://Agents/-item/field', 'pass://Agents/it\u0007em/field', 'pass://Agents/item', 'pass://Agents/a/b/c',
+    'op://Agents/Linear famulus/client_id', 'op://Agents/item/section/field', 'op://Agents/it$em/field', 'op://Agents/item?x/field', 'op://Agents/-item/field', 'op://Agents/ /field', 'op://Agents/item', 'op://A/b/c/d/e', 'op://Agents/Café/field'];
+  for (const m of Object.keys(MANAGERS)) {
+    for (const ref of cases) assert.equal(isRef(ref, MANAGERS[m]), BACKENDS[m].checkRef(ref) === true, `${m} ${ref}`);
+    assert.ok(cases.some(ref => isRef(ref, MANAGERS[m])) && cases.some(ref => !isRef(ref, MANAGERS[m])), m);
+  }
+});
+
+// S6.1, S6.2, S8.9: with 1Password, setup takes op:// references and op's status line; a pass:// reference refuses in 1Password's words.
+test('S8.9: with 1Password, setup takes op references and op\'s status line, and refuses a pass reference', async t => {
+  const bad = world(t);
+  setManager(bad, '1password');
+  assert.equal(await main(setupArgs(), bad.io), 1);
+  assert.equal(opRefusal(bad), 'ref');
+  assert.match(all(bad), /1Password reference, op:\/\//);
+  assert.equal(bad.spawns.length, 0);
+  // Proton's status line is not ready for 1Password, and op's is.
+  const notReady = world(t);
+  setManager(notReady, '1password');
+  const args = ['setup', '--provider', 'claude', '--name', 'linear-homunculus', '--client-id', OP_ID, '--client-secret', OP_SECRET];
+  assert.equal(await main(args, notReady.io), 1);
+  assert.equal(opRefusal(notReady), 'signet/not-ready');
+  const w = world(t);
+  setManager(w, '1password');
+  w.state.statusOut = OP_STATUS;
+  assert.equal(await main(args, w.io), 0, all(w));
+  assert.deepEqual(JSON.parse(readFileSync(configFile(w.io), 'utf8')), { claude: { name: 'linear-homunculus', client_id_ref: OP_ID, client_secret_ref: OP_SECRET } });
+});
+
+// S6.1, S8.9: a setting that is neither manager refuses manager before any spawn; help never refuses and names the manager.
+test('S8.9: a bad password-manager setting refuses manager before any spawn, and help names the configured manager', async t => {
+  const w = world(t);
+  setManager(w, 'bitwarden');
+  assert.equal(await main(['mint', '--provider', 'claude'], w.io), 1);
+  assert.equal(refusal(w), 'manager');
+  assert.equal(w.spawns.length, 0);
+  for (const [value, help] of [['bitwarden', HELP], ['proton-pass', HELP], ['1password', OP_HELP]]) {
+    const h = world(t);
+    setManager(h, value);
+    assert.equal(await main(['help'], h.io), 0);
+    assert.equal(h.out.join(''), `${help}\n`, value);
+  }
+  assert.ok(OP_HELP.includes('op://') && !OP_HELP.includes('pass://') && !OP_HELP.includes('Proton Pass'));
+  // 1Password's words replace an id's own, never add one: each is an id of REASONS, and each next step starts NEXT:.
+  for (const k of [...Object.keys(OP_REASONS), ...Object.keys(OP_NEXT)]) assert.ok(Object.hasOwn(REASONS, k), k);
+  for (const v of Object.values(OP_NEXT)) assert.ok(v.startsWith('NEXT: '), v);
+});
+
+// S6.1: an entry in the other manager's scheme reads as no entry.
+test('S6.1: with 1Password, an entry holding pass references reads as no entry', async t => {
+  const w = world(t);
+  writeFileSync(configFile(w.io), JSON.stringify({ claude: { name: 'linear-homunculus', client_id_ref: ID_REF, client_secret_ref: SECRET_REF } }));
+  setManager(w, '1password');
+  assert.equal(await main(['mint', '--provider', 'claude'], w.io), 1);
+  assert.equal(opRefusal(w), 'config/missing');
+  assert.equal(w.spawns.length, 0);
+});
+
+// S6.1, S6.3: with 1Password, guide names the manager and prints op references; an item title op can't hold is named by its ID.
+test('S6.3: with 1Password, guide prints op references, naming an item by its ID when its title holds other characters', async t => {
+  const w = world(t);
+  setManager(w, '1password');
+  w.state.statusOut = OP_STATUS;
+  w.state.vaults = { Agents: ['linear-app-claude'] };
+  assert.equal(await main(['guide', '--provider', 'claude'], w.io), 0, all(w));
+  let text = w.out.join('');
+  assert.match(text, /3\. In 1Password, in a vault/);
+  assert.doesNotMatch(text, /Proton Pass/);
+  assert.equal(parseArgs(setupLine(text)).flags['--client-id'], 'op://Agents/linear-app-claude/Client ID');
+  clear(w);
+  w.state.vaults = { Agents: ['Linear (claude)'] };
+  assert.equal(await main(['guide', '--provider', 'claude', '--item', 'Linear (claude)'], w.io), 0, all(w));
+  text = w.out.join('');
+  assert.equal(parseArgs(setupLine(text)).flags['--client-secret'], 'op://Agents/item0/Client Secret');
+  // A vault op's references can't hold: no setup line, and 1Password's rule to rename it by.
+  clear(w);
+  w.state.vaults = { 'Dev$': ['linear-app-claude'] };
+  assert.equal(await main(['guide', '--provider', 'claude'], w.io), 0, all(w));
+  text = w.out.join('');
+  assert.match(text, /can't be named in a reference: rename the vault or item with only letters, digits, spaces, dots, underscores and dashes/);
+  assert.doesNotMatch(text, / setup --provider /);
 });

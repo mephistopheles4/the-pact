@@ -53,6 +53,11 @@ const TOOL_WARNS = Object.freeze({
   'linear-app': " and holds each provider's Linear token in the platform's secret store, or a file you chose on Linux, with references to the Linear client in Proton Pass; it mints through signet, which sends each mint's reason and the items it read to Proton Pass, and sends the mint, the revoke of any token it replaces or refuses, and each Linear connector call to Linear. It needs signet.",
   'gh-app': ' and mints GitHub App tokens from a key in the platform\'s secret store, or a file you chose on Linux, so git over HTTPS and guarded GitHub writes run as each pinned provider app across supported harnesses, with PreToolUse guards stopping unpinned writes; an askpass program, an SSH remote, an unguarded harness and a global git write outside guarded shells still go around it (docs/agent-identity.md).',
 });
+// signet's and linear-app's WARN words with 1Password chosen (spec 0034 S7.2); with Proton Pass, TOOL_WARNS' own.
+const TOOL_WARNS_1PASSWORD = Object.freeze({
+  signet: " and runs 1Password's CLI with each provider's service-account token, kept in the platform's secret store, or a file you chose on Linux, and passed to each `op` call, where a command run through signet can read it; it fetches secrets from 1Password into one command at a time; each use's reason stays in signet's local log. Its deny rules on direct op use are a speed bump, not a gate.",
+  'linear-app': " and holds each provider's Linear token in the platform's secret store, or a file you chose on Linux, with references to the Linear client in 1Password; it mints through signet, which reads the items as a 1Password service account, and sends the mint, the revoke of any token it replaces or refuses, and each Linear connector call to Linear. It needs signet.",
+});
 // The pact's guard rules as data (spec 0007 S8). Claude Code's permission rules
 // below are made from this table, and so is rules.json, which the shared guard
 // reads in a harness with a hook. Each rule: an id, a decision, the switch it
@@ -73,6 +78,7 @@ const deny = (id, on, words, why) => rule(id, 'deny', on, 'words', words.split('
 const WHY_WORKTREE = 'A worktree is removed only through the cleaner, which checks it first and stops a finished session in it. Run node "$HOME/.pact/tools/cleaner.mjs" show, then remove --yes with the tags it printed.';
 const WHY_BRANCH = 'A local branch is deleted only through the cleaner, which checks it first. Run node "$HOME/.pact/tools/cleaner.mjs" show, then remove --yes with the tags it printed.';
 const WHY_PASS_CLI = 'A session reaches Proton Pass only through signet, which runs pass-cli as the agent identity. Run node "$HOME/.pact/tools/signet.mjs" help, then use its run.';
+const WHY_OP = 'A session reaches 1Password only through signet, which runs op as the agent\'s service account. Run node "$HOME/.pact/tools/signet.mjs" help, then use its run.';
 const WHY_SIGNET_STORE = 'Signet\'s folders and store entries hold its tokens and pin, which a session never reads or changes. Use node "$HOME/.pact/tools/signet.mjs" status --provider <provider>, or its help.';
 // The command a session writes to GitHub with while agent-identity is on.
 const GH_APP_WRITE = 'node "$HOME/.pact/tools/gh-app.mjs" gh --provider <provider> -R <owner>/<repo> -- <args>';
@@ -99,6 +105,11 @@ export const GUARD_RULES = Object.freeze([
   deny('pass-cli-exe', 'signet', 'pass-cli.exe', WHY_PASS_CLI),
   rule('signet-token', 'deny', 'signet', 'contains', ['PROTON_PASS_PERSONAL_ACCESS_TOKEN'],
     'A session never names the agent token\'s variable: signet puts the token into pass-cli itself. Use signet\'s run; node "$HOME/.pact/tools/signet.mjs" help says how.'),
+  // 1Password's (spec 0034 S7.3), the same speed bump against the same attackers, on the signet switch whatever the
+  // password-manager setting: with Proton Pass chosen they deny an op call signet never makes. The guard reads `op.exe` as op.
+  deny('op', 'signet', 'op', WHY_OP),
+  deny('op-exe', 'signet', 'op.exe', WHY_OP),
+  rule('signet-op-token', 'deny', 'signet', 'contains', ['OP_SERVICE_ACCOUNT_TOKEN'], WHY_OP),
   rule('signet-folder', 'deny', 'signet', 'contains', ['the-pact-signet'], WHY_SIGNET_STORE),
   // The store's own item names, the-pact/signet/<p>/token and the pin: the Keychain and Credential Manager hold no folder.
   rule('signet-store', 'deny', 'signet', 'contains', ['the-pact/signet'], WHY_SIGNET_STORE),
@@ -769,7 +780,7 @@ const SAME_AS_DEFAULT_RE = /^SAME-AS-DEFAULT (moves|tiers|sensitive|workflow|len
 const AGENT_RE = /^AGENT ([a-z-]+) (\S+) (\S+) ([0-9a-f]{64}) (plain|security-set) (default|override) (local|egress)$/;
 const VALUE_RE = /^VALUE (usage-pause|usage-pause-session) (0|[1-9][0-9]?|100)$/;
 // #482: a home render may also report the auto-compact window; a project render never does.
-const HOME_VALUE_RE = /^VALUE (?:(usage-pause|usage-pause-session) (0|[1-9][0-9]?|100)|(usage-pause) (off)|(auto-compact-window) (0|[1-9][0-9]{5,6})|(agent-identity|setup-offer) (on|off))$/;
+const HOME_VALUE_RE = /^VALUE (?:(usage-pause|usage-pause-session) (0|[1-9][0-9]?|100)|(usage-pause) (off)|(auto-compact-window) (0|[1-9][0-9]{5,6})|(agent-identity|setup-offer) (on|off)|(password-manager) (proton-pass|1password))$/;
 // The settings the pact retired (#564): the install's own copy of RETIRED_SETTINGS in gate/render-core.mjs, as it keeps AGENT_NAMES. Each copy is pinned to the same value by its own test (install-core and builder-page).
 // The render reports each one a file sets as `RETIRED-SETTING <name> <true|false>`, at most once; the line changes nothing in the rules file.
 export const RETIRED_SETTINGS = Object.freeze(['checkpoint-stops']);
@@ -943,8 +954,8 @@ export function parseRenderLines(lines, { project, hash }) {
       if (agentSets.has(name)) refuse('render-agent-twice', 'the renderer reported one agent setting twice.');
       agentSets.set(name, { model: m[2], effort: m[3], sha256: m[4], security: m[5] === 'security-set', override: m[6] === 'override', egress: m[7] === 'egress' });
     } else if ((m = HOME_VALUE_RE.exec(l))) {
-      const name = m[1] ?? m[3] ?? m[5] ?? m[7];
-      const value = m[2] ?? m[4] ?? m[6] ?? m[8];
+      const name = m[1] ?? m[3] ?? m[5] ?? m[7] ?? m[9];
+      const value = m[2] ?? m[4] ?? m[6] ?? m[8] ?? m[10];
       if (name === 'auto-compact-window' && !compactWindowOk(Number(value))) refuse('render-unknown-line', 'the renderer printed a line the install does not read.');
       if (values.has(name)) refuse('render-value-twice', 'the renderer reported one setting twice.');
       values.set(name, value);
@@ -1574,7 +1585,7 @@ export function commandsUpgradeNote(parsed, on, project = false) {
  * one on, and a WARN line for each tool on, naming where it installs and what
  * it does. `model` is the configuration's decision model, or null.
  */
-export function toolsBlock(on, stagedRels, model = null) {
+export function toolsBlock(on, stagedRels, model = null, manager = 'proton-pass') {
   const staged = new Set(stagedRels);
   const out = ['Tools:'];
   // #599: gh-app is not listed here; only the agent-identity switch installs it, never this list.
@@ -1588,7 +1599,7 @@ export function toolsBlock(on, stagedRels, model = null) {
   if (on.includes('gh-app') && !on.includes('signet')) out.push("  INFO: signet, the agent's password-manager tool, is off: add `signet` to tools to turn it on (docs/signet.md)");
   // Spec 0033 S7.1: linear-app mints through signet, so without it every mint refuses.
   if (on.includes('linear-app') && !on.includes('signet')) out.push('  WARN: linear-app is on but signet is off: every mint goes through signet, so add `signet` to tools (docs/linear-app.md)');
-  for (const name of on) out.push(`  WARN: ${name === 'gh-app' ? 'the agent-identity switch' : 'the user configuration'} turns on the pact tool ${name}; it installs to ${TOOLS_DEST}${name}.mjs${TOOL_WARNS[name]}`);
+  for (const name of on) out.push(`  WARN: ${name === 'gh-app' ? 'the agent-identity switch' : 'the user configuration'} turns on the pact tool ${name}; it installs to ${TOOLS_DEST}${name}.mjs${(manager === '1password' ? TOOL_WARNS_1PASSWORD[name] : undefined) ?? TOOL_WARNS[name]}`);
   // PACT-81: a new installer learns clef's next step from the install itself.
   if (on.includes('clef')) out.push(`  clef next step: run \`node ~/.pact/tools/clef.mjs setup${model === 'clef-full' ? ' --variant full' : ''}\`, then the same with \`--yes\`; docs/clef.md says what it does.`);
   if (on.includes('coverage')) {

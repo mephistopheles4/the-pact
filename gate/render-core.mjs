@@ -127,7 +127,7 @@
 //   DIFF <sha256 of the diff file>
 //   CONFIG none                       or   CONFIG user <sha256 of the file>  (or CONFIG default <sha256>)
 //                                          DIGEST <12 hex>
-//                                          VALUE <setting> <number>   (one per value set)
+//                                          VALUE <setting> <number|on|off|choice>   (one per value set)
 //                                          RETIRED-SETTING <name> <true|false>   (one per retired setting the file
 //                                          sets, #564; it has no VALUE line and changes nothing in the render)
 //                                          EDIT <mark> remove                       (one per edit,
@@ -354,7 +354,15 @@ const SETTINGS = new Map(/** @type {[string, any][]} */ ([
   ['agent-identity', Object.freeze({ kind: 'switch', mark: null, def: false, template: null, tighter: null, projectLine: null })],
   // PACT-162: the setup offer's switch, on by default. Its part is SETUP_OFFER's, which the command's own switch empties too, so it has no mark here. A project may not set it.
   ['setup-offer', Object.freeze({ kind: 'switch', mark: null, def: true, template: null, tighter: null, projectLine: null })],
+  // Spec 0034 S2.1: the password manager signet reaches, a choice. It has no part of its own (mark: null); its label
+  // fills signet's part. Unset reads as proton-pass, so an older install renders byte for byte. A project may not set it.
+  ['password-manager', Object.freeze({ kind: 'choice', choices: Object.freeze(['proton-pass', '1password']), mark: null, def: 'proton-pass', template: null, tighter: null, projectLine: null })],
 ]));
+// Each password manager's label, which fills __PACT_MANAGER__ in signet's part (spec 0034 S7.1).
+const MANAGER_LABELS = Object.freeze({ 'proton-pass': 'Proton Pass', '1password': '1Password' });
+const MANAGER_TOKEN = '__PACT_MANAGER__';
+/** The configured manager's label: the password-manager value, else the default's. @param {any[][]} values */
+const managerLabel = values => MANAGER_LABELS[values.find(([k]) => k === 'password-manager')?.[1] ?? 'proton-pass'];
 // The one-time offer to run /pact:inscribe (PACT-162): the open mark it fills, and its fixed text. How it names a repository is pact/commands/inscribe.md's rule, so both write the same name.
 const SETUP_OFFER = Object.freeze({
   mark: 'setup-offer',
@@ -384,10 +392,11 @@ const RETIRED_SETTINGS = Object.freeze(['checkpoint-stops']);
 /** Whether `v` is a value the setting takes: `true` or `false` for a switch; else a whole number in its range (on its step, if it has one), or its off value. */
 function settingOk(v, spec) {
   if (spec.kind === 'switch') return v === true || v === false;
+  if (spec.kind === 'choice') return spec.choices.includes(v);
   if (spec.off !== undefined && v === spec.off && !Object.is(v, -0)) return true;
   return wholeIn(v, spec.min, spec.max) && (spec.step === undefined || (v - spec.min) % spec.step === 0);
 }
-const settingRule = (name, spec) => (spec.kind === 'switch' ? `${name} must be true or false` : spec.step === undefined ? `${name} must be ${spec.off === undefined ? 'a whole number' : `${spec.off}, or a whole number`} from ${spec.min} to ${spec.max}` : `${name} must be ${spec.off}, or a whole number from ${spec.min} to ${spec.max} in steps of ${spec.step} (${spec.def} when unset)`);
+const settingRule = (name, spec) => (spec.kind === 'switch' ? `${name} must be true or false` : spec.kind === 'choice' ? `${name} must be ${spec.choices.join(' or ')}` : spec.step === undefined ? `${name} must be ${spec.off === undefined ? 'a whole number' : `${spec.off}, or a whole number`} from ${spec.min} to ${spec.max}` : `${name} must be ${spec.off}, or a whole number from ${spec.min} to ${spec.max} in steps of ${spec.step} (${spec.def} when unset)`);
 
 // Each pact tool's part of the rules file (#280): the open mark it fills, and
 // its fixed text, one line since #464 T4: the poster's how-to is in review.md,
@@ -412,7 +421,7 @@ const TOOL_PARTS = new Map(/** @type {Array<[string, Readonly<{ mark: string, te
   })],
   ['signet', Object.freeze({
     mark: 'tool-signet',
-    template: Object.freeze(['- **Secrets through signet.** When a task needs a secret I keep in my password manager, run `node ~/.pact/tools/signet.mjs help` (PowerShell: `node "$HOME/.pact/tools/signet.mjs" help`) and reach it only through signet\'s `run`. When it needs one I have not saved yet, ask me to save it in Proton Pass, in the vault kept for agents only, and reach it by its Proton Pass reference the same way. Never ask me to paste one, and never print, post or store a value.']),
+    template: Object.freeze(['- **Secrets through signet.** When a task needs a secret I keep in my password manager, run `node ~/.pact/tools/signet.mjs help` (PowerShell: `node "$HOME/.pact/tools/signet.mjs" help`) and reach it only through signet\'s `run`. When it needs one I have not saved yet, ask me to save it in __PACT_MANAGER__, in the vault kept for agents only, and reach it by its __PACT_MANAGER__ reference the same way. Never ask me to paste one, and never print, post or store a value.']),
   })],
 ]));
 
@@ -1476,7 +1485,8 @@ function swapsFor(lines, pairs, values, edits, digest, report, agents = [], tool
     const p = pairs.get(mark);
     if (!p) return fail(mark, 'the part is not in the source');
     if (p.end !== p.begin + 1) return fail(mark, 'the part is not empty in the source');
-    swaps.push({ ...p, with: toLines(template) });
+    // signet's part names the configured password manager (spec 0034 S7.1); no other part holds the token.
+    swaps.push({ ...p, with: toLines(template.map(l => l.replaceAll(MANAGER_TOKEN, managerLabel(values)))) });
   }
   // The setup offer's part is empty in the source, so a render with no configuration never carries it.
   if (offer) {
