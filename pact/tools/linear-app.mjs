@@ -137,7 +137,7 @@ export const NEXT = Object.freeze({
   'store/file': 'NEXT: run setup with --store file, or forget every provider first, then run setup again.',
   forget: 'NEXT: fix the step the lines above name, then run forget again.',
   'program/missing': 'NEXT: install the harness, or put the folder that holds its program on PATH, then run setup again.',
-  'program/cmd': "NEXT: install the harness with npm install -g, which puts its .cmd beside node_modules, or with its native installer, or put the program's own .exe on PATH; then run setup again.",
+  'program/cmd': "NEXT: reinstall with npm install -g @anthropic-ai/claude-code or @openai/codex, so the package beside the .cmd names a .js or .exe entry inside itself, or use the harness's native installer, or put the program's own .exe on PATH; then run setup again.",
   'node/cwd': 'NEXT: run linear-app from a folder that does not hold the Node it runs on, such as your home folder.',
   'entry/other': `NEXT: run setup again with another --name, or with --replace to replace that entry; ${TOOL} status shows what is there.`,
   'entry/file': 'NEXT: fix ~/.gemini/antigravity/mcp_config.json so it parses, or move it aside, then run setup again.',
@@ -677,7 +677,8 @@ const NPM_PACKAGES = { claude: '@anthropic-ai/claude-code', codex: '@openai/code
 /**
  * On Windows, npm's `<name>.cmd` in `dir`, resolved to what it would start without running it (PACT-231), as cleaner's
  * npmShim reads one: the entry `bin.<name>` of `dir/node_modules/<pkg>`, a file inside the package's real folder. A
- * .js, .cjs or .mjs entry runs as the running Node with the entry first, a .exe as itself; anything else is null.
+ * .js, .cjs or .mjs entry runs as `<node> <entry>`, run by this Node, a .exe as itself; anything else is null. A change
+ * to one is made in both.
  * @param {any} io
  * @param {string} dir
  * @param {string} name

@@ -2372,7 +2372,7 @@ test('PACT-80 C6: on the yes path a worktree git would refuse is left and its se
 });
 
 // PACT-80 C7
-test('PACT-80 C7: with no claude on PATH the worktree stays in use and says so; findClaude finds claude.exe or claude by an absolute entry, never a bare shim or a relative one', t => {
+test('PACT-80 C7: with no claude on PATH the worktree stays in use and says so; findClaude finds claude.exe or claude by an absolute entry, never a shim with no npm package beside it, or a relative one', t => {
   const f = makeRepo(t);
   finished(f, 'fin');
   const s = stopIo(t, f, { claude: false });

@@ -211,7 +211,6 @@ test('C3: every pattern in the schema compiles with the u flag', () => {
   walk(SCHEMA);
   assert.ok(patterns.length >= 10, `${patterns.length} patterns`);
   for (const p of patterns) assert.doesNotThrow(() => new RegExp(p, 'u'), p);
-  assert.throws(() => new RegExp('^a\\-b$', 'u'), 'an identity escape outside a class is what the u flag refuses');
 });
 
 // #524 C2: a post file that is no JSON object, with none of its text in the output

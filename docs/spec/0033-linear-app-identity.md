@@ -365,7 +365,8 @@ provider picks the app.
    inside the package's real folder. A `.js`, `.cjs` or `.mjs` entry runs
    as `<node> <entry>`, a `.exe` entry as itself; the `.cmd` never runs.
    Any other `.cmd` or `.bat` is refused, with a `NEXT:` line naming
-   `npm install -g`, the native installer or the program's own `.exe`. `<node>` (the running Node's
+   a reinstall with `npm install -g <package>`, the native installer or the
+   program's own `.exe`. `<node>` (the running Node's
    absolute path) is refused when it is inside the working folder, as clef
    refuses one.
 2. **What `setup` writes**, with `<tool>` the installed tool's absolute path:

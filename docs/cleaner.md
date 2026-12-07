@@ -86,7 +86,7 @@ with an override tag, a third line, a checkpoint, says who may pass it.
   goes, nothing would name them. On a branch the same commits are a soft risk
   (see [Overriding a keep](#overriding-a-keep)).
 - **A branch name outside** letters and digits in any script, combining
-  marks and `. _ / - + @`, or starting with a mark or one of `/ - + @`: the
+  marks and `. _ / - + @`, starting with a letter, a digit, `.` or `_`: the
   cleaner can't read its commits safely, so it keeps the worktree and the
   branch.
 - **A folder that is a link, or a folder name outside** the `--worktree`
@@ -365,7 +365,7 @@ status file carries its jobId or sessionId. It says `in use by a finished
 background session; remove stops it first`. Otherwise it stays in use; with no `claude`
 (from an absolute `PATH` entry), a line says so. On Windows, with no
 `claude.exe` there, npm's `claude.cmd` counts when the
-`@anthropic-ai/claude-code` package beside it names an entry inside itself:
+`@anthropic-ai/claude-code` package beside it names, in `bin.claude`, a `.js`, `.cjs`, `.mjs` or `.exe` file inside itself:
 the cleaner runs that entry with its own Node, never the `.cmd`.
 
 A plant must also rewrite the victim's status file and the lock, which any

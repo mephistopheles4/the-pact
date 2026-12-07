@@ -156,7 +156,8 @@ Here, to archive a session is to take it off Claude Code's session list with
 6. **One at a time,** in the order the worktrees were removed. A failure
    leaves that session alone and goes on.
 7. **No claude found** (claude is found only through an absolute `PATH`
-   entry, never a shim, as the stop step already does): every
+   entry, or on Windows an npm `claude.cmd` resolved to its package's entry
+   and never run itself, as the stop step does): every
    matched session stays on the list, "claude was not found", and removal
    goes on.
 8. **`--recoverable` changes nothing here**: taking a session off the list

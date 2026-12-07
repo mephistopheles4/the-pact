@@ -970,28 +970,33 @@ test('PACT-231 C1: an npm .cmd for claude or codex is run through its package en
   const xr = npmIn(x.bin, 'codex', '@openai/codex', { name: '@openai/codex', bin: { codex: 'bin/codex.exe' } }, ['bin/codex.exe']);
   assert.equal(await main(setupArgs('codex'), x.io), 0, all(x));
   assert.ok(x.spawns.some(s => s.file === join(xr, 'bin', 'codex.exe')));
-  // Off Windows a .cmd is never read; on Windows one that leads to no package entry is refused with the new NEXT.
+  // On Windows, a .cmd that leads to no package entry is refused with its NEXT.
   const bad = [
     ['another package', { name: 'codex', bin: { codex: 'bin/codex.js' } }],
     ['an entry that climbs out', { name: '@openai/codex', bin: { codex: '../../../work/evil.js' } }],
     ['an entry of another kind', { name: '@openai/codex', bin: { codex: 'bin/codex.ps1' } }],
+    ['a missing entry', { name: '@openai/codex', bin: { codex: 'bin/gone.js' } }],
+    ['a bin string', { name: '@openai/codex', bin: 'bin/codex.js' }],
+    ['an entry through a link out of the package', { name: '@openai/codex', bin: { codex: 'out/evil.js' } }],
   ];
   for (const [why, meta] of bad) {
     const v = world(t, { platform: 'win32', programs: [] });
-    npmIn(v.bin, 'codex', '@openai/codex', meta, ['bin/codex.js', 'bin/codex.ps1']);
+    const root = npmIn(v.bin, 'codex', '@openai/codex', meta, ['bin/codex.js', 'bin/codex.ps1']);
     writeFileSync(join(v.cwd, 'evil.js'), '');
+    if (why.includes('link')) fs.symlinkSync(v.cwd, join(root, 'out'), process.platform === 'win32' ? 'junction' : 'dir');
     assert.equal(await main(setupArgs('codex'), v.io), 1, why);
     assert.equal(refusal(v), 'program/cmd', why);
     assert.match(all(v), /^NEXT: .*npm.*\.exe/m, why);
     assert.equal(v.fetches.length, 0, why);
   }
+  // Off Windows a .cmd is never read.
   const l = world(t, { platform: 'linux', programs: [] });
   npmIn(l.bin, 'codex', '@openai/codex', { name: '@openai/codex', bin: { codex: 'bin/codex.js' } }, ['bin/codex.js']);
   assert.equal(await main(setupArgs('codex'), l.io), 1);
   assert.equal(refusal(l), 'program/missing');
 });
 
-test('C5 S8.5: a .cmd program, a missing program and a Node inside the working folder are refused before any mint', async t => {
+test('C5 S8.5: a .cmd program that leads to no npm package entry, a missing program and a Node inside the working folder are refused before any mint', async t => {
   const w = world(t, { platform: 'win32', programs: [] });
   writeFileSync(join(w.bin, 'codex.cmd'), '');
   assert.equal(await main(setupArgs('codex'), w.io), 1);

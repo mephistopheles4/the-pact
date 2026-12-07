@@ -96,7 +96,7 @@ import { basename, delimiter, dirname, isAbsolute, join, parse, relative, resolv
 import { fileURLToPath } from 'node:url';
 
 // Letters and digits in any script, combining marks after the first character (macOS gives names decomposed), and
-// `. _ - + @` (PACT-231). No space, separator, control, format or other punctuation, so a name can't dress a line.
+// `. _ - + @` (PACT-231). No space, separator, control, format or other punctuation, so a name can't pass for the cleaner's own output.
 const NAME_RE = /^[\p{L}\p{N}_][\p{L}\p{N}\p{M}._+@-]*$/u;
 const BRANCH_RE = /^[\p{L}\p{N}._][\p{L}\p{N}\p{M}._/+@-]*$/u;
 const TAG_RE = /^[0-9a-f]{10}$/;
@@ -231,7 +231,8 @@ export function findGit(env, platform = process.platform) {
 /**
  * On Windows, npm's `<name>.cmd` in `dir`, resolved to what it would start without running it (PACT-231): the entry
  * `bin.<name>` of `dir/node_modules/<pkg>`, a file inside the package's real folder. A .js, .cjs or .mjs entry runs
- * as `execPath <entry>`, a .exe as itself; anything else is null. linear-app's npmShim reads a shim the same way.
+ * as `<node> <entry>`, run by this Node, a .exe as itself; anything else is null. linear-app's npmShim is the same
+ * function: a change to one is made in both.
  * @param {string} dir
  * @param {string} name
  * @param {string} pkg

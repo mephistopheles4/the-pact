@@ -583,7 +583,7 @@ local run on a machine holding the key sends nothing.
    it.
 10. **The scan:** for `jev`, a finding holding a secret-named variable's
     value, a hidden character, the home folder (both slashes, any case) or
-    the user name (any case) is refused before any request. One table of
+    the user name (any case, as a whole word) is refused before any request. One table of
     as-written rows runs through both the poster's check and this tool's,
     with the same verdicts. No refusal's output holds the matched value,
     path or name. With `clef` the same finding is sent to the local stub.
