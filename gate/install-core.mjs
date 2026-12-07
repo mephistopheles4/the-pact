@@ -2416,7 +2416,7 @@ export const AG_STATUS_KEY = 'usage.antigravity.statusLine';
 /** The pact's group for a hook key, as settings maps: one hook, its command and a 15 s timeout, under the key's matcher if it has one. @param {string} key @param {string} command */
 export function hookGroup(key, command) {
   const s = HOOK_SHAPES[key];
-  const hook = new Map([['type', 'command'], ['command', command], ['timeout', new Num('15')], ...s.more]);
+  const hook = new Map(/** @type {[string, any][]} */ ([['type', 'command'], ['command', command], ['timeout', new Num('15')], ...s.more]));
   return new Map(/** @type {[string, any][]} */ ([...(s.matcher === null ? [] : [['matcher', s.matcher]]), ['hooks', [hook]]]));
 }
 
