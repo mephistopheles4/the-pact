@@ -14,7 +14,7 @@ The commands here are for a POSIX shell. In PowerShell, write the script's path 
 2. **Add `linear-app` to `tools`** in `~/.pact/config.json` (or tick it in Scriptorium), with `signet`, then apply the install. The dry run warns when `linear-app` is on and `signet` isn't.
 3. **Run the guide** and follow it, one provider at a time: `node ~/.pact/tools/linear-app.mjs guide --provider claude`. Run it again after each step: it shows what is done and the next step. It says:
    - how to make the provider's Linear OAuth app: its name, client credentials on, and the scopes the mint asks for;
-   - where to save the client id and secret in Proton Pass: an item titled `linear-app-<p>`, with fields `Client ID` and `Client Secret`. Any item and field names work as long as the setup command names them; `--item <title>` points the guide at another item;
+   - where to save the client id and secret in Proton Pass: an item titled `linear-app-<p>` (`<p>` is `claude`, `codex` or `antigravity`), with fields `Client ID` and `Client Secret`. Any item and field names work as long as the setup command names them; `--item <title>` points the guide at another item;
    - the setup command, with the references it found through signet's `list`. With several vaults, give `--vault <name>`.
 
    The guide prints no value and runs no setup itself.

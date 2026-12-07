@@ -670,7 +670,9 @@ test('C1 guide: a provider set up already shows done, its token and how to undo 
   assert.match(text, /^claude token: present, expires 2027-01-06/m);
   assert.match(text, /forget --provider claude/);
   assert.match(text, /remove the app in Linear/);
+  // status's own entry read is all it does: no signet call, request or harness command beyond that read.
   assert.deepEqual(signetCalls(w), []);
+  assert.equal(w.fetches.length, 0);
 });
 
 test('C2 guide: with signet off, or not ready, it shows only that step', async t => {
@@ -713,18 +715,22 @@ test('C3 C5 guide: with the item found it prints the Linear settings, the fields
 
 test('C4 guide: several vaults and no --vault lists them; --vault and --item pick where to look', async t => {
   const w = world(t);
-  w.state.vaults = { Agents: [], Dev: ['linear_homunculus'] };
+  // A title that only starts with the one looked for is not it.
+  w.state.vaults = { Agents: [], Dev: ['linear_homunculus', 'linear-app-claude-old'] };
   assert.equal(await main(['guide', '--provider', 'claude'], w.io), 0, all(w));
   let text = w.out.join('');
   assert.match(text, /^ {4}Agents$/m);
   assert.match(text, /^ {4}Dev$/m);
   assert.match(text, /--vault <name>/);
   assert.doesNotMatch(text, / setup --provider /);
+  assert.deepEqual(signetCalls(w), ['status', 'list']);
+  assert.equal(w.spawns.length, 2);
   clear(w);
   assert.equal(await main(['guide', '--provider', 'claude', '--vault', 'Dev'], w.io), 0, all(w));
   text = w.out.join('');
   assert.match(text, /no item "linear-app-claude" in the vault Dev/);
   assert.doesNotMatch(text, / setup --provider /);
+  assert.equal(w.spawns.length, 2);
   clear(w);
   assert.equal(await main(['guide', '--provider', 'claude', '--vault', 'Dev', '--item', 'linear_homunculus'], w.io), 0, all(w));
   assert.equal(parseArgs(setupLine(w.out.join(''))).flags['--client-id'], 'pass://Dev/linear_homunculus/Client ID');
@@ -733,6 +739,18 @@ test('C4 guide: several vaults and no --vault lists them; --vault and --item pic
   assert.equal(await main(['guide', '--provider', 'claude', '--vault', 'a$b'], w.io), 2);
   assert.equal(refusal(w), 'usage');
   assert.deepEqual(signetCalls(w), []);
+  // The one vault listed holds a character no reference can: no setup line, and the way to rename it.
+  const u = world(t);
+  u.state.vaults = { 'a#b': ['linear-app-claude'] };
+  assert.equal(await main(['guide', '--provider', 'claude'], u.io), 0, all(u));
+  assert.match(u.out.join(''), /can't be named in a reference/);
+  assert.doesNotMatch(u.out.join(''), / setup --provider /);
+  // No vault reached: the step says to share one, and no setup line.
+  const z = world(t);
+  z.state.vaults = {};
+  assert.equal(await main(['guide', '--provider', 'claude'], z.io), 0, all(z));
+  assert.match(z.out.join(''), /reaches no vault: share a vault with it/);
+  assert.doesNotMatch(z.out.join(''), / setup --provider /);
   // A list signet refuses names its way out.
   const v = world(t);
   v.state.listCode = 1;
@@ -740,8 +758,9 @@ test('C4 guide: several vaults and no --vault lists them; --vault and --item pic
   assert.equal(refusal(v), 'guide/list');
 });
 
-test('C6: the help lets a session run setup on the owner\'s word, and the folder refusal no longer sends it home', () => {
+test('C6: the help lets a session run setup on the owner\'s word, and the folder refusal names a new empty folder', () => {
   assert.doesNotMatch(HELP, /Never run setup/);
+  assert.doesNotMatch(HELP, /the owner's, in their own terminal/);
   assert.match(HELP, /only when the owner asks for it/);
   assert.match(HELP, / guide /);
   assert.doesNotMatch(NEXT['node/cwd'], /home folder/);

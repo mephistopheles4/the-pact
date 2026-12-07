@@ -1230,7 +1230,7 @@ async function guide(io, only, { vault, item }) {
     }
     say(io, `${p}: not set up. The steps:`);
     if (!signetOn(io)) {
-      say(io, `  1. signet: add \`signet\` to the tools list in ~/.pact/config.json, with linear-app, apply the install, and run this guide again.`);
+      say(io, `  1. signet: add \`signet\` to the tools list in ~/.pact/config.json, with linear-app, apply the install, then set signet up for ${p} (docs/signet.md), and run this guide again.`);
       continue;
     }
     if (!(await signetReady(io, p))) {
@@ -1244,6 +1244,10 @@ async function guide(io, only, { vault, item }) {
     let where = vault;
     if (where === undefined) {
       const vaults = await signetList(io, p);
+      if (vaults.length === 0) {
+        say(io, `  4. ${p}'s signet identity reaches no vault: share a vault with it in Proton Pass, save the item there (step 3), then run this guide again.`);
+        continue;
+      }
       if (vaults.length !== 1) {
         say(io, `  4. ${p}'s signet identity reaches ${vaults.length} vaults: run this guide again with --vault <name>, one of:`);
         for (const v of vaults) say(io, `    ${v}`);
