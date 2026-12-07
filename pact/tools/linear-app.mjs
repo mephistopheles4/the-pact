@@ -3,18 +3,21 @@
 // provider's app-actor token by Linear's client-credentials grant, reading the
 // app's client id and secret from Proton Pass through signet's `run`, keeps the
 // token in the pact's key store (keystore.mjs, namespace linear-app), and
-// serves it to Claude Code's Linear connector as a header helper.
+// serves it to Claude Code's Linear connector as a header helper, and to Codex's
+// and Antigravity's as a stdio bridge. setup writes each harness's server entry.
 //
-//   node linear-app.mjs setup  --provider <p> --name <server name> --client-id <pass ref> --client-secret <pass ref> [--store file]
+//   node linear-app.mjs setup  --provider <p> --name <server name> --client-id <pass ref> --client-secret <pass ref> [--replace] [--store file]
 //   node linear-app.mjs mint   --provider <p>
 //   node linear-app.mjs header --provider claude
+//   node linear-app.mjs bridge --provider <p>
 //   node linear-app.mjs status [--provider <p>]
 //   node linear-app.mjs forget --provider <p>
 //   node linear-app.mjs help
 //
 // <p> is claude, codex or antigravity. The client id and secret stay in Proton
 // Pass: ~/.pact/linear-app.json keeps only their references. No mode prints a
-// value or a token, but header, whose one line is the header itself (S5.1).
+// value or a token, but header, whose one line is the header itself (S5.1);
+// bridge relays Linear's MCP replies, and adds none of its own to them (S5.2).
 // Every refusal prints `linear-app: <words>`, then a NEXT: line, on stderr.
 // Exit 2 for a usage fault, 1 for any other refusal.
 //
@@ -26,7 +29,8 @@ import { randomBytes } from 'node:crypto';
 import { spawn as spawnAsync, spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import { tmpdir, userInfo } from 'node:os';
-import { join } from 'node:path';
+import { basename, delimiter, isAbsolute, join, relative } from 'node:path';
+import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { Refusal, cleanEnv, envGet, keyFolder, keyFolderInUse, makeStore, tidyKeyFolder } from './keystore.mjs';
 
@@ -52,6 +56,14 @@ const SECRET_VAR = 'LINEAR_APP_CLIENT_SECRET';
 const CHILD = 'linear-app-child:';
 // Set by a background mint for its child: mint only when the stored token is near its end or gone (renewal, not rotation).
 const RENEW_VAR = 'LINEAR_APP_RENEW_ONLY';
+// bridge (S5.2): each request's limit, the in-line mint's budget after a 401, and the closing DELETE's limit.
+const BRIDGE_MS = 60 * 1000;
+const BRIDGE_MINT_MS = 15 * 1000;
+const DELETE_MS = 2 * 1000;
+// The methods bridge sends again once after a 500, 502 or 503: none of them changes anything at Linear.
+const READ_ONLY = Object.freeze(['initialize', 'tools/list', 'resources/list', 'prompts/list', 'ping']);
+// A harness command (claude mcp, codex mcp) may take this long.
+const HARNESS_MS = 30 * 1000;
 
 // ---------------------------------------------------------------- reasons
 
@@ -83,6 +95,13 @@ export const REASONS = Object.freeze({
   'store/none': 'no secret store answers here: start a Secret Service (such as gnome-keyring), or run setup with --store file to keep the token in a file only you can read',
   'store/file': 'a key folder is in use at ~/.local/share/the-pact-linear-app: run setup with --store file to keep the token there, or forget every provider to move it',
   forget: 'forget did not finish: the lines above say which step failed',
+  'program/missing': "this provider's harness program (claude or codex) is not on PATH",
+  'program/cmd': "this provider's harness program on PATH is a .cmd or .bat file, which linear-app does not run",
+  'node/cwd': 'the running Node is inside the working folder, so a harness entry would name a program a project placed',
+  'entry/other': "a server entry of that name is there and is not linear-app's, so setup left it alone",
+  'entry/file': "Antigravity's mcp_config.json is not a JSON object with an mcpServers object, so setup left it alone",
+  'entry/read': "the harness's server entry could not be read",
+  'entry/write': "the harness's server entry could not be written",
   refused: 'refused: that is not a call linear-app makes; run node linear-app.mjs help',
 });
 
@@ -92,7 +111,7 @@ const SIGNET = 'node "$HOME/.pact/tools/signet.mjs"';
 /** The next step each refusal names, printed straight after its reason: fixed words, one per id in REASONS. */
 export const NEXT = Object.freeze({
   usage: `NEXT: run ${TOOL} help for the modes and their options, fix the command line and run again.`,
-  mode: `NEXT: the modes are setup, mint, header, status, forget and help; run ${TOOL} help.`,
+  mode: `NEXT: the modes are setup, mint, header, bridge, status, forget and help; run ${TOOL} help.`,
   provider: 'NEXT: give --provider claude, codex or antigravity, and run again.',
   platform: 'NEXT: run it on Windows, macOS or Linux.',
   cloud: "NEXT: a cloud session reaches Linear through its own connector. Hand the step back to the owner's local session.",
@@ -117,6 +136,13 @@ export const NEXT = Object.freeze({
   'store/none': 'NEXT: start a Secret Service (such as gnome-keyring), or run setup with --store file, then run again.',
   'store/file': 'NEXT: run setup with --store file, or forget every provider first, then run setup again.',
   forget: 'NEXT: fix the step the lines above name, then run forget again.',
+  'program/missing': 'NEXT: install the harness, or put the folder that holds its program on PATH, then run setup again.',
+  'program/cmd': "NEXT: put the program's own .exe on PATH, then run setup again.",
+  'node/cwd': 'NEXT: run linear-app from a folder that does not hold the Node it runs on, such as your home folder.',
+  'entry/other': `NEXT: run setup again with another --name, or with --replace to replace that entry; ${TOOL} status shows what is there.`,
+  'entry/file': 'NEXT: fix ~/.gemini/antigravity/mcp_config.json so it parses, or move it aside, then run setup again.',
+  'entry/read': `NEXT: run the harness's own command (claude mcp list, codex mcp list) to check it works, then run ${TOOL} status again.`,
+  'entry/write': `NEXT: run the harness's own command (claude mcp list, codex mcp list) to check it works, then run ${TOOL} setup again; the token is minted already.`,
   refused: `NEXT: run ${TOOL} help and use one of the calls it lists.`,
 });
 
@@ -203,6 +229,13 @@ export function realIo(overrides = {}) {
     // signet's calls run through run, captured and timed.
     run: runCaptured,
     startDetached,
+    // bridge's input, one line at a time, and its stop signals.
+    lines: () => createInterface({ input: process.stdin, crlfDelay: Infinity }),
+    onStop: fn => {
+      process.once('SIGINT', fn);
+      process.once('SIGTERM', fn);
+    },
+    exit: code => process.exit(code),
     fs,
     out: s => process.stdout.write(s),
     err: s => process.stderr.write(s),
@@ -587,14 +620,14 @@ async function inEmptyFolder(io, fn) {
  * Mint the provider's token: signet runs the child with the client in its environment; this process reads only the
  * child's status line and the exit status. `wait` false quits quietly when another mint holds the lock.
  */
-async function mint(io, p, { wait }) {
+async function mint(io, p, { wait, limit = MINT_LIMIT_MS }) {
   noTls(io);
   const entry = entryFor(io, p);
-  if (!(await waitFree(io, p, wait ? LOCK_WAIT_MS : 0))) {
+  if (!(await waitFree(io, p, wait ? Math.min(LOCK_WAIT_MS, limit) : 0))) {
     if (!wait) return false;
     refuse('lock/held');
   }
-  const r = await inEmptyFolder(io, cwd => io.run(io.execPath, signetArgs(io, p, entry), { cwd, env: childEnv(io, wait), stdio: ['ignore', 'pipe', 'pipe'], timeout: MINT_LIMIT_MS }));
+  const r = await inEmptyFolder(io, cwd => io.run(io.execPath, signetArgs(io, p, entry), { cwd, env: childEnv(io, wait), stdio: ['ignore', 'pipe', 'pipe'], timeout: limit }));
   const lines = String(r?.stdout ?? '').split(/\r?\n/);
   const ok = lines.map(l => CHILD_OK_RE.exec(l)).find(Boolean);
   if (r?.status === 0 && ok) {
@@ -620,6 +653,374 @@ async function mint(io, p, { wait }) {
   return refuse('mint/failed');
 }
 
+// ---------------------------------------------------------------- the harness entries (S6)
+
+const HARNESS = Object.freeze({ claude: 'Claude Code', codex: 'Codex', antigravity: 'Antigravity' });
+/** Claude Code's own file, read only: its user-scope servers are its top-level mcpServers. */
+const claudeJson = io => join(envGet(io.env, 'CLAUDE_CONFIG_DIR') || io.home, '.claude.json');
+/** Antigravity's server file, the same path under the home folder on every platform (S6.2). */
+export const agConfig = io => join(io.home, '.gemini', 'antigravity', 'mcp_config.json');
+const AG_BACKUP = '.bak-linear-app';
+
+const isFile = (io, path) => {
+  try {
+    return io.fs.statSync(path).isFile();
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * A harness program on PATH (S6.1), as cleaner's findClaude finds claude: absolute PATH entries only, never the working
+ * folder; `<name>.exe` on Windows. Refuses when only a .cmd or .bat is there.
+ */
+function findProgram(io, name) {
+  const win = io.platform === 'win32';
+  let script = false;
+  for (const dir of (envGet(io.env, 'PATH') ?? '').split(win ? ';' : delimiter)) {
+    if (!dir || !isAbsolute(dir)) continue;
+    const file = join(dir, win ? `${name}.exe` : name);
+    if (isFile(io, file)) return file;
+    if (win && (isFile(io, join(dir, `${name}.cmd`)) || isFile(io, join(dir, `${name}.bat`)))) script = true;
+  }
+  return refuse(script ? 'program/cmd' : 'program/missing');
+}
+
+/** The running Node, which every entry names, is never inside the working folder (S6.1). */
+function nodeOutsideCwd(io) {
+  const rel = relative(io.cwd, io.execPath);
+  if (rel && !rel.startsWith('..') && !isAbsolute(rel)) refuse('node/cwd');
+}
+
+const quoteArg = a => `"${a}"`;
+/** Claude Code's entry for the provider (S6.2): the header helper, with Node and the tool by their absolute paths. */
+const claudeEntry = io => ({ type: 'http', url: MCP_URL, headersHelper: `${quoteArg(io.execPath)} ${quoteArg(io.script)} header --provider claude` });
+const bridgeArgs = (io, p) => [io.script, 'bridge', '--provider', p];
+
+/** Whether a command and its arguments run this tool, as installed, for this provider (S6.3). */
+function runsTool(io, p, command, args) {
+  if (!Array.isArray(args) || !args.every(a => typeof a === 'string')) return false;
+  const at = args.indexOf('--provider');
+  return typeof command === 'string' && args[0] === io.script && at > 0 && args[at + 1] === p;
+}
+
+/** An old entry's shape for --replace (S6.3): its key names and its command's base name, never a value. */
+function shapeOf(entry, command) {
+  const keys = isObject(entry) ? Object.keys(entry).filter(k => /^[A-Za-z0-9_-]{1,40}$/.test(k)).sort() : [];
+  const base = typeof command === 'string' ? basename(command.replace(/\\/g, '/')) : '';
+  return `keys ${keys.join(',') || 'none'}, command ${/^[A-Za-z0-9._-]{1,64}$/.test(base) ? base : 'none'}`;
+}
+
+/** Run a harness command with its output captured and never printed. */
+const runHarness = (io, program, args) =>
+  inEmptyFolder(io, cwd => io.run(program, args, { cwd, env: cleanEnv(io.env), stdio: ['ignore', 'pipe', 'pipe'], timeout: HARNESS_MS }));
+
+/** Read a JSON file that may be missing: undefined when missing, a refusal `id` when it doesn't parse. */
+function readJsonFile(io, path, id) {
+  let text;
+  try {
+    text = io.fs.readFileSync(path, 'utf8');
+  } catch (e) {
+    if (e?.code === 'ENOENT') return undefined;
+    return refuse(id);
+  }
+  try {
+    return JSON.parse(text);
+  } catch {
+    return refuse(id);
+  }
+}
+
+/**
+ * Antigravity's mcp_config.json, changed in one key only (S6.2): read and parsed, refused when it doesn't parse; a
+ * temporary file beside it with the original's mode, renamed over it; the original copied once, never overwritten.
+ */
+function editAgConfig(io, change) {
+  const path = agConfig(io);
+  const v = readJsonFile(io, path, 'entry/file') ?? {};
+  if (!isObject(v) || (v.mcpServers !== undefined && !isObject(v.mcpServers))) refuse('entry/file');
+  let mode = 0o600;
+  let existed = false;
+  try {
+    mode = io.fs.statSync(path).mode & 0o777;
+    existed = true;
+  } catch {
+    // a new file
+  }
+  const servers = { ...(v.mcpServers ?? {}) };
+  change(servers);
+  const next = { ...v, mcpServers: servers };
+  try {
+    io.fs.mkdirSync(join(io.home, '.gemini', 'antigravity'), { recursive: true });
+    if (existed) {
+      try {
+        io.fs.copyFileSync(path, `${path}${AG_BACKUP}`, io.fs.constants.COPYFILE_EXCL);
+        io.fs.chmodSync(`${path}${AG_BACKUP}`, mode);
+      } catch (e) {
+        if (e?.code !== 'EEXIST') throw e;
+      }
+    }
+    const temp = `${path}.${randomBytes(8).toString('hex')}.tmp`;
+    io.fs.writeFileSync(temp, `${JSON.stringify(next, null, 2)}\n`, { mode, flag: 'wx' });
+    try {
+      io.fs.chmodSync(temp, mode);
+      io.fs.renameSync(temp, path);
+    } catch (e) {
+      try {
+        io.fs.unlinkSync(temp);
+      } catch {
+        // never made, or gone
+      }
+      throw e;
+    }
+  } catch {
+    refuse('entry/write');
+  }
+}
+
+/**
+ * The provider's harness: read the entry of a name ({ kind: 'none' | 'ours' | 'other', shape }), write the pact's
+ * entry, and remove it. Programs are found when first needed.
+ */
+function harnessFor(io, p) {
+  if (p === 'claude') {
+    let program = null;
+    const claude = () => (program ??= findProgram(io, 'claude'));
+    return {
+      read: name => {
+        const v = readJsonFile(io, claudeJson(io), 'entry/read');
+        const servers = isObject(v) && isObject(v.mcpServers) ? v.mcpServers : {};
+        if (!Object.hasOwn(servers, name)) return { kind: 'none' };
+        const e = servers[name];
+        const want = claudeEntry(io);
+        const ours = isObject(e) && e.type === 'http' && e.url === MCP_URL && e.headersHelper === want.headersHelper;
+        return { kind: ours ? 'ours' : 'other', shape: shapeOf(e, isObject(e) ? e.command : undefined) };
+      },
+      write: async (name, replace) => {
+        if (replace && (await runHarness(io, claude(), ['mcp', 'remove', '--scope', 'user', name]))?.status !== 0) refuse('entry/write');
+        if ((await runHarness(io, claude(), ['mcp', 'add-json', '--scope', 'user', name, JSON.stringify(claudeEntry(io))]))?.status !== 0) refuse('entry/write');
+      },
+      remove: async name => {
+        if ((await runHarness(io, claude(), ['mcp', 'remove', '--scope', 'user', name]))?.status !== 0) refuse('entry/write');
+      },
+    };
+  }
+  if (p === 'codex') {
+    let program = null;
+    const codex = () => (program ??= findProgram(io, 'codex'));
+    return {
+      read: async name => {
+        const r = await runHarness(io, codex(), ['mcp', 'get', name, '--json']);
+        if (r?.status !== 0) {
+          if (/No MCP server named/.test(String(r?.stderr ?? ''))) return { kind: 'none' };
+          return refuse('entry/read');
+        }
+        let v;
+        try {
+          v = JSON.parse(String(r.stdout));
+        } catch {
+          return refuse('entry/read');
+        }
+        const tr = isObject(v) && isObject(v.transport) ? v.transport : {};
+        const ours = tr.type === 'stdio' && tr.command === io.execPath && runsTool(io, p, tr.command, tr.args) && tr.args.length === 4;
+        return { kind: ours ? 'ours' : 'other', shape: shapeOf(tr, tr.command) };
+      },
+      write: async (name, replace) => {
+        if (replace && (await runHarness(io, codex(), ['mcp', 'remove', name]))?.status !== 0) refuse('entry/write');
+        if ((await runHarness(io, codex(), ['mcp', 'add', name, '--', io.execPath, ...bridgeArgs(io, p)]))?.status !== 0) refuse('entry/write');
+      },
+      remove: async name => {
+        if ((await runHarness(io, codex(), ['mcp', 'remove', name]))?.status !== 0) refuse('entry/write');
+      },
+    };
+  }
+  return {
+    read: name => {
+      const v = readJsonFile(io, agConfig(io), 'entry/file');
+      if (v !== undefined && (!isObject(v) || (v.mcpServers !== undefined && !isObject(v.mcpServers)))) refuse('entry/file');
+      const servers = v?.mcpServers ?? {};
+      if (!Object.hasOwn(servers, name)) return { kind: 'none' };
+      const e = servers[name];
+      const ours = isObject(e) && e.command === io.execPath && runsTool(io, p, e.command, e.args) && e.args.length === 4;
+      return { kind: ours ? 'ours' : 'other', shape: shapeOf(e, isObject(e) ? e.command : undefined) };
+    },
+    write: async name => editAgConfig(io, servers => {
+      servers[name] = { command: io.execPath, args: bridgeArgs(io, p) };
+    }),
+    remove: async name => editAgConfig(io, servers => {
+      delete servers[name];
+    }),
+  };
+}
+
+// ---------------------------------------------------------------- bridge (S5.2)
+
+const SESSION_RE = /^[\x21-\x7e]{1,256}$/;
+
+/** A reply body's JSON-RPC values: an SSE stream's data blocks, or one JSON value; an array gives its elements. Throws when one doesn't parse. */
+export function replyValues(type, text) {
+  const out = [];
+  const push = v => (Array.isArray(v) ? out.push(...v) : out.push(v));
+  const sse = /^text\/event-stream/i.test(type) || /^(event:|data:|id:|:)/.test(text);
+  if (!sse) {
+    push(JSON.parse(text));
+    return out;
+  }
+  for (const block of text.split(/\r?\n\r?\n/)) {
+    const data = block
+      .split(/\r?\n/)
+      .filter(l => l.startsWith('data:'))
+      .map(l => l.slice(5).replace(/^ /, ''))
+      .join('\n');
+    if (data === '' || data === '[DONE]') continue;
+    push(JSON.parse(data));
+  }
+  return out;
+}
+
+/**
+ * bridge: relay JSON-RPC between standard input and output and Linear's MCP server, one value per line each way. The
+ * token is read from the store in this process and sent in the Authorization header only; nothing the bridge adds to
+ * standard output carries it. Its own lines, a mint's included, go to standard error.
+ */
+async function bridge(io, p) {
+  noTls(io);
+  entryFor(io, p);
+  // A mint's lines go to standard error: standard output is the JSON-RPC channel.
+  const side = { ...io, out: s => io.err(s) };
+  let token = null;
+  let expires = 0;
+  const load = () => {
+    try {
+      const rec = readRecord(io, p);
+      if (rec && rec.expires > io.now()) {
+        token = rec.token;
+        expires = rec.expires;
+        return;
+      }
+    } catch {
+      // the store is not answering: the request goes without, and a 401 mints
+    }
+    token = null;
+  };
+  const mintHere = async opts => {
+    try {
+      await mint(side, p, opts);
+    } catch (e) {
+      const id = e instanceof Refusal && Object.hasOwn(REASONS, e.id) ? e.id : 'mint/failed';
+      say(io, `linear-app: bridge: ${REASONS[id]}`, 'err');
+    }
+    load();
+  };
+  load();
+  let session = null;
+  let protocol = null;
+  let renewal = null;
+
+  const write = v => {
+    const text = JSON.stringify(v);
+    // A reply that would carry the token is not relayed; a request still gets its answer, as an error.
+    if ([...io.secrets].some(x => text.includes(x))) {
+      if (isObject(v) && Object.hasOwn(v, 'id')) io.out(`${JSON.stringify({ jsonrpc: '2.0', id: v.id, error: { code: -32000, message: 'Linear MCP reply withheld: it held a token' } })}\n`);
+      return;
+    }
+    io.out(`${text}\n`);
+  };
+  const post = async (line, method = 'POST') => {
+    noTls(io);
+    /** @type {Record<string, string>} */
+    const headers = { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', 'User-Agent': 'the-pact-linear-app' };
+    if (token) headers.Authorization = `Bearer ${token}`;
+    if (session) headers['Mcp-Session-Id'] = session;
+    if (protocol) headers['MCP-Protocol-Version'] = protocol;
+    const res = await io.fetch(MCP_URL, { method, redirect: 'error', signal: AbortSignal.timeout(method === 'DELETE' ? DELETE_MS : BRIDGE_MS), headers, ...(line === undefined ? {} : { body: line }) });
+    const sid = res.headers?.get?.('mcp-session-id');
+    if (typeof sid === 'string' && SESSION_RE.test(sid)) session = sid;
+    const text = method === 'DELETE' ? '' : await res.text();
+    return { status: res.status, type: res.headers?.get?.('content-type') ?? '', text };
+  };
+
+  const handle = async line => {
+    let msg;
+    try {
+      msg = JSON.parse(line);
+    } catch {
+      write({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } });
+      return;
+    }
+    const hasId = isObject(msg) && Object.hasOwn(msg, 'id');
+    const method = isObject(msg) && typeof msg.method === 'string' ? msg.method : '';
+    const fail = text => (hasId ? write({ jsonrpc: '2.0', id: msg.id, error: { code: -32000, message: text } }) : say(io, `linear-app: bridge: ${text}`, 'err'));
+    let r;
+    try {
+      r = await post(line);
+      if (r.status === 401) {
+        load();
+        r = await post(line);
+        if (r.status === 401) {
+          await mintHere({ wait: true, limit: BRIDGE_MINT_MS });
+          r = await post(line);
+        }
+      } else if ([500, 502, 503].includes(r.status) && READ_ONLY.includes(method)) {
+        await io.sleep(250);
+        r = await post(line);
+      }
+    } catch {
+      fail('Linear MCP could not be reached');
+      return;
+    }
+    if (r.status === 202 || r.status === 204) return;
+    if (r.status < 200 || r.status > 299) {
+      fail(`Linear MCP HTTP ${r.status}`);
+      return;
+    }
+    let values;
+    try {
+      values = replyValues(r.type, r.text);
+    } catch {
+      fail('Linear MCP reply did not parse');
+      return;
+    }
+    for (const v of values) {
+      write(v);
+      if (method === 'initialize' && isObject(v) && hasId && v.id === msg.id && isObject(v.result) && typeof v.result.protocolVersion === 'string' && SESSION_RE.test(v.result.protocolVersion)) protocol = v.result.protocolVersion;
+    }
+    // Renewal (S4.7): after the first initialize reply, in this process, in the background; the next request uses the new token.
+    if (method === 'initialize' && !renewal && token && expires - io.now() <= RENEW_MS) renewal = mintHere({ wait: false });
+  };
+
+  let busy = false;
+  let stopping = false;
+  let closed = false;
+  const close = async () => {
+    if (closed) return;
+    closed = true;
+    if (session) {
+      try {
+        await post(undefined, 'DELETE');
+      } catch {
+        // the session ends at Linear on its own
+      }
+    }
+  };
+  io.onStop?.(() => {
+    stopping = true;
+    if (!busy) close().then(() => io.exit?.(0));
+  });
+  for await (const raw of io.lines()) {
+    if (stopping) break;
+    const line = String(raw).trim();
+    if (line === '') continue;
+    busy = true;
+    await handle(line);
+    busy = false;
+    if (stopping) break;
+  }
+  if (!stopping && renewal) await renewal;
+  await close();
+  if (stopping) io.exit?.(0);
+}
+
 // ---------------------------------------------------------------- the modes
 
 const needPlatform = io => {
@@ -637,7 +1038,7 @@ function signetOn(io) {
 }
 
 /** setup (S3.4): references only, signet ready, then the first mint. The owner's, in their own terminal. */
-async function setup(io, p, { name, idRef, secretRef, store }) {
+async function setup(io, p, { name, idRef, secretRef, store, replace }) {
   noTls(io);
   if (!NAME_RE.test(name)) refuse('usage');
   if (!isRef(idRef) || !isRef(secretRef)) refuse('ref');
@@ -645,6 +1046,11 @@ async function setup(io, p, { name, idRef, secretRef, store }) {
   const st = await inEmptyFolder(io, cwd => io.run(io.execPath, [signetScript(io), 'status', '--provider', p], { cwd, env: cleanEnv(io.env), stdio: ['ignore', 'pipe', 'pipe'], timeout: 60 * 1000 }));
   const lines = String(st?.stdout ?? '').split(/\r?\n/).map(l => l.trim());
   if (st?.status !== 0 || !lines.includes('token: present') || !lines.some(l => l.startsWith('pass-cli: ') && l !== 'pass-cli: missing')) refuse('signet/not-ready');
+  // The harness entry is checked before the mint (S6.3): one that isn't the pact's is never replaced without --replace.
+  nodeOutsideCwd(io);
+  const h = harnessFor(io, p);
+  const before = await h.read(name);
+  if (before.kind === 'other' && !replace) refuse('entry/other');
   // Which store takes the token, before the first mint (as signet's and gh-app's setup).
   if (store === 'file') {
     if (io.platform !== 'linux') refuse('usage');
@@ -673,6 +1079,10 @@ async function setup(io, p, { name, idRef, secretRef, store }) {
     refuse('store');
   }
   await mint(io, p, { wait: true });
+  // The entry is written only once the mint has passed (S3.4).
+  if (before.kind === 'other') say(io, `linear-app: replacing the ${HARNESS[p]} entry ${name}: ${before.shape}`);
+  await h.write(name, before.kind !== 'none');
+  say(io, `linear-app: ${HARNESS[p]} entry ${name} written`);
   say(io, `linear-app: ${p} set up`);
 }
 
@@ -714,7 +1124,18 @@ async function header(io, p) {
 }
 
 /** status: each provider's setup and token, never a value. */
-function status(io, only) {
+/** The provider's harness entry, in words, never a value. */
+async function entryLine(io, p, name) {
+  try {
+    const e = await harnessFor(io, p).read(name);
+    return e.kind === 'ours' ? `linear-app's (${name})` : e.kind === 'other' ? `${name} is there and is not linear-app's` : 'absent';
+  } catch (e) {
+    const id = e instanceof Refusal ? e.id : '';
+    return id === 'program/missing' || id === 'program/cmd' ? `unknown (${REASONS[id]})` : 'unknown (it could not be read)';
+  }
+}
+
+async function status(io, only) {
   let cfg;
   try {
     cfg = readConfig(io);
@@ -735,6 +1156,7 @@ function status(io, only) {
       line = 'unknown (the store is not answering)';
     }
     say(io, `${p} token: ${line}`);
+    if (cfg[p]) say(io, `${p} entry: ${await entryLine(io, p, cfg[p].name)}`);
   }
   say(io, `store: ${io.credStore.kind ?? 'none'}`);
 }
@@ -743,6 +1165,12 @@ function status(io, only) {
 async function forget(io, p) {
   noTls(io);
   const failed = [];
+  let name = null;
+  try {
+    name = readConfig(io)[p]?.name ?? null;
+  } catch {
+    // forget goes on with the token
+  }
   let rec = null;
   try {
     rec = readRecord(io, p);
@@ -757,6 +1185,19 @@ async function forget(io, p) {
     if (io.credStore.kind === 'file') tidyKeyFolder(io, NS);
   } catch {
     failed.push('token');
+  }
+  // Only the pact's own entry is removed (S6.4).
+  if (name) {
+    try {
+      const h = harnessFor(io, p);
+      const e = await h.read(name);
+      if (e.kind === 'ours') {
+        await h.remove(name);
+        say(io, `linear-app: ${HARNESS[p]} entry ${name} removed`);
+      } else if (e.kind === 'other') say(io, `linear-app: the ${HARNESS[p]} entry ${name} is not linear-app's, so it stays`);
+    } catch {
+      failed.push(`${HARNESS[p]} entry`);
+    }
   }
   try {
     const cfg = readConfig(io);
@@ -776,32 +1217,39 @@ export const HELP = `linear-app: each provider writes to Linear as its own Linea
 
   node linear-app.mjs status [--provider <p>]
   node linear-app.mjs help
-  node linear-app.mjs setup  --provider <p> --name <server name> --client-id <pass ref> --client-secret <pass ref> [--store file]   (the owner's, in their own terminal)
+  node linear-app.mjs setup  --provider <p> --name <server name> --client-id <pass ref> --client-secret <pass ref> [--replace] [--store file]   (the owner's, in their own terminal)
   node linear-app.mjs mint   --provider <p>      (the owner's, in their own terminal)
   node linear-app.mjs forget --provider <p>      (the owner's, in their own terminal)
   node linear-app.mjs header --provider claude   (Claude Code runs it, as the Linear connector's header helper)
+  node linear-app.mjs bridge --provider <p>      (Codex and Antigravity run it, as the Linear connector)
+
+setup also writes the provider's server entry in its harness, under --name: Claude Code's
+through claude mcp, Codex's through codex mcp, Antigravity's in its mcp_config.json. It
+never replaces an entry that isn't linear-app's without --replace, and forget removes
+only linear-app's own.
 
 <p> is claude, codex or antigravity. A <pass ref> is pass://<vault>/<item>/<field>: the
 client id and secret stay in Proton Pass, and each mint reads them through signet.
 
 Rules for an agent:
-- Reach Linear through your harness's Linear connector. Never run setup, mint, header or forget.
+- Reach Linear through your harness's Linear connector. Never run setup, mint, header, bridge or forget.
 - status and help print no value; nothing else is yours to run.
 - On a refusal, say so in one line and ask the owner. Never work around it.`;
 
 // ---------------------------------------------------------------- command line
 
 const FLAGS = Object.freeze({
-  setup: ['--provider', '--name', '--client-id', '--client-secret', '--store'],
+  setup: ['--provider', '--name', '--client-id', '--client-secret', '--replace', '--store'],
   mint: ['--provider', '--background'],
   header: ['--provider'],
+  bridge: ['--provider'],
   status: ['--provider'],
   forget: ['--provider'],
   help: [],
   '--child-mint': ['--provider'],
 });
 // Flags that take no value.
-const SWITCHES = Object.freeze(['--background']);
+const SWITCHES = Object.freeze(['--background', '--replace']);
 
 /** The arguments as { mode, flags }, or a usage refusal. Each flag once; a value never starts with a dash. */
 export function parseArgs(argv) {
@@ -845,11 +1293,12 @@ export async function main(argv, io = realIo()) {
     needPlatform(io);
     io.credStore ??= makeStore(io, { namespace: NS });
     if (mode === '--child-mint') return await childMint(io, p);
-    if (mode === 'setup') await setup(io, p, { name: flags['--name'], idRef: flags['--client-id'], secretRef: flags['--client-secret'], store: flags['--store'] });
+    if (mode === 'setup') await setup(io, p, { name: flags['--name'], idRef: flags['--client-id'], secretRef: flags['--client-secret'], store: flags['--store'], replace: flags['--replace'] === true });
     else if (mode === 'mint') await mint(io, p, { wait: flags['--background'] !== true });
     else if (mode === 'header') await header(io, p);
+    else if (mode === 'bridge') await bridge(io, p);
     else if (mode === 'forget') await forget(io, p);
-    else status(io, p);
+    else await status(io, p);
     return 0;
   } catch (e) {
     const id = e instanceof Refusal && Object.hasOwn(REASONS, e.id) ? e.id : 'refused';
