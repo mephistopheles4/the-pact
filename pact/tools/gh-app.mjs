@@ -1855,8 +1855,7 @@ function gitMode(io, provider, argv) {
   for (const k of Object.keys(env)) {
     if (GIT_MODE_STRIP_ENV.has(k.toUpperCase())) delete env[k];
   }
-  env.GIT_CONFIG_GLOBAL = slash(cfgPath);
-  env.GIT_TERMINAL_PROMPT = '0';
+  Object.assign(env, { GIT_CONFIG_GLOBAL: slash(cfgPath), GIT_TERMINAL_PROMPT: '0' });
   const r = io.spawn(git, args, { cwd: io.cwd, env, shell: false, stdio: 'inherit', windowsHide: true });
   if (r?.error) refuse('git');
   return typeof r?.status === 'number' ? r.status : 1;
