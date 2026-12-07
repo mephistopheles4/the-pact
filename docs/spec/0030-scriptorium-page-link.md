@@ -1,7 +1,8 @@
 # Spec: the Scriptorium's page joins the page link
 
-Status: draft 3, after Design rounds 1 and 2 (the spec pair and the security
-pair each time; the second final), with their fixes folded in. PACT-154. It builds on
+Status: draft 4, after Design rounds 1 and 2 (the spec pair and the security
+pair each time; the second final) and the security pair's further read on
+draft 3, with their fixes folded in. PACT-154. It builds on
 grimoire's spec 0024, the page link, version 1 (merged there as `a58e0e48`),
 and takes its `page-link.mjs` as a copy. Where this spec says nothing, 0024
 holds. The spec counts once it is on `main`, and its merge is the owner's
@@ -215,22 +216,32 @@ may later give the link a name of its own for this (S11).
 The link's refusal covers what this spec lists. The page also guards the
 state itself, for a way in that the list misses:
 
-1. **Whose task it is.** In the capture phase on the document, the page marks
-   the current task as the person's when it sees a trusted (`isTrusted`)
+1. **Whose action it is.** In the capture phase on the document, the page
+   marks an action as the person's when it sees a trusted (`isTrusted`)
    `pointerdown`, `click` or `keydown`, or a trusted `input` on a target that
    is not a checkbox or a radio. A browser marks the `input` and `change`
    that follow a script's click on a checkbox as trusted, so those never
-   count, and the page never reads `change`. Once marked, an untrusted event
-   in the same task (such as the page's own `click()` inside a preset's
-   take) does not unmark it. The mark is cleared in a microtask queued by the
-   capture listener, so it never outlives its task.
-2. **What it compares.** The page keeps a copy of the S4 settings and of
-   `buildFiles(state)`, taken at the end of each task that was the person's.
-   At each `renderOutput()`, which every handler calls after a change, and
-   again before **Send to your agent**, it compares the state with that copy.
-   This holds for every setting, whether its handler records an undo step or
+   start a mark. Once marked, an untrusted event inside the action (such as
+   the page's own `click()` inside a preset's take) does not unmark it.
+2. **When the mark ends.** After the last event of the person's action has
+   been handled: a bubble-phase listener on `window` clears it on that
+   action's final event, `click` for a button, `change` for a checkbox, radio
+   or list, and `input` for a text field or slider, or the `keyup` of a key
+   that changed nothing. Never on a timer or in a microtask: a microtask
+   queued in the capture phase runs before the page's own handlers, and a
+   timer lets a task from the link run inside the mark.
+3. **What it compares.** The page keeps a copy of the S4 settings and of
+   `buildFiles(state)`. It takes the first at load, from the state as built
+   or as restored (S5.2), and a new one where the person's mark ends. At each
+   `renderOutput()`, which every handler calls after a change, and again
+   before **Send to your agent**, it compares the state with that copy. This
+   holds for every setting, whether its handler records an undo step or
    writes the state itself.
-3. **S4 differences** that arose in a task that was not the person's are put
+4. **Saving uses the state at the press.** **Save to a folder** takes one
+   copy of the state (`structuredClone`) and of the list (S4.4) when the
+   owner presses it, and writes every file from that copy, across the folder
+   picker and the file reads.
+5. **S4 differences** that arose in a task that was not the person's are put
    back, and the corner line says: `Only you can change “<name>”. Your agent
    asked to.`
 
@@ -240,16 +251,21 @@ state itself, for a way in that the list misses:
    the person's is kept, one line per file and item:
    `Test: the security pair, on the sensitive route, turned off`. A changed
    text, such as a move, a playbook's words, a lens's ask or a cost's limit,
-   is quoted as it now stands, up to 200 characters, with control and
-   invisible characters escaped as the link's `show` does:
-   `Moves: move 3 now reads “…”`.
+   is quoted where it changed: from the first character that differs to the
+   last, with 40 characters of context on each side, escaped first (control
+   and invisible characters as the link's `show` does), then cut to 200
+   characters with `(<n> more characters)`:
+   `Moves: move 3 now reads “…opening words, then the added line…”`. The page
+   sets each line as text, never as HTML.
 2. **Where it shows.** In **Export**, above **Save to a folder**, under
    `Changed by your agent`, with each lens condition that is off and each lens
    removed from the default. It goes in a send as `byAgent`, and is kept with
    the draft, so a reload keeps it.
 3. **When a line goes.** A line goes when the state no longer differs there,
-   for example when the owner undoes the change. The list clears after a save
-   that finished, and on **Reset**. A cancelled or failed save leaves it.
+   for example when the owner undoes the change. After a save that finished,
+   the lines that were in the list at the press go (S4.3.4); a line added
+   during the save stays. **Reset** clears the list. A cancelled or failed
+   save leaves it.
 
 ### S4.5 What the skill says
 
@@ -277,8 +293,10 @@ session.
    data as `build`.
 2. **Coming back.** On load, a draft for this build shows a bar: `Your changes
    from before are kept. Put back my changes.` The bar names each S4 setting
-   the draft would change, as `Also changes: …`, and the restored list of the
-   agent's changes is headed `From the stored draft`. Only the owner's press
+   the draft would change, as `Also changes: …`. On the press, the page
+   builds the list under `From the stored draft` itself, by comparing the
+   draft with the page as built, as S4.4 compares; it never shows list lines
+   the draft carries. Only the owner's press
    puts them back (S4.1), so a draft that another page planted in the tab, or
    the agent's own changes, come back only when the owner chooses, and seeing
    what they change.
@@ -341,7 +359,9 @@ Its step 6, the hand-over, says the page also has an address while linked;
 that the changes on the page last while its tab does, and a new tab or a page
 rendered again starts fresh; and that the link's sends sit in
 `%LOCALAPPDATA%\page-link\` (`~/.cache/page-link/` elsewhere) until `close`
-deletes them, one more place to delete. `/pact:help` names the link in its
+deletes them, one more place to delete. A link that ends on its own when
+idle, or a session that ends without `close`, leaves them there until an
+`open` seven days later. `/pact:help` names the link in its
 line on the Scriptorium. Codex runs `wait` only with `--for`, as 0024 S5 says
 for it.
 
@@ -377,8 +397,9 @@ which is the merge of this spec:
      saving.
    - On a file page, another local page opened later in the same tab can read
      the stored draft. It can plant one, with S4 settings and its own list of
-     the agent's changes, only for the owner's press to put back, and the bar
-     names the S4 settings it would change (S5.2).
+     the agent's changes, only for the owner's press to put back. The bar
+     names the S4 settings it would change, and the page builds the list of
+     what it changes itself, ignoring the planted one (S5.2).
 
 **Data on disk.** Sends and the secret sit in the link's folder until `close`,
 or until an `open` of any page after seven days. On Windows, only the
@@ -413,14 +434,17 @@ S4's guards, and `tsconfig.json`.
    person's, through a script's click on a checkbox, a preset, the undo step,
    `resetAll`, a handler that writes the state itself, or the draft's restore,
    is put back, and the page says so. The person's own change goes through,
-   also when the page clicks for itself inside it.
+   by pointer or by key, on a checkbox, a list and a text, also when the page
+   clicks for itself inside it, and so does **Put back my changes**.
 6. A change the agent made, a checkbox outside S4 included, shows under
-   `Changed by your agent` in Export and in `byAgent`, a changed text quoted,
-   also after a reload. A line goes when its change is undone; the list
-   clears after a save that finished and on **Reset**, and stays after a
-   cancelled save.
+   `Changed by your agent` in Export and in `byAgent`, a changed text quoted
+   where it changed, an addition past its 200th character included, also
+   after a reload. A line goes when its change is undone; after a save that
+   finished, the lines from the press go; the list clears on **Reset**, and
+   stays after a cancelled save.
 7. A page loaded again in the same tab offers its draft, names the S4
-   settings it would change, and puts it back on the owner's press, with
+   settings it would change, puts it back on the owner's press, and lists
+   what it changes from the page as built, whatever list the draft holds, with
    **Undo** and **Reset** working. A rebuilt page offers no old draft.
 8. `builder/page-link.mjs` without its source line has the recorded SHA-256.
 9. The shipped page is the same before and after a link, and works with no
@@ -458,11 +482,13 @@ Ticket 2, with the repo's own `node builder/page-link.mjs open
 builder/scriptorium.html` from the branch, as the prototype ran, with no
 install: claims 3, 5 (the link's own `press`, `pick` and `fill` on each S4
 control kind, a harness's `Install into` box, and in a test build with one S4
-wrapper taken out, that control), 6, 7 and 9; and from the copy, a second
+wrapper taken out, that control; and the owner's own pointer click and Space
+key on an S4 checkbox and list, and **Put back my changes**), 6, 7 and 9; and from the copy, a second
 `open` finding the first, the sign of whether the agent listens, and a send
 kept for a paused agent. Claim 10 is a practice session that follows S7's
 step with the repo's paths, and the owner's voice trial runs the same way;
-their records go on PACT-154.
+their records go on PACT-154. Output in the pull request writes a send's
+path as `%LOCALAPPDATA%\page-link\…`, never with the account's name.
 
 **Order.** The spec merges first; its merge is the owner's answer to S12.
 PACT-153 changes `builder/scriptorium.mjs` and lands before ticket 1, which
