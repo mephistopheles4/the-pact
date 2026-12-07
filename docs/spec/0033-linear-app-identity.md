@@ -358,8 +358,14 @@ provider picks the app.
 1. **Finding the programs.** `setup`, `status` and `forget` find `claude`
    and `codex` as `cleaner.mjs`'s `findClaude` does: absolute `PATH` entries
    only, never the working folder, `claude.exe` and `codex.exe` on Windows.
-   A `.cmd` or `.bat` file is refused, as signet refuses one, with
-   `NEXT: put the program's own .exe on PATH`. `<node>` (the running Node's
+   With no `.exe` on any such entry, Windows takes the first entry whose npm
+   `.cmd` resolves (PACT-231): beside it, `node_modules/<pkg>`
+   (`@anthropic-ai/claude-code` or `@openai/codex`) has a `package.json`
+   naming that package, whose `bin.<name>` is a relative path to a file
+   inside the package's real folder. A `.js`, `.cjs` or `.mjs` entry runs
+   as `<node> <entry>`, a `.exe` entry as itself; the `.cmd` never runs.
+   Any other `.cmd` or `.bat` is refused, with a `NEXT:` line naming
+   `npm install -g`, the native installer or the program's own `.exe`. `<node>` (the running Node's
    absolute path) is refused when it is inside the working folder, as clef
    refuses one.
 2. **What `setup` writes**, with `<tool>` the installed tool's absolute path:
@@ -494,7 +500,8 @@ claim in S10.
    isn't the pact's is refused without `--replace`; `--replace` prints no
    value from an old entry holding one in `args`, a URL and an env key; the
    Antigravity edit keeps every other key and the file's mode, refuses a
-   file that doesn't parse, and keeps the first backup; a `.cmd` program and
+   file that doesn't parse, and keeps the first backup; a `.cmd` program that
+   leads to no npm package entry and
    a `<node>` in the working folder are refused.
 6. Setup (C1): it refuses anything but a reference in `--client-id` and
    `--client-secret`, refuses when signet isn't on or the provider isn't
@@ -587,7 +594,7 @@ claim in S10.
    bearer token; signet's `run` can't log in from a helper started by a
    harness; `codex mcp get --json` or `claude mcp add-json` doesn't exist
    in the installed version; the only `codex` on `PATH` is a `.cmd` file
-   (an npm install on Windows), which S6.1 refuses; Claude Code doesn't set
+   (an npm install on Windows) that S6.1 can't resolve; Claude Code doesn't set
    `CLAUDE_CODE_MCP_SERVER_URL` and `CLAUDE_CODE_MCP_SERVER_NAME` for a
    header helper; a harness log holds the header (then C3 changes, with the
    owner).

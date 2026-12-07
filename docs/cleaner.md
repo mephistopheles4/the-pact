@@ -39,8 +39,9 @@ The ask rule on the override matches any text that holds `cleaner.mjs`,
 
 - `--repo` is any folder in the repository; the default is the current
   folder.
-- `--worktree` narrows the run to the folder names given: letters, digits,
-  `.`, `_` and `-`, not starting with `.` or `-`.
+- `--worktree` narrows the run to the folder names given: letters and
+  digits in any script, combining marks, `.`, `_`, `-`, `+` and `@`,
+  starting with a letter, a digit or `_`.
 - `show` names back each linked worktree directly under
   `<main>/.claude/worktrees/`: its branch and tip; its changed, untracked and
   ignored files (20 names each, then a count); a lock; a folder already gone;
@@ -84,11 +85,14 @@ with an override tag, a third line, a checkpoint, says who may pass it.
   detached HEAD has commits on no branch and no remote. After the folder
   goes, nothing would name them. On a branch the same commits are a soft risk
   (see [Overriding a keep](#overriding-a-keep)).
-- **A branch name outside** letters, digits and `. _ / -`: the cleaner can't
-  read its commits safely, so it keeps the worktree and the branch.
-- **A folder that is a link, or a folder name outside** letters, digits, `.`,
-  `_` and `-`: it would be read through the link, or its name could pass for
-  the cleaner's own words.
+- **A branch name outside** letters and digits in any script, combining
+  marks and `. _ / - + @`, or starting with a mark or one of `/ - + @`: the
+  cleaner can't read its commits safely, so it keeps the worktree and the
+  branch.
+- **A folder that is a link, or a folder name outside** the `--worktree`
+  set: it would be read through the link, or its name, with a space, a
+  control, format or direction character or other punctuation, could pass
+  for the cleaner's own words.
 - **The default branch:** `origin/HEAD`'s target, or `main` and `master` when
   that is not known. Its worktree goes; the branch stays.
 - **A link anywhere inside, in every run**: "holds a link: remove the
@@ -359,7 +363,10 @@ A worktree is read on as free, its tag covering the jobId and pid,
 when one finished session holds it, its lock carries that pid, and no other
 status file carries its jobId or sessionId. It says `in use by a finished
 background session; remove stops it first`. Otherwise it stays in use; with no `claude`
-(from an absolute `PATH` entry; no shim), a line says so.
+(from an absolute `PATH` entry), a line says so. On Windows, with no
+`claude.exe` there, npm's `claude.cmd` counts when the
+`@anthropic-ai/claude-code` package beside it names an entry inside itself:
+the cleaner runs that entry with its own Node, never the `.cmd`.
 
 A plant must also rewrite the victim's status file and the lock, which any
 owner process can; the tie stops only one that leaves them as written.
