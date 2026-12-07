@@ -314,6 +314,13 @@ and 1Password the second. The spec counts once it is on `main`.
          `PACT_SIGNET_NODE_OPTIONS`, and the shim moves it back to
          `NODE_OPTIONS` in the command's environment only. `--secret` refuses
          that carrier name (S3.1).
+       - `NODE_DEBUG`, since its `child_process` output prints the shim's
+         spawn environment, the resolved values, in a form masking can miss.
+         It isn't carried (PACT-235 Test round 1). In signet's own process
+         stripping can't help, since Node reads it at start: every mode but
+         help refuses `node-debug` while it is set, before any store call or
+         spawn, so the login's token never reaches its debug output (0026
+         S4.5; PACT-235 Test round 2).
      - **Then it adds,** in order: the `--secret` variables (S5.2), then the
        backend's base variables, so a base variable is never overridden.
 4. **The pin check runs before every `op` call that gets the token:**
@@ -367,7 +374,8 @@ and 1Password the second. The spec counts once it is on `main`.
      token in 1Password, or wait out the rate limit (`op service-account
      ratelimit`, run by the owner).
 9. **forget, whatever the setting,** clears the provider's state for both
-   managers. It runs each manager's steps when any of that manager's state
+   managers. A setting value no row has refuses every other mode with
+   `manager`, never forget. It runs each manager's steps when any of that manager's state
    for the provider is there (its token, Proton's session folder or keyring
    key, `<p>/op-config/`) or when the store doesn't answer, so a retry after
    a part-failed forget still clears what was left. Only Proton's
@@ -388,8 +396,11 @@ and 1Password the second. The spec counts once it is on `main`.
 
 ## S5 The Proton Pass backend, moved
 
-1. **No change from the outside** but S2.6's words, S2.7's `manager:` line,
-   S3.2's wider parts, and S5.2:
+1. **No change from the outside** but S2.5's `--program`, S2.6's words,
+   S2.7's `manager:` line, S3.1's refused names and `op` refusals, S3.2's
+   wider parts, S4.3's strip set (a Proton command no longer sees the
+   caller's `OP_*`, `GODEBUG`, `GOTRACEBACK` or `NODE_DEBUG`), S4.3's
+   `node-debug` refusal, and S5.2:
    - **unchanged:** the same `pass-cli` calls, environment, login, lock,
      session, pin and forget;
    - **still never:** a fallback to `PROTON_PASS_KEY_PROVIDER=fs`.
@@ -482,9 +493,10 @@ and 1Password the second. The spec counts once it is on `main`.
      urgent request from a source that seems trusted. The defences are the
      same kind: least grant per identity, an expiry where the provider
      offers one, an off-machine record to notice misuse, and revoking the
-     identity as the answer to a leak. It goes under `Who counts as you`,
-     and `Text steers a session` points to it. Its words are the owner's
-     framing. It adds no guard and moves no accepted class.
+     identity as the answer to a leak. It sits in the class below, `Agents
+     share your OS user`, beside the credentials it covers, and `Who counts
+     as you` points to it (the lead's pick d796; `Text steers a session` is
+     named inside it). Its words are the owner's framing. It adds no guard and moves no accepted class.
    - **A new class in `Accepted threat classes`, the owner's (relayed by the
      lead, 2026-12-07): agents share your OS user.** Every agent runs as the
      owner's own OS user. So whatever of the owner's a session can read on
@@ -686,7 +698,10 @@ fake `pass-cli` is now. No test runs a real `op` or `pass-cli`.
     reference whose item name holds `=` and `#` resolves and masks, which
     checks S3.2 and S5.2 against the real `pass-cli`. A second `run` names an
     item whose title holds `$HOME` and `${HOME}` literally, and it must resolve
-    to that item, not to an expanded name.
+    to that item, not to an expanded name. A third names an item whose title
+    holds `?`, a backtick and a backslash, and it must resolve to that item;
+    on a mismatch, those characters go back on the banned list (PACT-235 Test
+    round 1).
 
   The result, with no value, goes on the issue.
 
