@@ -9,7 +9,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { CLEANER_ASK, CLEANER_DENY, SWITCH_DENY, guardRules, guardTableText, identityGitconfigText } from '../install-core.mjs';
+import { CLEANER_ASK, CLEANER_DENY, SWITCH_DENY, TERMINAL_ASK, guardRules, guardTableText, identityGitconfigText } from '../install-core.mjs';
 import { applyBound, home, install, listTree, makeRepo, passed, refused, sharedRepo, total } from './install-harness.mjs';
 import { tempDir } from './tree.mjs';
 
@@ -257,15 +257,16 @@ test('the cleaner on adds its two ask rules and records them; off removes only r
   assert.ok(dry.stdout.includes(`  + permissions.ask: ${CLEANER_ASK[1]}`), dry.out);
   assert.ok(!dry.stdout.includes(`  + permissions.ask: ${CLEANER_ASK[0]}`), 'a rule the owner already has is not added');
   installed(repo, h);
-  assert.deepEqual(ask(), [own, ...CLEANER_ASK].sort());
-  assert.deepEqual(recorded(h, 'permissions.ask'), [CLEANER_ASK[1]], 'an identical rule the owner wrote before is not recorded');
+  // PACT-240: the terminal ask rule comes with Claude Code, beside the cleaner's, in the same record.
+  assert.deepEqual(ask(), [own, ...CLEANER_ASK, ...TERMINAL_ASK].sort());
+  assert.deepEqual(recorded(h, 'permissions.ask'), [CLEANER_ASK[1], ...TERMINAL_ASK], 'an identical rule the owner wrote before is not recorded');
   installed(repo, h);
-  assert.deepEqual(recorded(h, 'permissions.ask'), [CLEANER_ASK[1]], 'a second install keeps the record');
+  assert.deepEqual(recorded(h, 'permissions.ask'), [CLEANER_ASK[1], ...TERMINAL_ASK], 'a second install keeps the record');
   writeFileSync(join(h, '.pact', 'config.json'), `${JSON.stringify({ schema: 1, tools: [] })}\n`);
   const off = installed(repo, h);
   assert.ok(off.stdout.includes(`  - permissions.ask: ${CLEANER_ASK[1]}`), off.out);
-  assert.deepEqual(ask(), [own, CLEANER_ASK[0]].sort());
-  assert.deepEqual(recorded(h, 'permissions.ask'), []);
+  assert.deepEqual(ask(), [own, CLEANER_ASK[0], ...TERMINAL_ASK].sort(), 'the cleaner off leaves the terminal rule');
+  assert.deepEqual(recorded(h, 'permissions.ask'), [...TERMINAL_ASK]);
 
   // A malformed record refuses.
   const good = record();

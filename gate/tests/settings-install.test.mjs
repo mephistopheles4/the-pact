@@ -3,12 +3,13 @@
 // the overlay seam A checked, and never prints a live value. Seam A's checks,
 // which never install, are in settings.test.mjs.
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { plantModule } from './gate-files.mjs';
 import { applyBound, commitAll, home, install, listTree, makeRepo, refused, sharedRepo } from './install-harness.mjs';
 import { OVERLAY, RETIRED_RULES, overlayWith, shown } from './settings-rules.mjs';
+import { TERMINAL_ASK } from '../install-core.mjs';
 
 // ------------------------------------------------------------ install: the merge
 
@@ -22,7 +23,7 @@ function readLive(h) {
 }
 
 // #265 C7: an install into a home whose settings hold every retired rule
-// names each removal in the dry run, adds no ask rule, takes them all out on
+// names each removal in the dry run, adds only the terminal ask rule (PACT-240), takes them all out on
 // --apply, keeps the owner's own rule, and the next dry run is quiet.
 test('--apply removes the retired ask rules, keeps the owner\'s own, sets auto mode, verifies it, and the next dry run is quiet', t => {
   const repo = sharedRepo();
@@ -33,11 +34,11 @@ test('--apply removes the retired ask rules, keeps the owner\'s own, sets auto m
   assert.match(dry.stdout, new RegExp(`^NOTE: settings\\.json holds ${RETIRED_RULES.length} of the pact's retired ask rules; --apply removes them\\.$`, 'm'), dry.out);
   const removed = dry.stdout.split('\n').filter(l => l.startsWith('  - permissions.ask: '));
   assert.deepEqual(removed.map(l => l.slice('  - permissions.ask: '.length)).sort(), RETIRED_RULES.map(shown).sort());
-  assert.doesNotMatch(dry.stdout, /^ {2}\+ permissions\.ask: /m, dry.out);
+  assert.deepEqual(dry.stdout.split('\n').filter(l => l.startsWith('  + permissions.ask: ')),TERMINAL_ASK.map(r => `  + permissions.ask: ${r}`), dry.out);
   const r = applyBound(repo, h);
   assert.equal(r.code, 0, r.out);
   const live = readLive(h);
-  assert.deepEqual(live.permissions.ask, ['Bash(git push *)']);
+  assert.deepEqual(live.permissions.ask, ['Bash(git push *)', ...TERMINAL_ASK]);
   assert.equal(live.permissions.defaultMode, 'auto');
   assert.match(r.stdout, /^OK {7}settings\.json \(auto mode, no retired ask rules\)$/m, r.out);
   const again = install(repo, h);
@@ -79,11 +80,52 @@ test('a live file the merge cannot read draws a plain warning, and -Apply refuse
   writeLive(h, '[1]\n');
   const dry = install(repo, h);
   assert.match(dry.stdout, /^WARN: settings\.json is not a strict JSON object/m, dry.out);
+  // PACT-240: the terminal ask rule is not added to a file left untouched, and the dry run names it.
+  assert.ok(dry.stdout.includes(`WARN: settings.json is left untouched, so the ask rule on typing into your terminal is not added: ${TERMINAL_ASK.join(', ')}`), dry.out);
   const r = install(repo, h, { apply: true });
   refused(r);
   assert.match(r.stdout, /settings\.json/, r.out);
   assert.deepEqual(listTree(h), ['.claude', join('.claude', 'settings.json')]);
   assert.equal(readFileSync(join(h, '.claude', 'settings.json'), 'utf8'), '[1]\n');
+});
+
+// PACT-240: the terminal ask rule stays while Claude Code is in, and goes with it; the owner's own copy stays.
+test('the terminal ask rule is recorded, kept on a second install, and taken out with Claude Code; an identical rule the owner wrote stays', t => {
+  const repo = sharedRepo();
+  const withCodex = ask => {
+    const h = home(t);
+    mkdirSync(join(h, '.codex'));
+    mkdirSync(join(h, '.pact'), { recursive: true });
+    writeLive(h, { permissions: { ask } });
+    return h;
+  };
+  const config = (h, harnesses) => writeFileSync(join(h, '.pact', 'config.json'), `${JSON.stringify({ schema: 1, harnesses: { install: harnesses } })}\n`);
+  const recordedAsk = h => JSON.parse(readFileSync(join(h, '.pact', 'install.json'), 'utf8')).entries.filter(e => e.key === 'permissions.ask').map(e => e.value);
+  const h = withCodex(['Bash(mine)']);
+  config(h, ['claude', 'codex']);
+  const first = applyBound(repo, h);
+  assert.equal(first.code, 0, first.out);
+  assert.deepEqual(readLive(h).permissions.ask, ['Bash(mine)', ...TERMINAL_ASK]);
+  assert.deepEqual(recordedAsk(h), [...TERMINAL_ASK]);
+  const again = install(repo, h);
+  assert.equal(again.code, 0, again.out);
+  assert.doesNotMatch(again.stdout, /permissions\.ask: mcp__terminal/, again.out);
+  config(h, ['codex']);
+  const out = install(repo, h);
+  assert.ok(out.stdout.includes(`  - permissions.ask: ${TERMINAL_ASK[0]}`), out.out);
+  const off = applyBound(repo, h);
+  assert.equal(off.code, 0, off.out);
+  assert.deepEqual(readLive(h).permissions.ask, ['Bash(mine)']);
+  // The bad case: a copy the owner wrote before any install is not the pact's, so taking Claude Code out leaves it.
+  const own = withCodex([...TERMINAL_ASK]);
+  config(own, ['claude', 'codex']);
+  const ownIn = applyBound(repo, own);
+  assert.equal(ownIn.code, 0, ownIn.out);
+  assert.deepEqual(recordedAsk(own), [], 'the owner\'s copy is not recorded');
+  config(own, ['codex']);
+  const ownOut = applyBound(repo, own);
+  assert.equal(ownOut.code, 0, ownOut.out);
+  assert.deepEqual(readLive(own).permissions.ask, [...TERMINAL_ASK]);
 });
 
 // ADR 0094: a home install with no configuration renders the pact's default, so its apply carries the rendered hash.

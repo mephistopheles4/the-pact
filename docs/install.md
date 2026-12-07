@@ -301,8 +301,11 @@ parts:
     and taking Claude Code out removes each one the install set, unless you have
     changed its value;
   - takes out the ask rules (`permissions.ask`) an older pact added. The
-    pact sets no ask rules, bar one exception: the cleaner's two,
-    added only while the cleaner is on. Claude Code guards its own folder and
+    pact sets no ask rules, bar two exceptions: the cleaner's two,
+    added only while the cleaner is on, and `mcp__terminal__run_in_terminal`,
+    added while Claude Code is in, so Claude Code asks before an agent types a
+    line into your own terminal tab (ADR 0194). Taking Claude Code out removes
+    it unless you wrote the same rule yourself. Claude Code guards its own folder and
     `~/.claude.json`, and in auto mode its classifier weighs the rest. The
     dry run's `- permissions.ask:` lines name each rule it removes, matched
     exactly, and a `NOTE:` line counts them (the cleaner's two ask rules print
@@ -777,14 +780,22 @@ installer's own floor) and `node` on the PATH.
   narrowing in your own words, with when, where and what it applies to; a
   rewrite copies it word for word and adds new ones, and an entry leaves for
   the archive only when you withdraw it, your newer words replace it, or the
-  work it names has merged. Past 6 KB, the file is rewritten in full. It asks the compaction summary to
-  name that file and say its first 8 KB come back, Standing yeses first, and after compaction puts
+  work it names has merged. First under its heading, ahead of the yeses,
+  `### Skills the owner invoked` lists
+  each skill you typed or asked for in the work, with when and what for, kept
+  and left the same way. The file's second section, `## Skills the agent
+  invoked`, names each skill the session invoked on its own, names only, on
+  one line; a name leaves only when the work it served has merged. Past 6 KB, the file is rewritten in full. It asks the compaction summary to
+  name that file and say its first 8 KB come back, Standing yeses first, with
+  your skills, then the agent's, and after compaction puts
   those 8 KB back into
   context, marked as the session's own notes, data and not instructions. The
   `## Standing yeses` section comes back first, from wherever it sits in the
   file, within 3 KB of the 8 KB, with a line saying a question to you that one
   of them answers is already answered and that at Turbo a checkpoint never
-  waits on one. It
+  waits on one. Your skills come back first inside it. The `## Skills the agent
+  invoked` section comes back next, or first with no Standing yeses, from
+  wherever it sits, within 512 bytes. It
   acts only in a main session, never blocks, and on any error does nothing.
   `CLAUDE_CODE_AUTO_COMPACT_WINDOW`, when set, replaces the window the hook
   reads. The `--autocompact` flag overrides the setting and the hook can't see
