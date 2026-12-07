@@ -497,7 +497,7 @@ async function childMint(io, p) {
     // A background renewal that queued behind another mint finds a fresh token: it mints nothing, so the token
     // another connector was just served is not revoked.
     if (renewOnly && old && old.expires - io.now() > RENEW_MS) {
-      childSay(io, `ok ${new Date(old.expires).toISOString()} old=none`);
+      childSay(io, `ok ${new Date(old.expires).toISOString()} old=kept`);
       return 0;
     }
     const r = await postForm(io, TOKEN_URL, { grant_type: 'client_credentials', scope: SCOPES.join(','), client_id: id, client_secret: secret });
@@ -545,7 +545,18 @@ async function childMint(io, p) {
 
 // ---------------------------------------------------------------- the parent: the mint through signet
 
-const CHILD_OK_RE = /^linear-app-child: ok (\d{4}-\d{2}-\d{2})T[0-9:.]+Z old=(revoked|failed|none)$/;
+/**
+ * The environment for signet's run: the renew-only flag is set by a background mint alone. One inherited from the
+ * caller's shell is dropped, so a mint the owner runs (a rotation after a leak) always mints.
+ */
+function childEnv(io, wait) {
+  const env = cleanEnv(io.env);
+  for (const k of Object.keys(env)) if (k.toUpperCase() === RENEW_VAR) delete env[k];
+  if (!wait) env[RENEW_VAR] = '1';
+  return env;
+}
+
+const CHILD_OK_RE = /^linear-app-child: ok (\d{4}-\d{2}-\d{2})T[0-9:.]+Z old=(revoked|failed|none|kept)$/;
 const CHILD_NO_RE = /^linear-app-child: refused ([a-z]+(?:\/[a-z-]+)?)(?: (\d{3}) ([a-z_]{1,40}))?(?: revoke=(revoked|failed|none))?$/;
 
 /** The signet command line that runs the child (S4.1), with references only. */
@@ -583,11 +594,11 @@ async function mint(io, p, { wait }) {
     if (!wait) return false;
     refuse('lock/held');
   }
-  const r = await inEmptyFolder(io, cwd => io.run(io.execPath, signetArgs(io, p, entry), { cwd, env: { ...cleanEnv(io.env), ...(wait ? {} : { [RENEW_VAR]: '1' }) }, stdio: ['ignore', 'pipe', 'pipe'], timeout: MINT_LIMIT_MS }));
+  const r = await inEmptyFolder(io, cwd => io.run(io.execPath, signetArgs(io, p, entry), { cwd, env: childEnv(io, wait), stdio: ['ignore', 'pipe', 'pipe'], timeout: MINT_LIMIT_MS }));
   const lines = String(r?.stdout ?? '').split(/\r?\n/);
   const ok = lines.map(l => CHILD_OK_RE.exec(l)).find(Boolean);
   if (r?.status === 0 && ok) {
-    say(io, `linear-app: ${p} token minted, good until ${ok[1]}`);
+    say(io, ok[2] === 'kept' ? `linear-app: ${p} token kept, good until ${ok[1]}` : `linear-app: ${p} token minted, good until ${ok[1]}`);
     if (ok[2] === 'revoked') say(io, 'linear-app: old token revoked');
     if (ok[2] === 'failed') {
       say(io, 'linear-app: old token revoke failed', 'err');

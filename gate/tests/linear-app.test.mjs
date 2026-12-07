@@ -684,4 +684,15 @@ test('C4: a background renewal that finds a fresh token mints nothing and revoke
   assert.equal(await main(['mint', '--provider', 'claude'], w.io), 0, all(w));
   assert.equal(w.state.runEnv.LINEAR_APP_RENEW_ONLY, undefined);
   assert.equal(record(w).token, 'lin_oauth_token_3_abcdef');
+  // The flag inherited from the owner's shell is dropped: the owner's mint still rotates, and never says minted for a kept token.
+  clear(w);
+  w.io.env.linear_app_renew_only = '1';
+  assert.equal(await main(['mint', '--provider', 'claude'], w.io), 0, all(w));
+  assert.equal(Object.keys(w.state.runEnv).some(k => k.toUpperCase() === 'LINEAR_APP_RENEW_ONLY'), false);
+  assert.equal(record(w).token, 'lin_oauth_token_4_abcdef');
+  delete w.io.env.linear_app_renew_only;
+  clear(w);
+  assert.equal(await main(['mint', '--provider', 'claude', '--background'], w.io), 0, all(w));
+  assert.equal(record(w).token, 'lin_oauth_token_4_abcdef');
+  assert.ok(!all(w).includes('minted'), all(w));
 });
