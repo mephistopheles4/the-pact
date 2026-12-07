@@ -184,3 +184,48 @@ test('spec 0030 S5: the usage hook goes into the Codex and Antigravity hooks fil
   assert.equal(after.PostToolUse, undefined);
   assert.equal(after.PreToolUse.length, 1, "the guard's group stays");
 });
+
+// spec 0030 S5, C13: the Antigravity CLI's status line, stacked below its own; an owner's command wrapped and put back.
+const AG_CLI = ['.gemini', 'antigravity-cli', 'settings.json'];
+test("spec 0030 S5, C13: the Antigravity CLI's status line is the pact's, stacked; an owner's is wrapped, still shows, and comes back as it was", t => {
+  const repo = sharedRepo();
+  const h = home(t);
+  mkdirSync(join(h, '.gemini', 'config'), { recursive: true });
+  // No CLI folder: nothing is written there.
+  config(h, settings({ harnesses: undefined }));
+  passed(applyBound(repo, h));
+  assert.equal(existsSync(join(h, ...AG_CLI)), false, 'no CLI, no status line');
+  // The CLI with no status line: the pact's goes in, stacked.
+  mkdirSync(join(h, '.gemini', 'antigravity-cli'));
+  writeFileSync(join(h, ...AG_CLI), JSON.stringify({ theme: 'dark' }));
+  const dry = install(repo, h);
+  passed(dry);
+  assert.match(dry.stdout, /^\.gemini\/antigravity-cli\/settings\.json: would be merged\r?\n {2}set statusLine \(the pact's snapshot command\)\r?$/m, dry.out);
+  passed(applyBound(repo, h));
+  const quoted = process.platform === 'win32' ? usageScript(h).replaceAll('\\', '/') : usageScript(h);
+  assert.deepEqual(hooksFile(h, AG_CLI), { theme: 'dark', statusLine: { type: 'command', command: `node "${quoted}" snapshot antigravity`, stack_with_default: true } });
+  assert.ok(JSON.parse(readFileSync(join(h, '.pact', 'install.json'), 'utf8')).entries.some(e => e.key === 'usage.antigravity.statusLine'));
+  // Off takes it out.
+  config(h, usageOff);
+  passed(applyBound(repo, h));
+  assert.deepEqual(hooksFile(h, AG_CLI), { theme: 'dark' });
+  // An owner's line, with no type (the CLI's default) and a field of its own: wrapped, run, and put back when Antigravity goes.
+  const owner = { command: 'node -e "process.stdout.write(\'mine\')"', padding: 1 };
+  writeFileSync(join(h, ...AG_CLI), JSON.stringify({ theme: 'dark', statusLine: owner }));
+  config(h, settings({}));
+  const wrapDry = install(repo, h);
+  passed(wrapDry);
+  assert.match(wrapDry.stdout, /^ {2}statusLine: wraps your command\r?$/m, wrapDry.out);
+  assert.doesNotMatch(wrapDry.stdout, /process\.stdout/, "the owner's command is never printed");
+  passed(applyBound(repo, h));
+  const wrapped = hooksFile(h, AG_CLI).statusLine;
+  assert.deepEqual(Object.keys(wrapped), ['command', 'padding']);
+  const now = Math.floor(Date.now() / 1000);
+  const payload = JSON.stringify({ quota: { 'gemini-weekly': { remaining_fraction: 0.6, reset_in_seconds: 86400 } } });
+  const ran = spawnSync(wrapped.command, { shell: true, input: payload, encoding: 'utf8' });
+  assert.equal(ran.stdout, 'mine', ran.stderr);
+  assert.ok(JSON.parse(readFileSync(join(h, '.pact', 'usage', 'antigravity.json'), 'utf8')).at >= now - 5, 'the snapshot is written');
+  writeFileSync(join(h, '.pact', 'config.json'), `${JSON.stringify({ schema: 1, harnesses: { install: ['claude'] } })}\n`);
+  passed(applyBound(repo, h));
+  assert.equal(JSON.stringify(hooksFile(h, AG_CLI).statusLine), JSON.stringify(owner));
+});

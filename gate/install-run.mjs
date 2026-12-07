@@ -547,6 +547,8 @@ async function main() {
   const hooks = core.guardPlans(guardRecorded, [
     ...wired.map(h => ({ harness: h.id, path: h.hooks.file, format: h.hooks.format, command: core.guardCommand({ script: join(home, ...core.guardScriptRel(h.hooks.format).split('/')), platform: process.platform, systemRoot: process.env.SystemRoot }) })),
     ...usageWired.flatMap(h => core.usageHookKeys(h.hooks.format).map(key => ({ harness: h.id, path: h.hooks.file, format: h.hooks.format, key, command: usageCommand }))),
+    // The Antigravity CLI's status line, where the CLI is: the hook gets its figures only from there.
+    ...usageWired.filter(h => h.hooks.format === 'antigravity' && io.liveState(live(home, core.AG_CLI_SETTINGS.split('/').slice(0, -1).join('/'))).exists).map(h => ({ harness: h.id, path: core.AG_CLI_SETTINGS, format: 'antigravity', key: core.AG_STATUS_KEY, script: usageScript, command: '' })),
   ]);
   for (const f of hooks) {
     const why = f.path.toLowerCase() === settingsRel?.toLowerCase() ? 'the path of settings.json' : core.guardPathReason(f.path, linkIn);
@@ -557,7 +559,7 @@ async function main() {
     f.bytes = state.exists ? io.readOptional(f.file) : null;
     const current = f.bytes === null ? new Map() : core.readSettings(f.bytes.toString('utf8'));
     if (current === null) core.stops.hooksNotObject(f.path);
-    Object.assign(f, core.guardMerge(current, f));
+    Object.assign(f, core.guardMerge(current, f, process.platform));
     f.drifted = core.guardDrift(f, current);
     f.entries = core.guardEntries(f, io.sha256);
     // The trust step goes to each harness whose entry is new or changed.

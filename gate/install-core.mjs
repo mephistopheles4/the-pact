@@ -2004,7 +2004,13 @@ export const USAGE_PAUSE_DEFAULT = 75;
 // The longest --wrap value the script takes (its WRAP_RE).
 const WRAP_MAX = 8192;
 // The pact's snapshot command at the start of a statusLine command; text after it (a hand edit) still marks the line as the pact's.
-const PACT_STATUS_RE = /^node "([^"]+)" snapshot claude(?: --wrap ([A-Za-z0-9_-]+))?(?=$|\s)/;
+const PACT_STATUS_RE = /^node "([^"]+)" snapshot (claude|antigravity)(?: --wrap ([A-Za-z0-9_-]+))?(?=$|\s)/;
+/** The Antigravity CLI's settings file, where its status line sits (spec 0030 S5), home-relative. */
+export const AG_CLI_SETTINGS = '.gemini/antigravity-cli/settings.json';
+// The pact's status line there: stacked below the CLI's own (`stack_with_default`), not in place of it.
+const AG_STATUS_TEMPLATE = new Map(/** @type {[string, any][]} */ ([['type', 'command'], ['command', `node ${'__PACT_USAGE_SCRIPT__'} snapshot antigravity`], ['stack_with_default', true]]));
+/** Whether a statusLine runs a command: Antigravity's `type` is optional, `command` its only kind. @param {any} v @param {string} harness */
+const commandLine = (v, harness) => isMap(v) && (v.get('type') === 'command' || (harness === 'antigravity' && !v.has('type')));
 
 /**
  * What the usage hook needs from the install: `on`, `script` (the installed
@@ -2053,14 +2059,14 @@ const shellPath = (script, platform) => {
  * order) or null when it wrapped none or the --wrap value no longer decodes;
  * null when the value is not the pact's.
  */
-/** @param {any} v @param {string} key @param {NodeJS.Platform} platform @returns {{ original: Map<string, any> | null } | null} */
-export function ownStatusLine(v, key, platform) {
-  if (!isMap(v) || v.get('type') !== 'command' || typeof v.get('command') !== 'string') return null;
+/** @param {any} v @param {string} key @param {NodeJS.Platform} platform @param {string} [harness] @returns {{ original: Map<string, any> | null } | null} */
+export function ownStatusLine(v, key, platform, harness = 'claude') {
+  if (!commandLine(v, harness) || typeof v.get('command') !== 'string') return null;
   const m = PACT_STATUS_RE.exec(v.get('command'));
-  if (!m || pathKey(m[1], platform) !== key) return null;
-  if (m[2] === undefined) return { original: null };
-  const text = Buffer.from(m[2], 'base64url').toString('utf8');
-  if (Buffer.from(text, 'utf8').toString('base64url') !== m[2]) return { original: null };
+  if (!m || m[2] !== harness || pathKey(m[1], platform) !== key) return null;
+  if (m[3] === undefined) return { original: null };
+  const text = Buffer.from(m[3], 'base64url').toString('utf8');
+  if (Buffer.from(text, 'utf8').toString('base64url') !== m[3]) return { original: null };
   const original = new Map(v);
   original.set('command', text);
   return { original };
@@ -2074,20 +2080,22 @@ export function ownStatusLine(v, key, platform) {
  * Returns { value, op }: `value` undefined when the key should be absent; `op`
  * one of none, kept, set, wrapped, updated, removed, restored, unwrappable,
  * unsafe-path.
+ * Claude Code's template is the overlay's; Antigravity's is the install's own, stacked.
  * @param {Map<string, any>} live
- * @param {Map<string, any>} overlay
+ * @param {Map<string, any> | null} overlay
  * @param {Usage} usage
+ * @param {string} [harness]
  */
-export function statusLinePlan(live, overlay, usage) {
+export function statusLinePlan(live, overlay, usage, harness = 'claude') {
   const cur = live.get('statusLine');
   const key = pathKey(usage.script, usage.platform);
-  const ours = cur === undefined ? null : ownStatusLine(cur, key, usage.platform);
+  const ours = cur === undefined ? null : ownStatusLine(cur, key, usage.platform, harness);
   const original = ours ? ours.original : cur ?? null;
   if (!usage.on) {
     if (!ours) return { value: cur, op: 'none' };
     return original === null ? { value: undefined, op: 'removed' } : { value: original, op: 'restored' };
   }
-  const tmpl = overlay.get('statusLine');
+  const tmpl = harness === 'claude' ? overlay?.get('statusLine') : AG_STATUS_TEMPLATE;
   const quoted = shellPath(usage.script, usage.platform);
   if (!isMap(tmpl) || typeof tmpl.get('command') !== 'string' || quoted === null) return { value: cur, op: 'unsafe-path' };
   const base = tmpl.get('command').replace(USAGE_SCRIPT_TOKEN, quoted);
@@ -2095,7 +2103,7 @@ export function statusLinePlan(live, overlay, usage) {
   // The pact's own line keeps any field added to it since; a new one is the overlay's.
   if (original === null) want = new Map(ours ? cur : tmpl).set('command', base);
   else {
-    const cmd = isMap(original) && original.get('type') === 'command' ? original.get('command') : null;
+    const cmd = commandLine(original, harness) ? original.get('command') : null;
     const b64 = typeof cmd === 'string' && cmd !== '' ? Buffer.from(cmd, 'utf8').toString('base64url') : '';
     if (b64 === '' || b64.length > WRAP_MAX) return { value: cur, op: 'unwrappable' };
     want = new Map(original).set('command', `${base} --wrap ${b64}`);
@@ -2110,8 +2118,8 @@ const STATUS_LINES = Object.freeze({
   updated: ['  statusLine: updated'],
   removed: ['  - statusLine'],
   restored: ['  statusLine: your command put back as it was'],
-  unwrappable: ['  WARN: settings.json statusLine is not a command the pact can wrap; it is left as it is, so the hook gets no figures from Claude Code.'],
-  'unsafe-path': ["  WARN: the hook script's path holds a character a shell reads inside quotes, so the pact sets no status line; the hook gets no figures from Claude Code."],
+  unwrappable: ['  WARN: settings.json statusLine is not a command the pact can wrap; it is left as it is, so the hook gets no figures from the harness.'],
+  'unsafe-path': ["  WARN: the hook script's path holds a character a shell reads inside quotes, so the pact sets no status line; the hook gets no figures from the harness."],
 });
 
 /**
@@ -2386,7 +2394,9 @@ export function claudeGuardPlan(live, wantEntry, { key, platform, command = null
 // command; Antigravity's manage_task types into a program left running, and send_command_input is a second
 // name for that which agy 1.2.14 registers and gives no agent. The usage hook (spec 0030 S4) runs on every
 // event it is listed for.
-/** @typedef {{ format: string, path: readonly string[], matcher: string | null, more: readonly [string, string][], name: string, script: string }} HookShape */
+// `kind: 'statusLine'` is the Antigravity CLI's status line, a top-level key its settings file holds, planned
+// by statusLinePlan rather than as a group.
+/** @typedef {{ format: string, path: readonly string[], matcher: string | null, more: readonly [string, string][], name: string, script: string, kind?: string }} HookShape */
 const shape = (/** @type {HookShape} */ o) => Object.freeze({ ...o, path: Object.freeze(o.path), more: Object.freeze(o.more) });
 /** @type {Readonly<Record<string, HookShape>>} */
 const HOOK_SHAPES = Object.freeze({
@@ -2395,10 +2405,13 @@ const HOOK_SHAPES = Object.freeze({
   'usage.codex.UserPromptSubmit': shape({ format: 'codex', path: ['hooks', 'UserPromptSubmit'], matcher: null, more: [['statusMessage', 'pact-usage']], name: 'pact-usage', script: 'usage-pause.mjs' }),
   'usage.codex.PostToolUse': shape({ format: 'codex', path: ['hooks', 'PostToolUse'], matcher: null, more: [['statusMessage', 'pact-usage']], name: 'pact-usage', script: 'usage-pause.mjs' }),
   'usage.antigravity.PreInvocation': shape({ format: 'antigravity', path: ['pact-usage', 'PreInvocation'], matcher: null, more: [], name: 'pact-usage', script: 'usage-pause.mjs' }),
+  'usage.antigravity.statusLine': shape({ format: 'antigravity', path: ['statusLine'], matcher: null, more: [], name: 'pact-statusline', script: 'usage-pause.mjs', kind: 'statusLine' }),
 });
 
 /** The usage hook's record keys in a format's hooks file. @param {string} format */
-export const usageHookKeys = format => Object.keys(HOOK_SHAPES).filter(k => k.startsWith(`usage.${format}.`));
+export const usageHookKeys = format => Object.keys(HOOK_SHAPES).filter(k => k.startsWith(`usage.${format}.`) && HOOK_SHAPES[k].kind === undefined);
+/** The key of the Antigravity CLI's status line entry. */
+export const AG_STATUS_KEY = 'usage.antigravity.statusLine';
 
 /** The pact's group for a hook key, as settings maps: one hook, its command and a 15 s timeout, under the key's matcher if it has one. @param {string} key @param {string} command */
 export function hookGroup(key, command) {
@@ -2440,15 +2453,32 @@ export const hookKeyOf = (/** @type {{ key: string }} */ entry) => (Object.hasOw
  * added, warnings }: `added` the formats whose entry is new or changed. A file
  * whose PreToolUse path holds something else refuses when a hook should go in.
  */
-export function guardMerge(live, { drop = [], want = [] }) {
+export function guardMerge(live, { drop = [], want = [] }, platform = /** @type {NodeJS.Platform} */ ('linux')) {
   const merged = new Map(live);
   const warnings = [];
   const added = [];
   const addedKeys = [];
+  const statusOps = [];
   for (const key of Object.keys(HOOK_SHAPES)) {
-    const { format, path, script, name } = HOOK_SHAPES[key];
+    const { format, path, script, name, kind } = HOOK_SHAPES[key];
     const keyOf = (/** @type {{ key?: string, format: string }} */ d) => d.key ?? guardKey(d.format);
     const wanted = want.find(w => keyOf(w) === key) ?? null;
+    if (kind === 'statusLine') {
+      // The script the line names: the wanted one, else the one the recorded line ran.
+      const rec = drop.find(d => keyOf(d) === key) ?? null;
+      const m = rec && isMap(rec.group) ? PACT_STATUS_RE.exec(String(rec.group.get('command') ?? '')) : null;
+      const at = wanted?.script ?? m?.[1] ?? null;
+      if (at === null) continue;
+      const p = statusLinePlan(merged, null, { on: wanted !== null, script: at, platform }, format);
+      if (p.value === undefined) merged.delete('statusLine');
+      else merged.set('statusLine', p.value);
+      if (p.op !== 'none' && p.op !== 'kept') statusOps.push(p.op);
+      if (wanted) {
+        wanted.group = p.value !== undefined && ownStatusLine(p.value, pathKey(at, platform), platform, format) ? p.value : null;
+        if (['set', 'wrapped', 'updated'].includes(p.op)) addedKeys.push(key);
+      }
+      continue;
+    }
     const groups = [...drop.filter(d => keyOf(d) === key), ...(wanted ? [wanted] : [])].map(d => d.group).filter(isMap);
     if (!groups.length) continue;
     const ours = new Set(groups.flatMap(g => innerHooks(g).map(canonical)));
@@ -2489,7 +2519,7 @@ export function guardMerge(live, { drop = [], want = [] }) {
     if (next.size) merged.set(top, next);
     else merged.delete(top);
   }
-  return { merged, changed: canonical(merged) !== canonical(live), added, addedKeys, warnings };
+  return { merged, changed: canonical(merged) !== canonical(live), added, addedKeys, statusOps, warnings };
 }
 
 /**
@@ -2512,30 +2542,31 @@ export function guardPlans(recordEntries, want) {
   }
   for (const w of want) {
     const key = w.key ?? guardKey(w.format);
-    at(w.path).want.push({ harness: w.harness, key, format: HOOK_SHAPES[key].format, group: hookGroup(key, w.command) });
+    at(w.path).want.push({ harness: w.harness, key, format: HOOK_SHAPES[key].format, script: w.script, group: HOOK_SHAPES[key].kind === 'statusLine' ? null : hookGroup(key, w.command) });
   }
   return [...files.values()];
 }
 
 /** The record's entries for one file's wanted groups, one per harness. */
-export const guardEntries = (plan, hash) => plan.want.map(w => ({ harness: w.harness, path: plan.path, key: w.key ?? guardKey(w.format), value: toJsonValue(w.group), sha256: hash(Buffer.from(canonical(w.group), 'utf8')) }));
+export const guardEntries = (plan, hash) => plan.want.filter(w => isMap(w.group)).map(w => ({ harness: w.harness, path: plan.path, key: w.key ?? guardKey(w.format), value: toJsonValue(w.group), sha256: hash(Buffer.from(canonical(w.group), 'utf8')) }));
 
 /** Each recorded guard hook the live file no longer holds as recorded, as a drift line naming the file only. */
 export function guardDrift(plan, live) {
   return plan.recorded.filter(e => {
     const group = recordedGroup(e.value);
+    if (HOOK_SHAPES[e.key].kind === 'statusLine') return canonical(live.get('statusLine') ?? null) !== canonical(group);
     const [top, event] = HOOK_SHAPES[e.key].path;
     const holder = live.get(top);
     const list = isMap(holder) ? holder.get(event) : undefined;
     return !(isMap(group) && Array.isArray(list) && list.some(g => isMap(g) && canonical(g.get('matcher') ?? null) === canonical(group.get('matcher') ?? null) && innerHooks(group).every(h => innerHooks(g).some(x => canonical(x) === canonical(h)))));
-  }).map(e => ({ harness: e.harness, line: `${formatPlain(e.path)} (the pact's ${HOOK_SHAPES[e.key].name === 'pact-usage' ? 'usage' : 'guard'} hook changed since the install)` }));
+  }).map(e => ({ harness: e.harness, line: `${formatPlain(e.path)} (${HOOK_SHAPES[e.key].kind === 'statusLine' ? "the pact's statusLine" : `the pact's ${HOOK_SHAPES[e.key].name === 'pact-usage' ? 'usage' : 'guard'} hook`} changed since the install)` }));
 }
 
 /** The dry run's lines for one hooks file, in one harness's block. */
 export function guardLines(plan, id) {
   const isUsage = (/** @type {{ key?: string }} */ x) => x.key !== undefined && HOOK_SHAPES[x.key]?.name === 'pact-usage';
-  const guardWant = plan.want.filter(w => !isUsage(w));
-  const guardRec = plan.recorded.filter(e => !isUsage(e));
+  const guardWant = plan.want.filter(w => !w.key?.startsWith('usage.'));
+  const guardRec = plan.recorded.filter(e => !e.key?.startsWith('usage.'));
   const wants = guardWant.some(w => w.harness === id);
   const file = formatPlain(plan.path);
   const out = [`${file}: ${!plan.changed ? 'unchanged' : plan.bytes === null ? 'would be created' : 'would be merged'}`];
@@ -2545,6 +2576,7 @@ export function guardLines(plan, id) {
   const usageRec = plan.recorded.filter(isUsage);
   const usageMoved = usageWant.length ? (plan.addedKeys ?? []).some(k => k.startsWith('usage.')) : usageRec.length > 0;
   if (plan.changed && usageMoved) out.push(`  pact-usage hook: ${!usageWant.length ? 'removed' : usageRec.length ? 'updated' : 'added'}`);
+  for (const op of plan.statusOps ?? []) out.push(...(STATUS_LINES[op] ?? []));
   for (const w of plan.warnings) out.push(`WARN: ${file}: ${w}`);
   if (plan.trust && wants) out.push(CODEX_TRUST_LINE);
   if (plan.usageTrust && usageWant.some(w => w.harness === id)) out.push(CODEX_USAGE_TRUST_LINE);
@@ -2982,7 +3014,7 @@ export function guardHolds(after) {
 // ------------------------------------------------------------ the plan
 
 // The settings and hooks files the known harnesses read: merged by key, never copied over or deleted.
-const MERGED_FILES = Object.freeze(['.claude/settings.json', '.claude.json', '.codex/hooks.json', '.gemini/config/hooks.json']);
+const MERGED_FILES = Object.freeze(['.claude/settings.json', '.claude.json', '.codex/hooks.json', '.gemini/config/hooks.json', '.gemini/antigravity-cli/settings.json']);
 
 /** A path as Windows reads its name: forward slashes, no stream suffix, no trailing dot or space, lower case. */
 const windowsName = rel => rel
