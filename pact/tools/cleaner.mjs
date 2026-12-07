@@ -1132,7 +1132,8 @@ function ownConfigKeep(git, main, admin, platform) {
 }
 
 /**
- * Whether the admin folder of the gone worktree at `path` holds a `modules` folder (PACT-189): each folder under
+ * Whether the admin folder of the gone worktree at `path` holds a `modules` entry of any kind, as `submodulesOf` tests
+ * for a worktree still there (PACT-189): each folder under
  * `<main>/.git/worktrees` whose `gitdir` file names `path`'s `.git` is read, with no git run. A listing or read that
  * fails throws, and so does a record no admin folder names.
  * @param {string} main
@@ -1458,8 +1459,8 @@ export function readAll(git, { repo, worktrees, home, cwd, platform, recoverable
       // The main worktree's keep holds a gone record too, since `branch -d` runs there.
       // The pointer check runs in every run (#442): git's setup reads the root `.git` pointer and probes the folder it
       // names before any other work, so a pointer naming a share must keep the worktree before git runs in it.
-      // The worktree's own config files are read next, as files, in every run (PACT-192): git loads them, includes and
-      // all, at its first call in the worktree.
+      // The repository's config and the worktree's config.worktree are read next, as files, in every run (PACT-192): git
+      // loads both, includes and all, at its first call in the worktree.
       let admin = null;
       /** @type {string | null} */
       let own = null;

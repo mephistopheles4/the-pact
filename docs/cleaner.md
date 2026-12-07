@@ -107,9 +107,10 @@ with an override tag, a third line, a checkpoint, says who may pass it.
   git will not remove without --force". The test is git's own: a `modules`
   folder in the worktree's admin folder, or a gitlink in its index whose
   folder holds a `.git` entry. A record whose folder is gone is kept for a
-  `modules` folder in its admin folder too, read with no git run, so a
-  submodule's git folder there is never deleted unread. The block lists the submodules and the hand
-  removal: run git status in it and in each submodule first, since `--force`
+  `modules` entry in its admin folder too, read with no git run, so a
+  submodule's git folder there is never deleted unread. The block lists the
+  submodules and the hand removal: run git status in it and in each
+  submodule first, since `--force`
   deletes their changed and untracked files; then, from the repository root,
   unlock it when locked, and run its `worktree remove --force` line.
   **A settled submodule is the exception** in the default mode (spec 0028):
