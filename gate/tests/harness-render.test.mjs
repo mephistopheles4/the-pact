@@ -432,12 +432,32 @@ test('C9: identity rules render per provider for codex and antigravity within ca
   assert.doesNotMatch(rulesOf(onOut, 'claude'), /__PACT_PROVIDER__|Use your pinned GitHub App/);
   assert.doesNotMatch(rulesOf(onOut, 'mine'), /__PACT_PROVIDER__|Use your pinned GitHub App/);
 
-  // Codex and Antigravity get their provider-specific rules within byte caps.
-  for (const [id, cap] of [['codex', 32768], ['antigravity', 24000]]) {
-    const text = rulesOf(onOut, id);
-    assert.doesNotMatch(text, /__PACT_PROVIDER__/);
-    assert.ok(text.includes(`gh-app-${id}.gitconfig"`), `${id} gitconfig`);
-    assert.ok(text.includes(`gh-app.mjs" gh --provider ${id}\``), `${id} gh-app provider`);
-    assert.ok(Buffer.byteLength(text, 'utf8') <= cap, `${id} within ${cap} bytes`);
-  }
+  // Codex keeps its gitconfig prefix rule; Antigravity uses `gh-app.mjs git` (spec 0032 C7).
+  const codexText = rulesOf(onOut, 'codex');
+  assert.doesNotMatch(codexText, /__PACT_PROVIDER__/);
+  assert.ok(codexText.includes('gh-app-codex.gitconfig"'), 'codex gitconfig');
+  assert.ok(codexText.includes('gh-app.mjs" gh --provider codex`'), 'codex gh-app provider');
+  assert.ok(Buffer.byteLength(codexText, 'utf8') <= 32768, 'codex within 32768 bytes');
+
+  const agText = rulesOf(onOut, 'antigravity');
+  assert.doesNotMatch(agText, /__PACT_PROVIDER__|GIT_CONFIG_GLOBAL/);
+  assert.ok(agText.includes('gh-app.mjs" git --provider antigravity -- <git args>`'), 'antigravity gh-app git fallback');
+  assert.ok(agText.includes('gh-app.mjs" gh --provider antigravity`'), 'antigravity gh-app provider');
+  assert.ok(Buffer.byteLength(agText, 'utf8') <= 24000, 'antigravity within 24000 bytes');
+
+  // PACT-215 C7: passing `home` embeds literal tool paths (no $HOME / $env:USERPROFILE) and warns without printing the path.
+  const litOut = renderHarnesses({ rules: onRules, agents: new Map(), commands: new Map(), harnesses: [known('antigravity')], home: 'C:\\Users\\alice', platform: 'win32' });
+  const litText = rulesOf(litOut, 'antigravity');
+  assert.ok(litText.includes('`node C:/Users/alice/.pact/tools/gh-app.mjs git --provider antigravity -- <git args>`'), litText);
+  assert.ok(litText.includes('`node C:/Users/alice/.pact/tools/poster.mjs`'), litText);
+  assert.ok(litText.includes('`node C:/Users/alice/.pact/tools/gh-app.mjs gh --provider antigravity`'), litText);
+  assert.doesNotMatch(litText, /GIT_CONFIG_GLOBAL|\$HOME|\$env:USERPROFILE/);
+  assert.ok(litOut.warnings.some(w => w.includes('literal home path') && !w.includes('alice')), JSON.stringify(litOut.warnings));
+
+  // Spaces in home are single-quoted; unsafe chars (single quote) fall back to "$HOME/..." with no literal-path warning.
+  const spOut = renderHarnesses({ rules: onRules, agents: new Map(), commands: new Map(), harnesses: [known('antigravity')], home: 'C:\\Users\\Alice Smith', platform: 'win32' });
+  assert.ok(rulesOf(spOut, 'antigravity').includes("`node 'C:/Users/Alice Smith/.pact/tools/gh-app.mjs' git --provider antigravity -- <git args>`"));
+  const badOut = renderHarnesses({ rules: onRules, agents: new Map(), commands: new Map(), harnesses: [known('antigravity')], home: "C:\\Users\\o'connor", platform: 'win32' });
+  assert.ok(rulesOf(badOut, 'antigravity').includes('`node "$HOME/.pact/tools/gh-app.mjs" git --provider antigravity -- <git args>`'));
+  assert.ok(!badOut.warnings.some(w => w.includes('literal home path')));
 });

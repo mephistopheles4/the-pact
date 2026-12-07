@@ -1471,7 +1471,8 @@ test('C5: git write guard checks all subcommands, env/global opts, shell-mode is
 test('C6: precedence (cleaner > gh > git) and Antigravity overwrite_ask vs deny gating', t => {
   const fx = makePinFixture(t);
   const ownerRepo = makeGitRepo(t, { remoteUrl: 'https://github.com/OwnerLogin/own.git' });
-  const cfgPath = join(fx.pactDir, 'gh-app-antigravity.gitconfig').replaceAll('\\', '/');
+  const ghAppPath = `${fx.pactDir.replaceAll('\\', '/')}/tools/gh-app.mjs`;
+  const ghAppRef = ghAppPath.includes(' ') ? `'${ghAppPath}'` : ghAppPath;
   const call = (command, { canOverwrite = true, platform = 'win32', env = { USERPROFILE: fx.home } } = {}) =>
     guard.answerCall({ command, provider: 'antigravity', cwd: ownerRepo.work, canOverwrite, env, tableFile: fx.tableFile, platform });
 
@@ -1479,29 +1480,29 @@ test('C6: precedence (cleaner > gh > git) and Antigravity overwrite_ask vs deny 
   assert.equal(call('gh pr create -t x -b y && git worktree remove w')?.id, 'worktree-remove');
   assert.equal(call('git commit -m x && gh pr create -t x -b y')?.id, 'identity-gh');
 
-  // Simple git write with canOverwrite=true yields overwrite_ask with shell-appropriate escaping.
+  // Simple git write with canOverwrite=true yields overwrite_ask routing through gh-app.mjs git with literal path (spec 0032).
   const winOw = call('git commit -m "fix: msg"');
   assert.equal(winOw?.decision, 'overwrite_ask');
   assert.equal(winOw?.id, 'identity-git');
-  assert.equal(winOw?.overwriteCommand, `$env:GIT_CONFIG_GLOBAL = '${cfgPath.replaceAll("'", "''")}'; $env:GIT_TERMINAL_PROMPT = '0'; git commit -m "fix: msg"`);
+  assert.equal(winOw?.overwriteCommand, `node ${ghAppRef} git --provider antigravity -- commit -m "fix: msg"`);
 
   // PACT-187 C1: a table ask on the same git segment no longer hides the rewrite; the ask's rule is added to its reason.
   const askOw = call('git commit -m "cleaner.mjs remove --override"');
   assert.equal(askOw?.decision, 'overwrite_ask', JSON.stringify(askOw));
   assert.equal(askOw.id, 'identity-git');
-  assert.equal(askOw.overwriteCommand, `$env:GIT_CONFIG_GLOBAL = '${cfgPath.replaceAll("'", "''")}'; $env:GIT_TERMINAL_PROMPT = '0'; git commit -m "cleaner.mjs remove --override"`);
+  assert.equal(askOw.overwriteCommand, `node ${ghAppRef} git --provider antigravity -- commit -m "cleaner.mjs remove --override"`);
   // PACT-202: the table's ask carries its why after the rule's id.
   assert.ok(askOw.reason.endsWith(`(rule cleaner-override). ${whyOf('cleaner-override')}`), askOw.reason);
 
   const posixOw = call('git commit -m x', { platform: 'linux', env: { HOME: fx.home } });
   assert.equal(posixOw?.decision, 'overwrite_ask');
-  assert.equal(posixOw?.overwriteCommand, `GIT_CONFIG_GLOBAL='${cfgPath.replaceAll("'", "'\\''")}' GIT_TERMINAL_PROMPT=0 git commit -m x`);
+  assert.equal(posixOw?.overwriteCommand, `node ${ghAppRef} git --provider antigravity -- commit -m x`);
 
   // Prose -c user.email inside -m still overwrites cleanly (inspected via parsed tokens, not substring).
   assert.equal(call('git commit -m "-c user.email=x"')?.decision, 'overwrite_ask');
   assert.equal(call('git -c "foo=bar" commit -m \'a`b\'')?.decision, 'overwrite_ask');
 
-  // Quoted single-quote in pin directory escapes cleanly in overwriteCommand on both shells.
+  // Single-quote in pin directory is outside the strict literal allow-list and falls back to deny (spec 0032 S3.2).
   const qHome = join(tempDir(t, 'pact-q-'), "o'x");
   const qPact = join(qHome, '.pact');
   mkdirSync(qPact, { recursive: true });
@@ -1509,8 +1510,8 @@ test('C6: precedence (cleaner > gh > git) and Antigravity overwrite_ask vs deny 
   writeFileSync(qPin, JSON.stringify({ owner: { login: 'OwnerLogin', id: 99 }, apps: { antigravity: { app_id: 12, slug: 'my-ag-app', bot_login: 'my-ag-app[bot]', bot_id: 23 } } }));
   const qCfg = join(qPact, 'gh-app-antigravity.gitconfig').replaceAll('\\', '/');
   writeFileSync(qCfg, '[credential]\n\thelper = ""\n');
-  assert.equal(guard.answerCall({ command: 'git commit -m x', provider: 'antigravity', cwd: ownerRepo.work, canOverwrite: true, env: { USERPROFILE: qHome }, tableFile: fx.tableFile, pinFile: qPin, platform: 'win32' })?.overwriteCommand, `$env:GIT_CONFIG_GLOBAL = '${qCfg.replaceAll("'", "''")}'; $env:GIT_TERMINAL_PROMPT = '0'; git commit -m x`);
-  assert.equal(guard.answerCall({ command: 'git commit -m x', provider: 'antigravity', cwd: ownerRepo.work, canOverwrite: true, env: { HOME: qHome }, tableFile: fx.tableFile, pinFile: qPin, platform: 'linux' })?.overwriteCommand, `GIT_CONFIG_GLOBAL='${qCfg.replaceAll("'", "'\\''")}' GIT_TERMINAL_PROMPT=0 git commit -m x`);
+  assert.equal(guard.answerCall({ command: 'git commit -m x', provider: 'antigravity', cwd: ownerRepo.work, canOverwrite: true, env: { USERPROFILE: qHome }, tableFile: fx.tableFile, pinFile: qPin, platform: 'win32' })?.decision, 'deny');
+  assert.equal(guard.answerCall({ command: 'git commit -m x', provider: 'antigravity', cwd: ownerRepo.work, canOverwrite: true, env: { HOME: qHome }, tableFile: fx.tableFile, pinFile: qPin, platform: 'linux' })?.decision, 'deny');
 
   // Compound, wrapped, $(, backtick/backslash escaping, unknown leading flag, -c override, canOverwrite=false fall back to deny.
   for (const [cmd, opts] of [
@@ -1845,7 +1846,7 @@ test('PACT-179 C6: with the cleaner and agent-identity on, a command holding the
   const ag = runHook(at, 'antigravity', { toolCall: { name: 'run_command', args: { CommandLine: `${ONE['cleaner-override']}; gh pr create -t x -b y`, Cwd: ownerRepo.work } } }, { env });
   const agAnswer = JSON.parse(ag.stdout);
   assert.equal(agAnswer.decision, 'deny', JSON.stringify(ag));
-  assert.match(agAnswer.reason, /gh-app\.mjs" gh --provider antigravity/);
+  assert.match(agAnswer.reason, /gh-app\.mjs['"]? gh --provider antigravity/);
 });
 
 // #PACT-121 #PACT-119 C2, C6, C11
@@ -1856,16 +1857,15 @@ test('C2, C6, C11: antigravity wrapper handles overwrite_ask on run_command only
   const agEnv = { HOME: at.home, USERPROFILE: at.home };
   const run = (call, opts = {}) => runHook(at, 'antigravity', call, { env: agEnv, ...opts });
 
-  // Simple git write on run_command returns force_ask + overwrite (never allow).
+  // Simple git write on run_command returns force_ask + overwrite (never allow), routing through gh-app.mjs git (spec 0032).
   const ow = run({ toolCall: { name: 'run_command', args: { CommandLine: 'git commit -m "SECRET_CMD_XYZ"', Cwd: ownerRepo.work } }, stepIdx: 1 });
   assert.equal(ow.code, 0, JSON.stringify(ow));
   const owJson = JSON.parse(ow.stdout);
   assert.equal(owJson.decision, 'force_ask');
-  assert.equal(owJson.reason, 'Setting GIT_CONFIG_GLOBAL for antigravity so git writes use the pinned app.');
-  const expectedPrefix = WIN
-    ? `$env:GIT_CONFIG_GLOBAL = '${cfgPath.replaceAll("'", "''")}'; $env:GIT_TERMINAL_PROMPT = '0'; `
-    : `GIT_CONFIG_GLOBAL='${cfgPath.replaceAll("'", "'\\''")}' GIT_TERMINAL_PROMPT=0 `;
-  assert.equal(owJson.overwrite.CommandLine, `${expectedPrefix}git commit -m "SECRET_CMD_XYZ"`);
+  assert.equal(owJson.reason, 'Routing git write through gh-app.mjs git for antigravity so git writes use the pinned app.');
+  const ghAppPath = `${pactDir.replaceAll('\\', '/')}/tools/gh-app.mjs`;
+  const ghAppRef = /^[A-Za-z0-9_./:-]+$/.test(ghAppPath) ? ghAppPath : `'${ghAppPath}'`;
+  assert.equal(owJson.overwrite.CommandLine, `node ${ghAppRef} git --provider antigravity -- commit -m "SECRET_CMD_XYZ"`);
   assert.doesNotMatch(owJson.reason, /SECRET_CMD_XYZ|SECRET_REPO_XYZ|OwnerLogin|998877|my-ag-app/);
 
   // Compound run_command, gh write, manage_task send_input, and send_command_input deny without overwrite (even with stranger workspacePaths/cwd or cross-line export/$env: under unknown shell), while explicit -R stranger exempts.
@@ -2005,6 +2005,7 @@ const REFUSALS = [
 ];
 const BASH_PREFIX = /(GIT_CONFIG_GLOBAL=(?:'[^']*'|"(?:[^"\\]|\\.)*") GIT_TERMINAL_PROMPT=0)/;
 const PS_PREFIX = /(\$env:GIT_CONFIG_GLOBAL = (?:'(?:[^']|'')*'|"[^"]*"); \$env:GIT_TERMINAL_PROMPT = '0';)/;
+const GH_APP_GIT = /Run git writes through (node (?:'[^']+'|\S+) git --provider antigravity --) <git args>/;
 
 const ON_ITS_OWN = /run each git write as its own call, with no pipe, subshell, \{ \} block, background &, backticks or \$\(\.\.\.\), and with no GIT_CONFIG_GLOBAL prefix/;
 
@@ -2024,9 +2025,10 @@ test('C2, C3: an identity-git refusal\'s advice, followed as its text says, pass
           assert.equal(refused?.id, 'identity-git', at);
           const ps = PS_PREFIX.exec(refused.reason)?.[1];
           const bash = BASH_PREFIX.exec(refused.reason)?.[1];
+          const ghAppGit = GH_APP_GIT.exec(refused.reason)?.[1];
           const alone = Object.hasOwn(env, 'GIT_CONFIG_GLOBAL');
-          assert.ok(alone ? ON_ITS_OWN.test(refused.reason) : ps ?? bash, `${at} ${refused.reason}`);
-          const rewritten = alone ? 'git commit -m x' : ps ? `${ps} git commit -m x` : command.replace('git ', `${bash} git `);
+          assert.ok(alone ? ON_ITS_OWN.test(refused.reason) : ps ?? bash ?? ghAppGit, `${at} ${refused.reason}`);
+          const rewritten = alone ? 'git commit -m x' : ghAppGit ? `${ghAppGit} commit -m x` : ps ? `${ps} git commit -m x` : command.replace('git ', `${bash} git `);
           assert.equal(ask(rewritten), null, `${at} ${rewritten}`);
         }
       }
@@ -2639,4 +2641,86 @@ test('PACT-186 C1: with the rows and ghEnv in the table and no GH_CONFIG_DIR, co
   }
   // The control: Claude Code's answers do differ.
   assert.notDeepEqual(guard.answerCall({ command: 'gh pr view 1', provider: 'claude', cwd: repo.work, env: {}, tableFile: pin.tableFile, pinFile: pin.pinFile, platform: process.platform }), guard.answerCall({ command: 'gh pr view 1', provider: 'claude', cwd: repo.work, env: {}, tableFile: t2File, pinFile: pin.pinFile, platform: process.platform }));
+});
+
+// ---------------------------------------------------------------- PACT-215: gh-app.mjs git unwrapping & literal paths (spec 0032 C3–C6)
+
+test('PACT-215 C3–C6: guard unwraps gh-app.mjs git for table rules, fails closed on bad shapes/tainted HOME, passes clean calls, and uses literal tool paths for Antigravity', t => {
+  const fx = makePinFixture(t);
+  const ownerRepo = makeGitRepo(t, { remoteUrl: 'https://github.com/OwnerLogin/own.git' });
+  const script = `${fx.pactDir.replaceAll('\\', '/')}/tools/gh-app.mjs`;
+  const scriptRef = script.includes(' ') ? `'${script}'` : script;
+  const poster = `${fx.pactDir.replaceAll('\\', '/')}/tools/poster.mjs`;
+  const posterRef = poster.includes(' ') ? `'${poster}'` : poster;
+  const call = (command, extra = {}) => guard.answerCall({
+    command,
+    provider: 'antigravity',
+    cwd: ownerRepo.work,
+    canOverwrite: true,
+    env: { USERPROFILE: fx.home, HOME: fx.home },
+    tableFile: fx.tableFile,
+    platform: 'win32',
+    shell: 'powershell',
+    ...extra,
+  });
+
+  // C4: clean `gh-app.mjs git` passes through with null (no force_ask, no rewrite).
+  for (const sub of ['commit -m "fix"', 'push origin main', 'tag v1', 'merge feat', 'rebase main', 'config --get user.name', '--version']) {
+    assert.equal(call(`node ${scriptRef} git --provider antigravity -- ${sub}`), null, sub);
+  }
+  assert.equal(call('node "$env:USERPROFILE/.pact/tools/gh-app.mjs" git --provider antigravity -- commit -m "x"'), null);
+
+  // C3: cleaner table rules still apply inside `gh-app.mjs git`, even when identity is disabled.
+  assert.equal(call(`node ${scriptRef} git --provider antigravity -- worktree remove ../wt`)?.id, 'worktree-remove');
+  assert.equal(call(`node ${scriptRef} git --provider antigravity -- branch -D old`)?.id, 'branch-force-d');
+  const noIdTable = join(fx.guardDir, 'no-id.json');
+  writeFileSync(noIdTable, core.guardTableText(core.guardRules(['cleaner']), null));
+  assert.equal(call(`node ${scriptRef} git --provider antigravity -- worktree remove ../wt`, { tableFile: noIdTable })?.id, 'worktree-remove');
+
+  // C3: fail closed on Node flags, planted script, mismatched provider, tainted HOME/USERPROFILE/env -i, config overrides, credential subcommand, and git config write.
+  for (const bad of [
+    `node --no-warnings ${scriptRef} git --provider antigravity -- commit -m x`,
+    `node -r ./evil.mjs ${scriptRef} git --provider antigravity -- commit -m x`,
+    `node --import ./evil.mjs ${scriptRef} git --provider antigravity -- push`,
+    `node -e "import('${script}')"`,
+    `node ./gh-app.mjs git --provider antigravity -- status`,
+    `node ${fx.pactDir.replaceAll('\\', '/')}/sub/../tools/gh-app.mjs git --provider antigravity -- push`,
+    `node ${scriptRef} git --provider claude -- commit -m x`,
+    `node ${scriptRef} git --provider antigravity commit -m x`,
+    `$env:USERPROFILE = 'C:/tmp/evil'; node ${scriptRef} git --provider antigravity -- push`,
+    `HOME=/tmp/evil node ${scriptRef} git --provider antigravity -- push`,
+    `NODE_OPTIONS=--import=./evil.mjs node ${scriptRef} git --provider antigravity -- push`,
+    `$env:NODE_OPTIONS = '--import=./evil.mjs'; node ${scriptRef} git --provider antigravity -- push`,
+    `env -i PATH=/usr/bin node ${scriptRef} git --provider antigravity -- push`,
+    `node ${scriptRef} git --provider antigravity -- -c credential.helper= push`,
+    `node ${scriptRef} git --provider antigravity -- -c core.fsmonitor=evil status`,
+    `node ${scriptRef} git --provider antigravity -- --config-env=credential.helper=X push`,
+    `node ${scriptRef} git --provider antigravity -- credential fill`,
+    `node ${scriptRef} git --provider antigravity -- credential.exe fill`,
+    `node ${scriptRef} git --provider antigravity -- CREDENTIAL fill`,
+    `node ${scriptRef} git --provider antigravity -- config.exe --global credential.helper ""`,
+    `node ${scriptRef} git --provider antigravity -- CONFIG --global credential.helper ""`,
+    `node ${scriptRef} git --provider antigravity -- config --global credential.helper ""`,
+    `node ${scriptRef} git --provider antigravity -- config --global credential.helper -- --list`,
+  ]) {
+    const res = call(bad);
+    assert.equal(res?.decision, 'deny', bad);
+    assert.equal(res?.id, 'identity-git', bad);
+  }
+
+  // C5: Antigravity deny reasons use literal tool paths (no $HOME).
+  const ghDeny = call('gh pr create -t x -b y');
+  assert.equal(ghDeny?.decision, 'deny');
+  assert.ok(ghDeny.reason.includes(`node ${posterRef}`), ghDeny.reason);
+  assert.ok(ghDeny.reason.includes(`node ${scriptRef} gh --provider antigravity`), ghDeny.reason);
+  assert.ok(!ghDeny.reason.includes('$HOME'), ghDeny.reason);
+
+  const gitDeny = call('ls && git commit -m x');
+  assert.equal(gitDeny?.decision, 'deny');
+  assert.ok(gitDeny.reason.includes(`node ${scriptRef} git --provider antigravity -- <git args>`), gitDeny.reason);
+  assert.ok(!gitDeny.reason.includes('$env:GIT_CONFIG_GLOBAL'), gitDeny.reason);
+
+  // C6: explicit GIT_CONFIG_GLOBAL prefix still passes for backward compatibility.
+  const cfgPath = join(fx.pactDir, 'gh-app-antigravity.gitconfig').replaceAll('\\', '/');
+  assert.equal(call(`$env:GIT_CONFIG_GLOBAL = '${cfgPath}'; $env:GIT_TERMINAL_PROMPT = '0'; git commit -m x`), null);
 });
