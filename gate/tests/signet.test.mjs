@@ -883,6 +883,8 @@ test('with 1Password, list calls op vault list and item list with the token, and
   assert.equal(await main(['status', '--provider', 'claude'], w.io), 0, refusal(w));
   assert.deepEqual(w.out.join('').trim().split('\n').slice(0, 5), ['manager: 1password', 'token: present', 'store: fake', `op: ${w.op} 2.30.0`, 'session: open']);
   noTokenOnALine(w);
+  // Spec 0034 S4.5's words, written out, so a word dropped from the code's list is caught.
+  assert.deepEqual([...BACKENDS['1password'].forbidden].sort(), ['read', 'inject', 'get', 'create', 'edit', 'delete', 'share', 'move', 'document', 'service-account', 'connect', 'signin', 'account', 'user', 'group', 'plugin', '--reveal', '--no-masking', '--debug', '--session', '--account', '--config'].sort());
   for (const word of BACKENDS['1password'].forbidden) {
     assert.throws(() => BACKENDS['1password'].checkArgs(['item', word, 'x']), word);
     // After the first `--`, a word is the command's, and after --vault it is a vault's name.
@@ -960,6 +962,19 @@ test('setup refuses manager/other while the provider holds the other manager\'s 
   // The other way round, and forget clears the way.
   w.err.length = 0;
   assert.equal(await main(['forget', '--provider', 'claude'], w.io), 0, refusal(w));
+  // A store that doesn't answer refuses store, whose next step is the store's, not forget's.
+  const read = w.credStore.read;
+  w.credStore.read = tg => {
+    if (tg === tokenTarget('claude')) throw new Error('store down');
+    return read(tg);
+  };
+  setManager(w, '1password');
+  w.state.token = OPTOKEN;
+  w.err.length = 0;
+  assert.equal(await main(['setup', '--provider', 'claude'], w.io), 1);
+  assert.equal(refusal(w), `signet: ${REASONS.store}`);
+  w.credStore.read = read;
+  w.err.length = 0;
   // A Proton session folder can outlive its token: it counts as Proton's state too.
   mkdirSync(sessionDir(w.io, 'claude'), { recursive: true });
   setManager(w, '1password');
@@ -1022,6 +1037,17 @@ test('forget clears both managers\' state, runs every step past a failed one, an
   assert.equal(await main(['forget', '--provider', 'codex'], w.io), 0, refusal(w));
   assert.equal(w.store.has(OP_PIN_TARGET), false);
   assert.equal(existsSync(opPinFile(w.io)), false);
+  // A pin record whose store read fails, with no op.json and no token, still counts as left over and is dropped.
+  w.store.set(OP_PIN_TARGET, 'left');
+  const read = w.credStore.read;
+  w.credStore.read = tg => {
+    if (tg === OP_PIN_TARGET) throw new Error('store down');
+    return read(tg);
+  };
+  w.err.length = 0;
+  assert.equal(await main(['forget', '--provider', 'codex'], w.io), 0, refusal(w));
+  assert.equal(w.store.has(OP_PIN_TARGET), false);
+  w.credStore.read = read;
 });
 
 // S4.9 (PACT-236 Test round 1, B1): on Windows, pass-cli's keyring key left by a part-failed forget is dropped by the retry.
@@ -1037,8 +1063,11 @@ test('a forget retry drops a pass-cli keyring key that outlived the token and th
   assert.equal(w.keysDropped.length, 0);
   w.state.keyDown = false;
   w.err.length = 0;
+  const logouts = w.spawns.filter(c => c.args[0] === 'logout').length;
   assert.equal(await main(['forget', '--provider', 'claude'], w.io), 0, refusal(w));
   assert.deepEqual(w.keysDropped, [passCliKeyName(w.io, 'claude')]);
+  // With no session folder there is no session to log out of: no logout, though Proton's pin is still there.
+  assert.equal(w.spawns.filter(c => c.args[0] === 'logout').length, logouts);
 });
 
 // S2.6, S8.10: 1Password's words cover every id whose words name Proton Pass, pass-cli or pass://, and the help names it.

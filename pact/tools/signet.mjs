@@ -660,7 +660,15 @@ async function setup(io, p, b, { store, passCli }) {
   }
   // One provider holds a token for one manager at most, so a switched setting reaches only a manager the owner set up (spec 0034 S2.2).
   // The other manager's folder counts too: a Proton session can outlive its token (PACT-236 Test round 1, E2).
-  for (const row of Object.values(BACKENDS)) if (row !== b && hasState(io, p, row)) refuse('manager/other');
+  for (const row of Object.values(BACKENDS)) {
+    if (row === b) continue;
+    try {
+      io.credStore.read(row.targets.token(p));
+    } catch {
+      refuse('store');
+    }
+    if (hasState(io, p, row)) refuse('manager/other');
+  }
   // The program: an absolute --program (or --pass-cli), or PATH, never the working folder.
   if (passCli !== undefined && !fullPath(io, passCli)) refuse('usage');
   const path = passCli ?? findProgram(io, b.program);
@@ -863,10 +871,11 @@ export function passCliKeyName(io, p) {
 function protonForget(io, p) {
   const failed = [];
   const key = passCliKeyName(io, p);
-  // Only the logout needs Proton's pin (spec 0034 S4.9): with none there is no pass-cli to log out with, so it is skipped.
+  // Only the logout needs Proton's pin (spec 0034 S4.9): with none there is no pass-cli to log out with, and with no
+  // session folder there is no session to log out of, so it is skipped; the folder, key and token steps still run.
   let pin = null;
   try {
-    pin = loadPin(io, PROTON);
+    pin = io.fs.existsSync(sessionDir(io, p)) ? loadPin(io, PROTON) : null;
   } catch {
     pin = null;
   }
