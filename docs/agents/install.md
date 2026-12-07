@@ -84,7 +84,10 @@ how every session in every repo behaves. So:
   weekly `usage-pause`; unset, the rules file has no session line.
   `usage-pause` also takes `false`, which renders no weekly line. While either
   line is set, seam A gets `--usage on` and `.pact/hooks/usage-pause.mjs`
-  installs; `compact-handoff.mjs` follows `--compact` alone. Rolling back
+  installs; `compact-handoff.mjs` follows `--compact` alone. In Claude Code
+  the merge adds the usage hook's two entries and sets `statusLine`, wrapping
+  an owner's command (base64url after `--wrap`); off, or with Claude Code taken
+  out, it unwraps the command and puts the owner's `statusLine` back. Rolling back
   past any of these is in [install](../install.md#roll-back-to-an-older-version).
 - **The cleaner's rules.** With the cleaner on, the install adds its sixteen deny rules
   to `permissions.deny` and records the ones it added

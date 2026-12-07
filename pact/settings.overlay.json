@@ -3,11 +3,17 @@
     "defaultMode": "auto"
   },
   "skipAutoPermissionPrompt": true,
+  "statusLine": { "type": "command", "command": "node __PACT_USAGE_SCRIPT__ snapshot claude" },
   "hooks": {
     "PostToolUse": [
       {
         "hooks": [
           { "type": "command", "command": "node", "args": ["__PACT_HOOK_SCRIPT__", "__PACT_WINDOW__"], "timeout": 15 }
+        ]
+      },
+      {
+        "hooks": [
+          { "type": "command", "command": "node", "args": ["__PACT_USAGE_SCRIPT__", "hook", "--weekly", "__PACT_USAGE_WEEKLY__", "--session", "__PACT_USAGE_SESSION__"], "timeout": 15 }
         ]
       }
     ],
@@ -15,6 +21,11 @@
       {
         "hooks": [
           { "type": "command", "command": "node", "args": ["__PACT_HOOK_SCRIPT__", "__PACT_WINDOW__"], "timeout": 15 }
+        ]
+      },
+      {
+        "hooks": [
+          { "type": "command", "command": "node", "args": ["__PACT_USAGE_SCRIPT__", "hook", "--weekly", "__PACT_USAGE_WEEKLY__", "--session", "__PACT_USAGE_SESSION__"], "timeout": 15 }
         ]
       }
     ],

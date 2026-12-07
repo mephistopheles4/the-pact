@@ -399,7 +399,7 @@ test('C31: after an apply with an empty install list the record lists nothing an
   passed(applyBound(repo, h));
   const was = record(h);
   assert.ok(was.files.length > 10);
-  assert.deepEqual([...new Set(was.entries.map(e => e.key))].sort(), ['autoCompactWindow', 'hooks.PostToolUse', 'hooks.PreCompact', 'hooks.SessionStart', 'hooks.Stop', 'hooks.UserPromptSubmit', 'permissions.ask', 'permissions.defaultMode', 'permissions.deny', 'skipAutoPermissionPrompt']);
+  assert.deepEqual([...new Set(was.entries.map(e => e.key))].sort(), ['autoCompactWindow', 'hooks.PostToolUse', 'hooks.PreCompact', 'hooks.SessionStart', 'hooks.Stop', 'hooks.UserPromptSubmit', 'permissions.ask', 'permissions.defaultMode', 'permissions.deny', 'skipAutoPermissionPrompt', 'statusLine']);
 
   // Auto mode turned off by hand is not drift: the apply sets it again.
   writeFileSync(at(h, '.claude/settings.json'), read(h, '.claude/settings.json').replace('"auto"', '"plan"'));
@@ -415,7 +415,7 @@ test('C31: after an apply with an empty install list the record lists nothing an
   const now = record(h);
   assert.deepEqual([now.files, now.entries, now.harnesses], [[], [], []]);
   for (const f of was.files) assert.ok(!existsSync(at(h, f.path)), f.path);
-  assert.doesNotMatch(read(h, '.claude/settings.json'), /compact-handoff|autoCompactWindow|defaultMode|skipAutoPermissionPrompt|cleaner|worktree/);
+  assert.doesNotMatch(read(h, '.claude/settings.json'), /compact-handoff|usage-pause|statusLine|autoCompactWindow|defaultMode|skipAutoPermissionPrompt|cleaner|worktree/);
   assert.ok(existsSync(at(h, '.pact/config.json')), 'the configuration stays');
 });
 

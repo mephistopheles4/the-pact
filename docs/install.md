@@ -37,6 +37,7 @@ Claude Code session on your machine.
 - [Updating later](#updating-later)
 - [Install from a release](#install-from-a-release)
 - [The auto-compact window and its hooks](#the-auto-compact-window-and-its-hooks)
+- [The usage hook](#the-usage-hook)
 - [The guard across harnesses](#the-guard-across-harnesses)
 - [What Antigravity doesn't do](#what-antigravity-doesnt-do)
 - [Roll back to an older version](#roll-back-to-an-older-version)
@@ -682,9 +683,8 @@ model, see `examples/pact-config/` and the config builder in `builder/`. Two
 usage settings exist: `usage-pause`, the weekly line (75% by default; `false`
 turns it off), and `usage-pause-session`, the 5-hour session line, unset
 by default. The builder's Settings dialog holds both. While either is set,
-the install puts the usage hook script at `~/.pact/hooks/usage-pause.mjs`,
-apart from `auto-compact-window`; with both off it takes the script out. No
-setting calls it yet. `auto-compact-window` has a section of its own. `"setup-offer": false` takes out
+the install puts in the usage hook, apart from `auto-compact-window`; see
+[The usage hook](#the-usage-hook). `auto-compact-window` has a section of its own. `"setup-offer": false` takes out
 the rule that offers `/pact:inscribe` once per project; it is on by default, the
 builder's Settings holds its switch, and a project can't set it. Sessions note
 each offer in `~/.pact/projects.txt`, which the install never reads, writes or
@@ -791,6 +791,40 @@ installer's own floor) and `node` on the PATH.
   notes a session wrote, kept unencrypted with your system's default modes,
   and they outlive turning the window off and Claude Code's own transcript
   clean-up.
+
+## The usage hook
+
+The rules' Usage guard asks a session to park its work before it passes your
+usage lines. The usage hook gives the session the figure: once per window, it
+tells the session that it has passed the 5-hour or weekly line, with the
+share used, the line and the reset. It never stops a turn.
+
+- **When it installs.** While `usage-pause` or `usage-pause-session` is set
+  (the weekly line is on at 75 by default), apart from `auto-compact-window`.
+  The script is `~/.pact/hooks/usage-pause.mjs`; its figures and the windows
+  it has told a session about go in `~/.pact/usage/`.
+- **In Claude Code.** Two hook entries in `settings.json`, on `PostToolUse`
+  and `UserPromptSubmit`, call the script with `node` and your two lines,
+  merged by key as the window's hooks are. Claude Code gives quota figures only
+  to a status line command, so the install also sets `statusLine` to the
+  pact's snapshot command, `node "~/.pact/hooks/usage-pause.mjs" snapshot claude`
+  with your home's path in full. If you have a status line command of your
+  own, the pact wraps it rather than replacing it: the snapshot command runs
+  yours with the same input and prints its output, so your status line still
+  shows, and your command and its other fields stay in `statusLine`. The dry
+  run warns when it wraps one and never prints your command. A status line
+  that isn't a command is left as it is, with a warning, and the hook then
+  gets no figures from Claude Code.
+- **Off, or Claude Code taken out.** The install takes out the hook entries
+  and the pact's `statusLine`, and puts your own status line command back
+  exactly as it was. It reads your command back from the wrapped one, so a
+  status line you changed by hand since the install stays as you left it.
+- **Limits.** Your wrapped command has no time limit of its own, as an
+  unwrapped status line has none. On Windows, the snapshot command runs your
+  command through the shell `SHELL` names only when that is a Windows path;
+  a POSIX path such as Git Bash's `/usr/bin/bash` doesn't resolve, so it runs
+  through `cmd`, and a command written for bash may fail there. Set `SHELL`
+  to a Windows path, or write your status line command so `cmd` runs it.
 
 ## The guard across harnesses
 

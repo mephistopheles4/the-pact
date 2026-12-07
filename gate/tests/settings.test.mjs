@@ -186,6 +186,9 @@ test('bad case: a key #464 cut from the overlay fails as unlisted', t => {
   const o = JSON.parse(realOverlay());
   const hooks = o.hooks;
   delete o.hooks;
+  // Spec 0030 S5: the pact's own statusLine, which seam A holds exactly in its own code, never through the allow-list.
+  assert.deepEqual(o.statusLine, { type: 'command', command: 'node __PACT_USAGE_SCRIPT__ snapshot claude' });
+  delete o.statusLine;
   assert.deepEqual(o, { permissions: { defaultMode: 'auto' }, skipAutoPermissionPrompt: true });
   assert.deepEqual(JSON.parse(readFileSync(join(GATE, 'settings-allowlist.json'), 'utf8')), {
     'permissions.defaultMode': 'auto',

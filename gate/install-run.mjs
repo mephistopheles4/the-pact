@@ -302,7 +302,11 @@ async function main() {
   const checkedOverlay = core.checkOverlay(seamLines, io.sha256(overlayBytes), staged.get(core.OVERLAY_REL), overlayBytes.toString('utf8'));
   // After the hash check, and only then: the hook script's path and the window replace the overlay's two tokens.
   const hookScript = join(home, ...core.HOOK_SCRIPT_REL.split('/'));
-  const overlay = window > 0 ? core.fillHooks(checkedOverlay, home, hookScript, window, process.platform) : checkedOverlay;
+  const usageScript = join(home, ...core.USAGE_SCRIPT_REL.split('/'));
+  const lines = core.usageLines(parsed);
+  // Spec 0030 S5: the usage hook's path and lines replace its three tokens, in the same place; statusLine's token is the usage plan's.
+  const hooked = window > 0 ? core.fillHooks(checkedOverlay, home, hookScript, window, process.platform) : checkedOverlay;
+  const overlay = usage ? core.fillUsage(hooked, home, usageScript, lines, process.platform) : hooked;
   say(`Check: passed on commit ${commit}`);
   say("Not checked: what the pact's files say. The gate checks install mechanics only; vet the pact as you would any skill.");
   // Before every other warning (#262, S8). A project install never edits a part.
@@ -470,6 +474,9 @@ async function main() {
   // #482: the hooks and the window, merged by key.
   const compact = { window, script: hookScript, recorded: record ? record.autoCompactWindow : null, platform: process.platform };
   let compactBlock = claude ? [`auto-compact-window: ${window > 0 ? `on, ${window} tokens` : 'off'}`] : [];
+  // Spec 0030 S5: the usage hook, on Claude Code only while it is in; with it taken out, the pact's hooks and statusLine go.
+  const usagePlan = { on: usage && Boolean(claude), script: usageScript, platform: process.platform, ...lines };
+  let usageLinesOut = [];
   let claudeGuardOp = null;
   let claudeGuardGroup = null;
   const mergeTools = claude ? toolsOn : [];
@@ -500,14 +507,15 @@ async function main() {
     claudeGuardOp = core.claudeGuardPlan(liveSettings, claudeGuardEntry, claudeGuardOpts).op;
     const applied = claude ? overlay : new Map();
     plain = core.overlayKeysPlan(liveSettings, applied, record ? record.entries.filter(e => e.path === settingsRel) : []);
-    merged = core.mergeSettings(liveSettings, applied, deny, compact, askPlan, identity, plain.drop, claudeGuardOpts);
+    merged = core.mergeSettings(liveSettings, applied, deny, compact, askPlan, identity, plain.drop, claudeGuardOpts, usagePlan);
     if (liveBytes === null) settings = claude ? 'would be created from the overlay' : 'unchanged';
     else {
       settings = core.canonical(liveSettings) === core.canonical(merged) ? 'unchanged' : 'would be merged';
-      if (claude) notes = core.liveSettingsLines(liveSettings, overlay, compact, claudeGuardOn ? { key: claudeGuardKey, platform: process.platform, command: claudeGuardCmd } : null);
+      if (claude) notes = core.liveSettingsLines(liveSettings, overlay, compact, claudeGuardOn ? { key: claudeGuardKey, platform: process.platform, command: claudeGuardCmd } : null, usagePlan);
     }
     changes = [...core.settingsChanges(liveSettings, applied, deny, askPlan, identity), ...plain.drop.map(k => `  - ${k}`)];
     compactBlock = core.compactLines(liveSettings, applied, compact);
+    usageLinesOut = core.usageBlock(liveSettings, applied, usagePlan);
   }
   const settingsWill = settings !== null && settings.startsWith('would');
   // PACT-186 S2.5: what the gh environment's keys and files do in this run.
@@ -529,7 +537,7 @@ async function main() {
   const lastEntries = claudeRecorded.filter(e => e.path === settingsRel);
   const entries = settingsRel === null || liveSettings === null
     ? claudeRecorded
-    : claude ? core.settingsEntries({ harness: claude.id, path: settingsRel, merged, deny: deny.record.cleanerDeny, keyedDeny: Object.fromEntries(Object.entries(deny.record).filter(([k]) => k !== 'cleanerDeny')), ask: askPlan.record, identityEnv: identity.record, window, hooks: overlay.get('hooks'), hash: io.sha256, overlayKeys: plain.record, claudeGuard: claudeGuardGroup }) : [];
+    : claude ? core.settingsEntries({ harness: claude.id, path: settingsRel, merged, deny: deny.record.cleanerDeny, keyedDeny: Object.fromEntries(Object.entries(deny.record).filter(([k]) => k !== 'cleanerDeny')), ask: askPlan.record, identityEnv: identity.record, window, hooks: core.hooksFor(overlay.get('hooks'), core.pathKey(hookScript, process.platform), process.platform), hash: io.sha256, overlayKeys: plain.record, claudeGuard: claudeGuardGroup, usage: usagePlan.on ? { hooks: core.usageHooksFor(overlay.get('hooks'), usageScript, process.platform), key: core.pathKey(usageScript, process.platform), platform: process.platform } : null }) : [];
   const settingsDrift = liveSettings === null ? [] : core.entryDrift(lastEntries.filter(e => !core.OVERLAY_KEYS.includes(e.key)), liveSettings);
   // The guard's hook, one keyed merge per hooks file (spec 0007 S8).
   const hooks = core.guardPlans(guardRecorded, wired.map(h => ({ harness: h.id, path: h.hooks.file, format: h.hooks.format, command: core.guardCommand({ script: join(home, ...core.guardScriptRel(h.hooks.format).split('/')), platform: process.platform, systemRoot: process.env.SystemRoot }) })));
@@ -591,6 +599,7 @@ async function main() {
       say(`settings.json: ${settings}`);
       if (settingsWill) for (const l of changes) say(l);
       for (const l of compactBlock) say(l);
+      for (const l of usageLinesOut) say(l);
       if (claudeGuardOp) say(`  hook PreToolUse: ${claudeGuardOp}`);
       for (const l of identityBlock) say(l);
       for (const l of notes) say(l);

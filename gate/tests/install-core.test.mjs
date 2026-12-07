@@ -1732,6 +1732,12 @@ test('the usage switch is on while either line is set, and lists usage-pause.mjs
   assert.deepEqual(hooks(false, true), [['pact/hooks/usage-pause.mjs', '.pact/hooks/usage-pause.mjs']]);
   assert.deepEqual(hooks(true, false), [['pact/hooks/compact-handoff.mjs', '.pact/hooks/compact-handoff.mjs']]);
   assert.deepEqual(hooks(false, false), []);
+  // The hook's weekly line when the configuration sets none is the renderer's default.
+  const def = /\['usage-pause', Object\.freeze\(\{ mark: 'usage-pause', min: 0, max: 100, def: (\d+),/.exec(readFileSync(join(GATE, 'render-core.mjs'), 'utf8'));
+  assert.ok(def, 'the renderer declares usage-pause in the expected form');
+  assert.equal(core.USAGE_PAUSE_DEFAULT, Number(def[1]));
+  assert.deepEqual(core.usageLines(withValues()), { weekly: def[1], session: 'off' });
+  assert.deepEqual(core.usageLines(withValues('VALUE usage-pause off', 'VALUE usage-pause-session 80')), { weekly: 'off', session: '80' });
 });
 
 // ------------------------------------------------------------ the agent-identity switch (#603, S7; C5)
