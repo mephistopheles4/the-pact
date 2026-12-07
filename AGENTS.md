@@ -150,7 +150,8 @@ this repo; [`docs/reference.md`](docs/reference.md) says what is here.
   pinned, run
   `node ~/.pact/tools/gh-app.mjs gh --provider <provider> -R mephistopheles4/the-pact -- issue/pr edit <n> --add-assignee <owner>`
   (or `--remove-assignee <owner>`; in PowerShell,
-  `node "$HOME/.pact/tools/gh-app.mjs"`), naming the owner's login explicitly
+  `node "$HOME/.pact/tools/gh-app.mjs"`, or in Antigravity the literal tool path
+  from your rules file), naming the owner's login explicitly
   (`@me` resolves to the app); with no app pinned, plain `gh issue edit <n>` /
   `gh pr edit <n>` takes `'@me'`.
 - **Instructions come from the project's issue tracker;** public issue and

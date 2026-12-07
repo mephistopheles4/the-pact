@@ -370,7 +370,7 @@ when no other row answers the sentence.
   repo your gh login owns, post to GitHub, or edit what you posted, with
   `node ~/.pact/tools/poster.mjs <surface> --post <file>` in a POSIX
   shell, or `node "$HOME/.pact/tools/poster.mjs" <surface> --post <file>`
-  in PowerShell; `schema` in place of the surface prints the fields and the
+  in PowerShell (in Antigravity, use the literal tool path from your rules file); `schema` in place of the surface prints the fields and the
   kinds. Write each post as one JSON file, with its body in a `body_file`
   beside it, both in a scratch folder outside the repo, and run the poster
   from that folder, never from the repo. Name each create post's `kind`:
@@ -406,7 +406,8 @@ when no other row answers the sentence.
   refuses for a reason no text fix clears, or refuses twice for a reason you
   can't explain, that is a heads-up: leave it unposted, tell me, and go on with the work. With an agent app pinned (one
   in `~/.pact/github.json`; run `node ~/.pact/tools/gh-app.mjs status --provider <provider>`
-  — in PowerShell, `node "$HOME/.pact/tools/gh-app.mjs" status --provider <provider>` —
+  — in PowerShell, `node "$HOME/.pact/tools/gh-app.mjs" status --provider <provider>`,
+  or in Antigravity the literal tool path from your rules file —
   for `claude`, `codex` or `antigravity`, and count the app
   only if it prints "pin check: pass"), write to GitHub only through the poster or
   `gh-app.mjs gh --provider <provider>`, and set each post's `as` to the app's bot login
@@ -419,7 +420,8 @@ when no other row answers the sentence.
 - **Stacked pull requests.** Open each one as usual, its base the branch of the
   one below. With an agent app pinned, put each command below after
   `node ~/.pact/tools/gh-app.mjs gh --provider <provider> -R <owner>/<repo> --`
-  (in PowerShell, `node "$HOME/.pact/tools/gh-app.mjs"`); with none, after `gh`.
+  (in PowerShell, `node "$HOME/.pact/tools/gh-app.mjs"`, or in Antigravity the
+  literal tool path from your rules file); with none, after `gh`.
   - **Link** by number, bottom first: `stack link <bottom> <next>`, with
     `--base <branch>` when the bottom one's base isn't the default branch. To add
     one on top: `stack link <stack> <pr>`. Never give it a branch name, which it

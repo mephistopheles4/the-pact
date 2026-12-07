@@ -111,6 +111,12 @@ const PS_ENV_ITEM_CMDS = Object.freeze(new Set([
 ]));
 const PS_VAR_CMDS = Object.freeze(new Set(['set-variable', 'remove-variable', 'clear-variable', 'sv', 'rv', 'clv']));
 const GIT_CONFIG_OVERRIDE_KEY_RE = /^(?:credential|user|author|committer|include|includeif|http|url|remote|alias)(?:\.|$)|^core\.(?:askpass|sshcommand)$/i;
+const GIT_APP_OVERRIDE_KEY_RE = /^(?:credential|user|author|committer|include|includeif|http|url|remote|branch|alias|pager|gpg|filter|difftool|mergetool)(?:\.|$)|^core\.(?:askpass|sshcommand|fsmonitor|hookspath|pager|editor|gitproxy)$|^diff\.external$|^diff\..*\.(?:textconv|command)$|^merge\..*\.driver$|^sequence\.editor$|^protocol\..*\.allow$/i;
+const GIT_APP_CONFIG_READ_FLAGS = Object.freeze(new Set(['--get', '--get-all', '--get-regexp', '--get-urlmatch', '--list', '-l', '--help', '-h']));
+const GIT_APP_CONFIG_WRITE_FLAGS = Object.freeze(new Set(['--add', '--unset', '--unset-all', '--replace-all', '--rename-section', '--remove-section', '--edit', '-e', '--fixed-value']));
+const GIT_APP_CONFIG_WRITE_SUBCMDS = Object.freeze(new Set(['set', 'unset', 'rename-section', 'remove-section', 'edit']));
+const SAFE_UNQUOTED_TOOL_RE = /^[A-Za-z0-9_./:-]+$/;
+const SAFE_QUOTED_TOOL_RE = /^[\p{L}\p{N}_./: ()-]+$/u;
 const GIT_SCOPE_OVERRIDE_KEY_RE = /^(?:remote|branch|url|include|includeif|alias)(?:\.|$)/i;
 const GIT_ALIAS_KEY_RE = /^alias(?:\.|$)/i;
 const PS_BLOCK_PREFIXES = Object.freeze(new Set([
@@ -3796,6 +3802,7 @@ function analyzeMode(modeInfo, bash, { env, platform, expectedGitconfig, homeDir
   let gitDirTainted = Boolean(envGitDir);
   let gitConfigTainted = Boolean(envGitConfig);
   let gitCommonDirTainted = Boolean(envGitCommonDir);
+  let nodeOptionsTainted = false;
   let gitConfigSystemTainted = Boolean(envGitConfigSystem !== undefined && envGitConfigSystem !== '');
   let gitConfigCountTainted = Boolean(
     (envGitConfigCount !== undefined && envGitConfigCount !== '') ||
@@ -3903,6 +3910,8 @@ function analyzeMode(modeInfo, bash, { env, platform, expectedGitconfig, homeDir
       gitDirTainted = true;
     } else if (isNameMatch(name, 'GIT_CONFIG')) {
       gitConfigTainted = true;
+    } else if (isNameMatch(name, 'NODE_OPTIONS')) {
+      nodeOptionsTainted = true;
     } else if (isNameMatch(name, 'GIT_COMMON_DIR')) {
       gitCommonDirTainted = true;
     }
@@ -4026,6 +4035,7 @@ function analyzeMode(modeInfo, bash, { env, platform, expectedGitconfig, homeDir
     let inlineOverridesSystem = false;
     let inlineOverridesGitDir = false;
     let inlineTaintsHome = false;
+    let inlineOverridesNodeOptions = false;
 
     const recordInlineAssign = (tok, rawTok, fromEnvWrapper) => {
       const asg = splitAssign(tok, rawTok);
@@ -4039,6 +4049,7 @@ function analyzeMode(modeInfo, bash, { env, platform, expectedGitconfig, homeDir
       else if (isNameMatch(asg.name, 'GIT_CONFIG_SYSTEM')) inlineOverridesSystem = true;
       else if (isNameMatch(asg.name, 'GIT_DIR') || isNameMatch(asg.name, 'GIT_CONFIG') || isNameMatch(asg.name, 'GIT_COMMON_DIR')) inlineOverridesGitDir = true;
       else if (isNameMatch(asg.name, 'HOME') || isNameMatch(asg.name, 'USERPROFILE')) inlineTaintsHome = true;
+      else if (isNameMatch(asg.name, 'NODE_OPTIONS')) inlineOverridesNodeOptions = true;
     };
 
     let j = 0;
@@ -4159,6 +4170,7 @@ function analyzeMode(modeInfo, bash, { env, platform, expectedGitconfig, homeDir
         else if (isNameMatch(asg.name, 'GIT_DIR')) gitDirTainted = true;
         else if (isNameMatch(asg.name, 'GIT_CONFIG')) gitConfigTainted = true;
         else if (isNameMatch(asg.name, 'GIT_COMMON_DIR')) gitCommonDirTainted = true;
+        else if (isNameMatch(asg.name, 'NODE_OPTIONS')) nodeOptionsTainted = true;
       }
     }
 
@@ -4277,6 +4289,10 @@ function analyzeMode(modeInfo, bash, { env, platform, expectedGitconfig, homeDir
       gitCountOrParamsTainted: gitConfigCountTainted || inlineOverridesCount || gitConfigSystemTainted || inlineOverridesSystem,
       envConfigInjectionActive,
       gitDirTainted: anyGitDirOrConfigTainted,
+      homeTainted: homeTainted || inlineTaintsHome || envUnsetHome,
+      userProfileTainted: userProfileTainted || inlineTaintsHome || envUnsetUp,
+      nodeOptionsTainted: nodeOptionsTainted || inlineOverridesNodeOptions,
+      segEnvCleared,
       effectiveGhRepo,
       effectiveGhRepoTainted,
       usedModeGhRepo: stUsedModeGhRepo,
@@ -4586,32 +4602,133 @@ function checkGitOwnerScope(gitInfo, segState, { cwd, platform, scopeCache }) {
 
 // ------------------------------------------------------------ entry point: answerCall
 
-function buildGhReason(provider, posterOn, isFreeText, group) {
-  if (group === 'stack') {
-    return `Plain gh writes are blocked while agent-identity is on for ${provider}. Link open pull requests by number, bottom first, with node "$HOME/.pact/tools/gh-app.mjs" gh --provider ${provider} -R <owner>/<repo> -- stack link <bottom> <next>. Don't use gh stack merge: it can't pin a reviewed head. Merge as "Stacked pull requests" in ~/.pact/review.md says.`;
+/**
+ * Format a literal path to a pact tool (`gh-app.mjs` or `poster.mjs`) for
+ * Antigravity (spec 0032 S3.2). Returns `{ text, isLiteral }`, falling back
+ * to `"$HOME/.pact/tools/<tool>"` whenever `pactDir` holds unsafe chars.
+ */
+function formatLiteralTool(pactDir, toolName, platform) {
+  if (typeof pactDir !== 'string' || !pactDir) {
+    return { text: `"$HOME/.pact/tools/${toolName}"`, isLiteral: false };
   }
-  if (posterOn && isFreeText) {
-    return `Plain gh writes are blocked while agent-identity is on for ${provider}. Use node "$HOME/.pact/tools/poster.mjs" for free-text GitHub posts, or node "$HOME/.pact/tools/gh-app.mjs" gh --provider ${provider} -R <owner>/<repo> -- <args> for other writes (for assignees, pass --add-assignee <owner> explicitly; @me resolves to the app).`;
+  const full = `${pactDir.replaceAll('\\', '/')}/tools/${toolName}`;
+  if (!SAFE_QUOTED_TOOL_RE.test(full) || (platform === 'win32' && WIN_PATH_BAD.test(full))) {
+    return { text: `"$HOME/.pact/tools/${toolName}"`, isLiteral: false };
   }
-  return `Plain gh writes are blocked while agent-identity is on for ${provider}. Use node "$HOME/.pact/tools/gh-app.mjs" gh --provider ${provider} -R <owner>/<repo> -- <args> (for assignees, pass --add-assignee <owner> explicitly; @me resolves to the app).`;
+  return { text: SAFE_UNQUOTED_TOOL_RE.test(full) ? full : `'${full}'`, isLiteral: true };
 }
 
-function buildGitconfigReason(provider) {
-  return `The pinned gitconfig for ${provider} is missing or unreadable; run node "$HOME/.pact/tools/gh-app.mjs" setup --provider ${provider} (or refresh).`;
+/**
+ * Inspect a `node` segment for `gh-app.mjs` (spec 0032 S3.1).
+ * Returns null if the segment does not reference `gh-app.mjs`.
+ */
+function parseGhAppNodeSegment(tokens, at) {
+  if (at >= tokens.length || programName(tokens[at]) !== 'node') return null;
+  let scriptIdx = -1;
+  let evalRef = false;
+  for (let i = at + 1; i < tokens.length; i++) {
+    const t = tokens[i];
+    const base = t.replaceAll('\\', '/').split('/').at(-1) ?? '';
+    if (/^gh-app\.mjs$/i.test(base)) {
+      scriptIdx = i;
+      break;
+    }
+    if ((t === '-e' || t === '--eval' || t.startsWith('--eval=')) && tokens.slice(i).some(x => /gh-app\.mjs/i.test(x))) {
+      evalRef = true;
+    }
+  }
+  if (scriptIdx === -1) return evalRef ? { evalRef: true, isGit: true, hasNodeFlags: true, gitArgs: [] } : null;
+  const hasNodeFlags = scriptIdx > at + 1;
+  const mode = (tokens[scriptIdx + 1] ?? '').toLowerCase();
+  const isGit = mode === 'git';
+  let providerArg = null;
+  let dashIdx = -1;
+  let extraBadFlag = false;
+  if (isGit) {
+    for (let i = scriptIdx + 2; i < tokens.length; i++) {
+      const t = tokens[i];
+      if (t === '--') {
+        dashIdx = i;
+        break;
+      }
+      if (t === '--provider' && i + 1 < tokens.length && providerArg === null) {
+        providerArg = tokens[i + 1];
+        i++;
+      } else {
+        extraBadFlag = true;
+      }
+    }
+  }
+  const gitArgs = dashIdx !== -1 ? tokens.slice(dashIdx + 1) : [];
+  return { evalRef: false, scriptIdx, hasNodeFlags, mode, isGit, providerArg, hasDashes: dashIdx !== -1, extraBadFlag, gitArgs };
+}
+
+/** Whether a `git config` argument slice (after `config`) is not a pure read-only query (spec 0032 S2.2/S3.1). */
+function isGitConfigNonRead(subArgs) {
+  const first = (subArgs[0] ?? '').toLowerCase();
+  if (GIT_APP_CONFIG_WRITE_SUBCMDS.has(first)) return true;
+  let hasRead = first === 'get' || first === 'list';
+  for (let j = hasRead ? 1 : 0; j < subArgs.length; j++) {
+    const t = subArgs[j];
+    if (t === '--') break;
+    if (GIT_APP_CONFIG_WRITE_FLAGS.has(t)) return true;
+    if (GIT_APP_CONFIG_READ_FLAGS.has(t)) hasRead = true;
+  }
+  return !hasRead;
+}
+
+/** Whether `rawScript` names the expected `<pactDir>/tools/gh-app.mjs` (literal or untainted `$HOME`/`$env:USERPROFILE`). */
+function isExpectedGhAppScript(rawScript, isBash, { expectedScript, homeDir, envHome, envUserProfile, homeTainted, userProfileTainted, isWin, shell }) {
+  if (typeof rawScript !== 'string' || !expectedScript) return false;
+  const strip = s => ((s.startsWith('"') && s.endsWith('"')) || (s.startsWith("'") && s.endsWith("'")) ? s.slice(1, -1) : s);
+  const unq = strip(rawScript);
+  if (unq.split(/[\\/]/).includes('..')) return false;
+  if (normComparePath(unq, isWin) === normComparePath(expectedScript, isWin)) return true;
+  const normHome = homeDir ? normComparePath(homeDir, isWin) : null;
+  if (!homeTainted && envHome && normHome && normComparePath(envHome, isWin) === normHome) {
+    if (rawScript === '"$HOME/.pact/tools/gh-app.mjs"' || (isBash && (rawScript === '$HOME/.pact/tools/gh-app.mjs' || rawScript === '"$HOME"/.pact/tools/gh-app.mjs' || rawScript === '~/.pact/tools/gh-app.mjs'))) {
+      return true;
+    }
+  }
+  if (shell !== 'bash' && !userProfileTainted && envUserProfile && normHome && normComparePath(envUserProfile, isWin) === normHome) {
+    if (/^"\$env:USERPROFILE[\\\/]\.pact[\\\/]tools[\\\/]gh-app\.mjs"$/i.test(rawScript)) return true;
+  }
+  return false;
+}
+
+function buildGhReason(provider, posterOn, isFreeText, group, pactDir, platform) {
+  const ghApp = provider === 'antigravity' ? formatLiteralTool(pactDir, 'gh-app.mjs', platform).text : '"$HOME/.pact/tools/gh-app.mjs"';
+  const poster = provider === 'antigravity' ? formatLiteralTool(pactDir, 'poster.mjs', platform).text : '"$HOME/.pact/tools/poster.mjs"';
+  if (group === 'stack') {
+    return `Plain gh writes are blocked while agent-identity is on for ${provider}. Link open pull requests by number, bottom first, with node ${ghApp} gh --provider ${provider} -R <owner>/<repo> -- stack link <bottom> <next>. Don't use gh stack merge: it can't pin a reviewed head. Merge as "Stacked pull requests" in ~/.pact/review.md says.`;
+  }
+  if (posterOn && isFreeText) {
+    return `Plain gh writes are blocked while agent-identity is on for ${provider}. Use node ${poster} for free-text GitHub posts, or node ${ghApp} gh --provider ${provider} -R <owner>/<repo> -- <args> for other writes (for assignees, pass --add-assignee <owner> explicitly; @me resolves to the app).`;
+  }
+  return `Plain gh writes are blocked while agent-identity is on for ${provider}. Use node ${ghApp} gh --provider ${provider} -R <owner>/<repo> -- <args> (for assignees, pass --add-assignee <owner> explicitly; @me resolves to the app).`;
+}
+
+function buildGitconfigReason(provider, pactDir, platform) {
+  const ghApp = provider === 'antigravity' ? formatLiteralTool(pactDir, 'gh-app.mjs', platform).text : '"$HOME/.pact/tools/gh-app.mjs"';
+  return `The pinned gitconfig for ${provider} is missing or unreadable; run node ${ghApp} setup --provider ${provider} (or refresh).`;
 }
 
 // With the gitconfig already in the environment, a write on its own passes and
 // the refusal names no prefix: a Claude Code worktree session refuses a command
 // that sets GIT_CONFIG_GLOBAL.
+// For Antigravity (spec 0032), direct the session to `gh-app.mjs git` with its
+// literal tool path so commands stay prefix-matchable without env prefixes.
 // Otherwise the prefix names the gitconfig as a quoted literal, which the
-// GIT_CONFIG_GLOBAL check accepts whatever HOME or USERPROFILE hold: a hook's
-// environment can lack HOME (Claude Code's on Windows does) while the shell
-// that runs the command sets it. A path the check would refuse as a literal
-// keeps the variable form. An unknown shell (Antigravity's send_input) gets
-// the Bash form, the only one the check accepts there.
-function buildGitDenyReason(provider, platform, shell, gitconfig, envHoldsGitconfig) {
+// GIT_CONFIG_GLOBAL check accepts whatever HOME or USERPROFILE hold.
+function buildGitDenyReason(provider, platform, shell, gitconfig, envHoldsGitconfig, pactDir) {
   if (envHoldsGitconfig) {
     return `Plain git writes are blocked while agent-identity is on for ${provider}. The session's environment already points git at the pinned app: run each git write as its own call, with no pipe, subshell, { } block, background &, backticks or $(...), and with no GIT_CONFIG_GLOBAL prefix.`;
+  }
+  if (provider === 'antigravity') {
+    const ghApp = formatLiteralTool(pactDir, 'gh-app.mjs', platform);
+    if (ghApp.isLiteral) {
+      return `Plain git writes are blocked while agent-identity is on for antigravity. Run git writes through node ${ghApp.text} git --provider antigravity -- <git args> so git writes use the pinned app.`;
+    }
   }
   const literal = typeof gitconfig === 'string' && !/[$`\p{Cc}]/u.test(gitconfig) && !gitconfig.startsWith('~');
   if (platform === 'win32' && shell !== 'bash' && shell !== 'unknown') {
@@ -4889,6 +5006,20 @@ export function answerCall({ command, provider, cwd, canOverwrite = false, parse
           if (hits.length > 0) for (const { ri, r } of envRows) if (ri < bestDenyIdx && envRowMet(r, hits, envCtx)) bestDenyIdx = ri;
         }
         for (const { ri, r } of gitConfigRows) if (ri < bestDenyIdx && gitConfigRowMet(r, tokens, at)) bestDenyIdx = ri;
+        // Spec 0032 S3.1: unwrap `node ... gh-app.mjs git ... -- <gitArgs>` unconditionally for table rules so cleaner/gitConfig rows can never be bypassed.
+        if (prog === 'node') {
+          const wrapped = parseGhAppNodeSegment(tokens, at);
+          if (wrapped?.isGit && wrapped.gitArgs.length > 0) {
+            const syn = ['git', ...wrapped.gitArgs];
+            const dList = denyRulesByWord.get('git');
+            if (dList) for (const { ri, r } of dList) if (ri < bestDenyIdx && wordsMatch(syn, 0, r.words)) bestDenyIdx = ri;
+            if (bestDenyIdx === Infinity) {
+              const aList = askRulesByWord.get('git');
+              if (aList) for (const { ri, r } of aList) if (ri < bestAskIdx && wordsMatch(syn, 0, r.words)) bestAskIdx = ri;
+            }
+            for (const { ri, r } of gitConfigRows) if (ri < bestDenyIdx && gitConfigRowMet(r, syn, 0)) bestDenyIdx = ri;
+          }
+        }
       }
       if (ghEnvCheck && !ghCandidate) ghCandidate = GH_WORD_RE.test(anyCaseText(tokens.join(' ')));
       if (ghEnvCheck && !gitCandidate) gitCandidate = GIT_WORD_RE.test(gitWordText(tokens.join(' ')));
@@ -4910,6 +5041,7 @@ export function answerCall({ command, provider, cwd, canOverwrite = false, parse
         }
         if (at < tokens.length) {
           if (prog === 'gh') hasCandidate = true;
+          else if (prog === 'node' && tokens.slice(at + 1).some(t => /gh-app\.mjs/i.test(t))) hasCandidate = true;
           else if (prog === 'git') {
             const gitInfo = parseGitSegment(tokens, at);
             if (gitInfo.isGuarded) hasCandidate = true;
@@ -5050,18 +5182,18 @@ export function answerCall({ command, provider, cwd, canOverwrite = false, parse
       const satisfiedInfo = new Map();
       let usedModeGhRepo = false;
       if (isBash && bashMode.hasDeepBacktick && /\bgh\b/i.test(command)) {
-        hits.push({ key: null, forceDeny: true, st: null, answer: { decision: 'deny', id: 'identity-gh', reason: buildGhReason(provider, doc.identity.posterOn, false) } });
+        hits.push({ key: null, forceDeny: true, st: null, answer: { decision: 'deny', id: 'identity-gh', reason: buildGhReason(provider, doc.identity.posterOn, false, undefined, pactDir, platform) } });
         return { hits, satisfiedInfo, usedModeGhRepo };
       }
       for (const st of states) {
         if (!isBash && st.startsWithAssign) continue;
         if (st.segSplitOrUnknown?.kind === 'gh') {
-          hits.push({ key: null, forceDeny: true, st, answer: { decision: 'deny', id: 'identity-gh', reason: buildGhReason(provider, doc.identity.posterOn, false) } });
+          hits.push({ key: null, forceDeny: true, st, answer: { decision: 'deny', id: 'identity-gh', reason: buildGhReason(provider, doc.identity.posterOn, false, undefined, pactDir, platform) } });
           continue;
         }
         if (st.segSplitOrUnknown && st.segSplitOrUnknown.kind !== 'git' && provider === 'claude') {
           if (st.segSplitOrUnknown.type === 'env-unknown' || st.segSplitOrUnknown.badSplit) {
-            hits.push({ key: null, forceDeny: true, st, answer: { decision: 'deny', id: 'identity-gh', reason: buildGhReason(provider, doc.identity.posterOn, false) } });
+            hits.push({ key: null, forceDeny: true, st, answer: { decision: 'deny', id: 'identity-gh', reason: buildGhReason(provider, doc.identity.posterOn, false, undefined, pactDir, platform) } });
           }
           continue;
         }
@@ -5070,7 +5202,7 @@ export function answerCall({ command, provider, cwd, canOverwrite = false, parse
           if (ghInfo.isWrite) {
             const scope = checkGhOwnerScope(ghInfo, st, { ownerLogin, cwd, platform, scopeCache });
             if (scope.match) {
-              hits.push({ key: null, forceDeny: false, st, answer: { decision: 'deny', id: 'identity-gh', reason: buildGhReason(provider, doc.identity.posterOn, ghInfo.isFreeText, ghInfo.group) } });
+              hits.push({ key: null, forceDeny: false, st, answer: { decision: 'deny', id: 'identity-gh', reason: buildGhReason(provider, doc.identity.posterOn, ghInfo.isFreeText, ghInfo.group, pactDir, platform) } });
               if (!otherHasModeGhRepo) break;
             } else if (st.usedModeGhRepo) {
               usedModeGhRepo = true;
@@ -5134,6 +5266,51 @@ export function answerCall({ command, provider, cwd, canOverwrite = false, parse
           hits.push({ key: null, forceDeny: true, gitInfo: null, st });
           continue;
         }
+        if (st.prog === 'node') {
+          const wrapped = parseGhAppNodeSegment(st.tokens, st.at);
+          if (wrapped && (wrapped.isGit || wrapped.hasNodeFlags || wrapped.evalRef)) {
+            guardedCount++;
+            if (!verifyGitconfig()) {
+              missingGitconfig = true;
+              break;
+            }
+            const expectedScript = `${pactDir}/tools/gh-app.mjs`.replaceAll('\\', '/');
+            const rawScript = wrapped.scriptIdx >= 0 ? st.rawTokens[wrapped.scriptIdx] : '';
+            const scriptOk = !wrapped.evalRef && !wrapped.hasNodeFlags && isExpectedGhAppScript(rawScript, isBash, {
+              expectedScript,
+              homeDir,
+              envHome: getEnvVar(env, 'HOME', isWinPlatform),
+              envUserProfile: getEnvVar(env, 'USERPROFILE', isWinPlatform),
+              homeTainted: st.homeTainted,
+              userProfileTainted: st.userProfileTainted,
+              isWin: isWinPlatform,
+              shell,
+            });
+            const gitSyn = wrapped.gitArgs.length > 0 ? ['git', ...wrapped.gitArgs] : [];
+            const wrappedGitInfo = gitSyn.length > 0 ? parseGitSegment(gitSyn, 0) : null;
+            const rawSub = wrappedGitInfo?.subcmd ?? '';
+            const normSub = rawSub.toLowerCase().replace(/\.(?:exe|cmd|bat|com)$/i, '');
+            const badWrappedGit = !wrappedGitInfo ||
+              wrappedGitInfo.hasConfigEnvOpt ||
+              wrappedGitInfo.hasAliasOpt ||
+              wrappedGitInfo.hasUnknownLeadingOpt ||
+              wrappedGitInfo.hasExecPathOpt ||
+              (rawSub !== '' && /[./\\]/.test(rawSub)) ||
+              normSub === 'credential' ||
+              normSub.startsWith('credential-') ||
+              (normSub === 'config' && isGitConfigNonRead(wrappedGitInfo.subArgs ?? [])) ||
+              (wrappedGitInfo.cOpts ?? []).some(co => {
+                const key = co.val.includes('=') ? co.val.slice(0, co.val.indexOf('=')) : co.val;
+                return !key || GIT_APP_OVERRIDE_KEY_RE.test(key);
+              });
+            const badEnv = st.homeTainted || st.userProfileTainted || st.nodeOptionsTainted || st.segEnvCleared || st.gitDirTainted || st.gitCountOrParamsTainted || st.gitConfigOverrideInSeg;
+            if (!wrapped.isGit || wrapped.hasNodeFlags || wrapped.extraBadFlag || !wrapped.hasDashes || wrapped.providerArg !== provider || !scriptOk || badEnv || badWrappedGit) {
+              hits.push({ key: null, forceDeny: true, gitInfo: null, st });
+              continue;
+            }
+            continue;
+          }
+        }
         if (st.prog === 'git') {
           const gitInfo = parseGitSegment(st.tokens, st.at);
           const r9Guarded = st.envConfigInjectionActive && Boolean(gitInfo.subcmd) && !GIT_BUILTIN_READ_SUBCOMMANDS.has(gitInfo.subcmd);
@@ -5168,12 +5345,12 @@ export function answerCall({ command, provider, cwd, canOverwrite = false, parse
     };
 
     const bashGit = evalGitMode(bashStates, true, psStates.hasAnyModeGitAssign);
-    if (bashGit.missingGitconfig) return { decision: 'deny', id: 'identity-gitconfig', reason: buildGitconfigReason(provider) };
+    if (bashGit.missingGitconfig) return { decision: 'deny', id: 'identity-gitconfig', reason: buildGitconfigReason(provider, pactDir, platform) };
     if (bashGit.hits.length > 0 && !psStates.hasAnyModeGitAssign && (bashStates.length > 1 || !canOverwrite || bashGit.hits[0].forceDeny)) {
-      return { decision: 'deny', id: 'identity-git', reason: buildGitDenyReason(provider, platform, shell, expectedGitconfig, envHoldsGitconfig) };
+      return { decision: 'deny', id: 'identity-git', reason: buildGitDenyReason(provider, platform, shell, expectedGitconfig, envHoldsGitconfig, pactDir) };
     }
     const psGit = evalGitMode(psStates, false, bashStates.hasAnyModeGitAssign);
-    if (psGit.missingGitconfig) return { decision: 'deny', id: 'identity-gitconfig', reason: buildGitconfigReason(provider) };
+    if (psGit.missingGitconfig) return { decision: 'deny', id: 'identity-gitconfig', reason: buildGitconfigReason(provider, pactDir, platform) };
 
     const bashGitExemptsPs = bashGit.hits.length === 0 && bashGit.usedModeAssign &&
       canCrossExempt(bashStates, psStates, psMode, psGit.hits, bashGit.satisfiedInfo, allowBashExempt);
@@ -5199,14 +5376,23 @@ export function answerCall({ command, provider, cwd, canOverwrite = false, parse
     ) {
       const bashGitInfo = parseGitSegment(bashStates[0].tokens, bashStates[0].at);
       const psGitInfo = parseGitSegment(psStates[0].tokens, psStates[0].at);
-      if (isOverwriteEligible(command, bashMode, psMode, bashStates[0], psStates[0], bashGitInfo, psGitInfo, expectedGitconfig, env, platform)) {
-        const overwriteCommand = platform === 'win32'
-          ? `$env:GIT_CONFIG_GLOBAL = '${expectedGitconfig.replaceAll("'", "''")}'; $env:GIT_TERMINAL_PROMPT = '0'; ${command}`
-          : `GIT_CONFIG_GLOBAL='${expectedGitconfig.replaceAll("'", "'\\''")}' GIT_TERMINAL_PROMPT=0 ${command}`;
+      const literalTool = provider === 'antigravity' ? formatLiteralTool(pactDir, 'gh-app.mjs', platform) : null;
+      if (
+        (!literalTool || literalTool.isLiteral) &&
+        isOverwriteEligible(command, bashMode, psMode, bashStates[0], psStates[0], bashGitInfo, psGitInfo, expectedGitconfig, env, platform)
+      ) {
+        const gitArgsText = command.slice(bashStates[0].tokenOffsets[0] + bashStates[0].rawTokens[0].length).trimStart();
+        const overwriteCommand = literalTool
+          ? `node ${literalTool.text} git --provider ${provider} -- ${gitArgsText}`
+          : platform === 'win32'
+            ? `$env:GIT_CONFIG_GLOBAL = '${expectedGitconfig.replaceAll("'", "''")}'; $env:GIT_TERMINAL_PROMPT = '0'; ${command}`
+            : `GIT_CONFIG_GLOBAL='${expectedGitconfig.replaceAll("'", "'\\''")}' GIT_TERMINAL_PROMPT=0 ${command}`;
         return {
           decision: 'overwrite_ask',
           id: 'identity-git',
-          reason: `Setting GIT_CONFIG_GLOBAL for ${provider} so git writes use the pinned app.`,
+          reason: literalTool
+            ? `Routing git write through gh-app.mjs git for ${provider} so git writes use the pinned app.`
+            : `Setting GIT_CONFIG_GLOBAL for ${provider} so git writes use the pinned app.`,
           overwriteCommand,
         };
       }
@@ -5215,7 +5401,7 @@ export function answerCall({ command, provider, cwd, canOverwrite = false, parse
     return {
       decision: 'deny',
       id: 'identity-git',
-      reason: buildGitDenyReason(provider, platform, shell, expectedGitconfig, envHoldsGitconfig),
+      reason: buildGitDenyReason(provider, platform, shell, expectedGitconfig, envHoldsGitconfig, pactDir),
     };
   }
 }
