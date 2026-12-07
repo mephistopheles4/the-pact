@@ -222,7 +222,7 @@ flowchart LR
 - anything else a session sends off the machine: a push, a fetch or search (`clef setup --yes`'s requests), or a connector call
 - a Codex or Antigravity session's context sent to OpenAI or Google (the rules, pins, private tracker text, hand-offs, private code, and any secret or personal detail it reads among them)
 - with `signet` on: each use's reason and the items it used, sent to Proton Pass, and each provider's agent token, sent to Proton Pass at login
-- with `linear-app` on: each mint sends a provider's Linear client id and secret, through signet, to Linear's token endpoint, a mint that replaces a token, and `forget`, send the old token to Linear's revoke endpoint, and every Linear connector call sends that provider's Linear token to Linear's MCP endpoint
+- with `linear-app` on: each mint sends a provider's Linear client id and secret, through signet, to Linear's token endpoint, a mint that replaces a token, a mint that is refused, and `forget` send the token in question to Linear's revoke endpoint, and every Linear connector call sends that provider's Linear token to Linear's MCP endpoint
 - with `coverage`'s `jev` backend chosen for a repo: that repo's security findings (as their headline and evidence) and threat-model entries sent to TypeSafe (a finding can carry private code, private-tracker text, a path, and a secret or personal detail the scan doesn't read)
 - with the gh environment, an install apply runs `gh-app.mjs refresh`, which reads GitHub as the owner, through the `gh` it finds and records, and as the app; the owner's word on the apply approves it
 

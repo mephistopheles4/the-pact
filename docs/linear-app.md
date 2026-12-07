@@ -4,7 +4,7 @@
 
 It keeps each provider's Linear token in the platform's secret store, the same stores signet uses. It mints the token from a Linear OAuth client (`client_credentials`), whose id and secret stay in Proton Pass and are read through signet. It needs signet.
 
-**What leaves the machine.** Each mint sends a provider's client id and secret to Linear's token endpoint. It reads them through signet, which sends the mint's reason and the two items' references to Proton Pass. A mint that replaces a token, and `forget`, send the old token to Linear's revoke endpoint. Every connector call sends that provider's token to Linear's MCP endpoint.
+**What leaves the machine.** Each mint sends a provider's client id and secret to Linear's token endpoint. It reads them through signet, which sends the mint's reason and the two items' references to Proton Pass. A mint that replaces a token, a mint that is refused, and `forget` send the token in question to Linear's revoke endpoint. Every connector call sends that provider's token to Linear's MCP endpoint.
 
 The commands here are for a POSIX shell. In PowerShell, write the script's path in quotes from `$HOME`: `node "$HOME/.pact/tools/linear-app.mjs" help`.
 
@@ -32,7 +32,7 @@ A token lasts 30 days. With 3 days or less left, the next connect replaces it an
 - **The entries:**
   - Claude Code's runs `header` as the connector's header helper;
   - Codex's and Antigravity's run `bridge` as the connector.
-- **The Antigravity backup:** the first time linear-app changes an existing `mcp_config.json` (in `setup` or `forget`), it copies it to `mcp_config.json.bak-linear-app`. The copy holds whatever the original held, secrets included, and setup never writes it again.
+- **The Antigravity backup:** the first time linear-app changes an existing `mcp_config.json` (in `setup` or `forget`), it copies it to `mcp_config.json.bak-linear-app`. The copy holds whatever the original held, secrets included, and linear-app never writes it again.
 
 ## What a session can and can't do
 
@@ -43,7 +43,7 @@ What it doesn't stop:
 - A token reaches every public team in the workspace.
 - Whoever holds a provider's client secret mints tokens as that provider's app until you rotate the secret in Linear. A minted token stays good for up to 30 days, or until the rotation.
 - A proxy or extra certificate authority in the environment (`HTTPS_PROXY`, `NODE_EXTRA_CA_CERTS`, `NODE_USE_ENV_PROXY`) can read the secret and the tokens (PACT-194).
-- A harness's own debug or MCP log may hold what `header` printed, the token included. The tool's output and its config never hold a value but `header`'s one line; the token is only in the store above.
+- A harness's own debug or MCP log may hold what `header` printed, the token included. The tool's output and its config never hold a value but `header`'s one line; the tool itself keeps the token only in the store above.
 
 The [threat model](threat-model.md) has the full entries.
 

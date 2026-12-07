@@ -512,6 +512,10 @@ test('C6: with linear-app on, Claude Code gets the guard hook, its deny rules un
   assert.deepEqual(deny(), []);
   const after = json(h, '.pact/guard/rules.json').rules.map(r => r.id);
   assert.ok(after.includes('pass-cli') && !after.some(id => id.startsWith('linear-app-')), after.join(' '));
+  // linear-app alone still installs Claude Code's hook (claudeGuardOn).
+  config(h, { tools: ['linear-app'], commands: [], settings });
+  passed(applyBound(repo, h));
+  assert.deepEqual((json(h, CLAUDE_SETTINGS).hooks?.PreToolUse ?? []).map(g => g.matcher), ['Bash|PowerShell|Agent']);
 });
 
 // #PACT-122 #PACT-119 C8: Claude PreToolUse lifecycle stays independent of auto-compact-window, preserves user hooks, detects drift, writes before delete, and handles malformed live settings.
