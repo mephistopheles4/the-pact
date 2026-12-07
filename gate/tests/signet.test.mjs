@@ -156,19 +156,19 @@ test('run calls pass-cli exactly as S5.4 says, with the token only in the one lo
 
 // C7, C5: the environments. run's is the caller's less what would redirect or reveal pass-cli; info and login get the allow-list, with the account's home.
 test('run strips log, proxy, TLS and PROTON_PASS_ variables in any case; info and login get only the allow-list, with the account home', async t => {
-  const planted = { Pass_Log_Level: 'debug', rust_log: 'trace', Https_Proxy: 'http://x', SSL_CERT_FILE: 'c', SSLKEYLOGFILE: 'k', proton_pass_key_provider: 'fs', PROTON_PASS_SESSION_DIR: 'elsewhere', HOME: 'h', USERPROFILE: 'u', LOCALAPPDATA: 'l', OTHER_VAR: 'kept', OP_CONNECT_HOST: 'h', op_run_no_masking: 'true', GODEBUG: 'http2debug=2', gotraceback: 'all', NODE_OPTIONS: '--inspect', [NODE_OPTIONS_CARRIER]: 'planted', db_password: 'caller' };
+  const planted = { Pass_Log_Level: 'debug', rust_log: 'trace', Https_Proxy: 'http://x', SSL_CERT_FILE: 'c', SSLKEYLOGFILE: 'k', proton_pass_key_provider: 'fs', PROTON_PASS_SESSION_DIR: 'elsewhere', HOME: 'h', USERPROFILE: 'u', LOCALAPPDATA: 'l', OTHER_VAR: 'kept', OP_CONNECT_HOST: 'h', op_run_no_masking: 'true', GODEBUG: 'http2debug=2', gotraceback: 'all', node_debug: 'child_process', NODE_OPTIONS: '--inspect', [NODE_OPTIONS_CARRIER]: 'planted', db_password: 'caller' };
   const w = world(t, { env: planted });
   await setUp(w);
   w.state.open = false;
   assert.equal(await main(runArgs(), w.io), 0, refusal(w));
   const runEnv = w.runs[0].opts.env;
   // Spec 0034 S4.3: either manager's own variables, Go's debug ones and NODE_OPTIONS go too, in any case.
-  for (const k of ['Pass_Log_Level', 'rust_log', 'Https_Proxy', 'SSL_CERT_FILE', 'SSLKEYLOGFILE', 'proton_pass_key_provider', 'OP_CONNECT_HOST', 'op_run_no_masking', 'GODEBUG', 'gotraceback', 'NODE_OPTIONS', 'db_password']) assert.ok(!(k in runEnv), k);
+  for (const k of ['Pass_Log_Level', 'rust_log', 'Https_Proxy', 'SSL_CERT_FILE', 'SSLKEYLOGFILE', 'proton_pass_key_provider', 'OP_CONNECT_HOST', 'op_run_no_masking', 'GODEBUG', 'gotraceback', 'node_debug', 'NODE_OPTIONS', 'db_password']) assert.ok(!(k in runEnv), k);
   assert.equal(runEnv.OTHER_VAR, 'kept');
   // The caller's NODE_OPTIONS rides under the carrier, never the one the caller planted; the secret is the only DB_PASSWORD.
   assert.equal(runEnv[NODE_OPTIONS_CARRIER], '--inspect');
   assert.equal(runEnv.DB_PASSWORD, REF);
-  assert.equal(runEnv.PROTON_PASS_SESSION_DIR, sessionDir(w.io, 'claude'), 'a base variable is set after the caller and the secrets');
+  assert.equal(runEnv.PROTON_PASS_SESSION_DIR, sessionDir(w.io, 'claude'), 'the session folder is signet\'s own');
   const allowed = new Set(['PATH', 'HOME', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'PASS_LOG_LEVEL', 'PROTON_PASS_KEY_PROVIDER', 'PROTON_PASS_SESSION_DIR', 'PROTON_PASS_AGENT_REASON', 'PROTON_PASS_PERSONAL_ACCESS_TOKEN']);
   for (const s of w.spawns) {
     assert.deepEqual(Object.keys(s.opts.env).filter(k => !allowed.has(k)), [], s.args[0]);
@@ -448,7 +448,7 @@ test('a bad reason, secret or command refuses before any spawn, and no temp fold
   // Spec 0034 S3.1, S3.2: names that steer the manager or the shim refuse, one case per family; a part bans only
   // control, format and separator characters, `/` and a leading dash; the other manager's scheme refuses.
   const steering = ['OP_SERVICE_ACCOUNT_TOKEN', 'RUST_LOG', 'GODEBUG', 'PASS_LOG_LEVEL', 'HTTPS_PROXY', 'PATH', 'LC_ALL', 'XDG_CONFIG_HOME', 'HOME', 'APPDATA', NODE_OPTIONS_CARRIER].map(n => [`${n}=pass://V/I/F`]);
-  for (const s of [[], ['a=pass://V/I/F'], ['PROTON_PASS_X=pass://V/I/F'], ['NODE_OPTIONS=pass://V/I/F'], ['LD_PRELOAD=pass://V/I/F'], ['DYLD_INSERT_LIBRARIES=pass://V/I/F'], ['OPENSSL_CONF=pass://V/I/F'], ...steering, ['A=pass://V/I/F', 'A=pass://V/I/G'], ['A=pass://V/I'], ['A=pass://V//F'], ['A=pass://V/ /F'], ['A=http://V/I/F'], ['A=op://V/I/F'], ...[String.fromCharCode(7), String.fromCodePoint(0x202e), String.fromCodePoint(0x2028)].map(c => [`A=pass://V/I${c}x/F`]), ['A=pass://V/-I/F'], ['A=pass://V/I/x/F']]) {
+  for (const s of [[], ['a=pass://V/I/F'], ['PROTON_PASS_X=pass://V/I/F'], ['NODE_OPTIONS=pass://V/I/F'], ['LD_PRELOAD=pass://V/I/F'], ['DYLD_INSERT_LIBRARIES=pass://V/I/F'], ['OPENSSL_CONF=pass://V/I/F'], ...steering, ['A=pass://V/I/F', 'A=pass://V/I/G'], ['A=pass://V/I'], ['A=pass://V//F'], ['A=pass://V/ /F'], ['A=http://V/I/F'], ['A=op://V/I/F'], ...[String.fromCharCode(7), String.fromCodePoint(0x202e), String.fromCodePoint(0x2028), String.fromCodePoint(0x2029)].map(c => [`A=pass://V/I${c}x/F`]), ['A=pass://V/-I/F'], ['A=pass://V/I/x/F']]) {
     await run(withSecret(s), 'each --secret');
   }
   assert.equal(refusal(w), `signet: ${REASONS.secret}`);
@@ -729,6 +729,7 @@ test('the password-manager setting picks the backend: Proton Pass by default, an
   }
   for (const value of ['1password', 'bitwarden', 'Proton-Pass', 7]) {
     const w = world(t);
+    await setUp(w);
     mkdirSync(join(w.home, '.pact'), { recursive: true });
     writeFileSync(configFile(w.io), JSON.stringify({ settings: { 'password-manager': value } }));
     const calls = w.state.storeCalls;
@@ -736,6 +737,10 @@ test('the password-manager setting picks the backend: Proton Pass by default, an
     assert.equal(refusal(w), `signet: ${REASONS.manager}`);
     assert.equal(w.spawns.length + w.runs.length, 0);
     assert.equal(w.state.storeCalls, calls);
+    // Spec 0034 S4.9: forget runs whatever the setting, so a bad value never keeps the token.
+    w.err.length = 0;
+    assert.equal(await main(['forget', '--provider', 'claude'], w.io), 0, refusal(w));
+    assert.equal(w.store.has(tokenTarget('claude')), false);
   }
 });
 
@@ -751,10 +756,14 @@ test('a Proton Pass reference part may hold quotes, $, backtick, backslash, = an
 
 // Spec 0034 S2.5: --program is setup's option, --pass-cli its old name; both at once is a usage fault.
 test('setup takes --program, keeps --pass-cli as its synonym, and refuses both at once', async t => {
+  // A copy outside PATH, so the pin holds the given path only if the option was read.
   for (const flag of ['--program', '--pass-cli']) {
     const w = world(t);
-    assert.equal(await main(['setup', '--provider', 'claude', flag, w.passCli], w.io), 0, refusal(w));
-    assert.equal(JSON.parse(readFileSync(pinFile(w.io), 'utf8')).path, w.passCli);
+    const own = join(w.home, 'tools', parse(w.passCli).base);
+    mkdirSync(join(w.home, 'tools'), { recursive: true });
+    writeFileSync(own, readFileSync(w.passCli));
+    assert.equal(await main(['setup', '--provider', 'claude', flag, own], w.io), 0, refusal(w));
+    assert.equal(JSON.parse(readFileSync(pinFile(w.io), 'utf8')).path, own);
   }
   const w = world(t);
   assert.equal(await main(['setup', '--provider', 'claude', '--program', w.passCli, '--pass-cli', w.passCli], w.io), 2);

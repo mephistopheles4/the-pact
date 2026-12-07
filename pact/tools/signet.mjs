@@ -292,7 +292,9 @@ function writeText(io, path, text) {
 const ALLOWED = new Set(['PATH', 'PATHEXT', 'TEMP', 'TMP', 'TMPDIR', 'SYSTEMROOT', 'XDG_RUNTIME_DIR', 'DBUS_SESSION_BUS_ADDRESS', 'LANG', 'LANGUAGE']);
 // What run strips from the caller's environment, for every manager (spec 0034 S4.3): the managers' log, debug, proxy and
 // TLS variables, Go's for op, and NODE_OPTIONS, which would steer the shim, a Node process, while it holds a token.
-const RUN_STRIPPED = new Set(['PASS_LOG_LEVEL', 'RUST_LOG', 'RUST_BACKTRACE', 'HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'NO_PROXY', 'SSL_CERT_FILE', 'SSL_CERT_DIR', 'SSLKEYLOGFILE', 'GODEBUG', 'GOTRACEBACK', 'NODE_OPTIONS']);
+// NODE_DEBUG too: its child_process output prints the shim's spawn environment, the resolved values, in a form masking
+// can miss (PACT-235 Test round 1, data-lens F2; attacker: a session's mistake, 0026 S8.3).
+const RUN_STRIPPED = new Set(['PASS_LOG_LEVEL', 'RUST_LOG', 'RUST_BACKTRACE', 'HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'NO_PROXY', 'SSL_CERT_FILE', 'SSL_CERT_DIR', 'SSLKEYLOGFILE', 'GODEBUG', 'GOTRACEBACK', 'NODE_OPTIONS', 'NODE_DEBUG']);
 // The caller's NODE_OPTIONS rides past the manager and the shim under this name, and the shim puts it back for the command only.
 export const NODE_OPTIONS_CARRIER = 'PACT_SIGNET_NODE_OPTIONS';
 const isPassVar = k => k.toUpperCase().startsWith('PROTON_PASS_');
@@ -531,8 +533,11 @@ const protonRef = ref => {
   return parts.length === 3 && parts.every(goodPart);
 };
 
-/** Whether a path names either manager's program, pass-cli or op, whatever the setting (spec 0034 S3.1). */
-const managerProgram = /** @param {any} io @param {string} path */ (io, path) => ['pass-cli', 'pass-cli.exe', 'op', 'op.exe'].includes(io.platform === 'win32' ? baseOf(path).toLowerCase() : baseOf(path));
+/**
+ * Whether a path names either manager's program, pass-cli or op, whatever the setting (spec 0034 S3.1). In any case but
+ * on Linux: Windows and macOS file systems ignore case by default, so `OP` finds op there.
+ */
+const managerProgram = /** @param {any} io @param {string} path */ (io, path) => ['pass-cli', 'pass-cli.exe', 'op', 'op.exe'].includes(io.platform === 'linux' ? baseOf(path) : baseOf(path).toLowerCase());
 
 /** A full path: absolute, and on Windows with its drive or share, so the file hashed is the file run. */
 const fullPath = (io, p) => isAbsolute(p) && (io.platform !== 'win32' || /^(?:[A-Za-z]:[\\/]|[\\/]{2}[^\\/])/.test(p));
@@ -1040,7 +1045,13 @@ export async function main(argv, io = realIo()) {
     // A cloud sandbox keeps no token: refused before any store call, spawn or file read.
     if (mode === 'setup' && (envGet(io.env, 'CLAUDE_CODE_REMOTE') ?? '') !== '') refuse('cloud');
     needPlatform(io);
-    b = managerOf(io);
+    // forget runs every row's steps whatever the setting (spec 0034 S4.9), so a value no row has never blocks it.
+    try {
+      b = managerOf(io);
+    } catch (e) {
+      if (mode !== 'forget' || !(e instanceof Refusal)) throw e;
+      b = PROTON;
+    }
     io.credStore ??= makeStore(io, { namespace: NS });
     if (mode === 'setup') {
       await setup(io, p, b, { store: flags['--store'], passCli: flags['--program'] ?? flags['--pass-cli'] });
