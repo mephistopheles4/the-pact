@@ -24,7 +24,7 @@ const GOOD = "console.log('a tool');\n";
 // #280 C3
 test('the pact tool list is one list: the install keeps the same names in the same order', () => {
   assert.deepEqual([...INSTALL_TOOLS], [...PACT_TOOLS]);
-  assert.deepEqual([...PACT_TOOLS], ['poster', 'cleaner', 'clef', 'coverage', 'gh-app', 'signet']);
+  assert.deepEqual([...PACT_TOOLS], ['poster', 'cleaner', 'clef', 'coverage', 'gh-app', 'signet', 'linear-app']);
   assert.ok(Object.isFrozen(PACT_TOOLS) && Object.isFrozen(INSTALL_TOOLS));
 });
 
@@ -187,6 +187,8 @@ function renderWith(t, config, { source = SOURCE, out = tempDir(t, 'pact-render-
     // #599 T1 (r3 X-N3): gh-app is on PACT_TOOLS so seam A takes its file, but only the agent-identity switch installs it.
     { id: 'gh-app', plant: () => ({ config: '{"schema": 1, "tools": ["gh-app"]}' }), fails: ['config-tools'], says: /gh-app cannot be turned on by the tools list/, why: 'only the agent-identity switch adds the helper' },
     { id: 'gh-app-with-another', plant: () => ({ config: '{"schema": 1, "tools": ["poster", "gh-app"]}' }), fails: ['config-tools'], says: /gh-app cannot be turned on by the tools list/, why: 'a valid name beside it does not excuse it' },
+    // Spec 0033 (PACT-32 T1): linear-app is on PACT_TOOLS so seam A takes its file, but the list refuses it until its deny rules ship.
+    { id: 'linear-app', plant: () => ({ config: '{"schema": 1, "tools": ["signet", "linear-app"]}' }), fails: ['config-tools'], says: /linear-app cannot be turned on yet/, why: 'no deny rule stops a session printing its token yet' },
     // PACT-166 C3: the key store is a module tools import, never a tools-list name.
     { id: 'keystore', plant: () => ({ config: '{"schema": 1, "tools": ["keystore"]}' }), fails: ['config-tools'], why: 'a module installs with the tool that imports it' },
     { id: 'none-as-a-name', plant: () => ({ config: '{"schema": 1, "tools": ["none"]}' }), fails: ['config-tools'], why: "none is the line's word, not a name" },
@@ -224,8 +226,8 @@ test('clef on: the TOOLS line names it, in PACT_TOOLS order, and the rules file 
 
 // #PACT-122 #PACT-119 C9, spec 0026 S8.1: clef and coverage are the tools with no rules part; gh-app fills its part when agent-identity is on, signet when it is listed.
 // The Scriptorium page shows each part as the render writes it, line for line (PACT-168 Test round 1).
-test('the tools that name nothing in the rules file are exactly clef and coverage, and every other pact tool has a part that fills when it is on, shown whole on the Scriptorium page', t => {
-  assert.deepEqual([...TOOLS_WITHOUT_PART], ['clef', 'coverage']);
+test('the tools that name nothing in the rules file are exactly clef, coverage and linear-app, and every other pact tool has a part that fills when it is on, shown whole on the Scriptorium page', t => {
+  assert.deepEqual([...TOOLS_WITHOUT_PART], ['clef', 'coverage', 'linear-app']);
   const withPart = PACT_TOOLS.filter(n => !TOOLS_WITHOUT_PART.includes(n));
   assert.deepEqual(withPart, ['poster', 'cleaner', 'gh-app', 'signet']);
   const off = readFileSync(join(renderWith(t, '{"schema": 1, "tools": []}').out, 'CLAUDE.md'), 'utf8');
