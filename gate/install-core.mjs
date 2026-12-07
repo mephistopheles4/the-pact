@@ -2199,6 +2199,8 @@ export function guardRulesLine(rules, { identity = false, wired = false } = {}) 
 
 /** The line the dry run and the apply print when a Codex hook entry is new or changed (C15). */
 export const CODEX_TRUST_LINE = 'Codex: open /hooks and trust pact-guard; until then Codex runs unguarded.';
+/** The trust step for the usage hook's Codex entries (spec 0030 S5), which Codex runs only once trusted too. */
+export const CODEX_USAGE_TRUST_LINE = "Codex: open /hooks and trust pact-usage; until then Codex doesn't tell a session it has passed a usage line.";
 
 /**
  * Refuses a guard hook a node that is not Windows's would write into a Windows
@@ -2378,19 +2380,45 @@ export function claudeGuardPlan(live, wantEntry, { key, platform, command = null
   return { hooks: out.size === 0 ? undefined : out, op: 'removed' };
 }
 
-// Where each harness keeps its PreToolUse list, and what the pact's group there holds: `matcher` the tools that
-// run or type a command. Antigravity's manage_task types into a program left running; send_command_input is a
-// second name for that which agy 1.2.14 registers and gives no agent.
-const GUARD_SHAPES = Object.freeze({
-  codex: Object.freeze({ path: Object.freeze(['hooks', 'PreToolUse']), matcher: '^Bash$', more: Object.freeze([['statusMessage', 'pact-guard']]) }),
-  antigravity: Object.freeze({ path: Object.freeze(['pact-guard', 'PreToolUse']), matcher: 'run_command|manage_task|send_command_input', more: Object.freeze([]) }),
+// Each pact hook in a hooks file, by the key the record gives it: the harness's format, where the list sits
+// (`path`), what the pact's group there holds (`matcher`, null for none, and the hook's `more` fields), the
+// name the dry run gives it and the script it calls. The guard's `matcher` is the tools that run or type a
+// command; Antigravity's manage_task types into a program left running, and send_command_input is a second
+// name for that which agy 1.2.14 registers and gives no agent. The usage hook (spec 0030 S4) runs on every
+// event it is listed for.
+/** @typedef {{ format: string, path: readonly string[], matcher: string | null, more: readonly [string, string][], name: string, script: string }} HookShape */
+const shape = (/** @type {HookShape} */ o) => Object.freeze({ ...o, path: Object.freeze(o.path), more: Object.freeze(o.more) });
+/** @type {Readonly<Record<string, HookShape>>} */
+const HOOK_SHAPES = Object.freeze({
+  'guard.codex': shape({ format: 'codex', path: ['hooks', 'PreToolUse'], matcher: '^Bash$', more: [['statusMessage', 'pact-guard']], name: 'pact-guard', script: 'codex.mjs' }),
+  'guard.antigravity': shape({ format: 'antigravity', path: ['pact-guard', 'PreToolUse'], matcher: 'run_command|manage_task|send_command_input', more: [], name: 'pact-guard', script: 'antigravity.mjs' }),
+  'usage.codex.UserPromptSubmit': shape({ format: 'codex', path: ['hooks', 'UserPromptSubmit'], matcher: null, more: [['statusMessage', 'pact-usage']], name: 'pact-usage', script: 'usage-pause.mjs' }),
+  'usage.codex.PostToolUse': shape({ format: 'codex', path: ['hooks', 'PostToolUse'], matcher: null, more: [['statusMessage', 'pact-usage']], name: 'pact-usage', script: 'usage-pause.mjs' }),
+  'usage.antigravity.PreInvocation': shape({ format: 'antigravity', path: ['pact-usage', 'PreInvocation'], matcher: null, more: [], name: 'pact-usage', script: 'usage-pause.mjs' }),
 });
 
-/** The pact's matcher group for a format, as settings maps: one hook, its command and a 15 s timeout. */
-export function guardGroup(format, command) {
-  const shape = GUARD_SHAPES[format];
-  const hook = new Map([['type', 'command'], ['command', command], ['timeout', new Num('15')], ...shape.more]);
-  return new Map([['matcher', shape.matcher], ['hooks', [hook]]]);
+/** The usage hook's record keys in a format's hooks file. @param {string} format */
+export const usageHookKeys = format => Object.keys(HOOK_SHAPES).filter(k => k.startsWith(`usage.${format}.`));
+
+/** The pact's group for a hook key, as settings maps: one hook, its command and a 15 s timeout, under the key's matcher if it has one. @param {string} key @param {string} command */
+export function hookGroup(key, command) {
+  const s = HOOK_SHAPES[key];
+  const hook = new Map([['type', 'command'], ['command', command], ['timeout', new Num('15')], ...s.more]);
+  return new Map(/** @type {[string, any][]} */ ([...(s.matcher === null ? [] : [['matcher', s.matcher]]), ['hooks', [hook]]]));
+}
+
+/** The pact's matcher group for a format's guard. @param {string} format @param {string} command */
+export const guardGroup = (format, command) => hookGroup(guardKey(format), command);
+
+/**
+ * The usage hook's command in a hooks file the harness runs through a shell
+ * (spec 0030 S5): node, the script in double quotes, and the two lines; null
+ * when the path holds a character a shell reads inside the quotes.
+ * @param {string} script @param {{ weekly: string, session: string }} lines @param {NodeJS.Platform} platform
+ */
+export function usageHookCommand(script, lines, platform) {
+  const quoted = shellPath(script, platform);
+  return quoted === null ? null : `node ${quoted} hook --weekly ${lines.weekly} --session ${lines.session}`;
 }
 
 /** A recorded entry's value, a group, as settings maps; null when it is not one. */
@@ -2400,6 +2428,8 @@ const recordedGroup = value => readSettings(JSON.stringify({ group: value }))?.g
 export const guardKey = format => `guard.${format}`;
 /** The guard format a record entry holds, or null when it is not a guard hook's. */
 export const guardFormatOf = entry => GUARD_FORMATS.find(f => entry.key === guardKey(f)) ?? null;
+/** The hook key a record entry holds, guard or usage, or null when it is not a hooks file's. */
+export const hookKeyOf = (/** @type {{ key: string }} */ entry) => (Object.hasOwn(HOOK_SHAPES, entry.key) ? entry.key : null);
 
 /**
  * One hooks file's keyed merge. `drop` holds the groups the record lists for
@@ -2414,16 +2444,19 @@ export function guardMerge(live, { drop = [], want = [] }) {
   const merged = new Map(live);
   const warnings = [];
   const added = [];
-  for (const format of GUARD_FORMATS) {
-    const wanted = want.find(w => w.format === format) ?? null;
-    const groups = [...drop.filter(d => d.format === format), ...(wanted ? [wanted] : [])].map(d => d.group).filter(isMap);
+  const addedKeys = [];
+  for (const key of Object.keys(HOOK_SHAPES)) {
+    const { format, path, script, name } = HOOK_SHAPES[key];
+    const keyOf = (/** @type {{ key?: string, format: string }} */ d) => d.key ?? guardKey(d.format);
+    const wanted = want.find(w => keyOf(w) === key) ?? null;
+    const groups = [...drop.filter(d => keyOf(d) === key), ...(wanted ? [wanted] : [])].map(d => d.group).filter(isMap);
     if (!groups.length) continue;
     const ours = new Set(groups.flatMap(g => innerHooks(g).map(canonical)));
-    const [top, event] = GUARD_SHAPES[format].path;
+    const [top, event] = path;
     const holder = merged.get(top);
     const list = isMap(holder) ? holder.get(event) : undefined;
     if ((holder !== undefined && !isMap(holder)) || (list !== undefined && !Array.isArray(list))) {
-      if (wanted) refuse('hooks-shape', `a hooks file's ${top}.${event} is not the list the harness reads, so the pact's guard cannot be added; fix the file first.`);
+      if (wanted) refuse('hooks-shape', `a hooks file's ${top}.${event} is not the list the harness reads, so the pact's ${name === 'pact-usage' ? 'usage hook' : 'guard'} cannot be added; fix the file first.`);
       continue;
     }
     // The pact's hook is already there, once, under its matcher: the list
@@ -2441,10 +2474,12 @@ export function guardMerge(live, { drop = [], want = [] }) {
     }
     if (wanted) {
       if (!held) kept.splice(place < 0 ? kept.length : place, 0, wanted.group);
-      const script = `${format}.mjs`;
       if (kept.some(g => g !== wanted.group && innerHooks(g).some(h => isMap(h) && !ours.has(canonical(h)) && typeof h.get('command') === 'string' && h.get('command').includes('.pact') && h.get('command').includes(script)))) warnings.push(`another hook there names the pact's ${script} and differs from the pact's; it is left as it is.`);
-      if (format === 'antigravity' && isMap(holder) && holder.get('enabled') === false) warnings.push(`${top} is switched off there ("enabled": false), so the harness runs unguarded; the pact leaves that setting as it is.`);
-      if (!held) added.push(format);
+      if (format === 'antigravity' && isMap(holder) && holder.get('enabled') === false) warnings.push(name === 'pact-usage' ? `${top} is switched off there ("enabled": false), so the usage hook doesn't run; the pact leaves that setting as it is.` : `${top} is switched off there ("enabled": false), so the harness runs unguarded; the pact leaves that setting as it is.`);
+      if (!held) {
+        if (!added.includes(format)) added.push(format);
+        addedKeys.push(key);
+      }
     }
     if (list !== undefined && canonical(kept) === canonical(list)) continue;
     if (!wanted && list === undefined) continue;
@@ -2454,7 +2489,7 @@ export function guardMerge(live, { drop = [], want = [] }) {
     if (next.size) merged.set(top, next);
     else merged.delete(top);
   }
-  return { merged, changed: canonical(merged) !== canonical(live), added, warnings };
+  return { merged, changed: canonical(merged) !== canonical(live), added, addedKeys, warnings };
 }
 
 /**
@@ -2469,39 +2504,50 @@ export function guardPlans(recordEntries, want) {
     return files.get(path);
   };
   for (const e of recordEntries) {
-    const format = guardFormatOf(e);
-    if (format === null) continue;
+    const key = hookKeyOf(e);
+    if (key === null) continue;
     const f = at(e.path);
     f.recorded.push(e);
-    f.drop.push({ format, group: recordedGroup(e.value) });
+    f.drop.push({ key, format: HOOK_SHAPES[key].format, group: recordedGroup(e.value) });
   }
-  for (const w of want) at(w.path).want.push({ harness: w.harness, format: w.format, group: guardGroup(w.format, w.command) });
+  for (const w of want) {
+    const key = w.key ?? guardKey(w.format);
+    at(w.path).want.push({ harness: w.harness, key, format: HOOK_SHAPES[key].format, group: hookGroup(key, w.command) });
+  }
   return [...files.values()];
 }
 
 /** The record's entries for one file's wanted groups, one per harness. */
-export const guardEntries = (plan, hash) => plan.want.map(w => ({ harness: w.harness, path: plan.path, key: guardKey(w.format), value: toJsonValue(w.group), sha256: hash(Buffer.from(canonical(w.group), 'utf8')) }));
+export const guardEntries = (plan, hash) => plan.want.map(w => ({ harness: w.harness, path: plan.path, key: w.key ?? guardKey(w.format), value: toJsonValue(w.group), sha256: hash(Buffer.from(canonical(w.group), 'utf8')) }));
 
 /** Each recorded guard hook the live file no longer holds as recorded, as a drift line naming the file only. */
 export function guardDrift(plan, live) {
   return plan.recorded.filter(e => {
-    const format = guardFormatOf(e);
     const group = recordedGroup(e.value);
-    const [top, event] = GUARD_SHAPES[format].path;
+    const [top, event] = HOOK_SHAPES[e.key].path;
     const holder = live.get(top);
     const list = isMap(holder) ? holder.get(event) : undefined;
-    return !(isMap(group) && Array.isArray(list) && list.some(g => isMap(g) && canonical(g.get('matcher') ?? null) === canonical(group.get('matcher')) && innerHooks(group).every(h => innerHooks(g).some(x => canonical(x) === canonical(h)))));
-  }).map(e => ({ harness: e.harness, line: `${formatPlain(e.path)} (the pact's guard hook changed since the install)` }));
+    return !(isMap(group) && Array.isArray(list) && list.some(g => isMap(g) && canonical(g.get('matcher') ?? null) === canonical(group.get('matcher') ?? null) && innerHooks(group).every(h => innerHooks(g).some(x => canonical(x) === canonical(h)))));
+  }).map(e => ({ harness: e.harness, line: `${formatPlain(e.path)} (the pact's ${HOOK_SHAPES[e.key].name === 'pact-usage' ? 'usage' : 'guard'} hook changed since the install)` }));
 }
 
 /** The dry run's lines for one hooks file, in one harness's block. */
 export function guardLines(plan, id) {
-  const wants = plan.want.some(w => w.harness === id);
+  const isUsage = (/** @type {{ key?: string }} */ x) => x.key !== undefined && HOOK_SHAPES[x.key]?.name === 'pact-usage';
+  const guardWant = plan.want.filter(w => !isUsage(w));
+  const guardRec = plan.recorded.filter(e => !isUsage(e));
+  const wants = guardWant.some(w => w.harness === id);
   const file = formatPlain(plan.path);
   const out = [`${file}: ${!plan.changed ? 'unchanged' : plan.bytes === null ? 'would be created' : 'would be merged'}`];
-  if (plan.changed) out.push(`  pact-guard hook: ${!wants && !plan.want.length ? 'removed' : plan.recorded.length ? 'updated' : 'added'}`);
+  const guardMoved = guardWant.length ? (plan.addedKeys ?? []).some(k => !k.startsWith('usage.')) : guardRec.length > 0;
+  if (plan.changed && guardMoved) out.push(`  pact-guard hook: ${!wants && !guardWant.length ? 'removed' : guardRec.length ? 'updated' : 'added'}`);
+  const usageWant = plan.want.filter(isUsage);
+  const usageRec = plan.recorded.filter(isUsage);
+  const usageMoved = usageWant.length ? (plan.addedKeys ?? []).some(k => k.startsWith('usage.')) : usageRec.length > 0;
+  if (plan.changed && usageMoved) out.push(`  pact-usage hook: ${!usageWant.length ? 'removed' : usageRec.length ? 'updated' : 'added'}`);
   for (const w of plan.warnings) out.push(`WARN: ${file}: ${w}`);
   if (plan.trust && wants) out.push(CODEX_TRUST_LINE);
+  if (plan.usageTrust && usageWant.some(w => w.harness === id)) out.push(CODEX_USAGE_TRUST_LINE);
   return out;
 }
 

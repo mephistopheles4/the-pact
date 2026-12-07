@@ -815,6 +815,13 @@ share used, the line and the reset. It never stops a turn.
   run warns when it wraps one and never prints your command. A status line
   that isn't a command is left as it is, with a warning, and the hook then
   gets no figures from Claude Code.
+- **In Codex and Antigravity.** The hooks file the guard uses gets the usage
+  hook beside the guard and your own hooks, merged by key the same way. In
+  `~/.codex/hooks.json` it goes on `UserPromptSubmit` and `PostToolUse`, named
+  `pact-usage`. Codex runs it only once you trust it in `/hooks`, and the dry
+  run says so. In `~/.gemini/config/hooks.json` it is the `pact-usage` group
+  on `PreInvocation`. Off, or with the harness taken out, the install takes
+  these entries out, before it deletes the script.
 - **Off, or Claude Code taken out.** The install takes out the hook entries
   and the pact's `statusLine`, and puts your own status line command back
   exactly as it was. It reads your command back from the wrapped one, so a

@@ -5,7 +5,7 @@
 // settings.test.mjs.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { config, live, writeLive } from './compact-harness.mjs';
@@ -57,7 +57,10 @@ test("spec 0030 S5: the hook groups carry the configuration's lines, the pact's 
   const offDry = install(repo, h);
   passed(offDry);
   assert.match(offDry.stdout, /^ {2}- statusLine$/m, offDry.out);
-  passed(applyBound(repo, h));
+  const off = applyBound(repo, h);
+  passed(off);
+  // The settings stop naming the script before it is deleted.
+  assert.ok(off.stdout.indexOf('merged settings.json') < off.stdout.indexOf('deleted .pact/hooks/usage-pause.mjs'), off.out);
   assert.deepEqual(usageHooks(h), {});
   assert.equal(Object.hasOwn(live(h), 'statusLine'), false);
 });
@@ -122,4 +125,62 @@ test("spec 0030 S5: a status line the pact can't wrap is left as it is, with a w
   passed(applyBound(repo, h));
   assert.deepEqual(live(h).statusLine, owner);
   assert.equal(Object.keys(usageHooks(h)).length, 2);
+});
+
+// spec 0030 S5: Codex and Antigravity get the usage hook in their hooks files, beside the person's own hooks.
+const CODEX = ['.codex', 'hooks.json'];
+const AG = ['.gemini', 'config', 'hooks.json'];
+const hooksFile = (h, rel) => JSON.parse(readFileSync(join(h, ...rel), 'utf8'));
+test('spec 0030 S5: the usage hook goes into the Codex and Antigravity hooks files with its lines, runs as the harness runs it, and comes out off or with the harness taken out', t => {
+  const repo = sharedRepo();
+  const h = home(t);
+  mkdirSync(join(h, '.codex'));
+  mkdirSync(join(h, '.gemini', 'config'), { recursive: true });
+  const mine = { matcher: '^Bash$', hooks: [{ type: 'command', command: 'echo mine', timeout: 5 }] };
+  writeFileSync(join(h, ...CODEX), JSON.stringify({ hooks: { UserPromptSubmit: [mine] } }));
+  writeFileSync(join(h, ...AG), JSON.stringify({ mine: { PreToolUse: [mine] } }));
+  config(h, settings({ 'usage-pause': 90, 'usage-pause-session': 80 }));
+  const dry = install(repo, h);
+  passed(dry);
+  assert.match(dry.stdout, /^\.codex\/hooks\.json: would be merged\r?\n {2}pact-usage hook: added\r?$/m, dry.out);
+  assert.match(dry.stdout, /^ *Codex: open \/hooks and trust pact-usage; /m, dry.out);
+  assert.doesNotMatch(dry.stdout, /trust pact-guard/, 'no guard, so no guard trust step');
+  assert.match(dry.stdout, /^\.gemini\/config\/hooks\.json: would be merged\r?\n {2}pact-usage hook: added\r?$/m, dry.out);
+  passed(applyBound(repo, h));
+  const quoted = process.platform === 'win32' ? usageScript(h).replaceAll('\\', '/') : usageScript(h);
+  const command = `node "${quoted}" hook --weekly 90 --session 80`;
+  const codex = hooksFile(h, CODEX);
+  assert.deepEqual(codex.hooks.UserPromptSubmit, [mine, { hooks: [{ type: 'command', command, timeout: 15, statusMessage: 'pact-usage' }] }], "the person's group stays first");
+  assert.deepEqual(codex.hooks.PostToolUse, [{ hooks: [{ type: 'command', command, timeout: 15, statusMessage: 'pact-usage' }] }]);
+  const ag = hooksFile(h, AG);
+  assert.deepEqual(ag, { mine: { PreToolUse: [mine] }, 'pact-usage': { PreInvocation: [{ hooks: [{ type: 'command', command, timeout: 15 }] }] } });
+  const keys = JSON.parse(readFileSync(join(h, '.pact', 'install.json'), 'utf8')).entries.map(e => e.key).filter(k => k.startsWith('usage.')).sort();
+  assert.deepEqual(keys, ['usage.antigravity.PreInvocation', 'usage.codex.PostToolUse', 'usage.codex.UserPromptSubmit']);
+  // The command, run through a shell as the harness runs it, reads the input and exits quietly under the lines.
+  const ran = spawnSync(command, { shell: true, input: JSON.stringify({ hookEventName: 'PreInvocation', conversationId: 'c', invocationNum: 1 }), encoding: 'utf8' });
+  assert.equal(ran.status, 0, ran.stderr);
+  assert.equal(ran.stdout, '');
+  // A second install changes nothing.
+  const again = install(repo, h);
+  passed(again);
+  assert.doesNotMatch(again.stdout, /pact-usage hook|trust pact-usage/, again.out);
+  // Antigravity taken out: only its usage group goes.
+  writeFileSync(join(h, '.pact', 'config.json'), `${JSON.stringify({ schema: 1, settings: { 'usage-pause': 90, 'usage-pause-session': 80 }, harnesses: { install: ['claude', 'codex'] } })}\n`);
+  passed(applyBound(repo, h));
+  assert.deepEqual(hooksFile(h, AG), { mine: { PreToolUse: [mine] } });
+  assert.equal(hooksFile(h, CODEX).hooks.PostToolUse.length, 1);
+  // Off, with the guard on beside it: the Codex groups go before the script does, the guard's stays, and so does the person's hook.
+  config(h, { ...settings({ 'usage-pause': 90, 'usage-pause-session': 80 }), tools: ['cleaner'], harnesses: { install: ['claude', 'codex'] } });
+  passed(applyBound(repo, h));
+  config(h, { ...usageOff, tools: ['cleaner'], harnesses: { install: ['claude', 'codex'] } });
+  const offDry = install(repo, h);
+  assert.match(offDry.stdout, /^ {2}pact-usage hook: removed\r?$/m, offDry.out);
+  assert.doesNotMatch(offDry.stdout, /pact-guard hook/, offDry.out);
+  const off = applyBound(repo, h);
+  passed(off);
+  assert.ok(off.stdout.indexOf('merged .codex/hooks.json') < off.stdout.indexOf('deleted .pact/hooks/usage-pause.mjs'), off.out);
+  const after = hooksFile(h, CODEX).hooks;
+  assert.deepEqual(after.UserPromptSubmit, [mine]);
+  assert.equal(after.PostToolUse, undefined);
+  assert.equal(after.PreToolUse.length, 1, "the guard's group stays");
 });
