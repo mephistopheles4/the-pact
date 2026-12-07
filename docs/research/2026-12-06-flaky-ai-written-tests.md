@@ -568,6 +568,19 @@ then about 300 reads of pull requests' changed files, 3 s apart. An agent that r
 needs the same pacing a shared runner does; nothing in the pact or the app's
 tools paces it today.
 
+This note's own pull request hung on macOS. At commit `b6d18766`, which
+changed only this file, `gate-macos`'s full-tier step ran from 16:15:47 UTC
+and was still running 23 minutes later. In the 30 days measured, 516 green
+`gate-macos` jobs took 4.7 minutes at the median and 8.7 at most. The other
+three gate jobs on the same commit passed. The log stops at 16:20:54, five
+minutes in, after 2,995 passing tests; a green run on the same day printed
+3,359. The first test it never printed is in signet's tests. When the job
+was cancelled, at 23 minutes, the runner ended two orphaned `node`
+processes ([the hung job][hung-job]). Its `timeout-minutes` is 45, about
+ten times the median, so a hang costs a pull request up to 45 minutes of
+waiting before CI reports anything. A step timeout near twice the slowest
+green run would report it at about 18.
+
 ### What teams that build with coding agents do
 
 First-hand sources only, read at the page that owns them on 2026-12-07;
@@ -705,6 +718,7 @@ history needs a pace, as "The measurement's own cost" says.
 [kong]: https://konghq.com/blog/engineering/how-we-used-agentic-ai-to-fix-kong-gateways-flakiest-tests
 [thoughtbot]: https://thoughtbot.com/blog/what-it-took-to-use-this-overnight-ai-solution
 [flakinator]: https://www.atlassian.com/blog/atlassian-engineering/taming-test-flakiness-how-we-built-a-scalable-tool-to-detect-and-manage-flaky-tests
+[hung-job]: https://github.com/mephistopheles4/the-pact/actions/runs/47864191661/job/146785970614
 
 The CI figures cover gate runs 2026-11-28 to 2026-12-07, in UTC, as
 `gh run list` returned them late on 2026-12-06 at UTC−5. Durations come
