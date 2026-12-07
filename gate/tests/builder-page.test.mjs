@@ -1540,7 +1540,7 @@ test('the command line writes a page from a builder file, and refuses to write o
 function pageLogic(page = PAGE) {
   const script = pageScript(page);
   const ctx = vm.createContext({});
-  const got = vm.runInContext(`${script}\n;({ PACT, initialState, problems, buildFiles, blockProblems, atDefaults, atStart, resetAll, restoreAll, keepFolderKeys, OPT_COMMANDS, OPT_TOOLS, startState, partsChanged, builderWith, addAgent, resetPrompt, ownProblems, AGENT_TEMPLATE, fileTools, withTools, presetFromText, fileLabel, presetPicks, takePreset, startPicks, takeNote, runPreview, skillRunKind, skillStatus, inventoryKnown });`, ctx);
+  const got = vm.runInContext(`${script}\n;({ PACT, initialState, problems, buildFiles, blockProblems, atDefaults, atStart, resetAll, restoreAll, keepFolderKeys, OPT_COMMANDS, OPT_TOOLS, startState, partsChanged, builderWith, addAgent, resetPrompt, ownProblems, AGENT_TEMPLATE, fileTools, withTools, presetFromText, fileLabel, presetPicks, takePreset, startPicks, takeNote, runPreview, skillRunKind, skillStatus, inventoryKnown, rendering });`, ctx);
   const clone = v => (v === null || typeof v !== 'object' ? v : structuredClone(v));
   const out = { PACT: clone(got.PACT), OPT_COMMANDS: clone(got.OPT_COMMANDS), OPT_TOOLS: clone(got.OPT_TOOLS) };
   for (const [k, f] of Object.entries(got)) if (typeof f === 'function') out[k] = (...a) => clone(f(...a));
@@ -1855,6 +1855,10 @@ test('the password manager is Proton Pass by default, and a save writes password
   assert.equal(Object.hasOwn(JSON.parse(L.buildFiles(s)[0].text), 'settings'), false, 'the default writes nothing');
   s.manager = '1password';
   assert.deepEqual(JSON.parse(L.buildFiles(s)[0].text).settings, { 'password-manager': '1password' });
+  s.tools = ['signet'];
+  const rules = String(L.rendering(s).input.rules);
+  assert.ok(rules.includes('ask me to save it in 1Password, in the vault kept for agents only, and reach it by its 1Password reference'), 'the review step names 1Password');
+  assert.ok(!rules.includes('Proton Pass'), 'and not Proton Pass');
 });
 
 // #280 C5: no preset, and no shared builder file, turns a tool on.

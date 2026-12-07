@@ -20,7 +20,7 @@ The commands here are for a POSIX shell. In PowerShell, write the script's path 
    The guide prints no value and runs no setup itself.
 4. **Run the setup command the guide printed,** yourself or through a session you ask to. Run it from a new empty folder: setup refuses a folder that holds the Node it runs on.
    `node ~/.pact/tools/linear-app.mjs setup --provider claude --name <server name> --client-id "pass://<vault>/<item>/Client ID" --client-secret "pass://<vault>/<item>/Client Secret"`.
-   Each reference is in the scheme of the manager signet's setting picks: `pass://<vault>/<item>/<field>` for Proton Pass, or `op://<vault>/<item>/[<section>/]<field>` for 1Password, where an item whose title has characters other than letters, digits, spaces, dots, underscores and dashes is named by its ID, as the guide does.
+   Each reference is in the scheme of the manager signet's setting picks: `pass://<vault>/<item>/<field>` for Proton Pass, or `op://<vault>/<item>/[<section>/]<field>` for 1Password, where an item whose title has characters other than letters, digits, spaces, dots, underscores and dashes is named by its ID, as the guide does. signet's `list` prints no vault IDs, so a vault with such a name needs renaming, or its ID from 1Password written in yourself. With Proton Pass, the guide prints no setup command for a vault or item whose name holds `"`, `$`, a backtick or a backslash, since the shell would expand it inside the command's quotes: rename it.
    It mints a token, stores it, and writes the provider's server entry under `--name`:
    - for Claude Code, through `claude mcp`;
    - for Codex, through `codex mcp`;

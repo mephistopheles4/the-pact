@@ -345,7 +345,12 @@ export function isRef(v, m = MANAGERS['proton-pass']) {
 const NAME_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
 /** linear-app.json as an object of provider entries; a file that is missing reads as none, one that is not the shape refuses. */
-function readConfig(io) {
+/**
+ * linear-app.json's entries. An entry in the other manager's scheme reads as no entry (spec 0034 S6.1), but setup and
+ * forget read with `either`, so a rewrite keeps another provider's entry and forget finds its own after a switch.
+ * @param {any} io @param {boolean} [either]
+ */
+function readConfig(io, either = false) {
   let text;
   try {
     text = io.fs.readFileSync(configFile(io), 'utf8');
@@ -364,8 +369,8 @@ function readConfig(io) {
   for (const p of PROVIDERS) {
     const e = v[p];
     if (e === undefined) continue;
-    // An entry in the other manager's scheme reads as no entry (spec 0034 S6.1).
-    if (isObject(e) && typeof e.name === 'string' && NAME_RE.test(e.name) && isRef(e.client_id_ref, io.manager) && isRef(e.client_secret_ref, io.manager)) out[p] = { name: e.name, client_id_ref: e.client_id_ref, client_secret_ref: e.client_secret_ref };
+    const ms = either ? Object.values(MANAGERS) : [io.manager];
+    if (isObject(e) && typeof e.name === 'string' && NAME_RE.test(e.name) && ms.some(m => isRef(e.client_id_ref, m) && isRef(e.client_secret_ref, m))) out[p] = { name: e.name, client_id_ref: e.client_id_ref, client_secret_ref: e.client_secret_ref };
   }
   return out;
 }
@@ -1188,7 +1193,7 @@ async function setup(io, p, { name, idRef, secretRef, store, replace }) {
       refuse('store/none');
     }
   }
-  const cfg = readConfig(io);
+  const cfg = readConfig(io, true);
   cfg[p] = { name, client_id_ref: idRef, client_secret_ref: secretRef };
   try {
     writeConfig(io, cfg);
@@ -1352,6 +1357,12 @@ async function guide(io, only, { vault, item }) {
     // title has others is named by the ID list printed (spec 0034 S3.3).
     const named = io.manager.id === '1password' && !io.manager.part.test(title) ? found.slice(title.length).trim() : title;
     const [idRef, secretRef] = FIELDS.map(f => `${io.manager.scheme}${where}/${named}/${f}`);
+    // The setup line puts each reference in double quotes, where POSIX shells and PowerShell expand $, backticks and
+    // backslashes and a " ends the string: a name holding one gets no line to paste (data-lens, PACT-237 round 1).
+    if (isRef(idRef, io.manager) && isRef(secretRef, io.manager) && /["$`\\]/.test(idRef)) {
+      say(io, `  4. "${title}" in ${where} can't go in the setup command it prints: rename the vault or item without ", $, backticks or backslashes, then run this guide again.`);
+      continue;
+    }
     if (!isRef(idRef, io.manager) || !isRef(secretRef, io.manager)) {
       const rule = io.manager.id === '1password' ? 'only letters, digits, spaces, dots, underscores and dashes' : 'no control or format characters, no /, and no leading dash';
       say(io, `  4. "${title}" in ${where} can't be named in a reference: rename the vault or item with ${rule}, then run this guide again.`);
@@ -1370,7 +1381,7 @@ async function forget(io, p) {
   const failed = [];
   let name = null;
   try {
-    name = readConfig(io)[p]?.name ?? null;
+    name = readConfig(io, true)[p]?.name ?? null;
   } catch {
     // forget goes on with the token
   }
@@ -1403,7 +1414,7 @@ async function forget(io, p) {
     }
   }
   try {
-    const cfg = readConfig(io);
+    const cfg = readConfig(io, true);
     if (cfg[p]) {
       delete cfg[p];
       writeConfig(io, cfg);

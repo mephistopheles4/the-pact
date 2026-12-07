@@ -745,6 +745,14 @@ test('C4 guide: several vaults and no --vault lists them; --vault and --item pic
   assert.equal(await main(['guide', '--provider', 'claude', '--vault', 'a/b'], w.io), 2);
   assert.equal(refusal(w), 'usage');
   assert.deepEqual(signetCalls(w), []);
+  // A vault a reference can hold, but whose name a double-quoted command line expands: no setup line, and the way to rename it.
+  for (const name of ['a$(b)', 'a`b', 'a"b', 'a\\b']) {
+    const q = world(t);
+    q.state.vaults = { [name]: ['linear-app-claude'] };
+    assert.equal(await main(['guide', '--provider', 'claude'], q.io), 0, all(q));
+    assert.match(q.out.join(''), /can't go in the setup command it prints: rename the vault or item without ", \$, backticks or backslashes/, name);
+    assert.doesNotMatch(q.out.join(''), / setup --provider /, name);
+  }
   // The one vault listed holds a character no reference can: no setup line, and the way to rename it.
   const u = world(t);
   u.state.vaults = { '-ab': ['linear-app-claude'] };
@@ -1405,6 +1413,34 @@ test('S8.9: a bad password-manager setting refuses manager before any spawn, and
   // 1Password's words replace an id's own, never add one: each is an id of REASONS, and each next step starts NEXT:.
   for (const k of [...Object.keys(OP_REASONS), ...Object.keys(OP_NEXT)]) assert.ok(Object.hasOwn(REASONS, k), k);
   for (const v of Object.values(OP_NEXT)) assert.ok(v.startsWith('NEXT: '), v);
+});
+
+// S6.3: with 1Password, forget says the client stays in 1Password, and a failed revoke says to save the new secret there.
+test('S6.3: with 1Password, forget and its rotate step name 1Password', async t => {
+  const w = world(t);
+  setManager(w, '1password');
+  writeFileSync(configFile(w.io), JSON.stringify({ claude: { name: 'linear-homunculus', client_id_ref: OP_ID, client_secret_ref: OP_SECRET } }));
+  putToken(w, 'lin_oauth_x', NOW + 20 * DAY);
+  w.state.revokeStatus = 400;
+  assert.equal(await main(['forget', '--provider', 'claude'], w.io), 0, all(w));
+  assert.match(all(w), /save the new one in 1Password\./);
+  assert.match(all(w), /claude forgotten; the Linear client stays in 1Password/);
+  assert.doesNotMatch(all(w), /Proton Pass/);
+});
+
+// S6.1 with S6.4: after a switch, setup keeps another provider's entry in the old scheme, and forget still finds its own.
+test('S6.1: after a switch to 1Password, setup keeps the other providers\' entries, and forget removes an old-scheme entry', async t => {
+  const w = world(t);
+  const old = { name: 'linear-homunculus', client_id_ref: ID_REF, client_secret_ref: SECRET_REF };
+  writeFileSync(configFile(w.io), JSON.stringify({ codex: old, antigravity: old }));
+  setManager(w, '1password');
+  w.state.statusOut = OP_STATUS;
+  assert.equal(await main(['setup', '--provider', 'claude', '--name', 'linear-homunculus', '--client-id', OP_ID, '--client-secret', OP_SECRET], w.io), 0, all(w));
+  const fresh = { name: 'linear-homunculus', client_id_ref: OP_ID, client_secret_ref: OP_SECRET };
+  assert.deepEqual(JSON.parse(readFileSync(configFile(w.io), 'utf8')), { claude: fresh, codex: old, antigravity: old });
+  clear(w);
+  assert.equal(await main(['forget', '--provider', 'codex'], w.io), 0, all(w));
+  assert.deepEqual(JSON.parse(readFileSync(configFile(w.io), 'utf8')), { claude: fresh, antigravity: old });
 });
 
 // S6.1: an entry in the other manager's scheme reads as no entry.

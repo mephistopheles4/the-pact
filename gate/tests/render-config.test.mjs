@@ -735,4 +735,9 @@ test('"password-manager" prints its VALUE line and names its manager in signet\'
     assert.ok(text.includes(`ask me to save it in ${label}, in the vault kept for agents only, and reach it by its ${label} reference the same way.`), v);
     assert.ok(!text.includes('__PACT_MANAGER__'), v);
   }
+  // Unset: no VALUE line, and Proton Pass's words, as before the setting existed.
+  const r = render(t, homeWith(t, Buffer.from('{"schema": 1, "tools": ["signet"]}\n')));
+  assert.equal(r.code, 0, r.out);
+  assert.doesNotMatch(r.stdout, /^VALUE password-manager/m, r.out);
+  assert.ok(r.bytes.toString('utf8').includes('ask me to save it in Proton Pass, in the vault kept for agents only, and reach it by its Proton Pass reference the same way.'));
 });
