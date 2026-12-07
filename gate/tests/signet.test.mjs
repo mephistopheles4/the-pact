@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, utimesSync, w
 import { createHash } from 'node:crypto';
 import { join, parse } from 'node:path';
 import { test } from 'node:test';
-import { BACKENDS, FORBIDDEN_ARGS, NEXT, NODE_OPTIONS_CARRIER, PIN_TARGET, REASONS, configFile, dataDir, insideHere, logFile, main, passCliKeyName, pinFile, readHidden, sessionDir, tokenTarget } from '../../pact/tools/signet.mjs';
+import { BACKENDS, FORBIDDEN_ARGS, HELP, NEXT, NODE_OPTIONS_CARRIER, OP_HELP, OP_PIN_TARGET, PIN_TARGET, REASONS, configFile, dataDir, insideHere, logFile, main, opConfigDir, opPinFile, opTokenTarget, passCliKeyName, pinFile, readHidden, refusalLines, sessionDir, tokenTarget } from '../../pact/tools/signet.mjs';
 import { REPO } from './text.mjs';
 import { tempDir } from './tree.mjs';
 
@@ -725,9 +725,11 @@ test('the --child shim passes SIGTERM on to the command', { skip: process.platfo
 });
 
 // Spec 0034 S2.2, S8.1: the setting picks the backend each run; with none, or no file, it is Proton Pass, and a value
-// no row has refuses manager before any spawn or store call. Until PACT-236, 1password is such a value.
+// no row has refuses manager before any spawn or store call.
 test('the password-manager setting picks the backend: Proton Pass by default, any other value refused before any spawn', async t => {
-  assert.deepEqual(Object.keys(BACKENDS), ['proton-pass']);
+  assert.deepEqual(Object.keys(BACKENDS), ['proton-pass', '1password']);
+  const members = Object.keys(BACKENDS['proton-pass']).sort();
+  assert.deepEqual(Object.keys(BACKENDS['1password']).sort(), members);
   for (const doc of [null, '{not json', { settings: {} }, { settings: { 'password-manager': 'proton-pass' } }]) {
     const w = world(t);
     if (doc !== null) {
@@ -738,7 +740,7 @@ test('the password-manager setting picks the backend: Proton Pass by default, an
     assert.equal(await main(['status', '--provider', 'claude'], w.io), 0, refusal(w));
     assert.equal(w.out.join('').split('\n')[0], 'manager: proton-pass');
   }
-  for (const value of ['1password', 'bitwarden', 'Proton-Pass', 7]) {
+  for (const value of ['bitwarden', '1Password', 'Proton-Pass', 7]) {
     const w = world(t);
     await setUp(w);
     mkdirSync(join(w.home, '.pact'), { recursive: true });
@@ -779,4 +781,313 @@ test('setup takes --program, keeps --pass-cli as its synonym, and refuses both a
   const w = world(t);
   assert.equal(await main(['setup', '--provider', 'claude', '--program', w.passCli, '--pass-cli', w.passCli], w.io), 2);
   assert.equal(w.spawns.length, 0);
+});
+
+// ---------------------------------------------------------------- 1Password (spec 0034 S4, PACT-236)
+
+const OPTOKEN = 'ops_abcdefghijklmnopqrstuvwxyz012345';
+const OPNAME = process.platform === 'win32' ? 'op.exe' : 'op';
+const OPREF = 'op://Agents/Database/password';
+
+/** A world whose setting is 1Password, with an op in bin beside pass-cli; the fake op answers as S4.5's calls do. */
+function opWorld(t, { env = {} } = {}) {
+  const w = world(t, { env });
+  w.op = join(w.bin, OPNAME);
+  writeFileSync(w.op, 'op v1');
+  setManager(w, '1password');
+  Object.assign(w.state, { opVersion: '2.30.0', whoamiOk: true, token: OPTOKEN });
+  const proton = w.io.spawn;
+  w.io.spawn = (file, args, opts) => {
+    if (parse(file).name.toLowerCase() !== 'op') return proton(file, args, opts);
+    w.spawns.push({ file, args, opts });
+    const [verb] = args;
+    if (verb === '--version') return { status: 0, stdout: `${w.state.opVersion}\n` };
+    if (verb === 'whoami') {
+      if (w.state.swapOnWhoami) writeFileSync(w.op, 'op v2, swapped after whoami');
+      return { status: w.state.whoamiOk && opts.env.OP_SERVICE_ACCOUNT_TOKEN === OPTOKEN ? 0 : 1, stdout: 'URL: https://x\nIntegration ID: y' };
+    }
+    if (verb === 'vault' || verb === 'item') return { status: 0, stdout: w.state.listOut };
+    return { status: 2, stdout: '' };
+  };
+  return w;
+}
+
+const setManager = (w, value) => {
+  mkdirSync(join(w.home, '.pact'), { recursive: true });
+  writeFileSync(configFile(w.io), JSON.stringify({ settings: { 'password-manager': value } }));
+};
+const opRunArgs = (ref = OPREF) => ['run', '--provider', 'claude', '--reason', REASON, '--secret', `DB_PASSWORD=${ref}`, '--', 'probe', '--flag', 'x'];
+/** No spawn's or run's arguments hold the token: it goes in an environment only. */
+const noTokenOnALine = w => assert.ok(![...w.spawns, ...w.runs].some(c => c.args.some(a => String(a).includes(OPTOKEN))));
+
+// C5, C4, C6: run's op calls, S4.3's environment, and the token in an environment only.
+test('with 1Password, run checks whoami, then calls op run with the token, its config folder and no cache, and no caller OP_ variable', async t => {
+  const env = { OP_CONNECT_HOST: 'https://evil', op_run_no_masking: '1', GODEBUG: 'http2debug=2', NODE_OPTIONS: '--max-old-space-size=99' };
+  const w = opWorld(t, { env });
+  await setUp(w);
+  assert.equal(await main(opRunArgs(), w.io), 0, refusal(w));
+  assert.deepEqual(w.spawns.map(c => c.args), [['whoami']]);
+  assert.equal(w.spawns[0].opts.env.OP_SERVICE_ACCOUNT_TOKEN, OPTOKEN);
+  assert.equal(w.runs.length, 1);
+  const { file, args, opts } = w.runs[0];
+  assert.equal(file, w.op);
+  assert.deepEqual(args, ['run', '--', process.execPath, SIGNET, '--child', w.cwd, '--', join(w.bin, 'probe'), '--flag', 'x']);
+  assert.ok(!args.includes('--env-file'));
+  const e = opts.env;
+  assert.equal(e.OP_SERVICE_ACCOUNT_TOKEN, OPTOKEN);
+  assert.equal(e.OP_CONFIG_DIR, join(dataDir(w.io), 'claude', 'op-config'));
+  assert.equal(e.OP_CACHE, 'false');
+  assert.equal(e.DB_PASSWORD, OPREF);
+  assert.deepEqual(Object.keys(e).filter(k => /^OP_/i.test(k)).sort(), ['OP_CACHE', 'OP_CONFIG_DIR', 'OP_SERVICE_ACCOUNT_TOKEN']);
+  assert.equal(Object.keys(e).some(k => /^(GODEBUG|NODE_OPTIONS)$/i.test(k)), false);
+  assert.equal(e[NODE_OPTIONS_CARRIER], env.NODE_OPTIONS);
+  noTokenOnALine(w);
+  assert.equal(JSON.parse(readFileSync(logFile(w.io), 'utf8').trim().split('\n').at(-1)).manager, '1password');
+});
+
+// C3: 1Password parts take 1Password's set, with a section, and nothing else; the other scheme refuses.
+test('a 1Password reference takes three or four parts from its set, and refuses $, ?, =, a quote and the Proton scheme', async t => {
+  for (const ref of [OPREF, 'op://Agents/Database/Login details/pass word', 'op://abcdefghijklmnopqrstuvwxyz/Item_1/field-2.x']) {
+    const w = opWorld(t);
+    await setUp(w);
+    assert.equal(await main(opRunArgs(ref), w.io), 0, `${ref}: ${refusal(w)}`);
+  }
+  const op = BACKENDS['1password'];
+  for (const ref of ['op://Agents/Data#1/password', 'op://Agents/Caf\u00e9/password', 'op://Agents/a\\b/password', 'op://Agents/Data$HOME/password', 'op://Agents/Database/password?attribute=otp', 'op://Agents/a=b/password', 'op://Agents/"x"/password', 'op://Agents/-x/password', 'op://Agents/ /password', 'op://Agents/password', 'op://a/b/c/d/e', REF]) {
+    const w = opWorld(t);
+    await setUp(w);
+    assert.equal(await main(opRunArgs(ref), w.io), 125, ref);
+    assert.deepEqual(w.err.slice(-2).map(l => l.trim()), refusalLines('secret', op), ref);
+    assert.match(w.err.at(-1), /by its ID/);
+    assert.equal(w.spawns.length + w.runs.length, 0, ref);
+  }
+});
+
+// C5, C7: list and status with 1Password.
+test('with 1Password, list calls op vault list and item list with the token, and status asks whoami', async t => {
+  const w = opWorld(t);
+  await setUp(w);
+  w.state.listOut = JSON.stringify([{ id: 'v1', name: 'Agents' }]);
+  assert.equal(await main(['list', '--provider', 'claude', '--reason', REASON], w.io), 0, refusal(w));
+  w.state.listOut = JSON.stringify([{ id: 'abc123', title: 'Data\u0007base', vault: { id: 'v1' } }]);
+  assert.equal(await main(['list', '--provider', 'claude', '--reason', REASON, '--vault', 'read'], w.io), 0, refusal(w));
+  assert.deepEqual(w.spawns.map(c => c.args), [['whoami'], ['vault', 'list', '--format', 'json'], ['whoami'], ['item', 'list', '--vault', 'read', '--format', 'json']]);
+  for (const c of w.spawns) assert.equal(c.opts.env.OP_SERVICE_ACCOUNT_TOKEN, OPTOKEN);
+  assert.deepEqual(w.out.join('').trim().split('\n'), ['Agents', 'Data?base  abc123']);
+  w.out.length = 0;
+  w.state.listOut = JSON.stringify({ items: [] });
+  assert.equal(await main(['list', '--provider', 'claude', '--reason', REASON], w.io), 1);
+  assert.deepEqual(w.err.slice(-2).map(l => l.trim()), refusalLines('list/shape', BACKENDS['1password']));
+  w.out.length = 0;
+  w.err.length = 0;
+  assert.equal(await main(['status', '--provider', 'claude'], w.io), 0, refusal(w));
+  assert.deepEqual(w.out.join('').trim().split('\n').slice(0, 5), ['manager: 1password', 'token: present', 'store: fake', `op: ${w.op} 2.30.0`, 'session: open']);
+  noTokenOnALine(w);
+  // Spec 0034 S4.5's words, written out, so a word dropped from the code's list is caught.
+  assert.deepEqual([...BACKENDS['1password'].forbidden].sort(), ['read', 'inject', 'get', 'create', 'edit', 'delete', 'share', 'move', 'document', 'service-account', 'connect', 'signin', 'account', 'user', 'group', 'plugin', '--reveal', '--no-masking', '--debug', '--session', '--account', '--config'].sort());
+  for (const word of BACKENDS['1password'].forbidden) {
+    assert.throws(() => BACKENDS['1password'].checkArgs(['item', word, 'x']), word);
+    // After the first `--`, a word is the command's, and after --vault it is a vault's name.
+    BACKENDS['1password'].checkArgs(['run', '--', 'probe', word]);
+    BACKENDS['1password'].checkArgs(['item', 'list', '--vault', word]);
+  }
+});
+
+// C5, S8.4: a changed op refuses pass-cli/changed before whoami, run, list and status's whoami, and no call gets the token.
+test('with 1Password, a changed op refuses pass-cli/changed before every call that gets the token', async t => {
+  for (const argv of [opRunArgs(), ['list', '--provider', 'claude', '--reason', REASON], ['status', '--provider', 'claude']]) {
+    const w = opWorld(t);
+    await setUp(w);
+    writeFileSync(w.op, 'op v2, not the one pinned');
+    assert.notEqual(await main(argv, w.io), 0, argv[0]);
+    assert.deepEqual(w.err.slice(-2).map(l => l.trim()), refusalLines('pass-cli/changed', BACKENDS['1password']), argv[0]);
+    assert.equal(w.spawns.length + w.runs.length, 0, argv[0]);
+  }
+  // An op swapped after whoami answered is caught again before run's and list's own calls, which never get the token.
+  for (const argv of [opRunArgs(), ['list', '--provider', 'claude', '--reason', REASON]]) {
+    const w = opWorld(t);
+    await setUp(w);
+    w.state.swapOnWhoami = true;
+    assert.notEqual(await main(argv, w.io), 0, argv[0]);
+    assert.deepEqual(w.err.slice(-2).map(l => l.trim()), refusalLines('pass-cli/changed', BACKENDS['1password']), argv[0]);
+    assert.deepEqual(w.spawns.map(c => c.args), [['whoami']], argv[0]);
+    assert.equal(w.runs.length, 0, argv[0]);
+  }
+});
+
+// C7, S8.5: setup's failures leave no token, no config folder and the pin as it was.
+test('with 1Password, setup refuses a bad token, a wrong program, an old op and a failed whoami, leaving nothing behind', async t => {
+  const op = BACKENDS['1password'];
+  const cases = [
+    ['token/shape', w => (w.state.token = 'ops_short')],
+    ['token/shape', w => (w.state.token = TOKEN)],
+    ['pass-cli/name', w => (w.extra = ['--program', w.passCli])],
+    ['program/old', w => (w.state.opVersion = '2.17.9')],
+    ['pass-cli/missing', w => (w.state.opVersion = 'op version 2.30.0')],
+    ['login', w => (w.state.whoamiOk = false)],
+  ];
+  for (const [id, arrange] of cases) {
+    const w = opWorld(t);
+    // Another provider's setup made the pin this one must leave as it was.
+    await setUp(w, 'codex');
+    const before = { file: readFileSync(opPinFile(w.io), 'utf8'), record: w.store.get(OP_PIN_TARGET) };
+    arrange(w);
+    assert.equal(await main(['setup', '--provider', 'claude', ...(w.extra ?? [])], w.io), 1, id);
+    assert.deepEqual(w.err.slice(-2).map(l => l.trim()), refusalLines(id, op), id);
+    assert.equal(w.store.has(opTokenTarget('claude')), false, id);
+    assert.equal(existsSync(opConfigDir(w.io, 'claude')), false, id);
+    assert.equal(readFileSync(opPinFile(w.io), 'utf8'), before.file, id);
+    assert.deepEqual(w.store.get(OP_PIN_TARGET), before.record, id);
+  }
+  // 2.18.0 itself is new enough.
+  const edge = opWorld(t);
+  edge.state.opVersion = '2.18.0';
+  assert.equal(await main(['setup', '--provider', 'claude'], edge.io), 0, refusal(edge));
+  // --pass-cli is Proton's: with 1Password it is a usage slip, before any spawn.
+  const w = opWorld(t);
+  assert.equal(await main(['setup', '--provider', 'claude', '--pass-cli', w.op], w.io), 2);
+  assert.equal(w.spawns.length, 0);
+});
+
+// S2.2, S8.5: one provider holds one manager's token at most.
+test('setup refuses manager/other while the provider holds the other manager\'s token', async t => {
+  const w = opWorld(t);
+  await setUp(w);
+  setManager(w, 'proton-pass');
+  w.state.token = TOKEN;
+  assert.equal(await main(['setup', '--provider', 'claude'], w.io), 1);
+  assert.equal(refusal(w), `signet: ${REASONS['manager/other']}`);
+  assert.equal(w.spawns.length, 0);
+  assert.equal(w.store.has(tokenTarget('claude')), false);
+  // The other way round, and forget clears the way.
+  w.err.length = 0;
+  assert.equal(await main(['forget', '--provider', 'claude'], w.io), 0, refusal(w));
+  // A store that doesn't answer refuses store, whose next step is the store's, not forget's.
+  const read = w.credStore.read;
+  w.credStore.read = tg => {
+    if (tg === tokenTarget('claude')) throw new Error('store down');
+    return read(tg);
+  };
+  setManager(w, '1password');
+  w.state.token = OPTOKEN;
+  w.err.length = 0;
+  assert.equal(await main(['setup', '--provider', 'claude'], w.io), 1);
+  assert.equal(refusal(w), `signet: ${REASONS.store}`);
+  w.credStore.read = read;
+  w.err.length = 0;
+  // A Proton session folder can outlive its token: it counts as Proton's state too.
+  mkdirSync(sessionDir(w.io, 'claude'), { recursive: true });
+  setManager(w, '1password');
+  w.state.token = OPTOKEN;
+  assert.equal(await main(['setup', '--provider', 'claude'], w.io), 1);
+  assert.equal(refusal(w), `signet: ${REASONS['manager/other']}`);
+  w.err.length = 0;
+  assert.equal(await main(['forget', '--provider', 'claude'], w.io), 0, refusal(w));
+  setManager(w, 'proton-pass');
+  w.state.token = TOKEN;
+  await setUp(w);
+  setManager(w, '1password');
+  w.state.token = OPTOKEN;
+  assert.equal(await main(['setup', '--provider', 'claude'], w.io), 1);
+  assert.equal(refusal(w), `signet: ${REASONS['manager/other']}`);
+});
+
+// C7, S4.9, S8.5: forget clears both managers' state, runs every step past a failed one, and drops the op pin last.
+test('forget clears both managers\' state, runs every step past a failed one, and keeps the op pin while a provider uses it', async t => {
+  const w = opWorld(t);
+  await setUp(w);
+  await setUp(w, 'codex');
+  // A Proton session folder with no token or pin, as after a part-failed forget: removed, and no logout is tried.
+  mkdirSync(sessionDir(w.io, 'claude'), { recursive: true });
+  // The config folder step fails once: the token step after it still runs.
+  const rmSync = fs.rmSync;
+  w.io.fs = { ...fs, rmSync: (path, opts) => {
+    if (path === opConfigDir(w.io, 'claude') && w.state.failOnce) {
+      w.state.failOnce = false;
+      throw new Error('busy');
+    }
+    return rmSync(path, opts);
+  } };
+  w.state.failOnce = true;
+  assert.equal(await main(['forget', '--provider', 'claude'], w.io), 1);
+  assert.deepEqual(w.err.filter(l => l.startsWith('forget:')).map(l => l.trim()), ['forget: op-config folder failed']);
+  assert.equal(w.store.has(opTokenTarget('claude')), false);
+  assert.equal(existsSync(sessionDir(w.io, 'claude')), false);
+  assert.equal(w.spawns.some(c => c.args[0] === 'logout'), false);
+  // The retry clears what was left; codex still holds a 1Password token, so the pin stays.
+  w.err.length = 0;
+  w.out.length = 0;
+  assert.equal(await main(['forget', '--provider', 'claude'], w.io), 0, refusal(w));
+  assert.equal(existsSync(opConfigDir(w.io, 'claude')), false);
+  assert.ok(w.store.has(OP_PIN_TARGET));
+  assert.deepEqual(w.out.join('').trim().split('\n'), ['signet: claude forgotten; revoking the service account is yours, in 1Password']);
+  // The last provider's forget drops the pin; if that step fails, a retry finds the pin left over and drops it.
+  const del = w.credStore.delete;
+  w.credStore.delete = tg => {
+    if (tg === OP_PIN_TARGET && w.state.failPin) {
+      w.state.failPin = false;
+      throw new Error('store down');
+    }
+    return del(tg);
+  };
+  w.state.failPin = true;
+  assert.equal(await main(['forget', '--provider', 'codex'], w.io), 1);
+  assert.ok(w.store.has(OP_PIN_TARGET));
+  w.err.length = 0;
+  assert.equal(await main(['forget', '--provider', 'codex'], w.io), 0, refusal(w));
+  assert.equal(w.store.has(OP_PIN_TARGET), false);
+  assert.equal(existsSync(opPinFile(w.io)), false);
+  // A pin record whose store read fails, with no op.json and no token, still counts as left over and is dropped.
+  w.store.set(OP_PIN_TARGET, 'left');
+  const read = w.credStore.read;
+  w.credStore.read = tg => {
+    if (tg === OP_PIN_TARGET) throw new Error('store down');
+    return read(tg);
+  };
+  w.err.length = 0;
+  assert.equal(await main(['forget', '--provider', 'codex'], w.io), 0, refusal(w));
+  assert.equal(w.store.has(OP_PIN_TARGET), false);
+  w.credStore.read = read;
+});
+
+// S4.9 (PACT-236 Test round 1, B1): on Windows, pass-cli's keyring key left by a part-failed forget is dropped by the retry.
+test('a forget retry drops a pass-cli keyring key that outlived the token and the session folder', async t => {
+  const w = world(t);
+  await setUp(w);
+  w.io.platform = 'win32';
+  // The key's name comes from the Windows data folder's real path.
+  mkdirSync(dataDir(w.io), { recursive: true });
+  w.state.keyDown = true;
+  assert.equal(await main(['forget', '--provider', 'claude'], w.io), 1);
+  assert.equal(w.store.has(tokenTarget('claude')), false);
+  assert.equal(w.keysDropped.length, 0);
+  w.state.keyDown = false;
+  w.err.length = 0;
+  const logouts = w.spawns.filter(c => c.args[0] === 'logout').length;
+  assert.equal(await main(['forget', '--provider', 'claude'], w.io), 0, refusal(w));
+  assert.deepEqual(w.keysDropped, [passCliKeyName(w.io, 'claude')]);
+  // With no session folder there is no session to log out of: no logout, though Proton's pin is still there.
+  assert.equal(w.spawns.filter(c => c.args[0] === 'logout').length, logouts);
+});
+
+// S2.6, S8.10: 1Password's words cover every id whose words name Proton Pass, pass-cli or pass://, and the help names it.
+test('1Password has its own words for every refusal that names Proton Pass, and its own help', async t => {
+  const { words } = BACKENDS['1password'];
+  for (const table of [words.reasons, words.next]) for (const id of Object.keys(table)) assert.ok(Object.hasOwn(REASONS, id), id);
+  for (const id of Object.keys(REASONS)) {
+    const printed = refusalLines(id, BACKENDS['1password']).join('\n');
+    // Proton's program or scheme may be named beside op's, never alone.
+    assert.doesNotMatch(printed, /Proton Pass/, id);
+    if (/pass-cli|pass:\/\//.test(printed)) assert.match(printed, /\bop\b|op:\/\//, id);
+    assert.match(refusalLines(id, BACKENDS['1password'])[1], /^NEXT: \S/, id);
+  }
+  const w = opWorld(t);
+  assert.equal(await main(['help'], w.io), 0);
+  assert.equal(w.out.join(''), `${OP_HELP}\n`);
+  for (const value of [undefined, 'bitwarden']) {
+    const p = world(t);
+    if (value) setManager(p, value);
+    assert.equal(await main(['help'], p.io), 0);
+    assert.equal(p.out.join(''), `${HELP}\n`, String(value));
+  }
 });
