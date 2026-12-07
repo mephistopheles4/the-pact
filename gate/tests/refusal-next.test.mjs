@@ -19,6 +19,7 @@ import * as coverage from '../../pact/tools/coverage.mjs';
 import * as ghApp from '../../pact/tools/gh-app.mjs';
 import * as poster from '../../pact/tools/poster.mjs';
 import * as signet from '../../pact/tools/signet.mjs';
+import * as linearApp from '../../pact/tools/linear-app.mjs';
 import * as builder from '../../builder/build.mjs';
 import * as bootstrap from '../../bin/pact.mjs';
 import * as core from '../install-core.mjs';
@@ -89,6 +90,7 @@ test('PACT-209: every cleaner refusal rule has a NEXT line, and a usage refusal 
 for (const [name, mod, files] of [
   ['gh-app', ghApp, ['pact/tools/gh-app.mjs', 'pact/tools/keystore.mjs']],
   ['signet', signet, ['pact/tools/signet.mjs', 'pact/tools/keystore.mjs']],
+  ['linear-app', linearApp, ['pact/tools/linear-app.mjs', 'pact/tools/keystore.mjs']],
 ]) {
   test(`PACT-209: every ${name} refusal id has a NEXT line, printed straight after its reason`, async () => {
     // Every id the code refuses with is in REASONS, so none falls back to the bare `refused` line.
@@ -102,7 +104,7 @@ for (const [name, mod, files] of [
       assert.deepEqual(printed, [`${name}: ${mod.REASONS[id]}`, mod.NEXT[id]], id);
       assert.deepEqual(missingNext(printed, isRefusal), [], id);
     }
-    // Driven, for signet: an unknown mode through main prints the reason, then its NEXT line, on stderr.
+    // Driven, for signet and linear-app: an unknown mode through main prints the reason, then its NEXT line, on stderr.
     // gh-app.test.mjs's unknown-mode case drives gh-app's.
     if (name === 'gh-app') return;
     const out = [];

@@ -77,7 +77,7 @@ test('agent app checker: a pinned app\'s PR, with every commit by the app, is in
 
 // PACT-225 C4: the owner's own change to the app's permissions doesn't drop the app.
 test('agent app checker: a pinned app whose permissions the owner changed still counts', () => {
-  const permissions = { ...CLAIM_PERMISSIONS, actions: 'write', administration: 'write' };
+  const permissions = { ...CLAIM_PERMISSIONS, actions: 'read', administration: 'write' };
   delete permissions.checks;
   const r = run(prRecords(bot()), { [`apps/${APP_SLUG}`]: JSON.stringify(app({ permissions })) });
   assertPasses(r);

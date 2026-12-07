@@ -50,7 +50,7 @@ test('mintToken asks for one repo and the set\'s permissions, signed as the app 
 // A lost permission is minted with a set that doesn't ask for it: GitHub refuses a set that asks for one the app lacks, which the fake doesn't model.
 test('mintToken mints after the owner changes the app\'s permissions, asking only for the set\'s own', async t => {
   const changes = [
-    ['gained actions write', 'gh', p => { p.actions = 'write'; }],
+    ['lowered actions to read', 'git', p => { p.actions = 'read'; }],
     ['gained administration write', 'gh', p => { p.administration = 'write'; }],
     ['lost checks', 'git', p => { delete p.checks; }],
   ];
@@ -597,7 +597,7 @@ test('setup stores the key as DER, writes the pin and the gitconfig, reads the h
 // PACT-225 C2: setup pins an app whatever permissions the owner gave it, so setup is a way back after any change.
 test('setup pins an app whose permissions differ from the gh set', async t => {
   const w = fresh(t);
-  Object.assign(w.state.app.permissions, { actions: 'write', administration: 'write', emails: 'read' });
+  Object.assign(w.state.app.permissions, { actions: 'read', administration: 'write', emails: 'read' });
   delete w.state.app.permissions.checks;
   assert.equal(await main(setupArgs(w), w.io), 0, printed(w).err);
   assert.equal(readPinFile(w).apps.claude.app_id, IDS.app);

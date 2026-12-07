@@ -26,11 +26,13 @@ export const PACT_COMMANDS = Object.freeze([...DEFAULT_COMMANDS, 'make-it-so']);
 // gate/shared.mjs. A tool installs to TOOLS_DEST<name>.mjs only when the
 // configuration's tools list names it; gh-app is the exception: it is on the
 // list so seam A takes its file, but the tools list refuses it, and only the
-// agent-identity switch (a later ticket of #599) installs it.
-export const PACT_TOOLS = Object.freeze(['poster', 'cleaner', 'clef', 'coverage', 'gh-app', 'signet']);
+// agent-identity switch (a later ticket of #599) installs it. linear-app (spec
+// 0033) is on it the same way, and the tools list refuses it until its deny
+// rules ship.
+export const PACT_TOOLS = Object.freeze(['poster', 'cleaner', 'clef', 'coverage', 'gh-app', 'signet', 'linear-app']);
 // The modules that pact tools load (spec 0026 S2): the install's own copy of PACT_MODULES in gate/shared.mjs. A module
 // installs to TOOLS_DEST<name>.mjs whenever a tool named for it installs, and is never a tools-list name.
-export const PACT_MODULES = Object.freeze({ keystore: Object.freeze(['gh-app', 'signet']) });
+export const PACT_MODULES = Object.freeze({ keystore: Object.freeze(['gh-app', 'signet', 'linear-app']) });
 const TOOLS_DEST = '.pact/tools/';
 // The pact's hook scripts (#482), the install's own copies of PACT_HOOKS and HOOK_SWITCH in gate/seam-a-core.mjs: pact/hooks/<name>.mjs
 // installs to HOOKS_DEST<name>.mjs only while its switch is on: compact-handoff with the auto-compact window, usage-pause with a usage line (spec 0030 D8).
@@ -1576,7 +1578,8 @@ export function toolsBlock(on, stagedRels, model = null) {
   const staged = new Set(stagedRels);
   const out = ['Tools:'];
   // #599: gh-app is not listed here; only the agent-identity switch installs it, never this list.
-  const listable = PACT_TOOLS.filter(n => n !== 'gh-app');
+  // Spec 0033: linear-app is not listed until its deny rules ship; the tools list refuses it.
+  const listable = PACT_TOOLS.filter(n => n !== 'gh-app' && n !== 'linear-app');
   for (const name of listable) out.push(`  ${name}: ${on.includes(name) ? 'on' : 'off'}${staged.has(`pact/tools/${name}.mjs`) ? '' : ' (not in this commit)'}`);
   const example = listable.find(name => staged.has(`pact/tools/${name}.mjs`));
   out.push(example ? `  To turn one on, list its name in ${CONFIG_REL}, for example: "tools": ["${example}"]` : '  No pact tool that can be turned on is in this commit.');

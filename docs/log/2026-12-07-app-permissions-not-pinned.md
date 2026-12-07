@@ -10,5 +10,5 @@ The owner gave his Claude app Actions write. gh-app's pin check required the app
 ## Record
 
 - Issue: `PACT-225`. The lens reports are comments on it.
-- Pull request: #812. #811, which raises the gh set to `actions: write`, is separate.
+- Pull requests: #811, the stopgap that raised the gh set to `actions: write` so sessions can re-run CI, and #812, this change. `agent-identity.md` and `threat-model.md` now say that `gh run` and `gh workflow` writes go out as the app.
 - Notes for the owner, not built: a `status` note that names the permissions the app holds beyond the gh set (Hardening; its attacker is out of scope).

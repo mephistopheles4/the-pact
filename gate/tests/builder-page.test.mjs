@@ -1749,7 +1749,7 @@ test('stub page: Settings holds these sections and switches only, and a default 
 // #280 C5: the tools list works as the commands list does: left as is until set on the page, then saved as set.
 test('a tools list set on the page is saved in the installer\'s order, and wins over the folder\'s; left as is, the folder\'s is kept', () => {
   // #599 T1 (r3 X-N3): gh-app is the one exception: only the agent-identity switch installs it, so the page never lists it.
-  assert.deepEqual(L.OPT_TOOLS.map(c => c.name), PACT_TOOLS.filter(n => n !== 'gh-app'));
+  assert.deepEqual(L.OPT_TOOLS.map(c => c.name), PACT_TOOLS.filter(n => n !== 'gh-app' && n !== 'linear-app'));
   // PACT-61 S4: the page's row for clef says what the dry run's WARN line says.
   assert.ok(L.OPT_TOOLS.find(c => c.name === 'clef').what.includes('downloads a llama.cpp server build (about 12–38 MB) and a Clef model (about 6.7 GB, or about 19.5 GB for the full variant) from GitHub and Hugging Face, then runs them on this machine, listening on 127.0.0.1 only.'));
   const s = L.startState();

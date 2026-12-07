@@ -6,7 +6,7 @@
 //
 // A module, not a tool: it has no main, reads no arguments and does nothing on
 // import or when run. No mode of any tool reads a value out of it for the
-// caller. Each caller has a namespace (gh-app or signet), and makeStore
+// caller. Each caller has a namespace (gh-app, signet or linear-app), and makeStore
 // refuses any target outside `the-pact/<namespace>/` before a backend runs.
 // A process running as the owner can still import it and read any target:
 // that is a speed bump, not a control.
@@ -20,7 +20,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { join } from 'node:path';
 
 /** The callers the store serves; each keeps its targets under the-pact/<namespace>/. */
-export const NAMESPACES = Object.freeze(['gh-app', 'signet']);
+export const NAMESPACES = Object.freeze(['gh-app', 'signet', 'linear-app']);
 
 /** A refusal: an id the calling tool turns into its own fixed words, never a message. */
 export class Refusal extends Error {

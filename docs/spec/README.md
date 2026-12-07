@@ -13,6 +13,7 @@ None yet.
 
 ## All specs
 
+- [0033-linear-app-identity](0033-linear-app-identity.md) — `linear-app`, an opt-in pact tool: each provider's Linear MCP entry in Claude Code, Codex and Antigravity reads its own app's client-credentials token from the shared key store, minted with the client read through signet from Proton Pass
 - [0032-antigravity-identity-invocation](0032-antigravity-identity-invocation.md) — a delta on 0010: add `gh-app.mjs git --provider <p> -- <git args>` and render literal tool paths in Antigravity guidance and guard messages so identity commands stay prefix-matchable without env-var prefixes or widened allow rules
 - [0031-scriptorium-page-link](0031-scriptorium-page-link.md) — the Scriptorium's page joins grimoire's page link, as eagle-eye runs it: unique control names, **Send to your agent** in place of **Export**, `take.mjs` writing the sent configuration into `~/.pact` for the install's dry run and the owner's go-ahead, the security settings marked for the owner only, a draft kept in a linked page's tab, and `/pact:scriptorium` opening the page linked
 - [0030-usage-pause-hooks](0030-usage-pause-hooks.md) — cross-harness 5-hour and weekly usage-pause hook (`pact/hooks/usage-pause.mjs`) reading status-line snapshots on Claude Code and Antigravity CLI and `token_count` events on Codex, nudging once per window without blocking
