@@ -683,8 +683,8 @@ test('the default branch is kept while its worktree goes; a branch name outside 
   f.git(f.root, 'branch', 'trunk');
   f.git(f.root, 'update-ref', 'refs/remotes/origin/trunk', 'trunk');
   f.add('t', 'trunk');
-  f.git(f.root, 'branch', 'odd+name');
-  f.add('o', 'odd+name');
+  f.git(f.root, 'branch', 'odd=name');
+  f.add('o', 'odd=name');
   // A tag named trunk at a commit on no branch: a read of `trunk` rather than refs/heads/trunk would keep t.
   const loose = f.git(f.root, 'commit-tree', 'HEAD^{tree}', '-p', 'HEAD', '-m', 'loose');
   f.git(f.root, 'tag', 'trunk', loose);
@@ -701,6 +701,29 @@ test('the default branch is kept while its worktree goes; a branch name outside 
   g.add('m', '-b', 'master');
   const s = g.run(['show']);
   assert.match(block(s.out, 'm'), /^ {2}branch kept: the default branch$/m, 'main and master, when origin/HEAD is not known');
+});
+
+// PACT-231 C5: folder and branch names take Unicode letters, digits and combining marks, and `+` and `@`.
+test('a folder or branch name with a non-ASCII letter, a combining mark, + or @ is read, shown bare and removed; a format character still keeps it', t => {
+  const f = makeRepo(t);
+  const names = { 'café': 'fix/café', 'naïve': 'fix/naïve', 'a+b': 'a+b', 'x@y': 'feat/x@y', '文字1': '文字/١' };
+  for (const [name, branch] of Object.entries(names)) f.add(name, '-b', branch);
+  f.add('bidi', '-b', 'a‮b');
+  const at = (out, name) => new RegExp(`^worktree ${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\n((?: {2}.*\\n?)*)`, 'm').exec(`${out}\n`)?.[1] ?? null;
+  const r = f.run(['show']);
+  assert.equal(r.code, 0, r.out);
+  for (const [name, branch] of Object.entries(names)) {
+    assert.match(at(r.out, name) ?? '', new RegExp(`^ {2}branch ${branch.replace(/[+]/g, '\\+')} at [0-9a-f]{7}\\n(?:.*\\n)*? {2}tag [0-9a-f]{10}\\n$`), `${name}: ${r.out}`);
+  }
+  assert.equal(at(r.out, 'bidi'), '  kept: a branch name the cleaner does not read\n', r.out);
+  assert.equal(tagsOf(r.out).length, Object.keys(names).length);
+  const one = f.run(['show', '--worktree', 'café']);
+  assert.equal(one.code, 0, one.out);
+  assert.equal(tagsOf(one.out).length, 1, one.out);
+  const rm = f.run(['remove', '--yes', tagsOf(r.out).join(',')]);
+  assert.equal(rm.code, 0, rm.out);
+  for (const name of Object.keys(names)) assert.ok(!existsSync(f.wt(name)), `${name}: ${rm.out}`);
+  for (const bad of ['a b', 'a‮b', 'a​b', 'a:b', '-a', '.a', '́a']) assert.match(f.run(['show', '--worktree', bad]).out, /^REFUSED usage\/worktree-name/m, JSON.stringify(bad));
 });
 
 // #438 C9
@@ -823,9 +846,9 @@ test('PACT-52: each usage refusal prints a NEXT line that says what to do, above
     [['show', '--zzbogus'], 'usage/unknown-option', /`--recoverable`.*`--repo <dir>`.*`--worktree <name>`.*`--yes <tag>.*`--override <folder>=<tag>/],
     [['show', '--repo'], 'usage/value', /takes a value straight after it/],
     [['show', '--recoverable', '--recoverable'], 'usage/repeated', /once each/],
-    [['show', '--worktree', '../zzname'], 'usage/worktree-name', /plain folder name.*letters, digits, dot, underscore and dash, starting with a letter, digit or underscore.*no slash.*Copy the name from a show block and run again/],
+    [['show', '--worktree', '../zzname'], 'usage/worktree-name', /plain folder name.*letters and digits in any script, combining marks, dot, underscore, dash, plus and at, starting with a letter, digit or underscore.*no slash.*Copy the name from a show block and run again/],
     [['remove', '--yes', 'zzxyz'], 'usage/tag', /10-character tags.*16-character override tags/],
-    [['remove', '--override', 'zz/b=0123456789abcdef'], 'usage/override-name', /<folder>=<tag>.*letters, digits, dot, underscore and dash, starting with a letter, digit or underscore.*no slash.*Copy the pair from the show block and run again/],
+    [['remove', '--override', 'zz/b=0123456789abcdef'], 'usage/override-name', /<folder>=<tag>.*letters and digits in any script, combining marks, dot, underscore, dash, plus and at, starting with a letter, digit or underscore.*no slash.*Copy the pair from the show block and run again/],
     [['remove'], 'usage/yes-missing', /Run show, then remove/],
   ];
   const seen = new Set();
