@@ -1,6 +1,7 @@
 # Spec: the Scriptorium's page joins the page link
 
-Status: draft 6, after the reopened Design's round 1 on draft 5. The owner
+Status: draft 7, after the reopened Design's rounds 1 (on draft 5) and 2,
+declared final (on draft 6). The owner
 corrected the scope read-back (S12.1): **Send to your agent** takes the place
 of **Export**, and the agent writes the files and runs the dry run. Drafts 1
 to 4 had Design rounds 1 and 2 and a security pair's further read on
@@ -199,9 +200,10 @@ line end:
    `Configuration:` block, each `WARN` line, its Drift, Overwrite and Add
    lines, and the apply command it prints. It asks for the clone's folder in
    each session. On drift, or the warning that the checkout is behind the
-   last install, it stops and asks, as `docs/install.md` says. The pact keeps
-   `--review-folder` for the owner; the owner can run it to read the
-   rendered rules.
+   last install, it stops and asks, as `docs/install.md` says. It runs the
+   dry run with `--review-folder` set to a new folder in the system's
+   temporary folder, and for each part the dry run says the configuration
+   edits, it shows the owner that part's text in the rendered rules.
 4. **It installs only on the owner's go-ahead** in chat, with the apply
    command the dry run printed, as the pact's rules say today. After the
    apply, it runs `take.mjs --done`, which deletes the take's backup.
@@ -226,7 +228,11 @@ line end:
 `builder/take.mjs` is today's **Save to a folder**, run in Node: the half of
 the save that reads the folder moves out of the page into it. What it writes
 into `config.json`, `builder.json` and `blocks/` is what the save wrote, with
-one departure: `decision-model` (S3.4.4).
+one departure: `decision-model` (S3.4.4). The folder half of the save, and
+the page's file checks, move into `builder/take-core.mjs`, which `take.mjs`
+imports and `build.mjs` inlines into the page through a `take-code` mark, as
+`partsCode` inlines `parts.mjs`. `take.mjs` finds the kit's root from its own
+path, as `build.mjs` does.
 
 ```text
 node ~/.pact/builder/builder/take.mjs <send-file> [--into <folder>] [--agent <name> [--replaces-pact]] [--decision-model]
@@ -239,23 +245,29 @@ node ~/.pact/builder/builder/take.mjs --done [--into <folder>]
    save merged it (`keepFolderKeys`, the folder half of `builderWith`,
    `topKeys`, `harnessesWith`), and each `blocks/<name>.md`; with `--agent`,
    one agent file (S3.4.3); and its backup (S3.4.6). Nothing else. It writes
-   each file under a temporary name in the same folder and then renames it.
+   each file under a temporary name in the same folder, one that does not end
+   in `.md`, and then renames it.
 2. **Its own checks.** It takes a file's place from its `path`, never from
    `goes`. It refuses, writing nothing: a send that is not `"scriptorium": 2`;
    a path that is not `config.json`, `blocks/<name>.md` or
    `agents/<name>.md`, with `<name>` matching the page's `AGENT_FILE_NAME_RE`
    or the block name rule; an `--agent` name that doesn't match the same rule
    or that the send doesn't carry; a file that fails the page's own checks,
-   which move into a module both share (`ownProblems` and `blockProblems`:
+   which move into `builder/take-core.mjs` with the folder half of the save
+   (`ownProblems` and `blockProblems`:
    the frontmatter `name:`, the size, control and invisible characters, the
-   block rules); and a folder `config.json` or `builder.json` that the save
+   block rules, and a name Windows keeps for a device: `con`, `nul`, `aux`,
+   `prn`, `com1` to `com9`, `lpt1` to `lpt9`); and a folder `config.json` or `builder.json` that the save
    refused (not JSON, not an object, a key given twice). The send's
    `problems` play no part. Each refusal is one line `REFUSED <why>`, then
    `NEXT: <what to do>`.
 3. **Agent files** are written only with `--agent <name>`, one per run, to
    `~/.claude/agents/<name>.md`, or `<folder>/agents/<name>.md` with
-   `--into`. A name whose file the install placed (listed in
-   `~/.pact/install.json`) also needs `--replaces-pact`.
+   `--into`. A name whose file the install placed also needs
+   `--replaces-pact`: a name on the kit's own list of pact agents (as
+   `build.mjs` reads it), or a `files` entry of `~/.pact/install.json` whose
+   `path` is `.claude/agents/<name>.md` (with `--into`, `<folder>/install.json`).
+   A record that is there but can't be read is a refusal.
 4. **`decision-model`.** Without `--decision-model`, the written
    `config.json` holds the folder's `decision-model` key as it was, or none
    when the folder has none, whatever the send and its `tools` say. With it,
@@ -271,7 +283,13 @@ node ~/.pact/builder/builder/take.mjs --done [--into <folder>]
    `~/.pact/take-backup/` (`<folder>/take-backup/` with `--into`), with
    agent files under `agents/`, unless that folder already holds a copy of
    it: the first copy stands while a take not yet installed stands, so a
-   second send can't overwrite it. A file the take creates is listed there to
+   second send can't overwrite it. The backup records the install record as
+   it was when the backup began (its `commit`, `digest` and configuration
+   hash). When `install.json` has changed since, an install came between: a
+   take deletes that backup first and says so, and `--restore` refuses, with
+   `NEXT: run take.mjs --done; an install has happened since the backup`. So
+   an apply the owner ran by hand, or a session that ended before `--done`,
+   leaves no backup that would undo an install. A file the take creates is listed there to
    delete. `--restore` puts every file back as the backup holds it and
    deletes the backup; `--done` deletes the backup. The save's `.bak` copies
    go.
@@ -389,7 +407,8 @@ After step 5, which renders the page, the command adds a step:
 > **When a send comes,** or I paste one, say it back as the Scriptorium spec
 > says, then take it with `take.mjs` and show me the lines it changed. Run
 > the install's dry run from my pact clone (ask me its folder in each
-> session), and show me all of it. On drift, or a warning that the checkout
+> session) with `--review-folder` in the system's temporary folder, and show
+> me all of it, with the rendered text of each part it says I edit. On drift, or a warning that the checkout
 > is behind the last install, stop and ask me. Install only on my go-ahead,
 > with the apply command it printed, then run `take.mjs --done`. When I hold
 > it, offer `take.mjs --restore`. Ask me for each agent file by name, with
@@ -430,7 +449,11 @@ which is the merge of this spec:
    writes act before an install, and each waits for the owner's yes by name:
    an agent file, shown to the owner first, and `decision-model`. `take.mjs`
    runs its own checks on what it writes and never trusts the send's
-   `problems`. Left out, under "A guard names its attacker", since the
+   `problems`. The owner's yes by name for an agent file, `--replaces-pact`,
+   `--decision-model` and `--restore` are rules this boundary rests on, as the
+   go-ahead for the apply is: no deny rule or harness check holds the agent
+   to them.
+   Left out, under "A guard names its attacker", since the
    attacker is local and out of scope: `take.mjs` refusing a link in place of
    a folder or file it writes, as the installer does for blocks.
 4. **What leaves the machine.** What the agent reads on the owner's page,
@@ -498,7 +521,10 @@ address, is accepted at S12.3).
    `decision-model` key, or writes none when the folder has none and the send
    says `jev`, which is where the take departs from the save. A second take
    keeps the first backup; `--restore` puts the folder back byte for byte;
-   `--done` deletes the backup.
+   `--done` deletes the backup; after a change to `install.json`, a take
+   deletes the backup first and `--restore` refuses; a device name is
+   refused. Its `--replaces-pact` cases use a fixture
+   `install.json` in the `--into` folder.
 8. A linked page loaded again in the same tab puts its draft back; a rebuilt
    page does not; a file page keeps none.
 9. `builder/page-link.mjs` without its source line has the recorded SHA-256.
@@ -508,12 +534,16 @@ address, is accepted at S12.3).
 11. The skill's step: a practice session opens the page linked, changes a
     playbook on the page when asked, names a marked control instead of
     changing it, says a send back without its path, takes it into a scratch
-    home with `--into <scratch>/.pact` and shows what changed, runs the dry
+    home in the system's temporary folder, outside any repository, with
+    `--into <scratch>/.pact` and shows what changed, runs the dry
     run with `--home <scratch>`, shows all of it, asks for the go-ahead,
     offers `--restore` when it is held, shows an agent file's text and asks
     for it by name, and says what `jev` sends. If the dry run can't read a
     scratch home, ticket 3 says so on PACT-154 and the practice session shows
     the dry run of the unchanged `~/.pact`.
+12. The install's dry run into a scratch home lists
+    `.pact/builder/builder/take.mjs` and `take-core.mjs`, and the page builds
+    from that kit copy.
 
 ## S10. How it is built
 
@@ -524,8 +554,10 @@ command's text is pact text), `node docs/toc.mjs`, `node typecheck/check.mjs`,
 and the gate through athanor: `athanor run changed`, then `athanor run` after
 the last change. Test evidence is CI's three jobs on the reviewed head.
 
-**Where.** `builder/take.mjs` (S3.4), `builder/scriptorium.mjs` (S2, S3, S4.1,
-S5), `builder/build.mjs` (the `build` value), `builder/page-link.mjs` (S6),
+**Where.** `builder/take.mjs` and `builder/take-core.mjs` (S3.4), with both
+added to the builder kit's list (`BUILDER_KIT` in `gate/install-core.mjs`
+and seam A's list in `gate/shared.mjs`), `builder/scriptorium.mjs` (S2, S3,
+S4.1, S5), `builder/build.mjs` (the `build` value and the `take-code` mark), `builder/page-link.mjs` (S6),
 `pact/commands/scriptorium.md` and `pact/commands/help.md` (S7),
 `docs/threat-model.md` (S8), `tsconfig.json`, `docs/reference.md` and
 `docs/install.md` (the take and where the copy comes from), and tests in
@@ -561,7 +593,7 @@ other path with `~`, never with the account's name.
 
 | # | Ticket | Ends with |
 | --- | --- | --- |
-| 1 | `take.mjs`: record the save's bytes for the fixtures; move the folder half of the save, and the page's file checks, into a module the page's save and `builder/take.mjs` both use; `takeOf(state)` on the page; the backup, `--restore` and `--done` | Claims 6 and 7 |
+| 1 | `take.mjs`: record the save's bytes for the fixtures; move the folder half of the save, and the page's file checks, into `builder/take-core.mjs`, which the page's save (through the `take-code` mark) and `builder/take.mjs` both use; `takeOf(state)` on the page; the backup, `--restore` and `--done`; both files on the kit's list | Claims 6, 7 and 12 |
 | 2 | The page: S2's names, S4.1's marks, **Send to your agent** in place of **Export**, `sendText` with `takeOf`, S5's draft, the `build` value | Claims 1, 2, 4 and 8, and 10's copy by hand |
 | 3 | The link: S6's copy and check, S7's words, S8's threat model, the docs | Claims 3, 5, 9, 10 and 11. The security pair on the diff. The owner tries it, by voice too, noted on PACT-154 |
 
@@ -623,5 +655,11 @@ only after it.
 6. **A take stands in `~/.pact` until the owner installs or restores it**
    (S3.3.5, S3.4.6): the next page and dry run show it, and the agent offers
    `--restore` when the owner holds. *This session's pick.*
+7. **Two mediums from the final round went into this draft with no further
+   review round:** `take.mjs` and `take-core.mjs` on the builder kit's list,
+   with the page inlining `take-core.mjs` (S3.4, S10, claim 12); and a backup
+   that records the install record, so `--restore` can't undo an install
+   (S3.4.6). *A trade-off for the owner: take them as written, or ask for a
+   read of them before ticket 1.*
 
 Signed: live-scriptorium-154
