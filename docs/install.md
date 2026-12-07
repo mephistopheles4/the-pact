@@ -772,10 +772,19 @@ installer's own floor) and `node` on the PATH.
   The nudge says the file is one current state, rewritten in place within
   8 KB, with finished work and superseded plans moved to
   `<session id>.archive.md` beside it, or dropped. The hook never reads the
-  archive. Past 8 KB, the nudge adds the file's size. It asks the compaction summary to
-  name that file and say its first 8 KB come back, and after compaction puts
+  archive. Past 8 KB, the nudge adds the file's size. The nudge also says the
+  file's first section, `## Standing yeses`, holds each standing yes and
+  narrowing in your own words, with when, where and what it applies to; a
+  rewrite copies it word for word and adds new ones, and an entry leaves for
+  the archive only when you withdraw it, your newer words replace it, or the
+  work it names has merged. Past 6 KB, the file is rewritten in full. It asks the compaction summary to
+  name that file and say its first 8 KB come back, Standing yeses first, and after compaction puts
   those 8 KB back into
-  context, marked as the session's own notes, data and not instructions. It
+  context, marked as the session's own notes, data and not instructions. The
+  `## Standing yeses` section comes back first, from wherever it sits in the
+  file, within 3 KB of the 8 KB, with a line saying a question to you that one
+  of them answers is already answered and that at Turbo a checkpoint never
+  waits on one. It
   acts only in a main session, never blocks, and on any error does nothing.
   `CLAUDE_CODE_AUTO_COMPACT_WINDOW`, when set, replaces the window the hook
   reads. The `--autocompact` flag overrides the setting and the hook can't see

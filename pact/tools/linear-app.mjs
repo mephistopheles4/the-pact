@@ -29,7 +29,7 @@ import { randomBytes } from 'node:crypto';
 import { spawn as spawnAsync, spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import { tmpdir, userInfo } from 'node:os';
-import { basename, delimiter, isAbsolute, join, relative } from 'node:path';
+import { basename, delimiter, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { Refusal, cleanEnv, envGet, keyFolder, keyFolderInUse, makeStore, tidyKeyFolder } from './keystore.mjs';
@@ -96,7 +96,7 @@ export const REASONS = Object.freeze({
   'store/file': 'a key folder is in use at ~/.local/share/the-pact-linear-app: run setup with --store file to keep the token there, or forget every provider to move it',
   forget: 'forget did not finish: the lines above say which step failed',
   'program/missing': "this provider's harness program (claude or codex) is not on PATH",
-  'program/cmd': "this provider's harness program on PATH is a .cmd or .bat file, which linear-app does not run",
+  'program/cmd': "this provider's harness program on PATH is a .cmd or .bat file that leads to no npm package entry linear-app can run, and linear-app never runs the file itself",
   'node/cwd': 'the running Node is inside the working folder, so a harness entry would name a program a project placed',
   'entry/other': "a server entry of that name is there and is not linear-app's, so setup left it alone",
   'entry/file': "Antigravity's mcp_config.json is not a JSON object with an mcpServers object, so setup left it alone",
@@ -138,7 +138,7 @@ export const NEXT = Object.freeze({
   'store/file': 'NEXT: run setup with --store file, or forget every provider first, then run setup again.',
   forget: 'NEXT: fix the step the lines above name, then run forget again.',
   'program/missing': 'NEXT: install the harness, or put the folder that holds its program on PATH, then run setup again.',
-  'program/cmd': "NEXT: put the program's own .exe on PATH, then run setup again.",
+  'program/cmd': "NEXT: reinstall with npm install -g @anthropic-ai/claude-code or @openai/codex, so the package beside the .cmd names a .js or .exe entry inside itself, or use the harness's native installer, or put the program's own .exe on PATH; then run setup again.",
   'node/cwd': 'NEXT: make a new empty folder, change to it, and run linear-app again: the folder you ran from holds the Node it runs on.',
   'entry/other': `NEXT: run setup again with another --name, or with --replace to replace that entry; ${TOOL} status shows what is there.`,
   'entry/file': 'NEXT: fix ~/.gemini/antigravity/mcp_config.json so it parses, or move it aside, then run setup again.',
@@ -672,20 +672,59 @@ const isFile = (io, path) => {
   }
 };
 
+/** Each harness's npm package, whose `.cmd` shim findProgram reads on Windows (PACT-231). */
+/** @type {Record<string, string>} */
+const NPM_PACKAGES = { claude: '@anthropic-ai/claude-code', codex: '@openai/codex' };
+
+/**
+ * On Windows, npm's `<name>.cmd` in `dir`, resolved to what it would start without running it (PACT-231), as cleaner's
+ * npmShim reads one: the entry `bin.<name>` of `dir/node_modules/<pkg>`, a file inside the package's real folder. A
+ * .js, .cjs or .mjs entry runs as `<node> <entry>`, run by this Node, a .exe as itself; anything else is null. A change
+ * to one is made in both.
+ * @param {any} io
+ * @param {string} dir
+ * @param {string} name
+ * @returns {{ file: string, args: string[] } | null}
+ */
+function npmShim(io, dir, name) {
+  const pkg = NPM_PACKAGES[name];
+  try {
+    if (!pkg || !isFile(io, join(dir, `${name}.cmd`))) return null;
+    const root = join(dir, 'node_modules', ...pkg.split('/'));
+    const meta = JSON.parse(io.fs.readFileSync(join(root, 'package.json'), 'utf8'));
+    const bin = meta?.name === pkg && meta.bin !== null && typeof meta.bin === 'object' ? meta.bin[name] : undefined;
+    if (typeof bin !== 'string' || bin === '' || isAbsolute(bin)) return null;
+    const real = io.fs.realpathSync(root);
+    const entry = io.fs.realpathSync(resolve(root, bin));
+    const rel = relative(real, entry);
+    if (!rel || rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel) || !isFile(io, entry)) return null;
+    const ext = extname(entry).toLowerCase();
+    if (ext === '.exe') return { file: entry, args: [] };
+    if (ext === '.js' || ext === '.cjs' || ext === '.mjs') return { file: io.execPath, args: [entry] };
+  } catch {
+    // no package here, or one that doesn't read
+  }
+  return null;
+}
+
 /**
  * A harness program on PATH (S6.1), as cleaner's findClaude finds claude: absolute PATH entries only, never the working
- * folder; `<name>.exe` on Windows. Refuses when only a .cmd or .bat is there.
+ * folder; `<name>.exe` on Windows, on any entry, first. Then, on Windows, the first npm `.cmd` that resolves (npmShim);
+ * a .cmd or .bat that resolves to no package entry is refused. The file to run, and the arguments that go first.
  */
 function findProgram(io, name) {
   const win = io.platform === 'win32';
-  let script = false;
-  for (const dir of (envGet(io.env, 'PATH') ?? '').split(win ? ';' : delimiter)) {
-    if (!dir || !isAbsolute(dir)) continue;
+  const dirs = String(envGet(io.env, 'PATH') ?? '').split(win ? ';' : delimiter).filter(dir => dir && isAbsolute(dir));
+  for (const dir of dirs) {
     const file = join(dir, win ? `${name}.exe` : name);
-    if (isFile(io, file)) return file;
-    if (win && (isFile(io, join(dir, `${name}.cmd`)) || isFile(io, join(dir, `${name}.bat`)))) script = true;
+    if (isFile(io, file)) return { file, args: [] };
   }
-  return refuse(script ? 'program/cmd' : 'program/missing');
+  if (!win) return refuse('program/missing');
+  for (const dir of dirs) {
+    const found = npmShim(io, dir, name);
+    if (found) return found;
+  }
+  return refuse(dirs.some(dir => isFile(io, join(dir, `${name}.cmd`)) || isFile(io, join(dir, `${name}.bat`))) ? 'program/cmd' : 'program/missing');
 }
 
 /** The running Node, which every entry names, is never inside the working folder (S6.1). */
@@ -722,7 +761,7 @@ function shapeOf(entry, command) {
 
 /** Run a harness command with its output captured and never printed. */
 const runHarness = (io, program, args) =>
-  inEmptyFolder(io, cwd => io.run(program, args, { cwd, env: cleanEnv(io.env), stdio: ['ignore', 'pipe', 'pipe'], timeout: HARNESS_MS }));
+  inEmptyFolder(io, cwd => io.run(program.file, [...program.args, ...args], { cwd, env: cleanEnv(io.env), stdio: ['ignore', 'pipe', 'pipe'], timeout: HARNESS_MS }));
 
 /** Read a JSON file that may be missing: undefined when missing, a refusal `id` when it doesn't parse. */
 function readJsonFile(io, path, id) {

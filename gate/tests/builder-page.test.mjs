@@ -723,12 +723,14 @@ test('a skill with a command compiles to its name, then its command, then the mo
 });
 
 // PACT-96 S4, C4: a command outside the shape is refused by the builder's check and by the page's own check.
-test('bad builder file: a skill whose command is not lowercase letters, digits and hyphens from a letter, 1 to 40 long, is a workflow error', t => {
+// PACT-231 C6: '_' and upper case are in the shape.
+test('bad builder file: a skill whose command is not letters, digits, underscores and hyphens from a letter, 1 to 40 long, is a workflow error', t => {
   const skill = command => ({ id: 'k', stage: 'build', skill: 'impeccable:impeccable', mode: 'used', when: 'every-build', words: '', on: true, command });
   const refusals = command => checkBuilder(REPO, builderFile(t, graphWith(g => (g.skills = [skill(command)])), GOOD_BLOCKS)).refusals;
   assert.deepEqual(refusals('shape'), []);
   assert.deepEqual(refusals('a'.repeat(40)), []);
-  for (const bad of ['Bad cmd', 'Shape', '1shape', '-shape', 'a b', 'a'.repeat(41), '', 'x\n', 7]) assert.ok(refusals(bad).some(m => /skill k: the command must be/.test(m)), JSON.stringify(bad));
+  for (const good of ['Shape', 'deploy_prod', 'Deploy-2']) assert.deepEqual(refusals(good), [], good);
+  for (const bad of ['Bad cmd', '_shape', 'sh.ape', 'caf\u00e9', '1shape', '-shape', 'a b', 'a'.repeat(41), '', 'x\n', 7]) assert.ok(refusals(bad).some(m => /skill k: the command must be/.test(m)), JSON.stringify(bad));
   // The page's own check says the same, and a save of a good command keeps it in builder.json.
   const s = L.initialState();
   s.parts.workflowGraph.skills = [skill('Bad cmd')];

@@ -2,7 +2,7 @@
 <html lang="en" data-vl-theme="sheet">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-uwAFthBUmSrnZp2WgwH4Qfy89f9gq4pMUy5p8NJscLg='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-5u/+WLhfy4Lbr6aTk4QDWHH24w8Glp0wdcUpmnd4fVs='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
 <script>try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.setAttribute('data-vl-scheme','dark')}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Scriptorium</title>
@@ -8900,8 +8900,8 @@ const ID_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const AGENT_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 // A skill or a command, as the builder file's own lists name them: a command may lead with a /.
 const SKILL_RE = /^\/?[A-Za-z0-9][A-Za-z0-9:._-]{0,79}$/;
-// A skill's own command (PACT-96): lowercase letters, digits and '-', from a letter, 1 to 40 characters.
-const COMMAND_RE = /^[a-z][a-z0-9-]{0,39}$/;
+// A skill's own command (PACT-96, PACT-231): ASCII letters, digits, '_' and '-', from a letter, 1 to 40 characters.
+const COMMAND_RE = /^[A-Za-z][A-Za-z0-9_-]{0,39}$/;
 const isObj = v => typeof v === 'object' && v !== null && !Array.isArray(v);
 const keysIn = (o, ks) => Object.keys(o).every(k => ks.includes(k));
 // One line of text that keeps a table cell whole: no line break and no bar.
@@ -9006,7 +9006,7 @@ function partsProblems(p) {
       kids.add(k.id);
       if (!ids.has(k.stage)) werr(`skill ${k.id}: its stage is not in the graph`);
       if (typeof k.skill !== 'string' || !SKILL_RE.test(k.skill)) werr(`skill ${k.id}: the skill's name must be letters, digits, '.', '_', '-' or ':', with an optional leading /`);
-      if (Object.hasOwn(k, 'command') && (typeof k.command !== 'string' || !COMMAND_RE.test(k.command))) werr(`skill ${k.id}: the command must be 1 to 40 characters: lowercase letters, digits and '-', starting with a letter`);
+      if (Object.hasOwn(k, 'command') && (typeof k.command !== 'string' || !COMMAND_RE.test(k.command))) werr(`skill ${k.id}: the command must be 1 to 40 characters: letters, digits, '_' and '-', starting with a letter`);
       if (!SKILL_MODES.includes(k.mode)) werr(`skill ${k.id}: mode must be offered or used`);
       if (!Object.hasOwn(OFFER_WHENS, k.when)) werr(`skill ${k.id}: when must be one of ${Object.keys(OFFER_WHENS).join(', ')}`);
       if (k.when === 'words' ? !lineOk(k.words, C.line) || !String(k.words).trim() : Object.hasOwn(k, 'words') && k.words !== '') werr(`skill ${k.id}: words, one line of at most ${C.line} characters, only and always with when "words"`);

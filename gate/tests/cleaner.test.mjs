@@ -683,8 +683,8 @@ test('the default branch is kept while its worktree goes; a branch name outside 
   f.git(f.root, 'branch', 'trunk');
   f.git(f.root, 'update-ref', 'refs/remotes/origin/trunk', 'trunk');
   f.add('t', 'trunk');
-  f.git(f.root, 'branch', 'odd+name');
-  f.add('o', 'odd+name');
+  f.git(f.root, 'branch', 'odd=name');
+  f.add('o', 'odd=name');
   // A tag named trunk at a commit on no branch: a read of `trunk` rather than refs/heads/trunk would keep t.
   const loose = f.git(f.root, 'commit-tree', 'HEAD^{tree}', '-p', 'HEAD', '-m', 'loose');
   f.git(f.root, 'tag', 'trunk', loose);
@@ -701,6 +701,30 @@ test('the default branch is kept while its worktree goes; a branch name outside 
   g.add('m', '-b', 'master');
   const s = g.run(['show']);
   assert.match(block(s.out, 'm'), /^ {2}branch kept: the default branch$/m, 'main and master, when origin/HEAD is not known');
+});
+
+// PACT-231 C5: folder and branch names take Unicode letters, digits and combining marks, and `+` and `@`.
+test('a folder or branch name with a non-ASCII letter, a combining mark, + or @ is read, shown bare and removed; a format character still keeps it', t => {
+  const f = makeRepo(t);
+  const names = { 'caf\u00e9': 'fix/caf\u00e9', 'nai\u0308ve': 'fix/nai\u0308ve', 'a+b': 'a+b', 'x@y': 'feat/x@y', '\u6587\u5b571': '\u6587\u5b57/\u0661' };
+  for (const [name, branch] of Object.entries(names)) f.add(name, '-b', branch);
+  f.add('bidi', '-b', 'a\u202eb');
+  // macOS git precomposes a decomposed name (core.precomposeunicode), so names are compared composed.
+  const at = (out, name) => new RegExp(`^worktree ${name.normalize('NFC').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\n((?: {2}.*\\n?)*)`, 'm').exec(`${out.normalize('NFC')}\n`)?.[1] ?? null;
+  const r = f.run(['show']);
+  assert.equal(r.code, 0, r.out);
+  for (const [name, branch] of Object.entries(names)) {
+    assert.match(at(r.out, name) ?? '', new RegExp(`^ {2}branch ${branch.normalize('NFC').replace(/[+]/g, '\\+')} at [0-9a-f]{7}\\n(?:.*\\n)*? {2}tag [0-9a-f]{10}\\n$`), `${name}: ${r.out}`);
+  }
+  assert.equal(at(r.out, 'bidi'), '  kept: a branch name the cleaner does not read\n', r.out);
+  assert.equal(tagsOf(r.out).length, Object.keys(names).length);
+  const one = f.run(['show', '--worktree', 'caf\u00e9']);
+  assert.equal(one.code, 0, one.out);
+  assert.equal(tagsOf(one.out).length, 1, one.out);
+  const rm = f.run(['remove', '--yes', tagsOf(r.out).join(',')]);
+  assert.equal(rm.code, 0, rm.out);
+  for (const name of Object.keys(names)) assert.ok(!existsSync(f.wt(name)), `${name}: ${rm.out}`);
+  for (const bad of ['a b', 'a\u202eb', 'a\u200bb', 'a:b', '-a', '.a', '\u0301a']) assert.match(f.run(['show', '--worktree', bad]).out, /^REFUSED usage\/worktree-name/m, JSON.stringify(bad));
 });
 
 // #438 C9
@@ -823,9 +847,9 @@ test('PACT-52: each usage refusal prints a NEXT line that says what to do, above
     [['show', '--zzbogus'], 'usage/unknown-option', /`--recoverable`.*`--repo <dir>`.*`--worktree <name>`.*`--yes <tag>.*`--override <folder>=<tag>/],
     [['show', '--repo'], 'usage/value', /takes a value straight after it/],
     [['show', '--recoverable', '--recoverable'], 'usage/repeated', /once each/],
-    [['show', '--worktree', '../zzname'], 'usage/worktree-name', /plain folder name.*letters, digits, dot, underscore and dash, starting with a letter, digit or underscore.*no slash.*Copy the name from a show block and run again/],
+    [['show', '--worktree', '../zzname'], 'usage/worktree-name', /plain folder name.*letters and digits in any script, combining marks, dot, underscore, dash, plus and at, starting with a letter, digit or underscore.*no slash.*Copy the name from a show block and run again/],
     [['remove', '--yes', 'zzxyz'], 'usage/tag', /10-character tags.*16-character override tags/],
-    [['remove', '--override', 'zz/b=0123456789abcdef'], 'usage/override-name', /<folder>=<tag>.*letters, digits, dot, underscore and dash, starting with a letter, digit or underscore.*no slash.*Copy the pair from the show block and run again/],
+    [['remove', '--override', 'zz/b=0123456789abcdef'], 'usage/override-name', /<folder>=<tag>.*letters and digits in any script, combining marks, dot, underscore, dash, plus and at, starting with a letter, digit or underscore.*no slash.*Copy the pair from the show block and run again/],
     [['remove'], 'usage/yes-missing', /Run show, then remove/],
   ];
   const seen = new Set();
@@ -2101,31 +2125,35 @@ function finished(f, name, over = {}) {
   return dir;
 }
 /** PATH holding a fake claude (or none) and git's own folder, so no real claude on this host is found. */
-function stopEnv(t, f, { claude = true } = {}) {
+function stopEnv(t, f, { claude = true, shim } = {}) {
   const bin = tempDir(t, 'pact-cleaner-bin-');
-  const exe = join(bin, process.platform === 'win32' ? 'claude.exe' : 'claude');
-  if (claude) writeFileSync(exe, '');
+  let exe = join(bin, process.platform === 'win32' ? 'claude.exe' : 'claude');
+  if (claude && !shim) writeFileSync(exe, '');
   const env = Object.fromEntries(Object.entries(f.env).filter(([k]) => k.toUpperCase() !== 'PATH'));
-  env.PATH = [bin, dirname(findGit(f.env))].join(delimiter);
-  return { env, exe };
+  env.PATH = [shim ? shim.dir : bin, dirname(findGit(f.env))].join(delimiter);
+  // Through npm's shim (PACT-231), claude is this Node with the package's entry first.
+  if (shim) exe = process.execPath;
+  return { env, exe, cli: shim ? join(shim.root, 'cli.js') : undefined };
 }
 /**
  * The io of a run that can stop: the stand-in for `claude stop <id>` runs `during`, removes the session file whose
  * jobId it is given and answers `answer` (exit 0 by default). Time is a fake clock moved by the sleeps.
  */
-function stopIo(t, f, { afterStatus, claude = true, answer = { status: 0, stdout: '', stderr: '' }, during, alive = () => false } = {}) {
-  const { env, exe } = stopEnv(t, f, { claude });
+function stopIo(t, f, { afterStatus, claude = true, shim, answer = { status: 0, stdout: '', stderr: '' }, during, alive = () => false } = {}) {
+  const { env, exe, cli } = stopEnv(t, f, { claude, shim });
   const clock = { now: 0, sleeps: [] };
   let statusSeen = false;
-  const rec = recording((file, args, opts) => {
+  const isClaude = (file, args) => file === exe && (cli === undefined || args[0] === cli);
+  const rec = recording((file, all, opts) => {
     // The first status read of a run is remove's own; what `afterStatus` does lands before the re-read of S3.2.
-    if (afterStatus && !statusSeen && args.includes('status')) {
+    if (afterStatus && !statusSeen && all.includes('status')) {
       statusSeen = true;
-      const r = spawnSync(file, args, opts);
+      const r = spawnSync(file, all, opts);
       afterStatus();
       return r;
     }
-    if (file !== exe) return null;
+    if (!isClaude(file, all)) return null;
+    const args = cli === undefined ? all : all.slice(1);
     during?.(args[1]);
     if (answer.status === 0 && !answer.error) {
       for (const n of readdirSync(sessionsOf(f))) {
@@ -2138,8 +2166,8 @@ function stopIo(t, f, { afterStatus, claude = true, answer = { status: 0, stdout
     }
     return answer;
   });
-  const stops = () => rec.calls.filter(c => c.file === exe);
-  return { over: { env, spawn: rec.spawn, sleep: ms => { clock.now += ms; clock.sleeps.push(ms); }, now: () => clock.now, alive }, rec, exe, stops, clock };
+  const stops = () => rec.calls.filter(c => isClaude(c.file, c.args));
+  return { over: { env, spawn: rec.spawn, sleep: ms => { clock.now += ms; clock.sleeps.push(ms); }, now: () => clock.now, alive }, rec, exe, cli, stops, clock };
 }
 const writeSettings = (f, text) => {
   mkdirSync(join(f.home, '.claude'), { recursive: true });
@@ -2345,7 +2373,7 @@ test('PACT-80 C6: on the yes path a worktree git would refuse is left and its se
 });
 
 // PACT-80 C7
-test('PACT-80 C7: with no claude on PATH the worktree stays in use and says so; findClaude finds claude.exe or claude by an absolute entry, never a shim or a relative one', t => {
+test('PACT-80 C7: with no claude on PATH the worktree stays in use and says so; findClaude finds claude.exe or claude by an absolute entry, never a shim with no npm package beside it, or a relative one', t => {
   const f = makeRepo(t);
   finished(f, 'fin');
   const s = stopIo(t, f, { claude: false });
@@ -2358,16 +2386,96 @@ test('PACT-80 C7: with no claude on PATH the worktree stays in use and says so; 
   for (const shim of ['claude.cmd', 'claude.ps1']) writeFileSync(join(bin, shim), '');
   mkdirSync(join(bin, process.platform === 'win32' ? 'claude.exe' : 'claude'));
   const at = platform => findClaude({ PATH: bin }, platform);
-  assert.equal(at(process.platform), null, 'shims and a folder are not claude');
+  assert.equal(at(process.platform), null, 'shims with no npm package beside them, and a folder, are not claude');
+  assert.equal(at('win32'), null);
   const real = tempDir(t, 'pact-cleaner-bin-');
   writeFileSync(join(real, 'claude.exe'), '');
   writeFileSync(join(real, 'claude'), '');
-  assert.equal(findClaude({ PATH: ['relative', real].join(delimiter) }, 'win32'), join(real, 'claude.exe'));
-  assert.equal(findClaude({ PATH: ['relative', real].join(delimiter) }, 'linux'), join(real, 'claude'));
+  assert.deepEqual(findClaude({ PATH: ['relative', real].join(delimiter) }, 'win32'), { file: join(real, 'claude.exe'), args: [] });
+  assert.deepEqual(findClaude({ PATH: ['relative', real].join(delimiter) }, 'linux'), { file: join(real, 'claude'), args: [] });
   assert.equal(findClaude({ PATH: 'relative' }, 'linux'), null);
   // A relative entry that reaches a real claude from here is skipped all the same (on a drive apart, relative() is absolute).
   const rel = relative(process.cwd(), real);
   if (!isAbsolute(rel)) assert.equal(findClaude({ PATH: rel }, 'linux'), null);
+});
+
+/** An npm global folder on Windows: `<name>.cmd`, and the package under node_modules with its package.json. */
+function npmFolder(t, { pkg = '@anthropic-ai/claude-code', name = 'claude', meta, files = { 'cli.js': '' } } = {}) {
+  const dir = realpathSync.native(tempDir(t, 'pact-npm-'));
+  writeFileSync(join(dir, `${name}.cmd`), '@ECHO off\r\n');
+  const root = join(dir, 'node_modules', ...pkg.split('/'));
+  mkdirSync(root, { recursive: true });
+  writeFileSync(join(root, 'package.json'), JSON.stringify(meta ?? { name: pkg, bin: { [name]: 'cli.js' } }));
+  for (const [file, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(root, file)), { recursive: true });
+    writeFileSync(join(root, file), text);
+  }
+  return { dir, root };
+}
+
+// PACT-231 C2: on Windows, npm's claude.cmd is resolved to its package's entry, run by this Node; the shim itself never runs.
+test('PACT-231 C2: findClaude resolves an npm claude.cmd to its package entry, and refuses every package that does not hold one', t => {
+  const NODE = join(tempDir(t, 'pact-node-'), 'node.exe');
+  const find = (dir, platform = 'win32') => findClaude({ PATH: dir }, platform, NODE);
+  const good = npmFolder(t);
+  assert.deepEqual(find(good.dir), { file: NODE, args: [join(good.root, 'cli.js')] });
+  assert.equal(find(good.dir, 'linux'), null, 'off Windows a .cmd is never read');
+  const exe = npmFolder(t, { meta: { name: '@anthropic-ai/claude-code', bin: { claude: 'bin/claude.exe' } }, files: { 'bin/claude.exe': '' } });
+  assert.deepEqual(find(exe.dir), { file: join(exe.root, 'bin', 'claude.exe'), args: [] }, 'a bundled .exe runs as itself');
+  // An .exe on any absolute entry is still taken first, even after a shim's entry.
+  const plain = tempDir(t, 'pact-cleaner-bin-');
+  writeFileSync(join(plain, 'claude.exe'), '');
+  assert.deepEqual(findClaude({ PATH: [good.dir, plain].join(delimiter) }, 'win32', NODE), { file: join(plain, 'claude.exe'), args: [] });
+  const outside = tempDir(t, 'pact-outside-');
+  writeFileSync(join(outside, 'evil.js'), '');
+  const bad = {
+    'another package': { meta: { name: 'claude-code', bin: { claude: 'cli.js' } } },
+    'a bin string': { meta: { name: '@anthropic-ai/claude-code', bin: 'cli.js' } },
+    'no claude in bin': { meta: { name: '@anthropic-ai/claude-code', bin: { other: 'cli.js' } } },
+    'an absolute bin': { meta: { name: '@anthropic-ai/claude-code', bin: { claude: join(outside, 'evil.js') } } },
+    // Its bin is written below, once the package's folder is known.
+    'a bin that climbs out': {},
+    'a missing entry': { meta: { name: '@anthropic-ai/claude-code', bin: { claude: 'gone.js' } } },
+    'a folder as entry': { meta: { name: '@anthropic-ai/claude-code', bin: { claude: 'lib' } }, files: { 'lib/x.js': '' } },
+    'an entry of another kind': { meta: { name: '@anthropic-ai/claude-code', bin: { claude: 'cli.ps1' } }, files: { 'cli.ps1': '' } },
+    'a package.json that does not parse': { meta: '{' },
+  };
+  for (const [why, how] of Object.entries(bad)) {
+    const n = npmFolder(t, how);
+    if (typeof how.meta === 'string') writeFileSync(join(n.root, 'package.json'), how.meta);
+    if (why === 'a bin that climbs out') writeFileSync(join(n.root, 'package.json'), JSON.stringify({ name: '@anthropic-ai/claude-code', bin: { claude: relative(n.root, join(outside, 'evil.js')) } }));
+    assert.equal(find(n.dir), null, why);
+  }
+  // An entry that is a link out of the package is refused: its real path is outside.
+  const linked = npmFolder(t, { meta: { name: '@anthropic-ai/claude-code', bin: { claude: 'lib/evil.js' } }, files: {} });
+  symlinkSync(outside, join(linked.root, 'lib'), process.platform === 'win32' ? 'junction' : 'dir');
+  assert.equal(find(linked.dir), null, 'a link out of the package');
+  // The package folder itself may be a link, as `npm link` makes it: the entry is checked against the package's real folder.
+  const source = npmFolder(t);
+  const viaLink = realpathSync.native(tempDir(t, 'pact-npm-'));
+  writeFileSync(join(viaLink, 'claude.cmd'), '');
+  mkdirSync(join(viaLink, 'node_modules', '@anthropic-ai'), { recursive: true });
+  symlinkSync(source.root, join(viaLink, 'node_modules', '@anthropic-ai', 'claude-code'), process.platform === 'win32' ? 'junction' : 'dir');
+  assert.deepEqual(find(viaLink), { file: NODE, args: [join(source.root, 'cli.js')] });
+  // No .cmd beside the package: nothing.
+  rmSync(join(good.dir, 'claude.cmd'));
+  assert.equal(find(good.dir), null);
+});
+
+// PACT-231 C2: a finished session is stopped through the shim's package entry, run by this Node, never by cmd.exe.
+test('PACT-231 C2: with only npm claude.cmd on PATH, remove stops a finished session with node and the package entry', { skip: process.platform !== 'win32' && 'npm shims are read on Windows only' }, t => {
+  const f = makeRepo(t);
+  const dir = finished(f, 'fin');
+  const s = stopIo(t, f, { shim: npmFolder(t) });
+  const show = f.run(['show', '--worktree', 'fin'], s.over);
+  assert.match(block(show.out, 'fin'), FINISHED_LINE, show.out);
+  const rm = f.run(['remove', '--yes', tagsOf(show.out).join(',')], s.over);
+  assert.equal(rm.code, 0, rm.out);
+  assert.match(rm.out, /^worktree fin: session stopped, removed$/m, rm.out);
+  assert.deepEqual(s.stops().map(c => [c.file, ...c.args]), [[process.execPath, s.cli, 'stop', JOB]]);
+  assert.ok(!s.stops()[0].opts.shell, 'no shell');
+  assert.ok(s.rec.calls.every(c => !/\.cmd$/i.test(c.file) && !/^cmd(?:\.exe)?$/i.test(basename(c.file))), 'the shim and cmd.exe never run');
+  assert.ok(!existsSync(dir));
 });
 
 // PACT-116 C4
