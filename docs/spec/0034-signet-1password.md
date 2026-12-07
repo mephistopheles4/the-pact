@@ -399,7 +399,8 @@ and 1Password the second. The spec counts once it is on `main`.
 1. **No change from the outside** but S2.5's `--program`, S2.6's words,
    S2.7's `manager:` line, S3.1's refused names and `op` refusals, S3.2's
    wider parts, S4.3's strip set (a Proton command no longer sees the
-   caller's `OP_*`, `GODEBUG`, `GOTRACEBACK` or `NODE_DEBUG`), and S5.2:
+   caller's `OP_*`, `GODEBUG`, `GOTRACEBACK` or `NODE_DEBUG`), S4.3's
+   `node-debug` refusal, and S5.2:
    - **unchanged:** the same `pass-cli` calls, environment, login, lock,
      session, pin and forget;
    - **still never:** a fallback to `PROTON_PASS_KEY_PROVIDER=fs`.

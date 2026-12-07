@@ -1049,7 +1049,7 @@ export async function main(argv, io = realIo()) {
     // Node reads NODE_DEBUG at start, and its child_process debug output prints each spawn's environment, the
     // login's token included, to stderr where no masking reaches (spec 0026 S4.5, 0034 S4.3; PACT-235 Test round 2,
     // data-lens F1). signet can't turn it off once running, so it refuses before any store call or spawn.
-    // Attacker: a session's mistake (0026 S8.3).
+    // Attacker: a session's mistake (0026 S4.5).
     if (Object.entries(io.env ?? {}).some(([k, v]) => k.toUpperCase() === 'NODE_DEBUG' && typeof v === 'string' && v !== '')) refuse('node-debug');
     needPlatform(io);
     // forget runs every row's steps whatever the setting (spec 0034 S4.9), so a value no row has never blocks it.
