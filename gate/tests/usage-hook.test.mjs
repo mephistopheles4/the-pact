@@ -169,3 +169,104 @@ test('PACT-152 C9: both windows past their lines are heard in one message', t =>
   assert.match(text, /5-hour usage is at 100% used/);
   assert.match(text, /weekly usage is at 97% used/);
 });
+
+// ---------------------------------------------------------------- Codex (T2)
+
+const CODEX = (sid, transcript, event = 'UserPromptSubmit') => ({ hook_event_name: event, session_id: sid, turn_id: 't-1', model: 'gpt', cwd: '/w', transcript_path: transcript });
+const tokenCount = (at, primary, secondary) => JSON.stringify({ timestamp: new Date(at * 1000).toISOString(), type: 'event_msg', payload: { type: 'token_count', info: null, rate_limits: { primary, secondary } } });
+
+function transcript(ctx, lines) {
+  const p = join(ctx.cwd, 'rollout.jsonl');
+  writeFileSync(p, `${lines.join('\n')}\n`);
+  return p;
+}
+
+test('PACT-152 C10: the newest token_count in a Codex transcript becomes the snapshot, and past a line the session hears it', t => {
+  const ctx = setup(t);
+  const now = NOW();
+  const p = transcript(ctx, [
+    tokenCount(now - 60, { used_percent: 10, window_minutes: 300, resets_at: now + 100 }, { used_percent: 10, window_minutes: 10080, resets_at: now + 200 }),
+    JSON.stringify({ timestamp: new Date().toISOString(), type: 'response_item', payload: { type: 'message', content: 'token_count' } }),
+    tokenCount(now - 5, { used_percent: 92.5, window_minutes: 300, resets_in_seconds: 1800 }, { used_percent: 40, window_minutes: 10080, resets_at: now + 86400 }),
+    'not json',
+  ]);
+  const r = run(ctx, ['hook', '--weekly', '95', '--session', '90'], CODEX('c-1', p));
+  assert.equal(r.code, 0);
+  const c = JSON.parse(r.out).hookSpecificOutput;
+  assert.equal(c.hookEventName, 'UserPromptSubmit');
+  assert.match(c.additionalContext, /5-hour usage is at 92% used, past the pact's pause line of 90%/);
+  assert.doesNotMatch(c.additionalContext, /weekly/);
+  assert.match(c.additionalContext, /come from the harness's own session transcript\.$/);
+  const s = snap(ctx, 'codex');
+  assert.equal(s.harness, 'codex');
+  assert.equal(s.at, now - 5, 'at is the event time');
+  assert.equal(s.five_hour.resets_at, now - 5 + 1800, 'resets_in_seconds counts from the event');
+  assert.deepEqual(s.weekly, { used_pct: 40, resets_at: now + 86400 });
+  assert.deepEqual(run(ctx, ['hook', '--weekly', '95', '--session', '90'], CODEX('c-1', p, 'PostToolUse')), QUIET, 'once per window and session');
+  assert.equal(existsSync(join(ctx.dir, 'claude.json')), false, 'a Codex input never reads or writes the Claude Code snapshot');
+});
+
+test('PACT-152 C10: only the last 256 KB of the transcript is read', t => {
+  const ctx = setup(t);
+  const now = NOW();
+  const before = tokenCount(now - 5, { used_percent: 99, window_minutes: 300, resets_at: now + 600 }, null);
+  const p = transcript(ctx, [before, 'x'.repeat(300 * 1024)]);
+  assert.deepEqual(run(ctx, ['hook', '--session', '90'], CODEX('c', p)), QUIET, 'the only token_count sits before the tail');
+  assert.equal(existsSync(ctx.dir), false);
+});
+
+test('PACT-152 C10: a null, relative or missing transcript, or one with no known window, is quiet and writes nothing', t => {
+  const ctx = setup(t);
+  const now = NOW();
+  const odd = transcript(ctx, [tokenCount(now, { used_percent: 99, window_minutes: 60, resets_at: now + 60 }, null)]);
+  // A relative path names a transcript that would be heard if it were read.
+  writeFileSync(join(ctx.cwd, 'relative.jsonl'), `${tokenCount(now, { used_percent: 99, window_minutes: 300, resets_at: now + 600 }, null)}\n`);
+  for (const p of [null, 'relative.jsonl', join(ctx.cwd, 'gone.jsonl'), odd]) {
+    assert.deepEqual(run(ctx, ['hook', '--weekly', '1', '--session', '1'], CODEX('c', p)), QUIET, String(p));
+  }
+  assert.equal(existsSync(ctx.dir), false);
+});
+
+// ---------------------------------------------------------------- the status-line wrap (T3)
+
+// The owner's own status line, stood in for by a script that echoes the stdin it was given and exits 3.
+function ownerLine(ctx) {
+  const p = join(ctx.cwd, 'owner-line.mjs');
+  writeFileSync(p, "let s='';process.stdin.setEncoding('utf8');process.stdin.on('data',d=>s+=d).on('end',()=>{process.stdout.write('owner line: '+s+'\\n\\u00e9');process.exitCode=3;});");
+  return `"${process.execPath}" "${p}"`;
+}
+const b64 = s => Buffer.from(s, 'utf8').toString('base64url');
+// Spaced as JSON.stringify never writes it, so a re-serialised stdin shows.
+const PAYLOAD = '{ "session_id": "s9",  "rate_limits": { "five_hour": { "used_percentage": 12, "resets_at": 1738425600 } } }';
+
+// SHELL is cleared so the wrapped command runs in Node's default shell on every platform.
+function runWrap(ctx, args, input) {
+  const env = { ...process.env };
+  delete env.NODE_OPTIONS;
+  delete env.SHELL;
+  const r = spawnSync(process.execPath, [ctx.script, ...args], { input: typeof input === 'string' ? input : JSON.stringify(input), encoding: 'utf8', env, cwd: ctx.cwd });
+  return { code: r.status, out: r.stdout, err: r.stderr };
+}
+
+test('PACT-152 C11: a wrapped status line gets the same stdin, its output and exit status come back unchanged, and the snapshot is written', t => {
+  const ctx = setup(t);
+  const r = runWrap(ctx, ['snapshot', 'claude', '--wrap', b64(ownerLine(ctx))], PAYLOAD);
+  assert.deepEqual(r, { code: 3, out: `owner line: ${PAYLOAD}\né`, err: '' });
+  assert.equal(snap(ctx, 'claude').five_hour.used_pct, 12);
+});
+
+test('PACT-152 C11: the wrapped line still shows when the payload carries no quota', t => {
+  const ctx = setup(t);
+  const r = runWrap(ctx, ['snapshot', 'antigravity', '--wrap', b64(ownerLine(ctx))], { session_id: 'q' });
+  assert.equal(r.out, 'owner line: {"session_id":"q"}\né');
+  assert.equal(existsSync(ctx.dir), false);
+});
+
+test('PACT-152 C11: a malformed --wrap runs nothing and is quiet', t => {
+  const ctx = setup(t);
+  const cmd = b64(ownerLine(ctx));
+  for (const args of [['--wrap'], ['--wrap', 'not base64!'], ['--wrap', b64('  ')], ['--wrap', cmd, 'extra'], ['--other', cmd]]) {
+    assert.deepEqual(runWrap(ctx, ['snapshot', 'claude', ...args], PAYLOAD), QUIET, JSON.stringify(args));
+  }
+  assert.equal(existsSync(ctx.dir), false);
+});

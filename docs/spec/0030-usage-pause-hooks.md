@@ -1,9 +1,7 @@
 # Spec: usage-pause hooks across harnesses — V1
 
-Status: draft (r1, PACT-152). The lead's picks (d613) are proposals the owner
-settles at spec approval; they are marked **proposed** in S2. The script and
-its tests landed first as a slice (S9 T1); the rest waits on approval. The spec
-counts once it is on `main`.
+Status: approved (r2, PACT-152), with D3 as proposed. T1 landed with the
+draft; T2 and T3 land with r2; T4 and T5 follow, each in its own session.
 
 <!-- toc -->
 
@@ -40,12 +38,14 @@ owner's.
 | --- | --- | --- | --- |
 | D1 | Where the quota comes from | Each harness's own documented signal, S3; no probe of an undocumented file, endpoint or the App Server | spike, PACT-152 |
 | D2 | One script or one per harness | One script, `pact/hooks/usage-pause.mjs`, with a `snapshot` role and a `hook` role, reading one snapshot format | lead, d613 |
-| D3 | The status line on Claude Code and Antigravity | **Proposed:** the pact installs it. On Claude Code it wraps an existing status line command (runs it with the same stdin and prints its output); on Antigravity it stacks (`stack_with_default: true`) and leaves an existing command in place by wrapping it the same way | owner, at approval |
+| D3 | The status line on Claude Code and Antigravity | The pact installs it. On Claude Code it wraps an existing status line command (runs it with the same stdin and prints its output); on Antigravity it stacks (`stack_with_default: true`) and leaves an existing command in place by wrapping it the same way | owner, at approval (d650) |
 | D4 | What the hook does past a line | Tells the session once per window and session; never denies, terminates or asks | rules: "The call to cut or stop work over usage is mine" |
 | D5 | Antigravity's 5-hour bucket | Its id is undocumented; ids that name neither a week nor five hours go to the snapshot's `unknown` list, and the 5-hour pattern is fixed once a real payload shows the id | lead, d613 |
 | D6 | Antigravity bucket to model group | The most used bucket of each kind counts, since the payload does not say which group the active model is in | checkpoint pick |
 | D7 | A stale figure | A snapshot older than an hour, or past its window's reset, says nothing | checkpoint pick |
 | D8 | Install switch | Its own: the hook installs while either line is set (not `off`), apart from `--compact`; today's slice rides `--compact` as a stopgap | this spec |
+| D9 | How the wrapped command reaches the script | One `--wrap` token, base64url of the command's UTF-8 text: no shell's quoting can split or change it. The script runs it through `SHELL` when that names a file, else Node's default shell | checkpoint pick, r2 |
+| D10 | Telling a Codex input from a Claude Code one | Codex's own `turn_id`, which its docs call a Codex-specific field of turn events; Claude Code's inputs carry none | checkpoint pick, r2 |
 
 ## S3 Signals per harness
 
@@ -62,19 +62,24 @@ a figure only from a snapshot a CLI session wrote within the hour (D7).
 
 `pact/hooks/usage-pause.mjs`, Node 24, ESM, `node:` built-ins only.
 
-- `snapshot <claude|antigravity>`: reads the status-line payload on stdin,
+- `snapshot <claude|antigravity> [--wrap <base64url command>]`: reads the status-line payload on stdin,
   writes `<pact home>/usage/<harness>.json` whole (temp file, then rename):
   `{schema: 1, harness, at, five_hour: {used_pct, resets_at} | null, weekly: … | null, unknown: [bucket id]}`.
-  No email or other account field. With D3 it also runs the wrapped command
-  (S5) and prints that command's output.
+  No email or other account field. With `--wrap` (D3, D9) it first runs the
+  wrapped command with the same stdin, prints its stdout unchanged and exits
+  with its status; a bad `--wrap` runs nothing and prints nothing.
 - `hook [--weekly <0..100|off>] [--session <0..100|off>]`: on Claude Code's
   `UserPromptSubmit` and `PostToolUse` (main session only), Antigravity's
-  `PreInvocation`, and Codex's prompt and post-tool events; the harness is told
-  by the input's shape. Codex reads the last 256 KB of `transcript_path` for
-  the newest `token_count` event and writes the same snapshot. Past a line it
+  `PreInvocation`, and Codex's `UserPromptSubmit` and `PostToolUse`; the
+  harness is told by the input's shape (D10). Codex reads the last 256 KB of `transcript_path` for
+  the newest `token_count` event (`payload.rate_limits`, any entry whose
+  `window_minutes` is 300 or 10080; `resets_at`, else `resets_in_seconds` from
+  the event's `timestamp`) and writes the same snapshot, `at` being the event's
+  time. Past a line it
   prints the harness's own add-context shape (Claude Code
   `hookSpecificOutput.additionalContext`, Antigravity
-  `injectSteps[].systemMessage`, Codex its equivalent), and records the
+  `injectSteps[].systemMessage`, Codex the same `hookSpecificOutput` shape as
+  Claude Code), and records the
   window's reset in `<pact home>/usage/sessions/<harness>-<session>.json` so it
   says it once per window.
 - Any error: exit 0, no output. No network call.
@@ -86,7 +91,7 @@ a figure only from a snapshot a CLI session wrote within the hour (D7).
 - Claude Code: the overlay gains the hook groups for `UserPromptSubmit` and
   `PostToolUse`, exec form, timeout 15, with the lines as install-filled
   tokens. `statusLine` leaves `BANNED_SETTINGS` only for the pact's own exact
-  command (`node <pact home>/hooks/usage-pause.mjs snapshot claude [-- <wrapped>]`);
+  command (`node <pact home>/hooks/usage-pause.mjs snapshot claude [--wrap <base64url>]`);
   any other `statusLine` value in the overlay still refuses. The wrapped
   command is the owner's live one, recorded in the install record and put back
   on uninstall or `--usage off`.
@@ -132,13 +137,14 @@ window, stale snapshots, subagents, both windows in one message). Added here:
 - C10: Codex's newest `token_count` in the transcript tail becomes a snapshot;
   a null or unreadable `transcript_path` is quiet.
 - C11: with D3, the wrapped command gets the same stdin and its output is
-  printed unchanged; the snapshot is written either way.
+  printed unchanged; the snapshot is written either way; a malformed
+  `--wrap` runs nothing.
 - C12: seam A lists the script only with `--usage on`; a `statusLine` other
   than the pact's own command still refuses (one bad case for the family).
 - C13: install and uninstall put an owner's status line back byte for byte.
 
-Tickets: T1 the script and its tests (done, this branch); T2 Codex reader
-(C10); T3 the status-line wrap (C11); T4 installer and seam A (C12, C13);
+Tickets: T1 the script and its tests (done, #803); T2 Codex reader
+(C10, done); T3 the status-line wrap (C11, done); T4 installer and seam A (C12, C13);
 T5 docs and rule reason (S6).
 
 ## S10 Out of scope
