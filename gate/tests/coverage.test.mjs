@@ -807,8 +807,8 @@ test('personalIn matches the user name as a whole word only', () => {
   const at = (text, userName = 'dev') => coverage.personalIn([text], { homeDir: '/home/someone', userName });
   for (const text of ['the developer said', 'devops', 'a_dev', 'dev2', 'undevelop']) assert.equal(at(text), null, text);
   for (const text of ["dev's notes", 'signed DEV', '/home/dev/x', 'dev', '(dev)', 'by dev.']) assert.equal(at(text), 'user name', text);
-  assert.equal(at('signed José', 'josé'), 'user name');
-  assert.equal(at('Joséph', 'josé'), null, 'a letter after the name, non-ASCII too, makes it another word');
+  assert.equal(at('signed Jos\u00e9', 'jos\u00e9'), 'user name');
+  assert.equal(at('Jos\u00e9ph', 'jos\u00e9'), null, 'a letter after the name, non-ASCII too, makes it another word');
   assert.equal(at('a.b+c signed', 'a.b+c'), 'user name', 'a name with regex characters is matched as text');
   assert.equal(at('axb+c', 'a.b+c'), null);
 });

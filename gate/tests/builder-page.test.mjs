@@ -730,7 +730,7 @@ test('bad builder file: a skill whose command is not letters, digits, underscore
   assert.deepEqual(refusals('shape'), []);
   assert.deepEqual(refusals('a'.repeat(40)), []);
   for (const good of ['Shape', 'deploy_prod', 'Deploy-2']) assert.deepEqual(refusals(good), [], good);
-  for (const bad of ['Bad cmd', '_shape', 'sh.ape', 'café', '1shape', '-shape', 'a b', 'a'.repeat(41), '', 'x\n', 7]) assert.ok(refusals(bad).some(m => /skill k: the command must be/.test(m)), JSON.stringify(bad));
+  for (const bad of ['Bad cmd', '_shape', 'sh.ape', 'caf\u00e9', '1shape', '-shape', 'a b', 'a'.repeat(41), '', 'x\n', 7]) assert.ok(refusals(bad).some(m => /skill k: the command must be/.test(m)), JSON.stringify(bad));
   // The page's own check says the same, and a save of a good command keeps it in builder.json.
   const s = L.initialState();
   s.parts.workflowGraph.skills = [skill('Bad cmd')];

@@ -191,10 +191,10 @@ test('C2: an over-length or empty value for each bounded field is refused post/l
 // PACT-231 C3: a label is any 1 to 50 code points with no control, format, surrogate or line or paragraph separator.
 test('C3: a label takes any printable text up to 50 code points, and refuses control and format characters', t => {
   const bug = String.fromCodePoint(0x1f41b);
-  for (const label of ['a/b', 'priority/high', 'café', 'R&D', 'c++', `${bug} bug`, '優先', bug.repeat(50), 'x'.repeat(50)]) {
+  for (const label of ['a/b', 'priority/high', 'caf\u00e9', 'R&D', 'c++', `${bug} bug`, '\u512a\u5148', bug.repeat(50), 'x'.repeat(50)]) {
     assert.equal(run(t, 'issue', { ...ISSUE, labels: [label] }).code, 0, JSON.stringify(label));
   }
-  for (const label of ['a\tb', 'a\u0085b', 'a­b', 'a​b', 'a‍b', 'a‮b', 'a b', 'a b', 'a\ud800b', '﻿a']) {
+  for (const label of ['a\tb', 'a\u0085b', 'a\u00adb', 'a\u200bb', 'a\u200db', 'a\u202eb', 'a\u2028b', 'a\u2029b', 'a\ud800b', '\ufeffa']) {
     refuses(run(t, 'issue', { ...ISSUE, labels: [label] }), 'post/pattern', 'labels[0]');
   }
   // The pattern holds the bound, so a length miss is a pattern miss, as for a repo or a signer.
