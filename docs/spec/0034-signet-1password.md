@@ -316,7 +316,11 @@ and 1Password the second. The spec counts once it is on `main`.
          that carrier name (S3.1).
        - `NODE_DEBUG`, since its `child_process` output prints the shim's
          spawn environment, the resolved values, in a form masking can miss.
-         It isn't carried (PACT-235 Test round 1).
+         It isn't carried (PACT-235 Test round 1). In signet's own process
+         stripping can't help, since Node reads it at start: every mode but
+         help refuses `node-debug` while it is set, before any store call or
+         spawn, so the login's token never reaches its debug output (0026
+         S4.5; PACT-235 Test round 2).
      - **Then it adds,** in order: the `--secret` variables (S5.2), then the
        backend's base variables, so a base variable is never overridden.
 4. **The pin check runs before every `op` call that gets the token:**

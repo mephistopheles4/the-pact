@@ -54,6 +54,7 @@ export const REASONS = Object.freeze({
   provider: 'the provider is not claude, codex or antigravity',
   platform: 'signet runs on Windows, macOS and Linux only',
   cloud: 'a cloud session keeps no Proton Pass token',
+  'node-debug': 'NODE_DEBUG is set: Node would print the login\'s environment, with the token, to stderr',
   tty: 'setup reads the token from a terminal only: run it in your own terminal',
   'token/shape': 'that is not a Proton Pass access token (pst_<token>::<key>)',
   'token/missing': 'this provider has no token: run setup in your own terminal',
@@ -90,6 +91,7 @@ export const NEXT = Object.freeze({
   provider: 'NEXT: give --provider claude, codex or antigravity, the harness this session runs in, and run again.',
   platform: 'NEXT: run it on Windows, macOS or Linux; elsewhere, ask the owner how to reach the secret.',
   cloud: "NEXT: a cloud session gets no secret through signet. Hand the step that needs it back to the owner's local session.",
+  'node-debug': 'NEXT: unset NODE_DEBUG in the shell that runs signet, then run it again.',
   tty: 'NEXT: the owner runs setup in their own terminal; a session never pastes or pipes the token.',
   'token/shape': "NEXT: copy the agent identity's access token from Proton Pass again, whole, and paste it at setup's prompt.",
   'token/missing': `NEXT: the owner runs ${SIGNET} setup --provider <p> in their own terminal; then run again.`,
@@ -1044,6 +1046,11 @@ export async function main(argv, io = realIo()) {
     const p = flags['--provider'];
     // A cloud sandbox keeps no token: refused before any store call, spawn or file read.
     if (mode === 'setup' && (envGet(io.env, 'CLAUDE_CODE_REMOTE') ?? '') !== '') refuse('cloud');
+    // Node reads NODE_DEBUG at start, and its child_process debug output prints each spawn's environment, the
+    // login's token included, to stderr where no masking reaches (spec 0026 S4.5, 0034 S4.3; PACT-235 Test round 2,
+    // data-lens F1). signet can't turn it off once running, so it refuses before any store call or spawn.
+    // Attacker: a session's mistake (0026 S8.3).
+    if (Object.entries(io.env ?? {}).some(([k, v]) => k.toUpperCase() === 'NODE_DEBUG' && typeof v === 'string' && v !== '')) refuse('node-debug');
     needPlatform(io);
     // forget runs every row's steps whatever the setting (spec 0034 S4.9), so a value no row has never blocks it.
     try {

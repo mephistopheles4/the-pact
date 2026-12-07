@@ -156,14 +156,14 @@ test('run calls pass-cli exactly as S5.4 says, with the token only in the one lo
 
 // C7, C5: the environments. run's is the caller's less what would redirect or reveal pass-cli; info and login get the allow-list, with the account's home.
 test('run strips log, proxy, TLS and PROTON_PASS_ variables in any case; info and login get only the allow-list, with the account home', async t => {
-  const planted = { Pass_Log_Level: 'debug', rust_log: 'trace', Https_Proxy: 'http://x', SSL_CERT_FILE: 'c', SSLKEYLOGFILE: 'k', proton_pass_key_provider: 'fs', PROTON_PASS_SESSION_DIR: 'elsewhere', HOME: 'h', USERPROFILE: 'u', LOCALAPPDATA: 'l', OTHER_VAR: 'kept', OP_CONNECT_HOST: 'h', op_run_no_masking: 'true', GODEBUG: 'http2debug=2', gotraceback: 'all', node_debug: 'child_process', NODE_OPTIONS: '--inspect', [NODE_OPTIONS_CARRIER]: 'planted', db_password: 'caller' };
+  const planted = { Pass_Log_Level: 'debug', rust_log: 'trace', Https_Proxy: 'http://x', SSL_CERT_FILE: 'c', SSLKEYLOGFILE: 'k', proton_pass_key_provider: 'fs', PROTON_PASS_SESSION_DIR: 'elsewhere', HOME: 'h', USERPROFILE: 'u', LOCALAPPDATA: 'l', OTHER_VAR: 'kept', OP_CONNECT_HOST: 'h', op_run_no_masking: 'true', GODEBUG: 'http2debug=2', gotraceback: 'all', NODE_OPTIONS: '--inspect', [NODE_OPTIONS_CARRIER]: 'planted', db_password: 'caller' };
   const w = world(t, { env: planted });
   await setUp(w);
   w.state.open = false;
   assert.equal(await main(runArgs(), w.io), 0, refusal(w));
   const runEnv = w.runs[0].opts.env;
   // Spec 0034 S4.3: either manager's own variables, Go's debug ones and NODE_OPTIONS go too, in any case.
-  for (const k of ['Pass_Log_Level', 'rust_log', 'Https_Proxy', 'SSL_CERT_FILE', 'SSLKEYLOGFILE', 'proton_pass_key_provider', 'OP_CONNECT_HOST', 'op_run_no_masking', 'GODEBUG', 'gotraceback', 'node_debug', 'NODE_OPTIONS', 'db_password']) assert.ok(!(k in runEnv), k);
+  for (const k of ['Pass_Log_Level', 'rust_log', 'Https_Proxy', 'SSL_CERT_FILE', 'SSLKEYLOGFILE', 'proton_pass_key_provider', 'OP_CONNECT_HOST', 'op_run_no_masking', 'GODEBUG', 'gotraceback', 'NODE_OPTIONS', 'db_password']) assert.ok(!(k in runEnv), k);
   assert.equal(runEnv.OTHER_VAR, 'kept');
   // The caller's NODE_OPTIONS rides under the carrier, never the one the caller planted; the secret is the only DB_PASSWORD.
   assert.equal(runEnv[NODE_OPTIONS_CARRIER], '--inspect');
@@ -360,6 +360,17 @@ test('setup reads the token with echo off: raw mode on before any key, nothing t
   assert.deepEqual(written, ['\n'], 'nothing typed is echoed');
   const refused = readHidden({ ...input, setRawMode: () => { throw new Error('not a terminal'); } }, () => {});
   await assert.rejects(refused, e => e.id === 'tty');
+});
+
+// Spec 0026 S4.5, 0034 S4.3: NODE_DEBUG in signet's own environment would print the login's token, so every mode but
+// help refuses it before any store call or spawn, in any case.
+test('a set NODE_DEBUG refuses before any store call or spawn', async t => {
+  for (const [key, mode] of [['NODE_DEBUG', ['setup', '--provider', 'claude']], ['node_debug', runArgs()], ['NODE_DEBUG', ['status', '--provider', 'claude']]]) {
+    const w = world(t, { env: { [key]: 'child_process' } });
+    assert.notEqual(await main(mode, w.io), 0);
+    assert.equal(refusal(w), `signet: ${REASONS['node-debug']}`);
+    assert.equal(w.state.storeCalls + w.spawns.length + w.runs.length, 0);
+  }
 });
 
 // C4: setup's refusals and its roll-back.
