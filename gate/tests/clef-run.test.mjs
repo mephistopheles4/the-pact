@@ -906,7 +906,7 @@ test('main: setup refuses clef-running while a supervisor is live, on Linux with
   out.length = 0;
   assert.equal(await clef.main(['setup', '--yes'], { ...base, platform: 'win32', arch: 'x64', exists: () => true, out: l => out.push(l) }), 2);
   assert.equal(out.at(-1), 'RESULT: refused clef-running');
-  assert.match(out.at(-2), /clef stop/);
+  assert.match(out.at(-3), /clef stop/);
   out.length = 0;
   assert.equal(await clef.main(['setup'], { ...base, platform: 'win32', arch: 'x64', exists: () => true, out: l => out.push(l) }), 2, 'the plan refuses too');
   assert.equal(out.at(-1), 'RESULT: refused clef-running');

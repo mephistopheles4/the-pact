@@ -37,8 +37,16 @@ let work = null;
 let child = null;
 let backupStarted = false;
 
-function refuse(why, outcome) {
+// The next step each refusal names (PACT-209): fixed words on a NEXT: line straight after the REFUSED line.
+const AGAIN = 'NEXT: run the install again; if it refuses the same way, stop and tell the owner.';
+const CLONE = 'NEXT: check the clone with git status and git fsck; once it is whole, run the install again. If it refuses the same way, stop and tell the owner.';
+const COMMIT = "NEXT: check out a commit whose CI passed, as docs/install.md says; this one holds a file the install doesn't take. If it is the latest, tell the owner.";
+const TEMP = 'NEXT: check that the temp folder has room and may be written, then run the install again.';
+const PARTIAL = 'NEXT: stop and tell the owner: the home folder may hold part of this install. docs/install.md, "Roll back to an older version", says how to put a backup back.';
+
+function refuse(why, next = AGAIN, outcome) {
   say(`REFUSED: ${why} ${outcome || 'Nothing was changed.'}`);
+  say(next);
   say('RESULT: refused');
   throw new Stop();
 }
@@ -112,19 +120,19 @@ function findGit() {
 
 // Everything that runs before committed code (S3, steps 1 to 9).
 function main() {
-  if (Number(process.versions.node.split('.')[0]) < FLOOR) refuse(`the install needs Node ${FLOOR} or later; this is Node ${process.versions.node}.`);
-  for (const k of GIT_REDIRECTS) if (process.env[k] !== undefined) refuse(`${k} is set; it redirects git. Unset it and run the install again.`);
+  if (Number(process.versions.node.split('.')[0]) < FLOOR) refuse(`the install needs Node ${FLOOR} or later; this is Node ${process.versions.node}.`, `NEXT: install Node ${FLOOR} or later and run the install again.`);
+  for (const k of GIT_REDIRECTS) if (process.env[k] !== undefined) refuse(`${k} is set; it redirects git.`, 'NEXT: unset it in this shell and run the install again.');
 
   const self = fileURLToPath(import.meta.url);
   const repo = dirname(dirname(self));
   const gitPath = findGit();
-  if (!gitPath) refuse('no git found on PATH.');
+  if (!gitPath) refuse('no git found on PATH.', 'NEXT: install git, or put its folder on PATH as a full path, and run the install again.');
   const gitEnv = allowEnv({ GIT_NO_REPLACE_OBJECTS: '1', GIT_NO_LAZY_FETCH: '1', GIT_CONFIG_NOSYSTEM: '1', GIT_OPTIONAL_LOCKS: '0' });
   // No git output is ever printed: each call's bytes are parsed here, and any
   // failure is one fixed refusal.
   const git = (args, input, okCodes) => {
     const r = spawnSync(gitPath, ['--no-replace-objects', '-c', 'core.fsmonitor=false', '-C', repo].concat(args), { cwd: repo, env: gitEnv, input: input || '', maxBuffer: 1 << 30, windowsHide: true, shell: false });
-    if (r.error || (okCodes || [0]).indexOf(r.status) < 0) refuse('a git command failed.');
+    if (r.error || (okCodes || [0]).indexOf(r.status) < 0) refuse('a git command failed.', CLONE);
     return r;
   };
 
@@ -133,23 +141,23 @@ function main() {
     try {
       return realpathSync.native(p);
     } catch (e) {
-      return refuse('the repository folder could not be read.');
+      return refuse('the repository folder could not be read.', CLONE);
     }
   };
   const top = real(git(['rev-parse', '--show-toplevel']).stdout.toString('utf8').trim());
-  if (!same(top, real(repo)) || !same(real(self), join(top, 'gate', 'install.mjs'))) refuse('this script is not at gate/install.mjs in the root of its git repository.');
+  if (!same(top, real(repo)) || !same(real(self), join(top, 'gate', 'install.mjs'))) refuse('this script is not at gate/install.mjs in the root of its git repository.', 'NEXT: run node gate/install.mjs from the root of a full clone of the pact, as docs/install.md says.');
 
   // Never the network: a partial clone refuses, read from two config keys
   // alone, so no remote address is ever read.
-  if (git(['config', '--get', 'extensions.partialclone'], null, [0, 1]).status === 0) refuse('this is a partial clone; the install reads every blob locally and never fetches.');
-  if (git(['config', '--name-only', '--get-regexp', '^remote\\..*\\.promisor$'], null, [0, 1]).stdout.length) refuse('this is a partial clone; the install reads every blob locally and never fetches.');
+  if (git(['config', '--get', 'extensions.partialclone'], null, [0, 1]).status === 0) refuse('this is a partial clone; the install reads every blob locally and never fetches.', 'NEXT: install from a full clone (git clone with no --filter), as docs/install.md says.');
+  if (git(['config', '--name-only', '--get-regexp', '^remote\\..*\\.promisor$'], null, [0, 1]).stdout.length) refuse('this is a partial clone; the install reads every blob locally and never fetches.', 'NEXT: install from a full clone (git clone with no --filter), as docs/install.md says.');
 
   // The commit, once, and its tree from the commit object itself.
   const commit = git(['rev-parse', 'HEAD']).stdout.toString('utf8').trim();
-  if (!/^[0-9a-f]{40}$/.test(commit)) refuse('HEAD is not a commit the install reads.');
+  if (!/^[0-9a-f]{40}$/.test(commit)) refuse('HEAD is not a commit the install reads.', CLONE);
   const body = git(['cat-file', 'commit', commit]).stdout;
   const treeLine = /^tree ([0-9a-f]{40})\n/.exec(body.toString('latin1'));
-  if (sha1('commit', body) !== commit || !treeLine) refuse('the commit object is not the commit HEAD names.');
+  if (sha1('commit', body) !== commit || !treeLine) refuse('the commit object is not the commit HEAD names.', CLONE);
   const listing = git(['ls-tree', '-r', '-z', '--full-tree', treeLine[1]]).stdout;
 
   // Every record, then the staged set's checks, before anything is written (S6, G7).
@@ -157,7 +165,7 @@ function main() {
   for (const rec of listing.toString('utf8').split('\0')) {
     if (rec === '') continue;
     const m = /^(\d{6}) (\w+) ([0-9a-f]{40})\t([\s\S]+)$/.exec(rec);
-    if (!m) refuse('git listed the commit in a form the install does not read.');
+    if (!m) refuse('git listed the commit in a form the install does not read.', CLONE);
     all.push({ mode: m[1], type: m[2], id: m[3], rel: m[4] });
   }
   const staged = [];
@@ -165,9 +173,9 @@ function main() {
   for (const e of all) {
     if (!(e.rel === 'AGENTS.md' || e.rel === 'docs/brand/scriptorium/scriptorium-mark.svg' || e.rel === 'examples/pact-config/builder.json' || (/^(builder|pact|familiars|gate|harnesses)\//.test(e.rel) && e.rel.indexOf('gate/tests/') !== 0))) continue;
     const shownRel = e.rel.replace(/[^A-Za-z0-9._/-]/g, '?');
-    if (e.mode !== '100644' || e.type !== 'blob') refuse(`the commit holds ${shownRel} with file mode ${e.mode}; only plain files (100644) are installed.`);
-    for (const seg of e.rel.split('/')) if (!/^[A-Za-z0-9._-]+$/.test(seg) || seg === '.' || seg === '..') refuse(`the commit holds a path with unsafe characters: ${shownRel}.`);
-    if (folded.has(e.rel.toLowerCase())) refuse(`the commit holds two paths that differ only in case: ${shownRel}.`);
+    if (e.mode !== '100644' || e.type !== 'blob') refuse(`the commit holds ${shownRel} with file mode ${e.mode}; only plain files (100644) are installed.`, COMMIT);
+    for (const seg of e.rel.split('/')) if (!/^[A-Za-z0-9._-]+$/.test(seg) || seg === '.' || seg === '..') refuse(`the commit holds a path with unsafe characters: ${shownRel}.`, COMMIT);
+    if (folded.has(e.rel.toLowerCase())) refuse(`the commit holds two paths that differ only in case: ${shownRel}.`, COMMIT);
     folded.add(e.rel.toLowerCase());
     staged.push(e);
   }
@@ -193,7 +201,7 @@ function main() {
     mkdirSync(join(work, 'stage'));
     writeFileSync(join(work, 'tree'), listing, { flag: 'wx' });
   } catch (e) {
-    refuse('the work folder could not be made in the temp folder.');
+    refuse('the work folder could not be made in the temp folder.', TEMP);
   }
   writeFileSync(join(work, 'reachable'), git(['rev-list', commit]).stdout, { flag: 'wx' });
   const stage = join(work, 'stage');
@@ -202,21 +210,21 @@ function main() {
   for (const e of staged) {
     const nl = out.indexOf(10, pos);
     const head = nl < 0 ? null : /^([0-9a-f]{40}) blob (\d+)$/.exec(out.toString('latin1', pos, nl));
-    if (!head || head[1] !== e.id) refuse('a blob the commit names could not be read.');
+    if (!head || head[1] !== e.id) refuse('a blob the commit names could not be read.', CLONE);
     const bytes = out.subarray(nl + 1, nl + 1 + Number(head[2]));
     pos = nl + 2 + bytes.length;
-    if (bytes.length !== Number(head[2]) || out[pos - 1] !== 10 || sha1('blob', bytes) !== e.id) refuse(`the bytes read for ${e.rel} are not its blob.`);
+    if (bytes.length !== Number(head[2]) || out[pos - 1] !== 10 || sha1('blob', bytes) !== e.id) refuse(`the bytes read for ${e.rel} are not its blob.`, CLONE);
     try {
       const dest = join(stage, ...e.rel.split('/'));
       mkdirSync(dirname(dest), { recursive: true });
       writeFileSync(dest, bytes, { flag: 'wx' });
     } catch (err) {
-      refuse('the stage could not be written.');
+      refuse('the stage could not be written.', TEMP);
     }
   }
 
   const runner = join(stage, 'gate', 'install-run.mjs');
-  if (!existsSync(runner)) refuse('the commit holds no install runner (gate/install-run.mjs).');
+  if (!existsSync(runner)) refuse('the commit holds no install runner (gate/install-run.mjs).', COMMIT);
 
   // The runner: committed code only, with no exec options, an allow-listed
   // environment, its own process group on Unix, and the command line as typed.
@@ -268,7 +276,8 @@ function main() {
       const home = homeOf(process.argv.slice(2));
       const r = refreshRun(process.execPath, join(home, '.pact', 'tools', 'gh-app.mjs'), refreshEnv(home));
       if (r.error || r.status !== 0) {
-        say('refresh failed: run node "$HOME/.pact/tools/gh-app.mjs" refresh --provider claude, or turn agent-identity off and apply');
+        say('REFUSED: the gh-app refresh failed after the install wrote its files.');
+        say('NEXT: run node "$HOME/.pact/tools/gh-app.mjs" refresh --provider claude, or tell the owner, who can turn agent-identity off and apply.');
         say('RESULT: refused');
         process.exitCode = 1;
         cleanup();
@@ -276,8 +285,8 @@ function main() {
       }
     }
     if (ok) say('RESULT: pass');
-    if (timedOut) say(`REFUSED: the install's checks did not finish within ${LIMIT_MS / 1000} s. ${backupStarted ? STAGED : 'Nothing was changed.'}`);
-    else if (!ok && last !== 'RESULT: refused') say(checksDone ? 'REFUSED: the install runner failed after it began writing; the home folder may hold part of this install.' : `REFUSED: the install runner did not end with a pass. ${backupStarted ? STAGED : 'Nothing was changed.'}`);
+    if (timedOut) say(`REFUSED: the install's checks did not finish within ${LIMIT_MS / 1000} s. ${backupStarted ? STAGED : 'Nothing was changed.'}`), say(AGAIN);
+    else if (!ok && last !== 'RESULT: refused') say(checksDone ? 'REFUSED: the install runner failed after it began writing; the home folder may hold part of this install.' : `REFUSED: the install runner did not end with a pass. ${backupStarted ? STAGED : 'Nothing was changed.'}`), say(checksDone ? PARTIAL : AGAIN);
     if (!ok && (timedOut || last !== 'RESULT: refused')) say('RESULT: refused');
     process.exitCode = ok ? 0 : 1;
     cleanup();
@@ -288,13 +297,14 @@ const stop = () => {
   killTree();
   cleanup();
 };
-for (const sig of SIGNALS) process.on(sig, () => process.exit((backupStarted && (say(`REFUSED: the install was stopped by a signal. ${STAGED}`), say('RESULT: refused')), stop(), 1)));
+for (const sig of SIGNALS) process.on(sig, () => process.exit((backupStarted && (say(`REFUSED: the install was stopped by a signal. ${STAGED}`), say('NEXT: check the staging folder as the line above says, then run the dry run again.'), say('RESULT: refused')), stop(), 1)));
 process.on('exit', stop);
 try {
   main();
 } catch (e) {
   if (!(e instanceof Stop)) {
     say('REFUSED: the install bootstrap failed. Nothing was changed.');
+    say(AGAIN);
     say('RESULT: refused');
   }
   process.exitCode = 1;

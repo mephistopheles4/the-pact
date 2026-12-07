@@ -78,6 +78,33 @@ const refuse = (word, reason) => {
   throw new Refused(word, reason);
 };
 
+const COVERAGE = 'node "$HOME/.pact/tools/coverage.mjs"';
+
+/**
+ * The next step each refusal word names (PACT-209), printed as a `NEXT:` line straight after the REFUSED line:
+ * fixed words, never matched text. A test holds every refusal word in this file to an entry here.
+ */
+export const NEXT_FOR = Object.freeze({
+  'coverage/usage': 'NEXT: the modes are entries, ask and status, with the options the header of coverage.mjs lists; fix the command line and run again.',
+  'coverage/config': "NEXT: the file the line names is the owner's: tell the owner what the line says; docs/coverage.md gives its shape. Go on without the hint meanwhile.",
+  'coverage/home': 'NEXT: run it from a scratch folder outside every repo and the Claude home, with CLAUDE_CONFIG_DIR unset or an absolute path.',
+  'coverage/finding': "NEXT: write the finding's headline and evidence into the finding file, as UTF-8 and within the limit the line names, and run again.",
+  'coverage/git': "NEXT: give --repo-dir the repo's folder and --base a ref that exists there, with git on PATH, and run again.",
+  'coverage/draft': "NEXT: the threat model at that base doesn't read as entries; check --base, or tell the owner what the line names in the threat model. Go on without the hint meanwhile.",
+  'coverage/entries': `NEXT: make the entries file again with ${COVERAGE} entries, and run again with it.`,
+  'coverage/size': 'NEXT: shorten the finding and run again, or go on without the hint.',
+  'coverage/not-listed': 'NEXT: go on without the hint; only the owner lists a repo for jev, in ~/.pact/coverage.json.',
+  'coverage/tls': 'NEXT: unset NODE_TLS_REJECT_UNAUTHORIZED and run again.',
+  'coverage/cloud': 'NEXT: go on without the hint; a cloud session sends nothing to jev.',
+  'coverage/key': 'NEXT: go on without the hint, and tell the owner TYPESAFE_API_KEY is not set in their user environment.',
+  'coverage/secret': 'NEXT: take the secret the line names out of the finding text and run again; never send it.',
+  'coverage/personal': 'NEXT: take the personal detail the line names out of the finding text and run again.',
+  'coverage/internal': 'NEXT: go on without the hint, and tell the owner the coverage run failed.',
+});
+
+/** The REFUSED line and its NEXT line for a refusal. @param {Refused} r @returns {string[]} */
+const refusedLines = r => [`REFUSED ${r.word}: ${r.message}`, NEXT_FOR[/** @type {keyof typeof NEXT_FOR} */ (r.word)] ?? NEXT_FOR['coverage/internal']];
+
 const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 const unit = v => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 1;
 /** A map with no prototype, so an id such as `__proto__` is an ordinary key. */
@@ -764,7 +791,7 @@ async function askMode(args, io) {
     }
     const r = e instanceof Refused ? e : new Refused('coverage/internal', 'the run failed');
     entry.reason = r.word;
-    return done(2, `REFUSED ${r.word}: ${r.message}`, `RESULT: refused ${r.word}`);
+    return done(2, ...refusedLines(r), `RESULT: refused ${r.word}`);
   }
 }
 
@@ -826,7 +853,7 @@ export async function main(argv, { env = process.env, cwd = process.cwd(), platf
     return statusMode(io);
   } catch (e) {
     const r = e instanceof Refused ? e : new Refused('coverage/internal', 'the run failed');
-    out(`REFUSED ${r.word}: ${r.message}`);
+    for (const l of refusedLines(r)) out(l);
     out(`RESULT: refused ${r.word}`);
     return 2;
   }

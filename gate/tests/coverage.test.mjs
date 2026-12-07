@@ -290,7 +290,7 @@ test('which file: a base like an option, a missing ref and a folder that is no r
     const f = stubFetch();
     const r = await w.run(['ask', '--finding', w.findingFile, '--repo-dir', dir, '--base', base], { fetch: f.fetch });
     assert.equal(r.code, 2, r.out);
-    assert.match(r.out, /^REFUSED coverage\/git: [^\n]*\nRESULT: refused coverage\/git$/, `${base}: ${r.out}`);
+    assert.match(r.out, /^REFUSED coverage\/git: [^\n]*\nNEXT: [^\n]+\nRESULT: refused coverage\/git$/, `${base}: ${r.out}`);
     assert.equal(f.sent.length, 0);
   }
   const calls = [];
@@ -588,7 +588,7 @@ test('jev: no key, certificate checks off and a cloud session are each refused b
     const w = await world(t, { ...JEV, env });
     const f = stubFetch();
     const r = await w.ask({ fetch: f.fetch });
-    assert.match(r.out, new RegExp(`^REFUSED ${word}: [^\\n]*\\nRESULT: refused ${word}$`), r.out);
+    assert.match(r.out, new RegExp(`^REFUSED ${word}: [^\\n]*\\nNEXT: [^\\n]+\\nRESULT: refused ${word}$`), r.out);
     assert.deepEqual([r.code, f.sent.length], [2, 0]);
   }
 });

@@ -417,9 +417,18 @@ export function verdict({ error, code, signal }) {
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(HERE, '..', '..');
 
+// The next steps the runner's refusals name (PACT-209): fixed words on a NEXT: line straight above the RESULT line.
+export const NEXT_FOR = Object.freeze({
+  usage: 'NEXT: fix the command line as the run: line says, against the usage line, and run again; a --base that does not resolve needs a fetch first (git fetch origin) or a local ref.',
+  names: 'NEXT: give each named test file a plain name ending .test.mjs, as a regular file, then run again.',
+  empty: 'NEXT: nothing to run: run the fast or full tier, or a --base your change differs from.',
+  record: 'NEXT: give --record a file in a folder that exists and may be written, and run again.',
+});
+
 function usage(say, why) {
   say(`run: ${SHOWN(why)}`);
   say('usage: node gate/tests/run.mjs <changed|fast|full> [--base <ref>] [--reporter <spec|tap|dot|junit>] [--record <file>] [--skips <file>] [--list] [--host-fallback=<reason>]');
+  say(NEXT_FOR.usage);
   say(`RESULT: refused, ${SHOWN(why)}`);
   return 2;
 }
@@ -608,6 +617,7 @@ export async function main(argv) {
   if (parsed.opts.hostFallback !== null) say(`host fallback: ${parsed.opts.hostFallback}`);
   if (refused.length) {
     for (const r of refused) say(`refused: gate/tests/${SHOWN(r.name)} (${r.why})`);
+    say(NEXT_FOR.names);
     say(`RESULT: ${tier} tier, ${files.length} files, refused (${refused.length} test-file names refused)`);
     return 2;
   }
@@ -615,6 +625,7 @@ export async function main(argv) {
   // A reason is built from fixed text and names already passed through SHOWN.
   for (const f of files) say(`pick: gate/tests/${f.file} (${f.reason})`);
   if (files.length === 0) {
+    say(NEXT_FOR.empty);
     say(`RESULT: ${tier} tier, 0 files, refused (an empty pick runs nothing)`);
     return 2;
   }
@@ -683,6 +694,7 @@ export async function main(argv) {
       writeFileSync(recordPath, record.join(''));
     } catch (e) {
       say(`record: not written (${SHOWN(String(e.code ?? 'write failed'))})`);
+      say(NEXT_FOR.record);
       say(`${last}; record refused`);
       return 3;
     }
