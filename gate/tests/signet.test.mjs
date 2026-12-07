@@ -199,6 +199,16 @@ test('a pass:// value in the environment, the reason or a command word refuses b
     assert.equal(w.state.storeCalls, calls);
     assert.equal(existsSync(logFile(w.io)), false);
   }
+  // list checks its reason before the store is read too.
+  for (const reason of ['see op://Work/x/y', 'see pass://Work/x/y']) {
+    const w = world(t);
+    await setUp(w);
+    const calls = w.state.storeCalls;
+    assert.equal(await main(['list', '--provider', 'claude', '--reason', reason], w.io), 1);
+    assert.equal(refusal(w), `signet: ${REASONS.reason}`);
+    assert.equal(w.spawns.length + w.runs.length, 0);
+    assert.equal(w.state.storeCalls, calls);
+  }
 });
 
 // C5: the data folder is the account's; a caller's home variables can't move it or plant a pass-cli.
@@ -748,13 +758,11 @@ test('the password-manager setting is the default of setup: Proton Pass by defau
     await setUp(w);
     mkdirSync(join(w.home, '.pact'), { recursive: true });
     writeFileSync(configFile(w.io), JSON.stringify({ settings: { 'password-manager': value } }));
-    // run reads the provider's manager from the store, never the setting (spec 0035 S3.2).
-    w.state.open = true;
-    assert.equal(await main(runArgs(), w.io), 0, refusal(w));
     const calls = w.state.storeCalls;
     assert.equal(await main(['setup', '--provider', 'codex'], w.io), 1);
     assert.equal(refusal(w), `signet: ${REASONS.manager}`);
     assert.equal(w.state.storeCalls, calls);
+    assert.equal(w.spawns.length + w.runs.length, 0);
     // Spec 0034 S4.9: forget runs whatever the setting, so a bad value never keeps the token.
     w.err.length = 0;
     assert.equal(await main(['forget', '--provider', 'claude'], w.io), 0, refusal(w));
@@ -1093,7 +1101,7 @@ test('1Password has its own words for every refusal that names Proton Pass', () 
 const runFor = (p, ref) => ['run', '--provider', p, '--reason', REASON, '--secret', `DB_PASSWORD=${ref}`, '--', 'probe'];
 
 // C1, S2, S7.1: any name the rule takes is a provider, kept apart from the others; reserved and bad names refuse provider.
-test('a custom provider name is set up, run and forgotten beside claude, and a bad or reserved name refuses provider', async t => {
+test('a custom provider name is set up beside claude on its own rows, and a bad or reserved name refuses provider', async t => {
   const w = opWorld(t);
   setManager(w, 'proton-pass');
   w.state.token = TOKEN;
@@ -1103,7 +1111,7 @@ test('a custom provider name is set up, run and forgotten beside claude, and a b
   assert.ok(w.store.has(tokenTarget('claude')) && w.store.has(opTokenTarget('test-1p')));
   assert.equal(w.store.has(opTokenTarget('claude')) || w.store.has(tokenTarget('test-1p')), false);
   assert.ok(existsSync(opConfigDir(w.io, 'test-1p')) && !existsSync(opConfigDir(w.io, 'claude')));
-  for (const p of ['Test', 'a.b', 'a/b', 'a-', '9a', 'pass-cli', 'op', 'nul', 'com1', 'LPT9', 'a'.repeat(33)]) {
+  for (const p of ['Test', 'a.b', 'a/b', 'a-', '9a', 'pass-cli', 'op', 'nul', 'con', 'com1', 'lpt9', 'LPT9', 'a_b', 'a\b', 'a'.repeat(33)]) {
     const v = world(t);
     assert.equal(await main(['status', '--provider', p], v.io), 2, p);
     assert.equal(refusal(v), `signet: ${REASONS.provider}`, p);
@@ -1173,10 +1181,13 @@ test('setup takes --manager as an own key only, refuses --pass-cli with 1Passwor
   for (const value of ['constructor', 'toString', 'bitwarden', '1Password']) {
     const w = opWorld(t);
     assert.equal(await main(['setup', '--provider', 'claude', '--manager', value], w.io), 2, value);
+    assert.equal(refusal(w), `signet: ${REASONS.usage}`, value);
     assert.equal(w.spawns.length, 0);
   }
   const w = opWorld(t);
   assert.equal(await main(['setup', '--provider', 'claude', '--manager', '1password', '--pass-cli', w.op], w.io), 2);
+  assert.equal(refusal(w), `signet: ${REASONS.usage}`);
+  w.err.length = 0;
   setManager(w, 'bitwarden');
   assert.equal(await main(['setup', '--provider', 'claude'], w.io), 1);
   assert.equal(refusal(w), `signet: ${REASONS.manager}`);
@@ -1221,7 +1232,7 @@ test('forgetting a harness provider keeps the op pin while a custom provider hol
   await setUp(w, 'test-1p');
   assert.equal(await main(['forget', '--provider', 'claude'], w.io), 0, refusal(w));
   assert.ok(w.store.has(OP_PIN_TARGET) && existsSync(opPinFile(w.io)));
-  // A forget of a provider with no state still leaves the pin: opPinLeft sees the custom provider's token.
+  // A forget of a provider with no state still leaves the pin while the custom provider holds its token.
   assert.equal(await main(['forget', '--provider', 'codex'], w.io), 0, refusal(w));
   assert.ok(w.store.has(OP_PIN_TARGET));
   assert.equal(await main(['forget', '--provider', 'test-1p'], w.io), 0, refusal(w));

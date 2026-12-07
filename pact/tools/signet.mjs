@@ -10,7 +10,7 @@
 // The rest of signet reaches the manager only through the row's members.
 //
 //   node signet.mjs setup  --provider <p> [--store file] [--program <path>]
-//   node signet.mjs run    --provider <p> --reason "<text>" --secret NAME=pass://<vault>/<item>/<field> [--secret ...] -- <command> [args...]
+//   node signet.mjs run    --provider <p> --reason "<text>" --secret NAME=<pass://... or op://...> [--secret ...] -- <command> [args...]
 //   node signet.mjs list   --provider <p> --reason "<text>" [--vault <name>]
 //   node signet.mjs status --provider <p>
 //   node signet.mjs forget --provider <p>
