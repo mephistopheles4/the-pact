@@ -676,8 +676,8 @@ const ID_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const AGENT_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 // A skill or a command, as the builder file's own lists name them: a command may lead with a /.
 const SKILL_RE = /^\/?[A-Za-z0-9][A-Za-z0-9:._-]{0,79}$/;
-// A skill's own command (PACT-96): lowercase letters, digits and '-', from a letter, 1 to 40 characters.
-export const COMMAND_RE = /^[a-z][a-z0-9-]{0,39}$/;
+// A skill's own command (PACT-96, PACT-231): ASCII letters, digits, '_' and '-', from a letter, 1 to 40 characters.
+export const COMMAND_RE = /^[A-Za-z][A-Za-z0-9_-]{0,39}$/;
 export const isObj = v => typeof v === 'object' && v !== null && !Array.isArray(v);
 const keysIn = (o, ks) => Object.keys(o).every(k => ks.includes(k));
 // One line of text that keeps a table cell whole: no line break and no bar.
@@ -782,7 +782,7 @@ export function partsProblems(p) {
       kids.add(k.id);
       if (!ids.has(k.stage)) werr(`skill ${k.id}: its stage is not in the graph`);
       if (typeof k.skill !== 'string' || !SKILL_RE.test(k.skill)) werr(`skill ${k.id}: the skill's name must be letters, digits, '.', '_', '-' or ':', with an optional leading /`);
-      if (Object.hasOwn(k, 'command') && (typeof k.command !== 'string' || !COMMAND_RE.test(k.command))) werr(`skill ${k.id}: the command must be 1 to 40 characters: lowercase letters, digits and '-', starting with a letter`);
+      if (Object.hasOwn(k, 'command') && (typeof k.command !== 'string' || !COMMAND_RE.test(k.command))) werr(`skill ${k.id}: the command must be 1 to 40 characters: letters, digits, '_' and '-', starting with a letter`);
       if (!SKILL_MODES.includes(k.mode)) werr(`skill ${k.id}: mode must be offered or used`);
       if (!Object.hasOwn(OFFER_WHENS, k.when)) werr(`skill ${k.id}: when must be one of ${Object.keys(OFFER_WHENS).join(', ')}`);
       if (k.when === 'words' ? !lineOk(k.words, C.line) || !String(k.words).trim() : Object.hasOwn(k, 'words') && k.words !== '') werr(`skill ${k.id}: words, one line of at most ${C.line} characters, only and always with when "words"`);

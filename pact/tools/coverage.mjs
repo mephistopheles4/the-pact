@@ -457,13 +457,19 @@ export function secretIn(texts, env) {
   return null;
 }
 
-/** Which personal detail `texts` hold, ignoring case: "home folder", with either slash, or "user name"; or null. */
+/**
+ * Which personal detail `texts` hold, ignoring case: "home folder", with either slash, or "user name"; or null.
+ * The user name counts only as a whole word, with no letter, digit, mark or '_' next to it (PACT-231).
+ */
 export function personalIn(texts, { homeDir, userName }) {
   const flat = s => s.toLowerCase().replaceAll('\\', '/');
   const home = homeDir ? flat(homeDir).replace(/\/+$/, '') : '';
   const user = typeof userName === 'string' && userName.length >= 3 ? userName.toLowerCase() : null;
   if (home !== '' && texts.some(t => flat(t).includes(home))) return 'home folder';
-  if (user !== null && texts.some(t => t.toLowerCase().includes(user))) return 'user name';
+  if (user !== null) {
+    const word = new RegExp(`(?<![\\p{L}\\p{N}\\p{M}_])${user.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')}(?![\\p{L}\\p{N}\\p{M}_])`, 'u');
+    if (texts.some(t => word.test(t.toLowerCase()))) return 'user name';
+  }
   return null;
 }
 

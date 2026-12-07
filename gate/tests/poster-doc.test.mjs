@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { KINDS, NEXT_FOR, post, renderBody } from '../../pact/tools/poster.mjs';
+import { KINDS, NEXT_FOR, SCHEMA, post, renderBody } from '../../pact/tools/poster.mjs';
 import { withRoles } from './poster-roles.mjs';
 import { tempDir, writeTree } from './tree.mjs';
 
@@ -151,7 +151,7 @@ test('C2: a pattern miss for each patterned field is refused post/pattern, body_
     ['issue', ISSUE, { title: ' leading' }, 'title'],
     ['issue', ISSUE, { title: 'trailing ' }, 'title'],
     ['issue', ISSUE, { title: 'two\nlines' }, 'title'],
-    ['issue', ISSUE, { labels: ['a/b'] }, 'labels[0]'],
+    ['issue', ISSUE, { labels: ['a\tb'] }, 'labels[0]'],
     ['issue', ISSUE, { quote: [{ ...QUOTE, source: 'overheard' }] }, 'quote[0].source'],
     ['issue', ISSUE, { quote: [{ ...QUOTE, source: 'relayed', via: 'Not A Label' }] }, 'quote[0].via'],
     ['issue', ISSUE, { intent: { ...INTENT, status: 'maybe' } }, 'intent.status'],
@@ -186,6 +186,32 @@ test('C2: an over-length or empty value for each bounded field is refused post/l
   // The edge values pass.
   assert.equal(run(t, 'issue', { ...ISSUE, title: 't'.repeat(120), quote: [{ ...QUOTE, text: 'q'.repeat(4000) }], intent: { ...INTENT, text: 'i'.repeat(2000) } }).code, 0);
   assert.equal(run(t, 'issue', { ...ISSUE, labels: Array.from({ length: 10 }, (_, i) => `l${i}`), quote: Array.from({ length: 5 }, () => QUOTE) }).code, 0);
+});
+
+// PACT-231 C3: a label is any 1 to 50 code points with no control, format, surrogate or line or paragraph separator.
+test('C3: a label takes any printable text up to 50 code points, and refuses control and format characters', t => {
+  const bug = String.fromCodePoint(0x1f41b);
+  for (const label of ['a/b', 'priority/high', 'café', 'R&D', 'c++', `${bug} bug`, '優先', bug.repeat(50), 'x'.repeat(50)]) {
+    assert.equal(run(t, 'issue', { ...ISSUE, labels: [label] }).code, 0, JSON.stringify(label));
+  }
+  for (const label of ['a\tb', 'a\u0085b', 'a­b', 'a​b', 'a‍b', 'a‮b', 'a b', 'a b', 'a\ud800b', '﻿a']) {
+    refuses(run(t, 'issue', { ...ISSUE, labels: [label] }), 'post/pattern', 'labels[0]');
+  }
+  // The pattern holds the bound, so a length miss is a pattern miss, as for a repo or a signer.
+  for (const label of ['', 'x'.repeat(51), bug.repeat(51)]) refuses(run(t, 'issue', { ...ISSUE, labels: [label] }), 'post/pattern', 'labels[0]');
+});
+
+// PACT-231 C3: the schema's patterns are compiled with the u flag, so each must be valid there.
+test('C3: every pattern in the schema compiles with the u flag', () => {
+  const patterns = [];
+  const walk = v => {
+    if (Array.isArray(v)) v.forEach(walk);
+    else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) (k === 'pattern' ? patterns.push(x) : walk(x));
+  };
+  walk(SCHEMA);
+  assert.ok(patterns.length >= 10, `${patterns.length} patterns`);
+  for (const p of patterns) assert.doesNotThrow(() => new RegExp(p, 'u'), p);
+  assert.throws(() => new RegExp('^a\\-b$', 'u'), 'an identity escape outside a class is what the u flag refuses');
 });
 
 // #524 C2: a post file that is no JSON object, with none of its text in the output
