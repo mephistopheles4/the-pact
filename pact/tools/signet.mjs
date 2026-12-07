@@ -659,16 +659,8 @@ async function setup(io, p, b, { store, passCli }) {
     }
   }
   // One provider holds a token for one manager at most, so a switched setting reaches only a manager the owner set up (spec 0034 S2.2).
-  for (const row of Object.values(BACKENDS)) {
-    if (row === b) continue;
-    let other = null;
-    try {
-      other = io.credStore.read(row.targets.token(p));
-    } catch {
-      refuse('store');
-    }
-    if (other) refuse('manager/other');
-  }
+  // The other manager's folder counts too: a Proton session can outlive its token (PACT-236 Test round 1, E2).
+  for (const row of Object.values(BACKENDS)) if (row !== b && hasState(io, p, row)) refuse('manager/other');
   // The program: an absolute --program (or --pass-cli), or PATH, never the working folder.
   if (passCli !== undefined && !fullPath(io, passCli)) refuse('usage');
   const path = passCli ?? findProgram(io, b.program);
@@ -871,11 +863,19 @@ export function passCliKeyName(io, p) {
 function protonForget(io, p) {
   const failed = [];
   const key = passCliKeyName(io, p);
+  // Only the logout needs Proton's pin (spec 0034 S4.9): with none there is no pass-cli to log out with, so it is skipped.
+  let pin = null;
   try {
-    const pin = loadPin(io, PROTON);
-    if (!pass(io, pin, ['logout', '--force'], allowEnv(io, p)).ok) failed.push('logout');
+    pin = loadPin(io, PROTON);
   } catch {
-    failed.push('logout');
+    pin = null;
+  }
+  if (pin) {
+    try {
+      if (!pass(io, pin, ['logout', '--force'], allowEnv(io, p)).ok) failed.push('logout');
+    } catch {
+      failed.push('logout');
+    }
   }
   if (!removeTree(io, sessionDir(io, p))) failed.push('session folder');
   if (key) {
@@ -904,11 +904,13 @@ function hasState(io, p, row) {
 }
 
 /**
- * forget, whatever the setting (spec 0034 S4.9): the steps of each manager that holds state for the provider, then the
- * key folder tidied; names each failed step. Its closing line names each manager whose steps ran, or the setting's.
+ * forget, whatever the setting (spec 0034 S4.9): the steps of each manager that holds state for the provider, or a
+ * leftover a part-failed forget may have left (Proton's keyring key, the op pin), then the key folder tidied; names
+ * each failed step. Its closing line names each manager that held a token or folder, or the setting's.
  */
 function forget(io, p, b) {
-  const rows = Object.values(BACKENDS).filter(row => hasState(io, p, row));
+  const held = Object.values(BACKENDS).filter(row => hasState(io, p, row));
+  const rows = Object.values(BACKENDS).filter(row => held.includes(row) || row.leftover(io, p));
   const failed = rows.flatMap(row => row.forget(io, p));
   try {
     if (io.credStore.kind === 'file') tidyKeyFolder(io, NS);
@@ -917,7 +919,7 @@ function forget(io, p, b) {
   }
   for (const step of failed) say(io, `forget: ${step} failed`, 'err');
   if (failed.length) refuse('forget');
-  for (const row of rows.length ? rows : [b]) say(io, `signet: ${p} forgotten; ${row.revoke}`);
+  for (const row of held.length ? held : [b]) say(io, `signet: ${p} forgotten; ${row.revoke}`);
 }
 
 /**
@@ -1065,6 +1067,8 @@ const PROTON = Object.freeze({
   forget: protonForget,
   // Proton's token goes to the login only, never to run or list (spec 0026 S4.5).
   tokenEnv: () => ({}),
+  // pass-cli's keyring key for the session (Windows) may outlive the token and folder after a part-failed forget; its delete succeeds when nothing is there.
+  leftover: /** @param {any} io @param {string} p */ (io, p) => passCliKeyName(io, p) !== null,
   revoke: 'revoking the agent itself is yours, in Proton Pass',
   help: HELP,
   targets: Object.freeze({ token: tokenTarget, pin: PIN_TARGET, pinFile, folder: sessionDir }),
@@ -1098,6 +1102,16 @@ function opTokenEnv(io, p, pin) {
   return { OP_SERVICE_ACCOUNT_TOKEN: token };
 }
 
+/** Whether the op pin is still there with no provider holding a 1Password token; a store that doesn't answer counts. */
+function opPinLeft(io) {
+  try {
+    if (PROVIDERS.some(q => io.credStore.read(opTokenTarget(q)))) return false;
+    return io.fs.existsSync(opPinFile(io)) || Boolean(io.credStore.read(OP_PIN_TARGET));
+  } catch {
+    return true;
+  }
+}
+
 /** `op whoami` with the token: whether the service account answers. Its output is discarded. */
 const opWhoami = (io, p, pin) => opCall(io, pin, ['whoami'], { ...allowEnv(io, p, undefined, ONEPASS), ...opTokenEnv(io, p, pin) }).ok;
 
@@ -1128,7 +1142,7 @@ const OP_WORDS = Object.freeze({
   reasons: Object.freeze({
     cloud: 'a cloud session keeps no 1Password token',
     'token/shape': 'that is not a 1Password service account token (ops_<token>)',
-    'pass-cli/missing': 'op is not where setup found it, or setup has not run: run setup again',
+    'pass-cli/missing': 'op is not where setup found it, did not print a bare version (such as 2.30.0), or setup has not run: run setup again',
     'pass-cli/name': 'that program is not op (on Windows, op.exe)',
     'pass-cli/here': 'the op found is inside the working folder: run setup from another folder, or give --program with the full path of the one you installed',
     'pass-cli/changed': 'op changed since setup: if you upgraded it, run setup again; if you did not, reinstall it from 1Password first',
@@ -1187,6 +1201,8 @@ const ONEPASS = Object.freeze({
   listRows: opRows,
   forget: opForget,
   tokenEnv: opTokenEnv,
+  // The op pin once no provider holds a 1Password token: a part-failed forget may have left it.
+  leftover: opPinLeft,
   revoke: 'revoking the service account is yours, in 1Password',
   help: OP_HELP,
   targets: Object.freeze({ token: opTokenTarget, pin: OP_PIN_TARGET, pinFile: opPinFile, folder: opConfigDir }),
