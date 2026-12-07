@@ -105,10 +105,10 @@ how every session in every repo behaves. So:
   deny rules are a speed bump: a flag before the
   subcommand and a wrapped call get past them.
 - **Each switch's deny rules.** `switchDenyPlan` runs one deny plan per switch
-  in `DENY_KEYS`: the cleaner's, signet's (its `GUARD_RULES` as `Bash(...)` and
-  `PowerShell(...)` rules) and agent-identity's (the installed key store).
-  Signet's are recorded under `signetDeny` and agent-identity's under
-  `identityDeny`; each such entry carries its `recordKey`. The cleaner's stay
+  in `DENY_KEYS`: the cleaner's, signet's and linear-app's (their `GUARD_RULES` as
+  `Bash(...)` and `PowerShell(...)` rules) and agent-identity's (the installed key
+  store). Signet's are recorded under `signetDeny`, linear-app's under
+  `linearAppDeny` and agent-identity's under `identityDeny`; each such entry carries its `recordKey`. The cleaner's stay
   under `cleanerDeny`, written as before. A rule two switches share is added
   once and stays while either is on. Each plan drops only rules that are
   recorded, live and on its own list, so a rule you wrote stays.

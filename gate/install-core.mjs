@@ -51,7 +51,7 @@ const TOOL_WARNS = Object.freeze({
   clef: ' and, when you run its setup, downloads a llama.cpp server build (about 12–38 MB) and a Clef model (about 6.7 GB, or about 19.5 GB for the full variant) from GitHub and Hugging Face, then runs them on this machine, listening on 127.0.0.1 only.',
   coverage: ' and asks a local Clef by default; with `jev` chosen as the decision model, it sends the security findings and threat-model entries of each repo listed in ~/.pact/coverage.json to TypeSafe.',
   signet: " and runs Proton Pass's CLI as each provider's agent identity, with its access token in the platform's secret store, or a file you chose on Linux; it fetches secrets from Proton Pass into one command at a time and sends each use's reason, and which items it used, there. Its deny rules on direct pass-cli use are a speed bump, not a gate.",
-  'linear-app': " and holds each provider's Linear token in the platform's secret store, or a file you chose on Linux, with references to the Linear client in Proton Pass; it mints through signet and sends the mint and each Linear connector call to Linear only. It needs signet. Its deny rules on its minting modes and its store are a speed bump, not a gate.",
+  'linear-app': " and holds each provider's Linear token in the platform's secret store, or a file you chose on Linux, with references to the Linear client in Proton Pass; it mints through signet, which sends each mint's reason and the items it read to Proton Pass, and sends the mint, the old token's revoke and each Linear connector call to Linear. It needs signet. Its deny rules on its minting modes and its store are a speed bump, not a gate.",
   'gh-app': ' and mints GitHub App tokens from a key in the platform\'s secret store, or a file you chose on Linux, so git over HTTPS and guarded GitHub writes run as each pinned provider app across supported harnesses, with PreToolUse guards stopping unpinned writes; an askpass program, an SSH remote, an unguarded harness and a global git write outside guarded shells still go around it (docs/agent-identity.md).',
 });
 // The pact's guard rules as data (spec 0007 S8). Claude Code's permission rules
@@ -116,6 +116,8 @@ export const GUARD_RULES = Object.freeze([
   ...['setup', 'mint', 'header', 'bridge', 'forget'].map(mode => rule(`linear-app-${mode}`, 'deny', 'linear-app', 'contains', [`linear-app.mjs ${mode}`], WHY_LINEAR_APP)),
   rule('linear-app-child-mint', 'deny', 'linear-app', 'contains', ['--child-mint'], WHY_LINEAR_APP),
   rule('linear-app-store', 'deny', 'linear-app', 'contains', ['the-pact/linear-app'], WHY_LINEAR_APP),
+  // The Linux file store's folder and the Secret Service attribute value, as signet-folder is signet's.
+  rule('linear-app-folder', 'deny', 'linear-app', 'contains', ['the-pact-linear-app'], WHY_LINEAR_APP),
   rule('identity-keystore', 'deny', 'agent-identity', 'contains', ['.pact', 'keystore.mjs'],
     `The installed key store holds the agent apps' keys, which a session never reaches. Write to GitHub through ${GH_APP_WRITE}, or through the poster.`),
   // The identity rows (PACT-186): Claude Code's alone, so a row carries `harness` and the hook of any other harness skips

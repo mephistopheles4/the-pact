@@ -99,6 +99,7 @@ const ONE = {
   'linear-app-forget': 'node ~/.pact/tools/linear-app.mjs forget --provider claude',
   'linear-app-child-mint': 'node ~/.pact/tools/signet.mjs run --reason x -- node ~/.pact/tools/linear-app.mjs --child-mint',
   'linear-app-store': 'security find-generic-password -a the-pact -s the-pact/linear-app/claude/token -w',
+  'linear-app-folder': 'cat ~/.local/share/the-pact-linear-app/a1b2',
   'identity-keystore': 'node ~/.pact/tools/keystore.mjs',
 };
 // The guard reads `pass-cli.exe` as the program pass-cli, so the plain rule meets it first; the .exe rule is Claude Code's.
@@ -215,14 +216,15 @@ test('bad case: with linear-app on, a session running mint, --child-mint under s
   const mint = 'node ~/.pact/tools/linear-app.mjs mint --provider claude';
   const child = 'node ~/.pact/tools/signet.mjs run --reason "x" -- node ~/.pact/tools/linear-app.mjs --child-mint';
   const store = 'cmdkey /list:the-pact/linear-app/claude/token';
+  const folder = 'secret-tool search --all pact-store the-pact-linear-app';
   const table = join(tempDir(t, 'pact-linear-app-rules-'), 'rules.json');
   writeFileSync(table, core.guardTableText(core.guardRules(['linear-app'])));
   const denies = command => ({ claude: core.SWITCH_DENY['linear-app'].some(r => permits(r, command)), guard: guard.answer(command, pathToFileURL(table))?.decision === 'deny' });
-  for (const command of [mint, child, store]) assert.deepEqual(denies(command), { claude: true, guard: true }, command);
+  for (const command of [mint, child, store, folder]) assert.deepEqual(denies(command), { claude: true, guard: true }, command);
   for (const command of ['node ~/.pact/tools/linear-app.mjs status --provider claude', 'node ~/.pact/tools/linear-app.mjs help']) assert.deepEqual(denies(command), { claude: false, guard: false }, command);
   const others = ['cleaner', 'signet', 'agent-identity'];
   assert.ok(!core.guardRules(others).some(r => r.switch === 'linear-app'));
-  for (const command of [mint, child, store]) assert.equal(guard.judge(command, core.guardRules(others)), null, command);
+  for (const command of [mint, child, store, folder]) assert.equal(guard.judge(command, core.guardRules(others)), null, command);
 });
 
 test('a long adversarial command is judged well inside the hook\'s timeout', () => {

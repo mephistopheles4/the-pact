@@ -4,7 +4,7 @@
 
 It keeps each provider's Linear token in the platform's secret store, the same stores signet uses. It mints the token from a Linear OAuth client (`client_credentials`), whose id and secret stay in Proton Pass and are read through signet. It needs signet.
 
-**What leaves the machine.** Each mint sends a provider's client id and secret to Linear's token endpoint, through signet. Every connector call sends that provider's token to Linear's MCP endpoint. Nothing else is sent, and nothing goes anywhere but Linear.
+**What leaves the machine.** Each mint sends a provider's client id and secret to Linear's token endpoint. It reads them through signet, which sends the mint's reason and the two items' references to Proton Pass. A mint that replaces a token, and `forget`, send the old token to Linear's revoke endpoint. Every connector call sends that provider's token to Linear's MCP endpoint.
 
 The commands here are for a POSIX shell. In PowerShell, write the script's path in quotes from `$HOME`: `node "$HOME/.pact/tools/linear-app.mjs" help`.
 
@@ -21,7 +21,7 @@ The commands here are for a POSIX shell. In PowerShell, write the script's path 
    - for Antigravity, in its `mcp_config.json`.
 
    It never replaces an entry that isn't linear-app's without `--replace`, and refuses in a cloud session.
-5. **Check it:** `node ~/.pact/tools/linear-app.mjs status`. It shows each provider's token, its days left and its entry, with no value. Then reconnect the harness's Linear connector.
+5. **Check it:** `node ~/.pact/tools/linear-app.mjs status`. It shows each provider's token, when it expires and its entry, with no value. Then reconnect the harness's Linear connector.
 
 A token lasts 30 days. With 3 days or less left, the next connect replaces it and revokes the old one, with no step of yours. `mint --provider <p>` replaces it by hand.
 
@@ -32,18 +32,18 @@ A token lasts 30 days. With 3 days or less left, the next connect replaces it an
 - **The entries:**
   - Claude Code's runs `header` as the connector's header helper;
   - Codex's and Antigravity's run `bridge` as the connector.
-- **The Antigravity backup:** the first time setup changes an existing `mcp_config.json`, it copies it to `mcp_config.json.bak-linear-app`. The copy holds whatever the original held, secrets included, and setup never writes it again.
+- **The Antigravity backup:** the first time linear-app changes an existing `mcp_config.json` (in `setup` or `forget`), it copies it to `mcp_config.json.bak-linear-app`. The copy holds whatever the original held, secrets included, and setup never writes it again.
 
 ## What a session can and can't do
 
-A session may run `status` and `help`. With linear-app on, the guard and Claude Code's deny rules stop a session running `setup`, `mint`, `header`, `bridge`, `forget` or `--child-mint`, a `signet.mjs run`'s command included. They also stop any command naming the store items (`the-pact/linear-app`). The harness starts `header` and `bridge` itself, outside the guard. These rules are a speed bump, not a gate: another spelling, a nested shell or an unguarded harness goes around them.
+A session may run `status` and `help`. With linear-app on, the guard and Claude Code's deny rules stop a session running `setup`, `mint`, `header`, `bridge`, `forget` or `--child-mint`, a `signet.mjs run`'s command included. They also stop any command naming the store items (`the-pact/linear-app`) or the Linux store's folder and attribute (`the-pact-linear-app`). The harness starts `header` and `bridge` itself, outside the guard. These rules are a speed bump, not a gate: another spelling, a nested shell or an unguarded harness goes around them.
 
 What it doesn't stop:
 - Any process running as you can read the tokens at rest.
 - A token reaches every public team in the workspace.
 - Whoever holds a provider's client secret mints tokens as that provider's app until you rotate the secret in Linear. A minted token stays good for up to 30 days, or until the rotation.
 - A proxy or extra certificate authority in the environment (`HTTPS_PROXY`, `NODE_EXTRA_CA_CERTS`, `NODE_USE_ENV_PROXY`) can read the secret and the tokens (PACT-194).
-- A harness's own debug or MCP log may hold what `header` printed, the token included. The tool's own output and files never hold a value but `header`'s one line.
+- A harness's own debug or MCP log may hold what `header` printed, the token included. The tool's output and its config never hold a value but `header`'s one line; the token is only in the store above.
 
 The [threat model](threat-model.md) has the full entries.
 
@@ -73,4 +73,4 @@ In order:
 
 ## Turning it off
 
-Run `forget --provider <p>` for each provider. It deletes the token and removes only linear-app's own entry. Then take `linear-app` off `tools` and install. Revoking the Linear app is yours, in Linear.
+Run `forget --provider <p>` for each provider. It deletes the token and removes only linear-app's own entry. Then take `linear-app` off `tools` and install. Revoking the Linear app is yours, in Linear. `mcp_config.json.bak-linear-app` stays: delete it once you no longer need it, since it may hold other servers' secrets.
