@@ -2473,6 +2473,7 @@ export function guardMerge(live, { drop = [], want = [] }, platform = /** @type 
       if (p.value === undefined) merged.delete('statusLine');
       else merged.set('statusLine', p.value);
       if (p.op !== 'none' && p.op !== 'kept') statusOps.push(p.op);
+      if (wanted && p.op === 'wrapped' && isMap(p.value) && p.value.get('enabled') === false) warnings.push('statusLine there is switched off ("enabled": false), so the CLI runs neither your command nor the pact\'s, and the hook gets no figures; the pact leaves that setting as it is.');
       if (wanted) {
         wanted.group = p.value !== undefined && ownStatusLine(p.value, pathKey(at, platform), platform, format) ? p.value : null;
         if (['set', 'wrapped', 'updated'].includes(p.op)) addedKeys.push(key);
@@ -2554,7 +2555,8 @@ export const guardEntries = (plan, hash) => plan.want.filter(w => isMap(w.group)
 export function guardDrift(plan, live) {
   return plan.recorded.filter(e => {
     const group = recordedGroup(e.value);
-    if (HOOK_SHAPES[e.key].kind === 'statusLine') return canonical(live.get('statusLine') ?? null) !== canonical(group);
+    // The CLI's settings file gone (the CLI taken off) is not drift: there is no line left to put back.
+    if (HOOK_SHAPES[e.key].kind === 'statusLine') return plan.bytes !== null && canonical(live.get('statusLine') ?? null) !== canonical(group);
     const [top, event] = HOOK_SHAPES[e.key].path;
     const holder = live.get(top);
     const list = isMap(holder) ? holder.get(event) : undefined;

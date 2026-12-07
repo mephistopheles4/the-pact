@@ -5,7 +5,7 @@
 // settings.test.mjs.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { config, live, writeLive } from './compact-harness.mjs';
@@ -18,6 +18,12 @@ const usageOff = settings({ 'usage-pause': false });
 /** The usage hook's inner hooks in the live settings, by event. */
 const usageHooks = h => Object.fromEntries(Object.entries(live(h).hooks ?? {}).map(([e, gs]) => [e, gs.flatMap(g => g.hooks).filter(x => x.args?.[0] === usageScript(h))]).filter(([, hs]) => hs.length));
 const passed = r => assert.equal(r.code, 0, r.out);
+/** Both lines are in the output, `first` before `then`. */
+const before = (r, first, then) => {
+  const a = r.stdout.indexOf(first);
+  const b = r.stdout.indexOf(then);
+  assert.ok(a >= 0 && b >= 0 && a < b, `${first} before ${then}\n${r.out}`);
+};
 
 test('spec 0030 C12: usage-pause.mjs installs while a usage line is set, with the window off, and goes when both lines are off', t => {
   const repo = sharedRepo();
@@ -60,7 +66,7 @@ test("spec 0030 S5: the hook groups carry the configuration's lines, the pact's 
   const off = applyBound(repo, h);
   passed(off);
   // The settings stop naming the script before it is deleted.
-  assert.ok(off.stdout.indexOf('merged settings.json') < off.stdout.indexOf('deleted .pact/hooks/usage-pause.mjs'), off.out);
+  before(off, 'merged settings.json', 'deleted .pact/hooks/usage-pause.mjs');
   assert.deepEqual(usageHooks(h), {});
   assert.equal(Object.hasOwn(live(h), 'statusLine'), false);
 });
@@ -170,7 +176,15 @@ test('spec 0030 S5: the usage hook goes into the Codex and Antigravity hooks fil
   assert.deepEqual(hooksFile(h, AG), { mine: { PreToolUse: [mine] } });
   assert.equal(hooksFile(h, CODEX).hooks.PostToolUse.length, 1);
   // Off, with the guard on beside it: the Codex groups go before the script does, the guard's stays, and so does the person's hook.
-  config(h, { ...settings({ 'usage-pause': 90, 'usage-pause-session': 80 }), tools: ['cleaner'], harnesses: { install: ['claude', 'codex'] } });
+  const on = settings({ 'usage-pause': 90, 'usage-pause-session': 80 });
+  config(h, { ...on, tools: ['cleaner'], harnesses: { install: ['claude', 'codex'] } });
+  passed(applyBound(repo, h));
+  // The guard off with usage on: the guard's group goes, the usage hook's stay.
+  config(h, { ...on, tools: [], harnesses: { install: ['claude', 'codex'] } });
+  passed(applyBound(repo, h));
+  assert.equal(hooksFile(h, CODEX).hooks.PreToolUse, undefined, "the guard's group goes");
+  assert.equal(hooksFile(h, CODEX).hooks.PostToolUse.length, 1, "the usage hook's stays");
+  config(h, { ...on, tools: ['cleaner'], harnesses: { install: ['claude', 'codex'] } });
   passed(applyBound(repo, h));
   config(h, { ...usageOff, tools: ['cleaner'], harnesses: { install: ['claude', 'codex'] } });
   const offDry = install(repo, h);
@@ -178,7 +192,7 @@ test('spec 0030 S5: the usage hook goes into the Codex and Antigravity hooks fil
   assert.doesNotMatch(offDry.stdout, /pact-guard hook/, offDry.out);
   const off = applyBound(repo, h);
   passed(off);
-  assert.ok(off.stdout.indexOf('merged .codex/hooks.json') < off.stdout.indexOf('deleted .pact/hooks/usage-pause.mjs'), off.out);
+  before(off, 'merged .codex/hooks.json', 'deleted .pact/hooks/usage-pause.mjs');
   const after = hooksFile(h, CODEX).hooks;
   assert.deepEqual(after.UserPromptSubmit, [mine]);
   assert.equal(after.PostToolUse, undefined);
@@ -192,7 +206,7 @@ test("spec 0030 S5, C13: the Antigravity CLI's status line is the pact's, stacke
   const h = home(t);
   mkdirSync(join(h, '.gemini', 'config'), { recursive: true });
   // No CLI folder: nothing is written there.
-  config(h, settings({ harnesses: undefined }));
+  config(h, {});
   passed(applyBound(repo, h));
   assert.equal(existsSync(join(h, ...AG_CLI)), false, 'no CLI, no status line');
   // The CLI with no status line: the pact's goes in, stacked.
@@ -204,7 +218,8 @@ test("spec 0030 S5, C13: the Antigravity CLI's status line is the pact's, stacke
   passed(applyBound(repo, h));
   const quoted = process.platform === 'win32' ? usageScript(h).replaceAll('\\', '/') : usageScript(h);
   assert.deepEqual(hooksFile(h, AG_CLI), { theme: 'dark', statusLine: { type: 'command', command: `node "${quoted}" snapshot antigravity`, stack_with_default: true } });
-  assert.ok(JSON.parse(readFileSync(join(h, '.pact', 'install.json'), 'utf8')).entries.some(e => e.key === 'usage.antigravity.statusLine'));
+  const entry = JSON.parse(readFileSync(join(h, '.pact', 'install.json'), 'utf8')).entries.find(e => e.key === 'usage.antigravity.statusLine');
+  assert.deepEqual([entry?.harness, entry?.path, entry?.value], ['antigravity', '.gemini/antigravity-cli/settings.json', hooksFile(h, AG_CLI).statusLine]);
   // Off takes it out.
   config(h, usageOff);
   passed(applyBound(repo, h));
@@ -228,4 +243,16 @@ test("spec 0030 S5, C13: the Antigravity CLI's status line is the pact's, stacke
   writeFileSync(join(h, '.pact', 'config.json'), `${JSON.stringify({ schema: 1, harnesses: { install: ['claude'] } })}\n`);
   passed(applyBound(repo, h));
   assert.equal(JSON.stringify(hooksFile(h, AG_CLI).statusLine), JSON.stringify(owner));
+  // An owner's line switched off is wrapped with a warning; the CLI taken off since is not drift.
+  writeFileSync(join(h, ...AG_CLI), JSON.stringify({ statusLine: { ...owner, enabled: false } }));
+  config(h, {});
+  const offLine = install(repo, h);
+  passed(offLine);
+  assert.match(offLine.stdout, /WARN: .*antigravity-cli\/settings\.json: statusLine there is switched off/, offLine.out);
+  passed(applyBound(repo, h));
+  rmSync(join(h, '.gemini', 'antigravity-cli'), { recursive: true });
+  const gone = applyBound(repo, h);
+  passed(gone);
+  assert.doesNotMatch(gone.stdout, /changed since the install/, gone.out);
+  assert.equal(existsSync(join(h, ...AG_CLI)), false, 'the file is not made again');
 });

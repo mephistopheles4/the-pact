@@ -125,7 +125,8 @@ test('C16: the apply backs up each hooks file it changes, and with every rule of
   assert.deepEqual(guardEntries(h), []);
   assert.deepEqual(guardFiles(h), []);
   // The hooks come out before the files they run are deleted.
-  assert.ok(off.stdout.indexOf(`merged ${CODEX}`) < off.stdout.indexOf('deleted .pact/guard/codex.mjs'), off.out);
+  const merged = off.stdout.indexOf(`merged ${CODEX}`);
+  assert.ok(merged >= 0 && merged < off.stdout.indexOf('deleted .pact/guard/codex.mjs'), off.out);
 });
 
 test('C16: a hooks file the record doesn\'t list is merged, not refused; one that doesn\'t exist is made; a harness taken out loses only the pact\'s entry', t => {
