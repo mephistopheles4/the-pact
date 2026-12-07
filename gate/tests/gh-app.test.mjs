@@ -47,17 +47,18 @@ test('mintToken asks for one repo and the set\'s permissions, signed as the app 
 });
 
 // PACT-225 C1: the owner's own change to the app's permissions passes the pin check, and the mint still asks for the set's own permissions.
+// A lost permission is minted with a set that doesn't ask for it: GitHub refuses a set that asks for one the app lacks, which the fake doesn't model.
 test('mintToken mints after the owner changes the app\'s permissions, asking only for the set\'s own', async t => {
-  const changes = {
-    'gained actions write': p => { p.actions = 'write'; },
-    'gained administration write': p => { p.administration = 'write'; },
-    'lost checks': p => { delete p.checks; },
-  };
-  for (const [what, change] of Object.entries(changes)) {
+  const changes = [
+    ['gained actions write', 'gh', p => { p.actions = 'write'; }],
+    ['gained administration write', 'gh', p => { p.administration = 'write'; }],
+    ['lost checks', 'git', p => { delete p.checks; }],
+  ];
+  for (const [what, set, change] of changes) {
     const w = world(t);
     change(w.state.app.permissions);
-    assert.match(await mint(w, 'gh'), /^ghs_/, what);
-    assert.deepEqual(w.spy.fetches.find(f => f.method === 'POST').body.permissions, SETS.gh, what);
+    assert.match(await mint(w, set), /^ghs_/, what);
+    assert.deepEqual(w.spy.fetches.find(f => f.method === 'POST').body.permissions, SETS[set], what);
   }
 });
 

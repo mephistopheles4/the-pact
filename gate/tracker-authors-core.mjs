@@ -157,7 +157,6 @@ function list(run, path, max = Infinity) {
 
 // A copy of pact/tools/gh-app.mjs's constants: this file runs alone, so it can't import them.
 export const APP_PROVIDERS = Object.freeze(['claude', 'codex', 'antigravity']);
-export const APP_PERMISSIONS = Object.freeze({ contents: 'write', pull_requests: 'write', issues: 'write', workflows: 'write', actions: 'read', checks: 'read', statuses: 'read', metadata: 'read' });
 const LOGIN_RE = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
 const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{0,38})$/;
 const isId = v => Number.isSafeInteger(v) && v > 0;
@@ -206,14 +205,13 @@ function parsePin(text) {
   return pin;
 }
 
-const samePermissions = (got, want) => isObject(got) && Object.keys(got).length === Object.keys(want).length && Object.entries(want).every(([k, v]) => got[k] === v);
-
 /**
  * The pin against GitHub's own records, read through `run`. `who` is the
  * `user` record. A /user other than the pin's owner stops (stop/owner), and so
  * does a slug whose bot is not the pinned one (stop/bot). An app record whose
- * id, owner, permissions or events differ from the pin drops that app: its PRs
- * are outsiders' code, and a note says so. Returns { apps, notes }.
+ * id or owner differs from the pin, or that subscribes to an event, drops that
+ * app: its PRs are outsiders' code, and a note says so. The app's permissions
+ * are the owner's to change and are not compared. Returns { apps, notes }.
  */
 function checkPin(run, pin, who) {
   if (who.id !== pin.owner.id || !sameLogin(who.login, pin.owner.login)) throw new Stop('stop/owner');
@@ -223,7 +221,7 @@ function checkPin(run, pin, who) {
     const rec = item(run, `apps/${a.slug}`);
     const bot = item(run, `users/${a.bot_login}`);
     if (bot.id !== a.bot_id || bot.type !== 'Bot' || !sameLogin(bot.login, a.bot_login)) throw new Stop('stop/bot');
-    if (rec.id === a.app_id && rec.owner?.id === pin.owner.id && samePermissions(rec.permissions, APP_PERMISSIONS) && Array.isArray(rec.events) && rec.events.length === 0) apps.push({ provider, bot_id: a.bot_id });
+    if (rec.id === a.app_id && rec.owner?.id === pin.owner.id && Array.isArray(rec.events) && rec.events.length === 0) apps.push({ provider, bot_id: a.bot_id });
     else notes.push(`NOTE: the ${provider} app is not counted: its record does not match the pin`);
   }
   return { apps, notes };

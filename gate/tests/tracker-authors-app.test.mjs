@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { CLAIM_PERMISSIONS, PROVIDERS } from '../../pact/tools/gh-app.mjs';
-import { APP_PERMISSIONS, APP_PROVIDERS, SLUG, check, checkAtHome, ghEnv, makeRun, pinInputFrom, tableCheck } from '../tracker-authors-core.mjs';
+import { APP_PROVIDERS, SLUG, check, checkAtHome, ghEnv, makeRun, pinInputFrom, tableCheck } from '../tracker-authors-core.mjs';
 import { GATE, assertFails, assertPasses } from './text.mjs';
 import { tempDir } from './tree.mjs';
 
@@ -44,7 +44,7 @@ const prRecords = (opener, who = opener) => ({
 });
 
 const page = (path, items) => ({ [`${path}?per_page=100&page=1`]: JSON.stringify(items) });
-const app = (over = {}) => ({ id: APP_ID, owner: { id: OWNER_ID }, permissions: { ...APP_PERMISSIONS }, events: [], ...over });
+const app = (over = {}) => ({ id: APP_ID, owner: { id: OWNER_ID }, permissions: { ...CLAIM_PERMISSIONS }, events: [], ...over });
 
 /** What gh prints for a PR read with an app pinned: the user, the app's and the bot's public records, then the PR's own. */
 const world = (recs, over = {}) => ({
@@ -71,6 +71,15 @@ const insiders = r => r.out.split('\n').some(l => l.startsWith('SUMMARY:') && l.
 // #599 C7
 test('agent app checker: a pinned app\'s PR, with every commit by the app, is insiders\' code', () => {
   const r = run(prRecords(bot()));
+  assertPasses(r);
+  assert.ok(insiders(r), r.out);
+});
+
+// PACT-225 C4: the owner's own change to the app's permissions doesn't drop the app.
+test('agent app checker: a pinned app whose permissions the owner changed still counts', () => {
+  const permissions = { ...CLAIM_PERMISSIONS, actions: 'write', administration: 'write' };
+  delete permissions.checks;
+  const r = run(prRecords(bot()), { [`apps/${APP_SLUG}`]: JSON.stringify(app({ permissions })) });
   assertPasses(r);
   assert.ok(insiders(r), r.out);
 });
@@ -132,9 +141,6 @@ test('agent app checker: a mix of the owner and the app on one PR is insiders\' 
   const rows = [
     { id: 'owner-differs', rec: app({ owner: { id: 1000002 } }) },
     { id: 'id-differs', rec: app({ id: 2999999 }) },
-    { id: 'extra-permission', rec: app({ permissions: { ...APP_PERMISSIONS, administration: 'write' } }) },
-    { id: 'wider-permission', rec: app({ permissions: { ...APP_PERMISSIONS, contents: 'read' } }) },
-    { id: 'missing-permission', rec: app({ permissions: Object.fromEntries(Object.entries(APP_PERMISSIONS).filter(([k]) => k !== 'workflows')) }) },
     { id: 'an-event', rec: app({ events: ['push'] }) },
     { id: 'no-events-field', rec: (({ events, ...rest }) => rest)(app()) },
   ];
@@ -252,8 +258,7 @@ test('agent app checker: an issue read stops on a /user that differs from the pi
 // ------------------------------------------------------------ the runner and the pin input
 
 // #599 C7: the checker's copy of the pin's constants is the helper's.
-test('agent app checker: its app permissions and providers equal the helper\'s', () => {
-  assert.deepEqual(APP_PERMISSIONS, CLAIM_PERMISSIONS);
+test('agent app checker: its app providers equal the helper\'s', () => {
   assert.deepEqual([...APP_PROVIDERS], [...PROVIDERS]);
 });
 
