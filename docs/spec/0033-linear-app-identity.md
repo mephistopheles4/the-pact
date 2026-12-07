@@ -418,7 +418,11 @@ provider picks the app.
    `header` and `bridge` itself, outside the guard.
 3. **The threat model** gains, in `docs/threat-model.md` and
    `docs/threat-entries.json`:
-   - under **`Who counts as you`**, an entry in the shape of *App private
+   The owner narrowed this list (S12.7, d734): the two entries under `Who
+   counts as you` and `Text steers a session` below are not built. The
+   tool's identity and secret, and its tokens at rest, go under `What
+   leaves the machine` with its controls.
+   - ~~under **`Who counts as you`**~~ (not built), an entry in the shape of *App private
      key reach*: whoever holds a provider's Linear client secret mints app
      tokens that reach every public team, and writes Linear text every local
      session follows, until the owner rotates the secret in Linear. A
@@ -430,7 +434,7 @@ provider picks the app.
      tokens in the key store, readable by any process running as the owner,
      and under `setup --store file` on Linux in clear text in
      `~/.local/share/the-pact-linear-app/` and in the owner's backups.
-   - under **`Text steers a session`**: a steered session can get a token by
+   - ~~under **`Text steers a session`**~~ (not built): a steered session can get a token by
      running the helper another way, and use it off the machine for up to 30
      days, or until the owner rotates the secret. And the everyday path:
      with `linear-app` on, a steered Codex or Antigravity session can post
@@ -643,17 +647,19 @@ writes the threat model.
    can't stop that. T3's Test checks each harness's logs for the header
    text, never with the token's value; if one holds it, the work stops and
    comes back to you (S11.3).
-7. **The threat model's changes.** T3 adds Linear to the threat model's
-   Scope, and adds the entries in S7.3 under `Who counts as you`, `Text
-   steers a session` and `What leaves the machine`. A change to the Scope
-   or the classes is yours to accept.
-8. **Codex and Antigravity can post to Linear.** That is what you asked
-   for, and it has a cost: in this workspace, what's posted to Linear
-   counts as your instruction to every local session. A Codex or
-   Antigravity session steered by something it read can now post text
-   that your other sessions then follow. Today only Claude Code's sessions
-   can. The harnesses' approval prompts are the only control, and they
-   don't hold in their full-access or auto modes (S7.3).
+7. **The threat model's changes. Answered by the owner (d734):**
+   > "I think you're being too strict about who counts as me and who steers
+   > a session. Everything on Linear is private. It's none of that tool's
+   > business to decide what is counting as data and instruction. All of its
+   > job is to just connect to Linear using an identity. Let's stop blowing
+   > up the scope with your bias."
+   So T3 adds no entry under `Who counts as you` or `Text steers a
+   session`, and nothing on what counts as data or as instruction. The
+   threat-model text covers the tool's own identity and secret: Linear
+   under Scope's external providers, what leaves the machine, its
+   controls, the app's identity and secret, and its tokens at rest (S7.3).
+8. **Codex and Antigravity can post to Linear. Answered by the owner
+   (d734): yes,** under the same words as S12.7.
 
 ## S13 Left open
 

@@ -1,0 +1,76 @@
+# `linear-app`, each provider on Linear as its own app
+
+`linear-app` is an opt-in pact tool. It connects each provider's harness (`claude`, `codex`, `antigravity`) to Linear as that provider's own Linear app. Comments and issues a session writes through its harness's Linear connector then show that app as their author. The tool's job is the connection and the identity. What a session reads or writes on Linear is the harness's business.
+
+It keeps each provider's Linear token in the platform's secret store, the same stores signet uses. It mints the token from a Linear OAuth client (`client_credentials`), whose id and secret stay in Proton Pass and are read through signet. It needs signet.
+
+**What leaves the machine.** Each mint sends a provider's client id and secret to Linear's token endpoint, through signet. Every connector call sends that provider's token to Linear's MCP endpoint. Nothing else is sent, and nothing goes anywhere but Linear.
+
+The commands here are for a POSIX shell. In PowerShell, write the script's path in quotes from `$HOME`: `node "$HOME/.pact/tools/linear-app.mjs" help`.
+
+## Turning it on
+
+1. **Set signet up** for each provider you use (see [signet](signet.md)).
+2. **Make one Linear OAuth app per provider** in Linear, with `client_credentials` on, and save each client's id and secret in Proton Pass where that provider's agent grants reach them.
+3. **Add `linear-app` to `tools`** in `~/.pact/config.json` (or tick it in Scriptorium), with `signet`, then apply the install. The dry run warns when `linear-app` is on and `signet` isn't.
+4. **Run setup yourself, in your own terminal,** never through a session:
+   `node ~/.pact/tools/linear-app.mjs setup --provider claude --name <server name> --client-id pass://<vault>/<item>/<field> --client-secret pass://<vault>/<item>/<field>`.
+   It mints a token, stores it, and writes the provider's server entry under `--name`:
+   - for Claude Code, through `claude mcp`;
+   - for Codex, through `codex mcp`;
+   - for Antigravity, in its `mcp_config.json`.
+
+   It never replaces an entry that isn't linear-app's without `--replace`, and refuses in a cloud session.
+5. **Check it:** `node ~/.pact/tools/linear-app.mjs status`. It shows each provider's token, its days left and its entry, with no value. Then reconnect the harness's Linear connector.
+
+A token lasts 30 days. With 3 days or less left, the next connect replaces it and revokes the old one, with no step of yours. `mint --provider <p>` replaces it by hand.
+
+## Where things are kept
+
+- **The client id and secret:** in Proton Pass, read through signet at each mint. `~/.pact/linear-app.json` keeps only their `pass://` references.
+- **The token:** in Credential Manager on Windows, the Keychain on macOS, or a Secret Service on Linux and WSL. After `setup --store file` on Linux, it is in clear text in `~/.local/share/the-pact-linear-app/`, and in your backups.
+- **The entries:**
+  - Claude Code's runs `header` as the connector's header helper;
+  - Codex's and Antigravity's run `bridge` as the connector.
+- **The Antigravity backup:** the first time setup changes an existing `mcp_config.json`, it copies it to `mcp_config.json.bak-linear-app`. The copy holds whatever the original held, secrets included, and setup never writes it again.
+
+## What a session can and can't do
+
+A session may run `status` and `help`. With linear-app on, the guard and Claude Code's deny rules stop a session running `setup`, `mint`, `header`, `bridge`, `forget` or `--child-mint`, a `signet.mjs run`'s command included. They also stop any command naming the store items (`the-pact/linear-app`). The harness starts `header` and `bridge` itself, outside the guard. These rules are a speed bump, not a gate: another spelling, a nested shell or an unguarded harness goes around them.
+
+What it doesn't stop:
+- Any process running as you can read the tokens at rest.
+- A token reaches every public team in the workspace.
+- Whoever holds a provider's client secret mints tokens as that provider's app until you rotate the secret in Linear. A minted token stays good for up to 30 days, or until the rotation.
+- A proxy or extra certificate authority in the environment (`HTTPS_PROXY`, `NODE_EXTRA_CA_CERTS`, `NODE_USE_ENV_PROXY`) can read the secret and the tokens (PACT-194).
+- A harness's own debug or MCP log may hold what `header` printed, the token included. The tool's own output and files never hold a value but `header`'s one line.
+
+The [threat model](threat-model.md) has the full entries.
+
+## A leaked token or secret
+
+For either: rotate the client secret in Linear, save the new one in its Proton Pass item, then run `node ~/.pact/tools/linear-app.mjs mint --provider <p>`. Rotating the secret cuts off every token minted from it.
+
+## Moving over from your own scripts
+
+In order:
+1. Set signet up for each provider if it isn't.
+2. Put each Linear client item where the provider agents' grants reach it.
+3. **Rotate each app's client secret in Linear,** and save the new one in its Proton Pass item. This cuts off every old token, those your scripts stored included. **Linear is down in every harness from here to step 7,** your own connector included. If step 6 fails, rolling back brings it back.
+4. Drop any `LINEAR_*TOKEN` variable from your user environment.
+5. Turn the tool on and install.
+6. Run `setup` for each provider with the items' references and the same server name, with `--replace` over your existing entry.
+7. Check `status`, then reconnect each harness's connector.
+8. You may then delete the old stored tokens and scripts.
+
+## Rolling back
+
+1. Run `forget --provider <p>` for each provider.
+2. Take `linear-app` off `tools`, and install.
+3. Restore your own entries from your scripts, or from `mcp_config.json.bak-linear-app`.
+4. If the client secret moved, rotate it back into your own item.
+5. Run your old mint scripts.
+
+## Turning it off
+
+Run `forget --provider <p>` for each provider. It deletes the token and removes only linear-app's own entry. Then take `linear-app` off `tools` and install. Revoking the Linear app is yours, in Linear.
