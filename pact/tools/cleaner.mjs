@@ -228,16 +228,55 @@ export function findGit(env, platform = process.platform) {
   return null;
 }
 
-/** claude's absolute path from PATH, found as findGit finds git; a .cmd or .ps1 shim is never looked for. */
-export function findClaude(env, platform = process.platform) {
+/**
+ * On Windows, npm's `<name>.cmd` in `dir`, resolved to what it would start without running it (PACT-231): the entry
+ * `bin.<name>` of `dir/node_modules/<pkg>`, a file inside the package's real folder. A .js, .cjs or .mjs entry runs
+ * as `execPath <entry>`, a .exe as itself; anything else is null. linear-app's npmShim reads a shim the same way.
+ * @param {string} dir
+ * @param {string} name
+ * @param {string} pkg
+ * @param {string} execPath
+ * @returns {{ file: string, args: string[] } | null}
+ */
+export function npmShim(dir, name, pkg, execPath) {
+  try {
+    if (!statSync(join(dir, `${name}.cmd`)).isFile()) return null;
+    const root = join(dir, 'node_modules', ...pkg.split('/'));
+    const meta = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+    const bin = meta?.name === pkg && meta.bin !== null && typeof meta.bin === 'object' ? meta.bin[name] : undefined;
+    if (typeof bin !== 'string' || bin === '' || isAbsolute(bin)) return null;
+    const real = realpathSync(root);
+    const entry = realpathSync(resolve(root, bin));
+    const rel = relative(real, entry);
+    if (!rel || rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel) || !statSync(entry).isFile()) return null;
+    const ext = parse(entry).ext.toLowerCase();
+    if (ext === '.exe') return { file: entry, args: [] };
+    if (ext === '.js' || ext === '.cjs' || ext === '.mjs') return { file: execPath, args: [entry] };
+  } catch {
+    // no package here, or one that doesn't read
+  }
+  return null;
+}
+
+/**
+ * claude from PATH, found as findGit finds git, as the file to run and the arguments that go first; or null. With no
+ * claude.exe on any absolute entry, Windows takes the first entry whose npm claude.cmd resolves (npmShim), run by this
+ * Node; the shim itself, and a .ps1, are never run.
+ */
+export function findClaude(env, platform = process.platform, execPath = process.execPath) {
   const file = platform === 'win32' ? 'claude.exe' : 'claude';
-  for (const dir of envValue(env, 'PATH').split(delimiter)) {
-    if (!dir || !isAbsolute(dir)) continue;
+  const dirs = envValue(env, 'PATH').split(delimiter).filter(dir => dir && isAbsolute(dir));
+  for (const dir of dirs) {
     try {
-      if (statSync(join(dir, file)).isFile()) return join(dir, file);
+      if (statSync(join(dir, file)).isFile()) return { file: join(dir, file), args: [] };
     } catch {
       // not here
     }
+  }
+  if (platform !== 'win32') return null;
+  for (const dir of dirs) {
+    const found = npmShim(dir, 'claude', '@anthropic-ai/claude-code', execPath);
+    if (found) return found;
   }
   return null;
 }
@@ -659,7 +698,7 @@ function branchGoneIn(git, main, branch) {
  * entries carry mapping to null. null when claude fails, times out or prints what doesn't parse as a list.
  */
 function agentsList(stopper) {
-  const r = stopper.spawn(stopper.claude, ['agents', '--json', '--all'], { cwd: stopper.cwd, env: stopper.env, encoding: 'utf8', timeout: STOP_MS, windowsHide: true, maxBuffer: 16 * 1024 * 1024 });
+  const r = stopper.spawn(stopper.claude.file, [...stopper.claude.args, 'agents', '--json', '--all'], { cwd: stopper.cwd, env: stopper.env, encoding: 'utf8', timeout: STOP_MS, windowsHide: true, maxBuffer: 16 * 1024 * 1024 });
   if (r.error || r.status !== 0 || typeof r.stdout !== 'string') return null;
   let all;
   try {
@@ -692,7 +731,7 @@ function takeOff(path, session, entry, stopper, branchGone) {
     return AGAIN;
   }
   // Its output is never read, so none is kept: output past a buffer would set r.error and read as a refusal (PACT-184).
-  const r = stopper.spawn(stopper.claude, ['rm', session.job], { cwd: stopper.cwd, env: stopper.env, stdio: 'ignore', timeout: STOP_MS, windowsHide: true });
+  const r = stopper.spawn(stopper.claude.file, [...stopper.claude.args, 'rm', session.job], { cwd: stopper.cwd, env: stopper.env, stdio: 'ignore', timeout: STOP_MS, windowsHide: true });
   return !r.error && r.status === 0 ? null : RM_REFUSED;
 }
 
@@ -1817,7 +1856,7 @@ function removeOne(git, item, main, platform, lines, counts, ctx) {
 
 /** The stop of one worktree's session (PACT-80 S3.3): whether `claude stop` exited 0 in time. */
 function stopSession(item, stopper) {
-  const r = stopper.spawn(stopper.claude, ['stop', item.facts.stops[0]], { cwd: stopper.cwd, env: stopper.env, encoding: 'utf8', timeout: STOP_MS, windowsHide: true });
+  const r = stopper.spawn(stopper.claude.file, [...stopper.claude.args, 'stop', item.facts.stops[0]], { cwd: stopper.cwd, env: stopper.env, encoding: 'utf8', timeout: STOP_MS, windowsHide: true });
   return !r.error && r.status === 0;
 }
 
