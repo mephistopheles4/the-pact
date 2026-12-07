@@ -284,7 +284,7 @@ function hook(args) {
   }
   if (said.length === 0) return;
   writeWhole(statePath, `${JSON.stringify(next)}\n`);
-  const text = `${said.join(' ')} The pact's Usage guard holds: work is parked cleanly before a line is passed, with a commit and the state in the record, and the owner hears the figure. The call to cut or stop work over usage is the owner's. These figures come from the harness's own status line.`;
+  const text = `${said.join(' ')} The pact's Usage guard holds: work is parked cleanly before a line is passed, with a commit and the state in the record, and the owner hears the figure. The call to cut or stop work over usage is the owner's. These figures come from the harness's own ${harness === 'codex' ? 'session transcript' : 'status line'}.`;
   const out = harness === 'antigravity' ? { injectSteps: [{ systemMessage: { systemMessage: text } }] } : { hookSpecificOutput: { hookEventName: event, additionalContext: text } };
   process.stdout.write(`${JSON.stringify(out)}\n`);
 }

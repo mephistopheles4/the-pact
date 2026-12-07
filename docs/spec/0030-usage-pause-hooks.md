@@ -137,7 +137,8 @@ window, stale snapshots, subagents, both windows in one message). Added here:
 - C10: Codex's newest `token_count` in the transcript tail becomes a snapshot;
   a null or unreadable `transcript_path` is quiet.
 - C11: with D3, the wrapped command gets the same stdin and its output is
-  printed unchanged; the snapshot is written either way.
+  printed unchanged; the snapshot is written either way; a malformed
+  `--wrap` runs nothing.
 - C12: seam A lists the script only with `--usage on`; a `statusLine` other
   than the pact's own command still refuses (one bad case for the family).
 - C13: install and uninstall put an owner's status line back byte for byte.
