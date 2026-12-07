@@ -856,6 +856,20 @@ test('C5 S8.5: codex and antigravity entries that aren\'t the pact\'s are refuse
   assert.equal(await main(setupArgs('antigravity'), w.io), 1);
   assert.equal(refusal(w), 'entry/other');
   assert.equal(w.fetches.length, 0);
+  // An entry that only ends like the pact's is not the pact's: a program other than Node, one a shell would expand,
+  // or a relative one.
+  const tail = `"${TOOL}" header --provider claude`;
+  const node = process.platform === 'win32' ? 'C:\other\node.exe' : '/other/bin/node';
+  for (const head of ['"/usr/bin/other"', '"$(id)"', '"node"', `"${node}" && "${node}"`]) {
+    writeFileSync(join(w.home, '.claude.json'), JSON.stringify({ mcpServers: { 'linear-homunculus': { type: 'http', url: MCP_URL, headersHelper: `${head} ${tail}` } } }));
+    clear(w);
+    assert.equal(await main(setupArgs('claude'), w.io), 1, head);
+    assert.equal(refusal(w), 'entry/other');
+  }
+  w.state.codex.set('linear-homunculus', { command: 'node', args: [TOOL, 'bridge', '--provider', 'codex'] });
+  clear(w);
+  assert.equal(await main(setupArgs('codex'), w.io), 1);
+  assert.equal(refusal(w), 'entry/other');
   // One that appears while the mint runs is refused too, and left as it was: Codex's add would replace it unasked.
   const late = { command: '/usr/bin/late', args: ['serve'] };
   const v = world(t);

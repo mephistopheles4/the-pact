@@ -697,11 +697,18 @@ const quoteArg = a => `"${a}"`;
 const claudeEntry = io => ({ type: 'http', url: MCP_URL, headersHelper: `${quoteArg(io.execPath)} ${quoteArg(io.script)} header --provider claude` });
 const bridgeArgs = (io, p) => [io.script, 'bridge', '--provider', p];
 
-/** Whether a command and its arguments run this tool, as installed, for this provider (S6.3). */
-function runsTool(io, p, command, args) {
+/**
+ * Whether a program is a Node by an absolute path a shell leaves as it is: any Node, so an upgrade keeps the entry
+ * the pact's, but never a relative name or a path a shell would expand.
+ */
+const isNodePath = command =>
+  typeof command === 'string' && isAbsolute(command) && /^node(\.exe)?$/i.test(basename(command.replace(/\\/g, '/'))) && !/[$`%!"\r\n]/.test(command);
+
+/** Whether a command and its arguments run this tool's mode, as installed, for this provider, with a Node (S6.3). */
+function runsTool(io, p, command, args, mode) {
   if (!Array.isArray(args) || !args.every(a => typeof a === 'string')) return false;
   const at = args.indexOf('--provider');
-  return typeof command === 'string' && args[0] === io.script && at > 0 && args[at + 1] === p;
+  return isNodePath(command) && args[0] === io.script && args[1] === mode && at > 0 && args[at + 1] === p;
 }
 
 /** An old entry's shape for --replace (S6.3): its key names and its command's base name, never a value. */
@@ -798,7 +805,7 @@ function harnessFor(io, p) {
         // The pact's by the tool's path and the provider (S6.3), whichever Node runs it: a Node upgrade changes that path.
         const tail = ` ${quoteArg(io.script)} header --provider claude`;
         const helper = isObject(e) && typeof e.headersHelper === 'string' ? e.headersHelper : '';
-        const ours = isObject(e) && e.type === 'http' && e.url === MCP_URL && helper.endsWith(tail) && /^"[^"]+"$/.test(helper.slice(0, -tail.length));
+        const ours = isObject(e) && e.type === 'http' && e.url === MCP_URL && helper.endsWith(tail) && /^"[^"]+"$/.test(helper.slice(0, -tail.length)) && isNodePath(helper.slice(1, -tail.length - 1));
         return { kind: ours ? 'ours' : 'other', shape: shapeOf(e, isObject(e) ? e.command : undefined) };
       },
       ready: () => {
@@ -831,7 +838,7 @@ function harnessFor(io, p) {
           return refuse('entry/read');
         }
         const tr = isObject(v) && isObject(v.transport) ? v.transport : {};
-        const ours = tr.type === 'stdio' && runsTool(io, p, tr.command, tr.args) && tr.args.length === 4;
+        const ours = tr.type === 'stdio' && runsTool(io, p, tr.command, tr.args, 'bridge') && tr.args.length === 4;
         return { kind: ours ? 'ours' : 'other', shape: shapeOf(tr, tr.command) };
       },
       write: async (name, replace) => {
@@ -854,7 +861,7 @@ function harnessFor(io, p) {
       const servers = v?.mcpServers ?? {};
       if (!Object.hasOwn(servers, name)) return { kind: 'none' };
       const e = servers[name];
-      const ours = isObject(e) && runsTool(io, p, e.command, e.args) && e.args.length === 4;
+      const ours = isObject(e) && runsTool(io, p, e.command, e.args, 'bridge') && e.args.length === 4;
       return { kind: ours ? 'ours' : 'other', shape: shapeOf(e, isObject(e) ? e.command : undefined) };
     },
     ready: () => {},
