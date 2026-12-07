@@ -76,3 +76,16 @@ one pinned, nothing checks the quota before a call.
 ## What no read looks for
 
 No read before a post looks for a path on this machine ([ADR 0143](adr/0143-no-read-looks-for-this-machines-paths.md)). A user or host name, inside a path or on its own, a home path or a settings name is not a personal detail for the read before a post or a commit (spec 0007 S2 item 66) ([ADR 0145](adr/0145-record-mode-writes-the-output-as-printed.md)). A rewrite of that read adds no path item.
+
+## The ask rule on typing into your terminal
+
+The install adds one permission ask rule while Claude Code is in,
+`mcp__terminal__run_in_terminal`, so Claude Code asks you before each call
+([ADR 0194](adr/0194-the-install-asks-before-an-agent-types-into-your-terminal.md)).
+That tool, Claude Desktop's, types a line into your own terminal tab, where it
+runs as you, with your `gh` login, outside the agent identity. The pact's guard
+hooks match only `Bash`, `PowerShell` and `Agent`, and its deny rules name only
+those tools, so none of them sees the line. An ask rule beats an allow rule and
+auto mode's classifier, so a past "always allow" doesn't skip the prompt either.
+Whether Claude Desktop routes this tool through `settings.json` permissions is
+not documented, and is checked after the install by one call.

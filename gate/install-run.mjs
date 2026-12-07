@@ -490,13 +490,17 @@ async function main() {
     if (identityOn) notes.push("WARN: settings.json is left untouched, so the agent-identity switch's two env keys are not set; git in a session stays your own until they are.");
     // #523: the cleaner on, its ask rules are not added to a file left untouched; say which.
     if (mergeTools.includes('cleaner')) notes.push(`WARN: settings.json is left untouched, so the cleaner's two ask rules on remove --override are not added: ${core.CLEANER_ASK.map(core.formatPlain).join(', ')}`);
+    // PACT-240: with Claude Code in, the terminal ask rule is not added either; say which.
+    if (claude) notes.push(`WARN: settings.json is left untouched, so the ask rule on typing into your terminal is not added: ${core.TERMINAL_ASK.map(core.formatPlain).join(', ')}`);
     // Spec 0026 S8.3: signet's and agent-identity's deny rules are Claude Code's only stop where no guard hook runs; say they are missing.
     const unadded = [...(mergeTools.includes('signet') ? ['signet'] : []), ...(identityOn ? ['agent-identity'] : [])];
     if (unadded.length) notes.push(`WARN: settings.json is left untouched, so the deny rules of ${unadded.join(' and ')} are not added; Claude Code doesn't stop what they name until they are.`);
   } else {
     // cleanerDeny holds the retired rules too; each switch's plan, and the retired one, filters every recorded deny rule by its own.
     deny = core.switchDenyPlan(liveSettings, [...mergeTools.filter(s => s in core.DENY_KEYS), ...(identityOn ? ['agent-identity'] : [])], recordedDeny, { identityRows: ghGate.met });
-    askPlan = core.cleanerAskPlan(liveSettings, mergeTools, record ? record.cleanerAsk : []);
+    // #523 and PACT-240: the cleaner's ask rules with its switch, and the terminal ask rule while Claude Code is in.
+    const recordedAsk = record ? record.cleanerAsk : [];
+    askPlan = core.joinPlans(core.cleanerAskPlan(liveSettings, mergeTools, recordedAsk), core.terminalAskPlan(liveSettings, Boolean(claude), recordedAsk));
     identity = core.identityEnvPlan(liveSettings, identityOn, record ? record.identityEnv : {}, core.identityEnvWanted(home, ghEnv));
     if (identity.conflicts.length) throw refusal('identity-env', `the agent-identity switch is on, but settings.json already sets env ${identity.conflicts.join(' and ')}; take it out first, since the install never overwrites your own env.`);
     const claudeGuardScript = join(home, ...core.guardScriptRel('claude').split('/'));

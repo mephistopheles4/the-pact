@@ -101,7 +101,9 @@ how every session in every repo behaves. So:
   `permissions.ask`, recorded the same way; `cleanerAskPlan` is `denyPlan`
   over the ask list, and `mergeSettings` applies it after the retired-ask filter. With `settings.json` not strict JSON and the
   cleaner on, a `WARN:` line names both rules. Each plan filters its record
-  by its own list. Neither list is in the overlay or the allow-list. The ask rules' misses are listed in ADR 0151. The
+  by its own list. `TERMINAL_ASK` (`mcp__terminal__run_in_terminal`, ADR 0194) is planned the same way by
+  `terminalAskPlan`, on while Claude Code is in, and recorded beside the cleaner's ask rules; `joinPlans`
+  hands both to the merge. Neither list is in the overlay or the allow-list. The ask rules' misses are listed in ADR 0151. The
   deny rules are a speed bump: a flag before the
   subcommand and a wrapped call get past them.
 - **Each switch's deny rules.** `switchDenyPlan` runs one deny plan per switch

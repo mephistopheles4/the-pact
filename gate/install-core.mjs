@@ -187,6 +187,10 @@ export const SWITCH_DENY = Object.freeze(Object.fromEntries(Object.keys(DENY_KEY
 // The cleaner's ask rules (#523 S3b): the same switch as its deny rules, in the ask list. The install records those it
 // adds under cleanerAsk. The builder's copy is in shared.mjs, held equal to this one by a test.
 export const CLEANER_ASK = permissionRules('cleaner', 'ask');
+// The terminal ask rule (PACT-240, ADR 0194): Claude Desktop's tool that types a line into the owner's own terminal tab,
+// where it runs as the owner, outside every guard hook and command rule. Claude Code asks before each call, on while
+// Claude Code is in, recorded with the cleaner's ask rules; each plan reads only its own rules from that record.
+export const TERMINAL_ASK = Object.freeze(['mcp__terminal__run_in_terminal']);
 // Rules the pact once added and no longer does: a retired switch's stop rules (ADR 0176) and the cleaner's
 // `claude rm` pair (ADR 0188). An install drops each one both recorded and still in permissions.deny, and records none.
 // The list goes with the next change to the install record's format, or on the owner's word.
@@ -690,6 +694,7 @@ export function parseRecord(text) {
     signetDeny: denyAt('signetDeny'),
     identityDeny: denyAt('identityDeny'),
     identityEnv,
+    // Every ask rule the pact recorded, the cleaner's and the terminal rule (PACT-240); each plan filters it by its own list.
     cleanerAsk: valuesAt('permissions.ask'),
     autoCompactWindow: typeof recordedWindow === 'number' && compactWindowOk(recordedWindow) && recordedWindow > 0 ? recordedWindow : null,
     commit: psString(commit),
@@ -2176,6 +2181,18 @@ export function switchDenyPlan(live, on, recorded, { identityRows = false } = {}
 export function cleanerAskPlan(live, toolsOn, recorded) {
   return denyPlan(live, CLEANER_ASK, toolsOn.includes('cleaner'), recorded, 'ask');
 }
+
+/**
+ * The terminal ask rule's plan (PACT-240): the cleaner's plan over TERMINAL_ASK, on while Claude Code is in.
+ * @param {Map<string, any>} live @param {boolean} on @param {string[]} recorded
+ */
+export function terminalAskPlan(live, on, recorded) {
+  return denyPlan(live, TERMINAL_ASK, on, recorded, 'ask');
+}
+
+/** @typedef {{ add: string[], drop: string[], record: string[] }} ListPlan */
+/** Two plans over one list as the one plan the merge and the record take. @param {ListPlan} a @param {ListPlan} b @returns {ListPlan} */
+export const joinPlans = (a, b) =>({ add: [...a.add, ...b.add], drop: [...a.drop, ...b.drop], record: [...a.record, ...b.record] });
 
 /** The retired rules' plan: it only drops, each rule both recorded and live, and records none. */
 export function retiredDenyPlan(live, recorded) {

@@ -301,8 +301,11 @@ parts:
     and taking Claude Code out removes each one the install set, unless you have
     changed its value;
   - takes out the ask rules (`permissions.ask`) an older pact added. The
-    pact sets no ask rules, bar one exception: the cleaner's two,
-    added only while the cleaner is on. Claude Code guards its own folder and
+    pact sets no ask rules, bar two exceptions: the cleaner's two,
+    added only while the cleaner is on, and `mcp__terminal__run_in_terminal`,
+    added while Claude Code is in, so Claude Code asks before an agent types a
+    line into your own terminal tab (ADR 0194). Taking Claude Code out removes
+    it unless you wrote the same rule yourself. Claude Code guards its own folder and
     `~/.claude.json`, and in auto mode its classifier weighs the rest. The
     dry run's `- permissions.ask:` lines name each rule it removes, matched
     exactly, and a `NOTE:` line counts them (the cleaner's two ask rules print

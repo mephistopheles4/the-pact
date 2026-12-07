@@ -1374,6 +1374,27 @@ test('the ask plan: on, it adds the two rules and records them, a second run add
   assert.deepEqual(core.settingsChanges(had, overlay, undefined, { add: [], drop: [...core.CLEANER_ASK], record: [] }).filter(l => l.includes('permissions.ask')), core.CLEANER_ASK.map(r => `  - permissions.ask: ${r}`));
 });
 
+// PACT-240: the terminal ask rule is planned as the cleaner's are, on while Claude Code is in, beside them in one record.
+test('the terminal ask plan: on, it adds the rule and records it; off, it drops only a recorded copy, so the owner\'s identical rule stays', () => {
+  assert.deepEqual(core.TERMINAL_ASK, ['mcp__terminal__run_in_terminal']);
+  const live = core.readSettings(json({ permissions: { ask: ['Bash(mine)'] } }));
+  const on = core.terminalAskPlan(live, true, []);
+  assert.deepEqual(on, { add: [...core.TERMINAL_ASK], drop: [], record: [...core.TERMINAL_ASK] });
+  const had = core.readSettings(json({ permissions: { ask: ['Bash(mine)', ...core.TERMINAL_ASK] } }));
+  assert.deepEqual(core.terminalAskPlan(had, true, [...core.TERMINAL_ASK]), { add: [], drop: [], record: [...core.TERMINAL_ASK] }, 'a second run adds nothing');
+  assert.deepEqual(core.terminalAskPlan(had, false, [...core.TERMINAL_ASK]), { add: [], drop: [...core.TERMINAL_ASK], record: [] });
+  // The bad case: the owner's own copy, never recorded, stays when Claude Code goes.
+  assert.deepEqual(core.terminalAskPlan(had, true, []), { add: [], drop: [], record: [] }, 'the owner\'s copy is not recorded');
+  assert.deepEqual(core.terminalAskPlan(had, false, []), { add: [], drop: [], record: [] });
+  // The cleaner's plan, reading the same record, leaves the terminal rule alone, and the terminal plan the cleaner's.
+  const both = [...core.CLEANER_ASK, ...core.TERMINAL_ASK];
+  const all = core.readSettings(json({ permissions: { ask: both } }));
+  assert.deepEqual(core.cleanerAskPlan(all, [], both).drop, [...core.CLEANER_ASK]);
+  assert.deepEqual(core.terminalAskPlan(all, false, both).drop, [...core.TERMINAL_ASK]);
+  // The two plans as one, as the install hands them to the merge.
+  assert.deepEqual(core.joinPlans(core.cleanerAskPlan(live, ['cleaner'], []), on), { add: both, drop: [], record: both });
+});
+
 // #523 C20: the record's reader takes the cleaner's ask rules from its settings entries, and refuses entries in any other form.
 test('the cleaner\'s ask rules are read from the record\'s entries, a non-string is ignored, and a malformed entries list refuses', () => {
   const rec = extra => json({ commit: 'c', files: [{ path: 'x', sha256: H('a') }], ...extra });
