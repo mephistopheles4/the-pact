@@ -77,8 +77,10 @@ export function ghEnv(env, strip = false) {
   return out;
 }
 
-/** The spawn options for one gh call from `folder`: no shell, nothing on standard input. */
-/** @type {(folder: string) => import('node:child_process').SpawnSyncOptionsWithStringEncoding} */
+/**
+ * The spawn options for one gh call from `folder`: no shell, nothing on standard input.
+ * @type {(folder: string) => import('node:child_process').SpawnSyncOptionsWithStringEncoding}
+ */
 export const ghOptions = folder => ({ cwd: folder, shell: false, stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, windowsHide: true });
 
 /**

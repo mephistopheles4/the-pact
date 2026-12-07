@@ -751,8 +751,6 @@ const bad = msg => new Refused('clef-archive', msg);
  * the entry forms it used. Stored and deflate only; zip64, encryption and any
  * other method refuse. `data` is read only for a regular file and only when
  * `want(path)` says so. Every entry name goes through pathProblem.
- */
-/**
  * @param {Buffer} buf
  * @param {{ maxBytes?: number, want?: (path: string) => boolean }} [opts]
  */
@@ -850,8 +848,6 @@ function paxQuiet(body) {
  * forms it used. A pax header with any key but PAX_QUIET's, a GNU long name and any type but a regular file,
  * a folder or a link refuse. Every entry name goes through pathProblem
  * (a leading `./` is dropped first).
- */
-/**
  * @param {Buffer} tgz
  * @param {{ maxBytes?: number, want?: (path: string) => boolean }} [opts]
  */
@@ -979,8 +975,10 @@ const machineOf = () => {
   }
 };
 
-/** The glibc this node runs on, as the report states it (`'2.35'`), or null on a system with none (musl). */
-/** @param {any} [report] process.report, whose JSON report Node's types leave unshaped. */
+/**
+ * The glibc this node runs on, as the report states it (`'2.35'`), or null on a system with none (musl).
+ * @param {any} [report] process.report, whose JSON report Node's types leave unshaped.
+ */
 export function runtimeGlibc(report = process.report) {
   let prior;
   try {
@@ -1457,8 +1455,8 @@ export function lifetimeLine({ platform, exists = existsSync }) {
   return platform === 'darwin' || (platform === 'linux' && !exists(SETPRIV)) ? 'keeper' : 'setpriv';
 }
 
-/** The keeper's one message, as the supervisor builds it: a command, its folder and its environment, each a plain string or list of strings. */
 /**
+ * The keeper's one message, as the supervisor builds it: a command, its folder and its environment, each a plain string or list of strings.
  * @param {unknown} m
  * @returns {m is { file: string, args: string[], cwd: string, env: Record<string, string> }}
  */
@@ -1535,8 +1533,8 @@ export function launchCommand({ platform, exe, exePrefix = [], args, setpriv = S
   return { file: exe, args: [...exePrefix, ...args] };
 }
 
-/** One GET or POST to a loopback port: { status, json } (json null when the body is not JSON), or null on any failure. */
 /**
+ * One GET or POST to a loopback port: { status, json } (json null when the body is not JSON), or null on any failure.
  * @param {{ port: number, path: string, method?: string, token?: string, body?: any, timeoutMs?: number }} opts
  * @returns {Promise<{ status: number, json: any } | null>}
  */

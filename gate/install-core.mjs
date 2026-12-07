@@ -1196,8 +1196,10 @@ export function targetsOf(h) {
   return { id: h.id, ...(p.rules ? { rules: h.rules.path } : {}), ...(p.agents ? { agents: h.agents.dir } : {}), ...(p.commands ? { commands: h.commands.dir } : {}), ...(p.skills ? { skills: h.skills.dir } : {}), ...(p.settings ? { settings: h.hooks.file } : {}) };
 }
 
-/** Seam A's --harness value for the harnesses that are in: `none`, or each id with the parts it takes; `guard` for wired harnesses and `claudeGuard` for Claude Code. */
-/** @param {boolean | { guard?: boolean, claudeGuard?: boolean }} [opts] */
+/**
+ * Seam A's --harness value for the harnesses that are in: `none`, or each id with the parts it takes; `guard` for wired harnesses and `claudeGuard` for Claude Code.
+ * @param {boolean | { guard?: boolean, claudeGuard?: boolean }} [opts]
+ */
 export function harnessArg(harnesses, opts = false) {
   const { guard, claudeGuard } = typeof opts === 'object' && opts !== null ? opts : { guard: Boolean(opts), claudeGuard: false };
   const list = harnesses.map(h => {
@@ -1713,8 +1715,8 @@ export function overlayKeysPlan(live, overlay, recorded) {
  * What the hooks and the window need from the install: `window` (0 is off),
  * `script` (the installed script's absolute path, or null for no hook handling),
  * `recorded` (the window the last install set, or null) and `platform`.
+ * @type {Readonly<{ window: number, script: string | null, recorded: number | null, platform: NodeJS.Platform }>}
  */
-/** @type {Readonly<{ window: number, script: string | null, recorded: number | null, platform: NodeJS.Platform }>} */
 const NO_COMPACT = Object.freeze({ window: 0, script: null, recorded: null, platform: 'linux' });
 
 /** A path as the key compares it: forward slashes, doubled ones joined, and case folded on Windows. */
@@ -2015,9 +2017,7 @@ export function guardCommand({ script, platform, systemRoot }) {
   return `env -u NODE_OPTIONS node '${script.replaceAll("'", `'\\''`)}'`;
 }
 
-/**
- * The hardened Claude Code PreToolUse hook entry for `claude.cmd` (win32) or `claude.mjs` (POSIX).
- */
+/** The hardened Claude Code PreToolUse hook entry for `claude.cmd` (win32) or `claude.mjs` (POSIX). */
 export function claudeGuardHookEntry({ script, platform, systemRoot }) {
   const folder = checkGuardScriptPath({ script, platform, systemRoot });
   if (platform === 'win32') {
