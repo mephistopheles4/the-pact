@@ -10,7 +10,7 @@ import { chmodSync, closeSync, existsSync, lstatSync, mkdirSync, openSync, readF
 import { delimiter, dirname, isAbsolute, join } from 'node:path';
 import { test } from 'node:test';
 import { answerCall } from '../../pact/guard/guard.mjs';
-import { FALLBACK_ENV, NONE_TTL_MS, OWNER_MARKER, REASONS, Refusal, SETS, SHIM_MARKER, gitconfigText, main, makeCredStore, mintToken, originRepo, parseArgs, parseRepo, pemToDer, refusalLines, shimText } from '../../pact/tools/gh-app.mjs';
+import { FALLBACK_ENV, NONE_TTL_MS, OWNER_MARKER, REASONS, Refusal, SETS, SHIM_MARKER, findGit, gitconfigText, main, makeCredStore, mintToken, originRepo, parseArgs, parseRepo, pemToDer, refusalLines, shimText } from '../../pact/tools/gh-app.mjs';
 import { PS_ENCODED, PS_SCRIPT } from '../../pact/tools/keystore.mjs';
 import { guardRules } from '../install-core.mjs';
 import { BOT, IDS, NODE, OWNER, SLUG, derOf, keys, leakSurface, printed, readBack, world, writeGhPath, writePem, writePin } from './gh-app-world.mjs';
@@ -1932,6 +1932,7 @@ test('PACT-215 C1: gh-app.mjs git runs PATH-resolved git with pinned gitconfig, 
   assert.deepEqual(run.args, ['commit', '-m', 'hello']);
   assert.equal(run.cwd, w.cwd);
   assert.equal(run.stdio, 'inherit');
+  assert.equal(run.shell, false);
   const expectedCfg = join(w.home, '.pact', 'gh-app-antigravity.gitconfig').replaceAll('\\', '/');
   assert.equal(run.env.GIT_CONFIG_GLOBAL, expectedCfg);
   assert.equal(run.env.GIT_TERMINAL_PROMPT, '0');
@@ -1950,6 +1951,18 @@ test('PACT-215 C1: gh-app.mjs git runs PATH-resolved git with pinned gitconfig, 
   // Exact non-zero exit code is preserved.
   w.state.git = () => ({ status: 128, stdout: '', stderr: '' });
   assert.equal(await main(['git', '--provider', 'antigravity', '--', 'status'], w.io), 128);
+
+  // findGit resolves symlinks via realpath and skips symlinks pointing into cwd.
+  const linkDir = tempDir(t, 'pact-gitlink-');
+  const cwdLinkDir = tempDir(t, 'pact-cwdlink-');
+  try {
+    symlinkSync(w.gitPath, join(linkDir, gitName), 'file');
+    symlinkSync(join(w.cwd, gitName), join(cwdLinkDir, gitName), 'file');
+    w.io.env.PATH = [cwdLinkDir, linkDir].join(process.platform === 'win32' ? ';' : ':');
+    assert.equal(findGit(w.io), w.gitPath);
+  } catch (e) {
+    if (e.code !== 'EPERM') throw e;
+  }
 });
 
 // PACT-215 C1 (read-only git config allowed): pure read-only git config queries pass.
@@ -1998,6 +2011,21 @@ test('PACT-215 C2: gh-app.mjs git refuses bad usage, missing pin/gitconfig, tls 
     assert.ok(printed(w).err.includes(REASONS.gitconfig));
   }
   {
+    const w = gitWorld(t, { gitconfig: false });
+    const realCfg = join(w.home, 'real.gitconfig');
+    writeFileSync(realCfg, '[user]\n  name = bot\n');
+    const cfgLink = join(w.home, '.pact', 'gh-app-antigravity.gitconfig');
+    try {
+      symlinkSync(realCfg, cfgLink, 'file');
+    } catch (e) {
+      if (e.code !== 'EPERM') throw e;
+      symlinkSync(w.home, cfgLink, 'junction');
+    }
+    assert.equal(await main(['git', '--provider', 'antigravity', '--', 'status'], w.io), 1);
+    assert.ok(printed(w).err.includes(REASONS.gitconfig));
+    assert.equal(w.spy.spawns.length, 0);
+  }
+  {
     const w = gitWorld(t, { env: { GIT_SSL_NO_VERIFY: 'true' } });
     assert.equal(await main(['git', '--provider', 'antigravity', '--', 'push'], w.io), 1);
     assert.ok(printed(w).err.includes(REASONS.tls));
@@ -2021,7 +2049,9 @@ test('PACT-215 C2: gh-app.mjs git refuses bad usage, missing pin/gitconfig, tls 
     ['--unknown-global-opt', 'status'],
     ['--', 'status'],
     ['credential', 'fill'],
+    ['credential.exe', 'fill'],
     ['credential-manager', 'get'],
+    ['config.exe', '--global', 'credential.helper', ''],
     ['config', '--global', 'credential.helper', ''],
     ['config', '--global', 'credential.helper', '--', '--list'],
     ['config', '--global', 'credential.helper', '!evil', 'list'],

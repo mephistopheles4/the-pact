@@ -3802,6 +3802,7 @@ function analyzeMode(modeInfo, bash, { env, platform, expectedGitconfig, homeDir
   let gitDirTainted = Boolean(envGitDir);
   let gitConfigTainted = Boolean(envGitConfig);
   let gitCommonDirTainted = Boolean(envGitCommonDir);
+  let nodeOptionsTainted = false;
   let gitConfigSystemTainted = Boolean(envGitConfigSystem !== undefined && envGitConfigSystem !== '');
   let gitConfigCountTainted = Boolean(
     (envGitConfigCount !== undefined && envGitConfigCount !== '') ||
@@ -3909,6 +3910,8 @@ function analyzeMode(modeInfo, bash, { env, platform, expectedGitconfig, homeDir
       gitDirTainted = true;
     } else if (isNameMatch(name, 'GIT_CONFIG')) {
       gitConfigTainted = true;
+    } else if (isNameMatch(name, 'NODE_OPTIONS')) {
+      nodeOptionsTainted = true;
     } else if (isNameMatch(name, 'GIT_COMMON_DIR')) {
       gitCommonDirTainted = true;
     }
@@ -4032,6 +4035,7 @@ function analyzeMode(modeInfo, bash, { env, platform, expectedGitconfig, homeDir
     let inlineOverridesSystem = false;
     let inlineOverridesGitDir = false;
     let inlineTaintsHome = false;
+    let inlineOverridesNodeOptions = false;
 
     const recordInlineAssign = (tok, rawTok, fromEnvWrapper) => {
       const asg = splitAssign(tok, rawTok);
@@ -4045,6 +4049,7 @@ function analyzeMode(modeInfo, bash, { env, platform, expectedGitconfig, homeDir
       else if (isNameMatch(asg.name, 'GIT_CONFIG_SYSTEM')) inlineOverridesSystem = true;
       else if (isNameMatch(asg.name, 'GIT_DIR') || isNameMatch(asg.name, 'GIT_CONFIG') || isNameMatch(asg.name, 'GIT_COMMON_DIR')) inlineOverridesGitDir = true;
       else if (isNameMatch(asg.name, 'HOME') || isNameMatch(asg.name, 'USERPROFILE')) inlineTaintsHome = true;
+      else if (isNameMatch(asg.name, 'NODE_OPTIONS')) inlineOverridesNodeOptions = true;
     };
 
     let j = 0;
@@ -4165,6 +4170,7 @@ function analyzeMode(modeInfo, bash, { env, platform, expectedGitconfig, homeDir
         else if (isNameMatch(asg.name, 'GIT_DIR')) gitDirTainted = true;
         else if (isNameMatch(asg.name, 'GIT_CONFIG')) gitConfigTainted = true;
         else if (isNameMatch(asg.name, 'GIT_COMMON_DIR')) gitCommonDirTainted = true;
+        else if (isNameMatch(asg.name, 'NODE_OPTIONS')) nodeOptionsTainted = true;
       }
     }
 
@@ -4285,6 +4291,7 @@ function analyzeMode(modeInfo, bash, { env, platform, expectedGitconfig, homeDir
       gitDirTainted: anyGitDirOrConfigTainted,
       homeTainted: homeTainted || inlineTaintsHome || envUnsetHome,
       userProfileTainted: userProfileTainted || inlineTaintsHome || envUnsetUp,
+      nodeOptionsTainted: nodeOptionsTainted || inlineOverridesNodeOptions,
       segEnvCleared,
       effectiveGhRepo,
       effectiveGhRepoTainted,
@@ -4675,6 +4682,7 @@ function isExpectedGhAppScript(rawScript, isBash, { expectedScript, homeDir, env
   if (typeof rawScript !== 'string' || !expectedScript) return false;
   const strip = s => ((s.startsWith('"') && s.endsWith('"')) || (s.startsWith("'") && s.endsWith("'")) ? s.slice(1, -1) : s);
   const unq = strip(rawScript);
+  if (unq.split(/[\\/]/).includes('..')) return false;
   if (normComparePath(unq, isWin) === normComparePath(expectedScript, isWin)) return true;
   const normHome = homeDir ? normComparePath(homeDir, isWin) : null;
   if (!homeTainted && envHome && normHome && normComparePath(envHome, isWin) === normHome) {
@@ -5280,19 +5288,22 @@ export function answerCall({ command, provider, cwd, canOverwrite = false, parse
             });
             const gitSyn = wrapped.gitArgs.length > 0 ? ['git', ...wrapped.gitArgs] : [];
             const wrappedGitInfo = gitSyn.length > 0 ? parseGitSegment(gitSyn, 0) : null;
+            const rawSub = wrappedGitInfo?.subcmd ?? '';
+            const normSub = rawSub.toLowerCase().replace(/\.(?:exe|cmd|bat|com)$/i, '');
             const badWrappedGit = !wrappedGitInfo ||
               wrappedGitInfo.hasConfigEnvOpt ||
               wrappedGitInfo.hasAliasOpt ||
               wrappedGitInfo.hasUnknownLeadingOpt ||
               wrappedGitInfo.hasExecPathOpt ||
-              wrappedGitInfo.subcmd === 'credential' ||
-              (wrappedGitInfo.subcmd ?? '').startsWith('credential-') ||
-              (wrappedGitInfo.subcmd === 'config' && isGitConfigNonRead(wrappedGitInfo.subArgs)) ||
-              wrappedGitInfo.cOpts.some(co => {
+              (rawSub !== '' && /[./\\]/.test(rawSub)) ||
+              normSub === 'credential' ||
+              normSub.startsWith('credential-') ||
+              (normSub === 'config' && isGitConfigNonRead(wrappedGitInfo.subArgs ?? [])) ||
+              (wrappedGitInfo.cOpts ?? []).some(co => {
                 const key = co.val.includes('=') ? co.val.slice(0, co.val.indexOf('=')) : co.val;
                 return !key || GIT_APP_OVERRIDE_KEY_RE.test(key);
               });
-            const badEnv = st.homeTainted || st.userProfileTainted || st.segEnvCleared || st.gitDirTainted || st.gitCountOrParamsTainted || st.gitConfigOverrideInSeg;
+            const badEnv = st.homeTainted || st.userProfileTainted || st.nodeOptionsTainted || st.segEnvCleared || st.gitDirTainted || st.gitCountOrParamsTainted || st.gitConfigOverrideInSeg;
             if (!wrapped.isGit || wrapped.hasNodeFlags || wrapped.extraBadFlag || !wrapped.hasDashes || wrapped.providerArg !== provider || !scriptOk || badEnv || badWrappedGit) {
               hits.push({ key: null, forceDeny: true, gitInfo: null, st });
               continue;

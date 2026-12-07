@@ -2665,7 +2665,7 @@ test('PACT-215 C3–C6: guard unwraps gh-app.mjs git for table rules, fails clos
   });
 
   // C4: clean `gh-app.mjs git` passes through with null (no force_ask, no rewrite).
-  for (const sub of ['commit -m "fix"', 'push origin main', 'tag v1', 'merge feat', 'rebase main', 'config --get user.name']) {
+  for (const sub of ['commit -m "fix"', 'push origin main', 'tag v1', 'merge feat', 'rebase main', 'config --get user.name', '--version']) {
     assert.equal(call(`node ${scriptRef} git --provider antigravity -- ${sub}`), null, sub);
   }
   assert.equal(call('node "$env:USERPROFILE/.pact/tools/gh-app.mjs" git --provider antigravity -- commit -m "x"'), null);
@@ -2684,15 +2684,22 @@ test('PACT-215 C3–C6: guard unwraps gh-app.mjs git for table rules, fails clos
     `node --import ./evil.mjs ${scriptRef} git --provider antigravity -- push`,
     `node -e "import('${script}')"`,
     `node ./gh-app.mjs git --provider antigravity -- status`,
+    `node ${fx.pactDir.replaceAll('\\', '/')}/sub/../tools/gh-app.mjs git --provider antigravity -- push`,
     `node ${scriptRef} git --provider claude -- commit -m x`,
     `node ${scriptRef} git --provider antigravity commit -m x`,
     `$env:USERPROFILE = 'C:/tmp/evil'; node ${scriptRef} git --provider antigravity -- push`,
     `HOME=/tmp/evil node ${scriptRef} git --provider antigravity -- push`,
+    `NODE_OPTIONS=--import=./evil.mjs node ${scriptRef} git --provider antigravity -- push`,
+    `$env:NODE_OPTIONS = '--import=./evil.mjs'; node ${scriptRef} git --provider antigravity -- push`,
     `env -i PATH=/usr/bin node ${scriptRef} git --provider antigravity -- push`,
     `node ${scriptRef} git --provider antigravity -- -c credential.helper= push`,
     `node ${scriptRef} git --provider antigravity -- -c core.fsmonitor=evil status`,
     `node ${scriptRef} git --provider antigravity -- --config-env=credential.helper=X push`,
     `node ${scriptRef} git --provider antigravity -- credential fill`,
+    `node ${scriptRef} git --provider antigravity -- credential.exe fill`,
+    `node ${scriptRef} git --provider antigravity -- CREDENTIAL fill`,
+    `node ${scriptRef} git --provider antigravity -- config.exe --global credential.helper ""`,
+    `node ${scriptRef} git --provider antigravity -- CONFIG --global credential.helper ""`,
     `node ${scriptRef} git --provider antigravity -- config --global credential.helper ""`,
     `node ${scriptRef} git --provider antigravity -- config --global credential.helper -- --list`,
   ]) {

@@ -1809,7 +1809,9 @@ function checkGitArgs(args) {
     }
     refuse('git/override');
   }
-  const sub = (args[i] ?? '').toLowerCase();
+  const rawSub = args[i] ?? '';
+  if (rawSub && /[./\\]/.test(rawSub)) refuse('git/override');
+  const sub = rawSub.toLowerCase().replace(/\.(?:exe|cmd|bat|com)$/i, '');
   if (sub === 'credential' || sub.startsWith('credential-')) refuse('git/override');
   if (sub === 'config') {
     const rest = args.slice(i + 1);

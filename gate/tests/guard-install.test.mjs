@@ -406,6 +406,7 @@ test('C8, C9, C12: three-harness identity apply installs all launchers and rules
   passed(dry);
   assert.match(dry.stdout, /^Guard rules \(\.pact\/guard\/rules\.json\): worktree-remove \(deny\), .*identity-gh \(deny\), identity-git \(overwrite-ask\/deny\)\r?$/m, dry.out);
   assert.match(dry.stdout, /^ {2}hook PreToolUse: added\r?$/m, dry.out);
+  assert.match(dry.stdout, /literal home path/, dry.out);
   assert.doesNotMatch(dry.stdout, /example-owner-claude|example-owner-codex|example-owner-antigravity/, dry.out);
 
   const applied = applyBound(repo, h);
@@ -418,7 +419,7 @@ test('C8, C9, C12: three-harness identity apply installs all launchers and rules
   assert.equal(body(readFileSync(at(h, '.claude/CLAUDE.md'), 'utf8')), body(claudeOffRules.toString('utf8')));
   assert.ok(readFileSync(at(h, '.gemini/AGENTS.md')).length <= 24000);
   assert.ok(readFileSync(at(h, '.codex/AGENTS.md')).length <= 32768);
-  assert.match(readFileSync(at(h, '.gemini/AGENTS.md'), 'utf8'), /--provider antigravity/);
+  assert.match(readFileSync(at(h, '.gemini/AGENTS.md'), 'utf8'), /gh-app\.mjs'? git --provider antigravity -- <git args>/);
   assert.match(readFileSync(at(h, '.codex/AGENTS.md'), 'utf8'), /--provider codex/);
   assert.doesNotMatch(readFileSync(at(h, '.claude/CLAUDE.md'), 'utf8'), /--provider/);
 

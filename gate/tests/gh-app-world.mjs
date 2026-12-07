@@ -239,7 +239,7 @@ export function world(t, { platform = 'win32', env = {}, pin = true, key = true,
   const spawn = (file, args, opts = {}) => {
     cwdOk(opts);
     const gh = file === ghPath;
-    spy.spawns.push({ file, gh, args: [...args], env: opts.env, input: opts.input, cwd: opts.cwd, stdio: opts.stdio });
+    spy.spawns.push({ file, gh, args: [...args], env: opts.env, input: opts.input, cwd: opts.cwd, stdio: opts.stdio, shell: opts.shell });
     // PACT-185: no gh is found by name.
     if (file === 'gh' || file === 'gh.exe') return { error: Object.assign(new Error('spawn gh ENOENT'), { code: 'ENOENT' }), status: null, stdout: '', stderr: '' };
     if (gh && args[0] === 'api' && args.includes('--method') && args[args.indexOf('--method') + 1] === 'GET') {
