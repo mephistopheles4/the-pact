@@ -39,6 +39,23 @@
             "timeout": 15
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "<home>\\.pact\\hooks\\usage-pause.mjs",
+              "hook",
+              "--weekly",
+              "75",
+              "--session",
+              "off"
+            ],
+            "timeout": 15
+          }
+        ]
       }
     ],
     "UserPromptSubmit": [
@@ -50,6 +67,23 @@
             "args": [
               "<home>\\.claude\\pact\\hooks\\compact-handoff.mjs",
               "400000"
+            ],
+            "timeout": 15
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "<home>\\.pact\\hooks\\usage-pause.mjs",
+              "hook",
+              "--weekly",
+              "75",
+              "--session",
+              "off"
             ],
             "timeout": 15
           }
@@ -103,5 +137,9 @@
       }
     ]
   },
-  "autoCompactWindow": 400000
+  "autoCompactWindow": 400000,
+  "statusLine": {
+    "type": "command",
+    "command": "node \"<home>/.pact/hooks/usage-pause.mjs\" snapshot claude"
+  }
 }

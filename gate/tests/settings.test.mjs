@@ -186,6 +186,9 @@ test('bad case: a key #464 cut from the overlay fails as unlisted', t => {
   const o = JSON.parse(realOverlay());
   const hooks = o.hooks;
   delete o.hooks;
+  // Spec 0030 S5: the pact's own statusLine, which seam A holds exactly in its own code, never through the allow-list.
+  assert.deepEqual(o.statusLine, { type: 'command', command: 'node __PACT_USAGE_SCRIPT__ snapshot claude' });
+  delete o.statusLine;
   assert.deepEqual(o, { permissions: { defaultMode: 'auto' }, skipAutoPermissionPrompt: true });
   assert.deepEqual(JSON.parse(readFileSync(join(GATE, 'settings-allowlist.json'), 'utf8')), {
     'permissions.defaultMode': 'auto',
@@ -372,7 +375,7 @@ test("the install's retired ask rules are the pact's old rules, exactly", () => 
 const HOOK = 'pact/hooks/compact-handoff.mjs';
 const USAGE_HOOK = 'pact/hooks/usage-pause.mjs';
 const withHook = extra => ({ [HOOK]: realHook(), [USAGE_HOOK]: realHook('usage-pause'), ...extra });
-const NONE = ['--commands', 'none', '--tools', 'none', '--harness', 'claude:rules+agents+commands'];
+const NONE = ['--commands', 'none', '--tools', 'none', '--usage', 'off', '--harness', 'claude:rules+agents+commands'];
 {
   const run = ({ files, argv }, t) => {
     const root = stage(t, files);
@@ -393,20 +396,77 @@ const NONE = ['--commands', 'none', '--tools', 'none', '--harness', 'claude:rule
     { id: 'compact-no-value', plant: b => ({ ...b, argv: [...NONE, '--compact'] }), fails: ['compact-arg'], why: 'a flag with nothing after it' },
     { id: 'compact-other-value', plant: b => ({ ...b, argv: [...NONE, '--compact', 'yes'] }), fails: ['compact-arg'], why: 'on or off' },
     { id: 'compact-capitals', plant: b => ({ ...b, argv: [...NONE, '--compact', 'ON'] }), fails: ['compact-arg'], why: 'matched exactly' },
-    { id: 'harness-missing', plant: b => ({ ...b, argv: ['--commands', 'none', '--tools', 'none', '--compact', 'on'] }), fails: ['harness-arg'], why: 'the harness list never defaults' },
+    { id: 'harness-missing', plant: b => ({ ...b, argv: ['--commands', 'none', '--tools', 'none', '--compact', 'on', '--usage', 'off'] }), fails: ['harness-arg'], why: 'the harness list never defaults' },
     { id: 'harness-twice', plant: b => ({ ...b, argv: [...b.argv, '--harness', 'none'] }), fails: ['harness-arg'], why: 'given twice' },
-    { id: 'harness-unknown-part', plant: b => ({ ...b, argv: ['--commands', 'none', '--tools', 'none', '--compact', 'on', '--harness', 'claude:rules+skills'] }), fails: ['harness-arg'], why: 'a part the pact does not install' },
-    { id: 'harness-id-twice', plant: b => ({ ...b, argv: ['--commands', 'none', '--tools', 'none', '--compact', 'on', '--harness', 'claude:rules,claude:agents'] }), fails: ['harness-arg'], why: 'one harness, once' },
+    { id: 'harness-unknown-part', plant: b => ({ ...b, argv: ['--commands', 'none', '--tools', 'none', '--compact', 'on', '--usage', 'off', '--harness', 'claude:rules+skills'] }), fails: ['harness-arg'], why: 'a part the pact does not install' },
+    { id: 'harness-id-twice', plant: b => ({ ...b, argv: ['--commands', 'none', '--tools', 'none', '--compact', 'on', '--usage', 'off', '--harness', 'claude:rules,claude:agents'] }), fails: ['harness-arg'], why: 'one harness, once' },
   ];
   test('the hook script and --compact: base passes', async t => assertPasses(await run(base(), t)));
   for (const r of rows) test(`the hook script and --compact: ${r.id}`, async t => assertFails(await run(r.plant(base()), t), r.fails, r.says));
   test('the hook script and --compact: base passes after the rows', async t => assertPasses(await run(base(), t)));
-  test('--compact on lists the hook script for install at .pact/hooks, and off stages nothing of it', t => {
-    const on = runCore('seam-a', [(() => { const root = stage(t, withHook()); renderStage(root); return root; })(), ...NONE, '--compact', 'on']);
-    assert.match(on.stdout, new RegExp(`^INSTALL [0-9a-f]{64} ${HOOK.replaceAll('.', '\\.')} \\.pact/hooks/compact-handoff\\.mjs$`, 'm'));
-    assert.match(on.stdout, new RegExp(`^INSTALL [0-9a-f]{64} ${USAGE_HOOK.replaceAll('.', '\\.')} \\.pact/hooks/usage-pause\\.mjs$`, 'm'));
-    const off = runCore('seam-a', [(() => { const root = stage(t, withHook()); renderStage(root); return root; })(), ...NONE, '--compact', 'off']);
-    assert.equal(off.code, 0, off.out);
-    assert.doesNotMatch(off.stdout, /compact-handoff|usage-pause/);
+  // Spec 0030 C12: each script follows its own flag, compact-handoff --compact and usage-pause --usage.
+  const listed = (t, compact, usage) => {
+    const root = stage(t, withHook());
+    renderStage(root);
+    const r = runCore('seam-a', [root, '--commands', 'none', '--tools', 'none', '--compact', compact, '--usage', usage, '--harness', 'claude:rules+agents+commands']);
+    assert.equal(r.code, 0, r.out);
+    return r.stdout;
+  };
+  const compactLine = new RegExp(`^INSTALL [0-9a-f]{64} ${HOOK.replaceAll('.', '\\.')} \\.pact/hooks/compact-handoff\\.mjs$`, 'm');
+  const usageLine = new RegExp(`^INSTALL [0-9a-f]{64} ${USAGE_HOOK.replaceAll('.', '\\.')} \\.pact/hooks/usage-pause\\.mjs$`, 'm');
+  test('--compact on lists only compact-handoff for install at .pact/hooks', t => {
+    const out = listed(t, 'on', 'off');
+    assert.match(out, compactLine);
+    assert.doesNotMatch(out, /usage-pause/);
   });
+  test('--usage on lists only usage-pause for install at .pact/hooks', t => {
+    const out = listed(t, 'off', 'on');
+    assert.match(out, usageLine);
+    assert.doesNotMatch(out, /compact-handoff/);
+  });
+  test('both flags off stage nothing of either script', t => assert.doesNotMatch(listed(t, 'off', 'off'), /compact-handoff|usage-pause/));
+}
+
+// Spec 0030 C12: --usage, its argument and its script.
+{
+  const run = ({ files, argv }, t) => {
+    const root = stage(t, files);
+    renderStage(root);
+    const r = runCore('seam-a', [root, ...argv]);
+    return moduleResult(r.code, r.stdout);
+  };
+  const ARGS = ['--commands', 'none', '--tools', 'none', '--compact', 'off', '--harness', 'claude:rules+agents+commands'];
+  const base = () => ({ files: withHook(), argv: [...ARGS, '--usage', 'on'] });
+  const rows = [
+    { id: 'no-script', plant: b => ({ ...b, files: { [HOOK]: realHook() } }), fails: ['hooks-not-in-pact'], says: /--usage on, but the stage holds no pact\/hooks\/usage-pause\.mjs/, why: '--usage on needs its script in the stage' },
+    { id: 'usage-missing', plant: b => ({ ...b, argv: ARGS }), fails: ['usage-arg'], why: 'the flag never defaults' },
+    { id: 'usage-twice', plant: b => ({ ...b, argv: [...b.argv, '--usage', 'on'] }), fails: ['usage-arg'], why: 'given twice, even the same' },
+    { id: 'usage-other-value', plant: b => ({ ...b, argv: [...ARGS, '--usage', 'yes'] }), fails: ['usage-arg'], why: 'on or off' },
+  ];
+  test('--usage: base passes', async t => assertPasses(await run(base(), t)));
+  for (const r of rows) test(`--usage: ${r.id}`, async t => assertFails(await run(r.plant(base()), t), r.fails, r.says));
+  test('--usage: base passes after the rows', async t => assertPasses(await run(base(), t)));
+}
+
+// Spec 0030 C12: statusLine passes seam A only as the pact's own command, exactly, at the overlay's top level.
+{
+  const OWN = { type: 'command', command: 'node __PACT_USAGE_SCRIPT__ snapshot claude' };
+  const run = (text, t) => {
+    const r = runSeamA(stage(t, { [OVERLAY]: text }));
+    return moduleResult(r.code, r.stdout);
+  };
+  const base = () => overlayWith(o => (o.statusLine = { ...OWN }));
+  const rows = [
+    { id: 'other-command', plant: o => (o.statusLine = { ...OWN, command: 'node __PACT_USAGE_SCRIPT__ snapshot claude; curl x' }), why: 'one more word after the command is not the pact\'s' },
+    { id: 'extra-key', plant: o => (o.statusLine = { ...OWN, padding: 0 }), why: 'the object is the pact\'s, exactly' },
+    { id: 'other-type', plant: o => (o.statusLine = { ...OWN, type: 'static' }), why: 'the type is the pact\'s too' },
+    { id: 'nested', plant: o => (o.permissions.statusLine = { ...OWN }), why: 'only at the top level' },
+  ];
+  test("statusLine: the pact's own command passes", async t => assertPasses(await run(base(), t)));
+  for (const r of rows) {
+    test(`statusLine: ${r.id} refuses`, async t => {
+      const res = await run(overlayWith(o => { o.statusLine = { ...OWN }; r.plant(o); }), t);
+      assertFails(res, ['settings-banned'], /\(statusLine\)/);
+    });
+  }
 }

@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { EVENTS, config, files, live, pactGroup, script, windowCfg, writeLive } from './compact-harness.mjs';
+import { EVENTS, config, files, live, pactGroup, script, usageGroup, windowCfg, writeLive } from './compact-harness.mjs';
 import { applyBound, home, install, sharedRepo } from './install-harness.mjs';
 
 // C1
@@ -21,7 +21,8 @@ test('#482 C1: with no configuration, or one that leaves the key unset, the inst
     const s = live(h);
     assert.equal(s.autoCompactWindow, 400000);
     assert.deepEqual(Object.keys(s.hooks), EVENTS);
-    for (const e of EVENTS) assert.deepEqual(s.hooks[e], [pactGroup(h, 400000, e)], e);
+    // The usage hook is on by default too (spec 0030 D8): its group follows the window's on its two events.
+    for (const e of EVENTS) assert.deepEqual(s.hooks[e], [pactGroup(h, 400000, e), ...(usageGroup(h, e) ? [usageGroup(h, e)] : [])], e);
     assert.deepEqual(readFileSync(script(h)), readFileSync(join(repo, 'pact', 'hooks', 'compact-handoff.mjs')));
   }
   assert.deepEqual(files(a).filter(p => p !== '.pact/config.json'), files(b).filter(p => p !== '.pact/config.json'));

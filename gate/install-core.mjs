@@ -32,8 +32,10 @@ export const PACT_TOOLS = Object.freeze(['poster', 'cleaner', 'clef', 'coverage'
 // installs to TOOLS_DEST<name>.mjs whenever a tool named for it installs, and is never a tools-list name.
 export const PACT_MODULES = Object.freeze({ keystore: Object.freeze(['gh-app', 'signet']) });
 const TOOLS_DEST = '.pact/tools/';
-// The pact's hook script (#482), the install's own copy of PACT_HOOKS in gate/seam-a-core.mjs: pact/hooks/<name>.mjs installs to HOOKS_DEST<name>.mjs only while the auto-compact window is on.
+// The pact's hook scripts (#482), the install's own copies of PACT_HOOKS and HOOK_SWITCH in gate/seam-a-core.mjs: pact/hooks/<name>.mjs
+// installs to HOOKS_DEST<name>.mjs only while its switch is on: compact-handoff with the auto-compact window, usage-pause with a usage line (spec 0030 D8).
 export const PACT_HOOKS = Object.freeze(['compact-handoff', 'usage-pause']);
+export const HOOK_SWITCH = Object.freeze({ 'compact-handoff': 'compact', 'usage-pause': 'usage' });
 const HOOKS_DEST = '.pact/hooks/';
 export const WORKFLOWS_DEST = '.pact/workflows/';
 export const HOOK_SCRIPT_REL = `${HOOKS_DEST}compact-handoff.mjs`;
@@ -793,6 +795,12 @@ function retiredSettingWarn(name, value, where, project) {
   const tail = value === 'true' ? `: checkpoints no longer wait${project ? ' in this project' : ''}` : '; false changes nothing';
   return `  WARN: ${where} sets ${name}, which the pact retired${tail}. Take the key out.`;
 }
+/**
+ * Whether the usage-pause hook installs (spec 0030 D8): while either line is
+ * set. usage-pause has a default, so only a reported `VALUE usage-pause off`
+ * with no usage-pause-session line turns it off.
+ */
+export const usageOn = parsed => parsed.values.get('usage-pause') !== 'off' || parsed.values.has('usage-pause-session');
 /** Whether the agent-identity switch is on (#603): only a reported `VALUE agent-identity on`; no line means off. */
 export const identitySwitchOn = parsed => parsed.values.get('agent-identity') === 'on';
 // A first install's closing line (PACT-162).
@@ -1307,7 +1315,7 @@ export function harnessArg(harnesses, opts = false) {
  * installs. A staged file of no known kind pairs with null, which no INSTALL
  * line can match.
  */
-export function expectedCopySet(stagedRels, commands = [], tools = [], compact = false, harnesses = [], guard = false, claudeGuard = false) {
+export function expectedCopySet(stagedRels, commands = [], tools = [], compact = false, harnesses = [], guard = false, claudeGuard = false, usage = false) {
   const out = [];
   const kitOn = commands.includes(KIT_COMMAND);
   const rels = [...stagedRels];
@@ -1357,9 +1365,10 @@ export function expectedCopySet(stagedRels, commands = [], tools = [], compact =
         if (PACT_MODULES[name].some(t => tools.includes(t))) pact(rel, `${TOOLS_DEST}${name}.mjs`);
       } else if (!PACT_TOOLS.includes(name)) out.push([rel, null]);
     } else if ((m = /^pact\/hooks\/(.*)$/.exec(rel))) {
-      // The pact's hook (#482): pact/hooks/<name>.mjs to .pact/hooks/<name>.mjs, only while the window is on.
+      // The pact's hooks (#482, spec 0030 S5): pact/hooks/<name>.mjs to .pact/hooks/<name>.mjs, only while its switch is on.
       const name = /^([^/]+)\.mjs$/.exec(m[1])?.[1];
-      if (compact && PACT_HOOKS.includes(name)) pact(rel, `${HOOKS_DEST}${name}.mjs`);
+      const switchOn = { compact, usage };
+      if (PACT_HOOKS.includes(name) && switchOn[HOOK_SWITCH[name]]) pact(rel, `${HOOKS_DEST}${name}.mjs`);
       else if (!PACT_HOOKS.includes(name)) out.push([rel, null]);
     } else if ((m = /^pact\/guard\/(.*)$/.exec(rel))) {
       // The shared guard (spec 0007 S8): pact/guard/<name>.mjs to .pact/guard/<name>.mjs, only while a guard hook installs.
@@ -1705,10 +1714,12 @@ function retiredIn(live) {
  * `hooks` never go through that deep merge: they merge by key (hooksPlan), and
  * `autoCompactWindow` follows `compact.window` (#482).
  */
-export function mergeSettings(live, overlay, deny = NO_DENY, compact = NO_COMPACT, ask = NO_DENY, identity = NO_IDENTITY, overlayDrop = [], claudeGuard = null) {
+export function mergeSettings(live, overlay, deny = NO_DENY, compact = NO_COMPACT, ask = NO_DENY, identity = NO_IDENTITY, overlayDrop = [], claudeGuard = null, usage = NO_USAGE) {
   // #482: hooks never go through the deep merge, which would replace an owner's list; they merge by key below.
+  // Spec 0030 S5: nor does statusLine, which the usage plan sets, wraps or puts back.
   const plain = new Map(overlay);
   plain.delete('hooks');
+  plain.delete('statusLine');
   const m = mergeDeep(live, plain);
   // With no overlay, the merge shares the live permissions map; every change below is made on a copy.
   if (isMap(m.get('permissions'))) m.set('permissions', new Map(m.get('permissions')));
@@ -1719,6 +1730,15 @@ export function mergeSettings(live, overlay, deny = NO_DENY, compact = NO_COMPAC
     const had = live.get('autoCompactWindow');
     if (compact.window > 0) m.set('autoCompactWindow', new Num(String(compact.window)));
     else if (compact.recorded !== null && had instanceof Num && had.raw === String(compact.recorded)) m.delete('autoCompactWindow');
+  }
+  // Spec 0030 S5: the usage hook's groups, merged by key as the window's are, and its statusLine.
+  if (usage.script !== null) {
+    const up = hooksPlan(m, usage.on ? overlay.get('hooks') : null, usage, isUsageHook);
+    if (up.hooks === undefined) m.delete('hooks');
+    else m.set('hooks', up.hooks);
+    const sp = statusLinePlan(live, overlay, usage);
+    if (sp.value === undefined) m.delete('statusLine');
+    else m.set('statusLine', sp.value);
   }
   if (claudeGuard !== null) {
     const cg = claudeGuardPlan(m, claudeGuard.entry ?? null, claudeGuard);
@@ -1837,11 +1857,25 @@ const isPactHook = (h, key, platform) => {
   const a = h.get('args');
   return t instanceof Num && t.raw === '15' && Array.isArray(a) && a.length === 2 && typeof a[0] === 'string' && pathKey(a[0], platform) === key && typeof a[1] === 'string' && /^[0-9]{6,7}$/.test(a[1]);
 };
-const holdsPact = (group, key, platform) => innerHooks(group).some(h => isPactHook(h, key, platform));
+/**
+ * The usage-pause hook's own inner hook (spec 0030 S5): exactly the overlay's
+ * entry, its two variables being the lines, each 0 to 100 or off.
+ */
+const USAGE_LINE_RE = /^(?:0|[1-9][0-9]?|100|off)$/;
+const isUsageHook = (h, key, platform) => {
+  if (!isMap(h) || h.size !== 4 || h.get('type') !== 'command' || h.get('command') !== 'node') return false;
+  const t = h.get('timeout');
+  const a = h.get('args');
+  return t instanceof Num && t.raw === '15' && Array.isArray(a) && a.length === 6 && a.every(x => typeof x === 'string') && pathKey(a[0], platform) === key && a[1] === 'hook' && a[2] === '--weekly' && USAGE_LINE_RE.test(a[3]) && a[4] === '--session' && USAGE_LINE_RE.test(a[5]);
+};
+/** @typedef {(h: any, key: string, platform: NodeJS.Platform) => boolean} OwnHook */
+/** @param {any} group @param {string} key @param {NodeJS.Platform} platform @param {OwnHook} [own] */
+const holdsPact = (group, key, platform, own = isPactHook) => innerHooks(group).some(h => own(h, key, platform));
 
 /** `group` with the pact's inner hooks taken out; null when that leaves it no inner hook. Other fields and hooks stay. */
-function stripPact(group, key, platform) {
-  const rest = innerHooks(group).filter(h => !isPactHook(h, key, platform));
+/** @param {any} group @param {string} key @param {NodeJS.Platform} platform @param {OwnHook} [own] */
+function stripPact(group, key, platform, own = isPactHook) {
+  const rest = innerHooks(group).filter(h => !own(h, key, platform));
   if (!rest.length) return null;
   const g = new Map(group);
   g.set('hooks', rest);
@@ -1849,13 +1883,26 @@ function stripPact(group, key, platform) {
 }
 
 /** The first group that holds a pact hook, brought up to the overlay's `want`: replaced whole when it holds nothing else, else only its first pact hook is replaced and its other pact hooks go. */
-function updatePact(group, want, key, platform) {
+/** @param {any} group @param {any} want @param {string} key @param {NodeJS.Platform} platform @param {OwnHook} [own] */
+function updatePact(group, want, key, platform, own = isPactHook) {
   const inner = innerHooks(group);
-  if (inner.every(h => isPactHook(h, key, platform))) return want;
-  const at = inner.findIndex(h => isPactHook(h, key, platform));
+  if (inner.every(h => own(h, key, platform))) return want;
+  const at = inner.findIndex(h => own(h, key, platform));
   const g = new Map(group);
-  g.set('hooks', inner.flatMap((h, i) => (i === at ? [want.get('hooks')[0]] : isPactHook(h, key, platform) ? [] : [h])));
+  g.set('hooks', inner.flatMap((/** @type {any} */ h, /** @type {number} */ i) => (i === at ? [want.get('hooks')[0]] : own(h, key, platform) ? [] : [h])));
   return g;
+}
+
+/** The overlay's hooks that belong to one script: each event's groups whose every inner hook is that script's own; an event left with none goes. */
+/** @param {any} overlayHooks @param {string} key @param {NodeJS.Platform} platform @param {OwnHook} [own] */
+export function hooksFor(overlayHooks, key, platform, own = isPactHook) {
+  if (!isMap(overlayHooks)) return null;
+  const out = new Map();
+  for (const [event, groups] of overlayHooks) {
+    const mine = listOf(groups).filter(g => innerHooks(g).length > 0 && innerHooks(g).every((/** @type {any} */ h) => own(h, key, platform)));
+    if (mine.length) out.set(event, mine);
+  }
+  return out;
 }
 
 /**
@@ -1871,8 +1918,10 @@ function updatePact(group, want, key, platform) {
  * undefined when the key should be absent, `events` the [event, op] pairs
  * the merge makes, `skipped` the events whose live value is not a list.
  */
-export function hooksPlan(live, overlayHooks, compact) {
+export function hooksPlan(live, overlayHooks, compact, own = isPactHook) {
   const key = pathKey(compact.script, compact.platform);
+  // Spec 0030 S5: the overlay carries two scripts' hooks; only `own`'s are this plan's.
+  overlayHooks = overlayHooks ? hooksFor(overlayHooks, key, compact.platform, own) : null;
   const liveHooks = live.get('hooks');
   const events = [];
   const skipped = [];
@@ -1887,13 +1936,13 @@ export function hooksPlan(live, overlayHooks, compact) {
           events.push([event, 'added']);
         } else if (!Array.isArray(list)) skipped.push(event);
         else {
-          const at = list.findIndex(g => holdsPact(g, key, compact.platform));
+          const at = list.findIndex(g => holdsPact(g, key, compact.platform, own));
           if (at < 0) {
             out.set(event, [...list, group]);
             events.push([event, 'added']);
           } else {
             // The first group holding a pact hook is updated in place; the pact hooks in any later group are taken out, a group they leave empty going with them.
-            const next = list.flatMap((g, i) => (i < at || !holdsPact(g, key, compact.platform) ? [g] : i === at ? [updatePact(g, group, key, compact.platform)] : stripPact(g, key, compact.platform) ?? []));
+            const next = list.flatMap((g, i) => (i < at || !holdsPact(g, key, compact.platform, own) ? [g] : i === at ? [updatePact(g, group, key, compact.platform, own)] : stripPact(g, key, compact.platform, own) ?? []));
             if (canonical(next) !== canonical(list)) {
               out.set(event, next);
               events.push([event, 'updated']);
@@ -1907,7 +1956,7 @@ export function hooksPlan(live, overlayHooks, compact) {
   for (const [event, list] of [...out]) {
     if (!Array.isArray(list)) continue;
     // Only the pact's inner hooks go; a group left with none goes too, and every other group, hook and field stays.
-    const kept = list.flatMap(g => (holdsPact(g, key, compact.platform) ? stripPact(g, key, compact.platform) ?? [] : [g]));
+    const kept = list.flatMap(g => (holdsPact(g, key, compact.platform, own) ? stripPact(g, key, compact.platform, own) ?? [] : [g]));
     if (canonical(kept) === canonical(list)) continue;
     events.push([event, 'removed']);
     if (kept.length) out.set(event, kept);
@@ -1941,6 +1990,143 @@ export function compactLines(live, overlay, compact) {
   const hp = hooksPlan(live, on ? overlay.get('hooks') : null, compact);
   for (const [event, op] of hp.events) out.push(`  hook ${eventShown(event)}: ${op}`);
   for (const event of hp.skipped) out.push(`  WARN: settings.json hooks.${eventShown(event)} is not a list; the pact's hook was not added there.`);
+  return out;
+}
+
+// ------------------------------------------------------------ the usage-pause hook (spec 0030 S5)
+
+export const USAGE_SCRIPT_REL = `${HOOKS_DEST}usage-pause.mjs`;
+const USAGE_SCRIPT_TOKEN = '__PACT_USAGE_SCRIPT__';
+const USAGE_WEEKLY_TOKEN = '__PACT_USAGE_WEEKLY__';
+const USAGE_SESSION_TOKEN = '__PACT_USAGE_SESSION__';
+// The install's own copy of usage-pause's default in gate/render-core.mjs, as it keeps AUTO_COMPACT_DEFAULT. A test holds them equal.
+export const USAGE_PAUSE_DEFAULT = 75;
+// The longest --wrap value the script takes (its WRAP_RE).
+const WRAP_MAX = 8192;
+// The pact's snapshot command at the start of a statusLine command; text after it (a hand edit) still marks the line as the pact's.
+const PACT_STATUS_RE = /^node "([^"]+)" snapshot claude(?: --wrap ([A-Za-z0-9_-]+))?(?=$|\s)/;
+
+/**
+ * What the usage hook needs from the install: `on`, `script` (the installed
+ * script's absolute path, or null for no usage handling), `platform`, and the
+ * two lines as the hook's arguments, `weekly` and `session`.
+ * @typedef {{ on: boolean, script: string | null, platform: NodeJS.Platform, weekly?: string, session?: string }} Usage
+ */
+/** @type {Readonly<Usage>} */
+export const NO_USAGE = Object.freeze({ on: false, script: null, platform: /** @type {NodeJS.Platform} */ ('linux') });
+
+/** The two lines the hook checks, as its arguments: usage-pause's value, else its default; usage-pause-session's, else off. @param {{ values: Map<string, string> }} parsed */
+export const usageLines = parsed => ({ weekly: parsed.values.get('usage-pause') ?? String(USAGE_PAUSE_DEFAULT), session: parsed.values.get('usage-pause-session') ?? 'off' });
+
+/** The overlay with the usage hook's script path and lines put in place of its three tokens, after its hash check. The script must sit under the home folder. */
+/** @param {Map<string, any>} overlay @param {string} home @param {string} script @param {{ weekly: string, session: string }} lines @param {NodeJS.Platform} [platform] */
+export function fillUsage(overlay, home, script, lines, platform = 'linux') {
+  const root = pathKey(home, platform).replace(/\/$/, '');
+  if (!pathKey(script, platform).startsWith(`${root}/`)) refuse('hook-script-path', "the hook script's install path is not under the home folder.");
+  const tokens = new Map([[USAGE_SCRIPT_TOKEN, script], [USAGE_WEEKLY_TOKEN, lines.weekly], [USAGE_SESSION_TOKEN, lines.session]]);
+  /** @param {any} v @returns {any} */
+  const fill = v => {
+    if (Array.isArray(v)) return v.map(fill);
+    if (isMap(v)) return new Map([...v].map(([k, x]) => [k, fill(x)]));
+    return tokens.has(v) ? tokens.get(v) : v;
+  };
+  const out = new Map(overlay);
+  if (overlay.has('hooks')) out.set('hooks', fill(overlay.get('hooks')));
+  return out;
+}
+
+/** The overlay's usage hook groups for this script, filled. @param {any} overlayHooks @param {string} script @param {NodeJS.Platform} platform */
+export const usageHooksFor = (overlayHooks, script, platform) => hooksFor(overlayHooks, pathKey(script, platform), platform, isUsageHook);
+
+/** The script's path as the status line's shell command names it, in double quotes: forward slashes on Windows; null when it holds a character a shell would read inside the quotes. */
+/** @param {string} script @param {NodeJS.Platform} platform */
+const shellPath = (script, platform) => {
+  const p = platform === 'win32' ? String(script).replaceAll('\\', '/') : String(script);
+  return /["$`\\!%\r\n]/.test(p) ? null : `"${p}"`;
+};
+
+/**
+ * A live statusLine the pact wrote (spec 0030 D3, D9): its command starts with
+ * the pact's snapshot command for this script, alone or with --wrap, whatever
+ * fields or text were added since. Returns { original }, the owner's statusLine
+ * it wrapped (the same object with the unwrapped command, in the same key
+ * order) or null when it wrapped none or the --wrap value no longer decodes;
+ * null when the value is not the pact's.
+ */
+/** @param {any} v @param {string} key @param {NodeJS.Platform} platform @returns {{ original: Map<string, any> | null } | null} */
+export function ownStatusLine(v, key, platform) {
+  if (!isMap(v) || v.get('type') !== 'command' || typeof v.get('command') !== 'string') return null;
+  const m = PACT_STATUS_RE.exec(v.get('command'));
+  if (!m || pathKey(m[1], platform) !== key) return null;
+  if (m[2] === undefined) return { original: null };
+  const text = Buffer.from(m[2], 'base64url').toString('utf8');
+  if (Buffer.from(text, 'utf8').toString('base64url') !== m[2]) return { original: null };
+  const original = new Map(v);
+  original.set('command', text);
+  return { original };
+}
+
+/**
+ * The statusLine the install leaves (spec 0030 S5). On: the pact's snapshot
+ * command, wrapping the owner's command when there is one (the owner's other
+ * fields kept, in order); a statusLine the pact can't wrap is left as it is.
+ * Off: the pact's own goes, and the command it wrapped comes back as it was.
+ * Returns { value, op }: `value` undefined when the key should be absent; `op`
+ * one of none, kept, set, wrapped, updated, removed, restored, unwrappable,
+ * unsafe-path.
+ * @param {Map<string, any>} live
+ * @param {Map<string, any>} overlay
+ * @param {Usage} usage
+ */
+export function statusLinePlan(live, overlay, usage) {
+  const cur = live.get('statusLine');
+  const key = pathKey(usage.script, usage.platform);
+  const ours = cur === undefined ? null : ownStatusLine(cur, key, usage.platform);
+  const original = ours ? ours.original : cur ?? null;
+  if (!usage.on) {
+    if (!ours) return { value: cur, op: 'none' };
+    return original === null ? { value: undefined, op: 'removed' } : { value: original, op: 'restored' };
+  }
+  const tmpl = overlay.get('statusLine');
+  const quoted = shellPath(usage.script, usage.platform);
+  if (!isMap(tmpl) || typeof tmpl.get('command') !== 'string' || quoted === null) return { value: cur, op: 'unsafe-path' };
+  const base = tmpl.get('command').replace(USAGE_SCRIPT_TOKEN, quoted);
+  let want;
+  // The pact's own line keeps any field added to it since; a new one is the overlay's.
+  if (original === null) want = new Map(ours ? cur : tmpl).set('command', base);
+  else {
+    const cmd = isMap(original) && original.get('type') === 'command' ? original.get('command') : null;
+    const b64 = typeof cmd === 'string' && cmd !== '' ? Buffer.from(cmd, 'utf8').toString('base64url') : '';
+    if (b64 === '' || b64.length > WRAP_MAX) return { value: cur, op: 'unwrappable' };
+    want = new Map(original).set('command', `${base} --wrap ${b64}`);
+  }
+  if (cur !== undefined && canonical(cur) === canonical(want)) return { value: cur, op: 'kept' };
+  return { value: want, op: ours ? 'updated' : original === null ? 'set' : 'wrapped' };
+}
+
+const STATUS_LINES = Object.freeze({
+  set: ["  set statusLine (the pact's snapshot command)"],
+  wrapped: ['  statusLine: wraps your command', "  WARN: the pact's snapshot command now runs your status line command with the same input and shows its output; turning usage-pause off, or taking Claude Code out, puts yours back as it was."],
+  updated: ['  statusLine: updated'],
+  removed: ['  - statusLine'],
+  restored: ['  statusLine: your command put back as it was'],
+  unwrappable: ['  WARN: settings.json statusLine is not a command the pact can wrap; it is left as it is, so the hook gets no figures from Claude Code.'],
+  'unsafe-path': ["  WARN: the hook script's path holds a character a shell reads inside quotes, so the pact sets no status line; the hook gets no figures from Claude Code."],
+});
+
+/**
+ * The dry run's block for the usage hook: a header line with the two lines,
+ * each hook event added, updated or removed, and what happens to statusLine.
+ * Names constants, the lines' values and, for a hook event, the live event,
+ * cleaned and cut by eventShown; never the owner's command.
+ */
+/** @param {Map<string, any>} live @param {Map<string, any>} overlay @param {Usage} usage */
+export function usageBlock(live, overlay, usage) {
+  const out = [`usage-pause: ${usage.on ? `on, weekly ${usage.weekly}, session ${usage.session}` : 'off'}`];
+  const hp = hooksPlan(live, usage.on ? overlay.get('hooks') : null, usage, isUsageHook);
+  for (const [event, op] of hp.events) out.push(`  hook ${eventShown(event)}: ${op}`);
+  for (const event of hp.skipped) out.push(`  WARN: settings.json hooks.${eventShown(event)} is not a list; the pact's hook was not added there.`);
+  out.push(...(STATUS_LINES[statusLinePlan(live, overlay, usage).op] ?? []));
   return out;
 }
 
@@ -2338,7 +2524,7 @@ export function guardPathReason(rel, throughLink) {
  * `deny` holds the cleaner's rules, written as before; `keyedDeny` maps each
  * other switch's record key to its rules, each entry carrying that key.
  */
-export function settingsEntries({ harness, path, merged, deny, keyedDeny = {}, ask, identityEnv, window, hooks, hash, overlayKeys = [], claudeGuard = null }) {
+export function settingsEntries({ harness, path, merged, deny, keyedDeny = {}, ask, identityEnv, window, hooks, hash, overlayKeys = [], claudeGuard = null, usage = null }) {
   const out = [];
   // The value as the record reads it back: plain JSON, a number a number.
   const add = (key, value, recordKey = null) => out.push({ harness, path, key, ...(recordKey === null ? {} : { recordKey }), value: JSON.parse(JSON.stringify(toJsonValue(value))), sha256: hash(Buffer.from(canonical(value), 'utf8')) });
@@ -2355,6 +2541,11 @@ export function settingsEntries({ harness, path, merged, deny, keyedDeny = {}, a
     for (const [event, groups] of hooks ?? []) for (const g of groups) for (const h of innerHooks(g)) add(`hooks.${event}`, h);
   }
   if (claudeGuard !== null) add('hooks.PreToolUse', claudeGuard);
+  // Spec 0030 S5: the usage hook's inner hooks, and the statusLine the pact left, while it is on.
+  if (usage !== null) {
+    for (const [event, groups] of usage.hooks ?? []) for (const g of groups) for (const h of innerHooks(g)) add(`hooks.${event}`, h);
+    if (merged.has('statusLine') && ownStatusLine(merged.get('statusLine'), usage.key, usage.platform)) add('statusLine', merged.get('statusLine'));
+  }
   return out.filter(e => !entryDrift([e], merged).length);
 }
 
@@ -2638,8 +2829,8 @@ const pathIn = (map, segs) => {
 export function settingsChanges(live, overlay, deny = NO_DENY, ask = NO_DENY, identity = NO_IDENTITY) {
   const paths = [];
   for (const [top, v] of overlay) {
-    // The hooks block merges by key and prints its own lines (compactLines, #482).
-    if (top === 'hooks') continue;
+    // The hooks block merges by key and prints its own lines (compactLines, #482); statusLine prints in the usage block (spec 0030).
+    if (top === 'hooks' || top === 'statusLine') continue;
     if ((top === 'env' || top === 'permissions') && isMap(v)) for (const k of v.keys()) paths.push([top, k]);
     else paths.push([top]);
   }
@@ -2692,14 +2883,17 @@ function bannedKeys(v) {
  * once, capped; env names are only counted, since a name can say what a secret
  * is for.
  */
-export function liveSettingsLines(live, overlay, compact = NO_COMPACT, claudeGuard = null) {
+export function liveSettingsLines(live, overlay, compact = NO_COMPACT, claudeGuard = null, usage = NO_USAGE) {
   const out = [];
-  for (const k of bannedKeys(live)) if (!LIVE_OWN_SETTINGS.includes(k)) out.push(`WARN: settings.json holds ${k}, a command-running setting the pact never sets.`);
+  const usageKey = usage.script === null ? null : pathKey(usage.script, usage.platform);
+  // Spec 0030 S5: a statusLine the usage plan wraps, or one the pact wrote, is told in the usage block.
+  const statusTold = usageKey !== null && (usage.on || ownStatusLine(live.get('statusLine'), usageKey, usage.platform) !== null);
+  for (const k of bannedKeys(live)) if (!LIVE_OWN_SETTINGS.includes(k) && !(k === 'statusLine' && statusTold)) out.push(`WARN: settings.json holds ${k}, a command-running setting the pact never sets.`);
   // #482: a hook the pact did not install, once per event; the pact's own, matched by key, draw nothing.
   const lh = live.get('hooks');
-  if (isMap(lh) && (compact.script !== null || claudeGuard !== null)) {
+  if (isMap(lh) && (compact.script !== null || claudeGuard !== null || usageKey !== null)) {
     const key = compact.script === null ? null : pathKey(compact.script, compact.platform);
-    const ours = (event, h) => (key !== null && isPactHook(h, key, compact.platform)) || (event === 'PreToolUse' && claudeGuard !== null && isClaudeGuardHook(h, claudeGuard.key, claudeGuard.platform, claudeGuard.command));
+    const ours = (event, h) => (key !== null && isPactHook(h, key, compact.platform)) || (usageKey !== null && isUsageHook(h, usageKey, usage.platform)) || (event === 'PreToolUse' && claudeGuard !== null && isClaudeGuardHook(h, claudeGuard.key, claudeGuard.platform, claudeGuard.command));
     for (const [event, groups] of lh) {
       if (Array.isArray(groups) && groups.some(g => innerHooks(g).some(h => !ours(event, h)))) out.push(`WARN: settings.json holds a hook the pact did not install: ${eventShown(event)}`);
     }

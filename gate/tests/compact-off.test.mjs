@@ -7,7 +7,8 @@ import { test } from 'node:test';
 import { config, files, live, windowCfg, withoutNotice, writeLive } from './compact-harness.mjs';
 import { applyBound, home, install, makeRepo, sharedRepo } from './install-harness.mjs';
 
-// C3: Off against a repo with no hooks feature at all (the payload as it was: no script, an overlay without the hooks block), installed with the same Off.
+// C3: Off against a repo with no hooks feature at all (the payload as it was: no compact-handoff script, an overlay without the hooks block), installed with the same Off.
+// usage-pause.mjs stays in the payload: it follows its own switch (spec 0030 D8), which windowCfg turns off.
 // The base commit itself is not in a shallow CI checkout, so the feature-less payload stands for it.
 for (const [name, ownerLive] of [
   ['a live file with no hooks', { permissions: { allow: ['Read'] }, theme: 'dark' }],
@@ -20,13 +21,14 @@ for (const [name, ownerLive] of [
       const o = JSON.parse(readFileSync(p, 'utf8'));
       delete o.hooks;
       writeFileSync(p, `${JSON.stringify(o, null, 2)}\n`);
-      rmSync(join(root, 'pact', 'hooks'), { recursive: true });
+      rmSync(join(root, 'pact', 'hooks', 'compact-handoff.mjs'));
     });
     const a = home(t);
     const b = home(t);
     for (const h of [a, b]) writeLive(h, ownerLive);
     // A: on by default (with a configuration that leaves the key unset, so the rules are Off's text but for the notice's two lines), then off. B: off, on the payload without the feature.
-    config(a, {});
+    // The usage hook off throughout, as windowCfg has it, so the two rules files differ only in the window (spec 0030 D8).
+    config(a, { settings: { 'usage-pause': false } });
     assert.equal(applyBound(repo, a).code, 0);
     assert.ok(live(a).autoCompactWindow);
     const onRules = readFileSync(join(a, '.claude', 'CLAUDE.md'), 'utf8');
@@ -50,7 +52,7 @@ for (const [name, ownerLive] of [
     assert.equal(readFileSync(join(a, '.claude', 'settings.json'), 'utf8'), readFileSync(join(b, '.claude', 'settings.json'), 'utf8'));
     assert.deepEqual(files(a), files(b));
     for (const p of files(a)) assert.deepEqual(readFileSync(join(a, p)), readFileSync(join(b, p)), p);
-    assert.equal(readdirSync(join(a, '.pact', 'hooks')).length, 0, 'the installed script is gone');
+    assert.equal(readdirSync(join(a, '.pact', 'hooks')).length, 0, 'the installed scripts are gone: windowCfg turns the usage hook off too');
     assert.deepEqual(JSON.parse(readFileSync(join(a, '.pact', 'install.json'), 'utf8')).entries.filter(e => e.key === 'autoCompactWindow'), [], 'the record holds no window');
   });
 }

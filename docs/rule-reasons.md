@@ -60,7 +60,7 @@ This file is never installed.
 | Guards | The calls the owner keeps, as logged picks, beyond the harness's confirm-first. |
 | Work that won't converge | Two rounds without converging, or off the plan, get the options named and a pick. No tool counts rounds. |
 | A standing goal | What sets one, and that a session started for it carries it. The harness's goal command only keeps a session going. |
-| Usage still holds | A goal parks the work before usage runs out. The harness doesn't. |
+| Usage still holds | A goal parks the work before usage runs out. The harness doesn't. The usage hook (spec 0030) gives the session the figure once it passes a line; the rule still says what to do with it, park the work, which no hook can. |
 | Usage | A checkpoint on weekly usage. The harness has no such line. |
 
 ## Waiting on CI

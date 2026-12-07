@@ -545,7 +545,7 @@ test('bad case: the install writes a hooks file only at a plain path outside the
 const seam = (t, files, harness) => {
   const root = tempDir(t, 'pact-seam-');
   writeTree(root, files);
-  return check([root, '--commands', 'none', '--tools', 'none', '--compact', 'off', '--harness', harness]).lines;
+  return check([root, '--commands', 'none', '--tools', 'none', '--compact', 'off', '--usage', 'off', '--harness', harness]).lines;
 };
 const GUARD_STAGE = Object.fromEntries(core.GUARD_SCRIPTS.map(n => [`pact/guard/${n}.mjs`, '// x\n']));
 const guardFails = lines => lines.filter(l => /\bguard-(path|file-name|not-in-pact)\b/.test(l)).map(l => /guard-(path|file-name|not-in-pact)/.exec(l)[0]);

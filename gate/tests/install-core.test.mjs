@@ -1717,6 +1717,29 @@ test('the Enough note: a Qualities edit with no Enough column shows it; the ship
   assert.equal(core.enoughNoteLine(withEdit('qualities'), `${old}| Stage | Enough |\n`), note, 'another table that ends in Enough is not the Qualities table');
 });
 
+// ------------------------------------------------------------ the usage-pause switch (spec 0030 D8, C12)
+
+// Spec 0030 D8, C12: the hook installs while either usage line is set, and only its own script follows the switch.
+test('the usage switch is on while either line is set, and lists usage-pause.mjs alone', () => {
+  const parse = text => core.parseRenderLines(text.split('\n'), { project: false, hash: sha256 });
+  const withValues = (...lines) => parse(renderBase().in.replace(/^VALUE usage-pause[^\n]*\n/gm, '').replace('RESULT', `${lines.map(l => `${l}\n`).join('')}RESULT`));
+  assert.equal(core.usageOn(withValues()), true, 'no line: usage-pause keeps its default');
+  assert.equal(core.usageOn(withValues('VALUE usage-pause 90')), true);
+  assert.equal(core.usageOn(withValues('VALUE usage-pause off')), false, 'the weekly line off, no session line');
+  assert.equal(core.usageOn(withValues('VALUE usage-pause off', 'VALUE usage-pause-session 80')), true, 'the session line alone');
+  const staged = ['pact/rules.md', 'pact/hooks/compact-handoff.mjs', 'pact/hooks/usage-pause.mjs'];
+  const hooks = (compact, usage) => core.expectedCopySet(staged, [], [], compact, [CLAUDE], false, false, usage).filter(([rel]) => rel.startsWith('pact/hooks/'));
+  assert.deepEqual(hooks(false, true), [['pact/hooks/usage-pause.mjs', '.pact/hooks/usage-pause.mjs']]);
+  assert.deepEqual(hooks(true, false), [['pact/hooks/compact-handoff.mjs', '.pact/hooks/compact-handoff.mjs']]);
+  assert.deepEqual(hooks(false, false), []);
+  // The hook's weekly line when the configuration sets none is the renderer's default.
+  const def = /\['usage-pause', Object\.freeze\(\{ mark: 'usage-pause', min: 0, max: 100, def: (\d+),/.exec(readFileSync(join(GATE, 'render-core.mjs'), 'utf8'));
+  assert.ok(def, 'the renderer declares usage-pause in the expected form');
+  assert.equal(core.USAGE_PAUSE_DEFAULT, Number(def[1]));
+  assert.deepEqual(core.usageLines(withValues()), { weekly: def[1], session: 'off' });
+  assert.deepEqual(core.usageLines(withValues('VALUE usage-pause off', 'VALUE usage-pause-session 80')), { weekly: 'off', session: '80' });
+});
+
 // ------------------------------------------------------------ the agent-identity switch (#603, S7; C5)
 
 // #603 C5: the switch parses as on or off, a project render refuses it, and gh-app is on the TOOLS line exactly when it is on.
@@ -2067,4 +2090,31 @@ test('C6: kitFolders bounds directory cleanup to builder subdirectories and plan
   assert.deepEqual(rolledBack.delete, ['.pact/builder/pact/rules.source.md', '.pact/builder/pact/agents/a.md']);
   assert.deepEqual(rolledBack.add, ['.pact/builder/claude/rules.source.md', '.pact/builder/claude/agents/a.md']);
   assert.deepEqual(rolledBack.drift, []);
+});
+
+// spec 0030 C13. A hand edit to the pact's statusLine is drift, which stops --apply; once the owner moves the record
+// away, the next install reads the edited line, and it must still know the line as the pact's.
+test("spec 0030 C13: the pact's status line edited by hand is still the pact's: a field added is kept, text after --wrap goes, and off puts the owner's back", () => {
+  const script = '/h/.pact/hooks/usage-pause.mjs';
+  const overlay = core.readSettings('{"statusLine":{"type":"command","command":"node __PACT_USAGE_SCRIPT__ snapshot claude"}}');
+  const on = { on: true, script, platform: /** @type {NodeJS.Platform} */ ('linux'), weekly: '75', session: 'off' };
+  const off = { ...on, on: false };
+  const base = `node "${script}" snapshot claude`;
+  const plan = (/** @type {any} */ sl, /** @type {any} */ u) => {
+    const p = core.statusLinePlan(core.readSettings(JSON.stringify({ statusLine: sl })), overlay, u);
+    return { op: p.op, value: p.value === undefined ? undefined : JSON.parse(core.settingsText(new Map([['v', p.value]]))).v };
+  };
+  // The pact's own line with a field added: kept, not wrapped; off takes it out rather than leave a dead command.
+  assert.deepEqual(plan({ type: 'command', command: base, padding: 0 }, on), { op: 'kept', value: { type: 'command', command: base, padding: 0 } });
+  assert.deepEqual(plan({ type: 'command', command: `${base} --x`, padding: 0 }, on), { op: 'updated', value: { type: 'command', command: base, padding: 0 } });
+  assert.deepEqual(plan({ type: 'command', command: base, padding: 0 }, off), { op: 'removed', value: undefined });
+  // A wrapped line with text added after the --wrap value: the wrap is put back as it was, not nested; off puts the owner's back.
+  const wrapped = `${base} --wrap ${Buffer.from('echo mine').toString('base64url')}`;
+  assert.deepEqual(plan({ type: 'command', command: `${wrapped} --extra` }, on), { op: 'updated', value: { type: 'command', command: wrapped } });
+  assert.deepEqual(plan({ type: 'command', command: `${wrapped} --extra` }, off), { op: 'restored', value: { type: 'command', command: 'echo mine' } });
+  // A --wrap value that no longer decodes: the line is still the pact's, and off takes it out.
+  assert.deepEqual(plan({ type: 'command', command: `${base} --wrap A` }, off), { op: 'removed', value: undefined });
+  // Another script's snapshot command, or a word run on after "claude", is not the pact's.
+  assert.equal(plan({ type: 'command', command: 'node "/other/usage-pause.mjs" snapshot claude' }, on).op, 'wrapped');
+  assert.equal(plan({ type: 'command', command: `${base}x` }, on).op, 'wrapped');
 });

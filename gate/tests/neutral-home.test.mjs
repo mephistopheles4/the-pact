@@ -50,6 +50,8 @@ function block(r, id) {
 // gate/tests/fixtures/claude-bytes/ holds what the installer at commit 5132999, before the neutral home, wrote
 // into an empty Claude home with every command and the poster and cleaner on. Its home
 // path reads <home>, and the settings are settings.merged.json: a settings.json is ignored by git.
+// Later changes to what the install writes are edited into it: the usage hook's two groups and its
+// statusLine (spec 0030 S5), with the new home's path already in place.
 const FIXTURE = join(REPO, 'gate', 'tests', 'fixtures', 'claude-bytes');
 const CONFIG = '{"schema": 1, "commands": ["make-it-so", "finis", "scry"], "tools": ["poster", "cleaner"]}\n';
 /** The one change since the fixture: the pact's folder moved (named once in words), and its hand-offs folder was renamed. */
@@ -399,7 +401,7 @@ test('C31: after an apply with an empty install list the record lists nothing an
   passed(applyBound(repo, h));
   const was = record(h);
   assert.ok(was.files.length > 10);
-  assert.deepEqual([...new Set(was.entries.map(e => e.key))].sort(), ['autoCompactWindow', 'hooks.PostToolUse', 'hooks.PreCompact', 'hooks.SessionStart', 'hooks.Stop', 'hooks.UserPromptSubmit', 'permissions.ask', 'permissions.defaultMode', 'permissions.deny', 'skipAutoPermissionPrompt']);
+  assert.deepEqual([...new Set(was.entries.map(e => e.key))].sort(), ['autoCompactWindow', 'hooks.PostToolUse', 'hooks.PreCompact', 'hooks.SessionStart', 'hooks.Stop', 'hooks.UserPromptSubmit', 'permissions.ask', 'permissions.defaultMode', 'permissions.deny', 'skipAutoPermissionPrompt', 'statusLine']);
 
   // Auto mode turned off by hand is not drift: the apply sets it again.
   writeFileSync(at(h, '.claude/settings.json'), read(h, '.claude/settings.json').replace('"auto"', '"plan"'));
@@ -415,7 +417,7 @@ test('C31: after an apply with an empty install list the record lists nothing an
   const now = record(h);
   assert.deepEqual([now.files, now.entries, now.harnesses], [[], [], []]);
   for (const f of was.files) assert.ok(!existsSync(at(h, f.path)), f.path);
-  assert.doesNotMatch(read(h, '.claude/settings.json'), /compact-handoff|autoCompactWindow|defaultMode|skipAutoPermissionPrompt|cleaner|worktree/);
+  assert.doesNotMatch(read(h, '.claude/settings.json'), /compact-handoff|usage-pause|statusLine|autoCompactWindow|defaultMode|skipAutoPermissionPrompt|cleaner|worktree/);
   assert.ok(existsSync(at(h, '.pact/config.json')), 'the configuration stays');
 });
 

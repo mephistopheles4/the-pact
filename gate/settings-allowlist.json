@@ -9,12 +9,22 @@
         "hooks": [
           { "type": "command", "command": "node", "args": ["__PACT_HOOK_SCRIPT__", "__PACT_WINDOW__"], "timeout": 15 }
         ]
+      },
+      {
+        "hooks": [
+          { "type": "command", "command": "node", "args": ["__PACT_USAGE_SCRIPT__", "hook", "--weekly", "__PACT_USAGE_WEEKLY__", "--session", "__PACT_USAGE_SESSION__"], "timeout": 15 }
+        ]
       }
     ],
     "UserPromptSubmit": [
       {
         "hooks": [
           { "type": "command", "command": "node", "args": ["__PACT_HOOK_SCRIPT__", "__PACT_WINDOW__"], "timeout": 15 }
+        ]
+      },
+      {
+        "hooks": [
+          { "type": "command", "command": "node", "args": ["__PACT_USAGE_SCRIPT__", "hook", "--weekly", "__PACT_USAGE_WEEKLY__", "--session", "__PACT_USAGE_SESSION__"], "timeout": 15 }
         ]
       }
     ],
