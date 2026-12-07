@@ -254,7 +254,9 @@ module, unchanged. The spec counts once it is on `main`.
    store, nor against a session that starts signet's own node with a preload
    (`--import`, `--require`, `NODE_OPTIONS`) and reads the login's
    environment from inside signet's process: nothing in the process can stop
-   that (S8.4).
+   that (S8.4). Node's own debug output would print the login's
+   environment, so signet refuses to run while `NODE_DEBUG` is set (spec
+   0034 S4.3).
 6. **The child gets neither the token nor the session variable (GRIM-70).**
    `run`'s `pass-cli run` call carries no token, since the session is already
    open. Its child is signet's own shim, started by `process.execPath`:
