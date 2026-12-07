@@ -485,6 +485,26 @@ and 1Password the second. The spec counts once it is on `main`.
      identity as the answer to a leak. It goes under `Who counts as you`,
      and `Text steers a session` points to it. Its words are the owner's
      framing. It adds no guard and moves no accepted class.
+   - **A new class in `Accepted threat classes`, the owner's (relayed by the
+     lead, 2026-12-07): agents share your OS user.** Every agent runs as the
+     owner's own OS user. So whatever of the owner's a session can read on
+     disk lies outside the per-agent identity boundaries: the owner's own
+     `gh` login, git credentials, SSH keys and browser cookies, besides
+     signet's and the apps' tokens (`Key at rest`). The agent identities
+     narrow what a session posts as. They don't narrow what it can read.
+     - **The chart:** a point `Agents share your OS user: [0.50, 0.88]`,
+       likely once a session is steered and severe, since those credentials
+       reach everything the owner can. ⚑ The placement is this session's
+       pick, and the owner moves it on a different judgment.
+     - **The bullet**, beside the others: what the class covers, as above,
+       with `Who counts as you` pointing to it for the owner's own
+       credentials.
+     - **An optional mitigation, never a pact default:** run the agents
+       under a second OS user that holds only the agent accounts and has no
+       access to the owner's user. That adds a boundary at the OS-user
+       level. It is the person's choice, since it is a heavy setup, and the
+       pact never pushes it. The text names it as a choice and adds no
+       guard, check or install step.
    - **`Scope`'s external providers:** 1Password, when the owner chooses it,
      excluded as Proton Pass is.
      - **What it receives:** each provider's service-account token on every
@@ -756,6 +776,9 @@ becomes "no trail", and that one fact goes back to the owner.
    agent-identity framing in S7.4: 1Password as a new excluded provider in the threat
    model's `Scope`. A new crossing sends each provider's token to it on every
    call (S7.4).
+   The owner also set the agent-identity framing and the new class "Agents
+   share your OS user", with the second OS user as an optional mitigation
+   (S7.4). Only that class's chart placement is this session's pick.
 4. **C11, the live check,** is the owner's, on their machine, with their
    1Password account. This spec reads "I don't want any host tests" as the
    gate's test runs, not C11, which is a hand check of the real programs.
