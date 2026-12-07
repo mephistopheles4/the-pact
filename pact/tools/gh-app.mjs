@@ -37,7 +37,9 @@
 // standard input. A read with no repo named and no .git up the caller's folders
 // takes the public-read token below and runs with no GH_REPO. Otherwise gh runs with
 // GH_REPO set to that repo and PACT_GH_SHIM set, and a gh entered with
-// PACT_GH_SHIM already set is refused, so the shim never loops.
+// PACT_GH_SHIM already set is refused, so the shim never loops. In both entries a
+// CI watch polling more often than once a minute is refused (pollsTooFast), and
+// each run that starts gh is counted in ~/.pact/gh-app-calls.json (countCall).
 //
 // A token is minted for any repo an installation of the pinned app covers,
 // whoever owns it. Where none covers the repo, git-credential answers with the
@@ -139,6 +141,7 @@ export const REASONS = Object.freeze({
   settings: "the settings env points at this provider's gitconfig, or the settings file cannot be read as settings; remove that setting or fix the file, and apply first",
   mode: 'unknown mode',
   gh: 'that gh command is not allowed here',
+  'gh/poll': "a CI watch with no --interval, or one under 60 or not a whole number of seconds, polls GitHub fast enough to spend the app's shared hourly quota",
   refused: 'refused',
 });
 
@@ -183,6 +186,7 @@ export const NEXT = Object.freeze({
   settings: "NEXT: remove that setting from the settings file, or fix the file so it reads as settings, then run the pact's dry run and show it to the owner, who applies it.",
   mode: 'NEXT: the modes are setup, git-credential, git, gh, status, forget and refresh; the header of gh-app.mjs has their options.',
   gh: 'NEXT: the gh commands this helper runs are listed in its header; run another way, such as through the poster, or ask the owner.',
+  'gh/poll': "NEXT: wait for the Brigade pane's PR note, or rerun with --interval 60 (or more).",
   refused: `NEXT: run ${HELPER} status --provider <p> and follow its lines; if that doesn't clear it, tell the owner.`,
 });
 
@@ -1657,6 +1661,94 @@ function noCloneUp(io) {
   }
 }
 
+/** The shortest interval, in seconds, a CI watch may poll at (PACT-229). */
+const POLL_MIN_S = 60;
+
+/**
+ * Whether gh's arguments start a CI watch that polls more often than once every
+ * POLL_MIN_S seconds (PACT-229): `run watch`, or `pr checks` with --watch on, whose
+ * interval is missing, under the floor, or not a whole number. The group and verb are
+ * the first two arguments, as in ghReads; only arguments before a bare `--` are read,
+ * and the last interval given wins, as in gh.
+ * @param {string[]} args
+ */
+export function pollsTooFast(args) {
+  const end = args.indexOf('--');
+  const a = end === -1 ? args : args.slice(0, end);
+  const runWatch = a[0] === 'run' && a[1] === 'watch';
+  if (!runWatch && !(a[0] === 'pr' && a[1] === 'checks')) return false;
+  let watching = runWatch;
+  let interval = null;
+  for (let i = 2; i < a.length; i += 1) {
+    const x = a[i];
+    if (x === '--watch') watching = true;
+    else if (x.startsWith('--watch=')) watching = !/^(?:0|f|false)$/i.test(x.slice('--watch='.length));
+    else if (x === '--interval' || x === '-i') {
+      interval = a[i + 1] ?? '';
+      i += 1;
+    } else if (x.startsWith('--interval=')) interval = x.slice('--interval='.length);
+    else if (x.startsWith('-i')) interval = x.slice(x[2] === '=' ? 3 : 2);
+  }
+  return watching && !(interval !== null && /^[0-9]{1,9}$/.test(interval) && Number(interval) >= POLL_MIN_S);
+}
+
+/** The local count of gh runs (PACT-229): hours[<UTC hour>][<provider>/<session>], kept for CALLS_HOURS hours. */
+export const callsPath = home => join(home, '.pact', 'gh-app-calls.json');
+const CALLS_HOURS = 48;
+const HOUR_RE = /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}$/;
+const CALLER_RE = /^(?:claude|codex|antigravity)\/[A-Za-z0-9-]{1,64}$/;
+// The variable each harness names its session in; a harness not measured yet counts as `unknown`.
+const SESSION_ENV = Object.freeze({ claude: 'CLAUDE_CODE_SESSION_ID' });
+const hourOf = ms => new Date(ms).toISOString().slice(0, 13);
+
+/**
+ * Add one to this hour's count for the provider and session. It holds only hour keys,
+ * caller keys and counts: no call text, token or output. Best effort: a file that
+ * fails to read starts afresh, one that fails to write is skipped, and nothing is
+ * said either way, so counting never stops a gh call. Two sessions writing at
+ * once may lose a count; the temp file and rename keep the file whole.
+ */
+function countCall(io, provider) {
+  try {
+    const name = SESSION_ENV[provider];
+    const v = name ? envGet(io.env, name) : undefined;
+    const session = typeof v === 'string' && /^[A-Za-z0-9-]{1,64}$/.test(v) ? v : 'unknown';
+    const now = io.now();
+    const oldest = hourOf(now - (CALLS_HOURS - 1) * 3600 * 1000);
+    const path = callsPath(io.home);
+    let doc = null;
+    try {
+      doc = JSON.parse(io.fs.readFileSync(path, 'utf8'));
+    } catch {
+      // a missing or unreadable file starts afresh
+    }
+    /** @type {Record<string, Record<string, number>>} */
+    const hours = {};
+    if (isObject(doc) && isObject(doc.hours)) {
+      for (const [h, per] of Object.entries(doc.hours)) {
+        if (!HOUR_RE.test(h) || h < oldest || !isObject(per)) continue;
+        const kept = {};
+        for (const [k, n] of Object.entries(per)) if (CALLER_RE.test(k) && Number.isSafeInteger(n) && n > 0) kept[k] = n;
+        hours[h] = kept;
+      }
+    }
+    const hour = hourOf(now);
+    const key = `${provider}/${session}`;
+    hours[hour] ??= {};
+    hours[hour][key] = (hours[hour][key] ?? 0) + 1;
+    io.fs.mkdirSync(dirname(path), { recursive: true });
+    const tmp = `${path}.${process.pid}.${now}.tmp`;
+    io.fs.writeFileSync(tmp, `${JSON.stringify({ hours })}\n`);
+    try {
+      io.fs.renameSync(tmp, path);
+    } catch {
+      io.fs.unlinkSync(tmp);
+    }
+  } catch {
+    // the count is for diagnosis only
+  }
+}
+
 /**
  * gh, the recorded file, in the caller's folder, with the minted token in
  * GH_TOKEN, the chosen repo in GH_REPO (whatever the folder's own remote
@@ -1672,6 +1764,8 @@ async function ghMode(io, provider, { repoArg, shim }, argv) {
   if (args.length === 0 || args[0].startsWith('-') || GH_FORBIDDEN_FIRST.has(args[0].toLowerCase()) || !hostnamesOk(args)) refuse('gh');
   // gh api takes a full URL as its endpoint and sends the token to that host: an endpoint, or any argument before it, that holds a scheme is refused, flag values included. A field after the endpoint may hold a URL. This catches accidents only: gh also takes a host from a HOST/OWNER/REPO argument or an alias, and the narrowed token is the bound.
   if (args[0].toLowerCase() === 'api' && apiHead(args).some(a => a.includes('://'))) refuse('gh');
+  // PACT-229: a CI watch polling faster than once a minute spends the hourly quota every session on the app shares.
+  if (pollsTooFast(args)) refuse('gh/poll');
   const inArgs = argRepo(args);
   const envText = envGet(io.env, 'GH_REPO');
   const inEnv = envText ? parseRepo(envText) : null;
@@ -1706,6 +1800,7 @@ async function ghMode(io, provider, { repoArg, shim }, argv) {
   // Not makeRun: gh runs in the caller's folder, by its full path, so a gh there is never the one found. Through the shim, gh
   // reads the caller's standard input, as a plain gh would; today's entry gives it none.
   const stdin = shim ? { stdio: ['inherit', 'pipe', 'pipe'] } : { input: '', stdio: ['pipe', 'pipe', 'pipe'] };
+  countCall(io, provider);
   const r = io.spawn(gh, args, { cwd: io.cwd, env, encoding: 'utf8', shell: false, maxBuffer: 16 * 1024 * 1024, windowsHide: true, ...stdin });
   for (const [text, stream] of [[r?.stdout, 'out'], [r?.stderr, 'err']]) {
     for (const l of (typeof text === 'string' ? text : '').split(/\r?\n/)) if (l !== '') io[stream](`${l.includes(token) ? '(withheld)' : l}\n`);

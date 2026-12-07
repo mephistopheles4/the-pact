@@ -472,6 +472,101 @@ test('gh uses the app on an installed repo of another account, refuses one it is
   assert.equal(await main(['gh', '--provider', 'claude', '--', 'issue', 'list'], v.io), 1);
 });
 
+// PACT-229 C1, C2: a CI watch polling faster than once a minute is refused before any mint, in both entries; 60 s or more passes.
+test('gh refuses run watch and pr checks --watch with no interval or one under 60 s, and passes 60 or more', async t => {
+  const refused = [
+    ['run', 'watch', '123'],
+    ['run', 'watch', '123', '--interval', '59'],
+    ['run', 'watch', '123', '-i', '30'],
+    ['run', 'watch', '123', '-i3'],
+    ['run', 'watch', '123', '--interval=abc'],
+    ['run', 'watch', '123', '-i', '60.5'],
+    ['run', 'watch', '123', '--interval', '120', '-i', '5'],
+    ['pr', 'checks', '7', '--watch'],
+    ['pr', 'checks', '7', '--watch=true', '--interval=10'],
+  ];
+  const passed = [
+    ['run', 'watch', '123', '--interval', '60'],
+    ['run', 'watch', '123', '-i=120'],
+    ['run', 'watch', '123', '-i', '5', '--interval=90'],
+    ['pr', 'checks', '7', '--watch', '-i', '60'],
+    ['pr', 'checks', '7'],
+    ['pr', 'checks', '7', '--watch=false'],
+    ['run', 'view', '123'],
+  ];
+  for (const shim of [false, true]) {
+    const entry = shim ? ['gh', '--provider', 'claude', '--shim', '--'] : ['gh', '--provider', 'claude', '-R', REPO, '--'];
+    const repoArgs = shim ? ['-R', REPO] : [];
+    for (const args of refused) {
+      const w = world(t);
+      assert.equal(await main([...entry, ...args, ...repoArgs], w.io), 1, args.join(' '));
+      assert.equal(printed(w).err, said('gh/poll'), args.join(' '));
+      assert.equal(w.spy.fetches.length, 0, `${args.join(' ')}: refused before any mint`);
+      assert.equal(w.spy.spawns.filter(s => s.gh).length, 0, `${args.join(' ')}: gh never runs`);
+      assert.equal(existsSync(join(w.home, '.pact', 'gh-app-calls.json')), false, 'a refused call is not counted');
+    }
+    for (const args of passed) {
+      const w = world(t);
+      w.state.gh = () => ({ status: 0, stdout: '', stderr: '' });
+      assert.equal(await main([...entry, ...args, ...repoArgs], w.io), 0, `${args.join(' ')}: ${printed(w).err}`);
+      assert.deepEqual(w.spy.spawns.filter(s => s.gh).at(-1).args, [...args, ...repoArgs]);
+    }
+  }
+});
+
+const callsFile = w => join(w.home, '.pact', 'gh-app-calls.json');
+const runIssueList = w => main(['gh', '--provider', 'claude', '-R', REPO, '--', 'issue', 'list'], w.io);
+
+// PACT-229 C4, C6: each gh run adds one to its UTC hour under <provider>/<session>, and the file holds nothing else.
+test('gh counts each run per hour under its provider and session, keeps 48 hours, and holds no call text', async t => {
+  const w = world(t, { env: { CLAUDE_CODE_SESSION_ID: 'abc-123' } });
+  w.state.gh = () => ({ status: 0, stdout: 'ok\n', stderr: '' });
+  assert.equal(await runIssueList(w), 0);
+  assert.equal(await runIssueList(w), 0);
+  w.io.env.CLAUDE_CODE_SESSION_ID = 'def-456';
+  assert.equal(await runIssueList(w), 0);
+  w.io.env.CLAUDE_CODE_SESSION_ID = '../not a session';
+  assert.equal(await runIssueList(w), 0);
+  delete w.io.env.CLAUDE_CODE_SESSION_ID;
+  assert.equal(await runIssueList(w), 0);
+  assert.deepEqual(JSON.parse(readFileSync(callsFile(w), 'utf8')), { hours: { '2026-11-21T12': { 'claude/abc-123': 2, 'claude/def-456': 1, 'claude/unknown': 2 } } });
+  w.state.now += 47 * 3600 * 1000;
+  assert.equal(await runIssueList(w), 0);
+  assert.deepEqual(Object.keys(JSON.parse(readFileSync(callsFile(w), 'utf8')).hours).sort(), ['2026-11-21T12', '2026-11-23T11'], 'an hour 47 hours old is kept');
+  w.state.now += 3600 * 1000;
+  assert.equal(await runIssueList(w), 0);
+  assert.deepEqual(Object.keys(JSON.parse(readFileSync(callsFile(w), 'utf8')).hours).sort(), ['2026-11-23T11', '2026-11-23T12'], 'an hour 48 hours old is dropped');
+  // A run refused at the mint never reached gh, so it is not counted.
+  const before = readFileSync(callsFile(w), 'utf8');
+  w.state.notInstalled.add('someone-else/x');
+  assert.equal(await main(['gh', '--provider', 'claude', '-R', 'someone-else/x', '--', 'issue', 'list'], w.io), 1);
+  assert.equal(readFileSync(callsFile(w), 'utf8'), before, 'a refused mint leaves the count');
+  const text = readFileSync(callsFile(w), 'utf8');
+  for (const word of ['issue', 'list', 'ghs_', 'ok', 'sandbox']) assert.ok(!text.includes(word), word);
+});
+
+// PACT-229 C5: the count never stops a gh call: a corrupt file is started afresh, an unwritable one is skipped.
+test('gh runs with gh\'s own exit code when the count file is corrupt or cannot be written', async t => {
+  const w = world(t);
+  w.state.gh = () => ({ status: 0, stdout: '', stderr: '' });
+  writeFileSync(callsFile(w), '{"hours": [1, "x"');
+  assert.equal(await runIssueList(w), 0);
+  assert.deepEqual(JSON.parse(readFileSync(callsFile(w), 'utf8')), { hours: { '2026-11-21T12': { 'claude/unknown': 1 } } });
+  const v = world(t);
+  mkdirSync(callsFile(v));
+  v.state.gh = () => ({ status: 0, stdout: '', stderr: '' });
+  assert.equal(await runIssueList(v), 0);
+  v.state.gh = () => ({ status: 1, stdout: '', stderr: '' });
+  assert.equal(await runIssueList(v), 1);
+  assert.equal(printed(v).err, '', 'nothing said about the count');
+  // A count that throws past its own write (the temp file can't be made) still leaves gh's exit.
+  const u = world(t);
+  u.io.fs = { ...u.io.fs, mkdirSync: () => { throw Object.assign(new Error('EACCES'), { code: 'EACCES' }); } };
+  u.state.gh = () => ({ status: 0, stdout: '', stderr: '' });
+  assert.equal(await runIssueList(u), 0);
+  assert.equal(existsSync(callsFile(u)), false);
+});
+
 // ---------------------------------------------------------------- the command line
 
 // #602 C6 (added): a malformed flag gives the usage fault and runs no mode.
