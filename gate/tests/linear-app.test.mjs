@@ -10,7 +10,7 @@ import { mkdirSync, readFileSync, readdirSync, utimesSync, writeFileSync } from 
 import { join } from 'node:path';
 import { test } from 'node:test';
 import * as linearApp from '../../pact/tools/linear-app.mjs';
-import { HELP, MANAGERS, NEXT, OP_HELP, OP_NEXT, OP_REASONS, REASONS, SCOPES, configFile, isRef, lockPath, main, parseArgs, realIo, tokenTarget } from '../../pact/tools/linear-app.mjs';
+import { HELP, MANAGERS, NEXT, OP_NEXT, OP_REASONS, REASONS, SCOPES, configFile, isRef, lockPath, main, parseArgs, realIo, tokenTarget } from '../../pact/tools/linear-app.mjs';
 import { BACKENDS } from '../../pact/tools/signet.mjs';
 import { REPO } from './text.mjs';
 import { tempDir } from './tree.mjs';
@@ -45,7 +45,7 @@ function world(t, { env = {}, signetOn = true, platform = process.platform, prog
   const store = new Map();
   const state = {
     clock: NOW,
-    statusOut: 'token: present\nstore: fake\npass-cli: /bin/pass-cli 1.4.2\nsession: open\nlog: x\n',
+    statusOut: 'manager: proton-pass\ntoken: present\nstore: fake\npass-cli: /bin/pass-cli 1.4.2\nsession: open\nlog: x\n',
     statusCode: 0,
     signetCode: null,
     tokenN: 0,
@@ -583,10 +583,14 @@ test('C1 S8.6: setup refuses when signet is off, and when signet is not ready by
   assert.equal(refusal(off), 'signet/off');
   assert.equal(off.spawns.length, 0);
   for (const [statusOut, statusCode] of [
-    ['token: absent\npass-cli: /bin/pass-cli 1.4.2\n', 0],
-    ['token: present\npass-cli: missing\n', 0],
-    ['token: present\n', 0],
-    ['token: present\npass-cli: /bin/pass-cli 1.4.2\n', 1],
+    ['manager: proton-pass\ntoken: absent\npass-cli: /bin/pass-cli 1.4.2\n', 0],
+    ['manager: proton-pass\ntoken: present\npass-cli: missing\n', 0],
+    ['manager: proton-pass\ntoken: present\n', 0],
+    ['manager: proton-pass\ntoken: present\npass-cli: /bin/pass-cli 1.4.2\n', 1],
+    // Spec 0035 S5.2: no manager named, or none, is not ready whatever the other lines say.
+    ['token: present\npass-cli: /bin/pass-cli 1.4.2\n', 0],
+    ['manager: none\ntoken: absent\npass-cli: /bin/pass-cli 1.4.2\nop: /bin/op 2.30.0\n', 0],
+    ['manager: bitwarden\ntoken: present\npass-cli: /bin/pass-cli 1.4.2\n', 0],
   ]) {
     const w = world(t);
     Object.assign(w.state, { statusOut, statusCode });
@@ -1375,67 +1379,78 @@ test('S8.9: isRef takes each manager\'s scheme and parts exactly as signet does'
   }
 });
 
-// S6.1, S6.2, S8.9: with 1Password, setup takes op:// references and op's status line; a pass:// reference refuses in 1Password's words.
-test('S8.9: with 1Password, setup takes op references and op\'s status line, and refuses a pass reference', async t => {
+// Spec 0035 S5.2, S7.7: setup takes the manager signet's status names, whatever the setting, and the references
+// must take its scheme; a reference in the other scheme refuses ref in that manager's words.
+test('S7.7: setup follows the manager status names, a provider on each manager in one world, whatever the setting', async t => {
+  const args = ['setup', '--provider', 'claude', '--name', 'linear-homunculus', '--client-id', OP_ID, '--client-secret', OP_SECRET];
   const bad = world(t);
-  setManager(bad, '1password');
+  setManager(bad, 'proton-pass');
+  bad.state.statusOut = OP_STATUS;
   assert.equal(await main(setupArgs(), bad.io), 1);
   assert.equal(opRefusal(bad), 'ref');
   assert.match(all(bad), /1Password reference, op:\/\//);
-  assert.equal(bad.spawns.length, 0);
-  // Proton's status line is not ready for 1Password, and op's is.
-  const notReady = world(t);
-  setManager(notReady, '1password');
-  const args = ['setup', '--provider', 'claude', '--name', 'linear-homunculus', '--client-id', OP_ID, '--client-secret', OP_SECRET];
-  assert.equal(await main(args, notReady.io), 1);
-  assert.equal(opRefusal(notReady), 'signet/not-ready');
-  const w = world(t);
-  setManager(w, '1password');
-  w.state.statusOut = OP_STATUS;
-  assert.equal(await main(args, w.io), 0, all(w));
-  assert.deepEqual(JSON.parse(readFileSync(configFile(w.io), 'utf8')), { claude: { name: 'linear-homunculus', client_id_ref: OP_ID, client_secret_ref: OP_SECRET } });
-});
-
-// S6.1, S8.9: a setting that is neither manager refuses manager before any spawn; help never refuses and names the manager.
-test('S8.9: a bad password-manager setting refuses manager before any spawn, and help names the configured manager', async t => {
+  assert.equal(bad.spawns.filter(s => s.args[1] !== 'status').length, 0);
+  // Proton's status line: op references refuse ref in Proton's words.
+  const proton = world(t);
+  setManager(proton, '1password');
+  assert.equal(await main(args, proton.io), 1);
+  assert.equal(refusal(proton), 'ref');
+  // One world: claude on 1Password, codex on Proton Pass, with a setting neither row has.
   const w = world(t);
   setManager(w, 'bitwarden');
-  assert.equal(await main(['mint', '--provider', 'claude'], w.io), 1);
-  assert.equal(refusal(w), 'manager');
-  assert.equal(w.spawns.length, 0);
-  for (const [value, help] of [['bitwarden', HELP], ['proton-pass', HELP], ['1password', OP_HELP]]) {
+  w.state.statusOut = OP_STATUS;
+  assert.equal(await main(args, w.io), 0, all(w));
+  w.state.statusOut = 'manager: proton-pass\ntoken: present\nstore: fake\npass-cli: /bin/pass-cli 1.4.2\nsession: open\nlog: x\n';
+  clear(w);
+  assert.equal(await main(setupArgs('codex'), w.io), 0, all(w));
+  const cfg = JSON.parse(readFileSync(configFile(w.io), 'utf8'));
+  assert.deepEqual(cfg.claude, { name: 'linear-homunculus', client_id_ref: OP_ID, client_secret_ref: OP_SECRET });
+  assert.ok(cfg.codex.client_id_ref.startsWith('pass://'));
+});
+
+// Spec 0035 S5.2, S7.7: no mode reads the setting: help is one text, and mint runs with a setting no row has.
+test('S7.7: no mode reads the setting: help is one text, and mint mints with any setting, from either scheme\'s entry', async t => {
+  for (const value of ['bitwarden', 'proton-pass', '1password']) {
     const h = world(t);
     setManager(h, value);
     assert.equal(await main(['help'], h.io), 0);
-    assert.equal(h.out.join(''), `${help}\n`, value);
+    assert.equal(h.out.join(''), `${HELP}\n`, value);
   }
-  assert.ok(OP_HELP.includes('op://') && !OP_HELP.includes('pass://') && !OP_HELP.includes('Proton Pass'));
+  assert.ok(HELP.includes('op://') && HELP.includes('pass://'));
+  assert.equal(Object.hasOwn(REASONS, 'manager') || Object.hasOwn(NEXT, 'manager'), false);
+  for (const ref of [[OP_ID, OP_SECRET], [ID_REF, SECRET_REF]]) {
+    const w = world(t);
+    setManager(w, 'bitwarden');
+    writeFileSync(configFile(w.io), JSON.stringify({ claude: { name: 'linear-homunculus', client_id_ref: ref[0], client_secret_ref: ref[1] } }));
+    assert.equal(await main(['mint', '--provider', 'claude'], w.io), 0, all(w));
+    // mint asks signet for no status: its run checks the references' scheme.
+    assert.equal(w.spawns.filter(s => s.args[1] === 'status').length, 0);
+    assert.ok(w.spawns.some(s => s.args[1] === 'run' && s.args.some(a => typeof a === 'string' && a.endsWith(`=${ref[0]}`))), ref[0]);
+  }
   // 1Password's words replace an id's own, never add one: each is an id of REASONS, and each next step starts NEXT:.
   for (const k of [...Object.keys(OP_REASONS), ...Object.keys(OP_NEXT)]) assert.ok(Object.hasOwn(REASONS, k), k);
   for (const v of Object.values(OP_NEXT)) assert.ok(v.startsWith('NEXT: '), v);
 });
 
-// S6.3: with 1Password, forget says the client stays in 1Password, and a failed revoke says to save the new secret there.
-test('S6.3: with 1Password, forget and its rotate step name 1Password', async t => {
+// Spec 0035 S5.2: forget runs no status call, so its closing line and the rotate step name "your password manager".
+test('S5.2: forget and its rotate step name your password manager', async t => {
   const w = world(t);
-  setManager(w, '1password');
   writeFileSync(configFile(w.io), JSON.stringify({ claude: { name: 'linear-homunculus', client_id_ref: OP_ID, client_secret_ref: OP_SECRET } }));
   putToken(w, 'lin_oauth_x', NOW + 20 * DAY);
   w.state.revokeStatus = 400;
   assert.equal(await main(['forget', '--provider', 'claude'], w.io), 0, all(w));
-  assert.match(all(w), /save the new one in 1Password\./);
-  assert.match(all(w), /claude forgotten; the Linear client stays in 1Password/);
-  assert.doesNotMatch(all(w), /Proton Pass/);
+  assert.match(all(w), /save the new one in your password manager\./);
+  assert.match(all(w), /claude forgotten; the Linear client stays in your password manager/);
+  assert.equal(w.spawns.filter(s => s.args[1] === 'status').length, 0);
 });
 
-// S6.1 with S6.4: after a switch, setup keeps another provider's entry in the old scheme, and forget still finds its own.
-test('S6.1: after a switch to 1Password, setup keeps the other providers\' entries, and forget removes an old-scheme entry', async t => {
+// S6.4: setup keeps another provider's entry in the other scheme, and forget finds its own in either.
+test('S6.4: setup keeps the other providers\' entries in the other scheme, and forget removes one', async t => {
   const w = world(t);
   const old = { name: 'linear-homunculus', client_id_ref: ID_REF, client_secret_ref: SECRET_REF };
   // Codex is set up under Proton Pass, so its harness entry is linear-app's.
   await setUp(w, 'codex');
   writeFileSync(configFile(w.io), JSON.stringify({ codex: old, antigravity: old }));
-  setManager(w, '1password');
   w.state.statusOut = OP_STATUS;
   assert.equal(await main(['setup', '--provider', 'claude', '--name', 'linear-homunculus', '--client-id', OP_ID, '--client-secret', OP_SECRET], w.io), 0, all(w));
   const fresh = { name: 'linear-homunculus', client_id_ref: OP_ID, client_secret_ref: OP_SECRET };
@@ -1443,25 +1458,16 @@ test('S6.1: after a switch to 1Password, setup keeps the other providers\' entri
   clear(w);
   assert.equal(await main(['forget', '--provider', 'codex'], w.io), 0, all(w));
   assert.deepEqual(JSON.parse(readFileSync(configFile(w.io), 'utf8')), { claude: fresh, antigravity: old });
-  // forget found the old-scheme entry's name, so the harness entry went too.
+  // forget found the entry's name, so the harness entry went too.
   assert.match(all(w), /Codex entry linear-homunculus removed/);
   assert.equal(w.state.codex.has('linear-homunculus'), false);
-});
-
-// S6.1: an entry in the other manager's scheme reads as no entry.
-test('S6.1: with 1Password, an entry holding pass references reads as no entry', async t => {
-  const w = world(t);
-  writeFileSync(configFile(w.io), JSON.stringify({ claude: { name: 'linear-homunculus', client_id_ref: ID_REF, client_secret_ref: SECRET_REF } }));
-  setManager(w, '1password');
-  assert.equal(await main(['mint', '--provider', 'claude'], w.io), 1);
-  assert.equal(opRefusal(w), 'config/missing');
-  assert.equal(w.spawns.length, 0);
 });
 
 // S6.1, S6.3: with 1Password, guide names the manager and prints op references; an item title op can't hold is named by its ID.
 test('S6.3: with 1Password, guide prints op references, naming an item by its ID when its title holds other characters', async t => {
   const w = world(t);
-  setManager(w, '1password');
+  // The manager status names, not the setting (spec 0035 S5.2).
+  setManager(w, 'proton-pass');
   w.state.statusOut = OP_STATUS;
   w.state.vaults = { Agents: ['linear-app-claude'] };
   assert.equal(await main(['guide', '--provider', 'claude'], w.io), 0, all(w));

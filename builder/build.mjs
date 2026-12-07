@@ -290,15 +290,6 @@ function choiceFrom(renderSrc, name) {
   return { name: m[1], choices, def: m[3], labels };
 }
 
-/**
- * signet's part as the render writes it with the setting unset: its manager token filled with the default's label
- * (spec 0034 S7.1). The page swaps that label for the one chosen.
- */
-function defaultManager(renderSrc, lines) {
-  const m = choiceFrom(renderSrc, 'password-manager');
-  return lines.map(l => l.replaceAll('__PACT_MANAGER__', m.labels[m.def]));
-}
-
 /** The settings the pact retired (#564), read from RETIRED_SETTINGS in gate/render-core.mjs's text. */
 function retiredSettingsFrom(renderSrc) {
   const m = /const RETIRED_SETTINGS = Object\.freeze\(\[((?:'[a-z-]+'(?:, )?)+)\]\);/.exec(renderSrc);
@@ -358,7 +349,7 @@ function rulesText(src, renderSrc) {
     'tool-poster': ['[Only while the poster is on, under Settings:]', ...toolLines('tool-poster')],
     'tool-cleaner': ['[Only while the cleaner is on, under Settings:]', ...toolLines('tool-cleaner')],
     'tool-gh-app': ['[Only while agent-identity is on, under Settings:]', ...toolLines('tool-gh-app')],
-    'tool-signet': ['[Only while signet is on, under Settings:]', ...defaultManager(renderSrc, toolLines('tool-signet'))],
+    'tool-signet': ['[Only while signet is on, under Settings:]', ...toolLines('tool-signet')],
     'setup-offer': ['[Only while the setup offer (under Settings) and /pact:inscribe are both on:]', ...toolLines('setup-offer')],
     'usage-pause': ['[The percentage is yours to set or turn off, under Settings:]'],
     'usage-pause-session': ['[Only when you set this line, under Settings:]', ...templateLines(renderSrc, /const SESSION_TEMPLATE = n => \[([\s\S]*?)\];/, 'SESSION_TEMPLATE')],
@@ -409,7 +400,7 @@ function harnessData(root, src, renderSrc) {
     defaultCommands: [...DEFAULT_COMMANDS],
     rules: src,
     open: listFrom(renderSrc, 'OPEN_MARKS'),
-    templates: { 'usage-pause': setting('USAGE_TEMPLATE'), 'usage-pause-session': setting('SESSION_TEMPLATE'), 'tool-poster': tool('tool-poster'), 'tool-cleaner': tool('tool-cleaner'), 'tool-gh-app': tool('tool-gh-app'), 'tool-signet': defaultManager(renderSrc, tool('tool-signet')), 'setup-offer': tool('setup-offer') },
+    templates: { 'usage-pause': setting('USAGE_TEMPLATE'), 'usage-pause-session': setting('SESSION_TEMPLATE'), 'tool-poster': tool('tool-poster'), 'tool-cleaner': tool('tool-cleaner'), 'tool-gh-app': tool('tool-gh-app'), 'tool-signet': tool('tool-signet'), 'setup-offer': tool('setup-offer') },
     commands: Object.fromEntries(readdirSync(join(root, 'pact', 'commands')).filter(f => f.endsWith('.md')).sort().map(f => [f.slice(0, -3), read(`pact/commands/${f}`)])),
   };
 }

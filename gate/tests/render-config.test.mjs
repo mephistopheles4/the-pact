@@ -724,20 +724,23 @@ test('C3: user workflows render into workflow-<id>.md with WORKFLOW stdout lines
   refusedWith(badCfg({ schema: 1, workflows: [{ id: 'news', file: 'big.md' }] }, d => writeFileSync(join(d, '.pact', 'blocks', 'big.md'), 'x'.repeat(16385))), 'block-size');
 });
 
-// Spec 0034 C1, S7.1, S8.7: password-manager prints its VALUE line and fills signet's part with its label, both places.
-test('"password-manager" prints its VALUE line and names its manager in signet\'s part', t => {
-  for (const [v, label] of [['1password', '1Password'], ['proton-pass', 'Proton Pass']]) {
+// Spec 0034 C1, S8.7: password-manager prints its VALUE line; spec 0035 S6.1, S7.8: the rules are the same whatever it says.
+test('"password-manager" prints its VALUE line, and signet\'s part names no manager whatever the setting', t => {
+  const texts = [];
+  for (const v of ['1password', 'proton-pass']) {
     const bytes = Buffer.from(`{"schema": 1, "tools": ["signet"], "settings": {"password-manager": "${v}"}}\n`);
     const r = render(t, homeWith(t, bytes));
     assert.equal(r.code, 0, r.out);
     assert.match(r.stdout, new RegExp(`^VALUE password-manager ${v}$`, 'm'), r.out);
     const text = r.bytes.toString('utf8');
-    assert.ok(text.includes(`ask me to save it in ${label}, in the vault kept for agents only, and reach it by its ${label} reference the same way.`), v);
-    assert.ok(!text.includes('__PACT_MANAGER__'), v);
+    assert.ok(text.includes('ask me to save it in the password manager `signet.mjs status --provider <p>` names, in the vault kept for agents only, and reach it by its reference the same way.'), v);
+    texts.push(text);
   }
-  // Unset: no VALUE line, and Proton Pass's words, as before the setting existed.
+  // Unset: no VALUE line, and the same rules file.
   const r = render(t, homeWith(t, Buffer.from('{"schema": 1, "tools": ["signet"]}\n')));
   assert.equal(r.code, 0, r.out);
   assert.doesNotMatch(r.stdout, /^VALUE password-manager/m, r.out);
-  assert.ok(r.bytes.toString('utf8').includes('ask me to save it in Proton Pass, in the vault kept for agents only, and reach it by its Proton Pass reference the same way.'));
+  // The notice names the values set, so the part's own line is what must match.
+  const part = text => text.split('\n').find(l => l.startsWith('- **Secrets through signet.**'));
+  for (const text of texts) assert.equal(part(text), part(r.bytes.toString('utf8')));
 });

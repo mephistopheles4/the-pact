@@ -808,10 +808,6 @@ function configuredRules(config, files) {
     fill[name] = set[name] === false ? [] : templates[name].map(l => l.replace('${n}', set[name]));
   }
   for (const tool of config.tools || []) if (templates[`tool-${tool}`]) fill[`tool-${tool}`] = templates[`tool-${tool}`];
-  // signet's part names the configured password manager, as the render fills it (spec 0034 S7.1): the page's lines
-  // carry the default's label, swapped here for the one chosen.
-  const { labels, def, name: managerKey } = PACT.managerChoice;
-  if (fill['tool-signet']) fill['tool-signet'] = fill['tool-signet'].map(l => l.replaceAll(labels[def], labels[set[managerKey] ?? def]));
   if (set[PACT.identitySwitch.name] === true) fill['tool-gh-app'] = templates['tool-gh-app'];
   if (set[PACT.offerSwitch.name] !== false && !(config.commandsOff || []).includes('inscribe')) fill['setup-offer'] = templates['setup-offer'];
   const blocks = Object.fromEntries((config.edits || []).map(e => [e.mark, files.find(f => f.path === `blocks/${e.file}`).text.slice(0, -1).split('\n')]));
@@ -918,8 +914,8 @@ const OPT_TOOLS = Object.freeze([
   { name: 'cleaner', what: "Removes leftover worktrees under .claude/worktrees/ and their local branches, only those it named back and you said yes to; it forces only on an override pair you gave for that run. Turning it on adds a rule to the rules file, deny rules on raw removal commands and two ask rules on remove --override to settings.json." },
   { name: 'clef', label: 'Install a decision-one model', what: "Clef Flash and Clef Full are local decision models, run with no Ollama. Choosing one turns on the tool clef: when you run its setup, it downloads a llama.cpp server build (about 12–38 MB) and a Clef model (about 6.7 GB, or about 19.5 GB for the full variant) from GitHub and Hugging Face, then runs them on this machine, listening on 127.0.0.1 only. Jev runs at TypeSafe, and choosing it installs nothing here. It adds nothing to the rules file." },
   { name: 'coverage', what: "Adds an advisory coverage hint for a security finding: it asks the decision model whether the project's threat model already covers it, and rules nothing. With Clef nothing leaves this machine; with Jev, the findings of the repos you list go to TypeSafe. It adds nothing to the rules file." },
-  { name: 'signet', what: "Lets an agent use a secret from your password manager (Proton Pass or 1Password, under Settings) by reference, as its own agent identity, without seeing the value. It runs the manager's CLI with each provider's token kept in the platform's secret store, and puts secrets into one command at a time. With Proton Pass it sends each use's reason, and which items it used, to Proton Pass; with 1Password the reason stays in signet's local log, and a command run through signet can read the token. You run its setup yourself, in your own terminal (docs/signet.md)." },
-  { name: 'linear-app', what: "Lets each provider's sessions reach Linear through their harness's Linear connector as that provider's own Linear app. It keeps each provider's Linear token in the platform's secret store, mints it through signet from the Linear client you keep in your password manager (Proton Pass or 1Password), and sends the mint, the revoke of any token it replaces or refuses, and each connector call to Linear; with Proton Pass, signet sends each mint's reason and the items it read to Proton Pass. It needs signet. Its guide walks the setup one provider at a time (docs/linear-app.md)." },
+  { name: 'signet', what: "Lets an agent use a secret from your password manager by reference, as its own agent identity, without seeing the value. Each provider uses Proton Pass or 1Password, as you set it up; Settings picks the one setup uses when you don't name one. It runs that manager's CLI with the provider's token kept in the platform's secret store, and puts secrets into one command at a time. With Proton Pass it sends each use's reason, and which items it used, to Proton Pass; with 1Password the reason stays in signet's local log, and a command run through signet can read the token. You run its setup yourself, in your own terminal (docs/signet.md)." },
+  { name: 'linear-app', what: "Lets each provider's sessions reach Linear through their harness's Linear connector as that provider's own Linear app. It keeps each provider's Linear token in the platform's secret store, mints it through signet from the Linear client you keep in the provider's password manager (Proton Pass or 1Password), and sends the mint, the revoke of any token it replaces or refuses, and each connector call to Linear; with Proton Pass, signet sends each mint's reason and the items it read to Proton Pass. It needs signet. Its guide walks the setup one provider at a time (docs/linear-app.md)." },
 ]);
 // The decision models the menu offers, the default first; a save writes the one chosen as decision-model.
 const DECISION_MODELS = Object.freeze([
@@ -3298,7 +3294,7 @@ function boot() {
         { class: 'vl-tool-bar vl-tool-bar--stack' },
         el('h3', { class: 'section-title', text: 'Password manager' }),
         managerRow(),
-        el('p', { class: 'vl-annot', text: 'The password manager signet reaches, and linear-app\'s references name: Proton Pass by default. Each manager has its own token for each provider, so after a switch you run signet\'s setup again, and linear-app\'s with references in the new scheme. Only your own configuration sets it (docs/signet.md).' }),
+        el('p', { class: 'vl-annot', text: 'The manager signet\'s setup uses when you don\'t name one: Proton Pass by default. Each provider keeps the manager it was set up with until you forget it, and linear-app\'s references take that manager\'s scheme. Only your own configuration sets it (docs/signet.md).' }),
       ),
       el(
         'section',
