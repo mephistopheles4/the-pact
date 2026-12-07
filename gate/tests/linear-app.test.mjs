@@ -746,11 +746,11 @@ test('C4 guide: several vaults and no --vault lists them; --vault and --item pic
   assert.equal(refusal(w), 'usage');
   assert.deepEqual(signetCalls(w), []);
   // A vault a reference can hold, but whose name a double-quoted command line expands: no setup line, and the way to rename it.
-  for (const name of ['a$(b)', 'a`b', 'a"b', 'a\\b']) {
+  for (const name of ['a$(b)', 'a`b', 'a"b', 'a\\b', 'a\u201cb', 'a\u201db', 'a\u201eb', 'a!b', 'a%b%']) {
     const q = world(t);
     q.state.vaults = { [name]: ['linear-app-claude'] };
     assert.equal(await main(['guide', '--provider', 'claude'], q.io), 0, all(q));
-    assert.match(q.out.join(''), /can't go in the setup command it prints: rename the vault or item without ", \$, backticks or backslashes/, name);
+    assert.match(q.out.join(''), /can't go in the setup command it prints: rename the vault or item with only letters, digits, spaces and /, name);
     assert.doesNotMatch(q.out.join(''), / setup --provider /, name);
   }
   // The one vault listed holds a character no reference can: no setup line, and the way to rename it.
@@ -1432,6 +1432,8 @@ test('S6.3: with 1Password, forget and its rotate step name 1Password', async t 
 test('S6.1: after a switch to 1Password, setup keeps the other providers\' entries, and forget removes an old-scheme entry', async t => {
   const w = world(t);
   const old = { name: 'linear-homunculus', client_id_ref: ID_REF, client_secret_ref: SECRET_REF };
+  // Codex is set up under Proton Pass, so its harness entry is linear-app's.
+  await setUp(w, 'codex');
   writeFileSync(configFile(w.io), JSON.stringify({ codex: old, antigravity: old }));
   setManager(w, '1password');
   w.state.statusOut = OP_STATUS;
@@ -1441,6 +1443,9 @@ test('S6.1: after a switch to 1Password, setup keeps the other providers\' entri
   clear(w);
   assert.equal(await main(['forget', '--provider', 'codex'], w.io), 0, all(w));
   assert.deepEqual(JSON.parse(readFileSync(configFile(w.io), 'utf8')), { claude: fresh, antigravity: old });
+  // forget found the old-scheme entry's name, so the harness entry went too.
+  assert.match(all(w), /Codex entry linear-homunculus removed/);
+  assert.equal(w.state.codex.has('linear-homunculus'), false);
 });
 
 // S6.1: an entry in the other manager's scheme reads as no entry.

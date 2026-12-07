@@ -308,6 +308,9 @@ function writeText(io, path, text) {
 // separator, or `/`, never a leading dash, three parts. 1Password: letters, digits, spaces, dots, underscores and dashes,
 // never a leading dash, three parts or four with a section.
 const PROTON_PART_RE = /^(?!-)[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}/]+$/u;
+/** The vault and item names guide prints a setup line for: none a shell expands or ends a double-quoted string on. */
+const SHELL_SAFE_RE = /^[\p{L}\p{M}\p{N} ._\-(),:'+@#]+$/u;
+const SHELL_SAFE_WORDS = "letters, digits, spaces and . _ - ( ) , : ' + @ #";
 const OP_PART_RE = /^(?!-)[A-Za-z0-9._ -]+$/;
 export const MANAGERS = Object.freeze({
   'proton-pass': Object.freeze({ id: 'proton-pass', label: 'Proton Pass', scheme: 'pass://', parts: Object.freeze([3]), part: PROTON_PART_RE, program: 'pass-cli' }),
@@ -1357,10 +1360,11 @@ async function guide(io, only, { vault, item }) {
     // title has others is named by the ID list printed (spec 0034 S3.3).
     const named = io.manager.id === '1password' && !io.manager.part.test(title) ? found.slice(title.length).trim() : title;
     const [idRef, secretRef] = FIELDS.map(f => `${io.manager.scheme}${where}/${named}/${f}`);
-    // The setup line puts each reference in double quotes, where POSIX shells and PowerShell expand $, backticks and
-    // backslashes and a " ends the string: a name holding one gets no line to paste (data-lens, PACT-237 round 1).
-    if (isRef(idRef, io.manager) && isRef(secretRef, io.manager) && /["$`\\]/.test(idRef)) {
-      say(io, `  4. "${title}" in ${where} can't go in the setup command it prints: rename the vault or item without ", $, backticks or backslashes, then run this guide again.`);
+    // The setup line puts each reference in double quotes, where shells expand or end the string on more characters
+    // than one list keeps up with ($, backticks, backslashes, bash's !, PowerShell's curly quotes): it is printed only
+    // for names of letters, digits, spaces and a few marks no shell reads inside double quotes.
+    if (isRef(idRef, io.manager) && isRef(secretRef, io.manager) && ![where, named].every(n => SHELL_SAFE_RE.test(n))) {
+      say(io, `  4. "${title}" in ${where} can't go in the setup command it prints: rename the vault or item with only ${SHELL_SAFE_WORDS}, then run this guide again.`);
       continue;
     }
     if (!isRef(idRef, io.manager) || !isRef(secretRef, io.manager)) {
