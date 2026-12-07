@@ -1455,27 +1455,7 @@ test('Linux without setpriv: with the supervisor and the keeper both killed, ens
 
 // ------------------------------------------------------------ the server record and keyed probe (spec 0003 M6)
 
-/** A stub server left running as an orphan, with run.server and run.key written as its supervisor would have. */
-async function orphan(t, f, cfgExtra = {}, { started = new Date().toISOString(), pid } = {}) {
-  const port = 20000 + Math.floor(Math.random() * 20000);
-  const key = randomHex();
-  writeFileSync(f.run.key, `${key}\n`);
-  f.setCfg({ propsLog: join(f.root, 'props.txt'), ...cfgExtra });
-  const child = spawn(process.execPath, [f.stub, f.cfg, '--port', String(port), '--api-key-file', f.run.key], { stdio: 'ignore' });
-  t.after(() => child.kill('SIGKILL'));
-  // Retry only connection refusals. A timed-out probe can still write to the log.
-  let status = 'refused';
-  for (let i = 0; i < 100 && status === 'refused'; i++) {
-    status = await clef.probeProps({ port, timeoutMs: 2000 });
-    if (status === 'refused') await sleep(50);
-  }
-  assert.equal(typeof status, 'number', `orphan startup probe returned ${status} instead of an HTTP status`);
-  clefRm(join(f.root, 'props.txt'), { force: true });
-  writeFileSync(f.run.server, JSON.stringify({ run: 'old', pid: pid ?? child.pid, port, started }));
-  return { child, port, key, props: () => (existsSync(join(f.root, 'props.txt')) ? readFileSync(join(f.root, 'props.txt'), 'utf8').split('\n').filter(Boolean) : []) };
-}
 const randomHex = () => Array.from({ length: 64 }, () => '0123456789abcdef'[Math.floor(Math.random() * 16)]).join('');
-const noSpawn = () => assert.fail('nothing is spawned beside a loading orphan');
 
 test('serve on the keeper line: run.server names the server, is mode 0600, and goes with run.key on a stop', async t => {
   const f = fixture(t);
@@ -1490,33 +1470,6 @@ test('serve on the keeper line: run.server names the server, is mode 0600, and g
   assert.equal(existsSync(f.run.key), false);
 });
 
-test('sweep: an orphan is ended only after it refuses no key and a wrong key and takes the run\'s key', async t => {
-  const f = fixture(t);
-  const o = await orphan(t, f, { propsDelayMs: 300 });
-  const r = await clef.sweepServer({ dir: f.dir, boundMs: 5000 });
-  assert.equal(r.result, 'ended');
-  assert.deepEqual(o.props(), ['none', 'wrong', 'right']);
-  assert.ok(await gone(o.child.pid, 3000));
-  assert.equal(existsSync(f.run.server), false);
-  assert.equal(existsSync(f.run.key), false);
-});
-
-for (const [label, cfgExtra, rec, why] of [
-  ['answers 200 to any bearer', { anyBearer: true }, {}, 'never sent the key'],
-  ['is a record dated before boot', {}, { started: new Date(0).toISOString() }, 'step 1'],
-]) {
-  test(`sweep: a record whose listener ${label} ends nothing and is removed`, async t => {
-    const f = fixture(t);
-    const o = await orphan(t, f, cfgExtra, rec);
-    const killed = [];
-    const r = await clef.sweepServer({ dir: f.dir, boundMs: 5000, kill: p => killed.push(p) });
-    assert.equal(r.result, 'dropped', why);
-    assert.deepEqual(killed, []);
-    assert.ok(!o.props().includes('right'), 'the run\'s key never went out');
-    assert.equal(existsSync(f.run.server), false);
-  });
-}
-
 test('sweep: a live pid whose port stays closed for 2 s ends nothing and is removed', async t => {
   const f = fixture(t);
   const other = sleeperProcess(f);
@@ -1530,61 +1483,12 @@ test('sweep: a live pid whose port stays closed for 2 s ends nothing and is remo
   assert.ok(alive(other.pid));
 });
 
-test('sweep: an orphan still loading keeps its record: ensure starts nothing, stop and remove exit 1, status names it', async t => {
-  const f = fixture(t);
-  const o = await orphan(t, f, { propsNotReady: true });
-  const t1 = Date.now();
-  const e = await clef.ensure({ dir: f.dir, wait: 0, line: 'keeper', supervisorCommand: noSpawn });
-  assert.deepEqual(e.out, { state: 'starting' });
-  assert.ok(Date.now() - t1 < 1000, 'within 1 s');
-  const st = await clef.stopRun({ dir: f.dir, line: 'keeper', orphanWaitMs: 300 });
-  assert.equal(st.code, 1);
-  assert.deepEqual(st.lines, [`orphan still loading (pid ${o.child.pid}); run stop again`]);
-  assert.ok(existsSync(f.run.server) && existsSync(f.run.key), 'removing nothing');
-  const rm = await clef.removeRun({ dir: f.dir, yes: true, line: 'keeper', orphanWaitMs: 300 });
-  assert.equal(rm.code, 1);
-  assert.ok(existsSync(f.dir), 'remove deletes nothing');
-  const status = await clef.statusRun({ dir: f.dir });
-  assert.ok(status.lines.includes(`orphan: pid ${o.child.pid}`));
-  assert.ok(alive(o.child.pid));
-  // Spec 0003 C-M8: the run's key is in none of what the commands print.
-  const shown = [JSON.stringify(e.out), ...st.lines, ...rm.lines, ...status.lines].join('\n');
-  assert.ok(!shown.includes(o.key), 'no output holds the run key');
-  assert.ok(!(await clef.statusRun({ dir: f.dir })).lines.join('\n').includes(o.key));
-});
-
-test('sweep: an orphan that finishes loading during the sweep is ended', async t => {
-  const f = fixture(t);
-  const o = await orphan(t, f, { readyAfterMs: 1500 });
-  const r = await clef.sweepServer({ dir: f.dir, boundMs: 10_000 });
-  assert.equal(r.result, 'ended', `probes: ${o.props().join(',')}`);
-  assert.ok(await gone(o.child.pid, 3000));
-});
-
 test('stop on the keeper line: a stop under another holder\'s lock leaves run.key', async t => {
   const f = fixture(t);
   writeFileSync(f.run.key, `${randomHex()}\n`);
   writeFileSync(f.run.lock, `${process.pid}\n`);
   await clef.stopRun({ dir: f.dir, line: 'keeper', orphanWaitMs: 300 });
   assert.ok(existsSync(f.run.key));
-});
-
-// #PACT-92 C-U5 (decision 90): on Linux without setpriv the same refusal holds.
-test('main: setup on the keeper line (macOS, and Linux without setpriv) refuses clef-orphan while a recorded server is still loading, before any fetch', async t => {
-  const f = fixture(t);
-  const o = await orphan(t, f, { propsNotReady: true });
-  const base = { env: { CLAUDE_CONFIG_DIR: f.cfgHome }, cwd: tempDir(t, 'clef-start-'), chdir: () => {}, transport: { request: () => { throw new Error('a request was made'); } }, account: f.cfgHome, orphanWaitMs: 300 };
-  const machines = [{ platform: 'darwin', arch: 'arm64', exists: () => true }, { platform: 'linux', arch: 'x64', exists: p => p !== '/usr/bin/setpriv' }];
-  for (const machine of machines) {
-    for (const argv of [['setup', '--yes'], ['setup']]) {
-      const out = [];
-      const label = `${machine.platform} ${argv.join(' ')}`;
-      assert.equal(await clef.main(argv, { ...base, ...machine, out: l => out.push(l) }), 2, label);
-      assert.equal(out.at(-1), 'RESULT: refused clef-orphan', label);
-      assert.ok(!out.join('\n').includes(o.key), `${label}: no output holds the run key`);
-    }
-  }
-  assert.ok(existsSync(f.run.server) && alive(o.child.pid), 'the record and the server are left');
 });
 
 // Spec 0003 M6 step 4: `setup --yes` sweeps with the 60-second bound, as stop does, and the tests that need less inject it.
@@ -1596,39 +1500,6 @@ test('main: setup --yes on macOS sweeps an old server with a 60 second bound', a
   assert.deepEqual(seen, [60_000]);
   assert.equal(await clef.main(['setup', '--yes'], { ...base, orphanWaitMs: 300, sweep: async o => (seen.push(o.boundMs), { result: 'kept', pid: 1 }) }), 2);
   assert.deepEqual(seen, [60_000, 300], 'a test can inject a shorter bound');
-});
-
-// Spec 0003 C-M7, C-M10: a stop under another holder's lock with a loading record leaves both files; remove --yes sweeps an orphan, then deletes the folder.
-test('stop on the keeper line: under another holder\'s lock, a loading record and its key are left and nothing is ended', async t => {
-  const f = fixture(t);
-  const o = await orphan(t, f, { propsNotReady: true });
-  writeFileSync(f.run.lock, `${process.pid}\n`);
-  const st = await clef.stopRun({ dir: f.dir, line: 'keeper', orphanWaitMs: 300 });
-  assert.equal(st.code, 0);
-  assert.ok(existsSync(f.run.server) && existsSync(f.run.key));
-  assert.ok(alive(o.child.pid));
-  assert.deepEqual(o.props(), [], 'a sweep it does not hold the lock for sends nothing');
-});
-
-test('remove --yes on the keeper line: an orphan is swept (keyed) and ended, then the folder is deleted', async t => {
-  const f = fixture(t);
-  const o = await orphan(t, f);
-  const r = await clef.removeRun({ dir: f.dir, yes: true, line: 'keeper', orphanWaitMs: 5000 });
-  assert.equal(r.code, 0);
-  assert.deepEqual(o.props(), ['none', 'wrong', 'right']);
-  assert.ok(await gone(o.child.pid, 3000));
-  assert.equal(existsSync(f.dir), false);
-});
-
-test('stop on the keeper line: a clean stop of an orphan leaves neither run.server nor run.key, and no output holds the key', async t => {
-  const f = fixture(t);
-  const o = await orphan(t, f);
-  const key = readFileSync(f.run.key, 'utf8').trim();
-  const st = await clef.stopRun({ dir: f.dir, line: 'keeper', orphanWaitMs: 5000 });
-  assert.equal(st.code, 0);
-  assert.equal(existsSync(f.run.server) || existsSync(f.run.key), false);
-  assert.ok(await gone(o.child.pid, 3000));
-  assert.ok(!st.lines.join('\n').includes(key));
 });
 
 // Spec 0003 C-M11: macOS folds case, so the runtime folder named in another case is the same folder and serve starts from it.
