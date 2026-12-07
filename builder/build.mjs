@@ -248,7 +248,10 @@ function listFrom(src, name, file = 'gate/render-core.mjs') {
   return [...m[1].matchAll(/'([^']*)'/g)].map(x => x[1]);
 }
 
-/** The usage-pause setting's range, default and off value (false, #501), read from gate/render-core.mjs's text. */
+/**
+ * The usage-pause setting's range, default and off value (false, #501), read from gate/render-core.mjs's text.
+ * @returns {{ name: string, min: number, max: number, def: number, off: boolean, text?: string }}
+ */
 function settingFrom(renderSrc) {
   const m = /\['usage-pause', Object\.freeze\(\{ mark: 'usage-pause', min: (\d+), max: (\d+), def: (\d+), off: false,/.exec(renderSrc);
   if (!m) fail('gate/render-core.mjs no longer declares the usage-pause setting in the expected form');
@@ -1165,7 +1168,8 @@ function writeOverview(root, file) {
   const data = overviewData(root);
   if (data.refusals) return data.refusals.forEach(r => refuse(r));
   try {
-    writeFileSync(resolve(file), overviewPage(data), { flag: 'wx' });
+    // Past the refusals above, data holds the columns.
+    writeFileSync(resolve(file), overviewPage(/** @type {{ columns: any, names: string[] }} */ (data)), { flag: 'wx' });
   } catch (e) {
     return refuse(`the page could not be written (${e.code || 'error'})`, NEXT_FOR.write);
   }

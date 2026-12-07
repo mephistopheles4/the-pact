@@ -309,6 +309,7 @@ const read = (git, dir, args) => {
 
 /** The records of `git worktree list --porcelain -z`. */
 export function parseWorktrees(out) {
+  /** @type {Record<string, string>[]} */
   const records = [];
   let cur = null;
   for (const line of out.split('\0')) {

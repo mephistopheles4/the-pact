@@ -183,7 +183,10 @@ async function askTerminal() {
   }
 }
 
-/** One run. Returns the exit code. The options are the command's own; a test hands in the rest. */
+/**
+ * One run. Returns the exit code. The options are the command's own; a test hands in the rest.
+ * @param {{ argv?: string[], env?: NodeJS.ProcessEnv, url?: string, tty?: boolean, ask?: () => Promise<string>, say?: (line: string) => void, stdio?: import('node:child_process').StdioOptions }} [opts]
+ */
 export async function main({
   argv = process.argv.slice(2),
   env = process.env,

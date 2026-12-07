@@ -139,6 +139,7 @@ function headingOf(line) {
  * The text of a Markdown file as blocks: headings, paragraphs and top-level
  * list items, fenced blocks left out. An item holds its continuation lines and
  * sub-bullets, a blank line between them or not.
+ * @returns {{ kind: string, level?: number, text?: string, indent?: number, bullet?: boolean, lines?: string[] }[]}
  */
 function blocks(markdown) {
   const out = [];
@@ -374,6 +375,7 @@ const inScope = p => noul(
 export function requestsFor(text, doc) {
   const each = (map, q) => bare(Object.keys(map).map(id => [id, q(id)]));
   const state = { finding: { text }, entries: doc.entries };
+  /** @type {{ name: string, state: object, questions: any }[]} */
   const out = [
     { name: 'q1', state, questions: each(doc.entries, q1) },
     { name: 'q2', state, questions: each(doc.entries, q2) },
@@ -729,6 +731,7 @@ async function ask({ options }, io, entry) {
   if (requests.some(r => JSON.stringify(r.state).length + JSON.stringify(r.questions).length > MAX_REQUEST)) refuse('coverage/size', `a request's state and questions pass ${MAX_REQUEST} characters`);
 
   let backend;
+  /** @type {(state: any, questions: any) => Promise<{ answers: any, model?: string, usage?: any }>} */
   let send;
   if (choice.model === 'jev') {
     if (entry.repo === null || !choice.jevRepos.includes(entry.repo)) refuse('coverage/not-listed', "this folder's origin is not a repo listed in jev_repos");

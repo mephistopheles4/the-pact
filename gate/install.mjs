@@ -44,6 +44,7 @@ const COMMIT = "NEXT: check out a commit whose CI passed, as docs/install.md say
 const TEMP = 'NEXT: check that the temp folder has room and may be written, then run the install again.';
 const PARTIAL = 'NEXT: stop and tell the owner: the home folder may hold part of this install. docs/install.md, "Roll back to an older version", says how to put a backup back.';
 
+/** @returns {never} */
 function refuse(why, next = AGAIN, outcome) {
   say(`REFUSED: ${why} ${outcome || 'Nothing was changed.'}`);
   say(next);

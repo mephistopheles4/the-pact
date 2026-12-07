@@ -77,7 +77,10 @@ export function ghEnv(env, strip = false) {
   return out;
 }
 
-/** The spawn options for one gh call from `folder`: no shell, nothing on standard input. */
+/**
+ * The spawn options for one gh call from `folder`: no shell, nothing on standard input.
+ * @type {(folder: string) => import('node:child_process').SpawnSyncOptionsWithStringEncoding}
+ */
 export const ghOptions = folder => ({ cwd: folder, shell: false, stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, windowsHide: true });
 
 /**
@@ -180,6 +183,7 @@ export const isPinned = pinInput => isObject(pinInput) && typeof pinInput.text =
  * The command line's whole run: the home's pin input, a gh runner that drops
  * the token variables when an app is pinned, and check(). `spawn` stands in for
  * the process call in tests.
+ * @param {{ argv: string[], env: NodeJS.ProcessEnv, home: string, fs: Pick<typeof import('node:fs'), 'readFileSync' | 'existsSync'>, tmp: string, spawn?: typeof import('node:child_process').spawnSync }} opts
  */
 export function checkAtHome({ argv, env, home, fs, tmp, spawn }) {
   const pinInput = pinInputFrom({ home, fs });
@@ -438,6 +442,7 @@ const USAGE = 'usage: node tracker-authors.mjs issue|pr <n>';
 export function check(argv, run, pinInput) {
   if (argv.length !== 2 || !KINDS.includes(argv[0]) || !NUMBER.test(argv[1])) return result(2, ['FAIL usage', USAGE, 'RESULT: fail'], ['usage']);
   const [kind, number] = argv;
+  /** @type {{ stop?: string, owner?: string, records?: any, apps?: any, notes?: string[], verdicts?: any[] }} */
   let got;
   try {
     got = read(kind, number, run, pinInput);

@@ -202,8 +202,13 @@ const NS = 'gh-app';
 
 // ---------------------------------------------------------------- io
 
-/** The real io. A test passes its own, with only what it fakes. */
+/**
+ * The real io. A test passes its own, with only what it fakes.
+ * @param {Record<string, any>} [overrides]
+ * @returns {Record<string, any>}
+ */
 export function realIo(overrides = {}) {
+  /** @type {Record<string, any>} */
   const io = {
     platform: process.platform,
     env: { ...process.env },
@@ -212,7 +217,7 @@ export function realIo(overrides = {}) {
     tmp: tmpdir(),
     execPath: process.execPath,
     now: () => Date.now(),
-    fetch: (...a) => fetch(...a),
+    fetch: (/** @type {Parameters<typeof fetch>} */ ...a) => fetch(...a),
     spawn: (file, args, opts) => spawnSync(file, args, opts),
     fs: { readFileSync, writeFileSync, renameSync, unlinkSync, existsSync, mkdirSync, mkdtempSync, rmSync, lstatSync, openSync, writeSync, fsyncSync, closeSync, readdirSync, rmdirSync, statSync, accessSync, realpathSync, readSync },
     stdin: () => {
@@ -461,7 +466,13 @@ export function checkPin(io, pin, provider, gh = null) {
 
 // ---------------------------------------------------------------- GitHub
 
-/** One GitHub call. `auth` is a JWT or an installation token; the body is JSON. Returns { status, json }. */
+/**
+ * One GitHub call. `auth` is a JWT or an installation token; the body is JSON. Returns { status, json }.
+ * @param {any} io
+ * @param {string} method
+ * @param {string} path
+ * @param {{ auth?: string, body?: object }} [opts]
+ */
 async function api(io, method, path, { auth, body } = {}) {
   if (!path.startsWith('/')) refuse('shape');
   // Every request carries a credential, so none goes out with certificate checks off.
@@ -1098,7 +1109,10 @@ async function refresh(io, provider) {
 
 // ---------------------------------------------------------------- git-credential
 
-/** git's request lines as { key: value }, to the first blank line. */
+/**
+ * git's request lines as { key: value }, to the first blank line.
+ * @returns {Record<string, string>}
+ */
 function readRequest(text) {
   const out = {};
   for (const l of text.split(/\r?\n/)) {
@@ -1155,6 +1169,7 @@ function ownerCredential(io, path) {
 async function gitCredential(io, provider, op) {
   if (op === 'store' || op === 'erase') return;
   if (op !== 'get') refuse('usage');
+  /** @type {Record<string, string>} */
   let q = {};
   try {
     if (envGet(io.env, FALLBACK_ENV) !== undefined) refuse('refused');

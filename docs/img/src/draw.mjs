@@ -67,7 +67,10 @@ export function sheet({ height, title, aside }) {
   return { els, top: bar + barH };
 }
 
-/** A card with a caps label notched into its top border. */
+/**
+ * A card with a caps label notched into its top border.
+ * @param {{ x: number, y: number, w: number, h: number, text: string, stroke?: string, sw?: number, dash?: string, color?: string, wash?: string }} card
+ */
 export function notched({ x, y, w, h, text, stroke = 'ink30', sw = 1, dash, color = 'ink', wash }) {
   const t = text.toUpperCase();
   const gap = Math.round([...t].length * 11 * (0.6 + CAPS) + 14);

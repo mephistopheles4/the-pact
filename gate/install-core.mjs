@@ -1280,7 +1280,10 @@ export function targetsOf(h) {
   return { id: h.id, ...(p.rules ? { rules: h.rules.path } : {}), ...(p.agents ? { agents: h.agents.dir } : {}), ...(p.commands ? { commands: h.commands.dir } : {}), ...(p.skills ? { skills: h.skills.dir } : {}), ...(p.settings ? { settings: h.hooks.file } : {}) };
 }
 
-/** Seam A's --harness value for the harnesses that are in: `none`, or each id with the parts it takes; `guard` for wired harnesses and `claudeGuard` for Claude Code. */
+/**
+ * Seam A's --harness value for the harnesses that are in: `none`, or each id with the parts it takes; `guard` for wired harnesses and `claudeGuard` for Claude Code.
+ * @param {boolean | { guard?: boolean, claudeGuard?: boolean }} [opts]
+ */
 export function harnessArg(harnesses, opts = false) {
   const { guard, claudeGuard } = typeof opts === 'object' && opts !== null ? opts : { guard: Boolean(opts), claudeGuard: false };
   const list = harnesses.map(h => {
@@ -1635,7 +1638,7 @@ function toMaps(v) {
 export function readSettings(text) {
   let v;
   try {
-    v = JSON.parse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text, (k, val, ctx) => (typeof val === 'number' ? new Num(ctx.source) : val));
+    v = JSON.parse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text, /** @param {string} k @param {any} val @param {{ source: string }} [ctx] Node 24 hands the number's source text (ES2025, past the checked lib). */ (k, val, ctx) => (typeof val === 'number' ? new Num(ctx.source) : val));
   } catch {
     return null;
   }
@@ -1645,7 +1648,8 @@ export function readSettings(text) {
 }
 
 function toJsonValue(v) {
-  if (v instanceof Num) return JSON.rawJSON(v.raw);
+  // JSON.rawJSON is Node 24's (ES2025), past the checked lib.
+  if (v instanceof Num) return /** @type {any} */ (JSON).rawJSON(v.raw);
   if (Array.isArray(v)) return v.map(toJsonValue);
   if (isMap(v)) {
     const o = Object.create(null);
@@ -1795,6 +1799,7 @@ export function overlayKeysPlan(live, overlay, recorded) {
  * What the hooks and the window need from the install: `window` (0 is off),
  * `script` (the installed script's absolute path, or null for no hook handling),
  * `recorded` (the window the last install set, or null) and `platform`.
+ * @type {Readonly<{ window: number, script: string | null, recorded: number | null, platform: NodeJS.Platform }>}
  */
 const NO_COMPACT = Object.freeze({ window: 0, script: null, recorded: null, platform: 'linux' });
 
@@ -2100,9 +2105,9 @@ export function guardCommand({ script, platform, systemRoot }) {
 export function claudeGuardHookEntry({ script, platform, systemRoot }) {
   const folder = checkGuardScriptPath({ script, platform, systemRoot });
   if (platform === 'win32') {
-    return new Map([['type', 'command'], ['command', `${folder}\\System32\\cmd.exe`], ['args', ['/d', '/c', 'call', script.replace(/\.mjs$/, '.cmd')]], ['timeout', new Num('15')]]);
+    return new Map(/** @type {[string, any][]} */ ([['type', 'command'], ['command', `${folder}\\System32\\cmd.exe`], ['args', ['/d', '/c', 'call', script.replace(/\.mjs$/, '.cmd')]], ['timeout', new Num('15')]]));
   }
-  return new Map([['type', 'command'], ['command', '/usr/bin/env'], ['args', ['-u', 'NODE_OPTIONS', 'node', script]], ['timeout', new Num('15')]]);
+  return new Map(/** @type {[string, any][]} */ ([['type', 'command'], ['command', '/usr/bin/env'], ['args', ['-u', 'NODE_OPTIONS', 'node', script]], ['timeout', new Num('15')]]));
 }
 
 export const CLAUDE_GUARD_MATCHER = 'Bash|PowerShell|Agent';
@@ -2140,7 +2145,7 @@ export function claudeGuardPlan(live, wantEntry, { key, platform, command = null
     const out = new Map(liveHooks ?? []);
     const list = out.get('PreToolUse');
     if (list !== undefined && !Array.isArray(list)) refuse('hooks-shape', "settings.json's hooks.PreToolUse is not a list, so the pact's guard cannot be added; fix the file first.");
-    const wantGroup = new Map([['matcher', CLAUDE_GUARD_MATCHER], ['hooks', [wantEntry]]]);
+    const wantGroup = new Map(/** @type {[string, any][]} */ ([['matcher', CLAUDE_GUARD_MATCHER], ['hooks', [wantEntry]]]));
     const mine = (list ?? []).flatMap(g => innerHooks(g).filter(isOurs).map(h => [isMap(g) ? g.get('matcher') : undefined, canonical(h)]));
     const held = mine.length === 1 && mine[0][0] === CLAUDE_GUARD_MATCHER && mine[0][1] === canonical(wantEntry);
     if (held) return { hooks: new Map(liveHooks), op: null };
@@ -3239,6 +3244,7 @@ const byPath = (a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
  * settings file the apply writes (`settings`: its path, harness and the hash of
  * the bytes the merge read, or null when it creates the file); the record
  * (`record`: its hash, or null when there is none).
+ * @param {{ copy: Iterable<string>, add: Iterable<string>, live: (rel: string) => any, settings?: any[], record: any, harnessOf?: (rel: string) => string, links?: { add: any[], remove: any[] } }} opts
  */
 export function backupEntries({ copy, add, live, settings = [], record, harnessOf = () => PACT_ID, links = { add: [], remove: [] } }) {
   const out = [];

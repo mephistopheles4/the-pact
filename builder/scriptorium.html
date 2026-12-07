@@ -2,7 +2,7 @@
 <html lang="en" data-vl-theme="sheet">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-aVrj8SA4q9GPsEo1gEDOQHe+abDGJj75FWCyCpMKrTg='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-e6WYcGUCKpkyxM7+qmK7t0FUs3cHnYYAYCC+trvjxH0='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
 <script>try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.setAttribute('data-vl-scheme','dark')}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Scriptorium</title>
@@ -8573,6 +8573,7 @@ function copyParts(p) {
  * place: three tiers with no ids take TIER_KEYS, and the retired conditions
  * "standard and above" and "thorough only" become their tiers. Anything else
  * is left for partsProblems to judge.
+ * @param {{ hasPlaybooks?: boolean }} [opts]
  */
 function upgradeParts(p, opts = {}) {
   if (Array.isArray(p.tiers) && p.tiers.length === TIER_KEYS.length && p.tiers.every(t => isObj(t) && !Object.hasOwn(t, 'id'))) p.tiers = p.tiers.map((t, i) => ({ id: TIER_KEYS[i], ...t }));
@@ -9357,6 +9358,7 @@ const NAME_MAX = 64;
 const CAP_MAX = 16 * 1024 * 1024;
 
 // Each part's keys: its path key, and the others.
+/** @type {Readonly<Record<string, { path: string, more: string[], ext?: string, formats?: readonly string[] }>>} */
 const PARTS = Object.freeze({
   rules: { path: 'path', more: ['cap', 'sharedCap'], ext: '.md' },
   agents: { path: 'dir', more: ['format'], formats: AGENT_FORMATS },
@@ -9406,6 +9408,7 @@ const effortList = v => Array.isArray(v) && v.length > 0 && v.every(e => AGENT_E
 /**
  * One entry's given fields, checked and with paths made home-relative.
  * `ctx.inWorkTree` null skips the work-tree check.
+ * @returns {Partial<Record<'name' | 'detect' | 'rules' | 'agents' | 'skills' | 'commands' | 'hooks' | 'models' | 'agentModels' | 'efforts' | 'defaultInstall' | 'capabilities', any>>}
  */
 function checkFields(entry, id, ctx) {
   const out = {};
