@@ -327,7 +327,7 @@ function baseEnv(io, p, reason) {
 
 /**
  * The allow-list environment (spec S3.6): a few system variables, the account's own home variables, and the base.
- * @param {any} [backend]
+ * @param {Backend} [backend]
  */
 export function allowEnv(io, p, reason, backend = PROTON) {
   /** @type {Record<string, string>} */
@@ -346,7 +346,7 @@ export function allowEnv(io, p, reason, backend = PROTON) {
  * @param {string} p
  * @param {string} reason
  * @param {Array<{ name: string, ref: string }>} [refs]
- * @param {any} [backend]
+ * @param {Backend} [backend]
  */
 export function runEnv(io, p, reason, refs = [], backend = PROTON) {
   /** @type {Record<string, string>} */
@@ -407,7 +407,10 @@ function spawnIn(io, pin, args, env, keepOut) {
   }
 }
 
-/** The pinned pass-cli from pass-cli.json, or refused `pass-cli/missing`. */
+/**
+ * The pinned pass-cli from pass-cli.json, or refused `pass-cli/missing`.
+ * @param {Backend} [b]
+ */
 function loadPin(io, b = PROTON) {
   let v;
   try {
@@ -421,7 +424,7 @@ function loadPin(io, b = PROTON) {
 
 /**
  * Right before a login: the pinned path, its name and its bytes must be setup's (spec S3.5).
- * @param {any} [b]
+ * @param {Backend} [b]
  */
 function checkPin(io, pin, b = PROTON) {
   let stored;
@@ -442,7 +445,7 @@ function checkPin(io, pin, b = PROTON) {
 
 /**
  * The provider's token from the store, withheld from every line, or null.
- * @param {any} [b]
+ * @param {Backend} [b]
  */
 function readToken(io, p, b = PROTON) {
   const bytes = io.credStore.read(b.targets.token(p));
@@ -555,7 +558,7 @@ export function refusedName(name) {
 /**
  * The --secret values as [{ name, ref }], each reference in the backend's scheme and part rule, or refused `secret`.
  * @param {string[]} values
- * @param {any} [backend]
+ * @param {Backend} [backend]
  */
 export function checkSecrets(values, backend = PROTON) {
   if (values.length === 0) refuse('secret');
@@ -1229,6 +1232,7 @@ const ONEPASS = Object.freeze({
 
 /** The managers signet can run, keyed by the `password-manager` setting's value. */
 export const BACKENDS = Object.freeze({ 'proton-pass': PROTON, '1password': ONEPASS });
+/** A password manager's row: either backend, so a call that takes one is checked against both. @typedef {typeof PROTON | typeof ONEPASS} Backend */
 
 /** The configuration file, under the account record's home (spec 0026 S3.4). */
 export const configFile = /** @param {any} io */ io => join(io.home, '.pact', 'config.json');
@@ -1303,7 +1307,7 @@ export async function main(argv, io = realIo()) {
     const { flags, secrets, command } = parseArgs(argv);
     if (mode === 'help') {
       // The help names the configured manager; a setting no row has still gets Proton's, as help never refuses.
-      /** @type {any} */
+      /** @type {Backend} */
       let shown = PROTON;
       try {
         if (io.fs) shown = managerOf(io);
