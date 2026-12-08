@@ -737,8 +737,8 @@ test('the --child shim passes SIGTERM on to the command', { skip: process.platfo
   assert.match(text, /got SIGTERM/);
 });
 
-// Spec 0034 S2.2, S8.1: the setting picks the backend each run; with none, or no file, it is Proton Pass, and a value
-// no row has refuses manager before any spawn or store call.
+// Spec 0035 S3.2: the setting is setup's default; with none, or no file, it is Proton Pass, and a value no row has
+// refuses setup alone, before any spawn or store call.
 test('the password-manager setting is the default of setup: Proton Pass by default, any other value refused by setup alone', async t => {
   assert.deepEqual(Object.keys(BACKENDS), ['proton-pass', '1password']);
   const members = Object.keys(BACKENDS['proton-pass']).sort();

@@ -515,15 +515,21 @@ const denyEntries = h => entriesOf(h).filter(e => e.key === 'permissions.deny');
 /** The deny rules the record holds under `recordKey`, null for the cleaner's, which carry none. */
 const denyUnder = (h, recordKey) => denyEntries(h).filter(e => (e.recordKey ?? null) === recordKey).map(e => e.value);
 
-// Spec 0034 C10, S8.7: the dry run reads password-manager from the user's file and gives 1Password's WARN line.
-test('password-manager 1password: the dry run gives signet 1Password\'s WARN line, not Proton Pass\'s', t => {
+// Spec 0035 S6.2, S7.8: the WARN lines are the same whatever password-manager says.
+test('password-manager: the dry run gives signet and linear-app the same WARN lines with either value', t => {
   const repo = sharedRepo();
-  const h = homeWith(t, ['signet']);
-  writeFileSync(join(h, '.pact', 'config.json'), `${JSON.stringify({ schema: 1, tools: ['signet'], settings: { 'password-manager': '1password' } })}\n`);
-  const dry = install(repo, h);
-  passed(dry);
-  assert.ok(dry.stdout.includes("  WARN: the user configuration turns on the pact tool signet; it installs to .pact/tools/signet.mjs and runs 1Password's CLI"), dry.out);
-  assert.ok(!dry.stdout.includes('runs Proton Pass'), dry.out);
+  const warns = [];
+  for (const v of ['1password', 'proton-pass']) {
+    const h = homeWith(t, ['signet', 'linear-app']);
+    writeFileSync(join(h, '.pact', 'config.json'), `${JSON.stringify({ schema: 1, tools: ['signet', 'linear-app'], settings: { 'password-manager': v } })}\n`);
+    const dry = install(repo, h);
+    passed(dry);
+    const lines = dry.stdout.split(/\r?\n/).filter(l => /^ {2}WARN: the user configuration turns on the pact tool (signet|linear-app);/.test(l));
+    assert.equal(lines.length, 2, dry.out);
+    warns.push(lines);
+  }
+  assert.deepEqual(warns[0], warns[1]);
+  assert.ok(warns[0].some(l => l.includes("runs Proton Pass's CLI or 1Password's for each provider")), warns[0].join('\n'));
 });
 
 // PACT-168 (spec 0026 S8.3, S10.2 T3)

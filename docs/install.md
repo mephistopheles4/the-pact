@@ -428,14 +428,10 @@ parts:
   ```text
     WARN: the user configuration turns on the pact tool poster; it installs to .pact/tools/poster.mjs and posts and edits on GitHub as your gh account. Permission rules on gh commands don't see its calls, and its scan is a backstop, not a guarantee.
     WARN: the user configuration turns on the pact tool cleaner; it installs to .pact/tools/cleaner.mjs and removes worktrees and local branches in the repository it runs in, and stops a finished background session in a worktree it removes. Its deny rules on raw removal commands are a speed bump, not a gate.
-    WARN: the user configuration turns on the pact tool signet; it installs to .pact/tools/signet.mjs and runs Proton Pass's CLI as each provider's agent identity, with its access token in the platform's secret store, or a file you chose on Linux; it fetches secrets from Proton Pass into one command at a time and sends each use's reason, and which items it used, there. Its deny rules on direct pass-cli use are a speed bump, not a gate.
+    WARN: the user configuration turns on the pact tool signet; it installs to .pact/tools/signet.mjs and runs Proton Pass's CLI or 1Password's for each provider, as you set each one up, with that provider's token in the platform's secret store, or a file you chose on Linux; it fetches secrets into one command at a time. With Proton Pass, each use's reason and the items it used go there. With 1Password, the service-account token goes to each `op` call, where a command run through signet can read it, and the reason stays in signet's local log. Its deny rules on direct pass-cli and op use are a speed bump, not a gate.
   ```
 
-  signet's password manager is the `password-manager` setting in `settings`: `proton-pass`, the default, or `1password`. It is the machine's only: a project file that sets it is refused, and any other value refuses the dry run with `config-value`. The line above is Proton Pass's. With `1password`, signet's line reads:
-
-  ```text
-    WARN: the user configuration turns on the pact tool signet; it installs to .pact/tools/signet.mjs and runs 1Password's CLI with each provider's service-account token, kept in the platform's secret store, or a file you chose on Linux, and passed to each `op` call, where a command run through signet can read it; it fetches secrets from 1Password into one command at a time; each use's reason stays in signet's local log. Its deny rules on direct op use are a speed bump, not a gate.
-  ```
+  The `password-manager` setting in `settings` is the manager signet's setup uses when you don't name one: `proton-pass`, the default, or `1password`. It is the machine's only: a project file that sets it is refused, and any other value refuses the dry run with `config-value`. signet's line is the same either way, since each provider uses the manager it was set up with.
 
   `signet` installs the key store, `.pact/tools/keystore.mjs`, beside it, as `gh-app` does. It fetches from your password manager and holds an identity per provider, so turning it on is never an easy ask. After the apply, run its `setup` yourself, in your own terminal, for each provider you use ([signet.md](signet.md)). With `agent-identity` on and `signet` not in `tools`, the dry run prints one `INFO` line saying how to turn it on.
 
@@ -1067,7 +1063,7 @@ refuses. What an old enough pact refuses:
 - `efforts` in a `harnesses.own` entry;
 - `setup-offer` in `settings`: take it out;
 - `password-manager` in `settings`: run `signet forget` for each provider set
-  up with 1Password, then take it out;
+  up with 1Password, and for each custom provider, then take it out;
 - `sensitive` in `~/.pact/config.json`: an older pact refuses it as an unknown
   key. Take it out, or save again from the older pact's Scriptorium page, which
   writes an edit to the `sensitive` part instead;

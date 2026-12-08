@@ -1847,9 +1847,9 @@ test('the setup offer is on by default, and a save writes setup-offer false when
   assert.deepEqual(JSON.parse(L.buildFiles(s)[0].text).settings, { 'setup-offer': false });
 });
 
-// Spec 0034 S2.1, S7.1: the password manager is Proton Pass by default and saves nothing; 1Password saves the setting
-// and names 1Password in signet's part on the review step.
-test('the password manager is Proton Pass by default, and a save writes password-manager 1password when chosen', () => {
+// Spec 0034 S2.1: the password manager is Proton Pass by default and saves nothing; 1Password saves the setting.
+// Spec 0035 S6.1: signet's part on the review step is the same whatever it says.
+test('the password manager is Proton Pass by default, a save writes password-manager 1password when chosen, and the rules stay the same', () => {
   const s = L.startState();
   assert.equal(s.manager, 'proton-pass');
   assert.equal(Object.hasOwn(JSON.parse(L.buildFiles(s)[0].text), 'settings'), false, 'the default writes nothing');
@@ -1857,8 +1857,9 @@ test('the password manager is Proton Pass by default, and a save writes password
   assert.deepEqual(JSON.parse(L.buildFiles(s)[0].text).settings, { 'password-manager': '1password' });
   s.tools = ['signet'];
   const rules = String(L.rendering(s).input.rules);
-  assert.ok(rules.includes('ask me to save it in 1Password, in the vault kept for agents only, and reach it by its 1Password reference'), 'the review step names 1Password');
-  assert.ok(!rules.includes('Proton Pass'), 'and not Proton Pass');
+  assert.ok(rules.includes('ask me to save it in the password manager `signet.mjs status --provider <p>` names'), 'the review step names no manager');
+  s.manager = 'proton-pass';
+  assert.equal(String(L.rendering(s).input.rules), rules);
 });
 
 // #280 C5: no preset, and no shared builder file, turns a tool on.

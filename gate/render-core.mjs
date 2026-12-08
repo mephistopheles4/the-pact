@@ -354,15 +354,13 @@ const SETTINGS = new Map(/** @type {[string, any][]} */ ([
   ['agent-identity', Object.freeze({ kind: 'switch', mark: null, def: false, template: null, tighter: null, projectLine: null })],
   // PACT-162: the setup offer's switch, on by default. Its part is SETUP_OFFER's, which the command's own switch empties too, so it has no mark here. A project may not set it.
   ['setup-offer', Object.freeze({ kind: 'switch', mark: null, def: true, template: null, tighter: null, projectLine: null })],
-  // Spec 0034 S2.1: the password manager signet reaches, a choice. It has no part of its own (mark: null); its label
-  // fills signet's part. Unset reads as proton-pass, so an older install renders byte for byte. A project may not set it.
+  // Spec 0034 S2.1, 0035 S3.2: the manager signet's setup uses when the owner names none, a choice. It has no part of
+  // its own (mark: null) and fills none: the rules render the same either way. A project may not set it.
   ['password-manager', Object.freeze({ kind: 'choice', choices: Object.freeze(['proton-pass', '1password']), mark: null, def: 'proton-pass', template: null, tighter: null, projectLine: null })],
 ]));
-// Each password manager's label, which fills __PACT_MANAGER__ in signet's part (spec 0034 S7.1).
+// Each password manager's label, for the setting's control on the Scriptorium page, which parses it from this line. The
+// rules text names no manager (spec 0035 S6.1): a provider's manager is the one whose token it holds.
 const MANAGER_LABELS = Object.freeze({ 'proton-pass': 'Proton Pass', '1password': '1Password' });
-const MANAGER_TOKEN = '__PACT_MANAGER__';
-/** The configured manager's label: the password-manager value, else the default's. @param {any[][]} values */
-const managerLabel = values => MANAGER_LABELS[values.find(([k]) => k === 'password-manager')?.[1] ?? 'proton-pass'];
 // The one-time offer to run /pact:inscribe (PACT-162): the open mark it fills, and its fixed text. How it names a repository is pact/commands/inscribe.md's rule, so both write the same name.
 const SETUP_OFFER = Object.freeze({
   mark: 'setup-offer',
@@ -421,7 +419,7 @@ const TOOL_PARTS = new Map(/** @type {Array<[string, Readonly<{ mark: string, te
   })],
   ['signet', Object.freeze({
     mark: 'tool-signet',
-    template: Object.freeze(['- **Secrets through signet.** When a task needs a secret I keep in my password manager, run `node ~/.pact/tools/signet.mjs help` (PowerShell: `node "$HOME/.pact/tools/signet.mjs" help`) and reach it only through signet\'s `run`. When it needs one I have not saved yet, ask me to save it in __PACT_MANAGER__, in the vault kept for agents only, and reach it by its __PACT_MANAGER__ reference the same way. Never ask me to paste one, and never print, post or store a value.']),
+    template: Object.freeze(['- **Secrets through signet.** When a task needs a secret I keep in my password manager, run `node ~/.pact/tools/signet.mjs help` (PowerShell: `node "$HOME/.pact/tools/signet.mjs" help`) and reach it only through signet\'s `run`. When it needs one I have not saved yet, ask me to save it in the password manager `signet.mjs status --provider <p>` names, in the vault kept for agents only, and reach it by its reference the same way. Never ask me to paste one, and never print, post or store a value.']),
   })],
 ]));
 
@@ -1485,8 +1483,7 @@ function swapsFor(lines, pairs, values, edits, digest, report, agents = [], tool
     const p = pairs.get(mark);
     if (!p) return fail(mark, 'the part is not in the source');
     if (p.end !== p.begin + 1) return fail(mark, 'the part is not empty in the source');
-    // signet's part names the configured password manager (spec 0034 S7.1); no other part holds the token.
-    swaps.push({ ...p, with: toLines(template.map(l => l.replaceAll(MANAGER_TOKEN, managerLabel(values)))) });
+    swaps.push({ ...p, with: toLines(template) });
   }
   // The setup offer's part is empty in the source, so a render with no configuration never carries it.
   if (offer) {

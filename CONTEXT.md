@@ -44,6 +44,7 @@ Spec 0007 (`docs/spec/0007-harness-agnostic-pact.md`) says what is built when.
 - **Known harness:** a harness the pact ships a description for, in `harnesses/known.json`, tested with each release.
 - **Own harness:** a harness a person describes in their configuration, from the formats the pact knows.
 - **Harness description:** where a harness keeps each part, in which format, its rules cap, and its default models.
+- **Provider** (signet): the name signet keeps an agent identity under: a harness's name, or one the owner picks. The flag stays `--provider`.
 - **The neutral home:** `~/.pact`, the one folder that holds the pact's configuration, tools, guard, hand-offs, record and backups.
 - **Planning model:** the model a harness runs Plan, Design and Maintain on, and the lenses.
 - **Executor model:** the model a harness runs Build and Test on.
