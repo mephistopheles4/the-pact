@@ -536,6 +536,68 @@ test('a recorded hook is found in the live file, and a changed or removed one is
   for (const text of ['{}', JSON.stringify({ hooks: { PreToolUse: [entry('other')] } }), JSON.stringify({ hooks: { PreToolUse: [{ ...entry(COMMAND), matcher: 'x' }] } })]) assert.equal(core.guardDrift(last, read(text)).length, 1, text);
 });
 
+// #PACT-247: Antigravity flat lifecycle hooks install flat, detect drift, migrate legacy wrapped entries without drift, preserve sibling hooks, and remove cleanly.
+test('PACT-247: Antigravity flat PreInvocation hook installs flat, migrates legacy wrapped entries without drift, detects flat drift, and removes cleanly', () => {
+  const key = 'usage.antigravity.PreInvocation';
+  const cmd = 'node "/home/u/.pact/hooks/usage-pause.mjs" hook --weekly 95 --session off';
+  const newCmd = 'node "/home/u/.pact/hooks/usage-pause.mjs" hook --weekly 80 --session off';
+  const flatEntry = { type: 'command', command: cmd, timeout: 15 };
+  const newFlatEntry = { type: 'command', command: newCmd, timeout: 15 };
+  const ownerFlat = { type: 'command', command: 'echo owner', timeout: 5 };
+  const ownerAfter = { type: 'command', command: 'echo after', timeout: 5 };
+  const wantFlat = (c = cmd) => ({ key, format: 'antigravity', group: core.hookGroup(key, c) });
+
+  // Fresh install writes a flat handler object (no nested hooks array), re-merge is idempotent, and command update replaces in place.
+  assert.deepEqual(shown(core.hookGroup(key, cmd)), flatEntry);
+  const fresh = core.guardMerge(read(JSON.stringify({ 'pact-usage': { PreInvocation: [ownerFlat] } })), { want: [wantFlat()] });
+  assert.deepEqual(shown(fresh.merged), { 'pact-usage': { PreInvocation: [ownerFlat, flatEntry] } });
+  assert.deepEqual([fresh.changed, fresh.addedKeys], [true, [key]]);
+  const again = core.guardMerge(fresh.merged, { drop: [wantFlat()], want: [wantFlat()] });
+  assert.deepEqual([again.changed, again.addedKeys], [false, []]);
+  const updated = core.guardMerge(read(JSON.stringify({ 'pact-usage': { PreInvocation: [ownerFlat, flatEntry, ownerAfter] } })), { drop: [wantFlat(cmd)], want: [wantFlat(newCmd)] });
+  assert.deepEqual(shown(updated.merged), { 'pact-usage': { PreInvocation: [ownerFlat, newFlatEntry, ownerAfter] } });
+  assert.deepEqual([updated.changed, updated.addedKeys], [true, [key]]);
+
+  // Look-alike flat hook draws a warning; non-array PreInvocation or non-object holder refuses hooks-shape.
+  const lookalike = { type: 'command', command: `${cmd} --extra`, timeout: 15 };
+  const near = core.guardMerge(read(JSON.stringify({ 'pact-usage': { PreInvocation: [lookalike] } })), { want: [wantFlat()] });
+  assert.match(near.warnings.join('\n'), /another hook there names the pact's usage-pause\.mjs/);
+  for (const bad of ['{"pact-usage": []}', '{"pact-usage": {"PreInvocation": {}}}']) {
+    assert.throws(() => core.guardMerge(read(bad), { want: [wantFlat()] }), { rule: 'hooks-shape' }, bad);
+  }
+
+  // Legacy wrapped record + live file: zero drift before migration, uninstalling drops legacy wrapped entry via drop alone, and merge migrates in place to flat (keeping sibling hooks).
+  const legacyWrapped = { hooks: [flatEntry] };
+  const legacyRecord = [{ harness: 'antigravity', path: '.gemini/config/hooks.json', key, value: legacyWrapped, sha256: 'h' }];
+  const [legacyPlan] = core.guardPlans(legacyRecord, [{ harness: 'antigravity', path: '.gemini/config/hooks.json', key, format: 'antigravity', command: cmd }]);
+  const legacyLive = read(JSON.stringify({ 'pact-usage': { PreInvocation: [ownerFlat, legacyWrapped] } }));
+  assert.deepEqual(core.guardDrift(legacyPlan, legacyLive), []);
+  const legacyDropped = core.guardMerge(legacyLive, { drop: [{ key, format: 'antigravity', group: read(JSON.stringify(legacyWrapped)) }] });
+  assert.deepEqual(shown(legacyDropped.merged), { 'pact-usage': { PreInvocation: [ownerFlat] } });
+  const migrated = core.guardMerge(legacyLive, legacyPlan);
+  assert.deepEqual(shown(migrated.merged), { 'pact-usage': { PreInvocation: [ownerFlat, flatEntry] } });
+  assert.deepEqual([migrated.changed, migrated.addedKeys], [true, [key]]);
+
+  // Sibling hook inside a legacy wrapped group is kept when the pact's hook migrates out to flat.
+  const legacyShared = { hooks: [ownerFlat, flatEntry] };
+  const sharedMigrated = core.guardMerge(read(JSON.stringify({ 'pact-usage': { PreInvocation: [legacyShared] } })), legacyPlan);
+  assert.deepEqual(shown(sharedMigrated.merged), { 'pact-usage': { PreInvocation: [{ hooks: [ownerFlat] }, flatEntry] } });
+
+  // Recorded flat entry: zero drift when intact, drift when changed, removed, or re-wrapped.
+  const flatRecord = [{ harness: 'antigravity', path: '.gemini/config/hooks.json', key, value: flatEntry, sha256: 'h' }];
+  const [flatPlan] = core.guardPlans(flatRecord, []);
+  assert.deepEqual(core.guardDrift(flatPlan, migrated.merged), []);
+  for (const text of ['{}', JSON.stringify({ 'pact-usage': { PreInvocation: [{ ...flatEntry, command: 'other' }] } }), JSON.stringify({ 'pact-usage': { PreInvocation: [legacyWrapped] } })]) {
+    assert.equal(core.guardDrift(flatPlan, read(text)).length, 1, text);
+  }
+
+  // Removal takes only the pact's flat entry and prunes empty keys when alone.
+  const keepOwner = core.guardMerge(migrated.merged, { drop: [wantFlat()] });
+  assert.deepEqual(shown(keepOwner.merged), { 'pact-usage': { PreInvocation: [ownerFlat] } });
+  const pruneAll = core.guardMerge(read(JSON.stringify({ 'pact-usage': { PreInvocation: [flatEntry] } })), { drop: [wantFlat()] });
+  assert.deepEqual(shown(pruneAll.merged), {});
+});
+
 test('bad case: the install writes a hooks file only at a plain path outside the neutral home, through no link', () => {
   const none = () => false;
   assert.equal(core.guardPathReason('.codex/hooks.json', none), null);
