@@ -6,16 +6,18 @@ findings (`executability-lens` F1–F5, `unstated-lens` F1–F3). A delta on
 [0032](0032-antigravity-identity-invocation.md) (S4.3). The spec counts once it
 is on `main`.
 
-- **Intent:** Enable the pact cleaner (`pact/tools/cleaner.mjs`) as a
-  first-class tool in Codex and Antigravity — rendering the cleaner rule bullet
-  into both harnesses when `cleaner` is on, formatting Antigravity's cleaner
-  invocation with a prefix-matchable literal tool path, verifying non-Claude
-  execution and guard parity, and bringing docs and Scriptorium copy in line
-  with what holds now.
+- **Intent:** Enable the pact cleaner (`pact/tools/cleaner.mjs`) in Codex and
+  Antigravity — rendering the cleaner rule bullet into both harnesses when
+  `cleaner` is on, formatting Antigravity's cleaner invocation with a
+  prefix-matchable literal tool path, verifying non-Claude execution and guard
+  parity, and bringing docs and Scriptorium copy in line with what holds now.
 - **Business driver:** the owner's time and harness parity. When `cleaner` is
-  on, the installer already deploys `~/.pact/tools/cleaner.mjs` and all sixteen
-  deny rules plus the `cleaner-override` ask rule into Codex's and
-  Antigravity's guard hooks. Withholding the cleaner bullet from their
+  on, the installer already deploys `~/.pact/tools/cleaner.mjs` and writes the
+  8 cleaner deny rules plus the `cleaner-override` ask rule into
+  `~/.pact/guard/rules.json`, wired through Codex's (`~/.codex/hooks.json`) and
+  Antigravity's (`~/.gemini/config/hooks.json`) guard hooks (matching Claude
+  Code's sixteen `Bash`/`PowerShell` `settings.json` deny rules and two ask
+  rules). Withholding the cleaner bullet from their
   `AGENTS.md` leaves sessions blocked from raw `git worktree remove` and
   `git branch -d` while never telling them the cleaner exists (and blocking
   orchestrators such as `/head-chef` that check user-level rules for a named
@@ -47,15 +49,27 @@ is on `main`.
 
 <!-- toc -->
 
+- [S1 Current mismatch](#s1-current-mismatch)
+- [S2 Harness capabilities (`harnesses/known.json`)](#s2-harness-capabilities-harnessesknownjson)
+- [S3 Antigravity literal-path cleaner bullet (`gate/harness-render.mjs`)](#s3-antigravity-literal-path-cleaner-bullet-gateharness-rendermjs)
+- [S4 Non-Claude cleaner execution (`pact/tools/cleaner.mjs`)](#s4-non-claude-cleaner-execution-pacttoolscleanermjs)
+- [S5 Docs, Scriptorium copy, and generated files](#s5-docs-scriptorium-copy-and-generated-files)
+- [S6 Acceptance claims](#s6-acceptance-claims)
+- [Target environment](#target-environment)
+- [Readiness](#readiness)
+- [Needs a human](#needs-a-human)
+- [S7 Out of scope (deferred)](#s7-out-of-scope-deferred)
+
 <!-- /toc -->
 
 ## S1 Current mismatch
 
-1. `gate/install-run.mjs` already writes `~/.pact/tools/cleaner.mjs` and all
-   cleaner guard rules (`worktree-remove`, `branch-d`, `branch-force-d`,
-   `branch-delete`, and `cleaner-override`) into Codex (`~/.codex/hooks.json`)
-   and Antigravity (`~/.gemini/config/hooks.json`) whenever `cleaner` is on in
-   `~/.pact/config.json`.
+1. `gate/install-run.mjs` already writes `~/.pact/tools/cleaner.mjs` and emits
+   the 8 cleaner deny rules (`worktree-remove`, `branch-d`, `branch-force-d`,
+   `branch-delete`, and their four `*-after-options` twins) plus
+   `cleaner-override` into `~/.pact/guard/rules.json`, wired through Codex's
+   (`~/.codex/hooks.json`) and Antigravity's (`~/.gemini/config/hooks.json`)
+   guard hooks whenever `cleaner` is on in `~/.pact/config.json`.
 2. `harnesses/known.json` grants `"cleaner"` only to `claude`, so
    `<!-- pact:if cleaner -->` in `pact/rules.md` strips the `tool-cleaner`
    bullet from `~/.codex/AGENTS.md` and `~/.gemini/AGENTS.md`.
@@ -234,5 +248,6 @@ removed. Gate tests pin this non-Claude execution path explicitly.
   expose a documented on-disk active-session cwd protocol so live workspaces
   cannot be removed out from under open sessions.
 - Dynamic literal-path rewriting of `WHY_WORKTREE` / `WHY_BRANCH` in
-  `pact/guard/guard.mjs` — Antigravity already receives the literal cleaner
-  path in `~/.gemini/AGENTS.md` on turn 1.
+  `gate/install-core.mjs` (which writes them into `~/.pact/guard/rules.json`) —
+  Antigravity already receives the literal cleaner path in `~/.gemini/AGENTS.md`
+  on turn 1.

@@ -3481,7 +3481,7 @@ test('PACT-192: an include, a network-path value or a core.worktree in the workt
   }
 });
 
-// PACT-245 C4: non-Claude machine (no ~/.claude folder, no claude binary on PATH), invoked from an external linked worktree.
+// PACT-245 C4: non-Claude machine (no Claude config folder, no claude binary on PATH), invoked from an external linked worktree.
 test('PACT-245 C4: show and remove --yes succeed without ~/.claude or claude on PATH, including from an external linked worktree', t => {
   const f = makeRepo(t);
   f.add('w1');
