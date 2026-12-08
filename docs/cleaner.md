@@ -33,6 +33,9 @@ node ~/.pact/tools/cleaner.mjs remove [--recoverable] [--repo <dir>] [--worktree
 `remove` needs `--yes`, `--override` or both. In PowerShell, write the path as
 `"$HOME/.pact/tools/cleaner.mjs"`, and give `--override` with
 `--repo`: `node "$HOME/.pact/tools/cleaner.mjs" remove --repo <dir> --override <folder>=<tag>`.
+In Antigravity, the rendered rules file names the cleaner by its literal path
+(`node <home>/.pact/tools/cleaner.mjs show`) so commands stay prefix-matchable
+without `$HOME` expansion.
 The ask rule on the override matches any text that holds `cleaner.mjs`,
 `remove` and `--override` in that order, unsplit (see
 [Overriding a keep](#overriding-a-keep)).
@@ -43,11 +46,15 @@ The ask rule on the override matches any text that holds `cleaner.mjs`,
   digits in any script, combining marks, `.`, `_`, `-`, `+` and `@`,
   starting with a letter, a digit or `_`.
 - `show` names back each linked worktree directly under
-  `<main>/.claude/worktrees/`: its branch and tip; its changed, untracked and
+  `<main>/.claude/worktrees/` (whether created by Claude Code or an
+  orchestrator across harnesses): its branch and tip; its changed, untracked and
   ignored files (20 names each, then a count); a lock; a folder already gone;
-  the stash entries made on its branch, by ref. Each block ends with a tag. A
-  block with a soft risk also prints an override tag, a warning and an undo
-  line (see [Overriding a keep](#overriding-a-keep)).
+  the stash entries made on its branch, by ref. Linked worktrees outside
+  `<main>/.claude/worktrees/` (such as Antigravity's
+  `~/.gemini/antigravity/worktrees/` or Codex's `.codex/worktrees/`) are left
+  untouched; remove those through the harness UI or in your own terminal. Each
+  block ends with a tag. A block with a soft risk also prints an override tag,
+  a warning and an undo line (see [Overriding a keep](#overriding-a-keep)).
 - `remove --yes` takes the tags `show` printed. It reads everything again and
   removes a worktree only when its fresh tag is among them, then deletes its
   branch with `git branch -d`, only when git exited 0 and the folder is gone.
@@ -80,7 +87,9 @@ with an override tag, a third line, a checkpoint, says who may pass it.
   written and never resolved on disk; a device prefix before a drive letter
   counts as the plain drive path. A sessions folder, or a status file, that is
   a link or not a plain folder or file makes the run unavailable. A Windows
-  run doesn't see WSL sessions, or the other way. Finished sessions: [below](#a-finished-session).
+  run doesn't see WSL sessions, or the other way. Live Codex or Antigravity
+  sessions in other processes are not detected as in use. Finished sessions:
+  [below](#a-finished-session).
 - **Commits found nowhere else, on a detached HEAD:** a worktree whose
   detached HEAD has commits on no branch and no remote. After the folder
   goes, nothing would name them. On a branch the same commits are a soft risk
@@ -245,11 +254,15 @@ fact holds, including each listed file's size, change times and inode; on FAT
 and exFAT drives it binds size and modified time only. Give `--repo <dir>`
 with `--override`, so the permission prompt shows the repository.
 
-**The ask rule.** The install adds a permission ask rule on `remove
---override`, in `Bash(...)` and `PowerShell(...)` forms, so Claude Code asks
-you before the command runs, even in auto mode. It is a speed bump, not a boundary: `bypassPermissions` skips it, an installed
-mod or permission-prompt tool can approve the call past it with no prompt
-unless managed settings or a Team or Enterprise login is in place, and a
+**The ask rule.** In Claude Code, the install adds a permission ask rule on `remove
+--override`, in `Bash(...)` and `PowerShell(...)` forms, to `permissions.ask` so Claude Code asks
+you before the command runs, even in auto mode. In Codex and Antigravity, the
+install writes the same `cleaner-override` rule into the cross-harness guard
+hook (`~/.pact/guard/rules.json`), where Antigravity prompts (`force_ask`) and
+Codex denies (telling the session to ask you to run it in a terminal). It is a
+speed bump, not a boundary: `bypassPermissions` skips it in Claude Code, an
+installed mod or permission-prompt tool can approve the call past it with no
+prompt unless managed settings or a Team or Enterprise login is in place, and a
 spelling outside its pattern gets past it.
 
 **The last read.** Before it lifts a lock or forces anything, `remove` reads
@@ -495,13 +508,17 @@ macOS.
 
 With the cleaner on, the install adds sixteen deny rules on raw
 `git worktree remove`, `git branch -d`, `-D` and `--delete`, each as a
-`Bash(...)` and a `PowerShell(...)` rule, to `settings.json`.
+`Bash(...)` and a `PowerShell(...)` rule, to Claude Code's `settings.json`, and
+writes the same deny rules into the cross-harness guard hook
+(`~/.pact/guard/rules.json`) for Codex and Antigravity.
 It records the ones it added in `install.json`'s `entries`, and
 turning the cleaner off removes only those; a rule you wrote yourself stays.
 
 The install also adds two ask rules, `Bash(*cleaner.mjs*remove*--override*)` and its
-`PowerShell(...)` twin, to `permissions.ask`, recorded there too and removed the same way.
-They make Claude Code ask before a `remove --override` runs. They are a speed bump: a spelling that
+`PowerShell(...)` twin, to Claude Code's `permissions.ask`, recorded there too and removed the same way,
+and writes the matching `cleaner-override` rule into `~/.pact/guard/rules.json` for Codex and Antigravity
+(prompting via `force_ask` in Antigravity and denying in Codex).
+They make Claude Code and Antigravity ask before a `remove --override` runs. They are a speed bump: a spelling that
 splits `cleaner.mjs`, `remove` or `--override` apart, or runs the tool through a wrapper that hides
 them, gets past. If `settings.json` is not strict JSON the install leaves it alone and warns.
 
@@ -558,6 +575,7 @@ rules an older pact added, where its record lists them.
 
 ## Rolling back
 
-Turn the cleaner off and apply first: that removes its recorded deny rules,
-its two ask rules, and the tool. An older installer refuses a
+Turn the cleaner off and apply first: that removes its recorded deny rules and
+ask rules from `settings.json`, its rules from the cross-harness guard hook,
+and the tool. An older installer refuses a
 configuration that names `cleaner`, and would leave the rules in place.

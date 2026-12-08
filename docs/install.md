@@ -561,8 +561,9 @@ It installs these files in your home folder:
   It posts and edits on GitHub as your `gh` account. Taking it out of the
   list deletes it at the next install;
 - `.pact/tools/cleaner.mjs`, only while your `tools` list turns the cleaner
-  on, with its deny rules and two ask rules in `settings.json`. Taking it out of the list
-  deletes it and the rules it added at the next install;
+  on, with its deny rules and two ask rules in Claude Code's `settings.json`
+  and in the cross-harness guard hook for Codex and Antigravity. Taking it out
+  of the list deletes it and the rules it added at the next install;
 - `.pact/tools/gh-app.mjs`, two `env` keys and a `PreToolUse` hook entry in
   `settings.json`, and `~/.pact/guard/` identity rules and launchers across
   active harnesses, only while the `agent-identity` setting is on

@@ -2,7 +2,11 @@
 <html lang="en" data-vl-theme="sheet">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-VeKSFHLCroQ6eSlI/kndtD5n3IBr0KJKCHUUNMN03ak='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
+<<<<<<< HEAD
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-GAomlAyaKtRHqzLWHP+Zo3++qhuqPemlbdSfKJOp8js='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
+=======
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-mo/qp9rTaGR0qpvad5auZwSl18TpKhMq5qSFrPu2hPI='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
+>>>>>>> fa6b4387 (PACT-245: enable the cleaner in Codex and Antigravity)
 <script>try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.setAttribute('data-vl-scheme','dark')}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Scriptorium</title>
@@ -4694,6 +4698,7 @@ const PACT = /** @type {PactData} */ (/* pact-data:begin */ {
     },
     "capabilities": [
      "subagents",
+     "cleaner",
      "hook-trust",
      "explicit-skills"
     ]
@@ -4735,6 +4740,7 @@ const PACT = /** @type {PactData} */ (/* pact-data:begin */ {
     "capabilities": [
      "subagents",
      "tool-limits",
+     "cleaner",
      "hook-ask",
      "explicit-skills",
      "skill-copies"
@@ -9731,6 +9737,7 @@ function rulesFor(rules, h, warn, home = null, platform = DEFAULT_PLATFORM) {
   const line = m && `Here the planning model is \`${m.planning}\`, the executor model \`${m.executor}\` and the light model \`${m.light ?? m.executor}\`.${Object.values(m).some(v => v?.includes(EFFORT_SLOT)) ? ` For \`${EFFORT_SLOT}\`, take the effort the tier table gives.` : ''}`;
   const keep = (kind, c) => (c === 'settings-env' && kind === 'unless' && !PROVIDERS.includes(h.id) ? false : h.capabilities.includes(c) === (kind === 'if'));
   let blockText = blocks(rules, keep, 'the rules file');
+  let warnedLiteral = false;
   if (PROVIDERS.includes(h.id) && !h.capabilities.includes('settings-env')) {
     blockText = blockText.replaceAll('__PACT_PROVIDER__', h.id);
     // Spec 0032 S4.3: Antigravity uses `gh-app.mjs git` and literal tool paths so commands stay prefix-matchable without env prefixes.
@@ -9739,10 +9746,18 @@ function rulesFor(rules, h, warn, home = null, platform = DEFAULT_PLATFORM) {
       const poster = literalToolPath(home, 'poster.mjs', platform);
       const next = `- **Use your pinned GitHub App:** run git writes through \`node ${ghApp.text} git --provider antigravity -- <git args>\`, and run GitHub writes through \`node ${poster.text}\` (when on) or \`node ${ghApp.text} gh --provider antigravity\`, each as its own unchained command (no \`;\`, \`&&\`, or \`|\`).`;
       blockText = blockText.replace(/^- \*\*Use your pinned GitHub App:\*\* .*$/m, next);
-      if (ghApp.isLiteral) {
-        warn('its rules hold your literal home path for prefix-matched tool commands; sessions read that file and may quote it.');
-      }
+      if (ghApp.isLiteral) warnedLiteral = true;
     }
+  }
+  // Spec 0036 S3: Antigravity uses a literal path for cleaner.mjs so commands stay prefix-matchable without $HOME expansion.
+  if (h.id === 'antigravity' && /^- \*\*Remove worktrees only through the cleaner,\*\* .*$/m.test(blockText)) {
+    const cleaner = literalToolPath(home, 'cleaner.mjs', platform);
+    const next = `- **Remove worktrees only through the cleaner,** \`node ${cleaner.text} show\`, then \`remove\` with its tags; it stops a finished session first. Each removal is a checkpoint.`;
+    blockText = blockText.replace(/^- \*\*Remove worktrees only through the cleaner,\*\* .*$/m, next);
+    if (cleaner.isLiteral) warnedLiteral = true;
+  }
+  if (warnedLiteral) {
+    warn('its rules hold your literal home path for prefix-matched tool commands; sessions read that file and may quote it.');
   }
   const lines = blockText.split('\n');
   effortWarnings(lines, h, warn);
@@ -10731,7 +10746,7 @@ function effectiveCommands(state) {
 // The pact tools a save may list (#280), in the installer's order, each off unless ticked, with what it does.
 const OPT_TOOLS = Object.freeze([
   { name: 'poster', what: "Posts free text to GitHub as your gh account, edits what a session posted, and reads back what landed; its scan is a backstop, not a guarantee. Turning it on adds a rule to the rules file, which a dry run with --review-folder shows." },
-  { name: 'cleaner', what: "Removes leftover worktrees under .claude/worktrees/ and their local branches, only those it named back and you said yes to; it forces only on an override pair you gave for that run. Turning it on adds a rule to the rules file, deny rules on raw removal commands and two ask rules on remove --override to settings.json." },
+  { name: 'cleaner', what: "Removes leftover worktrees under .claude/worktrees/ and their local branches, only those it named back and you said yes to; it forces only on an override pair you gave for that run. Turning it on adds a rule to the rules file, deny rules on raw removal commands and ask rules on remove --override to Claude Code's settings.json and the cross-harness guard hook." },
   { name: 'clef', label: 'Install a decision-one model', what: "Clef Flash and Clef Full are local decision models, run with no Ollama. Choosing one turns on the tool clef: when you run its setup, it downloads a llama.cpp server build (about 12–38 MB) and a Clef model (about 6.7 GB, or about 19.5 GB for the full variant) from GitHub and Hugging Face, then runs them on this machine, listening on 127.0.0.1 only. Jev runs at TypeSafe, and choosing it installs nothing here. It adds nothing to the rules file." },
   { name: 'coverage', what: "Adds an advisory coverage hint for a security finding: it asks the decision model whether the project's threat model already covers it, and rules nothing. With Clef nothing leaves this machine; with Jev, the findings of the repos you list go to TypeSafe. It adds nothing to the rules file." },
   { name: 'signet', what: "Lets an agent use a secret from your password manager by reference, as its own agent identity, without seeing the value. Each provider uses Proton Pass or 1Password, as you set it up; Settings picks the one setup uses when you don't name one. It runs that manager's CLI with the provider's token kept in the platform's secret store, and puts secrets into one command at a time. With Proton Pass it sends each use's reason, and which items it used, to Proton Pass; with 1Password the reason stays in signet's local log, and a command run through signet can read the token. You run its setup yourself, in your own terminal (docs/signet.md)." },
@@ -14199,8 +14214,8 @@ function boot() {
           fold('The review procedure', 'Installed at ~/.pact/review.md.', T.review),
           ...T.commands.map(c => fold(`/pact:${c.name}`, c.name === ALWAYS_COMMAND.name ? 'Always installed.' : (PACT.harness.defaultCommands || []).includes(c.name) ? 'Installed by default; turn off under Settings.' : 'Installed only when you turn it on, under Settings.', c.text)),
           fold('The settings keys', 'Merged into ~/.claude/settings.json, keeping your other keys. The hooks block is the pact\'s auto-compact hook: the installer puts its script path and your window in place of the two tokens, and merges it by key, so your own hooks stay.', T.settings),
-          fold("The cleaner's deny rules", 'Added to permissions.deny in ~/.claude/settings.json only while the cleaner is on, under Settings.', T.cleanerDeny),
-          fold("The cleaner's ask rules", 'Added to permissions.ask in ~/.claude/settings.json only while the cleaner is on, under Settings. They make Claude Code ask you before a remove --override runs, a speed bump and not a boundary.', T.cleanerAsk))),
+          fold("The cleaner's deny rules", 'Added to permissions.deny in ~/.claude/settings.json and to the cross-harness guard hook in Codex and Antigravity only while the cleaner is on, under Settings.', T.cleanerDeny),
+          fold("The cleaner's ask rules", 'Added to permissions.ask in ~/.claude/settings.json and to the cross-harness guard hook in Codex and Antigravity only while the cleaner is on, under Settings. They prompt in Claude Code and Antigravity (and deny in Codex) before a remove --override runs, a speed bump and not a boundary.', T.cleanerAsk))),
     ));
     showDialog('pacttext');
   }

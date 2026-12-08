@@ -19,7 +19,7 @@
     "skills": { "dir": "~/.agents/skills" },
     "hooks": { "file": "~/.codex/hooks.json", "format": "codex" },
     "models": { "planning": "gpt-6.2-sol", "executor": "gpt-6.2-sol" },
-    "capabilities": ["subagents", "hook-trust", "explicit-skills"]
+    "capabilities": ["subagents", "cleaner", "hook-trust", "explicit-skills"]
   },
   {
     "id": "antigravity",
@@ -32,6 +32,6 @@
     "models": { "planning": "gemini-4-neon-<effort>", "executor": "gemini-4-neon-<effort>", "light": "gemini-4-hydrogen-low" },
     "agentModels": { "*": "inherit", "scout": "flash" },
     "efforts": ["low", "medium", "high", "xhigh"],
-    "capabilities": ["subagents", "tool-limits", "hook-ask", "explicit-skills", "skill-copies"]
+    "capabilities": ["subagents", "tool-limits", "cleaner", "hook-ask", "explicit-skills", "skill-copies"]
   }
 ]

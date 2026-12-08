@@ -318,6 +318,8 @@ test('C24: the page at its fixed path lists the harnesses the dry run would see,
     ['chronicle', 'decipher', 'finis', 'help', 'inscribe', 'make-it-so', 'scriptorium', 'scry', 'trace', 'winnow'].map(n => `~/.claude/commands/pact/${n}.md`),
   );
   assert.match(P.receives(s, 'claude').files[0].text, /Remove worktrees only through the cleaner/);
+  assert.match(P.receives(s, 'codex').files[0].text, /Remove worktrees only through the cleaner/);
+  assert.match(P.receives(s, 'antigravity').files[0].text, /Remove worktrees only through the cleaner/);
 });
 
 test('C24: the page at its fixed path starts each agent at the folder’s setting, and one set back to the pact’s own leaves the save', t => {

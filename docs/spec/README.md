@@ -13,6 +13,7 @@ None yet.
 
 ## All specs
 
+- [0036-cleaner-in-codex-and-antigravity](0036-cleaner-in-codex-and-antigravity.md) — a delta on 0007 and 0032: enable the cleaner capability in Codex and Antigravity, render Antigravity's cleaner bullet with a prefix-matchable literal tool path, verify non-Claude cleaner execution, and update docs and Scriptorium copy
 - [0035-signet-providers](0035-signet-providers.md) — a delta on 0034: signet takes custom provider names, and each provider keeps the password manager it was set up with, read from the key store rather than the setting, so Proton Pass and 1Password run side by side. The setting becomes setup's default, the rule text and the install's lines name no single manager, and linear-app follows its provider's manager
 - [0034-signet-1password](0034-signet-1password.md) — a delta on 0026 and 0033: signet reaches the password manager through a backend table. Proton Pass stays as it is and 1Password (`op`, a service account per provider) is added. A `password-manager` setting picks one, and the rule text, the install's lines and linear-app follow it. Proton reference parts drop the F41 bans, and references reach the run call through its environment, with no env file
 - [0033-linear-app-identity](0033-linear-app-identity.md) — `linear-app`, an opt-in pact tool: each provider's Linear MCP entry in Claude Code, Codex and Antigravity reads its own app's client-credentials token from the shared key store, minted with the client read through signet from Proton Pass

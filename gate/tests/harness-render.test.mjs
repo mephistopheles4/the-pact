@@ -463,3 +463,63 @@ test('C9: identity rules render per provider for codex and antigravity within ca
   assert.ok(rulesOf(badOut, 'antigravity').includes('`node "$HOME/.pact/tools/gh-app.mjs" git --provider antigravity -- <git args>`'));
   assert.ok(!badOut.warnings.some(w => w.includes('literal home path')));
 });
+
+// PACT-245 C2, C3: cleaner renders across Claude Code, Codex and Antigravity, with literal tool path in Antigravity and deduplicated warning.
+test('PACT-245 C2, C3: cleaner renders in Claude Code, Codex and Antigravity; Antigravity uses literal tool path and warns once', t => {
+  const known = id => resolveHarnesses({ known: parseKnown(readFileSync(join(REPO, 'harnesses', 'known.json'), 'utf8')), own: [], home: '/home/user', platform: 'linux', inWorkTree: () => false }).find(x => x.id === id);
+  const renderWith = config => {
+    const hm = tempDir(t, 'pact-render-cleaner-home-');
+    const out = tempDir(t, 'pact-render-cleaner-out-');
+    const pactDir = join(hm, '.pact');
+    mkdirSync(pactDir, { recursive: true });
+    writeFileSync(join(pactDir, 'config.json'), JSON.stringify(config));
+    const res = runCore('render', [join(REPO, 'pact', 'rules.md'), out, hm, join(REPO, 'builder', 'default-config')]);
+    assertPasses(moduleResult(res.code, res.stdout, res.stderr));
+    return readFileSync(join(out, 'CLAUDE.md'), 'utf8');
+  };
+  const offRules = renderWith({ schema: 1, tools: [], settings: { 'agent-identity': false } });
+  const cleanerRules = renderWith({ schema: 1, tools: ['cleaner'], settings: { 'agent-identity': false } });
+  const bothRules = renderWith({ schema: 1, tools: ['cleaner'], settings: { 'agent-identity': true } });
+  const own = h('mine', { own: true, capabilities: ['subagents'] });
+  const list = [known('claude'), known('codex'), known('antigravity'), own];
+  const rulesOf = (out, id) => file(out, `rendered/${id}/rules.md`);
+
+  // Off produces no cleaner rule in any harness.
+  const offOut = render(list, { rules: offRules, agents: new Map(), commands: new Map() });
+  for (const id of ['claude', 'codex', 'antigravity', 'mine']) {
+    assert.doesNotMatch(rulesOf(offOut, id), /Remove worktrees only through the cleaner/);
+  }
+
+  // On with home=null: Claude Code, Codex, and Antigravity get it; custom harness without cleaner capability does not.
+  const onOut = render(list, { rules: cleanerRules, agents: new Map(), commands: new Map() });
+  assert.match(rulesOf(onOut, 'claude'), /Remove worktrees only through the cleaner,\*\* `node ~\/\.pact\/tools\/cleaner\.mjs show`/);
+  const codexText = rulesOf(onOut, 'codex');
+  assert.match(codexText, /Remove worktrees only through the cleaner,\*\* `node ~\/\.pact\/tools\/cleaner\.mjs show` \(PowerShell: `node "\$HOME\/\.pact\/tools\/cleaner\.mjs" show`\)/);
+  assert.ok(Buffer.byteLength(codexText, 'utf8') <= 32768, 'codex within 32768 bytes');
+  const agNull = rulesOf(onOut, 'antigravity');
+  assert.ok(agNull.includes('- **Remove worktrees only through the cleaner,** `node "$HOME/.pact/tools/cleaner.mjs" show`, then `remove` with its tags; it stops a finished session first. Each removal is a checkpoint.'), agNull);
+  assert.ok(Buffer.byteLength(agNull, 'utf8') <= 24000, 'antigravity within 24000 bytes');
+  assert.ok(!onOut.warnings.some(w => w.includes('literal home path')));
+  assert.doesNotMatch(rulesOf(onOut, 'mine'), /Remove worktrees only through the cleaner/);
+
+  // Antigravity with plain home embeds literal cleaner path and warns without printing the username.
+  const litOut = renderHarnesses({ rules: cleanerRules, agents: new Map(), commands: new Map(), harnesses: [known('antigravity')], home: 'C:\\Users\\alice', platform: 'win32' });
+  const litText = rulesOf(litOut, 'antigravity');
+  assert.ok(litText.includes('- **Remove worktrees only through the cleaner,** `node C:/Users/alice/.pact/tools/cleaner.mjs show`, then `remove` with its tags; it stops a finished session first. Each removal is a checkpoint.'), litText);
+  assert.equal(litOut.warnings.filter(w => w.includes('literal home path')).length, 1, JSON.stringify(litOut.warnings));
+  assert.ok(litOut.warnings.every(w => !w.includes('alice')), JSON.stringify(litOut.warnings));
+
+  // Spaces are single-quoted; unsafe chars fall back to "$HOME/..." with no literal-path warning.
+  const spOut = renderHarnesses({ rules: cleanerRules, agents: new Map(), commands: new Map(), harnesses: [known('antigravity')], home: 'C:\\Users\\Alice Smith', platform: 'win32' });
+  assert.ok(rulesOf(spOut, 'antigravity').includes("`node 'C:/Users/Alice Smith/.pact/tools/cleaner.mjs' show`"));
+  const badOut = renderHarnesses({ rules: cleanerRules, agents: new Map(), commands: new Map(), harnesses: [known('antigravity')], home: "C:\\Users\\o'connor", platform: 'win32' });
+  assert.ok(rulesOf(badOut, 'antigravity').includes('`node "$HOME/.pact/tools/cleaner.mjs" show`'));
+  assert.ok(!badOut.warnings.some(w => w.includes('literal home path')));
+
+  // Both agent-identity and cleaner on emit the literal-home-path warning exactly once.
+  const bothOut = renderHarnesses({ rules: bothRules, agents: new Map(), commands: new Map(), harnesses: [known('antigravity')], home: 'C:\\Users\\alice', platform: 'win32' });
+  const bothText = rulesOf(bothOut, 'antigravity');
+  assert.ok(bothText.includes('`node C:/Users/alice/.pact/tools/gh-app.mjs git --provider antigravity -- <git args>`'));
+  assert.ok(bothText.includes('`node C:/Users/alice/.pact/tools/cleaner.mjs show`'));
+  assert.equal(bothOut.warnings.filter(w => w.includes('literal home path')).length, 1, JSON.stringify(bothOut.warnings));
+});

@@ -44,7 +44,7 @@ test('known.json describes claude, codex and antigravity as spec 0007 S5 tables 
   const codex = byId(list, 'codex');
   assert.deepEqual([codex.detect, codex.rules, codex.agents, codex.skills, codex.hooks], ['.codex', { path: '.codex/AGENTS.md', cap: null, sharedCap: 32768 }, { dir: '.codex/agents', format: 'codex-toml' }, { dir: '.agents/skills' }, { file: '.codex/hooks.json', format: 'codex' }]);
   assert.deepEqual(codex.models, { planning: 'gpt-6.2-sol', executor: 'gpt-6.2-sol', light: null });
-  assert.deepEqual(codex.capabilities, ['subagents', 'hook-trust', 'explicit-skills']);
+  assert.deepEqual(codex.capabilities, ['subagents', 'cleaner', 'hook-trust', 'explicit-skills']);
   assert.equal(codex.commands, null);
   const anti = byId(list, 'antigravity');
   assert.deepEqual([anti.detect, anti.rules, anti.agents, anti.skills, anti.hooks], ['.gemini/config', { path: '.gemini/AGENTS.md', cap: 24000, sharedCap: null }, { dir: '.gemini/config/agents', format: 'antigravity-md' }, { dir: '.gemini/config/skills' }, { file: '.gemini/config/hooks.json', format: 'antigravity' }]);
@@ -52,7 +52,7 @@ test('known.json describes claude, codex and antigravity as spec 0007 S5 tables 
   // Lenses inherit the active session model and scout stays on flash; the other harnesses follow their roles.
   assert.deepEqual(anti.agentModels, { '*': 'inherit', scout: 'flash' });
   assert.deepEqual([claude.agentModels, codex.agentModels], [null, null]);
-  assert.deepEqual(anti.capabilities, ['subagents', 'tool-limits', 'hook-ask', 'explicit-skills', 'skill-copies']);
+  assert.deepEqual(anti.capabilities, ['subagents', 'tool-limits', 'cleaner', 'hook-ask', 'explicit-skills', 'skill-copies']);
 });
 
 test('an own harness is described from the pact\'s formats, its paths turned home-relative', () => {

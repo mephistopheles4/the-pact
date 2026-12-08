@@ -423,7 +423,9 @@ test('C8, C9, C12: three-harness identity apply installs all launchers and rules
   assert.ok(readFileSync(at(h, '.gemini/AGENTS.md')).length <= 24000);
   assert.ok(readFileSync(at(h, '.codex/AGENTS.md')).length <= 32768);
   assert.match(readFileSync(at(h, '.gemini/AGENTS.md'), 'utf8'), /gh-app\.mjs'? git --provider antigravity -- <git args>/);
+  assert.match(readFileSync(at(h, '.gemini/AGENTS.md'), 'utf8'), /Remove worktrees only through the cleaner,\*\* `node (?:'[^']+'|\S+)\/\.pact\/tools\/cleaner\.mjs'? show`/);
   assert.match(readFileSync(at(h, '.codex/AGENTS.md'), 'utf8'), /--provider codex/);
+  assert.match(readFileSync(at(h, '.codex/AGENTS.md'), 'utf8'), /Remove worktrees only through the cleaner/);
   assert.doesNotMatch(readFileSync(at(h, '.claude/CLAUDE.md'), 'utf8'), /--provider/);
 
   const claudeSettings = json(h, CLAUDE_SETTINGS);
@@ -470,6 +472,17 @@ test('C8, C9, C12: three-harness identity apply installs all launchers and rules
   });
   assert.equal(agOut.status, 0, agOut.stderr);
   assert.equal(JSON.parse(agOut.stdout).decision, 'force_ask');
+
+  // PACT-245 C5: Antigravity literal-path cleaner --override still triggers force_ask.
+  const cleanerPath = `${h.replaceAll('\\', '/')}/.pact/tools/cleaner.mjs`;
+  const agOverride = spawnSync(WIN ? (process.env.ComSpec ?? 'cmd.exe') : '/bin/sh', WIN ? ['/d', '/s', '/c', `"${agCmd}"`] : ['-c', agCmd], {
+    input: JSON.stringify({ toolCall: { name: 'run_command', args: { CommandLine: `node '${cleanerPath}' remove --override w1=0123456789abcdef`, Cwd: ownerDir } } }),
+    encoding: 'utf8',
+    windowsVerbatimArguments: WIN,
+    env: { ...process.env, HOME: h, USERPROFILE: h, PATH: `${dirname(process.execPath)}${WIN ? ';' : ':'}${process.env.PATH ?? ''}` },
+  });
+  assert.equal(agOverride.status, 0, agOverride.stderr);
+  assert.equal(JSON.parse(agOverride.stdout).decision, 'force_ask');
 
   // Re-running dry run is clean.
   assert.match(install(repo, h).stdout, /^Nothing to do\.\r?$/m);
