@@ -443,6 +443,7 @@ test('C9: identity rules render per provider for codex and antigravity within ca
   assert.doesNotMatch(agText, /__PACT_PROVIDER__|GIT_CONFIG_GLOBAL/);
   assert.ok(agText.includes('gh-app.mjs" git --provider antigravity -- <git args>`'), 'antigravity gh-app git fallback');
   assert.ok(agText.includes('gh-app.mjs" gh --provider antigravity`'), 'antigravity gh-app provider');
+  assert.ok(agText.includes('each as its own unchained command'), 'antigravity unchained guidance');
   assert.ok(Buffer.byteLength(agText, 'utf8') <= 24000, 'antigravity within 24000 bytes');
 
   // PACT-215 C7: passing `home` embeds literal tool paths (no $HOME / $env:USERPROFILE) and warns without printing the path.
@@ -451,6 +452,8 @@ test('C9: identity rules render per provider for codex and antigravity within ca
   assert.ok(litText.includes('`node C:/Users/alice/.pact/tools/gh-app.mjs git --provider antigravity -- <git args>`'), litText);
   assert.ok(litText.includes('`node C:/Users/alice/.pact/tools/poster.mjs`'), litText);
   assert.ok(litText.includes('`node C:/Users/alice/.pact/tools/gh-app.mjs gh --provider antigravity`'), litText);
+  assert.ok(litText.includes('each as its own unchained command'), litText);
+  assert.ok(Buffer.byteLength(litText, 'utf8') <= 24000, 'antigravity literal within 24000 bytes');
   assert.doesNotMatch(litText, /GIT_CONFIG_GLOBAL|\$HOME|\$env:USERPROFILE/);
   assert.ok(litOut.warnings.some(w => w.includes('literal home path') && !w.includes('alice')), JSON.stringify(litOut.warnings));
 

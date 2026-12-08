@@ -2727,3 +2727,87 @@ test('PACT-215 C3–C6: guard unwraps gh-app.mjs git for table rules, fails clos
   const cfgPath = join(fx.pactDir, 'gh-app-antigravity.gitconfig').replaceAll('\\', '/');
   assert.equal(call(`$env:GIT_CONFIG_GLOBAL = '${cfgPath}'; $env:GIT_TERMINAL_PROMPT = '0'; git commit -m x`), null);
 });
+
+// #PACT-246 C1, C2, C3: compound tool calls are denied in Antigravity with a NEXT line while single calls, precedence, and other harnesses hold.
+test('PACT-246 C1–C3: Antigravity denies chained gh-app.mjs and poster.mjs calls, allows single calls and other harnesses, and preserves precedence', t => {
+  const fx = makePinFixture(t);
+  const ownerRepo = makeGitRepo(t, { remoteUrl: 'https://github.com/OwnerLogin/own.git' });
+  const script = `${fx.pactDir.replaceAll('\\', '/')}/tools/gh-app.mjs`;
+  const scriptRef = script.includes(' ') ? `'${script}'` : script;
+  const poster = `${fx.pactDir.replaceAll('\\', '/')}/tools/poster.mjs`;
+  const posterRef = poster.includes(' ') ? `'${poster}'` : poster;
+  const call = (command, extra = {}) => guard.answerCall({
+    command,
+    provider: 'antigravity',
+    cwd: ownerRepo.work,
+    canOverwrite: true,
+    env: { USERPROFILE: fx.home, HOME: fx.home },
+    tableFile: fx.tableFile,
+    platform: 'win32',
+    shell: 'powershell',
+    ...extra,
+  });
+
+  // C1: compound operators with gh-app.mjs or poster.mjs are denied in Antigravity with NEXT: and no leaked paths/secrets.
+  for (const chained of [
+    `node ${scriptRef} gh --provider antigravity -R OwnerLogin/own -- pr edit 1 --add-assignee OwnerLogin; node ${scriptRef} gh --provider antigravity -R OwnerLogin/own -- pr view 1`,
+    `node ${scriptRef} git --provider antigravity -- status && echo SECRET_CMD_XYZ`,
+    `node ${scriptRef} git --provider antigravity -- status || echo fallback`,
+    `node ${scriptRef} gh --provider antigravity -R OwnerLogin/own -- pr view 1 | cat`,
+    `node ${scriptRef} git --provider antigravity -- status & echo bg`,
+    `(node ${scriptRef} git --provider antigravity -- status)`,
+    `node ${scriptRef} git --provider antigravity -- status\necho next`,
+    `Set-Location "C:/scratch"; node ${posterRef} pull-request --post pr.json`,
+    `cd /tmp/scratch && node ${posterRef} issue-comment --post post.json`,
+    `node -- ${posterRef} pull-request --post pr.json; echo done`,
+    `node -r ./noop.mjs ${posterRef} pull-request --post pr.json; echo done`,
+  ]) {
+    const res = call(chained);
+    assert.equal(res?.decision, 'deny', chained);
+    assert.equal(res?.id, 'antigravity-chained-tool', chained);
+    assert.ok(res.reason.includes('NEXT:'), res.reason);
+    assert.doesNotMatch(res.reason, /SECRET_CMD_XYZ|OwnerLogin|C:\/scratch|\/tmp\/scratch/);
+  }
+
+  // C2: single unchained calls (including separators inside quotes) pass, as do unrelated scripts, stdin `-`, cross-shell quoting, and other harnesses.
+  for (const allowed of [
+    `node ${scriptRef} gh --provider antigravity -R OwnerLogin/own -- pr view 1`,
+    `node ${scriptRef} git --provider antigravity -- commit -m "fix a; fix b | c"`,
+    `node ${scriptRef} status --provider antigravity`,
+    `node ${posterRef} pull-request --post C:/Users/alice/scratch/pr-post.json`,
+    `node ./other.mjs poster.mjs; echo ok`,
+    `node - poster.mjs; echo ok`,
+    `node ${scriptRef} git --provider antigravity -- commit -m 'it''s fine'`,
+  ]) {
+    assert.equal(call(allowed), null, allowed);
+  }
+  for (const otherProvider of ['claude', 'codex']) {
+    assert.equal(call(`Set-Location "C:/scratch"; node ${posterRef} pull-request --post pr.json`, { provider: otherProvider }), null, otherProvider);
+    assert.equal(call(`node ${scriptRef} status --provider ${otherProvider}; echo ok`, { provider: otherProvider }), null, otherProvider);
+  }
+
+  // C3: precedence — table deny and identity deny win; chained-tool deny beats table ask.
+  assert.equal(call(`node ${scriptRef} git --provider antigravity -- worktree remove ../wt; echo ok`)?.id, 'worktree-remove');
+  assert.equal(call(`node ${scriptRef} gh --provider antigravity -R OwnerLogin/own -- pr view 1; gh pr create -t x -b y`)?.id, 'identity-gh');
+  const vsAsk = call(`node ${scriptRef} gh --provider antigravity -R OwnerLogin/own -- pr view 1; ${ONE['cleaner-override']}`);
+  assert.equal(vsAsk?.decision, 'deny');
+  assert.equal(vsAsk?.id, 'antigravity-chained-tool');
+
+  // C1 end-to-end through the Antigravity wrapper.
+  const at = installed(t);
+  const { pactDir, ownerRepo: wrapRepo } = makeWrapperPinAt(at, t);
+  const wrapPoster = `${pactDir.replaceAll('\\', '/')}/tools/poster.mjs`;
+  const wrapPosterRef = wrapPoster.includes(' ') ? `'${wrapPoster}'` : wrapPoster;
+  const agEnv = { HOME: at.home, USERPROFILE: at.home };
+  const chainedWrap = runHook(at, 'antigravity', {
+    toolCall: { name: 'run_command', args: { CommandLine: `Set-Location "C:/scratch"; node ${wrapPosterRef} pull-request --post pr.json`, Cwd: wrapRepo.work } },
+  }, { env: agEnv });
+  assert.equal(chainedWrap.code, 0, JSON.stringify(chainedWrap));
+  const parsed = JSON.parse(chainedWrap.stdout);
+  assert.equal(parsed.decision, 'deny');
+  assert.ok(parsed.reason.includes('NEXT:'), parsed.reason);
+  const singleWrap = runHook(at, 'antigravity', {
+    toolCall: { name: 'run_command', args: { CommandLine: `node ${wrapPosterRef} pull-request --post C:/scratch/pr.json`, Cwd: wrapRepo.work } },
+  }, { env: agEnv });
+  assert.deepEqual(singleWrap, SILENT);
+});
