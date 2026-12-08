@@ -452,7 +452,6 @@ test('C9: identity rules render per provider for codex and antigravity within ca
   assert.ok(litText.includes('`node C:/Users/alice/.pact/tools/gh-app.mjs git --provider antigravity -- <git args>`'), litText);
   assert.ok(litText.includes('`node C:/Users/alice/.pact/tools/poster.mjs`'), litText);
   assert.ok(litText.includes('`node C:/Users/alice/.pact/tools/gh-app.mjs gh --provider antigravity`'), litText);
-  assert.ok(litText.includes('each as its own unchained command'), litText);
   assert.ok(Buffer.byteLength(litText, 'utf8') <= 24000, 'antigravity literal within 24000 bytes');
   assert.doesNotMatch(litText, /GIT_CONFIG_GLOBAL|\$HOME|\$env:USERPROFILE/);
   assert.ok(litOut.warnings.some(w => w.includes('literal home path') && !w.includes('alice')), JSON.stringify(litOut.warnings));

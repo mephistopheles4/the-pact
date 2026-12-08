@@ -375,7 +375,7 @@ when no other row answers the sentence.
   beside it, both in a scratch folder outside the repo, and run the poster
   from that folder, never from the repo (in Antigravity, pass the full scratch
   path directly to `--post <scratch>/<file>` as a single unchained command
-  without `cd` or `Set-Location;`, since the poster resolves `body_file`
+  without `cd` or `Set-Location`, since the poster resolves `body_file`
   beside the post file and runs `gh` in a fresh temp folder). Name each create post's `kind`:
   `spec` for a spec, `decision` for my decision, `lens-report` for a round
   comment, `status` for the status comment, `note` for any other issue

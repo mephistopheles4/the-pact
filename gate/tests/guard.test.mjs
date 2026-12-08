@@ -2769,7 +2769,7 @@ test('PACT-246 C1–C3: Antigravity denies chained gh-app.mjs and poster.mjs cal
     assert.doesNotMatch(res.reason, /SECRET_CMD_XYZ|OwnerLogin|C:\/scratch|\/tmp\/scratch/);
   }
 
-  // C2: single unchained calls (including separators inside quotes) pass, as do unrelated scripts, stdin `-`, cross-shell quoting, and other harnesses.
+  // C2: single unchained calls (including separators inside quotes) pass, as do unrelated scripts, stdin `-`, inline `-e`, cross-shell quoting, and other harnesses.
   for (const allowed of [
     `node ${scriptRef} gh --provider antigravity -R OwnerLogin/own -- pr view 1`,
     `node ${scriptRef} git --provider antigravity -- commit -m "fix a; fix b | c"`,
@@ -2777,10 +2777,15 @@ test('PACT-246 C1–C3: Antigravity denies chained gh-app.mjs and poster.mjs cal
     `node ${posterRef} pull-request --post C:/Users/alice/scratch/pr-post.json`,
     `node ./other.mjs poster.mjs; echo ok`,
     `node - poster.mjs; echo ok`,
-    `node ${scriptRef} git --provider antigravity -- commit -m 'it''s fine'`,
+    `node -e poster.mjs; echo ok`,
+    `node ${scriptRef} git --provider antigravity -- commit -m "a \`"; b"`,
+    `echo "foo \`"; node poster.mjs"; ls`,
   ]) {
     assert.equal(call(allowed), null, allowed);
   }
+  // Active-shell scoping in bash mode: bash backslash-escaped quote passes; chained bash call denies.
+  assert.equal(call(`node ${scriptRef} git --provider antigravity -- commit -m "a \\"; b"`, { shell: 'bash' }), null);
+  assert.equal(call(`cd /tmp/scratch && node ${posterRef} issue-comment --post post.json`, { shell: 'bash' })?.id, 'antigravity-chained-tool');
   for (const otherProvider of ['claude', 'codex']) {
     assert.equal(call(`Set-Location "C:/scratch"; node ${posterRef} pull-request --post pr.json`, { provider: otherProvider }), null, otherProvider);
     assert.equal(call(`node ${scriptRef} status --provider ${otherProvider}; echo ok`, { provider: otherProvider }), null, otherProvider);
