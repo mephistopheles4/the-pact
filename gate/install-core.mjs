@@ -2425,7 +2425,7 @@ export function claudeGuardPlan(live, wantEntry, { key, platform, command = null
 // event it is listed for.
 // `kind: 'statusLine'` is the Antigravity CLI's status line, a top-level key its settings file holds, planned
 // by statusLinePlan rather than as a group.
-/** @typedef {{ format: string, path: readonly string[], matcher: string | null, more: readonly [string, string][], name: string, script: string, kind?: string }} HookShape */
+/** @typedef {{ format: string, path: readonly string[], matcher: string | null, more: readonly [string, string][], name: string, script: string, kind?: string, flat?: boolean }} HookShape */
 const shape = (/** @type {HookShape} */ o) => Object.freeze({ ...o, path: Object.freeze(o.path), more: Object.freeze(o.more) });
 /** @type {Readonly<Record<string, HookShape>>} */
 const HOOK_SHAPES = Object.freeze({
@@ -2433,7 +2433,7 @@ const HOOK_SHAPES = Object.freeze({
   'guard.antigravity': shape({ format: 'antigravity', path: ['pact-guard', 'PreToolUse'], matcher: 'run_command|manage_task|send_command_input', more: [], name: 'pact-guard', script: 'antigravity.mjs' }),
   'usage.codex.UserPromptSubmit': shape({ format: 'codex', path: ['hooks', 'UserPromptSubmit'], matcher: null, more: [['statusMessage', 'pact-usage']], name: 'pact-usage', script: 'usage-pause.mjs' }),
   'usage.codex.PostToolUse': shape({ format: 'codex', path: ['hooks', 'PostToolUse'], matcher: null, more: [['statusMessage', 'pact-usage']], name: 'pact-usage', script: 'usage-pause.mjs' }),
-  'usage.antigravity.PreInvocation': shape({ format: 'antigravity', path: ['pact-usage', 'PreInvocation'], matcher: null, more: [], name: 'pact-usage', script: 'usage-pause.mjs' }),
+  'usage.antigravity.PreInvocation': shape({ format: 'antigravity', path: ['pact-usage', 'PreInvocation'], matcher: null, more: [], name: 'pact-usage', script: 'usage-pause.mjs', flat: true }),
   'usage.antigravity.statusLine': shape({ format: 'antigravity', path: ['statusLine'], matcher: null, more: [], name: 'pact-statusline', script: 'usage-pause.mjs', kind: 'statusLine' }),
 });
 
@@ -2442,10 +2442,11 @@ export const usageHookKeys = format => Object.keys(HOOK_SHAPES).filter(k => k.st
 /** The key of the Antigravity CLI's status line entry. */
 export const AG_STATUS_KEY = 'usage.antigravity.statusLine';
 
-/** The pact's group for a hook key, as settings maps: one hook, its command and a 15 s timeout, under the key's matcher if it has one. @param {string} key @param {string} command */
+/** The pact's entry for a hook key, as settings maps: a flat handler when `flat` is set, else a group under its matcher if it has one. @param {string} key @param {string} command */
 export function hookGroup(key, command) {
   const s = HOOK_SHAPES[key];
   const hook = new Map(/** @type {[string, any][]} */ ([['type', 'command'], ['command', command], ['timeout', new Num('15')], ...s.more]));
+  if (s.flat) return hook;
   return new Map(/** @type {[string, any][]} */ ([...(s.matcher === null ? [] : [['matcher', s.matcher]]), ['hooks', [hook]]]));
 }
 
@@ -2489,7 +2490,7 @@ export function guardMerge(live, { drop = [], want = [] }, platform = /** @type 
   const addedKeys = [];
   const statusOps = [];
   for (const key of Object.keys(HOOK_SHAPES)) {
-    const { format, path, script, name, kind } = HOOK_SHAPES[key];
+    const { format, path, script, name, kind, flat } = HOOK_SHAPES[key];
     const keyOf = (/** @type {{ key?: string, format: string }} */ d) => d.key ?? guardKey(d.format);
     const wanted = want.find(w => keyOf(w) === key) ?? null;
     if (kind === 'statusLine') {
@@ -2511,7 +2512,9 @@ export function guardMerge(live, { drop = [], want = [] }, platform = /** @type 
     }
     const groups = [...drop.filter(d => keyOf(d) === key), ...(wanted ? [wanted] : [])].map(d => d.group).filter(isMap);
     if (!groups.length) continue;
-    const ours = new Set(groups.flatMap(g => innerHooks(g).map(canonical)));
+    const isFlatEntry = g => isMap(g) && !Array.isArray(g.get('hooks'));
+    const hooksOf = g => (flat ? (isFlatEntry(g) ? [g] : innerHooks(g)) : innerHooks(g));
+    const ours = new Set(groups.flatMap(g => hooksOf(g).map(canonical)));
     const [top, event] = path;
     const holder = merged.get(top);
     const list = isMap(holder) ? holder.get(event) : undefined;
@@ -2519,14 +2522,21 @@ export function guardMerge(live, { drop = [], want = [] }, platform = /** @type 
       if (wanted) refuse('hooks-shape', `a hooks file's ${top}.${event} is not the list the harness reads, so the pact's ${name === 'pact-usage' ? 'usage hook' : 'guard'} cannot be added; fix the file first.`);
       continue;
     }
-    // The pact's hook is already there, once, under its matcher: the list
-    // stays as it is, with any hook the person put beside it in that group.
-    const mine = (list ?? []).flatMap(g => innerHooks(g).filter(h => ours.has(canonical(h))).map(h => [g.get('matcher'), canonical(h)]));
-    const held = wanted !== null && mine.length === 1 && mine[0][0] === wanted.group.get('matcher') && mine[0][1] === canonical(innerHooks(wanted.group)[0]);
-    // Where the pact's own group sits now, so an update keeps its place.
+    // The pact's hook is already there, once, in its target shape (flat for flat events, or under its matcher):
+    // the list stays as it is, with any hook the person put beside it. Legacy wrapped entries on flat events do not hold so they migrate.
+    const mine = flat
+      ? (list ?? []).flatMap(g => (isFlatEntry(g) ? (ours.has(canonical(g)) ? [['flat', canonical(g)]] : []) : innerHooks(g).filter(h => ours.has(canonical(h))).map(h => ['wrapped', canonical(h)])))
+      : (list ?? []).flatMap(g => innerHooks(g).filter(h => ours.has(canonical(h))).map(h => [g.get('matcher'), canonical(h)]));
+    const held = wanted !== null && mine.length === 1 && (flat ? mine[0][0] === 'flat' && mine[0][1] === canonical(wanted.group) : mine[0][0] === wanted.group.get('matcher') && mine[0][1] === canonical(innerHooks(wanted.group)[0]));
+    // Where the pact's own entry sits now, so an update keeps its place.
     let place = -1;
     const kept = held ? [...list] : [];
     for (const g of held ? [] : list ?? []) {
+      if (flat && isFlatEntry(g)) {
+        if (!ours.has(canonical(g))) kept.push(g);
+        else if (place < 0) place = kept.length;
+        continue;
+      }
       const rest = innerHooks(g).filter(h => !ours.has(canonical(h)));
       if (rest.length === innerHooks(g).length) kept.push(g);
       else if (rest.length) kept.push(new Map([...g, ['hooks', rest]]));
@@ -2534,7 +2544,7 @@ export function guardMerge(live, { drop = [], want = [] }, platform = /** @type 
     }
     if (wanted) {
       if (!held) kept.splice(place < 0 ? kept.length : place, 0, wanted.group);
-      if (kept.some(g => g !== wanted.group && innerHooks(g).some(h => isMap(h) && !ours.has(canonical(h)) && typeof h.get('command') === 'string' && h.get('command').includes('.pact') && h.get('command').includes(script)))) warnings.push(`another hook there names the pact's ${script} and differs from the pact's; it is left as it is.`);
+      if (kept.some(g => g !== wanted.group && hooksOf(g).some(h => isMap(h) && !ours.has(canonical(h)) && typeof h.get('command') === 'string' && h.get('command').includes('.pact') && h.get('command').includes(script)))) warnings.push(`another hook there names the pact's ${script} and differs from the pact's; it is left as it is.`);
       if (format === 'antigravity' && isMap(holder) && holder.get('enabled') === false) warnings.push(name === 'pact-usage' ? `${top} is switched off there ("enabled": false), so the usage hook doesn't run; the pact leaves that setting as it is.` : `${top} is switched off there ("enabled": false), so the harness runs unguarded; the pact leaves that setting as it is.`);
       if (!held) {
         if (!added.includes(format)) added.push(format);
@@ -2589,6 +2599,9 @@ export function guardDrift(plan, live) {
     const [top, event] = HOOK_SHAPES[e.key].path;
     const holder = live.get(top);
     const list = isMap(holder) ? holder.get(event) : undefined;
+    if (isMap(group) && !Array.isArray(group.get('hooks'))) {
+      return !(Array.isArray(list) && list.some(g => isMap(g) && !Array.isArray(g.get('hooks')) && canonical(g) === canonical(group)));
+    }
     return !(isMap(group) && Array.isArray(list) && list.some(g => isMap(g) && canonical(g.get('matcher') ?? null) === canonical(group.get('matcher') ?? null) && innerHooks(group).every(h => innerHooks(g).some(x => canonical(x) === canonical(h)))));
   }).map(e => ({ harness: e.harness, line: `${formatPlain(e.path)} (${HOOK_SHAPES[e.key].kind === 'statusLine' ? "the pact's statusLine" : `the pact's ${HOOK_SHAPES[e.key].name === 'pact-usage' ? 'usage' : 'guard'} hook`} changed since the install)` }));
 }

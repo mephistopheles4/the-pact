@@ -159,7 +159,7 @@ test('spec 0030 S5: the usage hook goes into the Codex and Antigravity hooks fil
   assert.deepEqual(codex.hooks.UserPromptSubmit, [mine, { hooks: [{ type: 'command', command, timeout: 15, statusMessage: 'pact-usage' }] }], "the person's group stays first");
   assert.deepEqual(codex.hooks.PostToolUse, [{ hooks: [{ type: 'command', command, timeout: 15, statusMessage: 'pact-usage' }] }]);
   const ag = hooksFile(h, AG);
-  assert.deepEqual(ag, { mine: { PreToolUse: [mine] }, 'pact-usage': { PreInvocation: [{ hooks: [{ type: 'command', command, timeout: 15 }] }] } });
+  assert.deepEqual(ag, { mine: { PreToolUse: [mine] }, 'pact-usage': { PreInvocation: [{ type: 'command', command, timeout: 15 }] } });
   const keys = JSON.parse(readFileSync(join(h, '.pact', 'install.json'), 'utf8')).entries.map(e => e.key).filter(k => k.startsWith('usage.')).sort();
   assert.deepEqual(keys, ['usage.antigravity.PreInvocation', 'usage.codex.PostToolUse', 'usage.codex.UserPromptSubmit']);
   // The command, run through a shell as the harness runs it, reads the input and exits quietly under the lines.
