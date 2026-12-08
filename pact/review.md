@@ -373,7 +373,10 @@ when no other row answers the sentence.
   in PowerShell (in Antigravity, use the literal tool path from your rules file); `schema` in place of the surface prints the fields and the
   kinds. Write each post as one JSON file, with its body in a `body_file`
   beside it, both in a scratch folder outside the repo, and run the poster
-  from that folder, never from the repo. Name each create post's `kind`:
+  from that folder, never from the repo (in Antigravity, pass the full scratch
+  path directly to `--post <scratch>/<file>` as a single unchained command
+  without `cd` or `Set-Location`, since the poster resolves `body_file`
+  beside the post file and runs `gh` in a fresh temp folder). Name each create post's `kind`:
   `spec` for a spec, `decision` for my decision, `lens-report` for a round
   comment, `status` for the status comment, `note` for any other issue
   comment; an issue, a pull request, a pull request review and a thread reply

@@ -156,7 +156,7 @@ function rulesFor(rules, h, warn, home = null, platform = DEFAULT_PLATFORM) {
     if (h.id === 'antigravity' && /^- \*\*Use your pinned GitHub App:\*\* .*$/m.test(blockText)) {
       const ghApp = literalToolPath(home, 'gh-app.mjs', platform);
       const poster = literalToolPath(home, 'poster.mjs', platform);
-      const next = `- **Use your pinned GitHub App:** run git writes through \`node ${ghApp.text} git --provider antigravity -- <git args>\`, and run GitHub writes through \`node ${poster.text}\` (when on) or \`node ${ghApp.text} gh --provider antigravity\`.`;
+      const next = `- **Use your pinned GitHub App:** run git writes through \`node ${ghApp.text} git --provider antigravity -- <git args>\`, and run GitHub writes through \`node ${poster.text}\` (when on) or \`node ${ghApp.text} gh --provider antigravity\`, each as its own unchained command (no \`;\`, \`&&\`, or \`|\`).`;
       blockText = blockText.replace(/^- \*\*Use your pinned GitHub App:\*\* .*$/m, next);
       if (ghApp.isLiteral) {
         warn('its rules hold your literal home path for prefix-matched tool commands; sessions read that file and may quote it.');

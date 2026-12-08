@@ -4963,6 +4963,29 @@ export function answerCall({ command, provider, cwd, canOverwrite = false, parse
     return true;
   }
 
+  // PACT-246: Antigravity's single-command allow rules reject compound operators, so compound calls to gh-app.mjs or poster.mjs are denied with a NEXT: nudge.
+  const ANTIGRAVITY_UNCHAINED_TOOLS = new Set(['gh-app.mjs', 'poster.mjs']);
+  const NODE_VALUE_FLAGS = new Set(['-r', '--require', '--import', '-C', '--conditions', '--loader', '--experimental-loader', '--env-file', '--env-file-if-exists', '--redirect-warnings', '--title', '--input-type']);
+  const NODE_INLINE_FLAGS = new Set(['-e', '--eval', '-p', '--print']);
+  /**
+   * Lowercased basename of the script file a `node` invocation runs, skipping leading node flags.
+   * @param {string[]} tokens
+   * @param {number} at
+   */
+  function nodeScriptBase(tokens, at) {
+    for (let i = at + 1; i < tokens.length; i++) {
+      const t = tokens[i];
+      if (t === '--') return i + 1 < tokens.length ? tokens[i + 1].replaceAll('\\', '/').split('/').pop().toLowerCase() : '';
+      if (NODE_INLINE_FLAGS.has(t)) return '';
+      if (NODE_VALUE_FLAGS.has(t)) { i++; continue; }
+      if (t.startsWith('-') && t !== '-') continue;
+      return t.replaceAll('\\', '/').split('/').pop().toLowerCase();
+    }
+    return '';
+  }
+  const agModes = shell === 'powershell' ? [psMode] : shell === 'bash' ? [bashMode] : [bashMode, psMode];
+  let sawAntigravityTool = false;
+
   for (const modeInfo of [bashMode, psMode]) {
     for (const seg of modeInfo.segments) {
       const tokens = seg.tokens;
@@ -4970,6 +4993,9 @@ export function answerCall({ command, provider, cwd, canOverwrite = false, parse
       const prog = at < tokens.length ? programName(tokens[at]) : '';
       seg.at = at;
       seg.prog = prog;
+      if (provider === 'antigravity' && !sawAntigravityTool && prog === 'node' && agModes.includes(modeInfo)) {
+        if (ANTIGRAVITY_UNCHAINED_TOOLS.has(nodeScriptBase(tokens, at))) sawAntigravityTool = true;
+      }
 
       if (checkTable) {
         if (prog) {
@@ -5079,6 +5105,13 @@ export function answerCall({ command, provider, cwd, canOverwrite = false, parse
   // command the owner approves is the rewritten one (PACT-187 S2).
   const identity = parser ? identityAnswer() : null;
   if (identity) return identity.decision === 'overwrite_ask' && tableAsk ? withTableAsk(identity, tableAsk) : identity;
+  if (provider === 'antigravity' && sawAntigravityTool && agModes.some(m => m.hasAnySeparator || m.hasRawNewline || m.hasEnclosingOrPipeOrBg || m.segments.length > 1)) {
+    return {
+      decision: 'deny',
+      id: 'antigravity-chained-tool',
+      reason: "The pact's guard blocks chained gh-app.mjs or poster.mjs calls in Antigravity so each command matches single-command allow rules without prompting. NEXT: run each gh-app.mjs or poster.mjs call as its own unchained command (no ;, &&, ||, |, &, subshell, or newline); for poster.mjs, pass the full scratch path directly to --post <file> with no cd or Set-Location.",
+    };
+  }
   return tableAsk;
 
   /** @returns {IdentityAnswer | null} */
