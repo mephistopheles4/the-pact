@@ -3480,3 +3480,37 @@ test('PACT-192: an include, a network-path value or a core.worktree in the workt
     assert.ok(rec.calls.some(c => dirOf(c) === g.root), `${label}: the filter sees git calls in the main worktree`);
   }
 });
+
+// PACT-245 C4: non-Claude machine (no Claude config folder, no claude binary on PATH), invoked from an external linked worktree.
+test('PACT-245 C4: show and remove --yes succeed without ~/.claude or claude on PATH, including from an external linked worktree', t => {
+  const f = makeRepo(t);
+  f.add('w1');
+  // Sibling linked worktree outside <main>/.claude/worktrees/ (simulates an Antigravity or Codex native worktree).
+  const external = join(tempDir(t, 'pact-cleaner-ext-'), 'ag-worktree');
+  f.git(f.root, 'worktree', 'add', '-q', external, '-b', 'ext-branch');
+
+  // Fresh home with no .claude directory, and PATH containing only git's own directory (no claude binary).
+  const emptyHome = tempDir(t, 'pact-cleaner-nocl-');
+  const gitBin = findGit(f.env);
+  assert.ok(gitBin, 'git must be found on PATH');
+  const gitOnlyEnv = { ...f.env };
+  for (const k of Object.keys(gitOnlyEnv)) if (k.toLowerCase() === 'path') delete gitOnlyEnv[k];
+  gitOnlyEnv.PATH = dirname(gitBin);
+  assert.equal(findClaude(gitOnlyEnv), null, 'isolated PATH must not contain claude');
+  assert.equal(existsSync(join(emptyHome, '.claude')), false, 'isolated home must not contain .claude');
+
+  const shown = f.run(['show'], { home: emptyHome, env: gitOnlyEnv, cwd: external });
+  assert.equal(shown.code, 0, shown.out);
+  const tags = tagsOf(shown.out);
+  assert.equal(tags.length, 1, shown.out);
+  assert.ok(block(shown.out, 'w1'), shown.out);
+  assert.equal(block(shown.out, 'ag-worktree'), null, 'external linked worktree must not be listed');
+
+  const removed = f.run(['remove', '--yes', tags[0]], { home: emptyHome, env: gitOnlyEnv, cwd: external });
+  assert.equal(removed.code, 0, removed.out);
+  assert.match(removed.out, /^RESULT: removed 1 left 0 changed 0$/m);
+  assert.equal(existsSync(f.wt('w1')), false, '.claude/worktrees/w1 should be removed');
+  assert.equal(existsSync(external), true, 'external linked worktree must remain untouched');
+  assert.ok(!branches(f).includes('w1'), 'merged branch w1 should be deleted');
+  assert.ok(branches(f).includes('ext-branch'), 'external worktree branch must remain untouched');
+});

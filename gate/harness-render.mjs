@@ -150,6 +150,7 @@ function rulesFor(rules, h, warn, home = null, platform = DEFAULT_PLATFORM) {
   const line = m && `Here the planning model is \`${m.planning}\`, the executor model \`${m.executor}\` and the light model \`${m.light ?? m.executor}\`.${Object.values(m).some(v => v?.includes(EFFORT_SLOT)) ? ` For \`${EFFORT_SLOT}\`, take the effort the tier table gives.` : ''}`;
   const keep = (kind, c) => (c === 'settings-env' && kind === 'unless' && !PROVIDERS.includes(h.id) ? false : h.capabilities.includes(c) === (kind === 'if'));
   let blockText = blocks(rules, keep, 'the rules file');
+  let warnedLiteral = false;
   if (PROVIDERS.includes(h.id) && !h.capabilities.includes('settings-env')) {
     blockText = blockText.replaceAll('__PACT_PROVIDER__', h.id);
     // Spec 0032 S4.3: Antigravity uses `gh-app.mjs git` and literal tool paths so commands stay prefix-matchable without env prefixes.
@@ -158,10 +159,18 @@ function rulesFor(rules, h, warn, home = null, platform = DEFAULT_PLATFORM) {
       const poster = literalToolPath(home, 'poster.mjs', platform);
       const next = `- **Use your pinned GitHub App:** run git writes through \`node ${ghApp.text} git --provider antigravity -- <git args>\`, and run GitHub writes through \`node ${poster.text}\` (when on) or \`node ${ghApp.text} gh --provider antigravity\`, each as its own unchained command (no \`;\`, \`&&\`, or \`|\`).`;
       blockText = blockText.replace(/^- \*\*Use your pinned GitHub App:\*\* .*$/m, next);
-      if (ghApp.isLiteral) {
-        warn('its rules hold your literal home path for prefix-matched tool commands; sessions read that file and may quote it.');
-      }
+      if (ghApp.isLiteral) warnedLiteral = true;
     }
+  }
+  // Spec 0036 S3: Antigravity uses a literal path for cleaner.mjs so commands stay prefix-matchable without $HOME expansion.
+  if (h.id === 'antigravity' && /^- \*\*Remove worktrees only through the cleaner,\*\* .*$/m.test(blockText)) {
+    const cleaner = literalToolPath(home, 'cleaner.mjs', platform);
+    const next = `- **Remove worktrees only through the cleaner,** \`node ${cleaner.text} show\`, then \`remove\` with its tags; it stops a finished session first. Each removal is a checkpoint.`;
+    blockText = blockText.replace(/^- \*\*Remove worktrees only through the cleaner,\*\* .*$/m, next);
+    if (cleaner.isLiteral) warnedLiteral = true;
+  }
+  if (warnedLiteral) {
+    warn('its rules hold your literal home path for prefix-matched tool commands; sessions read that file and may quote it.');
   }
   const lines = blockText.split('\n');
   effortWarnings(lines, h, warn);
