@@ -21,6 +21,8 @@ Pass `-R mephistopheles4/the-pact` to every `gh` command: a clone without the `o
 - [Pull requests as a triage surface](#pull-requests-as-a-triage-surface)
 - [Linear](#linear)
 - [Stacked pull requests](#stacked-pull-requests)
+  - [Create it, keep it current, mark it ready](#create-it-keep-it-current-mark-it-ready)
+  - [Merge it](#merge-it)
 - [When a skill says "publish to the issue tracker"](#when-a-skill-says-publish-to-the-issue-tracker)
 - [When a skill says "fetch the relevant ticket"](#when-a-skill-says-fetch-the-relevant-ticket)
 
@@ -403,12 +405,56 @@ Holds for a local session in a repo with a pair (the owner's local pin) in `~/.p
 
 ## Stacked pull requests
 
-A stack of pull requests, each based on the branch of the one below it, moves as one unit in the tracker.
+GitHub's [stacked pull requests](https://docs.github.com/en/pull-requests/get-started/about-stacked-prs)
+land a chain of pull requests in one merge. Run each command as Stacked pull
+requests in [`pact/review.md`](../../pact/review.md#posting) says: through
+`gh-app.mjs gh --provider <provider>` while an agent app is pinned, through
+`gh` with none. `gh stack <command> --help` is the last word on the extension
+(`gh extension install github/gh-stack`).
 
-- **Ready together.** Keep every pull request in the stack a draft until each one is through Test. Then mark them all ready at once.
-- **In review together.** When the stack is marked ready, move every item the stack works on to its review state at once: `In Review` on Linear. A GitHub issue stays open, with the stack's pull requests linked on it.
-- **Merge together.** Merge the whole stack at once, when all of it is reviewed.
-- **Done together.** When the stack merges, move every item it works on to its done state at once: `Done` on Linear; on GitHub, close each issue the stack's merge did not close.
+- **When work is a stack.** A change needs another that has not merged, and
+  each is its own pull request, bottom first. A stack is two or more pull
+  requests; `stack link` wants at least two. Work that does not depend on other
+  work is its own pull request or stack.
+- **Run it with flags, never a menu.** Never run `gh stack modify` or
+  `gh stack switch`, which only open menus. Exit code 9 means stacked pull
+  requests are off for the repository: tell the owner.
+
+### Create it, keep it current, mark it ready
+
+- **Create.** Branch from the one below, open each pull request as a draft
+  with that branch as its base, then link them by number, bottom first:
+  `stack link <bottom> <next>`. Never give `stack link` a branch name, which it
+  pushes.
+- **Keep current.** A change lower in the stack means every branch above it
+  rebases onto the new head and pushes with a lease on the head you read, bottom
+  first. The history must stay linear, each branch on the one below it, or the
+  stack cannot merge
+  ([managing stacks](https://docs.github.com/en/pull-requests/how-tos/create-pull-requests/managing-stacked-pull-requests)).
+  Each rebase is a new head: its Test evidence is taken again.
+- **Ready together.** Keep every pull request in the stack a draft until each
+  one is through Test. Then mark them all ready at once, and in the same step
+  move every item the stack works on to `In Review` on Linear. A GitHub issue
+  stays open, with the stack's pull requests linked on it.
+
+### Merge it
+
+- **A stack** merges with the asynchronous merge on its top pull request,
+  pinned to that pull request's reviewed head, as `pact/review.md` says. It
+  merges that one and every open one below it, all or nothing. First read the
+  stack (`api "repos/<owner>/<repo>/stacks?pull_request=<n>"`) and merge only
+  when each is out of draft, has its checks passing, and is at its reviewed
+  head. Never use `gh stack merge`, which pins no head.
+- **A single pull request** is not a stack. Merge it with the same
+  [asynchronous merge](https://docs.github.com/en/rest/pulls/pulls?apiVersion=2026-03-10#merge-a-pull-request-asynchronously),
+  pinned to the reviewed head:
+  `api -X PUT repos/mephistopheles4/the-pact/pulls/<n>/merge-async -H "X-GitHub-Api-Version: 2026-03-10" -f merge_method=squash -f sha=<full sha>`.
+- **`pending` isn't merged.** Read the merge's status until it says `merged`,
+  `enqueued` or `failed`, and report which, as `pact/review.md` says.
+- **Never `gh pr merge`.** GitHub refuses it on a stacked pull request, so its
+  `--match-head-commit` can't pin one; one merge route keeps both cases alike.
+- **Done together.** When the stack merges, move every item it works on to
+  `Done` on Linear at once; on GitHub, close each issue the merge did not close.
 
 ## When a skill says "publish to the issue tracker"
 
