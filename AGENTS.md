@@ -75,6 +75,13 @@ this repo; [`docs/reference.md`](docs/reference.md) says what is here.
 
 ## Reviewing a change here
 
+- **Every harness, every OS.** What the pact ships works on each harness in
+  [`harnesses/known.json`](harnesses/known.json) (Claude Code, Codex and
+  Antigravity), on Windows, macOS and Linux, the three OSes CI's jobs run on.
+  Never build a feature, tool, hook or install step for only some of them. A
+  combination it doesn't work on is a bug: file it and fix it, and don't
+  record it as out of scope. Where this machine can't run a combination, its
+  test runs in CI; if neither can, the record says so.
 - Each family of checks a change adds or tightens in the gate's code (`gate/`
   but its tests, `.github/workflows/`, `.github/dependabot.yml`) needs one bad
   case it is seen to catch, not one per check: a family is the checks one

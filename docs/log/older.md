@@ -4434,3 +4434,403 @@ The spec was posted in four revisions. The owner's two changes on the second wer
 - Spec revision 2: https://github.com/mephistopheles4/the-pact/issues/478#issuecomment-6659962011
 - Spec revision 3: https://github.com/mephistopheles4/the-pact/issues/478#issuecomment-6660340393
 - Spec revision 4: https://github.com/mephistopheles4/the-pact/issues/478#issuecomment-6660426116
+
+## A status comment per record, edited each round
+
+**2026-11-07**
+
+#412, standard tier, built by pact-412. The owner's words came relayed by backlog-head-chef: "its for the issue tracker, we can start it".
+
+On a record with many review rounds, the owner had to read every round comment to see where things stood. The review procedure (`claude/review.md`, Handling the reports) now says to post or edit one status comment on the record after each round's comment: the latest round's title line and signal table, the rows that wait on the owner with a link to the round, and a link to every round, newest first. The round comments stay the record, never edited, and nothing reads the status comment back.
+
+The comment is signed `status-<n>`, n the issue's or pull request's number, not a session's label, because rounds on one record often run in several sessions and a session label would make the next session's edit `edit/unsigned`. It holds none of what the poster's `edit/record` and `edit/decision` checks refuse, so the poster accepts every later edit. The round's "for you" rows replace the decision boxes #464 had already removed. No round comment links the status comment, and no spec pair ran, on the owner's word. `docs/poster.md` names the status comment as the routine use of `issue-comment-edit`. No ADR: ADR 0117 and ADR 0120 already decide the split and the checks.
+
+### Record
+
+- The ask and the spec, revision 1: https://github.com/mephistopheles4/the-pact/issues/412#issuecomment-6711932000
+- The owner's decision from chat: https://github.com/mephistopheles4/the-pact/issues/412#issuecomment-6711970957
+
+## The auto-compact window and the hand-off hooks
+
+**2026-11-07**
+
+#482, standard tier, specified by pact-compact and built by pact-482-build, led by backlog-head-chef. The owner's words came relayed by the lead session.
+
+A session that auto-compacts lost its place. The pact now sets Claude Code's auto-compact window and installs a hook that keeps a hand-off across compaction (ADR 0140). `auto-compact-window` joins the usage settings: a number of tokens, 100000 to 1000000 in steps of 10000, 400000 when unset, `0` for off, and no project may set it. With it on, the install copies `claude/hooks/compact-handoff.mjs` to `pact/hooks/`, writes `autoCompactWindow`, and merges five hook entries by key, leaving every other hook as it was. The hook asks the session once per turn, from 80000 tokens below the window, to update `~/.claude/pact/handoff/<session id>.md`, asks the compaction summary to name it, and puts it back (up to 8 KB, marked as the session's own notes, data) after compaction. The cloud copy always sets 400000 and has no Off.
+
+The gate changed in these ways. `hooks` left the banned keys of seam A and the install, and the overlay and the allow-list now hold the pact's hooks block exactly; seam A takes `--compact on|off`; the install merges `hooks` by key, never through the deep merge, and records the window it set; the dry run prints the window, each hook event it adds, updates or removes, and a warning per event holding a hook the pact did not install; the cloud tail does the same merge with jq (and the gate's Linux test image gains `jq` to run it). The threat model gained two edits, both for the owner's confirmation at merge: the accepted class "A compromised machine or sandbox", bounded so other local accounts and a session steered by in-scope text stay in scope, and a widened "Local copies on disk" that names a session's hand-off notes and their `.turn` files.
+
+Test took two rounds. Round 1 (the QA pair and the security pair) changed three things: the hand-off folder is created for the owner's account alone and the nudge asks for no secrets, the pact's hook is now the inner hook equal to the overlay's entry (an owner's command in its group stays, a second copy is taken out, a look-alike draws the warning), and seven tests that back no claim were cut. Round 2 (the QA pair and the standards pair) was the final one; its findings are on the issue. Two of its rows were the owner's call, decided in chat: the pact-entry key ignores a group's matcher (behaviour-lens, low) and is left as it is, since someone who put the hook in their own group may have meant it; and the hand-off folder's "owner-only" is scoped to Linux and macOS (reader-lens). CodeRabbit then reviewed 24b2e80; the owner took three of its four findings as doc sentences (the nudge assumes the window you set, the cloud wrapper is pasted again after a cloud revert, an inherited macOS ACL can defeat the folder's mode) and skipped the nitpick on a nested `permissions.hooks` test, under Tests added at limit 0.
+
+The spec was posted in six revisions and read by the spec pair on the fourth and by `executability-lens` alone on the fifth. The owner waived AGENTS.md's rule that a change to the default takes the sensitive route, as ADR 0101 recorded a waiver before; issue #484 (PR #485) then deleted that rule. The security pair reads the diff at Test. What only a real session shows is the owner's to check in the first sessions after install: the compaction point, the nudge and the hand-off write, the file coming back, and the Desktop Code tab, a `--bg` session, a cloud session and an Opus session.
+
+### Record
+
+- The ask and the spec, revision 6: https://github.com/mephistopheles4/the-pact/issues/482#issuecomment-6709493499
+- The owner's proceed, from chat: https://github.com/mephistopheles4/the-pact/issues/482#issuecomment-6709591758
+- Spec round 1 on r4, the spec pair: https://github.com/mephistopheles4/the-pact/issues/482#issuecomment-6708923880
+- Spec round 2 (final) on r5, `executability-lens` alone: https://github.com/mephistopheles4/the-pact/issues/482#issuecomment-6709253810
+- Test round 1 on 5a15f62, the dispositions and the QA reports: https://github.com/mephistopheles4/the-pact/issues/482#issuecomment-6710380047
+- Test round 1, the security pair's reports: https://github.com/mephistopheles4/the-pact/issues/482#issuecomment-6710380515
+
+## The cleaner unlocks a stopped session's lock
+
+**2026-11-07**
+
+#492, standard tier, built by pact-492 from spec revision 1. The owner's go-ahead came in chat through backlog-head-chef ("proceed on spec revision 1, without the spec pair"); the spec pair did not run.
+
+`claude --bg -w <name>` locks the worktree it makes, and the cleaner never forces, so twelve stopped sessions' worktrees were left for `claude rm`. The cleaner now reads the lock's reason. A reason that is exactly `claude session <folder> (pid <digits>)`, with the worktree's own folder name compared as built text, is a *session lock*. A running session is already kept as "in use" through its status file before any lock is read, so a session lock on a candidate is a stopped session's.
+
+`show` says `locked by a stopped session; remove unlocks it` for a session lock and still says `locked, git will refuse` for any other. The tag covers the lock's reason, so a lock added, dropped or changed after `show` reads as changed. `remove` runs `git worktree unlock` and then the same unforced `git worktree remove`; if git refuses (changed or untracked files, a submodule), the cleaner locks the worktree again with the same reason, and adds `the lock was not put back` if that fails too. The reason and the pid are never printed.
+
+This loosens one promise in `docs/cleaner.md`: "a lock is left" became "a session lock is unlocked and any other lock is left". ADR 0124's "never forces" holds, since unlocking passes no force flag, so no ADR was written.
+
+The cleaner's how-to lost its third line, and `docs/cleaner.md` its Brigade section: both named the Brigade mod's `clean_up` and `/brigade done`, which grimoire #516 removed. A lead had read that line and told the owner to type `/brigade done`. The `--recoverable` flag stays as it was; only its Brigade wording in the code comment went.
+
+### Record
+
+- The ask, the spec and the owner's go-ahead: https://github.com/mephistopheles4/the-pact/issues/492
+
+## /scry asks where we are
+
+**2026-11-07**
+
+#489, quick tier, built by pact-489. The owner's words came relayed by backlog-head-chef: "scry it is, let's file it and start it".
+
+A new pact command, `/scry`, is the owner's "where are we?" typed into a session. It answers in a fixed shape, one line per item: what needs the owner (with the session's pick), what is in progress and what it waits on, and what landed since the owner last asked, with links. A heading with nothing under it is left out. "Needs me" comes first because it is what the owner scrolls for on a phone. The name avoids Claude Code's built-in `/status`.
+
+It sits beside `/make-it-so` and `/finis` and is owner-typed only (`disable-model-invocation: true`). Like those two it installs only when the configuration lists it, so it joins `PACT_COMMANDS` after `/scriptorium`, in both copies (`gate/shared.mjs`, `gate/install-core.mjs`), in the builder page's optional commands, and in the docs that list the commands. The `/scriptorium` command's own list of commands to skip when it reads the owner's material gains `scry`. The existing owner-only front-matter test and the shipped-commands seam A test now cover it; an install-core test row for the commands block lists it.
+
+### Record
+
+- The ask and the starting text: https://github.com/mephistopheles4/the-pact/issues/489
+
+## Tests added counts tests that pin how, not what
+
+**2026-11-07**
+
+#497, standard tier, built by pact-497. The owner's words came relayed by backlog-head-chef; the spec's proceed was recorded on the issue as an owner decision from chat.
+
+The default rules file's Tests added row now reads, in "Counted as": "Tests that earn no claim: none backs one, it repeats one that already does, or it pins how the work is done rather than what it does." It replaces "Tests beyond one per acceptance claim". The limit (`2 per change`) and "At the limit" are unchanged, so two such tests still pass free in a change; moving the default to `0` is a separate decision. The builder's default (`builder/parts.mjs`) carries the same line, and `cloud-sessions/` and `builder/scriptorium.html` were regenerated. `builder/presets/ultra-code.json` keeps its old row.
+
+`integrity-lens` gained one report kind for a test that pins how the work is done: exact wording or source text, file layout, wall-clock timing, a vendor's internals, the platform's choices. It joins the kinds that point to a cut and never block on their own. The lens was at 291 of its 300 words, so other lines were trimmed to fit; the budget stays at 300 (it now stands at exactly 300). The trim changes no scope: the three cut-pointing kinds still apply only to tests the change adds or edits (ADR 0084), a test needs a reason in its own text to escape "backs nothing", and the first Test round caught a first trim that had loosened both. One line of the report shape, "Each finding gives its kind.", went.
+
+The owner's own configuration replaces cost-limits, so this change to the default does not reach their install until they edit their config.
+
+### Record
+
+- The ask and the starting text: https://github.com/mephistopheles4/the-pact/issues/497
+
+## The weekly usage limit can be turned off
+
+**2026-11-07**
+
+#501, standard tier, built by pact-501.
+
+`"usage-pause": false` in a user configuration turns the weekly limit off: the `usage-pause` part renders empty, the notice reads `Values set: usage-pause off.`, and the renderer's `VALUE` line reads `VALUE usage-pause off`. An absent key still means the default, 75%, and every configuration that sets a number, or nothing, renders byte for byte as before. The auto-compact window's off value, 0, still prints as `0`, not `off`.
+
+Three checks are loosened and one rule changes its meaning, so this is a spec change, read by the spec pair and the security pair and approved on the issue:
+- The config check takes `false` for `usage-pause` (`settingOk`).
+- The project comparison skips a user whose limit is off, so any project number is taken.
+- The install's home-render parser (`HOME_VALUE_RE`) accepts `off` for `usage-pause` only. The project parser stays strict, and a project can never turn the weekly limit off: the renderer refuses `false` with `project-looser`.
+- The "Usage still holds" Guard, the session line's "also" and a project's "the line in my user rules" keep their text and change their meaning while the weekly limit is off, and "the call to cut or stop work over usage is mine" goes with the weekly line. [ADR 0142](../adr/0142-the-weekly-usage-limit-can-be-off.md) records it and amends 0137. The threat model's standing-goal line now reads "usage holds only as a rule, and only while a usage limit is set".
+
+The dry run prints `WARN: the user configuration turns usage-pause off.` in place of the generic "sets usage-pause to" line. Scriptorium's Weekly limit row has the same On/Off chip as the session row and saves `false`; the page still reads no settings back from a saved file.
+
+**Rolling back past this change:** a pact before it refuses `false` with `config-value`, so set `usage-pause` to a number, or remove it, in `~/.claude/pact/config.json` first.
+
+The pact's default stays on at 75%, so `builder/default-config/` and `cloud-sessions/` did not change.
+
+Decided by the owner: the rendered session line and project line keep saying "the weekly rule" and "the line in my user rules" when the weekly limit is off, because the rules text stays byte for byte (ADR 0142); and the owner confirmed the threat-model widening and that the weekly usage control can be off. The owner's words came relayed by the lead session; the issue records the answers as relayed, not as an owner decision from chat.
+
+### Record
+
+- The ask: https://github.com/mephistopheles4/the-pact/issues/501
+- Spec revision 2: https://github.com/mephistopheles4/the-pact/issues/501#issuecomment-6714575329
+- Spec round 1: https://github.com/mephistopheles4/the-pact/issues/501#issuecomment-6714576947
+- Spec round 2 (final): https://github.com/mephistopheles4/the-pact/issues/501#issuecomment-6714653043
+- Spec revision 3: https://github.com/mephistopheles4/the-pact/issues/501#issuecomment-6714653384
+- The relayed proceed: https://github.com/mephistopheles4/the-pact/issues/501#issuecomment-6714688394
+- Test round 1: https://github.com/mephistopheles4/the-pact/issues/501#issuecomment-6714945301
+- Test round 2 (final): https://github.com/mephistopheles4/the-pact/issues/501#issuecomment-6715017426
+
+## A standing goal reaches the sessions its holder starts
+
+**2026-11-08**
+
+#505, thorough tier on the sensitive route, built by pact-505-build from spec v3.1, with two spec changes (v3.2: "a worktree removal"; v3.3, after Test round 1: the owner's words in a started session's chat beat the holder's reply and are recorded there, the holder's log is by kind, the threat-model clause adds a reply the session can't tell from its starter's, and AGENTS.md says a goal never stands for the owner's word for an install apply or mise trust).
+
+The Guards' fixed block (`stop-and-escalate` in `claude/CLAUDE.md`) gains one sentence in the standing-goal bullet and one bullet, "Working for a goal", about 165 words in all. The owner's words in a session's chat narrow a goal for that session and those it starts; text may narrow it only by keeping a step for the owner. A session the goal's holder started for it holds no goal: what the rules would bring to the owner, but the usage go-ahead and a worktree removal, goes to the holder, and only the holder's reply counts, logged as the holder's and never the owner's. One hop; with no reply the item waits for the owner.
+
+The docs that restate the rule say the same: `CONTEXT.md`, `README.md`, `docs/rule-reasons.md` (the goal row widened, "Working for a goal" added), `docs/agents/changing-rules.md` (protected-set items 1 and 2) and `docs/threat-model.md`, where "A standing goal decides alone" gains the started-session clause and its likelihood goes from 0.20 to 0.30 in the chart and the table. The `goal-note` eval still fits and is unchanged. The generated `cloud-sessions/` and `builder/scriptorium.html` follow; `builder/default-config/` was checked and needs no change, since the fixed block is not in it. [ADR 0146](../adr/0146-a-standing-goal-reaches-the-sessions-its-holder-starts.md) records why and amends 0137 and 0128; the spec called it 0143, and 0143 to 0145 landed first.
+
+This is a protected-set change. The merge ask names the class widening and rescore, the controls removed for a started session, the protected-set change and the outside-model flow. The grimoire half (the head-chef skill carrying no goal rule) is a separate issue.
+
+**Rolling back:** a revert PR, merged on the owner's confirm in chat once CI's two jobs pass on its head; then the normal dry run and the owner's apply. The threat-model score and the cloud paste revert with it.
+
+### Record
+
+- The ask: https://github.com/mephistopheles4/the-pact/issues/505
+- Design round 1 on spec v1: https://github.com/mephistopheles4/the-pact/issues/505#issuecomment-6720908019
+- Design round 2 on spec v2 (final): https://github.com/mephistopheles4/the-pact/issues/505#issuecomment-6720946816
+- Design round 3 on spec v3: https://github.com/mephistopheles4/the-pact/issues/505#issuecomment-6720947222
+- Spec v3.1: https://github.com/mephistopheles4/the-pact/issues/505#issuecomment-6720949190
+- Proceed: https://github.com/mephistopheles4/the-pact/issues/505#issuecomment-6723115820
+- Proceed, re-posted with the owner-decision mark: https://github.com/mephistopheles4/the-pact/issues/505#issuecomment-6723186056
+- Spec change, "a worktree removal" for "a cleaner removal": https://github.com/mephistopheles4/the-pact/issues/505#issuecomment-6723245789
+- Test round 1 on 600b2fa: https://github.com/mephistopheles4/the-pact/issues/505#issuecomment-6723461174
+- Owner decision, from chat, spec change v3.3: https://github.com/mephistopheles4/the-pact/issues/505#issuecomment-6723539871
+
+## Deny rules on raw `claude stop` and `claude rm`
+
+**2026-11-08**
+
+#439, standard tier with the security pair on the spec (round 2) and again at Test, built by pact-439-build. The proceed, the placement and the rule shape were the lead's picks under the owner's level-3 goal (decisions 407, 415, 429), not the owner's words.
+
+The change to the gate:
+
+- `claude rm *` joined the cleaner's deny rules: `CLEANER_DENY` holds eighteen rules, in `gate/install-core.mjs` and `gate/shared.mjs`. A record from before this change, holding the sixteen, gets the two added on the next install with the cleaner on.
+- A new user setting, `session-stop-deny` (`true` or `false`, off by default), owns eight rules, `claude stop *`, `claude kill *`, `claude daemon stop *` and `claude respawn *` each as a `Bash(...)` and a `PowerShell(...)` rule, in `STOP_DENY` (both files, held equal by a test). `stopDenyPlan` mirrors `cleanerDenyPlan` over its own list; the install joins the two plans into one deny plan and keeps each record apart (`cleanerDeny`, `stopDeny`). `parseRecord` refuses a `stopDeny` that is not a list of strings with `record-not-pact`.
+- The renderer takes the setting as a switch kind (`true` or `false` only), prints `VALUE session-stop-deny on` or `off`, and refuses it in a project configuration. The install's `HOME_VALUE_RE` takes only `on` or `off` for it. The overlay and the settings allow-list are unchanged, and so are the cloud copy and the default configuration.
+- The builder shows the setting as a checkbox under Session stop, and a fold lists its eight rules beside the cleaner's.
+- New tests: the matcher-model test (a stated model of Claude Code's matcher, where each new rule matches its bad cases and none of the neighbours, and none holds a mid `*`), the renderer's switch kind and its project refusal, the install's `VALUE` line and record bad cases, and the install end to end for on, off, the owner's identical rule, and planted entries in either record.
+
+Accepted gaps, as for the cleaner: a flag before the subcommand, a path-qualified or wrapped call and other spellings get past the rules. The classifier stands behind them unless an installed mod approves the call. Brigade's stop running outside permission rules, and whether Claude Code's `!` shell mode honours deny rules, are assumed and unmeasured; a field check after the owner's apply is written in `docs/agents/install.md`.
+
+Test round 1 widened the switch from `claude stop` alone to the four commands (a spec change to S1.2 and C9, decision 475): the adversarial lens found `claude kill` is the documented alias, and the supervisor stop and `respawn --all`, by Claude Code's docs, end every hosted session's turn at once. The lead also cut the builder test that backed no numbered claim.
+
+The threat model's "Removals lose local work" bullet names the `claude rm` rules, and a new bullet covers a raw stop getting past a speed bump. Both widen accepted classes, so the merge waits for a confirm: the lead's, at level 3, flagged big, recorded at merge as the lead's and not the owner's (decision 484: the lead confirmed the widened class and the 0.30/0.40 chart row at level 3, flagged big).
+
+The apply, and turning the switch on, are the owner's word in chat. This work stops at the dry run.
+
+**Rolling back:** set `session-stop-deny` to `false` and turn the cleaner off, apply, take the key out of the configuration, then revert the PR and reinstall the reverted text through the dry run and the owner's apply.
+
+### Record
+
+- The ask: https://github.com/mephistopheles4/the-pact/issues/439
+- Spec round 1 and round 2 (the final round): https://github.com/mephistopheles4/the-pact/issues/439#issuecomment-6727949933 and https://github.com/mephistopheles4/the-pact/issues/439#issuecomment-6728083639
+- Spec revision 3 and its build brief: https://github.com/mephistopheles4/the-pact/issues/439#issuecomment-6728098978 and https://github.com/mephistopheles4/the-pact/issues/439#issuecomment-6728103308
+- Test round 1 (all three pairs): https://github.com/mephistopheles4/the-pact/issues/439#issuecomment-6728645173
+- Test round 2 (the security pair, final): https://github.com/mephistopheles4/the-pact/issues/439#issuecomment-6728953812
+- The ADR: [0148](../adr/0148-deny-rules-come-only-behind-a-switch-that-owns-them.md)
+
+## gate-windows is a required check on main
+
+**2026-11-08**
+
+#474, quick tier, built by pact-474.
+
+Main's ruleset required only `gate`, so a PR could merge while `gate-windows` was still pending or failing. #473 merged that way. ADR 0095 planned for both checks to be required once `gate-windows` had its first green run on `main`, and that run had long since happened.
+
+On 2026-11-08 the head chef's session added `gate-windows` to the required checks of main's ruleset (24786267), with GitHub Actions (integration 15368) as its source. It made the change through the API, under the owner's account, on the owner's approval in chat. A read of the ruleset afterwards shows it active on the default branch. It lists both `gate` and `gate-windows`, each from integration 15368, and has no bypass actors. On the PR that carries this log, GitHub listed `gate-windows` among the required checks. With `gate` passed and `gate-windows` still running, the PR's merge state read BLOCKED, and it read CLEAN once `gate-windows` passed. The ruleset's pull-request rule asks for no approvals and no resolved threads, so neither of those caused the block.
+
+By the owner's choice, the threat model names neither check. ADR 0095 and this log hold the read.
+
+Every merge now waits for the slower Windows job. If `gate-windows` stops reporting, for example when its image label retires, it blocks every merge until the label moves or the check is dropped.
+
+**Rolling back:** the owner removes `gate-windows` from the ruleset's required checks. No code changed.
+
+### Record
+
+- The ask: https://github.com/mephistopheles4/the-pact/issues/474
+
+## Lenses launch as plain subagents
+
+**2026-11-08**
+
+#455, quick tier with the security pair on the diff, built by pact-455.
+
+A lens run as an in-process teammate holds the tools that message other sessions and the shared task list, so what it reads could reach them; the threat model named no such flow. `claude/review.md`'s "Fresh and alone" step now launches each lens as a plain subagent, never as a named teammate. The threat model's "Review rests on rules" class names the flow left when a session breaks that step: it reaches your other sessions and the task list, and leaves the machine only when a session posts or sends it, a message to a cloud or Remote Control session included. "Local copies on disk" now names the task list's files.
+
+The change widens two accepted classes, which needs the owner's confirmed merge.
+
+**Rolling back:** revert the PR, then reinstall through the dry run and the owner's apply.
+
+### Record
+
+- The ask: https://github.com/mephistopheles4/the-pact/issues/455
+
+## The cloud mise pin moves to 2026.10.14
+
+**2026-11-08.** #477, quick tier, built by pact-477. The weekly advisory watch found GHSA-43hx-4j66-v486 (High, affected `< 2026.10.14`): an untrusted project config could place a repository directory first on PATH through a trust-exempt `path:` tool version. The cloud setup pinned mise `2026.10.2`, so it reached the pin.
+
+### What changed
+
+`CLOUD_PINS` in `cloud-sessions/gen.mjs` now holds `MISE_VERSION` `2026.10.14` and `MISE_SHA256` `5bc573bc…d47f2`; running `gen.mjs` regenerated `cloud-setup.sh` and `cloud-setup-wrapper.sh`. Nothing else moved: the committed minisign key is the one for key id `64113EDF160FDEC2`, unchanged. The security fix overrides the two-week age rule in [ADR 0088](../adr/0088-the-cloud-setup-installs-a-pinned-verified-node.md#the-pin-bump); the release is dated 2026-10-18 (its signed checksum file carries that timestamp), so the 7-day limit was already past when the advisory was published.
+
+### The pin, checked as ADR 0088 says
+
+- **Signature:** the release's `SHASUMS256.txt` checked with `minisign` (Ubuntu 24.04's package, in a throwaway container) against the committed `cloud-sessions/keys/mise-minisign.pub`: "Signature and comment signature verified". A copy with one byte changed failed the check.
+- **Hash:** the linux-x64 tarball's hash in the checked file, `5bc573bc…d47f2`, matches the downloaded file.
+- **Setup:** the generated Node block, run alone in a clean `ubuntu:24.04` container, installed the new mise and a working `node`, `npm` and `npx` at the Node pin, with no `WARN`.
+
+### Next step for the owner
+
+Once this merges, paste `cloud-sessions/cloud-setup-wrapper.sh` into the cloud environment's setup field again: the live environment keeps running mise `2026.10.2` until then.
+
+**Rolling back:** revert the PR and paste the previous wrapper.
+
+## No read looks for this machine's paths
+
+**2026-11-08.** The owner asked to remove every rule that treats a path on this machine as something to check for or keep out of a post or a push. #368 had done this for the read before posting, and #464 T2 brought it back. Tier: quick; not on the sensitive-work list.
+
+### What was built (#506)
+
+- **`claude/review.md`:** the read before posting looks for a secret or a personal detail, and no longer for a path on this machine.
+- **`AGENTS.md` and `docs/agents/gate-tests.md`:** the read of commits before a push loses this machine's paths and names.
+- **`docs/rule-reasons.md`** says why no read looks for a path, naming #368, so the next rewrite sees it.
+- **Regenerated:** `cloud-sessions/` and `builder/scriptorium.html`; `builder/default-config/` needed no change.
+
+### Decisions
+
+- [ADR 0143](../adr/0143-no-read-looks-for-this-machines-paths.md): no read looks for this machine's paths. Amends ADR 0095 and ADR 0098.
+
+### Record
+
+- [The issue](https://github.com/mephistopheles4/the-pact/issues/506).
+
+## Record mode keeps paths and names
+
+**2026-11-08.** The owner asked to drop the rules about local paths, and then the user and host names too, from record mode. `--record` in the gate's test runner had replaced this machine's folders and names with placeholders and refused to write a record that still held one, which also failed passing runs with exit 3. Tier: standard; not on the sensitive-work list (decision 169).
+
+### What was built (#507)
+
+- **`gate/tests/run.mjs`:** `--record` writes everything printed, plus the result line, as printed. The scrub, the leak check and the imports only they used are gone. A record path inside the repo still exits 2, and a record that can't be written still exits 3 with `record refused`.
+- **`gate/tests/run.test.mjs`:** five scrub and leak tests cut; two shell tests rewritten (a failing run and a passing run, each recorded as printed); one new (a record that can't be written). The PR reads `Tests: +1 −5`.
+- **Texts:** `docs/agents/gate-tests.md`, the `run.mjs` header, the test file's headers, `fixtures/linux/run.sh` and the Dockerfile comment say the output is written as printed.
+- **Not changed:** `claude/review.md`, the `--host-fallback` reason check (`PLAIN_REASON`, a separate check, left as it is), and the rule that test output is posted only from record mode.
+
+### Decisions
+
+- [ADR 0145](../adr/0145-record-mode-writes-the-output-as-printed.md): record mode writes the output as printed. Amends ADR 0030, ADR 0098 and ADR 0143, strikes 0030's security-route sentence, and gives the reason the record-only posting rule stays.
+
+### Record
+
+- [The issue](https://github.com/mephistopheles4/the-pact/issues/507).
+- [The approved spec, revision 4](https://github.com/mephistopheles4/the-pact/issues/507#issuecomment-6722389800).
+- [Spec round 1](https://github.com/mephistopheles4/the-pact/issues/507#issuecomment-6722392021) and [spec round 2](https://github.com/mephistopheles4/the-pact/issues/507#issuecomment-6722394463).
+- [Test round 1](https://github.com/mephistopheles4/the-pact/issues/507#issuecomment-6722882504).
+
+## Review rounds stop at two a stage
+
+**2026-11-08**
+
+#431, thorough tier with the security pair, built by pact-431-build on spec r6, approved by the goal holder in decision 471 (the lead's decision at level 3, not the owner's words).
+
+The pact's default Cost limits gain a Review rounds row: two rounds at one stage, the second declared final; a new low is noted or filed, a new medium becomes a trade-off, a high security finding reopens the stage. The row is the owner's installed row word for word, in `claude/CLAUDE.md` and `DEFAULT_PARTS.costLimits`. Three edits in `claude/review.md` carry the readings: the round title line takes `[, reopened]` and `[, final]`, the status comment carries the same marks and names a further read, and a new "A stage's rounds" bullet says reruns, further reads outside the count, reopening, and the security bar at any severity.
+
+The three one-clause fixes from the further read on r6 (the build brief) are in: the `answered it in chat` fragment, the findings of a refused report routed before the read's comment is posted, and "its text appears in no post".
+
+Regenerated: `builder/scriptorium.html`, `cloud-sessions/CLAUDE.cloud.md`, `cloud-sessions/cloud-setup.sh` and `cloud-sessions/cloud-setup-wrapper.sh`; `builder/default-config/` was already up to date. The rendered default rules file measures 2,247 words against the 2,250 budget (rebased on `1427598`, `claude/CLAUDE.md` rendered with the default configuration and both pact tools on). Tests: +0 −0.
+
+[ADR 0147](../adr/0147-review-rounds-stop-at-two-a-stage.md) records why.
+
+**Rolling back:** revert the PR, regenerate, and paste `cloud-sessions/cloud-setup-wrapper.sh` into the cloud environment's setup field again. The owner's installed row is unaffected until an install.
+
+### Record
+
+- The ask: https://github.com/mephistopheles4/the-pact/issues/431
+- Spec r1: https://github.com/mephistopheles4/the-pact/issues/431#issuecomment-6727863970
+- Design round 1 on r1: https://github.com/mephistopheles4/the-pact/issues/431#issuecomment-6727949980
+- Status: https://github.com/mephistopheles4/the-pact/issues/431#issuecomment-6727954411
+- Spec r2: https://github.com/mephistopheles4/the-pact/issues/431#issuecomment-6727993746
+- Design round 2 on r2 (final): https://github.com/mephistopheles4/the-pact/issues/431#issuecomment-6728085161
+- Spec r3: https://github.com/mephistopheles4/the-pact/issues/431#issuecomment-6728105280
+- Design round 1, reopened, on r3: https://github.com/mephistopheles4/the-pact/issues/431#issuecomment-6728202336
+- Spec r4: https://github.com/mephistopheles4/the-pact/issues/431#issuecomment-6728227396
+- Design round 2 on r4 (final): https://github.com/mephistopheles4/the-pact/issues/431#issuecomment-6728344641
+- Spec r5: https://github.com/mephistopheles4/the-pact/issues/431#issuecomment-6728376696
+- Design further read on r5: https://github.com/mephistopheles4/the-pact/issues/431#issuecomment-6728456883
+- Spec r6: https://github.com/mephistopheles4/the-pact/issues/431#issuecomment-6728491989
+- Design further read on r6: https://github.com/mephistopheles4/the-pact/issues/431#issuecomment-6728568035
+- Build brief: https://github.com/mephistopheles4/the-pact/issues/431#issuecomment-6728583174
+
+## Scriptorium moves onto the aviation design system's bundle
+
+**2026-11-08**
+
+#427, standard tier, built by pact-427.
+
+`builder/scriptorium.html` now carries `dist/aviation.bundle.css` and `dist/aviation.behaviours.js` from `mephistopheles4/aviation-design-system` at `30685cc`, inline and byte for byte, in place of its hand-copied tokens and classes. The page's local tooltip, scheme toggle, tour, reset with undo, disclosure, dialogs, combobox, form fields, splitter, tabs and action chips are the design system's. The switch, the toast and the tag input stay local.
+
+The pin is held in reviewed code: `AVIATION_PIN` in `builder/build.mjs` holds the commit, the sha256 of each dist file, the pre-paint snippet and a URL allow-list per block. No file is added, so the builder kit's lists and the installer are untouched. `buildPage` refuses a page whose marks, hashes or pre-paint text differ from the pin, on every rebuild.
+
+Two page checks loosen, so this is a spec change, read by the spec pair and the security pair and approved on the issue:
+- `scripts` is exactly three plain scripts (pre-paint, behaviours, the page's own), and `script-hash` checks that the policy lists exactly their three hashes.
+- `external-url` and the CSS `url(` check allow, inside each pinned block, only the matches `AVIATION_PIN.urls` lists, in those counts. Outside the blocks nothing changes, and the other text checks scan the whole page.
+
+A re-pin changes every constant and is reviewed like any change to this repo, at its own tier. `docs/threat-model.md` gains one scope line and one accepted class, "Pinned design-system code", which treats the design system as the owner's own code: the inlined code runs with the page's powers, including a folder the user grants, and review of each pin is its control.
+
+The looks the owner kept stand in one local block of five entries after the bundle, headed with `aviation-design-system#22`, and go at the re-pin. One more page rule, the spacing of `details.av-disclosure > .av-disclosure-body`, stands outside the block and is carried to the same issue at the re-pin. The saved scheme key moves from `pact-config-scheme` to `aviation-scheme`, and the saved panel sizes move to the design system's keys, so each user's saved dark scheme and sizes reset once. The old keys stay in storage, so a revert brings them back.
+
+One behaviour changed: taking a preset still offers Undo on the Reset chip, but for the design system's ten seconds, where it used to stay until the next change. The page presses the chip twice and enters it, so the design system's own reset rules offer the Undo.
+
+**Rolling back:** revert the PR.
+
+### Record
+
+- The ask: https://github.com/mephistopheles4/the-pact/issues/427
+- Spec revision 3, final: https://github.com/mephistopheles4/the-pact/issues/427#issuecomment-6715106983
+- Spec round 2: https://github.com/mephistopheles4/the-pact/issues/427#issuecomment-6715058003
+- Build brief: https://github.com/mephistopheles4/the-pact/issues/427#issuecomment-6715110097
+
+## /scry answers with numbered asks
+
+**2026-11-08**
+
+#515, standard tier with the security pair, built by pact-515. The ask came in the lead's words and was filed with the owner's go in chat. The owner's own words: "What you just did there with what I'm asking from you is kind of what I want this [scry] command to do, and it hasn't been working very well so far because it's a lot confusing what's going on when I use it."
+
+`/scry` no longer answers with three headings (#489). It answers with numbered asks first, each with a bold question, at most two facts needed to answer it (plus a flag when the change touches hooks, settings or root-run setup, or the step needs its own yes) and the lead's pick in italics; then the steps only the owner can take, unnumbered; then a short "Moving" and "Done" tail. It uses no decision ids, session ids, tab names or tool names. The owner replies by number: "Yes, 1 to N", "yes to 2 and 4" or "yes except 3" answers those numbers with the lead's picks, and other words per number answer that number.
+
+The reply rule is the security-sensitive part, since a short numbered yes now stands in for the owner's confirm on acts the rules reserve to them. The security pair read the spec twice and once more at the end. What it settled, all in `claude/commands/scry.md`:
+
+- An ask that needs its own yes (an install apply, mise trust, a deletion by hand, a release or publish to users, a message to someone outside the session, a merge whose change touches hooks, settings or root-run setup or what the base branch's rules say to read closely, and any step the session can't undo or isn't sure it can) is reached only by a reply that names its number. A range or an exclusion never reaches it.
+- Only the owner's own typed reply answers; a relayed reply or a standing goal's text never does. The text carries this itself, since the command installs in every project and this repo's `AGENTS.md` does not.
+- Facts are read again just before each act; a merge goes against the head commit the ask described. A number whose facts changed is asked again.
+- Earlier numbers are void after a compaction or a resume. After acting, the session names each number and what it did; any record names the ask in words.
+- An ask carries a summary of its evidence and where to see the rest, never raw output or a secret.
+- `/make-it-so` never takes a step that needs its own yes, nor a number already answered; after a `/scry` answer it is "Yes, 1 to N".
+
+A plain merge stays inside "Yes, 1 to N", on the described head commit. A merge whose change touches hooks, settings or root-run setup needs its own yes, outside the range. Both were the lead's picks under its standing goal (decisions 302 and 317), not the owner's in chat, and the security pair asked for the owner to see both sides. The sensitive-route flag is also still open for the owner: the route was declined by the lead's decision, and the change matches the list through "authorization".
+
+The spec named before-and-after sample runs of a no-tools session as the evidence for the answer shape and the reply rules. One baseline run of the old text was made and failed the numbering; the rest were blocked by the auto-mode classifier and then dropped on the owner's word ("skip the runs", relayed by the lead, decision 324). So the by-number reply claims rest on that one baseline run, on the existing tests that check the command files' form, and on the lenses; no test reads what the text says, and none was added.
+
+The Brigade pane's to-do wording lives in grimoire's `head-chef` skill and is filed as mephistopheles4/grimoire#556. Until it lands, `/scry` and the pane differ.
+
+The builder page's `scry` blurb is written in the page itself, so it was edited there; the rebuild refreshed the embedded copy of both command files. The default configuration and the cloud scripts carry neither command and regenerated with no change. No gate code changed and no gate test was added.
+
+No ADR yet: whether a range reply counts as the owner's confirm for a plain merge is still the owner's call (decision 302 is the lead's), so an ADR waits on that answer. Test round 2 raised one more low, left as a note: the own-yes merge rule does not name CI workflows, which this repo's rules already say to read closely; the owner can have it named in `scry.md` and `make-it-so.md`.
+
+**Rolling back:** revert the PR, then reinstall the reverted text through the dry run and the owner's apply.
+
+### Record
+
+- The ask and the first spec: https://github.com/mephistopheles4/the-pact/issues/515 and its comment https://github.com/mephistopheles4/the-pact/issues/515#issuecomment-6724212790
+- Design round 1 (the spec pair): https://github.com/mephistopheles4/the-pact/issues/515#issuecomment-6724347119 ; revision 2: https://github.com/mephistopheles4/the-pact/issues/515#issuecomment-6724348515
+- Design round 2 (the security pair): https://github.com/mephistopheles4/the-pact/issues/515#issuecomment-6724453478 ; revision 3: https://github.com/mephistopheles4/the-pact/issues/515#issuecomment-6724461356
+- The closing read and its five amendments: https://github.com/mephistopheles4/the-pact/issues/515#issuecomment-6724624396
+- Test round 1 (the QA pair and the security pair): https://github.com/mephistopheles4/the-pact/issues/515#issuecomment-6724828389
+- Test round 2, the final round (the standards pair and `adversarial-lens`): https://github.com/mephistopheles4/the-pact/issues/515#issuecomment-6725045013
+
+## The status comment keeps only its newest reason line
+
+**2026-11-08**
+
+#503, standard tier with the security pair, built by pact-503.
+
+The poster's status edit, `issue-comment-edit --signed status-<n>` with n the `--issue` value, now drops the item's `Edited:` lines: the session's body holds none, and the poster adds the newest, so the status comment shows the latest round and one reason line. One shared function, `isStatusEdit`, decides it for both the body and the item checks. Every other edit keeps the append-only rule, and the author, target, signature, record, decision and leak checks run on a status edit as before.
+
+`claude/review.md` says to drop the old lines, read the comment and the round comments just before the edit, and restart a session refused right after an install. It also signs every pull request body `Signed: pr-<n>`, n the issue it works on, and gives the owner route for a body already posted unsigned: a changed line, scanned with `issue-comment --dry-run`, that the owner types on GitHub, never a squash message. This repo's template, `AGENTS.md` and `docs/agents/work-records.md` carry the `Signed:` line.
+
+The change narrows a control ADR 0120 names; the owner accepted it, and accepted the stale-read residual beside R60 (decision 180). [ADR 0144](../adr/0144-the-status-comment-keeps-only-its-newest-reason-line.md) records why.
+
+**Rolling back:** revert the PR, then reinstall through the dry run and the owner's apply. Status comments already trimmed keep their earlier lines in GitHub's history.
+
+### Record
+
+- The ask: https://github.com/mephistopheles4/the-pact/issues/503
+- Spec revision 5, final: https://github.com/mephistopheles4/the-pact/issues/503#issuecomment-6722422925
+- Spec round 1: https://github.com/mephistopheles4/the-pact/issues/503#issuecomment-6722424761
+- Spec round 2 (final): https://github.com/mephistopheles4/the-pact/issues/503#issuecomment-6722426592
+- Test round 1: https://github.com/mephistopheles4/the-pact/issues/503#issuecomment-6722658606
+- Test round 2 (final): https://github.com/mephistopheles4/the-pact/issues/503#issuecomment-6722660120

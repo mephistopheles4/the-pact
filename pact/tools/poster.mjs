@@ -1861,14 +1861,20 @@ export const NEXT_FOR = Object.freeze({
   'app/token': "NEXT: no token could be made for the pinned app, so nothing was sent. Run `gh-app.mjs status --provider <provider>` and follow its lines; check that the app is installed on this repo. If that doesn't clear it, tell the owner, and post nothing.",
 });
 
-/** A refused run: exit 2, a REFUSED line for each refusal, one NEXT line for each rule, straight above RESULT. */
-const refused = refusals => {
+/**
+ * A refused run: exit 2, a REFUSED line for each refusal, one NEXT line for each rule, straight above RESULT.
+ * A missing field on a known surface adds a NOTE line with that surface's filled post (PACT-257), fixed text with no value the session gave.
+ */
+const refused = (refusals, surface) => {
   // An old command line is told its one fixed line, which already covers the missing --post.
   const old = refusals.some(r => r.rule === 'usage/unknown-option');
+  const example = Object.hasOwn(EXAMPLES, surface ?? '') && refusals.some(r => r.rule === 'post/missing')
+    ? `NOTE: a filled ${surface} post, as its own JSON file beside its body_file: ${JSON.stringify(EXAMPLES[surface])}`
+    : undefined;
   const next = [...new Set(refusals.filter(r => !(old && (r.rule === 'usage/missing-option' || r.rule === 'usage/unknown-option'))).map(r => NEXT_FOR[`${r.rule} ${r.where}`] ?? NEXT_FOR[`${r.rule} ${r.where.replace(/\[\d+\]/g, '[n]')}`] ?? NEXT_FOR[r.rule]).filter(Boolean))];
   return {
     code: 2,
-    lines: [...refusals.map(r => `REFUSED ${r.rule} ${r.where}`), ...next, ...(old ? [OLD_OPTION_NEXT] : []), `RESULT: refused ${refusals.length}`],
+    lines: [...refusals.map(r => `REFUSED ${r.rule} ${r.where}`), ...(example ? [example] : []), ...next, ...(old ? [OLD_OPTION_NEXT] : []), `RESULT: refused ${refusals.length}`],
   };
 };
 
@@ -1889,7 +1895,7 @@ function prepare(argv, io, app) {
     if (parsed.refusals.length) return { result: refused(parsed.refusals) };
     if (parsed.surface === 'schema') return { result: { code: 0, lines: [JSON.stringify(SCHEMA, null, 2)] } };
     const { plan, refusals } = buildPlan(parsed, io.now ?? new Date(), app !== null);
-    if (refusals.length) return { result: refused(refusals) };
+    if (refusals.length) return { result: refused(refusals, parsed.surface) };
     // Each text field is scanned as its own field too, so a refusal names it (S5.3).
     const fields = [];
     if (plan.title !== undefined) fields.push({ field: 'title', text: plan.title });
