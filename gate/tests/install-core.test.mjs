@@ -2281,3 +2281,14 @@ test("spec 0030 C13: the pact's status line edited by hand is still the pact's: 
   assert.equal(plan({ type: 'command', command: 'node "/other/usage-pause.mjs" snapshot claude' }, on).op, 'wrapped');
   assert.equal(plan({ type: 'command', command: `${base}x` }, on).op, 'wrapped');
 });
+
+// PACT-264, C3: the Antigravity CLI runs its status line with no shell, split on spaces, so the path goes bare;
+// a path holding a space or a character outside the safe set gets no line.
+test('PACT-264 C3: an Antigravity status line path with a space or an unsafe character gets no line; a plain one goes bare', () => {
+  const plan = (/** @type {string} */ script) => core.statusLinePlan(core.readSettings('{}'), null, { on: true, script, platform: 'linux' }, 'antigravity');
+  assert.equal(plan('/h/a b/.pact/hooks/usage-pause.mjs').op, 'unsafe-path');
+  assert.equal(plan("/h/o'neil/.pact/hooks/usage-pause.mjs").op, 'unsafe-path');
+  const ok = plan('/h/.pact/hooks/usage-pause.mjs');
+  assert.equal(ok.op, 'set');
+  assert.equal(ok.value.get('command'), 'node /h/.pact/hooks/usage-pause.mjs snapshot antigravity');
+});
