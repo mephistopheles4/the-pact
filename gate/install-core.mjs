@@ -2362,9 +2362,11 @@ const POSIX_HOOK_NODE_RE = /^\/[^\p{Cc}]*\/node$/u;
 export function hookNodeOnPath({ path, execPath, realpath, isFile }) {
   for (const dir of path.split(':')) {
     if (!dir.startsWith('/')) continue;
-    const candidate = `${dir.replace(/\/+$/, '')}/node`;
-    if (!isFile(candidate)) continue;
+    if (!isFile(`${dir.replace(/\/+$/, '')}/node`)) continue;
     try {
+      // The folder resolved, the file not: a folder link made per shell (fnm's, under a runtime folder a reboot clears)
+      // goes, while a file link such as Homebrew's /opt/homebrew/bin/node stays as the PATH names it.
+      const candidate = `${realpath(dir).replace(/\/+$/, '')}/node`;
       return realpath(candidate) === realpath(execPath) && POSIX_HOOK_NODE_RE.test(candidate) ? candidate : execPath;
     } catch {
       return execPath;

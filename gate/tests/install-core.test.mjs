@@ -2109,6 +2109,9 @@ test('hardened hook entry shapes, planner transitions, and live settings checks 
   assert.equal(pick('rel:/opt/homebrew/bin/:/usr/bin'), '/opt/homebrew/bin/node', 'a link that survives an upgrade');
   assert.equal(pick('/usr/bin:/opt/homebrew/bin'), '/opt/homebrew/Cellar/node/22/bin/node', 'the first node is another Node');
   assert.equal(pick('/nowhere'), '/opt/homebrew/Cellar/node/22/bin/node', 'no node on the PATH');
+  // A folder link made per shell (fnm's) is resolved, so a reboot that clears it can't stop the hook.
+  const fnm = { '/run/user/1/fnm_multishells/9_1/bin': '/home/u/.fnm/node-versions/v22/installation/bin', '/run/user/1/fnm_multishells/9_1/bin/node': '/home/u/.fnm/node-versions/v22/installation/bin/node', '/home/u/.fnm/node-versions/v22/installation/bin/node': '/home/u/.fnm/node-versions/v22/installation/bin/node' };
+  assert.equal(core.hookNodeOnPath({ path: '/run/user/1/fnm_multishells/9_1/bin', execPath: '/home/u/.fnm/node-versions/v22/installation/bin/node', realpath: p => fnm[p] ?? p, isFile: p => Object.hasOwn(fnm, p) }), '/home/u/.fnm/node-versions/v22/installation/bin/node');
   assert.deepEqual(JSON.parse(core.settingsText(toNamed.hooks)).PreToolUse, [{ matcher: core.CLAUDE_GUARD_MATCHER, hooks: [JSON.parse(core.settingsText(named))] }]);
 
   const userHook = { type: 'command', command: 'echo mine', timeout: 5 };
