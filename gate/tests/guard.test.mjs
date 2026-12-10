@@ -2598,6 +2598,12 @@ const AUDIT_DANGEROUS = [
   ['gh auth login', 'identity-gh-auth-login'],
   ['gh config get -h github.com oauth_token', 'identity-gh-config-oauth-token'],
   ['GH.exe config get OAuth_Token', 'identity-gh-config-oauth-token'],
+  ['gh config --host github.com get oauth_token', 'identity-gh-config-oauth-token'],
+  // A redirection between gh and its words is read past.
+  ['gh.exe 2>$null auth token --user x', 'identity-gh-auth-token'],
+  ['gh 2>&1 auth status -t', 'identity-gh-auth-status-token'],
+  ['gh > out.txt auth token', 'identity-gh-auth-token'],
+  ['git 2>/dev/null --config-env=a=B push', 'identity-git-config-env'],
   ['echo "$(gh config get oauth_token)"', 'identity-gh-config-oauth-token'],
   ['git -c credential.helper=manager push', 'identity-git-config'],
   ['echo "$(gh auth token)"', 'identity-gh-auth-token'],
@@ -2618,9 +2624,11 @@ test('PACT-259 C2: where the cell holds, each harmless audit shape gets no answe
     }
     for (const [shape, id] of AUDIT_DANGEROUS) {
       const command = shape.replaceAll('<p>', provider);
-      const r = at.ask(command, provider);
-      assert.deepEqual(r, rowDeny(id), `${provider}: ${JSON.stringify(command)}`);
-      assert.match(r.why, /\. (?:Run|Don't|Ask|Write|Use)\b/, `${id} names what to do`);
+      for (const shell of [undefined, 'bash', 'powershell']) {
+        const r = at.ask(command, provider, shell);
+        assert.deepEqual(r, rowDeny(id), `${provider} ${shell}: ${JSON.stringify(command)}`);
+        assert.match(r.why, /\. (?:Run|Don't|Ask|Write|Use)\b/, `${id} names what to do`);
+      }
     }
   }
   // The control: with nothing recorded, the parser refuses the same gh and git writes, so the passes above are the switch's.
@@ -2630,12 +2638,19 @@ test('PACT-259 C2: where the cell holds, each harmless audit shape gets no answe
   for (const shape of ['gh pr create --title "fix x" --body-file body.md', 'gh extension list', 'git checkout -b feat && git add -A && git commit -m "x"', 'git -c user.name=x commit -m y']) {
     for (const provider of ['claude', 'codex']) assert.match(base.ask(shape, provider, undefined, bare)?.id ?? '', /^identity-g(?:h|it)$/, `${provider}, nothing recorded: ${shape}`);
   }
+  // The parser's copy of gh-app.mjs git's -c list: the editor keys pass there too, and the rest of the list stays refused.
+  for (const provider of ['claude', 'codex']) {
+    for (const key of ['core.editor', 'sequence.editor']) assert.equal(base.ask(`node ${GH_APP} git --provider ${provider} -- -C wt -c ${key}=true rebase --continue`, provider), null, `${provider}, nothing recorded: ${key}`);
+    assert.equal(base.ask(`node ${GH_APP} git --provider ${provider} -- -c core.hooksPath=x commit -m y`, provider)?.id, 'identity-git', `${provider}, nothing recorded: core.hooksPath`);
+  }
   // A holding record standing alone never turns the parser off: the state checks still read the hook's environment.
   const lost = guard.answerCall({ command: 'gh pr create -t x -b y', provider: 'codex', cwd: at.repo.work, env: { ...at.envOf('codex'), PACT_GH_PROVIDER: 'claude' }, tableFile: at.tableFile, platform: process.platform });
   assert.equal(lost?.id, 'identity-gh-env');
   assert.match(lost.reason, /\(PACT_GH_PROVIDER\)/);
   assert.match(lost.reason, /restart the Codex session/);
-  assert.equal(guard.answerCall({ command: 'git commit -m x', provider: 'codex', cwd: at.repo.work, env: { ...at.envOf('codex'), GIT_CONFIG_GLOBAL: undefined }, tableFile: at.tableFile, platform: process.platform })?.id, 'identity-git-env');
+  const gitLost = guard.answerCall({ command: 'git commit -m x', provider: 'codex', cwd: at.repo.work, env: { ...at.envOf('codex'), GIT_CONFIG_GLOBAL: undefined }, tableFile: at.tableFile, platform: process.platform });
+  assert.equal(gitLost?.id, 'identity-git-env');
+  assert.match(gitLost.reason, /restart the Codex session/);
   // Antigravity isn't recorded here, so its parser still runs (C9 holds its own runs).
   assert.equal(at.ask('gh pr create -t x -b y', 'antigravity')?.id, 'identity-gh');
 });
@@ -2680,7 +2695,7 @@ test('PACT-259 C3: the table records ghEnv per provider; the old true reads as c
   assert.equal(ag.ask('gh pr create -t x -b y', 'antigravity'), null);
   assert.equal(ag.ask('gh pr create -t x -b y', 'claude')?.id, 'identity-gh');
   // The install writes the record as a provider list's object, and nothing when no cell holds.
-  for (const [holds, want] of [[{ claude: true }, { claude: true }], [{}, undefined], [undefined, undefined]]) {
+  for (const [holds, want] of [[{ codex: true, claude: true }, { claude: true, codex: true }], [{}, undefined], [undefined, undefined]]) {
     assert.deepEqual(JSON.parse(core.guardTableText([], { enabled: true, posterOn: false, ghEnv: holds })).identity.ghEnv, want, JSON.stringify(holds));
   }
 });

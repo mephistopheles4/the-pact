@@ -134,7 +134,7 @@ export const GUARD_RULES = Object.freeze([
   identityRow('identity-gh-auth-status-token', 'contains', ['gh auth', '-t'],
     '-t (--show-token) would print gh\'s token. Run gh auth status without it, or node "$HOME/.pact/tools/gh-app.mjs" status --provider <provider>.', { program: 'gh', anyCase: true, flagCluster: true }),
   // PACT-259 (PACT-254 S4.2): gh reads oauth_token from the keyring, so on the owner's config it prints the owner's token.
-  identityRow('identity-gh-config-oauth-token', 'contains', ['gh config get', 'oauth_token'],
+  identityRow('identity-gh-config-oauth-token', 'contains', ['gh config', 'oauth_token'],
     'gh config get oauth_token would print gh\'s token. Run gh config list, or node "$HOME/.pact/tools/gh-app.mjs" status --provider <provider> to see the login.', { program: 'gh', anyCase: true }),
 ]);
 /**

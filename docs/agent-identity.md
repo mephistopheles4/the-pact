@@ -206,7 +206,7 @@ in the platform's secret store. `status` names it on its `store:` line.
     refuse only what changes who `gh` or `git` acts as, or hands out a
     credential: `gh auth token`, `login`, `logout`, `switch`, `refresh`,
     `setup-git`, `git-credential` and `-t` after `gh auth` (in a cluster such
-    as `-at` too, and inside `--show-token`); `gh config get` naming
+    as `-at` too, and inside `--show-token`); a `gh config` call naming
     `oauth_token`, which reads the keyring; `git --config-env`; and `git -c`
     or `git config` writes on `credential.`, `url.`, `http.`, `include`,
     `remote.`, `branch.`, `alias.`, `core.askpass` and `core.sshcommand`, a
@@ -224,8 +224,8 @@ in the platform's secret store. `status` names it on its `store:` line.
       program. A command inside another shell's string (`bash -c "gh auth
       token"`, `cmd /c`), under another launcher (`find -exec`, `Start-Process -ArgumentList`, a program's
       spawn), or in text handed to a shell or `eval` to run (a quoted
-      heredoc or a pipe into `bash` or `pwsh`) isn't read, and neither is a
-      redirection between `gh` and `auth`.
+      heredoc or a pipe into `bash` or `pwsh`) isn't read. A redirection
+      between `gh` and `auth` (`gh 2>$null auth token`) is read past.
       None of the rows is a Claude Code deny rule: a deny rule's `*` pattern
       can only match text.
     - **No env rows.** A command that sets, clears or unsets one of the
@@ -240,10 +240,15 @@ in the platform's secret store. `status` names it on its `store:` line.
     harness the hook runs no identity parser: a plain `gh` call, a `gh`
     write included, runs as the app through the shim, and a chained `git`
     write runs with the app's gitconfig. Only the rows above, and the gh and
-    git checks below, refuse; so a call whose own environment lost the
-    keys is still refused before anything runs, and a record alone never
-    turns the parser off. `git -c` on a key the `identity-git-config` row
-    doesn't name (`core.editor`, `user.name`) runs there too.
+    git checks below, refuse; so in a session whose own environment lost
+    the keys every `gh` and `git` call is still refused, and a record alone
+    never turns the parser off. Those checks read the session's
+    environment, never a change the call itself makes (`GH_CONFIG_DIR=…
+    gh …` runs). `git -c` on a key the `identity-git-config` row doesn't
+    name (`core.editor`, `user.name`) runs there too. The checks that
+    live only in the parser don't run there: a `gh-app.mjs git` call
+    naming another provider, or with Node flags before the script, isn't
+    refused.
   - **The hook's gh check.** With the gh environment installed, the hook
     denies a call that holds `gh` as a word, each with a fixed reason that
     names the case and never a value, when:

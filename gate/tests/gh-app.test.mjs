@@ -1827,7 +1827,7 @@ test('PACT-259 C4: through the shim gh\'s local commands run the recorded gh wit
     ['auth', 'status'], ['Auth', 'status', '--hostname', 'github.com'], ['auth', 'status', '-h', 'github.com'], ['auth', 'status', '-a'],
   ];
   for (const args of local) {
-    const w = world(t, { env: { GITHUB_TOKEN: 'ghp_callerToken000000000000000', GH_REPO: `${OWNER}/x` } });
+    const w = world(t, { env: { GITHUB_TOKEN: 'caller-token-value', GH_REPO: `${OWNER}/x` } });
     delete w.io.env.GH_CONFIG_DIR;
     w.state.gh = () => ({ status: 0, stdout: 'local\n', stderr: '' });
     assert.equal(await shim(w, ...args), 0, `${args.join(' ')}: ${printed(w).err}`);
@@ -1852,14 +1852,16 @@ test('PACT-259 C4: through the shim gh\'s local commands run the recorded gh wit
     ['config', 'get', 'oauth_token'], ['config', 'get', '-h', 'github.com', 'OAuth_Token'], ['config', 'set', 'editor', 'vim'], ['config', 'clear-cache'], ['config'],
     ['alias', 'set', 'x', 'pr list'], ['alias', 'import', 'f'],
     ['extension', 'install', 'o/gh-x'], ['extension', 'exec', 'x'], ['extension', 'browse'], ['ext', 'upgrade', '--all'],
+    ['--version', 'auth', 'login'], ['--help', 'Config', 'set', 'x', 'y'], ['-h', 'extension', 'install', 'o/gh-x'],
   ];
   for (const args of refused) {
     const w = world(t);
     assert.equal(await shim(w, ...args), 1, args.join(' '));
     refusedBeforeMint(w, 'gh/local', args.join(' '));
   }
-  // A leading flag that isn't --version or --help could still hide a subcommand; and today's entry keeps its own refusals.
-  for (const args of [['--hostname=github.com', 'auth', 'token'], ['-R', REPO, 'auth', 'token']]) {
+  // A leading flag that isn't --version or --help could still hide a subcommand, a local command naming another host is
+  // refused as any gh call is, and today's entry keeps its own refusals.
+  for (const args of [['--hostname=github.com', 'auth', 'token'], ['-R', REPO, 'auth', 'token'], ['auth', 'status', '--hostname', 'ghe.example'], ['--version', '--hostname=ghe.example']]) {
     const w = world(t);
     assert.equal(await shim(w, ...args), 1, args.join(' '));
     refusedBeforeMint(w, 'gh', args.join(' '));

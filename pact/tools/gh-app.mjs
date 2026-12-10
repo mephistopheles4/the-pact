@@ -1849,7 +1849,9 @@ function showsToken(args) {
 function shimLocal(args) {
   const [first = '', verb = ''] = args;
   const group = first.toLowerCase();
-  if (first === '--version' || first === '--help' || first === '-h' || group === 'help' || group === 'completion') return 'local';
+  // A root flag first is local only when no held group follows it, which gh would read as the subcommand.
+  if (first === '--version' || first === '--help' || first === '-h') return args.slice(1).some(a => GH_SHIM_HELD.has(a.toLowerCase())) ? 'refused' : 'local';
+  if (group === 'help' || group === 'completion') return 'local';
   if (!GH_SHIM_HELD.has(group)) return null;
   const lists = verb === 'list' || verb === 'ls';
   if (group === 'auth') return verb === 'status' && !showsToken(args.slice(2)) ? 'local' : 'refused';

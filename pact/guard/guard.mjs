@@ -1691,7 +1691,14 @@ function programRowMet(row, tokens, at, prog) {
   const read = (/** @type {string} */ t) => (row.anyCase ? anyCaseText(t) : t);
   if (UNREAD_WRAPPERS.has(prog)) return containsMatch(read(tokens.join(' ')), row.contains, row.wordEnd === true, row.flagCluster === true);
   if (prog !== row.program) return false;
-  const text = read([row.program, ...tokens.slice(at + 1)].join(' '));
+  // A redirection between the program and its words is read past (PACT-259): `gh 2>$null auth token` runs gh auth token.
+  const words = [];
+  for (let i = at + 1; i < tokens.length;) {
+    const next = scanLeadingRedir(tokens, i);
+    if (next > i) i = next;
+    else words.push(tokens[i++]);
+  }
+  const text = read([row.program, ...words].join(' '));
   return text.startsWith(row.contains[0]) && containsMatch(text, row.contains, row.wordEnd === true, row.flagCluster === true);
 }
 
