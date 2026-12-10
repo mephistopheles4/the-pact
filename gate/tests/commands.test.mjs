@@ -215,7 +215,7 @@ const SHIPPED = [...PACT_COMMANDS];
 const shipped = name => readFileSync(join(REPO, 'pact', 'commands', `${name}.md`), 'utf8').replace(/\r\n/g, '\n');
 
 // #PACT-141 C6
-test('C6: all shipped commands pass seam A, set disable-model-invocation, drop stale bare names, and are listed in help and scriptorium', t => {
+test('C6: all shipped commands pass seam A, set disable-model-invocation, drop stale bare names, are listed in help, and are left out of scriptorium\'s material', t => {
   const root = stage(t, Object.fromEntries(SHIPPED.map(n => [`pact/commands/${n}.md`, shipped(n)])));
   const r = runSeamA(root, undefined, { commands: SHIPPED.join(',') });
   assert.equal(r.code, 0, r.out);
@@ -231,8 +231,8 @@ test('C6: all shipped commands pass seam A, set disable-model-invocation, drop s
   // #PACT-162 C10: typing /setup or /audit finds the command by this word, which must stand alone; YAML would misread a colon and a space.
   assert.match(shipped('inscribe'), /^description: (?!.*: ).*\bsetup\b/m);
   assert.match(shipped('winnow'), /^description: (?!.*: ).*\baudit\b/m);
-  // Scriptorium lists the person's material by each command's name.
+  // Scriptorium leaves every pact command out of the person's material, so each is named there as code.
   const scriptorium = shipped('scriptorium');
-  for (const c of SHIPPED) assert.ok(scriptorium.includes(c), `scriptorium names ${c}`);
+  for (const c of SHIPPED) assert.ok(scriptorium.includes(`\`${c}\``), `scriptorium names ${c}`);
 });
 

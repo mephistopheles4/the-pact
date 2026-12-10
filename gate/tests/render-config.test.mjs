@@ -715,7 +715,8 @@ test('"password-manager" prints its VALUE line, and signet\'s part names no mana
   assert.equal(r.code, 0, r.out);
   assert.doesNotMatch(r.stdout, /^VALUE password-manager/m, r.out);
   // The notice names the values set, so the part's own line is what must match.
-  const part = text => text.split('\n').find(l => l.startsWith('- **Secrets through signet.**'));
+  // The whole bullet: its first line and each indented line under it.
+  const part = text => /^- \*\*Secrets through signet\.\*\*.*\n(?: {2}.*\n)*/m.exec(text)?.[0];
   assert.ok(part(r.bytes.toString('utf8')), 'the signet part is in the rules file');
   for (const text of texts) assert.equal(part(text), part(r.bytes.toString('utf8')));
 });

@@ -71,9 +71,21 @@ test('C3: the rules, commands and settings written for Claude Code are the sourc
   assert.deepEqual(readdirSync(at(h, '.claude/commands/pact')).sort(), wantCommands);
   for (const f of wantCommands) assert.equal(lf(read(h, `.claude/commands/pact/${f}`)), claudeCmd(source(`commands/${f}`)), `commands/pact/${f}`);
 
+  // The settings are the overlay, key for key, with each placeholder filled: nothing added, dropped or changed.
   const settings = JSON.parse(read(h, '.claude/settings.json'));
   const overlay = JSON.parse(source('settings.overlay.json'));
-  for (const event of Object.keys(overlay.hooks)) assert.ok(settings.hooks[event]?.length, event);
+  const filled = (want, got, at) => {
+    if (typeof want === 'string' && want.includes('__PACT_')) return assert.equal(typeof got, 'string', at);
+    if (want === null || typeof want !== 'object') return assert.deepEqual(got, want, at);
+    assert.ok(got !== null && typeof got === 'object' && Array.isArray(got) === Array.isArray(want), at);
+    assert.deepEqual(Object.keys(got).sort(), Object.keys(want).sort(), at);
+    for (const k of Object.keys(want)) filled(want[k], got[k], `${at}.${k}`);
+  };
+  // The install adds two keys: the terminal ask rule (PACT-240), and the compact window, which the compact hook is handed too.
+  const { autoCompactWindow, ...fromOverlay } = settings;
+  filled({ ...overlay, permissions: { ...overlay.permissions, ask: ['mcp__terminal__run_in_terminal'] } }, fromOverlay, 'settings');
+  assert.ok(Number.isInteger(autoCompactWindow) && autoCompactWindow > 0, String(autoCompactWindow));
+  for (const group of settings.hooks.Stop) for (const hook of group.hooks) assert.equal(hook.args.at(-1), String(autoCompactWindow), 'the compact hook has the window');
   const all = strings(settings);
   assert.deepEqual(all.filter(s => s.includes('__PACT_')), [], 'no placeholder is left');
   // A path may be quoted (the status line's command), so it may hold spaces.
@@ -179,7 +191,10 @@ test('C5, C8, C9, C29: one apply writes each harness its own render, binds every
   const finis = lf(read(h, '.pact/skills/pact-finis/SKILL.md'));
   assert.match(finis, /^---\nname: pact-finis\n(?:.*\n)disable-model-invocation: true\n---\n/);
   const noArchive = text => text.replace(/<!-- pact:if archive -->\n[\s\S]*?<!-- pact:end -->\n/g, '').replace(/<!-- pact:unless archive -->\n|<!-- pact:end -->\n/g, '');
-  const body = text => text.slice(text.indexOf('\n# finis '));
+  const body = text => {
+    assert.ok(text.includes('\n# finis '), 'the heading the body starts at is there');
+    return text.slice(text.indexOf('\n# finis '));
+  };
   assert.equal(body(finis), body(noArchive(source('commands/finis.md'))));
   assert.equal(read(h, '.pact/skills/pact-finis/agents/openai.yaml'), 'policy:\n  allow_implicit_invocation: false\n');
   // Opt-in make-it-so stays off unless listed; defaults like help install as skills.

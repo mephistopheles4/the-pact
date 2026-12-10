@@ -628,16 +628,17 @@ const sensitiveHome = (t, over = {}, edits = [], blocks = {}) => homeWith(t, { s
 
 // PACT-155 C3: the person's choices sit in the pact's wording, so a change to that wording reaches them.
 test('the sensitive key fills the list, the route and the stage into the pact\'s own text, and a reworded policy sentence reaches it', t => {
-  const r = render(t, sensitiveHome(t));
+  // Values unlike the source's own, so a render that ignored one would show it.
+  const r = render(t, sensitiveHome(t, { tier: 'Standard', plan: 'my-plan, low' }));
   assert.equal(r.code, 0, r.out);
   const prose = b => b.toString('utf8').replace(/\s+/g, ' ');
   // The values only: the words around them are the pact's to change.
-  for (const v of ['auth, payments and personal data', 'thorough', 'planning model at high', 'my-model at medium', ' at Build ']) assert.ok(prose(r.bytes).includes(v), v);
+  for (const v of ['auth, payments and personal data', 'standard', 'my-plan at low', 'my-model at medium', ' at Build ']) assert.ok(prose(r.bytes).includes(v), v);
   assert.doesNotMatch(prose(r.bytes), /crypto/);
   assert.equal(applyDiff(withoutOpenMarks(read(SOURCE)), r.diff.toString('utf8')), r.bytes.toString('utf8'));
   const reworded = read(SOURCE).replace(/That is\s+the sensitive route\./, 'That is the route I call sensitive.');
   assert.notEqual(reworded, read(SOURCE), 'the plant\'s target sentence is in the source');
-  assert.match(prose(render(t, sensitiveHome(t), sourceFile(t, reworded)).bytes), /auth, payments and personal data: thorough,.* That is the route I call sensitive\./);
+  assert.match(prose(render(t, sensitiveHome(t, { tier: 'Standard', plan: 'my-plan, low' }), sourceFile(t, reworded)).bytes), /auth, payments and personal data: standard,.* That is the route I call sensitive\./);
 });
 
 // PACT-155 C2: a configuration saved before the key renders the person's own text, as it did.
