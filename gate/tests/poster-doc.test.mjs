@@ -78,10 +78,13 @@ test('PACT-257: a post/missing refusal prints the filled post for its surface on
     const r = run(t, surface, without({ ...EXAMPLES[surface], repo: TARGET }, 'signer'));
     refuses(r, 'post/missing', 'signer');
     const notes = r.lines.filter(l => l.startsWith('NOTE: '));
-    assert.equal(notes.length, 1, `${surface}: ${out(r)}`);
+    assert.deepEqual(notes, [`NOTE: a filled ${surface} post, as its own JSON file beside its body_file: ${JSON.stringify(EXAMPLES[surface])}`], `${surface}: ${out(r)}`);
     const at = r.lines.indexOf(notes[0]);
-    assert.ok(r.lines[at - 1].startsWith('REFUSED ') && r.lines[at + 1].startsWith('NEXT: '), `${surface}: ${out(r)}`);
-    assert.deepEqual(JSON.parse(notes[0].slice(notes[0].indexOf('{'))), EXAMPLES[surface], surface);
+    assert.ok(r.lines[at - 1].startsWith('REFUSED ') && r.lines[at + 1].startsWith('NEXT: ') && r.lines.at(-2).startsWith('NEXT: '), `${surface}: ${out(r)}`);
+    // Control: a refusal of another rule prints no example.
+    const other = run(t, surface, { ...EXAMPLES[surface], repo: TARGET, extra: 1 });
+    refuses(other, 'post/unknown', 'extra');
+    assert.ok(!other.lines.some(l => l.startsWith('NOTE: ')), `${surface}: ${out(other)}`);
   }
 });
 

@@ -1740,10 +1740,10 @@ function editItem(plan, p, args, who, io, ctx, setPhase) {
   if (!read.ok) return { code: 4, lines: [saidLine(read.stderr, ctx), 'RESULT: unavailable'] };
   const c = editItemChecks(plan, parseJson(read.stdout), login);
   if (c.unusable) return { code: 4, lines: ['the item read could not be read', 'RESULT: unavailable'] };
-  if (c.refusals.length) return refused(c.refusals, plan.surface);
+  if (c.refusals.length) return refused(c.refusals);
   const ask = askEdit(plan, askItem(c.body), who, io, ctx);
   if (ask.lines) return { code: 4, lines: ask.lines };
-  if (ask.refusals?.length) return refused(ask.refusals, plan.surface);
+  if (ask.refusals?.length) return refused(ask.refusals);
 
   // The second stage (S6.1a): the whole body, with the item's mark and answers, is built and checked before the PATCH.
   plan.body = renderBody(plan);
