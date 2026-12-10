@@ -2038,7 +2038,10 @@ export const USAGE_PAUSE_DEFAULT = 75;
 // The longest --wrap value the script takes (its WRAP_RE).
 const WRAP_MAX = 8192;
 // The pact's snapshot command at the start of a statusLine command; text after it (a hand edit) still marks the line as the pact's.
-const PACT_STATUS_RE = /^node "([^"]+)" snapshot (claude|antigravity)(?: --wrap ([A-Za-z0-9_-]+))?(?=$|\s)/;
+// The path is quoted (Claude Code's line, and Antigravity's before PACT-264) or bare (Antigravity's: its CLI splits the line on spaces and runs it with no shell, so quotes would reach node).
+const PACT_STATUS_RE = /^node (?:"([^"]+)"|([A-Za-z0-9_.\/:~+-]+)) snapshot (claude|antigravity)(?: --wrap ([A-Za-z0-9_-]+))?(?=$|\s)/;
+/** The script path, harness and --wrap value of a PACT_STATUS_RE match. @param {RegExpExecArray | null} m */
+const statusParts = m => (m ? { script: m[1] ?? m[2], harness: m[3], wrap: m[4] } : null);
 /** The Antigravity CLI's settings file, where its status line sits (spec 0030 S5), home-relative. */
 export const AG_CLI_SETTINGS = '.gemini/antigravity-cli/settings.json';
 // The pact's status line there: stacked below the CLI's own (`stack_with_default`), not in place of it.
@@ -2078,10 +2081,18 @@ export function fillUsage(overlay, home, script, lines, platform = 'linux') {
 /** The overlay's usage hook groups for this script, filled. @param {any} overlayHooks @param {string} script @param {NodeJS.Platform} platform */
 export const usageHooksFor = (overlayHooks, script, platform) => hooksFor(overlayHooks, pathKey(script, platform), platform, isUsageHook);
 
-/** The script's path as the status line's shell command names it, in double quotes: forward slashes on Windows; null when it holds a character a shell would read inside the quotes. */
-/** @param {string} script @param {NodeJS.Platform} platform */
-const shellPath = (script, platform) => {
+/**
+ * The script's path as the status line's command names it, forward slashes on
+ * Windows. Claude Code runs the line in a shell: the path goes in double quotes,
+ * null when it holds a character a shell would read inside them. The Antigravity
+ * CLI splits the line on spaces and runs it with no shell, so quotes would reach
+ * node as part of the path: the path goes bare, null unless every character is
+ * one no shell and no splitter reads.
+ */
+/** @param {string} script @param {NodeJS.Platform} platform @param {string} [harness] */
+const shellPath = (script, platform, harness = 'claude') => {
   const p = platform === 'win32' ? String(script).replaceAll('\\', '/') : String(script);
+  if (harness === 'antigravity') return /^[A-Za-z0-9_.\/:~+-]+$/.test(p) ? p : null;
   return /["$`\\!%\r\n]/.test(p) ? null : `"${p}"`;
 };
 
@@ -2096,11 +2107,11 @@ const shellPath = (script, platform) => {
 /** @param {any} v @param {string} key @param {NodeJS.Platform} platform @param {string} [harness] @returns {{ original: Map<string, any> | null } | null} */
 export function ownStatusLine(v, key, platform, harness = 'claude') {
   if (!commandLine(v, harness) || typeof v.get('command') !== 'string') return null;
-  const m = PACT_STATUS_RE.exec(v.get('command'));
-  if (!m || m[2] !== harness || pathKey(m[1], platform) !== key) return null;
-  if (m[3] === undefined) return { original: null };
-  const text = Buffer.from(m[3], 'base64url').toString('utf8');
-  if (Buffer.from(text, 'utf8').toString('base64url') !== m[3]) return { original: null };
+  const m = statusParts(PACT_STATUS_RE.exec(v.get('command')));
+  if (!m || m.harness !== harness || pathKey(m.script, platform) !== key) return null;
+  if (m.wrap === undefined) return { original: null };
+  const text = Buffer.from(m.wrap, 'base64url').toString('utf8');
+  if (Buffer.from(text, 'utf8').toString('base64url') !== m.wrap) return { original: null };
   const original = new Map(v);
   original.set('command', text);
   return { original };
@@ -2130,7 +2141,7 @@ export function statusLinePlan(live, overlay, usage, harness = 'claude') {
     return original === null ? { value: undefined, op: 'removed' } : { value: original, op: 'restored' };
   }
   const tmpl = harness === 'claude' ? overlay?.get('statusLine') : AG_STATUS_TEMPLATE;
-  const quoted = shellPath(usage.script, usage.platform);
+  const quoted = shellPath(usage.script, usage.platform, harness);
   if (!isMap(tmpl) || typeof tmpl.get('command') !== 'string' || quoted === null) return { value: cur, op: 'unsafe-path' };
   const base = tmpl.get('command').replace(USAGE_SCRIPT_TOKEN, quoted);
   let want;
@@ -2153,7 +2164,7 @@ const STATUS_LINES = Object.freeze({
   removed: ['  - statusLine'],
   restored: ['  statusLine: your command put back as it was'],
   unwrappable: ['  WARN: settings.json statusLine is not a command the pact can wrap; it is left as it is, so the hook gets no figures from the harness.'],
-  'unsafe-path': ["  WARN: the hook script's path holds a character a shell reads inside quotes, so the pact sets no status line; the hook gets no figures from the harness."],
+  'unsafe-path': ["  WARN: the hook script's path holds a character the harness's status line can't run (inside quotes for Claude Code; a space or any shell character for Antigravity), so the pact sets no status line; the hook gets no figures from the harness."],
 });
 
 /**
@@ -2552,8 +2563,8 @@ export function guardMerge(live, { drop = [], want = [] }, platform = /** @type 
     if (kind === 'statusLine') {
       // The script the line names: the wanted one, else the one the recorded line ran.
       const rec = drop.find(d => keyOf(d) === key) ?? null;
-      const m = rec && isMap(rec.group) ? PACT_STATUS_RE.exec(String(rec.group.get('command') ?? '')) : null;
-      const at = wanted?.script ?? m?.[1] ?? null;
+      const m = rec && isMap(rec.group) ? statusParts(PACT_STATUS_RE.exec(String(rec.group.get('command') ?? ''))) : null;
+      const at = wanted?.script ?? m?.script ?? null;
       if (at === null) continue;
       const p = statusLinePlan(merged, null, { on: wanted !== null, script: at, platform }, format);
       if (p.value === undefined) merged.delete('statusLine');
