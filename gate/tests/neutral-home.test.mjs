@@ -91,9 +91,11 @@ test('C3: the rules, commands and settings written for Claude Code are the sourc
   // A path may be quoted (the status line's command), so it may hold spaces.
   const paths = all.flatMap(s => [...s.matchAll(/"([^"]+\.m?js)"|([^\s"]+\.m?js)/g)].map(m => m[1] ?? m[2]));
   assert.ok(paths.length >= 2, all.join('\n'));
-  const pact = at(h, '.pact');
+  // Windows paths may come with either separator (the status line's are forward), so both sides are read with slashes.
+  const slashed = p => p.replaceAll('\\', '/');
+  const pact = `${slashed(at(h, '.pact'))}/`;
   for (const p of paths) {
-    assert.ok(p.startsWith(pact), `${p} is under ~/.pact`);
+    assert.ok(slashed(p).startsWith(pact), `${p} is under ~/.pact`);
     assert.ok(existsSync(p), `${p} is installed`);
   }
 });
