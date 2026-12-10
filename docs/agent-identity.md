@@ -250,7 +250,13 @@ in the platform's secret store. `status` names it on its `store:` line.
     reads the same). Codex's hook isn't known to get its
     `shell_environment_policy` values, so Codex stays out of `ghEnv` and
     keeps the identity parser, while its shells still run `gh` through the
-    shim. For that
+    shim. `ghEnvState` names it instead: before a Codex call holding `gh` or
+    `git` as a word, the hook reads Codex's state, not its own environment.
+    `~/.codex/config.toml`'s `[shell_environment_policy.set]` must still hold
+    the values the install wrote, the gh config folder the placeholder alone,
+    and the pinned gitconfig must be a file. Otherwise the hook refuses,
+    naming the keys, and says to run the install's dry run and apply. For
+    the harness in `ghEnv`
     harness the hook runs no identity parser: a plain `gh` call, a `gh`
     write included, runs as the app through the shim, and a chained `git`
     write runs with the app's gitconfig. Only the rows above, and the gh and

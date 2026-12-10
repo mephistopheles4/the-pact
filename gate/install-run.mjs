@@ -400,7 +400,7 @@ async function main() {
       writeFileSync(live(stage, rel), bytes);
       destinations.push([rel, { dest, sha256: io.sha256(bytes), harness: core.PACT_ID }]);
     };
-    make(core.GUARD_TABLE_REL, core.GUARD_TABLE_DEST, core.guardTableText(rules, identitySwitch ? { enabled: true, posterOn: toolsOn.includes('poster'), ghEnv: Object.fromEntries(ghProviders.filter(p => core.GH_ENV_HOOK_LIVE[p]).map(p => [p, true])) } : null));
+    make(core.GUARD_TABLE_REL, core.GUARD_TABLE_DEST, core.guardTableText(rules, identitySwitch ? { enabled: true, posterOn: toolsOn.includes('poster'), ghEnv: Object.fromEntries(ghProviders.filter(p => core.GH_ENV_HOOK_LIVE[p]).map(p => [p, true])), ghEnvState: Object.fromEntries(ghProviders.filter(p => !core.GH_ENV_HOOK_LIVE[p]).map(p => [p, true])) } : null));
     if (process.platform === 'win32') {
       const launcherFormats = new Set([...wired.map(h => h.hooks.format), ...(claudeGuardOn ? ['claude'] : [])]);
       // PACT-186: with the gh environment, Claude Code's launcher names the install's Node, since the session's PATH is the recorded one.

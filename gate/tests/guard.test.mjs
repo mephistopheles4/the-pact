@@ -2655,17 +2655,71 @@ test('PACT-259 C2: where the cell holds, each harmless audit shape gets no answe
   assert.equal(at.ask('gh pr create -t x -b y', 'antigravity')?.id, 'identity-gh');
 });
 
-// PACT-254 C8: in a holding cell the state checks refuse a gh call while the gh config folder holds more than the
-// placeholder, for Claude Code and for Codex alike.
-test('PACT-254 C8: the state checks refuse a gh call with an extra file in the gh config folder, for Claude Code and for Codex', t => {
-  const at = holdingHome(t, { claude: true, codex: true });
-  for (const provider of ['claude', 'codex']) assert.equal(at.ask('gh pr list', provider), null, `${provider}, the placeholder alone`);
+// PACT-254 S5.2's C10-negative branch: Codex's hook doesn't see the policy's values (C10 left it unmeasured), so the
+// table names Codex as written, not holding. Its parser stays on, and the hook reads Codex's state: config.toml's
+// recorded entries, the gh config folder and the pinned gitconfig. A session's environment is the bare one here.
+function writtenHome(t) {
+  const at = holdingHome(t, {});
+  writeFileSync(at.tableFile, core.guardTableText(ROWS, { enabled: true, posterOn: true, ghEnvState: { codex: true } }));
+  const wanted = core.identityEnvWanted(at.home, { path: 'C:/shim;C:/tail' }, 'codex');
+  const toml = map => `model = "x"\n\n[shell_environment_policy.set]\n${[...map].map(([k, v]) => `${k} = ${core.tomlString(v)}\n`).join('')}\n[other]\nkey = 1\n`;
+  const config = join(at.home, '.codex', 'config.toml');
+  mkdirSync(dirname(config), { recursive: true });
+  const write = (map = wanted) => writeFileSync(config, toml(map));
+  write();
+  const bare = { HOME: at.home, USERPROFILE: at.home };
+  return { ...at, wanted, config, write, codex: command => at.ask(command, 'codex', undefined, bare) };
+}
+
+// PACT-254 C8: the state checks refuse a gh call while the gh config folder holds more than the placeholder. Claude
+// Code's half is PACT-186 C19's state check, above; this test holds Codex's, as a written cell.
+test('PACT-254 C8: the state checks refuse a Codex gh call with an extra file in the gh config folder', t => {
+  const at = writtenHome(t);
+  assert.equal(at.codex('gh pr list'), null, 'the placeholder alone');
   writeFileSync(join(at.pactDir, 'gh-config', 'state.yml'), 'x');
-  for (const provider of ['claude', 'codex']) {
-    const r = at.ask('gh pr list', provider);
-    assert.equal(r?.id, 'identity-gh-env', provider);
-    assert.match(r.reason, /holds a file besides hosts\.yml.*remove what the pact didn't write\./, `${provider}: the refusal names its way out`);
+  const r = at.codex('gh pr list');
+  assert.equal(r?.id, 'identity-gh-env');
+  assert.match(r.reason, /holds a file besides hosts\.yml.*remove what the pact didn't write\./, 'the refusal names its way out');
+});
+
+test('PACT-254 S5.2: where Codex is written but not holding, the hook reads config.toml\'s recorded entries, and the parser still answers', t => {
+  const at = writtenHome(t);
+  assert.equal(at.codex('gh pr create -t x -b y')?.id, 'identity-gh', 'the parser stays on');
+  const lostOf = map => {
+    at.write(map);
+    const r = at.codex('gh pr list');
+    assert.equal(r?.id, 'identity-gh-env');
+    assert.ok(!r.reason.includes(at.home.replaceAll('\\', '/')) && !r.reason.includes('C:/shim'), 'names keys, never a value');
+    assert.match(r.reason, /dry run, then its apply/);
+    return r.reason;
+  };
+  const without = k => new Map([...at.wanted].filter(([key]) => key !== k));
+  assert.match(lostOf(without('GH_TOKEN')), /\(GH_TOKEN\)/);
+  assert.match(lostOf(without('PATH')), /\(PATH\)/);
+  assert.match(lostOf(new Map([...at.wanted, ['GH_CONFIG_DIR', `${at.home}/elsewhere`]])), /\(GH_CONFIG_DIR\)/);
+  assert.match(lostOf(new Map([...at.wanted, ['PACT_GH_PROVIDER', 'claude']])), /\(PACT_GH_PROVIDER\)/);
+  writeFileSync(at.config, 'model = "x"\n');
+  assert.equal(at.codex('gh pr list')?.id, 'identity-gh-env', 'no table');
+  rmSync(at.config);
+  assert.equal(at.codex('gh pr list')?.id, 'identity-gh-env', 'no config file');
+  // The paths compare as paths do: on Windows, case and slashes aside.
+  const gh = at.wanted.get('GH_CONFIG_DIR');
+  at.write(new Map([...at.wanted, ['GH_CONFIG_DIR', process.platform === 'win32' ? gh.toUpperCase().replaceAll('/', '\\') : gh]]));
+  assert.equal(at.codex('gh pr list'), null, 'the same folder');
+  // git: the pinned gitconfig must be a file.
+  assert.equal(at.codex('git commit -m x')?.id, 'identity-git', 'the parser answers a plain git write');
+  rmSync(join(at.pactDir, 'gh-app-codex.gitconfig'));
+  assert.equal(at.codex('git status')?.id, 'identity-git-env');
+  // Claude Code, not named in ghEnvState, gets none of this.
+  assert.equal(at.ask('gh pr list', 'claude', undefined, { HOME: at.home, USERPROFILE: at.home }), null);
+});
+
+test('PACT-254 S5.2: the table refuses a ghEnvState that isn\'t providers set true, or that names a holding provider', () => {
+  const doc = identity => JSON.stringify({ rules: ALL, identity: { enabled: true, posterOn: true, ...identity } });
+  for (const identity of [{ ghEnvState: { codex: 'yes' } }, { ghEnvState: { nobody: true } }, { ghEnvState: {} }, { ghEnv: { codex: true }, ghEnvState: { codex: true } }]) {
+    assert.throws(() => guard.parseTableDoc(doc(identity)), /table/, JSON.stringify(identity));
   }
+  assert.doesNotThrow(() => guard.parseTableDoc(doc({ ghEnv: { claude: true }, ghEnvState: { codex: true } })));
 });
 
 test('PACT-259 C2: each parser refusal\'s handed-out form, run where the cell holds, gets no answer', t => {

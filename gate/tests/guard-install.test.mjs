@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { pathToFileURL } from 'node:url';
 import * as core from '../install-core.mjs';
 import { applyBound, basePath, commitAll, home, install, makeRepo, passed, refused, sharedRepo } from './install-harness.mjs';
 import { REPO } from './text.mjs';
@@ -662,14 +663,14 @@ test('PACT-258 C1: the identity rows install with agent-identity on every platfo
   assert.ok(OLD_ROW_DENY.length === 18 && dropped.every(l => /gh auth|--config-env/.test(l)), dropped.join('\n'));
   rows(h);
   assert.deepEqual(record(h).entries.filter(e => OLD_ROW_DENY.includes(e.value)), []);
-  // Codex and Antigravity without Claude Code: the same rows; Codex's gh environment, which the table doesn't record (S4.1), and none for Antigravity.
+  // Codex and Antigravity without Claude Code: the same rows; Codex's gh environment, which the table names as written, not holding (S4.1, S5.2), and none for Antigravity.
   const two = await seedIdentityHome(t, { harnesses: { install: ['codex', 'antigravity'] } });
   put(two, CODEX, { hooks: {} });
   put(two, AG, {});
   const dryTwo = run(two, { CLAUDE_CODE_REMOTE: undefined, CLAUDECODE: undefined });
   assert.match(dryTwo.stdout, /^\.codex\/config\.toml: gh environment would be written\r?$/m, dryTwo.out);
   assert.match(readFileSync(at(two, '.codex/config.toml'), 'utf8'), /^PACT_GH_PROVIDER = "codex"$/m);
-  assert.deepEqual(json(two, '.pact/guard/rules.json'), JSON.parse(core.guardTableText(core.guardRules(['agent-identity']), { enabled: true, posterOn: false })));
+  assert.deepEqual(json(two, '.pact/guard/rules.json'), JSON.parse(core.guardTableText(core.guardRules(['agent-identity']), { enabled: true, posterOn: false, ghEnvState: { codex: true } })));
   assert.ok(rowIds(two).includes('identity-gh-auth-token'));
 });
 
@@ -899,6 +900,16 @@ test('PACT-254 S5.2, C6: with Claude Code and Codex taken, the apply writes Code
   assert.ok(record(h).entries.filter(core.isCodexEnvEntry).every(e => e.harness === 'codex'), 'C7: status reads these entries as Codex\'s');
   assert.deepEqual(refreshes(h).map(r => r.provider), ['claude', 'codex']);
   assert.deepEqual(json(h, '.pact/guard/rules.json').identity.ghEnv, { claude: true }, 'Codex is not recorded as holding (S4.1)');
+  // S5.2's C10-negative branch: Codex is named as written, and the installed guard reads the config.toml this apply
+  // wrote as intact, for a Codex session whose environment lacks the values.
+  assert.deepEqual(json(h, '.pact/guard/rules.json').identity.ghEnvState, { codex: true });
+  const { answerCall } = await import(pathToFileURL(at(h, '.pact/guard/guard.mjs')).href);
+  const codexAsk = command => answerCall({ command, provider: 'codex', cwd: h, env: { HOME: h, USERPROFILE: h }, tableFile: at(h, '.pact/guard/rules.json'), platform: process.platform });
+  assert.equal(codexAsk('gh pr list'), null, 'the guard reads the install\'s own config.toml as intact');
+  const intact = readFileSync(at(h, CODEX_CONFIG), 'utf8');
+  writeFileSync(at(h, CODEX_CONFIG), intact.replace(/^GH_TOKEN = .*\r?\n/m, ''));
+  assert.match(codexAsk('gh pr list')?.reason ?? '', /\(GH_TOKEN\)/, 'and refuses once a key is gone');
+  writeFileSync(at(h, CODEX_CONFIG), intact);
   assert.match(applied.stdout, /^restart open Claude Code and Codex sessions; they keep the environment they started with\r?$/m, applied.out);
   assert.match(install(repo, h, { env: NO_SESSION }).stdout, /^Nothing to do\.\r?$/m);
   // C6: a recorded key the owner changed since is theirs, and the dry run refuses naming the key only.

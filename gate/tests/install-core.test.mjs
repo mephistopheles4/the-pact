@@ -1461,6 +1461,8 @@ test('PACT-254 S5.1: the gh environment is written for each taken provider with 
   // ghEnv reaches the table only when asked for.
   assert.equal(JSON.parse(core.guardTableText([], { enabled: true, posterOn: true })).identity.ghEnv, undefined);
   assert.deepEqual(JSON.parse(core.guardTableText([], { enabled: true, posterOn: true, ghEnv: { claude: true } })).identity.ghEnv, { claude: true });
+  // PACT-254 S5.2: ghEnvState names the written providers, leaving out any that hold.
+  assert.deepEqual(JSON.parse(core.guardTableText([], { enabled: true, posterOn: true, ghEnv: { claude: true }, ghEnvState: { claude: true, codex: true } })).identity.ghEnvState, { codex: true });
 });
 
 // PACT-186 C3: the install keeps its own copies of gh-app.mjs's placeholder and shim texts; they stay equal.

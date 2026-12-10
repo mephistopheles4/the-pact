@@ -2239,12 +2239,17 @@ export const guardRules = on => GUARD_RULES.filter(r => on.includes(r.switch));
 /**
  * rules.json's text for those rules, with optional identity configuration. `ghEnv` names each provider whose cell holds
  * the gh environment, as `{ <provider>: true }` (PACT-259); with none, the table records nothing, and the guard runs the
- * identity parser for every provider.
+ * identity parser for every provider. `ghEnvState` names each provider whose gh environment the install wrote where its
+ * hook can't see it (PACT-254 S5.2), and leaves out any `ghEnv` names: the guard reads that provider's state from its
+ * config file, and its parser stays on.
  */
 export const guardTableText = (rules, identity = null) => {
-  const holds = Object.keys(identity?.ghEnv ?? {}).filter(p => identity.ghEnv[p] === true).sort();
+  const named = (/** @type {Record<string, boolean> | undefined} */ m) => Object.keys(m ?? {}).filter(p => m?.[p] === true).sort();
+  const holds = named(identity?.ghEnv);
+  const written = named(identity?.ghEnvState).filter(p => !holds.includes(p));
   const ghEnv = holds.length > 0 ? { ghEnv: Object.fromEntries(holds.map(p => [p, true])) } : {};
-  return `${JSON.stringify(identity?.enabled ? { rules, identity: { enabled: true, posterOn: Boolean(identity.posterOn), ...ghEnv } } : { rules }, null, 2)}\n`;
+  const ghEnvState = written.length > 0 ? { ghEnvState: Object.fromEntries(written.map(p => [p, true])) } : {};
+  return `${JSON.stringify(identity?.enabled ? { rules, identity: { enabled: true, posterOn: Boolean(identity.posterOn), ...ghEnv, ...ghEnvState } } : { rules }, null, 2)}\n`;
 };
 
 /** The dry run's Guard rules line, covering cleaner rules and identity guard rules when active. */
