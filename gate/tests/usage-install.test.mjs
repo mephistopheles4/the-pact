@@ -201,6 +201,11 @@ test('spec 0030 S5: the usage hook goes into the Codex and Antigravity hooks fil
 
 // spec 0030 S5, C13: the Antigravity CLI's status line, stacked below its own; an owner's command wrapped and put back.
 const AG_CLI = ['.gemini', 'antigravity-cli', 'settings.json'];
+// The CLI runs a status line as it splits on spaces, with no shell (PACT-264).
+const agyRun = (command, input) => {
+  const [file, ...args] = command.split(/\s+/);
+  return spawnSync(file, args, { shell: false, input, encoding: 'utf8' });
+};
 test("spec 0030 S5, C13: the Antigravity CLI's status line is the pact's, stacked; an owner's is wrapped, still shows, and comes back as it was", t => {
   const repo = sharedRepo();
   const h = home(t);
@@ -216,8 +221,20 @@ test("spec 0030 S5, C13: the Antigravity CLI's status line is the pact's, stacke
   passed(dry);
   assert.match(dry.stdout, /^\.gemini\/antigravity-cli\/settings\.json: would be merged\r?\n {2}set statusLine \(the pact's snapshot command\)\r?$/m, dry.out);
   passed(applyBound(repo, h));
-  const quoted = process.platform === 'win32' ? usageScript(h).replaceAll('\\', '/') : usageScript(h);
-  assert.deepEqual(hooksFile(h, AG_CLI), { theme: 'dark', statusLine: { type: 'command', command: `node "${quoted}" snapshot antigravity`, stack_with_default: true } });
+  // PACT-264: the path goes bare, since the CLI splits the line on spaces and runs it with no shell.
+  const bare = process.platform === 'win32' ? usageScript(h).replaceAll('\\', '/') : usageScript(h);
+  assert.deepEqual(hooksFile(h, AG_CLI), { theme: 'dark', statusLine: { type: 'command', command: `node ${bare} snapshot antigravity`, stack_with_default: true } });
+  const payload = JSON.stringify({ quota: { 'gemini-weekly': { remaining_fraction: 0.6, reset_in_seconds: 86400 } } });
+  const asCli = agyRun(hooksFile(h, AG_CLI).statusLine.command, payload);
+  assert.equal(asCli.status, 0, asCli.stderr);
+  assert.ok(existsSync(join(h, '.pact', 'usage', 'antigravity.json')), 'run as the CLI runs it, the line writes the snapshot');
+  // A line an older install wrote, with the path quoted, is the pact's and is put right.
+  writeFileSync(join(h, ...AG_CLI), JSON.stringify({ theme: 'dark', statusLine: { type: 'command', command: `node "${bare}" snapshot antigravity`, stack_with_default: true } }));
+  const fix = install(repo, h);
+  passed(fix);
+  assert.match(fix.stdout, /^ {2}statusLine: updated\r?$/m, fix.out);
+  passed(applyBound(repo, h));
+  assert.equal(hooksFile(h, AG_CLI).statusLine.command, `node ${bare} snapshot antigravity`);
   const entry = JSON.parse(readFileSync(join(h, '.pact', 'install.json'), 'utf8')).entries.find(e => e.key === 'usage.antigravity.statusLine');
   assert.deepEqual([entry?.harness, entry?.path, entry?.value], ['antigravity', '.gemini/antigravity-cli/settings.json', hooksFile(h, AG_CLI).statusLine]);
   // Off takes it out.
@@ -236,8 +253,7 @@ test("spec 0030 S5, C13: the Antigravity CLI's status line is the pact's, stacke
   const wrapped = hooksFile(h, AG_CLI).statusLine;
   assert.deepEqual(Object.keys(wrapped), ['command', 'padding']);
   const now = Math.floor(Date.now() / 1000);
-  const payload = JSON.stringify({ quota: { 'gemini-weekly': { remaining_fraction: 0.6, reset_in_seconds: 86400 } } });
-  const ran = spawnSync(wrapped.command, { shell: true, input: payload, encoding: 'utf8' });
+  const ran = agyRun(wrapped.command, payload);
   assert.equal(ran.stdout, 'mine', ran.stderr);
   assert.ok(JSON.parse(readFileSync(join(h, '.pact', 'usage', 'antigravity.json'), 'utf8')).at >= now - 5, 'the snapshot is written');
   writeFileSync(join(h, '.pact', 'config.json'), `${JSON.stringify({ schema: 1, harnesses: { install: ['claude'] } })}\n`);
