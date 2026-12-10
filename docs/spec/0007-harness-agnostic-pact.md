@@ -344,6 +344,15 @@ round's comment on the issue lists each finding.
     two round-1 picks stand (items 63 and 66), and seven duplicate tests and
     plants go. "Yes, add it": promotion refuses a candidate whose commit
     isn't on `main` (S10, C34).
+77. Security, a control loosened, the owner: "Your plan sounds good, go
+    ahead with it" (PACT-256, from the GRIM-401 audit). Members in parallel
+    worktrees of one checkout changed the shared config and refs, so a pass
+    whose own tree was untouched came out inconclusive. The tree check now
+    counts, from the shared git folder, only its hooks, `info`, this work
+    tree's branch and that branch's config, and each config key that makes
+    git run a program. The rest of the shared config, refs, packed refs and
+    stash log go in a shared record that is reported and counts for nothing.
+    A lens that makes or moves another branch, or a tag, goes unseen (S12).
 
 ## S3 Terms
 
@@ -910,13 +919,20 @@ B.
   reads that folder as its last argument, so a run that pipes the script to
   `node` anyway still reads it, and a run naming no folder fails. It
   prints one hash for each top-level entry of the work tree, ignored files
-  included, for git's `HEAD`, `config`, `config.worktree`, `commondir`,
-  `hooks`, the hooks folder git's config names, `info`, refs (a linked
-  worktree's own too), stash log, index entries and the files of a half-done merge or
-  rebase, and last one hash of the whole record. It finds git's folders from
+  included, for git's `HEAD`, `config.worktree`, `commondir`,
+  `hooks`, the hooks folder git's config names, `info`, this work tree's
+  own refs, its branch's tip and config, the shared config's keys that make
+  git run a program (`core.hooksPath`, `core.fsmonitor`, `core.sshCommand`,
+  `filter.*`, `diff.*.textconv`, `merge.*.driver`, `alias.*`, `include*`
+  and the like), index entries and the files of a half-done merge or
+  rebase, and one hash of that whole record. Other work trees of the
+  checkout change the rest of the shared config, refs, packed refs and stash
+  log, so those go in a shared record with its own hash, reported and never
+  counted (S2 item 77). The whole record's hash is the last line. It finds git's folders from
   `.git` itself, since in a linked worktree it is a file. It records a link or
-  junction as its target, never following it. It runs git only to name the
-  hooks folder and list the index, last, with fsmonitor off and from the
+  junction as its target, never following it. It runs git only to read the
+  shared config, name the branch and its tip, name the hooks folder and list
+  the index, last, with fsmonitor off and from the
   system folder (`/` elsewhere than Windows), so neither a program a lens named
   in git's config nor a `git.exe` it left in the tree runs. That git fetches
   nothing (no lazy fetch, no protocol allowed), since a partial clone's fetch
@@ -926,7 +942,8 @@ B.
 
   After the pass the session stops any process the agent left running, runs the
   same command again before any other git, and compares: the same last line
-  means no change. On any difference or a failed run, it stops: it runs no git
+  means no change; a difference in the shared record alone is reported and
+  the pass stands. On any other difference or a failed run, it stops: it runs no git
   in that tree, changes nothing, counts the
   pass inconclusive and reports to the owner which lines differ. It keeps no
   copy and restores nothing.
@@ -1170,9 +1187,10 @@ were; the budgets and their tests went with PACT-114 (decision 197, C27).
   pass: one command, run as printed from outside the tree before and after,
   taking the folder as its last
   argument, whose record
-  covers every file and git's config, hooks, `info`, `HEAD`, refs, index
+  covers every file and git's hooks, `info`, `HEAD`, own refs, its
+  branch, the config keys that run programs, index
   entries and half-done merges and rebases, stays the same across a `git
-  status`, runs no
+  status` and across another work tree's push, new branch or stash, runs no
   program git's config names or the tree holds, and fails rather than record
   less. Any difference stops the session, which restores nothing and reports
   it.

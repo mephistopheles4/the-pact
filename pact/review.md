@@ -37,8 +37,11 @@ lenses to offer, and when.
   exactly as printed, putting only the work tree's top folder in its place: don't
   cut the script out, pipe it or edit it. It starts from your home folder, so no
   program or version pin in the tree picks the `node` that runs it. It covers
-  every file, ignored ones too, and git's config, hooks, `info`, `HEAD`, refs,
-  index entries and half-done merges and rebases.
+  every file, ignored ones too, and git's hooks, `info`, `HEAD`, this work
+  tree's own refs, its branch and that branch's config, each config key that
+  makes git run a program, index entries and half-done merges and rebases.
+  Other work trees of the checkout change the rest of git's config and refs, so
+  those go in a separate shared record.
 
   ```sh
   cd ~
@@ -55,9 +58,9 @@ lenses to offer, and when.
     if (s.isDirectory()) return `${id} dir ${s.mode}\n` + fs.readdirSync(file).sort().map(n => walk(path.join(file, named(n)), `${name}/${n}`)).join(``);
     return `${id} ${s.mode} ${s.isFile() ? sha(fs.readFileSync(file)) : `other`}\n`;
   };
-  const record = [];
-  const say = (text, name) => { record.push(`${sha(text)} ${JSON.stringify(name)}`); console.log(record.at(-1)); };
-  const line = (file, name) => { if (fs.lstatSync(file, { throwIfNoEntry: false })) say(walk(file, name), name); };
+  const record = [], others = [];
+  const say = (text, name, to = record) => { to.push(`${sha(text)} ${JSON.stringify(name)}`); console.log(to.at(-1)); };
+  const line = (file, name, to) => { if (fs.lstatSync(file, { throwIfNoEntry: false })) say(walk(file, name), name, to); };
   let own = `.git`;
   const dot = fs.lstatSync(own);
   if (!dot.isDirectory()) line(own, `.git`);
@@ -66,7 +69,10 @@ lenses to offer, and when.
   const shared = fs.existsSync(pointer) ? path.resolve(own, fs.readFileSync(pointer, `utf8`).trim()) : own;
   for (const n of [`HEAD`, `commondir`, `config.worktree`, `ORIG_HEAD`, `MERGE_HEAD`, `CHERRY_PICK_HEAD`, `REVERT_HEAD`, `rebase-merge`, `rebase-apply`, `sequencer`]) line(path.join(own, n), `git:${n}`);
   if (own !== shared) for (const n of [`refs`, `reftable`]) line(path.join(own, n), `git:own ${n}`);
-  for (const n of [`config`, `hooks`, `info`, `refs`, `reftable`, `packed-refs`, `logs/refs/stash`]) line(path.join(shared, n), `git:${n}`);
+  else for (const n of [`refs/worktree`, `refs/bisect`, `refs/rewritten`]) line(path.join(own, n), `git:own ${n}`);
+  for (const n of [`hooks`, `info`]) line(path.join(shared, n), `git:${n}`);
+  // Other work trees of this checkout change these too, so a change here is reported, not counted.
+  for (const n of [`config`, `refs`, `reftable`, `packed-refs`, `logs/refs/stash`]) line(path.join(shared, n), `shared:${n}`, others);
   for (const n of fs.readdirSync(`.`).sort()) if (n !== `.git`) line(named(n), n);
   // git runs from a folder the tree has no part in, so no program left there stands in for it,
   // and fetches nothing: a fetch runs programs the config names.
@@ -77,8 +83,15 @@ lenses to offer, and when.
     if (r.status !== 0 || r.stderr.length) throw new Error(`git: ${r.stderr}`);
     return r.stdout;
   };
+  // From the shared config: each key that makes git run a program, and the keys of this branch.
+  const keys = git(`config`, `--file`, path.join(shared, `config`), `--null`, `--list`).toString().split(`\0`);
+  const runs = /^(core\.(hookspath|fsmonitor|sshcommand|pager|editor|askpass|gitproxy|alternaterefscommand)|sequence\.editor|uploadpack\.packobjectshook|diff\.external|(alias|include|includeif|filter|credential|gpg|pager|difftool|mergetool)\..*|diff\..+\.(textconv|command)|merge\..+\.driver|remote\..+\.(uploadpack|receivepack))$/i;
+  say(keys.filter(k => runs.test(k.split(`\n`)[0])).join(`\0`), `git:config that runs programs`);
+  const branch = git(`branch`, `--show-current`).toString().trim(), ref = `refs/heads/${branch}`;
+  if (branch) say([...git(`for-each-ref`, `--format=%(refname) %(objectname)`, ref).toString().split(`\n`).filter(l => l.startsWith(`${ref} `)), ...keys.filter(k => k.startsWith(`branch.${branch}.`))].join(`\0`), `git:this branch`);
   line(path.resolve(git(`rev-parse`, `--git-path`, `hooks`).toString().trim()), `git:hooks in use`);
   say(git(`ls-files`, `--stage`, `-v`, `--sparse`), `git:index`);
+  console.log(sha(others.join(`\n`)), `shared record`);
   console.log(sha(record.join(`\n`)), `whole record`);
   ' "<top folder>"
   ```
@@ -87,7 +100,8 @@ lenses to offer, and when.
   again before any other git, and compare the last line, `<hash> whole record`,
   alone: the same means no change. On any difference, or if a run fails: stop
   there, run no git in that tree, change nothing, count the pass inconclusive,
-  and report to me which lines differ.
+  and report to me which lines differ. If only the `<hash> shared record` line
+  differs, the pass stands: report which `shared:` lines differ, in one line.
 
 ## The report template
 
