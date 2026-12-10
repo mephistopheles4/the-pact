@@ -202,7 +202,7 @@ flowchart LR
 
 - **Rules this boundary rests on (each a control):**
   - *Install apply and `mise trust`:* wait for the owner's word in chat.
-  - *Merges:* a merge is the session's own logged pick, reviewed after and pinned to its reviewed head; Claude Code's prompts and classifier and the ruleset's checks stop one.
+  - *Merges:* a merge is the session's own logged pick, reviewed after; Claude Code's prompts and classifier and the ruleset's checks stop one.
 
 - **Also accepted under `Review rests on rules`:**
   - *Base trust, table check, and product secrets:* a read-only lens takes the base on trust; the table check does not pair a state word with a disposition; a product's leaked secret is no security finding by itself.

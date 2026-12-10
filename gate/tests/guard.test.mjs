@@ -1276,14 +1276,19 @@ test('C4: gh write classification, tokenizer hardening, --% stop-parsing, and po
   assert.equal(nonFree?.id, 'identity-gh');
   assert.doesNotMatch(nonFree.reason, /poster\.mjs/);
   assert.match(nonFree.reason, /gh-app\.mjs" gh --provider codex/);
-  assert.equal(call('gh stack merge 7')?.reason, 'Plain gh writes are blocked while agent-identity is on for codex. Link open pull requests by number, bottom first, with node "$HOME/.pact/tools/gh-app.mjs" gh --provider codex -R <owner>/<repo> -- stack link <bottom> <next>. Don\'t use gh stack merge: it can\'t pin a reviewed head. Merge as "Stacked pull requests" in ~/.pact/review.md says.');
+  // PACT-255: a refused plain gh stack merge names the app's gh stack merge as its way out, and nothing about pinning.
+  const stackMerge = call('gh stack merge 7');
+  assert.equal(stackMerge?.id, 'identity-gh');
+  assert.match(stackMerge.reason, /gh-app\.mjs" gh --provider codex -R <owner>\/<repo> -- stack <args>/);
+  assert.match(stackMerge.reason, /stack merge <top> --yes --squash/);
+  assert.doesNotMatch(stackMerge.reason, /pin|Don't use gh stack merge/i);
   assert.equal(call('gh pr merge 1')?.reason, 'Plain gh writes are blocked while agent-identity is on for codex. Use node "$HOME/.pact/tools/gh-app.mjs" gh --provider codex -R <owner>/<repo> -- <args> (for assignees, pass --add-assignee <owner> explicitly; @me resolves to the app).');
 
   const posterOffTable = join(fx.guardDir, 'rules-noposter.json');
   writeFileSync(posterOffTable, JSON.stringify({ rules: ALL, identity: { enabled: true, posterOn: false } }));
   const freeNoPoster = call('gh pr create -t x -b y', { tableFile: posterOffTable });
   assert.doesNotMatch(freeNoPoster.reason, /poster\.mjs/);
-  assert.match(call('gh stack merge 7', { tableFile: posterOffTable })?.reason, /-- stack link <bottom> <next>\./);
+  assert.match(call('gh stack merge 7', { tableFile: posterOffTable })?.reason, /-- stack <args>/);
 });
 
 // #PACT-120 #PACT-119 C5
