@@ -4700,7 +4700,7 @@ function buildGhReason(provider, posterOn, isFreeText, group, pactDir, platform)
   const ghApp = provider === 'antigravity' ? formatLiteralTool(pactDir, 'gh-app.mjs', platform).text : '"$HOME/.pact/tools/gh-app.mjs"';
   const poster = provider === 'antigravity' ? formatLiteralTool(pactDir, 'poster.mjs', platform).text : '"$HOME/.pact/tools/poster.mjs"';
   if (group === 'stack') {
-    return `Plain gh writes are blocked while agent-identity is on for ${provider}. Link open pull requests by number, bottom first, with node ${ghApp} gh --provider ${provider} -R <owner>/<repo> -- stack link <bottom> <next>. Don't use gh stack merge: it can't pin a reviewed head. Merge as "Stacked pull requests" in ~/.pact/review.md says.`;
+    return `Plain gh writes are blocked while agent-identity is on for ${provider}. Run gh stack through the app with node ${ghApp} gh --provider ${provider} -R <owner>/<repo> -- stack <args>: link open pull requests by number, bottom first (stack link <bottom> <next>), and merge with stack merge <top> --yes --squash.`;
   }
   if (posterOn && isFreeText) {
     return `Plain gh writes are blocked while agent-identity is on for ${provider}. Use node ${poster} for free-text GitHub posts, or node ${ghApp} gh --provider ${provider} -R <owner>/<repo> -- <args> for other writes (for assignees, pass --add-assignee <owner> explicitly; @me resolves to the app).`;

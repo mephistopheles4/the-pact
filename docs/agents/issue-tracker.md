@@ -439,20 +439,16 @@ requests in [`pact/review.md`](../../pact/review.md#posting) says: through
 
 ### Merge it
 
-- **A stack** merges with the asynchronous merge on its top pull request,
-  pinned to that pull request's reviewed head, as `pact/review.md` says. It
-  merges that one and every open one below it, all or nothing. First read the
-  stack (`api "repos/<owner>/<repo>/stacks?pull_request=<n>"`) and merge only
-  when each is out of draft, has its checks passing, and is at its reviewed
-  head. Never use `gh stack merge`, which pins no head.
-- **A single pull request** is not a stack. Merge it with the same
-  [asynchronous merge](https://docs.github.com/en/rest/pulls/pulls?apiVersion=2026-03-10#merge-a-pull-request-asynchronously),
-  pinned to the reviewed head:
-  `api -X PUT repos/mephistopheles4/the-pact/pulls/<n>/merge-async -H "X-GitHub-Api-Version: 2026-03-10" -f merge_method=squash -f sha=<full sha>`.
-- **`pending` isn't merged.** Read the merge's status until it says `merged`,
-  `enqueued` or `failed`, and report which, as `pact/review.md` says.
-- **Never `gh pr merge`.** GitHub refuses it on a stacked pull request, so its
-  `--match-head-commit` can't pin one; one merge route keeps both cases alike.
+- **A stack** merges with `stack merge <top> --yes --squash` on its top pull
+  request, as `pact/review.md` says. It merges that one and every open one
+  below it, all or nothing. First read the stack
+  (`api "repos/<owner>/<repo>/stacks?pull_request=<n>"`) and merge only when
+  each is out of draft and has its checks passing. GitHub refuses
+  `gh pr merge` on a stacked pull request.
+- **A single pull request** is not a stack. Merge it with
+  `pr merge <n> --squash`.
+- **Read it back.** Report the merge once the pull request, or each one in the
+  stack, shows merged; report a failure or a merge queue's hold as it stands.
 - **Done together.** When the stack merges, move every item it works on to
   `Done` on Linear at once; on GitHub, close each issue the merge did not close.
 
