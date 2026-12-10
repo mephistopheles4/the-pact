@@ -1408,7 +1408,7 @@ test('PACT-185 C2: a write through the shim with no -R, --repo or GH_REPO is ref
     { args: ['pr', 'list', '--repo=a/b', `-R${OWNER}/y`], id: 'repo/shape' },
     { args: ['pr', 'list', '-R', `github.com/${OWNER}/x`], id: 'repo/shape' },
     { args: ['pr', 'list'], env: { GH_REPO: `github.com/${OWNER}/x` }, id: 'repo/shape' },
-    { args: ['auth', 'status', '-t'], id: 'gh' },
+    { args: ['auth', 'status', '-t'], id: 'gh/local' },
     { args: ['pr', 'list', '--hostname', 'ghe.example'], id: 'gh' },
     { args: ['api', '--hostname=ghe.example', 'user'], id: 'gh' },
     { args: ['api', 'http://github.localhost/x'], id: 'gh' },
@@ -1817,6 +1817,58 @@ test('PACT-186 C16: through --shim gh inherits the caller\'s standard input with
   assert.equal(today.stdio?.[0], 'pipe');
 });
 
+// PACT-259 C4 (PACT-254 S4.4): the shim runs gh's local commands with no token, against the placeholder alone, and keeps
+// an allow-list for auth, config, alias and extension, so what changes who gh acts as or prints a credential still fails.
+test('PACT-259 C4: through the shim gh\'s local commands run the recorded gh with no token minted, on the placeholder folder and four empty token keys whatever the caller set; the rest of auth, config, alias and extension is refused gh/local', async t => {
+  const local = [
+    ['--version'], ['--help'], ['-h'], ['help', 'pr'], ['completion', '-s', 'bash'],
+    ['extension', 'list'], ['ext', 'ls'], ['extensions', 'list'], ['alias', 'list'], ['config', 'list'],
+    ['config', 'get', 'git_protocol'], ['config', 'get', '-h', 'github.com', 'user'],
+    ['auth', 'status'], ['Auth', 'status', '--hostname', 'github.com'], ['auth', 'status', '-h', 'github.com'], ['auth', 'status', '-a'],
+  ];
+  for (const args of local) {
+    const w = world(t, { env: { GITHUB_TOKEN: 'ghp_callerToken000000000000000', GH_REPO: `${OWNER}/x` } });
+    delete w.io.env.GH_CONFIG_DIR;
+    w.state.gh = () => ({ status: 0, stdout: 'local\n', stderr: '' });
+    assert.equal(await shim(w, ...args), 0, `${args.join(' ')}: ${printed(w).err}`);
+    assert.equal(w.spy.fetches.length, 0, `${args.join(' ')}: no token minted`);
+    const run = ghSpawns(w);
+    assert.equal(run.length, 1, args.join(' '));
+    assert.deepEqual(run[0].args, args);
+    assert.equal(run[0].env.GH_CONFIG_DIR, join(w.home, '.pact', 'gh-config'), args.join(' '));
+    for (const k of ['GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN']) assert.equal(run[0].env[k], '', `${args.join(' ')}: ${k}`);
+    assert.equal(run[0].env.GH_REPO, undefined, args.join(' '));
+    assert.equal(run[0].env.PACT_GH_SHIM, '1', 'a nested gh still meets gh/loop');
+    assert.equal(printed(w).out, 'local\n');
+  }
+  // A caller's own gh config folder, in any letter case, is replaced, never kept beside the placeholder.
+  const cased = world(t, { env: { gh_config_dir: 'C:/owner/gh', Gh_Token: 'x' } });
+  assert.equal(await shim(cased, 'auth', 'status'), 0, printed(cased).err);
+  const env = ghSpawns(cased)[0].env;
+  assert.deepEqual(Object.keys(env).filter(k => /^(?:gh_config_dir|gh_token)$/i.test(k)).sort(), ['GH_CONFIG_DIR', 'GH_TOKEN']);
+  const refused = [
+    ['auth', 'token'], ['auth', 'status', '-t'], ['auth', 'status', '-at'], ['auth', 'status', '--show-token'], ['auth', 'status', '--show-token=x'],
+    ['auth', '-t', 'status'], ['auth', 'login'], ['auth', 'git-credential', 'get'], ['auth'],
+    ['config', 'get', 'oauth_token'], ['config', 'get', '-h', 'github.com', 'OAuth_Token'], ['config', 'set', 'editor', 'vim'], ['config', 'clear-cache'], ['config'],
+    ['alias', 'set', 'x', 'pr list'], ['alias', 'import', 'f'],
+    ['extension', 'install', 'o/gh-x'], ['extension', 'exec', 'x'], ['extension', 'browse'], ['ext', 'upgrade', '--all'],
+  ];
+  for (const args of refused) {
+    const w = world(t);
+    assert.equal(await shim(w, ...args), 1, args.join(' '));
+    refusedBeforeMint(w, 'gh/local', args.join(' '));
+  }
+  // A leading flag that isn't --version or --help could still hide a subcommand; and today's entry keeps its own refusals.
+  for (const args of [['--hostname=github.com', 'auth', 'token'], ['-R', REPO, 'auth', 'token']]) {
+    const w = world(t);
+    assert.equal(await shim(w, ...args), 1, args.join(' '));
+    refusedBeforeMint(w, 'gh', args.join(' '));
+  }
+  const today = world(t);
+  assert.equal(await main(['gh', '--provider', 'claude', '-R', REPO, '--', 'extension', 'list'], today.io), 1);
+  refusedBeforeMint(today, 'gh', 'today\'s entry');
+});
+
 const UNCONFIRMED = 'gh-app: a token revoke was not confirmed; it lives at most an hour\n';
 
 // PACT-186 C16: a cached anchor that turned private is found again, once; a fresh one is taken as found.
@@ -2091,6 +2143,20 @@ test('PACT-215 C1: gh-app.mjs git allows pure read-only git config queries and -
   ]) {
     const w = gitWorld(t);
     assert.equal(await main(['git', '--provider', 'antigravity', '--', ...args], w.io), 0, `${args.join(' ')}: ${printed(w).err}`);
+  }
+});
+
+// PACT-259 (PACT-254 S12): checkGitArgs lets the editor keys through, and keeps every other key on its list.
+test('PACT-259: gh-app.mjs git runs -c core.editor and -c sequence.editor, and still refuses the hooks, fsmonitor and credential keys', async t => {
+  for (const args of [['-C', 'wt', '-c', 'core.editor=true', 'rebase', '--continue'], ['-c', 'Sequence.Editor=true', 'rebase', '-i', 'HEAD~2'], ['-c', 'CORE.EDITOR=true', 'commit']]) {
+    const w = gitWorld(t);
+    assert.equal(await main(['git', '--provider', 'antigravity', '--', ...args], w.io), 0, `${args.join(' ')}: ${printed(w).err}`);
+    assert.deepEqual(w.spy.spawns.at(-1).args, args);
+  }
+  for (const args of [['-c', 'core.hooksPath=x', 'commit'], ['-c', 'core.fsmonitor=x', 'status'], ['-c', 'credential.helper=', 'push'], ['-c', 'core.editor=true', '-c', 'core.sshCommand=x', 'push']]) {
+    const w = gitWorld(t);
+    assert.equal(await main(['git', '--provider', 'antigravity', '--', ...args], w.io), 1, args.join(' '));
+    assert.ok(printed(w).err.includes(REASONS['git/override']), args.join(' '));
   }
 });
 

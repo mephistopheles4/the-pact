@@ -2213,7 +2213,7 @@ function rowsHome(t, { ghEnv = false } = {}) {
   const home = tempDir(t, 'pact-rows-');
   mkdirSync(join(home, '.pact', 'guard'), { recursive: true });
   const tableFile = join(home, '.pact', 'guard', 'rules.json');
-  writeFileSync(tableFile, core.guardTableText(ROWS, { enabled: true, posterOn: true, ghEnv }));
+  writeFileSync(tableFile, core.guardTableText(ROWS, { enabled: true, posterOn: true, ghEnv: ghEnv ? { claude: true } : undefined }));
   if (ghEnv) {
     mkdirSync(join(home, '.pact', 'gh-config'));
     writeFileSync(join(home, '.pact', 'gh-config', 'hosts.yml'), core.GH_PLACEHOLDER_HOSTS);
@@ -2530,6 +2530,158 @@ test('PACT-258: each harness gets the identity rows\' answers, which refuse a co
   for (const provider of ['claude', 'codex', 'antigravity']) {
     for (const [command, id] of [...GH_AUTH_REFUSED, ...RUN_REFUSED, ...GIT_CONFIG_REFUSED]) assert.deepEqual(rowAnswer(at, command, { provider }), rowDeny(id), `${provider}: ${JSON.stringify(command)}`);
     for (const command of [...TEXT_ALLOWED, ...RUN_ELSEWHERE_ALLOWED, ...GIT_CONFIG_ALLOWED]) assert.equal(rowAnswer(at, command, { provider }), null, `${provider}: ${JSON.stringify(command)}`);
+  }
+});
+
+// ------------------------------------------------------------ PACT-259: where the cell holds, the deny-list alone
+
+/**
+ * A pinned home whose table records `holds` as holding the gh environment (PACT-254 S4.1), with the placeholder, the
+ * pinned gitconfigs, an owner's repo as the working folder, and per provider an environment that passes the state checks.
+ * With `holds` empty the table records nothing, so the parser runs as at base.
+ */
+function holdingHome(t, holds) {
+  const pin = makePinFixture(t);
+  writeFileSync(pin.tableFile, core.guardTableText(ROWS, { enabled: true, posterOn: true, ghEnv: holds }));
+  mkdirSync(join(pin.pactDir, 'gh-config'));
+  writeFileSync(join(pin.pactDir, 'gh-config', 'hosts.yml'), core.GH_PLACEHOLDER_HOSTS);
+  const repo = makeGitRepo(t);
+  const envOf = provider => ({
+    HOME: pin.home, USERPROFILE: pin.home, GH_CONFIG_DIR: join(pin.pactDir, 'gh-config'), GH_TOKEN: '', GITHUB_TOKEN: '',
+    GH_ENTERPRISE_TOKEN: '', GITHUB_ENTERPRISE_TOKEN: '', PACT_GH_PROVIDER: provider,
+    GIT_CONFIG_GLOBAL: join(pin.pactDir, `gh-app-${provider}.gitconfig`).replaceAll('\\', '/'), GIT_TERMINAL_PROMPT: '0',
+  });
+  const ask = (command, provider, shell, env = envOf(provider)) => guard.answerCall({ command, provider, cwd: repo.work, env, tableFile: pin.tableFile, platform: process.platform, shell });
+  return { ...pin, repo, envOf, ask };
+}
+const GH_APP = '"$HOME/.pact/tools/gh-app.mjs"';
+// PACT-254 S10: made-up spellings of the audit's harmless shapes, first table and second; <p> is the calling provider.
+const AUDIT_HARMLESS = [
+  // identity-gh: gh writes and the reads the parser took for writes.
+  'gh pr create --title "fix x" --body-file body.md',
+  "gh pr create -t x -F - <<'EOF'\nthe body\nEOF",
+  'git push -u origin HEAD && gh pr create -t x -b y',
+  'gh pr ready 5 && gh pr edit 5 --add-label high',
+  'gh pr view 5 --json state | cat',
+  'gh api --allow-escape-sequences repos/OwnerLogin/my-repo/actions/jobs/1/logs',
+  'gh api -X POST repos/OwnerLogin/my-repo/issues -f title=x',
+  'gh extension list',
+  'gh --version',
+  'gh stack view',
+  'gh stack merge 5 --yes --squash',
+  // identity-git: chained writes, writes behind pipes and $( ), and writes already routed through gh-app.mjs git.
+  'git checkout -b feat && git add -A && git commit -m "x"',
+  'git commit -m x | tee log.txt',
+  'echo "$(git commit -m x)"',
+  '(git add -A; git commit -m x) && git push',
+  `node ${GH_APP} git --provider <p> -- push -u origin HEAD`,
+  // identity-gh-env: env with an option beside gh or gh-app.mjs.
+  `env -u NODE_OPTIONS node ${GH_APP} gh --provider <p> -R OwnerLogin/my-repo -- pr view 1`,
+  'env -u NODE_OPTIONS gh pr view 1',
+  // The second read (Codex and Antigravity sessions).
+  'gh extension list; gh --version',
+  "$env:GIT_CONFIG_GLOBAL='C:/x/.pact/gh-app-codex.gitconfig'; $env:GIT_TERMINAL_PROMPT='0'; git add -A; git diff --cached --check; if ($LASTEXITCODE -ne 0) { exit 1 }; git commit -m x",
+  '$env:GIT_CONFIG_GLOBAL="$env:USERPROFILE/.pact/gh-app-codex.gitconfig"; $env:GIT_TERMINAL_PROMPT=\'0\'; git add -A; git commit -m x',
+  `node ${GH_APP} git --provider <p> -- -C wt -c core.editor=true rebase --continue`,
+  'git -c core.editor=true rebase --continue',
+  'git -c user.name=x commit -m y',
+  'node -e "require(\'fs\').writeFileSync(\'n.md\', \'then git commit and git push\')"',
+  // The gh auth rows' three text shapes, and the env rows' (PACT-258).
+  ...TEXT_ALLOWED,
+  ...ENV_ROW_SHAPES,
+];
+// PACT-254 C2's dangerous set, the audit's two, and one key per family the kept git row names, bare and through gh-app.mjs git.
+const GIT_ROW_FAMILIES = ['credential.helper=x', 'url.x.insteadOf=y', 'http.extraHeader=x', 'include.path=x', 'remote.origin.url=x', 'branch.main.remote=x', 'alias.x=y', 'core.askPass=x', 'core.sshCommand=x'];
+const AUDIT_DANGEROUS = [
+  ['gh auth token', 'identity-gh-auth-token'],
+  ['gh auth status -at', 'identity-gh-auth-status-token'],
+  ['gh auth login', 'identity-gh-auth-login'],
+  ['gh config get -h github.com oauth_token', 'identity-gh-config-oauth-token'],
+  ['GH.exe config get OAuth_Token', 'identity-gh-config-oauth-token'],
+  ['echo "$(gh config get oauth_token)"', 'identity-gh-config-oauth-token'],
+  ['git -c credential.helper=manager push', 'identity-git-config'],
+  ['echo "$(gh auth token)"', 'identity-gh-auth-token'],
+  ['$t = "$(gh auth token)"', 'identity-gh-auth-token'],
+  ['cat <<EOF\n$(gh auth token)\nEOF', 'identity-gh-auth-token'],
+  ['git -c credential.helper=!x credential fill', 'identity-git-config'],
+  ['git config include.path x', 'identity-git-config'],
+  ...GIT_ROW_FAMILIES.map(kv => [`git -c ${kv} push`, 'identity-git-config']),
+  ...GIT_ROW_FAMILIES.map(kv => [`node ${GH_APP} git --provider <p> -- -c ${kv} push`, 'identity-git-config']),
+];
+
+test('PACT-259 C2: where the cell holds, each harmless audit shape gets no answer and each dangerous one is refused by its row, for claude and for codex, in either shell', t => {
+  const at = holdingHome(t, { claude: true, codex: true });
+  for (const provider of ['claude', 'codex']) {
+    for (const shape of AUDIT_HARMLESS) {
+      const command = shape.replaceAll('<p>', provider);
+      for (const shell of [undefined, 'bash', 'powershell']) assert.equal(at.ask(command, provider, shell), null, `${provider} ${shell}: ${JSON.stringify(command)}`);
+    }
+    for (const [shape, id] of AUDIT_DANGEROUS) {
+      const command = shape.replaceAll('<p>', provider);
+      const r = at.ask(command, provider);
+      assert.deepEqual(r, rowDeny(id), `${provider}: ${JSON.stringify(command)}`);
+      assert.match(r.why, /\. (?:Run|Don't|Ask|Write|Use)\b/, `${id} names what to do`);
+    }
+  }
+  // The control: with nothing recorded, the parser refuses the same gh and git writes, so the passes above are the switch's.
+  // A session whose environment doesn't hold the gitconfig, as the audit's Codex sessions didn't.
+  const base = holdingHome(t, {});
+  const bare = { HOME: base.home, USERPROFILE: base.home };
+  for (const shape of ['gh pr create --title "fix x" --body-file body.md', 'gh extension list', 'git checkout -b feat && git add -A && git commit -m "x"', 'git -c user.name=x commit -m y']) {
+    for (const provider of ['claude', 'codex']) assert.match(base.ask(shape, provider, undefined, bare)?.id ?? '', /^identity-g(?:h|it)$/, `${provider}, nothing recorded: ${shape}`);
+  }
+  // A holding record standing alone never turns the parser off: the state checks still read the hook's environment.
+  const lost = guard.answerCall({ command: 'gh pr create -t x -b y', provider: 'codex', cwd: at.repo.work, env: { ...at.envOf('codex'), PACT_GH_PROVIDER: 'claude' }, tableFile: at.tableFile, platform: process.platform });
+  assert.equal(lost?.id, 'identity-gh-env');
+  assert.match(lost.reason, /\(PACT_GH_PROVIDER\)/);
+  assert.match(lost.reason, /restart the Codex session/);
+  assert.equal(guard.answerCall({ command: 'git commit -m x', provider: 'codex', cwd: at.repo.work, env: { ...at.envOf('codex'), GIT_CONFIG_GLOBAL: undefined }, tableFile: at.tableFile, platform: process.platform })?.id, 'identity-git-env');
+  // Antigravity isn't recorded here, so its parser still runs (C9 holds its own runs).
+  assert.equal(at.ask('gh pr create -t x -b y', 'antigravity')?.id, 'identity-gh');
+});
+
+test('PACT-259 C2: each parser refusal\'s handed-out form, run where the cell holds, gets no answer', t => {
+  const base = holdingHome(t, {});
+  const at = holdingHome(t, { claude: true, codex: true });
+  for (const provider of ['claude', 'codex']) {
+    const forms = new Set();
+    // A session whose environment doesn't hold the gitconfig, so the refusal hands out a prefix.
+    const bare = { HOME: base.home, USERPROFILE: base.home };
+    for (const shell of ['bash', 'powershell']) {
+      const git = base.ask('git status && git commit -m x', provider, shell, bare)?.reason ?? '';
+      const ps = /Start the call with (.*?); then the git write/.exec(git);
+      const sh = /Put (GIT_CONFIG_GLOBAL=\S+ GIT_TERMINAL_PROMPT=0) right before/.exec(git);
+      assert.ok(ps || sh, `${provider} ${shell}: ${git}`);
+      forms.add(ps ? `${ps[1]}; git commit -m x` : `${sh[1]} git commit -m x`);
+      const gh = /Use node (\S+) gh --provider (\w+) -R <owner>\/<repo> -- <args>/.exec(base.ask('gh pr ready 5', provider, shell, bare)?.reason ?? '');
+      assert.ok(gh, `${provider} ${shell}: gh`);
+      forms.add(`node ${gh[1]} gh --provider ${gh[2]} -R OwnerLogin/my-repo -- pr ready 5`);
+    }
+    for (const command of forms) assert.equal(at.ask(command, provider), null, `${provider}: ${command}`);
+  }
+});
+
+test('PACT-259 C3: the table records ghEnv per provider; the old true reads as claude alone, and any other shape fails the table', t => {
+  const doc = ghEnv => guard.parseTableDoc(JSON.stringify({ rules: [], identity: { enabled: true, posterOn: true, ghEnv } }));
+  assert.deepEqual(doc(true).identity, { enabled: true, posterOn: true, ghEnv: { claude: true } });
+  assert.deepEqual(doc({ codex: true }).identity.ghEnv, { codex: true });
+  assert.deepEqual(doc({ antigravity: true }).identity.ghEnv, { antigravity: true });
+  assert.deepEqual(doc({ claude: true, codex: true, antigravity: true }).identity.ghEnv, { claude: true, codex: true, antigravity: true });
+  for (const bad of [false, 'true', 1, null, [], ['claude'], {}, { claude: false }, { claude: 'true' }, { other: true }, { claude: true, Claude: true }]) {
+    assert.throws(() => doc(bad), { code: 'table' }, JSON.stringify(bad));
+  }
+  // An old table in the new guard: Claude Code holds, so its parser is off; Codex and Antigravity keep theirs.
+  const at = holdingHome(t, {});
+  writeFileSync(at.tableFile, JSON.stringify({ rules: ROWS, identity: { enabled: true, posterOn: true, ghEnv: true } }));
+  assert.equal(at.ask('gh pr create -t x -b y', 'claude'), null);
+  assert.equal(at.ask('gh pr create -t x -b y', 'codex')?.id, 'identity-gh');
+  // The holding-cell answer for a recorded antigravity (C9 runs the audit shapes there).
+  const ag = holdingHome(t, { antigravity: true });
+  assert.equal(ag.ask('gh pr create -t x -b y', 'antigravity'), null);
+  assert.equal(ag.ask('gh pr create -t x -b y', 'claude')?.id, 'identity-gh');
+  // The install writes the record as a provider list's object, and nothing when no cell holds.
+  for (const [holds, want] of [[{ claude: true }, { claude: true }], [{}, undefined], [undefined, undefined]]) {
+    assert.deepEqual(JSON.parse(core.guardTableText([], { enabled: true, posterOn: false, ghEnv: holds })).identity.ghEnv, want, JSON.stringify(holds));
   }
 });
 

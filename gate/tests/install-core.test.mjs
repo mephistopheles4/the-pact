@@ -1447,7 +1447,7 @@ test('PACT-186 C1: the gate is met only with the switch on, Claude Code taken, a
   assert.deepEqual(core.switchDenyPlan(live, [], { identityDeny: [...plan.add, ...old] }).drop.sort(), [...plan.add, ...old].sort(), 'the switch off');
   // ghEnv reaches the table only when asked for.
   assert.equal(JSON.parse(core.guardTableText([], { enabled: true, posterOn: true })).identity.ghEnv, undefined);
-  assert.equal(JSON.parse(core.guardTableText([], { enabled: true, posterOn: true, ghEnv: true })).identity.ghEnv, true);
+  assert.deepEqual(JSON.parse(core.guardTableText([], { enabled: true, posterOn: true, ghEnv: { claude: true } })).identity.ghEnv, { claude: true });
 });
 
 // PACT-186 C3: the install keeps its own copies of gh-app.mjs's placeholder and shim texts; they stay equal.

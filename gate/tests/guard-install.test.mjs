@@ -713,7 +713,7 @@ test('PACT-186 C2, C3, C4, C5, C7: the gh environment installs its four files an
   // C3: the files hold the install's texts, with its Node, and the table says ghEnv.
   const node = /^Node: (.*) \(v[\d.]+\)\r?$/m.exec(dry.stdout)[1];
   for (const [rel, text] of core.ghEnvTexts(node)) assert.equal(readFileSync(at(h, rel), 'utf8'), text, rel);
-  assert.equal(json(h, '.pact/guard/rules.json').identity.ghEnv, true);
+  assert.deepEqual(json(h, '.pact/guard/rules.json').identity.ghEnv, { claude: true });
   if (WIN) assert.equal(readFileSync(at(h, '.pact/guard/claude.cmd'), 'utf8'), core.guardLauncherText('claude', { node }));
   assert.match(install(repo, h, { env: NO_SESSION }).stdout, /^Nothing to do\.\r?$/m);
   // C4: a token-shaped hosts.yml, and a changed key, are named by path or key only.

@@ -131,7 +131,13 @@ in the platform's secret store. `status` names it on its `store:` line.
   in the `gh` arguments, then `GH_REPO`, then, for a read only, the folder's
   `origin`, read from `.git` as plain text (a `github.com` URL only, and never
   through an `include` or an `insteadOf`). A read gets a read-only token; a
-  write needs `-R`, `--repo` or `GH_REPO`. A read that names no repo, run in
+  write needs `-R`, `--repo` or `GH_REPO`. `gh`'s local commands
+  (`--version`, `--help`, `help`, `completion`, `extension list`,
+  `alias list`, `config list`, `config get` not naming `oauth_token`, and
+  `auth status` with no `-t`) run through the shim with no token, on the
+  placeholder login and the four token keys empty, whatever the caller set;
+  every other `auth`, `config`, `alias` or `extension` command is refused
+  (`gh/local`). With `-R`, those four groups are refused whole. A read that names no repo, run in
   a folder with no `.git` above it, takes the `metadata: read` token below and
   runs with no `GH_REPO`; a clone whose `origin` can't be read is still
   refused. On a repo the app isn't installed
@@ -200,11 +206,12 @@ in the platform's secret store. `status` names it on its `store:` line.
     refuse only what changes who `gh` or `git` acts as, or hands out a
     credential: `gh auth token`, `login`, `logout`, `switch`, `refresh`,
     `setup-git`, `git-credential` and `-t` after `gh auth` (in a cluster such
-    as `-at` too, and inside `--show-token`); `git --config-env`; and `git -c`
+    as `-at` too, and inside `--show-token`); `gh config get` naming
+    `oauth_token`, which reads the keyring; `git --config-env`; and `git -c`
     or `git config` writes on `credential.`, `url.`, `http.`, `include`,
     `remote.`, `branch.`, `alias.`, `core.askpass` and `core.sshcommand`, a
     `gh-app.mjs git` call's git arguments included.
-    - **A command, not text.** The `gh auth` and `--config-env` rows meet
+    - **A command, not text.** The `gh auth`, `oauth_token` and `--config-env` rows meet
       only a command whose program is `gh` (or `git`), past `&`, `call`,
       `.`, `env`, `time`, `timeout`, `mise` and `npx`. Where they can't read
       past one of those (`env -S`), and behind `sudo`, `nohup`, `exec`,
@@ -227,12 +234,22 @@ in the platform's secret store. `status` names it on its `store:` line.
       than changes. The keys still reach every shell, and against a command
       that changes them the placeholder and the hook's checks catch
       accidents only.
+  - **Where the gh environment holds, the rows decide.** `rules.json`'s
+    `ghEnv` names each harness whose gh environment the install wrote, today
+    `{ "claude": true }` (an older install's `true` reads the same). For that
+    harness the hook runs no identity parser: a plain `gh` call, a `gh`
+    write included, runs as the app through the shim, and a chained `git`
+    write runs with the app's gitconfig. Only the rows above, and the gh and
+    git checks below, refuse; so a call whose own environment lost the
+    keys is still refused before anything runs, and a record alone never
+    turns the parser off. `git -c` on a key the `identity-git-config` row
+    doesn't name (`core.editor`, `user.name`) runs there too.
   - **The hook's gh check.** With the gh environment installed, the hook
     denies a call that holds `gh` as a word, each with a fixed reason that
     names the case and never a value, when:
     - its own environment lost a key the install wrote (`GH_CONFIG_DIR`
       elsewhere, a token key or `GH_HOST` set, or `PACT_GH_PROVIDER` other
-      than `claude`), naming the key and saying to restart the session;
+      than the calling harness's), naming the key and saying to restart the session;
     - the gh config folder holds any file besides `hosts.yml`, or can't be
       read;
     - `hosts.yml` is not the placeholder the install wrote (missing,
@@ -257,13 +274,14 @@ in the platform's secret store. `status` names it on its `store:` line.
   git adds inside one of the pact's own sections (`[user]`,
   `[credential "https://github.com"]`) is the pact's, and refresh rewrites it.
 - **Cross-harness identity guard (`~/.pact/guard/`).** Installs the shared guard
-  (`guard.mjs`), `rules.json` (with `"identity": { "enabled": true, "posterOn": <boolean> }`),
+  (`guard.mjs`), `rules.json` (with `"identity": { "enabled": true, "posterOn": <boolean> }`, and `"ghEnv"` where the gh environment holds),
   and the per-harness wrappers even when `cleaner` is off:
   - **Claude Code (`claude.mjs`).** Merges a `PreToolUse` (`Bash|PowerShell|Agent`)
     hook into `~/.claude/settings.json` running `claude.mjs` through a hardened
     launcher (`~/.pact/guard/claude.cmd` via `cmd.exe /d /c call` with
     `NoDefaultCurrentDirectoryInExePath=1` and cleared `NODE_OPTIONS` on
-    Windows; `/usr/bin/env -u NODE_OPTIONS node` on POSIX). Claude Code keeps
+    Windows; `/usr/bin/env -u NODE_OPTIONS node` on POSIX). Where the gh environment holds, the rows and the hook's
+    checks alone answer (below). Elsewhere, Claude Code keeps
     `settings.json` `env` injection for normal `git` writes, and the hook
     denies plain `gh` writes on owner repos, account-scoped `gh` writes, and
     `git` override/unset attempts (`-c credential.*`/`user.*`, `unset`,
@@ -281,7 +299,9 @@ in the platform's secret store. `status` names it on its `store:` line.
     (`send_input`) / `send_command_input`.
   - **`git` mode (`gh-app.mjs git --provider <provider> -- <git args>`).**
     Verifies the pin, the provider's regular non-symlink gitconfig, TLS settings,
-    and closed option/override/credential/`git config` rules; resolves `git` on
+    and closed option/override/credential/`git config` rules (`-c core.editor`
+    and `-c sequence.editor`, which only pick the program git opens for a
+    message, pass); resolves `git` on
     `PATH` via `realpath` (skipping `cwd`); starts from `cleanEnv` and strips
     `GIT_*` override, trace, execution, `SSH_ASKPASS`, `NODE_OPTIONS`, and
     fallback variables; sets `GIT_CONFIG_GLOBAL` and `GIT_TERMINAL_PROMPT=0`;
@@ -310,9 +330,10 @@ in the platform's secret store. `status` names it on its `store:` line.
   pass through. `gh` writes are scoped to `pin.owner.login` repos: third-party
   and non-owner org repos pass through. Account-scoped `gh` writes and
   unreadable or unresolvable remotes fail closed (guarded). `gh run` and
-  `gh workflow` writes and `git pull` are exempt. The identity parser still
-  runs in every harness beside the identity rows, and in Claude Code beside
-  the hook's gh and git checks too.
+  `gh workflow` writes and `git pull` are exempt. The identity parser runs
+  beside the identity rows in every harness whose gh environment `ghEnv`
+  doesn't record (Codex, Antigravity, and Claude Code off Windows); where it
+  records one, the rows and the hook's gh and git checks answer alone.
 - **Session guidance.** Renders a one-line `Use your pinned GitHub App` rule
   into `AGENTS.md` for Codex (naming its gitconfig path and `gh-app.mjs` /
   `poster.mjs`) and Antigravity (naming literal tool paths for `gh-app.mjs git`,

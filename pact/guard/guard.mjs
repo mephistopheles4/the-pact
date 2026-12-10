@@ -111,7 +111,7 @@ const PS_ENV_ITEM_CMDS = Object.freeze(new Set([
 ]));
 const PS_VAR_CMDS = Object.freeze(new Set(['set-variable', 'remove-variable', 'clear-variable', 'sv', 'rv', 'clv']));
 const GIT_CONFIG_OVERRIDE_KEY_RE = /^(?:credential|user|author|committer|include|includeif|http|url|remote|alias)(?:\.|$)|^core\.(?:askpass|sshcommand)$/i;
-const GIT_APP_OVERRIDE_KEY_RE = /^(?:credential|user|author|committer|include|includeif|http|url|remote|branch|alias|pager|gpg|filter|difftool|mergetool)(?:\.|$)|^core\.(?:askpass|sshcommand|fsmonitor|hookspath|pager|editor|gitproxy)$|^diff\.external$|^diff\..*\.(?:textconv|command)$|^merge\..*\.driver$|^sequence\.editor$|^protocol\..*\.allow$/i;
+const GIT_APP_OVERRIDE_KEY_RE = /^(?:credential|user|author|committer|include|includeif|http|url|remote|branch|alias|pager|gpg|filter|difftool|mergetool)(?:\.|$)|^core\.(?:askpass|sshcommand|fsmonitor|hookspath|pager|gitproxy)$|^diff\.external$|^diff\..*\.(?:textconv|command)$|^merge\..*\.driver$|^protocol\..*\.allow$/i;
 const GIT_APP_CONFIG_READ_FLAGS = Object.freeze(new Set(['--get', '--get-all', '--get-regexp', '--get-urlmatch', '--list', '-l', '--help', '-h']));
 const GIT_APP_CONFIG_WRITE_FLAGS = Object.freeze(new Set(['--add', '--unset', '--unset-all', '--replace-all', '--rename-section', '--remove-section', '--edit', '-e', '--fixed-value']));
 const GIT_APP_CONFIG_WRITE_SUBCMDS = Object.freeze(new Set(['set', 'unset', 'rename-section', 'remove-section', 'edit']));
@@ -1731,9 +1731,9 @@ const GH_ENV_TOKEN_KEYS = Object.freeze(['GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPR
 /**
  * The keys of the hook's own environment that differ from what the install wrote (PACT-186): GH_CONFIG_DIR, when it
  * isn't the pact's gh config folder, compared as paths are; each token key that isn't empty; PACT_GH_PROVIDER, when it
- * isn't claude; GH_HOST, when it is set and not empty. Names only, never a value.
+ * isn't the calling provider; GH_HOST, when it is set and not empty. Names only, never a value.
  */
-function ghEnvLost(env, ghConfig, isWin) {
+function ghEnvLost(env, ghConfig, provider, isWin) {
   const lost = [];
   const dir = getEnvVar(env, 'GH_CONFIG_DIR', isWin);
   if (!dir || normComparePath(dir, isWin) !== normComparePath(ghConfig, isWin)) lost.push('GH_CONFIG_DIR');
@@ -1741,7 +1741,7 @@ function ghEnvLost(env, ghConfig, isWin) {
     const v = getEnvVar(env, k, isWin);
     if (v !== undefined && v !== '') lost.push(k);
   }
-  if (getEnvVar(env, 'PACT_GH_PROVIDER', isWin) !== 'claude') lost.push('PACT_GH_PROVIDER');
+  if (getEnvVar(env, 'PACT_GH_PROVIDER', isWin) !== provider) lost.push('PACT_GH_PROVIDER');
   const host = getEnvVar(env, 'GH_HOST', isWin);
   if (host !== undefined && host !== '') lost.push('GH_HOST');
   return lost;
@@ -1780,10 +1780,12 @@ function gitEnvLost(env, expectedGitconfig, isWin) {
 }
 
 /** The fixed reason for a git call refused because the hook's environment lost the git environment: the keys, never a value. */
-const gitEnvReason = (/** @type {string[]} */ lost) => `The pact's guard blocks git here: this session's environment does not hold the git environment the install wrote (${lost.join(', ')}). A session opened before the install's apply keeps the environment it started with: restart the Claude Code session, or apply the install again.`;
+const gitEnvReason = (/** @type {string[]} */ lost, /** @type {string} */ provider) => `The pact's guard blocks git here: this session's environment does not hold the git environment the install wrote (${lost.join(', ')}). A session opened before the install's apply keeps the environment it started with: restart the ${HARNESS_NAMES[provider]} session, or apply the install again.`;
 
 /** The fixed reason for a gh call refused because the hook's environment lost the gh environment: the keys, never a value. */
-const ghEnvReason = lost => `The pact's guard blocks gh here: this session's environment does not hold the gh environment the install wrote (${lost.join(', ')}). A session opened before the install's apply keeps the environment it started with: restart the Claude Code session.`;
+const ghEnvReason = (/** @type {string[]} */ lost, /** @type {string} */ provider) => `The pact's guard blocks gh here: this session's environment does not hold the gh environment the install wrote (${lost.join(', ')}). A session opened before the install's apply keeps the environment it started with: restart the ${HARNESS_NAMES[provider]} session.`;
+/** Each provider's harness by the name its owner knows it by, for a refusal's next step. */
+const HARNESS_NAMES = Object.freeze({ claude: 'Claude Code', codex: 'Codex', antigravity: 'Antigravity' });
 
 /** The placeholder login the install writes as the gh config folder's hosts.yml: install-core's and gh-app.mjs's GH_PLACEHOLDER_HOSTS, held equal by a test. */
 export const GH_PLACEHOLDER_HOSTS = 'github.com:\n    user: pact-no-login\n    oauth_token: pact-no-login\n    git_protocol: https\n';
@@ -1885,10 +1887,13 @@ export function parseTableDoc(text) {
   let identity = null;
   if (Object.hasOwn(doc, 'identity')) {
     const id = doc.identity;
-    // PACT-186: ghEnv, true, marks the gh environment installed.
+    // PACT-259 (PACT-254 S4.1): ghEnv names each provider whose cell holds the gh environment, each true. The old true,
+    // written only where Claude Code on Windows held, reads as Claude Code alone; any other shape fails the table.
     const withGhEnv = isPlainObject(id) && Object.hasOwn(id, 'ghEnv');
-    if (!sameKeys(id, withGhEnv ? ['enabled', 'posterOn', 'ghEnv'] : ['enabled', 'posterOn']) || id.enabled !== true || typeof id.posterOn !== 'boolean' || (withGhEnv && id.ghEnv !== true)) fail('table');
-    identity = withGhEnv ? { enabled: true, posterOn: id.posterOn, ghEnv: true } : { enabled: true, posterOn: id.posterOn };
+    if (!sameKeys(id, withGhEnv ? ['enabled', 'posterOn', 'ghEnv'] : ['enabled', 'posterOn']) || id.enabled !== true || typeof id.posterOn !== 'boolean') fail('table');
+    const ghEnv = !withGhEnv ? null : id.ghEnv === true ? { claude: true } : id.ghEnv;
+    if (withGhEnv && !(isPlainObject(ghEnv) && Object.keys(ghEnv).length > 0 && Object.entries(ghEnv).every(([k, v]) => PROVIDERS.includes(k) && v === true))) fail('table');
+    identity = ghEnv ? { enabled: true, posterOn: id.posterOn, ghEnv: { ...ghEnv } } : { enabled: true, posterOn: id.posterOn };
   }
   return { rules, identity };
 }
@@ -4437,9 +4442,9 @@ function withTableAsk(identity, tableAsk) {
 const rowAnswer = (decision, row) => (Object.hasOwn(row, 'why') ? { decision, id: row.id, why: row.why } : { decision, id: row.id });
 
 /**
- * Evaluate one hook call against rules and (lazily) identity pins. With `parser: false` (PACT-187 S4) the identity
- * parser isn't called: the answer is the table's alone, its rows, the hook's gh and git environment checks and its
- * asks. No hook passes it yet; T4b sets it for Claude Code on win32 with the gh environment.
+ * Evaluate one hook call against rules and (lazily) identity pins. The identity parser isn't called where the table
+ * records the calling provider's cell as holding the gh environment (PACT-259), or with `parser: false` (PACT-187 S4):
+ * the answer is then the table's alone, its rows, the hook's gh and git environment checks and its asks.
  * @param {{ command?: string, provider?: string, cwd?: string, canOverwrite?: boolean, parser?: boolean, env?: NodeJS.ProcessEnv, tableFile?: URL, pinFile?: URL | string, platform?: NodeJS.Platform, shell?: string }} [call]
  * @returns {GuardAnswer | null}
  */
@@ -4507,8 +4512,11 @@ export function answerCall({ command, provider, cwd, canOverwrite = false, parse
   })();
   let sawConfigInjectionToken = envHasConfigInjection || psMode.hasDotNetEnv || psMode.hasEnvBraced;
   let sawNonBuiltinGit = false;
-  // PACT-186: with the gh environment installed, a candidate gh call is checked against the hook's own environment (Claude Code's alone).
-  const ghEnvCheck = identityEnabled && doc.identity.ghEnv === true && provider === 'claude';
+  // PACT-259 (PACT-254 S4.1): where the table records the calling provider's cell as holding the gh environment, a
+  // candidate gh or git call is checked against the hook's own environment, and the identity parser doesn't run: the
+  // answer is the rows' and these state checks' alone. A record standing alone never turns the parser off, since a
+  // lost environment is refused here before the parser would have run.
+  const ghEnvCheck = identityEnabled && doc.identity.ghEnv?.[provider] === true;
   let ghCandidate = false;
   let gitCandidate = false;
 
@@ -4631,8 +4639,8 @@ export function answerCall({ command, provider, cwd, canOverwrite = false, parse
 
   if (ghCandidate) {
     const ghConfig = `${dirname(resolvedPinPath)}/gh-config`;
-    const lost = ghEnvLost(env, ghConfig, isWinPlatform);
-    if (lost.length > 0) return { decision: 'deny', id: 'identity-gh-env', reason: ghEnvReason(lost) };
+    const lost = ghEnvLost(env, ghConfig, provider, isWinPlatform);
+    if (lost.length > 0) return { decision: 'deny', id: 'identity-gh-env', reason: ghEnvReason(lost, provider) };
     // The state checks: a folder holding the placeholder alone. They read state, never the command's text (PACT-258).
     if (!ghConfigHoldsHostsOnly(ghConfig)) return { decision: 'deny', id: 'identity-gh-env', reason: GH_CONFIG_EXTRA_REASON };
     if (!ghHostsIntact(ghConfig)) return { decision: 'deny', id: 'identity-gh-env', reason: GH_HOSTS_REASON };
@@ -4640,13 +4648,13 @@ export function answerCall({ command, provider, cwd, canOverwrite = false, parse
   // PACT-187 S3.6: a call holding git as a word is checked against the hook's own git environment, as gh is.
   if (gitCandidate) {
     const lost = gitEnvLost(env, expectedGitconfigGuess, isWinPlatform);
-    if (lost.length > 0) return { decision: 'deny', id: 'identity-git-env', reason: gitEnvReason(lost) };
+    if (lost.length > 0) return { decision: 'deny', id: 'identity-git-env', reason: gitEnvReason(lost, provider) };
   }
 
   // A table deny answers first. An identity answer then wins over a table ask: a deny, so an ask row in the same
   // command never turns it into a prompt, and Antigravity's rewrite, which carries the ask in its reason, so the
   // command the owner approves is the rewritten one (PACT-187 S2).
-  const identity = parser ? identityAnswer() : null;
+  const identity = parser && !ghEnvCheck ? identityAnswer() : null;
   if (identity) return identity.decision === 'overwrite_ask' && tableAsk ? withTableAsk(identity, tableAsk) : identity;
   if (provider === 'antigravity' && sawAntigravityTool && agModes.some(m => m.hasAnySeparator || m.hasRawNewline || m.hasEnclosingOrPipeOrBg || m.segments.length > 1)) {
     return {

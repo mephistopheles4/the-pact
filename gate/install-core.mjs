@@ -133,6 +133,9 @@ export const GUARD_RULES = Object.freeze([
   // letters before t hold no h, which takes a value. Any -t after gh auth counts, so -at before status does too (PACT-187 N8).
   identityRow('identity-gh-auth-status-token', 'contains', ['gh auth', '-t'],
     '-t (--show-token) would print gh\'s token. Run gh auth status without it, or node "$HOME/.pact/tools/gh-app.mjs" status --provider <provider>.', { program: 'gh', anyCase: true, flagCluster: true }),
+  // PACT-259 (PACT-254 S4.2): gh reads oauth_token from the keyring, so on the owner's config it prints the owner's token.
+  identityRow('identity-gh-config-oauth-token', 'contains', ['gh config get', 'oauth_token'],
+    'gh config get oauth_token would print gh\'s token. Run gh config list, or node "$HOME/.pact/tools/gh-app.mjs" status --provider <provider> to see the login.', { program: 'gh', anyCase: true }),
 ]);
 /**
  * One identity row (PACT-186): a deny on the agent-identity switch, judged by every harness's hook.
@@ -2209,8 +2212,16 @@ function denyPlan(live, fixed, on, recorded, list = 'deny') {
 /** The rules the switches leave on: `on` names the switches that are. The identity rows come with agent-identity, for every harness (PACT-258). */
 export const guardRules = on => GUARD_RULES.filter(r => on.includes(r.switch));
 
-/** rules.json's text for those rules, with optional identity configuration; `ghEnv` marks the gh environment installed (PACT-186). */
-export const guardTableText = (rules, identity = null) => `${JSON.stringify(identity?.enabled ? { rules, identity: { enabled: true, posterOn: Boolean(identity.posterOn), ...(identity.ghEnv ? { ghEnv: true } : {}) } } : { rules }, null, 2)}\n`;
+/**
+ * rules.json's text for those rules, with optional identity configuration. `ghEnv` names each provider whose cell holds
+ * the gh environment, as `{ <provider>: true }` (PACT-259); with none, the table records nothing, and the guard runs the
+ * identity parser for every provider.
+ */
+export const guardTableText = (rules, identity = null) => {
+  const holds = Object.keys(identity?.ghEnv ?? {}).filter(p => identity.ghEnv[p] === true).sort();
+  const ghEnv = holds.length > 0 ? { ghEnv: Object.fromEntries(holds.map(p => [p, true])) } : {};
+  return `${JSON.stringify(identity?.enabled ? { rules, identity: { enabled: true, posterOn: Boolean(identity.posterOn), ...ghEnv } } : { rules }, null, 2)}\n`;
+};
 
 /** The dry run's Guard rules line, covering cleaner rules and identity guard rules when active. */
 export function guardRulesLine(rules, { identity = false, wired = false } = {}) {
