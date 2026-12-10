@@ -548,7 +548,7 @@ async function main() {
   if (codexPlan.refusal) throw refusal(codexPlan.refusal.rule, codexPlan.refusal.why);
   const policyNext = codexPlan.next ?? policyText;
   const policyWill = policyNext !== undefined;
-  const codexEntriesFor = rec => Object.entries(rec).map(([k, v]) => ({ harness: 'codex', path: core.CODEX_CONFIG_REL, key: `${core.CODEX_ENV_TABLE}.${k}`, value: v, sha256: io.sha256(core.canonical(v)) }));
+  const codexEntriesFor = rec => Object.entries(rec).map(([k, v]) => ({ harness: 'codex', path: core.CODEX_CONFIG_REL, key: core.codexKeyName(k), value: v, sha256: io.sha256(core.canonical(v)) }));
   // PACT-186 S2.5: what the gh environment's keys and files do in this run.
   const ghKey = k => core.GH_ENV_KEYS.includes(k);
   const ghDests = core.GH_ENV_FILES.map(([, dest]) => dest);
@@ -574,8 +574,8 @@ async function main() {
   const codexBlock = [
     ...ghPlan.lines.filter(l => l.provider === 'codex').map(l => `  ${l.line}`),
     ...(codexChanged ? [`${core.CODEX_CONFIG_REL}: gh environment ${codexEnvOn ? 'would be written' : 'would be removed'}`] : []),
-    ...codexPlan.set.map(k => `  set ${core.CODEX_ENV_TABLE}.${k}${hiddenValue(k) ? ` (${hiddenValue(k)})` : ` = ${JSON.stringify(codexPlan.record[k])}`}`),
-    ...codexPlan.drop.map(k => `  - ${core.CODEX_ENV_TABLE}.${k}`),
+    ...codexPlan.set.map(k => `  set ${core.codexKeyName(k)}${k === core.CODEX_LOGIN_KEY ? ' = false (no login shell, so no profile runs after these keys)' : hiddenValue(k) ? ` (${hiddenValue(k)})` : ` = ${JSON.stringify(codexPlan.record[k])}`}`),
+    ...codexPlan.drop.map(k => `  - ${core.codexKeyName(k)}`),
     ...(claude ? [] : ghLines.map(l => `  ${l}`)),
   ];
   // The overlay's two plain keys are never drift: each apply sets them again, with a warning, and the record holds them for take-out.

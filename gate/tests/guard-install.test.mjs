@@ -886,6 +886,7 @@ test('PACT-254 S5.2, C6: with Claude Code and Codex taken, the apply writes Code
   assert.match(dry.stdout, /^\.codex\/config\.toml: gh environment would be written\r?$/m, dry.out);
   assert.match(dry.stdout, /^ {2}set shell_environment_policy\.set\.PATH \(the shim folder, then your PATH\)\r?$/m, dry.out);
   assert.match(dry.stdout, /^ {2}set shell_environment_policy\.set\.PACT_GH_PROVIDER = "codex"\r?$/m, dry.out);
+  assert.match(dry.stdout, /^ {2}set allow_login_shell = false \(no login shell, so no profile runs after these keys\)\r?$/m, dry.out);
   // The gitconfig's path holds the owner's home: named, never printed, as in Claude Code's block.
   assert.match(dry.stdout, /^ {2}set shell_environment_policy\.set\.GIT_CONFIG_GLOBAL \(the agent gitconfig\)\r?$/m, dry.out);
   assert.ok(!dry.stdout.includes(core.identityGitconfigPath(h, 'codex')), 'no gitconfig path');
@@ -893,10 +894,11 @@ test('PACT-254 S5.2, C6: with Claude Code and Codex taken, the apply writes Code
   const applied = applyBound(repo, h, { env: NO_SESSION });
   passed(applied);
   const text = readFileSync(at(h, CODEX_CONFIG), 'utf8');
-  assert.ok(text.startsWith(`${owner}\n[shell_environment_policy.set]\n`), text);
+  // PACT-260: the login line goes before the owner's first header, the table after their bytes.
+  assert.ok(text.startsWith(`${owner.replace('[tui]', 'allow_login_shell = false\n[tui]')}\n[shell_environment_policy.set]\n`), text);
   for (const [k, v] of core.identityEnvWanted(h, { path: envOf(h).PATH }, 'codex')) assert.ok(text.includes(`\n${k} = ${core.tomlString(v)}\n`), k);
   if (!WIN) assert.equal(statSync(at(h, CODEX_CONFIG)).mode & 0o777, 0o600, 'the mode is kept');
-  assert.deepEqual(record(h).entries.filter(core.isCodexEnvEntry).map(e => e.key.split('.').at(-1)).sort(), [...core.IDENTITY_ENV_KEYS].sort());
+  assert.deepEqual(record(h).entries.filter(core.isCodexEnvEntry).map(e => e.key.split('.').at(-1)).sort(), [...core.IDENTITY_ENV_KEYS, core.CODEX_LOGIN_KEY].sort());
   assert.ok(record(h).entries.filter(core.isCodexEnvEntry).every(e => e.harness === 'codex'), 'C7: status reads these entries as Codex\'s');
   assert.deepEqual(refreshes(h).map(r => r.provider), ['claude', 'codex']);
   assert.deepEqual(json(h, '.pact/guard/rules.json').identity.ghEnv, { claude: true }, 'Codex is not recorded as holding (S4.1)');

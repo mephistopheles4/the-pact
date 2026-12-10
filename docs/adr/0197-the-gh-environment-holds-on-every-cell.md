@@ -20,8 +20,10 @@ The measurement ADR 0192 waited for was of one cell at a time, and every cell le
 - Codex's `PATH` is a snapshot taken at apply, as Claude Code's is, so a later `PATH` change reaches Codex sessions only after the next apply.
 - The install now edits a file the owner also edits, `~/.codex/config.toml`, and refuses rather than merge where the two meet.
 - Until C10 is measured, Codex runs both the environment and the parser: two setups to keep true there.
+- The launcher gap (a launcher that rebuilds the environment, or a program that starts `gh` with its own) stays open; the owner accepted it as a note.
 
 ## Amended 2026-12-10: C10 measured Codex's shells, not its hook
 
 C10 ran on Windows. Codex's shells see the nine values, and `gh` resolves to the shim; Codex starts each shell as `pwsh -Command` with no `-NoProfile`, so a PowerShell profile runs after the values and can override them. The probe's hook never ran, so whether Codex's hook sees the values is unmeasured, and Codex stays out of `ghEnv`. The table names it in `ghEnvState` instead, and its hook reads Codex's state, not its own environment: `~/.codex/config.toml`'s policy table, the gh config folder and the pinned gitconfig (PACT-254 S5.2's branch for a hook that can't see the values).
-- The launcher gap (a launcher that rebuilds the environment, or a program that starts `gh` with its own) stays open; the owner accepted it as a note.
+
+Codex's own source shows its shells are login shells unless the root `allow_login_shell` is `false`, and that PowerShell gets `-NoProfile` only then. So the install writes `allow_login_shell = false` and refuses another value, and the hook checks it too: no login profile runs after the values. Codex's shells then load no login profile of the owner's; that cost is a checkpoint for the owner's review of this change. The source also shows that `shell_environment_policy.filters` is a Codex key whose `"include"` entries act as an `include_only`, applied after `set`, so the install and the hook treat them as one.

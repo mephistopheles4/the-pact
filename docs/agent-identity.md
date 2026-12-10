@@ -186,7 +186,9 @@ in the platform's secret store. `status` names it on its `store:` line.
     for Codex in `~/.codex/config.toml`'s `[shell_environment_policy.set]`
     table beside its own `GIT_CONFIG_GLOBAL` (`gh-app-codex.gitconfig`) and
     `GIT_TERMINAL_PROMPT`, as [Codex's shell environment
-    policy](install.md#codexs-shell-environment-policy) says:
+    policy](install.md#codexs-shell-environment-policy) says, with a root
+    `allow_login_shell = false` so Codex's shells run no login profile after
+    them:
     `GH_CONFIG_DIR` (the pact's gh config folder),
     `GH_TOKEN`, `GITHUB_TOKEN`, `GH_ENTERPRISE_TOKEN` and
     `GITHUB_ENTERPRISE_TOKEN` (empty), `PACT_GH_PROVIDER` (the harness) and
@@ -253,11 +255,12 @@ in the platform's secret store. `status` names it on its `store:` line.
     shim. `ghEnvState` names it instead: before a Codex call holding `gh` or
     `git` as a word, the hook reads Codex's state, not its own environment.
     `~/.codex/config.toml`'s `[shell_environment_policy.set]` must still hold
-    the values the install wrote, the gh config folder the placeholder alone,
-    and the pinned gitconfig must be a file. Otherwise the hook refuses,
-    naming the keys, and says to run the install's dry run and apply. For
-    the harness in `ghEnv`
-    harness the hook runs no identity parser: a plain `gh` call, a `gh`
+    the values the install wrote, with no `include_only` or `filters` include
+    dropping one, its root `allow_login_shell` must be `false`, the gh config
+    folder must hold the placeholder alone, and the pinned gitconfig must be
+    a file. Otherwise the hook refuses, naming the keys, and says to run the
+    install's dry run and apply. For a harness in `ghEnv` the hook runs no
+    identity parser: a plain `gh` call, a `gh`
     write included, runs as the app through the shim, and a chained `git`
     write runs with the app's gitconfig. Only the rows above, and the gh and
     git checks below, refuse; so in a session whose own environment lost
@@ -358,7 +361,7 @@ in the platform's secret store. `status` names it on its `store:` line.
   unreadable or unresolvable remotes fail closed (guarded). `gh run` and
   `gh workflow` writes and `git pull` are exempt. The identity parser runs
   beside the identity rows in every harness whose gh environment `ghEnv`
-  doesn't record (Codex, Antigravity, and Claude Code off Windows); where it
+  doesn't record (Codex and Antigravity); where it
   records one, the rows and the hook's gh and git checks answer alone.
 - **Session guidance.** Renders a one-line `Use your pinned GitHub App` rule
   into `AGENTS.md` for Codex (naming its gitconfig path and `gh-app.mjs` /
