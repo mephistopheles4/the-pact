@@ -300,7 +300,7 @@ in the platform's secret store. `status` names it on its `store:` line.
     launcher (`~/.pact/guard/claude.cmd` via `cmd.exe /d /c call` with
     `NoDefaultCurrentDirectoryInExePath=1` and cleared `NODE_OPTIONS` on
     Windows; `/usr/bin/env -u NODE_OPTIONS node` on POSIX, naming the install's Node by full path, as the gh
-    environment's `PATH` snapshot names it, where that snapshot is written, so a later `PATH` change can't stop the hook). Where the gh environment holds, the rows and the hook's
+    environment's `PATH` snapshot names it (a folder link resolved, a file link not), where that snapshot is written, so a later `PATH` change doesn't stop the hook; a version manager removing that Node does, until the next apply). Where the gh environment holds, the rows and the hook's
     checks alone answer (below). Elsewhere, Claude Code keeps
     `settings.json` `env` injection for normal `git` writes, and the hook
     denies plain `gh` writes on owner repos, account-scoped `gh` writes, and
