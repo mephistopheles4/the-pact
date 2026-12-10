@@ -229,7 +229,12 @@ test("spec 0030 S5, C13: the Antigravity CLI's status line is the pact's, stacke
   assert.equal(asCli.status, 0, asCli.stderr);
   assert.ok(existsSync(join(h, '.pact', 'usage', 'antigravity.json')), 'run as the CLI runs it, the line writes the snapshot');
   // A line an older install wrote, with the path quoted, is the pact's and is put right.
-  writeFileSync(join(h, ...AG_CLI), JSON.stringify({ theme: 'dark', statusLine: { type: 'command', command: `node "${bare}" snapshot antigravity`, stack_with_default: true } }));
+  const oldLine = { type: 'command', command: `node "${bare}" snapshot antigravity`, stack_with_default: true };
+  writeFileSync(join(h, ...AG_CLI), JSON.stringify({ theme: 'dark', statusLine: oldLine }));
+  const recPath = join(h, '.pact', 'install.json');
+  const rec = JSON.parse(readFileSync(recPath, 'utf8'));
+  rec.entries.find(e => e.key === 'usage.antigravity.statusLine').value = oldLine;
+  writeFileSync(recPath, JSON.stringify(rec));
   const fix = install(repo, h);
   passed(fix);
   assert.match(fix.stdout, /^ {2}statusLine: updated\r?$/m, fix.out);
