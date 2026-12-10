@@ -195,47 +195,37 @@ in the platform's secret store. `status` names it on its `store:` line.
     wrote to. It calls GitHub as you;
     if it fails, the apply exits 1 and says to run refresh yourself. After an apply that changes the gh environment it says
     `restart open Claude Code sessions; they keep the environment they started with`.
-  - **The guard's rows.** `rules.json` gains Claude Code rows that refuse
-    `gh auth token`, `login`, `logout`, `switch`, `refresh`, `setup-git`,
-    `git-credential` and `-t` after `gh auth` (in a cluster such as `-at` too,
-    and inside `--show-token`),
-    a command that sets, clears or unsets one of the keys (an empty token key,
-    `GIT_TERMINAL_PROMPT=0`, the pinned gitconfig and a `PATH` that keeps
-    `$PATH` pass; an `Env:` or `Environment::` operand of any command counts
-    as a change), and `git -c` or
-    `git config` writes on `credential.`, `url.`, `http.`, `include`,
-    `remote.`, `branch.`, `alias.`, `core.askpass` and `core.sshcommand`. The
-    `gh auth` rows and `git --config-env` are also Claude Code deny rules.
-    - **`env`'s options.** Every `env -S` is a clear of the whole
-      environment, in any spelling: `-S` alone or with its string glued on,
-      `S` in a cluster, and `--split-string` or any prefix of it from `--s`.
-      `env`'s other long options count by their prefixes too (`--u` for
-      `--unset`, `--i` for `--ignore-environment`), and `-a`, `-C` and their
-      long forms skip their operand, so a `-u` after them still counts.
-      `local`, `declare` or `typeset` with a key and no `=` counts as an
-      unset.
-    - **The pinned gitconfig's spellings.** A `GIT_CONFIG_GLOBAL` assignment
-      passes only as written in these forms, each one in the call judged on
-      its raw text: the recorded path written out, in any shell; in Bash,
-      `$HOME/.pact/gh-app-claude.gitconfig`, the same in double quotes,
-      `"$HOME"/.pact/gh-app-claude.gitconfig`, or `~/.pact/gh-app-claude.gitconfig`
-      unquoted; in PowerShell, `"$env:USERPROFILE/.pact/gh-app-claude.gitconfig"`
-      or `"$HOME/.pact/gh-app-claude.gitconfig"`, with nothing after it in
-      the statement, and in `SetEnvironmentVariable` only in double quotes.
-      A spelling by a variable passes only when the call doesn't change
-      `HOME` or `USERPROFILE` and the hook's own variable is the pin's home.
-      Single quotes around a variable, `\$`, a PowerShell `` ` `` escape and
-      anything else are refused.
+  - **The guard's rows.** With `agent-identity` on, `rules.json` holds rows
+    that every harness's hook reads, with or without the gh environment. They
+    refuse only what changes who `gh` or `git` acts as, or hands out a
+    credential: `gh auth token`, `login`, `logout`, `switch`, `refresh`,
+    `setup-git`, `git-credential` and `-t` after `gh auth` (in a cluster such
+    as `-at` too, and inside `--show-token`); `git --config-env`; and `git -c`
+    or `git config` writes on `credential.`, `url.`, `http.`, `include`,
+    `remote.`, `branch.`, `alias.`, `core.askpass` and `core.sshcommand`, a
+    `gh-app.mjs git` call's git arguments included.
+    - **A command, not text.** The `gh auth` and `--config-env` rows meet
+      only a command whose program is `gh` (or `git`), past wrappers such as
+      `env` and `&`. Text the shell runs counts as a command: `"$(gh auth
+      token)"`, a backtick, an `@" "@` here-string and a heredoc whose
+      delimiter isn't quoted. Text it doesn't run doesn't: single quotes, an
+      `@' '@` here-string, a heredoc with a quoted delimiter, a grep pattern,
+      or a string handed to another program. A command inside another
+      shell's string (`bash -c "gh auth token"`, `cmd /c`) isn't read.
+      None of the rows is a Claude Code deny rule: a deny rule's `*` pattern
+      can only match text.
+    - **No env rows.** A command that sets, clears or unsets one of the
+      keys above runs. The env rows that refused one went: they were speed
+      bumps a script gets past, and they refused mentions far more often
+      than changes. The keys still reach every shell, and against a command
+      that changes them the placeholder and the hook's checks catch
+      accidents only.
   - **The hook's gh check.** With the gh environment installed, the hook
     denies a call that holds `gh` as a word, each with a fixed reason that
     names the case and never a value, when:
     - its own environment lost a key the install wrote (`GH_CONFIG_DIR`
       elsewhere, a token key or `GH_HOST` set, or `PACT_GH_PROVIDER` other
       than `claude`), naming the key and saying to restart the session;
-    - the call runs `env` with an option word before its command (`-S`,
-      `-u`, `-i`, `-C`, `--unset=` and the rest); `env NAME=value` with no
-      option is left to the rows;
-    - the call's text names `gh-config`, `GH_CONFIG_DIR` (in any shell's spelling) or `hosts.yml`;
     - the gh config folder holds any file besides `hosts.yml`, or can't be
       read;
     - `hosts.yml` is not the placeholder the install wrote (missing,
@@ -314,8 +304,8 @@ in the platform's secret store. `status` names it on its `store:` line.
   and non-owner org repos pass through. Account-scoped `gh` writes and
   unreadable or unresolvable remotes fail closed (guarded). `gh run` and
   `gh workflow` writes and `git pull` are exempt. The identity parser still
-  runs in Claude Code beside the identity rows and the hook's gh and git
-  checks, and alone in every other harness.
+  runs in every harness beside the identity rows, and in Claude Code beside
+  the hook's gh and git checks too.
 - **Session guidance.** Renders a one-line `Use your pinned GitHub App` rule
   into `AGENTS.md` for Codex (naming its gitconfig path and `gh-app.mjs` /
   `poster.mjs`) and Antigravity (naming literal tool paths for `gh-app.mjs git`,
@@ -370,11 +360,10 @@ rest:
 - With the gh environment (Claude Code on Windows), these routes stay, as
   [the threat model](threat-model.md#what-leaves-the-machine) lists in full
   under `Who counts as you`:
-  - a glob that names neither the gh config folder nor its file;
+  - a call that changes the gh config folder and puts it back, since the
+    hook reads the folder, not the call's text;
   - moving the folder aside;
   - a renamed copy of `gh`;
-  - an option word held in a variable;
-  - a character built at runtime just before the folder's name;
   - another program reading the keyring or Credential Manager;
   - a `gh` ahead of the shim in Git Bash (`status` reports it);
   - the gh config folder is writable, and the Write and Edit tools reach it
@@ -384,11 +373,20 @@ rest:
   - a read from outside a clone uses the anchor repo's token, and the anchor
     may be a private repo.
 
-  Two checks misfire, and both fail closed: a word such as `gh-confirmed` or
-  `my_gh_conf` in a call holding `gh` is refused, and `gh config set` or
+  One check misfires, and fails closed: `gh config set` or
   `gh alias set` run by the real `gh` past the shim (the shim refuses both)
   writes a `config.yml` into the folder, after which every `gh`
   call is refused until that file is removed.
+- A command that changes its own gh or git environment, in any harness:
+  `GH_CONFIG_DIR=<other> gh …`, `env -u GH_CONFIG_DIR gh …`,
+  `GIT_CONFIG_GLOBAL=<other> git push`, a `PATH` that puts another `gh` first,
+  or a clear of the whole environment. It reaches your own login and
+  credential; no guard row refuses it.
+- `gh auth token` inside another shell's string (`bash -c "gh auth token"`),
+  which the `gh auth` rows don't read. Plain `gh auth token` meets the shim's
+  refusal and the placeholder login. While the hook can't start, times out
+  or crashes, no Claude Code deny rule stands in front of the real `gh` run
+  by its full path with `--user <your login>`, which reads your keyring.
 - The helper script, the gitconfig, `NODE_OPTIONS` and the Node program stay
   writable by your account, and `setup` and `refresh` write any Node, so only the next dry run
   refuses a changed Claude gitconfig.

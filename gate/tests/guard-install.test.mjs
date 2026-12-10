@@ -4,6 +4,7 @@
 // guard itself, run through the hook's command, is in guard.test.mjs.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -573,8 +574,10 @@ test('C8: Claude PreToolUse stays independent of auto-compact-window, refuses ma
 
 // ------------------------------------------------------------ PACT-186 C1: the measured gate
 
-const rowIds = h => json(h, '.pact/guard/rules.json').rules.filter(r => r.harness).map(r => r.id);
-const rowDeny = h => (json(h, CLAUDE_SETTINGS).permissions?.deny ?? []).filter(r => core.IDENTITY_ROW_DENY.includes(r));
+const rowIds = h => json(h, '.pact/guard/rules.json').rules.map(r => r.id).filter(id => id.startsWith('identity-'));
+const liveDeny = h => [...(json(h, CLAUDE_SETTINGS).permissions?.deny ?? [])];
+// The identity rows' old Claude Code deny rules (PACT-186), which PACT-258 retired: the gh auth and --config-env patterns.
+const OLD_ROW_DENY = core.RETIRED_DENY.filter(r => r.includes('gh auth') || r.includes('--config-env'));
 const ghKeys = h => Object.keys(json(h, CLAUDE_SETTINGS).env ?? {}).filter(k => core.GH_ENV_KEYS.includes(k));
 
 /**
@@ -600,8 +603,9 @@ function ghRepo(t, { gate = false, stray = false } = {}) {
 }
 const NO_SESSION = { CLAUDECODE: undefined, CLAUDE_CODE_REMOTE: undefined };
 
-// PACT-186 C1: the rows and their deny rules are measured for Claude Code on Windows alone, outside Claude Code cloud.
-test('PACT-186 C1: the identity rows and their deny rules install only for Claude Code on Windows with no CLAUDE_CODE_REMOTE; elsewhere, and for Codex and Antigravity alone, rules.json and permissions.deny are T2\'s', async t => {
+// PACT-258 C1: the identity rows install with the switch for every harness, on every platform, with no env row and no
+// deny rule of their own; the gh environment stays measured for Claude Code on Windows alone, outside Claude Code cloud.
+test('PACT-258 C1: the identity rows install with agent-identity on every platform and harness, with no identity-env row and no gh auth deny rule; an old install\'s rules leave in the dry run', async t => {
   // The refresh is the harness's stand-in, since on Windows the gate is met here.
   const repo = ghRepo(t);
   const run = (h, env) => {
@@ -610,43 +614,52 @@ test('PACT-186 C1: the identity rows and their deny rules install only for Claud
     passed(applyBound(repo, h, { env }));
     return dry;
   };
-  // T2's output for agent-identity alone: its table, and its deny rules as the whole list.
-  const t2 = h => {
-    assert.deepEqual(json(h, '.pact/guard/rules.json'), JSON.parse(core.guardTableText(core.guardRules(['agent-identity']), { enabled: true, posterOn: false })));
-    assert.deepEqual([...(json(h, CLAUDE_SETTINGS).permissions?.deny ?? [])].sort(), [...core.SWITCH_DENY['agent-identity']].sort());
+  const rows = h => {
+    assert.ok(rowIds(h).includes('identity-gh-auth-token') && rowIds(h).includes('identity-git-config'), JSON.stringify(rowIds(h)));
+    assert.deepEqual(rowIds(h).filter(id => id.startsWith('identity-env-')), []);
+    // The install keeps permissions.deny in its own order, so both sides are sorted: agent-identity's rules, nothing else.
+    assert.deepEqual(liveDeny(h).sort(), [...core.SWITCH_DENY['agent-identity']].sort());
   };
-  // Under CLAUDE_CODE_REMOTE, on any platform: not installed, and said so.
+  // Under CLAUDE_CODE_REMOTE, on any platform: the rows, and no gh environment, said so.
   const remote = await seedIdentityHome(t);
   const dryRemote = run(remote, { CLAUDE_CODE_REMOTE: '1', CLAUDECODE: undefined });
   assert.match(dryRemote.stdout, new RegExp(`^ {2}gh environment: not installed \\(claude on ${process.platform} under CLAUDE_CODE_REMOTE is not measured\\)\\r?$`, 'm'), dryRemote.out);
-  assert.deepEqual(rowIds(remote), []);
-  assert.deepEqual(rowDeny(remote), []);
   assert.deepEqual(ghKeys(remote), []);
   assert.equal(existsSync(at(remote, '.pact/gh-shim')) || existsSync(at(remote, '.pact/gh-config')), false);
-  t2(remote);
-  // Without it: Windows takes the rows; macOS and Linux are not measured.
+  rows(remote);
+  // Without it: Windows takes the gh environment; macOS and Linux are not measured yet. The rows are the same.
   const h = await seedIdentityHome(t);
   const dry = run(h, { CLAUDE_CODE_REMOTE: undefined, CLAUDECODE: undefined });
-  if (WIN) {
-    assert.doesNotMatch(dry.stdout, /gh environment: not installed/, dry.out);
-    assert.ok(rowIds(h).includes('identity-gh-auth-token') && rowIds(h).includes('identity-env-gh-config'), JSON.stringify(rowIds(h)));
-    // The install keeps permissions.deny in its own order, so both sides are sorted: T2's rules and the rows', nothing else.
-    assert.deepEqual([...(json(h, CLAUDE_SETTINGS).permissions?.deny ?? [])].sort(), [...core.SWITCH_DENY['agent-identity'], ...core.IDENTITY_ROW_DENY].sort());
-  } else {
+  if (WIN) assert.doesNotMatch(dry.stdout, /gh environment: not installed/, dry.out);
+  else {
     assert.match(dry.stdout, new RegExp(`^ {2}gh environment: not installed \\(claude on ${process.platform} is not measured\\)\\r?$`, 'm'), dry.out);
-    assert.deepEqual(rowIds(h), []);
-    assert.deepEqual(rowDeny(h), []);
     assert.deepEqual(ghKeys(h), []);
-    assert.equal(existsSync(at(h, '.pact/gh-shim')) || existsSync(at(h, '.pact/gh-config')), false);
-    t2(h);
   }
-  // Codex and Antigravity without Claude Code: no rows, and no line.
+  rows(h);
+  // An old install's row deny rules, live and recorded, each leave in the dry run, and are gone after the apply.
+  const settings = json(h, CLAUDE_SETTINGS);
+  settings.permissions.deny = [...settings.permissions.deny, ...OLD_ROW_DENY];
+  put(h, CLAUDE_SETTINGS, settings);
+  // Recorded as the install records a deny rule: a settings entry under identityDeny, beside identity-keystore's.
+  const rec = record(h);
+  const kept = rec.entries.find(e => e.key === 'permissions.deny' && e.recordKey === 'identityDeny');
+  assert.ok(kept && kept.sha256 === createHash('sha256').update(core.canonical(kept.value)).digest('hex'), JSON.stringify(kept));
+  rec.entries.push(...OLD_ROW_DENY.map(value => ({ ...kept, value, sha256: createHash('sha256').update(core.canonical(value)).digest('hex') })));
+  put(h, '.pact/install.json', rec);
+  const leaving = run(h, { CLAUDE_CODE_REMOTE: undefined, CLAUDECODE: undefined });
+  const dropped = leaving.stdout.split(/\r?\n/).filter(l => l.startsWith('  - permissions.deny: '));
+  assert.equal(dropped.length, OLD_ROW_DENY.length, leaving.out);
+  assert.ok(OLD_ROW_DENY.length === 18 && dropped.every(l => /gh auth|--config-env/.test(l)), dropped.join('\n'));
+  rows(h);
+  assert.deepEqual(record(h).entries.filter(e => OLD_ROW_DENY.includes(e.value)), []);
+  // Codex and Antigravity without Claude Code: the same rows, and no gh environment line.
   const two = await seedIdentityHome(t, { harnesses: { install: ['codex', 'antigravity'] } });
   put(two, CODEX, { hooks: {} });
   put(two, AG, {});
   const dryTwo = run(two, { CLAUDE_CODE_REMOTE: undefined, CLAUDECODE: undefined });
   assert.doesNotMatch(dryTwo.stdout, /gh environment/, dryTwo.out);
   assert.deepEqual(json(two, '.pact/guard/rules.json'), JSON.parse(core.guardTableText(core.guardRules(['agent-identity']), { enabled: true, posterOn: false })));
+  assert.ok(rowIds(two).includes('identity-gh-auth-token'));
 });
 
 // ------------------------------------------------------------ PACT-186 S2.5: the gh environment, with the gate planted open
@@ -728,7 +741,7 @@ test('PACT-186 C2, C3, C4, C5, C7: the gh environment installs its four files an
   assert.ok(off.stdout.indexOf('merged settings.json') < off.stdout.indexOf('deleted .pact/gh-config/hosts.yml'), off.out);
   assert.deepEqual(Object.keys(envOf(h)).filter(k => core.IDENTITY_ENV_KEYS.includes(k)), []);
   assert.deepEqual(recordedKeys(h), []);
-  assert.deepEqual(rowDeny(h), []);
+  assert.deepEqual(liveDeny(h).filter(r => core.SWITCH_DENY['agent-identity'].includes(r) || OLD_ROW_DENY.includes(r)), []);
   assert.equal(existsSync(at(h, '.pact/gh-shim')), false);
   assert.deepEqual(readdirSync(at(h, '.pact/gh-config')), ['state.yml']);
   assert.ok(existsSync(at(h, '.pact/gh-path.json')), 'gh-path.json stays');
