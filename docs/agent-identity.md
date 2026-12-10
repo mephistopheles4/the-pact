@@ -186,7 +186,9 @@ in the platform's secret store. `status` names it on its `store:` line.
     for Codex in `~/.codex/config.toml`'s `[shell_environment_policy.set]`
     table beside its own `GIT_CONFIG_GLOBAL` (`gh-app-codex.gitconfig`) and
     `GIT_TERMINAL_PROMPT`, as [Codex's shell environment
-    policy](install.md#codexs-shell-environment-policy) says:
+    policy](install.md#codexs-shell-environment-policy) says, with a root
+    `allow_login_shell = false` so Codex's shells run no login profile after
+    them:
     `GH_CONFIG_DIR` (the pact's gh config folder),
     `GH_TOKEN`, `GITHUB_TOKEN`, `GH_ENTERPRISE_TOKEN` and
     `GITHUB_ENTERPRISE_TOKEN` (empty), `PACT_GH_PROVIDER` (the harness) and
@@ -250,8 +252,15 @@ in the platform's secret store. `status` names it on its `store:` line.
     reads the same). Codex's hook isn't known to get its
     `shell_environment_policy` values, so Codex stays out of `ghEnv` and
     keeps the identity parser, while its shells still run `gh` through the
-    shim. For that
-    harness the hook runs no identity parser: a plain `gh` call, a `gh`
+    shim. `ghEnvState` names it instead: before a Codex call holding `gh` or
+    `git` as a word, the hook reads Codex's state, not its own environment.
+    `~/.codex/config.toml`'s `[shell_environment_policy.set]` must still hold
+    the values the install wrote, with no `include_only` or `filters` include
+    dropping one, its root `allow_login_shell` must be `false`, the gh config
+    folder must hold the placeholder alone, and the pinned gitconfig must be
+    a file. Otherwise the hook refuses, naming the keys, and says to run the
+    install's dry run and apply. For a harness in `ghEnv` the hook runs no
+    identity parser: a plain `gh` call, a `gh`
     write included, runs as the app through the shim, and a chained `git`
     write runs with the app's gitconfig. Only the rows above, and the gh and
     git checks below, refuse; so in a session whose own environment lost

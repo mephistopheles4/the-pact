@@ -398,7 +398,8 @@ export const NEXT_FOR = Object.freeze({
   'identity-env': `NEXT: take the env setting the line names out of settings.json, ${DRY_AGAIN}`,
   'codex-env': `NEXT: take the setting the line names out of ~/.codex/config.toml's [shell_environment_policy.set] table, or turn agent-identity off, ${DRY_AGAIN}`,
   'codex-env-shape': `NEXT: write shell_environment_policy as tables in ~/.codex/config.toml, with what the line names under one [shell_environment_policy.set] header, ${DRY_AGAIN}`,
-  'codex-env-include': `NEXT: add the keys the line names to shell_environment_policy.include_only in ~/.codex/config.toml, or take include_only out, ${DRY_AGAIN}`,
+  'codex-env-include': `NEXT: add the keys the line names to shell_environment_policy.include_only, or as "include" entries of shell_environment_policy.filters, in ~/.codex/config.toml, or take that list out, ${DRY_AGAIN}`,
+  'codex-env-login': `NEXT: set allow_login_shell = false at the top of ~/.codex/config.toml, or take the line out and let the install write it, ${DRY_AGAIN}`,
   'codex-env-value': `NEXT: take the PATH entry or folder holding a quote or a control character out of your PATH, or run the install with a home at a plain path, ${DRY_AGAIN}`,
   'codex-env-unreadable': `NEXT: fix ~/.codex/config.toml so each string, list and table in it is closed (codex itself reads it then), ${DRY_AGAIN}`,
   'codex-env-link': `NEXT: put a plain file with the same content in place of the link at ~/.codex/config.toml, or turn agent-identity off, ${DRY_AGAIN}`,
@@ -704,7 +705,7 @@ export function parseRecord(text) {
   // The two env keys the identity switch set (#603), and the auto-compact window (#482): each only in the form the install writes.
   const identityEnv = Object.fromEntries(IDENTITY_ENV_KEYS.flatMap(k => valuesAt(`env.${k}`).slice(0, 1).map(v => [k, v])));
   // PACT-254 S5.2: the keys the install wrote into Codex's config.toml, each with its value.
-  const codexEnv = Object.fromEntries(IDENTITY_ENV_KEYS.flatMap(k => entries.filter(e => e.path === CODEX_CONFIG_REL && e.key === `${CODEX_ENV_TABLE}.${k}` && typeof e.value === 'string').slice(0, 1).map(e => [k, e.value])));
+  const codexEnv = Object.fromEntries([...IDENTITY_ENV_KEYS, CODEX_LOGIN_KEY].flatMap(k => entries.filter(e => e.path === CODEX_CONFIG_REL && e.key === codexKeyName(k) && typeof e.value === 'string').slice(0, 1).map(e => [k, e.value])));
   const recordedWindow = entries.find(e => e.key === 'autoCompactWindow')?.value;
   return {
     harnesses: harnesses.map(h => ({ ...h })),
@@ -2250,12 +2251,17 @@ export const guardRules = on => GUARD_RULES.filter(r => on.includes(r.switch));
 /**
  * rules.json's text for those rules, with optional identity configuration. `ghEnv` names each provider whose cell holds
  * the gh environment, as `{ <provider>: true }` (PACT-259); with none, the table records nothing, and the guard runs the
- * identity parser for every provider.
+ * identity parser for every provider. `ghEnvState` names each provider whose gh environment the install wrote where its
+ * hook can't see it (PACT-254 S5.2), and leaves out any `ghEnv` names: the guard reads that provider's state from its
+ * config file, and its parser stays on.
  */
 export const guardTableText = (rules, identity = null) => {
-  const holds = Object.keys(identity?.ghEnv ?? {}).filter(p => identity.ghEnv[p] === true).sort();
+  const named = (/** @type {Record<string, boolean> | undefined} */ m) => Object.keys(m ?? {}).filter(p => m?.[p] === true).sort();
+  const holds = named(identity?.ghEnv);
+  const written = named(identity?.ghEnvState).filter(p => !holds.includes(p));
   const ghEnv = holds.length > 0 ? { ghEnv: Object.fromEntries(holds.map(p => [p, true])) } : {};
-  return `${JSON.stringify(identity?.enabled ? { rules, identity: { enabled: true, posterOn: Boolean(identity.posterOn), ...ghEnv } } : { rules }, null, 2)}\n`;
+  const ghEnvState = written.length > 0 ? { ghEnvState: Object.fromEntries(written.map(p => [p, true])) } : {};
+  return `${JSON.stringify(identity?.enabled ? { rules, identity: { enabled: true, posterOn: Boolean(identity.posterOn), ...ghEnv, ...ghEnvState } } : { rules }, null, 2)}\n`;
 };
 
 /** The dry run's Guard rules line, covering cleaner rules and identity guard rules when active. */
@@ -3374,7 +3380,11 @@ export function withoutShellPolicy(bytes) {
 /** The table Codex's gh environment is written in, and the record's key prefix for each of its entries. */
 export const CODEX_ENV_TABLE = 'shell_environment_policy.set';
 /** Whether a record entry is one of the Codex gh environment's. @param {{ path: string, key: string }} e */
-export const isCodexEnvEntry = e => e.path === CODEX_CONFIG_REL && e.key.startsWith(`${CODEX_ENV_TABLE}.`);
+/** The root key the install sets false in config.toml, so Codex starts no login shell and runs no profile after the gh environment (PACT-260). */
+export const CODEX_LOGIN_KEY = 'allow_login_shell';
+export const isCodexEnvEntry = e => e.path === CODEX_CONFIG_REL && (e.key.startsWith(`${CODEX_ENV_TABLE}.`) || e.key === CODEX_LOGIN_KEY);
+/** A Codex plan key's name in config.toml: the login switch at the root, the rest in the set table. @param {string} k */
+export const codexKeyName = k => (k === CODEX_LOGIN_KEY ? k : `${CODEX_ENV_TABLE}.${k}`);
 
 /** A TOML basic string holding `v`, or null when `v` holds a quote or a control character, which the install refuses (S5.2). */
 export const tomlString = (/** @type {string} */ v) => (/["\p{Cc}]/u.test(v) ? null : `"${v.replaceAll('\\', '\\\\')}"`);
@@ -3562,8 +3572,12 @@ export function codexEnvPlan(text, { on, recorded, wanted }) {
     if (s.kind === 'kv' && s.path.length === 3 && setHeaderAt >= 0 && i > setHeaderAt && !stmts.slice(setHeaderAt + 1, i).some(x => x.kind !== 'kv')) entries.set(s.path[2], s);
     else if (s.kind !== 'header' || s.path.length !== 2) otherForm.push(s.path.slice(2).join('.') || 'set');
   });
-  const ours = k => Object.hasOwn(recorded, k) && entries.has(k) && tomlPlainString(entries.get(k).value) === recorded[k];
-  const leaving = Object.keys(recorded).filter(k => (!on || !wanted.has(k)) && ours(k));
+  // The login switch, a root key: before any header its path is the key alone.
+  const login = stmts.find(s => s.kind === 'kv' && s.path.length === 1 && s.path[0] === CODEX_LOGIN_KEY);
+  const loginValue = login ? login.value.replace(/#[^\n]*$/, '').trim() : null;
+  const loginOurs = recorded[CODEX_LOGIN_KEY] === 'false' && loginValue === 'false';
+  const ours = k => (k === CODEX_LOGIN_KEY ? loginOurs : Object.hasOwn(recorded, k) && entries.has(k) && tomlPlainString(entries.get(k).value) === recorded[k]);
+  const leaving = Object.keys(recorded).filter(k => (!on || (k !== CODEX_LOGIN_KEY && !wanted.has(k))) && ours(k));
   const set = [];
   const record = {};
   if (on) {
@@ -3578,28 +3592,49 @@ export function codexEnvPlan(text, { on, recorded, wanted }) {
       const dropped = patterns.length ? [...wanted.keys()].filter(k => !patterns.some(p => envGlob(p, k))) : [];
       if (dropped.length) return refusal('codex-env-include', `${CODEX_CONFIG_REL}'s shell_environment_policy.include_only would drop ${dropped.join(' and ')} from Codex's shells.`);
     }
+    // Codex's newer form of the same list: [shell_environment_policy.filters], each pattern "include" or "exclude". The
+    // includes become include_only, which Codex applies after set; the excludes apply before it.
+    const includes = [];
+    for (const s of stmts.filter(x => policy(x) && x.path[1] === 'filters' && x.kind !== 'header')) {
+      const v = s.kind === 'kv' && s.path.length === 3 ? tomlPlainString(s.value) : null;
+      if (v !== 'include' && v !== 'exclude') return refusal('codex-env-include', `${CODEX_CONFIG_REL}'s shell_environment_policy.filters is not a table of "include" and "exclude" entries the install can read, so it can't tell which of the gh environment's keys Codex's shells keep.`);
+      if (v === 'include') includes.push(s.path[2]);
+    }
+    const filtered = includes.length ? [...wanted.keys()].filter(k => !includes.some(p => envGlob(p, k))) : [];
+    if (filtered.length) return refusal('codex-env-include', `${CODEX_CONFIG_REL}'s shell_environment_policy.filters would drop ${filtered.join(' and ')} from Codex's shells.`);
     const bad = [...wanted].filter(([, v]) => tomlString(v) === null).map(([k]) => k);
     if (bad.length) return refusal('codex-env-value', `the value for ${bad.join(' and ')} holds a quote or a control character, so it can't be written into ${CODEX_CONFIG_REL}.`);
     for (const [k, v] of wanted) {
       record[k] = v;
       if (!entries.has(k) || tomlPlainString(entries.get(k).value) !== v) set.push(k);
     }
+    // A login shell runs the owner's profile after the policy's values, so a profile could override them: Codex's
+    // shells start with no login and no profile. An owner's own false stays theirs; any other value is a conflict.
+    if (login && loginValue !== 'false') return refusal('codex-env-login', `the agent-identity switch is on, but ${CODEX_CONFIG_REL} sets ${CODEX_LOGIN_KEY} to something other than false, so Codex's shells would run your profile after the gh environment, which can override it.`);
+    if (!login) set.push(CODEX_LOGIN_KEY);
+    if (!login || loginOurs) record[CODEX_LOGIN_KEY] = 'false';
   }
   if (!set.length && !leaving.length) return { ...unchanged, record: on ? record : {} };
   // The edit: replace or drop the install's own lines in place, then add the new keys after the table's last entry,
   // or as a new table at the end of the file.
   const line = k => `${k} = ${tomlString(wanted.get(k))}${eol}`;
   const out = lines.map(l => [l]);
-  for (const k of set.filter(k => entries.has(k))) {
+  // The login switch goes before the first table, where a root key must sit, or at the top of a file with none.
+  if (set.includes(CODEX_LOGIN_KEY)) {
+    const first = stmts.find(s => s.kind !== 'kv');
+    if (first) out[first.from] = [`${CODEX_LOGIN_KEY} = false${eol}`, ...out[first.from]];
+    else if (lines.length) out[0] = [`${CODEX_LOGIN_KEY} = false${eol}`, ...out[0]];
+  }
+  for (const k of set.filter(k => k !== CODEX_LOGIN_KEY && entries.has(k))) {
     const s = entries.get(k);
     out[s.from] = [line(k)];
     for (let i = s.from + 1; i <= s.to; i++) out[i] = [];
   }
   for (const k of leaving) {
-    const s = entries.get(k);
+    const s = k === CODEX_LOGIN_KEY ? login : entries.get(k);
     for (let i = s.from; i <= s.to; i++) out[i] = [];
   }
-  const added = set.filter(k => !entries.has(k)).map(line);
+  const added = set.filter(k => k !== CODEX_LOGIN_KEY && !entries.has(k)).map(line);
   let tail = '';
   if (added.length && setHeaderAt >= 0) {
     const header = stmts[setHeaderAt];
@@ -3611,7 +3646,8 @@ export function codexEnvPlan(text, { on, recorded, wanted }) {
     out[at] = [...out[at], ...added];
   } else if (added.length) {
     const body = lines.join('');
-    tail = `${body === '' || /\n$/.test(body) ? '' : eol}${body.trim() === '' ? '' : eol}[${CODEX_ENV_TABLE}]${eol}${added.join('')}`;
+    const loginTop = set.includes(CODEX_LOGIN_KEY) && !lines.length ? `${CODEX_LOGIN_KEY} = false${eol}${eol}` : '';
+    tail = `${loginTop}${body === '' || /\n$/.test(body) ? '' : eol}${body.trim() === '' ? '' : eol}[${CODEX_ENV_TABLE}]${eol}${added.join('')}`;
   }
   // A [shell_environment_policy.set] table the drop left empty goes, with the blank lines right before its header.
   if (setHeaderAt >= 0 && !on) {

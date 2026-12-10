@@ -400,7 +400,7 @@ async function main() {
       writeFileSync(live(stage, rel), bytes);
       destinations.push([rel, { dest, sha256: io.sha256(bytes), harness: core.PACT_ID }]);
     };
-    make(core.GUARD_TABLE_REL, core.GUARD_TABLE_DEST, core.guardTableText(rules, identitySwitch ? { enabled: true, posterOn: toolsOn.includes('poster'), ghEnv: Object.fromEntries(ghProviders.filter(p => core.GH_ENV_HOOK_LIVE[p]).map(p => [p, true])) } : null));
+    make(core.GUARD_TABLE_REL, core.GUARD_TABLE_DEST, core.guardTableText(rules, identitySwitch ? { enabled: true, posterOn: toolsOn.includes('poster'), ghEnv: Object.fromEntries(ghProviders.filter(p => core.GH_ENV_HOOK_LIVE[p]).map(p => [p, true])), ghEnvState: Object.fromEntries(ghProviders.filter(p => !core.GH_ENV_HOOK_LIVE[p]).map(p => [p, true])) } : null));
     if (process.platform === 'win32') {
       const launcherFormats = new Set([...wired.map(h => h.hooks.format), ...(claudeGuardOn ? ['claude'] : [])]);
       // PACT-186: with the gh environment, Claude Code's launcher names the install's Node, since the session's PATH is the recorded one.
@@ -548,7 +548,7 @@ async function main() {
   if (codexPlan.refusal) throw refusal(codexPlan.refusal.rule, codexPlan.refusal.why);
   const policyNext = codexPlan.next ?? policyText;
   const policyWill = policyNext !== undefined;
-  const codexEntriesFor = rec => Object.entries(rec).map(([k, v]) => ({ harness: 'codex', path: core.CODEX_CONFIG_REL, key: `${core.CODEX_ENV_TABLE}.${k}`, value: v, sha256: io.sha256(core.canonical(v)) }));
+  const codexEntriesFor = rec => Object.entries(rec).map(([k, v]) => ({ harness: 'codex', path: core.CODEX_CONFIG_REL, key: core.codexKeyName(k), value: v, sha256: io.sha256(core.canonical(v)) }));
   // PACT-186 S2.5: what the gh environment's keys and files do in this run.
   const ghKey = k => core.GH_ENV_KEYS.includes(k);
   const ghDests = core.GH_ENV_FILES.map(([, dest]) => dest);
@@ -574,8 +574,8 @@ async function main() {
   const codexBlock = [
     ...ghPlan.lines.filter(l => l.provider === 'codex').map(l => `  ${l.line}`),
     ...(codexChanged ? [`${core.CODEX_CONFIG_REL}: gh environment ${codexEnvOn ? 'would be written' : 'would be removed'}`] : []),
-    ...codexPlan.set.map(k => `  set ${core.CODEX_ENV_TABLE}.${k}${hiddenValue(k) ? ` (${hiddenValue(k)})` : ` = ${JSON.stringify(codexPlan.record[k])}`}`),
-    ...codexPlan.drop.map(k => `  - ${core.CODEX_ENV_TABLE}.${k}`),
+    ...codexPlan.set.map(k => `  set ${core.codexKeyName(k)}${k === core.CODEX_LOGIN_KEY ? ' = false (no login shell, so no profile runs after these keys)' : hiddenValue(k) ? ` (${hiddenValue(k)})` : ` = ${JSON.stringify(codexPlan.record[k])}`}`),
+    ...codexPlan.drop.map(k => `  - ${core.codexKeyName(k)}`),
     ...(claude ? [] : ghLines.map(l => `  ${l}`)),
   ];
   // The overlay's two plain keys are never drift: each apply sets them again, with a warning, and the record holds them for take-out.

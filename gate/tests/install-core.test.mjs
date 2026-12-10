@@ -1461,6 +1461,8 @@ test('PACT-254 S5.1: the gh environment is written for each taken provider with 
   // ghEnv reaches the table only when asked for.
   assert.equal(JSON.parse(core.guardTableText([], { enabled: true, posterOn: true })).identity.ghEnv, undefined);
   assert.deepEqual(JSON.parse(core.guardTableText([], { enabled: true, posterOn: true, ghEnv: { claude: true } })).identity.ghEnv, { claude: true });
+  // PACT-254 S5.2: ghEnvState names the written providers, leaving out any that hold.
+  assert.deepEqual(JSON.parse(core.guardTableText([], { enabled: true, posterOn: true, ghEnv: { claude: true }, ghEnvState: { claude: true, codex: true } })).identity.ghEnvState, { codex: true });
 });
 
 // PACT-186 C3: the install keeps its own copies of gh-app.mjs's placeholder and shim texts; they stay equal.
@@ -1520,34 +1522,42 @@ test('PACT-254 S2: Codex\'s wanted keys name its own gitconfig and provider', ()
 const CODEX_WANTED = core.identityEnvWanted('/h', { path: '/h/.pact/gh-shim:/usr/bin' }, 'codex');
 const codexOn = (text, recorded = {}, wanted = CODEX_WANTED) => core.codexEnvPlan(text, { on: true, recorded, wanted });
 const TABLE_LINES = [...CODEX_WANTED].map(([k, v]) => `${k} = ${JSON.stringify(v)}`);
-test('PACT-254 C5: on, the nine keys go into a new [shell_environment_policy.set] table with every other byte kept; a second run changes nothing; off restores the file byte for byte', () => {
+const CODEX_KEYS = [...core.IDENTITY_ENV_KEYS, core.CODEX_LOGIN_KEY];
+const CODEX_RECORD = { ...Object.fromEntries(CODEX_WANTED), [core.CODEX_LOGIN_KEY]: 'false' };
+test('PACT-254 C5, PACT-260: on, the nine keys go into a new [shell_environment_policy.set] table and allow_login_shell = false goes before the first header, with every other byte kept; a second run changes nothing; off restores the file byte for byte', () => {
   const owner = '\uFEFFmodel = "x" # mine\r\n\r\n[tui]\r\nnote = """\r\n[shell_environment_policy.set]\r\nGH_TOKEN = "no"\r\n"""\r\n';
   const on = codexOn(owner);
   assert.equal(on.refusal, null);
-  assert.equal(on.next, `${owner}\r\n[shell_environment_policy.set]\r\n${TABLE_LINES.join('\r\n')}\r\n`, 'the owner\'s bytes, then the table, in the file\'s line endings');
-  assert.deepEqual(on.set, [...core.IDENTITY_ENV_KEYS]);
-  assert.deepEqual(on.record, Object.fromEntries(CODEX_WANTED));
+  const withLogin = owner.replace('[tui]', 'allow_login_shell = false\r\n[tui]');
+  assert.equal(on.next, `${withLogin}\r\n[shell_environment_policy.set]\r\n${TABLE_LINES.join('\r\n')}\r\n`, 'the owner\'s bytes, the login line before the first header, then the table, in the file\'s line endings');
+  assert.deepEqual(on.set, CODEX_KEYS);
+  assert.deepEqual(on.record, CODEX_RECORD);
   const again = codexOn(on.next, on.record);
   assert.equal(again.next, undefined);
   assert.deepEqual(again.record, on.record);
   const off = core.codexEnvPlan(on.next, { on: false, recorded: on.record, wanted: new Map() });
   assert.equal(off.next, owner);
-  assert.deepEqual(off.drop, [...core.IDENTITY_ENV_KEYS]);
+  assert.deepEqual(off.drop, CODEX_KEYS);
   assert.deepEqual(off.record, {});
   // Off leaves a recorded key the owner has changed since, and drops the rest.
   const changed = on.next.replace('GH_TOKEN = ""', 'GH_TOKEN = "mine"');
   const offChanged = core.codexEnvPlan(changed, { on: false, recorded: on.record, wanted: new Map() });
-  assert.deepEqual(offChanged.drop, core.IDENTITY_ENV_KEYS.filter(k => k !== 'GH_TOKEN'));
+  assert.deepEqual(offChanged.drop, CODEX_KEYS.filter(k => k !== 'GH_TOKEN'));
   assert.ok(offChanged.next.includes('[shell_environment_policy.set]\r\nGH_TOKEN = "mine"\r\n'), offChanged.next);
   // No file: the table alone; off with no file does nothing.
-  assert.equal(codexOn(null).next, `[shell_environment_policy.set]\n${TABLE_LINES.join('\n')}\n`);
+  assert.equal(codexOn(null).next, `allow_login_shell = false\n\n[shell_environment_policy.set]\n${TABLE_LINES.join('\n')}\n`);
+  // The owner's own allow_login_shell = false stays theirs: not recorded, and off leaves it.
+  const own = codexOn('allow_login_shell = false\n');
+  assert.deepEqual(own.set, [...core.IDENTITY_ENV_KEYS]);
+  assert.ok(!(core.CODEX_LOGIN_KEY in own.record));
+  assert.equal(core.codexEnvPlan(own.next, { on: false, recorded: own.record, wanted: new Map() }).next, 'allow_login_shell = false\n');
   assert.equal(core.codexEnvPlan(null, { on: false, recorded: {}, wanted: new Map() }).next, undefined);
 });
 
 test('PACT-254 C5: an owner\'s own [shell_environment_policy.set] table gets the keys after its last entry and keeps them on off; a changed PATH is rewritten in place', () => {
   const owner = '[shell_environment_policy.set]\nMINE = "1"\n\n[tui]\nx = 1\n';
   const on = codexOn(owner);
-  assert.equal(on.next, `[shell_environment_policy.set]\nMINE = "1"\n${TABLE_LINES.join('\n')}\n\n[tui]\nx = 1\n`);
+  assert.equal(on.next, `allow_login_shell = false\n[shell_environment_policy.set]\nMINE = "1"\n${TABLE_LINES.join('\n')}\n\n[tui]\nx = 1\n`);
   assert.equal(core.codexEnvPlan(on.next, { on: false, recorded: on.record, wanted: new Map() }).next, owner, 'the owner\'s table stays');
   const moved = new Map(CODEX_WANTED).set('PATH', '/h/.pact/gh-shim:/bin');
   const re = codexOn(on.next, on.record, moved);
@@ -1576,6 +1586,12 @@ test('PACT-254 C6: the plan refuses, naming keys only, an owner\'s key or case t
   refused(codexOn(on.next.replace('GH_TOKEN = ""', `GH_TOKEN = "${secret}"`), on.record), 'codex-env', /set\.GH_TOKEN;/);
   refused(codexOn('[shell_environment_policy]\ninclude_only = ["PATH", "GH_*"]\n'), 'codex-env-include', /would drop GIT_CONFIG_GLOBAL and GIT_TERMINAL_PROMPT and GITHUB_TOKEN and GITHUB_ENTERPRISE_TOKEN and PACT_GH_PROVIDER from/);
   refused(codexOn('shell_environment_policy.include_only = [ENV]\n'), 'codex-env-include', /not a list of plain strings/);
+  // PACT-260: a filters include is an include_only too; a value other than include or exclude can't be read.
+  refused(codexOn('[shell_environment_policy.filters]\n"PATH" = "include"\n'), 'codex-env-include', /filters would drop GIT_CONFIG_GLOBAL and/);
+  refused(codexOn('[shell_environment_policy.filters]\n"X" = "keep"\n'), 'codex-env-include', /filters is not a table of "include" and "exclude" entries/);
+  assert.equal(codexOn('[shell_environment_policy.filters]\n"*" = "include"\n').refusal, null, 'a filters include keeping every key passes');
+  // PACT-260: a login shell would run the owner's profile after the keys.
+  refused(codexOn(`allow_login_shell = true\n`), 'codex-env-login', /sets allow_login_shell to something other than false/);
   assert.equal(codexOn('[shell_environment_policy]\ninclude_only = [\n  "*", # all\n]\n').refusal, null, 'a pattern keeping every key passes');
   assert.equal(codexOn('[shell_environment_policy]\ninclude_only = []\n').refusal, null, 'an empty list keeps everything');
   refused(codexOn(`shell_environment_policy.set.MINE = "${secret}"\n`), 'codex-env-shape', /other than under a \[shell_environment_policy\.set\] header \(MINE\)/);

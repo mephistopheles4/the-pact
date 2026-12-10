@@ -1775,15 +1775,18 @@ function gitEnvLost(env, expectedGitconfig, isWin) {
     const v = getEnvVar(env, k, isWin);
     if (v !== undefined && v !== '') lost.push(k);
   }
-  let file = false;
-  try {
-    const st = lstatSync(expectedGitconfig);
-    file = !st.isSymbolicLink() && st.isFile();
-  } catch {
-    file = false;
-  }
-  if (!file) lost.push(GITCONFIG_MISSING);
+  if (!gitconfigIsFile(expectedGitconfig)) lost.push(GITCONFIG_MISSING);
   return lost;
+}
+
+/** Whether the pinned gitconfig is a regular file, not a link. @param {string} p */
+function gitconfigIsFile(p) {
+  try {
+    const st = lstatSync(p);
+    return !st.isSymbolicLink() && st.isFile();
+  } catch {
+    return false;
+  }
 }
 
 /** The fixed reason for a git call refused because the hook's environment lost the git environment: the keys, never a value. */
@@ -1791,6 +1794,141 @@ const gitEnvReason = (/** @type {string[]} */ lost, /** @type {string} */ provid
 
 /** The fixed reason for a gh call refused because the hook's environment lost the gh environment: the keys, never a value. */
 const ghEnvReason = (/** @type {string[]} */ lost, /** @type {string} */ provider) => `The pact's guard blocks gh here: this session's environment does not hold the gh environment the install wrote (${lost.join(', ')}). A session opened before the install's apply keeps the environment it started with: restart the ${HARNESS_NAMES[provider]} session.`;
+/** Each provider's config file, under the home the pact folder sits in, where the install writes its gh environment when its hook can't see it (PACT-254 S5.2). */
+const STATE_CONFIG = Object.freeze({ codex: '.codex/config.toml' });
+const STATE_CONFIG_MAX = 1024 * 1024;
+/** One segment of a TOML key: bare, basic-quoted with no escape, or literal-quoted. */
+const TOML_KEY_SEG = /^\s*(?:"([^"\\]*)"|'([^']*)'|([A-Za-z0-9_-]+))\s*/;
+/** For each program's check: the keys it reads (null for all), and the keys the install never sets there. */
+const STATE_KEYS = Object.freeze({
+  gh: { wanted: null, unset: ['GH_HOST'] },
+  git: { wanted: ['GIT_CONFIG_GLOBAL', 'GIT_TERMINAL_PROMPT'], unset: ['GIT_CONFIG_COUNT', 'GIT_CONFIG_PARAMETERS', 'GIT_CONFIG_SYSTEM'] },
+});
+
+/** A dotted TOML key's segments, or null for one this reader doesn't follow. @param {string} text @returns {string[] | null} */
+function tomlKeyPath(text) {
+  const segs = [];
+  let rest = text;
+  for (;;) {
+    const m = TOML_KEY_SEG.exec(rest);
+    if (!m) return null;
+    segs.push(m[1] ?? m[2] ?? m[3]);
+    rest = rest.slice(m[0].length);
+    if (rest === '') return segs;
+    if (rest[0] !== '.') return null;
+    rest = rest.slice(1);
+  }
+}
+
+/**
+ * A one-line TOML string's value: a basic string, where only `\\` reads as itself (the install escapes nothing else,
+ * so any other escape doesn't match), or a literal string. Null for anything else.
+ * @param {string} text
+ */
+function tomlLineString(text) {
+  const m = /^"((?:[^"\\]|\\.)*)"\s*(?:#.*)?$/.exec(text) ?? /^'([^']*)'\s*(?:#.*)?$/.exec(text);
+  if (!m) return null;
+  return text.startsWith('"') ? m[1].replace(/\\(.)/g, (_, c) => (c === '\\' ? '\\' : '\u0000')) : m[1];
+}
+
+/** A one-line TOML array of one-line strings, or null. @param {string} text @returns {string[] | null} */
+function tomlLineStrings(text) {
+  const m = /^\[(.*)\]\s*(?:#.*)?$/.exec(text);
+  if (!m) return null;
+  const inner = m[1].trim().replace(/,$/, '');
+  if (inner === '') return [];
+  const items = inner.split(',').map(s => tomlLineString(s.trim()));
+  return items.every(s => s !== null) ? /** @type {string[]} */ (items) : null;
+}
+
+/** Codex's include test: a glob with `*` and `?`, matched without regard to case. */
+const envGlob = (/** @type {string} */ pattern, /** @type {string} */ key) => new RegExp(`^${pattern.split('').map(c => (c === '*' ? '.*' : c === '?' ? '.' : c.replace(/[.+^${}()|[\]\\]/g, '\\$&'))).join('')}$`, 'i').test(key);
+
+/**
+ * What a provider's config file no longer holds of what the install wrote, where the table names the provider
+ * written but not holding (PACT-254 S5.2), for a gh or a git call. Its `[shell_environment_policy.set]` table must
+ * hold GIT_CONFIG_GLOBAL and GH_CONFIG_DIR (compared as paths), GIT_TERMINAL_PROMPT `0`, the token keys empty,
+ * PACT_GH_PROVIDER the provider and a PATH key, and no other value for GH_HOST or the GIT_CONFIG_* keys the hook's
+ * environment check refuses. The root key allow_login_shell must be false, so no profile runs after the values
+ * (PACT-260). An include_only list, or "include" filters, must keep each of those keys, since Codex applies them after
+ * set. The reader takes the forms the install reads: quoted or bare keys, basic or literal one-line strings. A file
+ * that is missing, a link, too big or unreadable holds none. Names only, never a value.
+ * @param {string} pactDir @param {string} provider @param {boolean} isWin @param {'gh' | 'git'} program
+ * @returns {string[]}
+ */
+function stateConfigLost(pactDir, provider, isWin, program) {
+  const path = (/** @type {string} */ want) => (/** @type {string} */ v) => normComparePath(v, isWin) === normComparePath(want, isWin);
+  const exact = (/** @type {string} */ want) => (/** @type {string} */ v) => v === want;
+  /** @type {[string, (v: string) => boolean][]} */
+  const all = [
+    ['GIT_CONFIG_GLOBAL', path(`${pactDir}/gh-app-${provider}.gitconfig`)], ['GIT_TERMINAL_PROMPT', exact('0')],
+    ['GH_CONFIG_DIR', path(`${pactDir}/gh-config`)], ...GH_ENV_TOKEN_KEYS.map(k => /** @type {[string, (v: string) => boolean]} */ ([k, exact('')])),
+    ['PACT_GH_PROVIDER', exact(provider)], ['PATH', () => true],
+  ];
+  const only = STATE_KEYS[program].wanted;
+  const keys = all.filter(([k]) => !only || only.includes(k));
+  const rel = Object.hasOwn(STATE_CONFIG, provider) ? STATE_CONFIG[/** @type {'codex'} */ (provider)] : null;
+  const everything = () => [...keys.map(([k]) => k), 'allow_login_shell'];
+  if (!rel) return everything();
+  let text;
+  try {
+    const file = `${dirname(pactDir)}/${rel}`;
+    const st = lstatSync(file);
+    if (!st.isFile() || st.size > STATE_CONFIG_MAX) return everything();
+    text = readFileSync(file, 'utf8');
+  } catch {
+    return everything();
+  }
+  /** @type {Map<string, string | null>} */
+  const set = new Map();
+  /** @type {string[] | null} */
+  let table = [];
+  /** @type {string | null} */
+  let login = null;
+  /** @type {string[]} */
+  const includes = [];
+  let includesUnread = false;
+  for (const raw of text.replace(/^\uFEFF/, '').split(/\r?\n/)) {
+    const line = raw.trim();
+    if (line === '' || line.startsWith('#')) continue;
+    if (line.startsWith('[')) {
+      const end = line.indexOf(']');
+      table = line.startsWith('[[') || end < 0 ? null : tomlKeyPath(line.slice(1, end));
+      continue;
+    }
+    const eq = line.indexOf('=');
+    const key = table && eq > 0 ? tomlKeyPath(line.slice(0, eq)) : null;
+    if (!table || !key) continue;
+    const at = [...table, ...key];
+    const value = line.slice(eq + 1).trim();
+    const policy = at[0] === 'shell_environment_policy';
+    if (at.length === 1 && at[0] === 'allow_login_shell') login = value.replace(/\s*#.*$/, '');
+    else if (policy && at.length === 3 && at[1] === 'set' && !set.has(at[2])) set.set(at[2], tomlLineString(value));
+    else if (policy && at.length === 2 && at[1] === 'include_only') {
+      const list = tomlLineStrings(value);
+      if (list === null) includesUnread = true;
+      else includes.push(...list);
+    } else if (policy && at[1] === 'filters') {
+      const v = at.length === 3 ? tomlLineString(value) : null;
+      if (v === 'include') includes.push(at[2]);
+      else if (v !== 'exclude') includesUnread = true;
+    }
+  }
+  const lost = keys.filter(([k, ok]) => {
+    const v = set.get(k);
+    return typeof v !== 'string' || !ok(v);
+  }).map(([k]) => k);
+  for (const k of STATE_KEYS[program].unset) if (set.has(k) && set.get(k) !== '') lost.push(k);
+  if (login !== 'false') lost.push('allow_login_shell');
+  if (includesUnread || (includes.length > 0 && keys.some(([k]) => !includes.some(p => envGlob(p, k))))) lost.push('include_only');
+  return lost;
+}
+
+/** The fixed reason for a call refused because the provider's config file lost what the install wrote: the keys, never a value. */
+const stateConfigReason = (/** @type {string} */ program, /** @type {string[]} */ lost, /** @type {string} */ provider) => `The pact's guard blocks ${program} here: ${HARNESS_NAMES[/** @type {'codex'} */ (provider)]}'s ${STATE_CONFIG[/** @type {'codex'} */ (provider)] ?? 'config file'} does not hold the ${program} environment the install wrote (${lost.join(', ')}). Run the install's dry run, then its apply, to put it back.`;
+/** The fixed reason for a git call refused because the pinned gitconfig isn't a file. */
+const GITCONFIG_STATE_REASON = "The pact's guard blocks git here: the pinned gitconfig is missing, a link or not a file. Run the install's dry run, then its apply, to put it back.";
+
 /** Each provider's harness by the name its owner knows it by, for a refusal's next step. */
 const HARNESS_NAMES = Object.freeze({ claude: 'Claude Code', codex: 'Codex', antigravity: 'Antigravity' });
 
@@ -1896,11 +2034,16 @@ export function parseTableDoc(text) {
     const id = doc.identity;
     // PACT-259 (PACT-254 S4.1): ghEnv names each provider whose cell holds the gh environment, each true. The old true,
     // written only where Claude Code on Windows held, reads as Claude Code alone; any other shape fails the table.
+    // PACT-254 S5.2: ghEnvState names each provider whose gh environment the install wrote where its hook can't see it
+    // (Codex until C10 measures it), each true, and none that ghEnv names.
     const withGhEnv = isPlainObject(id) && Object.hasOwn(id, 'ghEnv');
-    if (!sameKeys(id, withGhEnv ? ['enabled', 'posterOn', 'ghEnv'] : ['enabled', 'posterOn']) || id.enabled !== true || typeof id.posterOn !== 'boolean') fail('table');
+    const withState = isPlainObject(id) && Object.hasOwn(id, 'ghEnvState');
+    if (!sameKeys(id, ['enabled', 'posterOn', ...(withGhEnv ? ['ghEnv'] : []), ...(withState ? ['ghEnvState'] : [])]) || id.enabled !== true || typeof id.posterOn !== 'boolean') fail('table');
     const ghEnv = !withGhEnv ? null : id.ghEnv === true ? { claude: true } : id.ghEnv;
-    if (withGhEnv && !(isPlainObject(ghEnv) && Object.keys(ghEnv).length > 0 && Object.entries(ghEnv).every(([k, v]) => PROVIDERS.includes(k) && v === true))) fail('table');
-    identity = ghEnv ? { enabled: true, posterOn: id.posterOn, ghEnv: { ...ghEnv } } : { enabled: true, posterOn: id.posterOn };
+    const providerSet = (/** @type {unknown} */ v) => isPlainObject(v) && Object.keys(v).length > 0 && Object.entries(v).every(([k, x]) => PROVIDERS.includes(k) && x === true);
+    if (withGhEnv && !providerSet(ghEnv)) fail('table');
+    if (withState && (!providerSet(id.ghEnvState) || Object.keys(id.ghEnvState).some(p => ghEnv?.[p] === true))) fail('table');
+    identity = { enabled: true, posterOn: id.posterOn, ...(ghEnv ? { ghEnv: { ...ghEnv } } : {}), ...(withState ? { ghEnvState: { ...id.ghEnvState } } : {}) };
   }
   return { rules, identity };
 }
@@ -4524,6 +4667,9 @@ export function answerCall({ command, provider, cwd, canOverwrite = false, parse
   // answer is the rows' and these state checks' alone. A record standing alone never turns the parser off, since a
   // lost environment is refused here before the parser would have run.
   const ghEnvCheck = identityEnabled && doc.identity.ghEnv?.[provider] === true;
+  // PACT-254 S5.2: where the install wrote the calling provider's gh environment but its hook can't see it, the state
+  // checks read the provider's config file instead of the hook's environment, and the parser stays on.
+  const ghStateCheck = identityEnabled && !ghEnvCheck && doc.identity.ghEnvState?.[provider] === true;
   let ghCandidate = false;
   let gitCandidate = false;
 
@@ -4608,8 +4754,8 @@ export function answerCall({ command, provider, cwd, canOverwrite = false, parse
           }
         }
       }
-      if (ghEnvCheck && !ghCandidate) ghCandidate = GH_WORD_RE.test(anyCaseText(tokens.join(' ')));
-      if (ghEnvCheck && !gitCandidate) gitCandidate = GIT_WORD_RE.test(gitWordText(tokens.join(' ')));
+      if ((ghEnvCheck || ghStateCheck) && !ghCandidate) ghCandidate = GH_WORD_RE.test(anyCaseText(tokens.join(' ')));
+      if ((ghEnvCheck || ghStateCheck) && !gitCandidate) gitCandidate = GIT_WORD_RE.test(gitWordText(tokens.join(' ')));
 
       if (identityEnabled && !hasCandidate) {
         if (!sawConfigInjectionToken) {
@@ -4646,16 +4792,25 @@ export function answerCall({ command, provider, cwd, canOverwrite = false, parse
 
   if (ghCandidate) {
     const ghConfig = `${dirname(resolvedPinPath)}/gh-config`;
-    const lost = ghEnvLost(env, ghConfig, provider, isWinPlatform);
-    if (lost.length > 0) return { decision: 'deny', id: 'identity-gh-env', reason: ghEnvReason(lost, provider) };
+    if (ghEnvCheck) {
+      const lost = ghEnvLost(env, ghConfig, provider, isWinPlatform);
+      if (lost.length > 0) return { decision: 'deny', id: 'identity-gh-env', reason: ghEnvReason(lost, provider) };
+    } else {
+      const lost = stateConfigLost(dirname(resolvedPinPath), provider, isWinPlatform, 'gh');
+      if (lost.length > 0) return { decision: 'deny', id: 'identity-gh-env', reason: stateConfigReason('gh', lost, provider) };
+    }
     // The state checks: a folder holding the placeholder alone. They read state, never the command's text (PACT-258).
     if (!ghConfigHoldsHostsOnly(ghConfig)) return { decision: 'deny', id: 'identity-gh-env', reason: GH_CONFIG_EXTRA_REASON };
     if (!ghHostsIntact(ghConfig)) return { decision: 'deny', id: 'identity-gh-env', reason: GH_HOSTS_REASON };
   }
   // PACT-187 S3.6: a call holding git as a word is checked against the hook's own git environment, as gh is.
-  if (gitCandidate) {
+  if (gitCandidate && ghEnvCheck) {
     const lost = gitEnvLost(env, expectedGitconfigGuess, isWinPlatform);
     if (lost.length > 0) return { decision: 'deny', id: 'identity-git-env', reason: gitEnvReason(lost, provider) };
+  } else if (gitCandidate) {
+    const lost = stateConfigLost(dirname(resolvedPinPath), provider, isWinPlatform, 'git');
+    if (lost.length > 0) return { decision: 'deny', id: 'identity-git-env', reason: stateConfigReason('git', lost, provider) };
+    if (!gitconfigIsFile(expectedGitconfigGuess)) return { decision: 'deny', id: 'identity-git-env', reason: GITCONFIG_STATE_REASON };
   }
 
   // A table deny answers first. An identity answer then wins over a table ask: a deny, so an ask row in the same

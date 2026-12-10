@@ -127,23 +127,32 @@ on, Codex taken and a codex app pinned, it writes the gh environment's nine
 keys into the `[shell_environment_policy.set]` table, as
 [agent identity](agent-identity.md) says: `GIT_CONFIG_GLOBAL`,
 `GIT_TERMINAL_PROMPT`, `GH_CONFIG_DIR`, the four token keys (empty),
-`PACT_GH_PROVIDER` (`codex`) and `PATH`.
+`PACT_GH_PROVIDER` (`codex`) and `PATH`. It also writes `allow_login_shell =
+false` at the top of the file, before its first table, so Codex starts no
+login shell and PowerShell runs with `-NoProfile`: no profile then runs after
+these keys. Your shells in Codex stop loading your login profile, so a `PATH`
+entry or variable you set only there is gone from them.
 
 - **`PATH` is a snapshot:** the shim folder, then the install's own `PATH`, as
   Claude Code's is. Each apply takes it again, so run the dry run and apply
   again after you change your `PATH`.
-- **A login profile wins.** A login shell's profile (`.zprofile`,
+- **A login profile would win.** A login shell's profile (`.zprofile`,
   `.bash_profile`, a PowerShell profile) runs after these values. One that
   exports a token key or `GH_CONFIG_DIR`, or rebuilds `PATH` (macOS's
-  `path_helper`, Debian's `/etc/profile`), overrides them.
+  `path_helper`, Debian's `/etc/profile`), overrides them; hence
+  `allow_login_shell = false`. A later config layer (a `-c` override, a
+  profile, a trusted project's Codex config) can still turn it back on.
 - **Only the table, only these keys.** The install adds its keys after the
   table's last entry, or as a new table at the end of the file, and keeps
   every other byte and the file's mode. It records each key with its value.
   Turning `agent-identity` off removes only a recorded key still at its
-  recorded value, and a table left empty.
+  recorded value, and a table left empty. Your own `allow_login_shell =
+  false` stays yours: not recorded, and left on off.
 - **It refuses** with a `NEXT:` line, naming the key and never its value: when
   you already set one of the nine keys there (in any letter case), when your
-  `include_only` would drop one, when you set that table some other way
+  `include_only`, or an `"include"` entry in your
+  `[shell_environment_policy.filters]`, would drop one, when
+  `allow_login_shell` is set to anything but `false`, when you set that table some other way
   (dotted keys or an inline table), when a value holds a quote or a control
   character, and when the file isn't TOML it can follow.
 

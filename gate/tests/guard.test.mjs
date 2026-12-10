@@ -2655,17 +2655,114 @@ test('PACT-259 C2: where the cell holds, each harmless audit shape gets no answe
   assert.equal(at.ask('gh pr create -t x -b y', 'antigravity')?.id, 'identity-gh');
 });
 
-// PACT-254 C8: in a holding cell the state checks refuse a gh call while the gh config folder holds more than the
-// placeholder, for Claude Code and for Codex alike.
-test('PACT-254 C8: the state checks refuse a gh call with an extra file in the gh config folder, for Claude Code and for Codex', t => {
-  const at = holdingHome(t, { claude: true, codex: true });
-  for (const provider of ['claude', 'codex']) assert.equal(at.ask('gh pr list', provider), null, `${provider}, the placeholder alone`);
+// PACT-254 S5.2's C10-negative branch: Codex's hook doesn't see the policy's values (C10 left it unmeasured), so the
+// table names Codex as written, not holding. Its parser stays on, and the hook reads Codex's state: config.toml's
+// recorded entries, the gh config folder and the pinned gitconfig. A session's environment is the bare one here.
+function writtenHome(t) {
+  const at = holdingHome(t, {});
+  writeFileSync(at.tableFile, core.guardTableText(ROWS, { enabled: true, posterOn: true, ghEnvState: { codex: true } }));
+  const wanted = core.identityEnvWanted(at.home, { path: 'C:/shim;C:/tail' }, 'codex');
+  const toml = (map, top = 'allow_login_shell = false\n') => `${top}model = "x"\n\n[shell_environment_policy.set]\n${[...map].map(([k, v]) => `${k} = ${core.tomlString(v)}\n`).join('')}\n[other]\nkey = 1\n`;
+  const config = join(at.home, '.codex', 'config.toml');
+  mkdirSync(dirname(config), { recursive: true });
+  const write = (map = wanted, top) => writeFileSync(config, toml(map, top));
+  write();
+  const bare = { HOME: at.home, USERPROFILE: at.home };
+  return { ...at, wanted, config, write, toml, codex: command => at.ask(command, 'codex', undefined, bare) };
+}
+
+// PACT-254 C8: the state checks refuse a gh call while the gh config folder holds more than the placeholder. Claude
+// Code's half is PACT-186 C19's state check, above; this test holds Codex's, as a written cell.
+test('PACT-254 C8: the state checks refuse a Codex gh call with an extra file in the gh config folder', t => {
+  const at = writtenHome(t);
+  assert.equal(at.codex('gh pr list'), null, 'the placeholder alone');
   writeFileSync(join(at.pactDir, 'gh-config', 'state.yml'), 'x');
-  for (const provider of ['claude', 'codex']) {
-    const r = at.ask('gh pr list', provider);
-    assert.equal(r?.id, 'identity-gh-env', provider);
-    assert.match(r.reason, /holds a file besides hosts\.yml.*remove what the pact didn't write\./, `${provider}: the refusal names its way out`);
+  const r = at.codex('gh pr list');
+  assert.equal(r?.id, 'identity-gh-env');
+  assert.match(r.reason, /holds a file besides hosts\.yml.*remove what the pact didn't write\./, 'the refusal names its way out');
+  rmSync(join(at.pactDir, 'gh-config', 'state.yml'));
+  writeFileSync(join(at.pactDir, 'gh-config', 'hosts.yml'), 'github.com:\n    oauth_token: x\n');
+  assert.match(at.codex('gh pr list')?.reason ?? '', /does not hold the placeholder hosts\.yml/, 'hosts.yml changed');
+});
+
+test('PACT-254 S5.2: where Codex is written but not holding, the hook reads config.toml\'s recorded entries, and the parser still answers', t => {
+  const at = writtenHome(t);
+  assert.equal(at.codex('gh pr create -t x -b y')?.id, 'identity-gh', 'the parser stays on');
+  const lostOf = map => {
+    at.write(map);
+    const r = at.codex('gh pr list');
+    assert.equal(r?.id, 'identity-gh-env');
+    assert.ok(!r.reason.includes(at.home.replaceAll('\\', '/')) && !r.reason.includes('C:/shim'), 'names keys, never a value');
+    assert.match(r.reason, /dry run, then its apply/);
+    return r.reason;
+  };
+  const without = k => new Map([...at.wanted].filter(([key]) => key !== k));
+  assert.match(lostOf(without('GH_TOKEN')), /\(GH_TOKEN\)/);
+  assert.match(lostOf(without('PATH')), /\(PATH\)/);
+  assert.match(lostOf(new Map([...at.wanted, ['GH_CONFIG_DIR', `${at.home}/elsewhere`]])), /\(GH_CONFIG_DIR\)/);
+  assert.match(lostOf(new Map([...at.wanted, ['PACT_GH_PROVIDER', 'claude']])), /\(PACT_GH_PROVIDER\)/);
+  assert.match(lostOf(new Map([...at.wanted, ['GITHUB_TOKEN', 'x']])), /\(GITHUB_TOKEN\)/, 'a token key not empty');
+  assert.match(lostOf(new Map([...at.wanted, ['GH_HOST', 'github.example']])), /\(GH_HOST\)/, 'a key the install never sets, as the environment check refuses it');
+  writeFileSync(at.config, 'model = "x"\n');
+  assert.equal(at.codex('gh pr list')?.id, 'identity-gh-env', 'no table');
+  rmSync(at.config);
+  assert.equal(at.codex('gh pr list')?.id, 'identity-gh-env', 'no config file');
+  // The paths compare as paths do: on Windows, case and slashes aside.
+  const gh = at.wanted.get('GH_CONFIG_DIR');
+  at.write(new Map([...at.wanted, ['GH_CONFIG_DIR', process.platform === 'win32' ? gh.toUpperCase().replaceAll('/', '\\') : gh]]));
+  assert.equal(at.codex('gh pr list'), null, 'the same folder');
+  // git: the config's git keys, and the pinned gitconfig a file.
+  at.write();
+  assert.equal(at.codex('git commit -m x')?.id, 'identity-git', 'the parser answers a plain git write');
+  for (const [map, key] of [[without('GIT_CONFIG_GLOBAL'), 'GIT_CONFIG_GLOBAL'], [new Map([...at.wanted, ['GIT_TERMINAL_PROMPT', '1']]), 'GIT_TERMINAL_PROMPT'], [new Map([...at.wanted, ['GIT_CONFIG_COUNT', '1']]), 'GIT_CONFIG_COUNT']]) {
+    at.write(map);
+    const r = at.codex('git status');
+    assert.equal(r?.id, 'identity-git-env', key);
+    assert.match(r.reason, new RegExp(`\\(${key}\\)`), key);
   }
+  at.write(without('GH_TOKEN'));
+  assert.equal(at.codex('git status'), null, 'a gh key alone leaves git be');
+  at.write();
+  rmSync(join(at.pactDir, 'gh-app-codex.gitconfig'));
+  const gone = at.codex('git status');
+  assert.equal(gone?.id, 'identity-git-env');
+  assert.match(gone.reason, /the pinned gitconfig is missing/);
+  assert.ok(!gone.reason.includes('config.toml'), 'it names the gitconfig, not config.toml');
+  // Claude Code, not named in ghEnvState, gets none of this.
+  assert.equal(at.ask('gh pr list', 'claude', undefined, { HOME: at.home, USERPROFILE: at.home }), null);
+});
+
+// PACT-260: the hook reads config.toml in the forms the install reads, and refuses what would keep the values from
+// Codex's shells: a login shell, whose profile runs after them, and an include list that drops one.
+test('PACT-260: the Codex state check reads quoted keys and literal strings, and refuses a login shell, an include that drops a key, and a fake table', t => {
+  const at = writtenHome(t);
+  const ask = text => {
+    writeFileSync(at.config, text);
+    return at.codex('gh pr list');
+  };
+  const intact = at.toml(at.wanted);
+  // The forms the install reads as unchanged: a quoted header and key, a literal string, a comment.
+  assert.equal(ask(intact.replace('[shell_environment_policy.set]', '["shell_environment_policy".set]')), null, 'a quoted header');
+  assert.equal(ask(intact.replace('GH_TOKEN = ""', '"GH_TOKEN" = \'\'')), null, 'a quoted key, a literal string');
+  assert.equal(ask(intact.replace('allow_login_shell = false', 'allow_login_shell = false # no profile')), null, 'a comment');
+  assert.equal(ask(intact.replace('[shell_environment_policy.set]', '[shell_environment_policy]\ninclude_only = ["*"]\n\n[shell_environment_policy.set]')), null, 'an include that keeps every key');
+  // What it refuses, naming the setting.
+  const refused = (text, name, what) => assert.match(ask(text)?.reason ?? '', new RegExp(`\\(${name}\\)`), what);
+  refused(at.toml(at.wanted, ''), 'allow_login_shell', 'no login switch');
+  refused(at.toml(at.wanted, 'allow_login_shell = true\n'), 'allow_login_shell', 'a login shell');
+  refused(intact.replace('[shell_environment_policy.set]', '[shell_environment_policy]\ninclude_only = ["PATH"]\n\n[shell_environment_policy.set]'), 'include_only', 'include_only drops keys');
+  refused(`${intact}\n[shell_environment_policy.filters]\n"GH_*" = "include"\n`, 'include_only', 'an include filter drops keys');
+  refused(intact.replace('GH_TOKEN = ""', 'GH_TOKEN = "\\u0041"'), 'GH_TOKEN', 'an escape the install never writes');
+  // An entry of another table, or one before the set table, isn't the set table's.
+  refused(at.toml(new Map([...at.wanted].filter(([k]) => k !== 'GH_TOKEN'))).replace('key = 1', 'GH_TOKEN = ""'), 'GH_TOKEN', 'in another table');
+});
+
+test('PACT-254 S5.2: the table refuses a ghEnvState that isn\'t providers set true, or that names a holding provider', () => {
+  const doc = identity => JSON.stringify({ rules: ALL, identity: { enabled: true, posterOn: true, ...identity } });
+  for (const identity of [{ ghEnvState: { codex: 'yes' } }, { ghEnvState: { nobody: true } }, { ghEnvState: {} }, { ghEnv: { codex: true }, ghEnvState: { codex: true } }, { ghEnv: true, ghEnvState: { claude: true } }]) {
+    assert.throws(() => guard.parseTableDoc(doc(identity)), /table/, JSON.stringify(identity));
+  }
+  assert.doesNotThrow(() => guard.parseTableDoc(doc({ ghEnv: { claude: true }, ghEnvState: { codex: true } })));
 });
 
 test('PACT-259 C2: each parser refusal\'s handed-out form, run where the cell holds, gets no answer', t => {
