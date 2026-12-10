@@ -205,13 +205,20 @@ in the platform's secret store. `status` names it on its `store:` line.
     `remote.`, `branch.`, `alias.`, `core.askpass` and `core.sshcommand`, a
     `gh-app.mjs git` call's git arguments included.
     - **A command, not text.** The `gh auth` and `--config-env` rows meet
-      only a command whose program is `gh` (or `git`), past wrappers such as
-      `env` and `&`. Text the shell runs counts as a command: `"$(gh auth
-      token)"`, a backtick, an `@" "@` here-string and a heredoc whose
-      delimiter isn't quoted. Text it doesn't run doesn't: single quotes, an
-      `@' '@` here-string, a heredoc with a quoted delimiter, a grep pattern,
-      or a string handed to another program. A command inside another
-      shell's string (`bash -c "gh auth token"`, `cmd /c`) isn't read.
+      only a command whose program is `gh` (or `git`), past `&`, `call`,
+      `.`, `env`, `time`, `timeout`, `mise` and `npx`. Where they can't read
+      past one of those (`env -S`), and behind `sudo`, `nohup`, `exec`,
+      `command`, `nice`, `xargs`, `iex` and the like, they
+      read the whole command as text. Text the shell runs
+      counts as a command: `"$(gh auth token)"`, a backtick, an `@" "@`
+      here-string and a heredoc whose delimiter isn't quoted. Text it doesn't
+      run doesn't: single quotes, an `@' '@` here-string, a heredoc with a
+      quoted delimiter, a grep pattern, or a string handed to another
+      program. A command inside another shell's string (`bash -c "gh auth
+      token"`, `cmd /c`), under another launcher (`find -exec`, `Start-Process -ArgumentList`, a program's
+      spawn), or in text handed to a shell or `eval` to run (a quoted
+      heredoc or a pipe into `bash` or `pwsh`) isn't read, and neither is a
+      redirection between `gh` and `auth`.
       None of the rows is a Claude Code deny rule: a deny rule's `*` pattern
       can only match text.
     - **No env rows.** A command that sets, clears or unsets one of the
