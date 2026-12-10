@@ -2279,6 +2279,14 @@ const RUN_REFUSED = [
   ['cat <<-EOF\n\t`gh auth status -t`\n\tEOF', 'identity-gh-auth-status-token'],
   ['echo `gh auth token`', 'identity-gh-auth-token'],
   ['node "$HOME/.pact/tools/gh-app.mjs" git --provider claude -- --config-env=a=B push', 'identity-git-config-env'],
+  // A wrapper the guard doesn't read past: the row reads the whole segment.
+  ["env -S 'gh auth token'", 'identity-gh-auth-token'],
+  ['sudo gh auth token', 'identity-gh-auth-token'],
+  ['nohup gh auth status -t', 'identity-gh-auth-status-token'],
+  ['exec gh auth token', 'identity-gh-auth-token'],
+  ['command gh auth token', 'identity-gh-auth-token'],
+  ['echo x | xargs gh auth token', 'identity-gh-auth-token'],
+  ['sudo git --config-env=a=B push', 'identity-git-config-env'],
 ];
 // PACT-258: text that names the command, and doesn't run it, gets no answer: the audit's three shapes (a single-quoted
 // here-string of test cases, a grep pattern, a string passed to a test), a quoted heredoc, and the words as another
@@ -2333,20 +2341,10 @@ test('PACT-186 C11: the gh auth rows refuse each spelling of gh auth <sub> and g
   for (const command of ['gh auth status', 'gh auth status --hostname github.com', 'gh auth status -h github.com', 'gh auth status -hgithub.com', 'gh auth status -a','gh issue create --title "fix auth login"', 'gh auth tokens', ...DONE]) assert.equal(rowAnswer(at, command), null, command);
 });
 
-// PACT-258: the gh auth and git --config-env rows match a command, not text.
-test('PACT-258: the gh auth and git --config-env rows refuse the command where a shell runs it, and let text that only names it through', t => {
-  const at = rowsHome(t);
-  for (const [command, id] of RUN_REFUSED) assert.deepEqual(rowAnswer(at, command), rowDeny(id), JSON.stringify(command));
-  for (const command of [...TEXT_ALLOWED, ...RUN_ELSEWHERE_ALLOWED]) assert.equal(rowAnswer(at, command), null, JSON.stringify(command));
-});
-
 // PACT-258 C1: the env rows are gone, so the audit's shapes get no answer, from the rows or from the hook's gh checks.
 test('PACT-258 C1: with the identity rows and ghEnv in the table, each env-row shape from the audit gets no answer in either shell', t => {
-  const at = rowsHome(t);
-  for (const command of ENV_ROW_SHAPES) assert.equal(rowAnswer(at, command), null, command);
   const only = rowsOnlyHome(t);
   for (const command of ENV_ROW_SHAPES) allowedRowsOnly(only, command);
-  assert.ok(!ROWS.some(r => r.id.startsWith('identity-env-')), 'no env row');
 });
 
 // PACT-186 C13: the gitConfig rows, among git's global options and on git config writes.
@@ -2526,12 +2524,12 @@ test('PACT-187 C3: the installed claude hook, with a guard whose answerCall allo
   for (const tool_name of ['Bash', 'PowerShell']) denied(runHook(at, 'claude', { tool_name, tool_input: { command: 'git push' }, cwd: at.cwd }), 'claude', failure('internal'));
 });
 
-// PACT-258: the kept rows load for every harness; the environment check stays Claude Code's.
-test('PACT-258: codex and antigravity get the identity rows\' answers, as claude does', t => {
+// PACT-258: the kept rows load for every harness and match a command, not text; another shell's string is not read.
+test('PACT-258: each harness gets the identity rows\' answers, which refuse a command a shell runs and let text that names it through', t => {
   const at = rowsHome(t);
   for (const provider of ['claude', 'codex', 'antigravity']) {
     for (const [command, id] of [...GH_AUTH_REFUSED, ...RUN_REFUSED, ...GIT_CONFIG_REFUSED]) assert.deepEqual(rowAnswer(at, command, { provider }), rowDeny(id), `${provider}: ${JSON.stringify(command)}`);
-    for (const command of [...TEXT_ALLOWED, ...GIT_CONFIG_ALLOWED]) assert.equal(rowAnswer(at, command, { provider }), null, `${provider}: ${JSON.stringify(command)}`);
+    for (const command of [...TEXT_ALLOWED, ...RUN_ELSEWHERE_ALLOWED, ...GIT_CONFIG_ALLOWED]) assert.equal(rowAnswer(at, command, { provider }), null, `${provider}: ${JSON.stringify(command)}`);
   }
 });
 

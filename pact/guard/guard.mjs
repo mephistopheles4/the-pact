@@ -1674,8 +1674,10 @@ function containsMatch(text, parts, wordEnd = false, flagCluster = false) {
 /** A segment's text as an `anyCase` row reads it: lower-cased, with `gh.exe` read as gh. */
 const anyCaseText = text => text.toLowerCase().replaceAll('gh.exe', 'gh');
 
-// The wrappers programAt stops at when it can't read past them (an unknown option, env -S): the program they run is unknown.
-const UNREAD_WRAPPERS = new Set(['env', 'time', 'timeout', 'mise', 'npx']);
+// The wrappers programAt stops at when it can't read past them (an unknown option, env -S), and the ones it doesn't read
+// past at all, each running the command after it in the same shell: the program they run is unknown, so a program row
+// reads the whole segment as an unanchored row would.
+const UNREAD_WRAPPERS = new Set(['env', 'time', 'timeout', 'mise', 'npx', 'sudo', 'doas', 'nohup', 'exec', 'command', 'builtin', 'xargs', 'nice', 'ionice', 'stdbuf', 'setsid', 'chrt', 'taskset', 'start-process', 'saps', 'invoke-expression', 'iex']);
 
 /**
  * Whether a contains row anchored to a program (PACT-258) meets a segment: the segment runs that program, past its

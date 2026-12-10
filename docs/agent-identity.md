@@ -382,11 +382,15 @@ rest:
   `GIT_CONFIG_GLOBAL=<other> git push`, a `PATH` that puts another `gh` first,
   or a clear of the whole environment. It reaches your own login and
   credential; no guard row refuses it.
-- `gh auth token` inside another shell's string (`bash -c "gh auth token"`),
-  which the `gh auth` rows don't read. Plain `gh auth token` meets the shim's
-  refusal and the placeholder login. While the hook can't start, times out
-  or crashes, no Claude Code deny rule stands in front of the real `gh` run
-  by its full path with `--user <your login>`, which reads your keyring.
+- `gh auth token` started by a launcher the `gh auth` rows don't read:
+  another shell's string (`bash -c "gh auth token"`, `cmd /c gh.exe …`),
+  `Start-Process`, or a program's spawn. Plain `gh auth token` meets the
+  shim's refusal and the placeholder login, but the real `gh` started this
+  way with `--user <your login>` reads your keyring and prints your token
+  into the session, even with the hook running. While the hook can't start,
+  times out, crashes or is turned off, no Claude Code deny rule stands in
+  front of any `gh auth` call, and auto mode's list of denied calls no
+  longer names one. The poster doesn't catch a token copied into a post.
 - The helper script, the gitconfig, `NODE_OPTIONS` and the Node program stay
   writable by your account, and `setup` and `refresh` write any Node, so only the next dry run
   refuses a changed Claude gitconfig.

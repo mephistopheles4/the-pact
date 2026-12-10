@@ -1439,8 +1439,9 @@ test('PACT-186 C1: the gate is met only with the switch on, Claude Code taken, a
   const plan = core.switchDenyPlan(core.readSettings('{}'), ['agent-identity'], {});
   assert.deepEqual(plan.add, [...core.SWITCH_DENY['agent-identity']]);
   const old = core.RETIRED_DENY.filter(r => r.includes('gh auth') || r.includes('--config-env'));
-  assert.equal(old.length, 18);
-  assert.ok(old.includes('Bash(*gh auth* token*)') && old.includes('PowerShell(*git*--config-env*)') && old.includes('Bash(*gh auth*-t*)'), JSON.stringify(old));
+  // The patterns an older install wrote, spelled out: a misspelled one would match nothing in a real settings file.
+  const wrote = [...['token', 'login', 'logout', 'switch', 'refresh', 'setup-git', 'git-credential'].map(s => `*gh auth* ${s}*`), '*git*--config-env*', '*gh auth*-t*'];
+  assert.deepEqual([...old].sort(), ['Bash', 'PowerShell'].flatMap(t => wrote.map(p => `${t}(${p})`)).sort());
   const live = core.readSettings(JSON.stringify({ permissions: { deny: [...plan.add, ...old] } }));
   assert.deepEqual(core.switchDenyPlan(live, ['agent-identity'], { identityDeny: [...plan.add, ...old] }).drop, old);
   assert.deepEqual(core.switchDenyPlan(live, [], { identityDeny: [...plan.add, ...old] }).drop.sort(), [...plan.add, ...old].sort(), 'the switch off');
