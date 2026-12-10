@@ -81,13 +81,14 @@ const sessionEnv = () => ({
   ...(process.env.CLAUDE_CODE_REMOTE !== undefined ? { CLAUDE_CODE_REMOTE: '1' } : {}),
   PACT_INSTALL_CWD: process.cwd(),
 });
-// PACT-186 S2.5: after an apply that wrote the gh environment, the runner's last
-// line but one is this (core.GH_REFRESH_MARK's words), and the bootstrap runs
-// gh-app.mjs refresh once. The refresh gets the owner's own environment, which
+// PACT-186 S2.5, PACT-254 S2: after an apply that wrote the gh environment, the
+// runner's last line but one names its providers (core.ghRefreshMark's words,
+// read with core.GH_REFRESH_RE's pattern), and the bootstrap runs gh-app.mjs
+// refresh once for each, in order. The refresh gets the owner's own environment, which
 // gh needs to find their login, less gh-app.mjs's ownerEnv keys (and
 // NODE_OPTIONS), with HOME and USERPROFILE naming the home the apply wrote to;
 // a test plants over refreshRun.
-const REFRESH_MARK = 'REFRESH: claude';
+const REFRESH_RE = /^REFRESH: ((?:claude|codex)(?:,(?:claude|codex))*)$/;
 const REFRESH_DROP = /^(GH_TOKEN|GITHUB_TOKEN|GH_HOST|GH_ENTERPRISE_TOKEN|GITHUB_ENTERPRISE_TOKEN|GH_DEBUG|DEBUG|GH_CONFIG_DIR|PACT_GH_.*|NODE_OPTIONS|HOME|USERPROFILE)$/i;
 /** @param {string} home */
 const refreshEnv = home => ({ ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !REFRESH_DROP.test(k))), HOME: home, USERPROFILE: home });
@@ -101,8 +102,8 @@ function homeOf(argv) {
   }
   return homedir();
 }
-/** @type {(node: string, script: string, env: Record<string, string | undefined>) => { error?: Error, status: number | null }} */
-let refreshRun = (node, script, env) => spawnSync(node, [script, 'refresh', '--provider', 'claude'], { env, stdio: 'ignore', windowsHide: true, timeout: 120000 });
+/** @type {(node: string, script: string, env: Record<string, string | undefined>, provider: string) => { error?: Error, status: number | null }} */
+let refreshRun = (node, script, env, provider) => spawnSync(node, [script, 'refresh', '--provider', provider], { env, stdio: 'ignore', windowsHide: true, timeout: 120000 });
 // @@TEST-REFRESH-HOOK@@
 const sha1 = (kind, b) => createHash('sha1').update(`${kind} ${b.length}\0`).update(b).digest('hex');
 const same = (a, b) => (FOLD ? a.toLowerCase() === b.toLowerCase() : a === b);
@@ -256,7 +257,7 @@ function main() {
     before = last;
     last = line;
     held = line === 'RESULT: pass';
-    if (!held && line !== REFRESH_MARK) say(line);
+    if (!held && !REFRESH_RE.test(line)) say(line);
   };
   child.stdout.setEncoding('utf8');
   child.stdout.on('data', chunk => {
@@ -273,12 +274,13 @@ function main() {
     const ok = !timedOut && code === 0 && last === 'RESULT: pass';
     if (held && !ok) say('RESULT: pass');
     // PACT-186 S2.5: the refresh, only on the runner's own whole stdout line right before its pass, after its writes.
-    if (ok && checksDone && before === REFRESH_MARK) {
+    const mark = ok && checksDone && before !== null ? REFRESH_RE.exec(before) : null;
+    for (const provider of mark ? mark[1].split(',') : []) {
       const home = homeOf(process.argv.slice(2));
-      const r = refreshRun(process.execPath, join(home, '.pact', 'tools', 'gh-app.mjs'), refreshEnv(home));
+      const r = refreshRun(process.execPath, join(home, '.pact', 'tools', 'gh-app.mjs'), refreshEnv(home), provider);
       if (r.error || r.status !== 0) {
-        say('REFUSED: the gh-app refresh failed after the install wrote its files.');
-        say('NEXT: run node "$HOME/.pact/tools/gh-app.mjs" refresh --provider claude, or tell the owner, who can turn agent-identity off and apply.');
+        say(`REFUSED: the gh-app refresh for ${provider} failed after the install wrote its files.`);
+        say(`NEXT: run node "$HOME/.pact/tools/gh-app.mjs" refresh --provider ${provider}, or tell the owner, who can turn agent-identity off and apply.`);
         say('RESULT: refused');
         process.exitCode = 1;
         cleanup();

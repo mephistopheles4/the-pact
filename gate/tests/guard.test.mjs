@@ -2655,6 +2655,19 @@ test('PACT-259 C2: where the cell holds, each harmless audit shape gets no answe
   assert.equal(at.ask('gh pr create -t x -b y', 'antigravity')?.id, 'identity-gh');
 });
 
+// PACT-254 C8: in a holding cell the state checks refuse a gh call while the gh config folder holds more than the
+// placeholder, for Claude Code and for Codex alike.
+test('PACT-254 C8: the state checks refuse a gh call with an extra file in the gh config folder, for Claude Code and for Codex', t => {
+  const at = holdingHome(t, { claude: true, codex: true });
+  for (const provider of ['claude', 'codex']) assert.equal(at.ask('gh pr list', provider), null, `${provider}, the placeholder alone`);
+  writeFileSync(join(at.pactDir, 'gh-config', 'state.yml'), 'x');
+  for (const provider of ['claude', 'codex']) {
+    const r = at.ask('gh pr list', provider);
+    assert.equal(r?.id, 'identity-gh-env', provider);
+    assert.match(r.reason, /holds a file besides hosts\.yml.*remove what the pact didn't write\./, `${provider}: the refusal names its way out`);
+  }
+});
+
 test('PACT-259 C2: each parser refusal\'s handed-out form, run where the cell holds, gets no answer', t => {
   const base = holdingHome(t, {});
   const at = holdingHome(t, { claude: true, codex: true });

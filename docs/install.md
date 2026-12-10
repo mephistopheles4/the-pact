@@ -122,7 +122,32 @@ its record lists.
 
 The install leaves `shell_environment_policy` in `~/.codex/config.toml` to
 you, so the shells Codex starts get every variable Codex was started with, as
-agents working in a project need. An earlier install may have put the pact's
+agents working in a project need, with one exception: with `agent-identity`
+on, Codex taken and a codex app pinned, it writes the gh environment's nine
+keys into the `[shell_environment_policy.set]` table, as
+[agent identity](agent-identity.md) says: `GIT_CONFIG_GLOBAL`,
+`GIT_TERMINAL_PROMPT`, `GH_CONFIG_DIR`, the four token keys (empty),
+`PACT_GH_PROVIDER` (`codex`) and `PATH`.
+
+- **`PATH` is a snapshot:** the shim folder, then the install's own `PATH`, as
+  Claude Code's is. Each apply takes it again, so run the dry run and apply
+  again after you change your `PATH`.
+- **A login profile wins.** A login shell's profile (`.zprofile`,
+  `.bash_profile`, a PowerShell profile) runs after these values. One that
+  exports a token key or `GH_CONFIG_DIR`, or rebuilds `PATH` (macOS's
+  `path_helper`, Debian's `/etc/profile`), overrides them.
+- **Only the table, only these keys.** The install adds its keys after the
+  table's last entry, or as a new table at the end of the file, and keeps
+  every other byte and the file's mode. It records each key with its value.
+  Turning `agent-identity` off removes only a recorded key still at its
+  recorded value, and a table left empty.
+- **It refuses** with a `NEXT:` line, naming the key and never its value: when
+  you already set one of the nine keys there (in any letter case), when your
+  `include_only` would drop one, when you set that table some other way
+  (dotted keys or an inline table), when a value holds a quote or a control
+  character, and when the file isn't TOML it can follow.
+
+An earlier install may have put the pact's
 line first in that file, ending
 `# the pact: secret-named variables stay out of the shells Codex starts`.
 While the record marks it, the next apply removes that line alone, with a
@@ -442,7 +467,7 @@ parts:
     WARN: the agent-identity switch turns on the pact tool gh-app; it installs to .pact/tools/gh-app.mjs and mints GitHub App tokens from a key in the platform's secret store, or a file you chose on Linux, so git over HTTPS and guarded GitHub writes run as each pinned provider app across supported harnesses, with PreToolUse guards stopping unpinned writes; an askpass program, an SSH remote, an unguarded harness and a global git write outside guarded shells still go around it (docs/agent-identity.md).
   ```
 
-  An apply that writes Claude Code's gh environment ([agent-identity](agent-identity.md)) runs `node ~/.pact/tools/gh-app.mjs refresh --provider claude` itself, once its writes are done, so you don't run it by hand after that apply. If the refresh fails, the apply exits 1 and says to run it yourself.
+  An apply that writes the gh environment ([agent-identity](agent-identity.md)) runs `node ~/.pact/tools/gh-app.mjs refresh --provider <provider>` itself once its writes are done, once for each provider it wrote (`claude`, `codex`), so you don't run it by hand after that apply. If a refresh fails, the apply exits 1 and names the provider to refresh yourself.
 
   To turn Clef on, list `"clef"` in `tools`; after the apply, run `node ~/.pact/tools/clef.mjs setup`, then the same with `--yes` ([clef.md](clef.md)). With `"decision-model": "clef-full"`, the first command is `setup --variant full`.
 
@@ -898,7 +923,10 @@ format, get the active rules from a `pact-guard` hook the install adds.
   Claude Code when `signet` or `agent-identity` is on, it merges a `PreToolUse`
   (`Bash|PowerShell|Agent`) group into `~/.claude/settings.json` calling
   `~/.pact/guard/claude.cmd` on Windows or `/usr/bin/env -u NODE_OPTIONS node
-  ~/.pact/guard/claude.mjs` on POSIX. Your own hooks stay, the record lists only
+  ~/.pact/guard/claude.mjs` on POSIX (with Claude Code's gh environment, the
+  install's Node by full path in place of `node`, as that environment's `PATH`
+  snapshot names it, since that `PATH` is a snapshot; after a version manager
+  removes that Node, run the dry run and apply again). Your own hooks stay, the record lists only
   the pact's entries, and the apply backs up each hooks file and `settings.json`
   it changes.
 - **On Windows** the install also writes a `.cmd` launcher beside each active
@@ -982,6 +1010,11 @@ installer leaves the pact's `statusLine` and usage hook entries in
 `"usage-pause": false`, take `usage-pause-session` out, and apply at the newer
 commit: that removes them and puts your own status line command back. Then
 roll back.
+
+**To a commit before PACT-260, on macOS or Linux.** An older installer doesn't
+know the guard hook entry that names Node by full path, so it adds a second
+one, or leaves that one behind. First turn `agent-identity` off and apply at
+the newer commit, which puts the entry back to plain `node`. Then roll back.
 
 **To a `claude/` commit using `~/.pact`.** Rolling back to a commit before the
 payload moved from `claude/` to `pact/` runs that commit's installer against

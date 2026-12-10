@@ -131,6 +131,18 @@ export function isFolder(p) {
   }
 }
 
+/**
+ * Whether `p` is a file, or a link to one.
+ * @param {string} p
+ */
+export function isFile(p) {
+  try {
+    return statSync(p).isFile();
+  } catch {
+    return false;
+  }
+}
+
 /** A live path's state, as the plan reads it: whether anything is there, whether it is a file, and its hash. */
 export function liveState(p) {
   let st;
@@ -200,6 +212,12 @@ export function writeReplacing(dest, bytes) {
     } catch {}
     throw e;
   }
+}
+
+/** Sets a plain file's permission bits to `mode` where they differ; a link is left alone (PACT-254 S5.4). */
+export function setMode(p, mode) {
+  const st = lstatSync(p);
+  if (st.isFile() && (st.mode & 0o777) !== mode) chmodSync(p, mode);
 }
 
 /** A link's target as a path to compare: no `\\?\` prefix and no closing separator, which Windows may add to a junction's. */

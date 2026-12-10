@@ -152,19 +152,34 @@ const permissionsOf = (/** @type {readonly GuardRule[]} */ rows) => {
 // A switch's rules as Claude Code's: its words and contains rows, but those anchored to a program, which the hook alone reads.
 const permissionRules = (on, decision) => permissionsOf(GUARD_RULES.filter(r => r.switch === on && r.decision === decision && (r.words || r.contains) && !r.program));
 /**
- * Where the gh environment and the identity rows are measured (PACT-186 S2.3): each harness and the platforms it was
- * measured on. Changing it is a spec change.
+ * The harnesses whose gh environment the install writes (PACT-254 S5.1), on every OS. Antigravity's waits for T5.
  */
-export const GH_ENV_MEASURED = Object.freeze({ claude: Object.freeze(['win32']) });
+export const GH_ENV_PROVIDERS = Object.freeze(['claude', 'codex']);
 /**
- * The gh environment's gate (PACT-186 S2.3): met when the agent-identity switch is on with Claude Code taken, on a
- * platform GH_ENV_MEASURED lists, and with CLAUDE_CODE_REMOTE unset (`remote` is its value, undefined when unset).
- * Unmet with the switch on and Claude Code taken, `line` is the dry run's line saying so; otherwise it is null.
+ * Whether a harness's hook process gets the environment its shells get, so its hook can check a holding cell live
+ * (PACT-254 S4.1): only such a harness is recorded in rules.json's ghEnv, which turns its identity parser off.
+ * Claude Code's settings env reaches hooks and shells alike. Codex's shell_environment_policy is held false until
+ * PACT-254 C10's measurement shows its hook sees those values. Changing it is a spec change.
  */
-export function ghEnvGate({ identityOn, claudeTaken, platform, remote }) {
-  if (!identityOn || !claudeTaken) return { met: false, line: null };
-  const measured = (GH_ENV_MEASURED.claude ?? []).includes(platform) && remote === undefined;
-  return measured ? { met: true, line: null } : { met: false, line: `gh environment: not installed (claude on ${formatPlain(platform)}${remote === undefined ? '' : ' under CLAUDE_CODE_REMOTE'} is not measured)` };
+export const GH_ENV_HOOK_LIVE = Object.freeze({ claude: true, codex: false });
+/**
+ * The providers whose gh environment the install writes (PACT-254 S5.1), with the agent-identity switch on: each of
+ * GH_ENV_PROVIDERS that is taken, Claude Code only with CLAUDE_CODE_REMOTE unset (`remote` is its value, undefined
+ * when unset) and Codex only with its app pinned (`pinned`, the providers .pact/github.json pins). `lines` are the
+ * dry run's, one for each taken provider left out, each with the provider whose block shows it.
+ * @param {{ identityOn: boolean, taken: string[], remote: string | undefined, pinned: string[] }} opts
+ * @returns {{ providers: string[], lines: { provider: string, line: string }[] }}
+ */
+export function ghEnvProviders({ identityOn, taken, remote, pinned }) {
+  if (!identityOn) return { providers: [], lines: [] };
+  const providers = [];
+  const lines = [];
+  for (const p of GH_ENV_PROVIDERS.filter(p => taken.includes(p))) {
+    if (p === 'claude' && remote !== undefined) lines.push({ provider: p, line: 'gh environment: not installed for claude (Claude Code cloud, CLAUDE_CODE_REMOTE is set)' });
+    else if (p !== 'claude' && !pinned.includes(p)) lines.push({ provider: p, line: `gh environment: not installed for ${p} (no ${p} app is pinned; node "$HOME/.pact/tools/gh-app.mjs" setup --provider ${p} pins one)` });
+    else providers.push(p);
+  }
+  return { providers, lines };
 }
 // The switches whose guard rules Claude Code gets as permission deny rules (spec 0026 S8.3), each with the key the
 // install record keeps its rules under. The cleaner's entries carry no key of their own, as before this table, so a
@@ -381,6 +396,12 @@ export const NEXT_FOR = Object.freeze({
   'identity-gitconfig-missing': IDENTITY_SETUP,
   'identity-node': `NEXT: run the install with a Node installed at a plain path, ${DRY_AGAIN}`,
   'identity-env': `NEXT: take the env setting the line names out of settings.json, ${DRY_AGAIN}`,
+  'codex-env': `NEXT: take the setting the line names out of ~/.codex/config.toml's [shell_environment_policy.set] table, or turn agent-identity off, ${DRY_AGAIN}`,
+  'codex-env-shape': `NEXT: write shell_environment_policy as tables in ~/.codex/config.toml, with what the line names under one [shell_environment_policy.set] header, ${DRY_AGAIN}`,
+  'codex-env-include': `NEXT: add the keys the line names to shell_environment_policy.include_only in ~/.codex/config.toml, or take include_only out, ${DRY_AGAIN}`,
+  'codex-env-value': `NEXT: take the PATH entry or folder holding a quote or a control character out of your PATH, or run the install with a home at a plain path, ${DRY_AGAIN}`,
+  'codex-env-unreadable': `NEXT: fix ~/.codex/config.toml so each string, list and table in it is closed (codex itself reads it then), ${DRY_AGAIN}`,
+  'codex-env-link': `NEXT: put a plain file with the same content in place of the link at ~/.codex/config.toml, or turn agent-identity off, ${DRY_AGAIN}`,
   'temp-left': `NEXT: remove the .pact-tmp file the line names, ${DRY_AGAIN}`,
   'unlisted-live': MOVE_NEXT,
   'unrecorded-target': MOVE_NEXT,
@@ -682,6 +703,8 @@ export function parseRecord(text) {
   const denyAt = recordKey => entries.filter(e => e.key === 'permissions.deny' && typeof e.value === 'string' && e.recordKey === recordKey).map(e => e.value);
   // The two env keys the identity switch set (#603), and the auto-compact window (#482): each only in the form the install writes.
   const identityEnv = Object.fromEntries(IDENTITY_ENV_KEYS.flatMap(k => valuesAt(`env.${k}`).slice(0, 1).map(v => [k, v])));
+  // PACT-254 S5.2: the keys the install wrote into Codex's config.toml, each with its value.
+  const codexEnv = Object.fromEntries(IDENTITY_ENV_KEYS.flatMap(k => entries.filter(e => e.path === CODEX_CONFIG_REL && e.key === `${CODEX_ENV_TABLE}.${k}` && typeof e.value === 'string').slice(0, 1).map(e => [k, e.value])));
   const recordedWindow = entries.find(e => e.key === 'autoCompactWindow')?.value;
   return {
     harnesses: harnesses.map(h => ({ ...h })),
@@ -693,6 +716,7 @@ export function parseRecord(text) {
     signetDeny: denyAt('signetDeny'),
     identityDeny: denyAt('identityDeny'),
     identityEnv,
+    codexEnv,
     // Every ask rule the pact recorded, the cleaner's and the terminal rule (PACT-240); each plan filters it by its own list.
     cleanerAsk: valuesAt('permissions.ask'),
     autoCompactWindow: typeof recordedWindow === 'number' && compactWindowOk(recordedWindow) && recordedWindow > 0 ? recordedWindow : null,
@@ -2325,13 +2349,46 @@ export function guardCommand({ script, platform, systemRoot }) {
   return `env -u NODE_OPTIONS node '${script.replaceAll("'", `'\\''`)}'`;
 }
 
-/** The hardened Claude Code PreToolUse hook entry for `claude.cmd` (win32) or `claude.mjs` (POSIX). */
-export function claudeGuardHookEntry({ script, platform, systemRoot }) {
+/** A Node the POSIX hook may name by full path: absolute, a program called node, no control character. */
+const POSIX_HOOK_NODE_RE = /^\/[^\p{Cc}]*\/node$/u;
+
+/**
+ * PACT-260: the Node the POSIX hook names. The first `node` on the PATH the gh environment writes, as that PATH names it
+ * (its link unresolved, so a version manager's upgrade behind `/opt/homebrew/bin/node` or a shims folder keeps it), when
+ * it is the install's own Node; else the install's Node itself. `process.execPath` resolves links, so naming it would tie
+ * the hook to a versioned folder an upgrade deletes.
+ * @param {{ path: string, execPath: string, realpath: (p: string) => string, isFile: (p: string) => boolean }} opts
+ */
+export function hookNodeOnPath({ path, execPath, realpath, isFile }) {
+  for (const dir of path.split(':')) {
+    if (!dir.startsWith('/')) continue;
+    if (!isFile(`${dir.replace(/\/+$/, '')}/node`)) continue;
+    try {
+      // The folder resolved, the file not: a folder link made per shell (fnm's, under a runtime folder a reboot clears)
+      // goes, while a file link such as Homebrew's /opt/homebrew/bin/node stays as the PATH names it.
+      const candidate = `${realpath(dir).replace(/\/+$/, '')}/node`;
+      return realpath(candidate) === realpath(execPath) && POSIX_HOOK_NODE_RE.test(candidate) ? candidate : execPath;
+    } catch {
+      return execPath;
+    }
+  }
+  return execPath;
+}
+
+/**
+ * The hardened Claude Code PreToolUse hook entry for `claude.cmd` (win32) or `claude.mjs` (POSIX).
+ * PACT-260: off Windows, with Claude Code's gh environment written, `node` names the install's Node by full path,
+ * since the environment's `PATH` is a snapshot: a Node that later leaves it would stop the hook, and Claude Code runs a
+ * call whose hook can't start. On Windows `claude.cmd` names it the same way.
+ * @param {{ script: string, platform: string, systemRoot?: string, node?: string | null }} opts
+ */
+export function claudeGuardHookEntry({ script, platform, systemRoot, node = null }) {
   const folder = checkGuardScriptPath({ script, platform, systemRoot });
   if (platform === 'win32') {
     return new Map(/** @type {[string, any][]} */ ([['type', 'command'], ['command', `${folder}\\System32\\cmd.exe`], ['args', ['/d', '/c', 'call', script.replace(/\.mjs$/, '.cmd')]], ['timeout', new Num('15')]]));
   }
-  return new Map(/** @type {[string, any][]} */ ([['type', 'command'], ['command', '/usr/bin/env'], ['args', ['-u', 'NODE_OPTIONS', 'node', script]], ['timeout', new Num('15')]]));
+  if (node !== null && !POSIX_HOOK_NODE_RE.test(node)) refuse('hook-command-path', "the install's Node is not an absolute path to a program called node, so Claude Code's guard hook cannot name it.");
+  return new Map(/** @type {[string, any][]} */ ([['type', 'command'], ['command', '/usr/bin/env'], ['args', ['-u', 'NODE_OPTIONS', node ?? 'node', script]], ['timeout', new Num('15')]]));
 }
 
 export const CLAUDE_GUARD_MATCHER = 'Bash|PowerShell|Agent';
@@ -2352,7 +2409,7 @@ export function isClaudeGuardHook(h, claudeGuardKey, platform, expectedCommand =
     const cmdOk = expectedCommand !== null ? cmd === expectedCommand : typeof cmd === 'string' && /^[A-Za-z]:\\[A-Za-z0-9_.\\-]+\\System32\\cmd\.exe$/.test(cmd);
     return cmdOk && a[0] === '/d' && a[1] === '/c' && a[2] === 'call';
   }
-  return cmd === (expectedCommand ?? '/usr/bin/env') && a[0] === '-u' && a[1] === 'NODE_OPTIONS' && a[2] === 'node';
+  return cmd === (expectedCommand ?? '/usr/bin/env') && a[0] === '-u' && a[1] === 'NODE_OPTIONS' && typeof a[2] === 'string' && (a[2] === 'node' || POSIX_HOOK_NODE_RE.test(a[2]));
 }
 
 /**
@@ -2698,20 +2755,22 @@ export const GH_ENV_KEYS = Object.freeze(['GH_CONFIG_DIR', 'GH_TOKEN', 'GITHUB_T
 /** The env keys the switch owns in settings.json: the install sets them while it is on, records them in its entries, and removes only a key whose live value is the recorded one; a recorded key changed since is drift. */
 export const IDENTITY_ENV_KEYS = Object.freeze(['GIT_CONFIG_GLOBAL', 'GIT_TERMINAL_PROMPT', ...GH_ENV_KEYS]);
 const slashed = p => String(p).replaceAll('\\', '/');
-/** The gitconfig setup writes for the claude app, in the neutral home under the home folder. */
-export const identityGitconfigPath = home => `${slashed(home).replace(/\/$/, '')}/.pact/gh-app-claude.gitconfig`;
+/** The gitconfig setup and refresh write for a provider's app (gh-app.mjs's gitconfigPath), in the neutral home under the home folder. */
+export const identityGitconfigPath = (home, provider = 'claude') => `${slashed(home).replace(/\/$/, '')}/.pact/gh-app-${provider}.gitconfig`;
 /** The gh config folder GH_CONFIG_DIR names, holding the placeholder login. */
 export const ghConfigDir = home => `${slashed(home).replace(/\/$/, '')}/.pact/gh-config`;
 /**
  * The value the install gives each switch-owned key, a Map in key order. With
- * `gh` ({ path }), the gh environment's seven keys follow, PATH last.
+ * `gh` ({ path }), the gh environment's seven keys follow, PATH last. The
+ * provider names the app: its gitconfig and PACT_GH_PROVIDER (PACT-254 S2).
  * @param {string} home
  * @param {{ path: string } | null} [gh]
+ * @param {string} [provider]
  */
-export const identityEnvWanted = (home, gh = null) => {
+export const identityEnvWanted = (home, gh = null, provider = 'claude') => {
   /** @type {[string, string][]} */
-  const pairs = [['GIT_CONFIG_GLOBAL', identityGitconfigPath(home)], ['GIT_TERMINAL_PROMPT', '0']];
-  if (gh) pairs.push(['GH_CONFIG_DIR', ghConfigDir(home)], ['GH_TOKEN', ''], ['GITHUB_TOKEN', ''], ['GH_ENTERPRISE_TOKEN', ''], ['GITHUB_ENTERPRISE_TOKEN', ''], ['PACT_GH_PROVIDER', 'claude'], ['PATH', gh.path]);
+  const pairs = [['GIT_CONFIG_GLOBAL', identityGitconfigPath(home, provider)], ['GIT_TERMINAL_PROMPT', '0']];
+  if (gh) pairs.push(['GH_CONFIG_DIR', ghConfigDir(home)], ['GH_TOKEN', ''], ['GITHUB_TOKEN', ''], ['GH_ENTERPRISE_TOKEN', ''], ['GITHUB_ENTERPRISE_TOKEN', ''], ['PACT_GH_PROVIDER', provider], ['PATH', gh.path]);
   return new Map(pairs);
 };
 
@@ -2760,12 +2819,21 @@ export const GH_ENV_FILES = Object.freeze(['hosts.yml', 'gh', 'gh.ps1', GH_SHIM_
 ));
 /** The two folders the gh environment's files sit in; off removes each once empty. */
 export const GH_ENV_FOLDERS = Object.freeze(['.pact/gh-config', '.pact/gh-shim']);
-/** The runner's line, right before its pass, that asks the bootstrap to run gh-app.mjs refresh; install.mjs holds the same words. */
-export const GH_REFRESH_MARK = 'REFRESH: claude';
+/**
+ * The runner's line, right before its pass, that asks the bootstrap to run gh-app.mjs refresh once for each provider
+ * it names, in order (PACT-254 S2); install.mjs reads it with the same pattern.
+ * @param {string[]} providers
+ */
+export const ghRefreshMark = providers => `REFRESH: ${providers.join(',')}`;
+export const GH_REFRESH_RE = /^REFRESH: ((?:claude|codex)(?:,(?:claude|codex))*)$/;
+/** The mode each gh environment file is written with outside Windows: the POSIX shim runs, so a PATH lookup finds it (PACT-254 S5.4). */
+export const ghEnvMode = (/** @type {string} */ dest) => (dest === '.pact/gh-shim/gh' ? 0o755 : 0o644);
 /** The files gh writes into its config folder on its own: none, per T0's measure. */
 export const GH_CONFIG_KNOWN = Object.freeze([]);
 /** The lines a dry run prints for the two values it never shows. */
 const GH_ENV_HIDDEN = Object.freeze({ GH_CONFIG_DIR: "the pact's gh config folder", PATH: 'the shim folder, then your PATH' });
+/** The identity keys whose values hold the owner's home or PATH: the dry run names them, never prints them (#603, PACT-186, PACT-260). */
+export const IDENTITY_ENV_HIDDEN = Object.freeze({ GIT_CONFIG_GLOBAL: 'the agent gitconfig', ...GH_ENV_HIDDEN });
 
 /** Whether `node` may be named in the shims and Claude Code's launcher: identityNodeOk's Node, with nothing cmd or PowerShell would read as more than a path. */
 export const ghNodeOk = node => identityNodeOk(node) && !WIN_PATH_BAD.test(node);
@@ -2855,8 +2923,8 @@ const PIN_PROVIDERS = Object.freeze(['claude', 'codex', 'antigravity']);
 const PIN_LOGIN_RE = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
 const PIN_SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{0,38})$/;
 
-/** The claude app's entry in github.json's text, or null when the file is not the pin's exact shape or holds no claude app. Nothing is looked up. */
-export function identityPinApp(text) {
+/** A provider's app entry in github.json's text, claude's by default, or null when the file is not the pin's exact shape or holds no such app. Nothing is looked up. */
+export function identityPinApp(text, provider = 'claude') {
   let pin;
   try {
     pin = JSON.parse(text);
@@ -2870,7 +2938,7 @@ export function identityPinApp(text) {
   for (const [p, v] of Object.entries(pin.apps)) {
     if (!PIN_PROVIDERS.includes(p) || !keys(v, ['app_id', 'slug', 'bot_login', 'bot_id']) || !isId(v.app_id) || !isId(v.bot_id) || typeof v.slug !== 'string' || !PIN_SLUG_RE.test(v.slug) || v.bot_login !== `${v.slug}[bot]`) return null;
   }
-  const a = Object.hasOwn(pin.apps, 'claude') ? pin.apps.claude : null;
+  const a = Object.hasOwn(pin.apps, provider) ? pin.apps[provider] : null;
   return a ? { app_id: a.app_id, slug: a.slug, bot_login: a.bot_login, bot_id: a.bot_id } : null;
 }
 
@@ -2976,7 +3044,7 @@ export function settingsChanges(live, overlay, deny = NO_DENY, ask = NO_DENY, id
   for (const rule of ask.drop) out.push(`  - permissions.ask: ${formatRule(rule)}`);
   // #603: the identity switch's env keys. The gitconfig's path is the owner's own, so it is named, not printed.
   // PACT-186: GH_CONFIG_DIR's and PATH's values are never printed.
-  const hidden = { GIT_CONFIG_GLOBAL: 'the agent gitconfig', ...GH_ENV_HIDDEN };
+  const hidden = /** @type {Record<string, string>} */ (IDENTITY_ENV_HIDDEN);
   for (const [k, v] of identity.set) out.push(Object.hasOwn(hidden, k) ? `  set env.${k} (${hidden[k]})` : `  set env.${k} = ${v === '' ? '""' : formatPlain(v)}`);
   for (const k of identity.drop) out.push(`  - env.${k}`);
   return out;
@@ -3288,6 +3356,265 @@ export function withoutShellPolicy(bytes) {
   const lines = text.slice(bom.length).split(/(?<=\n)/);
   const at = lines.findIndex(l => l.replace(/\r?\n$/, '') === SHELL_POLICY_LINE);
   return at < 0 ? undefined : bom + lines.filter((_, i) => i !== at).join('');
+}
+
+// ------------------------------------------------------------ Codex's gh environment (PACT-254 S5.2)
+
+/** The table Codex's gh environment is written in, and the record's key prefix for each of its entries. */
+export const CODEX_ENV_TABLE = 'shell_environment_policy.set';
+/** Whether a record entry is one of the Codex gh environment's. @param {{ path: string, key: string }} e */
+export const isCodexEnvEntry = e => e.path === CODEX_CONFIG_REL && e.key.startsWith(`${CODEX_ENV_TABLE}.`);
+
+/** A TOML basic string holding `v`, or null when `v` holds a quote or a control character, which the install refuses (S5.2). */
+export const tomlString = (/** @type {string} */ v) => (/["\p{Cc}]/u.test(v) ? null : `"${v.replaceAll('\\', '\\\\')}"`);
+
+/**
+ * config.toml read as statements, enough to find Codex's shell policy: each header (`[a.b]`, `[[a.b]]`) and each
+ * key's assignment, with the lines it spans, its full dotted path (table, then key) and its value's text. A
+ * multi-line string, array or inline table is one statement. Returns null for text this reader can't follow (an
+ * unclosed string, bracket or key), which the plan refuses rather than guess at.
+ * @param {string[]} lines each line with its own line ending
+ * @returns {{ kind: 'header' | 'array-header' | 'kv', path: string[], from: number, to: number, value: string }[] | null}
+ */
+function tomlStatements(lines) {
+  /** @type {{ kind: 'header' | 'array-header' | 'kv', path: string[], from: number, to: number, value: string }[]} */
+  const out = [];
+  /** @type {string[]} */
+  let table = [];
+  /**
+   * Reads a dotted key at s[i..]: its segments, and where it stops (at `=` or `]`), or null.
+   * @param {string} s @param {number} i @param {string} stop
+   * @returns {{ segs: string[], at: number } | null}
+   */
+  const readKey = (s, i, stop) => {
+    const segs = [];
+    for (;;) {
+      while (s[i] === ' ' || s[i] === '\t') i++;
+      if (s[i] === '"') {
+        let v = '';
+        i++;
+        while (i < s.length && s[i] !== '"') {
+          if (s[i] === '\\') {
+            const e = s[i + 1];
+            /** @type {Record<string, string>} */
+            const map = { b: '\b', t: '\t', n: '\n', f: '\f', r: '\r', '"': '"', '\\': '\\' };
+            if (e in map) (v += map[e]), (i += 2);
+            else if (e === 'u' || e === 'U') {
+              const n = e === 'u' ? 4 : 8;
+              const hex = s.slice(i + 2, i + 2 + n);
+              if (!/^[0-9A-Fa-f]+$/.test(hex) || hex.length !== n) return null;
+              v += String.fromCodePoint(parseInt(hex, 16));
+              i += 2 + n;
+            } else return null;
+          } else v += s[i++];
+        }
+        if (s[i] !== '"') return null;
+        segs.push(v);
+        i++;
+      } else if (s[i] === "'") {
+        const end = s.indexOf("'", i + 1);
+        if (end < 0) return null;
+        segs.push(s.slice(i + 1, end));
+        i = end + 1;
+      } else {
+        const m = /^[A-Za-z0-9_-]+/.exec(s.slice(i));
+        if (!m) return null;
+        segs.push(m[0]);
+        i += m[0].length;
+      }
+      while (s[i] === ' ' || s[i] === '\t') i++;
+      if (s[i] === '.') {
+        i++;
+        continue;
+      }
+      return s[i] === stop ? { segs, at: i } : null;
+    }
+  };
+  for (let n = 0; n < lines.length; n++) {
+    const line = lines[n];
+    const t = line.replace(/^[ \t]+/, '');
+    if (t === '' || /^\r?\n$/.test(t) || t.startsWith('#')) continue;
+    if (t.startsWith('[')) {
+      const arr = t.startsWith('[[');
+      const k = readKey(t, arr ? 2 : 1, ']');
+      if (!k || (arr && t[k.at + 1] !== ']')) return null;
+      table = k.segs;
+      out.push({ kind: arr ? 'array-header' : 'header', path: k.segs, from: n, to: n, value: '' });
+      continue;
+    }
+    const k = readKey(t, 0, '=');
+    if (!k) return null;
+    // The value: read on across lines while a string, an array or an inline table is open.
+    let text = t.slice(k.at + 1);
+    let to = n;
+    let depth = 0;
+    /** @type {string | null} */
+    let str = null;
+    let value = '';
+    for (;;) {
+      let i = 0;
+      let comment = false;
+      while (i < text.length && !comment) {
+        const c = text[i];
+        if (str === '"""' || str === "'''") {
+          if (text.startsWith(str, i)) {
+            i += 3;
+            while (text[i] === str[0]) i++;
+            str = null;
+          } else i += str === '"""' && c === '\\' ? 2 : 1;
+        } else if (str === '"') {
+          if (c === '\\') i += 2;
+          else {
+            if (c === '"') str = null;
+            i++;
+          }
+          if (str === '"' && (c === '\n' || c === '\r')) return null;
+        } else if (str === "'") {
+          if (c === "'") str = null;
+          else if (c === '\n' || c === '\r') return null;
+          i++;
+        } else if (text.startsWith('"""', i) || text.startsWith("'''", i)) {
+          str = text.slice(i, i + 3);
+          i += 3;
+        } else if (c === '"' || c === "'") {
+          str = c;
+          i++;
+        } else if (c === '[' || c === '{') {
+          depth++;
+          i++;
+        } else if (c === ']' || c === '}') {
+          depth--;
+          i++;
+        } else if (c === '#') comment = true;
+        else i++;
+      }
+      value += comment ? `${text.slice(0, i)}\n` : text;
+      if (str === null && depth <= 0) break;
+      if (++to >= lines.length) return null;
+      text = lines[to];
+    }
+    out.push({ kind: 'kv', path: [...table, ...k.segs], from: n, to, value: value.trim() });
+    n = to;
+  }
+  return out;
+}
+
+/** A TOML value that is exactly one plain string, read; null for anything else. @param {string} v */
+const tomlPlainString = v => {
+  const m = /^"((?:[^"\\\p{Cc}]|\\["\\])*)"$/u.exec(v) ?? /^'([^'\p{Cc}]*)'$/u.exec(v);
+  return m ? (v.startsWith('"') ? m[1].replace(/\\(["\\])/g, '$1') : m[1]) : null;
+};
+/** A TOML array of plain one-line strings, read; null for anything else. @param {string} v */
+const tomlStringArray = v => {
+  const body = v.replace(/#[^\n"']*$/gm, '').trim();
+  if (!body.startsWith('[') || !body.endsWith(']')) return null;
+  const inner = body.slice(1, -1).trim();
+  if (inner === '') return [];
+  const items = inner.replace(/,\s*$/, '').split(/\s*,\s*/).map(s => tomlPlainString(s.trim()));
+  return items.every(s => s !== null) ? items : null;
+};
+/** Codex's include_only test, a glob with `*` and `?` matched without regard to case. */
+const envGlob = (/** @type {string} */ pattern, /** @type {string} */ key) => new RegExp(`^${pattern.split('').map(c => (c === '*' ? '.*' : c === '?' ? '.' : c.replace(/[.+^${}()|[\]\\]/g, '\\$&'))).join('')}$`, 'i').test(key);
+
+/**
+ * The plan for Codex's gh environment in config.toml (PACT-254 S5.2): `next` (the file's new text, or undefined
+ * when it stays), `set` and `drop` (keys), `record` (key to value, what the record holds next) and a `refusal`
+ * ({ rule, why }, naming keys only, never a value or a line) or null. On, each wanted key is written into
+ * [shell_environment_policy.set] where its live value differs; a key there is the install's own only when the record
+ * lists it with that value, and any other, or one that differs from a wanted key only in letter case, is the owner's
+ * and a conflict. Off, or a recorded key no longer wanted, a recorded key goes only while its value is the recorded
+ * one, and a table left with nothing in it goes. Every other byte is kept, its line endings included.
+ * @param {string | null} text config.toml's text, null when there is none
+ * @param {{ on: boolean, recorded: Record<string, string>, wanted: Map<string, string> }} opts
+ */
+export function codexEnvPlan(text, { on, recorded, wanted }) {
+  /** @type {{ next: string | undefined, set: string[], drop: string[], record: Record<string, string>, refusal: { rule: string, why: string } | null }} */
+  const unchanged = { next: undefined, set: [], drop: [], record: {}, refusal: null };
+  /** @param {string} rule @param {string} why */
+  const refusal = (rule, why) => ({ ...unchanged, record: { ...recorded }, refusal: { rule, why } });
+  if (text === null && !on) return unchanged;
+  const src = text ?? '';
+  const bom = src.startsWith('\uFEFF') ? '\uFEFF' : '';
+  const lines = src.slice(bom.length).split(/(?<=\n)/).filter(l => l !== '');
+  const eol = /\r\n/.test(src) ? '\r\n' : '\n';
+  const stmts = tomlStatements(lines);
+  if (stmts === null) return refusal('codex-env-unreadable', `${CODEX_CONFIG_REL} holds TOML the install can't follow (an unclosed string, bracket or key), so it can't place the gh environment's keys in it.`);
+  const policy = s => s.path[0] === 'shell_environment_policy';
+  const setHeaderAt = stmts.findIndex(s => s.kind === 'header' && s.path.length === 2 && policy(s) && s.path[1] === 'set');
+  // The set table's entries: written under its header, or set some other way (dotted keys, an inline table, an array of tables).
+  const entries = new Map();
+  const otherForm = [];
+  stmts.forEach((s, i) => {
+    // The whole policy as one inline table: TOML lets nothing add to it afterwards, so a new [set] header would break the file.
+    if (policy(s) && s.kind === 'kv' && s.path.length === 1) return void otherForm.push('shell_environment_policy');
+    if (!policy(s) || s.path[1] !== 'set') return;
+    if (s.kind === 'kv' && s.path.length === 3 && setHeaderAt >= 0 && i > setHeaderAt && !stmts.slice(setHeaderAt + 1, i).some(x => x.kind !== 'kv')) entries.set(s.path[2], s);
+    else if (s.kind !== 'header' || s.path.length !== 2) otherForm.push(s.path.slice(2).join('.') || 'set');
+  });
+  const ours = k => Object.hasOwn(recorded, k) && entries.has(k) && tomlPlainString(entries.get(k).value) === recorded[k];
+  const leaving = Object.keys(recorded).filter(k => (!on || !wanted.has(k)) && ours(k));
+  const set = [];
+  const record = {};
+  if (on) {
+    if (otherForm.includes('shell_environment_policy')) return refusal('codex-env-shape', `${CODEX_CONFIG_REL} sets shell_environment_policy as one inline table, which TOML lets nothing add to, so the install can't add its keys there.`);
+    if (otherForm.length) return refusal('codex-env-shape', `${CODEX_CONFIG_REL} sets ${CODEX_ENV_TABLE} other than under a [${CODEX_ENV_TABLE}] header (${otherForm.join(', ')}), so the install can't add its keys there.`);
+    const conflicts = [...wanted.keys()].filter(k => [...entries.keys()].some(x => x !== k && x.toLowerCase() === k.toLowerCase()) || (entries.has(k) && !ours(k)));
+    if (conflicts.length) return refusal('codex-env', `the agent-identity switch is on, but ${CODEX_CONFIG_REL} already sets ${CODEX_ENV_TABLE}.${conflicts.join(' and ')}; take it out first, since the install never overwrites your own.`);
+    const include = stmts.find(s => s.kind === 'kv' && policy(s) && s.path.length === 2 && s.path[1] === 'include_only');
+    if (include) {
+      const patterns = tomlStringArray(include.value);
+      if (patterns === null) return refusal('codex-env-include', `${CODEX_CONFIG_REL}'s shell_environment_policy.include_only is not a list of plain strings the install can read, so it can't tell which of the gh environment's keys Codex's shells keep.`);
+      const dropped = patterns.length ? [...wanted.keys()].filter(k => !patterns.some(p => envGlob(p, k))) : [];
+      if (dropped.length) return refusal('codex-env-include', `${CODEX_CONFIG_REL}'s shell_environment_policy.include_only would drop ${dropped.join(' and ')} from Codex's shells.`);
+    }
+    const bad = [...wanted].filter(([, v]) => tomlString(v) === null).map(([k]) => k);
+    if (bad.length) return refusal('codex-env-value', `the value for ${bad.join(' and ')} holds a quote or a control character, so it can't be written into ${CODEX_CONFIG_REL}.`);
+    for (const [k, v] of wanted) {
+      record[k] = v;
+      if (!entries.has(k) || tomlPlainString(entries.get(k).value) !== v) set.push(k);
+    }
+  }
+  if (!set.length && !leaving.length) return { ...unchanged, record: on ? record : {} };
+  // The edit: replace or drop the install's own lines in place, then add the new keys after the table's last entry,
+  // or as a new table at the end of the file.
+  const line = k => `${k} = ${tomlString(wanted.get(k))}${eol}`;
+  const out = lines.map(l => [l]);
+  for (const k of set.filter(k => entries.has(k))) {
+    const s = entries.get(k);
+    out[s.from] = [line(k)];
+    for (let i = s.from + 1; i <= s.to; i++) out[i] = [];
+  }
+  for (const k of leaving) {
+    const s = entries.get(k);
+    for (let i = s.from; i <= s.to; i++) out[i] = [];
+  }
+  const added = set.filter(k => !entries.has(k)).map(line);
+  let tail = '';
+  if (added.length && setHeaderAt >= 0) {
+    const header = stmts[setHeaderAt];
+    const next = stmts.slice(setHeaderAt + 1).find(s => s.kind !== 'kv');
+    const last = [...stmts.slice(setHeaderAt + 1, next ? stmts.indexOf(next) : stmts.length)].pop() ?? header;
+    const at = last.to;
+    // A last line with no ending gets one before the new keys.
+    if (!/\n$/.test(lines[at])) out[at] = [...out[at].slice(0, -1), `${out[at].at(-1) ?? ''}${eol}`];
+    out[at] = [...out[at], ...added];
+  } else if (added.length) {
+    const body = lines.join('');
+    tail = `${body === '' || /\n$/.test(body) ? '' : eol}${body.trim() === '' ? '' : eol}[${CODEX_ENV_TABLE}]${eol}${added.join('')}`;
+  }
+  // A [shell_environment_policy.set] table the drop left empty goes, with the blank lines right before its header.
+  if (setHeaderAt >= 0 && !on) {
+    const header = stmts[setHeaderAt];
+    const next = stmts.slice(setHeaderAt + 1).find(s => s.kind !== 'kv');
+    const end = next ? next.from : lines.length;
+    const rest = out.slice(header.to + 1, end).flat().join('');
+    if (rest.trim() === '') {
+      let from = header.from;
+      while (from > 0 && out[from - 1].join('').trim() === '' && out[from - 1].length) from--;
+      for (let i = from; i < end; i++) out[i] = [];
+    }
+  }
+  return { next: bom + out.flat().join('') + tail, set, drop: leaving, record: on ? record : {}, refusal: null };
 }
 
 /** The old builder agents' paths in Claude Code's agents folder, which a first install deletes (#262). */
