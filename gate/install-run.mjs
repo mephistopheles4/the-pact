@@ -267,12 +267,12 @@ async function main() {
   // install while a harness with a guard hook is in and a rule is on.
   const identitySwitch = !project && core.identitySwitchOn(parsed);
   const switches = project ? [] : [...['cleaner', 'signet'].filter(s => toolsOn.includes(s)), ...(identitySwitch ? ['agent-identity'] : [])];
-  // PACT-186: the identity rows, and the gh environment, only where they were measured.
+  // PACT-186: the gh environment, only where it was measured. The identity rows come with the switch (PACT-258).
   let ghGate = core.ghEnvGate({ identityOn: identitySwitch, claudeTaken: Boolean(claude), platform: process.platform, remote: process.env.CLAUDE_CODE_REMOTE });
   // The settings writer, a seam a test plants over.
   let writeSettings = (file, bytes) => io.writeReplacing(file, bytes);
   // @@TEST-GH-ENV-HOOK@@
-  const rules = core.guardRules(switches, { identityRows: ghGate.met });
+  const rules = core.guardRules(switches);
   // PACT-186 S2.5: the gh environment, with the gate met. Its PATH is the install's own outside a Claude Code session; inside one, the recorded literal is kept, and with none the gh environment is skipped.
   const ghShimDir = join(home, '.pact', 'gh-shim');
   const recordedPath = record?.identityEnv?.PATH;
@@ -497,7 +497,7 @@ async function main() {
     if (unadded.length) notes.push(`WARN: settings.json is left untouched, so the deny rules of ${unadded.join(' and ')} are not added; Claude Code doesn't stop what they name until they are.`);
   } else {
     // cleanerDeny holds the retired rules too; each switch's plan, and the retired one, filters every recorded deny rule by its own.
-    deny = core.switchDenyPlan(liveSettings, [...mergeTools.filter(s => s in core.DENY_KEYS), ...(identityOn ? ['agent-identity'] : [])], recordedDeny, { identityRows: ghGate.met });
+    deny = core.switchDenyPlan(liveSettings, [...mergeTools.filter(s => s in core.DENY_KEYS), ...(identityOn ? ['agent-identity'] : [])], recordedDeny);
     // #523 and PACT-240: the cleaner's ask rules with its switch, and the terminal ask rule while Claude Code is in.
     const recordedAsk = record ? record.cleanerAsk : [];
     askPlan = core.joinPlans(core.cleanerAskPlan(liveSettings, mergeTools, recordedAsk), core.terminalAskPlan(liveSettings, Boolean(claude), recordedAsk));

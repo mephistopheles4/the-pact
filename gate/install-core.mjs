@@ -63,8 +63,8 @@ const TOOL_WARNS = Object.freeze({
 // cleaner on has no hook, and its permission rules show Claude Code's own
 // text. A why names no path value or secret.
 /**
- * @typedef {{ id: string, decision: string, switch: string, why: string, harness?: string, words?: readonly string[], contains?: readonly string[],
- *   env?: readonly string[], gitConfig?: readonly string[], unless?: string, anyCase?: boolean, wordEnd?: boolean, flagCluster?: boolean }} GuardRule
+ * @typedef {{ id: string, decision: string, switch: string, why: string, words?: readonly string[], contains?: readonly string[],
+ *   gitConfig?: readonly string[], program?: string, anyCase?: boolean, wordEnd?: boolean, flagCluster?: boolean }} GuardRule
  */
 /** @returns {GuardRule} */
 const rule = (id, decision, on, key, list, why) => Object.freeze({ id, decision, switch: on, [key]: Object.freeze(list), why });
@@ -116,54 +116,38 @@ export const GUARD_RULES = Object.freeze([
     'The installed key store holds signet\'s tokens, which a session never reaches. Use signet\'s run for a secret; node "$HOME/.pact/tools/signet.mjs" help says how.'),
   rule('identity-keystore', 'deny', 'agent-identity', 'contains', ['.pact', 'keystore.mjs'],
     `The installed key store holds the agent apps' keys, which a session never reaches. Write to GitHub through ${GH_APP_WRITE}, or through the poster.`),
-  // The identity rows (PACT-186): Claude Code's alone, so a row carries `harness` and the hook of any other harness skips
-  // it. They install only where the gh environment is measured (GH_ENV_MEASURED), and stand beside the guard's identity
-  // parser, which still judges every call. An `env` row names variables, in any letter case, and meets a shape that
-  // overrides, clears or unsets one; `*` meets only a shape that clears the whole environment; `unless` lets one value
-  // through. A `gitConfig` row names config key prefixes, and meets `git -c` and a `git config` write on one. An
-  // `anyCase` row is matched against the segment's text lower-cased, `gh.exe` read as gh; with `wordEnd`, its last part
-  // ends a word; with `flagCluster`, its last part, a short flag, also meets a cluster of short flags holding its letter.
-  // Only the contains rows become Claude Code's deny rules; the hook alone judges the rest.
-  identityRow('identity-env-clear', 'env', ['*'],
-    'Clearing the environment drops the gh and git settings that keep writes on the pinned app. Run the command without clearing the environment.'),
-  identityRow('identity-env-gh-config', 'env', ['GH_CONFIG_DIR', 'PACT_GH_SHIM', 'PACT_GH_PROVIDER'],
-    `These variables choose gh's config and the pact's gh shim, which keep gh writes on the pinned app. Leave them as the install set them, and write through ${GH_APP_WRITE}.`),
-  identityRow('identity-env-gh-token', 'env', ['GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN', 'GH_HOST'],
-    `A token or host variable would make gh act as someone other than the pinned app. Leave it unset or empty, and write through ${GH_APP_WRITE}, which uses the app's own token.`, { unless: 'empty' }),
-  identityRow('identity-env-git', 'env', ['GIT_CONFIG_SYSTEM', 'GIT_CONFIG_COUNT', 'GIT_CONFIG_PARAMETERS', 'GIT_ASKPASS', 'SSH_ASKPASS', 'GIT_SSH_COMMAND', 'GIT_SSH'],
-    'These variables steer git\'s config, credentials or SSH, and could take a git write off the pinned app. Leave them as the session holds them, and run the git command without setting them.'),
-  identityRow('identity-env-prompt', 'env', ['GIT_TERMINAL_PROMPT'],
-    'GIT_TERMINAL_PROMPT must stay 0, so git never asks for a login. Leave it alone or set it to 0.', { unless: 'prompt-off' }),
-  identityRow('identity-env-gitconfig', 'env', ['GIT_CONFIG_GLOBAL'],
-    'GIT_CONFIG_GLOBAL may name only the pinned app\'s gitconfig, which the install set. Leave it as the session holds it, and run the git command without setting it.', { unless: 'pinned-gitconfig' }),
-  identityRow('identity-env-path', 'env', ['PATH'],
-    'A PATH that drops the pact\'s gh shim lets gh run past the pinned app. Add to PATH and keep its old value in the new one; never replace it.', { unless: 'keeps-path' }),
+  // The identity rows (PACT-186, PACT-258): every harness's, while agent-identity is on. They refuse only what changes
+  // who gh or git acts as, or hands out a credential; the env rows are gone, and the gh environment's own setup stays.
+  // A `gitConfig` row names config key prefixes, and meets `git -c` and a `git config` write on one, a gh-app.mjs git
+  // call's git arguments included. A `program` row meets only a segment that runs that program, its words starting with
+  // the row's first part, so text that names the command (a pattern, a string) doesn't. An `anyCase` row is matched
+  // lower-cased, `gh.exe` read as gh; with `wordEnd`, its last part ends a word; with `flagCluster`, its last part, a
+  // short flag, also meets a cluster of short flags holding its letter. None becomes a Claude Code deny rule: a `*`
+  // pattern can only match text, and the hook holds the same rows for every harness.
   identityRow('identity-git-config', 'gitConfig', ['credential.', 'url.', 'http.', 'include', 'remote.', 'branch.', 'alias.', 'core.askpass', 'core.sshcommand'],
     'These git config keys steer credentials, remotes, URLs, includes and aliases, and could take a git write off the pinned app. Don\'t set them with git -c or git config; ask the owner to change git\'s config.'),
   identityRow('identity-git-config-env', 'contains', ['git', '--config-env'],
-    'git --config-env sets git config from a variable, and could take a git write off the pinned app. Run git without it.'),
-  ...['token', 'login', 'logout', 'switch', 'refresh', 'setup-git', 'git-credential'].map(sub => identityRow(`identity-gh-auth-${sub}`, 'contains', ['gh auth', ` ${sub}`], WHY_GH_AUTH, { anyCase: true, wordEnd: true })),
+    'git --config-env sets git config from a variable, and could take a git write off the pinned app. Run git without it.', { program: 'git' }),
+  ...['token', 'login', 'logout', 'switch', 'refresh', 'setup-git', 'git-credential'].map(sub => identityRow(`identity-gh-auth-${sub}`, 'contains', ['gh auth', ` ${sub}`], WHY_GH_AUTH, { program: 'gh', anyCase: true, wordEnd: true })),
   // `-t` stands for --show-token too, which holds it; flagCluster meets a short-flag cluster holding t, such as -at, whose
   // letters before t hold no h, which takes a value. Any -t after gh auth counts, so -at before status does too (PACT-187 N8).
   identityRow('identity-gh-auth-status-token', 'contains', ['gh auth', '-t'],
-    '-t (--show-token) would print gh\'s token. Run gh auth status without it, or node "$HOME/.pact/tools/gh-app.mjs" status --provider <provider>.', { anyCase: true, flagCluster: true }),
+    '-t (--show-token) would print gh\'s token. Run gh auth status without it, or node "$HOME/.pact/tools/gh-app.mjs" status --provider <provider>.', { program: 'gh', anyCase: true, flagCluster: true }),
 ]);
 /**
- * One identity row (PACT-186): a deny on the agent-identity switch, for Claude Code's hook alone.
+ * One identity row (PACT-186): a deny on the agent-identity switch, judged by every harness's hook.
  * @param {string} id @param {string} key @param {string[]} list @param {string} why @param {object} [extra] @returns {GuardRule}
  */
 function identityRow(id, key, list, why, extra = {}) {
-  return Object.freeze({ id, decision: 'deny', switch: 'agent-identity', harness: 'claude', [key]: Object.freeze(list), why, ...extra });
+  return Object.freeze({ id, decision: 'deny', switch: 'agent-identity', [key]: Object.freeze(list), why, ...extra });
 }
 /** Claude Code's permission rules for a list of rows: a words row as its words then `*`, a contains row as its parts between `*`s. */
 const permissionsOf = (/** @type {readonly GuardRule[]} */ rows) => {
   const patterns = rows.map(r => (r.words ? `${r.words.join(' ')} *` : `*${r.contains.join('*')}*`));
   return Object.freeze([...patterns.map(p => `Bash(${p})`), ...patterns.map(p => `PowerShell(${p})`)]);
 };
-// A switch's rules, the identity rows aside: those come with the gh environment's gate (IDENTITY_ROW_DENY).
-const permissionRules = (on, decision) => permissionsOf(GUARD_RULES.filter(r => r.switch === on && r.decision === decision && !r.harness));
-/** The identity rows' Claude Code deny rules (PACT-186): their contains rows only, added to identityDeny while the gate is met. */
-export const IDENTITY_ROW_DENY = permissionsOf(GUARD_RULES.filter(r => r.harness && r.contains && r.decision === 'deny'));
+// A switch's rules as Claude Code's: its words and contains rows, but those anchored to a program, which the hook alone reads.
+const permissionRules = (on, decision) => permissionsOf(GUARD_RULES.filter(r => r.switch === on && r.decision === decision && (r.words || r.contains) && !r.program));
 /**
  * Where the gh environment and the identity rows are measured (PACT-186 S2.3): each harness and the platforms it was
  * measured on. Changing it is a spec change.
@@ -197,12 +181,18 @@ export const CLEANER_ASK = permissionRules('cleaner', 'ask');
 // where it runs as the owner, outside every guard hook and command rule. Claude Code asks before each call, on while
 // Claude Code is in, recorded with the cleaner's ask rules; each plan reads only its own rules from that record.
 export const TERMINAL_ASK = Object.freeze(['mcp__terminal__run_in_terminal']);
-// Rules the pact once added and no longer does: a retired switch's stop rules (ADR 0176) and the cleaner's
-// `claude rm` pair (ADR 0188). An install drops each one both recorded and still in permissions.deny, and records none.
-// The list goes with the next change to the install record's format, or on the owner's word.
+// Rules the pact once added and no longer does: a retired switch's stop rules (ADR 0176), the cleaner's `claude rm` pair
+// (ADR 0188), and the identity rows' gh auth and git --config-env patterns, which the hook now reads by program (PACT-258).
+// An install drops each one both recorded and still in permissions.deny, and records none. The list goes with the next
+// change to the install record's format, or on the owner's word.
+const RETIRED_IDENTITY_PATTERNS = [
+  ...['token', 'login', 'logout', 'switch', 'refresh', 'setup-git', 'git-credential'].map(sub => `*gh auth* ${sub}*`),
+  '*git*--config-env*', '*gh auth*-t*',
+];
 export const RETIRED_DENY = Object.freeze([
   'Bash(claude stop *)', 'Bash(claude kill *)', 'Bash(claude daemon stop *)', 'Bash(claude respawn *)', 'Bash(claude rm *)',
   'PowerShell(claude stop *)', 'PowerShell(claude kill *)', 'PowerShell(claude daemon stop *)', 'PowerShell(claude respawn *)', 'PowerShell(claude rm *)',
+  ...RETIRED_IDENTITY_PATTERNS.map(p => `Bash(${p})`), ...RETIRED_IDENTITY_PATTERNS.map(p => `PowerShell(${p})`),
 ]);
 // The shared guard's files (spec 0007 S8): pact/guard/<name>.mjs installs to
 // GUARD_DEST<name>.mjs only while a harness with a guard hook is in and a rule
@@ -2166,13 +2156,11 @@ export function usageBlock(live, overlay, usage) {
  * it. The retired rules' plan joins the drops. `on` names the switches on;
  * `recorded` and the plan's record map each key of DENY_KEYS to its rules.
  */
-export function switchDenyPlan(live, on, recorded, { identityRows = false } = {}) {
+export function switchDenyPlan(live, on, recorded) {
   const all = Object.values(DENY_KEYS).flatMap(k => recorded[k] ?? []);
-  // PACT-186: with the gh environment's gate met, agent-identity's rules take the identity rows' too; unmet, a recorded one goes.
-  const fixedOf = s => (s === 'agent-identity' && identityRows ? [...SWITCH_DENY[s], ...IDENTITY_ROW_DENY] : SWITCH_DENY[s]);
-  const plans = Object.entries(DENY_KEYS).map(([s, key]) => ({ key, plan: denyPlan(live, fixedOf(s), on.includes(s), all) }));
-  const wanted = new Set(Object.keys(DENY_KEYS).filter(s => on.includes(s)).flatMap(fixedOf));
-  const drop = [...plans.flatMap(p => p.plan.drop), ...retiredDenyPlan(live, all).drop, ...denyPlan(live, IDENTITY_ROW_DENY, false, all).drop];
+  const plans = Object.entries(DENY_KEYS).map(([s, key]) => ({ key, plan: denyPlan(live, SWITCH_DENY[s], on.includes(s), all) }));
+  const wanted = new Set(Object.keys(DENY_KEYS).filter(s => on.includes(s)).flatMap(s => SWITCH_DENY[s]));
+  const drop = [...plans.flatMap(p => p.plan.drop), ...retiredDenyPlan(live, all).drop];
   return {
     add: [...new Set(plans.flatMap(p => p.plan.add))],
     drop: [...new Set(drop)].filter(r => !wanted.has(r)),
@@ -2218,8 +2206,8 @@ function denyPlan(live, fixed, on, recorded, list = 'deny') {
 
 // ------------------------------------------------------------ the guard's hook entry (spec 0007 S8)
 
-/** The rules the switches leave on: `on` names the switches that are. The identity rows come only with `identityRows`, the gh environment's gate met (PACT-186). */
-export const guardRules = (on, { identityRows = false } = {}) => GUARD_RULES.filter(r => on.includes(r.switch) && (!r.harness || identityRows));
+/** The rules the switches leave on: `on` names the switches that are. The identity rows come with agent-identity, for every harness (PACT-258). */
+export const guardRules = on => GUARD_RULES.filter(r => on.includes(r.switch));
 
 /** rules.json's text for those rules, with optional identity configuration; `ghEnv` marks the gh environment installed (PACT-186). */
 export const guardTableText = (rules, identity = null) => `${JSON.stringify(identity?.enabled ? { rules, identity: { enabled: true, posterOn: Boolean(identity.posterOn), ...(identity.ghEnv ? { ghEnv: true } : {}) } } : { rules }, null, 2)}\n`;

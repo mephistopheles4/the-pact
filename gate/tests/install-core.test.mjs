@@ -1422,29 +1422,29 @@ test('a deny rule signet and agent identity share is added once, stays and moves
   assert.deepEqual(core.switchDenyPlan(live, [], recorded).drop, [...core.SWITCH_DENY.signet], 'with both off, the shared rules go too');
 });
 
-// PACT-186 C1: the gh environment's gate, measured for Claude Code on Windows alone, filters both the table's rows and the identity deny rules.
-test('PACT-186 C1: the gate is met only with the switch on, Claude Code taken, a measured platform and no CLAUDE_CODE_REMOTE; unmet, the rows and their deny rules are T2\'s', () => {
+// PACT-186 C1: the gh environment's gate, measured for Claude Code on Windows alone; the identity rows no longer pass through it (PACT-258).
+test('PACT-186 C1: the gate is met only with the switch on, Claude Code taken, a measured platform and no CLAUDE_CODE_REMOTE; the identity rows and their deny rules follow the switch alone (PACT-258)', () => {
   const base = { identityOn: true, claudeTaken: true, platform: 'win32', remote: undefined };
   assert.deepEqual(core.ghEnvGate(base), { met: true, line: null });
   assert.deepEqual(core.ghEnvGate({ ...base, identityOn: false }), { met: false, line: null });
   assert.deepEqual(core.ghEnvGate({ ...base, claudeTaken: false }), { met: false, line: null });
   for (const platform of ['linux', 'darwin']) assert.deepEqual(core.ghEnvGate({ ...base, platform }), { met: false, line: `gh environment: not installed (claude on ${platform} is not measured)` });
   for (const remote of ['1', '']) assert.deepEqual(core.ghEnvGate({ ...base, remote }), { met: false, line: 'gh environment: not installed (claude on win32 under CLAUDE_CODE_REMOTE is not measured)' });
-  // The rows: only with the gate met, all under agent-identity for Claude Code, and none ever without a harness.
-  const rows = core.guardRules(['agent-identity'], { identityRows: true }).filter(r => r.harness);
-  assert.ok(rows.length > 0 && rows.every(r => r.harness === 'claude' && r.switch === 'agent-identity'));
-  assert.deepEqual(core.guardRules(['agent-identity']).filter(r => r.harness), []);
-  assert.deepEqual(core.guardRules(['cleaner'], { identityRows: true }).filter(r => r.harness), [], 'the switch off');
-  // The deny rules: the contains rows' rules join with the gate met, and an unmet gate's plan is T2's, dropping a recorded one.
-  const t2 = core.switchDenyPlan(core.readSettings('{}'), ['agent-identity'], {});
-  const met = core.switchDenyPlan(core.readSettings('{}'), ['agent-identity'], {}, { identityRows: true });
-  assert.ok(core.IDENTITY_ROW_DENY.length > 0);
-  assert.deepEqual(met.add, [...new Set([...core.SWITCH_DENY['agent-identity'], ...core.IDENTITY_ROW_DENY])]);
-  assert.deepEqual(t2.add, [...core.SWITCH_DENY['agent-identity']]);
-  assert.ok(core.IDENTITY_ROW_DENY.every(r => /^(?:Bash|PowerShell)\(.*\)$/s.test(r)) && core.IDENTITY_ROW_DENY.some(r => r.includes('gh auth')));
-  const live = core.readSettings(JSON.stringify({ permissions: { deny: [...met.add] } }));
-  assert.deepEqual(core.switchDenyPlan(live, ['agent-identity'], met.record).drop, [...core.IDENTITY_ROW_DENY], 'the gate unmet next time');
-  assert.deepEqual(core.switchDenyPlan(live, ['agent-identity'], met.record, { identityRows: true }).drop, []);
+  // PACT-258: the rows come with the switch alone, for every harness, with no env row; none is a Claude Code deny rule
+  // but identity-keystore's, and an old install's gh auth and --config-env rules are dropped, live and recorded.
+  const rows = core.guardRules(['agent-identity']).filter(r => r.id.startsWith('identity-'));
+  assert.ok(rows.length > 0 && rows.every(r => !Object.hasOwn(r, 'harness') && !r.id.startsWith('identity-env-') && r.switch === 'agent-identity'));
+  assert.deepEqual(core.guardRules(['cleaner']).filter(r => r.switch === 'agent-identity'), [], 'the switch off');
+  assert.ok(core.SWITCH_DENY['agent-identity'].every(r => r.includes('keystore.mjs')), JSON.stringify(core.SWITCH_DENY['agent-identity']));
+  const plan = core.switchDenyPlan(core.readSettings('{}'), ['agent-identity'], {});
+  assert.deepEqual(plan.add, [...core.SWITCH_DENY['agent-identity']]);
+  const old = core.RETIRED_DENY.filter(r => r.includes('gh auth') || r.includes('--config-env'));
+  // The patterns an older install wrote, spelled out: a misspelled one would match nothing in a real settings file.
+  const wrote = [...['token', 'login', 'logout', 'switch', 'refresh', 'setup-git', 'git-credential'].map(s => `*gh auth* ${s}*`), '*git*--config-env*', '*gh auth*-t*'];
+  assert.deepEqual([...old].sort(), ['Bash', 'PowerShell'].flatMap(t => wrote.map(p => `${t}(${p})`)).sort());
+  const live = core.readSettings(JSON.stringify({ permissions: { deny: [...plan.add, ...old] } }));
+  assert.deepEqual(core.switchDenyPlan(live, ['agent-identity'], { identityDeny: [...plan.add, ...old] }).drop, old);
+  assert.deepEqual(core.switchDenyPlan(live, [], { identityDeny: [...plan.add, ...old] }).drop.sort(), [...plan.add, ...old].sort(), 'the switch off');
   // ghEnv reaches the table only when asked for.
   assert.equal(JSON.parse(core.guardTableText([], { enabled: true, posterOn: true })).identity.ghEnv, undefined);
   assert.equal(JSON.parse(core.guardTableText([], { enabled: true, posterOn: true, ghEnv: true })).identity.ghEnv, true);

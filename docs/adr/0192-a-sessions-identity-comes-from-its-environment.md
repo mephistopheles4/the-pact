@@ -2,6 +2,8 @@
 
 Framed by [ADR 0175](0175-the-machine-is-trusted-and-guards-catch-mistakes.md): the guard catches mistakes and ordinary command shapes, not a session set on getting past it.
 
+Amended by `PACT-258` (2026-12-10, the PACT-254 spec's S3): the guard no longer checks for overrides. Every `identity-env-*` row is deleted, and so are the hook's two text matchers (a call naming the gh config folder, and `env` with an option), on the owner's word that they "should be removed completely"; in the guard audit they refused 53 calls, every one a mention. The rows that remain refuse only what changes who `gh` or `git` acts as or hands out a credential, load for every harness, match a command rather than text, and are no longer Claude Code deny rules. A command that changes its own environment reaches the owner's login (threat model, R14). The environment itself, and the hook's state checks, stand.
+
 ## Decision
 
 - **The environment carries the app's identity.** Where the gh environment is installed (Claude Code on Windows, measured), the install's `settings.json` `env` gives every shell the session starts a placeholder login (`GH_CONFIG_DIR` pointing at a folder whose `hosts.yml` holds `pact-no-login`), a `gh` shim first on `PATH` that runs `gh` as the app, the four token keys set empty, and `GIT_CONFIG_GLOBAL` pointing at the app's gitconfig. A plain `gh` or `git` call then acts as the app wherever an installation covers the repo (elsewhere `git` falls back to the owner, below); the guard doesn't read what it does.

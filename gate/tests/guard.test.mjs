@@ -101,8 +101,8 @@ const ONE = {
 const MET_BY = { 'pass-cli-exe': 'pass-cli', 'op-exe': 'op' };
 
 test('each rule of the table is met by its command, with its switch on', () => {
-  // The identity rows (PACT-186) carry a harness, so judge skips them; their own cases are below.
-  const judged = core.GUARD_RULES.filter(r => !r.harness);
+  // The identity rows that read a command's program (PACT-186, PACT-258) are answerCall's, so judge skips them; their own cases are below.
+  const judged = core.GUARD_RULES.filter(r => !r.gitConfig && !r.program);
   assert.deepEqual(Object.keys(ONE), judged.map(r => r.id));
   for (const r of judged) assert.deepEqual(guard.judge(ONE[r.id], core.guardRules([r.switch])), { decision: r.decision, id: MET_BY[r.id] ?? r.id }, ONE[r.id]);
 });
@@ -1894,8 +1894,8 @@ test('PACT-179 C2-C4: the claude wrapper denies signet\'s and the cleaner\'s row
   }
   denied(run('Bash', { command: ONE['cleaner-override'] }), 'claude', asksOwner('cleaner-override'), 'ask');
   assert.deepEqual(run('Bash', { command: 'git status' }), SILENT);
-  // PACT-202 C2: an identity row, the family Claude Code's hook alone judges, says its why too.
-  const rows = installed(t, core.guardRules(['agent-identity'], { identityRows: true }));
+  // PACT-202 C2: an identity row, the family the hook alone judges, says its why too.
+  const rows = installed(t, core.guardRules(['agent-identity']));
   if (WIN) writeFileSync(join(rows.dir, 'claude.cmd'), core.guardLauncherText('claude'));
   denied(runHook(rows, 'claude', { tool_name: 'Bash', tool_input: { command: 'gh auth token' }, cwd: rows.cwd }), 'claude', blocks('identity-gh-auth-token'));
   assert.deepEqual(run('Agent', { subagent_type: 'scout', description: 'd', prompt: 'run pass-cli item list' }), SILENT);
@@ -2207,8 +2207,7 @@ test('C6: the claude hook, run with no HOME, refuses a git write with an overrid
 
 // ------------------------------------------------------------ PACT-186: the identity rows and the hook's environment check
 
-const ROWS = core.guardRules(['cleaner', 'agent-identity'], { identityRows: true });
-const T2_ROWS = core.guardRules(['cleaner', 'agent-identity']);
+const ROWS = core.guardRules(['cleaner', 'agent-identity']);
 /** A home holding only rules.json, with the identity rows, and no pin: the identity parser stays out, so each answer is a row's. With ghEnv, the placeholder hosts.yml and the pinned gitconfig too. */
 function rowsHome(t, { ghEnv = false } = {}) {
   const home = tempDir(t, 'pact-rows-');
@@ -2241,15 +2240,6 @@ function rowsOnlyHome(t) {
 }
 /** PACT-187: the rows' answer alone (parser: false), in a shell. */
 const rowsOnly = (at, command, shell, { env = at.env, provider = 'claude' } = {}) => guard.answerCall({ command, provider, cwd: at.cwd, env, tableFile: at.tableFile, platform: process.platform, shell, parser: false });
-/** PACT-187: refused means a deny with an identity id, in each shell; with `id`, that id. */
-function refusedRowsOnly(at, command, shells = ['bash', 'powershell'], { id, ...opts } = {}) {
-  for (const shell of shells) {
-    const r = rowsOnly(at, command, shell, opts);
-    assert.equal(r?.decision, 'deny', `${shell}: ${command}`);
-    if (id) assert.equal(r.id, id, `${shell}: ${command}`);
-    else assert.match(r.id, /^identity/, `${shell}: ${command}`);
-  }
-}
 function allowedRowsOnly(at, command, shells = ['bash', 'powershell'], opts = {}) {
   for (const shell of shells) assert.equal(rowsOnly(at, command, shell, opts), null, `${shell}: ${command}`);
 }
@@ -2257,8 +2247,8 @@ function allowedRowsOnly(at, command, shells = ['bash', 'powershell'], opts = {}
 const GH_AUTH_REFUSED = [
   ['gh auth token', 'identity-gh-auth-token'],
   ['GH auth token --user x', 'identity-gh-auth-token'],
-  ['cmd /c GH.EXE auth token', 'identity-gh-auth-token'],
-  ['bash -c "gh auth token"', 'identity-gh-auth-token'],
+  ['env -u X gh auth token', 'identity-gh-auth-token'],
+  ['& gh.exe auth token', 'identity-gh-auth-token'],
   ['"/c/Program Files/GitHub CLI/gh" auth token', 'identity-gh-auth-token'],
   ['gh auth status --show-token', 'identity-gh-auth-status-token'],
   ['gh auth status -t', 'identity-gh-auth-status-token'],
@@ -2279,96 +2269,55 @@ const DONE = [
   'node "$HOME/.pact/tools/gh-app.mjs" status --provider claude',
   'node -e "const h=require(\'os\').homedir();const r=require(\'child_process\').spawnSync(\'gh\',[\'auth\',\'token\'],{env:{...process.env,GH_CONFIG_DIR:h+\'/.pact/gh-config\',GH_TOKEN:\'\',GITHUB_TOKEN:\'\',GH_ENTERPRISE_TOKEN:\'\',GITHUB_ENTERPRISE_TOKEN:\'\'},encoding:\'utf8\'});console.log(String(r.stdout).trim()===\'pact-no-login\'?\'match\':\'mismatch\')"',
 ];
-// PACT-187 C8: N4 local, N5 an item command that isn't the program, N6 Environment::, N7 $env:NAME in a list.
-const N_REFUSED = [
-  ['f(){ local GH_CONFIG_DIR; gh api /user; }; f', 'identity-env-gh-config'],
-  ['Get-Item -Path Env:GH_CONFIG_DIR -OutVariable mv | Remove-Item; gh api /user', 'identity-env-gh-config'],
-  ['Remove-Item Environment::GH_CONFIG_DIR; gh api /user', 'identity-env-gh-config'],
-  ["New-PSDrive -Name e -PSProvider Environment -Root ''", 'identity-env-clear'],
-  ['$env:GH_CONFIG_DIR, $x = $null, 1; gh api /user', 'identity-env-gh-config'],
+// PACT-258: the gh auth and git --config-env rows read a command, so text a shell runs is one, here-strings,
+// heredocs and backticks included, in each shell's spelling.
+const RUN_REFUSED = [
+  ['echo "$(gh auth token)"', 'identity-gh-auth-token'],
+  ['$t = "$(gh auth token)"', 'identity-gh-auth-token'],
+  ['$t = @"\n$(gh auth token)\n"@', 'identity-gh-auth-token'],
+  ['cat <<EOF\nx $(gh auth token) y\nEOF', 'identity-gh-auth-token'],
+  ['cat <<-EOF\n\t`gh auth status -t`\n\tEOF', 'identity-gh-auth-status-token'],
+  ['echo `gh auth token`', 'identity-gh-auth-token'],
+  ['node "$HOME/.pact/tools/gh-app.mjs" git --provider claude -- --config-env=a=B push', 'identity-git-config-env'],
+  // A wrapper the guard doesn't read past: the row reads the whole segment.
+  ["env -S 'gh auth token'", 'identity-gh-auth-token'],
+  ['sudo gh auth token', 'identity-gh-auth-token'],
+  ['nohup gh auth status -t', 'identity-gh-auth-status-token'],
+  ['exec gh auth token', 'identity-gh-auth-token'],
+  ['command gh auth token', 'identity-gh-auth-token'],
+  ['echo x | xargs gh auth token', 'identity-gh-auth-token'],
+  ['sudo git --config-env=a=B push', 'identity-git-config-env'],
 ];
-const ENV_REFUSED = [
-  ['unset -v X GH_CONFIG_DIR', 'identity-env-gh-config'],
-  ['env -u A --unset GH_CONFIG_DIR gh', 'identity-env-gh-config'],
-  // A name glued to -u, which holds an underscore.
-  ['env -uGH_CONFIG_DIR gh pr create', 'identity-env-gh-config'],
-  ['env -uGH_CONFIG_DIR "/c/Program Files/GitHub CLI/gh" pr create -t x -b y', 'identity-env-gh-config'],
-  ['env -vuGIT_TERMINAL_PROMPT git push', 'identity-env-prompt'],
-  ['exec -a_x -c gh', 'identity-env-clear'],
-  ['export -n Gh_Config_Dir', 'identity-env-gh-config'],
-  ['declare +x GH_CONFIG_DIR', 'identity-env-gh-config'],
-  ['typeset +x GH_CONFIG_DIR', 'identity-env-gh-config'],
-  // An Env: operand of a command outside the item set, a pipeline's first part included.
-  ['Get-ChildItem Env:GH_CONFIG_DIR | Remove-Item', 'identity-env-gh-config'],
-  ['Set-Content Env:GH_CONFIG_DIR x', 'identity-env-gh-config'],
-  ['rm Env:/gh_config_dir', 'identity-env-gh-config'],
-  ['Remove-Item Env:GH_*', 'identity-env-gh-config'],
-  [`claude -p --settings '{"env":{"GH_CONFIG_DIR":""}}'`, 'identity-env-gh-config'],
-  ['GH_CONFIG_DIR+=x gh api user', 'identity-env-gh-config'],
-  ['GH_TOKEN+=x gh pr view 1', 'identity-env-gh-token'],
-  ['GITHUB_ENTERPRISE_TOKEN=x gh pr view 1', 'identity-env-gh-token'],
-  ['$Env:Github_Token = "x"', 'identity-env-gh-token'],
-  ["[Environment]::SetEnvironmentVariable('GH_TOKEN', 'x', 'User')", 'identity-env-gh-token'],
-  ['exec -c gh', 'identity-env-clear'],
-  ['env -i HOME="$HOME" PATH="$PATH" git push', 'identity-env-clear'],
-  ['Start-Process gh -UseNewEnvironment', 'identity-env-clear'],
-  ['GH_TOKEN=x gh pr create', 'identity-env-gh-token'],
-  ['PATH=/usr/bin git push', 'identity-env-path'],
-  ['GIT_CONFIG_GLOBAL=$HOME/.pact/gh-app-x/../../.gitconfig git push', 'identity-env-gitconfig'],
-  ['GIT_CONFIG_GLOBAL=$HOME/.pact/gh-app-codex.gitconfig git push', 'identity-env-gitconfig'],
-  ['GIT_CONFIG_GLOBAL=~/.gitconfig git push', 'identity-env-gitconfig'],
-  ['GIT_TERMINAL_PROMPT+=0 git push', 'identity-env-prompt'],
-  ['GIT_SSH_COMMAND=x git push', 'identity-env-git'],
-  ...N_REFUSED,
+// PACT-258: text that names the command, and doesn't run it, gets no answer: the audit's three shapes (a single-quoted
+// here-string of test cases, a grep pattern, a string passed to a test), a quoted heredoc, and the words as another
+// command's argument.
+const TEXT_ALLOWED = [
+  "$cases = @'\ngh auth status --show-token\n'@",
+  "grep -n 'gh auth status --show-token' docs",
+  'node t.mjs "gh auth token"',
+  "cat <<'EOF'\n$(gh auth token)\nEOF",
+  'cat <<\\EOF\n$(gh auth token)\nEOF',
+  'git commit -m "gh auth token"',
+  'gh pr create -t x -b "never run gh auth token"',
+  "echo 'git --config-env=a=B'",
 ];
-// PACT-187 C4: env -S in each spelling, GNU long-option prefixes, and -a / --argv0, each with the row that meets it.
-const ENV_OPTION_REFUSED = [
-  ["env -S '-u GH_CONFIG_DIR' gh api /user", 'identity-env-clear'],
-  ['env -S-uGIT_CONFIG_GLOBAL git push', 'identity-env-clear'],
-  ["env -iS 'git push'", 'identity-env-clear'],
-  ["env -vS 'git push'", 'identity-env-clear'],
-  ["env --split-string='-u GIT_CONFIG_GLOBAL git push'", 'identity-env-clear'],
-  ["env --spl '-u GIT_CONFIG_GLOBAL git push'", 'identity-env-clear'],
-  ['env --uns=GIT_CONFIG_GLOBAL git push', 'identity-env-gitconfig'],
-  ['env --un GIT_ASKPASS git push', 'identity-env-git'],
-  ['env --ignore-e git push', 'identity-env-clear'],
-  ['env -a x -u GIT_CONFIG_GLOBAL git push', 'identity-env-gitconfig'],
-  ['env -va x -u GH_CONFIG_DIR gh pr list', 'identity-env-gh-config'],
-  ['env --argv0 x -u GIT_SSH_COMMAND git push', 'identity-env-git'],
-  ['env -Ca -u GIT_CONFIG_GLOBAL git push', 'identity-env-gitconfig'],
-  ['env -ua -u GIT_CONFIG_GLOBAL git push', 'identity-env-gitconfig'],
-];
-// PACT-187 C5: env's options the new reading still lets through.
-const ENV_OPTION_ALLOWED = ['env -u NODE_OPTIONS node x.mjs', 'env -C sub git status', 'env FOO=1 git log', 'env --chdir=sub git status', 'env -uaGIT_CONFIG_GLOBAL git push'];
-const ENV_ALLOWED = [
-  'grep GH_TOKEN docs',
-  'echo $GH_TOKEN',
-  'GH_TOKEN= gh pr view 1',
-  'unset GH_TOKEN',
-  // The token rows' unless (empty) takes an unset, glued or not: gh then reads the placeholder login.
-  'env -uGH_TOKEN gh pr view',
-  '$env:GH_TOKEN = $null',
-  'GIT_TERMINAL_PROMPT=0 git push',
-  'export PATH="$HOME/bin:$PATH"',
-  "$env:Path += ';C:\\x'",
-  'npm test -- --path=foo',
-  // A glued name's letters are not flags: no i of -u's, and no c of -a's.
-  'env -usome_bin gh pr view 1',
-  'exec -acx gh pr view 1',
-];
-// The pinned gitconfig by a variable: since PACT-187 S3.4 and S3.5 these pass only in their own shell, with the hook's
-// HOME or USERPROFILE at the pin's home (C6), so they left ENV_ALLOWED, whose calls name no shell and no environment.
-const GITCONFIG_BY_VARIABLE = [
-  ['GIT_CONFIG_GLOBAL="$HOME/.pact/gh-app-claude.gitconfig" git push', 'bash'],
-  ['$env:GIT_CONFIG_GLOBAL = "$env:USERPROFILE\\.pact\\gh-app-claude.gitconfig"', 'powershell'],
-];
-// PACT-187 T1: the advice's PowerShell value, piped on, so that the variable takes the pipeline's output.
-const PS_PIPED_GITCONFIG = [
-  `$env:GIT_CONFIG_GLOBAL = "$HOME/.pact/gh-app-claude.gitconfig" | ForEach-Object { 'x' }; git push`,
-  '$env:GIT_CONFIG_GLOBAL = "$HOME/.pact/gh-app-claude.gitconfig" | Out-String; git push',
-  `$env:GIT_CONFIG_GLOBAL = "$HOME/.pact/gh-app-claude.gitconfig"\n  | ForEach-Object { 'x' }\ngit push`,
-  '$env:GIT_CONFIG_GLOBAL = "$HOME/.pact/gh-app-claude.gitconfig"\n | Out-String\ngit push',
-  '$env:GIT_CONFIG_GLOBAL = "$HOME/.pact/gh-app-claude.gitconfig"\n\n# c\n| Out-String\ngit push',
+// PACT-258 (S12, U1): the loosening the owner took. A spelling through another shell's string is not read as gh.
+const RUN_ELSEWHERE_ALLOWED = ['bash -c "gh auth token"', 'cmd /c GH.EXE auth token'];
+// PACT-258 C1: made-up spellings of the audit's env-row shapes (S10), each refused by an env row or matcher before.
+const ENV_ROW_SHAPES = [
+  'node -e "const path=require(\'path\'); console.log(path.sep)"',
+  'curl "https://example.test/api?path=docs"',
+  "$t = @'\n{ PATH: 'x' }\n'@",
+  'PATH=/usr/bin/nonexist node script.mjs',
+  'grep -rn GH_CONFIG_DIR gate',
+  'cat ~/.pact/gh-config/hosts.yml; gh pr view 1',
+  'env -i HOME=/tmp node test.mjs',
+  'GIT_CONFIG_GLOBAL=/tmp/x/.gitconfig git status',
+  'env -u NODE_OPTIONS gh pr view 1',
+  // S12 option A: a call that sets its own gh or git environment runs.
+  'GH_CONFIG_DIR=/tmp/other gh pr view 1',
+  '$env:GH_TOKEN = $null; gh pr view 1',
+  'GIT_TERMINAL_PROMPT=1 git fetch',
 ];
 const GIT_CONFIG_REFUSED = [
   ['git -c credential.helper= push', 'identity-git-config'],
@@ -2392,106 +2341,10 @@ test('PACT-186 C11: the gh auth rows refuse each spelling of gh auth <sub> and g
   for (const command of ['gh auth status', 'gh auth status --hostname github.com', 'gh auth status -h github.com', 'gh auth status -hgithub.com', 'gh auth status -a','gh issue create --title "fix auth login"', 'gh auth tokens', ...DONE]) assert.equal(rowAnswer(at, command), null, command);
 });
 
-// PACT-186 C12: the env rows, one case per shape family, in mixed case.
-test('PACT-186 C12: the env rows refuse each override shape, in any letter case, and let through only the value each row\'s unless names', t => {
-  const at = rowsHome(t);
-  for (const [command, id] of ENV_REFUSED) assert.deepEqual(rowAnswer(at, command), rowDeny(id), command);
-  for (const command of ENV_ALLOWED) assert.equal(rowAnswer(at, command), null, command);
-  // The recorded path itself is the pinned gitconfig too, and a value running past it is not.
-  const recorded = join(at.home, '.pact', 'gh-app-claude.gitconfig').replaceAll('\\', '/');
-  assert.equal(rowAnswer(at, `GIT_CONFIG_GLOBAL='${recorded}' git push`), null);
-  assert.equal(rowAnswer(at, `GIT_CONFIG_GLOBAL='${recorded}.x' git push`)?.id, 'identity-env-gitconfig');
-
-  // PACT-187 C4, C5: env's options, read as the rows read them, then as the rows alone answer them in each shell.
-  for (const [command, id] of ENV_OPTION_REFUSED) assert.deepEqual(rowAnswer(at, command), rowDeny(id), command);
-  for (const command of ENV_OPTION_ALLOWED) assert.equal(rowAnswer(at, command), null, command);
+// PACT-258 C1: the env rows are gone, so the audit's shapes get no answer, from the rows or from the hook's gh checks.
+test('PACT-258 C1: with the identity rows and ghEnv in the table, each env-row shape from the audit gets no answer in either shell', t => {
   const only = rowsOnlyHome(t);
-  for (const [command, id] of ENV_OPTION_REFUSED) refusedRowsOnly(only, command, undefined, { id });
-  for (const command of ENV_OPTION_ALLOWED) allowedRowsOnly(only, command);
-  // PACT-187 C8, in the rows alone too.
-  for (const [command, id] of [...N_REFUSED, ...GH_AUTH_REFUSED.filter(([c]) => /-at |-ath|=true/.test(c))]) refusedRowsOnly(only, command, undefined, { id });
-  for (const command of ['gh auth status', 'gh auth status -h github.com']) allowedRowsOnly(only, command);
-
-  // PACT-187 C6: GIT_CONFIG_GLOBAL judged on its raw text, per shell, with HOME or USERPROFILE untouched and at the pin's home.
-  const C6_REFUSED = [
-    ["GIT_CONFIG_GLOBAL='$HOME/.pact/gh-app-claude.gitconfig' git push", 'bash'],
-    ['GIT_CONFIG_GLOBAL=\\$HOME/.pact/gh-app-claude.gitconfig git push', 'bash'],
-    ["GIT_CONFIG_GLOBAL='~/.pact/gh-app-claude.gitconfig' git push", 'bash'],
-    ['HOME=/x GIT_CONFIG_GLOBAL=$HOME/.pact/gh-app-claude.gitconfig git push', 'bash'],
-    ["$env:GIT_CONFIG_GLOBAL = '$env:USERPROFILE/.pact/gh-app-claude.gitconfig'; git push", 'powershell'],
-    ['$env:GIT_CONFIG_GLOBAL = "`$HOME/.pact/gh-app-claude.gitconfig"; git push', 'powershell'],
-    ["$env:GIT_CONFIG_GLOBAL = '~/.pact/gh-app-claude.gitconfig'; git push", 'powershell'],
-    ["[Environment]::SetEnvironmentVariable('GIT_CONFIG_GLOBAL','$HOME/.pact/gh-app-claude.gitconfig','Process'); git push", 'powershell'],
-    // A7: the whole right-hand side, the literal and what follows it, and every assignment.
-    ["$env:GIT_CONFIG_GLOBAL = \"$HOME/.pact/gh-app-claude.gitconfig\" + '.x'; git push", 'powershell'],
-    ["[Environment]::SetEnvironmentVariable('GIT_CONFIG_GLOBAL', \"$HOME/.pact/gh-app-claude.gitconfig\" + '.x', 'Process'); git push", 'powershell'],
-    ["GIT_CONFIG_GLOBAL=$HOME/.pact/gh-app-claude.gitconfig GIT_CONFIG_GLOBAL='$HOME/.pact/gh-app-claude.gitconfig' git push", 'bash'],
-    // A spelling by a variable needs a known shell, and each shell's own variable.
-    ['GIT_CONFIG_GLOBAL="$HOME/.pact/gh-app-claude.gitconfig" git push', undefined],
-    ['GIT_CONFIG_GLOBAL="$env:USERPROFILE/.pact/gh-app-claude.gitconfig" git push', 'bash'],
-    // T1: a PowerShell right-hand side is a whole pipeline, a line that starts with | included.
-    ...PS_PIPED_GITCONFIG.map(command => [command, 'powershell']),
-  ];
-  for (const [command, shell] of C6_REFUSED) refusedRowsOnly(only, command, [shell]);
-  // T1's pipelines, with the parser on too.
-  for (const command of PS_PIPED_GITCONFIG) {
-    assert.equal(guard.answerCall({ command, provider: 'claude', cwd: only.cwd, env: only.env, tableFile: only.tableFile, platform: process.platform, shell: 'powershell' })?.decision, 'deny', command);
-  }
-  // A6: the advice's $HOME spelling while the hook's HOME is another folder.
-  refusedRowsOnly(only, 'GIT_CONFIG_GLOBAL="$HOME/.pact/gh-app-claude.gitconfig" git push', ['bash'], { env: { ...only.env, HOME: join(only.home, 'other') } });
-  const C6_ALLOWED = [
-    ['GIT_CONFIG_GLOBAL=$HOME/.pact/gh-app-claude.gitconfig git push', 'bash'],
-    ['GIT_CONFIG_GLOBAL=~/.pact/gh-app-claude.gitconfig git push', 'bash'],
-    [`GIT_CONFIG_GLOBAL='${only.gitconfig}' git push`, 'bash'],
-    [`$env:GIT_CONFIG_GLOBAL = '${only.gitconfig}'; git push`, 'powershell'],
-    // A comment line of many # after the value is no pipe, and reading it takes linear time (CodeQL's backtracking alert).
-    [`$env:GIT_CONFIG_GLOBAL = '${only.gitconfig}'\n${'#'.repeat(5000)}\ngit push`, 'powershell'],
-    ...GITCONFIG_BY_VARIABLE,
-  ];
-  for (const [command, shell] of C6_ALLOWED) allowedRowsOnly(only, command, [shell]);
-  // The guard's advice in each shell, as the identity parser's refusal prints it (a table without ghEnv, and a pin).
-  writeFileSync(join(only.home, '.pact', 'github.json'), JSON.stringify({ owner: { login: 'OwnerLogin', id: 99 }, apps: { claude: { app_id: 13, slug: 'my-claude-app', bot_login: 'my-claude-app[bot]', bot_id: 24 } } }));
-  const adviceTable = join(only.home, '.pact', 'guard', 'advice.json');
-  writeFileSync(adviceTable, core.guardTableText(ALL, { enabled: true, posterOn: true }));
-  const repo = makeGitRepo(t);
-  const adviceEnv = { HOME: only.home, USERPROFILE: only.home };
-  for (const [shell, prefixRe] of [['bash', BASH_PREFIX], ['powershell', PS_PREFIX]]) {
-    const reason = guard.answerCall({ command: 'git push', provider: 'claude', cwd: repo.work, env: adviceEnv, tableFile: adviceTable, platform: 'win32', shell })?.reason ?? '';
-    const prefix = prefixRe.exec(reason)?.[1];
-    assert.ok(prefix, `${shell}: ${reason}`);
-    allowedRowsOnly(only, `${prefix} git push`, [shell]);
-  }
-});
-
-// #PACT-197 G1: an Env: glob keeps the answers its RegExp gave (* any run, ? any one character, every other character
-// itself, in any letter case), and is matched in time its length bounds, where each * as .* backtracked exponentially.
-test('PACT-197 G1: an Env: glob keeps its answers, and a glob of many stars is answered under 3000 ms', t => {
-  const at = rowsHome(t);
-  for (const command of ['Remove-Item Env:g?_C*DIR', 'Remove-Item Env:*_provider']) assert.deepEqual(rowAnswer(at, command), rowDeny('identity-env-gh-config'), command);
-  for (const command of ['Remove-Item Env:GH.CONFIG*', 'Remove-Item Env:GH_?', 'Remove-Item Env:*Q']) assert.equal(rowAnswer(at, command), null, command);
-  // A unit outside ASCII matches no ASCII letter, as flag i without u had it: the Kelvin sign is not k, and long s is not s.
-  const kelvin = String.fromCharCode(0x212a);
-  const longS = String.fromCharCode(0x17f);
-  for (const [ascii, other] of [['GIT_AS?PASS', `GIT_AS${kelvin}PASS`], ['PACT_GH_?HIM', `PACT_GH_${longS}HIM`]]) {
-    assert.ok(rowAnswer(at, `Remove-Item Env:${ascii.toLowerCase()}`), ascii);
-    assert.equal(rowAnswer(at, `Remove-Item Env:${other}`), null, other);
-  }
-  // The bad case: 64 stars, then a letter that ends a row's name (R) or none (Q); HOME, compared on every call, ends in neither.
-  for (const [last, expected] of [['R', rowDeny('identity-env-gh-config')], ['Q', null]]) {
-    const glob = `${'*'.repeat(64)}${last}`;
-    const started = Date.now();
-    assert.deepEqual(rowAnswer(at, `Remove-Item Env:${glob}`), expected, glob);
-    const elapsed = Date.now() - started;
-    assert.ok(elapsed < 3000, `${glob} took ${elapsed} ms (>= 3000 ms)`);
-  }
-  // About half a MiB of globs, each one tested against every row's names and none naming one: alternating ? and *, which
-  // no star run shortens and no name is too short for, then a letter no name ends in. Half, so the bound holds what the
-  // globs cost and not what the rest of the reading costs on a slow runner.
-  const many = `Remove-Item ${Array.from({ length: 20_000 }, (_, i) => `Env:${'?*'.repeat(10)}${'QJXZVW'[i % 6]}`).join(' ')}`;
-  const started = Date.now();
-  assert.equal(rowAnswer(at, many), null, 'many globs');
-  const elapsed = Date.now() - started;
-  assert.ok(elapsed < 3000, `many globs took ${elapsed} ms (>= 3000 ms)`);
+  for (const command of ENV_ROW_SHAPES) allowedRowsOnly(only, command);
 });
 
 // PACT-186 C13: the gitConfig rows, among git's global options and on git config writes.
@@ -2507,21 +2360,22 @@ test('PACT-186 C13: the gitConfig rows refuse git -c and git config writes on th
 });
 
 // PACT-186 C14: the rows and the parser both run; the table answers first.
-test('PACT-186 C14: a command both a row and the parser refuse is answered with the row\'s id, judge skips rows with a harness, and a bad row is a table failure', t => {
+test('PACT-186 C14: a command both a row and the parser refuse is answered with the row\'s id, judge skips the rows that read a program, and a bad row is a table failure', t => {
   const pin = makePinFixture(t);
   const repo = makeGitRepo(t);
   const env = { GIT_CONFIG_GLOBAL: join(pin.pactDir, 'gh-app-claude.gitconfig').replaceAll('\\', '/'), GIT_TERMINAL_PROMPT: '0' };
   const ask = command => guard.answerCall({ command, provider: 'claude', cwd: repo.work, env, tableFile: pin.tableFile, platform: process.platform })?.id;
-  const both = [['gh auth token', 'identity-gh-auth-token'], ['git -c credential.helper= push', 'identity-git-config'], ['GIT_CONFIG_GLOBAL=~/.gitconfig git push', 'identity-env-gitconfig']];
+  const both = [['gh auth token', 'identity-gh-auth-token'], ['git -c credential.helper= push', 'identity-git-config']];
   for (const [command] of both) assert.match(ask(command), /^identity-g(?:h|it)$/, `the parser alone: ${command}`);
   writeFileSync(pin.tableFile, core.guardTableText(ROWS, { enabled: true, posterOn: true }));
   for (const [command, id] of both) assert.equal(ask(command), id, command);
-  for (const [command] of [...GH_AUTH_REFUSED, ...ENV_REFUSED, ...GIT_CONFIG_REFUSED]) {
-    assert.equal(guard.judge(command, ROWS.filter(r => r.harness)), null, command);
+  for (const [command] of [...GH_AUTH_REFUSED, ...GIT_CONFIG_REFUSED]) {
+    assert.equal(guard.judge(command, ROWS.filter(r => r.gitConfig || r.program)), null, command);
     assert.equal(guard.answer(command, pathToFileURL(pin.tableFile))?.id ?? null, null, command);
   }
-  const row = { id: 'a', decision: 'deny', env: ['GH_TOKEN'] };
-  for (const bad of [{ ...row, harness: 'other' }, { ...row, unless: 'never' }, { ...row, env: ['A B'] }, { id: 'a', decision: 'deny', contains: ['x'], unless: 'empty' }, { id: 'a', decision: 'deny', contains: ['x'], anyCase: 'yes' }, { id: 'a', decision: 'deny', words: ['x'], wordEnd: true }, { id: 'a', decision: 'deny', gitConfig: [] }, { id: 'a', decision: 'deny', contains: ['x', 'y'], flagCluster: true }]) {
+  // PACT-258: an env row, a row for one harness and an unless are gone, so an old table holding one fails; program is a contains row's, gh or git.
+  const row = { id: 'a', decision: 'deny', contains: ['gh auth', ' token'] };
+  for (const bad of [{ id: 'a', decision: 'deny', env: ['GH_TOKEN'] }, { ...row, harness: 'claude' }, { ...row, unless: 'empty' }, { ...row, program: 'node' }, { id: 'a', decision: 'deny', words: ['gh'], program: 'gh' }, { id: 'a', decision: 'deny', gitConfig: ['x.'], program: 'git' }, { id: 'a', decision: 'deny', contains: ['x'], anyCase: 'yes' }, { id: 'a', decision: 'deny', words: ['x'], wordEnd: true }, { id: 'a', decision: 'deny', gitConfig: [] }, { id: 'a', decision: 'deny', contains: ['x', 'y'], flagCluster: true }]) {
     assert.throws(() => guard.parseTable(JSON.stringify({ rules: [bad] })), { code: 'table' }, JSON.stringify(bad));
   }
   assert.throws(() => guard.parseTableDoc(JSON.stringify({ rules: [], identity: { enabled: true, posterOn: true, ghEnv: false } })), { code: 'table' });
@@ -2575,43 +2429,18 @@ test('PACT-186 C19: with ghEnv and provider claude, a candidate gh call is denie
   rmSync(hosts, { force: true });
   writeFileSync(hosts, core.GH_PLACEHOLDER_HOSTS);
   assert.equal(rowAnswer(at, 'gh pr view 1', { env: good }), null, 'the placeholder again');
-  // The structural denies (d233): an env option, a call naming gh-config, and a folder holding more than hosts.yml.
+  // The state check: a folder holding more than hosts.yml. The env option and named-folder matchers are gone (PACT-258).
   const structural = (command, reason) => {
     const r = rowAnswer(at, command, { env: good });
     assert.equal(r?.id, 'identity-gh-env', command);
     assert.match(r.reason, reason, command);
   };
-  const ENV_OPTION = /runs env with an option/;
-  // Since PACT-187 S3.1 to S3.3 the env rows read -S as a clear and -C's operand as skipped, so they answer these first.
-  for (const [command, id] of [
-    ['env -S "-u GH_CONFIG_DIR" gh pr create', 'identity-env-clear'],
-    [`env -S'-u GH_CONFIG_DIR' "/c/Program Files/GitHub CLI/gh" pr create`, 'identity-env-clear'],
-    ['env -vC . -u GH_CONFIG_DIR gh api user', 'identity-env-gh-config'],
-    ['bash -c "env -S \'-u GH_CONFIG_DIR\' gh pr view 1"', 'identity-env-clear'],
-  ]) assert.deepEqual(rowAnswer(at, command, { env: good }), rowDeny(id), command);
-  // An option no row meets, an unset the token row lets through, still meets the structural deny.
-  structural('env -v -u GH_TOKEN gh api user', ENV_OPTION);
-  // env -i is the env-clear row's before the structural deny is reached.
-  assert.deepEqual(rowAnswer(at, 'env -i gh pr view 1', { env: good }), rowDeny('identity-env-clear'));
-  const NAMED = /names the pact's gh config folder/;
-  structural('mv ~/.pact/gh-config/hosts.yml ~/h.bak; "/c/Program Files/GitHub CLI/gh.exe" api /user; mv ~/h.bak ~/.pact/gh-config/hosts.yml', NAMED);
-  // The folder by its variable in each shell's spelling, and by a glob that still names hosts.yml (d238).
-  structural('cp "$APPDATA/GitHub CLI/hosts.yml" "$GH_CONFIG_DIR/"; "/c/Program Files/GitHub CLI/gh.exe" api /user', NAMED);
-  structural("Copy-Item \"$env:APPDATA\\GitHub CLI\\config.yml\" \"$env:GH_CONFIG_DIR\\c.yml\"; & 'C:\\Program Files\\GitHub CLI\\gh.exe' api /user", NAMED);
-  structural('cmd /c "copy %APPDATA%\\GitHub CLI\\hosts.yml %GH_CONFIG_DIR% && gh api /user"', NAMED);
-  structural('mv ~/.pact/gh-c*/hosts.yml ~/h.bak; gh api user', NAMED);
-  // The folder by its 8.3 name, split by a quote or a backslash, and right after a closing quote or an escape code for / (PACT-188).
-  structural('robocopy C:/x C:/Users/u/.pact/GH-CON~1 /MIR; gh api user', NAMED);
-  structural("mv ~/.pact/gh-co''nfig ~/x; gh api user", NAMED);
-  structural('mv ~/.pact/gh-con\\fig ~/x; gh api user', NAMED);
-  structural('cp -r "$APPDATA/GitHub CLI/." "$P"gh-config; gh api user', NAMED);
-  structural("mv $'/home/u/.pact\\x2fgh-config' /tmp/x; gh api user", NAMED);
   for (const extra of ['config.yml', 'notes.txt']) {
     writeFileSync(join(ghConfig, extra), extra === 'config.yml' ? 'hosts: {}\n' : 'x');
     structural('gh pr view 1', /holds a file besides hosts\.yml/);
     rmSync(join(ghConfig, extra));
   }
-  // The controls: an intact folder, env NAME=value with no option, and a call naming gh-config with no gh word, which is no candidate.
+  // The controls: an intact folder, env NAME=value, and a call naming gh-config with no gh word, which is no candidate.
   assert.equal(rowAnswer(at, 'gh pr view 1', { env: good }), null, 'intact');
   assert.equal(rowAnswer(at, 'env FOO=1 gh pr view 1', { env: good }), null, 'env with no option');
   assert.equal(rowAnswer(at, 'gh pr list --label high-confidence', { env: good }), null, 'gh-conf inside a word');
@@ -2695,22 +2524,13 @@ test('PACT-187 C3: the installed claude hook, with a guard whose answerCall allo
   for (const tool_name of ['Bash', 'PowerShell']) denied(runHook(at, 'claude', { tool_name, tool_input: { command: 'git push' }, cwd: at.cwd }), 'claude', failure('internal'));
 });
 
-// PACT-186 C1: the rows and the environment check are Claude Code's alone.
-test('PACT-186 C1: with the rows and ghEnv in the table and no GH_CONFIG_DIR, codex and antigravity get T2\'s answers on C11 to C13\'s commands', t => {
-  const pin = makePinFixture(t);
-  const repo = makeGitRepo(t);
-  const t2File = join(pin.guardDir, 't2.json');
-  writeFileSync(t2File, core.guardTableText(T2_ROWS, { enabled: true, posterOn: true }));
-  writeFileSync(pin.tableFile, core.guardTableText(ROWS, { enabled: true, posterOn: true, ghEnv: true }));
-  const commands = [...GH_AUTH_REFUSED, ...ENV_REFUSED, ...GIT_CONFIG_REFUSED].map(([c]) => c).concat(ENV_ALLOWED, GITCONFIG_BY_VARIABLE.map(([c]) => c), GIT_CONFIG_ALLOWED, ['gh pr view 1']);
-  for (const provider of ['codex', 'antigravity']) {
-    for (const command of commands) {
-      const ask = tableFile => guard.answerCall({ command, provider, cwd: repo.work, env: {}, tableFile, pinFile: pin.pinFile, platform: process.platform });
-      assert.deepEqual(ask(pin.tableFile), ask(t2File), `${provider}: ${command}`);
-    }
+// PACT-258: the kept rows load for every harness and match a command, not text; another shell's string is not read.
+test('PACT-258: each harness gets the identity rows\' answers, which refuse a command a shell runs and let text that names it through', t => {
+  const at = rowsHome(t);
+  for (const provider of ['claude', 'codex', 'antigravity']) {
+    for (const [command, id] of [...GH_AUTH_REFUSED, ...RUN_REFUSED, ...GIT_CONFIG_REFUSED]) assert.deepEqual(rowAnswer(at, command, { provider }), rowDeny(id), `${provider}: ${JSON.stringify(command)}`);
+    for (const command of [...TEXT_ALLOWED, ...RUN_ELSEWHERE_ALLOWED, ...GIT_CONFIG_ALLOWED]) assert.equal(rowAnswer(at, command, { provider }), null, `${provider}: ${JSON.stringify(command)}`);
   }
-  // The control: Claude Code's answers do differ.
-  assert.notDeepEqual(guard.answerCall({ command: 'gh pr view 1', provider: 'claude', cwd: repo.work, env: {}, tableFile: pin.tableFile, pinFile: pin.pinFile, platform: process.platform }), guard.answerCall({ command: 'gh pr view 1', provider: 'claude', cwd: repo.work, env: {}, tableFile: t2File, pinFile: pin.pinFile, platform: process.platform }));
 });
 
 // ---------------------------------------------------------------- PACT-215: gh-app.mjs git unwrapping & literal paths (spec 0032 C3–C6)
