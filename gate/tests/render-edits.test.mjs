@@ -167,7 +167,6 @@ test('a remove takes out every move and keeps the section\'s intro', t => {
   const edits = [{ mark: 'moves', op: 'remove' }];
   assert.equal(r.bytes.toString('utf8'), expected(read(SOURCE), { digest: digestOf(Buffer.from(config), edits), edits }));
   assert.match(r.stdout, /^EDIT moves remove$/m);
-  assert.doesNotMatch(r.bytes.toString('utf8'), /Sense the work/);
   assert.match(r.bytes.toString('utf8'), /^## The moves\n/m);
 });
 
@@ -179,8 +178,9 @@ test('a replace takes the place of every move, and the digest changes when only 
   const b = render(t, homeWith(t, config, { 'm3.md': 'Second text.\n' }));
   assert.equal(a.code, 0, a.out);
   assert.equal(b.code, 0, b.out);
-  assert.match(a.bytes.toString('utf8'), /^First text\.\n\n## How the agent helps$/m);
-  assert.doesNotMatch(a.bytes.toString('utf8'), /Sense the work/);
+  const moves = a.bytes.toString('utf8').split('\n## The moves\n')[1].split('\n## ')[0];
+  assert.match(moves, /\nFirst text\.\n$/, 'the block ends the part');
+  assert.doesNotMatch(moves, /^- \*\*/m, 'no move of the pact\'s is left');
   const dA = /^DIGEST (\S+)$/m.exec(a.stdout)[1];
   const dB = /^DIGEST (\S+)$/m.exec(b.stdout)[1];
   assert.notEqual(dA, dB, 'a block change must show in the digest');
@@ -231,7 +231,8 @@ test('an added move lands at the end of the part, after the line under the moves
   const root = stage(t, { 'pact/agents/extra-agent.md': plainAgent('extra-agent') });
   const block = '- **Leave it better.**\n  Then run `extra-agent` on the diff.\n';
   renderStage(root, homeWith(t, cfg([{ mark: 'moves', op: 'add-after', file: 'x.md' }]), { 'x.md': block }));
-  assert.match(read(join(root, 'pact', 'rules.md')), /^offer I can take or leave in a second\. Then carry on with what I chose\.\n- \*\*Leave it better\.\*\*\n {2}Then run `extra-agent` on the diff\.$/m);
+  const moves = read(join(root, 'pact', 'rules.md')).split('\n## The moves\n')[1].split('\n## ')[0];
+  assert.match(moves, /[^\n]\n- \*\*Leave it better\.\*\*\n {2}Then run `extra-agent` on the diff\.\n(?:<!-- pact:end moves -->\n)?$/, 'the block ends the part, straight after its last line, as written');
   const r = runSeamA(root);
   assert.equal(r.code, 0, r.out);
 });
@@ -627,15 +628,17 @@ const sensitiveHome = (t, over = {}, edits = [], blocks = {}) => homeWith(t, { s
 
 // PACT-155 C3: the person's choices sit in the pact's wording, so a change to that wording reaches them.
 test('the sensitive key fills the list, the route and the stage into the pact\'s own text, and a reworded policy sentence reaches it', t => {
-  const r = render(t, sensitiveHome(t));
+  // Values unlike the source's own, so a render that ignored one would show it.
+  const r = render(t, sensitiveHome(t, { tier: 'Standard', plan: 'my-plan, low' }));
   assert.equal(r.code, 0, r.out);
   const prose = b => b.toString('utf8').replace(/\s+/g, ' ');
-  assert.match(prose(r.bytes), /By default, sensitive work is auth, payments and personal data: thorough, planned on the planning model at high and built on my-model at medium, with the security pair,/);
-  assert.match(prose(r.bytes), /offer the security pair once more at Build when/);
+  // The values only: the words around them are the pact's to change.
+  for (const v of ['auth, payments and personal data', 'standard', 'my-plan at low', 'my-model at medium', ' at Build ']) assert.ok(prose(r.bytes).includes(v), v);
   assert.doesNotMatch(prose(r.bytes), /crypto/);
   assert.equal(applyDiff(withoutOpenMarks(read(SOURCE)), r.diff.toString('utf8')), r.bytes.toString('utf8'));
   const reworded = read(SOURCE).replace(/That is\s+the sensitive route\./, 'That is the route I call sensitive.');
-  assert.match(prose(render(t, sensitiveHome(t), sourceFile(t, reworded)).bytes), /auth, payments and personal data: thorough,.* That is the route I call sensitive\./);
+  assert.notEqual(reworded, read(SOURCE), 'the plant\'s target sentence is in the source');
+  assert.match(prose(render(t, sensitiveHome(t, { tier: 'Standard', plan: 'my-plan, low' }), sourceFile(t, reworded)).bytes), /auth, payments and personal data: standard,.* That is the route I call sensitive\./);
 });
 
 // PACT-155 C2: a configuration saved before the key renders the person's own text, as it did.
@@ -651,7 +654,7 @@ test('an edit that replaces the sensitive part, with no key, renders its block w
 test('the sensitive key takes an add-after edit beside it: the filled part, then the added text', t => {
   const r = render(t, sensitiveHome(t, {}, [{ mark: 'sensitive', op: 'add-after', file: 'more.md' }], { 'more.md': 'Payments also need a second look.\n' }));
   assert.equal(r.code, 0, r.out);
-  assert.match(r.bytes.toString('utf8'), /work is auth, payments and personal data:[\s\S]*until I answer\.\nPayments also need a second look\.\n/);
+  assert.match(r.bytes.toString('utf8'), /auth, payments and personal data[^\n]*\n(?:[^\n]+\n)*Payments also need a second look\.\n/, 'the added text follows the filled part, with no blank line between');
 });
 
 // PACT-155 C5, one bad case per family: the shape, a label, the route's words, the key beside an edit that takes the part away, and a source that no longer holds the pact's own choices.

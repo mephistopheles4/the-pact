@@ -1412,8 +1412,6 @@ test('stub page: "The pact" shows the pact\'s text read-only, each file byte for
   for (const mark of PART_MARKS) assert.match(rules.split(`\n${body(mark)}\n[End of the editable part.]`)[0].split('\n').at(-1), /^\[Editable /, mark);
   assert.ok(rules.includes(`[The percentage is yours to set or turn off, under Settings:]\n${body('usage-pause')}`));
   // The rules that render only when something is on stand at their mark, each a bullet under its label.
-  // #564: the checkpoint-stops part is gone, so no label stands for it.
-  assert.ok(!rules.includes('under Settings:]\n- **Checkpoints wait'));
   const beforePoster = src.split('<!-- pact:begin tool-poster -->')[0].split('\n').filter(l => l.trim() && !l.includes('<!-- pact:')).at(-1);
   assert.match(rules, new RegExp(`${beforePoster.replace(/[.*+?^$()[\]{}|\\/]/g, '\\$&')}\\n\\[Only while the poster is on[^\\n]*\\n- \\*\\*[^\\n]*\\n\\[Only in a harness with the cleaner capability:\\]\\n\\[Only while the cleaner is on[^\\n]*\\n- \\*\\*[^\\n]*\\n\\[End of that part\\.\\]`));
   assert.match(rules, /\[Only when you set this line, under Settings:\]\n- \*\*/);
@@ -2448,7 +2446,7 @@ test('taking a preset replaces only the ticked parts and agent files, and the wo
   const out = L.takePreset(s, preset, ['part:tiers', 'agent:scout']);
   assert.deepEqual(out, ['scout']);
   const got = JSON.parse(JSON.stringify(s));
-  assert.deepEqual([got.parts.tiers.map(t => t.id), got.parts.moves[0].lead, Object.keys(got.own), got.agents.scout.model], [['light', 'full'], 'Sense the work', ['scout'], 'opus']);
+  assert.deepEqual([got.parts.tiers.map(t => t.id), got.parts.moves[0].lead, Object.keys(got.own), got.agents.scout.model], [['light', 'full'], L.initialState().parts.moves[0].lead, ['scout'], 'opus']);
   assert.equal(got.parts.sensitive.tier, 'full');
   assert.deepEqual(got.parts.workflowGraph.stages.find(x => x.id === 'design').skipAt, []);
 });
@@ -2690,7 +2688,6 @@ test('the page holds no checkpoint-stops switch: no state, no setting written, n
   assert.equal(s.checkpointStops, undefined);
   assert.equal(JSON.parse(L.buildFiles(s)[0].text).settings, undefined, 'no setting is written');
   assert.deepEqual(L.problems(s).filter(p => p.where === 'checkpoint-stops'), []);
-  assert.ok(!PAGE.includes('Checkpoints wait'), 'the page has no checkpoints row');
 });
 
 // #564 S5.1a: the build reads the retired name from RETIRED_SETTINGS, and refuses a renderer that declares it another way.

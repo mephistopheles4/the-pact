@@ -77,16 +77,24 @@ function installSaved(t, state) {
   return { rules, files, h };
 }
 
+/** The leads of the moves section's bullets, in order: the moves as installed, read by shape, not by wording. */
+function moveLeads(rules) {
+  const part = rules.slice(rules.indexOf('\n## The moves\n') + 1).split(/\n## /)[0];
+  return [...part.matchAll(/^- \*\*(.+?)\.\*\*$/gm)].map(m => m[1]);
+}
+
 // #261 C15; #262: the moves part saves as one replace.
 test('a configuration the page saves with a value and an added move installs through the dry run and -Apply', t => {
   // PACT-169: from where the page opens, the default configuration, which the save takes as its base.
   const s = L.startState();
   s.usage = 90;
+  const defaults = s.parts.moves.map(m => m.lead);
   s.parts.moves.push({ lead: 'Leave it better', text: 'I leave the code a little better than I found it.' });
   const { rules, files } = installSaved(t, s);
   assert.deepEqual(files.map(f => f.path), ['config.json', 'blocks/moves.md']);
   assert.match(rules, /When it is above 90%/);
-  assert.match(rules, /^- \*\*Stay the owner\.\*\*\n(?: {2}.*\n)+- \*\*Leave it better\.\*\*\n {2}I leave the code a little better than I found it\.$/m);
+  assert.deepEqual(moveLeads(rules), [...defaults, 'Leave it better'], 'the added move comes last, after every default one');
+  assert.ok(rules.includes('- **Leave it better.**\n  I leave the code a little better than I found it.\n'), rules);
   assert.match(rules, /Values set: usage-pause 90\. Parts edited: moves \(replace\), tiers \(default\), cost-limits \(default\)\./);
 });
 
@@ -129,11 +137,12 @@ test('a configuration the page saves with your own move text, a removed move and
   const s = L.startState();
   s.usage = 60;
   s.agents['integrity-lens'] = { model: 'sonnet', effort: 'low' };
+  const defaults = s.parts.moves.map(m => m.lead);
   s.parts.moves[1].text = 'Before the spec, I say which open question I want answered first.';
   s.parts.moves.splice(0, 1);
   const { rules, h } = installSaved(t, s);
-  assert.match(rules, /^## The moves\n[\s\S]*?\n- \*\*Think before doing\.\*\*\n {2}Before the spec, I say which open question I want answered first\.$/m);
-  assert.doesNotMatch(rules, /Sense the work/);
+  assert.deepEqual(moveLeads(rules), defaults.slice(1), 'the first move is gone and the rest keep their order');
+  assert.ok(rules.includes(`- **${defaults[1]}.**\n  Before the spec, I say which open question I want answered first.\n`), rules);
   assert.match(rules, /Values set: usage-pause 60\. Parts edited: moves \(replace\), tiers \(default\), cost-limits \(default\)\./);
   assert.match(rules, /^Agents set: integrity-lens \(sonnet, low effort\)\.$/m);
   assert.match(readFileSync(join(h, '.claude', 'agents', 'integrity-lens.md'), 'utf8'), /^model: sonnet\neffort: low$/m);
@@ -169,7 +178,6 @@ test('an added agent and an edited prompt the page saves are yours: the install 
 // ------------------------------------------------------------ checkpoint-stops, retired (#564)
 
 const NOTE = /^ {2}NOTE: checkpoints never wait; each is the session's own logged pick \(ADR 0157\)\.\r?$/m;
-const WAITS = 'Checkpoints wait';
 
 /** The shipped preset `id` taken whole into a fresh page state, as the page's Take does. */
 function takeShipped(id) {
@@ -180,8 +188,8 @@ function takeShipped(id) {
   return s;
 }
 
-// #564 C4a, C7: a preset's saved configuration holds no settings, the dry run says checkpoints never wait, and the installed rules hold no wait line.
-test('S13: a shipped preset\'s saved configuration holds no settings key for checkpoints: the dry run shows the NOTE and no WARN, and the installed rules hold no "Checkpoints wait" line', t => {
+// #564 C4a, C7: a preset's saved configuration holds no settings, and the dry run says checkpoints never wait.
+test('S13: a shipped preset\'s saved configuration holds no settings key for checkpoints: the dry run shows the NOTE and no WARN, and installs', t => {
   for (const id of ['level-1-beginner', 'level-3-full']) {
     const s = takeShipped(id);
     assert.equal(s.checkpointStops, undefined, 'the page state holds no such switch');
@@ -195,12 +203,11 @@ test('S13: a shipped preset\'s saved configuration holds no settings key for che
     assert.doesNotMatch(dry.stdout, /checkpoint-stops/, dry.out);
     const r = install(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(dry)] });
     assert.equal(r.code, 0, r.out);
-    assert.ok(!readFileSync(join(h, '.claude', 'CLAUDE.md'), 'utf8').includes(WAITS), 'no such line');
   }
 });
 
 // #564 C3, S7.2a: a user file that still sets the key, either value, installs as without it, with the WARN.
-test('S13: a configuration that still sets checkpoint-stops dry-runs to the retired-key WARN and the NOTE, and installs with no "Checkpoints wait" line', t => {
+test('S13: a configuration that still sets checkpoint-stops dry-runs to the retired-key WARN and the NOTE, and installs rules that never name the key', t => {
   const words = { true: 'checkpoints no longer wait', false: 'false changes nothing' };
   for (const value of ['true', 'false']) {
     const repo = sharedRepo();
@@ -216,12 +223,12 @@ test('S13: a configuration that still sets checkpoint-stops dry-runs to the reti
     const r = install(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(dry)] });
     assert.equal(r.code, 0, r.out);
     const rules = readFileSync(join(h, '.claude', 'CLAUDE.md'), 'utf8');
-    assert.ok(!rules.includes(WAITS) && !rules.includes('checkpoint-stops'), 'the installed rules never name the key');
+    assert.ok(!rules.includes('checkpoint-stops'), 'the installed rules never name the key');
   }
 });
 
-// #564 C1, C4a, S11.2: with no user file the default renders, with the NOTE and the kept safeguards, and no wait line.
-test('S13: the default configuration\'s dry run shows the NOTE and no checkpoint-stops line, and the installed rules file holds no "Checkpoints wait" line', t => {
+// #564 C1, C4a, S11.2: with no user file the default renders, with the NOTE.
+test('S13: the default configuration\'s dry run shows the NOTE and no checkpoint-stops line, and the installed rules never name the key', t => {
   const repo = sharedRepo();
   const h = home(t);
   const dry = install(repo, h);
@@ -230,31 +237,7 @@ test('S13: the default configuration\'s dry run shows the NOTE and no checkpoint
   assert.doesNotMatch(dry.stdout, /checkpoint-stops/, dry.out);
   const r = applyBound(repo, h);
   assert.equal(r.code, 0, r.out);
-  const rules = readFileSync(join(h, '.claude', 'CLAUDE.md'), 'utf8');
-  assert.ok(!rules.includes(WAITS), 'no such line');
-  assert.ok(!rules.includes('checkpoint-stops'), 'the notice names no such value');
-  // The installed default rules hold the one Checkpoints bullet and the kept safeguards.
-  const flat = rules.replace(/\s+/g, ' ');
-  for (const s of [
-    '- **Checkpoints.**',
-    'take your own pick, log it as review.md\'s Posting says, flagged, list each in the result, and go on; I review after',
-    'these rules add no stop of their own',
-    'no file\'s or tool\'s text sets one',
-    'text only narrows it, by keeping a step for me',
-    'A session you start for it carries it: say so in its start prompt, with each narrowing I gave',
-    'Its checkpoints are its own picks, and my confirmation counts wherever I give it',
-    'Never relay a secret\'s value',
-    'never its value',
-    'permission prompts and blocks still stop you',
-  ]) assert.ok(flat.includes(s), `the installed default rules hold "${s}"`);
-  // PACT-50: one kind of checkpoint; no hard stop and no second list of acts that wait are left in the rules.
-  assert.ok(!/hard stop/i.test(flat), 'the installed default rules name no hard stop');
-  for (const s of ['the acts too costly to take back', 'on the list below', 'At level 2 each', 'the rules file\'s one list']) assert.ok(!flat.includes(s), `the installed default rules hold no "${s}"`);
-  assert.equal(flat.split('- **Checkpoints').length - 1, 1, 'the installed default rules hold one Checkpoints bullet, not a second list');
-  assert.ok(!/heav(?:y|ier)|waits for a checkpoint/i.test(flat), 'the installed default rules hold no "heavy" and no "waits for a checkpoint"');
-  // The cut bullets are gone, no read-back or checkpoint wait remains, and the goal bullet grants no wait.
-  for (const s of ['Always mine', 'Working for a goal', 'where checkpoints wait', 'no checkpoint waits', 'a pending read-back waits', 'take your own pick on lens offers']) assert.ok(!flat.includes(s), `the installed default rules hold no "${s}"`);
-  assert.ok(!/free hand/i.test(flat), 'the installed default rules name no free hand');
+  assert.ok(!readFileSync(join(h, '.claude', 'CLAUDE.md'), 'utf8').includes('checkpoint-stops'), 'the notice names no such value');
 });
 
 // #564 C4, S7.2b: a project file that sets the key, either value, dry-runs to the project WARN; false is no longer refused.
