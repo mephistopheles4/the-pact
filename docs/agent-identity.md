@@ -166,11 +166,12 @@ in the platform's secret store. `status` names it on its `store:` line.
   holds no call text, token or output, and counts runs, not the REST calls
   one run makes. A count that can't be read or written is skipped, never a
   reason to stop the call, and two sessions writing at once can lose one.
-- **The gh environment (Claude Code on Windows).** A session's plain `gh` runs
-  as the app. It installs only with the switch on, Claude Code taken, on
-  Windows, and outside Claude Code cloud (`CLAUDE_CODE_REMOTE` unset); anywhere
-  else the dry run says `gh environment: not installed (<harness> on <platform> is not measured)`,
-  and Codex, Antigravity, macOS and Linux get no part of it.
+- **The gh environment (Claude Code and Codex, every OS).** A session's plain
+  `gh` runs as the app. With the switch on, it installs for Claude Code and
+  Codex wherever they are taken, on Windows, macOS and Linux, except Claude
+  Code cloud (`CLAUDE_CODE_REMOTE` set) and a Codex with no codex app pinned;
+  for each of those the dry run says `gh environment: not installed for
+  <harness> (<why>)`. Antigravity gets no part of it yet.
   - **Files.** `~/.pact/gh-config/hosts.yml`, a placeholder login
     (`pact-no-login`), so the real `gh`, reached any way but the shim, the
     credential helper's owner fallback or the pin check's own read, sends
@@ -178,11 +179,17 @@ in the platform's secret store. `status` names it on its `store:` line.
     (Git Bash), `gh.ps1` (PowerShell 7) and the marker `.pact-gh-shim`. Both
     shims run `gh-app.mjs gh --shim` with the install's own Node, named by its
     full path, and `gh.ps1` refuses under Windows PowerShell 5.1 with
-    `run gh from pwsh 7, or use gh-app.mjs gh`. Claude Code's guard launcher,
-    `claude.cmd`, names the same Node.
-  - **Seven more `env` keys.** `GH_CONFIG_DIR` (the pact's gh config folder),
+    `run gh from pwsh 7, or use gh-app.mjs gh`. Outside Windows the shim `gh`
+    is written mode 0755, so a `PATH` lookup finds it. Claude Code's guard
+    launcher on Windows, `claude.cmd`, names the same Node.
+  - **Seven more `env` keys.** In Claude Code's `settings.json` `env`, and
+    for Codex in `~/.codex/config.toml`'s `[shell_environment_policy.set]`
+    table beside its own `GIT_CONFIG_GLOBAL` (`gh-app-codex.gitconfig`) and
+    `GIT_TERMINAL_PROMPT`, as [Codex's shell environment
+    policy](install.md#codexs-shell-environment-policy) says:
+    `GH_CONFIG_DIR` (the pact's gh config folder),
     `GH_TOKEN`, `GITHUB_TOKEN`, `GH_ENTERPRISE_TOKEN` and
-    `GITHUB_ENTERPRISE_TOKEN` (empty), `PACT_GH_PROVIDER` (`claude`) and
+    `GITHUB_ENTERPRISE_TOKEN` (empty), `PACT_GH_PROVIDER` (the harness) and
     `PATH`: the shim folder, then the install's own `PATH`, less empty and
     relative entries and folders inside the working folder. The dry run never
     prints `GH_CONFIG_DIR`'s or `PATH`'s value. Run from inside a Claude Code
@@ -193,14 +200,16 @@ in the platform's secret store. `status` names it on its `store:` line.
   - **Order and refresh.** The files are written before the keys, and the
     keys go before the files, so `GH_CONFIG_DIR` never names a missing folder.
     An apply that writes the gh environment runs
-    `gh-app.mjs refresh --provider claude` itself, once, after its writes,
-    so you don't run it by hand after that apply. The install's bootstrap
+    `gh-app.mjs refresh --provider <harness>` itself, once for each harness
+    whose gh environment it wrote, after its writes, so you don't run it by
+    hand after that apply; Codex's refresh writes `gh-app-codex.gitconfig`. The install's bootstrap
     runs it with your own environment, less the gh token keys, `GH_HOST`,
     `GH_DEBUG`, `DEBUG`, `GH_CONFIG_DIR`, the `PACT_GH_` keys and
     `NODE_OPTIONS`, then sets `HOME` and `USERPROFILE` to the home the apply
     wrote to. It calls GitHub as you;
-    if it fails, the apply exits 1 and says to run refresh yourself. After an apply that changes the gh environment it says
-    `restart open Claude Code sessions; they keep the environment they started with`.
+    if it fails, the apply exits 1 and says which refresh to run yourself. After an apply that changes the gh environment it says
+    `restart open Claude Code sessions; they keep the environment they started with`,
+    naming Codex too where its keys changed.
   - **The guard's rows.** With `agent-identity` on, `rules.json` holds rows
     that every harness's hook reads, with or without the gh environment. They
     refuse only what changes who `gh` or `git` acts as, or hands out a
@@ -235,8 +244,13 @@ in the platform's secret store. `status` names it on its `store:` line.
       that changes them the placeholder and the hook's checks catch
       accidents only.
   - **Where the gh environment holds, the rows decide.** `rules.json`'s
-    `ghEnv` names each harness whose gh environment the install wrote, today
-    `{ "claude": true }` (an older install's `true` reads the same). For that
+    `ghEnv` names each harness whose gh environment the install wrote and
+    whose hook gets the same environment as its shells, so the hook can check
+    it on each call: today `{ "claude": true }` (an older install's `true`
+    reads the same). Codex's hook isn't known to get its
+    `shell_environment_policy` values, so Codex stays out of `ghEnv` and
+    keeps the identity parser, while its shells still run `gh` through the
+    shim. For that
     harness the hook runs no identity parser: a plain `gh` call, a `gh`
     write included, runs as the app through the shim, and a chained `git`
     write runs with the app's gitconfig. Only the rows above, and the gh and
@@ -390,7 +404,7 @@ rest:
   and go out as your own login.
 - `git pull` (excluded from guarded `git` write subcommands) and unpinned
   non-Claude providers.
-- With the gh environment (Claude Code on Windows), these routes stay, as
+- With the gh environment, these routes stay, as
   [the threat model](threat-model.md#what-leaves-the-machine) lists in full
   under `Who counts as you`:
   - a call that changes the gh config folder and puts it back, since the

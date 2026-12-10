@@ -6,6 +6,8 @@ Amended by `PACT-258` (2026-12-10, the PACT-254 spec's S3): the guard no longer 
 
 Amended by `PACT-259` (2026-12-10, the PACT-254 spec's S4): where the parser is retired, it is retired per harness by record. `rules.json`'s `ghEnv` names each harness whose cell holds the gh environment (today `{ "claude": true }`, Claude Code on Windows; an older `true` reads the same), and for that harness the hook runs no identity parser. The rows, now a deny-list that adds a `gh config` call naming `oauth_token`, and the hook's state checks answer alone, so a plain `gh` write and a chained `git` write run as the app. A harness is recorded only where its hook compares the session's live environment; a record alone never turns the parser off.
 
+Superseded in part by [ADR 0197](0197-the-gh-environment-holds-on-every-cell.md) (`PACT-260`, 2026-12-10, the PACT-254 spec's S5 and S7): the gh environment is installed in Claude Code on every OS and in Codex where a codex app is pinned, the per-OS gate (`GH_ENV_MEASURED`) is gone, and `ghEnv` records a harness only where its hook sees the environment (Claude Code; Codex once measured).
+
 ## Decision
 
 - **The environment carries the app's identity.** Where the gh environment is installed (Claude Code on Windows, measured), the install's `settings.json` `env` gives every shell the session starts a placeholder login (`GH_CONFIG_DIR` pointing at a folder whose `hosts.yml` holds `pact-no-login`), a `gh` shim first on `PATH` that runs `gh` as the app, the four token keys set empty, and `GIT_CONFIG_GLOBAL` pointing at the app's gitconfig. A plain `gh` or `git` call then acts as the app wherever an installation covers the repo (elsewhere `git` falls back to the owner, below); the guard doesn't read what it does.
