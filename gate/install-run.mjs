@@ -267,18 +267,20 @@ async function main() {
   // install while a harness with a guard hook is in and a rule is on.
   const identitySwitch = !project && core.identitySwitchOn(parsed);
   const switches = project ? [] : [...['cleaner', 'signet'].filter(s => toolsOn.includes(s)), ...(identitySwitch ? ['agent-identity'] : [])];
-  // PACT-186: the gh environment, only where it was measured. The identity rows come with the switch (PACT-258).
-  let ghGate = core.ghEnvGate({ identityOn: identitySwitch, claudeTaken: Boolean(claude), platform: process.platform, remote: process.env.CLAUDE_CODE_REMOTE });
+  // PACT-254 S5.1: the gh environment, for each taken harness that can have it, on every OS. The identity rows come with the switch (PACT-258).
+  const pinBytes = identitySwitch ? io.readOptional(live(home, '.pact/github.json')) : null;
+  const pinned = core.GH_ENV_PROVIDERS.filter(p => pinBytes !== null && core.identityPinApp(pinBytes.toString('utf8'), p) !== null);
+  let ghPlan = core.ghEnvProviders({ identityOn: identitySwitch, taken: taken.map(h => h.id), remote: process.env.CLAUDE_CODE_REMOTE, pinned });
   // The settings writer, a seam a test plants over.
   let writeSettings = (file, bytes) => io.writeReplacing(file, bytes);
   // @@TEST-GH-ENV-HOOK@@
   const rules = core.guardRules(switches);
-  // PACT-186 S2.5: the gh environment, with the gate met. Its PATH is the install's own outside a Claude Code session; inside one, the recorded literal is kept, and with none the gh environment is skipped.
+  // PACT-186 S2.5: the gh environment. Its PATH is the install's own outside a Claude Code session; inside one, the recorded literal is kept, and with none the gh environment is skipped.
   const ghShimDir = join(home, '.pact', 'gh-shim');
-  const recordedPath = record?.identityEnv?.PATH;
+  const recordedPath = record?.identityEnv?.PATH ?? record?.codexEnv?.PATH;
   const ghLines = [];
   let ghEnv = null;
-  if (ghGate.met) {
+  if (ghPlan.providers.length) {
     if (process.env.CLAUDECODE !== undefined) {
       if (typeof recordedPath === 'string') {
         ghEnv = { path: recordedPath };
@@ -292,6 +294,8 @@ async function main() {
     }
     if (ghEnv && !core.ghNodeOk(process.execPath)) throw new core.Refusal('identity-node', 'this Node\'s path holds a character cmd or PowerShell would read as more than a path, so the gh shims and Claude Code\'s guard launcher cannot name it; run the install with a Node at a plain path.');
   }
+  // The providers whose gh environment this run writes: none when it was skipped.
+  const ghProviders = ghEnv ? ghPlan.providers : [];
   const wired = switches.length ? taken.filter(h => core.builtParts(h).guard) : [];
   // Claude Code's hook installs with signet or agent-identity on; the cleaner alone keeps its permission rules.
   const claudeGuardOn = Boolean(claude && (identitySwitch || switches.includes('signet')));
@@ -377,7 +381,7 @@ async function main() {
   const targets = [...taken.map(core.targetsOf), ...recorded];
   // A hooks file's entries, the guard's and the usage hook's, and the rest, Claude Code's settings.
   const guardRecorded = (record ? record.entries : []).filter(e => core.hookKeyOf(e) !== null);
-  const claudeRecorded = (record ? record.entries : []).filter(e => core.hookKeyOf(e) === null);
+  const claudeRecorded = (record ? record.entries : []).filter(e => core.hookKeyOf(e) === null && !core.isCodexEnvEntry(e));
   const mergedFiles = [...choice.rows.flatMap(r => (r.harness?.hooks ? [r.harness.hooks.file] : [])), ...recorded.flatMap(h => (h.settings ? [h.settings] : [])), ...guardRecorded.map(e => e.path), core.CODEX_CONFIG_REL];
   const linkIn = rel => io.throughHomeLink(home, rel);
   const destinations = core.resolveDestinations(checked, taken);
@@ -396,11 +400,11 @@ async function main() {
       writeFileSync(live(stage, rel), bytes);
       destinations.push([rel, { dest, sha256: io.sha256(bytes), harness: core.PACT_ID }]);
     };
-    make(core.GUARD_TABLE_REL, core.GUARD_TABLE_DEST, core.guardTableText(rules, identitySwitch ? { enabled: true, posterOn: toolsOn.includes('poster'), ghEnv: ghEnv !== null ? { claude: true } : {} } : null));
+    make(core.GUARD_TABLE_REL, core.GUARD_TABLE_DEST, core.guardTableText(rules, identitySwitch ? { enabled: true, posterOn: toolsOn.includes('poster'), ghEnv: Object.fromEntries(ghProviders.filter(p => core.GH_ENV_HOOK_LIVE[p]).map(p => [p, true])) } : null));
     if (process.platform === 'win32') {
       const launcherFormats = new Set([...wired.map(h => h.hooks.format), ...(claudeGuardOn ? ['claude'] : [])]);
       // PACT-186: with the gh environment, Claude Code's launcher names the install's Node, since the session's PATH is the recorded one.
-      for (const format of launcherFormats) make(core.guardLauncherRel(format), core.guardLauncherDest(format), core.guardLauncherText(format, format === 'claude' && ghEnv ? { node: process.execPath } : {}));
+      for (const format of launcherFormats) make(core.guardLauncherRel(format), core.guardLauncherDest(format), core.guardLauncherText(format, format === 'claude' && ghProviders.includes('claude') ? { node: process.execPath } : {}));
     }
   }
   // PACT-186 S2.5: the gh environment's four files, made and recorded as rules.json is.
@@ -482,7 +486,7 @@ async function main() {
   let claudeGuardOp = null;
   let claudeGuardGroup = null;
   const mergeTools = claude ? toolsOn : [];
-  if (identityOn) identityBlock = [...identityChecks(), ...(ghGate.line ? [`  ${ghGate.line}`] : [])];
+  if (identityOn) identityBlock = [...identityChecks(), ...ghPlan.lines.filter(l => l.provider === 'claude').map(l => `  ${l.line}`)];
   if (settingsRel === null) settings = null;
   else if (liveSettings === null) {
     settings = 'not a strict JSON object: left untouched';
@@ -501,7 +505,7 @@ async function main() {
     // #523 and PACT-240: the cleaner's ask rules with its switch, and the terminal ask rule while Claude Code is in.
     const recordedAsk = record ? record.cleanerAsk : [];
     askPlan = core.joinPlans(core.cleanerAskPlan(liveSettings, mergeTools, recordedAsk), core.terminalAskPlan(liveSettings, Boolean(claude), recordedAsk));
-    identity = core.identityEnvPlan(liveSettings, identityOn, record ? record.identityEnv : {}, core.identityEnvWanted(home, ghEnv));
+    identity = core.identityEnvPlan(liveSettings, identityOn, record ? record.identityEnv : {}, core.identityEnvWanted(home, ghProviders.includes('claude') ? ghEnv : null));
     if (identity.conflicts.length) throw refusal('identity-env', `the agent-identity switch is on, but settings.json already sets env ${identity.conflicts.join(' and ')}; take it out first, since the install never overwrites your own env.`);
     const claudeGuardScript = join(home, ...core.guardScriptRel('claude').split('/'));
     const claudeGuardTarget = process.platform === 'win32' ? claudeGuardScript.replace(/\.mjs$/, '.cmd') : claudeGuardScript;
@@ -524,20 +528,55 @@ async function main() {
     usageLinesOut = core.usageBlock(liveSettings, applied, usagePlan);
   }
   const settingsWill = settings !== null && settings.startsWith('would');
+  // Codex's config.toml: an older install's shell policy line goes (a one-time cleanup), and Codex's gh environment
+  // comes and goes in its [shell_environment_policy.set] table (PACT-254 S5.2), each from the record.
+  const policyMarked = record?.shellPolicy === true;
+  const policyFile = live(home, core.CODEX_CONFIG_REL);
+  const codexEnvOn = ghProviders.includes('codex');
+  const codexRecorded = record ? record.codexEnv : {};
+  const configState = io.liveState(policyFile);
+  if (codexEnvOn && (linkIn(core.CODEX_CONFIG_REL) || (configState.exists && !configState.file))) throw refusal('codex-env-link', `${core.CODEX_CONFIG_REL} is not a plain file (a link, or a folder), so the install can't write Codex's gh environment into it.`);
+  const policyBytes = (policyMarked || codexEnvOn || Object.keys(codexRecorded).length > 0) && !linkIn(core.CODEX_CONFIG_REL) && configState.file ? io.readOptional(policyFile) : null;
+  let configText = null;
+  try {
+    configText = policyBytes === null ? null : new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(policyBytes);
+  } catch {
+    if (codexEnvOn) throw refusal('codex-env-unreadable', `${core.CODEX_CONFIG_REL} is not UTF-8 text, so the install can't place the gh environment's keys in it.`);
+  }
+  const policyText = policyMarked && policyBytes !== null ? core.withoutShellPolicy(policyBytes) : undefined;
+  const codexPlan = core.codexEnvPlan(policyText ?? configText, { on: codexEnvOn, recorded: codexRecorded, wanted: codexEnvOn ? core.identityEnvWanted(home, ghEnv, 'codex') : new Map() });
+  if (codexPlan.refusal) throw refusal(codexPlan.refusal.rule, codexPlan.refusal.why);
+  const policyNext = codexPlan.next ?? policyText;
+  const policyWill = policyNext !== undefined;
+  const codexEntriesFor = rec => Object.entries(rec).map(([k, v]) => ({ harness: 'codex', path: core.CODEX_CONFIG_REL, key: `${core.CODEX_ENV_TABLE}.${k}`, value: v, sha256: io.sha256(core.canonical(v)) }));
   // PACT-186 S2.5: what the gh environment's keys and files do in this run.
   const ghKey = k => core.GH_ENV_KEYS.includes(k);
   const ghDests = core.GH_ENV_FILES.map(([, dest]) => dest);
   const ghFilesWritten = [...p.overwrite, ...p.add].some(rel => ghDests.includes(rel));
   const ghKeysSet = settingsWill && [...identity.set.keys()].some(ghKey);
   const ghLeaving = settingsWill && identity.drop.some(ghKey);
-  const ghWrites = ghEnv !== null && (ghFilesWritten || ghKeysSet);
-  const ghChanged = ghFilesWritten || ghKeysSet || ghLeaving || p.delete.some(rel => ghDests.includes(rel));
+  // PACT-254 S2: refresh runs once for each provider whose gh environment this run writes.
+  const refreshFor = ghProviders.filter(pr => ghFilesWritten || (pr === 'claude' ? ghKeysSet : codexPlan.set.length > 0));
+  const ghWrites = refreshFor.length > 0;
+  const codexChanged = codexPlan.set.length > 0 || codexPlan.drop.length > 0;
+  const ghChanged = ghFilesWritten || ghKeysSet || ghLeaving || codexChanged || p.delete.some(rel => ghDests.includes(rel));
+  // The harnesses whose open sessions keep their old environment.
+  const restartNames = [...(ghFilesWritten || ghKeysSet || ghLeaving || (claude && ghChanged) ? ['Claude Code'] : []), ...(codexChanged || (ghFilesWritten && codexEnvOn) ? ['Codex'] : [])];
   // A folder the gh environment leaves stays while it holds a file the pact didn't write.
   const ghOwnNames = [...core.GH_ENV_FILES.map(([, dest]) => dest.split('/').at(-1)), ...core.GH_CONFIG_KNOWN];
   const ghFolderKept = rel => (ghEnv === null && io.present(live(home, rel)) ? io.folderEntries(live(home, rel)).some(e => !ghOwnNames.includes(e.name)) : false);
   for (const rel of core.GH_ENV_FOLDERS) if (ghFolderKept(rel)) ghLines.push(`WARN: ${rel} holds files the pact didn't write, so it stays when the gh environment goes`);
   if (ghWrites) ghLines.push('the apply runs gh-app.mjs refresh, which calls GitHub as you (the pin check)');
-  if (ghLines.length) identityBlock = [...identityBlock, ...ghLines.map(l => `  ${l}`)];
+  if (ghLines.length && claude) identityBlock = [...identityBlock, ...ghLines.map(l => `  ${l}`)];
+  // Codex's block: its gh environment lines, and the shared ones when Claude Code is not taken.
+  const hiddenValue = k => (k === 'GH_CONFIG_DIR' ? "the pact's gh config folder" : k === 'PATH' ? 'the shim folder, then your PATH' : null);
+  const codexBlock = [
+    ...ghPlan.lines.filter(l => l.provider === 'codex').map(l => `  ${l.line}`),
+    ...(codexChanged ? [`${core.CODEX_CONFIG_REL}: gh environment ${codexEnvOn ? 'would be written' : 'would be removed'}`] : []),
+    ...codexPlan.set.map(k => `  set ${core.CODEX_ENV_TABLE}.${k}${hiddenValue(k) ? ` (${hiddenValue(k)})` : ` = ${JSON.stringify(codexPlan.record[k])}`}`),
+    ...codexPlan.drop.map(k => `  - ${core.CODEX_ENV_TABLE}.${k}`),
+    ...(claude ? [] : ghLines.map(l => `  ${l}`)),
+  ];
   // The overlay's two plain keys are never drift: each apply sets them again, with a warning, and the record holds them for take-out.
   // The entries the record keeps next: those the merged settings hold, or, for a file left untouched, the last ones.
   const lastEntries = claudeRecorded.filter(e => e.path === settingsRel);
@@ -573,12 +612,6 @@ async function main() {
   }
   core.checkLinks(links);
   const hooksWill = hooks.filter(f => f.changed);
-  // A one-time cleanup: an older install's record marks the shell policy line it wrote into Codex's config.toml, which is the owner's now.
-  const policyMarked = record?.shellPolicy === true;
-  const policyFile = live(home, core.CODEX_CONFIG_REL);
-  const policyBytes = policyMarked && !linkIn(core.CODEX_CONFIG_REL) && io.liveState(policyFile).file ? io.readOptional(policyFile) : null;
-  const policyNext = policyBytes === null ? undefined : core.withoutShellPolicy(policyBytes);
-  const policyWill = policyNext !== undefined;
   const drift = [...p.drift, ...links.drift.map(d => d.line), ...settingsDrift, ...hooks.flatMap(f => f.drifted.map(d => d.line))];
   const lastConfig = record ? record.config : new Map();
   const targetsText = list => JSON.stringify(list);
@@ -586,7 +619,7 @@ async function main() {
   // An agent the record lists that is now yours needs the record rewritten without it.
   const yoursListed = record ? p.yours.some(rel => record.files.some(e => e.path === rel)) : false;
   const linksWill = links.add.length || links.remove.length || (record && record.links.length !== links.keep.length);
-  const nothing = !(p.overwrite.length || p.add.length || p.delete.length || linksWill || settingsWill || hooksWill.length || policyWill || policyMarked || stale || yoursListed || !record);
+  const nothing = !(p.overwrite.length || p.add.length || p.delete.length || linksWill || settingsWill || hooksWill.length || policyWill || policyMarked || JSON.stringify(codexPlan.record) !== JSON.stringify(codexRecorded) || stale || yoursListed || !record);
 
   // One block per harness, the pact's own files first (spec 0007 S9).
   for (const l of harnessLines(choice)) say(l);
@@ -620,10 +653,12 @@ async function main() {
       for (const l of notes) say(l);
     }
     for (const f of hooks.filter(f => [...f.want, ...f.recorded].some(w => w.harness === id))) for (const l of core.guardLines(f, id)) say(l);
-    if (id === 'codex' && policyWill) say(core.SHELL_POLICY_DRY_LINE);
+    if (id === 'codex' && policyText !== undefined) say(core.SHELL_POLICY_DRY_LINE);
+    if (id === 'codex') for (const l of codexBlock) say(l);
   }
   // The line belongs to Codex's block; with Codex no longer taken or recorded there is none, so it stands alone.
-  if (policyWill && !ids.includes('codex')) say(core.SHELL_POLICY_DRY_LINE);
+  if (policyText !== undefined && !ids.includes('codex')) say(core.SHELL_POLICY_DRY_LINE);
+  if (!ids.includes('codex')) for (const l of codexBlock) say(l);
   if (guardOn) say(core.guardRulesLine(rules, { identity: identitySwitch, wired: wired.length > 0 }));
   for (const w of p.warnings) say(`WARN: ${core.formatPlain(w)}`);
   // What --apply will copy first (#272, S9): the same inputs the backup takes.
@@ -680,7 +715,7 @@ async function main() {
   const settingsBackup = [
     ...(settingsWill ? [{ path: settingsRel, harness: 'claude', sha256: liveBytes === null ? null : io.sha256(liveBytes) }] : []),
     ...hooksWill.map(f => ({ path: f.path, harness: (f.want[0] ?? f.recorded[0]).harness, sha256: f.bytes === null ? null : io.sha256(f.bytes) })),
-    ...(policyWill ? [{ path: core.CODEX_CONFIG_REL, harness: 'codex', sha256: io.sha256(policyBytes) }] : []),
+    ...(policyWill ? [{ path: core.CODEX_CONFIG_REL, harness: 'codex', sha256: policyBytes === null ? null : io.sha256(policyBytes) }] : []),
   ];
   const toKeep = core.backupEntries({ copy: [...p.overwrite, ...p.delete], add: p.add, live: rel => seen.get(rel), settings: settingsBackup, record: recordBytes === null ? null : io.sha256(recordBytes), harnessOf: owner, links });
   const started = () => {
@@ -707,6 +742,8 @@ async function main() {
   const linkOf = l => [l.path, { harness: l.harness, path: l.path, target: l.target }];
   const linksNow = new Map([...links.keep, ...links.remove].map(linkOf));
   let entriesNow = claudeRecorded;
+  // Codex's gh environment entries: the last install's until config.toml is written.
+  let codexNow = codexEntriesFor(codexRecorded);
   // Each hooks file's entries: the last install's until it is written, or at once when it needs no write.
   const hookEntries = new Map(hooks.map(f => [f.path, f.changed ? f.recorded : f.entries]));
   const writeRecord = () => {
@@ -715,7 +752,7 @@ async function main() {
     const kept = recorded.filter(old => !now.some(t => targetsText(t) === targetsText(old)) && ([...files].some(([rel, f]) => f.harness === old.id && core.inTargets(rel, old.id, [old]) && !core.inTargets(rel, old.id, now)) || [...linksNow.values()].some(l => l.harness === old.id && !now.some(t => t.id === old.id))));
     const sorted = new Map([...files].sort(([a], [b]) => (a < b ? -1 : 1)));
     // The window stays recorded when the settings file is left untouched.
-    io.writeReplacing(recordFile, core.recordText({ commit, release: opts.release, digest: parsed.digest, harnesses: [...now, ...kept], userHash: parsed.config.kind === 'user' ? parsed.config.sha256 : null, blockHashes: parsed.config.kind === 'user' ? parsed.blockHashes : new Map(), baseHash: parsed.base, defaultBlockHashes: parsed.base ? parsed.defaultBlockHashes : new Map(), files: sorted, links: [...linksNow.values()].sort((a, b) => (a.path < b.path ? -1 : 1)), entries: [...entriesNow, ...[...hookEntries.values()].flat()], gateNow }));
+    io.writeReplacing(recordFile, core.recordText({ commit, release: opts.release, digest: parsed.digest, harnesses: [...now, ...kept], userHash: parsed.config.kind === 'user' ? parsed.config.sha256 : null, blockHashes: parsed.config.kind === 'user' ? parsed.blockHashes : new Map(), baseHash: parsed.base, defaultBlockHashes: parsed.base ? parsed.defaultBlockHashes : new Map(), files: sorted, links: [...linksNow.values()].sort((a, b) => (a.path < b.path ? -1 : 1)), entries: [...entriesNow, ...codexNow, ...[...hookEntries.values()].flat()], gateNow }));
   };
   const writeHooks = f => {
     io.writeReplacing(f.file, core.settingsText(f.merged));
@@ -737,6 +774,16 @@ async function main() {
     writeRecord();
     say('merged settings.json');
   }
+  // PACT-254 S5.2: Codex's config.toml, written once: before the files when its gh environment only leaves, so
+  // GH_CONFIG_DIR never names a missing folder, and after them otherwise.
+  const writeConfig = () => {
+    io.writeReplacing(policyFile, policyNext);
+    codexNow = codexEntriesFor(codexPlan.record);
+    writeRecord();
+    say(policyText !== undefined ? core.SHELL_POLICY_APPLY_LINE : `merged ${core.CODEX_CONFIG_REL}`);
+  };
+  const configEarly = policyWill && codexPlan.drop.length > 0 && codexPlan.set.length === 0;
+  if (configEarly) writeConfig();
   const stands = l => io.linkState(live(home, l.path), live(home, l.target)) === 'ours';
   // A link goes before the files it points at are deleted, and comes after they are written.
   for (const l of links.remove) {
@@ -762,6 +809,8 @@ async function main() {
     say(`installed ${rel}`);
   };
   for (const rel of changed) put(rel, sourceOf.get(rel), repoFiles.get(rel), owner(rel));
+  // PACT-254 S5.4: outside Windows the POSIX shim runs, so a PATH lookup finds it; the marker stays a plain file.
+  if (ghEnv && process.platform !== 'win32') for (const [, dest] of core.GH_ENV_FILES) if (io.present(live(home, dest))) io.setMode(live(home, dest), core.ghEnvMode(dest));
   const linked = [...links.keep];
   for (const l of links.add) {
     try {
@@ -787,9 +836,10 @@ async function main() {
   for (const f of hooksWill.filter(f => !hooksEarly.includes(f))) writeHooks(f);
   for (const f of hooks.filter(f => f.trust)) say(core.CODEX_TRUST_LINE);
   for (const f of hooks.filter(f => f.usageTrust)) say(core.CODEX_USAGE_TRUST_LINE);
-  if (policyWill) {
-    io.writeReplacing(policyFile, policyNext);
-    say(core.SHELL_POLICY_APPLY_LINE);
+  if (policyWill && !configEarly) writeConfig();
+  else if (!policyWill) {
+    codexNow = codexEntriesFor(codexPlan.record);
+    writeRecord();
   }
 
   // Verify: live against the checked bytes, and the guard in the settings Claude Code reads (X7).
@@ -853,13 +903,13 @@ async function main() {
   }
   // Old backups go only after a verified apply; an error here leaves them, and the run still passes (#272, S8).
   for (const l of core.pruneLines(io.pruneBackups(io.FS_OPS, { home, own: backup }))) say(l);
-  if (ghChanged) say('restart open Claude Code sessions; they keep the environment they started with');
+  if (ghChanged && restartNames.length) say(`restart open ${restartNames.join(' and ')} sessions; they keep the environment they started with`);
   say(`Installed commit ${commit} with ${parsed.config.kind === 'default' ? `the pact's default configuration ${parsed.digest}` : parsed.digest ? `configuration ${parsed.digest}` : 'no configuration'}; all files verified.`);
   const welcome = core.firstInstallLine(record, parsed, on);
   if (welcome) say(welcome);
   // PACT-186 S2.5: the gh environment was written, so the bootstrap runs gh-app.mjs refresh once, with the
   // owner's own environment this runner never gets; it reads this line only right before the pass.
-  if (ghWrites) say(core.GH_REFRESH_MARK);
+  if (ghWrites) say(core.ghRefreshMark(refreshFor));
   say('RESULT: pass');
 }
 

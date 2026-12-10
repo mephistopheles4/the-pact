@@ -329,8 +329,6 @@ export function readPin(io) {
 export const SHIM_MARKER = '.pact-gh-shim';
 /** gh's config with the placeholder login (T0's text), which GH_CONFIG_DIR names while the gh environment is installed; the install writes the same (a test keeps them equal). */
 export const GH_PLACEHOLDER_HOSTS = 'github.com:\n    user: pact-no-login\n    oauth_token: pact-no-login\n    git_protocol: https\n';
-/** Where the gh environment is measured, as the install's GH_ENV_MEASURED. */
-const GH_ENV_MEASURED = Object.freeze({ claude: Object.freeze(['win32']) });
 const GH_TOKEN_KEYS = Object.freeze(['GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN']);
 /** Where setup and refresh record the real gh: exactly { "gh": "<absolute path>" }, under 4 KiB. */
 export const ghPathFile = home => join(home, '.pact', 'gh-path.json');
@@ -2166,17 +2164,29 @@ function ghEnvLines(io, provider) {
     const norm = p => resolve(p).replaceAll('\\', '/').replace(/\/+$/, '');
     return win ? norm(a).toLowerCase() === norm(b).toLowerCase() : norm(a) === norm(b);
   };
-  let installed = false;
+  // PACT-254 S5.1: installed is rules.json's ghEnv naming this provider (PACT-259: each true; the old true is Claude
+  // Code's alone; any other shape names none), or the install record holding what it wrote for this provider: Claude
+  // Code's settings env, or Codex's config.toml entries, each with PATH. Only ghEnv turns the guard's parser off.
+  let holds = false;
   try {
-    // PACT-259: ghEnv names each provider whose cell holds, each true; the old true is Claude Code's alone. Any other shape is not installed.
     const ghEnv = JSON.parse(read(join(pact, 'guard', 'rules.json')) ?? 'null')?.identity?.ghEnv;
-    const holds = ghEnv === true ? { claude: true } : ghEnv;
-    installed = isObject(holds) && Object.keys(holds).length > 0 && Object.entries(holds).every(([k, v]) => PROVIDERS.includes(k) && v === true) && holds[provider] === true;
+    const named = ghEnv === true ? { claude: true } : ghEnv;
+    holds = isObject(named) && Object.keys(named).length > 0 && Object.entries(named).every(([k, v]) => PROVIDERS.includes(k) && v === true) && named[provider] === true;
   } catch {
-    installed = false;
+    holds = false;
   }
-  const measured = (GH_ENV_MEASURED[provider] ?? []).includes(io.platform);
-  const out = [`gh environment: ${installed ? 'installed' : measured ? 'not installed' : `not installed (${provider} on ${io.platform} is not measured)`}`];
+  /** @type {any[] | undefined} */
+  let entries;
+  try {
+    const listed = JSON.parse(read(join(pact, 'install.json')) ?? 'null')?.entries;
+    entries = Array.isArray(listed) ? listed : undefined;
+  } catch {
+    entries = undefined;
+  }
+  const pathKey = provider === 'claude' ? 'env.PATH' : 'shell_environment_policy.set.PATH';
+  const recordedPath = entries?.find(e => e?.key === pathKey && e?.harness === provider && typeof e.value === 'string')?.value;
+  const installed = holds || recordedPath !== undefined;
+  const out = [`gh environment: ${installed ? 'installed' : 'not installed'}`];
   const tokens = GH_TOKEN_KEYS.filter(k => (envGet(io.env, k) ?? '') !== '');
   out.push(`gh token in environment: ${tokens.length ? tokens.join(', ') : 'none'}`);
   const cfgDir = join(pact, 'gh-config');
@@ -2217,16 +2227,7 @@ function ghEnvLines(io, provider) {
   out.push(`gh shim first: ${at < 0 ? 'no (not on PATH)' : ahead.length ? `no: ${ahead.join(', ')}` : 'yes'}`);
   let since = 'not recorded';
   if (envGet(io.env, 'CLAUDECODE') !== undefined) since = 'not checked in a session';
-  else {
-    let recordedPath;
-    try {
-      const entries = JSON.parse(read(join(pact, 'install.json')) ?? 'null')?.entries;
-      recordedPath = Array.isArray(entries) ? entries.find(e => e?.key === 'env.PATH' && typeof e.value === 'string')?.value : undefined;
-    } catch {
-      recordedPath = undefined;
-    }
-    if (recordedPath !== undefined) since = recordedPath === ghPathNow(io, join(pact, 'gh-shim')) ? 'same' : 'changed';
-  }
+  else if (recordedPath !== undefined) since = recordedPath === ghPathNow(io, join(pact, 'gh-shim')) ? 'same' : 'changed';
   out.push(`PATH since install: ${since}`);
   return out;
 }

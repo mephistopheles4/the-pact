@@ -284,21 +284,30 @@ test('PACT-186 C15: a folder holding gh.exe ahead of the shim folder is named, t
       // The shim folder alone: the world's own folders are POSIX paths, which a win32 PATH reads as relative.
       w.io.env.PATH = shim;
       w.io.cwd = w.home;
-      writeFileSync(join(w.home, '.pact', 'install.json'), JSON.stringify({ entries: [{ key: 'env.PATH', value: w.io.env.PATH }] }));
+      writeFileSync(join(w.home, '.pact', 'install.json'), JSON.stringify({ entries: [{ harness: 'claude', key: 'env.PATH', value: w.io.env.PATH }] }));
     },
   });
   assert.ok(first.lines.includes('gh shim first: yes'), first.lines.join(' | '));
   assert.ok(first.lines.includes('PATH since install: same'), first.lines.join(' | '));
-  const changed = await run(t, { helpers: GOOD }, { setup: w => writeFileSync(join(w.home, '.pact', 'install.json'), JSON.stringify({ entries: [{ key: 'env.PATH', value: 'x' }] })) });
+  const changed = await run(t, { helpers: GOOD }, { setup: w => writeFileSync(join(w.home, '.pact', 'install.json'), JSON.stringify({ entries: [{ harness: 'claude', key: 'env.PATH', value: 'x' }] })) });
   assert.ok(changed.lines.includes('PATH since install: changed'));
-  const inSession = await run(t, { helpers: GOOD }, { world: { env: { CLAUDECODE: '1' } }, setup: w => writeFileSync(join(w.home, '.pact', 'install.json'), JSON.stringify({ entries: [{ key: 'env.PATH', value: 'x' }] })) });
+  const inSession = await run(t, { helpers: GOOD }, { world: { env: { CLAUDECODE: '1' } }, setup: w => writeFileSync(join(w.home, '.pact', 'install.json'), JSON.stringify({ entries: [{ harness: 'claude', key: 'env.PATH', value: 'x' }] })) });
   assert.ok(inSession.lines.includes('PATH since install: not checked in a session'));
 });
 
-// PACT-186 C15: off Windows the gh environment is not measured, and status says so.
-test('PACT-186 C15: on darwin the line says not installed, not measured; with the table\'s ghEnv on Windows, installed', async t => {
-  const mac = await run(t, { helpers: GOOD }, { world: { platform: 'darwin' } });
-  assert.ok(mac.lines.includes('gh environment: not installed (claude on darwin is not measured)'), mac.lines.join(' | '));
+// PACT-254 C7: status says installed from the table's ghEnv or from what the install record says it wrote for that
+// provider, on every platform; nothing says "not measured" any more.
+test('PACT-254 C7: status says installed for a provider the install record wrote, on any platform, and not installed for another', async t => {
+  const recorded = entries => w => writeFileSync(join(w.home, '.pact', 'install.json'), JSON.stringify({ entries }));
+  const codexPath = { harness: 'codex', path: '.codex/config.toml', key: 'shell_environment_policy.set.PATH', value: 'x' };
+  for (const platform of ['darwin', 'linux', 'win32']) {
+    const line = async (provider, entries) => (await run(t, { helpers: GOOD }, { provider, world: { platform }, setup: recorded(entries) })).lines.find(l => l.startsWith('gh environment:'));
+    assert.equal(await line('codex', [codexPath]), 'gh environment: installed', platform);
+    assert.equal(await line('claude', [codexPath]), 'gh environment: not installed', platform);
+    assert.equal(await line('claude', [{ harness: 'claude', path: '.claude/settings.json', key: 'env.PATH', value: 'x' }]), 'gh environment: installed', platform);
+    // The bad case: another provider's entry, or one with no harness, installs nothing for this one.
+    assert.equal(await line('codex', [{ ...codexPath, harness: 'claude' }, { key: 'env.PATH', value: 'x' }]), 'gh environment: not installed', platform);
+  }
   const on = await run(t, { helpers: GOOD }, {
     setup: w => {
       mkdirSync(join(w.home, '.pact', 'guard'));
@@ -322,7 +331,7 @@ test('PACT-259 C3: status reads ghEnv per provider, the old true as claude alone
     return r.lines.find(l => l.startsWith('gh environment:'));
   };
   assert.equal(await line('claude', true), 'gh environment: installed');
-  assert.equal(await line('codex', true), 'gh environment: not installed (codex on win32 is not measured)');
+  assert.equal(await line('codex', true), 'gh environment: not installed');
   assert.equal(await line('codex', { codex: true }), 'gh environment: installed');
   assert.equal(await line('claude', { codex: true }), 'gh environment: not installed');
   assert.equal(await line('antigravity', { claude: true, antigravity: true }), 'gh environment: installed');

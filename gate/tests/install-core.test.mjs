@@ -1422,14 +1422,27 @@ test('a deny rule signet and agent identity share is added once, stays and moves
   assert.deepEqual(core.switchDenyPlan(live, [], recorded).drop, [...core.SWITCH_DENY.signet], 'with both off, the shared rules go too');
 });
 
-// PACT-186 C1: the gh environment's gate, measured for Claude Code on Windows alone; the identity rows no longer pass through it (PACT-258).
-test('PACT-186 C1: the gate is met only with the switch on, Claude Code taken, a measured platform and no CLAUDE_CODE_REMOTE; the identity rows and their deny rules follow the switch alone (PACT-258)', () => {
-  const base = { identityOn: true, claudeTaken: true, platform: 'win32', remote: undefined };
-  assert.deepEqual(core.ghEnvGate(base), { met: true, line: null });
-  assert.deepEqual(core.ghEnvGate({ ...base, identityOn: false }), { met: false, line: null });
-  assert.deepEqual(core.ghEnvGate({ ...base, claudeTaken: false }), { met: false, line: null });
-  for (const platform of ['linux', 'darwin']) assert.deepEqual(core.ghEnvGate({ ...base, platform }), { met: false, line: `gh environment: not installed (claude on ${platform} is not measured)` });
-  for (const remote of ['1', '']) assert.deepEqual(core.ghEnvGate({ ...base, remote }), { met: false, line: 'gh environment: not installed (claude on win32 under CLAUDE_CODE_REMOTE is not measured)' });
+// PACT-254 S5.1: the gh environment goes on each taken Claude Code and Codex cell on every OS; the identity rows no longer pass through it (PACT-258).
+test('PACT-254 S5.1: the gh environment is written for each taken provider with the switch on, on any OS, but Claude Code cloud and an unpinned Codex; the identity rows and their deny rules follow the switch alone (PACT-258)', () => {
+  const base = { identityOn: true, taken: ['claude', 'codex', 'antigravity'], remote: undefined, pinned: ['claude', 'codex'] };
+  assert.deepEqual(core.ghEnvProviders(base), { providers: ['claude', 'codex'], lines: [] });
+  assert.deepEqual(core.ghEnvProviders({ ...base, identityOn: false }), { providers: [], lines: [] });
+  assert.deepEqual(core.ghEnvProviders({ ...base, taken: ['codex'] }).providers, ['codex']);
+  assert.deepEqual(core.ghEnvProviders({ ...base, taken: ['antigravity'] }), { providers: [], lines: [] }, 'Antigravity waits for T5');
+  for (const remote of ['1', '']) assert.deepEqual(core.ghEnvProviders({ ...base, remote }), { providers: ['codex'], lines: [{ provider: 'claude', line: 'gh environment: not installed for claude (Claude Code cloud, CLAUDE_CODE_REMOTE is set)' }] });
+  const unpinned = core.ghEnvProviders({ ...base, pinned: ['claude'] });
+  assert.deepEqual(unpinned.providers, ['claude']);
+  assert.deepEqual(unpinned.lines.map(l => l.provider), ['codex']);
+  assert.match(unpinned.lines[0].line, /^gh environment: not installed for codex \(no codex app is pinned; node "\$HOME\/\.pact\/tools\/gh-app\.mjs" setup --provider codex pins one\)$/);
+  // S4.1: only a provider whose hook sees its shells' environment is recorded as holding; Codex waits on C10.
+  assert.deepEqual(core.GH_ENV_HOOK_LIVE, { claude: true, codex: false });
+  // S2: the refresh line names each provider, and only the bootstrap's pattern of known providers reads it.
+  assert.equal(core.ghRefreshMark(['claude', 'codex']), 'REFRESH: claude,codex');
+  for (const ok of ['REFRESH: claude', 'REFRESH: codex', 'REFRESH: claude,codex']) assert.match(ok, core.GH_REFRESH_RE);
+  for (const bad of ['REFRESH: ', 'REFRESH: claude,', 'REFRESH: antigravity', 'REFRESH: claude;codex', ' REFRESH: claude', 'REFRESH: claude codex']) assert.doesNotMatch(bad, core.GH_REFRESH_RE, bad);
+  assert.ok(readFileSync(join(GATE, 'install.mjs'), 'utf8').includes(`const REFRESH_RE = ${core.GH_REFRESH_RE};`), 'the bootstrap reads the same pattern');
+  // S5.4: the POSIX shim runs; the marker and the others are plain files.
+  assert.deepEqual(core.GH_ENV_FILES.map(([, d]) => core.ghEnvMode(d).toString(8)), ['644', '755', '644', '644']);
   // PACT-258: the rows come with the switch alone, for every harness, with no env row; none is a Claude Code deny rule
   // but identity-keystore's, and an old install's gh auth and --config-env rules are dropped, live and recorded.
   const rows = core.guardRules(['agent-identity']).filter(r => r.id.startsWith('identity-'));
@@ -1493,6 +1506,88 @@ test('PACT-186 C2, C5: with the gh environment the plan sets nine keys, a case t
   const leaving = core.identityEnvPlan(live(moved), true, recorded, core.identityEnvWanted('C:\\Users\\u'));
   assert.deepEqual(leaving.drop, core.GH_ENV_KEYS.filter(k => k !== 'GH_TOKEN'));
   assert.deepEqual(core.identityEnvPlan(live(moved), false, recorded, wanted).drop, core.IDENTITY_ENV_KEYS.filter(k => k !== 'GH_TOKEN'));
+});
+
+// PACT-254 S2: the provider names the app in both its keys.
+test('PACT-254 S2: Codex\'s wanted keys name its own gitconfig and provider', () => {
+  const wanted = core.identityEnvWanted('/h', { path: '/h/.pact/gh-shim:/usr/bin' }, 'codex');
+  assert.deepEqual([...wanted.keys()], [...core.IDENTITY_ENV_KEYS]);
+  assert.equal(wanted.get('GIT_CONFIG_GLOBAL'), '/h/.pact/gh-app-codex.gitconfig');
+  assert.equal(wanted.get('PACT_GH_PROVIDER'), 'codex');
+});
+
+// PACT-254 S5.2, C5, C6: Codex's gh environment in config.toml.
+const CODEX_WANTED = core.identityEnvWanted('/h', { path: '/h/.pact/gh-shim:/usr/bin' }, 'codex');
+const codexOn = (text, recorded = {}, wanted = CODEX_WANTED) => core.codexEnvPlan(text, { on: true, recorded, wanted });
+const TABLE_LINES = [...CODEX_WANTED].map(([k, v]) => `${k} = ${JSON.stringify(v)}`);
+test('PACT-254 C5: on, the nine keys go into a new [shell_environment_policy.set] table with every other byte kept; a second run changes nothing; off restores the file byte for byte', () => {
+  const owner = '\uFEFFmodel = "x" # mine\r\n\r\n[tui]\r\nnote = """\r\n[shell_environment_policy.set]\r\nGH_TOKEN = "no"\r\n"""\r\n';
+  const on = codexOn(owner);
+  assert.equal(on.refusal, null);
+  assert.equal(on.next, `${owner}\r\n[shell_environment_policy.set]\r\n${TABLE_LINES.join('\r\n')}\r\n`, 'the owner\'s bytes, then the table, in the file\'s line endings');
+  assert.deepEqual(on.set, [...core.IDENTITY_ENV_KEYS]);
+  assert.deepEqual(on.record, Object.fromEntries(CODEX_WANTED));
+  const again = codexOn(on.next, on.record);
+  assert.equal(again.next, undefined);
+  assert.deepEqual(again.record, on.record);
+  const off = core.codexEnvPlan(on.next, { on: false, recorded: on.record, wanted: new Map() });
+  assert.equal(off.next, owner);
+  assert.deepEqual(off.drop, [...core.IDENTITY_ENV_KEYS]);
+  assert.deepEqual(off.record, {});
+  // No file: the table alone; off with no file does nothing.
+  assert.equal(codexOn(null).next, `[shell_environment_policy.set]\n${TABLE_LINES.join('\n')}\n`);
+  assert.equal(core.codexEnvPlan(null, { on: false, recorded: {}, wanted: new Map() }).next, undefined);
+});
+
+test('PACT-254 C5: an owner\'s own [shell_environment_policy.set] table gets the keys after its last entry and keeps them on off; a changed PATH is rewritten in place', () => {
+  const owner = '[shell_environment_policy.set]\nMINE = "1"\n\n[tui]\nx = 1\n';
+  const on = codexOn(owner);
+  assert.equal(on.next, `[shell_environment_policy.set]\nMINE = "1"\n${TABLE_LINES.join('\n')}\n\n[tui]\nx = 1\n`);
+  assert.equal(core.codexEnvPlan(on.next, { on: false, recorded: on.record, wanted: new Map() }).next, owner, 'the owner\'s table stays');
+  const moved = new Map(CODEX_WANTED).set('PATH', '/h/.pact/gh-shim:/bin');
+  const re = codexOn(on.next, on.record, moved);
+  assert.deepEqual(re.set, ['PATH']);
+  assert.equal(re.next, on.next.replace('PATH = "/h/.pact/gh-shim:/usr/bin"', 'PATH = "/h/.pact/gh-shim:/bin"'));
+  // A Windows path's backslashes are escaped, and read back as the same value.
+  const win = new Map(CODEX_WANTED).set('GH_CONFIG_DIR', 'C:\\Users\\u\\.pact\\gh-config');
+  const w = codexOn('', {}, win);
+  assert.ok(w.next.includes('GH_CONFIG_DIR = "C:\\\\Users\\\\u\\\\.pact\\\\gh-config"\n'), w.next);
+  assert.equal(codexOn(w.next, w.record, win).next, undefined);
+});
+
+test('PACT-254 C6: the plan refuses, naming keys only, an owner\'s key or case twin, an include_only that drops a key, a set table it can\'t extend, unreadable TOML and a value with a quote or control character', () => {
+  const secret = 'ghp_ownerSecretValue';
+  const refused = (r, rule, re) => {
+    assert.equal(r.next, undefined);
+    assert.equal(r.refusal?.rule, rule, JSON.stringify(r.refusal));
+    assert.match(r.refusal.why, re);
+    assert.ok(!r.refusal.why.includes(secret), 'no value');
+    assert.ok(core.nextFor(rule)?.startsWith('NEXT: '), rule);
+  };
+  refused(codexOn(`[shell_environment_policy.set]\nGH_TOKEN = "${secret}"\n`), 'codex-env', /already sets shell_environment_policy\.set\.GH_TOKEN;/);
+  refused(codexOn(`[shell_environment_policy.set]\nPath = "${secret}"\n`), 'codex-env', /set\.PATH;/);
+  // A recorded key the owner changed since is theirs now.
+  const on = codexOn('');
+  refused(codexOn(on.next.replace('GH_TOKEN = ""', `GH_TOKEN = "${secret}"`), on.record), 'codex-env', /set\.GH_TOKEN;/);
+  refused(codexOn('[shell_environment_policy]\ninclude_only = ["PATH", "GH_*"]\n'), 'codex-env-include', /would drop GIT_CONFIG_GLOBAL and GIT_TERMINAL_PROMPT and GITHUB_TOKEN and GITHUB_ENTERPRISE_TOKEN and PACT_GH_PROVIDER from/);
+  refused(codexOn('shell_environment_policy.include_only = [ENV]\n'), 'codex-env-include', /not a list of plain strings/);
+  assert.equal(codexOn('[shell_environment_policy]\ninclude_only = [\n  "*", # all\n]\n').refusal, null, 'a pattern keeping every key passes');
+  assert.equal(codexOn('[shell_environment_policy]\ninclude_only = []\n').refusal, null, 'an empty list keeps everything');
+  refused(codexOn(`shell_environment_policy.set.MINE = "${secret}"\n`), 'codex-env-shape', /other than under a \[shell_environment_policy\.set\] header \(MINE\)/);
+  refused(codexOn('[shell_environment_policy]\nset = { MINE = "1" }\n'), 'codex-env-shape', /\(set\)/);
+  refused(codexOn('[[shell_environment_policy.set]]\n'), 'codex-env-shape', /\(set\)/);
+  for (const bad of ['x = [1,\n', 'x = "open\n', 'x = """\nopen\n', '[tui\n', '= 1\n']) refused(codexOn(bad), 'codex-env-unreadable', /can't follow/);
+  for (const v of ['/h/it"s', '/h/a\nb', '/h/\u0007']) refused(codexOn('', {}, new Map(CODEX_WANTED).set('PATH', v)), 'codex-env-value', /value for PATH holds a quote or a control character/);
+});
+
+// PACT-254 S5.2: the record keeps Codex's entries by key, apart from Claude Code's env.
+test('PACT-254 S5.2: the record reads Codex\'s config.toml entries as codexEnv, and Claude Code\'s env keys as identityEnv only', () => {
+  const entry = (path, key, value) => ({ harness: path.startsWith('.codex') ? 'codex' : 'claude', path, key, value, sha256: H('a') });
+  const rec = core.parseRecord(json({ commit: 'c', files: [], entries: [entry('.codex/config.toml', 'shell_environment_policy.set.PATH', '/p'), entry('.codex/config.toml', 'shell_environment_policy.set.OTHER', 'x'), entry('.claude/settings.json', 'env.PATH', '/q')] }));
+  assert.deepEqual(rec.codexEnv, { PATH: '/p' });
+  assert.deepEqual(rec.identityEnv, { PATH: '/q' });
+  assert.ok(core.isCodexEnvEntry({ path: '.codex/config.toml', key: 'shell_environment_policy.set.PATH' }));
+  assert.ok(!core.isCodexEnvEntry({ path: '.claude/settings.json', key: 'shell_environment_policy.set.PATH' }));
 });
 
 // PACT-186 C6: the PATH tail, cleaned by signet's rule.
