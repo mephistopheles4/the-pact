@@ -316,7 +316,10 @@ in the platform's secret store. `status` names it on its `store:` line.
     `gh-app.mjs git --provider antigravity -- <git args>` with the literal tool
     path (never `"allow"`). It returns `deny` with `gh-app.mjs git` guidance on
     compound, wrapped, or overridden `git` commands and on `manage_task`
-    (`send_input`) / `send_command_input`.
+    (`send_input`) / `send_command_input`. Antigravity has no gh environment
+    on any OS, so this parser stays on there: Antigravity has no setting that
+    sets a command's environment, and a hook rewrite that keeps its permission
+    check (`ask`) asks the owner on every call. PACT-265 tracks it.
   - **`git` mode (`gh-app.mjs git --provider <provider> -- <git args>`).**
     Verifies the pin, the provider's regular non-symlink gitconfig, TLS settings,
     and closed option/override/credential/`git config` rules (`-c core.editor`
@@ -352,7 +355,7 @@ in the platform's secret store. `status` names it on its `store:` line.
   unreadable or unresolvable remotes fail closed (guarded). `gh run` and
   `gh workflow` writes and `git pull` are exempt. The identity parser runs
   beside the identity rows in every harness whose gh environment `ghEnv`
-  doesn't record (Codex, Antigravity, and Claude Code off Windows); where it
+  doesn't record (Codex until its hook is measured, and Antigravity); where it
   records one, the rows and the hook's gh and git checks answer alone.
 - **Session guidance.** Renders a one-line `Use your pinned GitHub App` rule
   into `AGENTS.md` for Codex (naming its gitconfig path and `gh-app.mjs` /
@@ -399,7 +402,7 @@ rest:
   carries the app for `git`; with the gh environment, a nested `bash -c` or
   `pwsh -Command` carries it for `gh` too, and a nested `cmd /c` reaches the
   real `gh`, which holds the placeholder login. Elsewhere, for Codex and
-  Antigravity, and for `gh` in Claude Code off Windows, they stay a gap.
+  Antigravity, they stay a gap.
 - `gh run` and `gh workflow` writes. With the gh environment they run as the
   app, with a token that holds `actions: write`. Without it they are exempt
   and go out as your own login.

@@ -2,6 +2,8 @@
 
 Supersedes [ADR 0192](0192-a-sessions-identity-comes-from-its-environment.md) in part: the gh environment is no longer installed only where it was measured (Claude Code on Windows) and retired per measured harness and OS. It is installed in Claude Code on every OS, and in Codex on every OS where a codex app is pinned. Where the identity parser runs is decided per harness by whether that harness's hook sees the environment. Framed by [ADR 0175](0175-the-machine-is-trusted-and-guards-catch-mistakes.md). Spec: PACT-254 rev 3, S5 and S7, built under PACT-260.
 
+Amended by `PACT-261` (2026-12-10, the PACT-254 spec's addendum A1): Antigravity gets no gh environment on any OS, and its identity parser stays on. Antigravity has no setting that sets a command's environment. A PreToolUse hook can rewrite `CommandLine` only with a decision: `allow` skips Antigravity's permission check, and `ask` sends every rewritten call to the owner, auto mode included, though the check does judge the rewritten command. A profile line keyed on `ANTIGRAVITY_AGENT` would mean the install writing the owner's shell profiles, and a sandboxed command can't read the PowerShell profile. `ghEnv` never records `antigravity`. PACT-265 tracks the gap until Antigravity offers a way to set a command's environment.
+
 ## Decision
 
 - **Claude Code, every OS.** With `agent-identity` on and a claude app pinned, the install writes the gh environment into `settings.json` `env` on Windows, macOS and Linux alike: the shim first on `PATH`, the placeholder `GH_CONFIG_DIR`, the four token keys empty, `PACT_GH_PROVIDER`, `GIT_CONFIG_GLOBAL` and `GIT_TERMINAL_PROMPT=0`. On macOS and Linux the shim `gh` is written mode 0755. The per-OS gate (`GH_ENV_MEASURED`) is gone.
