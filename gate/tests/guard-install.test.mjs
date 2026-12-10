@@ -448,11 +448,24 @@ test('C8, C9, C12: three-harness identity apply installs all launchers and rules
   // A session's environment holds the gh environment's keys where the install wrote them (Claude Code on Windows), PATH aside.
   const ghSessionKeys = Object.fromEntries(Object.entries(claudeSettings.env ?? {}).filter(([k]) => core.GH_ENV_KEYS.includes(k) && k !== 'PATH'));
   const claudeEnv = { ...ghSessionKeys, HOME: h, USERPROFILE: h, GIT_CONFIG_GLOBAL: `${h.replaceAll('\\', '/')}/.pact/gh-app-claude.gitconfig`, GIT_TERMINAL_PROMPT: '0' };
-  const ghBlocked = asClaude(claudeHook, { tool_name: 'Bash', tool_input: { command: 'gh pr create -t test -b body' }, cwd: ownerDir }, { cwd: ownerDir, env: claudeEnv });
-  assert.equal(ghBlocked.status, 0, ghBlocked.stderr);
-  const ghParsed = JSON.parse(ghBlocked.stdout).hookSpecificOutput;
-  assert.equal(ghParsed.permissionDecision, 'deny');
-  assert.match(ghParsed.permissionDecisionReason, /poster\.mjs.*gh-app\.mjs" gh --provider claude/);
+  // PACT-259: where the install recorded Claude Code's gh environment (Windows), the parser is off and a
+  // plain gh write runs as the app; the hook still denies end to end through a row. Elsewhere the parser denies it.
+  const ghEnvHolds = json(h, '.pact/guard/rules.json').identity?.ghEnv?.claude === true;
+  assert.equal(ghEnvHolds, ghSessionKeys.GH_CONFIG_DIR !== undefined, 'the record and the session keys agree');
+  const ghWrite = asClaude(claudeHook, { tool_name: 'Bash', tool_input: { command: 'gh pr create -t test -b body' }, cwd: ownerDir }, { cwd: ownerDir, env: claudeEnv });
+  assert.equal(ghWrite.status, 0, ghWrite.stderr);
+  if (ghEnvHolds) {
+    assert.equal(ghWrite.stdout.trim(), '');
+    const ghToken = asClaude(claudeHook, { tool_name: 'Bash', tool_input: { command: 'gh auth token' }, cwd: ownerDir }, { cwd: ownerDir, env: claudeEnv });
+    assert.equal(ghToken.status, 0, ghToken.stderr);
+    const tokenParsed = JSON.parse(ghToken.stdout).hookSpecificOutput;
+    assert.equal(tokenParsed.permissionDecision, 'deny');
+    assert.match(tokenParsed.permissionDecisionReason, /identity-gh-auth-token/);
+  } else {
+    const ghParsed = JSON.parse(ghWrite.stdout).hookSpecificOutput;
+    assert.equal(ghParsed.permissionDecision, 'deny');
+    assert.match(ghParsed.permissionDecisionReason, /poster\.mjs.*gh-app\.mjs" gh --provider claude/);
+  }
   const gitClean = asClaude(claudeHook, { tool_name: 'Bash', tool_input: { command: 'git commit -m ok' }, cwd: ownerDir }, { cwd: ownerDir, env: claudeEnv });
   assert.equal(gitClean.status, 0, gitClean.stderr);
   assert.equal(gitClean.stdout.trim(), '');
@@ -713,7 +726,7 @@ test('PACT-186 C2, C3, C4, C5, C7: the gh environment installs its four files an
   // C3: the files hold the install's texts, with its Node, and the table says ghEnv.
   const node = /^Node: (.*) \(v[\d.]+\)\r?$/m.exec(dry.stdout)[1];
   for (const [rel, text] of core.ghEnvTexts(node)) assert.equal(readFileSync(at(h, rel), 'utf8'), text, rel);
-  assert.equal(json(h, '.pact/guard/rules.json').identity.ghEnv, true);
+  assert.deepEqual(json(h, '.pact/guard/rules.json').identity.ghEnv, { claude: true });
   if (WIN) assert.equal(readFileSync(at(h, '.pact/guard/claude.cmd'), 'utf8'), core.guardLauncherText('claude', { node }));
   assert.match(install(repo, h, { env: NO_SESSION }).stdout, /^Nothing to do\.\r?$/m);
   // C4: a token-shaped hosts.yml, and a changed key, are named by path or key only.

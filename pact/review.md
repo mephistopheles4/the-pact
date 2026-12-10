@@ -427,7 +427,9 @@ when no other row answers the sentence.
   or in Antigravity the literal tool path from your rules file —
   for `claude`, `codex` or `antigravity`, and count the app
   only if it prints "pin check: pass"), write to GitHub only through the poster or
-  `gh-app.mjs gh --provider <provider>`, and set each post's `as` to the app's bot login
+  `gh-app.mjs gh --provider <provider>` (where `status` also prints
+  `gh environment: installed`, a plain `gh` runs through the shim as the app,
+  so it counts as one), and set each post's `as` to the app's bot login
   (`<slug>[bot]`). Assigning runs through
   `node ~/.pact/tools/gh-app.mjs gh --provider <provider> -R <owner>/<repo> -- issue/pr edit <n> --add-assignee <owner>`
   (naming my login explicitly, because `@me` resolves to the app and apps can't be assigned).
@@ -438,7 +440,8 @@ when no other row answers the sentence.
   one below. With an agent app pinned, put each command below after
   `node ~/.pact/tools/gh-app.mjs gh --provider <provider> -R <owner>/<repo> --`
   (in PowerShell, `node "$HOME/.pact/tools/gh-app.mjs"`, or in Antigravity the
-  literal tool path from your rules file); with none, after `gh`.
+  literal tool path from your rules file), or after `gh -R <owner>/<repo>`
+  where `status` prints `gh environment: installed`; with none, after `gh`.
   - **Link** by number, bottom first: `stack link <bottom> <next>`, with
     `--base <branch>` when the bottom one's base isn't the default branch. To add
     one on top: `stack link <stack> <pr>`. Never give it a branch name, which it

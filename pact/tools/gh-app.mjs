@@ -37,7 +37,13 @@
 // standard input. A read with no repo named and no .git up the caller's folders
 // takes the public-read token below and runs with no GH_REPO. Otherwise gh runs with
 // GH_REPO set to that repo and PACT_GH_SHIM set, and a gh entered with
-// PACT_GH_SHIM already set is refused, so the shim never loops. In both entries a
+// PACT_GH_SHIM already set is refused, so the shim never loops. Through the shim,
+// gh's local commands (--version, --help, -h, help, completion, extension list,
+// alias list, config list, config get not naming oauth_token, and auth status
+// with no -t) run the recorded gh with no token, on ~/.pact/gh-config and the
+// four token keys empty whatever the caller set; every other auth, config, alias
+// or extension command is refused (shimLocal). With -R, those four groups and a
+// leading flag are refused. In both entries a
 // CI watch polling more often than once a minute is refused (pollsTooFast), and
 // each run that starts gh is counted in ~/.pact/gh-app-calls.json (countCall).
 //
@@ -141,6 +147,7 @@ export const REASONS = Object.freeze({
   settings: "the settings env points at this provider's gitconfig, or the settings file cannot be read as settings; remove that setting or fix the file, and apply first",
   mode: 'unknown mode',
   gh: 'that gh command is not allowed here',
+  'gh/local': "through the shim, that gh auth, config, alias or extension command would change who gh acts as, change gh's config, run an extension, or print a credential",
   'gh/poll': "a CI watch with no --interval, or one under 60 or not a whole number of seconds, polls GitHub fast enough to spend the app's shared hourly quota",
   refused: 'refused',
 });
@@ -186,6 +193,7 @@ export const NEXT = Object.freeze({
   settings: "NEXT: remove that setting from the settings file, or fix the file so it reads as settings, then run the pact's dry run and show it to the owner, who applies it.",
   mode: 'NEXT: the modes are setup, git-credential, git, gh, status, forget and refresh; the header of gh-app.mjs has their options.',
   gh: 'NEXT: the gh commands this helper runs are listed in its header; run another way, such as through the poster, or ask the owner.',
+  'gh/local': `NEXT: gh auth status, gh config list, gh config get <key> (not oauth_token), gh alias list and gh extension list run through the shim; for the app's login run ${HELPER} status --provider <p>; anything else is the owner's, in their own terminal.`,
   'gh/poll': "NEXT: wait for the Brigade pane's PR note, or rerun with --interval 60 (or more).",
   refused: `NEXT: run ${HELPER} status --provider <p> and follow its lines; if that doesn't clear it, tell the owner.`,
 });
@@ -1760,6 +1768,11 @@ function countCall(io, provider) {
  */
 async function ghMode(io, provider, { repoArg, shim }, argv) {
   const args = argv.map(String);
+  // PACT-259 (PACT-254 S4.4): through the shim, gh's local commands run with no token, and the rest of auth, config,
+  // alias and extension is refused, so the shim still fails closed on what the guard's deny-list names.
+  const local = shim ? shimLocal(args) : null;
+  if (local === 'refused') refuse('gh/local');
+  if (local === 'local') return hostnamesOk(args) ? ghLocal(io, args) : refuse('gh');
   // The first argument is the subcommand: a leading flag could hide a forbidden one from the check.
   if (args.length === 0 || args[0].startsWith('-') || GH_FORBIDDEN_FIRST.has(args[0].toLowerCase()) || !hostnamesOk(args)) refuse('gh');
   // gh api takes a full URL as its endpoint and sends the token to that host: an endpoint, or any argument before it, that holds a scheme is refused, flag values included. A field after the endpoint may hold a URL. This catches accidents only: gh also takes a host from a HOST/OWNER/REPO argument or an alias, and the narrowed token is the bound.
@@ -1808,6 +1821,62 @@ async function ghMode(io, provider, { repoArg, shim }, argv) {
   return !r?.error && r?.status === 0 ? 0 : 1;
 }
 
+// The groups the shim holds to an allow-list (PACT-259): only their local commands below run.
+const GH_SHIM_HELD = new Set(['auth', 'config', 'alias', 'extension', 'extensions', 'ext']);
+
+/** Whether gh auth's arguments ask it to print the token: -t in any spelling, a short cluster holding t before any h (whose value follows). */
+function showsToken(args) {
+  for (let i = 0; i < args.length; i += 1) {
+    const a = args[i];
+    if (a === '--hostname' || a === '-h') i += 1;
+    else if (a === '--show-token' || a.startsWith('--show-token=')) return true;
+    else if (/^-[^-]/.test(a)) {
+      for (const c of a.slice(1)) {
+        if (c === 'h') break;
+        if (c === 't') return true;
+      }
+    }
+  }
+  return false;
+}
+
+/**
+ * Through the shim, `local` for a gh command that reaches no repo and needs no token (--version, --help, -h, help,
+ * completion, extension list, alias list, config list, config get not naming oauth_token, auth status with no -t),
+ * `refused` for any other command of the groups GH_SHIM_HELD names, and null for the rest, which gh mode judges.
+ * @param {string[]} args @returns {'local' | 'refused' | null}
+ */
+function shimLocal(args) {
+  const [first = '', verb = ''] = args;
+  const group = first.toLowerCase();
+  // A root flag first is local only when no held group follows it, which gh would read as the subcommand.
+  if (first === '--version' || first === '--help' || first === '-h') return args.slice(1).some(a => GH_SHIM_HELD.has(a.toLowerCase())) ? 'refused' : 'local';
+  if (group === 'help' || group === 'completion') return 'local';
+  if (!GH_SHIM_HELD.has(group)) return null;
+  const lists = verb === 'list' || verb === 'ls';
+  if (group === 'auth') return verb === 'status' && !showsToken(args.slice(2)) ? 'local' : 'refused';
+  if (group === 'config') return lists || (verb === 'get' && !args.some(a => a.toLowerCase().includes('oauth_token'))) ? 'local' : 'refused';
+  return lists ? 'local' : 'refused';
+}
+
+/**
+ * A local gh command through the shim: the recorded gh, in the caller's folder, with no token minted, on the pact's
+ * placeholder gh config folder and the four token keys empty, whatever the caller set, so it never reads the owner's
+ * login or an inherited token. PACT_GH_SHIM is set, so a gh it runs meets gh/loop.
+ */
+function ghLocal(io, args) {
+  const gh = recordedGh(io);
+  const env = cleanEnv(io.env);
+  const replaced = new Set(['GH_REPO', 'PACT_GH_SHIM', 'GH_CONFIG_DIR', ...GH_TOKEN_KEYS]);
+  for (const k of Object.keys(env)) if (replaced.has(k.toUpperCase())) delete env[k];
+  Object.assign(env, { GH_CONFIG_DIR: join(io.home, '.pact', 'gh-config'), ...Object.fromEntries(GH_TOKEN_KEYS.map(k => [k, ''])), PACT_GH_SHIM: '1' });
+  const r = io.spawn(gh, args, { cwd: io.cwd, env, encoding: 'utf8', shell: false, maxBuffer: 16 * 1024 * 1024, windowsHide: true, stdio: ['inherit', 'pipe', 'pipe'] });
+  for (const [text, stream] of [[r?.stdout, 'out'], [r?.stderr, 'err']]) {
+    for (const l of (typeof text === 'string' ? text : '').split(/\r?\n/)) if (l !== '') io[stream](`${l}\n`);
+  }
+  return !r?.error && r?.status === 0 ? 0 : 1;
+}
+
 /**
  * The real git on PATH (spec 0032 S2.3), or null. Skips empty/relative entries
  * and folders inside io.cwd; resolves symlinks via realpath before verifying
@@ -1841,7 +1910,8 @@ const GIT_MODE_NOARG_OPTS = new Set([
   '--no-optional-locks', '--no-advice', '--literal-pathspecs', '--glob-pathspecs', '--noglob-pathspecs',
   '--icase-pathspecs', '--version', '-v', '--help', '-h', '--html-path', '--man-path', '--info-path',
 ]);
-const GIT_MODE_OVERRIDE_KEY_RE = /^(?:credential|user|author|committer|include|includeif|http|url|remote|branch|alias|pager|gpg|filter|difftool|mergetool)(?:\.|$)|^core\.(?:askpass|sshcommand|fsmonitor|hookspath|pager|editor|gitproxy)$|^diff\.external$|^diff\..*\.(?:textconv|command)$|^merge\..*\.driver$|^sequence\.editor$|^protocol\..*\.allow$/i;
+// PACT-259 (PACT-254 S12): core.editor and sequence.editor only pick the program git opens for a message, so they pass.
+const GIT_MODE_OVERRIDE_KEY_RE = /^(?:credential|user|author|committer|include|includeif|http|url|remote|branch|alias|pager|gpg|filter|difftool|mergetool)(?:\.|$)|^core\.(?:askpass|sshcommand|fsmonitor|hookspath|pager|gitproxy)$|^diff\.external$|^diff\..*\.(?:textconv|command)$|^merge\..*\.driver$|^protocol\..*\.allow$/i;
 const GIT_MODE_CONFIG_READ_FLAGS = new Set(['--get', '--get-all', '--get-regexp', '--get-urlmatch', '--list', '-l', '--help', '-h']);
 const GIT_MODE_CONFIG_WRITE_FLAGS = new Set(['--add', '--unset', '--unset-all', '--replace-all', '--rename-section', '--remove-section', '--edit', '-e', '--fixed-value']);
 const GIT_MODE_CONFIG_WRITE_SUBCMDS = new Set(['set', 'unset', 'rename-section', 'remove-section', 'edit']);
@@ -2098,7 +2168,10 @@ function ghEnvLines(io, provider) {
   };
   let installed = false;
   try {
-    installed = provider === 'claude' && JSON.parse(read(join(pact, 'guard', 'rules.json')) ?? 'null')?.identity?.ghEnv === true;
+    // PACT-259: ghEnv names each provider whose cell holds, each true; the old true is Claude Code's alone. Any other shape is not installed.
+    const ghEnv = JSON.parse(read(join(pact, 'guard', 'rules.json')) ?? 'null')?.identity?.ghEnv;
+    const holds = ghEnv === true ? { claude: true } : ghEnv;
+    installed = isObject(holds) && Object.keys(holds).length > 0 && Object.entries(holds).every(([k, v]) => PROVIDERS.includes(k) && v === true) && holds[provider] === true;
   } catch {
     installed = false;
   }

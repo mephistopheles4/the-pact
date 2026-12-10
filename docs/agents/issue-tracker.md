@@ -408,8 +408,8 @@ Holds for a local session in a repo with a pair (the owner's local pin) in `~/.p
 GitHub's [stacked pull requests](https://docs.github.com/en/pull-requests/get-started/about-stacked-prs)
 land a chain of pull requests in one merge. Run each command as Stacked pull
 requests in [`pact/review.md`](../../pact/review.md#posting) says: through
-`gh-app.mjs gh --provider <provider>` while an agent app is pinned, through
-`gh` with none. `gh stack <command> --help` is the last word on the extension
+`gh-app.mjs gh --provider <provider>` while an agent app is pinned (or plain
+`gh` where `status` prints `gh environment: installed`), through `gh` with none. `gh stack <command> --help` is the last word on the extension
 (`gh extension install github/gh-stack`).
 
 - **When work is a stack.** A change needs another that has not merged, and

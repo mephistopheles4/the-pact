@@ -14,7 +14,9 @@ Read this when you plan, close out or record work: plans, ADRs, logs, the PR che
   `node ~/.pact/tools/gh-app.mjs gh --provider <provider> -R <owner>/<repo> -- issue edit <n> --add-assignee <owner>`
   (or `--remove-assignee <owner>`; in PowerShell,
   `node "$HOME/.pact/tools/gh-app.mjs"`), naming the owner's login explicitly
-  (`@me` resolves to the app); with no app pinned, run
+  (`@me` resolves to the app); where `status` prints
+  `gh environment: installed`, plain `gh -R` with the same arguments runs as
+  the app too; with no app pinned, run
   `gh issue edit <n> --add-assignee '@me'` (or `--remove-assignee '@me'`).
 - **Each PR a session opens gets the owner as assignee,** under Linear too:
   while an agent app is pinned, run

@@ -14,6 +14,8 @@ Amends [ADR 0154](0154-threat-models-are-boundaries-first-and-capped.md)'s scope
 
 ## What stays
 
+Amended by `PACT-259` (2026-12-10, the PACT-254 spec's S4.4): through the shim, `gh-app` runs `gh`'s local commands (`--version`, `--help`, `help`, `completion`, `extension list`, `alias list`, `config list`, `config get` not naming `oauth_token`, and `auth status` with no `-t`) with no token on the placeholder login, and refuses every other `auth`, `extension`, `alias` and `config` command and any other leading flag. Its `-R` entry keeps the refusals below whole. `gh-app.mjs git` lets `core.editor` and `sequence.editor` through.
+
 Guards at the outside boundary: outside tracker and pull request text, outsiders' code, a clone's files and programs, downloads and the network, release tags, and secrets leaving in a post. Rules on whose words count, since they stop outside text passed on by a steered session from counting as the owner's. The deny and ask rules, as speed bumps. `gh-app`'s refusals of `auth`, `extension`, `alias`, `config` and a leading flag, which keep the bot's token out of the owner's own `gh` login and settings.
 
 ## What it costs

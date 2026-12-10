@@ -36,7 +36,7 @@ const run = async (t, cfg, o = {}) => {
   const w = world(t, o.world);
   gitWith(w, cfg);
   o.setup?.(w);
-  const code = await main(['status', '--provider', 'claude'], w.io);
+  const code = await main(['status', '--provider', o.provider ?? 'claude'], w.io);
   return { w, code, lines: printed(w).out.split('\n').filter(Boolean) };
 };
 const GOOD = [H('system', 'manager', ''), H('global', '', 'https://github.com'), H('global', PACT)];
@@ -307,4 +307,24 @@ test('PACT-186 C15: on darwin the line says not installed, not measured; with th
   });
   assert.ok(on.lines.includes('gh environment: installed'));
   assert.equal(on.code, 0);
+});
+
+// PACT-259 C3 (PACT-254 S4.1): the record names each provider whose cell holds; the old true reads as Claude Code alone.
+test('PACT-259 C3: status reads ghEnv per provider, the old true as claude alone, and any other shape as not installed', async t => {
+  const line = async (provider, ghEnv) => {
+    const r = await run(t, { helpers: GOOD }, {
+      provider,
+      setup: w => {
+        mkdirSync(join(w.home, '.pact', 'guard'));
+        writeFileSync(join(w.home, '.pact', 'guard', 'rules.json'), JSON.stringify({ rules: [], identity: { enabled: true, posterOn: true, ghEnv } }));
+      },
+    });
+    return r.lines.find(l => l.startsWith('gh environment:'));
+  };
+  assert.equal(await line('claude', true), 'gh environment: installed');
+  assert.equal(await line('codex', true), 'gh environment: not installed (codex on win32 is not measured)');
+  assert.equal(await line('codex', { codex: true }), 'gh environment: installed');
+  assert.equal(await line('claude', { codex: true }), 'gh environment: not installed');
+  assert.equal(await line('antigravity', { claude: true, antigravity: true }), 'gh environment: installed');
+  for (const bad of [{ claude: 'yes' }, { claude: true, other: true }, [], false, {}]) assert.equal(await line('claude', bad), 'gh environment: not installed', JSON.stringify(bad));
 });
