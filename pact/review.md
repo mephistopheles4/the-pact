@@ -434,10 +434,10 @@ when no other row answers the sentence.
   - **Read** with `api "repos/<owner>/<repo>/stacks?pull_request=<n>"`, which
     lists each pull request's head. `gh stack view` shows only a stack tracked in
     your clone.
-  - **Merge** with `api -X PUT repos/<owner>/<repo>/pulls/<n>/merge-async -H "X-GitHub-Api-Version: 2026-03-10" -f merge_method=squash -f sha=<n's reviewed head>`.
+  - **Merge** with `api -X PUT repos/<owner>/<repo>/pulls/<n>/merge-async -H "X-GitHub-Api-Version: 2026-03-10" -f merge_method=squash -f sha=<n's head>`.
     It merges `<n>` and every open one below it, all or nothing. So first read the
     stack, and check that each of those is out of draft, has its checks passing,
-    and is at its reviewed head. Never set `bypass_rules`, and never use
+    and holds the change I approved. Never set `bypass_rules`, and never use
     `gh stack merge`, which can't pin a head; `gh pr merge` refuses a stacked
     pull request.
   - **`pending` isn't merged.** Read

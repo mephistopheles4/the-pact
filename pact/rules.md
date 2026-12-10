@@ -40,9 +40,10 @@ offer I can take or leave in a second. Then carry on with what I chose.
   a checkpoint: take your own pick, log it as review.md's Posting says,
   flagged, list each in the result, and go on; I review after. Take more care
   the harder a step is to undo. Where a pick touches a secret, say where it
-  is, never its value. Pin a merge to its reviewed head. Your harness's own
-  permission prompts and blocks still stop you; these rules add no stop of
-  their own.
+  is, never its value. The owner's approval is the judgment: merge what they
+  approved, and ask again only when the change they reviewed has itself
+  changed. Your harness's own permission prompts and blocks still stop you;
+  these rules add no stop of their own.
 - **Easy asks.** Two asks are easy: an edit that only adds an opt-in pact
   tool to my pact configuration's tools list, for a tool that sends, fetches
   and posts nothing off the machine and holds no identity; and rebuilding my
