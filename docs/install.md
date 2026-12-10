@@ -779,8 +779,8 @@ installer's own floor) and `node` on the PATH.
   log, rewritten in place within 8 KB. At each rewrite, whatever is done
   (merged, closed or finished) or superseded by your newer words leaves for
   `<session id>.archive.md` beside it, or is dropped: a standing yes, a skill,
-  a state line, a pull request or a session. The hook never reads the
-  archive. Past 8 KB, the nudge adds the file's size. The nudge also says the
+  a state line, a pull request, a session or a question. The hook never
+  reads the archive. Past 8 KB, the nudge adds the file's size. The nudge also says the
   file's first section, `## Standing yeses`, holds each standing yes and
   narrowing in your own words, with when, where and what it applies to; a
   rewrite copies each live one word for word and adds new ones, and an entry
@@ -790,7 +790,8 @@ installer's own floor) and `node` on the PATH.
   each skill you typed or asked for in the work, with when and what for, kept
   and left the same way. The file's second section, `## Skills the agent
   invoked`, names each skill the session invoked on its own, names only, on
-  one line; a name leaves when the work it served is done. Past 6 KB, the
+  one line; a name leaves when the work it served is done or your newer
+  words superseded it. Past 6 KB, the
   file is rewritten in full from what is live; cutting lines to fit is not a
   rewrite. It asks the compaction summary to
   name that file and say its first 8 KB come back, Standing yeses first, with
