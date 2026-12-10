@@ -176,7 +176,7 @@ test('C10: bad case: the tree check’s record differs after each change an agen
       ...Object.fromEntries(['core.sshCommand', 'core.pager', 'sequence.editor', 'uploadpack.packObjectsHook', 'diff.external', 'alias.x', 'filter.x.clean', 'credential.helper', 'diff.x.textconv', 'merge.x.driver', 'remote.x.uploadpack', 'include.path']
         .map(key => [`the program-running key ${key}`, () => git(dir, 'config', key, `run-${tag}`)])),
       'this branch’s config': () => git(dir, 'config', `branch.${branch(dir)}.remote`, tag),
-      'a commit on this branch': () => git(dir, 'commit', '-q', '--allow-empty', '-m', tag),
+      'a commit on this branch': () => git(dir, 'commit', '-q', '--no-verify', '--allow-empty', '-m', tag),
       'a hook': () => writeFileSync(join(main, '.git', 'hooks', `post-checkout-${tag}`), 'x\n'),
       'an info file': () => writeFileSync(join(main, '.git', 'info', 'attributes'), `${tag}\n`),
       'a ref of this work tree alone': () => git(dir, 'update-ref', 'refs/worktree/planted', 'HEAD'),
