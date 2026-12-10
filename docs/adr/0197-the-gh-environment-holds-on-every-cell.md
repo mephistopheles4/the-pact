@@ -16,7 +16,7 @@ The measurement ADR 0192 waited for was of one cell at a time, and every cell le
 
 ## What it costs
 
-- A login shell's profile can undo it: macOS's `path_helper` and Debian's `/etc/profile` rebuild `PATH`, and a profile that exports a token key or `GH_CONFIG_DIR` overrides the install's. The tests record what each CI login shell finds rather than assert it.
+- A login shell's profile can undo it: macOS's `path_helper` and Debian's `/etc/profile` rebuild `PATH`, and a profile that exports a token key or `GH_CONFIG_DIR` overrides the install's. In CI, Ubuntu's `bash -l` finds the shim and the test holds it there; macOS's `zsh -l` finds another `gh` first, where the placeholder login is what holds, and the test records it.
 - Codex's `PATH` is a snapshot taken at apply, as Claude Code's is, so a later `PATH` change reaches Codex sessions only after the next apply.
 - The install now edits a file the owner also edits, `~/.codex/config.toml`, and refuses rather than merge where the two meet.
 - Until C10 is measured, Codex runs both the environment and the parser: two setups to keep true there.

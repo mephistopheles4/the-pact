@@ -965,6 +965,9 @@ test('PACT-254 C5: on macOS and Linux the shim is mode 0755 and sh -c finds it f
   const loginRun = () => spawnSync(login, ['-lc', 'printf "%s|%s|%s\\n" "$GH_CONFIG_DIR" "${GH_TOKEN-unset}" "$(command -v gh)"'], { env: { HOME: h, ...cells.claude }, encoding: 'utf8' });
   const [dir, token, firstGh] = loginRun().stdout.trim().split('|');
   t.diagnostic(`${login} -lc finds: ${firstGh === shim ? 'the shim' : firstGh ? 'another gh first' : 'no gh'}`);
+  // Measured in CI: Ubuntu's login profile keeps PATH, so there it must find the shim; macOS's path_helper puts its own
+  // folders first and finds another gh (recorded above), where the placeholder below is what holds.
+  if (process.platform === 'linux' && process.env.CI) assert.equal(firstGh, shim, 'bash -lc finds the shim on the Linux runner');
   assert.deepEqual([dir, token], [cfg, ''], 'the placeholder folder and an empty GH_TOKEN reach the login shell');
   put(h, profile, 'export GH_TOKEN=pact-dummy-token\n');
   const [, profiled] = loginRun().stdout.trim().split('|');
