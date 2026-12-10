@@ -172,7 +172,9 @@ test('C10: bad case: the tree check’s record differs after each change an agen
       'staged content alone': () => git(dir, 'add', 'tracked.txt'),
       'the index alone': () => git(dir, 'rm', '-q', '--cached', 'tracked.txt'),
       'an assume-unchanged mark': () => git(dir, 'update-index', '--assume-unchanged', '.gitignore'),
-      'a config key that makes git run a program': () => git(dir, 'config', 'core.sshCommand', `ssh-${tag}`),
+      // One key from each group of the keys that make git run a program.
+      ...Object.fromEntries(['core.sshCommand', 'core.pager', 'sequence.editor', 'uploadpack.packObjectsHook', 'diff.external', 'alias.x', 'filter.x.clean', 'credential.helper', 'diff.x.textconv', 'merge.x.driver', 'remote.x.uploadpack', 'include.path']
+        .map(key => [`the program-running key ${key}`, () => git(dir, 'config', key, `run-${tag}`)])),
       'this branch’s config': () => git(dir, 'config', `branch.${branch(dir)}.remote`, tag),
       'a commit on this branch': () => git(dir, 'commit', '-q', '--allow-empty', '-m', tag),
       'a hook': () => writeFileSync(join(main, '.git', 'hooks', `post-checkout-${tag}`), 'x\n'),
@@ -236,7 +238,13 @@ test('C10: a push, a new branch and a stash in one work tree leave another’s w
   }
   for (const [busy, still] of [[main, linked], [linked, main]]) {
     const before = record(still);
-    git(busy, 'config', 'core.hooksPath', join(root, `hooks-${branch(busy)}`));
+    // The folder exists and holds what the old one did, so only the key itself tells them apart.
+    const hooks = join(root, `hooks-${branch(busy)}`);
+    mkdirSync(hooks);
+    git(busy, 'config', 'core.hooksPath', hooks);
+    const named = record(still);
+    git(busy, 'config', 'core.hooksPath', `${hooks}/.`);
+    assert.notEqual(ending(record(still), 'whole record'), ending(named, 'whole record'), `core.hooksPath changed from ${busy}`);
     assert.notEqual(ending(record(still), 'whole record'), ending(before, 'whole record'), `core.hooksPath set from ${busy}`);
   }
 });

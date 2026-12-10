@@ -84,7 +84,7 @@ lenses to offer, and when.
     return r.stdout;
   };
   // From the shared config: each key that makes git run a program, and the keys of this branch.
-  const keys = git(`config`, `--file`, path.join(shared, `config`), `--null`, `--list`).toString().split(`\0`);
+  const keys = git(`config`, `--file`, path.join(shared, `config`), `--includes`, `--null`, `--list`).toString().split(`\0`);
   const runs = /^(core\.(hookspath|fsmonitor|sshcommand|pager|editor|askpass|gitproxy|alternaterefscommand)|sequence\.editor|uploadpack\.packobjectshook|diff\.external|(alias|include|includeif|filter|credential|gpg|pager|difftool|mergetool)\..*|diff\..+\.(textconv|command)|merge\..+\.driver|remote\..+\.(uploadpack|receivepack))$/i;
   say(keys.filter(k => runs.test(k.split(`\n`)[0])).join(`\0`), `git:config that runs programs`);
   const branch = git(`branch`, `--show-current`).toString().trim(), ref = `refs/heads/${branch}`;
