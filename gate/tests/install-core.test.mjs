@@ -1534,6 +1534,11 @@ test('PACT-254 C5: on, the nine keys go into a new [shell_environment_policy.set
   assert.equal(off.next, owner);
   assert.deepEqual(off.drop, [...core.IDENTITY_ENV_KEYS]);
   assert.deepEqual(off.record, {});
+  // Off leaves a recorded key the owner has changed since, and drops the rest.
+  const changed = on.next.replace('GH_TOKEN = ""', 'GH_TOKEN = "mine"');
+  const offChanged = core.codexEnvPlan(changed, { on: false, recorded: on.record, wanted: new Map() });
+  assert.deepEqual(offChanged.drop, core.IDENTITY_ENV_KEYS.filter(k => k !== 'GH_TOKEN'));
+  assert.ok(offChanged.next.includes('[shell_environment_policy.set]\r\nGH_TOKEN = "mine"\r\n'), offChanged.next);
   // No file: the table alone; off with no file does nothing.
   assert.equal(codexOn(null).next, `[shell_environment_policy.set]\n${TABLE_LINES.join('\n')}\n`);
   assert.equal(core.codexEnvPlan(null, { on: false, recorded: {}, wanted: new Map() }).next, undefined);
@@ -1576,6 +1581,8 @@ test('PACT-254 C6: the plan refuses, naming keys only, an owner\'s key or case t
   refused(codexOn(`shell_environment_policy.set.MINE = "${secret}"\n`), 'codex-env-shape', /other than under a \[shell_environment_policy\.set\] header \(MINE\)/);
   refused(codexOn('[shell_environment_policy]\nset = { MINE = "1" }\n'), 'codex-env-shape', /\(set\)/);
   refused(codexOn('[[shell_environment_policy.set]]\n'), 'codex-env-shape', /\(set\)/);
+  // The whole policy as one inline table: a [set] header after it would make the file invalid TOML.
+  refused(codexOn('shell_environment_policy = { inherit = "all" }\n'), 'codex-env-shape', /\(shell_environment_policy\)/);
   for (const bad of ['x = [1,\n', 'x = "open\n', 'x = """\nopen\n', '[tui\n', '= 1\n']) refused(codexOn(bad), 'codex-env-unreadable', /can't follow/);
   for (const v of ['/h/it"s', '/h/a\nb', '/h/\u0007']) refused(codexOn('', {}, new Map(CODEX_WANTED).set('PATH', v)), 'codex-env-value', /value for PATH holds a quote or a control character/);
 });
@@ -2042,6 +2049,7 @@ test('the identity gitconfig verdict ignores the owner\'s lines below the marker
     { id: 'posix-relative', plant: set('guard/claude.mjs', 'script'), fails: ['hook-command-path'], why: 'relative POSIX paths fail' },
     { id: 'posix-dot-rel', plant: set('.pact/guard/claude.mjs', 'script'), fails: ['hook-command-path'], why: 'leading-dot relative paths fail' },
     { id: 'posix-ctrl', plant: rep('user', 'user\n', 'script'), fails: ['hook-command-path'], why: 'control chars fail' },
+    { id: 'posix-node-relative', plant: set('usr/bin/node', 'node'), fails: ['hook-command-path'], why: 'PACT-260: a Node named by a relative path fails' },
     { id: 'win-relative', plant: win({ script: '.pact\\guard\\claude.mjs' }), fails: ['hook-command-path'], why: 'relative Windows paths fail' },
     { id: 'win-ampersand', plant: win({ script: 'C:\\Users\\user&me\\.pact\\guard\\claude.mjs' }), fails: ['hook-command-path'], why: 'shell metacharacters fail' },
     { id: 'win-unquoted-semi', plant: win({ script: 'C:\\Users\\a;b\\.pact\\guard\\claude.mjs' }), fails: ['hook-command-path'], why: 'unquoted cmd separator without spaces fails' },
@@ -2088,6 +2096,13 @@ test('hardened hook entry shapes, planner transitions, and live settings checks 
   assert.equal(core.isClaudeGuardHook(win, 'C:/Users/U/.pact/guard/claude.cmd', 'win32', 'C:\\Windows\\System32\\cmd.exe'), false, 'raw unnormalized key does not match folded winKey');
   assert.equal(core.isClaudeGuardHook(core.readSettings(json({ type: 'command', command: '/usr/bin/env', args: ['-u', 'NODE_OPTIONS', 'node', posixKey], timeout: 10 })), posixKey, 'linux'), false);
   assert.equal(core.isClaudeGuardHook(core.readSettings(json({ type: 'command', command: '/bin/env', args: ['-u', 'NODE_OPTIONS', 'node', posixKey], timeout: 15 })), posixKey, 'linux'), false);
+  // PACT-260: with Claude Code's gh environment off Windows, the entry names the install's Node, and an apply finds the old entry and updates it in place.
+  const named = core.claudeGuardHookEntry({ script: posixKey, platform: 'linux', systemRoot: null, node: '/opt/n/bin/node' });
+  assert.deepEqual(JSON.parse(core.settingsText(named)).args, ['-u', 'NODE_OPTIONS', '/opt/n/bin/node', posixKey]);
+  assert.equal(core.isClaudeGuardHook(named, posixKey, 'linux'), true);
+  const toNamed = core.claudeGuardPlan(core.readSettings(json({ hooks: { PreToolUse: [{ matcher: core.CLAUDE_GUARD_MATCHER, hooks: [JSON.parse(core.settingsText(posix))] }] } })), named, { key: posixKey, platform: 'linux' });
+  assert.equal(toNamed.op, 'updated');
+  assert.deepEqual(JSON.parse(core.settingsText(toNamed.hooks)).PreToolUse, [{ matcher: core.CLAUDE_GUARD_MATCHER, hooks: [JSON.parse(core.settingsText(named))] }]);
 
   const userHook = { type: 'command', command: 'echo mine', timeout: 5 };
   const liveWithUser = core.readSettings(json({ hooks: { PreToolUse: [{ matcher: 'Edit', hooks: [userHook] }] } }));
@@ -2114,9 +2129,9 @@ test('hardened hook entry shapes, planner transitions, and live settings checks 
   // #PACT-139 C3: an older install's entry, alone under the matcher without Agent, moves to the new one in place.
   const ours = JSON.parse(core.settingsText(posix));
   const older = core.readSettings(json({ hooks: { PreToolUse: [{ matcher: 'Bash|PowerShell', hooks: [ours] }, { matcher: 'Edit', hooks: [userHook] }] } }));
-  const moved = core.claudeGuardPlan(older, posix, { key: posixKey, platform: 'linux' });
-  assert.equal(moved.op, 'updated');
-  assert.deepEqual(JSON.parse(core.settingsText(moved.hooks)).PreToolUse, [{ matcher: 'Bash|PowerShell|Agent', hooks: [ours] }, { matcher: 'Edit', hooks: [userHook] }]);
+  const renamed = core.claudeGuardPlan(older, posix, { key: posixKey, platform: 'linux' });
+  assert.equal(renamed.op, 'updated');
+  assert.deepEqual(JSON.parse(core.settingsText(renamed.hooks)).PreToolUse, [{ matcher: 'Bash|PowerShell|Agent', hooks: [ours] }, { matcher: 'Edit', hooks: [userHook] }]);
 
   // Removal drops only our hook and removes the root hooks map if nothing remains.
   const removed = core.claudeGuardPlan(new Map([['hooks', fixed.hooks]]), null, { key: posixKey, platform: 'linux', command: '/usr/bin/env' });

@@ -923,7 +923,9 @@ format, get the active rules from a `pact-guard` hook the install adds.
   Claude Code when `signet` or `agent-identity` is on, it merges a `PreToolUse`
   (`Bash|PowerShell|Agent`) group into `~/.claude/settings.json` calling
   `~/.pact/guard/claude.cmd` on Windows or `/usr/bin/env -u NODE_OPTIONS node
-  ~/.pact/guard/claude.mjs` on POSIX. Your own hooks stay, the record lists only
+  ~/.pact/guard/claude.mjs` on POSIX (with Claude Code's gh environment, the
+  install's Node by full path in place of `node`, since that environment's
+  `PATH` is a snapshot). Your own hooks stay, the record lists only
   the pact's entries, and the apply backs up each hooks file and `settings.json`
   it changes.
 - **On Windows** the install also writes a `.cmd` launcher beside each active

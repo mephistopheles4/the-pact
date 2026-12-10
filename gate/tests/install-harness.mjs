@@ -98,7 +98,7 @@ export const starts = () => started;
 // (the names of the environment it was given, and its HOME and USERPROFILE),
 // to <home>/refresh-runs, and fails while <home>/refresh-fails exists.
 export const REFRESH_HOOK = '// @@TEST-REFRESH-HOOK@@';
-const REFRESH_STAND_IN = "refreshRun = (node, script, env, provider) => { const h = join(dirname(script), '..', '..'); writeFileSync(join(h, 'refresh-runs'), `${JSON.stringify({ keys: Object.keys(env), home: env.HOME, userprofile: env.USERPROFILE, provider })}\\n`, { flag: 'a' }); return { status: existsSync(join(h, `refresh-fails-${provider}`)) || existsSync(join(h, 'refresh-fails')) ? 1 : 0 }; };";
+const REFRESH_STAND_IN = "refreshRun = (node, script, env, provider) => { const h = join(dirname(script), '..', '..'); writeFileSync(join(h, 'refresh-runs'), `${JSON.stringify({ keys: Object.keys(env), home: env.HOME, userprofile: env.USERPROFILE, provider })}\\n`, { flag: 'a' }); return { status: existsSync(join(h, 'refresh-fails')) ? 1 : 0 }; };";
 function plantRefresh(root) {
   const p = join(root, 'gate', 'install.mjs');
   const s = readFileSync(p, 'utf8');

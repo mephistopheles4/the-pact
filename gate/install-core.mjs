@@ -2349,13 +2349,23 @@ export function guardCommand({ script, platform, systemRoot }) {
   return `env -u NODE_OPTIONS node '${script.replaceAll("'", `'\\''`)}'`;
 }
 
-/** The hardened Claude Code PreToolUse hook entry for `claude.cmd` (win32) or `claude.mjs` (POSIX). */
-export function claudeGuardHookEntry({ script, platform, systemRoot }) {
+/** A Node the POSIX hook may name by full path: absolute, a program called node, no control character. */
+const POSIX_HOOK_NODE_RE = /^\/[^\p{Cc}]*\/node$/u;
+
+/**
+ * The hardened Claude Code PreToolUse hook entry for `claude.cmd` (win32) or `claude.mjs` (POSIX).
+ * PACT-260: off Windows, with Claude Code's gh environment written, `node` names the install's Node by full path,
+ * since the environment's `PATH` is a snapshot: a Node that later leaves it would stop the hook, and Claude Code runs a
+ * call whose hook can't start. On Windows `claude.cmd` names it the same way.
+ * @param {{ script: string, platform: string, systemRoot?: string, node?: string | null }} opts
+ */
+export function claudeGuardHookEntry({ script, platform, systemRoot, node = null }) {
   const folder = checkGuardScriptPath({ script, platform, systemRoot });
   if (platform === 'win32') {
     return new Map(/** @type {[string, any][]} */ ([['type', 'command'], ['command', `${folder}\\System32\\cmd.exe`], ['args', ['/d', '/c', 'call', script.replace(/\.mjs$/, '.cmd')]], ['timeout', new Num('15')]]));
   }
-  return new Map(/** @type {[string, any][]} */ ([['type', 'command'], ['command', '/usr/bin/env'], ['args', ['-u', 'NODE_OPTIONS', 'node', script]], ['timeout', new Num('15')]]));
+  if (node !== null && !POSIX_HOOK_NODE_RE.test(node)) refuse('hook-command-path', "the install's Node is not an absolute path to a program called node, so Claude Code's guard hook cannot name it.");
+  return new Map(/** @type {[string, any][]} */ ([['type', 'command'], ['command', '/usr/bin/env'], ['args', ['-u', 'NODE_OPTIONS', node ?? 'node', script]], ['timeout', new Num('15')]]));
 }
 
 export const CLAUDE_GUARD_MATCHER = 'Bash|PowerShell|Agent';
@@ -2376,7 +2386,7 @@ export function isClaudeGuardHook(h, claudeGuardKey, platform, expectedCommand =
     const cmdOk = expectedCommand !== null ? cmd === expectedCommand : typeof cmd === 'string' && /^[A-Za-z]:\\[A-Za-z0-9_.\\-]+\\System32\\cmd\.exe$/.test(cmd);
     return cmdOk && a[0] === '/d' && a[1] === '/c' && a[2] === 'call';
   }
-  return cmd === (expectedCommand ?? '/usr/bin/env') && a[0] === '-u' && a[1] === 'NODE_OPTIONS' && a[2] === 'node';
+  return cmd === (expectedCommand ?? '/usr/bin/env') && a[0] === '-u' && a[1] === 'NODE_OPTIONS' && typeof a[2] === 'string' && (a[2] === 'node' || POSIX_HOOK_NODE_RE.test(a[2]));
 }
 
 /**
@@ -2799,6 +2809,8 @@ export const ghEnvMode = (/** @type {string} */ dest) => (dest === '.pact/gh-shi
 export const GH_CONFIG_KNOWN = Object.freeze([]);
 /** The lines a dry run prints for the two values it never shows. */
 const GH_ENV_HIDDEN = Object.freeze({ GH_CONFIG_DIR: "the pact's gh config folder", PATH: 'the shim folder, then your PATH' });
+/** The identity keys whose values hold the owner's home or PATH: the dry run names them, never prints them (#603, PACT-186, PACT-260). */
+export const IDENTITY_ENV_HIDDEN = Object.freeze({ GIT_CONFIG_GLOBAL: 'the agent gitconfig', ...GH_ENV_HIDDEN });
 
 /** Whether `node` may be named in the shims and Claude Code's launcher: identityNodeOk's Node, with nothing cmd or PowerShell would read as more than a path. */
 export const ghNodeOk = node => identityNodeOk(node) && !WIN_PATH_BAD.test(node);
@@ -3009,7 +3021,7 @@ export function settingsChanges(live, overlay, deny = NO_DENY, ask = NO_DENY, id
   for (const rule of ask.drop) out.push(`  - permissions.ask: ${formatRule(rule)}`);
   // #603: the identity switch's env keys. The gitconfig's path is the owner's own, so it is named, not printed.
   // PACT-186: GH_CONFIG_DIR's and PATH's values are never printed.
-  const hidden = { GIT_CONFIG_GLOBAL: 'the agent gitconfig', ...GH_ENV_HIDDEN };
+  const hidden = /** @type {Record<string, string>} */ (IDENTITY_ENV_HIDDEN);
   for (const [k, v] of identity.set) out.push(Object.hasOwn(hidden, k) ? `  set env.${k} (${hidden[k]})` : `  set env.${k} = ${v === '' ? '""' : formatPlain(v)}`);
   for (const k of identity.drop) out.push(`  - env.${k}`);
   return out;
@@ -3510,6 +3522,8 @@ export function codexEnvPlan(text, { on, recorded, wanted }) {
   const entries = new Map();
   const otherForm = [];
   stmts.forEach((s, i) => {
+    // The whole policy as one inline table: TOML lets nothing add to it afterwards, so a new [set] header would break the file.
+    if (policy(s) && s.kind === 'kv' && s.path.length === 1) return void otherForm.push('shell_environment_policy');
     if (!policy(s) || s.path[1] !== 'set') return;
     if (s.kind === 'kv' && s.path.length === 3 && setHeaderAt >= 0 && i > setHeaderAt && !stmts.slice(setHeaderAt + 1, i).some(x => x.kind !== 'kv')) entries.set(s.path[2], s);
     else if (s.kind !== 'header' || s.path.length !== 2) otherForm.push(s.path.slice(2).join('.') || 'set');

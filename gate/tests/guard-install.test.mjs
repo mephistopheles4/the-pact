@@ -698,7 +698,7 @@ test('PACT-186 C2, C3, C4, C5, C7: the gh environment installs its four files an
   assert.match(dry.stdout, /^ {2}set env\.GH_CONFIG_DIR \(the pact's gh config folder\)\r?$/m, dry.out);
   assert.match(dry.stdout, /^ {2}set env\.PATH \(the shim folder, then your PATH\)\r?$/m, dry.out);
   assert.match(dry.stdout, /^ {2}set env\.GITHUB_ENTERPRISE_TOKEN = ""\r?$/m, dry.out);
-  assert.match(dry.stdout, /^ {2}the apply runs gh-app\.mjs refresh, which calls GitHub as you \(the pin check\)\r?$/m, dry.out);
+  assert.match(dry.stdout, /^ {2}the apply runs gh-app\.mjs refresh for claude, which calls GitHub as you \(the pin check\)\r?$/m, dry.out);
   assert.ok(!dry.stdout.includes(configDir) && !dry.stdout.includes(core.ghConfigDir(h).replaceAll('/', '\\')), 'no GH_CONFIG_DIR value');
   const applied = applyBound(repo, h, { env: { ...NO_SESSION, ...OWNER_ENV } });
   passed(applied);
@@ -892,6 +892,7 @@ test('PACT-254 S5.2, C6: with Claude Code and Codex taken, the apply writes Code
   for (const [k, v] of core.identityEnvWanted(h, { path: envOf(h).PATH }, 'codex')) assert.ok(text.includes(`\n${k} = ${core.tomlString(v)}\n`), k);
   if (!WIN) assert.equal(statSync(at(h, CODEX_CONFIG)).mode & 0o777, 0o600, 'the mode is kept');
   assert.deepEqual(record(h).entries.filter(core.isCodexEnvEntry).map(e => e.key.split('.').at(-1)).sort(), [...core.IDENTITY_ENV_KEYS].sort());
+  assert.ok(record(h).entries.filter(core.isCodexEnvEntry).every(e => e.harness === 'codex'), 'C7: status reads these entries as Codex\'s');
   assert.deepEqual(refreshes(h).map(r => r.provider), ['claude', 'codex']);
   assert.deepEqual(json(h, '.pact/guard/rules.json').identity.ghEnv, { claude: true }, 'Codex is not recorded as holding (S4.1)');
   assert.match(applied.stdout, /^restart open Claude Code and Codex sessions; they keep the environment they started with\r?$/m, applied.out);
@@ -940,6 +941,9 @@ test('PACT-254 C5: on macOS and Linux the shim is mode 0755 and sh -c finds it f
   const shim = at(h, '.pact/gh-shim/gh');
   assert.equal(statSync(shim).mode & 0o777, 0o755);
   assert.equal(statSync(at(h, `.pact/gh-shim/${core.GH_SHIM_MARKER}`)).mode & 0o777, 0o644);
+  // A1: the guard hook names the install's Node, so a Node that leaves the PATH snapshot can't stop the hook.
+  const guardHook = JSON.parse(readFileSync(at(h, '.claude/settings.json'), 'utf8')).hooks.PreToolUse.flatMap(g => g.hooks).find(x => x.command === '/usr/bin/env');
+  assert.equal(guardHook?.args[2], process.execPath);
   // A stub gh-app.mjs in the temporary home: its arguments, and for named keys only present, empty or matches.
   const cfg = core.ghConfigDir(h);
   put(h, '.pact/tools/gh-app.mjs', `const v = k => process.env[k] === undefined ? 'absent' : process.env[k] === '' ? 'empty' : 'present';\nconsole.log(JSON.stringify({ args: process.argv.slice(2), GH_TOKEN: v('GH_TOKEN'), GITHUB_TOKEN: v('GITHUB_TOKEN'), GH_CONFIG_DIR: process.env.GH_CONFIG_DIR === ${JSON.stringify(cfg)} ? 'matches' : v('GH_CONFIG_DIR') }));\n`);
@@ -970,6 +974,7 @@ test('PACT-254 C5: on macOS and Linux the shim is mode 0755 and sh -c finds it f
   // The runner's real gh, with the placeholder folder and empty tokens: no login.
   const real = spawnSync('sh', ['-c', 'command -v gh'], { encoding: 'utf8' }).stdout.trim();
   if (!real) {
+    assert.ok(!process.env.CI, 'CI runners carry gh, so the placeholder login is measured there');
     t.diagnostic('no gh on this runner: the placeholder login is not measured here');
     return;
   }

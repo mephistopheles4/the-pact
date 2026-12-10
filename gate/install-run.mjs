@@ -509,7 +509,7 @@ async function main() {
     if (identity.conflicts.length) throw refusal('identity-env', `the agent-identity switch is on, but settings.json already sets env ${identity.conflicts.join(' and ')}; take it out first, since the install never overwrites your own env.`);
     const claudeGuardScript = join(home, ...core.guardScriptRel('claude').split('/'));
     const claudeGuardTarget = process.platform === 'win32' ? claudeGuardScript.replace(/\.mjs$/, '.cmd') : claudeGuardScript;
-    const claudeGuardEntry = claudeGuardOn ? core.claudeGuardHookEntry({ script: claudeGuardScript, platform: process.platform, systemRoot: process.env.SystemRoot }) : null;
+    const claudeGuardEntry = claudeGuardOn ? core.claudeGuardHookEntry({ script: claudeGuardScript, platform: process.platform, systemRoot: process.env.SystemRoot, node: process.platform !== 'win32' && ghProviders.includes('claude') ? process.execPath : null }) : null;
     const claudeGuardKey = core.pathKey(claudeGuardTarget, process.platform);
     const claudeGuardCmd = claudeGuardEntry ? claudeGuardEntry.get('command') : (process.platform === 'win32' ? null : '/usr/bin/env');
     const claudeGuardOpts = { entry: claudeGuardEntry, key: claudeGuardKey, platform: process.platform, command: claudeGuardCmd };
@@ -566,10 +566,11 @@ async function main() {
   const ghOwnNames = [...core.GH_ENV_FILES.map(([, dest]) => dest.split('/').at(-1)), ...core.GH_CONFIG_KNOWN];
   const ghFolderKept = rel => (ghEnv === null && io.present(live(home, rel)) ? io.folderEntries(live(home, rel)).some(e => !ghOwnNames.includes(e.name)) : false);
   for (const rel of core.GH_ENV_FOLDERS) if (ghFolderKept(rel)) ghLines.push(`WARN: ${rel} holds files the pact didn't write, so it stays when the gh environment goes`);
-  if (ghWrites) ghLines.push('the apply runs gh-app.mjs refresh, which calls GitHub as you (the pin check)');
+  if (ghWrites) ghLines.push(`the apply runs gh-app.mjs refresh for ${refreshFor.join(' and ')}, which calls GitHub as you${refreshFor.length > 1 ? ' once for each' : ''} (the pin check)`);
   if (ghLines.length && claude) identityBlock = [...identityBlock, ...ghLines.map(l => `  ${l}`)];
   // Codex's block: its gh environment lines, and the shared ones when Claude Code is not taken.
-  const hiddenValue = k => (k === 'GH_CONFIG_DIR' ? "the pact's gh config folder" : k === 'PATH' ? 'the shim folder, then your PATH' : null);
+  // The same names as Claude Code's block: a value holding the owner's home or PATH is named, never printed.
+  const hiddenValue = k => (Object.hasOwn(core.IDENTITY_ENV_HIDDEN, k) ? /** @type {Record<string, string>} */ (core.IDENTITY_ENV_HIDDEN)[k] : null);
   const codexBlock = [
     ...ghPlan.lines.filter(l => l.provider === 'codex').map(l => `  ${l.line}`),
     ...(codexChanged ? [`${core.CODEX_CONFIG_REL}: gh environment ${codexEnvOn ? 'would be written' : 'would be removed'}`] : []),
