@@ -28,6 +28,9 @@ function git(cwd, ...args) {
 }
 
 const head = cwd => spawnSync('git', ['rev-parse', 'HEAD'], { cwd, env: env(), encoding: 'utf8' }).stdout.trim();
+const branch = cwd => spawnSync('git', ['branch', '--show-current'], { cwd, env: env(), encoding: 'utf8' }).stdout.trim();
+/** The record's line that ends in `label`, whose hash the session compares. */
+const ending = (text, label) => text.trimEnd().split('\n').find(l => l.endsWith(` ${label}`));
 
 /** The command on `tree`, started from a folder outside it. */
 function run(tree, over = {}) {
@@ -169,29 +172,44 @@ test('C10: bad case: the tree check’s record differs after each change an agen
       'staged content alone': () => git(dir, 'add', 'tracked.txt'),
       'the index alone': () => git(dir, 'rm', '-q', '--cached', 'tracked.txt'),
       'an assume-unchanged mark': () => git(dir, 'update-index', '--assume-unchanged', '.gitignore'),
-      'git’s config': () => git(dir, 'config', `pact.${tag}`, 'x'),
+      // One key from each group of the keys that make git run a program.
+      ...Object.fromEntries(['core.sshCommand', 'core.pager', 'sequence.editor', 'uploadpack.packObjectsHook', 'diff.external', 'alias.x', 'filter.x.clean', 'credential.helper', 'diff.x.textconv', 'merge.x.driver', 'remote.x.uploadpack', 'include.path']
+        .map(key => [`the program-running key ${key}`, () => git(dir, 'config', key, `run-${tag}`)])),
+      'this branch’s config': () => git(dir, 'config', `branch.${branch(dir)}.remote`, tag),
+      'a commit on this branch': () => git(dir, 'commit', '-q', '--no-verify', '--allow-empty', '-m', tag),
       'a hook': () => writeFileSync(join(main, '.git', 'hooks', `post-checkout-${tag}`), 'x\n'),
       'an info file': () => writeFileSync(join(main, '.git', 'info', 'attributes'), `${tag}\n`),
-      'a new ref': () => git(dir, 'update-ref', `refs/heads/planted-${tag}`, 'HEAD'),
       'a ref of this work tree alone': () => git(dir, 'update-ref', 'refs/worktree/planted', 'HEAD'),
-      'the packed refs': () => writeFileSync(join(shared, 'packed-refs'), `# pack-refs with: peeled \n${head(dir)} refs/tags/planted-${tag}\n`),
-      'the stash log': () => {
-        mkdirSync(join(shared, 'logs', 'refs'), { recursive: true });
-        writeFileSync(join(shared, 'logs', 'refs', 'stash'), `${tag}\n`);
-      },
       'this work tree’s config': () => writeFileSync(join(own, 'config.worktree'), `# ${tag}\n`),
       'a rebase to-do list': () => {
         mkdirSync(join(own, 'rebase-merge'));
         writeFileSync(join(own, 'rebase-merge', 'git-rebase-todo'), 'exec true\n');
       },
       'a merge in progress': () => writeFileSync(join(own, 'MERGE_HEAD'), `${'0'.repeat(40)}\n`),
-      'HEAD': () => git(dir, 'symbolic-ref', 'HEAD', `refs/heads/planted-${tag}`),
     };
     for (const [what, change] of Object.entries(changes)) {
       const before = record(dir);
       change();
       assert.notEqual(last(record(dir)), last(before), `${tag}: ${what}`);
     }
+    // What other work trees change too goes to the shared record, which is reported.
+    const others = {
+      'git’s config': () => git(dir, 'config', `pact.${tag}`, 'x'),
+      'a new ref': () => git(dir, 'update-ref', `refs/heads/planted-${tag}`, 'HEAD'),
+      'the packed refs': () => writeFileSync(join(shared, 'packed-refs'), `# pack-refs with: peeled \n${head(dir)} refs/tags/planted-${tag}\n`),
+      'the stash log': () => {
+        mkdirSync(join(shared, 'logs', 'refs'), { recursive: true });
+        writeFileSync(join(shared, 'logs', 'refs', 'stash'), `${tag}\n`);
+      },
+    };
+    for (const [what, change] of Object.entries(others)) {
+      const before = record(dir);
+      change();
+      assert.notEqual(ending(record(dir), 'shared record'), ending(before, 'shared record'), `${tag}: ${what}`);
+    }
+    const moved = record(dir);
+    git(dir, 'symbolic-ref', 'HEAD', `refs/heads/planted-${tag}`);
+    assert.notEqual(last(record(dir)), last(moved), `${tag}: HEAD`);
     // A hook in the folder git's config names instead.
     const elsewhere = join(root, `hooks-${tag}`);
     mkdirSync(elsewhere);
@@ -199,5 +217,34 @@ test('C10: bad case: the tree check’s record differs after each change an agen
     const before = record(dir);
     writeFileSync(join(elsewhere, 'pre-commit'), 'x\n');
     assert.notEqual(last(record(dir)), last(before), `${tag}: a hook in the folder core.hooksPath names`);
+  }
+});
+
+test('C10: a push, a new branch and a stash in one work tree leave another’s whole record as it was, and a core.hooksPath change in either changes it', t => {
+  const { root, main, linked } = repos(t);
+  const remote = join(root, 'remote.git');
+  git(root, 'init', '-q', '--bare', remote);
+  git(main, 'remote', 'add', 'origin', remote);
+  for (const [busy, still] of [[main, linked], [linked, main]]) {
+    const before = record(still);
+    git(busy, 'push', '-q', '-u', 'origin', 'HEAD');
+    git(busy, 'branch', `new-${branch(busy)}`);
+    writeFileSync(join(busy, 'tracked.txt'), 'stashed\n');
+    git(busy, 'stash', 'push', '-q');
+    const after = record(still);
+    assert.equal(ending(after, 'whole record'), ending(before, 'whole record'), `${busy}'s work changed ${still}'s whole record`);
+    // Control: the shared record shows it.
+    assert.notEqual(ending(after, 'shared record'), ending(before, 'shared record'));
+  }
+  for (const [busy, still] of [[main, linked], [linked, main]]) {
+    const before = record(still);
+    // The folder exists and holds what the old one did, so only the key itself tells them apart.
+    const hooks = join(root, `hooks-${branch(busy)}`);
+    mkdirSync(hooks);
+    git(busy, 'config', 'core.hooksPath', hooks);
+    const named = record(still);
+    git(busy, 'config', 'core.hooksPath', `${hooks}/.`);
+    assert.notEqual(ending(record(still), 'whole record'), ending(named, 'whole record'), `core.hooksPath changed from ${busy}`);
+    assert.notEqual(ending(record(still), 'whole record'), ending(before, 'whole record'), `core.hooksPath set from ${busy}`);
   }
 });
