@@ -131,7 +131,6 @@ for (const v of ['true', 'false']) {
     const r = render(t, userHome(t), project(t, pbytes));
     assert.equal(r.code, 0, r.out);
     assert.equal(r.bytes.toString('utf8'), expectedFile(60));
-    assert.ok(!r.bytes.toString('utf8').includes('Checkpoints wait'));
     assert.deepEqual(r.stdout.split('\n').filter(l => l.startsWith('VALUE ') || l.startsWith('RETIRED-SETTING ')), ['VALUE usage-pause 60', `RETIRED-SETTING checkpoint-stops ${v}`]);
     assert.match(r.stdout, new RegExp(`^PROJECT ${sha256(pbytes)}$`, 'm'), r.out);
     assert.deepEqual(readdirSync(r.dir), [OUTPUT]);

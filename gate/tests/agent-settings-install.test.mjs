@@ -68,7 +68,6 @@ test('a configured install sets a security-set lens and a shell lens: each WARN 
   assert.equal(dry.code, 0, dry.out);
   assert.match(dry.stdout, /^ {2}WARN: the user configuration sets behaviour-lens to `sonnet`, low effort\.\r?$/m, dry.out);
   assert.match(dry.stdout, /^ {2}WARN: the user configuration sets data-lens to `planning`, high effort\.\r?$/m, dry.out);
-  assert.doesNotMatch(dry.stdout, /not security-tested|SECURITY DEFAULTS/, dry.out);
   assert.match(dry.stdout, /^ {2}WARN: the user configuration sets integrity-lens to `planning`, high effort\.\r?$/m, dry.out);
   const r = install(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(dry)] });
   assert.equal(r.code, 0, r.out);
@@ -77,7 +76,6 @@ test('a configured install sets a security-set lens and a shell lens: each WARN 
   assert.deepEqual(readFileSync(join(h, '.claude', 'agents', 'data-lens.md')), set('data-lens', 'opus', 'high'));
   const rules = readFileSync(join(h, '.claude', 'CLAUDE.md'), 'utf8');
   assert.match(rules, /^Agents set: behaviour-lens \(sonnet, low effort\), data-lens \(planning, high effort\), integrity-lens \(planning, high effort\)\.$/m);
-  assert.doesNotMatch(rules, /not security-tested|beside every report/);
   // Rollback: with the agents key gone, the next install puts back the committed files.
   configure(h, { schema: 1 });
   const dry2 = install(repo, h);

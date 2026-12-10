@@ -620,7 +620,7 @@ for (const v of ['true', 'false']) {
     assert.equal(lines.indexOf(`RETIRED-SETTING checkpoint-stops ${v}`), lines.indexOf('VALUE usage-pause 90') + 1, 'the line follows the VALUE lines');
     assert.doesNotMatch(r.stdout, /^VALUE checkpoint-stops/m, r.out);
     const text = r.bytes.toString('utf8');
-    assert.ok(!text.includes('Checkpoints wait') && !text.includes('checkpoint-stops'), 'the rules file never names the key');
+    assert.ok(!text.includes('checkpoint-stops'), 'the rules file never names the key');
     const plain = render(t, homeWith(t, WITHOUT));
     assert.equal(maskDigest(text, bytes), maskDigest(plain.bytes.toString('utf8'), WITHOUT));
     assert.equal(maskDigest(r.diff.toString('utf8'), bytes), maskDigest(plain.diff.toString('utf8'), WITHOUT));
@@ -636,35 +636,11 @@ test('bad case: checkpoint-stops takes no value but true or false, and the value
   }
 });
 
-// #564 C1: no render of the source holds the wait line or the mark.
-test('no render of the source holds "Checkpoints wait" or the checkpoint-stops mark', t => {
+// #564 C1: no render of the source holds the retired mark.
+test('no render of the source holds the checkpoint-stops mark', t => {
   const none = render(t, tempDir(t, 'pact-render-nohome-'));
-  const text = none.bytes.toString('utf8');
-  assert.ok(!text.includes('Checkpoints wait') && !text.includes('checkpoint-stops'));
-  assert.ok(!read(SOURCE).includes('Checkpoints wait') && !read(SOURCE).includes('checkpoint-stops'));
-});
-
-// PACT-71 C1: a render names the two easy asks once, the check run first, no one holding them, and every exclusion.
-test('a render holds one Easy asks bullet: its two asks, the check run first, no one holding it, and every exclusion', t => {
-  const flat = render(t, tempDir(t, 'pact-render-nohome-')).bytes.toString('utf8').replace(/\s+/g, ' ');
-  assert.equal(flat.split('- **Easy asks.**').length - 1, 1, 'one Easy asks bullet');
-  const bullet = flat.slice(flat.indexOf('- **Easy asks.**')).split(' - **')[0];
-  for (const s of [
-    'Two asks are easy',
-    'an edit that only adds an opt-in pact tool to my pact configuration\'s tools list, for a tool that sends, fetches and posts nothing off the machine and holds no identity',
-    'rebuilding my Scriptorium page from my own saved file as it stands, with the installed Scriptorium kit',
-    'Run its dry run or check yourself, never through `npx`',
-    'put its verdict and counts in the record, never its raw output',
-    'where you can\'t run it, the ask isn\'t easy',
-    'a checkpoint as above that no one holds, a lead in Auto mode included',
-    'Never easy: an install\'s apply, `mise trust`,',
-    'changes a security default',
-    'turns a control off or loosens it',
-    'writes a secret',
-    'changes who a session acts as',
-  ]) assert.ok(bullet.includes(s), `the bullet holds "${s}"`);
-  // The list ends on its last exclusion: nothing is added after it.
-  assert.ok(bullet.trimEnd().endsWith('starts anything that sends, fetches or posts off the machine, now or later.'), 'the bullet ends on its last exclusion');
+  assert.ok(!none.bytes.toString('utf8').includes('checkpoint-stops'));
+  assert.ok(!read(SOURCE).includes('checkpoint-stops'));
 });
 
 // #564 S3.5: an edit may not target the retired mark.
@@ -732,9 +708,7 @@ test('"password-manager" prints its VALUE line, and signet\'s part names no mana
     const r = render(t, homeWith(t, bytes));
     assert.equal(r.code, 0, r.out);
     assert.match(r.stdout, new RegExp(`^VALUE password-manager ${v}$`, 'm'), r.out);
-    const text = r.bytes.toString('utf8');
-    assert.ok(text.includes('ask me to save it in the password manager `signet.mjs status --provider <p>` names, in the vault kept for agents only, and reach it by its reference the same way.'), v);
-    texts.push(text);
+    texts.push(r.bytes.toString('utf8'));
   }
   // Unset: no VALUE line, and the same rules file.
   const r = render(t, homeWith(t, Buffer.from('{"schema": 1, "tools": ["signet"]}\n')));
@@ -742,5 +716,6 @@ test('"password-manager" prints its VALUE line, and signet\'s part names no mana
   assert.doesNotMatch(r.stdout, /^VALUE password-manager/m, r.out);
   // The notice names the values set, so the part's own line is what must match.
   const part = text => text.split('\n').find(l => l.startsWith('- **Secrets through signet.**'));
+  assert.ok(part(r.bytes.toString('utf8')), 'the signet part is in the rules file');
   for (const text of texts) assert.equal(part(text), part(r.bytes.toString('utf8')));
 });

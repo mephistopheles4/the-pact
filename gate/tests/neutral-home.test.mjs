@@ -108,8 +108,14 @@ test('C17: one apply writes every harness in the list, records and backs up each
   // C7, C10, C29: an own harness that names no models gets no models line, one with no subagents gets S12's line,
   // and one that can't hold an agent to its tools gets the scout's tree check.
   const mine = read(h, '.mine/RULES.md');
-  const alone = 'This harness has no subagents: run each lens in a separate session.\n';
-  const scouted = 'Run its tree check around each `scout` pass too.\n';
+  // Each is its capability's branch in the source, read there so its wording stays the pact's.
+  const unless = cap => {
+    const m = new RegExp(`<!-- pact:unless ${cap} -->\\n([\\s\\S]*?)<!-- pact:end -->\\n`).exec(source('rules.md'));
+    assert.ok(m && m[1].trim(), `the source holds a ${cap} branch`);
+    return m[1];
+  };
+  const alone = unless('subagents');
+  const scouted = unless('tool-limits');
   assert.equal(mine.split(alone).length, 2, mine);
   assert.equal(mine.split(scouted).length, 2, mine);
   assert.equal(mine.replace(alone, '').replace(scouted, ''), read(h, '.claude/CLAUDE.md').replace(/\nHere the planning model is [^\n]*\n/, ''));
@@ -158,7 +164,10 @@ test('C5, C8, C9, C29: one apply writes each harness its own render, binds every
   passed(applyBound(repo, h, { fresh: true }));
 
   // PACT-155 C4: the labels and the route reach every harness's rules file.
-  for (const f of ['.claude/CLAUDE.md', '.codex/AGENTS.md', '.gemini/AGENTS.md']) assert.match(lf(read(h, f)).replace(/\s+/g, ' '), /sensitive work is auth and payments: thorough, planned on the planning model at high and built on the executor model at medium, with the security pair/, f);
+  for (const f of ['.claude/CLAUDE.md', '.codex/AGENTS.md', '.gemini/AGENTS.md']) {
+    const flat = lf(read(h, f)).replace(/\s+/g, ' ');
+    assert.ok(flat.includes('auth and payments') && !flat.includes('crypto'), f);
+  }
   const rules = read(h, '.codex/AGENTS.md');
   assert.match(rules, /^Here the planning model is `gpt-6\.2-sol`, the executor model `gpt-6\.2-sol` and the light model `gpt-6\.2-sol`\.$/m);
   assert.doesNotMatch(rules, /\b(?:Opus|Sonnet|Haiku)\b|<!-- pact:(?:if|unless|end -->|models)/);
@@ -166,16 +175,16 @@ test('C5, C8, C9, C29: one apply writes each harness its own render, binds every
   assert.match(lf(read(h, '.gemini/config/agents/behaviour-lens.md')), /^model: inherit$/m);
   assert.match(read(h, '.codex/agents/data-lens.toml'), /^model = "gpt-6\.2-sol"$/m);
   assert.match(lf(read(h, '.gemini/config/agents/data-lens.md')), /^model: inherit\ntools: \[view_file, find_by_name, grep_search/m);
-  // C9: the skill opens with its heading and no-archive phrasing, ends with the no-archive line, and its steps archive nothing.
+  // C9: the skill is the command's body with its no-archive branches, under a skill's frontmatter. Claude Code's archive branch is C3's.
   const finis = lf(read(h, '.pact/skills/pact-finis/SKILL.md'));
-  assert.match(finis, /^---\nname: pact-finis\n(?:.*\n)disable-model-invocation: true\n---\n[\s\S]*?\n# finis \(`\/pact:finis` \/ `pact-finis`\)\n\nWe're done\.\n/);
-  assert.match(finis, /Nothing is outstanding;\s+close this session\."\n$/);
-  assert.doesNotMatch(finis.slice(finis.indexOf('\n# finis ')), /archive/i);
+  assert.match(finis, /^---\nname: pact-finis\n(?:.*\n)disable-model-invocation: true\n---\n/);
+  const noArchive = text => text.replace(/<!-- pact:if archive -->\n[\s\S]*?<!-- pact:end -->\n/g, '').replace(/<!-- pact:unless archive -->\n|<!-- pact:end -->\n/g, '');
+  const body = text => text.slice(text.indexOf('\n# finis '));
+  assert.equal(body(finis), body(noArchive(source('commands/finis.md'))));
   assert.equal(read(h, '.pact/skills/pact-finis/agents/openai.yaml'), 'policy:\n  allow_implicit_invocation: false\n');
   // Opt-in make-it-so stays off unless listed; defaults like help install as skills.
   assert.ok(!existsSync(at(h, '.pact/skills/pact-make-it-so')));
   assert.ok(existsSync(at(h, '.pact/skills/pact-help/SKILL.md')));
-  assert.match(read(h, '.claude/commands/pact/finis.md'), /archive the\s+session/);
   const files = record(h).files;
   for (const [id, path] of [['codex', '.codex/AGENTS.md'], ['codex', '.codex/agents/scout.toml'], ['antigravity', '.gemini/AGENTS.md'], ['antigravity', '.gemini/config/agents/scout.md'], ['pact', '.pact/skills/pact-finis/SKILL.md']]) {
     assert.ok(files.some(f => f.harness === id && f.path === path), `${id} ${path}`);

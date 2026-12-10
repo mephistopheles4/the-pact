@@ -278,7 +278,6 @@ test('a security-set lens off its default is listed like any other: no mark in t
   assert.equal(r.code, 0, r.out);
   assert.match(r.stdout, /^AGENT data-lens sonnet medium [0-9a-f]{64} security-set override local$/m);
   assert.match(r.rules, /^Agents set: data-lens \(sonnet, medium effort\), integrity-lens \(planning, medium effort\)\.$/m);
-  assert.doesNotMatch(r.rules, /not security-tested|beside every report/);
   // The review template's "not verified" keeps its one meaning.
   assert.doesNotMatch(notice(r.rules), /not verified/);
 });

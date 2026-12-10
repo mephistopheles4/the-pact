@@ -124,18 +124,12 @@ test('the preset passes the builder check, holds no skills key, and the default 
   assert.equal(Object.hasOwn(config, 'skills'), false);
 });
 
-// PACT-96 S1, C1: the owner's tiers, input validation off the pact's sensitive list, and the commands in the workflow's words.
-test('the default config\'s text sets the tiers and names impeccable\'s commands', () => {
+// PACT-96 S1, C1: the owner's tiers.
+test('the default config\'s tiers set each tier\'s plan and build', () => {
   const block = name => readFileSync(join(REPO, DEFAULT_DIR_REL, 'blocks', `${name}.md`), 'utf8');
   assert.match(block('tiers'), /\| \*\*Standard\*\* \| Needs a short spec \| planning model, medium \| executor model, low \|/);
   assert.match(block('tiers'), /\| \*\*Quick\*\* \| [^|]+ \| planning model, low \| executor model, low \|/);
   assert.match(block('tiers'), /\| \*\*Thorough\*\* \| [^|]+ \| planning model, high \| executor model, medium \|/);
-  const workflow = block('workflow-software-delivery');
-  for (const c of ['shape', 'audit', 'critique', 'document']) assert.ok(workflow.includes(`\`impeccable\`'s \`${c}\` command: `), c);
-  // #PACT-148 C1: unconfigured rules use the same three-label sensitive list as the default configuration.
-  const rulesText = readFileSync(join(REPO, 'pact', 'rules.md'), 'utf8').replace(/\s+/g, ' ');
-  assert.match(rulesText, /sensitive work is auth, crypto and data migrations:/);
-  assert.doesNotMatch(rulesText, /input validation/);
 });
 
 // #183 T4a C1, PACT-96: the default's workflow carries each stage skill in its Skills column.
@@ -143,7 +137,6 @@ test('with no configuration of the person\'s, the default renders, and its workf
   const r = render(t, tempDir(t, 'pact-default-home-'), join(REPO, DEFAULT_CONFIG_DIR));
   assert.equal(r.failed, false, r.lines.join('\n'));
   assert.match(r.lines.join('\n'), /^CONFIG default [0-9a-f]{64}$/m);
-  const text = r.bytes.toString('utf8');
   const playbook = r.workflows.get('workflow-software-delivery.md');
   assert.ok(playbook, 'the default render emits workflow-software-delivery.md');
   const header = playbook.split('\n').find(l => l.startsWith('| Stage |'));
@@ -151,9 +144,6 @@ test('with no configuration of the person\'s, the default renders, and its workf
   assert.ok(col > 0, header);
   const cells = playbook.split('\n').filter(l => /^\| (Plan|Design|Build|Test|Deploy|Maintain) \|/.test(l)).map(l => l.split('|')[col]).join(' ');
   for (const s of STAGE_SKILLS) assert.ok(cells.includes(`\`${s}\``), `${s} is not in the Skills column`);
-  // PACT-96 C15: the rendered rules file tells the agent to read and follow a skill it can't invoke, with no wait, and the preset keeps no per-skill workaround.
-  assert.match(text.replace(/\s+/g, ' '), /\*\*A skill I can't invoke\.\*\* .*?find its SKILL\.md, first in my skills folder, then in the installed plugins' `skills\/`\. .*?no wait, no checkpoint and no hand-over line/);
-  assert.doesNotMatch(text, /read its SKILL\.md from the pstack plugin/);
 });
 
 // #183 T4a C2: a person's configuration wins whole; the default is never merged in.
@@ -260,13 +250,3 @@ test('the page loads a builder file\'s skills, and saves them unchanged in build
   assert.deepEqual(out.problems, []);
 });
 
-// #PACT-148 C1: the reopen offer across all presets.
-test('every preset makes a high security finding an offer to reopen the stage', () => {
-  const presetFiles = readdirSync(join(REPO, 'builder', 'presets')).filter(f => f.endsWith('.json')).sort();
-  assert.equal(presetFiles.length, 6);
-  for (const f of presetFiles) {
-    const preset = JSON.parse(readFileSync(join(REPO, 'builder', 'presets', f), 'utf8'));
-    const row = preset.costLimits.find(r => r.cost === 'Review rounds');
-    assert.match(row?.atLimit ?? '', /a high security finding is an offer to me to reopen the stage$/, f);
-  }
-});

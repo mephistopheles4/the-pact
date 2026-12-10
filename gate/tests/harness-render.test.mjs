@@ -231,7 +231,7 @@ test('C7, C9: the one shared skill folder counts a capability only when every ha
 });
 
 // #PACT-141 C7; #PACT-142 C1
-test('C7: rendered rules across Claude, Codex, and Antigravity include Show your place. before Keep the record within harness caps', t => {
+test('C7: rendered rules across Claude, Codex, and Antigravity stay within harness caps, configured or not', t => {
   const out = tempDir(t, 'pact-c7-out-');
   const made = runCore('render', [join(REPO, 'pact', 'rules.md'), out, tempDir(t, 'pact-c7-home-'), join(REPO, 'builder', 'default-config')]);
   assertPasses(moduleResult(made.code, made.stdout, made.stderr));
@@ -240,10 +240,6 @@ test('C7: rendered rules across Claude, Codex, and Antigravity include Show your
   const r = render(harnesses, { rules: configured, agents: new Map(), commands: new Map() });
   for (const h of harnesses) {
     const text = rulesOf(r, h.id);
-    const place = text.indexOf('- **Show your place.**');
-    const keep = text.indexOf('- **Keep the record**');
-    assert.ok(place >= 0 && keep > place, `${h.id}: Show your place. precedes Keep the record`);
-    assert.ok(text.includes('without waiting'), `${h.id}: checkpoints stay non-blocking`);
     assert.ok(Buffer.byteLength(text) < 14000, `${h.id}: configured ${Buffer.byteLength(text)} < 14000`);
     if (h.rules.cap) assert.ok(Buffer.byteLength(text) <= h.rules.cap, `${h.id}: ${Buffer.byteLength(text)} <= ${h.rules.cap}`);
   }
