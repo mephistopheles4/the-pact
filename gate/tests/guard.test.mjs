@@ -1276,11 +1276,12 @@ test('C4: gh write classification, tokenizer hardening, --% stop-parsing, and po
   assert.equal(nonFree?.id, 'identity-gh');
   assert.doesNotMatch(nonFree.reason, /poster\.mjs/);
   assert.match(nonFree.reason, /gh-app\.mjs" gh --provider codex/);
-  // PACT-255: a refused plain gh stack merge is sent to the app's gh stack merge, never away from it.
+  // PACT-255: a refused plain gh stack merge names the app's gh stack merge as its way out, and nothing about pinning.
   const stackMerge = call('gh stack merge 7');
   assert.equal(stackMerge?.id, 'identity-gh');
   assert.match(stackMerge.reason, /gh-app\.mjs" gh --provider codex -R <owner>\/<repo> -- stack <args>/);
   assert.match(stackMerge.reason, /stack merge <top> --yes --squash/);
+  assert.doesNotMatch(stackMerge.reason, /pin|Don't use gh stack merge/i);
   assert.equal(call('gh pr merge 1')?.reason, 'Plain gh writes are blocked while agent-identity is on for codex. Use node "$HOME/.pact/tools/gh-app.mjs" gh --provider codex -R <owner>/<repo> -- <args> (for assignees, pass --add-assignee <owner> explicitly; @me resolves to the app).');
 
   const posterOffTable = join(fx.guardDir, 'rules-noposter.json');

@@ -434,9 +434,10 @@ when no other row answers the sentence.
   - **Read** with `api "repos/<owner>/<repo>/stacks?pull_request=<n>"`, which
     lists each pull request's head. `gh stack view` shows only a stack tracked in
     your clone.
-  - **Merge** with `stack merge <n> --yes --squash`. It merges `<n>` and every
-    open one below it, all or nothing. So first read the stack, and check that
-    each of those is out of draft and has its checks passing. `gh pr merge`
+  - **Merge** with `stack merge <top> --yes --squash`, `<top>` the stack's top
+    pull request. It merges that one and every open one below it, all or
+    nothing. So first read the stack, and check that each of those is out of
+    draft and has its checks passing. Never bypass a ruleset; `gh pr merge`
     refuses a stacked pull request.
   - **Read it back.** Read the stack again until each pull request in it shows
     merged, and report that. On a failure, or where a merge queue holds it,

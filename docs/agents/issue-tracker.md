@@ -447,8 +447,9 @@ requests in [`pact/review.md`](../../pact/review.md#posting) says: through
   `gh pr merge` on a stacked pull request.
 - **A single pull request** is not a stack. Merge it with
   `pr merge <n> --squash`.
-- **Read it back.** Report the merge once the pull request, or each one in the
-  stack, shows merged; report a failure or a merge queue's hold as it stands.
+- **Read it back.** Read the pull request, or the stack, again until each
+  shows merged, and report that; on a failure or a merge queue's hold, report
+  what it says.
 - **Done together.** When the stack merges, move every item it works on to
   `Done` on Linear at once; on GitHub, close each issue the merge did not close.
 
