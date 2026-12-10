@@ -775,20 +775,24 @@ installer's own floor) and `node` on the PATH.
 - **What the hook does.** Past the window minus 80000 tokens, it tells the
   session once per turn, until compaction, as a plain statement, that its
   hand-off file, `~/.pact/handoffs/<session id>.md`, is due an update.
-  The nudge says the file is one current state, rewritten in place within
-  8 KB, with finished work and superseded plans moved to
-  `<session id>.archive.md` beside it, or dropped. The hook never reads the
+  The nudge says the file holds only what is live: the current state, not a
+  log, rewritten in place within 8 KB. At each rewrite, whatever is done
+  (merged, closed or finished) or superseded by your newer words leaves for
+  `<session id>.archive.md` beside it, or is dropped: a standing yes, a skill,
+  a state line, a pull request or a session. The hook never reads the
   archive. Past 8 KB, the nudge adds the file's size. The nudge also says the
   file's first section, `## Standing yeses`, holds each standing yes and
   narrowing in your own words, with when, where and what it applies to; a
-  rewrite copies it word for word and adds new ones, and an entry leaves for
-  the archive only when you withdraw it, your newer words replace it, or the
-  work it names has merged. First under its heading, ahead of the yeses,
+  rewrite copies each live one word for word and adds new ones, and an entry
+  leaves when you withdraw it, your newer words supersede it, or the work it
+  names is done. First under its heading, ahead of the yeses,
   `### Skills the owner invoked` lists
   each skill you typed or asked for in the work, with when and what for, kept
   and left the same way. The file's second section, `## Skills the agent
   invoked`, names each skill the session invoked on its own, names only, on
-  one line; a name leaves only when the work it served has merged. Past 6 KB, the file is rewritten in full. It asks the compaction summary to
+  one line; a name leaves when the work it served is done. Past 6 KB, the
+  file is rewritten in full from what is live; cutting lines to fit is not a
+  rewrite. It asks the compaction summary to
   name that file and say its first 8 KB come back, Standing yeses first, with
   your skills, then the agent's, and after compaction puts
   those 8 KB back into
