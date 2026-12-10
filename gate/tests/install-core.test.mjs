@@ -1582,7 +1582,7 @@ test('PACT-254 C6: the plan refuses, naming keys only, an owner\'s key or case t
   refused(codexOn('[shell_environment_policy]\nset = { MINE = "1" }\n'), 'codex-env-shape', /\(set\)/);
   refused(codexOn('[[shell_environment_policy.set]]\n'), 'codex-env-shape', /\(set\)/);
   // The whole policy as one inline table: a [set] header after it would make the file invalid TOML.
-  refused(codexOn('shell_environment_policy = { inherit = "all" }\n'), 'codex-env-shape', /\(shell_environment_policy\)/);
+  refused(codexOn('shell_environment_policy = { inherit = "all" }\n'), 'codex-env-shape', /sets shell_environment_policy as one inline table/);
   for (const bad of ['x = [1,\n', 'x = "open\n', 'x = """\nopen\n', '[tui\n', '= 1\n']) refused(codexOn(bad), 'codex-env-unreadable', /can't follow/);
   for (const v of ['/h/it"s', '/h/a\nb', '/h/\u0007']) refused(codexOn('', {}, new Map(CODEX_WANTED).set('PATH', v)), 'codex-env-value', /value for PATH holds a quote or a control character/);
 });
@@ -2102,6 +2102,13 @@ test('hardened hook entry shapes, planner transitions, and live settings checks 
   assert.equal(core.isClaudeGuardHook(named, posixKey, 'linux'), true);
   const toNamed = core.claudeGuardPlan(core.readSettings(json({ hooks: { PreToolUse: [{ matcher: core.CLAUDE_GUARD_MATCHER, hooks: [JSON.parse(core.settingsText(posix))] }] } })), named, { key: posixKey, platform: 'linux' });
   assert.equal(toNamed.op, 'updated');
+  assert.equal(core.isClaudeGuardHook(core.readSettings(json({ type: 'command', command: '/usr/bin/env', args: ['-u', 'NODE_OPTIONS', '/usr/bin/python', posixKey], timeout: 15 })), posixKey, 'linux'), false, 'a program other than node');
+  // The Node it names: the first node on the PATH as the PATH names it, when that is the install's own; else the install's.
+  const real = { '/opt/homebrew/bin/node': '/opt/homebrew/Cellar/node/22/bin/node', '/opt/homebrew/Cellar/node/22/bin/node': '/opt/homebrew/Cellar/node/22/bin/node', '/usr/bin/node': '/usr/bin/node' };
+  const pick = (path, execPath = '/opt/homebrew/Cellar/node/22/bin/node') => core.hookNodeOnPath({ path, execPath, realpath: p => real[p] ?? p, isFile: p => Object.hasOwn(real, p) });
+  assert.equal(pick('rel:/opt/homebrew/bin/:/usr/bin'), '/opt/homebrew/bin/node', 'a link that survives an upgrade');
+  assert.equal(pick('/usr/bin:/opt/homebrew/bin'), '/opt/homebrew/Cellar/node/22/bin/node', 'the first node is another Node');
+  assert.equal(pick('/nowhere'), '/opt/homebrew/Cellar/node/22/bin/node', 'no node on the PATH');
   assert.deepEqual(JSON.parse(core.settingsText(toNamed.hooks)).PreToolUse, [{ matcher: core.CLAUDE_GUARD_MATCHER, hooks: [JSON.parse(core.settingsText(named))] }]);
 
   const userHook = { type: 'command', command: 'echo mine', timeout: 5 };

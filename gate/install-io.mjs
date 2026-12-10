@@ -131,6 +131,18 @@ export function isFolder(p) {
   }
 }
 
+/**
+ * Whether `p` is a file, or a link to one.
+ * @param {string} p
+ */
+export function isFile(p) {
+  try {
+    return statSync(p).isFile();
+  } catch {
+    return false;
+  }
+}
+
 /** A live path's state, as the plan reads it: whether anything is there, whether it is a file, and its hash. */
 export function liveState(p) {
   let st;

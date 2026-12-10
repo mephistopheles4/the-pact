@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import * as core from '../install-core.mjs';
@@ -885,6 +885,10 @@ test('PACT-254 S5.2, C6: with Claude Code and Codex taken, the apply writes Code
   assert.match(dry.stdout, /^\.codex\/config\.toml: gh environment would be written\r?$/m, dry.out);
   assert.match(dry.stdout, /^ {2}set shell_environment_policy\.set\.PATH \(the shim folder, then your PATH\)\r?$/m, dry.out);
   assert.match(dry.stdout, /^ {2}set shell_environment_policy\.set\.PACT_GH_PROVIDER = "codex"\r?$/m, dry.out);
+  // The gitconfig's path holds the owner's home: named, never printed, as in Claude Code's block.
+  assert.match(dry.stdout, /^ {2}set shell_environment_policy\.set\.GIT_CONFIG_GLOBAL \(the agent gitconfig\)\r?$/m, dry.out);
+  assert.ok(!dry.stdout.includes(core.identityGitconfigPath(h, 'codex')), 'no gitconfig path');
+  assert.match(dry.stdout, /the apply runs gh-app\.mjs refresh for claude and codex, which calls GitHub as you once for each \(the pin check\)/, dry.out);
   const applied = applyBound(repo, h, { env: NO_SESSION });
   passed(applied);
   const text = readFileSync(at(h, CODEX_CONFIG), 'utf8');
@@ -943,7 +947,8 @@ test('PACT-254 C5: on macOS and Linux the shim is mode 0755 and sh -c finds it f
   assert.equal(statSync(at(h, `.pact/gh-shim/${core.GH_SHIM_MARKER}`)).mode & 0o777, 0o644);
   // A1: the guard hook names the install's Node, so a Node that leaves the PATH snapshot can't stop the hook.
   const guardHook = JSON.parse(readFileSync(at(h, '.claude/settings.json'), 'utf8')).hooks.PreToolUse.flatMap(g => g.hooks).find(x => x.command === '/usr/bin/env');
-  assert.equal(guardHook?.args[2], process.execPath);
+  assert.equal(realpathSync(guardHook.args[2]), realpathSync(process.execPath), 'the install\'s own Node');
+  assert.equal(guardHook.args[2], core.hookNodeOnPath({ path: envOf(h).PATH, execPath: process.execPath, realpath: realpathSync, isFile: p => existsSync(p) }), 'as the PATH names it, its link unresolved');
   // A stub gh-app.mjs in the temporary home: its arguments, and for named keys only present, empty or matches.
   const cfg = core.ghConfigDir(h);
   put(h, '.pact/tools/gh-app.mjs', `const v = k => process.env[k] === undefined ? 'absent' : process.env[k] === '' ? 'empty' : 'present';\nconsole.log(JSON.stringify({ args: process.argv.slice(2), GH_TOKEN: v('GH_TOKEN'), GITHUB_TOKEN: v('GITHUB_TOKEN'), GH_CONFIG_DIR: process.env.GH_CONFIG_DIR === ${JSON.stringify(cfg)} ? 'matches' : v('GH_CONFIG_DIR') }));\n`);

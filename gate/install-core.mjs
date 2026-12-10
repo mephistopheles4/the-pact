@@ -397,7 +397,7 @@ export const NEXT_FOR = Object.freeze({
   'identity-node': `NEXT: run the install with a Node installed at a plain path, ${DRY_AGAIN}`,
   'identity-env': `NEXT: take the env setting the line names out of settings.json, ${DRY_AGAIN}`,
   'codex-env': `NEXT: take the setting the line names out of ~/.codex/config.toml's [shell_environment_policy.set] table, or turn agent-identity off, ${DRY_AGAIN}`,
-  'codex-env-shape': `NEXT: move what the line names under one [shell_environment_policy.set] header in ~/.codex/config.toml, ${DRY_AGAIN}`,
+  'codex-env-shape': `NEXT: write shell_environment_policy as tables in ~/.codex/config.toml, with what the line names under one [shell_environment_policy.set] header, ${DRY_AGAIN}`,
   'codex-env-include': `NEXT: add the keys the line names to shell_environment_policy.include_only in ~/.codex/config.toml, or take include_only out, ${DRY_AGAIN}`,
   'codex-env-value': `NEXT: take the PATH entry or folder holding a quote or a control character out of your PATH, or run the install with a home at a plain path, ${DRY_AGAIN}`,
   'codex-env-unreadable': `NEXT: fix ~/.codex/config.toml so each string, list and table in it is closed (codex itself reads it then), ${DRY_AGAIN}`,
@@ -2353,6 +2353,27 @@ export function guardCommand({ script, platform, systemRoot }) {
 const POSIX_HOOK_NODE_RE = /^\/[^\p{Cc}]*\/node$/u;
 
 /**
+ * PACT-260: the Node the POSIX hook names. The first `node` on the PATH the gh environment writes, as that PATH names it
+ * (its link unresolved, so a version manager's upgrade behind `/opt/homebrew/bin/node` or a shims folder keeps it), when
+ * it is the install's own Node; else the install's Node itself. `process.execPath` resolves links, so naming it would tie
+ * the hook to a versioned folder an upgrade deletes.
+ * @param {{ path: string, execPath: string, realpath: (p: string) => string, isFile: (p: string) => boolean }} opts
+ */
+export function hookNodeOnPath({ path, execPath, realpath, isFile }) {
+  for (const dir of path.split(':')) {
+    if (!dir.startsWith('/')) continue;
+    const candidate = `${dir.replace(/\/+$/, '')}/node`;
+    if (!isFile(candidate)) continue;
+    try {
+      return realpath(candidate) === realpath(execPath) && POSIX_HOOK_NODE_RE.test(candidate) ? candidate : execPath;
+    } catch {
+      return execPath;
+    }
+  }
+  return execPath;
+}
+
+/**
  * The hardened Claude Code PreToolUse hook entry for `claude.cmd` (win32) or `claude.mjs` (POSIX).
  * PACT-260: off Windows, with Claude Code's gh environment written, `node` names the install's Node by full path,
  * since the environment's `PATH` is a snapshot: a Node that later leaves it would stop the hook, and Claude Code runs a
@@ -3533,6 +3554,7 @@ export function codexEnvPlan(text, { on, recorded, wanted }) {
   const set = [];
   const record = {};
   if (on) {
+    if (otherForm.includes('shell_environment_policy')) return refusal('codex-env-shape', `${CODEX_CONFIG_REL} sets shell_environment_policy as one inline table, which TOML lets nothing add to, so the install can't add its keys there.`);
     if (otherForm.length) return refusal('codex-env-shape', `${CODEX_CONFIG_REL} sets ${CODEX_ENV_TABLE} other than under a [${CODEX_ENV_TABLE}] header (${otherForm.join(', ')}), so the install can't add its keys there.`);
     const conflicts = [...wanted.keys()].filter(k => [...entries.keys()].some(x => x !== k && x.toLowerCase() === k.toLowerCase()) || (entries.has(k) && !ours(k)));
     if (conflicts.length) return refusal('codex-env', `the agent-identity switch is on, but ${CODEX_CONFIG_REL} already sets ${CODEX_ENV_TABLE}.${conflicts.join(' and ')}; take it out first, since the install never overwrites your own.`);

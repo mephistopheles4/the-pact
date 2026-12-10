@@ -509,7 +509,7 @@ async function main() {
     if (identity.conflicts.length) throw refusal('identity-env', `the agent-identity switch is on, but settings.json already sets env ${identity.conflicts.join(' and ')}; take it out first, since the install never overwrites your own env.`);
     const claudeGuardScript = join(home, ...core.guardScriptRel('claude').split('/'));
     const claudeGuardTarget = process.platform === 'win32' ? claudeGuardScript.replace(/\.mjs$/, '.cmd') : claudeGuardScript;
-    const claudeGuardEntry = claudeGuardOn ? core.claudeGuardHookEntry({ script: claudeGuardScript, platform: process.platform, systemRoot: process.env.SystemRoot, node: process.platform !== 'win32' && ghProviders.includes('claude') ? process.execPath : null }) : null;
+    const claudeGuardEntry = claudeGuardOn ? core.claudeGuardHookEntry({ script: claudeGuardScript, platform: process.platform, systemRoot: process.env.SystemRoot, node: process.platform !== 'win32' && ghProviders.includes('claude') && ghEnv ? core.hookNodeOnPath({ path: ghEnv.path, execPath: process.execPath, realpath: realpathSync, isFile: io.isFile }) : null }) : null;
     const claudeGuardKey = core.pathKey(claudeGuardTarget, process.platform);
     const claudeGuardCmd = claudeGuardEntry ? claudeGuardEntry.get('command') : (process.platform === 'win32' ? null : '/usr/bin/env');
     const claudeGuardOpts = { entry: claudeGuardEntry, key: claudeGuardKey, platform: process.platform, command: claudeGuardCmd };

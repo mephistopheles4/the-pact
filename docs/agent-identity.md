@@ -299,8 +299,8 @@ in the platform's secret store. `status` names it on its `store:` line.
     hook into `~/.claude/settings.json` running `claude.mjs` through a hardened
     launcher (`~/.pact/guard/claude.cmd` via `cmd.exe /d /c call` with
     `NoDefaultCurrentDirectoryInExePath=1` and cleared `NODE_OPTIONS` on
-    Windows; `/usr/bin/env -u NODE_OPTIONS node` on POSIX, naming the install's Node by full path where the gh
-    environment's `PATH` snapshot is written, so a Node that later leaves it can't stop the hook). Where the gh environment holds, the rows and the hook's
+    Windows; `/usr/bin/env -u NODE_OPTIONS node` on POSIX, naming the install's Node by full path, as the gh
+    environment's `PATH` snapshot names it, where that snapshot is written, so a later `PATH` change can't stop the hook). Where the gh environment holds, the rows and the hook's
     checks alone answer (below). Elsewhere, Claude Code keeps
     `settings.json` `env` injection for normal `git` writes, and the hook
     denies plain `gh` writes on owner repos, account-scoped `gh` writes, and

@@ -924,8 +924,9 @@ format, get the active rules from a `pact-guard` hook the install adds.
   (`Bash|PowerShell|Agent`) group into `~/.claude/settings.json` calling
   `~/.pact/guard/claude.cmd` on Windows or `/usr/bin/env -u NODE_OPTIONS node
   ~/.pact/guard/claude.mjs` on POSIX (with Claude Code's gh environment, the
-  install's Node by full path in place of `node`, since that environment's
-  `PATH` is a snapshot). Your own hooks stay, the record lists only
+  install's Node by full path in place of `node`, as that environment's `PATH`
+  snapshot names it, since that `PATH` is a snapshot; after a version manager
+  removes that Node, run the dry run and apply again). Your own hooks stay, the record lists only
   the pact's entries, and the apply backs up each hooks file and `settings.json`
   it changes.
 - **On Windows** the install also writes a `.cmd` launcher beside each active
@@ -1009,6 +1010,11 @@ installer leaves the pact's `statusLine` and usage hook entries in
 `"usage-pause": false`, take `usage-pause-session` out, and apply at the newer
 commit: that removes them and puts your own status line command back. Then
 roll back.
+
+**To a commit before PACT-260, on macOS or Linux.** An older installer doesn't
+know the guard hook entry that names Node by full path, so it adds a second
+one, or leaves that one behind. First turn `agent-identity` off and apply at
+the newer commit, which puts the entry back to plain `node`. Then roll back.
 
 **To a `claude/` commit using `~/.pact`.** Rolling back to a commit before the
 payload moved from `claude/` to `pact/` runs that commit's installer against
