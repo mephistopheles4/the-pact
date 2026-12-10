@@ -12,4 +12,4 @@
 
 ## Left open
 
-- A home folder whose path holds a space gets no Antigravity status line. A wrapper like the guard's `cmd` launcher could cover it if it comes up.
+- A home folder whose path holds a space, or any character outside ASCII letters, digits and `_ . / : ~ + -` (a non-ASCII name such as José), gets no Antigravity status line. A wrapper like the guard's `cmd` launcher could cover it if it comes up.
