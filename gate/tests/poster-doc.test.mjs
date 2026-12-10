@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { KINDS, NEXT_FOR, SCHEMA, post, renderBody } from '../../pact/tools/poster.mjs';
+import { EXAMPLES, KINDS, NEXT_FOR, SCHEMA, SURFACES, post, renderBody } from '../../pact/tools/poster.mjs';
 import { withRoles } from './poster-roles.mjs';
 import { tempDir, writeTree } from './tree.mjs';
 
@@ -70,6 +70,19 @@ test('C2: a missing required field, at the top level and in a passage and the in
   refuses(run(t, 'issue', { ...ISSUE, intent: without(INTENT, 'text') }), 'post/missing', 'intent.text');
   refuses(run(t, 'issue', { ...ISSUE, intent: without(INTENT, 'status') }), 'post/missing', 'intent.status');
   refuses(run(t, 'review-thread-reply', without(BASE['review-thread-reply'], 'comment')), 'post/missing', 'comment');
+});
+
+// PACT-257
+test('PACT-257: a post/missing refusal prints the filled post for its surface on a NOTE line, between its REFUSED and NEXT lines', t => {
+  for (const surface of Object.keys(SURFACES)) {
+    const r = run(t, surface, without({ ...EXAMPLES[surface], repo: TARGET }, 'signer'));
+    refuses(r, 'post/missing', 'signer');
+    const notes = r.lines.filter(l => l.startsWith('NOTE: '));
+    assert.equal(notes.length, 1, `${surface}: ${out(r)}`);
+    const at = r.lines.indexOf(notes[0]);
+    assert.ok(r.lines[at - 1].startsWith('REFUSED ') && r.lines[at + 1].startsWith('NEXT: '), `${surface}: ${out(r)}`);
+    assert.deepEqual(JSON.parse(notes[0].slice(notes[0].indexOf('{'))), EXAMPLES[surface], surface);
+  }
 });
 
 // #524 C2

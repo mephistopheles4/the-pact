@@ -394,8 +394,11 @@ scan and the check of what landed both read only what is rendered.
 ## Results and exit codes
 
 The last line is always a `RESULT:` line on standard output. The lines above
-it name rules, fields, positions and sizes, never the text; the one
-exception is the `NEXT:` line, which holds fixed words, a page and a login.
+it name rules, fields, positions and sizes, never the text; the
+exceptions are the `NEXT:` line, which holds fixed words, a page and a login,
+and, when a field is missing (`post/missing`), one `NOTE:` line between the
+`REFUSED` and `NEXT:` lines holding that surface's documented post, as
+`EXAMPLES` holds it.
 A line `gh` wrote to standard error is shown as its first line, escaped, or
 withheld with only the rule it trips named. When GitHub refused the send, the
 errors its answer lists are shown the same way on a `GitHub said:` line, without
