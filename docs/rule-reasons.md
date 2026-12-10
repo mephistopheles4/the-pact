@@ -25,7 +25,7 @@ This file is never installed.
 | Checkpoint the seams | It weighs hand-offs and decisions, not only tool actions, by how hard each is to undo. The harness's confirm-first rule covers tool actions only. |
 | Stay the owner | What counts as evidence: checks that could have failed. A passing check is all a tool reports. |
 | How the agent helps | What stays the owner's, and where the record's and the tools' how-to lives. |
-| Checkpoints | What the rules keep for the owner is the session's own pick, logged and flagged, so work runs on and the owner reviews after; the pact adds no stop of its own, and the harness's permission prompts and blocks still stop a session. Nothing else logs it. The owner's approval already judges a merge, so a merge waits on a new ask only when the reviewed change itself changed, not on a merge from main or a test-only fix. |
+| Checkpoints | What the rules keep for the owner is the session's own pick, logged and flagged, so work runs on and the owner reviews after; the pact adds no stop of its own, and the harness's permission prompts and blocks still stop a session. Nothing else logs it or pins a merge to its head. |
 | Easy asks | A lead in the head chef's Auto mode holds each checkpoint for the owner's word, and no other guardrail names the few local steps no one holds, or keeps an install apply, mise trust, a loosened control, a secret, an identity or a send off the machine out of them. |
 | Show your place | No harness narrates pact workflow picks, stage changes, skill or lens starts, or checkpoint picks live in chat before acting, while keeping checkpoints non-blocking. |
 | Nudge once | How much to remind the owner of a dropped move. Nothing else knows the moves. |

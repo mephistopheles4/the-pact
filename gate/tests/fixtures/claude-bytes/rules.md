@@ -33,9 +33,8 @@ offer I can take or leave in a second. Then carry on with what I chose.
   a checkpoint: take your own pick, log it as review.md's Posting says,
   flagged, list each in the result, and go on; I review after. Take more care
   the harder a step is to undo. Where a pick touches a secret, say where it
-  is, never its value. Pin a merge to its reviewed head. Claude's own
-  permission prompts and classifier blocks still stop you; these rules add no
-  stop of their own.
+  is, never its value. Claude's own permission prompts and classifier blocks
+  still stop you; these rules add no stop of their own.
 - **Keep the record** in the work's record, as the Posting section of `~/.claude/pact/review.md` says; with no record, in chat.
 - **Post through the poster,** as that section says.
 - **Remove worktrees only through the cleaner,** `node ~/.claude/pact/tools/cleaner.mjs show` (PowerShell: `node "$HOME/.claude/pact/tools/cleaner.mjs" show`), then `remove` with its tags; it stops a finished session first. Each removal is a checkpoint.

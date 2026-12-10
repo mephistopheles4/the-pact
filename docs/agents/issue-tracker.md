@@ -440,14 +440,14 @@ requests in [`pact/review.md`](../../pact/review.md#posting) says: through
 ### Merge it
 
 - **A stack** merges with the asynchronous merge on its top pull request,
-  pinned to that pull request's head, as `pact/review.md` says. It
+  pinned to that pull request's reviewed head, as `pact/review.md` says. It
   merges that one and every open one below it, all or nothing. First read the
   stack (`api "repos/<owner>/<repo>/stacks?pull_request=<n>"`) and merge only
-  when each is out of draft, has its checks passing, and holds the change
-  the owner approved. Never use `gh stack merge`, which pins no head.
+  when each is out of draft, has its checks passing, and is at its reviewed
+  head. Never use `gh stack merge`, which pins no head.
 - **A single pull request** is not a stack. Merge it with the same
   [asynchronous merge](https://docs.github.com/en/rest/pulls/pulls?apiVersion=2026-03-10#merge-a-pull-request-asynchronously),
-  pinned to its head:
+  pinned to the reviewed head:
   `api -X PUT repos/mephistopheles4/the-pact/pulls/<n>/merge-async -H "X-GitHub-Api-Version: 2026-03-10" -f merge_method=squash -f sha=<full sha>`.
 - **`pending` isn't merged.** Read the merge's status until it says `merged`,
   `enqueued` or `failed`, and report which, as `pact/review.md` says.
