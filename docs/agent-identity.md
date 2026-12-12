@@ -2,9 +2,12 @@
 
 `agent-identity` in `~/.pact/config.json` is `true` or `false`, `false`
 when unset; the builder's Settings dialog shows it. A project configuration may
-not set it, and no preset or builder file turns it on. In Claude Code's `CLAUDE.md`, only the configuration notice names it; in
-harnesses without `settings-env` (`codex` and `antigravity`), the renderer
-adds a one-line `Use your pinned GitHub App` rule into `AGENTS.md`. While it is
+not set it, and no preset or builder file turns it on. While it is on, the
+renderer adds a `Use your pinned GitHub App` rule into Claude Code's `CLAUDE.md`
+and Codex's and Antigravity's `AGENTS.md`, telling sessions that plain `gh`
+returning 401 is expected and naming the three routes (`gh-app.mjs gh` for
+GitHub reads and PR work, the app's credential helper for git, and `poster.mjs`
+for posts). While it is
 on, the pact guards git and `gh`
 writes across local sessions in Claude Code, Codex and Antigravity so
 git writes to GitHub, and `gh` writes on your own repos, run as the GitHub
