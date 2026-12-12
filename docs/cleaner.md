@@ -61,7 +61,8 @@ The ask rule on the override matches any text that holds `cleaner.mjs`,
   branch ([The branch](#the-branch)), only when git exited 0 and the folder is
   gone. It deletes a stranded branch the same way.
 - `remove --override` takes a folder and its 16-hex override tag, as
-  `<folder>=<tag>`, comma between pairs. It is the only way past a refusal.
+  `<folder>=<tag>`, comma between pairs. It is the only way past a
+  refusal to remove a worktree, but for [settled submodules](#what-it-never-does).
 - `--recoverable` keeps more, so that only what can be recovered goes (see
   [With `--recoverable`](#with---recoverable)). Give it to both commands: a
   tag from a run without it never passes a run with it.
@@ -78,12 +79,7 @@ with an override tag, a third line, a checkpoint, says who may pass it.
 - **In use:** a worktree that is, or holds, the `cwd` of a Claude Code
   session status file (`~/.claude/sessions/*.json`, on the system the cleaner
   runs on), or the cleaner's own cwd, compared both as written and by real
-  path, so a link either way still keeps it. A status file outlives a stopped
-  process, so one whose process is gone holds nothing: its file is named for
-  its `pid`, no such process runs, and its `pidDomain` is the cleaner's own (the
-  host name; on Linux the machine id and the pid namespace). A live or reused
-  pid, no `pidDomain`, or one from another machine, container, sandbox or WSL
-  start keeps the worktree; the next Claude Code start there clears the file. A path written with two leading
+  path, so a link either way still keeps it. A path written with two leading
   separators or under `/net` (in any case on macOS, where `/Network/Servers`
   counts too; not on Windows), or one that reaches such a path through a link
   or a chain of links, through a link whose target is not a plain local path
@@ -97,6 +93,13 @@ with an override tag, a third line, a checkpoint, says who may pass it.
   run doesn't see WSL sessions, or the other way. Live Codex or Antigravity
   sessions in other processes are not detected as in use. Finished sessions:
   [below](#a-finished-session).
+- **Not in use: a status file whose process is gone.** The file outlives a
+  stopped process, so it holds nothing once all of these are true: it is named
+  for its `pid`, no such process runs, and its `pidDomain` is the cleaner's
+  own (the host name; on Linux the machine id and the pid namespace). A live or
+  reused pid, no `pidDomain`, or one from another machine, container, sandbox
+  or WSL start keeps the worktree; the next Claude Code start there clears the
+  file.
 - **Commits found nowhere else, on a detached HEAD:** a worktree whose
   detached HEAD has commits on no branch and no remote. After the folder
   goes, nothing would name them. On a branch the same commits are a soft risk
@@ -244,8 +247,8 @@ lifts the lock`.
 **The undo line.** It names a command to run from the repository root, with
 full hashes. With changed or untracked files it says `undo: none; the files
 above are gone for good`, then what is not restored. Otherwise it is `git worktree add` on the branch
-that stays, `git worktree add -b <branch> ...` when `branch -d` deletes the
-branch, or `--detach` on a detached head. Each says what it does not
+that stays, `git worktree add -b <branch> ...` when the branch is to be
+deleted, or `--detach` on a detached head. Each says what it does not
 restore: ignored files, the worktree's reflog, refs and config, the branch's
 reflog and upstream (the `-b` form) and the lock. The undo command runs the
 repository's own hooks and checkout filters. Nothing brings back a deleted
@@ -292,7 +295,8 @@ worktree remove` otherwise; `--force` is never given twice, so git's own lock
 check still holds at removal time. For a settled worktree, `remove` lifts
 only a stopped session's lock and passes `--force` once. On a refusal, the lock is put back with its
 old reason and the report says `some listed files may already be gone` when
-files were listed. `branch -d` runs unless the branch stays.
+files were listed. The branch then goes or stays as
+[The branch](#the-branch) says.
 
 ## With `--recoverable`
 
@@ -375,10 +379,13 @@ says why:
 | --- | --- |
 | `it holds commits on no remote`, with or without `and git does not count it as merged` | Push the branch, then run `show` again. If nobody wants the commits, the owner deletes it by hand. |
 | `it moved since the read` | Run `show` again. |
-| `another worktree, a rebase or a bisect uses it` | Finish that first, then run `show` again. |
+| `another worktree, a rebase or a bisect uses it` | Finish that first, then run `show` again. It also prints when git's state couldn't be read: if you find none of these, run `show` again. |
 | `whether a remote holds its commits could not be read`, or `git refused it` | Run `show` again; git's line, when there is one, says more. |
 
-`show` offers the branch again only when its name starts with `worktree-`. The
+`show` offers the branch again only when its name starts with `worktree-`; the
+owner checks any other and deletes it by hand. In a submodule, or a repository
+whose `.git` is not a folder, the cleaner can't tell what uses a branch, so
+every stranded branch is kept and only `git branch -d` deletes one. The
 cleaner trusts the local remote-tracking refs: one whose remote branch is gone
 counts as a remote until a prune. With `--recoverable`, a main worktree whose
 config names a program keeps every stranded branch. A gone worktree's session
@@ -506,9 +513,9 @@ there again. It
 asks no remote for anything, but
 in a partial clone a read without `--recoverable` could make git fetch a
 missing object. It never stops a live session. It unlocks a session lock, and lifts any other lock only for an
-override. Without an override, git's own refusals stand: a worktree with
+override. Without an override, git's refusal to remove a worktree stands: one with
 changed or untracked files, another lock or a submodule that isn't settled is
-left. Without
+left. A branch git refuses goes only as [The branch](#the-branch) says. Without
 `--recoverable`, a worktree's ignored files, such as `.env`, go with its
 folder; the name-back says so.
 
@@ -518,7 +525,7 @@ log.showSignature=false`, then the three pins, and without `GIT_DIR`, `GIT_WORK_
 `GIT_INDEX_FILE` and `GIT_COMMON_DIR`. Its output is fixed words and relative
 names, every name escaped and every file name in quotes; it never prints an absolute path, a session or job id, a pid,
 file contents, a stash subject or git's own output, but for one line. When
-git refuses a removal, `remove` prints `git said:` and git's last `fatal:`
+git refuses to remove a worktree or delete a branch, `remove` prints `git said:` and git's last `fatal:`
 line (else its last `error:` line, else its first line), with the worktree's
 path, the repository's and your home folder made relative, any
 `user:password@` dropped, cut to 300 characters, escaped and in quotes. It

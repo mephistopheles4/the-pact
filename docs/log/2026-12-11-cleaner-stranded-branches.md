@@ -6,7 +6,7 @@ After removing a worktree, the cleaner often said "left": git wouldn't delete th
 - **Leftover branches:** `show` lists each `worktree-*` branch with no worktree, with a tag when every commit is on a remote.
 - **Stopped sessions:** a status file whose process is provably gone no longer keeps its worktree. Any doubt still does.
 - **Not confirmed:** the form Claude Code's status files take on macOS. If it isn't the one expected, worktrees there stay in use as before.
-- **For the owner:** after the install, run `show` in the repository with the leftovers. About 183 branches should get a tag.
+- **For the owner:** after the install, a session runs `show` in the repository with the leftovers, then `remove --yes` with its tags, as a checkpoint. About 183 branches should get a tag.
 
 **Rolling back:** revert the merge and install. A deleted branch comes back with `git branch <name> <tip>`, the tip being in `remove`'s report, while a remote-tracking ref still holds it.
 

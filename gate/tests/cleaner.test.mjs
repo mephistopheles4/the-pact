@@ -3571,11 +3571,13 @@ test('PACT-267 C3: when git refuses, the branch stays if it moved, if anything e
     'a rebase': [HELD, f => plant(f, 'rebase-merge', 'head-name', `${ref}\n`)],
     'an am rebase': [HELD, f => plant(f, 'rebase-apply', 'head-name', `${ref}\n`)],
     'a rebase --update-refs': [HELD, f => plant(f, 'rebase-merge', 'update-refs', `${ref}\n${'1'.repeat(40)}\n${'0'.repeat(40)}\n`)],
-    'a bisect': [HELD, f => plant(f, '.', 'BISECT_START', 'worktree-x\n')],
+    'a bisect in the main worktree': [HELD, f => writeFileSync(join(f.root, '.git', 'BISECT_START'), 'worktree-x\n')],
     'a checkout elsewhere': [HELD, f => f.git(f.wt('other'), 'checkout', '-q', 'worktree-x')],
     'state that can\'t be read': [HELD, f => mkdirSync(admin(f, 'BISECT_START'))],
     'remotes that can\'t be read': ['whether a remote holds its commits could not be read', () => {}, args => args.includes('rev-list') && args.includes('--max-count=1')],
     'a moved tip': ['it moved since the read', f => f.git(f.root, 'update-ref', ref, 'main'), null, 'remove'],
+    // Past every check, so only the tip given to update-ref holds it.
+    'a tip moved at the last moment': ['git refused it\n {2}git said: "[^"\n]+"', f => f.git(f.root, 'update-ref', ref, 'main'), null, 'update-ref'],
   };
   for (const [name, [why, change, fails, at = '-d']] of Object.entries(cases)) {
     const f = makeRepo(t);
@@ -3586,7 +3588,7 @@ test('PACT-267 C3: when git refuses, the branch stays if it moved, if anything e
     let done = false;
     const { spawn } = recording((file, args, opts) => {
       if (fails?.(args)) return { status: 1, stdout: '', stderr: 'no' };
-      if (done || !args.includes(at) || !(args.includes('branch') || args.includes('worktree'))) return null;
+      if (done || !args.includes(at) || (at === '-d' && !args.includes('branch'))) return null;
       done = true;
       const r = at === 'remove' ? spawnSync(file, args, opts) : null;
       change(f);
@@ -3667,6 +3669,15 @@ test('PACT-267 C5: a worktree-* branch checked out anywhere, held by a paused re
   make('worktree-free');
   const s = f.run(['show']);
   assert.deepEqual([...s.out.matchAll(/^stranded branch (\S+)/gm)].map(m => m[1]), ['worktree-free'], s.out);
+
+  // In a submodule the main worktree git lists is its git folder, so what uses a branch can't be read there: none is offered.
+  const sup = makeRepo(t);
+  sup.git(sup.root, '-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', f.root, 'sub');
+  const sub = join(sup.root, 'sub');
+  sup.git(sub, 'branch', '--no-track', 'worktree-a', 'refs/remotes/origin/main');
+  const r = sup.run(['show'], { cwd: sub });
+  assert.match(stranded(r.out, 'worktree-a'), /\n {2}kept: a read failed, so it is kept\n$/, r.out);
+  assert.equal(tagsOf(r.out).length, 0, r.out);
 });
 
 // PACT-267 C6, C7
@@ -3692,6 +3703,10 @@ test('PACT-267 C6, C7: a status file whose process is gone in the cleaner\'s own
     'a domain the cleaner can\'t build': [{ pidDomain: null }, { pidDomain: null }],
   };
   for (const [name, [over, io]] of Object.entries(doubts)) assert.equal(kept(over, io), true, name);
+  const kill = t.mock.method(process, 'kill', () => { throw Object.assign(new Error('EPERM'), { code: 'EPERM' }); });
+  assert.equal(kept({}), true, 'a process the check may not ask about');
+  assert.ok(kill.mock.callCount() > 0);
+  kill.mock.restore();
   assert.equal(cleaner.pidDomain('linux', { read: () => '\n', link: () => 'pid:[1]', host: () => 'h' }), null, 'an empty machine id');
   assert.equal(cleaner.pidDomain('linux', { read: () => { throw new Error('no'); }, link: () => 'pid:[1]', host: () => 'h' }), null, 'a machine id that does not read');
   assert.equal(cleaner.pidDomain('darwin', { host: () => '' }), null, 'an empty host name');

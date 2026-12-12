@@ -1,7 +1,7 @@
 # Spec: the cleaner finishes what it removes
 
-Status: draft 2 (Standard tier, `PACT-267`), one pull request. Draft 2 took
-spec round 1's findings. A delta on
+Status: draft 3 (Standard tier, `PACT-267`), one pull request. Draft 2 took
+spec round 1's findings, draft 3 Test round 1's (a submodule, S2). A delta on
 [ADR 0124](../adr/0124-the-cleaner-removes-worktrees-with-fixed-commands-and-never-forces.md),
 which lets only `git branch -d` delete a branch, and on the cleaner's "in use"
 check. Every keep, tag and refusal not named here stays as it is. The spec
@@ -57,7 +57,8 @@ stranded branch (S3).
      ref in `rebase-merge/head-name`, `rebase-apply/head-name` or
      `rebase-merge/update-refs` (the branches `git rebase --update-refs` will
      move), or the short name in `BISECT_START`. A read that fails counts as
-     held.
+     held, and so does a main worktree whose `.git` is no folder (a submodule):
+     its state sits elsewhere, so every stranded branch there is kept.
 
    Then `git update-ref --no-deref -d refs/heads/<branch> <tip>` runs: git
    deletes the ref only if it is still at `<tip>`. `git config --local
@@ -144,7 +145,8 @@ Mac.
 - **C4** `show` offers a stranded branch by tag and `remove` deletes it. A
   moved tip reads as changed. One holding commits on no remote gets no tag.
 - **C5** A `worktree-*` branch that is checked out anywhere, whose folder is
-  still there, or that is the default branch is not offered.
+  still there, or that is the default branch is not offered, nor is any in a
+  submodule.
 - **C6** A status file with a gone pid and the cleaner's own domain no longer
   keeps its worktree.
 - **C7** Each doubt in S4 still keeps it.

@@ -23,9 +23,9 @@
 // worktree counts as removed. show also offers each `worktree-*` branch left
 // with no worktree (stranded), by tag, when a remote-tracking ref holds its tip.
 //
-// A status file whose process is gone holds nothing (PACT-267): its pidDomain
-// is the cleaner's own, so its pid means the same here, and signal 0 says no such
-// process. Any doubt keeps the worktree in use.
+// A status file holds nothing once its process is provably gone (PACT-267): it is
+// named for its pid, its pidDomain is the cleaner's own, so that pid means the
+// same here, and signal 0 finds no such process. Any doubt keeps the worktree.
 //
 // A finished background session (PACT-80) is one whose status file says kind
 // "bg", status "idle", an 8-hex jobId that opens its sessionId, a positive pid
@@ -49,7 +49,8 @@
 // whose worktree is already gone gets its own block and tag. Any doubt leaves
 // the session on the list, named with a fixed reason, and never sets the exit.
 //
-// The override (#523) is the one way past a refusal. A soft risk (changed or
+// The override (#523) is the one way past a refusal to remove a worktree, but
+// for settled submodules (below). A soft risk (changed or
 // untracked files, commits found nowhere else on a branch, a lock that is not
 // a stopped session's) gets a warning naming what is lost, an undo line with
 // full hashes, and a 16-hex override tag, and remove --override
@@ -78,7 +79,7 @@
 // Output is fixed words, names relative to .claude/worktrees/ or the
 // worktree, branch names, short hashes, stash refs and counts, every name
 // escaped. git's own output is never printed, but for one line when git refuses
-// a removal (PACT-170): its last fatal line, paths made relative, any URL
+// to remove a worktree or delete a branch (PACT-170): its last fatal line, paths made relative, any URL
 // credential dropped, cut to 300 characters, escaped and quoted. Package links
 // (inside node_modules, leading inside the worktree, read without a stat or a
 // real-path call) don't keep a worktree in the default mode; remove unlinks
@@ -737,7 +738,7 @@ function branchGoneIn(git, main, branch) {
 /**
  * The full ref of every branch something uses (spec 0037 S2): checked out in a worktree of `records`, or named by a
  * rebase or bisect under way in the main worktree or a linked one, which git's worktree list shows as detached. null
- * when a read fails. `update-refs` also holds hashes, which match no ref.
+ * when a read fails, or the main worktree's `.git` is no folder. `update-refs` also holds hashes, which match no ref.
  * @param {Record<string, string>[]} records
  * @param {string} main
  * @returns {Set<string> | null}
@@ -755,6 +756,8 @@ function usedBranches(records, main) {
   };
   try {
     const gitDir = join(main, '.git');
+    // In a submodule or with a separate git folder, rebase and bisect state sits elsewhere, so nothing can be told.
+    if (!lstatSync(gitDir).isDirectory()) return null;
     const linked = unlessMissing(() => readdirSync(join(gitDir, 'worktrees'))) ?? [];
     for (const dir of [gitDir, ...linked.map(/** @param {string} n */ n => join(gitDir, 'worktrees', n))]) {
       for (const file of [join('rebase-merge', 'head-name'), join('rebase-apply', 'head-name'), join('rebase-merge', 'update-refs'), 'BISECT_START']) {
@@ -1859,7 +1862,7 @@ function listLines(title, names, show = quoted, cap = LISTED) {
  * The undo line (#523): the first form that applies, with every name escaped.
  * `files`: the removal deletes changed or untracked files, which nothing
  * brings back. `stays`: the branch stays, so the worktree is added on it;
- * otherwise `branch -d` deletes it and `-b` makes it again. Each form but
+ * otherwise the branch is deleted and `-b` makes it again. Each form but
  * `none` says what it does not restore.
  */
 function undoLine(f, { files, stays }) {
@@ -2118,9 +2121,9 @@ function removeCore(git, item, main, platform, lines, counts, { again: reread, f
   }
   if (!ok) return left(refusedFor(f), [...note, ...relock]);
   // The folder and git's record went, so the worktree counts as removed, whatever its branch does (PACT-267).
-  const gone = f.branch === null || f.branchKept ? { ok: true } : deleteBranch(git, main, f.branch, f.tip);
-  const tail = !gone.ok ? `; branch ${esc(f.branch)} kept: ${gone.why}` : gone.pinned ? `; branch ${esc(f.branch)} was at ${f.tip}` : '';
-  const why = gone.stderr === undefined ? [] : said({ stderr: gone.stderr });
+  const deleted = f.branch === null || f.branchKept ? { ok: true } : deleteBranch(git, main, f.branch, f.tip);
+  const tail = !deleted.ok ? `; branch ${esc(f.branch)} kept: ${deleted.why}` : deleted.pinned ? `; branch ${esc(f.branch)} was at ${f.tip}` : '';
+  const why = deleted.stderr === undefined ? [] : said({ stderr: deleted.stderr });
   if (again) {
     const c = item.risk.changed.length;
     const u = item.risk.untracked.length;
@@ -2130,7 +2133,7 @@ function removeCore(git, item, main, platform, lines, counts, { again: reread, f
       ...(f.lock !== null ? ['lock removed'] : []),
       ...(f.branchKept === COMMITS ? [`branch ${esc(f.branch)} kept with ${f.unpushed} commits`] : []),
     ];
-    const undo = undoLine(f, { files: c + u > 0, stays: Boolean(f.branchKept) || !gone.ok });
+    const undo = undoLine(f, { files: c + u > 0, stays: Boolean(f.branchKept) || !deleted.ok });
     lines.push(`${head}: removed, overridden: ${parts.join(', ')}${tail}`, ...why, undo);
     counts.removed += 1;
     item.removedOk = true;
