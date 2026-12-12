@@ -415,7 +415,7 @@ const TOOL_PARTS = new Map(/** @type {Array<[string, Readonly<{ mark: string, te
   })],
   ['gh-app', Object.freeze({
     mark: 'tool-gh-app',
-    template: Object.freeze(['- **Use your pinned GitHub App:** set `GIT_CONFIG_GLOBAL` to `"$env:USERPROFILE/.pact/gh-app-__PACT_PROVIDER__.gitconfig"` (POSIX: `"$HOME/.pact/gh-app-__PACT_PROVIDER__.gitconfig"`) and `GIT_TERMINAL_PROMPT=0` on git writes, and run GitHub writes through `"$HOME/.pact/tools/poster.mjs"` (when on) or `node "$HOME/.pact/tools/gh-app.mjs" gh --provider __PACT_PROVIDER__`.']),
+    template: Object.freeze(['- **Use your pinned GitHub App:** plain `gh` failing with 401 is expected while an agent app is pinned—take the app route without asking. Run GitHub reads and PR work through `node "$HOME/.pact/tools/gh-app.mjs" gh --provider __PACT_PROVIDER__`, git writes through the app\'s credential helper (set `GIT_CONFIG_GLOBAL` to `"$env:USERPROFILE/.pact/gh-app-__PACT_PROVIDER__.gitconfig"`, POSIX `"$HOME/.pact/gh-app-__PACT_PROVIDER__.gitconfig"`, and `GIT_TERMINAL_PROMPT=0`), and posts through `"$HOME/.pact/tools/poster.mjs"` (when on).']),
   })],
   ['signet', Object.freeze({
     mark: 'tool-signet',
