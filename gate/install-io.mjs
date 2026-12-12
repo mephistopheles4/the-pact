@@ -85,7 +85,7 @@ function throughLinkWith(ops, root, rel) {
 }
 
 /**
- * The link test for a path under the home folder (spec 0007 S4, S9): a
+ * The link test for a path under the home folder: a
  * harness's top folder may itself be a link, as a person's ~/.claude may be,
  * and is taken at its real path; the neutral home may not be one.
  */

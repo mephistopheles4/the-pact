@@ -1,4 +1,4 @@
-// The pact's shared guard (spec 0007 S8, spec 0009 S3). A harness's
+// The pact's shared guard. A harness's
 // PreToolUse hook runs a thin wrapper beside this file before the calls it
 // matches; the wrapper hands the call here, and this answers it against
 // rules.json and (lazily on identity candidates) github.json. It reads them
@@ -2006,7 +2006,7 @@ function validateRules(rules) {
   return rules;
 }
 
-/** The rule table's text as its rules; backwards-compatible with callers before Spec 0009. */
+/** The rule table's text as its rules alone; parseTableDoc gives the `identity` block too. */
 export function parseTable(text) {
   let doc;
   try {

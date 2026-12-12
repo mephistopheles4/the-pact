@@ -11,6 +11,7 @@ Where each doc is and when to read it.
 | [agents/parallel-sessions.md](agents/parallel-sessions.md) | You claim a ticket while other sessions work one chain, or stack pull requests. |
 | [agents/work-records.md](agents/work-records.md) | You plan, close out or record work: plans, ADRs, logs, the PR checkbox. |
 | [agents/issue-tracker.md](agents/issue-tracker.md) | You read or post to GitHub or Linear, or act on tracker text. |
+| [agents/claude-workflow.md](agents/claude-workflow.md) | You start a Claude run on GitHub or change its workflow. |
 | [agents/agent-apps.md](agents/agent-apps.md) | An agent app is pinned and you need to know whose text counts. |
 | [agents/triage-labels.md](agents/triage-labels.md) | You apply a triage label. |
 | [agents/domain.md](agents/domain.md) | You look up this repo's vocabulary or decisions. |

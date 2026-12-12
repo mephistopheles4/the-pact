@@ -1,6 +1,6 @@
 # The cloud setup is retired for now
 
-PACT-191. Supersedes [ADR 0038](0038-the-cloud-copy-is-generated-through-the-render-and-seam-a.md), [ADR 0088](0088-the-cloud-setup-installs-a-pinned-verified-node.md) and [ADR 0091](0091-the-cloud-setup-fetches-third-party-code-by-pinned-commit.md), and [ADR 0094](0094-the-pact-has-a-default-configuration-and-skill-sources.md) in part: its rule that the cloud setup fetches a configuration's skill sources. [Spec 0029](../spec/0029-retire-cloud-setup.md) has the full list of what changed.
+PACT-191. Supersedes [ADR 0038](0038-the-cloud-copy-is-generated-through-the-render-and-seam-a.md), [ADR 0088](0088-the-cloud-setup-installs-a-pinned-verified-node.md) and [ADR 0091](0091-the-cloud-setup-fetches-third-party-code-by-pinned-commit.md), and [ADR 0094](0094-the-pact-has-a-default-configuration-and-skill-sources.md) in part: its rule that the cloud setup fetches a configuration's skill sources. [Spec 0029](https://github.com/mephistopheles4/the-pact/blob/ea956b7ee75e31d6252c3f13e44441d1aee31fb9/docs/spec/0029-retire-cloud-setup.md) has the full list of what changed.
 
 ## Decision
 

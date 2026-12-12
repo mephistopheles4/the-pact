@@ -1,4 +1,4 @@
-// The guard through the install (spec 0007 S8): the files and hooks one apply
+// The guard through the install: the files and hooks one apply
 // writes into Codex and Antigravity, the trust step it prints, the person's
 // own hooks it keeps, drift, and taking the guard out again (C15, C16). The
 // guard itself, run through the hook's command, is in guard.test.mjs.
@@ -25,7 +25,7 @@ const put = (h, rel, doc) => {
 const config = (h, doc) => put(h, '.pact/config.json', { schema: 1, ...doc });
 // No command, so no skill is asked on: the table holds the switches' rules alone.
 const ON = { tools: ['cleaner'], commands: [] };
-// The usage hook (spec 0030) is off where a test checks the guard alone; C15 has both on.
+// The usage hook is off where a test checks the guard alone; C15 has both on.
 const NO_USAGE = { settings: { 'usage-pause': false } };
 const OFF = { tools: [], commands: [], ...NO_USAGE };
 const COMMAND_MATCHER = 'run_command|manage_task|send_command_input';
@@ -34,7 +34,7 @@ const MY_GROUP = { PreToolUse: [{ matcher: 'run_command', hooks: [{ command: 'ec
 const record = h => json(h, '.pact/install.json');
 const guardEntries = h => record(h).entries.filter(e => e.key.startsWith('guard.'));
 const WIN = process.platform === 'win32';
-// On Windows each wrapper has a launcher beside it (S8).
+// On Windows each wrapper has a launcher beside it.
 // #PACT-121 #PACT-119 C7
 const GUARD_FILES = [...(WIN ? ['antigravity.cmd', 'codex.cmd'] : []), 'antigravity.mjs', 'claude.mjs', 'codex.mjs', 'guard.mjs', 'rules.json'].sort();
 /** The hook's command run through the platform's shell: on Windows, Windows PowerShell, since Codex runs hooks under PowerShell. */

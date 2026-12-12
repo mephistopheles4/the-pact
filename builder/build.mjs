@@ -7,7 +7,7 @@
 //   node builder/build.mjs --builder <file> --out <page>   check it, then write a page from it, to a new file outside any repo, Claude folder and pact folder
 //   node builder/build.mjs --builder <file>                check it, then write the page to ~/.pact/scriptorium.html, replacing the last one
 //   node builder/build.mjs --builder <file> --texts        check it, then print each part it changes as the page saves it
-//   node builder/build.mjs --overview <page>               write the setup the install would write now, across harnesses, to a new page (spec 0008 D6)
+//   node builder/build.mjs --overview <page>               write the setup the install would write now, across harnesses, to a new page
 //
 // The page's own script is builder/scriptorium.mjs (PACT-153), which the type
 // check reads; the build puts it into the page from its 'use strict' line on.
@@ -96,8 +96,8 @@ const DATA_RE = /\/\* pact-data:begin \*\/[\s\S]*?\/\* pact-data:end \*\//;
 // The parts' compiler and checks, copied in from builder/parts.mjs (#262), so the page and the check share one compiler.
 const PARTS_CODE_RE = /\/\* parts-code:begin \*\/[\s\S]*?\/\* parts-code:end \*\//;
 const PARTS_FILE = join(dirname(fileURLToPath(import.meta.url)), 'parts.mjs');
-// The installer's harness descriptions and renderer, copied in from gate/ (spec
-// 0007 S11), so the page shows what the install would write.
+// The installer's harness descriptions and renderer, copied in from gate/,
+// so the page shows what the install would write.
 const RENDER_CODE_RE = /\/\* render-code:begin \*\/[\s\S]*?\/\* render-code:end \*\//;
 // The page's own script (PACT-153), kept as a module the type check reads and put into the page at each build.
 const PAGE_CODE_FILE = join(dirname(fileURLToPath(import.meta.url)), 'scriptorium.mjs');
@@ -339,8 +339,8 @@ function templateLines(renderSrc, re, name, number = 'N') {
 /**
  * The rules file as the page shows it: the source without its mark comments.
  * A configurable part keeps its source text between two labels, and a rule
- * that renders only when something is on, or only in some harnesses (spec 0007
- * S7), stands at its place under a label saying what.
+ * that renders only when something is on, or only in some harnesses,
+ * stands at its place under a label saying what.
  */
 function rulesText(src, renderSrc) {
   // Reads a fixed-template part's lines from the renderer: a pact tool's, or the setup offer's.
@@ -385,7 +385,7 @@ function pactText(root, src, renderSrc) {
 const knownHarnesses = root => parseKnown(readFileSync(join(root, ...KNOWN_REL.split('/')), 'utf8'));
 
 /**
- * What the page needs to say what each harness receives (spec 0007 S11): the
+ * What the page needs to say what each harness receives: the
  * descriptions, the pact's command files, the rules source and its open marks,
  * and the lines a configuration adds to it, read from gate/render-core.mjs.
  */
@@ -406,7 +406,7 @@ function harnessData(root, src, renderSrc) {
 }
 
 /**
- * What this machine's pact folder says (spec 0007 S11), read only for the page
+ * What this machine's pact folder says, read only for the page
  * at its fixed path: the config's harnesses, commands and tools, and the rows
  * the install dry run would list. Returns { data, findings }; what the
  * installer would refuse is a finding naming no text from the file, and the
@@ -1007,7 +1007,7 @@ const escapeHtml = s => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').repla
 
 /**
  * What the install would write for each harness from the configuration under
- * `home` now (spec 0008 D6): { columns: [{ id, heading, ... }], names } from the
+ * `home` now: { columns: [{ id, heading, ... }], names } from the
  * installer's own renderer, or { refusals }, its lines.
  */
 export function overviewData(root, home = homedir()) {

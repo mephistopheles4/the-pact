@@ -412,7 +412,7 @@ test('bad case: the installer\'s harness renderer changed makes the committed pa
   assert.notEqual(buildPage(root, PAGE), PAGE);
 });
 
-// ------------------------------------------------------------ spec 0008 C9: one harness's agent models
+// ------------------------------------------------------------ PACT-111 C9: one harness's agent models
 
 /** The lines of `after` that differ from `before`, per file: { path: [new lines] }. */
 function changedLines(before, after) {
@@ -529,7 +529,7 @@ test('0008 C9: a page rebuilt from the saved configuration shows it, and saves i
   assert.deepEqual(JSON.parse(kept.files[0].text).harnesses, JSON.parse(config).harnesses);
 });
 
-// ------------------------------------------------------------ spec 0008 C10: across harnesses, and the overview page
+// ------------------------------------------------------------ PACT-111 C10: across harnesses, and the overview page
 
 /** What one harness's rendered files say, read here: the models line, each tier's cells and each agent's model and effort. */
 function readColumn(rendered, id) {

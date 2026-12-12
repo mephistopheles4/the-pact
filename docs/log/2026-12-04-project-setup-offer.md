@@ -13,5 +13,5 @@ In a git repository with no threat model and no "Business drivers", the first se
 ## Record
 
 - Issue: `PACT-162`
-- Spec: [0023](../spec/0023-project-setup-and-guard-audit.md)
+- Spec: [0023](https://github.com/mephistopheles4/the-pact/blob/ea956b7ee75e31d6252c3f13e44441d1aee31fb9/docs/spec/0023-project-setup-and-guard-audit.md)
 - The live runs and the Test round: comments on `PACT-162`

@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// The owner's command that makes a stable release (spec 0007 S10, decision 177):
+// The owner's command that makes a stable release:
 //   node gate/release-promote.mjs v1.<n>.0-beta.<k>
 // It tags that beta's commit v1.<n>.0 through the GitHub API, and takes a
-// legacy v1.<n>.0-rc.<k> the same way (spec 0009 S4). Make the first stable
+// legacy v1.<n>.0-rc.<k> the same way. Make the first stable
 // release from a -beta: an -rc commit's bootstrap can't read -beta tags, so
 // npx's default would then hide every beta. It uses the token of the
 // account that runs it: GH_TOKEN when set, else the one `gh auth token` prints.

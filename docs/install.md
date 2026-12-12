@@ -24,6 +24,7 @@ Claude Code session on your machine.
 
 - [Before you install](#before-you-install)
 - [Where the pact installs](#where-the-pact-installs)
+  - [A harness description](#a-harness-description)
   - [Skill links and copies](#skill-links-and-copies)
   - [Codex's shell environment policy](#codexs-shell-environment-policy)
 - [Before the first install into `~/.pact`](#before-the-first-install-into-pact)
@@ -97,14 +98,65 @@ Claude Code's `settings.json` when `signet` or `agent-identity` is on.
   the three its rules name, and `agentModels`, a model per agent, `*` for the
   rest, laid over the known ones. Antigravity's agents take their model from
   `agentModels`, unless an agent's file or setting names a model outright.
-- **Efforts.** `efforts` lists `<effort>` models' efforts. Refusals:
-  `harness-shape`, `agent-effort`.
+  A model your agents or tables name outright, such as `opus`, is written as it
+  is in every harness, and the dry run warns for each other harness that may not
+  have it. Your own model names go into the rules and agent files, which sessions
+  read and may quote, so the dry run says so without printing them.
+- **Efforts.** `efforts` lists the efforts an `<effort>` model takes. An agent
+  whose effort the harness doesn't take gets the nearest lower one it does, or
+  its lowest, with a warning. A tier-table cell at such an effort stays as
+  written, with a warning. An `agentModels` key that names no pact agent warns.
+  Refusals: `harness-shape`, and `agent-effort` for an agent file with no valid
+  effort.
+- **What each harness receives.**
+  - *Claude Code* gets the agents as they are, with each role turned into a model.
+  - *Codex* gets each agent as a TOML file. The tool list is dropped, since Codex
+    can't hold an agent to one. Apps, plugins, memories and the
+    permission-request tool are turned off, and the instructions open by saying to
+    read only through shell commands that only read.
+  - *Antigravity* gets the agents with its own names for the six tools the pact
+    uses. A tool it has no name for is dropped with a warning, and so is the
+    effort line.
 - **Your own harness** goes under `harnesses.own`, as a description with the
-  fields of the known ones (spec 0007, S5). It gets the
+  fields [below](#a-harness-description). It gets the
   cleaner's line in its rules only when it lists `cleaner` in `capabilities`.
   A description the pact can't take
   refuses (`harness-id`, `harness-format`, `harness-path`,
   `harness-shape`, `harness-field`).
+
+### A harness description
+
+| Field | What it holds |
+| --- | --- |
+| `id` | a lower-case letter, then up to 31 more letters, digits or dashes; not `pact` or `skills` |
+| `name` | one line, at most 64 characters |
+| `detect` | the folder whose presence means the harness is here |
+| `rules` | `path`, a `.md` file; optional `cap`, the most bytes the rules may take, and `sharedCap`, a limit your project files share |
+| `agents` | `dir` and `format`: `claude-md`, `codex-toml` or `antigravity-md` |
+| `skills`, `commands` | `dir` |
+| `hooks` | `file`, a `.json` file, and `format`: `claude`, `codex` or `antigravity` |
+| `models` | `planning`, `executor` and an optional `light`, each one word; `<effort>` may appear once in it |
+| `agentModels` | a model per agent name, `*` for the rest; never with `<effort>` |
+| `efforts` | some of `low`, `medium`, `high`, `xhigh`, `max`, in that order; all five when absent |
+| `defaultInstall` | `false` keeps a detected harness out until the list names it |
+| `capabilities` | what the install may rely on, below |
+
+A harness of your own needs `name`, `detect` and `rules`. Every path is `~/…` or
+a full path under your home folder, outside `~/.pact`, any git work tree and any
+secret store. An entry with a known id replaces that harness's fields one by one,
+and the dry run warns with each field's name. `agentModels` goes over the known
+one name by name, and `efforts` replaces the list whole.
+
+| Capability | What it means |
+| --- | --- |
+| `subagents` | it can start a lens as an agent; without it, the rules say to run each lens in a separate session |
+| `tool-limits` | an agent file can take tools away; without it, the rules call for the tree check |
+| `cleaner` | the rules carry the cleaner's line |
+| `archive` | a session can be archived, which `finis` does |
+| `settings-env` | it takes the gh environment from its settings |
+| `explicit-skills` | a skill can be kept from the model's own use |
+| `skill-copies` | it finds no linked skill folder, so skills are copied |
+| `native-rules`, `hook-ask`, `hook-trust` | they describe the harness only; nothing reads them |
 
 ### Skill links and copies
 
@@ -277,6 +329,11 @@ In a POSIX shell:
 env -u NODE_OPTIONS node gate/install.mjs
 ```
 
+`--home <path>` installs under another home folder, for tests and CI; the release
+command takes it too. It must be a full local path outside any git work tree.
+Nothing else moves a harness's folders: the install reads no `CODEX_HOME` or
+`CLAUDE_CONFIG_DIR`.
+
 With no option, the script writes nothing in your home folder. It
 still runs code from your clone, with your rights: the install script and the
 pact's check. So run it only on a clone you trust. It checks the committed files and prints what an install would do. Read these
@@ -293,7 +350,17 @@ parts:
   parts from `Drift:` to `settings.json:` then come in blocks: `== pact home
   (.pact) ==` for the pact's own files, then one per harness. Those from
   `Backup:` on print once. A harness you described with hooks
-  gets `guards unverified for <id>`.
+  gets `guards unverified for <id>`. Refusals here:
+  - `rules-cap`: the rendered rules are larger than the harness takes
+    (Antigravity 24,000 bytes; Codex 32,768, shared with your project files, with
+    a warning above half of it).
+  - `harness-unknown`: `harnesses.install` names a harness nothing describes.
+  - `harness-gone`: the last install's record lists a harness your configuration
+    no longer describes. Describe it again, or write an install list that leaves
+    it out.
+  - `agent-toml`: an agent's text holds `'''`, which a Codex file can't carry.
+  - `agent-tools`: an agent would reach Antigravity with no tools, or without a
+    read tool it asks for.
 - **`Drift:`.** On a later install, the number of installed files and
   settings entries changed since the last one. If it isn't 0, stop: `--apply` refuses, and you
   would lose those edits. On a first install it is 0.
@@ -730,7 +797,7 @@ the install puts in the usage hook, apart from `auto-compact-window`; see
 the rule that offers `/pact:inscribe` once per project; it is on by default, the
 builder's Settings holds its switch, and a project can't set it. Sessions note
 each offer in `~/.pact/projects.txt`, which the install never reads, writes or
-deletes. To be offered again, delete the project's line. `checkpoint-stops` is retired: no checkpoint waits, and a configuration or project file that still sets it gets a dry-run WARN and the key is ignored. The canvas edits the workflow playbooks (`config.json.workflows` with `blocks/workflow-<id>.md`), Settings
+deletes. Each line is `offered`, `done` or `never`, then the repository, and any line for a repository silences the offer there. To be offered again, delete the project's line. Turning `inscribe` off in `commandsOff` takes the offer out of the rules too ([ADR 0210](adr/0210-the-setup-offer-is-rules-text.md)). `checkpoint-stops` is retired: no checkpoint waits, and a configuration or project file that still sets it gets a dry-run WARN and the key is ignored. The canvas edits the workflow playbooks (`config.json.workflows` with `blocks/workflow-<id>.md`), Settings
 the tiers and sensitive work, and the Agents dialog the lens roster, the
 qualities and the cost limits; `examples/pact-config/config-parts.json` edits `tiers`, `workflow`, `lenses` and `qualities`, with the
 session line and the `sensitive` key set. The `sensitive` key holds your labels
@@ -788,6 +855,7 @@ anything is fetched.
 
 Every install sets Claude Code's auto-compact
 window and installs a small hook that carries a session through compaction.
+Codex and Antigravity get no such hook.
 It needs Claude Code 2.1.318 or later, Node 24 or later (the
 installer's own floor) and `node` on the PATH.
 
@@ -861,7 +929,8 @@ installer's own floor) and `node` on the PATH.
 The rules' Usage guard asks a session to park its work before it passes your
 usage lines. The usage hook gives the session the figure: once per window, it
 tells the session that it has passed the 5-hour or weekly line, with the
-share used, the line and the reset. It never stops a turn.
+share used, the line and the reset. It never stops a turn
+([ADR 0211](adr/0211-usage-figures-come-from-the-harness-and-only-inform.md)).
 
 - **When it installs.** While `usage-pause` or `usage-pause-session` is set
   (the weekly line is on at 75 by default), apart from `auto-compact-window`.
@@ -888,13 +957,26 @@ share used, the line and the reset. It never stops a turn.
   status line, so where `~/.gemini/antigravity-cli/` exists the install also
   sets `statusLine` in its `settings.json` to the pact's snapshot command,
   stacked below the CLI's own line (`stack_with_default`). A status line
-  command of yours there is wrapped and put back as it is in Claude Code. Off,
+  command of yours there is wrapped and put back as it is in Claude Code.
+  Antigravity names its quota buckets itself: of the buckets for one window the
+  most used counts, and one the script can't place is listed under `unknown` in
+  `~/.pact/usage/antigravity.json`. Codex gives its hooks no quota, so the script
+  reads it from the session's own transcript, whose path Codex passes to the
+  hook: the newest `token_count` event in the last 256 KB, with its 5-hour and
+  weekly windows. OpenAI doesn't promise that file's format. When the path is
+  missing or the file can't be read, only an earlier figure less than an hour old
+  can still count. Off,
   or with the harness taken out, the install takes these entries out, before
   it deletes the script.
 - **Off, or Claude Code taken out.** The install takes out the hook entries
   and the pact's `statusLine`, and puts your own status line command back
   exactly as it was. It reads your command back from the wrapped one, so a
   status line you changed by hand since the install stays as you left it.
+- **When it stays quiet.** A figure more than an hour old, or past its reset, is
+  never used. Claude Code gives figures only on a subscription, after the first
+  reply, and a subagent is never told. Antigravity's app, its IDE extension and
+  `-p` runs get a figure only while a command-line session wrote one within the
+  hour. The script makes no network call, and any error ends it with no output.
 - **Limits.** Your wrapped command has no time limit of its own, as an
   unwrapped status line has none. On Windows, the snapshot command runs your
   command through the shell `SHELL` names only when that is a Windows path;
@@ -976,6 +1058,10 @@ format, get the active rules from a `pact-guard` hook the install adds.
   the harness's own permissions decide. A guard that fails refuses every call
   its hook matches with `The pact's guard failed (<code>); run the pact's dry
   run.` (in Claude Code, as a `PreToolUse` `deny` JSON).
+- **How a refusal reaches the harness.** In Codex it is exit 2 with the reason on
+  standard error; with an empty one, Codex lets the call run. In Antigravity it is
+  a JSON answer with exit 0, since its documentation says a non-zero exit lets the
+  call through.
 - **Which pin it reads.** The guard reads `github.json` from the folder above its
   `rules.json`, so an install made with `--home` reads that home's pin. A harness
   of your own that uses the Codex or Antigravity hook format is judged as that
@@ -1023,7 +1109,7 @@ Seen on its command line, agy 1.2.14, on Windows
 
 ## Roll back to an older version
 
-**To a commit before the usage hook's install (spec 0030).** An older
+**To a commit before the usage hook's install.** An older
 installer leaves the pact's `statusLine` and usage hook entries in
 `settings.json`, calling a script it takes out. First set
 `"usage-pause": false`, take `usage-pause-session` out, and apply at the newer

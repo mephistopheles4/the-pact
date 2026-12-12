@@ -5,6 +5,7 @@ Read this before you install, roll back, change configuration, tools or a projec
 <!-- toc -->
 
 - [Changes here reach every project](#changes-here-reach-every-project)
+- [Releases](#releases)
 - [Rolling back](#rolling-back)
 
 <!-- /toc -->
@@ -53,6 +54,17 @@ how every session in every repo behaves. So:
   pact didn't write, or one changed since it wrote it, is yours: the dry run
   lists it under "Yours, left as is", and the install never overwrites,
   deletes or records it. Delete your file to get the pact's back.
+- **Never commit `pact/rules.source.md`.** The install makes it from
+  `pact/rules.md` for the builder kit, and a commit that holds one refuses
+  (`rules-source-in-tree`).
+- **Text for some harnesses only** sits between `<!-- pact:if <capability> -->` or
+  `<!-- pact:unless <capability> -->` and `<!-- pact:end -->`, and
+  `<!-- pact:models -->` becomes the line that names the harness's models. Blocks
+  don't nest. One that names an unknown
+  [capability](../install.md#a-harness-description), or doesn't close, refuses
+  (`render-block`). Every harness's skills come from one folder, `~/.pact/skills`,
+  so a command's block counts a capability only when every harness that reads the
+  folder has it.
 - **Configuration.** With no `~/.pact/config.json`, a home install
   renders the pact's default from `builder/default-config/`.
   The owner's settings live in `~/.pact/config.json`
@@ -137,12 +149,10 @@ how every session in every repo behaves. So:
   the file's text, with its `## Standing yeses` section first, its `### Skills the owner invoked`
   list inside it, and its `## Skills the agent invoked` section second, and the
   summary names the file; fails if any of these is missing. *Surfaces:* the same three on the Desktop Code tab, a `claude --bg`
-  session, a cloud session and an Opus session; the Windows run watches
+  session and an Opus session; the Windows run watches
   whether a `node` in a cloned project's folder is run before the PATH's.
-  *On any failure:* at home, set `auto-compact-window` to `0` and install; in
-  the cloud, revert the cloud part of the auto-compact setting (see the
-  install how-to), merged on the owner's word; either way, open an issue with
-  what was seen.
+  *On any failure:* set `auto-compact-window` to `0` and install, and
+  open an issue with what was seen.
 - **Agent settings.** The file's `agents` key may set any pact agent's
   `model` and `effort`, `scout` included. The model is any model
   Claude Code takes: an alias such as `opus`, `sonnet`, `haiku`, `fable` or
@@ -163,8 +173,7 @@ how every session in every repo behaves. So:
   `"tools": ["poster"]`; a project configuration may not hold the list, and
   no preset or shared builder file turns one on. A tool that is on installs
   to `.pact/tools/<name>.mjs`, gets a `WARN` line in the dry run, and fills its
-  marked part of the rules file, which stays empty while it is off. The cloud
-  copy installs none.
+  marked part of the rules file, which stays empty while it is off.
 - **The builder page.** [`builder/scriptorium.html`](../../builder/scriptorium.html)
   builds a configuration without writing JSON. Its own script is
   [`builder/scriptorium.mjs`](../../builder/scriptorium.mjs): edit it there,
@@ -196,6 +205,14 @@ how every session in every repo behaves. So:
   folder, any `.claude` or `.pact` folder, or over a file
   ([ADR 0171](../adr/0171-the-scriptorium-page-has-a-fixed-path-in-the-claude-home.md),
   [ADR 0174](../adr/0174-the-scriptorium-page-shows-the-harnesses-and-lives-in-the-pact-folder.md)).
+- **The page's agent-by-harness table** writes one `agentModels` key on the
+  harness's own entry, and "as the default says" removes only that key. An agent
+  your configuration gives a model outright is shown locked in every harness.
+  Antigravity's lists also offer `inherit`, `pro`, `flash` and `flash_lite`.
+- **The table alone.** `node builder/build.mjs --overview <file>` writes the
+  across-harnesses table, from the home configuration or the pact's default one,
+  to a new page outside any repo. It holds no path, installs nothing and takes no
+  other flag.
 - **Review output.** To read what a configuration does before installing it,
   add `--review-folder <full path>`. Once every check for the run has passed, the
   script writes `rendered-rules.txt` and `config.diff` (the change from the
@@ -226,6 +243,19 @@ how every session in every repo behaves. So:
   installed, not the configuration files: a file changed after the dry run
   still installs if it renders the same bytes, which can never be looser
   than the configuration the dry run showed.
+
+## Releases
+
+[Install from a release](../install.md#install-from-a-release) is the owner's how-to, and [ADR 0208](../adr/0208-releases-are-tags-and-the-owner-makes-the-stable-ones.md) has the reasons.
+
+- **How the job numbers a tag.** On a green push, the release job tags `main`'s
+  tip as a beta of the next minor after the highest stable release, one past that
+  minor's highest beta. It tags nothing when `main` has moved on, or when a
+  release tag already points at the commit. It never makes a stable, `-rc` or
+  major tag.
+- **A beta that blocks the job.** Anyone who can write to the repo can make a
+  beta, and one with a huge last number can stop the numbering. The owner then
+  lifts the rule against deleting tags, deletes that tag and puts the rule back.
 
 ## Rolling back
 

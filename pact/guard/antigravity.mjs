@@ -1,4 +1,4 @@
-// Antigravity's wrapper for the pact's shared guard (spec 0007 S8). The
+// Antigravity's wrapper for the pact's shared guard. The
 // PreToolUse hook runs it, the call as JSON on standard input, before a command
 // runs and before a line is typed into a program left running. An answer is a JSON decision on
 // standard output with exit 0: `deny`, or `force_ask`, which asks the person

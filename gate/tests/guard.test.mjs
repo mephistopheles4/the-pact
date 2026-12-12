@@ -1,4 +1,4 @@
-// The shared guard (spec 0007 S8): the rule table, the guard's matching, each
+// The shared guard: the rule table, the guard's matching, each
 // harness's wrapper run through the rendered hook's exact command, the failures
 // it answers closed (C12 to C14), and the hooks file merge (C16). The install
 // that writes them is in guard-install.test.mjs. The script and wrappers under
@@ -214,7 +214,7 @@ test('a long adversarial command is judged well inside the hook\'s timeout', () 
 
 test('the hook command names its script by full path: the wrapper with NODE_OPTIONS cleared, and on Windows the launcher through cmd.exe', () => {
   assert.equal(core.guardCommand({ script: "/home/o'x/.pact/guard/codex.mjs", platform: 'linux' }), "env -u NODE_OPTIONS node '/home/o'\\''x/.pact/guard/codex.mjs'");
-  // One text for cmd and PowerShell (S8): the launcher beside the wrapper, its exit code passed on.
+  // One text for cmd and PowerShell: the launcher beside the wrapper, its exit code passed on.
   const win = 'C:\\Windows\\System32\\cmd.exe /d /c call "C:\\Users\\a b\\.pact\\guard\\codex.cmd" ; exit $LASTEXITCODE';
   for (const systemRoot of ['C:\\Windows', 'C:\\WINDOWS', 'c:\\windows\\', undefined]) assert.equal(core.guardCommand({ script: 'C:\\Users\\a b\\.pact\\guard\\codex.mjs', platform: 'win32', systemRoot }), win, String(systemRoot));
 });

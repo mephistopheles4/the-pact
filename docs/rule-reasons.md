@@ -60,7 +60,7 @@ This file is never installed.
 | Guards | The calls the owner keeps, as logged picks, beyond the harness's confirm-first. |
 | Work that won't converge | Two rounds without converging, or off the plan, get the options named and a pick. No tool counts rounds. |
 | A standing goal | What sets one, and that a session started for it carries it. The harness's goal command only keeps a session going. |
-| Usage still holds | A goal parks the work before usage runs out. The harness doesn't. The usage hook (spec 0030) gives the session the figure once it passes a line; the rule still says what to do with it, park the work, which no hook can. |
+| Usage still holds | A goal parks the work before usage runs out. The harness doesn't. The usage hook gives the session the figure once it passes a line; the rule still says what to do with it, park the work, which no hook can. |
 | Usage | A checkpoint on weekly usage. The harness has no such line. |
 
 ## Waiting on CI
@@ -75,7 +75,7 @@ one pinned, nothing checks the quota before a call.
 
 ## What no read looks for
 
-No read before a post looks for a path on this machine ([ADR 0143](adr/0143-no-read-looks-for-this-machines-paths.md)). A user or host name, inside a path or on its own, a home path or a settings name is not a personal detail for the read before a post or a commit (spec 0007 S2 item 66) ([ADR 0145](adr/0145-record-mode-writes-the-output-as-printed.md)). A rewrite of that read adds no path item.
+No read before a post looks for a path on this machine ([ADR 0143](adr/0143-no-read-looks-for-this-machines-paths.md)). A user or host name, inside a path or on its own, a home path or a settings name is not a personal detail for the read before a post or a commit ([ADR 0145](adr/0145-record-mode-writes-the-output-as-printed.md)). A rewrite of that read adds no path item.
 
 ## The ask rule on typing into your terminal
 

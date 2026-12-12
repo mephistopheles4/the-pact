@@ -1,4 +1,4 @@
-// What each harness receives (spec 0007 S6, S7): C5-C9 and C29, over the pure
+// What each harness receives: C5-C9 and C29, over the pure
 // render in gate/harness-render.mjs. neutral-home.test.mjs runs it in a real
 // install.
 import assert from 'node:assert/strict';
@@ -46,7 +46,7 @@ const RULES = [
 
 const LENS = agent(['name: data-lens', 'description: Reads for leaks. Not for "style".', 'tools: [Read, Glob, Grep, WebFetch]', 'model: planning', 'effort: high'], '# data-lens\n\nRead.\n');
 const SCOUT = agent(['name: scout', 'description: Searches.', 'tools: [Read]', 'model: light', 'effort: medium'], '# scout\n');
-// The line every codex-toml agent file opens its instructions with (spec 0007 S7).
+// The line every codex-toml agent file opens its instructions with.
 const SHELL_READS = 'You have no Read, Glob or Grep tool here. Where these instructions name one, search and read with shell commands that only read files (`rg`, `ls`, `cat`, `Get-Content`): reading that way is not a command to stop at.';
 const AGENTS = new Map([['data-lens', LENS], ['scout', SCOUT]]);
 const TABLE = { Read: 'view_file', Glob: 'find_by_name', Grep: 'grep_search' };

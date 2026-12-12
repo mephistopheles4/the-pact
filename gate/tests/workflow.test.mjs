@@ -7,12 +7,12 @@
 // reads the files' text; it can't see what GitHub does with them, which the
 // S15 CI probe records.
 //
-// The release workflow (spec 0007 S10) alone may run on workflow_run; it is
+// The release workflow alone may run on workflow_run; it is
 // held to an exact allow-list of its own.
 //
 // The CodeQL workflow (#239, #244) may ask for more: it uploads code-scanning
 // results, so its one job holds security-events: write. The Claude
-// workflow (spec 0006) may too: its job holds id-token: write, to trade
+// workflow may too: its job holds id-token: write, to trade
 // GitHub's OIDC token for an Anthropic token, and holds no secret. Each of the
 // two is held to an exact allow-list instead of the common lockdown. The
 // CodeQL configuration leaves the gate's test files out of the scan, which is safe
@@ -44,7 +44,7 @@ function commonProblems(src) {
   if (/pull_request_target|workflow_run/.test(code)) out.push('runs on a trigger that holds secrets or a write token');
   const perms = /^permissions:\n((?:[ \t]+.+\n)+)/m.exec(`${code}\n`);
   if (!perms || perms[1].trim() !== 'contents: read' || (code.match(/^\s*permissions:/gm) ?? []).length !== 1) out.push('asks for more than read access to the contents');
-  // Spec 0007 S10: any form of a secret read, in any case, and no environment, which could hold a secret.
+  // Any form of a secret read, in any case, and no environment, which could hold a secret.
   if (/\bsecrets\b|\$\{\{\s*github\.token|GITHUB_TOKEN/i.test(code)) out.push('reads a secret or the token');
   if (/(?:^\s*(?:- )?|[{,]\s*)['"]?environment['"]?\s*:/im.test(code)) out.push('names a deployment environment');
   if (HIDDEN.test(src)) out.push(HIDES);
@@ -353,14 +353,14 @@ function codeqlProblems(src, gateSrc) {
   return [...new Set(out)];
 }
 
-// Spec 0006 V2 W3, W4: the one Claude workflow, held to an exact allow-list of its own. It reads no secret:
+// The one Claude workflow, held to an exact allow-list of its own. It reads no secret:
 // each run trades GitHub's OIDC token for an Anthropic token through Workload Identity Federation.
-// The owner's three agent apps may start a run too (an owner's decision, spec 0006 W2.3); allowed_bots names the same three, never '*'.
+// The owner's three agent apps may start a run too (an owner's decision); allowed_bots names the same three, never '*'.
 const APPS = ['mephistos-homunculus', 'mephistos-euphorion', 'mephistos-wagner'];
 const IN_LIST = f =>
   "(contains(fromJSON('[\"OWNER\",\"MEMBER\",\"COLLABORATOR\"]'), github.event." + f + ".author_association) || contains(fromJSON('[" + APPS.map(a => '\"' + a + '[bot]\"').join(',') + "]'), github.event." + f + '.user.login))';
 const MENTION = f => 'contains(github.event.' + f + ".body, '@claude')";
-// The guards are held exactly as the files write them: each guard is a control: it bounds who gets the Claude app's write token, which the Console's rule does not (W2).
+// The guards are held exactly as the files write them: each guard is a control: it bounds who gets the Claude app's write token, which the Console's rule does not.
 const ANSWER_GUARD =
   [
     "(github.event_name == 'issue_comment' && " + MENTION('comment') + ' && ' + IN_LIST('comment') + ')',
@@ -374,7 +374,7 @@ const FEDERATION = {
   anthropic_organization_id: '6161ef7b-3383-44f6-bd62-34226aa8c2fc',
   anthropic_service_account_id: 'svac_01QUZe8emXQcqnE1opH93J5e',
 };
-// W2.5, W2.6: the caps and the two tools tag mode lacks, held exactly. A run reviews through the inline comment tool and opens a pull request through gh pr create.
+// The caps and the two tools tag mode lacks, held exactly. A run reviews through the inline comment tool and opens a pull request through gh pr create.
 const CLAUDE_ARGS = '--model claude-sonnet-5-5 --max-turns 60 --max-budget-usd 5 --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr create:*)"';
 const CLAUDE = {
   'claude.yml': {
@@ -383,12 +383,12 @@ const CLAUDE = {
     on: { issue_comment: ['created'], pull_request_review_comment: ['created'], issues: ['opened', 'assigned'], pull_request_review: ['submitted'] },
     permissions: { contents: 'read', 'pull-requests': 'read', issues: 'read', actions: 'read', 'id-token': 'write' },
     guard: ANSWER_GUARD,
-    // W2.6: one group per issue or pull request; a run in progress is never cancelled.
+    // One group per issue or pull request; a run in progress is never cancelled.
     concurrency: { group: 'claude-${{ github.event.issue.number || github.event.pull_request.number }}', 'cancel-in-progress': 'false' },
     inputs: { ...FEDERATION, allowed_bots: APPS.join(','), additional_permissions: 'actions: read\n', claude_args: CLAUDE_ARGS },
   },
 };
-// Spec 0006 V2 W1: the review workflow ran on every push to every pull request; it is gone, and a file by its name is refused.
+// The review workflow ran on every push to every pull request; it is gone, and a file by its name is refused.
 const REVIEW_GONE = 'is the review workflow V2 removed';
 const isReviewFile = n => /^claude-code-review\.ya?ml$/i.test(n);
 /** A value with every map's keys in order, so two maps compare by what they hold. */
@@ -398,7 +398,7 @@ const sameSet = (a, b) => same(sorted(a), sorted(b));
 /**
  * Where the Claude workflow breaks its allow-list, as plain
  * sentences; empty when it keeps it. 'which' is the file's name, and its
- * values are CLAUDE's. Every level holds exactly the keys W3 names; the guard
+ * values are CLAUDE's. Every level holds exactly the keys named here; the guard
  * and the action's inputs, the federation IDs included, are the file's own.
  * 'gateSrc' is gate.yml's text, whose checkout pin this file's must match.
  */
@@ -465,7 +465,7 @@ function claudeProblems(src, gateSrc, which) {
   if (isMap(steps[0]) && checkout?.['persist-credentials'] !== 'false') out.push('leaves the token in the checkout');
   if (checkout) {
     extras("step 1's with", checkout, ['fetch-depth', 'persist-credentials']);
-    // W2.7: a review's git diff needs a merge base, so the checkout keeps the full history.
+    // A review's git diff needs a merge base, so the checkout keeps the full history.
     if (checkout['fetch-depth'] !== '0') out.push("step 1's fetch-depth is not 0, a full history");
   }
   if (action) {
@@ -478,7 +478,7 @@ function claudeProblems(src, gateSrc, which) {
   return [...new Set(out)];
 }
 
-// Spec 0007 S10, decision 177: the release workflow, the one file that may run on workflow_run. Its one job's condition, held as written.
+// PACT-105 decision 177: the release workflow, the one file that may run on workflow_run. Its one job's condition, held as written.
 const RELEASE_IF = `github.ref == 'refs/heads/main' &&
 vars.PACT_RELEASES == 'on' &&
 github.event_name == 'workflow_run' &&
@@ -531,7 +531,7 @@ function releaseProblems(src) {
   const at = 'the beta job';
   const job = isMap(w.jobs?.beta) ? w.jobs.beta : {};
   extras(at, job, ['if', 'runs-on', 'timeout-minutes', 'permissions', 'concurrency', 'steps']);
-  if (job.if !== RELEASE_IF) out.push(`${at} runs without exactly spec 0007's conditions`);
+  if (job.if !== RELEASE_IF) out.push(`${at} runs without exactly the written conditions`);
   if (job['runs-on'] !== 'ubuntu-24.04' || !/^[1-9]\d*$/.test(job['timeout-minutes'] ?? '')) out.push(`${at} does not run on ubuntu-24.04 with a time limit`);
   if (!same(job.permissions, { contents: 'write' })) out.push(`${at} does not hold exactly contents: write`);
   if (!sameSet(job.concurrency, { group: 'release', 'cancel-in-progress': 'false' })) out.push(`${at} does not run in the release concurrency group that never cancels`);
@@ -695,7 +695,7 @@ test('bad case: the CodeQL allow-list catches a secret read in its config on a l
   assert.ok(codeqlProblems(planted, readFileSync(WORKFLOW, 'utf8')).includes(HIDES), codeqlProblems(planted, readFileSync(WORKFLOW, 'utf8')).join('\n'));
 });
 
-// Spec 0006 W3, W4: the one Claude workflow is held to its own allow-list.
+// PACT-113: the one Claude workflow is held to its own allow-list.
 const CLAUDE_FILES = ['claude.yml'];
 const claudeSrc = file => readFileSync(join(WORKFLOWS, file), 'utf8');
 
@@ -713,7 +713,7 @@ test('bad case: the Claude allow-list catches a secret read on a line that start
   assert.ok(got.includes(HIDES), got.join('\n'));
 });
 
-// Spec 0006 V2 W3: the review workflow is gone, and a file by its name, in any case or extension, is refused.
+// PACT-113: the review workflow is gone, and a file by its name, in any case or extension, is refused.
 for (const name of ['claude-code-review.yml', 'Claude-Code-Review.yml', 'claude-code-review.yaml']) {
   test('bad case: the folder check refuses a review workflow named ' + name, () => {
     const files = realFolder();
@@ -751,7 +751,7 @@ test('the release workflow keeps its allow-list', () => {
 
 const C = 'the beta job';
 const TRIGGERS_SAY = "runs on another trigger than the gate workflow's completion";
-const NO_CONDITION = `${C} runs without exactly spec 0007's conditions`;
+const NO_CONDITION = `${C} runs without exactly the written conditions`;
 const SECRET = 'reads a secret';
 const ENVIRONMENT = 'names a deployment environment';
 const APP = 'uses a release app or its key';

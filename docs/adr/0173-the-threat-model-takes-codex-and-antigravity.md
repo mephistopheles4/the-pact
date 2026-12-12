@@ -1,6 +1,6 @@
 # The threat model takes Codex and Antigravity, and is capped at 3,750 words of prose
 
-PACT-105 T8 ([spec 0007](../spec/0007-harness-agnostic-pact.md), S15, C27). The pact installs from `~/.pact` into Claude Code, Codex, Antigravity and any harness the owner describes, and an `npx` bootstrap fetches it from a release tag. [`docs/threat-model.md`](../threat-model.md) takes that design in, as spec 0007 writes it:
+PACT-105 T8 ([spec 0007](https://github.com/mephistopheles4/the-pact/blob/ea956b7ee75e31d6252c3f13e44441d1aee31fb9/docs/spec/0007-harness-agnostic-pact.md), S15, C27). The pact installs from `~/.pact` into Claude Code, Codex, Antigravity and any harness the owner describes, and an `npx` bootstrap fetches it from a release tag. [`docs/threat-model.md`](../threat-model.md) takes that design in, as spec 0007 writes it:
 
 - **Boundaries.** The bootstrap, its clone, the guard hook and the release app's key under "Code that runs"; `~/.pact` and the harness folders under "Merges and installs"; what Codex and Antigravity sessions send to OpenAI and Google under "What leaves the machine".
 - **Controls,** each with when it doesn't hold: both harnesses' sandbox and permission settings, the guard hook, the tag rulesets, the `release` environment, the release job's conditions and the bootstrap's checks.

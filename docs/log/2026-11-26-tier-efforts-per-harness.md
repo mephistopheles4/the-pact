@@ -1,6 +1,6 @@
 # Each harness sets its own tier efforts
 
-**2026-11-26.** PACT-111, ticket T1 of [spec 0008](../spec/0008-per-harness-models-and-efforts.md).
+**2026-11-26.** PACT-111, ticket T1 of [spec 0008](https://github.com/mephistopheles4/the-pact/blob/ea956b7ee75e31d6252c3f13e44441d1aee31fb9/docs/spec/0008-per-harness-models-and-efforts.md).
 
 ## What changed
 
@@ -16,7 +16,7 @@
 - An agent whose effort a `<effort>` model can't take, or that sets none, refuses (`agent-effort`).
 - The dry run warns on an `agentModels` key naming no pact agent, and on a table cell at an effort the harness doesn't take.
 
-**Rolling back:** an installer from before this change refuses `tierEfforts` and `efforts` (`harness-field`). Remove both from every own entry first, as [spec 0008](../spec/0008-per-harness-models-and-efforts.md) D8 says.
+**Rolling back:** an installer from before this change refuses `tierEfforts` and `efforts` (`harness-field`). Remove both from every own entry first, as [spec 0008](https://github.com/mephistopheles4/the-pact/blob/ea956b7ee75e31d6252c3f13e44441d1aee31fb9/docs/spec/0008-per-harness-models-and-efforts.md) D8 says.
 
 ## Left open
 

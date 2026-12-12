@@ -55,7 +55,7 @@ test('release: within one kind, a higher k ranks higher by number', () => {
   assert.equal(behind({ commit: ID('b'), release: 'v1.10.0-beta.2' }, 'v1.10.0-beta.10'), null);
 });
 
-// The pact's own order within a minor, not semver's: every -rc, then every -beta, then the stable release (spec 0009 S2).
+// The pact's own order within a minor, not semver's: every -rc, then every -beta, then the stable release.
 const ORDER = ['v1.1.0-rc.1', 'v1.1.0-rc.3', 'v1.1.0-beta.1', 'v1.1.0-beta.2', 'v1.1.0', 'v1.2.0-rc.9', 'v1.2.0-beta.1'];
 
 // PACT-117 C1

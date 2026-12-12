@@ -1,4 +1,4 @@
-// The tree check (spec 0007 S12): review.md's one command, run here as a
+// The tree check: review.md's one command, run here as a
 // session runs it, before and after an agent no harness holds to its tools.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';

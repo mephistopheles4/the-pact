@@ -13,5 +13,5 @@ A table you saved yourself keeps its old Hardening row until you save it again f
 ## Record
 
 - Issue: `PACT-162`
-- Spec: [0023](../spec/0023-project-setup-and-guard-audit.md), S5 and S6
+- Spec: [0023](https://github.com/mephistopheles4/the-pact/blob/ea956b7ee75e31d6252c3f13e44441d1aee31fb9/docs/spec/0023-project-setup-and-guard-audit.md), S5 and S6
 - The live runs and the Test round: comments on `PACT-162`
