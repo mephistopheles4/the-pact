@@ -240,7 +240,7 @@ test('bootstrap: run through a link to it, as a package\'s bin is, it still runs
   assert.match(r.stdout, /\[bootstrap-args\]/);
 });
 
-// PACT-105 decision 167 and spec 0009: beta releases, the stable default, the beta channel and an exact tag.
+// PACT-105 decision 167 and PACT-117: beta releases, the stable default, the beta channel and an exact tag.
 const tagOf = out => /^Release: (\S+) /m.exec(out)?.[1] ?? null;
 
 test('bootstrap: by default it takes the highest stable release and never a beta, under either name', async t => {
@@ -262,7 +262,7 @@ test('bootstrap: by default it takes the highest stable release and never a beta
   assert.equal(existsSync(join(none.home, '.pact')), false);
 });
 
-// The pact's own order within a minor, not semver's: every -rc, then every -beta, then the stable release (spec 0009 S2).
+// The pact's own order within a minor, not semver's: every -rc, then every -beta, then the stable release.
 const ORDER = ['v1.1.0-rc.1', 'v1.1.0-rc.3', 'v1.1.0-beta.1', 'v1.1.0-beta.2', 'v1.1.0', 'v1.2.0-rc.9', 'v1.2.0-beta.1'];
 
 // PACT-117 C1

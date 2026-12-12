@@ -9,8 +9,7 @@ name: claude
 # holds no API key. The IDs below are identifiers, not credentials.
 # allowed_bots and the guard name the owner's three agent apps, which may
 # start a run too. claude_args caps each run's model, turns and spend.
-# gate/tests/workflow.test.mjs holds this file to an exact allow-list
-# (spec 0006 V2).
+# gate/tests/workflow.test.mjs holds this file to an exact allow-list.
 on:
   issue_comment:
     types: [created]

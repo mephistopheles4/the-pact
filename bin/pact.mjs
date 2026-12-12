@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The release bootstrap (spec 0007 S10), which npx fetches and runs:
+// The release bootstrap, which npx fetches and runs:
 //   pact [--default | --builder] [--home <path>] [--channel beta | --release <tag>]
 // It takes the highest stable release tag, or with --channel beta the newest
 // tag, a beta included, or with --release exactly the tag named,
@@ -21,7 +21,7 @@ import { fileURLToPath } from 'node:url';
 const REPO_URL = 'https://github.com/mephistopheles4/the-pact.git';
 const KEEP_CLONES = 3;
 const LIMIT_MS = 300000;
-// A release tag is named exactly v1.<n>.0 (stable), v1.<n>.0-beta.<k> (beta) or the legacy v1.<n>.0-rc.<k> (spec 0009 S2);
+// A release tag is named exactly v1.<n>.0 (stable), v1.<n>.0-beta.<k> (beta) or the legacy v1.<n>.0-rc.<k>;
 // a peeled line gives an annotated tag's commit.
 const TAG = /^v1\.(0|[1-9]\d{0,8})\.0(?:-(beta|rc)\.([1-9]\d{0,8}))?$/;
 const TAG_LINE = /^([0-9a-f]{40})\trefs\/tags\/(v1\.(?:0|[1-9]\d{0,8})\.0(?:-(?:beta|rc)\.[1-9]\d{0,8})?)(\^\{\})?$/;
@@ -221,7 +221,7 @@ export async function main({
       return r.status === 0;
     };
     const choice = opts.choice ?? { 1: 'default', 2: 'builder' }[(await ask()).trim()] ?? noChoice();
-    // Spec 0007 S11: Scriptorium before any install. The builder writes the page under the home folder it runs with.
+    // Scriptorium before any install. The builder writes the page under the home folder it runs with.
     if (choice === 'builder') {
       const own = join(home, '.pact', 'builder.json');
       const file = existsSync(own) ? own : join(clone, 'examples', 'pact-config', 'builder.json');

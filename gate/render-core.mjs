@@ -51,7 +51,7 @@
 //                    "build": <model, effort>, "stage": <stage name, optional> },
 //     "harnesses": { "install": [ <harness id>, ... ], "own": [ <harness description>, ... ] },
 //     "base": "default" }
-// The harnesses key (spec 0007 S5) changes nothing in the rules file: the
+// The harnesses key changes nothing in the rules file: the
 // renderer holds its outer shape, and the install checks each description.
 // `DEFAULT_COMMANDS` install unless named in `commandsOff`, while `commands`
 // turns on opt-in commands (such as `make-it-so`), validated from `PACT_COMMANDS`.
@@ -1062,7 +1062,7 @@ function checkWorkflows(workflows, fail) {
   return ok ? out : null;
 }
 
-/** The harnesses key's outer shape (spec 0007 S5). */
+/** The harnesses key's outer shape. */
 function harnessesOk(v) {
   if (!isObject(v) || !Object.keys(v).every(k => k === 'install' || k === 'own')) return false;
   const { install, own } = v;

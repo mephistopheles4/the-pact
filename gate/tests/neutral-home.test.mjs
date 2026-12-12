@@ -1,5 +1,5 @@
-// The neutral home and a list of harnesses, end to end (spec 0007 S4, S5, S9):
-// C2-C4, C17, C18, C30 and C31, with an own harness of the claude-md format in
+// The neutral home and a list of harnesses, end to end:
+// PACT-105 C2-C4, C17, C18, C30 and C31, with an own harness of the claude-md format in
 // a throwaway home. harnesses.test.mjs holds the pure checks on descriptions.
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -53,7 +53,7 @@ const source = rel => lf(readFileSync(join(REPO, 'pact', ...rel.split('/')), 'ut
 /** Every string in a settings value, depth first. */
 const strings = v => (typeof v === 'string' ? [v] : v && typeof v === 'object' ? Object.values(v).flatMap(strings) : []);
 
-// #PACT-251 C1: spec 0007 C3 held as behaviour, not as old wording. The rules and commands are today's
+// #PACT-251 C1: PACT-105 C3 held as behaviour, not as old wording. The rules and commands are today's
 // source rendered for Claude Code apart from the renderer (the agents are install-smoke's #261 C3), and
 // every path the settings name is an installed file under ~/.pact.
 test('C3: the rules, commands and settings written for Claude Code are the source rendered for it, its paths in ~/.pact', t => {
@@ -119,7 +119,7 @@ test('C17: one apply writes every harness in the list, records and backs up each
   assert.match(block(dry, 'mine'), /^ {2}\.mine\/RULES\.md$/m);
 
   passed(applyBound(repo, h));
-  // C7, C10, C29: an own harness that names no models gets no models line, one with no subagents gets S12's line,
+  // C7, C10, C29: an own harness that names no models gets no models line, one with no subagents gets the separate-session line,
   // and one that can't hold an agent to its tools gets the scout's tree check.
   const mine = read(h, '.mine/RULES.md');
   // Each is its capability's branch in the source, read there so its wording stays the pact's.

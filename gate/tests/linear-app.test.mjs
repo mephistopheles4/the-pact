@@ -477,7 +477,7 @@ test('C4: header with no valid token mints within its budget, and its output is 
   assert.equal(v.state.detached.length, 1, 'the mint was started');
 });
 
-test('C3: header refuses a server URL or name other than the ones setup recorded, with nothing on standard output', async t => {
+test('C3: header refuses a server URL other than Linear\'s fixed one, or a name other than the one setup recorded, with nothing on standard output', async t => {
   for (const env of [
     { ...headerEnv, CLAUDE_CODE_MCP_SERVER_URL: 'https://mcp.linear.app/mcp/' },
     { ...headerEnv, CLAUDE_CODE_MCP_SERVER_URL: 'https://example.com/mcp' },

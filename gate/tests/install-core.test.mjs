@@ -438,7 +438,7 @@ test('the renderer lines: the pact\'s default parses with its skill paths, and t
   assert.deepEqual(core.skillsBlock(core.parseRenderLines(renderBase().in.split('\n'), { project: false, hash: sha256 })), []);
 });
 
-// Spec 0007 S9: the bound hash of two or more harnesses is no one file's, and its line says so.
+// The bound hash of two or more harnesses is no one file's, and its line says so.
 test('the configuration block: the hash line names the harnesses it covers once there are two, and one rules file otherwise', () => {
   const parse = text => core.parseRenderLines(text.split('\n'), { project: false, hash: sha256 });
   const asDefault = text => text.replace(`CONFIG user ${U}`, `CONFIG default ${U}`).replace(`DIGEST ${D}`, `DIGEST ${digestOf(`default ${U}\nblock a.md ${H('e')}\n`)}`);
@@ -1046,7 +1046,7 @@ test('#272 C8: no install record can make the install write or delete a path und
 const TARGETS = [core.targetsOf(CLAUDE)];
 const kept = (path, sha256) => ({ harness: path.startsWith('.pact/') ? 'pact' : 'claude', path, sha256 });
 
-// Spec 0007 S9: a record entry reaches only the folders of its own harness.
+// A record entry reaches only the folders of its own harness.
 test('bad case: a record entry outside its harness\'s folders is warned and never deleted', () => {
   const outside = [['claude', '.bashrc'], ['pact', '.claude/CLAUDE.md'], ['claude', '.claude/agents/sub/x.md'], ['claude', '.claude/notes/x.md'], ['mine', '.claude/agents/x.md']];
   const record = core.parseRecord(json({ commit: 'x', files: outside.map(([harness, path]) => ({ harness, path, sha256: H('1') })) }));
@@ -1863,9 +1863,9 @@ test('the Enough note: a Qualities edit with no Enough column shows it; the ship
   assert.equal(core.enoughNoteLine(withEdit('qualities'), `${old}| Stage | Enough |\n`), note, 'another table that ends in Enough is not the Qualities table');
 });
 
-// ------------------------------------------------------------ the usage-pause switch (spec 0030 D8, C12)
+// ------------------------------------------------------------ the usage-pause switch (PACT-152 C12)
 
-// Spec 0030 D8, C12: the hook installs while either usage line is set, and only its own script follows the switch.
+// PACT-152 C12: the hook installs while either usage line is set, and only its own script follows the switch.
 test('the usage switch is on while either line is set, and lists usage-pause.mjs alone', () => {
   const parse = text => core.parseRenderLines(text.split('\n'), { project: false, hash: sha256 });
   const withValues = (...lines) => parse(renderBase().in.replace(/^VALUE usage-pause[^\n]*\n/gm, '').replace('RESULT', `${lines.map(l => `${l}\n`).join('')}RESULT`));
@@ -1889,7 +1889,7 @@ test('the usage switch is on while either line is set, and lists usage-pause.mjs
 // ------------------------------------------------------------ the agent-identity switch (#603, S7; C5)
 
 // #603 C5: the switch parses as on or off, a project render refuses it, and gh-app is on the TOOLS line exactly when it is on.
-// The password manager's VALUE line is read, a third value is not.
+// #PACT-232 C1: the password manager's VALUE line is read, a third value is not.
 test('the renderer lines: VALUE password-manager takes proton-pass or 1password, and no other value', () => {
   const parse = text => core.parseRenderLines(text.split('\n'), { project: false, hash: sha256 });
   assert.equal(parse(renderBase().in.replace('RESULT', 'VALUE password-manager 1password\nRESULT')).values.get('password-manager'), '1password');
@@ -1897,7 +1897,7 @@ test('the renderer lines: VALUE password-manager takes proton-pass or 1password,
   assert.equal(decided(() => parse(renderBase().in.replace('RESULT', 'VALUE password-manager bitwarden\nRESULT'))).fails[0], 'render-unknown-line');
 });
 
-// op, op.exe and the service-account token's variable are denied with signet on, whatever the setting.
+// #PACT-232 C10: op, op.exe and the service-account token's variable are denied with signet on, whatever the setting.
 test('signet\'s deny rules hold op, op.exe and OP_SERVICE_ACCOUNT_TOKEN, for Claude Code and in rules.json', () => {
   for (const r of ['Bash(op *)', 'PowerShell(op *)', 'Bash(op.exe *)', 'PowerShell(op.exe *)', 'Bash(*OP_SERVICE_ACCOUNT_TOKEN*)', 'PowerShell(*OP_SERVICE_ACCOUNT_TOKEN*)']) assert.ok(core.SWITCH_DENY.signet.includes(r), r);
   const ids = core.guardRules(['signet']).map(r => r.id);
@@ -2271,9 +2271,9 @@ test('C6: kitFolders bounds directory cleanup to builder subdirectories and plan
   assert.deepEqual(rolledBack.drift, []);
 });
 
-// spec 0030 C13. A hand edit to the pact's statusLine is drift, which stops --apply; once the owner moves the record
+// PACT-152 C13. A hand edit to the pact's statusLine is drift, which stops --apply; once the owner moves the record
 // away, the next install reads the edited line, and it must still know the line as the pact's.
-test("spec 0030 C13: the pact's status line edited by hand is still the pact's: a field added is kept, text after --wrap goes, and off puts the owner's back", () => {
+test("PACT-152 C13: the pact's status line edited by hand is still the pact's: a field added is kept, text after --wrap goes, and off puts the owner's back", () => {
   const script = '/h/.pact/hooks/usage-pause.mjs';
   const overlay = core.readSettings('{"statusLine":{"type":"command","command":"node __PACT_USAGE_SCRIPT__ snapshot claude"}}');
   const on = { on: true, script, platform: /** @type {NodeJS.Platform} */ ('linux'), weekly: '75', session: 'off' };

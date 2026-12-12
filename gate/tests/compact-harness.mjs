@@ -11,7 +11,7 @@ export function config(h, doc) {
   mkdirSync(join(h, '.pact'), { recursive: true });
   writeFileSync(join(h, '.pact', 'config.json'), `${JSON.stringify({ schema: 1, ...doc })}\n`);
 }
-// The usage hook (spec 0030) is off here, so these tests see the window's hooks alone; C1, with no configuration, sees both.
+// The usage hook is off here, so these tests see the window's hooks alone; C1, with no configuration, sees both.
 export const windowCfg = n => ({ settings: { 'auto-compact-window': n, 'usage-pause': false } });
 export const live = h => JSON.parse(readFileSync(join(h, '.claude', 'settings.json'), 'utf8'));
 export const writeLive = (h, doc) => writeFileSync(join(h, '.claude', 'settings.json'), JSON.stringify(doc, null, 2), { mode: 0o600 });
@@ -23,7 +23,7 @@ export function pactGroup(h, w, event) {
   return event === 'SessionStart' ? { matcher: 'compact', ...group } : group;
 }
 
-/** The usage hook's group, the install's second on `event` (spec 0030 S5), with the default lines; null on an event it does not take. */
+/** The usage hook's group, the install's second on `event`, with the default lines; null on an event it does not take. */
 export function usageGroup(h, event) {
   if (event !== 'PostToolUse' && event !== 'UserPromptSubmit') return null;
   return { hooks: [{ type: 'command', command: 'node', args: [join(h, '.pact', 'hooks', 'usage-pause.mjs'), 'hook', '--weekly', '75', '--session', 'off'], timeout: 15 }] };

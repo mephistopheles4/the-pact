@@ -42,7 +42,7 @@ async function loadCore(file) {
 }
 
 /**
- * The harnesses this install takes (spec 0007 S5): the commit's known ones and
+ * The harnesses this install takes: the commit's known ones and
  * the user configuration's own.
  */
 function chooseHarnesses({ stage, staged, home, parsed, record }) {
@@ -82,7 +82,7 @@ function stagedTexts(stage, staged, dir, ext) {
 }
 
 /**
- * Each taken harness's render (spec 0007 S7), written into the stage under
+ * Each taken harness's render, written into the stage under
  * rendered/ and hashed as staged, from the configured rules and agents and the
  * commit's commands. Returns its warnings and each harness's rules hash.
  */
@@ -133,9 +133,9 @@ async function main() {
   const opts = core.parseArgs(run.words, process.platform);
   const home = resolve(opts.home ?? homedir());
   const project = opts.projectFolder !== null;
-  // A release runs from the bootstrap's clone, which the apply line names by its full path (spec 0007 S10).
+  // A release runs from the bootstrap's clone, which the apply line names by its full path.
   const releaseFrom = () => (opts.release === null ? null : { release: opts.release, script: join(home, core.NEUTRAL_REL, 'source', commit, 'gate', 'install.mjs') });
-  // A home the caller names must be outside any repository (spec 0007 S4, C30).
+  // A home the caller names must be outside any repository (PACT-105 C30).
   if (opts.home !== null && io.insideWorkTree(home)) core.stops.homeWorkTree();
 
   // The stage against the commit's tree, from committed code (G7, G9).
@@ -246,7 +246,7 @@ async function main() {
   const choice = project ? { rows: [], warnings: [] } : chooseHarnesses({ stage, staged, home, parsed, record });
   const taken = choice.rows.filter(r => r.in).map(r => r.harness);
   const renders = writeRenders({ stage, staged, taken, home });
-  // One hash over every harness's rules binds the apply (spec 0007 S9); the review folder gets Claude Code's, or the first harness's.
+  // One hash over every harness's rules binds the apply; the review folder gets Claude Code's, or the first harness's.
   const boundHash = core.boundHash(renders.rules, rulesHash, io.sha256);
   const reviewed = renders.rules.find(r => r.id === 'claude') ?? renders.rules[0] ?? null;
   const reviewFile = reviewed ? live(stage, `${core.RENDERED_REL}${reviewed.id}/rules.md`) : rulesStaged;
@@ -261,9 +261,9 @@ async function main() {
   const toolsOn = project ? [] : parsed.tools;
   // The auto-compact window (#482): the renderer's VALUE line, else the default; 0 is off, and a project install is always off. It reaches seam A as --compact.
   const window = claude ? core.compactWindow(parsed) : 0;
-  // The usage-pause hook (spec 0030 D8): while a usage line is set and a harness is in; a project install never. It reaches seam A as --usage.
+  // The usage-pause hook: while a usage line is set and a harness is in; a project install never. It reaches seam A as --usage.
   const usage = !project && taken.length > 0 && core.usageOn(parsed);
-  // The guard (spec 0007 S8): its command rules follow the switches, whichever harnesses are in. Its files and hooks
+  // The guard: its command rules follow the switches, whichever harnesses are in. Its files and hooks
   // install while a harness with a guard hook is in and a rule is on.
   const identitySwitch = !project && core.identitySwitchOn(parsed);
   const switches = project ? [] : [...['cleaner', 'signet'].filter(s => toolsOn.includes(s)), ...(identitySwitch ? ['agent-identity'] : [])];
@@ -309,7 +309,7 @@ async function main() {
   const hookScript = join(home, ...core.HOOK_SCRIPT_REL.split('/'));
   const usageScript = join(home, ...core.USAGE_SCRIPT_REL.split('/'));
   const lines = core.usageLines(parsed);
-  // Spec 0030 S5: the usage hook's path and lines replace its three tokens, in the same place; statusLine's token is the usage plan's.
+  // The usage hook's path and lines replace its three tokens, in the same place; statusLine's token is the usage plan's.
   const hooked = window > 0 ? core.fillHooks(checkedOverlay, home, hookScript, window, process.platform) : checkedOverlay;
   const overlay = usage ? core.fillUsage(hooked, home, usageScript, lines, process.platform) : hooked;
   say(`Check: passed on commit ${commit}`);
@@ -417,7 +417,7 @@ async function main() {
       destinations.push([rel, { dest, sha256: io.sha256(bytes), harness: core.PACT_ID }]);
     }
   }
-  // The skill folders (spec 0007 S7): a link each, or the files copied where no link can be made.
+  // The skill folders: a link each, or the files copied where no link can be made.
   const wanted = core.skillsWanted(taken, on);
   const linkable = !wanted.length || io.canLink(work);
   const links = core.linkPlan({ wanted, record, targets, state: (rel, target) => io.linkState(live(home, rel), live(home, target)), canLink: linkable, throughLink: linkIn, merged: mergedFiles });
@@ -480,7 +480,7 @@ async function main() {
   // #482: the hooks and the window, merged by key.
   const compact = { window, script: hookScript, recorded: record ? record.autoCompactWindow : null, platform: process.platform };
   let compactBlock = claude ? [`auto-compact-window: ${window > 0 ? `on, ${window} tokens` : 'off'}`] : [];
-  // Spec 0030 S5: the usage hook, on Claude Code only while it is in; with it taken out, the pact's hooks and statusLine go.
+  // The usage hook, on Claude Code only while it is in; with it taken out, the pact's hooks and statusLine go.
   const usagePlan = { on: usage && Boolean(claude), script: usageScript, platform: process.platform, ...lines };
   let usageLinesOut = [];
   let claudeGuardOp = null;
@@ -585,8 +585,8 @@ async function main() {
     ? claudeRecorded
     : claude ? core.settingsEntries({ harness: claude.id, path: settingsRel, merged, deny: deny.record.cleanerDeny, keyedDeny: Object.fromEntries(Object.entries(deny.record).filter(([k]) => k !== 'cleanerDeny')), ask: askPlan.record, identityEnv: identity.record, window, hooks: core.hooksFor(overlay.get('hooks'), core.pathKey(hookScript, process.platform), process.platform), hash: io.sha256, overlayKeys: plain.record, claudeGuard: claudeGuardGroup, usage: usagePlan.on ? { hooks: core.usageHooksFor(overlay.get('hooks'), usageScript, process.platform), key: core.pathKey(usageScript, process.platform), platform: process.platform } : null }) : [];
   const settingsDrift = liveSettings === null ? [] : core.entryDrift(lastEntries.filter(e => !core.OVERLAY_KEYS.includes(e.key)), liveSettings);
-  // The guard's hook, one keyed merge per hooks file (spec 0007 S8).
-  // The usage hook (spec 0030 S5) beside it in each hooks file of a harness that is in, while usage-pause is on.
+  // The guard's hook, one keyed merge per hooks file.
+  // The usage hook beside it in each hooks file of a harness that is in, while usage-pause is on.
   const usageCommand = core.usageHookCommand(usageScript, lines, process.platform);
   const usageWired = usage && usageCommand !== null ? taken.filter(h => core.builtParts(h).guard) : [];
   const hooks = core.guardPlans(guardRecorded, [
@@ -622,7 +622,7 @@ async function main() {
   const linksWill = links.add.length || links.remove.length || (record && record.links.length !== links.keep.length);
   const nothing = !(p.overwrite.length || p.add.length || p.delete.length || linksWill || settingsWill || hooksWill.length || policyWill || policyMarked || JSON.stringify(codexPlan.record) !== JSON.stringify(codexRecorded) || stale || yoursListed || !record);
 
-  // One block per harness, the pact's own files first (spec 0007 S9).
+  // One block per harness, the pact's own files first.
   for (const l of harnessLines(choice)) say(l);
   for (const w of renders.warnings) say(`WARN: ${core.formatPlain(w)}`);
   if (!linkable && links.copy.length) say(core.NO_LINK_LINE);
@@ -733,7 +733,7 @@ async function main() {
   for (const l of gateLines) say(l);
   mkdirSync(home, { recursive: true });
   // The record is written after each change, so a failed apply leaves it
-  // matching the disk where it stopped (spec 0007 S9): it starts as what is
+  // matching the disk where it stopped: it starts as what is
   // already true, the last install's files and those that need no write.
   const files = new Map();
   for (const e of record ? record.files : []) if (e.path !== null && core.inTargets(e.path, e.harness, targets) && core.skipReason(e.path, linkIn, mergedFiles) === null && !p.yours.includes(e.path) && liveAt(e.path).file) files.set(e.path, { harness: e.harness, sha256: e.sha256 });
@@ -766,7 +766,7 @@ async function main() {
   const hooksEarly = hooksWill.filter(f => !f.want.length || !f.addedKeys.length);
   for (const f of hooksEarly) writeHooks(f);
   // PACT-186: the gh environment's keys go before its files, so GH_CONFIG_DIR never names a missing folder.
-  // Spec 0030: the usage hook's entries and statusLine go before usage-pause.mjs; off, its block lists nothing but what goes.
+  // The usage hook's entries and statusLine go before usage-pause.mjs; off, its block lists nothing but what goes.
   const usageLeaving = !usagePlan.on && usageLinesOut.length > 1;
   const settingsEarly = settingsWill && (claudeGuardOp === 'removed' || ghLeaving || usageLeaving);
   if (settingsEarly) {

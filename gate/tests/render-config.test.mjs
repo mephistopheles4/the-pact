@@ -700,7 +700,7 @@ test('C3: user workflows render into workflow-<id>.md with WORKFLOW stdout lines
   refusedWith(badCfg({ schema: 1, workflows: [{ id: 'news', file: 'big.md' }] }, d => writeFileSync(join(d, '.pact', 'blocks', 'big.md'), 'x'.repeat(16385))), 'block-size');
 });
 
-// password-manager prints its VALUE line; the rules are the same whatever it says.
+// #PACT-232 C1: password-manager prints its VALUE line; the rules are the same whatever it says.
 test('"password-manager" prints its VALUE line, and signet\'s part names no manager whatever the setting', t => {
   const texts = [];
   for (const v of ['1password', 'proton-pass']) {

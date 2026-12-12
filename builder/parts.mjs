@@ -40,7 +40,7 @@ export const TIERS_MAX = 6;
 // A model and its effort, as the tables write them: "planning model, medium".
 // The builder offers them as two dropdowns, the models from the person's Models
 // list, which starts as MODEL_NAMES (#262 S19): the three roles, which each
-// harness's rules map to its own models (spec 0007 S6). A person adds names of
+// harness's rules map to its own models. A person adds names of
 // their own, which render as written.
 export const MODEL_NAMES = Object.freeze(['planning model', 'executor model', 'light model']);
 // Claude Code's short names, which an agent file takes in lower case.
@@ -1037,7 +1037,7 @@ export function skillsProblems(v) {
   return out;
 }
 
-// ------------------------------------------------------------ across harnesses (spec 0008 D6)
+// ------------------------------------------------------------ across harnesses
 // The page's Across-harnesses section and the overview page `build.mjs --overview` writes read the same
 // columns from the installer's renderer, handed in as `lib`, so neither works a value out itself.
 

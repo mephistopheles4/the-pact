@@ -2,7 +2,7 @@
 <html lang="en" data-vl-theme="sheet">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-h5rRNXHX8t3vgv3BhfSLP7a0nPcxBr+XcMJRZ0K2ZMI='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-Efav/Hvo3cwlYHJmXuJxAoCe5i7cWatKHsy0hPp6i6E='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
 <script>try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.setAttribute('data-vl-scheme','dark')}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Scriptorium</title>
@@ -8278,7 +8278,7 @@ const TIERS_MAX = 6;
 // A model and its effort, as the tables write them: "planning model, medium".
 // The builder offers them as two dropdowns, the models from the person's Models
 // list, which starts as MODEL_NAMES (#262 S19): the three roles, which each
-// harness's rules map to its own models (spec 0007 S6). A person adds names of
+// harness's rules map to its own models. A person adds names of
 // their own, which render as written.
 const MODEL_NAMES = Object.freeze(['planning model', 'executor model', 'light model']);
 // Claude Code's short names, which an agent file takes in lower case.
@@ -9275,7 +9275,7 @@ function skillsProblems(v) {
   return out;
 }
 
-// ------------------------------------------------------------ across harnesses (spec 0008 D6)
+// ------------------------------------------------------------ across harnesses
 // The page's Across-harnesses section and the overview page `build.mjs --overview` writes read the same
 // columns from the installer's renderer, handed in as `lib`, so neither works a value out itself.
 
@@ -9563,7 +9563,7 @@ function resolveHarnesses({ known, own = [], home, platform, inWorkTree }) {
 }
 
 /**
- * Which harnesses this install takes (S5, Detection). `install` is the
+ * Which harnesses this install takes. `install` is the
  * configuration's list, or null when it has none; `detected` the ids whose
  * detect folder exists; `recorded` the ids the install record lists. Returns
  * rows { id, harness, detected, in }, one per detected known harness, own
@@ -9603,10 +9603,10 @@ const OPEN_RE = /^ *<!-- pact:(if|unless) ([a-z][a-z0-9-]*) -->\r?$/;
 const END_RE = /^ *<!-- pact:end -->\r?$/;
 const MODELS_RE = /^<!-- pact:models -->\r?$/;
 const FRONT_RE = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/;
-// A Codex agent keeps its shell (S12); these switches are what its file can turn off.
+// A Codex agent keeps its shell; these switches are what its file can turn off.
 const CODEX_AGENT_OFF = Object.freeze(['apps', 'plugins', 'memories', 'request_permissions_tool']);
 const READ_TOOLS = Object.freeze(['Read', 'Glob', 'Grep']);
-// A codex-toml agent reads through its shell alone, whatever tools its source names (S7).
+// A codex-toml agent reads through its shell alone, whatever tools its source names.
 const SHELL_READS = 'You have no Read, Glob or Grep tool here. Where these instructions name one, search and read with shell commands that only read files (`rg`, `ls`, `cat`, `Get-Content`): reading that way is not a command to stop at.';
 const SKILL_POLICY = 'policy:\n  allow_implicit_invocation: false\n';
 // A table's second line, and the line between two cells of a row.
@@ -9667,7 +9667,7 @@ const column = (header, name, from) => header.cells.findIndex((c, i) => i >= fro
 /** A tier row's name, its bold text, or the cell as it stands. */
 const tierName = row => /^\*\*(.+)\*\*$/.exec(cellText(row, 1))?.[1] ?? cellText(row, 1);
 
-/** The tiers table and the workflow table (spec 0008 D5), each undefined when the rules hold none. */
+/** The tiers table and the workflow table, each undefined when the rules hold none. */
 function tierTables(lines) {
   const all = tablesIn(lines);
   return {
@@ -10142,7 +10142,7 @@ function buildFiles(state) {
   if (Array.isArray(state.tools)) config.tools = OPT_TOOLS.map(c => c.name).filter(n => state.tools.includes(n));
   // The decision model, written only when the person chose one on the page.
   if (state.decisionModel) config['decision-model'] = state.decisionModel;
-  // Harnesses (spec 0007 S11): nothing is written until the person changes one; then the changes are written over what the page knew of the pact folder.
+  // Harnesses: nothing is written until the person changes one; then the changes are written over what the page knew of the pact folder.
   const changes = changesOf(state);
   if (harnessesChanged(changes)) {
     const harnesses = harnessesWith(PACT.machine?.harnesses, changes);
@@ -10309,7 +10309,7 @@ function topKeys(text) {
  * the commands on the page (S10), a commands list already there is kept as it
  * stands; without this, a save would drop it and the next install would
  * delete the commands. A tools list is kept the same way (#280). A list set
- * on the page is written as set. The harnesses there (spec 0007 S11) are kept
+ * on the page is written as set. The harnesses there are kept
  * too, with `changes`, what the page changed of them, applied over them.
  * A file that isn't JSON is never replaced. Returns { files } or { refuse }.
  */
@@ -10384,7 +10384,7 @@ async function keepFolderKeysIn(dir, files, changes, touched) {
   return keepFolderKeys(files, existing, changes, touched);
 }
 
-// ------------------------------------------------------------ harnesses (spec 0007 S11)
+// ------------------------------------------------------------ harnesses
 
 // A home folder standing in for the person's own, which the page never knows: every path here is ~/ and a path.
 const PAGE_HOME = '/pact-page-home';
@@ -10545,7 +10545,7 @@ function harnessProblems(state) {
   return out;
 }
 
-// ------------------------------------------------------------ agent models (spec 0008 D6)
+// ------------------------------------------------------------ agent models
 
 /** Set the model one agent takes in one harness, null for the default: null, or why the install would refuse it. */
 function setAgentModel(state, id, agent, model) {
@@ -12564,7 +12564,7 @@ function workflowEditor(host, state, changed, opts = {}) {
       let n = p.tiers.length + 1;
       while (p.tiers.some(t => t.id === `tier-${n}`)) n++;
       const last = p.tiers[p.tiers.length - 1];
-      // A new cell takes its stage's role (spec 0007 S6), at the last tier's effort.
+      // A new cell takes its stage's role, at the last tier's effort.
       const cell = (role, was) => (was === 'none' ? was : `${role}, ${was.split(', ')[1]}`);
       p.tiers.push({ id: `tier-${n}`, name: `Tier ${n}`, fits: 'Describe the work it fits', plan: cell(MODEL_NAMES[0], last.plan), build: cell(MODEL_NAMES[1], last.build) });
       redo();
@@ -13889,7 +13889,7 @@ function boot() {
 
 
   /**
-   * The harnesses dialog (spec 0007 S11): one row per harness with its place in
+   * The harnesses dialog: one row per harness with its place in
    * the install list and its three models, a form for a harness of the
    * person's own, and, read only, what each one receives.
    */

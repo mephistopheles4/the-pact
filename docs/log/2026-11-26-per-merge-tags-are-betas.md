@@ -1,6 +1,6 @@
 # Per-merge tags are betas
 
-**2026-11-26.** The owner asked about the release candidate tags made on every merge. The per-merge tags are renamed from `-rc` to `-beta` ([spec 0009](../spec/0009-beta-tags.md), PACT-117). Both lanes stay: a tag on every green merge, and a stable release the owner promotes by hand.
+**2026-11-26.** The owner asked about the release candidate tags made on every merge. The per-merge tags are renamed from `-rc` to `-beta` ([spec 0009](https://github.com/mephistopheles4/the-pact/blob/ea956b7ee75e31d6252c3f13e44441d1aee31fb9/docs/spec/0009-beta-tags.md), PACT-117). Both lanes stay: a tag on every green merge, and a stable release the owner promotes by hand.
 
 ## What changed
 

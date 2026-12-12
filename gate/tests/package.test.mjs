@@ -9,7 +9,7 @@ import { REPO } from './text.mjs';
 
 const KEYS = ['name', 'version', 'bin', 'engines', 'files'];
 
-/** Where the package file breaks its shape (spec 0007 S10), as plain sentences; empty when it keeps it. Every key is named, so a new one fails until it is added here. */
+/** Where the package file breaks its shape, as plain sentences; empty when it keeps it. Every key is named, so a new one fails until it is added here. */
 function packageProblems(pkg) {
   const out = [];
   for (const k of Object.keys(pkg)) {

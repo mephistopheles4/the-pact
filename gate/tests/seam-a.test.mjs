@@ -135,7 +135,7 @@ test('bad case: two agents whose names differ only in case', t => {
   assert.ok(failRules(r.stdout).includes('destination-duplicate'), r.out);
 });
 
-// Spec 0007 S7: the install's renders sit under rendered/ in the stage.
+// The install's renders sit under rendered/ in the stage.
 test('a rendered agent beside its source passes: the two share a name by design', t => {
   expectPass(t, { [A]: plainAgent('probe'), 'rendered/claude/agents/probe.md': plainAgent('probe') });
 });

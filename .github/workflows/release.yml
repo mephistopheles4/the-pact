@@ -1,4 +1,4 @@
-# Beta releases (spec 0007 S10, renamed by spec 0009): once the gate passed on
+# Beta releases (docs/adr/0208): once the gate passed on
 # a push to main, the one job here tags main's tip v1.<n>.0-beta.<k>, a beta of
 # the next minor, with this workflow's own token (contents: write). It never
 # makes a stable tag or a legacy -rc one. Beta tags stay open; npx installs
@@ -6,7 +6,7 @@
 #
 # A stable tag is made by the owner, under the owner's own account, with
 # `node gate/release-promote.mjs <beta>`, which tags that beta's commit
-# v1.<n>.0; the first one comes from a -beta, not a legacy -rc (spec 0009 S4).
+# v1.<n>.0; the first one comes from a -beta, not a legacy -rc.
 # The tag rulesets are the owner's: only the owner creates a tag but a beta,
 # and no tag is updated or deleted.
 #

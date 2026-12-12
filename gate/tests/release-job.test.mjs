@@ -1,4 +1,4 @@
-// PACT-105 C23, PACT-117 C2 to C4 and spec 0007 S10: what the release job's one script does,
+// PACT-105 C23 and PACT-117 C2 to C4: what the release job's one script does,
 // run as the workflow writes it, and what the owner's promote command does,
 // both against a local stand-in for GitHub's API.
 import assert from 'node:assert/strict';

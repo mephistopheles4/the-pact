@@ -1,4 +1,4 @@
-// No installed file names the pact's old folder (spec 0007 S4, C1): the payload,
+// No installed file names the pact's old folder (PACT-105 C1): the payload,
 // its tools, hooks, commands and agents, and the pact's default configuration
 // name ~/.pact. Reads files only; nothing here installs.
 import assert from 'node:assert/strict';

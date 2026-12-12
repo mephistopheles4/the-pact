@@ -40,7 +40,7 @@ export function withoutOpenMarks(text) {
 }
 
 /**
- * A rules or agent file as Claude Code receives it (spec 0007 S6, S7), worked
+ * A rules or agent file as Claude Code receives it, worked
  * out apart from the renderer: the models line, no capability mark, no part for
  * a harness without subagents or one that can't hold an agent to its tools, and
  * each role as Claude Code's own model.

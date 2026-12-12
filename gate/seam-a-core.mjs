@@ -17,8 +17,8 @@
 // the settings overlay to its allow-list, and prints the exact copy set as
 // INSTALL lines, one per (staged path, destination) pair. A destination is a
 // path under the pact's home, .pact/..., or @<harness>/<part> for a file a
-// harness reads, which the install maps through that harness's description
-// (spec 0007 S9). What a file says, and
+// harness reads, which the install maps through that harness's description.
+// What a file says, and
 // which tools an agent holds, is not its question. The install copies those
 // files and nothing else, and refuses unless its own reading of the stage agrees.
 //
@@ -34,9 +34,8 @@
 // With none, nothing is listed for install.
 // A harness whose render the install put under rendered/<id>/ takes its parts
 // from there alone; any other takes them from pact/. The rendered skills,
-// rendered/skills/<command>/, install to .pact/skills/ with their command
-// (spec 0007 S7).
-// --compact (#482) and --usage (spec 0030 S5) are each on or off, also exactly
+// rendered/skills/<command>/, install to .pact/skills/ with their command.
+// --compact (#482) and --usage are each on or off, also exactly
 // once. A pact hook script is exactly pact/hooks/<name>.mjs for a name on
 // PACT_HOOKS, and HOOK_SWITCH names the flag it follows: compact-handoff
 // --compact, usage-pause --usage. With its flag on it is listed for install at
@@ -76,9 +75,9 @@ const WINDOWS_RESERVED_RE = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/;
 // The pact's hook script (#482): exactly pact/hooks/<name>.mjs, installed to .pact/hooks/<name>.mjs only with its HOOK_SWITCH flag on.
 const PACT_HOOKS = Object.freeze(['compact-handoff', 'usage-pause']);
 const HOOK_SWITCH = Object.freeze({ 'compact-handoff': 'compact', 'usage-pause': 'usage' });
-// The parts a harness may take, and the form of its id (spec 0007 S5).
+// The parts a harness may take, and the form of its id.
 const HARNESS_PARTS = Object.freeze(['rules', 'agents', 'commands', 'guard']);
-// The shared guard (spec 0007 S8): exactly pact/guard/<name>.mjs, installed to .pact/guard/<name>.mjs only when a harness takes the guard part.
+// The shared guard: exactly pact/guard/<name>.mjs, installed to .pact/guard/<name>.mjs only when a harness takes the guard part.
 const GUARD_SCRIPTS = Object.freeze(['guard', 'claude', 'codex', 'antigravity']);
 const HARNESS_ID_RE = /^[a-z][a-z0-9-]{0,31}$/;
 // Settings that run a command, load code or reach a tool server. Refused by
@@ -87,7 +86,7 @@ const HARNESS_ID_RE = /^[a-z][a-z0-9-]{0,31}$/;
 // `hooks` left this list in #482: the overlay carries the pact's own hooks
 // block, which the allow-list holds exactly, tokens included. `statusLine`
 // stays on it, but passes at the overlay's top level when it is exactly
-// PACT_STATUS_LINE (spec 0030 S5): the pact's own snapshot command, its script
+// PACT_STATUS_LINE: the pact's own snapshot command, its script
 // path a token the install fills. Any other value, or one nested deeper,
 // refuses.
 const BANNED_SETTINGS = Object.freeze([
@@ -652,7 +651,7 @@ function classify(root, report) {
         else if (!PACT_HOOKS.some(c => c === stem)) report.fail('hook-file-name', rel, null, 'a file in pact/hooks that is not a pact hook; the gate lists them');
         else hooks.push({ file: rel, stem, dest: `.pact/hooks/${seg[2]}` });
       } else if (seg[1] === 'guard') {
-        // The shared guard (spec 0007 S8): exactly pact/guard/<name>.mjs, the name on GUARD_SCRIPTS. rules.json is the install's own, never in a commit.
+        // The shared guard: exactly pact/guard/<name>.mjs, the name on GUARD_SCRIPTS. rules.json is the install's own, never in a commit.
         const stem = seg.length === 3 && seg[2].endsWith('.mjs') ? seg[2].slice(0, -4) : null;
         if (seg.length !== 3) report.fail('guard-path', rel, null, 'a subfolder in pact/guard; a guard file is pact/guard/<name>.mjs');
         else if (!GUARD_SCRIPTS.some(c => c === stem)) report.fail('guard-file-name', rel, null, 'a file in pact/guard that is not part of the guard; the gate lists them');
@@ -711,7 +710,7 @@ function run(root, listed, listedTools, switches, harnesses, report) {
   for (const c of tools) if (listedTools.includes(c.stem)) installs.push(c);
   // A module installs whenever a tool that imports it does.
   for (const m of modules) if (PACT_MODULES[m.stem].some(t => listedTools.includes(t))) installs.push(m);
-  // Each hook script installs only with its flag on (#482, spec 0030 S5).
+  // Each hook script installs only with its flag on (#482).
   for (const name of PACT_HOOKS) {
     const flag = HOOK_SWITCH[name];
     if (!switches[flag]) continue;
@@ -719,7 +718,7 @@ function run(root, listed, listedTools, switches, harnesses, report) {
     if (h) installs.push(h);
     else report.fail('hooks-not-in-pact', null, null, `--${flag} on, but the stage holds no pact/hooks/${name}.mjs: it is not in this pact`);
   }
-  // The guard installs only when a harness takes it (spec 0007 S8), and then whole.
+  // The guard installs only when a harness takes it, and then whole.
   if (harnesses.some(h => h.parts.includes('guard'))) {
     for (const name of GUARD_SCRIPTS) if (!guards.some(g => g.stem === name)) report.fail('guard-not-in-pact', null, null, `--harness takes the guard, but the stage holds no pact/guard/${name}.mjs: it is not in this pact`);
     installs.push(...guards);
@@ -797,7 +796,7 @@ function parseArgs(argv, report) {
   };
   const commands = list('--commands', PACT_COMMANDS, { arg: 'commands-arg', name: 'commands-name', repeat: 'commands-repeat' }, 'command', 'commands');
   const tools = list('--tools', PACT_TOOLS, { arg: 'tools-arg', name: 'tools-name', repeat: 'tools-repeat' }, 'tool', 'tools');
-  // --compact (#482) and --usage (spec 0030 S5): each exactly once, on or off.
+  // --compact (#482) and --usage: each exactly once, on or off.
   for (const [flag, rule] of [['--compact', 'compact-arg'], ['--usage', 'usage-arg']]) {
     const values = given[flag];
     if (values.length !== 1) return report.fail(rule, null, null, values.length ? `${flag} is given more than once` : `no ${flag}: give on or off`);

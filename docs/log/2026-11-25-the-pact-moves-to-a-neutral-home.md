@@ -1,6 +1,6 @@
 # The pact moves to a neutral home
 
-PACT-105, ticket T1 of [spec 0007](../spec/0007-harness-agnostic-pact.md). The pact's own files moved from `~/.claude/pact/` and `~/.claude/.pact-install.json` to `~/.pact/`, with the record at `~/.pact/install.json` and the hand-offs in `~/.pact/handoffs/`. `~/.claude` keeps only what Claude Code reads there: the rules file, the agents, the commands and `settings.json`. The pact text and `review.md` changed in their paths alone.
+PACT-105, ticket T1 of [spec 0007](https://github.com/mephistopheles4/the-pact/blob/ea956b7ee75e31d6252c3f13e44441d1aee31fb9/docs/spec/0007-harness-agnostic-pact.md). The pact's own files moved from `~/.claude/pact/` and `~/.claude/.pact-install.json` to `~/.pact/`, with the record at `~/.pact/install.json` and the hand-offs in `~/.pact/handoffs/`. `~/.claude` keeps only what Claude Code reads there: the rules file, the agents, the commands and `settings.json`. The pact text and `review.md` changed in their paths alone.
 
 The installer, the renderer and seam A take a list of harnesses, described in `harnesses/known.json` and under the configuration's `harnesses` key. `--home` takes the place of `--claude-home`. The record lists every file and settings entry by harness, and the dry run reports drift by harness, so a changed pact entry in `settings.json` now stops `--apply`. Only the `claude-md` format is built: for Codex and Antigravity the dry run warns and writes nothing.
 

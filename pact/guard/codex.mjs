@@ -1,4 +1,4 @@
-// Codex's wrapper for the pact's shared guard (spec 0007 S8). The PreToolUse
+// Codex's wrapper for the pact's shared guard. The PreToolUse
 // hook runs it before each shell call, the call as JSON on standard input.
 // A denial is exit 2 with the reason on standard error: Codex lets the call
 // through on an exit 2 with an empty one. A call no rule matches gets no

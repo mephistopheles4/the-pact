@@ -449,7 +449,7 @@ test('agent-identity off: the tool and the two recorded env keys go, the owner\'
 });
 
 // #603 C5: a key the owner changed after the install is theirs, so turning the switch off leaves it.
-// A changed recorded entry is drift (spec 0007 S9), so the apply refuses and writes nothing.
+// A changed recorded entry is drift, so the apply refuses and writes nothing.
 test('agent-identity off refuses as drift while the owner\'s change to a recorded env key stands', t => {
   const repo = sharedRepo();
   const h = identityHome(t, true);

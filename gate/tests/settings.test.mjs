@@ -186,7 +186,7 @@ test('bad case: a key #464 cut from the overlay fails as unlisted', t => {
   const o = JSON.parse(realOverlay());
   const hooks = o.hooks;
   delete o.hooks;
-  // Spec 0030 S5: the pact's own statusLine, which seam A holds exactly in its own code, never through the allow-list.
+  // The pact's own statusLine, which seam A holds exactly in its own code, never through the allow-list.
   assert.deepEqual(o.statusLine, { type: 'command', command: 'node __PACT_USAGE_SCRIPT__ snapshot claude' });
   delete o.statusLine;
   assert.deepEqual(o, { permissions: { defaultMode: 'auto' }, skipAutoPermissionPrompt: true });
@@ -404,7 +404,7 @@ const NONE = ['--commands', 'none', '--tools', 'none', '--usage', 'off', '--harn
   test('the hook script and --compact: base passes', async t => assertPasses(await run(base(), t)));
   for (const r of rows) test(`the hook script and --compact: ${r.id}`, async t => assertFails(await run(r.plant(base()), t), r.fails, r.says));
   test('the hook script and --compact: base passes after the rows', async t => assertPasses(await run(base(), t)));
-  // Spec 0030 C12: each script follows its own flag, compact-handoff --compact and usage-pause --usage.
+  // PACT-152 C12: each script follows its own flag, compact-handoff --compact and usage-pause --usage.
   const listed = (t, compact, usage) => {
     const root = stage(t, withHook());
     renderStage(root);
@@ -427,7 +427,7 @@ const NONE = ['--commands', 'none', '--tools', 'none', '--usage', 'off', '--harn
   test('both flags off stage nothing of either script', t => assert.doesNotMatch(listed(t, 'off', 'off'), /compact-handoff|usage-pause/));
 }
 
-// Spec 0030 C12: --usage, its argument and its script.
+// PACT-152 C12: --usage, its argument and its script.
 {
   const run = ({ files, argv }, t) => {
     const root = stage(t, files);
@@ -448,7 +448,7 @@ const NONE = ['--commands', 'none', '--tools', 'none', '--usage', 'off', '--harn
   test('--usage: base passes after the rows', async t => assertPasses(await run(base(), t)));
 }
 
-// Spec 0030 C12: statusLine passes seam A only as the pact's own command, exactly, at the overlay's top level.
+// PACT-152 C12: statusLine passes seam A only as the pact's own command, exactly, at the overlay's top level.
 {
   const OWN = { type: 'command', command: 'node __PACT_USAGE_SCRIPT__ snapshot claude' };
   const run = (text, t) => {
