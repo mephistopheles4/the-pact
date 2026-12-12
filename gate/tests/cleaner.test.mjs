@@ -636,10 +636,11 @@ test('commits found nowhere else: on a detached head they keep the worktree, on 
   assert.match(block(r.out, 'own'), /^ {2}WARNING: the override removes the folder; branch own keeps its 1 commits$/m, r.out);
   assert.equal(block(r.out, 'det'), '  kept: commits found nowhere else\n', r.out);
   assert.match(block(r.out, 'shared'), /^ {2}tag [0-9a-f]{10}$/m, r.out);
-  // git keeps a branch unmerged into HEAD; the cleaner says so and counts it left.
+  // PACT-267 C2: git keeps a branch unmerged into HEAD and no remote holds it: the worktree counts as removed, and the line says why the branch stays.
   const rm = f.run(['remove', '--yes', tagsOf(r.out).join(',')]);
-  assert.match(rm.out, /^worktree shared: left, the folder is gone\n {2}the branch stays: shared$/m, rm.out);
-  assert.equal(rm.lines.at(-1), 'RESULT: removed 0 left 1 changed 0', rm.out);
+  assert.match(rm.out, /^worktree shared: removed; branch shared kept: it holds commits on no remote, and git does not count it as merged$/m, rm.out);
+  assert.equal(rm.lines.at(-1), 'RESULT: removed 1 left 0 changed 0', rm.out);
+  assert.equal(rm.code, 0, rm.out);
   assert.ok(existsSync(own) && existsSync(det) && !existsSync(shared));
   assert.ok(branches(f).includes('own') && branches(f).includes('shared'));
 });
@@ -1707,7 +1708,9 @@ test('#523 C5: commits found nowhere else, on a branch, are soft: a warning and 
   const gs = g.run(['show']);
   const failBranch = recording((file, args) => (args.includes('branch') && args.includes('-d') ? { status: 1, stdout: '', stderr: 'no' } : null));
   const grm = g.run(['remove', '--override', `lk=${otagOf(gs.out, 'lk')}`], { spawn: failBranch.spawn });
-  assert.equal(grm.code, 1, grm.out);
+  // PACT-267 C2: the folder went, so it counts as removed.
+  assert.equal(grm.code, 0, grm.out);
+  assert.match(grm.out, /^worktree lk: removed, overridden: lock removed; branch lk kept: it holds commits on no remote, and git does not count it as merged$/m, grm.out);
   assert.match(grm.out, /^ {2}undo, from the repository root: git worktree add \.claude\/worktrees\/lk lk \(it was at [0-9a-f]{40}\); not restored/m, grm.out);
 });
 
@@ -3513,4 +3516,220 @@ test('PACT-245 C4: show and remove --yes succeed without ~/.claude or claude on 
   assert.equal(existsSync(external), true, 'external linked worktree must remain untouched');
   assert.ok(!branches(f).includes('w1'), 'merged branch w1 should be deleted');
   assert.ok(branches(f).includes('ext-branch'), 'external worktree branch must remain untouched');
+});
+
+// PACT-267, spec 0037: the branch goes when a remote holds its tip, stranded branches are offered, and a status file
+// whose process is gone holds nothing.
+/** Local main one commit behind origin/main, as a checkout nobody pulled; returns origin/main's hash. */
+function behind(f) {
+  f.git(f.root, 'commit', '-q', '--allow-empty', '-m', 'ahead');
+  f.git(f.root, 'update-ref', 'refs/remotes/origin/main', 'main');
+  f.git(f.root, 'reset', '-q', '--hard', 'HEAD~1');
+  return f.git(f.root, 'rev-parse', 'refs/remotes/origin/main');
+}
+/** A worktree at origin/main, on a branch named as Claude Code names one, with no upstream. */
+const fromOrigin = (f, name, branch = `worktree-${name}`) => f.add(name, '--no-track', '-b', branch, 'refs/remotes/origin/main');
+const removeTagged = (f, over) => f.run(['remove', '--yes', tagsOf(f.run(['show'], over).out).join(',')], over);
+/** One stranded branch's lines in show's output, or null. */
+const stranded = (out, branch) => new RegExp(`^stranded branch ${branch} at [0-9a-f]{7}: its worktree is gone.*\\n((?: {2}.*\\n?)*)`, 'm').exec(`${out}\n`)?.[0] ?? null;
+const HELD = 'another worktree, a rebase or a bisect uses it';
+
+// PACT-267 C1
+test('PACT-267 C1: with local main behind, a worktree whose tip is on origin/main goes with its branch and the branch\'s config; the report gives the tip', t => {
+  const f = makeRepo(t);
+  const tip = behind(f);
+  fromOrigin(f, 'done');
+  f.git(f.root, 'config', 'branch.worktree-done.description', 'left over');
+  const r = removeTagged(f);
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, new RegExp(`^worktree done: removed; branch worktree-done was at ${tip}$`, 'm'), r.out);
+  assert.equal(r.lines.at(-1), 'RESULT: removed 1 left 0 changed 0');
+  assert.deepEqual(branches(f), ['main']);
+  assert.doesNotMatch(readFileSync(join(f.root, '.git', 'config'), 'utf8'), /worktree-done/);
+
+  // The override deletes the branch the same way, and its undo line makes it again.
+  fromOrigin(f, 'lk');
+  sessionLock(f, 'lk', 'mine');
+  const o = f.run(['remove', '--override', `lk=${otagOf(f.run(['show']).out, 'lk')}`]);
+  assert.equal(o.code, 0, o.out);
+  assert.match(o.out, new RegExp(`^worktree lk: removed, overridden: lock removed; branch worktree-lk was at ${tip}$`, 'm'), o.out);
+  assert.deepEqual(branches(f), ['main']);
+  f.git(f.root, ...undoArgs(o.out));
+  assert.equal(f.git(f.root, 'rev-parse', 'refs/heads/worktree-lk'), tip);
+});
+
+// PACT-267 C3
+test('PACT-267 C3: when git refuses, the branch stays if it moved, if anything else uses it, or if the remotes can\'t be read', t => {
+  const admin = (f, ...p) => join(f.root, '.git', 'worktrees', 'other', ...p);
+  const plant = (f, dir, file, text) => {
+    mkdirSync(admin(f, dir), { recursive: true });
+    writeFileSync(admin(f, dir, file), text);
+  };
+  const ref = 'refs/heads/worktree-x';
+  // Each lands just before the cleaner's `branch -d`, after its read.
+  const cases = {
+    'a rebase': [HELD, f => plant(f, 'rebase-merge', 'head-name', `${ref}\n`)],
+    'an am rebase': [HELD, f => plant(f, 'rebase-apply', 'head-name', `${ref}\n`)],
+    'a rebase --update-refs': [HELD, f => plant(f, 'rebase-merge', 'update-refs', `${ref}\n${'1'.repeat(40)}\n${'0'.repeat(40)}\n`)],
+    'a bisect in the main worktree': [HELD, f => writeFileSync(join(f.root, '.git', 'BISECT_START'), 'worktree-x\n')],
+    'a checkout elsewhere': [HELD, f => f.git(f.wt('other'), 'checkout', '-q', 'worktree-x')],
+    'state that can\'t be read': [HELD, f => mkdirSync(admin(f, 'BISECT_START'))],
+    'remotes that can\'t be read': ['whether a remote holds its commits could not be read', () => {}, args => args.includes('rev-list') && args.includes('--max-count=1')],
+    'a moved tip': ['it moved since the read', f => f.git(f.root, 'update-ref', ref, 'main'), null, 'remove'],
+    // Past every check, so only the tip given to update-ref holds it.
+    'a tip moved at the last moment': ['git refused it\n {2}git said: "[^"\n]+"', f => f.git(f.root, 'update-ref', ref, 'main'), null, 'update-ref'],
+  };
+  for (const [name, [why, change, fails, at = '-d']] of Object.entries(cases)) {
+    const f = makeRepo(t);
+    behind(f);
+    f.add('other');
+    fromOrigin(f, 'x');
+    const tags = tagsOf(f.run(['show', '--worktree', 'x']).out);
+    let done = false;
+    const { spawn } = recording((file, args, opts) => {
+      if (fails?.(args)) return { status: 1, stdout: '', stderr: 'no' };
+      if (done || !args.includes(at) || (at === '-d' && !args.includes('branch'))) return null;
+      done = true;
+      const r = at === 'remove' ? spawnSync(file, args, opts) : null;
+      change(f);
+      return r;
+    });
+    const r = f.run(['remove', '--worktree', 'x', '--yes', tags.join(',')], { spawn });
+    assert.ok(done, name);
+    assert.match(r.out, new RegExp(`^worktree x: removed; branch worktree-x kept: ${why}$`, 'm'), `${name}: ${r.out}`);
+    assert.equal(r.code, 0, `${name}: ${r.out}`);
+    assert.ok(branches(f).includes('worktree-x'), name);
+  }
+});
+
+// PACT-267 C4, C8
+test('PACT-267 C4, C8: show offers a stranded branch a remote holds, by tag, and remove deletes it; one that moved reads as changed; one on no remote is kept with no tag', t => {
+  const f = makeRepo(t);
+  const tip = behind(f);
+  for (const b of ['worktree-a', 'worktree-b', 'worktree-a+b', 'other']) f.git(f.root, 'branch', '--no-track', b, 'refs/remotes/origin/main');
+  f.git(f.root, 'branch', 'worktree-mine', 'main');
+  const own = f.add('tmp', '--detach');
+  f.git(own, 'commit', '-q', '--allow-empty', '-m', 'only here');
+  f.git(own, 'branch', '-f', 'worktree-mine', 'HEAD');
+  f.git(f.root, 'worktree', 'remove', own);
+  const s = f.run(['show']);
+  const b = stranded(s.out, 'worktree-a');
+  assert.match(b, /^stranded branch worktree-a at [0-9a-f]{7}: its worktree is gone, every commit is on a remote\n {2}tag [0-9a-f]{10}\n$/, s.out);
+  assert.ok(stranded(s.out, 'worktree-a\\+b'), s.out);
+  assert.match(stranded(s.out, 'worktree-mine'), /^stranded branch worktree-mine at [0-9a-f]{7}: its worktree is gone\n {2}kept: it holds commits on no remote\n$/, s.out);
+  assert.doesNotMatch(s.out, /branch other/, 'a branch not named worktree-* is not listed');
+  assert.equal(tagsOf(s.out).length, 3, s.out);
+  assert.equal(tagsOf(f.run(['show', '--worktree', 'a']).out).length, 1, '--worktree narrows to the folder name');
+
+  f.git(f.root, 'update-ref', 'refs/heads/worktree-b', 'main');
+  const rec = recording();
+  const r = f.run(['remove', '--yes', tagsOf(s.out).join(',')], { spawn: rec.spawn });
+  assert.match(r.out, new RegExp(`^stranded branch worktree-a: deleted; it was at ${tip}$`, 'm'), r.out);
+  assert.equal(r.lines.at(-1), 'RESULT: removed 2 left 0 changed 1', r.out);
+  assert.deepEqual(branches(f).sort(), ['main', 'other', 'worktree-b', 'worktree-mine']);
+  for (const c of rec.calls) for (const bad of ['-D', '--delete', '--force', '-f']) assert.ok(!c.args.includes(bad), c.args.join(' '));
+  noPath(f, s.out + r.out);
+
+  // One another session checks out after remove's read is left, with the reason.
+  const tag = tagsOf(f.run(['show', '--worktree', 'b']).out);
+  let held = false;
+  const late = recording((file, args) => {
+    if (!held && args.includes('-d')) {
+      held = true;
+      f.add('late', 'worktree-b');
+    }
+    return null;
+  });
+  const l = f.run(['remove', '--yes', tag.join(',')], { spawn: late.spawn });
+  assert.match(l.out, new RegExp(`^stranded branch worktree-b: left: ${HELD}$`, 'm'), l.out);
+  assert.equal(l.lines.at(-1), 'RESULT: removed 0 left 1 changed 0', l.out);
+  assert.equal(l.code, 1);
+});
+
+// PACT-267 C5
+test('PACT-267 C5: a worktree-* branch checked out anywhere, held by a paused rebase, whose folder is there, or that is the default is not offered', t => {
+  const f = makeRepo(t);
+  behind(f);
+  const make = b => f.git(f.root, 'branch', '--no-track', b, 'refs/remotes/origin/main');
+  make('worktree-elsewhere');
+  f.git(f.root, 'worktree', 'add', '-q', join(tempDir(t, 'pact-cleaner-else-'), 'e'), 'worktree-elsewhere');
+  make('worktree-folder');
+  mkdirSync(f.wt('folder'), { recursive: true });
+  make('worktree-trunk');
+  f.git(f.root, 'update-ref', 'refs/remotes/origin/worktree-trunk', 'refs/remotes/origin/main');
+  f.git(f.root, 'symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/worktree-trunk');
+  // A real rebase of `top`, paused, that will also move worktree-low: its format, not a copy of it.
+  const top = f.add('top', '-b', 'worktree-low');
+  f.git(top, 'commit', '-q', '--allow-empty', '-m', 'low');
+  f.git(top, 'checkout', '-q', '-b', 'worktree-up');
+  f.git(top, 'commit', '-q', '--allow-empty', '-m', 'up');
+  const p = spawnSync('git', ['rebase', '-q', '--update-refs', '--force-rebase', '--exec', 'exit 1', 'refs/remotes/origin/main'], { cwd: top, env: f.env, encoding: 'utf8' });
+  assert.notEqual(p.status, 0);
+  assert.match(f.git(top, 'status'), /rebas/, p.stderr);
+  make('worktree-free');
+  const s = f.run(['show']);
+  assert.deepEqual([...s.out.matchAll(/^stranded branch (\S+)/gm)].map(m => m[1]), ['worktree-free'], s.out);
+
+  // In a submodule the main worktree git lists is its git folder, so what uses a branch can't be read there: none is offered.
+  const sup = makeRepo(t);
+  sup.git(sup.root, '-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', f.root, 'sub');
+  const sub = join(sup.root, 'sub');
+  sup.git(sub, 'branch', '--no-track', 'worktree-a', 'refs/remotes/origin/main');
+  const r = sup.run(['show'], { cwd: sub });
+  assert.match(stranded(r.out, 'worktree-a'), /\n {2}kept: a read failed, so it is kept\n$/, r.out);
+  assert.equal(tagsOf(r.out).length, 0, r.out);
+});
+
+// PACT-267 C6, C7
+test('PACT-267 C6, C7: a status file whose process is gone in the cleaner\'s own pid domain no longer holds its worktree; every doubt still does', t => {
+  const f = makeRepo(t);
+  const w = f.add('w');
+  const own = cleaner.pidDomain();
+  assert.match(own, process.platform === 'linux' ? /^linux:[0-9a-f]+:pid:\[\d+\]$/ : /^[a-z0-9]+:[^A-Z]+$/);
+  // A real process, ended: the default liveness check runs, not a stand-in.
+  const { pid } = spawnSync(process.execPath, ['-e', '']);
+  const kept = (over, io) => {
+    rmSync(sessionsOf(f), { recursive: true, force: true });
+    plantSession(f, w, { pid, kind: 'interactive', pidDomain: own, ...over });
+    return block(f.run(['show'], io).out, 'w') === '  kept: in use\n';
+  };
+  assert.equal(kept({}), false, 'a gone process holds nothing');
+  const doubts = {
+    'a live or reused pid': [{ pid: process.pid }],
+    'no pidDomain': [{ pidDomain: undefined }],
+    'another pid namespace or machine': [{ pidDomain: `${own}x` }],
+    'a file not named for its pid': [{ file: 'other' }],
+    'a pid that is no number': [{ pid: String(pid) }],
+    'a domain the cleaner can\'t build': [{ pidDomain: null }, { pidDomain: null }],
+  };
+  for (const [name, [over, io]] of Object.entries(doubts)) assert.equal(kept(over, io), true, name);
+  const kill = t.mock.method(process, 'kill', () => { throw Object.assign(new Error('EPERM'), { code: 'EPERM' }); });
+  assert.equal(kept({}), true, 'a process the check may not ask about');
+  assert.ok(kill.mock.callCount() > 0);
+  kill.mock.restore();
+  assert.equal(cleaner.pidDomain('linux', { read: () => '\n', link: () => 'pid:[1]', host: () => 'h' }), null, 'an empty machine id');
+  assert.equal(cleaner.pidDomain('linux', { read: () => { throw new Error('no'); }, link: () => 'pid:[1]', host: () => 'h' }), null, 'a machine id that does not read');
+  assert.equal(cleaner.pidDomain('darwin', { host: () => '' }), null, 'an empty host name');
+  assert.equal(cleaner.pidDomain('win32', { host: () => 'HOST' }), 'win32:host');
+
+  // A stopped session whose status file outlives it: the wait after the stop ends, and the worktree goes.
+  rmSync(sessionsOf(f), { recursive: true, force: true });
+  finished(f, 'fin', { pidDomain: own });
+  let up = true;
+  const s = stopIo(t, f, { alive: () => up, during: () => { up = false; plantSession(f, f.wt('fin'), { pidDomain: own, jobId: undefined, kind: 'interactive' }); } });
+  const r = f.run(yesOf(f, s, 'fin'), s.over);
+  assert.match(r.out, /^worktree fin: session stopped, removed$/m, r.out);
+});
+
+// PACT-267 C9
+test('PACT-267 C9: with --recoverable a stranded branch needs a tag from a --recoverable show, and a main worktree whose config names a program keeps it', t => {
+  const f = makeRepo(t);
+  behind(f);
+  f.git(f.root, 'branch', '--no-track', 'worktree-a', 'refs/remotes/origin/main');
+  const plain = tagsOf(f.run(['show']).out);
+  const r = f.run(['remove', '--recoverable', '--yes', plain.join(',')], { spawn: recorded().spawn });
+  assert.equal(r.lines.at(-1), 'RESULT: removed 0 left 0 changed 1', r.out);
+  f.git(f.root, 'config', 'filter.x.clean', 'cat');
+  assert.match(stranded(f.run(['show', '--recoverable'], { spawn: recorded().spawn }).out, 'worktree-a'), /\n {2}kept: a filter program could run\n$/);
+  assert.ok(branches(f).includes('worktree-a'));
 });

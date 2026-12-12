@@ -1,6 +1,7 @@
 # The cleaner removes worktrees with fixed commands and never forces
 
 Its "Never forces" is reversed by [0151](0151-the-cleaner-forces-only-on-an-override-tag.md).
+Amended by [0198](0198-the-cleaner-deletes-a-branch-a-remote-holds.md): a branch `git branch -d` refuses may also go by `git update-ref -d`.
 
 A pact tool, `claude/tools/cleaner.mjs`, off by default as every pact tool is ([ADR 0074](0074-pact-tools-are-opt-in.md)), removes leftover worktrees under `<repo>/.claude/worktrees/` and their local branches (#438):
 
