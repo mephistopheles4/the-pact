@@ -13,8 +13,8 @@ PACT-105 and PACT-147. This gathers the reasons and the rejected options of spec
 ## What was weighed
 
 - **Linking each harness to one rules file.** Not taken: each needs other text.
-- **Codex's experimental rule that prompts.** Not taken. Its hook can't ask, so an `ask` becomes a deny there.
-- **An Antigravity plugin.** Not taken.
-- **Moving an older install by code.** Not taken: the owner moves the files by hand, once.
+- **Codex's experimental rule that prompts.** Not taken: the pact relies on nothing experimental. Codex's hook can't ask, so an `ask` becomes a deny there.
+- **An Antigravity plugin.** Not taken; no reason was recorded.
+- **Moving an older install by code.** Not taken: the owner picked a simple installer, and moves the files by hand, once.
 - **An environment variable that moves the home.** Not taken. `--home` does it for tests and CI.
 - **A link at the old `claude/` path.** Not taken: old ADRs and logs stay as written.

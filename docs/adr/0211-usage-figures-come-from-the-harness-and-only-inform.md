@@ -11,6 +11,5 @@ PACT-152. This gathers the reasons and the rejected options of [spec 0030](https
 
 ## What was weighed
 
-- **Codex's App Server call for its limits.** Not taken.
-- **Reading a harness's undocumented caches.** Not taken.
-- **Any network call.** Not taken.
+- **Codex's App Server call for its limits, and a harness's undocumented caches.** Not taken: figures come only from what each harness itself hands a hook or a status line.
+- **Any network call.** Not taken; no reason was recorded.

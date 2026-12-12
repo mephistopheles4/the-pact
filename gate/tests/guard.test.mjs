@@ -1,6 +1,6 @@
 // The shared guard: the rule table, the guard's matching, each
 // harness's wrapper run through the rendered hook's exact command, the failures
-// it answers closed (C12 to C14), and the hooks file merge (C16). The install
+// it answers closed (PACT-105 C12 to C14), and the hooks file merge (C16). The install
 // that writes them is in guard-install.test.mjs. The script and wrappers under
 // test are pact/guard/.
 import assert from 'node:assert/strict';

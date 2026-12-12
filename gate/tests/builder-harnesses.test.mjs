@@ -428,7 +428,7 @@ const cellOf = (state, agent, id) => L.agentTable(state).rows.find(r => r.agent 
 const own = state => configOf(state).harnesses?.own;
 
 // PACT-111 C9.
-test('0008 C9: one agent’s model for one harness writes only that harness’s own entry, and nothing else renders differently', t => {
+test('PACT-111 C9: one agent’s model for one harness writes only that harness’s own entry, and nothing else renders differently', t => {
   const s = L.initialState();
   // The rules' configuration notice holds the configuration's fingerprint, which any change moves.
   const renders = () => new Map([...installerRenders(t, s).rendered].map(([path, text]) => [path, text.replace(/^\*\*Configuration in effect\.\*\*.*$/m, '')]));
@@ -441,7 +441,7 @@ test('0008 C9: one agent’s model for one harness writes only that harness’s 
 });
 
 // PACT-111 C9.
-test('0008 C9: the cells show what the install would write, and choosing the default removes only that key', () => {
+test('PACT-111 C9: the cells show what the install would write, and choosing the default removes only that key', () => {
   const s = L.startState();
   const lens = () => cellOf(s, 'data-lens', 'antigravity');
   assert.deepEqual([lens().model, lens().dropped, lens().fallback, lens().own], ['inherit', true, 'inherit', null]);
@@ -458,7 +458,7 @@ test('0008 C9: the cells show what the install would write, and choosing the def
 });
 
 // PACT-111 C9.
-test('0008 C9: over a folder’s own entry, a change writes its one key and “as the default says” removes only that key', () => {
+test('PACT-111 C9: over a folder’s own entry, a change writes its one key and “as the default says” removes only that key', () => {
   const existing = JSON.stringify({ schema: 1, harnesses: { own: [{ id: 'codex', agentModels: { scout: 'a', 'data-lens': 'b' } }] } });
   const s = L.initialState();
   L.setAgentModel(s, 'codex', 'reader-lens', 'c');
@@ -468,7 +468,7 @@ test('0008 C9: over a folder’s own entry, a change writes its one key and “a
 });
 
 // PACT-111 C9.
-test('0008 C9: an agent the configuration gives a model shows it, locked, in every harness; a role does not lock', () => {
+test('PACT-111 C9: an agent the configuration gives a model shows it, locked, in every harness; a role does not lock', () => {
   const s = L.initialState();
   s.agents.scout.model = 'my-model';
   s.agents['data-lens'].model = 'planning';
@@ -478,7 +478,7 @@ test('0008 C9: an agent the configuration gives a model shows it, locked, in eve
 });
 
 // PACT-111 C9; PACT-135.
-test('0008 C9: each harness’s model dropdowns offer its known models, and Antigravity’s also its four aliases', () => {
+test('PACT-111 C9: each harness’s model dropdowns offer its known models, and Antigravity’s also its four aliases', () => {
   const s = L.initialState();
   assert.deepEqual(L.knownModels(s, 'claude'), ['opus', 'haiku']);
   assert.deepEqual(L.knownModels(s, 'antigravity'), ['gemini-4-hydrogen-low', 'inherit', 'pro', 'flash', 'flash_lite']);
@@ -513,7 +513,7 @@ function savedMachine(t, state) {
 }
 
 // PACT-111 C9.
-test('0008 C9: a page rebuilt from the saved configuration shows it, and saves it unchanged', t => {
+test('PACT-111 C9: a page rebuilt from the saved configuration shows it, and saves it unchanged', t => {
   const s = L.initialState();
   L.setAgentModel(s, 'codex', 'data-lens', 'big-model');
   // A renamed tier gives the save a builder file to rebuild from.
@@ -564,7 +564,7 @@ function holdsColumns(table, rendered) {
 }
 
 // PACT-111 C10.
-test('0008 C10: the Across-harnesses section shows for each harness what the renderer writes for the same configuration', t => {
+test('PACT-111 C10: the Across-harnesses section shows for each harness what the renderer writes for the same configuration', t => {
   const s = L.initialState();
   L.setAgentModel(s, 'codex', 'data-lens', 'big-model');
   const table = L.acrossTable(L.across(s));
@@ -595,7 +595,7 @@ function overviewMachine(t) {
 }
 
 // PACT-111 C10.
-test('0008 C10: --overview writes the home configuration’s across table alone, with no path, and installs nothing', t => {
+test('PACT-111 C10: --overview writes the home configuration’s across table alone, with no path, and installs nothing', t => {
   const m = overviewMachine(t);
   const out = join(tempDir(t, 'pact-overview-'), 'overview.html');
   const before = tree(m.home);
@@ -617,7 +617,7 @@ test('0008 C10: --overview writes the home configuration’s across table alone,
 });
 
 // PACT-111 C10.
-test('0008 C10: with no config.json, --overview shows the pact’s default configuration', t => {
+test('PACT-111 C10: with no config.json, --overview shows the pact’s default configuration', t => {
   const m = machine(t, { '.claude/keep': '' });
   const out = join(tempDir(t, 'pact-overview-'), 'overview.html');
   const r = m.cli(['--overview', out]);

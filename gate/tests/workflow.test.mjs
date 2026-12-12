@@ -389,7 +389,7 @@ const CLAUDE = {
   },
 };
 // The review workflow ran on every push to every pull request; it is gone, and a file by its name is refused.
-const REVIEW_GONE = 'is the review workflow V2 removed';
+const REVIEW_GONE = 'is the review workflow PACT-113 removed';
 const isReviewFile = n => /^claude-code-review\.ya?ml$/i.test(n);
 /** A value with every map's keys in order, so two maps compare by what they hold. */
 const sorted = v => (isMap(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, x]) => [k, sorted(x)])) : v);

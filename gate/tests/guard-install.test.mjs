@@ -1,6 +1,6 @@
 // The guard through the install: the files and hooks one apply
 // writes into Codex and Antigravity, the trust step it prints, the person's
-// own hooks it keeps, drift, and taking the guard out again (C15, C16). The
+// own hooks it keeps, drift, and taking the guard out again (PACT-105 C15, C16). The
 // guard itself, run through the hook's command, is in guard.test.mjs.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';

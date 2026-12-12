@@ -9,6 +9,6 @@ A line in the rules file asks a session to offer `/pact:inscribe` once per repos
 ## What was weighed
 
 - **A hook at session start.** Not taken: it needs a script, install code for three hook formats, a program at every start, and one more trust step in Codex. If the offer repeats in use, the hook is the next step.
-- **The audit as a lens.** Not taken.
-- **A project that takes a label off the sensitive-work list.** Not taken: a project may only add.
+- **The audit as a lens.** Not taken: a lens reads one change, and the audit reads a whole project, on demand.
+- **A project that takes a label off the sensitive-work list.** Not taken: a cloned project's file should not switch a check off, so a project may only add.
 - **A schedule or reminder for the audit, rewriting old threat models, and a record a team shares.** Left out.

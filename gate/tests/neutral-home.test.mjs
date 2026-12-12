@@ -1,5 +1,5 @@
 // The neutral home and a list of harnesses, end to end:
-// C2-C4, C17, C18, C30 and C31, with an own harness of the claude-md format in
+// PACT-105 C2-C4, C17, C18, C30 and C31, with an own harness of the claude-md format in
 // a throwaway home. harnesses.test.mjs holds the pure checks on descriptions.
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';

@@ -10,7 +10,7 @@ PACT-105 and PACT-117. This gathers the reasons and the rejected options of spec
 
 ## What was weighed
 
-- **Installing straight from `main`.** Not taken.
+- **Installing straight from `main`.** Not taken; no reason was recorded.
 - **A release app with a key and two deployment environments.** Not taken: the job's own token is enough.
-- **Finding the newest passing commit through GitHub's API.** Not taken.
+- **Finding the newest passing commit through GitHub's API.** Not taken: the owner picked tags, which can't move under the ruleset. The cost is a CI token that can write.
 - **A job that makes stable tags.** Not taken. npm resolves any tag that ends in a version, so every tag but a beta is the owner's.

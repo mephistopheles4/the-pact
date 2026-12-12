@@ -14,12 +14,9 @@ The owner: "Claude is already an app, shouldn't complicate this." An automatic r
 
 ## What was weighed
 
-- **A stored API key.** Not taken.
-- **A review on every push.** Not taken.
-- **A runner behind an egress firewall.** Not taken.
-- **`dontAsk` with exact tool lists and deny rules.** Not taken.
-- **A narrower app of the owner's.** Not taken.
-- **CODEOWNERS.** Not taken.
+- **A stored API key.** Not taken: each run trades GitHub's token for a short-lived one, so the repo needs no key.
+- **A review on every push.** Not taken: it cost money on each run and posted nothing.
+- **A runner behind an egress firewall, `dontAsk` with exact tool lists and deny rules, a narrower app of the owner's, and CODEOWNERS.** Dropped at the owner's word: the action works without any of them.
 - **Keeping transcripts.** Not taken: the repo is public.
 
 ## What it costs

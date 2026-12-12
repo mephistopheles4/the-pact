@@ -1,4 +1,4 @@
-// What each harness receives: C5-C9 and C29, over the pure
+// What each harness receives: PACT-105 C5-C9 and C29, over the pure
 // render in gate/harness-render.mjs. neutral-home.test.mjs runs it in a real
 // install.
 import assert from 'node:assert/strict';

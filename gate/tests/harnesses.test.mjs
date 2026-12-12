@@ -1,6 +1,6 @@
 // The harness descriptions: which harnesses a person's machine
 // has, which the install takes, and the checks on a person's own entries
-// (C2, C4). Pure decisions, in-process; nothing here installs.
+// (PACT-105 C2, C4). Pure decisions, in-process; nothing here installs.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';

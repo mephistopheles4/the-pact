@@ -141,7 +141,7 @@ Claude Code's `settings.json` when `signet` or `agent-identity` is on.
 | `defaultInstall` | `false` keeps a detected harness out until the list names it |
 | `capabilities` | what the install may rely on, below |
 
-A harness of your own needs `name`, `detect` and `rules`. Every path is `~/…` or
+A harness of your own needs `id`, `name`, `detect` and `rules`. Every path is `~/…` or
 a full path under your home folder, outside `~/.pact`, any git work tree and any
 secret store. An entry with a known id replaces that harness's fields one by one,
 and the dry run warns with each field's name. `agentModels` goes over the known
@@ -958,16 +958,16 @@ share used, the line and the reset. It never stops a turn
   sets `statusLine` in its `settings.json` to the pact's snapshot command,
   stacked below the CLI's own line (`stack_with_default`). A status line
   command of yours there is wrapped and put back as it is in Claude Code.
-  Antigravity names its quota buckets itself: of the buckets for one window the
-  most used counts, and one the script can't place is listed under `unknown` in
-  `~/.pact/usage/antigravity.json`. Codex gives its hooks no quota, so the script
-  reads it from the session's own transcript, whose path Codex passes to the
-  hook: the newest `token_count` event in the last 256 KB, with its 5-hour and
-  weekly windows. OpenAI doesn't promise that file's format. When the path is
-  missing or the file can't be read, only an earlier figure less than an hour old
-  can still count. Off,
-  or with the harness taken out, the install takes these entries out, before
-  it deletes the script.
+  Off, or with the harness taken out, the install takes these entries out,
+  before it deletes the script.
+- **Where their figures come from.** Antigravity names its quota buckets itself:
+  of the buckets for one window the most used counts, and one the script can't
+  place is listed under `unknown` in `~/.pact/usage/antigravity.json`. Codex
+  gives its hooks no quota, so the script reads it from the session's own
+  transcript, whose path Codex passes to the hook: the newest `token_count`
+  event in the last 256 KB, with its 5-hour and weekly windows. OpenAI doesn't
+  promise that file's format. When the path is missing or the file can't be
+  read, only an earlier figure less than an hour old can still count.
 - **Off, or Claude Code taken out.** The install takes out the hook entries
   and the pact's `statusLine`, and puts your own status line command back
   exactly as it was. It reads your command back from the wrapped one, so a
