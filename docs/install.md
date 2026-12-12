@@ -982,8 +982,8 @@ format, get the active rules from a `pact-guard` hook the install adds.
   provider's app, and its rules file doesn't get the "Use your pinned GitHub App"
   line.
 - **Long commands.** The guard refuses a command over 1 MiB. A gate test holds one
-  of that size to under 3 seconds, since a hook that runs past 15 lets the
-  command through.
+  of that size to under 3 seconds, since a hook that runs past 15
+  seconds lets the command through.
 - **A lens keeps its own model.** In Claude Code, an `Agent` call's `model`
   overrides the one in the agent's file. So while `agent-identity` is on, the
   hook refuses a call to an agent whose name ends in `-lens` if it names any

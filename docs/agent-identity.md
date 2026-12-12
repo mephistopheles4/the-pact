@@ -329,7 +329,7 @@ store is locked or fails, `status` prints `key: absent` with
     letter, digit, space or `_ . / : ( ) -`, such as an apostrophe, the rules and
     refusals use `"$HOME/.pact/tools/..."` and a plain `git` write is refused,
     not rewritten. The install never adds an allow rule to Antigravity's
-    permission files: to stop the prompts, allow `gh-app.mjs` there yourself. It returns `deny` with `gh-app.mjs git` guidance on
+    permission files: to stop the prompts, allow `gh-app.mjs` there yourself. The hook returns `deny` with `gh-app.mjs git` guidance on
     compound, wrapped, or overridden `git` commands and on `manage_task`
     (`send_input`) / `send_command_input`. Antigravity has no gh environment
     on any OS, so this parser stays on there: Antigravity has no setting that

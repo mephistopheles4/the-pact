@@ -1,5 +1,5 @@
-// The pact's shared key store, lifted from gh-app.mjs as
-// that tool left it: one interface { kind, read, write, delete, list } over the
+// The pact's shared key store, lifted from gh-app.mjs:
+// one interface { kind, read, write, delete, list } over the
 // platform's secret store (Windows Credential Manager, the macOS Keychain, a
 // Secret Service on Linux and WSL) or, on Linux with setup --store file, a
 // folder only the owner can read, ~/.local/share/the-pact-<namespace>.

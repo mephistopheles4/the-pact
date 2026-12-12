@@ -19,7 +19,7 @@ PACT-166, PACT-232 and PACT-242. This gathers the reasons and the rejected optio
 **Use**
 - **An ask rule on each `run`.** Not taken: it works in Claude Code only and costs the unattended use.
 - **On by default with agent identity.** Not taken: an opt-in tool is cheaper to reverse.
-- **Passing the manager's own options through.** Not taken.
+- **Passing the manager's own options through.** Not taken: some print a value, and others change the vault.
 - **A log-out after each `run`.** Not taken: a login per use, and the command can still use the session while it runs.
 - **A hook that withholds values after each tool call.** Not taken: it names no attacker in scope. Look again when a value is seen in a transcript.
 - **A guard rule on Node's preload options near `signet.mjs`.** Not taken: a speed bump. Look again when a token is seen used outside signet.

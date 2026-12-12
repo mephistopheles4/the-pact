@@ -45,7 +45,7 @@ Every provider you set up joins what any session can reach: a session can name a
 
 A `pass-cli` upgrade changes its SHA-256, so run setup again after one. If signet says `pass-cli` changed and you didn't upgrade it, something may have swapped it: reinstall it from Proton before you run setup. An OS keyring that doesn't answer (headless Linux, WSL without one) makes the login fail; signet has no fallback that keeps the session key beside the session.
 
-**When setup fails,** the provider is left with no token, an earlier working one included: setup writes the new token over the old one, and deletes it when the login (`pass-cli`) or `whoami` (`op`) then fails. Run setup again with a good token. A token of the wrong shape refuses before anything is touched.
+**When setup's login fails,** the provider is left with no token, an earlier working one included: setup writes the new token over the old one, and deletes it when the login (`pass-cli`) or `whoami` (`op`) then fails. Run setup again with a good token. A refusal before that, such as `program/old` or a token of the wrong shape, leaves the earlier token as it was.
 
 ## Turning it on with 1Password
 
@@ -72,7 +72,7 @@ An `op` upgrade changes its SHA-256 as `pass-cli`'s does: run setup again after 
 **What the command doesn't get.** signet strips these from the command's environment, in any letter case:
 - your shell's proxy variables (`HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`, `NO_PROXY`), `SSL_CERT_FILE`, `SSL_CERT_DIR` and `SSLKEYLOGFILE`. signet has no proxy option;
 - `PASS_LOG_LEVEL`, `RUST_LOG`, `RUST_BACKTRACE`, `GODEBUG`, `GOTRACEBACK` and `NODE_DEBUG`;
-- every `PROTON_PASS_*` and `OP_*` variable.
+- every `PROTON_PASS_*` and `OP_*` variable. signet then sets two of its own ([below](#what-a-session-can-and-cant-do)).
 
 Your `NODE_OPTIONS` is kept from the manager and signet's helper, and given back to the command.
 
@@ -133,4 +133,4 @@ Run `forget` for each provider, custom ones included (`status` with no `--provid
 - **Each manager is one row of `BACKENDS`** in `signet.mjs`, and the modes reach it only through that row. Each has its own token target, pin, pin file and folder.
 - **linear-app imports nothing from signet.** It keeps its own copy of the reference rules in `MANAGERS`, and [a test](../gate/tests/linear-app.test.mjs) holds the two to the same cases.
 - **A new manager needs** a row in both, its refusal words, its deny rows in `GUARD_RULES` (`gate/install-core.mjs`) and the setting's choice.
-- **The ids `pass-cli/missing`, `/name`, `/here` and `/changed`** are 1Password's too. Their printed words name `op`.
+- **The ids `pass-cli/missing`, `pass-cli/name`, `pass-cli/here` and `pass-cli/changed`** are 1Password's too. Their printed words name `op`.

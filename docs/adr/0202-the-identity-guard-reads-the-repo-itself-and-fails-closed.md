@@ -8,15 +8,15 @@ Where no gh environment holds, the guard's parser decides whether a `git` or `gh
 
 - **It reads `.git/config` as plain text,** and treats a write as guarded when it can't tell which repo it goes to.
 - **Its command and option tables are frozen constants in `guard.mjs`.**
-- **In Antigravity, each identity call is one literal command** a prefix rule can match: `gh-app.mjs git` and `gh-app.mjs gh`, by full path. The guard rewrites a plain `git` write to it and asks.
+- **In Antigravity, each identity call is one literal command** a prefix rule can match: `gh-app.mjs git` and `gh-app.mjs gh`, by full path. The guard rewrites a plain `git` write to it and answers `force_ask`, which always asks the person.
 - **A provider with no app pinned passes through.**
 
 ## What was weighed
 
 - **Running `git` in the caller's folder to read its config.** Not taken: it runs config the repo controls.
 - **The tables in `rules.json`.** Not taken: an edit to the table could weaken them.
-- **`ask` in Antigravity.** Not taken: it ran unprompted in headless `agy -p`. **`allow`** would skip the harness's own check, and a plain deny would stop every write.
-- **Refusing every write until an app is pinned.** Not taken.
+- **Plain `ask` in Antigravity, in place of `force_ask`.** Not taken: it ran unprompted in headless `agy -p`. **`allow`** would skip the harness's own check, and a plain deny would stop every write.
+- **Refusing every write until an app is pinned.** Not taken: one configuration covers every harness, and an install shouldn't wait until each provider has an app.
 - **Deny rules in Claude Code's settings instead of a hook.** Not taken: they can't scope by repo, name the way out, or read the pin.
 - **An environment prefix or a `$HOME` path in Antigravity.** Not taken: either defeats its prefix matching, so every write asked again.
 - **The install writing Antigravity's allow rules.** Not taken: it loosens a default nobody asked to loosen, in files the pact doesn't manage.

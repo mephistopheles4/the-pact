@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// signet: runs Proton Pass's CLI, pass-cli, as one provider's
-// agent identity, so a session uses a secret by reference and never sees its
-// value. Each provider's access token is kept in the pact's key store
+// signet: runs the password manager's CLI, Proton Pass's pass-cli or
+// 1Password's op, as one provider's agent identity, so a session uses a secret
+// by reference and never sees its value. Each provider's access token is kept in the pact's key store
 // (keystore.mjs, namespace signet). With Proton Pass it goes into exactly one
 // process, the pass-cli login; with 1Password, into each op call that needs it.
 //
@@ -10,16 +10,16 @@
 // is setup's default only.
 // The rest of signet reaches the manager only through the row's members.
 //
-//   node signet.mjs setup  --provider <p> [--store file] [--program <path>]
+//   node signet.mjs setup  --provider <p> [--manager proton-pass|1password] [--store file] [--program <path>]
 //   node signet.mjs run    --provider <p> --reason "<text>" --secret NAME=<pass://... or op://...> [--secret ...] -- <command> [args...]
 //   node signet.mjs list   --provider <p> --reason "<text>" [--vault <name>]
-//   node signet.mjs status --provider <p>
+//   node signet.mjs status [--provider <p>]
 //   node signet.mjs forget --provider <p>
 //   node signet.mjs help
 //
-// <p> is claude, codex or antigravity. A closed command set: each mode runs
-// only the pass-cli calls the spec names, with options signet builds, so no
-// mode prints a value or the token. Every refusal prints one fixed line,
+// <p> is claude, codex, antigravity or a name the owner picks. A closed command
+// set: each mode runs a fixed list of manager calls, with options signet
+// builds, so no mode prints a value or the token. Every refusal prints one fixed line,
 // `signet: <words>`, on stderr. run exits 125 on its own refusal and the
 // command's status otherwise; the other modes exit 2 for a usage fault and 1
 // for any other refusal.
@@ -284,7 +284,7 @@ export const pinFile = io => join(dataDir(io), 'pass-cli.json');
 export const logFile = io => join(dataDir(io), 'uses.jsonl');
 export const tokenTarget = p => `the-pact/signet/${p}/token`;
 export const PIN_TARGET = 'the-pact/signet/pass-cli';
-// 1Password's own token, pin and folder, so switching the setting never hands one manager's token to the other's program.
+// 1Password's own token, pin and folder, so one manager's token never goes to the other's program.
 export const opTokenTarget = p => `the-pact/signet/${p}/1password-token`;
 export const OP_PIN_TARGET = 'the-pact/signet/op';
 export const opPinFile = io => join(dataDir(io), 'op.json');
@@ -682,7 +682,7 @@ async function setup(io, p, b, { store, passCli }) {
       refuse('store/none');
     }
   }
-  // One provider holds a token for one manager at most, so a switched setting reaches only a manager the owner set up.
+  // One provider holds a token for one manager at most, so setup for another manager refuses until forget has run.
   // The other manager's folder counts too: a Proton session can outlive its token (PACT-236 Test round 1, E2).
   for (const row of Object.values(BACKENDS)) {
     if (row === b) continue;
@@ -1102,8 +1102,9 @@ const protonToken = token => {
 };
 
 /**
- * Proton Pass. Every member the modes call is here, so a second manager is one more row. Among them: `program` (the name status prints and PATH is searched for), `pinName`, `checkPart`,
- * `checkArgs`, `call`, `open`, `activate`, `retire` and `targets`, which the modes need to stay free of any one manager.
+ * Proton Pass. Every member the modes call is here, so a second manager is one more row. Among them:
+ * `program` (the name status prints and PATH is searched for), `pinName`, `checkPart`, `checkArgs`,
+ * `call`, `open`, `activate`, `retire` and `targets`, which the modes need to stay free of any one manager.
  */
 const PROTON = Object.freeze({
   id: 'proton-pass',
@@ -1289,7 +1290,7 @@ export const BACKENDS = Object.freeze({ 'proton-pass': PROTON, '1password': ONEP
 export const configFile = /** @param {any} io */ io => join(io.home, '.pact', 'config.json');
 
 /**
- * The backend the setting names, read each run: a missing file, unreadable JSON or no setting is Proton
+ * The backend the setting names, setup's default: a missing file, unreadable JSON or no setting is Proton
  * Pass; any other value refuses `manager`.
  * @param {any} io
  */

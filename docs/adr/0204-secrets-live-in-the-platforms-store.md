@@ -17,5 +17,4 @@ PACT-37 and PACT-166. This gathers the reasons and the rejected options of specs
 - **An owner, mode or link check on each read.** Not taken: the threat model puts other local accounts out of scope.
 - **An access list per app.** Not taken: it differs per platform, and a Node script has no signed identity.
 - **Bridging WSL to Windows Credential Manager.** Not taken: a Linux container can't test it.
-- **Copying a key from one store to another in setup.** Not taken.
-- **Running the real keyring tests only in athanor.** Not taken: CI fetches unpinned `apt` packages for them, after the suite.
+- **Running the real keyring tests only in athanor.** Not taken: a run there is never Test evidence. The cost is that CI fetches unpinned `apt` packages, after the suite.

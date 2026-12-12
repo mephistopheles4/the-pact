@@ -16,7 +16,7 @@ import { REPO } from './text.mjs';
 import { tempDir } from './tree.mjs';
 
 const TOOL = join(REPO, 'pact', 'tools', 'linear-app.mjs');
-// The spec's three URLs, written out: a tool that sent anywhere else would get the fake's 404.
+// The three fixed URLs, written out: a tool that sent anywhere else would get the fake's 404.
 const TOKEN_URL = 'https://api.linear.app/oauth/token';
 const REVOKE_URL = 'https://api.linear.app/oauth/revoke';
 const MCP_URL = 'https://mcp.linear.app/mcp';
@@ -826,7 +826,7 @@ test('the command line: every mode but help and status needs a provider; an unkn
 
 // ------------------------------------------------------------ round 1 fixes
 
-test('C3: the three URLs are the spec\'s, exactly', () => {
+test('C3: the three URLs are fixed, exactly', () => {
   assert.equal(linearApp.TOKEN_URL, TOKEN_URL);
   assert.equal(linearApp.REVOKE_URL, REVOKE_URL);
   assert.equal(linearApp.MCP_URL, MCP_URL);

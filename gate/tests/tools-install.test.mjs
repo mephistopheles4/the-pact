@@ -497,7 +497,7 @@ test('signet alone: signet and the key store install byte for byte with its WARN
   assert.ok(!existsSync(join(h, ...KEYSTORE_LIVE)), 'no tool needs the key store, so it goes');
 });
 
-// PACT-168
+// PACT-168: the agent-identity switch never turns signet on, so the dry run says how.
 test('agent-identity on with signet off: the dry run prints one INFO line on how to turn signet on; signet on, or the switch off, prints none', t => {
   const repo = sharedRepo();
   const INFO = "  INFO: signet, the agent's password-manager tool, is off: add `signet` to tools to turn it on (docs/signet.md)";
@@ -532,7 +532,7 @@ test('password-manager: the dry run gives signet and linear-app the same WARN li
   assert.ok(warns[0].some(l => l.includes("runs Proton Pass's CLI or 1Password's for each provider")), warns[0].join('\n'));
 });
 
-// PACT-168
+// PACT-168: signet's rules reach every harness with no other switch on.
 test('signet as the only switch: the apply writes its guard rules into rules.json, wires the hook into Codex, and adds its deny rules to Claude Code under signetDeny', t => {
   const repo = sharedRepo();
   const h = homeWith(t, ['signet']);
@@ -551,7 +551,7 @@ test('signet as the only switch: the apply writes its guard rules into rules.jso
   assert.equal(denyEntries(h).length, SWITCH_DENY.signet.length, 'every deny rule is recorded under signetDeny');
 });
 
-// PACT-168
+// PACT-168: each switch removes only the deny rules it added.
 test('signet over an install whose record holds the cleaner\'s rules under cleanerDeny: no rule twice, none unrecorded, and turning signet off removes only its own', t => {
   const repo = sharedRepo();
   const h = homeWith(t, ['cleaner']);

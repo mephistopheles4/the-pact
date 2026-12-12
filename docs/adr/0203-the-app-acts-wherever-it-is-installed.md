@@ -13,7 +13,7 @@ The owner asked for it. The guard runs before every call and can't ask GitHub, s
 ## What was weighed
 
 - **Scoping by the owner's name.** Not taken: the app may be installed on other owners' repos.
-- **Failing a push where the app isn't installed.** Not taken.
+- **Failing a push where the app isn't installed.** Not taken: the owner asked for the fallback.
 - **Running `gh` as the owner as a fallback.** Not taken: its other arguments can reach any repo, which the security pair rated high.
 - **Denying every `gh` write to github.com.** Not taken: it blocks the repos without the app.
 - **Rewriting or refusing SSH remotes.** Not taken: `status` reports one.
