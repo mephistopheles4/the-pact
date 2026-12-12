@@ -1490,7 +1490,7 @@ test('stop on the keeper line: a stop under another holder\'s lock leaves run.ke
   assert.ok(existsSync(f.run.key));
 });
 
-// #PACT-82 C-M7: `setup --yes` sweeps with the 60-second bound, as stop does, and the tests that need less inject it.
+// `setup --yes` sweeps with the 60-second bound, as stop does, and the tests that need less inject it.
 test('main: setup --yes on macOS sweeps an old server with a 60 second bound', async t => {
   const f = fixture(t);
   const seen = [];

@@ -52,7 +52,7 @@ test('the key store refuses a target or prefix outside its namespace before any 
   }
 });
 
-// PACT-166 C12: the one target outside a namespace the store touches is pass-cli's own session key, deleted
+// PACT-165 C12: the one target outside a namespace the store touches is pass-cli's own session key, deleted
 // only, only on Windows, only by its exact shape; any other target or platform refuses `store` before a spawn.
 test('the key store deletes pass-cli\'s session key only by its exact shape, only on Windows', () => {
   const KEY = `cli-local-key:${'0'.repeat(64)}.ProtonPassCLI`;
