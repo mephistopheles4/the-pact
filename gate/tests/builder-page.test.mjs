@@ -1845,8 +1845,8 @@ test('the setup offer is on by default, and a save writes setup-offer false when
   assert.deepEqual(JSON.parse(L.buildFiles(s)[0].text).settings, { 'setup-offer': false });
 });
 
-// Spec 0034 S2.1: the password manager is Proton Pass by default and saves nothing; 1Password saves the setting.
-// Spec 0035 S6.1: signet's part on the review step is the same whatever it says.
+// The password manager is Proton Pass by default and saves nothing; 1Password saves the setting.
+// signet's part on the review step is the same whatever it says.
 test('the password manager is Proton Pass by default, a save writes password-manager 1password when chosen, and the rules stay the same', () => {
   const s = L.startState();
   assert.equal(s.manager, 'proton-pass');

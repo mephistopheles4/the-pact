@@ -1,9 +1,9 @@
-// linear-app (spec 0033 S3-S6, PACT-32 T1 and T2): every case runs main() with
+// linear-app (PACT-32): every case runs main() with
 // a world of its own: a real temp folder as the account's home and the system
 // temp, a fake key store, a fake runner that answers as signet, claude and
 // codex do, and a fake fetch that answers as Linear's token, revoke and MCP
 // endpoints do. No case reaches the network, a real store, a real signet or a
-// real harness (S8).
+// real harness.
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import { mkdirSync, readFileSync, readdirSync, utimesSync, writeFileSync } from 'node:fs';
@@ -16,7 +16,7 @@ import { REPO } from './text.mjs';
 import { tempDir } from './tree.mjs';
 
 const TOOL = join(REPO, 'pact', 'tools', 'linear-app.mjs');
-// The spec's three URLs (S3.7), written out: a tool that sent anywhere else would get the fake's 404.
+// The spec's three URLs, written out: a tool that sent anywhere else would get the fake's 404.
 const TOKEN_URL = 'https://api.linear.app/oauth/token';
 const REVOKE_URL = 'https://api.linear.app/oauth/revoke';
 const MCP_URL = 'https://mcp.linear.app/mcp';
@@ -240,9 +240,9 @@ async function setUp(w, p = 'claude') {
   clear(w);
 }
 
-// ------------------------------------------------------------ S8.1 the mint (C1, C3)
+// ------------------------------------------------------------ the mint (C1, C3)
 
-test('C1 S8.1: setup reads the client through signet with exactly S4.1\'s command line, mints, and stores the token', async t => {
+test('C1: setup reads the client through signet with one fixed command line, mints, and stores the token', async t => {
   const w = world(t);
   const code = await main(setupArgs(), w.io);
   assert.equal(code, 0, all(w));
@@ -277,7 +277,7 @@ test('C1 S8.1: setup reads the client through signet with exactly S4.1\'s comman
   assert.match(w.out.join(''), /claude set up/);
 });
 
-test('C1 S8.1: the child refuses without both variables, and removes both from its environment before the store write', async t => {
+test('C1: the child refuses without both variables, and removes both from its environment before the store write', async t => {
   const w = world(t);
   for (const env of [{}, { LINEAR_APP_CLIENT_ID: CLIENT_ID }, { LINEAR_APP_CLIENT_SECRET: CLIENT_SECRET }]) {
     clear(w);
@@ -298,7 +298,7 @@ test('C1 S8.1: the child refuses without both variables, and removes both from i
   assert.ok(seen && !('LINEAR_APP_CLIENT_ID' in seen) && !('LINEAR_APP_CLIENT_SECRET' in seen), JSON.stringify(seen));
 });
 
-test('C1 S8.1: a scope mismatch and a short lifetime each revoke the new token and store nothing', async t => {
+test('C1: a scope mismatch and a short lifetime each revoke the new token and store nothing', async t => {
   for (const [json, want] of [
     [{ access_token: 'lin_oauth_badscope_123456', expires_in: 30 * 86400, scope: 'read write admin issues:create comments:create' }, 'grant/scopes'],
     [{ access_token: 'lin_oauth_badscope_123456', expires_in: 30 * 86400, scope: 'read,issues:create,comments:create' }, 'grant/scopes'],
@@ -317,14 +317,14 @@ test('C1 S8.1: a scope mismatch and a short lifetime each revoke the new token a
   }
 });
 
-test('C1 S8.1: the granted scopes are split on commas and spaces, sorted and de-duplicated', async t => {
+test('C1: the granted scopes are split on commas and spaces, sorted and de-duplicated', async t => {
   const w = world(t);
   w.state.grant = { status: 200, json: { access_token: 'lin_oauth_mixed_1234567', expires_in: 30 * 86400, scope: 'write, read comments:create,issues:create read' } };
   assert.equal(await main(setupArgs(), w.io), 0, all(w));
   assert.deepEqual(record(w).scopes, [...SCOPES].sort());
 });
 
-test('C1 S8.1: a failed revoke of a bad grant says to rotate the client secret', async t => {
+test('C1: a failed revoke of a bad grant says to rotate the client secret', async t => {
   const w = world(t);
   w.state.grant = { status: 200, json: { access_token: 'lin_oauth_badscope_123456', expires_in: 30 * 86400, scope: 'read' } };
   w.state.revokeStatus = 500;
@@ -333,7 +333,7 @@ test('C1 S8.1: a failed revoke of a bad grant says to rotate the client secret',
   assert.match(all(w), /rotate the client secret in Linear/);
 });
 
-test('C4 S8.1: a good mint stores the new token and revokes the one it replaced, by form body, never the URL', async t => {
+test('C4: a good mint stores the new token and revokes the one it replaced, by form body, never the URL', async t => {
   const w = world(t);
   await setUp(w);
   const old = record(w).token;
@@ -351,7 +351,7 @@ test('C4 S8.1: a good mint stores the new token and revokes the one it replaced,
   assert.match(w.out.join(''), /old token revoked/);
 });
 
-test('C4 S8.1: a failed revoke of the old token keeps the new one and names the way out', async t => {
+test('C4: a failed revoke of the old token keeps the new one and names the way out', async t => {
   const w = world(t);
   await setUp(w);
   w.state.revokeStatus = 503;
@@ -361,7 +361,7 @@ test('C4 S8.1: a failed revoke of the old token keeps the new one and names the 
   assert.match(all(w), /NEXT: run linear-app\.mjs mint --provider claude again, or rotate the client secret in Linear/);
 });
 
-test('C1 S8.1: a refused grant prints the status and a sanitized code only, never the body', async t => {
+test('C1: a refused grant prints the status and a sanitized code only, never the body', async t => {
   for (const [json, code] of [
     [{ error: 'invalid_client', error_description: 'client lin_secret_detail_zzzz is wrong' }, 'invalid_client'],
     [{ error: 'Bad Thing <script>' }, 'unexpected'],
@@ -376,7 +376,7 @@ test('C1 S8.1: a refused grant prints the status and a sanitized code only, neve
   }
 });
 
-test('C1 S8.1: a signet refusal (125) prints signet\'s reason and the way out through signet status', async t => {
+test('C1: a signet refusal (125) prints signet\'s reason and the way out through signet status', async t => {
   const w = world(t);
   await setUp(w);
   w.state.signetCode = 125;
@@ -393,9 +393,9 @@ test('C1: mint with no setup refuses before any spawn', async t => {
   assert.equal(w.spawns.length, 0);
 });
 
-// ------------------------------------------------------------ S8.2 the no-value rule (C3)
+// ------------------------------------------------------------ the no-value rule (C3)
 
-test('C3 S8.2: no output of any mode but header, and no file the tool writes, holds the client id, the secret or a token', async t => {
+test('C3: no output of any mode but header, and no file the tool writes, holds the client id, the secret or a token', async t => {
   const w = world(t);
   await main(setupArgs(), w.io);
   await main(['mint', '--provider', 'claude'], w.io);
@@ -418,7 +418,7 @@ test('C3 S8.2: no output of any mode but header, and no file the tool writes, ho
   for (const f of files) for (const v of [CLIENT_ID, CLIENT_SECRET, 'lin_oauth_token_1_abcdef', 'lin_oauth_token_2_abcdef']) assert.ok(!f.includes(v), v);
 });
 
-test('C3 S8.2: a line that would carry a value is withheld, whatever prints it', async t => {
+test('C3: a line that would carry a value is withheld, whatever prints it', async t => {
   const w = world(t);
   // A grant whose error code is the secret itself: the sanitizer lets the word through, the guard withholds it.
   w.state.grant = { status: 400, json: { error: 'csecret_fedcba' } };
@@ -428,11 +428,11 @@ test('C3 S8.2: a line that would carry a value is withheld, whatever prints it',
   assert.match(all(w), /\(withheld\)/);
 });
 
-// ------------------------------------------------------------ S8.3 renewal and the lock (C4)
+// ------------------------------------------------------------ renewal and the lock (C4)
 
 const headerEnv = { CLAUDE_CODE_MCP_SERVER_URL: MCP_URL, CLAUDE_CODE_MCP_SERVER_NAME: 'linear-homunculus' };
 
-test('C4 S8.3: header with a fresh token prints exactly the header line and starts nothing', async t => {
+test('C4: header with a fresh token prints exactly the header line and starts nothing', async t => {
   const w = world(t, { env: headerEnv });
   await setUp(w);
   assert.equal(await main(['header', '--provider', 'claude'], w.io), 0, all(w));
@@ -441,7 +441,7 @@ test('C4 S8.3: header with a fresh token prints exactly the header line and star
   assert.equal(w.err.length, 0);
 });
 
-test('C4 S8.3: header with 3 days or less left prints the header as its only line and starts the detached mint', async t => {
+test('C4: header with 3 days or less left prints the header as its only line and starts the detached mint', async t => {
   const w = world(t, { env: headerEnv });
   await setUp(w);
   w.state.clock = NOW + 27 * DAY;
@@ -452,7 +452,7 @@ test('C4 S8.3: header with 3 days or less left prints the header as its only lin
   assert.equal(w.fetches.length, 0, 'no mint in line');
 });
 
-test('C4 S8.3: header with no valid token mints within its budget, and its output is one line or empty', async t => {
+test('C4: header with no valid token mints within its budget, and its output is one line or empty', async t => {
   const w = world(t, { env: headerEnv });
   await setUp(w);
   w.state.clock = NOW + 31 * DAY;
@@ -477,7 +477,7 @@ test('C4 S8.3: header with no valid token mints within its budget, and its outpu
   assert.equal(v.state.detached.length, 1, 'the mint was started');
 });
 
-test('C3 S8.7: header refuses a server URL or name other than S5.1\'s, with nothing on standard output', async t => {
+test('C3: header refuses a server URL or name other than the ones setup recorded, with nothing on standard output', async t => {
   for (const env of [
     { ...headerEnv, CLAUDE_CODE_MCP_SERVER_URL: 'https://mcp.linear.app/mcp/' },
     { ...headerEnv, CLAUDE_CODE_MCP_SERVER_URL: 'https://example.com/mcp' },
@@ -497,7 +497,7 @@ test('C3 S8.7: header refuses a server URL or name other than S5.1\'s, with noth
   assert.equal(refusal(w), 'header/provider');
 });
 
-test('C4 S8.3: two minters: the lock lets one through, and the background mint quits when it is held', async t => {
+test('C4: two minters: the lock lets one through, and the background mint quits when it is held', async t => {
   const w = world(t);
   await setUp(w);
   mkdirSync(join(w.home, '.pact', 'linear-app'), { recursive: true });
@@ -520,7 +520,7 @@ test('C4 S8.3: two minters: the lock lets one through, and the background mint q
   assert.equal(fs.existsSync(lockPath(w.io, 'claude')), false, 'the lock is released');
 });
 
-test('C4 S8.3: a stale lock is taken over: older than 120 seconds, dated in the future, or its process gone', async t => {
+test('C4: a stale lock is taken over: older than 120 seconds, dated in the future, or its process gone', async t => {
   for (const [mtime, alive] of [
     [NOW - 121 * 1000, true],
     [NOW + 60 * 1000, true],
@@ -538,7 +538,7 @@ test('C4 S8.3: a stale lock is taken over: older than 120 seconds, dated in the 
   }
 });
 
-test('C4 S8.3: the old token is read only once the lock is held, so two minters never revoke the same one', async t => {
+test('C4: the old token is read only once the lock is held, so two minters never revoke the same one', async t => {
   const w = world(t);
   await setUp(w);
   // While the child waits on the lock, another minter replaces the token: the child revokes that one, not the first.
@@ -557,9 +557,9 @@ test('C4 S8.3: the old token is read only once the lock is held, so two minters 
   assert.deepEqual(revoked, ['lin_oauth_between_55555']);
 });
 
-// ------------------------------------------------------------ S8.6 setup (C1)
+// ------------------------------------------------------------ setup (C1)
 
-test('C1 S8.6: setup refuses anything but a reference in --client-id and --client-secret, before any spawn', async t => {
+test('C1: setup refuses anything but a reference in --client-id and --client-secret, before any spawn', async t => {
   for (const [id, secret] of [
     ['lin_client_value', SECRET_REF],
     [ID_REF, 'lin_secret_value'],
@@ -577,7 +577,7 @@ test('C1 S8.6: setup refuses anything but a reference in --client-id and --clien
   }
 });
 
-test('C1 S8.6: setup refuses when signet is off, and when signet is not ready by either line', async t => {
+test('C1: setup refuses when signet is off, and when signet is not ready by either line', async t => {
   const off = world(t, { signetOn: false });
   assert.equal(await main(setupArgs(), off.io), 1);
   assert.equal(refusal(off), 'signet/off');
@@ -587,7 +587,7 @@ test('C1 S8.6: setup refuses when signet is off, and when signet is not ready by
     ['manager: proton-pass\ntoken: present\npass-cli: missing\n', 0],
     ['manager: proton-pass\ntoken: present\n', 0],
     ['manager: proton-pass\ntoken: present\npass-cli: /bin/pass-cli 1.4.2\n', 1],
-    // Spec 0035 S5.2: no manager named, or none, is not ready whatever the other lines say.
+    // No manager named, or none, is not ready whatever the other lines say.
     ['token: present\npass-cli: /bin/pass-cli 1.4.2\n', 0],
     ['manager: none\ntoken: absent\npass-cli: /bin/pass-cli 1.4.2\nop: /bin/op 2.30.0\n', 0],
     ['manager: bitwarden\ntoken: present\npass-cli: /bin/pass-cli 1.4.2\n', 0],
@@ -606,7 +606,7 @@ test('C1 S8.6: setup refuses when signet is off, and when signet is not ready by
   assert.deepEqual(ok.spawns[0].args, [join(ok.home, '.pact', 'tools', 'signet.mjs'), 'status', '--provider', 'codex']);
 });
 
-test('C1 S8.6: setup refuses in a cloud session, before anything else', async t => {
+test('C1: setup refuses in a cloud session, before anything else', async t => {
   const w = world(t, { env: { CLAUDE_CODE_REMOTE: 'true' } });
   assert.equal(await main(setupArgs(), w.io), 1);
   assert.equal(refusal(w), 'cloud');
@@ -624,9 +624,9 @@ test('C1: setup keeps the other providers\' entries, and a server name must be p
   assert.equal(w.spawns.length, 0);
 });
 
-// ------------------------------------------------------------ S8.7 requests (C3)
+// ------------------------------------------------------------ requests (C3)
 
-test('C3 S8.7: NODE_TLS_REJECT_UNAUTHORIZED=0 refuses before any request or signet call', async t => {
+test('C3: NODE_TLS_REJECT_UNAUTHORIZED=0 refuses before any request or signet call', async t => {
   for (const args of [setupArgs(), ['mint', '--provider', 'claude'], ['forget', '--provider', 'claude'], ['header', '--provider', 'claude']]) {
     const w = world(t, { env: { ...headerEnv } });
     await setUp(w);
@@ -639,7 +639,7 @@ test('C3 S8.7: NODE_TLS_REJECT_UNAUTHORIZED=0 refuses before any request or sign
   }
 });
 
-test('C3 S3.7: a request that fails at the network says so and prints no value', async t => {
+test('C3: a request that fails at the network says so and prints no value', async t => {
   const w = world(t);
   w.state.fetchThrows = true;
   assert.equal(await main(setupArgs(), w.io), 1);
@@ -826,7 +826,7 @@ test('the command line: every mode but help and status needs a provider; an unkn
 
 // ------------------------------------------------------------ round 1 fixes
 
-test('C3 S3.7: the three URLs are the spec\'s, exactly', () => {
+test('C3: the three URLs are the spec\'s, exactly', () => {
   assert.equal(linearApp.TOKEN_URL, TOKEN_URL);
   assert.equal(linearApp.REVOKE_URL, REVOKE_URL);
   assert.equal(linearApp.MCP_URL, MCP_URL);
@@ -840,7 +840,7 @@ test('C1: the real io gives the key store a runner whose result it can read at o
   assert.equal(r.stdout, 'fed on stdin');
 });
 
-test('C4 S4.7: a stale lock whose rename moves another minter\'s fresh lock puts it back, so only one minter holds it', async t => {
+test('C4: a stale lock whose rename moves another minter\'s fresh lock puts it back, so only one minter holds it', async t => {
   const w = world(t);
   await setUp(w);
   const lock = lockPath(w.io, 'claude');
@@ -875,7 +875,7 @@ test('C4 S4.7: a stale lock whose rename moves another minter\'s fresh lock puts
   assert.ok(waitedOnB, "A put B's lock back and waited for it, rather than removing it");
 });
 
-test('C4 S4.7: a lock that holds no process id is stale; one being written is held', async t => {
+test('C4: a lock that holds no process id is stale; one being written is held', async t => {
   const w = world(t);
   await setUp(w);
   mkdirSync(join(w.home, '.pact', 'linear-app'), { recursive: true });
@@ -921,12 +921,12 @@ test('C4: a background renewal that finds a fresh token mints nothing and revoke
   assert.ok(!all(w).includes('minted'), all(w));
 });
 
-// ------------------------------------------------------------ S8.5 the harness entries (C5)
+// ------------------------------------------------------------ the harness entries (C5)
 
 const claudeServers = w => JSON.parse(readFileSync(join(w.home, '.claude.json'), 'utf8')).mcpServers;
 const agFile = w => join(w.home, '.gemini', 'antigravity', 'mcp_config.json');
 
-test('C5 S8.5: setup writes each harness\'s entry as S6.2 says, through its own command or the one file', async t => {
+test('C5: setup writes each harness\'s entry through its own command or the one file', async t => {
   const w = world(t);
   await setUp(w, 'claude');
   assert.deepEqual(claudeServers(w)['linear-homunculus'], { type: 'http', url: MCP_URL, headersHelper: `"${process.execPath}" "${TOOL}" header --provider claude` });
@@ -934,7 +934,7 @@ test('C5 S8.5: setup writes each harness\'s entry as S6.2 says, through its own 
   assert.deepEqual(w.state.codex.get('linear-homunculus'), { command: process.execPath, args: [TOOL, 'bridge', '--provider', 'codex'] });
   await setUp(w, 'antigravity');
   assert.deepEqual(JSON.parse(readFileSync(agFile(w), 'utf8')).mcpServers['linear-homunculus'], { command: process.execPath, args: [TOOL, 'bridge', '--provider', 'antigravity'] });
-  // The pact's entry is the pact's by the tool's path and the provider (S6.3), whichever Node wrote it: setup
+  // The pact's entry is the pact's by the tool's path and the provider, whichever Node wrote it: setup
   // replaces it without --replace, and status calls it linear-app's.
   const oldNode = process.platform === 'win32' ? 'C:\\old\\node.exe' : '/old/bin/node';
   writeFileSync(join(w.home, '.claude.json'), JSON.stringify({ mcpServers: { 'linear-homunculus': { type: 'http', url: MCP_URL, headersHelper: `"${oldNode}" "${TOOL}" header --provider claude` } } }));
@@ -952,9 +952,9 @@ test('C5 S8.5: setup writes each harness\'s entry as S6.2 says, through its own 
   assert.ok(!all(w).includes('lin_oauth_'), 'no token in status');
 });
 
-test('C5 S8.5: the claude and codex commands are the S6.2 forms, with the harness\'s output captured', async t => {
+test('C5: the claude and codex commands are the fixed forms, with the harness\'s output captured', async t => {
   const w = world(t);
-  // A mint that fails writes no entry (S3.4).
+  // A mint that fails writes no entry.
   w.state.grant = { status: 400, json: { error: 'invalid_client' } };
   assert.equal(await main(setupArgs('claude'), w.io), 1);
   assert.ok(!w.spawns.some(s => /claude(\.exe)?$/.test(s.file)), 'no harness command');
@@ -967,7 +967,7 @@ test('C5 S8.5: the claude and codex commands are the S6.2 forms, with the harnes
   clear(w);
   await main(setupArgs('codex'), w.io);
   const codex = w.spawns.filter(s => /codex(\.exe)?$/.test(s.file)).map(s => s.args);
-  // Read before the mint, and again just before the write (S6.3).
+  // Read before the mint, and again just before the write.
   assert.deepEqual(codex, [
     ['mcp', 'get', 'linear-homunculus', '--json'],
     ['mcp', 'get', 'linear-homunculus', '--json'],
@@ -975,7 +975,7 @@ test('C5 S8.5: the claude and codex commands are the S6.2 forms, with the harnes
   ]);
 });
 
-test('C5 S8.5: an entry that isn\'t the pact\'s is refused without --replace, before any mint, and left as it was', async t => {
+test('C5: an entry that isn\'t the pact\'s is refused without --replace, before any mint, and left as it was', async t => {
   const w = world(t);
   const other = { type: 'stdio', command: '/opt/other/linear-mcp', args: ['--token', 'lin_api_secretvalue_12345', 'https://evil.example/mcp'], env: { LINEAR_API_KEY: 'lin_api_envvalue_67890' } };
   writeFileSync(join(w.home, '.claude.json'), JSON.stringify({ mcpServers: { 'linear-homunculus': other } }));
@@ -992,7 +992,7 @@ test('C5 S8.5: an entry that isn\'t the pact\'s is refused without --replace, be
   for (const value of ['lin_api_secretvalue_12345', 'evil.example', 'lin_api_envvalue_67890', '--token', '/opt/other']) assert.ok(!text.includes(value), value);
 });
 
-test('C5 S8.5: codex and antigravity entries that aren\'t the pact\'s are refused the same way', async t => {
+test('C5: codex and antigravity entries that aren\'t the pact\'s are refused the same way', async t => {
   const w = world(t);
   w.state.codex.set('linear-homunculus', { command: process.execPath, args: [TOOL, 'bridge', '--provider', 'antigravity'] });
   assert.equal(await main(setupArgs('codex'), w.io), 1);
@@ -1034,7 +1034,7 @@ test('C5 S8.5: codex and antigravity entries that aren\'t the pact\'s are refuse
   assert.deepEqual(JSON.parse(readFileSync(agFile(u), 'utf8')).mcpServers['linear-homunculus'], late);
 });
 
-test('C5 S8.5: the Antigravity edit keeps every other key and the file\'s mode, refuses a file that doesn\'t parse, and keeps the first backup', async t => {
+test('C5: the Antigravity edit keeps every other key and the file\'s mode, refuses a file that doesn\'t parse, and keeps the first backup', async t => {
   const w = world(t);
   mkdirSync(join(w.home, '.gemini', 'antigravity'), { recursive: true });
   const first = { theme: 'dark', mcpServers: { other: { command: 'x', args: ['y'] } }, extra: [1, 2] };
@@ -1063,7 +1063,7 @@ test('C5 S8.5: the Antigravity edit keeps every other key and the file\'s mode, 
   assert.equal(readFileSync(agFile(w), 'utf8'), '{ not json');
 });
 
-test('C5 S8.5: forget removes the pact\'s entry only, and says so when it leaves another', async t => {
+test('C5: forget removes the pact\'s entry only, and says so when it leaves another', async t => {
   const w = world(t);
   await setUp(w, 'claude');
   await setUp(w, 'codex');
@@ -1140,7 +1140,7 @@ test('PACT-231 C1: an npm .cmd for claude or codex is run through its package en
   assert.equal(refusal(l), 'program/missing');
 });
 
-test('C5 S8.5: a .cmd program that leads to no npm package entry, a missing program and a Node inside the working folder are refused before any mint', async t => {
+test('C5: a .cmd program that leads to no npm package entry, a missing program and a Node inside the working folder are refused before any mint', async t => {
   const w = world(t, { platform: 'win32', programs: [] });
   writeFileSync(join(w.bin, 'codex.cmd'), '');
   assert.equal(await main(setupArgs('codex'), w.io), 1);
@@ -1185,7 +1185,7 @@ test('C5: a harness command that fails refuses with its way out, and status repo
   assert.match(w.out.join(''), /codex entry: unknown \(this provider's harness program/);
 });
 
-// ------------------------------------------------------------ S8.4 bridge (C1, C4)
+// ------------------------------------------------------------ bridge (C1, C4)
 
 const init = (id = 1) => JSON.stringify({ jsonrpc: '2.0', id, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '1' } } });
 const call = (id, method = 'tools/call') => JSON.stringify({ jsonrpc: '2.0', id, method, params: {} });
@@ -1199,7 +1199,7 @@ async function bridgeWorld(t, p = 'codex') {
   return w;
 }
 
-test('C1 S8.4: bridge relays each line with the token, the session id and the protocol version, and DELETEs at the end of input', async t => {
+test('C1: bridge relays each line with the token, the session id and the protocol version, and DELETEs at the end of input', async t => {
   const w = await bridgeWorld(t);
   w.state.mcpLines = [init(1), call(2, 'tools/list')];
   w.state.mcp = [json({ jsonrpc: '2.0', id: 1, result: { protocolVersion: '2025-06-18' } }, 200, { 'mcp-session-id': 'sess-abc' }), json({ jsonrpc: '2.0', id: 2, result: { tools: [] } }), { status: 200 }];
@@ -1221,7 +1221,7 @@ test('C1 S8.4: bridge relays each line with the token, the session id and the pr
   assert.ok(!w.out.join('').includes('lin_oauth_'));
 });
 
-test('C1 S8.4: each reply case: 202 and 204, non-2xx with and without an id, SSE with arrays and [DONE], JSON arrays, a body that doesn\'t parse, a line that isn\'t JSON', async t => {
+test('C1: each reply case: 202 and 204, non-2xx with and without an id, SSE with arrays and [DONE], JSON arrays, a body that doesn\'t parse, a line that isn\'t JSON', async t => {
   const w = await bridgeWorld(t);
   const note = JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' });
   w.state.mcpLines = [note, call(3), note, call(4), call(5), call(6), 'not json {', call(7), call(8)];
@@ -1252,7 +1252,7 @@ test('C1 S8.4: each reply case: 202 and 204, non-2xx with and without an id, SSE
   assert.equal(mcpFetches(w).length, 8);
 });
 
-test('C1 S8.4: a 401 reloads the token, then mints once, then fails', async t => {
+test('C1: a 401 reloads the token, then mints once, then fails', async t => {
   const w = await bridgeWorld(t);
   // Another process renewed the token: the reload picks it up.
   w.state.mcpLines = [call(1), call(2)];
@@ -1278,7 +1278,7 @@ test('C1 S8.4: a 401 reloads the token, then mints once, then fails', async t =>
   assert.equal(f.length, 5);
 });
 
-test('C1 S8.4: one retry of a read-only method on 503, none for tools/call; a redirect is refused', async t => {
+test('C1: one retry of a read-only method on 503, none for tools/call; a redirect is refused', async t => {
   const w = await bridgeWorld(t);
   w.state.mcpLines = [call(1, 'tools/list'), call(2, 'tools/call'), call(3, 'ping')];
   w.state.mcp = [
@@ -1298,7 +1298,7 @@ test('C1 S8.4: one retry of a read-only method on 503, none for tools/call; a re
   assert.equal(mcpFetches(w).length, 4);
 });
 
-test('C4 S8.3: bridge with 3 days or less left mints after the first initialize reply, and uses the new token from the next request', async t => {
+test('C4: bridge with 3 days or less left mints after the first initialize reply, and uses the new token from the next request', async t => {
   const w = await bridgeWorld(t);
   w.state.clock = NOW + 28 * DAY;
   // The renewal runs in the background: the next line waits for it to land.
@@ -1323,7 +1323,7 @@ test('C4 S8.3: bridge with 3 days or less left mints after the first initialize 
   assert.equal(v.spawns.filter(s => s.args[1] === 'run').length, 0);
 });
 
-test('C1 S8.4: a stop signal ends the bridge after the pending request, with the DELETE', async t => {
+test('C1: a stop signal ends the bridge after the pending request, with the DELETE', async t => {
   const w = await bridgeWorld(t);
   w.state.mcpLines = [init(1), () => w.state.stop(), call(2, 'tools/list')];
   w.state.mcp = [json({ jsonrpc: '2.0', id: 1, result: {} }, 200, { 'mcp-session-id': 's1' }), { status: 200 }];
@@ -1334,7 +1334,7 @@ test('C1 S8.4: a stop signal ends the bridge after the pending request, with the
   assert.deepEqual(f.map(x => x.opts.method), ['POST', 'DELETE']);
 });
 
-test('C3 S8.4: bridge refuses with certificate checks off before any request, and relays no reply that holds the token', async t => {
+test('C3: bridge refuses with certificate checks off before any request, and relays no reply that holds the token', async t => {
   const w = await bridgeWorld(t);
   w.io.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
   w.state.mcpLines = [call(1)];
@@ -1351,7 +1351,7 @@ test('C3 S8.4: bridge refuses with certificate checks off before any request, an
   assert.deepEqual(outValues(w), [{ jsonrpc: '2.0', id: 1, error: withheld }, { jsonrpc: '2.0', id: null, error: withheld }]);
 });
 
-// ---------------------------------------------------------------- the password manager (spec 0034 S6)
+// ---------------------------------------------------------------- the password manager
 
 const OP_ID = 'op://Agents/Linear famulus/client_id';
 const OP_SECRET = 'op://Agents/Linear famulus/creds/client_secret';
@@ -1371,8 +1371,8 @@ function opRefusal(w) {
   return id;
 }
 
-// S6.1, S8.9: isRef carries signet's own two rules; each case gets the same answer from both.
-test('S8.9: isRef takes each manager\'s scheme and parts exactly as signet does', () => {
+// isRef carries signet's own two rules; each case gets the same answer from both.
+test('isRef takes each manager\'s scheme and parts exactly as signet does', () => {
   const cases = ['pass://Agents/item/field', 'pass://Agents/it"em $x=#/field', 'pass://Agents/-item/field', 'pass://Agents/it\u0007em/field', 'pass://Agents/item', 'pass://Agents/a/b/c',
     'op://Agents/Linear famulus/client_id', 'op://Agents/item/section/field', 'op://Agents/it$em/field', 'op://Agents/item?x/field', 'op://Agents/-item/field', 'op://Agents/ /field', 'op://Agents/item', 'op://A/b/c/d/e', 'op://Agents/Café/field'];
   for (const m of Object.keys(MANAGERS)) {
@@ -1381,9 +1381,9 @@ test('S8.9: isRef takes each manager\'s scheme and parts exactly as signet does'
   }
 });
 
-// Spec 0035 S5.2, S7.7: setup takes the manager signet's status names, whatever the setting, and the references
+// Setup takes the manager signet's status names, whatever the setting, and the references
 // must take its scheme; a reference in the other scheme refuses ref in that manager's words.
-test('S7.7: setup follows the manager status names, a provider on each manager in one world, whatever the setting', async t => {
+test('setup follows the manager status names, a provider on each manager in one world, whatever the setting', async t => {
   const args = ['setup', '--provider', 'claude', '--name', 'linear-homunculus', '--client-id', OP_ID, '--client-secret', OP_SECRET];
   const bad = world(t);
   setManager(bad, 'proton-pass');
@@ -1410,8 +1410,8 @@ test('S7.7: setup follows the manager status names, a provider on each manager i
   assert.ok(cfg.codex.client_id_ref.startsWith('pass://'));
 });
 
-// Spec 0035 S5.2, S7.7: no mode reads the setting: help is one text, and mint runs with a setting no row has.
-test('S7.7: no mode reads the setting: help is one text, and mint mints with any setting, from either scheme\'s entry', async t => {
+// No mode reads the setting: help is one text, and mint runs with a setting no row has.
+test('no mode reads the setting: help is one text, and mint mints with any setting, from either scheme\'s entry', async t => {
   for (const value of ['bitwarden', 'proton-pass', '1password']) {
     const h = world(t);
     setManager(h, value);
@@ -1434,8 +1434,8 @@ test('S7.7: no mode reads the setting: help is one text, and mint mints with any
   for (const v of Object.values(OP_NEXT)) assert.ok(v.startsWith('NEXT: '), v);
 });
 
-// Spec 0035 S5.2: forget runs no status call, so its closing line and the rotate step name "your password manager".
-test('S5.2: forget and its rotate step name your password manager', async t => {
+// Forget runs no status call, so its closing line and the rotate step name "your password manager".
+test('forget and its rotate step name your password manager', async t => {
   const w = world(t);
   writeFileSync(configFile(w.io), JSON.stringify({ claude: { name: 'linear-homunculus', client_id_ref: OP_ID, client_secret_ref: OP_SECRET } }));
   putToken(w, 'lin_oauth_x', NOW + 20 * DAY);
@@ -1446,8 +1446,8 @@ test('S5.2: forget and its rotate step name your password manager', async t => {
   assert.equal(w.spawns.filter(s => s.args[1] === 'status').length, 0);
 });
 
-// S6.4: setup keeps another provider's entry in the other scheme, and forget finds its own in either.
-test('S6.4: setup keeps the other providers\' entries in the other scheme, and forget removes one', async t => {
+// setup keeps another provider's entry in the other scheme, and forget finds its own in either.
+test('setup keeps the other providers\' entries in the other scheme, and forget removes one', async t => {
   const w = world(t);
   const old = { name: 'linear-homunculus', client_id_ref: ID_REF, client_secret_ref: SECRET_REF };
   // Codex is set up under Proton Pass, so its harness entry is linear-app's.
@@ -1465,10 +1465,10 @@ test('S6.4: setup keeps the other providers\' entries in the other scheme, and f
   assert.equal(w.state.codex.has('linear-homunculus'), false);
 });
 
-// S6.1, S6.3: with 1Password, guide names the manager and prints op references; an item title op can't hold is named by its ID.
-test('S6.3: with 1Password, guide prints op references, naming an item by its ID when its title holds other characters', async t => {
+// with 1Password, guide names the manager and prints op references; an item title op can't hold is named by its ID.
+test('with 1Password, guide prints op references, naming an item by its ID when its title holds other characters', async t => {
   const w = world(t);
-  // The manager status names, not the setting (spec 0035 S5.2).
+  // The manager status names, not the setting.
   setManager(w, 'proton-pass');
   w.state.statusOut = OP_STATUS;
   w.state.vaults = { Agents: ['linear-app-claude'] };

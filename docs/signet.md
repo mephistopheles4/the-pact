@@ -1,6 +1,6 @@
 # `signet`, secrets by reference
 
-`signet` is an opt-in pact tool. It lets a session use a password or API key you keep in your password manager without seeing it. It runs the manager's CLI, Proton Pass's `pass-cli` or 1Password's `op`, as an agent identity of its own for each provider (`claude`, `codex`, `antigravity`, or a name you pick), and puts the secrets a command names into that one command's environment. The design is [spec 0026](spec/0026-signet.md), [spec 0034](spec/0034-signet-1password.md) for 1Password, and [spec 0035](spec/0035-signet-providers.md) for custom providers and a manager per provider.
+`signet` is an opt-in pact tool. It lets a session use a password or API key you keep in your password manager without seeing it. It runs the manager's CLI, Proton Pass's `pass-cli` or 1Password's `op`, as an agent identity of its own for each provider (`claude`, `codex`, `antigravity`, or a name you pick), and puts the secrets a command names into that one command's environment. [ADR 0205](adr/0205-sessions-reach-secrets-through-signet-by-reference.md) has the reasons.
 
 **What leaves the machine.** signet fetches secrets from your password manager.
 - With Proton Pass, each use's reason, and which items it used, go there with it. `pass-cli`'s own telemetry is not documented.
@@ -10,13 +10,29 @@ Each provider has an identity in your own account. What a session sees goes to i
 
 The commands here are for a POSIX shell. In PowerShell, write the script's path in quotes from `$HOME`: `node "$HOME/.pact/tools/signet.mjs" help`.
 
+<!-- toc -->
+
+- [Providers and their managers](#providers-and-their-managers)
+- [Turning it on with Proton Pass](#turning-it-on-with-proton-pass)
+- [Turning it on with 1Password](#turning-it-on-with-1password)
+- [Using it](#using-it)
+- [What a session can and can't do](#what-a-session-can-and-cant-do)
+- [The records](#the-records)
+- [Forgetting and revoking](#forgetting-and-revoking)
+- [A leaked token](#a-leaked-token)
+- [Moving from a personal wrapper](#moving-from-a-personal-wrapper)
+- [Turning it off](#turning-it-off)
+- [Changing signet](#changing-signet)
+
+<!-- /toc -->
+
 ## Providers and their managers
 
 A provider is the name signet keeps an agent identity under: a harness's name (`claude`, `codex`, `antigravity`), or one you pick, such as `test-1p`. A name you pick is 1 to 32 lower-case letters, digits and dashes, starts with a letter and doesn't end with a dash. `pass-cli`, `op` and the Windows device names (`con`, `prn`, `aux`, `nul`, `com1` to `com9`, `lpt1` to `lpt9`) are reserved. Any other name refuses `provider`.
 
 Each provider uses Proton Pass or 1Password, and keeps the manager it was set up with until you `forget` it. Two providers on different managers run side by side. `setup --manager proton-pass` or `setup --manager 1password` picks a provider's manager. With no `--manager`, setup uses the `password-manager` setting in `~/.pact/config.json`'s `settings`: `proton-pass`, the default, or `1password`. The setting is setup's default and nothing more. `run`, `list` and `status` take the provider's manager from the store, from whichever manager's token the provider holds. A project file that sets the setting is refused, and the builder's Settings shows it under signet.
 
-Each manager has its own token for each provider, its own store items and its own pin, so one manager's token never goes to the other's program. A provider holds one manager's token at a time: while it holds the other's, `setup` refuses `manager/other`. To move a provider to the other manager, run `forget` for it, then `setup` with the new `--manager`. `status --provider <p>` prints `manager: <id>` first, or `manager: none` when the provider holds no token. `status` with no `--provider` prints one line per provider that may hold a token, custom ones included.
+Each manager has its own token for each provider, its own store items and its own pin, so one manager's token never goes to the other's program. A provider holds one manager's token at a time: while it holds the other's, or that manager's session or config folder is still there, `setup` refuses `manager/other`. To move a provider to the other manager, run `forget` for it, then `setup` with the new `--manager`. `status --provider <p>` prints `manager: <id>` first, or `manager: none` when the provider holds no token. `status` with no `--provider` prints one line per provider that may hold a token, custom ones included: `proton-pass`, `1password`, `none`, `unknown` when the store didn't answer, or `both`. A provider that holds both managers' tokens refuses `manager/other` in every mode but `forget` and `help`: run `forget`, then setup again. When the store doesn't answer, `run` and `list` refuse `store`.
 
 Every provider you set up joins what any session can reach: a session can name any provider. So give a custom provider's agent or service account a test-only vault and an expiry, and once its use is done, `forget` it and revoke the agent or service account.
 
@@ -28,6 +44,8 @@ Every provider you set up joins what any session can reach: a session can name a
 4. **Check it:** `node ~/.pact/tools/signet.mjs status --provider claude`. Make sure the `pass-cli` path it pinned is the one you installed.
 
 A `pass-cli` upgrade changes its SHA-256, so run setup again after one. If signet says `pass-cli` changed and you didn't upgrade it, something may have swapped it: reinstall it from Proton before you run setup. An OS keyring that doesn't answer (headless Linux, WSL without one) makes the login fail; signet has no fallback that keeps the session key beside the session.
+
+**When setup fails,** the provider is left with no token, an earlier working one included: setup writes the new token over the old one, and deletes it when the login (`pass-cli`) or `whoami` (`op`) then fails. Run setup again with a good token. A token of the wrong shape refuses before anything is touched.
 
 ## Turning it on with 1Password
 
@@ -45,9 +63,20 @@ An `op` upgrade changes its SHA-256 as `pass-cli`'s does: run setup again after 
 
 - `run --provider <p> --reason "<text>" --secret NAME=<reference> [--secret ...] -- <command> [args...]` runs one command with each named secret in its environment. A command name with no folder is found on `PATH`, passing over `PATH` folders inside the working folder, and runs with no shell: name the shell to run a shell line (`sh -c ...`, `pwsh -NoProfile -Command ...`).
 - `list --provider <p> --reason "<text>" [--vault <name>]` prints vault names, or one vault's item titles with their ids. A name with a control or format character is printed with `?` in its place.
-- `status`, `forget` and `help` print no value.
+- `status`, `forget` and `help` print no value. No mode prints a value or a token, for you or a session: to read one, use your own login.
 
-A reference takes the scheme of the provider's manager; the other scheme refuses `secret`.
+**Exit status.** `run` exits with the command's own status. signet's own refusals exit 125, with a `signet:` line and a `NEXT:` line on standard error. A command can exit 125 too, so the `signet:` line is the mark. The other modes exit 2 for a bad option, mode or provider name, and 1 for any other refusal.
+
+**What it won't run.** `pass-cli` and `op` refuse as the command. On Windows a `.cmd` or `.bat` refuses `command/shell`: name the shell.
+
+**What the command doesn't get.** signet strips these from the command's environment, in any letter case:
+- your shell's proxy variables (`HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`, `NO_PROXY`), `SSL_CERT_FILE`, `SSL_CERT_DIR` and `SSLKEYLOGFILE`. signet has no proxy option;
+- `PASS_LOG_LEVEL`, `RUST_LOG`, `RUST_BACKTRACE`, `GODEBUG`, `GOTRACEBACK` and `NODE_DEBUG`;
+- every `PROTON_PASS_*` and `OP_*` variable.
+
+Your `NODE_OPTIONS` is kept from the manager and signet's helper, and given back to the command.
+
+A reference takes the scheme of the provider's manager; the other scheme refuses `secret`. Either scheme, in any letter case, refuses anywhere but in `--secret`: in the reason, in a word of the command, and in any variable of your shell.
 - **Proton Pass:** `pass://<vault>/<item>/<field>`. A part may hold any character but `/` and a control or format character, may not start with `-`, and may not be empty or only spaces.
 - **1Password:** `op://<vault>/<item>/[<section>/]<field>`. A part holds only letters, digits, spaces, `.`, `_` and `-`, and may not start with `-` or be only spaces. **A name with any other character needs an ID:** give that vault, item, section or field by its ID instead. `list` prints each item's ID.
 
@@ -61,6 +90,10 @@ signet keeps a session from seeing a value by mistake, and from asking you to pa
 
 **With 1Password, a command can read the token.** `op` reads the service account's token from its environment on every call, so the token sits in the environment of each `op` call signet makes, and of signet's helper process while an `op run` command runs. signet strips every `OP_*` variable from the command's own environment, against accidents. The command still runs as you, so it can read the token from its parent process and print it, and so can any other program running as you. A token used off the machine reads every item its service account can see until you revoke it or it expires. That is why each service account gets read-only access to the agents' vault only, and an expiry.
 
+**The command finds no manager login.** Its `PROTON_PASS_SESSION_DIR` and `OP_CONFIG_DIR` both name an empty folder, so a `pass-cli` or `op` it starts finds neither the agent's session nor yours. The real session folder is still on disk, so this is against accidents.
+
+**`NODE_DEBUG` refuses.** While it is set, every mode but `help` refuses `node-debug`: Node's debug output would print the login's environment, the token included, where no masking reaches. Unset it and run again.
+
 The guard (in Codex and Antigravity) and Claude Code's deny rules stop direct `pass-cli` and `op` use, the token variables, signet's folders and store items, `signet.mjs setup` and the installed key store. The `pass-cli` and `op` rows hold whatever managers your providers use: a row for a manager no provider uses denies a call signet never makes. Those rules are a speed bump: a quoted program name, a nested shell, an editor tool or an unguarded harness goes around them. In Claude Code the guard hook checks signet's rules as well, and its deny rules stay as the fallback when the hook can't run. The hook reads a command's program by base name in any letter case, behind wrappers such as `env` or `timeout` and in every segment, which Claude Code's text-matching deny rules miss. Its text rows (the token variables, signet's folders and store items, `signet.mjs setup` and the key store) match only as written, so another letter case in those goes around both.
 
 Avoid logging in to `pass-cli` or `op` as yourself on a machine where agent sessions run: a session could use your login. If you must use `pass-cli`, set `PROTON_PASS_SESSION_DIR` to a folder of your own for that login, so it is not `pass-cli`'s default folder. signet sets its own folder for each provider, so that setting doesn't reach it.
@@ -69,8 +102,8 @@ Grant agents no vault other users write to: `list` brings those names into a ses
 
 ## The records
 
-- **The use log,** `uses.jsonl` in signet's data folder (`~/.local/share/the-pact-signet-data/`, or `%LOCALAPPDATA%\the-pact-signet-data\` on Windows), gets one line per `run` and `list` before anything runs: the time, the provider, the manager, the reason, and for `run` the secret names, their references and the command's name. Never a value. A session can edit it, and a use that skips signet never reaches it. Prune it when you like.
-- **`pass-cli agent monitor`,** in your own Proton Pass account, is the record a session can't edit. It records each `run` as an `ItemRead` of the item, with signet's reason (C12), as it does item views and edits.
+- **The use log,** `uses.jsonl` in signet's data folder (`~/.local/share/the-pact-signet-data/`, or `%LOCALAPPDATA%\the-pact-signet-data\` on Windows), gets one line per `run` and `list` before anything runs: the time, the mode, the provider, the manager, the reason, for `run` the secret names, their references and the command's name, and for `list --vault` the vault's name. Never a value. A session can edit it, and a use that skips signet never reaches it. Prune it when you like.
+- **`pass-cli agent monitor`,** in your own Proton Pass account, is the record a session can't edit. It records each `run` as an `ItemRead` of the item, with signet's reason, as it does item views and edits.
 - **1Password's own record** of the service account's use, if your plan keeps one, is the only record off the machine. It holds no reason.
 
 ## Forgetting and revoking
@@ -80,6 +113,8 @@ Grant agents no vault other users write to: `list` brings those names into a ses
 - **1Password:** it deletes the provider's `op` config folder and the token, and the `op` pin once no provider holds a 1Password token. Revoking the service account is yours, in 1Password.
 
 It goes through every step, says which failed, and a second `forget` clears what the first left.
+
+**Use `forget`, never delete a provider's folder by hand.** signet finds custom providers by the folders in its data folder and keeps no list. With the folder gone, `status` no longer lists the provider while its token stays in the store, and forgetting the last listed 1Password provider drops the `op` pin they share. The unlisted provider then refuses until setup runs again.
 
 ## A leaked token
 
@@ -92,3 +127,10 @@ If you used a wrapper of your own before signet, the wrapper, its skill and the 
 ## Turning it off
 
 Run `forget` for each provider, custom ones included (`status` with no `--provider` lists them), take `signet` out of `tools`, and apply the install. Anything `forget` missed stays in the store under `the-pact/signet/`: on Windows in Credential Manager, on macOS in the Keychain, and on Linux `secret-tool clear pact-store the-pact-signet` removes the Secret Service items. The data folder, with `uses.jsonl` and the pins, stays until you delete it. Before you install a pact older than the `password-manager` setting, take the setting out: an older pact refuses it.
+
+## Changing signet
+
+- **Each manager is one row of `BACKENDS`** in `signet.mjs`, and the modes reach it only through that row. Each has its own token target, pin, pin file and folder.
+- **linear-app imports nothing from signet.** It keeps its own copy of the reference rules in `MANAGERS`, and [a test](../gate/tests/linear-app.test.mjs) holds the two to the same cases.
+- **A new manager needs** a row in both, its refusal words, its deny rows in `GUARD_RULES` (`gate/install-core.mjs`) and the setting's choice.
+- **The ids `pass-cli/missing`, `/name`, `/here` and `/changed`** are 1Password's too. Their printed words name `op`.

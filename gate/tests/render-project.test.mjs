@@ -116,7 +116,7 @@ test('bad case: agent-identity in a project configuration refuses, naming the ke
   refusedWith(render(t, userHome(t), project(t, '{"schema": 1, "settings": {"agent-identity": true}}\n')), 'project-direction', /agent-identity has no tightening direction, so a project may not set it: remove the key from the project's configuration and ask the owner to set it in the home configuration; it is false when unset/);
 });
 
-// Spec 0034 S2.1, S8.7: the password manager is the machine's, so a project file that sets it refuses.
+// The password manager is the machine's, so a project file that sets it refuses.
 test('bad case: password-manager in a project configuration refuses, naming the key', t => {
   refusedWith(render(t, userHome(t), project(t, '{"schema": 1, "settings": {"password-manager": "1password"}}\n')), 'project-direction', /password-manager has no tightening direction, so a project may not set it: remove the key from the project's configuration and ask the owner to set it in the home configuration; it is proton-pass when unset/);
 });

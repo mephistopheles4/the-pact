@@ -197,7 +197,7 @@ function renderWith(t, config, { source = SOURCE, out = tempDir(t, 'pact-render-
   test('render tools key: base passes', async t => assertPasses(await run(base(), t)));
   for (const r of rows) test(`render tools key: ${r.id}`, async t => assertFails(await run(r.plant(base()), t), r.fails, r.says));
   test('render tools key: base passes after the rows', async t => assertPasses(await run(base(), t)));
-  // Spec 0033 S7.1: the tools list turns linear-app on.
+  // The tools list turns linear-app on.
   test('render tools key: linear-app beside signet passes', async t => assertPasses(await run({ ...base(), config: '{"schema": 1, "tools": ["signet", "linear-app"]}' }, t)));
 }
 
@@ -224,7 +224,7 @@ test('clef on: the TOOLS line names it, in PACT_TOOLS order, and the rules file 
   assert.deepEqual(renderWith(t, null).lines.filter(l => l.startsWith('TOOLS')), ['TOOLS none'], 'off by default');
 });
 
-// #PACT-122 #PACT-119 C9, spec 0026 S8.1: clef and coverage are the tools with no rules part; gh-app fills its part when agent-identity is on, signet when it is listed.
+// #PACT-122 #PACT-119 C9: clef and coverage are the tools with no rules part; gh-app fills its part when agent-identity is on, signet when it is listed.
 // The Scriptorium page shows each part as the render writes it, line for line (PACT-168 Test round 1).
 test('the tools that name nothing in the rules file are exactly clef, coverage and linear-app, and every other pact tool has a part that fills when it is on, shown whole on the Scriptorium page', t => {
   assert.deepEqual([...TOOLS_WITHOUT_PART], ['clef', 'coverage', 'linear-app']);

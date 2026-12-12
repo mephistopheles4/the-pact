@@ -26,10 +26,10 @@ export const PACT_COMMANDS = Object.freeze([...DEFAULT_COMMANDS, 'make-it-so']);
 // gate/shared.mjs. A tool installs to TOOLS_DEST<name>.mjs only when the
 // configuration's tools list names it; gh-app is the exception: it is on the
 // list so seam A takes its file, but the tools list refuses it, and only the
-// agent-identity switch (a later ticket of #599) installs it. linear-app (spec
-// 0033) is on it too, and the tools list turns it on.
+// agent-identity switch (a later ticket of #599) installs it. linear-app
+// is on it too, and the tools list turns it on.
 export const PACT_TOOLS = Object.freeze(['poster', 'cleaner', 'clef', 'coverage', 'gh-app', 'signet', 'linear-app']);
-// The modules that pact tools load (spec 0026 S2): the install's own copy of PACT_MODULES in gate/shared.mjs. A module
+// The modules that pact tools load: the install's own copy of PACT_MODULES in gate/shared.mjs. A module
 // installs to TOOLS_DEST<name>.mjs whenever a tool named for it installs, and is never a tools-list name.
 export const PACT_MODULES = Object.freeze({ keystore: Object.freeze(['gh-app', 'signet', 'linear-app']) });
 const TOOLS_DEST = '.pact/tools/';
@@ -92,7 +92,7 @@ export const GUARD_RULES = Object.freeze([
   // `$env:` prefixes all sit around the path; for an ask rule a match it shouldn't make only prompts.
   rule('cleaner-override', 'ask', 'cleaner', 'contains', ['cleaner.mjs', 'remove', '--override'],
     '--override removes a worktree the cleaner\'s checks would keep, so the owner decides. Without it, run node "$HOME/.pact/tools/cleaner.mjs" show, then remove --yes with the tags it printed.'),
-  // signet's (spec 0026 S8.3), against a steered session and a session's mistake: a session runs pass-cli only through
+  // signet's, against a steered session and a session's mistake: a session runs pass-cli only through
   // signet, never names the agent token's variable or signet's folders, and never runs setup, the owner's to run in their
   // own terminal. A speed bump: a quoted program name, a nested shell, an editor tool or an unguarded harness goes around
   // them (ADR 0175). The guard reads `pass-cli.exe` as the program pass-cli; the .exe rule is for Claude Code's rules.
@@ -100,7 +100,7 @@ export const GUARD_RULES = Object.freeze([
   deny('pass-cli-exe', 'signet', 'pass-cli.exe', WHY_PASS_CLI),
   rule('signet-token', 'deny', 'signet', 'contains', ['PROTON_PASS_PERSONAL_ACCESS_TOKEN'],
     'A session never names the agent token\'s variable: signet puts the token into pass-cli itself. Use signet\'s run; node "$HOME/.pact/tools/signet.mjs" help says how.'),
-  // 1Password's (spec 0034 S7.3), the same speed bump against the same attackers, on the signet switch whatever
+  // 1Password's, the same speed bump against the same attackers, on the signet switch whatever
   // managers the providers use: with no provider on 1Password they deny an op call signet never makes. The guard reads `op.exe` as op.
   deny('op', 'signet', 'op', WHY_OP),
   deny('op-exe', 'signet', 'op.exe', WHY_OP),
@@ -181,7 +181,7 @@ export function ghEnvProviders({ identityOn, taken, remote, pinned }) {
   }
   return { providers, lines };
 }
-// The switches whose guard rules Claude Code gets as permission deny rules (spec 0026 S8.3), each with the key the
+// The switches whose guard rules Claude Code gets as permission deny rules, each with the key the
 // install record keeps its rules under. The cleaner's entries carry no key of their own, as before this table, so a
 // record an older install wrote reads as it did.
 export const DENY_KEYS = Object.freeze({ cleaner: 'cleanerDeny', signet: 'signetDeny', 'agent-identity': 'identityDeny' });
@@ -700,7 +700,7 @@ export function parseRecord(text) {
   const shellPolicy = ci(doc, 'shellpolicy') ?? false;
   if (shellPolicy !== false && shellPolicy !== true) refuse('record-not-pact', 'the install record\'s shell policy mark is neither true nor false; fix or remove it.');
   const valuesAt = key => entries.filter(e => e.key === key && typeof e.value === 'string').map(e => e.value);
-  // A deny rule a switch other than the cleaner added carries that switch's key (spec 0026 S8.3); the cleaner's carry none.
+  // A deny rule a switch other than the cleaner added carries that switch's key; the cleaner's carry none.
   const denyAt = recordKey => entries.filter(e => e.key === 'permissions.deny' && typeof e.value === 'string' && e.recordKey === recordKey).map(e => e.value);
   // The two env keys the identity switch set (#603), and the auto-compact window (#482): each only in the form the install writes.
   const identityEnv = Object.fromEntries(IDENTITY_ENV_KEYS.flatMap(k => valuesAt(`env.${k}`).slice(0, 1).map(v => [k, v])));
@@ -1613,9 +1613,9 @@ export function toolsBlock(on, stagedRels, model = null) {
   out.push(example ? `  To turn one on, list its name in ${CONFIG_REL}, for example: "tools": ["${example}"]` : '  No pact tool that can be turned on is in this commit.');
   // #603: gh-app is not listable; its line shows only while the switch has it on.
   if (on.includes('gh-app')) out.push('  gh-app: on (the agent-identity switch)');
-  // Spec 0026 S9.2: the agent-identity switch never turns signet on, so its dry run says how.
+  // The agent-identity switch never turns signet on, so its dry run says how.
   if (on.includes('gh-app') && !on.includes('signet')) out.push("  INFO: signet, the agent's password-manager tool, is off: add `signet` to tools to turn it on (docs/signet.md)");
-  // Spec 0033 S7.1: linear-app mints through signet, so without it every mint refuses.
+  // linear-app mints through signet, so without it every mint refuses.
   if (on.includes('linear-app') && !on.includes('signet')) out.push('  WARN: linear-app is on but signet is off: every mint goes through signet, so add `signet` to tools (docs/linear-app.md)');
   for (const name of on) out.push(`  WARN: ${name === 'gh-app' ? 'the agent-identity switch' : 'the user configuration'} turns on the pact tool ${name}; it installs to ${TOOLS_DEST}${name}.mjs${TOOL_WARNS[name]}`);
   // PACT-81: a new installer learns clef's next step from the install itself.
@@ -2185,7 +2185,7 @@ export function usageBlock(live, overlay, usage) {
 }
 
 /**
- * Every switch's deny rules for this install (#438 S2.3, spec 0026 S8.3), each
+ * Every switch's deny rules for this install (#438 S2.3), each
  * switch planned as the cleaner's always were: on, its fixed rules not yet in
  * the live deny list are added, and its record keeps those the record already
  * held that are still its rules, plus the added; off, only rules both recorded

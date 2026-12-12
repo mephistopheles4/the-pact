@@ -281,7 +281,7 @@ function buildFiles(state) {
   if (state.identity !== PACT.identitySwitch.def) config.settings = { ...config.settings, [PACT.identitySwitch.name]: state.identity };
   // PACT-162: the setup offer's switch is written only when off.
   if (state.offer !== PACT.offerSwitch.def) config.settings = { ...config.settings, [PACT.offerSwitch.name]: state.offer };
-  // Spec 0034 S2.1: the password manager is written only when it is not the default.
+  // The password manager is written only when it is not the default.
   if (state.manager !== PACT.managerChoice.def) config.settings = { ...config.settings, [PACT.managerChoice.name]: state.manager };
   // Only the fields that differ from the agent file's own are written.
   const agents = {};
@@ -3361,7 +3361,7 @@ function boot() {
     });
     return el('label', { class: 'command-row vl-check' }, box, el('code', { text: PACT.identitySwitch.name }), el('span', { class: 'vl-annot', text: 'Sessions act as their own GitHub App' }));
   }
-  /** The password manager (spec 0034 S2.1): a two-way choice, Proton Pass by default; another, a save writes password-manager. */
+  /** The password manager: a two-way choice, Proton Pass by default; another, a save writes password-manager. */
   function managerRow() {
     const pick = el('select', { 'aria-label': 'Password manager' });
     for (const c of PACT.managerChoice.choices) {

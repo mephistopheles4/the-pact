@@ -1,4 +1,4 @@
-// The shared key store (spec 0026 S1, PACT-166): its namespace check, its
+// The shared key store (PACT-166): its namespace check, its
 // per-namespace key folder, and that the module does nothing on import or when
 // run. gh-app's own store cases stay in gh-app*.test.mjs, which pass unchanged
 // but for their imports (C1).
@@ -52,7 +52,7 @@ test('the key store refuses a target or prefix outside its namespace before any 
   }
 });
 
-// Spec 0026 S6.3 (C12): the one target outside a namespace the store touches is pass-cli's own session key, deleted
+// PACT-166 C12: the one target outside a namespace the store touches is pass-cli's own session key, deleted
 // only, only on Windows, only by its exact shape; any other target or platform refuses `store` before a spawn.
 test('the key store deletes pass-cli\'s session key only by its exact shape, only on Windows', () => {
   const KEY = `cli-local-key:${'0'.repeat(64)}.ProtonPassCLI`;
@@ -86,7 +86,7 @@ test('the key store refuses a namespace it does not serve', () => {
   }
 });
 
-// S1.5: each namespace's file store keeps to its own folder, ~/.local/share/the-pact-<namespace>.
+// each namespace's file store keeps to its own folder, ~/.local/share/the-pact-<namespace>.
 test('the file store writes to its own namespace folder only', t => {
   const home = tempDir(t);
   for (const namespace of NAMESPACES) mkdirSync(keyFolder(home, namespace), { recursive: true });

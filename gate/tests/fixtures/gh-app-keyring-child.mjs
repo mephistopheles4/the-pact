@@ -1,4 +1,4 @@
-// The child of gh-app-store-linux.test.mjs (PACT-37, spec 0024 S6.3). It runs
+// The child of gh-app-store-linux.test.mjs (PACT-37). It runs
 // inside one dbus-run-session, in a temp HOME the parent made: it starts a
 // throwaway gnome-keyring, then runs the helper's real Secret Service store
 // through write, read, list, delete and nothing-stored. It prints one result

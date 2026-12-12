@@ -1,5 +1,5 @@
-// The pact's shared key store (spec 0026 S1), lifted from gh-app.mjs as
-// spec 0024 left it: one interface { kind, read, write, delete, list } over the
+// The pact's shared key store, lifted from gh-app.mjs as
+// that tool left it: one interface { kind, read, write, delete, list } over the
 // platform's secret store (Windows Credential Manager, the macOS Keychain, a
 // Secret Service on Linux and WSL) or, on Linux with setup --store file, a
 // folder only the owner can read, ~/.local/share/the-pact-<namespace>.
@@ -167,7 +167,7 @@ export function makeBackend(io, namespace) {
 }
 
 /**
- * The store a tool keeps its secrets in (spec 0026 S1.3): its namespace's
+ * The store a tool keeps its secrets in: its namespace's
  * backend, or with `file` the key folder whatever is there, behind a check
  * that refuses `store` for any target or list prefix outside
  * `the-pact/<namespace>/` before a backend runs.
@@ -192,7 +192,7 @@ export function makeStore(io, { namespace, file = false } = {}) {
 }
 
 /**
- * pass-cli's own keyring entry for one signet session (spec 0026 S6.3): the one target outside
+ * pass-cli's own keyring entry for one signet session: the one target outside
  * `the-pact/<namespace>/` the store touches, and only to delete it, only on Windows, only by this exact shape.
  */
 export const PASS_CLI_KEY_RE = /^cli-local-key:[0-9a-f]{64}\.ProtonPassCLI$/;
@@ -202,7 +202,7 @@ export function deletePassCliKey(io, target) {
   credentialManager(io).delete(/** @type {string} */ (target));
 }
 
-/** Every target is ASCII from this set (spec 0024 S1.2); a store refuses any other. */
+/** Every target is ASCII from this set; a store refuses any other. */
 const TARGET_RE = /^[A-Za-z0-9._/-]{1,200}$/;
 const checkTarget = t => {
   if (typeof t !== 'string' || !TARGET_RE.test(t)) refuse('store');
@@ -276,7 +276,7 @@ const SECRET_TOOL = '/usr/bin/secret-tool';
 function secretService(io, namespace) {
   const run = makeRun(io);
   // Each namespace's items carry their own pact-store value, so a list decrypts no other tool's secrets;
-  // gh-app's stays the-pact, as before the lift (spec 0026 S1.4).
+  // gh-app's stays the-pact, as before the lift.
   const STORE = namespace === 'gh-app' ? 'the-pact' : `the-pact-${namespace}`;
   const tool = (args, input = '') => run(SECRET_TOOL, args, { input, keep: true });
   const quiet = r => r.status === 1 && r.stdout === '' && r.stderr.trim() === '';
@@ -340,7 +340,7 @@ export function keyFolderInUse(io, namespace) {
  * The file store: one file per target in the key folder, named by the
  * target's SHA-256 hex, mode 0600, holding {"target": ..., "data": <base64>}.
  * The folder is mode 0700. It checks no owner, mode or link on a read: the
- * threat model puts other local accounts out of scope (spec 0024 S2.4).
+ * threat model puts other local accounts out of scope.
  */
 function fileStore(io, namespace) {
   const dir = keyFolder(io.home, namespace);

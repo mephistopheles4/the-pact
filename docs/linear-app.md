@@ -2,7 +2,7 @@
 
 `linear-app` is an opt-in pact tool. It connects each provider's harness (`claude`, `codex`, `antigravity`) to Linear as that provider's own Linear app. Comments and issues a session writes through its harness's Linear connector then show that app as their author. The tool's job is the connection and the identity. What a session reads or writes on Linear is the harness's business.
 
-It keeps each provider's Linear token in the platform's secret store, the same stores signet uses. It mints the token from a Linear OAuth client (`client_credentials`), whose id and secret stay in the provider's password manager (Proton Pass or 1Password, whichever signet set that provider up with) and are read through signet. It needs signet.
+It keeps each provider's Linear token in the platform's secret store, the same stores signet uses. It mints the token from a Linear OAuth client (`client_credentials`), whose id and secret stay in the provider's password manager (Proton Pass or 1Password, whichever signet set that provider up with) and are read through signet. It needs signet. [ADR 0206](adr/0206-each-provider-writes-to-linear-as-its-own-app.md) has the reasons.
 
 **What leaves the machine.** Each mint sends a provider's client id and secret to Linear's token endpoint. It reads them through signet. With Proton Pass, signet sends the mint's reason and the two items' references to Proton Pass. With 1Password, signet sends the provider's service-account token to 1Password and reads the two items, and the reason stays on the machine. A mint that replaces a token, a mint that is refused, and `forget` send the token in question to Linear's revoke endpoint. Every connector call sends that provider's token to Linear's MCP endpoint.
 
@@ -26,12 +26,21 @@ The commands here are for a POSIX shell. In PowerShell, write the script's path 
    - for Codex, through `codex mcp`;
    - for Antigravity, in its `mcp_config.json`.
 
-   It never replaces an entry that isn't linear-app's without `--replace`, and refuses in a cloud session.
+   It never replaces an entry that isn't linear-app's without `--replace`, and refuses in a cloud session. An entry is linear-app's when it runs the installed `linear-app.mjs` in the right mode for that provider. Any Node counts, so a Node upgrade keeps it. With `--replace`, setup prints the old entry's key names and its command's base name only.
+
+   On Windows it runs the harness's `.exe`, or the npm package behind its `.cmd`, never a `.cmd` or `.bat` itself. It refuses `program/cmd` when a `.cmd` leads to no package.
 5. **Check it:** `node ~/.pact/tools/linear-app.mjs status`. It shows each provider's token, when it expires and its entry, with no value. Then reconnect the harness's Linear connector.
 
 A token lasts 30 days. With 3 days or less left, the next connect replaces it and revokes the old one, with no step of yours. `mint --provider <p>` replaces it by hand.
 
+Every mint asks for four scopes, `read`, `write`, `issues:create` and `comments:create`, never `admin`, and no option changes them. `write` is there because a session must set an issue's assignee and state. A token with any other scopes, or with under 29 days to live, is revoked and not kept. If that revoke fails, rotate the client secret in Linear.
+
 linear-app reads no `password-manager` setting. `setup` and `guide` ask signet's `status` which manager the provider uses; setup refuses `signet/not-ready` while signet names none. linear-app's providers are the three harnesses: a custom signet provider has no harness to connect.
+
+## How the connector gets its token
+
+- **Claude Code runs `header`,** which refuses unless Claude Code passes Linear's MCP URL and the server name setup recorded. With a valid token it never waits. With 3 days or less left, it starts a mint in the background and serves the stored token. With none, it waits up to 8 seconds for a mint, since Claude Code gives a header helper about 10, then fails with nothing on standard output.
+- **Codex and Antigravity run `bridge`,** which sends one request at a time. On a 401 it reads the token from the store again and retries, then mints once (15 seconds) and retries once more, so a rotated secret doesn't leave the connector dead. A 500, 502 or 503 is retried once, and only for `initialize`, the list methods and `ping`. It relays no reply that holds a token.
 
 ## Switching managers
 
@@ -41,6 +50,7 @@ A provider keeps its manager until you move it in signet (see [signet](signet.md
 
 - **The client id and secret:** in your password manager, read through signet at each mint. `~/.pact/linear-app.json` keeps only their references, each entry in its provider's scheme (`pass://` or `op://`).
 - **The token:** in Credential Manager on Windows, the Keychain on macOS, or a Secret Service on Linux and WSL. After `setup --store file` on Linux, it is in clear text in `~/.local/share/the-pact-linear-app/`, and in your backups.
+- **The mint lock:** `~/.pact/linear-app/<provider>.lock`, taken by every mint so two never revoke each other's token. One over 120 seconds old, or whose process is gone, is taken over. `mint` waits up to 30 seconds for it, then refuses `lock/held`.
 - **The entries:**
   - Claude Code's runs `header` as the connector's header helper;
   - Codex's and Antigravity's run `bridge` as the connector.

@@ -1,4 +1,4 @@
-// Where the GitHub App helper keeps the app's key (PACT-37, spec 0024): the
+// Where the GitHub App helper keeps the app's key (PACT-37): the
 // store each platform picks, the opt-in key folder on Linux, and the cloud
 // refusal. Every case runs in-process in the fake world, so no case touches the
 // network, a real keyring or a real key. The file store runs for real, on the
@@ -176,7 +176,7 @@ test('on Linux with a Secret Service, setup stores the key there through secret-
   assert.ok(w.knownTokens.has(token));
 });
 
-// PACT-37 C2: "nothing stored", a failure and a missing program are told apart (spec 0024 S2.3).
+// PACT-37 C2: "nothing stored", a failure and a missing program are told apart.
 test('secret-tool answers: exit 1 with no output is nothing stored, and any other failure refuses store', t => {
   const w = world(t, { platform: 'linux', realStore: true, key: false });
   const answer = r => {

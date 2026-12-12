@@ -354,12 +354,12 @@ const SETTINGS = new Map(/** @type {[string, any][]} */ ([
   ['agent-identity', Object.freeze({ kind: 'switch', mark: null, def: false, template: null, tighter: null, projectLine: null })],
   // PACT-162: the setup offer's switch, on by default. Its part is SETUP_OFFER's, which the command's own switch empties too, so it has no mark here. A project may not set it.
   ['setup-offer', Object.freeze({ kind: 'switch', mark: null, def: true, template: null, tighter: null, projectLine: null })],
-  // Spec 0034 S2.1, 0035 S3.2: the manager signet's setup uses when the owner names none, a choice. It has no part of
+  // The manager signet's setup uses when the owner names none, a choice. It has no part of
   // its own (mark: null) and fills none: the rules render the same either way. A project may not set it.
   ['password-manager', Object.freeze({ kind: 'choice', choices: Object.freeze(['proton-pass', '1password']), mark: null, def: 'proton-pass', template: null, tighter: null, projectLine: null })],
 ]));
 // Each password manager's label, for the setting's control on the Scriptorium page, which parses it from this line. The
-// rules text names no manager (spec 0035 S6.1): a provider's manager is the one whose token it holds.
+// rules text names no manager: a provider's manager is the one whose token it holds.
 const MANAGER_LABELS = Object.freeze({ 'proton-pass': 'Proton Pass', '1password': '1Password' });
 // The one-time offer to run /pact:inscribe (PACT-162): the open mark it fills, and its fixed text. How it names a repository is pact/commands/inscribe.md's rule, so both write the same name.
 const SETUP_OFFER = Object.freeze({
