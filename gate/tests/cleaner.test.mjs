@@ -3764,14 +3764,17 @@ test('PACT-272: show limits removable blocks to SHOWN_SAMPLE, keeps kept and ove
   assert.match(shown.out, /Show the summary, kept and override blocks, and sample above as printed/, shown.out);
   assert.match(shown.out, /with tags from this show run \(from the output or its list file\)/, shown.out);
 
-  // C3: full list file exists and holds all 7 stranded branches + OVERRIDES + RESULT with all 8 tags
+  // C3: full list file exists, matches ~/.pact-cleaner-show-<12-hex>.txt, mode 0600 on POSIX, holds all 7 stranded branches + OVERRIDES + RESULT with all 8 tags
   const listLine = shown.lines.find(l => l.startsWith('LIST: ~/'));
   assert.ok(listLine, shown.out);
+  assert.match(listLine, /^LIST: ~\/\.pact-cleaner-show-[0-9a-f]{12}\.txt$/, listLine);
   const listFile = join(f.home, listLine.slice('LIST: ~/'.length));
   assert.ok(existsSync(listFile), listFile);
+  if (process.platform !== 'win32') assert.equal(statSync(listFile).mode & 0o777, 0o600);
   const full = readFileSync(listFile, 'utf8');
   for (let i = 1; i <= 7; i += 1) assert.match(full, new RegExp(`^stranded branch worktree-rem-${i} `, 'm'), full);
-  assert.match(full, /^OVERRIDES: over-wt=[0-9a-f]{16}$/m, full);
+  const overPair = /^OVERRIDES: (over-wt=[0-9a-f]{16})$/m.exec(full);
+  assert.ok(overPair, full);
   const allTags = tagsOf(full);
   assert.equal(allTags.length, 8, full);
 
@@ -3783,7 +3786,7 @@ test('PACT-272: show limits removable blocks to SHOWN_SAMPLE, keeps kept and ove
   assert.equal(rmOk.lines.at(-1), 'RESULT: removed 1 left 0 changed 0', rmOk.out);
   assert.ok(!branches(f).includes('worktree-rem-7'));
 
-  // C4: removing a valid tag when the show list file is missing does not remove it
+  // C4: removing a valid --yes tag or --override pair when the show list file is missing does not remove anything
   const sixthBlock = /^stranded branch worktree-rem-6 .*\n {2}tag ([0-9a-f]{10})$/m.exec(full);
   assert.ok(sixthBlock, full);
   rmSync(listFile);
@@ -3791,4 +3794,30 @@ test('PACT-272: show limits removable blocks to SHOWN_SAMPLE, keeps kept and ove
   assert.equal(rmMissing.code, 1, rmMissing.out);
   assert.equal(rmMissing.lines.at(-1), 'RESULT: removed 0 left 0 changed 1', rmMissing.out);
   assert.ok(branches(f).includes('worktree-rem-6'), 'branch stays when show list file is missing');
+  const rmOverMissing = f.run(['remove', '--override', overPair[1]]);
+  assert.equal(rmOverMissing.code, 1, rmOverMissing.out);
+  assert.equal(rmOverMissing.lines.at(-1), 'RESULT: removed 0 left 0 changed 1', rmOverMissing.out);
+  assert.ok(existsSync(overDir), 'override worktree stays when show list file is missing');
+
+  // C3 & C4: symlink at show list path is refused by show (exit 4) and ignored by remove (exit 1, changed 1)
+  const target = join(f.home, 'decoy.txt');
+  writeFileSync(target, full);
+  symlinkSync(target, listFile);
+  const showLink = f.run(['show']);
+  assert.equal(showLink.code, 4, showLink.out);
+  assert.equal(showLink.lines.at(-1), 'RESULT: unavailable', showLink.out);
+  const rmLink = f.run(['remove', '--yes', sixthBlock[1]]);
+  assert.equal(rmLink.code, 1, rmLink.out);
+  assert.equal(rmLink.lines.at(-1), 'RESULT: removed 0 left 0 changed 1', rmLink.out);
+  assert.ok(branches(f).includes('worktree-rem-6'), 'branch stays when show list path is a symlink');
+  rmSync(listFile);
+
+  // C3: show with 0 candidates clears stale tags in the show list file and prints no LIST line
+  const emptyRepo = makeRepo(t);
+  const emptyList = cleaner.showListPath(emptyRepo.home, realpathSync.native(emptyRepo.root));
+  writeFileSync(emptyList, `RESULT: shown 1 ${sixthBlock[1]}\n`);
+  const emptyShow = emptyRepo.run(['show']);
+  assert.equal(emptyShow.code, 0, emptyShow.out);
+  assert.deepEqual(emptyShow.lines, ['RESULT: shown 0']);
+  assert.equal(readFileSync(emptyList, 'utf8'), 'RESULT: shown 0\n');
 });
