@@ -8,10 +8,10 @@
 // lines (100 by default), its table not counted, and outside the exclude list
 // (EXCLUDED by default, below). Its table sits between the TOC_OPEN and
 // TOC_CLOSE lines, just before its first H2, and links each H2 and H3 by
-// GitHub's anchor. In the pact, gate/tests/toc.test.mjs fails while a table is
-// missing or stale, and the word budgets count a doc without it (stripToc).
+// GitHub's anchor. In the pact no test or CI job runs --check: run the script
+// after a heading change.
 //
-// The script is portable (PACT-84, spec 0004): another repo vendors this file
+// The script is portable (PACT-84): another repo vendors this file
 // unchanged, and its own toc.config.json, beside the file, sets the threshold
 // and the exclusions. A copy carries a Source line at line 2, naming the pact
 // commit it came from, and then refuses to run without a config. The defaults

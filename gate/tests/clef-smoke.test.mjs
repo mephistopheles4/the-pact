@@ -1,4 +1,4 @@
-// PACT-82, spec 0003 M7: the gate-macos smoke step's script. Nothing here
+// PACT-82: the gate-macos smoke step's script. Nothing here
 // touches the network or runs a real server: the transport serves a small
 // archive, and `run` is a stand-in that records how the server would be run.
 import assert from 'node:assert/strict';

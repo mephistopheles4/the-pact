@@ -1,6 +1,6 @@
 # The coverage hint is advisory, and local by default
 
-An opt-in pact tool, `coverage`, asks a decision model whether the project's threat model already covers a security finding, and the session shows its answer under the finding. The design is [spec 0011](../spec/0011-coverage-hint.md); the tool's use is in [coverage.md](../coverage.md).
+An opt-in pact tool, `coverage`, asks a decision model whether the project's threat model already covers a security finding, and the session shows its answer under the finding. The design is [spec 0011](https://github.com/mephistopheles4/the-pact/blob/ea956b7ee75e31d6252c3f13e44441d1aee31fb9/docs/spec/0011-coverage-hint.md); the tool's use is in [coverage.md](../coverage.md).
 
 The owner asked for an advisory version now, because sessions keep proposing fixes for findings an accepted class already covers.
 
@@ -29,3 +29,13 @@ The owner asked for an advisory version now, because sessions keep proposing fix
 
 - **A hint that routes:** blocking, asking or noting on its state needs its own spec, the owner's labels and the calibration counts.
 - **A model picking the entry that decides a fix:** the research didn't support it.
+
+## Added from spec 0011
+
+PACT-34 and PACT-128. The spec file is gone (PACT-269); these are its reasons.
+
+- **The questions, their criteria and the bands are fixed in code.** A change to any of them needs a calibration of its own.
+- **An entry's score is the lower of its two answers,** so an entry that names the step but not the harm covers nothing. Scope answers count the same.
+- **One size cap on every backend,** so cost and calibration stay comparable.
+- **A rule a session proposes outside a lens finding gets no hint.**
+- **What a later change waits for:** joining the log with the owner's rulings, once it holds 30 ruled security findings, with labels only from normal dispositions and never by asking the owner to label; a time cap, when a round passes 5 minutes; and sending the "Also accepted" lines, more splits or a pinned Jev model, when the log shows the need.

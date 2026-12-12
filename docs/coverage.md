@@ -1,6 +1,19 @@
 # `coverage`, the coverage hint
 
-`coverage` is an opt-in pact tool. For one security finding it asks a decision model whether the project's threat model already covers it, and prints a hint. **The hint is advisory.** It rules nothing, changes no severity or disposition, and a control that failed is never covered. The design is [spec 0011](spec/0011-coverage-hint.md).
+`coverage` is an opt-in pact tool. For one security finding it asks a decision model whether the project's threat model already covers it, and prints a hint. **The hint is advisory.** It rules nothing, changes no severity or disposition, and a control that failed is never covered. The reasons are in [ADR 0178](adr/0178-the-coverage-hint-is-advisory-and-local-by-default.md).
+
+<!-- toc -->
+
+- [Turning it on](#turning-it-on)
+- [What it sends, and where](#what-it-sends-and-where)
+- [The key](#the-key)
+- [TypeSafe's terms](#typesafes-terms)
+- [Using it](#using-it)
+- [The entries file](#the-entries-file)
+- [The log](#the-log)
+- [Turning it off](#turning-it-off)
+
+<!-- /toc -->
 
 ## Turning it on
 
@@ -44,6 +57,10 @@ Read from TypeSafe's own pages on **2026-11-27**; they may have changed since. C
 
 **Before listing a repo, get zero data retention confirmed in writing.** Nothing enforces this: once a repo is listed and the key is set, its findings are sent.
 
+**Read them again** when the model name an answer reports changes, or by 2027-11-27, whichever comes first.
+
+**Publish no figures about Jev.** The terms forbid publishing benchmarks of it, so post no totals from the log or from a calibration anywhere public. One hint in a round comment isn't one.
+
 Pages: `typesafe.ai/legal/mca`, `/legal/data-processing`, `/legal/privacy-policy` and `/legal/acceptable-use-policy`, `trust.typesafe.ai/subprocessors`, and the retention and deletion articles at `help.typesafe.ai`.
 
 ## Using it
@@ -59,7 +76,7 @@ node ~/.pact/tools/coverage.mjs entries --repo-dir <repo folder> --base <ref>
 In PowerShell, write the script as `"$HOME/.pact/tools/coverage.mjs"`.
 
 - `ask` reads the finding file (the headline, then the evidence, at most 8,000 characters) and the project's entries at the base: `docs/threat-entries.json`, else a draft from `docs/threat-model.md`. It prints a line of numbers for the session, the hint line, and a result line.
-- `entries` prints that draft, to edit into `docs/threat-entries.json` ([the entries file](spec/0011-coverage-hint.md#s2-the-entries-file)). It sends nothing.
+- `entries` prints that draft, to edit into `docs/threat-entries.json` ([the entries file](#the-entries-file)). It sends nothing. `coverage.mjs entries <file>` drafts from a threat model that isn't committed yet.
 - `status` prints the model, whether it is ready, for Jev whether the key is set and the listed repos, and the log's line count.
 
 | Hint | Means |
@@ -74,7 +91,29 @@ A `REFUSED coverage/<word>` line (exit 2) says why nothing was asked, and the `N
 
 A long finding that is mostly code can come back `unavailable (status-502)` from a local Clef while still under that limit: the model counts tokens, and code takes more of them. Shorten the evidence and ask again.
 
-The tool waits 60 s for an answer. A local Clef on a CPU [can take up to 3 minutes](clef.md#commands), so there the hint can end `unavailable (timeout)`.
+**How it scores.** Each entry gets two questions: does it name the attacker's step, and does it accept the harm where it happens? The entry's score is the lower answer. Each out-of-scope paragraph gets one question. The highest score decides, and a hint names at most three entries. [`coverage.test.mjs`](../gate/tests/coverage.test.mjs) holds the rule and the questions.
+
+That is up to three requests, after up to a minute's wait for Clef to start, and the first that fails ends the run. The tool waits 60 s for each answer. A local Clef on a CPU [can take up to 3 minutes](clef.md#commands), so there the hint can end `unavailable (timeout)`.
+
+## The entries file
+
+`docs/threat-entries.json` is a project's reviewed list of what its threat model accepts. Commit it: `ask` reads it at `--base`, never from the working tree.
+
+It is one JSON object, and any other key or shape is refused (`coverage/entries`):
+
+| Key | Holds |
+| --- | --- |
+| `v` | `1` |
+| `source` | Where the list came from, at most 200 characters. It is never sent |
+| `entries` | A map of id to text, with 1 to 64 accepted risks |
+| `scope` | A map of id to text, with 0 to 64 out-of-scope paragraphs |
+| `from` | Optional. Maps the id of an entry or scope paragraph you split off to the draft id it came from. One id can't be on both sides |
+
+An id is 1 to 48 of `a-z`, `0-9` and `_`. A text is 1 to 4,000 characters.
+
+**What the draft takes.** It reads the threat model's first heading that holds "accepted threat classes" or "accepted risks", and makes an entry of each top-level bullet under it. Each bullet needs a bold lead, which becomes its id. Outside that section, every paragraph or list item that says "out of scope" becomes an entry, `out_of_scope_<n>`, and a scope paragraph, `out_<n>`. Fenced blocks are skipped. A bullet with no bold lead, or two with the same id, is refused (`coverage/draft`).
+
+**Split the draft.** Name one source of harm per entry, and one excluded thing per paragraph. A broad entry claims findings it shouldn't, and a long scope paragraph gives unsure answers. Split an out-of-scope paragraph in both maps, with matching ids: `out_1_a` in `scope` and `out_of_scope_1_a` in `entries`. A hint names the second.
 
 ## The log
 

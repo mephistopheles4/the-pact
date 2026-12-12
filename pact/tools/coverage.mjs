@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The coverage hint (spec 0011). An opt-in pact tool: for one security finding
+// The coverage hint. An opt-in pact tool: for one security finding
 // it asks a decision model two questions about each entry of the project's
 // threat model and one about each out-of-scope paragraph, and prints a hint.
 // The hint is advisory: it rules nothing, and no rule reads it back.
@@ -114,7 +114,7 @@ const bare = (pairs = []) => {
   return out;
 };
 
-// ---------------------------------------------------------------- the draft (S2)
+// ---------------------------------------------------------------- the draft
 
 const FENCE_RE = /^\s*(`{3,}|~{3,})/;
 const HEADING_OPEN_RE = /^ {0,3}(#{1,6})(?!\S)/;
@@ -186,7 +186,7 @@ function blocks(markdown) {
   return out;
 }
 
-/** The draft's `entries` and `scope` maps, built by S2's fixed rule from a threat model's text. */
+/** The draft's `entries` and `scope` maps, built by a fixed rule from a threat model's text. */
 export function draftEntries(markdown) {
   const entries = bare();
   const scope = bare();
@@ -217,7 +217,7 @@ export function draftEntries(markdown) {
   return { entries: { ...entries }, scope: { ...scope } };
 }
 
-// ---------------------------------------------------------------- the entries file (S2)
+// ---------------------------------------------------------------- the entries file
 
 /** The file, checked: its shape, ids and lengths. Maps come back with no prototype. */
 export function checkEntries(doc) {
@@ -265,7 +265,7 @@ export function parseEntries(text) {
   return checkEntries(doc);
 }
 
-// ---------------------------------------------------------------- git (S5)
+// ---------------------------------------------------------------- git
 
 const GIT_VARS = new Set(['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR', 'TYPESAFE_API_KEY']);
 
@@ -338,7 +338,7 @@ function entriesAt(reader) {
   return checkEntries({ v: 1, source: `${MODEL_PATH}@${hash}`, ...draftEntries(model) });
 }
 
-// ---------------------------------------------------------------- the finding and the questions (S3)
+// ---------------------------------------------------------------- the finding and the questions
 
 /** A finding file's text in its fixed form: the headline, one newline, the evidence, each trimmed. */
 export function findingText(raw) {
@@ -384,7 +384,7 @@ export function requestsFor(text, doc) {
   return out;
 }
 
-// ---------------------------------------------------------------- the rule and the hint (S4)
+// ---------------------------------------------------------------- the rule and the hint
 
 /** A scope paragraph is named by its entry twin, so the owner can find it in the threat model. */
 const twin = id => (id.startsWith('out_of_scope_') || !id.startsWith('out_') ? id : `out_of_scope_${id.slice('out_'.length)}`);
@@ -417,7 +417,7 @@ export function hintLine(backend, verdict) {
   return `${head}no entry found.`;
 }
 
-// ---------------------------------------------------------------- the scans (S7)
+// ---------------------------------------------------------------- the scans
 
 // The poster's secret rule and hidden-character list, copied: a test runs both on one table.
 const ENV_WORDS = ['TOKEN', 'SECRET', 'KEY', 'PASSWORD', 'PASSWD', 'PWD', 'PAT', 'AUTH', 'CREDENTIAL', 'CREDENTIALS', 'COOKIE'];
@@ -473,7 +473,7 @@ export function personalIn(texts, { homeDir, userName }) {
   return null;
 }
 
-// ---------------------------------------------------------------- the choice (S5)
+// ---------------------------------------------------------------- the choice
 
 const MODELS = ['clef-flash', 'clef-full', 'jev'];
 
@@ -517,7 +517,7 @@ export function readChoice(home) {
   return { model, jevRepos };
 }
 
-// ---------------------------------------------------------------- the backends (S5)
+// ---------------------------------------------------------------- the backends
 
 /** A reason the hint is unavailable: one word, never an answer's body. */
 export class Unavailable extends Error {
@@ -615,7 +615,7 @@ function startClef({ model: chosen, execPath, env, cwd, spawn }) {
   return { url: ensured.url, backend: `clef-${variant}`, model };
 }
 
-// ---------------------------------------------------------------- the log (S8)
+// ---------------------------------------------------------------- the log
 
 const insideOf = (child, parent, win) => {
   const P = win ? win32 : posix;

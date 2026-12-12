@@ -1,4 +1,4 @@
-// The Mach-O check run at pin time (spec 0003 M4): reads, in node, the load
+// The Mach-O check run at pin time: reads, in node, the load
 // commands of each kept Mach-O file of the macOS archive and flags any that
 // would load code the pin's hashes don't cover. Used by clef-files-list.mjs and
 // by its test; never installed, and nothing it reads is run.
