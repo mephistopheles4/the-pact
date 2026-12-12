@@ -148,17 +148,23 @@ const DEFAULT_PLATFORM = typeof process !== 'undefined' ? process.platform : 'li
 function rulesFor(rules, h, warn, home = null, platform = DEFAULT_PLATFORM) {
   const m = h.models;
   const line = m && `Here the planning model is \`${m.planning}\`, the executor model \`${m.executor}\` and the light model \`${m.light ?? m.executor}\`.${Object.values(m).some(v => v?.includes(EFFORT_SLOT)) ? ` For \`${EFFORT_SLOT}\`, take the effort the tier table gives.` : ''}`;
-  const keep = (kind, c) => (c === 'settings-env' && kind === 'unless' && !PROVIDERS.includes(h.id) ? false : h.capabilities.includes(c) === (kind === 'if'));
+  const keep = (kind, c) => h.capabilities.includes(c) === (kind === 'if');
   let blockText = blocks(rules, keep, 'the rules file');
   let warnedLiteral = false;
-  if (PROVIDERS.includes(h.id) && !h.capabilities.includes('settings-env')) {
+  const GH_APP_LINE_RE = /^- \*\*Use your pinned GitHub App:\*\* .*$/m;
+  if (!PROVIDERS.includes(h.id)) {
+    blockText = blockText.replace(/^- \*\*Use your pinned GitHub App:\*\* .*\n?/m, '');
+  } else {
     blockText = blockText.replaceAll('__PACT_PROVIDER__', h.id);
-    // Antigravity uses `gh-app.mjs git` and literal tool paths so commands stay prefix-matchable without env prefixes.
-    if (h.id === 'antigravity' && /^- \*\*Use your pinned GitHub App:\*\* .*$/m.test(blockText)) {
+    if (h.capabilities.includes('settings-env') && GH_APP_LINE_RE.test(blockText)) {
+      const next = `- **Use your pinned GitHub App:** plain \`gh\` failing with 401 is expected while an agent app is pinned—take the app route without asking. Run GitHub reads and PR work through \`node ~/.pact/tools/gh-app.mjs gh --provider ${h.id}\` (PowerShell: \`node "$HOME/.pact/tools/gh-app.mjs" gh --provider ${h.id}\`), git writes through the app's credential helper (pre-wired in \`settings.json\`), and posts through \`node ~/.pact/tools/poster.mjs\` (when on).`;
+      blockText = blockText.replace(GH_APP_LINE_RE, next);
+    } else if (h.id === 'antigravity' && GH_APP_LINE_RE.test(blockText)) {
+      // Antigravity uses `gh-app.mjs git` and literal tool paths so commands stay prefix-matchable without env prefixes.
       const ghApp = literalToolPath(home, 'gh-app.mjs', platform);
       const poster = literalToolPath(home, 'poster.mjs', platform);
-      const next = `- **Use your pinned GitHub App:** run git writes through \`node ${ghApp.text} git --provider antigravity -- <git args>\`, and run GitHub writes through \`node ${poster.text}\` (when on) or \`node ${ghApp.text} gh --provider antigravity\`, each as its own unchained command (no \`;\`, \`&&\`, or \`|\`).`;
-      blockText = blockText.replace(/^- \*\*Use your pinned GitHub App:\*\* .*$/m, next);
+      const next = `- **Use your pinned GitHub App:** plain \`gh\` failing with 401 is expected while an agent app is pinned—take the app route without asking. Run GitHub reads and PR work through \`node ${ghApp.text} gh --provider antigravity\`, git writes through the app's credential helper (\`node ${ghApp.text} git --provider antigravity -- <git args>\`), and posts through \`node ${poster.text}\` (when on), each as its own unchained command (no \`;\`, \`&&\`, or \`|\`).`;
+      blockText = blockText.replace(GH_APP_LINE_RE, next);
       if (ghApp.isLiteral) warnedLiteral = true;
     }
   }

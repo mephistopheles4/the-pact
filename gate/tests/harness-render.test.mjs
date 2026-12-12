@@ -423,22 +423,34 @@ test('C9: identity rules render per provider for codex and antigravity within ca
     const text = rulesOf(offOut, id);
     assert.doesNotMatch(text, /__PACT_PROVIDER__|Use your pinned GitHub App/);
   }
-  // On strips the rule for settings-env (claude) and unknown providers (mine), leaving claude unchanged aside from the notice.
-  assert.equal(stripNotice(rulesOf(onOut, 'claude')), stripNotice(rulesOf(offOut, 'claude')));
-  assert.doesNotMatch(rulesOf(onOut, 'claude'), /__PACT_PROVIDER__|Use your pinned GitHub App/);
+  // On renders the rule for claude, codex and antigravity (with 401 guidance and all three routes), and strips it for unknown providers (mine).
+  const claudeText = rulesOf(onOut, 'claude');
+  assert.doesNotMatch(claudeText, /__PACT_PROVIDER__|GIT_CONFIG_GLOBAL/);
+  assert.ok(claudeText.includes('plain `gh` failing with 401 is expected'), 'claude 401 guidance');
+  assert.ok(claudeText.includes('take the app route without asking'), 'claude no-ask guidance');
+  assert.ok(claudeText.includes('gh-app.mjs gh --provider claude`'), 'claude gh-app provider');
+  assert.ok(claudeText.includes('credential helper'), 'claude credential helper');
+  assert.ok(claudeText.includes('poster.mjs`'), 'claude poster');
   assert.doesNotMatch(rulesOf(onOut, 'mine'), /__PACT_PROVIDER__|Use your pinned GitHub App/);
 
   // Codex keeps its gitconfig prefix rule; Antigravity uses `gh-app.mjs git`.
   const codexText = rulesOf(onOut, 'codex');
   assert.doesNotMatch(codexText, /__PACT_PROVIDER__/);
+  assert.ok(codexText.includes('plain `gh` failing with 401 is expected'), 'codex 401 guidance');
+  assert.ok(codexText.includes('take the app route without asking'), 'codex no-ask guidance');
   assert.ok(codexText.includes('gh-app-codex.gitconfig"'), 'codex gitconfig');
   assert.ok(codexText.includes('gh-app.mjs" gh --provider codex`'), 'codex gh-app provider');
+  assert.ok(codexText.includes('credential helper'), 'codex credential helper');
+  assert.ok(codexText.includes('poster.mjs"'), 'codex poster');
   assert.ok(Buffer.byteLength(codexText, 'utf8') <= 32768, 'codex within 32768 bytes');
 
   const agText = rulesOf(onOut, 'antigravity');
   assert.doesNotMatch(agText, /__PACT_PROVIDER__|GIT_CONFIG_GLOBAL/);
+  assert.ok(agText.includes('plain `gh` failing with 401 is expected'), 'antigravity 401 guidance');
+  assert.ok(agText.includes('take the app route without asking'), 'antigravity no-ask guidance');
   assert.ok(agText.includes('gh-app.mjs" git --provider antigravity -- <git args>`'), 'antigravity gh-app git fallback');
   assert.ok(agText.includes('gh-app.mjs" gh --provider antigravity`'), 'antigravity gh-app provider');
+  assert.ok(agText.includes('credential helper'), 'antigravity credential helper');
   assert.ok(agText.includes('each as its own unchained command'), 'antigravity unchained guidance');
   assert.ok(Buffer.byteLength(agText, 'utf8') <= 24000, 'antigravity within 24000 bytes');
 
