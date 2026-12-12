@@ -3163,7 +3163,7 @@ test('PACT-184: a claude rm that writes more than a pipe buffer holds still coun
   assert.match(r.out, /^worktree loud: removed\n {2}session taken off the list\nSESSIONS: taken off 1 stayed 0$/m, r.out);
 });
 
-// ---------------------------------------------------------------- PACT-175: settled submodules (spec 0028)
+// ---------------------------------------------------------------- PACT-175: settled submodules
 
 const SETTLED = '  submodules, clean, every commit on a remote; remove passes --force once for them:';
 /** A repository whose main commit holds a submodule `sub`, cloned from a second repository, so its remote-tracking refs hold its commits. */
@@ -3518,7 +3518,7 @@ test('PACT-245 C4: show and remove --yes succeed without ~/.claude or claude on 
   assert.ok(branches(f).includes('ext-branch'), 'external worktree branch must remain untouched');
 });
 
-// PACT-267, spec 0037: the branch goes when a remote holds its tip, stranded branches are offered, and a status file
+// PACT-267: the branch goes when a remote holds its tip, stranded branches are offered, and a status file
 // whose process is gone holds nothing.
 /** Local main one commit behind origin/main, as a checkout nobody pulled; returns origin/main's hash. */
 function behind(f) {

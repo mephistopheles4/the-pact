@@ -24,3 +24,10 @@ Sessions removed worktrees with raw git commands from their own shell, and a gat
 ## How this was decided
 
 - **2026-10-31.** Decided on #438, spec revision 3, thorough tier on the sensitive route. The proceed was the lead's own pick under the owner's level-3 command, decision 325, not the owner's words. q1 and q2 (scope and where the deny rules live) were the lead's pick, decision 304; the accepted risk (decision 314), the name-back staying in chat (317) and revision 3's fixes (324) were the owner's words, relayed by the lead; revision 2's security fixes were the lead's pick, decision 315. The Brigade seam was agreed between the design and plan sessions by message.
+
+## Added from spec 0036: worktrees Codex and Antigravity make themselves
+
+PACT-245. The spec file is gone (PACT-269); these are its reasons.
+
+- **Their desktop apps' own worktrees stay out.** Neither documents an on-disk record of which folders its active sessions use, so the cleaner could delete a live workspace. Codex also puts its worktrees outside the home folder, with names that collide. Look again when one publishes such a record.
+- **The `cleaner` capability stays in the harness descriptions.** Dropping it was rejected, since a harness of your own opts in by it.

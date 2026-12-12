@@ -1,6 +1,6 @@
 # The cleaner forces git past a settled submodule
 
-PACT-175. Amends [ADR 0151](0151-the-cleaner-forces-only-on-an-override-tag.md), under which the cleaner forced only on the owner's override tag, and [ADR 0187](0187-the-cleaner-removes-package-links-and-shows-gits-reason.md)'s submodule keep. [Spec 0028](../spec/0028-cleaner-settled-submodules.md) has the checks and the bad cases.
+PACT-175. Amends [ADR 0151](0151-the-cleaner-forces-only-on-an-override-tag.md), under which the cleaner forced only on the owner's override tag, and [ADR 0187](0187-the-cleaner-removes-package-links-and-shows-gits-reason.md)'s submodule keep. [Spec 0028](https://github.com/mephistopheles4/the-pact/blob/ea956b7ee75e31d6252c3f13e44441d1aee31fb9/docs/spec/0028-cleaner-settled-submodules.md) has the checks and the bad cases.
 
 ## Decision
 
@@ -17,3 +17,13 @@ Every worktree of a repository with a submodule was kept, and sessions may never
 - A forced removal no longer always needs the owner's words: a yes, a checkpoint the session takes and logs, is enough for a settled worktree. The override's ask rules don't cover it.
 - A remote-tracking ref is the last fetch's word: a commit force-pushed away on the remote since then is still read as held.
 - The checks guard against mistakes and against a session steered by outside text; a hostile program on the machine meets no race check (ADR 0175).
+
+## Added from spec 0028: what each check stops
+
+PACT-175. The spec file is gone (PACT-269). Read this before changing a check, since a guard names its attacker.
+
+- **Outside input:** `ignore = all` in a clone's `.gitmodules`; a `.git` pointer or link that names another repository; a partial clone that would fetch from the host `.gitmodules` names.
+- **A steered session:** a junction, `commondir`, alternates, grafts, an include or a network path in the submodule's git folder; a `core.worktree` that points elsewhere.
+- **Mistakes, with no attacker:** unpushed commits and stashes, a git folder left by `deinit`, nested submodules, a submodule's own worktrees, hidden edits, unseen files, a lock, and the last read.
+- **Not guarded:** a session's own excludes file that makes an untracked file in the submodule read as ignored.
+- **Rejected:** an override for an unsettled submodule (#523); settling nested submodules; a fetch to check a remote; a new ask rule for a settled removal.
