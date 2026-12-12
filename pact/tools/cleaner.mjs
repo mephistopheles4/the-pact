@@ -10,11 +10,22 @@
 // show names back each candidate with what it holds and ends its block with a
 // tag over everything it read. remove reads everything again and removes a
 // candidate only when its fresh tag is in --yes: `git worktree remove`, then,
-// only when git exited 0 and the folder is gone, `git branch -d`. It never
+// only when git exited 0 and the folder is gone, its branch. It never
 // touches a stash, a remote or anything it did not name, and keeps a worktree
 // that is in use or holds commits found nowhere else on a detached head. A
 // lock Claude Code wrote for a stopped background session (#492) is unlocked
 // just before its removal and put back if git refuses; any other lock stands.
+//
+// The branch (PACT-267, spec 0037). `git branch -d` runs first. When git refuses,
+// the branch still goes if a remote-tracking ref holds its tip and no worktree,
+// rebase or bisect uses it, with `git update-ref -d <ref> <tip>`, which git
+// refuses once the ref has moved. Otherwise it stays, with the reason, and the
+// worktree counts as removed. show also offers each `worktree-*` branch left
+// with no worktree (stranded), by tag, when a remote-tracking ref holds its tip.
+//
+// A status file whose process is gone holds nothing (PACT-267): its pidDomain
+// is the cleaner's own, so its pid means the same here, and signal 0 says no such
+// process. Any doubt keeps the worktree in use.
 //
 // A finished background session (PACT-80) is one whose status file says kind
 // "bg", status "idle", an 8-hex jobId that opens its sessionId, a positive pid
@@ -91,7 +102,7 @@
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { lstatSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, unlinkSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { homedir, hostname } from 'node:os';
 import { basename, delimiter, dirname, isAbsolute, join, parse, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -521,10 +532,39 @@ const within = (inner, outer, platform) => {
 export const isFinished = r => r.kind === 'bg' && r.status === 'idle' && typeof r.jobId === 'string' && JOB_RE.test(r.jobId) && typeof r.sessionId === 'string' && r.sessionId.startsWith(r.jobId) && Number.isSafeInteger(r.pid) && r.pid > 0 && r.file === `${r.pid}.json`;
 
 /**
- * The record of every Claude Code session status file: its cwd, kind, status,
- * jobId and pid. A file that does not read stops the run.
+ * Where a pid of this process means something, in the form Claude Code writes as a status file's `pidDomain`
+ * (spec 0037 S1.4): on Linux the machine id and the pid namespace, so a sandbox with its own namespace reads as
+ * another place; elsewhere the host name. null when a part is empty or can't be read.
+ * @param {string} [platform]
+ * @param {{ read?: (p: string) => string, link?: (p: string) => string, host?: () => string }} [io]
+ * @returns {string | null}
  */
-export function sessionCwds(home, platform = process.platform) {
+export function pidDomain(platform = process.platform, { read: readText = p => readFileSync(p, 'utf8'), link = p => readlinkSync(p), host = hostname } = {}) {
+  try {
+    const parts = platform === 'linux' ? [readText('/etc/machine-id').trim(), link('/proc/self/ns/pid')] : [host().toLowerCase()];
+    return parts.every(Boolean) ? [platform, ...parts].join(':') : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Whether a session record's process is provably gone (spec 0037 S4): its pid names its file, its pidDomain is this
+ * process's own, and no such process runs. Any doubt says no.
+ * @param {{ pid: any, pidDomain: any, file: string }} r
+ * @param {string | null} domain
+ * @param {(pid: number) => boolean} alive
+ */
+const isGone = (r, domain, alive) => domain !== null && r.pidDomain === domain && Number.isSafeInteger(r.pid) && r.pid > 0 && r.file === `${r.pid}.json` && !alive(r.pid);
+
+/**
+ * The record of every Claude Code session status file: its cwd, kind, status,
+ * jobId and pid. A file that does not read stops the run. One `gone` says yes to is left out.
+ * @param {string} home
+ * @param {string} [platform]
+ * @param {(r: any) => boolean} [gone]
+ */
+export function sessionCwds(home, platform = process.platform, gone = () => false) {
   const fail = () => new Unavailable('the sessions check failed');
   const list = dir => {
     try {
@@ -556,8 +596,8 @@ export function sessionCwds(home, platform = process.platform) {
       throw fail();
     }
     if (typeof doc?.cwd !== 'string') throw fail();
-    return { cwd: doc.cwd, kind: doc.kind, status: doc.status, jobId: doc.jobId, sessionId: doc.sessionId, pid: doc.pid, file: e.name };
-  });
+    return { cwd: doc.cwd, kind: doc.kind, status: doc.status, jobId: doc.jobId, sessionId: doc.sessionId, pid: doc.pid, pidDomain: doc.pidDomain, file: e.name };
+  }).filter(r => !gone(r));
 }
 
 // ---------------------------------------------------------------- the session list (PACT-36)
@@ -692,6 +732,112 @@ function orphansOf(jobs, records, main, container, worktrees, platform) {
 function branchGoneIn(git, main, branch) {
   const r = git(main, ['for-each-ref', '--format=%(refname)', `refs/heads/${branch}`]);
   return r.ok && !r.stdout.split('\n').includes(`refs/heads/${branch}`);
+}
+
+/**
+ * The full ref of every branch something uses (spec 0037 S2): checked out in a worktree of `records`, or named by a
+ * rebase or bisect under way in the main worktree or a linked one, which git's worktree list shows as detached. null
+ * when a read fails. `update-refs` also holds hashes, which match no ref.
+ * @param {Record<string, string>[]} records
+ * @param {string} main
+ * @returns {Set<string> | null}
+ */
+function usedBranches(records, main) {
+  const used = new Set(records.map(r => r.branch).filter(Boolean));
+  /** @param {() => any} get */
+  const unlessMissing = get => {
+    try {
+      return get();
+    } catch (e) {
+      if (e?.code === 'ENOENT') return null;
+      throw e;
+    }
+  };
+  try {
+    const gitDir = join(main, '.git');
+    const linked = unlessMissing(() => readdirSync(join(gitDir, 'worktrees'))) ?? [];
+    for (const dir of [gitDir, ...linked.map(/** @param {string} n */ n => join(gitDir, 'worktrees', n))]) {
+      for (const file of [join('rebase-merge', 'head-name'), join('rebase-apply', 'head-name'), join('rebase-merge', 'update-refs'), 'BISECT_START']) {
+        const text = unlessMissing(() => readFileSync(join(dir, file), 'utf8'));
+        for (const line of (text ?? '').split('\n').map(/** @param {string} l */ l => l.trim()).filter(Boolean)) used.add(line.startsWith('refs/') ? line : `refs/heads/${line}`);
+      }
+    }
+    return used;
+  } catch {
+    return null;
+  }
+}
+
+const MOVED = 'it moved since the read';
+const REMOTES_UNREAD = 'whether a remote holds its commits could not be read';
+const UNMERGED = 'it holds commits on no remote, and git does not count it as merged';
+const BRANCH_USED = 'another worktree, a rebase or a bisect uses it';
+const GIT_REFUSED = 'git refused it';
+
+/**
+ * Deletes one branch read at `tip` (spec 0037 S2): by `git branch -d`, else, when git refuses, by `update-ref` pinned
+ * to the tip, once a remote-tracking ref holds it and nothing uses the branch. Returns `{ ok, pinned }`, `pinned` when
+ * the second way took it, or `{ ok: false, why }`, with git's `stderr` when git itself refused the second way.
+ * @param {(dir: string, args: string[]) => { ok: boolean, stdout: string, stderr?: string }} git
+ * @param {string} main
+ * @param {string} branch
+ * @param {string} tip
+ * @returns {{ ok: boolean, pinned?: boolean, why?: string, stderr?: string }}
+ */
+function deleteBranch(git, main, branch, tip) {
+  const ref = `refs/heads/${branch}`;
+  const now = git(main, ['rev-parse', '--verify', '--end-of-options', ref]);
+  if (!now.ok || now.stdout.trim() !== tip) return { ok: false, why: MOVED };
+  if (git(main, ['branch', '-d', branch]).ok) return { ok: true };
+  const off = git(main, ['rev-list', '--max-count=1', '--not', '--remotes', '--not', '--end-of-options', tip]);
+  if (!off.ok) return { ok: false, why: REMOTES_UNREAD };
+  if (off.stdout.trim()) return { ok: false, why: UNMERGED };
+  const list = git(main, ['worktree', 'list', '--porcelain', '-z']);
+  const used = list.ok ? usedBranches(parseWorktrees(list.stdout), main) : null;
+  if (used === null || used.has(ref)) return { ok: false, why: BRANCH_USED };
+  const r = git(main, ['update-ref', '--no-deref', '-d', ref, tip]);
+  if (!r.ok) return { ok: false, why: GIT_REFUSED, stderr: r.stderr ?? '' };
+  // What `branch -d` does for the branch's own settings; a branch with none has no section, so the result says nothing.
+  git(main, ['config', '--local', '--remove-section', `branch.${branch}`]);
+  return { ok: true, pinned: true };
+}
+
+const STRANDED = 'worktree-';
+const NO_REMOTE = 'it holds commits on no remote';
+
+/**
+ * The stranded branches (spec 0037 S3): each local `worktree-<folder>` nothing uses, with nothing at its folder and no
+ * worktree listed there. One whose tip a remote-tracking ref holds gets a tag; any other is kept. `held` keeps all.
+ * @param {(dir: string, args: string[]) => { ok: boolean, stdout: string }} git
+ * @param {{ records: Record<string, string>[], main: string, container: string, worktrees: string[], defaults: string[], recoverable: boolean, held: string | null, platform: string }} at
+ * @returns {Item[]}
+ */
+function strandedOf(git, { records, main, container, worktrees, defaults, recoverable, held, platform }) {
+  const refs = read(git, main, ['for-each-ref', '--format=%(refname) %(objectname) %(symref)', `refs/heads/${STRANDED}*`]).split('\n').filter(Boolean);
+  if (!refs.length) return [];
+  const used = usedBranches(records, main);
+  // Every commit of these branches that no remote-tracking ref holds: a tip missing here is on a remote.
+  const off = new Set(read(git, main, ['rev-list', '--not', '--remotes', '--not', `--branches=${STRANDED}*`]).split('\n'));
+  const listed = new Set(records.map(r => fold(resolve(r.worktree), platform)));
+  /** @type {Item[]} */
+  const items = [];
+  for (const line of refs) {
+    const [ref, tip, symref] = line.split(' ');
+    const branch = ref.slice('refs/heads/'.length);
+    const folder = branch.slice(STRANDED.length);
+    if (symref || used?.has(ref) || defaults.includes(branch) || !NAME_RE.test(folder) || (worktrees.length && !worktrees.includes(folder))) continue;
+    const path = join(container, folder);
+    if (listed.has(fold(path, platform))) continue;
+    try {
+      if (present(path)) continue;
+    } catch {
+      continue; // a path that can't be checked may hold a folder
+    }
+    const onRemote = !off.has(tip);
+    const keep = held ?? (used === null ? READ_FAILED : onRemote ? null : NO_REMOTE);
+    items.push({ name: branch, path, main, branch, tip, stranded: true, onRemote, keep, tag: keep ? null : tagOf({ main, stranded: branch, tip, ...(recoverable ? { recoverable } : {}) }) });
+  }
+  return items;
 }
 
 /**
@@ -1381,8 +1527,9 @@ function overrideTagOf(item, bare = false) {
 }
 
 /**
- * One block of show: a linked worktree, or a session whose worktree is gone (`orphan`, PACT-36 S2.7).
- * @typedef {{ name: string, path: string, branch?: string | null, tip?: string, keep: string | null, note?: string | string[], keepLists?: any[], facts?: any, risk?: any, tag?: string | null, overrideTag?: string | null, session?: { job?: string, sessionId?: string, branch?: string | null, stay?: string }, main?: string, orphan?: boolean, removedOk?: boolean }} Item
+ * One block of show: a linked worktree, a session whose worktree is gone (`orphan`, PACT-36 S2.7), or a branch whose
+ * worktree is gone (`stranded`, PACT-267).
+ * @typedef {{ name: string, path: string, branch?: string | null, tip?: string, keep: string | null, note?: string | string[], keepLists?: any[], facts?: any, risk?: any, tag?: string | null, overrideTag?: string | null, session?: { job?: string, sessionId?: string, branch?: string | null, stay?: string }, main?: string, orphan?: boolean, stranded?: boolean, onRemote?: boolean, removedOk?: boolean }} Item
  */
 
 /**
@@ -1390,13 +1537,13 @@ function overrideTagOf(item, bare = false) {
  * worktree directly under <main>/.claude/worktrees/, narrowed by --worktree.
  * `lstat` stands in for the lstat of the override read's file tuples.
  */
-export function readAll(git, { repo, worktrees, home, cwd, platform, recoverable = false, claude = null, readdir = readdirSync, readlink = readlinkSync, lstat = lstatSync }) {
+export function readAll(git, { repo, worktrees, home, cwd, platform, recoverable = false, claude = null, gone: sessionGone = undefined, readdir = readdirSync, readlink = readlinkSync, lstat = lstatSync }) {
   const records = parseWorktrees(read(git, repo, ['worktree', 'list', '--porcelain', '-z']));
   if (!records.length) throw new Unavailable('a read failed');
   const main = realpathSync.native(records[0].worktree);
   if (isLink(join(main, '.claude'), platform) || isLink(join(main, '.claude', 'worktrees'), platform)) throw new Unavailable('the worktrees folder or its parent is a link');
   const container = join(main, '.claude', 'worktrees');
-  const sessions = sessionCwds(home, platform);
+  const sessions = sessionCwds(home, platform, sessionGone);
   const used = [...sessions.filter(r => !isFinished(r)).map(r => r.cwd), cwd].flatMap(forms);
   const finished = sessions.filter(isFinished).map(r => ({ jobId: r.jobId, sessionId: r.sessionId, file: r.file, pid: r.pid, forms: forms(r.cwd) }));
   // Claude Code's background jobs (PACT-36): a read that fails is null, which keeps every session on the list and never the run.
@@ -1686,6 +1833,8 @@ export function readAll(git, { repo, worktrees, home, cwd, platform, recoverable
     }
     items.push(o);
   }
+  // The branches left with no worktree come last (PACT-267, spec 0037 S3).
+  items.push(...strandedOf(git, { records, main, container, worktrees, defaults, recoverable, held: mainKeep, platform }));
   // With no claude, a worktree's sure match stays too. A new object, so the facts' session, which the tag covers, is unchanged.
   for (const i of items) if (claude === null && i.session?.job && !i.orphan) i.session = { ...i.session, stay: NO_CLAUDE };
   return items;
@@ -1727,6 +1876,8 @@ function undoLine(f, { files, stays }) {
 export function blockLines(item) {
   // A session whose worktree is gone (PACT-36 S2.7): its own block, with a tag when one job names the folder.
   if (item.orphan) return [`gone worktree ${folderName(item.name)}`, item.session?.stay ? `  its session stays in the list: ${item.session.stay}` : `  ${ORPHAN_LINE}`, ...(item.tag ? [`  tag ${item.tag}`] : [])];
+  // A branch whose worktree is gone (PACT-267): one line, then its tag or why it is kept.
+  if (item.stranded) return [`stranded branch ${esc(item.name)} at ${short(item.tip ?? '')}: its worktree is gone${item.onRemote ? ', every commit is on a remote' : ''}`, item.tag ? `  tag ${item.tag}` : `  kept: ${item.keep}`];
   const out = [`worktree ${folderName(item.name)}`];
   // The links list is never cut: each link is a step the owner must take by hand first.
   if (item.keep) return [...out, `  kept: ${item.keep}`, ...[item.note ?? []].flat().map(n => `  ${n}`),...(item.keepLists ?? []).flatMap(([title, names, all]) => listLines(title, names, quoted, all ? Infinity : LISTED))];
@@ -1801,6 +1952,14 @@ function removeAll(git, items, { yes, override }, platform, again, stopper) {
         wanted.delete(item.tag);
         offs.push({ item, at: null });
       }
+      continue;
+    }
+    if (item.stranded) {
+      if (!item.tag || !wanted.delete(item.tag)) continue;
+      const head = `stranded branch ${esc(item.name)}`;
+      const d = stopped ? { ok: false, why: 'the run stopped before it' } : deleteBranch(git, /** @type {string} */ (item.main), item.name, item.tip ?? '');
+      counts[d.ok ? 'removed' : 'left'] += 1;
+      lines.push(d.ok ? `${head}: deleted; it was at ${item.tip}` : `${head}: left: ${d.why}`, ...(d.stderr === undefined ? [] : [gitSaid(d.stderr, [[/** @type {string} */ (item.main), '<repo>']], platform)]));
       continue;
     }
     const matched = item.overrideTag ? pairs.filter(p => p.folder === item.name && p.tag === item.overrideTag) : [];
@@ -1958,6 +2117,10 @@ function removeCore(git, item, main, platform, lines, counts, { again: reread, f
     return left(ok ? 'left' : refusedFor(f), [...note, ...relock, '  the folder stays: remove it by hand', ...link]);
   }
   if (!ok) return left(refusedFor(f), [...note, ...relock]);
+  // The folder and git's record went, so the worktree counts as removed, whatever its branch does (PACT-267).
+  const gone = f.branch === null || f.branchKept ? { ok: true } : deleteBranch(git, main, f.branch, f.tip);
+  const tail = !gone.ok ? `; branch ${esc(f.branch)} kept: ${gone.why}` : gone.pinned ? `; branch ${esc(f.branch)} was at ${f.tip}` : '';
+  const why = gone.stderr === undefined ? [] : said({ stderr: gone.stderr });
   if (again) {
     const c = item.risk.changed.length;
     const u = item.risk.untracked.length;
@@ -1967,26 +2130,13 @@ function removeCore(git, item, main, platform, lines, counts, { again: reread, f
       ...(f.lock !== null ? ['lock removed'] : []),
       ...(f.branchKept === COMMITS ? [`branch ${esc(f.branch)} kept with ${f.unpushed} commits`] : []),
     ];
-    const kept = f.branch !== null && !f.branchKept && !git(main, ['branch', '-d', f.branch]).ok;
-    const undo = undoLine(f, { files: c + u > 0, stays: Boolean(f.branchKept) || kept });
-    if (kept) {
-      counts.left += 1;
-      lines.push(`${head}: left, the folder is gone, overridden: ${parts.join(', ')}`, `  the branch stays: ${esc(f.branch)}`, undo);
-      return;
-    }
-    lines.push(`${head}: removed, overridden: ${parts.join(', ')}`, undo);
+    const undo = undoLine(f, { files: c + u > 0, stays: Boolean(f.branchKept) || !gone.ok });
+    lines.push(`${head}: removed, overridden: ${parts.join(', ')}${tail}`, ...why, undo);
     counts.removed += 1;
     item.removedOk = true;
     return;
   }
-  if (f.branch === null) lines.push(`${head}: removed`);
-  else if (f.branchKept) lines.push(`${head}: removed; branch ${esc(f.branch)} kept: ${f.branchKept}`);
-  else if (git(main, ['branch', '-d', f.branch]).ok) lines.push(`${head}: removed`);
-  else {
-    counts.left += 1;
-    lines.push(`${head}: left, the folder is gone`, `  the branch stays: ${esc(f.branch)}`);
-    return;
-  }
+  lines.push(`${head}: removed${f.branchKept ? `; branch ${esc(f.branch)} kept: ${f.branchKept}` : tail}`, ...why);
   counts.removed += 1;
   item.removedOk = true;
 }
@@ -2015,7 +2165,7 @@ const unavailable = why => ({ code: 4, lines: [`the cleaner is unavailable: ${wh
 
 /**
  * One run: `argv` after the script's name, and `io` holding env, home, cwd,
- * and optionally platform, spawn, rm, readdir, sleep, alive and now, which
+ * and optionally platform, spawn, rm, readdir, sleep, alive, pidDomain and now, which
  * stand in for the platform and the process, folder-delete, folder-read,
  * sleep, process-alive and clock calls in tests. Returns { code, lines }; the last line
  * is always the RESULT line.
@@ -2046,7 +2196,10 @@ function cleanRun(opts, io) {
     const [major, minor] = recoverable ? RECOVERABLE_FLOOR : GIT_FLOOR;
     if (!v || Number(v[1]) * 1000 + Number(v[2]) < major * 1000 + minor) return unavailable(`git is missing or older than ${major}.${minor}`);
     const platform = io.platform ?? process.platform;
-    const readWith = { repo, home: io.home, cwd: io.cwd, platform, recoverable, claude: findClaude(io.env, io.platform), readdir: io.readdir, readlink: io.readlink, lstat: io.lstat };
+    const alive = io.alive ?? isAlive;
+    const domain = io.pidDomain === undefined ? pidDomain(platform) : io.pidDomain;
+    const gone = /** @param {any} r */ r => isGone(r, domain, alive);
+    const readWith = { repo, home: io.home, cwd: io.cwd, platform, recoverable, claude: findClaude(io.env, io.platform), gone, readdir: io.readdir, readlink: io.readlink, lstat: io.lstat };
     const items = readAll(run, { ...readWith, worktrees: opts.worktrees });
     if (opts.command === 'show') {
       const tags = items.filter(i => i.tag).map(i => i.tag);
@@ -2057,8 +2210,8 @@ function cleanRun(opts, io) {
     }
     removing = true;
     // The last read of one folder, as the run's own read made it and reusing nothing from it (#523).
-    const again = name => readAll(run, { ...readWith, worktrees: [name] }).find(i => i.name === name && !i.orphan);
-    const stopper = { claude: readWith.claude, spawn: io.spawn ?? spawnSync, cwd, env: io.env, cwds: () => sessionCwds(io.home, platform).map(r => r.cwd), alive: io.alive ?? isAlive, sleep: io.sleep ?? sleepMs, now: io.now ?? Date.now, unlink: io.unlink ?? unlinkSync };
+    const again = name => readAll(run, { ...readWith, worktrees: [name] }).find(i => i.name === name && !i.orphan && !i.stranded);
+    const stopper = { claude: readWith.claude, spawn: io.spawn ?? spawnSync, cwd, env: io.env, cwds: () => sessionCwds(io.home, platform, gone).map(r => r.cwd), alive, sleep: io.sleep ?? sleepMs, now: io.now ?? Date.now, unlink: io.unlink ?? unlinkSync };
     const r = removeAll(run, items, opts, platform, again, stopper);
     // The sessions' count sits above the RESULT line, which stays the last (PACT-36 S4.3); a session that stays never changes the exit.
     const sessions = r.sessions ? [`SESSIONS: taken off ${r.sessions.off} stayed ${r.sessions.stayed}`] : [];

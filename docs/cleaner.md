@@ -4,7 +4,7 @@ The cleaner (`pact/tools/cleaner.mjs`) removes leftover worktrees
 under `.claude/worktrees/` and their local branches with its own fixed git
 commands. It is a pact tool, off by default; turn it on by listing
 `cleaner` in the `tools` key of `~/.pact/config.json`. ADR 0124 says
-why it works this way.
+why it works this way, and ADR 0198 how it deletes a branch.
 
 <!-- toc -->
 
@@ -12,6 +12,7 @@ why it works this way.
 - [What it keeps](#what-it-keeps)
 - [Overriding a keep](#overriding-a-keep)
 - [With `--recoverable`](#with---recoverable)
+- [The branch](#the-branch)
 - [A stopped session's lock](#a-stopped-sessions-lock)
 - [A finished session](#a-finished-session)
 - [The session](#the-session)
@@ -57,7 +58,8 @@ The ask rule on the override matches any text that holds `cleaner.mjs`,
   a warning and an undo line (see [Overriding a keep](#overriding-a-keep)).
 - `remove --yes` takes the tags `show` printed. It reads everything again and
   removes a worktree only when its fresh tag is among them, then deletes its
-  branch with `git branch -d`, only when git exited 0 and the folder is gone.
+  branch ([The branch](#the-branch)), only when git exited 0 and the folder is
+  gone. It deletes a stranded branch the same way.
 - `remove --override` takes a folder and its 16-hex override tag, as
   `<folder>=<tag>`, comma between pairs. It is the only way past a refusal.
 - `--recoverable` keeps more, so that only what can be recovered goes (see
@@ -76,7 +78,12 @@ with an override tag, a third line, a checkpoint, says who may pass it.
 - **In use:** a worktree that is, or holds, the `cwd` of a Claude Code
   session status file (`~/.claude/sessions/*.json`, on the system the cleaner
   runs on), or the cleaner's own cwd, compared both as written and by real
-  path, so a link either way still keeps it. A path written with two leading
+  path, so a link either way still keeps it. A status file outlives a stopped
+  process, so one whose process is gone holds nothing: its file is named for
+  its `pid`, no such process runs, and its `pidDomain` is the cleaner's own (the
+  host name; on Linux the machine id and the pid namespace). A live or reused
+  pid, no `pidDomain`, or one from another machine, container, sandbox or WSL
+  start keeps the worktree; the next Claude Code start there clears the file. A path written with two leading
   separators or under `/net` (in any case on macOS, where `/Network/Servers`
   counts too; not on Windows), or one that reaches such a path through a link
   or a chain of links, through a link whose target is not a plain local path
@@ -346,6 +353,38 @@ the worktree; and index stat data a session forged, or `core.ignoreCase` on
 a case-sensitive file system, can still make an edit or a file read as
 clean.
 
+## The branch
+
+`remove` deletes the branch of each worktree it removes, and each stranded
+branch named in `--yes`: a local `worktree-<folder>` with nothing at
+`.claude/worktrees/<folder>` and nothing using it. `show` lists those last, as
+`stranded branch <name> at <tip>: its worktree is gone`, with a tag when every
+commit is on a remote. `--worktree <folder>` narrows to one.
+
+`git branch -d` runs first. It refuses a branch that isn't merged into its
+upstream or the main worktree's `HEAD`, so a local `main` behind its remote
+makes it refuse a branch already pushed. Then the branch still goes, by `git
+update-ref -d` with the tip that was read, when a remote-tracking ref holds the
+tip and no worktree, rebase or bisect uses it. The report gives the full tip:
+`git branch <name> <tip>` brings it back while a remote-tracking ref holds it.
+
+Otherwise the branch stays, and the worktree still counts as removed. The line
+says why:
+
+| Reason | What to do |
+| --- | --- |
+| `it holds commits on no remote`, with or without `and git does not count it as merged` | Push the branch, then run `show` again. If nobody wants the commits, the owner deletes it by hand. |
+| `it moved since the read` | Run `show` again. |
+| `another worktree, a rebase or a bisect uses it` | Finish that first, then run `show` again. |
+| `whether a remote holds its commits could not be read`, or `git refused it` | Run `show` again; git's line, when there is one, says more. |
+
+`show` offers the branch again only when its name starts with `worktree-`. The
+cleaner trusts the local remote-tracking refs: one whose remote branch is gone
+counts as a remote until a prune. With `--recoverable`, a main worktree whose
+config names a program keeps every stranded branch. A gone worktree's session
+stays on the list while its branch is there, and gets its tag from the next
+`show`.
+
 ## A stopped session's lock
 
 `claude --bg -w <name>` locks the worktree it makes, with the reason `claude
@@ -493,7 +532,7 @@ never to a record.
 | Exit | Last line | Means |
 | --- | --- | --- |
 | 0 | `RESULT: shown <n> <tags>` or `RESULT: removed <r> left 0 changed 0` | done |
-| 1 | `RESULT: removed <r> left <l> changed <c>` | something named in `--yes` or `--override` was left, or changed or gone since the name-back |
+| 1 | `RESULT: removed <r> left <l> changed <c>`, a worktree or stranded branch each counting one | something named in `--yes` or `--override` was left, or changed or gone since the name-back |
 | 2 | `RESULT: refused <count>` | a usage fault; nothing ran. A `NEXT:` line of fixed words, above the result, says what to do instead, once for each rule refused |
 | 4 | `RESULT: unavailable` | git missing or older than 2.36 (2.45 with `--recoverable`), `.claude` or `.claude/worktrees` a link, the sessions check failed (including the sessions folder or a status file being a link or the wrong kind), or a read failed |
 
@@ -551,11 +590,8 @@ rules an older pact added, where its record lists them.
   folder is still there. If the report adds "it is a link" or "it holds a
   link", remove the link itself first, never with a recursive delete, so
   nothing outside the worktree is deleted through it.
-- **"the branch stays"**: git refused `branch -d`, usually because the branch
-  is not merged into HEAD. This happens to a branch whose commits are on
-  another branch or a remote but not merged: the name-back offers its
-  worktree, the folder goes, and the branch stays with no worktree, where
-  the cleaner no longer sees it. Check it yourself and delete it by hand.
+- **"branch ... kept"** or **"stranded branch ... left"**: [The branch](#the-branch)
+  says what to do for each reason.
 - **Exit 4 from the sessions check**: a file in `~/.claude/sessions/` did not
   read as JSON with a string `cwd`, the folder could not be listed, or the
   folder or a status file is a link or not a plain folder or file. Never list
@@ -570,8 +606,9 @@ rules an older pact added, where its record lists them.
   `cmd /c rmdir "<link>"`, since PowerShell's own `rmdir` is `Remove-Item`,
   which may list the target first. Elsewhere `rm <link>` with no trailing
   slash. Never `del` or a recursive delete. A stale
-  status file keeps its worktree until you remove the file, after checking no
-  session runs there.
+  status file the cleaner can't tell is stale keeps its worktree until Claude
+  Code next starts, or you remove the file, after checking no session runs
+  there.
 
 ## Rolling back
 
