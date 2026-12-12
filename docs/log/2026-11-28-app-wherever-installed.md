@@ -1,6 +1,6 @@
 # The agent app wherever it is installed
 
-**2026-11-28.** PACT-125, T1 of [spec 0012](../spec/0012-app-wherever-installed.md). The owner's ask: where the app is installed, the agent works as the app, whoever owns the repo, and falls back to the owner where it isn't. Sensitive route (credential selection and token minting), thorough, cut in two; T2, the guard, stacks on this.
+**2026-11-28.** PACT-125, T1 of [spec 0012](https://github.com/mephistopheles4/the-pact/blob/ea956b7ee75e31d6252c3f13e44441d1aee31fb9/docs/spec/0012-app-wherever-installed.md). The owner's ask: where the app is installed, the agent works as the app, whoever owns the repo, and falls back to the owner where it isn't. Sensitive route (credential selection and token minting), thorough, cut in two; T2, the guard, stacks on this.
 
 ## What was built
 

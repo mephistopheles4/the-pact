@@ -175,7 +175,7 @@ test('a deny anywhere beats an ask, and with a switch off its commands pass', ()
   assert.equal(guard.judge(ONE['worktree-remove'], core.guardRules([])), null);
 });
 
-// PACT-116 C5, widened by spec 0026 S10.5
+// PACT-116 C5
 test('every guard rule hangs on the cleaner, signet or agent identity, and none stops, kills or respawns a session or the daemon', () => {
   assert.deepEqual([...new Set(core.GUARD_RULES.map(r => r.switch))], ['cleaner', 'signet', 'agent-identity']);
   for (const command of ['claude stop 1a2b', 'claude kill 1a2b', 'claude daemon stop now', 'claude respawn 1a2b']) assert.equal(guard.judge(command, core.GUARD_RULES), null, command);
@@ -184,7 +184,7 @@ test('every guard rule hangs on the cleaner, signet or agent identity, and none 
 /** Whether Claude Code's permission rule, `Bash(...)` or `PowerShell(...)`, holds the command: `*` stands for any text. */
 const permits = (rule, command) => new RegExp(`^${/^(?:Bash|PowerShell)\((.*)\)$/s.exec(rule)[1].split('*').map(p => p.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`, 's').test(command);
 
-// Spec 0026 S10.5: the bad case for signet's rule family.
+// The bad case for signet's rule family.
 test('bad case: with signet on, a direct pass-cli call is denied by Claude Code\'s rules and by rules.json; off, no signet rule renders; a reason holding setup, and this repo\'s own key store, pass', t => {
   const view = 'pass-cli item view --vault-name V --item-title T';
   const reason = 'node ~/.pact/tools/signet.mjs run --reason "PACT-9: setup db" -- x';
@@ -625,7 +625,7 @@ test('bad case: seam A refuses a guard file it does not list, one in a subfolder
   assert.deepEqual(guardFails(seam(t, short, 'codex:none')), []);
 });
 
-// ------------------------------------------------------------ PACT-120: identity guard core (Spec 0010 S3)
+// ------------------------------------------------------------ PACT-120: identity guard core
 
 function makePinFixture(t, { apps = { codex: { app_id: 11, slug: 'my-codex-app', bot_login: 'my-codex-app[bot]', bot_id: 22 }, antigravity: { app_id: 12, slug: 'my-ag-app', bot_login: 'my-ag-app[bot]', bot_id: 23 }, claude: { app_id: 13, slug: 'my-claude-app', bot_login: 'my-claude-app[bot]', bot_id: 24 } }, owner = { login: 'OwnerLogin', id: 99 }, withGitconfigs = ['codex', 'antigravity', 'claude'] } = {}) {
   const home = tempDir(t, 'pact-id-');
@@ -1027,7 +1027,7 @@ test('C3: Step 2 plain-text git config scoping handles worktrees, -C chaining, a
   assert.equal(call('git commit -m x', { cwd: bigRepo.work })?.id, 'identity-git');
 });
 
-// #PACT-125 spec 0012 C6
+// #PACT-125 C6
 test('PACT-125 C6: a git write to a github.com repo of any owner is guarded; gh writes keep the owner scope', t => {
   const fx = makePinFixture(t);
   const strangerRepo = makeGitRepo(t, { remoteUrl: 'https://github.com/Stranger/r.git' });
@@ -1550,7 +1550,7 @@ test('C6: precedence (cleaner > gh > git) and Antigravity overwrite_ask vs deny 
   assert.equal(call('gh pr create -t x -b y && git worktree remove w')?.id, 'worktree-remove');
   assert.equal(call('git commit -m x && gh pr create -t x -b y')?.id, 'identity-gh');
 
-  // Simple git write with canOverwrite=true yields overwrite_ask routing through gh-app.mjs git with literal path (spec 0032).
+  // Simple git write with canOverwrite=true yields overwrite_ask routing through gh-app.mjs git with literal path.
   const winOw = call('git commit -m "fix: msg"');
   assert.equal(winOw?.decision, 'overwrite_ask');
   assert.equal(winOw?.id, 'identity-git');
@@ -1572,7 +1572,7 @@ test('C6: precedence (cleaner > gh > git) and Antigravity overwrite_ask vs deny 
   assert.equal(call('git commit -m "-c user.email=x"')?.decision, 'overwrite_ask');
   assert.equal(call('git -c "foo=bar" commit -m \'a`b\'')?.decision, 'overwrite_ask');
 
-  // Single-quote in pin directory is outside the strict literal allow-list and falls back to deny (spec 0032 S3.2).
+  // Single-quote in pin directory is outside the strict literal allow-list and falls back to deny.
   const qHome = join(tempDir(t, 'pact-q-'), "o'x");
   const qPact = join(qHome, '.pact');
   mkdirSync(qPact, { recursive: true });
@@ -1683,7 +1683,7 @@ test('C11: zero secret/URL/command leakage in reasons and 1 MiB adversarial inpu
   }
 });
 
-// ------------------------------------------------------------ PACT-121: harness wrappers and Claude launcher (Spec 0010 S4, S5)
+// ------------------------------------------------------------ PACT-121: harness wrappers and Claude launcher
 
 function makeWrapperPinAt(at, t, { posterOn = true, apps, owner = { login: 'OwnerLogin', id: 998877 } } = {}) {
   const pactDir = dirname(at.dir);
@@ -1927,7 +1927,7 @@ test('C2, C6, C11: antigravity wrapper handles overwrite_ask on run_command only
   const agEnv = { HOME: at.home, USERPROFILE: at.home };
   const run = (call, opts = {}) => runHook(at, 'antigravity', call, { env: agEnv, ...opts });
 
-  // Simple git write on run_command returns force_ask + overwrite (never allow), routing through gh-app.mjs git (spec 0032).
+  // Simple git write on run_command returns force_ask + overwrite (never allow), routing through gh-app.mjs git.
   const ow = run({ toolCall: { name: 'run_command', args: { CommandLine: 'git commit -m "SECRET_CMD_XYZ"', Cwd: ownerRepo.work } }, stepIdx: 1 });
   assert.equal(ow.code, 0, JSON.stringify(ow));
   const owJson = JSON.parse(ow.stdout);
@@ -2810,7 +2810,7 @@ test('PACT-259 C3: the table records ghEnv per provider; the old true reads as c
   }
 });
 
-// ---------------------------------------------------------------- PACT-215: gh-app.mjs git unwrapping & literal paths (spec 0032 C3–C6)
+// ---------------------------------------------------------------- PACT-215: gh-app.mjs git unwrapping & literal paths
 
 test('PACT-215 C3–C6: guard unwraps gh-app.mjs git for table rules, fails closed on bad shapes/tainted HOME, passes clean calls, and uses literal tool paths for Antigravity', t => {
   const fx = makePinFixture(t);

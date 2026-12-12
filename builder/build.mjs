@@ -279,7 +279,7 @@ function switchFrom(renderSrc, name) {
   return { name: m[1], def: m[2] === 'true' };
 }
 
-/** The password-manager choice (spec 0034 S2.1): its name, choices, default and each choice's label, read from gate/render-core.mjs's text. */
+/** The password-manager choice: its name, choices, default and each choice's label, read from gate/render-core.mjs's text. */
 function choiceFrom(renderSrc, name) {
   const m = new RegExp(`\\['(${name})', Object\\.freeze\\(\\{ kind: 'choice', choices: Object\\.freeze\\(\\[((?:'[a-z0-9-]+'(?:, )?)+)\\]\\), mark: null, def: '([a-z0-9-]+)',`).exec(renderSrc);
   const l = /const MANAGER_LABELS = Object\.freeze\(\{ ([^}]*) \}\);/.exec(renderSrc);

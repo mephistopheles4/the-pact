@@ -44,10 +44,12 @@ install into Claude Code refuses: run setup.
 
 ## Where the key is kept
 
-The key store that keeps it, `keystore.mjs`, is shared with [signet](signet.md), the opt-in tool that keeps each provider's Proton Pass agent token the same way. Each tool's items are under its own name (`the-pact/gh-app/`, `the-pact/signet/`), and neither reads the other's.
+The key store that keeps it, `keystore.mjs`, is shared with two opt-in tools: [signet](signet.md), which keeps each provider's password manager token the same way, and [linear-app](linear-app.md), which keeps each provider's Linear token. Each tool's items are under its own name (`the-pact/gh-app/`, `the-pact/signet/`, `the-pact/linear-app/`), and none reads another's. [ADR 0204](adr/0204-secrets-live-in-the-platforms-store.md) has the reasons.
 
 Setup keeps the app's private key, and the tokens it mints for up to an hour,
-in the platform's secret store. `status` names it on its `store:` line.
+in the platform's secret store. `status` names it on its `store:` line. When the
+store is locked or fails, `status` prints `key: absent` with
+`store: <kind> (not answering)`: the key may still be there.
 
 | Platform | Store | What it needs |
 | --- | --- | --- |
@@ -323,7 +325,11 @@ in the platform's secret store. `status` names it on its `store:` line.
     overrides). On eligible single simple `git` `run_command` calls, it emits
     `decision: "force_ask"` paired with `overwrite.CommandLine` routing through
     `gh-app.mjs git --provider antigravity -- <git args>` with the literal tool
-    path (never `"allow"`). It returns `deny` with `gh-app.mjs git` guidance on
+    path (never `"allow"`). Where the home path holds a character other than a
+    letter, digit, space or `_ . / : ( ) -`, such as an apostrophe, the rules and
+    refusals use `"$HOME/.pact/tools/..."` and a plain `git` write is refused,
+    not rewritten. The install never adds an allow rule to Antigravity's
+    permission files: to stop the prompts, allow `gh-app.mjs` there yourself. The hook returns `deny` with `gh-app.mjs git` guidance on
     compound, wrapped, or overridden `git` commands and on `manage_task`
     (`send_input`) / `send_command_input`. Antigravity has no gh environment
     on any OS, so this parser stays on there: Antigravity has no setting that
@@ -338,7 +344,18 @@ in the platform's secret store. `status` names it on its `store:` line.
     `GIT_*` override, trace, execution, `SSH_ASKPASS`, `NODE_OPTIONS`, and
     fallback variables; sets `GIT_CONFIG_GLOBAL` and `GIT_TERMINAL_PROMPT=0`;
     and spawns `git` with `shell: false` and inherited stdio, returning its exit
-    code.
+    code. It refuses (`git/override`):
+    - `--config-env`, `--exec-path`, or an option it doesn't know before the
+      subcommand;
+    - `credential` and `credential-*`, and a subcommand name that holds `/`, `\`
+      or `.`;
+    - a `git config` call that isn't a plain read;
+    - `-c` on a `credential`, `user`, `author`, `committer`, `include`,
+      `includeIf`, `http`, `url`, `remote`, `branch`, `alias`, `pager`, `gpg`,
+      `filter`, `difftool` or `mergetool` key; on `core.askPass`, `sshCommand`,
+      `fsmonitor`, `hooksPath`, `pager` or `gitProxy`; on `diff.external`, a diff
+      driver's `textconv` or `command`, or a merge driver; and on
+      `protocol.*.allow`.
   - **Codex (`codex.mjs`).** Denies plain `gh` writes and plain `git` writes
     missing `GIT_CONFIG_GLOBAL` with the exact `GIT_CONFIG_GLOBAL` +
     `GIT_TERMINAL_PROMPT=0` prefix to use.
@@ -359,13 +376,38 @@ in the platform's secret store. `status` names it on its `store:` line.
   `.git/config` directly as plain text without spawning `git` (rejecting
   UNC/network paths and symlinks). A `git` write to any GitHub repo is guarded,
   whoever owns it, and the credential helper decides app or owner; other hosts
-  pass through. `gh` writes are scoped to `pin.owner.login` repos: third-party
+  pass through. The `git` writes it checks are `commit`, `push`, `merge`,
+  `cherry-pick`, `revert`, `rebase`, `tag` and `am`, and, when the environment
+  injects git config, every subcommand outside a fixed list of reads. `gh`
+  writes are scoped to `pin.owner.login` repos: third-party
   and non-owner org repos pass through. Account-scoped `gh` writes and
   unreadable or unresolvable remotes fail closed (guarded). `gh run` and
   `gh workflow` writes and `git pull` are exempt. The identity parser runs
   beside the identity rows in every harness whose gh environment `ghEnv`
   doesn't record (Codex until its hook is measured, and Antigravity); where it
   records one, the rows and the hook's gh and git checks answer alone.
+  [ADR 0202](adr/0202-the-identity-guard-reads-the-repo-itself-and-fails-closed.md)
+  has the parser's reasons.
+  - **When it can't tell which repo a write goes to, the write is guarded:** no
+    folder or a relative one, an earlier `cd`, no `.git` above the folder,
+    `--git-dir` or `GIT_DIR`, an include or `insteadOf` in the repo's config, a
+    symlinked `.git`, and, in Antigravity, a workspace with more than one folder
+    and no `Cwd`.
+  - **`gh` reads are a closed list.** An unknown group, verb or flag counts as a
+    write, so a new `gh` read command is refused until it joins the list in
+    `guard.mjs`.
+  - **An account-scoped `gh` write is refused whatever folder it runs in:**
+    - everything under `gh auth` but a plain `status`;
+    - every `gh stack` command but `view`;
+    - `gh gist` writes, and any group the guard doesn't list, its reads
+      included, such as `ssh-key`, `gpg-key`, `alias`, `config`, `extension` and
+      `codespace`;
+    - `gh secret` and `gh variable` writes with `--user` or `--org`;
+    - `gh repo create` and `fork`, unless they name another owner, and every
+      other `gh repo` write but `delete`, `archive`, `unarchive`, `edit`, `sync`
+      and `set-default`, which are judged by the repo they name;
+    - `gh project` writes without another owner's `--owner`;
+    - a `gh api` write outside `repos/<owner>/<repo>`.
 - **Session guidance.** Renders a one-line `Use your pinned GitHub App` rule
   into `AGENTS.md` for Codex (naming its gitconfig path and `gh-app.mjs` /
   `poster.mjs`) and Antigravity (naming literal tool paths for `gh-app.mjs git`,

@@ -1,4 +1,4 @@
-// The GitHub App helper's Keychain store for real (PACT-37, spec 0024 S6.5),
+// The GitHub App helper's Keychain store for real (PACT-37),
 // on macOS only; elsewhere it skips. It makes a throwaway keychain with a
 // random password in a temp folder, passes it as io.keychain, and deletes it
 // afterwards, so the login keychain is never touched. The stored bytes are

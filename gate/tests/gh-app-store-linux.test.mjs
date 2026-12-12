@@ -1,5 +1,5 @@
-// The GitHub App helper's Secret Service store for real (PACT-37, spec 0024
-// S6.3), on Linux: a throwaway gnome-keyring in a temp home, and a machine
+// The GitHub App helper's Secret Service store for real (PACT-37),
+// on Linux: a throwaway gnome-keyring in a temp home, and a machine
 // with no session bus. It needs secret-tool, dbus-run-session and
 // gnome-keyring-daemon. Where they are missing it skips, unless
 // PACT_KEYRING_TESTS=required, which the athanor image and CI's gate job set,
