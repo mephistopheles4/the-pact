@@ -162,7 +162,7 @@ function rulesFor(rules, h, warn, home = null, platform = DEFAULT_PLATFORM) {
       if (ghApp.isLiteral) warnedLiteral = true;
     }
   }
-  // Spec 0036 S3: Antigravity uses a literal path for cleaner.mjs so commands stay prefix-matchable without $HOME expansion.
+  // Antigravity uses a literal path for cleaner.mjs so commands stay prefix-matchable without $HOME expansion.
   if (h.id === 'antigravity' && /^- \*\*Remove worktrees only through the cleaner,\*\* .*$/m.test(blockText)) {
     const cleaner = literalToolPath(home, 'cleaner.mjs', platform);
     const next = `- **Remove worktrees only through the cleaner,** \`node ${cleaner.text} show\`, then \`remove\` with its tags; it stops a finished session first. Each removal is a checkpoint.`;

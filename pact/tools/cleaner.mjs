@@ -16,7 +16,7 @@
 // lock Claude Code wrote for a stopped background session (#492) is unlocked
 // just before its removal and put back if git refuses; any other lock stands.
 //
-// The branch (PACT-267, spec 0037). `git branch -d` runs first. When git refuses,
+// The branch (PACT-267). `git branch -d` runs first. When git refuses,
 // the branch still goes if a remote-tracking ref holds its tip and no worktree,
 // rebase or bisect uses it, with `git update-ref -d <ref> <tip>`, which git
 // refuses once the ref has moved. Otherwise it stays, with the reason, and the
@@ -40,7 +40,7 @@
 // alive, and only then removes as it does for any worktree. With no claude
 // found, the cleaner stops nothing and the worktree stays in use.
 //
-// The session (PACT-36, spec 0027). A worktree's background session is the one
+// The session (PACT-36). A worktree's background session is the one
 // job whose ~/.claude/jobs/<short>/state.json names the folder as its
 // worktreePath, matched at read time; the job joins the tag. After a worktree
 // is counted removed, remove runs `claude agents --json --all` once, and for
@@ -63,7 +63,7 @@
 // chat; remove's lines go to chat only. Every git call carries the pins that
 // keep a setting from hiding an untracked file or an edit.
 //
-// A settled submodule (PACT-175, spec 0028). Without --recoverable, a worktree
+// A settled submodule (PACT-175). Without --recoverable, a worktree
 // whose populated submodules are all settled gets a yes tag: no lock but a
 // stopped session's, each git folder in the admin folder's modules and walked
 // before git reads it, the worktree clean, and in each submodule every commit
@@ -321,7 +321,7 @@ export function makeGit({ git, env, cwd, hooks, recoverable = false, spawn = spa
 const SAID_MAX = 300;
 
 /**
- * The one line of git's own words a refused removal prints (PACT-170 S6): the
+ * The one line of git's own words a refused removal prints (PACT-170): the
  * last stderr line that starts `fatal:` (git's own die comes last), else the
  * last that starts `error:`, else the first with text; each known absolute
  * path and the home folder made relative, a URL's `user:password@` dropped,
@@ -349,7 +349,7 @@ export function gitSaid(stderr, paths, platform = process.platform) {
   line = line.replace(/([A-Za-z][A-Za-z0-9+.-]*:\/\/)[^/\s@]*@/g, '$1');
   if (line.length > SAID_MAX) line = `${line.slice(0, SAID_MAX)}...`;
   // Beyond what every name gets, every character outside ASCII, so no lookalike quote, mark or selector in outside
-  // text can seem to close the line's quotes (spec round 2 P5, Test round F2).
+  // text can seem to close the line's quotes.
   const shown = esc(line, true).replace(/[^\x00-\x7F]/gu, /** @param {string} ch */ ch => `\\u{${ch.codePointAt(0)?.toString(16)}}`);
   return `  git said: "${shown}"`;
 }
@@ -533,8 +533,8 @@ const within = (inner, outer, platform) => {
 export const isFinished = r => r.kind === 'bg' && r.status === 'idle' && typeof r.jobId === 'string' && JOB_RE.test(r.jobId) && typeof r.sessionId === 'string' && r.sessionId.startsWith(r.jobId) && Number.isSafeInteger(r.pid) && r.pid > 0 && r.file === `${r.pid}.json`;
 
 /**
- * Where a pid of this process means something, in the form Claude Code writes as a status file's `pidDomain`
- * (spec 0037 S1.4): on Linux the machine id and the pid namespace, so a sandbox with its own namespace reads as
+ * Where a pid of this process means something, in the form Claude Code writes as a status file's `pidDomain`:
+ * on Linux the machine id and the pid namespace, so a sandbox with its own namespace reads as
  * another place; elsewhere the host name. null when a part is empty or can't be read.
  * @param {string} [platform]
  * @param {{ read?: (p: string) => string, link?: (p: string) => string, host?: () => string }} [io]
@@ -550,7 +550,7 @@ export function pidDomain(platform = process.platform, { read: readText = p => r
 }
 
 /**
- * Whether a session record's process is provably gone (spec 0037 S4): its pid names its file, its pidDomain is this
+ * Whether a session record's process is provably gone: its pid names its file, its pidDomain is this
  * process's own, and no such process runs. Any doubt says no.
  * @param {{ pid: any, pidDomain: any, file: string }} r
  * @param {string | null} domain
@@ -617,7 +617,7 @@ const SURE_LINE = 'its background session leaves the session list after removal;
 const ORPHAN_LINE = 'its worktree is gone; remove takes its session off the list; its conversation stays in claude --resume';
 
 /**
- * The background jobs Claude Code keeps, one folder each, `~/.claude/jobs/<short>/state.json` (PACT-36 S2.1, S2.2):
+ * The background jobs Claude Code keeps, one folder each, `~/.claude/jobs/<short>/state.json` (PACT-36):
  * each one's short id and the fields the match reads, through listings alone. null when the list can't be read for
  * sure: a jobs folder, job folder or state.json that is a link or the wrong kind, a state.json over 64 KiB, one that
  * doesn't parse, or a listing that fails. No jobs folder is an empty list. Folders not named with 8 hex are skipped.
@@ -665,11 +665,11 @@ export function jobRecords(home, platform = process.platform, readdir = readdirS
   }
 }
 
-/** A job the match may take (PACT-36 S2.3): its folder name is its daemonShort, a bg template, a sessionId the short id opens, a path. */
+/** A job the match may take (PACT-36): its folder name is its daemonShort, a bg template, a sessionId the short id opens, a path. */
 const isJob = j => JOB_RE.test(j.short) && j.daemonShort === j.short && j.template === 'bg' && typeof j.sessionId === 'string' && j.sessionId.startsWith(j.short) && typeof j.worktreePath === 'string';
 
 /**
- * The session of one worktree (PACT-36 S2.3 to S2.5), made at read time while the folder is there: null when no job
+ * The session of one worktree (PACT-36), made at read time while the folder is there: null when no job
  * names it, `{ stay }` with the reason it stays on the list, or `{ job, sessionId }` for one sure match. `where` is
  * every form of the worktree's path; a job's path is compared in every form too, as a session's cwd is.
  */
@@ -685,7 +685,7 @@ export function sessionOf(jobs, where, branch, stops, platform = process.platfor
 }
 
 /**
- * The sessions whose worktree is already gone (PACT-36 S2.7): a job whose path, as written and never resolved, is a
+ * The sessions whose worktree is already gone (PACT-36): a job whose path, as written and never resolved, is a
  * folder name the cleaner reads directly under this repository's .claude/worktrees, with nothing at that path and no
  * record in git's worktree list. One block per folder name, in name order; two jobs for one name stay on the list.
  * @returns {Item[]}
@@ -716,7 +716,7 @@ function orphansOf(jobs, records, main, container, worktrees, platform) {
     const name = basename(path);
     // A gone worktree is never kept; only its session can stay, and why is the session's `stay`, as a worktree's is.
     if (js.length > 1) return { name, path, orphan: true, keep: null, session: { stay: TWO_SESSIONS } };
-    // With no branch named, remove couldn't check that the branch is gone (S3.3), so the session stays.
+    // With no branch named, remove couldn't check that the branch is gone, so the session stays.
     if (typeof js[0].worktreeBranch !== 'string') return { name, path, orphan: true, keep: null, session: { stay: DISAGREE } };
     const session = { job: js[0].short, sessionId: js[0].sessionId, branch: js[0].worktreeBranch };
     return { name, path, main, orphan: true, keep: null, session, tag: tagOf({ main, orphan: name, session }) };
@@ -724,7 +724,7 @@ function orphansOf(jobs, records, main, container, worktrees, platform) {
 }
 
 /**
- * Whether git lists no local branch of exactly that name (PACT-36 S3.3), in the repository's main folder. A read
+ * Whether git lists no local branch of exactly that name (PACT-36), in the repository's main folder. A read
  * that fails counts as the branch being there.
  * @param {(dir: string, args: string[]) => { ok: boolean, stdout: string }} git
  * @param {string} main
@@ -736,7 +736,7 @@ function branchGoneIn(git, main, branch) {
 }
 
 /**
- * The full ref of every branch something uses (spec 0037 S2): checked out in a worktree of `records`, or named by a
+ * The full ref of every branch something uses: checked out in a worktree of `records`, or named by a
  * rebase or bisect under way in the main worktree or a linked one, which git's worktree list shows as detached. null
  * when a read fails, or the main worktree's `.git` is no folder. `update-refs` also holds hashes, which match no ref.
  * @param {Record<string, string>[]} records
@@ -778,7 +778,7 @@ const BRANCH_USED = 'another worktree, a rebase or a bisect uses it';
 const GIT_REFUSED = 'git refused it';
 
 /**
- * Deletes one branch read at `tip` (spec 0037 S2): by `git branch -d`, else, when git refuses, by `update-ref` pinned
+ * Deletes one branch read at `tip`: by `git branch -d`, else, when git refuses, by `update-ref` pinned
  * to the tip, once a remote-tracking ref holds it and nothing uses the branch. Returns `{ ok, pinned }`, `pinned` when
  * the second way took it, or `{ ok: false, why }`, with git's `stderr` when git itself refused the second way.
  * @param {(dir: string, args: string[]) => { ok: boolean, stdout: string, stderr?: string }} git
@@ -809,7 +809,7 @@ const STRANDED = 'worktree-';
 const NO_REMOTE = 'it holds commits on no remote';
 
 /**
- * The stranded branches (spec 0037 S3): each local `worktree-<folder>` nothing uses, with nothing at its folder and no
+ * The stranded branches: each local `worktree-<folder>` nothing uses, with nothing at its folder and no
  * worktree listed there. One whose tip a remote-tracking ref holds gets a tag; any other is kept. `held` keeps all.
  * @param {(dir: string, args: string[]) => { ok: boolean, stdout: string }} git
  * @param {{ records: Record<string, string>[], main: string, container: string, worktrees: string[], defaults: string[], recoverable: boolean, held: string | null, platform: string }} at
@@ -844,7 +844,7 @@ function strandedOf(git, { records, main, container, worktrees, defaults, recove
 }
 
 /**
- * Claude Code's list of background sessions, read once (PACT-36 S3.2): a map from short id to its entry, an id two
+ * Claude Code's list of background sessions, read once (PACT-36): a map from short id to its entry, an id two
  * entries carry mapping to null. null when claude fails, times out or prints what doesn't parse as a list.
  */
 function agentsList(stopper) {
@@ -863,7 +863,7 @@ function agentsList(stopper) {
 }
 
 /**
- * One session off the list (PACT-36 S3.2 to S3.5): null when `claude rm` took it off, else the reason it stays.
+ * One session off the list (PACT-36): null when `claude rm` took it off, else the reason it stays.
  * @param {string} path
  * @param {any} session
  * @param {any} entry
@@ -886,7 +886,7 @@ function takeOff(path, session, entry, stopper, branchGone) {
 }
 
 /**
- * The sessions of the removed worktrees and of the orphans the yes named, one at a time in that order (PACT-36 S3):
+ * The sessions of the removed worktrees and of the orphans the yes named, one at a time in that order (PACT-36):
  * each `off` gains its `why` (null when taken off). `claude agents` runs once, and only when one session may go.
  * @param {any[]} offs
  * @param {any} stopper
@@ -965,7 +965,7 @@ const READ_FAILED = 'a read failed, so it is kept';
 const LINK_KEEP = 'holds a link: remove the link itself first, never with a recursive delete, then the folder by hand';
 const GIT_KEEP = 'holds a .git entry below its root, which git does not see';
 const SUBMODULE_KEEP = 'holds a submodule, which git will not remove without --force';
-// Why a worktree holding submodules is not settled (PACT-175, spec 0028 S3): the first check that fails.
+// Why a worktree holding submodules is not settled (PACT-175): the first check that fails.
 const NS_LOCKED = 'it is locked, and not by a stopped session';
 const NS_CHANGED = 'changed or untracked files, listed below';
 const NS_ADMIN = "its admin folder holds something other than its submodules' git folders";
@@ -1007,14 +1007,14 @@ function submodulesOf(git, path, admin) {
   const stage = read(git, path, ['ls-files', '--stage', '-z']).split('\0').filter(e => e.startsWith('160000 ')).map(e => e.slice(e.indexOf('\t') + 1));
   if (stage.some(climbs)) throw new Error('an index path climbs');
   // Populated as git reads it: a `.git` entry at the gitlink's path. A folder holding files and no `.git` is not
-  // one, and git refuses it, if at all, for its untracked files (checked against git in the gate, PACT-170 B9).
+  // one, and git refuses it, if at all, for its untracked files (checked against git in the gate, PACT-170).
   const held = stage.filter(p => present(join(path, p, '.git'))).sort();
   if (held.length) return held;
   return admin !== null && present(join(admin, 'modules')) ? [] : null;
 }
 
 /**
- * The links of `links` that are package links (PACT-170 S2), sorted, when
+ * The links of `links` that are package links (PACT-170), sorted, when
  * every one is; else null. A package link sits below a `node_modules` part,
  * was listed as a link (not in `reparse`), and the cleaner's own walk, which
  * lists folders and reads links and never stats or resolves a part no listing
@@ -1061,7 +1061,7 @@ export function packageLinks(root, links, reparse, platform, io) {
   const odd = new Set(reparse);
   for (const link of links) {
     const parts = link.split('/');
-    // A link named .git is a pointer git reads files behind, so where it leads is not enough (spec round 2, P1).
+    // A link named .git is a pointer git reads files behind, so where it leads is not enough.
     if (odd.has(link) || !parts.slice(0, -1).includes('node_modules') || parts.some(p => p.toLowerCase() === '.git')) return null;
     const at = join(root, ...parts);
     let w;
@@ -1096,7 +1096,7 @@ export function packageLinks(root, links, reparse, platform, io) {
 export function walkTree(root, readdir = readdirSync, real = realpathSync.native, platform = process.platform) {
   const links = [];
   const gits = [];
-  // The links found only by the real-path test, never by the listing (PACT-170 S2).
+  // The links found only by the real-path test, never by the listing (PACT-170).
   const reparse = [];
   const stack = [''];
   const realRoot = real(root);
@@ -1148,7 +1148,7 @@ function submoduleGitDir(main, p, platform) {
 }
 
 /**
- * Whether the admin folder's `modules` folder holds nothing but the submodules' git folders `dirs` (PACT-175 S2.3):
+ * Whether the admin folder's `modules` folder holds nothing but the submodules' git folders `dirs` (PACT-175):
  * every entry, read by listings alone and never followed, is a folder on the way to one of them or one of them,
  * whose contents are not walked. A missing folder holds nothing. A listing that fails throws.
  * @param {string} modules
@@ -1173,12 +1173,12 @@ function modulesHoldOnly(modules, dirs, platform) {
   return true;
 }
 
-// The flag of every git call that reads a submodule (PACT-175 S2): no protocol, so no read can fetch.
+// The flag of every git call that reads a submodule (PACT-175): no protocol, so no read can fetch.
 const SUB_PINS = ['-c', 'protocol.allow=never'];
 
 /**
- * The checks on a worktree's populated submodules `subs` that run before any git call reads them (PACT-175, spec 0028
- * S2.1 to S2.5), by listings and small reads alone: the lock, the folders of gitlinks that are not populated, and each
+ * The checks on a worktree's populated submodules `subs` that run before any git call reads them (PACT-175), by
+ * listings and small reads alone: the lock, the folders of gitlinks that are not populated, and each
  * submodule's git folder, which must sit in the admin folder's `modules`, hold no link and nothing that points git
  * elsewhere, no `modules` and no `worktrees`. Returns `{ why }`, the first failure's line, or `{ dirs }`, each
  * submodule's git folder in the order of `subs`.
@@ -1229,8 +1229,8 @@ function subsBefore(git, { path, admin, main, subs, lock, name, platform }) {
 }
 
 /**
- * Why a submodule git folder's config, as `git config --list -z` printed it with no includes, keeps the worktree
- * (spec 0028 S2.4): an include, a value naming a network path, or a `core.worktree` that is not the submodule's
+ * Why a submodule git folder's config, as `git config --list -z` printed it with no includes, keeps the worktree:
+ * an include, a value naming a network path, or a `core.worktree` that is not the submodule's
  * folder `at`, resolved from the git folder `d` as git resolves it. Else null.
  * @param {string} out
  * @param {string} d
@@ -1251,7 +1251,7 @@ function configWhy(out, d, at, p, platform) {
 }
 
 /**
- * Reads whether the populated submodules `subs` of the worktree at `path` are settled (spec 0028 S2.6 to S2.11),
+ * Reads whether the populated submodules `subs` of the worktree at `path` are settled,
  * read after the worktree's status and `subsBefore`: `{ facts }`, one `{ path, head, ignored }` each, or `{ why }`,
  * the first check that fails. Every git call goes through the cleaner's runner, `-C` the submodule's folder.
  * @param {(dir: string, args: string[]) => { ok: boolean, stdout: string }} git
@@ -1444,7 +1444,7 @@ export function heldBack(git, path, platform = process.platform) {
   return null;
 }
 
-/** The yes tag a fresh read gives once a worktree's sessions are stopped: its facts without the stops (PACT-175 S4). */
+/** The yes tag a fresh read gives once a worktree's sessions are stopped: its facts without the stops (PACT-175). */
 function bareTag(facts) {
   const { stops, ...rest } = facts;
   return tagOf(rest);
@@ -1530,7 +1530,7 @@ function overrideTagOf(item, bare = false) {
 }
 
 /**
- * One block of show: a linked worktree, a session whose worktree is gone (`orphan`, PACT-36 S2.7), or a branch whose
+ * One block of show: a linked worktree, a session whose worktree is gone (`orphan`, PACT-36), or a branch whose
  * worktree is gone (`stranded`, PACT-267).
  * @typedef {{ name: string, path: string, branch?: string | null, tip?: string, keep: string | null, note?: string | string[], keepLists?: any[], facts?: any, risk?: any, tag?: string | null, overrideTag?: string | null, session?: { job?: string, sessionId?: string, branch?: string | null, stay?: string }, main?: string, orphan?: boolean, stranded?: boolean, onRemote?: boolean, removedOk?: boolean }} Item
  */
@@ -1637,7 +1637,7 @@ export function readAll(git, { repo, worktrees, home, cwd, platform, recoverable
           continue;
         }
       }
-      // Without the flag, links that are all package links (PACT-170 S2) read on: each was walked, by listings and
+      // Without the flag, links that are all package links (PACT-170) read on: each was walked, by listings and
       // link reads alone, to a place inside the worktree, so nothing git follows in it leaves it. remove deletes them.
       /** @type {string[] | null} */
       let pkgLinks = null;
@@ -1691,7 +1691,7 @@ export function readAll(git, { repo, worktrees, home, cwd, platform, recoverable
           continue;
         }
       }
-      // git's own test before a removal (PACT-170 S5): a `modules` folder in the admin folder, or a gitlink whose path
+      // git's own test before a removal (PACT-170): a `modules` folder in the admin folder, or a gitlink whose path
       // holds a .git entry, and git refuses without --force, so a tag would only meet a refusal. No override takes
       // it either (#523). The keep names the hand removal, an unlock first when git lists a lock.
       /** @type {string[] | null} */
@@ -1717,7 +1717,7 @@ export function readAll(git, { repo, worktrees, home, cwd, platform, recoverable
           continue;
         }
         // A modules folder with no populated submodule, or any with --recoverable, is kept as before. A populated one
-        // reads on, after status, to the settled check (PACT-175, spec 0028 S2).
+        // reads on, after status, to the settled check (PACT-175).
         if (subs && (recoverable || !subs.length)) {
           subKeep(null);
           continue;
@@ -1738,7 +1738,7 @@ export function readAll(git, { repo, worktrees, home, cwd, platform, recoverable
           continue;
         }
       }
-      // The checks that run before any git call reads a submodule (PACT-175 S2.1 to S2.5), its status included.
+      // The checks that run before any git call reads a submodule (PACT-175), its status included.
       if (subs) {
         const before = subsBefore(git, { path, admin, main, subs, lock: 'locked' in rec ? String(rec.locked) : null, name, platform });
         if ('why' in before) {
@@ -1749,7 +1749,7 @@ export function readAll(git, { repo, worktrees, home, cwd, platform, recoverable
       let status = '';
       if (!gone) {
         // --ignore-submodules=none: a submodule's changed or untracked files, or a HEAD the index doesn't record, show
-        // as a change whatever .gitmodules or a setting says (PACT-175 S2.2). Only a gitlink is affected.
+        // as a change whatever .gitmodules or a setting says (PACT-175). Only a gitlink is affected.
         const r = git(path, [...(subs ? SUB_PINS : []), 'status', '--porcelain=v1', '-z', '--ignored', '--no-renames', '--ignore-submodules=none']);
         if (!r.ok && recoverable) {
           item.keep = READ_FAILED;
@@ -1782,7 +1782,7 @@ export function readAll(git, { repo, worktrees, home, cwd, platform, recoverable
       // What an override would take (#523): read for a folder that is present, in every run, after every keep.
       item.risk = gone ? { submodules: false, hidden: [], failed: false, changed: [], untracked: [], files: [] } : overrideRead(git, path, admin, recoverable, lstat);
       const subjects = branch === null ? [] : [`WIP on ${branch}:`, `On ${branch}:`];
-      // The session that ran here (PACT-36 S2), matched now while the folder is there and carried to the removal.
+      // The session that ran here (PACT-36), matched now while the folder is there and carried to the removal.
       const session = sessionOf(jobs, where, branch, stops, platform);
       if (session) item.session = session;
       item.facts = {
@@ -1797,7 +1797,7 @@ export function readAll(git, { repo, worktrees, home, cwd, platform, recoverable
         ...lists,
         // The package links join the facts only when there are any, so every other tag is as it was (PACT-170 C5).
         ...(pkgLinks ? { packageLinks: pkgLinks } : {}),
-        // The settled submodules join the facts only when there are any, so every other tag is as it was (PACT-175 S3).
+        // The settled submodules join the facts only when there are any, so every other tag is as it was (PACT-175).
         ...(settled ? { submodules: settled } : {}),
         // The sessions join the facts, so a session that changes reads as changed.
         ...(stops ? { stops } : {}),
@@ -1823,20 +1823,20 @@ export function readAll(git, { repo, worktrees, home, cwd, platform, recoverable
       delete item.session;
     }
   }
-  // The sessions whose worktree is already gone come after the worktrees (PACT-36 S2.7).
+  // The sessions whose worktree is already gone come after the worktrees (PACT-36).
   for (const o of orphansOf(jobs, records, main, container, worktrees, platform)) {
-    // With no claude to take it off, an orphan's session stays, and it gets no tag (PACT-36 S3.7).
+    // With no claude to take it off, an orphan's session stays, and it gets no tag (PACT-36).
     if (claude === null && o.session?.job) {
       o.session = { ...o.session, stay: NO_CLAUDE };
       o.tag = null;
     } else if (o.session?.branch && !branchGoneIn(git, main, o.session.branch)) {
-      // Its branch still there, remove would keep the session (S3.3), so show says so and gives no tag.
+      // Its branch still there, remove would keep the session, so show says so and gives no tag.
       o.session = { ...o.session, stay: BRANCH_THERE };
       o.tag = null;
     }
     items.push(o);
   }
-  // The branches left with no worktree come last (PACT-267, spec 0037 S3).
+  // The branches left with no worktree come last (PACT-267).
   items.push(...strandedOf(git, { records, main, container, worktrees, defaults, recoverable, held: mainKeep, platform }));
   // With no claude, a worktree's sure match stays too. A new object, so the facts' session, which the tag covers, is unchanged.
   for (const i of items) if (claude === null && i.session?.job && !i.orphan) i.session = { ...i.session, stay: NO_CLAUDE };
@@ -1877,7 +1877,7 @@ function undoLine(f, { files, stays }) {
 
 /** One candidate's name-back. */
 export function blockLines(item) {
-  // A session whose worktree is gone (PACT-36 S2.7): its own block, with a tag when one job names the folder.
+  // A session whose worktree is gone (PACT-36): its own block, with a tag when one job names the folder.
   if (item.orphan) return [`gone worktree ${folderName(item.name)}`, item.session?.stay ? `  its session stays in the list: ${item.session.stay}` : `  ${ORPHAN_LINE}`, ...(item.tag ? [`  tag ${item.tag}`] : [])];
   // A branch whose worktree is gone (PACT-267): one line, then its tag or why it is kept.
   if (item.stranded) return [`stranded branch ${esc(item.name)} at ${short(item.tip ?? '')}: its worktree is gone${item.onRemote ? ', every commit is on a remote' : ''}`, item.tag ? `  tag ${item.tag}` : `  kept: ${item.keep}`];
@@ -1891,7 +1891,7 @@ export function blockLines(item) {
   const untracked = over ? item.risk.untracked : f.untracked;
   const files = Boolean(over) && changed.length + untracked.length > 0;
   out.push(f.branch === null ? `  detached at ${short(f.tip)}` : `  branch ${esc(f.branch)} at ${short(f.tip)}`);
-  // The session that ran here (PACT-36 S4.1): it leaves the list after the removal, or the reason it stays.
+  // The session that ran here (PACT-36): it leaves the list after the removal, or the reason it stays.
   const s = item.session;
   if (s) out.push(s.stay ? `  its session stays in the list: ${s.stay}` : `  ${SURE_LINE}`);
   if (f.stops) out.push('  in use by a finished background session; remove stops it first');
@@ -1909,9 +1909,9 @@ export function blockLines(item) {
     out.push(...listLines('untracked files, git will refuse', f.untracked));
   }
   out.push(...listLines('ignored, deleted with the folder, with everything inside', f.ignored));
-  // The count, not the list: a pnpm install makes thousands (PACT-170 S3).
+  // The count, not the list: a pnpm install makes thousands (PACT-170).
   if (f.packageLinks) out.push(`  package links: ${f.packageLinks.length} inside node_modules; remove deletes each link itself, never what it points to`);
-  // A settled worktree's submodules, every one, and their ignored files, which go with the folder (PACT-175 S3).
+  // A settled worktree's submodules, every one, and their ignored files, which go with the folder (PACT-175).
   if (f.submodules) {
     out.push(...listLines('submodules, clean, every commit on a remote; remove passes --force once for them', f.submodules.map(s => s.path), quoted, Infinity));
     out.push(...listLines('ignored in submodules, deleted with the folder', f.submodules.flatMap(s => s.ignored.map(n => `${s.path}/${n}`))));
@@ -1946,7 +1946,7 @@ function removeAll(git, items, { yes, override }, platform, again, stopper) {
   const pairs = (override ?? []).map(p => ({ ...p, hit: false }));
   const main = items.find(i => i.facts)?.facts.main;
   let stopped = false;
-  /** @type {{ item: Item, at: number | null, why?: string | null }[]} The sessions to take off, after every removal (PACT-36 S3). */
+  /** @type {{ item: Item, at: number | null, why?: string | null }[]} The sessions to take off, after every removal (PACT-36). */
   const offs = [];
   for (const item of items) {
     // A session whose worktree is gone goes on its own yes; there is no worktree to remove.
@@ -2064,7 +2064,7 @@ function removeCore(git, item, main, platform, lines, counts, { again: reread, f
       stopper.sleep(POLL_MS);
     }
   }
-  // A settled worktree's last read (PACT-175 S4): --force will skip git's own check, so work written since remove's
+  // A settled worktree's last read (PACT-175): --force will skip git's own check, so work written since remove's
   // read, a stopping session's included, leaves the worktree. After a stop, the tag is the one built without the sessions.
   if (f.submodules && !forced) {
     let fresh = null;
@@ -2086,7 +2086,7 @@ function removeCore(git, item, main, platform, lines, counts, { again: reread, f
     // After a stop the sessions are gone from a fresh read, so its tag is compared with the one the facts give without them.
     if (!fresh || fresh.overrideTag !== (f.stops ? overrideTagOf(item, true) : item.overrideTag)) return left('left, it changed since the read');
   }
-  // Package links go first, each by one unlink of the link itself, never recursive and never its target (PACT-170 S4);
+  // Package links go first, each by one unlink of the link itself, never recursive and never its target (PACT-170);
   // unlink refuses a real folder. The first failure leaves this worktree alone, before any lock is lifted.
   for (const link of f.packageLinks ?? []) {
     try {
@@ -2098,7 +2098,7 @@ function removeCore(git, item, main, platform, lines, counts, { again: reread, f
     }
   }
   const linksGone = f.packageLinks ? ['  its package links were deleted; a package install puts them back'] : [];
-  // git's own words on a refusal, one line, its paths made relative (PACT-170 S6).
+  // git's own words on a refusal, one line, its paths made relative (PACT-170).
   const said = /** @param {{ stderr?: string }} r */ r => [gitSaid(r.stderr, [[item.path, `.claude/worktrees/${f.folder}`], [main, '<repo>']], platform)];
   const listed = again ? item.risk.changed.length + item.risk.untracked.length : 0;
   // A stopped session's own lock comes off just before the removal; git's other refusals still stand. An override lifts any lock.
@@ -2107,7 +2107,7 @@ function removeCore(git, item, main, platform, lines, counts, { again: reread, f
     const u = git(main, ['worktree', 'unlock', item.path]);
     if (!u.ok) return left('left, git refused: it is locked', [...said(u), ...linksGone]);
   }
-  // --force at most once: with an override's listed files, or for settled submodules on a yes (PACT-175 S4), which an
+  // --force at most once: with an override's listed files, or for settled submodules on a yes (PACT-175), which an
   // override never reaches. git's own lock check still holds, since one --force never removes a locked worktree.
   const force = listed > 0 || (Boolean(f.submodules) && !again);
   const rm = git(main, ['worktree', 'remove', ...(force ? ['--force'] : []), item.path]);
@@ -2216,7 +2216,7 @@ function cleanRun(opts, io) {
     const again = name => readAll(run, { ...readWith, worktrees: [name] }).find(i => i.name === name && !i.orphan && !i.stranded);
     const stopper = { claude: readWith.claude, spawn: io.spawn ?? spawnSync, cwd, env: io.env, cwds: () => sessionCwds(io.home, platform, gone).map(r => r.cwd), alive, sleep: io.sleep ?? sleepMs, now: io.now ?? Date.now, unlink: io.unlink ?? unlinkSync };
     const r = removeAll(run, items, opts, platform, again, stopper);
-    // The sessions' count sits above the RESULT line, which stays the last (PACT-36 S4.3); a session that stays never changes the exit.
+    // The sessions' count sits above the RESULT line, which stays the last (PACT-36); a session that stays never changes the exit.
     const sessions = r.sessions ? [`SESSIONS: taken off ${r.sessions.off} stayed ${r.sessions.stayed}`] : [];
     return { code: r.left || r.changed ? 1 : 0, lines: [...r.lines, ...sessions, `RESULT: removed ${r.removed} left ${r.left} changed ${r.changed}`] };
   } catch (e) {

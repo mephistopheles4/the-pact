@@ -100,7 +100,9 @@ Claude Code's `settings.json` when `signet` or `agent-identity` is on.
 - **Efforts.** `efforts` lists `<effort>` models' efforts. Refusals:
   `harness-shape`, `agent-effort`.
 - **Your own harness** goes under `harnesses.own`, as a description with the
-  fields of the known ones (spec 0007, S5). A description the pact can't take
+  fields of the known ones (spec 0007, S5). It gets the
+  cleaner's line in its rules only when it lists `cleaner` in `capabilities`.
+  A description the pact can't take
   refuses (`harness-id`, `harness-format`, `harness-path`,
   `harness-shape`, `harness-field`).
 

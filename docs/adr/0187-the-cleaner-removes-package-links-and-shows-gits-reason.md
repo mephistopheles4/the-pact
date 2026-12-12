@@ -2,7 +2,7 @@
 
 Amended by [ADR 0189](0189-the-cleaner-forces-git-past-a-settled-submodule.md) (2026-12-05): a submodule that is settled no longer keeps its worktree.
 
-PACT-170. It loosens the "holds a link" keep (#442, #454) for package links, and makes one exception to "git's own output is never printed". [Spec 0025](../spec/0025-cleaner-package-links.md) has the details and the bad cases.
+PACT-170. It loosens the "holds a link" keep (#442, #454) for package links, and makes one exception to "git's own output is never printed". [Spec 0025](https://github.com/mephistopheles4/the-pact/blob/ea956b7ee75e31d6252c3f13e44441d1aee31fb9/docs/spec/0025-cleaner-package-links.md) has the details and the bad cases.
 
 ## Decision
 
@@ -19,3 +19,12 @@ PACT-170. It loosens the "holds a link" keep (#442, #454) for package links, and
 ## What stays
 
 A link outside `node_modules`, a reparse point found only by the real-path test, and a `.git` link all keep their worktree. The cleaner still never forces, never deletes recursively through a link, and never prints git's other output.
+
+## Added from spec 0025
+
+PACT-170. The spec file is gone (PACT-269); these are its reasons.
+
+- **The attacker is outside input:** a link a clone commits, or one pnpm builds from a package's own metadata (`link:`, `file:`, aliases, `bin` names). Aimed at a share, it would send the Windows sign-in. Aimed outside the worktree, it would delete there.
+- **Never a package link:** one named `.git`, since git reads files behind it as pointers, and a reparse point found only by the real-path test, since its target was never read.
+- **Rejected:** package links outside `node_modules`, such as a Python `.venv`, which are kept as any link is; and an override for a worktree with a submodule (#523).
+- **Accepted:** there is no total budget over one worktree's links, so crafted chains can slow `show`. Each walk stops at 40 hops and 4,096 steps.
