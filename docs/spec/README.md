@@ -1,15 +1,8 @@
 # Specs
 
-This folder holds the repo's specs in force, one file each: `<NNNN>-<slug>.md`. `NNNN` is four digits, the highest in the folder plus one, from `0001`; `slug` is lower-case letters, digits and hyphens. Whether a spec is in force is decided by the owner's rule, [the issue tracker doc](../agents/issue-tracker.md#linear) ("A spec counts only"), not by this file. Every file here is public, so a spec holds nothing a public record may not: no secret, personal detail, open security reason, weakness in others' software that is not yet public, or tracker links or workspace/project IDs beyond a short `<KEY>-<n>` id.
+These specs were written as files. The spec of a change is now a Linear document on its item: see [the issue tracker doc](../agents/issue-tracker.md#a-changes-spec-is-a-document-on-its-item). A file here counts only as `origin`'s default branch has it, as [the same doc](../agents/issue-tracker.md#linear) says.
 
-To add a spec: write the file, put its line at the top of "All specs" (and delete `None yet.` there if it is the first), and change nothing else. A line is one of:
-
-- `- [<stem>](<stem>.md) — <one-line summary>`, `<stem>` being the file name without `.md`;
-- `- history: [#<n>](<issue URL>) — <one-line summary>`, for a spec still on an issue; it names no file.
-
-## Read these first
-
-None yet.
+Every file here is public, so a spec holds nothing a public record may not: no secret, personal detail, open security reason, weakness in others' software that is not yet public, or tracker links or workspace/project IDs beyond a short `<KEY>-<n>` id.
 
 ## All specs
 

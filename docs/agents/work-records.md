@@ -24,13 +24,14 @@ Read this when you plan, close out or record work: plans, ADRs, logs, the PR che
   naming the owner's login explicitly; with no app pinned, run
   `gh pr edit <n> --add-assignee '@me'`.
 - **Plans:** a plan, its review rounds and its probe records live on the
-  issue, as the body and comments. When a spec is cut into tickets, the spec
-  stays on the parent issue and each ticket is its own sub-issue holding its
+  issue, as the body and comments. When a spec is cut into tickets, its
+  document stays on the parent issue and each ticket is its own sub-issue holding its
   own plan and records; the ticket's PR closes the ticket, and the owner
   closes the parent once its last sub-issue closes
   ([tickets as sub-issues](issue-tracker.md#tickets-as-sub-issues)).
-  The tree holds specs (`docs/spec/`), never a plan. A record
-  a check can run becomes a test or fixture beside the code it checks.
+  The tree holds no plan and no new spec
+  ([a change's spec](issue-tracker.md#a-changes-spec-is-a-document-on-its-item)).
+  A record a check can run becomes a test or fixture beside the code it checks.
 - **When the work finishes:** a change to the pact text or the gate becomes
   one dated narrative in
   [`docs/log/`](../../docs/log/), ending in a **Record** list of the issue comments
