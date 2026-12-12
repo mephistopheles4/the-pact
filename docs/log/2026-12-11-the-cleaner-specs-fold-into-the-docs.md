@@ -13,4 +13,4 @@ The second of five pull requests that fold `docs/spec/` into the living docs (PA
 ## Record
 
 - PACT-269: the audit table, and the work the old specs decided and nobody built.
-- The pull request that carries this log.
+- The review round and the Test record: comments on the pull request that carries this log.

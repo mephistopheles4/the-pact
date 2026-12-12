@@ -29,5 +29,5 @@ Sessions removed worktrees with raw git commands from their own shell, and a gat
 
 PACT-245. The spec file is gone (PACT-269); these are its reasons.
 
-- **Their desktop apps' own worktrees stay out.** Neither documents an on-disk record of which folders its active sessions use, so the cleaner could delete a live workspace. Codex also puts its worktrees outside the home folder, with names that collide. Look again when one publishes such a record.
+- **Their desktop apps' own worktrees stay out.** Neither documents an on-disk record of which folders its active sessions use, so the cleaner could delete a live workspace. Look again when one publishes such a record.
 - **The `cleaner` capability stays in the harness descriptions.** Dropping it was rejected, since a harness of your own opts in by it.

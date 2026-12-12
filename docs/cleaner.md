@@ -36,7 +36,10 @@ node ~/.pact/tools/cleaner.mjs remove [--recoverable] [--repo <dir>] [--worktree
 `--repo`: `node "$HOME/.pact/tools/cleaner.mjs" remove --repo <dir> --override <folder>=<tag>`.
 In Antigravity, the rendered rules file names the cleaner by its literal path
 (`node <home>/.pact/tools/cleaner.mjs show`) so commands stay prefix-matchable
-without `$HOME` expansion.
+without `$HOME` expansion. The dry run warns once that the rules file then holds
+your literal home path, however many tools it names. A home path with characters
+the install can't quote falls back to `"$HOME/.pact/tools/cleaner.mjs"`, which
+Antigravity can't match by prefix.
 The ask rule on the override matches any text that holds `cleaner.mjs`,
 `remove` and `--override` in that order, unsplit (see
 [Overriding a keep](#overriding-a-keep)).
@@ -70,11 +73,6 @@ The ask rule on the override matches any text that holds `cleaner.mjs`,
 The cleaner needs no Claude Code. With no `~/.claude` folder and no `claude` on
 `PATH`, `show` and `remove --yes` still work, also when run from a worktree
 outside `.claude/worktrees/`.
-
-With the cleaner on, Antigravity's rules file holds your literal home path, and
-the dry run warns of it once, however many tools it names. A home path with
-characters the install can't quote falls back to
-`"$HOME/.pact/tools/cleaner.mjs"`, which Antigravity can't match by prefix.
 
 The rules file's cleaner line names `show` and `remove`; `show`'s own
 last lines tell the rest: show you the name-back as printed, in a fenced
@@ -383,8 +381,8 @@ update-ref -d` with the tip that was read, when a remote-tracking ref holds the
 tip and no worktree, rebase or bisect uses it. The report gives the full tip:
 `git branch <name> <tip>` brings it back while a remote-tracking ref holds it.
 The branch's settings (`branch.<name>` in the repository's config) go too, as
-they do with `git branch -d`, so that brings back the commits and not the
-upstream.
+they do with `git branch -d`, so `git branch <name> <tip>` brings back
+the commits, not the upstream.
 
 Otherwise the branch stays, and the worktree still counts as removed. The line
 says why:
@@ -628,10 +626,9 @@ rules an older pact added, where its record lists them.
   folder is still there. If the report adds "it is a link" or "it holds a
   link", remove the link itself first, never with a recursive delete, so
   nothing outside the worktree is deleted through it.
-- **A forced removal that failed part way,** such as on a file held open on
-  Windows: the folder stays. The next `show` may keep it for its submodule,
-  since the submodule's `.git` file can now name a git folder that is gone.
-  Remove it by hand.
+  This also happens when a forced removal fails part way, such as on a file held
+  open on Windows. The next `show` may not list the folder, or may keep it for
+  its submodule.
 - **"branch ... kept"** or **"stranded branch ... left"**: [The branch](#the-branch)
   says what to do for each reason.
 - **Exit 4 from the sessions check**: a file in `~/.claude/sessions/` did not

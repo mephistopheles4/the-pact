@@ -24,6 +24,6 @@ PACT-175. The spec file is gone (PACT-269). Read this before changing a check, s
 
 - **Outside input:** `ignore = all` in a clone's `.gitmodules`; a `.git` pointer or link that names another repository; a partial clone that would fetch from the host `.gitmodules` names.
 - **A steered session:** a junction, `commondir`, alternates, grafts, an include or a network path in the submodule's git folder; a `core.worktree` that points elsewhere.
-- **Mistakes, with no attacker:** unpushed commits and stashes, a git folder left by `deinit`, nested submodules, a submodule's own worktrees, hidden edits, unseen files, a lock, and the last read.
+- **Mistakes, with no attacker:** unpushed commits and stashes, a git folder left by `deinit`, nested submodules, a submodule's own worktrees, hidden edits, unseen files, a lock, and work written after `remove`'s first read, which its last read catches.
 - **Not guarded:** a session's own excludes file that makes an untracked file in the submodule read as ignored.
 - **Rejected:** an override for an unsettled submodule (#523); settling nested submodules; a fetch to check a remote; a new ask rule for a settled removal.

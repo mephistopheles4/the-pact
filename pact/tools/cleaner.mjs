@@ -321,7 +321,7 @@ export function makeGit({ git, env, cwd, hooks, recoverable = false, spawn = spa
 const SAID_MAX = 300;
 
 /**
- * The one line of git's own words a refused removal prints (PACT-170 S6): the
+ * The one line of git's own words a refused removal prints (PACT-170): the
  * last stderr line that starts `fatal:` (git's own die comes last), else the
  * last that starts `error:`, else the first with text; each known absolute
  * path and the home folder made relative, a URL's `user:password@` dropped,
@@ -533,8 +533,8 @@ const within = (inner, outer, platform) => {
 export const isFinished = r => r.kind === 'bg' && r.status === 'idle' && typeof r.jobId === 'string' && JOB_RE.test(r.jobId) && typeof r.sessionId === 'string' && r.sessionId.startsWith(r.jobId) && Number.isSafeInteger(r.pid) && r.pid > 0 && r.file === `${r.pid}.json`;
 
 /**
- * Where a pid of this process means something, in the form Claude Code writes as a status file's `pidDomain`
- *: on Linux the machine id and the pid namespace, so a sandbox with its own namespace reads as
+ * Where a pid of this process means something, in the form Claude Code writes as a status file's `pidDomain`:
+ * on Linux the machine id and the pid namespace, so a sandbox with its own namespace reads as
  * another place; elsewhere the host name. null when a part is empty or can't be read.
  * @param {string} [platform]
  * @param {{ read?: (p: string) => string, link?: (p: string) => string, host?: () => string }} [io]
@@ -1014,7 +1014,7 @@ function submodulesOf(git, path, admin) {
 }
 
 /**
- * The links of `links` that are package links (PACT-170 S2), sorted, when
+ * The links of `links` that are package links (PACT-170), sorted, when
  * every one is; else null. A package link sits below a `node_modules` part,
  * was listed as a link (not in `reparse`), and the cleaner's own walk, which
  * lists folders and reads links and never stats or resolves a part no listing
@@ -1096,7 +1096,7 @@ export function packageLinks(root, links, reparse, platform, io) {
 export function walkTree(root, readdir = readdirSync, real = realpathSync.native, platform = process.platform) {
   const links = [];
   const gits = [];
-  // The links found only by the real-path test, never by the listing (PACT-170 S2).
+  // The links found only by the real-path test, never by the listing (PACT-170).
   const reparse = [];
   const stack = [''];
   const realRoot = real(root);
@@ -1229,8 +1229,8 @@ function subsBefore(git, { path, admin, main, subs, lock, name, platform }) {
 }
 
 /**
- * Why a submodule git folder's config, as `git config --list -z` printed it with no includes, keeps the worktree
- *: an include, a value naming a network path, or a `core.worktree` that is not the submodule's
+ * Why a submodule git folder's config, as `git config --list -z` printed it with no includes, keeps the worktree:
+ * an include, a value naming a network path, or a `core.worktree` that is not the submodule's
  * folder `at`, resolved from the git folder `d` as git resolves it. Else null.
  * @param {string} out
  * @param {string} d
@@ -1637,7 +1637,7 @@ export function readAll(git, { repo, worktrees, home, cwd, platform, recoverable
           continue;
         }
       }
-      // Without the flag, links that are all package links (PACT-170 S2) read on: each was walked, by listings and
+      // Without the flag, links that are all package links (PACT-170) read on: each was walked, by listings and
       // link reads alone, to a place inside the worktree, so nothing git follows in it leaves it. remove deletes them.
       /** @type {string[] | null} */
       let pkgLinks = null;
@@ -1691,7 +1691,7 @@ export function readAll(git, { repo, worktrees, home, cwd, platform, recoverable
           continue;
         }
       }
-      // git's own test before a removal (PACT-170 S5): a `modules` folder in the admin folder, or a gitlink whose path
+      // git's own test before a removal (PACT-170): a `modules` folder in the admin folder, or a gitlink whose path
       // holds a .git entry, and git refuses without --force, so a tag would only meet a refusal. No override takes
       // it either (#523). The keep names the hand removal, an unlock first when git lists a lock.
       /** @type {string[] | null} */
@@ -1909,7 +1909,7 @@ export function blockLines(item) {
     out.push(...listLines('untracked files, git will refuse', f.untracked));
   }
   out.push(...listLines('ignored, deleted with the folder, with everything inside', f.ignored));
-  // The count, not the list: a pnpm install makes thousands (PACT-170 S3).
+  // The count, not the list: a pnpm install makes thousands (PACT-170).
   if (f.packageLinks) out.push(`  package links: ${f.packageLinks.length} inside node_modules; remove deletes each link itself, never what it points to`);
   // A settled worktree's submodules, every one, and their ignored files, which go with the folder (PACT-175).
   if (f.submodules) {
@@ -2086,7 +2086,7 @@ function removeCore(git, item, main, platform, lines, counts, { again: reread, f
     // After a stop the sessions are gone from a fresh read, so its tag is compared with the one the facts give without them.
     if (!fresh || fresh.overrideTag !== (f.stops ? overrideTagOf(item, true) : item.overrideTag)) return left('left, it changed since the read');
   }
-  // Package links go first, each by one unlink of the link itself, never recursive and never its target (PACT-170 S4);
+  // Package links go first, each by one unlink of the link itself, never recursive and never its target (PACT-170);
   // unlink refuses a real folder. The first failure leaves this worktree alone, before any lock is lifted.
   for (const link of f.packageLinks ?? []) {
     try {
@@ -2098,7 +2098,7 @@ function removeCore(git, item, main, platform, lines, counts, { again: reread, f
     }
   }
   const linksGone = f.packageLinks ? ['  its package links were deleted; a package install puts them back'] : [];
-  // git's own words on a refusal, one line, its paths made relative (PACT-170 S6).
+  // git's own words on a refusal, one line, its paths made relative (PACT-170).
   const said = /** @param {{ stderr?: string }} r */ r => [gitSaid(r.stderr, [[item.path, `.claude/worktrees/${f.folder}`], [main, '<repo>']], platform)];
   const listed = again ? item.risk.changed.length + item.risk.untracked.length : 0;
   // A stopped session's own lock comes off just before the removal; git's other refusals still stand. An override lifts any lock.

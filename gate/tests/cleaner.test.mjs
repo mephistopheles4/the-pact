@@ -18,7 +18,7 @@ const cp = String.fromCodePoint;
 // #454: the two reasons the walk keeps a worktree for, word for word.
 const LINK_KEEP = 'holds a link: remove the link itself first, never with a recursive delete, then the folder by hand';
 const GIT_KEEP = 'holds a .git entry below its root, which git does not see';
-// PACT-170 S5: a worktree git's removal refuses for a submodule.
+// PACT-170: a worktree git's removal refuses for a submodule.
 const SUBMODULE_KEEP = 'holds a submodule, which git will not remove without --force';
 const linkKind = process.platform === 'win32' ? 'junction' : 'dir';
 
@@ -595,7 +595,7 @@ test('remove with show\'s tags removes each worktree and its branch', t => {
 });
 
 // #438 C5
-// PACT-170 S5, S6: a submodule no longer meets git's refusal at remove, since show keeps it; git's one line follows each refusal.
+// PACT-170: a submodule no longer meets git's refusal at remove, since show keeps it; git's one line follows each refusal.
 test('remove never forces: an untracked file and a lock each leave their worktree, with a fixed reason, git\'s line and exit 1; a submodule keeps its worktree at show', t => {
   const f = makeRepo(t);
   const sub = makeRepo(t);
@@ -1469,7 +1469,7 @@ test('a nested .git entry that is no verified submodule keeps its worktree befor
     assert.ok(rec.calls.some(c => dirOf(c) === f.wt('plain') && c.args.includes('status')), `${label}: the filter sees a status call in the plain worktree`);
   }
   // The other side: a staged gitlink whose pointer names a folder under the main repository's git folder is one git sees,
-  // so the default run goes past the nested .git check, to the submodule keep (PACT-170 S5), which git's removal needs.
+  // so the default run goes past the nested .git check, to the submodule keep (PACT-170), which git's removal needs.
   const g = makeRepo(t);
   const hw = g.add('home');
   mkdirSync(join(hw, 'mods'));
@@ -2097,7 +2097,7 @@ test('#523 C24: a failed new read withholds the override tag, and the run goes o
     assert.equal(r.code, 0, `${name}: ${r.out}`);
     assert.equal(otagOf(r.out, dir), undefined, `${name}: ${r.out}`);
   }
-  // PACT-170 S5: the submodule keep reads the index in every run, so a failed index read keeps a clean worktree, and
+  // PACT-170: the submodule keep reads the index in every run, so a failed index read keeps a clean worktree, and
   // remove leaves one shown before the read failed.
   const g = makeRepo(t);
   g.add('clean');
@@ -2806,7 +2806,7 @@ test('PACT-170 C5: a worktree with no links has no packageLinks key in its facts
   assert.deepEqual(pkg?.facts?.packageLinks, ['node_modules/p0'], 'positive control');
 });
 
-// PACT-170 C4 and S4 step 4: git's line on a refused unlock; the line after git refuses a worktree whose package links went.
+// PACT-170 C4: git's line on a refused unlock; the line after git refuses a worktree whose package links went.
 test('PACT-170 C4: a refused unlock prints git\'s line; a refused removal after package links were deleted says so', t => {
   const f = makeRepo(t);
   f.add('stopped');

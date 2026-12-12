@@ -23,7 +23,7 @@ git compares a branch with its upstream or the main worktree's `HEAD`, so a chec
 
 PACT-267. The spec file is gone (PACT-269); these are its reasons.
 
-- **`-D` or `--delete`.** Not taken: it would delete a branch that moved after the read.
+- **`-D` (`--delete --force`).** Not taken: it would delete a branch that moved after the read.
 - **A stranded branch merged only into local `main`.** Kept: only a remote outlives the machine.
 - **Branches not named `worktree-*`.** Not offered: the cleaner can't tell whose they are.
-- **Telling a reused pid from its first owner.** Not tried: it keeps the worktree.
+- **Telling a reused pid from its first owner.** Not tried: a reused pid just keeps the worktree.
