@@ -105,15 +105,15 @@ It is one JSON object, and any other key or shape is refused (`coverage/entries`
 | --- | --- |
 | `v` | `1` |
 | `source` | Where the list came from, at most 200 characters. It is never sent |
-| `entries` | 1 to 64 accepted risks, each an id and a text |
-| `scope` | 0 to 64 out-of-scope paragraphs, each an id and a text |
-| `from` | Optional. Maps an entry you split off to the id of the draft entry it came from. One id can't be on both sides |
+| `entries` | A map of id to text, with 1 to 64 accepted risks |
+| `scope` | A map of id to text, with 0 to 64 out-of-scope paragraphs |
+| `from` | Optional. Maps the id of an entry or scope paragraph you split off to the draft id it came from. One id can't be on both sides |
 
 An id is 1 to 48 of `a-z`, `0-9` and `_`. A text is 1 to 4,000 characters.
 
-**What the draft takes.** It reads the threat model's first heading that holds "accepted threat classes" or "accepted risks", and makes an entry of each top-level bullet under it. Each bullet needs a bold lead, which becomes its id. Every other paragraph or list item that says "out of scope" becomes an entry, `out_of_scope_<n>`, and a scope paragraph, `out_<n>`. Fenced blocks are skipped. A bullet with no bold lead, or two with the same id, is refused (`coverage/draft`).
+**What the draft takes.** It reads the threat model's first heading that holds "accepted threat classes" or "accepted risks", and makes an entry of each top-level bullet under it. Each bullet needs a bold lead, which becomes its id. Outside that section, every paragraph or list item that says "out of scope" becomes an entry, `out_of_scope_<n>`, and a scope paragraph, `out_<n>`. Fenced blocks are skipped. A bullet with no bold lead, or two with the same id, is refused (`coverage/draft`).
 
-**Split the draft.** Name one source of harm per entry, and one excluded thing per paragraph. A broad entry claims findings it shouldn't, and a long scope paragraph gives unsure answers.
+**Split the draft.** Name one source of harm per entry, and one excluded thing per paragraph. A broad entry claims findings it shouldn't, and a long scope paragraph gives unsure answers. Split an out-of-scope paragraph in both maps, with matching ids: `out_1_a` in `scope` and `out_of_scope_1_a` in `entries`. A hint names the second.
 
 ## The log
 

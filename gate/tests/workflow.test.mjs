@@ -62,7 +62,7 @@ const DRY_RUN = 'env -u NODE_OPTIONS node gate/install.mjs --home "$RUNNER_TEMP/
 const DRY_STEP = `mkdir -p "$RUNNER_TEMP/pact-home/.claude"\n${DRY_RUN}\n`;
 // The Windows step also plants a real Claude folder with a plain subfolder in the runner's home, as the Linux container's image does, so the installer's real-folder guards run (q11).
 const REAL_DRY_STEP = `mkdir -p "$RUNNER_TEMP/pact-home/.claude"\nmkdir -p "$HOME/.claude/agents"\n${DRY_RUN}\n`;
-// PACT-82 M7: the macOS job also runs the pinned server once (--device none --version) through .github/scripts/clef-smoke.mjs, so a Mac run shows the real server starting.
+// PACT-82: the macOS job also runs the pinned server once (--device none --version) through .github/scripts/clef-smoke.mjs, so a Mac run shows the real server starting.
 const SMOKE = 'env -u NODE_OPTIONS node .github/scripts/clef-smoke.mjs';
 // PACT-153: the type check runs in the one job that was already required, and last, so the packages it fetches are not on disk while the dry run and the suite run.
 const TYPECHECK = ['env -u NODE_OPTIONS npm ci --prefix typecheck --ignore-scripts --no-audit --no-fund', 'env -u NODE_OPTIONS node typecheck/check.mjs'];

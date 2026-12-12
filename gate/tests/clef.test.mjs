@@ -806,7 +806,7 @@ test('verify re-hashes every kept file and the model: ok when whole, a word for 
   assert.deepEqual([unknown.lines, unknown.failed], [['unknown: variant'], ['unknown:variant']], 'a record that is there, naming no variant the table has');
 });
 
-// ------------------------------------------------------------ the full variant
+// ------------------------------------------------------------ the full variant (#PACT-128 C14)
 
 const statusOf = async a => (await clef.statusRun({ dir: a.dir, server: a.server, models: a.models })).lines;
 
@@ -1024,7 +1024,7 @@ test('setup on darwin: x64 plans the CPU build with the arm64-node words, and ne
   assert.deepEqual(looked.filter(p => /vulkan/i.test(p)), [], 'no Vulkan probe on macOS');
 });
 
-// PACT-82 M4: on macOS the node check folds case too.
+// #PACT-82 C-M11: on macOS the node check folds case too.
 test('setup on darwin: a node under another case of the starting folder is clef-node', t => {
   assert.throws(() => clef.planSetup({ dir: tempDir(t, 'clef-dir-'), platform: 'darwin', arch: 'arm64', execPath: '/WORK/evil/node', cwd: '/work', free: 1e12 }), e => e.code === 'clef-node');
 });

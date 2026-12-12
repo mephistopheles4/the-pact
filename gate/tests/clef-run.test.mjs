@@ -1200,7 +1200,7 @@ test('keep: SIGTERM sends the server SIGTERM, then SIGKILL after the wait', asyn
   assert.deepEqual(srv.signals, ['SIGTERM', 'SIGKILL']);
 });
 
-// PACT-82 M5: the keeper waits 5 seconds after SIGTERM, which the supervisor's 7-second wait must outlast.
+// #PACT-82 C-M6: the keeper waits 5 seconds after SIGTERM, which the supervisor's 7-second wait must outlast.
 test('keep: the default wait after SIGTERM is 5 seconds', t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const p = fakeProc();
@@ -1490,7 +1490,7 @@ test('stop on the keeper line: a stop under another holder\'s lock leaves run.ke
   assert.ok(existsSync(f.run.key));
 });
 
-// PACT-82 M6 step 4: `setup --yes` sweeps with the 60-second bound, as stop does, and the tests that need less inject it.
+// #PACT-82 C-M7: `setup --yes` sweeps with the 60-second bound, as stop does, and the tests that need less inject it.
 test('main: setup --yes on macOS sweeps an old server with a 60 second bound', async t => {
   const f = fixture(t);
   const seen = [];

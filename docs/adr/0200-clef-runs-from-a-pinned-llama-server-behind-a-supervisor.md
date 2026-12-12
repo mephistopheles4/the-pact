@@ -4,7 +4,7 @@ PACT-61, PACT-82 and PACT-91. This gathers the reasons and the rejected options 
 
 ## Decision
 
-- **A pinned `llama-server`, with no Ollama.** Ollama is an install of over 1 GB with a background service, and a change of its format had already broken one Clef pull. `llama-server` gave the same answers on six cases, with a largest gap of 0.0024.
+- **A pinned `llama-server`, with no Ollama.** Ollama is an install of over 1 GB with a background service, and a change of its format had already broken one Clef pull. `llama-server` gave the same answers on [six cases](../clef-cases.json), with a largest gap of 0.0024.
 - **The install copies one script, and setup fetches the rest.** An install that pulled 6.7 GB unasked was rejected.
 - **A supervisor stands in front of the server.** Callers never reach `llama-server` itself, so the idle timer, the routes and the answer check each have one home.
 - **Files are hashed at setup and by `verify`, not at each start.** Files at rest are the machine's own, and hashing 6.7 GB at each start is slow.
@@ -16,12 +16,12 @@ PACT-61, PACT-82 and PACT-91. This gathers the reasons and the rejected options 
 
 - **The keeper, where nothing else ends the server.** macOS has no signal for a dead parent. The keeper ends the server when its channel to the supervisor closes, and the kernel closes that channel. Rejected: `/bin/ps`, and `kqueue` through a native add-on, since each is one more program to start or trust.
 - **On Linux, `setpriv` where it exists, else the keeper.** `setpriv` still works when the supervisor and the keeper are both killed. NixOS and slim Debian have no `/usr/bin/setpriv`, so refusing without it was rejected, and so was the keeper everywhere.
-- **A keyed probe before ending a leftover server.** It must refuse no key and a wrong key, then take the run's key. Matching process paths with `ps` was rejected, since that proves only a path.
+- **A keyed probe before ending a leftover server.** The server must refuse a request with no key and one with a wrong key, then take the run's key. Matching process paths with `ps` was rejected, since that proves only a path.
 - **A leftover server that is still loading is waited for, never killed.** Its `503` doesn't prove whose server it is.
 
 ### More platforms
 
-- **`-nr` on every CPU build, never on a GPU build.** Which CPUs crash without it can't be known ahead, and no evidence covers GPUs.
+- **`-nr`, which turns off weight repacking, on every CPU build and never on a GPU build.** Which CPUs crash without it can't be known ahead, and no evidence covers GPUs.
 - **No CI job serves the model.** The owner: "no jobs at all.... we already run a ci job, why do we need another???" The cost is that a fault only a loaded model shows is found on a user's machine.
 - **No form for field reports.** The owner: "a field report gives nothing to act on".
 - **Libraries are reported when a pin is made.** Setup checks only glibc and the Windows runtime. Library search paths vary by distribution, so a wider check would guess.

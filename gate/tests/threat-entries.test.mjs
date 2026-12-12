@@ -1,5 +1,5 @@
 // The pact's own entries file, docs/threat-entries.json, traced to
-// docs/threat-model.md in both directions.
+// docs/threat-model.md in both directions (#PACT-128 C16).
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';

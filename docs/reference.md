@@ -127,13 +127,13 @@ Software Delivery (`~/.pact/workflows/software-delivery.md`) runs the same six s
 1. Copies `docs/toc.mjs` unchanged into its script folder and adds `// Source: the-pact <commit>` as line 2.
 2. Puts `toc.config.json` beside it. Both keys are optional, and one you set replaces its default whole:
    - `maxUncoveredLines`: the length past which a doc gets a table, 100 by default.
-   - `exclude`: repo-relative paths. One ending in `/` is a folder, one starting `**/` is that file name in any folder, and any other is one file. Leave out what sessions load whole (`**/CLAUDE.md`, `**/AGENTS.md`, `**/SKILL.md`, agents, commands) and `**/README.md`.
+   - `exclude`: repo-relative paths. One ending in `/` is a folder, one starting `**/` is that file name in any folder, and any other is one file. List here what sessions load whole (`**/CLAUDE.md`, `**/AGENTS.md`, `**/SKILL.md`, agents, commands) and `**/README.md`, so they get no table.
 3. Adds the script, never the docs, to its lint and format ignore files.
 4. Runs `node <folder>/toc.mjs --check` in its CI.
 
 **To update,** copy the file again and change the Source line.
 
-**Exit codes:** 1 when `--check` finds a table off. 2, with nothing written, on a bad config, a copy with no config, or a folder outside a git work tree.
+**Exit codes:** 1 when `--check` finds a table off, or when a run meets a table's opening marker with no closing one. 2, with nothing written, on a bad config, a copy with no config, or a folder outside a git work tree.
 
 Nothing in this repo's own CI or tests fails on a stale table. Run `node docs/toc.mjs` after a heading change; `--check` lists what is off.
 

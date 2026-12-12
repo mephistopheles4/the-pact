@@ -1,5 +1,7 @@
 # Long reference docs carry a generated table of contents
 
+**No longer true below:** `gate/tests/toc.test.mjs` was cut in PACT-114, so no test here catches a missing or stale table, or a broken anchor.
+
 PACT-78, standard tier. It amends [0153](0153-the-agent-facing-docs-keep-no-history-and-a-word-budget.md): a doc's word budget now counts the doc without its table of contents.
 
 ## Decision
@@ -34,5 +36,3 @@ PACT-84. The spec file is gone (PACT-269); these are its reasons. How a repo tak
 - **Each repo commits its own copy and a small config.** Nothing fetches across repos, so its check runs offline. The cost is that a copy can fall behind.
 - **A copy with no config exits 2.** Otherwise a deleted config would fall back to this repo's exclusions and could write a table into, say, a SKILL.md.
 - **Rejected:** a rule in the pact text or for every repo (the owner: "Please don't overcorrect this as if it's a blanket rule"); a table in SKILL.md bodies, which are loaded whole; a drift check across repos; an anchor check in the copies.
-
-**No longer true above:** `gate/tests/toc.test.mjs` was cut in PACT-114, so no test here catches a missing or stale table, or a broken anchor.

@@ -10,8 +10,7 @@
 //   node gate/tests/clef-files-list.mjs <scratch-folder-outside-the-repo> [platform-key ...]
 //
 // The scratch folder must not lie inside this repo. Nothing from the archives
-// is run. This is the only real download before T4. Importing this file does
-// nothing: it runs only as the entry script.
+// is run. Importing this file does nothing: it runs only as the entry script.
 import { mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { basename, join, relative, resolve } from 'node:path';
