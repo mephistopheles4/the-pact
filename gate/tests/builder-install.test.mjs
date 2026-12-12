@@ -114,7 +114,7 @@ test('the auto-compact window the page saves installs: a set value reaches the s
   assert.match(gone.rules, /Values set: auto-compact-window 0\./);
   const none = JSON.parse(readFileSync(join(gone.h, '.claude', 'settings.json'), 'utf8'));
   assert.equal(Object.hasOwn(none, 'autoCompactWindow'), false);
-  // The usage hook keeps its own switch (spec 0030 D8), on by default: no hook left calls the window's script.
+  // The usage hook keeps its own switch, on by default: no hook left calls the window's script.
   const calls = Object.values(none.hooks ?? {}).flat().flatMap(g => g.hooks).map(h => h.args?.[0]);
   assert.equal(calls.some(a => a === join(gone.h, '.pact', 'hooks', 'compact-handoff.mjs')), false, JSON.stringify(none.hooks));
   assert.equal(existsSync(join(gone.h, '.pact', 'hooks', 'compact-handoff.mjs')), false);

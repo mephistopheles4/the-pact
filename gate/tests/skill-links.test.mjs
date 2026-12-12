@@ -1,5 +1,5 @@
-// The pact's commands as skills, linked into a harness's skills folder (spec
-// 0007 S7, S9): C19, and C17 and C18 as they hold for a link. Codex's known
+// The pact's commands as skills, linked into a harness's skills folder
+// (PACT-105): C19, and C17 and C18 as they hold for a link. Codex's known
 // description is the harness here, in a throwaway home.
 import assert from 'node:assert/strict';
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';

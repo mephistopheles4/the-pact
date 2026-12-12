@@ -21,7 +21,7 @@ test('#482 C1: with no configuration, or one that leaves the key unset, the inst
     const s = live(h);
     assert.equal(s.autoCompactWindow, 400000);
     assert.deepEqual(Object.keys(s.hooks), EVENTS);
-    // The usage hook is on by default too (spec 0030 D8): its group follows the window's on its two events.
+    // The usage hook is on by default too: its group follows the window's on its two events.
     for (const e of EVENTS) assert.deepEqual(s.hooks[e], [pactGroup(h, 400000, e), ...(usageGroup(h, e) ? [usageGroup(h, e)] : [])], e);
     assert.deepEqual(readFileSync(script(h)), readFileSync(join(repo, 'pact', 'hooks', 'compact-handoff.mjs')));
   }

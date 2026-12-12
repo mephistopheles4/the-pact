@@ -1,6 +1,6 @@
-// The harness descriptions (spec 0007 S5): which harnesses a person's machine
+// The harness descriptions: which harnesses a person's machine
 // has, which the install takes, and the checks on a person's own entries
-// (C2, C4). Pure decisions, in-process; nothing here installs.
+// (PACT-105 C2, C4). Pure decisions, in-process; nothing here installs.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -27,7 +27,7 @@ function rule(fn) {
 const OWN = Object.freeze({ id: 'mine', name: 'Mine', detect: '~/.mine', rules: { path: '~/.mine/RULES.md' }, agents: { dir: '~/.mine/agents', format: 'claude-md' } });
 
 // #PACT-135 C1, C2: known harness descriptions set flagship executors and Antigravity agent aliases.
-test('known.json describes claude, codex and antigravity as spec 0007 S5 tables them', () => {
+test('known.json describes claude, codex and antigravity exactly as tabled here', () => {
   const list = resolve();
   assert.deepEqual(list.map(x => x.id), ['claude', 'codex', 'antigravity']);
   const claude = byId(list, 'claude');
@@ -134,7 +134,7 @@ test('bad case: each wrong own entry refuses under its rule', () => {
     ['harness-id', [{ ...OWN, id: 'Mine' }]],
     ['harness-id', [{ ...OWN, id: `a${'b'.repeat(32)}` }]],
     ['harness-id', [{ ...OWN, id: 'pact' }]],
-    // rendered/skills/ is the shared skills render (spec 0007 S7).
+    // rendered/skills/ is the shared skills render.
     ['harness-id', [{ ...OWN, id: 'skills' }]],
     ['harness-id', [OWN, OWN]],
     ['harness-format', [{ ...OWN, agents: { dir: '~/.mine/agents', format: 'yaml' } }]],

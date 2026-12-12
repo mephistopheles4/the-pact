@@ -305,7 +305,7 @@ function buildFiles(state) {
   if (Array.isArray(state.tools)) config.tools = OPT_TOOLS.map(c => c.name).filter(n => state.tools.includes(n));
   // The decision model, written only when the person chose one on the page.
   if (state.decisionModel) config['decision-model'] = state.decisionModel;
-  // Harnesses (spec 0007 S11): nothing is written until the person changes one; then the changes are written over what the page knew of the pact folder.
+  // Harnesses: nothing is written until the person changes one; then the changes are written over what the page knew of the pact folder.
   const changes = changesOf(state);
   if (harnessesChanged(changes)) {
     const harnesses = harnessesWith(PACT.machine?.harnesses, changes);
@@ -472,7 +472,7 @@ function topKeys(text) {
  * the commands on the page (S10), a commands list already there is kept as it
  * stands; without this, a save would drop it and the next install would
  * delete the commands. A tools list is kept the same way (#280). A list set
- * on the page is written as set. The harnesses there (spec 0007 S11) are kept
+ * on the page is written as set. The harnesses there are kept
  * too, with `changes`, what the page changed of them, applied over them.
  * A file that isn't JSON is never replaced. Returns { files } or { refuse }.
  */
@@ -547,7 +547,7 @@ async function keepFolderKeysIn(dir, files, changes, touched) {
   return keepFolderKeys(files, existing, changes, touched);
 }
 
-// ------------------------------------------------------------ harnesses (spec 0007 S11)
+// ------------------------------------------------------------ harnesses
 
 // A home folder standing in for the person's own, which the page never knows: every path here is ~/ and a path.
 const PAGE_HOME = '/pact-page-home';
@@ -708,7 +708,7 @@ function harnessProblems(state) {
   return out;
 }
 
-// ------------------------------------------------------------ agent models (spec 0008 D6)
+// ------------------------------------------------------------ agent models
 
 /** Set the model one agent takes in one harness, null for the default: null, or why the install would refuse it. */
 function setAgentModel(state, id, agent, model) {
@@ -2727,7 +2727,7 @@ function workflowEditor(host, state, changed, opts = {}) {
       let n = p.tiers.length + 1;
       while (p.tiers.some(t => t.id === `tier-${n}`)) n++;
       const last = p.tiers[p.tiers.length - 1];
-      // A new cell takes its stage's role (spec 0007 S6), at the last tier's effort.
+      // A new cell takes its stage's role, at the last tier's effort.
       const cell = (role, was) => (was === 'none' ? was : `${role}, ${was.split(', ')[1]}`);
       p.tiers.push({ id: `tier-${n}`, name: `Tier ${n}`, fits: 'Describe the work it fits', plan: cell(MODEL_NAMES[0], last.plan), build: cell(MODEL_NAMES[1], last.build) });
       redo();
@@ -4052,7 +4052,7 @@ function boot() {
 
 
   /**
-   * The harnesses dialog (spec 0007 S11): one row per harness with its place in
+   * The harnesses dialog: one row per harness with its place in
    * the install list and its three models, a form for a harness of the
    * person's own, and, read only, what each one receives.
    */

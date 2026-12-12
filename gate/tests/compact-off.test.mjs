@@ -8,7 +8,7 @@ import { config, files, live, windowCfg, withoutNotice, writeLive } from './comp
 import { applyBound, home, install, makeRepo, sharedRepo } from './install-harness.mjs';
 
 // C3: Off against a repo with no hooks feature at all (the payload as it was: no compact-handoff script, an overlay without the hooks block), installed with the same Off.
-// usage-pause.mjs stays in the payload: it follows its own switch (spec 0030 D8), which windowCfg turns off.
+// usage-pause.mjs stays in the payload: it follows its own switch, which windowCfg turns off.
 // The base commit itself is not in a shallow CI checkout, so the feature-less payload stands for it.
 for (const [name, ownerLive] of [
   ['a live file with no hooks', { permissions: { allow: ['Read'] }, theme: 'dark' }],
@@ -27,7 +27,7 @@ for (const [name, ownerLive] of [
     const b = home(t);
     for (const h of [a, b]) writeLive(h, ownerLive);
     // A: on by default (with a configuration that leaves the key unset, so the rules are Off's text but for the notice's two lines), then off. B: off, on the payload without the feature.
-    // The usage hook off throughout, as windowCfg has it, so the two rules files differ only in the window (spec 0030 D8).
+    // The usage hook off throughout, as windowCfg has it, so the two rules files differ only in the window.
     config(a, { settings: { 'usage-pause': false } });
     assert.equal(applyBound(repo, a).code, 0);
     assert.ok(live(a).autoCompactWindow);

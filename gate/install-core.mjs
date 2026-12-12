@@ -34,7 +34,7 @@ export const PACT_TOOLS = Object.freeze(['poster', 'cleaner', 'clef', 'coverage'
 export const PACT_MODULES = Object.freeze({ keystore: Object.freeze(['gh-app', 'signet', 'linear-app']) });
 const TOOLS_DEST = '.pact/tools/';
 // The pact's hook scripts (#482), the install's own copies of PACT_HOOKS and HOOK_SWITCH in gate/seam-a-core.mjs: pact/hooks/<name>.mjs
-// installs to HOOKS_DEST<name>.mjs only while its switch is on: compact-handoff with the auto-compact window, usage-pause with a usage line (spec 0030 D8).
+// installs to HOOKS_DEST<name>.mjs only while its switch is on: compact-handoff with the auto-compact window, usage-pause with a usage line.
 export const PACT_HOOKS = Object.freeze(['compact-handoff', 'usage-pause']);
 export const HOOK_SWITCH = Object.freeze({ 'compact-handoff': 'compact', 'usage-pause': 'usage' });
 const HOOKS_DEST = '.pact/hooks/';
@@ -53,7 +53,7 @@ const TOOL_WARNS = Object.freeze({
   'linear-app': " and holds each provider's Linear token in the platform's secret store, or a file you chose on Linux, with references to the Linear client in the provider's password manager; it mints through signet, and sends the mint, the revoke of any token it replaces or refuses, and each Linear connector call to Linear. It needs signet.",
   'gh-app': ' and mints GitHub App tokens from a key in the platform\'s secret store, or a file you chose on Linux, so git over HTTPS and guarded GitHub writes run as each pinned provider app across supported harnesses, with PreToolUse guards stopping unpinned writes; an askpass program, an SSH remote, an unguarded harness and a global git write outside guarded shells still go around it (docs/agent-identity.md).',
 });
-// The pact's guard rules as data (spec 0007 S8). Claude Code's permission rules
+// The pact's guard rules as data. Claude Code's permission rules
 // below are made from this table, and so is rules.json, which the shared guard
 // reads in a harness with a hook. Each rule: an id, a decision, the switch it
 // hangs on, and either the command words it matches, `*` standing for one or
@@ -212,7 +212,7 @@ export const RETIRED_DENY = Object.freeze([
   'PowerShell(claude stop *)', 'PowerShell(claude kill *)', 'PowerShell(claude daemon stop *)', 'PowerShell(claude respawn *)', 'PowerShell(claude rm *)',
   ...RETIRED_IDENTITY_PATTERNS.map(p => `Bash(${p})`), ...RETIRED_IDENTITY_PATTERNS.map(p => `PowerShell(${p})`),
 ]);
-// The shared guard's files (spec 0007 S8): pact/guard/<name>.mjs installs to
+// The shared guard's files: pact/guard/<name>.mjs installs to
 // GUARD_DEST<name>.mjs only while a harness with a guard hook is in and a rule
 // is on. rules.json is made by the install beside them, never in a commit.
 export const GUARD_FORMATS = Object.freeze(['codex', 'antigravity']);
@@ -237,9 +237,9 @@ export const KIT_EXTRA = Object.freeze(['docs/brand/scriptorium/scriptorium-mark
 export const KIT_COMMAND = 'scriptorium';
 export const INSTALL_FILES = Object.freeze(['gate/install.mjs', 'gate/install-run.mjs', 'gate/install-core.mjs', 'gate/install-io.mjs']);
 export const RULES_REL = 'pact/rules.md';
-// Where the install writes each harness's render in the stage (spec 0007 S7); isStaged takes no commit's file there.
+// Where the install writes each harness's render in the stage; isStaged takes no commit's file there.
 export const RENDERED_REL = 'rendered/';
-// Each agent format's names for the pact's tools (spec 0007 S7); a tool with no name here is dropped from the agent.
+// Each agent format's names for the pact's tools; a tool with no name here is dropped from the agent.
 // Antigravity's are its documented names, each accepted by agy 1.2.14, whose probe found a subagent gets fewer of
 // them than its file lists, and no shell it doesn't list (docs/log/2026-11-25-antigravity.md).
 export const TOOL_TABLES = Object.freeze({
@@ -252,9 +252,9 @@ export const REVIEW_DEST = '.pact/review.md';
 // The diagram format file review.md points to: staged and installed beside it.
 export const REVIEW_DIAGRAMS_REL = 'pact/review-diagrams.md';
 export const REVIEW_DIAGRAMS_DEST = '.pact/review-diagrams.md';
-/** The folder every harness's skills are linked from (spec 0007 S7). */
+/** The folder every harness's skills are linked from. */
 export const SKILLS_DEST = '.pact/skills/';
-// Every path the install works with is relative to the home folder (spec 0007 S4).
+// Every path the install works with is relative to the home folder.
 export const NEUTRAL_REL = '.pact';
 /** The harness id the neutral home's own files carry in the record and the backups; no harness may take it. */
 export const PACT_ID = 'pact';
@@ -485,7 +485,7 @@ const FLAGS = new Set(['--apply']);
 const VALUED = new Set(['--commit', '--rendered-hash', '--home', '--review-folder', '--project-folder', '--release']);
 const PATH_OPTIONS = ['--home', '--review-folder', '--project-folder'];
 const SAFE_PATH = /^[A-Za-z0-9 ._\-:\\/]+$/;
-// A release tag, named exactly v1.<n>.0 (stable), v1.<n>.0-beta.<k> (beta) or the legacy v1.<n>.0-rc.<k> (spec 0009 S2).
+// A release tag, named exactly v1.<n>.0 (stable), v1.<n>.0-beta.<k> (beta) or the legacy v1.<n>.0-rc.<k>.
 const RELEASE_RE = /^v1\.(0|[1-9]\d{0,8})\.0(?:-(beta|rc)\.([1-9]\d{0,8}))?$/;
 
 /**
@@ -523,7 +523,7 @@ export function parseArgs(argv, platform) {
     }
     if (!SAFE_PATH.test(v) || (win && v.indexOf(':', 2) >= 0)) refuse('path-chars', `${opt} holds a character the install does not take in a path: only letters, digits, spaces and . _ - : \\ / are taken. Use a folder whose full path holds only those.`);
   }
-  // The bootstrap names the release it cloned, so the record holds it (spec 0007 S9, S10).
+  // The bootstrap names the release it cloned, so the record holds it.
   if (given.has('--release') && !RELEASE_RE.test(given.get('--release'))) refuse('args-release', '--release takes a release tag, such as v1.1.0 or v1.2.0-beta.1.');
   if (given.has('--review-folder') && given.has('--project-folder')) refuse('args-review-project', '--review-folder is for a home install; a project install writes no review output.');
   if (given.has('--apply') && !given.has('--commit')) refuse('args-apply-commit', '--apply needs --commit with the full commit id the dry run printed.');
@@ -544,7 +544,7 @@ export function parseArgs(argv, platform) {
  * paths, single-quoted, then --apply --commit, and the hash when a
  * configuration applies. For a release (`from`), the script is the clone's own
  * by its full path, so the line runs from any folder, and the release goes with
- * it (spec 0007 S10).
+ * it.
  */
 export function applyLine(paths, commit, renderedHash, platform, from = null) {
   const win = platform === 'win32';
@@ -606,8 +606,8 @@ export function parseReachable(bytes, commit) {
 }
 
 /**
- * The warning that this install is behind the last one, or null (spec 0007
- * S9). A checkout (`release` null) is checked against the last install's
+ * The warning that this install is behind the last one, or null.
+ * A checkout (`release` null) is checked against the last install's
  * commit: none with no record, at that commit, or when it is in this commit's
  * history, compared lower-cased. A release is compared by number with the
  * recorded one, since its clone holds no history; after a checkout install at
@@ -731,7 +731,7 @@ export function parseRecord(text) {
 }
 
 /**
- * The record the install writes (S6, X6; spec 0007 S9): commit, digest, the
+ * The record the install writes (S6, X6): commit, digest, the
  * harnesses with their paths, config, every file with its harness and hash,
  * every settings entry, and the gate. `files` is path to { harness, sha256 }.
  */
@@ -827,7 +827,7 @@ function retiredSettingWarn(name, value, where, project) {
   return `  WARN: ${where} sets ${name}, which the pact retired${tail}. Take the key out.`;
 }
 /**
- * Whether the usage-pause hook installs (spec 0030 D8): while either line is
+ * Whether the usage-pause hook installs: while either line is
  * set. usage-pause has a default, so only a reported `VALUE usage-pause off`
  * with no usage-pause-session line turns it off.
  */
@@ -1302,11 +1302,11 @@ export function parseProjectWrite(report, projectHash) {
 // ------------------------------------------------------------ seam A's copy set and overlay
 
 /**
- * Which parts of a harness this pact writes (spec 0007 S5, S7, S9): its rules,
+ * Which parts of a harness this pact writes: its rules,
  * its agents (antigravity-md only once `tables` names tools for it), its
  * commands folder, a skills folder's skills, the settings merge for Claude
  * Code's own hooks file, and the guard hook in a hooks file of a format the
- * guard speaks (S8).
+ * guard speaks.
  */
 export function builtParts(h, tables = TOOL_TABLES) {
   const agents = Boolean(h.agents) && (h.agents.format !== 'antigravity-md' || Object.keys(tables['antigravity-md'] ?? {}).length > 0);
@@ -1396,13 +1396,13 @@ export function expectedCopySet(stagedRels, commands = [], tools = [], compact =
         if (PACT_MODULES[name].some(t => tools.includes(t))) pact(rel, `${TOOLS_DEST}${name}.mjs`);
       } else if (!PACT_TOOLS.includes(name)) out.push([rel, null]);
     } else if ((m = /^pact\/hooks\/(.*)$/.exec(rel))) {
-      // The pact's hooks (#482, spec 0030 S5): pact/hooks/<name>.mjs to .pact/hooks/<name>.mjs, only while its switch is on.
+      // The pact's hooks (#482): pact/hooks/<name>.mjs to .pact/hooks/<name>.mjs, only while its switch is on.
       const name = /^([^/]+)\.mjs$/.exec(m[1])?.[1];
       const switchOn = { compact, usage };
       if (PACT_HOOKS.includes(name) && switchOn[HOOK_SWITCH[name]]) pact(rel, `${HOOKS_DEST}${name}.mjs`);
       else if (!PACT_HOOKS.includes(name)) out.push([rel, null]);
     } else if ((m = /^pact\/guard\/(.*)$/.exec(rel))) {
-      // The shared guard (spec 0007 S8): pact/guard/<name>.mjs to .pact/guard/<name>.mjs, only while a guard hook installs.
+      // The shared guard: pact/guard/<name>.mjs to .pact/guard/<name>.mjs, only while a guard hook installs.
       const name = /^([^/]+)\.mjs$/.exec(m[1])?.[1];
       if (guarded && GUARD_SCRIPTS.includes(name)) pact(rel, `${GUARD_DEST}${name}.mjs`);
       else if (!GUARD_SCRIPTS.includes(name)) out.push([rel, null]);
@@ -1443,8 +1443,8 @@ export function resolveDestinations(checked, harnesses) {
 }
 
 /**
- * The one hash --apply binds, over every harness's rendered rules (spec 0007
- * S9): with one harness, its rules file's own hash; with more, the hash of one
+ * The one hash --apply binds, over every harness's rendered rules:
+ * with one harness, its rules file's own hash; with more, the hash of one
  * "<id> <hash>" line each, in id order; with none, the configured render's.
  */
 export function boundHash(rules, configured, hash) {
@@ -1549,7 +1549,7 @@ export function checkNewPaths(repoFiles, record, live, commandDirs = []) {
   }
 }
 
-/** The rules targets that hold something the record doesn't list (spec 0007 S9): the pact owns the whole file, so the apply refuses. */
+/** The rules targets that hold something the record doesn't list: the pact owns the whole file, so the apply refuses. */
 export function unrecordedRules(rulesPaths, record, live) {
   const listed = new Set(record ? record.files.map(e => e.path) : []);
   return rulesPaths.filter(rel => !listed.has(rel) && live(rel).exists);
@@ -1749,7 +1749,7 @@ function retiredIn(live) {
  */
 export function mergeSettings(live, overlay, deny = NO_DENY, compact = NO_COMPACT, ask = NO_DENY, identity = NO_IDENTITY, overlayDrop = [], claudeGuard = null, usage = NO_USAGE) {
   // #482: hooks never go through the deep merge, which would replace an owner's list; they merge by key below.
-  // Spec 0030 S5: nor does statusLine, which the usage plan sets, wraps or puts back.
+  // Nor does statusLine, which the usage plan sets, wraps or puts back.
   const plain = new Map(overlay);
   plain.delete('hooks');
   plain.delete('statusLine');
@@ -1764,7 +1764,7 @@ export function mergeSettings(live, overlay, deny = NO_DENY, compact = NO_COMPAC
     if (compact.window > 0) m.set('autoCompactWindow', new Num(String(compact.window)));
     else if (compact.recorded !== null && had instanceof Num && had.raw === String(compact.recorded)) m.delete('autoCompactWindow');
   }
-  // Spec 0030 S5: the usage hook's groups, merged by key as the window's are, and its statusLine.
+  // The usage hook's groups, merged by key as the window's are, and its statusLine.
   if (usage.script !== null) {
     const up = hooksPlan(m, usage.on ? overlay.get('hooks') : null, usage, isUsageHook);
     if (up.hooks === undefined) m.delete('hooks');
@@ -1817,7 +1817,7 @@ export function mergeSettings(live, overlay, deny = NO_DENY, compact = NO_COMPAC
 const NO_DENY = Object.freeze({ add: [], drop: [], record: /** @type {any} */ ([]) });
 const NO_IDENTITY = Object.freeze({ set: new Map(), drop: [], record: {} });
 
-// ------------------------------------------------------------ the overlay's plain keys (spec 0007 S9)
+// ------------------------------------------------------------ the overlay's plain keys
 
 /** The overlay's keys that are neither a list nor a hook: auto mode and its skipped prompt. */
 export const OVERLAY_KEYS = Object.freeze(['permissions.defaultMode', 'skipAutoPermissionPrompt']);
@@ -1893,7 +1893,7 @@ const isPactHook = (h, key, platform) => {
   return t instanceof Num && t.raw === '15' && Array.isArray(a) && a.length === 2 && typeof a[0] === 'string' && pathKey(a[0], platform) === key && typeof a[1] === 'string' && /^[0-9]{6,7}$/.test(a[1]);
 };
 /**
- * The usage-pause hook's own inner hook (spec 0030 S5): exactly the overlay's
+ * The usage-pause hook's own inner hook: exactly the overlay's
  * entry, its two variables being the lines, each 0 to 100 or off.
  */
 const USAGE_LINE_RE = /^(?:0|[1-9][0-9]?|100|off)$/;
@@ -1955,7 +1955,7 @@ export function hooksFor(overlayHooks, key, platform, own = isPactHook) {
  */
 export function hooksPlan(live, overlayHooks, compact, own = isPactHook) {
   const key = pathKey(compact.script, compact.platform);
-  // Spec 0030 S5: the overlay carries two scripts' hooks; only `own`'s are this plan's.
+  // The overlay carries two scripts' hooks; only `own`'s are this plan's.
   overlayHooks = overlayHooks ? hooksFor(overlayHooks, key, compact.platform, own) : null;
   const liveHooks = live.get('hooks');
   const events = [];
@@ -2028,7 +2028,7 @@ export function compactLines(live, overlay, compact) {
   return out;
 }
 
-// ------------------------------------------------------------ the usage-pause hook (spec 0030 S5)
+// ------------------------------------------------------------ the usage-pause hook
 
 export const USAGE_SCRIPT_REL = `${HOOKS_DEST}usage-pause.mjs`;
 const USAGE_SCRIPT_TOKEN = '__PACT_USAGE_SCRIPT__';
@@ -2043,7 +2043,7 @@ const WRAP_MAX = 8192;
 const PACT_STATUS_RE = /^node (?:"([^"]+)"|([A-Za-z0-9_.\/:~+-]+)) snapshot (claude|antigravity)(?: --wrap ([A-Za-z0-9_-]+))?(?=$|\s)/;
 /** The script path, harness and --wrap value of a PACT_STATUS_RE match. @param {RegExpExecArray | null} m */
 const statusParts = m => (m ? { script: m[1] ?? m[2], harness: m[3], wrap: m[4] } : null);
-/** The Antigravity CLI's settings file, where its status line sits (spec 0030 S5), home-relative. */
+/** The Antigravity CLI's settings file, where its status line sits, home-relative. */
 export const AG_CLI_SETTINGS = '.gemini/antigravity-cli/settings.json';
 // The pact's status line there: stacked below the CLI's own (`stack_with_default`), not in place of it.
 const AG_STATUS_TEMPLATE = new Map(/** @type {[string, any][]} */ ([['type', 'command'], ['command', `node ${'__PACT_USAGE_SCRIPT__'} snapshot antigravity`], ['stack_with_default', true]]));
@@ -2098,7 +2098,7 @@ const shellPath = (script, platform, harness = 'claude') => {
 };
 
 /**
- * A live statusLine the pact wrote (spec 0030 D3, D9): its command starts with
+ * A live statusLine the pact wrote: its command starts with
  * the pact's snapshot command for this script, alone or with --wrap, whatever
  * fields or text were added since. Returns { original }, the owner's statusLine
  * it wrapped (the same object with the unwrapped command, in the same key
@@ -2119,7 +2119,7 @@ export function ownStatusLine(v, key, platform, harness = 'claude') {
 }
 
 /**
- * The statusLine the install leaves (spec 0030 S5). On: the pact's snapshot
+ * The statusLine the install leaves. On: the pact's snapshot
  * command, wrapping the owner's command when there is one (the owner's other
  * fields kept, in order); a statusLine the pact can't wrap is left as it is.
  * Off: the pact's own goes, and the command it wrapped comes back as it was.
@@ -2243,7 +2243,7 @@ function denyPlan(live, fixed, on, recorded, list = 'deny') {
   return { add, drop: [], record: [...new Set([...ours, ...add])] };
 }
 
-// ------------------------------------------------------------ the guard's hook entry (spec 0007 S8)
+// ------------------------------------------------------------ the guard's hook entry
 
 /** The rules the switches leave on: `on` names the switches that are. The identity rows come with agent-identity, for every harness (PACT-258). */
 export const guardRules = on => GUARD_RULES.filter(r => on.includes(r.switch));
@@ -2276,7 +2276,7 @@ export function guardRulesLine(rules, { identity = false, wired = false } = {}) 
 
 /** The line the dry run and the apply print when a Codex hook entry is new or changed (C15). */
 export const CODEX_TRUST_LINE = 'Codex: open /hooks and trust pact-guard; until then Codex runs unguarded.';
-/** The trust step for the usage hook's Codex entries (spec 0030 S5), which Codex runs only once trusted too. */
+/** The trust step for the usage hook's Codex entries, which Codex runs only once trusted too. */
 export const CODEX_USAGE_TRUST_LINE = "Codex: open /hooks and trust pact-usage; until then Codex doesn't tell a session it has passed a usage line.";
 
 /**
@@ -2310,7 +2310,7 @@ const LAUNCH_ANSWERS_NODE = Object.freeze({
 });
 
 /**
- * A format's Windows launcher (S8). It clears NODE_OPTIONS, sets
+ * A format's Windows launcher. It clears NODE_OPTIONS, sets
  * NoDefaultCurrentDirectoryInExePath so no `node` in the session's working
  * folder runs, and runs the wrapper beside it. Exit 0 passes through with
  * whatever the wrapper wrote; anything else ends as that harness's denial. An
@@ -2340,7 +2340,7 @@ const WIN_PATH_BAD = /["%!^&|<>$`\u201c\u201d\u201e\p{Cc}]/u;
 const WIN_PATH_UNQUOTED_BAD = /^[^ ]*[();,=][^ ]*$/;
 
 /**
- * The hook's command for a wrapper at `script`, an absolute path (S8). The text
+ * The hook's command for a wrapper at `script`, an absolute path. The text
  * depends only on the machine, so a harness's trust in the entry holds across
  * installs. Elsewhere than Windows it clears NODE_OPTIONS, so an inherited
  * option can't crash node before the wrapper runs. On Windows one text serves
@@ -2494,7 +2494,7 @@ export function claudeGuardPlan(live, wantEntry, { key, platform, command = null
 // (`path`), what the pact's group there holds (`matcher`, null for none, and the hook's `more` fields), the
 // name the dry run gives it and the script it calls. The guard's `matcher` is the tools that run or type a
 // command; Antigravity's manage_task types into a program left running, and send_command_input is a second
-// name for that which agy 1.2.14 registers and gives no agent. The usage hook (spec 0030 S4) runs on every
+// name for that which agy 1.2.14 registers and gives no agent. The usage hook runs on every
 // event it is listed for.
 // `kind: 'statusLine'` is the Antigravity CLI's status line, a top-level key its settings file holds, planned
 // by statusLinePlan rather than as a group.
@@ -2527,8 +2527,8 @@ export function hookGroup(key, command) {
 export const guardGroup = (format, command) => hookGroup(guardKey(format), command);
 
 /**
- * The usage hook's command in a hooks file the harness runs through a shell
- * (spec 0030 S5): node, the script in double quotes, and the two lines; null
+ * The usage hook's command in a hooks file the harness runs through a shell:
+ * node, the script in double quotes, and the two lines; null
  * when the path holds a character a shell reads inside the quotes.
  * @param {string} script @param {{ weekly: string, session: string }} lines @param {NodeJS.Platform} platform
  */
@@ -2708,7 +2708,7 @@ export function guardPathReason(rel, throughLink) {
   return null;
 }
 
-// ------------------------------------------------------------ the settings entries the record keeps (spec 0007 S9)
+// ------------------------------------------------------------ the settings entries the record keeps
 
 /**
  * Every settings entry this install wrote into `path`, for the record: each
@@ -2736,7 +2736,7 @@ export function settingsEntries({ harness, path, merged, deny, keyedDeny = {}, a
     for (const [event, groups] of hooks ?? []) for (const g of groups) for (const h of innerHooks(g)) add(`hooks.${event}`, h);
   }
   if (claudeGuard !== null) add('hooks.PreToolUse', claudeGuard);
-  // Spec 0030 S5: the usage hook's inner hooks, and the statusLine the pact left, while it is on.
+  // The usage hook's inner hooks, and the statusLine the pact left, while it is on.
   if (usage !== null) {
     for (const [event, groups] of usage.hooks ?? []) for (const g of groups) for (const h of innerHooks(g)) add(`hooks.${event}`, h);
     if (merged.has('statusLine') && ownStatusLine(merged.get('statusLine'), usage.key, usage.platform)) add('statusLine', merged.get('statusLine'));
@@ -3035,7 +3035,7 @@ const pathIn = (map, segs) => {
 export function settingsChanges(live, overlay, deny = NO_DENY, ask = NO_DENY, identity = NO_IDENTITY) {
   const paths = [];
   for (const [top, v] of overlay) {
-    // The hooks block merges by key and prints its own lines (compactLines, #482); statusLine prints in the usage block (spec 0030).
+    // The hooks block merges by key and prints its own lines (compactLines, #482); statusLine prints in the usage block.
     if (top === 'hooks' || top === 'statusLine') continue;
     if ((top === 'env' || top === 'permissions') && isMap(v)) for (const k of v.keys()) paths.push([top, k]);
     else paths.push([top]);
@@ -3092,7 +3092,7 @@ function bannedKeys(v) {
 export function liveSettingsLines(live, overlay, compact = NO_COMPACT, claudeGuard = null, usage = NO_USAGE) {
   const out = [];
   const usageKey = usage.script === null ? null : pathKey(usage.script, usage.platform);
-  // Spec 0030 S5: a statusLine the usage plan wraps, or one the pact wrote, is told in the usage block.
+  // A statusLine the usage plan wraps, or one the pact wrote, is told in the usage block.
   const statusTold = usageKey !== null && (usage.on || ownStatusLine(live.get('statusLine'), usageKey, usage.platform) !== null);
   for (const k of bannedKeys(live)) if (!LIVE_OWN_SETTINGS.includes(k) && !(k === 'statusLine' && statusTold)) out.push(`WARN: settings.json holds ${k}, a command-running setting the pact never sets.`);
   // #482: a hook the pact did not install, once per event; the pact's own, matched by key, draw nothing.
@@ -3192,7 +3192,7 @@ const commandFile = (rel, dir) => oneFile(rel, dir, /^(?:pact\/)?[^/]+\.md$/);
 /** An agent file, in either format a harness reads: Markdown, or Codex's TOML. */
 const agentFile = (rel, dir) => oneFile(rel, dir, /^[^/]+\.(?:md|toml)$/);
 
-/** A file of a skill folder the install copied where it could not link one (spec 0007 S7). */
+/** A file of a skill folder the install copied where it could not link one. */
 const skillCopy = (rel, dir) => Boolean(dir) && rel.startsWith(`${dir}/`) && /^[a-z0-9][a-z0-9-]*\/(?:SKILL\.md|agents\/openai\.yaml)$/.test(rel.slice(dir.length + 1));
 
 /**
@@ -3227,7 +3227,7 @@ export function installDestinations(checked, throughLink, merged = []) {
   return { repoFiles, sourceOf, harnessOf };
 }
 
-// ------------------------------------------------------------ the skill links (spec 0007 S7, S9)
+// ------------------------------------------------------------ the skill links
 
 /** Each skill folder the harnesses are to hold: one per path, for the first harness that reads it, a copy when any that reads it takes copies. */
 export function skillsWanted(harnesses, names) {
@@ -3347,7 +3347,7 @@ export const linkLines = (plan, harness) => [
 
 export const NO_LINK_LINE = 'WARN: a skill link cannot be made on this machine, so each new skill folder is copied instead.';
 
-// ------------------------------------------------------------ Codex's shell environment policy (spec 0007 S13)
+// ------------------------------------------------------------ Codex's shell environment policy
 
 export const CODEX_CONFIG_REL = '.codex/config.toml';
 const SHELL_POLICY_LINE = 'shell_environment_policy.ignore_default_excludes = false # the pact: secret-named variables stay out of the shells Codex starts';

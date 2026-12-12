@@ -22,3 +22,10 @@ Guards at the outside boundary: outside tracker and pull request text, outsiders
 
 - A program or agent on the machine that does turn hostile, such as a lens steered by what it reads, meets no race or forgery check. What it sends out still counts under Text steers a session.
 - Other accounts on the machine can read backups, Clef's run files and hand-off notes the install and tools wrote with default modes.
+
+## Added from spec 0007: what else was accepted
+
+PACT-105 and PACT-256. [The spec](https://github.com/mephistopheles4/the-pact/blob/ea956b7ee75e31d6252c3f13e44441d1aee31fb9/docs/spec/0007-harness-agnostic-pact.md) is gone from the repo (PACT-269).
+
+- **The tree check detects and restores nothing.** What other work trees change in the git record they share is reported, not counted.
+- **Accepted by the owner:** a Codex lens can read and send, and it may read with `git`, which runs a program a planted `.git` config names.

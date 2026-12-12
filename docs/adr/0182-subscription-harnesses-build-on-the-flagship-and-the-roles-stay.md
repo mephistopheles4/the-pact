@@ -34,3 +34,4 @@ On Claude Code and Antigravity the pact runs on flat-rate subscriptions, not met
 - **Moving `integrity-lens`, `conventions-lens`, or `reader-lens` to `light`:** kept on `planning` at `low` so reasoning quality stays on the flagship model across every lens.
 - **Spawning lenses via headless `agy -p` or `ConversationService`:** rejected because both drop native nested subagent isolation, tool allowlists, and reactive wakeup.
 - **Bringing back per-harness tier efforts** (`tierEfforts`): the existing `models` and `<effort>` slot carry the change.
+- **An effort per agent per harness:** rejected. A model's name has one `<effort>` slot, so it isn't listed once per effort.

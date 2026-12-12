@@ -1,4 +1,4 @@
-// The harness descriptions (spec 0007 S5): where each harness keeps each part,
+// The harness descriptions: where each harness keeps each part,
 // read from the commit's harnesses/known.json and the person's own entries, and
 // which of them an install takes. Pure decisions, no I/O: whether a path sits
 // in a git work tree, and which detect folders exist, are the runner's facts,
@@ -212,7 +212,7 @@ export function resolveHarnesses({ known, own = [], home, platform, inWorkTree }
 }
 
 /**
- * Which harnesses this install takes (S5, Detection). `install` is the
+ * Which harnesses this install takes. `install` is the
  * configuration's list, or null when it has none; `detected` the ids whose
  * detect folder exists; `recorded` the ids the install record lists. Returns
  * rows { id, harness, detected, in }, one per detected known harness, own

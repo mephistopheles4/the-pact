@@ -1,6 +1,6 @@
 # Scriptorium sets each harness's agent models and tier efforts
 
-**2026-11-26.** PACT-111, ticket T2 of [spec 0008](../spec/0008-per-harness-models-and-efforts.md).
+**2026-11-26.** PACT-111, ticket T2 of [spec 0008](https://github.com/mephistopheles4/the-pact/blob/ea956b7ee75e31d6252c3f13e44441d1aee31fb9/docs/spec/0008-per-harness-models-and-efforts.md).
 
 ## What changed
 

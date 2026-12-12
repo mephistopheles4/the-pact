@@ -2073,7 +2073,7 @@ test('every pact agent takes a model and effort, scout included, and only a chan
 // #262 C16
 test('the Models list feeds the agents and the tiers: a model ID reaches config.json and the tier text exactly as typed', () => {
   const s = L.initialState();
-  // Spec 0007 S6: the list starts as the three roles; a role cell reads as a role, and an agent file takes its one word.
+  // The list starts as the three roles; a role cell reads as a role, and an agent file takes its one word.
   assert.deepEqual(s.models, ['planning model', 'executor model', 'light model']);
   assert.deepEqual([...s.models, 'Opus', 'my-model'].map(agentModelOf), ['planning', 'executor', 'light', 'opus', 'my-model']);
   assert.ok(modelChoiceOk('planning model, low'));

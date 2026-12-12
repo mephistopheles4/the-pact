@@ -1,4 +1,4 @@
-// What each harness receives (spec 0007 S6, S7): from the configured rules, the
+// What each harness receives: from the configured rules, the
 // agent and command files, and each taken harness's description, the files the
 // install writes. Pure: text in, text out, no I/O. Each refusal is an
 // install-core Refusal with one rule id, and no text prints a file's content.
@@ -20,10 +20,10 @@ const OPEN_RE = /^ *<!-- pact:(if|unless) ([a-z][a-z0-9-]*) -->\r?$/;
 const END_RE = /^ *<!-- pact:end -->\r?$/;
 const MODELS_RE = /^<!-- pact:models -->\r?$/;
 const FRONT_RE = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/;
-// A Codex agent keeps its shell (S12); these switches are what its file can turn off.
+// A Codex agent keeps its shell; these switches are what its file can turn off.
 const CODEX_AGENT_OFF = Object.freeze(['apps', 'plugins', 'memories', 'request_permissions_tool']);
 const READ_TOOLS = Object.freeze(['Read', 'Glob', 'Grep']);
-// A codex-toml agent reads through its shell alone, whatever tools its source names (S7).
+// A codex-toml agent reads through its shell alone, whatever tools its source names.
 const SHELL_READS = 'You have no Read, Glob or Grep tool here. Where these instructions name one, search and read with shell commands that only read files (`rg`, `ls`, `cat`, `Get-Content`): reading that way is not a command to stop at.';
 const SKILL_POLICY = 'policy:\n  allow_implicit_invocation: false\n';
 // A table's second line, and the line between two cells of a row.
@@ -84,7 +84,7 @@ const column = (header, name, from) => header.cells.findIndex((c, i) => i >= fro
 /** A tier row's name, its bold text, or the cell as it stands. */
 const tierName = row => /^\*\*(.+)\*\*$/.exec(cellText(row, 1))?.[1] ?? cellText(row, 1);
 
-/** The tiers table and the workflow table (spec 0008 D5), each undefined when the rules hold none. */
+/** The tiers table and the workflow table, each undefined when the rules hold none. */
 function tierTables(lines) {
   const all = tablesIn(lines);
   return {

@@ -1,5 +1,5 @@
-// The usage-pause hook through the install (spec 0030 S5): its own switch
-// (D8, C12), apart from the auto-compact window; its hook groups and the
+// The usage-pause hook through the install: its own switch
+// (PACT-152 C12), apart from the auto-compact window; its hook groups and the
 // pact's status line in Claude Code's settings; and an owner's status line
 // wrapped, then put back byte for byte (C13). Seam A's side is in
 // settings.test.mjs.
@@ -25,7 +25,7 @@ const before = (r, first, then) => {
   assert.ok(a >= 0 && b >= 0 && a < b, `${first} before ${then}\n${r.out}`);
 };
 
-test('spec 0030 C12: usage-pause.mjs installs while a usage line is set, with the window off, and goes when both lines are off', t => {
+test('PACT-152 C12: usage-pause.mjs installs while a usage line is set, with the window off, and goes when both lines are off', t => {
   const repo = sharedRepo();
   const h = home(t);
   config(h, settings({ 'auto-compact-window': 0 }));
@@ -42,7 +42,8 @@ test('spec 0030 C12: usage-pause.mjs installs while a usage line is set, with th
   assert.equal(existsSync(compactScript(h)), true, 'the window, on by default, follows its own switch');
 });
 
-test("spec 0030 S5: the hook groups carry the configuration's lines, the pact's status line is set where there was none, and off takes both out", t => {
+// PACT-152: the script reads its lines from its own command, so the groups must carry the configuration's.
+test("the hook groups carry the configuration's lines, the pact's status line is set where there was none, and off takes both out", t => {
   const repo = sharedRepo();
   const h = home(t);
   config(h, settings({ 'usage-pause': 90, 'usage-pause-session': 80 }));
@@ -72,7 +73,7 @@ test("spec 0030 S5: the hook groups carry the configuration's lines, the pact's 
 });
 
 // C13: the owner's status line, wrapped and put back. Its command holds a character past ASCII and quotes, and it has a field of its own.
-test("spec 0030 C13: an owner's status line is wrapped, still shows, and comes back byte for byte when usage-pause goes off", t => {
+test("PACT-152 C13: an owner's status line is wrapped, still shows, and comes back byte for byte when usage-pause goes off", t => {
   const repo = sharedRepo();
   const h = home(t);
   const owner = { type: 'command', command: 'node -e "process.stdout.write(\'mine\')" # é', padding: 2 };
@@ -107,7 +108,7 @@ test("spec 0030 C13: an owner's status line is wrapped, still shows, and comes b
   assert.equal(live(h).theme, 'dark');
 });
 
-test('spec 0030 C13: taking Claude Code out puts the owner\'s status line back too', t => {
+test('PACT-152 C13: taking Claude Code out puts the owner\'s status line back too', t => {
   const repo = sharedRepo();
   const h = home(t);
   const owner = { type: 'command', command: 'echo mine' };
@@ -120,7 +121,8 @@ test('spec 0030 C13: taking Claude Code out puts the owner\'s status line back t
   assert.deepEqual(usageHooks(h), {});
 });
 
-test("spec 0030 S5: a status line the pact can't wrap is left as it is, with a warning, and the hooks still install", t => {
+// PACT-152: an owner's status line of another kind is never overwritten.
+test("a status line the pact can't wrap is left as it is, with a warning, and the hooks still install", t => {
   const repo = sharedRepo();
   const h = home(t);
   const owner = { type: 'static', text: 'mine' };
@@ -133,11 +135,11 @@ test("spec 0030 S5: a status line the pact can't wrap is left as it is, with a w
   assert.equal(Object.keys(usageHooks(h)).length, 2);
 });
 
-// spec 0030 S5: Codex and Antigravity get the usage hook in their hooks files, beside the person's own hooks.
+// PACT-152: Codex and Antigravity get the usage hook in their hooks files, beside the person's own hooks.
 const CODEX = ['.codex', 'hooks.json'];
 const AG = ['.gemini', 'config', 'hooks.json'];
 const hooksFile = (h, rel) => JSON.parse(readFileSync(join(h, ...rel), 'utf8'));
-test('spec 0030 S5: the usage hook goes into the Codex and Antigravity hooks files with its lines, runs as the harness runs it, and comes out off or with the harness taken out', t => {
+test('the usage hook goes into the Codex and Antigravity hooks files with its lines, runs as the harness runs it, and comes out off or with the harness taken out', t => {
   const repo = sharedRepo();
   const h = home(t);
   mkdirSync(join(h, '.codex'));
@@ -199,14 +201,14 @@ test('spec 0030 S5: the usage hook goes into the Codex and Antigravity hooks fil
   assert.equal(after.PreToolUse.length, 1, "the guard's group stays");
 });
 
-// spec 0030 S5, C13: the Antigravity CLI's status line, stacked below its own; an owner's command wrapped and put back.
+// PACT-152 C13: the Antigravity CLI's status line, stacked below its own; an owner's command wrapped and put back.
 const AG_CLI = ['.gemini', 'antigravity-cli', 'settings.json'];
 // The CLI runs a status line as it splits on spaces, with no shell (PACT-264).
 const agyRun = (command, input) => {
   const [file, ...args] = command.split(/\s+/);
   return spawnSync(file, args, { shell: false, input, encoding: 'utf8' });
 };
-test("spec 0030 S5, C13: the Antigravity CLI's status line is the pact's, stacked; an owner's is wrapped, still shows, and comes back as it was", t => {
+test("PACT-152 C13: the Antigravity CLI's status line is the pact's, stacked; an owner's is wrapped, still shows, and comes back as it was", t => {
   const repo = sharedRepo();
   const h = home(t);
   mkdirSync(join(h, '.gemini', 'config'), { recursive: true });
