@@ -59,12 +59,25 @@ The ask rule on the override matches any text that holds `cleaner.mjs`,
   untouched; remove those through the harness UI or in your own terminal. Each
   block ends with a tag. A block with a soft risk also prints an override tag,
   a warning and an undo line (see [Overriding a keep](#overriding-a-keep)).
-- `remove --yes` takes the tags `show` printed. It reads everything again and
-  removes a worktree only when its fresh tag is among them, then deletes its
-  branch ([The branch](#the-branch)), only when git exited 0 and the folder is
-  gone. It deletes a stranded branch the same way.
+  When candidates exist, `show` opens with a `SUMMARY:` line giving counts by
+  kind (removable, kept with reasons, needs override), prints every kept and
+  override block in full, and prints a sample of at most 5 removable blocks
+  (`and <N> more removable` when capped). It writes the complete list of blocks,
+  override pairs and tags to a per-repo file under the home folder
+  (`~/.pact-cleaner-show-<12-hex>.txt`, mode `0600`, refusing symlinks) and
+  prints `LIST: ~/.pact-cleaner-show-<12-hex>.txt`. When more than 5 removable
+  candidates exist, stdout's `RESULT: shown <n>` omits the inline tag list; with
+  0 candidates, `show` writes `RESULT: shown 0` to clear stale tags.
+- `remove --yes` takes tags from `show` (from stdout or its list file). It
+  checks each tag against the per-repo show list file (refusing symlinks), reads
+  everything again and removes a worktree only when its fresh tag is among them,
+  then deletes its branch ([The branch](#the-branch)), only when git exited 0
+  and the folder is gone. It deletes a stranded branch the same way. Any tag
+  not in the show list file (or when the file is missing) is not removed and
+  counts toward `changed`.
 - `remove --override` takes a folder and its 16-hex override tag, as
-  `<folder>=<tag>`, comma between pairs. It is the only way past a
+  `<folder>=<tag>`, comma between pairs, checked against the per-repo show list
+  file the same way. It is the only way past a
   refusal to remove a worktree, but for [settled submodules](#what-it-never-does).
 - `--recoverable` keeps more, so that only what can be recovered goes (see
   [With `--recoverable`](#with---recoverable)). Give it to both commands: a
@@ -75,11 +88,12 @@ The cleaner needs no Claude Code. With no `~/.claude` folder and no `claude` on
 outside `.claude/worktrees/`.
 
 The rules file's cleaner line names `show` and `remove`; `show`'s own
-last lines tell the rest: show you the name-back as printed, in a fenced
-code block, in chat only, so no name's marks can restyle it, give a record only
-the result line's counts, never the tags or the name-back, and run `remove`
-with the tags of the blocks shown, `--recoverable` or not, as a checkpoint;
-with an override tag, a third line, a checkpoint, says who may pass it.
+last lines tell the rest: show you the summary, kept and override blocks, and
+sample as printed, in a fenced code block, in chat only, so no name's marks can
+restyle it, give a record only the result line's counts, never the tags or the
+blocks, and run `remove --yes` with tags from that show run (from the output or
+its list file), `--recoverable` or not, as a checkpoint; with an override tag,
+a third line, a checkpoint, says who may pass it.
 
 ## What it keeps
 
