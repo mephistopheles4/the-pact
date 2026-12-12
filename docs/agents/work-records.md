@@ -29,7 +29,7 @@ Read this when you plan, close out or record work: plans, ADRs, logs, the PR che
   own plan and records; the ticket's PR closes the ticket, and the owner
   closes the parent once its last sub-issue closes
   ([tickets as sub-issues](issue-tracker.md#tickets-as-sub-issues)).
-  The tree holds no plan and no new spec
+  The tree holds no plan and no spec
   ([a change's spec](issue-tracker.md#a-changes-spec-is-a-document-on-its-item)).
   A record a check can run becomes a test or fixture beside the code it checks.
 - **When the work finishes:** a change to the pact text or the gate becomes

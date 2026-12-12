@@ -14,4 +14,4 @@ The pact ships a third playbook, Website, for designing or redesigning a website
 ## Record
 
 - Issue: `PACT-160`, with the owner's ask and the tier pick
-- The playbook system it uses: [spec 0020](../spec/0020-multi-workflow-playbook.md)
+- The playbook system it uses: [spec 0020](https://github.com/mephistopheles4/the-pact/blob/ea956b7ee75e31d6252c3f13e44441d1aee31fb9/docs/spec/0020-multi-workflow-playbook.md)

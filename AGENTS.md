@@ -112,8 +112,7 @@ this repo; [`docs/reference.md`](docs/reference.md) says what is here.
   `.agents/`, `.claude/settings.json`, `.claude/hooks/`,
   `docs/agents/issue-tracker.md` (whose text counts),
   `docs/agents/agent-apps.md`, `gate/tests/workflow.test.mjs`, `.github/`,
-  `typecheck/`, `tsconfig.json`,
-  `docs/spec/`.
+  `typecheck/`, `tsconfig.json`.
 - Probes: [evals](evals/README.md#probes). The full text:
   1. **The offers paragraph** in the pact's Lenses section, all of it: a lens
      offered with a one-line reason, and answered by me; the one-line

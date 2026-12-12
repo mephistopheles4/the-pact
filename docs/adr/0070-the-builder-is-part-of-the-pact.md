@@ -25,3 +25,17 @@ Every install puts in place the `/scriptorium` command and the builder kit it ru
 - **The kit importing only what it lists, checked by the gate.** Dropped under [ADR 0069](0069-the-pact-is-vetted-like-a-skill.md): the gate checks what each file is and where it goes, not what code imports.
 - **The cloud copy.** It installs no command, `/scriptorium` included: a cloud session has no browser to open the page.
 - **Presets as text added after a move's slot**, the old preset model. Retired: a move is a practice, and binding a skill to one told the person how to practise it.
+
+## The commands are named and on by default (2026-11-30, PACT-141)
+
+This replaces "the page sets the opt-in commands" above, and gathers the reasons of [spec 0015](https://github.com/mephistopheles4/the-pact/blob/ea956b7ee75e31d6252c3f13e44441d1aee31fb9/docs/spec/0015-pact-commands-help-and-live-visibility.md), which the repo no longer holds (PACT-269). The commands are listed in [the reference](../reference.md#pact-commands).
+
+- **One namespace:** `/pact:<name>` in Claude Code, `pact-<name>` in Codex and Antigravity, so typing the pact's name finds them all. Flat names such as `/scry` showed no one that the pact had commands.
+- **The safe ones are on by default,** and `commandsOff` turns one off. `commands` keeps its meaning, the opt-in list, so a configuration from before still reads the same.
+- **`make-it-so` stays opt-in.** It accepts every recommendation at once, so nobody should get it by accident (PACT-9).
+- **`scriptorium` can't be turned off,** as before.
+
+**Not chosen:**
+
+- **A plugin wrapper for the namespace.** A `pact/` folder under Claude Code's commands gives it without one.
+- **A cap on each command's word count.** No reason was recorded.

@@ -454,9 +454,8 @@ parts:
   line names any block of yours that is the default's byte for byte: the
   default's later changes don't reach it until you save from the
   Scriptorium, which drops it so the part follows the default. A project install never takes the
-  default. The default's workflow names skills on the stages only, and its
-  sensitive list matches the pact text's three labels — auth, crypto and
-  data migrations — differing in setting the executor model at medium at Build. It names no skill sources, so the dry run shows
+  default. The default's workflow names skills on the stages only, and it
+  leaves the sensitive-work list and its route to the pact text. It names no skill sources, so the dry run shows
   no `skills:` block and nothing is fetched. A session uses a skill only if
   you installed it, or if a repo you work in carries one of that name.
 - **`WARN: SECURITY DEFAULTS:`.** Shown before every other warning when your
@@ -528,7 +527,10 @@ parts:
   is off unless you turn it on: list its name in the `tools` key of
   `~/.pact/config.json`, as `"tools": ["poster"]`, or tick it under
   Pact tools in the builder's Settings. A preset or a shared builder file
-  never turns one on. Each tool that is on gets a `WARN` line, word for word:
+  never turns one on. Of these tools only `cleaner` can be turned on as an
+  [easy ask](adr/0212-easy-asks-are-a-closed-list.md): each of the others can send
+  or fetch off the machine, or holds an identity. A change to any other
+  configuration key is never one. Each tool that is on gets a `WARN` line, word for word:
 
   ```text
     WARN: the user configuration turns on the pact tool poster; it installs to .pact/tools/poster.mjs and posts and edits on GitHub as your gh account. Permission rules on gh commands don't see its calls, and its scan is a backstop, not a guarantee.
@@ -804,12 +806,17 @@ the tiers and sensitive work, and the Agents dialog the lens roster, the
 qualities and the cost limits; `examples/pact-config/config-parts.json` edits `tiers`, `workflow`, `lenses` and `qualities`, with the
 session line and the `sensitive` key set. The `sensitive` key holds your labels
 (`items`), the route's `tier`, `plan` and `build`, and the `stage` that offers
-the security pair once more (Test when left out). The pact's own wording goes
+the security pair once more (Test when left out). `items` holds 1 to 20 labels,
+each one line of at most 60 characters with no comma, colon or bar; `plan` and
+`build` are each a model and an effort, such as `planning model, high`. Text
+added after the `sensitive` part (`add-after`) can stand beside the key; an edit
+that replaces or removes the part can't. A project can't set the key: it adds
+labels under "Sensitive work" in its instructions. The pact's own wording goes
 around them, so a change to it reaches you at the next install. An edit that
 replaces the `sensitive` part still works, and its text stays as you saved it:
 the dry run warns of that, and saving again from a rebuilt Scriptorium page
 moves your choices to the key. The old `blocks/sensitive.md` is then unused,
-and yours to delete. For a builder of your own, type `/pact:scriptorium` (`pact-scriptorium`) in any
+and yours to delete. How the page works is in [Scriptorium](scriptorium.md). For a builder of your own, type `/pact:scriptorium` (`pact-scriptorium`) in any
 session.
 
 ## Install from a release

@@ -13,4 +13,4 @@ The sensitive labels and the route are now data in `~/.pact/config.json`, under 
 ## Record
 
 - Issue: `PACT-155`
-- Spec: [0022](../spec/0022-sensitive-work-as-settings.md)
+- Spec: [0022](https://github.com/mephistopheles4/the-pact/blob/ea956b7ee75e31d6252c3f13e44441d1aee31fb9/docs/spec/0022-sensitive-work-as-settings.md)

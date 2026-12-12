@@ -77,3 +77,22 @@ The threat model's R20, R21 and R23 record the rest as judgment.
   - q9: the backstop fires on any list match where the route wasn't taken, and the one-line exception excludes list matches;
   - q10: the review procedure is read before any post;
   - q11: personal data outside the list stays without a backstop, said in R23.
+
+## The route was narrowed (2026-12-01, PACT-148)
+
+Five small rules together let local, single-user work set off the whole route. This replaces the wider list and the "otherwise" above. It gathers the reasons of [spec 0019](https://github.com/mephistopheles4/the-pact/blob/ea956b7ee75e31d6252c3f13e44441d1aee31fb9/docs/spec/0019-narrow-sensitive-route.md), which the repo no longer holds (PACT-269).
+
+- **The list is auth, crypto and data migrations,** each read literally, as direct work on that surface. The list above also held secrets and input validation; it no longer does. A person or a project can add labels.
+- **Only a label match counts.** A session never widens the list by its own judgment, and a lens never raises the route from its own reading.
+- **A high security finding is an offer to reopen the stage,** and the owner answers it ([ADR 0147](0147-review-rounds-stop-at-two-a-stage.md)).
+- **What still always reaches the owner:** a high or medium security finding, a change to a boundary or a control, and any pick that leaves a path open.
+
+The side taken is fewer false alarms over breadth. Everything in it reverts in one pull request.
+
+**Not chosen:**
+
+- **`auth` read as "authentication and authorization".** It pulled a session's own process rules into the list.
+- **Reopening a stage by itself on a high finding.** It ran the security pair again unasked.
+- **Every security finding to the owner, whatever its severity.** Local, low findings whose path was closed still waited on the owner.
+
+Since PACT-182 the route builds on the executor model at medium, not on the planning model at high ([log](../log/2026-12-05-sensitive-route-builds-on-executor.md)).
