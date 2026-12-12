@@ -1,6 +1,6 @@
 # The cleaner deletes a branch a remote holds
 
-PACT-267. Amends [ADR 0124](0124-the-cleaner-removes-worktrees-with-fixed-commands-and-never-forces.md), under which only `git branch -d` deleted a branch and any session status file kept a worktree. [Spec 0037](../spec/0037-cleaner-stranded-branches.md) has the checks.
+PACT-267. Amends [ADR 0124](0124-the-cleaner-removes-worktrees-with-fixed-commands-and-never-forces.md), under which only `git branch -d` deleted a branch and any session status file kept a worktree. [Spec 0037](https://github.com/mephistopheles4/the-pact/blob/ea956b7ee75e31d6252c3f13e44441d1aee31fb9/docs/spec/0037-cleaner-stranded-branches.md) has the checks.
 
 ## Decision
 
@@ -18,3 +18,12 @@ git compares a branch with its upstream or the main worktree's `HEAD`, so a chec
 - A remote-tracking ref is the last fetch's word. Where the remote branch is already gone, the ref may be the last thing holding the commits, and a later prune drops it.
 - `update-ref` has none of git's own checks on a branch in use, so the cleaner makes them itself, and another way git comes to hold a branch would go unseen.
 - Claude Code documents no `pidDomain`. If its form changes, worktrees stay in use as before.
+
+## Added from spec 0037: what was weighed
+
+PACT-267. The spec file is gone (PACT-269); these are its reasons.
+
+- **`-D` (`--delete --force`).** Not taken: it would delete a branch that moved after the read.
+- **A stranded branch merged only into local `main`.** Kept: only a remote outlives the machine.
+- **Branches not named `worktree-*`.** Not offered: the cleaner can't tell whose they are.
+- **Telling a reused pid from its first owner.** Not tried: a reused pid just keeps the worktree.

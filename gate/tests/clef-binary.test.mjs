@@ -1,4 +1,4 @@
-// #PACT-91 C-U4 (spec 0005 U5): the pin-time ELF and PE report flags each library outside the allowed list, each wrong machine and each hybrid image, and the shipped sets raise no flag.
+// #PACT-91 C-U4: the pin-time ELF and PE report flags each library outside the allowed list, each wrong machine and each hybrid image, and the shipped sets raise no flag.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { binaryFlags, readElf, readPe } from './clef-binary.mjs';
