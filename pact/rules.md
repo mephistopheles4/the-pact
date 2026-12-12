@@ -50,9 +50,9 @@ offer I can take or leave in a second. Then carry on with what I chose.
   and put its verdict and counts in the record, never its raw output; where
   you can't run it, the ask isn't easy. Each is a checkpoint as above that
   no one holds, a lead in Auto mode included. Never easy: an install's apply,
-  `mise trust`, or a step that changes a security default, turns a control
-  off or loosens it, writes a secret, changes who a session acts as, or
-  starts anything that sends, fetches or posts off the machine, now or later.
+  or a step that changes a security default, turns a control off or loosens
+  it, writes a secret, changes who a session acts as, or starts anything that
+  sends, fetches or posts off the machine, now or later.
 - **Show your place.** At each workflow pick, stage change, skill or lens
   start, and checkpoint pick, print one short status line in chat before
   acting (for example, `▸ Stage: Design (Standard) · Skill:
