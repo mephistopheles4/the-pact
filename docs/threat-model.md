@@ -118,7 +118,7 @@ flowchart LR
   - *Whose text counts (`docs/agents/issue-tracker.md`, and `docs/agents/agent-apps.md` while an agent app is pinned):* governs pull request text, GitHub issue text until the repo's lock ticket closes its issues (after which GitHub issue text is outside text whoever wrote it), and the owner's private tracker.
   - *Checkpoint rule:* steps the rules keep for the owner (a merge, anything made public or sent beyond the record, a deletion nothing can restore) are the session's own logged pick, reviewed after, with no wait except the cleaner's override rule.
   - *Easy-asks rule:* covers two named local steps that no one holds (a head-chef lead in Auto mode included), and never covers an install apply, a loosened control, a secret, a change of identity, or a send off the machine.
-  - *Install apply:* a checkpoint like any other, the session's own logged pick, reviewed after, and never an easy ask. No pact rule makes it wait.
+  - *Install apply:* a checkpoint like any other, the session's own logged pick, reviewed after, and never an easy ask. No pact rule makes it wait; this repo's `AGENTS.md` asks for the owner's go-ahead before an apply here.
   - *Stop and removal rules:* as listed above.
   - *Spec-change rule:* a change that loosens the cleaner's checks or the pact's deny rules is a spec change.
 
@@ -204,7 +204,7 @@ flowchart LR
 **Residual classes:** `The pact gets loosened`, `Review rests on rules`.
 
 - **Rules this boundary rests on (each a control):**
-  - *Install apply:* a checkpoint like any other, the session's own logged pick, reviewed after, and never an easy ask. No pact rule makes it wait.
+  - *Install apply:* a checkpoint like any other, the session's own logged pick, reviewed after, and never an easy ask. No pact rule makes it wait; this repo's `AGENTS.md` asks for the owner's go-ahead before an apply here.
   - *Merges:* a merge is the session's own logged pick, reviewed after; Claude Code's prompts and classifier and the ruleset's checks stop one.
 
 - **Also accepted under `Review rests on rules`:**
@@ -313,7 +313,7 @@ flowchart LR
     - R3: a renamed copy of `gh.exe`, since every structural deny needs the word `gh`;
     - R10: in the caller's folder, `gh`'s `git` children honour that repo's hooks, `core.fsmonitor` and `core.sshCommand` with `GH_TOKEN` set (`gh` finds `git` through `safeexec`); no new reach;
     - R11: the credential helper's owner fallback (see *The owner fallback, by design*, under *Placeholder login*), a designed route, not a spelling gap: an ordinary git call on a repo no installation covers gets the owner's own credential (PACT-193);
-    - R12: the `CLAUDECODE` mark, which the install reads to keep the recorded `PATH`, can be spoofed; only the apply's checkpoint stands in front of it, and it doesn't wait;
+    - R12: the `CLAUDECODE` mark, which the install reads to keep the recorded `PATH`, can be spoofed; only the apply's checkpoint stands in front of it, and no pact rule makes that wait;
     - R14: a command that changes its own environment, in every harness: `env -u GH_CONFIG_DIR gh …`, `GH_CONFIG_DIR=<other> gh …`, `GIT_CONFIG_GLOBAL=<other> git push`, `GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=credential.helper … git push`, `PATH=<folder>:$PATH gh …`, a clear of the whole environment, or a program or script that drops `GH_CONFIG_DIR` before it starts `gh`, reaches the owner's login and credential. So does a shell profile that exports a token key or `GH_CONFIG_DIR`. A token value written inline (`GH_TOKEN=<value> gh …`) also stays in the transcript and the shell's history. The env rows that refused the inline shapes were deleted (PACT-258): they were speed bumps a script gets past, and in the guard audit they refused 53 calls, every one a mention (a pattern, a string, a fixture), never a change. The owner took usability ("they should be removed completely. It's pretty hard to tune something like that"). Against such a command, the placeholder and the hook's state checks catch accidents only.
 
     None is new reach: before the gh environment, a plain `gh` and the fallback both reached the owner's login. A steered session's reach to the owner's login is unchanged while the owner fallback stands. The routes that close R1 to R3 and R11 are PACT-193's work; R14 is the owner's trade.

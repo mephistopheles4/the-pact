@@ -13,4 +13,5 @@ The mismatch came from spec 0014, which recorded it as open for the owner. It wa
 
 ## Record
 
-- The pull request that carries this log, with its standards-pair review.
+- The pull request that carries this log: its body, and the Test round comment with both lens reports. No issue was filed for it.
+- PACT-269: the audit of the old specs that found the mismatch.
