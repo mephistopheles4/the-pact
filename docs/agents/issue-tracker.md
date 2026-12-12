@@ -476,3 +476,5 @@ Create a GitHub issue; in a repo under [Linear](#linear), a Linear item.
 ## When a skill says "fetch the relevant ticket"
 
 Run "Read an issue", then "Read an issue with editors" before acting on anything in it, and "Label actors" for its labels. Where GraphQL is refused, run the checker instead: [When GraphQL is refused](#when-graphql-is-refused).
+
+Under [Linear](#linear), read the item, its comments and each document `get_issue` lists. For a sub-issue, read the parent and its documents too.
