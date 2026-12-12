@@ -1889,7 +1889,7 @@ test('the usage switch is on while either line is set, and lists usage-pause.mjs
 // ------------------------------------------------------------ the agent-identity switch (#603, S7; C5)
 
 // #603 C5: the switch parses as on or off, a project render refuses it, and gh-app is on the TOOLS line exactly when it is on.
-// The password manager's VALUE line is read, a third value is not.
+// #PACT-232 C1: the password manager's VALUE line is read, a third value is not.
 test('the renderer lines: VALUE password-manager takes proton-pass or 1password, and no other value', () => {
   const parse = text => core.parseRenderLines(text.split('\n'), { project: false, hash: sha256 });
   assert.equal(parse(renderBase().in.replace('RESULT', 'VALUE password-manager 1password\nRESULT')).values.get('password-manager'), '1password');
@@ -1897,7 +1897,7 @@ test('the renderer lines: VALUE password-manager takes proton-pass or 1password,
   assert.equal(decided(() => parse(renderBase().in.replace('RESULT', 'VALUE password-manager bitwarden\nRESULT'))).fails[0], 'render-unknown-line');
 });
 
-// op, op.exe and the service-account token's variable are denied with signet on, whatever the setting.
+// #PACT-232 C10: op, op.exe and the service-account token's variable are denied with signet on, whatever the setting.
 test('signet\'s deny rules hold op, op.exe and OP_SERVICE_ACCOUNT_TOKEN, for Claude Code and in rules.json', () => {
   for (const r of ['Bash(op *)', 'PowerShell(op *)', 'Bash(op.exe *)', 'PowerShell(op.exe *)', 'Bash(*OP_SERVICE_ACCOUNT_TOKEN*)', 'PowerShell(*OP_SERVICE_ACCOUNT_TOKEN*)']) assert.ok(core.SWITCH_DENY.signet.includes(r), r);
   const ids = core.guardRules(['signet']).map(r => r.id);

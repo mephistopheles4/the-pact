@@ -248,8 +248,9 @@ how every session in every repo behaves. So:
 
 [Install from a release](../install.md#install-from-a-release) is the owner's how-to, and [ADR 0208](../adr/0208-releases-are-tags-and-the-owner-makes-the-stable-ones.md) has the reasons.
 
-- **How the job numbers a tag.** On a green push, the release job tags `main`'s
-  tip as a beta of the next minor after the highest stable release, one past that
+- **How the job numbers a tag.** On a green push, while the repository
+  variable `PACT_RELEASES` is `on`, the release job tags `main`'s tip as a
+  beta of the next minor after the highest stable release, one past that
   minor's highest beta. It tags nothing when `main` has moved on, or when a
   release tag already points at the commit. It never makes a stable, `-rc` or
   major tag.

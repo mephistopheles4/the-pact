@@ -100,8 +100,10 @@ Claude Code's `settings.json` when `signet` or `agent-identity` is on.
   `agentModels`, unless an agent's file or setting names a model outright.
   A model your agents or tables name outright, such as `opus`, is written as it
   is in every harness, and the dry run warns for each other harness that may not
-  have it. Your own model names go into the rules and agent files, which sessions
-  read and may quote, so the dry run says so without printing them.
+  have it. In a table it warns only for a Claude name written like `Opus` or as
+  a full `claude-…` id. Your own model names go into the rules and agent files,
+  which sessions read and may quote, so the dry run says so without printing
+  them.
 - **Efforts.** `efforts` lists the efforts an `<effort>` model takes. An agent
   whose effort the harness doesn't take gets the nearest lower one it does, or
   its lowest, with a warning. A tier-table cell at such an effort stays as
@@ -115,8 +117,8 @@ Claude Code's `settings.json` when `signet` or `agent-identity` is on.
     permission-request tool are turned off, and the instructions open by saying to
     read only through shell commands that only read.
   - *Antigravity* gets the agents with its own names for the six tools the pact
-    uses. A tool it has no name for is dropped with a warning, and so is the
-    effort line.
+    uses. A tool it has no name for is dropped with a warning. The effort
+    line is dropped too, without one.
 - **Your own harness** goes under `harnesses.own`, as a description with the
   fields [below](#a-harness-description). It gets the
   cleaner's line in its rules only when it lists `cleaner` in `capabilities`.
@@ -962,21 +964,23 @@ share used, the line and the reset. It never stops a turn
   before it deletes the script.
 - **Where their figures come from.** Antigravity names its quota buckets itself:
   of the buckets for one window the most used counts, and one the script can't
-  place is listed under `unknown` in `~/.pact/usage/antigravity.json`. Codex
-  gives its hooks no quota, so the script reads it from the session's own
-  transcript, whose path Codex passes to the hook: the newest `token_count`
-  event in the last 256 KB, with its 5-hour and weekly windows. OpenAI doesn't
-  promise that file's format. When the path is missing or the file can't be
-  read, only an earlier figure less than an hour old can still count.
+  place is listed under `unknown` in `~/.pact/usage/antigravity.json`, when at
+  least one other bucket is placed. Codex gives its hooks no quota, so the
+  script reads it from the session's own transcript, whose path Codex passes to
+  the hook: the newest `token_count` event in the last 256 KB, with its 5-hour
+  and weekly windows. OpenAI doesn't promise that file's format. When the path
+  is missing or the file can't be read, only an earlier figure less than an hour
+  old can still count.
 - **Off, or Claude Code taken out.** The install takes out the hook entries
   and the pact's `statusLine`, and puts your own status line command back
   exactly as it was. It reads your command back from the wrapped one, so a
   status line you changed by hand since the install stays as you left it.
 - **When it stays quiet.** A figure more than an hour old, or past its reset, is
   never used. Claude Code gives figures only on a subscription, after the first
-  reply, and a subagent is never told. Antigravity's app, its IDE extension and
-  `-p` runs get a figure only while a command-line session wrote one within the
-  hour. The script makes no network call, and any error ends it with no output.
+  reply, and a Claude Code subagent is never told. Antigravity's app, its IDE
+  extension and `-p` runs get a figure only while a command-line session wrote
+  one within the hour. The script makes no network call, and any error ends it
+  with no output.
 - **Limits.** Your wrapped command has no time limit of its own, as an
   unwrapped status line has none. On Windows, the snapshot command runs your
   command through the shell `SHELL` names only when that is a Windows path;
