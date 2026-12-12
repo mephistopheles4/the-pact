@@ -21,3 +21,17 @@ Amends [ADR 0171](0171-the-scriptorium-page-has-a-fixed-path-in-the-claude-home.
 - **The install core is now installed, into the kit.** It runs nothing on import, but it is a file under the home folder that the kit's builder imports. The copy-set check still lets a gate file install only into the kit.
 - **The page holds more of the pact folder.** Harness descriptions and model names, which may name a provider account or project, sit in the page in plain text beside `config.json`, which already holds them. The page stays on the machine, which the threat model's scope leaves out.
 - **The view is not the install.** The line naming the configuration is a placeholder, since only the install computes its fingerprint; settings keys, hooks, tools and the review procedure are not shown. The install stays the authority on what a save installs.
+
+## The page guides a new reader (2026-12-01, PACT-143)
+
+This gathers the reasons of [spec 0021](https://github.com/mephistopheles4/the-pact/blob/ea956b7ee75e31d6252c3f13e44441d1aee31fb9/docs/spec/0021-scriptorium-visual-guidance.md), which the repo no longer holds (PACT-269). How the page works is in [Scriptorium](../scriptorium.md).
+
+- **The Inspect panel does one thing.** It shows the selected node. Whole-page lists, the skills among them, open in a dialog, like Settings and Agents.
+- **The step-by-step reading sits beside the table, under the canvas.**
+- **Dismissing the short guide lasts until a reload.** The page's own script writes nothing to browser storage.
+
+**Not chosen:**
+
+- **A Preview button and dialog.** It would repeat the run button beside it.
+- **Skills as a tab of the Inspect panel.** Clicking a node switched tabs under the reader.
+- **Remembering the dismissal across reloads.** It would need browser storage.

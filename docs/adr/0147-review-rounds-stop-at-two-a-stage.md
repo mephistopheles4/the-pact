@@ -1,5 +1,7 @@
 # Review rounds stop at two a stage
 
+**Amended** by PACT-148 (2026-12-01): a high security finding no longer reopens the stage by itself. It is an offer to the owner, and only a yes starts the count again with the security pair. Why is in [ADR 0065](0065-lenses-are-offers-and-the-sensitive-route-is-recommended.md#the-route-was-narrowed-2026-12-01-pact-148).
+
 #431. The pact's default Cost limits gain one row, Review rounds: at most two rounds at one stage, a spec or Test, follow-ups and closing reads included, the second declared final. A finding past the limit goes the row's At the limit way: a new low is noted in the review's record or filed, a new medium becomes a trade-off, a high security finding reopens the stage. The row is the owner's installed row word for word; its only authority is that row, and nothing else is copied from the owner's installed file. Decisions 418, 421, 432, 444, 458 and 465 were the goal holder's at level 3, not the owner's words.
 
 ## What changed

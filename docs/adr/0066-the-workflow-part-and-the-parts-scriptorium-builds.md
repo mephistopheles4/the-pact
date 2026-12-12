@@ -29,3 +29,24 @@ The rules file gains four open parts a home configuration may edit: `tiers`, `se
 - The QA pair at every build is no longer in the protected set: it is the default workflow's, editable behind the line (adversarial F7, R21).
 
 Superseded in part by [ADR 0068](0068-qualities-a-ranked-list-each-lens-checks-against.md) (a fifth part, `qualities`), [ADR 0069](0069-the-pact-is-vetted-like-a-skill.md) (the block-text and import checks go) and [ADR 0070](0070-the-builder-is-part-of-the-pact.md) (the builder file's presets and setups go; skills bind to stages).
+
+## Each workflow is its own file (2026-12-01, PACT-142)
+
+This gathers the reasons of [spec 0020](https://github.com/mephistopheles4/the-pact/blob/ea956b7ee75e31d6252c3f13e44441d1aee31fb9/docs/spec/0020-multi-workflow-playbook.md), which the repo no longer holds (PACT-269). The rules file now carries a short routing table, and each workflow is a playbook in `~/.pact/workflows/`. A person changes or adds one through `workflows` in `config.json`, the renderer and the install ([Scriptorium](../scriptorium.md#playbooks-of-your-own)).
+
+- **Codex and Antigravity cap the rules file's size,** and a second full stage table would have pushed toward those caps.
+- **The same path checks every playbook:** the block scan, the digest, the recorded diff and the security-defaults line.
+- An older `blocks/workflow.md` with the whole table inline still renders.
+
+**Not chosen:**
+
+- **Every workflow's table in the rules file.** Not taken, for its size.
+- **Editing `~/.pact/workflows/` directly.** It would skip those checks, for about 60 fewer lines of code.
+
+## The sensitive labels are data (2026-12-04, PACT-155)
+
+This gathers the reasons of [spec 0022](https://github.com/mephistopheles4/the-pact/blob/ea956b7ee75e31d6252c3f13e44441d1aee31fb9/docs/spec/0022-sensitive-work-as-settings.md), also gone from the repo. Labels and route are saved in the `sensitive` key, and the pact's own sentence is filled around them ([Updating later](../install.md#updating-later)).
+
+- **Why:** a saved block froze a copy of the policy's wording, so a later fix to it never reached that person.
+- **The side taken** is one copy of the wording over freedom to reword it. The key can't change the policy's words.
+- **Not chosen: dropping the older edit.** An edit to the `sensitive` part still renders, with a warning, and still can reword the policy. Nothing rewrites a person's file.

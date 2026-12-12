@@ -183,7 +183,10 @@ how every session in every repo behaves. So:
   `builder/presets/level-3-full.json`, also run
   `node builder/default-config.mjs` to refresh `builder/default-config/`, the
   pact's default configuration; `--check` exits 1, and a gate test fails,
-  while it is stale. A
+  while it is stale. Each file in `pact/workflows/` must equal what
+  `builder/parts.mjs` compiles from `DEFAULT_PARTS.playbooks`, so change both
+  together; `software-delivery.md` must always be there. How the page works for
+  its user is in [Scriptorium](../scriptorium.md). A
   person's own builder comes from the `/pact:scriptorium` (`pact-scriptorium`) command
   ([`pact/commands/scriptorium.md`](../../pact/commands/scriptorium.md)),
   which every install puts in place with the builder kit under
