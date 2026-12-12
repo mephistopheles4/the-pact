@@ -419,9 +419,11 @@ test('C8, C9, C12: three-harness identity apply installs all launchers and rules
   assert.doesNotMatch(applied.stdout, /example-owner-claude|example-owner-codex|example-owner-antigravity/, applied.out);
   assert.deepEqual(guardFiles(h), ALL_GUARD_FILES);
 
-  // Byte caps and zero Claude rules body drift across settings-env.
-  const body = text => text.slice(text.indexOf('\n## The moves'));
-  assert.equal(body(readFileSync(at(h, '.claude/CLAUDE.md'), 'utf8')), body(claudeOffRules.toString('utf8')));
+  // Byte caps and rendered identity guidance across Claude Code, Codex and Antigravity.
+  const claudeOnText = readFileSync(at(h, '.claude/CLAUDE.md'), 'utf8');
+  assert.match(claudeOnText, /plain `gh` failing with 401 is expected/);
+  assert.match(claudeOnText, /--provider claude/);
+  assert.doesNotMatch(claudeOffRules.toString('utf8'), /Use your pinned GitHub App|--provider/);
   assert.ok(readFileSync(at(h, '.gemini/AGENTS.md')).length <= 24000);
   assert.ok(readFileSync(at(h, '.codex/AGENTS.md')).length <= 32768);
   const cleanerPath = `${h.replaceAll('\\', '/')}/.pact/tools/cleaner.mjs`;
@@ -430,7 +432,6 @@ test('C8, C9, C12: three-harness identity apply installs all launchers and rules
   assert.ok(readFileSync(at(h, '.gemini/AGENTS.md'), 'utf8').includes(`- **Remove worktrees only through the cleaner,** \`node ${cleanerArg} show\``), 'antigravity literal cleaner path');
   assert.match(readFileSync(at(h, '.codex/AGENTS.md'), 'utf8'), /--provider codex/);
   assert.match(readFileSync(at(h, '.codex/AGENTS.md'), 'utf8'), /Remove worktrees only through the cleaner/);
-  assert.doesNotMatch(readFileSync(at(h, '.claude/CLAUDE.md'), 'utf8'), /--provider/);
 
   const claudeSettings = json(h, CLAUDE_SETTINGS);
   assert.equal(claudeSettings.autoCompactWindow, undefined);
