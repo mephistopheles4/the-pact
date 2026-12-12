@@ -1,6 +1,6 @@
 # Specs
 
-These specs were written as files. The spec of a change is now a Linear document on its item: see [the issue tracker doc](../agents/issue-tracker.md#a-changes-spec-is-a-document-on-its-item).
+These specs were written as files. The spec of a change is now a Linear document on its item: see [the issue tracker doc](../agents/issue-tracker.md#a-changes-spec-is-a-document-on-its-item). A file here counts only as `origin`'s default branch has it, as [the same doc](../agents/issue-tracker.md#linear) says.
 
 Every file here is public, so a spec holds nothing a public record may not: no secret, personal detail, open security reason, weakness in others' software that is not yet public, or tracker links or workspace/project IDs beyond a short `<KEY>-<n>` id.
 

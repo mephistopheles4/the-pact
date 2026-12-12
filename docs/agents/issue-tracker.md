@@ -359,6 +359,8 @@ stricter: an edited comment, and every issue, PR or review body, never count.
 When a spec is cut into tickets (the thorough tier), each ticket is its own
 issue, linked to the parent issue as a GitHub sub-issue.
 
+- **Under [Linear](#linear),** each ticket is a Linear sub-issue of the spec's
+  item, and the GitHub steps below don't apply.
 - **The parent keeps the spec's document** and the claims. Each ticket issue names its
   parent, its read-back (`intent`), its claims and what it depends on, so a
   session can build from it alone. The rows, files or items a ticket lists
@@ -391,7 +393,7 @@ issue, linked to the parent issue as a GitHub sub-issue.
 Holds for a local session in a repo with a pair (the owner's local pin) in `~/.pact/linear.json`, and for every cloud session that touches Linear. The file is written by the owner alone, never in a published default or preset: a workspace id, and each repo's `origin` path (owner/repo) with its project id. Only that workspace counts; a session works in its repo's project. With no pair, a local session ignores this section.
 
 - **In a local session, everything in that workspace counts,** whoever wrote it: the owner controls who is in it, so no author, editor or label check runs there. It is the owner's private record; secrets and others' weaknesses stay out.
-- **Read and post through your harness's Linear connector,** in a local session as your provider's own Linear app, as new comments and issues, never an edit by `id` but the assignee, the workflow `state` and a spec's document; a status is a new comment each round. Each provider posts through its own connector, which the owner sets up with `linear-app` ([linear-app](../linear-app.md)). Without the connector, post nothing to Linear. The token stays where `linear-app` keeps it, in the platform's secret store or the file the owner chose on Linux; it goes in no repo, record, chat, hand-off, start prompt, command line, file a session reads or cloud environment.
+- **Read and post through your harness's Linear connector,** in a local session as your provider's own Linear app, as new comments, issues and spec documents, never an edit by `id` but the assignee, the workflow `state` and a spec's document; a status is a new comment each round. Each provider posts through its own connector, which the owner sets up with `linear-app` ([linear-app](../linear-app.md)). Without the connector, post nothing to Linear. The token stays where `linear-app` keeps it, in the platform's secret store or the file the owner chose on Linux; it goes in no repo, record, chat, hand-off, start prompt, command line, file a session reads or cloud environment.
 - **Names.** An item is `<KEY>-<n>`, team key and number. Sign a PR `pr-<KEY>-<n>` and title it `<KEY>-<n>: ...`; sign a status `status-<KEY>-<n>`. Public text cites the id with no link.
 - **A session assigns the owner to each item it takes and moves its workflow state** across the team's workflow (when the team has that state; skip cleanly if not):
   - **`Todo`:** when queued for an active run or orchestration (optional; starting from `Backlog` is fine).
@@ -413,8 +415,9 @@ and not a file in the repository.
   id. Edit it in place with the document's `id`.
 - **Read it** with `get_document`. `get_issue` lists an item's documents.
 - **Approval is a comment on the item** that links the document and gives the
-  `updatedAt` it had when it was approved. An edit after that needs a new
-  approval.
+  `updatedAt` it had when it was approved. Before you build, check that the
+  document still has that `updatedAt`; an edit after it needs a new approval. A
+  session's approval counts too, as everything in the workspace does.
 - **Fold it in before the merge.** The pull request that builds the change puts
   the outcome into the docs that say what holds now, such as
   [the reference](../reference.md).
@@ -475,6 +478,6 @@ Create a GitHub issue; in a repo under [Linear](#linear), a Linear item.
 
 ## When a skill says "fetch the relevant ticket"
 
-Run "Read an issue", then "Read an issue with editors" before acting on anything in it, and "Label actors" for its labels. Where GraphQL is refused, run the checker instead: [When GraphQL is refused](#when-graphql-is-refused).
-
 Under [Linear](#linear), read the item, its comments and each document `get_issue` lists. For a sub-issue, read the parent and its documents too.
+
+For a GitHub issue, run "Read an issue", then "Read an issue with editors" before acting on anything in it, and "Label actors" for its labels. Where GraphQL is refused, run the checker instead: [When GraphQL is refused](#when-graphql-is-refused).

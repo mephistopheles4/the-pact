@@ -26,7 +26,7 @@ Every issue carries one process tier, as a label. A tier says how much checking 
 | Label | Checking |
 | --- | --- |
 | `tier:quick` | Small, one session, no plan: tests, then the QA pair offered. |
-| `tier:standard` | A short spec on the issue, read for what is unstated; one build session, ending with tests and the lenses the diff calls for offered, the QA pair always among them. |
+| `tier:standard` | A short spec, [a document on the item](issue-tracker.md#a-changes-spec-is-a-document-on-its-item), read for what is unstated; one build session, ending with tests and the lenses the diff calls for offered, the QA pair always among them. |
 | `tier:thorough` | A spec read before the owner approves it, cut into tickets, each its own sub-issue of the spec's issue; one build session per ticket, each ending with tests and the lenses the diff calls for offered, the QA pair always among them. |
 
 The suggested model and effort for each phase are a line on the issue next to the tier, not labels, for example "Plan: Opus, high. Build: Sonnet, medium."
