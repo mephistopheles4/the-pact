@@ -4,9 +4,21 @@ Scriptorium is an offline page that edits your pact configuration: the workflow
 with its lenses and skills, the tiers, the settings and the agents. Type
 `/pact:scriptorium` (`pact-scriptorium` in Codex and Antigravity) to build yours
 at `~/.pact/scriptorium.html`, and open it in a browser. Build it again after your
-skills, commands, agents or configuration change. What goes into it, and where it
-may be written, is in [the builder page](agents/install.md) and
-[ADR 0171](adr/0171-the-scriptorium-page-has-a-fixed-path-in-the-claude-home.md).
+skills, commands, agents or configuration change. What goes into it is in the
+**The builder page** entry of [the install notes for agents](agents/install.md), and
+where it may be written in [ADR 0174](adr/0174-the-scriptorium-page-shows-the-harnesses-and-lives-in-the-pact-folder.md).
+
+<!-- toc -->
+
+- [Around the page](#around-the-page)
+- [The canvas and playbooks](#the-canvas-and-playbooks)
+- [Skills and their status](#skills-and-their-status)
+- [Playbooks of your own](#playbooks-of-your-own)
+- [Sensitive work as settings](#sensitive-work-as-settings)
+- [Saving](#saving)
+- [What the page keeps and sends](#what-the-page-keeps-and-sends)
+
+<!-- /toc -->
 
 ## Around the page
 
@@ -24,14 +36,15 @@ may be written, is in [the builder page](agents/install.md) and
   as a table or step by step.
 - **Inspect** shows only what you select on the canvas.
 - **Run it through** plays the playbook at the tier you pick, with the sensitive
-  route on or off. A skill the session uses shows green. One it only offers shows
-  amber. Skills play in the order the stage runs them.
+  route on or off. A skill the session uses shows green. One it offers, or uses only
+  under a condition written in words, shows amber. Skills play in the order the stage runs them.
 
 ## Skills and their status
 
 Each skill is Installed, Missing or Unscanned. A browser can't look at your disk,
 so only a page that `/pact:scriptorium` built knows what you have, as it was at
-that moment. A pact command's status follows your Commands setting.
+that moment. The page the installer's first run builds has no list of your skills, so
+it can show one you have as Missing. A pact command's status follows your Commands setting.
 
 ## Playbooks of your own
 
@@ -40,24 +53,32 @@ Ask in chat for a new workflow or a change to one, or write it yourself:
 1. Put its text in `~/.pact/blocks/`, as `workflow-<id>.md`.
 2. Add `{ "id": "<id>", "file": "workflow-<id>.md" }` to `workflows` in
    `~/.pact/config.json`.
-3. Add its row to the Workflow table, with an edit to the `workflow` part. A
-   session finds a playbook through that table, so the file alone isn't enough.
-4. Run the install.
+   With no such file yet, start it as `{ "schema": 1, "base": "default" }`.
+3. Add its row to the Workflow table, or no session finds it. Copy the whole table
+   from your rules file into `~/.pact/blocks/workflow.md`, add the row, and add
+   `{ "mark": "workflow", "op": "replace", "file": "workflow.md" }` to `edits` in
+   `~/.pact/config.json`. The
+   [example configuration](../examples/pact-config/config-parts.json) has an edit of
+   this kind.
+4. Run the install's dry run, then its apply.
+
+To change a playbook the pact ships, do steps 1, 2 and 4 with that playbook's own id.
 
 - **Limits.** At most 12 entries. An id is 1 to 64 lowercase letters, digits and
   hyphens, used once, and not a Windows device name. The file is a flat lowercase
-  `.md` name, and its text is at most 16 KiB.
+  `.md` name of at most 64 characters before `.md`, so an id of up to 55 fits
+  `workflow-<id>.md`. Its text is at most 16 KiB.
 - **Your own Workflow table.** If your configuration replaces the `workflow` part,
   a playbook the pact ships later installs its file, but you add its row.
 - **Never edit `~/.pact/workflows/`.** The install writes that folder. It refuses
   when a new playbook would land on a file it didn't put there, and it counts an
   edit to one it did as drift. Edit the block.
 - **In a builder file,** `playbooks` holds 1 to 12 playbooks, and exactly one is
-  the default. `kind` is `coding` or `general`: in a `general` one, offering half
-  a lens pair draws no warning.
+  the default. `kind` is `coding` or `general`: in a `general` one that isn't the
+  default, offering half a lens pair draws no warning.
 - **Skill packs** a playbook lists are names only. The install never fetches them.
-- **The Sensitive route column** in the Social Media Post and Website playbooks
-  says what to check before publishing. It adds nothing to the
+- **The Sensitive route column** in Social Media Post says what to check before
+  publishing. In Website it sends that part to Software Delivery. Neither adds to the
   [sensitive-work list](install.md#updating-later).
 
 ## Sensitive work as settings
@@ -68,7 +89,8 @@ the pact's wording goes around them. The key's fields and limits are in
 
 ## Saving
 
-1. **Export** shows each file a save would write, with anything to fix first.
+1. **Export** shows the configuration and agent files a save would write, with
+   anything to fix first. A save to a folder also updates `builder.json`.
 2. **Save to a folder** writes them into the folder you pick: choose `~/.pact`. In
    a browser with no folder picker, download each file and put it where the page
    says. Agent files are always downloads, for `~/.claude/agents`.
@@ -82,8 +104,18 @@ keeps the commands, tools, decision model, harnesses and agent settings you didn
 change, and copies the old `config.json` and `builder.json` to `.bak` files. It
 writes nothing when it can't read the `config.json` there.
 
-A downloaded `config.json` can't see yours. First copy across your `commands`,
-`commandsOff`, `tools` and `harnesses`, or the next install goes without them.
+**A save does not keep these:**
+
+- **`settings`:** the usage lines, the auto-compact window, agent identity, the
+  password manager and the setup offer. The page starts each at the pact's default,
+  not at yours. Set them again under Settings before you save, or copy them back from
+  `config.json.bak`.
+- **`edits` and `workflows` you wrote by hand** since the page was built. Build the
+  page again first.
+
+A downloaded `config.json` can't see yours, so it keeps none of it. Before you put it
+in place, copy across your `settings`, `commands`, `commandsOff`, `tools`,
+`decision-model`, `harnesses` and `agents`, or the next install goes without them.
 
 ## What the page keeps and sends
 

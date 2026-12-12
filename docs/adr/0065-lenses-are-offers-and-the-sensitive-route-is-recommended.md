@@ -1,5 +1,7 @@
 # Lenses are offers, and the sensitive route is recommended
 
+**Amended** by PACT-148 (2026-12-01): the list below is now auth, crypto and data migrations, and only a label match counts. See [the route was narrowed](#the-route-was-narrowed-2026-12-01-pact-148).
+
 The rules file no longer runs any lens by default. A session offers each lens with a one-line reason, and the owner answers. Sensitive work is no longer forced to the thorough route: a session that sees it says why in one line in its tier proposal and recommends the sensitive route, and the owner takes it or not. This supersedes [ADR 0060](0060-the-moves-are-the-owners-practices-and-the-pact-leans-on-judgment.md) in part, for the defaults sentence and the lens table, and [ADR 0046](0046-the-protected-set-is-five-items.md) in part, for what protected items 2 and 3 hold (#262, phase 1).
 
 ## What changed

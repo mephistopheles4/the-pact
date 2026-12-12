@@ -1,5 +1,7 @@
 # The builder is part of the pact
 
+**Amended** by PACT-141 (2026-11-30): the commands are named `/pact:<name>`, and the safe ones are on by default. See [the commands are named and on by default](#the-commands-are-named-and-on-by-default-2026-11-30-pact-141).
+
 Every install puts in place the `/scriptorium` command and the builder kit it runs from, so a person builds their own Scriptorium page from their Claude home, with no clone. The page ships presets, starts from one, and binds skills to the workflow's stages (#262 phases 2 and 3, folding in #203's T3; the owner's decisions in chat).
 
 ## What changed

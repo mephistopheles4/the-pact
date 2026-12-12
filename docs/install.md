@@ -522,12 +522,12 @@ parts:
   - **A command this commit doesn't hold.** A name the block marks
     `(not in this commit)` refuses. Leave it out of the list until a commit
     ships it.
-- **`Tools:`.** The pact's own tools, the poster and the cleaner, each `on` or
+- **`Tools:`.** The pact's own tools, such as the poster and the cleaner, each `on` or
   `off`, and `(not in this commit)` for one the commit doesn't hold. A tool
   is off unless you turn it on: list its name in the `tools` key of
   `~/.pact/config.json`, as `"tools": ["poster"]`, or tick it under
   Pact tools in the builder's Settings. A preset or a shared builder file
-  never turns one on. Of these tools only `cleaner` can be turned on as an
+  never turns one on. Of the opt-in tools only `cleaner` can be turned on as an
   [easy ask](adr/0212-easy-asks-are-a-closed-list.md): each of the others can send
   or fetch off the machine, or holds an identity. A change to any other
   configuration key is never one. Each tool that is on gets a `WARN` line, word for word:
@@ -804,15 +804,17 @@ each offer in `~/.pact/projects.txt`, which the install never reads, writes or
 deletes. Each line is `offered`, `done` or `never`, then the repository, and any line for a repository silences the offer there. To be offered again, delete the project's line. Turning `inscribe` off in `commandsOff` takes the offer out of the rules too ([ADR 0210](adr/0210-the-setup-offer-is-rules-text.md)). `checkpoint-stops` is retired: no checkpoint waits, and a configuration or project file that still sets it gets a dry-run WARN and the key is ignored. The canvas edits the workflow playbooks (`config.json.workflows` with `blocks/workflow-<id>.md`), Settings
 the tiers and sensitive work, and the Agents dialog the lens roster, the
 qualities and the cost limits; `examples/pact-config/config-parts.json` edits `tiers`, `workflow`, `lenses` and `qualities`, with the
-session line and the `sensitive` key set. The `sensitive` key holds your labels
+session line and the `sensitive` key set.
+
+The `sensitive` key holds your labels
 (`items`), the route's `tier`, `plan` and `build`, and the `stage` that offers
 the security pair once more (Test when left out). `items` holds 1 to 20 labels,
 each one line of at most 60 characters with no comma, colon or bar; `plan` and
 `build` are each a model and an effort, such as `planning model, high`. Text
 added after the `sensitive` part (`add-after`) can stand beside the key; an edit
-that replaces or removes the part can't. A project can't set the key: it adds
+that replaces or removes the part is refused while the key is set. A project can't set the key: it adds
 labels under "Sensitive work" in its instructions. The pact's own wording goes
-around them, so a change to it reaches you at the next install. An edit that
+around them, so a change to it reaches you at the next install. With no key, an edit that
 replaces the `sensitive` part still works, and its text stays as you saved it:
 the dry run warns of that, and saving again from a rebuilt Scriptorium page
 moves your choices to the key. The old `blocks/sensitive.md` is then unused,

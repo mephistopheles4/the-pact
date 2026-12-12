@@ -14,6 +14,6 @@ The session runs the dry run or check itself and records only the verdict and co
 
 ## What was weighed
 
-- **Open tests a session applies to any ask.** Not taken: the first draft had three, and the spec review found they let in steps that switch off a guard, send off the machine or trust a clone's configuration.
+- **Open tests a session applies to any ask.** Not taken: the first draft had three, and the spec review found they let in steps that switch off a guard, send off the machine or trust a clone's configuration ([log](../log/2026-11-28-easy-asks.md)).
 - **An install's apply as an easy ask.** Not taken: in this repo it needs the owner's go-ahead.
 - **A wait for what is "never easy".** Not added: the list says what isn't easy, and those steps stay ordinary checkpoints.
