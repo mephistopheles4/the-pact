@@ -11,7 +11,7 @@
 # unless its skipped tests match gate/tests/windows-skips.txt exactly. Its dry-run
 # step also makes a real Claude folder in the runner's throwaway home, as the
 # Linux container's image does, so the installer's real-folder guards run. A
-# third job, gate-macos (spec 0003 M7), runs the same two steps on a pinned
+# third job, gate-macos, runs the same two steps on a pinned
 # macOS arm64 image and fails unless its skipped tests match
 # gate/tests/macos-skips.txt exactly; its dry-run step plants a real Claude
 # folder as gate-windows's does, and a last step runs the pinned server once

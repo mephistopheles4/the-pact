@@ -2,7 +2,7 @@
 
 `clef` is an opt-in pact tool. It runs Clef, a small local decision model, with a pinned `llama-server` build and a pinned model file, on your machine, with no Ollama. It serves one of two models at a time: Clef-Flash (`flash`, the default) or full Clef (`full`, a larger model). It is off by default. [Turn it on](#turn-it-on) puts `clef` on your tools list; the install copies one script, `~/.pact/tools/clef.mjs`, and setup fetches the rest.
 
-The design is [spec 0002](spec/0002-clef-runner.md); [spec 0003](spec/0003-clef-macos.md) and [spec 0005](spec/0005-clef-everywhere.md) add platforms, and [spec 0011](spec/0011-coverage-hint.md#s9-full-clef-in-clef) adds full Clef. This page is for anyone who turns it on. Every command is `node ~/.pact/tools/clef.mjs <mode>`; below, `clef <mode>` is short for it.
+The reasons behind the design are in [ADR 0200](adr/0200-clef-runs-from-a-pinned-llama-server-behind-a-supervisor.md). This page is for anyone who turns it on, and [Changing the pins](#changing-the-pins) is for whoever maintains it. Every command is `node ~/.pact/tools/clef.mjs <mode>`; below, `clef <mode>` is short for it.
 
 <!-- toc -->
 
@@ -21,6 +21,7 @@ The design is [spec 0002](spec/0002-clef-runner.md); [spec 0003](spec/0003-clef-
 - [Things to know](#things-to-know)
 - [When the supervisor dies](#when-the-supervisor-dies)
 - [macOS](#macos)
+- [Changing the pins](#changing-the-pins)
 - [Turning it off and removing it](#turning-it-off-and-removing-it)
 
 <!-- /toc -->
@@ -34,11 +35,11 @@ The design is [spec 0002](spec/0002-clef-runner.md); [spec 0003](spec/0003-clef-
 | Linux x64 (glibc) | Vulkan when it finds the loader, else CPU | CPU, in a one-off run | Vulkan |
 | Linux arm64 (glibc) | CPU | CPU, in a one-off run | Vulkan, which is not offered yet |
 | macOS arm64 (Apple Silicon) | Metal, or CPU with `--cpu` | None | Metal and CPU |
-| macOS x64 (Intel) | CPU | CPU, in a one-off run without `-nr`, an argument CPU builds now get | The current arguments |
+| macOS x64 (Intel) | CPU | CPU, in a one-off run without `-nr`, an argument CPU builds now get ([why](#changing-the-pins)) | The current arguments |
 
 `setpriv` is a program from util-linux; `ls /usr/bin/setpriv` shows whether you have it. Without it Clef uses [the keeper](#when-the-supervisor-dies) to end the server, and setup needs nothing more from you.
 
-No CI job runs the real server: CI tests the tool with a stub. Setup refuses any other system, and a Linux without glibc (Alpine and other musl systems), with `clef-platform`.
+No CI job serves the model: CI tests the tool with a stub. The one run of a real server is `gate-macos`'s [smoke step](agents/gate-tests.md#running-the-gates-tests), which starts the pinned macOS build with `--version` and loads nothing. Setup refuses any other system, and a Linux without glibc (Alpine and other musl systems), with `clef-platform`.
 
 ## What your machine needs
 
@@ -56,7 +57,7 @@ No CI job runs the real server: CI tests the tool with a stub. Setup refuses any
 | `libgcc_s.so.1` | `GCC_3.4` | `GCC_3.0` | No |
 | `libgomp.so.1` | `GOMP_4.5` | `GOMP_4.5` | No |
 | OpenSSL 3: `libssl.so.3` and `libcrypto.so.3` | `OPENSSL_3.0.0` | `OPENSSL_3.0.0` | No |
-| `libvulkan.so.1` | For the Vulkan build only | Not used | It picks Vulkan when it finds it |
+| `libvulkan.so.1` | For the Vulkan build only | Not used | It picks Vulkan when it finds it in `/usr/lib`, `/usr/lib64`, `/usr/lib/x86_64-linux-gnu` or `/lib/x86_64-linux-gnu`, and nowhere else |
 
 Check glibc with `ldd --version`. Then find the libraries:
 
@@ -125,7 +126,10 @@ Only `clef setup --yes` fetches anything, and only these, each checked by size a
 | `flash` (default) | `Clef-Flash-Q4_K_M.gguf` | `huggingface.co/ggml-org/Clef-Flash-GGUF` | 6.7 GB | about **7.6 GB** |
 | `full` | `Clef-Q4_K_M.gguf` (the 27B) | `huggingface.co/ggml-org/Clef-GGUF` | 19.5 GB | about **22 GB** |
 
-The free disk is on the drive that holds your Claude home folder: setup refuses when the model, the archive, the unpacked files and a 10% margin do not fit. Downloads redirect only to a fixed list of hosts, over `https:` only. Everything lands in the clef folder, `<Claude home>/pact-clef/`, which no install writes or deletes.
+The free disk is on the drive that holds your Claude home folder: setup refuses when the model, the archive, the unpacked files and a 10% margin do not fit. Downloads go over `https:` only, and only to these hosts: `github.com`, `release-assets.githubusercontent.com`, `objects.githubusercontent.com`, `huggingface.co` and `us.aws.cdn.hf.co`. A redirect anywhere else is refused (`clef-redirect`). Everything lands in the clef folder, `<Claude home>/pact-clef/`, which no install writes or deletes.
+
+- **No proxy.** Setup connects directly. It sends no cookie or token, and reads no address from the environment.
+- **A broken model download** goes on from the bytes it has when you run `setup --yes` again, and the whole file is then hashed. The server archive starts again from nothing.
 
 ## Example machines
 
@@ -139,7 +143,7 @@ The owner's machine: Vulkan, a discrete GPU with 32 GB, `flash` (Q4_K_M), `-c 65
 
 ### One-off runs on CPU
 
-Before these platforms were added, the pinned server and the `flash` model ran six test cases on each machine below ([spec 0005 U10](spec/0005-clef-everywhere.md#u10-the-experiment-and-what-it-found)). The arguments were those of that time, `-c 16384 -ub 4096 -b 4096`, plus `-nr` except on the Intel Mac. They are now `-c 65536 -ub 8192 -b 8192`, and this page has no CPU figures for those. Ready is the time from the server's start. These are one-off runs, not a promise for yours.
+Before these platforms were added, the pinned server and the `flash` model ran six test cases on each machine below. The arguments were those of that time, `-c 16384 -ub 4096 -b 4096`, plus `-nr` except on the Intel Mac. They are now `-c 65536 -ub 8192 -b 8192`, and this page has no CPU figures for those. Ready is the time from the server's start. These are one-off runs, not a promise for yours.
 
 | Machine | CPU | CPUs, RAM | Ready | Median answer | Server's peak memory |
 | --- | --- | --- | --- | --- | --- |
@@ -193,6 +197,8 @@ This interface is V1's. It changes only through a spec change, which adds a `v` 
 
 **The answer** is built by the supervisor from checked values, never passed through from the server: `{"<id>": {"noul": n}}`, `{"<id>": {"score": n}}` or `{"<id>": {"choice": "<key>", "probabilities": {"<key>": n}}}`, with each `n` a finite number from 0 to 1 and each `choice` one of the keys you sent. Anything else, and every server error, is `502 {"error":"no-answer"}`. A caller should check the answer the same way and use only numbers and keys it sent. A refused request is a fixed 4xx with a reason word, never an echo of the request: more than 64 questions is `400 {"error":"body"}`. Before the server is ready, or while the supervisor stops, a valid request gets `503` (`not-ready` or `stopping`).
 
+**Nothing starts at login or boot.** Clef is no service: only `ensure` starts it. `setup.json` records `node`, the absolute path of the Node that ran setup, so a caller can start `clef.mjs` with the same one.
+
 The supervisor stops itself after 30 minutes with no forwarded request, when the server exits, and when its own script is gone or changed (a `clef` taken off the tools list, or an install that changed the tool).
 
 ## Things to know
@@ -201,6 +207,7 @@ The supervisor stops itself after 30 minutes with no forwarded request, when the
 - **A pin bump.** After an install that changes the pin table, `ensure` reports `not-set-up` with `pin-changed` (and `status` shows the old tag) until you run `clef stop` and then `clef setup --yes` (add `--variant full` if you use full Clef). Setup refuses `clef-running` while a supervisor lives.
 - **`CLAUDE_CONFIG_DIR`.** A value you set is accepted only as an absolute path, and the tool refuses it (`clef-home`) when the command starts from a folder that contains that Claude home folder, because a cloned project's settings can set that variable. Start from beside your Claude home folder, or from a subfolder of it other than `pact-clef/`, instead.
 - **Prompt size.** The server takes a prompt of up to 8,192 tokens, its batch size, counting the state, the questions and the model's own template. As a rough guide, 18,702 characters of English state came to 4,766 tokens, so keep a state under about 30,000 characters. A longer prompt gets `502 {"error":"no-answer"}`, and a body over 256 KB gets `413` first.
+- **Your environment doesn't reach the server.** Its arguments are fixed, and it gets a short named list of variables and a fixed `PATH`. No `GGML_*`, `LLAMA_*`, `HF_*`, `VK_*` or `NODE_*` variable passes, so none can tune it or pick a device.
 - **Logs.** `serve.log` in the clef folder holds counts, timings and reason words only, capped at 1 MB.
 
 ## When the supervisor dies
@@ -225,6 +232,29 @@ The server should not outlive its supervisor. What ends it depends on the platfo
 - **Quarantine.** The tool's own downloads carry no quarantine mark. If macOS still blocks `llama-server` at start ("cannot be opened" or "not verified"), run `clef verify` first. Once it passes, run `xattr -dr com.apple.quarantine <clef folder>/runtime`.
 - **The files.** `run.key` is mode 0600.
 - **Two more controls.** On macOS the caller's `TMPDIR` passes to the server, beside the named environment. A pin PR checks each Mach-O file in the build: thin, built for the row's CPU, no flags, its `minos` printed. The threat model lists both.
+
+## Changing the pins
+
+For a maintainer. The pin table is in [`pact/tools/clef.mjs`](../pact/tools/clef.mjs). In the tool, a pin pull request changes only that table and its file lists. It also updates the pinned names in [`clef.test.mjs`](../gate/tests/clef.test.mjs) and the versions on this page, and the security pair reads it ([ADR 0166](adr/0166-a-pinned-download-is-at-least-14-days-old.md) says what its record cites and how old a file must be).
+
+1. **Write the pin** by hand. For the server, set `SERVER.tag`, then each platform's `asset`, `size`, `sha256` and `kind`. For a model, set `commit`, `file`, `size` and `sha256`, and skip to step 4.
+2. **Print the file list.** Run this from the repo root, with a scratch folder outside the repo:
+
+   ```sh
+   node gate/tests/clef-files-list.mjs <scratch folder> [platform key ...]
+   ```
+
+   It downloads the pinned archive through the tool's own fetch, runs nothing from it, and prints the program's name (the row's `exe`), the `files` rows to paste and a library report. CI never runs it.
+3. **Read the report. Any flag stops the pin** and goes to the owner: a longer list of allowed libraries is a decision, not a fix.
+   - **macOS:** a library outside `@rpath/`, `@loader_path/`, `@executable_path/`, `/usr/lib/` and `/System/`; a search path that leaves the kept folder; an `@rpath/` name no kept file provides; a file that isn't built for the row's CPU alone. It also prints each file's `minos`, which sets the macOS version this page asks for. [`clef-macho.test.mjs`](../gate/tests/clef-macho.test.mjs) holds the bad cases.
+   - **Linux and Windows:** a library no kept file provides and the allowed list doesn't name, a file built for another CPU, and an ARM64EC image. On Linux it prints the glibc floor, which goes in the row's `glibc`, and the versions the [table above](#on-linux) gives. [`clef-binary.test.mjs`](../gate/tests/clef-binary.test.mjs) holds the bad cases.
+4. **Run the six cases** before the pull request merges. Set up the new pin from the branch's own `clef.mjs` on a real machine, and send the cases in [`clef-cases.json`](clef-cases.json) through the supervisor. Each must land in the same band as its `baseline`, or give the same top pick. Record each gap, a warm answer's time (the budget is 100 ms on the owner's GPU machine) and the peak memory. No script or CI job does this.
+
+The record also names the release page, says whether the release is marked immutable, and says it came from the `ggml-org` account.
+
+- **The sources are fixed.** A pin may name only `ggml-org/llama.cpp`, `ggml-org/Clef-Flash-GGUF` and `ggml-org/Clef-GGUF`. Moving one changes the tool and the gate test's own constants ([`clef.test.mjs`](../gate/tests/clef.test.mjs), "the shipped pin table passes the shape check, and fixes both repos").
+- **Two platforms may share an archive** only when their rows are equal field for field.
+- **Keep `-nr` on CPU builds.** It turns off weight repacking. Without it, build b12211 aborts while loading Clef-Flash on CPUs where it would repack: an Intel Xeon with AMX, Linux arm64 and Windows arm64 all failed. On the one CPU measured both ways it cost nothing measurable and cut peak memory from 7.6 to 5.1 GiB. Check this again before a new build drops it.
 
 ## Turning it off and removing it
 

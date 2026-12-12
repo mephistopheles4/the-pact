@@ -36,7 +36,10 @@ node ~/.pact/tools/cleaner.mjs remove [--recoverable] [--repo <dir>] [--worktree
 `--repo`: `node "$HOME/.pact/tools/cleaner.mjs" remove --repo <dir> --override <folder>=<tag>`.
 In Antigravity, the rendered rules file names the cleaner by its literal path
 (`node <home>/.pact/tools/cleaner.mjs show`) so commands stay prefix-matchable
-without `$HOME` expansion.
+without `$HOME` expansion. The dry run warns once that the rules file then holds
+your literal home path, however many tools it names. A home path with characters
+the install can't quote falls back to `"$HOME/.pact/tools/cleaner.mjs"`, which
+Antigravity can't match by prefix.
 The ask rule on the override matches any text that holds `cleaner.mjs`,
 `remove` and `--override` in that order, unsplit (see
 [Overriding a keep](#overriding-a-keep)).
@@ -56,23 +59,41 @@ The ask rule on the override matches any text that holds `cleaner.mjs`,
   untouched; remove those through the harness UI or in your own terminal. Each
   block ends with a tag. A block with a soft risk also prints an override tag,
   a warning and an undo line (see [Overriding a keep](#overriding-a-keep)).
-- `remove --yes` takes the tags `show` printed. It reads everything again and
-  removes a worktree only when its fresh tag is among them, then deletes its
-  branch ([The branch](#the-branch)), only when git exited 0 and the folder is
-  gone. It deletes a stranded branch the same way.
+  When candidates exist, `show` opens with a `SUMMARY:` line giving counts by
+  kind (removable, kept with reasons, needs override), prints every kept and
+  override block in full, and prints a sample of at most 5 removable blocks
+  (`and <N> more removable` when capped). It writes the complete list of blocks,
+  override pairs and tags to a per-repo file under the home folder
+  (`~/.pact-cleaner-show-<12-hex>.txt`, mode `0600`, refusing symlinks) and
+  prints `LIST: ~/.pact-cleaner-show-<12-hex>.txt`. When more than 5 removable
+  candidates exist, stdout's `RESULT: shown <n>` omits the inline tag list; with
+  0 candidates, `show` writes `RESULT: shown 0` to clear stale tags.
+- `remove --yes` takes tags from `show` (from stdout or its list file). It
+  checks each tag against the per-repo show list file (refusing symlinks), reads
+  everything again and removes a worktree only when its fresh tag is among them,
+  then deletes its branch ([The branch](#the-branch)), only when git exited 0
+  and the folder is gone. It deletes a stranded branch the same way. Any tag
+  not in the show list file (or when the file is missing) is not removed and
+  counts toward `changed`.
 - `remove --override` takes a folder and its 16-hex override tag, as
-  `<folder>=<tag>`, comma between pairs. It is the only way past a
+  `<folder>=<tag>`, comma between pairs, checked against the per-repo show list
+  file the same way. It is the only way past a
   refusal to remove a worktree, but for [settled submodules](#what-it-never-does).
 - `--recoverable` keeps more, so that only what can be recovered goes (see
   [With `--recoverable`](#with---recoverable)). Give it to both commands: a
   tag from a run without it never passes a run with it.
 
+The cleaner needs no Claude Code. With no `~/.claude` folder and no `claude` on
+`PATH`, `show` and `remove --yes` still work, also when run from a worktree
+outside `.claude/worktrees/`.
+
 The rules file's cleaner line names `show` and `remove`; `show`'s own
-last lines tell the rest: show you the name-back as printed, in a fenced
-code block, in chat only, so no name's marks can restyle it, give a record only
-the result line's counts, never the tags or the name-back, and run `remove`
-with the tags of the blocks shown, `--recoverable` or not, as a checkpoint;
-with an override tag, a third line, a checkpoint, says who may pass it.
+last lines tell the rest: show you the summary, kept and override blocks, and
+sample as printed, in a fenced code block, in chat only, so no name's marks can
+restyle it, give a record only the result line's counts, never the tags or the
+blocks, and run `remove --yes` with tags from that show run (from the output or
+its list file), `--recoverable` or not, as a checkpoint; with an override tag,
+a third line, a checkpoint, says who may pass it.
 
 ## What it keeps
 
@@ -99,7 +120,9 @@ with an override tag, a third line, a checkpoint, says who may pass it.
   own (the host name; on Linux the machine id and the pid namespace). A live or
   reused pid, no `pidDomain`, or one from another machine, container, sandbox
   or WSL start keeps the worktree; the next Claude Code start there clears the
-  file.
+  file. On macOS the cleaner expects `darwin:<host name, lower case>`, a form
+  not yet confirmed from a real status file. If Claude Code writes another, a
+  stopped session keeps its worktree until the next Claude Code start.
 - **Commits found nowhere else, on a detached HEAD:** a worktree whose
   detached HEAD has commits on no branch and no remote. After the folder
   goes, nothing would name them. On a branch the same commits are a soft risk
@@ -116,7 +139,7 @@ with an override tag, a third line, a checkpoint, says who may pass it.
   that is not known. Its worktree goes; the branch stays.
 - **A link anywhere inside, in every run**: "holds a link: remove the
   link itself first, never with a recursive delete, then the folder by hand".
-  Package links are the exception in the default mode (spec 0025): a link
+  Package links are the exception in the default mode: a link
   with a `node_modules` folder in its path, no part of the path named `.git`,
   that the listing showed as a link, and whose target, read as text and by
   the cleaner's own link walk (listings and link reads only, never a stat or
@@ -136,7 +159,7 @@ with an override tag, a third line, a checkpoint, says who may pass it.
   submodule first, since `--force`
   deletes their changed and untracked files; then, from the repository root,
   unlock it when locked, and run its `worktree remove --force` line.
-  **A settled submodule is the exception** in the default mode (spec 0028):
+  **A settled submodule is the exception** in the default mode:
   when every populated submodule is settled, the worktree gets a yes tag, its
   block says "submodules, clean, every commit on a remote; remove passes
   --force once for them", lists the submodules' ignored files, and `remove`
@@ -371,6 +394,9 @@ makes it refuse a branch already pushed. Then the branch still goes, by `git
 update-ref -d` with the tip that was read, when a remote-tracking ref holds the
 tip and no worktree, rebase or bisect uses it. The report gives the full tip:
 `git branch <name> <tip>` brings it back while a remote-tracking ref holds it.
+The branch's settings (`branch.<name>` in the repository's config) go too, as
+they do with `git branch -d`, so `git branch <name> <tip>` brings back
+the commits, not the upstream.
 
 Otherwise the branch stays, and the worktree still counts as removed. The line
 says why:
@@ -450,7 +476,8 @@ After it removes a worktree, the cleaner takes the background session that
 ran there off Claude Code's session list, the one `claude agents` and
 Desktop's sidebar show, with `claude rm`. The conversation stays: `claude
 --resume` lists it, and `claude --bg --resume <id>` continues it. Sessions
-Desktop started itself are left alone. Spec 0027 has the detail.
+Desktop started itself are left alone. [ADR 0201](adr/0201-the-cleaner-takes-a-removed-worktrees-session-off-the-list.md)
+has the reasons.
 
 **The match.** Claude Code keeps a folder per background session,
 `~/.claude/jobs/<short>/state.json`, naming the worktree it made. A worktree's
@@ -462,9 +489,25 @@ worktree as changed. A jobs folder, job folder or `state.json` that is a link
 or the wrong kind, one over 64 KiB, or one that doesn't parse leaves every
 session on the list; the run goes on.
 
+Claude Code documents neither that file nor its fields. The cleaner takes a job
+only when its folder name is 8 hex digits equal to `daemonShort`, its `template`
+is `bg` and its `sessionId` starts with those digits. If the form changes,
+sessions stay on the list and worktrees still go.
+
 **`show`** says, after the branch line, `its background session leaves the
 session list after removal; its conversation stays in claude --resume`, or
 `its session stays in the list: <reason>`.
+
+**When a session stays,** these reasons need a word more:
+
+- `more than one session names it`: two background sessions recorded the same
+  worktree, so neither is taken off.
+- `the session records disagree`: the branch the session recorded, or the
+  finished session's id, isn't this worktree's.
+- `it may still be running`: also printed when `claude agents` lists no such
+  session.
+
+To clear one by hand, check its worktree yourself, then run `claude rm <id>`.
 
 **A session whose worktree is already gone** gets its own block: `gone
 worktree <name>`, with a tag. A job counts when its path, normalised, is a
@@ -528,7 +571,7 @@ file contents, a stash subject or git's own output, but for one line. When
 git refuses to remove a worktree or delete a branch, `remove` prints `git said:` and git's last `fatal:`
 line (else its last `error:` line, else its first line), with the worktree's
 path, the repository's and your home folder made relative, any
-`user:password@` dropped, cut to 300 characters, escaped and in quotes. It
+`user:password@` dropped, cut to 300 characters, escaped (non-ASCII characters too) and in quotes. It
 can carry a file name, a lock's reason (a session's lock names its pid), and
 a path git writes in a form not made relative, such as a short name or
 another drive; a token in a URL's query is not dropped. It goes to chat only,
@@ -597,6 +640,9 @@ rules an older pact added, where its record lists them.
   folder is still there. If the report adds "it is a link" or "it holds a
   link", remove the link itself first, never with a recursive delete, so
   nothing outside the worktree is deleted through it.
+  This also happens when a forced removal fails part way, such as on a file held
+  open on Windows. The next `show` may not list the folder, or may keep it for
+  its submodule.
 - **"branch ... kept"** or **"stranded branch ... left"**: [The branch](#the-branch)
   says what to do for each reason.
 - **Exit 4 from the sessions check**: a file in `~/.claude/sessions/` did not

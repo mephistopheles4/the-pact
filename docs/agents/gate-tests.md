@@ -61,6 +61,7 @@ Read this before you pick a tier beyond what `AGENTS.md` gives, wait on CI, chan
   and opens a draft PR before Test. The Test record names each run's commit as
   GitHub shows it, which must be the head it cites. No local `full` at Test is
   kept as evidence, and a `changed` run never is.
+- **The macOS smoke step.** `gate-macos` ends by starting the pinned macOS Clef server once with `--version`, through [`.github/scripts/clef-smoke.mjs`](../../.github/scripts/clef-smoke.mjs). It downloads the real archive with clef's own fetch and loads no model. It runs only when the change touches `pact/tools/clef.mjs` or that script, or when the changed files can't be told.
 - **Waiting on CI:** check once every few minutes. If you watch instead, use
   `gh pr checks <n> --watch --interval 60` or
   `gh run watch <run-id> --interval 60`, never the default interval. Before
@@ -156,6 +157,7 @@ runs it before every `run_command`, `manage_task` `send_input`, and
   bare or behind `env`, `mise x|exec --` or `npx`. Its refusal is fixed text that
   names `athanor run fast`, `athanor run`, `athanor run changed` and the fallback. Commands it doesn't
   match pass silently: it is a nudge, not a control.
+- **How it reads a call.** In Antigravity, `run_command` is read as PowerShell on Windows and as Bash elsewhere. Text typed into a running program is read both ways, since its shell isn't known, and is refused if either reading matches.
 - **What it passes, silently:** `--list`, which runs nothing; a `fast` or
   `full` run with `--host-fallback=<reason>` (`changed` has no fallback: the
   runner rejects the flag there), and a `node --test` run with it as a word
@@ -194,6 +196,7 @@ runs it before every `run_command`, `manage_task` `send_input`, and
   on the next guarded call of every session open in that folder, before the
   permission check. So every change to `.agents/`, `.claude/settings.json`, or
   `.claude/hooks/` is read closely.
+- **Why the command in `.agents/hooks.json` looks as it does.** JSON can't hold a comment, so the reason is here. Antigravity runs the command under `cmd /c` on Windows, from `.agents/`, and elsewhere perhaps under `sh -c` from the repo root. So the command finds the script from wherever it starts, and its `-e` text holds no whitespace and no `$`, backtick, backslash, `%`, `!`, `<` or `|`, which one of those shells could change. Keep both when you edit it, and change the copy in [`athanor-guard.test.mjs`](../../gate/tests/athanor-guard.test.mjs) too.
 - **Keys stay out.** `.gitignore` ignores every `settings.json` and
   `settings.local.json` but `.claude/settings.json` (held to `hooks` alone by a
   gate test), and every `hooks.json` and `hooks.local.json` but
@@ -287,6 +290,7 @@ runs it before every `run_command`, `manage_task` `send_input`, and
   `install-harness.mjs` runs the install. A test that imports `payload.mjs`
   is picked for every agent-file change, so import it only to read the
   payload. A helper touches no file and starts no process when imported.
+- **A test that skips on Windows or macOS** goes, by file and name, into `gate/tests/windows-skips.txt` or `gate/tests/macos-skips.txt`. The job fails on a skip its list lacks, and on a listed skip that ran.
 - **Cutting an install case.** Cut an end-to-end install case only when an
   in-process row already checks its decision, and name that row on the issue.
   Keep at least one end-to-end case that drives each of the

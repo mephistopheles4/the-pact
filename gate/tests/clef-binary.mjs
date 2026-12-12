@@ -1,4 +1,4 @@
-// The ELF and PE report run at pin time (spec 0005 U5): reads, in node, the
+// The ELF and PE report run at pin time: reads, in node, the
 // dynamic section of each kept ELF file and the import tables of each kept PE
 // file, and flags any library the pin's hashes don't cover, any wrong machine
 // and any hybrid Windows image. Prints the row's glibc floor and the version
@@ -14,7 +14,7 @@ const PT_LOAD = 1;
 const PT_DYNAMIC = 2;
 const DT = { NULL: 0, NEEDED: 1, STRTAB: 5, VERNEED: 0x6ffffffe, VERNEEDNUM: 0x6fffffff };
 
-// Spec 0005 U5, with the lead's decision 93 (the OpenSSL 3 and Visual C++ names, and the two names kept to one file).
+// The libraries a build may take from the system. A longer list is a decision, not a fix (the clef doc, "Changing the pins").
 const LINUX_ALLOWED = [/^libc\.so\.6$/, /^libm\.so\.6$/, /^libpthread\.so\.0$/, /^libdl\.so\.2$/, /^librt\.so\.1$/, /^ld-linux-.+\.so\..+$/, /^libstdc\+\+\.so\.6$/, /^libgcc_s\.so\.1$/, /^libgomp\.so\.1$/, /^libssl\.so\.3$/, /^libcrypto\.so\.3$/];
 const LINUX_VULKAN = [/^libvulkan\.so\.1$/];
 const WIN_ALLOWED = [/^kernel32\.dll$/, /^advapi32\.dll$/, /^user32\.dll$/, /^shell32\.dll$/, /^ole32\.dll$/, /^ws2_32\.dll$/, /^ntdll\.dll$/, /^bcrypt\.dll$/, /^api-ms-win-.+$/, /^ucrtbase\.dll$/, /^msvcp140\.dll$/, /^vcruntime140\.dll$/, /^vcruntime140_1\.dll$/, /^crypt32\.dll$/, /^psapi\.dll$/];

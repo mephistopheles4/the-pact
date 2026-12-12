@@ -1,4 +1,4 @@
-// Writes the `files` lists of the clef pin table (PACT-61 spec 0002, S5): run
+// Writes the `files` lists of the clef pin table (PACT-61): run
 // by hand once per pin, never by the test runner (its name does not end
 // .test.mjs) and never installed. It fetches each pinned archive through the
 // tool's own exported fetch (the same redirect rule and whole-file size and
@@ -10,8 +10,7 @@
 //   node gate/tests/clef-files-list.mjs <scratch-folder-outside-the-repo> [platform-key ...]
 //
 // The scratch folder must not lie inside this repo. Nothing from the archives
-// is run. This is the only real download before T4. Importing this file does
-// nothing: it runs only as the entry script.
+// is run. Importing this file does nothing: it runs only as the entry script.
 import { mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { basename, join, relative, resolve } from 'node:path';
@@ -62,7 +61,7 @@ async function run(argv) {
     for (const l of entries.filter(e => e.kind === 'link' && inDir(e) && /\.so\.\d+$|\.\d+\.dylib$/.test(e.path) && e.target && !e.target.includes('/'))) copyOf.set(`${dir}${l.target}`, l.path.slice(dir.length));
     const rows = wanted.sort((x, y) => (x.path < y.path ? -1 : 1)).map(e => [e.path, e.data.length, createHash('sha256').update(e.data).digest('hex'), ...(copyOf.has(e.path) ? [copyOf.get(e.path)] : [])]);
     console.log(`copies kept under a soname: ${[...copyOf.values()].join(' ') || 'none'}`);
-    // The report on every row (spec 0003 M4, spec 0005 U5): a flag is a stop-and-ask.
+    // The report on every row: a flag is a stop-and-ask.
     const [os, arch] = key.split('-');
     const base = p => p.slice(dir.length);
     const named = new Map(wanted.filter(inDir).map(e => [base(e.path), e.data]));

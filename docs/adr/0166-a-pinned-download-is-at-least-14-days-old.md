@@ -1,6 +1,6 @@
 # A pinned download is at least 14 days old
 
-PACT-65 (T3 of spec 0002, [`docs/spec/0002-clef-runner.md`](../spec/0002-clef-runner.md), S2 pick 4). It constrains every later pin PR for `clef`.
+PACT-65 (T3 of spec 0002, [`docs/spec/0002-clef-runner.md`](https://github.com/mephistopheles4/the-pact/blob/ea956b7ee75e31d6252c3f13e44441d1aee31fb9/docs/spec/0002-clef-runner.md), S2 pick 4). It constrains every later pin PR for `clef`.
 
 ## Decision
 

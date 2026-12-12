@@ -20,3 +20,11 @@ A PreToolUse hook in this repo's `.claude/settings.json` refuses a host run of t
 
 - A bare `node --test` passes, as it skips the runner and its cap (ADR 0029).
 - It adds a Node start, about a tenth of a second on the Windows host, to every shell call in this repo.
+
+## Added from spec 0017: one script for Claude Code and Antigravity
+
+PACT-146. The spec file is gone (PACT-269); these are its reasons.
+
+- **One shared script.** `.claude/settings.json` and `.agents/hooks.json` run the same `.claude/hooks/athanor-guard.mjs`. A second copy of the guard per harness was rejected.
+- **Codex wasn't wired in that change.** `.codex/hooks.json` needs a trusted project and a trust step by hand for each hook's hash.
+- **Accepted:** the command starts a bare `node`, so a valid `NODE_OPTIONS` preload still loads. Standard input has no size cap, so a call of many MB can reach the 15 s timeout.

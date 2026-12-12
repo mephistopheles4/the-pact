@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Clef (PACT-61, spec 0002). An opt-in pact tool that runs Clef, the local
+// Clef (PACT-61, ADR 0200). An opt-in pact tool that runs Clef, the local
 // decision model, with a pinned llama.cpp server and a pinned model file: no
 // Ollama. Setup fetches and checks them; a supervisor on 127.0.0.1 serves them.
 //
@@ -51,7 +51,7 @@ import { inflateRawSync, gunzipSync } from 'node:zlib';
 
 // ---------------------------------------------------------------- the pin table
 
-/** The macOS arm64 build (spec 0003 M3), named by both darwin keys. */
+/** The macOS arm64 build, named by both darwin keys. */
 const MACOS_ARCHIVE = Object.freeze({ asset: 'llama-b12211-bin-macos-arm64.tar.gz', size: 16711245, sha256: '4da4edb437358d31d55938ad849d262ca31b0e0ffb35e9caedb727a0cd5a8f0f', kind: 'tgz', exe: 'llama-b12211/llama-server',
   files: Object.freeze([
   ['llama-b12211/LICENSE', 1078, '94f29bbed6a22c35b992c5c6ebf0e7c92f13b836b90f36f461c9cf2f0f1d010d'],
@@ -99,7 +99,7 @@ const MACOS_ARCHIVE = Object.freeze({ asset: 'llama-b12211-bin-macos-arm64.tar.g
   ['llama-b12211/llama-tts', 59144, '74b796837548030f0bddc6168c376f6cd4d8b3a797d3e43020156da589309cf1'],
   ]) });
 
-/** The server build (S5). `files` rows are [path in the archive, size, sha256]. */
+/** The server build. `files` rows are [path in the archive, size, sha256]. */
 export const SERVER = Object.freeze({
   repo: 'ggml-org/llama.cpp',
   tag: 'b12211',
@@ -456,13 +456,13 @@ export const SERVER = Object.freeze({
       ['llama-b12211/llama-tokenize', 40760, '814d69957f42d824a6d6cfc3c321a632377e2b5e204a142cc6840f8dd77dde36'],
       ['llama-b12211/llama-tts', 45600, '8c36b6d614595d05f022024645cb6d351010686bb66b803c62638ab773d97cf6'],
       ]) }),
-    // Spec 0003 M3: one macOS arm64 archive serves both keys; Metal or CPU is picked by the server's arguments.
+    // One macOS arm64 archive serves both keys; Metal or CPU is picked by the server's arguments.
     'darwin-arm64-metal': MACOS_ARCHIVE,
     'darwin-arm64-cpu': MACOS_ARCHIVE,
   }),
 });
 
-/** The `flash` model (S5), the default variant: a full commit, by sha256. */
+/** The `flash` model, the default variant: a full commit, by sha256. */
 export const MODEL = Object.freeze({
   repo: 'ggml-org/Clef-Flash-GGUF',
   commit: 'c3d925454595d792d5333da8b35f3c09911f7568',
@@ -471,7 +471,7 @@ export const MODEL = Object.freeze({
   sha256: 'eef2968c238a80d49d340430f22410ea3db9934ad1c6fdb233a503cbf9a9b54e',
 });
 
-/** The `full` model (spec 0011 S9): the 27B. */
+/** The `full` model: the 27B. */
 const FULL_MODEL = Object.freeze({
   repo: 'ggml-org/Clef-GGUF',
   commit: '415c1d23f2355fb087cfd4cdb2c04ff6422f4970',
@@ -483,7 +483,7 @@ const FULL_MODEL = Object.freeze({
 /** The pinned model of each variant. */
 export const MODELS = Object.freeze({ flash: MODEL, full: FULL_MODEL });
 
-/** Where each download may start, and the hosts a redirect may land on (S5). */
+/** Where each download may start, and the hosts a redirect may land on. */
 export const SOURCES = Object.freeze({
   server: Object.freeze({ origin: 'https://github.com', redirects: Object.freeze(['release-assets.githubusercontent.com', 'objects.githubusercontent.com']) }),
   model: Object.freeze({ origin: 'https://huggingface.co', redirects: Object.freeze(['us.aws.cdn.hf.co']) }),
@@ -509,7 +509,7 @@ export class Refused extends Error {
   }
 }
 
-// ---------------------------------------------------------------- the shape check (S5)
+// ---------------------------------------------------------------- the shape check
 
 /**
  * Why a path inside an archive, or a kept file's name, is not allowed, or null.
@@ -556,7 +556,7 @@ export function pinProblems(server = SERVER, model = MODEL, variant = 'flash') {
     if (typeof a.sha256 !== 'string' || !HEX64.test(a.sha256)) out.push('sha256');
     if (!Number.isSafeInteger(a.size) || a.size <= 0) out.push('size');
     if (a.kind !== 'zip' && a.kind !== 'tgz') out.push('kind');
-    // Spec 0005 U3: a Linux row names the glibc floor U5 found, as a string such as '2.35'.
+    // A Linux row names the glibc floor the pin-time report found, as a string such as '2.35'.
     if (key.startsWith('linux-') && !(typeof a.glibc === 'string' && /^2\.[0-9]+$/.test(a.glibc))) out.push('glibc');
     const rows = Array.isArray(a.files) ? a.files : [];
     const dests = new Set();
@@ -572,7 +572,7 @@ export function pinProblems(server = SERVER, model = MODEL, variant = 'flash') {
       }
     }
     if (rows.length && !rows.some(r => r[0] === a.exe)) out.push('exe');
-    // Spec 0003 M3: two keys may name one asset only when their rows are equal field for field.
+    // Two keys may name one asset only when their rows are equal field for field.
     if (keys.some(k => k !== key && server.archives[k].asset === a.asset && JSON.stringify(server.archives[k]) !== JSON.stringify(a))) out.push('asset-shared');
   }
   return [...new Set(out)];
@@ -602,7 +602,7 @@ export function destName(path, exe) {
  */
 export const destNames = (row, exe) => [destName(row[0], exe), ...row.slice(3)];
 
-// ---------------------------------------------------------------- the built URLs (S5)
+// ---------------------------------------------------------------- the built URLs
 
 function checkedUrl(raw, prefix) {
   const u = new URL(raw);
@@ -624,7 +624,7 @@ export function modelUrl(model) {
   return checkedUrl(`${SOURCES.model.origin}/${model.repo}/resolve/${model.commit}/${model.file}`, `/${model.repo}/resolve/${model.commit}/`);
 }
 
-// ---------------------------------------------------------------- the fetch (S6)
+// ---------------------------------------------------------------- the fetch
 
 /** One request, no proxy, no cookie, no token: each call makes its own agent. */
 export function makeTransport(https = { request: httpsRequest, Agent }) {
@@ -742,7 +742,7 @@ export async function fetchFile({ url, source, size, sha256, out, transport, sou
   return { ok: true };
 }
 
-// ---------------------------------------------------------------- archive readers (S6)
+// ---------------------------------------------------------------- archive readers
 
 const bad = msg => new Refused('clef-archive', msg);
 
@@ -825,7 +825,7 @@ export function readZip(buf, { maxBytes, want = () => true } = {}) {
 
 const octal = (buf, from, to) => parseInt(buf.toString('latin1', from, to).replace(/\0.*$/, '').trim() || '0', 8);
 
-/** The pax keys the tar reader ignores (spec 0003 M4): none changes an entry's name, link, size or bytes. */
+/** The pax keys the tar reader ignores: none changes an entry's name, link, size or bytes. */
 const PAX_QUIET = /^(?:SCHILY\.xattr\..+|LIBARCHIVE\..+|mtime|atime|ctime)$/;
 
 /** Checks a pax header's records ("<length> <key>=<value>\n", the length counting the whole record); refuses unless every key is a quiet one. */
@@ -872,7 +872,7 @@ export function readTgz(tgz, { maxBytes, want = () => true } = {}) {
     const type = String.fromCharCode(head[156] || 48);
     off += 512;
     if (type === 'x' || type === 'g') {
-      // Spec 0003 M4: a pax header of either kind holding only xattr, LIBARCHIVE and time keys is read and ignored; any other key refuses.
+      // A pax header of either kind holding only xattr, LIBARCHIVE and time keys is read and ignored; any other key refuses.
       if (off + size > buf.length) throw bad('an entry runs past the end of the file');
       paxQuiet(buf.subarray(off, off + size));
       off += Math.ceil(size / 512) * 512;
@@ -905,7 +905,7 @@ export function readTgz(tgz, { maxBytes, want = () => true } = {}) {
 /** Reads an archive by its kind. */
 export const readArchive = (kind, buf, opts) => (kind === 'zip' ? readZip(buf, opts) : readTgz(buf, opts));
 
-// ---------------------------------------------------------------- the clef folder and the platform (S3, S6)
+// ---------------------------------------------------------------- the clef folder and the platform
 
 /**
  * The Claude home folder: CLAUDE_CONFIG_DIR when set, which must be an absolute
@@ -935,10 +935,10 @@ export function accountHome() {
   }
 }
 
-/** The clef folder (S3). */
+/** The clef folder. */
 export const clefDir = home => join(home, 'pact-clef');
 
-/** The Vulkan probe (S6): looks for a loader file, runs nothing. */
+/** The Vulkan probe: looks for a loader file, runs nothing. */
 export function probeVulkan({ platform, exists = existsSync, systemRoot = process.env.SystemRoot ?? 'C:\\Windows' }) {
   if (platform === 'win32') return exists(join(systemRoot, 'System32', 'vulkan-1.dll'));
   return ['/usr/lib', '/usr/lib64', '/usr/lib/x86_64-linux-gnu', '/lib/x86_64-linux-gnu'].some(d => exists(`${d}/libvulkan.so.1`));
@@ -947,19 +947,19 @@ export function probeVulkan({ platform, exists = existsSync, systemRoot = proces
 /**
  * The platform key and why, or null when no archive fits. `machine` is what
  * os.machine() reports: an x64 node on an arm64 Windows machine runs the x64
- * build under emulation, where no Vulkan loader is checked (spec 0005 U4).
+ * build under emulation, where no Vulkan loader is checked.
  */
 export function pickPlatform({ platform, arch, vulkan, cpu, machine }) {
-  // Spec 0003 M4: every Apple Silicon Mac has Metal, so no probe decides it.
+  // Every Apple Silicon Mac has Metal, so no probe decides it.
   if (platform === 'darwin') {
     if (arch === 'arm64') return { key: `darwin-arm64-${cpu ? 'cpu' : 'metal'}`, backend: cpu ? 'cpu' : 'metal', why: cpu ? 'CPU forced by --cpu' : 'Apple Silicon: Metal' };
-    // Spec 0005 U4: an Intel Mac has a CPU build; node cannot tell Rosetta from one, so the words say what to use for Metal.
+    // An Intel Mac has a CPU build; node cannot tell Rosetta from one, so the words say what to use for Metal.
     if (arch === 'x64') return { key: 'darwin-x64-cpu', backend: 'cpu', why: 'x64 node: CPU build; on Apple Silicon, use an arm64 node for Metal' };
     return null;
   }
   const os = platform === 'win32' ? 'win32' : platform === 'linux' ? 'linux' : null;
   if (!os || (arch !== 'x64' && arch !== 'arm64')) return null;
-  // Spec 0005 U4: arm64 never picks Vulkan, a loader found or not.
+  // arm64 never picks Vulkan, a loader found or not.
   if (arch === 'arm64') return { key: `${os}-arm64-cpu`, backend: 'cpu', why: 'arm64: CPU (Vulkan on arm64 is not checked yet)' };
   const emulated = os === 'win32' && machine === 'arm64';
   const useVulkan = vulkan && !cpu && !emulated;
@@ -1006,14 +1006,14 @@ export function glibcBelow(have, floor) {
   return h1 < f1 || (h1 === f1 && h2 < f2);
 }
 
-/** The Visual C++ runtime files a Windows build imports (spec 0005 U4, decision 93): the x64 build also takes VCRUNTIME140_1. */
+/** The Visual C++ runtime files a Windows build imports: the x64 build also takes VCRUNTIME140_1. */
 const VC_RUNTIME = Object.freeze({ x64: ['MSVCP140.dll', 'VCRUNTIME140.dll', 'VCRUNTIME140_1.dll'], arm64: ['MSVCP140.dll', 'VCRUNTIME140.dll'] });
 
-// ---------------------------------------------------------------- setup (S6)
+// ---------------------------------------------------------------- setup
 
 const mb = n => `${(n / 1e6).toFixed(1)} MB`;
 
-/** Whether `child` is `parent` or below it, by the platform's own rules (Windows compares without case; with `fold`, so does a POSIX path, as macOS's default volume does, spec 0003 M4). */
+/** Whether `child` is `parent` or below it, by the platform's own rules (Windows compares without case; with `fold`, so does a POSIX path, as macOS's default volume does). */
 const insideOf = (child, parent, win, fold = false) => {
   const P = win ? win32 : posix;
   const f = s => (fold && !win ? s.toLowerCase() : s);
@@ -1129,18 +1129,18 @@ function modelPresent(dir, model) {
 export function planSetup({ dir, platform, arch, cpu = false, variant = 'flash', execPath, cwd, free, exists = existsSync, vulkan, server = SERVER, models = MODELS, glibc, machine, systemRoot = process.env.SystemRoot ?? 'C:\\Windows', readMachine = process.platform === 'win32' ? machineOf : () => undefined }) {
   const model = models[variant];
   assertPins(server, model, variant);
-  // Spec 0005 U4: no probe runs on macOS or on arm64, which never picks Vulkan.
+  // No probe runs on macOS or on arm64, which never picks Vulkan.
   const probes = (platform === 'win32' || platform === 'linux') && arch === 'x64';
   const pick = pickPlatform({ platform, arch, vulkan: probes ? vulkan ?? probeVulkan({ platform, exists, systemRoot }) : false, cpu, machine: machine ?? (platform === 'win32' ? readMachine() : undefined) });
   if (!pick || !server.archives[pick.key]) throw new Refused('clef-platform', `no pinned server build for ${platform} ${arch}`);
-  // Spec 0005 U4, before any fetch: the C library the pinned Linux builds need.
+  // Before any fetch: the C library the pinned Linux builds need.
   if (platform === 'linux') {
     const have = glibc === undefined ? runtimeGlibc() : glibc;
     const floor = server.archives[pick.key].glibc;
     if (have === null || have === '') throw new Refused('clef-platform', 'the pinned Linux builds need glibc; this system has none');
     if (glibcBelow(have, floor)) throw new Refused('clef-platform', `this system has glibc ${have}; ${pick.key} needs ${floor} or newer. Use a newer glibc distribution`);
   }
-  // Spec 0005 U4 (decision 93), before any fetch: the Windows builds import the Visual C++ runtime, which no archive carries.
+  // Before any fetch: the Windows builds import the Visual C++ runtime, which no archive carries.
   if (platform === 'win32') {
     const system32 = win32.join(systemRoot, 'System32');
     const missing = VC_RUNTIME[pick.key.includes('-arm64-') ? 'arm64' : 'x64'].filter(name => !exists(win32.join(system32, name)));
@@ -1293,7 +1293,7 @@ export function freeBytes(path) {
   }
 }
 
-// ---------------------------------------------------------------- verify (S6)
+// ---------------------------------------------------------------- verify
 
 /**
  * Re-hashes every kept file and the recorded model against the table: one line
@@ -1334,7 +1334,7 @@ export function verify({ dir, server = SERVER, models = MODELS }) {
   return { lines, failed };
 }
 
-// ---------------------------------------------------------------- the supervisor (S7)
+// ---------------------------------------------------------------- the supervisor
 
 const SETPRIV = '/usr/bin/setpriv';
 const IDLE_MS = 30 * 60_000;
@@ -1344,13 +1344,13 @@ const START_TIMEOUT_MS = 180_000;
 const MAX_BODY = 256 * 1024;
 const MAX_REPLY = 1 << 20;
 const MAX_QUESTIONS = 64;
-/** How long the supervisor waits for the keeper's {pid} (spec 0003 M5). */
+/** How long the supervisor waits for the keeper's {pid}. */
 const KEEPER_PID_MS = 10_000;
 const LOG_CAP = 1 << 20;
-/** The only names from the caller's environment that reach the supervisor and the server (S7). */
+/** The only names from the caller's environment that reach the supervisor and the server. */
 const ENV_PASS = Object.freeze(['SYSTEMROOT', 'WINDIR', 'TEMP', 'TMP', 'HOME', 'USERPROFILE', 'LOCALAPPDATA', 'XDG_RUNTIME_DIR']);
 
-/** How long the supervisor waits for the server's answer (spec 0005 U8): a CPU takes far longer than a GPU. */
+/** How long the supervisor waits for the server's answer: a CPU takes far longer than a GPU. */
 export const forwardTimeoutMs = backend => (backend === 'cpu' ? 180_000 : 60_000);
 
 /** The files the supervisor keeps in the clef folder. */
@@ -1401,7 +1401,7 @@ function logLine(dir, line) {
   }
 }
 
-/** Writes run.fail. `exit` is { stage, code, platform } when the server itself ended (spec 0005 U18). */
+/** Writes run.fail. `exit` is { stage, code, platform } when the server itself ended. */
 function writeFail(dir, reason, now = Date.now, exit = {}) {
   try {
     writeFileSync(runPaths(dir).fail, `${JSON.stringify({ time: now(), reason, ...exit })}\n`, { mode: 0o600 });
@@ -1410,7 +1410,7 @@ function writeFail(dir, reason, now = Date.now, exit = {}) {
   }
 }
 
-/** Spec 0005 U18: the fixed line for a server of this setup's build that ended while loading, or null. It holds the platform key and the recorded code, and no server text, token or key. */
+/** The fixed line for a server of this setup's build that ended while loading, or null. It holds the platform key and the recorded code, and no server text, token or key. */
 function loadCrashLine(fail, setup) {
   if (fail?.reason !== 'exit' || fail.stage !== 'load' || fail.platform !== setup.platform) return null;
   const hint = setup.backend === 'cpu' ? '' : '; try `clef setup --cpu`';
@@ -1425,7 +1425,7 @@ export function serveEnv(env, platform, runtime) {
   const root = env.SYSTEMROOT ?? env.SystemRoot ?? 'C:\\Windows';
   out.PATH = platform === 'win32' ? `${root}\\System32;${root}` : '/usr/bin:/bin';
   if (platform === 'linux') out.LD_LIBRARY_PATH = runtime;
-  // Spec 0003 M4: TMPDIR names the user's private temp folder on macOS; without it the process falls back to /tmp.
+  // TMPDIR names the user's private temp folder on macOS; without it the process falls back to /tmp.
   if (platform === 'darwin' && env.TMPDIR !== undefined) out.TMPDIR = env.TMPDIR;
   return out;
 }
@@ -1441,13 +1441,12 @@ export function supervisorEnv(env, platform, runtime) {
 export function serverArgs({ port, keyFile, modelPath, vulkan, metal, noDevice, cpu }) {
   // --cors-origins names an origin no page has, so a web page cannot read even the server's keyless /health.
   // -ub bounds the prompt: b12211 refuses one larger than a physical batch, so lowering it to save memory refuses long states again.
-  // Spec 0005 U4: -nr ends the list on a CPU backend; b12211 aborts loading Clef-Flash when the CPU backend repacks weights.
+  // -nr ends the list on a CPU backend; b12211 aborts loading Clef-Flash when the CPU backend repacks weights.
   return ['--host', '127.0.0.1', '--port', String(port), '--api-key-file', keyFile, '--no-webui', '--no-slots', '--cors-origins', 'http://127.0.0.1.invalid', ...(vulkan || metal ? ['-ngl', '99'] : []), ...(noDevice ? ['--device', 'none'] : []), '-c', '65536', '-ub', '8192', '-b', '8192', '-m', modelPath, ...(cpu ? ['-nr'] : [])];
 }
 
 /**
- * What ends the server when its supervisor dies (spec 0003 M2, pick 3; spec
- * 0005 U6): a job object on Windows, the keeper on macOS, and on Linux
+ * What ends the server when its supervisor dies: a job object on Windows, the keeper on macOS, and on Linux
  * setpriv's parent-death signal where /usr/bin/setpriv exists, else the keeper.
  */
 export function lifetimeLine({ platform, exists = existsSync }) {
@@ -1464,7 +1463,7 @@ const launchMessage = m =>
   isObj(m) && Object.keys(m).sort().join() === 'args,cwd,env,file' && typeof m.file === 'string' && Array.isArray(m.args) && m.args.every(a => typeof a === 'string') && typeof m.cwd === 'string' && isObj(m.env) && Object.values(m.env).every(v => typeof v === 'string');
 
 /**
- * The keeper (spec 0003 M5): forked by the supervisor with an IPC channel, it
+ * The keeper: forked by the supervisor with an IPC channel, it
  * is the server's parent and ends the server when that channel closes. It
  * reads no environment and works out no folder: it runs only what the
  * supervisor's one message names.
@@ -1577,7 +1576,7 @@ function httpJson({ port, path, method = 'GET', token, body, timeoutMs = 5000 })
 }
 
 /**
- * The live check (S7). No other process's command line is read and no helper
+ * The live check. No other process's command line is read and no helper
  * runs. A supervisor is live only when run.json's pid is alive and its /health
  * returns { run, pid, serverPid } equal to run.json's.
  * Returns { run, health } or null.
@@ -1658,7 +1657,7 @@ function releaseLock(dir, pid = process.pid) {
 }
 
 /**
- * One GET /props to the recorded loopback port (spec 0003 M6): the status code,
+ * One GET /props to the recorded loopback port: the status code,
  * 'timeout', 'refused' when nothing listens, or 'error'. The key, when given,
  * goes only to 127.0.0.1.
  */
@@ -1687,7 +1686,7 @@ export function probeProps({ port, key = null, timeoutMs = 5000 }) {
 const isServerRecord = r => isObj(r) && typeof r.run === 'string' && Number.isInteger(r.pid) && r.pid >= 2 && Number.isInteger(r.port) && r.port > 0 && r.port < 65536 && typeof r.started === 'string' && Number.isFinite(Date.parse(r.started));
 
 /**
- * The keeper line's second line (spec 0003 M6): ends a server a run.server
+ * The keeper line's second line: ends a server a run.server
  * record names only once it refuses no key and a wrong key and takes the run's
  * key. Returns { result: 'none' | 'ended' | 'dropped' | 'kept', pid }. The
  * caller holds run.lock and has checked that no live supervisor owns the run.
@@ -1921,7 +1920,7 @@ export async function serve({ dir, platform = process.platform, env = process.en
   const p = ready.paths;
   const watchedPath = fileURLToPath(scriptUrl);
   const own = fingerprint(watchedPath);
-  // The keeper is this module's own file, whatever script the supervisor watches (spec 0003: its own script, import.meta.url).
+  // The keeper is this module's own file, whatever script the supervisor watches.
   const scriptPath = fileURLToPath(import.meta.url);
   const serverKey = randomBytes(32).toString('hex');
   const runId = randomBytes(16).toString('hex');
@@ -1943,7 +1942,7 @@ export async function serve({ dir, platform = process.platform, env = process.en
   const done = new Promise(r => (resolveDone = r));
   const timers = [];
   let lines = 0;
-  // Spec 0003 M5: on the keeper line the supervisor's child is the keeper, and the server's pid comes from its first message.
+  // On the keeper line the supervisor's child is the keeper, and the server's pid comes from its first message.
   const useKeeper = line === 'keeper';
   let serverPid = null;
   let gotGone = false;
@@ -1951,7 +1950,7 @@ export async function serve({ dir, platform = process.platform, env = process.en
   const childExited = new Promise(r => {
     try {
       const keeperEnv = serveEnv(env, platform, p.runtime);
-      // Spec 0005 U6: the keeper's node never loads a kept library; the one message carries the server's environment.
+      // The keeper's node never loads a kept library; the one message carries the server's environment.
       if (platform === 'linux') delete keeperEnv.LD_LIBRARY_PATH;
       /** @type {Parameters<typeof fork>[2]} */
       const keeperOptions = { cwd: p.runtime, env: keeperEnv, stdio: ['ignore', 'pipe', 'pipe', 'ipc'], execArgv: [], windowsHide: true };
@@ -1967,7 +1966,7 @@ export async function serve({ dir, platform = process.platform, env = process.en
     child.on('error', () => r());
     if (useKeeper) {
       // Judged once the keeper has exited and its channel has closed, so every message it sent has been read: a keeper that ends without {gone} was killed, and its server lived until then.
-      // Not on 'close': the server holds the keeper's pipes, so they close only when the server goes (spec 0003 M5, as built).
+      // Not on 'close': the server holds the keeper's pipes, so they close only when the server goes.
       let exited = false;
       let disconnected = false;
       const judge = () => {
@@ -1996,7 +1995,7 @@ export async function serve({ dir, platform = process.platform, env = process.en
   const cleanFiles = () => {
     const cur = readJsonFile(rp.run);
     if (!cur || cur.run === runId) rmSync(rp.run, { force: true });
-    // Spec 0003 M6: this run's server record goes with its key, on the supervisor's own stop.
+    // This run's server record goes with its key, on the supervisor's own stop.
     if (readJsonFile(rp.server)?.run === runId) rmSync(rp.server, { force: true });
     // run.key is this run's only when it still holds this run's key; a newer run's is left alone.
     if (readFileSyncSafe(rp.key).trim() === serverKey) rmSync(rp.key, { force: true });
@@ -2207,7 +2206,7 @@ function stateOf(live) {
 }
 
 /**
- * `clef ensure` (S7): one result, { out, code }, with `note`, a line for stderr,
+ * `clef ensure`: one result, { out, code }, with `note`, a line for stderr,
  * after a load crash. It never fetches. States: ready, starting, not-set-up
  * (exit 3), failed (exit 4).
  * @param {{ dir: string, wait?: number, platform?: NodeJS.Platform, env?: NodeJS.ProcessEnv, execPath?: string, scriptPath?: string, supervisorCommand?: any, server?: any, models?: any, now?: () => number, procRoot?: string, kill?: any, liveCheck?: (dir: string) => Promise<any>, line?: string, sweep?: any }} opts
@@ -2250,7 +2249,7 @@ export async function ensure({ dir, wait = 0, platform = process.platform, env =
   rmSync(rp.run, { force: true });
   try {
     if (platform === 'linux') sweepOrphans({ dir, procRoot, kill });
-    // Spec 0003 M6: a server still loading under an old record is left to load; nothing new is spawned beside it.
+    // A server still loading under an old record is left to load; nothing new is spawned beside it.
     if (line === 'keeper' && (await sweep({ dir, boundMs: secs * 1000 })).result === 'kept') {
       releaseLock(dir);
       return { out: { state: 'starting' }, code: 0 };
@@ -2271,7 +2270,7 @@ export async function ensure({ dir, wait = 0, platform = process.platform, env =
 }
 
 /**
- * `clef stop` (S7): ends only the supervisor its /health just reported, then
+ * `clef stop`: ends only the supervisor its /health just reported, then
  * clears run.json, run.key and run.fail. With none live it ends nothing.
  * Returns { lines, code }.
  * @param {{ dir: string, platform?: NodeJS.Platform, procRoot?: string, kill?: any, waitMs?: number, line?: string, orphanWaitMs?: number, sweep?: any }} opts
@@ -2299,13 +2298,13 @@ export async function stopRun({ dir, platform = process.platform, procRoot, kill
     if (locked) releaseLock(dir);
   }
   rmSync(rp.run, { force: true });
-  // Spec 0003 M6: on the keeper line the key goes only when this stop held the lock, so a record kept by another holder keeps its key.
+  // On the keeper line the key goes only when this stop held the lock, so a record kept by another holder keeps its key.
   if (line !== 'keeper' || locked) rmSync(rp.key, { force: true });
   rmSync(rp.fail, { force: true });
   return { lines: [live ? 'stopped' : 'none running'], code: 0 };
 }
 
-/** `clef status` (S7): setup's platform, tag, backend, model prefix and variant, the run state, and the last failure word. Never a token, key or path outside the clef folder. */
+/** `clef status`: setup's platform, tag, backend, model prefix and variant, the run state, and the last failure word. Never a token, key or path outside the clef folder. */
 export async function statusRun({ dir, platform = process.platform, server = SERVER, models = MODELS, now = Date.now }) {
   const setup = readSetup(dir);
   const lines = [];
@@ -2313,7 +2312,7 @@ export async function statusRun({ dir, platform = process.platform, server = SER
   else lines.push(`platform: ${quote(setup.platform)}`, `tag: ${quote(setup.tag)}`, `backend: ${quote(setup.backend)}`, `model: ${quote(String(setup.model).slice(0, 8))}`, `variant: ${recordedModel(setup, models) ? variantOf(setup) : 'unknown'}`);
   const live = await liveSupervisor(dir);
   lines.push(`run: ${live ? (live.health.ready ? 'ready' : 'starting') : 'stopped'}`);
-  // Spec 0003 M6: a server record no live supervisor owns names an orphan.
+  // A server record no live supervisor owns names an orphan.
   const orphan = live ? null : readJsonFile(runPaths(dir).server);
   if (isServerRecord(orphan)) lines.push(`orphan: pid ${orphan.pid}`);
   const f = readJsonFile(runPaths(dir).fail);
@@ -2349,7 +2348,7 @@ function folderBytes(path) {
 }
 
 /**
- * `clef remove` (S7): prints the clef folder and its size. With `yes` it stops a
+ * `clef remove`: prints the clef folder and its size. With `yes` it stops a
  * live supervisor, then deletes the clef folder, following no link out of it.
  * @param {{ dir: string, yes?: boolean, platform?: NodeJS.Platform, procRoot?: string, kill?: any, line?: string, orphanWaitMs?: number, sweep?: any }} opts
  */
@@ -2409,7 +2408,7 @@ export async function main(argv, { env = process.env, platform = process.platfor
     return 2;
   };
   const [mode, ...rest] = argv;
-  // Spec 0003 M5: the keeper is dispatched before any folder work, and reads nothing from the environment.
+  // The keeper is dispatched before any folder work, and reads nothing from the environment.
   if (mode === 'keep' && rest.length === 0) {
     try {
       keep();
@@ -2471,7 +2470,7 @@ export async function main(argv, { env = process.env, platform = process.platfor
     } catch (e) {
       return e instanceof Refused ? refuse(e.code, quote(e.message)) : refuse('usage', 'the clef folder cannot be checked');
     }
-    // Every other mode starts from the clef folder, and none starts a program by a bare name (S6).
+    // Every other mode starts from the clef folder, and none starts a program by a bare name.
     try {
       mkdirSync(dir, { recursive: true, mode: 0o700 });
     } catch {
@@ -2513,7 +2512,7 @@ export async function main(argv, { env = process.env, platform = process.platfor
     const locked = yes ? takeLock(dir) : true;
     if (!locked) return refuse('clef-running', 'a supervisor is starting; run `clef stop` first');
     try {
-      // Spec 0003 M6 step 7: a server still loading under an old record keeps setup off its files. The plan only reads the record; --yes sweeps it.
+      // A server still loading under an old record keeps setup off its files. The plan only reads the record; --yes sweeps it.
       if (lifetimeLine({ platform, exists }) === 'keeper') {
         const rec = readJsonFile(runPaths(dir).server);
         const kept = yes ? (await sweep({ dir, boundMs: orphanWaitMs })).result === 'kept' : isServerRecord(rec) && pidAlive(rec.pid);

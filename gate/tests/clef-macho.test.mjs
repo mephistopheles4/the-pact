@@ -1,4 +1,4 @@
-// Spec 0003 M4 (C-M3): the pin-time Mach-O check flags each load the pin's hashes would not cover.
+// #PACT-82 C-M3: the pin-time Mach-O check flags each load the pin's hashes would not cover.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { machoFlags } from './clef-macho.mjs';
@@ -60,7 +60,7 @@ for (const [label, plant, says] of [
   });
 }
 
-// #PACT-91 C-U4 (spec 0005 U5): the check takes the thin arch from the row.
+// #PACT-91 C-U4: the check takes the thin arch from the row.
 const X86 = 0x01000007;
 const x86set = () => new Map([
   ['llama-server', macho([['rpath', '@loader_path'], ['load', '@rpath/libggml.0.dylib'], ['load', '/usr/lib/libSystem.B.dylib']], { cpu: X86 })],

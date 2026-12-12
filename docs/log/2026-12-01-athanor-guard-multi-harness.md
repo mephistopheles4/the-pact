@@ -9,7 +9,7 @@
 ## Record
 
 - Issue: `PACT-146`
-- Spec: [`0017-athanor-guard-multi-harness.md`](../spec/0017-athanor-guard-multi-harness.md)
+- Spec: [`0017-athanor-guard-multi-harness.md`](https://github.com/mephistopheles4/the-pact/blob/ea956b7ee75e31d6252c3f13e44441d1aee31fb9/docs/spec/0017-athanor-guard-multi-harness.md)
 - Plan: `735a844c`
 - Design: round 1 `f997a11a`, status `9a2b72dc`, round 2 (final) `5e40a5f4`, status `9c7a2d09`
 - Test: round 1 `7a508b48`, status `77d71d08` (round 2 final & final status logged on `PACT-146`)
