@@ -27,7 +27,7 @@ configurations. Cover these six sections:
    `~/.pact/config.json` baseline, or copy `builder/default-config/` first if none
    exists, and never edit live installed rules or `~/.pact/workflows/` files directly), preserve `adversarial-lens` and
    `data-lens` offers unless you decline them at a flagged checkpoint, and
-   take effect only after an install dry run and your explicit apply go-ahead.
+   take effect only after an install's dry run and apply.
 3. **Scriptorium.** Point to `~/.pact/scriptorium.html` to inspect or edit the
    configuration visually in a browser, and name `/pact:scriptorium` (`pact-scriptorium`)
    to rebuild it.

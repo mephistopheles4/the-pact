@@ -1011,7 +1011,7 @@ Seen on its command line, agy 1.2.14, on Windows
   `manage_task` was refused its session's program.
 - **A session can still start your commands,** by reading the skill's file with
   a shell command. Don't take what it starts as your word for an
-  install apply or mise trust: nothing enforces that.
+  install apply: nothing enforces that.
 
 ## Roll back to an older version
 
