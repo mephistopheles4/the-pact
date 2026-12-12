@@ -45,8 +45,7 @@ Read this before you pick a tier beyond what `AGENTS.md` gives, wait on CI, chan
 
   All three cap the run at four test files at once, which keeps it from
   starving other sessions. Never run the suite without the cap.
-- **Node.** Run the tests on Node 24 or later; `mise use -g node@24`
-  gets it. The install needs it too. The Linux run in a container is in
+- **Node.** Run the tests on Node 24 or later. The install needs it too. The Linux run in a container is in
   [`gate/tests/fixtures/linux/`](../../gate/tests/fixtures/linux/) and runs
   `full` on Node 24. CI's `gate-node26` runs the dry run and `full` on
   Node 26, on Linux; it is not one of the three jobs Test evidence names.

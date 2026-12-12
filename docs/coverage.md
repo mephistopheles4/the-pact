@@ -29,7 +29,7 @@ With no `decision-model` key the tool asks the local Clef, whichever variant is 
 
 ## The key
 
-Jev reads `TYPESAFE_API_KEY` from the environment, and sends it only in the request's `Authorization` header. Set it in your own user environment or user-scope settings, only on a machine where you work a listed repo. Never put it in a file inside a repo: not a project's settings, `mise.toml` or `.env`. Every session started with that environment can read it. If it may have leaked, revoke it in your TypeSafe account and unset it.
+Jev reads `TYPESAFE_API_KEY` from the environment, and sends it only in the request's `Authorization` header. Set it in your own user environment or user-scope settings, only on a machine where you work a listed repo. Never put it in a file inside a repo: not a project's settings or `.env`. Every session started with that environment can read it. If it may have leaked, revoke it in your TypeSafe account and unset it.
 
 ## TypeSafe's terms
 
