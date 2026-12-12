@@ -1,6 +1,6 @@
 # Test evidence and installs rely on three CI jobs
 
-Supersedes the two-job rule of [ADR 0141](0141-an-install-relies-on-ci-not-a-host-full-run.md) (PACT-82, [spec 0003](../spec/0003-clef-macos.md) M7). The gate workflow gains `gate-macos` (macOS 15 arm64, Node 24, the full tier with `gate/tests/macos-skips.txt`). Test evidence and an install both rely on `gate`, `gate-macos` and `gate-windows` passing on the commit. Everything else in 0141 holds: no host `full` run before an install.
+Supersedes the two-job rule of [ADR 0141](0141-an-install-relies-on-ci-not-a-host-full-run.md) (PACT-82, [spec 0003](https://github.com/mephistopheles4/the-pact/blob/ea956b7ee75e31d6252c3f13e44441d1aee31fb9/docs/spec/0003-clef-macos.md) M7). The gate workflow gains `gate-macos` (macOS 15 arm64, Node 24, the full tier with `gate/tests/macos-skips.txt`). Test evidence and an install both rely on `gate`, `gate-macos` and `gate-windows` passing on the commit. Everything else in 0141 holds: no host `full` run before an install.
 
 ## Why
 

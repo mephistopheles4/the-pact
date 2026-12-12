@@ -1,4 +1,4 @@
-// PACT-64, T2 of spec 0002: the supervisor, ensure, stop, status and remove.
+// PACT-64, T2: the supervisor, ensure, stop, status and remove.
 // A stub stands in for llama-server: a node script that checks the key it is
 // given, records its arguments and environment, and answers by a mode. Nothing
 // here downloads or runs the real server.
@@ -34,7 +34,7 @@ if (cfg.ignoreTerm) process.on('SIGTERM', () => {});
 // A server busy on the keeper's pipes: a broken pipe is an error event, which this one ignores, so only a signal ends it.
 if (cfg.writeLoop) { process.stdout.on('error', () => {}); setInterval(() => process.stdout.write('loading\\n'), 5); }
 createServer(async (req, res) => {
-  // /props as b12211 answers it: the ready check comes before the key check (spec 0003 M6).
+  // /props as b12211 answers it: the ready check comes before the key check.
   if (req.url === '/props') {
     if (cfg.propsDelayMs) await new Promise(resolve => setTimeout(resolve, cfg.propsDelayMs));
     const how = req.headers.authorization === undefined ? 'none' : req.headers.authorization === 'Bearer ' + key ? 'right' : 'wrong';
@@ -165,21 +165,21 @@ const QUESTIONS = {
 
 // ------------------------------------------------------------ pure pieces
 
-// #PACT-106 C1 (spec 0002 S7): the list is fixed, with -c 65536 -ub 8192 -b 8192 on every backend.
+// #PACT-106 C1: the list is fixed, with -c 65536 -ub 8192 -b 8192 on every backend.
 test('serverArgs: the list is fixed, the key is a file, and Vulkan adds -ngl 99', () => {
   const a = clef.serverArgs({ port: 4242, keyFile: '/k/run.key', modelPath: '/m/x.gguf', vulkan: false });
   assert.deepEqual(a, ['--host', '127.0.0.1', '--port', '4242', '--api-key-file', '/k/run.key', '--no-webui', '--no-slots', '--cors-origins', 'http://127.0.0.1.invalid', '-c', '65536', '-ub', '8192', '-b', '8192', '-m', '/m/x.gguf']);
   const v = clef.serverArgs({ port: 4242, keyFile: '/k/run.key', modelPath: '/m/x.gguf', vulkan: true });
   assert.deepEqual(v, [...a.slice(0, 10), '-ngl', '99', ...a.slice(10)]);
   assert.ok(!a.includes('--api-key'), 'no key on the command line');
-  // Spec 0003 M4: Metal offloads as Vulkan does; macOS's CPU key names no device, so Metal is never used.
+  // Metal offloads as Vulkan does; macOS's CPU key names no device, so Metal is never used.
   assert.deepEqual(clef.serverArgs({ port: 4242, keyFile: '/k/run.key', modelPath: '/m/x.gguf', metal: true }), v);
   const c = clef.serverArgs({ port: 4242, keyFile: '/k/run.key', modelPath: '/m/x.gguf', noDevice: true });
   assert.deepEqual(c, [...a.slice(0, 10), '--device', 'none', ...a.slice(10)]);
   assert.ok(!c.includes('-ngl'));
 });
 
-// #PACT-91 C-U11 (spec 0005 U4): `-nr` ends the list on a CPU backend, after 0003's `--device none`, and never appears on Vulkan or Metal.
+// #PACT-91 C-U11: `-nr` ends the list on a CPU backend, after `--device none`, and never appears on Vulkan or Metal.
 test('serverArgs: a CPU backend ends with -nr, after --device none, and a GPU backend never holds it', () => {
   const base = { port: 4242, keyFile: '/k/run.key', modelPath: '/m/x.gguf' };
   const cpu = clef.serverArgs({ ...base, cpu: true });
@@ -222,7 +222,7 @@ test('serveEnv: only the named names pass, PATH is set, LD_LIBRARY_PATH only on 
   assert.equal(l.PATH, '/usr/bin:/bin');
   assert.equal(l.LD_LIBRARY_PATH, '/r');
   assert.equal(clef.serveEnv({ ...env, TMPDIR: '/t' }, 'linux', '/r').TMPDIR, undefined, 'TMPDIR passes on macOS only');
-  // Spec 0003 M4: on macOS the caller's TMPDIR passes, and no DYLD_* or library path is set.
+  // On macOS the caller's TMPDIR passes, and no DYLD_* or library path is set.
   const m = clef.serveEnv({ ...env, TMPDIR: '/var/folders/x/T/', DYLD_INSERT_LIBRARIES: '/e.dylib', DYLD_LIBRARY_PATH: '/e' }, 'darwin', '/r');
   assert.deepEqual(Object.keys(m).sort(), ['HOME', 'PATH', 'SYSTEMROOT', 'TMPDIR']);
   assert.equal(m.PATH, '/usr/bin:/bin');
@@ -568,7 +568,7 @@ test('serve: a folder that is not set up fails with clef-setup and run.fail setu
   assert.equal(existsSync(f.record), false, 'the stub never started');
 });
 
-// ------------------------------------------------------------ the forward timeout (spec 0005 U8)
+// ------------------------------------------------------------ the forward timeout
 
 // #PACT-93 C-U12
 test('forwardTimeoutMs: 180 s on a CPU backend, 60 s on each GPU backend', () => {
@@ -589,7 +589,7 @@ for (const [backend, status] of [['cpu', 200], ['vulkan', 502]]) {
   });
 }
 
-// ------------------------------------------------------------ a server that ends while loading (spec 0005 U18)
+// ------------------------------------------------------------ a server that ends while loading
 
 // #PACT-93 C-U13: the exit code is known on the setpriv and job-object lines; the keeper's message carries none.
 for (const [line, code] of [['setpriv', 1], ['keeper', 'unknown']]) {
@@ -602,7 +602,7 @@ for (const [line, code] of [['setpriv', 1], ['keeper', 'unknown']]) {
   });
 }
 
-// #PACT-93 C-U13 (spec 0005 U18: a later exit is stage serve, and the load line is a load crash's alone)
+// #PACT-93 C-U13: a later exit is stage serve, and the load line is a load crash's alone
 test('serve: a server that ends after ready records stage serve, and no load line is said', async t => {
   const f = fixture(t);
   const h = await startServe(t, f);
@@ -834,7 +834,7 @@ test('remove: without --yes it deletes nothing; with --yes it stops a live super
 
 // ------------------------------------------------------------ the orphan sweep (Linux's /proc)
 
-// #PACT-92 C-U5 (spec 0005 U6): a keeper is told by its own parent, read from its stat, and never by its command line.
+// #PACT-92 C-U5: a keeper is told by its own parent, read from its stat, and never by its command line.
 test('sweepOrphans: ends a process whose exe lies under runtime/ and whose parent is not the live supervisor, and nothing else', t => {
   if (WIN) return t.skip('/proc is Linux only');
   const f = fixture(t);
@@ -867,7 +867,7 @@ test('sweepOrphans: ends a process whose exe lies under runtime/ and whose paren
   assert.deepEqual(killed.sort(), [101, 102, 108]);
 });
 
-// Spec 0011 S9, claim 14: the recorded variant picks the served model, and it changes only after a stop.
+// #PACT-128 C14: the recorded variant picks the served model, and it changes only after a stop.
 test('a full setup is served from the full model file, and main refuses a variant change while that supervisor runs', async t => {
   const f = fixture(t);
   f.stoppers.push(() => stopFixture(f));
@@ -939,9 +939,9 @@ test('main: ensure, status, stop and remove run from the clef folder (remove fro
 // ------------------------------------------------------------ the real start path, the lock and the kill (round 1)
 
 const NAMED_ENV = new Set('SYSTEMROOT WINDIR TEMP TMP HOME USERPROFILE LOCALAPPDATA XDG_RUNTIME_DIR PATH LD_LIBRARY_PATH'.split(' '));
-/** The one name macOS's runtime sets in every process it starts when it is missing (spec 0003 M7); the caller's copy never passes. */
+/** The one name macOS's runtime sets in every process it starts when it is missing; the caller's copy never passes. */
 const MAC_OWN = '__CF_USER_TEXT_ENCODING';
-/** On macOS, that name, and TMPDIR, which clef passes there (spec 0003 M4). */
+/** On macOS, that name, and TMPDIR, which clef passes there. */
 const macOwn = k => process.platform === 'darwin' && (k === MAC_OWN || k === 'TMPDIR');
 // Windows itself fills in these when it starts a process for the user; Node copies them from the caller's own environment.
 if (WIN) for (const n of ['HOMEDRIVE', 'HOMEPATH', 'LOGONSERVER', 'SYSTEMDRIVE', 'USERDOMAIN', 'USERNAME']) NAMED_ENV.add(n);
@@ -1134,7 +1134,7 @@ test('the supervisor source: only the named routes, no shell, no wildcard bind, 
   assert.doesNotMatch(SOURCE_TEXT, /logLine\([^)]*(token|serverKey|body)/i);
 });
 
-// ------------------------------------------------------------ the keeper (spec 0003 M5)
+// ------------------------------------------------------------ the keeper
 
 /** A fake keeper process: its sends are recorded, and a send's callback runs on the next turn. */
 function fakeProc() {
@@ -1200,7 +1200,7 @@ test('keep: SIGTERM sends the server SIGTERM, then SIGKILL after the wait', asyn
   assert.deepEqual(srv.signals, ['SIGTERM', 'SIGKILL']);
 });
 
-// Spec 0003 M5: the keeper waits 5 seconds after SIGTERM, which the supervisor's 7-second wait must outlast.
+// PACT-82 M5: the keeper waits 5 seconds after SIGTERM, which the supervisor's 7-second wait must outlast.
 test('keep: the default wait after SIGTERM is 5 seconds', t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const p = fakeProc();
@@ -1278,8 +1278,8 @@ test('serve on the keeper line: the server answers, its pid is the keeper\'s chi
   assert.ok(await gone(sp, 9000), 'the server is ended');
 });
 
-// Spec 0003 C-M4: the keeper itself runs in the named environment, not the supervisor's.
-// #PACT-92 C-U5 (spec 0005 U6): on Linux it also gets no LD_LIBRARY_PATH, so its node loads no kept library, while the server still gets it.
+// #PACT-82 C-M4: the keeper itself runs in the named environment, not the supervisor's.
+// #PACT-92 C-U5: on Linux it also gets no LD_LIBRARY_PATH, so its node loads no kept library, while the server still gets it.
 test('serve on the keeper line: the keeper is forked in serveEnv\'s environment, on Linux without LD_LIBRARY_PATH, and with no node flags', async t => {
   for (const platform of new Set([process.platform, 'linux'])) {
     const f = fixture(t);
@@ -1296,7 +1296,7 @@ test('serve on the keeper line: the keeper is forked in serveEnv\'s environment,
   }
 });
 
-// Spec 0003 C-M5: the darwin rows of setup.json reach the server's arguments through serve.
+// #PACT-82 C-M5: the darwin rows of setup.json reach the server's arguments through serve.
 for (const [row, backend, flags] of [['darwin-arm64-cpu', 'cpu', ['--device', 'none']], ['darwin-arm64-metal', 'metal', ['-ngl', '99']]]) {
   test(`serve: a ${row} setup gives the server ${flags.join(' ')}`, async t => {
     const f = fixture(t);
@@ -1324,7 +1324,7 @@ test('serve on the keeper line: with the keeper sent SIGKILL, the supervisor end
 });
 
 test('serve on the keeper line: a supervisor killed outright leaves no server behind within 2 seconds', async t => {
-  // The server is busy writing to the keeper's pipes, which break when the supervisor dies (spec 0003 C-M6).
+  // The server is busy writing to the keeper's pipes, which break when the supervisor dies.
   const f = fixture(t, { writeLoop: true });
   f.stoppers.push(() => stopFixture(f));
   const { out, code } = await ensure(f, { wait: 20, supervisorCommand: wrapperFor(f, ", line: 'keeper'") });
@@ -1378,7 +1378,7 @@ test('serve on the keeper line: a missing server executable leaves run.fail (exi
   assert.equal(existsSync(f.run.key), false);
 });
 
-// ------------------------------------------------------------ the keeper line on Linux (spec 0005 U6)
+// ------------------------------------------------------------ the keeper line on Linux
 
 // These run on Linux alone: they read /proc, and setpriv is hidden through the exists seam. pdeathsig stays on, as in production, so a start through setpriv would show.
 const NOT_LINUX = process.platform !== 'linux' && 'reads Linux /proc (runs on gate)';
@@ -1453,7 +1453,7 @@ test('Linux without setpriv: with the supervisor and the keeper both killed, ens
   assert.ok(await gone(run.serverPid, 3000));
 });
 
-// ------------------------------------------------------------ the server record and keyed probe (spec 0003 M6)
+// ------------------------------------------------------------ the server record and keyed probe
 
 const randomHex = () => Array.from({ length: 64 }, () => '0123456789abcdef'[Math.floor(Math.random() * 16)]).join('');
 test('serve on the keeper line: run.server names the server, is mode 0600, and goes with run.key on a stop', async t => {
@@ -1490,7 +1490,7 @@ test('stop on the keeper line: a stop under another holder\'s lock leaves run.ke
   assert.ok(existsSync(f.run.key));
 });
 
-// Spec 0003 M6 step 4: `setup --yes` sweeps with the 60-second bound, as stop does, and the tests that need less inject it.
+// PACT-82 M6 step 4: `setup --yes` sweeps with the 60-second bound, as stop does, and the tests that need less inject it.
 test('main: setup --yes on macOS sweeps an old server with a 60 second bound', async t => {
   const f = fixture(t);
   const seen = [];
@@ -1501,7 +1501,7 @@ test('main: setup --yes on macOS sweeps an old server with a 60 second bound', a
   assert.deepEqual(seen, [60_000, 300], 'a test can inject a shorter bound');
 });
 
-// Spec 0003 C-M11: macOS folds case, so the runtime folder named in another case is the same folder and serve starts from it.
+// #PACT-82 C-M11: macOS folds case, so the runtime folder named in another case is the same folder and serve starts from it.
 test('main: on macOS, serve from the runtime folder named in another case is accepted', { skip: process.platform !== 'darwin' && 'needs the case-folding macOS file system (runs on gate-macos)' }, async t => {
   const f = fixture(t);
   const env = { ...process.env, CLAUDE_CONFIG_DIR: f.cfgHome };

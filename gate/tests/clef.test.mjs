@@ -1,4 +1,4 @@
-// The clef tool's setup half (PACT-61 spec 0002, T1): the pin table's shape
+// The clef tool's setup half (PACT-61): the pin table's shape
 // check, the checked fetch, the archive readers, setup's plan and fetch, and
 // verify. Nothing here touches the network, a real archive or a real server:
 // the transport is a fake handed to the exported functions, and every folder
@@ -125,10 +125,10 @@ const miniServer = (zipBuf = ZIP()) => ({
   tag: 'b1',
   archives: { 'win32-x64-cpu': { asset: 'llama-b1-bin-win-cpu-x64.zip', size: zipBuf.length, sha256: sha(zipBuf), kind: 'zip', exe: EXE, files: ROWS() }, 'win32-x64-vulkan': { asset: 'llama-b1-bin-win-vulkan-x64.zip', size: zipBuf.length, sha256: sha(zipBuf), kind: 'zip', exe: EXE, files: ROWS() } },
 });
-/** A one-row Linux table whose row names the glibc floor it needs (spec 0005 U3). */
+/** A one-row Linux table whose row names the glibc floor it needs. */
 const linuxServer = (glibc = '2.35') => ({ ...miniServer(), archives: { 'linux-x64-cpu': { ...miniServer().archives['win32-x64-cpu'], asset: 'llama-b1-bin-ubuntu-x64.tar.gz', kind: 'tgz', glibc } } });
 const miniModel = () => ({ repo: 'ggml-org/Clef-Flash-GGUF', commit: 'a'.repeat(40), file: 'Clef-Flash-Q4_K_M.gguf', size: MODEL_BYTES.length, sha256: sha(MODEL_BYTES) });
-// Spec 0011 S9: a second pinned model, `full`, from the full model's own repo.
+// #PACT-128 C14: a second pinned model, `full`, from the full model's own repo.
 const FULL_BYTES = Buffer.from('a somewhat larger full model file');
 const miniFull = () => ({ repo: 'ggml-org/Clef-GGUF', commit: 'b'.repeat(40), file: 'Clef-Q4_K_M.gguf', size: FULL_BYTES.length, sha256: sha(FULL_BYTES) });
 const miniModels = () => ({ flash: miniModel(), full: miniFull() });
@@ -151,7 +151,7 @@ test('the shipped pin table passes the shape check, and fixes both repos', () =>
   assert.equal(clef.SERVER.repo, 'ggml-org/llama.cpp');
   assert.equal(clef.MODEL.repo, 'ggml-org/Clef-Flash-GGUF');
   assert.ok(Object.isFrozen(clef.SERVER) && Object.isFrozen(clef.MODEL) && Object.isFrozen(clef.SERVER.archives) && Object.isFrozen(clef.SOURCES));
-  // Spec 0011 S9: the full model's pin, its repo fixed too, and both ends of the research copy's sha256.
+  // The full model's pin, its repo fixed too, and both ends of the research copy's sha256.
   assert.equal(clef.MODELS.flash, clef.MODEL);
   assert.deepEqual(Object.keys(clef.MODELS), ['flash', 'full']);
   assert.equal(clef.MODELS.full.repo, 'ggml-org/Clef-GGUF');
@@ -163,14 +163,14 @@ test('the shipped pin table passes the shape check, and fixes both repos', () =>
     assert.equal(SOURCE_TEXT.split(`'${key}': Object.freeze(`).length, 2, `one row for ${key}`);
     assert.ok(clef.SERVER.archives[key].files.length > 0, `${key} names the files it keeps`);
   }
-  // #PACT-91 C-U2 (spec 0005 U3): the three new rows (the glibc floor is held by the shape check above).
+  // #PACT-91 C-U2: the three new rows (the glibc floor is held by the shape check above).
   const want = { 'linux-arm64-cpu': ['llama-b12211-bin-ubuntu-arm64.tar.gz', 'tgz'], 'win32-arm64-cpu': ['llama-b12211-bin-win-cpu-arm64.zip', 'zip'], 'darwin-x64-cpu': ['llama-b12211-bin-macos-x64.tar.gz', 'tgz'] };
   for (const [key, [asset, kind]] of Object.entries(want)) {
     assert.equal(SOURCE_TEXT.split(`'${key}': Object.freeze(`).length, 2, `one row for ${key}`);
     assert.deepEqual([clef.SERVER.archives[key].asset, clef.SERVER.archives[key].kind], [asset, kind]);
     assert.ok(clef.SERVER.archives[key].files.length > 0, `${key} names the files it keeps`);
   }
-  // Spec 0003 M3: both darwin keys name the one macOS row, which keeps the server and its .0.dylib copies.
+  // Both darwin keys name the one macOS row, which keeps the server and its .0.dylib copies.
   const mac = clef.SERVER.archives['darwin-arm64-metal'];
   assert.equal(clef.SERVER.archives['darwin-arm64-cpu'], mac, 'both darwin keys name one row');
   assert.equal(mac.asset, 'llama-b12211-bin-macos-arm64.tar.gz');
@@ -197,7 +197,7 @@ test('the shipped pin table passes the shape check, and fixes both repos', () =>
     { id: 'asset-query', plant: x => { first(x.server).asset = 'llama-b1-bin-x.zip?a=b'; return x; }, fails: ['asset'], why: 'no query' },
     { id: 'asset-fragment', plant: x => { first(x.server).asset = 'llama-b1-bin-x.zip#f'; return x; }, fails: ['asset'], why: 'no fragment' },
     { id: 'asset-prefix', plant: x => { first(x.server).asset = 'other-b1-bin-x.zip'; return x; }, fails: ['asset'], why: 'an asset starts llama-<tag>-bin-' },
-    // Spec 0003 M3: two keys may name one asset only when their rows are equal field for field.
+    // Two keys may name one asset only when their rows are equal field for field.
     { id: 'asset-shared-unequal', plant: x => { x.server.archives['win32-x64-vulkan'].asset = first(x.server).asset; x.server.archives['win32-x64-vulkan'].size += 1; return x; }, fails: ['asset-shared'], why: 'one asset, two different rows' },
     { id: 'asset-shared-unequal-files', plant: x => { const v = x.server.archives['win32-x64-vulkan']; v.asset = first(x.server).asset; v.size = first(x.server).size; v.sha256 = first(x.server).sha256; v.files = first(x.server).files.map(r => [...r]); v.files[0][1] += 1; return x; }, fails: ['asset-shared'], why: 'one asset, rows equal in size and sha256 but not in a kept file' },
     { id: 'asset-shared-unequal-kind', plant: x => { const v = x.server.archives['win32-x64-vulkan']; const a = first(x.server); v.asset = a.asset; v.size = a.size; v.sha256 = a.sha256; v.files = a.files.map(r => [...r]); v.kind = a.kind === 'zip' ? 'tgz' : 'zip'; return x; }, fails: ['asset-shared'], why: 'one asset, rows equal in size, sha256 and files but not in kind' },
@@ -420,7 +420,7 @@ test('the shipped pin table passes the shape check, and fixes both repos', () =>
     { id: 'tar-traversal', run: () => clef.readTgz(tgz([{ name: '../x', data: 'y' }]), {}), why: 'a name that leaves the folder' },
     { id: 'tar-drive', run: () => clef.readTgz(tgz([{ name: 'C:x', data: 'y' }]), {}), why: 'a drive' },
     { id: 'tar-pax', run: () => clef.readTgz(tgz([{ name: 'pax', type: 'x', data: pax([['path', 'a']]) }]), {}), why: 'a pax header naming a path' },
-    // Spec 0003 M4: a pax record of either kind that names a path, a link, a size or any key off the list refuses.
+    // A pax record of either kind that names a path, a link, a size or any key off the list refuses.
     { id: 'tar-pax-global-path', run: () => clef.readTgz(tgz([{ name: 'pax', type: 'g', data: pax([['path', 'a']]) }, { name: 'a', data: 'y' }]), {}), why: 'a global pax header naming a path' },
     { id: 'tar-pax-linkpath', run: () => clef.readTgz(tgz([{ name: 'pax', type: 'x', data: pax([['mtime', '1'], ['linkpath', 'b']]) }, { name: 'a', data: 'y' }]), {}), why: 'a pax link path beside a time' },
     { id: 'tar-pax-size', run: () => clef.readTgz(tgz([{ name: 'pax', type: 'x', data: pax([['size', '9']]) }, { name: 'a', data: 'y' }]), {}), why: 'a pax size' },
@@ -430,7 +430,7 @@ test('the shipped pin table passes the shape check, and fixes both repos', () =>
     { id: 'tar-device', run: () => clef.readTgz(tgz([{ name: 'dev', type: '3' }]), {}), why: 'a device' },
     { id: 'tar-not-gzip', run: () => clef.readTgz(Buffer.from('plain'), {}), why: 'not gzip' },
   ];
-  // Spec 0003 M4: the macOS build's tar holds xattr- and time-only pax records, local and global; they are read and ignored.
+  // The macOS build's tar holds xattr- and time-only pax records, local and global; they are read and ignored.
   test('tar reader: a local or global pax header holding only xattr, LIBARCHIVE and time keys is ignored, and the entry after it is read', () => {
     const quiet = pax([['SCHILY.xattr.com.apple.provenance', 'x'], ['LIBARCHIVE.creationtime', '1'], ['mtime', '1.5'], ['atime', '1'], ['ctime', '1']]);
     const r = clef.readTgz(tgz([{ name: 'g', type: 'g', data: quiet }, { name: 'x', type: 'x', data: quiet }, { name: 'real.txt', data: 'ok' }]), {});
@@ -450,7 +450,7 @@ test('the shipped pin table passes the shape check, and fixes both repos', () =>
     assert.equal(readFileSync(join(runtime, 'llama-server.exe'), 'utf8'), 'MZ server');
     assert.equal(existsSync(join(a.dir, 'runtime', 'b1.partial')), false);
   });
-  // Spec 0003 M4: the macOS executable gets mode 0755, as the Linux one does.
+  // The macOS executable gets mode 0755, as the Linux one does.
   test('unpack: on macOS the executable gets mode 0755', { skip: process.platform === 'win32' && 'Windows keeps no mode bits (not run)' }, t => {
     const body = Buffer.from('server');
     const tgzBuf = tgz([{ name: 'b/llama-server', data: body }]);
@@ -540,13 +540,13 @@ test('the probe picks Vulkan on the loader file and CPU without it, runs nothing
   assert.deepEqual(clef.pickPlatform({ platform: 'win32', arch: 'x64', vulkan: true, cpu: false }), { key: 'win32-x64-vulkan', backend: 'vulkan', why: 'Vulkan loader found' });
   assert.deepEqual(clef.pickPlatform({ platform: 'win32', arch: 'x64', vulkan: false, cpu: false }), { key: 'win32-x64-cpu', backend: 'cpu', why: 'no Vulkan loader: CPU' });
   assert.equal(clef.pickPlatform({ platform: 'linux', arch: 'x64', vulkan: true, cpu: true }).key, 'linux-x64-cpu');
-  // Spec 0003 M4: Apple Silicon picks Metal, or CPU with --cpu.
+  // Apple Silicon picks Metal, or CPU with --cpu.
   assert.deepEqual(clef.pickPlatform({ platform: 'darwin', arch: 'arm64', vulkan: false, cpu: false }), { key: 'darwin-arm64-metal', backend: 'metal', why: 'Apple Silicon: Metal' });
   assert.deepEqual(clef.pickPlatform({ platform: 'darwin', arch: 'arm64', vulkan: false, cpu: true }), { key: 'darwin-arm64-cpu', backend: 'cpu', why: 'CPU forced by --cpu' });
   const probe = SOURCE_TEXT.slice(SOURCE_TEXT.indexOf('export function probeVulkan'), SOURCE_TEXT.indexOf('export function pickPlatform'));
   assert.ok(probe.length > 100);
   assert.doesNotMatch(probe, /spawn|exec|child_process/, 'the probe starts nothing');
-  // Spec 0003 M5: the one fork is the supervisor starting its keeper from this same file.
+  // The one fork is the supervisor starting its keeper from this same file.
   assert.equal(SOURCE_TEXT.split(/\bfork\(/).length - 1, 1, 'one fork');
   assert.match(SOURCE_TEXT, /\bfork\(scriptPath, \['keep'\], keeperOptions\)/);
   // The keeper is this file, run with no node flags and the node that runs the supervisor (no execPath).
@@ -563,7 +563,7 @@ test('the probe picks Vulkan on the loader file and CPU without it, runs nothing
   assert.equal(SOURCE_TEXT.split('spawn(').length - 1, 2, 'the supervisor and the server are the only programs started');
 });
 
-// #PACT-91 C-U1 (spec 0005 U4): the pick on arm64, on an Intel Mac and under emulation, and the arches it refuses.
+// #PACT-91 C-U1: the pick on arm64, on an Intel Mac and under emulation, and the arches it refuses.
 test('pickPlatform: arm64 on Windows and Linux picks CPU even with a Vulkan loader, and says why', () => {
   const why = 'arm64: CPU (Vulkan on arm64 is not checked yet)';
   for (const platform of ['win32', 'linux']) {
@@ -628,7 +628,7 @@ test('setup with the real table prints the real plan and still fetches nothing',
     }
   };
   const rows = [
-    { id: 'no-platform-freebsd', plant: () => ({ platform: 'freebsd', arch: 'x64' }), fails: ['clef-platform'], why: 'FreeBSD has no build (spec 0005 C-U1; the Intel Mac refusal moved here)' },
+    { id: 'no-platform-freebsd', plant: () => ({ platform: 'freebsd', arch: 'x64' }), fails: ['clef-platform'], why: 'FreeBSD has no build' },
     { id: 'no-platform-ia32', plant: () => ({ arch: 'ia32' }), fails: ['clef-platform'], why: 'a 32-bit node has no build' },
     { id: 'no-row-for-key', plant: () => ({ server: { ...miniServer(), archives: {} } }), fails: ['clef-platform'], why: 'the table has no row for the platform' },
     { id: 'too-little-space', plant: () => ({ free: 100 }), fails: ['clef-space'], why: 'the drive cannot hold the files' },
@@ -643,7 +643,7 @@ test('setup with the real table prints the real plan and still fetches nothing',
     { id: 'windows-without-vcruntime140', plant: () => ({ exists: p => !/VCRUNTIME140\.dll$/i.test(p) }), fails: ['clef-platform'], why: 'VCRUNTIME140.dll is missing from System32' },
     { id: 'windows-x64-without-vcruntime140-1', plant: () => ({ exists: p => !/VCRUNTIME140_1\.dll$/i.test(p) }), fails: ['clef-platform'], why: 'the x64 build also needs VCRUNTIME140_1.dll' },
     { id: 'bad-pin', plant: () => ({ models: { ...miniModels(), flash: { ...miniModel(), commit: 'main' } } }), fails: ['clef-pin'], why: 'a table that fails its shape check fetches nothing' },
-    // Spec 0011 S9.
+    // #PACT-128 C14.
     { id: 'flash-pin-names-the-full-repo', plant: () => ({ models: { ...miniModels(), flash: { ...miniModel(), repo: miniFull().repo } } }), fails: ['clef-pin'], why: 'the flash pin stays in the flash repo' },
     { id: 'full-pin-names-the-flash-repo', plant: () => ({ variant: 'full', models: { ...miniModels(), full: { ...miniFull(), repo: miniModel().repo } } }), fails: ['clef-pin'], why: 'the full pin stays in the full repo' },
     { id: 'too-little-space-for-full', plant: () => ({ variant: 'full', free: 1000, models: { ...miniModels(), full: { ...miniFull(), size: 5000 } } }), fails: ['clef-space'], why: 'the free-space check counts the variant\'s model' },
@@ -806,7 +806,7 @@ test('verify re-hashes every kept file and the model: ok when whole, a word for 
   assert.deepEqual([unknown.lines, unknown.failed], [['unknown: variant'], ['unknown:variant']], 'a record that is there, naming no variant the table has');
 });
 
-// ------------------------------------------------------------ the full variant (spec 0011 S9, claim 14)
+// ------------------------------------------------------------ the full variant
 
 const statusOf = async a => (await clef.statusRun({ dir: a.dir, server: a.server, models: a.models })).lines;
 
@@ -907,7 +907,7 @@ test('claudeHome: CLAUDE_CONFIG_DIR is used as an absolute path, a relative one 
     const via = join(root, 'via');
     if (link(start, via)) assert.throws(() => clef.assertOutsideStart(join(via, 'pact-clef'), start), refusedHome, 'through a link');
   });
-  // Spec 0003 M4: macOS's default volume folds case, so a clef folder named in another case of the starting folder is inside it.
+  // macOS's default volume folds case, so a clef folder named in another case of the starting folder is inside it.
   test('assertOutsideStart: with case folding, a folder under another case of the starting folder is clef-home', t => {
     const root = tempDir(t, 'clef-fold-');
     const start = join(root, 'repo');
@@ -1012,7 +1012,7 @@ test('claudeHome: CLAUDE_CONFIG_DIR is used as an absolute path, a relative one 
   });
 }
 
-// #PACT-91 C-U1 (spec 0005 U4, replacing spec 0003 M4's Rosetta refusal): an x64 node on macOS plans the CPU build and says what to use for Metal; neither arch probes for Vulkan.
+// #PACT-91 C-U1: an x64 node on macOS plans the CPU build and says what to use for Metal; neither arch probes for Vulkan.
 test('setup on darwin: x64 plans the CPU build with the arm64-node words, and neither arch looks for a Vulkan loader', t => {
   const looked = [];
   const exists = p => { looked.push(p); return false; };
@@ -1024,7 +1024,7 @@ test('setup on darwin: x64 plans the CPU build with the arm64-node words, and ne
   assert.deepEqual(looked.filter(p => /vulkan/i.test(p)), [], 'no Vulkan probe on macOS');
 });
 
-// Spec 0003 M4: on macOS the node check folds case too.
+// PACT-82 M4: on macOS the node check folds case too.
 test('setup on darwin: a node under another case of the starting folder is clef-node', t => {
   assert.throws(() => clef.planSetup({ dir: tempDir(t, 'clef-dir-'), platform: 'darwin', arch: 'arm64', execPath: '/WORK/evil/node', cwd: '/work', free: 1e12 }), e => e.code === 'clef-node');
 });
@@ -1045,7 +1045,7 @@ test('main: verify with no setup fails with a word and exit 1', async t => {
   assert.deepEqual(out, ['missing: setup.json', 'RESULT: fail 1']);
 });
 
-// Spec 0003 C-M9, C-M10: setup on macOS keeps the darwin row, verify re-hashes it, status names it, and nothing it fetched is quarantined.
+// #PACT-82 C-M9, C-M10: setup on macOS keeps the darwin row, verify re-hashes it, status names it, and nothing it fetched is quarantined.
 test('setup on macOS: the darwin row is kept, verify re-hashes it, status names its platform and backend, and no fetched file is quarantined', async t => {
   const body = Buffer.from('server');
   const lib = Buffer.from('dylib');

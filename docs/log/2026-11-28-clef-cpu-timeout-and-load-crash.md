@@ -1,12 +1,12 @@
 # Clef's CPU timeout and the load-crash line
 
-**2026-11-28.** PACT-93, the third ticket of [spec 0005](../spec/0005-clef-everywhere.md): U8 and U18. No spec round of its own: the ticket is cut from that spec.
+**2026-11-28.** PACT-93, the third ticket of [spec 0005](https://github.com/mephistopheles4/the-pact/blob/ea956b7ee75e31d6252c3f13e44441d1aee31fb9/docs/spec/0005-clef-everywhere.md): U8 and U18. No spec round of its own: the ticket is cut from that spec.
 
 ## What was built
 
 - **The forward timeout** is 180 s on a CPU backend and 60 s on a GPU.
 - **A load crash** is recorded in `run.fail` with its stage and code, and `ensure` and `status` say a fixed line.
-- **The size of the server build** in the `clef` tool's description, on the installer's WARN line and the Scriptorium page, reads about 12 to 38 MB, the range of the pins. [Spec 0002](../spec/0002-clef-runner.md) keeps the figure it was written with.
+- **The size of the server build** in the `clef` tool's description, on the installer's WARN line and the Scriptorium page, reads about 12 to 38 MB, the range of the pins. [Spec 0002](https://github.com/mephistopheles4/the-pact/blob/ea956b7ee75e31d6252c3f13e44441d1aee31fb9/docs/spec/0002-clef-runner.md) keeps the figure it was written with.
 
 ## What was removed before the merge
 

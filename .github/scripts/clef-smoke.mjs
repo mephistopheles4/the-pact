@@ -1,4 +1,4 @@
-// The gate-macos smoke step (PACT-82, spec 0003 M7): the one run of the pinned
+// The gate-macos smoke step (PACT-82): the one run of the pinned
 // macOS server on a real Mac before a merge. It fetches the pinned
 // `darwin-arm64-cpu` archive through clef's own fetch, which refuses a size or
 // sha256 that is not the pin's, unpacks it through clef's own unpack, which

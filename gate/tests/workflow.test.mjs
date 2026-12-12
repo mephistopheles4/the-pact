@@ -62,7 +62,7 @@ const DRY_RUN = 'env -u NODE_OPTIONS node gate/install.mjs --home "$RUNNER_TEMP/
 const DRY_STEP = `mkdir -p "$RUNNER_TEMP/pact-home/.claude"\n${DRY_RUN}\n`;
 // The Windows step also plants a real Claude folder with a plain subfolder in the runner's home, as the Linux container's image does, so the installer's real-folder guards run (q11).
 const REAL_DRY_STEP = `mkdir -p "$RUNNER_TEMP/pact-home/.claude"\nmkdir -p "$HOME/.claude/agents"\n${DRY_RUN}\n`;
-// Spec 0003 M7: the macOS job also runs the pinned server once (--device none --version) through .github/scripts/clef-smoke.mjs, so a Mac run shows the real server starting.
+// PACT-82 M7: the macOS job also runs the pinned server once (--device none --version) through .github/scripts/clef-smoke.mjs, so a Mac run shows the real server starting.
 const SMOKE = 'env -u NODE_OPTIONS node .github/scripts/clef-smoke.mjs';
 // PACT-153: the type check runs in the one job that was already required, and last, so the packages it fetches are not on disk while the dry run and the suite run.
 const TYPECHECK = ['env -u NODE_OPTIONS npm ci --prefix typecheck --ignore-scripts --no-audit --no-fund', 'env -u NODE_OPTIONS node typecheck/check.mjs'];
@@ -74,7 +74,7 @@ const KEYRING = [
 // Each job's id, runner, Node version, full-tier line, dry-run step and the steps after the full tier: a run line, or { run, env }.
 const GATE_JOBS = [
   ['gate', 'ubuntu-24.04', '24', FULL, DRY_STEP, [...KEYRING, ...TYPECHECK]],
-  // Spec 0003 M7 (amended): the macOS arm64 job plants the real Claude folder as Windows does, a tightening of the dry run, with its skips checked against its own committed list.
+  // The macOS arm64 job plants the real Claude folder as Windows does, a tightening of the dry run, with its skips checked against its own committed list.
   ['gate-macos', 'macos-15', '24', `${FULL} --skips gate/tests/macos-skips.txt`, REAL_DRY_STEP, [SMOKE]],
   ['gate-windows', 'windows-2025', '24', `${FULL} --skips gate/tests/windows-skips.txt`, REAL_DRY_STEP, []],
   // PACT-102: one job on Node 26, on Linux, beside the three on the Node 24 floor.
