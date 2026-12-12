@@ -469,7 +469,7 @@ async function main() {
   };
   let identity = { set: new Map(), drop: [], record: record ? record.identityEnv : {}, conflicts: [] };
   let identityBlock = [];
-  // Spec 0026 S8.3: every switch's deny rules, each recorded under its own key.
+  // Every switch's deny rules, each recorded under its own key.
   const recordedDeny = Object.fromEntries(Object.values(core.DENY_KEYS).map(k => [k, record ? record[k] : []]));
   let deny = { add: [], drop: [], record: recordedDeny };
   // #523: the cleaner's ask rules, with the cleaner's switch.
@@ -496,7 +496,7 @@ async function main() {
     if (mergeTools.includes('cleaner')) notes.push(`WARN: settings.json is left untouched, so the cleaner's two ask rules on remove --override are not added: ${core.CLEANER_ASK.map(core.formatPlain).join(', ')}`);
     // PACT-240: with Claude Code in, the terminal ask rule is not added either; say which.
     if (claude) notes.push(`WARN: settings.json is left untouched, so the ask rule on typing into your terminal is not added: ${core.TERMINAL_ASK.map(core.formatPlain).join(', ')}`);
-    // Spec 0026 S8.3: signet's and agent-identity's deny rules are Claude Code's only stop where no guard hook runs; say they are missing.
+    // signet's and agent-identity's deny rules are Claude Code's only stop where no guard hook runs; say they are missing.
     const unadded = [...(mergeTools.includes('signet') ? ['signet'] : []), ...(identityOn ? ['agent-identity'] : [])];
     if (unadded.length) notes.push(`WARN: settings.json is left untouched, so the deny rules of ${unadded.join(' and ')} are not added; Claude Code doesn't stop what they name until they are.`);
   } else {

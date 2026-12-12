@@ -433,7 +433,7 @@ test('C9: identity rules render per provider for codex and antigravity within ca
   assert.ok(claudeText.includes('poster.mjs`'), 'claude poster');
   assert.doesNotMatch(rulesOf(onOut, 'mine'), /__PACT_PROVIDER__|Use your pinned GitHub App/);
 
-  // Codex keeps its gitconfig prefix rule; Antigravity uses `gh-app.mjs git` (spec 0032 C7).
+  // Codex keeps its gitconfig prefix rule; Antigravity uses `gh-app.mjs git`.
   const codexText = rulesOf(onOut, 'codex');
   assert.doesNotMatch(codexText, /__PACT_PROVIDER__/);
   assert.ok(codexText.includes('plain `gh` failing with 401 is expected'), 'codex 401 guidance');

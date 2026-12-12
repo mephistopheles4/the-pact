@@ -2685,7 +2685,7 @@ function parseGhSegment(tokens, at) {
 
 // ownerLogin is null for a git write, which matches every GitHub repo: the guard
 // can't ask GitHub where the app is installed, so gh-app.mjs's credential helper
-// decides app or owner (spec 0012). A gh write passes the owner's login, since
+// decides app or owner. A gh write passes the owner's login, since
 // gh-app.mjs gh has no such fallback.
 function resolveOwnerMatch(host, owner, ownerLogin) {
   if (!isGitHubHost(host)) return false;
@@ -4371,7 +4371,7 @@ function checkGitOwnerScope(gitInfo, segState, { cwd, platform, scopeCache }) {
 
 /**
  * Format a literal path to a pact tool (`gh-app.mjs` or `poster.mjs`) for
- * Antigravity (spec 0032 S3.2). Returns `{ text, isLiteral }`, falling back
+ * Antigravity. Returns `{ text, isLiteral }`, falling back
  * to `"$HOME/.pact/tools/<tool>"` whenever `pactDir` holds unsafe chars.
  */
 function formatLiteralTool(pactDir, toolName, platform) {
@@ -4386,7 +4386,7 @@ function formatLiteralTool(pactDir, toolName, platform) {
 }
 
 /**
- * Inspect a `node` segment for `gh-app.mjs` (spec 0032 S3.1).
+ * Inspect a `node` segment for `gh-app.mjs`.
  * Returns null if the segment does not reference `gh-app.mjs`.
  */
 function parseGhAppNodeSegment(tokens, at) {
@@ -4430,7 +4430,7 @@ function parseGhAppNodeSegment(tokens, at) {
   return { evalRef: false, scriptIdx, hasNodeFlags, mode, isGit, providerArg, hasDashes: dashIdx !== -1, extraBadFlag, gitArgs };
 }
 
-/** Whether a `git config` argument slice (after `config`) is not a pure read-only query (spec 0032 S2.2/S3.1). */
+/** Whether a `git config` argument slice (after `config`) is not a pure read-only query. */
 function isGitConfigNonRead(subArgs) {
   const first = (subArgs[0] ?? '').toLowerCase();
   if (GIT_APP_CONFIG_WRITE_SUBCMDS.has(first)) return true;
@@ -4483,7 +4483,7 @@ function buildGitconfigReason(provider, pactDir, platform) {
 // With the gitconfig already in the environment, a write on its own passes and
 // the refusal names no prefix: a Claude Code worktree session refuses a command
 // that sets GIT_CONFIG_GLOBAL.
-// For Antigravity (spec 0032), direct the session to `gh-app.mjs git` with its
+// For Antigravity, direct the session to `gh-app.mjs git` with its
 // literal tool path so commands stay prefix-matchable without env prefixes.
 // Otherwise the prefix names the gitconfig as a quoted literal, which the
 // GIT_CONFIG_GLOBAL check accepts whatever HOME or USERPROFILE hold.
@@ -4738,7 +4738,7 @@ export function answerCall({ command, provider, cwd, canOverwrite = false, parse
           }
         }
         for (const { ri, r } of gitConfigRows) if (ri < bestDenyIdx && gitConfigRowMet(r, tokens, at)) bestDenyIdx = ri;
-        // Spec 0032 S3.1: unwrap `node ... gh-app.mjs git ... -- <gitArgs>` unconditionally for table rules so cleaner/gitConfig rows can never be bypassed.
+        // Unwrap `node ... gh-app.mjs git ... -- <gitArgs>` unconditionally for table rules so cleaner/gitConfig rows can never be bypassed.
         if (prog === 'node') {
           const wrapped = parseGhAppNodeSegment(tokens, at);
           if (wrapped?.isGit && wrapped.gitArgs.length > 0) {

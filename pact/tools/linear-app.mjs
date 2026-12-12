@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// linear-app (spec 0033): one Linear app per AI provider. It mints each
+// linear-app: one Linear app per AI provider. It mints each
 // provider's app-actor token by Linear's client-credentials grant, reading the
 // app's client id and secret from the password manager signet set the provider up
 // with (Proton Pass or 1Password) through signet's `run`, keeps the
@@ -17,8 +17,8 @@
 //
 // <p> is claude, codex or antigravity. The client id and secret stay in the
 // password manager: ~/.pact/linear-app.json keeps only their references. No mode prints a
-// value or a token, but header, whose one line is the header itself (S5.1);
-// bridge relays Linear's MCP replies, and adds none of its own to them (S5.2).
+// value or a token, but header, whose one line is the header itself;
+// bridge relays Linear's MCP replies, and adds none of its own to them.
 // Every refusal prints `linear-app: <words>`, then a NEXT: line, on stderr.
 // Exit 2 for a usage fault, 1 for any other refusal.
 //
@@ -37,11 +37,11 @@ import { Refusal, cleanEnv, envGet, keyFolder, keyFolderInUse, makeStore, tidyKe
 
 export const PROVIDERS = Object.freeze(['claude', 'codex', 'antigravity']);
 const NS = 'linear-app';
-/** The three places a request goes (S3.7). No argument, variable or file changes them. */
+/** The three places a request goes. No argument, variable or file changes them. */
 export const TOKEN_URL = 'https://api.linear.app/oauth/token';
 export const REVOKE_URL = 'https://api.linear.app/oauth/revoke';
 export const MCP_URL = 'https://mcp.linear.app/mcp';
-/** The scopes every mint asks for (S4.3), never admin. */
+/** The scopes every mint asks for, never admin. */
 export const SCOPES = Object.freeze(['read', 'write', 'issues:create', 'comments:create']);
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MIN_LIFE_S = 29 * 24 * 60 * 60;
@@ -57,7 +57,7 @@ const SECRET_VAR = 'LINEAR_APP_CLIENT_SECRET';
 const CHILD = 'linear-app-child:';
 // Set by a background mint for its child: mint only when the stored token is near its end or gone (renewal, not rotation).
 const RENEW_VAR = 'LINEAR_APP_RENEW_ONLY';
-// bridge (S5.2): each request's limit, the in-line mint's budget after a 401, and the closing DELETE's limit.
+// bridge: each request's limit, the in-line mint's budget after a 401, and the closing DELETE's limit.
 const BRIDGE_MS = 60 * 1000;
 const BRIDGE_MINT_MS = 15 * 1000;
 const DELETE_MS = 2 * 1000;
@@ -149,7 +149,7 @@ export const NEXT = Object.freeze({
   refused: `NEXT: run ${TOOL} help and use one of the calls it lists.`,
 });
 
-// The words that name the manager when it is 1Password (spec 0034 S6.3); every other id's words serve both.
+// The words that name the manager when it is 1Password; every other id's words serve both.
 export const OP_REASONS = Object.freeze({
   ref: '--client-id and --client-secret each take a 1Password reference, op://<vault>/<item>/[<section>/]<field>, never a value',
 });
@@ -301,7 +301,7 @@ function writeText(io, path, text) {
 
 // ---------------------------------------------------------------- references and the config file
 
-// Each password manager's reference rule, the same as signet's own (spec 0034 S3, S6.1); linear-app imports nothing from
+// Each password manager's reference rule, the same as signet's own; linear-app imports nothing from
 // signet, and a test holds the two to the same cases. Proton: no control or format character, line or paragraph
 // separator, or `/`, never a leading dash, three parts. 1Password: letters, digits, spaces, dots, underscores and dashes,
 // never a leading dash, three parts or four with a section.
@@ -317,7 +317,7 @@ export const MANAGERS = Object.freeze({
 /** @typedef {typeof MANAGERS['proton-pass'] | typeof MANAGERS['1password']} Manager */
 
 /**
- * The manager whose scheme an entry's references take, or null (spec 0035 S5.2): the words of a mint's refusal follow
+ * The manager whose scheme an entry's references take, or null: the words of a mint's refusal follow
  * it, so a mode that runs no signet status reads no setting.
  * @param {{ client_id_ref: string, client_secret_ref: string } | undefined} e @returns {Manager | null}
  */
@@ -326,7 +326,7 @@ function managerOfRefs(e) {
 }
 
 /**
- * A reference of signet's form for the manager (spec 0034 S3, S6.1), and nothing else.
+ * A reference of signet's form for the manager, and nothing else.
  * @param {unknown} v @param {Manager} [m]
  */
 export function isRef(v, m = MANAGERS['proton-pass']) {
@@ -337,7 +337,7 @@ export function isRef(v, m = MANAGERS['proton-pass']) {
 const NAME_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
 /**
- * linear-app.json's entries, each with both references in one manager's scheme, either manager (spec 0035 S5.2): a
+ * linear-app.json's entries, each with both references in one manager's scheme, either manager: a
  * provider's manager is signet's, and no mode but setup and guide asks signet for it. A file that is missing reads as
  * none; one that is not the shape refuses.
  * @param {any} io
@@ -432,7 +432,7 @@ async function postForm(io, url, form) {
 }
 
 /**
- * Revoke a token at Linear (S4.5), the token in the form body only: Linear's docs forbid combining it with the legacy
+ * Revoke a token at Linear, the token in the form body only: Linear's docs forbid combining it with the legacy
  * Authorization header. 'revoked' for a 2xx, or a 401 (the token no longer authenticates); anything else, a 400
  * included, is 'failed', so the caller says to rotate the client secret. Never throws.
  */
@@ -450,7 +450,7 @@ async function revoke(io, token) {
 const scopeSet = v => [...new Set((Array.isArray(v) ? v.join(' ') : String(v ?? '')).split(/[\s,]+/).filter(Boolean))].sort();
 const sameSet = (a, b) => a.length === b.length && a.every((s, i) => s === b[i]);
 
-// ---------------------------------------------------------------- the lock (S4.7)
+// ---------------------------------------------------------------- the lock
 
 /**
  * Whether a lock file is held by a live minter: there, under 120 s old and not dated in the future, holding the
@@ -540,7 +540,7 @@ function dropLock(io, p) {
   }
 }
 
-// ---------------------------------------------------------------- the child (S4.1): runs inside signet's run
+// ---------------------------------------------------------------- the child: runs inside signet's run
 
 /** One status line for the parent, on standard output: fixed words, never a value. */
 const childSay = (io, words) => say(io, `${CHILD} ${words}`);
@@ -638,7 +638,7 @@ function childEnv(io, wait) {
 const CHILD_OK_RE = /^linear-app-child: ok (\d{4}-\d{2}-\d{2})T[0-9:.]+Z old=(revoked|failed|none|kept)$/;
 const CHILD_NO_RE = /^linear-app-child: refused ([a-z]+(?:\/[a-z-]+)?)(?: (\d{3}) ([a-z_]{1,40}))?(?: revoke=(revoked|failed|none))?$/;
 
-/** The signet command line that runs the child (S4.1), with references only. */
+/** The signet command line that runs the child, with references only. */
 export function signetArgs(io, p, entry) {
   return [
     signetScript(io), 'run', '--provider', p,
@@ -701,12 +701,12 @@ async function mint(io, p, { wait, limit = MINT_LIMIT_MS }) {
   return refuse('mint/failed');
 }
 
-// ---------------------------------------------------------------- the harness entries (S6)
+// ---------------------------------------------------------------- the harness entries
 
 const HARNESS = Object.freeze({ claude: 'Claude Code', codex: 'Codex', antigravity: 'Antigravity' });
 /** Claude Code's own file, read only: its user-scope servers are its top-level mcpServers. */
 const claudeJson = io => join(envGet(io.env, 'CLAUDE_CONFIG_DIR') || io.home, '.claude.json');
-/** Antigravity's server file, the same path under the home folder on every platform (S6.2). */
+/** Antigravity's server file, the same path under the home folder on every platform. */
 export const agConfig = io => join(io.home, '.gemini', 'antigravity', 'mcp_config.json');
 const AG_BACKUP = '.bak-linear-app';
 
@@ -754,7 +754,7 @@ function npmShim(io, dir, name) {
 }
 
 /**
- * A harness program on PATH (S6.1), as cleaner's findClaude finds claude: absolute PATH entries only, never the working
+ * A harness program on PATH, as cleaner's findClaude finds claude: absolute PATH entries only, never the working
  * folder; `<name>.exe` on Windows, on any entry, first. Then, on Windows, the first npm `.cmd` that resolves (npmShim);
  * a .cmd or .bat that resolves to no package entry is refused. The file to run, and the arguments that go first.
  */
@@ -773,14 +773,14 @@ function findProgram(io, name) {
   return refuse(dirs.some(dir => isFile(io, join(dir, `${name}.cmd`)) || isFile(io, join(dir, `${name}.bat`))) ? 'program/cmd' : 'program/missing');
 }
 
-/** The running Node, which every entry names, is never inside the working folder (S6.1). */
+/** The running Node, which every entry names, is never inside the working folder. */
 function nodeOutsideCwd(io) {
   const rel = relative(io.cwd, io.execPath);
   if (rel && !rel.startsWith('..') && !isAbsolute(rel)) refuse('node/cwd');
 }
 
 const quoteArg = a => `"${a}"`;
-/** Claude Code's entry for the provider (S6.2): the header helper, with Node and the tool by their absolute paths. */
+/** Claude Code's entry for the provider: the header helper, with Node and the tool by their absolute paths. */
 const claudeEntry = io => ({ type: 'http', url: MCP_URL, headersHelper: `${quoteArg(io.execPath)} ${quoteArg(io.script)} header --provider claude` });
 const bridgeArgs = (io, p) => [io.script, 'bridge', '--provider', p];
 
@@ -791,14 +791,14 @@ const bridgeArgs = (io, p) => [io.script, 'bridge', '--provider', p];
 const isNodePath = command =>
   typeof command === 'string' && isAbsolute(command) && /^node(\.exe)?$/i.test(basename(command.replace(/\\/g, '/'))) && !/[$`%!"\r\n]/.test(command);
 
-/** Whether a command and its arguments run this tool's mode, as installed, for this provider, with a Node (S6.3). */
+/** Whether a command and its arguments run this tool's mode, as installed, for this provider, with a Node. */
 function runsTool(io, p, command, args, mode) {
   if (!Array.isArray(args) || !args.every(a => typeof a === 'string')) return false;
   const at = args.indexOf('--provider');
   return isNodePath(command) && args[0] === io.script && args[1] === mode && at > 0 && args[at + 1] === p;
 }
 
-/** An old entry's shape for --replace (S6.3): its key names and its command's base name, never a value. */
+/** An old entry's shape for --replace: its key names and its command's base name, never a value. */
 function shapeOf(entry, command) {
   const keys = isObject(entry) ? Object.keys(entry).filter(k => /^[A-Za-z0-9_-]{1,40}$/.test(k)).sort() : [];
   const base = typeof command === 'string' ? basename(command.replace(/\\/g, '/')) : '';
@@ -826,7 +826,7 @@ function readJsonFile(io, path, id) {
 }
 
 /**
- * Antigravity's mcp_config.json, changed in one key only (S6.2): read and parsed, refused when it doesn't parse; a
+ * Antigravity's mcp_config.json, changed in one key only: read and parsed, refused when it doesn't parse; a
  * temporary file beside it with the original's mode, renamed over it; the original copied once, never overwritten.
  */
 function editAgConfig(io, change) {
@@ -889,7 +889,7 @@ function harnessFor(io, p) {
         const servers = isObject(v) && isObject(v.mcpServers) ? v.mcpServers : {};
         if (!Object.hasOwn(servers, name)) return { kind: 'none' };
         const e = servers[name];
-        // The pact's by the tool's path and the provider (S6.3), whichever Node runs it: a Node upgrade changes that path.
+        // The pact's by the tool's path and the provider, whichever Node runs it: a Node upgrade changes that path.
         const tail = ` ${quoteArg(io.script)} header --provider claude`;
         const helper = isObject(e) && typeof e.headersHelper === 'string' ? e.headersHelper : '';
         const ours = isObject(e) && e.type === 'http' && e.url === MCP_URL && helper.endsWith(tail) && /^"[^"]+"$/.test(helper.slice(0, -tail.length)) && isNodePath(helper.slice(1, -tail.length - 1));
@@ -961,7 +961,7 @@ function harnessFor(io, p) {
   };
 }
 
-// ---------------------------------------------------------------- bridge (S5.2)
+// ---------------------------------------------------------------- bridge
 
 const SESSION_RE = /^[\x21-\x7e]{1,256}$/;
 
@@ -1094,7 +1094,7 @@ async function bridge(io, p) {
       write(v);
       if (method === 'initialize' && isObject(v) && hasId && v.id === msg.id && isObject(v.result) && typeof v.result.protocolVersion === 'string' && SESSION_RE.test(v.result.protocolVersion)) protocol = v.result.protocolVersion;
     }
-    // Renewal (S4.7): after the first initialize reply, in this process, in the background; the next request uses the new token.
+    // Renewal: after the first initialize reply, in this process, in the background; the next request uses the new token.
     if (method === 'initialize' && !renewal && token && expires - io.now() <= RENEW_MS) renewal = mintHere({ wait: false });
   };
 
@@ -1147,7 +1147,7 @@ function signetOn(io) {
 }
 
 /**
- * The provider's manager when signet says it is ready for the provider, else null (spec 0035 S5.2): status exits 0,
+ * The provider's manager when signet says it is ready for the provider, else null: status exits 0,
  * holds a token, names a manager on its `manager:` line, and that manager's program line isn't missing.
  * @param {any} io @param {string} p @returns {Promise<Manager | null>}
  */
@@ -1160,7 +1160,7 @@ async function signetManager(io, p) {
   return ready ? m : null;
 }
 
-/** setup (S3.4): references only, signet ready, then the first mint. Run on the owner's word. */
+/** setup: references only, signet ready, then the first mint. Run on the owner's word. */
 async function setup(io, p, { name, idRef, secretRef, store, replace }) {
   noTls(io);
   if (!NAME_RE.test(name)) refuse('usage');
@@ -1171,7 +1171,7 @@ async function setup(io, p, { name, idRef, secretRef, store, replace }) {
   if (!m) refuse('signet/not-ready');
   io.manager = m;
   if (!isRef(idRef, m) || !isRef(secretRef, m)) refuse('ref');
-  // The harness entry is checked before the mint (S6.3): one that isn't the pact's is never replaced without --replace.
+  // The harness entry is checked before the mint: one that isn't the pact's is never replaced without --replace.
   nodeOutsideCwd(io);
   const h = harnessFor(io, p);
   const before = await h.read(name);
@@ -1205,7 +1205,7 @@ async function setup(io, p, { name, idRef, secretRef, store, replace }) {
     refuse('store');
   }
   await mint(io, p, { wait: true });
-  // The entry is written only once the mint has passed (S3.4), and read again first: Codex's add and the Antigravity
+  // The entry is written only once the mint has passed, and read again first: Codex's add and the Antigravity
   // edit replace a name without asking, so one that appeared during the mint is refused as before.
   const now = await h.read(name);
   if (now.kind === 'other' && before.kind !== 'other') refuse('entry/other');
@@ -1216,7 +1216,7 @@ async function setup(io, p, { name, idRef, secretRef, store, replace }) {
   say(io, `linear-app: ${p} set up`);
 }
 
-/** header (S5.1): exactly one line, the header, on standard output; renewal starts on its own. */
+/** header: exactly one line, the header, on standard output; renewal starts on its own. */
 async function header(io, p) {
   if (p !== 'claude') refuse('header/provider');
   noTls(io);
@@ -1362,7 +1362,7 @@ async function guide(io, only, { vault, item }) {
       continue;
     }
     // 1Password's references take a part only of letters, digits, spaces, dots, underscores and dashes; an item whose
-    // title has others is named by the ID list printed (spec 0034 S3.3).
+    // title has others is named by the ID list printed.
     const named = io.manager.id === '1password' && !io.manager.part.test(title) ? found.slice(title.length).trim() : title;
     const [idRef, secretRef] = FIELDS.map(f => `${io.manager.scheme}${where}/${named}/${f}`);
     // The setup line puts each reference in double quotes, where shells expand or end the string on more characters
@@ -1384,7 +1384,7 @@ async function guide(io, only, { vault, item }) {
   }
 }
 
-/** forget (S3.3, store only): revoke the stored token, delete it and the provider's entry. */
+/** forget (store only): revoke the stored token, delete it and the provider's entry. */
 async function forget(io, p) {
   noTls(io);
   const failed = [];
@@ -1409,7 +1409,7 @@ async function forget(io, p) {
   } catch {
     failed.push('token');
   }
-  // Only the pact's own entry is removed (S6.4).
+  // Only the pact's own entry is removed.
   if (name) {
     try {
       const h = harnessFor(io, p);
@@ -1517,7 +1517,7 @@ export async function main(argv, io = realIo()) {
   try {
     const { flags } = parseArgs(argv);
     if (mode === 'help') {
-      // One text for both managers: no mode reads the setting (spec 0035 S5.2).
+      // One text for both managers: no mode reads the setting.
       io.out(`${HELP}\n`);
       return 0;
     }

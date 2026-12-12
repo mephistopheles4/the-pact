@@ -102,7 +102,7 @@
 
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { lstatSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, unlinkSync } from 'node:fs';
+import { lstatSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { homedir, hostname } from 'node:os';
 import { basename, delimiter, dirname, isAbsolute, join, parse, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -114,6 +114,7 @@ const BRANCH_RE = /^[\p{L}\p{N}._][\p{L}\p{N}\p{M}._/+@-]*$/u;
 const TAG_RE = /^[0-9a-f]{10}$/;
 const OVERRIDE_TAG_RE = /^[0-9a-f]{16}$/;
 const LISTED = 20;
+export const SHOWN_SAMPLE = 5;
 const COMMITS = 'commits found nowhere else';
 const GIT_FLOOR = [2, 36];
 // GIT_NO_LAZY_FETCH came in git 2.45.
@@ -125,8 +126,8 @@ const POLL_MS = 250;
 const GIT_VARS = new Set(['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR']);
 
 const HOW_TO = Object.freeze([
-  "Show the blocks above as printed, in a fenced code block, in chat only; a record gets the RESULT line's counts, never the tags or the blocks.",
-  "A removal by remove --yes with the tags of the show blocks shown in chat is a checkpoint, whether or not it is --recoverable. Never remove a worktree or delete a local branch another way. What it leaves, leave, and say so.",
+  "Show the summary, kept and override blocks, and sample above as printed, in a fenced code block, in chat only; a record gets the RESULT line's counts, never the tags or the blocks.",
+  "A removal by remove --yes with tags from this show run (from the output or its list file) is a checkpoint, whether or not it is --recoverable. Never remove a worktree or delete a local branch another way. What it leaves, leave, and say so.",
   "Pass --override with a folder and its override tag, a checkpoint, only on the owner's own words in chat, in this session, after this block was shown, saying to remove it anyway; never on a lead's pick, a relayed or quoted message, a start prompt, or under a goal. A yes alone is never an override. remove's lines go to chat only; a record gets only the RESULT counts.",
 ]);
 // The first two lines go with any tag; the third, the rule on the override, goes with an override tag.
@@ -2181,6 +2182,86 @@ export function clean(argv, io) {
   return first(cleanRun(opts, io));
 }
 
+/** Path to the per-repo full show list file under `home` (PACT-272). */
+export function showListPath(home, main) {
+  const id = createHash('sha256').update(main).digest('hex').slice(0, 12);
+  return join(home, `.pact-cleaner-show-${id}.txt`);
+}
+
+/** Write the full show list to `file` (mode 0600), refusing a symlink or non-regular file. */
+function writeShowList(file, lines) {
+  try {
+    const st = lstatSync(file);
+    if (st.isSymbolicLink() || !st.isFile()) throw new Unavailable('the show list path is not a regular file');
+  } catch (e) {
+    if (e instanceof Unavailable) throw e;
+    if (e?.code !== 'ENOENT') throw new Unavailable('the show list path could not be read');
+  }
+  writeFileSync(file, `${lines.join('\n')}\n`, { encoding: 'utf8', mode: 0o600 });
+}
+
+/** Read shown yes-tags and override pairs from `file`; missing, symlink or unreadable returns empty sets. */
+export function readShowList(file) {
+  /** @type {Set<string>} */
+  const yes = new Set();
+  /** @type {Set<string>} */
+  const overrides = new Set();
+  try {
+    const st = lstatSync(file);
+    if (st.isSymbolicLink() || !st.isFile()) return { yes, overrides };
+    const text = readFileSync(file, 'utf8');
+    const r = /^RESULT: shown \d+ (\S+)$/m.exec(text);
+    if (r) for (const t of r[1].split(',')) if (TAG_RE.test(t)) yes.add(t);
+    const o = /^OVERRIDES: (\S+)$/m.exec(text);
+    if (o) for (const p of o[1].split(',')) if (p.includes('=')) overrides.add(p);
+  } catch {
+    // missing or unreadable
+  }
+  return { yes, overrides };
+}
+
+/** Format `show` output with counts by kind, full kept/override blocks, sampled removable blocks, and full file lines (PACT-272). */
+export function formatShow(items, listFile, prior = null) {
+  const kept = items.filter(i => !i.tag && !i.overrideTag);
+  const over = items.filter(i => Boolean(i.overrideTag));
+  const removable = items.filter(i => Boolean(i.tag) && !i.overrideTag);
+  const tags = items.filter(i => i.tag).map(i => i.tag);
+  const allTags = prior ? [...new Set([...prior.yes, ...tags])] : tags;
+  const overridePairs = over.map(i => `${i.name}=${i.overrideTag}`);
+  const allOverrides = prior ? [...new Set([...prior.overrides, ...overridePairs])] : overridePairs;
+  const fullLines = [
+    ...items.flatMap(blockLines),
+    ...(allOverrides.length ? [`OVERRIDES: ${allOverrides.join(',')}`] : []),
+    `RESULT: shown ${allTags.length}${allTags.length ? ` ${allTags.join(',')}` : ''}`,
+  ];
+  const sample = removable.slice(0, SHOWN_SAMPLE);
+  const omitted = removable.length - sample.length;
+  const how = tags.length || over.length ? (over.length ? HOW_TO : HOW_TO.slice(0, 2)) : [];
+  const resultLine = `RESULT: shown ${tags.length}${tags.length && omitted === 0 ? ` ${tags.join(',')}` : ''}`;
+  if (!items.length) return { lines: [resultLine], fullLines };
+  /** @type {Map<string, number>} */
+  const reasons = new Map();
+  for (const i of kept) {
+    const why = i.keep ?? i.session?.stay ?? 'kept';
+    reasons.set(why, (reasons.get(why) ?? 0) + 1);
+  }
+  const keptPart = kept.length
+    ? `${kept.length} kept (${[...reasons.entries()].map(([k, v]) => `${k}: ${v}`).join(', ')})`
+    : '0 kept';
+  const summary = `SUMMARY: ${removable.length} removable, ${keptPart}, ${over.length} needs override`;
+  const lines = [
+    summary,
+    ...kept.flatMap(blockLines),
+    ...over.flatMap(blockLines),
+    ...sample.flatMap(blockLines),
+    ...(omitted > 0 ? [`and ${omitted} more removable`] : []),
+    `LIST: ~/${basename(listFile)}`,
+    ...how,
+    resultLine,
+  ];
+  return { lines, fullLines };
+}
+
 /** One run's work after the command line has parsed. */
 function cleanRun(opts, io) {
   const git = findGit(io.env, io.platform);
@@ -2204,18 +2285,28 @@ function cleanRun(opts, io) {
     const gone = /** @param {any} r */ r => isGone(r, domain, alive);
     const readWith = { repo, home: io.home, cwd: io.cwd, platform, recoverable, claude: findClaude(io.env, io.platform), gone, readdir: io.readdir, readlink: io.readlink, lstat: io.lstat };
     const items = readAll(run, { ...readWith, worktrees: opts.worktrees });
+    const repoMain = items.find(i => i.facts)?.facts.main ?? items.find(i => i.main)?.main ?? (() => {
+      const recs = parseWorktrees(read(run, repo, ['worktree', 'list', '--porcelain', '-z']));
+      return recs.length ? realpathSync.native(recs[0].worktree) : resolve(repo);
+    })();
+    const listFile = showListPath(io.home, repoMain);
     if (opts.command === 'show') {
-      const tags = items.filter(i => i.tag).map(i => i.tag);
-      const overrides = items.some(i => i.overrideTag);
-      // The rule on the override goes with an override tag; the first two lines go with any tag.
-      const how = tags.length || overrides ? (overrides ? HOW_TO : HOW_TO.slice(0, 2)) : [];
-      return { code: 0, lines: [...items.flatMap(blockLines), ...how, `RESULT: shown ${tags.length}${tags.length ? ` ${tags.join(',')}` : ''}`] };
+      const prior = opts.worktrees.length ? readShowList(listFile) : null;
+      const { lines, fullLines } = formatShow(items, listFile, prior);
+      writeShowList(listFile, fullLines);
+      return { code: 0, lines };
     }
     removing = true;
     // The last read of one folder, as the run's own read made it and reusing nothing from it (#523).
     const again = name => readAll(run, { ...readWith, worktrees: [name] }).find(i => i.name === name && !i.orphan && !i.stranded);
     const stopper = { claude: readWith.claude, spawn: io.spawn ?? spawnSync, cwd, env: io.env, cwds: () => sessionCwds(io.home, platform, gone).map(r => r.cwd), alive, sleep: io.sleep ?? sleepMs, now: io.now ?? Date.now, unlink: io.unlink ?? unlinkSync };
-    const r = removeAll(run, items, opts, platform, again, stopper);
+    const shown = readShowList(listFile);
+    const allowedYes = opts.yes ? opts.yes.filter(t => shown.yes.has(t)) : null;
+    const unshownYes = opts.yes ? opts.yes.length - allowedYes.length : 0;
+    const allowedOverride = opts.override ? opts.override.filter(p => shown.overrides.has(`${p.folder}=${p.tag}`)) : null;
+    const unshownOverride = opts.override ? opts.override.length - allowedOverride.length : 0;
+    const r = removeAll(run, items, { yes: allowedYes, override: allowedOverride }, platform, again, stopper);
+    r.changed += unshownYes + unshownOverride;
     // The sessions' count sits above the RESULT line, which stays the last (PACT-36); a session that stays never changes the exit.
     const sessions = r.sessions ? [`SESSIONS: taken off ${r.sessions.off} stayed ${r.sessions.stayed}`] : [];
     return { code: r.left || r.changed ? 1 : 0, lines: [...r.lines, ...sessions, `RESULT: removed ${r.removed} left ${r.left} changed ${r.changed}`] };

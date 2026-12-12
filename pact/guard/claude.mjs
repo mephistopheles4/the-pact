@@ -1,4 +1,4 @@
-// Claude Code's wrapper for the pact's shared guard (spec 0010 S4). The
+// Claude Code's wrapper for the pact's shared guard. The
 // PreToolUse hook runs it, the call as JSON on standard input, before Bash,
 // PowerShell or Agent calls. Of the Agent calls it refuses only a lens's that
 // names a model, which would override the lens file's own. Bash and PowerShell

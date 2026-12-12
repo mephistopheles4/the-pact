@@ -2,7 +2,7 @@
 <html lang="en" data-vl-theme="sheet">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-Poj2OS4j3C4RJsDmbEvm+CdU4igC0OTmmZYrrDwFZe4='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-h5rRNXHX8t3vgv3BhfSLP7a0nPcxBr+XcMJRZ0K2ZMI='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
 <script>try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.setAttribute('data-vl-scheme','dark')}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Scriptorium</title>
@@ -9711,7 +9711,7 @@ const SAFE_QUOTED_TOOL_RE = /^[\p{L}\p{N}_./: ()-]+$/u;
 const WIN_PATH_BAD = /[\u2018\u2019\u201A\u201B\uFF07]/;
 
 /**
- * Format a literal path to a pact tool for Antigravity (spec 0032 S4.3),
+ * Format a literal path to a pact tool for Antigravity,
  * matching `guard.mjs`'s `formatLiteralTool`. Falls back to
  * `"$HOME/.pact/tools/<tool>"` when `home` is null or holds unsafe characters.
  */
@@ -9743,7 +9743,7 @@ function rulesFor(rules, h, warn, home = null, platform = DEFAULT_PLATFORM) {
       const next = `- **Use your pinned GitHub App:** plain \`gh\` failing with 401 is expected while an agent app is pinned—take the app route without asking. Run GitHub reads and PR work through \`node ~/.pact/tools/gh-app.mjs gh --provider ${h.id}\` (PowerShell: \`node "$HOME/.pact/tools/gh-app.mjs" gh --provider ${h.id}\`), git writes through the app's credential helper (pre-wired in \`settings.json\`), and posts through \`node ~/.pact/tools/poster.mjs\` (when on).`;
       blockText = blockText.replace(GH_APP_LINE_RE, next);
     } else if (h.id === 'antigravity' && GH_APP_LINE_RE.test(blockText)) {
-      // Spec 0032 S4.3: Antigravity uses `gh-app.mjs git` and literal tool paths so commands stay prefix-matchable without env prefixes.
+      // Antigravity uses `gh-app.mjs git` and literal tool paths so commands stay prefix-matchable without env prefixes.
       const ghApp = literalToolPath(home, 'gh-app.mjs', platform);
       const poster = literalToolPath(home, 'poster.mjs', platform);
       const next = `- **Use your pinned GitHub App:** plain \`gh\` failing with 401 is expected while an agent app is pinned—take the app route without asking. Run GitHub reads and PR work through \`node ${ghApp.text} gh --provider antigravity\`, git writes through the app's credential helper (\`node ${ghApp.text} git --provider antigravity -- <git args>\`), and posts through \`node ${poster.text}\` (when on), each as its own unchained command (no \`;\`, \`&&\`, or \`|\`).`;
@@ -10118,7 +10118,7 @@ function buildFiles(state) {
   if (state.identity !== PACT.identitySwitch.def) config.settings = { ...config.settings, [PACT.identitySwitch.name]: state.identity };
   // PACT-162: the setup offer's switch is written only when off.
   if (state.offer !== PACT.offerSwitch.def) config.settings = { ...config.settings, [PACT.offerSwitch.name]: state.offer };
-  // Spec 0034 S2.1: the password manager is written only when it is not the default.
+  // The password manager is written only when it is not the default.
   if (state.manager !== PACT.managerChoice.def) config.settings = { ...config.settings, [PACT.managerChoice.name]: state.manager };
   // Only the fields that differ from the agent file's own are written.
   const agents = {};
@@ -13198,7 +13198,7 @@ function boot() {
     });
     return el('label', { class: 'command-row vl-check' }, box, el('code', { text: PACT.identitySwitch.name }), el('span', { class: 'vl-annot', text: 'Sessions act as their own GitHub App' }));
   }
-  /** The password manager (spec 0034 S2.1): a two-way choice, Proton Pass by default; another, a save writes password-manager. */
+  /** The password manager: a two-way choice, Proton Pass by default; another, a save writes password-manager. */
   function managerRow() {
     const pick = el('select', { 'aria-label': 'Password manager' });
     for (const c of PACT.managerChoice.choices) {

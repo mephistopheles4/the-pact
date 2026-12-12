@@ -641,7 +641,7 @@ function classify(root, report) {
         // A pact tool (#280): exactly pact/tools/<name>.mjs, the name on PACT_TOOLS.
         const stem = seg.length === 3 && seg[2].endsWith('.mjs') ? seg[2].slice(0, -4) : null;
         if (seg.length !== 3) report.fail('tool-path', rel, null, 'a subfolder in pact/tools; a tool is pact/tools/<name>.mjs');
-        // A module a tool imports (spec 0026 S2.3): recorded apart from the tools, never a --tools name.
+        // A module a tool imports: recorded apart from the tools, never a --tools name.
         else if (Object.hasOwn(PACT_MODULES, stem)) modules.push({ file: rel, stem, dest: `.pact/tools/${seg[2]}` });
         else if (!PACT_TOOLS.some(c => c === stem)) report.fail('tool-file-name', rel, null, 'a file in pact/tools that is not a pact tool or module; the gate lists them');
         else tools.push({ file: rel, stem, dest: `.pact/tools/${seg[2]}` });
@@ -709,7 +709,7 @@ function run(root, listed, listedTools, switches, harnesses, report) {
   for (const c of skills) if (listed.includes(c.stem)) installs.push(c);
   // Only those --tools names are installed (#280); a tool is off by default.
   for (const c of tools) if (listedTools.includes(c.stem)) installs.push(c);
-  // A module installs whenever a tool that imports it does (spec 0026 S2.1).
+  // A module installs whenever a tool that imports it does.
   for (const m of modules) if (PACT_MODULES[m.stem].some(t => listedTools.includes(t))) installs.push(m);
   // Each hook script installs only with its flag on (#482, spec 0030 S5).
   for (const name of PACT_HOOKS) {

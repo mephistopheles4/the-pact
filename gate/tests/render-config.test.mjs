@@ -331,7 +331,7 @@ const BAD = [
   ['a value over the range', '{"schema": 1, "settings": {"usage-pause": 101}}', 'config-value', /from 0 to 100/],
   ['a value under the range', '{"schema": 1, "settings": {"usage-pause": -1}}', 'config-value', /from 0 to 100/],
   ['a value that overflows', '{"schema": 1, "settings": {"usage-pause": 1e400}}', 'config-value', /from 0 to 100/],
-  // Spec 0034 S2.1, S8.7: a third password manager, and one in another case, refuse with the two values named.
+  // A third password manager, and one in another case, refuse with the two values named.
   ['a password manager that is not a choice', '{"schema": 1, "settings": {"password-manager": "bitwarden"}}', 'config-value', /password-manager must be proton-pass or 1password/],
   ['a password manager in another case', '{"schema": 1, "settings": {"password-manager": "1Password"}}', 'config-value', /password-manager must be proton-pass or 1password/],
   ['harnesses as a list', '{"schema": 1, "harnesses": []}', 'config-harnesses', /harnesses must be an object/],
@@ -700,7 +700,7 @@ test('C3: user workflows render into workflow-<id>.md with WORKFLOW stdout lines
   refusedWith(badCfg({ schema: 1, workflows: [{ id: 'news', file: 'big.md' }] }, d => writeFileSync(join(d, '.pact', 'blocks', 'big.md'), 'x'.repeat(16385))), 'block-size');
 });
 
-// Spec 0034 C1, S8.7: password-manager prints its VALUE line; spec 0035 S6.1, S7.8: the rules are the same whatever it says.
+// password-manager prints its VALUE line; the rules are the same whatever it says.
 test('"password-manager" prints its VALUE line, and signet\'s part names no manager whatever the setting', t => {
   const texts = [];
   for (const v of ['1password', 'proton-pass']) {

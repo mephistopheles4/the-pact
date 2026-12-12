@@ -128,7 +128,7 @@ const SAFE_QUOTED_TOOL_RE = /^[\p{L}\p{N}_./: ()-]+$/u;
 const WIN_PATH_BAD = /[\u2018\u2019\u201A\u201B\uFF07]/;
 
 /**
- * Format a literal path to a pact tool for Antigravity (spec 0032 S4.3),
+ * Format a literal path to a pact tool for Antigravity,
  * matching `guard.mjs`'s `formatLiteralTool`. Falls back to
  * `"$HOME/.pact/tools/<tool>"` when `home` is null or holds unsafe characters.
  */
@@ -160,7 +160,7 @@ function rulesFor(rules, h, warn, home = null, platform = DEFAULT_PLATFORM) {
       const next = `- **Use your pinned GitHub App:** plain \`gh\` failing with 401 is expected while an agent app is pinned—take the app route without asking. Run GitHub reads and PR work through \`node ~/.pact/tools/gh-app.mjs gh --provider ${h.id}\` (PowerShell: \`node "$HOME/.pact/tools/gh-app.mjs" gh --provider ${h.id}\`), git writes through the app's credential helper (pre-wired in \`settings.json\`), and posts through \`node ~/.pact/tools/poster.mjs\` (when on).`;
       blockText = blockText.replace(GH_APP_LINE_RE, next);
     } else if (h.id === 'antigravity' && GH_APP_LINE_RE.test(blockText)) {
-      // Spec 0032 S4.3: Antigravity uses `gh-app.mjs git` and literal tool paths so commands stay prefix-matchable without env prefixes.
+      // Antigravity uses `gh-app.mjs git` and literal tool paths so commands stay prefix-matchable without env prefixes.
       const ghApp = literalToolPath(home, 'gh-app.mjs', platform);
       const poster = literalToolPath(home, 'poster.mjs', platform);
       const next = `- **Use your pinned GitHub App:** plain \`gh\` failing with 401 is expected while an agent app is pinned—take the app route without asking. Run GitHub reads and PR work through \`node ${ghApp.text} gh --provider antigravity\`, git writes through the app's credential helper (\`node ${ghApp.text} git --provider antigravity -- <git args>\`), and posts through \`node ${poster.text}\` (when on), each as its own unchained command (no \`;\`, \`&&\`, or \`|\`).`;

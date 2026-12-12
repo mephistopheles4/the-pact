@@ -1,6 +1,6 @@
 # Prefix-matchable GitHub identity commands in Antigravity
 
-**2026-12-06.** `PACT-215` (spec [0032](../spec/0032-antigravity-identity-invocation.md)) fixes repeated permission prompts for GitHub identity commands in Antigravity sessions on Windows (PowerShell) without widening Antigravity's allow rules beyond the identity tools.
+**2026-12-06.** `PACT-215` (spec [0032](https://github.com/mephistopheles4/the-pact/blob/ea956b7ee75e31d6252c3f13e44441d1aee31fb9/docs/spec/0032-antigravity-identity-invocation.md)) fixes repeated permission prompts for GitHub identity commands in Antigravity sessions on Windows (PowerShell) without widening Antigravity's allow rules beyond the identity tools.
 
 ## What was built
 
