@@ -4,9 +4,24 @@
 
 It keeps each provider's Linear token in the platform's secret store, the same stores signet uses. It mints the token from a Linear OAuth client (`client_credentials`), whose id and secret stay in the provider's password manager (Proton Pass or 1Password, whichever signet set that provider up with) and are read through signet. It needs signet. [ADR 0206](adr/0206-each-provider-writes-to-linear-as-its-own-app.md) has the reasons.
 
-**What leaves the machine.** Each mint sends a provider's client id and secret to Linear's token endpoint. It reads them through signet. With Proton Pass, signet sends the mint's reason and the two items' references to Proton Pass. With 1Password, signet sends the provider's service-account token to 1Password and reads the two items, and the reason stays on the machine. A mint that replaces a token, a mint that is refused, and `forget` send the token in question to Linear's revoke endpoint. Every connector call sends that provider's token to Linear's MCP endpoint.
+**What leaves the machine.** Each mint sends a provider's client id and secret to Linear's token endpoint. It reads them through signet. With Proton Pass, signet sends the mint's reason and the two items' references to Proton Pass. With 1Password, signet sends the provider's service-account token to 1Password and reads the two items, and the reason stays on the machine. A mint that replaces a token, a mint that is refused, and `forget` send the token in question to Linear's revoke endpoint. Every connector call sends that provider's token to Linear's MCP endpoint. `link` sends one provider's token to Linear's API, to read the workspace and its projects' names; the repo's name is not sent.
 
 The commands here are for a POSIX shell. In PowerShell, write the script's path in quotes from `$HOME`: `node "$HOME/.pact/tools/linear-app.mjs" help`.
+
+<!-- toc -->
+
+- [Turning it on](#turning-it-on)
+- [Linking a repo to its project](#linking-a-repo-to-its-project)
+- [How the connector gets its token](#how-the-connector-gets-its-token)
+- [Switching managers](#switching-managers)
+- [Where things are kept](#where-things-are-kept)
+- [What a session can and can't do](#what-a-session-can-and-cant-do)
+- [A leaked token or secret](#a-leaked-token-or-secret)
+- [Moving over from your own scripts](#moving-over-from-your-own-scripts)
+- [Rolling back](#rolling-back)
+- [Turning it off](#turning-it-off)
+
+<!-- /toc -->
 
 ## Turning it on
 
@@ -30,6 +45,7 @@ The commands here are for a POSIX shell. In PowerShell, write the script's path 
 
    On Windows it runs the harness's `.exe`, or the npm package behind its `.cmd`, never a `.cmd` or `.bat` itself. It refuses `program/cmd` when a `.cmd` leads to no package.
 5. **Check it:** `node ~/.pact/tools/linear-app.mjs status`. It shows each provider's token, when it expires and its entry, with no value. Then reconnect the harness's Linear connector.
+6. **Link each repo whose issues are on Linear:** in the repo, run `node ~/.pact/tools/linear-app.mjs link`, or ask a session to ([Linking a repo to its project](#linking-a-repo-to-its-project)).
 
 A token lasts 30 days. With 3 days or less left, the next connect replaces it and revokes the old one, with no step of yours. `mint --provider <p>` replaces it by hand.
 
@@ -38,6 +54,28 @@ Every mint asks for five scopes, `read`, `write`, `issues:create`, `comments:cre
 **A token from before `app:assignable`** keeps working, but Linear refuses the app as a delegate. `status` lists each token's scopes. To get the new scope, run `mint --provider <p>` while no session of that provider is using Linear, then reconnect its connector: the old token is revoked.
 
 linear-app reads no `password-manager` setting. `setup` and `guide` ask signet's `status` which manager the provider uses; setup refuses `signet/not-ready` while signet names none. linear-app's providers are the three harnesses: a custom signet provider has no harness to connect.
+
+## Linking a repo to its project
+
+A repo's tracker rule can follow its Linear part only for a person who has linked the repo, since not everyone who works in a repo uses Linear. This repo's does ([issue tracker](agents/issue-tracker.md#linear)). In the repo, run:
+
+`node ~/.pact/tools/linear-app.mjs link`
+
+It reads the repo from `origin`, asks Linear for your workspace and its projects with a stored token, and writes the pair to `~/.pact/linear.json`:
+
+```json
+{
+  "workspace": "<workspace id>",
+  "repos": { "<owner>/<repo>": "<project id>" }
+}
+```
+
+- **Which project:** the one named like the repo, in any letter case. `--project <name or id>` names another. When none or several match, it writes nothing and lists the projects.
+- **Which token:** the first provider's that has a valid one, or `--provider <p>`'s. The file is the same whichever it is, and every harness's sessions read it.
+- **What it won't replace:** a pair that names another project or workspace, unless you add `--replace`. Moving to another workspace drops the other repos' pairs, since their projects were in the old one. A file that isn't the shape above is left alone.
+- **Is this repo linked?** `status` and `guide`, run in the repo, say so.
+
+The pair says which workspace's text a session may act on, so a session runs `link` only on your word. It can only name the workspace your own token belongs to. To unlink a repo, delete its line from the file.
 
 ## How the connector gets its token
 
@@ -52,6 +90,7 @@ A provider keeps its manager until you move it in signet (see [signet](signet.md
 
 - **The client id and secret:** in your password manager, read through signet at each mint. `~/.pact/linear-app.json` keeps only their references, each entry in its provider's scheme (`pass://` or `op://`).
 - **The token:** in Credential Manager on Windows, the Keychain on macOS, or a Secret Service on Linux and WSL. After `setup --store file` on Linux, it is in clear text in `~/.local/share/the-pact-linear-app/`, and in your backups.
+- **Each repo's Linear project:** in `~/.pact/linear.json`, written by `link`. It holds ids only. `forget` leaves it.
 - **The mint lock:** `~/.pact/linear-app/<provider>.lock`, taken by every mint so two never revoke each other's token. One over 120 seconds old, or whose process is gone, is taken over. `mint` waits up to 30 seconds for it, then refuses `lock/held`.
 - **The entries:**
   - Claude Code's runs `header` as the connector's header helper;
@@ -60,7 +99,7 @@ A provider keeps its manager until you move it in signet (see [signet](signet.md
 
 ## What a session can and can't do
 
-A session may run any of linear-app's modes, `setup` and `mint` included; no guard or deny rule stands in front of them. The tool's help asks a session to run `setup`, `mint` and `forget` only on the owner's word. Who reaches Linear is controlled in Linear: to take an app's access away, remove it there.
+A session may run any of linear-app's modes, `setup` and `mint` included; no guard or deny rule stands in front of them. The tool's help asks a session to run `setup`, `link`, `mint` and `forget` only on the owner's word. Who reaches Linear is controlled in Linear: to take an app's access away, remove it there.
 
 What it doesn't stop:
 - Any process running as you can read the tokens at rest.

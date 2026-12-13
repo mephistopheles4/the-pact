@@ -6,12 +6,14 @@
 // token in the pact's key store (keystore.mjs, namespace linear-app), and
 // serves it to Claude Code's Linear connector as a header helper, and to Codex's
 // and Antigravity's as a stdio bridge. setup writes each harness's server entry.
+// link pairs the repo it runs in with its Linear project, in ~/.pact/linear.json.
 //
 //   node linear-app.mjs setup  --provider <p> --name <server name> --client-id <ref> --client-secret <ref> [--replace] [--store file]
 //   node linear-app.mjs mint   --provider <p>
 //   node linear-app.mjs header --provider claude
 //   node linear-app.mjs bridge --provider <p>
 //   node linear-app.mjs status [--provider <p>]
+//   node linear-app.mjs link   [--provider <p>] [--project <name or id>] [--replace]
 //   node linear-app.mjs forget --provider <p>
 //   node linear-app.mjs help
 //
@@ -37,10 +39,12 @@ import { Refusal, cleanEnv, envGet, keyFolder, keyFolderInUse, makeStore, tidyKe
 
 export const PROVIDERS = Object.freeze(['claude', 'codex', 'antigravity']);
 const NS = 'linear-app';
-/** The three places a request goes. No argument, variable or file changes them. */
+/** The four places a request goes. No argument, variable or file changes them. */
 export const TOKEN_URL = 'https://api.linear.app/oauth/token';
 export const REVOKE_URL = 'https://api.linear.app/oauth/revoke';
 export const MCP_URL = 'https://mcp.linear.app/mcp';
+/** Linear's API, which link alone reads, for the workspace and its projects. */
+export const API_URL = 'https://api.linear.app/graphql';
 /** The scopes every mint asks for, never admin. Linear lets an app be an issue's delegate only with app:assignable. */
 export const SCOPES = Object.freeze(['read', 'write', 'issues:create', 'comments:create', 'app:assignable']);
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -104,6 +108,13 @@ export const REASONS = Object.freeze({
   'entry/read': "the harness's server entry could not be read",
   'entry/write': "the harness's server entry could not be written",
   'guide/list': "signet could not list this provider's vaults or items",
+  'link/repo': 'this folder is in no git repository with an origin address linear-app can read',
+  'link/token': 'no valid Linear token is stored to ask Linear with',
+  'link/linear': 'Linear did not answer with the workspace and its projects',
+  'link/project': 'no single Linear project has that name or id, so nothing was written',
+  'link/other': '~/.pact/linear.json names another workspace, or another project for this repo, so it was left alone',
+  'link/write': '~/.pact/linear.json could not be written',
+  'link/file': '~/.pact/linear.json is not the expected shape, so it was left alone',
   refused: 'refused: that is not a call linear-app makes; run node linear-app.mjs help',
 });
 
@@ -113,7 +124,7 @@ const SIGNET = 'node "$HOME/.pact/tools/signet.mjs"';
 /** The next step each refusal names, printed straight after its reason: fixed words, one per id in REASONS. */
 export const NEXT = Object.freeze({
   usage: `NEXT: run ${TOOL} help for the modes and their options, fix the command line and run again.`,
-  mode: `NEXT: the modes are guide, setup, mint, header, bridge, status, forget and help; run ${TOOL} help.`,
+  mode: `NEXT: the modes are guide, setup, link, mint, header, bridge, status, forget and help; run ${TOOL} help.`,
   provider: 'NEXT: give --provider claude, codex or antigravity, and run again.',
   platform: 'NEXT: run it on Windows, macOS or Linux.',
   cloud: "NEXT: a cloud session reaches Linear through its own connector. Hand the step back to the owner's local session.",
@@ -146,6 +157,13 @@ export const NEXT = Object.freeze({
   'entry/read': `NEXT: run the harness's own command (claude mcp list, codex mcp list) to check it works, then run ${TOOL} status again.`,
   'entry/write': `NEXT: run the harness's own command (claude mcp list, codex mcp list) to check it works, then run ${TOOL} setup again; the token is minted already.`,
   'guide/list': `NEXT: run ${SIGNET} status --provider <p>; once it is ready, run ${TOOL} guide again.`,
+  'link/repo': `NEXT: change to a folder in the repo, check that git remote get-url origin prints its address, then run ${TOOL} link again.`,
+  'link/token': `NEXT: run ${TOOL} status, then mint --provider <p> for a provider that is set up, or guide to set one up; then run link again.`,
+  'link/linear': `NEXT: run ${TOOL} link again; if it fails the same way, run ${TOOL} mint --provider <p>, then link once more.`,
+  'link/project': `NEXT: run ${TOOL} link --project <name or id> with one of the projects listed above, or make the project in Linear first.`,
+  'link/other': `NEXT: run ${TOOL} link --replace if the workspace and project above are the right ones; otherwise leave it.`,
+  'link/write': `NEXT: check that ~/.pact/linear.json and its folder can be written, then run ${TOOL} link again.`,
+  'link/file': 'NEXT: fix ~/.pact/linear.json so it parses as {"workspace": "<id>", "repos": {"<owner>/<repo>": "<project id>"}}, or move it aside, then run link again.',
   refused: `NEXT: run ${TOOL} help and use one of the calls it lists.`,
 });
 
@@ -1214,6 +1232,7 @@ async function setup(io, p, { name, idRef, secretRef, store, replace }) {
   say(io, `linear-app: ${HARNESS[p]} entry ${name} written`);
   if (copied) say(io, `linear-app: the original ${basename(agConfig(io))} was copied to ${basename(agConfig(io))}${AG_BACKUP} first`);
   say(io, `linear-app: ${p} set up`);
+  say(io, `linear-app: next, in each repo whose issues are on Linear, run ${TOOL} link`);
 }
 
 /** header: exactly one line, the header, on standard output; renewal starts on its own. */
@@ -1436,12 +1455,139 @@ async function forget(io, p) {
   say(io, `linear-app: ${p} forgotten; the Linear client stays in ${io.manager?.label ?? 'your password manager'}`);
 }
 
+// ---------------------------------------------------------------- link: a repo and its Linear project (PACT-274)
+
+/** The owner's pairs, which a repo's tracker rule reads: { workspace: <id>, repos: { "<owner>/<repo>": <project id> } }. */
+const pairFile = io => join(io.home, '.pact', 'linear.json');
+const ID_RE = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+// origin as a URL or in git's scp form; the path is all that is kept, never a sign-in part. A one-letter host is a Windows drive.
+const ORIGIN_RES = Object.freeze([/^(?:https?|ssh|git):\/\/[^/]+\/(.+)$/i, /^(?:[^/:@\s]+@)?[^/:@\s]{2,}:(?!\/\/)(.+)$/]);
+const REPO_RE = /^[a-z0-9._-]+(?:\/[a-z0-9._-]+)+$/;
+const PAGES = 50;
+const PROJECTS_QUERY = 'query($after: String) { organization { id name } projects(first: 100, after: $after) { nodes { id name } pageInfo { hasNextPage endCursor } } }';
+/** A name from Linear as one plain line. */
+const plain = v => String(v).replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, ' ').trim();
+
+/** The working folder's repo as `<owner>/<repo>` in lower case, from origin; null with none. */
+async function repoHere(io) {
+  let git;
+  try {
+    git = findProgram(io, 'git');
+  } catch {
+    return null;
+  }
+  const r = await io.run(git.file, [...git.args, 'config', '--get', 'remote.origin.url'], { cwd: io.cwd, env: cleanEnv(io.env), stdio: ['ignore', 'pipe', 'pipe'], timeout: HARNESS_MS });
+  if (r?.status !== 0) return null;
+  const url = String(r.stdout ?? '').trim();
+  const path = ORIGIN_RES.map(re => re.exec(url)?.[1]).find(Boolean)?.replace(/^\/+|\/+$/g, '').replace(/\.git$/i, '').toLowerCase();
+  return path && REPO_RE.test(path) ? path : null;
+}
+
+/** linear.json, or null when there is none; one that is not the shape refuses. */
+function readPairs(io) {
+  let v;
+  try {
+    v = JSON.parse(io.fs.readFileSync(pairFile(io), 'utf8'));
+  } catch (e) {
+    return e?.code === 'ENOENT' ? null : refuse('link/file');
+  }
+  const id = x => typeof x === 'string' && ID_RE.test(x);
+  if (!isObject(v) || !id(v.workspace) || !isObject(v.repos) || !Object.values(v.repos).every(id)) refuse('link/file');
+  return v;
+}
+
+const pairOf = (pairs, repo) => Object.entries(pairs?.repos ?? {}).find(([k]) => k.toLowerCase() === repo)?.[1] ?? null;
+
+/** The token's workspace and every project in it, read from Linear's API. */
+async function workspaceOf(io, token) {
+  noTls(io);
+  const projects = [];
+  /** @type {string | null} */
+  let after = null;
+  for (let page = 0; page < PAGES; page += 1) {
+    let data;
+    try {
+      const res = await io.fetch(API_URL, {
+        method: 'POST',
+        redirect: 'error',
+        signal: AbortSignal.timeout(REQUEST_MS),
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'User-Agent': 'the-pact-linear-app', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ query: PROJECTS_QUERY, variables: { after } }),
+      });
+      data = res.status === 200 ? JSON.parse(await res.text())?.data : null;
+    } catch (e) {
+      return refuse(e instanceof SyntaxError ? 'link/linear' : 'net');
+    }
+    const org = data?.organization;
+    const nodes = data?.projects?.nodes;
+    if (!ID_RE.test(org?.id) || typeof org.name !== 'string' || !Array.isArray(nodes) || !nodes.every(n => ID_RE.test(n?.id) && typeof n.name === 'string')) return refuse('link/linear');
+    projects.push(...nodes);
+    const next = data.projects.pageInfo;
+    if (next?.hasNextPage !== true) return { id: org.id, name: org.name, projects };
+    after = next.endCursor;
+  }
+  return refuse('link/linear');
+}
+
+/** link: pair the working folder's repo with its Linear project. Run on the owner's word: the pair says whose text counts. */
+async function link(io, only, { project, replace }) {
+  const repo = (await repoHere(io)) ?? refuse('link/repo');
+  const pairs = readPairs(io);
+  let rec = null;
+  try {
+    rec = (only ? [only] : PROVIDERS).map(p => readRecord(io, p)).find(x => x && x.expires > io.now()) ?? null;
+  } catch {
+    refuse('store');
+  }
+  if (!rec) return refuse('link/token');
+  const ws = await workspaceOf(io, rec.token);
+  const want = (project ?? repo.slice(repo.lastIndexOf('/') + 1)).trim().toLowerCase();
+  const found = ws.projects.filter(x => x.id.toLowerCase() === want || x.name.trim().toLowerCase() === want);
+  if (found.length !== 1) {
+    say(io, `The projects in the workspace ${plain(ws.name)}:`);
+    for (const x of ws.projects) say(io, `  ${x.id}  ${plain(x.name)}`);
+    return refuse('link/project');
+  }
+  const [to] = found;
+  const moved = pairs !== null && pairs.workspace.toLowerCase() !== ws.id.toLowerCase();
+  const old = pairOf(pairs, repo);
+  if ((moved || (old !== null && old.toLowerCase() !== to.id.toLowerCase())) && !replace) {
+    say(io, `linear-app: link would pair ${repo} with the project ${plain(to.name)} (${to.id}), in the workspace ${plain(ws.name)} (${ws.id})`);
+    return refuse('link/other');
+  }
+  // Another workspace's pairs name projects this one doesn't hold, so they go with it.
+  const others = Object.entries(pairs?.repos ?? {}).filter(([k]) => k.toLowerCase() !== repo);
+  if (moved && others.length) say(io, `linear-app: dropping the pairs of ${others.length} other repo(s), which were in the old workspace; run link in each again`);
+  try {
+    io.fs.mkdirSync(join(io.home, '.pact'), { recursive: true });
+    writeText(io, pairFile(io), `${JSON.stringify({ ...pairs, workspace: ws.id, repos: { ...Object.fromEntries(moved ? [] : others), [repo]: to.id } }, null, 2)}\n`);
+  } catch {
+    return refuse('link/write');
+  }
+  say(io, `linear-app: ${repo} is linked to the Linear project ${plain(to.name)}, in the workspace ${plain(ws.name)}`);
+}
+
+/** The working folder's repo and whether it is linked; nothing outside a repo. */
+async function linkLine(io) {
+  const repo = await repoHere(io);
+  if (!repo) return;
+  let id;
+  try {
+    id = pairOf(readPairs(io), repo);
+  } catch {
+    say(io, 'linear.json: not the expected shape');
+    return;
+  }
+  say(io, id ? `this repo (${repo}): linked to the Linear project ${id}` : `this repo (${repo}): not linked to a Linear project. If its issues are on Linear, run ${TOOL} link`);
+}
+
 export const HELP = `linear-app: each provider writes to Linear as its own Linear app
 
   node linear-app.mjs guide  [--provider <p>] [--vault <name>] [--item <title>]   (start here: what is done, and the next step)
   node linear-app.mjs status [--provider <p>]
   node linear-app.mjs help
   node linear-app.mjs setup  --provider <p> --name <server name> --client-id <ref> --client-secret <ref> [--replace] [--store file]
+  node linear-app.mjs link   [--provider <p>] [--project <name or id>] [--replace]   (in a repo: link it to its Linear project)
   node linear-app.mjs mint   --provider <p>
   node linear-app.mjs forget --provider <p>
   node linear-app.mjs header --provider claude   (Claude Code runs it, as the Linear connector's header helper)
@@ -1451,6 +1597,11 @@ setup also writes the provider's server entry in its harness, under --name: Clau
 through claude mcp, Codex's through codex mcp, Antigravity's in its mcp_config.json. It
 never replaces an entry that isn't linear-app's without --replace, and forget removes
 only linear-app's own.
+
+link asks Linear for the workspace and its projects, and writes the repo's pair to
+~/.pact/linear.json: this repo's origin and its project, the one named like the repo
+unless --project names another. A repo whose tracker rule reads that file follows its
+Linear rules only with a pair. It replaces a different pair only with --replace.
 
 <p> is claude, codex or antigravity. A <ref> is in the scheme of the password manager
 signet set the provider up with: pass://<vault>/<item>/<field> for Proton Pass, or
@@ -1462,7 +1613,7 @@ with the references it found through signet list; it runs no setup itself.
 Rules for an agent:
 - Reach Linear through your harness's Linear connector. Never run header or bridge.
 - guide, status and help print no value: run them when it helps.
-- Run setup, mint or forget only when the owner asks for it in this session.
+- Run setup, link, mint or forget only when the owner asks for it in this session, or says yes to your offer.
 - On a refusal, say so in one line and ask the owner. Never work around it.`;
 
 // ---------------------------------------------------------------- command line
@@ -1470,6 +1621,7 @@ Rules for an agent:
 const FLAGS = Object.freeze({
   guide: ['--provider', '--vault', '--item'],
   setup: ['--provider', '--name', '--client-id', '--client-secret', '--replace', '--store'],
+  link: ['--provider', '--project', '--replace'],
   mint: ['--provider', '--background'],
   header: ['--provider'],
   bridge: ['--provider'],
@@ -1503,7 +1655,7 @@ export function parseArgs(argv) {
   // A vault or item the guide names goes into a reference, so it takes a reference part's form.
   // A name some manager's reference can hold: Proton Pass's rule, the wider of the two; guide checks the configured one.
   for (const f of ['--vault', '--item']) if (flags[f] !== undefined && !(PROTON_PART_RE.test(flags[f]) && flags[f].trim() !== '')) return refuse('usage');
-  if (p === undefined && (mode === 'status' || mode === 'guide')) return { mode, flags };
+  if (p === undefined && ['status', 'guide', 'link'].includes(mode)) return { mode, flags };
   if (!PROVIDERS.includes(p)) return refuse('provider');
   if (mode === 'setup' && ['--name', '--client-id', '--client-secret'].some(f => flags[f] === undefined)) return refuse('usage');
   if (flags['--store'] !== undefined && flags['--store'] !== 'file') return refuse('usage');
@@ -1523,7 +1675,7 @@ export async function main(argv, io = realIo()) {
     }
     const p = flags['--provider'];
     // A cloud sandbox keeps no token: refused before any store call, spawn or file read.
-    if (mode === 'setup' && (envGet(io.env, 'CLAUDE_CODE_REMOTE') ?? '') !== '') refuse('cloud');
+    if ((mode === 'setup' || mode === 'link') && (envGet(io.env, 'CLAUDE_CODE_REMOTE') ?? '') !== '') refuse('cloud');
     needPlatform(io);
     io.credStore ??= makeStore(io, { namespace: NS });
     if (mode === '--child-mint') return await childMint(io, p);
@@ -1532,8 +1684,11 @@ export async function main(argv, io = realIo()) {
     else if (mode === 'header') await header(io, p);
     else if (mode === 'bridge') await bridge(io, p);
     else if (mode === 'forget') await forget(io, p);
-    else if (mode === 'guide') await guide(io, p, { vault: flags['--vault'], item: flags['--item'] });
-    else await status(io, p);
+    else if (mode === 'link') await link(io, p, { project: flags['--project'], replace: flags['--replace'] === true });
+    else {
+      await (mode === 'guide' ? guide(io, p, { vault: flags['--vault'], item: flags['--item'] }) : status(io, p));
+      await linkLine(io);
+    }
     return 0;
   } catch (e) {
     const id = e instanceof Refusal && Object.hasOwn(REASONS, e.id) ? e.id : 'refused';
