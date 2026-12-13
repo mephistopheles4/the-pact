@@ -1603,7 +1603,7 @@ test('PACT-274 C2: link keeps other pairs, runs again unchanged, and replaces a 
   assert.equal(readFileSync(pairFile(w), 'utf8'), once);
 
   // Another project for this repo, its name in other letter case.
-  const other = { workspace: WORKSPACE, repos: { 'Owner/The-Pact': OTHER } };
+  const other = { workspace: WORKSPACE, repos: { 'Owner/The-Pact': OTHER, 'owner/website': OTHER } };
   write(other);
   clear(w);
   assert.equal(await main(['link'], w.io), 1);
@@ -1613,7 +1613,8 @@ test('PACT-274 C2: link keeps other pairs, runs again unchanged, and replaces a 
   assert.match(all(w), new RegExp(`would write the workspace ${WORKSPACE} .* the project ${PROJECT}`));
   assert.doesNotMatch(all(w), /drop/);
   assert.equal(await main(['link', '--replace'], w.io), 0, all(w));
-  assert.deepEqual(pairs(w).repos, { 'owner/the-pact': PROJECT });
+  assert.deepEqual(pairs(w).repos, { 'owner/website': OTHER, 'owner/the-pact': PROJECT });
+  assert.doesNotMatch(all(w), /drop/);
 
   // Listed twice by hand, the first the same project: the second still counts as another.
   write({ workspace: WORKSPACE, repos: { 'Owner/The-Pact': PROJECT, 'owner/the-pact': OTHER } });

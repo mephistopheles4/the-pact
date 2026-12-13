@@ -1564,13 +1564,13 @@ async function link(io, only, { project, replace }) {
     if (lost.length) say(io, `linear-app: it would drop the old workspace's pairs of other repos: ${lost.join(', ')}`);
     return refuse('link/other');
   }
-  if (lost.length) say(io, `linear-app: dropped the old workspace's pairs of other repos: ${lost.join(', ')}; run link in each again`);
   try {
     io.fs.mkdirSync(join(io.home, '.pact'), { recursive: true });
     writeText(io, pairFile(io), `${JSON.stringify({ ...pairs, workspace: ws.id, repos: { ...Object.fromEntries(moved ? [] : others), [repo]: to.id } }, null, 2)}\n`);
   } catch {
     return refuse('link/write');
   }
+  if (lost.length) say(io, `linear-app: dropped the old workspace's pairs of other repos: ${lost.join(', ')}; run link in each again`);
   say(io, `linear-app: ${repo} is linked to the Linear project ${plain(to.name)}, in the workspace ${plain(ws.name)}`);
 }
 

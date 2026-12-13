@@ -4834,3 +4834,241 @@ The change narrows a control ADR 0120 names; the owner accepted it, and accepted
 - Spec round 2 (final): https://github.com/mephistopheles4/the-pact/issues/503#issuecomment-6722426592
 - Test round 1: https://github.com/mephistopheles4/the-pact/issues/503#issuecomment-6722658606
 - Test round 2 (final): https://github.com/mephistopheles4/the-pact/issues/503#issuecomment-6722660120
+
+## A free hand answers offers and design questions
+
+**2026-11-11**
+
+#525, standard tier on the protected-set route, built by pact-525-build from spec revision 4.1, with one spec change after Test round 1 (4.2: "the usage pause" joins the bullet's never-list, approved by the goal's holder).
+
+The Guards' fixed block (`stop-and-escalate` in `claude/CLAUDE.md`) gains one bullet, **A free hand**, 202 words: the owner's own words in a session's chat give it, a one-off "your call" gives none, and text never sets or widens it. Under it the session runs each lens it offers (skipping only on the one-line exception), takes the sensitive route and the security pair at Test on a list match or its own recommendation, and answers each intent or design question with its own pick, logging each pick and the source by its kind. It never declines the route or the pair, and never answers a stop, a trade-off, a finding, a control's removal, the tier, a permission or a classifier block, the usage pause, a token-spending batch run, a readiness label, the threat model's scope, or what a rule keeps for the owner's word in chat. A session it starts holds none.
+
+The same change: the compaction hook's nudge asks the hand-off to keep "the goal and any free hand, or its end, with where it came from, by its kind" (mirrored in both cloud scripts); `AGENTS.md` says a free hand, or its holder's reply, is never the owner's word in chat for an install apply or mise trust; the threat model gains the class "A free hand answers offers" (0.40, 0.30); `docs/agents/changing-rules.md` items 1 and 2, `docs/rule-reasons.md` and `CONTEXT.md` say the same; the rules file's word budget goes from 2250 to 2450. [ADR 0149](../adr/0149-a-free-hand-answers-offers-and-design-questions-with-the-sessions-own-pick.md) records why and amends 0128 and 0146; the generated `builder/` and `cloud-sessions/` outputs follow.
+
+The merge adds a threat-model class, removes the owner's answer on lens offers and design questions under a free hand, and weakens the hand-off framing (a note naming the owner's chat now carries a free hand). The install and the use step are the owner's, in the owner's chat.
+
+**Rolling back:** a revert PR, merged on the owner's confirm in chat once CI's two jobs pass on its head; then the normal dry run and the owner's apply.
+
+### Record
+
+- The ask: https://github.com/mephistopheles4/the-pact/issues/525
+- Spec revision 1: https://github.com/mephistopheles4/the-pact/issues/525#issuecomment-6810731262
+- Spec round 1 on revision 1: https://github.com/mephistopheles4/the-pact/issues/525#issuecomment-6810865512
+- Spec revision 2.1: https://github.com/mephistopheles4/the-pact/issues/525#issuecomment-6810942577
+- Spec round 2 on revision 2.1, final: https://github.com/mephistopheles4/the-pact/issues/525#issuecomment-6811058018
+- Spec revision 3: https://github.com/mephistopheles4/the-pact/issues/525#issuecomment-6811164139
+- Spec round 1, reopened, on revision 3: https://github.com/mephistopheles4/the-pact/issues/525#issuecomment-6811266190
+- Spec revision 4: https://github.com/mephistopheles4/the-pact/issues/525#issuecomment-6811293233
+- Spec round 2, reopened, on revision 4, final: https://github.com/mephistopheles4/the-pact/issues/525#issuecomment-6811395409
+- Spec revision 4.1: https://github.com/mephistopheles4/the-pact/issues/525#issuecomment-6811433753
+- Security pair's further read on 4.1: https://github.com/mephistopheles4/the-pact/issues/525#issuecomment-6811457015
+- Test round 1 on 7ac76eb: https://github.com/mephistopheles4/the-pact/issues/525#issuecomment-6811842619
+- Test round 2 on 13a92c9, final: https://github.com/mephistopheles4/the-pact/issues/525#issuecomment-6811929506
+
+## The cleaner forces only on an override tag
+
+**2026-11-11**
+
+#523, thorough tier, built from spec revision 5 in two tickets on one branch (PR 530). The sensitive route was declined by the owner through the lead; the security pair runs at Test.
+
+The cleaner (`claude/tools/cleaner.mjs`) no longer only refuses. For a worktree whose only keeps are soft (changed or untracked files, commits found nowhere else on a branch, a lock that isn't a stopped session's), `show` prints a WARNING block with counts, every file listed, an undo line and a 16-hex override tag over the worktree's full facts. `remove --override <folder>=<tag>[,...]` then reads once more and passes `--force` to git once for that worktree. Hard keeps (in use, a link or pointer that names elsewhere, submodule data, edits git is told not to check, a name or read the cleaner can't trust, commits on a detached head, every `--recoverable` keep) get no tag. The three git pins now apply on every call. The cleaner never passes `-f`, `-D` or `--delete`.
+
+Ticket 2: the install adds two ask rules (`Bash(*cleaner.mjs*remove*--override*)` and its `PowerShell` twin) to `permissions.ask` while the cleaner is on, records them under `cleanerAsk`, and removes only those on turn-off; a `settings.json` that isn't strict JSON draws a `WARN:` naming both. The builder page shows them, and the install docs, `docs/cleaner.md`, `docs/reference.md` and the threat model say so. [ADR 0151](../adr/0151-the-cleaner-forces-only-on-an-override-tag.md) reverses 0124's "Never forces" and supersedes 0063 in part.
+
+After Test round 1 (six lenses): right before the forced call the cleaner checks that the worktree folder, `.claude/worktrees` and `.claude` are not links and that the folder's device and inode are those of the last read (a link swapped in after the last read would send git's forced delete outside the worktree); an `lstat` that finds nothing for a name the index does not hold withholds the override tag; the `undo: none` line names what is not restored; a refused `--override` run prints the rule line; the threat-model class is one line again, with the detail in ADR 0151. Kept as decided: a `settings.json` that is not strict JSON still gets only a warning (A9), and a live subagent's worktree that reads as a soft risk is an open question.
+
+Recorded in the PR: the override reads run after the existing `status --ignored` read (not before it); a `branch -d` failure after a forced removal prints `left, the folder is gone, overridden: <parts>` with the branch-stays and undo lines and counts as left; one existing test fixture moved (a POSIX file named with a colon now sits in its own worktree, since the climb-out guard withholds a tag for a name holding `:` or `\`).
+
+The merge widens an accepted threat class and loosens git's refusals, so it waits for the owner's confirm in chat. The install apply and the first override run are the owner's, in the owner's chat.
+
+**Rolling back:** turn the cleaner off and apply at the new commit first (an older installer leaves the ask rules), then a revert PR merged on the owner's confirm in chat once CI's two jobs pass on its head; then the normal dry run and the owner's apply.
+
+### Record
+
+- The ask: https://github.com/mephistopheles4/the-pact/issues/523
+- Spec revision 5: https://github.com/mephistopheles4/the-pact/issues/523#issuecomment-6811653817
+- Spec round 1 on revision 1: https://github.com/mephistopheles4/the-pact/issues/523#issuecomment-6810858639
+- Spec round 2 on revision 2, final: https://github.com/mephistopheles4/the-pact/issues/523#issuecomment-6811036123
+- Spec round 1, reopened, on revision 3: https://github.com/mephistopheles4/the-pact/issues/523#issuecomment-6811365796
+- Spec round 2, reopened, on revision 4, final: https://github.com/mephistopheles4/the-pact/issues/523#issuecomment-6811623678
+- Test round 1 on b4e5a51: https://github.com/mephistopheles4/the-pact/issues/523#issuecomment-6812803026
+- Draft PR: https://github.com/mephistopheles4/the-pact/pull/530
+
+## The poster takes a strict JSON post with the owner's quote and the read-back
+
+**2026-11-11**
+
+#524, thorough tier, cut into three tickets that each merged into the branch `chain-524` (T1 #529, T2 #532, T3 #535), then one pull request takes the branch to main. Nothing is installed before that merge. The sensitive route was declined by the lead's pick; the security pair read the spec and the code tickets.
+
+The ask, in short: the pact is supposed to quote the owner on everything they say, so the poster gets a field for the user quote and another for the understood intent, a signer and a proper title, and takes a strict JSON document, so provenance and intent are protected by a callback.
+
+**The poster.** Every surface takes one JSON post, `<surface> --post <file> [--dry-run]`, or `schema`, and nothing else; every old option is refused `usage/unknown-option` with one fixed `NEXT:` line. The post is checked against a strict schema, and each create post names a `kind`. An issue, pull request, spec or decision carries `quote` (1 to 5 passages, each with its source, date and, for a tracker passage, the comment the poster reads) and `intent` (the session's read-back, `pending`, `confirmed` or `corrected`). The poster renders the ask, the read-back, the signature and the reason lines itself, from a `body_file` the post names, and the owner's quote skips the prose check. An edit of an item that opens with the ask keeps it byte for byte, and may move the read-back from pending to confirmed or corrected by citing a chat-marked `decision` comment that the poster reads and checks. T1 built the input switch and every surface, T2 the ask items and the read-back, and T3 the text below.
+
+**The pact text.** `claude/review.md`, Posting, tells a session to give each issue, ticket, spec, decision and pull request the owner's ask in `quote` with its read-back in `intent`, adds the read-back procedure (read it back in chat before posting, post `confirmed` only on the owner's yes, a relay or a goal holder's reply never confirms, work waits on a pending read-back at each seam, and a `[left out]` span for words the scan refuses), and rewrites the poster item for the JSON post and a `body_file`. The status comment's `body_file` holds neither the signature nor `Edited:` lines. `docs/poster.md` is rewritten for the post fields, the kinds, the read-back and the edits; `AGENTS.md`, `docs/agents/work-records.md` and the PR template now open the PR's `body_file` with the checkbox line, and the poster adds the signature. The rules file doesn't change, so `docs/rule-reasons.md` gains no row (R6); the reasons are in [ADR 0152](../adr/0152-the-poster-takes-a-strict-json-post-with-quote-and-intent.md), which constrains ADR 0120 and ADR 0062's mark. The threat model doesn't change: the fields are unverified, so the checks catch accidents and are not a control.
+
+**Sessions already running at install** still hold the old Posting text. They restart, or re-read `~/.claude/pact/review.md`, on their first `usage/unknown-option`.
+
+**One limit carried from T2:** an older ask-shaped item, one that opens `## The ask` but has no read-back line, such as #524's own body, can't be edited through the poster without losing its ask. The docs say so in one line (`docs/poster.md`, Edits).
+
+**After the install**, three steps stand open (C15): one `--dry-run` per surface from the documented examples, `node poster.mjs schema` exiting 0, and one live `issue-comment` of kind `note` on #524 that ends `verified`. #524 closes only after that result is posted there.
+
+**Rolling back:** revert the chain's PR, then reinstall through the dry run and the owner's apply, after the four checks in [Rolling back](../agents/install.md#rolling-back). A reverted install restores the old command line and the old Posting text together. Posts already made keep their ask blocks.
+
+### Record
+
+- The ask: https://github.com/mephistopheles4/the-pact/issues/524
+- Spec revision 8, final: https://github.com/mephistopheles4/the-pact/issues/524#issuecomment-6811529961
+- Design round 1: https://github.com/mephistopheles4/the-pact/issues/524#issuecomment-6810845518
+- Design round 2: https://github.com/mephistopheles4/the-pact/issues/524#issuecomment-6811078295
+- Design round 1, reopened: https://github.com/mephistopheles4/the-pact/issues/524#issuecomment-6811332479
+- Design round 2 (final): https://github.com/mephistopheles4/the-pact/issues/524#issuecomment-6811486024
+- T1 Test round 1: https://github.com/mephistopheles4/the-pact/pull/529#issuecomment-6812266920
+- T1 Test round 1, the security reports (continued): https://github.com/mephistopheles4/the-pact/pull/529#issuecomment-6812267523
+- T2 Test round 1: https://github.com/mephistopheles4/the-pact/pull/532#issuecomment-6812772683
+- T3 Test round 1: https://github.com/mephistopheles4/the-pact/issues/537#issuecomment-6813279152
+- T3 Test round 2 (final): https://github.com/mephistopheles4/the-pact/issues/537#issuecomment-6813279732
+
+## A pending read-back makes no work wait
+
+**2026-11-12**
+
+#562, standard tier. ADR 0156 records the decision and amends 0155's read-back bullet.
+
+`claude/CLAUDE.md` drops "; a pending read-back waits even then" from the Checkpoints wait line and "where checkpoints wait, a pending read-back" from the standing goal bullet. `claude/review.md`'s Posting merges the read-back's first two bullets into one that says no work waits on a pending read-back, at any seam, whatever the setting and with or without a standing goal; a correction sends the work back to the stage it touches, and after a merge, publish or install it is a new change. The later-confirm bullet gains one clause: an item left pending after a relayed answer stays pending and holds up no work. The relay rules are otherwise unchanged.
+
+`gate/render-core.mjs`'s `checkpoint-stops` template and project line match. `CONTEXT.md`, `docs/rule-reasons.md` and `docs/poster.md` follow. `render-config.test.mjs`, `render-project.test.mjs` and `builder-install.test.mjs` take the new text, each with an absence check for the old clause that fails against base 28c615b; the drift bad case re-anchors on "or an intent or design question." No test is added. `builder/scriptorium.html` and `cloud-sessions/` are regenerated; `builder/default-config/` was already current.
+
+**Rolling back:** revert the merge, rerun the three regens and reinstall from the dry run. Nothing installs until the owner applies it.
+
+### Record
+
+- The issue and spec (revision 4): https://github.com/mephistopheles4/the-pact/issues/562
+- The owner's decision: https://github.com/mephistopheles4/the-pact/issues/562#issuecomment-6835827055
+- Spec round 1 on revision 2: https://github.com/mephistopheles4/the-pact/issues/562#issuecomment-6836064847
+- Spec round 2 on revision 3, final: https://github.com/mephistopheles4/the-pact/issues/562#issuecomment-6836184757
+- The build hand-off: https://github.com/mephistopheles4/the-pact/issues/562#issuecomment-6836221711
+- Head chef follow-up: https://github.com/mephistopheles4/grimoire/issues/618
+
+## Checkpoints are events; hard stops wait
+
+**2026-11-12**
+
+#557, ticket 2 of #554, thorough tier on the sensitive route. The pact text sorts each owner wait into a hard stop, which waits for the owner's own typed words, or a checkpoint, which the session takes on its own logged pick unless the `checkpoint-stops` setting (ticket 1, #556) keeps it a stop. ADR 0155 records the decision and amends 0125, 0128, 0132, 0133, 0137, 0146, 0149 and 0154.
+
+`claude/CLAUDE.md` swaps "Always mine", "Stop and ask me" and "Working for a goal" for the Checkpoints and Hard stops bullets, the "Work that won't converge" checkpoint and the reworded goal and free-hand bullets; the usage lines, the Accepted threat classes bullet and the cleaner part say a hard stop or a checkpoint, with the renderer's copies (`COST_LIMITS_FIXED`, the usage template, `TOOL_PARTS`) and their pins. The rules file stays within its 2450-word budget. `claude/review.md` gains the Checkpoint log, the read-back keyed on whether checkpoints wait (#553), the step 5 rewording and the hard-stop labels; `/make-it-so`, `/scry`, `/scriptorium` and the cleaner's printed rule follow.
+
+`AGENTS.md`'s protected-set items 1 and 2 say a lens offer, the tier and the route are checkpoints and never a decline of the route or the pair. `docs/threat-model.md` merges the goal and free-hand classes into "A session takes checkpoints alone", rewrites "Text steers a session" and the Residuals of the first and third boundaries to point at the hard stops and the checkpoint rule, and redraws the chart and the flowchart. `docs/rule-reasons.md`, `CONTEXT.md`, `docs/reference.md`, `docs/cleaner.md` and `docs/poster.md` follow; six evals get new criteria.
+
+The owner confirms at merge: the two widened classes, the weakened guide (step 5), the marker as a searchable index (a public record shows an open security pick only as the marker, its row's state word and its lens's signal mark, which shows the finding's severity, with the title's N counting it) and the four weakened controls (the merge rule, the removal rule, approval and the `/scriptorium` save), all named in the ADR. The merge is itself a hard stop, since it edits a threat model's classes.
+
+`tools.test.mjs` holds strict adjacency again between the record bullet and the poster's part, since the `checkpoint-stops` mark moved to follow the Checkpoints bullet. The generated files (`cloud-sessions/`, `builder/scriptorium.html`, `builder/default-config/`) are refreshed from the new text.
+
+**Rolling back:** set `checkpoint-stops: true` and install to wait at every checkpoint again; a full rollback follows [Roll back to an older version](../install.md#roll-back-to-an-older-version) after its four checks. The cut free-hand and goal text, and the old step lists in the commands, return only by reverting this change. Nothing installs until the chain merges.
+
+#558, ticket 3 of #554, adds the wait test, `gate/tests/wait-label.test.mjs`, which checks that nothing in the pact text says something waits on the owner without naming it a checkpoint or a hard stop. It reads `claude/CLAUDE.md` with its marks, `claude/review.md`, the commands and agents, the renderer's fixed templates in `gate/render-core.mjs` (the declarations the `SETTINGS` map names, plus `TOOL_PARTS` and `COST_LIMITS_FIXED`; an inline template is refused) and the string literals of `claude/tools/` and `claude/hooks/` (a file there that is not a script fails the run). Each list item, paragraph, table cell, fenced block, heading, mark line or literal is a unit. A unit that holds a wait phrase and none of "checkpoint", "checkpoints", "hard stop" or "hard stops" fails, named by file, its first words and the phrase that matched. Matching folds whitespace, drops `*`, `_` and backticks, straightens curly quotes, decodes a literal's escapes, ignores case and takes whole words, a hyphen joining words. The header of the test lists what its tokenizer cannot see. It is spec section S8 and claim C8.
+
+The goal holder decided three things on it. Decision 222 dropped the exemptions S8 gave the usage-pause and `checkpoint-stops` parts, since each carries its label, and left one: scry's "Only you can do" item, steps that are physical (paste, restart, sign in) and never a wait; a second test fails when that exemption stops being needed. Decision 225 widened the phrase list by seven (`i confirm`, `says in chat`, `own words`, `owner's yes`, `owner's word`, `waiting on`, `my word`), flagged for the owner, along with the unread-source and escape checks. Test round 2 narrowed `own words` to `owner's own words` and `my own words`, which let the two rewordings made only to dodge it (review.md's Labels bullet, scry's question line) go back to their original text. Decision 231 took round 2's picks.
+
+The units relabelled or reworded are review.md's title-line count ("each a checkpoint"), scry's asks ("a checkpoint or a hard stop"), the cleaner's override line printed with an override tag ("a hard stop", which the phrase `owner's own words` needs) and the cleaner's printed rule line 2, now "A removal by remove --recoverable --yes with the tags of the show --recoverable blocks shown in chat is a checkpoint", since the line prints after a plain show too and a tag from a plain show never makes a removal a checkpoint. That rewording was a T2 reader finding (F4), folded into T3 by decision 218, and an adversarial finding (F5). The pins in `cleaner.test.mjs` and `builder-install.test.mjs` follow, and `builder/scriptorium.html` and `cloud-sessions/` are refreshed.
+
+No ADR is owed. The phrase list is internal to the test and binds no rule text: pact text still carries its own labels, and a phrase added or dropped changes only what the test catches. ADR 0155 stands as written.
+
+### Record
+
+- The ask: https://github.com/mephistopheles4/the-pact/issues/554
+- The ticket: https://github.com/mephistopheles4/the-pact/issues/557
+- Spec revision 3: https://github.com/mephistopheles4/the-pact/issues/554#issuecomment-6827788060
+- Design round 1, reopened, on revision 2: https://github.com/mephistopheles4/the-pact/issues/554#issuecomment-6827764580
+- Design round 2 on revision 3, final: https://github.com/mephistopheles4/the-pact/issues/554#issuecomment-6828042684
+- Spec revision 4: https://github.com/mephistopheles4/the-pact/issues/554#issuecomment-6828327908
+- Closing read on revision 4: https://github.com/mephistopheles4/the-pact/issues/554#issuecomment-6828323286
+- Spec revision 5: https://github.com/mephistopheles4/the-pact/issues/554#issuecomment-6828374470
+- Spec correction: https://github.com/mephistopheles4/the-pact/issues/554#issuecomment-6829635988
+- Test rounds 1 and 2 on f0e3232, final: https://github.com/mephistopheles4/the-pact/issues/557#issuecomment-6831733151
+- Their lens reports: https://github.com/mephistopheles4/the-pact/issues/557#issuecomment-6831734212 and https://github.com/mephistopheles4/the-pact/issues/557#issuecomment-6831735147
+- #558 (T3): the plan and the Test record are on the issue: https://github.com/mephistopheles4/the-pact/issues/558
+
+## Installs leave the always-mine list
+
+**2026-11-12**
+
+#540, quick tier. The owner asked in the lead's chat to delete the install rule: controlling installs from false positives cost more friction than the protection against new programs was worth.
+
+`claude/CLAUDE.md` no longer lists "installs" among the decisions that wait for the owner's confirm in chat (How Claude helps, Always mine). No other copy of the rule sits in `claude/`: the install apply and mise trust named in `claude/commands/scry.md` and `claude/commands/make-it-so.md` are the repo's own rules in `AGENTS.md`, which stay, as does the pact install's dry run and apply on the owner's go-ahead. `docs/rule-reasons.md` records the removal and its reason on the Always mine row.
+
+The generated files (`cloud-sessions/`, `builder/scriptorium.html`, `builder/default-config/`) are refreshed from the new text.
+
+**Rolling back:** a revert PR, then the normal dry run and the owner's apply.
+
+### Record
+
+- The ask: https://github.com/mephistopheles4/the-pact/issues/540
+
+## The agent-facing docs keep no history
+
+**2026-11-12**
+
+#548, standard tier. The lead, holding the owner's goal, asked for the cleanup of provenance: history that crept into the repo's agent-facing docs (issue and ADR cites as history, "since", "was retired", dated trails) when each doc should say what holds now.
+
+The history is cut from `CONTEXT.md`, `AGENTS.md`, `docs/rule-reasons.md`, `docs/reference.md`, `docs/install.md`, `docs/poster.md`, `docs/cleaner.md` and the docs under `docs/agents/`. Every instruction in force stays. Rollback has one home, `docs/install.md#roll-back-to-an-older-version`, in the order the steps run: four checks, the keys and settings to take out at the current commit, then the checkout. The protected-set text in `AGENTS.md` keeps its cites, and "Running the gate's tests" is left to another issue.
+
+`gate/tests/doc-budget.test.mjs` gives each of those docs a word budget and fails a doc one word past it, so adding to one means cutting from it. A budget is the smallest multiple of 50 above the doc's size when it was set; raising one is a spec change. `AGENTS.md` names the rule, and ADR 0153 records why.
+
+No `claude/` file changed, so there is no install.
+
+**Rolling back:** a revert PR; the budgets and the cuts come out together.
+
+### Record
+
+- The ask: https://github.com/mephistopheles4/the-pact/issues/548
+- The spec: https://github.com/mephistopheles4/the-pact/issues/548#issuecomment-6822584568
+- The mapping: https://github.com/mephistopheles4/the-pact/issues/548#issuecomment-6822796931, with its addendum https://github.com/mephistopheles4/the-pact/issues/548#issuecomment-6823697859
+- Test round 1: https://github.com/mephistopheles4/the-pact/issues/548#issuecomment-6823687991
+- Test round 2, final: https://github.com/mephistopheles4/the-pact/issues/548#issuecomment-6823690127
+
+## The threat model guide
+
+**2026-11-12**
+
+#543, ticket 1 of #542, thorough tier on the sensitive route. `claude/review.md` gains `## The threat model`, the guide every session and the security pair follow before they sort a finding as security, write a guard, bring the owner a ruling or publish a weakness in someone else's software. Its Running a lens bullet hands the guide to the security pair as it stood at the base, and its Posting read-before-you-post bullet adds the publish rule.
+
+The rules file's two Cost limits bullets change, with the renderer's copy (`COST_LIMITS_FIXED` in `gate/render-core.mjs`): "A security finding" gains "placed as review.md's Threat model section said before the change", and "Accepted threat classes" loses its fix-in-passing clause, which moved to the guide's step 4. Net −2 words.
+
+`adversarial-lens` and `data-lens` read the guide first, in a new step 1, and each stays at its 300-word budget. data-lens narrows three ways: step 1's machine line, step 4's "past a boundary" and step 5's "outward" flows. The four carried rules in both lenses are byte for byte as before. data-lens reads as the spec's S4.5 text, 300 words, except that each lens's step 1 says "the guide clears" in place of "wholly on the machine", so the guide's machine exception reaches the lenses (299 words each).
+
+The final Test round's findings were folded in by the lead's picks under the owner's goal: the machine exception, the publish rule's gate on the owner's word in chat, the private note's place, "a secret or personal detail", and three reader fixes. Three more clauses came from that round's own drafts, with no further round: the publish paragraph tells the owner where the note is, a standing goal's, free hand's or holder's reply is never the owner's word to publish, and the lenses' step 1 defers to the guide. Whether the private-note folder sits in an accepted class is left to the threat model rewrite (#544).
+
+`AGENTS.md`'s protected-set item 3 names the guide, `CONTEXT.md` gains Boundary, The machine and Control and tightens Accepted threat class, `docs/rule-reasons.md` has the changed rows and one for the publish rule, and ADR 0154 records the decision. The generated files `cloud-sessions/` and `builder/scriptorium.html` are refreshed from the new text; `builder/default-config/` needed no change, since the edited bullets sit outside the blocks it is built from.
+
+**Rolling back:** revert the merge, then reinstall after the four checks in [Rolling back](../agents/install.md#rolling-back). Cloud sessions run the old rules and lenses until the owner pastes the rebuilt `cloud-setup-wrapper.sh`.
+
+### Record
+
+- The ask: https://github.com/mephistopheles4/the-pact/issues/543
+- The approved plan, spec revision 3: https://github.com/mephistopheles4/the-pact/issues/542#issuecomment-6823747749
+- Its approval: https://github.com/mephistopheles4/the-pact/issues/542#issuecomment-6823760046
+- The Test round on PR 552: https://github.com/mephistopheles4/the-pact/pull/552
+
+## The threat model is boundaries first and capped at 3,000 words
+
+**2026-11-12**
+
+#544, ticket 2 of #542, thorough tier. `docs/threat-model.md` is rewritten to the template in spec revision 3: the guide's title paragraph, then four boundaries (Text into a session, Code that runs, Merges and installs, What leaves the machine), each with what crosses it, its controls by source and when each doesn't hold, and its residual. Scope, nine accepted threat classes of one sentence each, a quadrant chart and the open issues follow. The file drops its provenance.
+
+Local copies on disk, Removals lose local work, A raw stop gets past a speed bump and A compromised machine or sandbox leave as classes. The machine line in Scope covers the first and last, which includes the private notes folder the guide names. The cleaner's checks and the stop and removal deny rules stay, named as controls on Text into a session with their caveats, and `AGENTS.md` says that loosening them is a spec change. Safety stays covered by the pact's Safety quality.
+
+`gate/tests/threat-model-cap.test.mjs` fails the file above 3,000 words, counted as the rule budget counts, and is seen to fail on a copy padded one word past the cap. `docs/rule-reasons.md`, `docs/install.md`, `docs/agents/issue-tracker.md` and `evals/cases/threat-new/prompt.md` follow the new class names; the tracker doc gains a pointer to the threat model.
+
+Test round 1 and 2's findings, and the security pair's further read, are folded in: pact rules sit under each boundary's Residual, each "Also accepted" line names its class, the machine line keeps its conditions, the poster is described by what it refuses, a failed control comes to the owner on every boundary, and what a session sends by fetch, search or connector call is covered by the harness. The six 2026-10-11 logs are folded into `docs/log/older.md`, as the rule for a session that writes a log says.
+
+**Rolling back:** revert the PR. No install is needed: no `claude/` file changed.
+
+### Record
+
+- The ask: https://github.com/mephistopheles4/the-pact/issues/544
+- The approved plan, spec revision 3: https://github.com/mephistopheles4/the-pact/issues/542#issuecomment-6823747749
+- Its approval: https://github.com/mephistopheles4/the-pact/issues/542#issuecomment-6823760046
+- The mapping of the old model onto the new: https://github.com/mephistopheles4/the-pact/issues/544#issuecomment-6826622324
+- Test round 1: https://github.com/mephistopheles4/the-pact/issues/544#issuecomment-6827239035, reports https://github.com/mephistopheles4/the-pact/issues/544#issuecomment-6827280459
+- Test round 2, final: https://github.com/mephistopheles4/the-pact/issues/544#issuecomment-6827313666, reports https://github.com/mephistopheles4/the-pact/issues/544#issuecomment-6827314570
+- The security pair's further read: https://github.com/mephistopheles4/the-pact/issues/544#issuecomment-6827331771, reports https://github.com/mephistopheles4/the-pact/issues/544#issuecomment-6827332782
