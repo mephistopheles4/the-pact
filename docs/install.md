@@ -230,7 +230,7 @@ session running:
    [Turning it off](agent-identity.md#turning-it-off) says, so no session pushes
    through a gitconfig that has moved.
 2. Move `config.json`, `blocks/`, `builder.json` and `builder.json.bak`,
-   `presets/`, `github.json`, `linear.json`, the `gh-app-*.gitconfig` files and
+   `presets/`, `github.json`, the `gh-app-*.gitconfig` files and
    `handoff/` (to `handoffs/`) from `~/.claude/pact/` to `~/.pact/`. Delete the
    old page, `~/.claude/pact/scriptorium.html`: it holds your configuration.
 3. In `~/.claude/settings.json`, take out the pact's entries: each rule the old
