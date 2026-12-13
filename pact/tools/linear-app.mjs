@@ -111,6 +111,7 @@ export const REASONS = Object.freeze({
   'link/repo': 'this folder is in no git repository with an origin address linear-app can read',
   'link/token': 'no valid Linear token is stored to ask Linear with',
   'link/linear': 'Linear did not answer with the workspace and its projects',
+  'link/net': 'Linear could not be reached, so nothing was written',
   'link/project': 'no single Linear project has that name or id, so nothing was written',
   'link/other': '~/.pact/linear.json names another workspace, or another project for this repo, so it was left alone',
   'link/write': '~/.pact/linear.json could not be written',
@@ -159,9 +160,10 @@ export const NEXT = Object.freeze({
   'guide/list': `NEXT: run ${SIGNET} status --provider <p>; once it is ready, run ${TOOL} guide again.`,
   'link/repo': `NEXT: change to a folder in the repo, check that git remote get-url origin prints its address, then run ${TOOL} link again.`,
   'link/token': `NEXT: run ${TOOL} status, then mint --provider <p> for a provider that is set up, or guide to set one up; then run link again.`,
-  'link/linear': `NEXT: run ${TOOL} link again; if it fails the same way, run ${TOOL} mint --provider <p>, then link once more.`,
+  'link/linear': `NEXT: run ${TOOL} link --provider <p> with another provider that is set up, or run ${TOOL} mint --provider <p> for the one named above, then link again.`,
+  'link/net': `NEXT: check the network, then run ${TOOL} link again.`,
   'link/project': `NEXT: run ${TOOL} link --project <name or id> with one of the projects listed above, or make the project in Linear first.`,
-  'link/other': `NEXT: run ${TOOL} link --replace if the workspace and project above are the right ones; otherwise leave it.`,
+  'link/other': `NEXT: run ${TOOL} link --replace if what it would write above is right and what it would lose can go; otherwise leave it.`,
   'link/write': `NEXT: check that ~/.pact/linear.json and its folder can be written, then run ${TOOL} link again.`,
   'link/file': 'NEXT: fix ~/.pact/linear.json so it parses as {"workspace": "<id>", "repos": {"<owner>/<repo>": "<project id>"}}, or move it aside, then run link again.',
   refused: `NEXT: run ${TOOL} help and use one of the calls it lists.`,
@@ -1496,7 +1498,8 @@ function readPairs(io) {
   return v;
 }
 
-const pairOf = (pairs, repo) => Object.entries(pairs?.repos ?? {}).find(([k]) => k.toLowerCase() === repo)?.[1] ?? null;
+/** The repo's project ids in linear.json, whatever the letter case of its name there: one, or more in a file edited by hand. */
+const idsOf = (pairs, repo) => Object.entries(pairs?.repos ?? {}).filter(([k]) => k.toLowerCase() === repo).map(([, id]) => id);
 
 /** The token's workspace and every project in it, read from Linear's API. */
 async function workspaceOf(io, token) {
@@ -1516,7 +1519,7 @@ async function workspaceOf(io, token) {
       });
       data = res.status === 200 ? JSON.parse(await res.text())?.data : null;
     } catch (e) {
-      return refuse(e instanceof SyntaxError ? 'link/linear' : 'net');
+      return refuse(e instanceof SyntaxError ? 'link/linear' : 'link/net');
     }
     const org = data?.organization;
     const nodes = data?.projects?.nodes;
@@ -1533,14 +1536,15 @@ async function workspaceOf(io, token) {
 async function link(io, only, { project, replace }) {
   const repo = (await repoHere(io)) ?? refuse('link/repo');
   const pairs = readPairs(io);
-  let rec = null;
+  let from = null;
   try {
-    rec = (only ? [only] : PROVIDERS).map(p => readRecord(io, p)).find(x => x && x.expires > io.now()) ?? null;
+    from = (only ? [only] : PROVIDERS).map(p => ({ p, rec: readRecord(io, p) })).find(x => x.rec && x.rec.expires > io.now()) ?? null;
   } catch {
     refuse('store');
   }
-  if (!rec) return refuse('link/token');
-  const ws = await workspaceOf(io, rec.token);
+  if (!from?.rec) return refuse('link/token');
+  say(io, `linear-app: asking Linear with ${from.p}'s token`);
+  const ws = await workspaceOf(io, from.rec.token);
   const want = (project ?? repo.slice(repo.lastIndexOf('/') + 1)).trim().toLowerCase();
   const found = ws.projects.filter(x => x.id.toLowerCase() === want || x.name.trim().toLowerCase() === want);
   if (found.length !== 1) {
@@ -1550,14 +1554,17 @@ async function link(io, only, { project, replace }) {
   }
   const [to] = found;
   const moved = pairs !== null && pairs.workspace.toLowerCase() !== ws.id.toLowerCase();
-  const old = pairOf(pairs, repo);
-  if ((moved || (old !== null && old.toLowerCase() !== to.id.toLowerCase())) && !replace) {
-    say(io, `linear-app: link would pair ${repo} with the project ${plain(to.name)} (${to.id}), in the workspace ${plain(ws.name)} (${ws.id})`);
-    return refuse('link/other');
-  }
+  const old = idsOf(pairs, repo);
   // Another workspace's pairs name projects this one doesn't hold, so they go with it.
   const others = Object.entries(pairs?.repos ?? {}).filter(([k]) => k.toLowerCase() !== repo);
-  if (moved && others.length) say(io, `linear-app: dropping the pairs of ${others.length} other repo(s), which were in the old workspace; run link in each again`);
+  const lost = moved ? others.map(([k]) => plain(k)) : [];
+  if ((moved || old.some(id => id.toLowerCase() !== to.id.toLowerCase())) && !replace) {
+    say(io, `linear-app: the file now holds the workspace ${pairs?.workspace}, and for ${repo} ${old.length ? `the project ${old.join(' and ')}` : 'no project'}`);
+    say(io, `linear-app: link would write the workspace ${ws.id} (${plain(ws.name)}), and for ${repo} the project ${to.id} (${plain(to.name)})`);
+    if (lost.length) say(io, `linear-app: it would drop the old workspace's pairs of other repos: ${lost.join(', ')}`);
+    return refuse('link/other');
+  }
+  if (lost.length) say(io, `linear-app: dropped the old workspace's pairs of other repos: ${lost.join(', ')}; run link in each again`);
   try {
     io.fs.mkdirSync(join(io.home, '.pact'), { recursive: true });
     writeText(io, pairFile(io), `${JSON.stringify({ ...pairs, workspace: ws.id, repos: { ...Object.fromEntries(moved ? [] : others), [repo]: to.id } }, null, 2)}\n`);
@@ -1573,7 +1580,7 @@ async function linkLine(io) {
   if (!repo) return;
   let id;
   try {
-    id = pairOf(readPairs(io), repo);
+    id = idsOf(readPairs(io), repo)[0];
   } catch {
     say(io, 'linear.json: not the expected shape');
     return;
@@ -1686,8 +1693,12 @@ export async function main(argv, io = realIo()) {
     else if (mode === 'forget') await forget(io, p);
     else if (mode === 'link') await link(io, p, { project: flags['--project'], replace: flags['--replace'] === true });
     else {
-      await (mode === 'guide' ? guide(io, p, { vault: flags['--vault'], item: flags['--item'] }) : status(io, p));
-      await linkLine(io);
+      // A guide that stops at a refusal still says whether the repo is linked.
+      try {
+        await (mode === 'guide' ? guide(io, p, { vault: flags['--vault'], item: flags['--item'] }) : status(io, p));
+      } finally {
+        await linkLine(io);
+      }
     }
     return 0;
   } catch (e) {

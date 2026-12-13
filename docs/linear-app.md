@@ -72,7 +72,7 @@ It reads the repo from `origin`, asks Linear for your workspace and its projects
 
 - **Which project:** the one named like the repo, in any letter case. `--project <name or id>` names another. When none or several match, it writes nothing and lists the projects.
 - **Which token:** the first provider's that has a valid one, or `--provider <p>`'s. The file is the same whichever it is, and every harness's sessions read it.
-- **What it won't replace:** a pair that names another project or workspace, unless you add `--replace`. Moving to another workspace drops the other repos' pairs, since their projects were in the old one. A file that isn't the shape above is left alone.
+- **What it won't replace:** a pair that names another project or workspace, unless you add `--replace`. Moving to another workspace drops the other repos' pairs, since their projects were in the old one. Without `--replace`, it prints what the file holds, what it would write and what would be dropped. A file that isn't the shape above is left alone.
 - **Is this repo linked?** `status` and `guide`, run in the repo, say so.
 
 The pair says which workspace's text a session may act on, so a session runs `link` only on your word. It can only name the workspace your own token belongs to. To unlink a repo, delete its line from the file.

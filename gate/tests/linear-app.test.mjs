@@ -2,7 +2,7 @@
 // a world of its own: a real temp folder as the account's home and the system
 // temp, a fake key store, a fake runner that answers as signet, claude and
 // codex do, and a fake fetch that answers as Linear's token, revoke and MCP
-// endpoints do. No case reaches the network, a real store, a real signet or a
+// endpoints, and its API, do. No case reaches the network, a real store, a real signet or a
 // real harness.
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
@@ -16,7 +16,7 @@ import { REPO } from './text.mjs';
 import { tempDir } from './tree.mjs';
 
 const TOOL = join(REPO, 'pact', 'tools', 'linear-app.mjs');
-// The three fixed URLs, written out: a tool that sent anywhere else would get the fake's 404.
+// The four fixed URLs, written out: a tool that sent anywhere else would get the fake's 404.
 const TOKEN_URL = 'https://api.linear.app/oauth/token';
 const REVOKE_URL = 'https://api.linear.app/oauth/revoke';
 const MCP_URL = 'https://mcp.linear.app/mcp';
@@ -159,7 +159,7 @@ function world(t, { env = {}, signetOn = true, platform = process.platform, prog
       const npm = file === process.execPath && typeof args[0] === 'string' ? /node_modules[\\/]@(anthropic-ai|openai)[\\/]/.exec(args[0]) : null;
       if (npm) args = args.slice(1);
       const prog = npm ? (npm[1] === 'openai' ? 'codex' : 'claude') : file.replace(/\\/g, '/').split('/').pop().replace(/\.exe$/, '');
-      if (prog === 'git') return state.origin === null ? { status: 1, stdout: '', stderr: '' } : { status: 0, stdout: `${state.origin}\n`, stderr: '' };
+      if (prog === 'git') return state.origin === null || args.join(' ') !== 'config --get remote.origin.url' || opts.cwd !== cwd ? { status: 1, stdout: '', stderr: '' } : { status: 0, stdout: `${state.origin}\n`, stderr: '' };
       if (prog === 'claude' || prog === 'codex') {
         if (state.harnessCode !== null) return { status: state.harnessCode, stdout: '', stderr: 'failed' };
         return prog === 'claude' ? fakeClaude(home, args) : fakeCodex(state.codex, args);
@@ -1565,25 +1565,30 @@ test('PACT-274 C1: the repo comes from each form of origin, with no sign-in part
   }
 });
 
-test('PACT-274 C1: --project names a project by name or id, and a project on a later page is found', async t => {
+test('PACT-274 C1: --project names a project by name or id, --provider whose token asks, and a project on a later page is found', async t => {
   for (const given of ['Website', OTHER.toUpperCase()]) {
-    const w = repoWorld(t);
+    const w = repoWorld(t, { providers: ['claude', 'codex'] });
     w.state.pageSize = 1;
-    assert.equal(await main(['link', '--provider', 'claude', '--project', given], w.io), 0, all(w));
+    assert.equal(await main(['link', '--provider', 'codex', '--project', given], w.io), 0, all(w));
+    assert.equal(w.fetches.length, 2);
+    for (const f of w.fetches) assert.equal(f.opts.headers.Authorization, 'Bearer lin_oauth_codex_0123456789');
     assert.equal(pairs(w).repos['owner/the-pact'], OTHER);
   }
 });
 
 test('PACT-274 C3: with no project of that name, or two, link writes nothing and lists what to choose from', async t => {
   const none = repoWorld(t, { origin: 'git@github.com:owner/elsewhere.git' });
+  none.state.projects.push({ id: WORKSPACE, name: 'two\nlines\u001b[31m' });
   assert.equal(await main(['link'], none.io), 1);
   assert.match(all(none), new RegExp(`${OTHER}  website`));
+  assert.match(all(none), new RegExp(`^  ${WORKSPACE}  two lines \\[31m$`, 'm'));
   assert.equal(refusal(none), 'link/project');
   assert.equal(fs.existsSync(pairFile(none)), false);
   const two = repoWorld(t);
   two.state.projects.push({ id: OTHER, name: 'the-pact' });
   assert.equal(await main(['link'], two.io), 1);
   assert.equal(refusal(two), 'link/project');
+  for (const id of [PROJECT, OTHER]) assert.match(all(two), new RegExp(`${id}  the-pact`, 'i'));
   assert.equal(fs.existsSync(pairFile(two)), false);
 });
 
@@ -1593,7 +1598,9 @@ test('PACT-274 C2: link keeps other pairs, runs again unchanged, and replaces a 
   write({ workspace: WORKSPACE, repos: { 'owner/website': OTHER } });
   assert.equal(await main(['link'], w.io), 0, all(w));
   assert.deepEqual(pairs(w).repos, { 'owner/website': OTHER, 'owner/the-pact': PROJECT });
+  const once = readFileSync(pairFile(w), 'utf8');
   assert.equal(await main(['link'], w.io), 0, all(w));
+  assert.equal(readFileSync(pairFile(w), 'utf8'), once);
 
   // Another project for this repo, its name in other letter case.
   const other = { workspace: WORKSPACE, repos: { 'Owner/The-Pact': OTHER } };
@@ -1602,8 +1609,17 @@ test('PACT-274 C2: link keeps other pairs, runs again unchanged, and replaces a 
   assert.equal(await main(['link'], w.io), 1);
   assert.equal(refusal(w), 'link/other');
   assert.deepEqual(pairs(w), other);
+  assert.match(all(w), new RegExp(`now holds the workspace ${WORKSPACE}, and for owner/the-pact the project ${OTHER}`));
+  assert.match(all(w), new RegExp(`would write the workspace ${WORKSPACE} .* the project ${PROJECT}`));
+  assert.doesNotMatch(all(w), /drop/);
   assert.equal(await main(['link', '--replace'], w.io), 0, all(w));
   assert.deepEqual(pairs(w).repos, { 'owner/the-pact': PROJECT });
+
+  // Listed twice by hand, the first the same project: the second still counts as another.
+  write({ workspace: WORKSPACE, repos: { 'Owner/The-Pact': PROJECT, 'owner/the-pact': OTHER } });
+  clear(w);
+  assert.equal(await main(['link'], w.io), 1);
+  assert.equal(refusal(w), 'link/other');
 
   // Another workspace: its pairs name projects the new one doesn't hold, so they go with it.
   const elsewhere = { workspace: OTHER, repos: { 'owner/website': OTHER } };
@@ -1612,9 +1628,10 @@ test('PACT-274 C2: link keeps other pairs, runs again unchanged, and replaces a 
   assert.equal(await main(['link'], w.io), 1);
   assert.equal(refusal(w), 'link/other');
   assert.deepEqual(pairs(w), elsewhere);
+  assert.match(all(w), /would drop the old workspace's pairs of other repos: owner\/website$/m);
   assert.equal(await main(['link', '--replace'], w.io), 0, all(w));
   assert.deepEqual(pairs(w), { workspace: WORKSPACE, repos: { 'owner/the-pact': PROJECT } });
-  assert.match(all(w), /1 other repo/);
+  assert.match(all(w), /dropped the old workspace's pairs of other repos: owner\/website;/);
 });
 
 test('PACT-274 C2: a linear.json that isn\'t the shape is left as it was, with --replace too', async t => {
@@ -1645,8 +1662,14 @@ test('PACT-274 C1: link refuses with no good token, in a cloud session, with cer
     bad.state.api = api;
     assert.equal(await main(['link'], bad.io), 1);
     assert.equal(refusal(bad), 'link/linear');
+    assert.match(all(bad), /asking Linear with claude's token/);
     assert.equal(fs.existsSync(pairFile(bad)), false);
   }
+  const down = repoWorld(t);
+  down.state.fetchThrows = true;
+  assert.equal(await main(['link'], down.io), 1);
+  assert.equal(refusal(down), 'link/net');
+  assert.equal(fs.existsSync(pairFile(down)), false);
 });
 
 test('PACT-274 C4: status and guide say whether this repo is linked, with the command when it isn\'t, and setup names link next', async t => {
@@ -1666,6 +1689,11 @@ test('PACT-274 C4: status and guide say whether this repo is linked, with the co
     assert.match(w.out.join(''), new RegExp(`^this repo \\(owner/the-pact\\): linked to the Linear project ${PROJECT}$`, 'm'), mode);
     assert.equal(w.out.join('').match(/this repo/g)?.length, 1, mode);
   }
+  // A guide that stops at signet's refusal still says it.
+  w.state.listCode = 1;
+  clear(w);
+  assert.equal(await main(['guide', '--provider', 'codex'], w.io), 1);
+  assert.match(w.out.join(''), /^this repo \(owner\/the-pact\): linked/m);
   writeFileSync(pairFile(w), '[]');
   clear(w);
   assert.equal(await main(['status'], w.io), 0);
