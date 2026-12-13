@@ -41,8 +41,8 @@ const NS = 'linear-app';
 export const TOKEN_URL = 'https://api.linear.app/oauth/token';
 export const REVOKE_URL = 'https://api.linear.app/oauth/revoke';
 export const MCP_URL = 'https://mcp.linear.app/mcp';
-/** The scopes every mint asks for, never admin. */
-export const SCOPES = Object.freeze(['read', 'write', 'issues:create', 'comments:create']);
+/** The scopes every mint asks for, never admin. Linear lets an app be an issue's delegate only with app:assignable. */
+export const SCOPES = Object.freeze(['read', 'write', 'issues:create', 'comments:create', 'app:assignable']);
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MIN_LIFE_S = 29 * 24 * 60 * 60;
 const RENEW_MS = 3 * DAY_MS;
@@ -84,7 +84,7 @@ export const REASONS = Object.freeze({
   'child/env': 'the mint ran without the client id and secret in its environment',
   'grant/refused': 'Linear refused the grant',
   'grant/shape': "Linear's answer to the grant was not the expected shape; the new token, if any, was not kept",
-  'grant/scopes': 'Linear granted other scopes than the four asked for, so the token was revoked and not kept',
+  'grant/scopes': 'Linear granted other scopes than the ones asked for, so the token was revoked and not kept',
   'grant/lifetime': 'Linear granted a token with under 29 days to run, so it was revoked and not kept',
   net: 'Linear could not be reached',
   'lock/held': 'another mint for this provider is running',

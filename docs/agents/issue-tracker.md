@@ -393,8 +393,16 @@ issue, linked to the parent issue as a GitHub sub-issue.
 Holds for a local session in a repo with a pair (the owner's local pin) in `~/.pact/linear.json`, and for every cloud session that touches Linear. The file is written by the owner alone, never in a published default or preset: a workspace id, and each repo's `origin` path (owner/repo) with its project id. Only that workspace counts; a session works in its repo's project. With no pair, a local session ignores this section.
 
 - **In a local session, everything in that workspace counts,** whoever wrote it: the owner controls who is in it, so no author, editor or label check runs there. It is the owner's private record; secrets and others' weaknesses stay out.
-- **Read and post through your harness's Linear connector,** in a local session as your provider's own Linear app, as new comments, issues and spec documents, never an edit by `id` but the assignee, the workflow `state` and a spec's document; a status is a new comment each round. Each provider posts through its own connector, which the owner sets up with `linear-app` ([linear-app](../linear-app.md)). Without the connector, post nothing to Linear. The token stays where `linear-app` keeps it, in the platform's secret store or the file the owner chose on Linux; it goes in no repo, record, chat, hand-off, start prompt, command line, file a session reads or cloud environment.
+- **Read and post through your harness's Linear connector,** in a local session as your provider's own Linear app, as new comments, issues and spec documents, never an edit by `id` but the assignee, the delegate, the workflow `state` and a spec's document; a status is a new comment each round. Each provider posts through its own connector, which the owner sets up with `linear-app` ([linear-app](../linear-app.md)). Without the connector, post nothing to Linear. The token stays where `linear-app` keeps it, in the platform's secret store or the file the owner chose on Linux; it goes in no repo, record, chat, hand-off, start prompt, command line, file a session reads or cloud environment.
 - **Names.** An item is `<KEY>-<n>`, team key and number. Sign a PR `pr-<KEY>-<n>` and title it `<KEY>-<n>: ...`; sign a status `status-<KEY>-<n>`. Public text cites the id with no link.
+- **A session sets its own Linear app as the delegate of each item it takes,**
+  in the same `save_issue` call that assigns the owner: `delegate` is the user
+  id the connector's `whoami` gives. Linear then shows which agent holds the
+  item. Leave it set when the work finishes, so a done item shows who did it;
+  clear it (`null`) if work stops before that. It is no claim: claims go by
+  [parallel sessions](parallel-sessions.md). If Linear refuses the delegate,
+  make the call again without it and tell the owner that provider's token needs
+  a new `mint` ([linear-app](../linear-app.md)).
 - **A session assigns the owner to each item it takes and moves its workflow state** across the team's workflow (when the team has that state; skip cleanly if not):
   - **`Todo`:** when queued for an active run or orchestration (optional; starting from `Backlog` is fine).
   - **`In Progress`:** as soon as a session claims or starts work on the item (alongside assigning the owner).

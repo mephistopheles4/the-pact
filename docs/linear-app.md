@@ -33,7 +33,9 @@ The commands here are for a POSIX shell. In PowerShell, write the script's path 
 
 A token lasts 30 days. With 3 days or less left, the next connect replaces it and revokes the old one, with no step of yours. `mint --provider <p>` replaces it by hand.
 
-Every mint asks for four scopes, `read`, `write`, `issues:create` and `comments:create`, never `admin`, and no option changes them. `write` is there because a session must set an issue's assignee and state. A token with any other scopes, or with under 29 days to live, is revoked and not kept. If that revoke fails, rotate the client secret in Linear.
+Every mint asks for five scopes, `read`, `write`, `issues:create`, `comments:create` and `app:assignable`, never `admin`, and no option changes them. `write` is there because a session must set an issue's assignee and state. `app:assignable` is there because Linear lets an app be an issue's delegate only with it. A token with any other scopes, or with under 29 days to live, is revoked and not kept. If that revoke fails, rotate the client secret in Linear.
+
+**A token from before `app:assignable`** keeps working, but Linear refuses the app as a delegate. `status` lists each token's scopes. To get the new scope, run `mint --provider <p>` while no session of that provider is using Linear, then reconnect its connector: the old token is revoked.
 
 linear-app reads no `password-manager` setting. `setup` and `guide` ask signet's `status` which manager the provider uses; setup refuses `signet/not-ready` while signet names none. linear-app's providers are the three harnesses: a custom signet provider has no harness to connect.
 
