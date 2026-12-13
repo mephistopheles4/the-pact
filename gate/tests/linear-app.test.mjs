@@ -102,7 +102,8 @@ function world(t, { env = {}, signetOn = true, platform = process.platform, prog
       fetches.push({ url, opts, body: String(opts.body ?? '') });
       if (state.fetchThrows) throw new Error('network');
       if (url === TOKEN_URL) {
-        const g = state.grant ?? { status: 200, json: { access_token: `lin_oauth_token_${++state.tokenN}_abcdef`, token_type: 'Bearer', expires_in: 30 * 86400, scope: SCOPES.join(' ') } };
+        // Linear grants what the request asks for.
+        const g = state.grant ?? { status: 200, json: { access_token: `lin_oauth_token_${++state.tokenN}_abcdef`, token_type: 'Bearer', expires_in: 30 * 86400, scope: new URLSearchParams(String(opts.body)).get('scope') } };
         return new Response(typeof g.json === 'string' ? g.json : JSON.stringify(g.json), { status: g.status });
       }
       if (url === REVOKE_URL) return new Response('', { status: state.revokeStatus });
@@ -262,7 +263,7 @@ test('C1: setup reads the client through signet with one fixed command line, min
   assert.equal(grant.length, 1);
   const body = new URLSearchParams(grant[0].body);
   assert.equal(body.get('grant_type'), 'client_credentials');
-  assert.equal(body.get('scope'), 'read,write,issues:create,comments:create');
+  assert.equal(body.get('scope'), 'read,write,issues:create,comments:create,app:assignable');
   assert.equal(body.get('client_id'), CLIENT_ID);
   assert.equal(body.get('client_secret'), CLIENT_SECRET);
   assert.equal(grant[0].opts.redirect, 'error');
@@ -300,8 +301,8 @@ test('C1: the child refuses without both variables, and removes both from its en
 
 test('C1: a scope mismatch and a short lifetime each revoke the new token and store nothing', async t => {
   for (const [json, want] of [
-    [{ access_token: 'lin_oauth_badscope_123456', expires_in: 30 * 86400, scope: 'read write admin issues:create comments:create' }, 'grant/scopes'],
-    [{ access_token: 'lin_oauth_badscope_123456', expires_in: 30 * 86400, scope: 'read,issues:create,comments:create' }, 'grant/scopes'],
+    [{ access_token: 'lin_oauth_badscope_123456', expires_in: 30 * 86400, scope: 'read write admin issues:create comments:create app:assignable' }, 'grant/scopes'],
+    [{ access_token: 'lin_oauth_badscope_123456', expires_in: 30 * 86400, scope: 'read,write,issues:create,comments:create' }, 'grant/scopes'],
     [{ access_token: 'lin_oauth_badscope_123456', expires_in: 28 * 86400, scope: SCOPES.join(',') }, 'grant/lifetime'],
     [{ access_token: 'lin_oauth_badscope_123456', expires_in: '2592000', scope: SCOPES.join(',') }, 'grant/lifetime'],
   ]) {
@@ -319,7 +320,7 @@ test('C1: a scope mismatch and a short lifetime each revoke the new token and st
 
 test('C1: the granted scopes are split on commas and spaces, sorted and de-duplicated', async t => {
   const w = world(t);
-  w.state.grant = { status: 200, json: { access_token: 'lin_oauth_mixed_1234567', expires_in: 30 * 86400, scope: 'write, read comments:create,issues:create read' } };
+  w.state.grant = { status: 200, json: { access_token: 'lin_oauth_mixed_1234567', expires_in: 30 * 86400, scope: 'write, read comments:create,issues:create app:assignable read' } };
   assert.equal(await main(setupArgs(), w.io), 0, all(w));
   assert.deepEqual(record(w).scopes, [...SCOPES].sort());
 });
@@ -654,13 +655,26 @@ test('C1: status shows each provider with no value', async t => {
   assert.equal(await main(['status'], w.io), 0);
   const text = w.out.join('');
   assert.match(text, /^claude: set up as linear-homunculus$/m);
-  assert.match(text, /^claude token: present, expires 2027-01-06, scopes comments:create,issues:create,read,write$/m);
+  assert.match(text, /^claude token: present, expires 2027-01-06, scopes app:assignable,comments:create,issues:create,read,write$/m);
   assert.match(text, /^codex: not set up$/m);
   assert.match(text, /^antigravity: not set up$/m);
   w.state.storeDown = true;
   clear(w);
   assert.equal(await main(['status', '--provider', 'claude'], w.io), 0);
   assert.match(w.out.join(''), /^claude token: unknown \(the store is not answering\)$/m);
+});
+
+test('C3: a token with other scopes than a mint asks for now is still served, and status prints its own scopes', async t => {
+  const w = world(t, { env: headerEnv });
+  await setUp(w);
+  const scopes = ['comments:create', 'issues:create', 'read', 'write'];
+  w.store.set(tokenTarget('claude'), Buffer.from(JSON.stringify({ token: 'lin_oauth_older_5555555', expires_at: new Date(NOW + 20 * DAY).toISOString(), scopes })));
+  assert.equal(await main(['header', '--provider', 'claude'], w.io), 0, all(w));
+  assert.deepEqual(w.out, [`{"Authorization":"Bearer lin_oauth_older_5555555"}\n`]);
+  assert.equal(w.state.detached.length, 0);
+  clear(w);
+  assert.equal(await main(['status', '--provider', 'claude'], w.io), 0);
+  assert.match(w.out.join(''), /^claude token: present, expires \d{4}-\d{2}-\d{2}, scopes comments:create,issues:create,read,write$/m);
 });
 
 // ------------------------------------------------------------ the guide (PACT-233)

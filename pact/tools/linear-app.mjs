@@ -41,8 +41,8 @@ const NS = 'linear-app';
 export const TOKEN_URL = 'https://api.linear.app/oauth/token';
 export const REVOKE_URL = 'https://api.linear.app/oauth/revoke';
 export const MCP_URL = 'https://mcp.linear.app/mcp';
-/** The scopes every mint asks for, never admin. */
-export const SCOPES = Object.freeze(['read', 'write', 'issues:create', 'comments:create']);
+/** The scopes every mint asks for, never admin. Linear lets an app be an issue's delegate only with app:assignable. */
+export const SCOPES = Object.freeze(['read', 'write', 'issues:create', 'comments:create', 'app:assignable']);
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MIN_LIFE_S = 29 * 24 * 60 * 60;
 const RENEW_MS = 3 * DAY_MS;
@@ -84,7 +84,7 @@ export const REASONS = Object.freeze({
   'child/env': 'the mint ran without the client id and secret in its environment',
   'grant/refused': 'Linear refused the grant',
   'grant/shape': "Linear's answer to the grant was not the expected shape; the new token, if any, was not kept",
-  'grant/scopes': 'Linear granted other scopes than the four asked for, so the token was revoked and not kept',
+  'grant/scopes': 'Linear granted other scopes than the ones asked for, so the token was revoked and not kept',
   'grant/lifetime': 'Linear granted a token with under 29 days to run, so it was revoked and not kept',
   net: 'Linear could not be reached',
   'lock/held': 'another mint for this provider is running',
@@ -124,7 +124,7 @@ export const NEXT = Object.freeze({
   'signet/refused': `NEXT: run ${SIGNET} status --provider <p> in your own terminal`,
   'config/missing': `NEXT: run ${TOOL} guide --provider <p>, which walks the setup.`,
   'child/env': `NEXT: run ${TOOL} mint --provider <p>, which starts the mint through signet.`,
-  'grant/refused': "NEXT: check the app's client id and secret in Proton Pass, and that the client-credentials grant is on in the app's settings in Linear, then mint again.",
+  'grant/refused': "NEXT: check the app's client id and secret in Proton Pass, and that the client-credentials grant is on in the app's settings in Linear; on `invalid_scope`, check the app's scopes there; then mint again.",
   'grant/shape': `NEXT: run ${TOOL} mint --provider <p> again; if it fails the same way, tell the owner.`,
   'grant/scopes': "NEXT: check the app's scopes in Linear's settings, then mint again; if the token could not be revoked, rotate the client secret in Linear.",
   'grant/lifetime': 'NEXT: tell the owner: Linear changed its token lifetime, so the tool needs a change; if the token could not be revoked, rotate the client secret in Linear.',
@@ -155,7 +155,7 @@ export const OP_REASONS = Object.freeze({
 });
 export const OP_NEXT = Object.freeze({
   ref: 'NEXT: save the client id and secret in 1Password and give each as op://<vault>/<item>/[<section>/]<field>, with each name only letters, digits, spaces, dots, underscores and dashes (an ID where a name holds anything else); signet reads them.',
-  'grant/refused': "NEXT: check the app's client id and secret in 1Password, and that the client-credentials grant is on in the app's settings in Linear, then mint again.",
+  'grant/refused': "NEXT: check the app's client id and secret in 1Password, and that the client-credentials grant is on in the app's settings in Linear; on `invalid_scope`, check the app's scopes there; then mint again.",
 });
 
 /**
