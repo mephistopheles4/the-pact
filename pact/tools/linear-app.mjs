@@ -124,7 +124,7 @@ export const NEXT = Object.freeze({
   'signet/refused': `NEXT: run ${SIGNET} status --provider <p> in your own terminal`,
   'config/missing': `NEXT: run ${TOOL} guide --provider <p>, which walks the setup.`,
   'child/env': `NEXT: run ${TOOL} mint --provider <p>, which starts the mint through signet.`,
-  'grant/refused': "NEXT: check the app's client id and secret in Proton Pass, and that the client-credentials grant is on in the app's settings in Linear, then mint again.",
+  'grant/refused': "NEXT: check the app's client id and secret in Proton Pass, and that the client-credentials grant is on in the app's settings in Linear; on `invalid_scope`, check the app's scopes there; then mint again.",
   'grant/shape': `NEXT: run ${TOOL} mint --provider <p> again; if it fails the same way, tell the owner.`,
   'grant/scopes': "NEXT: check the app's scopes in Linear's settings, then mint again; if the token could not be revoked, rotate the client secret in Linear.",
   'grant/lifetime': 'NEXT: tell the owner: Linear changed its token lifetime, so the tool needs a change; if the token could not be revoked, rotate the client secret in Linear.',
@@ -155,7 +155,7 @@ export const OP_REASONS = Object.freeze({
 });
 export const OP_NEXT = Object.freeze({
   ref: 'NEXT: save the client id and secret in 1Password and give each as op://<vault>/<item>/[<section>/]<field>, with each name only letters, digits, spaces, dots, underscores and dashes (an ID where a name holds anything else); signet reads them.',
-  'grant/refused': "NEXT: check the app's client id and secret in 1Password, and that the client-credentials grant is on in the app's settings in Linear, then mint again.",
+  'grant/refused': "NEXT: check the app's client id and secret in 1Password, and that the client-credentials grant is on in the app's settings in Linear; on `invalid_scope`, check the app's scopes there; then mint again.",
 });
 
 /**

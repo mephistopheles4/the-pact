@@ -102,7 +102,8 @@ function world(t, { env = {}, signetOn = true, platform = process.platform, prog
       fetches.push({ url, opts, body: String(opts.body ?? '') });
       if (state.fetchThrows) throw new Error('network');
       if (url === TOKEN_URL) {
-        const g = state.grant ?? { status: 200, json: { access_token: `lin_oauth_token_${++state.tokenN}_abcdef`, token_type: 'Bearer', expires_in: 30 * 86400, scope: SCOPES.join(' ') } };
+        // Linear grants what the request asks for.
+        const g = state.grant ?? { status: 200, json: { access_token: `lin_oauth_token_${++state.tokenN}_abcdef`, token_type: 'Bearer', expires_in: 30 * 86400, scope: new URLSearchParams(String(opts.body)).get('scope') } };
         return new Response(typeof g.json === 'string' ? g.json : JSON.stringify(g.json), { status: g.status });
       }
       if (url === REVOKE_URL) return new Response('', { status: state.revokeStatus });
@@ -661,6 +662,19 @@ test('C1: status shows each provider with no value', async t => {
   clear(w);
   assert.equal(await main(['status', '--provider', 'claude'], w.io), 0);
   assert.match(w.out.join(''), /^claude token: unknown \(the store is not answering\)$/m);
+});
+
+test('C3: a token with other scopes than a mint asks for now is still served, and status prints its own scopes', async t => {
+  const w = world(t, { env: headerEnv });
+  await setUp(w);
+  const scopes = ['comments:create', 'issues:create', 'read', 'write'];
+  w.store.set(tokenTarget('claude'), Buffer.from(JSON.stringify({ token: 'lin_oauth_older_5555555', expires_at: new Date(NOW + 20 * DAY).toISOString(), scopes })));
+  assert.equal(await main(['header', '--provider', 'claude'], w.io), 0, all(w));
+  assert.deepEqual(w.out, [`{"Authorization":"Bearer lin_oauth_older_5555555"}\n`]);
+  assert.equal(w.state.detached.length, 0);
+  clear(w);
+  assert.equal(await main(['status', '--provider', 'claude'], w.io), 0);
+  assert.match(w.out.join(''), /^claude token: present, expires \d{4}-\d{2}-\d{2}, scopes comments:create,issues:create,read,write$/m);
 });
 
 // ------------------------------------------------------------ the guide (PACT-233)

@@ -401,8 +401,9 @@ Holds for a local session in a repo with a pair (the owner's local pin) in `~/.p
   item. Leave it set when the work finishes, so a done item shows who did it;
   clear it (`null`) if work stops before that. It is no claim: claims go by
   [parallel sessions](parallel-sessions.md). If Linear refuses the delegate,
-  make the call again without it and tell the owner that provider's token needs
-  a new `mint` ([linear-app](../linear-app.md)).
+  make the call again without it and tell the owner; when
+  `node ~/.pact/tools/linear-app.mjs status` shows no `app:assignable` for your
+  provider, say its token needs a new `mint` ([linear-app](../linear-app.md)).
 - **A session assigns the owner to each item it takes and moves its workflow state** across the team's workflow (when the team has that state; skip cleanly if not):
   - **`Todo`:** when queued for an active run or orchestration (optional; starting from `Backlog` is fine).
   - **`In Progress`:** as soon as a session claims or starts work on the item (alongside assigning the owner).
