@@ -70,8 +70,8 @@ RESULT: shown 1 3f9a1c07be`;
     <Command text="node ~/.pact/tools/cleaner.mjs show" />
     <ul class="look">
       <li><strong>It removes only what it listed.</strong> Each worktree it can remove gets a tag, and the removal has to name that tag. If anything changed since the list, the worktree stays.</li>
-      <li><strong>It keeps what you could lose.</strong> A worktree in use stays. So does one with changed files, unless you confirm an override, after seeing every file it would delete. A branch whose commits are on no remote stays too.</li>
-      <li><strong>Ignored files go with the folder,</strong> a <code>.env</code> included. Read the list for them first.</li>
+      <li><strong>It keeps what you could lose.</strong> A worktree that a Claude Code session is using stays, though it can’t see Codex or Antigravity sessions. One with changed files stays too, unless you confirm an override, after seeing every file it would delete. So does a branch whose commits are on no remote.</li>
+      <li><strong>Ignored files go with the folder,</strong> a <code>.env</code> included. The list names the first 20, then gives a count, so look in the folder if you may need one.</li>
       <li><strong>It stops a finished background session</strong> in a worktree it removes, and takes it off Claude Code’s list. The conversation stays.</li>
     </ul>
     <p>Each removal is a checkpoint: the agent’s pick, marked ⚑, and it doesn’t wait for you. While the cleaner is on, Claude Code also refuses the plain git commands that remove a worktree or delete a branch, in every project. That catches slips. A command written another way gets past it.</p>
@@ -137,9 +137,9 @@ RESULT: shown 1 3f9a1c07be`;
       <h2>Three more</h2>
       <p>These are off too, and fit fewer people:</p>
       <ul class="look">
-        <li><a href={`${DOCS}linear-app.md`}><code>linear-app</code></a> lets the agent write to Linear as its own app. It needs signet, and sends to Linear.</li>
+        <li><a href={`${DOCS}linear-app.md`}><code>linear-app</code></a> lets the agent write to Linear as its own app. It needs signet. What the agent writes goes to Linear, with the app’s sign-in details.</li>
         <li><a href={`${DOCS}clef.md`}><code>clef</code></a> runs a small decision model on your machine. Its setup downloads the model.</li>
-        <li><a href={`${DOCS}coverage.md`}><code>coverage</code></a> asks a decision model whether a project’s threat model already covers a security finding. It asks <code>clef</code> on your machine, unless you choose a hosted model.</li>
+        <li><a href={`${DOCS}coverage.md`}><code>coverage</code></a> asks a decision model whether a project’s threat model already covers a security finding. It asks <code>clef</code> on your machine. If you choose the hosted model instead, the finding and parts of your threat model are sent to it, for the repositories you list.</li>
       </ul>
     </div>
   </section>
@@ -148,7 +148,7 @@ RESULT: shown 1 3f9a1c07be`;
     <div>
       <h2>Turn one off</h2>
       <p>Take its name out of <code>tools</code> and install again. The install removes the tool and the rules it added for it.</p>
-      <p>For signet, clear its stored token first, then revoke the agent’s identity in your password manager:</p>
+      <p>Signet, <code>linear-app</code> and <code>clef</code> keep things the install doesn’t remove, such as tokens and the downloaded model. Clear those first, while the tool is still there. Each one’s guide says how. For signet, run this, then revoke the agent’s identity in your password manager:</p>
       <Command text="node ~/.pact/tools/signet.mjs forget --provider claude" />
     </div>
   </section>

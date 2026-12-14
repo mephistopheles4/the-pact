@@ -38,7 +38,7 @@ const sections = [
       <h2>What it changes</h2>
       <p>In every Claude Code session on your machine:</p>
       <ul class="look">
-        <li><strong>Commits carry the app’s name,</strong> even in repositories the app isn’t on, unless your git configuration sets an author of its own.</li>
+        <li><strong>Commits carry the app’s name,</strong> in place of your usual <code>user.name</code> and <code>user.email</code>, even in repositories the app isn’t on. If you have set <code>author.name</code> or <code>author.email</code>, which is rare, those still win.</li>
         <li><strong>Pushes over HTTPS go out as the app</strong> where it is installed. Elsewhere git uses your own sign-in, and says so.</li>
         <li><strong><code>gh</code> runs as the app.</strong> The install puts its own <code>gh</code> first in a session’s path. A command that writes to a repository the app isn’t on is refused.</li>
         <li><strong>A check runs before each shell command.</strong> It refuses plain commands that would change who the session acts as or print a token.</li>
