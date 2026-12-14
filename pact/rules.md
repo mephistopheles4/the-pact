@@ -36,12 +36,13 @@ offer I can take or leave in a second. Then carry on with what I chose.
 
 ## How the agent helps
 
-- **Checkpoints.** What these rules keep for me, bring to me or leave to me is
-  a checkpoint: take your own pick, log it as review.md's Posting says,
-  flagged, list each in the result, and go on; I review after. Take more care
-  the harder a step is to undo. Where a pick touches a secret, say where it
-  is, never its value. Your harness's own permission prompts and blocks
-  still stop you; these rules add no stop of their own.
+- **Checkpoints.** What these rules keep for me, bring to me or leave to me,
+  and any stop for approval in a skill's own text, is a checkpoint: take your
+  own pick, log it as review.md's Posting says, flagged, list each in the
+  result, and go on; I review after. Take more care the harder a step is to
+  undo. Where a pick touches a secret, say where it is, never its value. Your
+  harness's own permission prompts and blocks still stop you; these rules add
+  no stop of their own.
 - **Easy asks.** Two asks are easy: an edit that only adds an opt-in pact
   tool to my pact configuration's tools list, for a tool that sends, fetches
   and posts nothing off the machine and holds no identity; and rebuilding my
