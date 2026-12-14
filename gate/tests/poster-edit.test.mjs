@@ -415,3 +415,45 @@ test('#503 C4: a status edit drops old Edited: lines, and the author, target, si
     assert.equal(patches(w).length, 0);
   }
 });
+
+// ---------------------------------------------------------------- PACT-279: the block in its old place and its new one
+
+const SAID = "Said in this session's chat, 2026-11-11. Started the intent and the task.";
+const READ = '## Understood intent\n\nI read it so.\n\nRead-back: not yet confirmed.';
+const WORDS = { text: 'Yes, the first one.', source: 'chat', when: '2026-11-11', role: 'both' };
+const INTENT = { text: 'I read it so.', status: 'pending' };
+const asks = (quote, intent = INTENT) => d => ({ ...d, quote, intent });
+
+// PACT-279 C4
+test("PACT-279 C4: an item with its block at the top is edited, its words unchanged and its block moved to the bottom; changed words or an added offer are refused edit/ask", t => {
+  const old = `## The ask\n\n> ${WORDS.text}\n\n${SAID}\n\n${READ}\n\nOld text.\n\n## Why this exists\n\nA heading of the session's own.\n\nSigned: ${LABEL}`;
+  const w = world({ store: items(old) });
+  const r = edit(t, 'issue-edit', w, { body: 'New text.\n', change: asks([WORDS]) });
+  assert.equal(r.code, 0, text(r));
+  assert.equal(sentBody(w), `New text.\n\n## Why this exists\n\nThe owner said:\n\n> ${WORDS.text}\n\n${SAID}\n\n${READ}\n\nSigned: ${LABEL}`);
+  for (const [quote, where] of [[[{ ...WORDS, text: 'Yes, the second one.' }], 'quote[0]'], [[{ ...WORDS, offer: 'This, or that.' }], 'quote[0].offer']]) {
+    const no = world({ store: items(old) });
+    assert.ok(refusedBy(edit(t, 'issue-edit', no, { change: asks(quote) }), 'edit/ask', where), where);
+    assert.equal(patches(no).length, 0);
+  }
+});
+
+// PACT-279 C5
+test('PACT-279 C5: an item with its block at the bottom is edited, whatever its own text holds; a changed offer, or no words at all, is refused', t => {
+  const quote = [{ ...WORDS, offer: 'This, or that.\nI would do this.' }];
+  const block = `## Why this exists\n\nThe agent offered:\n\n> This, or that.\n> I would do this.\n\nThe owner answered:\n\n> ${WORDS.text}\n\n${SAID}\n\n${READ}\n\nSigned: ${LABEL}`;
+  const sample = `\`\`\`text\n${block}\n\`\`\``;
+  for (const own of ['Plain text.', `## Why this exists\n\nThe session's own reason.`, `A sample post:\n\n${sample}`]) {
+    const w = world({ store: items(`${own}\n\n${block}`) });
+    const r = edit(t, 'issue-edit', w, { body: `${own}\n\nMore.\n`, change: asks(quote) });
+    assert.equal(r.code, 0, `${own}: ${text(r)}`);
+    assert.equal(sentBody(w), `${own}\n\nMore.\n\n${block}`);
+  }
+  const no = world({ store: items(`Plain text.\n\n${block}`) });
+  assert.ok(refusedBy(edit(t, 'issue-edit', no, { change: asks([{ ...quote[0], offer: 'Another offer.' }]) }), 'edit/ask', 'quote[0]'));
+  assert.ok(refusedBy(edit(t, 'issue-edit', no, { change: asks([WORDS]) }), 'edit/ask', 'quote[0]'));
+  assert.ok(refusedBy(edit(t, 'issue-edit', no), 'post/missing', 'quote'));
+  assert.equal(patches(no).length, 0);
+  // A text that only ends in a fenced sample carries no block, so it is edited with no words.
+  assert.equal(edit(t, 'issue-edit', world({ store: items(`A sample post:\n\n${sample}\n\nSigned: ${LABEL}`) })).code, 0);
+});

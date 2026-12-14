@@ -18,18 +18,19 @@
 //
 // Each create post names its `kind`, and a kind of an issue, pull request, spec
 // or decision carries the owner's `quote` and the session's `intent`, so a
-// reader can check the read-back against the owner's words. The poster builds
-// the body from fixed parts: the ask and intent blocks, the session's body from
-// the file the post names (`body_file`, in the post file's own folder) and the
-// `Signed:` line. The post's text fields are unverified: they catch accidents,
+// reader can check the read-back against the owner's words. A passage may carry
+// the agent's words it answered, its `offer` (PACT-279). The poster builds
+// the body from fixed parts: the session's body from the file the post names
+// (`body_file`, in the post file's own folder), the owner's words and the
+// read-back, and the `Signed:` line. The post's text fields are unverified: they catch accidents,
 // and are not a control.
 //
 // An edit reads the item first and refuses one its login didn't write, one that
 // isn't where the post says, one not signed with the post's signer, and one
 // holding a decision mark. It sends the same parts as a create post and carries nothing
 // forward from the item's body but its mark and `Answers:` line; GitHub's edit
-// history shows what changed. An item that opens with the owner's ask and the
-// read-back is an ask item (#524): its edit carries `quote` and `intent`, which
+// history shows what changed. An item that holds the owner's words and the
+// read-back, above its signature or, in an older post, at its top, is an ask item (#524): its edit carries `quote` and `intent`, which
 // must be the item's own (edit/ask), and may move the read-back from pending to
 // confirmed or corrected by citing the decision comment that heard the owner
 // (edit/status, edit/confirm).
@@ -90,7 +91,7 @@ const REQ = 'req';
 const OPT = 'opt';
 const BYKIND = 'kind';
 const COMMON_FIELDS = { repo: REQ, as: OPT, signer: REQ, body_file: REQ };
-const CREATE_FIELDS = { kind: REQ, quote: BYKIND, intent: BYKIND, intent_skip: BYKIND, intent_none: BYKIND, start_none: BYKIND };
+const CREATE_FIELDS = { kind: REQ, quote: BYKIND, intent: BYKIND, intent_skip: BYKIND, intent_none: BYKIND, start_none: BYKIND, no_block: BYKIND };
 /** An edit's ask, its quote passages or its no-owner-words reasons, with its reading (`intent` or `intent_skip`), or none of them; the item decides which (S6.1). */
 const EDIT_ASK = { quote: OPT, intent: OPT, intent_skip: OPT, intent_none: OPT, start_none: OPT };
 
@@ -249,9 +250,9 @@ export const SCHEMA = Object.freeze({
   description:
     'One JSON document per post, strict: an unknown field, a wrong type, a pattern miss or an over-length value is refused. ' +
     'Code beside the schema decides what a schema cannot: which fields each surface takes (post/field, post/missing), ' +
-    'the kind table (post/kind, post/signer, post/status), the quote rules (post/tracker, post/when, post/field), ' +
+    'the kind table (post/kind, post/signer, post/status), the quote rules (post/tracker, post/when, post/field, post/owned-line on an offer), ' +
     'the intent rules (post/status, post/owned-line, text/hidden-line), the edit rules once the item is read (edit/ask, edit/status, edit/confirm), ' +
-    'and the body file (file rules, post/owned-line). ' +
+    'and the body file (file rules, post/owned-line, text/hidden-line). ' +
     'The surfaces: issue, pull-request, issue-comment, pull-request-review, review-thread-reply, and the four edits ' +
     '(issue-edit, pull-request-edit, issue-comment-edit, review-thread-reply-edit).',
   type: 'object',
@@ -281,6 +282,8 @@ export const SCHEMA = Object.freeze({
         required: ['text', 'source', 'when'],
         properties: {
           text: { type: 'string', minLength: 1, maxLength: 4000 },
+          // The agent's own words the passage answers, when the passage doesn't stand alone (PACT-279): never the owner's.
+          offer: { type: 'string', minLength: 1, maxLength: 4000 },
           source: { enum: ['chat', 'relayed', 'tracker'] },
           // Which of the two quotes the passage is (PACT-77): the words that started the intent, the words that started the task, or one passage for both.
           role: { enum: ['intent', 'start', 'both'] },
@@ -307,6 +310,8 @@ export const SCHEMA = Object.freeze({
     // The one-line reason no owner words started the intent, or the task (PACT-77), in place of that quote's passages; the form of `intent_skip`.
     intent_none: { type: 'string', minLength: 1, maxLength: 200, pattern: '^\\S(?:[^\\r\\n\\u2028\\u2029]*\\S)?$' },
     start_none: { type: 'string', minLength: 1, maxLength: 200, pattern: '^\\S(?:[^\\r\\n\\u2028\\u2029]*\\S)?$' },
+    // Leaves the owner's words and the read-back out of one new post, only when the owner asks for it (PACT-279).
+    no_block: { enum: [true] },
     body_file: { type: 'string', pattern: BODY_FILE_RE.source },
   },
 });
@@ -529,6 +534,8 @@ const FIXED_START = [
   /^no owner words started the (?:intent|task):/,
   /^relayed owner words/,
   /^heard in chat by /,
+  /^the agent offered:$/,
+  /^the owner (?:answered|said):$/,
   /^#{1,6}[ \t]*(?:the ask|understood intent)[ \t]*#*$/,
 ];
 const OWNED_SIGNATURE_RE = /^(?:signed: [a-z0-9][a-z0-9-]{0,49}|posted by [a-z0-9][a-z0-9-]{0,49}\.)$/;
@@ -581,6 +588,14 @@ function bodyOwned(text) {
 }
 
 /**
+ * Whether an offer holds an owned line (PACT-279), fenced or not, or a line that
+ * starts `Signed:`: the agent's words may not look like the owner's, or a mark.
+ */
+function offerOwned(text) {
+  return linesOf(text).some(line => isOwnedLine(line) || views(line).some(v => matchLine(v).startsWith('signed:')));
+}
+
+/**
  * A create post of a kind that sorts its quote (PACT-77): the words that started
  * the intent and the words that started the task are each a passage with that
  * role, or a reason in `intent_none` / `start_none`, never both for one. A
@@ -629,7 +644,8 @@ function postRules(doc, surface, now) {
     const row = typeof kind === 'string' && Object.hasOwn(KINDS, kind) ? KINDS[kind] : null;
     if (row && !row.surfaces.includes(surface)) out.push({ rule: 'post/kind', where: 'kind' });
     if (!row || !row.surfaces.includes(surface)) return out;
-    if (row.quoted) {
+    if (has('no_block') && !row.roles) out.push({ rule: 'post/field', where: 'no_block' });
+    if (row.quoted && !(row.roles && has('no_block'))) {
       if (row.roles) rolesRules(doc, out);
       else {
         if (!has('quote')) out.push({ rule: 'post/missing', where: 'quote' });
@@ -655,6 +671,7 @@ function postRules(doc, surface, now) {
   passages.forEach((q, i) => {
     const at = `quote[${i}]`;
     if (!isObject(q)) return;
+    if (typeof q.offer === 'string' && offerOwned(q.offer)) out.push({ rule: 'post/owned-line', where: `${at}.offer` });
     // A role sorts a passage into the intent's words or the task's; a create post of a kind that sorts needs one, any other kind takes none, and an edit's item says whether it holds one (PACT-77).
     if (!edit && Object.hasOwn(q, 'role') !== Boolean(KINDS[kind]?.roles)) out.push({ rule: Object.hasOwn(q, 'role') ? 'post/field' : 'post/missing', where: `${at}.role` });
     if (q.source === 'tracker') {
@@ -747,7 +764,12 @@ const MARK_RELAYED = 'Relayed owner words, not a decision mark.';
 const heardMark = signer => `Heard in chat by ${signer}.`;
 const HEARD_RE = new RegExp(`^Heard in chat by (${SIGNER_SOURCE})\\.$`);
 const HEARD_START_RE = /^heard in chat by /;
-const quoteLines = (text, blank) => text.split(LINE_END_RE).map(l => (blank ? '' : l === '' ? '>' : `> ${l}`)).join('\n');
+const quoteLines = text => text.split(LINE_END_RE).map(l => (l === '' ? '>' : `> ${l}`)).join('\n');
+/** The heading the owner's words and the read-back stand under (PACT-279), and the one an older post opens with. */
+const BLOCK_HEADING = '## Why this exists';
+const OLD_HEADING = '## The ask';
+/** A passage's quotes, each under a label the poster writes outside it, so quoted text can't make one: what the agent offered, if the passage answers an offer, then the owner's words (PACT-279). */
+const labelled = q => (q.offer === undefined ? `The owner said:\n\n${quoteLines(q.text)}` : `The agent offered:\n\n${quoteLines(q.offer)}\n\nThe owner answered:\n\n${quoteLines(q.text)}`);
 /** What a passage's role adds to its source line (PACT-77); a passage with none, as in an older item, adds nothing. */
 const ROLE_LINE = { intent: ' Started the intent.', start: ' Started the task.', both: ' Started the intent and the task.' };
 const sourceLine = q => {
@@ -773,28 +795,32 @@ const intentBlock = intent => {
 const skippedBlock = reason => `## Understood intent\n\nSkipped: ${reason}`;
 
 /**
- * The parts of a body that hold the owner's ask, each with the field it names
- * (S5.1 1 to 3): the decision mark and `Answers:` line, `## The ask` with each
- * passage, and the intent block. A create post's mark comes from its kind; an
- * edit's comes from the item (`p.mark`, `p.answers`), so the item's own lines
- * are carried forward as they stand (S6.1).
+ * The lines a decision opens with: its mark, then `Answers:`. A create post's
+ * mark comes from its kind; an edit's comes from the item (`p.mark`,
+ * `p.answers`), so the item's own lines are carried forward as they stand (S6.1).
  */
-function askSegments(p, blankQuotes = false) {
-  const segments = [];
-  const chatMark = p.heard ? heardMark(p.signer) : MARK_CHAT;
-  const mark = p.mark ?? (p.kind === 'decision' ? (allChat(p.quote) ? chatMark : MARK_RELAYED) : undefined);
-  if (mark !== undefined) {
-    segments.push({ where: 'mark', text: mark });
-    if (p.answers !== undefined) segments.push({ where: 'answers', text: `Answers: ${p.answers}.` });
-  }
-  if (p.quote !== undefined || p.intentNone !== undefined || p.startNone !== undefined) {
-    segments.push({ where: 'quote', text: '## The ask' });
-    (p.quote ?? []).forEach((q, i) => segments.push({ where: `quote[${i}]`, text: `${quoteLines(q.text, blankQuotes)}\n\n${sourceLine(q)}` }));
-    // The side with no owner words says so plainly (PACT-77).
-    if (p.intentNone !== undefined) segments.push({ where: 'intent_none', text: `No owner words started the intent: ${p.intentNone}` });
-    if (p.startNone !== undefined) segments.push({ where: 'start_none', text: `No owner words started the task: ${p.startNone}` });
-    segments.push({ where: 'intent', text: p.intentSkip === undefined ? intentBlock(p.intent) : skippedBlock(p.intentSkip) });
-  }
+function markLines(p) {
+  const mark = p.mark ?? (p.kind === 'decision' ? (allChat(p.quote) ? (p.heard ? heardMark(p.signer) : MARK_CHAT) : MARK_RELAYED) : undefined);
+  if (mark === undefined) return [];
+  return p.answers === undefined ? [mark] : [mark, `Answers: ${p.answers}.`];
+}
+
+/** Whether a post carries the owner's words, or the reasons there are none. */
+const carriesBlock = p => p.quote !== undefined || p.intentNone !== undefined || p.startNone !== undefined;
+
+/**
+ * The parts of the block that holds the owner's words and the read-back, each
+ * with the field it names: the heading, each passage, and the intent block.
+ * `old` gives the form posts had before PACT-279, under `## The ask` with no
+ * labels, which only the comparison with a posted item reads.
+ */
+function askSegments(p, old = false) {
+  const segments = [{ where: 'quote', text: old ? OLD_HEADING : BLOCK_HEADING }];
+  (p.quote ?? []).forEach((q, i) => segments.push({ where: `quote[${i}]`, text: `${old ? quoteLines(q.text) : labelled(q)}\n\n${sourceLine(q)}` }));
+  // The side with no owner words says so plainly (PACT-77).
+  if (p.intentNone !== undefined) segments.push({ where: 'intent_none', text: `No owner words started the intent: ${p.intentNone}` });
+  if (p.startNone !== undefined) segments.push({ where: 'start_none', text: `No owner words started the task: ${p.startNone}` });
+  segments.push({ where: 'intent', text: p.intentSkip === undefined ? intentBlock(p.intent) : skippedBlock(p.intentSkip) });
   return segments;
 }
 
@@ -802,21 +828,21 @@ function askSegments(p, blankQuotes = false) {
  * What one post will send, built by buildPlan from the post file and its body
  * file: the fields as the post file names them, with `late` the refusals held
  * for the scan, `sessionPart` the body file's text and `body` the rendered body.
- * @typedef {{ surface: string, labels: string[], draft: boolean, dryRun: boolean, heard: any, repo?: { owner: string, name: string }, as?: string, issue?: string, pr?: string, comment?: string, base?: string, head?: { sent: string, branch: string }, title?: string, kind?: string, answers?: any, quote?: any[], intent?: any, intentSkip?: string, intentNone?: string, startNone?: string, signer?: string, late?: { rule: string, where: string }[], sessionPart?: string, body?: string }} Plan
+ * @typedef {{ surface: string, labels: string[], draft: boolean, dryRun: boolean, heard: any, repo?: { owner: string, name: string }, as?: string, issue?: string, pr?: string, comment?: string, base?: string, head?: { sent: string, branch: string }, title?: string, kind?: string, answers?: any, quote?: any[], intent?: any, intentSkip?: string, intentNone?: string, startNone?: string, noBlock?: boolean, signer?: string, late?: { rule: string, where: string }[], sessionPart?: string, body?: string }} Plan
  */
 
 /**
  * The body the poster sends, built from fixed parts, one blank line between
- * each (S5.1): the decision mark and `Answers:` line, the ask block, the
- * intent block, the session's body file, and `Signed:`.
- * With `blankQuotes`, each quote line is empty, so a check that skips the
- * owner's words reads the same lines at the same positions.
+ * each (S5.1, PACT-279): the decision mark and `Answers:` line, the session's
+ * body file, the block with the owner's words and the read-back, and `Signed:`.
  */
-export function renderBody(p, blankQuotes = false) {
-  const parts = askSegments(p, blankQuotes).map(s => s.text);
-  parts.push(p.sessionPart.replace(/(?:\r?\n)+$/, ''));
-  parts.push(`Signed: ${p.signer}`);
-  return parts.join('\n\n');
+export function renderBody(p) {
+  return [
+    ...markLines(p),
+    p.sessionPart.replace(/(?:\r?\n)+$/, ''),
+    ...(carriesBlock(p) ? askSegments(p).map(s => s.text) : []),
+    `Signed: ${p.signer}`,
+  ].join('\n\n');
 }
 
 /**
@@ -879,6 +905,7 @@ export function buildPlan(parsed, now = new Date(), heard = false) {
   if (doc.intent_skip !== undefined) plan.intentSkip = doc.intent_skip;
   if (doc.intent_none !== undefined) plan.intentNone = doc.intent_none;
   if (doc.start_none !== undefined) plan.startNone = doc.start_none;
+  if (doc.no_block !== undefined) plan.noBlock = true;
   plan.signer = doc.signer;
 
   // The body file sits beside the post file and is read as strictly.
@@ -890,7 +917,8 @@ export function buildPlan(parsed, now = new Date(), heard = false) {
   // These refusals are held with the scan's, so one run tells every one of them.
   plan.late = [];
   if (bodyOwned(body.text)) plan.late.push({ rule: 'post/owned-line', where: 'body_file' });
-  if (hidesAhead(body.text)) plan.late.push({ rule: 'text/hidden-line', where: 'body_file' });
+  // An open fence would turn the owner's words and the read-back below it into code (PACT-279).
+  if (hidesAhead(body.text) || (carriesBlock(plan) && leavesFenceOpen(body.text))) plan.late.push({ rule: 'text/hidden-line', where: 'body_file' });
   if (isObject(doc.intent)) {
     for (const name of ['text', 'corrected']) if (typeof doc.intent[name] === 'string' && hidesAhead(doc.intent[name])) plan.late.push({ rule: 'text/hidden-line', where: `intent.${name}` });
   }
@@ -1282,6 +1310,12 @@ function unfenced(lines) {
   return out;
 }
 
+/** Whether a text leaves a fence open, so a line added after it would stand inside the fence. */
+function leavesFenceOpen(text) {
+  const lines = linesOf(text);
+  return unfenced([...lines, '']).length === unfenced(lines).length;
+}
+
 /** The labels one reading of a body is signed with: each signature line outside a fence and a quote. A line straight after a quote line, with no blank line between, continues the quote on the page, so it is quoted too. */
 function signedIn(text) {
   let quoted = false;
@@ -1398,14 +1432,54 @@ const READBACK_COMMENT_RE = /(?:confirmed|corrected) in comment ([1-9][0-9]{0,15
 const lf = s => s.replace(/\r\n?/g, '\n');
 
 /**
- * What a body is as an ask item (S6.1), or null when it is not one: it opens
- * with the optional mark line and, after a mark, at most one `Answers:` line,
- * then `## The ask` and `## Understood intent`, and a read-back line follows
- * before any fence. Returns { text, mark, answers, status, comment, corrected,
- * intent }: the body with LF line ends, the mark line and the answers it
- * holds, the read-back's status and comment, the corrected text of a
- * corrected one, and the span from the line after the intent heading to the
- * blank line before the read-back line.
+ * Where the block stood before PACT-279: `## The ask` at line `i`, then
+ * `## Understood intent`, and a read-back line before any fence. Returns the
+ * line numbers { start, h, r }, the block's, the intent heading's and the
+ * read-back line's, or null. `r` is -1 for a skipped item (PACT-48): the
+ * heading, its one-line reason, a blank line, and no read-back line before the
+ * first fence or the end, so a reading that opens with "Skipped:" is never one.
+ */
+function oldBlock(lines, i) {
+  if (lines[i] !== OLD_HEADING || lines[i + 1] !== '') return null;
+  const h = lines.indexOf('## Understood intent', i + 2);
+  if (h < 0) return null;
+  let r = -1;
+  for (let j = h + 2; j < lines.length && r < 0; j += 1) {
+    if (READBACK_RE.test(lines[j])) r = j;
+    else if (FENCE_OPEN_RE.test(lines[j])) break;
+  }
+  return r >= 0 || lines[h + 3] === '' ? { start: i, h, r } : null;
+}
+
+/**
+ * Where the block stands now (PACT-279), read from the end: the signature is
+ * the last line, the read-back line or the skip reason stands right before it,
+ * and the block starts at the last `## Why this exists`. Nothing the poster
+ * writes after its own heading can be another one, so a text that holds the
+ * heading, or a fenced sample of a post, is never taken for the block. Returns
+ * what `oldBlock` does.
+ */
+function newBlock(lines) {
+  const end = lines.findLastIndex(l => l !== '');
+  const r = end - 2;
+  if (r < 0 || !SIGNATURE_RE.test(lines[end]) || lines[end - 1] !== '') return null;
+  const start = lines.lastIndexOf(BLOCK_HEADING, r);
+  if (start < 0 || lines[start + 1] !== '') return null;
+  const h = lines.indexOf('## Understood intent', start);
+  if (h < 0) return null;
+  if (READBACK_RE.test(lines[r])) return { start, h, r };
+  return r === h + 2 ? { start, h, r: -1 } : null;
+}
+
+/**
+ * What a body is as an ask item (S6.1), or null when it is not one: after the
+ * optional mark line and, after a mark, at most one `Answers:` line, it holds
+ * the block in its old place or, failing that, its new one. Returns { text,
+ * mark, answers, old, at, status, comment, corrected, intent }: the body with
+ * LF line ends, the mark line and the answers it holds, whether the block has
+ * the old form, where it starts in `text`, the read-back's status and comment,
+ * the corrected text of a corrected one, and the span from the line after the
+ * intent heading to the blank line before the read-back line.
  */
 export function askItem(body) {
   const text = lf(body);
@@ -1424,19 +1498,17 @@ export function askItem(body) {
       i += 2;
     }
   }
-  if (lines[i] !== '## The ask' || lines[i + 1] !== '') return null;
-  const h = lines.indexOf('## Understood intent', i + 2);
-  if (h < 0 || lines[h + 1] !== '') return null;
-  let r = -1;
-  for (let j = h + 2; j < lines.length && r < 0; j += 1) {
-    if (READBACK_RE.test(lines[j])) r = j;
-    else if (FENCE_OPEN_RE.test(lines[j])) break;
+  const was = oldBlock(lines, i);
+  const block = was ?? newBlock(lines);
+  if (block === null) return null;
+  const { start, h, r } = block;
+  if (lines[h + 1] !== '') return null;
+  const found = { text, mark, answers, old: was !== null, at: lines.slice(0, start).reduce((n, l) => n + l.length + 1, 0) };
+  if (r < 0) {
+    if (!/^Skipped: \S/.test(lines[h + 2] ?? '')) return null;
+    return { ...found, status: 'skipped', comment: undefined, corrected: undefined, intent: lines[h + 2].slice('Skipped: '.length) };
   }
-  // A skipped item (PACT-48): the heading, its one-line reason, a blank line, and no read-back line before the first fence or the end, so a reading that opens with "Skipped:" is never one.
-  if (r < 0 && /^Skipped: \S/.test(lines[h + 2] ?? '') && lines[h + 3] === '') {
-    return { text, mark, answers, status: 'skipped', comment: undefined, corrected: undefined, intent: lines[h + 2].slice('Skipped: '.length) };
-  }
-  if (r < 0 || lines[r - 1] !== '') return null;
+  if (lines[r - 1] !== '') return null;
   const status = lines[r].includes('not yet') ? 'pending' : lines[r].includes('corrected in') ? 'corrected' : 'confirmed';
   let corrected;
   if (status === 'corrected') {
@@ -1444,7 +1516,24 @@ export function askItem(body) {
     if (c < 0 || c >= r || lines[c - 1] !== '' || lines[c + 1] !== '') return null;
     corrected = lines.slice(c + 2, r - 1).join('\n');
   }
-  return { text, mark, answers, status, comment: READBACK_COMMENT_RE.exec(lines[r])?.[1], corrected, intent: lines.slice(h + 2, r - 1).join('\n') };
+  return { ...found, status, comment: READBACK_COMMENT_RE.exec(lines[r])?.[1], corrected, intent: lines.slice(h + 2, r - 1).join('\n') };
+}
+
+/**
+ * The refusals for a block that isn't the item's own (`edit/ask`), byte for
+ * byte but for line ends, in the form the item has, naming the first part that
+ * differs. An item in the old form holds no offer, so an edit can't add one.
+ */
+function sameBlock(p, ask) {
+  const added = ask.old ? (p.quote ?? []).findIndex(q => q.offer !== undefined) : -1;
+  if (added >= 0) return [{ rule: 'edit/ask', where: `quote[${added}].offer` }];
+  let { at } = ask;
+  for (const seg of askSegments(p, ask.old)) {
+    const want = lf(seg.text);
+    if (!ask.text.startsWith(want, at) || !ask.text.startsWith('\n\n', at + want.length)) return [{ rule: 'edit/ask', where: seg.where }];
+    at += want.length + 2;
+  }
+  return [];
 }
 
 /**
@@ -1458,13 +1547,7 @@ function askChecks(plan, ask) {
   // A skipped item stays as it is: the edit must carry its own skip reason, and an item with a reading takes no skip reason (PACT-48).
   if (ask.status === 'skipped' || plan.intentSkip !== undefined) {
     if (ask.status !== 'skipped' || plan.intentSkip === undefined) return { refusals: [{ rule: 'edit/ask', where: 'intent' }] };
-    let at = 0;
-    for (const seg of askSegments({ ...plan, mark: ask.mark, answers: ask.answers })) {
-      const want = lf(seg.text);
-      if (!ask.text.startsWith(want, at) || !ask.text.startsWith('\n\n', at + want.length)) return { refusals: [{ rule: 'edit/ask', where: seg.where }] };
-      at += want.length + 2;
-    }
-    return { refusals: [], move: false };
+    return { refusals: sameBlock(plan, ask), move: false };
   }
   const comment = intent.comment === undefined ? undefined : String(intent.comment);
   const kept = intent.status === ask.status;
@@ -1480,13 +1563,7 @@ function askChecks(plan, ask) {
   if (status.length) return { refusals: status };
   // The ask as it stands in the item, at the item's own status.
   const was = kept ? intent : { text: intent.text, status: ask.status };
-  let pos = 0;
-  for (const seg of askSegments({ ...plan, mark: ask.mark, answers: ask.answers, intent: was })) {
-    const want = lf(seg.text);
-    if (!ask.text.startsWith(want, pos) || !ask.text.startsWith('\n\n', pos + want.length)) return { refusals: [{ rule: 'edit/ask', where: seg.where }] };
-    pos += want.length + 2;
-  }
-  return { refusals: [], move: !kept };
+  return { refusals: sameBlock({ ...plan, intent: was }, ask), move: !kept };
 }
 
 /**
@@ -1528,7 +1605,7 @@ function confirmChecks(plan, ask, who, io, ctx) {
  * @returns {{ refusals?: { rule: string, where: string }[], lines?: string[] }}
  */
 function askEdit(plan, ask, who, io, ctx) {
-  const asked = plan.quote !== undefined || plan.intentNone !== undefined || plan.startNone !== undefined;
+  const asked = carriesBlock(plan);
   if (ask === null && !asked) return {};
   if (ask === null || !asked) {
     const rule = ask === null ? 'post/field' : 'post/missing';
@@ -1813,12 +1890,13 @@ export const NEXT_FOR = Object.freeze({
   'edit/status': "NEXT: a read-back moves only from pending to confirmed or corrected, and the move names the owner's decision comment in intent.comment. To leave it, send the item's own status, comment and corrected text unchanged.",
   'edit/confirm': "NEXT: intent.comment must be this login's own decision comment on this item's issue or pull request, an ask item the owner confirmed in chat that names this item in Answers:. Post that decision first, then edit.",
   'post/missing intent': "NEXT: a post with a quote needs its Understood intent: give `intent` ({ text, status }), what you took the owner's words to mean. If there is nothing to read into them, give `intent_skip` instead, one line saying why, and no `intent`.",
-  'post/field intent_skip': 'NEXT: give `intent` or `intent_skip`, never both, and no `intent_skip` on a decision or on a post with no quote. Keep the one that fits and post again.',
+  'post/field intent_skip': 'NEXT: give `intent` or `intent_skip`, never both, and no `intent_skip` on a decision, on a post with no quote or beside `no_block`. Keep the one that fits and post again.',
   'post/missing quote.intent': "NEXT: an issue, pull request or spec carries the owner's words that started the intent. Give a passage with `role` `intent` (or `both`), or, if no owner words started it, `intent_none`: one line of why, such as \"it came from a session's note\". It shows as \"No owner words started the intent: <why>\".",
   'post/missing quote.start': "NEXT: an issue, pull request or spec carries the owner's words that started this task. Give a passage with `role` `start` (or `both`), or, if no owner words started it, `start_none`: one line of why, such as \"it came from a session's note\". It shows as \"No owner words started the task: <why>\".",
   'post/missing quote[n].role': 'NEXT: each passage of an issue, pull request or spec says which quote it is: `role` is `intent`, `start` or `both`.',
-  'post/field intent_none': 'NEXT: give the intent a passage or `intent_none`, never both, and no `intent_none` on a decision or on a kind that takes no quote (a note, status, review, reply or lens report). Keep the one that fits and post again.',
-  'post/field start_none': 'NEXT: give the task a passage or `start_none`, never both, and no `start_none` on a decision or on a kind that takes no quote (a note, status, review, reply or lens report). Keep the one that fits and post again.',
+  'post/field intent_none': 'NEXT: give the intent a passage or `intent_none`, never both, and no `intent_none` on a decision, beside `no_block` or on a kind that takes no quote (a note, status, review, reply or lens report). Keep the one that fits and post again.',
+  'post/field start_none': 'NEXT: give the task a passage or `start_none`, never both, and no `start_none` on a decision, beside `no_block` or on a kind that takes no quote (a note, status, review, reply or lens report). Keep the one that fits and post again.',
+  'post/field no_block': "NEXT: only a new issue, pull request or spec takes `no_block`: a decision is the owner's words, the other kinds carry none, and an edit never takes them off. Remove it and post again.",
   'secret/env': "NEXT: remove the value from the named field and post again; the line names the variable, never the value. A lens report stays as it is: tell the owner where it is, in chat, and don't post it.",
   'text/hidden': 'NEXT: remove the hidden character from the named field and post again. A lens report stays as it is: tell the owner where it is, in chat, and don\'t post it.',
   // PACT-52: the usage, field, file and text rules (usage/unknown-option has OLD_OPTION_NEXT).
@@ -1829,7 +1907,7 @@ export const NEXT_FOR = Object.freeze({
   'usage/missing-option': 'NEXT: a post needs `--post <file>`, the JSON post file. Add it and run again; `schema` prints the fields.',
   'post/json': 'NEXT: the post file must hold one JSON object. Write it as `schema` prints it and run again.',
   'post/unknown': 'NEXT: remove the named field: a post takes only the fields `schema` prints.',
-  'post/field': "NEXT: the named field isn't allowed on this surface or kind. Remove it, or check the surface and kind against `schema`.",
+  'post/field': "NEXT: the named field isn't allowed on this surface or kind, or beside `no_block`. Remove it, or check the surface and kind against `schema`.",
   'post/missing': 'NEXT: add the named field; `schema` prints the fields each surface requires.',
   'post/type': 'NEXT: give the named field the type `schema` prints for it, such as a string, a whole number or an object.',
   'post/pattern': 'NEXT: the named field misses the form `schema` prints for it, such as `owner/name` for a repo or a whole number for an issue. Fix the value and run again.',
@@ -1839,7 +1917,8 @@ export const NEXT_FOR = Object.freeze({
   'post/status': "NEXT: a new post's read-back can't be `corrected`, and is `confirmed` only when there is a quote and every quote is from chat; a decision from chat is posted `confirmed`, never `pending`. Fix `intent.status` and run again.",
   'post/when': "NEXT: a passage's `when` is a real date as `YYYY-MM-DD`, with no time of day, and no later than tomorrow in UTC.",
   'post/tracker': "NEXT: a `tracker` passage quotes this login's own comment in this repo, word for word, with at least 20 characters outside its `[left out]` spans, no touching spans and at most three. Fix the passage, or give its source as chat or relayed.",
-  'post/owned-line': "NEXT: take the poster's own line (a signature, a decision mark or a heading of the ask) out of the named field; the poster writes them. The read-back fields take no heading or fence either.",
+  'post/owned-line': "NEXT: take the poster's own line (a signature, a decision mark, or a label or heading of the owner's words) out of the named field; the poster writes them. The read-back fields take no heading or fence either.",
+  'post/owned-line quote[n].offer': "NEXT: an offer is the agent's words, so it can't hold a line the poster writes, such as a signature, a label or a decision mark, or the words \"owner decision\". Put `[left out]` in place of that part, and never reword the rest.",
   'file/unreadable': "NEXT: the named file can't be read. Check its name and that you may read it; a body file sits in the post file's folder. Then run again.",
   'file/link': 'NEXT: a post file or body file may not be a link. Copy its text into a regular file and name that.',
   'file/not-regular': 'NEXT: the named file must be a regular file, not a folder or device, and must not change while it is read. Name a plain file.',
@@ -1848,7 +1927,7 @@ export const NEXT_FOR = Object.freeze({
   'file/bom': 'NEXT: the named file starts with a byte-order mark. Save it as UTF-8 without one.',
   'file/empty': 'NEXT: the named file is empty. Write the text into it, or drop the post.',
   'text/body-length': 'NEXT: the text is over 65,536 characters. Cut it down, or split it into several posts.',
-  'text/hidden-line': "NEXT: the text opens an HTML comment or a fold it doesn't close, which hides what follows it. Close it, or remove it.",
+  'text/hidden-line': "NEXT: the text opens an HTML comment, a fold or, above the owner's words, a code fence it doesn't close, which hides what follows it. Close it, or remove it.",
   // Printed once, after the other NEXT lines, by `refused`: it also covers the missing --post.
   'usage/unknown-option': OLD_OPTION_NEXT,
   'as/not-app': "NEXT: an agent app is pinned, so a post goes out as the app alone. Set `as` to the app's bot login, `<slug>[bot]`, as `gh-app.mjs status --provider <provider>` prints it, and post again.",
@@ -1881,6 +1960,11 @@ const refused = (refusals, surface) => {
 /** The runner for reads: the owner's own gh in app mode, where `io.gh` carries the app's token, else the one gh (#599, S1). */
 const reader = io => io.read ?? io.gh;
 
+/** What a post with `no_block` says of itself to the session, since nothing on the page does (PACT-279). */
+const NO_WORDS = "NOTE: posted without the owner's words";
+/** The result of a send, with that line first when the post landed without them. */
+const noted = (plan, r) => (plan.noBlock && r.code < 2 ? { ...r, lines: [NO_WORDS, ...r.lines] } : r);
+
 const DRY_APP = 'dry-run: the pin check and the token mint did not run';
 
 /**
@@ -1900,7 +1984,10 @@ function prepare(argv, io, app) {
     const fields = [];
     if (plan.title !== undefined) fields.push({ field: 'title', text: plan.title });
     plan.labels.forEach((text, i) => fields.push({ field: `labels[${i}]`, text }));
-    (plan.quote ?? []).forEach((q, i) => fields.push({ field: `quote[${i}].text`, text: q.text }));
+    (plan.quote ?? []).forEach((q, i) => {
+      fields.push({ field: `quote[${i}].text`, text: q.text });
+      if (q.offer !== undefined) fields.push({ field: `quote[${i}].offer`, text: q.offer });
+    });
     if (plan.intent !== undefined) {
       fields.push({ field: 'intent.text', text: plan.intent.text });
       if (plan.intent.corrected !== undefined) fields.push({ field: 'intent.corrected', text: plan.intent.corrected });
@@ -1926,7 +2013,7 @@ function prepare(argv, io, app) {
     if (plan.dryRun) {
       // A dry run reads nothing, so what needs a read did not run, and it says so (S3.2, S6.1a).
       const skipped = edit ? DRY_EDIT : tracked ? DRY_TRACKER : null;
-      return { result: { code: 0, lines: [`gh ${args.join(' ')}`, `request: ${JSON.stringify(sizes(p.request))}`, ...(skipped ? [skipped] : []), ...(app ? [DRY_APP] : []), `RESULT: dry-run ${plan.surface}`] } };
+      return { result: { code: 0, lines: [`gh ${args.join(' ')}`, `request: ${JSON.stringify(sizes(p.request))}`, ...(skipped ? [skipped] : []), ...(app ? [DRY_APP] : []), ...(plan.noBlock ? [NO_WORDS] : []), `RESULT: dry-run ${plan.surface}`] } };
     }
     return { plan, p, args, edit, tracked, fields, ctx };
   } catch {
@@ -2026,7 +2113,7 @@ function send(s, io, app) {
  */
 export function post(argv, io) {
   const s = prepare(argv, io, null);
-  return s.result ?? send(s, io, null);
+  return s.result ?? noted(s.plan, send(s, io, null));
 }
 
 // ---------------------------------------------------------------- app mode (#599, S8)
@@ -2112,7 +2199,7 @@ export async function postAsApp(argv, io) {
     const write = io.app.makeGh({ ...mod.cleanEnv(io.env), GH_TOKEN: token }, gh);
     // The reads are the owner's own, with no GH_CONFIG_DIR or PACT_GH_* to point gh at the session's placeholder login.
     const read = io.app.makeGh(mod.ownerEnv(io.env), gh);
-    return send(s, { ...io, gh: write, read }, { ...app, token });
+    return noted(s.plan, send(s, { ...io, gh: write, read }, { ...app, token }));
   } catch (e) {
     return stoppedApp(rule, mod && e instanceof mod.Refusal ? e : null);
   }
