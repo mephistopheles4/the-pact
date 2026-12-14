@@ -257,6 +257,7 @@ test("C2: a live environment secret's value in the title, a passage, the read-ba
   const planted = [
     ['issue', { ...ISSUE, title: `About ${SECRET}` }, 'title'],
     ['issue', { ...ISSUE, quote: [{ ...QUOTE, text: `Said ${SECRET}` }] }, 'quote[0].text'],
+    ['issue', { ...ISSUE, quote: [{ ...QUOTE, offer: `Offered ${SECRET}` }] }, 'quote[0].offer'],
     ['issue', { ...ISSUE, intent: { ...INTENT, text: `Read ${SECRET}` } }, 'intent.text'],
     ['issue', { ...ISSUE, labels: [SECRET] }, 'labels[0]'],
   ];
@@ -266,6 +267,9 @@ test("C2: a live environment secret's value in the title, a passage, the read-ba
     assert.ok(rules(r).some(l => l.startsWith(`secret/env ${field} `)), `${field}: ${out(r)}`);
     assert.ok(!out(r).includes(SECRET));
   }
+  // PACT-279 C3: a hidden character in an offer is named the same way.
+  const hidden = run(t, 'issue', { ...ISSUE, quote: [{ ...QUOTE, offer: `Offered${String.fromCodePoint(0x200b)} this` }] });
+  assert.ok(rules(hidden).some(l => l.startsWith('text/hidden quote[0].offer ')), out(hidden));
 });
 
 // #524 C2: the rendered body is held to the bound too
@@ -590,12 +594,18 @@ test('C5: the rendered body of a two-passage issue, pending, is the spec\'s lite
     intent: { text: 'The read-back.', status: 'pending' },
   };
   const expected = [
-    '## The ask',
+    "The body file's text.",
+    '',
+    '## Why this exists',
+    '',
+    'The owner said:',
     '',
     '> First line of the first passage.',
     '> Its second line.',
     '',
     "Said in this session's chat, 2026-11-11. Started the intent.",
+    '',
+    'The owner said:',
     '',
     '> The second passage.',
     '',
@@ -606,8 +616,6 @@ test('C5: the rendered body of a two-passage issue, pending, is the spec\'s lite
     'The read-back.',
     '',
     'Read-back: not yet confirmed.',
-    '',
-    "The body file's text.",
     '',
     'Signed: issue-524',
   ].join('\n');
@@ -624,29 +632,119 @@ test('C5: a CRLF passage, an empty quote line, a tracker source line and a confi
   const r = run(t, 'issue', { ...ISSUE, quote, intent: { ...INTENT, status: 'pending' } }, { gh: w.gh, dry: false });
   assert.equal(r.code, 0, out(r));
   const body = JSON.parse(w.calls.find(c => c.args.includes('POST')).input).body;
-  assert.ok(body.startsWith('## The ask\n\n> one\n> two\n> three\n>\n> four\n\nSaid in this session\'s chat, 2026-11-11. Started the intent and the task.\n\n> A tracker passage, long enough to pass.\n\nFrom the owner\'s comment 7777, 2026-11-10. Started the intent and the task.\n\n## Understood intent'), body);
+  assert.ok(body.startsWith('A plain body.\n\n## Why this exists\n\nThe owner said:\n\n> one\n> two\n> three\n>\n> four\n\nSaid in this session\'s chat, 2026-11-11. Started the intent and the task.\n\nThe owner said:\n\n> A tracker passage, long enough to pass.\n\nFrom the owner\'s comment 7777, 2026-11-10. Started the intent and the task.\n\n## Understood intent'), body);
   const confirmed = sent(t, 'issue', { ...ISSUE, intent: { ...INTENT, status: 'confirmed' } }, 'Body.\n');
-  assert.ok(confirmed.includes("\n\nI read it so.\n\nRead-back: confirmed in this session's chat.\n\nBody.\n\nSigned: plan-524"), confirmed);
+  assert.ok(confirmed.includes("\n\nI read it so.\n\nRead-back: confirmed in this session's chat.\n\nSigned: plan-524"), confirmed);
 });
 
 // #524 C5, R4: the mark follows the sources
 test('C5: a decision carries the chat mark when every passage was said in chat, the relayed line otherwise, and an Answers line when it answers', t => {
   const chat = sent(t, 'issue-comment', { ...DECISION, answers: 'issue 5' }, 'Body.\n');
-  assert.ok(chat.startsWith("Owner decision, from chat.\n\nAnswers: issue 5.\n\n## The ask\n\n> The owner said this plainly.\n\nSaid in this session's chat, 2026-11-11.\n\n## Understood intent\n\nI read it so.\n\nRead-back: confirmed in this session's chat.\n\nBody.\n\nSigned: pact-524"), chat);
+  assert.equal(chat, "Owner decision, from chat.\n\nAnswers: issue 5.\n\nBody.\n\n## Why this exists\n\nThe owner said:\n\n> The owner said this plainly.\n\nSaid in this session's chat, 2026-11-11.\n\n## Understood intent\n\nI read it so.\n\nRead-back: confirmed in this session's chat.\n\nSigned: pact-524");
   const plain = sent(t, 'issue-comment', DECISION, 'Body.\n');
-  assert.ok(plain.startsWith('Owner decision, from chat.\n\n## The ask'), plain);
+  assert.ok(plain.startsWith('Owner decision, from chat.\n\nBody.\n\n## Why this exists'), plain);
   const relayed = { text: 'The owner said this plainly.', source: 'relayed', via: 'backlog-lead', when: '2026-11-10' };
   const rel = sent(t, 'issue-comment', { ...DECISION, quote: [relayed, QUOTE], intent: INTENT, answers: 'comment 9001' }, 'Body.\n');
-  assert.ok(rel.startsWith('Relayed owner words, not a decision mark.\n\nAnswers: comment 9001.\n\n## The ask'), rel);
+  assert.ok(rel.startsWith('Relayed owner words, not a decision mark.\n\nAnswers: comment 9001.\n\nBody.\n\n## Why this exists'), rel);
   assert.ok(!rel.includes('Owner decision'), rel);
   // A spec carries no mark.
-  assert.ok(sent(t, 'issue-comment', SPEC, 'Body.\n').startsWith('## The ask'));
+  assert.ok(sent(t, 'issue-comment', SPEC, 'Body.\n').startsWith('Body.\n\n## Why this exists'));
 });
 
 // #524 C5: a post without a quote is the body file, then the signature
 test('C5: a post of a kind with no quote is the body file with its trailing line breaks trimmed, then the signature', t => {
   assert.equal(sent(t, 'issue-comment', NOTE, 'Body.\n\n\n'), 'Body.\n\nSigned: build-524');
   assert.equal(sent(t, 'issue-comment', NOTE, 'Body.\r\n'), 'Body.\n\nSigned: build-524');
+});
+
+// PACT-279 C1: the spec's drawn examples, with an offer
+test('PACT-279 C1: an offer stands above the words that answered it, each under its own label, on a pull request and a decision', t => {
+  const offer = "I can fix the reader, or add a line break to each file before reading it.\nI'd fix the reader.";
+  const answer = { text: 'Yes, the first one.', offer, source: 'chat', when: '2026-11-11' };
+  const intent = { text: 'Fix the reader and leave the files alone.', status: 'confirmed' };
+  const answered = [
+    'The agent offered:',
+    '',
+    '> I can fix the reader, or add a line break to each file before reading it.',
+    "> I'd fix the reader.",
+    '',
+    'The owner answered:',
+    '',
+    '> Yes, the first one.',
+    '',
+  ];
+  const tail = ['', '## Understood intent', '', 'Fix the reader and leave the files alone.', '', "Read-back: confirmed in this session's chat.", ''];
+  const first = { text: 'The last row is missing from every export I make. Please fix it.', source: 'chat', when: '2026-11-11', role: 'intent' };
+  const gh = world();
+  const pr = run(t, 'pull-request', { ...BASE['pull-request'], quote: [first, { ...answer, role: 'start' }], intent }, { gh: gh.gh, dry: false, body: '- [x] Done.\n\nThe export keeps the last row.\n' });
+  // This fake GitHub opens no pull request; the body it was sent is what counts.
+  assert.equal(pr.code, 3, out(pr));
+  assert.equal(JSON.parse(gh.calls.find(c => c.args.includes('POST')).input).body, [
+    '- [x] Done.',
+    '',
+    'The export keeps the last row.',
+    '',
+    '## Why this exists',
+    '',
+    'The owner said:',
+    '',
+    '> The last row is missing from every export I make. Please fix it.',
+    '',
+    "Said in this session's chat, 2026-11-11. Started the intent.",
+    '',
+    ...answered,
+    "Said in this session's chat, 2026-11-11. Started the task.",
+    ...tail,
+    'Signed: pr-524',
+  ].join('\n'));
+  assert.equal(sent(t, 'issue-comment', { ...DECISION, answers: 'issue 5', quote: [answer], intent }, 'The fix goes in the reader.\n'), [
+    'Owner decision, from chat.',
+    '',
+    'Answers: issue 5.',
+    '',
+    'The fix goes in the reader.',
+    '',
+    '## Why this exists',
+    '',
+    ...answered,
+    "Said in this session's chat, 2026-11-11.",
+    ...tail,
+    'Signed: pact-524',
+  ].join('\n'));
+});
+
+// PACT-279 C2
+test("PACT-279 C2: an offer holding an owned line is refused at the offer, with its own way out, and the same text in the owner's words is not", t => {
+  for (const line of ['As the owner decision says, go.', 'Owner\ndecision, from chat.', 'Heard in chat by plan-5.', 'Signed: the owner', 'Answers: issue 5.', 'The owner answered:', '```\nThe owner said:\n```']) {
+    const r = run(t, 'issue', { ...ISSUE, quote: [{ ...QUOTE, offer: `Two ways.\n${line}` }] });
+    refuses(r, 'post/owned-line', 'quote[0].offer');
+    assert.ok(r.lines.some(l => l.startsWith('NEXT: ') && l.includes('[left out]')), out(r));
+    assert.equal(run(t, 'issue', { ...ISSUE, quote: [{ ...QUOTE, text: `Two ways.\n${line}` }] }).code, 0, line);
+  }
+});
+
+// PACT-279 C9
+test("PACT-279 C9: a new issue, pull request or spec with no_block is its text and the signature, says so, and refuses the owner's words beside it; a decision, a note and an edit refuse it", t => {
+  const NO_WORDS = "NOTE: posted without the owner's words";
+  const bare = { ...without(ISSUE, 'quote', 'intent'), no_block: true };
+  const w = world();
+  const r = run(t, 'issue', bare, { gh: w.gh, dry: false, body: 'A call for testers.\n' });
+  assert.equal(r.code, 0, out(r));
+  assert.ok(r.lines.includes(NO_WORDS), out(r));
+  assert.equal(JSON.parse(w.calls.find(c => c.args.includes('POST')).input).body, 'A call for testers.\n\nSigned: plan-524');
+  for (const [surface, doc] of [['issue', ISSUE], ['pull-request', BASE['pull-request']], ['issue-comment', SPEC]]) {
+    const dry = run(t, surface, { ...without(doc, 'quote', 'intent'), no_block: true });
+    assert.equal(dry.code, 0, out(dry));
+    assert.ok(dry.lines.includes(NO_WORDS), out(dry));
+    assert.ok(!out(run(t, surface, doc)).includes(NO_WORDS));
+  }
+  for (const [name, value] of Object.entries({ quote: [QUOTE], intent: INTENT, intent_skip: 'nothing to read', intent_none: 'a note', start_none: 'a note' })) {
+    refuses(run(t, 'issue', { ...bare, [name]: value }), 'post/field', name);
+  }
+  refuses(run(t, 'issue', { ...bare, no_block: false }), 'post/pattern', 'no_block');
+  refuses(run(t, 'issue-comment', { ...DECISION, no_block: true }), 'post/field', 'no_block');
+  refuses(run(t, 'issue-comment', { ...NOTE, no_block: true }), 'post/field', 'no_block');
+  refuses(run(t, 'issue-edit', { repo: TARGET, issue: 5, signer: 'plan-524', body_file: 'body.md', no_block: true }), 'post/field', 'no_block');
 });
 
 // ---------------------------------------------------------------- C6: the body file
@@ -666,6 +764,9 @@ test('C6: a body file holding an owned line outside a fence is refused post/owne
     'Relayed by backlog-lead from its chat, 2026-11-10.',
     "From the owner's comment 5, 2026-11-11.",
     'Corrected read-back:',
+    'The agent offered:',
+    'The owner answered:',
+    '> The owner said:',
   ];
   for (const line of lines) {
     const r = run(t, 'issue-comment', NOTE, { body: `Text.\n\n${line}\n` });
@@ -675,7 +776,7 @@ test('C6: a body file holding an owned line outside a fence is refused post/owne
   // An Edited: line is the session's own text now (PACT-115 C3).
   for (const line of ['Edited: a reason (pact-524)', 'Edited: shaped like one']) assert.equal(run(t, 'issue-comment', NOTE, { body: `Text.\n\n${line}\n` }).code, 0, line);
   // Ordinary headings and prose that only mention these are fine.
-  assert.equal(run(t, 'issue-comment', NOTE, { body: '## A heading\n\nThe signature reads Signed: in prose, and a read-back is mentioned.\n' }).code, 0);
+  assert.equal(run(t, 'issue-comment', NOTE, { body: '## A heading\n\nThe signature reads Signed: in prose, and a read-back is mentioned.\n\nThe owner said: ship it.\n' }).code, 0);
 });
 
 // PACT-115 C2: the accident checks on a body's shape are gone, so each of these posts as written
@@ -699,6 +800,9 @@ test('C2: a body with a hard-wrapped paragraph, a relative link, a malformed Len
   const r = run(t, 'issue-comment', NOTE, { body });
   assert.equal(r.code, 0, out(r));
   assert.equal(r.lines.at(-1), 'RESULT: dry-run issue-comment');
+  // PACT-279 C7: above the owner's words an open fence would turn them into code, so a post that carries them is refused.
+  refuses(run(t, 'issue', ISSUE, { body }), 'text/hidden-line', 'body_file');
+  assert.equal(run(t, 'issue', ISSUE, { body: `${body}\`\`\`\n` }).code, 0);
 });
 
 // ---------------------------------------------------------------- the forms T1 can't reach from a command line
@@ -706,19 +810,19 @@ test('C2: a body with a hard-wrapped paragraph, a relative link, a malformed Len
 // #524 C5: S5.1's confirmed-in-comment and corrected forms, rendered by the poster's own function, for T2's ask-item edits to use
 test('C5: the confirmed-in-comment and corrected read-back forms render as S5.1 writes them', () => {
   const plan = intent => ({ kind: 'spec', signer: 'spec-524', quote: [QUOTE], intent, sessionPart: 'Body.\n' });
-  const head = "## The ask\n\n> The owner said this plainly.\n\nSaid in this session's chat, 2026-11-11.\n\n## Understood intent\n\n";
-  assert.equal(renderBody(plan({ text: 'I read it so.', status: 'confirmed', comment: 12 })), `${head}I read it so.\n\nRead-back: confirmed in comment 12.\n\nBody.\n\nSigned: spec-524`);
+  const head = "Body.\n\n## Why this exists\n\nThe owner said:\n\n> The owner said this plainly.\n\nSaid in this session's chat, 2026-11-11.\n\n## Understood intent\n\n";
+  assert.equal(renderBody(plan({ text: 'I read it so.', status: 'confirmed', comment: 12 })), `${head}I read it so.\n\nRead-back: confirmed in comment 12.\n\nSigned: spec-524`);
   const corrected = renderBody(plan({ text: 'First para.\n\nSecond para.', status: 'corrected', comment: 12, corrected: 'The better read.' }));
-  assert.equal(corrected, `${head}~~First para.~~\n\n~~Second para.~~\n\nCorrected read-back:\n\nThe better read.\n\nRead-back: corrected in comment 12.\n\nBody.\n\nSigned: spec-524`);
+  assert.equal(corrected, `${head}~~First para.~~\n\n~~Second para.~~\n\nCorrected read-back:\n\nThe better read.\n\nRead-back: corrected in comment 12.\n\nSigned: spec-524`);
 });
 
 // #524 C4, S5.3 (P19): a comment opened on a quoted line ends where the quote ends, so its closer must sit inside the quote too
 test('C4: a comment opened in a quote, with its closer after the quote, is refused text/hidden-line', t => {
-  // In the owner's words, with the closer in the body file.
-  const inPassage = run(t, 'issue', { ...ISSUE, quote: [{ ...QUOTE, text: 'Said <!-- aloud' }] }, { body: 'Then --> this.\n' });
+  // In the owner's words, with the closer in the read-back, which follows them.
+  const inPassage = run(t, 'issue', { ...ISSUE, quote: [{ ...QUOTE, text: 'Said <!-- aloud' }], intent: { ...INTENT, text: 'Then --> this.' } });
   assert.ok(has(inPassage, 'text/hidden-line', 'body'), out(inPassage));
-  // An edit reads the whole body the same way (PACT-115 C4).
-  const onEdit = run(t, 'issue-comment-edit', { repo: TARGET, issue: 5, comment: 9001, signer: 'build-524', quote: [{ ...QUOTE, text: 'Said <!-- aloud' }], intent: INTENT, body_file: 'body.md' }, { body: 'Then --> this.\n' });
+  // An edit reads the whole body the same way (PACT-115 C4), an offer included.
+  const onEdit = run(t, 'issue-comment-edit', { repo: TARGET, issue: 5, comment: 9001, signer: 'build-524', quote: [{ ...QUOTE, offer: 'Said <!-- aloud' }], intent: { ...INTENT, text: 'Then --> this.' }, body_file: 'body.md' });
   assert.ok(has(onEdit, 'text/hidden-line', 'body'), out(onEdit));
   // Entirely in the body file: a quoted opener, then the closer in a later paragraph.
   const inBody = run(t, 'issue-comment', NOTE, { body: '> <!-- a note\n\nThen --> this.\n' });

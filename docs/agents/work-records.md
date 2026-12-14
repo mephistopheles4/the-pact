@@ -50,9 +50,9 @@ Read this when you plan, close out or record work: plans, ADRs, logs, the PR che
   from the CLI makes the template's checkbox line the first line of the
   `body_file` its poster post names, copied word for word, and sets the post's
   `signer` to `pr-<n>`, `<n>` being the issue it works on, so any session can
-  fix the body through the poster. The poster renders the ask block
-  above the `body_file` and adds the `Signed: pr-<n>` line itself, so the
-  `body_file` holds neither; no check reads the checkbox line's position, and
+  fix the body through the poster. The poster renders the block with the
+  owner's words below the `body_file` and adds the `Signed: pr-<n>` line itself, so the
+  `body_file` holds neither, and the pull request opens with the checkbox line; no check reads the checkbox line's position, and
   GitHub renders a task item anywhere. It ticks the box when the PR finishes
   the work, and leaves it unticked otherwise.
 - **Finding a decision or a log:** decisions start from the index

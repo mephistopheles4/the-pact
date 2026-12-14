@@ -343,12 +343,28 @@ when no other row answers the sentence.
   them, say so in `intent_none` or `start_none`, one line of why, such as "it
   came from a session's note", and quote nothing for it; a session's own note
   is never my words. A post that leaves either one unfilled, or gives one both
-  a passage and a reason, is refused. My examples still become claims with measures. Where no
-  tool renders `quote`, `intent` and `signer` for you, write the two quotes
-  (or "no owner words: <why>" for one), your read-back and a `Signed: <label>`
-  line yourself, as plain text. With no record, quote it in each
+  a passage and a reason, is refused. My examples still become claims with measures. With no record, quote it in each
   hand-off. At a phase boundary, put the state and the open questions in the
   record, and propose a fresh session.
+- **What my words answered.** When a passage of mine answers something and
+  doesn't stand alone, such as "yes" or "3 and 4", put what I was answering in
+  its `offer`: the agent's exact words, only the sentences I answered. When a
+  reader who never saw the chat would understand my words, leave it out. Never
+  paraphrase an offer: if you don't have its exact words, ask the session that
+  has them. Read it for secrets and personal details like the rest of the post,
+  and mark what you leave out as `[left out]`.
+- **Where my words go.** The post's own text comes first, after the mark and the
+  `Answers:` line on a decision. Then `## Why this exists` holds my words, each
+  quote under its own plain label: `The agent offered:` and `The owner
+  answered:`, or `The owner said:` where there is no offer, then a line saying
+  where and when I said it and what it started. Then `## Understood intent`
+  holds your read-back and its status, and `Signed: <label>` is the last line.
+  The poster writes all of it but the text. Where no tool does, as on Linear,
+  write it yourself in that order, with "No owner words started the intent:
+  <why>" (or "the task") for a quote there is none of.
+- **A post without my words.** Use `no_block` only when I ask for it on that
+  post, never as your own pick. Put my words in the work's record instead, and
+  log it there.
 - **Checkpoint log.** Log each checkpoint you settle in the work's record as your own pick under your own label: a one-line why, the goal you ran under, and a flag: big when it drops or narrows a review, check or route, accepts a security risk, or takes a heavy checkpoint in Turbo mode.
 - **The read-back.**
   - The read-back, not a list, sets the work's edge: rows, files or items the
@@ -395,12 +411,12 @@ when no other row answers the sentence.
   comment, `status` for the status comment, `note` for any other issue
   comment; an issue, a pull request, a pull request review and a thread reply
   take the kind named for them (`issue`, `pull-request`, `review`, `reply`).
-  The poster renders the ask, the read-back and the
-  signature itself, so your `body_file` holds none of them. Sign every pull request `pr-<n>`, n the issue it works on,
+  The poster renders my words, the read-back and the
+  signature itself, below your text, so your `body_file` holds none of them. Sign every pull request `pr-<n>`, n the issue it works on,
   never the pull request's own number, so any session can edit it with
   `pull-request-edit`, `pr` its number and `signer` `pr-<the issue>`; with no
   issue, use your label. Edit the status comment with `issue-comment-edit` and
-  `signer` `status-<n>`. An edit rebuilds `quote` and `intent` from the posted
+  `signer` `status-<n>`. An edit rebuilds `quote`, each `offer` in it and `intent` from the posted
   item, never from a kept file, and never removes text, except the status
   comment's old `Edited:` lines. On any other item, old `Edited:` lines go at
   the end of your `body_file`: the poster doesn't carry them. A pull request body

@@ -29,6 +29,7 @@ In this page, "a session" is the Claude Code session running the poster, and
   - [Kinds](#kinds)
   - [The quote and the read-back](#the-quote-and-the-read-back)
   - [The two quotes](#the-two-quotes)
+  - [Leaving the block out](#leaving-the-block-out)
   - [How the poster builds the body](#how-the-poster-builds-the-body)
   - [Edits](#edits)
 - [The post fields](#the-post-fields)
@@ -118,7 +119,8 @@ Every surface also takes `repo`, `signer` and `body_file`, and may take `as`.
 `quote` and `intent` are required or refused by kind on a create post, and on
 an edit the item decides (Edits, below). An `issue`, `pull-request` or `spec`
 post, and an edit of an item that has them, also takes `intent_none` and
-`start_none` (The two quotes, below).
+`start_none` (The two quotes, below). A new `issue`, `pull-request` or `spec`
+may take `no_block` in place of them all (Leaving the block out, below).
 
 The documented post for each surface, as the poster's own `EXAMPLES` hold them
 as JSON objects. Each goes in its own post file, beside the `body_file` it
@@ -183,6 +185,14 @@ and a `when` (a date, `YYYY-MM-DD`, no later than tomorrow in UTC):
   by the `gh` login, and holds the passage's text, with each `[left out]` span
   matched by a plain substring search, and ends `unavailable` if the read fails.
 
+A passage of any source may carry an `offer`: the agent's exact words that the
+owner's words answer, 1 to 4,000 characters. `review.md` says when one is
+needed. The poster can't judge whether words stand alone, or whether an offer
+is word for word, so it checks neither. An offer is never the owner's words, so
+one that holds an owned line, a line starting `Signed:` or the words "owner
+decision", split over two lines or not, is refused `post/owned-line` at `quote[n].offer`: put `[left out]` in
+place of that part. The owner's own words are never refused for this.
+
 A `[left out]` span is how a passage drops words that trip the content scan or
 hold a personal detail. The text outside its spans must be 20 characters or
 more, no two spans touch, and a passage holds at most three. The session
@@ -210,7 +220,7 @@ poster renders the read-back line itself:
 
 `intent.text`, `intent.corrected`, `intent_skip`, `intent_none` and `start_none` are refused `post/owned-line` when a line
 holds a heading, a fence opening, an HTML heading tag or one of the poster's
-owned lines, matched as [How the poster builds the body](#how-the-poster-builds-the-body) says. An unclosed HTML comment or fold in the body before the signature is refused `text/hidden-line`.
+owned lines, matched as [How the poster builds the body](#how-the-poster-builds-the-body) says. An unclosed HTML comment or fold in the body before the signature is refused `text/hidden-line`, and so is a fence the `body_file` leaves open on a post that carries the owner's words, since they stand below it.
 
 ### The two quotes
 
@@ -234,20 +244,51 @@ started the intent: <reason>` or `No owner words started the task: <reason>`,
 after the passages. An item posted before the roles has neither line, and an
 edit carries what the item holds.
 
+### Leaving the block out
+
+`no_block: true` on a new `issue`, `pull-request` or `spec` posts the
+`body_file` and the signature alone. `review.md` allows it only when the owner
+asks for it on that post, which the poster can't check. Beside it, `quote`,
+`intent`, `intent_skip`, `intent_none` and `start_none` are refused
+`post/field`, so no words are sent that then vanish. Every other kind, and
+every edit, refuses `no_block`: it can't take the block off a post already up.
+The dry run and the result print `NOTE: posted without the owner's words`;
+nothing on the page says so. A later edit of the post carries no `quote` or
+`intent`.
+
 ### How the poster builds the body
 
 The poster owns these parts and renders them in this order, one blank line
 between each: for a `decision`, the mark line and the `Answers:` line when
 `answers` names the item (`issue <n>`, `pull request <n>` or `comment <id>`);
-`## The ask` with each passage as a block quote and a source line, then any no-owner-words line;
-`## Understood intent` with the intent text and its read-back line; the `body_file` text;
-`Signed: <signer>`. So this repo's PR checkbox line opens the `body_file`, not
-the whole PR body.
+the `body_file` text; `## Why this exists` with each passage, then any no-owner-words line;
+`## Understood intent` with the intent text and its read-back line;
+`Signed: <signer>`. So this repo's PR checkbox line opens the PR body.
+
+A passage is a label, the words as a block quote, and a source line. With an
+`offer`, the offer comes first under its own label:
+
+```text
+The agent offered:
+
+> I can fix the reader, or add a line break to each file. I'd fix the reader.
+
+The owner answered:
+
+> Yes, the first one.
+
+Said in this session's chat, 2026-12-14. Started the task.
+```
+
+Without one, the label is `The owner said:`. The labels are plain lines outside
+the quotes, where every line starts with `>`, so quoted text can't make one.
 
 The **owned lines** are the lines the poster writes: a `Signed:` or `Posted by`
-signature line, a decision mark, a line starting `Read-back:`,
-`## The ask`, `## Understood intent`, a source line, `Corrected read-back:` and
-a line starting `Answers:`. The source line follows its passage, and is one of:
+signature line, a decision mark, a line starting `Read-back:`, the three labels
+(each only as a whole line, so prose such as "The owner said: ship it" passes),
+`## The ask`, which older posts hold, `## Understood intent`, a source line, `Corrected read-back:` and
+a line starting `Answers:`. `## Why this exists` isn't one: the last one in a
+post is the poster's. The source line follows its passage, and is one of:
 
 - `Said in this session's chat, <when>.` for a `chat` passage
 - `Relayed by <via> from its chat, <when>.` for a `relayed` one
@@ -268,7 +309,7 @@ else: no title, label or state. A review's body can't be edited. Read the
 item's current body with `gh api repos/<owner>/<name>/<path> --jq .body`,
 where the path is `issues/<n>`, `pulls/<n>`, `issues/comments/<id>` or
 `pulls/comments/<id>`, and write the `body_file` as the session's part of it:
-the text between the poster's own parts, with no signature line, since the
+the text outside the poster's own parts, with no signature line, since the
 poster adds it. The post names the item (`issue`, `pr`, `comment`) and the
 item's own `signer`, and the poster renders the new body as it renders any
 other (How the poster builds the body). It appends nothing else: GitHub's edit
@@ -296,13 +337,29 @@ comment, signed `status-<n>` and edited after each round; it never holds what
 
 #### Ask items and the read-back
 
-An item is an **ask item** when its body starts with `## The ask` and a blank
-line (after the mark line and one `Answers:` line, for a `decision`), a
-`## Understood intent` line follows, and the first line after it that reads as
-a read-back line comes before the body part. An edit of an ask item carries
+An item is an **ask item** when it holds the block with the owner's words, in
+one of two places. The poster tries the old one first:
+
+- **At the top,** in an older post: the body starts with `## The ask` and a blank
+  line (after the mark line and one `Answers:` line, for a `decision`), a
+  `## Understood intent` line follows, and the first line after it that reads as
+  a read-back line comes before the body part.
+- **At the bottom:** the last line is the signature, and a read-back line or a
+  `Skipped:` line stands right before it. The block starts at the last
+  `## Why this exists` line, so a text that holds that heading, or a fenced
+  sample of a post, is never taken for it.
+
+A line added by hand below the signature, or between it and the read-back,
+hides a block at the bottom from the poster. Every edit of such an item is
+refused `edit/ask item`, since it would drop the owner's words: the owner moves
+the added line above `## Why this exists` on GitHub first.
+
+An edit always writes the block at the bottom, so editing an older post moves
+it there and adds the labels. An edit of an ask item carries
 the `quote` and `intent` the item holds, and the poster checks that they match
 the item's own, byte for byte (`edit/ask`): a posted quote can't be changed
-through the poster. A session rebuilds `quote` and `intent` from the posted
+through the poster. An older post has no `offer`, and an edit can't add one: the
+owner adds it by hand, or a session comments. A session rebuilds `quote` and `intent` from the posted
 item, never from a kept file. A `status` edit and an item that isn't an ask
 item carry neither, and a `quote` or `intent` on them is refused
 `post/field`.
@@ -321,7 +378,8 @@ meets all of these:
 
 - its author is the `gh` login, and it is on the item's own issue or pull
   request, in the same repo;
-- it is an ask item whose first line is `Owner decision, from chat.` and whose
+- it is an ask item, its block in either place, whose first line is
+  `Owner decision, from chat.` and whose
   read-back line is `Read-back: confirmed in this session's chat.`;
 - its `Answers:` line names the edited item (`issue <n>`, `pull request <n>`
   or `comment <id>`);
@@ -354,7 +412,7 @@ is refused `post/json`, and the parser's message is never printed. The poster
 reads own keys only, so `__proto__`, `constructor` and `toString` are unknown
 fields. A field's value is checked against its type and pattern. The text
 fields are also scanned, each as its own field, so a refusal names it:
-`title`, each label, each passage's `text`, `intent.text`,
+`title`, each label, each passage's `text` and `offer`, `intent.text`,
 `intent.corrected`, `intent_skip`, `intent_none` and `start_none`.
 
 | Field | Value | Checked by |
@@ -369,11 +427,12 @@ fields are also scanned, each as its own field, so a refusal names it:
 | `draft` | A boolean; opens the pull request as a draft | `post/type` |
 | `issue`, `pr`, `comment` | A positive whole number, a JSON number | `post/type`, `post/pattern` |
 | `signer` | The session's label: a lowercase letter or digit, then lowercase letters, digits and hyphens, at most 50 characters; or `pr-<KEY>-<n>`, KEY a capital, then 1 to 9 capitals or digits | `post/pattern`, `post/signer`, `edit/unsigned` |
-| `quote` | 1 to 5 passages (The quote and the read-back), each with a `role` on an `issue`, `pull-request` or `spec` | `post/missing`, `post/when`, `post/tracker`, `post/field`, `post/pattern` |
+| `quote` | 1 to 5 passages (The quote and the read-back), each with a `role` on an `issue`, `pull-request` or `spec`, and an `offer` where the words answer one | `post/missing`, `post/when`, `post/tracker`, `post/field`, `post/pattern`, `post/length`, `post/owned-line` |
 | `intent_none`, `start_none` | In place of that quote's passages: one line, 1 to 200 characters, with no leading or trailing space, why no owner words are behind it (The two quotes) | `post/missing`, `post/pattern`, `post/length`, `post/field`, `post/owned-line`, `text/hidden-line` |
 | `intent` | The read-back: `text` of 1 to 2,000 characters, a `status`, and on an edit `comment` and `corrected` | `post/status`, `post/owned-line`, `text/hidden-line` |
 | `intent_skip` | In place of `intent`: one line, 1 to 200 characters, with no leading or trailing space, why there is no reading | `post/missing`, `post/pattern`, `post/length`, `post/field`, `post/owned-line`, `text/hidden-line` |
-| `body_file` | A bare file name in the post file's own folder (no slash, backslash or colon, not `.` or `..`), read like the post file; its text at most 65,536 characters, and the whole rendered body too | the `file/` rules, `post/pattern`, `post/owned-line`, `text/body-length` |
+| `no_block` | `true`, on a new `issue`, `pull-request` or `spec` only: the post carries neither the owner's words nor the read-back (Leaving the block out) | `post/pattern`, `post/field` |
+| `body_file` | A bare file name in the post file's own folder (no slash, backslash or colon, not `.` or `..`), read like the post file; its text at most 65,536 characters, and the whole rendered body too | the `file/` rules, `post/pattern`, `post/owned-line`, `text/hidden-line`, `text/body-length` |
 
 `--dry-run` takes no value. It prints the `gh` arguments and the request with
 each text replaced by its size, and sends nothing. The post checks and the
@@ -396,7 +455,7 @@ scan and the check of what landed both read only what is rendered.
 The last line is always a `RESULT:` line on standard output. The lines above
 it name rules, fields, positions and sizes, never the text; the
 exceptions are the `NEXT:` line, which holds fixed words, a page and a login,
-and, when a field is missing (`post/missing`), one `NOTE:` line between the
+the fixed `NOTE:` line of a post with `no_block`, and, when a field is missing (`post/missing`), one `NOTE:` line between the
 `REFUSED` and `NEXT:` lines holding that surface's documented post, as
 `EXAMPLES` holds it.
 A line `gh` wrote to standard error is shown as its first line, escaped, or
@@ -449,7 +508,7 @@ send:
 - **`issue-comment`:** `gh issue view <n> -R <owner/name> --comments`, or `gh pr view <n> -R <owner/name> --comments` on a pull request's conversation; its last comments
 - **`pull-request-review`:** `gh api --paginate repos/<owner/name>/pulls/<n>/reviews`, its last items
 - **`review-thread-reply`:** `gh api --paginate repos/<owner/name>/pulls/<n>/comments`, its last items
-- **`issue-edit`, `pull-request-edit`, `issue-comment-edit`, `review-thread-reply-edit`:** read the body of the item the `NEXT:` line links, with the `gh api` command under [Edits](#edits). The edit landed if the text between the poster's own parts is your `body_file` and, where you moved the read-back, its `Read-back:` line names your `intent.comment`: then never send it again, and tell the owner its link
+- **`issue-edit`, `pull-request-edit`, `issue-comment-edit`, `review-thread-reply-edit`:** read the body of the item the `NEXT:` line links, with the `gh api` command under [Edits](#edits). The edit landed if the text outside the poster's own parts is your `body_file` and, where you moved the read-back, its `Read-back:` line names your `intent.comment`: then never send it again, and tell the owner its link
 
 If the post is there, don't post again: treat it as unverified, and give the
 owner its URL. If it isn't, post it once more, with no word from the owner. If
@@ -476,7 +535,7 @@ nothing sent.
 | `as/differs` | `as` isn't the `gh` login |
 | `post/json` | The post file isn't JSON, or its top level isn't an object; `where` is always `post file` |
 | `post/unknown` | A field no surface knows, `__proto__`, `constructor` and `toString` included |
-| `post/field` | A field the schema knows but this surface or kind refuses (`kind` on an edit, `labels` on a pull request, `answers` off a `decision`, `quote`, `intent`, `intent_skip`, `intent_none` or `start_none` where the kind or item refuses them, a quote side given both a passage and its reason, `role` off an `issue`, `pull-request` or `spec`, `quote[n].comment` off a `tracker` passage, `via` off a `relayed` one) |
+| `post/field` | A field the schema knows but this surface or kind refuses (`kind` on an edit, `labels` on a pull request, `answers` off a `decision`, `quote`, `intent`, `intent_skip`, `intent_none` or `start_none` where the kind or item refuses them, a quote side given both a passage and its reason, any of those five beside `no_block`, `no_block` on any other kind or an edit, `role` off an `issue`, `pull-request` or `spec`, `quote[n].comment` off a `tracker` passage, `via` off a `relayed` one) |
 | `post/missing` | A required field is missing, or a quote side has neither a passage nor its reason |
 | `post/type` | A field has the wrong type |
 | `post/pattern` | A value misses its pattern or enum, such as a `body_file` of `..`, `a/b`, `a\b`, `c:x` or a link name |
@@ -486,8 +545,8 @@ nothing sent.
 | `post/status` | A create post of `corrected`, one of `confirmed` with a `relayed` or `tracker` passage, or a chat-marked `decision` posted `pending` |
 | `post/when` | A passage's `when` isn't a real date, carries a time of day, or is after tomorrow in UTC |
 | `post/tracker` | A `tracker` passage whose comment is another author's, in another repo, doesn't hold the passage's text, or whose text outside its `[left out]` spans is under 20 characters, with touching spans or more than three; `where` is `quote[n].comment` or `quote[n].text`, and none of the comment's text is printed |
-| `post/owned-line` | A `body_file` outside a fence, or `intent.text`, `intent.corrected`, `intent_skip`, `intent_none` or `start_none`, holds a line the poster owns, or the intent fields hold a heading, a fence opening or an HTML heading |
-| `text/hidden-line` | The rendered body, before its `Signed:` line, opens an HTML comment or a fold it doesn't close |
+| `post/owned-line` | A `body_file` outside a fence, or `intent.text`, `intent.corrected`, `intent_skip`, `intent_none` or `start_none`, or a passage's `offer`, holds a line the poster owns, or the intent fields hold a heading, a fence opening or an HTML heading |
+| `text/hidden-line` | The rendered body, before its `Signed:` line, opens an HTML comment or a fold it doesn't close, or the `body_file` of a post that carries the owner's words leaves a fence open |
 | `file/unreadable` | The file can't be read |
 | `file/link` | The file is a link |
 | `file/not-regular` | The file isn't a regular file, or it was replaced by another file while it was read |
@@ -500,7 +559,7 @@ nothing sent.
 | `edit/target` | The item isn't where the post says, or is a pull request read as an issue, or a thread's first comment |
 | `edit/unsigned` | The item or the rendered body has no signature line for `signer`, or has one for another label |
 | `edit/decision` | The item or the new body holds the words "owner decision" |
-| `edit/ask` | An edit of an ask item whose `quote`, `intent`, `intent_skip`, `intent_none` or `start_none` differs from the item's own: a passage's text, source, comment, `when` or `role`, a no-owner-words reason, or the read-back text |
+| `edit/ask` | An edit of an ask item whose `quote`, `intent`, `intent_skip`, `intent_none` or `start_none` differs from the item's own: a passage's text, `offer`, source, comment, `when` or `role`, a no-owner-words reason, or the read-back text; or, with `where` as `item`, an item whose block the poster can't read because a line was added around its signature |
 | `edit/status` | A read-back move other than staying, or `pending` to `confirmed` or `corrected`; or a move with no `intent.comment`; or a kept status whose comment or corrected text differs |
 | `edit/confirm` | The cited decision isn't the `gh` login's, isn't on the item's own issue or pull request, isn't a chat-marked confirmed ask item, doesn't name the item in `Answers:`, has an intent text the move doesn't match, or doesn't hold exactly one signature label; `where` is `intent.comment`, and none of the comment's text is printed |
 | `secret/env` | The value of a secret environment variable; the line names the variable, never the value |
@@ -579,7 +638,7 @@ source; no test holds them.
   `chat` source can confirm a read-back catches a mistaken relay, not a session
   set on getting past it, and a `tracker` passage is checked only against the
   comment it cites, which the poster can't tell from a session's own post under
-  the same login. A `[left out]` span is the session's word that it left words
+  the same login. An `offer` is the session's word for what the agent said. A `[left out]` span is the session's word that it left words
   out, and nothing checks that. A post that quotes the owner is a record of what
   the session said the owner said.
 - **A misquote or a leaked span, once posted.** A posted quote can't be changed
@@ -590,13 +649,18 @@ source; no test holds them.
 - **An older ask-shaped item.** One that opens `## The ask` but has no read-back
   line or `Skipped: ` reason isn't an ask item, so the poster can't carry its ask through an edit
   (Edits).
+- **An older post whose read-back holds a label line.** One with `The agent
+  offered:`, `The owner answered:` or `The owner said:` alone on a line in its
+  read-back or skip reason can't be edited: the label is refused
+  `post/owned-line`, and a changed text `edit/ask`. Post a comment instead.
 - **Windows file names.** A `body_file` name that ends in a dot or names a
   device is not refused (noted as a hardening candidate).
 - **Fields the schema doesn't check beyond their pattern,** which are checked
   against patterns and bounds, not scanned: `repo`, `as`, `signer`, `head`,
   `base` and `via`.
-- **The body's shape.** No check refuses a create post's body for its table, an
-  open fence, its line wrapping or a link's target. One that leaves a fence open
+- **The body's shape.** No check refuses a create post's body for its table,
+  its line wrapping or a link's target, nor for an open fence when it carries no
+  owner's words. One that leaves a fence open then
   posts, and the fence then swallows its own `Signed:` line, so every later edit
   of it is refused `edit/unsigned`. An edit whose new body leaves a fence open is
   refused `edit/unsigned` too.

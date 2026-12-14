@@ -21,9 +21,9 @@ const WHOLE = /^(?:0|-?[1-9][0-9]*)$/;
 /** The body the poster sends for a ported create post: the session's text, then the signature. */
 export const sent = (text, signer = SIGNER) => `${text.replace(/(?:\r?\n)+$/, '')}\n\nSigned: ${signer}`;
 
-/** The body of a ported issue or pull request: the ask, the read-back, the text, the signature. */
+/** The body of a ported issue or pull request: the text, the owner's words, the read-back, the signature. */
 export const sentWithAsk = text =>
-  `## The ask\n\n> ${QUOTE[0].text}\n\nSaid in this session's chat, ${QUOTE[0].when}. Started the intent and the task.\n\n## Understood intent\n\n${INTENT.text}\n\nRead-back: not yet confirmed.\n\n${sent(text)}`;
+  sent(`${text.replace(/(?:\r?\n)+$/, '')}\n\n## Why this exists\n\nThe owner said:\n\n> ${QUOTE[0].text}\n\nSaid in this session's chat, ${QUOTE[0].when}. Started the intent and the task.\n\n## Understood intent\n\n${INTENT.text}\n\nRead-back: not yet confirmed.`);
 
 let counter = 0;
 
