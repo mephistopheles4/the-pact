@@ -1655,7 +1655,7 @@ const LANDED_MISMATCH = landedNext('the link below and the fields named above');
 const editLanded = form => `NEXT: the edit landed. Never send it again. Tell the owner, with ${form}.`;
 const EDIT_LANDED_LINK = editLanded('the link below');
 const EDIT_LANDED_MISMATCH = editLanded('the link below and the fields named above');
-const editFailedNext = url => `NEXT: the edit may have landed. Before anything else, compare the item at ${url} with what you sent: the text between the poster's own parts against your body_file and, if you moved the read-back, that its Read-back line names your intent.comment. If all of that holds, never send it again: tell the owner its link. If any of it doesn't, send it once more, with no word from the owner. If you can't tell, or this was that second try, tell the owner, and don't send it.`;
+const editFailedNext = url => `NEXT: the edit may have landed. Before anything else, compare the item at ${url} with what you sent: the text outside the poster's own parts against your body_file and, if you moved the read-back, that its Read-back line names your intent.comment. If all of that holds, never send it again: tell the owner its link. If any of it doesn't, send it once more, with no word from the owner. If you can't tell, or this was that second try, tell the owner, and don't send it.`;
 
 // ---------------------------------------------------------------- one post
 

@@ -173,7 +173,7 @@ this repo; [`docs/reference.md`](docs/reference.md) says what is here.
 
 - Plans and reviews live on the issue. The PR's `body_file` opens with the
   template's checkbox line, word for word, then `Tests: +<added> −<cut>`. The
-  poster renders the ask above it and adds the signature, `pr-<n>`, n the
+  poster renders the owner's words below it and adds the signature, `pr-<n>`, n the
   issue it works on, from the post's `signer`. With no poster, end the body
   with `Signed: pr-<n>` yourself.
 - A dated log only for a change to the pact text or the gate. It merges with
