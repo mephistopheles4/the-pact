@@ -49,7 +49,7 @@ RESULT: pass`;
       <p>The agent lists your own skills, commands and agents into your builder file, <code>~/.pact/builder.json</code>, checks it, and writes the page to <code>~/.pact/scriptorium.html</code>. Open that in your browser.</p>
       <ul class="look">
         <li><strong>The canvas</strong> edits the workflow: its stages, and the skills and lenses on each.</li>
-        <li><strong>Settings</strong> holds the tiers and the sensitive-work list.</li>
+        <li><strong>Settings</strong> holds the tiers, the sensitive-work list, and the switches for the <a href="/tools/">optional tools</a> and <a href="/identity/">agent identity</a>.</li>
         <li><strong>Agents</strong> holds the lens roster, the qualities and the cost limits.</li>
         <li><strong>Presets</strong> start you from another setup, from Level 1 · Beginner to Level 3 · Full, the default. Keep your own in <code>~/.pact/presets/</code>.</li>
       </ul>
@@ -68,7 +68,7 @@ RESULT: pass`;
   <section class="step one" id="workflows">
     <div>
       <h2>Workflows, in chat</h2>
-      <p>You can also ask the agent in chat to create a new workflow or edit an existing one, such as one for writing posts or for a website. It writes the playbook into <code>~/.pact/blocks/</code> and names it in <code>config.json</code>.</p>
+      <p>The pact comes with <a href="/workflows/">three workflows</a>: for code, for social posts and for websites. You can ask the agent in chat to edit one or create another. It writes the playbook into <code>~/.pact/blocks/</code> and names it in <code>config.json</code>.</p>
       <p>It keeps the two security lenses unless you decline them, and the change takes effect only after an install’s dry run and apply.</p>
     </div>
   </section>

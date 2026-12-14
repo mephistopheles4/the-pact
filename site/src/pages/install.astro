@@ -67,10 +67,12 @@ The version was read from a file that isn't packaged. I wrote a test that failed
       <li><strong>It is one person’s setup.</strong> Read it, borrow from it or install it, with your own judgement.</li>
       <li><strong>It changes every Claude Code session on your machine,</strong> in every project.</li>
       <li><strong>It installs into Codex and Antigravity too,</strong> if you have them. You can <a href={`${DOCS}install.md#where-the-pact-installs`}>leave one out</a>.</li>
-      <li><strong>It turns on Claude Code’s auto mode.</strong> Claude Code then judges most actions itself instead of asking you. You can set <code>permissions.defaultMode</code> back afterwards, but each later install turns it on again.</li>
+      <li><strong>It turns on Claude Code’s auto mode.</strong> Claude Code then judges most actions itself instead of asking you. You can set <code>permissions.defaultMode</code> back afterwards, but each later install turns it on again. The install also makes Claude Code ask you before an agent types into your own terminal.</li>
       <li><strong>It adds five hooks to Claude Code.</strong> They save a session’s place before a long conversation is shortened, and put it back after.</li>
+      <li><strong>It watches your Claude usage.</strong> Two more hooks tell a session when you pass 75% of your weekly limit, so it can park its work. The figure comes through Claude Code’s status line, so the install sets one. If you have your own, it still shows. The hooks send nothing.</li>
       <li><strong>It takes over your own rules file.</strong> If you have a <code>~/.claude/CLAUDE.md</code>, the install refuses until you move it somewhere safe. Step 3 tells you if you need to.</li>
       <li><strong>Review reports go where your project keeps its record,</strong> word for word, security findings included. If that is a public issue tracker, others can read them.</li>
+      <li><strong>Some parts stay off.</strong> The <a href="/tools/">optional tools</a> and <a href="/identity/">agent identity</a> aren’t installed until you turn them on.</li>
       <li><strong>Going back is done by hand.</strong> Read <a href="#back">how</a> before you install.</li>
     </ul>
   </section>
