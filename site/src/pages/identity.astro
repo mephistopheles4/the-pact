@@ -1,0 +1,119 @@
+---
+import Doc from '../layouts/Doc.astro';
+import Command from '../components/Command.astro';
+import { DOCS } from '../site.js';
+
+const sections = [
+  ['what', 'What it is for'],
+  ['changes', 'What it changes'],
+  ['sends', 'What leaves your machine'],
+  ['app', 'Make the app'],
+  ['on', 'Turn it on'],
+  ['limits', 'What it doesn’t stop'],
+  ['undo', 'Turn it off'],
+];
+---
+<Doc
+  sections={sections}
+  title="Agent identity: a GitHub name for your agent · the pact"
+  description="Have your agent’s commits, pushes and pull requests show under a GitHub App you own, so you can tell its work from yours. Off until you set it up."
+>
+  <h1 class="vl-h1">Agent identity</h1>
+  <p class="vl-lead">Give your agent a GitHub name of its own, so its commits and pull requests don’t look like yours. It is off until you set it up, which takes a GitHub App you make yourself.</p>
+
+  <section class="step one" id="what">
+    <div>
+      <h2>What it is for</h2>
+      <p>Without it, an agent uses your GitHub sign-in, and everything it does there has your name on it. With it, the agent acts as a GitHub App you own, under a name you choose.</p>
+      <ul class="look">
+        <li>You can see which commits, comments and pull requests came from the agent.</li>
+        <li>You can approve the agent’s pull requests. GitHub doesn’t let you approve your own.</li>
+        <li>The app reaches only the repositories you install it on, with the permissions you give it.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="step one" id="changes">
+    <div>
+      <h2>What it changes</h2>
+      <p>In every Claude Code session on your machine:</p>
+      <ul class="look">
+        <li><strong>Commits carry the app’s name,</strong> even in repositories the app isn’t on, unless your git configuration sets an author of its own.</li>
+        <li><strong>Pushes over HTTPS go out as the app</strong> where it is installed. Elsewhere git uses your own sign-in, and says so.</li>
+        <li><strong><code>gh</code> runs as the app.</strong> The install puts its own <code>gh</code> first in a session’s path. A command that writes to a repository the app isn’t on is refused.</li>
+        <li><strong>A check runs before each shell command.</strong> It refuses plain commands that would change who the session acts as or print a token.</li>
+      </ul>
+      <p>Your own terminal stays as it is. Codex and Antigravity can each have an app too. <a href={`${DOCS}agent-identity.md`}>The full guide</a> says what differs there.</p>
+    </div>
+  </section>
+
+  <section class="step one" id="sends">
+    <div>
+      <h2>What leaves your machine</h2>
+      <p>It talks only to GitHub. It signs a request with the app’s private key and gets back a token that lasts up to an hour. The key itself isn’t sent.</p>
+      <p>The key and the tokens are kept in your system’s secret store: Credential Manager on Windows, the keychain on macOS, or a Secret Service such as gnome-keyring on Linux. Any program running as you can read them there.</p>
+    </div>
+  </section>
+
+  <section class="step one" id="app">
+    <div>
+      <h2>Make the app</h2>
+      <p>On GitHub, open your own settings, then Developer settings, then GitHub Apps, and make a new one.</p>
+      <ol class="look">
+        <li>Give it a name. It shows on everything the agent does.</li>
+        <li>Turn the webhook off, and subscribe to no events. Setup refuses an app that subscribes to any.</li>
+        <li>Under repository permissions, give it read and write on contents, pull requests, issues, workflows and actions, and read-only on checks, commit statuses and metadata.</li>
+        <li>Keep it private, so only your account can install it.</li>
+        <li>Generate a private key. GitHub downloads it as a <code>.pem</code> file.</li>
+        <li>Install the app on the repositories your agent works in.</li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="step one" id="on">
+    <div>
+      <h2>Turn it on</h2>
+      <p>You need GitHub’s <code>gh</code> tool, signed in as you. Do this in your own terminal, in the pact’s folder.</p>
+      <ol class="look">
+        <li>
+          <p>Run setup with the app’s ID, from its page on GitHub, and the key file. It stores the key, then deletes the file.</p>
+          <Command shape text="node pact/tools/gh-app.mjs setup --provider claude --app-id <app id> --key <the .pem file>" />
+        </li>
+        <li>
+          <p>Set <code>agent-identity</code> in <code>~/.pact/config.json</code>, or tick it in <a href="/own/#scriptorium">your Scriptorium</a>’s settings. With the pact’s defaults and nothing else, the file is:</p>
+          <Command shape text={'{ "schema": 1, "base": "default", "settings": { "agent-identity": true } }'} />
+        </li>
+        <li>Run the dry run, read it, and apply, as on <a href="/install/#see">the install page</a>. It refuses if setup hasn’t run.</li>
+        <li>
+          <p>Restart any open Claude Code session. Then check it:</p>
+          <Command text="node ~/.pact/tools/gh-app.mjs status --provider claude" />
+        </li>
+      </ol>
+      <p>In PowerShell, if the last command can’t find its file, write the path in quotes, as <code>"$HOME/.pact/tools/gh-app.mjs"</code>.</p>
+      <p>After you update or move Node, run that last command with <code>refresh</code> in place of <code>status</code>, then install again. Until you do, sessions can refuse every command.</p>
+    </div>
+  </section>
+
+  <section class="step one" id="limits">
+    <div>
+      <h2>What it doesn’t stop</h2>
+      <p>It keeps an agent from using your name by accident. Your own sign-in is still on the machine, and an agent can reach it on purpose.</p>
+      <ul class="look">
+        <li>A repository with an SSH address still pushes with your SSH key. Switch its address to HTTPS to push as the app.</li>
+        <li>In a repository the app isn’t on, pushes use your sign-in.</li>
+        <li>The app can do whatever its permissions allow, in each repository it is installed on.</li>
+      </ul>
+      <p><a href={`${DOCS}agent-identity.md#what-it-doesnt-stop`}>The whole list</a>.</p>
+    </div>
+  </section>
+
+  <section class="step one" id="undo">
+    <div>
+      <h2>Turn it off</h2>
+      <p>Set <code>agent-identity</code> to <code>false</code> and install again. Sessions you open after that use your sign-in, as before.</p>
+      <p>To remove the app for good, delete its key on GitHub, run this in the pact’s folder, and then uninstall the app:</p>
+      <Command text="node pact/tools/gh-app.mjs forget --provider claude" />
+      <p>If the key may have leaked, follow <a href={`${DOCS}agent-identity.md#a-leaked-key`}>these steps</a> in order, starting with uninstalling the app.</p>
+    </div>
+  </section>
+</Doc>

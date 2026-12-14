@@ -1,0 +1,101 @@
+---
+import Doc from '../layouts/Doc.astro';
+import { GITHUB } from '../site.js';
+
+const sections = [
+  ['three', 'Three workflows'],
+  ['pick', 'How one is picked'],
+  ['post', 'Social Media Post'],
+  ['website', 'Website'],
+  ['skills', 'The skills they name'],
+  ['change', 'Change one, or add your own'],
+];
+const PLAYBOOKS = `${GITHUB}/tree/main/pact/workflows`;
+const workflows = [
+  ['Software Delivery', 'Code changes, specs, fixes, refactors, docs and tests. The default when nothing else fits better.', 'Plan, Design, Build, Test, Deploy, Maintain'],
+  ['Social Media Post', 'Posts, threads, carousels, and the pictures that go with them.', 'Brief & Angle, Draft & Visual, Polish & Check, Publish'],
+  ['Website', 'Designing or redesigning a website, a page or a section, with its words and metadata. App screens and bugs go to Software Delivery.', 'Design, Build, Check, Ship'],
+];
+const post = [
+  ['Brief & Angle', 'Settles who the post is for, the platform, the goal, the opening line and the words people search for.'],
+  ['Draft & Visual', 'Writes the copy. From Standard up, it writes more than one version and makes a picture card or carousel.'],
+  ['Polish & Check', 'Takes out phrases that sound machine-written, then checks claims, links, alt text and hashtags. The reader lens is offered on every post.'],
+  ['Publish', 'You decide the final copy, the picture, and when it goes out.'],
+];
+const website = [
+  ['Design', 'Settles who the page is for and what must not change. From Standard up, you get two or three directions to choose from. If the look changes, you see a sketch with its real words before any page code.'],
+  ['Build', 'Builds the approved sketch with the tools the site already uses, words and metadata included.'],
+  ['Check', 'Looks at the built site on a phone and a desktop, and from Standard up in Safari and Firefox too. If a form, a visit counter or an embed changes, it checks what the page collects, where that goes, and that the privacy page is still true.'],
+  ['Ship', 'You accept it and ship it, then the live site gets a look.'],
+];
+const tables = [
+  ['post', 'Social Media Post', post, 'On sensitive work, it checks claims, disclosures and private details before drafting and again before you publish.'],
+  ['website', 'Website', website, 'A part of the site that is sensitive work, such as sign-in, goes through Software Delivery.'],
+];
+---
+<Doc
+  sections={sections}
+  title="Workflows: code, posts and websites · the pact"
+  description="The three workflows the pact installs: Software Delivery, Social Media Post and Website. How the agent picks one, and what happens at each stage."
+>
+  <h1 class="vl-h1">Workflows</h1>
+  <p class="vl-lead">A workflow is the list of stages a piece of work goes through. The pact installs three, and there is nothing to turn on: the agent picks the one that fits what you asked for.</p>
+
+  <section class="step one" id="three">
+    <div>
+      <h2>Three workflows</h2>
+      <div class="wide">
+        <table>
+          <thead><tr><th scope="col">Workflow</th><th scope="col">For</th><th scope="col">Stages</th></tr></thead>
+          <tbody>
+            {workflows.map(([name, use, stages]) => (
+              <tr><th scope="row">{name}</th><td data-label="For">{use}</td><td data-label="Stages">{stages}</td></tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p>The <a href="/moves/">moves</a>, <a href="/tiers/">tiers</a>, <a href="/lenses/">lenses</a> and cost limits hold in all three. <a href="/first-task/">Your first task</a> follows one through Software Delivery.</p>
+    </div>
+  </section>
+
+  <section class="step one" id="pick">
+    <div>
+      <h2>How one is picked</h2>
+      <p>Describe the work, and the agent names its pick before it starts, in a line such as <code>▸ Workflow: Website</code>. If you move from one kind of work to another in a session, say from code to the post that announces it, it switches.</p>
+      <p>If it picked the wrong one, name the one you want.</p>
+      <p>Each workflow is a text file, called a playbook, in <code>~/.pact/workflows/</code> on your machine. The agent reads it before it starts. The file runs nothing and sends nothing by itself.</p>
+    </div>
+  </section>
+
+  {tables.map(([id, name, rows, sensitive]) => (
+    <section class="step one" id={id}>
+      <div>
+        <h2>{name}</h2>
+        <div class="wide">
+          <table>
+            <thead><tr><th scope="col">Stage</th><th scope="col">What happens</th></tr></thead>
+            <tbody>
+              {rows.map(([stage, what]) => <tr><th scope="row">{stage}</th><td>{what}</td></tr>)}
+            </tbody>
+          </table>
+        </div>
+        <p>{sensitive}</p>
+      </div>
+    </section>
+  ))}
+
+  <section class="step one" id="skills">
+    <div>
+      <h2>The skills they name</h2>
+      <p>The playbooks name skills made by other people, such as <code>humanizer</code> for prose and <code>impeccable</code> for design. The pact doesn’t install them. Without one, the agent says so in one line and goes on with the stage.</p>
+      <p>The <a href={PLAYBOOKS}>playbooks</a> for posts and websites list their skill packs, if you want to add them yourself.</p>
+    </div>
+  </section>
+
+  <section class="step one" id="change">
+    <div>
+      <h2>Change one, or add your own</h2>
+      <p>Ask the agent in chat, or edit the stages in your Scriptorium. Either way the change waits for your next install. <a href="/own/#workflows">Make it your own</a> has the steps.</p>
+    </div>
+  </section>
+</Doc>

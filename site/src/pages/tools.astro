@@ -1,0 +1,155 @@
+---
+import Doc from '../layouts/Doc.astro';
+import Command from '../components/Command.astro';
+import Step from '../components/Step.astro';
+import { DOCS } from '../site.js';
+
+const sections = [
+  ['off', 'Off until you turn them on'],
+  ['on', 'Turn one on'],
+  ['cleaner', 'The cleaner'],
+  ['poster', 'The poster'],
+  ['signet', 'Signet'],
+  ['signet-setup', 'Set signet up'],
+  ['others', 'Three more'],
+  ['undo', 'Turn one off'],
+];
+const tools = [
+  ['cleaner', 'Removes worktrees and branches that finished work left behind', 'Nothing'],
+  ['poster', 'Posts to GitHub, and checks what landed', 'Each post, to GitHub'],
+  ['signet', 'Lets a command use a secret from your password manager, without the agent being shown it', 'Requests to Proton Pass or 1Password'],
+];
+const SHOW = `SUMMARY: 1 removable, 1 kept (in use: 1), 0 needs override
+...
+[[worktree fix-export-button]]
+  ...
+  [[tag 3f9a1c07be]]
+...
+RESULT: shown 1 3f9a1c07be`;
+---
+<Doc
+  sections={sections}
+  title="Optional tools: the cleaner, the poster and signet · the pact"
+  description="Three tools the pact ships turned off: one cleans up old worktrees, one posts to GitHub, one uses secrets by reference. What each does and sends."
+>
+  <h1 class="vl-h1">Optional tools</h1>
+  <p class="vl-lead">The pact ships a few small tools that the agent runs for you. All of them are off until you turn them on, and the pact works without them.</p>
+
+  <section class="step one" id="off">
+    <div>
+      <h2>Off until you turn them on</h2>
+      <p>No preset turns a tool on, and neither does a project you open.</p>
+      <div class="wide">
+        <table>
+          <thead><tr><th scope="col">Tool</th><th scope="col">What it does</th><th scope="col">Sends off your machine</th></tr></thead>
+          <tbody>
+            {tools.map(([name, does, sends]) => (
+              <tr><th scope="row"><code>{name}</code></th><td>{does}</td><td data-label="Sends off your machine">{sends}</td></tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p>What the agent reads goes to the company that runs its model, as in any session. That includes what these tools print.</p>
+    </div>
+  </section>
+
+  <section class="step one" id="on">
+    <div>
+      <h2>Turn one on</h2>
+      <p>List it under <code>tools</code> in <code>~/.pact/config.json</code>, or tick it in <a href="/own/#scriptorium">your Scriptorium</a>’s settings. This configuration keeps the pact’s defaults and adds one tool:</p>
+      <Command shape text={'{ "schema": 1, "base": "default", "tools": ["cleaner"] }'} />
+      <p>If you already have a configuration, add only the <code>tools</code> part to it.</p>
+      <p>Then install again: run the dry run, read it, and apply, as on <a href="/install/#see">the install page</a>. The dry run prints a warning for each tool that is on, saying what it can do. Each tool goes into <code>~/.pact/tools/</code>.</p>
+      <p>In PowerShell, if a command on this page can’t find its file, write the path in quotes, as <code>"$HOME/.pact/tools/…"</code>.</p>
+    </div>
+  </section>
+
+  <Step id="cleaner" name="The cleaner" label="An example, shortened" output={SHOW}>
+    <p>Agents often work in a git worktree, a second copy of your project’s files with its own branch. Claude Code keeps them in <code>.claude/worktrees/</code>, and they pile up. The cleaner lists them and removes the ones that are safe to remove.</p>
+    <p>Ask the agent to clean up old worktrees, or look for yourself. This removes nothing. Run it inside the project:</p>
+    <Command text="node ~/.pact/tools/cleaner.mjs show" />
+    <ul class="look">
+      <li><strong>It removes only what it listed.</strong> Each worktree it can remove gets a tag, and the removal has to name that tag. If anything changed since the list, the worktree stays.</li>
+      <li><strong>It keeps what you could lose.</strong> A worktree in use stays. So does one with changed files, unless you confirm an override, after seeing every file it would delete. A branch whose commits are on no remote stays too.</li>
+      <li><strong>Ignored files go with the folder,</strong> a <code>.env</code> included. Read the list for them first.</li>
+      <li><strong>It stops a finished background session</strong> in a worktree it removes, and takes it off Claude Code’s list. The conversation stays.</li>
+    </ul>
+    <p>Each removal is a checkpoint: the agent’s pick, marked ⚑, and it doesn’t wait for you. While the cleaner is on, Claude Code also refuses the plain git commands that remove a worktree or delete a branch, in every project. That catches slips. A command written another way gets past it.</p>
+    <p><a href={`${DOCS}cleaner.md`}>Everything the cleaner keeps and removes</a>.</p>
+  </Step>
+
+  <section class="step one" id="poster">
+    <div>
+      <h2>The poster</h2>
+      <p>The agent writes issues, pull requests and comments on GitHub when that is where your project keeps its record. With the poster on, the pact’s rules send those posts through one tool that checks them. You run nothing yourself.</p>
+      <p>It needs GitHub’s <code>gh</code> tool, signed in, and posts only to repositories your account owns.</p>
+      <ul class="look">
+        <li><strong>It posts as you,</strong> under your GitHub account. With <a href="/identity/">agent identity</a> on, it posts as the agent’s own app.</li>
+        <li><strong>It puts your words beside the agent’s reading of them</strong> in an issue or pull request, so you can see a misunderstanding.</li>
+        <li><strong>It reads the post back</strong> from GitHub and compares it with what it sent.</li>
+        <li><strong>It edits only what its own account posted.</strong></li>
+      </ul>
+      <p>On a public repository, everyone can read what it posts. It refuses a post that holds hidden characters, or the value of a secret in your shell’s environment, such as a variable whose name ends in <code>TOKEN</code>. It doesn’t look for other secrets, names or email addresses.</p>
+      <p>Claude Code’s permission rules for <code>gh</code> don’t see its posts. To be asked before each one, add a rule for the poster’s own command. <a href={`${DOCS}poster.md`}>How the poster works</a>.</p>
+    </div>
+  </section>
+
+  <section class="step one" id="signet">
+    <div>
+      <h2>Signet</h2>
+      <p>Some work needs a password or an API key. With signet on, the agent names where the secret is kept in Proton Pass or 1Password, and signet hands the value to one command. The agent isn’t shown it, and has no reason to ask you to paste it.</p>
+      <p>What the agent runs looks like this:</p>
+      <Command shape text={'node ~/.pact/tools/signet.mjs run --provider claude \\\n  --reason "<why>" \\\n  --secret API_KEY=<where it is kept> \\\n  -- <command>'} />
+      <ul class="look">
+        <li><strong>The agent gets an identity of its own</strong> in your password manager, which can read only the vaults you give it. Its access token is kept in your system’s secret store.</li>
+        <li><strong>Each use needs a reason.</strong> A log on your machine keeps the reason and where the secret is kept, never its value.</li>
+        <li><strong>Proton Pass gets the reason</strong> and which items were used. With 1Password, the agent’s access token goes to 1Password on each call, and the reason stays on your machine.</li>
+      </ul>
+      <p><strong>It guards against accidents only.</strong> An agent that follows bad instructions in something it read can still put any secret it can reach into a command, and send it anywhere. With 1Password, that command can also read the access token itself. So give it a vault made for agents, holding only what they need, and an access token that expires.</p>
+    </div>
+  </section>
+
+  <section class="step one" id="signet-setup">
+    <div>
+      <h2>Set signet up</h2>
+      <p>You do this part yourself, never through the agent.</p>
+      <ol class="look">
+        <li>Install your password manager’s command-line tool: <code>pass-cli</code> for Proton Pass, or <code>op</code> 2.18 or later for 1Password.</li>
+        <li>In your password manager, make a vault for agents, and an identity that can only read that vault. Proton Pass calls it an agent, and 1Password a service account. Set it to expire.</li>
+        <li><a href="#on">Turn on</a> <code>signet</code> and install.</li>
+        <li>
+          <p>In your own terminal, run setup. It asks for the identity’s access token, and doesn’t show it as you enter it. With Proton Pass:</p>
+          <Command text="node ~/.pact/tools/signet.mjs setup --provider claude" />
+          <p>With 1Password:</p>
+          <Command text="node ~/.pact/tools/signet.mjs setup --provider claude --manager 1password" />
+        </li>
+        <li>
+          <p>Check it. The path it prints should be the command-line tool you installed.</p>
+          <Command text="node ~/.pact/tools/signet.mjs status --provider claude" />
+        </li>
+      </ol>
+      <p>Run setup again after you update <code>pass-cli</code> or <code>op</code>. <a href={`${DOCS}signet.md`}>The signet guide</a> covers Linux without a secret store, and what to do if a token leaks.</p>
+    </div>
+  </section>
+
+  <section class="step one" id="others">
+    <div>
+      <h2>Three more</h2>
+      <p>These are off too, and fit fewer people:</p>
+      <ul class="look">
+        <li><a href={`${DOCS}linear-app.md`}><code>linear-app</code></a> lets the agent write to Linear as its own app. It needs signet, and sends to Linear.</li>
+        <li><a href={`${DOCS}clef.md`}><code>clef</code></a> runs a small decision model on your machine. Its setup downloads the model.</li>
+        <li><a href={`${DOCS}coverage.md`}><code>coverage</code></a> asks a decision model whether a project’s threat model already covers a security finding. It asks <code>clef</code> on your machine, unless you choose a hosted model.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="step one" id="undo">
+    <div>
+      <h2>Turn one off</h2>
+      <p>Take its name out of <code>tools</code> and install again. The install removes the tool and the rules it added for it.</p>
+      <p>For signet, clear its stored token first, then revoke the agent’s identity in your password manager:</p>
+      <Command text="node ~/.pact/tools/signet.mjs forget --provider claude" />
+    </div>
+  </section>
+</Doc>

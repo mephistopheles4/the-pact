@@ -30,10 +30,18 @@ export const DOC_MENU = [
     pages: [
       { href: '/first-task/', name: 'Your first task' },
       { href: '/moves/', name: 'The four moves' },
+      { href: '/workflows/', name: 'Workflows' },
       { href: '/tiers/', name: 'Tiers' },
       { href: '/lenses/', name: 'Lenses' },
       { href: '/commands/', name: 'Commands' },
       { href: '/own/', name: 'Make it your own' },
+    ],
+  },
+  {
+    heading: 'Off until you turn it on',
+    pages: [
+      { href: '/tools/', name: 'Optional tools' },
+      { href: '/identity/', name: 'Agent identity' },
     ],
   },
 ];
