@@ -458,6 +458,10 @@ test('C6: a decision from chat renders "Heard in chat by <signer>." in app mode,
   const rel = await run(t, relayed, 'issue-comment', { ...decision, quote: [{ text: 'Yes.', source: 'relayed', via: 'lead-1', when: '2026-11-11' }], intent: { text: 'Go ahead.', status: 'pending' } });
   assert.equal(rel.code, 0, text(rel));
   assert.ok(sent(relayed).body.startsWith('Relayed owner words, not a decision mark.'));
+  // PACT-279 C9: a post without the owner's words says so in app mode too.
+  const bare = await run(t, setup(t), 'issue-comment', { kind: 'spec', issue: 5, no_block: true });
+  assert.equal(bare.code, 0, text(bare));
+  assert.ok(bare.lines.includes("NOTE: posted without the owner's words"), text(bare));
 });
 
 // #604 S8: a body can't forge the line, and an item holding it is not edited
@@ -498,6 +502,13 @@ test('S8: edit/confirm accepts the bot\'s "Heard in chat by" decision and the ow
   const n = await run(t, after, 'issue-edit', confirmDoc);
   assert.equal(n.code, 0, text(n));
   assert.equal(sent(after).body, confirmed);
+  // An item in the new order moves too, read from its own block and not from a sample of a post in its text.
+  const sample = '```text\n## Why this exists\n\n## Understood intent\n\nAnother reading.\n\nRead-back: not yet confirmed.\n\nSigned: x\n```';
+  const item = confirmed.replace('A plain body.', sample).replace('confirmed in comment 7001', 'not yet confirmed');
+  const late = setup(t, { gh: github({ items: { [`repos/${TARGET}/issues/5`]: { number: 5, body: item, user: { login: BOT } }, [`repos/${TARGET}/issues/comments/7001`]: decisionItem() } }) });
+  const l = await run(t, late, 'issue-edit', confirmDoc);
+  assert.equal(l.code, 0, text(l));
+  assert.equal(sent(late).body, confirmed);
   for (const [what, dec] of [
     ['the owner\'s mark under the bot', decisionItem({ mark: MARK })],
     ['the heard mark under the owner', decisionItem({ login: OWNER })],

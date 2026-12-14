@@ -715,7 +715,7 @@ test('PACT-279 C1: an offer stands above the words that answered it, each under 
 
 // PACT-279 C2
 test("PACT-279 C2: an offer holding an owned line is refused at the offer, with its own way out, and the same text in the owner's words is not", t => {
-  for (const line of ['As the owner decision says, go.', 'Heard in chat by plan-5.', 'Signed: the owner', 'Answers: issue 5.', 'The owner answered:', '```\nThe owner said:\n```']) {
+  for (const line of ['As the owner decision says, go.', 'Owner\ndecision, from chat.', 'Heard in chat by plan-5.', 'Signed: the owner', 'Answers: issue 5.', 'The owner answered:', '```\nThe owner said:\n```']) {
     const r = run(t, 'issue', { ...ISSUE, quote: [{ ...QUOTE, offer: `Two ways.\n${line}` }] });
     refuses(r, 'post/owned-line', 'quote[0].offer');
     assert.ok(r.lines.some(l => l.startsWith('NEXT: ') && l.includes('[left out]')), out(r));
@@ -741,6 +741,7 @@ test("PACT-279 C9: a new issue, pull request or spec with no_block is its text a
   for (const [name, value] of Object.entries({ quote: [QUOTE], intent: INTENT, intent_skip: 'nothing to read', intent_none: 'a note', start_none: 'a note' })) {
     refuses(run(t, 'issue', { ...bare, [name]: value }), 'post/field', name);
   }
+  refuses(run(t, 'issue', { ...bare, no_block: false }), 'post/pattern', 'no_block');
   refuses(run(t, 'issue-comment', { ...DECISION, no_block: true }), 'post/field', 'no_block');
   refuses(run(t, 'issue-comment', { ...NOTE, no_block: true }), 'post/field', 'no_block');
   refuses(run(t, 'issue-edit', { repo: TARGET, issue: 5, signer: 'plan-524', body_file: 'body.md', no_block: true }), 'post/field', 'no_block');
@@ -817,11 +818,11 @@ test('C5: the confirmed-in-comment and corrected read-back forms render as S5.1 
 
 // #524 C4, S5.3 (P19): a comment opened on a quoted line ends where the quote ends, so its closer must sit inside the quote too
 test('C4: a comment opened in a quote, with its closer after the quote, is refused text/hidden-line', t => {
-  // In the owner's words, with the closer in the body file.
-  const inPassage = run(t, 'issue', { ...ISSUE, quote: [{ ...QUOTE, text: 'Said <!-- aloud' }] }, { body: 'Then --> this.\n' });
+  // In the owner's words, with the closer in the read-back, which follows them.
+  const inPassage = run(t, 'issue', { ...ISSUE, quote: [{ ...QUOTE, text: 'Said <!-- aloud' }], intent: { ...INTENT, text: 'Then --> this.' } });
   assert.ok(has(inPassage, 'text/hidden-line', 'body'), out(inPassage));
-  // An edit reads the whole body the same way (PACT-115 C4).
-  const onEdit = run(t, 'issue-comment-edit', { repo: TARGET, issue: 5, comment: 9001, signer: 'build-524', quote: [{ ...QUOTE, text: 'Said <!-- aloud' }], intent: INTENT, body_file: 'body.md' }, { body: 'Then --> this.\n' });
+  // An edit reads the whole body the same way (PACT-115 C4), an offer included.
+  const onEdit = run(t, 'issue-comment-edit', { repo: TARGET, issue: 5, comment: 9001, signer: 'build-524', quote: [{ ...QUOTE, offer: 'Said <!-- aloud' }], intent: { ...INTENT, text: 'Then --> this.' }, body_file: 'body.md' });
   assert.ok(has(onEdit, 'text/hidden-line', 'body'), out(onEdit));
   // Entirely in the body file: a quoted opener, then the closer in a later paragraph.
   const inBody = run(t, 'issue-comment', NOTE, { body: '> <!-- a note\n\nThen --> this.\n' });

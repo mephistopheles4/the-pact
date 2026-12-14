@@ -190,7 +190,7 @@ owner's words answer, 1 to 4,000 characters. `review.md` says when one is
 needed. The poster can't judge whether words stand alone, or whether an offer
 is word for word, so it checks neither. An offer is never the owner's words, so
 one that holds an owned line, a line starting `Signed:` or the words "owner
-decision" is refused `post/owned-line` at `quote[n].offer`: put `[left out]` in
+decision", split over two lines or not, is refused `post/owned-line` at `quote[n].offer`: put `[left out]` in
 place of that part. The owner's own words are never refused for this.
 
 A `[left out]` span is how a passage drops words that trip the content scan or
@@ -348,6 +348,11 @@ one of two places. The poster tries the old one first:
   `Skipped:` line stands right before it. The block starts at the last
   `## Why this exists` line, so a text that holds that heading, or a fenced
   sample of a post, is never taken for it.
+
+A line added by hand below the signature, or between it and the read-back,
+hides a block at the bottom from the poster. Every edit of such an item is
+refused `edit/ask item`, since it would drop the owner's words: the owner moves
+the added line above `## Why this exists` on GitHub first.
 
 An edit always writes the block at the bottom, so editing an older post moves
 it there and adds the labels. An edit of an ask item carries
@@ -554,7 +559,7 @@ nothing sent.
 | `edit/target` | The item isn't where the post says, or is a pull request read as an issue, or a thread's first comment |
 | `edit/unsigned` | The item or the rendered body has no signature line for `signer`, or has one for another label |
 | `edit/decision` | The item or the new body holds the words "owner decision" |
-| `edit/ask` | An edit of an ask item whose `quote`, `intent`, `intent_skip`, `intent_none` or `start_none` differs from the item's own: a passage's text, `offer`, source, comment, `when` or `role`, a no-owner-words reason, or the read-back text |
+| `edit/ask` | An edit of an ask item whose `quote`, `intent`, `intent_skip`, `intent_none` or `start_none` differs from the item's own: a passage's text, `offer`, source, comment, `when` or `role`, a no-owner-words reason, or the read-back text; or, with `where` as `item`, an item whose block the poster can't read because a line was added around its signature |
 | `edit/status` | A read-back move other than staying, or `pending` to `confirmed` or `corrected`; or a move with no `intent.comment`; or a kept status whose comment or corrected text differs |
 | `edit/confirm` | The cited decision isn't the `gh` login's, isn't on the item's own issue or pull request, isn't a chat-marked confirmed ask item, doesn't name the item in `Answers:`, has an intent text the move doesn't match, or doesn't hold exactly one signature label; `where` is `intent.comment`, and none of the comment's text is printed |
 | `secret/env` | The value of a secret environment variable; the line names the variable, never the value |
@@ -644,6 +649,10 @@ source; no test holds them.
 - **An older ask-shaped item.** One that opens `## The ask` but has no read-back
   line or `Skipped: ` reason isn't an ask item, so the poster can't carry its ask through an edit
   (Edits).
+- **An older post whose read-back holds a label line.** One with `The agent
+  offered:`, `The owner answered:` or `The owner said:` alone on a line in its
+  read-back or skip reason can't be edited: the label is refused
+  `post/owned-line`, and a changed text `edit/ask`. Post a comment instead.
 - **Windows file names.** A `body_file` name that ends in a dot or names a
   device is not refused (noted as a hardening candidate).
 - **Fields the schema doesn't check beyond their pattern,** which are checked

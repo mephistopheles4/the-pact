@@ -589,10 +589,11 @@ function bodyOwned(text) {
 
 /**
  * Whether an offer holds an owned line (PACT-279), fenced or not, or a line that
- * starts `Signed:`: the agent's words may not look like the owner's, or a mark.
+ * starts `Signed:`, or the decision mark split over two lines, which the page
+ * joins: the agent's words may not look like the owner's, or a mark.
  */
 function offerOwned(text) {
-  return linesOf(text).some(line => isOwnedLine(line) || views(line).some(v => matchLine(v).startsWith('signed:')));
+  return hasDecision(text) || linesOf(text).some(line => isOwnedLine(line) || views(line).some(v => matchLine(v).startsWith('signed:')));
 }
 
 /**
@@ -1520,6 +1521,17 @@ export function askItem(body) {
 }
 
 /**
+ * Whether a body that is no ask item still shows the block at its bottom: both
+ * its headings, in order, outside a fence. A line added by hand below or just
+ * above the signature does that, and an edit would drop the owner's words.
+ */
+function brokenBlock(body) {
+  const lines = unfenced(linesOf(body));
+  const start = lines.indexOf(BLOCK_HEADING);
+  return start >= 0 && lines.includes('## Understood intent', start);
+}
+
+/**
  * The refusals for a block that isn't the item's own (`edit/ask`), byte for
  * byte but for line ends, in the form the item has, naming the first part that
  * differs. An item in the old form holds no offer, so an edit can't add one.
@@ -1604,7 +1616,9 @@ function confirmChecks(plan, ask, who, io, ctx) {
  * An ask-item edit's checks after the item read (S6.1a): { refusals } or { lines } when one fails, else {}. Sets what the render needs on `plan`.
  * @returns {{ refusals?: { rule: string, where: string }[], lines?: string[] }}
  */
-function askEdit(plan, ask, who, io, ctx) {
+function askEdit(plan, body, who, io, ctx) {
+  const ask = askItem(body);
+  if (ask === null && brokenBlock(body)) return { refusals: [{ rule: 'edit/ask', where: 'item' }] };
   const asked = carriesBlock(plan);
   if (ask === null && !asked) return {};
   if (ask === null || !asked) {
@@ -1818,7 +1832,7 @@ function editItem(plan, p, args, who, io, ctx, setPhase) {
   const c = editItemChecks(plan, parseJson(read.stdout), login);
   if (c.unusable) return { code: 4, lines: ['the item read could not be read', 'RESULT: unavailable'] };
   if (c.refusals.length) return refused(c.refusals);
-  const ask = askEdit(plan, askItem(c.body), who, io, ctx);
+  const ask = askEdit(plan, c.body, who, io, ctx);
   if (ask.lines) return { code: 4, lines: ask.lines };
   if (ask.refusals?.length) return refused(ask.refusals);
 
@@ -1887,6 +1901,7 @@ export const NEXT_FOR = Object.freeze({
   'edit/unsigned': 'NEXT: the item and the new body must each carry exactly one `Signed: <signer>` line for this post\'s signer, outside a fence: a fence your body_file leaves open hides the new one, so close it. Edit only an item you signed with that signer. For an item posted unsigned, post a new comment, or ask the owner to type the fix on GitHub.',
   'edit/decision': 'NEXT: a body holding the words "owner decision" is never edited, even a quote of them. Post a new comment instead.',
   'edit/ask': "NEXT: an ask item's quote and intent must be the item's own, word for word. Rebuild them from the posted item, never from a kept file, or post a new comment instead.",
+  'edit/ask item': "NEXT: the item holds the owner's words, but its last lines aren't the read-back, a blank line and the signature, so an edit would drop them. Someone changed it by hand: ask the owner to move what was added there above `## Why this exists` on GitHub, then edit; or post a new comment instead.",
   'edit/status': "NEXT: a read-back moves only from pending to confirmed or corrected, and the move names the owner's decision comment in intent.comment. To leave it, send the item's own status, comment and corrected text unchanged.",
   'edit/confirm': "NEXT: intent.comment must be this login's own decision comment on this item's issue or pull request, an ask item the owner confirmed in chat that names this item in Answers:. Post that decision first, then edit.",
   'post/missing intent': "NEXT: a post with a quote needs its Understood intent: give `intent` ({ text, status }), what you took the owner's words to mean. If there is nothing to read into them, give `intent_skip` instead, one line saying why, and no `intent`.",

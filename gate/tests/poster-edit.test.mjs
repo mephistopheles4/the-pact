@@ -431,9 +431,28 @@ test("PACT-279 C4: an item with its block at the top is edited, its words unchan
   const r = edit(t, 'issue-edit', w, { body: 'New text.\n', change: asks([WORDS]) });
   assert.equal(r.code, 0, text(r));
   assert.equal(sentBody(w), `New text.\n\n## Why this exists\n\nThe owner said:\n\n> ${WORDS.text}\n\n${SAID}\n\n${READ}\n\nSigned: ${LABEL}`);
-  for (const [quote, where] of [[[{ ...WORDS, text: 'Yes, the second one.' }], 'quote[0]'], [[{ ...WORDS, offer: 'This, or that.' }], 'quote[0].offer']]) {
+  for (const [quote, intent, where] of [
+    [[{ ...WORDS, text: 'Yes, the second one.' }], INTENT, 'quote[0]'],
+    [[{ ...WORDS, offer: 'This, or that.' }], INTENT, 'quote[0].offer'],
+    [[WORDS], { ...INTENT, text: 'I read it another way.' }, 'intent'],
+  ]) {
     const no = world({ store: items(old) });
-    assert.ok(refusedBy(edit(t, 'issue-edit', no, { change: asks(quote) }), 'edit/ask', where), where);
+    assert.ok(refusedBy(edit(t, 'issue-edit', no, { change: asks(quote, intent) }), 'edit/ask', where), where);
+    assert.equal(patches(no).length, 0);
+  }
+  // A skipped reading and a side with no owner words, at the top and then at the bottom; the old text's sample of a read-back line is no read-back.
+  const reasons = { quote: [{ ...WORDS, role: 'intent' }], start_none: 'a note', intent_skip: 'nothing to read' };
+  const ends = "Said in this session's chat, 2026-11-11. Started the intent.\n\nNo owner words started the task: a note\n\n## Understood intent\n\nSkipped: nothing to read";
+  const moved = `New text.\n\n## Why this exists\n\nThe owner said:\n\n> ${WORDS.text}\n\n${ends}\n\nSigned: ${LABEL}`;
+  for (const item of [`## The ask\n\n> ${WORDS.text}\n\n${ends}\n\nOld text.\n\n\`\`\`text\nRead-back: not yet confirmed.\n\`\`\`\n\nSigned: ${LABEL}`, moved]) {
+    const s = world({ store: items(item) });
+    const sent = edit(t, 'issue-edit', s, { body: 'New text.\n', change: d => ({ ...d, ...reasons }) });
+    assert.equal(sent.code, 0, text(sent));
+    assert.equal(sentBody(s), moved);
+    const no = world({ store: items(item) });
+    assert.ok(refusedBy(edit(t, 'issue-edit', no, { change: d => ({ ...d, ...reasons, intent_skip: 'another reason' }) }), 'edit/ask', 'intent'));
+    assert.ok(refusedBy(edit(t, 'issue-edit', no, { change: d => ({ ...d, ...reasons, start_none: 'another note' }) }), 'edit/ask', 'start_none'));
+    assert.ok(refusedBy(edit(t, 'issue-edit', no), 'post/missing', 'quote'));
     assert.equal(patches(no).length, 0);
   }
 });
@@ -448,6 +467,24 @@ test('PACT-279 C5: an item with its block at the bottom is edited, whatever its 
     const r = edit(t, 'issue-edit', w, { body: `${own}\n\nMore.\n`, change: asks(quote) });
     assert.equal(r.code, 0, `${own}: ${text(r)}`);
     assert.equal(sentBody(w), `${own}\n\nMore.\n\n${block}`);
+  }
+  // CRLF line ends and a trailing one, and a relayed decision, whose mark and Answers: line stay on top.
+  const top = 'Relayed owner words, not a decision mark.\n\nAnswers: issue 5.\n\n';
+  for (const [item, mark] of [[`Plain text.\n\n${block}\n`.replace(/\n/g, '\r\n'), ''], [`${top}Plain text.\n\n${block}`, top]]) {
+    const w = world({ store: items(item) });
+    const r = edit(t, 'issue-comment-edit', w, { body: 'More.\n', change: asks(quote) });
+    assert.equal(r.code, 0, text(r));
+    assert.equal(sentBody(w), `${mark}More.\n\n${block}`);
+  }
+  // A line added by hand around the signature hides the block from the poster, so no edit may drop it, with or without its words.
+  for (const item of [`Plain text.\n\n${block}\n\nA note.`, `Plain text.\n\n${block.replace('\n\nSigned: ', '\n\nA note.\n\nSigned: ')}`]) {
+    const w = world({ store: items(item) });
+    for (const change of [asks(quote), d => d]) {
+      const r = edit(t, 'issue-edit', w, { change });
+      assert.ok(refusedBy(r, 'edit/ask', 'item'), text(r));
+      assert.ok(r.lines.some(l => l.startsWith('NEXT: ') && l.includes('by hand')), text(r));
+    }
+    assert.equal(patches(w).length, 0);
   }
   const no = world({ store: items(`Plain text.\n\n${block}`) });
   assert.ok(refusedBy(edit(t, 'issue-edit', no, { change: asks([{ ...quote[0], offer: 'Another offer.' }]) }), 'edit/ask', 'quote[0]'));
