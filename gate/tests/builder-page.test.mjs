@@ -3112,7 +3112,7 @@ test('PACT-143 C2: dismissible orientation strip with 3-step guide, chat callout
   assert.match(P.ids.orient.text, /Pick a workflow/);
   assert.match(P.ids.orient.text, /Check Skills & trace/);
   assert.match(P.ids.orient.text, /Export & dry-run/);
-  assert.match(P.ids.orient.text, /~\/\.pact\/workflows\//);
+  assert.match(P.ids.orient.text, /~\/\.pact\/blocks\//);
   assert.match(P.ids.orient.text, /\/pact:help/);
 
   const dismissBtn = P.find(P.ids.orient, n => n.tag === 'button' && n.attrs['aria-label'] === 'Dismiss orientation guide')[0];
