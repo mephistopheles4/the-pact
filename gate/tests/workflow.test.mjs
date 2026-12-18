@@ -353,130 +353,12 @@ function codeqlProblems(src, gateSrc) {
   return [...new Set(out)];
 }
 
-// The one Claude workflow, held to an exact allow-list of its own. It reads no secret:
-// each run trades GitHub's OIDC token for an Anthropic token through Workload Identity Federation.
-// The owner's three agent apps may start a run too (an owner's decision); allowed_bots names the same three, never '*'.
-const APPS = ['mephistos-homunculus', 'mephistos-euphorion', 'mephistos-wagner'];
-const IN_LIST = f =>
-  "(contains(fromJSON('[\"OWNER\",\"MEMBER\",\"COLLABORATOR\"]'), github.event." + f + ".author_association) || contains(fromJSON('[" + APPS.map(a => '\"' + a + '[bot]\"').join(',') + "]'), github.event." + f + '.user.login))';
-const MENTION = f => 'contains(github.event.' + f + ".body, '@claude')";
-// The guards are held exactly as the files write them: each guard is a control: it bounds who gets the Claude app's write token, which the Console's rule does not.
-const ANSWER_GUARD =
-  [
-    "(github.event_name == 'issue_comment' && " + MENTION('comment') + ' && ' + IN_LIST('comment') + ')',
-    "(github.event_name == 'pull_request_review_comment' && " + MENTION('comment') + ' && ' + IN_LIST('comment') + ')',
-    "(github.event_name == 'pull_request_review' && " + MENTION('review') + ' && ' + IN_LIST('review') + ')',
-    "(github.event_name == 'issues' && (" + MENTION('issue') + " || contains(github.event.issue.title, '@claude')) && " + IN_LIST('issue') + ')',
-  ].join(' ||\n') + '\n';
-// The federation IDs are identifiers, not credentials, and are held exactly: another well-formed ID would point a run at another rule.
-const FEDERATION = {
-  anthropic_federation_rule_id: 'fdrl_01V8jy6dtvy7Ebf916SRieME',
-  anthropic_organization_id: '6161ef7b-3383-44f6-bd62-34226aa8c2fc',
-  anthropic_service_account_id: 'svac_01QUZe8emXQcqnE1opH93J5e',
-};
-// The caps and the two tools tag mode lacks, held exactly. A run reviews through the inline comment tool and opens a pull request through gh pr create.
-const CLAUDE_ARGS = '--model claude-sonnet-5-5 --max-turns 60 --max-budget-usd 5 --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr create:*)"';
-const CLAUDE = {
-  'claude.yml': {
-    name: 'claude',
-    job: 'claude',
-    on: { issue_comment: ['created'], pull_request_review_comment: ['created'], issues: ['opened', 'assigned'], pull_request_review: ['submitted'] },
-    permissions: { contents: 'read', 'pull-requests': 'read', issues: 'read', actions: 'read', 'id-token': 'write' },
-    guard: ANSWER_GUARD,
-    // One group per issue or pull request; a run in progress is never cancelled.
-    concurrency: { group: 'claude-${{ github.event.issue.number || github.event.pull_request.number }}', 'cancel-in-progress': 'false' },
-    inputs: { ...FEDERATION, allowed_bots: APPS.join(','), additional_permissions: 'actions: read\n', claude_args: CLAUDE_ARGS },
-  },
-};
 // The review workflow ran on every push to every pull request; it is gone, and a file by its name is refused.
 const REVIEW_GONE = 'is the review workflow PACT-113 removed';
 const isReviewFile = n => /^claude-code-review\.ya?ml$/i.test(n);
 /** A value with every map's keys in order, so two maps compare by what they hold. */
 const sorted = v => (isMap(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, x]) => [k, sorted(x)])) : v);
 const sameSet = (a, b) => same(sorted(a), sorted(b));
-
-/**
- * Where the Claude workflow breaks its allow-list, as plain
- * sentences; empty when it keeps it. 'which' is the file's name, and its
- * values are CLAUDE's. Every level holds exactly the keys named here; the guard
- * and the action's inputs, the federation IDs included, are the file's own.
- * 'gateSrc' is gate.yml's text, whose checkout pin this file's must match.
- */
-function claudeProblems(src, gateSrc, which) {
-  const spec = CLAUDE[which];
-  if (!spec) throw new Error('no Claude allow-list for ' + which);
-  const code = codeOf(src);
-  const out = [];
-  const extras = (where, obj, keys) => {
-    if (!isMap(obj)) return out.push(where + ' is not a map');
-    for (const k of Object.keys(obj)) if (!keys.includes(k)) out.push(extraKey(where, k));
-    for (const k of keys) if (!Object.hasOwn(obj, k)) out.push(where + ' lacks ' + k);
-  };
-  if (/pull_request_target|workflow_run/.test(code)) out.push('runs on a trigger that holds secrets or a write token');
-  if (HIDDEN.test(src)) out.push(HIDES);
-  if (/^\s*(?:-\s+)?run:/m.test(code)) out.push('runs a shell command');
-  if (/^\s*(?:-\s+)?env:/m.test(code)) out.push('sets environment variables');
-  if (/\bsecrets\b|\bgithub\s*\.\s*token\b|\bgithub\s*\[\s*['"]token|GITHUB_TOKEN/.test(code)) out.push('reads a secret or the token');
-  if (/upload-artifact|\bcache\b/.test(code)) out.push('uploads or caches the workspace');
-  if (yamlFormUsed(code)) out.push('uses a YAML anchor, alias, merge key or flow mapping');
-  let w;
-  try {
-    w = readYaml(code);
-  } catch (e) {
-    return [...out, 'is not in the YAML the check reads: ' + e.message];
-  }
-
-  extras('the file', w, ['name', 'on', 'permissions', 'jobs']);
-  if (w.name !== spec.name) out.push('is not named ' + spec.name);
-  const on = Object.fromEntries(Object.entries(spec.on).map(([event, types]) => [event, { types }]));
-  if (!sameSet(w.on, on)) out.push('runs on other triggers or event types than its own');
-  if (!same(w.permissions, { contents: 'read' })) out.push('asks for more than read access to the contents at the top level');
-
-  if (!isMap(w.jobs) || !same(Object.keys(w.jobs), [spec.job])) out.push('holds a job other than its own');
-  const job = isMap(w.jobs?.[spec.job]) ? w.jobs[spec.job] : {};
-  extras('the job', job, ['if', 'runs-on', 'timeout-minutes', 'concurrency', 'permissions', 'steps']);
-  if (!sameSet(job.permissions, spec.permissions)) out.push('gives the job other permissions than its own');
-  if (job.if !== spec.guard) out.push('runs its job under another guard than its own');
-  if (job['runs-on'] !== 'ubuntu-24.04' || job['timeout-minutes'] !== '30') out.push('does not run on ubuntu-24.04 with a 30-minute time limit');
-  if (!sameSet(job.concurrency, spec.concurrency)) out.push('runs under another concurrency group than its own');
-
-  const steps = Array.isArray(job.steps) ? job.steps : [];
-  const actions = ['actions/checkout', 'anthropics/claude-code-action'];
-  if (steps.length !== actions.length || !steps.every((s, i) => isMap(s) && String(s.uses ?? '').startsWith(actions[i] + '@'))) {
-    out.push('holds other steps than checkout and claude-code-action, in that order');
-  }
-  const pins = [];
-  actions.forEach((action, i) => {
-    const step = steps[i];
-    if (!isMap(step)) return;
-    const pin = new RegExp('^' + action + '@(' + SHA + ')$').exec(step.uses ?? '');
-    if (!pin) out.push('step ' + (i + 1) + ' is not ' + action + ' pinned to a full commit SHA');
-    pins.push(pin?.[1]);
-    extras('step ' + (i + 1), step, ['uses', 'with']);
-  });
-  const gatePin = new RegExp('uses: actions/checkout@(' + SHA + ')').exec(codeOf(gateSrc))?.[1];
-  if (pins[0] && pins[0] !== gatePin) out.push('pins checkout to another commit than gate.yml');
-
-  // A step whose with is not a map is refused, not skipped: a bare with: or a scalar would hide the inputs below from the checks.
-  steps.forEach((s, i) => {
-    if (isMap(s) && Object.hasOwn(s, 'with') && !isMap(s.with)) out.push('step ' + (i + 1) + "'s with is not a map");
-  });
-  const [checkout, action] = steps.map(s => (isMap(s?.with) ? s.with : undefined));
-  if (isMap(steps[0]) && checkout?.['persist-credentials'] !== 'false') out.push('leaves the token in the checkout');
-  if (checkout) {
-    extras("step 1's with", checkout, ['fetch-depth', 'persist-credentials']);
-    // A review's git diff needs a merge base, so the checkout keeps the full history.
-    if (checkout['fetch-depth'] !== '0') out.push("step 1's fetch-depth is not 0, a full history");
-  }
-  if (action) {
-    extras("the action's with", action, Object.keys(spec.inputs));
-    for (const [key, value] of Object.entries(spec.inputs)) {
-      if (Object.hasOwn(action, key) && action[key] !== value) out.push('holds another ' + key + ' than its own');
-    }
-    if (['anthropic_api_key', 'claude_code_oauth_token'].some(k => Object.hasOwn(action, k))) out.push('sets a credential that takes precedence over federation');
-  }
-  return [...new Set(out)];
-}
 
 // PACT-105 decision 177: the release workflow, the one file that may run on workflow_run. Its one job's condition, held as written.
 const RELEASE_IF = `github.ref == 'refs/heads/main' &&
@@ -584,12 +466,12 @@ function premiseProblems(files) {
 
 // #356: a control character but a tab or a line feed (C0, DEL and C1, the QA pair's read), a lone carriage return and next line among them, or a Unicode line break.
 const BREAKS = /[\x00-\x08\x0b-\x1f\x7f-\x9f\u2028\u2029]/;
-/** Where the workflow folder breaks the lockdown: the gate workflow's own, the allow-lists of the CodeQL workflow and the Claude workflow, every other file's common lockdown, no review workflow, and no other job named after a gate job. */
+/** Where the workflow folder breaks the lockdown: the gate workflow's own, the CodeQL and release workflows' allow-lists, every other file's common lockdown, no review workflow, and no other job named after a gate job. */
 function folderProblems(files) {
   const out = [];
   if (!files.has('gate.yml')) out.push('has no gate.yml');
   for (const [name, src] of files) {
-    const problems = name === 'gate.yml' ? lockdownProblems(src) : name === 'codeql.yml' ? codeqlProblems(src, files.get('gate.yml') ?? '') : Object.hasOwn(CLAUDE, name) ? claudeProblems(src, files.get('gate.yml') ?? '', name) : name === 'release.yml' ? releaseProblems(src) : commonProblems(src);
+    const problems = name === 'gate.yml' ? lockdownProblems(src) : name === 'codeql.yml' ? codeqlProblems(src, files.get('gate.yml') ?? '') : name === 'release.yml' ? releaseProblems(src) : commonProblems(src);
     out.push(...problems.map(p => `${name} ${p}`));
     if (isReviewFile(name)) out.push(`${name} ${REVIEW_GONE}`);
     // #356: the reader splits lines on a line feed alone, so any other break, or a control character but a tab, could hide a key from it.
@@ -693,24 +575,6 @@ test('bad case: the CodeQL allow-list catches a secret read in its config on a l
   const planted = src.replace('            paths-ignore:', '            # ${{ secrets.X }}\n            paths-ignore:');
   assert.notEqual(planted, src, 'the plant changed the file');
   assert.ok(codeqlProblems(planted, readFileSync(WORKFLOW, 'utf8')).includes(HIDES), codeqlProblems(planted, readFileSync(WORKFLOW, 'utf8')).join('\n'));
-});
-
-// PACT-113: the one Claude workflow is held to its own allow-list.
-const CLAUDE_FILES = ['claude.yml'];
-const claudeSrc = file => readFileSync(join(WORKFLOWS, file), 'utf8');
-
-test('the Claude workflow keeps its allow-list', () => {
-  const gate = readFileSync(WORKFLOW, 'utf8');
-  for (const file of CLAUDE_FILES) assert.deepEqual(claudeProblems(claudeSrc(file), gate, file), [], file);
-});
-
-// PACT-105: the Claude allow-list's #-line rule catches a secret read hidden in the checkout's inputs.
-test('bad case: the Claude allow-list catches a secret read on a line that starts with #', () => {
-  const src = claudeSrc('claude.yml').replace(/\r\n/g, '\n');
-  const planted = src.replace('          persist-credentials: false\n', '          persist-credentials: false\n          # ${{ secrets.X }}\n');
-  assert.notEqual(planted, src, 'the plant changed the file');
-  const got = claudeProblems(planted, readFileSync(WORKFLOW, 'utf8'), 'claude.yml');
-  assert.ok(got.includes(HIDES), got.join('\n'));
 });
 
 // PACT-113: the review workflow is gone, and a file by its name, in any case or extension, is refused.

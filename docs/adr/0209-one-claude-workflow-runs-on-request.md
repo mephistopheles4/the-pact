@@ -1,6 +1,8 @@
 # One Claude workflow, run on request and signed in by federation
 
-PACT-101 and PACT-113. This gathers the reasons and the rejected options of [spec 0006](https://github.com/mephistopheles4/the-pact/blob/ea956b7ee75e31d6252c3f13e44441d1aee31fb9/docs/spec/0006-claude-workflows-wif.md), which the repo no longer holds (PACT-269). How it works today is in [the Claude workflow](../agents/claude-workflow.md).
+Superseded by [ADR 0213](0213-the-claude-workflow-is-retired.md) (2026-12-18): the Claude workflow is retired.
+
+PACT-101 and PACT-113. This gathers the reasons and the rejected options of [spec 0006](https://github.com/mephistopheles4/the-pact/blob/ea956b7ee75e31d6252c3f13e44441d1aee31fb9/docs/spec/0006-claude-workflows-wif.md), which the repo no longer holds (PACT-269).
 
 ## Decision
 
