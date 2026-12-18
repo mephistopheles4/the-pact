@@ -819,6 +819,8 @@ const agentRun = t => {
     { id: 'override-word-false', plant: rep('"override":true', '"override":false', 'set'), fails: ['agent-override'], why: 'a changed file called default' },
     { id: 'override-word-true', plant: t => ({ ...t, new: AGENT_OLD, set: t.set.replace('"model":"sonnet"', '"model":"opus"') }), fails: ['agent-override'], why: 'an unchanged file called override' },
     { id: 'no-tools-line', plant: t => ({ ...t, old: t.old.replace('tools: [Read, Glob, Grep]\n', 'x: y\n'), new: t.new.replace('tools: [Read, Glob, Grep]\n', 'x: y\n') }), fails: ['agent-tools'], why: 'exactly one tools line in the committed file' },
+    // #PACT-282 C1
+    { id: 'second-disallowed-tools-line', plant: t => ({ ...t, old: t.old.replace('tools: [Read, Glob, Grep]\n', 'disallowedTools: Write\ndisallowedTools: Edit\n'), new: t.new.replace('tools: [Read, Glob, Grep]\n', 'disallowedTools: Write\ndisallowedTools: Edit\n') }), fails: ['agent-tools'], why: 'disallowedTools without tools is read once' },
     { id: 'egress-word-wrong', plant: rep('"egress":false', '"egress":true', 'set'), fails: ['agent-egress'], why: 'a read-only lens called egress' },
     { id: 'egress-not-security', plant: t => ({ ...t, old: t.old.replace('Grep]', 'Grep, Bash]'), new: t.new.replace('Grep]', 'Grep, Bash]'), set: t.set.replace('"security":true', '"security":false').replace('"egress":false', '"egress":true') }), fails: ['agent-egress-security'], why: 'an egress lens is security-set' },
   ];

@@ -191,9 +191,51 @@ test("C5: each of the pact's agents renders for Antigravity, with a shell only w
     const out = file(r, `rendered/antigravity/agents/${name}.md`);
     const tools = /^tools: \[(.*)\]$/m.exec(out)[1].split(', ');
     for (const read of ['view_file', 'find_by_name', 'grep_search']) assert.ok(tools.includes(read), `${name} ${read}`);
-    assert.equal(tools.includes('run_command'), /^tools:.*\bBash\b/m.test(source), name);
+    const wantsShell = /^tools:.*\bBash\b/m.test(source) || (!/^tools:/m.test(source) && /^disallowedTools:/m.test(source) && !/^disallowedTools:.*\bBash\b/m.test(source));
+    assert.equal(tools.includes('run_command'), wantsShell, name);
     assert.match(out, /^model: (?:pro|flash)$/m, name);
   }
+});
+
+// #PACT-282 C2
+test('PACT-282 C2: antigravity-md skips loses-tool warnings for ToolSearch and mcp__* while keeping other warnings and agent-tools refusals', () => {
+  const browser = agent(['name: browser-lens', 'description: Checks browser.', 'tools: [Read, Glob, Grep, Bash, PowerShell, ToolSearch, mcp__Claude_Browser__*, mcp__chrome-devtools__*, mcp__playwright__*, CustomUnknown]', 'model: planning'], '# browser-lens\n');
+  const r = render([ANTI], { agents: new Map([['browser-lens', browser]]), tables: undefined });
+  assert.match(file(r, 'rendered/antigravity/agents/browser-lens.md'), /^tools: \[view_file, find_by_name, grep_search, run_command\]$/m);
+  const loses = r.warnings.filter(l => l.includes('loses'));
+  assert.deepEqual(loses, [
+    'antigravity: browser-lens loses the tool PowerShell, which the pact has no name for there',
+    'antigravity: browser-lens loses the tool CustomUnknown, which the pact has no name for there',
+  ]);
+  const mcpOnly = agent(['name: mcp-only', 'description: MCP only.', 'tools: [ToolSearch, mcp__chrome-devtools__*]', 'model: planning'], '# mcp-only\n');
+  refuses(() => render([ANTI], { agents: new Map([['mcp-only', mcpOnly]]), tables: undefined }), 'agent-tools');
+
+  const noShell = agent(['name: no-shell', 'description: Read only.', 'disallowedTools: Write, Bash', 'model: planning'], '# no-shell\n');
+  const rNoShell = render([ANTI], { agents: new Map([['no-shell', noShell]]), tables: undefined });
+  assert.match(file(rNoShell, 'rendered/antigravity/agents/no-shell.md'), /^tools: \[view_file, find_by_name, grep_search\]$/m);
+  const allBlocked = agent(['name: none', 'description: None.', 'disallowedTools: Read, Glob, Grep, Bash', 'model: planning'], '# none\n');
+  refuses(() => render([ANTI], { agents: new Map([['none', allBlocked]]), tables: undefined }), 'agent-tools');
+});
+
+// #PACT-282 C1, C2, C3
+test('PACT-282 C1-C3: real behaviour-lens inherits session MCP tools via disallowedTools in Claude, maps clean tools in Antigravity, and keeps locked features in Codex', () => {
+  const sources = new Map(Object.entries(realAgents()).map(([path, text]) => [path.slice('pact/agents/'.length, -'.md'.length), text.replaceAll('\r\n', '\n')]));
+  const source = sources.get('behaviour-lens');
+  const r = render([CLAUDE, ANTI, CODEX], { agents: new Map([['behaviour-lens', source]]), tables: undefined });
+
+  const claudeOut = file(r, 'rendered/claude/agents/behaviour-lens.md');
+  assert.doesNotMatch(claudeOut, /^tools:/m);
+  assert.doesNotMatch(claudeOut, /mcp__/);
+  assert.match(claudeOut, /^disallowedTools: Write, Edit, NotebookEdit, Agent$/m);
+
+  const antiOut = file(r, 'rendered/antigravity/agents/behaviour-lens.md');
+  assert.match(antiOut, /^tools: \[view_file, find_by_name, grep_search, run_command\]$/m);
+  assert.deepEqual(r.warnings.filter(l => l.includes('loses')), []);
+
+  const codexOut = file(r, 'rendered/codex/agents/behaviour-lens.toml');
+  assert.match(codexOut, /\n\[features\]\napps = false\nplugins = false\nmemories = false\nrequest_permissions_tool = false\n$/);
+  const body = source.replace(/^---\n[\s\S]*?\n---\n+/, '');
+  assert.ok(codexOut.includes(body), 'codex behaviour-lens embeds full instructions body');
 });
 
 // #PACT-141 C2

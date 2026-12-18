@@ -1121,8 +1121,9 @@ export function checkAgentFile(name, set, committed, rendered, renderedHash) {
   if (!ok || models !== 1 || efforts !== 1) refuse('agent-lines', 'the rendered agent file differs from the committed one beyond its model and effort lines, or does not hold the reported values.');
   if (changed !== set.override) refuse('agent-override', `the renderer's override word for ${name} does not match whether its file changed.`);
   const tools = oldLines.slice(1, close).filter(l => l.startsWith('tools:'));
-  if (tools.length !== 1) refuse('agent-tools', `the committed ${rel} does not hold exactly one tools line.`);
-  if ((tools[0] !== 'tools: [Read, Glob, Grep]') !== set.egress) refuse('agent-egress', `the renderer's egress word for ${name} does not match its committed tools line.`);
+  const disallowed = oldLines.slice(1, close).filter(l => l.startsWith('disallowedTools:'));
+  if (tools.length > 1 || (tools.length === 0 && disallowed.length !== 1)) refuse('agent-tools', `the committed ${rel} does not hold exactly one tools line (or disallowedTools with no tools line).`);
+  if ((tools.length === 0 || tools[0] !== 'tools: [Read, Glob, Grep]') !== set.egress) refuse('agent-egress', `the renderer's egress word for ${name} does not match its committed tools line.`);
   if (set.egress && !set.security) refuse('agent-egress-security', `the renderer called ${name} egress but not security-set.`);
 }
 
