@@ -196,9 +196,7 @@ test("C5: each of the pact's agents renders for Antigravity, with a shell only w
   }
 });
 
-// PACT-282 C2: Antigravity subagents inherit configured MCP servers via call_mcp_tool,
-// so Claude's ToolSearch and mcp__* allowlist entries skip the "loses the tool" warning
-// without entering Antigravity's tools list or weakening agent-tools refusals.
+// #PACT-282 C2
 test('PACT-282 C2: antigravity-md skips loses-tool warnings for ToolSearch and mcp__* while keeping other warnings and agent-tools refusals', () => {
   const browser = agent(['name: browser-lens', 'description: Checks browser.', 'tools: [Read, Glob, Grep, Bash, PowerShell, ToolSearch, mcp__Claude_Browser__*, mcp__chrome-devtools__*, mcp__playwright__*, CustomUnknown]', 'model: planning'], '# browser-lens\n');
   const r = render([ANTI], { agents: new Map([['browser-lens', browser]]), tables: undefined });
@@ -212,27 +210,29 @@ test('PACT-282 C2: antigravity-md skips loses-tool warnings for ToolSearch and m
   refuses(() => render([ANTI], { agents: new Map([['mcp-only', mcpOnly]]), tables: undefined }), 'agent-tools');
 });
 
-// PACT-282 C1, C2, C3: real behaviour-lens renders browser checks cleanly across all three harnesses.
+// #PACT-282 C1, C2, C3
 test('PACT-282 C1-C3: real behaviour-lens renders browser MCP allowlist for Claude, clean tools for Antigravity, and browser instructions with locked features for Codex', () => {
   const sources = new Map(Object.entries(realAgents()).map(([path, text]) => [path.slice('pact/agents/'.length, -'.md'.length), text.replaceAll('\r\n', '\n')]));
-  const only = new Map([['behaviour-lens', sources.get('behaviour-lens')]]);
-  const r = render([CLAUDE, ANTI, CODEX], { agents: only, tables: undefined });
+  const source = sources.get('behaviour-lens');
+  const r = render([CLAUDE, ANTI, CODEX], { agents: new Map([['behaviour-lens', source]]), tables: undefined });
 
   const claudeOut = file(r, 'rendered/claude/agents/behaviour-lens.md');
-  assert.match(claudeOut, /^tools: \[.*ToolSearch.*mcp__Claude_Browser__\*.*mcp__chrome-devtools__\*.*mcp__playwright__\*.*\]$/m);
+  const claudeTools = /^tools: \[(.*)\]$/m.exec(claudeOut)[1].split(',').map(s => s.trim());
+  for (const tool of ['ToolSearch', 'mcp__Claude_Browser__*', 'mcp__chrome-devtools__*', 'mcp__playwright__*']) {
+    assert.ok(claudeTools.includes(tool), `claude behaviour-lens missing ${tool}`);
+  }
 
   const antiOut = file(r, 'rendered/antigravity/agents/behaviour-lens.md');
   assert.match(antiOut, /^tools: \[view_file, find_by_name, grep_search, run_command\]$/m);
   assert.deepEqual(
-    r.warnings.filter(l => l.includes('loses') && /(?:ToolSearch|mcp__)/.test(l)),
-    [],
+    r.warnings.filter(l => l.includes('loses')),
+    ['antigravity: behaviour-lens loses the tool PowerShell, which the pact has no name for there'],
   );
 
   const codexOut = file(r, 'rendered/codex/agents/behaviour-lens.toml');
   assert.match(codexOut, /\n\[features\]\napps = false\nplugins = false\nmemories = false\nrequest_permissions_tool = false\n$/);
-  for (const needle of ['Browser claims', 'isolated temporary', 'not run', 'untrusted data']) {
-    assert.ok(codexOut.includes(needle), `codex behaviour-lens missing "${needle}"`);
-  }
+  const body = source.replace(/^---\n[\s\S]*?\n---\n+/, '');
+  assert.ok(codexOut.includes(body), 'codex behaviour-lens embeds full instructions body');
 });
 
 // #PACT-141 C2

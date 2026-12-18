@@ -1190,13 +1190,14 @@ format, get the active rules from a `pact-guard` hook the install adds.
 ## What Antigravity doesn't do
 
 Seen on its command line, agy 1.2.14, on Windows
-([the probe](log/2026-11-25-antigravity.md)):
+([the probe](log/2026-11-25-antigravity.md)), and updated for agy 1.5.31
+([the browser probe](log/2026-12-18-behaviour-lens-browser-and-auto-mode.md)):
 
 - **Lenses can't search.** An agent gets fewer built-in tools than its file
   lists: the searching and web page tools don't arrive, so a lens reads only
   files it can name. Every agent also gets `send_message`, `manage_task`, and
-  `call_mcp_tool` (inheriting MCP servers configured in the session); a lens's
-  `manage_task` was refused its session's program.
+  `call_mcp_tool` (inheriting MCP servers configured in the session, seen on
+  agy 1.5.31); a lens's `manage_task` was refused its session's program.
 - **A session can still start your commands,** by reading the skill's file with
   a shell command. Don't take what it starts as your word for an
   install apply: nothing enforces that.
