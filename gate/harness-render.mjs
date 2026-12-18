@@ -213,13 +213,17 @@ function codexAgent(name, text, model) {
   return `${out.join('\n')}\n`;
 }
 
+// Claude Code's MCP allowlist/discovery entries: Antigravity subagents inherit configured MCP servers via call_mcp_tool.
+/** @param {string} t */
+const isClaudeMcpTool = t => t === 'ToolSearch' || t.startsWith('mcp__');
+
 function antigravityAgent(name, text, model, table, warn) {
   const { values, rest } = frontmatter(text, `the agent ${name}`);
   const asked = toolList(values.get('tools'));
   const known = asked.filter(t => Object.hasOwn(table, t));
   // An empty list, or none at all, may mean every tool.
   if (!known.length || READ_TOOLS.some(t => asked.includes(t) && !known.includes(t))) refuse('agent-tools', `the agent ${name} would reach Antigravity with no tools, or without one of ${READ_TOOLS.join(', ')}.`);
-  for (const t of asked) if (!known.includes(t)) warn(`${name} loses the tool ${t}, which the pact has no name for there`);
+  for (const t of asked) if (!known.includes(t) && !isClaudeMcpTool(t)) warn(`${name} loses the tool ${t}, which the pact has no name for there`);
   const head = [`name: ${name}`, `description: ${values.get('description') ?? ''}`, ...(model === null ? [] : [`model: ${model}`]), `tools: [${[...new Set(known.map(t => table[t]))].join(', ')}]`];
   return `---\n${head.join('\n')}\n---\n${rest}`;
 }

@@ -27,6 +27,8 @@ Claude Code session on your machine.
   - [A harness description](#a-harness-description)
   - [Skill links and copies](#skill-links-and-copies)
   - [Codex's shell environment policy](#codexs-shell-environment-policy)
+  - [Browser checks in behaviour-lens](#browser-checks-in-behaviour-lens)
+  - [Auto mode across harnesses](#auto-mode-across-harnesses)
 - [Before the first install into `~/.pact`](#before-the-first-install-into-pact)
 - [1. Check the prerequisites](#1-check-the-prerequisites)
 - [2. Clone the repo](#2-clone-the-repo)
@@ -117,8 +119,10 @@ Claude Code's `settings.json` when `signet` or `agent-identity` is on.
     permission-request tool are turned off, and the instructions open by saying to
     read only through shell commands that only read.
   - *Antigravity* gets the agents with its own names for the six tools the pact
-    uses. A tool it has no name for is dropped with a warning. The effort
-    line is dropped too, without one.
+    uses. Claude MCP allowlist entries (`ToolSearch`, `mcp__*`) are omitted
+    without warning because Antigravity subagents inherit configured MCP servers
+    via `call_mcp_tool`. Any other tool it has no name for is dropped with a
+    warning. The effort line is dropped too, without one.
 - **Your own harness** goes under `harnesses.own`, as a description with the
   fields [below](#a-harness-description). It gets the
   cleaner's line in its rules only when it lists `cleaner` in `capabilities`.
@@ -217,6 +221,81 @@ line first in that file, ending
 `# the pact: secret-named variables stay out of the shells Codex starts`.
 While the record marks it, the next apply removes that line alone, with a
 backup; a line you changed stays.
+
+### Browser checks in behaviour-lens
+
+`behaviour-lens` checks browser claims in a real browser across all three
+harnesses: first through a configured browser MCP server (`Claude_Browser`,
+`chrome-devtools`, or `playwright`) or a built-in browser tool where the
+surface exposes one, then through a local browser runner already installed on
+the machine (such as project Playwright or headless Chrome/Chromium) using an
+isolated temporary profile outside the repository worktree. If neither is
+available, or verifying the claim needs outside network access, it marks the
+claim `not run` with the exact missing tool rather than dropping it silently.
+
+To wire up a browser MCP server (such as `chrome-devtools-mcp` or Playwright
+MCP):
+
+- **Install a pinned version outside project directories** (for example
+  `npm install -g <package>@<exact-version>` or into a user-owned folder) and
+  point the harness MCP config at the installed binary path (`.cmd` on Windows
+  where JSON configs need it). Avoid launching `npx` from a repository working
+  directory, where a cloned repo's `.npmrc` can hijack package resolution.
+- **Configure at user scope only** — never in a cloned repo's `.mcp.json` or
+  project `.codex/config.toml`:
+  - *Claude Code:* `claude mcp add -s user <name> -- <binary> --isolated`
+  - *Codex:* `codex mcp add <name> -- <binary> --isolated` (stored in
+    `~/.codex/config.toml`; Codex subagents inherit `[mcp_servers.*]` even with
+    `plugins = false` and `apps = false`).
+  - *Antigravity:* `agy mcp add` or `~/.gemini/config/mcp_config.json`
+    (Antigravity subagents inherit configured MCP servers via `call_mcp_tool`;
+    Antigravity's `chrome-devtools-plugin` ships skills only and needs an MCP
+    server entry to expose browser tools).
+- **Use `--isolated` and never attach to a personal browser.** Do not pass
+  `--autoConnect` or `--browserUrl` pointed at your daily logged-in browser
+  profile: omitting `--isolated` exposes open tabs, cookies, and network
+  headers to the page under test and the lens, and in Codex read-only MCP tools
+  bypass approval prompts even under `approval_policy = "on-request"`.
+
+### Auto mode across harnesses
+
+The pact's install turns on auto mode for Claude Code alone; Codex and
+Antigravity leave approval and execution mode to you:
+
+- **Claude Code:** set automatically by the install in `~/.claude/settings.json`
+  (`permissions.defaultMode` set to `auto`, `skipAutoPermissionPrompt` set to
+  `true`). Claude Code's classifier weighs calls outside its built-in guards.
+- **Codex:** not set by the install. For the closest equivalent, set in
+  `~/.codex/config.toml`:
+
+  ```toml
+  sandbox_mode = "workspace-write"
+  approval_policy = "on-request"
+  approvals_reviewer = "auto_review"
+  ```
+
+  `approvals_reviewer = "auto_review"` routes eligible approval prompts through
+  Codex's automatic review subagent (`approval_policy = "never"` skips prompts
+  with no reviewer). `workspace-write` limits automatic writes to the workspace
+  root, so pact steps that write outside the repo (such as `poster.mjs` scratch
+  files or worktrees outside the workspace) prompt for review unless covered by
+  `writable_roots`. Scope `writable_roots` only to a dedicated scratch or
+  worktrees folder — never add `~`, `~/.pact`, `~/.codex`, `~/.claude`, or
+  `~/.gemini`, which would let a steered session change pact guards or harness
+  settings without prompting.
+- **Antigravity:** not set by the install.
+  - *CLI (`agy`):* set `"agentMode": "auto"` in
+    `~/.gemini/antigravity-cli/settings.json`, pass `--mode=auto`, or switch
+    with `Shift+Tab` or `/config` (auto-approves workspace edits and
+    sandbox-safe commands while pausing on riskier actions; managed Google
+    Workspace and Enterprise accounts may restrict Auto mode).
+  - *App:* choose **Auto** (or `proceed-in-sandbox` under Tool Execution
+    Policy) in **Settings** (global or per-project). Avoid `always-proceed` or
+    `--dangerously-skip-permissions` unless you want no safety prompts.
+
+Automatic approval modes (`auto`, `auto_review`, `proceed-in-sandbox`) carry
+the same residual risk as Claude Code's auto mode: a steered session can act
+before you see it ([threat model](threat-model.md)).
 
 ## Before the first install into `~/.pact`
 
@@ -404,7 +483,8 @@ parts:
     `defaultMode` back after the install. Every later `--apply` sets it to
     `auto` again, and its dry run warns you first. Neither key counts as drift,
     and taking Claude Code out removes each one the install set, unless you have
-    changed its value;
+    changed its value. For Codex and Antigravity, see
+    [Auto mode across harnesses](#auto-mode-across-harnesses);
   - takes out the ask rules (`permissions.ask`) an older pact added. The
     pact sets no ask rules, bar two exceptions: the cleaner's two,
     added only while the cleaner is on, and `mcp__terminal__run_in_terminal`,
@@ -1112,9 +1192,10 @@ format, get the active rules from a `pact-guard` hook the install adds.
 Seen on its command line, agy 1.2.14, on Windows
 ([the probe](log/2026-11-25-antigravity.md)):
 
-- **Lenses can't search.** An agent gets fewer tools than its file lists: the
-  searching and web page tools don't arrive, so a lens reads only files it can
-  name. Every agent also gets `send_message` and `manage_task`; a lens's
+- **Lenses can't search.** An agent gets fewer built-in tools than its file
+  lists: the searching and web page tools don't arrive, so a lens reads only
+  files it can name. Every agent also gets `send_message`, `manage_task`, and
+  `call_mcp_tool` (inheriting MCP servers configured in the session); a lens's
   `manage_task` was refused its session's program.
 - **A session can still start your commands,** by reading the skill's file with
   a shell command. Don't take what it starts as your word for an

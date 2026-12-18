@@ -196,6 +196,45 @@ test("C5: each of the pact's agents renders for Antigravity, with a shell only w
   }
 });
 
+// PACT-282 C2: Antigravity subagents inherit configured MCP servers via call_mcp_tool,
+// so Claude's ToolSearch and mcp__* allowlist entries skip the "loses the tool" warning
+// without entering Antigravity's tools list or weakening agent-tools refusals.
+test('PACT-282 C2: antigravity-md skips loses-tool warnings for ToolSearch and mcp__* while keeping other warnings and agent-tools refusals', () => {
+  const browser = agent(['name: browser-lens', 'description: Checks browser.', 'tools: [Read, Glob, Grep, Bash, PowerShell, ToolSearch, mcp__Claude_Browser__*, mcp__chrome-devtools__*, mcp__playwright__*, CustomUnknown]', 'model: planning'], '# browser-lens\n');
+  const r = render([ANTI], { agents: new Map([['browser-lens', browser]]), tables: undefined });
+  assert.match(file(r, 'rendered/antigravity/agents/browser-lens.md'), /^tools: \[view_file, find_by_name, grep_search, run_command\]$/m);
+  const loses = r.warnings.filter(l => l.includes('loses'));
+  assert.deepEqual(loses, [
+    'antigravity: browser-lens loses the tool PowerShell, which the pact has no name for there',
+    'antigravity: browser-lens loses the tool CustomUnknown, which the pact has no name for there',
+  ]);
+  const mcpOnly = agent(['name: mcp-only', 'description: MCP only.', 'tools: [ToolSearch, mcp__chrome-devtools__*]', 'model: planning'], '# mcp-only\n');
+  refuses(() => render([ANTI], { agents: new Map([['mcp-only', mcpOnly]]), tables: undefined }), 'agent-tools');
+});
+
+// PACT-282 C1, C2, C3: real behaviour-lens renders browser checks cleanly across all three harnesses.
+test('PACT-282 C1-C3: real behaviour-lens renders browser MCP allowlist for Claude, clean tools for Antigravity, and browser instructions with locked features for Codex', () => {
+  const sources = new Map(Object.entries(realAgents()).map(([path, text]) => [path.slice('pact/agents/'.length, -'.md'.length), text.replaceAll('\r\n', '\n')]));
+  const only = new Map([['behaviour-lens', sources.get('behaviour-lens')]]);
+  const r = render([CLAUDE, ANTI, CODEX], { agents: only, tables: undefined });
+
+  const claudeOut = file(r, 'rendered/claude/agents/behaviour-lens.md');
+  assert.match(claudeOut, /^tools: \[.*ToolSearch.*mcp__Claude_Browser__\*.*mcp__chrome-devtools__\*.*mcp__playwright__\*.*\]$/m);
+
+  const antiOut = file(r, 'rendered/antigravity/agents/behaviour-lens.md');
+  assert.match(antiOut, /^tools: \[view_file, find_by_name, grep_search, run_command\]$/m);
+  assert.deepEqual(
+    r.warnings.filter(l => l.includes('loses') && /(?:ToolSearch|mcp__)/.test(l)),
+    [],
+  );
+
+  const codexOut = file(r, 'rendered/codex/agents/behaviour-lens.toml');
+  assert.match(codexOut, /\n\[features\]\napps = false\nplugins = false\nmemories = false\nrequest_permissions_tool = false\n$/);
+  for (const needle of ['Browser claims', 'isolated temporary', 'not run', 'untrusted data']) {
+    assert.ok(codexOut.includes(needle), `codex behaviour-lens missing "${needle}"`);
+  }
+});
+
 // #PACT-141 C2
 test("C9: a skill keeps its command's own disable-model-invocation where a harness can hold it, and gains it nowhere", () => {
   const open = new Map([['scry', COMMANDS.get('scry').replace('disable-model-invocation: true\n', '')]]);
