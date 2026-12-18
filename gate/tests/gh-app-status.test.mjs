@@ -358,4 +358,14 @@ test('PACT-281 C7: status reports gh environment: installed (hook rewrite) when 
     },
   });
   assert.ok(other.lines.includes('gh environment: not installed'), other.lines.join(' | '));
+  for (const bad of [{ antigravity: 'yes' }, { antigravity: true, other: true }, true, {}]) {
+    const b = await run(t, { helpers: GOOD }, {
+      provider: 'antigravity',
+      setup: w => {
+        mkdirSync(join(w.home, '.pact', 'guard'));
+        writeFileSync(join(w.home, '.pact', 'guard', 'rules.json'), JSON.stringify({ rules: [], identity: { enabled: true, posterOn: true, ghEnvRewrite: bad } }));
+      },
+    });
+    assert.ok(b.lines.includes('gh environment: not installed'), JSON.stringify(bad));
+  }
 });

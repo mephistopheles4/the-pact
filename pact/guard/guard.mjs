@@ -1959,6 +1959,8 @@ function ghHostsIntact(ghConfig) {
  */
 function ghConfigHoldsHostsOnly(ghConfig) {
   try {
+    const st = lstatSync(ghConfig);
+    if (st.isSymbolicLink() || !st.isDirectory()) return false;
     const names = readdirSync(ghConfig);
     return names.length === 1 && names[0] === 'hosts.yml';
   } catch {
@@ -4855,6 +4857,14 @@ export function answerCall({ command, provider, cwd, canOverwrite = false, parse
     }
     if (!ghConfigHoldsHostsOnly(ghConfig)) return { decision: 'deny', id: 'identity-gh-env', reason: GH_CONFIG_EXTRA_REASON };
     if (!ghHostsIntact(ghConfig)) return { decision: 'deny', id: 'identity-gh-env', reason: GH_HOSTS_REASON };
+    const shimDirOk = (() => {
+      try {
+        const st = lstatSync(ghShim);
+        return !st.isSymbolicLink() && st.isDirectory();
+      } catch {
+        return false;
+      }
+    })();
     const shimOk = (/** @type {string} */ p, needExec = false) => {
       try {
         const st = lstatSync(p);
@@ -4864,7 +4874,7 @@ export function answerCall({ command, provider, cwd, canOverwrite = false, parse
         return false;
       }
     };
-    const shimReady = shimOk(`${ghShim}/.pact-gh-shim`) && shimOk(`${ghShim}/gh`, !isWinPlatform) && (!isWinPlatform || shimOk(`${ghShim}/gh.ps1`));
+    const shimReady = shimDirOk && shimOk(`${ghShim}/.pact-gh-shim`) && shimOk(`${ghShim}/gh`, !isWinPlatform) && (!isWinPlatform || shimOk(`${ghShim}/gh.ps1`));
     if (!shimReady) {
       return {
         decision: 'deny',

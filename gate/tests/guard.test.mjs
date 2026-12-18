@@ -5,7 +5,7 @@
 // test are pact/guard/.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, copyFileSync, existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
@@ -3025,17 +3025,37 @@ test('PACT-281 C3–C6: ghEnvRewrite validates table, rewrites gh run_command on
     ...opts,
   });
 
-  // C3: plain gh read and write (single and chained) get overwrite_allow with PACT_GH_PROVIDER='antigravity' (overriding inherited claude).
+  // C3: plain gh read and write (single and chained) get overwrite_allow with all 7 gh env vars (PACT_GH_PROVIDER='antigravity' overriding inherited claude).
+  const cfgSlashed = `${pactDir.replaceAll('\\', '/')}/gh-config`;
+  const shimSlashed = `${pactDir.replaceAll('\\', '/')}/gh-shim`;
   for (const cmd of ['gh auth status', 'gh pr view 1', 'gh pr create -t x -b y', 'gh pr list | Select-Object -First 1', 'bash -c "gh pr list"', 'echo $(gh api user)']) {
     const winRes = ask(cmd);
     assert.equal(winRes?.decision, 'overwrite_allow', cmd);
-    assert.ok(winRes.overwriteCommand.includes("$env:PACT_GH_PROVIDER='antigravity'"), winRes.overwriteCommand);
-    assert.ok(winRes.overwriteCommand.includes("$env:GH_TOKEN=''"), winRes.overwriteCommand);
+    for (const part of [
+      `$env:GH_CONFIG_DIR='${cfgSlashed}'`,
+      "$env:GH_TOKEN=''",
+      "$env:GITHUB_TOKEN=''",
+      "$env:GH_ENTERPRISE_TOKEN=''",
+      "$env:GITHUB_ENTERPRISE_TOKEN=''",
+      "$env:PACT_GH_PROVIDER='antigravity'",
+      `$env:PATH='${shimSlashed};' + $env:PATH`,
+    ]) {
+      assert.ok(winRes.overwriteCommand.includes(part), `${cmd}: missing ${part} in ${winRes.overwriteCommand}`);
+    }
     assert.ok(winRes.overwriteCommand.endsWith(`; ${cmd}`), winRes.overwriteCommand);
-    const posixRes = ask(cmd, { platform: 'linux', shell: 'bash' });
+    const posixRes = ask(cmd, { platform: process.platform, shell: 'bash' });
     assert.equal(posixRes?.decision, 'overwrite_allow', `posix ${cmd}`);
-    assert.ok(posixRes.overwriteCommand.includes("PACT_GH_PROVIDER='antigravity'"), posixRes.overwriteCommand);
-    assert.ok(posixRes.overwriteCommand.startsWith('export GH_CONFIG_DIR='), posixRes.overwriteCommand);
+    for (const part of [
+      `export GH_CONFIG_DIR='${cfgSlashed}'`,
+      "GH_TOKEN=''",
+      "GITHUB_TOKEN=''",
+      "GH_ENTERPRISE_TOKEN=''",
+      "GITHUB_ENTERPRISE_TOKEN=''",
+      "PACT_GH_PROVIDER='antigravity'",
+      `PATH='${shimSlashed}':"$PATH"`,
+    ]) {
+      assert.ok(posixRes.overwriteCommand.includes(part), `posix ${cmd}: missing ${part} in ${posixRes.overwriteCommand}`);
+    }
     assert.ok(posixRes.overwriteCommand.endsWith(`; ${cmd}`), posixRes.overwriteCommand);
   }
 
@@ -3102,13 +3122,77 @@ test('PACT-281 C3–C6: ghEnvRewrite validates table, rewrites gh run_command on
     chmodSync(join(ghShimDir, 'gh'), 0o755);
   }
 
-  // End-to-end through antigravity.mjs wrapper: emits allow (never auto_approve) + overwrite on run_command.
+  // Symlinked/junctioned gh-shim or gh-config directories deny fail-closed.
+  const linkKind = process.platform === 'win32' ? 'junction' : 'dir';
+  const altShim = join(at.home, 'alt-shim');
+  mkdirSync(altShim, { recursive: true });
+  writeFileSync(join(altShim, '.pact-gh-shim'), '');
+  writeFileSync(join(altShim, 'gh'), '#!/bin/sh\n', { mode: 0o755 });
+  writeFileSync(join(altShim, 'gh.ps1'), '# ps1\r\n');
+  rmSync(ghShimDir, { recursive: true, force: true });
+  symlinkSync(altShim, ghShimDir, linkKind);
+  const symShim = ask('gh pr view 1');
+  assert.equal(symShim?.decision, 'deny', 'symlinked gh-shim directory denies');
+  assert.ok(symShim?.reason?.includes('NEXT:'), symShim?.reason);
+  rmSync(ghShimDir, { recursive: true, force: true });
+  mkdirSync(ghShimDir, { recursive: true });
+  writeFileSync(join(ghShimDir, '.pact-gh-shim'), '');
+  writeFileSync(join(ghShimDir, 'gh'), '#!/bin/sh\n', { mode: 0o755 });
+  writeFileSync(join(ghShimDir, 'gh.ps1'), '# ps1\r\n');
+
+  const altCfg = join(at.home, 'alt-cfg');
+  mkdirSync(altCfg, { recursive: true });
+  writeFileSync(join(altCfg, 'hosts.yml'), guard.GH_PLACEHOLDER_HOSTS);
+  rmSync(ghCfgDir, { recursive: true, force: true });
+  symlinkSync(altCfg, ghCfgDir, linkKind);
+  assert.equal(ask('gh pr view 1')?.decision, 'deny', 'symlinked gh-config directory denies');
+  rmSync(ghCfgDir, { recursive: true, force: true });
+  mkdirSync(ghCfgDir, { recursive: true });
+  writeFileSync(join(ghCfgDir, 'hosts.yml'), guard.GH_PLACEHOLDER_HOSTS);
+
+  // Unpinned antigravity in github.json denies with NEXT:.
+  const pinFile = join(pactDir, 'github.json');
+  const origPin = JSON.parse(readFileSync(pinFile, 'utf8'));
+  const withoutAg = { ...origPin, apps: { claude: origPin.apps.claude } };
+  writeFileSync(pinFile, JSON.stringify(withoutAg));
+  const unpinnedRes = ask('gh pr view 1');
+  assert.equal(unpinnedRes?.decision, 'deny', 'unpinned antigravity denies');
+  assert.ok(unpinnedRes?.reason?.includes('NEXT:'), unpinnedRes?.reason);
+  writeFileSync(pinFile, JSON.stringify(origPin));
+
+  // Shell-unsafe home path (badPath: ; on Windows, : on POSIX) denies with NEXT:.
+  const badSep = process.platform === 'win32' ? ';' : ':';
+  const badHome = join(tempDir(t, 'pact-badpath-'), `home${badSep}bad`);
+  const badPact = join(badHome, '.pact');
+  mkdirSync(join(badPact, 'guard'), { recursive: true });
+  mkdirSync(join(badPact, 'gh-config'), { recursive: true });
+  mkdirSync(join(badPact, 'gh-shim'), { recursive: true });
+  writeFileSync(join(badPact, 'gh-config', 'hosts.yml'), guard.GH_PLACEHOLDER_HOSTS);
+  writeFileSync(join(badPact, 'gh-shim', '.pact-gh-shim'), '');
+  writeFileSync(join(badPact, 'gh-shim', 'gh'), '#!/bin/sh\n', { mode: 0o755 });
+  writeFileSync(join(badPact, 'gh-shim', 'gh.ps1'), '# ps1\r\n');
+  writeFileSync(join(badPact, 'github.json'), JSON.stringify(origPin));
+  const badTable = join(badPact, 'guard', 'rules.json');
+  writeFileSync(badTable, JSON.stringify({ rules: core.guardRules(['cleaner', 'signet', 'agent-identity']), identity: { enabled: true, posterOn: true, ghEnvRewrite: { antigravity: true } } }));
+  const badPathRes = guard.answerCall({
+    command: 'gh pr view 1',
+    provider: 'antigravity',
+    cwd: ownerRepo.work,
+    canOverwrite: true,
+    env: { HOME: badHome, USERPROFILE: badHome },
+    tableFile: badTable,
+    platform: process.platform,
+    shell: process.platform === 'win32' ? 'powershell' : 'bash',
+  });
+  assert.equal(badPathRes?.decision, 'deny', 'shell-unsafe home path denies');
+  assert.ok(badPathRes?.reason?.includes('NEXT:'), badPathRes?.reason);
+
+  // End-to-end through antigravity.mjs wrapper: emits allow + overwrite on run_command.
   const wrapRes = runHook(at, 'antigravity', {
     toolCall: { name: 'run_command', args: { CommandLine: 'gh pr view 1', Cwd: ownerRepo.work } },
   }, { env: envInherited });
   assert.equal(wrapRes.code, 0, JSON.stringify(wrapRes));
   const out = JSON.parse(wrapRes.stdout);
   assert.equal(out.decision, 'allow');
-  assert.notEqual(out.decision, 'auto_approve');
   assert.ok(out.overwrite?.CommandLine?.includes("PACT_GH_PROVIDER='antigravity'"), JSON.stringify(out));
 });

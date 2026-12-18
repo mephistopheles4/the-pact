@@ -1041,8 +1041,14 @@ test('PACT-281 C1, C2: with Antigravity taken and pinned, apply writes gh-env fi
   assert.equal(table.identity.ghEnvState, undefined, 'Antigravity never lands in ghEnvState');
   assert.deepEqual(table.identity.ghEnvRewrite, { antigravity: true });
   assert.deepEqual(refreshes(h).map(r => r.provider), ['antigravity']);
-  // Second apply is a no-op and does not re-run refresh.
-  assert.match(install(repo, h, { env: NO_SESSION }).stdout, /^Nothing to do\.\r?$/m);
+  // Second dry run is a no-op and does not plan another refresh; CLAUDECODE=1 still works without a recorded PATH.
+  const again = install(repo, h, { env: NO_SESSION });
+  passed(again);
+  assert.match(again.stdout, /^Nothing to do\.\r?$/m);
+  assert.doesNotMatch(again.stdout, /gh-app\.mjs refresh/);
+  const inClaude = install(repo, h, { env: { ...NO_SESSION, CLAUDECODE: '1' } });
+  passed(inClaude);
+  assert.doesNotMatch(inClaude.stdout, /WARN: gh environment: skipped/);
   // C2: turning agent-identity off removes ghEnvRewrite and cleans up gh-env files and folders.
   put(h, '.pact/config.json', { ...json(h, '.pact/config.json'), settings: { 'agent-identity': false } });
   passed(applyBound(repo, h, { env: NO_SESSION }));
