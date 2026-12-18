@@ -848,6 +848,8 @@ test('PACT-52: each usage refusal prints a NEXT line that says what to do, above
     [['show', '--zzbogus'], 'usage/unknown-option', /`--recoverable`.*`--repo <dir>`.*`--worktree <name>`.*`--yes <tag>.*`--override <folder>=<tag>/],
     [['show', '--repo'], 'usage/value', /takes a value straight after it/],
     [['show', '--recoverable', '--recoverable'], 'usage/repeated', /once each/],
+    // PACT-289 C5: a switch given a value is no option: --recoverable=no would read as on.
+    [['show', '--recoverable=no'], 'usage/unknown-option', /`--recoverable`/],
     [['show', '--worktree', '../zzname'], 'usage/worktree-name', /plain folder name.*letters and digits in any script, combining marks, dot, underscore, dash, plus and at, starting with a letter, digit or underscore.*no slash.*Copy the name from a show block and run again/],
     [['remove', '--yes', 'zzxyz'], 'usage/tag', /10-character tags.*16-character override tags/],
     [['remove', '--override', 'zz/b=0123456789abcdef'], 'usage/override-name', /<folder>=<tag>.*letters and digits in any script, combining marks, dot, underscore, dash, plus and at, starting with a letter, digit or underscore.*no slash.*Copy the pair from the show block and run again/],

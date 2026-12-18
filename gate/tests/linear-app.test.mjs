@@ -1504,3 +1504,11 @@ test('with 1Password, guide prints op references, naming an item by its ID when 
   assert.match(text, /can't be named in a reference: rename the vault or item with only letters, digits, spaces, dots, underscores and dashes/);
   assert.doesNotMatch(text, / setup --provider /);
 });
+
+// PACT-289 C5: a switch given a value is refused (--replace=no would read as on); a value never starts with a dash, in either form.
+test('parseArgs: a switch takes no value, and no value starts with a dash', () => {
+  assert.equal(parseArgs(['mint', '--provider=claude', '--background']).flags['--background'], true);
+  for (const argv of [['mint', '--provider', 'claude', '--background=no'], ['setup', '--provider', 'claude', '--replace=no'], ['mint', '--provider=-x']]) {
+    assert.throws(() => parseArgs(argv), e => e.id === 'usage', argv.join(' '));
+  }
+});

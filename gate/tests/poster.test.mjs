@@ -690,7 +690,8 @@ for (const [id, argv, expected] of [
   ['no-surface', ['--post', 'post.json'], ['usage/surface argument 1']],
   ['no-arguments', [], ['usage/surface argument 1']],
   ['unknown-surface', ['issues', '--post', 'post.json'], ['usage/surface argument 1']],
-  ['equals-form', ['issue', '--post=post.json'], ['usage/unknown-option argument 2', 'usage/missing-option option --post']],
+  // PACT-289 C5: --post=<file> is Node's form of --post <file>; a switch given a value is no option: --dry-run=no would read as on.
+  ['switch-with-value', ['issue', '--post=post.json', '--dry-run=no'], ['usage/unknown-option argument 3']],
   ['positional', ['issue', '--post', 'post.json', 'stray'], ['usage/argument argument 4']],
   ['flag-with-value', ['issue', '--post', 'post.json', '--dry-run', 'yes'], ['usage/argument argument 5']],
   ['missing-value-last', ['issue', '--post'], ['usage/missing-value option --post']],

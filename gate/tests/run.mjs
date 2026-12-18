@@ -36,6 +36,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:pat
 import { posix } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 import { fileURLToPath } from 'node:url';
+import { parseArgs as tokenise } from 'node:util';
 import { COPY_DIRS, COPY_FILES } from './copy-list.mjs';
 
 export const TIERS = Object.freeze(['changed', 'fast', 'full']);
@@ -437,34 +438,33 @@ const PLAIN_REASON = /^[A-Za-z0-9 .,;:()-]{1,80}$/;
 
 export function parseArgs(argv) {
   const opts = { tier: null, reporter: null, record: null, base: null, skips: null, list: false, hostFallback: null };
-  for (let i = 0; i < argv.length; i += 1) {
-    const a = argv[i];
-    // The = form only (#383): the agent hook frees a host run by that one token.
-    if (a === '--host-fallback') return { error: '--host-fallback takes its reason after =' };
-    if (a.startsWith('--host-fallback=')) {
-      const reason = a.slice('--host-fallback='.length).trim();
+  const valued = { type: /** @type {const} */ ('string') };
+  const options = { reporter: valued, record: valued, base: valued, skips: valued, 'host-fallback': valued, list: { type: /** @type {const} */ ('boolean') } };
+  for (const t of tokenise({ args: argv, options, strict: false, allowPositionals: true, tokens: true }).tokens) {
+    if (t.kind === 'option-terminator') continue;
+    // A switch given a value is no option: --list=no would read as on.
+    const known = t.kind === 'option' && Object.hasOwn(options, t.name) && !(t.name === 'list' && t.value !== undefined);
+    // A word the runner can't place, after a reason, is most likely the rest of
+    // an unquoted reason that PowerShell split: say so, and name none of it.
+    const stray = opts.hostFallback !== null && (t.kind === 'positional' ? !(opts.tier === null && TIERS.includes(t.value)) : !known);
+    if (stray) return { error: 'quote the --host-fallback reason - it reached the runner as more than one argument' };
+    if (t.kind === 'positional') {
+      if (opts.tier !== null) return { error: `a second tier ${t.value}` };
+      opts.tier = t.value;
+    } else if (!known) return { error: `unknown option ${argv[t.index]}` };
+    else if (t.name === 'host-fallback') {
+      // The = form only (#383): the agent hook frees a host run by that one token.
+      if (!t.inlineValue) return { error: '--host-fallback takes its reason after =' };
+      const reason = String(t.value).trim();
       if (reason === '') return { error: '--host-fallback needs a reason' };
       // The reason may reach a posted record, so it is a short reason in
       // plain words, and a refusal echoes none of it (#383, data-lens D1).
       // The refusals here pass through SHOWN, so they hold none of its marks.
       if (!PLAIN_REASON.test(reason) || reason.split(' ').some(w => w.length > 24)) return { error: '--host-fallback takes a short reason in plain words - at most 80 letters and digits and spaces and basic punctuation - no word over 24' };
       opts.hostFallback = reason;
-      continue;
-    }
-    const eq = a.indexOf('=');
-    const [flag, inline] = a.startsWith('--') && eq > 0 ? [a.slice(0, eq), a.slice(eq + 1)] : [a, null];
-    // A word the runner can't place, after a reason, is most likely the rest of
-    // an unquoted reason that PowerShell split: say so, and name none of it.
-    const stray = opts.hostFallback !== null && (a.startsWith('-') ? !['--reporter', '--record', '--base', '--skips', '--list'].includes(flag) : !(opts.tier === null && TIERS.includes(a)));
-    if (stray) return { error: 'quote the --host-fallback reason - it reached the runner as more than one argument' };
-    if (flag === '--reporter' || flag === '--record' || flag === '--base' || flag === '--skips') {
-      const v = inline ?? argv[(i += 1)];
-      if (v === undefined || v === '') return { error: `${flag} needs a value` };
-      opts[flag.slice(2)] = v;
-    } else if (a === '--list') opts.list = true;
-    else if (a.startsWith('-')) return { error: `unknown option ${a}` };
-    else if (opts.tier !== null) return { error: `a second tier ${a}` };
-    else opts.tier = a;
+    } else if (t.name === 'list') opts.list = true;
+    else if (t.value === undefined || t.value === '') return { error: `--${t.name} needs a value` };
+    else opts[t.name] = t.value;
   }
   if (opts.tier === null) return { error: 'no tier' };
   if (!TIERS.includes(opts.tier)) return { error: `unknown tier ${opts.tier}` };

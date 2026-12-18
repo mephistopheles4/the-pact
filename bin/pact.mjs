@@ -17,6 +17,7 @@ import { homedir } from 'node:os';
 import { delimiter, isAbsolute, join } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
+import { parseArgs as tokenise } from 'node:util';
 
 const REPO_URL = 'https://github.com/mephistopheles4/the-pact.git';
 const KEEP_CLONES = 3;
@@ -55,13 +56,17 @@ export const NEXT_FOR = Object.freeze({
 function parseArgs(argv) {
   const out = { choice: null, home: null, channel: null, release: null };
   const usage = () => refuse('bootstrap-args', 'the command takes --default or --builder, --home <path>, and one of --channel stable|beta or --release v1.<n>.0[-beta.<k>], each once. It never applies: run the apply line the dry run prints.');
-  for (let i = 0; i < argv.length; i += 1) {
-    const w = argv[i];
-    if ((w === '--default' || w === '--builder') && out.choice === null) out.choice = w.slice(2);
-    else if (w === '--home' && out.home === null && i + 1 < argv.length) out.home = argv[(i += 1)];
-    else if (w === '--channel' && out.channel === null && i + 1 < argv.length && ['stable', 'beta'].includes(argv[i + 1])) out.channel = argv[(i += 1)];
-    else if (w === '--release' && out.release === null && i + 1 < argv.length && TAG.test(argv[i + 1])) out.release = argv[(i += 1)];
-    else usage();
+  const types = /** @type {const} */ ({ default: { type: 'boolean' }, builder: { type: 'boolean' }, home: { type: 'string' }, channel: { type: 'string' }, release: { type: 'string' } });
+  for (const t of tokenise({ args: argv, options: types, strict: false, allowPositionals: true, tokens: true }).tokens) {
+    if (t.kind !== 'option' || !Object.hasOwn(types, t.name)) usage();
+    // A choice takes no value: --default=no would read as on.
+    else if (t.name === 'default' || t.name === 'builder') {
+      if (out.choice !== null || t.value !== undefined) usage();
+      out.choice = t.name;
+    }
+    else if (out[t.name] !== null || t.value === undefined) usage();
+    else if (t.name === 'channel' ? !['stable', 'beta'].includes(t.value) : t.name === 'release' && !TAG.test(t.value)) usage();
+    else out[t.name] = t.value;
   }
   if (out.channel !== null && out.release !== null) usage();
   return out;

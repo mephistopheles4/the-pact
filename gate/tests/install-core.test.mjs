@@ -110,11 +110,17 @@ test('the command line: a refusal never shows a value, only cleaned option names
   assert.match(r.out, /\(--x\?y\)/);
 });
 
-test('the command line: a value typed after = in an option word is never shown, only the name before it', () => {
-  const r = decided(() => core.parseArgs(['--home=C:\\SECRETMARK\\x'], 'win32'));
+test('the command line: a value typed after = in an unknown option word is never shown, only the name before it', () => {
+  const r = decided(() => core.parseArgs(['--hom=C:\\SECRETMARK\\x'], 'win32'));
   assert.deepEqual(r.fails, ['args-unread']);
   assert.ok(!r.out.includes('SECRETMARK'), r.out);
-  assert.match(r.out, /\(--home\)/);
+  assert.match(r.out, /\(--hom\)/);
+});
+
+// PACT-289 C5: a value takes its option's = form, and a switch given a value is unread: --apply=false must never apply.
+test('the command line: --home=<path> reads as --home <path>, and --apply=false is refused', () => {
+  assert.equal(core.parseArgs(['--home=C:\\h'], 'win32').home, 'C:\\h');
+  assert.deepEqual(decided(() => core.parseArgs(['--apply=false', '--commit', 'a'.repeat(40)], 'win32')).fails, ['args-unread']);
 });
 
 test('the apply line quotes each path and carries --project-folder, the commit and the hash (S12)', () => {

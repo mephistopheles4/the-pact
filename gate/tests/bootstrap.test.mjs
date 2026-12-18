@@ -339,6 +339,8 @@ test('bootstrap: refuses a bad channel, a bad or major tag, both together, or a 
     ['--default', '--release'],
     ['--default', '--channel', 'beta', '--release', 'v1.1.0'],
     ['--default', '--release', 'v1.1.0', '--release', 'v1.1.0'],
+    // PACT-289 C5: a choice given a value is refused: --default=no would read as on.
+    ['--default=no'],
   ]) {
     const got = await run(t, 'file:///nowhere-at-all', { argv });
     assert.equal(got.code, 1, argv.join(' '));

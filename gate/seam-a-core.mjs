@@ -58,6 +58,7 @@ import { createHash } from 'node:crypto';
 import { lstatSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseArgs as tokenise } from 'node:util';
 import { BUILDER_KIT, PACT_COMMANDS, PACT_MODULES, PACT_TOOLS, Refused, Report, inKit, readStrictJson, safePath, scanText, shown } from './shared.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -778,9 +779,10 @@ function parseArgs(argv, report) {
   const usage = () => report.fail('usage', null, null, 'usage: node seam-a.mjs <stage root> --commands <none | name,name,...> --tools <none | name,...> --compact <on | off> --usage <on | off> --harness <none | id:parts,...>');
   if (argv.length === 0 || argv[0] === '' || argv[0].startsWith('-')) return usage();
   const given = { '--commands': [], '--tools': [], '--compact': [], '--usage': [], '--harness': [] };
-  for (let i = 1; i < argv.length; i += 2) {
-    if (!Object.hasOwn(given, argv[i])) return usage();
-    given[argv[i]].push(argv[i + 1]);
+  const options = Object.fromEntries(Object.keys(given).map(f => [f.slice(2), { type: /** @type {const} */ ('string') }]));
+  for (const t of tokenise({ args: argv.slice(1), options, strict: false, allowPositionals: true, tokens: true }).tokens) {
+    if (t.kind !== 'option' || !Object.hasOwn(options, t.name)) return usage();
+    given[`--${t.name}`].push(t.value);
   }
   // One list's option: its names, or undefined after recording the refusal.
   const list = (flag, names, rules, what, plural) => {
