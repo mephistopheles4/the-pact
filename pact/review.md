@@ -482,8 +482,8 @@ when no other row answers the sentence.
     the stack merges, as the tracker doc says.
   - **Merge the whole stack at once when all of it is reviewed.** After a merge
     of only the lower ones, GitHub rebases those above: their heads are new and
-    their checks run again. The old review holds only if the pull request's diff
-    is unchanged. Then merge it once its checks pass.
+    their checks run again. My approval carries to the new heads: never ask
+    for it again. Merge once their checks pass.
 
 ## Lens dispositions
 
