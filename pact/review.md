@@ -483,7 +483,7 @@ when no other row answers the sentence.
   - **Merge the whole stack at once when all of it is reviewed.** After a merge
     of only the lower ones, GitHub rebases those above: their heads are new and
     their checks run again. The stack's review and my approval of it carry to
-    the new heads: never ask for either again. Merge once their checks pass.
+    the new heads. Merge once their checks pass.
 
 ## Lens dispositions
 
