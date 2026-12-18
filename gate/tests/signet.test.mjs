@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, utimesSync, w
 import { createHash } from 'node:crypto';
 import { join, parse } from 'node:path';
 import { test } from 'node:test';
-import { BACKENDS, FORBIDDEN_ARGS, HELP, NEXT, NODE_OPTIONS_CARRIER, OP_PIN_TARGET, PIN_TARGET, REASONS, configFile, dataDir, insideHere, logFile, main, opConfigDir, opPinFile, opTokenTarget, passCliKeyName, pinFile, readHidden, refusalLines, sessionDir, tokenTarget } from '../../pact/tools/signet.mjs';
+import { BACKENDS, FORBIDDEN_ARGS, HELP, NEXT, NODE_OPTIONS_CARRIER, OP_PIN_TARGET, PIN_TARGET, REASONS, configFile, dataDir, insideHere, logFile, main, opConfigDir, opPinFile, opTokenTarget, parseArgs, passCliKeyName, pinFile, readHidden, refusalLines, sessionDir, tokenTarget } from '../../pact/tools/signet.mjs';
 import { REPO } from './text.mjs';
 import { tempDir } from './tree.mjs';
 
@@ -1250,4 +1250,12 @@ test('help is one text naming both managers\' references, whatever the setting',
   assert.ok(HELP.includes('pass://<vault>/<item>/<field>') && HELP.includes('op://<vault>/<item>/[<section>/]<field>'));
   assert.ok(HELP.includes('status --provider <p>'));
   assert.ok(!Object.values(BACKENDS).some(b => Object.hasOwn(b, 'help')));
+});
+
+// PACT-289 C5: a value never starts with a dash, in either form, so no flag is swallowed as a secret's reason; run's words after -- are its command.
+test('parseArgs: no value starts with a dash, and the words after run\'s -- are the command', () => {
+  assert.deepEqual(parseArgs(['run', '--provider=claude', '--reason', 'r', '--', 'probe', '--x']).command, ['probe', '--x']);
+  for (const argv of [['run', '--provider', 'claude', '--reason', '--secret', 'A=x', '--', 'p'], ['run', '--provider', 'claude', '--reason=-r', '--', 'p']]) {
+    assert.throws(() => parseArgs(argv), e => e.id === 'usage', argv.join(' '));
+  }
 });

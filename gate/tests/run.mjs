@@ -453,7 +453,7 @@ export function parseArgs(argv) {
       opts.tier = t.value;
     } else if (!known) return { error: `unknown option ${argv[t.index]}` };
     else if (t.name === 'host-fallback') {
-      // The = form only (#383): the agent hook frees a host run by that one token.
+      // The = form only (#383): the athanor hook frees a host run by that one token.
       if (!t.inlineValue) return { error: '--host-fallback takes its reason after =' };
       const reason = String(t.value).trim();
       if (reason === '') return { error: '--host-fallback needs a reason' };

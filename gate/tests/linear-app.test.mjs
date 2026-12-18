@@ -1508,7 +1508,7 @@ test('with 1Password, guide prints op references, naming an item by its ID when 
 // PACT-289 C5: a switch given a value is refused (--replace=no would read as on); a value never starts with a dash, in either form.
 test('parseArgs: a switch takes no value, and no value starts with a dash', () => {
   assert.equal(parseArgs(['mint', '--provider=claude', '--background']).flags['--background'], true);
-  for (const argv of [['mint', '--provider', 'claude', '--background=no'], ['setup', '--provider', 'claude', '--replace=no'], ['mint', '--provider=-x']]) {
+  for (const argv of [['mint', '--provider', 'claude', '--background=no'], ['setup', '--provider', 'claude', '--name', 'x', '--client-id', 'y', '--client-secret', 'z', '--replace=no'], ['mint', '--provider=-x']]) {
     assert.throws(() => parseArgs(argv), e => e.id === 'usage', argv.join(' '));
   }
 });

@@ -352,7 +352,6 @@ export const EXAMPLES = Object.freeze({
 
 // ---------------------------------------------------------------- the command line
 
-
 /** The fixed line after an old option (S5.5): no argument the session gave reaches it. */
 export const OLD_OPTION_NEXT = 'NEXT: the poster takes a JSON post now: <surface> --post <file>. See node poster.mjs schema and the Posting section of ~/.pact/review.md; never post with plain gh.';
 

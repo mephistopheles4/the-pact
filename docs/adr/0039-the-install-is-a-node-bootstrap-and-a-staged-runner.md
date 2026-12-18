@@ -21,6 +21,7 @@
 - **The command line is strict.** It accepts `--apply --commit <id>`, `--rendered-hash`, `--claude-home`, `--review-folder` and `--project-folder`, spelled exactly, with no prefix matching and no `--name=value` form. Nothing is read from the environment to set an option.
   - Every `--apply` is bound to the commit its dry run printed.
   - A folder option accepts only a full path in safe characters, never a network or device path.
+  - **Amended by PACT-289 (2026-12-18):** the words go through `node:util` `parseArgs`, so a valued option also takes `--name=value`, and `--` ends the options (the lead's decision 122). A switch given a value, such as `--apply=false`, is unread, so it never applies. Prefix matching stays refused.
 - **The dry run prints the apply command,** runnable as typed, with each path single-quoted.
 - **The same record.** `.pact-install.json` keeps its shape, so either installer can follow the other.
 - **The Node floor is the current LTS, 24** (#153, D4 as amended at move 3). Node 24 has `context.source` and `JSON.rawJSON`, which the settings merge uses to keep an owner's numbers exact.
