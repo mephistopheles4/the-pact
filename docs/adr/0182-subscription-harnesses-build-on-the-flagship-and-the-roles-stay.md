@@ -18,7 +18,7 @@ On Claude Code and Antigravity the pact runs on flat-rate subscriptions, not met
 ## Why the roles stay
 
 - **The subsidy is a pricing choice that can change.** If subscription pricing shifts back, moving the executor is a one-line change to `harnesses/known.json`, with no rule or schema edit.
-- **Metered surfaces keep the API gap.** GitHub Actions CI bills at API rates, so `.github/workflows/claude.yml` stays on `claude-sonnet-5-5`.
+- **Metered surfaces keep the API gap.** GitHub Actions CI bills at API rates, so `.github/workflows/claude.yml` stays on `claude-sonnet-5-5`. (That workflow is retired by [ADR 0213](0213-the-claude-workflow-is-retired.md).)
 - **Codex already shares one model** across both roles and keeps all three role names intact.
 
 ## What it costs
