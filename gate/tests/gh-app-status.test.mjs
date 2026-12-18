@@ -337,3 +337,25 @@ test('PACT-259 C3: status reads ghEnv per provider, the old true as claude alone
   assert.equal(await line('antigravity', { claude: true, antigravity: true }), 'gh environment: installed');
   for (const bad of [{ claude: 'yes' }, { claude: true, other: true }, [], false, {}]) assert.equal(await line('claude', bad), 'gh environment: not installed', JSON.stringify(bad));
 });
+
+// PACT-281 C7: status reads ghEnvRewrite.antigravity and reports installed (hook rewrite) without falsely flagging ambient PATH.
+test('PACT-281 C7: status reports gh environment: installed (hook rewrite) when ghEnvRewrite.antigravity is set', async t => {
+  const r = await run(t, { helpers: GOOD }, {
+    provider: 'antigravity',
+    setup: w => {
+      mkdirSync(join(w.home, '.pact', 'guard'));
+      writeFileSync(join(w.home, '.pact', 'guard', 'rules.json'), JSON.stringify({ rules: [], identity: { enabled: true, posterOn: true, ghEnvRewrite: { antigravity: true } } }));
+    },
+  });
+  assert.ok(r.lines.includes('gh environment: installed (hook rewrite)'), r.lines.join(' | '));
+  assert.ok(r.lines.includes('gh shim first: injected per run_command by hook (not in ambient PATH)'), r.lines.join(' | '));
+  assert.ok(r.lines.includes('PATH since install: injected per run_command'), r.lines.join(' | '));
+  const other = await run(t, { helpers: GOOD }, {
+    provider: 'codex',
+    setup: w => {
+      mkdirSync(join(w.home, '.pact', 'guard'));
+      writeFileSync(join(w.home, '.pact', 'guard', 'rules.json'), JSON.stringify({ rules: [], identity: { enabled: true, posterOn: true, ghEnvRewrite: { antigravity: true } } }));
+    },
+  });
+  assert.ok(other.lines.includes('gh environment: not installed'), other.lines.join(' | '));
+});

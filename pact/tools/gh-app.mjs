@@ -2168,12 +2168,17 @@ function ghEnvLines(io, provider) {
   // Code's alone; any other shape names none), or the install record holding what it wrote for this provider: Claude
   // Code's settings env, or Codex's config.toml entries, each with PATH. Only ghEnv turns the guard's parser off.
   let holds = false;
+  let rewrites = false;
   try {
-    const ghEnv = JSON.parse(read(join(pact, 'guard', 'rules.json')) ?? 'null')?.identity?.ghEnv;
+    const id = JSON.parse(read(join(pact, 'guard', 'rules.json')) ?? 'null')?.identity;
+    const ghEnv = id?.ghEnv;
     const named = ghEnv === true ? { claude: true } : ghEnv;
     holds = isObject(named) && Object.keys(named).length > 0 && Object.entries(named).every(([k, v]) => PROVIDERS.includes(k) && v === true) && named[provider] === true;
+    const rw = id?.ghEnvRewrite;
+    rewrites = isObject(rw) && Object.keys(rw).length > 0 && Object.entries(rw).every(([k, v]) => k === 'antigravity' && v === true) && rw[provider] === true;
   } catch {
     holds = false;
+    rewrites = false;
   }
   /** @type {any[] | undefined} */
   let entries;
@@ -2186,7 +2191,7 @@ function ghEnvLines(io, provider) {
   const pathKey = provider === 'claude' ? 'env.PATH' : 'shell_environment_policy.set.PATH';
   const recordedPath = entries?.find(e => e?.key === pathKey && e?.harness === provider && typeof e.value === 'string')?.value;
   const installed = holds || recordedPath !== undefined;
-  const out = [`gh environment: ${installed ? 'installed' : 'not installed'}`];
+  const out = [`gh environment: ${installed ? 'installed' : rewrites ? 'installed (hook rewrite)' : 'not installed'}`];
   const tokens = GH_TOKEN_KEYS.filter(k => (envGet(io.env, k) ?? '') !== '');
   out.push(`gh token in environment: ${tokens.length ? tokens.join(', ') : 'none'}`);
   const cfgDir = join(pact, 'gh-config');
@@ -2224,9 +2229,10 @@ function ghEnvLines(io, provider) {
   });
   const at = dirs.findIndex(marked);
   const ahead = at < 0 ? [] : dirs.slice(0, at).filter(holdsGh);
-  out.push(`gh shim first: ${at < 0 ? 'no (not on PATH)' : ahead.length ? `no: ${ahead.join(', ')}` : 'yes'}`);
+  out.push(`gh shim first: ${at < 0 ? (rewrites ? 'injected per run_command by hook (not in ambient PATH)' : 'no (not on PATH)') : ahead.length ? `no: ${ahead.join(', ')}` : 'yes'}`);
   let since = 'not recorded';
-  if (envGet(io.env, 'CLAUDECODE') !== undefined) since = 'not checked in a session';
+  if (rewrites && recordedPath === undefined) since = 'injected per run_command';
+  else if (envGet(io.env, 'CLAUDECODE') !== undefined) since = 'not checked in a session';
   else if (recordedPath !== undefined) since = recordedPath === ghPathNow(io, join(pact, 'gh-shim')) ? 'same' : 'changed';
   out.push(`PATH since install: ${since}`);
   return out;

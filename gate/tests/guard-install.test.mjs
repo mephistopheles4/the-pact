@@ -664,14 +664,14 @@ test('PACT-258 C1: the identity rows install with agent-identity on every platfo
   assert.ok(OLD_ROW_DENY.length === 18 && dropped.every(l => /gh auth|--config-env/.test(l)), dropped.join('\n'));
   rows(h);
   assert.deepEqual(record(h).entries.filter(e => OLD_ROW_DENY.includes(e.value)), []);
-  // Codex and Antigravity without Claude Code: the same rows; Codex's gh environment, which the table names as written, not holding (S4.1, S5.2), and none for Antigravity.
+  // Codex and Antigravity without Claude Code: the same rows; Codex's gh environment in ghEnvState (S4.1, S5.2), and Antigravity's in ghEnvRewrite (PACT-281).
   const two = await seedIdentityHome(t, { harnesses: { install: ['codex', 'antigravity'] } });
   put(two, CODEX, { hooks: {} });
   put(two, AG, {});
   const dryTwo = run(two, { CLAUDE_CODE_REMOTE: undefined, CLAUDECODE: undefined });
   assert.match(dryTwo.stdout, /^\.codex\/config\.toml: gh environment would be written\r?$/m, dryTwo.out);
   assert.match(readFileSync(at(two, '.codex/config.toml'), 'utf8'), /^PACT_GH_PROVIDER = "codex"$/m);
-  assert.deepEqual(json(two, '.pact/guard/rules.json'), JSON.parse(core.guardTableText(core.guardRules(['agent-identity']), { enabled: true, posterOn: false, ghEnvState: { codex: true } })));
+  assert.deepEqual(json(two, '.pact/guard/rules.json'), JSON.parse(core.guardTableText(core.guardRules(['agent-identity']), { enabled: true, posterOn: false, ghEnvState: { codex: true }, ghEnvRewrite: { antigravity: true } })));
   assert.ok(rowIds(two).includes('identity-gh-auth-token'));
 });
 
@@ -1022,4 +1022,43 @@ test('PACT-186 C18: with the gh environment applied, claude.cmd names the instal
   const reason = JSON.parse(r.stdout).hookSpecificOutput.permissionDecisionReason;
   assert.match(reason, /\(rule identity-gh-auth-token\)/);
   assert.doesNotMatch(reason, /could not start/);
+});
+
+// PACT-281 C1, C2: Antigravity-only install writes the shared gh-env files, records ghEnvRewrite.antigravity, refreshes antigravity, and cleans up on off; unpinned prints notice.
+test('PACT-281 C1, C2: with Antigravity taken and pinned, apply writes gh-env files, sets ghEnvRewrite.antigravity, refreshes antigravity, and cleans up on off; unpinned prints notice', async t => {
+  const repo = ghRepo(t);
+  const h = await seedIdentityHome(t, { harnesses: { install: ['antigravity'] } });
+  put(h, AG, {});
+  const dry = install(repo, h, { env: NO_SESSION });
+  passed(dry);
+  assert.match(dry.stdout, /the apply runs gh-app\.mjs refresh for antigravity, which calls GitHub as you \(the pin check\)/, dry.out);
+  const applied = applyBound(repo, h, { env: NO_SESSION });
+  passed(applied);
+  for (const [, dest] of core.GH_ENV_FILES) assert.ok(existsSync(at(h, dest)), `${dest} exists`);
+  if (!WIN) assert.equal(statSync(at(h, '.pact/gh-shim/gh')).mode & 0o777, 0o755, 'POSIX shim is executable');
+  const table = json(h, '.pact/guard/rules.json');
+  assert.equal(table.identity.ghEnv, undefined, 'Antigravity never lands in ghEnv');
+  assert.equal(table.identity.ghEnvState, undefined, 'Antigravity never lands in ghEnvState');
+  assert.deepEqual(table.identity.ghEnvRewrite, { antigravity: true });
+  assert.deepEqual(refreshes(h).map(r => r.provider), ['antigravity']);
+  // Second apply is a no-op and does not re-run refresh.
+  assert.match(install(repo, h, { env: NO_SESSION }).stdout, /^Nothing to do\.\r?$/m);
+  // C2: turning agent-identity off removes ghEnvRewrite and cleans up gh-env files and folders.
+  put(h, '.pact/config.json', { ...json(h, '.pact/config.json'), settings: { 'agent-identity': false } });
+  passed(applyBound(repo, h, { env: NO_SESSION }));
+  for (const [, dest] of core.GH_ENV_FILES) assert.ok(!existsSync(at(h, dest)), `${dest} removed`);
+  for (const dir of core.GH_ENV_FOLDERS) assert.ok(!existsSync(at(h, dir)), `${dir} removed`);
+  assert.ok(!existsSync(at(h, '.pact/guard/rules.json')), 'guard table removed when no switch stays on');
+  // Unpinned Antigravity prints the notice and sets no ghEnvRewrite.
+  const u = await seedIdentityHome(t, { harnesses: { install: ['antigravity'] } });
+  put(u, AG, {});
+  const pin = json(u, '.pact/github.json');
+  delete pin.apps.antigravity;
+  put(u, '.pact/github.json', pin);
+  const uDry = install(repo, u, { env: NO_SESSION });
+  passed(uDry);
+  assert.match(uDry.stdout, /gh environment: not installed for antigravity \(no antigravity app is pinned;/, uDry.out);
+  passed(applyBound(repo, u, { env: NO_SESSION }));
+  assert.equal(json(u, '.pact/guard/rules.json').identity.ghEnvRewrite, undefined);
+  for (const [, dest] of core.GH_ENV_FILES) assert.ok(!existsSync(at(u, dest)), `unpinned writes no ${dest}`);
 });

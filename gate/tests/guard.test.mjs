@@ -5,7 +5,7 @@
 // test are pact/guard/.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
@@ -2979,4 +2979,136 @@ test('PACT-246 C1–C3: Antigravity denies chained gh-app.mjs and poster.mjs cal
     toolCall: { name: 'run_command', args: { CommandLine: `node ${wrapPosterRef} pull-request --post C:/scratch/pr.json`, Cwd: wrapRepo.work } },
   }, { env: agEnv });
   assert.deepEqual(singleWrap, SILENT);
+});
+
+// PACT-281 C3, C4, C5, C6: Antigravity ghEnvRewrite table validation, narrowed trigger, locked 5-step precedence, fail-closed state checks, and wrapper output.
+test('PACT-281 C3–C6: ghEnvRewrite validates table, rewrites gh run_command on Windows and POSIX, enforces precedence, fails closed on bad state, and keeps typed input guarded', t => {
+  // Table validation: only antigravity: true, mutually exclusive with ghEnv and ghEnvState.
+  const doc = identity => JSON.stringify({ rules: ALL, identity: { enabled: true, posterOn: true, ...identity } });
+  for (const bad of [
+    { ghEnvRewrite: {} },
+    { ghEnvRewrite: { claude: true } },
+    { ghEnvRewrite: { codex: true } },
+    { ghEnvRewrite: { antigravity: false } },
+    { ghEnvRewrite: { antigravity: 'yes' } },
+    { ghEnv: { antigravity: true }, ghEnvRewrite: { antigravity: true } },
+    { ghEnvState: { antigravity: true }, ghEnvRewrite: { antigravity: true } },
+  ]) {
+    assert.throws(() => guard.parseTableDoc(doc(bad)), { code: 'table' }, JSON.stringify(bad));
+  }
+  assert.doesNotThrow(() => guard.parseTableDoc(doc({ ghEnv: { claude: true }, ghEnvState: { codex: true }, ghEnvRewrite: { antigravity: true } })));
+
+  // Build an isolated home with gh-config, gh-shim, github.json, gitconfig, and rules.json with ghEnvRewrite.antigravity.
+  const at = installed(t);
+  const { pactDir, ownerRepo } = makeWrapperPinAt(at, t);
+  const ghCfgDir = join(pactDir, 'gh-config');
+  const ghShimDir = join(pactDir, 'gh-shim');
+  mkdirSync(ghCfgDir, { recursive: true });
+  mkdirSync(ghShimDir, { recursive: true });
+  writeFileSync(join(ghCfgDir, 'hosts.yml'), guard.GH_PLACEHOLDER_HOSTS);
+  writeFileSync(join(ghShimDir, '.pact-gh-shim'), '');
+  writeFileSync(join(ghShimDir, 'gh'), '#!/bin/sh\n', { mode: 0o755 });
+  writeFileSync(join(ghShimDir, 'gh.ps1'), '# ps1\r\n');
+  const tableFile = join(at.dir, 'rules.json');
+  writeFileSync(tableFile, JSON.stringify({ rules: core.guardRules(['cleaner', 'signet', 'agent-identity']), identity: { enabled: true, posterOn: true, ghEnvRewrite: { antigravity: true } } }));
+
+  const envInherited = { HOME: at.home, USERPROFILE: at.home, PACT_GH_PROVIDER: 'claude', GH_CONFIG_DIR: ghCfgDir };
+  const ask = (command, opts = {}) => guard.answerCall({
+    command,
+    provider: 'antigravity',
+    cwd: ownerRepo.work,
+    canOverwrite: true,
+    env: envInherited,
+    tableFile,
+    platform: 'win32',
+    shell: 'powershell',
+    ...opts,
+  });
+
+  // C3: plain gh read and write (single and chained) get overwrite_allow with PACT_GH_PROVIDER='antigravity' (overriding inherited claude).
+  for (const cmd of ['gh auth status', 'gh pr view 1', 'gh pr create -t x -b y', 'gh pr list | Select-Object -First 1', 'bash -c "gh pr list"', 'echo $(gh api user)']) {
+    const winRes = ask(cmd);
+    assert.equal(winRes?.decision, 'overwrite_allow', cmd);
+    assert.ok(winRes.overwriteCommand.includes("$env:PACT_GH_PROVIDER='antigravity'"), winRes.overwriteCommand);
+    assert.ok(winRes.overwriteCommand.includes("$env:GH_TOKEN=''"), winRes.overwriteCommand);
+    assert.ok(winRes.overwriteCommand.endsWith(`; ${cmd}`), winRes.overwriteCommand);
+    const posixRes = ask(cmd, { platform: 'linux', shell: 'bash' });
+    assert.equal(posixRes?.decision, 'overwrite_allow', `posix ${cmd}`);
+    assert.ok(posixRes.overwriteCommand.includes("PACT_GH_PROVIDER='antigravity'"), posixRes.overwriteCommand);
+    assert.ok(posixRes.overwriteCommand.startsWith('export GH_CONFIG_DIR='), posixRes.overwriteCommand);
+    assert.ok(posixRes.overwriteCommand.endsWith(`; ${cmd}`), posixRes.overwriteCommand);
+  }
+
+  // C3: unrelated commands mentioning gh in comments/args are NOT rewritten.
+  for (const cmd of ['Write-Output "fix gh env"', 'curl https://example.com/gh', 'echo ok # gh']) {
+    assert.equal(ask(cmd), null, `should not rewrite: ${cmd}`);
+  }
+
+  // C4: locked 5-step precedence.
+  // 1. Table deny wins over ghEnvRewrite.
+  assert.equal(ask('gh auth token')?.decision, 'deny');
+  assert.equal(ask('gh config get oauth_token')?.decision, 'deny');
+  // 2. identity-git (single git write mentioning gh, and compound git + gh) wins over ghEnvRewrite.
+  const gitSingle = ask('git push origin gh');
+  assert.equal(gitSingle?.decision, 'overwrite_ask', 'git push origin gh goes to identity-git');
+  assert.ok(gitSingle?.overwriteCommand?.includes('gh-app.mjs'), gitSingle?.overwriteCommand);
+  const gitCommit = ask('git commit -m "fix gh env"');
+  assert.equal(gitCommit?.decision, 'overwrite_ask', 'git commit -m "fix gh env" goes to identity-git');
+  const gitCompound = ask('git commit -m "x" && gh pr create -t a -b b');
+  assert.equal(gitCompound?.decision, 'deny', 'compound git + gh denied by identity-git');
+  // 3. antigravity-chained-tool wins over ghEnvRewrite.
+  const toolPath = `${pactDir.replaceAll('\\', '/')}/tools/gh-app.mjs`;
+  const toolRef = toolPath.includes(' ') ? `'${toolPath}'` : toolPath;
+  const chained = ask(`node ${toolRef} status --provider antigravity; gh pr view 1`);
+  assert.equal(chained?.decision, 'deny');
+  assert.equal(chained?.id, 'antigravity-chained-tool');
+  // 5. Table ask combined with gh emits overwrite_ask (force_ask), never downgrades to allow.
+  const withAsk = ask(`${ONE['cleaner-override']}; gh pr view 1`);
+  assert.equal(withAsk?.decision, 'overwrite_ask');
+  assert.ok(withAsk?.overwriteCommand?.includes("$env:PACT_GH_PROVIDER='antigravity'"), withAsk?.overwriteCommand);
+
+  // C6: typed input (canOverwrite: false) never rewrites and keeps identity-gh denying plain gh writes.
+  const typedWrite = ask('gh pr create -t x -b y', { canOverwrite: false, shell: 'unknown' });
+  assert.equal(typedWrite?.decision, 'deny');
+  assert.equal(typedWrite?.id, 'identity-gh');
+
+  // C5: fail-closed state checks with NEXT: guidance.
+  const ghHostDeny = ask('gh pr view 1', { env: { ...envInherited, GH_HOST: 'ghe.example.com' } });
+  assert.equal(ghHostDeny?.decision, 'deny');
+  assert.match(ghHostDeny?.reason ?? '', /GH_HOST/);
+  assert.ok(ghHostDeny?.reason?.includes('NEXT:'), ghHostDeny?.reason);
+
+  // Extra file in gh-config denies.
+  writeFileSync(join(ghCfgDir, 'extra.yml'), 'x');
+  assert.equal(ask('gh pr view 1')?.decision, 'deny');
+  rmSync(join(ghCfgDir, 'extra.yml'));
+
+  // Tampered hosts.yml denies.
+  writeFileSync(join(ghCfgDir, 'hosts.yml'), 'github.com:\n  user: real\n');
+  assert.equal(ask('gh pr view 1')?.decision, 'deny');
+  writeFileSync(join(ghCfgDir, 'hosts.yml'), guard.GH_PLACEHOLDER_HOSTS);
+
+  // Missing gh.ps1 on Windows denies; non-executable gh on POSIX denies.
+  rmSync(join(ghShimDir, 'gh.ps1'));
+  const missingPs1 = ask('gh pr view 1', { platform: 'win32', shell: 'powershell' });
+  assert.equal(missingPs1?.decision, 'deny');
+  assert.ok(missingPs1?.reason?.includes('NEXT:'), missingPs1?.reason);
+  writeFileSync(join(ghShimDir, 'gh.ps1'), '# ps1\r\n');
+  if (process.platform !== 'win32') {
+    chmodSync(join(ghShimDir, 'gh'), 0o644);
+    const noExec = ask('gh pr view 1', { platform: 'linux', shell: 'bash' });
+    assert.equal(noExec?.decision, 'deny');
+    assert.ok(noExec?.reason?.includes('NEXT:'), noExec?.reason);
+    chmodSync(join(ghShimDir, 'gh'), 0o755);
+  }
+
+  // End-to-end through antigravity.mjs wrapper: emits allow (never auto_approve) + overwrite on run_command.
+  const wrapRes = runHook(at, 'antigravity', {
+    toolCall: { name: 'run_command', args: { CommandLine: 'gh pr view 1', Cwd: ownerRepo.work } },
+  }, { env: envInherited });
+  assert.equal(wrapRes.code, 0, JSON.stringify(wrapRes));
+  const out = JSON.parse(wrapRes.stdout);
+  assert.equal(out.decision, 'allow');
+  assert.notEqual(out.decision, 'auto_approve');
+  assert.ok(out.overwrite?.CommandLine?.includes("PACT_GH_PROVIDER='antigravity'"), JSON.stringify(out));
 });

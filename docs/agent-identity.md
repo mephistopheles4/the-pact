@@ -171,12 +171,12 @@ store is locked or fails, `status` prints `key: absent` with
   holds no call text, token or output, and counts runs, not the REST calls
   one run makes. A count that can't be read or written is skipped, never a
   reason to stop the call, and two sessions writing at once can lose one.
-- **The gh environment (Claude Code and Codex, every OS).** A session's plain
-  `gh` runs as the app. With the switch on, it installs for Claude Code and
-  Codex wherever they are taken, on Windows, macOS and Linux, except Claude
-  Code cloud (`CLAUDE_CODE_REMOTE` set) and a Codex with no codex app pinned;
+- **The gh environment (Claude Code, Codex and Antigravity, every OS).** A session's plain
+  `gh` runs as the app. With the switch on, it installs for Claude Code,
+  Codex and Antigravity wherever they are taken, on Windows, macOS and Linux, except Claude
+  Code cloud (`CLAUDE_CODE_REMOTE` set) and a Codex or Antigravity with no app pinned for that provider;
   for each of those the dry run says `gh environment: not installed for
-  <harness> (<why>)`. Antigravity gets no part of it yet.
+  <harness> (<why>)`. Antigravity has no settings field for shell environment variables, so its PreToolUse hook (`antigravity.mjs`) injects the seven keys per `run_command` via `overwrite` with `decision: "allow"` (preserving Antigravity's permission checks across `;`-separated segments, never emitting `auto_approve`, and upgrading to `force_ask` when a table `ask` rule also matches).
   - **Files.** `~/.pact/gh-config/hosts.yml`, a placeholder login
     (`pact-no-login`), so the real `gh`, reached any way but the shim, the
     credential helper's owner fallback or the pin check's own read, sends
@@ -334,10 +334,7 @@ store is locked or fails, `status` prints `key: absent` with
     not rewritten. The install never adds an allow rule to Antigravity's
     permission files: to stop the prompts, allow `gh-app.mjs` there yourself. The hook returns `deny` with `gh-app.mjs git` guidance on
     compound, wrapped, or overridden `git` commands and on `manage_task`
-    (`send_input`) / `send_command_input`. Antigravity has no gh environment
-    on any OS, so this parser stays on there: Antigravity has no setting that
-    sets a command's environment, and a hook rewrite that keeps its permission
-    check (`ask`) asks the owner on every call. PACT-265 tracks it.
+    (`send_input`) / `send_command_input`. When `antigravity` is pinned, the install writes the shared `gh-config`/`gh-shim` files and records `"ghEnvRewrite": { "antigravity": true }` in `rules.json`. On `run_command` calls that invoke `gh` (a `gh` segment, an unreadable or nested shell wrapper holding `gh`, or a shell substitution holding `gh`), after table `deny` rules, `identity-git`, and `antigravity-chained-tool` run, the hook verifies `GH_HOST` is empty/unset, `gh-config/hosts.yml` is the intact placeholder alone, the shim files exist (and `~/.pact/gh-shim/gh` is executable off Windows), `antigravity` is pinned, and the pact path is shell-safe, then rewrites `CommandLine` via `overwrite` to prepend the seven gh environment variables (with `PACT_GH_PROVIDER='antigravity'`, overriding any inherited `PACT_GH_PROVIDER=claude`) in PowerShell syntax on Windows or POSIX `export` syntax on macOS/Linux, emitting `decision: "allow"` (or `force_ask` when a table `ask` rule also matched). On `manage_task` (`send_input`) and `send_command_input`, no rewrite is possible and the identity parser stays on.
   - **`git` mode (`gh-app.mjs git --provider <provider> -- <git args>`).**
     Verifies the pin, the provider's regular non-symlink gitconfig, TLS settings,
     and closed option/override/credential/`git config` rules (`-c core.editor`
@@ -435,8 +432,8 @@ rest:
   `remote protocol: ssh`, and `git remote set-url origin https://github.com/<owner>/<repo>.git`
   moves the push to the app.
 - A plain `gh` write to another owner's repo where the app is installed. With
-  the gh environment, it goes through the shim and runs as the app. Without it
-  (Codex, Antigravity, macOS, Linux, Claude Code cloud), it goes out as your
+  the gh environment (Claude Code, Codex, and Antigravity `run_command`), it goes through the shim and runs as the app. Without it
+  (Claude Code cloud, or unpinned Codex/Antigravity, or scripts in Antigravity whose command line does not invoke `gh`), it goes out as your
   own login: `gh-app.mjs gh` runs it as the app, and nothing makes a session
   use it.
 - A `git` write to a gist or another `*.github.com` host: the guard asks for the

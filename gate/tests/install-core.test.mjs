@@ -1422,24 +1422,26 @@ test('a deny rule signet and agent identity share is added once, stays and moves
   assert.deepEqual(core.switchDenyPlan(live, [], recorded).drop, [...core.SWITCH_DENY.signet], 'with both off, the shared rules go too');
 });
 
-// PACT-254 S5.1: the gh environment goes on each taken Claude Code and Codex cell on every OS; the identity rows no longer pass through it (PACT-258).
-test('PACT-254 S5.1: the gh environment is written for each taken provider with the switch on, on any OS, but Claude Code cloud and an unpinned Codex; the identity rows and their deny rules follow the switch alone (PACT-258)', () => {
-  const base = { identityOn: true, taken: ['claude', 'codex', 'antigravity'], remote: undefined, pinned: ['claude', 'codex'] };
-  assert.deepEqual(core.ghEnvProviders(base), { providers: ['claude', 'codex'], lines: [] });
+// PACT-254 S5.1, PACT-281: the gh environment goes on each taken Claude Code, Codex and Antigravity cell on every OS; the identity rows no longer pass through it (PACT-258).
+test('PACT-254 S5.1, PACT-281: the gh environment is written for each taken provider with the switch on, on any OS, but Claude Code cloud and an unpinned Codex/Antigravity; the identity rows and their deny rules follow the switch alone (PACT-258)', () => {
+  const base = { identityOn: true, taken: ['claude', 'codex', 'antigravity'], remote: undefined, pinned: ['claude', 'codex', 'antigravity'] };
+  assert.deepEqual(core.ghEnvProviders(base), { providers: ['claude', 'codex', 'antigravity'], lines: [] });
   assert.deepEqual(core.ghEnvProviders({ ...base, identityOn: false }), { providers: [], lines: [] });
   assert.deepEqual(core.ghEnvProviders({ ...base, taken: ['codex'] }).providers, ['codex']);
-  assert.deepEqual(core.ghEnvProviders({ ...base, taken: ['antigravity'] }), { providers: [], lines: [] }, 'Antigravity waits for T5');
-  for (const remote of ['1', '']) assert.deepEqual(core.ghEnvProviders({ ...base, remote }), { providers: ['codex'], lines: [{ provider: 'claude', line: 'gh environment: not installed for claude (Claude Code cloud, CLAUDE_CODE_REMOTE is set)' }] });
+  assert.deepEqual(core.ghEnvProviders({ ...base, taken: ['antigravity'] }), { providers: ['antigravity'], lines: [] });
+  for (const remote of ['1', '']) assert.deepEqual(core.ghEnvProviders({ ...base, remote }), { providers: ['codex', 'antigravity'], lines: [{ provider: 'claude', line: 'gh environment: not installed for claude (Claude Code cloud, CLAUDE_CODE_REMOTE is set)' }] });
   const unpinned = core.ghEnvProviders({ ...base, pinned: ['claude'] });
   assert.deepEqual(unpinned.providers, ['claude']);
-  assert.deepEqual(unpinned.lines.map(l => l.provider), ['codex']);
+  assert.deepEqual(unpinned.lines.map(l => l.provider), ['codex', 'antigravity']);
   assert.match(unpinned.lines[0].line, /^gh environment: not installed for codex \(no codex app is pinned; node "\$HOME\/\.pact\/tools\/gh-app\.mjs" setup --provider codex pins one\)$/);
-  // S4.1: only a provider whose hook sees its shells' environment is recorded as holding; Codex waits on C10.
-  assert.deepEqual(core.GH_ENV_HOOK_LIVE, { claude: true, codex: false });
+  assert.match(unpinned.lines[1].line, /^gh environment: not installed for antigravity \(no antigravity app is pinned; node "\$HOME\/\.pact\/tools\/gh-app\.mjs" setup --provider antigravity pins one\)$/);
+  // S4.1: only a provider whose hook sees its shells' environment is recorded as holding; Codex waits on C10, Antigravity uses hook rewrite.
+  assert.deepEqual(core.GH_ENV_HOOK_LIVE, { claude: true, codex: false, antigravity: false });
+  assert.deepEqual(core.GH_ENV_REWRITE, ['antigravity']);
   // S2: the refresh line names each provider, and only the bootstrap's pattern of known providers reads it.
-  assert.equal(core.ghRefreshMark(['claude', 'codex']), 'REFRESH: claude,codex');
-  for (const ok of ['REFRESH: claude', 'REFRESH: codex', 'REFRESH: claude,codex']) assert.match(ok, core.GH_REFRESH_RE);
-  for (const bad of ['REFRESH: ', 'REFRESH: claude,', 'REFRESH: antigravity', 'REFRESH: claude;codex', ' REFRESH: claude', 'REFRESH: claude codex']) assert.doesNotMatch(bad, core.GH_REFRESH_RE, bad);
+  assert.equal(core.ghRefreshMark(['claude', 'codex', 'antigravity']), 'REFRESH: claude,codex,antigravity');
+  for (const ok of ['REFRESH: claude', 'REFRESH: codex', 'REFRESH: antigravity', 'REFRESH: claude,codex', 'REFRESH: claude,codex,antigravity']) assert.match(ok, core.GH_REFRESH_RE);
+  for (const bad of ['REFRESH: ', 'REFRESH: claude,', 'REFRESH: other', 'REFRESH: claude;codex', ' REFRESH: claude', 'REFRESH: claude codex']) assert.doesNotMatch(bad, core.GH_REFRESH_RE, bad);
   assert.ok(readFileSync(join(GATE, 'install.mjs'), 'utf8').includes(`const REFRESH_RE = ${core.GH_REFRESH_RE};`), 'the bootstrap reads the same pattern');
   // S5.4: the POSIX shim runs; the marker and the others are plain files.
   assert.deepEqual(core.GH_ENV_FILES.map(([, d]) => core.ghEnvMode(d).toString(8)), ['644', '755', '644', '644']);
@@ -1463,6 +1465,8 @@ test('PACT-254 S5.1: the gh environment is written for each taken provider with 
   assert.deepEqual(JSON.parse(core.guardTableText([], { enabled: true, posterOn: true, ghEnv: { claude: true } })).identity.ghEnv, { claude: true });
   // PACT-254 S5.2: ghEnvState names the written providers, leaving out any that hold.
   assert.deepEqual(JSON.parse(core.guardTableText([], { enabled: true, posterOn: true, ghEnv: { claude: true }, ghEnvState: { claude: true, codex: true } })).identity.ghEnvState, { codex: true });
+  // PACT-281: ghEnvRewrite names Antigravity, leaving out any that hold or use ghEnvState.
+  assert.deepEqual(JSON.parse(core.guardTableText([], { enabled: true, posterOn: true, ghEnv: { claude: true }, ghEnvState: { codex: true }, ghEnvRewrite: { claude: true, codex: true, antigravity: true } })).identity.ghEnvRewrite, { antigravity: true });
 });
 
 // PACT-186 C3: the install keeps its own copies of gh-app.mjs's placeholder and shim texts; they stay equal.
