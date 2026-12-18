@@ -1959,6 +1959,8 @@ function ghHostsIntact(ghConfig) {
  */
 function ghConfigHoldsHostsOnly(ghConfig) {
   try {
+    const st = lstatSync(ghConfig);
+    if (st.isSymbolicLink() || !st.isDirectory()) return false;
     const names = readdirSync(ghConfig);
     return names.length === 1 && names[0] === 'hosts.yml';
   } catch {
@@ -2038,12 +2040,14 @@ export function parseTableDoc(text) {
     // (Codex until C10 measures it), each true, and none that ghEnv names.
     const withGhEnv = isPlainObject(id) && Object.hasOwn(id, 'ghEnv');
     const withState = isPlainObject(id) && Object.hasOwn(id, 'ghEnvState');
-    if (!sameKeys(id, ['enabled', 'posterOn', ...(withGhEnv ? ['ghEnv'] : []), ...(withState ? ['ghEnvState'] : [])]) || id.enabled !== true || typeof id.posterOn !== 'boolean') fail('table');
+    const withRewrite = isPlainObject(id) && Object.hasOwn(id, 'ghEnvRewrite');
+    if (!sameKeys(id, ['enabled', 'posterOn', ...(withGhEnv ? ['ghEnv'] : []), ...(withState ? ['ghEnvState'] : []), ...(withRewrite ? ['ghEnvRewrite'] : [])]) || id.enabled !== true || typeof id.posterOn !== 'boolean') fail('table');
     const ghEnv = !withGhEnv ? null : id.ghEnv === true ? { claude: true } : id.ghEnv;
     const providerSet = (/** @type {unknown} */ v) => isPlainObject(v) && Object.keys(v).length > 0 && Object.entries(v).every(([k, x]) => PROVIDERS.includes(k) && x === true);
     if (withGhEnv && !providerSet(ghEnv)) fail('table');
     if (withState && (!providerSet(id.ghEnvState) || Object.keys(id.ghEnvState).some(p => ghEnv?.[p] === true))) fail('table');
-    identity = { enabled: true, posterOn: id.posterOn, ...(ghEnv ? { ghEnv: { ...ghEnv } } : {}), ...(withState ? { ghEnvState: { ...id.ghEnvState } } : {}) };
+    if (withRewrite && (!isPlainObject(id.ghEnvRewrite) || Object.keys(id.ghEnvRewrite).length === 0 || !Object.entries(id.ghEnvRewrite).every(([k, x]) => k === 'antigravity' && x === true) || ghEnv?.antigravity === true || id.ghEnvState?.antigravity === true)) fail('table');
+    identity = { enabled: true, posterOn: id.posterOn, ...(ghEnv ? { ghEnv: { ...ghEnv } } : {}), ...(withState ? { ghEnvState: { ...id.ghEnvState } } : {}), ...(withRewrite ? { ghEnvRewrite: { ...id.ghEnvRewrite } } : {}) };
   }
   return { rules, identity };
 }
@@ -4670,8 +4674,13 @@ export function answerCall({ command, provider, cwd, canOverwrite = false, parse
   // PACT-254 S5.2: where the install wrote the calling provider's gh environment but its hook can't see it, the state
   // checks read the provider's config file instead of the hook's environment, and the parser stays on.
   const ghStateCheck = identityEnabled && !ghEnvCheck && doc.identity.ghEnvState?.[provider] === true;
+  // PACT-281: where the hook injects the 9-key gh + git identity environment per run_command via PreToolUse overwrite (Antigravity).
+  const ghRewriteActive = identityEnabled && !ghEnvCheck && !ghStateCheck && doc.identity.ghEnvRewrite?.[provider] === true && canOverwrite;
   let ghCandidate = false;
   let gitCandidate = false;
+  let ghRewriteCandidate = false;
+  let gitRewriteCandidate = false;
+  const GH_SHELL_WRAPPERS = new Set(['bash', 'sh', 'zsh', 'pwsh', 'powershell', 'cmd']);
 
   // PACT-246: Antigravity's single-command allow rules reject compound operators, so compound calls to gh-app.mjs or poster.mjs are denied with a NEXT: nudge.
   const ANTIGRAVITY_UNCHAINED_TOOLS = new Set(['gh-app.mjs', 'poster.mjs']);
@@ -4756,6 +4765,11 @@ export function answerCall({ command, provider, cwd, canOverwrite = false, parse
       }
       if ((ghEnvCheck || ghStateCheck) && !ghCandidate) ghCandidate = GH_WORD_RE.test(anyCaseText(tokens.join(' ')));
       if ((ghEnvCheck || ghStateCheck) && !gitCandidate) gitCandidate = GIT_WORD_RE.test(gitWordText(tokens.join(' ')));
+      if (ghRewriteActive && agModes.includes(modeInfo)) {
+        const isWrap = UNREAD_WRAPPERS.has(prog) || GH_SHELL_WRAPPERS.has(prog) || ((prog === 'env' || prog === 'time' || prog === 'timeout' || prog === 'mise') && inspectWrapperUnknown(tokens, at));
+        if (!ghRewriteCandidate && (prog === 'gh' || (isWrap && GH_WORD_RE.test(anyCaseText(tokens.join(' ')))))) ghRewriteCandidate = true;
+        if (!gitRewriteCandidate && (prog === 'git' || (isWrap && GIT_WORD_RE.test(gitWordText(tokens.join(' ')))))) gitRewriteCandidate = true;
+      }
 
       if (identityEnabled && !hasCandidate) {
         if (!sawConfigInjectionToken) {
@@ -4813,10 +4827,17 @@ export function answerCall({ command, provider, cwd, canOverwrite = false, parse
     if (!gitconfigIsFile(expectedGitconfigGuess)) return { decision: 'deny', id: 'identity-git-env', reason: GITCONFIG_STATE_REASON };
   }
 
+  if (ghRewriteActive && agModes.some(m => m.hasBashSubst || m.hasDeepBacktick || m.hasPsSubexpr || m.hasSubexprInDoubleQuotes || m.hasExpandableHereStringWithDollar)) {
+    if (!ghRewriteCandidate && GH_WORD_RE.test(anyCaseText(command))) ghRewriteCandidate = true;
+    if (!gitRewriteCandidate && GIT_WORD_RE.test(gitWordText(command))) gitRewriteCandidate = true;
+  }
+
   // A table deny answers first. An identity answer then wins over a table ask: a deny, so an ask row in the same
   // command never turns it into a prompt, and Antigravity's rewrite, which carries the ask in its reason, so the
   // command the owner approves is the rewritten one (PACT-187 S2).
-  const identity = parser && !ghEnvCheck ? identityAnswer() : null;
+  // PACT-281 rev 4 locked 4-step precedence: (1) table deny -> (2) identityAnswer (skipped when unified 9-key rewrite applies) -> (3) antigravity-chained-tool -> (4) ghEnvRewrite fail-closed state checks + unified 9-key overwrite.
+  const identityRewriteCandidate = ghRewriteActive && (ghRewriteCandidate || gitRewriteCandidate);
+  const identity = parser && !ghEnvCheck && !identityRewriteCandidate ? identityAnswer() : null;
   if (identity) return identity.decision === 'overwrite_ask' && tableAsk ? withTableAsk(identity, tableAsk) : identity;
   if (provider === 'antigravity' && sawAntigravityTool && agModes.some(m => m.hasAnySeparator || m.hasRawNewline || m.hasEnclosingOrPipeOrBg || m.segments.length > 1)) {
     return {
@@ -4824,6 +4845,100 @@ export function answerCall({ command, provider, cwd, canOverwrite = false, parse
       id: 'antigravity-chained-tool',
       reason: "The pact's guard blocks chained gh-app.mjs or poster.mjs calls in Antigravity so each command matches single-command allow rules without prompting. NEXT: run each gh-app.mjs or poster.mjs call as its own unchained command (no ;, &&, ||, |, &, subshell, or newline); for poster.mjs, pass the full scratch path directly to --post <file> with no cd or Set-Location.",
     };
+  }
+  if (identityRewriteCandidate) {
+    const pactDir = dirname(resolvedPinPath);
+    const ghConfig = `${pactDir}/gh-config`;
+    const ghShim = `${pactDir}/gh-shim`;
+    const hostVal = getEnvVar(env, 'GH_HOST', isWinPlatform);
+    if (hostVal !== undefined && hostVal !== '') {
+      return {
+        decision: 'deny',
+        id: 'identity-gh-env',
+        reason: "The pact's guard blocks gh and git here: GH_HOST is set in this session's environment. NEXT: unset GH_HOST before running gh or git, or use gh-app.mjs gh.",
+      };
+    }
+    const badGitEnv = ['GIT_CONFIG_COUNT', 'GIT_CONFIG_PARAMETERS', 'GIT_CONFIG_SYSTEM'].filter(k => {
+      const v = getEnvVar(env, k, isWinPlatform);
+      return v !== undefined && v !== '';
+    });
+    if (badGitEnv.length > 0) {
+      return {
+        decision: 'deny',
+        id: 'identity-git-env',
+        reason: `The pact's guard blocks git and gh here: ${badGitEnv.join(', ')} is set in this session's environment. NEXT: unset ${badGitEnv.join(', ')} before running git or gh.`,
+      };
+    }
+    if (!ghConfigHoldsHostsOnly(ghConfig)) return { decision: 'deny', id: 'identity-gh-env', reason: GH_CONFIG_EXTRA_REASON };
+    if (!ghHostsIntact(ghConfig)) return { decision: 'deny', id: 'identity-gh-env', reason: GH_HOSTS_REASON };
+    const shimDirOk = (() => {
+      try {
+        const st = lstatSync(ghShim);
+        return !st.isSymbolicLink() && st.isDirectory();
+      } catch {
+        return false;
+      }
+    })();
+    const shimOk = (/** @type {string} */ p, needExec = false) => {
+      try {
+        const st = lstatSync(p);
+        if (st.isSymbolicLink() || !st.isFile()) return false;
+        return !needExec || (st.mode & 0o111) !== 0;
+      } catch {
+        return false;
+      }
+    };
+    const shimReady = shimDirOk && shimOk(`${ghShim}/.pact-gh-shim`) && shimOk(`${ghShim}/gh`, !isWinPlatform) && (!isWinPlatform || shimOk(`${ghShim}/gh.ps1`));
+    if (!shimReady) {
+      return {
+        decision: 'deny',
+        id: 'identity-gh-env',
+        reason: "The pact's guard blocks gh and git here: the pact's gh shim is missing or not runnable. NEXT: run the pact's dry run and apply to restore the gh environment.",
+      };
+    }
+    if (!gitconfigIsFile(expectedGitconfigGuess)) {
+      return {
+        decision: 'deny',
+        id: 'identity-git-env',
+        reason: `The pact's guard blocks git and gh here: the pinned ${provider} gitconfig is missing or a link. NEXT: run gh-app.mjs refresh --provider ${provider} to restore the agent gitconfig.`,
+      };
+    }
+    const pin = readPinFile(resolvedPinPath);
+    if (!pin || !Object.hasOwn(pin.apps, provider)) {
+      return {
+        decision: 'deny',
+        id: 'identity-gh-env',
+        reason: `The pact's guard blocks gh and git here: no ${provider} app is pinned in ~/.pact/github.json. NEXT: run gh-app.mjs setup --provider ${provider}, then apply the install.`,
+      };
+    }
+    const pactSlashed = pactDir.replaceAll('\\', '/');
+    const badPath = /[\x00-\x1f\x7f\u2018-\u201b]/.test(pactSlashed) || (isWinPlatform ? pactSlashed.includes(';') : pactSlashed.includes(':'));
+    if (badPath) {
+      return {
+        decision: 'deny',
+        id: 'identity-gh-env',
+        reason: `The pact's guard cannot rewrite gh or git here because the home path holds shell-unsafe characters. NEXT: run gh through gh-app.mjs gh --provider ${provider} -R <owner>/<repo> -- <gh args> or git through gh-app.mjs git --provider ${provider} -- <git args>.`,
+      };
+    }
+    const usePs = shell === 'powershell' || (shell !== 'bash' && isWinPlatform);
+    const overwriteCommand = usePs
+      ? (() => {
+          const q = (/** @type {string} */ s) => s.replaceAll("'", "''");
+          return `$env:GIT_CONFIG_GLOBAL='${q(`${pactSlashed}/gh-app-${provider}.gitconfig`)}'; $env:GIT_TERMINAL_PROMPT='0'; $env:GH_CONFIG_DIR='${q(`${pactSlashed}/gh-config`)}'; $env:GH_TOKEN=''; $env:GITHUB_TOKEN=''; $env:GH_ENTERPRISE_TOKEN=''; $env:GITHUB_ENTERPRISE_TOKEN=''; $env:PACT_GH_PROVIDER='${provider}'; $env:PATH='${q(`${pactSlashed}/gh-shim`)};' + $env:PATH; ${command}`;
+        })()
+      : (() => {
+          const q = (/** @type {string} */ s) => s.replaceAll("'", "'\\''");
+          return `export GIT_CONFIG_GLOBAL='${q(`${pactSlashed}/gh-app-${provider}.gitconfig`)}' GIT_TERMINAL_PROMPT='0' GH_CONFIG_DIR='${q(`${pactSlashed}/gh-config`)}' GH_TOKEN='' GITHUB_TOKEN='' GH_ENTERPRISE_TOKEN='' GITHUB_ENTERPRISE_TOKEN='' PACT_GH_PROVIDER='${provider}' PATH='${q(`${pactSlashed}/gh-shim`)}':"$PATH"; ${command}`;
+        })();
+    if (tableAsk) {
+      return {
+        decision: 'overwrite_ask',
+        id: 'identity-gh-rewrite',
+        reason: `The pact's guard asks the owner before this command (rule ${tableAsk.id}).${typeof tableAsk.why === 'string' ? ` ${tableAsk.why}` : ''}`,
+        overwriteCommand,
+      };
+    }
+    return { decision: 'overwrite_allow', id: 'identity-gh-rewrite', overwriteCommand };
   }
   return tableAsk;
 

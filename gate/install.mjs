@@ -88,7 +88,7 @@ const sessionEnv = () => ({
 // gh needs to find their login, less gh-app.mjs's ownerEnv keys (and
 // NODE_OPTIONS), with HOME and USERPROFILE naming the home the apply wrote to;
 // a test plants over refreshRun.
-const REFRESH_RE = /^REFRESH: ((?:claude|codex)(?:,(?:claude|codex))*)$/;
+const REFRESH_RE = /^REFRESH: ((?:claude|codex|antigravity)(?:,(?:claude|codex|antigravity))*)$/;
 const REFRESH_DROP = /^(GH_TOKEN|GITHUB_TOKEN|GH_HOST|GH_ENTERPRISE_TOKEN|GITHUB_ENTERPRISE_TOKEN|GH_DEBUG|DEBUG|GH_CONFIG_DIR|PACT_GH_.*|NODE_OPTIONS|HOME|USERPROFILE)$/i;
 /** @param {string} home */
 const refreshEnv = home => ({ ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !REFRESH_DROP.test(k))), HOME: home, USERPROFILE: home });

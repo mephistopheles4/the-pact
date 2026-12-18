@@ -20,7 +20,7 @@ let answered = false;
 function say(decision, reason, overwrite) {
   if (answered) return;
   answered = true;
-  const out = overwrite === undefined ? { decision, reason } : { decision, reason, overwrite };
+  const out = { decision, ...(reason !== undefined ? { reason } : {}), ...(overwrite !== undefined ? { overwrite } : {}) };
   writeSync(1, `${JSON.stringify(out)}\n`);
 }
 const failed = code => say('deny', `The pact's guard failed (${FAILURES.includes(code) ? code : 'internal'}); run the pact's dry run.`);
@@ -95,7 +95,13 @@ try {
         tableFile: TABLE,
         shell: call.name === 'run_command' ? (process.platform === 'win32' ? 'powershell' : 'bash') : 'unknown',
       });
-      if (met?.decision === 'overwrite_ask') {
+      if (met?.decision === 'overwrite_allow') {
+        if (call.name === 'run_command' && typeof met.overwriteCommand === 'string') {
+          say('allow', undefined, { CommandLine: met.overwriteCommand });
+        } else {
+          failed('internal');
+        }
+      } else if (met?.decision === 'overwrite_ask') {
         if (call.name === 'run_command' && typeof met.reason === 'string' && typeof met.overwriteCommand === 'string') {
           say('force_ask', met.reason, { CommandLine: met.overwriteCommand });
         } else {

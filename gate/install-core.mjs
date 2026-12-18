@@ -152,16 +152,22 @@ const permissionsOf = (/** @type {readonly GuardRule[]} */ rows) => {
 // A switch's rules as Claude Code's: its words and contains rows, but those anchored to a program, which the hook alone reads.
 const permissionRules = (on, decision) => permissionsOf(GUARD_RULES.filter(r => r.switch === on && r.decision === decision && (r.words || r.contains) && !r.program));
 /**
- * The harnesses whose gh environment the install writes (PACT-254 S5.1), on every OS. Antigravity's waits for T5.
+ * The harnesses whose gh environment the install writes (PACT-254 S5.1, PACT-281), on every OS.
  */
-export const GH_ENV_PROVIDERS = Object.freeze(['claude', 'codex']);
+export const GH_ENV_PROVIDERS = Object.freeze(['claude', 'codex', 'antigravity']);
 /**
  * Whether a harness's hook process gets the environment its shells get, so its hook can check a holding cell live
  * (PACT-254 S4.1): only such a harness is recorded in rules.json's ghEnv, which turns its identity parser off.
  * Claude Code's settings env reaches hooks and shells alike. Codex's shell_environment_policy is held false until
- * PACT-254 C10's measurement shows its hook sees those values. Changing it is a spec change.
+ * PACT-254 C10's measurement shows its hook sees those values. Antigravity's hook injects the environment via
+ * PreToolUse overwrite (`GH_ENV_REWRITE`), so its hook never inherits it. Changing this is a spec change.
  */
-export const GH_ENV_HOOK_LIVE = Object.freeze({ claude: true, codex: false });
+export const GH_ENV_HOOK_LIVE = Object.freeze({ claude: true, codex: false, antigravity: false });
+/**
+ * Harnesses whose gh environment is injected per run_command by the PreToolUse hook via overwrite (PACT-281),
+ * recorded in rules.json's ghEnvRewrite rather than ghEnv or ghEnvState.
+ */
+export const GH_ENV_REWRITE = Object.freeze(['antigravity']);
 /**
  * The providers whose gh environment the install writes (PACT-254 S5.1), with the agent-identity switch on: each of
  * GH_ENV_PROVIDERS that is taken, Claude Code only with CLAUDE_CODE_REMOTE unset (`remote` is its value, undefined
@@ -2260,9 +2266,11 @@ export const guardTableText = (rules, identity = null) => {
   const named = (/** @type {Record<string, boolean> | undefined} */ m) => Object.keys(m ?? {}).filter(p => m?.[p] === true).sort();
   const holds = named(identity?.ghEnv);
   const written = named(identity?.ghEnvState).filter(p => !holds.includes(p));
+  const rewritten = named(identity?.ghEnvRewrite).filter(p => !holds.includes(p) && !written.includes(p));
   const ghEnv = holds.length > 0 ? { ghEnv: Object.fromEntries(holds.map(p => [p, true])) } : {};
   const ghEnvState = written.length > 0 ? { ghEnvState: Object.fromEntries(written.map(p => [p, true])) } : {};
-  return `${JSON.stringify(identity?.enabled ? { rules, identity: { enabled: true, posterOn: Boolean(identity.posterOn), ...ghEnv, ...ghEnvState } } : { rules }, null, 2)}\n`;
+  const ghEnvRewrite = rewritten.length > 0 ? { ghEnvRewrite: Object.fromEntries(rewritten.map(p => [p, true])) } : {};
+  return `${JSON.stringify(identity?.enabled ? { rules, identity: { enabled: true, posterOn: Boolean(identity.posterOn), ...ghEnv, ...ghEnvState, ...ghEnvRewrite } } : { rules }, null, 2)}\n`;
 };
 
 /** The dry run's Guard rules line, covering cleaner rules and identity guard rules when active. */
@@ -2843,7 +2851,7 @@ export const GH_ENV_FOLDERS = Object.freeze(['.pact/gh-config', '.pact/gh-shim']
  * @param {string[]} providers
  */
 export const ghRefreshMark = providers => `REFRESH: ${providers.join(',')}`;
-export const GH_REFRESH_RE = /^REFRESH: ((?:claude|codex)(?:,(?:claude|codex))*)$/;
+export const GH_REFRESH_RE = /^REFRESH: ((?:claude|codex|antigravity)(?:,(?:claude|codex|antigravity))*)$/;
 /** The mode each gh environment file is written with outside Windows: the POSIX shim runs, so a PATH lookup finds it (PACT-254 S5.4). */
 export const ghEnvMode = (/** @type {string} */ dest) => (dest === '.pact/gh-shim/gh' ? 0o755 : 0o644);
 /** The files gh writes into its config folder on its own: none, per T0's measure. */

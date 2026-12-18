@@ -281,7 +281,10 @@ async function main() {
   const ghLines = [];
   let ghEnv = null;
   if (ghPlan.providers.length) {
-    if (process.env.CLAUDECODE !== undefined) {
+    const needsPath = ghPlan.providers.some(p => !core.GH_ENV_REWRITE.includes(p));
+    if (!needsPath) {
+      ghEnv = { path: '' };
+    } else if (process.env.CLAUDECODE !== undefined) {
       if (typeof recordedPath === 'string') {
         ghEnv = { path: recordedPath };
         ghLines.push('PATH: kept as installed; run the install from your own terminal to take your PATH now');
@@ -400,7 +403,7 @@ async function main() {
       writeFileSync(live(stage, rel), bytes);
       destinations.push([rel, { dest, sha256: io.sha256(bytes), harness: core.PACT_ID }]);
     };
-    make(core.GUARD_TABLE_REL, core.GUARD_TABLE_DEST, core.guardTableText(rules, identitySwitch ? { enabled: true, posterOn: toolsOn.includes('poster'), ghEnv: Object.fromEntries(ghProviders.filter(p => core.GH_ENV_HOOK_LIVE[p]).map(p => [p, true])), ghEnvState: Object.fromEntries(ghProviders.filter(p => !core.GH_ENV_HOOK_LIVE[p]).map(p => [p, true])) } : null));
+    make(core.GUARD_TABLE_REL, core.GUARD_TABLE_DEST, core.guardTableText(rules, identitySwitch ? { enabled: true, posterOn: toolsOn.includes('poster'), ghEnv: Object.fromEntries(ghProviders.filter(p => core.GH_ENV_HOOK_LIVE[p]).map(p => [p, true])), ghEnvState: Object.fromEntries(ghProviders.filter(p => !core.GH_ENV_HOOK_LIVE[p] && !core.GH_ENV_REWRITE.includes(p)).map(p => [p, true])), ghEnvRewrite: Object.fromEntries(ghProviders.filter(p => core.GH_ENV_REWRITE.includes(p)).map(p => [p, true])) } : null));
     if (process.platform === 'win32') {
       const launcherFormats = new Set([...wired.map(h => h.hooks.format), ...(claudeGuardOn ? ['claude'] : [])]);
       // PACT-186: with the gh environment, Claude Code's launcher names the install's Node, since the session's PATH is the recorded one.
@@ -555,8 +558,13 @@ async function main() {
   const ghFilesWritten = [...p.overwrite, ...p.add].some(rel => ghDests.includes(rel));
   const ghKeysSet = settingsWill && [...identity.set.keys()].some(ghKey);
   const ghLeaving = settingsWill && identity.drop.some(ghKey);
-  // PACT-254 S2: refresh runs once for each provider whose gh environment this run writes.
-  const refreshFor = ghProviders.filter(pr => ghFilesWritten || (pr === 'claude' ? ghKeysSet : codexPlan.set.length > 0));
+  // PACT-254 S2, PACT-281: refresh runs once for each provider whose gh environment this run writes.
+  let agRewriteWasOn = false;
+  try {
+    const prevTable = io.readOptional(live(home, core.GUARD_TABLE_DEST));
+    if (prevTable) agRewriteWasOn = JSON.parse(prevTable.toString('utf8'))?.identity?.ghEnvRewrite?.antigravity === true;
+  } catch {}
+  const refreshFor = ghProviders.filter(pr => ghFilesWritten || (pr === 'claude' ? ghKeysSet : pr === 'codex' ? codexPlan.set.length > 0 : !agRewriteWasOn));
   const ghWrites = refreshFor.length > 0;
   const codexChanged = codexPlan.set.length > 0 || codexPlan.drop.length > 0;
   const ghChanged = ghFilesWritten || ghKeysSet || ghLeaving || codexChanged || p.delete.some(rel => ghDests.includes(rel));
@@ -566,7 +574,8 @@ async function main() {
   const ghOwnNames = [...core.GH_ENV_FILES.map(([, dest]) => dest.split('/').at(-1)), ...core.GH_CONFIG_KNOWN];
   const ghFolderKept = rel => (ghEnv === null && io.present(live(home, rel)) ? io.folderEntries(live(home, rel)).some(e => !ghOwnNames.includes(e.name)) : false);
   for (const rel of core.GH_ENV_FOLDERS) if (ghFolderKept(rel)) ghLines.push(`WARN: ${rel} holds files the pact didn't write, so it stays when the gh environment goes`);
-  if (ghWrites) ghLines.push(`the apply runs gh-app.mjs refresh for ${refreshFor.join(' and ')}, which calls GitHub as you${refreshFor.length > 1 ? ' once for each' : ''} (the pin check)`);
+  const refreshNames = refreshFor.length <= 2 ? refreshFor.join(' and ') : `${refreshFor.slice(0, -1).join(', ')} and ${refreshFor.at(-1)}`;
+  if (ghWrites) ghLines.push(`the apply runs gh-app.mjs refresh for ${refreshNames}, which calls GitHub as you${refreshFor.length > 1 ? ' once for each' : ''} (the pin check)`);
   if (ghLines.length && claude) identityBlock = [...identityBlock, ...ghLines.map(l => `  ${l}`)];
   // Codex's block: its gh environment lines, and the shared ones when Claude Code is not taken.
   // The same names as Claude Code's block: a value holding the owner's home or PATH is named, never printed.
@@ -578,6 +587,7 @@ async function main() {
     ...codexPlan.drop.map(k => `  - ${core.codexKeyName(k)}`),
     ...(claude ? [] : ghLines.map(l => `  ${l}`)),
   ];
+  const antigravityBlock = ghPlan.lines.filter(l => l.provider === 'antigravity').map(l => `  ${l.line}`);
   // The overlay's two plain keys are never drift: each apply sets them again, with a warning, and the record holds them for take-out.
   // The entries the record keeps next: those the merged settings hold, or, for a file left untouched, the last ones.
   const lastEntries = claudeRecorded.filter(e => e.path === settingsRel);
@@ -656,6 +666,7 @@ async function main() {
     for (const f of hooks.filter(f => [...f.want, ...f.recorded].some(w => w.harness === id))) for (const l of core.guardLines(f, id)) say(l);
     if (id === 'codex' && policyText !== undefined) say(core.SHELL_POLICY_DRY_LINE);
     if (id === 'codex') for (const l of codexBlock) say(l);
+    if (id === 'antigravity') for (const l of antigravityBlock) say(l);
   }
   // The line belongs to Codex's block; with Codex no longer taken or recorded there is none, so it stands alone.
   if (policyText !== undefined && !ids.includes('codex')) say(core.SHELL_POLICY_DRY_LINE);
