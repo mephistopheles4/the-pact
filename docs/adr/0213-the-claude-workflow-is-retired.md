@@ -4,8 +4,8 @@ PACT-284. Supersedes [ADR 0209](0209-one-claude-workflow-runs-on-request.md).
 
 ## Decision
 
-- **No workflow runs Claude.** `.github/workflows/claude.yml` is gone, with its allow-list and tests in `gate/tests/workflow.test.mjs` and `docs/agents/claude-workflow.md`.
-- **The review workflow stays refused** by name, as before.
+- **No workflow runs Claude.** `.github/workflows/claude.yml` is gone, with its allow-list and tests in `gate/tests/workflow.test.mjs`, and its agent doc, `docs/agents/claude-workflow.md`.
+- **The review workflow stays refused:** `folderProblems` still refuses a `claude-code-review.yml` by name.
 - **The threat model drops the Claude workflow's control and its accepted risk,** since nothing runs it.
 
 ## Why
