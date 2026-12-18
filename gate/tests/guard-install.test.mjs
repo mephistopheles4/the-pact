@@ -489,7 +489,10 @@ test('C8, C9, C12: three-harness identity apply installs all launchers and rules
     env: { ...process.env, HOME: h, USERPROFILE: h, PATH: `${dirname(process.execPath)}${WIN ? ';' : ':'}${process.env.PATH ?? ''}` },
   });
   assert.equal(agOut.status, 0, agOut.stderr);
-  assert.equal(JSON.parse(agOut.stdout).decision, 'force_ask');
+  const agParsed = JSON.parse(agOut.stdout);
+  assert.equal(agParsed.decision, 'allow');
+  assert.ok(agParsed.overwrite?.CommandLine?.includes('gh-app-antigravity.gitconfig'), agOut.stdout);
+  assert.ok(agParsed.overwrite?.CommandLine?.includes("PACT_GH_PROVIDER='antigravity'"), agOut.stdout);
 
   // PACT-245 C5: Antigravity literal-path cleaner --override triggers force_ask, and Codex cleaner --override denies.
   const agOverride = spawnSync(WIN ? (process.env.ComSpec ?? 'cmd.exe') : '/bin/sh', WIN ? ['/d', '/s', '/c', `"${agCmd}"`] : ['-c', agCmd], {

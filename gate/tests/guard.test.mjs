@@ -3012,7 +3012,13 @@ test('PACT-281 C3–C6: ghEnvRewrite validates table, rewrites gh run_command on
   const tableFile = join(at.dir, 'rules.json');
   writeFileSync(tableFile, JSON.stringify({ rules: core.guardRules(['cleaner', 'signet', 'agent-identity']), identity: { enabled: true, posterOn: true, ghEnvRewrite: { antigravity: true } } }));
 
-  const envInherited = { HOME: at.home, USERPROFILE: at.home, PACT_GH_PROVIDER: 'claude', GH_CONFIG_DIR: ghCfgDir };
+  const envInherited = {
+    HOME: at.home,
+    USERPROFILE: at.home,
+    PACT_GH_PROVIDER: 'claude',
+    GH_CONFIG_DIR: ghCfgDir,
+    GIT_CONFIG_GLOBAL: `${pactDir.replaceAll('\\', '/')}/gh-app-claude.gitconfig`,
+  };
   const ask = (command, opts = {}) => guard.answerCall({
     command,
     provider: 'antigravity',
@@ -3025,13 +3031,30 @@ test('PACT-281 C3–C6: ghEnvRewrite validates table, rewrites gh run_command on
     ...opts,
   });
 
-  // C3: plain gh read and write (single and chained) get overwrite_allow with all 7 gh env vars (PACT_GH_PROVIDER='antigravity' overriding inherited claude).
+  // C3: plain gh, plain git (single or chained), and mixed git + gh all get overwrite_allow with all 9 identity env vars
+  // (PACT_GH_PROVIDER='antigravity' and GIT_CONFIG_GLOBAL='.../gh-app-antigravity.gitconfig', overriding inherited claude).
   const cfgSlashed = `${pactDir.replaceAll('\\', '/')}/gh-config`;
   const shimSlashed = `${pactDir.replaceAll('\\', '/')}/gh-shim`;
-  for (const cmd of ['gh auth status', 'gh pr view 1', 'gh pr create -t x -b y', 'gh pr list | Select-Object -First 1', 'bash -c "gh pr list"', 'echo $(gh api user)']) {
+  const gitcfgSlashed = `${pactDir.replaceAll('\\', '/')}/gh-app-antigravity.gitconfig`;
+  for (const cmd of [
+    'gh auth status',
+    'gh pr view 1',
+    'gh pr create -t x -b y',
+    'gh pr list | Select-Object -First 1',
+    'bash -c "gh pr list"',
+    'echo $(gh api user)',
+    'git commit -m "x"',
+    'git push origin main',
+    'git add -A && git commit -m "x"',
+    'git push origin gh',
+    'git commit -m "fix gh env"',
+    'git commit -m "x" && gh pr create -t a -b b',
+  ]) {
     const winRes = ask(cmd);
     assert.equal(winRes?.decision, 'overwrite_allow', cmd);
     for (const part of [
+      `$env:GIT_CONFIG_GLOBAL='${gitcfgSlashed}'`,
+      "$env:GIT_TERMINAL_PROMPT='0'",
       `$env:GH_CONFIG_DIR='${cfgSlashed}'`,
       "$env:GH_TOKEN=''",
       "$env:GITHUB_TOKEN=''",
@@ -3046,7 +3069,9 @@ test('PACT-281 C3–C6: ghEnvRewrite validates table, rewrites gh run_command on
     const posixRes = ask(cmd, { platform: process.platform, shell: 'bash' });
     assert.equal(posixRes?.decision, 'overwrite_allow', `posix ${cmd}`);
     for (const part of [
-      `export GH_CONFIG_DIR='${cfgSlashed}'`,
+      `export GIT_CONFIG_GLOBAL='${gitcfgSlashed}'`,
+      "GIT_TERMINAL_PROMPT='0'",
+      `GH_CONFIG_DIR='${cfgSlashed}'`,
       "GH_TOKEN=''",
       "GITHUB_TOKEN=''",
       "GH_ENTERPRISE_TOKEN=''",
@@ -3059,44 +3084,70 @@ test('PACT-281 C3–C6: ghEnvRewrite validates table, rewrites gh run_command on
     assert.ok(posixRes.overwriteCommand.endsWith(`; ${cmd}`), posixRes.overwriteCommand);
   }
 
-  // C3: unrelated commands mentioning gh in comments/args are NOT rewritten.
-  for (const cmd of ['Write-Output "fix gh env"', 'curl https://example.com/gh', 'echo ok # gh']) {
+  // C3: unrelated commands mentioning gh or git in comments/args are NOT rewritten.
+  for (const cmd of ['Write-Output "fix gh and git env"', 'curl https://example.com/gh', 'echo ok # gh git']) {
     assert.equal(ask(cmd), null, `should not rewrite: ${cmd}`);
   }
 
-  // C4: locked 5-step precedence.
-  // 1. Table deny wins over ghEnvRewrite.
-  assert.equal(ask('gh auth token')?.decision, 'deny');
-  assert.equal(ask('gh config get oauth_token')?.decision, 'deny');
-  // 2. identity-git (single git write mentioning gh, and compound git + gh) wins over ghEnvRewrite.
-  const gitSingle = ask('git push origin gh');
-  assert.equal(gitSingle?.decision, 'overwrite_ask', 'git push origin gh goes to identity-git');
-  assert.ok(gitSingle?.overwriteCommand?.includes('gh-app.mjs'), gitSingle?.overwriteCommand);
-  const gitCommit = ask('git commit -m "fix gh env"');
-  assert.equal(gitCommit?.decision, 'overwrite_ask', 'git commit -m "fix gh env" goes to identity-git');
-  const gitCompound = ask('git commit -m "x" && gh pr create -t a -b b');
-  assert.equal(gitCompound?.decision, 'deny', 'compound git + gh denied by identity-git');
-  // 3. antigravity-chained-tool wins over ghEnvRewrite.
+  // C4: locked 4-step precedence.
+  // 1. Table deny wins over ghEnvRewrite (gh auth, oauth_token, protected git config keys, worktree/branch).
+  for (const denied of [
+    'gh auth token',
+    'gh config get oauth_token',
+    'git -c credential.helper=store push',
+    'git config --global credential.helper store',
+    'git --config-env=user.name=X commit -m x',
+    'git worktree remove ../wt',
+    'git branch -D foo',
+  ]) {
+    assert.equal(ask(denied)?.decision, 'deny', `table deny should win: ${denied}`);
+  }
+  // 2. antigravity-chained-tool wins over ghEnvRewrite for both gh and git.
   const toolPath = `${pactDir.replaceAll('\\', '/')}/tools/gh-app.mjs`;
   const toolRef = toolPath.includes(' ') ? `'${toolPath}'` : toolPath;
-  const chained = ask(`node ${toolRef} status --provider antigravity; gh pr view 1`);
-  assert.equal(chained?.decision, 'deny');
-  assert.equal(chained?.id, 'antigravity-chained-tool');
-  // 5. Table ask combined with gh emits overwrite_ask (force_ask), never downgrades to allow.
-  const withAsk = ask(`${ONE['cleaner-override']}; gh pr view 1`);
-  assert.equal(withAsk?.decision, 'overwrite_ask');
-  assert.ok(withAsk?.overwriteCommand?.includes("$env:PACT_GH_PROVIDER='antigravity'"), withAsk?.overwriteCommand);
+  for (const chainedCmd of [
+    `node ${toolRef} status --provider antigravity; gh pr view 1`,
+    `node ${toolRef} status --provider antigravity; git commit -m x`,
+  ]) {
+    const chained = ask(chainedCmd);
+    assert.equal(chained?.decision, 'deny', chainedCmd);
+    assert.equal(chained?.id, 'antigravity-chained-tool', chainedCmd);
+  }
+  // 4. Table ask combined with gh or git emits overwrite_ask (force_ask), never downgrades to allow.
+  for (const askCmd of [`${ONE['cleaner-override']}; gh pr view 1`, `${ONE['cleaner-override']}; git commit -m x`]) {
+    const withAsk = ask(askCmd);
+    assert.equal(withAsk?.decision, 'overwrite_ask', askCmd);
+    assert.ok(withAsk?.overwriteCommand?.includes("$env:PACT_GH_PROVIDER='antigravity'"), withAsk?.overwriteCommand);
+    assert.ok(withAsk?.overwriteCommand?.includes(`$env:GIT_CONFIG_GLOBAL='${gitcfgSlashed}'`), withAsk?.overwriteCommand);
+  }
 
-  // C6: typed input (canOverwrite: false) never rewrites and keeps identity-gh denying plain gh writes.
-  const typedWrite = ask('gh pr create -t x -b y', { canOverwrite: false, shell: 'unknown' });
-  assert.equal(typedWrite?.decision, 'deny');
-  assert.equal(typedWrite?.id, 'identity-gh');
+  // C6: typed input (canOverwrite: false) never rewrites and keeps identity-gh and identity-git denying plain writes.
+  const typedGh = ask('gh pr create -t x -b y', { canOverwrite: false, shell: 'unknown' });
+  assert.equal(typedGh?.decision, 'deny');
+  assert.equal(typedGh?.id, 'identity-gh');
+  const typedGit = ask('git commit -m x', { canOverwrite: false, shell: 'unknown' });
+  assert.equal(typedGit?.decision, 'deny');
+  assert.equal(typedGit?.id, 'identity-git');
 
   // C5: fail-closed state checks with NEXT: guidance.
   const ghHostDeny = ask('gh pr view 1', { env: { ...envInherited, GH_HOST: 'ghe.example.com' } });
   assert.equal(ghHostDeny?.decision, 'deny');
   assert.match(ghHostDeny?.reason ?? '', /GH_HOST/);
   assert.ok(ghHostDeny?.reason?.includes('NEXT:'), ghHostDeny?.reason);
+  for (const k of ['GIT_CONFIG_COUNT', 'GIT_CONFIG_PARAMETERS', 'GIT_CONFIG_SYSTEM']) {
+    const gitEnvDeny = ask('git commit -m x', { env: { ...envInherited, [k]: '1' } });
+    assert.equal(gitEnvDeny?.decision, 'deny', k);
+    assert.match(gitEnvDeny?.reason ?? '', new RegExp(k));
+    assert.ok(gitEnvDeny?.reason?.includes('NEXT:'), gitEnvDeny?.reason);
+  }
+  // Missing gh-app-antigravity.gitconfig denies with NEXT:.
+  const agGitcfgFile = join(pactDir, 'gh-app-antigravity.gitconfig');
+  const origAgGitcfg = readFileSync(agGitcfgFile, 'utf8');
+  rmSync(agGitcfgFile);
+  const missingGitcfg = ask('git commit -m x');
+  assert.equal(missingGitcfg?.decision, 'deny', 'missing gitconfig denies');
+  assert.ok(missingGitcfg?.reason?.includes('NEXT:'), missingGitcfg?.reason);
+  writeFileSync(agGitcfgFile, origAgGitcfg);
 
   // Extra file in gh-config denies.
   writeFileSync(join(ghCfgDir, 'extra.yml'), 'x');
@@ -3171,6 +3222,7 @@ test('PACT-281 C3–C6: ghEnvRewrite validates table, rewrites gh run_command on
   writeFileSync(join(badPact, 'gh-shim', '.pact-gh-shim'), '');
   writeFileSync(join(badPact, 'gh-shim', 'gh'), '#!/bin/sh\n', { mode: 0o755 });
   writeFileSync(join(badPact, 'gh-shim', 'gh.ps1'), '# ps1\r\n');
+  writeFileSync(join(badPact, 'gh-app-antigravity.gitconfig'), origAgGitcfg);
   writeFileSync(join(badPact, 'github.json'), JSON.stringify(origPin));
   const badTable = join(badPact, 'guard', 'rules.json');
   writeFileSync(badTable, JSON.stringify({ rules: core.guardRules(['cleaner', 'signet', 'agent-identity']), identity: { enabled: true, posterOn: true, ghEnvRewrite: { antigravity: true } } }));
@@ -3187,12 +3239,15 @@ test('PACT-281 C3–C6: ghEnvRewrite validates table, rewrites gh run_command on
   assert.equal(badPathRes?.decision, 'deny', 'shell-unsafe home path denies');
   assert.ok(badPathRes?.reason?.includes('NEXT:'), badPathRes?.reason);
 
-  // End-to-end through antigravity.mjs wrapper: emits allow + overwrite on run_command.
-  const wrapRes = runHook(at, 'antigravity', {
-    toolCall: { name: 'run_command', args: { CommandLine: 'gh pr view 1', Cwd: ownerRepo.work } },
-  }, { env: envInherited });
-  assert.equal(wrapRes.code, 0, JSON.stringify(wrapRes));
-  const out = JSON.parse(wrapRes.stdout);
-  assert.equal(out.decision, 'allow');
-  assert.ok(out.overwrite?.CommandLine?.includes("PACT_GH_PROVIDER='antigravity'"), JSON.stringify(out));
+  // End-to-end through antigravity.mjs wrapper: emits allow + overwrite on run_command for both gh and git.
+  for (const wrapCmd of ['gh pr view 1', 'git commit -m "x"']) {
+    const wrapRes = runHook(at, 'antigravity', {
+      toolCall: { name: 'run_command', args: { CommandLine: wrapCmd, Cwd: ownerRepo.work } },
+    }, { env: envInherited });
+    assert.equal(wrapRes.code, 0, JSON.stringify(wrapRes));
+    const out = JSON.parse(wrapRes.stdout);
+    assert.equal(out.decision, 'allow', wrapCmd);
+    assert.ok(out.overwrite?.CommandLine?.includes("PACT_GH_PROVIDER='antigravity'"), JSON.stringify(out));
+    assert.ok(out.overwrite?.CommandLine?.includes('gh-app-antigravity.gitconfig'), JSON.stringify(out));
+  }
 });
