@@ -297,10 +297,11 @@ Antigravity leave approval and execution mode to you:
     `~/.gemini/antigravity-cli/settings.json`, pass `--mode=auto`, or switch
     with `Shift+Tab` or `/config` (auto-approves workspace edits and
     sandbox-safe commands while pausing on riskier actions; managed Google
-    Workspace and Enterprise accounts may restrict Auto mode).
-  - *App:* choose **Auto** (or `proceed-in-sandbox` under Tool Execution
-    Policy) in **Settings** (global or per-project). Avoid `always-proceed` or
+    Workspace and Enterprise accounts may restrict Auto mode). Avoid
     `--dangerously-skip-permissions` unless you want no safety prompts.
+  - *App:* choose **Auto** (or `proceed-in-sandbox` under Tool Execution
+    Policy) in **Settings** (global or per-project). Avoid `always-proceed`
+    unless you want no safety prompts.
 
 Automatic approval modes (`auto`, `auto_review`, `proceed-in-sandbox`) carry
 the same residual risk as Claude Code's auto mode: a steered session can act

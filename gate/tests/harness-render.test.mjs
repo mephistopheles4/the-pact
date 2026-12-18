@@ -209,6 +209,12 @@ test('PACT-282 C2: antigravity-md skips loses-tool warnings for ToolSearch and m
   ]);
   const mcpOnly = agent(['name: mcp-only', 'description: MCP only.', 'tools: [ToolSearch, mcp__chrome-devtools__*]', 'model: planning'], '# mcp-only\n');
   refuses(() => render([ANTI], { agents: new Map([['mcp-only', mcpOnly]]), tables: undefined }), 'agent-tools');
+
+  const noShell = agent(['name: no-shell', 'description: Read only.', 'disallowedTools: Write, Bash', 'model: planning'], '# no-shell\n');
+  const rNoShell = render([ANTI], { agents: new Map([['no-shell', noShell]]), tables: undefined });
+  assert.match(file(rNoShell, 'rendered/antigravity/agents/no-shell.md'), /^tools: \[view_file, find_by_name, grep_search\]$/m);
+  const allBlocked = agent(['name: none', 'description: None.', 'disallowedTools: Read, Glob, Grep, Bash', 'model: planning'], '# none\n');
+  refuses(() => render([ANTI], { agents: new Map([['none', allBlocked]]), tables: undefined }), 'agent-tools');
 });
 
 // #PACT-282 C1, C2, C3

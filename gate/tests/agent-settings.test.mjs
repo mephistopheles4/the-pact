@@ -198,6 +198,8 @@ const setTo = v => () => ({ config: agentsKey({ 'integrity-lens': v }) });
     { id: 'own-effort-off-list', plant: () => ({ 'agent.md': AGENT.replace(/^effort: .*$/m, 'effort: ultra') }), fails: ['agent-file'], says: /effort line is not one of/, why: 'a kept effort is written back' },
     { id: 'second-tools-line', plant: () => ({ 'agent.md': AGENT.replace('tools: [Read, Glob, Grep]', 'tools: [Read, Glob, Grep]\ntools: [Bash]') }), fails: ['agent-file'], says: /exactly one tools line/, why: 'the tools line is read once' },
     { id: 'no-tools-line', plant: () => ({ 'agent.md': AGENT.replace(/^tools: .*\n/m, '') }), fails: ['agent-file'], says: /exactly one tools line/, why: 'the tools line is read once' },
+    // #PACT-282 C1
+    { id: 'second-disallowed-tools-line', plant: () => ({ 'agent.md': AGENT.replace('tools: [Read, Glob, Grep]', 'disallowedTools: Write\ndisallowedTools: Edit') }), fails: ['agent-file'], says: /exactly one tools line/, why: 'disallowedTools without tools is read once' },
   ];
   test('render agent file: base passes', async t => assertPasses(await run(base(), t)));
   for (const r of rows) {
