@@ -1318,14 +1318,16 @@ function renderAgent(source, a, report) {
   const modelAt = at(/^model:/);
   const effortAt = at(/^effort:/);
   const toolsAt = at(/^tools:/);
+  const disallowedAt = at(/^disallowedTools:/);
   if (modelAt.length !== 1) return fail('the frontmatter must hold exactly one model line');
   if (effortAt.length !== 1) return fail('the frontmatter must hold exactly one effort line');
   if (at(/^metadata:/).length) return fail('the agent carries a metadata (seal) key; a sealed agent cannot be configured');
-  if (toolsAt.length !== 1) return fail('the frontmatter must hold exactly one tools line');
+  if (toolsAt.length > 1 || (toolsAt.length === 0 && disallowedAt.length !== 1)) return fail('the frontmatter must hold exactly one tools line (or disallowedTools with no tools line)');
 
   // The pact's definition of a security-set lens, read from the evidence on
-  // every run (see the header).
-  const egress = lines[toolsAt[0]] !== DEFAULT_AGENT_TOOLS;
+  // every run (see the header). An agent with no tools line and disallowedTools
+  // inherits the session's shell and MCP tools, so it is egress.
+  const egress = toolsAt.length === 0 || lines[toolsAt[0]] !== DEFAULT_AGENT_TOOLS;
   const security = egress
     || SECURITY_SET.includes(a.name)
     || lines.includes(RISK_FLOOR_BLOCK)

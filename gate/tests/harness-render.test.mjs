@@ -191,7 +191,8 @@ test("C5: each of the pact's agents renders for Antigravity, with a shell only w
     const out = file(r, `rendered/antigravity/agents/${name}.md`);
     const tools = /^tools: \[(.*)\]$/m.exec(out)[1].split(', ');
     for (const read of ['view_file', 'find_by_name', 'grep_search']) assert.ok(tools.includes(read), `${name} ${read}`);
-    assert.equal(tools.includes('run_command'), /^tools:.*\bBash\b/m.test(source), name);
+    const wantsShell = /^tools:.*\bBash\b/m.test(source) || (!/^tools:/m.test(source) && /^disallowedTools:/m.test(source) && !/^disallowedTools:.*\bBash\b/m.test(source));
+    assert.equal(tools.includes('run_command'), wantsShell, name);
     assert.match(out, /^model: (?:pro|flash)$/m, name);
   }
 });
@@ -211,23 +212,19 @@ test('PACT-282 C2: antigravity-md skips loses-tool warnings for ToolSearch and m
 });
 
 // #PACT-282 C1, C2, C3
-test('PACT-282 C1-C3: real behaviour-lens renders browser MCP allowlist for Claude, clean tools for Antigravity, and browser instructions with locked features for Codex', () => {
+test('PACT-282 C1-C3: real behaviour-lens inherits session MCP tools via disallowedTools in Claude, maps clean tools in Antigravity, and keeps locked features in Codex', () => {
   const sources = new Map(Object.entries(realAgents()).map(([path, text]) => [path.slice('pact/agents/'.length, -'.md'.length), text.replaceAll('\r\n', '\n')]));
   const source = sources.get('behaviour-lens');
   const r = render([CLAUDE, ANTI, CODEX], { agents: new Map([['behaviour-lens', source]]), tables: undefined });
 
   const claudeOut = file(r, 'rendered/claude/agents/behaviour-lens.md');
-  const claudeTools = /^tools: \[(.*)\]$/m.exec(claudeOut)[1].split(',').map(s => s.trim());
-  for (const tool of ['ToolSearch', 'mcp__Claude_Browser__*', 'mcp__chrome-devtools__*', 'mcp__playwright__*']) {
-    assert.ok(claudeTools.includes(tool), `claude behaviour-lens missing ${tool}`);
-  }
+  assert.doesNotMatch(claudeOut, /^tools:/m);
+  assert.doesNotMatch(claudeOut, /mcp__/);
+  assert.match(claudeOut, /^disallowedTools: Write, Edit, NotebookEdit, Agent$/m);
 
   const antiOut = file(r, 'rendered/antigravity/agents/behaviour-lens.md');
   assert.match(antiOut, /^tools: \[view_file, find_by_name, grep_search, run_command\]$/m);
-  assert.deepEqual(
-    r.warnings.filter(l => l.includes('loses')),
-    ['antigravity: behaviour-lens loses the tool PowerShell, which the pact has no name for there'],
-  );
+  assert.deepEqual(r.warnings.filter(l => l.includes('loses')), []);
 
   const codexOut = file(r, 'rendered/codex/agents/behaviour-lens.toml');
   assert.match(codexOut, /\n\[features\]\napps = false\nplugins = false\nmemories = false\nrequest_permissions_tool = false\n$/);

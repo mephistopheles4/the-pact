@@ -119,10 +119,12 @@ Claude Code's `settings.json` when `signet` or `agent-identity` is on.
     permission-request tool are turned off, and the instructions open by saying to
     read only through shell commands that only read.
   - *Antigravity* gets the agents with its own names for the six tools the pact
-    uses. Claude MCP allowlist entries (`ToolSearch`, `mcp__*`) are omitted
-    without warning because Antigravity subagents inherit configured MCP servers
-    via `call_mcp_tool`. Any other tool it has no name for is dropped with a
-    warning. The effort line is dropped too, without one.
+    uses. An agent that omits `tools:` and restricts via `disallowedTools:` gets
+    the read and shell tools not disallowed. Claude MCP allowlist entries
+    (`ToolSearch`, `mcp__*`) are omitted without warning because Antigravity
+    subagents inherit configured MCP servers via `call_mcp_tool`. Any other tool
+    it has no name for is dropped with a warning. The effort line is dropped
+    too, without one.
 - **Your own harness** goes under `harnesses.own`, as a description with the
   fields [below](#a-harness-description). It gets the
   cleaner's line in its rules only when it lists `cleaner` in `capabilities`.
@@ -225,15 +227,22 @@ backup; a line you changed stays.
 ### Browser checks in behaviour-lens
 
 `behaviour-lens` checks browser claims in a real browser across all three
-harnesses: first through a configured browser MCP server (`Claude_Browser`,
-`chrome-devtools`, or `playwright`) or a built-in browser tool where the
-surface exposes one, then through a local browser runner already installed on
-the machine (such as project Playwright or headless Chrome/Chromium) using an
-isolated temporary profile outside the repository worktree. If neither is
-available, or verifying the claim needs outside network access, it marks the
-claim `not run` with the exact missing tool rather than dropping it silently.
+harnesses: first through whatever browser testing tools are available in the
+harness — such as a configured browser MCP server (for example Chrome DevTools
+or Playwright MCP) or a built-in browser tool where the surface exposes one —
+then through a local browser runner already installed on the machine (such as
+project Playwright or headless Chrome/Chromium) using an isolated temporary
+profile outside the repository worktree. If neither is available, or verifying
+the claim needs outside network access, it marks the claim `not run` with the
+exact missing tool rather than dropping it silently.
 
-To wire up a browser MCP server (such as `chrome-devtools-mcp` or Playwright
+In Claude Code, `behaviour-lens` omits `tools:` and uses `disallowedTools:`
+(`Write`, `Edit`, `NotebookEdit`, `Agent`) so it inherits any browser MCP
+server configured in the session without tying the lens to specific server
+names. In Codex and Antigravity, subagents inherit configured MCP servers
+automatically.
+
+To wire up a browser MCP server (such as Chrome DevTools MCP or Playwright
 MCP):
 
 - **Install a pinned version outside project directories** (for example
