@@ -214,17 +214,16 @@ const linearPass = input => {
 };
 /**
  * How many times longer `run` takes on `input` than linearPass does on the same input, in the same process (PACT-223). On a slow
- * runner both are slow alike, so the ratio holds where a fixed limit in ms did not. Noise only ever adds time, so a ratio at the
- * limit is measured again, up to three times, and the least time of each counts.
+ * runner both are slow alike, so the ratio holds where a fixed limit in ms did not. Noise only ever adds time, so each side
+ * counts its least time: the linear pass, which is short and so the side a stall swings most, over five passes always; `run`
+ * over up to `tries`, measured again only while its ratio is at the limit.
  */
 function againstLinear(run, input, tries = 3) {
   const time = f => { const started = performance.now(); f(input); return performance.now() - started; };
-  let ms = Infinity, linearMs = Infinity;
-  for (let i = 0; i < tries; i++) {
-    ms = Math.min(ms, time(run));
-    linearMs = Math.min(linearMs, time(linearPass));
-    if (ms / linearMs < LINEAR_LIMIT) break;
-  }
+  let linearMs = Infinity;
+  for (let i = 0; i < 5; i++) linearMs = Math.min(linearMs, time(linearPass));
+  let ms = Infinity;
+  for (let i = 0; i < tries && ms / linearMs >= LINEAR_LIMIT; i++) ms = Math.min(ms, time(run));
   return { ratio: ms / linearMs, ms, linearMs };
 }
 /**
@@ -249,7 +248,9 @@ const fill = unit => unit.repeat(Math.floor(guard.COMMAND_MAX / unit.length));
 
 test('bad case: the check fails a judge whose time grows with the square of its input', t => {
   const square = input => { let n = 0; for (let i = 0; i < input.length; i++) for (let j = i; j < input.length; j++) n += input.charCodeAt(j) & 1; return n; };
-  // One try: noise only adds time, so more tries could only bring the ratio down.
+  // One try of the square loop: noise only adds to its time, so more tries could only bring the ratio down. A stall in the
+  // linear pass would bring it down too, which its five passes guard against (an athanor run with 87 files at once once
+  // measured one pass at 22.7 ms against the usual 2.8, and the ratio at 126.6×).
   assert.throws(() => assertNearLinear(t, 'square', againstLinear(square, 'ab'.repeat(32000), 1)), /at or past 150×/);
   // A run near one linear pass that still reaches the hook's timeout fails on the timeout.
   assert.throws(() => assertNearLinear(t, 'slow', { ratio: 1, ms: HOOK_TIMEOUT_MS, linearMs: HOOK_TIMEOUT_MS }), /at or past the hook's 15000 ms timeout/);
