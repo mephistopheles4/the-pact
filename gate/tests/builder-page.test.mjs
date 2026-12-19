@@ -2487,6 +2487,17 @@ test('bad case: the builder kit with no packages in ~/.pact/deps refuses with th
   assert.match(out.at(-2) ?? '', /^REFUSE the pact's npm packages are not here/, r.stdout);
   assert.equal(out.at(-1), NEXT_FOR.deps);
   assert.equal(r.stderr, '');
+  // The kit's renderer, run alone, names the rule `deps`, never `internal`, and the same NEXT line.
+  const env = { ...process.env, HOME: home, USERPROFILE: home };
+  delete env.NODE_OPTIONS;
+  const kit = join(home, '.pact', 'builder');
+  // A config file, so the reader needs jsonc-parser; the output folder exists and is empty.
+  writeFileSync(join(home, '.pact', 'config.json'), readFileSync(join(REPO, 'examples', 'pact-config', 'config.json')));
+  const outDir = tempDir(t, 'pact-own-out-');
+  const rr = spawnSync(process.execPath, [join(kit, 'gate', 'render.mjs'), join(kit, KIT_RULES_REL), outDir, home], { encoding: 'utf8', env });
+  const rout = rr.stdout.trim().split(/\r?\n/);
+  assert.match(rout.at(-3) ?? '', /^FAIL deps: the pact's npm packages are not here/, rr.stdout + rr.stderr);
+  assert.deepEqual(rout.slice(-2), [NEXT_FOR.deps, 'RESULT: fail']);
 });
 
 const ONE_TIER = [{ id: 'only', name: 'Only', fits: 'All work', plan: 'none', build: 'Sonnet, medium' }];

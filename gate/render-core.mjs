@@ -1912,8 +1912,10 @@ export function check(argv) {
     run(argv, report);
   } catch (e) {
     // Never a pass, and never the error's text: it can quote a path or a file. A missing package's own words quote neither.
-    if (e instanceof DepsMissing) report.fail('deps', null, null, e.message);
-    else report.fail('internal', null, null, 'the renderer itself failed');
+    if (e instanceof DepsMissing) {
+      report.fail('deps', null, null, e.message);
+      report.lines.push(e.next);
+    } else report.fail('internal', null, null, 'the renderer itself failed');
   }
   report.lines.push(`RESULT: ${report.failed ? 'fail' : 'pass'}`);
   return { lines: report.lines, failed: report.failed };

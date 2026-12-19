@@ -443,6 +443,7 @@ test('agent-identity off: the guard files, the recorded env keys and the pin go,
   const dry = await installed(repo, h);
   assert.equal(total(dry, 'Delete'), process.platform === 'win32' ? 8 : 7, dry.out);
   assert.match(dry.stdout, /^ {2}\.pact\/guard\/rules\.json\r?$/m, dry.out);
+  assert.match(dry.stdout, /^ {2}\.pact\/guard\/env-glob\.mjs\r?$/m, dry.out);
   assert.match(dry.stdout, /^ {2}hook PreToolUse: removed\r?$/m, dry.out);
   assert.match(dry.stdout, /^ {2}- env\.GIT_CONFIG_GLOBAL\r?$/m, dry.out);
   assert.match(dry.stdout, /^ {2}~\/\.pact\/github\.json: would be removed\r?$/m, dry.out);

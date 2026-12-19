@@ -476,6 +476,7 @@ const READER = [
   ['an empty list 65 deep', 'settings-read', json => json.replace('{', `{"deep": ${'['.repeat(65)}${']'.repeat(65)},`)],
   ['a number 64 deep (passes the reader)', null, json => json.replace('{', `{"deep": ${'['.repeat(63)}1${']'.repeat(63)},`)],
   ['a number 65 deep', 'settings-read', json => json.replace('{', `{"deep": ${'['.repeat(64)}1${']'.repeat(64)},`)],
+  ['one key in two sibling objects (passes the reader)', null, json => json.replace('{', '{"sib": [{"k": 1}, {"k": 2}],')],
 ];
 
 for (const [name, rule, defect] of READER) {

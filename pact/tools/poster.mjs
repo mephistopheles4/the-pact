@@ -1010,30 +1010,37 @@ const DEPS_NEXT = "NEXT: in a clone, run npm ci --prefix pact/deps --ignore-scri
 /** A package the poster needs would not load: main prints its message and NEXT line, and nothing is sent. */
 export class DepsMissing extends Error {
   constructor(/** @type {string} */ name) {
-    super(`the poster's npm package ${name} would not load from ${DEPS_MANIFEST.replace(/package\.json$/, 'node_modules')}`);
+    super(`the poster's npm package ${name} would not load from deps/ beside tools/ (~/.pact/deps when installed)`);
     this.next = DEPS_NEXT;
   }
 }
 
 /** @type {null | ((s: string) => string)} */
 let html5 = null;
+/** Loads the entities package now. main calls it first, so a missing package refuses before anything is read or sent, never in a later scan of gh's answer. */
+export function loadDeps() {
+  if (html5 !== null) return;
+  try {
+    html5 = createRequire(DEPS_MANIFEST)('entities').decodeHTMLStrict;
+  } catch {
+    throw new DepsMissing('entities');
+  }
+}
 /** The entities package's decoder for HTML5's named references, exact in case as GitHub's renderer reads them (PACT-294). */
 function decodeHtml5(/** @type {string} */ ref) {
-  if (html5 === null) {
-    try {
-      html5 = createRequire(DEPS_MANIFEST)('entities').decodeHTMLStrict;
-    } catch {
-      throw new DepsMissing('entities');
-    }
-  }
-  return html5(ref);
+  loadDeps();
+  return /** @type {(s: string) => string} */ (html5)(ref);
 }
 
 /**
  * References decoded in one pass: numbers of at most seven decimal or six hex
- * digits, with or without a semicolon, as before #394; names from `names`,
- * case-insensitive; or, with no `names`, the floor's names and then every
- * HTML5 name, from the entities package, in its own case. A number that names
+ * digits after any leading zeros, with or without a semicolon, as an HTML
+ * block reads them; names from `names`, case-insensitive; or, with no
+ * `names`, the floor's names, then an HTML5 name from the entities package,
+ * in its own case, only when its value holds a character the strip removes,
+ * and the legacy `&shy` with no semicolon. A name whose value shows on the
+ * page is left as written: decoded, it could build a tag or a link around a
+ * secret in the scan's copy only. A number that names
  * no character (0, a surrogate, past U+10FFFF) is left as written, and one in
  * U+0080 to U+009F stays a control character, which the strip removes: never
  * the Windows-1252 character HTML5 maps it to, which the page doesn't show.
@@ -1041,11 +1048,15 @@ function decodeHtml5(/** @type {string} */ ref) {
  * @param {Readonly<Record<string, string>> | null} names
  */
 function decodeEntities(s, names) {
-  return s.replace(/&(?:#([0-9]{1,7});?|#[xX]([0-9A-Fa-f]{1,6});?|([A-Za-z][A-Za-z0-9]{1,31});)/g, (all, dec, hex, name) => {
+  return s.replace(/&(?:#0*([0-9]{1,7});?|#[xX]0*([0-9A-Fa-f]{1,6});?|([A-Za-z][A-Za-z0-9]{1,31});|(shy))/g, (all, dec, hex, name, shy) => {
+    if (shy !== undefined) return names === null ? '' : all;
     if (name !== undefined) {
       const key = name.toLowerCase();
       if (Object.hasOwn(names ?? FLOOR_NAMED, key)) return (names ?? FLOOR_NAMED)[key];
-      return names === null ? decodeHtml5(all) : all;
+      if (names !== null) return all;
+      const value = decodeHtml5(all);
+      if (stripInvisible(value) !== value) return value;
+      return name.startsWith('shy') ? `${name.slice(3)};` : all;
     }
     const cp = dec !== undefined ? Number(dec) : parseInt(hex, 16);
     if (cp === 0 || cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff)) return all;
@@ -2362,6 +2373,7 @@ export function realApp({ home = ownHome(), others = otherHomes(), tmp = tmpdir(
 }
 
 async function main() {
+  loadDeps();
   const env = { ...process.env };
   const tmp = tmpdir();
   const r = await postAsApp(process.argv.slice(2), { gh: makeGh({ env, tmp }), env, app: realApp({ tmp }) });
