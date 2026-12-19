@@ -706,7 +706,8 @@ const IDENTITY_OFF = { ...OFF, settings: { 'agent-identity': false, 'auto-compac
 const removedLine = rel => new RegExp(`^ {2}~/${rel.replaceAll('.', '\\.')}: would be removed\\r?$`, 'm');
 
 // PACT-287 claims 2, 5, 12: on, the placeholder login then the keys, the step run once; drift by path or key; off, the keys then the files.
-// PACT-307: installInProcess runs the identity step as the bootstrap does: the same lines, and the same step runs with the
+// PACT-307: the drift guard for the harness's identitySteps, so never cut as a duplicate: installInProcess runs the
+// identity step as the bootstrap does: the same lines, and the same step runs with the
 // same environment keys, on a pass and on a failing step.
 test('PACT-307: an identity apply in this process prints and runs what the bootstrap does, on a pass and on a failing step', async t => {
   const repo = ghRepo(t, { gate: true });
@@ -745,7 +746,8 @@ test('PACT-287: agent identity writes the placeholder login and nine keys with t
   assert.ok(!dry.stdout.includes(core.ghAppAuthConfigPath(h, 'claude')), 'no config path value');
   const applied = await applyBoundInProcess(repo, h, { env: { ...NO_SESSION, ...OWNER_ENV } });
   passed(applied);
-  // The bootstrap runs the staged step, with the owner's environment beyond the runner's KEEP, less gh's token, config and pact keys.
+  // The step runs with the owner's environment beyond the runner's KEEP, less gh's token, config and pact keys. In this
+  // process that is the harness's copy of the bootstrap's step; the PACT-307 identity test holds it equal to the bootstrap.
   const [run] = stepRuns(h);
   assert.equal(stepRuns(h).length, 1, 'the step ran once');
   assert.equal(run.script, 'gate/install-identity.mjs');
