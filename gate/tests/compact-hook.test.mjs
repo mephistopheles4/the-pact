@@ -20,7 +20,8 @@ function setup(t, used = 0, { deps = true } = {}) {
   mkdirSync(join(h, '.pact', 'hooks'), { recursive: true });
   const script = join(h, '.pact', 'hooks', 'compact-handoff.mjs');
   cpSync(SOURCE, script);
-  // PACT-297: the hook reads headings with the pact's packages, from the deps folder beside hooks/.
+  // PACT-297: the hook reads headings with the pact's packages, through the loader and the deps folder beside hooks/.
+  cpSync(join(REPO, 'pact', 'deps-load.mjs'), join(h, '.pact', 'deps-load.mjs'));
   if (deps) symlinkSync(join(REPO, 'pact', 'deps'), join(h, '.pact', 'deps'), 'junction');
   const transcript = join(h, 'transcript.jsonl');
   const entry = (type, u) => JSON.stringify({ type, message: { usage: u } });
@@ -255,7 +256,7 @@ test('#482 C8: a session_id outside [A-Za-z0-9-], a missing transcript and bad J
       assert.deepEqual(run(ctx, { ...e, session_id: sid }), { code: 0, out: '', err: '' }, `${JSON.stringify(sid)} ${e.hook_event_name}`);
     }
     assert.equal(existsSync(ctx.dir), false, JSON.stringify(sid));
-    assert.deepEqual(readdirSync(join(ctx.h, '.pact')).sort(), ['deps', 'hooks'], JSON.stringify(sid));
+    assert.deepEqual(readdirSync(join(ctx.h, '.pact')).sort(), ['deps', 'deps-load.mjs', 'hooks'], JSON.stringify(sid));
   }
   const ctx = setup(t, 340000);
   assert.deepEqual(run(ctx, { ...UPS, transcript_path: join(ctx.h, 'missing.jsonl') }), { code: 0, out: '', err: '' });

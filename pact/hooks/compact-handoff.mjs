@@ -29,23 +29,28 @@
 // the PATH, which need not be the installer's.
 
 import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, statSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// PACT-297: Node's own resolution, rooted at the deps folder beside hooks/
-// (the repo's pact/deps, or ~/.pact/deps when installed), and nothing more.
-const DEPS_MANIFEST = fileURLToPath(new URL('../deps/package.json', import.meta.url));
-/** @type {((text: string) => any) | null} */
-let parseMd = null;
+
+// PACT-297: the pact's one package loader, beside hooks/ (pact/ in a clone, ~/.pact/ installed). The hook
+// must never block a session, so a loader or package that won't load leaves it silent: it exits 0 and prints nothing.
+/** @type {(text: string) => any} */
+let fromMarkdown;
+try {
+  const { depsRequire } = await import('../deps-load.mjs');
+  ({ fromMarkdown } = depsRequire('mdast-util-from-markdown'));
+} catch {
+  process.exit(0);
+}
 
 const MARGIN = 80000;
 const TAIL_BYTES = 256 * 1024;
 const FILE_CAP = 8 * 1024;
 const YESES_CAP = 3 * 1024;
-const YESES_HEAD = /^## Standing yeses[ \t]*\r?$/m;
+const YESES_HEAD = 'Standing yeses';
 const AGENT_SKILLS_CAP = 512;
-const AGENT_SKILLS_HEAD = /^## Skills the agent invoked[ \t]*\r?$/m;
+const AGENT_SKILLS_HEAD = 'Skills the agent invoked';
 const SESSION_RE = /^[A-Za-z0-9-]{1,64}$/;
 const WINDOW_MIN = 100000;
 const WINDOW_MAX = 1000000;
@@ -97,27 +102,17 @@ function capBytes(text, n) {
   return { text: buf.subarray(0, n).toString('utf8').replace(/�+$/, ''), cut: true };
 }
 
-/** PACT-230: the section under `head` (its heading up to the next level-1 or level-2 heading) and the file without it; null when there is none.
+/** PACT-230, PACT-297: the section under the level-2 heading `name` (from that heading up to the next level-1 or level-2 heading) and the file without it; null when there is none.
+ * The headings come from the mdast tree, so a heading line inside a fence is text; the section is cut at the tree's positions, word for word.
  * @param {string} text
- * @param {RegExp} headRe
+ * @param {string} name
  */
-function splitSection(text, headRe) {
-  // PACT-297: mdast reads the headings, so a `#` line inside a fence never starts or ends a section.
-  // A load failure throws, and main's catch leaves the hook silent (it fails open).
-  parseMd ??= createRequire(DEPS_MANIFEST)('mdast-util-from-markdown').fromMarkdown;
-  /** @type {{ depth: number, from: number, line: string }[]} */
-  const heads = [];
-  for (const node of /** @type {any} */ (parseMd)(text).children) {
-    if (node.type !== 'heading' || node.depth > 2) continue;
-    const from = node.position.start.offset;
-    const line = text.slice(from, node.position.end.offset);
-    // ATX headings only, as before: a setext underline is not a section break here.
-    if (line.startsWith('#')) heads.push({ depth: node.depth, from, line });
-  }
-  const at = heads.findIndex(h => new RegExp(headRe.source, headRe.flags.replace('g', '')).test(h.line));
+function splitSection(text, name) {
+  const heads = fromMarkdown(text).children.filter((/** @type {any} */ n) => n.type === 'heading' && n.depth <= 2);
+  const at = heads.findIndex((/** @type {any} */ h) => h.depth === 2 && h.children.length === 1 && h.children[0].type === 'text' && h.children[0].value === name);
   if (at < 0) return null;
-  const from = heads[at].from;
-  const to = heads[at + 1]?.from ?? text.length;
+  const from = heads[at].position.start.offset;
+  const to = heads[at + 1]?.position.start.offset ?? text.length;
   return { section: text.slice(from, to).trimEnd(), rest: `${text.slice(0, from).trimEnd()}\n\n${text.slice(to).trimStart()}`.trim() };
 }
 

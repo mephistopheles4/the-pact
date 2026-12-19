@@ -443,11 +443,9 @@ function releaseProblems(src) {
 // A file allowed a load the check can't read, with why it can't load a test file.
 const UNREAD_LOADS = new Map([
   ['gate/install-run.mjs', "loads a gate module's core from the staged copy, by names the runner holds; the install stages no test file"],
-  // PACT-290: createRequire rooted at pact/deps/package.json, loading the yaml package by name; no relative path.
-  ['gate/seam-a-core.mjs', 'loads the yaml package from pact/deps by name, through createRequire rooted there'],
-  // PACT-297: the same, rooted at ../deps/package.json beside tools/ and hooks/, loading mdast-util-from-markdown by name.
-  ['pact/tools/coverage.mjs', 'loads mdast-util-from-markdown from the deps folder by name, through createRequire rooted there'],
-  ['pact/hooks/compact-handoff.mjs', 'loads mdast-util-from-markdown from the deps folder by name, through createRequire rooted there'],
+  // PACT-290, PACT-297: the one package loader. createRequire rooted at a deps manifest beside it, loading a bare package
+  // name its callers give as a literal; it refuses a relative or absolute specifier, so it loads no file by path.
+  ['pact/deps-load.mjs', "loads the pact's npm packages by bare name, through createRequire rooted at the deps folder beside it"],
 ]);
 
 /**

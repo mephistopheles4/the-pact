@@ -81,6 +81,8 @@ export function stageGate(root) {
   cpSync(GATE, join(root, 'gate'), { recursive: true, filter: src => src !== tests });
   // PACT-290: the pact's packages beside it, as the install's stage holds them after npm ci.
   cpSync(join(GATE, '..', 'pact', 'deps'), join(root, 'pact', 'deps'), { recursive: true });
+  // PACT-297: and the one loader the gate imports them through.
+  cpSync(join(GATE, '..', 'pact', 'deps-load.mjs'), join(root, 'pact', 'deps-load.mjs'));
   return root;
 }
 

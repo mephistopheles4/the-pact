@@ -33,6 +33,8 @@ export const PACT_MODULES = Object.freeze({ keystore: Object.freeze(['signet', '
 const TOOLS_DEST = '.pact/tools/';
 // The pact's npm packages (PACT-290): pact/deps/<manifest> to .pact/deps/<manifest>, and npm's node_modules beside them.
 export const DEPS_DEST = '.pact/deps/';
+export const DEPS_LOADER_REL = 'pact/deps-load.mjs';
+export const DEPS_LOADER_DEST = '.pact/deps-load.mjs';
 // The pact's hook scripts (#482), the install's own copies of PACT_HOOKS and HOOK_SWITCH in gate/seam-a-core.mjs: pact/hooks/<name>.mjs
 // installs to HOOKS_DEST<name>.mjs only while its switch is on: compact-handoff with the auto-compact window, usage-pause with a usage line.
 export const PACT_HOOKS = Object.freeze(['compact-handoff', 'usage-pause']);
@@ -217,7 +219,7 @@ export const guardScriptRel = format => `${GUARD_DEST}${format}.mjs`;
 // gate/shared.mjs: installed under pact/builder/ in the repo's own layout
 // whenever /scriptorium installs. Its gate files are the only gate files that
 // ever install. The agents and the presets go by pattern.
-export const BUILDER_KIT = Object.freeze(['builder/build.mjs', 'builder/default-config.mjs', 'builder/parts.mjs', 'builder/scriptorium.html', 'builder/scriptorium.mjs', 'pact/rules.source.md', 'docs/brand/scriptorium/scriptorium-mark.svg', 'examples/pact-config/builder.json', 'gate/harness-render.mjs', 'gate/harnesses.mjs', 'gate/install-core.mjs', 'gate/render-core.mjs', 'gate/render.mjs', 'gate/shared.mjs', 'harnesses/known.json']);
+export const BUILDER_KIT = Object.freeze(['builder/build.mjs', 'builder/default-config.mjs', 'builder/parts.mjs', 'builder/scriptorium.html', 'builder/scriptorium.mjs', 'pact/rules.source.md', 'docs/brand/scriptorium/scriptorium-mark.svg', 'examples/pact-config/builder.json', 'gate/harness-render.mjs', 'gate/harnesses.mjs', 'gate/install-core.mjs', 'gate/render-core.mjs', 'gate/render.mjs', 'gate/shared.mjs', 'harnesses/known.json', 'pact/deps-load.mjs']);
 export const BUILDER_KIT_PATTERNS = Object.freeze([/^pact\/agents\/[^/]+\.md$/, /^pact\/commands\/[^/]+\.md$/, /^pact\/workflows\/[^/]+\.md$/, /^pact\/review\.md$/, /^pact\/settings\.overlay\.json$/, /^builder\/presets\/[^/]+\.json$/, /^builder\/default-config\/config\.json$/, /^builder\/default-config\/blocks\/[^/]+\.md$/]);
 export const inKit = rel => BUILDER_KIT.includes(rel) || BUILDER_KIT_PATTERNS.some(re => re.test(rel));
 const KIT_DEST = '.pact/builder/';
@@ -1460,6 +1462,8 @@ export function expectedCopySet(stagedRels, commands = [], tools = [], compact =
     else if ((m = /^pact\/agents\/([^/]+\.md)$/.exec(rel))) each(rel, 'agents', `agents/${m[1]}`);
     // The pact's npm packages (PACT-290): the manifest and lockfile; npm installs node_modules beside them.
     else if ((m = /^pact\/deps\/(package\.json|package-lock\.json)$/.exec(rel))) pact(rel, `${DEPS_DEST}${m[1]}`);
+    // The one loader for those packages (PACT-297), beside .pact/deps/, which tools, hooks and gate modules import.
+    else if (rel === DEPS_LOADER_REL) pact(rel, DEPS_LOADER_DEST);
     else if ((m = /^pact\/workflows\/(.*)$/.exec(rel))) {
       const stem = /^([^/]+)\.md$/.exec(m[1])?.[1];
       if (stem && /^[a-z0-9][a-z0-9-]{0,63}$/.test(stem) && !WINDOWS_RESERVED_RE.test(stem)) pact(rel, `${WORKFLOWS_DEST}${m[1]}`);

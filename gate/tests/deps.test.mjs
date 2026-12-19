@@ -191,3 +191,11 @@ test('bad case: the install finds a file in pact/deps npm would read beside the 
   assert.equal(lockProblems({ ...lockFile(), lockfileVersion: 1 }).length, 1);
   assert.equal(lockProblems({ ...lockFile(), dependencies: {} }).length, 1);
 });
+
+// PACT-297: the one package loader takes a bare package name only, so the premise check's exemption for it can't load a file by path.
+test('bad case: depsRequire refuses a relative, absolute or drive path, and loads a bare name', async () => {
+  const { depsRequire, DepsMissing } = await import('../../pact/deps-load.mjs');
+  for (const bad of ['./x', '../deps/x', '/etc/x', 'C:/x', 'c:x', 'a\\b', 'yaml/../x', '', '.bin']) assert.throws(() => depsRequire(bad), TypeError, bad);
+  assert.equal(typeof depsRequire('yaml').parseDocument, 'function');
+  assert.throws(() => depsRequire('no-such-package-pact'), e => e instanceof DepsMissing && e.next.startsWith('NEXT: ') && !/[\\/]/.test(e.message.replace("pact's npm", '')));
+});

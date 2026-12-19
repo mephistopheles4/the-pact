@@ -34,10 +34,10 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { accessSync, appendFileSync, constants, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { homedir, userInfo } from 'node:os';
 import { basename, dirname, join, posix, resolve, win32 } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { DepsMissing, depsRequire } from '../deps-load.mjs';
 import { readArgs } from './args.mjs';
 
 // ---------------------------------------------------------------- limits and words
@@ -120,74 +120,65 @@ const bare = (pairs = []) => {
 // ---------------------------------------------------------------- the draft
 
 const CLASS_RE = /accepted threat classes|accepted risks/i;
-const plain = s => s.replace(/\*|`/g, '');
 const slug = s => s.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 48);
 
-// PACT-297: Node's own resolution, rooted at pact/deps/package.json beside the
-// tools (the repo's pact/deps, or ~/.pact/deps when installed), and nothing more.
-const DEPS_MANIFEST = fileURLToPath(new URL('../deps/package.json', import.meta.url));
-/** @type {((text: string) => any) | null} */
-let parseMd = null;
-/** mdast-util-from-markdown's reader; a load failure refuses as coverage/deps, never reads the file another way. */
+/** The mdast tree of a Markdown text; a package that won't load refuses as coverage/deps, and nothing reads the text another way. */
 function markdownTree(/** @type {string} */ text) {
+  let lib;
   try {
-    parseMd ??= createRequire(DEPS_MANIFEST)('mdast-util-from-markdown').fromMarkdown;
-  } catch {
-    refuse('coverage/deps', "the pact's packages could not be loaded");
+    lib = depsRequire('mdast-util-from-markdown');
+  } catch (e) {
+    if (e instanceof DepsMissing) refuse('coverage/deps', "the pact's npm packages would not load");
+    throw e;
   }
-  return /** @type {(text: string) => any} */ (parseMd)(text);
+  return lib.fromMarkdown(text);
 }
 
 /**
- * The text of a Markdown file as blocks, read by mdast: ATX headings, and the
- * top-level paragraphs and list items as their source lines, trimmed, with
- * blank lines and fenced code left out. A setext heading, a quote or a table
- * reads as a paragraph of its lines. An item holds its continuation lines and
- * sub-bullets, a blank line between them or not.
- * @returns {{ kind: string, level?: number, text?: string, indent?: number, bullet?: boolean, lines?: string[] }[]}
+ * A node's text as a reader sees it: the words of its inline nodes, with
+ * markup, link targets and code blocks left out, and its runs of white space
+ * (line ends included) as one space.
+ * @param {any} node
+ * @returns {string}
+ */
+function textOf(node) {
+  const walk = (/** @type {any} */ n) => {
+    if (n.type === 'code') return ' ';
+    if (n.type === 'break') return ' ';
+    if (n.type === 'image' || n.type === 'imageReference') return n.alt ?? '';
+    if (typeof n.value === 'string') return n.value;
+    const parts = (n.children ?? []).map(walk);
+    // Block children are their own lines; inline children run on.
+    return n.children?.some((/** @type {any} */ c) => c.position && c.type !== 'text' && /^(?:paragraph|list|listItem|heading|blockquote|table|tableRow|tableCell|html)$/.test(c.type)) ? parts.join(' ') : parts.join('');
+  };
+  return walk(node).replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * The text of a Markdown file as blocks, from the mdast tree's top level:
+ * each heading with its depth and text, each item of a top-level list, and
+ * each other block (paragraph, quote, table, HTML) as one paragraph. Code
+ * blocks are left out, and so is the code inside an item.
+ * @returns {{ kind: string, level?: number, text: string, bullet?: boolean, lead?: string | null }[]}
  */
 function blocks(markdown) {
   // A line or paragraph separator reads as a space, as it always has here.
-  const text = markdown.replace(/^\uFEFF/, '').replace(/[\u2028\u2029]/g, ' ');
-  /** @param {any} node */
-  const src = node => text.slice(node.position.start.offset, node.position.end.offset);
-  /** @param {any} node */
-  const fenced = node => node.type === 'code' && /^\s*(?:`{3,}|~{3,})/.test(src(node));
-  /** The node's source lines, trimmed, without blank lines or the lines of a fence inside it. */
-  const linesOf = (/** @type {any} */ node) => {
-    /** @type {number[][]} */
-    const cut = [];
-    const walk = (/** @type {any} */ n) => {
-      if (fenced(n)) cut.push([n.position.start.line, n.position.end.line]);
-      else for (const c of n.children ?? []) walk(c);
-    };
-    walk(node);
-    const first = node.position.start.line;
-    return src(node)
-      .split(/\r\n|\r|\n/)
-      .filter((/** @type {string} */ l, /** @type {number} */ i) => !cut.some(([a, b]) => first + i >= a && first + i <= b))
-      .map((/** @type {string} */ l) => l.trim())
-      .filter((/** @type {string} */ l) => l !== '');
-  };
+  const tree = markdownTree(markdown.replace(/^\uFEFF/, '').replace(/[\u2028\u2029]/g, ' '));
   const out = [];
-  for (const node of markdownTree(text).children) {
-    if (fenced(node)) continue;
-    if (node.type === 'heading' && src(node).trimStart().startsWith('#')) {
-      const kids = node.children;
-      const inner = kids.length === 0 ? '' : text.slice(kids[0].position.start.offset, kids[kids.length - 1].position.end.offset);
-      out.push({ kind: 'heading', level: node.depth, text: inner.trim() });
-    } else if (node.type === 'list') {
-      // Siblings share the list's indent: one item set a space or two further in is still a sibling, never dropped.
-      const indent = node.position.start.column - 1;
+  for (const node of tree.children) {
+    if (node.type === 'code' || node.type === 'thematicBreak' || node.type === 'definition') continue;
+    if (node.type === 'heading') out.push({ kind: 'heading', level: node.depth, text: textOf(node) });
+    else if (node.type === 'list') {
       for (const item of node.children) {
-        const lines = linesOf(item);
-        if (lines.length === 0) continue;
-        lines[0] = lines[0].replace(/^(?:[-*+]|\d{1,9}[.)])\s*/, '');
-        out.push({ kind: 'item', indent, bullet: !node.ordered, lines });
+        // The bold lead: the item's first paragraph opens with strong text.
+        const first = item.children[0]?.type === 'paragraph' ? item.children[0].children[0] : undefined;
+        const lead = first?.type === 'strong' ? textOf(first) : null;
+        const text = textOf(item);
+        if (text !== '') out.push({ kind: 'item', bullet: !node.ordered, lead, text });
       }
     } else {
-      const lines = linesOf(node);
-      if (lines.length > 0) out.push({ kind: 'paragraph', lines });
+      const text = textOf(node);
+      if (text !== '') out.push({ kind: 'paragraph', text });
     }
   }
   return out;
@@ -209,16 +200,14 @@ export function draftEntries(markdown) {
   let n = 0;
   all.forEach((b, i) => {
     if (b.kind === 'heading') return;
-    const joined = b.lines.join(' ');
     if (start >= 0 && i > start && i < end) {
-      if (b.kind !== 'item' || !b.bullet || b.indent > 1) return;
-      const lead = /^(\*\*|__)(.+?)\1/.exec(joined);
-      if (!lead) refuse('coverage/draft', 'a class bullet has no bold lead');
-      add(slug(lead[2]), plain(joined));
-    } else if (/out of scope/i.test(plain(joined))) {
+      if (b.kind !== 'item' || !b.bullet) return;
+      if (b.lead === null) refuse('coverage/draft', 'a class bullet has no bold lead');
+      add(slug(b.lead), b.text);
+    } else if (/out of scope/i.test(b.text)) {
       n += 1;
-      add(`out_of_scope_${n}`, plain(joined));
-      scope[`out_${n}`] = plain(joined);
+      add(`out_of_scope_${n}`, b.text);
+      scope[`out_${n}`] = b.text;
     }
   });
   return { entries: { ...entries }, scope: { ...scope } };

@@ -90,9 +90,10 @@ function problems(model, file) {
   const steers = draft.entries.text_steers_a_session ?? '';
   if (!steers.startsWith(STEERS_HEAD) || !doc.entries.text_steers_rest?.endsWith(steers.slice(STEERS_HEAD.length))) out.push('text_steers_rest: no longer holds what the bullet says beyond its sources');
   // The scope bullet's five indented sub-bullets, joined, match the draft's text as entries and as scope alike.
+  // PACT-297: the draft reads them from the mdast tree, so their bullet markers are markup, not text.
   for (const [map, whole] of [['entries', 'out_of_scope_1'], ['scope', 'out_1']]) {
     const pieces = ['a', 'b', 'c', 'd', 'e'].map(k => doc[map][`${whole}_${k}`]);
-    if (`Out of scope: - ${pieces.join(' - ')}` !== draft[map][whole]) out.push(`${whole}: its five pieces don't make up the draft's text`);
+    if (`Out of scope: ${pieces.join(' ')}` !== draft[map][whole]) out.push(`${whole}: its five pieces don't make up the draft's text`);
   }
   // #PACT-145 C3
   checkEntries({ v: 1, source: 'draft', ...draft });
