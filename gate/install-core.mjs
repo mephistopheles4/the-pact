@@ -2857,6 +2857,16 @@ export const GH_ENV_KEYS = Object.freeze(['GH_CONFIG_DIR', 'GH_TOKEN', 'GITHUB_T
 export const IDENTITY_ENV_KEYS = Object.freeze(['GIT_CONFIG_GLOBAL', 'GIT_TERMINAL_PROMPT', 'GCM_INTERACTIVE', 'GIT_ASKPASS', ...GH_ENV_KEYS, 'GH_APP_AUTH_CONFIG']);
 /** The keys an older install set and the switch no longer does: read from the record, and dropped on the next apply while still as recorded. */
 export const IDENTITY_ENV_RETIRED = Object.freeze(['PACT_GH_PROVIDER', 'PATH']);
+/**
+ * A recorded settings entry for a retired identity key that the live settings no longer hold at all. The apply removes
+ * such a key, so its absence is the state the apply makes, not drift; a value changed in place still is.
+ */
+export function retiredEntryGone(entry, live) {
+  const [top, name = ''] = String(entry.key).split('.');
+  if (top !== 'env' || !IDENTITY_ENV_RETIRED.includes(name)) return false;
+  const env = isMap(live.get('env')) ? live.get('env') : new Map();
+  return !env.has(name);
+}
 const IDENTITY_ENV_KNOWN = Object.freeze([...IDENTITY_ENV_KEYS, ...IDENTITY_ENV_RETIRED]);
 /** Every gh-app-auth key a harness environment must not carry: any `GH_APP_*` key but the config's. Names only. */
 export const strayAppKeys = (/** @type {Iterable<string>} */ keys) => [...keys].filter(k => /^GH_APP_/i.test(k) && k !== 'GH_APP_AUTH_CONFIG').sort();

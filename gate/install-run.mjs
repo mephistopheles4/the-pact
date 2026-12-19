@@ -658,7 +658,7 @@ async function main() {
   const entries = settingsRel === null || liveSettings === null
     ? claudeRecorded
     : claude ? core.settingsEntries({ harness: claude.id, path: settingsRel, merged, deny: deny.record.cleanerDeny, keyedDeny: Object.fromEntries(Object.entries(deny.record).filter(([k]) => k !== 'cleanerDeny')), ask: askPlan.record, identityEnv: identity.record, window, hooks: core.hooksFor(overlay.get('hooks'), core.pathKey(hookScript, process.platform), process.platform), hash: io.sha256, overlayKeys: plain.record, claudeGuard: claudeGuardGroup, usage: usagePlan.on ? { hooks: core.usageHooksFor(overlay.get('hooks'), usageScript, process.platform), key: core.pathKey(usageScript, process.platform), platform: process.platform } : null }) : [];
-  const settingsDrift = liveSettings === null ? [] : core.entryDrift(lastEntries.filter(e => !core.OVERLAY_KEYS.includes(e.key)), liveSettings);
+  const settingsDrift = liveSettings === null ? [] : core.entryDrift(lastEntries.filter(e => !core.OVERLAY_KEYS.includes(e.key) && !core.retiredEntryGone(e, liveSettings)), liveSettings);
   // The guard's hook, one keyed merge per hooks file.
   // The usage hook beside it in each hooks file of a harness that is in, while usage-pause is on.
   const usageCommand = core.usageHookCommand(usageScript, lines, process.platform);
