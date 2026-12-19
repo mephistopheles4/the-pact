@@ -1,6 +1,8 @@
 // PACT-105 C21: the package npx runs holds one bin, no dependency of any kind
 // and no install script, so fetching the pact installs and runs nothing but its
-// bootstrap.
+// bootstrap. The pact's packages live in pact/deps, locked and audited
+// (PACT-290); the root stays empty because npx installs a package's
+// dependencies without its lockfile, with scripts on.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -13,7 +15,7 @@ const KEYS = ['name', 'version', 'bin', 'engines', 'files'];
 function packageProblems(pkg) {
   const out = [];
   for (const k of Object.keys(pkg)) {
-    if (/dependencies|^workspaces$/i.test(k)) out.push(`declares dependencies (${k})`);
+    if (/dependencies|^workspaces$/i.test(k)) out.push(`declares dependencies (${k}); the pact's packages go in pact/deps, locked and audited, since npx ignores the root's lockfile`);
     else if (k === 'scripts') out.push('declares scripts');
     else if (!KEYS.includes(k)) out.push(`holds ${k}, which the allow-list doesn't name`);
   }
@@ -34,11 +36,11 @@ test('package: the repo\'s package file keeps its shape', () => {
 
 for (const [label, plant, says] of [
   ['a second bin', p => (p.bin.other = 'bin/other.mjs'), 'does not hold exactly one bin, pact'],
-  ['a dependency', p => (p.dependencies = { left: '1' }), 'declares dependencies (dependencies)'],
-  ['a development dependency', p => (p.devDependencies = { left: '1' }), 'declares dependencies (devDependencies)'],
-  ['an optional dependency', p => (p.optionalDependencies = {}), 'declares dependencies (optionalDependencies)'],
-  ['a peer dependency', p => (p.peerDependencies = {}), 'declares dependencies (peerDependencies)'],
-  ['a bundled dependency', p => (p.bundleDependencies = []), 'declares dependencies (bundleDependencies)'],
+  ['a dependency', p => (p.dependencies = { left: '1' }), "declares dependencies (dependencies); the pact's packages go in pact/deps, locked and audited, since npx ignores the root's lockfile"],
+  ['a development dependency', p => (p.devDependencies = { left: '1' }), "declares dependencies (devDependencies); the pact's packages go in pact/deps, locked and audited, since npx ignores the root's lockfile"],
+  ['an optional dependency', p => (p.optionalDependencies = {}), "declares dependencies (optionalDependencies); the pact's packages go in pact/deps, locked and audited, since npx ignores the root's lockfile"],
+  ['a peer dependency', p => (p.peerDependencies = {}), "declares dependencies (peerDependencies); the pact's packages go in pact/deps, locked and audited, since npx ignores the root's lockfile"],
+  ['a bundled dependency', p => (p.bundleDependencies = []), "declares dependencies (bundleDependencies); the pact's packages go in pact/deps, locked and audited, since npx ignores the root's lockfile"],
   ['an install script', p => (p.scripts = { postinstall: 'node x.js' }), 'declares scripts'],
   ['a prepare script', p => (p.scripts = { prepare: 'node x.js' }), 'declares scripts'],
   ['an unnamed key', p => (p.gypfile = true), "holds gypfile, which the allow-list doesn't name"],
