@@ -595,20 +595,29 @@ test('forwardTimeoutMs: 180 s on a CPU backend, 60 s on each GPU backend', () =>
   assert.deepEqual(['cpu', 'vulkan', 'metal'].map(clef.forwardTimeoutMs), [180_000, 60_000, 60_000]);
 });
 
-// #PACT-93 C-U12: scaled by 0.05, the CPU bound is 9 s and the GPU bound 3 s. On the CPU the stub answers after 3.3 s, past
-// the GPU bound, so a forward bound wrongly at the GPU's fails it; only a stall of over 5.7 s fails it wrongly, about 100
-// times the forward's own few tens of ms. On the GPU the stub never answers, so the bound alone ends it, however slow the
-// runner.
-for (const [backend, status, answer] of [['cpu', 200, { answerDelayMs: 3300 }], ['vulkan', 502, { release: 'never-written' }]]) {
+// #PACT-93 C-U12: the forward's bound is its backend's. The test holds the deadline: serve asks it for a signal for each
+// forward, and the test fires it, or lets the stub answer, by where 100 s on its own clock falls, between the GPU's 60 s and
+// the CPU's 180 s. The stub holds its answer until released, so no real time decides the result. forwardScale 10 puts the
+// socket's own timeout far past the test's limit, so only the signal can end the forward in time.
+for (const [backend, status] of [['cpu', 200], ['vulkan', 502]]) {
   test(`serve: on a ${backend} setup, an answer between the two bounds is ${status}`, async t => {
-    const f = fixture(t, answer.release ? { release: join(fixtureDir(t), answer.release) } : answer);
+    const dir = fixtureDir(t);
+    const [arrived, release] = [join(dir, 'arrived'), join(dir, 'release')];
+    const f = fixture(t, { arrived, release });
     const setup = JSON.parse(readFileSync(f.p.setup, 'utf8'));
     writeFileSync(f.p.setup, JSON.stringify({ ...setup, backend }));
-    await startServe(t, f, { forwardScale: 0.05 });
+    const asked = [];
+    const deadline = new AbortController();
+    await startServe(t, f, { forwardScale: 10, forwardDeadline: ms => (asked.push(ms), deadline.signal) });
     const { port } = (await ready(f)).run;
-    const r = await call({ port, body: { state: {}, questions: QUESTIONS } });
-    assert.equal(r.status, status, r.text);
-    if (status === 502) assert.deepEqual(JSON.parse(r.text), { error: 'no-answer' });
+    const r = call({ port, body: { state: {}, questions: QUESTIONS } });
+    await until(() => existsSync(arrived), 'the forward reaches the stub');
+    assert.deepEqual(asked, [clef.forwardTimeoutMs(backend) * 10], 'serve asked for its backend\'s bound');
+    if (100_000 * 10 >= asked[0]) deadline.abort();
+    else writeFileSync(release, '');
+    const res = await r;
+    assert.equal(res.status, status, res.text);
+    if (status === 502) assert.deepEqual(JSON.parse(res.text), { error: 'no-answer' });
   });
 }
 
