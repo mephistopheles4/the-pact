@@ -430,7 +430,7 @@ const TOOL_PARTS = new Map(/** @type {Array<[string, Readonly<{ mark: string, te
 // the switch is on, as a tool's part is while the tool is; harness-render.mjs gives Antigravity its own forms.
 const IDENTITY_PART = Object.freeze({
   mark: 'tool-agent-identity',
-  template: Object.freeze(['- **Use your pinned GitHub App:** GitHub reads and PR work run as `gh app-auth exec --repo github.com/<owner>/<repo> -- gh <args>`, and git to github.com just works, as the app. Plain `gh` failing with 401 is expected while an agent app is pinned—take the app route without asking. Posts go through the poster (when on).']),
+  template: Object.freeze(['- **Use your pinned GitHub App:** GitHub reads and PR work run as `gh app-auth exec --repo github.com/<owner>/<repo> "--" gh <args>`, and git to github.com just works, as the app. Plain `gh` failing with 401 is expected while an agent app is pinned—take the app route without asking. Posts go through the poster (when on).']),
 });
 
 // The project file, in the project folder, and the project rules file this

@@ -1812,7 +1812,7 @@ function envSetMet(patterns, name) {
 }
 
 /** The Antigravity form gh runs as (PACT-287 S3.D8). */
-const GH_FORM = 'gh app-auth exec --repo github.com/<owner>/<repo> -- gh <args>';
+const GH_FORM = 'gh app-auth exec --repo github.com/<owner>/<repo> "--" gh <args>';
 const APP_AUTH_NAMES = new Set(['app-auth', 'gh-app-auth']);
 const HELP_WORDS = new Set(['help', '--help', '-h']);
 

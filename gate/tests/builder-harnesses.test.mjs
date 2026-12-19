@@ -201,7 +201,7 @@ test('PACT-287 C22: a Scriptorium fill of rules that name the old tool-gh-app ma
     s.identity = identity;
     return lib.receives(s, 'claude').files[0].text;
   };
-  const bullet = /^- \*\*Use your pinned GitHub App:\*\* GitHub reads and PR work run as `gh app-auth exec --repo github\.com\/<owner>\/<repo> -- gh <args>`/m;
+  const bullet = /^- \*\*Use your pinned GitHub App:\*\* GitHub reads and PR work run as `gh app-auth exec --repo github\.com\/<owner>\/<repo> "--" gh <args>`/m;
   assert.match(rulesWith(O, true), bullet);
   assert.equal(rulesWith(O, true), rulesWith(L, true));
   assert.doesNotMatch(rulesWith(O, false), /Use your pinned GitHub App|tool-gh-app/);

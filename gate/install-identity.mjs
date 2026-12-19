@@ -109,6 +109,12 @@ function place(tmp, file) {
 }
 const writeWhole = (file, body) => place(writeTemp(file, body), file);
 
+/** Whether two paths name the same file as written: separators alike, and on Windows, case alike. */
+export const samePath = (/** @type {string} */ a, /** @type {string} */ b, /** @type {string} */ platform) => {
+  const norm = (/** @type {string} */ p) => (platform === 'win32' ? p.replaceAll('\\', '/').toLowerCase() : p);
+  return a !== '' && norm(a) === norm(b);
+};
+
 /** @param {string} cmd @param {string[]} args @param {{ env: Record<string, string | undefined>, input?: string, cwd?: string }} opts */
 const realRun = (cmd, args, { env, input, cwd }) => spawnSync(cmd, args, { env, cwd, input: input ?? '', encoding: 'utf8', windowsHide: true, timeout: 300000, maxBuffer: 1 << 26, shell: false });
 
@@ -126,7 +132,9 @@ export function identityStep({ home, provider, env, clone = null, platform = pro
   try {
     if (!['claude', 'codex', 'antigravity'].includes(provider)) stop('identity-gh', 'the identity step was given a provider it does not know.');
     // The owner's own shell: a gh-app-auth key in it reaches Claude Code's and Antigravity's sessions, so it is named, never its value.
-    for (const k of Object.keys(env).filter(k => /^GH_APP_/i.test(k)).sort()) out(`WARN: your environment sets ${k}; the sessions this shell starts inherit it. Unset it in your shell's profile.`);
+    // A session the install set up carries the gh-app-auth config path the install wrote for its harness; that one is the pact's own.
+    const pactConfig = (/** @type {string} */ k) => /^GH_APP_AUTH_CONFIG$/i.test(k) && ['claude', 'codex'].some(p => samePath(env[k] ?? '', core.ghAppAuthConfigPath(home, p), platform));
+    for (const k of Object.keys(env).filter(k => /^GH_APP_/i.test(k) && !pactConfig(k)).sort()) out(`WARN: your environment sets ${k}; the sessions this shell starts inherit it. Unset it in your shell's profile.`);
     const gh = find('gh') ?? stop('identity-gh-missing', 'agent-identity needs GitHub CLI (gh), and none was found on PATH.');
     const ghRun = (args, e = env) => run(gh, args, { env: e });
     const ok = (r, rule, why) => (r.error || r.status !== 0 ? stop(rule, why) : r.stdout ?? '');

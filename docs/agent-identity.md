@@ -101,12 +101,12 @@ gnome-keyring on Linux and WSL. Its item is named `gh-app-auth:<app slug>`.
 The rendered rule `Use your pinned GitHub App` tells each session how.
 
 - **Claude Code and Codex.** GitHub reads and PR work run as
-  `gh app-auth exec --repo github.com/<owner>/<repo> -- gh <args>`; gh-app-auth
+  `gh app-auth exec --repo github.com/<owner>/<repo> "--" gh <args>`; gh-app-auth
   makes a token for that one call. git to github.com over HTTPS just works, as
   the app. A plain `gh` fails with 401 on purpose: it finds a placeholder login.
 - **Antigravity**, which has no environment of the install's, uses two forms,
   the same in PowerShell and POSIX shells, each as its own command:
-  `gh app-auth exec --repo github.com/<owner>/<repo> -- gh <args>` for gh, and
+  `gh app-auth exec --repo github.com/<owner>/<repo> "--" gh <args>` for gh, and
   `git -c "include.path=<home>/.pact/gh-app-antigravity.gitconfig" <args>` for
   every git command, that `-c` first, its value one token. The rules file
   carries your home's literal path, and the dry run warns that it does. Bare

@@ -836,6 +836,7 @@ const IDENTITY_ALLOWED = [
   'echo $GH_HOST',
   'node t.mjs "gh app-auth token"',
   'gh app-auth exec --repo github.com/o/r -- gh pr list',
+  'gh app-auth exec --repo github.com/o/r "--" gh pr list',
   'gh app-auth list',
   'gh app-auth --help',
   'gh app-auth exec --help',
@@ -918,7 +919,7 @@ test('PACT-287 claim 17: in Antigravity bare git and gh are refused with a NEXT:
     for (const command of ['gh pr create -t x -b y', 'gh api user', 'gh app-auth exec -- gh pr list', 'gh app-auth exec --repo o/r -- gh pr list', 'pwsh -c "gh pr list"', 'gh.exe pr create -t x -b y', 'gh pr review 1 --approve --body --help', 'gh pr create --help']) {
       const r = ask(command);
       checkDeny(r, 'identity-antigravity-gh', `${shell}: ${command}`);
-      assert.ok(r.reason.includes('gh app-auth exec --repo github.com/<owner>/<repo> -- gh <args>'), r.reason);
+      assert.ok(r.reason.includes('gh app-auth exec --repo github.com/<owner>/<repo> "--" gh <args>'), r.reason);
     }
     for (const command of ['gh --version', 'gh version', 'gh help', 'gh --help', 'gh', 'gh app-auth list', 'gh app-auth exec --repo github.com/Some-Owner/Repo.x -- gh pr list', 'git --version', 'git help', 'gh app-auth exec --repo github.com/o/r -- gh pr create -t x -b y', 'ls']) assert.equal(ask(command), null, `${shell}: ${command}`);
   }

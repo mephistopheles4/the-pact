@@ -11,13 +11,13 @@ Read this when you plan, close out or record work: plans, ADRs, logs, the PR che
   it assigns the owner (`--add-assignee`); if it stops before the work is done,
   it removes the assignee (`--remove-assignee`). While an agent app is pinned,
   run
-  `gh app-auth exec --repo github.com/<owner>/<repo> -- gh issue edit <n> -R <owner>/<repo> --add-assignee <owner>`
+  `gh app-auth exec --repo github.com/<owner>/<repo> "--" gh issue edit <n> -R <owner>/<repo> --add-assignee <owner>`
   (or `--remove-assignee <owner>`), naming the owner's login explicitly
   (`@me` resolves to the app); with no app pinned, run
   `gh issue edit <n> --add-assignee '@me'` (or `--remove-assignee '@me'`).
 - **Each PR a session opens gets the owner as assignee,** under Linear too:
   while an agent app is pinned, run
-  `gh app-auth exec --repo github.com/<owner>/<repo> -- gh pr edit <n> -R <owner>/<repo> --add-assignee <owner>`
+  `gh app-auth exec --repo github.com/<owner>/<repo> "--" gh pr edit <n> -R <owner>/<repo> --add-assignee <owner>`
   naming the owner's login explicitly; with no app pinned, run
   `gh pr edit <n> --add-assignee '@me'`.
 - **Plans:** a plan, its review rounds and its probe records live on the

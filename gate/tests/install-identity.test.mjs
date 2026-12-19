@@ -232,7 +232,7 @@ function world(t, opts = {}) {
     if (a === 'api' && Object.hasOwn(answers, b)) return done(JSON.stringify(answers[b]));
     return done('', 1);
   };
-  const env = { ...gitBase(), ...(opts.env ?? {}), HOME: home, USERPROFILE: home, GH_DATA_DIR: data, DBUS_SESSION_BUS_ADDRESS: 'unix:path=/fake' };
+  const env = { ...gitBase(), ...(typeof opts.env === 'function' ? opts.env(home) : opts.env ?? {}), HOME: home, USERPROFILE: home, GH_DATA_DIR: data, DBUS_SESSION_BUS_ADDRESS: 'unix:path=/fake' };
   if (opts.noBus) delete env.DBUS_SESSION_BUS_ADDRESS;
   const asset = core.ghAppAuthAsset(platform, process.arch);
   const step = () => identityStep({
@@ -361,6 +361,16 @@ test('PACT-287 claim 5: a gh-app-auth key in the apply\'s own environment warns 
   for (const c of w.calls.filter(c => c.args[0] === 'app-auth')) assert.deepEqual(Object.keys(c.env).filter(k => /^GH_APP_/i.test(k)), ['GH_APP_AUTH_CONFIG']);
 });
 
+test('PACT-309: the gh-app-auth config path the install writes for a harness is no warning, from any provider\'s step; another path still is', { skip: realGit === null && 'no git on PATH' }, t => {
+  const win = (/** @type {string} */ p) => (process.platform === 'win32' ? p.replaceAll('/', '\\').toUpperCase() : p);
+  const own = world(t, { provider: 'codex', env: home => ({ GH_APP_AUTH_CONFIG: win(core.ghAppAuthConfigPath(home, 'claude')) }) });
+  assert.equal(own.step(), 0, own.out.join('\n'));
+  assert.ok(!own.out.some(l => l.includes('GH_APP_AUTH_CONFIG;')), own.out.join('\n'));
+  const other = world(t, { env: home => ({ GH_APP_AUTH_CONFIG: `${home}/elsewhere.yml` }) });
+  assert.equal(other.step(), 0, other.out.join('\n'));
+  assert.ok(other.out.some(l => /^WARN: your environment sets GH_APP_AUTH_CONFIG;/.test(l)), other.out.join('\n'));
+});
+
 test('PACT-287 claim 19: the step refuses an app of another owner and one with an event', t => {
   for (const [opts, rule, says] of [
     [{ appOwner: 1 }, 'identity-app-owner'],
@@ -395,6 +405,10 @@ test('PACT-287 decision 253: for Antigravity the step sets its two grants, drops
   const literal = literalHomePath(w.home, '.pact/gh-app-antigravity.gitconfig', process.platform);
   assert.deepEqual(doc.userSettings.globalPermissionGrants.allow, [...mine, ...core.antigravityIdentityGrants('some-owner', literal.isLiteral ? literal.text : null)]);
   // The git grant runs push, fetch or pull right after the form, and nothing else.
+  // The gh grant takes the form with `--` bare or double-quoted, the way Codex on Windows needs it.
+  const ghGrant = new RegExp(core.antigravityIdentityGrants('some-owner', null)[0].slice('command(unsandboxed(regex:'.length, -2));
+  for (const dash of ['--', '"--"']) assert.ok(ghGrant.test(`gh app-auth exec --repo github.com/some-owner/r ${dash} gh pr list`), dash);
+  assert.equal(ghGrant.test("gh app-auth exec --repo github.com/some-owner/r '-' gh pr list"), false);
   const gitGrant = new RegExp(core.antigravityIdentityGrants('some-owner', '/h/g')[1].slice('command(unsandboxed(regex:'.length, -2));
   for (const ok of ['push origin x', 'fetch', 'pull --rebase']) assert.ok(gitGrant.test(`git -c "include.path=/h/g" ${ok}`), ok);
   for (const no of ['commit -m x', 'status', '-C x push', 'pushx']) assert.equal(gitGrant.test(`git -c "include.path=/h/g" ${no}`), false, no);

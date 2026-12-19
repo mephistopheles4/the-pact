@@ -439,7 +439,7 @@ and not a file in the repository.
 GitHub's [stacked pull requests](https://docs.github.com/en/pull-requests/get-started/about-stacked-prs)
 land a chain of pull requests in one merge. Run each command as Stacked pull
 requests in [`pact/review.md`](../../pact/review.md#posting) says: through
-`gh app-auth exec --repo github.com/<owner>/<repo> -- gh` while an agent app is
+`gh app-auth exec --repo github.com/<owner>/<repo> "--" gh` while an agent app is
 pinned, through `gh` with none. `gh stack <command> --help` is the last word on the extension
 (`gh extension install github/gh-stack`).
 
