@@ -25,6 +25,39 @@ test('C1: a dry run, an apply and a refusal print what the bootstrap prints', as
   assert.deepEqual(steady(bad, repo), steady(install(repo, repo), repo));
 });
 
+// A runner that stops without a RESULT line: the bootstrap's own REFUSED and NEXT lines, before and after it began writing.
+const stopAt = (from, to) => root => {
+  const p = join(root, 'gate', 'install-run.mjs');
+  const s = readFileSync(p, 'utf8');
+  assert.equal(s.split(from).length, 2, from);
+  writeFileSync(p, s.replace(from, () => to));
+};
+
+test('C1: a runner that ends with no RESULT line gets the bootstrap\'s refusal, before and after CHECKS DONE', async t => {
+  const early = makeRepo(t, stopAt('async function main() {', 'async function main() {\n  return;'));
+  const [a, b] = [home(t), home(t)];
+  const r = await installInProcess(early, a);
+  assert.equal(r.code, 1, r.out);
+  assert.deepEqual(steady(r, a), steady(install(early, b), b));
+  const late = makeRepo(t, stopAt("\n  say('CHECKS DONE');\n", "\n  say('CHECKS DONE');\n  return;\n"));
+  const [c, d] = [home(t), home(t)];
+  const w = await applyBoundInProcess(late, c);
+  assert.match(w.stdout, /REFUSED: the install runner failed after it began writing/, w.out);
+  assert.deepEqual(steady(w, c), steady(applyBound(late, d), d));
+});
+
+test('C2: each install loads the runner afresh, even for the same commit', async t => {
+  const counted = root => {
+    const p = join(root, 'gate', 'install-run.mjs');
+    writeFileSync(p, readFileSync(p, 'utf8').replace('async function main() {', "globalThis.pactLoads = (globalThis.pactLoads ?? 0) + 1;\nasync function main() {\n  say(`LOADS ${globalThis.pactLoads}`);"));
+  };
+  const repo = makeRepo(t, counted);
+  const first = await installInProcess(repo, home(t));
+  const second = await installInProcess(repo, home(t));
+  const n = r => Number(/^LOADS (\d+)$/m.exec(r.stdout)[1]);
+  assert.equal(n(second), n(first) + 1, second.out);
+});
+
 test('C2: each install loads its own repo\'s runner, never one loaded before', async t => {
   const plant = mark => root => {
     const p = join(root, 'gate', 'install-run.mjs');
@@ -37,13 +70,17 @@ test('C2: each install loads its own repo\'s runner, never one loaded before', a
   }
 });
 
-test('C3: a dirty tree takes the real bootstrap', async t => {
-  const repo = makeRepo(t);
-  writeFileSync(join(repo, 'untracked.txt'), 'x');
-  const before = starts();
-  const r = await installInProcess(repo, home(t));
-  assert.equal(starts(), before + 1);
-  assert.match(r.stdout, /RESULT: (pass|refused)\n$/);
+test('C3: a dirty tree, untracked or modified, takes the real bootstrap', async t => {
+  const untracked = makeRepo(t);
+  writeFileSync(join(untracked, 'untracked.txt'), 'x');
+  const modified = makeRepo(t);
+  writeFileSync(join(modified, 'AGENTS.md'), 'changed\n', { flag: 'a' });
+  for (const repo of [untracked, modified]) {
+    const before = starts();
+    const r = await installInProcess(repo, home(t));
+    assert.equal(starts(), before + 1, repo);
+    assert.match(r.stdout, /RESULT: (pass|refused)\n$/);
+  }
 });
 
 test('C5: a staged commit\'s install starts one git process and no node process', async t => {
@@ -52,6 +89,7 @@ test('C5: a staged commit\'s install starts one git process and no node process'
   const [git, node] = [inProcessGitStarts(), starts()];
   const r = await installInProcess(repo, home(t));
   assert.equal(r.code, 0, r.out);
+  // The git count is the harness's own tally of its git calls; the node count is the starts the harness makes.
   assert.equal(inProcessGitStarts(), git + 1);
   assert.equal(starts(), node);
 });
