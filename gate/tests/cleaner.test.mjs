@@ -649,7 +649,7 @@ test('commits found nowhere else: on a detached head they keep the worktree, on 
   f.git(shared, 'commit', '-q', '--allow-empty', '-m', 'also on copy');
   f.git(f.root, 'branch', 'copy', 'shared');
   const r = f.run(['show']);
-  // #523: on a branch they are soft, an override's warning and no yes tag; on a detached head they stay kept.
+  // #523 (C6 included): on a branch they are soft, an override's warning and no yes tag; on a detached head they stay kept.
   assert.doesNotMatch(block(r.out, 'own'), /kept:|^ {2}tag /m, r.out);
   assert.match(block(r.out, 'own'), /^ {2}WARNING: the override removes the folder; branch own keeps its 1 commits$/m, r.out);
   assert.equal(block(r.out, 'det'), '  kept: commits found nowhere else\n', r.out);
@@ -1732,15 +1732,6 @@ test('#523 C5: commits found nowhere else, on a branch, are soft: a warning and 
   assert.match(grm.out, /^ {2}undo, from the repository root: git worktree add \.claude\/worktrees\/lk lk \(it was at [0-9a-f]{40}\); not restored/m, grm.out);
 });
 
-// #523 C6
-test('#523 C6: commits found nowhere else on a detached head stay kept, with no warning and no override tag', t => {
-  const f = makeRepo(t);
-  const det = f.add('det', '--detach');
-  f.git(det, 'commit', '-q', '--allow-empty', '-m', 'only here, detached');
-  const r = f.run(['show']);
-  assert.equal(block(r.out, 'det'), '  kept: commits found nowhere else\n', r.out);
-});
-
 // #523 C7
 test('#523 C7: each hard keep gets no override tag, with an untracked file in it', t => {
   const f = makeRepo(t);
@@ -2308,15 +2299,21 @@ test('PACT-80 C4: a session that is anything but kind bg, idle, an 8-hex jobId o
     text: { pid: '4242' },
     misnamed: { file: 'other' },
   };
-  for (const [name, over] of Object.entries(cases)) {
-    rmSync(sessionsOf(f), { recursive: true, force: true });
-    const dir = f.add(name.replace(/^/, 'c-'));
-    sessionLock(f, `c-${name}`, `claude session c-${name} (pid ${Number.isInteger(over.pid) && over.pid >= 0 ? over.pid : 4242})`);
-    plantSession(f, dir, over);
-    const r = f.run(['show', '--worktree', `c-${name}`], s.over);
-    assert.equal(block(r.out, `c-${name}`), '  kept: in use\n', `${name}: ${r.out}`);
-    assert.equal(tagsOf(r.out).length, 0, name);
-  }
+  // Each record the reader would make from that status file, against the rule itself (PACT-311): the base is finished,
+  // and each case is not.
+  const rec = (over = {}) => {
+    const pid = over.pid ?? 4242;
+    return { pid, kind: 'bg', status: 'idle', jobId: JOB, sessionId: `${over.jobId ?? JOB}-0000-4000-8000-000000000000`, cwd: f.root, ...over, file: `${over.file ?? pid}.json` };
+  };
+  assert.equal(cleaner.isFinished(rec()), true, 'the base record is finished');
+  for (const [name, over] of Object.entries(cases)) assert.equal(cleaner.isFinished(rec(over)), false, name);
+  // One case through a whole show: the rule is the one the run applies, and an in-use worktree has no tag and no stop.
+  const dir = f.add('c-busy');
+  sessionLock(f, 'c-busy', 'claude session c-busy (pid 4242)');
+  plantSession(f, dir, cases.busy);
+  const r = f.run(['show', '--worktree', 'c-busy'], s.over);
+  assert.equal(block(r.out, 'c-busy'), '  kept: in use\n', r.out);
+  assert.equal(tagsOf(r.out).length, 0);
   assert.equal(s.stops().length, 0);
   // The cleaner's own cwd, with a finished session beside it.
   rmSync(sessionsOf(f), { recursive: true, force: true });
