@@ -33,7 +33,7 @@ export async function smoke({ dir, key = KEY, server = SERVER, transport = makeT
   mkdirSync(p.partial, { recursive: true, mode: 0o700 });
   const out = join(p.partial, a.asset);
   await fetchFile({ url: archiveUrl(server, key).href, source: 'server', size: a.size, sha256: a.sha256, out, transport });
-  unpackServer({ dir, key, archivePath: out, platform, server });
+  await unpackServer({ dir, key, archivePath: out, platform, server });
   rmSync(out, { force: true });
   const exe = join(p.runtime, destName(a.exe, a.exe));
   const r = run(exe, ['--device', 'none', '--version'], { cwd: p.runtime, env: serveEnv(env, platform, p.runtime), encoding: 'utf8', timeout: 120_000, shell: false });

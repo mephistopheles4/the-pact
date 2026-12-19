@@ -41,7 +41,7 @@ async function run(argv) {
     const out = join(scratch, a.asset);
     console.log(`\n== ${key}  ${a.asset}`);
     await fetchFile({ url: archiveUrl(SERVER, key).href, source: 'server', size: a.size, sha256: a.sha256, out, transport });
-    const { entries, forms } = readArchive(a.kind, readFileSync(out), { maxBytes: 1 << 30 });
+    const { entries, forms } = await readArchive(a.kind, readFileSync(out), { maxBytes: 1 << 30 });
     console.log(`entry forms: ${forms.join(', ')}`);
     const files = entries.filter(e => e.kind === 'file');
     const exe = files.find(e => /(^|\/)llama-server(\.exe)?$/.test(e.path));
@@ -52,7 +52,7 @@ async function run(argv) {
     const dir = exe.path.includes('/') ? exe.path.slice(0, exe.path.lastIndexOf('/') + 1) : '';
     const inDir = e => e.path.startsWith(dir) && !e.path.slice(dir.length).includes('/');
     const kept = entries.filter(e => e.kind === 'file' && (inDir(e) || /^(?:[^/]+\/)?LICENSE[^/]*$/.test(e.path)));
-    const wanted = readArchive(a.kind, readFileSync(out), { maxBytes: 1 << 30, want: n => kept.some(k => k.path === n) }).entries.filter(e => e.data);
+    const wanted = (await readArchive(a.kind, readFileSync(out), { maxBytes: 1 << 30, want: n => kept.some(k => k.path === n) })).entries.filter(e => e.data);
     console.log(`links (never kept): ${entries.filter(e => e.kind === 'link').map(e => e.path).join(' ') || 'none'}`);
     console.log(`left out: ${files.length - kept.length} regular file(s) outside the exe's folder; ${entries.filter(e => e.kind === 'dir').length} folder(s)`);
     console.log(`kept: ${wanted.length} file(s), ${wanted.reduce((s, e) => s + e.data.length, 0)} bytes`);

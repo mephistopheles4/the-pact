@@ -390,9 +390,9 @@ test('the shipped pin table passes the shape check, and fixes both repos', () =>
 {
   const named = new Set(Object.keys(FILES));
   const want = n => named.has(n);
-  test('zip reader: reads stored and deflate files, folders and unnamed files without their data', () => {
+  test('zip reader: reads stored and deflate files, folders and unnamed files without their data', async () => {
     const z = zip([{ name: 'a.txt', data: 'stored', method: 0 }, { name: 'd/', data: '' }, { name: 'd/b.txt', data: 'deflated' }, { name: 'skip.txt', data: 'x' }]);
-    const r = clef.readZip(z, { want: n => n !== 'skip.txt' });
+    const r = await clef.readZip(z, { want: n => n !== 'skip.txt' });
     assert.deepEqual(r.entries.map(e => [e.path, e.kind, e.data && e.data.toString()]), [['a.txt', 'file', 'stored'], ['d', 'dir', null], ['d/b.txt', 'file', 'deflated'], ['skip.txt', 'file', null]]);
     assert.deepEqual(r.forms, ['dir:deflate', 'file:deflate', 'file:stored']);
   });
@@ -436,22 +436,22 @@ test('the shipped pin table passes the shape check, and fixes both repos', () =>
     const r = clef.readTgz(tgz([{ name: 'g', type: 'g', data: quiet }, { name: 'x', type: 'x', data: quiet }, { name: 'real.txt', data: 'ok' }]), {});
     assert.deepEqual(r.entries.map(e => [e.path, e.kind, e.data && e.data.toString()]), [['real.txt', 'file', 'ok']]);
   });
-  for (const b of bads) test(`archive reader: ${b.id}`, () => assert.throws(b.run, e => e instanceof clef.Refused && e.code === 'clef-archive'));
-  test('archive reader: the good archive reads', () => assert.equal(clef.readZip(ZIP(), { want }).entries.length, 5));
+  for (const b of bads) test(`archive reader: ${b.id}`, () => assert.rejects(async () => b.run(), e => e instanceof clef.Refused && e.code === 'clef-archive'));
+  test('archive reader: the good archive reads', async () => assert.equal((await clef.readZip(ZIP(), { want })).entries.length, 5));
 
-  test('unpack: writes only the named entries, flattened under the exe\'s folder, and checks each again', t => {
+  test('unpack: writes only the named entries, flattened under the exe\'s folder, and checks each again', async t => {
     const a = setupArgs(t);
     mkdirSync(join(a.dir, 'partial'), { recursive: true });
     const archivePath = join(a.dir, 'partial', 'x.zip');
     writeFileSync(archivePath, ZIP());
-    clef.unpackServer({ dir: a.dir, key: 'win32-x64-cpu', archivePath, platform: 'win32', server: a.server });
+    await clef.unpackServer({ dir: a.dir, key: 'win32-x64-cpu', archivePath, platform: 'win32', server: a.server });
     const runtime = join(a.dir, 'runtime', 'b1');
     assert.deepEqual(readdirSync(runtime).sort(), ['LICENSE', 'ggml-cpu.dll', 'llama-server.exe']);
     assert.equal(readFileSync(join(runtime, 'llama-server.exe'), 'utf8'), 'MZ server');
     assert.equal(existsSync(join(a.dir, 'runtime', 'b1.partial')), false);
   });
   // The macOS executable gets mode 0755, as the Linux one does.
-  test('unpack: on macOS the executable gets mode 0755', { skip: process.platform === 'win32' && 'Windows keeps no mode bits (not run)' }, t => {
+  test('unpack: on macOS the executable gets mode 0755', { skip: process.platform === 'win32' && 'Windows keeps no mode bits (not run)' }, async t => {
     const body = Buffer.from('server');
     const tgzBuf = tgz([{ name: 'b/llama-server', data: body }]);
     const row = { asset: 'llama-b1-bin-macos-arm64.tar.gz', size: tgzBuf.length, sha256: sha(tgzBuf), kind: 'tgz', exe: 'b/llama-server', files: [['b/llama-server', body.length, sha(body)]] };
@@ -459,7 +459,7 @@ test('the shipped pin table passes the shape check, and fixes both repos', () =>
     mkdirSync(join(a.dir, 'partial'), { recursive: true });
     const archivePath = join(a.dir, 'partial', 'x.tar.gz');
     writeFileSync(archivePath, tgzBuf);
-    clef.unpackServer({ dir: a.dir, key: 'darwin-arm64-metal', archivePath, platform: 'darwin', server: a.server });
+    await clef.unpackServer({ dir: a.dir, key: 'darwin-arm64-metal', archivePath, platform: 'darwin', server: a.server });
     assert.equal(statSync(join(a.dir, 'runtime', 'b1', 'llama-server')).mode & 0o777, 0o755);
   });
   const unpackWith = (t, zipBuf, tweak = s => s) => {
@@ -471,31 +471,31 @@ test('the shipped pin table passes the shape check, and fixes both repos', () =>
     run.runtime = join(a.dir, 'runtime', 'b1');
     return run;
   };
-  test('unpack: a named file whose bytes differ from the table is clef-hash, and nothing is moved into place', t => {
+  test('unpack: a named file whose bytes differ from the table is clef-hash, and nothing is moved into place', async t => {
     const z = zip([...Object.entries(FILES).map(([name, data]) => ({ name: name, data: name === EXE ? 'MZ forged' : data }))]);
     const dir = tempDir(t, 'clef-home-');
     const a = setupArgs(t, { dir: join(dir, 'pact-clef') });
     mkdirSync(join(a.dir, 'partial'), { recursive: true });
     writeFileSync(join(a.dir, 'partial', 'x.zip'), z);
-    assert.throws(() => clef.unpackServer({ dir: a.dir, key: 'win32-x64-cpu', archivePath: join(a.dir, 'partial', 'x.zip'), platform: 'win32', server: a.server }), e => e.code === 'clef-hash');
+    await assert.rejects(clef.unpackServer({ dir: a.dir, key: 'win32-x64-cpu', archivePath: join(a.dir, 'partial', 'x.zip'), platform: 'win32', server: a.server }), e => e.code === 'clef-hash');
     assert.equal(existsSync(join(a.dir, 'runtime', 'b1')), false);
   });
-  test('unpack: a named file that is a link in the archive is refused, and a link nobody named is never written', t => {
+  test('unpack: a named file that is a link in the archive is refused, and a link nobody named is never written', async t => {
     const linked = zip([...Object.entries(FILES).map(([name, data]) => ({ name, data, mode: name === EXE ? 0o120777 : 0o100644 }))]);
-    assert.throws(unpackWith(t, linked), e => e.code === 'clef-archive');
+    await assert.rejects(unpackWith(t, linked), e => e.code === 'clef-archive');
     const extra = zip([...Object.entries(FILES).map(([name, data]) => ({ name, data })), { name: 'bin/libx.so', data: '../../etc/passwd', mode: 0o120777 }]);
     const run = unpackWith(t, extra);
-    run();
+    await run();
     assert.deepEqual(readdirSync(run.runtime).sort(), ['LICENSE', 'ggml-cpu.dll', 'llama-server.exe'], 'the unnamed link left no file, link or copy');
   });
-  test('unpack: a pinned file named twice in the archive is clef-archive, and nothing is moved into place', t => {
+  test('unpack: a pinned file named twice in the archive is clef-archive, and nothing is moved into place', async t => {
     const twice = zip([{ name: EXE, data: 'MZ server' }, { name: EXE, data: 'MZ server' }, { name: 'bin/ggml-cpu.dll', data: 'cpu backend' }, { name: 'LICENSE', data: 'MIT text' }]);
     const run = unpackWith(t, twice);
-    assert.throws(run, e => e instanceof clef.Refused && e.code === 'clef-archive');
+    await assert.rejects(run, e => e instanceof clef.Refused && e.code === 'clef-archive');
     assert.equal(existsSync(run.runtime), false);
   });
   // PACT-61 S6, Linux: the tgz branch writes the same files, and the server is made executable.
-  test('unpack: a tar.gz archive unpacks the named files, and on Linux the server is executable', t => {
+  test('unpack: a tar.gz archive unpacks the named files, and on Linux the server is executable', async t => {
     const entries = [{ name: './build/', type: '5' }, ...Object.entries(FILES).map(([name, data]) => ({ name: `./build/${name}`, data })), { name: './build/notes.txt', data: 'not kept' }];
     const buf = tgz(entries);
     const files = ROWS().map(([p, s, h]) => [`build/${p}`, s, h]);
@@ -504,7 +504,7 @@ test('the shipped pin table passes the shape check, and fixes both repos', () =>
     mkdirSync(join(a.dir, 'partial'), { recursive: true });
     const archivePath = join(a.dir, 'partial', 'x.tar.gz');
     writeFileSync(archivePath, buf);
-    clef.unpackServer({ dir: a.dir, key: 'linux-x64-cpu', archivePath, platform: 'linux', server });
+    await clef.unpackServer({ dir: a.dir, key: 'linux-x64-cpu', archivePath, platform: 'linux', server });
     const runtime = join(a.dir, 'runtime', 'b1');
     assert.deepEqual(readdirSync(runtime).sort(), ['LICENSE', 'ggml-cpu.dll', 'llama-server.exe']);
     if (process.platform !== 'win32') assert.equal(statSync(join(runtime, 'llama-server.exe')).mode & 0o111, 0o111);

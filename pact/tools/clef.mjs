@@ -46,8 +46,9 @@ import { request as httpsRequest, Agent } from 'node:https';
 import { createServer as createNetServer } from 'node:net';
 import { homedir, machine as osMachine, uptime as osUptime, userInfo } from 'node:os';
 import { basename, dirname, join, posix, resolve, win32 } from 'node:path';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { inflateRawSync, gunzipSync } from 'node:zlib';
+import { gunzipSync } from 'node:zlib';
 
 // ---------------------------------------------------------------- the pin table
 
@@ -746,6 +747,10 @@ export async function fetchFile({ url, source, size, sha256, out, transport, sou
 
 const bad = msg => new Refused('clef-archive', msg);
 
+// PACT-291: yauzl reads the zip and tar the tar, from pact/deps beside this file's folder (~/.pact/deps once installed).
+// Neither starts a program. Our checks stay on top: names, types, zip64, encryption, methods, pax keys and the size cap.
+const deps = createRequire(fileURLToPath(new URL('../deps/package.json', import.meta.url)));
+
 /**
  * The entries of a zip, as { path, kind: 'file' | 'dir' | 'link', data }, and
  * the entry forms it used. Stored and deflate only; zip64, encryption and any
@@ -754,100 +759,64 @@ const bad = msg => new Refused('clef-archive', msg);
  * @param {Buffer} buf
  * @param {{ maxBytes?: number, want?: (path: string) => boolean }} [opts]
  */
-export function readZip(buf, { maxBytes, want = () => true } = {}) {
+export async function readZip(buf, { maxBytes, want = () => true } = {}) {
   const limit = maxBytes ?? buf.length * 1000;
-  let eocd = -1;
-  for (let i = buf.length - 22; i >= Math.max(0, buf.length - 22 - 65535); i--) {
-    if (buf.readUInt32LE(i) === 0x06054b50) {
-      eocd = i;
-      break;
-    }
-  }
-  if (eocd < 0) throw bad('no zip end record');
-  if (eocd >= 20 && buf.readUInt32LE(eocd - 20) === 0x07064b50) throw bad('zip64');
-  const count = buf.readUInt16LE(eocd + 10);
-  const cdSize = buf.readUInt32LE(eocd + 12);
-  const cdOff = buf.readUInt32LE(eocd + 16);
-  if (count === 0xffff || cdSize === 0xffffffff || cdOff === 0xffffffff) throw bad('zip64');
-  if (cdOff + cdSize > eocd) throw bad('the central directory is out of range');
   const entries = [];
   const forms = new Set();
-  let p = cdOff;
   let total = 0;
-  for (let i = 0; i < count; i++) {
-    if (p + 46 > buf.length || buf.readUInt32LE(p) !== 0x02014b50) throw bad('a bad central directory entry');
-    const madeBy = buf.readUInt16LE(p + 4);
-    const flags = buf.readUInt16LE(p + 8);
-    const method = buf.readUInt16LE(p + 10);
-    const csize = buf.readUInt32LE(p + 20);
-    const usize = buf.readUInt32LE(p + 24);
-    const nlen = buf.readUInt16LE(p + 28);
-    const elen = buf.readUInt16LE(p + 30);
-    const clen = buf.readUInt16LE(p + 32);
-    const ext = buf.readUInt32LE(p + 38);
-    const lho = buf.readUInt32LE(p + 42);
-    if (csize === 0xffffffff || usize === 0xffffffff || lho === 0xffffffff) throw bad('zip64');
-    if (flags & 1) throw bad('an encrypted entry');
-    const name = buf.toString('latin1', p + 46, p + 46 + nlen);
-    p += 46 + nlen + elen + clen;
-    const isDir = name.endsWith('/');
-    const unixMode = (madeBy >> 8) === 3 ? (ext >>> 16) & 0o170000 : 0;
-    const kind = isDir ? 'dir' : unixMode === 0o120000 ? 'link' : unixMode !== 0 && unixMode !== 0o100000 ? 'other' : 'file';
-    const checked = isDir ? name.slice(0, -1) : name;
-    if (pathProblem(checked) !== null) throw bad('an entry name that fails the path check');
-    forms.add(`${kind}:${method === 0 ? 'stored' : method === 8 ? 'deflate' : `method-${method}`}`);
-    if (kind === 'other') throw bad('an entry that is not a file, a folder or a link');
-    /** @type {{ path: string, kind: string, data: Buffer | null, target?: string }} */
-    const entry = { path: checked, kind, data: null };
-    if (kind === 'file') {
-      if (method !== 0 && method !== 8) throw bad('a compression method this reader does not read');
-      if (want(checked)) {
-        total += usize;
-        if (total > limit) throw bad('the archive unpacks past its limit');
-        if (lho + 30 > buf.length || buf.readUInt32LE(lho) !== 0x04034b50) throw bad('a bad local header');
-        const dataAt = lho + 30 + buf.readUInt16LE(lho + 26) + buf.readUInt16LE(lho + 28);
-        const raw = buf.subarray(dataAt, dataAt + csize);
-        if (raw.length !== csize) throw bad('an entry runs past the end of the file');
-        let data;
-        try {
-          data = method === 0 ? Buffer.from(raw) : inflateRawSync(raw, { maxOutputLength: usize + 1 });
-        } catch {
-          throw bad('an entry that does not inflate');
+  const zip = await new Promise((ok, no) => deps('yauzl').fromBuffer(buf, { lazyEntries: true, decodeStrings: false }, (e, z) => (e ? no(bad('a zip that does not read')) : ok(z))));
+  const readAll = e => new Promise((ok, no) => zip.openReadStream(e, (err, s) => {
+    if (err) return no(err);
+    const parts = [];
+    s.on('data', c => parts.push(c)).on('error', no).on('end', () => ok(Buffer.concat(parts)));
+  }));
+  try {
+    for (;;) {
+      const e = await new Promise((ok, no) => { zip.once('entry', ok).once('end', () => ok(null)).once('error', no); zip.readEntry(); });
+      zip.removeAllListeners('entry').removeAllListeners('end').removeAllListeners('error');
+      if (!e) break;
+      if (e.extraFields.some(f => f.id === 0x0001)) throw bad('zip64');
+      if (e.isEncrypted()) throw bad('an encrypted entry');
+      const name = e.fileName.toString('latin1');
+      const isDir = name.endsWith('/');
+      const unixMode = (e.versionMadeBy >> 8) === 3 ? (e.externalFileAttributes >>> 16) & 0o170000 : 0;
+      const kind = isDir ? 'dir' : unixMode === 0o120000 ? 'link' : unixMode !== 0 && unixMode !== 0o100000 ? 'other' : 'file';
+      const checked = isDir ? name.slice(0, -1) : name;
+      if (pathProblem(checked) !== null) throw bad('an entry name that fails the path check');
+      const method = e.compressionMethod;
+      forms.add(`${kind}:${method === 0 ? 'stored' : method === 8 ? 'deflate' : `method-${method}`}`);
+      if (kind === 'other') throw bad('an entry that is not a file, a folder or a link');
+      /** @type {{ path: string, kind: string, data: Buffer | null, target?: string }} */
+      const entry = { path: checked, kind, data: null };
+      if (kind === 'file') {
+        if (method !== 0 && method !== 8) throw bad('a compression method this reader does not read');
+        if (want(checked)) {
+          total += e.uncompressedSize;
+          if (total > limit) throw bad('the archive unpacks past its limit');
+          // yauzl checks the bytes it inflates against the header's size and refuses a mismatch.
+          entry.data = await readAll(e).catch(() => { throw bad('an entry that does not inflate to its size'); });
         }
-        if (data.length !== usize) throw bad('an entry whose size differs from its header');
-        entry.data = data;
       }
+      entries.push(entry);
     }
-    entries.push(entry);
+  } catch (e) {
+    throw e instanceof Refused ? e : bad('a zip that does not read');
+  } finally {
+    zip.close();
   }
   return { entries, forms: [...forms].sort() };
 }
 
-const octal = (buf, from, to) => parseInt(buf.toString('latin1', from, to).replace(/\0.*$/, '').trim() || '0', 8);
-
-/** The pax keys the tar reader ignores: none changes an entry's name, link, size or bytes. */
-const PAX_QUIET = /^(?:SCHILY\.xattr\..+|LIBARCHIVE\..+|mtime|atime|ctime)$/;
-
-/** Checks a pax header's records ("<length> <key>=<value>\n", the length counting the whole record); refuses unless every key is a quiet one. */
-function paxQuiet(body) {
-  let at = 0;
-  while (at < body.length) {
-    if (body[at] === 0) break;
-    const sp = body.indexOf(0x20, at);
-    const len = sp > at ? Number(body.toString('latin1', at, sp)) : NaN;
-    if (!/^[1-9]\d*$/.test(body.toString('latin1', at, sp)) || at + len > body.length || body[at + len - 1] !== 0x0a) throw bad('a pax header that does not read');
-    const rec = body.toString('utf8', sp + 1, at + len - 1);
-    const eq = rec.indexOf('=');
-    if (eq < 1 || !PAX_QUIET.test(rec.slice(0, eq))) throw bad('a pax header');
-    at += len;
-  }
-}
+/** The pax keys the tar reader ignores: none changes an entry's name, link, size or bytes. tar keeps no other key it ignores. */
+const PAX_QUIET = new Set(['mtime', 'atime', 'ctime', 'global']);
+const TAR_KINDS = { File: 'file', OldFile: 'file', Directory: 'dir', SymbolicLink: 'link', Link: 'link' };
 
 /**
- * The entries of a gzipped ustar tar, as { path, kind, data }, and the entry
- * forms it used. A pax header with any key but PAX_QUIET's, a GNU long name and any type but a regular file,
- * a folder or a link refuse. Every entry name goes through pathProblem
- * (a leading `./` is dropped first).
+ * The entries of a gzipped tar, as { path, kind, data }, and the entry forms
+ * it used. A pax header with any key tar reads but the times (so any name, link
+ * or size), a GNU long name (tar hands it on as a pax path) and any type but a
+ * regular file, a folder or a link refuse. Every entry name goes through
+ * pathProblem (a leading `./` is dropped first).
  * @param {Buffer} tgz
  * @param {{ maxBytes?: number, want?: (path: string) => boolean }} [opts]
  */
@@ -860,49 +829,43 @@ export function readTgz(tgz, { maxBytes, want = () => true } = {}) {
   }
   const entries = [];
   const forms = new Set();
-  let off = 0;
-  while (off + 512 <= buf.length) {
-    const head = buf.subarray(off, off + 512);
-    if (head.every(b => b === 0)) break;
-    const name = head.toString('latin1', 0, 100).replace(/\0.*$/, '');
-    const magic = head.toString('latin1', 257, 262);
-    const prefix = magic === 'ustar' ? head.toString('latin1', 345, 500).replace(/\0.*$/, '') : '';
-    const full = prefix ? `${prefix}/${name}` : name;
-    const size = octal(head, 124, 136);
-    const type = String.fromCharCode(head[156] || 48);
-    off += 512;
-    if (type === 'x' || type === 'g') {
-      // A pax header of either kind holding only xattr, LIBARCHIVE and time keys is read and ignored; any other key refuses.
-      if (off + size > buf.length) throw bad('an entry runs past the end of the file');
-      paxQuiet(buf.subarray(off, off + size));
-      off += Math.ceil(size / 512) * 512;
-      continue;
+  const loud = ex => ex && Object.entries(ex).some(([k, v]) => v !== undefined && !PAX_QUIET.has(k));
+  const parser = new (deps('tar').Parser)({ strict: true });
+  parser.push(buf);
+  parser.end();
+  /** @type {{ path: string, kind: string, data: Buffer | null, target?: string } | null} */
+  let entry = null;
+  let parts = [];
+  try {
+    for (let ev = parser.next(); ev && ev.type !== 'end'; ev = parser.next()) {
+      if (ev.type === 'body') parts.push(ev.data);
+      else if (ev.type === 'entryEnd') {
+        if (entry?.kind === 'file' && want(entry.path)) entry.data = Buffer.concat(parts);
+        parts = [];
+      } else {
+        const e = ev.entry;
+        if (loud(e.extended) || loud(e.globalExtended)) throw bad('a pax header or a GNU long name');
+        const kind = TAR_KINDS[e.type];
+        if (!kind) throw bad('an entry that is not a file, a folder or a link');
+        let path = e.path.startsWith('./') ? e.path.slice(2) : e.path;
+        if (kind === 'dir') path = path.replace(/\/$/, '');
+        entry = null;
+        parts = [];
+        if (path === '' || path === '.') continue;
+        if (pathProblem(path) !== null) throw bad('an entry name that fails the path check');
+        forms.add(`${kind}:ustar`);
+        entry = { path, kind, data: null };
+        if (kind === 'link') entry.target = e.linkpath;
+        entries.push(entry);
+      }
     }
-    if (type === 'L' || type === 'K') throw bad('a GNU long name');
-    if (!['0', '5', '1', '2'].includes(type)) throw bad('an entry that is not a file, a folder or a link');
-    const kind = type === '0' ? 'file' : type === '5' ? 'dir' : 'link';
-    let path = full.startsWith('./') ? full.slice(2) : full;
-    if (kind === 'dir') path = path.replace(/\/$/, '');
-    if (path === '' || path === '.') {
-      off += Math.ceil(size / 512) * 512;
-      continue;
-    }
-    if (pathProblem(path) !== null) throw bad('an entry name that fails the path check');
-    forms.add(`${kind}:ustar`);
-    /** @type {{ path: string, kind: string, data: Buffer | null, target?: string }} */
-    const entry = { path, kind, data: null };
-    if (kind === 'link') entry.target = head.toString('latin1', 157, 257).replace(/\0.*$/, '');
-    if (kind === 'file') {
-      if (off + size > buf.length) throw bad('an entry runs past the end of the file');
-      if (want(path)) entry.data = Buffer.from(buf.subarray(off, off + size));
-      off += Math.ceil(size / 512) * 512;
-    }
-    entries.push(entry);
+  } catch (e) {
+    throw e instanceof Refused ? e : bad('a tar that does not read');
   }
   return { entries, forms: [...forms].sort() };
 }
 
-export const readArchive = (kind, buf, opts) => (kind === 'zip' ? readZip(buf, opts) : readTgz(buf, opts));
+export const readArchive = async (kind, buf, opts) => (kind === 'zip' ? readZip(buf, opts) : readTgz(buf, opts));
 
 // ---------------------------------------------------------------- the clef folder and the platform
 
@@ -1190,11 +1153,11 @@ const sha256Of = buf => createHash('sha256').update(buf).digest('hex');
  * moves it into place (an existing runtime/<tag> is renamed aside, then removed).
  * Only entries named in `files` are written; each is checked again.
  */
-export function unpackServer({ dir, key, archivePath, platform, server = SERVER }) {
+export async function unpackServer({ dir, key, archivePath, platform, server = SERVER }) {
   const a = server.archives[key];
   const p = paths(dir, server);
   const named = new Map(a.files.map(f => [f[0], f]));
-  const { entries } = readArchive(a.kind, readFileSync(archivePath), { maxBytes: a.kind === 'zip' ? a.files.reduce((s, f) => s + f[1], 0) + (1 << 20) : 1 << 30, want: n => named.has(n) });
+  const { entries } = await readArchive(a.kind, readFileSync(archivePath), { maxBytes: a.kind === 'zip' ? a.files.reduce((s, f) => s + f[1], 0) + (1 << 20) : 1 << 30, want: n => named.has(n) });
   rmSync(p.runtimePartial, { recursive: true, force: true });
   mkdirSync(p.runtimePartial, { recursive: true, mode: 0o700 });
   const written = new Set();
@@ -1265,7 +1228,7 @@ export async function runSetup(o) {
     const out = join(p.partial, a.asset);
     rmSync(out, { force: true });
     await fetchFile({ url: archiveUrl(server, plan.pick.key).href, source: 'server', size: a.size, sha256: a.sha256, out, transport, sources });
-    unpackServer({ dir, key: plan.pick.key, archivePath: out, platform, server });
+    await unpackServer({ dir, key: plan.pick.key, archivePath: out, platform, server });
     rmSync(out, { force: true });
     lines.push(`kept: server ${server.tag} (${plan.pick.key})`);
   }
