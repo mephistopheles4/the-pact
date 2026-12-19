@@ -7,15 +7,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { git, home, nodeEnv, sharedRepo, spawnNodeInstall } from './install-harness.mjs';
+import { BOOT_KEEP, BOOT_NPM_KEEP, bootStaged, git, home, nodeEnv, sharedRepo, spawnNodeInstall } from './install-harness.mjs';
 import { REPO } from './text.mjs';
 
 // The bootstrap's KEEP and NPM_KEEP (gate/install.mjs): what a spawned runner gets.
-const ALLOWED = ['PATH', 'SystemRoot', 'windir', 'HOME', 'USERPROFILE', 'TEMP', 'TMP', 'TMPDIR', 'APPDATA', 'LOCALAPPDATA', 'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'npm_config_cache', 'npm_config_registry', 'npm_config_userconfig', 'http_proxy', 'https_proxy', 'no_proxy'];
+const ALLOWED = BOOT_KEEP.concat(BOOT_NPM_KEEP);
 const allowed = env => Object.fromEntries(Object.entries(env).filter(([k]) => ALLOWED.some(a => a.toLowerCase() === k.toLowerCase())));
-
-// The staged set, as gate/install.mjs picks it.
-const STAGED = rel => rel === 'AGENTS.md' || rel === 'docs/brand/scriptorium/scriptorium-mark.svg' || rel === 'examples/pact-config/builder.json' || (/^(builder|pact|familiars|gate|harnesses)\//.test(rel) && !rel.startsWith('gate/tests/'));
 
 /** A work folder as the bootstrap makes one from `repo`'s clean HEAD: { work, commit }. */
 function stageOf(t, repo) {
@@ -35,7 +32,7 @@ function restage(repo, work, commit) {
   mkdirSync(stage);
   for (const rec of listing.split('\0')) {
     const rel = rec.split('\t')[1];
-    if (rel && STAGED(rel)) cpSync(join(repo, ...rel.split('/')), join(stage, ...rel.split('/')));
+    if (rel && bootStaged(rel)) cpSync(join(repo, ...rel.split('/')), join(stage, ...rel.split('/')));
   }
 }
 
