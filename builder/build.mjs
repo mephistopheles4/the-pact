@@ -64,7 +64,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { AGENT_EFFORTS, CONFIG_REL, DEFAULT_COMMANDS, DEFAULT_CONFIG_DIR, GUARD_FORMATS, HARNESS_ID_RE, NEUTRAL_REL, PACT_COMMANDS, PACT_ID, RECORD_REL, RENDERED_REL, Refusal, TOOL_TABLES, builtParts, formatPlain, parseRecord } from '../gate/install-core.mjs';
 import { KNOWN_REL, chooseHarnesses, configHarnesses, parseKnown, resolveHarnesses } from '../gate/harnesses.mjs';
 import { renderHarnesses, tierRows } from '../gate/harness-render.mjs';
-import { CLEANER_ASK, CLEANER_DENY, DEPS_NEXT, DepsMissing, depsRequire, fillSensitive, isInvisible, isRefused, listJoin, readStrictJson, Refused, Report, scanText, wrap } from '../gate/shared.mjs';
+import { CLEANER_ASK, CLEANER_DENY, fillSensitive, isInvisible, isRefused, listJoin, readStrictJson, Refused, Report, scanText, wrap } from '../gate/shared.mjs';
+import { DEPS_NEXT, DepsMissing, depsRequire } from '../pact/deps-load.mjs';
 import { DEFAULT_PARTS, PART_MARKS, acrossColumn, acrossRows, compileParts, compilePlaybook, compilePlaybooks, copyParts, modelsProblems, partsProblems, partsTexts, dropRetired, reconcileTiers, RETIRED_AGENTS, sensitiveSetting, skillsProblems, upgradeParts } from './parts.mjs';
 
 export const PAGE_REL = 'builder/scriptorium.html';

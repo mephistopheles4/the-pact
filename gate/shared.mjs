@@ -4,12 +4,10 @@
 // parser. One copy, so every gate module reads a file the same way.
 //
 // Nothing here runs on import, and nothing here echoes a file's content.
-// Node 24 or later, ESM. Imports node: built-ins, and loads the pact's npm
-// packages (pact/deps, PACT-290) through depsRequire only.
+// Node 24 or later, ESM. Imports only the pact's package loader
+// (pact/deps-load.mjs, PACT-297), for jsonc-parser.
 
-import { existsSync } from 'node:fs';
-import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
+import { depsRequire } from '../pact/deps-load.mjs';
 
 const MAX_BYTES = 1024 * 1024;
 const CHARACTER_HITS_MAX = 20;
@@ -165,45 +163,6 @@ function scanText(buf, file, report) {
   return hits > 0 ? null : text;
 }
 
-// ---------------------------------------------------------------- the pact's packages
-
-// The pact's npm packages (PACT-290): Node's resolution, rooted at the first
-// manifest found. In a clone or the install's stage that is pact/deps beside
-// gate/; in the builder kit (~/.pact/builder/gate/) it is ~/.pact/deps, where
-// the install puts them (PACT-294).
-const DEPS_ROOTS = Object.freeze(['../pact/deps/package.json', '../../deps/package.json']);
-const DEPS_NEXT = "NEXT: in a clone, run npm ci --prefix pact/deps --ignore-scripts --no-bin-links at the repo root; for the installed builder kit, run the pact's install dry run and apply it, which puts the packages in ~/.pact/deps. Then run again.";
-/** @type {Map<string, any>} */
-const depsLoaded = new Map();
-
-/** A package would not load. Never a Refused, so no reader takes it for a fault in a file; `next` is its NEXT line. */
-class DepsMissing extends Error {
-  constructor(/** @type {string} */ why) {
-    super(why);
-    this.next = DEPS_NEXT;
-  }
-}
-
-/**
- * One of the pact's npm packages, loaded once. Throws DepsMissing when no
- * manifest is found or the package won't load.
- * @param {string} name
- * @returns {any}
- */
-function depsRequire(name) {
-  if (depsLoaded.has(name)) return depsLoaded.get(name);
-  const manifest = DEPS_ROOTS.map(rel => fileURLToPath(new URL(rel, import.meta.url))).find(f => existsSync(f));
-  if (manifest === undefined) throw new DepsMissing("the pact's npm packages are not here: no pact/deps/package.json beside gate/, and no ~/.pact/deps/package.json");
-  let lib;
-  try {
-    lib = createRequire(manifest)(name);
-  } catch {
-    throw new DepsMissing(`the pact's npm package ${name} would not load from the node_modules beside the manifest it found`);
-  }
-  depsLoaded.set(name, lib);
-  return lib;
-}
-
 // ---------------------------------------------------------------- the strict JSON reader
 
 /**
@@ -347,10 +306,6 @@ export {
   isInvisible,
   isRefused,
   scanText,
-  DEPS_NEXT,
-  DEPS_ROOTS,
-  DepsMissing,
-  depsRequire,
   JSON_DEPTH_MAX,
   readStrictJson,
   SEGMENT_RE,

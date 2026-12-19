@@ -421,7 +421,7 @@ test('setup loads the prompt package before it prints a line, and refuses with t
   assert.ok(!w.err.some(l => l.includes('paste the')), 'no prompt is printed');
   // A signet with no packages beside it refuses so, for real.
   const tools = join(tempDir(t, 'pact-signet-deps-'), 'tools');
-  writeTree(tools, Object.fromEntries(['signet.mjs', 'args.mjs', 'keystore.mjs'].map(f => [f, readFileSync(join(REPO, 'pact', 'tools', f), 'utf8')])));
+  writeTree(tools, { ...Object.fromEntries(['signet.mjs', 'args.mjs', 'keystore.mjs'].map(f => [f, readFileSync(join(REPO, 'pact', 'tools', f), 'utf8')])), '../deps-load.mjs': readFileSync(join(REPO, 'pact', 'deps-load.mjs'), 'utf8') });
   const copy = await import(pathToFileURL(join(tools, 'signet.mjs')).href);
   assert.throws(() => copy.loadPrompt(), e => e.id === 'deps');
   // Control: with the package there, setup's own prompt is still the one on stderr, after the load.

@@ -82,10 +82,10 @@
 
 import { spawnSync } from 'node:child_process';
 import { closeSync, existsSync, lstatSync, mkdtempSync, openSync, readSync, realpathSync, rmSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { homedir, tmpdir, userInfo } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { DepsMissing, depsRequire } from '../deps-load.mjs';
 import { readArgs } from './args.mjs';
 
 // ---------------------------------------------------------------- the surfaces
@@ -1002,29 +1002,16 @@ const FLOOR_NAMED = Object.freeze({
   ast: '*', quest: '?', tab: '\t', newline: '\n', zwj: '', zwnj: '', shy: '',
 });
 
-// The pact's npm packages (PACT-290): Node's resolution, rooted at deps/ beside
-// tools/, in the repo (pact/deps) and installed (~/.pact/deps) alike.
-const DEPS_MANIFEST = fileURLToPath(new URL('../deps/package.json', import.meta.url));
-const DEPS_NEXT = "NEXT: in a clone, run npm ci --prefix pact/deps --ignore-scripts --no-bin-links at the repo root; installed, run the pact's install dry run and apply it, which puts the packages in ~/.pact/deps. Then post again.";
-
-/** A package the poster needs would not load: main prints its message and NEXT line, and nothing is sent. */
-export class DepsMissing extends Error {
-  constructor(/** @type {string} */ name) {
-    super(`the poster's npm package ${name} would not load from deps/ beside tools/ (~/.pact/deps when installed)`);
-    this.next = DEPS_NEXT;
-  }
-}
+// The pact's npm packages come through the one loader beside deps/ (PACT-297):
+// pact/deps in the repo, ~/.pact/deps installed. A missing one throws its
+// DepsMissing, which main prints with its NEXT line; nothing is sent.
+export { DepsMissing };
 
 /** @type {null | ((s: string) => string)} */
 let html5 = null;
 /** Loads the entities package now. main calls it first, so a missing package refuses before anything is read or sent, never in a later scan of gh's answer. */
 export function loadDeps() {
-  if (html5 !== null) return;
-  try {
-    html5 = createRequire(DEPS_MANIFEST)('entities').decodeHTMLStrict;
-  } catch {
-    throw new DepsMissing('entities');
-  }
+  html5 ??= depsRequire('entities').decodeHTMLStrict;
 }
 /** The entities package's decoder for HTML5's named references, exact in case as GitHub's renderer reads them (PACT-294). */
 function decodeHtml5(/** @type {string} */ ref) {

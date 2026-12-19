@@ -32,11 +32,11 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { spawn as spawnAsync, spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
-import { createRequire } from 'node:module';
 import { constants as osConstants, tmpdir, userInfo } from 'node:os';
 import { isAbsolute, join, parse, resolve } from 'node:path';
 import { PassThrough, Writable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
+import { DEPS_NEXT, depsRequire } from '../deps-load.mjs';
 import { readArgs } from './args.mjs';
 import { Refusal, deletePassCliKey, envGet, keyFolder, keyFolderInUse, makeStore, tidyKeyFolder } from './keystore.mjs';
 
@@ -114,7 +114,7 @@ export const NEXT = Object.freeze({
   cloud: "NEXT: a cloud session gets no secret through signet. Hand the step that needs it back to the owner's local session.",
   'node-debug': 'NEXT: unset NODE_DEBUG in the shell that runs signet, then run it again.',
   tty: 'NEXT: the owner runs setup in their own terminal; a session never pastes or pipes the token.',
-  deps: "NEXT: in a clone, run npm ci --prefix pact/deps --ignore-scripts --no-bin-links at the repo root; installed, run the pact's install dry run and apply it, which puts the packages in ~/.pact/deps. Then run setup again.",
+  deps: DEPS_NEXT,
   'token/shape': "NEXT: copy the agent identity's access token from Proton Pass again, whole, and paste it at setup's prompt.",
   'token/missing': `NEXT: the owner runs ${SIGNET} setup --provider <p> in their own terminal; then run again.`,
   'pass-cli/missing': `NEXT: the owner runs ${SIGNET} setup --provider <p> again, with --pass-cli <path> if pass-cli is not on PATH.`,
@@ -192,8 +192,7 @@ function runThrough(file, args, { cwd, env, onSignal }) {
   });
 }
 
-// The prompt package, from deps/ beside tools/ (pact/deps in a clone, ~/.pact/deps installed).
-const DEPS_MANIFEST = fileURLToPath(new URL('../deps/package.json', import.meta.url));
+// The prompt package, through the pact's one loader (pact/deps in a clone, ~/.pact/deps installed).
 /** @type {any} */
 let password = null;
 
@@ -201,7 +200,7 @@ let password = null;
 export function loadPrompt() {
   if (password !== null) return;
   try {
-    password = createRequire(DEPS_MANIFEST)('@inquirer/password').default;
+    password = depsRequire('@inquirer/password').default;
   } catch {
     throw new Refusal('deps');
   }

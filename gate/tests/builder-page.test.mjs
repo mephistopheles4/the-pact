@@ -2484,7 +2484,7 @@ test('bad case: the builder kit with no packages in ~/.pact/deps refuses with th
   const r = cli(['--builder', f, '--check']);
   assert.equal(r.status, 1, r.stdout + r.stderr);
   const out = r.stdout.trim().split(/\r?\n/);
-  assert.match(out.at(-2) ?? '', /^REFUSE the pact's npm packages are not here/, r.stdout);
+  assert.match(out.at(-2) ?? '', /^REFUSE the pact's npm packages are not installed/, r.stdout);
   assert.equal(out.at(-1), NEXT_FOR.deps);
   assert.equal(r.stderr, '');
   // The kit's renderer, run alone, names the rule `deps`, never `internal`, and the same NEXT line.
@@ -2496,7 +2496,7 @@ test('bad case: the builder kit with no packages in ~/.pact/deps refuses with th
   const outDir = tempDir(t, 'pact-own-out-');
   const rr = spawnSync(process.execPath, [join(kit, 'gate', 'render.mjs'), join(kit, KIT_RULES_REL), outDir, home], { encoding: 'utf8', env });
   const rout = rr.stdout.trim().split(/\r?\n/);
-  assert.match(rout.at(-3) ?? '', /^FAIL deps: the pact's npm packages are not here/, rr.stdout + rr.stderr);
+  assert.match(rout.at(-3) ?? '', /^FAIL deps: the pact's npm packages are not installed/, rr.stdout + rr.stderr);
   assert.deepEqual(rout.slice(-2), [NEXT_FOR.deps, 'RESULT: fail']);
 });
 

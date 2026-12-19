@@ -992,16 +992,16 @@ test('the file run as a child ends with its result line, gh absent from PATH: a 
 // PACT-294: the poster loads the entities package from deps/ beside tools/; a copy with none there refuses the scan with the NEXT line that installs it, and sends nothing.
 test('bad case: a poster with no packages beside it refuses an HTML5 name with the NEXT line that installs them', async t => {
   const tools = join(tempDir(t, 'pact-poster-deps-'), 'tools');
-  writeTree(tools, { 'poster.mjs': readFileSync(join(REPO, 'pact', 'tools', 'poster.mjs'), 'utf8'), 'args.mjs': readFileSync(join(REPO, 'pact', 'tools', 'args.mjs'), 'utf8') });
+  writeTree(tools, { 'poster.mjs': readFileSync(join(REPO, 'pact', 'tools', 'poster.mjs'), 'utf8'), 'args.mjs': readFileSync(join(REPO, 'pact', 'tools', 'args.mjs'), 'utf8'), '../deps-load.mjs': readFileSync(join(REPO, 'pact', 'deps-load.mjs'), 'utf8') });
   const copy = await import(pathToFileURL(join(tools, 'poster.mjs')).href);
   assert.equal(copy.normalise('a&amp;b'), 'a&b', "control: the floor's names need no package");
-  assert.throws(() => copy.normalise('a&ZeroWidthSpace;b'), e => e instanceof copy.DepsMissing && /entities would not load/.test(e.message) && /^NEXT: .*npm ci --prefix pact\/deps/.test(e.next));
+  assert.throws(() => copy.normalise('a&ZeroWidthSpace;b'), e => e instanceof copy.DepsMissing && /^the pact's npm packages are not installed/.test(e.message) && /^NEXT: .*npm ci --prefix pact\/deps/.test(e.next));
   // Run as the entry script, it loads the package first: it exits 4 with the message, no path, and the NEXT line, before it reads the post or calls gh.
   const r = spawnSync(process.execPath, [join(tools, 'poster.mjs'), 'issue-comment', '--post', join(tools, 'no-such-post.json')], { encoding: 'utf8' });
   assert.equal(r.status, 4, r.stdout + r.stderr);
   const lines = r.stdout.trimEnd().split('\n');
   assert.deepEqual([lines.length, lines[2]], [3, 'RESULT: unavailable'], r.stdout);
-  assert.match(lines[0], /entities would not load/);
+  assert.match(lines[0], /^the pact's npm packages are not installed/);
   assert.ok(!lines[0].includes(tools), 'the message names no path');
   assert.match(lines[1], /^NEXT: .*npm ci --prefix pact\/deps/);
 });
