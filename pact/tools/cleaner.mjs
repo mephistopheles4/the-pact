@@ -991,20 +991,39 @@ const nsHidden = p => `submodule ${quoted(p)} holds edits git is told not to che
 /** @param {string} p */
 const nsElsewhere = p => `git reads another folder for submodule ${quoted(p)}`;
 
+/** @typedef {{ tag: string, mode: string, path: string }} IndexEntry */
+
+/**
+ * One read of a worktree's index (PACT-312), shared in one pass by submodulesOf, subsBefore and the override read (the
+ * nested `.git` check and heldBack run before it and read on their own):
+ * `--stage` gives each entry's mode, and `-v` puts a tag before it, a lower-case letter for an assume-unchanged
+ * entry and S for a skip-worktree one. A read that fails, or a line in any other shape, throws.
+ * @param {(dir: string, args: string[]) => { ok: boolean, stdout: string }} git
+ * @param {string} path
+ * @returns {IndexEntry[]}
+ */
+function indexEntries(git, path) {
+  return read(git, path, ['ls-files', '--stage', '-v', '-z']).split('\0').filter(Boolean).map(e => {
+    const m = /^(\S) ([0-7]{6}) [0-9a-f]+ [0-3]\t([^]*)$/.exec(e);
+    if (!m) throw new Error('an index line the cleaner does not read');
+    return { tag: m[1], mode: m[2], path: m[3] };
+  });
+}
+
 /**
  * The submodules git's removal refuses for (PACT-170), as git's own test
  * before a removal reads them: each gitlink in the worktree's index whose path
  * holds a `.git` entry (a populated submodule), or [] when only the admin
  * folder's `modules` folder is there; null
- * when git would find none. A git read that fails, or an index path that could
- * climb out of the worktree, throws.
- * @param {(dir: string, args: string[]) => { ok: boolean, stdout: string }} git
+ * when git would find none. It reads the index entries indexEntries gave; an index path that could climb out of the
+ * worktree throws.
+ * @param {IndexEntry[]} index
  * @param {string} path
  * @param {string | null} admin
  * @returns {string[] | null}
  */
-function submodulesOf(git, path, admin) {
-  const stage = read(git, path, ['ls-files', '--stage', '-z']).split('\0').filter(e => e.startsWith('160000 ')).map(e => e.slice(e.indexOf('\t') + 1));
+function submodulesOf(index, path, admin) {
+  const stage = index.filter(e => e.mode === '160000').map(e => e.path);
   if (stage.some(climbs)) throw new Error('an index path climbs');
   // Populated as git reads it: a `.git` entry at the gitlink's path. A folder holding files and no `.git` is not
   // one, and git refuses it, if at all, for its untracked files (checked against git in the gate, PACT-170).
@@ -1172,14 +1191,14 @@ const SUB_PINS = ['-c', 'protocol.allow=never'];
  * elsewhere, no `modules` and no `worktrees`. Returns `{ why }`, the first failure's line, or `{ dirs }`, each
  * submodule's git folder in the order of `subs`.
  * @param {(dir: string, args: string[]) => { ok: boolean, stdout: string }} git
- * @param {{ path: string, admin: string | null, main: string, subs: string[], lock: string | null, name: string, platform: string }} at
+ * @param {{ path: string, admin: string | null, main: string, subs: string[], index: IndexEntry[], lock: string | null, name: string, platform: string }} at
  * @returns {{ why: string } | { dirs: string[] }}
  */
-function subsBefore(git, { path, admin, main, subs, lock, name, platform }) {
+function subsBefore(git, { path, admin, main, subs, index, lock, name, platform }) {
   if (lock !== null && !isSessionLock(lock, name)) return { why: NS_LOCKED };
   try {
     // A gitlink that is not populated: git reads nothing in its folder, and --force deletes what is there.
-    const stage = read(git, path, ['ls-files', '--stage', '-z']).split('\0').filter(e => e.startsWith('160000 ')).map(e => e.slice(e.indexOf('\t') + 1));
+    const stage = index.filter(e => e.mode === '160000').map(e => e.path);
     const unseen = stage.find(p => !subs.includes(p) && holdsAny(join(path, ...p.split('/'))));
     if (unseen !== undefined) return { why: nsUnseen(unseen) };
     if (admin === null) return { why: NS_READ };
@@ -1291,14 +1310,18 @@ function settle(git, { path, subs, lists, platform }) {
  * @param {string} main
  * @param {string} admin
  * @param {string} platform
+ * @param {{ repo?: { ok: boolean, stdout: string } }} cache the repository config's read, kept for one readAll pass
  * @returns {string | null}
  */
-function ownConfigKeep(git, main, admin, platform) {
+function ownConfigKeep(git, main, admin, platform, cache) {
   try {
-    for (const file of [join(main, '.git', 'config'), join(admin, 'config.worktree')]) {
+    const repoConfig = join(main, '.git', 'config');
+    for (const file of [repoConfig, join(admin, 'config.worktree')]) {
       if (!present(file)) continue;
       if (isLink(file, platform)) return OWN_CONFIG;
-      const r = git(main, ['config', '--file', file, '--no-includes', '--list', '-z']);
+      // The repository's config is one file for every worktree, so one pass reads it once (PACT-312), a failed read too.
+      const list = () => git(main, ['config', '--file', file, '--no-includes', '--list', '-z']);
+      const r = file === repoConfig ? (cache.repo ??= list()) : list();
       if (!r.ok) return READ_FAILED;
       for (const e of r.stdout.split('\0')) {
         if (!e) continue;
@@ -1456,27 +1479,24 @@ const climbs = name => name.split('/').some(part => part === '' || part === '.' 
  * never followed and run no git. A read that fails sets `failed`, which
  * withholds the override tag and nothing else (F6).
  */
-function overrideRead(git, path, admin, recoverable, lstat) {
+function overrideRead(git, path, admin, recoverable, lstat, index) {
   const risk = { submodules: false, hidden: [], failed: false, changed: [], untracked: [], files: [] };
-  const entries = out => out.split('\0').filter(Boolean);
   const take = args => {
     const r = git(path, args);
     if (!r.ok) risk.failed = true;
     return r.ok ? r.stdout : null;
   };
-  const stage = take(['ls-files', '--stage', '-z']);
-  if (stage !== null && entries(stage).some(e => e.startsWith('160000 '))) risk.submodules = true;
+  if (index.some(e => e.mode === '160000')) risk.submodules = true;
   // The names the index holds: only these can be a deleted file, so a name outside it that lstat cannot find (a name git's text decodes to something else, or a race) bars the tag.
-  const tracked = new Set(stage === null ? [] : entries(stage).map(e => e.slice(e.indexOf('\t') + 1)));
+  const tracked = new Set(index.map(e => e.path));
   try {
     if (admin !== null && present(join(admin, 'modules'))) risk.submodules = true;
   } catch {
     risk.failed = true;
   }
   if (recoverable) return risk;
-  const hidden = take(['ls-files', '-v', '-z']);
   // ls-files -v marks an assume-unchanged entry with a lower-case letter and a skip-worktree one with S.
-  if (hidden !== null) risk.hidden = entries(hidden).filter(e => /^(?:[a-z]|S) /.test(e)).map(e => e.slice(2));
+  risk.hidden = index.filter(e => /^(?:[a-z]|S)$/.test(e.tag)).map(e => e.path);
   const status = take(['status', '--porcelain=v1', '-z', '--untracked-files=all', '--no-renames']);
   if (status !== null) {
     const lists = parseStatus(status);
@@ -1546,6 +1566,8 @@ export function readAll(git, { repo, worktrees, home, cwd, platform, recoverable
   // `branch -d` runs from the main worktree, so a program its own config names keeps every worktree.
   const mainKeep = recoverable ? configKeep(git, main) : null;
   const mainHeld = mainKeep ? { keep: mainKeep, lists: [] } : null;
+  /** @type {{ repo?: { ok: boolean, stdout: string } }} */
+  const repoConfig = {};
   /** @type {Item[]} */
   const items = [];
   for (const rec of records.slice(1)) {
@@ -1654,7 +1676,7 @@ export function readAll(git, { repo, worktrees, home, cwd, platform, recoverable
           ? (recoverable && present(path) ? { keep: READ_FAILED, lists: [] } : null)
           : (admin = pointsHome(main, path, platform)) === null
             ? { keep: POINTER, lists: [] }
-            : (own = ownConfigKeep(git, main, admin, platform)) !== null
+            : (own = ownConfigKeep(git, main, admin, platform, repoConfig)) !== null
               ? { keep: own, lists: [] }
               : recoverable ? heldBack(git, path, platform) : null;
       if (held) {
@@ -1685,6 +1707,8 @@ export function readAll(git, { repo, worktrees, home, cwd, platform, recoverable
       // it either (#523). The keep names the hand removal, an unlock first when git lists a lock.
       /** @type {string[] | null} */
       let subs = null;
+      /** @type {IndexEntry[]} */
+      let index = [];
       const dir = `.claude/worktrees/${esc(name)}`;
       /** @param {string | null} why @param {any[]} lists */
       const subKeep = (why, lists = []) => {
@@ -1699,7 +1723,8 @@ export function readAll(git, { repo, worktrees, home, cwd, platform, recoverable
       };
       if (!gone) {
         try {
-          subs = submodulesOf(git, path, admin);
+          index = indexEntries(git, path);
+          subs = submodulesOf(index, path, admin);
         } catch {
           item.keep = READ_FAILED;
           item.keepLists = [];
@@ -1729,7 +1754,7 @@ export function readAll(git, { repo, worktrees, home, cwd, platform, recoverable
       }
       // The checks that run before any git call reads a submodule (PACT-175), its status included.
       if (subs) {
-        const before = subsBefore(git, { path, admin, main, subs, lock: 'locked' in rec ? String(rec.locked) : null, name, platform });
+        const before = subsBefore(git, { path, admin, main, subs, index, lock: 'locked' in rec ? String(rec.locked) : null, name, platform });
         if ('why' in before) {
           subKeep(before.why);
           continue;
@@ -1769,7 +1794,7 @@ export function readAll(git, { repo, worktrees, home, cwd, platform, recoverable
         settled = s.facts.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
       }
       // What an override would take (#523): read for a folder that is present, in every run, after every keep.
-      item.risk = gone ? { submodules: false, hidden: [], failed: false, changed: [], untracked: [], files: [] } : overrideRead(git, path, admin, recoverable, lstat);
+      item.risk = gone ? { submodules: false, hidden: [], failed: false, changed: [], untracked: [], files: [] } : overrideRead(git, path, admin, recoverable, lstat, index);
       const subjects = branch === null ? [] : [`WIP on ${branch}:`, `On ${branch}:`];
       // The session that ran here (PACT-36), matched now while the folder is there and carried to the removal.
       const session = sessionOf(jobs, where, branch, stops, platform);
