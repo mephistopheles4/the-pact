@@ -138,6 +138,7 @@ function setup(t, { home = makeHome(t), gh = {}, app = true, env = {} } = {}) {
     io.app = {
       home,
       has: () => existsSync(pinFile(home)),
+      elsewhere: () => false,
       readText: path => {
         const r = readText(path);
         return r.rule ? null : r.text;
@@ -323,6 +324,19 @@ test('PACT-287 C10: realApp runs gh-app-auth and gh by the recorded paths with t
   const l = await run(t, { home: linked, gh: lg, io: { gh: () => assert.fail('nothing runs'), env: {}, app: realApp({ home: linked, tmp: tempDir(t), run: (a, o, f) => asSpawn(lg.runner(o.env, f)(a, o.input)) }) } }, 'issue-comment', note);
   assert.deepEqual(l.lines, stopped('config/missing'));
   assert.equal(lg.calls.length, 0);
+});
+
+// PACT-287 C10: a pin only under another home the account goes by stops a real post before any gh runs; with none there, the post is the owner's.
+test('PACT-287 C10: realApp with no pin in its own pact folder stops the post when another home has one, and posts as the owner when none does', async t => {
+  const own = tempDir(t, 'pact-poster-app-own-');
+  const pinned = makeHome(t);
+  const g = github(own);
+  const fail = () => assert.fail('nothing runs');
+  const r = await run(t, { home: own, gh: g, io: { gh: fail, env: {}, app: realApp({ home: own, others: [own, pinned], tmp: tempDir(t), run: fail }) } }, 'issue-comment', note);
+  assert.deepEqual(r.lines, stopped('pin/elsewhere'), text(r));
+  const plain = await run(t, { home: own, gh: g, io: { gh: g.runner({}), env: {}, app: realApp({ home: own, others: [own], tmp: tempDir(t), run: fail }) } }, 'issue-comment', note, { as: null });
+  assert.equal(plain.code, 0, text(plain));
+  assert.equal(g.writes()[0]?.as, 'owner');
 });
 
 // ---------------------------------------------------------------- PACT-104: the app the post names
@@ -532,28 +546,40 @@ test('the schema\'s as field takes a login or a bot login, and nothing past [bot
 
 // ---------------------------------------------------------------- the file run as a child
 
-/** Run the real poster file as a child on a dry run, with HOME and USERPROFILE set to a temp home and nothing on PATH. */
-function child(t, { pin, as = null } = {}) {
+/**
+ * Run a copy of the real poster file as a child on a dry run, installed in its own home's `.pact/tools` folder, with
+ * HOME and USERPROFILE set to another home and nothing on PATH. `own` and `named` are each home's pin text, if any.
+ */
+function child(t, { own, named, as = null } = {}) {
   const dir = tempDir(t, 'pact-poster-app-child-');
-  const home = join(dir, 'home');
+  const home = join(dir, 'own');
+  const other = join(dir, 'named');
   const empty = join(dir, 'empty');
   const doc = { repo: TARGET, kind: 'note', issue: 5, signer: LABEL, body_file: 'body.md', ...(as ? { as } : {}) };
-  writeTree(dir, { 'body.md': 'A plain body.\n', 'post.json': JSON.stringify(doc), 'empty/.keep': '', 'home/.keep': '' });
-  if (pin !== undefined) writeTree(home, { '.pact/github.json': pin });
+  writeTree(dir, { 'body.md': 'A plain body.\n', 'post.json': JSON.stringify(doc), 'empty/.keep': '', 'named/.keep': '' });
+  // The install puts the argument reader beside the poster.
+  writeTree(home, { '.pact/tools/poster.mjs': readFileSync(POSTER, 'utf8'), '.pact/tools/args.mjs': readFileSync(join(REPO, 'pact', 'tools', 'args.mjs'), 'utf8') });
+  if (own !== undefined) writeTree(home, { '.pact/github.json': own });
+  if (named !== undefined) writeTree(other, { '.pact/github.json': named });
   const env = childEnv();
   for (const k of Object.keys(env)) if (/^(?:PATH|HOME|USERPROFILE|GH_TOKEN|GITHUB_TOKEN)$/i.test(k)) delete env[k];
-  Object.assign(env, { PATH: empty, HOME: home, USERPROFILE: home });
-  return spawnSync(process.execPath, [POSTER, 'issue-comment', '--post', join(dir, 'post.json'), '--dry-run'], { cwd: empty, env, encoding: 'utf8' });
+  Object.assign(env, { PATH: empty, HOME: other, USERPROFILE: other });
+  const r = spawnSync(process.execPath, [join(home, '.pact', 'tools', 'poster.mjs'), 'issue-comment', '--post', join(dir, 'post.json'), '--dry-run'], { cwd: empty, env, encoding: 'utf8' });
+  // The child must have run to its result line, so what the lines say, or don't, means something.
+  assert.match(r.stdout.trimEnd().split('\n').at(-1) ?? '', /^RESULT: /, `status ${r.status}: ${r.stdout}${r.stderr}`);
+  return r;
 }
 
-// PACT-287 C10: the real entry script reads the pin from the account's own home folder, which HOME and USERPROFILE don't move.
-test('the poster file run as a child ignores a pin under the home folder its environment names', t => {
-  const bad = child(t, { pin: 'not json' });
-  // The child must have run to its result line, so the absent lines below mean something.
-  assert.match(bad.stdout.trimEnd().split('\n').at(-1) ?? '', /^RESULT: /, `status ${bad.status}: ${bad.stdout}${bad.stderr}`);
-  assert.ok(!bad.stdout.includes('REFUSED pin/check'), bad.stdout + bad.stderr);
-  assert.ok(!bad.stdout.includes('not json'));
-  const pinned = child(t, { pin: pinText({ claude: appEntry('claude') }), as: BOT });
-  assert.match(pinned.stdout.trimEnd().split('\n').at(-1) ?? '', /^RESULT: /, `status ${pinned.status}: ${pinned.stdout}${pinned.stderr}`);
-  assert.ok(!pinned.stdout.includes(DRY_APP), pinned.stdout + pinned.stderr);
+// PACT-287 C10: the real entry script reads the pin in the pact folder it is installed in, which HOME and USERPROFILE don't move.
+test('the poster file run as a child reads the pin in its own pact folder, not one under the home its environment names', t => {
+  const r = child(t, { own: 'not json', named: pinText({ claude: appEntry('claude') }), as: BOT });
+  assert.deepEqual(r.stdout.trimEnd().split('\n'), stopped('pin/shape'), r.stdout + r.stderr);
+  assert.ok(!r.stdout.includes(DRY_APP));
+});
+
+// PACT-287 C10: with no pin in its own pact folder but one under the home the environment names, the run stops; it never posts as the owner.
+test('the poster file run as a child stops when its own pact folder has no pin but the home its environment names has one', t => {
+  const r = child(t, { named: pinText({ claude: appEntry('claude') }), as: BOT });
+  assert.deepEqual(r.stdout.trimEnd().split('\n'), stopped('pin/elsewhere'), r.stdout + r.stderr);
+  assert.equal(r.status, 2);
 });
