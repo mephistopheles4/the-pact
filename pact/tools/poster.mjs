@@ -81,6 +81,7 @@ import { closeSync, existsSync, lstatSync, mkdtempSync, openSync, readSync, real
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readArgs } from './args.mjs';
 
 // ---------------------------------------------------------------- the surfaces
 
@@ -351,8 +352,6 @@ export const EXAMPLES = Object.freeze({
 
 // ---------------------------------------------------------------- the command line
 
-const OPTION_RE = /^--[a-z][a-z-]{0,30}$/;
-
 /** The fixed line after an old option (S5.5): no argument the session gave reaches it. */
 export const OLD_OPTION_NEXT = 'NEXT: the poster takes a JSON post now: <surface> --post <file>. See node poster.mjs schema and the Posting section of ~/.pact/review.md; never post with plain gh.';
 
@@ -372,37 +371,27 @@ export function parseArgs(argv) {
     refusals.push({ rule: 'usage/surface', where: 'argument 1' });
     return { surface: null, options, refusals };
   }
-  for (let i = 0; i < rest.length; i += 1) {
-    const token = rest[i];
-    const at = `argument ${i + 2}`;
-    if (!token.startsWith('--')) {
-      refusals.push({ rule: 'usage/argument', where: at });
-      continue;
-    }
-    const name = token.slice(2);
-    if (isSchema || !OPTION_RE.test(token) || !OPTIONS.has(name)) {
+  let swallowed = -1;
+  for (const t of readArgs(rest, isSchema ? {} : { post: 'string', 'dry-run': 'boolean' }, { dashValue: false })) {
+    const at = `argument ${t.at + 2}`;
+    if (!('name' in t)) {
+      const word = 'word' in t ? t.word : '';
+      if (!word.startsWith('--')) {
+        if (t.at !== swallowed) refusals.push({ rule: 'usage/argument', where: at });
+        continue;
+      }
       // Its value, if it has one, goes with it: one fault, not two.
       refusals.push({ rule: 'usage/unknown-option', where: at });
-      if (rest[i + 1] !== undefined && !rest[i + 1].startsWith('--')) i += 1;
+      swallowed = t.at + 1;
       continue;
     }
-    if (options.has(name)) {
-      refusals.push({ rule: 'usage/repeated', where: `option --${name}` });
-      if (!FLAGS.has(name) && rest[i + 1] !== undefined && !rest[i + 1].startsWith('--')) i += 1;
-      continue;
-    }
-    if (FLAGS.has(name)) {
-      options.set(name, true);
-      continue;
-    }
-    const value = rest[i + 1];
-    if (value === undefined || value.startsWith('--')) {
+    const { name, value } = t;
+    if (options.has(name)) refusals.push({ rule: 'usage/repeated', where: `option --${name}` });
+    else if (FLAGS.has(name)) options.set(name, true);
+    else if (value === undefined) {
       refusals.push({ rule: 'usage/missing-value', where: `option --${name}` });
       options.set(name, null);
-      continue;
-    }
-    i += 1;
-    options.set(name, value);
+    } else options.set(name, value);
   }
   if (!isSchema && !options.has('post')) refusals.push({ rule: 'usage/missing-option', where: 'option --post' });
   return { surface, options, refusals };

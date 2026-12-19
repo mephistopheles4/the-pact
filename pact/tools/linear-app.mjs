@@ -34,6 +34,7 @@ import { basename, delimiter, extname, isAbsolute, join, relative, resolve, sep 
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { Refusal, cleanEnv, envGet, keyFolder, keyFolderInUse, makeStore, tidyKeyFolder } from './keystore.mjs';
+import { readArgs } from './args.mjs';
 
 export const PROVIDERS = Object.freeze(['claude', 'codex', 'antigravity']);
 const NS = 'linear-app';
@@ -1486,17 +1487,12 @@ export function parseArgs(argv) {
   const [mode, ...tail] = argv;
   if (typeof mode !== 'string' || !Object.hasOwn(FLAGS, mode)) return refuse('mode');
   const flags = {};
-  for (let i = 0; i < tail.length; i += 1) {
-    const a = tail[i];
-    if (!FLAGS[mode].includes(a) || Object.hasOwn(flags, a)) return refuse('usage');
-    if (SWITCHES.includes(a)) {
-      flags[a] = true;
-      continue;
-    }
-    const v = tail[i + 1];
-    if (typeof v !== 'string' || v === '' || v.startsWith('-')) return refuse('usage');
-    flags[a] = v;
-    i += 1;
+  for (const t of readArgs(tail, Object.fromEntries(FLAGS[mode].map(f => [f.slice(2), SWITCHES.includes(f) ? 'boolean' : 'string'])))) {
+    if (!('name' in t) || Object.hasOwn(flags, `--${t.name}`)) return refuse('usage');
+    const a = `--${t.name}`;
+    // A value never starts with a dash, so no flag is ever taken for one.
+    if (!SWITCHES.includes(a) && (typeof t.value !== 'string' || t.value === '' || t.value.startsWith('-'))) return refuse('usage');
+    flags[a] = SWITCHES.includes(a) || t.value;
   }
   if (mode === 'help') return { mode, flags };
   const p = flags['--provider'];

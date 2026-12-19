@@ -145,7 +145,7 @@ async function world(t, { files = WITH_ENTRIES, origin, model, pact, config, cle
   const claude = tempDir(t, 'pact-coverage-claude-');
   const scratch = tempDir(t, 'pact-coverage-scratch-');
   const tools = tempDir(t, 'pact-coverage-tools-');
-  copyFileSync(join(REPO, 'pact', 'tools', 'coverage.mjs'), join(tools, 'coverage.mjs'));
+  for (const f of ['coverage.mjs', 'args.mjs']) copyFileSync(join(REPO, 'pact', 'tools', f), join(tools, f));
   if (clef !== null) {
     writeFileSync(join(tools, 'clef.mjs'), STUB_CLEF);
     writeFileSync(join(tools, 'plan.json'), JSON.stringify(clef));

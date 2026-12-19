@@ -37,6 +37,7 @@ import { accessSync, appendFileSync, constants, existsSync, mkdirSync, readFileS
 import { homedir, userInfo } from 'node:os';
 import { basename, dirname, join, posix, resolve, win32 } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readArgs } from './args.mjs';
 
 // ---------------------------------------------------------------- limits and words
 
@@ -672,12 +673,13 @@ function parseArgs([mode, ...rest]) {
   if (!Object.hasOwn(FLAGS, mode ?? '')) bad('the modes are entries, ask and status');
   const options = {};
   const words = [];
-  for (let i = 0; i < rest.length; i += 1) {
-    const a = rest[i];
-    if (!a.startsWith('-')) words.push(a);
-    else if (!FLAGS[mode].includes(a)) bad(`${mode} takes ${FLAGS[mode].join(', ') || 'no options'}`);
-    else if (rest[i + 1] === undefined || Object.hasOwn(options, a)) bad(`${a} takes one value, once`);
-    else options[a] = rest[(i += 1)];
+  for (const t of readArgs(rest, Object.fromEntries(FLAGS[mode].map(f => [f.slice(2), 'string'])))) {
+    if (!('name' in t)) {
+      const word = 'word' in t ? t.word : '';
+      if (word.startsWith('-')) bad(`${mode} takes ${FLAGS[mode].join(', ') || 'no options'}`);
+      words.push(word);
+    } else if (t.value === undefined || Object.hasOwn(options, `--${t.name}`)) bad(`--${t.name} takes one value, once`);
+    else options[`--${t.name}`] = t.value;
   }
   if (mode === 'ask' && (words.length || !['--finding', '--repo-dir', '--base'].every(f => Object.hasOwn(options, f)))) bad('ask takes --finding, --repo-dir and --base, and an optional --ref');
   if (mode === 'ask' && Object.hasOwn(options, '--ref') && !REF_RE.test(options['--ref'])) bad('--ref is at most 80 of letters, digits and # . _ / -');

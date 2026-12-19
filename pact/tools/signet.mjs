@@ -34,6 +34,7 @@ import * as fs from 'node:fs';
 import { constants as osConstants, tmpdir, userInfo } from 'node:os';
 import { isAbsolute, join, parse, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readArgs } from './args.mjs';
 import { Refusal, deletePassCliKey, envGet, keyFolder, keyFolderInUse, makeStore, tidyKeyFolder } from './keystore.mjs';
 
 // The harness names. A provider may also take any name the rule below takes.
@@ -1339,20 +1340,16 @@ export function parseArgs(argv) {
   /** @type {Record<string, string>} */
   const flags = {};
   const secrets = [];
+  /** @type {string[] | null} */
   let command = null;
-  for (let i = 0; i < tail.length; i += 1) {
-    const a = tail[i];
-    if (a === '--' && mode === 'run') {
-      command = tail.slice(i + 1);
-      break;
-    }
-    if (!FLAGS[mode].includes(a)) return refuse('usage');
-    const v = tail[i + 1];
-    if (typeof v !== 'string' || v === '' || v.startsWith('-')) return refuse('usage');
-    if (a === '--secret') secrets.push(v);
-    else if (Object.hasOwn(flags, a)) return refuse('usage');
-    else flags[a] = v;
-    i += 1;
+  for (const t of readArgs(tail, Object.fromEntries(FLAGS[mode].map(f => [f.slice(2), 'string'])), { rest: mode === 'run' })) {
+    if ('rest' in t) command = t.rest;
+    else if (!('name' in t)) return refuse('usage');
+    // A value never starts with a dash, so no flag is ever taken for one.
+    else if (typeof t.value !== 'string' || t.value === '' || t.value.startsWith('-')) return refuse('usage');
+    else if (t.name === 'secret') secrets.push(t.value);
+    else if (Object.hasOwn(flags, `--${t.name}`)) return refuse('usage');
+    else flags[`--${t.name}`] = t.value;
   }
   if (mode === 'help') return { mode, flags, secrets, command: [] };
   // status alone may leave out the provider, to list the providers set up.

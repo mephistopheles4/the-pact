@@ -31,7 +31,7 @@ export const PACT_COMMANDS = Object.freeze([...DEFAULT_COMMANDS, 'make-it-so']);
 export const PACT_TOOLS = Object.freeze(['poster', 'cleaner', 'clef', 'coverage', 'gh-app', 'signet', 'linear-app']);
 // The modules that pact tools load: the install's own copy of PACT_MODULES in gate/shared.mjs. A module
 // installs to TOOLS_DEST<name>.mjs whenever a tool named for it installs, and is never a tools-list name.
-export const PACT_MODULES = Object.freeze({ keystore: Object.freeze(['gh-app', 'signet', 'linear-app']) });
+export const PACT_MODULES = Object.freeze({ keystore: Object.freeze(['gh-app', 'signet', 'linear-app']), args: Object.freeze(['poster', 'cleaner', 'coverage', 'signet', 'linear-app']) });
 const TOOLS_DEST = '.pact/tools/';
 // The pact's hook scripts (#482), the install's own copies of PACT_HOOKS and HOOK_SWITCH in gate/seam-a-core.mjs: pact/hooks/<name>.mjs
 // installs to HOOKS_DEST<name>.mjs only while its switch is on: compact-handoff with the auto-compact window, usage-pause with a usage line.

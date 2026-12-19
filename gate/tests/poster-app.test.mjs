@@ -566,6 +566,7 @@ function child(t, { pin, copyOnly = false, as = null, installed = true } = {}) {
     writeTree(dir, { 'alone/.keep': '' });
     script = join(dir, 'alone', 'poster.mjs');
     copyFileSync(POSTER, script);
+    copyFileSync(join(REPO, 'pact', 'tools', 'args.mjs'), join(dir, 'alone', 'args.mjs'));
   }
   const env = childEnv();
   for (const k of Object.keys(env)) if (/^(?:PATH|HOME|USERPROFILE|GH_TOKEN|GITHUB_TOKEN)$/i.test(k)) delete env[k];

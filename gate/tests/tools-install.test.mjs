@@ -94,10 +94,11 @@ test('the poster off: by default it never installs, and turning it off deletes t
   const h = homeWith(t, ['poster']);
   installed(repo, h);
   assert.ok(existsSync(join(h, ...LIVE)));
+  assert.ok(existsSync(join(h, '.pact', 'tools', 'args.mjs')), 'the poster brings the argument reader');
   writeFileSync(join(h, '.pact', 'config.json'), `${JSON.stringify({ schema: 1, tools: [] })}\n`);
   const dry = installed(repo, h);
-  assert.match(dry.stdout, /^Delete: 1\r?\n {2}\.pact\/tools\/poster\.mjs\r?$/m, dry.out);
-  assert.equal(total(dry, 'Delete'), 1, dry.out);
+  assert.match(dry.stdout, /^Delete: 2\r?\n {2}\.pact\/tools\/args\.mjs\r?\n {2}\.pact\/tools\/poster\.mjs\r?$/m, dry.out);
+  assert.equal(total(dry, 'Delete'), 2, dry.out);
   assert.match(dry.stdout, /^ {2}poster: off\r?$/m, dry.out);
   assert.doesNotMatch(dry.stdout, /WARN: the user configuration turns on the pact tool/, dry.out);
   assert.ok(!existsSync(join(h, ...LIVE)), 'the tool turned off is deleted');
@@ -490,11 +491,15 @@ test('signet alone: signet and the key store install byte for byte with its WARN
   assert.ok(dry.stdout.includes('  WARN: the user configuration turns on the pact tool signet; it installs to .pact/tools/signet.mjs and runs Proton Pass'), dry.out);
   assert.deepEqual(readFileSync(join(h, '.pact', 'tools', 'signet.mjs')), readFileSync(join(repo, 'pact', 'tools', 'signet.mjs')));
   assert.deepEqual(readFileSync(join(h, ...KEYSTORE_LIVE)), readFileSync(join(repo, 'pact', 'tools', 'keystore.mjs')));
+  // PACT-289: the argument reader comes with signet too, recorded like the key store.
+  assert.deepEqual(readFileSync(join(h, '.pact', 'tools', 'args.mjs')), readFileSync(join(repo, 'pact', 'tools', 'args.mjs')));
+  assert.ok(recordOf(h).files.some(f => f.path === '.pact/tools/args.mjs'), 'the record lists the argument reader');
   assert.ok(!existsSync(join(h, ...GH_APP_LIVE)), 'signet does not turn gh-app on');
   setIdentity(h, undefined, []);
   installed(repo, h);
   assert.ok(!existsSync(join(h, '.pact', 'tools', 'signet.mjs')));
   assert.ok(!existsSync(join(h, ...KEYSTORE_LIVE)), 'no tool needs the key store, so it goes');
+  assert.ok(!existsSync(join(h, '.pact', 'tools', 'args.mjs')), 'no tool needs the argument reader, so it goes');
 });
 
 // PACT-168: the agent-identity switch never turns signet on, so the dry run says how.
