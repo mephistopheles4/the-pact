@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { home, installInProcess, listTree, makeRepo, refused, sharedRepo, wrapCheck } from './install-harness.mjs';
+import { home, install, installInProcess, listTree, makeRepo, refused, sharedRepo, wrapCheck } from './install-harness.mjs';
 import { plantModule, plantNoDefault } from './gate-files.mjs';
 import { REPO, applyDiff, editPart, forClaude, withOffer, withoutOpenMarks } from './text.mjs';
 import { tempDir } from './tree.mjs';
@@ -313,12 +313,13 @@ test('the review output is written only after every check passes: -Apply with no
 });
 
 // ADR 0094: a home install with no configuration renders the pact's default, so its apply carries the rendered hash.
+// This file's real-bootstrap run: the bootstrap reads the dirty tree, so this test calls install() itself.
 test('the review output is written only after every check passes: -Apply on a dirty tree writes none', async t => {
   const repo = makeRepo(t);
   writeFileSync(join(repo, 'stray.txt'), 'x\n');
   const folder = join(tempDir(t), 'review');
   const h = home(t);
-  const r = await installInProcess(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(await installInProcess(repo, h)), '--review-folder', folder] });
+  const r = install(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(install(repo, h)), '--review-folder', folder] });
   refused(r);
   assert.match(r.stdout, /^REFUSED: the working tree is not clean\./m, r.out);
   assert.ok(!existsSync(folder));
