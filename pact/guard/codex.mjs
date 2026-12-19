@@ -10,7 +10,7 @@
 
 import { writeSync } from 'node:fs';
 
-const FAILURES = ['input', 'size', 'call', 'table', 'guard', 'pin', 'internal'];
+const FAILURES = ['input', 'size', 'call', 'table', 'guard', 'internal'];
 const INPUT_MAX = 8 * 1024 * 1024;
 const TABLE = new URL('./rules.json', import.meta.url);
 
@@ -52,8 +52,6 @@ try {
       const met = guard.answerCall({
         command: input.tool_input.command,
         provider: 'codex',
-        cwd: typeof input.cwd === 'string' ? input.cwd : undefined,
-        canOverwrite: false,
         env: process.env,
         tableFile: TABLE,
         shell: process.platform === 'win32' ? 'powershell' : 'bash',

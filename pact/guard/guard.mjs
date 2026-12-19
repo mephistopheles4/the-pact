@@ -1,30 +1,24 @@
 // The pact's shared guard. A harness's
 // PreToolUse hook runs a thin wrapper beside this file before the calls it
 // matches; the wrapper hands the call here, and this answers it against
-// rules.json and (lazily on identity candidates) github.json. It reads them
-// and plain-text git configs as data: it spawns nothing, writes nothing, sends
-// nothing.
+// rules.json and, while agent-identity is on, the identity checks, which read
+// what the install wrote: the environment, the agent gitconfig, gh-app-auth's
+// config and the record of their sha256 values. It reads them as data: it
+// spawns nothing, writes nothing, sends nothing.
 //
 // Every failure is thrown as a GuardFailure with a code from the wrappers'
 // closed list, so a wrapper can answer deny with fixed text. Nothing from the
-// call, .git/config, github.json, or any error's own text is ever part of an
+// call, from those files, or from any error's own text is ever part of an
 // answer's reason or failure message.
 
-import { closeSync, lstatSync, openSync, readFileSync, readSync, readdirSync, realpathSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { closeSync, lstatSync, openSync, readFileSync, readSync, readdirSync } from 'node:fs';
 import { dirname, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /** The longest command the guard reads; a longer one is refused, so a huge command can't outrun the hook's timeout. */
 export const COMMAND_MAX = 1024 * 1024;
-const PIN_MAX = 64 * 1024;
 const GITCONFIG_MAX = 1024 * 1024;
-
-// A word anywhere in a call's text that could point git away from the
-// environment's gitconfig. Matched on the raw text, never parsed, so a harmless
-// mention counts too. A `-c` counts when a dotted config key or a variable
-// follows it, so `tail -c 200` doesn't.
-const GIT_OVERRIDE_WORD_RE = /GIT_CONFIG|GIT_DIR|(?:HOME|USERPROFILE)\s*=|--config-env|git\s+config|askpass|credential/i;
-const GIT_C_KEY_RE = /\s-c\s*["']?(?:\$|[A-Za-z][A-Za-z0-9-]*\.)/;
 
 export class GuardFailure extends Error {
   constructor(code) {
@@ -38,87 +32,16 @@ const fail = code => {
 
 const PROVIDERS = Object.freeze(['claude', 'codex', 'antigravity']);
 const SHELLS = Object.freeze(['bash', 'powershell', 'unknown']);
-const LOGIN_RE = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
-const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{0,38})$/;
-const HOST_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
-const WIN_PATH_BAD = /["%!^&|<>$`\u2018\u2019\u201a\u201b\u201c\u201d\u201e\p{Cc}]/u;
 
 // ------------------------------------------------------------ closed command & option tables
 
-const GIT_WRITE_SUBCOMMANDS = Object.freeze(new Set(['commit', 'push', 'merge', 'cherry-pick', 'revert', 'rebase', 'tag', 'am']));
-const GIT_BUILTIN_READ_SUBCOMMANDS = Object.freeze(new Set([
-  'status', 'log', 'diff', 'show', 'ls-files', 'rev-parse', 'cat-file',
-  'branch', 'remote', 'describe', 'shortlog', 'blame', 'grep', 'help', 'version',
-  'for-each-ref', 'ls-remote', 'ls-tree', 'merge-base', 'name-rev', 'reflog',
-  'show-ref', 'symbolic-ref', 'whatchanged', 'verify-commit', 'verify-tag',
-  'check-ignore', 'check-attr', 'check-ref-format', 'count-objects', 'fsck', 'var',
-]));
 const GIT_GLOBAL_VALUE_OPTS = Object.freeze(new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--config-env', '--super-prefix', '--exec-path', '--list-cmds', '--attr-source']));
-const GIT_GLOBAL_NOARG_OPTS = Object.freeze(new Set([
-  '-p', '--paginate', '-P', '--no-pager', '--bare', '--no-replace-objects',
-  '--no-lazy-fetch', '--no-optional-locks', '--no-advice', '--literal-pathspecs',
-  '--glob-pathspecs', '--noglob-pathspecs', '--icase-pathspecs', '--version',
-  '-v', '--help', '-h', '--html-path', '--man-path', '--info-path', '--exec-path',
-]));
-
-const GIT_PUSH_VALUE_OPTS = Object.freeze(new Set(['-o', '--push-option', '--receive-pack', '--exec', '--repo']));
-const GIT_PUSH_EQ_ONLY_OPTS = Object.freeze(new Set(['--force-with-lease', '--recurse-submodules', '--signed']));
-const GIT_PUSH_NOARG_OPTS = Object.freeze(new Set([
-  '-u', '--set-upstream', '-f', '--force', '--force-if-includes', '--no-force-if-includes',
-  '--tags', '--all', '--mirror', '-d', '--delete', '-n', '--dry-run', '--atomic',
-  '--no-verify', '-q', '--quiet', '-v', '--verbose', '--porcelain', '--no-signed',
-  '-4', '--ipv4', '-6', '--ipv6', '--prune', '--thin', '--no-thin',
-  '--follow-tags', '--no-follow-tags', '--progress', '--no-progress',
-  '--no-recurse-submodules', '--no-force-with-lease',
-]));
-
-const GH_READ_ONLY_GROUPS = Object.freeze(new Set(['status', 'browse', 'search', 'completion', 'help', 'version']));
-const GH_EXEMPT_GROUPS = Object.freeze(new Set(['run', 'workflow']));
-const GH_READ_VERBS = Object.freeze({
-  pr: Object.freeze(new Set(['list', 'view', 'status', 'diff', 'checks'])),
-  issue: Object.freeze(new Set(['list', 'view', 'status'])),
-  release: Object.freeze(new Set(['list', 'view', 'download', 'verify', 'verify-asset'])),
-  repo: Object.freeze(new Set(['list', 'view', 'clone', 'gitignore', 'license', 'credits'])),
-  label: Object.freeze(new Set(['list'])),
-  gist: Object.freeze(new Set(['list', 'view', 'clone'])),
-  secret: Object.freeze(new Set(['list'])),
-  variable: Object.freeze(new Set(['list', 'get'])),
-  cache: Object.freeze(new Set(['list'])),
-  ruleset: Object.freeze(new Set(['list', 'view', 'check'])),
-  project: Object.freeze(new Set(['list', 'view', 'field-list', 'item-list'])),
-  org: Object.freeze(new Set(['list'])),
-  attestation: Object.freeze(new Set(['verify', 'download', 'inspect', 'trusted-root'])),
-  auth: Object.freeze(new Set(['status'])),
-  stack: Object.freeze(new Set(['view'])),
-});
-const GH_FREE_TEXT_WRITES = Object.freeze({
-  pr: Object.freeze(new Set(['create', 'comment', 'edit', 'review'])),
-  issue: Object.freeze(new Set(['create', 'comment', 'edit'])),
-});
-const GH_GLOBAL_VALUE_FLAGS = Object.freeze(new Set(['-R', '--repo', '--hostname']));
-const GH_REPO_POSITIONAL_EXEMPT_VERBS = Object.freeze(new Set(['delete', 'archive', 'unarchive', 'edit', 'sync', 'set-default']));
-const GH_URL_EXEMPT_GROUPS = Object.freeze(new Set(['pr', 'issue', 'release', 'run', 'workflow', 'cache']));
-const GH_API_VALUE_FLAGS = Object.freeze(new Set(['-X', '--method', '-H', '--header', '-q', '--jq', '-t', '--template', '--hostname', '--cache', '--preview', '-f', '--raw-field', '-F', '--field', '--input']));
-const GH_API_WRITE_FLAGS = Object.freeze(new Set(['-f', '--raw-field', '-F', '--field', '--input']));
-const GH_API_NOARG_FLAGS = Object.freeze(new Set(['-p', '--paginate', '--slurp', '-i', '--include', '--silent', '--verbose', '--help', '-h']));
-
 const CONTROL_KEYWORDS = Object.freeze(new Set(['if', 'then', 'elif', 'else', 'fi', 'for', 'while', 'until', 'select', 'do', 'done', 'case', 'esac', 'function', 'coproc']));
 const CONTROL_OPENERS = Object.freeze(new Set(['then', 'elif', 'else', 'do']));
-const CD_PROGRAMS = Object.freeze(new Set(['cd', 'pushd', 'popd', 'set-location', 'push-location', 'pop-location', 'sl', 'chdir']));
 const PS_ENV_ITEM_CMDS = Object.freeze(new Set([
   'remove-item', 'set-item', 'clear-item', 'new-item', 'rename-item', 'move-item', 'copy-item',
   'del', 'rm', 'ri', 'si', 'cli', 'ni', 'erase', 'ren', 'rni', 'mv', 'mi', 'move', 'cpi', 'cp', 'copy',
 ]));
-const PS_VAR_CMDS = Object.freeze(new Set(['set-variable', 'remove-variable', 'clear-variable', 'sv', 'rv', 'clv']));
-const GIT_CONFIG_OVERRIDE_KEY_RE = /^(?:credential|user|author|committer|include|includeif|http|url|remote|alias)(?:\.|$)|^core\.(?:askpass|sshcommand)$/i;
-const GIT_APP_OVERRIDE_KEY_RE = /^(?:credential|user|author|committer|include|includeif|http|url|remote|branch|alias|pager|gpg|filter|difftool|mergetool)(?:\.|$)|^core\.(?:askpass|sshcommand|fsmonitor|hookspath|pager|gitproxy)$|^diff\.external$|^diff\..*\.(?:textconv|command)$|^merge\..*\.driver$|^protocol\..*\.allow$/i;
-const GIT_APP_CONFIG_READ_FLAGS = Object.freeze(new Set(['--get', '--get-all', '--get-regexp', '--get-urlmatch', '--list', '-l', '--help', '-h']));
-const GIT_APP_CONFIG_WRITE_FLAGS = Object.freeze(new Set(['--add', '--unset', '--unset-all', '--replace-all', '--rename-section', '--remove-section', '--edit', '-e', '--fixed-value']));
-const GIT_APP_CONFIG_WRITE_SUBCMDS = Object.freeze(new Set(['set', 'unset', 'rename-section', 'remove-section', 'edit']));
-const SAFE_UNQUOTED_TOOL_RE = /^[A-Za-z0-9_./:-]+$/;
-const SAFE_QUOTED_TOOL_RE = /^[\p{L}\p{N}_./: ()-]+$/u;
-const GIT_SCOPE_OVERRIDE_KEY_RE = /^(?:remote|branch|url|include|includeif|alias)(?:\.|$)/i;
-const GIT_ALIAS_KEY_RE = /^alias(?:\.|$)/i;
 const PS_BLOCK_PREFIXES = Object.freeze(new Set([
   'try', 'catch', 'finally', 'else', 'do', 'begin', 'process', 'end', '%', '?',
   'foreach', 'foreach-object', 'where', 'where-object', 'trap', 'filter',
@@ -1669,7 +1592,7 @@ function containsMatch(text, parts, wordEnd = false, flagCluster = false) {
   return true;
 }
 
-// ------------------------------------------------------------ the identity rows (PACT-186)
+// ------------------------------------------------------------ the identity rows (PACT-186, PACT-287)
 
 /** A segment's text as an `anyCase` row reads it: lower-cased, with `gh.exe` read as gh. */
 const anyCaseText = text => text.toLowerCase().replaceAll('gh.exe', 'gh');
@@ -1678,6 +1601,19 @@ const anyCaseText = text => text.toLowerCase().replaceAll('gh.exe', 'gh');
 // past at all, each running the command after it in the same shell: the program they run is unknown, so a program row
 // reads the whole segment as an unanchored row would.
 const UNREAD_WRAPPERS = new Set(['env', 'time', 'timeout', 'mise', 'npx', 'sudo', 'doas', 'nohup', 'exec', 'command', 'builtin', 'xargs', 'nice', 'ionice', 'stdbuf', 'setsid', 'chrt', 'taskset', 'start-process', 'saps', 'invoke-expression', 'iex']);
+/** The shells a segment can hand a command to as text, which the guard doesn't read. */
+const SHELL_PROGRAMS = new Set(['bash', 'sh', 'zsh', 'dash', 'ksh', 'fish', 'pwsh', 'powershell', 'cmd', 'wsl']);
+
+/** A program's words after its name, read past any redirection between them (PACT-259): `gh 2>$null auth token` runs gh auth token. */
+function wordsAfter(tokens, at) {
+  const words = [];
+  for (let i = at + 1; i < tokens.length;) {
+    const next = scanLeadingRedir(tokens, i);
+    if (next > i) i = next;
+    else words.push(tokens[i++]);
+  }
+  return words;
+}
 
 /**
  * Whether a contains row anchored to a program (PACT-258) meets a segment: the segment runs that program, past its
@@ -1688,33 +1624,68 @@ const UNREAD_WRAPPERS = new Set(['env', 'time', 'timeout', 'mise', 'npx', 'sudo'
  * @param {string[]} tokens @param {number} at @param {string} prog
  */
 function programRowMet(row, tokens, at, prog) {
-  const read = (/** @type {string} */ t) => (row.anyCase ? anyCaseText(t) : t);
-  if (UNREAD_WRAPPERS.has(prog)) return containsMatch(read(tokens.join(' ')), row.contains, row.wordEnd === true, row.flagCluster === true);
-  if (prog !== row.program) return false;
-  // A redirection between the program and its words is read past (PACT-259): `gh 2>$null auth token` runs gh auth token.
-  const words = [];
-  for (let i = at + 1; i < tokens.length;) {
-    const next = scanLeadingRedir(tokens, i);
-    if (next > i) i = next;
-    else words.push(tokens[i++]);
+  const wrapped = UNREAD_WRAPPERS.has(prog);
+  if (!wrapped && prog !== row.program) return false;
+  // The segment's text, as the rows of one program read it, is built once per segment and reading.
+  const key = `${wrapped ? '' : row.program}\0${at}\0${row.anyCase === true}`;
+  let texts = PROGRAM_TEXTS.get(tokens);
+  if (!texts) PROGRAM_TEXTS.set(tokens, (texts = new Map()));
+  let text = texts.get(key);
+  if (text === undefined) {
+    text = wrapped ? tokens.join(' ') : [row.program, ...wordsAfter(tokens, at)].join(' ');
+    if (row.anyCase) text = anyCaseText(text);
+    texts.set(key, text);
   }
-  const text = read([row.program, ...words].join(' '));
+  if (wrapped) return containsMatch(text, row.contains, row.wordEnd === true, row.flagCluster === true);
   return text.startsWith(row.contains[0]) && containsMatch(text, row.contains, row.wordEnd === true, row.flagCluster === true);
 }
+/** @type {WeakMap<string[], Map<string, string>>} */
+const PROGRAM_TEXTS = new WeakMap();
 
 /** Whether a segment's text, read as anyCaseText does, holds `gh` as a word: a bare name, a path ending in /gh or \gh, or gh in a nested shell's string. */
 const GH_WORD_RE = /(?<![a-z0-9_.-])gh(?![a-z0-9_.-])/;
+/** Whether a segment's text, lower-cased with `git.exe` read as git, holds `git` as a word, as GH_WORD_RE holds gh. */
+const GIT_WORD_RE = /(?<![a-z0-9_.-])git(?![a-z0-9_.-])/;
+const gitWordText = (/** @type {string} */ text) => text.toLowerCase().replaceAll('git.exe', 'git');
 
 const GIT_CONFIG_READ_FLAGS = new Set(['--get', '--get-all', '--get-regexp', '--get-urlmatch', '--list', '-l']);
 
-/** Whether a `gitConfig` row meets the segment: git's `-c <key>=` among its global options, or a `git config` write on a key. */
-function gitConfigRowMet(row, tokens, at) {
+/** The index of git's subcommand in a segment that runs git at `at`, past git's global options; the segment's length when there is none. */
+function gitSubAt(tokens, at) {
+  let i = at + 1;
+  for (; i < tokens.length; i++) {
+    const t = tokens[i];
+    if (t === '-c' || GIT_GLOBAL_VALUE_OPTS.has(t)) i++;
+    else if (!t.startsWith('-')) break;
+  }
+  return i;
+}
+
+/** Antigravity's git form's option (PACT-287 S3.D8), before the agent gitconfig's path. */
+const INCLUDE_FORM = 'include.path=';
+
+/**
+ * Whether git at `at` starts with Antigravity's form: `-c include.path=<the agent gitconfig>` right after git, its value
+ * one whole token naming that file.
+ * @param {string[]} tokens @param {number} at @param {string} gitconfig @param {boolean} isWin
+ */
+function startsWithIncludeForm(tokens, at, gitconfig, isWin) {
+  const value = tokens[at + 2];
+  return tokens[at + 1] === '-c' && typeof value === 'string' && value.startsWith(INCLUDE_FORM) && normComparePath(value.slice(INCLUDE_FORM.length), isWin) === normComparePath(gitconfig, isWin);
+}
+
+/**
+ * Whether a `gitConfig` row meets the segment: git's `-c <key>=` among its global options, a `git config` write on a
+ * key, a section of those keys removed or renamed, or git's config opened in an editor. `skip` is how many tokens after
+ * git the caller read as Antigravity's own form, which the row passes over.
+ */
+function gitConfigRowMet(row, tokens, at, skip = 0) {
   if (at >= tokens.length || programName(tokens[at]) !== 'git') return false;
   const keyed = key => {
     const k = key.split('=')[0].toLowerCase();
     return row.gitConfig.some(p => k.startsWith(p));
   };
-  let i = at + 1;
+  let i = at + 1 + skip;
   for (; i < tokens.length; i++) {
     const t = tokens[i];
     if (t === '-c') {
@@ -1727,83 +1698,288 @@ function gitConfigRowMet(row, tokens, at) {
   }
   if (tokens[i] !== 'config') return false;
   const args = tokens.slice(i + 1);
-  const firstWord = args.find(a => !a.startsWith('-'));
-  if (args.some(a => GIT_CONFIG_READ_FLAGS.has(a)) || firstWord === 'get' || firstWord === 'list') return false;
-  return args.some(a => !a.startsWith('-') && keyed(a));
+  const words = args.filter(a => !a.startsWith('-'));
+  if (args.includes('--edit') || args.includes('-e') || words[0] === 'edit') return true;
+  if (args.includes('--remove-section') || args.includes('--rename-section') || words[0] === 'remove-section' || words[0] === 'rename-section') return words.some(a => keyed(`${a}.`));
+  if (args.some(a => GIT_CONFIG_READ_FLAGS.has(a)) || words[0] === 'get' || words[0] === 'list') return false;
+  return words.some(a => keyed(a));
 }
 
-/** The gh environment's token keys, each of which the install sets empty. */
-const GH_ENV_TOKEN_KEYS = Object.freeze(['GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN']);
+// The programs whose arguments name shell variables they set or clear.
+const SHELL_VAR_PROGRAMS = new Set(['export', 'unset', 'declare', 'typeset', 'local', 'readonly']);
+const VAR_ASSIGNED = /^([A-Za-z_][A-Za-z0-9_]*)\+?=/;
+const PS_ENV_VAR = /^\$\{?env:([A-Za-z_][A-Za-z0-9_]*)\}?(.*)$/i;
+const PS_ENV_PATH = /^env:[\\/]?(.*)$/i;
+const SET_ENV_CALL = /\[\s*(?:system\.)?environment\s*\]\s*::\s*setenvironmentvariable\s*\(\s*["']?([^"',)\s]*)/gi;
 
 /**
- * The keys of the hook's own environment that differ from what the install wrote (PACT-186): GH_CONFIG_DIR, when it
- * isn't the pact's gh config folder, compared as paths are; each token key that isn't empty; PACT_GH_PROVIDER, when it
- * isn't the calling provider; GH_HOST, when it is set and not empty. Names only, never a value.
+ * The variable names a segment sets or clears in the environment, in the forms a shell does it: `NAME=` before the
+ * program, `env NAME=`, `env -u NAME`, `export`, `unset` and their kin, PowerShell's `$env:NAME =`, and an item
+ * command on `Env:NAME` (Remove-Item, Set-Item and their aliases). A name may hold a wildcard.
+ * @param {string[]} tokens @param {number} at @param {string} prog @returns {string[]}
  */
-function ghEnvLost(env, ghConfig, provider, isWin) {
-  const lost = [];
-  const dir = getEnvVar(env, 'GH_CONFIG_DIR', isWin);
-  if (!dir || normComparePath(dir, isWin) !== normComparePath(ghConfig, isWin)) lost.push('GH_CONFIG_DIR');
-  for (const k of GH_ENV_TOKEN_KEYS) {
-    const v = getEnvVar(env, k, isWin);
-    if (v !== undefined && v !== '') lost.push(k);
+function namesSet(tokens, at, prog) {
+  const names = [];
+  const readEnvArgs = (/** @type {number} */ from, /** @type {number} */ to) => {
+    for (let i = from; i < to; i++) {
+      const t = tokens[i];
+      const assigned = VAR_ASSIGNED.exec(t)?.[1];
+      if (assigned) names.push(assigned);
+      else if (t === '-u' || t === '--unset') names.push(tokens[++i] ?? '');
+      else if (/^-u./.test(t)) names.push(t.slice(2));
+      else if (t.startsWith('--unset=')) names.push(t.slice(8));
+    }
+  };
+  readEnvArgs(0, Math.min(at, tokens.length));
+  if (prog === 'env') readEnvArgs(at + 1, tokens.length);
+  if (SHELL_VAR_PROGRAMS.has(prog)) for (const t of tokens.slice(at + 1)) if (!t.startsWith('-')) names.push(t.split('=')[0]);
+  for (let i = 0; i < tokens.length; i++) {
+    const m = PS_ENV_VAR.exec(tokens[i]);
+    if (m && (/^\s*[+?]*=/.test(m[2]) || (m[2] === '' && /^[+?]*=/.test(tokens[i + 1] ?? '')))) names.push(m[1]);
   }
-  if (getEnvVar(env, 'PACT_GH_PROVIDER', isWin) !== provider) lost.push('PACT_GH_PROVIDER');
-  const host = getEnvVar(env, 'GH_HOST', isWin);
-  if (host !== undefined && host !== '') lost.push('GH_HOST');
-  return lost;
+  if (PS_ENV_ITEM_CMDS.has(prog)) {
+    const args = tokens.slice(at + 1);
+    let bare = false;
+    for (const t of args) {
+      const m = PS_ENV_PATH.exec(t);
+      if (m && m[1] !== '') names.push(m[1]);
+      else if (m) bare = true;
+    }
+    // `Env:` alone, with the name as another argument (-Name).
+    if (bare) for (const a of args) if (!a.startsWith('-') && !PS_ENV_PATH.test(a)) names.push(a);
+  }
+  return names;
 }
 
-/** Whether a segment's text, lower-cased with `git.exe` read as git, holds `git` as a word, as GH_WORD_RE holds gh. */
-const GIT_WORD_RE = /(?<![a-z0-9_.-])git(?![a-z0-9_.-])/;
-const gitWordText = (/** @type {string} */ text) => text.toLowerCase().replaceAll('git.exe', 'git');
-/** What gitEnvLost names when the pinned gitconfig isn't a regular file. */
-const GITCONFIG_MISSING = 'the pinned gitconfig is missing';
+/** The names a command's .NET calls set, which the tokenizer doesn't keep in one segment. @param {string} command */
+const namesSetByCall = command => [...command.matchAll(SET_ENV_CALL)].map(m => m[1]);
 
 /**
- * What the hook's own environment lost of the git environment the install wrote (PACT-187 S3.6): GIT_CONFIG_GLOBAL,
- * when missing or not the pinned gitconfig, compared as paths are; GIT_CONFIG_COUNT, GIT_CONFIG_PARAMETERS and
- * GIT_CONFIG_SYSTEM, when set and not empty; and the pinned gitconfig, when missing, a link or not a file. Names only,
- * never a value.
- * @param {object} env @param {string} expectedGitconfig @param {boolean} isWin @returns {string[]}
+ * Whether an `envSet` row meets a name: the row's name, or its stem where it ends in `*`, read as the rows are written;
+ * a name with a wildcard meets the row when the two stems agree as far as the shorter goes.
+ * @param {readonly string[]} patterns @param {string} name
  */
-function gitEnvLost(env, expectedGitconfig, isWin) {
-  const lost = [];
-  const global = getEnvVar(env, 'GIT_CONFIG_GLOBAL', isWin);
-  if (!global || normComparePath(global, isWin) !== normComparePath(expectedGitconfig, isWin)) lost.push('GIT_CONFIG_GLOBAL');
-  for (const k of ['GIT_CONFIG_COUNT', 'GIT_CONFIG_PARAMETERS', 'GIT_CONFIG_SYSTEM']) {
-    const v = getEnvVar(env, k, isWin);
-    if (v !== undefined && v !== '') lost.push(k);
-  }
-  if (!gitconfigIsFile(expectedGitconfig)) lost.push(GITCONFIG_MISSING);
-  return lost;
+function envSetMet(patterns, name) {
+  const n = name.toUpperCase();
+  const wild = /[*?[]/.exec(n);
+  return patterns.some(p => {
+    const stem = p.endsWith('*') ? p.slice(0, -1) : null;
+    if (wild) {
+      const nStem = n.slice(0, wild.index);
+      const pStem = stem ?? p;
+      return pStem.startsWith(nStem) || (stem !== null && nStem.startsWith(stem));
+    }
+    return stem === null ? n === p : n.startsWith(stem);
+  });
 }
 
-/** Whether the pinned gitconfig is a regular file, not a link. @param {string} p */
-function gitconfigIsFile(p) {
+/** The Antigravity form gh runs as (PACT-287 S3.D8). */
+const GH_FORM = 'gh app-auth exec --repo github.com/<owner>/<repo> -- gh <args>';
+const APP_AUTH_NAMES = new Set(['app-auth', 'gh-app-auth']);
+const HELP_WORDS = new Set(['help', '--help', '-h']);
+
+/**
+ * The words a segment gives gh-app-auth, or null when it doesn't run it: `gh app-auth …`, `gh ext[ension] exec
+ * app-auth …`, or the program by its own name or path.
+ * @param {string} prog @param {string[]} args
+ */
+function appAuthWords(prog, args) {
+  if (prog === 'gh-app-auth') return args;
+  if (prog !== 'gh') return null;
+  const first = (args[0] ?? '').toLowerCase();
+  if (APP_AUTH_NAMES.has(first)) return args.slice(1);
+  if (['ext', 'extension', 'extensions'].includes(first) && args[1] === 'exec' && APP_AUTH_NAMES.has((args[2] ?? '').toLowerCase())) return args.slice(3);
+  return null;
+}
+
+const APP_AUTH_REASON = `The pact's guard blocks this gh-app-auth call: a session runs only its exec, its list and its help. NEXT: run gh as ${GH_FORM}, or gh app-auth list to see the apps; every other gh-app-auth command is the owner's, in their own terminal.`;
+const EXEC_CHILD_REASON = `The pact's guard blocks this gh app-auth exec: it runs gh and nothing else. NEXT: run ${GH_FORM}.`;
+const GIT_CREDENTIAL_REASON = "The pact's guard blocks git credential fill, approve and reject, which hand out or change a stored credential. NEXT: run the git command that needs it; git asks its helper itself.";
+
+/**
+ * The allow-list's answer to gh-app-auth's words (PACT-287 S3.D11): null for its help, its list, and an exec with at
+ * most `--repo` before `--` whose child is gh, given as `child`; else a deny.
+ * @param {string[]} words @returns {{ deny: GuardAnswer } | { child: string[] | null }}
+ */
+function appAuthAnswer(words) {
+  if (words.length === 0 || HELP_WORDS.has(words[0]) || words[0] === 'list') return { child: null };
+  if (words[0] !== 'exec') return { deny: { decision: 'deny', id: 'identity-app-auth', reason: APP_AUTH_REASON } };
+  const rest = words.slice(1);
+  if (rest.length === 1 && HELP_WORDS.has(rest[0])) return { child: null };
+  const dashes = rest[0] === '--' ? 0 : rest[0] === '--repo' && rest.length > 2 ? 2 : rest[0]?.startsWith('--repo=') ? 1 : -1;
+  if (dashes < 0 || rest[dashes] !== '--') return { deny: { decision: 'deny', id: 'identity-app-auth', reason: APP_AUTH_REASON } };
+  const child = rest.slice(dashes + 1);
+  if (child.length === 0 || programName(child[0]) !== 'gh') return { deny: { decision: 'deny', id: 'identity-token-reach', reason: EXEC_CHILD_REASON } };
+  return { child };
+}
+
+/** Whether gh's words are Antigravity's form: app-auth exec with `--repo github.com/<owner>/<repo>`, then `--` and gh. */
+const isGhForm = (/** @type {string[]} */ args) => args[0] === 'app-auth' && args[1] === 'exec' && args[2] === '--repo' && /^github\.com\/[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/.test(args[3] ?? '') && args[4] === '--' && args.length > 5 && programName(args[5]) === 'gh';
+/** Whether gh's words only print its help or version, or list gh-app-auth's apps, none of which reaches GitHub. */
+const ghLocalOnly = (/** @type {string[]} */ args) => args.length === 0 || ['help', 'version', '--help', '--version', '-h'].includes(args[0]) || (args[0] === 'app-auth' && (args.length === 1 || args[1] === 'list' || HELP_WORDS.has(args[1]))) || (args.at(-1) === '--help' && !args.includes('--'));
+/** Whether git's words only print its help or version. */
+const gitLocalOnly = (/** @type {string[]} */ args) => ['--version', 'version', '--help', 'help'].includes(args[0] ?? '');
+
+const antigravityGhReason = () => `The pact's guard blocks this gh call in Antigravity: gh reaches GitHub here only as the app, through gh-app-auth. NEXT: run it as ${GH_FORM}; gh help, gh --version and gh app-auth list run as they are.`;
+/** @param {string} gitconfig */
+const antigravityGitReason = gitconfig => {
+  const value = `${INCLUDE_FORM}${gitconfig.replaceAll('\\', '/')}`;
+  return `The pact's guard blocks this git call in Antigravity: git runs here only with the agent gitconfig included first. NEXT: run it as git -c ${/[\s'"`$;&|<>()]/.test(value) ? `"${value}"` : value} <args>, that -c first and its value one token; git --version and git help run as they are.`;
+};
+
+// ------------------------------------------------------------ the identity state (PACT-287)
+
+/** Each provider's harness by the name its owner knows it by, for a refusal's next step. */
+const HARNESS_NAMES = Object.freeze({ claude: 'Claude Code', codex: 'Codex', antigravity: 'Antigravity' });
+
+/** The placeholder login the install writes as the gh config folder's hosts.yml: install-core's GH_PLACEHOLDER_HOSTS, held equal by a test. */
+export const GH_PLACEHOLDER_HOSTS = 'github.com:\n    user: pact-no-login\n    oauth_token: pact-no-login\n    git_protocol: https\n';
+const GH_HOSTS_MAX = 4096;
+
+/**
+ * Whether the gh config folder's hosts.yml is still the placeholder: a regular file, not a link, at most 4 KB, whose
+ * bytes are the placeholder's. Without it, gh falls back to the owner's own login.
+ * @param {string} ghConfig
+ */
+function ghHostsIntact(ghConfig) {
+  const file = `${ghConfig}/hosts.yml`;
   try {
-    const st = lstatSync(p);
-    return !st.isSymbolicLink() && st.isFile();
+    const st = lstatSync(file);
+    if (!st.isFile() || st.size > GH_HOSTS_MAX) return false;
+    return readFileSync(file, 'utf8') === GH_PLACEHOLDER_HOSTS;
   } catch {
     return false;
   }
 }
 
-/** The fixed reason for a git call refused because the hook's environment lost the git environment: the keys, never a value. */
-const gitEnvReason = (/** @type {string[]} */ lost, /** @type {string} */ provider) => `The pact's guard blocks git here: this session's environment does not hold the git environment the install wrote (${lost.join(', ')}). A session opened before the install's apply keeps the environment it started with: restart the ${HARNESS_NAMES[provider]} session, or apply the install again.`;
+/**
+ * Whether the gh config folder holds hosts.yml and nothing else: gh reads a config.yml there before hosts.yml, so any
+ * other file may stand in for the placeholder. A read that fails is not the placeholder alone.
+ * @param {string} ghConfig
+ */
+function ghConfigHoldsHostsOnly(ghConfig) {
+  try {
+    const st = lstatSync(ghConfig);
+    if (st.isSymbolicLink() || !st.isDirectory()) return false;
+    const names = readdirSync(ghConfig);
+    return names.length === 1 && names[0] === 'hosts.yml';
+  } catch {
+    return false;
+  }
+}
 
-/** The fixed reason for a gh call refused because the hook's environment lost the gh environment: the keys, never a value. */
-const ghEnvReason = (/** @type {string[]} */ lost, /** @type {string} */ provider) => `The pact's guard blocks gh here: this session's environment does not hold the gh environment the install wrote (${lost.join(', ')}). A session opened before the install's apply keeps the environment it started with: restart the ${HARNESS_NAMES[provider]} session.`;
-/** Each provider's config file, under the home the pact folder sits in, where the install writes its gh environment when its hook can't see it (PACT-254 S5.2). */
-const STATE_CONFIG = Object.freeze({ codex: '.codex/config.toml' });
-const STATE_CONFIG_MAX = 1024 * 1024;
+/** The agent gitconfig's marker line: install-core's IDENTITY_OWNER_MARKER, held equal by a test. */
+export const IDENTITY_OWNER_MARKER = '# pact: the lines below are yours; setup and refresh keep them';
+
+/** The agent gitconfig split at its marker: install-core's identityGitconfigSplit, held equal by a test. */
+export function identityGitconfigSplit(whole) {
+  const end = `\n${IDENTITY_OWNER_MARKER}\n`;
+  const at = whole.indexOf(end);
+  return at < 0 ? { pact: whole, owner: '', marked: false } : { pact: whole.slice(0, at + end.length), owner: whole.slice(at + end.length), marked: true };
+}
+
+/**
+ * The sections in the owner's lines below the marker that the install refuses: install-core's
+ * identityOwnerLinesRefused, held equal by a test. Section names only, never a subsection or a value.
+ */
+export function identityOwnerLinesRefused(owner) {
+  const found = new Set();
+  const lines = owner.split(/\r?\n/);
+  const firstKey = lines.find(l => !/^\s*(?:[#;].*)?$/.test(l));
+  if (firstKey !== undefined && !/^\s*\[/.test(firstKey)) found.add('a key before any section');
+  let section = null;
+  for (const l of lines) {
+    let rest = l;
+    for (const m of l.matchAll(/\[\s*([^\]\s"]+)\s*(?:"((?:[^"\\]|\\.)*)")?\s*\]/g)) {
+      const name = m[1].toLowerCase();
+      section = m[2] === undefined ? name : `${name} "`;
+      rest = l.slice((m.index ?? 0) + m[0].length);
+      if (!/^(?:credential|url|http|include|includeif)(?:\.|$)/.test(name)) continue;
+      if (name === 'credential' && m[2] !== undefined && otherHttpsHost(m[2])) continue;
+      found.add(name.split('.')[0] === 'includeif' ? 'includeIf' : name.split('.')[0]);
+    }
+    const key = /^\s*([A-Za-z][A-Za-z0-9-]*)\s*(?:=|$|[#;])/.exec(rest)?.[1]?.toLowerCase();
+    if (key === undefined) continue;
+    const dotted = section === 'core' ? key : section?.startsWith('core.') ? `${section.slice(5)}.${key}` : null;
+    if (dotted === 'askpass') found.add('core.askPass');
+    if (dotted === 'sshcommand') found.add('core.sshCommand');
+  }
+  return [...found].sort();
+}
+/** Whether a credential URL is https and one plain host other than github.com, with no user, port, path or wildcard. */
+const otherHttpsHost = u => {
+  const m = /^https:\/\/([A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?)\/?$/.exec(u);
+  if (!m) return false;
+  const host = m[1].toLowerCase();
+  return host !== 'github.com' && !host.endsWith('.github.com');
+};
+
+/** The record of what the identity step wrote, in the pact folder: install-core's IDENTITY_RECORD_REL. */
+const IDENTITY_RECORD = 'identity.json';
+const RECORD_MAX = 64 * 1024;
+const APP_CONFIG_MAX = 64 * 1024;
+/** gh-app-auth's own folder under the home folder, where Antigravity's config is its default: install-core's GH_APP_AUTH_DATA_REL. */
+const GH_APP_AUTH_DATA_REL = '.config/gh/extensions/gh-app-auth';
+const sha256 = (/** @type {Buffer | string} */ data) => createHash('sha256').update(data).digest('hex');
+
+/** A regular file's bytes, at most `max`; null for one that is missing, a link, not a file, too big or unreadable. */
+function readRegular(path, max) {
+  try {
+    const st = lstatSync(path);
+    if (st.isSymbolicLink() || !st.isFile() || st.size > max) return null;
+  } catch {
+    return null;
+  }
+  return readBoundedBytes(path, max);
+}
+
+/** One provider's entry of the record: its two sha256 values, or null for a record that is missing or not well formed. */
+function recordedFor(pactDir, provider) {
+  const bytes = readRegular(`${pactDir}/${IDENTITY_RECORD}`, RECORD_MAX);
+  let doc;
+  try {
+    doc = bytes === null ? null : JSON.parse(bytes.toString('utf8'));
+  } catch {
+    return null;
+  }
+  const e = isPlainObject(doc) && Object.hasOwn(doc, provider) ? doc[provider] : null;
+  const hex = v => typeof v === 'string' && /^[0-9a-f]{64}$/.test(v);
+  return sameKeys(e, ['gitconfig', 'config']) && hex(e.gitconfig) && hex(e.config) ? e : null;
+}
+
+/** The token keys, each of which the install sets empty. */
+const TOKEN_KEYS = Object.freeze(['GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN']);
+/** The keys the install leaves unset, which would bring in config git reads. */
+const UNSET_GIT_KEYS = Object.freeze(['GIT_CONFIG_COUNT', 'GIT_CONFIG_PARAMETERS', 'GIT_CONFIG_SYSTEM']);
+const OTHER_APP_KEYS = 'a GH_APP_ key besides GH_APP_AUTH_CONFIG';
+const isOtherAppKey = (/** @type {string} */ k) => /^GH_APP_/i.test(k) && k.toUpperCase() !== 'GH_APP_AUTH_CONFIG';
+
+/**
+ * What the install wrote for a provider's environment, as tests on each key's value (PACT-287 S3.D7): the paths
+ * compared as paths are, the empty keys empty or not set.
+ * @param {string} pactDir @param {string} provider @param {boolean} isWin
+ * @returns {[string, (v: string | undefined) => boolean][]}
+ */
+function wantedEnv(pactDir, provider, isWin) {
+  const path = (/** @type {string} */ want) => (/** @type {string | undefined} */ v) => typeof v === 'string' && v !== '' && normComparePath(v, isWin) === normComparePath(want, isWin);
+  const exact = (/** @type {string} */ want) => (/** @type {string | undefined} */ v) => v === want;
+  const empty = (/** @type {string | undefined} */ v) => v === undefined || v === '';
+  return [
+    ['GIT_CONFIG_GLOBAL', path(`${pactDir}/gh-app-${provider}.gitconfig`)],
+    ['GIT_TERMINAL_PROMPT', exact('0')],
+    ['GCM_INTERACTIVE', exact('never')],
+    ['GIT_ASKPASS', empty],
+    ['GH_CONFIG_DIR', path(`${pactDir}/gh-config`)],
+    ...TOKEN_KEYS.map(k => /** @type {[string, (v: string | undefined) => boolean]} */ ([k, empty])),
+    ['GH_APP_AUTH_CONFIG', path(`${pactDir}/gh-app-auth/${provider}.yml`)],
+  ];
+}
+
+/** Codex's config file, under the home the pact folder sits in, where the install writes its environment. */
+const CODEX_CONFIG = '.codex/config.toml';
+const CODEX_CONFIG_MAX = 1024 * 1024;
 /** One segment of a TOML key: bare, basic-quoted with no escape, or literal-quoted. */
 const TOML_KEY_SEG = /^\s*(?:"([^"\\]*)"|'([^']*)'|([A-Za-z0-9_-]+))\s*/;
-/** For each program's check: the keys it reads (null for all), and the keys the install never sets there. */
-const STATE_KEYS = Object.freeze({
-  gh: { wanted: null, unset: ['GH_HOST'] },
-  git: { wanted: ['GIT_CONFIG_GLOBAL', 'GIT_TERMINAL_PROMPT'], unset: ['GIT_CONFIG_COUNT', 'GIT_CONFIG_PARAMETERS', 'GIT_CONFIG_SYSTEM'] },
-});
 
 /** A dotted TOML key's segments, or null for one this reader doesn't follow. @param {string} text @returns {string[] | null} */
 function tomlKeyPath(text) {
@@ -1841,44 +2017,19 @@ function tomlLineStrings(text) {
   return items.every(s => s !== null) ? /** @type {string[]} */ (items) : null;
 }
 
-/** Codex's include test: a glob with `*` and `?`, matched without regard to case. */
+/** Codex's include test: a glob with `*` and `?`. */
 const envGlob = (/** @type {string} */ pattern, /** @type {string} */ key) => new RegExp(`^${pattern.split('').map(c => (c === '*' ? '.*' : c === '?' ? '.' : c.replace(/[.+^${}()|[\]\\]/g, '\\$&'))).join('')}$`, 'i').test(key);
 
 /**
- * What a provider's config file no longer holds of what the install wrote, where the table names the provider
- * written but not holding (PACT-254 S5.2), for a gh or a git call. Its `[shell_environment_policy.set]` table must
- * hold GIT_CONFIG_GLOBAL and GH_CONFIG_DIR (compared as paths), GIT_TERMINAL_PROMPT `0`, the token keys empty,
- * PACT_GH_PROVIDER the provider and a PATH key, and no other value for GH_HOST or the GIT_CONFIG_* keys the hook's
- * environment check refuses. The root key allow_login_shell must be false, so no profile runs after the values
- * (PACT-260). An include_only list, or "include" filters, must keep each of those keys, since Codex applies them after
- * set. The reader takes the forms the install reads: quoted or bare keys, basic or literal one-line strings. A file
- * that is missing, a link, too big or unreadable holds none. Names only, never a value.
- * @param {string} pactDir @param {string} provider @param {boolean} isWin @param {'gh' | 'git'} program
- * @returns {string[]}
+ * Codex's config file as its environment reads (PACT-254 S5.2, PACT-260): the `[shell_environment_policy.set]`
+ * table's one-line strings, the root `allow_login_shell`, and the keys an include list or "include" filters keep.
+ * The reader takes the forms the install reads: quoted or bare keys, basic or literal one-line strings. Null for a
+ * file that is missing, a link, too big or unreadable.
+ * @param {string} home
  */
-function stateConfigLost(pactDir, provider, isWin, program) {
-  const path = (/** @type {string} */ want) => (/** @type {string} */ v) => normComparePath(v, isWin) === normComparePath(want, isWin);
-  const exact = (/** @type {string} */ want) => (/** @type {string} */ v) => v === want;
-  /** @type {[string, (v: string) => boolean][]} */
-  const all = [
-    ['GIT_CONFIG_GLOBAL', path(`${pactDir}/gh-app-${provider}.gitconfig`)], ['GIT_TERMINAL_PROMPT', exact('0')],
-    ['GH_CONFIG_DIR', path(`${pactDir}/gh-config`)], ...GH_ENV_TOKEN_KEYS.map(k => /** @type {[string, (v: string) => boolean]} */ ([k, exact('')])),
-    ['PACT_GH_PROVIDER', exact(provider)], ['PATH', () => true],
-  ];
-  const only = STATE_KEYS[program].wanted;
-  const keys = all.filter(([k]) => !only || only.includes(k));
-  const rel = Object.hasOwn(STATE_CONFIG, provider) ? STATE_CONFIG[/** @type {'codex'} */ (provider)] : null;
-  const everything = () => [...keys.map(([k]) => k), 'allow_login_shell'];
-  if (!rel) return everything();
-  let text;
-  try {
-    const file = `${dirname(pactDir)}/${rel}`;
-    const st = lstatSync(file);
-    if (!st.isFile() || st.size > STATE_CONFIG_MAX) return everything();
-    text = readFileSync(file, 'utf8');
-  } catch {
-    return everything();
-  }
+function codexPolicy(home) {
+  const bytes = readRegular(`${home}/${CODEX_CONFIG}`, CODEX_CONFIG_MAX);
+  if (bytes === null) return null;
   /** @type {Map<string, string | null>} */
   const set = new Map();
   /** @type {string[] | null} */
@@ -1888,7 +2039,7 @@ function stateConfigLost(pactDir, provider, isWin, program) {
   /** @type {string[]} */
   const includes = [];
   let includesUnread = false;
-  for (const raw of text.replace(/^\uFEFF/, '').split(/\r?\n/)) {
+  for (const raw of bytes.toString('utf8').replace(/^\uFEFF/, '').split(/\r?\n/)) {
     const line = raw.trim();
     if (line === '' || line.startsWith('#')) continue;
     if (line.startsWith('[')) {
@@ -1914,64 +2065,64 @@ function stateConfigLost(pactDir, provider, isWin, program) {
       else if (v !== 'exclude') includesUnread = true;
     }
   }
-  const lost = keys.filter(([k, ok]) => {
-    const v = set.get(k);
-    return typeof v !== 'string' || !ok(v);
-  }).map(([k]) => k);
-  for (const k of STATE_KEYS[program].unset) if (set.has(k) && set.get(k) !== '') lost.push(k);
-  if (login !== 'false') lost.push('allow_login_shell');
-  if (includesUnread || (includes.length > 0 && keys.some(([k]) => !includes.some(p => envGlob(p, k))))) lost.push('include_only');
-  return lost;
-}
-
-/** The fixed reason for a call refused because the provider's config file lost what the install wrote: the keys, never a value. */
-const stateConfigReason = (/** @type {string} */ program, /** @type {string[]} */ lost, /** @type {string} */ provider) => `The pact's guard blocks ${program} here: ${HARNESS_NAMES[/** @type {'codex'} */ (provider)]}'s ${STATE_CONFIG[/** @type {'codex'} */ (provider)] ?? 'config file'} does not hold the ${program} environment the install wrote (${lost.join(', ')}). Run the install's dry run, then its apply, to put it back.`;
-/** The fixed reason for a git call refused because the pinned gitconfig isn't a file. */
-const GITCONFIG_STATE_REASON = "The pact's guard blocks git here: the pinned gitconfig is missing, a link or not a file. Run the install's dry run, then its apply, to put it back.";
-
-/** Each provider's harness by the name its owner knows it by, for a refusal's next step. */
-const HARNESS_NAMES = Object.freeze({ claude: 'Claude Code', codex: 'Codex', antigravity: 'Antigravity' });
-
-/** The placeholder login the install writes as the gh config folder's hosts.yml: install-core's and gh-app.mjs's GH_PLACEHOLDER_HOSTS, held equal by a test. */
-export const GH_PLACEHOLDER_HOSTS = 'github.com:\n    user: pact-no-login\n    oauth_token: pact-no-login\n    git_protocol: https\n';
-const GH_HOSTS_MAX = 4096;
-
-/**
- * Whether the gh config folder's hosts.yml is still the placeholder: a regular file, not a link, at most 4 KB, whose
- * bytes are the placeholder's. Without it, a gh.exe reached past the shim falls back to the owner's own login.
- * @param {string} ghConfig
- */
-function ghHostsIntact(ghConfig) {
-  const file = `${ghConfig}/hosts.yml`;
-  try {
-    const st = lstatSync(file);
-    if (!st.isFile() || st.size > GH_HOSTS_MAX) return false;
-    return readFileSync(file, 'utf8') === GH_PLACEHOLDER_HOSTS;
-  } catch {
-    return false;
-  }
+  return { set, login, includes, includesUnread };
 }
 
 /**
- * Whether the gh config folder holds hosts.yml and nothing else: gh reads a config.yml there before hosts.yml, so any
- * other file may stand in for the placeholder. A read that fails is not the placeholder alone.
- * @param {string} ghConfig
+ * What differs from the agent identity the install wrote for a provider (PACT-287 S3.D11), by name, never a value: []
+ * when nothing does. Claude Code's environment is the hook's own; Codex's is its config file's, which its shells get.
+ * In both: the env keys as written, no other GH_APP_ key, none of the keys that bring in config, the placeholder
+ * login alone in the gh config folder, the agent gitconfig a regular file whose pact part has the recorded sha256 and
+ * whose owner lines pass the install's rule, and the provider's gh-app-auth config as recorded. In Antigravity, which
+ * has no environment of the install's: no GH_APP_ key, the agent gitconfig a regular file, and gh-app-auth's default
+ * config as recorded.
+ * @param {{ provider: string, pactDir: string, env: object, isWin: boolean }} opts @returns {string[]}
  */
-function ghConfigHoldsHostsOnly(ghConfig) {
-  try {
-    const st = lstatSync(ghConfig);
-    if (st.isSymbolicLink() || !st.isDirectory()) return false;
-    const names = readdirSync(ghConfig);
-    return names.length === 1 && names[0] === 'hosts.yml';
-  } catch {
-    return false;
+function identityStateLost({ provider, pactDir, env, isWin }) {
+  const lost = [];
+  const home = dirname(pactDir);
+  const keys = Object.keys(env ?? {}).filter(k => typeof env[k] === 'string' && env[k] !== '');
+  const record = recordedFor(pactDir, provider);
+  if (record === null) lost.push(IDENTITY_RECORD);
+  const gitconfigName = `gh-app-${provider}.gitconfig`;
+  const gitconfig = readRegular(`${pactDir}/${gitconfigName}`, GITCONFIG_MAX);
+  if (gitconfig === null) lost.push(gitconfigName);
+  const configName = provider === 'antigravity' ? "gh-app-auth's default config" : `gh-app-auth/${provider}.yml`;
+  const config = readRegular(provider === 'antigravity' ? `${home}/${GH_APP_AUTH_DATA_REL}/config.yml` : `${pactDir}/gh-app-auth/${provider}.yml`, APP_CONFIG_MAX);
+  if (config === null || (record !== null && sha256(config) !== record.config)) lost.push(configName);
+  if (keys.some(isOtherAppKey)) lost.push(OTHER_APP_KEYS);
+  if (provider === 'antigravity') {
+    if (getEnvVar(env, 'GH_APP_AUTH_CONFIG', isWin)) lost.push('GH_APP_AUTH_CONFIG');
+    return lost;
   }
+  for (const k of UNSET_GIT_KEYS) if (keys.some(e => (isWin ? e.toUpperCase() === k : e === k))) lost.push(k);
+  if (gitconfig !== null) {
+    const split = identityGitconfigSplit(gitconfig.toString('utf8'));
+    if (!split.marked || (record !== null && sha256(split.pact) !== record.gitconfig)) lost.push(`${gitconfigName}'s pact part`);
+    if (identityOwnerLinesRefused(split.owner).length > 0) lost.push(`${gitconfigName}'s lines below its marker`);
+  }
+  const ghConfig = `${pactDir}/gh-config`;
+  if (!ghConfigHoldsHostsOnly(ghConfig) || !ghHostsIntact(ghConfig)) lost.push('gh-config/hosts.yml');
+  const wanted = wantedEnv(pactDir, provider, isWin);
+  if (provider === 'claude') {
+    for (const [k, ok] of wanted) if (!ok(getEnvVar(env, k, isWin))) lost.push(k);
+    return lost;
+  }
+  const policy = codexPolicy(home);
+  if (policy === null) return [...lost, 'config.toml'];
+  // The install writes every key into the table, the empty ones as "".
+  for (const [k, ok] of wanted) {
+    const v = policy.set.get(k);
+    if (typeof v !== 'string' || !ok(v)) lost.push(k);
+  }
+  for (const [k, v] of policy.set) if ((UNSET_GIT_KEYS.includes(k) || isOtherAppKey(k)) && v !== '') lost.push(isOtherAppKey(k) ? OTHER_APP_KEYS : k);
+  if (policy.login !== 'false') lost.push('allow_login_shell');
+  if (policy.includesUnread || (policy.includes.length > 0 && wanted.some(([k]) => !policy.includes.some(p => envGlob(p, k))))) lost.push('include_only');
+  return [...new Set(lost)];
 }
 
-const GH_CONFIG_EXTRA_REASON = "The pact's guard blocks gh here: the pact's gh config folder holds a file besides hosts.yml, which gh could read in place of the placeholder login. gh-app.mjs status counts the folder's files; remove what the pact didn't write.";
-
-/** The fixed reason for a gh call refused because hosts.yml isn't the placeholder: the file's name, never its content. */
-const GH_HOSTS_REASON = "The pact's guard blocks gh here: the pact's gh config folder does not hold the placeholder hosts.yml the install wrote, so gh could reach your own login. Run the install's dry run, then its apply, to put it back.";
+/** The fixed reason for a call refused by the state check: the keys and files, never a value. */
+const stateReason = (/** @type {string[]} */ lost, /** @type {string} */ provider) => `The pact's guard blocks this call: ${HARNESS_NAMES[/** @type {'claude'} */ (provider)]}'s agent identity is not as the install wrote it (${lost.join(', ')}). NEXT: stop and tell the owner; they run the install's dry run and then its apply in their own terminal, and restart this session.`;
 
 // ------------------------------------------------------------ rule table parsing
 
@@ -1979,13 +2130,14 @@ const ID_RE = /^[a-z0-9-]{1,64}$/;
 const WHY_MAX = 400;
 const isWords = v => Array.isArray(v) && v.length > 0 && v.every(w => typeof w === 'string' && w !== '');
 const isPlainObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
-const isId = n => Number.isSafeInteger(n) && n > 0;
 const sameKeys = (o, keys) => isPlainObject(o) && Object.keys(o).length === keys.length && keys.every(k => Object.hasOwn(o, k));
 
 const SHAPES = {
   words: v => isWords(v) && v[0] !== '*' && v.at(-1) !== '*',
   contains: isWords,
   gitConfig: isWords,
+  // Variable names, a trailing `*` standing for any end.
+  envSet: v => isWords(v) && v.every(w => /^[A-Z_][A-Z0-9_]*\*?$/.test(w)),
 };
 // The programs a contains row may be anchored to (PACT-258): the row then meets only a segment that runs that program.
 const ROW_PROGRAMS = Object.freeze(['gh', 'git']);
@@ -2034,20 +2186,11 @@ export function parseTableDoc(text) {
   let identity = null;
   if (Object.hasOwn(doc, 'identity')) {
     const id = doc.identity;
-    // PACT-259 (PACT-254 S4.1): ghEnv names each provider whose cell holds the gh environment, each true. The old true,
-    // written only where Claude Code on Windows held, reads as Claude Code alone; any other shape fails the table.
-    // PACT-254 S5.2: ghEnvState names each provider whose gh environment the install wrote where its hook can't see it
-    // (Codex until C10 measures it), each true, and none that ghEnv names.
-    const withGhEnv = isPlainObject(id) && Object.hasOwn(id, 'ghEnv');
-    const withState = isPlainObject(id) && Object.hasOwn(id, 'ghEnvState');
-    const withRewrite = isPlainObject(id) && Object.hasOwn(id, 'ghEnvRewrite');
-    if (!sameKeys(id, ['enabled', 'posterOn', ...(withGhEnv ? ['ghEnv'] : []), ...(withState ? ['ghEnvState'] : []), ...(withRewrite ? ['ghEnvRewrite'] : [])]) || id.enabled !== true || typeof id.posterOn !== 'boolean') fail('table');
-    const ghEnv = !withGhEnv ? null : id.ghEnv === true ? { claude: true } : id.ghEnv;
-    const providerSet = (/** @type {unknown} */ v) => isPlainObject(v) && Object.keys(v).length > 0 && Object.entries(v).every(([k, x]) => PROVIDERS.includes(k) && x === true);
-    if (withGhEnv && !providerSet(ghEnv)) fail('table');
-    if (withState && (!providerSet(id.ghEnvState) || Object.keys(id.ghEnvState).some(p => ghEnv?.[p] === true))) fail('table');
-    if (withRewrite && (!isPlainObject(id.ghEnvRewrite) || Object.keys(id.ghEnvRewrite).length === 0 || !Object.entries(id.ghEnvRewrite).every(([k, x]) => k === 'antigravity' && x === true) || ghEnv?.antigravity === true || id.ghEnvState?.antigravity === true)) fail('table');
-    identity = { enabled: true, posterOn: id.posterOn, ...(ghEnv ? { ghEnv: { ...ghEnv } } : {}), ...(withState ? { ghEnvState: { ...id.ghEnvState } } : {}), ...(withRewrite ? { ghEnvRewrite: { ...id.ghEnvRewrite } } : {}) };
+    // PACT-287: `providers` names each provider whose agent identity the install set up, each true.
+    const withProviders = isPlainObject(id) && Object.hasOwn(id, 'providers');
+    if (!sameKeys(id, ['enabled', 'posterOn', ...(withProviders ? ['providers'] : [])]) || id.enabled !== true || typeof id.posterOn !== 'boolean') fail('table');
+    if (withProviders && !(isPlainObject(id.providers) && Object.keys(id.providers).length > 0 && Object.entries(id.providers).every(([k, x]) => PROVIDERS.includes(k) && x === true))) fail('table');
+    identity = { enabled: true, posterOn: id.posterOn, ...(withProviders ? { providers: { ...id.providers } } : {}) };
   }
   return { rules, identity };
 }
@@ -2067,8 +2210,8 @@ function firstMet(rules, met) {
  * counts. A deny anywhere beats an ask.
  */
 export function judge(command, allRules) {
-  // The identity rows that read a command's program, gitConfig and program-anchored contains rows, are answerCall's alone.
-  const rules = allRules.filter(r => !r.gitConfig && !r.program);
+  // The identity rows that read a command's program or its variables, and the `anyCase` rows, are answerCall's alone.
+  const rules = allRules.filter(r => !r.gitConfig && !r.envSet && !r.program && !r.anyCase);
   if (rules.length === 0) return null;
   const denyRulesByWord = new Map();
   const askRulesByWord = new Map();
@@ -2147,9 +2290,10 @@ const TABLE = new URL('./rules.json', import.meta.url);
 /** The answer to one command: null, or { decision, id }. */
 export const answer = (command, tableFile = TABLE) => against(command, judge, tableFile);
 
-// ------------------------------------------------------------ bounded file & pin reads
+// ------------------------------------------------------------ bounded file reads
 
-function readBounded(filePath, maxBytes) {
+/** A file's bytes, at most `maxBytes`; null for one that is longer or can't be read. */
+function readBoundedBytes(filePath, maxBytes) {
   let fd;
   try {
     fd = openSync(filePath, 'r');
@@ -2161,7 +2305,7 @@ function readBounded(filePath, maxBytes) {
       total += n;
     }
     if (total > maxBytes) return null;
-    return buf.subarray(0, total).toString('utf8');
+    return Buffer.from(buf.subarray(0, total));
   } catch {
     return null;
   } finally {
@@ -2175,48 +2319,14 @@ function readBounded(filePath, maxBytes) {
   }
 }
 
-function resolvePinPath(tableFile, pinFile) {
+/** The pact folder the rule table sits in, as `<pact>/guard/rules.json`: where the install writes what the identity checks read. */
+function pactDirOf(tableFile) {
   try {
-    if (pinFile !== undefined) return pinFile instanceof URL ? fileURLToPath(pinFile) : String(pinFile);
     const tbl = tableFile instanceof URL ? fileURLToPath(tableFile) : String(tableFile);
-    return `${dirname(dirname(tbl))}/github.json`.replaceAll('\\', '/');
+    return dirname(dirname(tbl)).replaceAll('\\', '/');
   } catch {
-    fail('pin');
+    fail('table');
   }
-}
-
-function readPinFile(pinPath) {
-  let st;
-  try {
-    st = lstatSync(pinPath);
-  } catch (e) {
-    if (e?.code === 'ENOENT') return null;
-    fail('pin');
-  }
-  if (st.isSymbolicLink() || !st.isFile()) fail('pin');
-  const text = readBounded(pinPath, PIN_MAX);
-  if (text === null) fail('pin');
-  let pin;
-  try {
-    pin = JSON.parse(text);
-  } catch {
-    fail('pin');
-  }
-  if (
-    !sameKeys(pin, ['owner', 'apps']) ||
-    !sameKeys(pin.owner, ['login', 'id']) ||
-    typeof pin.owner.login !== 'string' ||
-    !LOGIN_RE.test(pin.owner.login) ||
-    !isId(pin.owner.id) ||
-    !isPlainObject(pin.apps)
-  ) {
-    fail('pin');
-  }
-  for (const [p, a] of Object.entries(pin.apps)) {
-    if (!PROVIDERS.includes(p) || !sameKeys(a, ['app_id', 'slug', 'bot_login', 'bot_id'])) fail('pin');
-    if (!isId(a.app_id) || !isId(a.bot_id) || typeof a.slug !== 'string' || !SLUG_RE.test(a.slug) || a.bot_login !== `${a.slug}[bot]`) fail('pin');
-  }
-  return pin;
 }
 
 // ------------------------------------------------------------ env & path helpers
@@ -2238,2372 +2348,48 @@ const normComparePath = (p, isWin) => {
   return isWin ? trimmed.toLowerCase() : trimmed;
 };
 
-const isGitHubHost = host => host === 'github.com' || host.endsWith('.github.com');
+// ------------------------------------------------------------ the answer
 
-function normalizeHost(raw) {
-  if (typeof raw !== 'string') return null;
-  const h = raw.toLowerCase().replace(/\.+$/, '');
-  return HOST_RE.test(h) ? h : null;
-}
-
-// ------------------------------------------------------------ segment inspection (env / git / gh)
-
-function inspectEnvSplitOrUnknown(tokens, envIdx) {
-  const ev = scanEnvWrapper(tokens, envIdx);
-  if (!ev.hasSplit && !ev.unknownFlag) return null;
-  const tail = tokens.slice(ev.hasSplit ? envIdx + 1 : ev.next);
-  const hasGhTok = tail.some(t => programName(t) === 'gh');
-  const hasGitTok = tail.some(t => programName(t) === 'git');
-  if (ev.hasSplit) {
-    const arg = ev.splitArg ?? '';
-    const badSplit = arg === '' || /[\\$'"`;|&(){}<>\r\n=]/.test(arg) || /\bgh\b/i.test(arg) || /\bgit\b/i.test(arg);
-    const kind = hasGhTok || /\bgh\b/i.test(arg) ? 'gh' : hasGitTok || /\bgit\b/i.test(arg) ? 'git' : badSplit ? 'ambiguous' : null;
-    return { type: 'env-split', kind, hasGhTok, hasGitTok, badSplit };
-  }
-  // Unknown env flag (including GNU long-option abbreviations like `--sp` / `--split`): fail closed on remaining tokens.
-  if (hasGhTok || tail.some(t => /\bgh\b/i.test(t))) return { type: 'env-unknown', kind: 'gh' };
-  if (hasGitTok || tail.some(t => /\bgit\b/i.test(t))) return { type: 'env-unknown', kind: 'git' };
-  if (/^--sp/i.test(tail[0] ?? '')) {
-    const first = tail[0];
-    const eqIdx = first.indexOf('=');
-    const spArgs = eqIdx !== -1 ? [first.slice(eqIdx + 1), ...tail.slice(1)] : tail.slice(1);
-    if (spArgs.length === 0 || spArgs.some(a => a === '' || /[\\$'"`;|&(){}<>\r\n=]/.test(a))) {
-      return { type: 'env-unknown', kind: 'ambiguous' };
-    }
-    return null;
-  }
-  if (tail.some(t => /[\\$'"`;|&(){}<>\r\n=]/.test(t))) return { type: 'env-unknown', kind: 'ambiguous' };
-  return null;
-}
-
-function inspectWrapperUnknown(tokens, idx) {
-  const t = tokens[idx];
-  if (!t) return null;
-  const b = base(t);
-  if (t.length >= 3 && ENV_BIN.test(b)) return inspectEnvSplitOrUnknown(tokens, idx);
-  let tail = null;
-  if (b === 'time') {
-    const tw = scanTimeWrapper(tokens, idx);
-    if (tw.unknownFlag) tail = tokens.slice(tw.next);
-  } else if (TIMEOUT_BIN.test(b)) {
-    const tw = scanTimeoutWrapper(tokens, idx);
-    if (tw.unknownFlag) tail = tokens.slice(tw.next);
-  } else if (t.length >= 4 && MISE.test(b)) {
-    const mw = scanMiseWrapper(tokens, idx);
-    if (mw.matched && mw.unknownFlag) tail = tokens.slice(mw.next);
-  }
-  if (!tail) return null;
-  if (tail.some(x => programName(x) === 'gh' || /\bgh\b/i.test(x))) return { type: 'wrapper-unknown', kind: 'gh' };
-  if (tail.some(x => programName(x) === 'git' || /\bgit\b/i.test(x))) return { type: 'wrapper-unknown', kind: 'git' };
-  return null;
-}
-
-function parseGitSegment(tokens, at) {
-  const args = tokens.slice(at + 1);
-  if (args.length === 1 && (args[0] === '--version' || args[0] === '--help')) {
-    return { isGuarded: false };
-  }
-  let i = 0;
-  const dirs = [];
-  const cOpts = [];
-  const configEnvOpts = [];
-  let hasGitDirOpt = false;
-  let hasConfigEnvOpt = false;
-  let hasExecPathOpt = false;
-  let hasUnknownLeadingOpt = false;
-
-  while (i < args.length) {
-    const t = args[i];
-    if (!t.startsWith('-') || t === '-') break;
-    if (t === '--') {
-      hasUnknownLeadingOpt = true;
-      break;
-    }
-    if (t === '-C') {
-      if (i + 1 >= args.length) {
-        hasUnknownLeadingOpt = true;
-        break;
-      }
-      dirs.push(args[i + 1]);
-      i += 2;
-    } else if (t.startsWith('-C') && t.length > 2) {
-      dirs.push(t.slice(2));
-      i++;
-    } else if (t === '-c') {
-      if (i + 1 >= args.length) {
-        hasUnknownLeadingOpt = true;
-        break;
-      }
-      cOpts.push({ rawIdx: at + 1 + i + 1, val: args[i + 1] });
-      i += 2;
-    } else if (t.startsWith('-c') && t.length > 2) {
-      cOpts.push({ rawIdx: at + 1 + i, val: t.slice(2) });
-      i++;
-    } else if (t === '--exec-path' || t.startsWith('--exec-path=')) {
-      hasExecPathOpt = true;
-      i++;
-    } else if (
-      t === '--git-dir' || t === '--work-tree' || t === '--namespace' ||
-      t === '--config-env' || t === '--super-prefix' || t === '--list-cmds' || t === '--attr-source'
-    ) {
-      if (i + 1 >= args.length) {
-        hasUnknownLeadingOpt = true;
-        break;
-      }
-      if (t === '--git-dir') hasGitDirOpt = true;
-      if (t === '--config-env') {
-        hasConfigEnvOpt = true;
-        configEnvOpts.push(args[i + 1]);
-      }
-      i += 2;
-    } else if (
-      t.startsWith('--git-dir=') || t.startsWith('--work-tree=') || t.startsWith('--namespace=') ||
-      t.startsWith('--config-env=') || t.startsWith('--super-prefix=') || t.startsWith('--list-cmds=') || t.startsWith('--attr-source=')
-    ) {
-      if (t.startsWith('--git-dir=')) hasGitDirOpt = true;
-      if (t.startsWith('--config-env=')) {
-        hasConfigEnvOpt = true;
-        configEnvOpts.push(t.slice('--config-env='.length));
-      }
-      i++;
-    } else if (GIT_GLOBAL_NOARG_OPTS.has(t)) {
-      i++;
-    } else {
-      hasUnknownLeadingOpt = true;
-      break;
-    }
-  }
-
-  const hasAliasOpt =
-    cOpts.some(co => GIT_ALIAS_KEY_RE.test(co.val.includes('=') ? co.val.slice(0, co.val.indexOf('=')) : co.val)) ||
-    configEnvOpts.some(ce => GIT_ALIAS_KEY_RE.test(ce.includes('=') ? ce.slice(0, ce.indexOf('=')) : ce));
-  const rawSubcmd = !hasUnknownLeadingOpt && i < args.length && !args[i].startsWith('-') ? args[i] : null;
-  const subcmd = rawSubcmd ? rawSubcmd.replaceAll('\\', '') : null;
-  const subcmdTokenIdx = rawSubcmd ? at + 1 + i : -1;
-  const subArgs = rawSubcmd ? args.slice(i + 1) : [];
-  const isGuarded = hasUnknownLeadingOpt || hasAliasOpt || (subcmd !== null && GIT_WRITE_SUBCOMMANDS.has(subcmd));
-  return { isGuarded, dirs, cOpts, hasGitDirOpt, hasConfigEnvOpt, hasExecPathOpt, hasUnknownLeadingOpt, hasAliasOpt, subcmd, subcmdTokenIdx, subArgs };
-}
-
-function parseGitPushTarget(subArgs) {
-  let i = 0;
-  let repoOpt = null;
-  let unknownFlag = false;
-  let positionalRepo = null;
-  let afterDashes = false;
-
-  while (i < subArgs.length) {
-    const t = subArgs[i];
-    if (!afterDashes && t === '--') {
-      afterDashes = true;
-      i++;
-      continue;
-    }
-    if (!afterDashes && t.startsWith('-') && t !== '-') {
-      if (GIT_PUSH_NOARG_OPTS.has(t)) {
-        i++;
-      } else if (GIT_PUSH_EQ_ONLY_OPTS.has(t) || t.startsWith('--force-with-lease=') || t.startsWith('--recurse-submodules=') || t.startsWith('--signed=')) {
-        i++;
-      } else if (GIT_PUSH_VALUE_OPTS.has(t)) {
-        if (i + 1 >= subArgs.length) {
-          unknownFlag = true;
-          break;
-        }
-        if (t === '--repo') repoOpt = subArgs[i + 1];
-        i += 2;
-      } else if (t.startsWith('-o') && t.length > 2) {
-        i++;
-      } else if (t.startsWith('--push-option=') || t.startsWith('--receive-pack=') || t.startsWith('--exec=') || t.startsWith('--repo=')) {
-        if (t.startsWith('--repo=')) repoOpt = t.slice('--repo='.length);
-        i++;
-      } else {
-        unknownFlag = true;
-        break;
-      }
-    } else {
-      positionalRepo = t;
-      break;
-    }
-  }
-  return { unknownFlag, target: positionalRepo ?? repoOpt, fromPositional: positionalRepo !== null };
-}
-
-// ------------------------------------------------------------ gh parsing
-
-/** Shared `gh api` parser used by both `isGhWrite` and `ownerScope`. */
-function parseGhApi(restArgs) {
-  let i = 0;
-  let afterDashes = false;
-  let sawHelp = false;
-  let unknownFlag = false;
-  let endpoint = null;
-  let lastMethod = null;
-  let nonReadMethod = false;
-  let hasWriteField = false;
-  let hasInput = false;
-  let hasAtFile = false;
-  const fieldValues = [];
-  const extraPositional = [];
-  const apiHostnames = [];
-
-  const recordMethod = val => {
-    const m = val.toUpperCase();
-    lastMethod = m;
-    if (m !== 'GET' && m !== 'HEAD') nonReadMethod = true;
-  };
-
-  while (i < restArgs.length) {
-    const t = restArgs[i];
-    if (!afterDashes && t === '--') {
-      afterDashes = true;
-      i++;
-      continue;
-    }
-    if (!afterDashes && t.startsWith('-') && t !== '-') {
-      if (GH_API_NOARG_FLAGS.has(t)) {
-        if (t === '--help' || (t === '-h' && restArgs.length === 1)) sawHelp = true;
-        i++;
-        continue;
-      }
-      if (GH_API_VALUE_FLAGS.has(t)) {
-        if (i + 1 >= restArgs.length) {
-          unknownFlag = true;
-          break;
-        }
-        const val = restArgs[i + 1];
-        if (t === '-X' || t === '--method') recordMethod(val);
-        else if (t === '--hostname') apiHostnames.push(val);
-        else if (GH_API_WRITE_FLAGS.has(t)) {
-          hasWriteField = true;
-          fieldValues.push(val);
-          if (t === '--input') hasInput = true;
-          if ((t === '-F' || t === '--field') && val.includes('@')) hasAtFile = true;
-        }
-        i += 2;
-        continue;
-      }
-      if (t.startsWith('-X') && t.length > 2) {
-        recordMethod(t.slice(2));
-        i++;
-      } else if (t.startsWith('--method=')) {
-        recordMethod(t.slice('--method='.length));
-        i++;
-      } else if (t.startsWith('--hostname=')) {
-        apiHostnames.push(t.slice('--hostname='.length));
-        i++;
-      } else if (t.startsWith('-f') && t.length > 2) {
-        hasWriteField = true;
-        fieldValues.push(t.slice(2));
-        i++;
-      } else if (t.startsWith('--raw-field=')) {
-        hasWriteField = true;
-        fieldValues.push(t.slice('--raw-field='.length));
-        i++;
-      } else if (t.startsWith('-F') && t.length > 2) {
-        const val = t.slice(2);
-        hasWriteField = true;
-        fieldValues.push(val);
-        if (val.includes('@')) hasAtFile = true;
-        i++;
-      } else if (t.startsWith('--field=')) {
-        const val = t.slice('--field='.length);
-        hasWriteField = true;
-        fieldValues.push(val);
-        if (val.includes('@')) hasAtFile = true;
-        i++;
-      } else if (t.startsWith('--input=')) {
-        hasWriteField = true;
-        hasInput = true;
-        fieldValues.push(t.slice('--input='.length));
-        i++;
-      } else if (
-        (t.startsWith('-H') && t.length > 2) || (t.startsWith('-q') && t.length > 2) ||
-        (t.startsWith('-t') && t.length > 2) || t.startsWith('--header=') ||
-        t.startsWith('--jq=') || t.startsWith('--template=') ||
-        t.startsWith('--cache=') || t.startsWith('--preview=')
-      ) {
-        i++;
-      } else if (/^-[pih]+$/.test(t)) {
-        i++;
-      } else {
-        unknownFlag = true;
-        i++;
-      }
-      continue;
-    }
-
-    if (endpoint === null) endpoint = t;
-    else extraPositional.push(t);
-    i++;
-  }
-
-  return { sawHelp, unknownFlag, endpoint, lastMethod, nonReadMethod, hasWriteField, hasInput, hasAtFile, fieldValues, extraPositional, apiHostnames };
-}
-
-function consumeGhGlobalFlag(args, idx, repos, hostnames) {
-  const t = args[idx];
-  if (t === '-R' || t === '--repo') {
-    if (idx + 1 >= args.length) return { matched: true, ok: false, next: idx + 1 };
-    repos.push(args[idx + 1]);
-    return { matched: true, ok: true, next: idx + 2 };
-  }
-  if (t.startsWith('-R') && t.length > 2) {
-    repos.push(t.slice(2));
-    return { matched: true, ok: true, next: idx + 1 };
-  }
-  if (t.startsWith('--repo=')) {
-    repos.push(t.slice('--repo='.length));
-    return { matched: true, ok: true, next: idx + 1 };
-  }
-  if (t === '--hostname') {
-    if (idx + 1 >= args.length) return { matched: true, ok: false, next: idx + 1 };
-    hostnames.push(args[idx + 1]);
-    return { matched: true, ok: true, next: idx + 2 };
-  }
-  if (t.startsWith('--hostname=')) {
-    hostnames.push(t.slice('--hostname='.length));
-    return { matched: true, ok: true, next: idx + 1 };
-  }
-  return { matched: false };
-}
-
-function parseGhSegment(tokens, at) {
-  const args = tokens.slice(at + 1);
-  if (args.length === 0) return { isWrite: false };
-
-  const globalRepos = [];
-  const globalHostnames = [];
-  let idx = 0;
-
-  while (idx < args.length) {
-    const g = consumeGhGlobalFlag(args, idx, globalRepos, globalHostnames);
-    if (g.matched) {
-      if (!g.ok) return { isWrite: true, accountScoped: true, unknownFlag: true };
-      idx = g.next;
-      continue;
-    }
-    break;
-  }
-
-  if (idx >= args.length) return { isWrite: false };
-  if (args[idx] === '-h' && idx === args.length - 1) return { isWrite: false };
-  if (args[idx] === '--help' || args[idx] === '--version') return { isWrite: false };
-  if (args[idx].startsWith('-')) return { isWrite: true, accountScoped: true, unknownFlag: true };
-
-  const group = args[idx].replaceAll('\\', '');
-  if (GH_READ_ONLY_GROUPS.has(group) || GH_EXEMPT_GROUPS.has(group)) return { isWrite: false };
-
-  const restArgs = args.slice(idx + 1);
-  if (group === 'api') {
-    const api = parseGhApi(restArgs);
-    if (api.sawHelp && !api.unknownFlag) return { isWrite: false };
-    let isWrite;
-    if (api.unknownFlag || api.endpoint === null) {
-      isWrite = true;
-    } else {
-      const epNoQf = api.endpoint.split(/[?#]/, 1)[0];
-      if (/^\/?graphql$/.test(epNoQf)) {
-        isWrite = api.nonReadMethod || api.hasInput || api.hasAtFile || [api.endpoint, ...api.fieldValues, ...api.extraPositional].some(v => /\bmutation\b/i.test(v));
-      } else if (api.nonReadMethod || (api.lastMethod !== null && api.lastMethod !== 'GET' && api.lastMethod !== 'HEAD')) {
-        isWrite = true;
-      } else if (api.lastMethod !== null) {
-        isWrite = false;
-      } else {
-        isWrite = api.hasWriteField;
-      }
-    }
-    if (!isWrite) return { isWrite: false };
-    return {
-      isWrite: true,
-      group: 'api',
-      verb: null,
-      isFreeText: false,
-      api,
-      globalRepos,
-      hostnames: [...globalHostnames, ...api.apiHostnames],
-      unknownFlag: api.unknownFlag,
-    };
-  }
-
-  const readVerbs = GH_READ_VERBS[group];
-  if (!readVerbs) {
-    if (restArgs.length === 1 && restArgs[0] === '-h' && group !== 'auth') return { isWrite: false };
-    if (restArgs.length >= 1 && restArgs[0] === '--help') return { isWrite: false };
-    return { isWrite: true, group, verb: null, isFreeText: false, accountScoped: true, globalRepos, hostnames: globalHostnames, restArgs };
-  }
-
-  let k = 0;
-  while (k < restArgs.length) {
-    const g = consumeGhGlobalFlag(restArgs, k, globalRepos, globalHostnames);
-    if (g.matched) {
-      if (!g.ok) return { isWrite: true, group, verb: null, isFreeText: false, accountScoped: true, unknownFlag: true };
-      k = g.next;
-      continue;
-    }
-    break;
-  }
-
-  if (k >= restArgs.length) return { isWrite: true, group, verb: null, isFreeText: false, accountScoped: true };
-  if (restArgs[k] === '-h' && k === restArgs.length - 1 && group !== 'auth') return { isWrite: false };
-  if (restArgs[k] === '--help') return { isWrite: false };
-  if (restArgs[k].startsWith('-')) return { isWrite: true, group, verb: null, isFreeText: false, accountScoped: true, unknownFlag: true };
-
-  const verb = restArgs[k].replaceAll('\\', '');
-  const afterVerb = restArgs.slice(k + 1);
-
-  let hIdx = 0;
-  const checkRepos = [...globalRepos];
-  const checkHosts = [...globalHostnames];
-  while (hIdx < afterVerb.length) {
-    const g = consumeGhGlobalFlag(afterVerb, hIdx, checkRepos, checkHosts);
-    if (g.matched && g.ok) {
-      hIdx = g.next;
-      continue;
-    }
-    break;
-  }
-  if (hIdx < afterVerb.length) {
-    if (afterVerb[hIdx] === '-h' && hIdx === afterVerb.length - 1 && group !== 'auth') return { isWrite: false };
-    if (afterVerb[hIdx] === '--help') return { isWrite: false };
-  }
-
-  if (readVerbs.has(verb)) {
-    if (group === 'auth' && verb === 'status') {
-      const hasShowToken = restArgs.slice(0, restArgs.includes('--') ? restArgs.indexOf('--') : restArgs.length)
-        .some(rawTok => {
-          const tok = rawTok.replaceAll('\\', '');
-          return /^-[A-Za-z]*t/.test(tok) || tok === '--show-token' || tok.startsWith('--show-token=');
-        });
-      if (hasShowToken) {
-        return { isWrite: true, group, verb, isFreeText: false, accountScoped: true, globalRepos, hostnames: globalHostnames, afterVerb };
-      }
-    }
-    return { isWrite: false };
-  }
-
-  const isFreeText = Boolean(GH_FREE_TEXT_WRITES[group]?.has(verb));
-  return { isWrite: true, group, verb, isFreeText, accountScoped: group === 'auth' || group === 'stack', globalRepos, hostnames: globalHostnames, restArgs, afterVerb };
-}
-
-// ------------------------------------------------------------ URL, shorthand & repo-owner scoping
-
-// ownerLogin is null for a git write, which matches every GitHub repo: the guard
-// can't ask GitHub where the app is installed, so gh-app.mjs's credential helper
-// decides app or owner. A gh write passes the owner's login, since
-// gh-app.mjs gh has no such fallback.
-function resolveOwnerMatch(host, owner, ownerLogin) {
-  if (!isGitHubHost(host)) return false;
-  if (ownerLogin === null || !LOGIN_RE.test(owner)) return true;
-  return owner.toLowerCase() === ownerLogin.toLowerCase();
-}
-
-function evalRepoUrl(raw, ownerLogin) {
-  if (typeof raw !== 'string' || raw === '' || /\s/.test(raw)) return { ok: false };
-  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(raw)) {
-    if (!/^(?:https?|ssh|git):\/\//i.test(raw)) return { ok: false };
-    const afterScheme = raw.slice(raw.indexOf('://') + 3);
-    const slashIdx = afterScheme.indexOf('/');
-    if (slashIdx === -1) return { ok: false };
-    const rawPath = afterScheme.slice(slashIdx).split(/[?#]/, 1)[0];
-    if (rawPath.includes('//') || rawPath.includes('%')) return { ok: false };
-    const trimmed = rawPath.endsWith('/') && rawPath.length > 1 ? rawPath.slice(1, -1) : rawPath.slice(1);
-    const segs = trimmed.split('/');
-    if (segs.length < 2 || segs.some(s => s === '' || s === '.' || s === '..')) return { ok: false };
-    let u;
-    try {
-      u = new URL(raw);
-    } catch {
-      return { ok: false };
-    }
-    const host = u.hostname.toLowerCase().replace(/\.+$/, '');
-    if (!host) return { ok: false };
-    return { ok: true, host, owner: segs[0], match: resolveOwnerMatch(host, segs[0], ownerLogin) };
-  }
-  const scp = /^[^@/\s]+@([^:@/\s]+):([^/\s].*)$/.exec(raw);
-  if (scp) {
-    const host = scp[1].toLowerCase().replace(/\.+$/, '');
-    const rawPath = scp[2];
-    if (!host || rawPath.includes('//') || rawPath.includes('%')) return { ok: false };
-    const trimmed = rawPath.endsWith('/') && rawPath.length > 1 ? rawPath.slice(0, -1) : rawPath;
-    const segs = trimmed.split('/');
-    if (segs.length < 2 || segs.some(s => s === '' || s === '.' || s === '..')) return { ok: false };
-    return { ok: true, host, owner: segs[0], match: resolveOwnerMatch(host, segs[0], ownerLogin) };
-  }
-  return { ok: false };
-}
-
-function evalRepoShorthand(raw, ownerLogin) {
-  if (typeof raw !== 'string' || raw === '' || /\s/.test(raw)) return { ok: false };
-  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(raw) || /^[^@/\s]+@[^:@/\s]+:/.test(raw)) {
-    return evalRepoUrl(raw, ownerLogin);
-  }
-  if (raw.includes('%') || raw.includes('//')) return { ok: false };
-  const segs = raw.split('/');
-  if (segs.some(s => s === '' || s === '.' || s === '..')) return { ok: false };
-  if (segs.length === 2) {
-    if (!LOGIN_RE.test(segs[0])) return { ok: false };
-    return { ok: true, host: 'github.com', owner: segs[0], match: segs[0].toLowerCase() === ownerLogin.toLowerCase() };
-  }
-  if (segs.length === 3) {
-    const host = normalizeHost(segs[0]);
-    if (!host || !LOGIN_RE.test(segs[1])) return { ok: false };
-    return { ok: true, host, owner: segs[1], match: resolveOwnerMatch(host, segs[1], ownerLogin) };
-  }
-  return { ok: false };
-}
-
-// ------------------------------------------------------------ Step 2: plain-text .git/config & symlink guard
-
-function rejectUnsafePathShape(rawPath, isWin) {
-  if (typeof rawPath !== 'string' || rawPath === '' || /\0/.test(rawPath)) return true;
-  if (/^[\\/]{2}/.test(rawPath) || /^[\\/]\?\?[\\/]/.test(rawPath)) return true;
-  if (/^[A-Za-z]:(?![\\/])/.test(rawPath)) return true;
-  if (isWin && /^[\\/]/.test(rawPath)) return true;
-  return false;
-}
-
-function parseRootAndParts(rawPath, isWin) {
-  if (isWin) {
-    const m = /^([A-Za-z]:)[\\/](.*)$/.exec(rawPath);
-    if (m) return { isAbs: true, root: `${m[1]}/`, parts: m[2].split(/[\\/]+/) };
-    return { isAbs: false, root: null, parts: rawPath.split(/[\\/]+/) };
-  }
-  if (rawPath.startsWith('/')) return { isAbs: true, root: '/', parts: rawPath.slice(1).split(/\/+/) };
-  return { isAbs: false, root: null, parts: rawPath.split(/\/+/) };
-}
-
-function splitAbsPath(absPath, isWin) {
-  const { root, parts } = parseRootAndParts(absPath, isWin);
-  return { root, parts: parts.filter(p => p !== '' && p !== '.') };
-}
-
-function buildAbsPath(root, parts) {
-  if (parts.length === 0) return root;
-  return root.endsWith('/') ? `${root}${parts.join('/')}` : `${root}/${parts.join('/')}`;
-}
-
-/**
- * Resolve `rawPath` relative to `baseAbs` checking every directory component
- * via `lstatSync` BEFORE collapsing `..`, rejecting symlinks/junctions/UNC paths.
- */
-function resolveNoSymlinks(baseAbs, rawPath, platform, { expectDir = false, expectFile = false } = {}) {
-  const isWin = platform === 'win32';
-  if (rejectUnsafePathShape(rawPath, isWin)) return null;
-  const parsed = parseRootAndParts(rawPath, isWin);
-  let root;
-  let curParts;
-
-  if (parsed.isAbs) {
-    root = parsed.root;
-    curParts = [];
-  } else {
-    if (typeof baseAbs !== 'string' || rejectUnsafePathShape(baseAbs, isWin)) return null;
-    const baseParsed = parseRootAndParts(baseAbs, isWin);
-    if (!baseParsed.isAbs) return null;
-    const verifiedBase = resolveNoSymlinks(null, baseAbs, platform, { expectDir: true });
-    if (!verifiedBase) return null;
-    const split = splitAbsPath(verifiedBase, isWin);
-    root = split.root;
-    curParts = split.parts;
-  }
-
-  try {
-    const rst = lstatSync(root);
-    if (rst.isSymbolicLink() || !rst.isDirectory()) return null;
-  } catch {
-    return null;
-  }
-
-  const meaningful = parsed.parts.filter(p => p !== '' && p !== '.');
-  for (let i = 0; i < meaningful.length; i++) {
-    const seg = meaningful[i];
-    const isLast = i === meaningful.length - 1;
-    if (seg === '..') {
-      const curPath = buildAbsPath(root, curParts);
-      try {
-        const st = lstatSync(curPath);
-        if (st.isSymbolicLink() || !st.isDirectory()) return null;
-      } catch {
-        return null;
-      }
-      if (curParts.length > 0) curParts.pop();
-    } else {
-      curParts.push(seg);
-      const nextPath = buildAbsPath(root, curParts);
-      let st;
-      try {
-        st = lstatSync(nextPath);
-      } catch {
-        return null;
-      }
-      if (st.isSymbolicLink()) return null;
-      if (!isLast) {
-        if (!st.isDirectory()) return null;
-      } else {
-        if (expectDir && !st.isDirectory()) return null;
-        if (expectFile && !st.isFile()) return null;
-      }
-    }
-  }
-
-  const finalPath = buildAbsPath(root, curParts);
-  try {
-    const fst = lstatSync(finalPath);
-    if (fst.isSymbolicLink()) return null;
-    if (expectDir && !fst.isDirectory()) return null;
-    if (expectFile && !fst.isFile()) return null;
-    const real = realpathSync(finalPath);
-    if (/^[\\/]{2}/.test(real)) return null;
-  } catch {
-    return null;
-  }
-  return finalPath;
-}
-
-function parentOf(dirPath, isWin) {
-  const { root, parts } = splitAbsPath(dirPath, isWin);
-  if (parts.length === 0) return dirPath;
-  return buildAbsPath(root, parts.slice(0, -1));
-}
-
-function parseGitIni(text) {
-  let hasInclude = false;
-  let hasUrlRewrite = false;
-  let worktreeConfigRaw;
-  let remotePushDefault = false;
-  let hasBranchRemote = false;
-  let hasGhResolved = false;
-  const remotes = new Map();
-
-  const ensureRemote = name => {
-    let r = remotes.get(name);
-    if (!r) {
-      r = { urls: [], pushurls: [] };
-      remotes.set(name, r);
-    }
-    return r;
-  };
-
-  let curSection = '';
-  let curSub = '';
-  const lines = text.split(/\r?\n/);
-
-  const scanPhysicalLine = (rawLine, inQ) => {
-    for (let k = 0; k < rawLine.length; k++) {
-      const ch = rawLine[k];
-      if (inQ) {
-        if (ch === '\\' && k + 1 < rawLine.length) k++;
-        else if (ch === '"') inQ = false;
-      } else {
-        if (ch === '"') inQ = true;
-        else if (ch === '#' || ch === ';') return { text: rawLine.slice(0, k), hasComment: true, inQ };
-      }
-    }
-    return { text: rawLine, hasComment: false, inQ };
-  };
-
-  for (let li = 0; li < lines.length; li++) {
-    let line = '';
-    let inQ = false;
-    for (;;) {
-      const scanned = scanPhysicalLine(lines[li], inQ);
-      inQ = scanned.inQ;
-      if (scanned.hasComment) {
-        line += scanned.text;
-        break;
-      }
-      let trailingSlashes = 0;
-      for (let k = scanned.text.length - 1; k >= 0 && scanned.text[k] === '\\'; k--) trailingSlashes++;
-      if (trailingSlashes % 2 === 1 && li + 1 < lines.length) {
-        line += scanned.text.slice(0, -1);
-        li++;
-      } else {
-        line += scanned.text;
-        break;
-      }
-    }
-    const trimmed = line.trim();
-    if (!trimmed || trimmed[0] === '#' || trimmed[0] === ';') continue;
-
-    if (trimmed[0] === '[') {
-      const closeIdx = trimmed.indexOf(']');
-      if (closeIdx === -1) return { invalid: true };
-      const header = trimmed.slice(1, closeIdx).trim();
-      const qStart = header.indexOf('"');
-      if (qStart === -1) {
-        const dot = header.indexOf('.');
-        if (dot === -1) {
-          curSection = header.toLowerCase();
-          curSub = '';
-        } else {
-          curSection = header.slice(0, dot).trim().toLowerCase();
-          curSub = header.slice(dot + 1).trim();
-        }
-      } else {
-        curSection = header.slice(0, qStart).trim().toLowerCase();
-        const qEnd = header.lastIndexOf('"');
-        if (qEnd <= qStart) return { invalid: true };
-        curSub = header.slice(qStart + 1, qEnd).replace(/\\(.)/g, '$1');
-      }
-      if (curSection === 'include' || curSection === 'includeif') hasInclude = true;
-      if (curSection === 'remote' && curSub) ensureRemote(curSub);
-      continue;
-    }
-
-    const eqIdx = trimmed.indexOf('=');
-    const key = (eqIdx === -1 ? trimmed : trimmed.slice(0, eqIdx)).trim().toLowerCase();
-    let val = '';
-    if (eqIdx === -1) {
-      val = null;
-    } else {
-      const rawVal = trimmed.slice(eqIdx + 1).trimStart();
-      if (rawVal.startsWith('"')) {
-        let out = '';
-        let k = 1;
-        while (k < rawVal.length && rawVal[k] !== '"') {
-          if (rawVal[k] === '\\' && k + 1 < rawVal.length) {
-            const esc = rawVal[k + 1];
-            out += esc === 'n' ? '\n' : esc === 't' ? '\t' : esc === 'b' ? '\b' : esc;
-            k += 2;
-          } else {
-            out += rawVal[k++];
-          }
-        }
-        val = out;
-      } else {
-        let end = rawVal.length;
-        for (let k = 0; k < rawVal.length; k++) {
-          if (rawVal[k] === '#' || rawVal[k] === ';') {
-            end = k;
-            break;
-          }
-        }
-        val = rawVal.slice(0, end).trimEnd();
-      }
-    }
-
-    if (curSection === 'url' && (key === 'insteadof' || key === 'pushinsteadof')) hasUrlRewrite = true;
-    if (curSection === 'extensions' && key === 'worktreeconfig') worktreeConfigRaw = val;
-    if (curSection === 'remote' && !curSub && key === 'pushdefault') remotePushDefault = true;
-    if (curSection === 'branch' && (key === 'remote' || key === 'pushremote')) hasBranchRemote = true;
-    if (curSection === 'remote' && curSub) {
-      const rem = ensureRemote(curSub);
-      if (key === 'url' && val) rem.urls.push(val);
-      else if (key === 'pushurl' && val) rem.pushurls.push(val);
-      else if (key === 'gh-resolved') hasGhResolved = true;
-    }
-  }
-
-  return { invalid: false, hasInclude, hasUrlRewrite, worktreeConfigRaw, remotePushDefault, hasBranchRemote, hasGhResolved, remotes };
-}
-
-const isGitTruthy = v => v === null || /^(?:true|yes|on|1)$/i.test(String(v).trim());
-
-function resolveCwdRepoScope({ cwd, dirs, explicitRemoteName, isGitPush, isGh, ownerLogin, platform }) {
-  const isWin = platform === 'win32';
-  if (typeof cwd !== 'string' || (isWin ? !/^[A-Za-z]:[\\/]/.test(cwd) : !cwd.startsWith('/'))) {
-    return { match: true };
-  }
-  let targetDir = resolveNoSymlinks(null, cwd, platform, { expectDir: true });
-  if (!targetDir) return { match: true };
-
-  for (const d of dirs) {
-    targetDir = resolveNoSymlinks(targetDir, d, platform, { expectDir: true });
-    if (!targetDir) return { match: true };
-  }
-
-  let dir = targetDir;
-  let gitdir = null;
-  let common = null;
-  for (;;) {
-    const sp = splitAbsPath(dir, isWin);
-    const dotGit = buildAbsPath(sp.root, [...sp.parts, '.git']);
-    let st;
-    try {
-      st = lstatSync(dotGit);
-    } catch (e) {
-      if (e?.code === 'ENOENT') {
-        const parent = parentOf(dir, isWin);
-        if (parent === dir) return { match: true };
-        dir = parent;
-        continue;
-      }
-      return { match: true };
-    }
-    if (st.isSymbolicLink()) return { match: true };
-    if (st.isDirectory()) {
-      const verified = resolveNoSymlinks(null, dotGit, platform, { expectDir: true });
-      if (!verified) return { match: true };
-      gitdir = verified;
-      common = verified;
-      break;
-    }
-    if (st.isFile()) {
-      const content = readBounded(dotGit, GITCONFIG_MAX);
-      if (content === null) return { match: true };
-      const firstLine = content.split(/\r?\n/, 1)[0];
-      const gm = /^gitdir:\s*(.+?)\s*$/.exec(firstLine);
-      if (!gm) return { match: true };
-      gitdir = resolveNoSymlinks(dir, gm[1], platform, { expectDir: true });
-      if (!gitdir) return { match: true };
-      const commondirFile = `${gitdir}/commondir`;
-      let cst;
-      try {
-        cst = lstatSync(commondirFile);
-      } catch (e) {
-        if (e?.code === 'ENOENT') {
-          common = gitdir;
-          break;
-        }
-        return { match: true };
-      }
-      if (cst.isSymbolicLink() || !cst.isFile()) return { match: true };
-      const cText = readBounded(commondirFile, GITCONFIG_MAX);
-      if (cText === null) return { match: true };
-      const cLine = cText.split(/\r?\n/, 1)[0].trim();
-      common = resolveNoSymlinks(gitdir, cLine, platform, { expectDir: true });
-      if (!common) return { match: true };
-      break;
-    }
-    return { match: true };
-  }
-
-  const commonCfgPath = resolveNoSymlinks(common, 'config', platform, { expectFile: true });
-  if (!commonCfgPath) return { match: true };
-  const commonText = readBounded(commonCfgPath, GITCONFIG_MAX);
-  if (commonText === null) return { match: true };
-  const cfg = parseGitIni(commonText);
-  if (cfg.invalid || cfg.hasInclude || cfg.hasUrlRewrite) return { match: true };
-
-  if (cfg.worktreeConfigRaw !== undefined && cfg.worktreeConfigRaw !== '' && isGitTruthy(cfg.worktreeConfigRaw)) {
-    const wtPath = `${gitdir}/config.worktree`;
-    let wst;
-    try {
-      wst = lstatSync(wtPath);
-    } catch (e) {
-      wst = e?.code === 'ENOENT' ? null : false;
-    }
-    if (wst === false) return { match: true };
-    if (wst !== null) {
-      const verifiedWt = resolveNoSymlinks(gitdir, 'config.worktree', platform, { expectFile: true });
-      if (!verifiedWt) return { match: true };
-      const wtText = readBounded(verifiedWt, GITCONFIG_MAX);
-      if (wtText === null) return { match: true };
-      const wtCfg = parseGitIni(wtText);
-      if (wtCfg.invalid || wtCfg.hasInclude || wtCfg.hasUrlRewrite) return { match: true };
-      if (wtCfg.remotePushDefault) cfg.remotePushDefault = true;
-      if (wtCfg.hasBranchRemote) cfg.hasBranchRemote = true;
-      if (wtCfg.hasGhResolved) cfg.hasGhResolved = true;
-      for (const [name, r] of wtCfg.remotes) {
-        const dest = cfg.remotes.get(name) ?? { urls: [], pushurls: [] };
-        dest.urls.push(...r.urls);
-        dest.pushurls.push(...r.pushurls);
-        cfg.remotes.set(name, dest);
-      }
-    }
-  }
-
-  const remoteNames = [...cfg.remotes.keys()];
-  const hasNonOrigin = remoteNames.some(r => r !== 'origin');
-
-  if (isGitPush && !explicitRemoteName) {
-    if (hasNonOrigin || cfg.remotePushDefault || cfg.hasBranchRemote) return { match: true };
-  }
-
-  if (isGh && (hasNonOrigin || cfg.hasGhResolved)) {
-    if (remoteNames.length === 0) return { match: true };
-    for (const r of cfg.remotes.values()) {
-      if (r.urls.length === 0) return { match: true };
-      for (const u of r.urls) {
-        const res = evalRepoUrl(u, ownerLogin);
-        if (!res.ok || res.match) return { match: true };
-      }
-    }
-    return { match: false };
-  }
-
-  const targetName = explicitRemoteName ?? 'origin';
-  const targetRem = cfg.remotes.get(targetName);
-  if (!targetRem) return { match: true };
-
-  let urls;
-  if (isGh) urls = targetRem.urls;
-  else if (isGitPush) urls = targetRem.pushurls.length > 0 ? targetRem.pushurls : targetRem.urls;
-  else urls = [...targetRem.urls, ...targetRem.pushurls];
-
-  if (urls.length === 0) return { match: true };
-  for (const u of urls) {
-    const res = evalRepoUrl(u, ownerLogin);
-    if (!res.ok || res.match) return { match: true };
-  }
-  return { match: false };
-}
-
-// ------------------------------------------------------------ Step 4: mode analysis (assignments, disqualifiers, GH_REPO, GIT_CONFIG_GLOBAL)
-
-function unquoteBashLiteral(raw) {
-  if (raw.startsWith("'") && raw.endsWith("'") && raw.length >= 2) {
-    const body = raw.slice(1, -1);
-    return body.includes("'") ? null : { kind: 'single', val: body };
-  }
-  if (raw.startsWith('"') && raw.endsWith('"') && raw.length >= 2) {
-    const body = raw.slice(1, -1);
-    let out = '';
-    for (let i = 0; i < body.length; i++) {
-      if (body[i] === '\\' && i + 1 < body.length) {
-        const nxt = body[i + 1];
-        if (nxt === '"' || nxt === '\\') {
-          out += nxt;
-          i++;
-        } else if (nxt === '$' || nxt === '`') {
-          return null;
-        } else {
-          out += '\\';
-        }
-      } else if (body[i] === '`') {
-        return null;
-      } else {
-        out += body[i];
-      }
-    }
-    return { kind: 'double', val: out };
-  }
-  if (/['"`]/.test(raw) || /\\[$`]/.test(raw)) return null;
-  return { kind: 'unquoted', val: raw };
-}
-
-function unquotePsLiteral(raw) {
-  if (raw.startsWith("'") && raw.endsWith("'") && raw.length >= 2) {
-    const body = raw.slice(1, -1);
-    return { kind: 'single', val: body.replaceAll("''", "'") };
-  }
-  if (raw.startsWith('"') && raw.endsWith('"') && raw.length >= 2) {
-    const body = raw.slice(1, -1);
-    let out = '';
-    for (let i = 0; i < body.length; i++) {
-      if (body[i] === '`') {
-        if (i + 1 < body.length && body[i + 1] === '$') return null;
-        if (i + 1 < body.length) {
-          out += body[i + 1];
-          i++;
-        } else {
-          return null;
-        }
-      } else if (body[i] === '"' && body[i + 1] === '"') {
-        out += '"';
-        i++;
-      } else if (body[i] === '$' && body[i + 1] === '(') {
-        return null;
-      } else {
-        out += body[i];
-      }
-    }
-    return { kind: 'double', val: out };
-  }
-  return null;
-}
-
-function evalGitConfigRhs(rawRhs, bash, { fromEnvWrapper, expectedPath, homeDir, envHome, envUserProfile, homeTainted, userProfileTainted, isWin }) {
-  if (typeof rawRhs !== 'string' || rawRhs === '') return false;
-  const want = normComparePath(expectedPath, isWin);
-
-  if (bash) {
-    const uq = unquoteBashLiteral(rawRhs);
-    if (!uq) return false;
-    if (uq.kind === 'single') {
-      if (uq.val.includes('$') || uq.val.startsWith('~')) return false;
-      return normComparePath(uq.val, isWin) === want;
-    }
-    if (uq.val.startsWith('$HOME/') || uq.val.startsWith('$HOME\\')) {
-      const rest = uq.val.slice('$HOME'.length);
-      if (rest.includes('$') || !envHome || !homeDir || homeTainted) return false;
-      if (normComparePath(envHome, isWin) !== normComparePath(homeDir, isWin)) return false;
-      return normComparePath(`${envHome}${rest}`, isWin) === want;
-    }
-    if (uq.kind === 'unquoted' && uq.val.startsWith('~/')) {
-      if (fromEnvWrapper) return false;
-      const rest = uq.val.slice(1);
-      if (rest.includes('$') || !envHome || !homeDir || homeTainted) return false;
-      if (normComparePath(envHome, isWin) !== normComparePath(homeDir, isWin)) return false;
-      return normComparePath(`${envHome}${rest}`, isWin) === want;
-    }
-    if (uq.val.includes('$')) return false;
-    return normComparePath(uq.val, isWin) === want;
-  }
-
-  const uq = unquotePsLiteral(rawRhs);
-  if (!uq) return false;
-  if (uq.kind === 'single') {
-    if (uq.val.includes('$') || uq.val.startsWith('~')) return false;
-    return normComparePath(uq.val, isWin) === want;
-  }
-  if (/^\$env:userprofile(?:[\\/])/i.test(uq.val)) {
-    const rest = uq.val.slice('$env:userprofile'.length);
-    if (rest.includes('$') || !envUserProfile || !homeDir || userProfileTainted) return false;
-    if (normComparePath(envUserProfile, isWin) !== normComparePath(homeDir, isWin)) return false;
-    return normComparePath(`${envUserProfile}${rest}`, isWin) === want;
-  }
-  if (/^\$home(?:[\\/])/i.test(uq.val)) {
-    const rest = uq.val.slice('$home'.length);
-    if (rest.includes('$') || !envHome || !homeDir || homeTainted) return false;
-    if (normComparePath(envHome, isWin) !== normComparePath(homeDir, isWin)) return false;
-    return normComparePath(`${envHome}${rest}`, isWin) === want;
-  }
-  if (uq.val.includes('$')) return false;
-  return normComparePath(uq.val, isWin) === want;
-}
-
-function evalGhRepoRhs(rawRhs, bash) {
-  if (typeof rawRhs !== 'string') return { ok: false };
-  if (bash) {
-    const uq = unquoteBashLiteral(rawRhs);
-    if (!uq) return { ok: false };
-    if (uq.kind !== 'single' && uq.val.includes('$')) return { ok: false };
-    return { ok: true, val: uq.val };
-  }
-  if (rawRhs.toLowerCase() === '$null') return { ok: true, val: '' };
-  if (/[\$%`]/.test(rawRhs)) return { ok: false };
-  const uq = unquotePsLiteral(rawRhs);
-  if (!uq) return { ok: false };
-  return { ok: true, val: uq.val };
-}
-
-function splitAssign(tok, rawTok) {
-  const eq = tok.indexOf('=');
-  const rawEq = rawTok.indexOf('=');
-  if (eq === -1 || rawEq === -1) return null;
-  return {
-    name: tok.slice(0, eq),
-    val: tok.slice(eq + 1),
-    rawRhs: rawTok.slice(rawEq + 1),
-    escapedName: rawTok.slice(0, rawEq).includes('\\'),
-  };
-}
-
-function parsePsEnvAssign(tokens, rawTokens) {
-  let k = 0;
-  while (k < tokens.length && isPsTypeCast(tokens[k])) k++;
-  const tk = tokens[k];
-  if (tk === undefined) return null;
-  const c0 = tk.charCodeAt(0);
-  if (c0 !== 36 && c0 !== 91) return null;
-  const rk = rawTokens[k] ?? '';
-  if (/^['"]/.test(rk)) return null;
-  let hasInlineCast = false;
-  let lhs = tk;
-  if (c0 === 91) {
-    const after = scanBalancedBrackets(tk, 0);
-    if (after <= 0 || tk[after] !== '$') return null;
-    hasInlineCast = true;
-    lhs = tk.slice(after);
-  }
-  const hasTypeCast = k > 0 || hasInlineCast;
-  const lowerLhs = lhs.toLowerCase();
-  let varName = '';
-  let rest = '';
-  if (lowerLhs.startsWith('$env:')) {
-    const eq0 = lhs.indexOf('=', 5);
-    if (eq0 !== -1) {
-      const opStart = eq0 > 5 && lhs[eq0 - 1] === '+' ? eq0 - 1 : eq0;
-      varName = lhs.slice(5, opStart);
-      rest = lhs.slice(opStart);
-    } else {
-      varName = lhs.slice(5);
-    }
-    if (!/^[A-Za-z0-9_]+$/.test(varName)) return null;
-  } else if (lowerLhs.startsWith('${env:')) {
-    const closeBrace = lhs.indexOf('}', 6);
-    if (closeBrace <= 6) return null;
-    varName = lhs.slice(6, closeBrace);
-    rest = lhs.slice(closeBrace + 1);
-  } else {
-    return null;
-  }
-  if (!varName) return null;
-  const tainted = hasTypeCast;
-  if (rest === '') {
-    const op = tokens[k + 1];
-    if (op === '=' || op === '+=') {
-      const isPlusEq = op === '+=';
-      const r1 = rawTokens[k + 1] ?? op;
-      if (r1.length > op.length) {
-        return { varName, rawRhs: r1.slice(op.length), exactAllowed: tokens.length === k + 2 && !tainted && !isPlusEq, taintedAssign: tainted || isPlusEq };
-      }
-      return { varName, rawRhs: rawTokens[k + 2] ?? '', exactAllowed: tokens.length === k + 3 && rawTokens[k + 2] !== undefined && !tainted && !isPlusEq, taintedAssign: tainted || isPlusEq };
-    }
-    if (op?.startsWith('=') || op?.startsWith('+=')) {
-      const isPlusEq = op.startsWith('+=');
-      const opLen = isPlusEq ? 2 : 1;
-      if (op.length > opLen) {
-        return { varName, rawRhs: (rawTokens[k + 1] ?? '').slice(opLen), exactAllowed: tokens.length === k + 2 && !tainted && !isPlusEq, taintedAssign: tainted || isPlusEq };
-      }
-    }
-    return null;
-  }
-  const isPlusEq = rest.startsWith('+=');
-  const opStr = isPlusEq ? '+=' : '=';
-  if (!rest.startsWith(opStr)) return null;
-  const rawOp = rk.indexOf(opStr);
-  if (rest === opStr) {
-    if (rawOp !== -1 && rawOp + opStr.length < rk.length) {
-      return { varName, rawRhs: rk.slice(rawOp + opStr.length), exactAllowed: tokens.length === k + 1 && !tainted && !isPlusEq, taintedAssign: tainted || isPlusEq };
-    }
-    return { varName, rawRhs: rawTokens[k + 1] ?? '', exactAllowed: tokens.length === k + 2 && rawTokens[k + 1] !== undefined && !tainted && !isPlusEq, taintedAssign: tainted || isPlusEq };
-  }
-  return { varName, rawRhs: rawOp === -1 ? '' : rk.slice(rawOp + opStr.length), exactAllowed: tokens.length === k + 1 && !tainted && !isPlusEq, taintedAssign: tainted || isPlusEq };
-}
-
-const GUARDED_ENV_NAMES = new Set([
-  'GIT_CONFIG_GLOBAL', 'GIT_TERMINAL_PROMPT', 'GH_REPO', 'HOME', 'USERPROFILE',
-  'GIT_DIR', 'GIT_CONFIG', 'GIT_COMMON_DIR', 'GIT_CONFIG_SYSTEM',
-  'GIT_CONFIG_COUNT', 'GIT_CONFIG_PARAMETERS', 'GIT_ASKPASS', 'SSH_ASKPASS',
-]);
-
-function findLastUnquotedPsEqInTok(rawTok) {
-  let inSq = false;
-  let inDq = false;
-  let inVarBrace = false;
-  let tokIdx = 0;
-  let lastEqOff = -1;
-  let ri = 0;
-  const rn = rawTok.length;
-  while (ri < rn) {
-    const ch = rawTok[ri];
-    if (inSq) {
-      if (ch === "'") {
-        if (rawTok[ri + 1] === "'") {
-          tokIdx++;
-          ri += 2;
-        } else {
-          inSq = false;
-          ri++;
-        }
-      } else {
-        tokIdx++;
-        ri++;
-      }
-      continue;
-    }
-    if (inDq) {
-      if (ch === '`') {
-        if (rawTok[ri + 1] === '\n') {
-          tokIdx++;
-          ri += 2;
-        } else if (rawTok[ri + 1] === '\r' && rawTok[ri + 2] === '\n') {
-          tokIdx++;
-          ri += 3;
-        } else if (ri + 1 < rn) {
-          tokIdx++;
-          ri += 2;
-        } else {
-          tokIdx++;
-          ri++;
-        }
-      } else if (ch === '"') {
-        if (rawTok[ri + 1] === '"') {
-          tokIdx++;
-          ri += 2;
-        } else {
-          inDq = false;
-          ri++;
-        }
-      } else {
-        tokIdx++;
-        ri++;
-      }
-      continue;
-    }
-    if (ch === '`' && ri + 1 < rn) {
-      tokIdx++;
-      ri += 2;
-      continue;
-    }
-    if (ch === "'") {
-      inSq = true;
-      ri++;
-      continue;
-    }
-    if (ch === '"') {
-      inDq = true;
-      ri++;
-      continue;
-    }
-    if (!inVarBrace && ch === '$' && rawTok[ri + 1] === '{') {
-      inVarBrace = true;
-      tokIdx += 2;
-      ri += 2;
-      continue;
-    }
-    if (inVarBrace && ch === '}') {
-      inVarBrace = false;
-      tokIdx++;
-      ri++;
-      continue;
-    }
-    if (!inVarBrace && ch === '=') lastEqOff = tokIdx;
-    tokIdx++;
-    ri++;
-  }
-  return lastEqOff;
-}
-
-function collectSegmentPsEnvAssigns(tokens, rawTokens) {
-  let start = 0;
-  while (start < tokens.length) {
-    const rn = scanLeadingRedir(tokens, start);
-    if (rn <= start) break;
-    start = rn;
-  }
-  if (start >= tokens.length) return [];
-  if (/^['"]/.test(rawTokens[start] ?? '')) return [];
-  if (!isPsVarPrefix(tokens[start]) && !isPsTypeCast(tokens[start])) return [];
-  let lastEqTok = -1;
-  let lastEqOff = -1;
-  for (let m = start; m < tokens.length; m++) {
-    const rt = rawTokens[m];
-    if (!rt || /^['"]/.test(rt) || !rt.includes('=')) continue;
-    const eqOff = findLastUnquotedPsEqInTok(rt);
-    if (eqOff !== -1) {
-      lastEqTok = m;
-      lastEqOff = eqOff;
-    }
-  }
-  if (lastEqTok === -1) return [];
-  const found = [];
-  for (let m = start; m <= lastEqTok; m++) {
-    if (/^['"]/.test(rawTokens[m] ?? '')) continue;
-    const tok = tokens[m];
-    if (!tok.includes('$')) continue;
-    const nextTok = tokens[m + 1];
-    const nextIsEq = nextTok !== undefined && (nextTok.startsWith('=') || nextTok.startsWith('+='));
-    const nextIsComma = nextTok !== undefined && nextTok.startsWith(',');
-    const lower = tok.toLowerCase();
-    let noCloseBrace = false;
-    let p = lower.indexOf('$');
-    while (p !== -1) {
-      let varName = '';
-      let end = -1;
-      if (lower.startsWith('$env:', p)) {
-        let q = p + 5;
-        while (q < tok.length) {
-          const cc = tok.charCodeAt(q);
-          const isWord = (cc >= 65 && cc <= 90) || (cc >= 97 && cc <= 122) || (cc >= 48 && cc <= 57) || cc === 95;
-          if (!isWord) break;
-          q++;
-        }
-        if (q > p + 5) {
-          varName = tok.slice(p + 5, q);
-          end = q;
-        }
-      } else if (!noCloseBrace && lower.startsWith('${env:', p)) {
-        const cb = tok.indexOf('}', p + 6);
-        if (cb === -1) {
-          noCloseBrace = true;
-        } else if (cb > p + 6) {
-          varName = tok.slice(p + 6, cb);
-          end = cb + 1;
-        }
-      }
-      if (varName) {
-        const beforeLastEq = m < lastEqTok || (m === lastEqTok && end <= lastEqOff);
-        const isTarget = beforeLastEq && (
-          tok[end] === '=' ||
-          tok.startsWith('+=', end) ||
-          (end === tok.length && nextIsEq) ||
-          tok[end] === ',' ||
-          (end === tok.length && nextIsComma)
-        );
-        if (isTarget) found.push(varName);
-        p = lower.indexOf('$', end);
-      } else {
-        p = lower.indexOf('$', p + 1);
-      }
-    }
-  }
-  return found;
-}
-
-/**
- * Analyze a single shell mode linearly, computing per-segment state for
- * `GIT_CONFIG_GLOBAL`, `GH_REPO`, `GIT_DIR` / `GIT_CONFIG*`, askpass/system overrides, and `cd`/`env -S`.
- */
-function analyzeMode(modeInfo, bash, { env, platform, expectedGitconfig, homeDir, hasOverrideWord }) {
-  const isWin = platform === 'win32';
-  const envHome = getEnvVar(env, 'HOME', isWin);
-  const envUserProfile = getEnvVar(env, 'USERPROFILE', isWin);
-  const envGitConfigGlobal = getEnvVar(env, 'GIT_CONFIG_GLOBAL', isWin);
-  const envGitTerminalPrompt = getEnvVar(env, 'GIT_TERMINAL_PROMPT', isWin);
-  const envGitConfigCount = getEnvVar(env, 'GIT_CONFIG_COUNT', isWin);
-  const envGitConfigParams = getEnvVar(env, 'GIT_CONFIG_PARAMETERS', isWin);
-  const envGitConfigSystem = getEnvVar(env, 'GIT_CONFIG_SYSTEM', isWin);
-  const envGitAskPass = getEnvVar(env, 'GIT_ASKPASS', isWin);
-  const envSshAskPass = getEnvVar(env, 'SSH_ASKPASS', isWin);
-  const envGitDir = getEnvVar(env, 'GIT_DIR', isWin);
-  const envGitConfig = getEnvVar(env, 'GIT_CONFIG', isWin);
-  const envGitCommonDir = getEnvVar(env, 'GIT_COMMON_DIR', isWin);
-  const envGhRepo = getEnvVar(env, 'GH_REPO', isWin);
-
-  const envSyntaxDisqualified = modeInfo.hasExpandableHereStringWithDollar || modeInfo.hasEnvBraced || modeInfo.hasDotNetEnv;
-  const globalModeDisqualified =
-    envSyntaxDisqualified ||
-    modeInfo.hasSubexprInDoubleQuotes ||
-    (!bash && modeInfo.hasPsSubexpr);
-
-  const exportsAllowed = !globalModeDisqualified && !modeInfo.hasNonSemiSep && !modeInfo.hasControlKeyword && !modeInfo.hasBashSubst;
-  const envVarAllowed = !globalModeDisqualified && !modeInfo.hasEnclosingOrPipeOrBg && !modeInfo.hasBashSubst;
-  // The environment's gitconfig also holds in a pipe, subshell, block,
-  // background or substitution when no word in the text could override it.
-  // Assignments in the text never gain from this: each one is such a word.
-  const trustsEnvGitConfig = envVarAllowed || (!envSyntaxDisqualified && !hasOverrideWord);
-
-  let curExportGitConfigOk = false;
-  let gitConfigGlobalExported = envGitConfigGlobal !== undefined;
-  let unexportedNonExpectedGitConfig = false;
-  let curExportNonExpectedGitConfig = Boolean(
-    envGitConfigGlobal &&
-    (!expectedGitconfig || normComparePath(envGitConfigGlobal, isWin) !== normComparePath(expectedGitconfig, isWin)),
-  );
-  let lastGitConfigAssignSegIdx = -1;
-  let lastGhRepoAssignSegIdx = -1;
-  let gitConfigDisqualified = (globalModeDisqualified && !trustsEnvGitConfig) || (envGitTerminalPrompt !== undefined && envGitTerminalPrompt !== '0');
-  let envGitConfigOk = trustsEnvGitConfig && Boolean(expectedGitconfig && envGitConfigGlobal && normComparePath(envGitConfigGlobal, isWin) === normComparePath(expectedGitconfig, isWin));
-
-  let curGhRepo = envGhRepo ?? '';
-  let ghRepoTainted = globalModeDisqualified || (!envVarAllowed && Boolean(envGhRepo));
-  let gitDirTainted = Boolean(envGitDir);
-  let gitConfigTainted = Boolean(envGitConfig);
-  let gitCommonDirTainted = Boolean(envGitCommonDir);
-  let nodeOptionsTainted = false;
-  let gitConfigSystemTainted = Boolean(envGitConfigSystem !== undefined && envGitConfigSystem !== '');
-  let gitConfigCountTainted = Boolean(
-    (envGitConfigCount !== undefined && envGitConfigCount !== '') ||
-    (envGitConfigParams !== undefined && envGitConfigParams !== '') ||
-    (!bash && (modeInfo.hasDotNetEnv || modeInfo.hasEnvBraced)),
-  );
-  let askpassTainted = Boolean((envGitAskPass !== undefined && envGitAskPass !== '') || (envSshAskPass !== undefined && envSshAskPass !== ''));
-  let homeTainted = globalModeDisqualified;
-  let userProfileTainted = globalModeDisqualified;
-  let sawCd = false;
-  let sawEnvSplitBefore = false;
-
-  const isNameMatch = (a, target) => (isWin || !bash ? a.toUpperCase() === target : a === target);
-  const isGuardedName = name => (isWin || !bash ? GUARDED_ENV_NAMES.has(name.toUpperCase()) : GUARDED_ENV_NAMES.has(name));
-
-  const applyUnset = name => {
-    if (isNameMatch(name, 'GIT_CONFIG_GLOBAL')) {
-      curExportGitConfigOk = false;
-      envGitConfigOk = false;
-      curExportNonExpectedGitConfig = false;
-      gitConfigGlobalExported = false;
-      unexportedNonExpectedGitConfig = false;
-      lastGitConfigAssignSegIdx = -1;
-    } else if (isNameMatch(name, 'GIT_TERMINAL_PROMPT')) {
-      curExportGitConfigOk = false;
-      envGitConfigOk = false;
-    }
-    if (isNameMatch(name, 'GH_REPO')) {
-      curGhRepo = '';
-      ghRepoTainted = true;
-      lastGhRepoAssignSegIdx = -1;
-    }
-    if (isNameMatch(name, 'HOME')) homeTainted = true;
-    if (isNameMatch(name, 'USERPROFILE')) userProfileTainted = true;
-    if (isNameMatch(name, 'GIT_DIR')) gitDirTainted = false;
-    if (isNameMatch(name, 'GIT_CONFIG')) gitConfigTainted = false;
-    if (isNameMatch(name, 'GIT_COMMON_DIR')) gitCommonDirTainted = false;
-    if (isNameMatch(name, 'GIT_CONFIG_SYSTEM')) gitConfigSystemTainted = true;
-    if (isNameMatch(name, 'GIT_CONFIG_COUNT') || isNameMatch(name, 'GIT_CONFIG_PARAMETERS')) gitConfigCountTainted = true;
-    if (isNameMatch(name, 'GIT_ASKPASS') || isNameMatch(name, 'SSH_ASKPASS')) askpassTainted = true;
-  };
-
-  const applyExportOrSet = (name, rawRhs, exactAllowed, segIdx, taintedAssign = false) => {
-    if (isNameMatch(name, 'GIT_CONFIG_GLOBAL')) {
-      if (bash) gitConfigGlobalExported = true;
-      unexportedNonExpectedGitConfig = false;
-      if ((!bash && rawRhs === '') || (bash && rawRhs === '$' && modeInfo.hasBashSubst)) {
-        gitConfigCountTainted = true;
-      }
-      if (taintedAssign) {
-        curExportGitConfigOk = false;
-        envGitConfigOk = false;
-        lastGitConfigAssignSegIdx = -1;
-        curExportNonExpectedGitConfig = true;
-      } else if (exactAllowed && exportsAllowed && !gitConfigDisqualified && expectedGitconfig) {
-        curExportGitConfigOk = evalGitConfigRhs(rawRhs, bash, {
-          fromEnvWrapper: false, expectedPath: expectedGitconfig, homeDir, envHome, envUserProfile, homeTainted, userProfileTainted, isWin,
-        });
-        if (curExportGitConfigOk) {
-          curExportNonExpectedGitConfig = false;
-          lastGitConfigAssignSegIdx = segIdx;
-        } else {
-          envGitConfigOk = false;
-          lastGitConfigAssignSegIdx = -1;
-          curExportNonExpectedGitConfig = rawRhs !== '' && rawRhs !== "''" && rawRhs !== '""' && (bash || rawRhs.toLowerCase() !== '$null');
-        }
-      } else {
-        curExportGitConfigOk = false;
-        envGitConfigOk = false;
-        lastGitConfigAssignSegIdx = -1;
-        curExportNonExpectedGitConfig = rawRhs !== '' && rawRhs !== "''" && rawRhs !== '""' && (bash || rawRhs.toLowerCase() !== '$null');
-      }
-    } else if (isNameMatch(name, 'GH_REPO')) {
-      if (exactAllowed && exportsAllowed && !globalModeDisqualified) {
-        const r = evalGhRepoRhs(rawRhs, bash);
-        if (r.ok) {
-          curGhRepo = r.val;
-          ghRepoTainted = false;
-          lastGhRepoAssignSegIdx = r.val !== '' ? segIdx : -1;
-        } else {
-          ghRepoTainted = true;
-          lastGhRepoAssignSegIdx = -1;
-        }
-      } else {
-        ghRepoTainted = true;
-        lastGhRepoAssignSegIdx = -1;
-      }
-    } else if (isNameMatch(name, 'HOME')) {
-      homeTainted = true;
-    } else if (isNameMatch(name, 'USERPROFILE')) {
-      userProfileTainted = true;
-    } else if (isNameMatch(name, 'GIT_CONFIG_COUNT') || isNameMatch(name, 'GIT_CONFIG_PARAMETERS')) {
-      gitConfigCountTainted = true;
-    } else if (isNameMatch(name, 'GIT_TERMINAL_PROMPT')) {
-      if (!exactAllowed || (rawRhs !== "'0'" && rawRhs !== '"0"' && rawRhs !== '0')) {
-        curExportGitConfigOk = false;
-        envGitConfigOk = false;
-        gitConfigDisqualified = true;
-      }
-    } else if (isNameMatch(name, 'GIT_ASKPASS') || isNameMatch(name, 'SSH_ASKPASS')) {
-      askpassTainted = true;
-    } else if (isNameMatch(name, 'GIT_CONFIG_SYSTEM')) {
-      gitConfigSystemTainted = true;
-    } else if (isNameMatch(name, 'GIT_DIR')) {
-      gitDirTainted = true;
-    } else if (isNameMatch(name, 'GIT_CONFIG')) {
-      gitConfigTainted = true;
-    } else if (isNameMatch(name, 'NODE_OPTIONS')) {
-      nodeOptionsTainted = true;
-    } else if (isNameMatch(name, 'GIT_COMMON_DIR')) {
-      gitCommonDirTainted = true;
-    }
-  };
-
-  /** @type {any[] & { hasAnyModeGitAssign?: boolean, hasAnyModeGhRepo?: boolean }} */
-  const segStates = [];
-  let hasAnyModeGitAssign = false;
-  let hasAnyModeGhRepo = false;
-  for (let idx = 0; idx < modeInfo.segments.length; idx++) {
-    const seg = modeInfo.segments[idx];
-    const { tokens, rawTokens } = seg;
-    const at = seg.at ?? programAt(tokens);
-    const prog = seg.prog ?? (at < tokens.length ? programName(tokens[at]) : '');
-    let segSawDisqualifier = false;
-
-    if (prog === 'cmd' && tokens.slice(at + 1).some(t => /^\/[cd](?:$|:)/i.test(t))) {
-      gitConfigDisqualified = true;
-      ghRepoTainted = true;
-      homeTainted = true;
-      userProfileTainted = true;
-      segSawDisqualifier = true;
-    }
-
-    if (!bash) {
-      if (PS_ENV_ITEM_CMDS.has(prog) && tokens.slice(at + 1).some(t => /(?:^|[^A-Za-z0-9_])env:/i.test(t))) {
-        gitConfigDisqualified = true;
-        gitConfigCountTainted = true;
-        ghRepoTainted = true;
-        homeTainted = true;
-        userProfileTainted = true;
-        segSawDisqualifier = true;
-      }
-      if (PS_VAR_CMDS.has(prog) && tokens.slice(at + 1).some(t => /^\$?(?:home|userprofile|git_config_global|gh_repo|git_dir|git_config|git_common_dir|git_config_system|git_config_count|git_config_parameters|git_askpass|ssh_askpass)$/i.test(t))) {
-        gitConfigDisqualified = true;
-        ghRepoTainted = true;
-        homeTainted = true;
-        userProfileTainted = true;
-        segSawDisqualifier = true;
-      }
-    }
-
-    if (bash && prog === 'unset') {
-      for (const arg of tokens.slice(at + 1)) {
-        if (!arg.startsWith('-')) {
-          applyUnset(arg);
-          if (isGuardedName(arg)) segSawDisqualifier = true;
-        }
-      }
-    }
-
-    if (bash && (prog === 'export' || prog === 'declare' || prog === 'typeset' || prog === 'readonly')) {
-      const args = tokens.slice(at + 1);
-      const hasFlag = args.some(a => a.startsWith('-') || a.startsWith('+'));
-      const isExactExport = prog === 'export' && tokens.length === 2 && !hasFlag && ASSIGNMENT.test(tokens[1]);
-      if (isExactExport) {
-        const asg = splitAssign(tokens[1], rawTokens[1]);
-        if (asg) {
-          applyExportOrSet(asg.name, asg.rawRhs, !asg.escapedName, idx);
-          if (isGuardedName(asg.name)) segSawDisqualifier = true;
-        }
-      } else {
-        for (const a of args) {
-          if (a.startsWith('-') || a.startsWith('+')) continue;
-          const eqPos = a.indexOf('=');
-          const name = eqPos !== -1 ? a.slice(0, eqPos) : a;
-          const rhs = eqPos !== -1 ? a.slice(eqPos + 1) : '';
-          if (eqPos === -1 && isNameMatch(name, 'GIT_CONFIG_GLOBAL')) {
-            gitConfigGlobalExported = true;
-            curExportGitConfigOk = false;
-            envGitConfigOk = false;
-            lastGitConfigAssignSegIdx = -1;
-            if (unexportedNonExpectedGitConfig) curExportNonExpectedGitConfig = true;
-            unexportedNonExpectedGitConfig = false;
-          } else {
-            applyExportOrSet(name, rhs, false, idx);
-          }
-          if (isGuardedName(name)) segSawDisqualifier = true;
-        }
-        if (hasFlag && args.some(a => isNameMatch(a.split('=')[0], 'GIT_CONFIG_GLOBAL'))) {
-          curExportGitConfigOk = false;
-          envGitConfigOk = false;
-          gitConfigDisqualified = true;
-          segSawDisqualifier = true;
-        }
-        if (hasFlag && args.some(a => isNameMatch(a.split('=')[0], 'HOME'))) {
-          homeTainted = true;
-          segSawDisqualifier = true;
-        }
-        if (hasFlag && args.some(a => isNameMatch(a.split('=')[0], 'GH_REPO'))) {
-          ghRepoTainted = true;
-          segSawDisqualifier = true;
-        }
-      }
-    }
-
-    const psEnvAssign = !bash ? parsePsEnvAssign(tokens, rawTokens) : null;
-    const isLiteralPsEnvAssign = Boolean(psEnvAssign?.exactAllowed && (/^['"]/.test(psEnvAssign.rawRhs) || psEnvAssign.rawRhs.toLowerCase() === '$null'));
-    if (psEnvAssign) {
-      applyExportOrSet(psEnvAssign.varName, psEnvAssign.rawRhs, isLiteralPsEnvAssign, idx, psEnvAssign.taintedAssign);
-      if (isGuardedName(psEnvAssign.varName)) segSawDisqualifier = true;
-    }
-    if (!bash && !isLiteralPsEnvAssign && tokens.length > 0) {
-      for (const v of collectSegmentPsEnvAssigns(tokens, rawTokens)) {
-        applyExportOrSet(v, '', false, idx, true);
-        if (isGuardedName(v)) segSawDisqualifier = true;
-      }
-    }
-
-    // Inspect inline assignments and `env` wrappers in execution order on THIS segment
-    const segEnvDirs = [];
-    let segEnvCleared = false;
-    let segEnvClearedGhRepo = false;
-    const segEnvUnsets = [];
-    let segSplitOrUnknown = null;
-    /** @type {{ rawRhs: string, fromEnvWrapper: boolean, escapedName: boolean } | null} */
-    let inlineGitConfigLast = null;
-    let inlineGhRepoLast = null;
-    let inlineOverridesCount = false;
-    let inlineOverridesAskpass = false;
-    let inlineOverridesSystem = false;
-    let inlineOverridesGitDir = false;
-    let inlineTaintsHome = false;
-    let inlineOverridesNodeOptions = false;
-
-    const recordInlineAssign = (tok, rawTok, fromEnvWrapper) => {
-      const asg = splitAssign(tok, rawTok);
-      if (!asg) return;
-      if (isGuardedName(asg.name)) segSawDisqualifier = true;
-      if (isNameMatch(asg.name, 'GIT_CONFIG_GLOBAL')) inlineGitConfigLast = { rawRhs: asg.rawRhs, fromEnvWrapper, escapedName: asg.escapedName };
-      else if (isNameMatch(asg.name, 'GH_REPO')) inlineGhRepoLast = asg.escapedName && !fromEnvWrapper ? null : asg.rawRhs;
-      else if (isNameMatch(asg.name, 'GIT_CONFIG_COUNT') || isNameMatch(asg.name, 'GIT_CONFIG_PARAMETERS')) inlineOverridesCount = true;
-      else if (isNameMatch(asg.name, 'GIT_TERMINAL_PROMPT') && asg.val !== '0') inlineOverridesCount = true;
-      else if (isNameMatch(asg.name, 'GIT_ASKPASS') || isNameMatch(asg.name, 'SSH_ASKPASS')) inlineOverridesAskpass = true;
-      else if (isNameMatch(asg.name, 'GIT_CONFIG_SYSTEM')) inlineOverridesSystem = true;
-      else if (isNameMatch(asg.name, 'GIT_DIR') || isNameMatch(asg.name, 'GIT_CONFIG') || isNameMatch(asg.name, 'GIT_COMMON_DIR')) inlineOverridesGitDir = true;
-      else if (isNameMatch(asg.name, 'HOME') || isNameMatch(asg.name, 'USERPROFILE')) inlineTaintsHome = true;
-      else if (isNameMatch(asg.name, 'NODE_OPTIONS')) inlineOverridesNodeOptions = true;
-    };
-
-    let j = 0;
-    while (j < at) {
-      const t = tokens[j];
-      const rt = rawTokens[j];
-      const redirNext = scanLeadingRedir(tokens, j);
-      if (redirNext > j) {
-        j = redirNext;
-        continue;
-      }
-      if (ASSIGNMENT.test(t)) {
-        recordInlineAssign(t, rt, false);
-        j++;
-      } else if (base(t) === 'time') {
-        const tw = scanTimeWrapper(tokens, j);
-        if (tw.unknownFlag) {
-          segSplitOrUnknown = inspectWrapperUnknown(tokens, j);
-          break;
-        }
-        j = tw.next;
-      } else if (t.length >= 3 && ENV_BIN.test(base(t))) {
-        const probe = inspectEnvSplitOrUnknown(tokens, j);
-        if (probe) {
-          segSplitOrUnknown = probe;
-          break;
-        }
-        const ev = scanEnvWrapper(tokens, j);
-        for (const op of ev.ops) {
-          if (op.type === 'dir') {
-            segEnvDirs.push(op.val);
-          } else if (op.type === 'clear') {
-            segEnvCleared = true;
-            segEnvClearedGhRepo = true;
-            segSawDisqualifier = true;
-            inlineGitConfigLast = null;
-            inlineGhRepoLast = null;
-          } else if (op.type === 'unset') {
-            segEnvUnsets.push(op.val);
-            if (isGuardedName(op.val)) segSawDisqualifier = true;
-            if (isNameMatch(op.val, 'GIT_CONFIG_GLOBAL') || isNameMatch(op.val, 'GIT_TERMINAL_PROMPT')) {
-              inlineGitConfigLast = null;
-            }
-            if (isNameMatch(op.val, 'GH_REPO')) {
-              segEnvClearedGhRepo = true;
-              inlineGhRepoLast = null;
-            }
-          } else if (op.type === 'inline') {
-            recordInlineAssign(tokens[op.idx], rawTokens[op.idx], true);
-          }
-        }
-        j = ev.next;
-      } else if (WRAPPERS.has(t)) {
-        j++;
-      } else {
-        const psNext = scanPsAssign(tokens, j);
-        if (psNext > j) {
-          j = psNext;
-          continue;
-        }
-        if (TIMEOUT_BIN.test(base(t))) {
-          const tw = scanTimeoutWrapper(tokens, j);
-          if (tw.unknownFlag) {
-            segSplitOrUnknown = inspectWrapperUnknown(tokens, j);
-            break;
-          }
-          j = tw.next;
-        } else if (t.length >= 4 && MISE.test(base(t))) {
-          const mw = scanMiseWrapper(tokens, j);
-          if (!mw.matched || mw.unknownFlag) {
-            segSplitOrUnknown = inspectWrapperUnknown(tokens, j);
-            break;
-          }
-          segEnvDirs.push(...mw.dirs);
-          j = mw.next;
-        } else if (t.length >= 3 && NPX.test(base(t))) {
-          j++;
-          while (tokens[j]?.startsWith('-')) j += tokens[j] === '-p' || tokens[j] === '--package' ? 2 : 1;
-        } else {
-          break;
-        }
-      }
-    }
-    if (!segSplitOrUnknown && at < tokens.length && (prog === 'env' || prog === 'time' || prog === 'timeout' || prog === 'mise')) {
-      segSplitOrUnknown = inspectWrapperUnknown(tokens, at);
-    }
-
-    const isStandaloneAssign = at === tokens.length && tokens.every(t => ASSIGNMENT.test(t));
-    if (bash && isStandaloneAssign) {
-      for (let ti = 0; ti < tokens.length; ti++) {
-        const asg = splitAssign(tokens[ti], rawTokens[ti]);
-        if (!asg) continue;
-        if (isGuardedName(asg.name)) segSawDisqualifier = true;
-        if (isNameMatch(asg.name, 'GIT_CONFIG_GLOBAL')) {
-          curExportGitConfigOk = false;
-          envGitConfigOk = false;
-          lastGitConfigAssignSegIdx = -1;
-          if (asg.val.includes('$') && modeInfo.hasBashSubst) gitConfigCountTainted = true;
-          const isNonExpected = asg.val !== '' && (!expectedGitconfig || normComparePath(asg.val, isWin) !== normComparePath(expectedGitconfig, isWin));
-          if (gitConfigGlobalExported) {
-            curExportNonExpectedGitConfig = isNonExpected;
-          } else {
-            unexportedNonExpectedGitConfig = isNonExpected;
-          }
-        } else if (isNameMatch(asg.name, 'GH_REPO')) {
-          if (curGhRepo) ghRepoTainted = true;
-          curGhRepo = '';
-          lastGhRepoAssignSegIdx = -1;
-        } else if (isNameMatch(asg.name, 'GIT_TERMINAL_PROMPT') && asg.val !== '0') {
-          curExportGitConfigOk = false;
-          envGitConfigOk = false;
-          gitConfigDisqualified = true;
-        } else if (isNameMatch(asg.name, 'HOME')) homeTainted = true;
-        else if (isNameMatch(asg.name, 'USERPROFILE')) userProfileTainted = true;
-        else if (isNameMatch(asg.name, 'GIT_CONFIG_COUNT') || isNameMatch(asg.name, 'GIT_CONFIG_PARAMETERS')) gitConfigCountTainted = true;
-        else if (isNameMatch(asg.name, 'GIT_ASKPASS') || isNameMatch(asg.name, 'SSH_ASKPASS')) askpassTainted = true;
-        else if (isNameMatch(asg.name, 'GIT_CONFIG_SYSTEM')) gitConfigSystemTainted = true;
-        else if (isNameMatch(asg.name, 'GIT_DIR')) gitDirTainted = true;
-        else if (isNameMatch(asg.name, 'GIT_CONFIG')) gitConfigTainted = true;
-        else if (isNameMatch(asg.name, 'GIT_COMMON_DIR')) gitCommonDirTainted = true;
-        else if (isNameMatch(asg.name, 'NODE_OPTIONS')) nodeOptionsTainted = true;
-      }
-    }
-
-    const envUnsetGitConfig = segEnvUnsets.length > 0 && segEnvUnsets.some(u => isNameMatch(u, 'GIT_CONFIG_GLOBAL') || isNameMatch(u, 'GIT_TERMINAL_PROMPT'));
-    const envUnsetHome = segEnvUnsets.length > 0 && segEnvUnsets.some(u => isNameMatch(u, 'HOME'));
-    const envUnsetUp = segEnvUnsets.length > 0 && segEnvUnsets.some(u => isNameMatch(u, 'USERPROFILE'));
-
-    const envDisqualifiesGitConfig = segEnvCleared || envUnsetGitConfig;
-    const anyGitConfigOverride =
-      gitConfigCountTainted ||
-      inlineOverridesCount ||
-      askpassTainted ||
-      inlineOverridesAskpass ||
-      gitConfigSystemTainted ||
-      inlineOverridesSystem ||
-      gitConfigDisqualified;
-
-    let inlineGitConfigOk = false;
-    if (
-      bash &&
-      inlineGitConfigLast &&
-      !(inlineGitConfigLast.escapedName && !inlineGitConfigLast.fromEnvWrapper) &&
-      expectedGitconfig &&
-      !anyGitConfigOverride &&
-      !envDisqualifiesGitConfig
-    ) {
-      inlineGitConfigOk = evalGitConfigRhs(inlineGitConfigLast.rawRhs, true, {
-        fromEnvWrapper: inlineGitConfigLast.fromEnvWrapper,
-        expectedPath: expectedGitconfig,
-        homeDir,
-        envHome,
-        envUserProfile,
-        homeTainted: homeTainted || inlineTaintsHome || envUnsetHome,
-        userProfileTainted: userProfileTainted || inlineTaintsHome || envUnsetUp,
-        isWin,
-      });
-    }
-
-    const baseGitConfigOk =
-      !anyGitConfigOverride &&
-      !envDisqualifiesGitConfig &&
-      (curExportGitConfigOk || envGitConfigOk) &&
-      !inlineGitConfigLast;
-
-    let inlineNonExpectedGitConfig = false;
-    if (inlineGitConfigLast !== null && !inlineGitConfigOk) {
-      const r = inlineGitConfigLast.rawRhs;
-      if (r !== '' && r !== "''" && r !== '""') {
-        const matchesExpectedInBashForm = !bash && expectedGitconfig && evalGitConfigRhs(r, true, {
-          fromEnvWrapper: inlineGitConfigLast.fromEnvWrapper,
-          expectedPath: expectedGitconfig,
-          homeDir,
-          envHome,
-          envUserProfile,
-          homeTainted: homeTainted || inlineTaintsHome || envUnsetHome,
-          userProfileTainted: userProfileTainted || inlineTaintsHome || envUnsetUp,
-          isWin,
-        });
-        if (!matchesExpectedInBashForm) inlineNonExpectedGitConfig = true;
-      }
-    }
-    const envConfigInjectionActive =
-      gitConfigCountTainted ||
-      inlineOverridesCount ||
-      gitConfigSystemTainted ||
-      inlineOverridesSystem ||
-      inlineNonExpectedGitConfig ||
-      (!inlineGitConfigLast && !segEnvCleared && !envUnsetGitConfig && curExportNonExpectedGitConfig);
-
-    let effectiveGhRepo = segEnvClearedGhRepo ? '' : curGhRepo;
-    let effectiveGhRepoTainted = segEnvClearedGhRepo ? false : ghRepoTainted;
-    let usedModeInlineGhRepo = false;
-    if (bash && inlineGhRepoLast !== null) {
-      const r = evalGhRepoRhs(inlineGhRepoLast, true);
-      if (r.ok) {
-        effectiveGhRepo = r.val;
-        effectiveGhRepoTainted = false;
-        if (r.val !== '') usedModeInlineGhRepo = true;
-      } else {
-        effectiveGhRepoTainted = true;
-      }
-    }
-
-    const anyGitDirOrConfigTainted =
-      gitDirTainted || gitConfigTainted || gitCommonDirTainted || gitConfigSystemTainted || inlineOverridesGitDir || inlineOverridesSystem;
-
-    const gitConfigAssignSegIdx = inlineGitConfigOk
-      ? idx
-      : (baseGitConfigOk && curExportGitConfigOk && !envGitConfigOk ? lastGitConfigAssignSegIdx : -1);
-    const ghRepoAssignSegIdx = usedModeInlineGhRepo
-      ? idx
-      : (!effectiveGhRepoTainted && effectiveGhRepo !== '' && effectiveGhRepo !== (envGhRepo ?? '') ? lastGhRepoAssignSegIdx : -1);
-
-    const stUsedModeAssign = inlineGitConfigOk || (baseGitConfigOk && curExportGitConfigOk && !envGitConfigOk);
-    const stUsedModeGhRepo = usedModeInlineGhRepo || (effectiveGhRepo !== '' && effectiveGhRepo !== (envGhRepo ?? ''));
-    if (stUsedModeAssign) hasAnyModeGitAssign = true;
-    if (stUsedModeGhRepo) hasAnyModeGhRepo = true;
-
-    segStates.push({
-      tokens,
-      rawTokens,
-      tokenOffsets: seg.tokenOffsets,
-      at,
-      prog,
-      startsWithAssign: (tokens[0] !== undefined && tokens[0].includes('=') && ASSIGNMENT.test(tokens[0])) || isLiteralPsEnvAssign,
-      segSawDisqualifier,
-      segSplitOrUnknown,
-      segEnvDirs,
-      sawCdBefore: sawCd,
-      sawEnvSplitBefore,
-      gitConfigSatisfied: inlineGitConfigOk || baseGitConfigOk,
-      usedModeAssign: stUsedModeAssign,
-      usedModeInlineGitConfig: inlineGitConfigOk,
-      gitConfigAssignSegIdx,
-      gitConfigOverrideInSeg: anyGitConfigOverride,
-      gitCountOrParamsTainted: gitConfigCountTainted || inlineOverridesCount || gitConfigSystemTainted || inlineOverridesSystem,
-      envConfigInjectionActive,
-      gitDirTainted: anyGitDirOrConfigTainted,
-      homeTainted: homeTainted || inlineTaintsHome || envUnsetHome,
-      userProfileTainted: userProfileTainted || inlineTaintsHome || envUnsetUp,
-      nodeOptionsTainted: nodeOptionsTainted || inlineOverridesNodeOptions,
-      segEnvCleared,
-      effectiveGhRepo,
-      effectiveGhRepoTainted,
-      usedModeGhRepo: stUsedModeGhRepo,
-      usedModeInlineGhRepo,
-      ghRepoAssignSegIdx,
-    });
-
-    if (CD_PROGRAMS.has(prog)) sawCd = true;
-    if (segSplitOrUnknown?.type === 'env-split') sawEnvSplitBefore = true;
-  }
-
-  segStates.hasAnyModeGitAssign = hasAnyModeGitAssign;
-  segStates.hasAnyModeGhRepo = hasAnyModeGhRepo;
-  return segStates;
-}
-
-// ------------------------------------------------------------ scope & decision helpers
-
-function checkGhOwnerScope(ghInfo, segState, { ownerLogin, cwd, platform, scopeCache }) {
-  if (ghInfo.unknownFlag || segState.sawCdBefore || segState.sawEnvSplitBefore) return { match: true };
-  if (ghInfo.group === 'auth') return { match: true };
-
-  if (ghInfo.group === 'api') {
-    const { endpoint } = ghInfo.api;
-    if (!endpoint) return { match: true };
-
-    if (ghInfo.hostnames.length > 0 && !/^[a-z][a-z0-9+.-]*:\/\//i.test(endpoint)) {
-      const normalized = ghInfo.hostnames.map(normalizeHost);
-      if (normalized.some(h => h === null || isGitHubHost(h))) return { match: true };
-      const first = normalized[0];
-      if (!normalized.every(h => h === first)) return { match: true };
-      for (const r of ghInfo.globalRepos) {
-        const res = evalRepoShorthand(r, ownerLogin);
-        if (!res.ok || res.match) return { match: true };
-      }
-      return { match: false };
-    }
-    if (ghInfo.hostnames.length > 0) return { match: true };
-
-    const epNoQf = endpoint.split(/[?#]/, 1)[0];
-    if (/%|\.\.(?:\/|$)|(?:^|\/)\.(?:\/|$)|\/\//.test(epNoQf)) return { match: true };
-    const m = /^\/?repos\/([A-Za-z0-9](?:[A-Za-z0-9-]{0,38})|\{owner\}|:owner)\/([^/]+)(?:\/|$)/.exec(epNoQf);
-    if (!m) return { match: true };
-    if (m[1] !== '{owner}' && m[1] !== ':owner') {
-      const epOwner = m[1];
-      if (!LOGIN_RE.test(epOwner)) return { match: true };
-      if (epOwner.toLowerCase() === ownerLogin.toLowerCase()) return { match: true };
-      for (const r of ghInfo.globalRepos) {
-        const res = evalRepoShorthand(r, ownerLogin);
-        if (!res.ok || res.match || res.owner.toLowerCase() !== epOwner.toLowerCase()) return { match: true };
-      }
-      return { match: false };
-    }
-  }
-
-  if (ghInfo.accountScoped || ghInfo.group === 'gist') return { match: true };
-
-  if (ghInfo.group === 'secret' || ghInfo.group === 'variable') {
-    const beforeDashes = ghInfo.restArgs.includes('--') ? ghInfo.restArgs.slice(0, ghInfo.restArgs.indexOf('--')) : ghInfo.restArgs;
-    for (const rawTok of beforeDashes) {
-      const tok = rawTok.replaceAll('\\', '');
-      if (
-        tok === '-u' || tok === '--user' || tok.startsWith('--user=') ||
-        tok === '-o' || tok.startsWith('-o') || tok === '--org' || tok.startsWith('--org=') ||
-        /^-[A-Za-z]*[uo]/.test(tok)
-      ) {
-        return { match: true };
-      }
-    }
-  }
-
-  if (ghInfo.group === 'repo') {
-    if (ghInfo.verb === 'fork') {
-      const orgVals = [];
-      let hitUnknown = false;
-      let i = 0;
-      while (i < ghInfo.afterVerb.length) {
-        const t = ghInfo.afterVerb[i];
-        if (t === '--') break;
-        const g = consumeGhGlobalFlag(ghInfo.afterVerb, i, [], []);
-        if (g.matched) {
-          if (!g.ok) return { match: true };
-          hitUnknown = true;
-          i = g.next;
-          continue;
-        }
-        if (t === '--org') {
-          if (i + 1 >= ghInfo.afterVerb.length) return { match: true };
-          orgVals.push(ghInfo.afterVerb[i + 1]);
-          i += 2;
-        } else if (t.startsWith('--org=')) {
-          orgVals.push(t.slice('--org='.length));
-          i++;
-        } else if (t.startsWith('-') && t !== '-') {
-          hitUnknown = true;
-          i++;
-        } else {
-          i++;
-        }
-      }
-      if (hitUnknown || orgVals.length === 0) return { match: true };
-      for (const o of orgVals) {
-        if (!o || o.toLowerCase() === '@me' || !LOGIN_RE.test(o) || o.toLowerCase() === ownerLogin.toLowerCase()) return { match: true };
-      }
-      const firstOrg = orgVals[0].toLowerCase();
-      if (!orgVals.every(o => o.toLowerCase() === firstOrg)) return { match: true };
-      return { match: false };
-    }
-
-    if (ghInfo.verb === 'create') {
-      if (ghInfo.globalRepos.length > 0) return { match: true };
-      let pos = null;
-      for (let i = 0; i < ghInfo.afterVerb.length; i++) {
-        const t = ghInfo.afterVerb[i];
-        if (t === '--') break;
-        if (t.startsWith('-')) break;
-        pos = t;
-        break;
-      }
-      if (!pos || !pos.includes('/')) return { match: true };
-      const res = evalRepoShorthand(pos, ownerLogin);
-      if (!res.ok || res.host !== 'github.com' || res.match) return { match: true };
-      return { match: false };
-    }
-
-    if (!GH_REPO_POSITIONAL_EXEMPT_VERBS.has(ghInfo.verb)) {
-      return { match: true };
-    }
-  }
-
-  if (ghInfo.group === 'project') {
-    const projectRepos = [...ghInfo.globalRepos];
-    const ownerVals = [];
-    let hitUnknown = false;
-    let i = 0;
-    while (i < ghInfo.afterVerb.length) {
-      const t = ghInfo.afterVerb[i];
-      if (t === '--') break;
-      const g = consumeGhGlobalFlag(ghInfo.afterVerb, i, projectRepos, []);
-      if (g.matched) {
-        if (!g.ok) return { match: true };
-        i = g.next;
-        continue;
-      }
-      if (t === '--owner') {
-        if (i + 1 >= ghInfo.afterVerb.length) return { match: true };
-        ownerVals.push(ghInfo.afterVerb[i + 1]);
-        i += 2;
-      } else if (t.startsWith('--owner=')) {
-        ownerVals.push(t.slice('--owner='.length));
-        i++;
-      } else if (t === '--url') {
-        if (i + 1 >= ghInfo.afterVerb.length) return { match: true };
-        i += 2;
-      } else if (t.startsWith('--url=')) {
-        i++;
-      } else if (t.startsWith('-') && t !== '-') {
-        hitUnknown = true;
-        i++;
-      } else {
-        i++;
-      }
-    }
-    if (hitUnknown || projectRepos.length > 0 || ownerVals.length === 0) return { match: true };
-    for (const o of ownerVals) {
-      if (!o || o.toLowerCase() === '@me' || !LOGIN_RE.test(o) || o.toLowerCase() === ownerLogin.toLowerCase()) return { match: true };
-    }
-    const firstOwner = ownerVals[0].toLowerCase();
-    if (!ownerVals.every(o => o.toLowerCase() === firstOwner)) return { match: true };
-    return { match: false };
-  }
-
-  let nonGithubHost = null;
-  if (ghInfo.hostnames.length > 0) {
-    const normalized = ghInfo.hostnames.map(normalizeHost);
-    if (normalized.some(h => h === null)) return { match: true };
-    const first = normalized[0];
-    if (!normalized.every(h => h === first)) return { match: true };
-    if (!isGitHubHost(first)) nonGithubHost = first;
-  }
-
-  const cliTargets = [...ghInfo.globalRepos];
-  const allowPositionalUrl = GH_URL_EXEMPT_GROUPS.has(ghInfo.group) && !(ghInfo.group === 'issue' && ghInfo.verb === 'transfer');
-  let sawTargetAfterUnknown = false;
-  if (ghInfo.afterVerb) {
-    let i = 0;
-    let hitUnknown = false;
-    let afterDashes = false;
-    while (i < ghInfo.afterVerb.length) {
-      const t = ghInfo.afterVerb[i];
-      if (!afterDashes && t === '--') {
-        afterDashes = true;
-        i++;
-        continue;
-      }
-      if (!afterDashes) {
-        const g = consumeGhGlobalFlag(ghInfo.afterVerb, i, hitUnknown ? [] : cliTargets, []);
-        if (g.matched) {
-          if (!g.ok) return { match: true };
-          if (hitUnknown) sawTargetAfterUnknown = true;
-          i = g.next;
-          continue;
-        }
-        if (t.startsWith('-') && t !== '-') {
-          hitUnknown = true;
-          i++;
-          continue;
-        }
-      }
-      const looksLikeUrl = /^[a-z][a-z0-9+.-]*:\/\//i.test(t) || /^[^@/\s]+@[^:@/\s]+:/.test(t);
-      const isRepoPosTarget = ghInfo.group === 'repo' && GH_REPO_POSITIONAL_EXEMPT_VERBS.has(ghInfo.verb) && t.includes('/');
-      if (hitUnknown) {
-        if (looksLikeUrl || isRepoPosTarget) sawTargetAfterUnknown = true;
-      } else {
-        if (looksLikeUrl && allowPositionalUrl) {
-          cliTargets.push(t);
-        } else if (isRepoPosTarget) {
-          cliTargets.push(t);
-        }
-      }
-      i++;
-    }
-  }
-
-  if (sawTargetAfterUnknown) return { match: true };
-
-  if (cliTargets.length > 0) {
-    const parsed = cliTargets.map(t => evalRepoShorthand(t, ownerLogin));
-    if (parsed.some(p => !p.ok || p.match)) return { match: true };
-    const first = parsed[0];
-    if (!parsed.every(p => p.host === first.host && p.owner.toLowerCase() === first.owner.toLowerCase())) return { match: true };
-    if (nonGithubHost !== null && isGitHubHost(first.host)) return { match: true };
-    return { match: false };
-  }
-
-  if (nonGithubHost !== null) return { match: false };
-
-  if (segState.effectiveGhRepoTainted) return { match: true };
-  if (segState.effectiveGhRepo) {
-    const res = evalRepoShorthand(segState.effectiveGhRepo, ownerLogin);
-    if (!res.ok || res.match) return { match: true };
-    return { match: false };
-  }
-
-  if (ghInfo.group === 'repo') return { match: true };
-
-  if (segState.gitDirTainted) return { match: true };
-  const ck = segState.segEnvDirs.length === 0 ? 'gh:' : `gh:${JSON.stringify(segState.segEnvDirs)}`;
-  if (scopeCache?.has(ck)) return scopeCache.get(ck);
-  const scopeRes = resolveCwdRepoScope({
-    cwd,
-    dirs: segState.segEnvDirs,
-    explicitRemoteName: null,
-    isGitPush: false,
-    isGh: true,
-    ownerLogin,
-    platform,
-  });
-  scopeCache?.set(ck, scopeRes);
-  return scopeRes;
-}
-
-function checkGitOwnerScope(gitInfo, segState, { cwd, platform, scopeCache }) {
-  if (segState.sawCdBefore || segState.sawEnvSplitBefore) return { match: true };
-  if (gitInfo.hasUnknownLeadingOpt || gitInfo.hasAliasOpt) return { match: true };
-
-  let explicitRemoteName = null;
-  if (gitInfo.subcmd === 'push') {
-    const pushTarget = parseGitPushTarget(gitInfo.subArgs);
-    if (pushTarget.unknownFlag) return { match: true };
-    if (pushTarget.target !== null) {
-      if (/^[a-z][a-z0-9+.-]*:\/\//i.test(pushTarget.target) || /^[^@/\s]+@[^:@/\s]+:/.test(pushTarget.target)) {
-        const res = evalRepoUrl(pushTarget.target, null);
-        return { match: !res.ok || res.match };
-      }
-      explicitRemoteName = pushTarget.target;
-    }
-  }
-
-  if (gitInfo.hasGitDirOpt || gitInfo.hasConfigEnvOpt || gitInfo.hasExecPathOpt || segState.gitDirTainted || segState.gitCountOrParamsTainted || segState.envConfigInjectionActive) {
-    return { match: true };
-  }
-  for (const co of gitInfo.cOpts) {
-    const key = co.val.includes('=') ? co.val.slice(0, co.val.indexOf('=')) : co.val;
-    if (GIT_SCOPE_OVERRIDE_KEY_RE.test(key)) return { match: true };
-  }
-
-  const hasDirs = segState.segEnvDirs.length > 0 || gitInfo.dirs.length > 0;
-  const dirs = hasDirs ? [...segState.segEnvDirs, ...gitInfo.dirs] : segState.segEnvDirs;
-  const isGitPush = gitInfo.subcmd === 'push';
-  const ck = hasDirs
-    ? `git1:${isGitPush ? 1 : 0}:${explicitRemoteName ?? ''}:${JSON.stringify(dirs)}`
-    : `git0:${isGitPush ? 1 : 0}:${explicitRemoteName ?? ''}`;
-  if (scopeCache?.has(ck)) return scopeCache.get(ck);
-  const scopeRes = resolveCwdRepoScope({
-    cwd,
-    dirs,
-    explicitRemoteName,
-    isGitPush,
-    isGh: false,
-    ownerLogin: null,
-    platform,
-  });
-  scopeCache?.set(ck, scopeRes);
-  return scopeRes;
-}
-
-// ------------------------------------------------------------ entry point: answerCall
-
-/**
- * Format a literal path to a pact tool (`gh-app.mjs` or `poster.mjs`) for
- * Antigravity. Returns `{ text, isLiteral }`, falling back
- * to `"$HOME/.pact/tools/<tool>"` whenever `pactDir` holds unsafe chars.
- */
-function formatLiteralTool(pactDir, toolName, platform) {
-  if (typeof pactDir !== 'string' || !pactDir) {
-    return { text: `"$HOME/.pact/tools/${toolName}"`, isLiteral: false };
-  }
-  const full = `${pactDir.replaceAll('\\', '/')}/tools/${toolName}`;
-  if (!SAFE_QUOTED_TOOL_RE.test(full) || (platform === 'win32' && WIN_PATH_BAD.test(full))) {
-    return { text: `"$HOME/.pact/tools/${toolName}"`, isLiteral: false };
-  }
-  return { text: SAFE_UNQUOTED_TOOL_RE.test(full) ? full : `'${full}'`, isLiteral: true };
-}
-
-/**
- * Inspect a `node` segment for `gh-app.mjs`.
- * Returns null if the segment does not reference `gh-app.mjs`.
- */
-function parseGhAppNodeSegment(tokens, at) {
-  if (at >= tokens.length || programName(tokens[at]) !== 'node') return null;
-  let scriptIdx = -1;
-  let evalRef = false;
-  for (let i = at + 1; i < tokens.length; i++) {
-    const t = tokens[i];
-    const base = t.replaceAll('\\', '/').split('/').at(-1) ?? '';
-    if (/^gh-app\.mjs$/i.test(base)) {
-      scriptIdx = i;
-      break;
-    }
-    if ((t === '-e' || t === '--eval' || t.startsWith('--eval=')) && tokens.slice(i).some(x => /gh-app\.mjs/i.test(x))) {
-      evalRef = true;
-    }
-  }
-  if (scriptIdx === -1) return evalRef ? { evalRef: true, isGit: true, hasNodeFlags: true, gitArgs: [] } : null;
-  const hasNodeFlags = scriptIdx > at + 1;
-  const mode = (tokens[scriptIdx + 1] ?? '').toLowerCase();
-  const isGit = mode === 'git';
-  let providerArg = null;
-  let dashIdx = -1;
-  let extraBadFlag = false;
-  if (isGit) {
-    for (let i = scriptIdx + 2; i < tokens.length; i++) {
-      const t = tokens[i];
-      if (t === '--') {
-        dashIdx = i;
-        break;
-      }
-      if (t === '--provider' && i + 1 < tokens.length && providerArg === null) {
-        providerArg = tokens[i + 1];
-        i++;
-      } else {
-        extraBadFlag = true;
-      }
-    }
-  }
-  const gitArgs = dashIdx !== -1 ? tokens.slice(dashIdx + 1) : [];
-  return { evalRef: false, scriptIdx, hasNodeFlags, mode, isGit, providerArg, hasDashes: dashIdx !== -1, extraBadFlag, gitArgs };
-}
-
-/** Whether a `git config` argument slice (after `config`) is not a pure read-only query. */
-function isGitConfigNonRead(subArgs) {
-  const first = (subArgs[0] ?? '').toLowerCase();
-  if (GIT_APP_CONFIG_WRITE_SUBCMDS.has(first)) return true;
-  let hasRead = first === 'get' || first === 'list';
-  for (let j = hasRead ? 1 : 0; j < subArgs.length; j++) {
-    const t = subArgs[j];
-    if (t === '--') break;
-    if (GIT_APP_CONFIG_WRITE_FLAGS.has(t)) return true;
-    if (GIT_APP_CONFIG_READ_FLAGS.has(t)) hasRead = true;
-  }
-  return !hasRead;
-}
-
-/** Whether `rawScript` names the expected `<pactDir>/tools/gh-app.mjs` (literal or untainted `$HOME`/`$env:USERPROFILE`). */
-function isExpectedGhAppScript(rawScript, isBash, { expectedScript, homeDir, envHome, envUserProfile, homeTainted, userProfileTainted, isWin, shell }) {
-  if (typeof rawScript !== 'string' || !expectedScript) return false;
-  const strip = s => ((s.startsWith('"') && s.endsWith('"')) || (s.startsWith("'") && s.endsWith("'")) ? s.slice(1, -1) : s);
-  const unq = strip(rawScript);
-  if (unq.split(/[\\/]/).includes('..')) return false;
-  if (normComparePath(unq, isWin) === normComparePath(expectedScript, isWin)) return true;
-  const normHome = homeDir ? normComparePath(homeDir, isWin) : null;
-  if (!homeTainted && envHome && normHome && normComparePath(envHome, isWin) === normHome) {
-    if (rawScript === '"$HOME/.pact/tools/gh-app.mjs"' || (isBash && (rawScript === '$HOME/.pact/tools/gh-app.mjs' || rawScript === '"$HOME"/.pact/tools/gh-app.mjs' || rawScript === '~/.pact/tools/gh-app.mjs'))) {
-      return true;
-    }
-  }
-  if (shell !== 'bash' && !userProfileTainted && envUserProfile && normHome && normComparePath(envUserProfile, isWin) === normHome) {
-    if (/^"\$env:USERPROFILE[\\\/]\.pact[\\\/]tools[\\\/]gh-app\.mjs"$/i.test(rawScript)) return true;
-  }
-  return false;
-}
-
-function buildGhReason(provider, posterOn, isFreeText, group, pactDir, platform) {
-  const ghApp = provider === 'antigravity' ? formatLiteralTool(pactDir, 'gh-app.mjs', platform).text : '"$HOME/.pact/tools/gh-app.mjs"';
-  const poster = provider === 'antigravity' ? formatLiteralTool(pactDir, 'poster.mjs', platform).text : '"$HOME/.pact/tools/poster.mjs"';
-  if (group === 'stack') {
-    return `Plain gh writes are blocked while agent-identity is on for ${provider}. Run gh stack through the app with node ${ghApp} gh --provider ${provider} -R <owner>/<repo> -- stack <args>: link open pull requests by number, bottom first (stack link <bottom> <next>), and merge with stack merge <top> --yes --squash.`;
-  }
-  if (posterOn && isFreeText) {
-    return `Plain gh writes are blocked while agent-identity is on for ${provider}. Use node ${poster} for free-text GitHub posts, or node ${ghApp} gh --provider ${provider} -R <owner>/<repo> -- <args> for other writes (for assignees, pass --add-assignee <owner> explicitly; @me resolves to the app).`;
-  }
-  return `Plain gh writes are blocked while agent-identity is on for ${provider}. Use node ${ghApp} gh --provider ${provider} -R <owner>/<repo> -- <args> (for assignees, pass --add-assignee <owner> explicitly; @me resolves to the app).`;
-}
-
-function buildGitconfigReason(provider, pactDir, platform) {
-  const ghApp = provider === 'antigravity' ? formatLiteralTool(pactDir, 'gh-app.mjs', platform).text : '"$HOME/.pact/tools/gh-app.mjs"';
-  return `The pinned gitconfig for ${provider} is missing or unreadable; run node ${ghApp} setup --provider ${provider} (or refresh).`;
-}
-
-// With the gitconfig already in the environment, a write on its own passes and
-// the refusal names no prefix: a Claude Code worktree session refuses a command
-// that sets GIT_CONFIG_GLOBAL.
-// For Antigravity, direct the session to `gh-app.mjs git` with its
-// literal tool path so commands stay prefix-matchable without env prefixes.
-// Otherwise the prefix names the gitconfig as a quoted literal, which the
-// GIT_CONFIG_GLOBAL check accepts whatever HOME or USERPROFILE hold.
-function buildGitDenyReason(provider, platform, shell, gitconfig, envHoldsGitconfig, pactDir) {
-  if (envHoldsGitconfig) {
-    return `Plain git writes are blocked while agent-identity is on for ${provider}. The session's environment already points git at the pinned app: run each git write as its own call, with no pipe, subshell, { } block, background &, backticks or $(...), and with no GIT_CONFIG_GLOBAL prefix.`;
-  }
-  if (provider === 'antigravity') {
-    const ghApp = formatLiteralTool(pactDir, 'gh-app.mjs', platform);
-    if (ghApp.isLiteral) {
-      return `Plain git writes are blocked while agent-identity is on for antigravity. Run git writes through node ${ghApp.text} git --provider antigravity -- <git args> so git writes use the pinned app.`;
-    }
-  }
-  const literal = typeof gitconfig === 'string' && !/[$`\p{Cc}]/u.test(gitconfig) && !gitconfig.startsWith('~');
-  if (platform === 'win32' && shell !== 'bash' && shell !== 'unknown') {
-    if (literal && !WIN_PATH_BAD.test(gitconfig)) {
-      return `Plain git writes are blocked while agent-identity is on for ${provider}. Start the call with $env:GIT_CONFIG_GLOBAL = '${gitconfig.replaceAll("'", "''")}'; $env:GIT_TERMINAL_PROMPT = '0'; then the git write, in a call with no block, pipe, subshell, && or ||, so git writes use the pinned app.`;
-    }
-    return `Plain git writes are blocked while agent-identity is on for ${provider}. Start the call with $env:GIT_CONFIG_GLOBAL = "$env:USERPROFILE/.pact/gh-app-${provider}.gitconfig"; $env:GIT_TERMINAL_PROMPT = '0'; then the git write, in a call with no block, pipe, subshell, && or ||, so git writes use the pinned app.`;
-  }
-  if (literal) {
-    // Bash takes no escaped ' inside single quotes, and neither does the check.
-    const quoted = gitconfig.includes("'") ? `"${gitconfig.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"` : `'${gitconfig}'`;
-    return `Plain git writes are blocked while agent-identity is on for ${provider}. Put GIT_CONFIG_GLOBAL=${quoted} GIT_TERMINAL_PROMPT=0 right before each git command (inside any subshell or pipe too) so git writes use the pinned app.`;
-  }
-  return `Plain git writes are blocked while agent-identity is on for ${provider}. Put GIT_CONFIG_GLOBAL="$HOME/.pact/gh-app-${provider}.gitconfig" GIT_TERMINAL_PROMPT=0 right before each git command (inside any subshell or pipe too) so git writes use the pinned app.`;
-}
-
-function hasUnsafeShellEscape(segState, subcmdIdx, bash) {
-  const { rawTokens, at } = segState;
-  const checkEnd = subcmdIdx >= at ? subcmdIdx : rawTokens.length - 1;
-  for (let i = at; i < rawTokens.length; i++) {
-    const rt = rawTokens[i];
-    const inSingle = rt.startsWith("'") && rt.endsWith("'");
-    if (inSingle) continue;
-    const isQuoted = rt.startsWith('"') && rt.endsWith('"');
-    const isFlag = rt.startsWith('-') || rt.startsWith('\\') || rt.startsWith('`');
-    if (bash) {
-      if ((i <= checkEnd || !isQuoted || isFlag) && rt.includes('\\')) {
-        if (!(!isFlag && i > checkEnd && /^[A-Za-z]:\\/.test(rt))) return true;
-      }
-    } else {
-      if ((i <= checkEnd || !isQuoted || isFlag) && rt.includes('`')) return true;
-    }
-  }
-  return false;
-}
-
-function isOverwriteEligible(command, bashMode, psMode, bashSegState, psSegState, bashGitInfo, psGitInfo, expectedGitconfig, env, platform) {
-  const isWin = platform === 'win32';
-  if (/[\r\n\0\p{Cc}]/u.test(expectedGitconfig)) return false;
-  if (isWin && WIN_PATH_BAD.test(expectedGitconfig)) return false;
-
-  if (bashMode.hasRawNewline || psMode.hasRawNewline) return false;
-  if (bashMode.sawComment || psMode.sawComment) return false;
-  if (bashMode.hasNonSemiSep || psMode.hasNonSemiSep) return false;
-  if (bashMode.hasAnySeparator || psMode.hasAnySeparator) return false;
-  if (bashMode.segments.length !== 1 || psMode.segments.length !== 1) return false;
-  if (bashSegState.at !== 0 || psSegState.at !== 0) return false;
-  if (programName(bashSegState.tokens[0]) !== 'git' || programName(psSegState.tokens[0]) !== 'git') return false;
-  if (command.includes('$(') || bashMode.hasBashSubst) return false;
-
-  if (bashGitInfo.hasUnknownLeadingOpt || psGitInfo.hasUnknownLeadingOpt) return false;
-  if (bashGitInfo.hasAliasOpt || psGitInfo.hasAliasOpt) return false;
-  if (hasUnsafeShellEscape(bashSegState, bashGitInfo.subcmdTokenIdx, true)) return false;
-  if (hasUnsafeShellEscape(psSegState, psGitInfo.subcmdTokenIdx, false)) return false;
-
-  if (isWin && (/^\s*set\s+/i.test(command) || /^\s*[A-Za-z_][A-Za-z0-9_]*=/.test(command))) return false;
-  if (bashSegState.gitConfigOverrideInSeg || psSegState.gitConfigOverrideInSeg) return false;
-  if (bashGitInfo.hasConfigEnvOpt || psGitInfo.hasConfigEnvOpt) return false;
-
-  for (const name of ['GIT_CONFIG_COUNT', 'GIT_CONFIG_PARAMETERS', 'GIT_CONFIG_SYSTEM', 'GIT_ASKPASS', 'SSH_ASKPASS']) {
-    const val = getEnvVar(env, name, isWin);
-    if (val !== undefined && val !== '') return false;
-  }
-
-  for (const [info, segState] of [[bashGitInfo, bashSegState], [psGitInfo, psSegState]]) {
-    for (const co of info.cOpts) {
-      const key = co.val.includes('=') ? co.val.slice(0, co.val.indexOf('=')) : co.val;
-      if (GIT_CONFIG_OVERRIDE_KEY_RE.test(key)) return false;
-      const rawTok = segState.rawTokens[co.rawIdx] ?? '';
-      if (rawTok.includes('`')) return false;
-    }
-  }
-  return true;
-}
-
-/** @typedef {{ decision: string, id: string, why?: string, reason?: string, overwriteCommand?: string }} GuardAnswer */
-/**
- * The identity parser's answer (PACT-187 S2.2): a deny, or Antigravity's rewrite, never an allow. Each hook acts only
- * on deny, ask and overwrite_ask and fails `internal` on any other decision; this type is the early warning.
- * @typedef {{ decision: 'deny' | 'overwrite_ask', id: string, reason: string, overwriteCommand?: string }} IdentityAnswer
- */
-
-/**
- * The identity rewrite with the table's ask added to its reason (PACT-187 S2.1): the owner is still asked, and what
- * they approve is the rewritten command. The added text is fixed but for the rule's id and its why (PACT-202).
- * @param {IdentityAnswer} identity @param {{ decision: string, id: string, why?: string }} tableAsk @returns {IdentityAnswer}
- */
-function withTableAsk(identity, tableAsk) {
-  const why = tableAsk.why === undefined ? '' : ` ${tableAsk.why}`;
-  return { ...identity, reason: `${identity.reason} The pact's guard also asks the owner before this command (rule ${tableAsk.id}).${why}` };
-}
+/** @typedef {{ decision: string, id: string, why?: string, reason?: string }} GuardAnswer */
 
 /** A table row's answer: its decision and id, and its why when it has one (PACT-202). */
 const rowAnswer = (decision, row) => (Object.hasOwn(row, 'why') ? { decision, id: row.id, why: row.why } : { decision, id: row.id });
 
+// PACT-246: Antigravity's single-command allow rules reject compound operators, so a compound call to the poster is denied with a NEXT: nudge.
+const ANTIGRAVITY_UNCHAINED_TOOLS = new Set(['poster.mjs']);
+const NODE_VALUE_FLAGS = new Set(['-r', '--require', '--import', '-C', '--conditions', '--loader', '--experimental-loader', '--env-file', '--env-file-if-exists', '--redirect-warnings', '--title', '--input-type']);
+const NODE_INLINE_FLAGS = new Set(['-e', '--eval', '-p', '--print']);
 /**
- * Evaluate one hook call against rules and (lazily) identity pins. The identity parser isn't called where the table
- * records the calling provider's cell as holding the gh environment (PACT-259), or with `parser: false` (PACT-187 S4):
- * the answer is then the table's alone, its rows, the hook's gh and git environment checks and its asks.
- * @param {{ command?: string, provider?: string, cwd?: string, canOverwrite?: boolean, parser?: boolean, env?: NodeJS.ProcessEnv, tableFile?: URL, pinFile?: URL | string, platform?: NodeJS.Platform, shell?: string }} [call]
+ * Lowercased basename of the script file a `node` invocation runs, skipping leading node flags.
+ * @param {string[]} tokens
+ * @param {number} at
+ */
+function nodeScriptBase(tokens, at) {
+  for (let i = at + 1; i < tokens.length; i++) {
+    const t = tokens[i];
+    if (t === '--') return i + 1 < tokens.length ? tokens[i + 1].replaceAll('\\', '/').split('/').pop().toLowerCase() : '';
+    if (NODE_INLINE_FLAGS.has(t)) return '';
+    if (NODE_VALUE_FLAGS.has(t)) {
+      i++;
+      continue;
+    }
+    if (t.startsWith('-') && t !== '-') continue;
+    return t.replaceAll('\\', '/').split('/').pop().toLowerCase();
+  }
+  return '';
+}
+const CHAINED_TOOL_REASON = "The pact's guard blocks a chained poster.mjs call in Antigravity so each command matches single-command allow rules without prompting. NEXT: run each poster.mjs call as its own unchained command (no ;, &&, ||, |, &, subshell, or newline), and pass the full scratch path directly to --post <file> with no cd or Set-Location.";
+
+/**
+ * Evaluate one hook call against the rule table and, while agent-identity is on, the identity checks (PACT-287
+ * S3.D11). A table deny answers first; then the state check, for a provider the install set up; then the checks that
+ * read the command: gh-app-auth's allow-list, the token's reach, and in Antigravity the forms gh and git run as; then
+ * Antigravity's chained poster call; then the table's ask.
+ * @param {{ command?: string, provider?: string, env?: NodeJS.ProcessEnv, tableFile?: URL | string, platform?: NodeJS.Platform, shell?: string }} [call]
  * @returns {GuardAnswer | null}
  */
-export function answerCall({ command, provider, cwd, canOverwrite = false, parser = true, env = process.env, tableFile = TABLE, pinFile, platform = process.platform, shell } = {}) {
-  if (typeof command !== 'string' || !PROVIDERS.includes(provider) || typeof canOverwrite !== 'boolean' || typeof parser !== 'boolean') fail('call');
+export function answerCall({ command, provider, env = process.env, tableFile = TABLE, platform = process.platform, shell } = {}) {
+  if (typeof command !== 'string' || !PROVIDERS.includes(provider)) fail('call');
   if (shell !== undefined && !SHELLS.includes(shell)) fail('call');
   if (command.length > COMMAND_MAX) fail('size');
 
@@ -4615,654 +2401,126 @@ export function answerCall({ command, provider, cwd, canOverwrite = false, parse
   }
   const doc = parseTableDoc(tableText);
   const rows = doc.rules;
+  const isWin = platform === 'win32';
+  const identityOn = Boolean(doc.identity?.enabled);
+  const pactDir = identityOn ? pactDirOf(tableFile) : null;
+  const setUp = identityOn && doc.identity.providers?.[provider] === true;
+  const agGitconfig = setUp && provider === 'antigravity' ? `${pactDir}/gh-app-antigravity.gitconfig` : null;
 
   const bashMode = tokenizeMode(command, true);
   const psMode = tokenizeMode(command, false);
+  const agModes = shell === 'powershell' ? [psMode] : shell === 'bash' ? [bashMode] : [bashMode, psMode];
 
-  // 1. Table rules first (every provider) + single-pass identity candidate scan
-  const checkTable = rows.length > 0;
   const denyRulesByWord = new Map();
   const askRulesByWord = new Map();
   const denyContains = [];
   const askContains = [];
-  // The identity rows' own kind (PACT-186), every one a deny.
   const gitConfigRows = [];
-  if (checkTable) {
-    for (let ri = 0; ri < rows.length; ri++) {
-      const r = rows[ri];
-      if (r.gitConfig) gitConfigRows.push({ ri, r });
-      else if (r.words) {
-        const map = r.decision === 'deny' ? denyRulesByWord : askRulesByWord;
-        let list = map.get(r.words[0]);
-        if (!list) {
-          list = [];
-          map.set(r.words[0], list);
-        }
-        list.push({ ri, r });
-      } else {
-        (r.decision === 'deny' ? denyContains : askContains).push({ ri, r });
+  const envSetRows = [];
+  for (let ri = 0; ri < rows.length; ri++) {
+    const r = rows[ri];
+    if (r.gitConfig) gitConfigRows.push({ ri, r });
+    else if (r.envSet) envSetRows.push({ ri, r });
+    else if (r.words) {
+      const map = r.decision === 'deny' ? denyRulesByWord : askRulesByWord;
+      let list = map.get(r.words[0]);
+      if (!list) {
+        list = [];
+        map.set(r.words[0], list);
       }
+      list.push({ ri, r });
+    } else {
+      (r.decision === 'deny' ? denyContains : askContains).push({ ri, r });
     }
   }
 
   let bestDenyIdx = Infinity;
   let bestAskIdx = Infinity;
-  let hasCandidate = Boolean(bashMode.hasDeepBacktick);
-  const identityEnabled = Boolean(doc.identity?.enabled);
-  const resolvedPinPath = identityEnabled ? resolvePinPath(tableFile, pinFile) : null;
-  const expectedGitconfigGuess = resolvedPinPath
-    ? `${dirname(resolvedPinPath)}/gh-app-${provider}.gitconfig`.replaceAll('\\', '/')
-    : null;
-  const isWinPlatform = platform === 'win32';
-  const envGitConfigGlobal = getEnvVar(env, 'GIT_CONFIG_GLOBAL', isWinPlatform);
-  const envHoldsGitconfig = Boolean(envGitConfigGlobal && expectedGitconfigGuess &&
-    normComparePath(envGitConfigGlobal, isWinPlatform) === normComparePath(expectedGitconfigGuess, isWinPlatform));
-  const envHasConfigInjection = (() => {
-    for (const k of ['GIT_CONFIG_COUNT', 'GIT_CONFIG_PARAMETERS', 'GIT_CONFIG_SYSTEM']) {
-      const v = getEnvVar(env, k, isWinPlatform);
-      if (v !== undefined && v !== '') return true;
-    }
-    return Boolean(envGitConfigGlobal) && !envHoldsGitconfig;
-  })();
-  let sawConfigInjectionToken = envHasConfigInjection || psMode.hasDotNetEnv || psMode.hasEnvBraced;
-  let sawNonBuiltinGit = false;
-  // PACT-259 (PACT-254 S4.1): where the table records the calling provider's cell as holding the gh environment, a
-  // candidate gh or git call is checked against the hook's own environment, and the identity parser doesn't run: the
-  // answer is the rows' and these state checks' alone. A record standing alone never turns the parser off, since a
-  // lost environment is refused here before the parser would have run.
-  const ghEnvCheck = identityEnabled && doc.identity.ghEnv?.[provider] === true;
-  // PACT-254 S5.2: where the install wrote the calling provider's gh environment but its hook can't see it, the state
-  // checks read the provider's config file instead of the hook's environment, and the parser stays on.
-  const ghStateCheck = identityEnabled && !ghEnvCheck && doc.identity.ghEnvState?.[provider] === true;
-  // PACT-281: where the hook injects the 9-key gh + git identity environment per run_command via PreToolUse overwrite (Antigravity).
-  const ghRewriteActive = identityEnabled && !ghEnvCheck && !ghStateCheck && doc.identity.ghEnvRewrite?.[provider] === true && canOverwrite;
-  let ghCandidate = false;
-  let gitCandidate = false;
-  let ghRewriteCandidate = false;
-  let gitRewriteCandidate = false;
-  const GH_SHELL_WRAPPERS = new Set(['bash', 'sh', 'zsh', 'pwsh', 'powershell', 'cmd']);
+  /** @type {GuardAnswer | null} */
+  let identityDeny = null;
+  let sawChainedTool = false;
+  const byCall = envSetRows.length > 0 ? namesSetByCall(command) : [];
+  for (const { ri, r } of envSetRows) if (r.decision === 'deny' && byCall.some(n => envSetMet(r.envSet, n))) bestDenyIdx = Math.min(bestDenyIdx, ri);
 
-  // PACT-246: Antigravity's single-command allow rules reject compound operators, so compound calls to gh-app.mjs or poster.mjs are denied with a NEXT: nudge.
-  const ANTIGRAVITY_UNCHAINED_TOOLS = new Set(['gh-app.mjs', 'poster.mjs']);
-  const NODE_VALUE_FLAGS = new Set(['-r', '--require', '--import', '-C', '--conditions', '--loader', '--experimental-loader', '--env-file', '--env-file-if-exists', '--redirect-warnings', '--title', '--input-type']);
-  const NODE_INLINE_FLAGS = new Set(['-e', '--eval', '-p', '--print']);
   /**
-   * Lowercased basename of the script file a `node` invocation runs, skipping leading node flags.
-   * @param {string[]} tokens
-   * @param {number} at
+   * The table's rows on one segment's tokens, the program at `at`; `skip` tokens after git are Antigravity's form.
+   * @param {string[]} tokens @param {number} at @param {string} prog @param {number} skip
    */
-  function nodeScriptBase(tokens, at) {
-    for (let i = at + 1; i < tokens.length; i++) {
-      const t = tokens[i];
-      if (t === '--') return i + 1 < tokens.length ? tokens[i + 1].replaceAll('\\', '/').split('/').pop().toLowerCase() : '';
-      if (NODE_INLINE_FLAGS.has(t)) return '';
-      if (NODE_VALUE_FLAGS.has(t)) { i++; continue; }
-      if (t.startsWith('-') && t !== '-') continue;
-      return t.replaceAll('\\', '/').split('/').pop().toLowerCase();
+  const tableOn = (tokens, at, prog, skip) => {
+    if (prog) {
+      const dList = denyRulesByWord.get(prog);
+      if (dList) for (const { ri, r } of dList) if (ri < bestDenyIdx && wordsMatch(tokens, at, r.words)) bestDenyIdx = ri;
+      if (bestDenyIdx === Infinity) {
+        const aList = askRulesByWord.get(prog);
+        if (aList) for (const { ri, r } of aList) if (ri < bestAskIdx && wordsMatch(tokens, at, r.words)) bestAskIdx = ri;
+      }
     }
-    return '';
-  }
-  const agModes = shell === 'powershell' ? [psMode] : shell === 'bash' ? [bashMode] : [bashMode, psMode];
-  let sawAntigravityTool = false;
+    if (denyContains.length > 0 || (bestDenyIdx === Infinity && askContains.length > 0)) {
+      const segText = tokens.length === 1 ? tokens[0] : tokens.length === 2 ? `${tokens[0]} ${tokens[1]}` : tokens.join(' ');
+      let lowered;
+      const textOf = r => (r.anyCase ? (lowered ??= anyCaseText(segText)) : segText);
+      const met = r => (r.program ? programRowMet(r, tokens, at, prog) : containsMatch(textOf(r), r.contains, r.wordEnd === true, r.flagCluster === true));
+      for (const { ri, r } of denyContains) if (ri < bestDenyIdx && met(r)) bestDenyIdx = ri;
+      if (bestDenyIdx === Infinity) for (const { ri, r } of askContains) if (ri < bestAskIdx && met(r)) bestAskIdx = ri;
+    }
+    for (const { ri, r } of gitConfigRows) if (ri < bestDenyIdx && gitConfigRowMet(r, tokens, at, skip)) bestDenyIdx = ri;
+    if (envSetRows.length > 0) {
+      const names = namesSet(tokens, at, prog);
+      for (const { ri, r } of envSetRows) if (ri < bestDenyIdx && names.some(n => envSetMet(r.envSet, n))) bestDenyIdx = ri;
+    }
+  };
 
   for (const modeInfo of [bashMode, psMode]) {
+    const agMode = agModes.includes(modeInfo);
     for (const seg of modeInfo.segments) {
       const tokens = seg.tokens;
       const at = programAt(tokens);
       const prog = at < tokens.length ? programName(tokens[at]) : '';
-      seg.at = at;
-      seg.prog = prog;
-      if (provider === 'antigravity' && !sawAntigravityTool && prog === 'node' && agModes.includes(modeInfo)) {
-        if (ANTIGRAVITY_UNCHAINED_TOOLS.has(nodeScriptBase(tokens, at))) sawAntigravityTool = true;
+      if (provider === 'antigravity' && agMode && prog === 'node' && ANTIGRAVITY_UNCHAINED_TOOLS.has(nodeScriptBase(tokens, at))) sawChainedTool = true;
+      const include = agGitconfig !== null && prog === 'git' && startsWithIncludeForm(tokens, at, agGitconfig, isWin);
+      tableOn(tokens, at, prog, include ? 2 : 0);
+      if (!identityOn) continue;
+      const args = at < tokens.length ? wordsAfter(tokens, at) : [];
+      // gh-app-auth's own words: the allow-list, then the child gh, read by the table's rows and the allow-list again;
+      // an exec whose child gh runs another exec is refused.
+      let words = appAuthWords(prog, args);
+      for (let depth = 0; words !== null; depth++) {
+        const met = appAuthAnswer(words);
+        if ('deny' in met) {
+          identityDeny ??= met.deny;
+          break;
+        }
+        if (met.child === null) break;
+        if (depth > 0) {
+          identityDeny ??= { decision: 'deny', id: 'identity-app-auth', reason: APP_AUTH_REASON };
+          break;
+        }
+        tableOn(met.child, 0, 'gh', 0);
+        words = appAuthWords('gh', wordsAfter(met.child, 0));
       }
-
-      if (checkTable) {
-        if (prog) {
-          const dList = denyRulesByWord.get(prog);
-          if (dList) {
-            for (const { ri, r } of dList) {
-              if (ri < bestDenyIdx && wordsMatch(tokens, at, r.words)) bestDenyIdx = ri;
-            }
-          }
-          if (bestDenyIdx === Infinity) {
-            const aList = askRulesByWord.get(prog);
-            if (aList) {
-              for (const { ri, r } of aList) {
-                if (ri < bestAskIdx && wordsMatch(tokens, at, r.words)) bestAskIdx = ri;
-              }
-            }
-          }
-        }
-        if (denyContains.length > 0 || (bestDenyIdx === Infinity && askContains.length > 0)) {
-          const segText = tokens.length === 1 ? tokens[0] : tokens.length === 2 ? `${tokens[0]} ${tokens[1]}` : tokens.join(' ');
-          const textOf = r => (r.anyCase ? (lowered ??= anyCaseText(segText)) : segText);
-          let lowered;
-          for (const { ri, r } of denyContains) {
-            if (ri < bestDenyIdx && (r.program ? programRowMet(r, tokens, at, prog) : containsMatch(textOf(r), r.contains, r.wordEnd === true, r.flagCluster === true))) bestDenyIdx = ri;
-          }
-          if (bestDenyIdx === Infinity) {
-            for (const { ri, r } of askContains) {
-              if (ri < bestAskIdx && (r.program ? programRowMet(r, tokens, at, prog) : containsMatch(textOf(r), r.contains, r.wordEnd === true, r.flagCluster === true))) bestAskIdx = ri;
-            }
-          }
-        }
-        for (const { ri, r } of gitConfigRows) if (ri < bestDenyIdx && gitConfigRowMet(r, tokens, at)) bestDenyIdx = ri;
-        // Unwrap `node ... gh-app.mjs git ... -- <gitArgs>` unconditionally for table rules so cleaner/gitConfig rows can never be bypassed.
-        if (prog === 'node') {
-          const wrapped = parseGhAppNodeSegment(tokens, at);
-          if (wrapped?.isGit && wrapped.gitArgs.length > 0) {
-            const syn = ['git', ...wrapped.gitArgs];
-            const dList = denyRulesByWord.get('git');
-            if (dList) for (const { ri, r } of dList) if (ri < bestDenyIdx && wordsMatch(syn, 0, r.words)) bestDenyIdx = ri;
-            if (bestDenyIdx === Infinity) {
-              const aList = askRulesByWord.get('git');
-              if (aList) for (const { ri, r } of aList) if (ri < bestAskIdx && wordsMatch(syn, 0, r.words)) bestAskIdx = ri;
-            }
-            for (const { ri, r } of gitConfigRows) if (ri < bestDenyIdx && gitConfigRowMet(r, syn, 0)) bestDenyIdx = ri;
-            for (const { ri, r } of denyContains) if (ri < bestDenyIdx && r.program === 'git' && programRowMet(r, syn, 0, 'git')) bestDenyIdx = ri;
-          }
-        }
+      // The token's reach: git hands out no stored credential.
+      if (prog === 'git') {
+        const sub = gitSubAt(tokens, at);
+        if (tokens[sub] === 'credential' && ['fill', 'approve', 'reject'].includes(tokens[sub + 1] ?? '')) identityDeny ??= { decision: 'deny', id: 'identity-token-reach', reason: GIT_CREDENTIAL_REASON };
       }
-      if ((ghEnvCheck || ghStateCheck) && !ghCandidate) ghCandidate = GH_WORD_RE.test(anyCaseText(tokens.join(' ')));
-      if ((ghEnvCheck || ghStateCheck) && !gitCandidate) gitCandidate = GIT_WORD_RE.test(gitWordText(tokens.join(' ')));
-      if (ghRewriteActive && agModes.includes(modeInfo)) {
-        const isWrap = UNREAD_WRAPPERS.has(prog) || GH_SHELL_WRAPPERS.has(prog) || ((prog === 'env' || prog === 'time' || prog === 'timeout' || prog === 'mise') && inspectWrapperUnknown(tokens, at));
-        if (!ghRewriteCandidate && (prog === 'gh' || (isWrap && GH_WORD_RE.test(anyCaseText(tokens.join(' ')))))) ghRewriteCandidate = true;
-        if (!gitRewriteCandidate && (prog === 'git' || (isWrap && GIT_WORD_RE.test(gitWordText(tokens.join(' ')))))) gitRewriteCandidate = true;
-      }
-
-      if (identityEnabled && !hasCandidate) {
-        if (!sawConfigInjectionToken) {
-          if (PS_ENV_ITEM_CMDS.has(prog) && tokens.slice(at + 1).some(t => /(?:^|[^A-Za-z0-9_])env:/i.test(t))) {
-            sawConfigInjectionToken = true;
-          } else {
-            for (let ti = 0; ti < tokens.length; ti++) {
-              const tok = tokens[ti];
-              if (tok.length >= 16 && /git_(?:config_(?:count|parameters|system|global)|terminal_prompt)/i.test(tok)) {
-                sawConfigInjectionToken = true;
-                break;
-              }
-            }
-          }
-        }
-        if (at < tokens.length) {
-          if (prog === 'gh') hasCandidate = true;
-          else if (prog === 'node' && tokens.slice(at + 1).some(t => /gh-app\.mjs/i.test(t))) hasCandidate = true;
-          else if (prog === 'git') {
-            const gitInfo = parseGitSegment(tokens, at);
-            if (gitInfo.isGuarded) hasCandidate = true;
-            else if (gitInfo.subcmd && !GIT_BUILTIN_READ_SUBCOMMANDS.has(gitInfo.subcmd)) {
-              sawNonBuiltinGit = true;
-            }
-          } else if ((prog === 'env' || prog === 'time' || prog === 'timeout' || prog === 'mise') && inspectWrapperUnknown(tokens, at)) hasCandidate = true;
-        }
-        if (sawConfigInjectionToken && sawNonBuiltinGit) hasCandidate = true;
+      // Antigravity's row: gh and git reach GitHub only in their forms.
+      if (agGitconfig !== null && agMode && identityDeny === null) {
+        const text = tokens.join(' ');
+        const hidden = UNREAD_WRAPPERS.has(prog) || SHELL_PROGRAMS.has(prog);
+        if (prog === 'gh' ? !ghLocalOnly(args) && !isGhForm(args) : hidden && GH_WORD_RE.test(anyCaseText(text))) identityDeny = { decision: 'deny', id: 'identity-antigravity-gh', reason: antigravityGhReason() };
+        else if (prog === 'git' ? !gitLocalOnly(args) && !include : hidden && GIT_WORD_RE.test(gitWordText(text))) identityDeny = { decision: 'deny', id: 'identity-antigravity-git', reason: antigravityGitReason(agGitconfig) };
       }
     }
   }
 
   if (bestDenyIdx < Infinity) return rowAnswer('deny', rows[bestDenyIdx]);
-  const tableAsk = bestAskIdx < Infinity ? rowAnswer('ask', rows[bestAskIdx]) : null;
-
-  if (ghCandidate) {
-    const ghConfig = `${dirname(resolvedPinPath)}/gh-config`;
-    if (ghEnvCheck) {
-      const lost = ghEnvLost(env, ghConfig, provider, isWinPlatform);
-      if (lost.length > 0) return { decision: 'deny', id: 'identity-gh-env', reason: ghEnvReason(lost, provider) };
-    } else {
-      const lost = stateConfigLost(dirname(resolvedPinPath), provider, isWinPlatform, 'gh');
-      if (lost.length > 0) return { decision: 'deny', id: 'identity-gh-env', reason: stateConfigReason('gh', lost, provider) };
-    }
-    // The state checks: a folder holding the placeholder alone. They read state, never the command's text (PACT-258).
-    if (!ghConfigHoldsHostsOnly(ghConfig)) return { decision: 'deny', id: 'identity-gh-env', reason: GH_CONFIG_EXTRA_REASON };
-    if (!ghHostsIntact(ghConfig)) return { decision: 'deny', id: 'identity-gh-env', reason: GH_HOSTS_REASON };
+  if (setUp) {
+    const lost = identityStateLost({ provider, pactDir, env, isWin });
+    if (lost.length > 0) return { decision: 'deny', id: 'identity-state', reason: stateReason(lost, provider) };
   }
-  // PACT-187 S3.6: a call holding git as a word is checked against the hook's own git environment, as gh is.
-  if (gitCandidate && ghEnvCheck) {
-    const lost = gitEnvLost(env, expectedGitconfigGuess, isWinPlatform);
-    if (lost.length > 0) return { decision: 'deny', id: 'identity-git-env', reason: gitEnvReason(lost, provider) };
-  } else if (gitCandidate) {
-    const lost = stateConfigLost(dirname(resolvedPinPath), provider, isWinPlatform, 'git');
-    if (lost.length > 0) return { decision: 'deny', id: 'identity-git-env', reason: stateConfigReason('git', lost, provider) };
-    if (!gitconfigIsFile(expectedGitconfigGuess)) return { decision: 'deny', id: 'identity-git-env', reason: GITCONFIG_STATE_REASON };
+  if (identityDeny) return identityDeny;
+  if (sawChainedTool && agModes.some(m => m.hasAnySeparator || m.hasRawNewline || m.hasEnclosingOrPipeOrBg || m.segments.length > 1)) {
+    return { decision: 'deny', id: 'antigravity-chained-tool', reason: CHAINED_TOOL_REASON };
   }
-
-  if (ghRewriteActive && agModes.some(m => m.hasBashSubst || m.hasDeepBacktick || m.hasPsSubexpr || m.hasSubexprInDoubleQuotes || m.hasExpandableHereStringWithDollar)) {
-    if (!ghRewriteCandidate && GH_WORD_RE.test(anyCaseText(command))) ghRewriteCandidate = true;
-    if (!gitRewriteCandidate && GIT_WORD_RE.test(gitWordText(command))) gitRewriteCandidate = true;
-  }
-
-  // A table deny answers first. An identity answer then wins over a table ask: a deny, so an ask row in the same
-  // command never turns it into a prompt, and Antigravity's rewrite, which carries the ask in its reason, so the
-  // command the owner approves is the rewritten one (PACT-187 S2).
-  // PACT-281 rev 4 locked 4-step precedence: (1) table deny -> (2) identityAnswer (skipped when unified 9-key rewrite applies) -> (3) antigravity-chained-tool -> (4) ghEnvRewrite fail-closed state checks + unified 9-key overwrite.
-  const identityRewriteCandidate = ghRewriteActive && (ghRewriteCandidate || gitRewriteCandidate);
-  const identity = parser && !ghEnvCheck && !identityRewriteCandidate ? identityAnswer() : null;
-  if (identity) return identity.decision === 'overwrite_ask' && tableAsk ? withTableAsk(identity, tableAsk) : identity;
-  if (provider === 'antigravity' && sawAntigravityTool && agModes.some(m => m.hasAnySeparator || m.hasRawNewline || m.hasEnclosingOrPipeOrBg || m.segments.length > 1)) {
-    return {
-      decision: 'deny',
-      id: 'antigravity-chained-tool',
-      reason: "The pact's guard blocks chained gh-app.mjs or poster.mjs calls in Antigravity so each command matches single-command allow rules without prompting. NEXT: run each gh-app.mjs or poster.mjs call as its own unchained command (no ;, &&, ||, |, &, subshell, or newline); for poster.mjs, pass the full scratch path directly to --post <file> with no cd or Set-Location.",
-    };
-  }
-  if (identityRewriteCandidate) {
-    const pactDir = dirname(resolvedPinPath);
-    const ghConfig = `${pactDir}/gh-config`;
-    const ghShim = `${pactDir}/gh-shim`;
-    const hostVal = getEnvVar(env, 'GH_HOST', isWinPlatform);
-    if (hostVal !== undefined && hostVal !== '') {
-      return {
-        decision: 'deny',
-        id: 'identity-gh-env',
-        reason: "The pact's guard blocks gh and git here: GH_HOST is set in this session's environment. NEXT: unset GH_HOST before running gh or git, or use gh-app.mjs gh.",
-      };
-    }
-    const badGitEnv = ['GIT_CONFIG_COUNT', 'GIT_CONFIG_PARAMETERS', 'GIT_CONFIG_SYSTEM'].filter(k => {
-      const v = getEnvVar(env, k, isWinPlatform);
-      return v !== undefined && v !== '';
-    });
-    if (badGitEnv.length > 0) {
-      return {
-        decision: 'deny',
-        id: 'identity-git-env',
-        reason: `The pact's guard blocks git and gh here: ${badGitEnv.join(', ')} is set in this session's environment. NEXT: unset ${badGitEnv.join(', ')} before running git or gh.`,
-      };
-    }
-    if (!ghConfigHoldsHostsOnly(ghConfig)) return { decision: 'deny', id: 'identity-gh-env', reason: GH_CONFIG_EXTRA_REASON };
-    if (!ghHostsIntact(ghConfig)) return { decision: 'deny', id: 'identity-gh-env', reason: GH_HOSTS_REASON };
-    const shimDirOk = (() => {
-      try {
-        const st = lstatSync(ghShim);
-        return !st.isSymbolicLink() && st.isDirectory();
-      } catch {
-        return false;
-      }
-    })();
-    const shimOk = (/** @type {string} */ p, needExec = false) => {
-      try {
-        const st = lstatSync(p);
-        if (st.isSymbolicLink() || !st.isFile()) return false;
-        return !needExec || (st.mode & 0o111) !== 0;
-      } catch {
-        return false;
-      }
-    };
-    const shimReady = shimDirOk && shimOk(`${ghShim}/.pact-gh-shim`) && shimOk(`${ghShim}/gh`, !isWinPlatform) && (!isWinPlatform || shimOk(`${ghShim}/gh.ps1`));
-    if (!shimReady) {
-      return {
-        decision: 'deny',
-        id: 'identity-gh-env',
-        reason: "The pact's guard blocks gh and git here: the pact's gh shim is missing or not runnable. NEXT: run the pact's dry run and apply to restore the gh environment.",
-      };
-    }
-    if (!gitconfigIsFile(expectedGitconfigGuess)) {
-      return {
-        decision: 'deny',
-        id: 'identity-git-env',
-        reason: `The pact's guard blocks git and gh here: the pinned ${provider} gitconfig is missing or a link. NEXT: run gh-app.mjs refresh --provider ${provider} to restore the agent gitconfig.`,
-      };
-    }
-    const pin = readPinFile(resolvedPinPath);
-    if (!pin || !Object.hasOwn(pin.apps, provider)) {
-      return {
-        decision: 'deny',
-        id: 'identity-gh-env',
-        reason: `The pact's guard blocks gh and git here: no ${provider} app is pinned in ~/.pact/github.json. NEXT: run gh-app.mjs setup --provider ${provider}, then apply the install.`,
-      };
-    }
-    const pactSlashed = pactDir.replaceAll('\\', '/');
-    const badPath = /[\x00-\x1f\x7f\u2018-\u201b]/.test(pactSlashed) || (isWinPlatform ? pactSlashed.includes(';') : pactSlashed.includes(':'));
-    if (badPath) {
-      return {
-        decision: 'deny',
-        id: 'identity-gh-env',
-        reason: `The pact's guard cannot rewrite gh or git here because the home path holds shell-unsafe characters. NEXT: run gh through gh-app.mjs gh --provider ${provider} -R <owner>/<repo> -- <gh args> or git through gh-app.mjs git --provider ${provider} -- <git args>.`,
-      };
-    }
-    const usePs = shell === 'powershell' || (shell !== 'bash' && isWinPlatform);
-    const overwriteCommand = usePs
-      ? (() => {
-          const q = (/** @type {string} */ s) => s.replaceAll("'", "''");
-          return `$env:GIT_CONFIG_GLOBAL='${q(`${pactSlashed}/gh-app-${provider}.gitconfig`)}'; $env:GIT_TERMINAL_PROMPT='0'; $env:GH_CONFIG_DIR='${q(`${pactSlashed}/gh-config`)}'; $env:GH_TOKEN=''; $env:GITHUB_TOKEN=''; $env:GH_ENTERPRISE_TOKEN=''; $env:GITHUB_ENTERPRISE_TOKEN=''; $env:PACT_GH_PROVIDER='${provider}'; $env:PATH='${q(`${pactSlashed}/gh-shim`)};' + $env:PATH; ${command}`;
-        })()
-      : (() => {
-          const q = (/** @type {string} */ s) => s.replaceAll("'", "'\\''");
-          return `export GIT_CONFIG_GLOBAL='${q(`${pactSlashed}/gh-app-${provider}.gitconfig`)}' GIT_TERMINAL_PROMPT='0' GH_CONFIG_DIR='${q(`${pactSlashed}/gh-config`)}' GH_TOKEN='' GITHUB_TOKEN='' GH_ENTERPRISE_TOKEN='' GITHUB_ENTERPRISE_TOKEN='' PACT_GH_PROVIDER='${provider}' PATH='${q(`${pactSlashed}/gh-shim`)}':"$PATH"; ${command}`;
-        })();
-    if (tableAsk) {
-      return {
-        decision: 'overwrite_ask',
-        id: 'identity-gh-rewrite',
-        reason: `The pact's guard asks the owner before this command (rule ${tableAsk.id}).${typeof tableAsk.why === 'string' ? ` ${tableAsk.why}` : ''}`,
-        overwriteCommand,
-      };
-    }
-    return { decision: 'overwrite_allow', id: 'identity-gh-rewrite', overwriteCommand };
-  }
-  return tableAsk;
-
-  /** @returns {IdentityAnswer | null} */
-  function identityAnswer() {
-    // 2. Lazy identity pin gate
-    if (!identityEnabled || !hasCandidate) return null;
-
-    const pin = readPinFile(resolvedPinPath);
-    if (!pin || !Object.hasOwn(pin.apps, provider)) return null;
-
-    const ownerLogin = pin.owner.login;
-    const pactDir = dirname(resolvedPinPath);
-    const homeDir = dirname(pactDir);
-    const expectedGitconfig = expectedGitconfigGuess;
-    const scopeCache = new Map();
-
-    const hasOverrideWord = GIT_OVERRIDE_WORD_RE.test(command) || GIT_C_KEY_RE.test(command);
-    const analyzeOpts = { env, platform, expectedGitconfig, homeDir, hasOverrideWord };
-    const bashStates = analyzeMode(bashMode, true, analyzeOpts);
-    const psStates = analyzeMode(psMode, false, analyzeOpts);
-
-    const isUnknownShell = shell === 'unknown';
-    const allowBashExempt = shell !== 'powershell' && !isUnknownShell;
-    const allowPsExempt = shell !== 'bash' && !isUnknownShell;
-
-    const segsAgree = (a, b) =>
-      a.rawTokens.length === b.rawTokens.length &&
-      a.tokenOffsets.every((off, idx) => off === b.tokenOffsets[idx] && a.rawTokens[idx] === b.rawTokens[idx]);
-
-    const canCrossExempt = (exemptStates, otherStates, otherMode, hits, satisfiedInfo, allowFlag) => {
-      if (hits.length === 0) return false;
-      if (!allowFlag && !isUnknownShell) return false;
-      if (
-        otherMode.sawComment ||
-        otherMode.sawHeredoc ||
-        otherMode.sawHereString ||
-        otherMode.sawStopParse ||
-        otherMode.hasSubexprInDoubleQuotes ||
-        otherMode.hasExpandableHereStringWithDollar ||
-        otherMode.hasBashSubst ||
-        otherMode.hasDeepBacktick ||
-        otherMode.hasPsSubexpr
-      ) {
-        return false;
-      }
-      const otherByOffset = new Map();
-      for (const os of otherStates) {
-        const off = os.tokenOffsets[0] ?? -1;
-        if (!otherByOffset.has(off)) otherByOffset.set(off, os);
-      }
-      const inlineTargetOffsets = new Set();
-      let maxTargetOffset = -1;
-      let needsPrefixCheck = false;
-      for (const h of hits) {
-        if (h.forceDeny || !h.st) return false;
-        const st = h.st;
-        if (
-          st.gitConfigOverrideInSeg ||
-          st.gitCountOrParamsTainted ||
-          st.envConfigInjectionActive ||
-          st.gitDirTainted ||
-          st.effectiveGhRepoTainted ||
-          st.sawCdBefore ||
-          st.sawEnvSplitBefore
-        ) {
-          return false;
-        }
-        const info = satisfiedInfo.get(h.key ?? segKey(st));
-        if (!info) return false;
-        if (isUnknownShell && !info.isInline) return false;
-        const assignSeg = exemptStates[info.assignSegIdx];
-        if (!assignSeg) return false;
-        const otherAssign = otherByOffset.get(assignSeg.tokenOffsets[0] ?? -1);
-        if (!otherAssign || !segsAgree(assignSeg, otherAssign)) return false;
-        if (info.isInline) inlineTargetOffsets.add(otherAssign.tokenOffsets[0] ?? -1);
-        if (info.targetOffset > maxTargetOffset) maxTargetOffset = info.targetOffset;
-        if (!info.isInline) needsPrefixCheck = true;
-      }
-      for (let oi = 0; oi < otherStates.length && (otherStates[oi].tokenOffsets[0] ?? 0) <= maxTargetOffset; oi++) {
-        const os = otherStates[oi];
-        if (os.segSawDisqualifier && !inlineTargetOffsets.has(os.tokenOffsets[0] ?? -1)) return false;
-      }
-      if (needsPrefixCheck) {
-        let ei = 0;
-        let oi = 0;
-        while (ei < exemptStates.length && (exemptStates[ei].tokenOffsets[0] ?? 0) < maxTargetOffset) {
-          const es = exemptStates[ei++];
-          const os = otherStates[oi++];
-          if (!os || !segsAgree(es, os)) return false;
-        }
-        if (oi < otherStates.length && (otherStates[oi].tokenOffsets[0] ?? 0) < maxTargetOffset) return false;
-      }
-      return true;
-    };
-
-    // 3. Plain gh write check (all providers; beats any git identity match)
-    const segKey = st => `${st.tokenOffsets[st.at] ?? -1}:${JSON.stringify(st.tokens.slice(st.at))}`;
-    const evalGhMode = (states, isBash, otherHasModeGhRepo) => {
-      /** @type {{ key: string | null, forceDeny: boolean, st: any, answer: IdentityAnswer }[]} */
-      const hits = [];
-      const satisfiedInfo = new Map();
-      let usedModeGhRepo = false;
-      if (isBash && bashMode.hasDeepBacktick && /\bgh\b/i.test(command)) {
-        hits.push({ key: null, forceDeny: true, st: null, answer: { decision: 'deny', id: 'identity-gh', reason: buildGhReason(provider, doc.identity.posterOn, false, undefined, pactDir, platform) } });
-        return { hits, satisfiedInfo, usedModeGhRepo };
-      }
-      for (const st of states) {
-        if (!isBash && st.startsWithAssign) continue;
-        if (st.segSplitOrUnknown?.kind === 'gh') {
-          hits.push({ key: null, forceDeny: true, st, answer: { decision: 'deny', id: 'identity-gh', reason: buildGhReason(provider, doc.identity.posterOn, false, undefined, pactDir, platform) } });
-          continue;
-        }
-        if (st.segSplitOrUnknown && st.segSplitOrUnknown.kind !== 'git' && provider === 'claude') {
-          if (st.segSplitOrUnknown.type === 'env-unknown' || st.segSplitOrUnknown.badSplit) {
-            hits.push({ key: null, forceDeny: true, st, answer: { decision: 'deny', id: 'identity-gh', reason: buildGhReason(provider, doc.identity.posterOn, false, undefined, pactDir, platform) } });
-          }
-          continue;
-        }
-        if (st.prog === 'gh') {
-          const ghInfo = parseGhSegment(st.tokens, st.at);
-          if (ghInfo.isWrite) {
-            const scope = checkGhOwnerScope(ghInfo, st, { ownerLogin, cwd, platform, scopeCache });
-            if (scope.match) {
-              hits.push({ key: null, forceDeny: false, st, answer: { decision: 'deny', id: 'identity-gh', reason: buildGhReason(provider, doc.identity.posterOn, ghInfo.isFreeText, ghInfo.group, pactDir, platform) } });
-              if (!otherHasModeGhRepo) break;
-            } else if (st.usedModeGhRepo) {
-              usedModeGhRepo = true;
-              satisfiedInfo.set(segKey(st), {
-                assignSegIdx: st.ghRepoAssignSegIdx,
-                isInline: st.usedModeInlineGhRepo,
-                targetOffset: st.tokenOffsets[st.at] ?? 0,
-              });
-            }
-          }
-        }
-      }
-      return { hits, satisfiedInfo, usedModeGhRepo };
-    };
-
-    const bashGh = evalGhMode(bashStates, true, psStates.hasAnyModeGhRepo);
-    if (bashGh.hits.length > 0 && !psStates.hasAnyModeGhRepo) return bashGh.hits[0].answer;
-    const psGh = evalGhMode(psStates, false, bashStates.hasAnyModeGhRepo);
-    const bashGhExemptsPs = bashGh.hits.length === 0 && bashGh.usedModeGhRepo &&
-      canCrossExempt(bashStates, psStates, psMode, psGh.hits, bashGh.satisfiedInfo, allowBashExempt);
-    const psGhExemptsBash = psGh.hits.length === 0 && psGh.usedModeGhRepo &&
-      canCrossExempt(psStates, bashStates, bashMode, bashGh.hits, psGh.satisfiedInfo, allowPsExempt);
-    if (bashGh.hits.length > 0 && !psGhExemptsBash) return bashGh.hits[0].answer;
-    if (psGh.hits.length > 0 && !bashGhExemptsPs) return psGh.hits[0].answer;
-
-    // 4. Plain git write check (all providers; claude passes normal settings-env writes and catches overrides/unsets)
-
-    let gitconfigOkCache = null;
-    const verifyGitconfig = () => {
-      if (gitconfigOkCache !== null) return gitconfigOkCache;
-      let gst;
-      try {
-        gst = lstatSync(expectedGitconfig);
-        gitconfigOkCache = !gst.isSymbolicLink() && gst.isFile();
-      } catch {
-        gitconfigOkCache = false;
-      }
-      return gitconfigOkCache;
-    };
-
-    const evalGitMode = (states, isBash, otherHasModeGitAssign) => {
-      const hits = [];
-      const satisfiedInfo = new Map();
-      let guardedCount = 0;
-      let usedModeAssign = false;
-      let missingGitconfig = false;
-      if (isBash && bashMode.hasDeepBacktick) {
-        guardedCount++;
-        if (!verifyGitconfig()) return { hits, satisfiedInfo, guardedCount, usedModeAssign, missingGitconfig: true };
-        hits.push({ key: null, forceDeny: true, gitInfo: null, st: null });
-        return { hits, satisfiedInfo, guardedCount, usedModeAssign, missingGitconfig };
-      }
-      for (const st of states) {
-        if (!isBash && st.startsWithAssign) continue;
-        if (st.segSplitOrUnknown && (st.segSplitOrUnknown.kind === 'git' || st.segSplitOrUnknown.kind === 'ambiguous')) {
-          guardedCount++;
-          if (!verifyGitconfig()) {
-            missingGitconfig = true;
-            break;
-          }
-          hits.push({ key: null, forceDeny: true, gitInfo: null, st });
-          continue;
-        }
-        if (st.prog === 'node') {
-          const wrapped = parseGhAppNodeSegment(st.tokens, st.at);
-          if (wrapped && (wrapped.isGit || wrapped.hasNodeFlags || wrapped.evalRef)) {
-            guardedCount++;
-            if (!verifyGitconfig()) {
-              missingGitconfig = true;
-              break;
-            }
-            const expectedScript = `${pactDir}/tools/gh-app.mjs`.replaceAll('\\', '/');
-            const rawScript = wrapped.scriptIdx >= 0 ? st.rawTokens[wrapped.scriptIdx] : '';
-            const scriptOk = !wrapped.evalRef && !wrapped.hasNodeFlags && isExpectedGhAppScript(rawScript, isBash, {
-              expectedScript,
-              homeDir,
-              envHome: getEnvVar(env, 'HOME', isWinPlatform),
-              envUserProfile: getEnvVar(env, 'USERPROFILE', isWinPlatform),
-              homeTainted: st.homeTainted,
-              userProfileTainted: st.userProfileTainted,
-              isWin: isWinPlatform,
-              shell,
-            });
-            const gitSyn = wrapped.gitArgs.length > 0 ? ['git', ...wrapped.gitArgs] : [];
-            const wrappedGitInfo = gitSyn.length > 0 ? parseGitSegment(gitSyn, 0) : null;
-            const rawSub = wrappedGitInfo?.subcmd ?? '';
-            const normSub = rawSub.toLowerCase().replace(/\.(?:exe|cmd|bat|com)$/i, '');
-            const badWrappedGit = !wrappedGitInfo ||
-              wrappedGitInfo.hasConfigEnvOpt ||
-              wrappedGitInfo.hasAliasOpt ||
-              wrappedGitInfo.hasUnknownLeadingOpt ||
-              wrappedGitInfo.hasExecPathOpt ||
-              (rawSub !== '' && /[./\\]/.test(rawSub)) ||
-              normSub === 'credential' ||
-              normSub.startsWith('credential-') ||
-              (normSub === 'config' && isGitConfigNonRead(wrappedGitInfo.subArgs ?? [])) ||
-              (wrappedGitInfo.cOpts ?? []).some(co => {
-                const key = co.val.includes('=') ? co.val.slice(0, co.val.indexOf('=')) : co.val;
-                return !key || GIT_APP_OVERRIDE_KEY_RE.test(key);
-              });
-            const badEnv = st.homeTainted || st.userProfileTainted || st.nodeOptionsTainted || st.segEnvCleared || st.gitDirTainted || st.gitCountOrParamsTainted || st.gitConfigOverrideInSeg;
-            if (!wrapped.isGit || wrapped.hasNodeFlags || wrapped.extraBadFlag || !wrapped.hasDashes || wrapped.providerArg !== provider || !scriptOk || badEnv || badWrappedGit) {
-              hits.push({ key: null, forceDeny: true, gitInfo: null, st });
-              continue;
-            }
-            continue;
-          }
-        }
-        if (st.prog === 'git') {
-          const gitInfo = parseGitSegment(st.tokens, st.at);
-          const r9Guarded = st.envConfigInjectionActive && Boolean(gitInfo.subcmd) && !GIT_BUILTIN_READ_SUBCOMMANDS.has(gitInfo.subcmd);
-          if (!gitInfo.isGuarded && !r9Guarded) continue;
-          const scope = checkGitOwnerScope(gitInfo, st, { cwd, platform, scopeCache });
-          if (!scope.match) continue;
-          guardedCount++;
-          if (!verifyGitconfig()) {
-            missingGitconfig = true;
-            break;
-          }
-          const hasCOverride = r9Guarded || gitInfo.hasConfigEnvOpt || gitInfo.hasAliasOpt || gitInfo.cOpts.some(co => {
-            const key = co.val.includes('=') ? co.val.slice(0, co.val.indexOf('=')) : co.val;
-            return GIT_CONFIG_OVERRIDE_KEY_RE.test(key);
-          });
-          if (st.gitConfigSatisfied && !hasCOverride) {
-            if (st.usedModeAssign) {
-              usedModeAssign = true;
-              satisfiedInfo.set(segKey(st), {
-                assignSegIdx: st.gitConfigAssignSegIdx,
-                isInline: st.usedModeInlineGitConfig,
-                targetOffset: st.tokenOffsets[st.at] ?? 0,
-              });
-            }
-            continue;
-          }
-          hits.push({ key: null, forceDeny: hasCOverride, gitInfo, st });
-          if (!otherHasModeGitAssign && (states.length > 1 || !canOverwrite || hasCOverride)) break;
-        }
-      }
-      return { hits, satisfiedInfo, guardedCount, usedModeAssign, missingGitconfig };
-    };
-
-    const bashGit = evalGitMode(bashStates, true, psStates.hasAnyModeGitAssign);
-    if (bashGit.missingGitconfig) return { decision: 'deny', id: 'identity-gitconfig', reason: buildGitconfigReason(provider, pactDir, platform) };
-    if (bashGit.hits.length > 0 && !psStates.hasAnyModeGitAssign && (bashStates.length > 1 || !canOverwrite || bashGit.hits[0].forceDeny)) {
-      return { decision: 'deny', id: 'identity-git', reason: buildGitDenyReason(provider, platform, shell, expectedGitconfig, envHoldsGitconfig, pactDir) };
-    }
-    const psGit = evalGitMode(psStates, false, bashStates.hasAnyModeGitAssign);
-    if (psGit.missingGitconfig) return { decision: 'deny', id: 'identity-gitconfig', reason: buildGitconfigReason(provider, pactDir, platform) };
-
-    const bashGitExemptsPs = bashGit.hits.length === 0 && bashGit.usedModeAssign &&
-      canCrossExempt(bashStates, psStates, psMode, psGit.hits, bashGit.satisfiedInfo, allowBashExempt);
-    const psGitExemptsBash = psGit.hits.length === 0 && psGit.usedModeAssign &&
-      canCrossExempt(psStates, bashStates, bashMode, bashGit.hits, psGit.satisfiedInfo, allowPsExempt);
-
-    const activeHit = bashGit.hits.length > 0 && !psGitExemptsBash
-      ? bashGit.hits[0]
-      : psGit.hits.length > 0 && !bashGitExemptsPs
-        ? psGit.hits[0]
-        : null;
-
-    if (!activeHit) return null;
-
-    const multiGuarded = bashGit.guardedCount > 1 || psGit.guardedCount > 1;
-    if (
-      canOverwrite &&
-      !activeHit.forceDeny &&
-      !multiGuarded &&
-      activeHit.gitInfo &&
-      bashStates.length === 1 &&
-      psStates.length === 1
-    ) {
-      const bashGitInfo = parseGitSegment(bashStates[0].tokens, bashStates[0].at);
-      const psGitInfo = parseGitSegment(psStates[0].tokens, psStates[0].at);
-      const literalTool = provider === 'antigravity' ? formatLiteralTool(pactDir, 'gh-app.mjs', platform) : null;
-      if (
-        (!literalTool || literalTool.isLiteral) &&
-        isOverwriteEligible(command, bashMode, psMode, bashStates[0], psStates[0], bashGitInfo, psGitInfo, expectedGitconfig, env, platform)
-      ) {
-        const gitArgsText = command.slice(bashStates[0].tokenOffsets[0] + bashStates[0].rawTokens[0].length).trimStart();
-        const overwriteCommand = literalTool
-          ? `node ${literalTool.text} git --provider ${provider} -- ${gitArgsText}`
-          : platform === 'win32'
-            ? `$env:GIT_CONFIG_GLOBAL = '${expectedGitconfig.replaceAll("'", "''")}'; $env:GIT_TERMINAL_PROMPT = '0'; ${command}`
-            : `GIT_CONFIG_GLOBAL='${expectedGitconfig.replaceAll("'", "'\\''")}' GIT_TERMINAL_PROMPT=0 ${command}`;
-        return {
-          decision: 'overwrite_ask',
-          id: 'identity-git',
-          reason: literalTool
-            ? `Routing git write through gh-app.mjs git for ${provider} so git writes use the pinned app.`
-            : `Setting GIT_CONFIG_GLOBAL for ${provider} so git writes use the pinned app.`,
-          overwriteCommand,
-        };
-      }
-    }
-
-    return {
-      decision: 'deny',
-      id: 'identity-git',
-      reason: buildGitDenyReason(provider, platform, shell, expectedGitconfig, envHoldsGitconfig, pactDir),
-    };
-  }
+  return bestAskIdx < Infinity ? rowAnswer('ask', rows[bestAskIdx]) : null;
 }
