@@ -55,6 +55,7 @@ try {
         env: process.env,
         tableFile: TABLE,
         shell: process.platform === 'win32' ? 'powershell' : 'bash',
+        ...(typeof input.cwd === 'string' ? { cwd: input.cwd } : {}),
       });
       // A table row's answer carries its why (PACT-202) after the rule's id.
       const why = typeof met?.why === 'string' ? ` ${met.why}` : '';

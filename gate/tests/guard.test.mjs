@@ -686,8 +686,8 @@ const slash = p => p.replaceAll('\\', '/');
  * `envOf(provider)` is the environment the install wrote for that provider: Claude Code's keys, and for Codex and
  * Antigravity, whose hooks get none of them, only HOME. Its folder name holds a space and parentheses.
  */
-function identityHome(t, { providers = ['claude', 'codex', 'antigravity'], rules = ROWS, posterOn = true } = {}) {
-  const home = join(tempDir(t, 'pact-id-'), 'a (b) home');
+function identityHome(t, { providers = ['claude', 'codex', 'antigravity'], rules = ROWS, posterOn = true, name = 'a (b) home' } = {}) {
+  const home = join(tempDir(t, 'pact-id-'), name);
   const pactDir = join(home, '.pact');
   mkdirSync(join(pactDir, 'guard'), { recursive: true });
   mkdirSync(join(pactDir, 'gh-config'));
@@ -711,8 +711,11 @@ function identityHome(t, { providers = ['claude', 'codex', 'antigravity'], rules
   writeFileSync(codexConfig, toml());
   const bare = { HOME: home, USERPROFILE: home };
   const envOf = p => (p === 'claude' ? { ...bare, ...Object.fromEntries(core.identityEnvWanted(home, 'claude')) } : bare);
-  const ask = (command, provider = 'claude', { shell, env = envOf(provider) } = {}) => guard.answerCall({ command, provider, env, tableFile, platform: process.platform, shell });
-  return { home, pactDir, tableFile, codexSet, codexConfig, toml, envOf, ask, gitconfig: p => slash(join(pactDir, `gh-app-${p}.gitconfig`)) };
+  // The call's folder, a repository's, which Codex's state check reads project config files up from.
+  const work = join(home, 'work');
+  mkdirSync(join(work, '.git'), { recursive: true });
+  const ask = (command, provider = 'claude', { shell, env = envOf(provider), cwd = work, platform = process.platform } = {}) => guard.answerCall({ command, provider, env, tableFile, platform, shell, ...(cwd === null ? {} : { cwd }) });
+  return { home, pactDir, tableFile, codexSet, codexConfig, toml, envOf, ask, work, gitconfig: p => slash(join(pactDir, `gh-app-${p}.gitconfig`)) };
 }
 
 /** A code check's answer: its id, and a reason that says what failed and, on a NEXT: line, what to do instead. */
@@ -733,6 +736,15 @@ const IDENTITY_REFUSED = [
   ['git config remove-section http', 'identity-git-config'],
   ['git config -e', 'identity-git-config'],
   ['git config --global --edit', 'identity-git-config'],
+  ...['url.https://x/.insteadof', 'remote.origin.url', 'branch.main.remote', 'alias.co', 'core.askpass', 'core.sshcommand', 'http.sslverify', 'include.path'].map(k => [`git -c ${k}=x push`, 'identity-git-config']),
+  ['git config include.path x', 'identity-git-config'],
+  ['git config set http.extraHeader x', 'identity-git-config'],
+  ['git config --remove-section core', 'identity-git-config'],
+  ['git clone -c credential.helper=x https://github.com/o/r', 'identity-git-config'],
+  ['git clone --config core.sshCommand=x https://github.com/o/r', 'identity-git-config'],
+  ['git clone --config=url.x.insteadOf=y https://github.com/o/r', 'identity-git-config'],
+  ['nohup git -c credential.helper=x push', 'identity-git-config'],
+  ['cmd /c git config --global credential.helper manager', 'identity-git-config'],
   ['git --config-env=a=B push', 'identity-git-config-env'],
   ['GIT_CONFIG_GLOBAL= git push', 'identity-git-env-set'],
   ['GIT_SSL_NO_VERIFY=1 git fetch', 'identity-git-env-set'],
@@ -740,6 +752,12 @@ const IDENTITY_REFUSED = [
   ['env -u GIT_CONFIG_GLOBAL git push', 'identity-git-env-set'],
   ['export git_config_count=1', 'identity-git-env-set'],
   ['unset GIT_CONFIG_PARAMETERS', 'identity-git-env-set'],
+  ['GIT_ASKPASS=/tmp/a git push', 'identity-git-env-set'],
+  ['SSH_ASKPASS=/tmp/a git push', 'identity-git-env-set'],
+  ['GIT_SSH_COMMAND="ssh -i k" git push', 'identity-git-env-set'],
+  ['env -i git push', 'identity-git-env-set'],
+  ['env --ignore-environment PATH=/usr/bin git push', 'identity-git-env-set'],
+  ['xargs env -u GIT_CONFIG_GLOBAL git push', 'identity-git-env-set'],
   ['$env:GIT_CONFIG_KEY_0 = "credential.helper"', 'identity-git-env-set'],
   ['$env:gh_app_auth_config=$null', 'identity-app-env'],
   ['${env:GH_APP_AUTH_CONFIG} = "x"', 'identity-app-env'],
@@ -761,7 +779,11 @@ const IDENTITY_REFUSED = [
   ['gh alias delete co', 'identity-gh-alias-delete'],
   ['gh config set editor vim', 'identity-gh-config-set'],
   ['gh auth token', 'identity-gh-auth-token'],
+  ...['login', 'logout', 'switch', 'refresh', 'setup-git', 'git-credential'].map(sub => [`gh auth ${sub}`, `identity-gh-auth-${sub}`]),
   ['gh auth status -t', 'identity-gh-auth-status-token'],
+  ['gh auth status --show-token', 'identity-gh-auth-status-token'],
+  ['gh auth status -at', 'identity-gh-auth-status-token'],
+  ['gh auth status --show-token=true', 'identity-gh-auth-status-token'],
   ['gh config get oauth_token', 'identity-gh-config-oauth-token'],
   ['node ~/.pact/tools/keystore.mjs', 'identity-keystore'],
   // The child gh of an exec is read by the gh rows too.
@@ -783,6 +805,15 @@ const CHECK_REFUSED = [
   ['git credential fill', 'identity-token-reach'],
   ['git -C x credential approve', 'identity-token-reach'],
   ['git credential reject', 'identity-token-reach'],
+  ['gh app-auth exec --repo github.com/o/r -- gh.exe pr view 1', 'identity-token-reach'],
+  ['gh app-auth exec --repo github.com/o/r -- /usr/bin/gh pr list', 'identity-token-reach'],
+  ['git credential-manager get', 'identity-token-reach'],
+  ['git credential-store --file x get', 'identity-token-reach'],
+  ['git-credential-manager get', 'identity-token-reach'],
+  // Past a wrapper or a shell the guard doesn't read through.
+  ['nohup gh app-auth token', 'identity-app-auth'],
+  ['cmd /c gh app-auth token', 'identity-app-auth'],
+  ['xargs git credential fill', 'identity-token-reach'],
 ];
 // Claim 9's passing cases: text that names a variable or the tool and sets or runs nothing, and the tool's own calls.
 const IDENTITY_ALLOWED = [
@@ -794,9 +825,15 @@ const IDENTITY_ALLOWED = [
   'gh app-auth list',
   'gh app-auth --help',
   'gh app-auth exec --help',
+  'gh app-auth exec --repo github.com/o/r -- gh auth status -a',
+  'gh app-auth exec --repo github.com/o/r -- gh auth status -hgithub.com',
 ];
 // What Claude Code and Codex run as they are, which Antigravity's row refuses.
-const BARE_ALLOWED = ["git commit -m 'gh-app-auth token'", 'gh app-auth exec --repo=github.com/o/r -- gh.exe pr view 1', 'git push', 'git commit -m x', 'gh pr create -t x -b y', 'git config --get credential.helper', 'git config --list', 'gh extension list', 'gh alias list', 'gh config get editor', 'git credential-manager --version'];
+const BARE_ALLOWED = [
+  "git commit -m 'gh-app-auth token'", 'gh app-auth exec --repo=github.com/o/r -- gh pr view 1', 'git push', 'git commit -m x', 'gh pr create -t x -b y',
+  'git config --get credential.helper', 'git config --list', 'git config --remove-section user', 'git clone -c user.name=x https://github.com/o/r',
+  'gh extension list', 'gh alias list', 'gh config get editor', 'gh auth status -a', 'gh auth status -hgithub.com', 'nohup git push', 'env -u FOO git status',
+];
 
 test('PACT-287 claim 9: the kept and new rows and checks refuse each bad case in every harness with a NEXT: line, and the passing cases pass', t => {
   const at = identityHome(t);
@@ -833,11 +870,28 @@ test('PACT-287 claim 9: Antigravity\'s include form passes the git config rows t
   ]) assert.deepEqual(at.ask(command, 'antigravity'), rowDeny('identity-git-config'), command);
 });
 
+test('PACT-287 claim 17: the include form Antigravity\'s refusal hands out is quoted, and in PowerShell a path written with \\ passes both readings', t => {
+  // A home whose path holds no space, so the form can be written unquoted.
+  const at = identityHome(t, { name: 'plainhome' });
+  const r = at.ask('git push', 'antigravity', { shell: 'bash' });
+  assert.ok(r.reason.includes(`git -c "include.path=${at.gitconfig('antigravity')}" <args>`), r.reason);
+  // PowerShell on Windows: the path as Windows writes it, unquoted, \ for each separator.
+  const winPath = at.gitconfig('antigravity').replaceAll('/', '\\');
+  const ask = command => at.ask(command, 'antigravity', { shell: 'powershell', platform: 'win32' });
+  assert.equal(ask(`git -c include.path=${winPath} push`), null);
+  assert.equal(ask(`git -c "include.path=${winPath}" push`), null);
+  assert.deepEqual(ask(`git -c include.path=${winPath.replace('antigravity', 'claude')} push`), rowDeny('identity-git-config'));
+  // The reading without separators passes only under PowerShell, where the PowerShell reading checks the path itself.
+  const bare = `git -c include.path=${winPath.replaceAll('\\', '')} push`;
+  assert.deepEqual(ask(bare), rowDeny('identity-git-config'));
+  assert.deepEqual(at.ask(`git -c include.path=${winPath} push`, 'antigravity', { shell: 'bash', platform: 'win32' }), rowDeny('identity-git-config'));
+});
+
 test('PACT-287 claim 17: in Antigravity bare git and gh are refused with a NEXT: naming the form, and the form, help and version pass; Claude Code\'s are not', t => {
   const at = identityHome(t);
   for (const shell of [undefined, 'bash', 'powershell']) {
     const ask = command => at.ask(command, 'antigravity', { shell });
-    for (const command of ['git push', 'git fetch', 'git commit -m x', 'git pushf', 'git -C sub status', 'ls && git push', 'bash -c "git push"']) {
+    for (const command of ['git push', 'git fetch', 'git commit -m x', 'git pushf', 'git -C sub status', 'ls && git push', 'bash -c "git push"', 'git.exe push']) {
       const r = ask(command);
       checkDeny(r, 'identity-antigravity-git', `${shell}: ${command}`);
       // The form the reason hands out, run as it says, passes.
@@ -845,12 +899,12 @@ test('PACT-287 claim 17: in Antigravity bare git and gh are refused with a NEXT:
       assert.ok(handed?.startsWith('git -c '), r.reason);
       assert.equal(ask(`${handed} push`), null, `${shell}: ${handed}`);
     }
-    for (const command of ['gh pr create -t x -b y', 'gh api user', 'gh app-auth exec -- gh pr list', 'gh app-auth exec --repo o/r -- gh pr list', 'pwsh -c "gh pr list"']) {
+    for (const command of ['gh pr create -t x -b y', 'gh api user', 'gh app-auth exec -- gh pr list', 'gh app-auth exec --repo o/r -- gh pr list', 'pwsh -c "gh pr list"', 'gh.exe pr create -t x -b y', 'gh pr review 1 --approve --body --help', 'gh pr create --help']) {
       const r = ask(command);
       checkDeny(r, 'identity-antigravity-gh', `${shell}: ${command}`);
       assert.ok(r.reason.includes('gh app-auth exec --repo github.com/<owner>/<repo> -- gh <args>'), r.reason);
     }
-    for (const command of ['gh --version', 'gh version', 'gh help', 'gh', 'gh pr create --help', 'gh app-auth list', 'git --version', 'git help', 'gh app-auth exec --repo github.com/o/r -- gh pr create -t x -b y', 'ls']) assert.equal(ask(command), null, `${shell}: ${command}`);
+    for (const command of ['gh --version', 'gh version', 'gh help', 'gh --help', 'gh', 'gh app-auth list', 'gh app-auth exec --repo github.com/Some-Owner/Repo.x -- gh pr list', 'git --version', 'git help', 'gh app-auth exec --repo github.com/o/r -- gh pr create -t x -b y', 'ls']) assert.equal(ask(command), null, `${shell}: ${command}`);
   }
   for (const provider of ['claude', 'codex']) for (const command of ['git push', 'git fetch', 'gh pr create -t x -b y']) assert.equal(at.ask(command, provider), null, `${provider}: ${command}`);
   // The row is a set-up provider's: with Antigravity not set up, its bare calls aren't refused by it.
@@ -910,10 +964,15 @@ test('PACT-287 claim 18: before any call in Claude Code and Codex, a lost key or
   rmSync(file('gh-config/config.yml'));
   try {
     rmSync(file('gh-app-claude.gitconfig'));
-    symlinkSync(join(at.pactDir, 'gh-app-codex.gitconfig'), file('gh-app-claude.gitconfig'), 'file');
+    try {
+      symlinkSync(join(at.pactDir, 'gh-app-codex.gitconfig'), file('gh-app-claude.gitconfig'), 'file');
+    } catch (e) {
+      if (e?.code !== 'EPERM') throw e;
+      // A junction to a folder needs no right on Windows, and is a link all the same.
+      mkdirSync(join(at.home, 'elsewhere'), { recursive: true });
+      symlinkSync(join(at.home, 'elsewhere'), file('gh-app-claude.gitconfig'), 'junction');
+    }
     refused(at, 'claude', 'gh-app-claude.gitconfig');
-  } catch (e) {
-    if (e?.code !== 'EPERM') throw e;
   } finally {
     rmSync(file('gh-app-claude.gitconfig'), { force: true });
     writeFileSync(file('gh-app-claude.gitconfig'), cfg);
@@ -935,10 +994,36 @@ test('PACT-287 claim 18: before any call in Claude Code and Codex, a lost key or
   assert.equal(at.ask('ls', 'codex'), null);
   refused(at, 'codex', 'GIT_CONFIG_PARAMETERS', { ...at.envOf('codex'), GIT_CONFIG_PARAMETERS: `'${DUMMY}'` });
   swap('gh-app-auth/codex.yml', `${keep('gh-app-auth/codex.yml')}x`, 'gh-app-auth/codex.yml', 'codex');
-  // Antigravity, which has no environment of the install's: no GH_APP_ key, the gitconfig a file, the default config as recorded.
+  // A multi-line string in Codex's config file leaves it unread.
+  writeFileSync(at.codexConfig, `${at.toml(at.codexSet)}notes = """\n[shell_environment_policy.set]\n"""\n`);
+  refused(at, 'codex', 'config.toml');
+  toml(at.codexSet);
+  // A project config file between the call's folder and its repository's root that names the shell's environment or
+  // the login shell, or one that can't be read; and a call with no folder.
+  const project = join(at.work, '.codex', 'config.toml');
+  mkdirSync(dirname(project), { recursive: true });
+  for (const text of ['[shell_environment_policy]\ninherit = "all"\n', 'allow_login_shell = true\n', `x = '''\n${DUMMY}\n'''\n`]) {
+    writeFileSync(project, text);
+    refused(at, 'codex', "a project's .codex/config.toml");
+  }
+  writeFileSync(project, 'model = "x"\n');
+  assert.equal(at.ask('ls', 'codex'), null, 'a project config file that names neither');
+  const sub = join(at.work, 'a', 'b');
+  mkdirSync(sub, { recursive: true });
+  writeFileSync(project, 'allow_login_shell = true\n');
+  checkDeny(at.ask('ls', 'codex', { cwd: sub }), 'identity-state', 'read from a subfolder up to the root');
+  rmSync(project);
+  assert.equal(at.ask('ls', 'codex', { cwd: sub }), null);
+  checkDeny(at.ask('ls', 'codex', { cwd: null }), 'identity-state', 'no folder');
+  checkDeny(at.ask('ls', 'codex', { cwd: 'relative/folder' }), 'identity-state', 'a folder that is not absolute');
+  assert.throws(() => at.ask('ls', 'codex', { cwd: 7 }), { code: 'call' });
+  // Antigravity, which has no environment of the install's: no GH_APP_ key, the gitconfig as in the others, the default config as recorded.
   refused(at, 'antigravity', 'GH_APP_AUTH_CONFIG', { ...at.envOf('antigravity'), GH_APP_AUTH_CONFIG: DUMMY });
   refused(at, 'antigravity', 'a GH_APP_ key besides GH_APP_AUTH_CONFIG', { ...at.envOf('antigravity'), GH_APP_OTHER_KEY: DUMMY });
   swap('gh-app-antigravity.gitconfig', null, 'gh-app-antigravity.gitconfig', 'antigravity');
+  const agCfg = keep('gh-app-antigravity.gitconfig').toString('utf8');
+  swap('gh-app-antigravity.gitconfig', agCfg.replace('gpgsign = false', 'gpgsign = true'), "gh-app-antigravity.gitconfig's pact part", 'antigravity');
+  swap('gh-app-antigravity.gitconfig', `${agCfg}[url "https://x/"]\n\tinsteadOf = https://github.com/\n`, "gh-app-antigravity.gitconfig's lines below its marker", 'antigravity');
   const agConfig = core.ghAppAuthConfigPath(at.home, 'antigravity');
   writeFileSync(agConfig, `${readFileSync(agConfig)}x`);
   refused(at, 'antigravity', "gh-app-auth's default config");
@@ -970,7 +1055,7 @@ test('PACT-287: the guard\'s copies of the install\'s gitconfig marker, split, b
   assert.equal(guard.IDENTITY_OWNER_MARKER, core.IDENTITY_OWNER_MARKER);
   assert.equal(guard.GH_PLACEHOLDER_HOSTS, core.GH_PLACEHOLDER_HOSTS);
   const pact = core.identityGitconfigText({ userHome: '/h', binary: '/b/gh-app-auth', app: { bot_login: 'a[bot]', bot_id: 1 }, xdg: true });
-  for (const owner of ['', '[user]\n\tsigningKey = x\n', 'name = x\n', '[credential "https://example.com"]\n\thelper = x\n', '[credential "https://github.com"]\n\thelper = x\n', '[url "x"]\n\tinsteadOf = y\n', '[HTTP]\n\tsslVerify = false\n', '[includeIf "gitdir:x"]\n\tpath = y\n', '[core]\n\taskPass = x\n', '[core]\n\tsshcommand = x\n', '[core "x"]\nx = 1\n', '# a note\n; another\n[alias]\n\tco = checkout\n']) {
+  for (const owner of ['', '[user]\n\tsigningKey = x\n', 'name = x\n', '[credential "https://example.com"]\n\thelper = x\n', '[credential "https://github.com"]\n\thelper = x\n', '[url "x"]\n\tinsteadOf = y\n', '[HTTP]\n\tsslVerify = false\n', '[includeIf "gitdir:x"]\n\tpath = y\n', '[core]\n\taskPass = x\n', '[core]\n\tsshcommand = x\n', '[core "x"]\nx = 1\n', '# a note\n; another\n[alias]\n\tco = checkout\n', '[include]\n\tpath = x\n', '[credential]\r\n\thelper = x\r\n', '[credential "https://api.github.com"]\n\thelper = x\n', '[credential "https://example.com:8443"]\n\thelper = x\n', '[credential "http://example.com"]\n\thelper = x\n']) {
     for (const whole of [`${pact}${owner}`, owner]) assert.deepEqual(guard.identityGitconfigSplit(whole), core.identityGitconfigSplit(whole), JSON.stringify(whole));
     assert.deepEqual(guard.identityOwnerLinesRefused(owner), core.identityOwnerLinesRefused(owner), JSON.stringify(owner));
   }
@@ -1059,9 +1144,7 @@ function identityInstalled(t, opts) {
   const dir = dirname(at.tableFile);
   for (const name of core.GUARD_SCRIPTS) copyFileSync(join(REPO, 'pact', 'guard', `${name}.mjs`), join(dir, `${name}.mjs`));
   if (WIN) for (const format of ['claude', ...core.GUARD_FORMATS]) writeFileSync(join(dir, `${format}.cmd`), core.guardLauncherText(format));
-  const cwd = join(at.home, 'work');
-  mkdirSync(cwd);
-  return { ...at, dir, cwd };
+  return { ...at, dir, cwd: at.work };
 }
 
 /** `env` over this process's own, with each git, gh and app key of this process's taken out, so a key set where the tests run can't reach the hook. */
@@ -1102,7 +1185,8 @@ test('PACT-287: each wrapper hands the guard the call\'s command, its provider a
     `);
     const call = command => (format === 'claude' ? { tool_name: 'Bash', tool_input: { command }, cwd: spy.cwd } : CALLS[format](command));
     const shell = format === 'claude' ? 'bash' : WIN ? 'powershell' : 'bash';
-    denied(runHook(spy, format, call('CHECK_ARGS')), format, `${format}:${shell}:command+env+provider+shell+tableFile`);
+    // Codex's call carries its folder, which its state check reads project config files from.
+    denied(runHook(spy, format, call('CHECK_ARGS')), format, `${format}:${shell}:command+${format === 'codex' ? 'cwd+' : ''}env+provider+shell+tableFile`);
     if (format === 'antigravity') denied(runHook(spy, format, typed('CHECK_ARGS')), format, 'antigravity:unknown:command+env+provider+shell+tableFile');
     for (const command of ['OVERWRITE', 'ALLOW']) denied(runHook(spy, format, call(command)), format, failure('internal'));
   }
@@ -1217,8 +1301,13 @@ const RUN_REFUSED = [
 ];
 test('PACT-258: in Claude Code and Codex the kept rows refuse a command a shell runs, and let text that names it through', t => {
   const at = identityHome(t);
-  for (const provider of ['claude', 'codex']) {
+  for (const provider of ['claude', 'codex', 'antigravity']) {
     for (const [command, id] of RUN_REFUSED) assert.deepEqual(at.ask(command, provider), rowDeny(id), `${provider}: ${JSON.stringify(command)}`);
+    if (provider === 'antigravity') {
+      // There the text cases pass where git and gh run in their forms.
+      for (const command of ['gh app-auth exec --repo github.com/o/r -- gh pr create -t x -b "never run gh auth token"', 'gh app-auth exec --repo github.com/o/r -- gh auth status', `git -c "include.path=${at.gitconfig('antigravity')}" commit -m "gh auth token"`, "grep -n 'gh auth status --show-token' docs"]) assert.equal(at.ask(command, provider), null, `${provider}: ${JSON.stringify(command)}`);
+      continue;
+    }
     for (const command of [...TEXT_ALLOWED, 'gh auth status', 'gh auth status -h github.com', 'gh auth tokens', 'gh issue create --title "fix auth login"']) assert.equal(at.ask(command, provider), null, `${provider}: ${JSON.stringify(command)}`);
   }
 });
@@ -1237,6 +1326,9 @@ test('PACT-246 C1–C3: Antigravity denies chained poster.mjs calls, allows sing
     `node -r ./noop.mjs ${posterRef} pull-request --post pr.json; echo done`,
     `node ${posterRef} pull-request --post pr.json | cat`,
     `(node ${posterRef} pull-request --post pr.json)`,
+    `node ${posterRef} pull-request --post pr.json || echo fallback`,
+    `node ${posterRef} pull-request --post pr.json & echo bg`,
+    `node ${posterRef} pull-request --post pr.json\necho next`,
   ]) {
     const res = call(chained);
     assert.equal(res?.id, 'antigravity-chained-tool', chained);
