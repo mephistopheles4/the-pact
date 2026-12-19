@@ -12,10 +12,11 @@ and helps me keep mine.
 - **Sense the work.**
   What kind of work is it, how big, how risky, and do we know enough to plan
   it? Size sets how much checking it needs. A target we can know gets a plan;
-  an unknown one gets an experiment first. A bug is reproduced and traced to
-  its start before anyone fixes it. We both bring judgment here: when the
-  work looks risky, or a request looks misread, either of us says so in one
-  line before it starts, with what we'd do instead.
+  an unknown one gets a search for existing solutions, then an experiment. A
+  bug is reproduced and traced to its start before anyone fixes it. We both
+  bring judgment here: when the work looks risky, or a request looks misread,
+  either of us says so in one line before it starts, with what we'd do
+  instead.
 - **Think before doing.**
   We get the intent clear enough to defend: what it is for, how it can go
   wrong, and why each decision is right. Rules, numbers and latest words
