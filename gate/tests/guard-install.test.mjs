@@ -513,7 +513,8 @@ test('C8, C9, C12: three-harness identity apply installs all launchers and rules
   assert.equal(codexOverride.status, 2, `${codexOverride.stdout}${codexOverride.stderr}`);
   assert.match(codexOverride.stderr, /cleaner-override/, codexOverride.stderr);
 
-  // Re-running dry run is clean.
+  // Re-running dry run is clean once the sibling gitconfigs are as the identity step writes them; gh-app's helper line would be replaced.
+  for (const p of ['codex', 'antigravity']) put(h, `.pact/gh-app-${p}.gitconfig`, core.identityGitconfigText({ userHome: h, binary: at(h, 'gh-app-auth'), app: APP_PINS.apps[p], xdg: false }));
   assert.match(install(repo, h).stdout, /^Nothing to do\.\r?$/m);
 });
 
@@ -861,8 +862,8 @@ test('PACT-287: with no gh-app-auth config for Claude Code the install refuses, 
   assert.equal(existsSync(at(h, CLAUDE_SETTINGS)), false);
 });
 
-// PACT-287 claim 4: the owner lines the install refuses below the marker, and a github.com rewrite in the owner's own gitconfig.
-test('PACT-287: a url section below the agent gitconfig\'s marker refuses by section name; a github.com rewrite in ~/.gitconfig is a warning', async t => {
+// PACT-287 claim 4: the owner lines the install refuses below the marker, and a github.com rewrite in a file the owner's gitconfig includes.
+test('PACT-287: a url section below the agent gitconfig\'s marker refuses by section name; a github.com rewrite in a file ~/.gitconfig includes is a warning', async t => {
   const repo = ghRepo(t, { gate: true });
   const h = await seedIdentityHome(t);
   const cfg = readFileSync(at(h, '.pact/gh-app-claude.gitconfig'), 'utf8');
@@ -871,14 +872,15 @@ test('PACT-287: a url section below the agent gitconfig\'s marker refuses by sec
   refused(r, /holds, below its marker, url; the install refuses those there\./);
   assert.ok(!r.out.includes('tok-never-shown'), 'no subsection');
   put(h, '.pact/gh-app-claude.gitconfig', `${cfg}[credential "https://example.org"]\n\thelper = store\n`);
-  put(h, '.gitconfig', '[url "git@github.com:"]\n\tinsteadOf = https://github.com/\n');
+  put(h, 'more.gitconfig', '[url "git@github.com:"]\n\tinsteadOf = https://github.com/\n');
+  put(h, '.gitconfig', `[include]\n\tpath = ${at(h, 'more.gitconfig').replaceAll('\\', '/')}\n`);
   const ok = install(repo, h, { env: NO_SESSION });
   passed(ok);
-  assert.match(ok.stdout, /^WARN: ~\/\.gitconfig rewrites github\.com addresses \(url\.\*\.insteadOf\), so git sends those pushes another way, as you, around the app\.\r?$/m, ok.out);
+  assert.match(ok.stdout, /^WARN: your global git config rewrites github\.com addresses \(url\.\*\.insteadOf\), so git sends those pushes another way, as you, around the app\.\r?$/m, ok.out);
 });
 
 // PACT-287: an older install's gh-app files, keys and shim go; its key folder and keys are named, never touched.
-test('PACT-287: over an older install, the dry run names gh-app\'s files, its key folder and the owner\'s key steps; the apply removes the files, the shim and the old keys, and leaves the key folder', async t => {
+test('PACT-287: over an older install, the dry run names gh-app\'s files, its helper line, its key folder and the owner\'s key steps; the apply removes the files, the shim, the helper line and the old keys, and leaves the key folder', async t => {
   const repo = ghRepo(t, { gate: true });
   const h = await seedIdentityHome(t);
   passed(applyBound(repo, h, { env: NO_SESSION }));
@@ -887,6 +889,9 @@ test('PACT-287: over an older install, the dry run names gh-app\'s files, its ke
   put(h, '.pact/gh-app-calls.json', {});
   put(h, '.pact/gh-shim/gh', '#!/bin/sh\n');
   put(h, `${core.IDENTITY_OLD_KEY_FOLDER}/claude.pem`, 'KEY-NEVER-SHOWN');
+  // The agent gitconfig as gh-app.mjs wrote it, with its helper line.
+  const oldLine = `  helper = !"/usr/bin/node" "${at(h, '.pact/tools/gh-app.mjs').replaceAll('\\', '/')}" git-credential --provider claude`;
+  put(h, '.pact/gh-app-claude.gitconfig', `[user]\n  name = pact-agent[bot]\n[credential "https://github.com"]\n  helper =\n${oldLine}\n`);
   const settings = json(h, CLAUDE_SETTINGS);
   settings.env = { ...settings.env, PATH: 'old-path', PACT_GH_PROVIDER: 'claude' };
   put(h, CLAUDE_SETTINGS, settings);
@@ -902,8 +907,12 @@ test('PACT-287: over an older install, the dry run names gh-app\'s files, its ke
   assert.match(dry.stdout, /^ {2}~\/\.local\/share\/the-pact-gh-app\/: gh-app's old key folder; the install leaves it for you\r?$/m, dry.out);
   for (const l of core.IDENTITY_OLD_KEY_STEPS) assert.ok(dry.stdout.includes(l), l);
   assert.match(dry.stdout, /^ {2}- env\.PATH\r?$/m, dry.out);
+  assert.match(dry.stdout, /^ {2}claude: the apply rewrites the pact part of ~\/\.pact\/gh-app-claude\.gitconfig, replacing the old gh-app helper line, /m, dry.out);
   assert.ok(!dry.out.includes('KEY-NEVER-SHOWN'));
-  passed(applyBound(repo, h, { env: NO_SESSION }));
+  const applied = applyBound(repo, h, { env: NO_SESSION });
+  passed(applied);
+  for (const l of core.IDENTITY_OLD_KEY_STEPS) assert.ok(applied.stdout.includes(l), l);
+  assert.ok(!readFileSync(at(h, '.pact/gh-app-claude.gitconfig'), 'utf8').includes('gh-app.mjs'), 'the old helper line is gone');
   for (const rel of core.IDENTITY_OLD_FILES) assert.equal(existsSync(at(h, rel)), false, rel);
   assert.equal(existsSync(at(h, '.pact/gh-shim')), false, 'the shim folder goes once empty');
   assert.ok(existsSync(at(h, `${core.IDENTITY_OLD_KEY_FOLDER}/claude.pem`)), 'the key folder stays');

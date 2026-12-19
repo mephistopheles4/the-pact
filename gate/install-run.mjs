@@ -7,6 +7,7 @@
 // are shown, and the bootstrap's clock stops the whole run until CHECKS DONE.
 // Every decision is a function in install-core.mjs; every read and write is
 // in install-io.mjs. No error's own text is ever printed.
+import { spawnSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, unlinkSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -15,6 +16,7 @@ import * as deps from './deps.mjs';
 import * as core from './install-core.mjs';
 import * as harness from './harnesses.mjs';
 import { renderHarnesses } from './harness-render.mjs';
+import { findProgram } from './install-identity.mjs';
 import * as io from './install-io.mjs';
 import { FOLD_CASE } from './paths.mjs';
 
@@ -495,14 +497,22 @@ async function main() {
     if (refused.length) throw refusal('identity-gitconfig-tail', `the agent gitconfig ~/${gitconfigRel(p)} holds, below its marker, ${refused.join(', ')}; the install refuses those there.`);
     idLines.push(`  ${p}: the apply ${text === null ? 'writes' : 'rewrites the pact part of'} ~/${gitconfigRel(p)}${text === null && p !== 'antigravity' ? ' (first the helper reset alone, before the keys that name it)' : ''}${text !== null && core.oldHelperIn(text) ? ', replacing the old gh-app helper line' : ''}, and pins the app in ~/.pact/github.json`);
   }
-  // The providers whose env keys name an agent gitconfig that doesn't exist yet: the apply writes the placeholder first.
-  const placeholderFor = ghProviders.filter(p => p !== 'antigravity' && !io.present(live(home, gitconfigRel(p))));
+  // The agent gitconfigs the apply writes before any env key: the helper reset alone where none exists yet, for each
+  // provider whose keys name one, and in place of an older gh-app helper line, keeping the owner's lines below the marker.
+  const placeholderFor = new Map();
+  for (const p of ghProviders) {
+    const text = gitconfigText(p);
+    if (text === null && p !== 'antigravity') placeholderFor.set(p, core.IDENTITY_GITCONFIG_PLACEHOLDER);
+    else if (text !== null && core.oldHelperIn(text)) placeholderFor.set(p, `${core.IDENTITY_GITCONFIG_PLACEHOLDER}${core.IDENTITY_OWNER_MARKER}\n${core.identityGitconfigSplit(text).owner}`);
+  }
   if (ghProviders.length) {
     idLines.unshift(`  the apply installs gh-app-auth ${core.GH_APP_AUTH.tag} with gh as you, checks its sha256, reads each app from GitHub as you, then reads the helpers back`);
-    for (const rel of ['.gitconfig', '.config/git/config']) {
-      const t = io.isFile(live(home, rel)) ? io.readOptional(live(home, rel)) : null;
-      if (t !== null && core.githubRewrites(t.toString('utf8')) > 0) idLines.push(`WARN: ~/${rel} rewrites github.com addresses (url.*.insteadOf), so git sends those pushes another way, as you, around the app.`);
-    }
+    if (findProgram('gh', process.env, process.platform) === null) idLines.push('WARN: agent-identity is on, but gh (GitHub CLI) is not on PATH; the apply\'s identity step needs it and refuses without it.');
+    // The owner's global git config with every file it includes, as git reads it, under the home the install writes to.
+    const git = findProgram('git', process.env, process.platform);
+    const gitEnv = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(?:GIT_|XDG_CONFIG_HOME$)/i.test(k))), HOME: home, USERPROFILE: home };
+    const read = git === null ? null : spawnSync(git, ['config', '-z', '--global', '--includes', '--get-regexp', '^url\\..*\\.(push)?insteadof$'], { cwd: home, env: gitEnv, encoding: 'utf8', windowsHide: true, timeout: 60000 });
+    if (read !== null && !read.error && core.githubRewritesFromGit(read.stdout ?? '') > 0) idLines.push('WARN: your global git config rewrites github.com addresses (url.*.insteadOf), so git sends those pushes another way, as you, around the app.');
   }
   for (const l of idPlan.lines) idLines.push(`  ${l.line}`, ...(l.line.includes('CLAUDE_CODE_REMOTE') ? [] : core.identitySetupLines(l.provider, setupOwner)));
   // Off: what the switch wrote, while the last install had it on.
@@ -675,7 +685,7 @@ async function main() {
   // An agent the record lists that is now yours needs the record rewritten without it.
   const yoursListed = record ? p.yours.some(rel => record.files.some(e => e.path === rel)) : false;
   const linksWill = links.add.length || links.remove.length || (record && record.links.length !== links.keep.length);
-  const nothing = !(p.overwrite.length || p.add.length || p.delete.length || linksWill || settingsWill || hooksWill.length || policyWill || policyMarked || identityRemovals.length || placeholderFor.length || JSON.stringify(codexPlan.record) !== JSON.stringify(codexRecorded) || stale || yoursListed || !record);
+  const nothing = !(p.overwrite.length || p.add.length || p.delete.length || linksWill || settingsWill || hooksWill.length || policyWill || policyMarked || identityRemovals.length || placeholderFor.size || JSON.stringify(codexPlan.record) !== JSON.stringify(codexRecorded) || stale || yoursListed || !record);
 
   // One block per harness, the pact's own files first.
   for (const l of harnessLines(choice)) say(l);
@@ -817,9 +827,10 @@ async function main() {
     writeRecord();
     say(`merged ${f.path}`);
   };
-  // PACT-287: an env key never names a missing agent gitconfig, so the placeholder goes before any key is written.
-  for (const p of placeholderFor) {
-    io.writeReplacing(live(home, gitconfigRel(p)), Buffer.from(core.IDENTITY_GITCONFIG_PLACEHOLDER, 'utf8'));
+  // PACT-287: an env key never names a missing agent gitconfig, or one with an older helper line, so the placeholder
+  // goes before any key is written.
+  for (const [p, text] of placeholderFor) {
+    io.writeReplacing(live(home, gitconfigRel(p)), Buffer.from(text, 'utf8'));
     say(`wrote ~/${gitconfigRel(p)} (the helper reset alone, until the identity step writes it)`);
   }
   // A hook goes before the files it runs are deleted, and comes after the files it runs are written, so no entry names a missing wrapper.

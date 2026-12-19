@@ -376,6 +376,8 @@ export const NEXT_FOR = Object.freeze({
   'identity-gh-missing': 'NEXT: install GitHub CLI (gh) and sign in with gh auth login in your own terminal, then run the install again.',
   'identity-gh': IDENTITY_AGAIN,
   'identity-manifest': `NEXT: run gh extension remove app-auth in your own terminal, then run the install again; it installs the pinned release.`,
+  'identity-install-read': "NEXT: the owner installs the app on the repository the line names, with only selected repositories, then runs the install again.",
+  'identity-digest-remove': 'NEXT: run gh extension remove app-auth in your own terminal, then stop and tell the owner: the gh-app-auth binary gh installed is not the pinned release.',
   'identity-digest': 'NEXT: stop and tell the owner: the gh-app-auth binary gh installed is not the pinned release, so the install removed it. Run the install again only once the owner has checked why.',
   'identity-digest-unpinned': 'NEXT: stop and tell the owner: this commit pins no digest for this platform\'s gh-app-auth, so a pact change must add it before the switch can be on here.',
   'identity-keyring-linux': 'NEXT: start a Secret Service (gnome-keyring or KeePassXC) in a desktop session, rerun setup so the key goes into it, then run the install again.',
@@ -2824,13 +2826,22 @@ export const GH_APP_AUTH_DATA_REL = '.config/gh/extensions/gh-app-auth';
 export const GH_APP_AUTH_DATA_KNOWN = Object.freeze(['config.yml']);
 /** The permissions an agent app may hold (PACT-287 S3.D6); any other refuses. */
 export const IDENTITY_APP_PERMISSIONS = Object.freeze(['contents', 'pull_requests', 'issues', 'metadata']);
-/** The repository the installation read runs against, under the pinned owner: the pact's own. */
+/** The repository the installation read runs against when the pact clone's origin is not under the pinned owner. */
 export const IDENTITY_CHECK_REPO = 'the-pact';
+/**
+ * The repository the installation read runs against: the name of the pact clone's own origin, a github.com
+ * address, when its owner is `owner` (compared without letter case, as GitHub does), else IDENTITY_CHECK_REPO.
+ * @param {string | null} origin @param {string} owner
+ */
+export function identityCheckRepo(origin, owner) {
+  const m = /^(?:https:\/\/(?:[^@/]+@)?github\.com\/|ssh:\/\/git@github\.com\/|git@github\.com:)([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+?)(?:\.git)?\/?$/.exec((origin ?? '').trim());
+  return m && m[1].toLowerCase() === owner.toLowerCase() && m[2] !== '.' && m[2] !== '..' ? m[2] : IDENTITY_CHECK_REPO;
+}
 
 /** The gh environment's env keys (PACT-186 S2.5): the placeholder gh config folder and the four token keys, set empty. */
 export const GH_ENV_KEYS = Object.freeze(['GH_CONFIG_DIR', 'GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN']);
 /** The env keys the switch owns in settings.json and Codex's set table: set while it is on, recorded, and removed only while still as recorded. */
-export const IDENTITY_ENV_KEYS = Object.freeze(['GIT_CONFIG_GLOBAL', 'GIT_TERMINAL_PROMPT', 'GCM_INTERACTIVE', ...GH_ENV_KEYS, 'GH_APP_AUTH_CONFIG']);
+export const IDENTITY_ENV_KEYS = Object.freeze(['GIT_CONFIG_GLOBAL', 'GIT_TERMINAL_PROMPT', 'GCM_INTERACTIVE', 'GIT_ASKPASS', ...GH_ENV_KEYS, 'GH_APP_AUTH_CONFIG']);
 /** The keys an older install set and the switch no longer does: read from the record, and dropped on the next apply while still as recorded. */
 export const IDENTITY_ENV_RETIRED = Object.freeze(['PACT_GH_PROVIDER', 'PATH']);
 const IDENTITY_ENV_KNOWN = Object.freeze([...IDENTITY_ENV_KEYS, ...IDENTITY_ENV_RETIRED]);
@@ -2848,7 +2859,8 @@ export const ghAppAuthConfigPath = (home, provider = 'claude') => (provider === 
 export const ghAppAuthConfigRel = (provider = 'claude') => (provider === 'antigravity' ? `${GH_APP_AUTH_DATA_REL}/config.yml` : `.pact/gh-app-auth/${provider}.yml`);
 /**
  * The value the install gives each switch-owned key for a provider, a Map in key order (PACT-287 S3.D7): the agent
- * gitconfig, no prompts, the placeholder gh config folder, the four token keys empty, and the provider's config.
+ * gitconfig, no prompts, no askpass program (an empty GIT_ASKPASS also skips core.askPass and SSH_ASKPASS), the
+ * placeholder gh config folder, the four token keys empty, and the provider's config.
  * @param {string} home
  * @param {string} [provider]
  */
@@ -2856,6 +2868,7 @@ export const identityEnvWanted = (home, provider = 'claude') => new Map([
   ['GIT_CONFIG_GLOBAL', identityGitconfigPath(home, provider)],
   ['GIT_TERMINAL_PROMPT', '0'],
   ['GCM_INTERACTIVE', 'never'],
+  ['GIT_ASKPASS', ''],
   ['GH_CONFIG_DIR', ghConfigDir(home)],
   ['GH_TOKEN', ''],
   ['GITHUB_TOKEN', ''],
@@ -2965,7 +2978,7 @@ export const IDENTITY_OLD_KEY_FOLDER = '.local/share/the-pact-gh-app';
 export const oldHelperIn = (/** @type {string} */ text) => /^\s*helper\s*=.*gh-app\.mjs/im.test(text);
 /** The owner's steps to remove the old gh-app keys from every store, headed by when to take them. */
 export const IDENTITY_OLD_KEY_STEPS = Object.freeze([
-  'NOTE: the old gh-app keys stay in your key stores; remove them only after live checks 7 and 8 pass, and on your own sign-off (docs/agent-identity.md):',
+  'NOTE: the old gh-app keys stay in your key stores; remove them only after an agent push and a PR have worked as the app in every harness, and on your own sign-off (docs/agent-identity.md):',
   '  Windows: Credential Manager, Windows Credentials, Generic Credentials: each item named the-pact/gh-app/<provider>/...',
   '  macOS: security delete-generic-password -a the-pact -s the-pact/gh-app/<provider>/key, and the same for each the-pact/gh-app/... item Keychain Access lists',
   '  Linux with a Secret Service: secret-tool clear pact-store the-pact',
@@ -3088,20 +3101,29 @@ export function identityGitconfigSplit(whole) {
  * The sections in the owner's lines below the marker that the install refuses (PACT-287 S3.D3), by section name
  * only, never a subsection or a value: a key before any section (it would join the pact's last section), and any
  * credential, url, http, include or includeIf section, except a credential section for https and one host other
- * than github.com. Empty when none.
+ * than github.com; and, by key, core.askPass and core.sshCommand in any letter case. Empty when none.
  */
 export function identityOwnerLinesRefused(owner) {
   const found = new Set();
   const lines = owner.split(/\r?\n/);
   const firstKey = lines.find(l => !/^\s*(?:[#;].*)?$/.test(l));
   if (firstKey !== undefined && !/^\s*\[/.test(firstKey)) found.add('a key before any section');
+  let section = null;
   for (const l of lines) {
+    let rest = l;
     for (const m of l.matchAll(/\[\s*([^\]\s"]+)\s*(?:"((?:[^"\\]|\\.)*)")?\s*\]/g)) {
       const name = m[1].toLowerCase();
+      section = m[2] === undefined ? name : `${name} "`;
+      rest = l.slice((m.index ?? 0) + m[0].length);
       if (!/^(?:credential|url|http|include|includeif)(?:\.|$)/.test(name)) continue;
       if (name === 'credential' && m[2] !== undefined && otherHttpsHost(m[2])) continue;
       found.add(name.split('.')[0] === 'includeif' ? 'includeIf' : name.split('.')[0]);
     }
+    const key = /^\s*([A-Za-z][A-Za-z0-9-]*)\s*(?:=|$|[#;])/.exec(rest)?.[1]?.toLowerCase();
+    if (key === undefined) continue;
+    const dotted = section === 'core' ? key : section?.startsWith('core.') ? `${section.slice(5)}.${key}` : null;
+    if (dotted === 'askpass') found.add('core.askPass');
+    if (dotted === 'sshcommand') found.add('core.sshCommand');
   }
   return [...found].sort();
 }
@@ -3137,7 +3159,20 @@ export function identityReadBack(text, helper) {
   return runs.length === 1 && runs[0] === helper ? null : `git would run ${runs.length} helper(s) for https://github.com, not gh-app-auth's alone`;
 }
 
-/** The url sections of a gitconfig's text that rewrite a github.com address (`insteadOf`, `pushInsteadOf`): a count, never a value. */
+/**
+ * The rewrites of a github.com address (`insteadOf`, `pushInsteadOf`) in `git config -z --global --includes
+ * --get-regexp` output, so every file the global config includes counts: a count, never a value.
+ */
+export function githubRewritesFromGit(text) {
+  let n = 0;
+  for (const e of text.split('\0')) {
+    const nl = e.indexOf('\n');
+    if (nl < 0) continue;
+    if (/^url\..*\.(?:push)?insteadof$/i.test(e.slice(0, nl)) && /github\.com/i.test(e.slice(nl + 1))) n += 1;
+  }
+  return n;
+}
+/** The same count over one gitconfig file's text. */
 export function githubRewrites(text) {
   let section = '';
   let n = 0;

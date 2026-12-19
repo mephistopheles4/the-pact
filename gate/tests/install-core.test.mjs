@@ -1486,17 +1486,20 @@ test('PACT-186 C3: the install\'s placeholder equals gh-app.mjs\'s and the guard
   assert.ok(core.guardLauncherText('claude').includes('call node "%~dp0claude.mjs"') && !core.guardLauncherText('claude').includes('Node upgrade'));
 });
 
-// PACT-186 C2, C5, PACT-287: the switch's nine keys; a key the owner changed stays on off.
-test('PACT-186 C2, C5: the plan sets nine keys, a case twin is a conflict, its dry-run lines hide three values, and leaving drops only the keys still as recorded', () => {
+// PACT-186 C2, C5, PACT-287: the switch's ten keys; a key the owner changed stays on off.
+test('PACT-186 C2, C5: the plan sets ten keys, an owner\'s own GIT_ASKPASS or a case twin is a conflict, its dry-run lines hide three values, and leaving drops only the keys still as recorded', () => {
   const live = env => core.readSettings(JSON.stringify({ env }));
   const wanted = core.identityEnvWanted('C:\\Users\\u');
   assert.deepEqual([...wanted.keys()], [...core.IDENTITY_ENV_KEYS]);
   assert.equal(wanted.get('GH_CONFIG_DIR'), 'C:/Users/u/.pact/gh-config');
   const on = core.identityEnvPlan(live({}), true, {}, wanted);
-  assert.equal(on.set.size, 9);
+  assert.equal(on.set.size, 10);
   const lines = core.settingsChanges(live({}), new Map(), undefined, undefined, on).join('\n');
   assert.ok(!lines.includes('gh-config') && !lines.includes('gh-app-auth/') && !lines.includes('Users'), lines);
   assert.match(lines, /set env\.GH_TOKEN = ""/);
+  assert.match(lines, /set env\.GIT_ASKPASS = ""/);
+  // Bad case: an askpass program the owner set stays theirs, and the plan refuses to take it over.
+  assert.deepEqual(core.identityEnvPlan(live({ GIT_ASKPASS: '/x/askpass' }), true, {}, wanted).conflicts, ['GIT_ASKPASS']);
   assert.match(lines, /set env\.GH_APP_AUTH_CONFIG \(the provider's gh-app-auth config\)/);
   assert.deepEqual(core.identityEnvPlan(live({ gh_config_dir: 'x' }), true, {}, wanted).conflicts, ['GH_CONFIG_DIR']);
   assert.deepEqual(core.identityEnvPlan(live({ Gh_App_Auth_Config: 'x' }), true, {}, wanted).conflicts, ['GH_APP_AUTH_CONFIG']);
@@ -1521,7 +1524,7 @@ const codexOn = (text, recorded = {}, wanted = CODEX_WANTED) => core.codexEnvPla
 const TABLE_LINES = [...CODEX_WANTED].map(([k, v]) => `${k} = ${JSON.stringify(v)}`);
 const CODEX_KEYS = [...core.IDENTITY_ENV_KEYS, core.CODEX_LOGIN_KEY];
 const CODEX_RECORD = { ...Object.fromEntries(CODEX_WANTED), [core.CODEX_LOGIN_KEY]: 'false' };
-test('PACT-254 C5, PACT-260: on, the nine keys go into a new [shell_environment_policy.set] table and allow_login_shell = false goes before the first header, with every other byte kept; a second run changes nothing; off restores the file byte for byte', () => {
+test('PACT-254 C5, PACT-260: on, the ten keys go into a new [shell_environment_policy.set] table and allow_login_shell = false goes before the first header, with every other byte kept; a second run changes nothing; off restores the file byte for byte', () => {
   const owner = '\uFEFFmodel = "x" # mine\r\n\r\n[tui]\r\nnote = """\r\n[shell_environment_policy.set]\r\nGH_TOKEN = "no"\r\n"""\r\n';
   const on = codexOn(owner);
   assert.equal(on.refusal, null);
@@ -1581,7 +1584,7 @@ test('PACT-254 C6: the plan refuses, naming keys only, an owner\'s key or case t
   // A recorded key the owner changed since is theirs now.
   const on = codexOn('');
   refused(codexOn(on.next.replace('GH_TOKEN = ""', `GH_TOKEN = "${secret}"`), on.record), 'codex-env', /set\.GH_TOKEN;/);
-  refused(codexOn('[shell_environment_policy]\ninclude_only = ["PATH", "GH_*"]\n'), 'codex-env-include', /would drop GIT_CONFIG_GLOBAL and GIT_TERMINAL_PROMPT and GCM_INTERACTIVE and GITHUB_TOKEN and GITHUB_ENTERPRISE_TOKEN from/);
+  refused(codexOn('[shell_environment_policy]\ninclude_only = ["PATH", "GH_*"]\n'), 'codex-env-include', /would drop GIT_CONFIG_GLOBAL and GIT_TERMINAL_PROMPT and GCM_INTERACTIVE and GIT_ASKPASS and GITHUB_TOKEN and GITHUB_ENTERPRISE_TOKEN from/);
   refused(codexOn('shell_environment_policy.include_only = [ENV]\n'), 'codex-env-include', /not a list of plain strings/);
   // PACT-260: a filters include is an include_only too; a value other than include or exclude can't be read.
   refused(codexOn('[shell_environment_policy.filters]\n"PATH" = "include"\n'), 'codex-env-include', /filters would drop GIT_CONFIG_GLOBAL and/);
