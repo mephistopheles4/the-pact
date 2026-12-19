@@ -131,7 +131,7 @@ flowchart LR
 - plugins and skills
 - this repo's publisher
 - CI actions and dependencies, the type checker's npm packages among them
-- the pact's own npm packages (`pact/deps`, today `yaml`, `mdast-util-from-markdown`, `jsonc-parser`, `diff` and `entities`): run by the install's check in its stage, by the gate's tests in CI and athanor, and from `~/.pact/deps` by any installed tool or hook that imports one and by the builder kit (`~/.pact/builder/gate/`), which reads JSON and writes its diff through them; the poster's outbound scan decodes HTML5's named references with `entities`
+- the pact's own npm packages (`pact/deps`, today `yaml`, `mdast-util-from-markdown`, `jsonc-parser`, `diff`, `entities` and `@inquirer/password`): run by the install's check in its stage, by the gate's tests in CI and athanor, and from `~/.pact/deps` by any installed tool or hook that imports one and by the builder kit (`~/.pact/builder/gate/`), which reads JSON and writes its diff through them; the poster's outbound scan decodes HTML5's named references that hide a character with `entities`; signet's setup reads the agent identity's token through `@inquirer/password`, so that package's code runs while the owner pastes it
 - `mise` configs
 - a program a clone or version pin supplies that runs by bare name
 - the pinned design system inlined into Scriptorium
