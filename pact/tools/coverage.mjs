@@ -26,7 +26,7 @@
 //                              /not-listed, /tls, /cloud, /key, /secret, /personal or /internal
 // `entries` prints the file alone, so it can be redirected into one.
 //
-// Node 24 or later, ESM, node: built-ins only. Every rule is an exported
+// Node 24 or later, ESM. Every rule is an exported
 // function that takes what it needs as parameters; only main reads the real
 // values, and main runs only when this file is the entry script. No flag, file
 // or variable reaches the `fetch` it sends with.

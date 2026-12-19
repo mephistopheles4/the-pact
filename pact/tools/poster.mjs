@@ -71,7 +71,7 @@
 // Output names rules, fields, positions and sizes, never the text itself; the
 // NEXT: line holds fixed words, a page and a login. It never retries.
 //
-// Node 24 or later, ESM, node: built-ins only. Every rule is an exported
+// Node 24 or later, ESM. Every rule is an exported
 // function that takes gh and the environment as inputs, so its tests need no
 // gh and no network. Only main reads the real values, and main runs only when
 // this file is the entry script.

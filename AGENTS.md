@@ -59,6 +59,23 @@ this repo; [`docs/reference.md`](docs/reference.md) says what is here.
   [The type check](docs/agents/gate-tests.md#the-type-check).
 - Tier picks, and writing a gate test: [gate tests](docs/agents/gate-tests.md).
 
+## Dependencies
+
+- **A maintained package or a standard tool comes first.** Before you
+  hand-write a parser, validator, argument reader, walk, lock, diff, spawn
+  or client, look for one that covers it. New code a known package already
+  covers names, in its pull request, the requirement no package meets.
+- **Not reasons against one:** being the first dependency, "safety" with no
+  named attack, or star counts.
+- **Packages go in `pact/deps`,** locked, installed with
+  `npm ci --ignore-scripts` and audited in CI. The root `package.json` stays
+  free of dependencies, because `npx` ignores its lockfile.
+- **The bootstrap,** `bin/pact.mjs` and `gate/install.mjs`, runs before
+  anything is installed and imports only `node:` built-ins.
+- Don't write "node: built-ins only" or "zero dependencies" in a file's
+  header unless it records a requirement, as the bootstrap's does.
+  [ADR 0214](docs/adr/0214-packages-are-the-default.md).
+
 ## In the same change
 
 - After a change to the pact text, the builder or

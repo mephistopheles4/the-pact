@@ -68,7 +68,7 @@
 // Exit codes: 0 done (a refused git-credential call too), 1 refused or
 // failed, 2 a usage fault.
 //
-// Node 24 or later, ESM, node: built-ins only. Every side effect goes through
+// Node 24 or later, ESM. Every side effect goes through
 // one `io` object (platform, fetch, credStore, spawn, now, fs, env, cwd, stdin,
 // out, err), so a test injects fakes and the suite runs on every platform.
 // Paths are this machine's (its separator and PATH delimiter), whatever

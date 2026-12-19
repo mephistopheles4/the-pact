@@ -39,7 +39,7 @@
 // hook acts only in a main session (a Claude Code subagent's input carries
 // agent_id; a Codex subagent's hooks carry its parent's session id), makes no network call, and on any error exits 0 with no output.
 //
-// Node 24 or later, ESM, node: built-ins only.
+// Node 24 or later, ESM.
 
 import { spawnSync } from 'node:child_process';
 import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, renameSync, writeFileSync } from 'node:fs';

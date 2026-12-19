@@ -1,0 +1,21 @@
+# Packages are the default
+
+PACT-299. Supersedes in part [ADR 0122](0122-the-poster-scan-reads-page-faithful-copies-beside-a-frozen-floor.md), already superseded by 0177, for its "the poster has no dependencies" reason against a markdown parser.
+
+## Decision
+
+- **A maintained package or a standard tool comes before new hand-written code.** That covers parsers, validators, argument readers, directory walks, file locks, diffs, process spawning and clients. New code that a known package already covers names, in its pull request, the requirement no package meets.
+- **These are not reasons against a package:** being the first dependency, "safety" with no named attack, and star counts, which are not evidence either way.
+- **Where packages go.** The pact's packages go in `pact/deps`: locked by its `package-lock.json` (sha512, from npm's registry), installed with `npm ci --ignore-scripts`, and audited at `high` in CI (PACT-290). The type checker's stay in `typecheck/` ([ADR 0184](0184-the-type-check-holds-todays-complaints-as-a-baseline.md)).
+- **The root `package.json` stays free of dependencies.** It is what `npx` fetches, and `npx` installs a package's dependencies without its lockfile (npm honours only `npm-shrinkwrap.json`) and runs their scripts. `gate/tests/package.test.mjs` holds this.
+- **The bootstrap imports only `node:` built-ins.** `bin/pact.mjs` and `gate/install.mjs` run before anything is installed ([ADR 0039](0039-the-install-is-a-node-bootstrap-and-a-staged-runner.md)).
+- **File headers stop saying "node: built-ins only" or "zero dependencies"** unless the line records a requirement, as the bootstrap's does. The line was copied from file to file, and a session read it as a rule.
+
+## Why
+
+The owner, 2026-12-18 (PACT-288, PACT-290): dependencies are welcome, and "first dependency" and "safety" are not reasons. No rule or ADR ever said the pact takes no packages. The habit came from the header line and from ADR 0122's reasoning, and each new session read them and wrote the next hand-rolled parser.
+
+## What it costs
+
+- **More of what the threat model's `What you install and CI run` accepts:** packages from npm's registry, held by the lock, `--ignore-scripts` and the audit.
+- **The install has to carry `pact/deps`** to every harness and OS. PACT-290 settles how.

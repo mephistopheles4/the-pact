@@ -25,7 +25,7 @@
 // agent_id), reads at most the last 256 KB of the transcript, makes no network
 // call, never blocks, and on any error exits 0 with no output.
 //
-// Node 24 or later, ESM, node: built-ins only. It runs on the `node` found on
+// Node 24 or later, ESM. It runs on the `node` found on
 // the PATH, which need not be the installer's.
 
 import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, statSync, writeFileSync } from 'node:fs';
