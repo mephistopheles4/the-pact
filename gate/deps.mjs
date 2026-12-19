@@ -201,6 +201,7 @@ export function nativeFile(/** @type {string} */ root) {
  * @param {Record<string, string | undefined>} env
  */
 export function runNpm(cli, args, dir, env) {
+  // @@TEST-NPM-HOOK@@
   const r = spawnSync(process.execPath, [cli, ...args], { cwd: dir, env, encoding: 'utf8', maxBuffer: 1 << 26, windowsHide: true, timeout: 240000 });
   return { status: r.status, out: `${r.stdout ?? ''}\n${r.stderr ?? ''}` };
 }

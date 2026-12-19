@@ -59,11 +59,11 @@ export function commitAll(root, msg = 'test') {
  * before the commit. The harness never reads the pact's agent list (#151), so
  * an agent-file change doesn't pick every install test.
  */
-export function makeRepo(t, mutate) {
-  return buildRepo(tempDir(t, 'pact-repo-'), mutate);
+export function makeRepo(t, mutate, { npm = 'planted' } = {}) {
+  return buildRepo(tempDir(t, 'pact-repo-'), mutate, npm);
 }
 
-function buildRepo(root, mutate) {
+function buildRepo(root, mutate, npm = 'planted') {
   // The install drops gate/tests before any check, so the copy leaves it out.
   const skip = new Set(COPY_SKIP.map(rel => join(REPO, ...rel.split('/'))));
   for (const d of COPY_DIRS) {
@@ -76,6 +76,7 @@ function buildRepo(root, mutate) {
   }
   writeFileSync(join(root, '.gitignore'), 'settings.json\n');
   plantRefresh(root);
+  if (npm === 'planted') plantNpm(root);
   if (mutate) mutate(root);
   git(root, 'init', '-q', '-b', 'main');
   git(root, 'config', 'user.email', 'test@example.invalid');
@@ -110,6 +111,26 @@ function plantRefresh(root) {
   const s = readFileSync(p, 'utf8');
   assert.equal(s.split(IDENTITY_HOOK).length, 2, 'the bootstrap holds the identity hook once');
   writeFileSync(p, s.replace(IDENTITY_HOOK, () => IDENTITY_STAND_IN));
+}
+
+// PACT-303: since PACT-296 each install starts npm three times (four on an
+// apply, with two npm ci runs), and the install tests run hundreds of
+// installs: that tripled the gate, worst on Windows, where a process start
+// and each new file cost most. npm's part of the install is tested once
+// end to end (makeRepo's { npm: 'real' }, in install-smoke) and its pieces
+// in process (deps.test.mjs). Every other repo the harness builds answers
+// npm's version and registry, and copies this checkout's pact/deps tree,
+// which the runner holds to the lockfile, for npm ci. Any other npm call
+// still reaches npm.
+export const NPM_HOOK = '// @@TEST-NPM-HOOK@@';
+const NPM_TREE = join(REPO, 'pact', 'deps', 'node_modules');
+const NPM_STAND_IN = `if (args[0] === '--version') return { status: 0, out: '11.0.0\\n' }; if (args[0] === 'config') return { status: 0, out: 'https://registry.npmjs.org/\\n' }; if (args[0] === 'ci') { process.getBuiltinModule('node:fs').cpSync(${JSON.stringify(NPM_TREE)}, join(dir, 'node_modules'), { recursive: true }); return { status: 0, out: '' }; }`;
+function plantNpm(root) {
+  const p = join(root, 'gate', 'deps.mjs');
+  const s = readFileSync(p, 'utf8');
+  assert.equal(s.split(NPM_HOOK).length, 2, 'deps.mjs holds the npm hook once');
+  assert.ok(existsSync(NPM_TREE), `${NPM_TREE} is missing; run npm ci --prefix pact/deps --ignore-scripts --no-bin-links at the repo root`);
+  writeFileSync(p, s.replace(NPM_HOOK, () => NPM_STAND_IN));
 }
 /** Refuses a run of a bootstrap whose identity step is not planted over. */
 function standInOnly(args) {
