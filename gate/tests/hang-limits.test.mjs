@@ -43,9 +43,11 @@ test('a spawnSync given no timeout is ended at the default, and throws an error 
   assert.match(r.out, /spawnSync .*node.* ran past 300 ms and was ended\nNEXT: /);
 });
 
-test('a spawnSync with no options at all, and one with its own timeout, are each ended by theirs', () => {
+test('a spawnSync with no options at all is ended at the default; one with its own timeout is ended by it and gets its result back, as before', () => {
   assert.match(underPreload('cp.spawnSync(cmd, args);').out, /ran past 300 ms/);
-  assert.match(underPreload('cp.spawnSync(cmd, args, { timeout: 200 });').out, /ran past 200 ms/);
+  // The default is set far past the caller's, so only the caller's own 200 ms can have ended it.
+  const own = underPreload('const r = cp.spawnSync(cmd, args, { timeout: 200 }); process.stdout.write(`${r.status} ${r.error?.code}`);', false);
+  assert.equal(own.out, 'null ETIMEDOUT');
 });
 
 test('execFileSync and execSync given no timeout are ended at the default too, with options and without', () => {
