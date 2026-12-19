@@ -7,10 +7,10 @@ import { createPrivateKey, createPublicKey, generateKeyPairSync, randomBytes, ve
 import { accessSync, chmodSync, closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readSync, readdirSync, realpathSync, renameSync, rmSync, rmdirSync, statSync, unlinkSync, writeFileSync, writeSync } from 'node:fs';
 import { join } from 'node:path';
 import { realIo } from '../../pact/tools/gh-app.mjs';
-
-/** The fake app's permissions, which its installation holds too (PACT-301: a gh token asks for the installation's). */
-export const APP_PERMISSIONS = Object.freeze({ contents: 'write', pull_requests: 'write', issues: 'write', workflows: 'write', actions: 'write', checks: 'read', statuses: 'read', metadata: 'read' });
 import { tempDir } from './tree.mjs';
+
+/** The fake app's permissions, which its installation holds too, so a gh token minted in this world asks for these. */
+export const APP_PERMISSIONS = Object.freeze({ contents: 'write', pull_requests: 'write', issues: 'write', workflows: 'write', actions: 'write', checks: 'read', statuses: 'read', metadata: 'read' });
 
 export const IDS = Object.freeze({ owner: 1000001, app: 2000001, bot: 3000001, inst: 4000001 });
 export const OWNER = 'example-owner';

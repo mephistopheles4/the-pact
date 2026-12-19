@@ -135,7 +135,7 @@ store is locked or fails, `status` prints `key: absent` with
   repo. A read gets each of those at read, less `workflows` and `profile`,
   which GitHub grants only at write. So a permission you grant and accept,
   such as code scanning alerts, reaches `gh` with no change to the pact.
-  - **Never asked for:** `administration`, `repository_hooks`, `environments`,
+  - **The never list, never asked for:** `administration`, `repository_hooks`, `environments`,
     `secrets`, `dependabot_secrets`, `codespaces_secrets`,
     `repository_advisories`, `secret_scanning_alerts`, `actions_variables`,
     `members`, `team_discussions`, `custom_properties_for_organizations`,
@@ -148,7 +148,7 @@ store is locked or fails, `status` prints `key: absent` with
     variable values, or reach past the one repo.
   - **Read at most:** `checks` and `statuses`. At write a session could post
     a passing check or status that `main`'s required checks would take.
-  - **New permissions pass.** The list names what is left out, so a
+  - **New permissions reach sessions.** The never list names what is left out, so a
     permission GitHub adds later reaches sessions once you grant it, until
     the list names it.
   - **Every pinned app.** `--provider` picks any pinned app, so a session can
@@ -243,7 +243,7 @@ store is locked or fails, `status` prints `key: absent` with
     hand after that apply; Codex's refresh writes `gh-app-codex.gitconfig`.
     That refresh also clears each harness's cached tokens, as above; after an
     apply that writes no gh environment, run refresh yourself for each pinned
-    provider when the installed `gh-app.mjs` changed how tokens are minted. The install's bootstrap
+    provider, so cached tokens follow the installed `gh-app.mjs`. The install's bootstrap
     runs it with your own environment, less the gh token keys, `GH_HOST`,
     `GH_DEBUG`, `DEBUG`, `GH_CONFIG_DIR`, the `PACT_GH_` keys and
     `NODE_OPTIONS`, then sets `HOME` and `USERPROFILE` to the home the apply
