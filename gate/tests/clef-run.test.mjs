@@ -23,7 +23,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 const STUB = `
 import { createServer } from 'node:http';
-import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 const [cfgPath, ...args] = process.argv.slice(2);
 const cfg = JSON.parse(readFileSync(cfgPath, 'utf8'));
 const arg = n => args[args.indexOf(n) + 1];
@@ -41,20 +41,22 @@ createServer(async (req, res) => {
     const how = req.headers.authorization === undefined ? 'none' : req.headers.authorization === 'Bearer ' + key ? 'right' : 'wrong';
     if (cfg.propsLog) appendFileSync(cfg.propsLog, how + '\\n');
     if (cfg.anyBearer) { res.writeHead(200); return res.end('{}'); }
-    if (cfg.propsNotReady || (cfg.readyAfterMs && Date.now() - t0 < cfg.readyAfterMs)) { res.writeHead(503); return res.end('{}'); }
+    if (cfg.propsNotReady || (cfg.readyAfterMs && Date.now() - t0 < cfg.readyAfterMs) || (cfg.readyWhen && !existsSync(cfg.readyWhen))) { res.writeHead(503); return res.end('{}'); }
     res.writeHead(how === 'right' ? 200 : 401);
     return res.end('{}');
   }
   if (req.headers.authorization !== 'Bearer ' + key) { res.writeHead(401); return res.end('no'); }
   if (req.url === '/health') {
-    if (cfg.notReady || (cfg.readyAfterMs && Date.now() - t0 < cfg.readyAfterMs)) { res.writeHead(503); return res.end('{}'); }
+    if (cfg.notReady || (cfg.readyAfterMs && Date.now() - t0 < cfg.readyAfterMs) || (cfg.readyWhen && !existsSync(cfg.readyWhen))) { res.writeHead(503); return res.end('{}'); }
     res.writeHead(200, { 'content-type': 'application/json' });
     return res.end('{"status":"ok"}');
   }
   let b = '';
   req.on('data', c => (b += c));
   // 'arrived' is written as the forward reaches the stub, before its answer delay: the forward is in flight from then.
-  req.on('end', () => (cfg.arrived && appendFileSync(cfg.arrived, 'x\\n'), setTimeout(() => {
+  req.on('end', () => {
+    if (cfg.arrived) appendFileSync(cfg.arrived, 'x\\n');
+    const answer = () => {
     appendFileSync(cfg.requests, 'x\\n');
     if (cfg.mode === 'status500') { res.writeHead(500); return res.end('SECRET-SERVER-TEXT'); }
     if (cfg.mode === 'text') { res.writeHead(200); return res.end('SECRET-SERVER-TEXT'); }
@@ -76,7 +78,11 @@ createServer(async (req, res) => {
     const reply = cfg.mode === 'bare' ? out : { model: 'SECRET-SERVER-TEXT', answers: out, usage: { input_tokens: 1, output_tokens: 0 } };
     res.writeHead(200, { 'content-type': 'application/json' });
     res.end(JSON.stringify(reply));
-  }, cfg.answerDelayMs || 0)));
+    };
+    // 'release' holds the answer until the test writes that file; one it never writes holds it for good.
+    const held = () => (cfg.release && !existsSync(cfg.release) ? setTimeout(held, 5) : answer());
+    setTimeout(held, cfg.answerDelayMs || 0);
+  });
 }).listen(Number(arg('--port')), '127.0.0.1');
 `;
 
@@ -437,7 +443,8 @@ test('serve: a forward slower than the idle time is answered, and the idle time 
   const body = { state: {}, questions: QUESTIONS };
   const slow = call({ port, body });
   // Once the forward reaches the stub it is in flight; the clock then moves past the idle time, and the stub's 300 ms
-  // answer delay lets the idle checks run meanwhile.
+  // answer delay lets the idle checks run meanwhile. No check reads the clock while a forward is in flight, so none can be
+  // waited for: a runner stalled past those 300 ms can make this half pass wrongly, never fail wrongly.
   await until(() => existsSync(arrived), 'the forward reaches the stub');
   clock.at += 1000;
   assert.equal((await slow).status, 200, 'the slow forward is answered');
@@ -588,13 +595,16 @@ test('forwardTimeoutMs: 180 s on a CPU backend, 60 s on each GPU backend', () =>
   assert.deepEqual(['cpu', 'vulkan', 'metal'].map(clef.forwardTimeoutMs), [180_000, 60_000, 60_000]);
 });
 
-// #PACT-93 C-U12: scaled by 0.01, the CPU bound is 1.8 s and the GPU bound 0.6 s; the stub answers after 1 s.
-for (const [backend, status] of [['cpu', 200], ['vulkan', 502]]) {
+// #PACT-93 C-U12: scaled by 0.05, the CPU bound is 9 s and the GPU bound 3 s. On the CPU the stub answers after 3.3 s, past
+// the GPU bound, so a forward bound wrongly at the GPU's fails it; only a stall of over 5.7 s fails it wrongly, about 100
+// times the forward's own few tens of ms. On the GPU the stub never answers, so the bound alone ends it, however slow the
+// runner.
+for (const [backend, status, answer] of [['cpu', 200, { answerDelayMs: 3300 }], ['vulkan', 502, { release: 'never-written' }]]) {
   test(`serve: on a ${backend} setup, an answer between the two bounds is ${status}`, async t => {
-    const f = fixture(t, { answerDelayMs: 1000 });
+    const f = fixture(t, answer.release ? { release: join(fixtureDir(t), answer.release) } : answer);
     const setup = JSON.parse(readFileSync(f.p.setup, 'utf8'));
     writeFileSync(f.p.setup, JSON.stringify({ ...setup, backend }));
-    await startServe(t, f, { forwardScale: 0.01 });
+    await startServe(t, f, { forwardScale: 0.05 });
     const { port } = (await ready(f)).run;
     const r = await call({ port, body: { state: {}, questions: QUESTIONS } });
     assert.equal(r.status, status, r.text);
@@ -1022,11 +1032,14 @@ test('ensure: the supervisor and the server get only the named environment, and 
 });
 
 test('ensure: with --wait N and a supervisor that is already starting, it waits for ready', async t => {
-  const f = fixture(t, { readyAfterMs: 1200 });
+  // The stub stays not ready until the test writes readyWhen, so no runner is slow enough to find it ready early.
+  const readyWhen = join(fixtureDir(t), 'ready-now');
+  const f = fixture(t, { readyWhen });
   await startServe(t, f);
   const live = await started(f);
   assert.equal(live.health.ready, false);
   assert.equal((await ensure(f, { wait: 0 })).out.state, 'starting');
+  writeFileSync(readyWhen, '');
   const r = await ensure(f, { wait: 15 });
   assert.equal(r.out.state, 'ready');
   assert.equal(r.code, 0);
@@ -1493,6 +1506,7 @@ test('sweep: a live pid whose port stays closed for 2 s ends nothing and is remo
   const sweep = clef.sweepServer({ dir: f.dir, boundMs: 5000, kill: p => killed.push(p), now: () => clock, pause: async ms => { clock += ms; } });
   assert.equal((await sweep).result, 'dropped');
   assert.ok(clock - t1 >= 2000, 'it waited the 2 s');
+  assert.ok(clock - t1 < 3000, 'and not much past them');
   assert.deepEqual(killed, []);
   assert.ok(alive(other.pid));
 });
