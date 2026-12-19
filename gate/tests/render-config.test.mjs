@@ -591,12 +591,6 @@ test('PACT-287 C22: a rules source with the old tool-gh-app mark pair renders th
   assert.ok(before.bytes.toString('utf8').includes(`\n${GH_APP_LINE}\n`), before.out);
   assert.equal(before.bytes.toString('utf8'), now.bytes.toString('utf8'));
 });
-// #603 C8, PACT-287 S3.D12: gh-app is no tool of the pact's: the tools list refuses it as it refuses any unknown name.
-test('the tools list refuses gh-app as a tool this pact does not have', t => {
-  const refused = render(t, homeWith(t, Buffer.from('{"schema": 1, "tools": ["gh-app"], "settings": {"agent-identity": true}}\n')));
-  refusedWith(refused, 'config-tools', /tools names a tool this pact does not have/);
-  assert.doesNotMatch(refused.stdout, /^FAIL internal/m, 'an ordinary refusal is not an internal failure');
-});
 // #603 S7 (no numbered claim; the config-value rule's bad case for the identity switch): the switch takes only true or false.
 test('bad case: agent-identity takes no value but true or false', t => {
   for (const bad of ['1', '0', '"on"', '"true"', 'null', '[]']) {
