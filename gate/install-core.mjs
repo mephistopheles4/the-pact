@@ -3032,6 +3032,12 @@ function iniValue(v, force = false) {
 }
 
 /** The agent gitconfig's last pact line: the owner's own lines below it are kept. */
+/**
+ * The agent gitconfig the apply writes before the env keys that name it, where none exists yet: the empty helper
+ * reset alone, so git under the keys asks no credential helper at all until the identity step writes the whole file.
+ * A GIT_CONFIG_GLOBAL naming a missing file would leave the system's helpers to answer as the owner.
+ */
+export const IDENTITY_GITCONFIG_PLACEHOLDER = '[credential]\n\thelper =\n';
 export const IDENTITY_OWNER_MARKER = '# pact: the lines below are yours; setup and refresh keep them';
 /** Whether `p` is a helper path the agent gitconfig may name: absolute, with no quote or control character. */
 export const helperPathOk = p => typeof p === 'string' && /^(?:[A-Za-z]:[\\/]|\/)/.test(p) && !/["\p{Cc}]/u.test(p);

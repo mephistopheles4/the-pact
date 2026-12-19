@@ -493,8 +493,10 @@ async function main() {
     const text = gitconfigText(p);
     const refused = text === null ? [] : core.identityOwnerLinesRefused(core.identityGitconfigSplit(text).owner);
     if (refused.length) throw refusal('identity-gitconfig-tail', `the agent gitconfig ~/${gitconfigRel(p)} holds, below its marker, ${refused.join(', ')}; the install refuses those there.`);
-    idLines.push(`  ${p}: the apply ${text === null ? 'writes' : 'rewrites the pact part of'} ~/${gitconfigRel(p)}${text !== null && core.oldHelperIn(text) ? ', replacing the old gh-app helper line' : ''}, and pins the app in ~/.pact/github.json`);
+    idLines.push(`  ${p}: the apply ${text === null ? 'writes' : 'rewrites the pact part of'} ~/${gitconfigRel(p)}${text === null && p !== 'antigravity' ? ' (first the helper reset alone, before the keys that name it)' : ''}${text !== null && core.oldHelperIn(text) ? ', replacing the old gh-app helper line' : ''}, and pins the app in ~/.pact/github.json`);
   }
+  // The providers whose env keys name an agent gitconfig that doesn't exist yet: the apply writes the placeholder first.
+  const placeholderFor = ghProviders.filter(p => p !== 'antigravity' && !io.present(live(home, gitconfigRel(p))));
   if (ghProviders.length) {
     idLines.unshift(`  the apply installs gh-app-auth ${core.GH_APP_AUTH.tag} with gh as you, checks its sha256, reads each app from GitHub as you, then reads the helpers back`);
     for (const rel of ['.gitconfig', '.config/git/config']) {
@@ -673,7 +675,7 @@ async function main() {
   // An agent the record lists that is now yours needs the record rewritten without it.
   const yoursListed = record ? p.yours.some(rel => record.files.some(e => e.path === rel)) : false;
   const linksWill = links.add.length || links.remove.length || (record && record.links.length !== links.keep.length);
-  const nothing = !(p.overwrite.length || p.add.length || p.delete.length || linksWill || settingsWill || hooksWill.length || policyWill || policyMarked || identityRemovals.length || JSON.stringify(codexPlan.record) !== JSON.stringify(codexRecorded) || stale || yoursListed || !record);
+  const nothing = !(p.overwrite.length || p.add.length || p.delete.length || linksWill || settingsWill || hooksWill.length || policyWill || policyMarked || identityRemovals.length || placeholderFor.length || JSON.stringify(codexPlan.record) !== JSON.stringify(codexRecorded) || stale || yoursListed || !record);
 
   // One block per harness, the pact's own files first.
   for (const l of harnessLines(choice)) say(l);
@@ -815,6 +817,11 @@ async function main() {
     writeRecord();
     say(`merged ${f.path}`);
   };
+  // PACT-287: an env key never names a missing agent gitconfig, so the placeholder goes before any key is written.
+  for (const p of placeholderFor) {
+    io.writeReplacing(live(home, gitconfigRel(p)), Buffer.from(core.IDENTITY_GITCONFIG_PLACEHOLDER, 'utf8'));
+    say(`wrote ~/${gitconfigRel(p)} (the helper reset alone, until the identity step writes it)`);
+  }
   // A hook goes before the files it runs are deleted, and comes after the files it runs are written, so no entry names a missing wrapper.
   // A file that only loses hooks (the usage hook's off, with the guard kept) is written early too.
   const hooksEarly = hooksWill.filter(f => !f.want.length || !f.addedKeys.length);

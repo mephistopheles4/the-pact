@@ -790,6 +790,37 @@ test('PACT-287: agent identity writes the placeholder login and nine keys with t
   assert.equal(stepRuns(failing).length, 1);
 });
 
+// PACT-287, bad case: a first install whose identity step refuses still leaves the keys naming a gitconfig that
+// exists and resets the helper list, so no helper of the system's or the owner's answers for the agent.
+test('PACT-287: a refused first install leaves the agent gitconfig the keys name, and under it git\'s helper list is the reset alone', async t => {
+  const repo = ghRepo(t, { gate: true });
+  const h = await seedIdentityHome(t, { harnesses: { install: ['claude', 'codex'] } });
+  put(h, CODEX, { hooks: {} });
+  for (const p of ['claude', 'codex']) rmSync(at(h, `.pact/gh-app-${p}.gitconfig`), { force: true });
+  put(h, 'identity-fails', '');
+  const dry = install(repo, h, { env: NO_SESSION });
+  passed(dry);
+  assert.match(dry.stdout, /^ {2}claude: the apply writes ~\/\.pact\/gh-app-claude\.gitconfig \(first the helper reset alone, before the keys that name it\)/m, dry.out);
+  const r = applyBound(repo, h, { env: NO_SESSION });
+  refused(r, /^REFUSED: agent identity \(claude\): planted\.\r?$/m);
+  assert.ok(r.stdout.indexOf('wrote ~/.pact/gh-app-claude.gitconfig') < r.stdout.indexOf('merged settings.json'), r.out);
+  assert.ok(r.stdout.indexOf('wrote ~/.pact/gh-app-codex.gitconfig') < r.stdout.indexOf('merged .codex/config.toml'), r.out);
+  const codexGlobal = record(h).entries.find(e => e.key.endsWith('set.GIT_CONFIG_GLOBAL'))?.value;
+  // A system config with a helper of its own, which the reset must clear.
+  put(h, 'system.gitconfig', '[credential]\n\thelper = system-helper\n[credential "https://github.com"]\n\thelper = system-github-helper\n');
+  for (const global of [envOf(h).GIT_CONFIG_GLOBAL, codexGlobal]) {
+    assert.ok(typeof global === 'string' && existsSync(global), String(global));
+    assert.equal(readFileSync(global, 'utf8'), core.IDENTITY_GITCONFIG_PLACEHOLDER);
+    const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^GIT_/i.test(k))), GIT_CONFIG_SYSTEM: at(h, 'system.gitconfig'), GIT_CONFIG_GLOBAL: global };
+    const read = spawnSync('git', ['config', '-z', '--get-regexp', '^credential\\..*helper$'], { cwd: h, env, encoding: 'utf8' });
+    assert.equal(read.status, 0, read.stderr);
+    const values = read.stdout.split('\0').filter(Boolean).map(e => e.split('\n'));
+    // Every helper the system names comes before the reset, so the list git runs after it is empty.
+    const last = values.findLastIndex(([k, v]) => k === 'credential.helper' && (v ?? '') === '');
+    assert.ok(last >= 0 && values.slice(last + 1).length === 0, JSON.stringify(values));
+  }
+});
+
 // PACT-186 C7, bad case: the bootstrap takes the step's line only as the runner's stdout line right before its pass.
 test('PACT-287: a step line the runner prints anywhere but right before its pass on stdout runs no identity step', async t => {
   const repo = ghRepo(t, { stray: true });
@@ -930,7 +961,7 @@ test('PACT-254 S5.2, C6: with Claude Code and Codex taken, the apply writes Code
   // The gitconfig's path holds the owner's home: named, never printed, as in Claude Code's block.
   assert.match(dry.stdout, /^ {2}set shell_environment_policy\.set\.GIT_CONFIG_GLOBAL \(the agent gitconfig\)\r?$/m, dry.out);
   assert.ok(!dry.stdout.includes(core.identityGitconfigPath(h, 'codex')), 'no gitconfig path');
-  assert.match(dry.stdout, /^ {2}codex: the apply writes ~\/\.pact\/gh-app-codex\.gitconfig, and pins the app in ~\/\.pact\/github\.json\r?$/m, dry.out);
+  assert.match(dry.stdout, /^ {2}codex: the apply writes ~\/\.pact\/gh-app-codex\.gitconfig \(first the helper reset alone, before the keys that name it\), and pins the app in ~\/\.pact\/github\.json\r?$/m, dry.out);
   const applied = applyBound(repo, h, { env: NO_SESSION });
   passed(applied);
   const text = readFileSync(at(h, CODEX_CONFIG), 'utf8');
