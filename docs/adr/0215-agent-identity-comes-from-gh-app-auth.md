@@ -1,0 +1,49 @@
+# Agent identity comes from gh-app-auth, and the pact keeps only config
+
+PACT-287. Supersedes [ADR 0162](0162-the-agent-identity-switch-installs-gh-app.md), [ADR 0197](0197-the-gh-environment-holds-on-every-cell.md) and [ADR 0202](0202-the-identity-guard-reads-the-repo-itself-and-fails-closed.md). Amends [ADR 0163](0163-an-agent-apps-text-is-data-and-its-prs-count.md), [ADR 0175](0175-the-machine-is-trusted-and-guards-catch-mistakes.md), [ADR 0192](0192-a-sessions-identity-comes-from-its-environment.md), [ADR 0203](0203-the-app-acts-wherever-it-is-installed.md) and [ADR 0204](0204-secrets-live-in-the-platforms-store.md).
+
+## Decision
+
+- **gh-app-auth holds the key and mints the tokens.** With `agent-identity` on, the apply installs the `gh` extension gh-app-auth, at a pinned release whose binary it hashes against a sha256 per OS and architecture. The pact's own helper, `gh-app.mjs`, its `gh` shim and its recorded `gh` are gone, and the key store has no namespace for it.
+- **The owner sets each app up; the install checks and writes config.** The owner runs gh-app-auth's setup for each provider, in their own terminal, with the key kept in the keyring. The apply checks the app and its installation against GitHub, then writes the pin, each provider's agent gitconfig, the identity record `~/.pact/identity.json` and the harness's environment. It never handles the key.
+- **One config per provider.** Claude Code's and Codex's configs sit under `~/.pact/gh-app-auth/`, named by `GH_APP_AUTH_CONFIG` in the session's environment. Antigravity, which has no environment of the install's, uses gh-app-auth's default config. Each config holds one app and one pattern, `github.com/<owner>/`.
+- **gh runs as the app only through `exec`.** A session runs `gh app-auth exec --repo github.com/<owner>/<repo> -- gh <args>`. In Claude Code and Codex a plain `gh` finds the pact's placeholder login; in Antigravity the guard denies it. git to github.com runs as the app through the agent gitconfig, whose only credential helper is gh-app-auth's: over HTTPS to github.com nothing falls back to the owner, while an SSH remote or one of the owner's URL rewrites still pushes as the owner.
+- **The guard checks state, not commands, for identity.** The identity rows deny the ordinary command shapes that would change who a session acts as. Before every call, for each provider the install set up, the hook compares the record, the agent gitconfig, the provider's config and the harness's environment with what the install wrote, and denies every call on a difference. In Antigravity the guard passes `gh` and `git` only in their exact forms. The identity parser, the plain-text `.git` readers and the Antigravity rewrite are gone.
+- **The poster runs the recorded programs.** In app mode it runs gh-app-auth and `gh` by the absolute paths the install recorded under `programs` in `identity.json`, never by name, and so never through `gh`'s extension dispatch. It reads the pin in the `.pact` folder it is installed in, and stops (`pin/check`, `pin/elsewhere`) on a pin found only under another home. Before each post it checks that the provider's config names the pin's app and owner; it doesn't check the pin against GitHub on each post.
+- **Every identity row follows the switch.** Turning `agent-identity` off removes the environment keys, the pin, the record, the agent gitconfigs and every identity row. gh-app-auth and its keyring items stay, and the dry run prints the owner's steps to remove them.
+
+## Why
+
+- **Less of the pact's own code touches the key.** Minting a token, keeping a key in three platforms' stores and caching tokens was the pact's largest piece of security code. A maintained tool that does only that, pinned by digest, leaves the pact with config, checks and guards.
+- **State is easier to check than commands are to read.** The parser tried to predict, from a command's text, which repo a write would reach. The state check reads files and the hook's own environment, which no command spelling changes, and the rows that remain name keys and subcommands.
+- **The poster's programs are the install's.** A program found by name could be one placed earlier on `PATH`, and an extension `gh` dispatches by name could be another binary. Running the recorded paths keeps the poster on the binaries the install hashed and checked.
+- **The pin in the poster's own folder** keeps a variable that moves the home folder from pointing it at another pin.
+- **One switch for all of it,** so off means the session is the owner again, with nothing of the identity left to read.
+
+## Considered and not taken
+
+- **Keep `gh-app.mjs` and harden it.** It kept the key handling in the pact, on three platforms, with tests that needed a live keyring in CI.
+- **The poster calls `gh app-auth exec` by name.** That form runs whatever `gh` and extension the session's `PATH` finds; the recorded paths don't.
+- **Check the pin against GitHub on each post.** The install checks the app, its owner, its events, its permissions and its installation; the state check holds the config's digest; the poster checks the repo's owner by id. A call per post added little to those.
+
+## What it costs
+
+- gh-app-auth is code that runs with the owner's rights and reads every app's key.
+- A token `exec` hands its child can be printed by that child, into the transcript and from there into a post body or an error line.
+- `wsl gh` and `wsl git` run with WSL's own login and config.
+- `identity.json`, with its digests and `programs`, sits in `~/.pact`, which a process running as the owner can rewrite with the files it describes.
+- The guard doesn't read a Codex `-c` override or a profile, chosen on Codex's command line or in its own config, cmd's `set NAME=`, or a variable set inside a script file.
+- An SSH remote, or one of the owner's URL rewrites, still pushes as the owner; the commit stays the bot's.
+- gh-app-auth, `gh` and git honour the proxy and certificate settings in their environment, so a proxy holding a certificate authority they trust reads the app's signed requests and its tokens.
+- Antigravity relies on its exact forms: a script that runs `gh` or `git` outside `gh app-auth exec --repo github.com/<owner>/<repo> -- gh …` or `git -c "include.path=<the agent gitconfig>" …` runs them as the owner.
+- The owner runs gh-app-auth's setup once per provider, and again for each new app.
+
+The threat model lists these in full, under [What leaves the machine](../threat-model.md#what-leaves-the-machine) for the controls and under its accepted class Who counts as you for the residuals.
+
+## What stays
+
+- ADR 0163's rules for an agent app's text and PRs hold, with the pin read as this ADR says: a session counts an app as its own when the pin has an entry for its provider and `gh app-auth list` names that app.
+- ADR 0175's frame holds: the guard catches mistakes and ordinary command shapes, not a session set on getting past it.
+- ADR 0192's placeholder login and empty token keys stay, now beside `GH_APP_AUTH_CONFIG`; its shim and `PATH` snapshot are gone.
+- ADR 0203's "the app acts wherever it is installed" holds for `gh` and git; over HTTPS to github.com, git no longer falls back to the owner where it isn't installed. An SSH remote or one of the owner's URL rewrites still pushes as the owner.
+- ADR 0204's key store stays for `signet` and `linear-app`.
