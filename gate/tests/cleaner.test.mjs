@@ -1154,9 +1154,11 @@ test('--recoverable also keeps on a local lfs. or hook. key, the main worktree\'
   // A gitlink path that could climb out of the worktree is never joined (Test round 2, data-lens F3).
   const climb = makeRepo(t);
   const cw = climb.add('climb');
-  for (const bad of ['../escape', 'a/../../x', '/abs', 'C:/x', 'a\\b', 'a//b']) {
+  // The shared index read (PACT-312) answers with a well-formed line, so the path check is what keeps it; a line in
+  // any other shape keeps it too, as the parser throws.
+  for (const [bad, line] of [...['../escape', 'a/../../x', '/abs', 'C:/x', 'a\\b', 'a//b'].map(b => [b, `H 160000 ${'0'.repeat(40)} 0\t${b}`]), ['untagged', `160000 ${'0'.repeat(40)} 0\tsub`]]) {
     const rec = recorded();
-    const answer = recording((file, args, opts) => (args.includes('ls-files') && args.includes('--stage') ? { status: 0, stdout: `160000 ${'0'.repeat(40)} 0\t${bad}\0`, stderr: '' } : rec.spawn(file, args, opts)));
+    const answer = recording((file, args, opts) => (args.includes('ls-files') && args.includes('--stage') && args.includes('-v') ? { status: 0, stdout: `${line}\0`, stderr: '' } : rec.spawn(file, args, opts)));
     const r = climb.run(['show', '--recoverable', '--worktree', 'climb'], { spawn: answer.spawn });
     assert.match(block(r.out, 'climb'), kept('a read failed, so it is kept'), `${bad}: ${r.out}`);
   }
@@ -2095,7 +2097,6 @@ test('#523 C24: a failed new read withholds the override tag, and the run goes o
   assert.ok(otagOf(f.run(['show']).out, 'held'), 'positive control, lock only');
   const cases = {
     gitlink: ['busy', { spawn: failing('busy', 'ls-files', '--stage') }],
-    hidden: ['busy', { spawn: failing('busy', 'ls-files', '-v') }],
     status: ['held', { spawn: failing('held', 'status', '--untracked-files=all') }],
     lstat: ['busy', { lstat: () => { throw Object.assign(new Error('EACCES'), { code: 'EACCES' }); } }],
     // A name that is not there and that the index does not hold: a decode mismatch or a race, never a deleted file.

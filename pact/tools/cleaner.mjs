@@ -994,7 +994,8 @@ const nsElsewhere = p => `git reads another folder for submodule ${quoted(p)}`;
 /** @typedef {{ tag: string, mode: string, path: string }} IndexEntry */
 
 /**
- * One read of a worktree's index (PACT-312), shared in one pass by the submodule reads and the override read:
+ * One read of a worktree's index (PACT-312), shared in one pass by submodulesOf, subsBefore and the override read (the
+ * nested `.git` check and heldBack run before it and read on their own):
  * `--stage` gives each entry's mode, and `-v` puts a tag before it, a lower-case letter for an assume-unchanged
  * entry and S for a skip-worktree one. A read that fails, or a line in any other shape, throws.
  * @param {(dir: string, args: string[]) => { ok: boolean, stdout: string }} git
