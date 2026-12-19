@@ -1,6 +1,6 @@
 # A tool's secrets live in the platform's secret store
 
-Amended by [ADR 0215](0215-agent-identity-comes-from-gh-app-auth.md) (`PACT-287`, 2026-12-18): `gh-app` and its namespace are gone; gh-app-auth keeps the app's key in the keyring. The store stays for `signet` and `linear-app`.
+Amended by [ADR 0216](0216-agent-identity-comes-from-gh-app-auth.md) (`PACT-287`, 2026-12-18): `gh-app` and its namespace are gone; gh-app-auth keeps the app's key in the keyring. The store stays for `signet` and `linear-app`.
 
 PACT-37 and PACT-166. This gathers the reasons and the rejected options of specs [0024](https://github.com/mephistopheles4/the-pact/blob/ea956b7ee75e31d6252c3f13e44441d1aee31fb9/docs/spec/0024-gh-app-unix-stores.md) and [0026](https://github.com/mephistopheles4/the-pact/blob/ea956b7ee75e31d6252c3f13e44441d1aee31fb9/docs/spec/0026-signet.md), which the repo no longer holds (PACT-269). How it works today is in [Where the key is kept](../agent-identity.md#where-the-key-is-kept).
 

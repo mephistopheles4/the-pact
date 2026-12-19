@@ -1,6 +1,6 @@
 # The gh environment holds on every cell
 
-Superseded by [ADR 0215](0215-agent-identity-comes-from-gh-app-auth.md) (2026-12-18): the environment names a gh-app-auth config per provider, with no shim or `PATH` snapshot, and Codex gets it once its config exists. Antigravity gets none and no rewrite: the guard passes its `gh` and `git` only in their exact forms.
+Superseded by [ADR 0216](0216-agent-identity-comes-from-gh-app-auth.md) (2026-12-18): the environment names a gh-app-auth config per provider, with no shim or `PATH` snapshot, and Codex gets it once its config exists. Antigravity gets none and no rewrite: the guard passes its `gh` and `git` only in their exact forms.
 
 Supersedes [ADR 0192](0192-a-sessions-identity-comes-from-its-environment.md) in part: the gh environment is no longer installed only where it was measured (Claude Code on Windows) and retired per measured harness and OS. It is installed in Claude Code on every OS, and in Codex on every OS where a codex app is pinned. Where the identity parser runs is decided per harness by whether that harness's hook sees the environment. Framed by [ADR 0175](0175-the-machine-is-trusted-and-guards-catch-mistakes.md). Spec: PACT-254 rev 3, S5 and S7, built under PACT-260.
 

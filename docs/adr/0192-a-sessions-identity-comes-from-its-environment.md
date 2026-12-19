@@ -1,6 +1,6 @@
 # A session's identity comes from its environment
 
-Amended by [ADR 0215](0215-agent-identity-comes-from-gh-app-auth.md) (`PACT-287`, 2026-12-18): the placeholder login and the empty token keys stay, beside `GH_APP_AUTH_CONFIG`; the shim, the `PATH` snapshot and `PACT_GH_PROVIDER` are gone.
+Amended by [ADR 0216](0216-agent-identity-comes-from-gh-app-auth.md) (`PACT-287`, 2026-12-18): the placeholder login and the empty token keys stay, beside `GH_APP_AUTH_CONFIG`; the shim, the `PATH` snapshot and `PACT_GH_PROVIDER` are gone.
 
 Framed by [ADR 0175](0175-the-machine-is-trusted-and-guards-catch-mistakes.md): the guard catches mistakes and ordinary command shapes, not a session set on getting past it.
 
