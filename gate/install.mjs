@@ -90,7 +90,8 @@ const sessionEnv = () => ({
 // in order. The step gets the owner's own environment, which gh needs to find
 // their login, less gh's token, host and config keys (and NODE_OPTIONS), with
 // HOME and USERPROFILE naming the home the apply wrote to; its stdout is
-// relayed. A test plants over stepRun.
+// relayed. It names the clone, whose origin picks the repository the
+// installation read runs against. A test plants over stepRun.
 const REFRESH_RE = /^IDENTITY: ((?:claude|codex|antigravity)(?:,(?:claude|codex|antigravity))*)$/;
 const REFRESH_DROP = /^(GH_TOKEN|GITHUB_TOKEN|GH_HOST|GH_ENTERPRISE_TOKEN|GITHUB_ENTERPRISE_TOKEN|GH_DEBUG|DEBUG|GH_CONFIG_DIR|PACT_GH_.*|NODE_OPTIONS|HOME|USERPROFILE)$/i;
 /** @param {string} home */
@@ -105,8 +106,8 @@ function homeOf(argv) {
   }
   return homedir();
 }
-/** @type {(node: string, script: string, env: Record<string, string | undefined>, home: string, provider: string) => { error?: Error, status: number | null, stdout?: string | null }} */
-let stepRun = (node, script, env, home, provider) => spawnSync(node, [script, '--home', home, '--provider', provider], { env, stdio: ['ignore', 'pipe', 'ignore'], encoding: 'utf8', windowsHide: true, timeout: 600000, maxBuffer: 1 << 24 });
+/** @type {(node: string, script: string, env: Record<string, string | undefined>, home: string, provider: string, clone: string) => { error?: Error, status: number | null, stdout?: string | null }} */
+let stepRun = (node, script, env, home, provider, clone) => spawnSync(node, [script, '--home', home, '--provider', provider, '--clone', clone], { env, stdio: ['ignore', 'pipe', 'ignore'], encoding: 'utf8', windowsHide: true, timeout: 600000, maxBuffer: 1 << 24 });
 // @@TEST-IDENTITY-HOOK@@
 const sha1 = (kind, b) => createHash('sha1').update(`${kind} ${b.length}\0`).update(b).digest('hex');
 const same = (a, b) => (FOLD ? a.toLowerCase() === b.toLowerCase() : a === b);
@@ -280,7 +281,7 @@ function main() {
     const mark = ok && checksDone && before !== null ? REFRESH_RE.exec(before) : null;
     for (const provider of mark ? mark[1].split(',') : []) {
       const home = homeOf(process.argv.slice(2));
-      const r = stepRun(process.execPath, join(work, 'stage', 'gate', 'install-identity.mjs'), refreshEnv(home), home, provider);
+      const r = stepRun(process.execPath, join(work, 'stage', 'gate', 'install-identity.mjs'), refreshEnv(home), home, provider, repo);
       const shown = String(r.stdout || '').split(/\r?\n/).filter(l => l !== '');
       shown.forEach(l => say(l));
       if (r.error || r.status !== 0) {

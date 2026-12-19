@@ -71,29 +71,55 @@ export function strayDataFiles(home) {
 }
 
 class Stop extends Error {
-  /** @param {string} rule @param {string} why */
-  constructor(rule, why) {
+  /** @param {string} rule @param {string} why @param {string | null} next */
+  constructor(rule, why, next = null) {
     super(why);
     this.rule = rule;
     this.why = why;
+    this.next = next;
   }
 }
-/** @returns {never} */
-const stop = (rule, why) => {
-  throw new Stop(rule, why);
+/** @param {string} rule @param {string} why @param {string | null} [next] a NEXT line of its own, in place of the rule's @returns {never} */
+const stop = (rule, why, next = null) => {
+  throw new Stop(rule, why, next);
 };
 
-/** @param {string} cmd @param {string[]} args @param {{ env: Record<string, string | undefined>, input?: string }} opts */
-const realRun = (cmd, args, { env, input }) => spawnSync(cmd, args, { env, input: input ?? '', encoding: 'utf8', windowsHide: true, timeout: 300000, maxBuffer: 1 << 26, shell: false });
+/** A file's temp sibling, written fresh: any one there is removed first, and it is made new, owner-only. */
+function writeTemp(file, body) {
+  const tmp = `${file}.pact-tmp`;
+  try {
+    mkdirSync(dirname(file), { recursive: true });
+    rmSync(tmp, { force: true });
+    writeFileSync(tmp, body, { flag: 'wx', mode: 0o600 });
+  } catch {
+    rmSync(tmp, { force: true });
+    stop('identity-write', `the install could not write ${tmp}.`);
+  }
+  return tmp;
+}
+/** The temp file renamed into place. */
+function place(tmp, file) {
+  try {
+    renameSync(tmp, file);
+  } catch {
+    rmSync(tmp, { force: true });
+    stop('identity-write', `the install could not write ${file}.`);
+  }
+}
+const writeWhole = (file, body) => place(writeTemp(file, body), file);
+
+/** @param {string} cmd @param {string[]} args @param {{ env: Record<string, string | undefined>, input?: string, cwd?: string }} opts */
+const realRun = (cmd, args, { env, input, cwd }) => spawnSync(cmd, args, { env, cwd, input: input ?? '', encoding: 'utf8', windowsHide: true, timeout: 300000, maxBuffer: 1 << 26, shell: false });
 
 /**
  * One provider's step. `run(cmd, args, { env })` runs a program and gives { status, stdout, error }; `find(name)` finds
- * one on PATH; `out(line)` prints. Returns 0 on a pass, 1 on a refusal (its REFUSED and NEXT lines printed).
- * @param {{ home: string, provider: string, env: Record<string, string | undefined>, platform?: string, arch?: string,
+ * one on PATH; `out(line)` prints. `clone` is the pact clone the bootstrap runs from, whose origin names the
+ * repository the installation read runs against. Returns 0 on a pass, 1 on a refusal (its REFUSED and NEXT lines printed).
+ * @param {{ home: string, provider: string, env: Record<string, string | undefined>, clone?: string | null, platform?: string, arch?: string,
  *   run?: typeof realRun, find?: (name: string) => string | null, out?: (line: string) => void,
  *   digests?: Readonly<Record<string, string | null>> }} opts
  */
-export function identityStep({ home, provider, env, platform = process.platform, arch = process.arch, run = realRun, find, out = l => process.stdout.write(`${l}\n`), digests = core.GH_APP_AUTH_DIGESTS }) {
+export function identityStep({ home, provider, env, clone = null, platform = process.platform, arch = process.arch, run = realRun, find, out = l => process.stdout.write(`${l}\n`), digests = core.GH_APP_AUTH_DIGESTS }) {
   const say = l => out(`agent identity (${provider}): ${l}`);
   find ??= name => findProgram(name, env, platform);
   try {
@@ -124,7 +150,10 @@ export function identityStep({ home, provider, env, platform = process.platform,
       have = createHash('sha256').update(readFileSync(binary)).digest('hex');
     } catch {}
     if (have !== want) {
-      ghRun(['extension', 'remove', core.GH_APP_AUTH.command], owners);
+      const removed = ghRun(['extension', 'remove', core.GH_APP_AUTH.command], owners);
+      // The agent gitconfig must not name a helper that runs this binary.
+      if (provider !== 'antigravity') writeWhole(core.identityGitconfigPath(home, provider), core.IDENTITY_GITCONFIG_PLACEHOLDER);
+      if (removed.error || removed.status !== 0) stop('identity-digest-remove', `the gh-app-auth binary gh installed does not match the sha256 pinned for ${asset}, and gh could not remove it.`);
       stop('identity-digest', `the gh-app-auth binary gh installed does not match the sha256 pinned for ${asset}; it was removed.`);
     }
     say(`gh-app-auth ${core.GH_APP_AUTH.tag}: pinned, sha256 as pinned for ${asset}`);
@@ -161,7 +190,12 @@ export function identityStep({ home, provider, env, platform = process.platform,
 
     // Its installation, read as the app through exec, with gh finding no login of its own (S3.D6).
     const asApp = { ...appEnv(env, home, provider), GH_CONFIG_DIR: core.ghConfigDir(home), GH_TOKEN: '', GITHUB_TOKEN: '', GH_ENTERPRISE_TOKEN: '', GITHUB_ENTERPRISE_TOKEN: '' };
-    const inst = ok(ghRun(['app-auth', 'exec', '--repo', `github.com/${owner}/${core.IDENTITY_CHECK_REPO}`, '--', 'gh', 'api', 'installation/repositories?per_page=1'], asApp), 'identity-read', `the installation read as ${botLogin} failed; the app must be installed on ${owner}/${core.IDENTITY_CHECK_REPO}.`);
+    const gitForOrigin = clone === null ? null : find('git');
+    const originRead = gitForOrigin === null ? null : run(gitForOrigin, ['-C', clone, 'config', '--get', 'remote.origin.url'], { env: owners });
+    const repo = `${owner}/${core.identityCheckRepo(originRead && !originRead.error && originRead.status === 0 ? originRead.stdout ?? '' : null, owner)}`;
+    const instRead = ghRun(['app-auth', 'exec', '--repo', `github.com/${repo}`, '--', 'gh', 'api', 'installation/repositories?per_page=1'], asApp);
+    if (instRead.error || instRead.status !== 0) stop('identity-install-read', `the installation read as ${botLogin} on ${repo} failed.`, `NEXT: the owner installs the app on ${repo}, with only selected repositories, then runs the install again; the app must be installed there.`);
+    const inst = instRead.stdout ?? '';
     let instDoc = null;
     try {
       instDoc = JSON.parse(inst);
@@ -185,24 +219,21 @@ export function identityStep({ home, provider, env, platform = process.platform,
       if (refused.length) stop('identity-gitconfig-tail', `the agent gitconfig for ${provider} holds, below its marker, ${refused.join(', ')}.`);
     }
     const text = core.identityGitconfigText({ userHome: home, binary, app: pinned, xdg: existsSync(at(home, '.config/git/config')) }) + mine;
-    const writeWhole = (file, body) => {
-      try {
-        mkdirSync(dirname(file), { recursive: true });
-        writeFileSync(`${file}.pact-tmp`, body, { mode: 0o600 });
-        renameSync(`${file}.pact-tmp`, file);
-      } catch {
-        rmSync(`${file}.pact-tmp`, { force: true });
-        stop('identity-write', `the install could not write ~/${file.slice(home.length + 1).replaceAll('\\', '/')}.`);
-      }
-    };
-    writeWhole(pinFile, pin.text);
-    writeWhole(cfgFile, text);
-    const git = find('git') ?? stop('identity-readback', 'no git was found on PATH to read the helpers back.');
-    const gitEnv = Object.fromEntries(Object.entries(env).filter(([k]) => !/^GIT_CONFIG/i.test(k)));
+    // The gitconfig is read back from its temp file, outside any repository, and goes into place only if it passes;
+    // a failing read-back leaves the file before it as it was. The pin follows.
+    const tmp = writeTemp(cfgFile, text);
+    const git = find('git');
+    const pactDir = at(home, '.pact');
+    const gitEnv = { ...Object.fromEntries(Object.entries(env).filter(([k]) => !/^GIT_(?:CONFIG|DIR$|WORK_TREE$|CEILING_DIRECTORIES$)/i.test(k))), GIT_CEILING_DIRECTORIES: pactDir };
     const readArgs = ['config', '-z', '--get-regexp', '^credential\\..*helper$'];
-    const back = provider === 'antigravity' ? run(git, ['-c', `include.path=${cfgFile.replaceAll('\\', '/')}`, ...readArgs], { env: gitEnv }) : run(git, readArgs, { env: { ...gitEnv, GIT_CONFIG_GLOBAL: cfgFile } });
-    const verdict = back.error || back.status !== 0 ? 'git could not read the helpers back' : core.identityReadBack(back.stdout ?? '', core.identityHelper(binary));
-    if (verdict !== null) stop('identity-readback', `under the agent environment, ${verdict}.`);
+    const back = git === null ? null : provider === 'antigravity' ? run(git, ['-c', `include.path=${tmp.replaceAll('\\', '/')}`, ...readArgs], { env: gitEnv, cwd: pactDir }) : run(git, readArgs, { env: { ...gitEnv, GIT_CONFIG_GLOBAL: tmp }, cwd: pactDir });
+    const verdict = back === null ? 'no git was found on PATH to read the helpers back' : back.error || back.status !== 0 ? 'git could not read the helpers back' : core.identityReadBack(back.stdout ?? '', core.identityHelper(binary));
+    if (verdict !== null) {
+      rmSync(tmp, { force: true });
+      stop('identity-readback', `under the agent environment, ${verdict}.`);
+    }
+    place(tmp, cfgFile);
+    writeWhole(pinFile, pin.text);
     say(`wrote ~/.pact/github.json and ~/.pact/gh-app-${provider}.gitconfig; git runs gh-app-auth's helper alone for https://github.com`);
     return 0;
   } catch (e) {
@@ -212,26 +243,27 @@ export function identityStep({ home, provider, env, platform = process.platform,
       return 1;
     }
     out(`REFUSED: agent identity (${provider}): ${e.why}`);
-    out(/** @type {string} */ (core.nextFor(e.rule) ?? core.FAILED_NEXT));
+    out(e.next ?? /** @type {string} */ (core.nextFor(e.rule) ?? core.FAILED_NEXT));
     return 1;
   }
 }
 
-/** The command line: --home and --provider, each once, nothing else. */
+/** The command line: --home and --provider, each once, and --clone at most once; nothing else. */
 export function parseStepArgs(argv) {
-  const opts = { home: null, provider: null };
+  /** @type {Record<string, string | null>} */
+  const opts = { home: null, provider: null, clone: null };
   for (let i = 0; i < argv.length; i += 2) {
-    const k = argv[i] === '--home' ? 'home' : argv[i] === '--provider' ? 'provider' : null;
+    const k = { '--home': 'home', '--provider': 'provider', '--clone': 'clone' }[argv[i]] ?? null;
     if (k === null || opts[k] !== null || argv[i + 1] === undefined) return null;
     opts[k] = argv[i + 1];
   }
-  return opts.home && opts.provider ? { home: resolve(opts.home), provider: opts.provider } : null;
+  return opts.home && opts.provider ? { home: resolve(opts.home), provider: opts.provider, clone: opts.clone === null ? null : resolve(opts.clone) } : null;
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const opts = parseStepArgs(process.argv.slice(2));
   if (opts === null) {
-    process.stdout.write('REFUSED: the identity step takes --home <path> --provider <name>.\nNEXT: run node gate/install.mjs from the root of the clone; it starts the step itself.\n');
+    process.stdout.write('REFUSED: the identity step takes --home <path> --provider <name> [--clone <path>].\nNEXT: run node gate/install.mjs from the root of the clone; it starts the step itself.\n');
     process.exitCode = 1;
   } else process.exitCode = identityStep({ ...opts, env: process.env });
 }
