@@ -5,7 +5,7 @@
 // or stand in for it.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { closeSync, existsSync, ftruncateSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, utimesSync, writeFileSync, writeSync } from 'node:fs';
+import { closeSync, cpSync, existsSync, ftruncateSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, utimesSync, writeFileSync, writeSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, delimiter, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { test } from 'node:test';
@@ -31,6 +31,28 @@ function gitEnv(t) {
   return env;
 }
 
+// PACT-311: the base repository (main, one commit) is built once per test process (one per file, node:test's default) and copied into each test's folder; a
+// plain repository holds no path of its own, so each copy is the same repository at a new place.
+let baseRepo = null;
+function base(t, env) {
+  if (baseRepo) return baseRepo;
+  const dir = tempDir(t, 'pact-cleaner-base-');
+  const git = (...args) => assert.equal(spawnSync('git', args, { cwd: dir, env, encoding: 'utf8' }).status, 0, `git ${args.join(' ')}`);
+  git('init', '-q', '-b', 'main');
+  writeFileSync(join(dir, '.gitignore'), '.env\nbuild/\n');
+  writeFileSync(join(dir, 'a.txt'), 'a\n');
+  git('add', '.');
+  git('commit', '-q', '-m', 'first');
+  baseRepo = mkdtempSync(join(dirname(dir), 'pact-cleaner-base-kept-'));
+  cpSync(dir, baseRepo, { recursive: true });
+  process.on('exit', () => {
+    try {
+      rmSync(baseRepo, { recursive: true, force: true });
+    } catch {}
+  });
+  return baseRepo;
+}
+
 /** A fixture repository: main with one commit, .claude/ ignored by nothing, .env ignored. */
 function makeRepo(t) {
   const env = gitEnv(t);
@@ -40,11 +62,7 @@ function makeRepo(t) {
     assert.equal(r.status, 0, `git ${args.join(' ')}: ${r.stderr}`);
     return r.stdout.trim();
   };
-  git(root, 'init', '-q', '-b', 'main');
-  writeFileSync(join(root, '.gitignore'), '.env\nbuild/\n');
-  writeFileSync(join(root, 'a.txt'), 'a\n');
-  git(root, 'add', '.');
-  git(root, 'commit', '-q', '-m', 'first');
+  cpSync(base(t, env), root, { recursive: true });
   const home = tempDir(t, 'pact-cleaner-home-');
   const wt = name => join(root, '.claude', 'worktrees', name);
   const add = (name, ...how) => {
