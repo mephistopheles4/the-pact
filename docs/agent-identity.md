@@ -165,20 +165,18 @@ token, a key or a file's content.
   compares before each call, and under `programs` the absolute paths of the gh
   (the file its links lead to) and the gh-app-auth the step ran, which the
   poster runs.
-- **Outside each sandbox, with no prompt.** Codex's sandbox can't reach
-  gh-app-auth and keeps `.git` read-only, so for Codex the install writes
-  `~/.codex/rules/pact-identity.rules`: `gh app-auth exec --repo …` and git's
-  subcommands that write `.git` (commit, push, fetch, checkout and the like)
-  run outside the sandbox. For Antigravity it sets two grants in
-  `~/.gemini/config/config.json`, for its gh form on a repository under your
-  account and its git form with the agent gitconfig, each run outside its
-  sandbox, and drops any grant naming the retired `gh-app.mjs`; your other
-  grants stay. The guard reads each call before either runs, and refuses
-  git's options and config keys that run a program or hook or write outside
-  the work tree (`rebase -x`, `apply --unsafe-paths`, `clone --template`,
-  `--upload-pack`, `-c core.hooksPath` and the like), and gh's downloads to a
-  folder or file it names. Turning the
-  switch off removes the rules file and those grants.
+- **Outside each sandbox, with no prompt.** Inside Codex's sandbox gh and
+  git's credential helper can't reach gh-app-auth, so for Codex the install
+  writes `~/.codex/rules/pact-identity.rules`: `gh app-auth exec --repo …` and
+  `git push`, `git fetch` and `git pull` run outside the sandbox. For
+  Antigravity it sets two grants in `~/.gemini/config/config.json`, for its gh
+  form on a repository under your account and for push, fetch and pull in its
+  git form, each run outside its sandbox, and drops any grant naming the
+  retired `gh-app.mjs`; your other grants stay. Commits and the rest of git
+  stay under each harness's own sandbox and approval, which keep `.git`
+  read-only, so Codex asks before a commit. The guard reads each call before
+  either runs, and refuses `rebase -x`, `--upload-pack` and `--receive-pack`.
+  Turning the switch off removes the rules file and those grants.
 - **The environment.** Claude Code's `settings.json` `env`, and for Codex
   `~/.codex/config.toml`'s `[shell_environment_policy.set]` table
   ([Codex's shell environment policy](install.md#codexs-shell-environment-policy)),

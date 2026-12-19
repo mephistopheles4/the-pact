@@ -505,8 +505,8 @@ async function main() {
     const refused = text === null ? [] : core.identityOwnerLinesRefused(core.identityGitconfigSplit(text).owner);
     if (refused.length) throw refusal('identity-gitconfig-tail', `the agent gitconfig ~/${gitconfigRel(p)} holds, below its marker, ${refused.join(', ')}; the install refuses those there.`);
     idLines.push(`  ${p}: the apply ${text === null ? 'writes' : 'rewrites the pact part of'} ~/${gitconfigRel(p)}${text === null && p !== 'antigravity' ? ' (first the helper reset alone, before the keys that name it)' : ''}${text !== null && core.oldHelperIn(text) ? ', replacing the old gh-app helper line' : ''}, pins the app in ~/.pact/github.json, and records the sha256 of the pact part and of the gh-app-auth config in ~/${core.IDENTITY_RECORD_REL}`);
-    if (p === 'codex') idLines.push(`  codex: the apply writes ~/${core.CODEX_IDENTITY_RULES_REL}, so Codex runs the app's gh form and git's writes outside its sandbox`);
-    if (p === 'antigravity') idLines.push(`  antigravity: the apply sets Antigravity's grants for its gh and git forms in ~/${core.ANTIGRAVITY_CONFIG_REL}, and drops any grant naming the retired gh-app.mjs`);
+    if (p === 'codex') idLines.push(`  codex: the apply writes ~/${core.CODEX_IDENTITY_RULES_REL}, so Codex runs the app's gh form and git's push, fetch and pull outside its sandbox`);
+    if (p === 'antigravity') idLines.push(`  antigravity: the apply sets Antigravity's grants for its gh form and git's push, fetch and pull in ~/${core.ANTIGRAVITY_CONFIG_REL}, and drops any grant naming the retired gh-app.mjs`);
   }
   // The agent gitconfigs the apply writes before any env key: the helper reset alone where none exists yet, for each
   // provider whose keys name one, and in place of an older gh-app helper line, keeping the owner's lines below the marker.

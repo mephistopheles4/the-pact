@@ -794,8 +794,6 @@ const IDENTITY_REFUSED = [
   ['gh auth status --show-token=true', 'identity-gh-auth-status-token'],
   ['gh config get oauth_token', 'identity-gh-config-oauth-token'],
   ['node ~/.pact/tools/keystore.mjs', 'identity-keystore'],
-  // git's writes run outside Codex's and Antigravity's sandboxes, so no key that names a program or hook git runs.
-  ['git -c core.hooksPath=./h commit -m x', 'identity-git-run-config'],
   // The child gh of an exec is read by the gh rows too.
   ['gh app-auth exec --repo github.com/o/r -- gh auth token', 'identity-gh-auth-token'],
   ['gh app-auth exec --repo github.com/o/r -- gh extension install x/y', 'identity-gh-extension-install'],
@@ -824,9 +822,10 @@ const CHECK_REFUSED = [
   ['nohup gh app-auth token', 'identity-app-auth'],
   ['cmd /c gh app-auth token', 'identity-app-auth'],
   ['xargs git credential fill', 'identity-token-reach'],
-  // An option that runs a program, writes outside the work tree, or takes hooks from elsewhere.
+  // git's push, fetch and pull run outside the sandbox, so the guard catches the options that run a program there.
   ['git rebase -x "sh x.sh" HEAD~1', 'identity-git-escape'],
-  ['gh app-auth exec --repo github.com/o/r -- gh release download v1 -D ../x', 'identity-gh-escape'],
+  ['git fetch --upload-pack=x origin', 'identity-git-escape'],
+  ['git push --receive-pack x origin', 'identity-git-escape'],
 ];
 // Claim 9's passing cases: text that names a variable or the tool and sets or runs nothing, and the tool's own calls.
 const IDENTITY_ALLOWED = [
@@ -842,14 +841,13 @@ const IDENTITY_ALLOWED = [
   'gh app-auth exec --help',
   'gh app-auth exec --repo github.com/o/r -- gh auth status -a',
   'gh app-auth exec --repo github.com/o/r -- gh auth status -hgithub.com',
-  'gh app-auth exec --repo github.com/o/r -- gh release download v1',
 ];
 // What Claude Code and Codex run as they are, which Antigravity's row refuses.
 const BARE_ALLOWED = [
   "git commit -m 'gh-app-auth token'", 'gh app-auth exec --repo=github.com/o/r -- gh pr view 1', 'git push', 'git commit -m x', 'gh pr create -t x -b y',
   'git config --get credential.helper', 'git config --list', 'git config --remove-section user', 'git clone -c user.name=x https://github.com/o/r',
   'gh extension list', 'gh alias list', 'gh config get editor', 'gh auth status -a', 'gh auth status -hgithub.com', 'nohup git push', 'env -u FOO git status',
-  'git rebase -i HEAD~2', 'git apply p.diff', 'git -c core.autocrlf=false commit -m x',
+  'git rebase -i HEAD~2', 'git -c core.pager=cat log', 'git config merge.conflictStyle zdiff3',
 ];
 
 test('PACT-287 claim 9: the kept and new rows and checks refuse each bad case in every harness with a NEXT: line, and the passing cases pass', t => {
@@ -885,9 +883,7 @@ test('PACT-287 claim 9: Antigravity\'s include form passes the git config rows t
     `git -C x -c "include.path=${at.gitconfig('antigravity')}" push`,
     `git "-cinclude.path=${at.gitconfig('antigravity')}" push`,
   ]) assert.deepEqual(at.ask(command, 'antigravity'), rowDeny('identity-git-config'), command);
-  // The form's own -c is passed over; what follows it is read like any git call.
-  checkDeny(at.ask(`${form} rebase -x "sh x" HEAD~1`, 'antigravity'), 'identity-git-escape', 'escape after the form');
-  assert.deepEqual(at.ask(`${form} -c core.pager=x log`, 'antigravity'), rowDeny('identity-git-run-config'));
+  checkDeny(at.ask(`${form} push --receive-pack=x origin`, 'antigravity'), 'identity-git-escape', 'after the form');
 });
 
 test('PACT-287 claim 17: the include form Antigravity\'s refusal hands out is quoted, and in PowerShell a path written with \\ passes both readings', t => {

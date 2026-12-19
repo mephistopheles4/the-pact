@@ -246,7 +246,7 @@ export function identityStep({ home, provider, env, clone = null, platform = pro
     // Each harness runs the app's forms outside its own sandbox, with no prompt (PACT-287 decision 253).
     if (provider === 'codex') {
       writeWhole(at(home, core.CODEX_IDENTITY_RULES_REL), core.codexIdentityRulesText());
-      say(`wrote ~/${core.CODEX_IDENTITY_RULES_REL}; Codex runs the app's gh form and git's writes outside its sandbox`);
+      say(`wrote ~/${core.CODEX_IDENTITY_RULES_REL}; Codex runs the app's gh form and git's push, fetch and pull outside its sandbox`);
     }
     if (provider === 'antigravity') {
       const agFile = at(home, core.ANTIGRAVITY_CONFIG_REL);

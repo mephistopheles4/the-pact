@@ -130,8 +130,6 @@ export const GUARD_RULES = Object.freeze([
   // flags holding its letter. None becomes a Claude Code deny rule: the hook holds the same rows for every harness.
   identityRow('identity-git-config', 'gitConfig', ['credential.', 'url.', 'http.', 'include', 'remote.', 'branch.', 'alias.', 'core.askpass', 'core.sshcommand'],
     'These git config keys steer credentials, remotes, URLs, includes and aliases, and could take git off the app. NEXT: run git without them; git\'s config is the owner\'s to change.'),
-  identityRow('identity-git-run-config', 'gitConfig', ['core.hookspath', 'core.fsmonitor', 'core.pager', 'core.editor', 'core.gitproxy', 'sequence.editor', 'pager.', 'gpg.', 'protocol.', 'diff.', 'filter.', 'merge.'],
-    'These git config keys name a program or hook git runs, which can run outside the sandbox where git\'s writes run. NEXT: run git without them; git\'s config is the owner\'s to change.'),
   identityRow('identity-git-config-env', 'contains', ['git', '--config-env'],
     'git --config-env sets git config from a variable, and could take git off the app. NEXT: run git without it.', { program: 'git' }),
   identityRow('identity-git-env-set', 'envSet', ['GIT_CONFIG*', 'GIT_SSL_NO_VERIFY', 'GIT_ASKPASS', 'SSH_ASKPASS', 'GIT_SSH*'],
@@ -3006,21 +3004,22 @@ export const IDENTITY_OLD_FILES = Object.freeze(['.pact/gh-path.json', '.pact/gh
 
 /** Codex's rules file the identity step writes: Codex runs what it allows outside its sandbox, with no prompt. */
 export const CODEX_IDENTITY_RULES_REL = '.codex/rules/pact-identity.rules';
-/** git's subcommands that write `.git`, which Codex's sandbox keeps read-only. */
-export const CODEX_GIT_WRITES = Object.freeze(['add', 'am', 'apply', 'branch', 'checkout', 'cherry-pick', 'clone', 'commit', 'fetch', 'merge', 'mv', 'pull', 'push', 'rebase', 'reset', 'restore', 'revert', 'rm', 'stash', 'switch', 'tag', 'worktree']);
+/** git's subcommands that reach GitHub with the app's token, the only git that runs outside each sandbox. */
+export const IDENTITY_GIT_NETWORK = Object.freeze(['fetch', 'pull', 'push']);
 /**
  * The text of Codex's rules file under agent-identity. Inside Codex's sandbox, gh can't reach gh-app-auth (on Windows
- * the sandbox has a data folder of its own) and git can't write `.git`, so `gh app-auth exec --repo …` and git's
- * writing subcommands run outside it, as the app, under the environment the install wrote. The pact's guard reads
- * each call first: an exec runs gh and nothing else, and a git call whose first word is an option, such as `-c`,
- * matches no rule here.
+ * the sandbox has a data folder of its own) and git's credential helper can't either, so `gh app-auth exec --repo …`
+ * and git's push, fetch and pull run outside it, as the app, under the environment the install wrote. Everything
+ * else, commits included, stays under Codex's own sandbox and approval, which keep `.git` read-only. The pact's guard
+ * reads each call first: an exec runs gh and nothing else, and a git call whose first word is an option, such as
+ * `-c`, matches no rule here.
  */
 export function codexIdentityRulesText() {
-  const list = CODEX_GIT_WRITES.map(w => `"${w}"`).join(', ');
+  const list = IDENTITY_GIT_NETWORK.map(w => `"${w}"`).join(', ');
   return [
     '# Written by the pact\'s install while agent-identity is on, and removed when it goes off. Edits here are lost.',
     '# Codex runs a command these rules allow outside its sandbox, with no prompt: the app\'s gh form, and git\'s',
-    '# subcommands that write .git. The pact\'s guard reads each call first.',
+    '# push, fetch and pull. Commits and the rest stay under Codex\'s sandbox. The pact\'s guard reads each call first.',
     'prefix_rule(',
     '    pattern = ["gh", "app-auth", "exec", "--repo"],',
     '    decision = "allow",',
@@ -3031,9 +3030,9 @@ export function codexIdentityRulesText() {
     'prefix_rule(',
     `    pattern = ["git", [${list}]],`,
     '    decision = "allow",',
-    '    justification = "git\'s writes need .git, which Codex\'s sandbox keeps read-only; the agent gitconfig makes them the app\'s.",',
-    '    match = ["git commit -m x", "git push origin main"],',
-    '    not_match = ["git -c credential.helper=x push", "git config user.name x"],',
+    '    justification = "git\'s credential helper is gh-app-auth, which Codex\'s sandbox can\'t reach; the agent gitconfig makes these the app\'s.",',
+    '    match = ["git push origin main", "git fetch origin", "git pull"],',
+    '    not_match = ["git commit -m x", "git -c credential.helper=x push", "git config user.name x"],',
     ')',
     '',
   ].join('\n');
@@ -3043,13 +3042,13 @@ export function codexIdentityRulesText() {
 export const ANTIGRAVITY_CONFIG_REL = '.gemini/config/config.json';
 const reEscape = (/** @type {string} */ s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const GRANT_TAIL = '[^;&|`$()<>\\r\\n]+$))';
-const GRANT_GIT_TAIL = `(?:${CODEX_GIT_WRITES.join('|')})(?: [^;&|\`$()<>\\r\\n]+)?$))`;
 const GRANT_GH = 'command(unsandboxed(regex:^gh app-auth exec --repo github\\.com/';
 const GRANT_GIT = 'command(unsandboxed(regex:^git -c "include\\.path=';
+const GRANT_GIT_TAIL = `(?:${IDENTITY_GIT_NETWORK.join('|')})(?: [^;&|\`$()<>\\r\\n]+)?$))`;
 /**
  * Antigravity's grants for its two forms (PACT-287 S3.D8), each run outside its sandbox with no prompt: gh through
- * exec on a repository under the pinned owner, and git with the agent gitconfig's literal path followed at once by
- * one of git's writing subcommands, as Codex's rules allow (no further option before it). Without a literal
+ * exec on a repository under the pinned owner, and git's push, fetch or pull with the agent gitconfig's literal path
+ * (no other option between them). Commits and the rest stay in Antigravity's sandbox. Without a literal
  * path (a home folder a quoted shell word would change), the git grant is left out.
  */
 export function antigravityIdentityGrants(owner, gitconfigLiteral) {
