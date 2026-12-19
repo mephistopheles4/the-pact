@@ -5,10 +5,12 @@ import { execFileSync, execSync, spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
+import { SPAWN_TIMEOUT_MS } from './hang-limits.mjs';
+import { nodeArgs, TEST_TIMEOUT_MS } from './run.mjs';
 
 const PRELOAD = pathToFileURL(join(import.meta.dirname, 'hang-limits.mjs')).href;
-/** A child that never ends by itself, so the limit, not a race with it, is what ends it. */
-const FOREVER = JSON.stringify([process.execPath, ['-e', 'setInterval(() => {}, 1 << 30)']]);
+/** A child that runs 60 s, 200 times the limit it meets, so the limit, not a race, ends it; a child left behind by a killed shell on Windows still ends. */
+const FOREVER = JSON.stringify([process.execPath, ['-e', 'setTimeout(() => {}, 60_000)']]);
 
 /** Runs `body` in a node with the preload, with a short default unless `short` is false, and returns what it printed. */
 function underPreload(body, short = true) {
@@ -19,6 +21,17 @@ function underPreload(body, short = true) {
   });
   return { code: r.status, out: r.stdout + r.stderr };
 }
+
+test('the runner gives node the preload and a per-test limit about 10 times the slowest CI test, and the spawn default sits under it', () => {
+  const args = nodeArgs(['a.test.mjs']);
+  assert.ok(args.includes(`--test-timeout=${TEST_TIMEOUT_MS}`), args.join(' '));
+  assert.ok(args.includes(`--import=${PRELOAD}`), args.join(' '));
+  assert.ok(args.indexOf(`--import=${PRELOAD}`) < args.indexOf('--test'), 'the preload comes before the files are run');
+  assert.equal(TEST_TIMEOUT_MS, 360_000);
+  // This file runs with no PACT_TEST_SPAWN_TIMEOUT_MS of its own, so the preload holds its default.
+  if (!process.env.PACT_TEST_SPAWN_TIMEOUT_MS) assert.equal(SPAWN_TIMEOUT_MS, 300_000);
+  assert.ok(SPAWN_TIMEOUT_MS < TEST_TIMEOUT_MS, 'a hung child is named by its own error before the runner ends the test');
+});
 
 test('the runner loads the preload into each test file: this file\'s spawnSync, execFileSync and execSync are held', () => {
   assert.deepEqual([spawnSync.name, execFileSync.name, execSync.name], ['heldSpawnSync', 'heldExecFileSync', 'heldExecSync']);
@@ -35,8 +48,9 @@ test('a spawnSync with no options at all, and one with its own timeout, are each
   assert.match(underPreload('cp.spawnSync(cmd, args, { timeout: 200 });').out, /ran past 200 ms/);
 });
 
-test('execFileSync and execSync given no timeout are ended at the default too', () => {
-  for (const body of ['cp.execFileSync(cmd, args, { stdio: "ignore" });', `cp.execSync(${JSON.stringify(`"${process.execPath}" -e "setInterval(() => {}, 1 << 30)"`)}, { stdio: "ignore" });`]) {
+test('execFileSync and execSync given no timeout are ended at the default too, with options and without', () => {
+  const line = JSON.stringify(`"${process.execPath}" -e "setTimeout(() => {}, 60_000)"`);
+  for (const body of ['cp.execFileSync(cmd, args, { stdio: "ignore" });', 'cp.execFileSync(cmd, args);', `cp.execFileSync(${line}, { shell: true, stdio: "ignore" });`, `cp.execSync(${line}, { stdio: "ignore" });`, `cp.execSync(${line});`]) {
     const r = underPreload(body);
     assert.notEqual(r.code, 0, body);
     assert.match(r.out, /ETIMEDOUT/, body);

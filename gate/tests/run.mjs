@@ -49,6 +49,8 @@ export const CAP = 4;
 export const TEST_TIMEOUT_MS = 360_000;
 /** Loaded before every test file: a synchronous child that its caller gave no timeout gets one (hang-limits.mjs). */
 const HANG_LIMITS = new URL('./hang-limits.mjs', import.meta.url).href;
+/** What node is given to run the picked test files: the preload, the per-test limit and the cap, then the reporters and files. */
+export const nodeArgs = (files, reporters = []) => [`--import=${HANG_LIMITS}`, '--test', `--test-concurrency=${CAP}`, `--test-timeout=${TEST_TIMEOUT_MS}`, ...reporters, ...files.map(f => `gate/tests/${f}`)];
 export const TEST_SUFFIX = '.test.mjs';
 /** A top-level test-file name the runner accepts; anything else refuses the run. */
 export const PLAIN_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*\.test\.mjs$/;
@@ -644,7 +646,7 @@ export async function main(argv) {
   const junitDir = listed ? mkdtempSync(join(tmpdir(), 'pact-skips-')) : null;
   const junit = junitDir ? join(junitDir, 'report.xml') : null;
   const reporters = junit ? [`--test-reporter=${rep}`, '--test-reporter-destination=stdout', '--test-reporter=junit', `--test-reporter-destination=${junit}`] : rep ? [`--test-reporter=${rep}`] : [];
-  const args = [`--import=${HANG_LIMITS}`, '--test', `--test-concurrency=${CAP}`, `--test-timeout=${TEST_TIMEOUT_MS}`, ...reporters, ...files.map(f => `gate/tests/${f.file}`)];
+  const args = nodeArgs(files.map(f => f.file), reporters);
   const outcome = await new Promise(done => {
     let child;
     try {
