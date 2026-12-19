@@ -12,8 +12,8 @@ create under your own account, one app for each harness (provider `claude`,
 The app's tokens come from the gh extension
 [gh-app-auth](https://github.com/AmadeusITGroup/gh-app-auth), which the install
 puts in and configures. The pact itself makes no token: it keeps the config,
-the pin and a few checks. The pact uses only `exec` and the helper, configured
-by the install.
+the pin and a few checks. The pact uses only gh-app-auth's `exec` and its git
+credential helper.
 
 <!-- toc -->
 
@@ -41,8 +41,11 @@ provider you use:
 2. **Make a fresh private key** on the app's page. GitHub downloads it as a
    `.pem` file.
 3. **Install the app** on selected repositories only, never all of them.
-4. **Turn the switch on and run the dry run.** For each provider with no
-   gh-app-auth config yet, its `Agent identity:` block prints the setup
+4. **Turn the switch on and run the dry run.** Set `"agent-identity": true`
+   under `settings` in `~/.pact/config.json`, or tick it in the builder's
+   Settings, then run the
+   [dry run](install.md#4-run-the-dry-run-and-read-it). For each provider with
+   no gh-app-auth config yet, its `Agent identity:` block prints the setup
    command, with the pattern filled in.
 5. **Run setup** with that command, in your own terminal, not in a session: the
    guard denies it there. For Claude Code it reads:
@@ -55,13 +58,16 @@ provider you use:
    $env:GH_APP_AUTH_CONFIG = "$HOME/.pact/gh-app-auth/claude.yml"; gh app-auth setup --app-id <app id> --key-file <key file> --patterns <pattern the dry run prints> --name <app slug>; Remove-Item Env:GH_APP_AUTH_CONFIG
    ```
 
-   Codex's is the same with `codex.yml`. Antigravity's is the same command
-   with no variable: its app lives in gh-app-auth's default config.
+   `<app id>` is the App ID on the app's page on GitHub, and `<app slug>` its
+   name as the app's address shows it (`github.com/apps/<app slug>`). Codex's
+   is the same with `codex.yml`. Antigravity's is the same command with no
+   variable: its app lives in gh-app-auth's default config.
 6. **Check the key's place:** run `gh app-auth list --format json` with the same
    variable, and check that the app shows `private_key_source: keyring`.
 7. **Delete the downloaded `.pem`.**
 8. **Run the dry run again, and apply** on your go-ahead. The apply's identity
-   step checks each app and writes what the rest of this page describes.
+   step checks each app and writes what the rest of this page describes. Then
+   restart open sessions.
 
 Claude Code's config is required while the switch is on: without it the dry
 run prints the setup command and refuses. Codex and Antigravity are set up once
@@ -75,10 +81,10 @@ gh-app-auth keeps each app's key in the platform's keyring: Credential Manager
 on Windows, your default keychain on macOS, a Secret Service such as
 gnome-keyring on Linux and WSL. Its item is named `gh-app-auth:<app slug>`.
 
-- **The keyring only.** The apply refuses an app whose key is kept anywhere
-  else, and refuses while gh-app-auth's own folder,
-  `~/.config/gh/extensions/gh-app-auth/`, holds any file but Antigravity's
-  config. The refusal names the file's path, never its content.
+- **The keyring only.** The apply refuses unless the key lives only in the
+  keyring: an app whose key is kept elsewhere, or a file in gh-app-auth's own
+  folder, `~/.config/gh/extensions/gh-app-auth/`, that the install didn't
+  write, is refused, naming the file's path, never its content.
 - **A Linux session with no D-Bus session bus** has no Secret Service, and the
   apply refuses: start one (gnome-keyring or KeePassXC) in a desktop session,
   rerun setup, and apply again.
@@ -141,8 +147,9 @@ token, a key or a file's content.
   with `useHttpPath = true`. The pact clears every other helper so git never
   falls back to you. Your own lines below its last line,
   `# pact: the lines below are yours; setup and refresh keep them`, are kept,
-  but the apply refuses a `[credential]` section there (except one for https and
-  one other host), a `[url]`, `[http]`, `[include]` or `[includeIf]` section,
+  but the apply refuses a `[credential]` section there, unless it names an
+  https URL for one host other than github.com, a `[url]`, `[http]`,
+  `[include]` or `[includeIf]` section,
   `core.askPass`, `core.sshCommand`, or a key before any section. The file is
   written to a temp file first and read back under the agent environment: git's
   effective helpers must be the empty reset and gh-app-auth's helper alone, or
@@ -188,7 +195,8 @@ token, a key or a file's content.
     `Env:`, and `[Environment]::SetEnvironmentVariable`; `env -i` too;
   - every gh-app-auth subcommand but `exec` (with only `--repo` before `--`),
     `list` and help, however gh-app-auth is run; an `exec` whose child isn't
-    `gh`; and `git credential fill`, `approve` and `reject`;
+    `gh`; and `git credential fill`, `approve` and `reject`, `git
+    credential-<helper>`, and any `git-credential-*` program;
   - `gh auth token`, `login`, `logout`, `switch`, `refresh`, `setup-git` and
     `git-credential`, `-t` after `gh auth`, and a `gh config` call naming
     `oauth_token`;
@@ -234,7 +242,8 @@ Your own login and credentials stay on the machine, and these routes stay open:
 - **A token `exec` hands its child** carries every permission the app holds,
   on every repository its installation covers, for about an hour. A command
   the child runs can print it into the transcript, and from there it can reach
-  a hand-off, a record or a post; the poster's scan doesn't see it. Installing
+  a hand-off, a record, a post body, or the `gh` error line the poster prints;
+  the poster's scan doesn't see it. Installing
   each app on selected repositories, with the named permissions only, bounds
   where such a token reaches, and the install checks both.
 - **A Claude Code or Codex session that loses `GH_APP_AUTH_CONFIG`** acts as
@@ -278,7 +287,7 @@ to remove them yourself: `gh app-auth remove --app-id <app id>` for each config
 To go back to a commit from before gh-app-auth:
 
 1. Turn `agent-identity` off and apply **at the newer commit first**, so its
-   keys, gitconfigs and rows go cleanly.
+   environment keys, gitconfigs and rows go cleanly.
 2. Run the four checks in
    [Roll back to an older version](install.md#roll-back-to-an-older-version)
    before any checkout. If one fails, never run that commit's installer: stop
