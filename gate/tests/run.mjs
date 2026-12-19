@@ -42,6 +42,13 @@ import { COPY_DIRS, COPY_FILES } from './copy-list.mjs';
 export const TIERS = Object.freeze(['changed', 'fast', 'full']);
 export const REPORTERS = Object.freeze(['spec', 'tap', 'dot', 'junit']);
 export const CAP = 4;
+/**
+ * Each test's limit (PACT-280 item 4): a hung test fails and is named, where without one it held CI's job to its own
+ * 30–45 min limit. About 10 times the slowest test measured on CI, 35 s on the Windows job; it only ends a hang.
+ */
+export const TEST_TIMEOUT_MS = 360_000;
+/** Loaded before every test file: a synchronous child that its caller gave no timeout gets one (hang-limits.mjs). */
+const HANG_LIMITS = new URL('./hang-limits.mjs', import.meta.url).href;
 export const TEST_SUFFIX = '.test.mjs';
 /** A top-level test-file name the runner accepts; anything else refuses the run. */
 export const PLAIN_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*\.test\.mjs$/;
@@ -637,7 +644,7 @@ export async function main(argv) {
   const junitDir = listed ? mkdtempSync(join(tmpdir(), 'pact-skips-')) : null;
   const junit = junitDir ? join(junitDir, 'report.xml') : null;
   const reporters = junit ? [`--test-reporter=${rep}`, '--test-reporter-destination=stdout', '--test-reporter=junit', `--test-reporter-destination=${junit}`] : rep ? [`--test-reporter=${rep}`] : [];
-  const args = ['--test', `--test-concurrency=${CAP}`, ...reporters, ...files.map(f => `gate/tests/${f.file}`)];
+  const args = [`--import=${HANG_LIMITS}`, '--test', `--test-concurrency=${CAP}`, `--test-timeout=${TEST_TIMEOUT_MS}`, ...reporters, ...files.map(f => `gate/tests/${f.file}`)];
   const outcome = await new Promise(done => {
     let child;
     try {
