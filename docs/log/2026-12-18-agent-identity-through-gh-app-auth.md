@@ -19,4 +19,8 @@ PACT-287. The pact's own GitHub App helper, `gh-app.mjs`, minted every agent app
 
 ## Record
 
-- Linear `PACT-287`: the spec and its review rounds, the four ticket plans, and each ticket's Test record with its CI runs.
+- The ticket: PACT-287 on Linear, with its four ticket plans.
+- The [spec](https://linear.app/mephistopheles4/document/spec-agent-identity-through-gh-app-auth-pact-287-part-2-v2-0f41ad4d8fb3), a document on PACT-287.
+- [T1 Test record](https://linear.app/mephistopheles4/issue/PACT-287#comment-6f729562), with its CI runs.
+- [T2 Test record](https://linear.app/mephistopheles4/issue/PACT-287#comment-e3284829), with its CI runs.
+- [T3 Test record](https://linear.app/mephistopheles4/issue/PACT-287#comment-645ee30b), with its CI runs.
