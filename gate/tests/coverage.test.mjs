@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
@@ -144,7 +144,11 @@ async function world(t, { files = WITH_ENTRIES, origin, model, pact, config, cle
   const home = tempDir(t, 'pact-coverage-home-');
   const claude = tempDir(t, 'pact-coverage-claude-');
   const scratch = tempDir(t, 'pact-coverage-scratch-');
-  const tools = tempDir(t, 'pact-coverage-tools-');
+  // PACT-297: the tool reads Markdown with the pact's packages, from the deps folder beside tools/.
+  const kit = tempDir(t, 'pact-coverage-kit-');
+  const tools = join(kit, 'tools');
+  mkdirSync(tools);
+  symlinkSync(join(REPO, 'pact', 'deps'), join(kit, 'deps'), 'junction');
   for (const f of ['coverage.mjs', 'args.mjs']) copyFileSync(join(REPO, 'pact', 'tools', f), join(tools, f));
   if (clef !== null) {
     writeFileSync(join(tools, 'clef.mjs'), STUB_CLEF);
@@ -209,6 +213,23 @@ test('draft: the classes under the heading and each out-of-scope paragraph outsi
 });
 
 // PACT-128 C1
+// PACT-297 C5: mdast reads the blocks, so a heading or a "---" inside a fence never counts, even in a list item.
+test('draft: a heading inside a fence, in an item or not, is no heading, and its lines are no entry', () => {
+  const md = lines('# T', '', '```', '## Accepted risks', '- **Fenced.** No.', '```', '', '## Accepted risks', '', '- **Posts are public.** They are.', '  ```', '  # out of scope', '  ---', '  ```', '');
+  assert.deepEqual(coverage.draftEntries(md), { entries: { posts_are_public: 'Posts are public. They are.' }, scope: {} });
+});
+
+// PACT-297: the checking tool refuses with its NEXT line when its packages can't load, and reads nothing another way.
+test('bad case: coverage with no deps folder refuses as coverage/deps', t => {
+  const dir = tempDir(t, 'pact-coverage-nodeps-');
+  mkdirSync(join(dir, 'tools'));
+  for (const f of ['coverage.mjs', 'args.mjs']) copyFileSync(join(REPO, 'pact', 'tools', f), join(dir, 'tools', f));
+  writeFileSync(join(dir, 'model.md'), '# T\n');
+  const r = spawnSync(process.execPath, [join(dir, 'tools', 'coverage.mjs'), 'entries', join(dir, 'model.md')], { cwd: dir, encoding: 'utf8', env: { PATH: process.env.PATH ?? '' } });
+  assert.match(r.stdout + r.stderr, /REFUSED coverage\/deps: .*\nNEXT: run the install's dry run/, r.stdout + r.stderr);
+  assert.equal(r.status, 2);
+});
+
 test('draft: a bullet with no bold lead, and two entries with one id, are refused', () => {
   const under = (...bullets) => lines('## Accepted risks', '', ...bullets, '');
   for (const md of [under('- Plain words.'), under('- **Same.** One.', '- **same** Two.'), lines(under('- **Out of scope 1.** x'), '## Scope', '', 'That is out of scope.')]) {

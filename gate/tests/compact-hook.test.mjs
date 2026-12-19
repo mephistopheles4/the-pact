@@ -5,7 +5,7 @@
 // copies of the default and the hook names.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { REPO } from './text.mjs';
@@ -15,11 +15,13 @@ const SOURCE = join(REPO, 'pact', 'hooks', 'compact-handoff.mjs');
 const SID = 'abc-123';
 
 /** A temp home with the script installed in it, and a transcript whose last assistant entry holds `used` tokens of context (split across the three usage fields). */
-function setup(t, used = 0) {
+function setup(t, used = 0, { deps = true } = {}) {
   const h = tempDir(t, 'pact-hook-home-');
   mkdirSync(join(h, '.pact', 'hooks'), { recursive: true });
   const script = join(h, '.pact', 'hooks', 'compact-handoff.mjs');
   cpSync(SOURCE, script);
+  // PACT-297: the hook reads headings with the pact's packages, from the deps folder beside hooks/.
+  if (deps) symlinkSync(join(REPO, 'pact', 'deps'), join(h, '.pact', 'deps'), 'junction');
   const transcript = join(h, 'transcript.jsonl');
   const entry = (type, u) => JSON.stringify({ type, message: { usage: u } });
   const lines = [];
@@ -190,6 +192,29 @@ test('PACT-230 C2: SessionStart (compact) puts the Standing yeses section back f
   assert.equal(readFileSync(handoff(ctx), 'utf8'), `${long}\n\n## Next\ntest\n`);
 });
 
+// PACT-297 C5: mdast reads the headings, so a heading line inside a fence neither ends a section nor starts one.
+test('PACT-297: a "## " line inside a fence stays in its section, and a fenced "## Standing yeses" is not the section', t => {
+  const ctx = setup(t, 10);
+  const SS = { hook_event_name: 'SessionStart', source: 'compact' };
+  mkdirSync(ctx.dir, { recursive: true });
+  const yeses = '## Standing yeses\n- "Go." (2026-12-19, chat) applies to: all work\n\n```md\n## Not a heading\n```';
+  writeFileSync(handoff(ctx), `# Hand-off\n\n## Goal\nship\n\n${yeses}\n\n## Next\ntest\n`);
+  const out = context(run(ctx, SS)).additionalContext;
+  assert.ok(out.includes(`\n\n${yeses}\n\n# Hand-off\n\n## Goal\nship\n\n## Next\ntest`), out);
+  // A fenced copy of the heading is text: nothing is lifted, and the file comes back as it is.
+  writeFileSync(handoff(ctx), '# Hand-off\n\n```\n## Standing yeses\n```\n');
+  assert.ok(context(run(ctx, SS)).additionalContext.endsWith('\n\n# Hand-off\n\n```\n## Standing yeses\n```\n'));
+});
+
+// PACT-290 decision 3: a hook must not block a session, so with no packages it fails open and writes nothing.
+test('PACT-297: with no deps folder, SessionStart exits 0 and prints nothing', t => {
+  const ctx = setup(t, 10, { deps: false });
+  mkdirSync(ctx.dir, { recursive: true });
+  writeFileSync(handoff(ctx), '## Standing yeses\n- "Go."\n');
+  const r = run(ctx, { hook_event_name: 'SessionStart', source: 'compact' });
+  assert.deepEqual([r.code, r.out, r.err], [0, '', '']);
+});
+
 test('PACT-241 C2: SessionStart (compact) brings the owner\'s skills back inside the Standing yeses, and the agent\'s skills section second, word for word, from anywhere in the file, within 512 bytes; with no yeses it comes first', t => {
   const ctx = setup(t, 10);
   const SS = { hook_event_name: 'SessionStart', source: 'compact' };
@@ -230,7 +255,7 @@ test('#482 C8: a session_id outside [A-Za-z0-9-], a missing transcript and bad J
       assert.deepEqual(run(ctx, { ...e, session_id: sid }), { code: 0, out: '', err: '' }, `${JSON.stringify(sid)} ${e.hook_event_name}`);
     }
     assert.equal(existsSync(ctx.dir), false, JSON.stringify(sid));
-    assert.deepEqual(readdirSync(join(ctx.h, '.pact')), ['hooks'], JSON.stringify(sid));
+    assert.deepEqual(readdirSync(join(ctx.h, '.pact')).sort(), ['deps', 'hooks'], JSON.stringify(sid));
   }
   const ctx = setup(t, 340000);
   assert.deepEqual(run(ctx, { ...UPS, transcript_path: join(ctx.h, 'missing.jsonl') }), { code: 0, out: '', err: '' });

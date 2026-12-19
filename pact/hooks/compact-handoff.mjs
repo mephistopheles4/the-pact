@@ -29,8 +29,15 @@
 // the PATH, which need not be the installer's.
 
 import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, statSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+// PACT-297: Node's own resolution, rooted at the deps folder beside hooks/
+// (the repo's pact/deps, or ~/.pact/deps when installed), and nothing more.
+const DEPS_MANIFEST = fileURLToPath(new URL('../deps/package.json', import.meta.url));
+/** @type {((text: string) => any) | null} */
+let parseMd = null;
 
 const MARGIN = 80000;
 const TAIL_BYTES = 256 * 1024;
@@ -95,12 +102,22 @@ function capBytes(text, n) {
  * @param {RegExp} headRe
  */
 function splitSection(text, headRe) {
-  const head = headRe.exec(text);
-  if (!head) return null;
-  const from = head.index;
-  const after = from + head[0].length;
-  const next = /^#{1,2} /m.exec(text.slice(after));
-  const to = next ? after + next.index : text.length;
+  // PACT-297: mdast reads the headings, so a `#` line inside a fence never starts or ends a section.
+  // A load failure throws, and main's catch leaves the hook silent (it fails open).
+  parseMd ??= createRequire(DEPS_MANIFEST)('mdast-util-from-markdown').fromMarkdown;
+  /** @type {{ depth: number, from: number, line: string }[]} */
+  const heads = [];
+  for (const node of /** @type {any} */ (parseMd)(text).children) {
+    if (node.type !== 'heading' || node.depth > 2) continue;
+    const from = node.position.start.offset;
+    const line = text.slice(from, node.position.end.offset);
+    // ATX headings only, as before: a setext underline is not a section break here.
+    if (line.startsWith('#')) heads.push({ depth: node.depth, from, line });
+  }
+  const at = heads.findIndex(h => new RegExp(headRe.source, headRe.flags.replace('g', '')).test(h.line));
+  if (at < 0) return null;
+  const from = heads[at].from;
+  const to = heads[at + 1]?.from ?? text.length;
   return { section: text.slice(from, to).trimEnd(), rest: `${text.slice(0, from).trimEnd()}\n\n${text.slice(to).trimStart()}`.trim() };
 }
 

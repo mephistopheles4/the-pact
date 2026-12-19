@@ -34,6 +34,7 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { accessSync, appendFileSync, constants, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { homedir, userInfo } from 'node:os';
 import { basename, dirname, join, posix, resolve, win32 } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -100,6 +101,7 @@ export const NEXT_FOR = Object.freeze({
   'coverage/key': 'NEXT: go on without the hint, and tell the owner TYPESAFE_API_KEY is not set in their user environment.',
   'coverage/secret': 'NEXT: take the secret the line names out of the finding text and run again; never send it.',
   'coverage/personal': 'NEXT: take the personal detail the line names out of the finding text and run again.',
+  'coverage/deps': `NEXT: run the install's dry run, then its apply line, so ~/.pact/deps/node_modules is in place (in a checkout: npm ci --prefix pact/deps --ignore-scripts), and run again.`,
   'coverage/internal': 'NEXT: go on without the hint, and tell the owner the coverage run failed.',
 });
 
@@ -117,72 +119,74 @@ const bare = (pairs = []) => {
 
 // ---------------------------------------------------------------- the draft
 
-const FENCE_RE = /^\s*(`{3,}|~{3,})/;
-const HEADING_OPEN_RE = /^ {0,3}(#{1,6})(?!\S)/;
-const ITEM_RE = /^(\s*)(?:[-*+]|\d{1,9}[.)])\s+(.*)$/;
 const CLASS_RE = /accepted threat classes|accepted risks/i;
 const plain = s => s.replace(/\*|`/g, '');
 const slug = s => s.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 48);
 
-/** A heading line's level and text, or null. No regex runs over the line's tail, so no line's length slows it. */
-function headingOf(line) {
-  const open = HEADING_OPEN_RE.exec(line);
-  if (!open) return null;
-  const rest = line.slice(open[0].length).trim();
-  let end = rest.length;
-  while (end > 0 && rest[end - 1] === '#') end -= 1;
-  // A closing run of # is dropped only when a space sets it off, or it is the whole of the rest.
-  const closes = end === 0 || /\s/.test(rest[end - 1]);
-  return { level: open[1].length, text: closes ? rest.slice(0, end).trimEnd() : rest };
+// PACT-297: Node's own resolution, rooted at pact/deps/package.json beside the
+// tools (the repo's pact/deps, or ~/.pact/deps when installed), and nothing more.
+const DEPS_MANIFEST = fileURLToPath(new URL('../deps/package.json', import.meta.url));
+/** @type {((text: string) => any) | null} */
+let parseMd = null;
+/** mdast-util-from-markdown's reader; a load failure refuses as coverage/deps, never reads the file another way. */
+function markdownTree(/** @type {string} */ text) {
+  try {
+    parseMd ??= createRequire(DEPS_MANIFEST)('mdast-util-from-markdown').fromMarkdown;
+  } catch {
+    refuse('coverage/deps', "the pact's packages could not be loaded");
+  }
+  return /** @type {(text: string) => any} */ (parseMd)(text);
 }
 
 /**
- * The text of a Markdown file as blocks: headings, paragraphs and top-level
- * list items, fenced blocks left out. An item holds its continuation lines and
+ * The text of a Markdown file as blocks, read by mdast: ATX headings, and the
+ * top-level paragraphs and list items as their source lines, trimmed, with
+ * blank lines and fenced code left out. A setext heading, a quote or a table
+ * reads as a paragraph of its lines. An item holds its continuation lines and
  * sub-bullets, a blank line between them or not.
  * @returns {{ kind: string, level?: number, text?: string, indent?: number, bullet?: boolean, lines?: string[] }[]}
  */
 function blocks(markdown) {
+  // A line or paragraph separator reads as a space, as it always has here.
+  const text = markdown.replace(/^\uFEFF/, '').replace(/[\u2028\u2029]/g, ' ');
+  /** @param {any} node */
+  const src = node => text.slice(node.position.start.offset, node.position.end.offset);
+  /** @param {any} node */
+  const fenced = node => node.type === 'code' && /^\s*(?:`{3,}|~{3,})/.test(src(node));
+  /** The node's source lines, trimmed, without blank lines or the lines of a fence inside it. */
+  const linesOf = (/** @type {any} */ node) => {
+    /** @type {number[][]} */
+    const cut = [];
+    const walk = (/** @type {any} */ n) => {
+      if (fenced(n)) cut.push([n.position.start.line, n.position.end.line]);
+      else for (const c of n.children ?? []) walk(c);
+    };
+    walk(node);
+    const first = node.position.start.line;
+    return src(node)
+      .split(/\r\n|\r|\n/)
+      .filter((/** @type {string} */ l, /** @type {number} */ i) => !cut.some(([a, b]) => first + i >= a && first + i <= b))
+      .map((/** @type {string} */ l) => l.trim())
+      .filter((/** @type {string} */ l) => l !== '');
+  };
   const out = [];
-  let open = null;
-  let fence = null;
-  let blank = false;
-  // A line or paragraph separator reads as a space: a regex dot skips both, which let a crafted line stall a match.
-  for (const line of markdown.replace(/^\uFEFF/, '').replace(/[\u2028\u2029]/g, ' ').split(/\r\n|\r|\n/)) {
-    if (fence !== null) {
-      const close = FENCE_RE.exec(line);
-      if (close && close[1][0] === fence[0] && close[1].length >= fence.length && line.trim() === close[1]) fence = null;
-      continue;
-    }
-    const f = FENCE_RE.exec(line);
-    if (f) {
-      fence = f[1];
-      open = null;
-      continue;
-    }
-    if (line.trim() === '') {
-      blank = true;
-      if (open?.kind === 'paragraph') open = null;
-      continue;
-    }
-    const heading = headingOf(line);
-    const item = ITEM_RE.exec(line);
-    const indented = /^\s/.test(line);
-    if (heading) {
-      out.push({ kind: 'heading', ...heading });
-      open = null;
-    } else if (item && !(open?.kind === 'item' && item[1].length > open.indent)) {
-      open = { kind: 'item', indent: item[1].length, bullet: !/^\s*\d/.test(line), lines: [item[2].trim()] };
-      out.push(open);
-    } else if (open?.kind === 'item' && (indented || !blank)) {
-      open.lines.push(line.trim());
-    } else if (open?.kind === 'paragraph') {
-      open.lines.push(line.trim());
+  for (const node of markdownTree(text).children) {
+    if (fenced(node)) continue;
+    if (node.type === 'heading' && src(node).trimStart().startsWith('#')) {
+      const kids = node.children;
+      const inner = kids.length === 0 ? '' : text.slice(kids[0].position.start.offset, kids[kids.length - 1].position.end.offset);
+      out.push({ kind: 'heading', level: node.depth, text: inner.trim() });
+    } else if (node.type === 'list') {
+      for (const item of node.children) {
+        const lines = linesOf(item);
+        if (lines.length === 0) continue;
+        lines[0] = lines[0].replace(/^(?:[-*+]|\d{1,9}[.)])\s*/, '');
+        out.push({ kind: 'item', indent: item.position.start.column - 1, bullet: !node.ordered, lines });
+      }
     } else {
-      open = { kind: 'paragraph', lines: [line.trim()] };
-      out.push(open);
+      const lines = linesOf(node);
+      if (lines.length > 0) out.push({ kind: 'paragraph', lines });
     }
-    blank = false;
   }
   return out;
 }

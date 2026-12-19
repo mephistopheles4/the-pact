@@ -131,7 +131,7 @@ flowchart LR
 - plugins and skills
 - this repo's publisher
 - CI actions and dependencies, the type checker's npm packages among them
-- the pact's own npm packages (`pact/deps`, today `yaml`): run by the install's check in its stage, by the gate's tests in CI and athanor, and from `~/.pact/deps` by any installed tool or hook that imports one
+- the pact's own npm packages (`pact/deps`, today `yaml` and `mdast-util-from-markdown`): run by the install's check in its stage, by the gate's tests in CI and athanor, and from `~/.pact/deps` by any installed tool or hook that imports one
 - `mise` configs
 - a program a clone or version pin supplies that runs by bare name
 - the pinned design system inlined into Scriptorium

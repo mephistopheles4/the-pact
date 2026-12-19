@@ -445,6 +445,9 @@ const UNREAD_LOADS = new Map([
   ['gate/install-run.mjs', "loads a gate module's core from the staged copy, by names the runner holds; the install stages no test file"],
   // PACT-290: createRequire rooted at pact/deps/package.json, loading the yaml package by name; no relative path.
   ['gate/seam-a-core.mjs', 'loads the yaml package from pact/deps by name, through createRequire rooted there'],
+  // PACT-297: the same, rooted at ../deps/package.json beside tools/ and hooks/, loading mdast-util-from-markdown by name.
+  ['pact/tools/coverage.mjs', 'loads mdast-util-from-markdown from the deps folder by name, through createRequire rooted there'],
+  ['pact/hooks/compact-handoff.mjs', 'loads mdast-util-from-markdown from the deps folder by name, through createRequire rooted there'],
 ]);
 
 /**
