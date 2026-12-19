@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { BOOT_AGAIN, BOOT_KEEP, BOOT_NPM_KEEP, BOOT_PARTIAL, BOOT_STAGED, applyBound, applyBoundInProcess, bootStaged, home, inProcessGitStarts, install, installInProcess, makeRepo, sharedRepo, starts } from './install-harness.mjs';
+import { BOOT_AGAIN, BOOT_KEEP, BOOT_NPM_KEEP, BOOT_PARTIAL, BOOT_REFRESH_DROP, BOOT_REFRESH_RE, BOOT_STAGED, applyBound, applyBoundInProcess, bootStaged, home, inProcessGitStarts, install, installInProcess, makeRepo, sharedRepo, starts } from './install-harness.mjs';
 import { REPO } from './text.mjs';
 
 // The leftover-folder note counts other test files' work folders, which come and go; a backup is named by the time.
@@ -112,6 +112,8 @@ test('C4: the harness\'s copy of the bootstrap\'s lists, filter and next steps m
   assert.ok(boot.includes(`const AGAIN = '${BOOT_AGAIN}';`));
   assert.ok(boot.includes(`const PARTIAL = '${BOOT_PARTIAL}';`));
   assert.ok(boot.includes(`const STAGED = '${BOOT_STAGED}';`));
+  assert.ok(boot.includes(`const REFRESH_RE = ${BOOT_REFRESH_RE};`));
+  assert.ok(boot.includes(`const REFRESH_DROP = ${BOOT_REFRESH_DROP};`));
   const filter = /if \(!\((e\.rel === 'AGENTS\.md'.+)\)\) continue;/.exec(boot)[1].replaceAll('e.rel', 'rel');
   assert.ok(bootStaged.toString().includes(filter), `bootstrap filter: ${filter}`);
 });

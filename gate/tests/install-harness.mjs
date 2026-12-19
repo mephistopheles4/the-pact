@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { basename, delimiter, dirname, join } from 'node:path';
+import { basename, delimiter, dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { COPY_DIRS, COPY_FILES, COPY_SKIP } from './copy-list.mjs';
 import { REPO } from './text.mjs';
@@ -224,7 +224,9 @@ export function install(repo, home, { apply = false, path, env = {}, extra = [],
 // to its lines. Each install gets a fresh work folder, so the runner and its
 // cores load fresh from that path: a planted edit is always the one that runs.
 // A dirty tree, or an option this path doesn't model, takes install()'s real
-// bootstrap. The bootstrap's own controls are tested through install().
+// bootstrap. The bootstrap's own controls are tested through install(). An apply
+// that marks the identity step mirrors the test repo's planted stand-in here, as
+// the bootstrap would (PACT-307).
 // gate/install.mjs's KEEP and NPM_KEEP, and its staged-path filter; install-run-call.test.mjs holds them equal.
 export const BOOT_KEEP = ['PATH', 'SystemRoot', 'windir', 'HOME', 'USERPROFILE', 'TEMP', 'TMP', 'TMPDIR'];
 export const BOOT_NPM_KEEP = ['APPDATA', 'LOCALAPPDATA', 'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'npm_config_cache', 'npm_config_registry', 'npm_config_userconfig', 'http_proxy', 'https_proxy', 'no_proxy'];
@@ -232,6 +234,9 @@ export const bootStaged = rel => rel === 'AGENTS.md' || rel === 'docs/brand/scri
 export const BOOT_AGAIN = 'NEXT: run the install again; if it refuses the same way, stop and tell the owner.';
 export const BOOT_STAGED = '.pact/backups may hold a staging folder with a copy of your settings: check it and delete it; the next dry run names it.';
 export const BOOT_PARTIAL = 'NEXT: stop and tell the owner: the home folder may hold part of this install. docs/install.md, "Roll back to an older version", says how to put a backup back.';
+// gate/install.mjs's identity-step mark and the environment keys it drops for the step (PACT-307).
+export const BOOT_REFRESH_RE = /^IDENTITY: ((?:claude|codex|antigravity)(?:,(?:claude|codex|antigravity))*)$/;
+export const BOOT_REFRESH_DROP = /^(GH_TOKEN|GITHUB_TOKEN|GH_HOST|GH_ENTERPRISE_TOKEN|GITHUB_ENTERPRISE_TOKEN|GH_DEBUG|DEBUG|GH_CONFIG_DIR|PACT_GH_.*|NODE_OPTIONS|HOME|USERPROFILE)$/i;
 const stages = new Map(); // `${repo}\0${commit}` -> { dir, tree, reachable }
 let gitStarts = 0;
 /** The git processes installInProcess has started in this process so far. */
@@ -276,6 +281,28 @@ function runnerEnv(env, cwd) {
   return out;
 }
 
+/**
+ * The bootstrap's identity step after a pass: for each provider the runner's line right before its pass names,
+ * what the planted stand-in (IDENTITY_STAND_IN) does, with the environment the bootstrap gives the step.
+ */
+function identitySteps(lines, r, bootEnv, home) {
+  const mark = lines.includes('CHECKS DONE') && lines.length > 1 ? BOOT_REFRESH_RE.exec(lines.at(-2)) : null;
+  if (!mark) return;
+  r.shown.pop(); // RESULT: pass, said after the steps
+  const env = { ...Object.fromEntries(Object.entries(bootEnv).filter(([k, v]) => v !== undefined && !BOOT_REFRESH_DROP.test(k))), HOME: home, USERPROFILE: home };
+  for (const provider of mark[1].split(',')) {
+    writeFileSync(join(home, 'identity-runs'), JSON.stringify({ keys: Object.keys(env), home: env.HOME, userprofile: env.USERPROFILE, provider, script: 'gate/install-identity.mjs' }) + '\n', { flag: 'a' });
+    const fails = existsSync(join(home, 'identity-fails'));
+    r.shown.push(...(fails ? [`REFUSED: agent identity (${provider}): planted.`, 'NEXT: planted.'] : [`agent identity (${provider}): planted`]));
+    if (fails) {
+      r.shown.push('RESULT: refused');
+      r.code = 1;
+      return;
+    }
+  }
+  r.shown.push('RESULT: pass');
+}
+
 /** The bootstrap's relay over the runner's lines and exit code: what install() would print. */
 function relayed(lines, code) {
   const shown = lines.filter(l => l !== 'CHECKS DONE' && !l.startsWith('IDENTITY: '));
@@ -310,13 +337,15 @@ export async function installInProcess(repo, home, { apply = false, path, env = 
     cpSync(s.dir, join(work, 'stage'), { recursive: true });
     writeFileSync(join(work, 'tree'), s.tree);
     writeFileSync(join(work, 'reachable'), s.reachable);
+    // The identity step runs as the test repo's planted stand-in for the bootstrap's stepRun; a stage without it takes install().
+    if (!readFileSync(join(s.dir, 'gate', 'install.mjs'), 'utf8').includes(IDENTITY_STAND_IN)) return install(repo, home, { apply, path, env, extra, script, cwd });
     const { run } = await import(pathToFileURL(join(work, 'stage', 'gate', 'install-run.mjs')).href);
     let text = '';
     const code = await run({ argv: [work, state.commit, '0', '--', ...words], env: runnerEnv(envWith(path, env), cwd), write: t => { text += t; }, homedir });
     const lines = text.split('\n');
     if (lines.at(-1) === '') lines.pop();
-    if (lines.some(l => l.startsWith('IDENTITY: '))) throw new Error('installInProcess: this apply runs the identity step, which needs the bootstrap; use install()');
     const r = relayed(lines, code);
+    if (r.code === 0) identitySteps(lines, r, envWith(path, env), resolve(home));
     const stdout = r.shown.map(l => `${l}\n`).join('');
     return { code: r.code, stdout, stderr: '', out: stdout };
   } finally {
