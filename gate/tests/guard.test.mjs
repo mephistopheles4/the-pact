@@ -759,6 +759,14 @@ const IDENTITY_REFUSED = [
   ['env --ignore-environment PATH=/usr/bin git push', 'identity-git-env-set'],
   ['xargs env -u GIT_CONFIG_GLOBAL git push', 'identity-git-env-set'],
   ['$env:GIT_CONFIG_KEY_0 = "credential.helper"', 'identity-git-env-set'],
+  ['env -u GH_CONFIG_DIR gh pr list', 'identity-gh-env-set'],
+  ['GH_CONFIG_DIR= gh pr list', 'identity-gh-env-set'],
+  ['unset GH_CONFIG_DIR', 'identity-gh-env-set'],
+  ['$env:GH_CONFIG_DIR=$null', 'identity-gh-env-set'],
+  ['GH_TOKEN=x gh api user', 'identity-gh-env-set'],
+  ['export github_token=x', 'identity-gh-env-set'],
+  ['Remove-Item Env:GH_ENTERPRISE_TOKEN', 'identity-gh-env-set'],
+  ['env GH_HOST=example.com gh pr list', 'identity-gh-env-set'],
   ['$env:gh_app_auth_config=$null', 'identity-app-env'],
   ['${env:GH_APP_AUTH_CONFIG} = "x"', 'identity-app-env'],
   ['env -u GH_APP_AUTH_CONFIG git push', 'identity-app-env'],
@@ -820,6 +828,8 @@ const IDENTITY_ALLOWED = [
   'rg GIT_CONFIG_GLOBAL gate/',
   'grep -rn GIT_SSL_NO_VERIFY docs',
   'echo $env:GH_APP_AUTH_CONFIG',
+  'rg GH_CONFIG_DIR gate/',
+  'echo $GH_HOST',
   'node t.mjs "gh app-auth token"',
   'gh app-auth exec --repo github.com/o/r -- gh pr list',
   'gh app-auth list',
@@ -1070,6 +1080,15 @@ test('PACT-287: the install\'s record keeps the other providers\' well-formed en
   assert.deepEqual(Object.keys(JSON.parse(core.identityRecordNext(one, 'claude', c))), ['claude', 'codex']);
   assert.deepEqual(JSON.parse(core.identityRecordNext(one, 'codex', c)), { codex: c });
   for (const bad of ['{', '[]', JSON.stringify({ codex: { gitconfig: 'x', config: a.config } }), JSON.stringify({ other: a })]) assert.deepEqual(JSON.parse(core.identityRecordNext(bad, 'claude', c)), { claude: c }, bad);
+  // PACT-287 S3.D9: the paths of gh and gh-app-auth the poster runs, given or kept; one that isn't two absolute paths goes, and the guard reads the providers' entries past it.
+  const programs = { gh: '/usr/bin/gh', 'gh-app-auth': '/h/.local/share/gh/extensions/gh-app-auth/gh-app-auth' };
+  const ran = core.identityRecordNext(one, 'claude', c, programs);
+  assert.deepEqual(JSON.parse(ran), { claude: c, codex: a, programs });
+  assert.deepEqual(JSON.parse(core.identityRecordNext(ran, 'codex', c)).programs, programs, 'kept');
+  for (const bad of [{ gh: 'gh', 'gh-app-auth': programs['gh-app-auth'] }, { gh: programs.gh }, { ...programs, extra: '/x' }, 'C:/gh.exe']) {
+    assert.equal(Object.hasOwn(JSON.parse(core.identityRecordNext(JSON.stringify({ codex: a, programs: bad }), 'claude', c)), 'programs'), false, JSON.stringify(bad));
+  }
+  assert.ok(core.identityProgramsOk({ gh: 'C:\\Program Files\\GitHub CLI\\gh.exe', 'gh-app-auth': 'C:/x/gh-app-auth.exe' }));
 });
 
 test('PACT-287: a table deny answers before an identity check, and an identity check before a table ask', t => {

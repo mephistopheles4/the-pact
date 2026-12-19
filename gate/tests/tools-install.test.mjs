@@ -410,50 +410,42 @@ const liveEnv = h => JSON.parse(readFileSync(join(h, '.claude', 'settings.json')
 const recordOf = h => JSON.parse(readFileSync(join(h, '.pact', 'install.json'), 'utf8'));
 
 // #603 C5, PACT-287: on, the dry run says what the identity step does, and the install sets and records the switch's keys beside the owner's own.
-test('agent-identity on: the helper installs byte for byte, the switch\'s env keys are set and recorded beside the owner\'s, and the dry run names the identity step', t => {
+test('agent-identity on: no pact tool installs, the switch\'s env keys are set and recorded beside the owner\'s, and the dry run names the identity step', t => {
   const repo = sharedRepo();
   const h = identityHome(t, true, { env: { KEEP: 'mine' } });
   const dry = installed(repo, h);
   assert.match(dry.stdout, /^Agent identity: on\r?\n {2}the apply installs gh-app-auth v0\.2\.0 with gh as you,/m, dry.out);
-  assert.match(dry.stdout, /^ {2}gh-app: on \(the agent-identity switch\)\r?$/m, dry.out);
-  assert.match(dry.stdout, /^ {2}WARN: the agent-identity switch turns on the pact tool gh-app; it installs to \.pact\/tools\/gh-app\.mjs and mints GitHub App tokens/m, dry.out);
+  // PACT-287 S3.D12: the switch turns no pact tool on.
+  assert.doesNotMatch(dry.stdout, /pact tool gh-app|^ {2}gh-app: /m, dry.out);
   assert.match(dry.stdout, /^ {2}set env\.GIT_CONFIG_GLOBAL \(the agent gitconfig\)\r?$/m, dry.out);
   assert.match(dry.stdout, /^ {2}set env\.GIT_TERMINAL_PROMPT = 0\r?$/m, dry.out);
-  assert.deepEqual(readFileSync(join(h, ...GH_APP_LIVE)), readFileSync(join(repo, 'pact', 'tools', 'gh-app.mjs')));
+  assert.ok(!existsSync(join(h, ...GH_APP_LIVE)) && !existsSync(join(h, ...KEYSTORE_LIVE)), 'no helper and no key store');
   const { KEEP, ...switchEnv } = liveEnv(h);
   assert.equal(KEEP, 'mine');
   assert.deepEqual(Object.keys(switchEnv), ENV_KEYS);
   assert.equal(switchEnv.GIT_CONFIG_GLOBAL, `${h.replaceAll('\\', '/')}/.pact/gh-app-claude.gitconfig`);
   assert.deepEqual(recordedEnv(h), switchEnv);
-  assert.ok(recordOf(h).files.some(f => f.path === '.pact/tools/gh-app.mjs'), 'the record lists the tool');
-  // PACT-166 C3: the key store gh-app imports installs beside it, byte for byte, and is recorded, with no tool line of its own.
-  assert.deepEqual(readFileSync(join(h, ...KEYSTORE_LIVE)), readFileSync(join(repo, 'pact', 'tools', 'keystore.mjs')));
-  assert.ok(recordOf(h).files.some(f => f.path === '.pact/tools/keystore.mjs'), 'the record lists the key store');
-  assert.doesNotMatch(dry.stdout, /pact tool keystore|keystore: (?:on|off)/, dry.out);
+  assert.ok(!recordOf(h).files.some(f => f.path.startsWith('.pact/tools/')), 'the record lists no tool');
   // A second install changes nothing.
   const again = installed(repo, h);
   assert.match(again.stdout, /^Nothing to do\.\r?$/m, again.out);
 });
 
-// #603 C5, #PACT-122 #PACT-119 C8, PACT-287: off removes the tool, guard files, PreToolUse hook, recorded env keys and the pin, and a missing gitconfig does not block turning it off.
-test('agent-identity off: the tool, the recorded env keys and the pin go, the owner\'s keys stay, and a missing gitconfig does not refuse', t => {
+// #603 C5, #PACT-122 #PACT-119 C8, PACT-287: off removes the guard files, PreToolUse hook, recorded env keys and the pin, and a missing gitconfig does not block turning it off.
+test('agent-identity off: the guard files, the recorded env keys and the pin go, the owner\'s keys stay, and a missing gitconfig does not refuse', t => {
   const repo = sharedRepo();
   const h = identityHome(t, true, { env: { KEEP: 'mine' } });
   installed(repo, h);
   setIdentity(h, false);
   rmSync(join(h, '.pact', 'gh-app-claude.gitconfig'));
   const dry = installed(repo, h);
-  assert.equal(total(dry, 'Delete'), process.platform === 'win32' ? 9 : 8, dry.out);
-  assert.match(dry.stdout, /^ {2}\.pact\/tools\/gh-app\.mjs\r?$/m, dry.out);
-  assert.match(dry.stdout, /^ {2}\.pact\/tools\/keystore\.mjs\r?$/m, dry.out);
+  assert.equal(total(dry, 'Delete'), process.platform === 'win32' ? 7 : 6, dry.out);
   assert.match(dry.stdout, /^ {2}\.pact\/guard\/rules\.json\r?$/m, dry.out);
   assert.match(dry.stdout, /^ {2}hook PreToolUse: removed\r?$/m, dry.out);
   assert.match(dry.stdout, /^ {2}- env\.GIT_CONFIG_GLOBAL\r?$/m, dry.out);
   assert.match(dry.stdout, /^ {2}~\/\.pact\/github\.json: would be removed\r?$/m, dry.out);
   assert.match(dry.stdout, /^ +then: gh extension remove app-auth\r?$/m, dry.out);
   assert.ok(!existsSync(join(h, '.pact', 'github.json')), 'the pin goes');
-  assert.ok(!existsSync(join(h, ...GH_APP_LIVE)));
-  assert.ok(!existsSync(join(h, ...KEYSTORE_LIVE)), 'no tool needs the key store, so it goes');
   assert.ok(!existsSync(join(h, '.pact', 'guard', 'rules.json')));
   assert.deepEqual(liveEnv(h), { KEEP: 'mine' });
   assert.deepEqual(recordedEnv(h), {});

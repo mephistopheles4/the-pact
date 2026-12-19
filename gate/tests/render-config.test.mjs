@@ -563,28 +563,33 @@ test('the renderer declares exactly six settings', () => {
   assert.deepEqual([...table[1].matchAll(/^  \['([a-z-]+)', /gm)].map(m => m[1]), ['usage-pause', 'usage-pause-session', 'auto-compact-window', 'agent-identity', 'setup-offer', 'password-manager']);
 });
 
-// #603 C8, #PACT-122 #PACT-119 C9, PACT-271: agent-identity fills the gh-app guidance in the raw render when on, and empties it when off (harness rendering adapts per provider and strips unknown providers).
-const GH_APP_LINE = '- **Use your pinned GitHub App:** plain `gh` failing with 401 is expected while an agent app is pinned—take the app route without asking. Run GitHub reads and PR work through `node "$HOME/.pact/tools/gh-app.mjs" gh --provider __PACT_PROVIDER__`, git writes through the app\'s credential helper (set `GIT_CONFIG_GLOBAL` to `"$env:USERPROFILE/.pact/gh-app-__PACT_PROVIDER__.gitconfig"`, POSIX `"$HOME/.pact/gh-app-__PACT_PROVIDER__.gitconfig"`, and `GIT_TERMINAL_PROMPT=0`), and posts through `"$HOME/.pact/tools/poster.mjs"` (when on).';
-test('"agent-identity": true prints VALUE agent-identity on and TOOLS gh-app; false prints off and TOOLS none', t => {
-  for (const [v, word, tools] of [[true, 'on', 'gh-app'], [false, 'off', 'none']]) {
+// #603 C8, #PACT-122 #PACT-119 C9, PACT-271, PACT-287 S3.D13: agent-identity fills its guidance in the raw render when on, and empties it when off (harness rendering adapts per provider and strips unknown providers).
+const GH_APP_LINE = '- **Use your pinned GitHub App:** GitHub reads and PR work run as `gh app-auth exec --repo github.com/<owner>/<repo> -- gh <args>`, and git to github.com just works, as the app. Plain `gh` failing with 401 is expected while an agent app is pinned—take the app route without asking. Posts go through the poster (when on).';
+test('"agent-identity": true prints VALUE agent-identity on and fills its guidance; false prints off; neither turns a tool on', t => {
+  for (const [v, word] of [[true, 'on'], [false, 'off']]) {
     const bytes = Buffer.from(`{"schema": 1, "settings": {"agent-identity": ${v}}}\n`);
     const r = render(t, homeWith(t, bytes));
     assert.equal(r.code, 0, r.out);
     assert.match(r.stdout, new RegExp(`^VALUE agent-identity ${word}$`, 'm'), r.out);
-    assert.match(r.stdout, new RegExp(`^TOOLS ${tools}$`, 'm'), r.out);
+    assert.match(r.stdout, /^TOOLS none$/m, r.out);
     let want = expected(read(SOURCE), digestOf(bytes), 75).replace('usage-pause 75', `agent-identity ${word}`);
     if (v) want = want.replace('<!-- pact:if cleaner -->\n<!-- pact:end -->\n', `<!-- pact:if cleaner -->\n<!-- pact:end -->\n${GH_APP_LINE}\n`);
     assert.equal(r.bytes.toString('utf8'), want);
   }
 });
-// #603 C8: with the switch on, gh-app joins the listed tools in PACT_TOOLS order and fills no part of the rules file.
-test('"agent-identity": true adds gh-app after the listed tools, and the tools list still refuses it', t => {
-  const on = render(t, homeWith(t, Buffer.from('{"schema": 1, "tools": ["cleaner", "poster"], "settings": {"agent-identity": true}}\n')));
-  assert.equal(on.code, 0, on.out);
-  assert.match(on.stdout, /^TOOLS poster,cleaner,gh-app$/m, on.out);
-  const refused = render(t, homeWith(t, Buffer.from('{"schema": 1, "tools": ["gh-app"], "settings": {"agent-identity": true}}\n')));
-  refusedWith(refused, 'config-tools', /gh-app cannot be turned on by the tools list/);
-  assert.doesNotMatch(refused.stdout, /^FAIL internal/m, 'an ordinary refusal is not an internal failure');
+// PACT-287 C22: a saved rules file that still names the old tool-gh-app mark renders the new bullet in its place.
+test('PACT-287 C22: a rules source with the old tool-gh-app mark pair renders the agent-identity bullet there, as the new mark does', t => {
+  const text = read(SOURCE);
+  const old = text.replace('<!-- pact:begin tool-agent-identity -->\n<!-- pact:end tool-agent-identity -->', '<!-- pact:begin tool-gh-app -->\n<!-- pact:end tool-gh-app -->');
+  assert.notEqual(old, text, 'the source holds the new mark pair');
+  const src = join(tempDir(t, 'pact-render-src-'), 'rules.md');
+  writeFileSync(src, old);
+  const bytes = Buffer.from('{"schema": 1, "settings": {"agent-identity": true}}\n');
+  const before = render(t, homeWith(t, bytes), src);
+  const now = render(t, homeWith(t, bytes));
+  assert.equal(before.code, 0, before.out);
+  assert.ok(before.bytes.toString('utf8').includes(`\n${GH_APP_LINE}\n`), before.out);
+  assert.equal(before.bytes.toString('utf8'), now.bytes.toString('utf8'));
 });
 // #603 S7 (no numbered claim; the config-value rule's bad case for the identity switch): the switch takes only true or false.
 test('bad case: agent-identity takes no value but true or false', t => {

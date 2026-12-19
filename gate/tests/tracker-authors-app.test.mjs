@@ -9,7 +9,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { CLAIM_PERMISSIONS, PROVIDERS } from '../../pact/tools/gh-app.mjs';
+import { PROVIDERS } from '../../pact/tools/poster.mjs';
 import { APP_PROVIDERS, SLUG, check, checkAtHome, ghEnv, makeRun, pinInputFrom, tableCheck } from '../tracker-authors-core.mjs';
 import { GATE, assertFails, assertPasses } from './text.mjs';
 import { tempDir } from './tree.mjs';
@@ -20,13 +20,15 @@ const APP_ID = 2000001;
 const APP_SLUG = 'the-owner-claude';
 const BOT = 'the-owner-claude[bot]';
 const BOT_ID = 3000001;
+// What an app's record shows it may do: the checker reads only its owner, so any set serves.
+const PERMISSIONS = Object.freeze({ contents: 'write', pull_requests: 'write', issues: 'write', metadata: 'read' });
 const OTHER_BOT_ID = 3999999;
 const T = '2026-01-02T03:04:05Z';
 const SHA = 'a'.repeat(40);
 const R = `repos/${SLUG}`;
 
 const pinOf = (over = {}) => ({ owner: { login: OWNER, id: OWNER_ID }, apps: { claude: { app_id: APP_ID, slug: APP_SLUG, bot_login: BOT, bot_id: BOT_ID } }, ...over });
-const pinInput = (pin = pinOf(), helper = true) => ({ text: typeof pin === 'string' ? pin : JSON.stringify(pin), helper });
+const pinInput = (pin = pinOf(), config = true) => ({ text: typeof pin === 'string' ? pin : JSON.stringify(pin), config });
 
 const person = (login, id, type = 'User') => ({ login, id, type });
 const owner = () => person(OWNER, OWNER_ID);
@@ -44,7 +46,7 @@ const prRecords = (opener, who = opener) => ({
 });
 
 const page = (path, items) => ({ [`${path}?per_page=100&page=1`]: JSON.stringify(items) });
-const app = (over = {}) => ({ id: APP_ID, owner: { id: OWNER_ID }, permissions: { ...CLAIM_PERMISSIONS }, events: [], ...over });
+const app = (over = {}) => ({ id: APP_ID, owner: { id: OWNER_ID }, permissions: { ...PERMISSIONS }, events: [], ...over });
 
 /** What gh prints for a PR read with an app pinned: the user, the app's and the bot's public records, then the PR's own. */
 const world = (recs, over = {}) => ({
@@ -77,7 +79,7 @@ test('agent app checker: a pinned app\'s PR, with every commit by the app, is in
 
 // PACT-225 C4: the owner's own change to the app's permissions doesn't drop the app.
 test('agent app checker: a pinned app whose permissions the owner changed still counts', () => {
-  const permissions = { ...CLAIM_PERMISSIONS, actions: 'read', administration: 'write' };
+  const permissions = { ...PERMISSIONS, actions: 'read', administration: 'write' };
   delete permissions.checks;
   const r = run(prRecords(bot()), { [`apps/${APP_SLUG}`]: JSON.stringify(app({ permissions })) });
   assertPasses(r);
@@ -119,9 +121,9 @@ test('agent app checker: a mix of the owner and the app on one PR is insiders\' 
 // #599 C7: with no app pinned the app's PR is outsiders' code, as today.
 {
   const rows = [
-    { id: 'no-pin-file', pin: { text: null, helper: true } },
+    { id: 'no-pin-file', pin: { text: null, config: true } },
     { id: 'no-input', pin: undefined },
-    { id: 'file-and-no-helper', pin: pinInput(pinOf(), false) },
+    { id: 'file-and-no-config', pin: pinInput(pinOf(), false) },
   ];
   for (const row of rows) {
     test(`agent app checker: not pinned, an app's PR is outsiders' code and no pin read is made: ${row.id}`, () => {
@@ -257,8 +259,8 @@ test('agent app checker: an issue read stops on a /user that differs from the pi
 
 // ------------------------------------------------------------ the runner and the pin input
 
-// #599 C7: the checker's copy of the pin's constants is the helper's.
-test('agent app checker: its app providers equal the helper\'s', () => {
+// #599 C7: the checker's copy of the pin's constants is the poster's.
+test('agent app checker: its app providers equal the poster\'s', () => {
   assert.deepEqual([...APP_PROVIDERS], [...PROVIDERS]);
 });
 
@@ -280,7 +282,7 @@ test('agent app checker: the command line\'s run strips the token variables only
   const home = join('/h', 'user');
   const dir = join(home, '.pact');
   const fsOf = files => ({ existsSync: p => files.has(p), readFileSync: p => files.get(p) });
-  const pinned = new Map([[join(dir, 'github.json'), JSON.stringify(pinOf())], [join(dir, 'tools', 'gh-app.mjs'), '//']]);
+  const pinned = new Map([[join(dir, 'github.json'), JSON.stringify(pinOf())], [join(dir, 'gh-app-auth', 'claude.yml'), '']]);
   const unpinned = new Map([[join(dir, 'github.json'), JSON.stringify(pinOf())]]);
   const envs = [];
   const spawn = (cmd, args, o) => (envs.push(o.env), { status: 0, stdout: '{}' });
@@ -291,10 +293,12 @@ test('agent app checker: the command line\'s run strips the token variables only
   assert.deepEqual(envs, [{ KEEP: 'x' }, { GH_TOKEN: 'CANARY-token', GITHUB_TOKEN: 'CANARY-token', KEEP: 'x' }]);
 });
 
-// #599 C7: the pin input is two reads, behind a seam.
-test('agent app checker: the pin input is the file\'s text and whether the helper is installed', () => {
+// #599 C7, PACT-287 C11: the pin input is the pin file and whether any provider's gh-app-auth config is there, behind a seam.
+test('agent app checker: the pin input is the file\'s text and whether a provider\'s gh-app-auth config is there', () => {
   const home = join('/h', 'user');
-  const files = new Map([[join(home, '.pact', 'github.json'), '{"x":1}'], [join(home, '.pact', 'tools', 'gh-app.mjs'), '//']]);
+  const configs = [join(home, '.pact', 'gh-app-auth', 'claude.yml'), join(home, '.pact', 'gh-app-auth', 'codex.yml'), join(home, '.config', 'gh', 'extensions', 'gh-app-auth', 'config.yml')];
+  const files = new Map([[join(home, '.pact', 'github.json'), '{"x":1}']]);
+  // A pin that names no app it can be read for counts every provider's config, so a malformed pin still stops.
   const fs = {
     existsSync: p => files.has(p),
     readFileSync: p => {
@@ -302,13 +306,25 @@ test('agent app checker: the pin input is the file\'s text and whether the helpe
       return files.get(p);
     },
   };
-  assert.deepEqual(pinInputFrom({ home, fs }), { text: '{"x":1}', helper: true });
-  files.delete(join(home, '.pact', 'tools', 'gh-app.mjs'));
-  assert.deepEqual(pinInputFrom({ home, fs }), { text: '{"x":1}', helper: false });
+  assert.deepEqual(pinInputFrom({ home, fs }), { text: '{"x":1}', config: false });
+  for (const config of configs) {
+    files.set(config, '');
+    assert.deepEqual(pinInputFrom({ home, fs }), { text: '{"x":1}', config: true }, config);
+    files.delete(config);
+  }
+  // PACT-287 S3.D10: a pin that names its apps counts only their configs.
+  const pin = JSON.stringify(pinOf());
+  files.set(join(home, '.pact', 'github.json'), pin);
+  files.set(configs[1], '');
+  assert.deepEqual(pinInputFrom({ home, fs }), { text: pin, config: false }, 'codex\'s config does not pin claude\'s app');
+  files.set(configs[0], '');
+  assert.deepEqual(pinInputFrom({ home, fs }), { text: pin, config: true });
+  files.delete(configs[0]);
+  files.delete(configs[1]);
   files.delete(join(home, '.pact', 'github.json'));
-  assert.deepEqual(pinInputFrom({ home, fs }), { text: null, helper: false });
+  assert.deepEqual(pinInputFrom({ home, fs }), { text: null, config: false });
   const broken = { existsSync: () => true, readFileSync: () => { throw Object.assign(new Error('CANARY'), { code: 'EACCES' }); } };
-  assert.deepEqual(pinInputFrom({ home, fs: broken }), { text: '', helper: true }, 'a file that cannot be read is not an absent one');
+  assert.deepEqual(pinInputFrom({ home, fs: broken }), { text: '', config: true }, 'a file that cannot be read is not an absent one');
 });
 
 // ------------------------------------------------------------ the command line, as a child
@@ -330,15 +346,15 @@ function cli(t, files, args = ['pr', '7']) {
   return { code: r.status, stdout: r.stdout, out: `${r.stdout}${r.stderr}` };
 }
 
-// #599 C7
-test('agent app checker, as a command: the home\'s pin file and installed helper are what it reads', t => {
-  const helper = { '.pact/tools/gh-app.mjs': '//' };
-  // A malformed pin with the helper installed stops before any call, so the missing gh is never reached.
-  assert.match(cli(t, { ...helper, '.pact/github.json': '{ not json' }).stdout, /^FAIL stop\/pin$/m);
-  // The same file with no helper is not a pin: the first call runs, and the missing gh stops it as today.
+// #599 C7, PACT-287 C11: pinned is the pin file and a gh-app-auth config; no helper file is read.
+test('agent app checker, as a command: the home\'s pin file and gh-app-auth config are what it reads', t => {
+  const config = { '.pact/gh-app-auth/claude.yml': '' };
+  // A malformed pin with a config in place stops before any call, so the missing gh is never reached.
+  assert.match(cli(t, { ...config, '.pact/github.json': '{ not json' }).stdout, /^FAIL stop\/pin$/m);
+  // The same file with no config is not a pin: the first call runs, and the missing gh stops it as today.
   assert.match(cli(t, { '.pact/github.json': '{ not json' }).stdout, /^FAIL stop\/gh$/m);
   // No file at all: as today.
-  assert.match(cli(t, helper).stdout, /^FAIL stop\/gh$/m);
-  // A good pin and the helper reach the first call.
-  assert.match(cli(t, { ...helper, '.pact/github.json': JSON.stringify(pinOf()) }).stdout, /^FAIL stop\/gh$/m);
+  assert.match(cli(t, config).stdout, /^FAIL stop\/gh$/m);
+  // A good pin and a config reach the first call.
+  assert.match(cli(t, { ...config, '.pact/github.json': JSON.stringify(pinOf()) }).stdout, /^FAIL stop\/gh$/m);
 });

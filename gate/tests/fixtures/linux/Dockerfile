@@ -31,10 +31,6 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends git ca-certificates libsecret-tools gnome-keyring dbus \
  && rm -rf /var/lib/apt/lists/*
 
-# The Secret Service cases of the agent app's key store (PACT-37) run here,
-# and fail rather than skip if the programs are missing.
-ENV PACT_KEYRING_TESTS=required
-
 COPY run.sh /usr/local/bin/pact-linux-run
 
 RUN useradd --create-home --shell /bin/bash runner

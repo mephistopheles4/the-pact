@@ -1466,11 +1466,9 @@ test('PACT-254 S5.1, PACT-287: agent identity is set up for each taken provider 
   assert.deepEqual(JSON.parse(core.guardTableText([], { enabled: true, posterOn: true, providers: { codex: true }, ghEnv: { claude: true } })).identity, { enabled: true, posterOn: true, providers: { codex: true } });
 });
 
-// PACT-186 C3: the install's placeholder login equals gh-app.mjs's and the guard's.
-test('PACT-186 C3: the install\'s placeholder equals gh-app.mjs\'s and the guard\'s; Claude Code\'s launcher names a Node only when asked', async () => {
-  const ghApp = await import('../../pact/tools/gh-app.mjs');
+// PACT-186 C3: the install's placeholder login equals the guard's.
+test('PACT-186 C3: the install\'s placeholder equals the guard\'s; Claude Code\'s launcher names a Node only when asked', async () => {
   const node = 'C:\\Program Files\\nodejs\\node.exe';
-  assert.equal(core.GH_PLACEHOLDER_HOSTS, ghApp.GH_PLACEHOLDER_HOSTS);
   // The guard's copy, which its hook compares hosts.yml with.
   assert.equal((await import('../../pact/guard/guard.mjs')).GH_PLACEHOLDER_HOSTS, core.GH_PLACEHOLDER_HOSTS);
   const texts = core.ghEnvTexts();
@@ -1873,7 +1871,7 @@ test('the usage switch is on while either line is set, and lists usage-pause.mjs
 
 // ------------------------------------------------------------ the agent-identity switch (#603, S7; C5)
 
-// #603 C5: the switch parses as on or off, a project render refuses it, and gh-app is on the TOOLS line exactly when it is on.
+// #603 C5: the switch parses as on or off, a project render refuses it, and it puts no tool on the TOOLS line (PACT-287 S3.D12).
 // #PACT-232 C1: the password manager's VALUE line is read, a third value is not.
 test('the renderer lines: VALUE password-manager takes proton-pass or 1password, and no other value', () => {
   const parse = text => core.parseRenderLines(text.split('\n'), { project: false, hash: sha256 });
@@ -1889,15 +1887,14 @@ test('signet\'s deny rules hold op, op.exe and OP_SERVICE_ACCOUNT_TOKEN, for Cla
   for (const id of ['op', 'op-exe', 'signet-op-token']) assert.ok(ids.includes(id), id);
 });
 
-test('the renderer lines: the identity switch is on only for VALUE agent-identity on, which TOOLS gh-app must match', () => {
+test('the renderer lines: the identity switch is on only for VALUE agent-identity on, and no TOOLS line may name gh-app', () => {
   const parse = text => core.parseRenderLines(text.split('\n'), { project: false, hash: sha256 });
-  const on = renderBase().in.replace('RESULT', 'VALUE agent-identity on\nRESULT').replace('TOOLS poster', 'TOOLS poster,gh-app');
+  const on = renderBase().in.replace('RESULT', 'VALUE agent-identity on\nRESULT');
   assert.equal(core.identitySwitchOn(parse(renderBase().in)), false, 'no line');
   assert.equal(core.identitySwitchOn(parse(renderBase().in.replace('RESULT', 'VALUE agent-identity off\nRESULT'))), false);
   assert.equal(core.identitySwitchOn(parse(on)), true);
-  assert.deepEqual(parse(on).tools, ['poster', 'gh-app']);
-  assert.equal(decided(() => parse(on.replace('TOOLS poster,gh-app', 'TOOLS poster'))).fails[0], 'render-unknown-line', 'on with no gh-app');
-  assert.equal(decided(() => parse(renderBase().in.replace('TOOLS poster', 'TOOLS poster,gh-app'))).fails[0], 'render-unknown-line', 'gh-app with the switch off');
+  assert.deepEqual(parse(on).tools, ['poster']);
+  assert.equal(decided(() => parse(on.replace('TOOLS poster', 'TOOLS poster,gh-app'))).fails[0], 'render-unknown-line', 'gh-app is no pact tool');
   assert.equal(decided(() => parse(on.replace('VALUE agent-identity on', 'VALUE agent-identity yes'))).fails[0], 'render-unknown-line');
   assert.throws(() => core.parseProjectRenderLines(projRenderBase().in.replace('VALUE usage-pause 60', 'VALUE agent-identity on').split('\n'), sha256), e => e.rule === 'project-render-unknown-line');
 });

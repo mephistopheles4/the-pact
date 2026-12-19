@@ -5,7 +5,7 @@
 // code can print to an entry there, and drive one refusal of each through its
 // real printer to see the NEXT line come after the refusal line. The install
 // harness's `refused` checks the NEXT line of every install a test refuses;
-// poster-app.test.mjs runs the poster file itself into `as/not-app`, the refusal
+// poster-app.test.mjs drives the poster into `as/not-app`, the refusal
 // that started this. The hooks' texts are held by guard.test.mjs (PACT-202 C1)
 // and athanor-guard.test.mjs.
 import assert from 'node:assert/strict';
@@ -16,7 +16,6 @@ import { test } from 'node:test';
 import * as clef from '../../pact/tools/clef.mjs';
 import * as cleaner from '../../pact/tools/cleaner.mjs';
 import * as coverage from '../../pact/tools/coverage.mjs';
-import * as ghApp from '../../pact/tools/gh-app.mjs';
 import * as poster from '../../pact/tools/poster.mjs';
 import * as signet from '../../pact/tools/signet.mjs';
 import * as linearApp from '../../pact/tools/linear-app.mjs';
@@ -88,7 +87,6 @@ test('PACT-209: every cleaner refusal rule has a NEXT line, and a usage refusal 
 });
 
 for (const [name, mod, files] of [
-  ['gh-app', ghApp, ['pact/tools/gh-app.mjs', 'pact/tools/keystore.mjs']],
   ['signet', signet, ['pact/tools/signet.mjs', 'pact/tools/keystore.mjs']],
   ['linear-app', linearApp, ['pact/tools/linear-app.mjs', 'pact/tools/keystore.mjs']],
 ]) {
@@ -104,9 +102,7 @@ for (const [name, mod, files] of [
       assert.deepEqual(printed, [`${name}: ${mod.REASONS[id]}`, mod.NEXT[id]], id);
       assert.deepEqual(missingNext(printed, isRefusal), [], id);
     }
-    // Driven, for signet and linear-app: an unknown mode through main prints the reason, then its NEXT line, on stderr.
-    // gh-app.test.mjs's unknown-mode case drives gh-app's.
-    if (name === 'gh-app') return;
+    // Driven: an unknown mode through main prints the reason, then its NEXT line, on stderr.
     const out = [];
     const err = [];
     const code = await mod.main(['bogus', '--provider', 'claude'], { env: {}, platform: process.platform, out: s => out.push(s), err: s => err.push(s), secrets: new Set() });

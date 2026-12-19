@@ -32,15 +32,14 @@
 //
 // With an agent app pinned (#599, S4 and S9.7), the pinned owner's account is
 // the owner and a pinned app's PR can be insiders' code. An app counts as
-// pinned only when ~/.pact/github.json exists and the switch's helper,
-// ~/.pact/tools/gh-app.mjs, is installed; the command line reads both
-// and hands them to check() as { text, helper }. Without both, nothing here
-// changes. The pin is checked against GitHub's own records on every run, under
+// pinned only when ~/.pact/github.json exists and a provider's gh-app-auth
+// config is in place (PACT-287 S3.D10); the command line reads both and hands
+// them to check() as { text, config }. Without both, nothing here changes. The pin is checked against GitHub's own records on every run, under
 // the owner's own gh login with no token variable in gh's environment.
 //
 // Node 24 or later, ESM, node: built-ins only, so the two files run on their
 // own from a temporary folder. The pin's constants below are a copy of
-// pact/tools/gh-app.mjs's, which a test holds equal.
+// pact/tools/poster.mjs's, which a test holds equal.
 
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -155,7 +154,7 @@ function list(run, path, max = Infinity) {
 
 // ---------------------------------------------------------------- the pin
 
-// A copy of pact/tools/gh-app.mjs's constants: this file runs alone, so it can't import them.
+// A copy of pact/tools/poster.mjs's constants: this file runs alone, so it can't import them.
 export const APP_PROVIDERS = Object.freeze(['claude', 'codex', 'antigravity']);
 const LOGIN_RE = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
 const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{0,38})$/;
@@ -163,7 +162,20 @@ const isId = v => Number.isSafeInteger(v) && v > 0;
 const sameLogin = (a, b) => typeof a === 'string' && typeof b === 'string' && a.toLowerCase() === b.toLowerCase();
 const sameKeys = (o, keys) => isObject(o) && Object.keys(o).length === keys.length && keys.every(k => Object.hasOwn(o, k));
 
-/** The pin file's two facts, read behind a seam: its text (null when absent, '' when unreadable) and whether the switch's helper is installed. */
+// Where each provider's gh-app-auth config sits under the home folder, as the install sets it up: Antigravity's at gh-app-auth's default path.
+const APP_CONFIGS = Object.freeze({ claude: ['.pact', 'gh-app-auth', 'claude.yml'], codex: ['.pact', 'gh-app-auth', 'codex.yml'], antigravity: ['.config', 'gh', 'extensions', 'gh-app-auth', 'config.yml'] });
+
+/** The providers whose configs count for a pin's text: those its apps name, or every one when the text names none it can be read for, so a malformed pin still stops. */
+function configProviders(text) {
+  let doc = null;
+  try {
+    doc = JSON.parse(text ?? '');
+  } catch {}
+  const named = isObject(doc) && isObject(doc.apps) ? Object.keys(doc.apps).filter(p => APP_PROVIDERS.includes(p)) : null;
+  return named === null ? APP_PROVIDERS : named;
+}
+
+/** The pin file's two facts, read behind a seam: its text (null when absent, '' when unreadable) and whether the gh-app-auth config of a provider it pins is there. */
 export function pinInputFrom({ home, fs }) {
   const dir = join(home, '.pact');
   let text = null;
@@ -172,11 +184,11 @@ export function pinInputFrom({ home, fs }) {
   } catch (e) {
     text = e?.code === 'ENOENT' ? null : '';
   }
-  return { text, helper: fs.existsSync(join(dir, 'tools', 'gh-app.mjs')) };
+  return { text, config: configProviders(text).some(p => fs.existsSync(join(home, ...APP_CONFIGS[p]))) };
 }
 
-/** Whether an app counts as pinned: the file is there and the helper is installed. */
-export const isPinned = pinInput => isObject(pinInput) && typeof pinInput.text === 'string' && pinInput.helper === true;
+/** Whether an app counts as pinned: the file is there and a pinned provider's gh-app-auth config is too. */
+export const isPinned = pinInput => isObject(pinInput) && typeof pinInput.text === 'string' && pinInput.config === true;
 
 /**
  * The command line's whole run: the home's pin input, a gh runner that drops
@@ -189,7 +201,7 @@ export function checkAtHome({ argv, env, home, fs, tmp, spawn }) {
   return check(argv, makeRun({ env, tmp, spawn, strip: isPinned(pinInput) }), pinInput);
 }
 
-/** The pin file's parsed, checked shape: exactly the fields the helper writes. A stop otherwise, and never the parse error. */
+/** The pin file's parsed, checked shape: exactly the fields the install writes. A stop otherwise, and never the parse error. */
 function parsePin(text) {
   let pin;
   try {
@@ -229,7 +241,7 @@ function checkPin(run, pin, who) {
 
 /**
  * Every read for `kind` and `number`, through `run(path)`, the `user` read
- * included. With `pinInput` ({ text, helper }) naming a pinned app, the pin is
+ * included. With `pinInput` ({ text, config }) naming a pinned app, the pin is
  * parsed before any call and checked after the `user` read. Returns { owner,
  * records, apps, notes } or { stop }. The stops for a call fire as it returns;
  * the cap and the counts after the last read.
@@ -432,7 +444,7 @@ const USAGE = 'usage: node tracker-authors.mjs issue|pr <n>';
 
 /**
  * Validate `argv`, read through `run(path)` and decide. `pinInput` is { text,
- * helper } from pinInputFrom(); without it, or without both facts, no app is
+ * config } from pinInputFrom(); without it, or without both facts, no app is
  * pinned. Returns { code, fails, last, out }: code 2 on bad input before any
  * call, 1 on a stop, 0 with the records, any NOTE lines for a pinned app not
  * counted, the SUMMARY and RESULT: pass.
