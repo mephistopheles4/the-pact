@@ -2969,10 +2969,9 @@ export const GH_PLACEHOLDER_HOSTS = 'github.com:\n    user: pact-no-login\n    o
 export const GH_ENV_FILES = Object.freeze([Object.freeze(/** @type {const} */ (['gh-env/hosts.yml', '.pact/gh-config/hosts.yml']))]);
 /** Each gh environment file's text, keyed by its home path. */
 export const ghEnvTexts = () => new Map([['.pact/gh-config/hosts.yml', GH_PLACEHOLDER_HOSTS]]);
-/** An older install's identity files and folder in the neutral home, by the name each had after `.pact/gh-` (PACT-287 S3.D12). */
-const oldIdentity = (/** @type {string} */ name) => `.pact/gh-${name}`;
 /** The folders the gh environment's files sit in, and an older install's shim folder: each goes once empty, while the environment is off or gone. */
-export const GH_ENV_FOLDERS = Object.freeze(['.pact/gh-config', oldIdentity('shim')]);
+// Old identity files the upgrade removes (PACT-287 S3.D12).
+export const GH_ENV_FOLDERS = Object.freeze(['.pact/gh-config', '.pact/gh-shim']);
 /** The files gh writes into its config folder on its own: none, per T0's measure. */
 export const GH_CONFIG_KNOWN = Object.freeze([]);
 /**
@@ -2986,12 +2985,13 @@ export const IDENTITY_STEP_RE = /^IDENTITY: ((?:claude|codex|antigravity)(?:,(?:
 export const IDENTITY_ENV_HIDDEN = Object.freeze({ GIT_CONFIG_GLOBAL: 'the agent gitconfig', GH_CONFIG_DIR: "the pact's gh config folder", GH_APP_AUTH_CONFIG: "the provider's gh-app-auth config" });
 
 /**
- * What an older install's identity left that this one removes or names (PACT-287 S3.D12): files the old helper wrote
- * in the neutral home, and the key folder it kept on Linux, which only the owner deletes.
+ * What an older install's identity left that this one removes or names (PACT-287 S3.D12): files gh-app.mjs wrote in
+ * the neutral home, and the key folder it kept on Linux, which only the owner deletes.
  */
-export const IDENTITY_OLD_FILES = Object.freeze([oldIdentity('path.json'), oldIdentity('app-calls.json')]);
+// Old identity files the upgrade removes (PACT-287 S3.D12).
+export const IDENTITY_OLD_FILES = Object.freeze(['.pact/gh-path.json', '.pact/gh-app-calls.json']);
 export const IDENTITY_OLD_KEY_FOLDER = '.local/share/the-pact-gh-app';
-/** Whether a gitconfig's text names the old helper, which an older install put in its tools folder. */
+/** Whether a gitconfig's text names the old helper, gh-app.mjs. */
 export const oldHelperIn = (/** @type {string} */ text) => /^\s*helper\s*=.*gh-app\.mjs/im.test(text);
 /** The owner's steps to remove the old gh-app keys from every store, headed by when to take them. */
 export const IDENTITY_OLD_KEY_STEPS = Object.freeze([
