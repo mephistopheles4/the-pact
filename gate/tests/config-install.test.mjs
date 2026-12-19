@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { applyBoundInProcess, home, installInProcess, listTree, makeRepo, nodeEnv, refused, sharedInstall, sharedRepo, spawnNodeInstall, total, WIN } from './install-harness.mjs';
+import { applyBoundInProcess, home, install, installInProcess, listTree, makeRepo, nodeEnv, refused, sharedInstall, sharedRepo, spawnNodeInstall, total, WIN } from './install-harness.mjs';
 import { runCore } from './gate-run.mjs';
 import { plantModule, plantNoDefault } from './gate-files.mjs';
 import { REPO, forClaude, withOffer, withoutOpenMarks } from './text.mjs';
@@ -325,6 +325,17 @@ test('bad case: -Apply with no hash refuses when a configuration applies', async
   const r = await installInProcess(repo, h, { apply: true });
   refused(r);
   assert.match(r.stdout, new RegExp(`^REFUSED: ${NEEDS_HASH}`, 'm'), r.out);
+  nothingWritten(h);
+});
+
+// ADR 0094: a home install with no configuration renders the pact's default, so its apply carries the rendered hash.
+// Through the real bootstrap: an empty --rendered-hash must reach the runner's binding as given, not as none.
+test('bad case: -Apply with an empty hash refuses: a hash given is compared even when empty', t => {
+  const repo = sharedRepo();
+  const h = home(t);
+  const r = install(repo, h, { apply: true, extra: ['--rendered-hash', ''] });
+  refused(r);
+  assert.match(r.stdout, new RegExp(`^REFUSED: ${BINDING}`, 'm'), r.out);
   nothingWritten(h);
 });
 
