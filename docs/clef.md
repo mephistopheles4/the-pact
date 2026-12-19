@@ -238,6 +238,14 @@ The server should not outlive its supervisor. What ends it depends on the platfo
 For a maintainer. The pin table is in [`pact/tools/clef.mjs`](../pact/tools/clef.mjs). In the tool, a pin pull request changes only that table and its file lists. It also updates the pinned names in [`clef.test.mjs`](../gate/tests/clef.test.mjs) and the versions on this page, and the security pair reads it ([ADR 0166](adr/0166-a-pinned-download-is-at-least-14-days-old.md) says what its record cites and how old a file must be).
 
 1. **Write the pin** by hand. For the server, set `SERVER.tag`, then each platform's `asset`, `size`, `sha256` and `kind`. For a model, set `commit`, `file`, `size` and `sha256`, and skip to step 4.
+
+   Check each server `sha256` against the digest GitHub publishes for that release asset. A mismatch stops the pin and goes to the owner:
+
+   ```sh
+   gh api repos/ggml-org/llama.cpp/releases/tags/<tag> --jq '.assets[] | [.name, .digest] | @tsv'
+   ```
+
+   Each `asset` in the table must be listed, and its digest must be `sha256:` followed by the row's `sha256`. That digest covers the whole archive. The per-file rows come from step 2.
 2. **Print the file list.** Run this from the repo root, with a scratch folder outside the repo:
 
    ```sh
