@@ -7,10 +7,10 @@
 // or the network. A few cases run the real file as a child, with a temp home.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { EXAMPLES, NEXT_FOR, SCHEMA, appConfigFile, ghConfigDir, hasHeard, pinFile, post, postAsApp, readText } from '../../pact/tools/poster.mjs';
+import { NEXT_FOR, SCHEMA, appConfigFile, ghConfigDir, hasHeard, identityFile, pinFile, post, postAsApp, readText, realApp } from '../../pact/tools/poster.mjs';
 import { childEnv } from './gate-run.mjs';
 import { REPO } from './text.mjs';
 import { tempDir, writeTree } from './tree.mjs';
@@ -38,14 +38,21 @@ const TOKEN_KEYS = ['GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_E
 const appEntry = (provider, appId = IDS.app) => ({ app_id: appId, slug: `example-owner-${provider}`, bot_login: `example-owner-${provider}[bot]`, bot_id: IDS.bot });
 const pinText = apps => JSON.stringify({ owner: { login: OWNER, id: IDS.owner }, apps });
 
+/** Where a test home's gh and gh-app-auth programs sit: files the install's record names, never run. */
+const ghOf = home => join(home, 'bin', 'gh');
+const appAuthOf = home => join(home, 'bin', 'gh-app-auth');
+const recordText = home => JSON.stringify({ programs: { gh: ghOf(home), 'gh-app-auth': appAuthOf(home) } });
+
 /**
- * A temp home with the pin and each provider's gh-app-auth config. The fake reads a config as JSON, standing in for
- * what `gh app-auth list --format json` reports from it; the poster only checks that the file is there.
+ * A temp home with the pin, the install's record of gh and gh-app-auth, and each provider's gh-app-auth config. The
+ * fake reads a config as JSON, standing in for what `gh-app-auth list --format json` reports from it; the poster only
+ * checks that the file is there.
  */
 function makeHome(t, { apps = { claude: appEntry('claude') }, configs } = {}) {
   const home = tempDir(t, 'pact-poster-app-home-');
   writeFileSync(join(home, '.keep'), '');
-  writeTree(home, { '.pact/github.json': pinText(apps) });
+  writeTree(home, { '.pact/github.json': pinText(apps), 'bin/gh': '', 'bin/gh-app-auth': '' });
+  writeFileSync(identityFile(home), recordText(home));
   for (const [provider, entry] of Object.entries(configs ?? apps)) {
     const rel = appConfigFile(home, provider).slice(home.length + 1).replaceAll('\\', '/');
     writeTree(home, { [rel]: JSON.stringify({ app_id: entry.app_id, bot: entry.bot_login, patterns: [`github.com/${LOWER}/`], ...entry.config }) });
@@ -54,9 +61,10 @@ function makeHome(t, { apps = { claude: appEntry('claude') }, configs } = {}) {
 }
 
 /**
- * What the poster's gh calls see. A call is `app-auth list`, which answers from the config the environment selects
- * (GH_APP_AUTH_CONFIG, else gh-app-auth's default path); `app-auth exec`, whose child runs as that config's app; or a
- * bare gh, the owner's own. Every call is recorded with its environment. `items` is what the repo holds, by API path.
+ * What the poster's program calls see, by the file each runs. gh-app-auth's `list` answers from the config the
+ * environment selects (GH_APP_AUTH_CONFIG, else gh-app-auth's default path), and its `exec` runs its child as that
+ * config's app; any other file is a gh, the owner's own. Every call is recorded with its file and environment. `items`
+ * is what the repo holds, by API path.
  */
 function github(home, { ownerId = IDS.owner, items = {}, notInstalled = false, listFails = false, list } = {}) {
   const calls = [];
@@ -65,10 +73,11 @@ function github(home, { ownerId = IDS.owner, items = {}, notInstalled = false, l
     const path = env.GH_APP_AUTH_CONFIG ?? appConfigFile(home, 'antigravity');
     return existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : null;
   };
-  const runner = env => (args, input) => {
+  const runner = (env, file) => (args, input) => {
     const ok = v => ({ ok: true, stdout: JSON.stringify(v), stderr: '' });
-    if (args[0] === 'app-auth' && args[1] === 'list') {
-      calls.push({ kind: 'list', env, args });
+    const appAuth = file === appAuthOf(home);
+    if (appAuth && args[0] === 'list') {
+      calls.push({ kind: 'list', env, args, file });
       const c = configOf(env);
       if (listFails || !c) return { ok: false, stdout: '', stderr: 'no config' };
       return ok(list ?? { github_apps: [{ app_id: c.app_id, name: 'x', patterns: c.patterns, private_key_source: 'keyring' }], pats: null });
@@ -76,20 +85,20 @@ function github(home, { ownerId = IDS.owner, items = {}, notInstalled = false, l
     let as = 'owner';
     let gh = args;
     let bot = null;
-    if (args[0] === 'app-auth') {
-      assert.deepEqual([args[1], args[2], args[4], args[5]], ['exec', '--repo', '--', 'gh'], 'the one exec form');
+    if (appAuth) {
+      assert.deepEqual([args[0], args[1], args[3], args[4]], ['exec', '--repo', '--', ghOf(home)], 'the one exec form, its child the recorded gh');
       if (notInstalled) {
-        calls.push({ kind: 'exec', env, args, method: 'FAILED' });
+        calls.push({ kind: 'exec', env, args, file, method: 'FAILED' });
         return { ok: false, stdout: '', stderr: 'no installation for this repository' };
       }
       as = 'app';
       bot = configOf(env).bot;
-      gh = args.slice(6);
+      gh = args.slice(5);
     }
     const at = gh.indexOf('--method');
     const method = gh[at + 1];
     const path = gh[at + 2];
-    calls.push({ kind: as === 'app' ? 'exec' : 'gh', as, env, args, method, path, input });
+    calls.push({ kind: as === 'app' ? 'exec' : 'gh', as, env, args, file, method, path, input });
     const user = { login: as === 'app' ? bot : OWNER };
     if (method === 'GET' && path === 'user') return ok(user);
     if (method === 'GET' && path === `repos/${TARGET}`) return ok({ owner: { login: OWNER, id: ownerId } });
@@ -134,7 +143,7 @@ function setup(t, { home = makeHome(t), gh = {}, app = true, env = {} } = {}) {
         return r.rule ? null : r.text;
       },
       isFile: path => existsSync(path),
-      makeGh: e => g.runner(e),
+      makeGh: (e, file) => g.runner(e, file),
     };
   }
   return { home, gh: g, io };
@@ -154,14 +163,14 @@ const note = { kind: 'note', issue: 5 };
 const text = r => r.lines.join(' | ');
 const last = r => r.lines.at(-1);
 const refusedBy = (r, rule, where) => r.code === 2 && r.lines.some(l => l === `REFUSED ${rule} ${where}`);
-const stopped = id => ['REFUSED pin/check pin', `NOTE: the app check said ${id}; nothing was sent, and nothing was posted as the owner`, NEXT_FOR['pin/check'], 'RESULT: refused 1'];
+const stopped = (id, rule = 'pin/check') => [`REFUSED ${rule} pin`, `NOTE: the app check said ${id}; nothing was sent, and nothing was posted as the owner`, NEXT_FOR[rule], 'RESULT: refused 1'];
 /** What a run may never do in app mode: send as the owner. */
 const noOwnerWrite = s => assert.deepEqual(s.gh.writes().filter(c => c.kind !== 'exec'), [], 'no write goes out as the owner');
 const sent = s => JSON.parse(s.gh.writes()[0].input);
 /** What every app-mode run must show: it read, and each read was the owner's own gh, with no token, gh config or app key. */
 const ownerReads = s => {
   const reads = s.gh.calls.filter(c => c.method === 'GET');
-  assert.ok(reads.length > 0 && reads.every(c => c.as === 'owner'), 'every read is the owner\'s');
+  assert.ok(reads.length > 0 && reads.every(c => c.as === 'owner' && c.file === ghOf(s.home)), 'every read is the owner\'s, through the recorded gh');
   for (const c of reads) assert.deepEqual(Object.keys(c.env).filter(k => /^(?:GH_TOKEN|GITHUB_TOKEN|GH_ENTERPRISE_TOKEN|GITHUB_ENTERPRISE_TOKEN|GH_CONFIG_DIR|PACT_GH_.*|GH_APP_.*)$/i.test(k)), [], `${c.path}: no gh identity key`);
 };
 /** The environment the app's calls get (S3.D9): the placeholder gh config, the four token keys empty, the provider's config. */
@@ -183,11 +192,11 @@ test('PACT-287 C10: in app mode a post goes out as the bot through gh app-auth e
   assert.equal(r.code, 0, text(r));
   assert.equal(last(r), `RESULT: verified issue-comment https://github.com/${TARGET}/issues/5#issuecomment-9001 as ${BOT}`);
   const [list] = s.gh.lists();
-  assert.deepEqual(list.args, ['app-auth', 'list', '--format', 'json']);
+  assert.deepEqual([list.file, ...list.args], [appAuthOf(s.home), 'list', '--format', 'json']);
   appEnvOk(s, list.env, 'claude');
   const writes = s.gh.writes();
   assert.equal(writes.length, 1);
-  assert.deepEqual(writes[0].args.slice(0, 6), ['app-auth', 'exec', '--repo', EXEC_REPO, '--', 'gh']);
+  assert.deepEqual([writes[0].file, ...writes[0].args.slice(0, 5)], [appAuthOf(s.home), 'exec', '--repo', EXEC_REPO, '--', ghOf(s.home)]);
   assert.equal(writes[0].path, `repos/${TARGET}/issues/5/comments`);
   appEnvOk(s, writes[0].env, 'claude');
   assert.equal(writes[0].env.PATH, '/bin');
@@ -202,16 +211,26 @@ test('PACT-287 C10: a missing pin or config, a config naming another app, or a p
     ['the provider\'s config is missing', s => rmSync(appConfigFile(s.home, 'claude')), 'config/missing'],
     ['the list fails', null, 'config/list', { listFails: true }],
     ['the config names another app', null, 'config/app-id', { list: { github_apps: [{ app_id: 5, patterns: [`github.com/${LOWER}/`] }], pats: null } }],
+    ['the config holds a token', null, 'config/apps', { list: { github_apps: [{ app_id: IDS.app, patterns: [`github.com/${LOWER}/`] }], pats: [{}] } }],
     ['the config holds two apps', null, 'config/apps', { list: { github_apps: [{ app_id: IDS.app, patterns: [`github.com/${LOWER}/`] }, { app_id: 7, patterns: ['github.com/other/'] }], pats: null } }],
     ['the pattern names another owner', null, 'config/pattern', { list: { github_apps: [{ app_id: IDS.app, patterns: ['github.com/other/'] }], pats: null } }],
     ['the pattern names one repo', null, 'config/pattern', { list: { github_apps: [{ app_id: IDS.app, patterns: [`github.com/${LOWER}/sandbox`] }], pats: null } }],
     ['the config holds a second pattern', null, 'config/pattern', { list: { github_apps: [{ app_id: IDS.app, patterns: [`github.com/${LOWER}/`, 'github.com/other/'] }], pats: null } }],
   ];
-  for (const [what, change, id, gh] of rows) {
+  const CANARY = 'canary-read-8f3a';
+  rows.push(
+    ['the record of the programs is missing', s => rmSync(identityFile(s.home)), 'programs/missing', undefined, 'pin/programs'],
+    ['the record names gh by name', s => writeFileSync(identityFile(s.home), JSON.stringify({ programs: { gh: 'gh', 'gh-app-auth': appAuthOf(s.home) } })), 'programs/missing', undefined, 'pin/programs'],
+    ['the recorded gh is not there', s => rmSync(ghOf(s.home)), 'programs/file', undefined, 'pin/programs'],
+    ['the recorded gh-app-auth is not there', s => rmSync(appAuthOf(s.home)), 'programs/file', undefined, 'pin/programs'],
+    ['a file read throws', s => { s.io.app.readText = () => { throw new Error(CANARY); }; }, 'unknown'],
+  );
+  for (const [what, change, id, gh, rule] of rows) {
     const s = setup(t, { gh });
     change?.(s);
     const r = await run(t, s, 'issue-comment', note);
-    assert.deepEqual(r.lines, stopped(id), what);
+    assert.deepEqual(r.lines, stopped(id, rule), what);
+    assert.ok(!text(r).includes(CANARY), what);
     assert.equal(r.code, 2, what);
     assert.deepEqual(s.gh.writes(), [], `${what}: nothing sent`);
     assert.ok(!text(r).includes('not json'), what);
@@ -234,6 +253,8 @@ test('C6: a post with no as, as the owner or as another bot is refused as/not-ap
     const s = setup(t);
     const r = await run(t, s, 'issue-comment', note, { as });
     assert.ok(refusedBy(r, 'as/not-app', 'as'), `${as}: ${text(r)}`);
+    // PACT-209: the refusal names its way out, straight after the REFUSED line.
+    assert.equal(r.lines[r.lines.indexOf('REFUSED as/not-app as') + 1], NEXT_FOR['as/not-app'], text(r));
     assert.equal(s.gh.calls.length, 0);
   }
 });
@@ -269,6 +290,39 @@ test('C6: with no io.app, no pin file, or a pin with no app in it, a post is the
   const direct = post(['schema'], { gh: github('/nowhere').runner({}), env: {} });
   assert.equal(typeof direct.then, 'undefined');
   assert.equal(direct.code, 0);
+});
+
+// PACT-287 C10: the real app parts run each program by its recorded path in exactly the environment the poster built, and read only regular files.
+test('PACT-287 C10: realApp runs gh-app-auth and gh by the recorded paths with the placeholder GH_CONFIG_DIR as given, and a link at the config path is no config', async t => {
+  const home = makeHome(t);
+  const g = github(home);
+  const seen = [];
+  // The process call's answer, as spawnSync gives it.
+  const asSpawn = r => ({ status: r.ok ? 0 : 1, stdout: r.stdout, stderr: r.stderr });
+  const spy = (args, opts, file) => (seen.push({ file, env: opts.env }), asSpawn(g.runner(opts.env, file)(args, opts.input)));
+  const env = { PATH: '/bin', GH_DEBUG: '1' };
+  const s = { home, gh: g, io: { gh: () => assert.fail('the owner\'s bare gh runs nothing in app mode'), env, app: realApp({ home, tmp: tempDir(t), run: spy }) } };
+  const r = await run(t, s, 'issue-comment', note);
+  assert.equal(r.code, 0, text(r));
+  const appCalls = seen.filter(c => c.file === appAuthOf(home));
+  assert.ok(appCalls.length >= 2 && appCalls.every(c => c.env.GH_CONFIG_DIR === ghConfigDir(home)), 'list and exec run with the placeholder config');
+  for (const c of seen) assert.ok(!Object.hasOwn(c.env, 'GH_DEBUG') && c.env.PATH === '/bin', c.file);
+  assert.ok(seen.every(c => c.file === appAuthOf(home) || c.file === ghOf(home)), 'no program by name');
+  // A link where the config should be is not one: lstat reads the link itself.
+  const linked = makeHome(t);
+  const real = join(linked, 'elsewhere.yml');
+  writeFileSync(real, readFileSync(appConfigFile(linked, 'claude')));
+  rmSync(appConfigFile(linked, 'claude'));
+  try {
+    symlinkSync(real, appConfigFile(linked, 'claude'), 'file');
+  } catch (e) {
+    if (e.code === 'EPERM' || e.code === 'EACCES') return t.skip('this account may not make a link here');
+    throw e;
+  }
+  const lg = github(linked);
+  const l = await run(t, { home: linked, gh: lg, io: { gh: () => assert.fail('nothing runs'), env: {}, app: realApp({ home: linked, tmp: tempDir(t), run: (a, o, f) => asSpawn(lg.runner(o.env, f)(a, o.input)) }) } }, 'issue-comment', note);
+  assert.deepEqual(l.lines, stopped('config/missing'));
+  assert.equal(lg.calls.length, 0);
 });
 
 // ---------------------------------------------------------------- PACT-104: the app the post names
@@ -476,9 +530,9 @@ test('the schema\'s as field takes a login or a bot login, and nothing past [bot
   for (const bad of ['', '[bot]', 'a[bot]x', 'a[bot][bot]', 'a b[bot]', 'a[Bot]', `${'a'.repeat(40)}[bot]`]) assert.ok(!re.test(bad), bad);
 });
 
-// ---------------------------------------------------------------- the file run as a child, with a temp home
+// ---------------------------------------------------------------- the file run as a child
 
-/** Run the real poster file as a child on a dry run, with `home` as the home folder and nothing on PATH. */
+/** Run the real poster file as a child on a dry run, with HOME and USERPROFILE set to a temp home and nothing on PATH. */
 function child(t, { pin, as = null } = {}) {
   const dir = tempDir(t, 'pact-poster-app-child-');
   const home = join(dir, 'home');
@@ -492,28 +546,11 @@ function child(t, { pin, as = null } = {}) {
   return spawnSync(process.execPath, [POSTER, 'issue-comment', '--post', join(dir, 'post.json'), '--dry-run'], { cwd: empty, env, encoding: 'utf8' });
 }
 
-// #604 C6: the real entry script reads the pin from its home and decides the mode
-test('the poster file run as a child decides its mode from the pin file under its home', t => {
-  const none = child(t);
-  assert.equal(none.status, 0, none.stdout + none.stderr);
-  assert.ok(!none.stdout.includes(DRY_APP));
-  const pinned = child(t, { pin: pinText({ claude: appEntry('claude') }) });
-  assert.equal(pinned.status, 2, pinned.stdout + pinned.stderr);
-  assert.ok(pinned.stdout.split('\n').includes('REFUSED as/not-app as'), pinned.stdout);
-  // PACT-209: the refusal names its way out, straight after the REFUSED line.
-  const said = pinned.stdout.split('\n');
-  assert.equal(said[said.indexOf('REFUSED as/not-app as') + 1], NEXT_FOR['as/not-app'], pinned.stdout);
-  const asBot = child(t, { pin: pinText({ claude: appEntry('claude') }), as: BOT });
-  assert.equal(asBot.status, 0, asBot.stdout + asBot.stderr);
-  assert.ok(asBot.stdout.split('\n').includes(DRY_APP), asBot.stdout);
-  const other = child(t, { pin: pinText({ codex: appEntry('codex') }) });
-  assert.equal(other.status, 2, other.stdout + other.stderr);
-  assert.ok(other.stdout.split('\n').includes('REFUSED as/not-app as'), other.stdout);
-  const empty = child(t, { pin: pinText({}) });
-  assert.equal(empty.status, 0, empty.stdout + empty.stderr);
-  assert.ok(!empty.stdout.includes(DRY_APP));
+// PACT-287 C10: the real entry script reads the pin from the account's own home folder, which HOME and USERPROFILE don't move.
+test('the poster file run as a child ignores a pin under the home folder its environment names', t => {
   const bad = child(t, { pin: 'not json' });
-  assert.equal(bad.status, 2, bad.stdout + bad.stderr);
-  assert.ok(bad.stdout.split('\n').includes('REFUSED pin/check pin'), bad.stdout);
+  assert.ok(!bad.stdout.includes('REFUSED pin/check'), bad.stdout + bad.stderr);
   assert.ok(!bad.stdout.includes('not json'));
+  const pinned = child(t, { pin: pinText({ claude: appEntry('claude') }), as: BOT });
+  assert.ok(!pinned.stdout.includes(DRY_APP), pinned.stdout + pinned.stderr);
 });

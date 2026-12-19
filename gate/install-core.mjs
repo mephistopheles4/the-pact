@@ -3137,12 +3137,18 @@ export function identityOwnerLinesRefused(owner) {
 }
 /** The record of what the identity step wrote, which the guard checks before each call (PACT-287 S3.D11). */
 export const IDENTITY_RECORD_REL = '.pact/identity.json';
+/** Whether a value is the record's `programs` entry: gh's and gh-app-auth's absolute paths, which the poster runs. */
+export const identityProgramsOk = (/** @type {unknown} */ v) =>
+  v !== null && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length === 2 &&
+  ['gh', 'gh-app-auth'].every(k => typeof (/** @type {Record<string, unknown>} */ (v))[k] === 'string' && /^(?:[A-Za-z]:[\\/]|\/)[^\0-\x1f]*$/.test(/** @type {Record<string, string>} */ (v)[k]));
 /**
  * The record's next text: each provider's sha256 of its agent gitconfig's pact part and of its gh-app-auth config,
- * with `provider`'s replaced and every other provider's well-formed entry kept. A record that doesn't read starts over.
+ * with `provider`'s replaced and every other provider's well-formed entry kept, and `programs`, the absolute paths of
+ * gh and gh-app-auth the step ran, given or kept (PACT-287 S3.D9). A record that doesn't read starts over.
  * @param {string | null} text @param {string} provider @param {{ gitconfig: string, config: string }} entry
+ * @param {{ gh: string, 'gh-app-auth': string } | null} [programs]
  */
-export function identityRecordNext(text, provider, entry) {
+export function identityRecordNext(text, provider, entry, programs = null) {
   let doc = null;
   try {
     doc = text === null ? null : JSON.parse(text);
@@ -3152,6 +3158,9 @@ export function identityRecordNext(text, provider, entry) {
     ? Object.entries(doc).filter(([p, e]) => GH_ENV_PROVIDERS.includes(p) && p !== provider && e !== null && typeof e === 'object' && Object.keys(e).length === 2 && hex(e.gitconfig) && hex(e.config))
     : [];
   const all = Object.fromEntries([...kept, [provider, { gitconfig: entry.gitconfig, config: entry.config }]].sort(([a], [b]) => (a < b ? -1 : 1)));
+  const was = doc !== null && typeof doc === 'object' && !Array.isArray(doc) && identityProgramsOk(doc.programs) ? doc.programs : null;
+  const ran = programs ?? was;
+  if (ran !== null) all.programs = { gh: ran.gh, 'gh-app-auth': ran['gh-app-auth'] };
   return `${JSON.stringify(all, null, 2)}\n`;
 }
 /** Whether a credential URL is https and one plain host other than github.com, with no user, port, path or wildcard. */
