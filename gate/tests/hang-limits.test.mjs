@@ -40,7 +40,7 @@ test('the runner loads the preload into each test file: this file\'s spawnSync, 
 test('a spawnSync given no timeout is ended at the default, and throws an error naming the command and its next step', () => {
   const r = underPreload('cp.spawnSync(cmd, args, { stdio: "ignore" });');
   assert.notEqual(r.code, 0);
-  assert.match(r.out, /spawnSync .*node.* ran past 300 ms and was ended\nNEXT: /);
+  assert.match(r.out, /spawnSync .*node.* ran past 300 ms and was ended\r?\nNEXT: /); // Windows prints the child's line ends as \r\n
 });
 
 test('a spawnSync with no options at all is ended at the default; one with its own timeout is ended by it and gets its result back, as before', () => {
