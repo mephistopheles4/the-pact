@@ -163,9 +163,19 @@ const sameLogin = (a, b) => typeof a === 'string' && typeof b === 'string' && a.
 const sameKeys = (o, keys) => isObject(o) && Object.keys(o).length === keys.length && keys.every(k => Object.hasOwn(o, k));
 
 // Where each provider's gh-app-auth config sits under the home folder, as the install sets it up: Antigravity's at gh-app-auth's default path.
-const APP_CONFIGS = Object.freeze([['.pact', 'gh-app-auth', 'claude.yml'], ['.pact', 'gh-app-auth', 'codex.yml'], ['.config', 'gh', 'extensions', 'gh-app-auth', 'config.yml']]);
+const APP_CONFIGS = Object.freeze({ claude: ['.pact', 'gh-app-auth', 'claude.yml'], codex: ['.pact', 'gh-app-auth', 'codex.yml'], antigravity: ['.config', 'gh', 'extensions', 'gh-app-auth', 'config.yml'] });
 
-/** The pin file's two facts, read behind a seam: its text (null when absent, '' when unreadable) and whether any provider's gh-app-auth config is there. */
+/** The providers whose configs count for a pin's text: those its apps name, or every one when the text names none it can be read for, so a malformed pin still stops. */
+function configProviders(text) {
+  let doc = null;
+  try {
+    doc = JSON.parse(text ?? '');
+  } catch {}
+  const named = isObject(doc) && isObject(doc.apps) ? Object.keys(doc.apps).filter(p => APP_PROVIDERS.includes(p)) : null;
+  return named === null ? APP_PROVIDERS : named;
+}
+
+/** The pin file's two facts, read behind a seam: its text (null when absent, '' when unreadable) and whether the gh-app-auth config of a provider it pins is there. */
 export function pinInputFrom({ home, fs }) {
   const dir = join(home, '.pact');
   let text = null;
@@ -174,10 +184,10 @@ export function pinInputFrom({ home, fs }) {
   } catch (e) {
     text = e?.code === 'ENOENT' ? null : '';
   }
-  return { text, config: APP_CONFIGS.some(parts => fs.existsSync(join(home, ...parts))) };
+  return { text, config: configProviders(text).some(p => fs.existsSync(join(home, ...APP_CONFIGS[p]))) };
 }
 
-/** Whether an app counts as pinned: the file is there and a provider's gh-app-auth config is too. */
+/** Whether an app counts as pinned: the file is there and a pinned provider's gh-app-auth config is too. */
 export const isPinned = pinInput => isObject(pinInput) && typeof pinInput.text === 'string' && pinInput.config === true;
 
 /**
@@ -231,7 +241,7 @@ function checkPin(run, pin, who) {
 
 /**
  * Every read for `kind` and `number`, through `run(path)`, the `user` read
- * included. With `pinInput` ({ text, helper }) naming a pinned app, the pin is
+ * included. With `pinInput` ({ text, config }) naming a pinned app, the pin is
  * parsed before any call and checked after the `user` read. Returns { owner,
  * records, apps, notes } or { stop }. The stops for a call fire as it returns;
  * the cap and the counts after the last read.

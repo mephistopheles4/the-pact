@@ -298,6 +298,7 @@ test('agent app checker: the pin input is the file\'s text and whether a provide
   const home = join('/h', 'user');
   const configs = [join(home, '.pact', 'gh-app-auth', 'claude.yml'), join(home, '.pact', 'gh-app-auth', 'codex.yml'), join(home, '.config', 'gh', 'extensions', 'gh-app-auth', 'config.yml')];
   const files = new Map([[join(home, '.pact', 'github.json'), '{"x":1}']]);
+  // A pin that names no app it can be read for counts every provider's config, so a malformed pin still stops.
   const fs = {
     existsSync: p => files.has(p),
     readFileSync: p => {
@@ -311,6 +312,15 @@ test('agent app checker: the pin input is the file\'s text and whether a provide
     assert.deepEqual(pinInputFrom({ home, fs }), { text: '{"x":1}', config: true }, config);
     files.delete(config);
   }
+  // PACT-287 S3.D10: a pin that names its apps counts only their configs.
+  const pin = JSON.stringify(pinOf());
+  files.set(join(home, '.pact', 'github.json'), pin);
+  files.set(configs[1], '');
+  assert.deepEqual(pinInputFrom({ home, fs }), { text: pin, config: false }, 'codex\'s config does not pin claude\'s app');
+  files.set(configs[0], '');
+  assert.deepEqual(pinInputFrom({ home, fs }), { text: pin, config: true });
+  files.delete(configs[0]);
+  files.delete(configs[1]);
   files.delete(join(home, '.pact', 'github.json'));
   assert.deepEqual(pinInputFrom({ home, fs }), { text: null, config: false });
   const broken = { existsSync: () => true, readFileSync: () => { throw Object.assign(new Error('CANARY'), { code: 'EACCES' }); } };
