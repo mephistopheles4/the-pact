@@ -12,8 +12,8 @@
 // answer's reason or failure message.
 
 import { createHash } from 'node:crypto';
-import { closeSync, lstatSync, openSync, readFileSync, readSync, readdirSync } from 'node:fs';
-import { dirname, posix } from 'node:path';
+import { closeSync, existsSync, lstatSync, openSync, readFileSync, readSync, readdirSync } from 'node:fs';
+import { dirname, isAbsolute, join, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /** The longest command the guard reads; a longer one is refused, so a huge command can't outrun the hook's timeout. */
@@ -1642,6 +1642,18 @@ function programRowMet(row, tokens, at, prog) {
 /** @type {WeakMap<string[], Map<string, string>>} */
 const PROGRAM_TEXTS = new WeakMap();
 
+/**
+ * The index of the first git, gh, gh-app-auth or git-credential-<helper> word after a wrapper or shell at `at`, or -1.
+ * @param {string[]} tokens @param {number} at
+ */
+function innerProgramAt(tokens, at) {
+  for (let j = at + 1; j < tokens.length; j++) {
+    const p = programName(tokens[j]);
+    if (p === 'git' || p === 'gh' || p === 'gh-app-auth' || p.startsWith('git-credential-')) return j;
+  }
+  return -1;
+}
+
 /** Whether a segment's text, read as anyCaseText does, holds `gh` as a word: a bare name, a path ending in /gh or \gh, or gh in a nested shell's string. */
 const GH_WORD_RE = /(?<![a-z0-9_.-])gh(?![a-z0-9_.-])/;
 /** Whether a segment's text, lower-cased with `git.exe` read as git, holds `git` as a word, as GH_WORD_RE holds gh. */
@@ -1666,12 +1678,16 @@ const INCLUDE_FORM = 'include.path=';
 
 /**
  * Whether git at `at` starts with Antigravity's form: `-c include.path=<the agent gitconfig>` right after git, its value
- * one whole token naming that file.
- * @param {string[]} tokens @param {number} at @param {string} gitconfig @param {boolean} isWin
+ * one whole token naming that file. `bashOfPs` is the bash reading of a PowerShell command, where a path written with
+ * `\` reads with its separators dropped; the PowerShell reading still checks the path itself.
+ * @param {string[]} tokens @param {number} at @param {string} gitconfig @param {boolean} isWin @param {boolean} [bashOfPs]
  */
-function startsWithIncludeForm(tokens, at, gitconfig, isWin) {
+function startsWithIncludeForm(tokens, at, gitconfig, isWin, bashOfPs = false) {
   const value = tokens[at + 2];
-  return tokens[at + 1] === '-c' && typeof value === 'string' && value.startsWith(INCLUDE_FORM) && normComparePath(value.slice(INCLUDE_FORM.length), isWin) === normComparePath(gitconfig, isWin);
+  if (tokens[at + 1] !== '-c' || typeof value !== 'string' || !value.startsWith(INCLUDE_FORM)) return false;
+  const path = value.slice(INCLUDE_FORM.length);
+  if (normComparePath(path, isWin) === normComparePath(gitconfig, isWin)) return true;
+  return bashOfPs && normComparePath(path, isWin) === normComparePath(gitconfig.replace(/[\\/]/g, ''), isWin);
 }
 
 /**
@@ -1685,6 +1701,11 @@ function gitConfigRowMet(row, tokens, at, skip = 0) {
     const k = key.split('=')[0].toLowerCase();
     return row.gitConfig.some(p => k.startsWith(p));
   };
+  // A section removed or renamed meets the row when it holds one of the row's keys, or is one of them.
+  const sectioned = (/** @type {string} */ section) => {
+    const s = `${section.toLowerCase()}.`;
+    return row.gitConfig.some((/** @type {string} */ p) => s.startsWith(p) || p.startsWith(s));
+  };
   let i = at + 1 + skip;
   for (; i < tokens.length; i++) {
     const t = tokens[i];
@@ -1696,11 +1717,25 @@ function gitConfigRowMet(row, tokens, at, skip = 0) {
     } else if (GIT_GLOBAL_VALUE_OPTS.has(t)) i++;
     else if (!t.startsWith('-')) break;
   }
+  // git clone sets config in the new repository with -c, --config and --config=.
+  if (tokens[i] === 'clone') {
+    for (let j = i + 1; j < tokens.length; j++) {
+      const t = tokens[j];
+      if (t === '--') break;
+      if (t === '-c' || t === '--config') {
+        if (keyed(tokens[j + 1] ?? '')) return true;
+        j++;
+      } else if (t.startsWith('--config=')) {
+        if (keyed(t.slice(9))) return true;
+      } else if (/^-c./.test(t) && keyed(t.slice(2))) return true;
+    }
+    return false;
+  }
   if (tokens[i] !== 'config') return false;
   const args = tokens.slice(i + 1);
   const words = args.filter(a => !a.startsWith('-'));
   if (args.includes('--edit') || args.includes('-e') || words[0] === 'edit') return true;
-  if (args.includes('--remove-section') || args.includes('--rename-section') || words[0] === 'remove-section' || words[0] === 'rename-section') return words.some(a => keyed(`${a}.`));
+  if (args.includes('--remove-section') || args.includes('--rename-section') || words[0] === 'remove-section' || words[0] === 'rename-section') return words.some(sectioned);
   if (args.some(a => GIT_CONFIG_READ_FLAGS.has(a)) || words[0] === 'get' || words[0] === 'list') return false;
   return words.some(a => keyed(a));
 }
@@ -1720,18 +1755,21 @@ const SET_ENV_CALL = /\[\s*(?:system\.)?environment\s*\]\s*::\s*setenvironmentva
  */
 function namesSet(tokens, at, prog) {
   const names = [];
-  const readEnvArgs = (/** @type {number} */ from, /** @type {number} */ to) => {
+  const readEnvArgs = (/** @type {number} */ from, /** @type {number} */ to, inEnv = false) => {
     for (let i = from; i < to; i++) {
       const t = tokens[i];
       const assigned = VAR_ASSIGNED.exec(t)?.[1];
-      if (assigned) names.push(assigned);
+      if (programName(t) === 'env') inEnv = true;
+      // env with an emptied environment clears every name.
+      if (inEnv && (t === '-i' || t === '-' || t === '--ignore-environment')) names.push('*');
+      else if (assigned) names.push(assigned);
       else if (t === '-u' || t === '--unset') names.push(tokens[++i] ?? '');
       else if (/^-u./.test(t)) names.push(t.slice(2));
       else if (t.startsWith('--unset=')) names.push(t.slice(8));
     }
   };
   readEnvArgs(0, Math.min(at, tokens.length));
-  if (prog === 'env') readEnvArgs(at + 1, tokens.length);
+  if (prog === 'env') readEnvArgs(at + 1, tokens.length, true);
   if (SHELL_VAR_PROGRAMS.has(prog)) for (const t of tokens.slice(at + 1)) if (!t.startsWith('-')) names.push(t.split('=')[0]);
   for (let i = 0; i < tokens.length; i++) {
     const m = PS_ENV_VAR.exec(tokens[i]);
@@ -1794,7 +1832,20 @@ function appAuthWords(prog, args) {
 
 const APP_AUTH_REASON = `The pact's guard blocks this gh-app-auth call: a session runs only its exec, its list and its help. NEXT: run gh as ${GH_FORM}, or gh app-auth list to see the apps; every other gh-app-auth command is the owner's, in their own terminal.`;
 const EXEC_CHILD_REASON = `The pact's guard blocks this gh app-auth exec: it runs gh and nothing else. NEXT: run ${GH_FORM}.`;
-const GIT_CREDENTIAL_REASON = "The pact's guard blocks git credential fill, approve and reject, which hand out or change a stored credential. NEXT: run the git command that needs it; git asks its helper itself.";
+const GIT_CREDENTIAL_REASON = "The pact's guard blocks git credential fill, approve and reject, and git's credential helpers run by hand, which hand out or change a stored credential. NEXT: run the git command that needs it; git asks its helper itself.";
+
+/**
+ * Whether a segment runs git's credential plumbing: `git credential fill|approve|reject`, `git credential-<helper>`, or
+ * a git-credential-<helper> program.
+ * @param {string[]} tokens @param {number} at @param {string} prog
+ */
+function gitCredentialAt(tokens, at, prog) {
+  if (prog.startsWith('git-credential-')) return true;
+  if (prog !== 'git') return false;
+  const sub = gitSubAt(tokens, at);
+  const t = tokens[sub] ?? '';
+  return (t === 'credential' && ['fill', 'approve', 'reject'].includes(tokens[sub + 1] ?? '')) || t.startsWith('credential-');
+}
 
 /**
  * The allow-list's answer to gh-app-auth's words (PACT-287 S3.D11): null for its help, its list, and an exec with at
@@ -1809,14 +1860,14 @@ function appAuthAnswer(words) {
   const dashes = rest[0] === '--' ? 0 : rest[0] === '--repo' && rest.length > 2 ? 2 : rest[0]?.startsWith('--repo=') ? 1 : -1;
   if (dashes < 0 || rest[dashes] !== '--') return { deny: { decision: 'deny', id: 'identity-app-auth', reason: APP_AUTH_REASON } };
   const child = rest.slice(dashes + 1);
-  if (child.length === 0 || programName(child[0]) !== 'gh') return { deny: { decision: 'deny', id: 'identity-token-reach', reason: EXEC_CHILD_REASON } };
+  if (child[0] !== 'gh') return { deny: { decision: 'deny', id: 'identity-token-reach', reason: EXEC_CHILD_REASON } };
   return { child };
 }
 
 /** Whether gh's words are Antigravity's form: app-auth exec with `--repo github.com/<owner>/<repo>`, then `--` and gh. */
 const isGhForm = (/** @type {string[]} */ args) => args[0] === 'app-auth' && args[1] === 'exec' && args[2] === '--repo' && /^github\.com\/[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/.test(args[3] ?? '') && args[4] === '--' && args.length > 5 && programName(args[5]) === 'gh';
-/** Whether gh's words only print its help or version, or list gh-app-auth's apps, none of which reaches GitHub. */
-const ghLocalOnly = (/** @type {string[]} */ args) => args.length === 0 || ['help', 'version', '--help', '--version', '-h'].includes(args[0]) || (args[0] === 'app-auth' && (args.length === 1 || args[1] === 'list' || HELP_WORDS.has(args[1]))) || (args.at(-1) === '--help' && !args.includes('--'));
+/** Whether gh's words only print its help or version, or list gh-app-auth's apps, none of which reaches GitHub: read from the first word alone. */
+const ghLocalOnly = (/** @type {string[]} */ args) => args.length === 0 || ['help', 'version', '--help', '--version', '-h'].includes(args[0]) || (args[0] === 'app-auth' && (args.length === 1 || args[1] === 'list' || HELP_WORDS.has(args[1]) || (args.length === 3 && args[1] === 'exec' && HELP_WORDS.has(args[2]))));
 /** Whether git's words only print its help or version. */
 const gitLocalOnly = (/** @type {string[]} */ args) => ['--version', 'version', '--help', 'help'].includes(args[0] ?? '');
 
@@ -1824,7 +1875,7 @@ const antigravityGhReason = () => `The pact's guard blocks this gh call in Antig
 /** @param {string} gitconfig */
 const antigravityGitReason = gitconfig => {
   const value = `${INCLUDE_FORM}${gitconfig.replaceAll('\\', '/')}`;
-  return `The pact's guard blocks this git call in Antigravity: git runs here only with the agent gitconfig included first. NEXT: run it as git -c ${/[\s'"`$;&|<>()]/.test(value) ? `"${value}"` : value} <args>, that -c first and its value one token; git --version and git help run as they are.`;
+  return `The pact's guard blocks this git call in Antigravity: git runs here only with the agent gitconfig included first. NEXT: run it as git -c "${value}" <args>, that -c first and its value one token; git --version and git help run as they are.`;
 };
 
 // ------------------------------------------------------------ the identity state (PACT-287)
@@ -2024,12 +2075,13 @@ const envGlob = (/** @type {string} */ pattern, /** @type {string} */ key) => ne
  * Codex's config file as its environment reads (PACT-254 S5.2, PACT-260): the `[shell_environment_policy.set]`
  * table's one-line strings, the root `allow_login_shell`, and the keys an include list or "include" filters keep.
  * The reader takes the forms the install reads: quoted or bare keys, basic or literal one-line strings. Null for a
- * file that is missing, a link, too big or unreadable.
+ * file that is missing, a link, too big, unreadable, or holding a multi-line string.
  * @param {string} home
  */
 function codexPolicy(home) {
   const bytes = readRegular(`${home}/${CODEX_CONFIG}`, CODEX_CONFIG_MAX);
-  if (bytes === null) return null;
+  // A multi-line string can hide a line this reader would take as a key, so a file holding one isn't read.
+  if (bytes === null || /"""|'''/.test(bytes.toString('utf8'))) return null;
   /** @type {Map<string, string | null>} */
   const set = new Map();
   /** @type {string[] | null} */
@@ -2073,12 +2125,13 @@ function codexPolicy(home) {
  * when nothing does. Claude Code's environment is the hook's own; Codex's is its config file's, which its shells get.
  * In both: the env keys as written, no other GH_APP_ key, none of the keys that bring in config, the placeholder
  * login alone in the gh config folder, the agent gitconfig a regular file whose pact part has the recorded sha256 and
- * whose owner lines pass the install's rule, and the provider's gh-app-auth config as recorded. In Antigravity, which
- * has no environment of the install's: no GH_APP_ key, the agent gitconfig a regular file, and gh-app-auth's default
- * config as recorded.
- * @param {{ provider: string, pactDir: string, env: object, isWin: boolean }} opts @returns {string[]}
+ * whose owner lines pass the install's rule, and the provider's gh-app-auth config as recorded. Codex's also: no
+ * project config file between the call's folder and its repository's root that sets the shell's environment. In
+ * Antigravity, which has no environment of the install's: no GH_APP_ key, the agent gitconfig as in the others, and
+ * gh-app-auth's default config as recorded.
+ * @param {{ provider: string, pactDir: string, env: object, isWin: boolean, cwd?: string }} opts @returns {string[]}
  */
-function identityStateLost({ provider, pactDir, env, isWin }) {
+function identityStateLost({ provider, pactDir, env, isWin, cwd }) {
   const lost = [];
   const home = dirname(pactDir);
   const keys = Object.keys(env ?? {}).filter(k => typeof env[k] === 'string' && env[k] !== '');
@@ -2091,16 +2144,16 @@ function identityStateLost({ provider, pactDir, env, isWin }) {
   const config = readRegular(provider === 'antigravity' ? `${home}/${GH_APP_AUTH_DATA_REL}/config.yml` : `${pactDir}/gh-app-auth/${provider}.yml`, APP_CONFIG_MAX);
   if (config === null || (record !== null && sha256(config) !== record.config)) lost.push(configName);
   if (keys.some(isOtherAppKey)) lost.push(OTHER_APP_KEYS);
-  if (provider === 'antigravity') {
-    if (getEnvVar(env, 'GH_APP_AUTH_CONFIG', isWin)) lost.push('GH_APP_AUTH_CONFIG');
-    return lost;
-  }
-  for (const k of UNSET_GIT_KEYS) if (keys.some(e => (isWin ? e.toUpperCase() === k : e === k))) lost.push(k);
   if (gitconfig !== null) {
     const split = identityGitconfigSplit(gitconfig.toString('utf8'));
     if (!split.marked || (record !== null && sha256(split.pact) !== record.gitconfig)) lost.push(`${gitconfigName}'s pact part`);
     if (identityOwnerLinesRefused(split.owner).length > 0) lost.push(`${gitconfigName}'s lines below its marker`);
   }
+  if (provider === 'antigravity') {
+    if (getEnvVar(env, 'GH_APP_AUTH_CONFIG', isWin)) lost.push('GH_APP_AUTH_CONFIG');
+    return lost;
+  }
+  for (const k of UNSET_GIT_KEYS) if (keys.some(e => (isWin ? e.toUpperCase() === k : e === k))) lost.push(k);
   const ghConfig = `${pactDir}/gh-config`;
   if (!ghConfigHoldsHostsOnly(ghConfig) || !ghHostsIntact(ghConfig)) lost.push('gh-config/hosts.yml');
   const wanted = wantedEnv(pactDir, provider, isWin);
@@ -2118,7 +2171,42 @@ function identityStateLost({ provider, pactDir, env, isWin }) {
   for (const [k, v] of policy.set) if ((UNSET_GIT_KEYS.includes(k) || isOtherAppKey(k)) && v !== '') lost.push(isOtherAppKey(k) ? OTHER_APP_KEYS : k);
   if (policy.login !== 'false') lost.push('allow_login_shell');
   if (policy.includesUnread || (policy.includes.length > 0 && wanted.some(([k]) => !policy.includes.some(p => envGlob(p, k))))) lost.push('include_only');
+  if (projectPolicySet(cwd, home)) lost.push(PROJECT_CODEX_CONFIG);
   return [...new Set(lost)];
+}
+
+const PROJECT_CODEX_CONFIG = "a project's .codex/config.toml";
+const PROJECT_DEPTH_MAX = 64;
+
+/**
+ * Whether a project config file Codex reads over the home one names the shell's environment or the login shell: each
+ * `.codex/config.toml` from the call's folder up to its repository's root (the first folder holding `.git`), or to the
+ * filesystem's root outside a repository, the home folder's own left out. One that can't be read counts as naming them,
+ * and so does a call with no absolute folder.
+ * @param {string | undefined} cwd @param {string} home
+ */
+function projectPolicySet(cwd, home) {
+  if (typeof cwd !== 'string' || !isAbsolute(cwd)) return true;
+  const homeDir = resolve(home);
+  let dir = resolve(cwd);
+  for (let depth = 0; depth < PROJECT_DEPTH_MAX; depth++) {
+    if (dir !== homeDir) {
+      const file = join(dir, '.codex', 'config.toml');
+      let st = null;
+      try {
+        st = lstatSync(file);
+      } catch {}
+      if (st !== null) {
+        const bytes = readRegular(file, CODEX_CONFIG_MAX);
+        if (bytes === null || /shell_environment_policy|allow_login_shell|"""|'''/.test(bytes.toString('utf8'))) return true;
+      }
+    }
+    if (existsSync(join(dir, '.git'))) return false;
+    const up = dirname(dir);
+    if (up === dir) return false;
+    dir = up;
+  }
+  return true;
 }
 
 /** The fixed reason for a call refused by the state check: the keys and files, never a value. */
@@ -2385,11 +2473,13 @@ const CHAINED_TOOL_REASON = "The pact's guard blocks a chained poster.mjs call i
  * S3.D11). A table deny answers first; then the state check, for a provider the install set up; then the checks that
  * read the command: gh-app-auth's allow-list, the token's reach, and in Antigravity the forms gh and git run as; then
  * Antigravity's chained poster call; then the table's ask.
- * @param {{ command?: string, provider?: string, env?: NodeJS.ProcessEnv, tableFile?: URL | string, platform?: NodeJS.Platform, shell?: string }} [call]
+ * `cwd` is the call's folder, which Codex's state check reads project config files from.
+ * @param {{ command?: string, provider?: string, env?: NodeJS.ProcessEnv, tableFile?: URL | string, platform?: NodeJS.Platform, shell?: string, cwd?: string }} [call]
  * @returns {GuardAnswer | null}
  */
-export function answerCall({ command, provider, env = process.env, tableFile = TABLE, platform = process.platform, shell } = {}) {
+export function answerCall({ command, provider, env = process.env, tableFile = TABLE, platform = process.platform, shell, cwd } = {}) {
   if (typeof command !== 'string' || !PROVIDERS.includes(provider)) fail('call');
+  if (cwd !== undefined && typeof cwd !== 'string') fail('call');
   if (shell !== undefined && !SHELLS.includes(shell)) fail('call');
   if (command.length > COMMAND_MAX) fail('size');
 
@@ -2477,31 +2567,41 @@ export function answerCall({ command, provider, env = process.env, tableFile = T
       const at = programAt(tokens);
       const prog = at < tokens.length ? programName(tokens[at]) : '';
       if (provider === 'antigravity' && agMode && prog === 'node' && ANTIGRAVITY_UNCHAINED_TOOLS.has(nodeScriptBase(tokens, at))) sawChainedTool = true;
-      const include = agGitconfig !== null && prog === 'git' && startsWithIncludeForm(tokens, at, agGitconfig, isWin);
+      const include = agGitconfig !== null && prog === 'git' && startsWithIncludeForm(tokens, at, agGitconfig, isWin, modeInfo === bashMode && shell === 'powershell');
       tableOn(tokens, at, prog, include ? 2 : 0);
+      // Past a wrapper or shell the guard doesn't read, the first git, gh or gh-app-auth word gets the git config and
+      // variable rows and the identity checks as if it ran there.
+      const inner = UNREAD_WRAPPERS.has(prog) || SHELL_PROGRAMS.has(prog) ? innerProgramAt(tokens, at) : -1;
+      const innerProg = inner >= 0 ? programName(tokens[inner]) : '';
+      if (inner >= 0) {
+        for (const { ri, r } of gitConfigRows) if (ri < bestDenyIdx && gitConfigRowMet(r, tokens, inner, 0)) bestDenyIdx = ri;
+        if (envSetRows.length > 0) {
+          const names = namesSet(tokens, inner, innerProg);
+          for (const { ri, r } of envSetRows) if (ri < bestDenyIdx && names.some(n => envSetMet(r.envSet, n))) bestDenyIdx = ri;
+        }
+      }
       if (!identityOn) continue;
       const args = at < tokens.length ? wordsAfter(tokens, at) : [];
-      // gh-app-auth's own words: the allow-list, then the child gh, read by the table's rows and the allow-list again;
-      // an exec whose child gh runs another exec is refused.
-      let words = appAuthWords(prog, args);
-      for (let depth = 0; words !== null; depth++) {
-        const met = appAuthAnswer(words);
-        if ('deny' in met) {
-          identityDeny ??= met.deny;
-          break;
+      for (const [pAt, p, pArgs] of /** @type {[number, string, string[]][]} */ ([[at, prog, args], ...(inner >= 0 ? [[inner, innerProg, wordsAfter(tokens, inner)]] : [])])) {
+        // gh-app-auth's own words: the allow-list, then the child gh, read by the table's rows and the allow-list
+        // again; an exec whose child gh runs another exec is refused.
+        let words = appAuthWords(p, pArgs);
+        for (let depth = 0; words !== null; depth++) {
+          const met = appAuthAnswer(words);
+          if ('deny' in met) {
+            identityDeny ??= met.deny;
+            break;
+          }
+          if (met.child === null) break;
+          if (depth > 0) {
+            identityDeny ??= { decision: 'deny', id: 'identity-app-auth', reason: APP_AUTH_REASON };
+            break;
+          }
+          tableOn(met.child, 0, 'gh', 0);
+          words = appAuthWords('gh', wordsAfter(met.child, 0));
         }
-        if (met.child === null) break;
-        if (depth > 0) {
-          identityDeny ??= { decision: 'deny', id: 'identity-app-auth', reason: APP_AUTH_REASON };
-          break;
-        }
-        tableOn(met.child, 0, 'gh', 0);
-        words = appAuthWords('gh', wordsAfter(met.child, 0));
-      }
-      // The token's reach: git hands out no stored credential.
-      if (prog === 'git') {
-        const sub = gitSubAt(tokens, at);
-        if (tokens[sub] === 'credential' && ['fill', 'approve', 'reject'].includes(tokens[sub + 1] ?? '')) identityDeny ??= { decision: 'deny', id: 'identity-token-reach', reason: GIT_CREDENTIAL_REASON };
+        // The token's reach: git hands out no stored credential.
+        if (gitCredentialAt(tokens, pAt, p)) identityDeny ??= { decision: 'deny', id: 'identity-token-reach', reason: GIT_CREDENTIAL_REASON };
       }
       // Antigravity's row: gh and git reach GitHub only in their forms.
       if (agGitconfig !== null && agMode && identityDeny === null) {
@@ -2515,7 +2615,7 @@ export function answerCall({ command, provider, env = process.env, tableFile = T
 
   if (bestDenyIdx < Infinity) return rowAnswer('deny', rows[bestDenyIdx]);
   if (setUp) {
-    const lost = identityStateLost({ provider, pactDir, env, isWin });
+    const lost = identityStateLost({ provider, pactDir, env, isWin, cwd });
     if (lost.length > 0) return { decision: 'deny', id: 'identity-state', reason: stateReason(lost, provider) };
   }
   if (identityDeny) return identityDeny;

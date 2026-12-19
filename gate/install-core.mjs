@@ -122,9 +122,11 @@ export const GUARD_RULES = Object.freeze([
     `The installed key store holds keys a session never reaches. NEXT: run gh as ${GH_APP_WRITE}, or post through the poster.`),
   // The identity rows (PACT-186, PACT-258, PACT-287): every harness's, while agent-identity is on. They refuse what
   // changes who gh or git acts as, or hands out a credential or the app's key. A `gitConfig` row names config key
-  // prefixes, and meets `git -c` and a `git config` write on one, a section removed or renamed, and the config opened in
-  // an editor; in Antigravity, its form `git -c include.path=<the agent gitconfig>` passes. An `envSet` row names
-  // variables, a trailing `*` standing for any end, and meets a command that sets or clears one. A `program` row meets
+  // prefixes, and meets `git -c`, `git clone -c` or `--config`, and a `git config` write on one, a section removed or
+  // renamed that holds one or is one, and the config opened in an editor; in Antigravity, its form
+  // `git -c "include.path=<the agent gitconfig>"` passes. An `envSet` row names variables, a trailing `*` standing for
+  // any end, and meets a command that sets or clears one, `env -i` clearing them all. Both kinds also read the git past
+  // a wrapper or shell the guard doesn't read through. A `program` row meets
   // only a segment that runs that program, its words starting with the row's first part, so text that names the
   // command (a pattern, a string) doesn't. An `anyCase` row is matched lower-cased, `gh.exe` read as gh; with
   // `wordEnd`, its last part ends a word; with `flagCluster`, its last part, a short flag, also meets a cluster of short
@@ -133,10 +135,10 @@ export const GUARD_RULES = Object.freeze([
     'These git config keys steer credentials, remotes, URLs, includes and aliases, and could take git off the app. NEXT: run git without them; git\'s config is the owner\'s to change.'),
   identityRow('identity-git-config-env', 'contains', ['git', '--config-env'],
     'git --config-env sets git config from a variable, and could take git off the app. NEXT: run git without it.', { program: 'git' }),
-  identityRow('identity-git-env-set', 'envSet', ['GIT_CONFIG*', 'GIT_SSL_NO_VERIFY'],
-    'Setting or clearing a GIT_CONFIG variable or GIT_SSL_NO_VERIFY could take git off the app or off its checks. NEXT: run git with the environment the install wrote.'),
+  identityRow('identity-git-env-set', 'envSet', ['GIT_CONFIG*', 'GIT_SSL_NO_VERIFY', 'GIT_ASKPASS', 'SSH_ASKPASS', 'GIT_SSH*'],
+    'Setting or clearing a GIT_CONFIG, askpass or GIT_SSH variable, or GIT_SSL_NO_VERIFY, could take git off the app or off its checks. NEXT: run git with the environment the install wrote.'),
   identityRow('identity-app-env', 'envSet', ['GH_APP_*'],
-    `Setting or clearing a GH_APP_ variable changes which app, or whose login, gh-app-auth uses. NEXT: run gh as ${GH_APP_WRITE}, with the environment the install wrote.`),
+    `Setting or clearing a GH_APP_ variable changes how gh-app-auth runs. NEXT: run gh as ${GH_APP_WRITE}, with the environment the install wrote.`),
   identityRow('identity-app-key', 'contains', ['gh-app-auth:'],
     `gh-app-auth's keyring items hold the apps' keys, which a session never reads. NEXT: run gh as ${GH_APP_WRITE}; gh-app-auth reads the key itself.`, { anyCase: true }),
   identityRow('identity-app-folder', 'contains', ['extensions', 'gh-app-auth'],
