@@ -31,7 +31,7 @@ function gitEnv(t) {
   return env;
 }
 
-// PACT-311: the base repository (main, one commit) is built once per file and copied into each test's folder; a
+// PACT-311: the base repository (main, one commit) is built once per test process (one per file, node:test's default) and copied into each test's folder; a
 // plain repository holds no path of its own, so each copy is the same repository at a new place.
 let baseRepo = null;
 function base(t, env) {
@@ -45,7 +45,11 @@ function base(t, env) {
   git('commit', '-q', '-m', 'first');
   baseRepo = mkdtempSync(join(dirname(dir), 'pact-cleaner-base-kept-'));
   cpSync(dir, baseRepo, { recursive: true });
-  process.on('exit', () => rmSync(baseRepo, { recursive: true, force: true }));
+  process.on('exit', () => {
+    try {
+      rmSync(baseRepo, { recursive: true, force: true });
+    } catch {}
+  });
   return baseRepo;
 }
 
