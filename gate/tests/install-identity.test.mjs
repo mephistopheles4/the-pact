@@ -62,7 +62,7 @@ test('PACT-287 claim 4: below the marker, credential, url, http and include sect
   assert.deepEqual(refused('[credential]\n\thelper = manager\n'), ['credential']);
   assert.deepEqual(refused('[http]\n\tsslVerify = false\n[includeIf "gitdir:~/x/"]\n\tpath = y\n[include]\n\tpath = z\n'), ['http', 'include', 'includeIf']);
   assert.deepEqual(refused('\thelper = manager\n'), ['a key before any section']);
-  // By key: core.askPass and core.sshCommand, in any letter case, in either spelling of the section.
+  // By key: core.askPass and core.sshCommand, however spelled, in either form of the section.
   assert.deepEqual(refused('[core]\n\taskPass = /x/ask\n'), ['core.askPass']);
   assert.deepEqual(refused('[CORE]\n\tSSHCommand = ssh -i k\n'), ['core.sshCommand']);
   assert.deepEqual(refused('[core] askpass = /x/ask\n[core]\n\teditor = vi\n'), ['core.askPass']);

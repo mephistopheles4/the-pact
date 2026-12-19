@@ -2830,7 +2830,7 @@ export const IDENTITY_APP_PERMISSIONS = Object.freeze(['contents', 'pull_request
 export const IDENTITY_CHECK_REPO = 'the-pact';
 /**
  * The repository the installation read runs against: the name of the pact clone's own origin, a github.com
- * address, when its owner is `owner` (compared without letter case, as GitHub does), else IDENTITY_CHECK_REPO.
+ * address, when its owner is `owner` as GitHub compares logins, else IDENTITY_CHECK_REPO.
  * @param {string | null} origin @param {string} owner
  */
 export function identityCheckRepo(origin, owner) {
@@ -3101,7 +3101,7 @@ export function identityGitconfigSplit(whole) {
  * The sections in the owner's lines below the marker that the install refuses (PACT-287 S3.D3), by section name
  * only, never a subsection or a value: a key before any section (it would join the pact's last section), and any
  * credential, url, http, include or includeIf section, except a credential section for https and one host other
- * than github.com; and, by key, core.askPass and core.sshCommand in any letter case. Empty when none.
+ * than github.com; and, by key, core.askPass and core.sshCommand however spelled. Empty when none.
  */
 export function identityOwnerLinesRefused(owner) {
   const found = new Set();
