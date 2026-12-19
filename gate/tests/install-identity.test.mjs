@@ -264,6 +264,10 @@ test('PACT-287 claim 2: the step installs gh-app-auth pinned, checks its digest 
   assert.deepEqual(JSON.parse(readFileSync(join(w.home, '.pact', 'github.json'), 'utf8')), { owner: OWNER, apps: { claude: APP } });
   const cfg = readFileSync(join(w.home, '.pact', 'gh-app-claude.gitconfig'), 'utf8');
   assert.equal(cfg, core.identityGitconfigText({ userHome: w.home, binary: w.binary, app: APP, xdg: false }));
+  // The record the guard checks: the sha256 of the gitconfig's pact part and of the gh-app-auth config.
+  const sha = data => createHash('sha256').update(data).digest('hex');
+  const recorded = { gitconfig: sha(core.identityGitconfigSplit(cfg).pact), config: sha(readFileSync(core.ghAppAuthConfigPath(w.home, 'claude'))) };
+  assert.deepEqual(JSON.parse(readFileSync(join(w.home, ...core.IDENTITY_RECORD_REL.split('/')), 'utf8')), { claude: recorded });
   // gh-app-auth runs with the provider's config and no other GH_APP_* key; the installation read finds no gh login.
   const list = w.gh('app-auth', 'list')[0];
   assert.equal(list.env.GH_APP_AUTH_CONFIG, core.ghAppAuthConfigPath(w.home, 'claude'));
@@ -276,6 +280,8 @@ test('PACT-287 claim 2: the step installs gh-app-auth pinned, checks its digest 
   assert.equal(w.step(), 0, w.out.join('\n'));
   assert.equal(w.gh('extension', 'install').length, 1);
   assert.match(readFileSync(join(w.home, '.pact', 'gh-app-claude.gitconfig'), 'utf8'), /\[credential "https:\/\/example\.org"\]\n\thelper = store\n$/);
+  // The owner's lines are outside the pact part, so the record is the same.
+  assert.deepEqual(JSON.parse(readFileSync(join(w.home, ...core.IDENTITY_RECORD_REL.split('/')), 'utf8')), { claude: recorded });
 });
 
 test('PACT-287 claim 2, bad cases: a wrong digest is removed and refused, an unpinned install is removed and reinstalled pinned, a missing gh refuses', t => {
@@ -378,6 +384,7 @@ test('PACT-287 claim 4: a failing read-back leaves the agent gitconfig before it
   assert.equal(readFileSync(cfg, 'utf8'), core.IDENTITY_GITCONFIG_PLACEHOLDER);
   assert.equal(existsSync(`${cfg}.pact-tmp`), false);
   assert.equal(existsSync(join(w.home, '.pact', 'github.json')), false);
+  assert.equal(existsSync(join(w.home, '.pact', 'identity.json')), false);
   // The read-back ran on the temp file, outside any repository.
   const back = w.calls.find(c => c.git && c.args[0] === 'config');
   assert.equal(slash(String(back?.env.GIT_CONFIG_GLOBAL)), slash(`${cfg}.pact-tmp`));

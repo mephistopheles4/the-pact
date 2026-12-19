@@ -66,7 +66,7 @@ const TOOL_WARNS = Object.freeze({
 // text. A why names no path value or secret.
 /**
  * @typedef {{ id: string, decision: string, switch: string, why: string, words?: readonly string[], contains?: readonly string[],
- *   gitConfig?: readonly string[], program?: string, anyCase?: boolean, wordEnd?: boolean, flagCluster?: boolean }} GuardRule
+ *   gitConfig?: readonly string[], envSet?: readonly string[], program?: string, anyCase?: boolean, wordEnd?: boolean, flagCluster?: boolean }} GuardRule
  */
 /** @returns {GuardRule} */
 const rule = (id, decision, on, key, list, why) => Object.freeze({ id, decision, switch: on, [key]: Object.freeze(list), why });
@@ -77,9 +77,11 @@ const WHY_BRANCH = 'A local branch is deleted only through the cleaner, which ch
 const WHY_PASS_CLI = 'A session reaches Proton Pass only through signet, which runs pass-cli as the agent identity. Run node "$HOME/.pact/tools/signet.mjs" help, then use its run.';
 const WHY_OP = 'A session reaches 1Password only through signet, which runs op as the agent\'s service account. Run node "$HOME/.pact/tools/signet.mjs" help, then use its run.';
 const WHY_SIGNET_STORE = 'Signet\'s folders and store entries hold its tokens and pin, which a session never reads or changes. Use node "$HOME/.pact/tools/signet.mjs" status --provider <provider>, or its help.';
-// The command a session writes to GitHub with while agent-identity is on.
-const GH_APP_WRITE = 'node "$HOME/.pact/tools/gh-app.mjs" gh --provider <provider> -R <owner>/<repo> -- <args>';
-const WHY_GH_AUTH = `gh auth would change or print gh's login and bypass the pinned app. Write to GitHub through ${GH_APP_WRITE}; to check the login, run its status --provider <provider>.`;
+// The command a session runs gh with while agent-identity is on: gh-app-auth mints the app's token for that one call.
+const GH_APP_WRITE = 'gh app-auth exec --repo github.com/<owner>/<repo> -- gh <args>';
+const WHY_GH_AUTH = `gh auth would change or print gh's login and take gh off the app. NEXT: run gh as ${GH_APP_WRITE}.`;
+const WHY_GH_EXTENSION = 'gh extension install, upgrade and remove change the gh-app-auth install the pact pins. NEXT: leave gh\'s extensions to the owner; the install keeps gh-app-auth pinned.';
+const WHY_GH_ALIAS = 'A gh alias runs any command under a gh name, past the rows that read gh. NEXT: run the command itself; gh\'s aliases are the owner\'s.';
 /** @type {readonly GuardRule[]} */
 export const GUARD_RULES = Object.freeze([
   deny('worktree-remove', 'cleaner', 'git worktree remove', WHY_WORKTREE),
@@ -117,27 +119,41 @@ export const GUARD_RULES = Object.freeze([
   rule('signet-keystore', 'deny', 'signet', 'contains', ['.pact', 'keystore.mjs'],
     'The installed key store holds signet\'s tokens, which a session never reaches. Use signet\'s run for a secret; node "$HOME/.pact/tools/signet.mjs" help says how.'),
   rule('identity-keystore', 'deny', 'agent-identity', 'contains', ['.pact', 'keystore.mjs'],
-    `The installed key store holds the agent apps' keys, which a session never reaches. Write to GitHub through ${GH_APP_WRITE}, or through the poster.`),
-  // The identity rows (PACT-186, PACT-258): every harness's, while agent-identity is on. They refuse only what changes
-  // who gh or git acts as, or hands out a credential; the env rows are gone, and the gh environment's own setup stays.
-  // A `gitConfig` row names config key prefixes, and meets `git -c` and a `git config` write on one, a gh-app.mjs git
-  // call's git arguments included. A `program` row meets only a segment that runs that program, its words starting with
-  // the row's first part, so text that names the command (a pattern, a string) doesn't. An `anyCase` row is matched
-  // lower-cased, `gh.exe` read as gh; with `wordEnd`, its last part ends a word; with `flagCluster`, its last part, a
-  // short flag, also meets a cluster of short flags holding its letter. None becomes a Claude Code deny rule: a `*`
-  // pattern can only match text, and the hook holds the same rows for every harness.
+    `The installed key store holds keys a session never reaches. NEXT: run gh as ${GH_APP_WRITE}, or post through the poster.`),
+  // The identity rows (PACT-186, PACT-258, PACT-287): every harness's, while agent-identity is on. They refuse what
+  // changes who gh or git acts as, or hands out a credential or the app's key. A `gitConfig` row names config key
+  // prefixes, and meets `git -c` and a `git config` write on one, a section removed or renamed, and the config opened in
+  // an editor; in Antigravity, its form `git -c include.path=<the agent gitconfig>` passes. An `envSet` row names
+  // variables, a trailing `*` standing for any end, and meets a command that sets or clears one. A `program` row meets
+  // only a segment that runs that program, its words starting with the row's first part, so text that names the
+  // command (a pattern, a string) doesn't. An `anyCase` row is matched lower-cased, `gh.exe` read as gh; with
+  // `wordEnd`, its last part ends a word; with `flagCluster`, its last part, a short flag, also meets a cluster of short
+  // flags holding its letter. None becomes a Claude Code deny rule: the hook holds the same rows for every harness.
   identityRow('identity-git-config', 'gitConfig', ['credential.', 'url.', 'http.', 'include', 'remote.', 'branch.', 'alias.', 'core.askpass', 'core.sshcommand'],
-    'These git config keys steer credentials, remotes, URLs, includes and aliases, and could take a git write off the pinned app. Don\'t set them with git -c or git config; ask the owner to change git\'s config.'),
+    'These git config keys steer credentials, remotes, URLs, includes and aliases, and could take git off the app. NEXT: run git without them; git\'s config is the owner\'s to change.'),
   identityRow('identity-git-config-env', 'contains', ['git', '--config-env'],
-    'git --config-env sets git config from a variable, and could take a git write off the pinned app. Run git without it.', { program: 'git' }),
+    'git --config-env sets git config from a variable, and could take git off the app. NEXT: run git without it.', { program: 'git' }),
+  identityRow('identity-git-env-set', 'envSet', ['GIT_CONFIG*', 'GIT_SSL_NO_VERIFY'],
+    'Setting or clearing a GIT_CONFIG variable or GIT_SSL_NO_VERIFY could take git off the app or off its checks. NEXT: run git with the environment the install wrote.'),
+  identityRow('identity-app-env', 'envSet', ['GH_APP_*'],
+    `Setting or clearing a GH_APP_ variable changes which app, or whose login, gh-app-auth uses. NEXT: run gh as ${GH_APP_WRITE}, with the environment the install wrote.`),
+  identityRow('identity-app-key', 'contains', ['gh-app-auth:'],
+    `gh-app-auth's keyring items hold the apps' keys, which a session never reads. NEXT: run gh as ${GH_APP_WRITE}; gh-app-auth reads the key itself.`, { anyCase: true }),
+  identityRow('identity-app-folder', 'contains', ['extensions', 'gh-app-auth'],
+    `gh-app-auth's extension folder holds its program and config, which a session never reads or runs by path. NEXT: run gh as ${GH_APP_WRITE}, or gh app-auth list.`, { anyCase: true }),
   ...['token', 'login', 'logout', 'switch', 'refresh', 'setup-git', 'git-credential'].map(sub => identityRow(`identity-gh-auth-${sub}`, 'contains', ['gh auth', ` ${sub}`], WHY_GH_AUTH, { program: 'gh', anyCase: true, wordEnd: true })),
   // `-t` stands for --show-token too, which holds it; flagCluster meets a short-flag cluster holding t, such as -at, whose
   // letters before t hold no h, which takes a value. Any -t after gh auth counts, so -at before status does too (PACT-187 N8).
   identityRow('identity-gh-auth-status-token', 'contains', ['gh auth', '-t'],
-    '-t (--show-token) would print gh\'s token. Run gh auth status without it, or node "$HOME/.pact/tools/gh-app.mjs" status --provider <provider>.', { program: 'gh', anyCase: true, flagCluster: true }),
+    '-t (--show-token) would print gh\'s token. NEXT: run gh auth status without it.', { program: 'gh', anyCase: true, flagCluster: true }),
   // PACT-259 (PACT-254 S4.2): gh reads oauth_token from the keyring, so on the owner's config it prints the owner's token.
   identityRow('identity-gh-config-oauth-token', 'contains', ['gh config', 'oauth_token'],
-    'gh config get oauth_token would print gh\'s token. Run gh config list, or node "$HOME/.pact/tools/gh-app.mjs" status --provider <provider> to see the login.', { program: 'gh', anyCase: true }),
+    'gh config get oauth_token would print gh\'s token. NEXT: run gh config list, or gh auth status to see the login.', { program: 'gh', anyCase: true }),
+  // gh's own state: `gh ext` starts gh extension and gh extensions too.
+  ...['install', 'upgrade', 'remove'].map(sub => identityRow(`identity-gh-extension-${sub}`, 'contains', ['gh ext', ` ${sub}`], WHY_GH_EXTENSION, { program: 'gh', anyCase: true, wordEnd: true })),
+  ...['set', 'import', 'delete'].map(sub => identityRow(`identity-gh-alias-${sub}`, 'contains', ['gh alias', ` ${sub}`], WHY_GH_ALIAS, { program: 'gh', anyCase: true, wordEnd: true })),
+  identityRow('identity-gh-config-set', 'contains', ['gh config', ' set'],
+    'gh config set changes how gh runs, its host and its editor included. NEXT: pass what the call needs as its flags; gh\'s config is the owner\'s.', { program: 'gh', anyCase: true, wordEnd: true }),
 ]);
 /**
  * One identity row (PACT-186): a deny on the agent-identity switch, judged by every harness's hook.
@@ -151,8 +167,9 @@ const permissionsOf = (/** @type {readonly GuardRule[]} */ rows) => {
   const patterns = rows.map(r => (r.words ? `${r.words.join(' ')} *` : `*${r.contains.join('*')}*`));
   return Object.freeze([...patterns.map(p => `Bash(${p})`), ...patterns.map(p => `PowerShell(${p})`)]);
 };
-// A switch's rules as Claude Code's: its words and contains rows, but those anchored to a program, which the hook alone reads.
-const permissionRules = (on, decision) => permissionsOf(GUARD_RULES.filter(r => r.switch === on && r.decision === decision && (r.words || r.contains) && !r.program));
+// A switch's rules as Claude Code's: its words and contains rows, but the `program` and `anyCase` rows, which the hook
+// alone reads.
+const permissionRules = (on, decision) => permissionsOf(GUARD_RULES.filter(r => r.switch === on && r.decision === decision && (r.words || r.contains) && !r.program && !r.anyCase));
 /** The providers whose agent identity the install sets up (PACT-254 S5.1, PACT-287), on every OS: identityProviders picks them. */
 export const GH_ENV_PROVIDERS = Object.freeze(['claude', 'codex', 'antigravity']);
 // The switches whose guard rules Claude Code gets as permission deny rules, each with the key the
@@ -2273,30 +2290,23 @@ function denyPlan(live, fixed, on, recorded, list = 'deny') {
 export const guardRules = on => GUARD_RULES.filter(r => on.includes(r.switch));
 
 /**
- * rules.json's text for those rules, with optional identity configuration. `ghEnv` names each provider whose cell holds
- * the gh environment, as `{ <provider>: true }` (PACT-259); with none, the table records nothing, and the guard runs the
- * identity parser for every provider. `ghEnvState` names each provider whose gh environment the install wrote where its
- * hook can't see it (PACT-254 S5.2), and leaves out any `ghEnv` names: the guard reads that provider's state from its
- * config file, and its parser stays on.
+ * rules.json's text for those rules, with optional identity configuration (PACT-287): `providers` names each provider
+ * whose agent identity the install sets up, as `{ <provider>: true }`; the guard checks that provider's state and, for
+ * Antigravity, its forms. With none, the table records no providers.
  */
 export const guardTableText = (rules, identity = null) => {
-  const named = (/** @type {Record<string, boolean> | undefined} */ m) => Object.keys(m ?? {}).filter(p => m?.[p] === true).sort();
-  const holds = named(identity?.ghEnv);
-  const written = named(identity?.ghEnvState).filter(p => !holds.includes(p));
-  const rewritten = named(identity?.ghEnvRewrite).filter(p => !holds.includes(p) && !written.includes(p));
-  const ghEnv = holds.length > 0 ? { ghEnv: Object.fromEntries(holds.map(p => [p, true])) } : {};
-  const ghEnvState = written.length > 0 ? { ghEnvState: Object.fromEntries(written.map(p => [p, true])) } : {};
-  const ghEnvRewrite = rewritten.length > 0 ? { ghEnvRewrite: Object.fromEntries(rewritten.map(p => [p, true])) } : {};
-  return `${JSON.stringify(identity?.enabled ? { rules, identity: { enabled: true, posterOn: Boolean(identity.posterOn), ...ghEnv, ...ghEnvState, ...ghEnvRewrite } } : { rules }, null, 2)}\n`;
+  const named = Object.keys(identity?.providers ?? {}).filter(p => identity?.providers?.[p] === true).sort();
+  const providers = named.length > 0 ? { providers: Object.fromEntries(named.map(p => [p, true])) } : {};
+  return `${JSON.stringify(identity?.enabled ? { rules, identity: { enabled: true, posterOn: Boolean(identity.posterOn), ...providers } } : { rules }, null, 2)}\n`;
 };
 
+/** The checks the guard makes in code while agent-identity is on, beside its rows, as the dry run names them. */
+export const IDENTITY_CHECKS = Object.freeze(['identity-state', 'identity-app-auth', 'identity-token-reach', 'identity-antigravity-gh', 'identity-antigravity-git']);
+
 /** The dry run's Guard rules line, covering cleaner rules and identity guard rules when active. */
-export function guardRulesLine(rules, { identity = false, wired = false } = {}) {
+export function guardRulesLine(rules, { identity = false } = {}) {
   const items = rules.map(r => `${r.id} (${r.decision})`);
-  if (identity) {
-    items.push('identity-gh (deny)');
-    if (wired) items.push('identity-git (overwrite-ask/deny)');
-  }
+  if (identity) items.push(...IDENTITY_CHECKS.map(id => `${id} (deny)`));
   return `Guard rules (${GUARD_TABLE_DEST}): ${items.join(', ')}`;
 }
 
@@ -3126,6 +3136,25 @@ export function identityOwnerLinesRefused(owner) {
     if (dotted === 'sshcommand') found.add('core.sshCommand');
   }
   return [...found].sort();
+}
+/** The record of what the identity step wrote, which the guard checks before each call (PACT-287 S3.D11). */
+export const IDENTITY_RECORD_REL = '.pact/identity.json';
+/**
+ * The record's next text: each provider's sha256 of its agent gitconfig's pact part and of its gh-app-auth config,
+ * with `provider`'s replaced and every other provider's well-formed entry kept. A record that doesn't read starts over.
+ * @param {string | null} text @param {string} provider @param {{ gitconfig: string, config: string }} entry
+ */
+export function identityRecordNext(text, provider, entry) {
+  let doc = null;
+  try {
+    doc = text === null ? null : JSON.parse(text);
+  } catch {}
+  const hex = v => typeof v === 'string' && /^[0-9a-f]{64}$/.test(v);
+  const kept = doc !== null && typeof doc === 'object' && !Array.isArray(doc)
+    ? Object.entries(doc).filter(([p, e]) => GH_ENV_PROVIDERS.includes(p) && p !== provider && e !== null && typeof e === 'object' && Object.keys(e).length === 2 && hex(e.gitconfig) && hex(e.config))
+    : [];
+  const all = Object.fromEntries([...kept, [provider, { gitconfig: entry.gitconfig, config: entry.config }]].sort(([a], [b]) => (a < b ? -1 : 1)));
+  return `${JSON.stringify(all, null, 2)}\n`;
 }
 /** Whether a credential URL is https and one plain host other than github.com, with no user, port, path or wildcard. */
 const otherHttpsHost = u => {

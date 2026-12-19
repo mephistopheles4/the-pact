@@ -1462,13 +1462,8 @@ test('PACT-254 S5.1, PACT-287: agent identity is set up for each taken provider 
   const live = core.readSettings(JSON.stringify({ permissions: { deny: [...plan.add, ...old] } }));
   assert.deepEqual(core.switchDenyPlan(live, ['agent-identity'], { identityDeny: [...plan.add, ...old] }).drop, old);
   assert.deepEqual(core.switchDenyPlan(live, [], { identityDeny: [...plan.add, ...old] }).drop.sort(), [...plan.add, ...old].sort(), 'the switch off');
-  // ghEnv reaches the table only when asked for.
-  assert.equal(JSON.parse(core.guardTableText([], { enabled: true, posterOn: true })).identity.ghEnv, undefined);
-  assert.deepEqual(JSON.parse(core.guardTableText([], { enabled: true, posterOn: true, ghEnv: { claude: true } })).identity.ghEnv, { claude: true });
-  // PACT-254 S5.2: ghEnvState names the written providers, leaving out any that hold.
-  assert.deepEqual(JSON.parse(core.guardTableText([], { enabled: true, posterOn: true, ghEnv: { claude: true }, ghEnvState: { claude: true, codex: true } })).identity.ghEnvState, { codex: true });
-  // PACT-281: ghEnvRewrite names Antigravity, leaving out any that hold or use ghEnvState.
-  assert.deepEqual(JSON.parse(core.guardTableText([], { enabled: true, posterOn: true, ghEnv: { claude: true }, ghEnvState: { codex: true }, ghEnvRewrite: { claude: true, codex: true, antigravity: true } })).identity.ghEnvRewrite, { antigravity: true });
+  // PACT-287: the table names the providers set up, and nothing of the old gh environment's.
+  assert.deepEqual(JSON.parse(core.guardTableText([], { enabled: true, posterOn: true, providers: { codex: true }, ghEnv: { claude: true } })).identity, { enabled: true, posterOn: true, providers: { codex: true } });
 });
 
 // PACT-186 C3: the install's placeholder login equals gh-app.mjs's and the guard's.
@@ -2165,8 +2160,9 @@ test('harness guard flags, guard copy set, guard table payload, and summary line
   const tableOn = JSON.parse(core.guardTableText([], { enabled: true, posterOn: true }));
   assert.deepEqual(tableOn, { rules: [], identity: { enabled: true, posterOn: true } });
 
-  assert.equal(core.guardRulesLine([{ id: 'worktree-remove', decision: 'deny' }], { identity: true, wired: false }), 'Guard rules (.pact/guard/rules.json): worktree-remove (deny), identity-gh (deny)');
-  assert.equal(core.guardRulesLine([], { identity: true, wired: true }), 'Guard rules (.pact/guard/rules.json): identity-gh (deny), identity-git (overwrite-ask/deny)');
+  const checks = 'identity-state (deny), identity-app-auth (deny), identity-token-reach (deny), identity-antigravity-gh (deny), identity-antigravity-git (deny)';
+  assert.equal(core.guardRulesLine([{ id: 'worktree-remove', decision: 'deny' }], { identity: true }), `Guard rules (.pact/guard/rules.json): worktree-remove (deny), ${checks}`);
+  assert.equal(core.guardRulesLine([{ id: 'worktree-remove', decision: 'deny' }]), 'Guard rules (.pact/guard/rules.json): worktree-remove (deny)');
 });
 
 // #PACT-147 C6: kit folder cleanup stays inside builder subdirectories, rejects non-canonical paths, folds case, and plans clean rollback.
