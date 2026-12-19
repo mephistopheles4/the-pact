@@ -465,52 +465,45 @@ test('C9: identity rules render per provider for codex and antigravity within ca
     const text = rulesOf(offOut, id);
     assert.doesNotMatch(text, /__PACT_PROVIDER__|Use your pinned GitHub App/);
   }
-  // On renders the rule for claude, codex and antigravity (with 401 guidance and all three routes), and strips it for unknown providers (mine).
-  const claudeText = rulesOf(onOut, 'claude');
-  assert.doesNotMatch(claudeText, /__PACT_PROVIDER__|GIT_CONFIG_GLOBAL/);
-  assert.ok(claudeText.includes('plain `gh` failing with 401 is expected'), 'claude 401 guidance');
-  assert.ok(claudeText.includes('take the app route without asking'), 'claude no-ask guidance');
-  assert.ok(claudeText.includes('gh-app.mjs gh --provider claude`'), 'claude gh-app provider');
-  assert.ok(claudeText.includes('credential helper'), 'claude credential helper');
-  assert.ok(claudeText.includes('poster.mjs`'), 'claude poster');
+  // On renders the rule for claude, codex and antigravity, with the 401 guidance, and strips it for unknown providers (mine).
+  // PACT-287 S3.D13: Claude Code and Codex get the one gh-app-auth form; neither names the old helper.
+  for (const id of ['claude', 'codex']) {
+    const text = rulesOf(onOut, id);
+    assert.doesNotMatch(text, /__PACT_PROVIDER__|GIT_CONFIG_GLOBAL|gh-app\.mjs|--provider/, id);
+    assert.ok(text.includes('Plain `gh` failing with 401 is expected'), `${id} 401 guidance`);
+    assert.ok(text.includes('take the app route without asking'), `${id} no-ask guidance`);
+    assert.ok(text.includes('`gh app-auth exec --repo github.com/<owner>/<repo> -- gh <args>`'), `${id} gh form`);
+    assert.ok(text.includes('git to github.com just works'), `${id} git`);
+    assert.ok(text.includes('the poster'), `${id} poster`);
+  }
+  assert.ok(Buffer.byteLength(rulesOf(onOut, 'codex'), 'utf8') <= 32768, 'codex within 32768 bytes');
   assert.doesNotMatch(rulesOf(onOut, 'mine'), /__PACT_PROVIDER__|Use your pinned GitHub App/);
 
-  // Codex keeps its gitconfig prefix rule; Antigravity uses `gh-app.mjs git`.
-  const codexText = rulesOf(onOut, 'codex');
-  assert.doesNotMatch(codexText, /__PACT_PROVIDER__/);
-  assert.ok(codexText.includes('plain `gh` failing with 401 is expected'), 'codex 401 guidance');
-  assert.ok(codexText.includes('take the app route without asking'), 'codex no-ask guidance');
-  assert.ok(codexText.includes('gh-app-codex.gitconfig"'), 'codex gitconfig');
-  assert.ok(codexText.includes('gh-app.mjs" gh --provider codex`'), 'codex gh-app provider');
-  assert.ok(codexText.includes('credential helper'), 'codex credential helper');
-  assert.ok(codexText.includes('poster.mjs"'), 'codex poster');
-  assert.ok(Buffer.byteLength(codexText, 'utf8') <= 32768, 'codex within 32768 bytes');
-
+  // PACT-287 S3.D8: Antigravity gets the two literal per-command forms; with no home, the path is named, not filled.
   const agText = rulesOf(onOut, 'antigravity');
-  assert.doesNotMatch(agText, /__PACT_PROVIDER__|GIT_CONFIG_GLOBAL/);
-  assert.ok(agText.includes('plain `gh` failing with 401 is expected'), 'antigravity 401 guidance');
+  assert.doesNotMatch(agText, /__PACT_PROVIDER__|GIT_CONFIG_GLOBAL|gh-app\.mjs|--provider/);
+  assert.ok(agText.includes('Plain `gh` failing with 401 is expected'), 'antigravity 401 guidance');
   assert.ok(agText.includes('take the app route without asking'), 'antigravity no-ask guidance');
-  assert.ok(agText.includes('gh-app.mjs" git --provider antigravity -- <git args>`'), 'antigravity gh-app git fallback');
-  assert.ok(agText.includes('gh-app.mjs" gh --provider antigravity`'), 'antigravity gh-app provider');
-  assert.ok(agText.includes('credential helper'), 'antigravity credential helper');
-  assert.ok(agText.includes('each as its own unchained command'), 'antigravity unchained guidance');
+  assert.ok(agText.includes('gh as `gh app-auth exec --repo github.com/<owner>/<repo> -- gh <args>`'), 'antigravity gh form');
+  assert.ok(agText.includes('every git command as `git -c "include.path=<home>/.pact/gh-app-antigravity.gitconfig" <args>`, that `-c` first, with <home> your home folder\'s absolute path written with `/`'), 'antigravity git form');
+  assert.ok(agText.includes('`node "$HOME/.pact/tools/poster.mjs"` (when on), as its own unchained command'), 'antigravity poster');
   assert.ok(Buffer.byteLength(agText, 'utf8') <= 24000, 'antigravity within 24000 bytes');
 
-  // PACT-215 C7: passing `home` embeds literal tool paths (no $HOME / $env:USERPROFILE) and warns without printing the path.
+  // PACT-215 C7: passing `home` embeds literal paths (no $HOME / $env:USERPROFILE) and warns without printing the path.
   const litOut = renderHarnesses({ rules: onRules, agents: new Map(), commands: new Map(), harnesses: [known('antigravity')], home: 'C:\\Users\\alice', platform: 'win32' });
   const litText = rulesOf(litOut, 'antigravity');
-  assert.ok(litText.includes('`node C:/Users/alice/.pact/tools/gh-app.mjs git --provider antigravity -- <git args>`'), litText);
+  assert.ok(litText.includes('`git -c "include.path=C:/Users/alice/.pact/gh-app-antigravity.gitconfig" <args>`, that `-c` first.'), litText);
   assert.ok(litText.includes('`node C:/Users/alice/.pact/tools/poster.mjs`'), litText);
-  assert.ok(litText.includes('`node C:/Users/alice/.pact/tools/gh-app.mjs gh --provider antigravity`'), litText);
   assert.ok(Buffer.byteLength(litText, 'utf8') <= 24000, 'antigravity literal within 24000 bytes');
-  assert.doesNotMatch(litText, /GIT_CONFIG_GLOBAL|\$HOME|\$env:USERPROFILE/);
+  assert.doesNotMatch(litText, /GIT_CONFIG_GLOBAL|\$HOME|\$env:USERPROFILE|<home>/);
   assert.ok(litOut.warnings.some(w => w.includes('literal home path') && !w.includes('alice')), JSON.stringify(litOut.warnings));
 
-  // Spaces in home are single-quoted; unsafe chars (single quote) fall back to "$HOME/..." with no literal-path warning.
+  // Spaces in home stay inside the quoted -c value; unsafe chars (single quote) fall back to <home> with no literal-path warning.
   const spOut = renderHarnesses({ rules: onRules, agents: new Map(), commands: new Map(), harnesses: [known('antigravity')], home: 'C:\\Users\\Alice Smith', platform: 'win32' });
-  assert.ok(rulesOf(spOut, 'antigravity').includes("`node 'C:/Users/Alice Smith/.pact/tools/gh-app.mjs' git --provider antigravity -- <git args>`"));
+  assert.ok(rulesOf(spOut, 'antigravity').includes('`git -c "include.path=C:/Users/Alice Smith/.pact/gh-app-antigravity.gitconfig" <args>`'));
   const badOut = renderHarnesses({ rules: onRules, agents: new Map(), commands: new Map(), harnesses: [known('antigravity')], home: "C:\\Users\\o'connor", platform: 'win32' });
-  assert.ok(rulesOf(badOut, 'antigravity').includes('`node "$HOME/.pact/tools/gh-app.mjs" git --provider antigravity -- <git args>`'));
+  assert.ok(rulesOf(badOut, 'antigravity').includes('`git -c "include.path=<home>/.pact/gh-app-antigravity.gitconfig" <args>`'));
+  assert.ok(!rulesOf(badOut, 'antigravity').includes('connor'));
   assert.ok(!badOut.warnings.some(w => w.includes('literal home path')));
 });
 
@@ -569,7 +562,7 @@ test('PACT-245 C2, C3: cleaner renders in Claude Code, Codex and Antigravity; An
   // Both agent-identity and cleaner on emit the literal-home-path warning exactly once.
   const bothOut = renderHarnesses({ rules: bothRules, agents: new Map(), commands: new Map(), harnesses: [known('antigravity')], home: 'C:\\Users\\alice', platform: 'win32' });
   const bothText = rulesOf(bothOut, 'antigravity');
-  assert.ok(bothText.includes('`node C:/Users/alice/.pact/tools/gh-app.mjs git --provider antigravity -- <git args>`'));
+  assert.ok(bothText.includes('`git -c "include.path=C:/Users/alice/.pact/gh-app-antigravity.gitconfig" <args>`'));
   assert.ok(bothText.includes('`node C:/Users/alice/.pact/tools/cleaner.mjs show`'));
   assert.equal(bothOut.warnings.filter(w => w.includes('literal home path')).length, 1, JSON.stringify(bothOut.warnings));
 });

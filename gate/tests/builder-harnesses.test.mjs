@@ -189,6 +189,24 @@ const shownFiles = (state, id) => {
   return Object.fromEntries(got.files.map(f => [f.path, f.text]));
 };
 
+// PACT-287 C22: a page whose rules still name the old tool-gh-app mark fills the agent-identity bullet there, as the
+// page with the new mark does, and the installer's renderer writes the same rules file from that fill.
+test('PACT-287 C22: a Scriptorium fill of rules that name the old tool-gh-app mark renders the agent-identity bullet', () => {
+  const pair = mark => `pact:begin ${mark} -->`;
+  assert.equal(PAGE.split(pair('tool-agent-identity')).length, 2, 'the page\'s rules hold the new mark once');
+  const oldPage = PAGE.replace(pair('tool-agent-identity'), pair('tool-gh-app')).replace('pact:end tool-agent-identity -->', 'pact:end tool-gh-app -->');
+  const O = logic(oldPage);
+  const rulesWith = (lib, identity) => {
+    const s = lib.initialState();
+    s.identity = identity;
+    return lib.receives(s, 'claude').files[0].text;
+  };
+  const bullet = /^- \*\*Use your pinned GitHub App:\*\* GitHub reads and PR work run as `gh app-auth exec --repo github\.com\/<owner>\/<repo> -- gh <args>`/m;
+  assert.match(rulesWith(O, true), bullet);
+  assert.equal(rulesWith(O, true), rulesWith(L, true));
+  assert.doesNotMatch(rulesWith(O, false), /Use your pinned GitHub App|tool-gh-app/);
+});
+
 const SHOWN_STATES = [
   ['a page with nothing changed', () => {}],
   ['edited parts, limits, tools, commands, an agent, an override and an own harness', s => {
