@@ -80,7 +80,7 @@
 
 import { spawnSync } from 'node:child_process';
 import { closeSync, existsSync, lstatSync, mkdtempSync, openSync, readSync, realpathSync, rmSync } from 'node:fs';
-import { tmpdir, userInfo } from 'node:os';
+import { homedir, tmpdir, userInfo } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readArgs } from './args.mjs';
@@ -2248,15 +2248,16 @@ export function pickProvider(pin, providers, as) {
 /**
  * One run of the poster that posts as the pinned app the post's `as` names, and refuses any other post while an app is
  * pinned (S8, PACT-104, PACT-287 S3.D9). `io` is `post`'s, with `io.app`: home, the home folder; has() says whether
- * `github.json` exists; readText(path) is a file's text or null; isFile(path) says whether a path is a regular file;
+ * `github.json` exists there; elsewhere() says whether one exists under another home the account goes by; readText(path) is a file's text or null; isFile(path) says whether a path is a regular file;
  * and makeGh(env, file) is a runner of the program at `file` in exactly that environment. With no `io.app`, no pin
- * file, or no app in the pin, it is `post`. Otherwise, before anything is sent, the provider's gh-app-auth config must
+ * file in either place, or no app in the pin, it is `post`. A pin only under another home stops the run. Otherwise, before anything is sent, the provider's gh-app-auth config must
  * exist and name the pinned app and owner, and the install's record must name gh and gh-app-auth as regular files;
  * the write runs through gh-app-auth's exec, the reads through that gh, and the run never falls back to the owner.
  */
 export async function postAsApp(argv, io) {
-  if (!io.app || !io.app.has()) return post(argv, io);
   const rule = 'pin/check';
+  if (!io.app) return post(argv, io);
+  if (!io.app.has()) return io.app.elsewhere() ? stoppedApp(rule, 'pin/elsewhere') : post(argv, io);
   try {
     const { home } = io.app;
     const pin = parsePin(io.app.readText(pinFile(home)));
@@ -2296,14 +2297,36 @@ function regularFile(path) {
 }
 
 /**
- * The real parts of app mode: the files under the account's own home folder, which no session variable moves, and a
- * runner of a program by its path in exactly the environment given. `run` stands in for the process call in tests.
- * @param {{ home?: string, tmp?: string, run?: Function }} [opts]
+ * The home folder whose `.pact` folder holds this file: the poster reads the pact folder it is installed in, the one
+ * the install wrote, never one a session variable names (PACT-287 S3.D9).
  */
-export function realApp({ home = userInfo().homedir, tmp = tmpdir(), run } = {}) {
+export const ownHome = () => dirname(dirname(dirname(fileURLToPath(import.meta.url))));
+
+/** The other home folders the account goes by: the one the environment names and the account's own entry. */
+function otherHomes() {
+  const homes = [];
+  for (const get of [() => homedir(), () => userInfo().homedir]) {
+    try {
+      const h = get();
+      if (typeof h === 'string' && h !== '') homes.push(h);
+    } catch {
+      // No such home: nothing to look for there.
+    }
+  }
+  return homes;
+}
+
+/**
+ * The real parts of app mode: the files of the pact folder this file is installed in, a check for a pin under the
+ * account's other homes, and a runner of a program by its path in exactly the environment given. `run` stands in for
+ * the process call in tests.
+ * @param {{ home?: string, others?: string[], tmp?: string, run?: Function }} [opts]
+ */
+export function realApp({ home = ownHome(), others = otherHomes(), tmp = tmpdir(), run } = {}) {
   return {
     home,
     has: () => existsSync(pinFile(home)),
+    elsewhere: () => others.some(h => existsSync(pinFile(h))),
     readText: path => {
       const r = readText(path);
       return r.rule ? null : r.text;
