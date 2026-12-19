@@ -24,7 +24,7 @@ const GOOD = "console.log('a tool');\n";
 // #280 C3
 test('the pact tool list is one list: the install keeps the same names in the same order', () => {
   assert.deepEqual([...INSTALL_TOOLS], [...PACT_TOOLS]);
-  assert.deepEqual([...PACT_TOOLS], ['poster', 'cleaner', 'clef', 'coverage', 'gh-app', 'signet', 'linear-app']);
+  assert.deepEqual([...PACT_TOOLS], ['poster', 'cleaner', 'clef', 'coverage', 'signet', 'linear-app']);
   assert.ok(Object.isFrozen(PACT_TOOLS) && Object.isFrozen(INSTALL_TOOLS));
 });
 
@@ -62,10 +62,10 @@ test('seam A lists a tool for install only when --tools names it, at .pact/tools
 
 // PACT-166 C3: the key store is a module, not a tool: seam A takes its file, lists it for install exactly when a tool
 // that imports it is listed, and refuses it as a --tools name.
-test('seam A lists the key store for install exactly when gh-app is listed, and never as a tool', t => {
-  const root = stage(t, { [TOOL]: GOOD, 'pact/tools/gh-app.mjs': GOOD, 'pact/tools/keystore.mjs': GOOD });
+test('seam A lists the key store for install exactly when a tool that imports it is listed, and never as a tool', t => {
+  const root = stage(t, { [TOOL]: GOOD, 'pact/tools/signet.mjs': GOOD, 'pact/tools/keystore.mjs': GOOD });
   const KS = /^INSTALL [0-9a-f]{64} pact\/tools\/keystore\.mjs \.pact\/tools\/keystore\.mjs$/m;
-  const on = runSeamA(root, undefined, { tools: 'gh-app' });
+  const on = runSeamA(root, undefined, { tools: 'signet' });
   assert.equal(on.code, 0, on.out);
   assert.match(on.stdout, KS, on.out);
   for (const tools of ['poster', 'none']) {
@@ -122,21 +122,6 @@ const HARNESS = ['--harness', 'claude:rules+agents+commands'];
   test('seam a tools argument: base passes after the rows', async t => assertPasses(await run(base(), t)));
 }
 
-// #599 T1 (r2 X-N1): seam A takes the helper's file and lists it for install only when --tools names it.
-test('seam A passes over the helper file: scanned and kept off, or listed when --tools names it', t => {
-  const file = 'pact/tools/gh-app.mjs';
-  const root = stage(t, { [file]: GOOD });
-  const off = runSeamA(root, undefined, { tools: 'none' });
-  assert.equal(off.code, 0, off.out);
-  assert.doesNotMatch(off.stdout, /tools\//, off.out);
-  const on = runSeamA(root, undefined, { tools: 'gh-app' });
-  assert.equal(on.code, 0, on.out);
-  assert.match(on.stdout, /^INSTALL [0-9a-f]{64} pact\/tools\/gh-app\.mjs \.pact\/tools\/gh-app\.mjs$/m, on.out);
-  const bad = runSeamA(stage(t, { [file]: "console.log('a​tool');\n" }), undefined, { tools: 'none' });
-  assert.equal(bad.code, 1, bad.out);
-  assert.match(bad.stdout, /^FAIL invisible: pact\/tools\/gh-app\.mjs line 1: /m, bad.out);
-});
-
 // PACT-61 C2: seam A takes clef's file and lists it for install only when --tools names it.
 test('seam A passes over the clef file: scanned and kept off, or listed when --tools names it', t => {
   const file = 'pact/tools/clef.mjs';
@@ -184,9 +169,10 @@ function renderWith(t, config, { source = SOURCE, out = tempDir(t, 'pact-render-
     { id: 'name-in-capitals', plant: () => ({ config: '{"schema": 1, "tools": ["Poster"]}' }), fails: ['config-tools'], why: 'matched exactly' },
     { id: 'not-text', plant: () => ({ config: '{"schema": 1, "tools": [1]}' }), fails: ['config-tools'], why: 'a name is text' },
     { id: 'repeat', plant: () => ({ config: '{"schema": 1, "tools": ["poster", "poster"]}' }), fails: ['config-tools'], why: 'one name twice' },
-    // #599 T1 (r3 X-N3): gh-app is on PACT_TOOLS so seam A takes its file, but only the agent-identity switch installs it.
-    { id: 'gh-app', plant: () => ({ config: '{"schema": 1, "tools": ["gh-app"]}' }), fails: ['config-tools'], says: /gh-app cannot be turned on by the tools list/, why: 'only the agent-identity switch adds the helper' },
-    { id: 'gh-app-with-another', plant: () => ({ config: '{"schema": 1, "tools": ["poster", "gh-app"]}' }), fails: ['config-tools'], says: /gh-app cannot be turned on by the tools list/, why: 'a valid name beside it does not excuse it' },
+    // PACT-287 S3.D12: gh-app is no pact tool, beside a valid name or alone.
+    { id: 'gh-app', plant: () => ({ config: '{"schema": 1, "tools": ["poster", "gh-app"]}' }), fails: ['config-tools'], says: /tools names a tool this pact does not have/, why: 'a retired name is an unknown one' },
+    // PACT-287 S3.D13: the agent-identity switch's part, by its name or its older one, is no edit's.
+    { id: 'edit-identity-part', plant: () => ({ config: '{"schema": 1, "edits": [{"mark": "tool-gh-app", "op": "remove"}]}' }), fails: ['edit-mark'], says: /tool-agent-identity is filled while its switch is on; no edit may target it/, why: 'no edit may target the part' },
     // PACT-166 C3: the key store is a module tools import, never a tools-list name.
     { id: 'keystore', plant: () => ({ config: '{"schema": 1, "tools": ["keystore"]}' }), fails: ['config-tools'], why: 'a module installs with the tool that imports it' },
     { id: 'none-as-a-name', plant: () => ({ config: '{"schema": 1, "tools": ["none"]}' }), fails: ['config-tools'], why: "none is the line's word, not a name" },
@@ -224,18 +210,18 @@ test('clef on: the TOOLS line names it, in PACT_TOOLS order, and the rules file 
   assert.deepEqual(renderWith(t, null).lines.filter(l => l.startsWith('TOOLS')), ['TOOLS none'], 'off by default');
 });
 
-// #PACT-122 #PACT-119 C9: clef and coverage are the tools with no rules part; gh-app fills its part when agent-identity is on, signet when it is listed.
+// #PACT-122 #PACT-119 C9: clef and coverage are the tools with no rules part; the agent-identity switch fills its part when on, signet when it is listed.
 // The Scriptorium page shows each part as the render writes it, line for line (PACT-168 Test round 1).
 test('the tools that name nothing in the rules file are exactly clef, coverage and linear-app, and every other pact tool has a part that fills when it is on, shown whole on the Scriptorium page', t => {
   assert.deepEqual([...TOOLS_WITHOUT_PART], ['clef', 'coverage', 'linear-app']);
   const withPart = PACT_TOOLS.filter(n => !TOOLS_WITHOUT_PART.includes(n));
-  assert.deepEqual(withPart, ['poster', 'cleaner', 'gh-app', 'signet']);
+  assert.deepEqual(withPart, ['poster', 'cleaner', 'signet']);
   const off = readFileSync(join(renderWith(t, '{"schema": 1, "tools": []}').out, 'CLAUDE.md'), 'utf8');
-  for (const name of withPart) {
-    const cfg = name === 'gh-app' ? '{"schema": 1, "settings": {"agent-identity": true}}' : `{"schema": 1, "tools": ["${name}"]}`;
+  const parts = [...withPart.map(n => [n, `tool-${n}`, `{"schema": 1, "tools": ["${n}"]}`]), ['agent-identity', 'tool-agent-identity', '{"schema": 1, "settings": {"agent-identity": true}}']];
+  for (const [name, mark, cfg] of parts) {
     const on = readFileSync(join(renderWith(t, cfg).out, 'CLAUDE.md'), 'utf8');
     assert.ok(on.length > off.length, `${name} adds its part to the rules file`);
-    const shown = pactData(REPO).harness.templates[`tool-${name}`];
+    const shown = pactData(REPO).harness.templates[mark];
     assert.ok(shown.length > 0, `the page holds ${name}'s part`);
     for (const line of shown) assert.ok(on.split('\n').includes(line) && !off.split('\n').includes(line), `the page shows ${name}'s line as the render writes it: ${line}`);
   }
