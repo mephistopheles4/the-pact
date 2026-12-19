@@ -41,7 +41,9 @@ how every session in every repo behaves. So:
   `~/.pact/deps/node_modules`. A `deps-not-cached` refusal names `--fetch`,
   which lets the dry run fetch from the registry its `Packages:` line shows.
   `--fetch` is the one step that reaches the network, so it is a checkpoint:
-  read the registry line, and run it only on the owner's go-ahead.
+  read the registry line, and run it only on the owner's go-ahead. Through a
+  release, the refusal names the `npx` command with `--fetch`, which the
+  bootstrap passes to the clone's dry run.
   [The pact's packages](../install.md#the-pacts-packages).
 - **`--apply` refuses** on drift or a dirty working tree, and needs `--commit`,
   the full commit id the dry run printed; it refuses if HEAD names another

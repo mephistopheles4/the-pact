@@ -462,6 +462,17 @@ export function nextFor(rule) {
   return family ? family[1] : null;
 }
 
+/**
+ * The NEXT line for a refusal in this run: a release's run, which the bootstrap
+ * started, names the bootstrap's own command for a cache that lacks a package,
+ * since the clone's install is not what the owner typed.
+ * @param {string} rule @param {{ release: string | null, home: string | null }} run @returns {string | null}
+ */
+export function nextForRun(rule, { release, home }) {
+  if (rule !== 'deps-not-cached' || release === null) return nextFor(rule);
+  return `NEXT: npm's cache lacks a package pact/deps pins. Read the registry line above; if it is the registry you mean to fetch from, run the command again with --fetch, from your home folder: npx github:mephistopheles4/the-pact#semver:^1 --default --fetch --release ${release}${home === null ? '' : ` --home '${home}'`}`;
+}
+
 /** The NEXT line for a failure that is no refusal of the install's own: the install's code failed while it ran. */
 export const FAILED_NEXT = 'NEXT: run the dry run again; if it fails the same way, stop and tell the owner.';
 

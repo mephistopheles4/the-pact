@@ -88,8 +88,8 @@ The version was read from a file that isn't packaged. I wrote a test that failed
   </Step>
 
   <Step id="see" n={3} name="See what it would change" label="The end of it, shortened" output={DRY_RUN}>
-    <p>This shows the whole install and installs nothing.</p>
-    <Command text="node gate/install.mjs" />
+    <p>This shows the whole install and installs nothing. <code>--fetch</code> lets it download the few npm packages the pact uses, from the registry its <strong>Packages</strong> line names; that is the only step that goes online. Without it, a machine that lacks them stops at <code>deps-not-cached</code>.</p>
+    <Command text="node gate/install.mjs --fetch" />
     <p>It prints a lot. A warning about security defaults near the top is normal on a first install: you have no configuration yet, so you get the pact’s own. Then find <strong>Harnesses</strong>, the list of agents it found, and look for these below it:</p>
     <ul class="look">
       <li><strong>Overwrite</strong>, once for each place it installs to, counts the files it would replace.</li>

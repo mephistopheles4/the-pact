@@ -91,6 +91,21 @@ test('bootstrap: runs the clone\'s install by its full path as a dry run, never 
   assert.equal(refusedApply.ran, null);
 });
 
+test('PACT-302: --fetch is passed to the clone\'s dry run on the default choice, and refused twice or with --apply', async t => {
+  const r = remote(t);
+  const sha = r.release('v1.1.0');
+  const got = await run(t, r.url, { argv: ['--default', '--fetch'] });
+  assert.equal(got.code, 0, got.out);
+  assert.deepEqual(got.ran.argv, [join(source(got.home), sha, 'gate', 'install.mjs'), '--release', 'v1.1.0', '--fetch', '--home', got.home]);
+  const plain = await run(t, r.url);
+  assert.equal(plain.ran.argv.includes('--fetch'), false);
+  for (const argv of [['--default', '--fetch', '--fetch'], ['--default', '--fetch', '--apply']]) {
+    const bad = await run(t, r.url, { argv });
+    assert.match(bad.out, /\[bootstrap-args\]/, argv.join(' '));
+    assert.equal(bad.ran, null);
+  }
+});
+
 test('bootstrap: refuses a clone whose head is not the tag\'s commit, and deletes it', async t => {
   const r = remote(t);
   const sha = r.release('v1.1.0');

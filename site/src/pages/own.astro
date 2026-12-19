@@ -61,6 +61,7 @@ RESULT: pass`;
   <Step id="install" name="Install what you saved" label="The part to read, shortened" output={SAVED}>
     <p>A saved configuration changes nothing by itself. In the pact’s folder, run the dry run and read its <strong>Configuration</strong> block:</p>
     <Command text="node gate/install.mjs" />
+    <p>If it stops at <code>deps-not-cached</code>, run it again with <code>--fetch</code>, which downloads the npm packages the pact uses.</p>
     <p>A <strong>security defaults</strong> warning comes first whenever your configuration, or the default it builds on, changes the tiers, the sensitive-work list, the workflow, the lenses, the qualities or the cost limits. Those decide how much is checked, so read what it names.</p>
     <p>Then apply with the command the dry run printed, as in <a href="/install/#apply">step 4 of the install</a>.</p>
   </Step>
