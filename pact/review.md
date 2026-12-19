@@ -450,7 +450,8 @@ when no other row answers the sentence.
 - **Stacked pull requests.** Open each one as usual, its base the branch of the
   one below. With an agent app pinned, put each command below after
   `gh app-auth exec --repo github.com/<owner>/<repo> -- gh`, run in the clone;
-  with none, after `gh`.
+  with none, after `gh`. In Antigravity, push each branch first with the git
+  form your rules file gives, before any `stack` command.
   - **Link** by number, bottom first: `stack link <bottom> <next>`, with
     `--base <branch>` when the bottom one's base isn't the default branch. To add
     one on top: `stack link <stack> <pr>`. Never give it a branch name, which it
