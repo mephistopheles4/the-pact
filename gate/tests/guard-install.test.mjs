@@ -412,7 +412,7 @@ test('C8, C9, C12: three-harness identity apply installs all launchers and rules
 
   const dry = install(repo, h);
   passed(dry);
-  assert.match(dry.stdout, /^Guard rules \(\.pact\/guard\/rules\.json\): worktree-remove \(deny\), .*identity-gh \(deny\), identity-git \(overwrite-ask\/deny\)\r?$/m, dry.out);
+  assert.match(dry.stdout, /^Guard rules \(\.pact\/guard\/rules\.json\): worktree-remove \(deny\), .*identity-gh-config-set \(deny\), identity-state \(deny\), identity-app-auth \(deny\), identity-token-reach \(deny\), identity-antigravity-gh \(deny\), identity-antigravity-git \(deny\)\r?$/m, dry.out);
   assert.match(dry.stdout, /^ {2}hook PreToolUse: added\r?$/m, dry.out);
   assert.match(dry.stdout, /literal home path/, dry.out);
   assert.doesNotMatch(dry.stdout, /example-owner-claude|example-owner-codex|example-owner-antigravity/, dry.out);
@@ -443,64 +443,73 @@ test('C8, C9, C12: three-harness identity apply installs all launchers and rules
   const recHooks = record(h).entries.filter(e => e.path === CLAUDE_SETTINGS && e.key === 'hooks.PreToolUse');
   assert.equal(recHooks.length, 1);
 
-  // Seed sibling provider gitconfigs and invoke every rendered launcher against an owner git repository.
-  const { gitconfigText } = await import('../../pact/tools/gh-app.mjs');
-  for (const p of ['codex', 'antigravity']) {
-    put(h, `.pact/gh-app-${p}.gitconfig`, gitconfigText({ home: h, nodePath: process.execPath, app: APP_PINS.apps[p], provider: p, xdg: false }));
+  // The table names the providers set up; the stand-in identity step writes none of their files, so the test puts
+  // each provider's agent gitconfig and the record of it and its gh-app-auth config as the step leaves them.
+  assert.deepEqual(json(h, '.pact/guard/rules.json').identity, { enabled: true, posterOn: true, providers: { antigravity: true, claude: true, codex: true } });
+  const sha = data => createHash('sha256').update(data).digest('hex');
+  let idRecord = null;
+  for (const p of core.GH_ENV_PROVIDERS) {
+    const text = core.identityGitconfigText({ userHome: h, binary: at(h, 'gh-app-auth'), app: APP_PINS.apps[p], xdg: false });
+    put(h, `.pact/gh-app-${p}.gitconfig`, text);
+    idRecord = core.identityRecordNext(idRecord, p, { gitconfig: sha(core.identityGitconfigSplit(text).pact), config: sha(readFileSync(core.ghAppAuthConfigPath(h, p))) });
   }
+  put(h, core.IDENTITY_RECORD_REL, idRecord);
+  // Invoke every rendered launcher against an owner git repository, with none of this process's git or gh keys.
   const ownerDir = makeOwnerGitRepo(t);
   const claudeHook = preGroup.hooks[0];
-  // A session's environment holds the gh environment's keys where the install wrote them (Claude Code on Windows), PATH aside.
-  const ghSessionKeys = Object.fromEntries(Object.entries(claudeSettings.env ?? {}).filter(([k]) => core.GH_ENV_KEYS.includes(k) && k !== 'PATH'));
-  const claudeEnv = { ...ghSessionKeys, HOME: h, USERPROFILE: h, GIT_CONFIG_GLOBAL: `${h.replaceAll('\\', '/')}/.pact/gh-app-claude.gitconfig`, GIT_TERMINAL_PROMPT: '0' };
-  // PACT-259: where the install recorded Claude Code's gh environment (Windows), the parser is off and a
-  // plain gh write runs as the app; the hook still denies end to end through a row. Elsewhere the parser denies it.
-  const ghEnvHolds = json(h, '.pact/guard/rules.json').identity?.ghEnv?.claude === true;
-  const ghWrite = asClaude(claudeHook, { tool_name: 'Bash', tool_input: { command: 'gh pr create -t test -b body' }, cwd: ownerDir }, { cwd: ownerDir, env: claudeEnv });
-  assert.equal(ghWrite.status, 0, ghWrite.stderr);
-  if (ghEnvHolds) {
-    assert.equal(ghWrite.stdout.trim(), '');
-    const ghToken = asClaude(claudeHook, { tool_name: 'Bash', tool_input: { command: 'gh auth token' }, cwd: ownerDir }, { cwd: ownerDir, env: claudeEnv });
-    assert.equal(ghToken.status, 0, ghToken.stderr);
-    const tokenParsed = JSON.parse(ghToken.stdout).hookSpecificOutput;
-    assert.equal(tokenParsed.permissionDecision, 'deny');
-    assert.match(tokenParsed.permissionDecisionReason, /identity-gh-auth-token/);
-  } else {
-    const ghParsed = JSON.parse(ghWrite.stdout).hookSpecificOutput;
-    assert.equal(ghParsed.permissionDecision, 'deny');
-    assert.match(ghParsed.permissionDecisionReason, /poster\.mjs.*gh-app\.mjs" gh --provider claude/);
+  const noKeys = Object.fromEntries(Object.keys(process.env).filter(k => /^(?:GIT_|GH_|GCM_|GITHUB_TOKEN$)/i.test(k)).map(k => [k, undefined]));
+  // A session's environment holds the keys the install wrote to settings.json.
+  const ghSessionKeys = Object.fromEntries(Object.entries(claudeSettings.env ?? {}).filter(([k]) => core.IDENTITY_ENV_KEYS.includes(k)));
+  assert.deepEqual(Object.keys(ghSessionKeys).sort(), [...core.IDENTITY_ENV_KEYS].sort());
+  const claudeEnv = { ...noKeys, ...ghSessionKeys, HOME: h, USERPROFILE: h };
+  const claudeRun = command => asClaude(claudeHook, { tool_name: 'Bash', tool_input: { command }, cwd: ownerDir }, { cwd: ownerDir, env: claudeEnv });
+  for (const command of ['gh pr create -t test -b body', 'git commit -m ok']) {
+    const r = claudeRun(command);
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stdout.trim(), '', command);
   }
-  const gitClean = asClaude(claudeHook, { tool_name: 'Bash', tool_input: { command: 'git commit -m ok' }, cwd: ownerDir }, { cwd: ownerDir, env: claudeEnv });
-  assert.equal(gitClean.status, 0, gitClean.stderr);
-  assert.equal(gitClean.stdout.trim(), '');
+  const ghToken = claudeRun('gh auth token');
+  assert.equal(ghToken.status, 0, ghToken.stderr);
+  const tokenParsed = JSON.parse(ghToken.stdout).hookSpecificOutput;
+  assert.equal(tokenParsed.permissionDecision, 'deny');
+  assert.match(tokenParsed.permissionDecisionReason, /identity-gh-auth-token/);
+  // The state check reads the hook's own environment.
+  const lost = asClaude(claudeHook, { tool_name: 'Bash', tool_input: { command: 'ls' }, cwd: ownerDir }, { cwd: ownerDir, env: { ...claudeEnv, GIT_CONFIG_GLOBAL: '' } });
+  assert.match(JSON.parse(lost.stdout).hookSpecificOutput.permissionDecisionReason, /agent identity is not as the install wrote it \(GIT_CONFIG_GLOBAL\)\. NEXT: /);
 
   const codexCmd = json(h, CODEX).hooks.PreToolUse.find(g => g.matcher === '^Bash$' && g.hooks?.[0]?.statusMessage === 'pact-guard').hooks[0].command;
-  const codexOut = spawnSync(WIN ? 'powershell.exe' : '/bin/sh', WIN ? ['-NoProfile', '-Command', codexCmd] : ['-c', codexCmd], {
-    input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', cwd: ownerDir, tool_input: { command: 'git commit -m ok' } }),
+  const codexRun = command => spawnSync(WIN ? 'powershell.exe' : '/bin/sh', WIN ? ['-NoProfile', '-Command', codexCmd] : ['-c', codexCmd], {
+    input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', cwd: ownerDir, tool_input: { command } }),
     encoding: 'utf8',
-    env: { ...process.env, HOME: h, USERPROFILE: h, PATH: `${dirname(process.execPath)}${WIN ? ';' : ':'}${process.env.PATH ?? ''}` },
+    env: { ...process.env, ...noKeys, HOME: h, USERPROFILE: h, PATH: `${dirname(process.execPath)}${WIN ? ';' : ':'}${process.env.PATH ?? ''}` },
   });
-  assert.equal(codexOut.status, 2, `${codexOut.stdout}${codexOut.stderr}`);
-  assert.match(codexOut.stderr, /Plain git writes are blocked while agent-identity is on for codex/, codexOut.stderr);
+  // Codex's state check reads the keys the install wrote to its config.toml.
+  const codexOut = codexRun('git commit -m ok');
+  assert.equal(codexOut.status, 0, `${codexOut.stdout}${codexOut.stderr}`);
+  assert.equal(codexOut.stdout.trim(), '');
+  const codexToken = codexRun('git credential fill');
+  assert.equal(codexToken.status, 2, `${codexToken.stdout}${codexToken.stderr}`);
+  assert.match(codexToken.stderr, /git credential.*NEXT: /, codexToken.stderr);
 
   const agCmd = json(h, AG)['pact-guard'].PreToolUse[0].hooks[0].command;
   const agOut = spawnSync(WIN ? (process.env.ComSpec ?? 'cmd.exe') : '/bin/sh', WIN ? ['/d', '/s', '/c', `"${agCmd}"`] : ['-c', agCmd], {
     input: JSON.stringify({ toolCall: { name: 'run_command', args: { CommandLine: 'git commit -m ok', Cwd: ownerDir } } }),
     encoding: 'utf8',
     windowsVerbatimArguments: WIN,
-    env: { ...process.env, HOME: h, USERPROFILE: h, PATH: `${dirname(process.execPath)}${WIN ? ';' : ':'}${process.env.PATH ?? ''}` },
+    env: { ...process.env, ...noKeys, HOME: h, USERPROFILE: h, PATH: `${dirname(process.execPath)}${WIN ? ';' : ':'}${process.env.PATH ?? ''}` },
   });
   assert.equal(agOut.status, 0, agOut.stderr);
   const agParsed = JSON.parse(agOut.stdout);
-  // PACT-287: the table holds no gh environment flag, so the guard asks before a plain git write.
-  assert.equal(agParsed.decision, 'force_ask', agOut.stdout);
+  // In Antigravity a bare git call is refused, naming the form that includes the agent gitconfig.
+  assert.equal(agParsed.decision, 'deny', agOut.stdout);
+  assert.match(agParsed.reason, /identity-antigravity-git|include\.path=/, agOut.stdout);
 
   // PACT-245 C5: Antigravity literal-path cleaner --override triggers force_ask, and Codex cleaner --override denies.
   const agOverride = spawnSync(WIN ? (process.env.ComSpec ?? 'cmd.exe') : '/bin/sh', WIN ? ['/d', '/s', '/c', `"${agCmd}"`] : ['-c', agCmd], {
     input: JSON.stringify({ toolCall: { name: 'run_command', args: { CommandLine: `node '${cleanerPath}' remove --override w1=0123456789abcdef`, Cwd: ownerDir } } }),
     encoding: 'utf8',
     windowsVerbatimArguments: WIN,
-    env: { ...process.env, HOME: h, USERPROFILE: h, PATH: `${dirname(process.execPath)}${WIN ? ';' : ':'}${process.env.PATH ?? ''}` },
+    env: { ...process.env, ...noKeys, HOME: h, USERPROFILE: h, PATH: `${dirname(process.execPath)}${WIN ? ';' : ':'}${process.env.PATH ?? ''}` },
   });
   assert.equal(agOverride.status, 0, agOverride.stderr);
   assert.equal(JSON.parse(agOverride.stdout).decision, 'force_ask');
@@ -508,7 +517,7 @@ test('C8, C9, C12: three-harness identity apply installs all launchers and rules
   const codexOverride = spawnSync(WIN ? 'powershell.exe' : '/bin/sh', WIN ? ['-NoProfile', '-Command', codexCmd] : ['-c', codexCmd], {
     input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', cwd: ownerDir, tool_input: { command: 'node ~/.pact/tools/cleaner.mjs remove --override w1=0123456789abcdef' } }),
     encoding: 'utf8',
-    env: { ...process.env, HOME: h, USERPROFILE: h, PATH: `${dirname(process.execPath)}${WIN ? ';' : ':'}${process.env.PATH ?? ''}` },
+    env: { ...process.env, ...noKeys, HOME: h, USERPROFILE: h, PATH: `${dirname(process.execPath)}${WIN ? ';' : ':'}${process.env.PATH ?? ''}` },
   });
   assert.equal(codexOverride.status, 2, `${codexOverride.stdout}${codexOverride.stderr}`);
   assert.match(codexOverride.stderr, /cleaner-override/, codexOverride.stderr);
@@ -678,7 +687,7 @@ test('PACT-258 C1: the identity rows install with agent-identity on every platfo
   const dryTwo = run(two, NO_SESSION);
   assert.match(dryTwo.stdout, /^\.codex\/config\.toml: gh environment would be written\r?$/m, dryTwo.out);
   assert.match(readFileSync(at(two, '.codex/config.toml'), 'utf8'), /^GH_APP_AUTH_CONFIG = ".*\/\.pact\/gh-app-auth\/codex\.yml"$/m);
-  assert.deepEqual(json(two, '.pact/guard/rules.json'), JSON.parse(core.guardTableText(core.guardRules(['agent-identity']), { enabled: true, posterOn: false })));
+  assert.deepEqual(json(two, '.pact/guard/rules.json'), JSON.parse(core.guardTableText(core.guardRules(['agent-identity']), { enabled: true, posterOn: false, providers: { antigravity: true, codex: true } })));
   assert.ok(rowIds(two).includes('identity-gh-auth-token'));
   assert.deepEqual(stepRuns(two).map(r => r.provider), ['codex', 'antigravity']);
 });
@@ -705,7 +714,7 @@ test('PACT-287: agent identity writes the placeholder login and nine keys with t
   const configDir = core.ghConfigDir(h);
   assert.match(dry.stdout, /^Agent identity: on\r?$/m, dry.out);
   assert.match(dry.stdout, /^ {2}the apply installs gh-app-auth v0\.2\.0 with gh as you, checks its sha256, reads each app from GitHub as you, then reads the helpers back\r?$/m, dry.out);
-  assert.match(dry.stdout, /^ {2}claude: the apply rewrites the pact part of ~\/\.pact\/gh-app-claude\.gitconfig, and pins the app in ~\/\.pact\/github\.json\r?$/m, dry.out);
+  assert.match(dry.stdout, /^ {2}claude: the apply rewrites the pact part of ~\/\.pact\/gh-app-claude\.gitconfig, pins the app in ~\/\.pact\/github\.json, and records the sha256 of the pact part and of the gh-app-auth config in ~\/\.pact\/identity\.json\r?$/m, dry.out);
   assert.match(dry.stdout, /^ {2}set env\.GH_CONFIG_DIR \(the pact's gh config folder\)\r?$/m, dry.out);
   assert.match(dry.stdout, /^ {2}set env\.GH_APP_AUTH_CONFIG \(the provider's gh-app-auth config\)\r?$/m, dry.out);
   assert.match(dry.stdout, /^ {2}set env\.GCM_INTERACTIVE = never\r?$/m, dry.out);
@@ -734,10 +743,10 @@ test('PACT-287: agent identity writes the placeholder login and nine keys with t
   assert.equal(env.GH_APP_AUTH_CONFIG, core.ghAppAuthConfigPath(h, 'claude'));
   for (const k of ['GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN']) assert.equal(env[k], '', k);
   assert.deepEqual(recordedKeys(h).sort(), [...core.IDENTITY_ENV_KEYS].sort());
-  // The placeholder login alone, and the table with no gh environment flag.
+  // The placeholder login alone, and the table naming the provider set up.
   for (const [rel, text] of core.ghEnvTexts()) assert.equal(readFileSync(at(h, rel), 'utf8'), text, rel);
   assert.equal(existsSync(at(h, '.pact/gh-shim')), false);
-  assert.deepEqual(json(h, '.pact/guard/rules.json').identity, { enabled: true, posterOn: false });
+  assert.deepEqual(json(h, '.pact/guard/rules.json').identity, { enabled: true, posterOn: false, providers: { claude: true } });
   assert.match(install(repo, h, { env: NO_SESSION }).stdout, /^Nothing to do\.\r?$/m);
   // A token-shaped hosts.yml, and a changed key, are named by path or key only.
   const hostsText = readFileSync(at(h, '.pact/gh-config/hosts.yml'), 'utf8');
@@ -970,7 +979,7 @@ test('PACT-254 S5.2, C6: with Claude Code and Codex taken, the apply writes Code
   // The gitconfig's path holds the owner's home: named, never printed, as in Claude Code's block.
   assert.match(dry.stdout, /^ {2}set shell_environment_policy\.set\.GIT_CONFIG_GLOBAL \(the agent gitconfig\)\r?$/m, dry.out);
   assert.ok(!dry.stdout.includes(core.identityGitconfigPath(h, 'codex')), 'no gitconfig path');
-  assert.match(dry.stdout, /^ {2}codex: the apply writes ~\/\.pact\/gh-app-codex\.gitconfig \(first the helper reset alone, before the keys that name it\), and pins the app in ~\/\.pact\/github\.json\r?$/m, dry.out);
+  assert.match(dry.stdout, /^ {2}codex: the apply writes ~\/\.pact\/gh-app-codex\.gitconfig \(first the helper reset alone, before the keys that name it\), pins the app in ~\/\.pact\/github\.json, and records the sha256 of the pact part and of the gh-app-auth config in ~\/\.pact\/identity\.json\r?$/m, dry.out);
   const applied = applyBound(repo, h, { env: NO_SESSION });
   passed(applied);
   const text = readFileSync(at(h, CODEX_CONFIG), 'utf8');
@@ -1027,10 +1036,10 @@ test('PACT-287: with Antigravity taken and set up, the apply writes the placehol
   put(h, AG, {});
   const dry = install(repo, h, { env: NO_SESSION });
   passed(dry);
-  assert.match(dry.stdout, /^ {2}antigravity: the apply writes ~\/\.pact\/gh-app-antigravity\.gitconfig, and pins the app in ~\/\.pact\/github\.json\r?$/m, dry.out);
+  assert.match(dry.stdout, /^ {2}antigravity: the apply writes ~\/\.pact\/gh-app-antigravity\.gitconfig, pins the app in ~\/\.pact\/github\.json, and records the sha256 of the pact part and of the gh-app-auth config in ~\/\.pact\/identity\.json\r?$/m, dry.out);
   passed(applyBound(repo, h, { env: NO_SESSION }));
   for (const [, dest] of core.GH_ENV_FILES) assert.ok(existsSync(at(h, dest)), `${dest} exists`);
-  assert.deepEqual(json(h, '.pact/guard/rules.json').identity, { enabled: true, posterOn: false });
+  assert.deepEqual(json(h, '.pact/guard/rules.json').identity, { enabled: true, posterOn: false, providers: { antigravity: true } });
   assert.deepEqual(stepRuns(h).map(r => r.provider), ['antigravity']);
   const again = install(repo, h, { env: { ...NO_SESSION, CLAUDECODE: '1' } });
   passed(again);

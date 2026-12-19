@@ -9,10 +9,8 @@ import { generateKeyPairSync, createPrivateKey, createPublicKey, createHash } fr
 import { chmodSync, closeSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { delimiter, isAbsolute, join } from 'node:path';
 import { test } from 'node:test';
-import { answerCall } from '../../pact/guard/guard.mjs';
 import { FALLBACK_ENV, NONE_TTL_MS, OWNER_MARKER, REASONS, Refusal, SETS, SHIM_MARKER, findGit, gitconfigText, main, makeCredStore, mintToken, originRepo, parseArgs, parseRepo, pemToDer, refusalLines, shimText } from '../../pact/tools/gh-app.mjs';
 import { PS_ENCODED, PS_SCRIPT } from '../../pact/tools/keystore.mjs';
-import { guardRules } from '../install-core.mjs';
 import { BOT, IDS, NODE, OWNER, SLUG, derOf, keys, leakSurface, printed, readBack, world, writeGhPath, writePem, writePin } from './gh-app-world.mjs';
 import { tempDir } from './tree.mjs';
 
@@ -1623,17 +1621,8 @@ test('PACT-185 C8: the shim text under sh passes a&b, "x", $HOME, * and a space 
   assert.equal(off.stderr.trim().split('\n').length, 1, 'one line');
 });
 
-// PACT-185 C9: the copied .git reader and the guard's agree on shared fixtures, through answerCall's outcomes.
-test('PACT-185 C9: where gh-app reads owner O, a gh write there is denied with pin owner O and allowed with another; where gh-app refuses, the guard denies for both', async t => {
-  const pinFor = login => {
-    const home = tempDir(t, 'pact-ghapp-pin-');
-    mkdirSync(join(home, '.pact', 'guard'), { recursive: true });
-    writeFileSync(join(home, '.pact', 'guard', 'rules.json'), JSON.stringify({ rules: guardRules(['cleaner']), identity: { enabled: true, posterOn: true } }));
-    writeFileSync(join(home, '.pact', 'github.json'), JSON.stringify({ owner: { login, id: 99 }, apps: { claude: { app_id: 13, slug: 'my-claude-app', bot_login: 'my-claude-app[bot]', bot_id: 24 } } }));
-    return { home, tableFile: join(home, '.pact', 'guard', 'rules.json') };
-  };
-  const owners = { own: pinFor('OwnerLogin'), other: pinFor('SomeoneElse') };
-  const denied = (cwd, pin) => answerCall({ command: 'gh pr create -t x -b y', provider: 'claude', cwd, canOverwrite: false, env: { HOME: pin.home }, tableFile: pin.tableFile, platform: process.platform })?.decision === 'deny';
+// PACT-185 C9: gh-app's copied .git reader on shared fixtures.
+test('PACT-185 C9: gh-app reads owner O where the origin names it, and refuses an include, an insteadOf and a linked .git', async t => {
   const fsIo = cwd => ({ cwd, fs: { lstatSync, realpathSync, openSync, readSync, closeSync } });
   // A copy of the guard test's makeGitRepo: a work folder whose .git is a folder, or a linked worktree's gitdir file.
   const repoAt = ({ config, worktreeConfig = null, linked = false, sub = false }) => {
@@ -1664,8 +1653,6 @@ test('PACT-185 C9: where gh-app reads owner O, a gh write there is denied with p
   ];
   for (const r of reads) {
     assert.deepEqual(originRepo(fsIo(r.cwd)), { owner: 'OwnerLogin', name: 'my-repo' }, r.id);
-    assert.equal(denied(r.cwd, owners.own), true, `${r.id}: denied with pin owner O`);
-    assert.equal(denied(r.cwd, owners.other), false, `${r.id}: allowed with another pin owner`);
   }
   const refusals = [
     { id: 'include', cwd: repoAt({ config: `[include]\n\tpath = x\n${origin('https://github.com/SomeoneElse/r.git')}` }) },
@@ -1684,8 +1671,6 @@ test('PACT-185 C9: where gh-app reads owner O, a gh write there is denied with p
   }
   for (const r of refusals) {
     assert.throws(() => originRepo(fsIo(r.cwd)), e => e instanceof Refusal && e.id === 'repo/unknown', r.id);
-    assert.equal(denied(r.cwd, owners.own), true, `${r.id}: the guard denies for pin owner O`);
-    assert.equal(denied(r.cwd, owners.other), true, `${r.id}: and for another pin owner`);
   }
 });
 
