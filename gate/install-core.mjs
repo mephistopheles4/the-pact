@@ -2798,18 +2798,19 @@ export function entryDrift(entries, live) {
 /** The gh extension the switch installs: its repository, the name gh runs it by, and the release the pact pins. */
 export const GH_APP_AUTH = Object.freeze({ repo: 'AmadeusITGroup/gh-app-auth', owner: 'AmadeusITGroup', name: 'gh-app-auth', command: 'app-auth', tag: 'v0.2.0' });
 /**
- * The sha256 of each release asset of GH_APP_AUTH.tag, by `<os>-<arch>`. Whoever bumps the tag fills this from the
- * release's own digests and an attestation check of each asset, in the same change. An asset with no digest here is
+ * The sha256 of each release asset of GH_APP_AUTH.tag, by `<os>-<arch>` (the Windows assets end in .exe), from the
+ * release's per-asset digests. Whoever bumps the tag fills this from the new release's digests and an attestation
+ * check of each asset, in the same change. An asset with no digest here is
  * refused, never run.
  * @type {Readonly<Record<string, string | null>>}
  */
 export const GH_APP_AUTH_DIGESTS = Object.freeze({
-  'darwin-amd64': null,
-  'darwin-arm64': null,
-  'linux-amd64': null,
-  'linux-arm64': null,
-  'windows-amd64': null,
-  'windows-arm64': null,
+  'darwin-amd64': 'ebbb5b88fd0f64030071205a67a18a7b83714ebb68ef4d04d1b287a935fc1d7c',
+  'darwin-arm64': '15cf674ce007400cdf141bc74591f3e6271843fed4a088509c3cf0119a746b61',
+  'linux-amd64': '03b1c05f581bc00208f419256cb803bad4e1581e0a03398e46b89f1670917141',
+  'linux-arm64': '742414dc9f6236265edbff817731af4b50f99b95e7bda29b1d6da911eac641c3',
+  'windows-amd64': '194c38d53d9e2fbcf0bf6e8d2d7e192efe7a82220cc77e827f2d132e7f3c770a',
+  'windows-arm64': 'bc6ff1ce0136516f8ada6c97087455c3cb981157e373b20504369e3d40e2e912',
 });
 /** The release asset for a Node platform and arch, as GH_APP_AUTH_DIGESTS names it, or null for one the pact doesn't pin. */
 export function ghAppAuthAsset(platform, arch) {
