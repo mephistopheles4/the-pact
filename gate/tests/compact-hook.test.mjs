@@ -205,6 +205,9 @@ test('PACT-297: a "## " line inside a fence stays in its section, and a fenced "
   // A fenced copy of the heading is text: nothing is lifted, and the file comes back as it is.
   writeFileSync(handoff(ctx), '# Hand-off\n\n```\n## Standing yeses\n```\n');
   assert.ok(context(run(ctx, SS)).additionalContext.endsWith('\n\n# Hand-off\n\n```\n## Standing yeses\n```\n'));
+  // behaviour-lens round 2: a `---` under a line of text is a rule in a hand-off, never a heading that cuts the section short.
+  writeFileSync(handoff(ctx), '## Standing yeses\nsome yes\n---\n- after rule\n\n## Next\nx\n');
+  assert.ok(context(run(ctx, SS)).additionalContext.includes('\n\n## Standing yeses\nsome yes\n---\n- after rule\n\n## Next\nx'));
   // Only a level-2 heading whose whole text is the name is the section: not level 1, and not one with markup in it.
   for (const head of ['# Standing yeses', '## Standing *yeses*']) {
     writeFileSync(handoff(ctx), `${head}\n- y\n`);

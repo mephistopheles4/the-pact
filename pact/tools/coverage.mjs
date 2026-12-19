@@ -149,7 +149,7 @@ function textOf(node) {
     if (typeof n.value === 'string') return n.value;
     const parts = (n.children ?? []).map(walk);
     // Block children are their own lines; inline children run on.
-    return n.children?.some((/** @type {any} */ c) => c.position && c.type !== 'text' && /^(?:paragraph|list|listItem|heading|blockquote|table|tableRow|tableCell|html)$/.test(c.type)) ? parts.join(' ') : parts.join('');
+    return n.children?.some((/** @type {any} */ c) => c.position && c.type !== 'text' && /^(?:paragraph|list|listItem|heading|blockquote|table|tableRow|tableCell)$/.test(c.type)) ? parts.join(' ') : parts.join('');
   };
   return walk(node).replace(/\s+/g, ' ').trim();
 }
@@ -171,7 +171,9 @@ function blocks(markdown) {
     else if (node.type === 'list') {
       for (const item of node.children) {
         // The bold lead: the item's first paragraph opens with strong text.
-        const first = item.children[0]?.type === 'paragraph' ? item.children[0].children[0] : undefined;
+        let first = item.children[0]?.type === 'paragraph' ? item.children[0].children[0] : undefined;
+        // A bold-and-italic lead (***Name.***) is emphasis around strong: the strong inside is the lead.
+        if (first?.type === 'emphasis' && first.children.length === 1) first = first.children[0];
         const lead = first?.type === 'strong' ? textOf(first) : null;
         const text = textOf(item);
         if (text !== '') out.push({ kind: 'item', bullet: !node.ordered, lead, text });

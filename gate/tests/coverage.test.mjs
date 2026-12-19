@@ -224,6 +224,8 @@ test('draft: a fence inside a class item is not part of its entry, and its lines
 test('draft: sibling class bullets at a ragged indent are each an entry', () => {
   const md = lines('## Accepted risks', '', ' - **A.** a', '  - **B.** b', '   - **C.** c', '');
   assert.deepEqual(Object.keys(coverage.draftEntries(md).entries), ['a', 'b', 'c']);
+  // behaviour-lens round 2: a bold-and-italic lead is a bold lead.
+  assert.deepEqual(Object.keys(coverage.draftEntries(lines('## Accepted risks', '', '- ***E.*** x', '')).entries), ['e']);
 });
 
 // PACT-297: the checking tool refuses with its NEXT line when its packages can't load, and reads nothing another way.

@@ -108,7 +108,8 @@ function capBytes(text, n) {
  * @param {string} name
  */
 function splitSection(text, name) {
-  const heads = fromMarkdown(text).children.filter((/** @type {any} */ n) => n.type === 'heading' && n.depth <= 2);
+  // ATX headings only: a `---` under a line of text is a setext heading to CommonMark, but in a hand-off it is a rule, and must never cut a section short.
+  const heads = fromMarkdown(text).children.filter((/** @type {any} */ n) => n.type === 'heading' && n.depth <= 2 && text.slice(n.position.start.offset).trimStart().startsWith('#'));
   const at = heads.findIndex((/** @type {any} */ h) => h.depth === 2 && h.children.length === 1 && h.children[0].type === 'text' && h.children[0].value === name);
   if (at < 0) return null;
   const from = heads[at].position.start.offset;
