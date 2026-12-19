@@ -251,6 +251,8 @@ test('bad case: the check fails a judge whose time grows with the square of its 
   const square = input => { let n = 0; for (let i = 0; i < input.length; i++) for (let j = i; j < input.length; j++) n += input.charCodeAt(j) & 1; return n; };
   // One try: noise only adds time, so more tries could only bring the ratio down.
   assert.throws(() => assertNearLinear(t, 'square', againstLinear(square, 'ab'.repeat(32000), 1)), /at or past 150×/);
+  // A run near one linear pass that still reaches the hook's timeout fails on the timeout.
+  assert.throws(() => assertNearLinear(t, 'slow', { ratio: 1, ms: HOOK_TIMEOUT_MS, linearMs: HOOK_TIMEOUT_MS }), /at or past the hook's 15000 ms timeout/);
 });
 
 test('a long adversarial command is judged in time near one linear pass over it, at the largest size', t => {

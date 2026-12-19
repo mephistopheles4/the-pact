@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { until } from './wait.mjs';
 
 test('until refuses a time from its caller', async () => {
-  await assert.rejects(until(() => true, 'a check', 5000), /until takes no time of its own: a check/);
+  await assert.rejects(until(() => true, 'a check', 5000), /until takes no time of its own: a check\nNEXT: /);
 });
 
 test('until counts a throw as not yet, and returns the first truthy value', async () => {
@@ -19,7 +19,7 @@ test('until counts a throw as not yet, and returns the first truthy value', asyn
 });
 
 test('until goes on in real time while the test has mocked the clock', async t => {
-  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   let calls = 0;
   // Under the mocked setTimeout, a wait that used it would never come back, as nothing ticks the clock.
   assert.equal(await until(() => ++calls >= 2 && 'done', 'the second call'), 'done');
