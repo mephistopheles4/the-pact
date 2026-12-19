@@ -20,24 +20,41 @@ import { parseArgs } from 'node:util';
  * `argv`'s words in order, each with its index in `argv` as `at`.
  * @param {string[]} argv
  * @param {Record<string, 'string' | 'boolean'>} types each option's name, without its dashes, and its type
- * @param {{ inline?: boolean, rest?: boolean }} [allow] inline: a valued option may be `--name=value`; rest: `--` ends the options
+ * @param {{ inline?: boolean, rest?: boolean, dashValue?: boolean }} [allow] inline: a valued option may be `--name=value`;
+ *   rest: `--` ends the options; dashValue false: a word starting `--` is never a value, so the option has none and that word is read next
  * @returns {Array<OptionWord | OtherWord | RestWords>}
  */
 export function readArgs(argv, types, allow = {}) {
   const options = Object.fromEntries(Object.entries(types).map(([name, type]) => [name, { type }]));
   /** @type {Array<OptionWord | OtherWord | RestWords>} */
   const out = [];
-  let last = -1;
-  for (const t of parseArgs({ args: argv, options, strict: false, allowPositionals: true, tokens: true }).tokens) {
-    if (t.kind === 'option-terminator' && allow.rest) {
-      out.push({ rest: argv.slice(t.index + 1), at: t.index });
-      break;
+  // parseArgs reads every word after `--` as a positional, and a valued option takes any next word, so each
+  // of those is read again from the word after it, as the tools always have.
+  let from = 0;
+  read: while (from < argv.length) {
+    let last = -1;
+    for (const t of parseArgs({ args: argv.slice(from), options, strict: false, allowPositionals: true, tokens: true }).tokens) {
+      const at = t.index + from;
+      if (t.kind === 'option-terminator' && allow.rest) {
+        out.push({ rest: argv.slice(at + 1), at });
+        break read;
+      }
+      const inline = t.kind === 'option' && t.inlineValue === true;
+      if (t.kind === 'option' && t.rawName === `--${t.name}` && Object.hasOwn(types, t.name) && (!inline || (allow.inline && types[t.name] === 'string'))) {
+        if (!inline && allow.dashValue === false && t.value?.startsWith('--')) {
+          out.push({ name: t.name, value: undefined, inline, at });
+          from = at + 1;
+          continue read;
+        }
+        out.push({ name: t.name, value: t.value, inline, at });
+      } else if (at !== last) out.push({ word: argv[at], at });
+      last = at;
+      if (t.kind === 'option-terminator') {
+        from = at + 1;
+        continue read;
+      }
     }
-    const inline = t.kind === 'option' && t.inlineValue === true;
-    if (t.kind === 'option' && t.rawName === `--${t.name}` && Object.hasOwn(types, t.name) && (!inline || (allow.inline && types[t.name] === 'string'))) {
-      out.push({ name: t.name, value: t.value, inline, at: t.index });
-    } else if (t.index !== last) out.push({ word: argv[t.index], at: t.index });
-    last = t.index;
+    break;
   }
   return out;
 }

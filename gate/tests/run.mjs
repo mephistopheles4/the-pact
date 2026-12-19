@@ -443,7 +443,7 @@ export function parseArgs(argv) {
     const word = 'word' in t ? t.word : '';
     // A word the runner can't place, after a reason, is most likely the rest of
     // an unquoted reason that PowerShell split: say so, and name none of it.
-    const stray = opts.hostFallback !== null && !('name' in t) && (word.startsWith('-') || !(opts.tier === null && TIERS.includes(word)));
+    const stray = opts.hostFallback !== null && !('name' in t) && (word.startsWith('-') ? !Object.hasOwn(types, word.split('=')[0].slice(2)) || word.startsWith('--host-fallback') : !(opts.tier === null && TIERS.includes(word)));
     if (stray) return { error: 'quote the --host-fallback reason - it reached the runner as more than one argument' };
     if (!('name' in t)) {
       if (word.startsWith('-')) return { error: `unknown option ${word}` };

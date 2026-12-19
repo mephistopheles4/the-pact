@@ -372,7 +372,7 @@ export function parseArgs(argv) {
     return { surface: null, options, refusals };
   }
   let swallowed = -1;
-  for (const t of readArgs(rest, isSchema ? {} : { post: 'string', 'dry-run': 'boolean' })) {
+  for (const t of readArgs(rest, isSchema ? {} : { post: 'string', 'dry-run': 'boolean' }, { dashValue: false })) {
     const at = `argument ${t.at + 2}`;
     if (!('name' in t)) {
       const word = 'word' in t ? t.word : '';
@@ -388,7 +388,7 @@ export function parseArgs(argv) {
     const { name, value } = t;
     if (options.has(name)) refusals.push({ rule: 'usage/repeated', where: `option --${name}` });
     else if (FLAGS.has(name)) options.set(name, true);
-    else if (value === undefined || value.startsWith('--')) {
+    else if (value === undefined) {
       refusals.push({ rule: 'usage/missing-value', where: `option --${name}` });
       options.set(name, null);
     } else options.set(name, value);
