@@ -4,8 +4,9 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { basename, delimiter, dirname, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { COPY_DIRS, COPY_FILES, COPY_SKIP } from './copy-list.mjs';
 import { REPO } from './text.mjs';
 import { longTmp, tempDir } from './tree.mjs';
@@ -213,6 +214,123 @@ export function install(repo, home, { apply = false, path, env = {}, extra = [],
   args.push(...extra);
   const r = spawnNodeInstall(args, { cwd, encoding: 'utf8', env: envWith(path, env), timeout: 180_000 });
   return { code: r.status, stdout: r.stdout, stderr: r.stderr, out: `${r.stdout}${r.stderr}` };
+}
+
+// PACT-306: an install in this process. The bootstrap costs a node start and
+// about ten git starts, and the runner a second node start; on Windows those
+// starts made most of the install tier's time. installInProcess stages each
+// clean commit once per test file and calls the staged runner's run() (ADR
+// 0217) with the bootstrap's environment, then applies the bootstrap's relay
+// to its lines. Each install gets a fresh work folder, so the runner and its
+// cores load fresh from that path: a planted edit is always the one that runs.
+// A dirty tree, or an option this path doesn't model, takes install()'s real
+// bootstrap. The bootstrap's own controls are tested through install().
+// gate/install.mjs's KEEP and NPM_KEEP, and its staged-path filter; install-run-call.test.mjs holds them equal.
+export const BOOT_KEEP = ['PATH', 'SystemRoot', 'windir', 'HOME', 'USERPROFILE', 'TEMP', 'TMP', 'TMPDIR'];
+export const BOOT_NPM_KEEP = ['APPDATA', 'LOCALAPPDATA', 'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'npm_config_cache', 'npm_config_registry', 'npm_config_userconfig', 'http_proxy', 'https_proxy', 'no_proxy'];
+export const bootStaged = rel => rel === 'AGENTS.md' || rel === 'docs/brand/scriptorium/scriptorium-mark.svg' || rel === 'examples/pact-config/builder.json' || (/^(builder|pact|familiars|gate|harnesses)\//.test(rel) && rel.indexOf('gate/tests/') !== 0);
+export const BOOT_AGAIN = 'NEXT: run the install again; if it refuses the same way, stop and tell the owner.';
+export const BOOT_PARTIAL = 'NEXT: stop and tell the owner: the home folder may hold part of this install. docs/install.md, "Roll back to an older version", says how to put a backup back.';
+const stages = new Map(); // `${repo}\0${commit}` -> { dir, tree, reachable }
+let gitStarts = 0;
+/** The git processes installInProcess has started in this process so far. */
+export const inProcessGitStarts = () => gitStarts;
+
+/** HEAD's commit and whether the work tree is clean, from one git start; null for a detached or unborn HEAD. */
+function headState(repo) {
+  gitStarts += 1;
+  const out = execFileSync('git', ['status', '--porcelain=v2', '--branch', '-z', '--untracked-files=normal'], { cwd: repo, encoding: 'utf8' });
+  const recs = out.split('\0').filter(Boolean);
+  const oid = /^# branch\.oid ([0-9a-f]{40})$/.exec(recs.find(r => r.startsWith('# branch.oid ')) ?? '');
+  const head = recs.find(r => r.startsWith('# branch.head '));
+  if (!oid || head === '# branch.head (detached)') return null;
+  return { commit: oid[1], clean: recs.every(r => r.startsWith('# ')) };
+}
+
+/** The staged copy of `repo`'s clean `commit`, made once per test file. */
+function stageFor(repo, commit) {
+  const key = `${repo}\0${commit}`;
+  let s = stages.get(key);
+  if (s) return s;
+  gitStarts += 2;
+  const tree = execFileSync('git', ['ls-tree', '-r', '-z', '--full-tree', `${commit}^{tree}`], { cwd: repo, maxBuffer: 1 << 30 });
+  const reachable = execFileSync('git', ['rev-list', commit], { cwd: repo, maxBuffer: 1 << 30 });
+  const dir = join(sharedFolder(), `stage-${stages.size}`);
+  for (const rec of tree.toString('utf8').split('\0')) {
+    const rel = rec.split('\t')[1];
+    if (rel && bootStaged(rel)) cpSync(join(repo, ...rel.split('/')), join(dir, ...rel.split('/')));
+  }
+  s = { dir, tree, reachable };
+  stages.set(key, s);
+  return s;
+}
+
+/** The environment the bootstrap gives the runner, from `env`, the install's own. */
+function runnerEnv(env, cwd) {
+  const out = {};
+  for (const k of BOOT_KEEP.concat(BOOT_NPM_KEEP)) if (env[k] !== undefined) out[k] = env[k];
+  if (env.CLAUDECODE !== undefined) out.CLAUDECODE = '1';
+  if (env.CLAUDE_CODE_REMOTE !== undefined) out.CLAUDE_CODE_REMOTE = '1';
+  out.PACT_INSTALL_CWD = cwd;
+  return out;
+}
+
+/** The bootstrap's relay over the runner's lines and exit code: what install() would print. */
+function relayed(lines, code) {
+  const shown = lines.filter(l => l !== 'CHECKS DONE' && !l.startsWith('IDENTITY: '));
+  const last = lines.at(-1);
+  if (code === 0 && last === 'RESULT: pass') return { code: 0, shown };
+  if (last !== 'RESULT: refused') {
+    const writing = lines.includes('CHECKS DONE');
+    shown.push(writing ? 'REFUSED: the install runner failed after it began writing; the home folder may hold part of this install.' : 'REFUSED: the install runner did not end with a pass. Nothing was changed.');
+    shown.push(writing ? BOOT_PARTIAL : BOOT_AGAIN, 'RESULT: refused');
+  }
+  return { code: 1, shown };
+}
+
+/**
+ * install() in this process (PACT-306): the same options and result, as a
+ * promise. Falls back to install() where the real bootstrap is needed.
+ */
+export async function installInProcess(repo, home, { apply = false, path, env = {}, extra = [], script, cwd = repo } = {}) {
+  const state = script === undefined ? headState(repo) : null;
+  if (state === null || !state.clean) return install(repo, home, { apply, path, env, extra, script, cwd });
+  path ??= [NODE_DIR, ...basePath()];
+  const words = ['--home', home];
+  if (apply) words.push('--apply', '--commit', apply === true ? state.commit : apply);
+  words.push(...extra);
+  const s = stageFor(repo, state.commit);
+  const work = mkdtempSync(join(tmpdir(), 'pact-install-'));
+  try {
+    cpSync(s.dir, join(work, 'stage'), { recursive: true });
+    writeFileSync(join(work, 'tree'), s.tree);
+    writeFileSync(join(work, 'reachable'), s.reachable);
+    const { run } = await import(pathToFileURL(join(work, 'stage', 'gate', 'install-run.mjs')).href);
+    let text = '';
+    const code = await run({ argv: [work, state.commit, '0', '--', ...words], env: runnerEnv(envWith(path, env), cwd), write: t => { text += t; }, homedir });
+    const lines = text.split('\n');
+    if (lines.at(-1) === '') lines.pop();
+    if (lines.some(l => l.startsWith('IDENTITY: '))) throw new Error('installInProcess: this apply runs the identity step, which needs the bootstrap; use install()');
+    const r = relayed(lines, code);
+    const stdout = r.shown.map(l => `${l}\n`).join('');
+    return { code: r.code, stdout, stderr: '', out: stdout };
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+}
+
+/** applyBound() through installInProcess. */
+export async function applyBoundInProcess(repo, home, { fresh = false, ...opts } = {}) {
+  const key = hashKey(repo, home);
+  const apply = hash => installInProcess(repo, home, { apply: true, ...opts, extra: [...(opts.extra ?? []), '--rendered-hash', hash] });
+  const kept = fresh ? undefined : seenHashes.get(key);
+  if (kept !== undefined) {
+    const r = await apply(kept);
+    if (!/^REFUSED: the hash given with --rendered-hash is not /m.test(r.stdout)) return r;
+  }
+  const hash = renderedHash(await installInProcess(repo, home, { ...opts, apply: false }));
+  seenHashes.set(key, hash);
+  return apply(hash);
 }
 
 /** The full rendered hash a dry run's Configuration block shows. */
