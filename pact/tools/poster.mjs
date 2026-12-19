@@ -1034,8 +1034,8 @@ function decodeHtml5(/** @type {string} */ ref) {
 
 /**
  * References decoded in one pass: numbers of at most seven decimal or six hex
- * digits after any leading zeros, with or without a semicolon, as an HTML
- * block reads them; names from `names`, case-insensitive; or, with no
+ * digits, with or without a semicolon, as before #394, and after any leading
+ * zeros when a semicolon ends them, as an HTML block reads them; names from `names`, case-insensitive; or, with no
  * `names`, the floor's names, then an HTML5 name from the entities package,
  * in its own case, only when its value holds a character the strip removes,
  * and the legacy `&shy` with no semicolon. A name whose value shows on the
@@ -1048,7 +1048,9 @@ function decodeHtml5(/** @type {string} */ ref) {
  * @param {Readonly<Record<string, string>> | null} names
  */
 function decodeEntities(s, names) {
-  return s.replace(/&(?:#0*([0-9]{1,7});?|#[xX]0*([0-9A-Fa-f]{1,6});?|([A-Za-z][A-Za-z0-9]{1,31});|(shy))/g, (all, dec, hex, name, shy) => {
+  return s.replace(/&(?:#0*([0-9]{1,7});|#([0-9]{1,7})|#[xX]0*([0-9A-Fa-f]{1,6});|#[xX]([0-9A-Fa-f]{1,6})|([A-Za-z][A-Za-z0-9]{1,31});|(shy))/g, (all, decZ, dec0, hexZ, hex0, name, shy) => {
+    const dec = decZ ?? dec0;
+    const hex = hexZ ?? hex0;
     if (shy !== undefined) return names === null ? '' : all;
     if (name !== undefined) {
       const key = name.toLowerCase();

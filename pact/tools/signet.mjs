@@ -215,8 +215,8 @@ export function loadPrompt() {
  * through it when the prompt starts, before the first render and before the
  * terminal is read; what the prompt renders goes to a sink, so nothing typed,
  * masked or not, reaches the screen, and setup's own prompt on stderr is the
- * only one. Its mask toggle (Ctrl+T) is off. Ctrl+C, Ctrl+D anywhere in the
- * line, and the end of input refuse.
+ * only one. Its mask toggle (Ctrl+T) is off. Ctrl+C, Ctrl+D or Ctrl+Z anywhere
+ * in the line, and the end of input refuse.
  * @param {any} [input]
  * @param {(s: string) => any} [write]
  * @returns {Promise<string>}
@@ -233,9 +233,9 @@ export async function readHidden(input = process.stdin, write = s => process.std
   const sink = new Writable({ write: (_chunk, _enc, done) => done() });
   const onData = (/** @type {any} */ chunk) => {
     const text = String(chunk);
-    const eot = text.indexOf('\u0004');
-    if (eot < 0) relay.write(text);
-    else relay.end();
+    // Ctrl+D ends the read anywhere in the line; so does Ctrl+Z, which readline would take as a suspend and never resume from.
+    if (/[\u0004\u001a]/.test(text)) relay.end();
+    else relay.write(text);
   };
   const onEnd = () => relay.end();
   try {

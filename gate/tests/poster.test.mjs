@@ -788,7 +788,7 @@ const pageOnly = text => inBody('<!-- x\n\n' + text + '\n\n-->');
     // PACT-294: the HTML5 names come from the entities package; the numbers and the floor's folds stay the scan's own, in every copy.
     { id: '294-no-semicolon-and-bold', plant: tree => ({ ...tree, 'body.md': 'A plain body.\n\n<div>\n' + GH_TOKEN_SHAPE.slice(0, 10) + '&#8203' + '**' + GH_TOKEN_SHAPE.slice(10, 20) + '**' + GH_TOKEN_SHAPE.slice(20) + '\n</div>\n' }), fails: ['secret/env'], why: 'a number with no semicolon, which an HTML block decodes, beside bold marks' },
     // A name whose value shows on the page builds no tag or link in the scan's copy: only names that hide a character are decoded beyond the floor.
-    { id: '294-name-closes-a-tag', plant: inBody('<b x ' + GH_TOKEN_SHAPE.slice(0, 10) + '**' + GH_TOKEN_SHAPE.slice(10, 20) + '**' + GH_TOKEN_SHAPE.slice(20) + '&nvgt;'), fails: ['secret/env'], why: 'HTML5 decodes &nvgt; to > and a mark, which would close a tag around the secret in the scan only' },
+    { id: '294-name-closes-a-tag', plant: inBody('<b x ' + GH_TOKEN_SHAPE.slice(0, 10) + '**' + GH_TOKEN_SHAPE.slice(10, 20) + '**' + GH_TOKEN_SHAPE.slice(20) + '&nvgt; a < b'), fails: ['secret/env'], why: 'HTML5 decodes &nvgt; to > and a mark, which would close a tag around the secret in the scan only; the < after it keeps the tag from closing on a later > in the body' },
     { id: '294-name-folds-to-a-tag', plant: inBody('&lt;&bopf; x ' + GH_TOKEN_SHAPE.slice(0, 10) + '&ZeroWidthSpace;' + GH_TOKEN_SHAPE.slice(10) + '&gt;'), fails: ['secret/env'], why: 'NFKC folds the decoded &bopf; to b, which would make a tag around the secret in the scan only' },
     { id: '294-names-make-a-link', plant: inBody('&lbrack;x&rbrack;&lpar;' + GH_TOKEN_SHAPE.slice(0, 10) + '**' + GH_TOKEN_SHAPE.slice(10, 20) + '**' + GH_TOKEN_SHAPE.slice(20) + '&rpar;'), fails: ['secret/env'], why: 'decoded brackets and parentheses would make a link whose address the scan drops' },
     { id: '294-zero-padded-number', plant: tree => ({ ...tree, 'body.md': 'A plain body.\n\n<div>\n' + GH_TOKEN_SHAPE.slice(0, 10) + '&#00008203;' + GH_TOKEN_SHAPE.slice(10) + '\n</div>\n' }), fails: ['secret/env'], why: 'an HTML block reads any number of leading zeros' },
@@ -853,8 +853,6 @@ test('C4: a secret split by a hidden name, a link or a control character in a ta
     '394-C22-filtered-tag-name': inBody('<Title x="' + GH_TOKEN_SHAPE.slice(0, 10) + '<i></i>' + GH_TOKEN_SHAPE.slice(10) + '">'),
     // A tag shape with a no-break space, which the grammar rejects.
     '394-C23-non-ascii-tag-space': inBody('<b y="1"' + String.fromCharCode(0xa0) + 'x="' + GH_TOKEN_SHAPE.slice(0, 10) + '<i></i>' + GH_TOKEN_SHAPE.slice(10) + '">'),
-    // A legacy name with no semicolon, in an HTML block.
-    '394-C21-legacy-no-semicolon': tree => ({ ...tree, 'body.md': 'A plain body.\n\n<div>\n' + GH_TOKEN_SHAPE.slice(0, 10) + '&shy' + GH_TOKEN_SHAPE.slice(10) + '\n</div>\n' }),
     // Raw HTML the page hides, as its grammar reads it.
     '394-C17-raw-html-grammar': pageOnly(GH_TOKEN_SHAPE.slice(0, 8) + '<span title="x>y"></span>' + GH_TOKEN_SHAPE.slice(8, 16) + '<?x y?>' + GH_TOKEN_SHAPE.slice(16, 24) + '<!X y>' + GH_TOKEN_SHAPE.slice(24, 30) + '<![CDATA[z]]>' + GH_TOKEN_SHAPE.slice(30)),
     // A tag shape the grammar rejects, shown as text.

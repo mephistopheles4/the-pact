@@ -369,8 +369,10 @@ function ttyInput() {
   return { s, log };
 }
 const listeners = s => s.eventNames().map(e => `${String(e)} ${s.listenerCount(e)}`).sort();
-const processListeners = () => ['SIGINT', 'SIGTERM', 'SIGHUP', 'exit'].map(e => process.listenerCount(e));
-const tick = () => new Promise(r => setTimeout(r, 20));
+// signal-exit hooks these signals and process.emit while a prompt runs, and must give them all back.
+const processListeners = () => [...['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGQUIT', 'exit'].map(e => process.listenerCount(e)), process.emit];
+// The prompt starts one setImmediate after it is called, and drops keys that come sooner; an immediate queued after it runs after it.
+const tick = () => new Promise(r => setImmediate(r));
 
 test('setup reads the token with echo off: raw mode on before the prompt renders or reads a key, nothing typed written back, raw mode off and no listener left after', async () => {
   const { s, log } = ttyInput();
@@ -390,8 +392,8 @@ test('setup reads the token with echo off: raw mode on before the prompt renders
   await assert.rejects(readHidden(notTty, () => {}), e => e.id === 'tty');
 });
 
-test('setup refuses the token on Ctrl+D, at the start of a line or after text, on the end of input, and on Ctrl+C, leaving no listener', async () => {
-  const cases = [['Ctrl+D', s => s.write('\u0004')], ['Ctrl+D after text', s => s.write('pst_a\u0004')], ['the end of input', s => s.end()], ['Ctrl+C', s => s.write('\u0003')]];
+test('setup refuses the token on Ctrl+D, at the start of a line or after text, on the end of input, on Ctrl+C and on Ctrl+Z, leaving no listener', async () => {
+  const cases = [['Ctrl+D', s => s.write('\u0004')], ['Ctrl+D after text', s => s.write('pst_a\u0004')], ['the end of input', s => s.end()], ['Ctrl+C', s => s.write('\u0003')], ['Ctrl+Z', s => s.write('pst_a\u001a')]];
   for (const [name, feed] of cases) {
     const { s, log } = ttyInput();
     const before = [listeners(s), processListeners()];
