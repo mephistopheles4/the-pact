@@ -961,7 +961,11 @@ To build your own configuration first, choose Scriptorium, or pass
 `--builder`: it runs the clone's builder, on `~/.pact/builder.json` when you
 have one, writes the page to `~/.pact/scriptorium.html`, prints its path and
 installs nothing. Save from the page into `~/.pact`, run the command again and
-choose the default: it uses what you saved. It never applies: read the dry run,
+choose the default: it uses what you saved. On a machine whose npm cache lacks
+the [pact's packages](#the-pacts-packages), the dry run refuses with
+`deps-not-cached` and names the same command with `--fetch`, which the
+bootstrap passes to the dry run so it may fetch them from the registry its
+`Packages:` line names; read that line first. It never applies: read the dry run,
 then type the apply line it prints, which runs from any folder. A release lower than the last one installed is called behind it. npm
 picks which copy of the command runs from the repo's tags, so each tag is code
 you run.

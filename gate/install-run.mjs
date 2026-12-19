@@ -33,6 +33,8 @@ function leftoverNote(tmp, own) {
 let writing = false;
 // #272: set when the backup step is about to create something, so a run that ends before CHECKS DONE names the staging folder; then the backup's name.
 let backupStarted = false;
+// The release and --home the command named, once read, for the refusal's next step.
+let named = { release: null, home: null };
 let backup = null;
 
 /** A gate module's core, loaded from the stage; a missing or broken one refuses. */
@@ -134,6 +136,7 @@ async function main() {
     core.stops.runArgs();
   }
   const opts = core.parseArgs(run.words, process.platform);
+  named = { release: opts.release, home: opts.home };
   const home = resolve(opts.home ?? homedir());
   const project = opts.projectFolder !== null;
   // A release runs from the bootstrap's clone, which the apply line names by its full path.
@@ -1018,7 +1021,7 @@ try {
   if (e instanceof core.Refusal) say(`REFUSED: ${e.why} ${writing ? left : staged && !e.rule.startsWith('backup-') ? core.STAGING_LEFT : e.outcome}`);
   else say(`REFUSED: the install failed while it ran. ${writing ? left : staged ? core.STAGING_LEFT : 'Nothing was changed.'}`);
   // PACT-209: the next step, straight after the REFUSED line. A run that began writing has one only: the owner's.
-  say(writing && left === core.PROJECT_LEFT ? core.PROJECT_PARTIAL_NEXT : writing ? core.PARTIAL_NEXT : (e instanceof core.Refusal && core.nextFor(e.rule)) || core.FAILED_NEXT);
+  say(writing && left === core.PROJECT_LEFT ? core.PROJECT_PARTIAL_NEXT : writing ? core.PARTIAL_NEXT : (e instanceof core.Refusal && core.nextForRun(e.rule, named)) || core.FAILED_NEXT);
   say('RESULT: refused');
   process.exitCode = 1;
 }

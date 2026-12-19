@@ -162,6 +162,16 @@ test('bad case: the install refuses, as deps-not-cached, when npm offline finds 
   assert.match(core.nextFor('deps-not-cached') ?? '', /--fetch/, 'its next step names --fetch');
 });
 
+test('PACT-302: through a release, the deps-not-cached next step names the npx command with --fetch and the same release', () => {
+  const plain = core.nextForRun('deps-not-cached', { release: null, home: null });
+  assert.equal(plain, core.nextFor('deps-not-cached'));
+  const got = core.nextForRun('deps-not-cached', { release: 'v1.4.0-beta.2', home: null }) ?? '';
+  assert.match(got, /^NEXT: .*npx github:mephistopheles4\/the-pact#semver:\^1 --default --fetch --release v1\.4\.0-beta\.2$/);
+  const homed = core.nextForRun('deps-not-cached', { release: 'v1.4.0', home: '/tmp/a home' }) ?? '';
+  assert.match(homed, / --release v1\.4\.0 --home '\/tmp\/a home'$/);
+  assert.equal(core.nextForRun('args-unread', { release: 'v1.4.0', home: null }), core.nextFor('args-unread'));
+});
+
 test('bad case: the swap refuses a link where ~/.pact/deps/node_modules goes, and changes nothing', t => {
   const home = tempDir(t);
   const depsHome = join(home, '.pact', 'deps');

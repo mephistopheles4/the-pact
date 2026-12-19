@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 // The release bootstrap, which npx fetches and runs:
-//   pact [--default | --builder] [--home <path>] [--channel beta | --release <tag>]
+//   pact [--default | --builder] [--fetch] [--home <path>] [--channel beta | --release <tag>]
 // It takes the highest stable release tag, or with --channel beta the newest
 // tag, a beta included, or with --release exactly the tag named,
 // clones it under ~/.pact/source/<commit>,
 // checks the clone's head, and runs the clone's install as a dry run, or, on
 // the builder choice, only the clone's builder, which writes Scriptorium to
 // ~/.pact/scriptorium.html. It never passes --apply: the owner types the apply
-// line the dry run prints. Node's
+// line the dry run prints. --fetch is passed to the dry run, which then lets
+// npm fetch the packages its cache lacks. Node's
 // built-ins and git only. git is found by walking PATH's full entries, never by
 // bare name and never in a package folder npx put on PATH, and runs from the
 // home folder, so a git planted in the folder npx ran from never runs.
@@ -53,11 +54,12 @@ export const NEXT_FOR = Object.freeze({
 });
 
 function parseArgs(argv) {
-  const out = { choice: null, home: null, channel: null, release: null };
-  const usage = () => refuse('bootstrap-args', 'the command takes --default or --builder, --home <path>, and one of --channel stable|beta or --release v1.<n>.0[-beta.<k>], each once. It never applies: run the apply line the dry run prints.');
+  const out = { choice: null, fetch: false, home: null, channel: null, release: null };
+  const usage = () => refuse('bootstrap-args', 'the command takes --default or --builder, --fetch, --home <path>, and one of --channel stable|beta or --release v1.<n>.0[-beta.<k>], each once. It never applies: run the apply line the dry run prints.');
   for (let i = 0; i < argv.length; i += 1) {
     const w = argv[i];
     if ((w === '--default' || w === '--builder') && out.choice === null) out.choice = w.slice(2);
+    else if (w === '--fetch' && !out.fetch) out.fetch = true;
     else if (w === '--home' && out.home === null && i + 1 < argv.length) out.home = argv[(i += 1)];
     else if (w === '--channel' && out.channel === null && i + 1 < argv.length && ['stable', 'beta'].includes(argv[i + 1])) out.channel = argv[(i += 1)];
     else if (w === '--release' && out.release === null && i + 1 < argv.length && TAG.test(argv[i + 1])) out.release = argv[(i += 1)];
@@ -231,7 +233,7 @@ export async function main({
       return 0;
     }
     // The default is only the dry run's input: the install keeps an existing ~/.pact/config.json and uses it.
-    const args = [join(clone, 'gate', 'install.mjs'), '--release', release.tag, ...(opts.home === null ? [] : ['--home', opts.home])];
+    const args = [join(clone, 'gate', 'install.mjs'), '--release', release.tag, ...(opts.fetch ? ['--fetch'] : []), ...(opts.home === null ? [] : ['--home', opts.home])];
     return pass(args, run) ? 0 : 1;
   } catch (e) {
     say(`REFUSED: ${e instanceof Refusal ? `${e.message} [${e.rule}]` : 'the bootstrap failed.'}`);
