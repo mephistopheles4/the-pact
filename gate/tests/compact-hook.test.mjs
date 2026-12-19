@@ -192,7 +192,7 @@ test('PACT-230 C2: SessionStart (compact) puts the Standing yeses section back f
   assert.equal(readFileSync(handoff(ctx), 'utf8'), `${long}\n\n## Next\ntest\n`);
 });
 
-// PACT-297 C5: mdast reads the headings, so a heading line inside a fence neither ends a section nor starts one.
+// PACT-297 C1 (spec claim 5): mdast reads the headings, so a heading line inside a fence neither ends a section nor starts one.
 test('PACT-297: a "## " line inside a fence stays in its section, and a fenced "## Standing yeses" is not the section', t => {
   const ctx = setup(t, 10);
   const SS = { hook_event_name: 'SessionStart', source: 'compact' };

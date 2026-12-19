@@ -177,11 +177,13 @@ function blocks(markdown) {
       const inner = kids.length === 0 ? '' : text.slice(kids[0].position.start.offset, kids[kids.length - 1].position.end.offset);
       out.push({ kind: 'heading', level: node.depth, text: inner.trim() });
     } else if (node.type === 'list') {
+      // Siblings share the list's indent: one item set a space or two further in is still a sibling, never dropped.
+      const indent = node.position.start.column - 1;
       for (const item of node.children) {
         const lines = linesOf(item);
         if (lines.length === 0) continue;
         lines[0] = lines[0].replace(/^(?:[-*+]|\d{1,9}[.)])\s*/, '');
-        out.push({ kind: 'item', indent: item.position.start.column - 1, bullet: !node.ordered, lines });
+        out.push({ kind: 'item', indent, bullet: !node.ordered, lines });
       }
     } else {
       const lines = linesOf(node);

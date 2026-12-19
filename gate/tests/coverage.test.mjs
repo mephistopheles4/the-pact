@@ -212,11 +212,16 @@ test('draft: the classes under the heading and each out-of-scope paragraph outsi
   assert.deepEqual(coverage.draftEntries(padded).entries, { posts_are_public: 'Posts are public. They are.' });
 });
 
-// PACT-128 C1
-// PACT-297 C5: mdast reads the blocks, so a heading or a "---" inside a fence never counts, even in a list item.
-test('draft: a heading inside a fence, in an item or not, is no heading, and its lines are no entry', () => {
-  const md = lines('# T', '', '```', '## Accepted risks', '- **Fenced.** No.', '```', '', '## Accepted risks', '', '- **Posts are public.** They are.', '  ```', '  # out of scope', '  ---', '  ```', '');
+// PACT-297 C1 (spec claim 5): a fence inside a list item stays out of the item's text, as the line reader kept it out; the top-level case is the "fences skipped" test above.
+test('draft: a fence inside a class item is not part of its entry, and its lines are no out-of-scope paragraph', () => {
+  const md = lines('# T', '', '## Accepted risks', '', '- **Posts are public.** They are.', '  ```', '  # out of scope', '  ---', '  ```', '');
   assert.deepEqual(coverage.draftEntries(md), { entries: { posts_are_public: 'Posts are public. They are.' }, scope: {} });
+});
+
+// PACT-297 (behaviour-lens F1): bullets of one list set 1 to 3 spaces further in are siblings, each its own entry, none dropped.
+test('draft: sibling class bullets at a ragged indent are each an entry', () => {
+  const md = lines('## Accepted risks', '', ' - **A.** a', '  - **B.** b', '   - **C.** c', '');
+  assert.deepEqual(Object.keys(coverage.draftEntries(md).entries), ['a', 'b', 'c']);
 });
 
 // PACT-297: the checking tool refuses with its NEXT line when its packages can't load, and reads nothing another way.
@@ -230,6 +235,7 @@ test('bad case: coverage with no deps folder refuses as coverage/deps', t => {
   assert.equal(r.status, 2);
 });
 
+// PACT-128 C1
 test('draft: a bullet with no bold lead, and two entries with one id, are refused', () => {
   const under = (...bullets) => lines('## Accepted risks', '', ...bullets, '');
   for (const md of [under('- Plain words.'), under('- **Same.** One.', '- **same** Two.'), lines(under('- **Out of scope 1.** x'), '## Scope', '', 'That is out of scope.')]) {
