@@ -241,7 +241,7 @@ export function realIo(overrides = {}) {
     sleep: ms => new Promise(r => setTimeout(r, ms)),
     alive,
     fetch: (/** @type {Parameters<typeof fetch>} */ ...a) => fetch(...a),
-    // The key store's helper programs run through spawn, whose result it reads at once: spawnSync, as signet and gh-app give it.
+    // The key store's helper programs run through spawn, whose result it reads at once: spawnSync, as signet gives it.
     spawn: (file, args, opts) => spawnSync(file, args, opts),
     // signet's calls run through run, captured and timed.
     run: runCaptured,
@@ -1178,7 +1178,7 @@ async function setup(io, p, { name, idRef, secretRef, store, replace }) {
   const before = await h.read(name);
   if (before.kind === 'other' && !replace) refuse('entry/other');
   h.ready();
-  // Which store takes the token, before the first mint (as signet's and gh-app's setup).
+  // Which store takes the token, before the first mint (as signet's setup).
   if (store === 'file') {
     if (io.platform !== 'linux') refuse('usage');
     io.credStore = makeStore(io, { namespace: NS, file: true });

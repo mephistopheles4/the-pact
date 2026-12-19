@@ -24,14 +24,12 @@ export const DEFAULT_COMMANDS = Object.freeze(['help', 'scriptorium', 'scry', 'f
 export const PACT_COMMANDS = Object.freeze([...DEFAULT_COMMANDS, 'make-it-so']);
 // The pact's own tools (#280): the install's own copy of PACT_TOOLS in
 // gate/shared.mjs. A tool installs to TOOLS_DEST<name>.mjs only when the
-// configuration's tools list names it; gh-app is the exception: it is on the
-// list so seam A takes its file, but the tools list refuses it, and only the
-// agent-identity switch (a later ticket of #599) installs it. linear-app
-// is on it too, and the tools list turns it on.
-export const PACT_TOOLS = Object.freeze(['poster', 'cleaner', 'clef', 'coverage', 'gh-app', 'signet', 'linear-app']);
+// configuration's tools list names it. linear-app is on it too, and the tools
+// list turns it on.
+export const PACT_TOOLS = Object.freeze(['poster', 'cleaner', 'clef', 'coverage', 'signet', 'linear-app']);
 // The modules that pact tools load: the install's own copy of PACT_MODULES in gate/shared.mjs. A module
 // installs to TOOLS_DEST<name>.mjs whenever a tool named for it installs, and is never a tools-list name.
-export const PACT_MODULES = Object.freeze({ keystore: Object.freeze(['gh-app', 'signet', 'linear-app']), args: Object.freeze(['poster', 'cleaner', 'coverage', 'signet', 'linear-app']) });
+export const PACT_MODULES = Object.freeze({ keystore: Object.freeze(['signet', 'linear-app']), args: Object.freeze(['poster', 'cleaner', 'coverage', 'signet', 'linear-app']) });
 const TOOLS_DEST = '.pact/tools/';
 // The pact's npm packages (PACT-290): pact/deps/<manifest> to .pact/deps/<manifest>, and npm's node_modules beside them.
 export const DEPS_DEST = '.pact/deps/';
@@ -53,7 +51,6 @@ const TOOL_WARNS = Object.freeze({
   coverage: ' and asks a local Clef by default; with `jev` chosen as the decision model, it sends the security findings and threat-model entries of each repo listed in ~/.pact/coverage.json to TypeSafe.',
   signet: " and runs Proton Pass's CLI or 1Password's for each provider, as you set each one up, with that provider's token in the platform's secret store, or a file you chose on Linux; it fetches secrets into one command at a time. With Proton Pass, each use's reason and the items it used go there. With 1Password, the service-account token goes to each `op` call, where a command run through signet can read it, and the reason stays in signet's local log. Its deny rules on direct pass-cli and op use are a speed bump, not a gate.",
   'linear-app': " and holds each provider's Linear token in the platform's secret store, or a file you chose on Linux, with references to the Linear client in the provider's password manager; it mints through signet, and sends the mint, the revoke of any token it replaces or refuses, and each Linear connector call to Linear. It needs signet.",
-  'gh-app': ' and mints GitHub App tokens from a key in the platform\'s secret store, or a file you chose on Linux, so git over HTTPS and guarded GitHub writes run as each pinned provider app across supported harnesses, with PreToolUse guards stopping unpinned writes; an askpass program, an SSH remote, an unguarded harness and a global git write outside guarded shells still go around it (docs/agent-identity.md).',
 });
 // The pact's guard rules as data. Claude Code's permission rules
 // below are made from this table, and so is rules.json, which the shared guard
@@ -1063,8 +1060,6 @@ export function parseRenderLines(lines, { project, hash }) {
   if (!tools) refuse('render-tools-missing', 'the renderer did not report which pact tools are on.');
   if (commandsOffAt !== commandsAt + 1 || toolsAt !== commandsOffAt + 1) refuse('render-unknown-line', "the renderer's COMMANDS_OFF and TOOLS lines do not follow its COMMANDS line in order.");
   if (commands.some(c => commandsOff.includes(c))) refuse('render-unknown-line', 'the renderer printed a line the install does not read.');
-  // #603: gh-app is on the TOOLS line exactly when the render reported the identity switch on; the two lines come from one render, so a mismatch is a fault.
-  if (tools.includes('gh-app') !== (values.get('agent-identity') === 'on')) refuse('render-unknown-line', 'the renderer printed a line the install does not read.');
   if (skills.length > SKILL_PATHS_MAX) refuse('render-skill-count', `the renderer reported more than ${SKILL_PATHS_MAX} skill paths.`);
   const config = configs[0];
   if (project && config.kind !== 'none') refuse('render-project-config', "the stage's render on a project install read a configuration.");
@@ -1655,23 +1650,20 @@ export function commandsUpgradeNote(parsed, on, project = false) {
 /**
  * The Tools block of a dry run (#280): every pact tool, on or off, how to turn
  * one on, and a WARN line for each tool on, naming where it installs and what
- * it does. `model` is the configuration's decision model, or null.
+ * it does. `model` is the configuration's decision model, or null; `identity`
+ * is whether the agent-identity switch is on.
  */
-export function toolsBlock(on, stagedRels, model = null) {
+export function toolsBlock(on, stagedRels, model = null, identity = false) {
   const staged = new Set(stagedRels);
   const out = ['Tools:'];
-  // #599: gh-app is not listed here; only the agent-identity switch installs it, never this list.
-  const listable = PACT_TOOLS.filter(n => n !== 'gh-app');
-  for (const name of listable) out.push(`  ${name}: ${on.includes(name) ? 'on' : 'off'}${staged.has(`pact/tools/${name}.mjs`) ? '' : ' (not in this commit)'}`);
-  const example = listable.find(name => staged.has(`pact/tools/${name}.mjs`));
+  for (const name of PACT_TOOLS) out.push(`  ${name}: ${on.includes(name) ? 'on' : 'off'}${staged.has(`pact/tools/${name}.mjs`) ? '' : ' (not in this commit)'}`);
+  const example = PACT_TOOLS.find(name => staged.has(`pact/tools/${name}.mjs`));
   out.push(example ? `  To turn one on, list its name in ${CONFIG_REL}, for example: "tools": ["${example}"]` : '  No pact tool that can be turned on is in this commit.');
-  // #603: gh-app is not listable; its line shows only while the switch has it on.
-  if (on.includes('gh-app')) out.push('  gh-app: on (the agent-identity switch)');
   // The agent-identity switch never turns signet on, so its dry run says how.
-  if (on.includes('gh-app') && !on.includes('signet')) out.push("  INFO: signet, the agent's password-manager tool, is off: add `signet` to tools to turn it on (docs/signet.md)");
+  if (identity && !on.includes('signet')) out.push("  INFO: signet, the agent's password-manager tool, is off: add `signet` to tools to turn it on (docs/signet.md)");
   // linear-app mints through signet, so without it every mint refuses.
   if (on.includes('linear-app') && !on.includes('signet')) out.push('  WARN: linear-app is on but signet is off: every mint goes through signet, so add `signet` to tools (docs/linear-app.md)');
-  for (const name of on) out.push(`  WARN: ${name === 'gh-app' ? 'the agent-identity switch' : 'the user configuration'} turns on the pact tool ${name}; it installs to ${TOOLS_DEST}${name}.mjs${TOOL_WARNS[name]}`);
+  for (const name of on) out.push(`  WARN: the user configuration turns on the pact tool ${name}; it installs to ${TOOLS_DEST}${name}.mjs${TOOL_WARNS[name]}`);
   // PACT-81: a new installer learns clef's next step from the install itself.
   if (on.includes('clef')) out.push(`  clef next step: run \`node ~/.pact/tools/clef.mjs setup${model === 'clef-full' ? ' --variant full' : ''}\`, then the same with \`--yes\`; docs/clef.md says what it does.`);
   if (on.includes('coverage')) {
@@ -2977,8 +2969,10 @@ export const GH_PLACEHOLDER_HOSTS = 'github.com:\n    user: pact-no-login\n    o
 export const GH_ENV_FILES = Object.freeze([Object.freeze(/** @type {const} */ (['gh-env/hosts.yml', '.pact/gh-config/hosts.yml']))]);
 /** Each gh environment file's text, keyed by its home path. */
 export const ghEnvTexts = () => new Map([['.pact/gh-config/hosts.yml', GH_PLACEHOLDER_HOSTS]]);
+/** An older install's identity files and folder in the neutral home, by the name each had after `.pact/gh-` (PACT-287 S3.D12). */
+const oldIdentity = (/** @type {string} */ name) => `.pact/gh-${name}`;
 /** The folders the gh environment's files sit in, and an older install's shim folder: each goes once empty, while the environment is off or gone. */
-export const GH_ENV_FOLDERS = Object.freeze(['.pact/gh-config', '.pact/gh-shim']);
+export const GH_ENV_FOLDERS = Object.freeze(['.pact/gh-config', oldIdentity('shim')]);
 /** The files gh writes into its config folder on its own: none, per T0's measure. */
 export const GH_CONFIG_KNOWN = Object.freeze([]);
 /**
@@ -2992,12 +2986,12 @@ export const IDENTITY_STEP_RE = /^IDENTITY: ((?:claude|codex|antigravity)(?:,(?:
 export const IDENTITY_ENV_HIDDEN = Object.freeze({ GIT_CONFIG_GLOBAL: 'the agent gitconfig', GH_CONFIG_DIR: "the pact's gh config folder", GH_APP_AUTH_CONFIG: "the provider's gh-app-auth config" });
 
 /**
- * What an older install's identity left that this one removes or names (PACT-287 S3.D12): files gh-app.mjs wrote in
- * the neutral home, and the key folder it kept on Linux, which only the owner deletes.
+ * What an older install's identity left that this one removes or names (PACT-287 S3.D12): files the old helper wrote
+ * in the neutral home, and the key folder it kept on Linux, which only the owner deletes.
  */
-export const IDENTITY_OLD_FILES = Object.freeze(['.pact/gh-path.json', '.pact/gh-app-calls.json']);
+export const IDENTITY_OLD_FILES = Object.freeze([oldIdentity('path.json'), oldIdentity('app-calls.json')]);
 export const IDENTITY_OLD_KEY_FOLDER = '.local/share/the-pact-gh-app';
-/** Whether a gitconfig's text names the old helper, gh-app.mjs. */
+/** Whether a gitconfig's text names the old helper, which an older install put in its tools folder. */
 export const oldHelperIn = (/** @type {string} */ text) => /^\s*helper\s*=.*gh-app\.mjs/im.test(text);
 /** The owner's steps to remove the old gh-app keys from every store, headed by when to take them. */
 export const IDENTITY_OLD_KEY_STEPS = Object.freeze([
