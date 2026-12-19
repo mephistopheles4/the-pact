@@ -9,7 +9,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, st
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import * as core from '../install-core.mjs';
-import { applyBound, commitAll, home, install, makeRepo, passed, refused, sharedRepo } from './install-harness.mjs';
+import { applyBound, applyBoundInProcess, commitAll, home, install, installInProcess, makeRepo, passed, refused, sharedRepo } from './install-harness.mjs';
 import { REPO } from './text.mjs';
 
 const TRUST = /^(?: )*Codex: open \/hooks and trust pact-guard; until then Codex runs unguarded\.\r?$/m;
@@ -55,17 +55,17 @@ function three(t) {
   return h;
 }
 
-test('C15, C16: one apply writes the guard and merges each hook beside the person\'s, prints Codex\'s trust step, and the next run has nothing to do', t => {
+test('C15, C16: one apply writes the guard and merges each hook beside the person\'s, prints Codex\'s trust step, and the next run has nothing to do', async t => {
   const repo = makeRepo(t);
   const h = three(t);
-  const dry = install(repo, h);
+  const dry = await installInProcess(repo, h);
   passed(dry);
   assert.match(dry.stdout, TRUST, dry.out);
   assert.match(dry.stdout, /^\.codex\/hooks\.json: would be merged\r?\n {2}pact-guard hook: added\r?$/m, dry.out);
   assert.match(dry.stdout, /^\.gemini\/config\/hooks\.json: would be merged\r?$/m, dry.out);
   assert.match(dry.stdout, /^Guard rules \(\.pact\/guard\/rules\.json\): worktree-remove \(deny\), .*cleaner-override \(ask\)\r?$/m, dry.out);
   assert.deepEqual(guardFiles(h), [], 'a dry run writes nothing');
-  const r = applyBound(repo, h);
+  const r = await applyBoundInProcess(repo, h);
   passed(r);
   assert.match(r.stdout, TRUST, r.out);
   assert.deepEqual(guardFiles(h), GUARD_FILES);
@@ -92,7 +92,7 @@ test('C15, C16: one apply writes the guard and merges each hook beside the perso
   assert.equal(typed.status, 0, `${typed.stdout}${typed.stderr}`);
   assert.deepEqual(JSON.parse(typed.stdout), { decision: 'deny', reason: `The pact's guard blocks this command (rule worktree-remove). ${core.GUARD_RULES.find(r => r.id === 'worktree-remove').why}` });
 
-  const again = install(repo, h);
+  const again = await installInProcess(repo, h);
   passed(again);
   assert.doesNotMatch(again.stdout, TRUST, again.out);
   assert.match(again.stdout, /^Nothing to do\.\r?$/m, again.out);
@@ -100,25 +100,25 @@ test('C15, C16: one apply writes the guard and merges each hook beside the perso
   // A changed guard script is installed with the hook entry as it was, so no new trust.
   writeFileSync(join(repo, 'pact', 'guard', 'guard.mjs'), `${readFileSync(join(repo, 'pact', 'guard', 'guard.mjs'), 'utf8')}// changed\n`);
   commitAll(repo);
-  const update = applyBound(repo, h);
+  const update = await applyBoundInProcess(repo, h);
   passed(update);
   assert.match(update.stdout, /^installed \.pact\/guard\/guard\.mjs\r?$/m, update.out);
   assert.doesNotMatch(update.stdout, TRUST, update.out);
 });
 
-test('C16: the apply backs up each hooks file it changes, and with every rule off removes only the pact\'s entry and the guard', t => {
+test('C16: the apply backs up each hooks file it changes, and with every rule off removes only the pact\'s entry and the guard', async t => {
   const repo = sharedRepo();
   const h = three(t);
   const before = readFileSync(at(h, CODEX), 'utf8');
-  const first = applyBound(repo, h);
+  const first = await applyBoundInProcess(repo, h);
   passed(first);
   const name = /backed up \d+ file\(s\) to \.pact\/backups\/(\S+)/.exec(first.stdout)[1];
   assert.equal(readFileSync(at(h, `.pact/backups/${name}/.codex/hooks.json`), 'utf8'), before);
   config(h, OFF);
-  const dry = install(repo, h);
+  const dry = await installInProcess(repo, h);
   passed(dry);
   assert.match(dry.stdout, /^ {2}pact-guard hook: removed\r?$/m, dry.out);
-  const off = applyBound(repo, h);
+  const off = await applyBoundInProcess(repo, h);
   passed(off);
   assert.doesNotMatch(off.stdout, TRUST, off.out);
   assert.deepEqual(json(h, CODEX), { hooks: { PreToolUse: [MINE], Stop: [MINE] } });
@@ -130,18 +130,18 @@ test('C16: the apply backs up each hooks file it changes, and with every rule of
   assert.ok(merged >= 0 && merged < off.stdout.indexOf('deleted .pact/guard/codex.mjs'), off.out);
 });
 
-test('C16: a hooks file the record doesn\'t list is merged, not refused; one that doesn\'t exist is made; a harness taken out loses only the pact\'s entry', t => {
+test('C16: a hooks file the record doesn\'t list is merged, not refused; one that doesn\'t exist is made; a harness taken out loses only the pact\'s entry', async t => {
   const repo = sharedRepo();
   const h = home(t);
   mkdirSync(join(h, '.codex'));
   mkdirSync(join(h, '.gemini', 'config'), { recursive: true });
   put(h, AG, { mine: MY_GROUP });
   config(h, { ...ON, ...NO_USAGE });
-  passed(applyBound(repo, h));
+  passed(await applyBoundInProcess(repo, h));
   assert.equal(json(h, CODEX).hooks.PreToolUse.length, 1);
   assert.deepEqual(Object.keys(json(h, AG)), ['mine', 'pact-guard']);
   config(h, { ...ON, ...NO_USAGE, harnesses: { install: ['claude', 'antigravity'] } });
-  const out = applyBound(repo, h);
+  const out = await applyBoundInProcess(repo, h);
   passed(out);
   assert.deepEqual(json(h, CODEX), {});
   assert.deepEqual(Object.keys(json(h, AG)), ['mine', 'pact-guard']);
@@ -150,34 +150,34 @@ test('C16: a hooks file the record doesn\'t list is merged, not refused; one tha
   assert.deepEqual(guardFiles(h), GUARD_FILES.filter(f => f !== 'codex.cmd'), 'no launcher for a harness with no hook');
 });
 
-test("C12: a skill that stands for the owner's answer installs no guard, and no hook of the cleaner's meets a read tool", t => {
+test("C12: a skill that stands for the owner's answer installs no guard, and no hook of the cleaner's meets a read tool", async t => {
   const repo = sharedRepo();
   const h = three(t);
   const entry = () => json(h, AG)['pact-guard']?.PreToolUse[0];
   config(h, { tools: [], commands: ['finis'] });
-  const dry = install(repo, h);
+  const dry = await installInProcess(repo, h);
   passed(dry);
   assert.doesNotMatch(dry.stdout, /Guard rules/, dry.out);
-  passed(applyBound(repo, h));
+  passed(await applyBoundInProcess(repo, h));
   assert.equal(entry(), undefined);
   assert.deepEqual(guardFiles(h), []);
 
   // With the cleaner on beside such a skill, the table holds the cleaner's rules alone, and no hook meets a read.
   config(h, { tools: ['cleaner'], commands: ['finis'] });
-  const both = install(repo, h);
+  const both = await installInProcess(repo, h);
   passed(both);
   assert.doesNotMatch(both.stdout, /owner-skill/, both.out);
-  passed(applyBound(repo, h));
+  passed(await applyBoundInProcess(repo, h));
   assert.equal(entry().matcher, COMMAND_MATCHER);
   assert.equal(json(h, '.pact/guard/rules.json').rules.some(r => r.skills), false);
 });
 
-test('with no rule on, no guard file or hook is written', t => {
+test('with no rule on, no guard file or hook is written', async t => {
   const repo = sharedRepo();
   const h = three(t);
   config(h, OFF);
   const before = readFileSync(at(h, CODEX), 'utf8');
-  const r = applyBound(repo, h);
+  const r = await applyBoundInProcess(repo, h);
   passed(r);
   assert.doesNotMatch(r.stdout, TRUST, r.out);
   assert.equal(readFileSync(at(h, CODEX), 'utf8'), before);
@@ -185,12 +185,12 @@ test('with no rule on, no guard file or hook is written', t => {
 });
 
 // A hook written by a Linux or macOS node can't run where the home is a Windows one (a WSL node, say).
-test('bad case: a node that is not Windows\'s refuses to write a guard into a Windows home', t => {
+test('bad case: a node that is not Windows\'s refuses to write a guard into a Windows home', async t => {
   const repo = sharedRepo();
   const h = three(t);
   mkdirSync(at(h, 'AppData/Local'), { recursive: true });
   const before = readFileSync(at(h, CODEX), 'utf8');
-  const r = install(repo, h);
+  const r = await installInProcess(repo, h);
   if (WIN) {
     passed(r);
     return;
@@ -200,38 +200,38 @@ test('bad case: a node that is not Windows\'s refuses to write a guard into a Wi
   assert.deepEqual(guardFiles(h), []);
   // With every rule off there is no hook to write, so the install goes on.
   config(h, OFF);
-  passed(install(repo, h));
+  passed(await installInProcess(repo, h));
 });
 
-test('bad case: a changed pact hook is drift, a hooks file that is not a strict JSON object refuses, and so does a list of another shape', t => {
+test('bad case: a changed pact hook is drift, a hooks file that is not a strict JSON object refuses, and so does a list of another shape', async t => {
   const repo = sharedRepo();
   const h = three(t);
-  passed(applyBound(repo, h));
+  passed(await applyBoundInProcess(repo, h));
   const codex = json(h, CODEX);
   codex.hooks.PreToolUse[1].hooks[0].timeout = 1;
   put(h, CODEX, codex);
-  const dry = install(repo, h);
+  const dry = await installInProcess(repo, h);
   passed(dry);
   assert.match(dry.stdout, /^ {2}\.codex\/hooks\.json \(the pact's guard hook changed since the install\)\r?$/m, dry.out);
-  refused(applyBound(repo, h), /installed files or settings entries changed since the last install/);
+  refused(await applyBoundInProcess(repo, h), /installed files or settings entries changed since the last install/);
   assert.deepEqual(json(h, CODEX), codex, 'nothing was written');
   for (const [text, says] of [['{ // a comment\n}', /\.codex\/hooks\.json is not a strict JSON object/], ['{"hooks": {"PreToolUse": 1}}', /is not the list the harness reads/]]) {
     const fresh = three(t);
     put(fresh, CODEX, text);
-    refused(install(repo, fresh), says);
+    refused(await installInProcess(repo, fresh), says);
     assert.equal(readFileSync(at(fresh, CODEX), 'utf8'), text);
     assert.deepEqual(guardFiles(fresh), []);
   }
 });
 
 // The undo steps are followed by hand, so they must allow what the guard's apply backs up.
-test('bad case: the undo steps allow each hooks file the apply backs up, one it made included', t => {
+test('bad case: the undo steps allow each hooks file the apply backs up, one it made included', async t => {
   const repo = sharedRepo();
   const h = home(t);
   mkdirSync(join(h, '.codex'));
   put(h, AG, { mine: MY_GROUP });
   config(h, ON);
-  const r = applyBound(repo, h);
+  const r = await applyBoundInProcess(repo, h);
   passed(r);
   const name = /backed up \d+ file\(s\) to \.pact\/backups\/(\S+)/.exec(r.stdout)[1];
   const hooksFile = e => [CODEX, AG].includes(e.path);
@@ -245,23 +245,23 @@ test('bad case: the undo steps allow each hooks file the apply backs up, one it 
   assert.match(rule('each `was: absent` path'), /a hooks file under its `entries`/);
 });
 
-test('bad case: a hooks path only the install record names is held to the same bound, under a harness that isn\'t found or that the install doesn\'t have', t => {
+test('bad case: a hooks path only the install record names is held to the same bound, under a harness that isn\'t found or that the install doesn\'t have', async t => {
   const repo = sharedRepo();
   // `codex` is a harness the pact knows and doesn't find here; `gone` is one of the owner's own, since dropped.
   for (const harness of ['codex', 'gone']) {
     const h = home(t);
     put(h, AG, { mine: MY_GROUP });
     config(h, ON);
-    passed(applyBound(repo, h));
+    passed(await applyBoundInProcess(repo, h));
     assert.ok(!existsSync(join(h, '.codex')), 'Codex is not found here');
     const doc = record(h);
     doc.entries.push({ harness, path: '.ssh/hooks.json', key: 'guard.codex', value: { matcher: '^Bash$', hooks: [] }, sha256: '0'.repeat(64) });
     put(h, '.pact/install.json', doc);
-    refused(install(repo, h), /unsafe path for a hooks file: \.ssh\/hooks\.json/);
+    refused(await installInProcess(repo, h), /unsafe path for a hooks file: \.ssh\/hooks\.json/);
   }
 });
 
-test('bad case: a commit that holds a guard table or an unknown guard file, or lacks one, installs nothing', t => {
+test('bad case: a commit that holds a guard table or an unknown guard file, or lacks one, installs nothing', async t => {
   for (const [mutate, says] of [
     [root => writeFileSync(join(root, 'pact', 'guard', 'rules.json'), '{"rules": []}\n'), /guard-file-name/],
     [root => writeFileSync(join(root, 'pact', 'guard', 'other.mjs'), '// other\n'), /guard-file-name/],
@@ -269,24 +269,24 @@ test('bad case: a commit that holds a guard table or an unknown guard file, or l
     [root => rmSync(join(root, 'pact', 'guard', 'codex.mjs')), /guard-not-in-pact/],
   ]) {
     const h = three(t);
-    refused(install(makeRepo(t, mutate), h), says);
+    refused(await installInProcess(makeRepo(t, mutate), h), says);
     assert.deepEqual(guardFiles(h), []);
   }
 });
 
-test('bad case: a hooks file that is settings.json, or sits behind a link, refuses', t => {
+test('bad case: a hooks file that is settings.json, or sits behind a link, refuses', async t => {
   const repo = sharedRepo();
   const shared = home(t);
   mkdirSync(join(shared, '.codex'));
   config(shared, { ...ON, harnesses: { own: [{ id: 'codex', hooks: { file: '~/.claude/Settings.json', format: 'codex' } }] } });
-  refused(install(repo, shared), /the path of settings\.json for a hooks file/);
+  refused(await installInProcess(repo, shared), /the path of settings\.json for a hooks file/);
   const linked = home(t);
   mkdirSync(join(linked, 'elsewhere'));
   mkdirSync(join(linked, '.gemini', 'config'), { recursive: true });
   // The hooks file alone sits behind the link: an agent behind it would refuse first.
   symlinkSync(join(linked, 'elsewhere'), join(linked, '.gemini', 'hooks-link'), 'junction');
   config(linked, { ...ON, harnesses: { own: [{ id: 'antigravity', hooks: { file: '~/.gemini/hooks-link/hooks.json', format: 'antigravity' } }] } });
-  refused(install(repo, linked), /path through a link for a hooks file: \.gemini\/hooks-link\/hooks\.json/);
+  refused(await installInProcess(repo, linked), /path through a link for a hooks file: \.gemini\/hooks-link\/hooks\.json/);
   assert.deepEqual(readdirSync(join(linked, 'elsewhere')), []);
 });
 
@@ -294,24 +294,24 @@ test('bad case: a hooks file that is settings.json, or sits behind a link, refus
 const POLICY = '.codex/config.toml';
 const POLICY_LINE = 'shell_environment_policy.ignore_default_excludes = false # the pact: secret-named variables stay out of the shells Codex starts';
 /** A home that took Codex once, then a record that marks the line and a config.toml with `text`. */
-function markedHome(t, repo, text) {
+async function markedHome(t, repo, text) {
   const h = home(t);
   mkdirSync(at(h, '.codex'));
   config(h, { ...OFF, harnesses: { install: ['codex'] } });
-  passed(applyBound(repo, h));
+  passed(await applyBoundInProcess(repo, h));
   put(h, '.pact/install.json', { ...record(h), shellPolicy: true });
   put(h, POLICY, text);
   return h;
 }
 
-test('shell policy: a recorded pact line is removed, the rest of config.toml is kept byte for byte and backed up, and the new record drops the mark', t => {
+test('shell policy: a recorded pact line is removed, the rest of config.toml is kept byte for byte and backed up, and the new record drops the mark', async t => {
   const repo = sharedRepo();
   const mine = '# mine\r\nmodel = "m"\r\n\r\n[history]\r\npersistence = "none"\r\n';
-  const h = markedHome(t, repo, `${POLICY_LINE}\r\n${mine}`);
-  const dry = install(repo, h);
+  const h = await markedHome(t, repo, `${POLICY_LINE}\r\n${mine}`);
+  const dry = await installInProcess(repo, h);
   passed(dry);
   assert.match(dry.stdout, /^Codex shell policy: the pact's line would be removed; Codex's shells then get every variable$/m, dry.out);
-  const applied = applyBound(repo, h);
+  const applied = await applyBoundInProcess(repo, h);
   passed(applied);
   assert.match(applied.stdout, /^removed the pact's shell-policy line from \.codex\/config\.toml$/m, applied.out);
   assert.equal(readFileSync(at(h, POLICY), 'utf8'), mine);
@@ -320,17 +320,17 @@ test('shell policy: a recorded pact line is removed, the rest of config.toml is 
   assert.deepEqual(saved.map(f => readFileSync(f, 'utf8')), [`${POLICY_LINE}\r\n${mine}`]);
 });
 
-test('bad case: a recorded but edited pact line is left alone, with no drift stop and no warning', t => {
+test('bad case: a recorded but edited pact line is left alone, with no drift stop and no warning', async t => {
   const repo = sharedRepo();
   const edited = `${POLICY_LINE.replace('= false', '= true')}\n[shell_environment_policy]\ninherit = "all"\n`;
-  const h = markedHome(t, repo, edited);
-  const r = applyBound(repo, h);
+  const h = await markedHome(t, repo, edited);
+  const r = await applyBoundInProcess(repo, h);
   passed(r);
   assert.doesNotMatch(r.stdout, /shell policy|WARN: Codex/i, r.out);
   assert.equal(readFileSync(at(h, POLICY), 'utf8'), edited);
 });
 
-test('shell policy: taking Codex with no mark in the record leaves config.toml, the exact pact line in it included, byte for byte, prints no shell policy line, and records no shellPolicy key', t => {
+test('shell policy: taking Codex with no mark in the record leaves config.toml, the exact pact line in it included, byte for byte, prints no shell policy line, and records no shellPolicy key', async t => {
   const repo = sharedRepo();
   const h = home(t);
   mkdirSync(at(h, '.codex'));
@@ -338,17 +338,17 @@ test('shell policy: taking Codex with no mark in the record leaves config.toml, 
   // Bad case: the very line an older install wrote, with no mark to say the pact wrote it.
   const text = `${POLICY_LINE}\n[history]\npersistence = "none"\n`;
   put(h, POLICY, text);
-  const dry = install(repo, h);
+  const dry = await installInProcess(repo, h);
   passed(dry);
   assert.doesNotMatch(dry.stdout, /shell policy/i, dry.out);
-  passed(applyBound(repo, h));
+  passed(await applyBoundInProcess(repo, h));
   assert.equal(readFileSync(at(h, POLICY), 'utf8'), text);
   assert.ok(!('shellPolicy' in record(h)));
   // Bad case: a record now exists, and still says nothing of the line; the next run reads that as no mark, not as a mark that was never set to false.
-  const again = install(repo, h);
+  const again = await installInProcess(repo, h);
   passed(again);
   assert.doesNotMatch(again.stdout, /shell policy/i, again.out);
-  passed(applyBound(repo, h));
+  passed(await applyBoundInProcess(repo, h));
   assert.equal(readFileSync(at(h, POLICY), 'utf8'), text);
   assert.ok(!('shellPolicy' in record(h)));
 });
@@ -528,12 +528,12 @@ test('C8, C9, C12: three-harness identity apply installs all launchers and rules
 });
 
 // PACT-179 C1: signet's rules reach Claude Code's guard hook, so signet alone installs it.
-test('PACT-179 C1: with signet on and agent-identity off, Claude Code gets the guard hook, its files and signet\'s rows; signet off takes them out', t => {
+test('PACT-179 C1: with signet on and agent-identity off, Claude Code gets the guard hook, its files and signet\'s rows; signet off takes them out', async t => {
   const repo = sharedRepo();
   const h = home(t);
   const settings = { 'agent-identity': false, 'auto-compact-window': 0 };
   config(h, { tools: ['signet'], commands: [], settings });
-  passed(applyBound(repo, h));
+  passed(await applyBoundInProcess(repo, h));
   assert.deepEqual((json(h, CLAUDE_SETTINGS).hooks?.PreToolUse ?? []).map(g => g.matcher), ['Bash|PowerShell|Agent']);
   assert.deepEqual(guardFiles(h), [...(WIN ? ['claude.cmd'] : []), 'antigravity.mjs', 'claude.mjs', 'codex.mjs', 'guard.mjs', 'rules.json'].sort());
   const table = json(h, '.pact/guard/rules.json');
@@ -541,7 +541,7 @@ test('PACT-179 C1: with signet on and agent-identity off, Claude Code gets the g
   assert.equal(table.identity, undefined, 'no identity rules with agent-identity off');
   // The cleaner alone keeps Claude Code to its permission rules (S5.2): no hook, no guard files.
   config(h, { tools: ['cleaner'], commands: [], settings });
-  passed(applyBound(repo, h));
+  passed(await applyBoundInProcess(repo, h));
   assert.deepEqual(json(h, CLAUDE_SETTINGS).hooks?.PreToolUse ?? [], []);
   assert.deepEqual(guardFiles(h), []);
 });
