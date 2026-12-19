@@ -5,9 +5,10 @@
 // built at runtime from pieces, so this source holds no credential shape.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, readdirSync, symlinkSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { pathToFileURL } from 'node:url';
 import { NEXT_FOR, makeGh, post, scan } from '../../pact/tools/poster.mjs';
 import { postDoc, postOld, sent, sentWithAsk } from './poster-post.mjs';
 import { childEnv } from './gate-run.mjs';
@@ -784,6 +785,10 @@ const pageOnly = text => inBody('<!-- x\n\n' + text + '\n\n-->');
     { id: '394-C6-form-feed', plant: inBody(GH_TOKEN_SHAPE.slice(0, 10) + '&#12;' + GH_TOKEN_SHAPE.slice(10)), fails: ['secret/env'], why: 'a control character the page drops' },
     { id: '394-C9-mark-fold', plant: inBody(GH_TOKEN_SHAPE.slice(0, 10) + '**' + GH_TOKEN_SHAPE.slice(10, 20) + '**' + GH_TOKEN_SHAPE.slice(20)), fails: ['secret/env'], why: 'bold marks inside the shape' },
     { id: '394-C26-html-block-nbsp', plant: tree => ({ ...tree, 'body.md': 'A plain body.\n\n<div>\n' + GH_TOKEN_SHAPE.slice(0, 10) + '&ZeroWidthSpace;' + GH_TOKEN_SHAPE.slice(10, 20) + '<b c' + String.fromCharCode(0xa0) + '="x">' + GH_TOKEN_SHAPE.slice(20) + '\n</div>\n' }), fails: ['secret/env'], why: 'a tag with a no-break space before =, which the HTML parser reads in an HTML block' },
+    // PACT-294: the HTML5 names come from the entities package; the numbers and the floor's folds stay the scan's own, in every copy.
+    { id: '294-no-semicolon-and-bold', plant: tree => ({ ...tree, 'body.md': 'A plain body.\n\n<div>\n' + GH_TOKEN_SHAPE.slice(0, 10) + '&#8203' + '**' + GH_TOKEN_SHAPE.slice(10, 20) + '**' + GH_TOKEN_SHAPE.slice(20) + '\n</div>\n' }), fails: ['secret/env'], why: 'a number with no semicolon, which an HTML block decodes, beside bold marks' },
+    { id: '294-dash-and-bold', plant: inBody(ENV_SECRET.replace('-', '&dash;**').replace('-', '**-')), fails: ['secret/env'], why: "the floor's ASCII fold for a dash, beside bold marks" },
+    { id: '294-c1-control-number', plant: inBody(GH_TOKEN_SHAPE.slice(0, 10) + '&#128;' + GH_TOKEN_SHAPE.slice(10)), fails: ['secret/env'], why: 'a number in U+0080 to U+009F stays a control character the strip removes, never the Windows-1252 character HTML5 maps it to' },
     { id: 'in-a-fence', plant: inBody('\n```\n' + ENV_SECRET + '\n```\n'), fails: ['secret/env'], why: 'a secret in a code block is still a secret' },
   ];
   test('poster scan: base passes', async t => assertPasses(await run(base(), t)));
@@ -978,4 +983,13 @@ test('the file run as a child ends with its result line, gh absent from PATH: a 
   assert.equal(s.status, 0, s.stdout + s.stderr);
   assert.equal(JSON.parse(s.stdout).additionalProperties, false);
   assert.equal(s.stderr, '');
+});
+
+// PACT-294: the poster loads the entities package from deps/ beside tools/; a copy with none there refuses the scan with the NEXT line that installs it, and sends nothing.
+test('bad case: a poster with no packages beside it refuses an HTML5 name with the NEXT line that installs them', async t => {
+  const tools = join(tempDir(t, 'pact-poster-deps-'), 'tools');
+  writeTree(tools, { 'poster.mjs': readFileSync(join(REPO, 'pact', 'tools', 'poster.mjs'), 'utf8'), 'args.mjs': readFileSync(join(REPO, 'pact', 'tools', 'args.mjs'), 'utf8') });
+  const copy = await import(pathToFileURL(join(tools, 'poster.mjs')).href);
+  assert.equal(copy.normalise('a&amp;b'), 'a&b', "control: the floor's names need no package");
+  assert.throws(() => copy.normalise('a&ZeroWidthSpace;b'), e => e instanceof copy.DepsMissing && /entities would not load/.test(e.message) && /^NEXT: .*npm ci --prefix pact\/deps/.test(e.next));
 });

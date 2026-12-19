@@ -70,6 +70,8 @@
 // that says what the session does next (#294). An old option is refused with
 // one fixed NEXT: line that names the new form (#524). Exit 2 prints one NEXT:
 // line for each rule it refuses but the owner/ and as/ rules (PACT-48, PACT-52).
+// Exit 4 prints one NEXT: line when an npm package the scan needs (entities,
+// from ~/.pact/deps) would not load (PACT-294).
 // Output names rules, fields, positions and sizes, never the text itself; the
 // NEXT: line holds fixed words, a page and a login. It never retries.
 //
@@ -80,6 +82,7 @@
 
 import { spawnSync } from 'node:child_process';
 import { closeSync, existsSync, lstatSync, mkdtempSync, openSync, readSync, realpathSync, rmSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { homedir, tmpdir, userInfo } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -999,29 +1002,50 @@ const FLOOR_NAMED = Object.freeze({
   ast: '*', quest: '?', tab: '\t', newline: '\n', zwj: '', zwnj: '', shy: '',
 });
 
-const NAMED = Object.freeze({
-  ...FLOOR_NAMED,
-  // Every name in the HTML5 named character reference table (Python's
-  // html.entities.html5) whose value holds a character `HIDDEN_RE` matches, so
-  // none of them splits a secret unseen. In lower case, as `decodeEntities`
-  // looks a name up; `vsubnE` and `vsupnE` share a key with their lower-case
-  // forms, which hold such a character too.
-  applyfunction: cp(0x2061), af: cp(0x2061), invisiblecomma: cp(0x2063), ic: cp(0x2063), invisibletimes: cp(0x2062), it: cp(0x2062),
-  nobreak: cp(0x2060), zerowidthspace: cp(0x200b), negativemediumspace: cp(0x200b), negativethickspace: cp(0x200b),
-  negativethinspace: cp(0x200b), negativeverythinspace: cp(0x200b),
-  caps: cp(0x2229, 0xfe00), cups: cp(0x222a, 0xfe00), gesl: cp(0x22db, 0xfe00), lesg: cp(0x22da, 0xfe00),
-  gvertneqq: cp(0x2269, 0xfe00), gvne: cp(0x2269, 0xfe00), lvertneqq: cp(0x2268, 0xfe00), lvne: cp(0x2268, 0xfe00),
-  lates: cp(0x2aad, 0xfe00), smtes: cp(0x2aac, 0xfe00), sqcaps: cp(0x2293, 0xfe00), sqcups: cp(0x2294, 0xfe00),
-  varsubsetneq: cp(0x228a, 0xfe00), varsubsetneqq: cp(0x2acb, 0xfe00), varsupsetneq: cp(0x228b, 0xfe00), varsupsetneqq: cp(0x2acc, 0xfe00),
-  vsubne: cp(0x228a, 0xfe00), vsupne: cp(0x228b, 0xfe00),
-});
+// The pact's npm packages (PACT-290): Node's resolution, rooted at deps/ beside
+// tools/, in the repo (pact/deps) and installed (~/.pact/deps) alike.
+const DEPS_MANIFEST = fileURLToPath(new URL('../deps/package.json', import.meta.url));
+const DEPS_NEXT = "NEXT: in a clone, run npm ci --prefix pact/deps --ignore-scripts --no-bin-links at the repo root; installed, run the pact's install dry run and apply it, which puts the packages in ~/.pact/deps. Then post again.";
 
-/** References decoded by name from `names`, case-insensitive, and numbers of at most seven decimal or six hex digits. */
+/** A package the poster needs would not load: main prints its message and NEXT line, and nothing is sent. */
+export class DepsMissing extends Error {
+  constructor(/** @type {string} */ name) {
+    super(`the poster's npm package ${name} would not load from ${DEPS_MANIFEST.replace(/package\.json$/, 'node_modules')}`);
+    this.next = DEPS_NEXT;
+  }
+}
+
+/** @type {null | ((s: string) => string)} */
+let html5 = null;
+/** The entities package's decoder for HTML5's named references, exact in case as GitHub's renderer reads them (PACT-294). */
+function decodeHtml5(/** @type {string} */ ref) {
+  if (html5 === null) {
+    try {
+      html5 = createRequire(DEPS_MANIFEST)('entities').decodeHTMLStrict;
+    } catch {
+      throw new DepsMissing('entities');
+    }
+  }
+  return html5(ref);
+}
+
+/**
+ * References decoded in one pass: numbers of at most seven decimal or six hex
+ * digits, with or without a semicolon, as before #394; names from `names`,
+ * case-insensitive; or, with no `names`, the floor's names and then every
+ * HTML5 name, from the entities package, in its own case. A number that names
+ * no character (0, a surrogate, past U+10FFFF) is left as written, and one in
+ * U+0080 to U+009F stays a control character, which the strip removes: never
+ * the Windows-1252 character HTML5 maps it to, which the page doesn't show.
+ * @param {string} s
+ * @param {Readonly<Record<string, string>> | null} names
+ */
 function decodeEntities(s, names) {
   return s.replace(/&(?:#([0-9]{1,7});?|#[xX]([0-9A-Fa-f]{1,6});?|([A-Za-z][A-Za-z0-9]{1,31});)/g, (all, dec, hex, name) => {
     if (name !== undefined) {
       const key = name.toLowerCase();
-      return Object.hasOwn(names, key) ? names[key] : all;
+      if (Object.hasOwn(names ?? FLOOR_NAMED, key)) return (names ?? FLOOR_NAMED)[key];
+      return names === null ? decodeHtml5(all) : all;
     }
     const cp = dec !== undefined ? Number(dec) : parseInt(hex, 16);
     if (cp === 0 || cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff)) return all;
@@ -1060,16 +1084,17 @@ function removeAll(s, re) {
 /**
  * The text as a reader sees it: what `strip` removes (invisible and control
  * characters unless another is given), markdown escapes and inline tags
- * removed, entities decoded (names from `names`) and NFKC applied, repeated
+ * removed, entities decoded (the floor's and HTML5's names, or only those in
+ * `names` when given) and NFKC applied, repeated
  * until nothing changes, at most five rounds. HTML comments are removed with
  * their contents, as the page shows them; with `keepComments`, only their
  * markers go, as the source shows them.
  * @param {string} text
  * @param {boolean} [keepComments]
  * @param {(s: string) => string} [strip]
- * @param {Readonly<Record<string, string>>} [names]
+ * @param {Readonly<Record<string, string>> | null} [names]
  */
-export function normalise(text, keepComments = false, strip = stripUnseen, names = NAMED) {
+export function normalise(text, keepComments = false, strip = stripUnseen, names = null) {
   let s = text;
   for (let round = 0; round < 5; round += 1) {
     const unmarked = removeAll(strip(s), keepComments ? COMMENT_MARK_RE : COMMENT_RE);
@@ -1083,15 +1108,15 @@ export function normalise(text, keepComments = false, strip = stripUnseen, names
 /**
  * The six normalised copies of a text, which the scan reads: three readings,
  * each with HTML comments removed with their contents, and with only their
- * markers removed. One strips control characters and decodes every name in
- * `NAMED`. One keeps control characters, which can hold a tag together (`<b`, a
+ * markers removed. One strips control characters and decodes every HTML5 name
+ * and the floor's. One keeps control characters, which can hold a tag together (`<b`, a
  * form feed, `c="x">`), and decodes every name. The last is the floor's: it
  * keeps control characters and decodes the floor's names only, since an added
  * name can turn visible text into a tag. So the floor's two copies are among
  * the six.
  */
 function copies(text) {
-  return /** @type {[(s: string) => string, Readonly<Record<string, string>>][]} */ ([[stripUnseen, NAMED], [stripInvisible, NAMED], [stripInvisible, FLOOR_NAMED]])
+  return /** @type {[(s: string) => string, Readonly<Record<string, string>> | null][]} */ ([[stripUnseen, null], [stripInvisible, null], [stripInvisible, FLOOR_NAMED]])
     .flatMap(([strip, names]) => [normalise(text, false, strip, names), normalise(text, true, strip, names)]);
 }
 
@@ -2355,8 +2380,10 @@ function isEntry() {
 }
 
 if (isEntry()) {
-  main().catch(() => {
-    process.stdout.write('the poster failed before sending\nRESULT: unavailable\n');
+  main().catch(e => {
+    // A missing package names itself and the step that installs it.
+    const why = e instanceof DepsMissing ? `${e.message}\n${e.next}` : 'the poster failed before sending';
+    process.stdout.write(`${why}\nRESULT: unavailable\n`);
     process.exitCode = 4;
   });
 }

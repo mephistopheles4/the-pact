@@ -4,7 +4,12 @@
 // parser. One copy, so every gate module reads a file the same way.
 //
 // Nothing here runs on import, and nothing here echoes a file's content.
-// Node 20 or later, ESM, no imports.
+// Node 24 or later, ESM. Imports node: built-ins, and loads the pact's npm
+// packages (pact/deps, PACT-290) through depsRequire only.
+
+import { existsSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
 
 const MAX_BYTES = 1024 * 1024;
 const CHARACTER_HITS_MAX = 20;
@@ -52,7 +57,6 @@ const inKit = rel => BUILDER_KIT.includes(rel) || BUILDER_KIT_PATTERNS.some(re =
 const PINNED = Object.freeze(['stop-and-escalate']);
 
 const SEGMENT_RE = /^[A-Za-z0-9._-]+$/;
-const JSON_SCALAR_RE = /^(?:true|false|null|-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][-+]?[0-9]+)?)/;
 const JSON_DEPTH_MAX = 64;
 
 // ---------------------------------------------------------------- output
@@ -161,6 +165,45 @@ function scanText(buf, file, report) {
   return hits > 0 ? null : text;
 }
 
+// ---------------------------------------------------------------- the pact's packages
+
+// The pact's npm packages (PACT-290): Node's resolution, rooted at the first
+// manifest found. In a clone or the install's stage that is pact/deps beside
+// gate/; in the builder kit (~/.pact/builder/gate/) it is ~/.pact/deps, where
+// the install puts them (PACT-294).
+const DEPS_ROOTS = Object.freeze(['../pact/deps/package.json', '../../deps/package.json']);
+const DEPS_NEXT = "NEXT: in a clone, run npm ci --prefix pact/deps --ignore-scripts --no-bin-links at the repo root; for the installed builder kit, run the pact's install dry run and apply it, which puts the packages in ~/.pact/deps. Then run again.";
+/** @type {Map<string, any>} */
+const depsLoaded = new Map();
+
+/** A package would not load. Never a Refused, so no reader takes it for a fault in a file; `next` is its NEXT line. */
+class DepsMissing extends Error {
+  constructor(/** @type {string} */ why) {
+    super(why);
+    this.next = DEPS_NEXT;
+  }
+}
+
+/**
+ * One of the pact's npm packages, loaded once. Throws DepsMissing when no
+ * manifest is found or the package won't load.
+ * @param {string} name
+ * @returns {any}
+ */
+function depsRequire(name) {
+  if (depsLoaded.has(name)) return depsLoaded.get(name);
+  const manifest = DEPS_ROOTS.map(rel => fileURLToPath(new URL(rel, import.meta.url))).find(f => existsSync(f));
+  if (manifest === undefined) throw new DepsMissing("the pact's npm packages are not here: no pact/deps/package.json beside gate/, and no ~/.pact/deps/package.json");
+  let lib;
+  try {
+    lib = createRequire(manifest)(name);
+  } catch {
+    throw new DepsMissing(`the pact's npm package ${name} would not load from the node_modules beside the manifest it found`);
+  }
+  depsLoaded.set(name, lib);
+  return lib;
+}
+
 // ---------------------------------------------------------------- the strict JSON reader
 
 /**
@@ -179,67 +222,50 @@ function readStrictJson(buf) {
   }
   if (text.charCodeAt(0) === 0xfeff) throw new Refused('read', 'a byte-order mark');
   const notJson = () => new Refused('read', 'not valid JSON');
-  let i = 0;
-  const space = () => {
-    while (i < text.length && ' \t\n\r'.includes(text[i])) i += 1;
-  };
-  const string = () => {
-    const start = i;
-    i += 1;
-    while (i < text.length && text[i] !== '"') i += text[i] === '\\' ? 2 : 1;
-    if (i >= text.length) throw notJson();
-    i += 1;
-    try {
-      return JSON.parse(text.slice(start, i));
-    } catch {
-      throw notJson();
-    }
-  };
-  // Each list and object closes with `end`, its members split by commas.
-  const members = (end, member) => {
-    i += 1;
-    space();
-    if (text[i] === end) {
-      i += 1;
-      return;
-    }
-    for (;;) {
-      member();
-      space();
-      const d = text[i];
-      i += 1;
-      if (d === end) return;
-      if (d !== ',') throw notJson();
-    }
-  };
-  const value = depth => {
+  // jsonc-parser walks the text as strict JSON: no comment, no trailing comma.
+  // The walk holds the depth cap and the duplicate-key test; JSON.parse then
+  // reads the value, the last word on numbers, strings and what follows.
+  /** @type {Set<string>[]} */
+  const seen = [];
+  let depth = 0;
+  const deeper = () => {
     if (depth > JSON_DEPTH_MAX) throw new Refused('read', 'nested too deeply');
-    space();
-    const c = text[i];
-    if (c === '{') {
-      const seen = new Set();
-      members('}', () => {
-        space();
-        if (text[i] !== '"') throw notJson();
-        const k = string().toLowerCase();
-        if (seen.has(k)) throw new Refused('duplicate', 'a key seen twice in one object (compared exactly and case-folded)');
-        seen.add(k);
-        space();
-        if (text[i] !== ':') throw notJson();
-        i += 1;
-        value(depth + 1);
-      });
-    } else if (c === '[') members(']', () => value(depth + 1));
-    else if (c === '"') string();
-    else {
-      const m = JSON_SCALAR_RE.exec(text.slice(i, i + 400));
-      if (!m) throw notJson();
-      i += m[0].length;
-    }
   };
-  value(0);
-  space();
-  if (i !== text.length) throw notJson();
+  depsRequire('jsonc-parser').visit(
+    text,
+    {
+      onObjectBegin: () => {
+        deeper();
+        depth += 1;
+        seen.push(new Set());
+      },
+      onObjectEnd: () => {
+        depth -= 1;
+        seen.pop();
+      },
+      onArrayBegin: () => {
+        deeper();
+        depth += 1;
+      },
+      onArrayEnd: () => {
+        depth -= 1;
+      },
+      onLiteralValue: deeper,
+      onObjectProperty: (/** @type {string} */ property) => {
+        const k = property.toLowerCase();
+        const keys = seen.at(-1);
+        if (keys.has(k)) throw new Refused('duplicate', 'a key seen twice in one object (compared exactly and case-folded)');
+        keys.add(k);
+      },
+      onComment: () => {
+        throw notJson();
+      },
+      onError: () => {
+        throw notJson();
+      },
+    },
+    { disallowComments: true, allowTrailingComma: false, allowEmptyContent: false },
+  );
   try {
     return JSON.parse(text);
   } catch {
@@ -321,7 +347,10 @@ export {
   isInvisible,
   isRefused,
   scanText,
-  JSON_SCALAR_RE,
+  DEPS_NEXT,
+  DEPS_ROOTS,
+  DepsMissing,
+  depsRequire,
   JSON_DEPTH_MAX,
   readStrictJson,
   SEGMENT_RE,

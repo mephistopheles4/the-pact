@@ -23,7 +23,6 @@ const MOVED = [
   'isRefused',
   'scanText',
   // the strict JSON reader
-  'JSON_SCALAR_RE',
   'JSON_DEPTH_MAX',
   'readStrictJson',
   // the safe-path test and the name filter

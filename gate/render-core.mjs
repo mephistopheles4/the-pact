@@ -217,7 +217,7 @@
 import { createHash } from 'node:crypto';
 import { closeSync, constants, lstatSync, openSync, readSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { DEFAULT_COMMANDS, MARKER_RE, MAX_BYTES, PACT_COMMANDS, PACT_TOOLS, Refused, Report, SEGMENT_RE, fillSensitive, readStrictJson, scanText } from './shared.mjs';
+import { DEFAULT_COMMANDS, MARKER_RE, MAX_BYTES, PACT_COMMANDS, PACT_TOOLS, Refused, Report, SEGMENT_RE, DepsMissing, depsRequire, fillSensitive, readStrictJson, scanText } from './shared.mjs';
 
 // The open marks this version knows. Hard-coded, so no file can add one.
 // Adding a mark is a change to this list and to the pact source, a spec
@@ -1512,26 +1512,16 @@ function swapsFor(lines, pairs, values, edits, digest, report, agents = [], tool
 
 /**
  * The render with `swaps` applied and open-mark lines stripped, and the
- * unified diff from the no-configuration render to it. The diff's hunks come
- * from the swaps themselves, with up to three lines of context.
+ * unified diff from the no-configuration render to it.
  */
 function apply(lines, swaps) {
   const at = new Map(swaps.map(s => [s.begin, s]));
   const def = [];
   const cfg = [];
-  const changes = []; // { a, b, old, neu }: positions in def and cfg
   for (let i = 0; i < lines.length; i += 1) {
     const s = at.get(i);
     if (s) {
-      const old = lines.slice(s.begin + 1, s.end);
-      // The hunk holds only the lines that differ: lines the part keeps at
-      // either end are context.
-      let head = 0;
-      while (head < old.length && head < s.with.length && old[head].equals(s.with[head])) head += 1;
-      let tail = 0;
-      while (tail < old.length - head && tail < s.with.length - head && old[old.length - 1 - tail].equals(s.with[s.with.length - 1 - tail])) tail += 1;
-      changes.push({ a: def.length + head, b: cfg.length + head, old: old.slice(head, old.length - tail), neu: s.with.slice(head, s.with.length - tail) });
-      def.push(...old);
+      def.push(...lines.slice(s.begin + 1, s.end));
       cfg.push(...s.with);
       i = s.end; // the part's end mark line is stripped too
       continue;
@@ -1540,45 +1530,32 @@ function apply(lines, swaps) {
     def.push(lines[i]);
     cfg.push(lines[i]);
   }
-  return { rendered: joinLines(cfg), diff: unifiedDiff(def, cfg, changes) };
+  const rendered = joinLines(cfg);
+  return { rendered, diff: unifiedDiff(joinLines(def), rendered) };
 }
 
 const CONTEXT = 3;
 
-function unifiedDiff(def, cfg, changes) {
-  const real = changes.filter(c => c.old.length !== c.neu.length || c.old.some((l, i) => !l.equals(c.neu[i])));
-  if (!real.length) return Buffer.alloc(0);
-  // The last element of a file ending in a line feed is the empty text after
-  // it, not a line; it is never context.
-  const defLen = def.length && def[def.length - 1].length === 0 ? def.length - 1 : def.length;
-  const groups = [];
-  for (const c of real) {
-    const g = groups[groups.length - 1];
-    if (g && c.a - (g[g.length - 1].a + g[g.length - 1].old.length) <= 2 * CONTEXT) g.push(c);
-    else groups.push([c]);
+/**
+ * The unified diff from `defBuf` to `cfgBuf`, with up to three lines of
+ * context, from the diff package (jsdiff). Empty when the two are the same.
+ * Every hunk line starts with a space, `-` or `+`: the package's "\ No newline
+ * at end of file" lines are left out, as this diff never marked one.
+ * @param {Buffer} defBuf
+ * @param {Buffer} cfgBuf
+ */
+function unifiedDiff(defBuf, cfgBuf) {
+  if (defBuf.equals(cfgBuf)) return Buffer.alloc(0);
+  const patch = depsRequire('diff').structuredPatch('default/CLAUDE.md', 'configured/CLAUDE.md', defBuf.toString('utf8'), cfgBuf.toString('utf8'), undefined, undefined, { context: CONTEXT });
+  if (!patch.hunks.length) return Buffer.alloc(0);
+  // An empty side starts before line 1, as `diff -u` writes it.
+  const from = (/** @type {number} */ start, /** @type {number} */ len) => `${len ? start : start - 1},${len}`;
+  const out = ['--- default/CLAUDE.md\n+++ configured/CLAUDE.md\n'];
+  for (const h of patch.hunks) {
+    out.push(`@@ -${from(h.oldStart, h.oldLines)} +${from(h.newStart, h.newLines)} @@\n`);
+    for (const l of h.lines) if (!l.startsWith('\\')) out.push(`${l}\n`);
   }
-  const out = [Buffer.from('--- default/CLAUDE.md\n+++ configured/CLAUDE.md\n')];
-  const line = (sign, l) => out.push(Buffer.from(sign), l, Buffer.from([LF]));
-  for (const g of groups) {
-    const first = g[0];
-    const last = g[g.length - 1];
-    const startA = Math.max(0, first.a - CONTEXT);
-    const endA = Math.min(defLen, last.a + last.old.length + CONTEXT);
-    const startB = first.b - (first.a - startA);
-    const lenA = endA - startA;
-    const lenB = lenA + g.reduce((n, c) => n + c.neu.length - c.old.length, 0);
-    const from = (start, len) => `${len ? start + 1 : start},${len}`;
-    out.push(Buffer.from(`@@ -${from(startA, lenA)} +${from(startB, lenB)} @@\n`));
-    let a = startA;
-    for (const c of g) {
-      for (; a < c.a; a += 1) line(' ', def[a]);
-      for (const l of c.old) line('-', l);
-      for (const l of c.neu) line('+', l);
-      a = c.a + c.old.length;
-    }
-    for (; a < endA; a += 1) line(' ', def[a]);
-  }
-  return Buffer.concat(out);
+  return Buffer.from(out.join(''), 'utf8');
 }
 
 /** True when `path` is an empty folder that is not a link. */
@@ -1933,9 +1910,10 @@ export function check(argv) {
   const report = new Report();
   try {
     run(argv, report);
-  } catch {
-    // Never a pass, and never the error's text: it can quote a path or a file.
-    report.fail('internal', null, null, 'the renderer itself failed');
+  } catch (e) {
+    // Never a pass, and never the error's text: it can quote a path or a file. A missing package's own words quote neither.
+    if (e instanceof DepsMissing) report.fail('deps', null, null, e.message);
+    else report.fail('internal', null, null, 'the renderer itself failed');
   }
   report.lines.push(`RESULT: ${report.failed ? 'fail' : 'pass'}`);
   return { lines: report.lines, failed: report.failed };

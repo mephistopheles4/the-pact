@@ -64,7 +64,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { AGENT_EFFORTS, CONFIG_REL, DEFAULT_COMMANDS, DEFAULT_CONFIG_DIR, GUARD_FORMATS, HARNESS_ID_RE, NEUTRAL_REL, PACT_COMMANDS, PACT_ID, RECORD_REL, RENDERED_REL, Refusal, TOOL_TABLES, builtParts, formatPlain, parseRecord } from '../gate/install-core.mjs';
 import { KNOWN_REL, chooseHarnesses, configHarnesses, parseKnown, resolveHarnesses } from '../gate/harnesses.mjs';
 import { renderHarnesses, tierRows } from '../gate/harness-render.mjs';
-import { CLEANER_ASK, CLEANER_DENY, fillSensitive, isInvisible, isRefused, listJoin, readStrictJson, Refused, Report, scanText, wrap } from '../gate/shared.mjs';
+import { CLEANER_ASK, CLEANER_DENY, DEPS_NEXT, DepsMissing, depsRequire, fillSensitive, isInvisible, isRefused, listJoin, readStrictJson, Refused, Report, scanText, wrap } from '../gate/shared.mjs';
 import { DEFAULT_PARTS, PART_MARKS, acrossColumn, acrossRows, compileParts, compilePlaybook, compilePlaybooks, copyParts, modelsProblems, partsProblems, partsTexts, dropRetired, reconcileTiers, RETIRED_AGENTS, sensitiveSetting, skillsProblems, upgradeParts } from './parts.mjs';
 
 export const PAGE_REL = 'builder/scriptorium.html';
@@ -1173,6 +1173,7 @@ export const NEXT_FOR = Object.freeze({
   path: 'NEXT: give a page path the REFUSE line allows (a new file outside the repository, in a folder that exists), then run again.',
   write: "NEXT: check that the page's folder may be written and has room, then run again.",
   node: `NEXT: install Node ${NODE_FLOOR} or later and run the builder again.`,
+  deps: DEPS_NEXT,
 });
 
 function printCheck(name, r) {
@@ -1216,6 +1217,8 @@ function main(argv) {
     process.exitCode = 1;
     return;
   }
+  // The strict JSON reader and the renderer's diff load these (PACT-294): a kit without them stops here, with the step that installs them.
+  for (const name of ['jsonc-parser', 'diff']) depsRequire(name);
   const opts = { check: false, builder: null, out: null, texts: false, overview: null };
   for (let i = 0; i < argv.length; i += 1) {
     if (argv[i] === '--check') opts.check = true;
@@ -1307,4 +1310,13 @@ function main(argv) {
     : 'NOTE the page holds your lists, every preset listed from your presets folder and any agent files in plain text: you may delete the file when you are done with it\n');
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main(process.argv.slice(2));
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  try {
+    main(process.argv.slice(2));
+  } catch (e) {
+    // A package the strict JSON reader needs would not load (PACT-294): say so and how to install it.
+    if (!(e instanceof DepsMissing)) throw e;
+    process.stdout.write(`REFUSE ${e.message}\n${NEXT_FOR.deps}\n`);
+    process.exitCode = 1;
+  }
+}
