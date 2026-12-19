@@ -1,5 +1,7 @@
 # The identity guard reads the repo itself and fails closed
 
+Superseded by [ADR 0216](0216-agent-identity-comes-from-gh-app-auth.md) (2026-12-18): the guard checks the identity state the install wrote and Antigravity's exact forms; the parser, the plain-text `.git` readers and the Antigravity rewrite are gone.
+
 PACT-119 and PACT-215. This gathers the reasons and the rejected options of specs [0010](https://github.com/mephistopheles4/the-pact/blob/ea956b7ee75e31d6252c3f13e44441d1aee31fb9/docs/spec/0010-agent-identity-guard.md) and [0032](https://github.com/mephistopheles4/the-pact/blob/ea956b7ee75e31d6252c3f13e44441d1aee31fb9/docs/spec/0032-antigravity-identity-invocation.md), which the repo no longer holds (PACT-269). How it works today is in [Agent identity](../agent-identity.md). [ADR 0192](0192-a-sessions-identity-comes-from-its-environment.md) and [ADR 0197](0197-the-gh-environment-holds-on-every-cell.md) say where the gh environment answers in its place.
 
 ## Decision

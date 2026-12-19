@@ -1832,6 +1832,18 @@ function appAuthWords(prog, args) {
 
 const APP_AUTH_REASON = `The pact's guard blocks this gh-app-auth call: a session runs only its exec, its list and its help. NEXT: run gh as ${GH_FORM}, or gh app-auth list to see the apps; every other gh-app-auth command is the owner's, in their own terminal.`;
 const EXEC_CHILD_REASON = `The pact's guard blocks this gh app-auth exec: it runs gh and nothing else. NEXT: run ${GH_FORM}.`;
+const GIT_ESCAPE_REASON = "The pact's guard blocks git rebase -x and --exec, --upload-pack and --receive-pack: each runs a program, and git's push, fetch and pull run outside the sandbox. NEXT: run the git command without it.";
+
+/** Whether git's words take `rebase -x`/`--exec`, or `--upload-pack`/`--receive-pack`, as spelled out in full: a mistake catch. */
+function gitEscapeAt(/** @type {string[]} */ tokens, /** @type {number} */ at) {
+  if (at >= tokens.length || programName(tokens[at]) !== 'git') return false;
+  const words = tokens.slice(at + 1);
+  const named = (/** @type {string} */ n) => words.some(a => a === n || a.startsWith(`${n}=`));
+  const sub = words.find((w, i) => !w.startsWith('-') && !GIT_GLOBAL_VALUE_OPTS.has(words[i - 1] ?? ''));
+  if (sub === 'rebase' && (named('--exec') || words.some(a => /^-[A-Za-z]*x/.test(a)))) return true;
+  return named('--upload-pack') || named('--receive-pack');
+}
+
 const GIT_CREDENTIAL_REASON = "The pact's guard blocks git credential fill, approve and reject, and git's credential helpers run by hand, which hand out or change a stored credential. NEXT: run the git command that needs it; git asks its helper itself.";
 
 /**
@@ -2602,6 +2614,7 @@ export function answerCall({ command, provider, env = process.env, tableFile = T
         }
         // The token's reach: git hands out no stored credential.
         if (gitCredentialAt(tokens, pAt, p)) identityDeny ??= { decision: 'deny', id: 'identity-token-reach', reason: GIT_CREDENTIAL_REASON };
+        if (gitEscapeAt(tokens, pAt)) identityDeny ??= { decision: 'deny', id: 'identity-git-escape', reason: GIT_ESCAPE_REASON };
       }
       // Antigravity's row: gh and git reach GitHub only in their forms.
       if (agGitconfig !== null && agMode && identityDeny === null) {

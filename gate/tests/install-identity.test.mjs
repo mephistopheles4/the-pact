@@ -11,6 +11,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync,
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import * as core from '../install-core.mjs';
+import { literalHomePath } from '../harness-render.mjs';
 import { findProgram, identityStep, parseStepArgs, strayDataFiles } from '../install-identity.mjs';
 import { tempDir } from './tree.mjs';
 
@@ -360,17 +361,57 @@ test('PACT-287 claim 5: a gh-app-auth key in the apply\'s own environment warns 
   for (const c of w.calls.filter(c => c.args[0] === 'app-auth')) assert.deepEqual(Object.keys(c.env).filter(k => /^GH_APP_/i.test(k)), ['GH_APP_AUTH_CONFIG']);
 });
 
-test('PACT-287 claim 19: the step refuses an app of another owner, one with an event, one asking a permission beyond the list, and an installation on all repositories', t => {
+test('PACT-287 claim 19: the step refuses an app of another owner and one with an event', t => {
   for (const [opts, rule, says] of [
     [{ appOwner: 1 }, 'identity-app-owner'],
     [{ events: ['push'] }, 'identity-app-events'],
-    [{ permissions: { contents: 'write', administration: 'write' } }, 'identity-app-permissions', /: administration\.$/],
-    [{ selection: 'all' }, 'identity-install-all'],
     [{ pattern: 'github.com/some-owner/*' }, 'identity-config-pattern'],
   ]) {
     const w = world(t, opts);
     refusedWith(w, w.step(), rule, says);
     assert.equal(existsSync(join(w.home, '.pact', 'github.json')), false, rule);
+  }
+});
+
+test('PACT-287 decision 253: for Codex the step writes its rules file, which runs the app\'s gh form and git\'s writes outside the sandbox', { skip: realGit === null && 'no git on PATH' }, t => {
+  const w = world(t, { provider: 'codex' });
+  assert.equal(w.step(), 0, w.out.join('\n'));
+  assert.equal(readFileSync(join(w.home, ...core.CODEX_IDENTITY_RULES_REL.split('/')), 'utf8'), core.codexIdentityRulesText());
+  assert.ok(w.out.some(l => l.includes(`: wrote ~/${core.CODEX_IDENTITY_RULES_REL};`)), w.out.join('\n'));
+  assert.equal(existsSync(join(world(t).home, ...core.CODEX_IDENTITY_RULES_REL.split('/'))), false, 'not for another provider');
+});
+
+test('PACT-287 decision 253: for Antigravity the step sets its two grants, drops those naming gh-app.mjs, keeps the owner\'s grants and keys as Antigravity wrote them, and refuses a config it can\'t read', { skip: realGit === null && 'no git on PATH' }, t => {
+  const w = world(t, { provider: 'antigravity' });
+  const file = join(w.home, ...core.ANTIGRAVITY_CONFIG_REL.split('/'));
+  const stale = ['command(node C:/Users/x/.pact/tools/gh-app.mjs)', 'command(unsandboxed(regex:node C:/Users/x/\\.pact/tools/gh-app\\.mjs gh --provider antigravity [^;&|`$()]+))'];
+  const mine = ['read_url(github.com)', 'command(regex:^a&b$)'];
+  mkdirSync(dirname(file), { recursive: true });
+  const before = JSON.stringify({ plugins: { p: { v: 1 } }, userSettings: { globalPermissionGrants: { allow: [mine[0], ...stale, mine[1]], deny: ['x'] }, other: true } }, null, 2).replace(/&/g, '\\u0026');
+  writeFileSync(file, before);
+  assert.equal(w.step(), 0, w.out.join('\n'));
+  const text = readFileSync(file, 'utf8');
+  const doc = JSON.parse(text);
+  const literal = literalHomePath(w.home, '.pact/gh-app-antigravity.gitconfig', process.platform);
+  assert.deepEqual(doc.userSettings.globalPermissionGrants.allow, [...mine, ...core.antigravityIdentityGrants('some-owner', literal.isLiteral ? literal.text : null)]);
+  // The git grant runs push, fetch or pull right after the form, and nothing else.
+  const gitGrant = new RegExp(core.antigravityIdentityGrants('some-owner', '/h/g')[1].slice('command(unsandboxed(regex:'.length, -2));
+  for (const ok of ['push origin x', 'fetch', 'pull --rebase']) assert.ok(gitGrant.test(`git -c "include.path=/h/g" ${ok}`), ok);
+  for (const no of ['commit -m x', 'status', '-C x push', 'pushx']) assert.equal(gitGrant.test(`git -c "include.path=/h/g" ${no}`), false, no);
+  assert.deepEqual([doc.plugins, doc.userSettings.globalPermissionGrants.deny, doc.userSettings.other], [{ p: { v: 1 } }, ['x'], true]);
+  assert.ok(!text.includes('&') && text.includes('\\u0026'), 'escaped as Antigravity writes it');
+  assert.ok(w.out.some(l => /removed 2 grant\(s\) for the retired gh-app\.mjs$/.test(l)), w.out.join('\n'));
+  assert.equal(w.step(), 0, w.out.join('\n'));
+  assert.equal(readFileSync(file, 'utf8'), text, 'a second run changes nothing');
+  writeFileSync(file, '{ not json');
+  refusedWith(w, w.step(), 'identity-antigravity-config', /is not a JSON object the install reads\.$/);
+});
+
+test('PACT-287 claim 19: the step takes an app with any permission the owner granted, and an installation on all repositories, and says which', { skip: realGit === null && 'no git on PATH' }, t => {
+  for (const opts of [{ permissions: { contents: 'write', administration: 'write', workflows: 'write' } }, { selection: 'all' }]) {
+    const w = world(t, opts);
+    assert.equal(w.step(), 0, w.out.join('\n'));
+    assert.ok(w.out.some(l => new RegExp(`installed on ${opts.selection ?? 'selected'} repositories$`).test(l)), w.out.join('\n'));
   }
 });
 

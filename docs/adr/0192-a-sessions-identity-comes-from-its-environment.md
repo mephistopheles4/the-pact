@@ -1,5 +1,7 @@
 # A session's identity comes from its environment
 
+Amended by [ADR 0216](0216-agent-identity-comes-from-gh-app-auth.md) (`PACT-287`, 2026-12-18): the placeholder login and the empty token keys stay, beside `GH_APP_AUTH_CONFIG`; the shim, the `PATH` snapshot and `PACT_GH_PROVIDER` are gone.
+
 Framed by [ADR 0175](0175-the-machine-is-trusted-and-guards-catch-mistakes.md): the guard catches mistakes and ordinary command shapes, not a session set on getting past it.
 
 Amended by `PACT-258` (2026-12-10, the PACT-254 spec's S3): the guard no longer checks for overrides. Every `identity-env-*` row is deleted, and so are the hook's two text matchers (a call naming the gh config folder, and `env` with an option), on the owner's word that they "should be removed completely"; in the guard audit they refused 53 calls, every one a mention. The rows that remain refuse only what changes who `gh` or `git` acts as or hands out a credential, load for every harness, match a command rather than text, and are no longer Claude Code deny rules. A command that changes its own environment reaches the owner's login (threat model, R14). The environment itself, and the hook's state checks, stand.

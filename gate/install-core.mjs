@@ -394,7 +394,8 @@ export const NEXT_FOR = Object.freeze({
   'identity-gh-missing': 'NEXT: install GitHub CLI (gh) and sign in with gh auth login in your own terminal, then run the install again.',
   'identity-gh': IDENTITY_AGAIN,
   'identity-manifest': `NEXT: run gh extension remove app-auth in your own terminal, then run the install again; it installs the pinned release.`,
-  'identity-install-read': "NEXT: the owner installs the app on the repository the line names, with only selected repositories, then runs the install again.",
+  'identity-install-read': "NEXT: the owner installs the app on the repository the line names, then runs the install again.",
+  'identity-antigravity-config': "NEXT: make ~/.gemini/config/config.json a plain JSON file, as Antigravity writes it (open and close Antigravity once), then run the install again.",
   'identity-digest-remove': 'NEXT: run gh extension remove app-auth in your own terminal, then stop and tell the owner: the gh-app-auth binary gh installed is not the pinned release.',
   'identity-digest': 'NEXT: stop and tell the owner: the gh-app-auth binary gh installed is not the pinned release, so the install removed it. Run the install again only once the owner has checked why.',
   'identity-digest-unpinned': 'NEXT: stop and tell the owner: this commit pins no digest for this platform\'s gh-app-auth, so a pact change must add it before the switch can be on here.',
@@ -405,8 +406,6 @@ export const NEXT_FOR = Object.freeze({
   'identity-app-id': IDENTITY_SETUP,
   'identity-app-owner': 'NEXT: the owner sets up an app they own, with the command the dry run printed, then runs the install again.',
   'identity-app-events': "NEXT: the owner turns off the app's webhook and every event on its GitHub page, then runs the install again.",
-  'identity-app-permissions': "NEXT: the owner takes the permissions the line names off the app on its GitHub page, then runs the install again.",
-  'identity-install-all': "NEXT: the owner sets the app's installation to selected repositories only on GitHub, then runs the install again.",
   'identity-pin-owner': `NEXT: set up every provider's app for the same owner, or move ~/.pact/github.json aside, ${DRY_AGAIN}`,
   'identity-readback': IDENTITY_AGAIN,
   'identity-write': IDENTITY_AGAIN,
@@ -2841,8 +2840,6 @@ export function ghAppAuthAsset(platform, arch) {
 export const GH_APP_AUTH_DATA_REL = '.config/gh/extensions/gh-app-auth';
 /** The files the install expects in that folder: the default config, Antigravity's. Anything else there is refused. */
 export const GH_APP_AUTH_DATA_KNOWN = Object.freeze(['config.yml']);
-/** The permissions an agent app may hold (PACT-287 S3.D6); any other refuses. */
-export const IDENTITY_APP_PERMISSIONS = Object.freeze(['contents', 'pull_requests', 'issues', 'metadata']);
 /** The repository the installation read runs against when the pact clone's origin is not under the pinned owner. */
 export const IDENTITY_CHECK_REPO = 'the-pact';
 /**
@@ -2861,6 +2858,16 @@ export const GH_ENV_KEYS = Object.freeze(['GH_CONFIG_DIR', 'GH_TOKEN', 'GITHUB_T
 export const IDENTITY_ENV_KEYS = Object.freeze(['GIT_CONFIG_GLOBAL', 'GIT_TERMINAL_PROMPT', 'GCM_INTERACTIVE', 'GIT_ASKPASS', ...GH_ENV_KEYS, 'GH_APP_AUTH_CONFIG']);
 /** The keys an older install set and the switch no longer does: read from the record, and dropped on the next apply while still as recorded. */
 export const IDENTITY_ENV_RETIRED = Object.freeze(['PACT_GH_PROVIDER', 'PATH']);
+/**
+ * A recorded settings entry for a retired identity key that the live settings no longer hold at all. The apply removes
+ * such a key, so its absence is the state the apply makes, not drift; a value changed in place still is.
+ */
+export function retiredEntryGone(entry, live) {
+  const [top, name = ''] = String(entry.key).split('.');
+  if (top !== 'env' || !IDENTITY_ENV_RETIRED.includes(name)) return false;
+  const env = isMap(live.get('env')) ? live.get('env') : new Map();
+  return !env.has(name);
+}
 const IDENTITY_ENV_KNOWN = Object.freeze([...IDENTITY_ENV_KEYS, ...IDENTITY_ENV_RETIRED]);
 /** Every gh-app-auth key a harness environment must not carry: any `GH_APP_*` key but the config's. Names only. */
 export const strayAppKeys = (/** @type {Iterable<string>} */ keys) => [...keys].filter(k => /^GH_APP_/i.test(k) && k !== 'GH_APP_AUTH_CONFIG').sort();
@@ -2992,6 +2999,94 @@ export const IDENTITY_ENV_HIDDEN = Object.freeze({ GIT_CONFIG_GLOBAL: 'the agent
  */
 // Old identity files the upgrade removes (PACT-287 S3.D12).
 export const IDENTITY_OLD_FILES = Object.freeze(['.pact/gh-path.json', '.pact/gh-app-calls.json']);
+
+// ------------------------------------------------------------ each harness runs the app's forms outside its sandbox
+
+/** Codex's rules file the identity step writes: Codex runs what it allows outside its sandbox, with no prompt. */
+export const CODEX_IDENTITY_RULES_REL = '.codex/rules/pact-identity.rules';
+/** git's subcommands that reach GitHub with the app's token, the only git that runs outside each sandbox. */
+export const IDENTITY_GIT_NETWORK = Object.freeze(['fetch', 'pull', 'push']);
+/**
+ * The text of Codex's rules file under agent-identity. Inside Codex's sandbox, gh can't reach gh-app-auth (on Windows
+ * the sandbox has a data folder of its own) and git's credential helper can't either, so `gh app-auth exec --repo …`
+ * and git's push, fetch and pull run outside it, as the app, under the environment the install wrote. Everything
+ * else, commits included, stays under Codex's own sandbox and approval, which keep `.git` read-only. The pact's guard
+ * reads each call first: an exec runs gh and nothing else, and a git call whose first word is an option, such as
+ * `-c`, matches no rule here.
+ */
+export function codexIdentityRulesText() {
+  const list = IDENTITY_GIT_NETWORK.map(w => `"${w}"`).join(', ');
+  return [
+    '# Written by the pact\'s install while agent-identity is on, and removed when it goes off. Edits here are lost.',
+    '# Codex runs a command these rules allow outside its sandbox, with no prompt: the app\'s gh form, and git\'s',
+    '# push, fetch and pull. Commits and the rest stay under Codex\'s sandbox. The pact\'s guard reads each call first.',
+    'prefix_rule(',
+    '    pattern = ["gh", "app-auth", "exec", "--repo"],',
+    '    decision = "allow",',
+    '    justification = "The app\'s gh form needs gh-app-auth, which Codex\'s sandbox can\'t reach.",',
+    '    match = ["gh app-auth exec --repo github.com/owner/repo -- gh pr view 1"],',
+    '    not_match = ["gh api user", "gh app-auth list"],',
+    ')',
+    'prefix_rule(',
+    `    pattern = ["git", [${list}]],`,
+    '    decision = "allow",',
+    '    justification = "git\'s credential helper is gh-app-auth, which Codex\'s sandbox can\'t reach; the agent gitconfig makes these the app\'s.",',
+    '    match = ["git push origin main", "git fetch origin", "git pull"],',
+    '    not_match = ["git commit -m x", "git -c credential.helper=x push", "git config user.name x"],',
+    ')',
+    '',
+  ].join('\n');
+}
+
+/** Antigravity's own config file, where its permission grants live. */
+export const ANTIGRAVITY_CONFIG_REL = '.gemini/config/config.json';
+const reEscape = (/** @type {string} */ s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const GRANT_TAIL = '[^;&|`$()<>\\r\\n]+$))';
+const GRANT_GH = 'command(unsandboxed(regex:^gh app-auth exec --repo github\\.com/';
+const GRANT_GIT = 'command(unsandboxed(regex:^git -c "include\\.path=';
+const GRANT_GIT_TAIL = `(?:${IDENTITY_GIT_NETWORK.join('|')})(?: [^;&|\`$()<>\\r\\n]+)?$))`;
+/**
+ * Antigravity's grants for its two forms (PACT-287 S3.D8), each run outside its sandbox with no prompt: gh through
+ * exec on a repository under the pinned owner, and git's push, fetch or pull with the agent gitconfig's literal path
+ * (no other option between them). Commits and the rest stay in Antigravity's sandbox. Without a literal
+ * path (a home folder a quoted shell word would change), the git grant is left out.
+ */
+export function antigravityIdentityGrants(owner, gitconfigLiteral) {
+  return [
+    `${GRANT_GH}${reEscape(owner)}/[A-Za-z0-9._-]+ -- gh ${GRANT_TAIL}`,
+    ...(gitconfigLiteral ? [`${GRANT_GIT}${reEscape(gitconfigLiteral)}" ${GRANT_GIT_TAIL}`] : []),
+  ];
+}
+/** Whether a grant is the pact's to replace: one of its identity grants, or one naming the retired gh-app.mjs. */
+const pactGrant = (/** @type {unknown} */ g) => typeof g === 'string' && (g.startsWith(GRANT_GH) || g.startsWith(GRANT_GIT) || /\.pact\/tools\/gh-app\\?\.mjs/.test(g));
+/**
+ * Antigravity's config text with `wanted` as the pact's grants in `userSettings.globalPermissionGrants.allow`: the
+ * pact's earlier grants and those naming gh-app.mjs go, every other grant and key stays, in order. Written as
+ * Antigravity writes it, two-space indent with `&`, `<` and `>` escaped. `{ changed: false }` when nothing moves;
+ * null when the text isn't a JSON object, or a key on the way is something else.
+ */
+export function antigravityGrantsNext(text, wanted) {
+  let doc;
+  try {
+    doc = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  const obj = (/** @type {unknown} */ v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+  if (!obj(doc)) return null;
+  if (doc.userSettings !== undefined && !obj(doc.userSettings)) return null;
+  const us = doc.userSettings ?? {};
+  if (us.globalPermissionGrants !== undefined && !obj(us.globalPermissionGrants)) return null;
+  const grants = us.globalPermissionGrants ?? {};
+  if (grants.allow !== undefined && !Array.isArray(grants.allow)) return null;
+  const allow = grants.allow ?? [];
+  const removed = allow.filter(pactGrant);
+  const next = [...allow.filter(g => !pactGrant(g)), ...wanted];
+  if (next.length === allow.length && next.every((g, i) => g === allow[i])) return { changed: false, removed: [] };
+  doc.userSettings = { ...us, globalPermissionGrants: { ...grants, allow: next } };
+  const body = JSON.stringify(doc, null, 2).replace(/[&<>]/g, c => `\\u00${c.charCodeAt(0).toString(16)}`);
+  return { changed: true, removed: removed.filter(g => !wanted.includes(g) && /gh-app\\?\.mjs/.test(g)), text: text.endsWith('\n') ? `${body}\n` : body };
+}
 export const IDENTITY_OLD_KEY_FOLDER = '.local/share/the-pact-gh-app';
 /** Whether a gitconfig's text names the old helper, gh-app.mjs. */
 export const oldHelperIn = (/** @type {string} */ text) => /^\s*helper\s*=.*gh-app\.mjs/im.test(text);
@@ -3261,25 +3356,24 @@ export function identityPatternOwner(patterns) {
 
 /**
  * The checks on a public `apps/<slug>` read (PACT-287 S3.D6): its id is the config's app id, its owner the pinned
- * owner, it takes no webhook event, and it asks no permission beyond IDENTITY_APP_PERMISSIONS. The first that fails,
- * as { rule, why } naming no value but the permission, or null.
+ * owner, and it takes no webhook event. Its permissions are the owner's to grant, so any pass (ADR 0216). The first
+ * that fails, as { rule, why } naming no value, or null.
  */
 export function identityAppProblem(app, { appId, ownerId }) {
   if (!app || typeof app !== 'object') return { rule: 'identity-read', why: "GitHub's answer for the app is not one the install reads." };
   if (app.id !== appId) return { rule: 'identity-app-id', why: "the app GitHub names by this slug has another app id than the config's." };
   if (app.owner?.id !== ownerId) return { rule: 'identity-app-owner', why: 'the app is owned by another account than the pinned owner.' };
   if (!Array.isArray(app.events) || app.events.length > 0) return { rule: 'identity-app-events', why: 'the app subscribes to webhook events; an agent app takes none.' };
-  const perms = app.permissions && typeof app.permissions === 'object' ? Object.keys(app.permissions) : null;
-  const extra = perms === null ? ['(unreadable)'] : perms.filter(p => !IDENTITY_APP_PERMISSIONS.includes(p)).sort();
-  if (extra.length) return { rule: 'identity-app-permissions', why: `the app asks for permissions beyond ${IDENTITY_APP_PERMISSIONS.join(', ')}: ${extra.join(', ')}.` };
   return null;
 }
 
-/** The check on the installation read (PACT-287 S3.D6): the app is installed on selected repositories, never all. */
+/**
+ * The check on the installation read (PACT-287 S3.D6): GitHub's answer names the installation's reach, `selected` or
+ * `all`. Both pass, since the owner accepts the reach of an installation on all repositories (ADR 0216).
+ */
 export function identityInstallProblem(doc) {
   const sel = doc && typeof doc === 'object' ? doc.repository_selection : undefined;
-  if (sel === 'selected') return null;
-  if (sel === 'all') return { rule: 'identity-install-all', why: "the app is installed on all of the owner's repositories; an agent app is installed on selected ones." };
+  if (sel === 'selected' || sel === 'all') return null;
   return { rule: 'identity-read', why: "GitHub's answer for the app's installation is not one the install reads." };
 }
 

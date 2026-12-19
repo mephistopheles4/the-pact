@@ -1,5 +1,7 @@
 # The app acts wherever it is installed, and only git falls back to the owner
 
+Amended by [ADR 0216](0216-agent-identity-comes-from-gh-app-auth.md) (`PACT-287`, 2026-12-18): over HTTPS to github.com, git no longer falls back to the owner, and on a repo the app isn't installed on, `gh` and git both fail. An SSH remote or one of the owner's URL rewrites still pushes as the owner.
+
 PACT-125. This gathers the reasons and the rejected options of spec [0012](https://github.com/mephistopheles4/the-pact/blob/ea956b7ee75e31d6252c3f13e44441d1aee31fb9/docs/spec/0012-app-wherever-installed.md), which the repo no longer holds (PACT-269). How it works today is in [Agent identity](../agent-identity.md#what-it-does).
 
 ## Decision

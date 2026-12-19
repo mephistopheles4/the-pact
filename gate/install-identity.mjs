@@ -5,8 +5,8 @@
 //   node gate/install-identity.mjs --home <path> --provider <claude|codex|antigravity>
 // It installs gh-app-auth with gh, pinned by tag and by digest; checks that the
 // provider's app keeps its key in the keyring, names one pattern for the
-// pinned owner, takes no event, asks no permission beyond the named list and
-// is installed on selected repositories; then writes ~/.pact/github.json and
+// pinned owner, takes no event, and reads its installation, on selected
+// repositories or all of them; then writes ~/.pact/github.json and
 // the provider's agent gitconfig, and reads the helpers back under the agent
 // environment. The pact uses only `exec` and the helper, configured by the
 // install. Every decision is a function in install-core.mjs. Each refusal is
@@ -17,6 +17,7 @@ import { createHash } from 'node:crypto';
 import { accessSync, constants, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { literalHomePath } from './harness-render.mjs';
 import * as core from './install-core.mjs';
 
 const at = (home, rel) => join(home, ...rel.split('/'));
@@ -196,7 +197,7 @@ export function identityStep({ home, provider, env, clone = null, platform = pro
     const originRead = gitForOrigin === null ? null : run(gitForOrigin, ['-C', clone, 'config', '--get', 'remote.origin.url'], { env: owners });
     const repo = `${owner}/${core.identityCheckRepo(originRead && !originRead.error && originRead.status === 0 ? originRead.stdout ?? '' : null, owner)}`;
     const instRead = ghRun(['app-auth', 'exec', '--repo', `github.com/${repo}`, '--', 'gh', 'api', 'installation/repositories?per_page=1'], asApp);
-    if (instRead.error || instRead.status !== 0) stop('identity-install-read', `the installation read as ${botLogin} on ${repo} failed.`, `NEXT: the owner installs the app on ${repo}, with only selected repositories, then runs the install again; the app must be installed there.`);
+    if (instRead.error || instRead.status !== 0) stop('identity-install-read', `the installation read as ${botLogin} on ${repo} failed.`, `NEXT: the owner installs the app on ${repo}, then runs the install again; the app must be installed there.`);
     const inst = instRead.stdout ?? '';
     let instDoc = null;
     try {
@@ -204,7 +205,7 @@ export function identityStep({ home, provider, env, clone = null, platform = pro
     } catch {}
     const instProblem = core.identityInstallProblem(instDoc);
     if (instProblem) stop(instProblem.rule, instProblem.why);
-    say(`${botLogin} (app ${app.app_id}): key in the keyring, no events, permissions within the named list, selected repositories`);
+    say(`${botLogin} (app ${app.app_id}): key in the keyring, no events, installed on ${instDoc.repository_selection} repositories`);
 
     // The pin record and the agent gitconfig, each written whole, then the read-back (S3.D3, S3.D6).
     const pinFile = at(home, '.pact/github.json');
@@ -242,6 +243,22 @@ export function identityStep({ home, provider, env, clone = null, platform = pro
     // the file its links lead to (PACT-287 S3.D9).
     writeWhole(recordFile, core.identityRecordNext(existsSync(recordFile) ? readFileSync(recordFile, 'utf8') : null, provider, { gitconfig: gitconfigSha, config: configSha }, { gh: realpath(gh), 'gh-app-auth': binary }));
     say(`wrote ~/.pact/github.json, ~/${core.IDENTITY_RECORD_REL} and ~/.pact/gh-app-${provider}.gitconfig; git runs gh-app-auth's helper alone for https://github.com`);
+    // Each harness runs the app's forms outside its own sandbox, with no prompt (PACT-287 decision 253).
+    if (provider === 'codex') {
+      writeWhole(at(home, core.CODEX_IDENTITY_RULES_REL), core.codexIdentityRulesText());
+      say(`wrote ~/${core.CODEX_IDENTITY_RULES_REL}; Codex runs the app's gh form and git's push, fetch and pull outside its sandbox`);
+    }
+    if (provider === 'antigravity') {
+      const agFile = at(home, core.ANTIGRAVITY_CONFIG_REL);
+      const there = existsSync(agFile);
+      if (there && (lstatSync(agFile).isSymbolicLink() || !lstatSync(agFile).isFile())) stop('identity-antigravity-config', `Antigravity's config ~/${core.ANTIGRAVITY_CONFIG_REL} is not a plain file.`);
+      const literal = literalHomePath(home, '.pact/gh-app-antigravity.gitconfig', platform);
+      const next = core.antigravityGrantsNext(there ? readFileSync(agFile, 'utf8') : '{}\n', core.antigravityIdentityGrants(owner, literal.isLiteral ? literal.text : null));
+      if (next === null) stop('identity-antigravity-config', `Antigravity's config ~/${core.ANTIGRAVITY_CONFIG_REL} is not a JSON object the install reads.`);
+      if (next.changed) writeWhole(agFile, next.text);
+      const gone = next.removed.length ? `; removed ${next.removed.length} grant(s) for the retired gh-app.mjs` : '';
+      say(`Antigravity's grants in ~/${core.ANTIGRAVITY_CONFIG_REL}: its gh${literal.isLiteral ? ' and git forms run' : ' form runs'} outside its sandbox${gone}`);
+    }
     return 0;
   } catch (e) {
     if (!(e instanceof Stop)) {

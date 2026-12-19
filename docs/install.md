@@ -164,10 +164,9 @@ one name by name, and `efforts` replaces the list whole.
 | `tool-limits` | an agent file can take tools away; without it, the rules call for the tree check |
 | `cleaner` | the rules carry the cleaner's line |
 | `archive` | a session can be archived, which `finis` does |
-| `settings-env` | it takes the gh environment from its settings |
 | `explicit-skills` | a skill can be kept from the model's own use |
 | `skill-copies` | it finds no linked skill folder, so skills are copied |
-| `native-rules`, `hook-ask`, `hook-trust` | they describe the harness only; nothing reads them |
+| `native-rules`, `settings-env`, `hook-ask`, `hook-trust` | they describe the harness only; nothing reads them |
 
 ### Skill links and copies
 
@@ -188,33 +187,33 @@ its record lists.
 The install leaves `shell_environment_policy` in `~/.codex/config.toml` to
 you, so the shells Codex starts get every variable Codex was started with, as
 agents working in a project need, with one exception: with `agent-identity`
-on, Codex taken and a codex app pinned, it writes the gh environment's nine
-keys into the `[shell_environment_policy.set]` table, as
+on, Codex taken and its gh-app-auth config in place, it writes the agent
+identity's ten keys into the `[shell_environment_policy.set]` table, as
 [agent identity](agent-identity.md) says: `GIT_CONFIG_GLOBAL`,
-`GIT_TERMINAL_PROMPT`, `GH_CONFIG_DIR`, the four token keys (empty),
-`PACT_GH_PROVIDER` (`codex`) and `PATH`. It also writes `allow_login_shell =
+`GIT_TERMINAL_PROMPT`, `GCM_INTERACTIVE`, `GIT_ASKPASS` (empty),
+`GH_CONFIG_DIR`, the four token keys (empty) and `GH_APP_AUTH_CONFIG`. It
+also writes `allow_login_shell =
 false` at the top of the file, before its first table, so Codex starts no
 login shell and PowerShell runs with `-NoProfile`: no profile then runs after
 these keys. Your shells in Codex stop loading your login profile, so a `PATH`
 entry or variable you set only there is gone from them.
 
-- **`PATH` is a snapshot:** the shim folder, then the install's own `PATH`, as
-  Claude Code's is. Each apply takes it again, so run the dry run and apply
-  again after you change your `PATH`.
 - **A login profile would win.** A login shell's profile (`.zprofile`,
   `.bash_profile`, a PowerShell profile) runs after these values. One that
-  exports a token key or `GH_CONFIG_DIR`, or rebuilds `PATH` (macOS's
-  `path_helper`, Debian's `/etc/profile`), overrides them; hence
-  `allow_login_shell = false`. A later config layer (a `-c` override, a
-  profile, a trusted project's Codex config) can still turn it back on.
+  exports a token key, `GH_CONFIG_DIR` or `GIT_CONFIG_GLOBAL` overrides
+  them; hence `allow_login_shell = false`. A later config layer can still turn
+  it back on: the guard denies every call while a project's own
+  `.codex/config.toml` sets the shell's environment, but doesn't read a `-c`
+  override or a profile on Codex's command line.
 - **Only the table, only these keys.** The install adds its keys after the
   table's last entry, or as a new table at the end of the file, and keeps
   every other byte and the file's mode. It records each key with its value.
   Turning `agent-identity` off removes only a recorded key still at its
-  recorded value, and a table left empty. Your own `allow_login_shell =
+  recorded value, and a table left empty. An older install's `PATH` and
+  `PACT_GH_PROVIDER` keys go the same way on the next apply. Your own `allow_login_shell =
   false` stays yours: not recorded, and left on off.
 - **It refuses** with a `NEXT:` line, naming the key and never its value: when
-  you already set one of the nine keys there (in any letter case), when your
+  you already set one of the ten keys there, or another `GH_APP_*` key, when your
   `include_only`, or an `"include"` entry in your
   `[shell_environment_policy.filters]`, would drop one, when
   `allow_login_shell` is set to anything but `false`, when you set that table some other way
@@ -342,9 +341,9 @@ session running:
 7. Run the dry run. A `WARN:` that a rules file exists and the record does not
    list it marks a copy step 3 or 6 missed.
 8. After the apply, and any sessions that push with your own credentials, set
-   `agent-identity` to `true` in `~/.pact/config.json`, run
-   `node pact/tools/gh-app.mjs refresh --provider claude` in your clone, once
-   per provider, and apply again.
+   `agent-identity` to `true` in `~/.pact/config.json`, run the dry run, run
+   the gh-app-auth setup it prints for each provider, as
+   [Setting it up](agent-identity.md#setting-it-up) says, and apply again.
 
 Backups under `~/.claude/pact/backups/` stay where they are. Never sync, share
 or commit that folder either.
@@ -358,6 +357,8 @@ You need:
   Node script, and refuses an older Node. It installs the pact's packages with
   the npm that came with that Node, found beside it, never one on `PATH`.
 - **git.** The install reads the clone's committed files through git.
+- **GitHub CLI (`gh`), signed in as you,** only with `agent-identity` on: the
+  apply installs gh-app-auth with it ([agent identity](agent-identity.md)).
 
 See the README's [Depends on](../README.md#depends-on) for what the rules
 themselves expect, such as the models they name and the optional skills.
@@ -462,7 +463,9 @@ parts:
     read tool it asks for.
 - **`Drift:`.** On a later install, the number of installed files and
   settings entries changed since the last one. If it isn't 0, stop: `--apply` refuses, and you
-  would lose those edits. On a first install it is 0.
+  would lose those edits. On a first install it is 0. An entry the apply
+  removes anyway, such as the old `gh` shim's `PATH` in `settings.json`,
+  isn't drift once you have taken it out.
 - **`Overwrite:`, `Add:` and `Delete:`.** The files `--apply` would replace,
   create and remove. On a first install, a rules file you already have, such as
   your own `~/.claude/CLAUDE.md`, is listed with a `WARN`, and `--apply`
@@ -638,16 +641,16 @@ parts:
 
   The `password-manager` setting in `settings` is the manager signet's setup uses when you don't name one: `proton-pass`, the default, or `1password`. It is the machine's only: a project file that sets it is refused, and any other value refuses the dry run with `config-value`. signet's line is the same either way, since each provider uses the manager it was set up with.
 
-  `signet` installs the key store, `.pact/tools/keystore.mjs`, beside it, as `gh-app` does. It fetches from your password manager and holds an identity per provider, so turning it on is never an easy ask. After the apply, run its `setup` yourself, in your own terminal, for each provider you use ([signet.md](signet.md)). With `agent-identity` on and `signet` not in `tools`, the dry run prints one `INFO` line saying how to turn it on.
+  `signet` installs the key store, `.pact/tools/keystore.mjs`, beside it. It fetches from your password manager and holds an identity per provider, so turning it on is never an easy ask. After the apply, run its `setup` yourself, in your own terminal, for each provider you use ([signet.md](signet.md)). With `agent-identity` on and `signet` not in `tools`, the dry run prints one `INFO` line saying how to turn it on.
 
-  `gh-app` is turned on by `agent-identity` in `settings` (never `tools`), and
-  prints its own `WARN:` line when `agent-identity` is on:
-
-  ```text
-    WARN: the agent-identity switch turns on the pact tool gh-app; it installs to .pact/tools/gh-app.mjs and mints GitHub App tokens from a key in the platform's secret store, or a file you chose on Linux, so git over HTTPS and guarded GitHub writes run as each pinned provider app across supported harnesses, with PreToolUse guards stopping unpinned writes; an askpass program, an SSH remote, an unguarded harness and a global git write outside guarded shells still go around it (docs/agent-identity.md).
-  ```
-
-  An apply that writes the gh environment ([agent-identity](agent-identity.md)) runs `node ~/.pact/tools/gh-app.mjs refresh --provider <provider>` itself once its writes are done, once for each provider it wrote (`claude`, `codex`), so you don't run it by hand after that apply. If a refresh fails, the apply exits 1 and names the provider to refresh yourself.
+  `agent-identity` in `settings` is a switch, not a tool. While it is on, or
+  while an apply turns it off, the dry run prints an `Agent identity:` block:
+  what the apply's identity step does for each provider it sets up, each
+  provider not set up yet with the gh-app-auth setup command to run, the files
+  it would remove, and your own steps for the keys it leaves. After its
+  writes, an apply with the switch on runs the identity step itself, once for
+  each provider ([agent identity](agent-identity.md#what-it-does)); a step that
+  refuses prints its `REFUSED` and `NEXT:` lines, and the apply exits 1.
 
   To turn Clef on, list `"clef"` in `tools`; after the apply, run `node ~/.pact/tools/clef.mjs setup`, then the same with `--yes` ([clef.md](clef.md)). With `"decision-model": "clef-full"`, the first command is `setup --variant full`.
 
@@ -769,10 +772,13 @@ It installs these files in your home folder:
   on, with its deny rules and two ask rules in Claude Code's `settings.json`
   and in the cross-harness guard hook for Codex and Antigravity. Taking it out
   of the list deletes it and the rules it added at the next install;
-- `.pact/tools/gh-app.mjs`, two `env` keys and a `PreToolUse` hook entry in
-  `settings.json`, and `~/.pact/guard/` identity rules and launchers across
-  active harnesses, only while the `agent-identity` setting is on
-  ([agent-identity](agent-identity.md));
+- `.pact/github.json`, `.pact/identity.json`, the agent gitconfigs
+  `.pact/gh-app-<provider>.gitconfig`, the gh config folder `.pact/gh-config/`,
+  the agent identity's `env` keys in `settings.json` and Codex's config, a
+  `PreToolUse` hook entry in `settings.json`, and `~/.pact/guard/` identity
+  rows and launchers across active harnesses, only while the
+  `agent-identity` setting is on; the identity step also installs gh-app-auth
+  through gh, outside `~/.pact` ([agent-identity](agent-identity.md));
 - `.pact/builder/`, the builder kit `/pact:scriptorium` (`pact-scriptorium`) runs: the builder
   (`builder/build.mjs` and its parts module), the shipped page and presets,
   the pact's agents, the renderer it checks parts with, the brand mark, the
@@ -1146,8 +1152,9 @@ format, get the active rules from a `pact-guard` hook the install adds.
   `bypassPermissions` skips. An identity deny wins over a table ask in every
   harness, so an ask row in the same command never turns it into a prompt.
 - **What it writes.** `~/.pact/guard/`: the shared guard (`guard.mjs`),
-  `rules.json` (adding `"identity": { "enabled": true, "posterOn": <boolean> }`
-  when `agent-identity` is on), and the wrappers (`claude.mjs`, `codex.mjs`,
+  `rules.json` (adding `"identity": { "enabled": true, "posterOn": <boolean>, "providers": { ... } }`
+  when `agent-identity` is on, `providers` naming each provider the install
+  set up), and the wrappers (`claude.mjs`, `codex.mjs`,
   `antigravity.mjs`). In Codex and Antigravity (and matching `harnesses.own`
   entries), the install adds one `pact-guard` hook in each harness's hooks file
   (`~/.codex/hooks.json`, `~/.gemini/config/hooks.json`, run before shell
@@ -1155,10 +1162,7 @@ format, get the active rules from a `pact-guard` hook the install adds.
   Claude Code when `signet` or `agent-identity` is on, it merges a `PreToolUse`
   (`Bash|PowerShell|Agent`) group into `~/.claude/settings.json` calling
   `~/.pact/guard/claude.cmd` on Windows or `/usr/bin/env -u NODE_OPTIONS node
-  ~/.pact/guard/claude.mjs` on POSIX (with Claude Code's gh environment, the
-  install's Node by full path in place of `node`, as that environment's `PATH`
-  snapshot names it, since that `PATH` is a snapshot; after a version manager
-  removes that Node, run the dry run and apply again). Your own hooks stay, the record lists only
+  ~/.pact/guard/claude.mjs` on POSIX. Your own hooks stay, the record lists only
   the pact's entries, and the apply backs up each hooks file and `settings.json`
   it changes.
 - **On Windows** the install also writes a `.cmd` launcher beside each active
@@ -1183,17 +1187,12 @@ format, get the active rules from a `pact-guard` hook the install adds.
   from a rule names the rule, why it blocks and what to run instead, such as
   the cleaner's `show` or `signet.mjs help`: fixed text each row of the table
   carries as `why`, never anything from the command. Claude Code with only the
-  cleaner on has no hook, so its permission rules show Claude Code's own text. Under `agent-identity`,
-  when the provider is pinned in `~/.pact/github.json` (unpinned Codex and
-  Antigravity pass through; a symlinked, oversized, or malformed `github.json`
-  fails closed `pin`), `identity-gh` denies plain `gh` writes on owner repos
-  and account-scoped `gh` writes across all three harnesses, and `identity-git`,
-  for a `git` write to any GitHub repo, in Codex and Antigravity checks `~/.pact/gh-app-<provider>.gitconfig` and
-  either rewrites `CommandLine` to
-  `gh-app.mjs git --provider antigravity -- <git args>`, paired with
-  `force_ask`, on unambiguous single simple `git` `run_command` calls in Antigravity, or denies (on compound/wrapped/
-  overridden commands, `manage_task` / `send_command_input`, in Codex, and on
-  `claude` `git` override/unset attempts). Any other command gets no answer, so
+  cleaner on has no hook, so its permission rules show Claude Code's own text.
+  Under `agent-identity`, the identity rows deny in every harness, and for
+  each provider the install set up, the hook checks the identity state the
+  install wrote before every call, and in Antigravity denies a `gh` or `git`
+  call not in its form ([what it does](agent-identity.md#what-it-does)). Each
+  of those refusals carries its own reason and `NEXT:` step. Any other command gets no answer, so
   the harness's own permissions decide. A guard that fails refuses every call
   its hook matches with `The pact's guard failed (<code>); run the pact's dry
   run.` (in Claude Code, as a `PreToolUse` `deny` JSON).
@@ -1201,11 +1200,11 @@ format, get the active rules from a `pact-guard` hook the install adds.
   standard error; with an empty one, Codex lets the call run. In Antigravity it is
   a JSON answer with exit 0, since its documentation says a non-zero exit lets the
   call through.
-- **Which pin it reads.** The guard reads `github.json` from the folder above its
-  `rules.json`, so an install made with `--home` reads that home's pin. A harness
-  of your own that uses the Codex or Antigravity hook format is judged as that
-  provider's app, and its rules file doesn't get the "Use your pinned GitHub App"
-  line.
+- **Which state it reads.** The guard reads the identity record, the agent
+  gitconfigs and the gh config folder from the folder above its `rules.json`,
+  so an install made with `--home` reads that home's. A harness of your own
+  that uses the Codex or Antigravity hook format is judged as that provider's
+  app, and its rules file doesn't get the "Use your pinned GitHub App" line.
 - **Long commands.** The guard refuses a command over 1 MiB. A gate test holds one
   of that size to under 3 seconds, since a hook that runs past 15
   seconds lets the command through.
@@ -1261,10 +1260,9 @@ installer leaves the pact's `statusLine` and usage hook entries in
 commit: that removes them and puts your own status line command back. Then
 roll back.
 
-**To a commit before PACT-260, on macOS or Linux.** An older installer doesn't
-know the guard hook entry that names Node by full path, so it adds a second
-one, or leaves that one behind. First turn `agent-identity` off and apply at
-the newer commit, which puts the entry back to plain `node`. Then roll back.
+**To a commit before gh-app-auth.** Turn `agent-identity` off and apply at the
+newer commit first, keep the old gh-app keys until the app has worked in every
+harness you use, and follow [Rolling back](agent-identity.md#rolling-back).
 
 **To a `claude/` commit using `~/.pact`.** Rolling back to a commit before the
 payload moved from `claude/` to `pact/` runs that commit's installer against
@@ -1379,12 +1377,12 @@ of the configuration:
   ask rules, so they would stay in `settings.json`, where they look like your
   own.
 - **`agent-identity`** (set it to `false` and apply at the newer commit first):
-  an older installer ignores `identityEnv`, knows neither `claude.mjs`
-  (`claude.cmd`) nor `PreToolUse` hook entries nor the `identity` key in
-  `rules.json` nor `settings-env` in `harnesses/known.json`, so turning it off
-  at the newer commit removes the `env` keys, Claude Code's `PreToolUse` hook
-  entry, guard scripts/launchers, and non-Claude `AGENTS.md` rule cleanly before
-  checkout. [Steps](agent-identity.md#rolling-back).
+  an older installer doesn't know this one's `env` keys, its gitconfig, its
+  record or its guard rows, so turning it off at the newer commit removes the
+  `env` keys, the agent gitconfigs, `github.json`, `identity.json`, Claude
+  Code's `PreToolUse` hook entry, the guard's identity rows and the rules
+  file's line cleanly before checkout. gh-app-auth and its keyring items stay;
+  the older pact never calls them. [Steps](agent-identity.md#rolling-back).
 - **The auto-compact window** (set `auto-compact-window` to `0`): an older
   installer keeps your live hook entries but deletes the hook script it
   doesn't know, so every session would call a missing file. Stop if

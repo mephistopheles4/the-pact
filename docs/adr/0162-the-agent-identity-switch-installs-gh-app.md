@@ -1,5 +1,7 @@
 # The agent-identity switch installs gh-app
 
+Superseded by [ADR 0216](0216-agent-identity-comes-from-gh-app-auth.md) (2026-12-18): gh-app-auth holds the key and mints the tokens; `gh-app.mjs` is gone, and `agent-identity` turns on the identity step, its config and its guard rows.
+
 #603 (T2 of #599). Thorough tier, the sensitive route (auth). Amends [0074](0074-pact-tools-are-opt-in.md), whose "a `tools` list turns each one on" holds for every tool but `gh-app`.
 
 ## Decision

@@ -116,9 +116,8 @@ runs only, never a host run of `gate/tests/run.mjs`.
 - **The image is the Linux run's** in
   [`gate/tests/fixtures/linux/`](../../gate/tests/fixtures/linux/): Node 24
   pinned by digest, git,
-  `secret-tool`, gnome-keyring and dbus (for the agent app's real keyring
-  test, which `PACT_KEYRING_TESTS=required` makes fail rather than skip), no
-  PowerShell, and a user that isn't root. athanor
+  `secret-tool`, gnome-keyring and dbus, no PowerShell, and a user that isn't
+  root. athanor
   replaces its `CMD`, so the Linux run's own way in, which clones a git
   bundle of one commit, is unchanged.
 - **What it tests:** the tracked working tree, staged or not, as one

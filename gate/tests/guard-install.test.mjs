@@ -929,6 +929,48 @@ test('PACT-287: over an older install, the dry run names gh-app\'s files, its he
   assert.deepEqual(recordedKeys(h).sort(), [...core.IDENTITY_ENV_KEYS].sort());
 });
 
+// PACT-287: a retired identity key the owner already took out of settings.json is not drift; one changed in place is.
+test('PACT-287: a retired identity key already gone from settings.json is not drift, and one changed in place still is', async t => {
+  const repo = ghRepo(t, { gate: true });
+  const h = await seedIdentityHome(t);
+  passed(applyBound(repo, h, { env: NO_SESSION }));
+  const rec = record(h);
+  const keyEntry = rec.entries.find(e => e.key === 'env.GH_TOKEN');
+  rec.entries.push(...[['PATH', 'old-path'], ['PACT_GH_PROVIDER', 'claude']].map(([k, v]) => ({ ...keyEntry, key: `env.${k}`, value: v, sha256: createHash('sha256').update(core.canonical(v)).digest('hex') })));
+  put(h, '.pact/install.json', rec);
+  const settings = json(h, CLAUDE_SETTINGS);
+  settings.env = { ...settings.env, PACT_GH_PROVIDER: 'codex' };
+  delete settings.env.PATH;
+  put(h, CLAUDE_SETTINGS, settings);
+  const changed = install(repo, h, { env: NO_SESSION });
+  assert.match(changed.stdout, /^Drift: 1\r?\n {2}\.claude\/settings\.json env\.PACT_GH_PROVIDER \(the pact's entry changed since the install\)\r?$/m, changed.out);
+  delete settings.env.PACT_GH_PROVIDER;
+  put(h, CLAUDE_SETTINGS, settings);
+  const gone = install(repo, h, { env: NO_SESSION });
+  passed(gone);
+  assert.doesNotMatch(gone.stdout, /env\.(?:PATH|PACT_GH_PROVIDER) \(the pact's entry changed/, gone.out);
+  passed(applyBound(repo, h, { env: NO_SESSION }));
+  assert.deepEqual(['PATH', 'PACT_GH_PROVIDER'].filter(k => Object.hasOwn(envOf(h), k)), []);
+});
+
+// PACT-287 decision 253: off takes out what the identity step wrote for Codex and Antigravity, and nothing of the owner's.
+test('PACT-287 decision 253: turning agent-identity off removes Codex\'s rules file and the pact\'s Antigravity grants, and keeps the owner\'s grants', async t => {
+  const repo = ghRepo(t, { gate: true });
+  const h = await seedIdentityHome(t);
+  passed(applyBound(repo, h, { env: NO_SESSION }));
+  put(h, core.CODEX_IDENTITY_RULES_REL, core.codexIdentityRulesText());
+  const grants = core.antigravityIdentityGrants('some-owner', '/x/.pact/gh-app-antigravity.gitconfig');
+  put(h, core.ANTIGRAVITY_CONFIG_REL, { userSettings: { globalPermissionGrants: { allow: ['read_url(github.com)', ...grants] } } });
+  config(h, IDENTITY_OFF);
+  const dry = install(repo, h, { env: NO_SESSION });
+  passed(dry);
+  assert.match(dry.stdout, removedLine(core.CODEX_IDENTITY_RULES_REL), dry.out);
+  assert.match(dry.stdout, /^ {2}~\/\.gemini\/config\/config\.json: the pact's grants would be removed\r?$/m, dry.out);
+  passed(applyBound(repo, h, { env: NO_SESSION }));
+  assert.equal(existsSync(at(h, core.CODEX_IDENTITY_RULES_REL)), false);
+  assert.deepEqual(json(h, core.ANTIGRAVITY_CONFIG_REL).userSettings.globalPermissionGrants.allow, ['read_url(github.com)']);
+});
+
 // PACT-186 C20: an apply stopped between the file and key steps never leaves GH_CONFIG_DIR naming a missing hosts.yml.
 test('PACT-186 C20: with the settings writer throwing, on and off, settings.json never names a GH_CONFIG_DIR whose hosts.yml is missing', async t => {
   const repo = ghRepo(t, { gate: true });
