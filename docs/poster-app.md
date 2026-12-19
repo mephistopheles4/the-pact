@@ -1,46 +1,52 @@
 # The poster as an agent app
 
-With the agent-identity switch on, an app pinned in
-`~/.pact/github.json` and `gh-app.mjs` installed under
-`~/.pact/tools/` beside the poster (the pin's definition,
-[agent-identity](agent-identity.md)), the poster is in **app mode**: every post
+With the agent-identity switch on and an app pinned in `~/.pact/github.json`
+([agent-identity](agent-identity.md)), the poster is in **app mode**: every post
 and edit goes out as the bot of the pinned app whose bot login is the post's
-`as`, on an installation token the helper mints for that provider and
-the one repo ([its rights](#what-changes-in-app-mode)); a post that names no pinned bot is refused. With any of those
-absent, or no app in the pin, the poster is as [poster.md](poster.md) says,
-posting as your `gh` login, and none of this applies: a checkout's copy, with the
-switch off, stays yours. A `github.json` that isn't the pinned shape stops the
-run (`pin/check`) and never reads as owner mode. The home folder is the
-environment's, as for the pin file and the helper.
+`as`, through gh-app-auth's `exec` ([its rights](#what-changes-in-app-mode)); a
+post that names no pinned bot is refused. With no pin, or no app in it, the
+poster is as [poster.md](poster.md) says, posting as your `gh` login, and none
+of this applies: a checkout's copy, with the switch off, stays yours. A
+`github.json` that isn't the pinned shape stops the run (`pin/check`) and never
+reads as owner mode.
+
+The poster reads the pin in the `.pact` folder it is installed in, the one the
+install wrote, never a folder a variable names. A pin found only under another
+home folder the account goes by stops the run (`pin/check`, `pin/elsewhere`).
 
 ## What changes in app mode
 
 - **`as` is required** and must be a pinned bot's login, matched exactly (`as/not-app`, told with the
   other content refusals, so a dry run shows it).
-- **The pin is checked once per run,** against GitHub's own records, by the
-  helper's pin check: the app's id and owner with no event subscribed (its
-  permissions are yours to change and aren't compared), the bot's login, id
-  and type, and `GET user` under your own `gh` login against the pin's owner. A check that fails or can't run ends
-  `REFUSED pin/check pin`. A refused or failed mint ends `REFUSED app/token token`.
-  Each carries one `NOTE:` line naming only the helper's fixed reason id, then a
-  `NEXT:` line saying what to do instead. Nothing
-  is sent, and nothing falls back to your login.
+- **The app's config is checked on every run,** before anything is sent: the
+  provider's gh-app-auth config must exist, and `list` under it must show
+  exactly one app, the pin's by app id, with the one pattern
+  `github.com/<owner>/` for the pin's owner. A check that fails or can't run
+  ends `REFUSED pin/check pin`. The app and its installation are checked
+  against GitHub by the install; the poster doesn't call GitHub for that.
+- **The programs are the install's.** The poster runs gh-app-auth and gh by
+  the absolute paths the install recorded under `programs` in
+  `~/.pact/identity.json`, never by name, and only as regular files. A record
+  that is missing, or names anything else, ends `REFUSED pin/programs pin`.
+- Each stop carries one `NOTE:` line naming only the check's fixed id, then a
+  `NEXT:` line saying what to do instead. Nothing is sent, and nothing falls
+  back to your login.
+- **The write runs as the app.** The POST or PATCH runs as
+  `<gh-app-auth> exec --repo github.com/<owner>/<repo> -- <gh> …`, with the
+  provider's config named (Antigravity's is gh-app-auth's default), the pact's
+  placeholder gh config folder and the four token keys empty, so a gh run with
+  no token finds no login. On a repo the app isn't installed on, it fails.
 - **Reads stay yours.** The repo read, the item an edit reads, a tracker comment
-  and every read-back run on your `gh` login with the token variables stripped.
-  Only the POST or PATCH carries the app's token.
+  and every read-back run on your `gh` login, through the recorded gh, with the
+  token variables stripped.
 - **Which login each check compares.** `as`, `edit/author` and the read-back's
   author are the bot. `post/tracker` and the repo's owner (`owner/repo` by the
   pin's login, `owner/github` by its id) are the pin's owner, so a tracker
   comment the app wrote is refused when quoted as the owner's.
-- **The token's rights.** Every post and edit gets `issues: write` and
-  `pull_requests: write` (the `post` set). Opening a pull request also gets
-  `contents: read` (the `pull-request` set): on a private repo GitHub refuses a
-  branch the token can't read. No token the poster mints can write contents.
-- **The token is a secret.** A field or body that holds it is refused
-  `secret/env` (named `app token`), and a `gh` error line that holds it is
-  withheld.
-- **A dry run** still checks `as`, reads nothing, mints nothing, and says
-  `dry-run: the pin check and the token mint did not run`.
+- **The token's rights** are the app's: every permission it holds, on every
+  repo its installation covers. The poster never sees the token.
+- **A dry run** still checks `as`, reads nothing, and says
+  `dry-run: the app's config check did not run`.
 
 ## Decisions from chat
 
@@ -59,7 +65,7 @@ a mark under the other author, or naming another label, is refused.
 | Rule | Refused when |
 | --- | --- |
 | `as/not-app` | `as` is missing or isn't the app's bot login |
-| `pin/check` | `github.json` isn't the pinned shape, or the pin check fails or can't run |
-| `app/token` | the helper refused or failed to mint the token |
+| `pin/check` | `github.json` isn't the pinned shape, sits only under another home, or the app's gh-app-auth config is missing or doesn't match the pin |
+| `pin/programs` | the install's record of gh and gh-app-auth is missing, or names a path that isn't a regular file |
 
 Every one ends exit 2 with nothing sent, as in [poster.md](poster.md).

@@ -145,6 +145,10 @@ how every session in every repo behaves. So:
   harmless `git branch -D not-a-real-branch` is refused by permission. *On a failure:*
   open an issue with what was seen.
 - **The agent identity switch.** Read [agent-identity](../agent-identity.md) first.
+  With it on, the apply installs gh-app-auth through gh and reads GitHub as the
+  owner and as each app. The gh-app-auth setup the dry run prints, and the key
+  steps it prints, are the owner's to run in their own terminal; the guard
+  denies setup in a session.
 - **The retired checkpoints key.** `checkpoint-stops` set to `true` or `false` in a configuration, a project file or a builder file is ignored, with a dry-run WARN or a page note. Any other value is refused.
 - **The auto-compact field checks,** run by the owner in the first sessions after an
   install; a session reports them and does not run them for the owner.
