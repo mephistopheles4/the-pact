@@ -6,7 +6,10 @@
 import { createPrivateKey, createPublicKey, generateKeyPairSync, randomBytes, verify } from 'node:crypto';
 import { accessSync, chmodSync, closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readSync, readdirSync, realpathSync, renameSync, rmSync, rmdirSync, statSync, unlinkSync, writeFileSync, writeSync } from 'node:fs';
 import { join } from 'node:path';
-import { CLAIM_PERMISSIONS, realIo } from '../../pact/tools/gh-app.mjs';
+import { realIo } from '../../pact/tools/gh-app.mjs';
+
+/** The fake app's permissions, which its installation holds too (PACT-301: a gh token asks for the installation's). */
+export const APP_PERMISSIONS = Object.freeze({ contents: 'write', pull_requests: 'write', issues: 'write', workflows: 'write', actions: 'write', checks: 'read', statuses: 'read', metadata: 'read' });
 import { tempDir } from './tree.mjs';
 
 export const IDS = Object.freeze({ owner: 1000001, app: 2000001, bot: 3000001, inst: 4000001 });
@@ -70,9 +73,9 @@ export function world(t, { platform = 'win32', env = {}, pin = true, key = true,
     now: Date.UTC(2026, 10, 21, 12, 0, 0),
     owner: { login: OWNER, id: IDS.owner },
     me: { login: OWNER, id: IDS.owner },
-    app: { id: IDS.app, slug: SLUG, owner: { id: IDS.owner }, permissions: { ...CLAIM_PERMISSIONS }, events: [] },
+    app: { id: IDS.app, slug: SLUG, owner: { id: IDS.owner }, permissions: { ...APP_PERMISSIONS }, events: [] },
     bot: { id: IDS.bot, login: BOT, type: 'Bot' },
-    installation: { id: IDS.inst, app_id: IDS.app, account: { id: IDS.owner } },
+    installation: { id: IDS.inst, app_id: IDS.app, account: { id: IDS.owner }, permissions: { ...APP_PERMISSIONS } },
     // "<owner>/<name>" in lower case: repos no installation of the app covers, which GitHub answers with a 404.
     notInstalled: new Set(),
     // The status GitHub answers an installed repo's lookup with.

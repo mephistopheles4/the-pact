@@ -10,10 +10,10 @@ import { chmodSync, closeSync, existsSync, lstatSync, mkdirSync, openSync, readF
 import { delimiter, dirname, isAbsolute, join } from 'node:path';
 import { test } from 'node:test';
 import { answerCall } from '../../pact/guard/guard.mjs';
-import { FALLBACK_ENV, NONE_TTL_MS, OWNER_MARKER, REASONS, Refusal, SETS, SHIM_MARKER, findGit, gitconfigText, main, makeCredStore, mintToken, originRepo, parseArgs, parseRepo, pemToDer, refusalLines, shimText } from '../../pact/tools/gh-app.mjs';
+import { FALLBACK_ENV, NONE_TTL_MS, OWNER_MARKER, PROVIDERS, REASONS, Refusal, SETS, SHIM_MARKER, findGit, gitconfigText, main, makeCredStore, mintToken, originRepo, parseArgs, parseRepo, pemToDer, refusalLines, shimText } from '../../pact/tools/gh-app.mjs';
 import { PS_ENCODED, PS_SCRIPT } from '../../pact/tools/keystore.mjs';
 import { guardRules } from '../install-core.mjs';
-import { BOT, IDS, NODE, OWNER, SLUG, derOf, keys, leakSurface, printed, readBack, world, writeGhPath, writePem, writePin } from './gh-app-world.mjs';
+import { APP_PERMISSIONS, BOT, IDS, NODE, OWNER, SLUG, derOf, keys, leakSurface, printed, readBack, world, writeGhPath, writePem, writePin } from './gh-app-world.mjs';
 import { tempDir } from './tree.mjs';
 
 /** What a refusal prints on stderr (PACT-209): its reason line, then its NEXT line. */
@@ -29,13 +29,14 @@ const gitconfigFile = w => join(w.home, '.pact', 'gh-app-claude.gitconfig');
 
 // #602 C2: the request is narrowed to one repo and the set's permissions, and the JWT is the spec's.
 test('mintToken asks for one repo and the set\'s permissions, signed as the app with the stored key', async t => {
+  // PACT-301: the gh set is the installation's own grant, which the fake's installation holds as APP_PERMISSIONS.
   for (const set of ['git', 'post', 'gh']) {
     const w = world(t);
     const token = await mint(w, set);
     assert.match(token, /^ghs_[0-9a-f]{48}$/);
     const post = w.spy.fetches.find(f => f.method === 'POST');
     assert.equal(new URL(post.url).pathname, `/app/installations/${IDS.inst}/access_tokens`);
-    assert.deepEqual(post.body, { repositories: ['sandbox'], permissions: SETS[set] });
+    assert.deepEqual(post.body, { repositories: ['sandbox'], permissions: set === 'gh' ? { ...APP_PERMISSIONS } : SETS[set] });
     const { iat, exp, iss } = post.jwt;
     assert.equal(iss, IDS.app);
     assert.equal(iat, Math.floor(w.state.now / 1000) - 60);
@@ -51,7 +52,7 @@ test('mintToken asks for one repo and the set\'s permissions, signed as the app 
 test('mintToken mints after the owner changes the app\'s permissions, asking only for the set\'s own', async t => {
   const changes = [
     ['lowered actions to read', 'git', p => { p.actions = 'read'; }],
-    ['gained administration write', 'gh', p => { p.administration = 'write'; }],
+    ['gained administration write', 'post', p => { p.administration = 'write'; }],
     ['lost checks', 'git', p => { delete p.checks; }],
   ];
   for (const [what, set, change] of changes) {
@@ -432,7 +433,7 @@ test('gh runs gh with a gh-set token in GH_TOKEN in the caller\'s folder, strips
   assert.match(seen.env.GH_TOKEN, /^ghs_/);
   for (const k of ['GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN', 'GH_DEBUG', 'DEBUG', 'GH_HOST']) assert.equal(Object.hasOwn(seen.env, k), false, k);
   assert.equal(w.spy.fetches.find(f => f.method === 'POST').body.permissions.administration, undefined);
-  assert.deepEqual(w.spy.fetches.find(f => f.method === 'POST').body.permissions, SETS.gh, 'the full app set');
+  assert.deepEqual(w.spy.fetches.find(f => f.method === 'POST').body.permissions, { ...APP_PERMISSIONS }, 'the installation\'s grant');
   const { out, err } = printed(w);
   assert.equal(out, 'ok one\n(withheld)\nok two\n');
   assert.equal(err, '(withheld)\nplain warning\n');
@@ -1438,16 +1439,131 @@ test('PACT-185 C2: a write through the shim with no -R, --repo or GH_REPO is ref
 
 // PACT-185 C3: a read mints the read-only set, a write the gh set, cached apart.
 test('PACT-185 C3: a read through the shim mints exactly the gh-read set for one repo, a write the gh set, and the two cache under different keys', async t => {
-  assert.deepEqual({ ...SETS['gh-read'] }, { contents: 'read', pull_requests: 'read', issues: 'read', actions: 'read', checks: 'read', statuses: 'read', metadata: 'read' });
+  // PACT-301: the read set is the installation's grant at read, less the write-only workflows.
+  const readSet = { contents: 'read', pull_requests: 'read', issues: 'read', actions: 'read', checks: 'read', statuses: 'read', metadata: 'read' };
   const w = world(t);
   assert.equal(await shim(w, 'pr', 'list', '-R', REPO), 0, printed(w).err);
   assert.equal(await shim(w, 'pr', 'create', '-R', REPO, '-t', 'x', '-b', 'y'), 0, printed(w).err);
   assert.equal(await main(['gh', '--provider', 'claude', '-R', REPO, '--', 'pr', 'list'], w.io), 0, printed(w).err);
   const bodies = w.spy.fetches.filter(f => f.method === 'POST').map(f => f.body);
-  assert.deepEqual(bodies, [{ repositories: ['sandbox'], permissions: { ...SETS['gh-read'] } }, { repositories: ['sandbox'], permissions: { ...SETS.gh } }], 'a read, then a write; today\'s entry reuses the gh token');
+  assert.deepEqual(bodies, [{ repositories: ['sandbox'], permissions: readSet }, { repositories: ['sandbox'], permissions: { ...APP_PERMISSIONS } }], 'a read, then a write; today\'s entry reuses the gh token');
   assert.deepEqual([...w.store.keys()].filter(k => k.includes('/token/')).sort(), [`the-pact/gh-app/claude/token/${OWNER}/sandbox/gh`, `the-pact/gh-app/claude/token/${OWNER}/sandbox/gh-read`]);
   const [read, write] = ghSpawns(w).filter(s => s.args[0] === 'pr');
   assert.notEqual(read.env.GH_TOKEN, write.env.GH_TOKEN);
+});
+
+// ---------------------------------------------------------------- PACT-301: gh tokens take the installation's own permissions
+
+const ghEntry = (w, ...args) => main(['gh', '--provider', 'claude', '-R', REPO, '--', ...args], w.io);
+const mintedPermissions = w => w.spy.fetches.filter(f => f.method === 'POST' && f.url.endsWith('/access_tokens')).map(f => f.body.permissions);
+// Every key on the never list, at a level the installation could hold.
+const NEVER_HELD = { administration: 'write', repository_hooks: 'write', environments: 'write', secrets: 'write', dependabot_secrets: 'write', codespaces_secrets: 'write', repository_advisories: 'write', secret_scanning_alerts: 'read', actions_variables: 'read', members: 'read', custom_properties_for_organizations: 'write', organization_administration: 'write', enterprise_custom_properties_for_organizations: 'write' };
+
+// PACT-301 C1: a gh-set mint asks for every installation key at its held level, through the -R entry and a shim write.
+test('PACT-301 C1: a gh-set mint asks, on one repo, for each key the installation holds at its level, through -R and a shim write', async t => {
+  const held = { ...APP_PERMISSIONS, security_events: 'write' };
+  for (const [what, run] of [['-R entry', w => ghEntry(w, 'pr', 'list')], ['shim write', w => shim(w, 'pr', 'create', '-R', REPO, '-t', 'x', '-b', 'y')]]) {
+    const w = world(t);
+    w.state.installation.permissions = { ...held };
+    assert.equal(await run(w), 0, `${what}: ${printed(w).err}`);
+    assert.deepEqual(w.spy.fetches.find(f => f.method === 'POST').body, { repositories: ['sandbox'], permissions: held }, what);
+    assert.match(ghSpawns(w).at(-1).env.GH_TOKEN, /^ghs_/, `${what}: gh ran with the token`);
+  }
+});
+
+// PACT-301 C2: no key on the never list reaches either gh set, whatever the installation holds.
+test('PACT-301 C2: no never-list key reaches a gh or gh-read token', async t => {
+  const w = world(t);
+  w.state.installation.permissions = { contents: 'write', metadata: 'read', ...NEVER_HELD };
+  assert.equal(await ghEntry(w, 'pr', 'list'), 0, printed(w).err);
+  assert.equal(await shim(w, 'pr', 'list', '-R', REPO), 0, printed(w).err);
+  assert.deepEqual(mintedPermissions(w), [{ contents: 'write', metadata: 'read' }, { contents: 'read', metadata: 'read' }]);
+});
+
+// PACT-301 C3: a shim read asks for exactly the installation's keys at read, less the write-only and never-list keys; the reported call gets security_events.
+test('PACT-301 C3: a shim read of code-scanning alerts asks for the installation\'s keys at read, less write-only and never-list keys', async t => {
+  const w = world(t);
+  w.state.installation.permissions = { security_events: 'write', workflows: 'write', contents: 'write', administration: 'write', metadata: 'read' };
+  gitConfig(w.cwd, origin(`https://github.com/${REPO}.git`));
+  assert.equal(await shim(w, 'api', `repos/${REPO}/code-scanning/alerts`), 0, printed(w).err);
+  assert.deepEqual(mintedPermissions(w), [{ security_events: 'read', contents: 'read', metadata: 'read' }]);
+});
+
+// PACT-301 C4: malformed keys and values are skipped unprinted; nothing left asks for metadata; a missing or non-object grant is refused shape, nothing minted.
+test('PACT-301 C4: both gh sets skip malformed keys and values silently, fall back to metadata, and refuse a grant that is not an object', async t => {
+  const odd = JSON.parse(`{"__proto__":"write","Bad-Key":"write","${'k'.repeat(65)}":"read","contents":"superuser","issues":5,"pull_requests":null}`);
+  for (const [what, perms] of [['malformed', odd], ['empty', {}], ['never only', { administration: 'write' }]]) {
+    const w = world(t);
+    w.state.installation.permissions = perms;
+    assert.equal(await ghEntry(w, 'pr', 'list'), 0, `${what}: ${printed(w).err}`);
+    assert.equal(await shim(w, 'pr', 'list', '-R', REPO), 0, `${what}: ${printed(w).err}`);
+    assert.deepEqual(mintedPermissions(w), [{ metadata: 'read' }, { metadata: 'read' }], what);
+    assert.ok(!/Bad-Key|kkkk|superuser/.test(leakSurface(w)), `${what}: a skipped key or value is never printed`);
+  }
+  for (const [what, perms] of [['missing', undefined], ['null', null], ['text', 'all'], ['array', ['contents']]]) {
+    for (const run of [w => ghEntry(w, 'pr', 'list'), w => shim(w, 'pr', 'list', '-R', REPO)]) {
+      const w = world(t);
+      if (perms === undefined) delete w.state.installation.permissions;
+      else w.state.installation.permissions = perms;
+      assert.equal(await run(w), 1, what);
+      assert.ok(printed(w).err.includes(REASONS.shape), `${what}: ${printed(w).err}`);
+      assert.deepEqual(mintedPermissions(w), [], `${what}: nothing minted`);
+    }
+  }
+});
+
+// PACT-301 C5: the fixed sets keep their bodies.
+test('PACT-301 C5: the git, post and pull-request sets are unchanged, whatever the installation holds', async t => {
+  assert.deepEqual(Object.keys(SETS).sort(), ['git', 'post', 'pull-request']);
+  assert.deepEqual({ ...SETS['pull-request'] }, { contents: 'read', issues: 'write', pull_requests: 'write' });
+  for (const set of ['git', 'post', 'pull-request']) {
+    const w = world(t);
+    w.state.installation.permissions = { ...APP_PERMISSIONS, security_events: 'write', administration: 'write' };
+    await mint(w, set);
+    assert.deepEqual(mintedPermissions(w), [{ ...SETS[set] }], set);
+  }
+});
+
+// A world with every provider pinned to the fake app, each holding the key and a cached gh token.
+const allPinned = async t => {
+  const w = world(t);
+  readBack(w);
+  const entry = { app_id: IDS.app, slug: SLUG, bot_login: BOT, bot_id: IDS.bot };
+  writePin(w, Object.fromEntries(PROVIDERS.map(p => [p, entry])));
+  const key = w.store.get('the-pact/gh-app/claude/key');
+  for (const p of PROVIDERS) w.store.set(`the-pact/gh-app/${p}/key`, Buffer.from(key));
+  const tokens = {};
+  for (const p of PROVIDERS) tokens[p] = await mint(w, 'gh', REPO, p);
+  return { w, tokens };
+};
+const cachedFor = (w, p) => [...w.store.keys()].filter(k => k.startsWith(`the-pact/gh-app/${p}/token/`));
+
+// PACT-301 C6: refresh revokes and deletes its own provider's cached tokens after its writes, and leaves the others'.
+test('PACT-301 C6: refresh revokes and deletes the provider\'s cached tokens, for each provider, and leaves the other providers\' alone', async t => {
+  for (const p of PROVIDERS) {
+    const { w, tokens } = await allPinned(t);
+    assert.equal(await main(['refresh', '--provider', p], w.io), 0, `${p}: ${printed(w).err}`);
+    assert.deepEqual(w.state.revoked, [tokens[p]], `${p}: its token was revoked, no other`);
+    assert.deepEqual(cachedFor(w, p), [], `${p}: its cache is empty`);
+    for (const o of PROVIDERS.filter(x => x !== p)) assert.equal(cachedFor(w, o).length, 1, `${p}: ${o}'s cache is kept`);
+    assert.doesNotMatch(printed(w).out, /not confirmed/, p);
+  }
+});
+
+// PACT-301 C7: a refresh refused before its writes, or rolled back, revokes nothing; an unconfirmed revoke is said and refresh still exits 0.
+test('PACT-301 C7: a refused or rolled-back refresh leaves the cache, and an unconfirmed revoke is said with exit 0', async t => {
+  for (const [what, setup] of [['pin check fails', w => { w.state.bot.type = 'User'; }], ['writes roll back', w => { w.state.git = () => ({ status: 0, stdout: '\n!evil\n', stderr: '' }); }]]) {
+    const { w } = await allPinned(t);
+    setup(w);
+    assert.equal(await main(['refresh', '--provider', 'claude'], w.io), 1, what);
+    assert.deepEqual(w.state.revoked, [], `${what}: nothing revoked`);
+    assert.equal(cachedFor(w, 'claude').length, 1, `${what}: the cache is kept`);
+  }
+  const { w } = await allPinned(t);
+  w.state.revokeStatus = 500;
+  assert.equal(await main(['refresh', '--provider', 'claude'], w.io), 0, printed(w).err);
+  assert.ok(printed(w).out.includes('refresh: a token revoke was not confirmed; each lives at most an hour\n'), printed(w).out);
+  assert.deepEqual(cachedFor(w, 'claude'), [], 'the entry is deleted anyway');
 });
 
 // PACT-185 C4: the owner's calls never see the session's gh config folder or the shim's variables.

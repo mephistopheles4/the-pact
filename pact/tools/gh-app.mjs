@@ -97,16 +97,25 @@ const SKEW_MS = 5 * 60 * 1000;
 export const NONE_TTL_MS = 10 * 60 * 1000;
 // Set on the git that answers for the owner, so a helper chain that leads back here ends at once.
 export const FALLBACK_ENV = 'PACT_GH_APP_OWNER_FALLBACK';
-export const CLAIM_PERMISSIONS = Object.freeze({ contents: 'write', pull_requests: 'write', issues: 'write', workflows: 'write', actions: 'write', checks: 'read', statuses: 'read', metadata: 'read' });
+// The fixed sets: each asks for the same permissions whatever the app holds.
 export const SETS = Object.freeze({
   git: Object.freeze({ contents: 'write', workflows: 'write' }),
   post: Object.freeze({ issues: 'write', pull_requests: 'write' }),
   // To open a pull request on a private repo, GitHub needs a token that can read the branch.
   'pull-request': Object.freeze({ contents: 'read', issues: 'write', pull_requests: 'write' }),
-  gh: CLAIM_PERMISSIONS,
-  // A read through the shim: every permission read-only, so a write misread as a read fails at GitHub.
-  'gh-read': Object.freeze({ contents: 'read', pull_requests: 'read', issues: 'read', actions: 'read', checks: 'read', statuses: 'read', metadata: 'read' }),
 });
+// The sets built from the installation's own grant (installationSet): gh at each key's held level, gh-read (a read
+// through the shim) at read, so a write misread as a read fails at GitHub.
+const INSTALLATION_SETS = Object.freeze(['gh', 'gh-read']);
+// Keys no gh or gh-read token asks for, whatever the owner grants the app: each would let a session steered by outside
+// text switch off a GitHub control, leave a route out that outlives the token, read secret values, or reach past the one
+// repo (docs/agent-identity.md). A deny list: a key GitHub adds later reaches sessions once granted, until it is named here.
+const NEVER = Object.freeze(['administration', 'repository_hooks', 'environments', 'secrets', 'dependabot_secrets', 'codespaces_secrets', 'repository_advisories', 'secret_scanning_alerts', 'actions_variables', 'members', 'custom_properties_for_organizations']);
+const NEVER_PREFIXES = Object.freeze(['organization_', 'enterprise_']);
+// Keys GitHub grants only at write: a read asks for none of them.
+const WRITE_ONLY = Object.freeze(['workflows', 'profile']);
+const PERMISSION_KEY_RE = /^[a-z][a-z0-9_]{0,63}$/;
+const PERMISSION_LEVELS = Object.freeze(['read', 'write', 'admin']);
 const GH_FORBIDDEN_FIRST = new Set(['auth', 'extension', 'extensions', 'ext', 'alias', 'config']);
 
 // ---------------------------------------------------------------- reasons
@@ -642,8 +651,28 @@ async function repoInstallation(io, { owner, name }, jwt, app, noneTarget) {
 }
 
 /**
- * An installation token narrowed to one repo and a permission set ("git",
- * "post", "pull-request" or "gh"), for any repo an installation of the pinned app covers,
+ * The permissions a gh or gh-read token asks for, from the installation's own grant: every key it holds, less NEVER,
+ * gh at the held level and gh-read at read less WRITE_ONLY. A key or level that isn't GitHub's shape is skipped,
+ * never printed; with nothing left it asks for metadata read. A grant that isn't an object is refused as shape.
+ * @param {string} set
+ * @param {unknown} granted
+ */
+function installationSet(set, granted) {
+  if (!isObject(granted)) refuse('shape');
+  /** @type {Record<string, string>} */
+  const out = {};
+  for (const [key, level] of Object.entries(granted)) {
+    if (!PERMISSION_KEY_RE.test(key) || !PERMISSION_LEVELS.includes(level)) continue;
+    if (NEVER.includes(key) || NEVER_PREFIXES.some(p => key.startsWith(p))) continue;
+    if (set === 'gh') out[key] = level;
+    else if (!WRITE_ONLY.includes(key)) out[key] = 'read';
+  }
+  return Object.keys(out).length ? out : { metadata: 'read' };
+}
+
+/**
+ * An installation token narrowed to one repo and a permission set (the fixed "git",
+ * "post" or "pull-request", or "gh" or "gh-read" from the installation's own grant), for any repo an installation of the pinned app covers,
  * whoever owns it. Module export only: no mode prints it. Refuses a repo no
  * installation covers (install/none), another app's installation, an unpinned
  * provider or one with no key, a pin that fails the pin checks on a cache miss,
@@ -652,7 +681,7 @@ async function repoInstallation(io, { owner, name }, jwt, app, noneTarget) {
 export async function mintToken({ provider, repo, set }, io = realIo()) {
   needPlatform(io);
   if (!PROVIDERS.includes(provider)) refuse('provider');
-  if (!Object.hasOwn(SETS, set)) refuse('usage');
+  if (!Object.hasOwn(SETS, set) && !INSTALLATION_SETS.includes(set)) refuse('usage');
   if (envGet(io.env, 'NODE_TLS_REJECT_UNAUTHORIZED') === '0') refuse('tls');
   // An object repo is held to the same shape as the text form: callers in code (the poster, T3) pass either.
   const { owner, name } = parseRepo(typeof repo === 'string' ? repo : isObject(repo) ? `${repo.owner}/${repo.name}` : null);
@@ -669,7 +698,7 @@ export async function mintToken({ provider, repo, set }, io = realIo()) {
   guard(io, der.toString('base64'));
   const jwt = makeJwt(io, app.app_id, der);
   const inst = await repoInstallation(io, { owner, name }, jwt, app, noneTarget);
-  const permissions = { ...SETS[set] };
+  const permissions = INSTALLATION_SETS.includes(set) ? installationSet(set, inst.permissions) : { ...SETS[/** @type {keyof typeof SETS} */ (set)] };
   const r = await api(io, 'POST', `/app/installations/${inst.id}/access_tokens`, { auth: jwt, body: { repositories: [name], permissions } });
   if (r.status !== 201) return refuse('net');
   const v = jsonOf(r);
@@ -1083,8 +1112,11 @@ function writeGitconfig(io, provider, text) {
 /**
  * refresh: rewrite a pinned provider's gitconfig for the Node this runs under,
  * after the pin check, from the pin and the stored key, keeping the owner's lines
- * below the marker, and record the real gh found on PATH. It makes no key, mints
- * no token and writes nothing else; a failed write puts the old gitconfig back.
+ * below the marker, and record the real gh found on PATH. Once both writes succeed it
+ * revokes and deletes the provider's cached tokens, so a change to the app's permissions
+ * takes effect at once; revoking ends the current token of any other session using one.
+ * It makes no key and mints no token; a failed write puts the old gitconfig back and
+ * leaves the cache, as a refusal before the writes does.
  */
 async function refresh(io, provider) {
   const pin = readPin(io);
@@ -1117,6 +1149,7 @@ async function refresh(io, provider) {
   }
   say(io, `refresh: ${provider} gitconfig written for the Node this runs under`);
   say(io, `refresh: gh recorded at ${gh}`);
+  cacheLines(io, 'refresh', await dropCache(io, provider));
 }
 
 // ---------------------------------------------------------------- git-credential
