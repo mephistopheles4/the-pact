@@ -3498,6 +3498,15 @@ test('PACT-192: an include, a network-path value or a core.worktree in the workt
     }
     assert.ok(rec.calls.some(c => dirOf(c) === g.root), `${label}: the filter sees git calls in the main worktree`);
   }
+  // PACT-312: one pass reads the repository's config once, and a failed read keeps every worktree that reaches it.
+  const h = makeRepo(t);
+  h.add('one');
+  h.add('two');
+  const repoConfig = args => args.includes('--file') && /[\\/]\.git[\\/]config$/.test(args[args.indexOf('--file') + 1]);
+  const bad = recording((file, args) => (repoConfig(args) ? { status: 1, stdout: '', stderr: 'no' } : null));
+  const hr = h.run(['show'], { spawn: bad.spawn });
+  for (const name of ['one', 'two']) assert.equal(block(hr.out, name), '  kept: a read failed, so it is kept\n', `${name}: ${hr.out}`);
+  assert.equal(bad.calls.filter(c => repoConfig(c.args)).length, 1, 'one read of the repository config per pass');
 });
 
 // PACT-245 C4: non-Claude machine (no Claude config folder, no claude binary on PATH), invoked from an external linked worktree.
