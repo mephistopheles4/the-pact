@@ -60,6 +60,11 @@ test('run() twice in one process prints what one spawned runner prints (C2)', as
   assert.equal(spawned.status, 0, spawned.stdout + spawned.stderr);
   assert.match(spawned.stdout, /RESULT: pass\n$/);
   const again = () => { rmSync(work, { recursive: true, force: true }); mkdirSync(work); restage(repo, work, commit); };
+  // A refused call first, so the passing calls show its state (exit code, named release and home) is gone.
+  again();
+  const bad = await call(runner, [work, commit, '0', '--', '--home', repo], h);
+  assert.equal(bad.code, 1, bad.out);
+  assert.match(bad.out, /RESULT: refused\n$/);
   again();
   const first = await call(runner, argv, h);
   again();
