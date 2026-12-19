@@ -14,7 +14,7 @@
 // file's content.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { accessSync, constants, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { accessSync, constants, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as core from './install-core.mjs';
@@ -113,13 +113,13 @@ const realRun = (cmd, args, { env, input, cwd }) => spawnSync(cmd, args, { env, 
 
 /**
  * One provider's step. `run(cmd, args, { env })` runs a program and gives { status, stdout, error }; `find(name)` finds
- * one on PATH; `out(line)` prints. `clone` is the pact clone the bootstrap runs from, whose origin names the
+ * one on PATH; `realpath(path)` resolves a path's links; `out(line)` prints. `clone` is the pact clone the bootstrap runs from, whose origin names the
  * repository the installation read runs against. Returns 0 on a pass, 1 on a refusal (its REFUSED and NEXT lines printed).
  * @param {{ home: string, provider: string, env: Record<string, string | undefined>, clone?: string | null, platform?: string, arch?: string,
- *   run?: typeof realRun, find?: (name: string) => string | null, out?: (line: string) => void,
+ *   run?: typeof realRun, find?: (name: string) => string | null, realpath?: (path: string) => string, out?: (line: string) => void,
  *   digests?: Readonly<Record<string, string | null>> }} opts
  */
-export function identityStep({ home, provider, env, clone = null, platform = process.platform, arch = process.arch, run = realRun, find, out = l => process.stdout.write(`${l}\n`), digests = core.GH_APP_AUTH_DIGESTS }) {
+export function identityStep({ home, provider, env, clone = null, platform = process.platform, arch = process.arch, run = realRun, find, realpath = realpathSync, out = l => process.stdout.write(`${l}\n`), digests = core.GH_APP_AUTH_DIGESTS }) {
   const say = l => out(`agent identity (${provider}): ${l}`);
   find ??= name => findProgram(name, env, platform);
   try {
@@ -238,8 +238,9 @@ export function identityStep({ home, provider, env, clone = null, platform = pro
     writeWhole(pinFile, pin.text);
     const recordFile = at(home, core.IDENTITY_RECORD_REL);
     const gitconfigSha = createHash('sha256').update(core.identityGitconfigSplit(text).pact).digest('hex');
-    // The poster runs gh and gh-app-auth by these paths, never by name (PACT-287 S3.D9).
-    writeWhole(recordFile, core.identityRecordNext(existsSync(recordFile) ? readFileSync(recordFile, 'utf8') : null, provider, { gitconfig: gitconfigSha, config: configSha }, { gh, 'gh-app-auth': binary }));
+    // The poster runs gh and gh-app-auth by these paths, never by name, and only as regular files: gh is recorded as
+    // the file its links lead to (PACT-287 S3.D9).
+    writeWhole(recordFile, core.identityRecordNext(existsSync(recordFile) ? readFileSync(recordFile, 'utf8') : null, provider, { gitconfig: gitconfigSha, config: configSha }, { gh: realpath(gh), 'gh-app-auth': binary }));
     say(`wrote ~/.pact/github.json, ~/${core.IDENTITY_RECORD_REL} and ~/.pact/gh-app-${provider}.gitconfig; git runs gh-app-auth's helper alone for https://github.com`);
     return 0;
   } catch (e) {
