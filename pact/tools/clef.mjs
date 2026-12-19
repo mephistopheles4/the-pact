@@ -1534,10 +1534,10 @@ export function launchCommand({ platform, exe, exePrefix = [], args, setpriv = S
 
 /**
  * One GET or POST to a loopback port: { status, json } (json null when the body is not JSON), or null on any failure.
- * @param {{ port: number, path: string, method?: string, token?: string, body?: any, timeoutMs?: number }} opts
+ * @param {{ port: number, path: string, method?: string, token?: string, body?: any, timeoutMs?: number, onRequest?: (req: import('node:http').ClientRequest) => void }} opts
  * @returns {Promise<{ status: number, json: any } | null>}
  */
-function httpJson({ port, path, method = 'GET', token, body, timeoutMs = 5000 }) {
+function httpJson({ port, path, method = 'GET', token, body, timeoutMs = 5000, onRequest = () => {} }) {
   return new Promise(resolveP => {
     const data = body === undefined ? null : Buffer.from(JSON.stringify(body));
     /** @type {Record<string, string | number>} */
@@ -1569,6 +1569,7 @@ function httpJson({ port, path, method = 'GET', token, body, timeoutMs = 5000 })
       res.on('error', () => resolveP(null));
     });
     req.on('timeout', () => req.destroy());
+    onRequest(req);
     req.on('error', () => resolveP(null));
     if (data) req.write(data);
     req.end();
@@ -1906,11 +1907,12 @@ function freePort() {
  * Resolves { done, stop } once it is serving; `done` resolves with the reason.
  * Test seams are parameters here only: exe and exePrefix (the server program),
  * pdeathsig, exists (the file test that picks the lifetime line), the timings,
- * scriptUrl, forwardScale (shortens the forward timeout), and onKeeperOptions
+ * scriptUrl, forwardScale (shortens the forward timeout), onForward (shown each
+ * forward's request, whose timeout is the forward's idle bound), and onKeeperOptions
  * (shown the options the keeper is forked with).
- * @param {{ dir: string, platform?: NodeJS.Platform, env?: NodeJS.ProcessEnv, server?: any, models?: any, exe?: string, exePrefix?: string[], pdeathsig?: boolean, exists?: (path: string) => boolean, idleMs?: number, checkMs?: number, startTimeoutMs?: number, pollMs?: number, scriptUrl?: string, now?: () => number, line?: string, keeperPidMs?: number, kill?: (pid: number, sig: NodeJS.Signals | number) => unknown, onKeeperOptions?: (options: object) => void, forwardScale?: number }} opts
+ * @param {{ dir: string, platform?: NodeJS.Platform, env?: NodeJS.ProcessEnv, server?: any, models?: any, exe?: string, exePrefix?: string[], pdeathsig?: boolean, exists?: (path: string) => boolean, idleMs?: number, checkMs?: number, startTimeoutMs?: number, pollMs?: number, scriptUrl?: string, now?: () => number, line?: string, keeperPidMs?: number, kill?: (pid: number, sig: NodeJS.Signals | number) => unknown, onKeeperOptions?: (options: object) => void, forwardScale?: number, onForward?: (req: import('node:http').ClientRequest) => void }} opts
  */
-export async function serve({ dir, platform = process.platform, env = process.env, server = SERVER, models = MODELS, exe, exePrefix = [], pdeathsig = true, exists = existsSync, idleMs = IDLE_MS, checkMs = CHECK_MS, startTimeoutMs = START_TIMEOUT_MS, pollMs = 250, scriptUrl = import.meta.url, now = Date.now, line = lifetimeLine({ platform, exists }), keeperPidMs = KEEPER_PID_MS, kill = (pid, sig) => process.kill(pid, sig), onKeeperOptions = () => {}, forwardScale = 1 }) {
+export async function serve({ dir, platform = process.platform, env = process.env, server = SERVER, models = MODELS, exe, exePrefix = [], pdeathsig = true, exists = existsSync, idleMs = IDLE_MS, checkMs = CHECK_MS, startTimeoutMs = START_TIMEOUT_MS, pollMs = 250, scriptUrl = import.meta.url, now = Date.now, line = lifetimeLine({ platform, exists }), keeperPidMs = KEEPER_PID_MS, kill = (pid, sig) => process.kill(pid, sig), onKeeperOptions = () => {}, forwardScale = 1, onForward = () => {} }) {
   const ready = notSetUp(dir, platform, server, models);
   if (!ready.setup) {
     writeFail(dir, 'exit', now);
@@ -2134,7 +2136,8 @@ export async function serve({ dir, platform = process.platform, env = process.en
       const t0 = Date.now();
       let r;
       try {
-        r = await httpJson({ port: serverPort, path: '/v1/systemone', method: 'POST', token: serverKey, body: { state: parsed.state, questions: parsed.questions }, timeoutMs: forwardTimeoutMs(ready.setup.backend) * forwardScale });
+        const forwardMs = forwardTimeoutMs(ready.setup.backend) * forwardScale;
+        r = await httpJson({ port: serverPort, path: '/v1/systemone', method: 'POST', token: serverKey, body: { state: parsed.state, questions: parsed.questions }, timeoutMs: forwardMs, onRequest: onForward });
       } finally {
         inFlight--;
         lastForward = now();

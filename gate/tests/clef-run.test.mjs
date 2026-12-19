@@ -14,7 +14,7 @@ import { pathToFileURL } from 'node:url';
 import * as clef from '../../pact/tools/clef.mjs';
 import { REPO } from './text.mjs';
 import { longTmp, tempDir } from './tree.mjs';
-import { until } from './wait.mjs';
+import { HANG_MS, until } from './wait.mjs';
 
 const CLEF_PATH = join(REPO, 'pact', 'tools', 'clef.mjs');
 const SOURCE_TEXT = readFileSync(CLEF_PATH, 'utf8');
@@ -23,7 +23,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 const STUB = `
 import { createServer } from 'node:http';
-import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 const [cfgPath, ...args] = process.argv.slice(2);
 const cfg = JSON.parse(readFileSync(cfgPath, 'utf8'));
 const arg = n => args[args.indexOf(n) + 1];
@@ -41,19 +41,22 @@ createServer(async (req, res) => {
     const how = req.headers.authorization === undefined ? 'none' : req.headers.authorization === 'Bearer ' + key ? 'right' : 'wrong';
     if (cfg.propsLog) appendFileSync(cfg.propsLog, how + '\\n');
     if (cfg.anyBearer) { res.writeHead(200); return res.end('{}'); }
-    if (cfg.propsNotReady || (cfg.readyAfterMs && Date.now() - t0 < cfg.readyAfterMs)) { res.writeHead(503); return res.end('{}'); }
+    if (cfg.propsNotReady || (cfg.readyAfterMs && Date.now() - t0 < cfg.readyAfterMs) || (cfg.readyWhen && !existsSync(cfg.readyWhen))) { res.writeHead(503); return res.end('{}'); }
     res.writeHead(how === 'right' ? 200 : 401);
     return res.end('{}');
   }
   if (req.headers.authorization !== 'Bearer ' + key) { res.writeHead(401); return res.end('no'); }
   if (req.url === '/health') {
-    if (cfg.notReady || (cfg.readyAfterMs && Date.now() - t0 < cfg.readyAfterMs)) { res.writeHead(503); return res.end('{}'); }
+    if (cfg.notReady || (cfg.readyAfterMs && Date.now() - t0 < cfg.readyAfterMs) || (cfg.readyWhen && !existsSync(cfg.readyWhen))) { res.writeHead(503); return res.end('{}'); }
     res.writeHead(200, { 'content-type': 'application/json' });
     return res.end('{"status":"ok"}');
   }
   let b = '';
   req.on('data', c => (b += c));
-  req.on('end', () => setTimeout(() => {
+  // 'arrived' is written as the forward reaches the stub, before its answer delay: the forward is in flight from then.
+  req.on('end', () => {
+    if (cfg.arrived) appendFileSync(cfg.arrived, 'x\\n');
+    const answer = () => {
     appendFileSync(cfg.requests, 'x\\n');
     if (cfg.mode === 'status500') { res.writeHead(500); return res.end('SECRET-SERVER-TEXT'); }
     if (cfg.mode === 'text') { res.writeHead(200); return res.end('SECRET-SERVER-TEXT'); }
@@ -75,7 +78,11 @@ createServer(async (req, res) => {
     const reply = cfg.mode === 'bare' ? out : { model: 'SECRET-SERVER-TEXT', answers: out, usage: { input_tokens: 1, output_tokens: 0 } };
     res.writeHead(200, { 'content-type': 'application/json' });
     res.end(JSON.stringify(reply));
-  }, cfg.answerDelayMs || 0));
+    };
+    // 'release' holds the answer until the test writes that file; one it never writes holds it for good.
+    const held = () => (cfg.release && !existsSync(cfg.release) ? setTimeout(held, 5) : answer());
+    setTimeout(held, cfg.answerDelayMs || 0);
+  });
 }).listen(Number(arg('--port')), '127.0.0.1');
 `;
 
@@ -113,12 +120,7 @@ function fixture(t, cfgExtra = {}) {
   const forwarded = () => (existsSync(requests) ? readFileSync(requests, 'utf8').split('\n').filter(Boolean).length : 0);
   const exe = { exe: process.execPath, exePrefix: [stub, cfg], pdeathsig: false };
   // Retried until it parses: the stub's file exists before its content does.
-  const recorded = async () => {
-    for (let i = 0; i < 100; i++) {
-      try { return JSON.parse(readFileSync(record, 'utf8')); } catch { await sleep(50); }
-    }
-    return JSON.parse(readFileSync(record, 'utf8'));
-  };
+  const recorded = () => until(() => JSON.parse(readFileSync(record, 'utf8')), 'the stub records its arguments');
   const setCfg = extra => writeFileSync(cfg, JSON.stringify({ record, requests, ...cfgExtra, ...extra }));
   return { root, cfgHome, dir, p, stub, cfg, record, exe, recorded, setCfg, forwarded, stoppers, run: clef.runPaths(dir) };
 }
@@ -129,14 +131,11 @@ async function startServe(t, f, opts = {}) {
   return h;
 }
 
-async function ready(f) {
-  for (let i = 0; i < 200; i++) {
-    const live = await clef.liveSupervisor(f.dir);
-    if (live?.health.ready) return live;
-    await sleep(50);
-  }
-  throw new Error('the supervisor did not get ready');
-}
+const ready = f => until(async () => {
+  const live = await clef.liveSupervisor(f.dir);
+  return live?.health.ready && live;
+}, 'the supervisor gets ready');
+const started = f => until(() => clef.liveSupervisor(f.dir), 'the supervisor writes run.json');
 
 function call({ port, path = '/v1/systemone', method = 'POST', headers = {}, body, host = `127.0.0.1:${port}`, raw, chunked = false }) {
   return new Promise((resolveP, reject) => {
@@ -400,18 +399,34 @@ test('serve: ends the server and itself after the idle time, removing run.json a
   assert.equal(await h.done, 'idle');
   assert.equal(existsSync(f.run.run), false);
   assert.equal(existsSync(f.run.key), false);
-  await sleep(200);
-  assert.throws(() => process.kill(rec.pid, 0), 'the server is gone');
+  await gone(rec.pid, 'the server is gone');
   assert.equal(await clef.liveSupervisor(f.dir), null);
 });
 
+/**
+ * A clock for serve that moves only when the test moves it, so a busy runner cannot use up the idle time. `checked()` waits
+ * for an idle check to read the clock: once ready, with no forward in flight, each check reads it once.
+ */
+function testClock() {
+  const c = { at: Date.now(), reads: 0 };
+  c.now = () => (c.reads++, c.at);
+  c.checked = async () => {
+    const n = c.reads;
+    await until(() => c.reads > n, 'an idle check reads the clock');
+  };
+  return c;
+}
+
 test('serve: a forwarded request keeps it alive past the idle time', async t => {
   const f = fixture(t);
-  const h = await clef.serve({ dir: f.dir, ...f.exe, idleMs: 700, checkMs: 100, pollMs: 50 });
+  const clock = testClock();
+  const h = await clef.serve({ dir: f.dir, ...f.exe, idleMs: 700, checkMs: 20, pollMs: 50, now: clock.now });
   f.stoppers.push(() => h.stop('test'));
   const { port } = (await ready(f)).run;
+  // 1200 ms pass in all, past the idle time, but never 700 without a request.
   for (let i = 0; i < 4; i++) {
-    await sleep(300);
+    clock.at += 300;
+    await clock.checked();
     const r = await call({ port, body: { state: {}, questions: QUESTIONS } });
     assert.equal(r.status, 200, `request ${i}`);
   }
@@ -419,13 +434,21 @@ test('serve: a forwarded request keeps it alive past the idle time', async t => 
 
 // PACT-82: the idle time counts from the last forward's end, and never runs out while one is in flight.
 test('serve: a forward slower than the idle time is answered, and the idle time counts from its end', async t => {
-  const f = fixture(t, { answerDelayMs: 900 });
-  const h = await clef.serve({ dir: f.dir, ...f.exe, idleMs: 400, checkMs: 50, pollMs: 50 });
+  const arrived = join(fixtureDir(t), 'arrived.txt');
+  const f = fixture(t, { answerDelayMs: 300, arrived });
+  const clock = testClock();
+  const h = await clef.serve({ dir: f.dir, ...f.exe, idleMs: 400, checkMs: 20, pollMs: 50, now: clock.now });
   f.stoppers.push(() => h.stop('test'));
   const { port } = (await ready(f)).run;
   const body = { state: {}, questions: QUESTIONS };
-  assert.equal((await call({ port, body })).status, 200, 'the slow forward is answered');
-  await sleep(150);
+  const slow = call({ port, body });
+  // Once the forward reaches the stub it is in flight; the clock then moves past the idle time, and the stub's 300 ms
+  // answer delay lets the idle checks run meanwhile. No check reads the clock while a forward is in flight, so none can be
+  // waited for: a runner stalled past those 300 ms can make this half pass wrongly, never fail wrongly.
+  await until(() => existsSync(arrived), 'the forward reaches the stub');
+  clock.at += 1000;
+  assert.equal((await slow).status, 200, 'the slow forward is answered');
+  await clock.checked();
   assert.equal((await call({ port, body })).status, 200, 'still up after the forward ended');
 });
 
@@ -449,15 +472,16 @@ test('serve: a failure after the server is spawned ends the server and clears ru
   const now = () => {
     calls += 1;
     if (calls === 2) {
-      // let the stub start and record itself before the failure, so the test can name its pid
-      for (const until = Date.now() + 8000; !existsSync(f.record) && Date.now() < until;) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+      // let the stub start and record itself before the failure, so the test can name its pid; this hook is synchronous, so
+      // it blocks, up to the shared HANG_MS that only ends a hang
+      for (const end = performance.now() + HANG_MS; !existsSync(f.record) && performance.now() < end;) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
       throw new Error('boom');
     }
     return Date.now();
   };
   await assert.rejects(clef.serve({ dir: f.dir, ...f.exe, idleMs: 60_000, checkMs: 60_000, pollMs: 50, now }), /boom/);
   const rec = await f.recorded();
-  assert.ok(await gone(rec.pid), 'the server is not left running');
+  await gone(rec.pid, 'the server is not left running');
   assert.equal(existsSync(f.run.key), false);
   assert.equal(JSON.parse(readFileSync(f.run.fail, 'utf8')).reason, 'exit');
 });
@@ -514,11 +538,7 @@ test('serve: a server that never gets ready times out with run.fail timeout', as
 test('serve: a request before the server is ready is 503 not-ready and is not forwarded', async t => {
   const f = fixture(t, { notReady: true });
   await startServe(t, f);
-  let live = null;
-  for (let i = 0; i < 100 && !live; i++) {
-    live = await clef.liveSupervisor(f.dir);
-    await sleep(50);
-  }
+  const live = await started(f);
   const r = await call({ port: live.run.port, body: { state: {}, questions: QUESTIONS } });
   assert.equal(r.status, 503);
   assert.deepEqual(JSON.parse(r.text), { error: 'not-ready' });
@@ -539,8 +559,7 @@ test('serve: when its own script changes it answers nothing more, ends the serve
   assert.equal(await h.done, 'changed');
   assert.equal(existsSync(f.run.run), false);
   assert.equal(existsSync(f.run.key), false);
-  await sleep(200);
-  assert.throws(() => process.kill(rec.pid, 0), 'the server is gone');
+  await gone(rec.pid, 'the server is gone');
 });
 
 test('serve: the once-a-minute check also ends it when its script is gone or only its mtime moved', async t => {
@@ -576,17 +595,28 @@ test('forwardTimeoutMs: 180 s on a CPU backend, 60 s on each GPU backend', () =>
   assert.deepEqual(['cpu', 'vulkan', 'metal'].map(clef.forwardTimeoutMs), [180_000, 60_000, 60_000]);
 });
 
-// #PACT-93 C-U12: scaled by 0.01, the CPU bound is 1.8 s and the GPU bound 0.6 s; the stub answers after 1 s.
+// #PACT-93 C-U12: the forward's bound is its backend's: an idle bound, no bytes for 180 s on a CPU or 60 s on a GPU. serve shows
+// the test each forward's request, whose timeout is that bound. The test reads it, and where 100 s on its own clock passes it,
+// fires the request's own timeout, as the socket would; otherwise it lets the stub's held answer go. No real time decides the
+// result. A serve that set no timeout, or the wrong one, fails the first assert.
 for (const [backend, status] of [['cpu', 200], ['vulkan', 502]]) {
   test(`serve: on a ${backend} setup, an answer between the two bounds is ${status}`, async t => {
-    const f = fixture(t, { answerDelayMs: 1000 });
+    const dir = fixtureDir(t);
+    const [arrived, release] = [join(dir, 'arrived'), join(dir, 'release')];
+    const f = fixture(t, { arrived, release });
     const setup = JSON.parse(readFileSync(f.p.setup, 'utf8'));
     writeFileSync(f.p.setup, JSON.stringify({ ...setup, backend }));
-    await startServe(t, f, { forwardScale: 0.01 });
+    const forwards = [];
+    await startServe(t, f, { onForward: req => forwards.push(req) });
     const { port } = (await ready(f)).run;
-    const r = await call({ port, body: { state: {}, questions: QUESTIONS } });
-    assert.equal(r.status, status, r.text);
-    if (status === 502) assert.deepEqual(JSON.parse(r.text), { error: 'no-answer' });
+    const r = call({ port, body: { state: {}, questions: QUESTIONS } });
+    await until(() => existsSync(arrived), 'the forward reaches the stub');
+    assert.deepEqual(forwards.map(req => req.timeout), [clef.forwardTimeoutMs(backend)], 'the forward\'s idle bound is its backend\'s');
+    if (100_000 >= forwards[0].timeout) forwards[0].emit('timeout');
+    else writeFileSync(release, '');
+    const res = await r;
+    assert.equal(res.status, status, res.text);
+    if (status === 502) assert.deepEqual(JSON.parse(res.text), { error: 'no-answer' });
   });
 }
 
@@ -664,7 +694,7 @@ await h.done;
 /** Waits for a supervisor that is still starting to write run.json, then stops it. */
 async function stopFixture(f) {
   const lockPid = () => Number.parseInt(existsSync(f.run.lock) ? readFileSync(f.run.lock, 'utf8') : '', 10);
-  for (let i = 0; i < 100 && existsSync(f.run.lock) && !existsSync(f.run.run) && alive(lockPid()); i++) await sleep(100);
+  await until(() => !existsSync(f.run.lock) || existsSync(f.run.run) || !alive(lockPid()), 'a starting supervisor writes run.json or lets go of run.lock');
   await clef.stopRun({ dir: f.dir });
 }
 
@@ -689,10 +719,8 @@ const alive = pid => {
     return true;
   }
 };
-async function gone(pid, ms = 8000) {
-  for (let i = 0; i < ms / 50 && alive(pid); i++) await sleep(50);
-  return !alive(pid);
-}
+/** Waits for the process to end; a test fails here, naming `what`, only if it never does. */
+const gone = (pid, what) => until(() => !alive(pid), `${what} (pid ${pid})`);
 
 test('ensure: not set up is state not-set-up and exit 3, never a fetch and never a token', async t => {
   const f = fixture(t);
@@ -729,8 +757,8 @@ test('ensure: starts a detached supervisor, waits for ready, and a second ensure
   assert.ok(!status.lines.join('\n').includes(f.root), 'status prints no path');
   const stopped = await clef.stopRun({ dir: f.dir });
   assert.deepEqual(stopped.lines, ['stopped']);
-  assert.ok(await gone(run.pid), 'the supervisor is gone');
-  assert.ok(await gone(run.serverPid), 'the server is gone with it');
+  await gone(run.pid, 'the supervisor is gone');
+  await gone(run.serverPid, 'the server is gone with it');
   for (const p of [f.run.run, f.run.key, f.run.fail]) assert.equal(existsSync(p), false);
   assert.equal(await clef.liveSupervisor(f.dir), null);
   assert.deepEqual((await clef.stopRun({ dir: f.dir })).lines, ['none running']);
@@ -828,7 +856,8 @@ test('remove: without --yes it deletes nothing; with --yes it stops a live super
   const done = await clef.removeRun({ dir: f.dir, yes: true });
   assert.equal(done.lines.at(-1), 'removed');
   assert.equal(existsSync(f.dir), false);
-  assert.ok(await gone(run.pid) && (await gone(run.serverPid)));
+  await gone(run.pid, 'the supervisor ends');
+  await gone(run.serverPid, 'the server ends with it');
   assert.equal(readFileSync(join(f.cfgHome, 'sibling.txt'), 'utf8'), 'x', 'only the clef folder is deleted, not the folder it sits in');
   if (linked) assert.equal(readFileSync(join(outside, 'keep.txt'), 'utf8'), 'x', 'the link target is untouched');
 });
@@ -1011,16 +1040,20 @@ test('ensure: the supervisor and the server get only the named environment, and 
 });
 
 test('ensure: with --wait N and a supervisor that is already starting, it waits for ready', async t => {
-  const f = fixture(t, { readyAfterMs: 1200 });
+  // The stub stays not ready until the test writes readyWhen, so no runner is slow enough to find it ready early.
+  const readyWhen = join(fixtureDir(t), 'ready-now');
+  const f = fixture(t, { readyWhen });
   await startServe(t, f);
-  let live = null;
-  for (let i = 0; i < 100 && !live; i++) {
-    live = await clef.liveSupervisor(f.dir);
-    if (!live) await sleep(50);
-  }
+  const live = await started(f);
   assert.equal(live.health.ready, false);
   assert.equal((await ensure(f, { wait: 0 })).out.state, 'starting');
-  const r = await ensure(f, { wait: 15 });
+  // The stub turns ready only once this ensure's first check has found it not ready, so a ready answer shows ensure waited.
+  let firstSaw;
+  const waiting = ensure(f, { wait: 15, liveCheck: async dir => (firstSaw = await clef.liveSupervisor(dir)) });
+  await until(() => firstSaw, 'ensure checks the supervisor');
+  assert.equal(firstSaw.health.ready, false);
+  writeFileSync(readyWhen, '');
+  const r = await waiting;
   assert.equal(r.out.state, 'ready');
   assert.equal(r.code, 0);
 });
@@ -1040,7 +1073,7 @@ test('ensure and stop leave alone a live process that run.json names but that is
   assert.ok(alive(sleeper.pid), 'stop with none live left it');
 });
 
-test('a supervisor that is killed outright leaves no server behind within 2 seconds', async t => {
+test('a supervisor that is killed outright leaves no server behind', async t => {
   if (!WIN && !existsSync('/usr/bin/setpriv')) return t.skip('no /usr/bin/setpriv on this machine');
   const f = fixture(t);
   f.stoppers.push(() => stopFixture(f));
@@ -1048,7 +1081,7 @@ test('a supervisor that is killed outright leaves no server behind within 2 seco
   const run = JSON.parse(readFileSync(f.run.run, 'utf8'));
   assert.ok(alive(run.serverPid));
   process.kill(run.pid, 'SIGKILL');
-  assert.ok(await gone(run.serverPid, 2000), 'the server went with its supervisor');
+  await gone(run.serverPid, 'the server went with its supervisor');
 });
 
 test('ensure: the orphan sweep runs only while it holds run.lock', async t => {
@@ -1104,8 +1137,7 @@ test('ensure: a caller that saw no supervisor, then finds the lock free, starts 
   const f = fixture(t);
   f.stoppers.push(() => stopFixture(f));
   assert.equal((await ensure(f, { wait: 20 })).out.state, 'ready');
-  for (let i = 0; i < 100 && existsSync(f.run.lock); i++) await sleep(50);
-  assert.equal(existsSync(f.run.lock), false, 'the supervisor let go of run.lock');
+  await until(() => !existsSync(f.run.lock), 'the supervisor lets go of run.lock');
   const before = readFileSync(f.run.run, 'utf8');
   // This caller's first check ran just before the supervisor wrote run.json; the check is held back to that moment.
   let checks = 0;
@@ -1190,14 +1222,16 @@ test('keep: the channel closing sends the server SIGKILL and the keeper leaves',
   assert.deepEqual(p.exits, [0]);
 });
 
-test('keep: SIGTERM sends the server SIGTERM, then SIGKILL after the wait', async () => {
+test('keep: SIGTERM sends the server SIGTERM, then SIGKILL after the wait', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   const p = fakeProc();
   const srv = fakeServer();
   clef.keep({ proc: p, spawnFn: () => srv, termWaitMs: 20 });
   p.emit('message', MSG);
   p.emit('SIGTERM');
+  t.mock.timers.tick(19);
   assert.deepEqual(srv.signals, ['SIGTERM']);
-  await new Promise(r => setTimeout(r, 60));
+  t.mock.timers.tick(1);
   assert.deepEqual(srv.signals, ['SIGTERM', 'SIGKILL']);
 });
 
@@ -1276,7 +1310,7 @@ test('serve on the keeper line: the server answers, its pid is the keeper\'s chi
   assert.equal((await f.recorded()).pid, sp, 'serverPid is the server, not the keeper');
   assert.ok(h.keeperPid !== sp && h.keeperPid !== process.pid);
   await h.stop('test');
-  assert.ok(await gone(sp, 9000), 'the server is ended');
+  await gone(sp, 'the server is ended');
 });
 
 // #PACT-82 C-M4: the keeper itself runs in the named environment, not the supervisor's.
@@ -1320,11 +1354,11 @@ test('serve on the keeper line: with the keeper sent SIGKILL, the supervisor end
   const live = await ready(f);
   process.kill(h.keeperPid, 'SIGKILL');
   assert.equal(await h.done, 'exit');
-  assert.ok(await gone(live.run.serverPid, 3000), 'the server went with its keeper');
+  await gone(live.run.serverPid, 'the server went with its keeper');
   assert.equal(JSON.parse(readFileSync(f.run.fail, 'utf8')).reason, 'exit');
 });
 
-test('serve on the keeper line: a supervisor killed outright leaves no server behind within 2 seconds', async t => {
+test('serve on the keeper line: a supervisor killed outright leaves no server behind', async t => {
   // The server is busy writing to the keeper's pipes, which break when the supervisor dies.
   const f = fixture(t, { writeLoop: true });
   f.stoppers.push(() => stopFixture(f));
@@ -1333,7 +1367,7 @@ test('serve on the keeper line: a supervisor killed outright leaves no server be
   const run = JSON.parse(readFileSync(f.run.run, 'utf8'));
   assert.ok(alive(run.serverPid));
   process.kill(run.pid, 'SIGKILL');
-  assert.ok(await gone(run.serverPid, 2000), 'the keeper ended the server when its channel closed');
+  await gone(run.serverPid, 'the keeper ended the server when its channel closed');
 });
 
 test('serve on the keeper line: a server that exits on its own gets no signal from the supervisor', async t => {
@@ -1354,7 +1388,7 @@ test('serve on the keeper line: a stop sends the server no signal from the super
   const live = await ready(f);
   await h.stop('test');
   assert.deepEqual(sent, [], 'the keeper reaped it and said {gone}');
-  assert.ok(await gone(live.run.serverPid, 1000), 'SIGKILL after the keeper\'s wait');
+  await gone(live.run.serverPid, 'SIGKILL after the keeper\'s wait');
 });
 
 test('serve on the keeper line: the idle time ends the server, counted from ready, not from start', async t => {
@@ -1369,7 +1403,7 @@ test('serve on the keeper line: the idle time ends the server, counted from read
   f.stoppers.push(() => h.stop('test'));
   const live = await ready(f);
   assert.equal(await h.done, 'idle');
-  assert.ok(await gone(live.run.serverPid, 9000));
+  await gone(live.run.serverPid, 'the idle server ends');
 });
 
 test('serve on the keeper line: a missing server executable leaves run.fail (exit) and no keeper', async t => {
@@ -1406,13 +1440,13 @@ async function startWithoutSetpriv(t) {
 }
 
 // #PACT-92 C-U5
-test('Linux without setpriv: a sweep leaves a live supervisor\'s server, and a supervisor killed outright leaves no server behind within 2 seconds', { skip: NOT_LINUX }, async t => {
+test('Linux without setpriv: a sweep leaves a live supervisor\'s server, and a supervisor killed outright leaves no server behind', { skip: NOT_LINUX }, async t => {
   const { f, run } = await startWithoutSetpriv(t);
   const sweep = liveSupervisorPid => clef.sweepOrphans({ dir: f.dir, kill: () => {}, liveSupervisorPid });
   assert.deepEqual(sweep(run.pid), [], 'its grandparent is the live supervisor');
   assert.deepEqual(sweep(null), [run.serverPid], 'the sweep does see this server: with no supervisor named it would end it');
   process.kill(run.pid, 'SIGKILL');
-  assert.ok(await gone(run.serverPid, 2000), 'the keeper ended the server when its channel closed');
+  await gone(run.serverPid, 'the keeper ended the server when its channel closed');
 });
 
 // #PACT-92 C-U5
@@ -1422,7 +1456,7 @@ test('Linux without setpriv: with the keeper sent SIGKILL, the supervisor ends t
   const live = await ready(f);
   process.kill(h.keeperPid, 'SIGKILL');
   assert.equal(await h.done, 'exit');
-  assert.ok(await gone(live.run.serverPid, 3000), 'the server went with its keeper');
+  await gone(live.run.serverPid, 'the server went with its keeper');
   assert.equal(JSON.parse(readFileSync(f.run.fail, 'utf8')).reason, 'exit');
 });
 
@@ -1432,7 +1466,10 @@ test('Linux without setpriv: with the supervisor and the keeper both killed, ens
   // Both are stopped first, so neither can end the server in the moment the other dies.
   for (const pid of [run.pid, keeper]) process.kill(pid, 'SIGSTOP');
   for (const pid of [keeper, run.pid]) process.kill(pid, 'SIGKILL');
-  assert.ok((await gone(keeper)) && (await gone(run.pid)));
+  await gone(keeper, 'the killed keeper ends');
+  await gone(run.pid, 'the killed supervisor ends');
+  // Nothing signals that a process did not end: this gives a server about to go 300 ms to do so. A slow runner only gives it
+  // longer, so the check can pass wrongly but never fail wrongly.
   await sleep(300);
   assert.ok(alive(run.serverPid), 'the server outlived both');
   const ended = [];
@@ -1451,7 +1488,7 @@ test('Linux without setpriv: with the supervisor and the keeper both killed, ens
   assert.deepEqual(keyed, [run.serverPid]);
   assert.equal((await ensure(f, { wait: 20, line, kill, supervisorCommand })).out.state, 'ready');
   assert.deepEqual(ended, [run.serverPid], 'the /proc sweep ended it');
-  assert.ok(await gone(run.serverPid, 3000));
+  await gone(run.serverPid, 'the swept orphan ends');
 });
 
 // ------------------------------------------------------------ the server record and keyed probe
@@ -1476,9 +1513,13 @@ test('sweep: a live pid whose port stays closed for 2 s ends nothing and is remo
   writeFileSync(f.run.key, `${randomHex()}\n`);
   writeFileSync(f.run.server, JSON.stringify({ run: 'old', pid: other.pid, port: 1, started: new Date().toISOString() }));
   const killed = [];
-  const t1 = Date.now();
-  assert.equal((await clef.sweepServer({ dir: f.dir, boundMs: 5000, kill: p => killed.push(p) })).result, 'dropped');
-  assert.ok(Date.now() - t1 >= 1900, 'it waited the 2 s');
+  // The sweep's own clock and pause, so the 2 s pass on the clock it reads and the test spends none of them.
+  let clock = Date.now();
+  const t1 = clock;
+  const sweep = clef.sweepServer({ dir: f.dir, boundMs: 5000, kill: p => killed.push(p), now: () => clock, pause: async ms => { clock += ms; } });
+  assert.equal((await sweep).result, 'dropped');
+  assert.ok(clock - t1 >= 2000, 'it waited the 2 s');
+  assert.ok(clock - t1 < 3000, 'and not much past them');
   assert.deepEqual(killed, []);
   assert.ok(alive(other.pid));
 });
@@ -1532,8 +1573,8 @@ test('main: on macOS, serve from the runtime folder named in another case is acc
 after(async () => {
   const own = new Set([process.stdin, process.stdout, process.stderr]);
   const open = () => process._getActiveHandles().filter(h => !own.has(h) && (h.constructor?.name === 'ChildProcess' || (h.constructor?.name === 'Socket' && !h.destroyed)));
-  // A process a test has just ended can take a moment to be reaped.
-  for (let i = 0; i < 30 && open().length; i++) await sleep(100);
+  // A process a test has just ended can take a moment to be reaped; one still open at HANG_MS is a leak, named below.
+  await until(() => !open().length, 'every child and pipe the tests opened is closed').catch(() => {});
   const left = open();
   const names = left.map(h => (h.constructor.name === 'ChildProcess' ? `child ${h.pid} ${(h.spawnargs ?? []).slice(-2).join(' ')}` : `pipe ${h._handle?.fd ?? '?'}`));
   for (const h of left) {
