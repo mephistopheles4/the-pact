@@ -81,7 +81,7 @@ import { closeSync, existsSync, lstatSync, mkdtempSync, openSync, readSync, real
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseArgs as tokenise } from 'node:util';
+import { readArgs } from './args.mjs';
 
 // ---------------------------------------------------------------- the surfaces
 
@@ -371,25 +371,23 @@ export function parseArgs(argv) {
     refusals.push({ rule: 'usage/surface', where: 'argument 1' });
     return { surface: null, options, refusals };
   }
-  const types = /** @type {const} */ ({ post: { type: 'string' }, 'dry-run': { type: 'boolean' } });
-  let unknownAt = -2;
-  for (const t of tokenise({ args: rest, options: types, strict: false, allowPositionals: true, tokens: true }).tokens) {
-    const at = `argument ${t.index + 2}`;
-    if (t.kind === 'option-terminator') continue;
-    if (t.kind === 'positional') {
-      // An unknown option's value goes with it: one fault, not two.
-      if (t.index !== unknownAt + 1) refusals.push({ rule: 'usage/argument', where: at });
+  let swallowed = -1;
+  for (const t of readArgs(rest, isSchema ? {} : { post: 'string', 'dry-run': 'boolean' })) {
+    const at = `argument ${t.at + 2}`;
+    if (!('name' in t)) {
+      const word = 'word' in t ? t.word : '';
+      if (!word.startsWith('--')) {
+        if (t.at !== swallowed) refusals.push({ rule: 'usage/argument', where: at });
+        continue;
+      }
+      // Its value, if it has one, goes with it: one fault, not two.
+      refusals.push({ rule: 'usage/unknown-option', where: at });
+      swallowed = t.at + 1;
       continue;
     }
     const { name, value } = t;
-    // A switch given a value is no option of ours: --dry-run=no would read as on.
-    if (isSchema || !OPTIONS.has(name) || (FLAGS.has(name) && value !== undefined)) {
-      // Once for a word, though -xy is two tokens.
-      if (t.index !== unknownAt) refusals.push({ rule: 'usage/unknown-option', where: at });
-      unknownAt = t.index;
-    } else if (options.has(name)) refusals.push({ rule: 'usage/repeated', where: `option --${name}` });
+    if (options.has(name)) refusals.push({ rule: 'usage/repeated', where: `option --${name}` });
     else if (FLAGS.has(name)) options.set(name, true);
-    // A value never starts with --, so --post --dry-run can't swallow the dry run and post for real.
     else if (value === undefined || value.startsWith('--')) {
       refusals.push({ rule: 'usage/missing-value', where: `option --${name}` });
       options.set(name, null);

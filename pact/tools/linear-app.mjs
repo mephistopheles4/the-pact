@@ -33,8 +33,8 @@ import { tmpdir, userInfo } from 'node:os';
 import { basename, delimiter, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
-import { parseArgs as tokenise } from 'node:util';
 import { Refusal, cleanEnv, envGet, keyFolder, keyFolderInUse, makeStore, tidyKeyFolder } from './keystore.mjs';
+import { readArgs } from './args.mjs';
 
 export const PROVIDERS = Object.freeze(['claude', 'codex', 'antigravity']);
 const NS = 'linear-app';
@@ -1487,12 +1487,11 @@ export function parseArgs(argv) {
   const [mode, ...tail] = argv;
   if (typeof mode !== 'string' || !Object.hasOwn(FLAGS, mode)) return refuse('mode');
   const flags = {};
-  const options = Object.fromEntries(FLAGS[mode].map(f => [f.slice(2), { type: SWITCHES.includes(f) ? 'boolean' : 'string' }]));
-  for (const t of tokenise({ args: tail, options, strict: false, allowPositionals: true, tokens: true }).tokens) {
-    const a = t.kind === 'option' ? `--${t.name}` : '';
-    if (t.kind !== 'option' || !Object.hasOwn(options, t.name) || Object.hasOwn(flags, a)) return refuse('usage');
-    // A switch takes no value (--replace=no would read as on); a value never starts with a dash, so no flag is taken for one.
-    if (SWITCHES.includes(a) ? t.value !== undefined : typeof t.value !== 'string' || t.value === '' || t.value.startsWith('-')) return refuse('usage');
+  for (const t of readArgs(tail, Object.fromEntries(FLAGS[mode].map(f => [f.slice(2), SWITCHES.includes(f) ? 'boolean' : 'string'])))) {
+    if (!('name' in t) || Object.hasOwn(flags, `--${t.name}`)) return refuse('usage');
+    const a = `--${t.name}`;
+    // A value never starts with a dash, so no flag is ever taken for one.
+    if (!SWITCHES.includes(a) && (typeof t.value !== 'string' || t.value === '' || t.value.startsWith('-'))) return refuse('usage');
     flags[a] = SWITCHES.includes(a) || t.value;
   }
   if (mode === 'help') return { mode, flags };

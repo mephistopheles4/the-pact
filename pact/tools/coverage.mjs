@@ -37,7 +37,7 @@ import { accessSync, appendFileSync, constants, existsSync, mkdirSync, readFileS
 import { homedir, userInfo } from 'node:os';
 import { basename, dirname, join, posix, resolve, win32 } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseArgs as tokenise } from 'node:util';
+import { readArgs } from './args.mjs';
 
 // ---------------------------------------------------------------- limits and words
 
@@ -673,12 +673,12 @@ function parseArgs([mode, ...rest]) {
   if (!Object.hasOwn(FLAGS, mode ?? '')) bad('the modes are entries, ask and status');
   const options = {};
   const words = [];
-  const types = Object.fromEntries(FLAGS[mode].map(f => [f.slice(2), { type: /** @type {const} */ ('string') }]));
-  for (const t of tokenise({ args: rest, options: types, strict: false, allowPositionals: true, tokens: true }).tokens) {
-    if (t.kind === 'positional') words.push(t.value);
-    else if (t.kind === 'option-terminator') continue;
-    else if (!Object.hasOwn(types, t.name)) bad(`${mode} takes ${FLAGS[mode].join(', ') || 'no options'}`);
-    else if (t.value === undefined || Object.hasOwn(options, `--${t.name}`)) bad(`--${t.name} takes one value, once`);
+  for (const t of readArgs(rest, Object.fromEntries(FLAGS[mode].map(f => [f.slice(2), 'string'])))) {
+    if (!('name' in t)) {
+      const word = 'word' in t ? t.word : '';
+      if (word.startsWith('-')) bad(`${mode} takes ${FLAGS[mode].join(', ') || 'no options'}`);
+      words.push(word);
+    } else if (t.value === undefined || Object.hasOwn(options, `--${t.name}`)) bad(`--${t.name} takes one value, once`);
     else options[`--${t.name}`] = t.value;
   }
   if (mode === 'ask' && (words.length || !['--finding', '--repo-dir', '--base'].every(f => Object.hasOwn(options, f)))) bad('ask takes --finding, --repo-dir and --base, and an optional --ref');

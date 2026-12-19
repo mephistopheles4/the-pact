@@ -36,7 +36,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:pat
 import { posix } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 import { fileURLToPath } from 'node:url';
-import { parseArgs as tokenise } from 'node:util';
+import { readArgs } from '../../pact/tools/args.mjs';
 import { COPY_DIRS, COPY_FILES } from './copy-list.mjs';
 
 export const TIERS = Object.freeze(['changed', 'fast', 'full']);
@@ -438,23 +438,20 @@ const PLAIN_REASON = /^[A-Za-z0-9 .,;:()-]{1,80}$/;
 
 export function parseArgs(argv) {
   const opts = { tier: null, reporter: null, record: null, base: null, skips: null, list: false, hostFallback: null };
-  const valued = { type: /** @type {const} */ ('string') };
-  const options = { reporter: valued, record: valued, base: valued, skips: valued, 'host-fallback': valued, list: { type: /** @type {const} */ ('boolean') } };
-  for (const t of tokenise({ args: argv, options, strict: false, allowPositionals: true, tokens: true }).tokens) {
-    if (t.kind === 'option-terminator') continue;
-    // A switch given a value is no option: --list=no would read as on.
-    const known = t.kind === 'option' && Object.hasOwn(options, t.name) && !(t.name === 'list' && t.value !== undefined);
+  const types = { reporter: 'string', record: 'string', base: 'string', skips: 'string', 'host-fallback': 'string', list: 'boolean' };
+  for (const t of readArgs(argv, /** @type {const} */ (types), { inline: true })) {
+    const word = 'word' in t ? t.word : '';
     // A word the runner can't place, after a reason, is most likely the rest of
     // an unquoted reason that PowerShell split: say so, and name none of it.
-    const stray = opts.hostFallback !== null && (t.kind === 'positional' ? !(opts.tier === null && TIERS.includes(t.value)) : !known);
+    const stray = opts.hostFallback !== null && !('name' in t) && (word.startsWith('-') || !(opts.tier === null && TIERS.includes(word)));
     if (stray) return { error: 'quote the --host-fallback reason - it reached the runner as more than one argument' };
-    if (t.kind === 'positional') {
-      if (opts.tier !== null) return { error: `a second tier ${t.value}` };
-      opts.tier = t.value;
-    } else if (!known) return { error: `unknown option ${argv[t.index]}` };
-    else if (t.name === 'host-fallback') {
+    if (!('name' in t)) {
+      if (word.startsWith('-')) return { error: `unknown option ${word}` };
+      if (opts.tier !== null) return { error: `a second tier ${word}` };
+      opts.tier = word;
+    } else if (t.name === 'host-fallback') {
       // The = form only (#383): the athanor hook frees a host run by that one token.
-      if (!t.inlineValue) return { error: '--host-fallback takes its reason after =' };
+      if (!t.inline) return { error: '--host-fallback takes its reason after =' };
       const reason = String(t.value).trim();
       if (reason === '') return { error: '--host-fallback needs a reason' };
       // The reason may reach a posted record, so it is a short reason in

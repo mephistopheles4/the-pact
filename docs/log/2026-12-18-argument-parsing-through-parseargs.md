@@ -1,15 +1,14 @@
 # Argument parsing goes through node:util parseArgs
 
-PACT-289, row 3 of the PACT-288 scan. Nine tools walked their command lines by hand: the install, the cleaner, the poster, the test runner, seam A, signet, linear-app, coverage and the release bootstrap. Each one now reads its words from `node:util` `parseArgs` tokens, in non-strict mode, so every fault is still the tool's own refusal with its own `NEXT:` line. No dependency is added.
+PACT-289, row 3 of the PACT-288 scan. Nine tools walked their command lines by hand. Six of them now read their words through one shared reader, `pact/tools/args.mjs`, which wraps `node:util` `parseArgs`: the cleaner, the poster, the test runner, signet, linear-app and coverage. No dependency is added.
 
-- **Node's conventions are adopted** (the lead's decision 122). A valued option takes `--name=value`, and `--` ends the options. No tool defines a short option, so `-x` is refused by each tool's list of the flags it takes.
-- **Refusals kept, each for a reason.** A switch given a value is refused, because `--apply=false` would otherwise read as on. signet and linear-app refuse a value that starts with a dash, so no flag is ever swallowed as a secret's reason. The poster refuses a `--post` value starting with `--`, so `--post --dry-run` can't swallow the dry run and post for real. The runner takes `--host-fallback` only as one `=` token, which the athanor hook matches. Each tool keeps its own rules: which flags exist, each once, which go together, and the value checks.
-- The scan estimated about 180 lines removed, but the tools' own rules make up most of each parser and they stay. The code changed by about +10 lines net.
-- `gate/install-core.mjs` now imports `node:util`, and its header comment says so.
-- [ADR 0039](../adr/0039-the-install-is-a-node-bootstrap-and-a-staged-runner.md) is amended in place: the install's command line takes `--name=value` and `--`.
+- **Each tool behaves as before** (the lead's decision 142, on the owner's word). It accepts the same command lines, with the same results, and keeps its refusals and `NEXT:` lines. The reader hands back an option only as `--name` in its own word. A `=` form, a short option, a switch given a value (`--apply=false`) and `--` come back as plain words, which each tool refuses as it did, except where a tool takes them: the runner's `=` form, and the words after `signet run`'s `--`.
+- **`args.mjs` is a module, not a tool,** like `keystore.mjs`. `PACT_MODULES` installs it with the five tools that load it, and the test runner loads it from the repo. Turning the last of those tools off deletes it with them.
+- **Three keep their own loop,** because each is copied without `pact/tools/`. The npm package ships the release bootstrap, `bin/pact.mjs`, as one file. `gate/install-core.mjs` goes into the builder kit, `~/.pact/builder/`. The install loads `gate/seam-a-core.mjs` from the commit it installs.
+- **Lines.** The scan estimated about 180 lines removed. Each tool's own rules make up most of its parser, and they stay. The PR body gives the net count.
 
-**Rolling back:** revert the merge commit. The installed tools take the old parsers on the next install.
+**Rolling back:** revert the merge commit. An install then removes `args.mjs` with the tools.
 
 ## Record
 
-- PACT-289: the item, its spec document, the lead's decision 122, the status comments and the Test record.
+- PACT-289: the item, its spec document, the lead's decisions 122, 141 and 142, the status comments and the Test records.

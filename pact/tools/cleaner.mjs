@@ -106,7 +106,7 @@ import { lstatSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpa
 import { homedir, hostname } from 'node:os';
 import { basename, delimiter, dirname, isAbsolute, join, parse, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseArgs as tokenise } from 'node:util';
+import { readArgs } from './args.mjs';
 
 // Letters and digits in any script, combining marks after the first character (macOS gives names decomposed), and
 // `. _ - + @` (PACT-231). No space, separator, control, format or other punctuation, so a name can't pass for the cleaner's own output.
@@ -154,16 +154,12 @@ export function parseArgs(argv) {
   const [command, ...rest] = argv;
   const opts = { command, repo: null, worktrees: [], yes: null, override: null, recoverable: false };
   if (command !== 'show' && command !== 'remove') return { opts, refusals: [{ rule: 'usage/command', where: 'argument 1' }] };
-  const valued = command === 'remove' ? ['repo', 'worktree', 'yes', 'override'] : ['repo', 'worktree'];
-  const options = Object.fromEntries([['recoverable', { type: 'boolean' }], ...valued.map(n => [n, { type: 'string' }])]);
-  let unknownAt = -1;
-  for (const t of tokenise({ args: rest, options, strict: false, allowPositionals: true, tokens: true }).tokens) {
-    const at = `argument ${t.index + 2}`;
-    // A switch given a value is no option of ours: --recoverable=no would read as on.
-    if (t.kind !== 'option' || !Object.hasOwn(options, t.name) || (t.name === 'recoverable' && t.value !== undefined)) {
-      // Once for a word, though -xy is two tokens.
-      if (t.index !== unknownAt) refusals.push({ rule: 'usage/unknown-option', where: at });
-      unknownAt = t.index;
+  /** @type {Record<string, 'string' | 'boolean'>} */
+  const types = { recoverable: 'boolean', repo: 'string', worktree: 'string', ...(command === 'remove' ? { yes: 'string', override: 'string' } : {}) };
+  for (const t of readArgs(rest, types)) {
+    const at = `argument ${t.at + 2}`;
+    if (!('name' in t)) {
+      refusals.push({ rule: 'usage/unknown-option', where: at });
       continue;
     }
     // A switch, with no value.

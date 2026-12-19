@@ -6,9 +6,7 @@
 // paths, it does so without regard to case, except the hook key (#482), which
 // folds case on Windows only.
 //
-// Nothing here runs on import. Imports node:util's argument tokeniser only.
-
-import { parseArgs as tokenise } from 'node:util';
+// Nothing here runs on import. Imports nothing.
 
 export const AGENT_NAMES = Object.freeze(['adversarial-lens', 'behaviour-lens', 'conventions-lens', 'data-lens', 'executability-lens', 'integrity-lens', 'reader-lens', 'scout', 'unstated-lens']);
 // Retired lens names (#302), warned about and never deleted: the render warns when a block or a project qualities list names one, and the plan says so when a live agent file is named for one. Not RETIRED below, the old builders a first install does delete. A test holds this equal to the renderer's list; the builder page keeps a third copy in builder/parts.mjs.
@@ -33,7 +31,7 @@ export const PACT_COMMANDS = Object.freeze([...DEFAULT_COMMANDS, 'make-it-so']);
 export const PACT_TOOLS = Object.freeze(['poster', 'cleaner', 'clef', 'coverage', 'gh-app', 'signet', 'linear-app']);
 // The modules that pact tools load: the install's own copy of PACT_MODULES in gate/shared.mjs. A module
 // installs to TOOLS_DEST<name>.mjs whenever a tool named for it installs, and is never a tools-list name.
-export const PACT_MODULES = Object.freeze({ keystore: Object.freeze(['gh-app', 'signet', 'linear-app']) });
+export const PACT_MODULES = Object.freeze({ keystore: Object.freeze(['gh-app', 'signet', 'linear-app']), args: Object.freeze(['poster', 'cleaner', 'coverage', 'signet', 'linear-app']) });
 const TOOLS_DEST = '.pact/tools/';
 // The pact's hook scripts (#482), the install's own copies of PACT_HOOKS and HOOK_SWITCH in gate/seam-a-core.mjs: pact/hooks/<name>.mjs
 // installs to HOOKS_DEST<name>.mjs only while its switch is on: compact-handoff with the auto-compact window, usage-pause with a usage line.
@@ -498,29 +496,21 @@ const RELEASE_RE = /^v1\.(0|[1-9]\d{0,8})\.0(?:-(beta|rc)\.([1-9]\d{0,8}))?$/;
 
 /**
  * The command line, strictly (S4): known options only, spelled exactly, each
- * once, a value as the next word or after = (PACT-289), a switch with none.
- * Nothing is read from the environment. Option
+ * once, a value as the next word. Nothing is read from the environment. Option
  * names are shown cleaned; values never are.
  */
 export function parseArgs(argv, platform) {
   const win = platform === 'win32';
   const given = new Map();
-  /** @type {import('node:util').ParseArgsOptionsConfig} */
-  const options = Object.fromEntries([...FLAGS, ...VALUED].map(o => [o.slice(2), { type: FLAGS.has(o) ? 'boolean' : 'string' }]));
-  const unreadAt = new Set();
-  for (const t of tokenise({ args: argv, options, strict: false, allowPositionals: true, tokens: true }).tokens) {
-    const opt = t.kind === 'option' ? t : null;
-    const w = opt ? `--${opt.name}` : '';
-    // A word that is no option of ours, or one given again, is unread with its value; so is a switch
-    // given a value, which Node would read as on: --apply=false must never apply.
-    if (!opt || !Object.hasOwn(options, opt.name) || given.has(w) || (FLAGS.has(w) && opt.value !== undefined)) {
-      unreadAt.add(t.index);
-      if (opt?.value !== undefined && !opt.inlineValue) unreadAt.add(t.index + 1);
-    } else if (FLAGS.has(w)) given.set(w, true);
-    else if (opt.value === undefined) refuse('args-no-value', `${w} needs a value after it.`);
-    else given.set(w, opt.value);
+  const unread = [];
+  for (let i = 0; i < argv.length; i++) {
+    const w = argv[i];
+    if (FLAGS.has(w) && !given.has(w)) given.set(w, true);
+    else if (VALUED.has(w) && !given.has(w)) {
+      if (i + 1 >= argv.length) refuse('args-no-value', `${w} needs a value after it.`);
+      given.set(w, argv[++i]);
+    } else unread.push(w);
   }
-  const unread = [...unreadAt].sort((a, b) => a - b).map(i => argv[i]);
   if (unread.length) {
     const names = unread.filter(w => w.startsWith('-')).map(w => {
       // Only the part before an = is a name; a value typed after one is never shown (S4).

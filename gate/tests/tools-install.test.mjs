@@ -96,8 +96,8 @@ test('the poster off: by default it never installs, and turning it off deletes t
   assert.ok(existsSync(join(h, ...LIVE)));
   writeFileSync(join(h, '.pact', 'config.json'), `${JSON.stringify({ schema: 1, tools: [] })}\n`);
   const dry = installed(repo, h);
-  assert.match(dry.stdout, /^Delete: 1\r?\n {2}\.pact\/tools\/poster\.mjs\r?$/m, dry.out);
-  assert.equal(total(dry, 'Delete'), 1, dry.out);
+  assert.match(dry.stdout, /^Delete: 2\r?\n {2}\.pact\/tools\/args\.mjs\r?\n {2}\.pact\/tools\/poster\.mjs\r?$/m, dry.out);
+  assert.equal(total(dry, 'Delete'), 2, dry.out);
   assert.match(dry.stdout, /^ {2}poster: off\r?$/m, dry.out);
   assert.doesNotMatch(dry.stdout, /WARN: the user configuration turns on the pact tool/, dry.out);
   assert.ok(!existsSync(join(h, ...LIVE)), 'the tool turned off is deleted');
