@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { applyBound, home, install, listTree, makeRepo, nodeEnv, refused, sharedInstall, sharedRepo, spawnNodeInstall, total, WIN } from './install-harness.mjs';
+import { applyBoundInProcess, home, install, installInProcess, listTree, makeRepo, nodeEnv, refused, sharedInstall, sharedRepo, spawnNodeInstall, total, WIN } from './install-harness.mjs';
 import { runCore } from './gate-run.mjs';
 import { plantModule, plantNoDefault } from './gate-files.mjs';
 import { REPO, forClaude, withOffer, withoutOpenMarks } from './text.mjs';
@@ -27,23 +27,23 @@ function configPath(h) {
 
 // ------------------------------------------------------------ fail-closed "no file"
 
-test('bad case: a configuration path that is a folder refuses, and -Apply writes nothing', t => {
+test('bad case: a configuration path that is a folder refuses, and -Apply writes nothing', async t => {
   const repo = sharedRepo();
   const h = home(t);
   mkdirSync(configPath(h));
-  const r = install(repo, h, { apply: true });
+  const r = await installInProcess(repo, h, { apply: true });
   refused(r);
   assert.match(r.stdout, /^render\| FAIL config-file: \.pact\/config\.json: the user configuration file is not a regular file\r?$/m, r.out);
   assert.ok(!existsSync(join(h, '.claude', 'CLAUDE.md')), listTree(h).join('\n'));
 });
 
-test('bad case: a configuration path that is a dangling link refuses, and -Apply writes nothing', t => {
+test('bad case: a configuration path that is a dangling link refuses, and -Apply writes nothing', async t => {
   const repo = sharedRepo();
   const h = home(t);
   // A junction to a folder that does not exist: plantable on Windows without
   // the symlink privilege, and a dangling link to Node and to the attribute test.
   symlinkSync(join(tempDir(t), 'gone'), configPath(h), 'junction');
-  const r = install(repo, h, { apply: true });
+  const r = await installInProcess(repo, h, { apply: true });
   refused(r);
   // The install's own attribute test refuses it, before the renderer runs.
   assert.match(r.stdout, /^REFUSED: the user configuration file, or the \.pact folder that holds it, is a link or other reparse point\./m, r.out);
@@ -78,7 +78,7 @@ function denyRead(p) {
 }
 
 // #261 C10
-test('bad case: an unreadable configuration file refuses, and -Apply writes nothing', t => {
+test('bad case: an unreadable configuration file refuses, and -Apply writes nothing', async t => {
   const repo = sharedRepo();
   const h = home(t);
   const p = configPath(h);
@@ -91,7 +91,7 @@ test('bad case: an unreadable configuration file refuses, and -Apply writes noth
   let r;
   try {
     assert.throws(() => readFileSync(p), 'the planted file is still readable, so the test would pass for the wrong reason');
-    r = install(repo, h, { apply: true });
+    r = await installInProcess(repo, h, { apply: true });
   } finally {
     undo();
   }
@@ -141,13 +141,13 @@ function nothingWritten(h) {
 }
 
 // #261 C7
-test('the shipped example installs: the dry run shows it, -Apply with the full rendered hash installs 90% with the notice, and the record names it', t => {
+test('the shipped example installs: the dry run shows it, -Apply with the full rendered hash installs 90% with the notice, and the record names it', async t => {
   const repo = sharedRepo();
   const h = home(t);
   writeFileSync(configPath(h), EXAMPLE);
   const want = expectedRules(repo, EXAMPLE, 90);
 
-  const dry = install(repo, h);
+  const dry = await installInProcess(repo, h);
   assert.equal(dry.code, 0, dry.out);
   const lines = dry.stdout.replaceAll('\r\n', '\n').split('\n');
   const c = lines.indexOf('Configuration:');
@@ -165,7 +165,7 @@ test('the shipped example installs: the dry run shows it, -Apply with the full r
   assert.ok(c < lines.findIndex(l => /^Gate: /.test(l)), dry.out);
   assert.match(dry.stdout, new RegExp(`^Dry run only\\. After the owner's go-ahead, run:\n {2}.* --apply --commit [0-9a-f]{40} --rendered-hash ${sha256(want)}$`, 'm'), dry.out);
 
-  const r = install(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(dry)] });
+  const r = await installInProcess(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(dry)] });
   assert.equal(r.code, 0, r.out);
   assert.deepEqual(readFileSync(join(h, '.claude', 'CLAUDE.md')), want);
   const text = readFileSync(join(h, '.claude', 'CLAUDE.md'), 'utf8');
@@ -177,7 +177,7 @@ test('the shipped example installs: the dry run shows it, -Apply with the full r
   assert.match(r.stdout, new RegExp(`^Installed commit [0-9a-f]{40} with configuration ${digestOf(EXAMPLE)}; all files verified\\.\\r?$`, 'm'), r.out);
   assert.deepEqual(readFileSync(configPath(h)), EXAMPLE, 'the install never writes the user file');
 
-  const again = install(repo, h);
+  const again = await installInProcess(repo, h);
   assert.equal(again.code, 0, again.out);
   assert.match(again.stdout, new RegExp(`^ {2}user file \\.pact/config\\.json: sha256 ${sha256(EXAMPLE)}, unchanged since the last install\\r?$`, 'm'), again.out);
   assert.match(again.stdout, new RegExp(`^Last install: [0-9a-f]{40} with configuration ${digestOf(EXAMPLE)}\\r?$`, 'm'), again.out);
@@ -185,7 +185,7 @@ test('the shipped example installs: the dry run shows it, -Apply with the full r
 });
 
 // #183 T4a C1: with no file of the person's, the pact's default renders, and none of it is the person's to record.
-test('with no configuration file the install renders the pact\'s default: the notice names it, and the record holds its digest and no configuration file', t => {
+test('with no configuration file the install renders the pact\'s default: the notice names it, and the record holds its digest and no configuration file', async t => {
   const { repo, home: h, r } = sharedInstall();
   assert.equal(r.code, 0, r.out);
   const out = tempDir(t, 'pact-render-');
@@ -201,16 +201,16 @@ test('with no configuration file the install renders the pact\'s default: the no
   assert.equal(manifest.digest, digest);
   assert.deepEqual(manifest.config, []);
   assert.match(r.stdout, new RegExp(`^Installed commit [0-9a-f]{40} with the pact's default configuration ${digest}; all files verified\\.\\r?$`, 'm'), r.out);
-  const again = install(repo, h);
+  const again = await installInProcess(repo, h);
   assert.match(again.stdout, new RegExp(`^Last install: [0-9a-f]{40} with the pact's default configuration ${digest}\\r?$`, 'm'), again.out);
   assert.match(again.stdout, /^Nothing to do\.\r?$/m, again.out);
 });
 
 // #183 T4a C1: the dry run names the default by its preset title and digest, warns of its security defaults, and binds the apply to its hash.
-test('with no configuration file the dry run names the pact\'s default and its digest, warns of its security defaults, and prints an apply bound to its hash', t => {
+test('with no configuration file the dry run names the pact\'s default and its digest, warns of its security defaults, and prints an apply bound to its hash', async t => {
   const repo = sharedRepo();
   const h = home(t);
-  const dry = install(repo, h);
+  const dry = await installInProcess(repo, h);
   assert.equal(dry.code, 0, dry.out);
   const hash = dryRunHash(dry);
   const lines = dry.stdout.replaceAll('\r\n', '\n').split('\n');
@@ -228,61 +228,61 @@ test('with no configuration file the dry run names the pact\'s default and its d
   if (paths.length) assert.match(dry.stdout, new RegExp(`^skills: ${paths.length} paths? from \\d+ repos?, which nothing fetches\\r?$`, 'm'), dry.out);
   else assert.doesNotMatch(dry.stdout, /^skills: /m, dry.out);
   // D3: the default binds the apply as a person's configuration does; without the hash, nothing is written.
-  const bare = install(repo, h, { apply: true });
+  const bare = await installInProcess(repo, h, { apply: true });
   refused(bare);
   assert.match(bare.stdout, new RegExp(`^REFUSED: ${NEEDS_HASH}`, 'm'), bare.out);
   nothingWritten(h);
   // The security-defaults line says whether the default changed since the default was last installed.
-  assert.equal(install(repo, h, { apply: true, extra: ['--rendered-hash', hash] }).code, 0);
-  assert.match(install(repo, h).stdout, /^WARN: SECURITY DEFAULTS: you have no configuration .* The default is unchanged since the last install\.\r?$/m);
+  assert.equal((await installInProcess(repo, h, { apply: true, extra: ['--rendered-hash', hash] })).code, 0);
+  assert.match((await installInProcess(repo, h)).stdout, /^WARN: SECURITY DEFAULTS: you have no configuration .* The default is unchanged since the last install\.\r?$/m);
   const mf = join(h, '.pact', 'install.json');
   writeFileSync(mf, JSON.stringify({ ...JSON.parse(readFileSync(mf, 'utf8')), digest: 'b'.repeat(12) }));
-  assert.match(install(repo, h).stdout, /^WARN: SECURITY DEFAULTS: you have no configuration .* The default CHANGED since the last install\.\r?$/m);
+  assert.match((await installInProcess(repo, h)).stdout, /^WARN: SECURITY DEFAULTS: you have no configuration .* The default CHANGED since the last install\.\r?$/m);
 });
 
 // #183 T4a C6: skill sources are listed, and the install fetches and writes none of them.
-test('a configuration with skills: the dry run lists them by repo and says this install fetches none, and the apply writes no skill', t => {
+test('a configuration with skills: the dry run lists them by repo and says this install fetches none, and the apply writes no skill', async t => {
   const repo = sharedRepo();
   const h = home(t);
   const pin = 'c'.repeat(40);
   writeFileSync(configPath(h), JSON.stringify({ ...JSON.parse(EXAMPLE), skills: [{ repo: 'someone/skills', commit: pin, paths: ['skills/alpha', 'skills/beta'] }] }));
-  const dry = install(repo, h);
+  const dry = await installInProcess(repo, h);
   assert.equal(dry.code, 0, dry.out);
   const lines = dry.stdout.replaceAll('\r\n', '\n').split('\n');
   const at = lines.indexOf('skills: 2 paths from 1 repo, which nothing fetches');
   assert.ok(at > lines.indexOf('Configuration:'), dry.out);
   assert.deepEqual(lines.slice(at + 1, at + 3), [`  someone/skills at ${pin.slice(0, 12)}: 2 paths`, '  This install fetches and installs none of them; a session here uses one only if you installed it yourself, or if a repo you work in carries a skill of that name, which it then uses.']);
-  const r = install(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(dry)] });
+  const r = await installInProcess(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(dry)] });
   assert.equal(r.code, 0, r.out);
   assert.deepEqual(listTree(h).filter(p => /(^|[\\/])(skills|alpha|beta)([\\/]|$)/.test(p)), []);
 });
 
 // #183 T4a C35: the default in place of a person's own configuration is said, not only shown.
-test('after an install with your own configuration, a dry run with the file gone says it is gone and the default renders in its place', t => {
+test('after an install with your own configuration, a dry run with the file gone says it is gone and the default renders in its place', async t => {
   const repo = sharedRepo();
   const h = home(t);
   writeFileSync(configPath(h), EXAMPLE);
-  assert.equal(install(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(install(repo, h))] }).code, 0);
+  assert.equal((await installInProcess(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(await installInProcess(repo, h))] })).code, 0);
   rmSync(configPath(h));
-  const r = install(repo, h);
+  const r = await installInProcess(repo, h);
   assert.equal(r.code, 0, r.out);
   assert.match(r.stdout, /^ {2}configuration: the pact's default, /m, r.out);
   assert.match(r.stdout, /^ {2}the last install had your own configuration; \.pact\/config\.json is gone now, so the pact's default renders in its place\r?$/m, r.out);
-  assert.equal(applyBound(repo, h).code, 0);
-  assert.doesNotMatch(install(repo, h).stdout, /the last install had your own configuration/, 'once the default is installed, it is not said again');
+  assert.equal((await applyBoundInProcess(repo, h)).code, 0);
+  assert.doesNotMatch((await installInProcess(repo, h)).stdout, /the last install had your own configuration/, 'once the default is installed, it is not said again');
 });
 
-test('a record that names another configuration hash is stale: the dry run says changed, and not "nothing to do"', t => {
+test('a record that names another configuration hash is stale: the dry run says changed, and not "nothing to do"', async t => {
   const repo = sharedRepo();
   const h = home(t);
   writeFileSync(configPath(h), EXAMPLE);
-  assert.equal(install(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(install(repo, h))] }).code, 0);
+  assert.equal((await installInProcess(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(await installInProcess(repo, h))] })).code, 0);
   // Only the record changes: the render, and so every installed file, stays the same.
   const mf = join(h, '.pact', 'install.json');
   const m = JSON.parse(readFileSync(mf, 'utf8'));
   m.config[0].sha256 = 'b'.repeat(64);
   writeFileSync(mf, JSON.stringify(m));
-  const r = install(repo, h);
+  const r = await installInProcess(repo, h);
   assert.equal(r.code, 0, r.out);
   assert.equal(total(r, 'Overwrite'), 0, r.out);
   assert.match(r.stdout, /, CHANGED since the last install\r?$/m, r.out);
@@ -290,60 +290,46 @@ test('a record that names another configuration hash is stale: the dry run says 
 });
 
 // #183 C1: with no configuration of the person's, the pact's default renders (ADR 0094).
-test('after an install of the pact\'s default, the dry run says so, and a new file is "new since the last install"', t => {
+test('after an install of the pact\'s default, the dry run says so, and a new file is "new since the last install"', async t => {
   const repo = sharedRepo();
   const h = home(t);
-  assert.equal(applyBound(repo, h).code, 0);
+  assert.equal((await applyBoundInProcess(repo, h)).code, 0);
   writeFileSync(configPath(h), EXAMPLE);
-  const r = install(repo, h);
+  const r = await installInProcess(repo, h);
   assert.equal(r.code, 0, r.out);
   assert.match(r.stdout, /^Last install: [0-9a-f]{40} with the pact's default configuration [0-9a-f]{12}\r?$/m, r.out);
   assert.match(r.stdout, new RegExp(`^ {2}user file \\.pact/config\\.json: sha256 ${sha256(EXAMPLE)}, new since the last install\\r?$`, 'm'), r.out);
 });
 
-// The -Apply binding's bad cases. Each refuses with nothing of the install written.
+// The -Apply binding's bad cases, through whole runs in this process (PACT-307): that the runner binds the
+// hash it rendered, before it writes. How the hash is compared (cut, capitals, spaces, empty) is
+// install-core.test.mjs's binding rows.
+// Each refuses with nothing of the install written.
 const BINDING = 'the hash given with --rendered-hash is not the full hash of the rules this run rendered';
 const NEEDS_HASH = 'a configuration applies, so --apply needs the full rendered hash the dry run showed';
 
-test('bad case: -Apply with a wrong hash refuses', t => {
+test('bad case: -Apply with a wrong hash refuses', async t => {
   const repo = sharedRepo();
   const h = home(t);
   writeFileSync(configPath(h), EXAMPLE);
-  const r = install(repo, h, { apply: true, extra: ['--rendered-hash', 'a'.repeat(64)] });
+  const r = await installInProcess(repo, h, { apply: true, extra: ['--rendered-hash', 'a'.repeat(64)] });
   refused(r);
   assert.match(r.stdout, new RegExp(`^REFUSED: ${BINDING}`, 'm'), r.out);
   nothingWritten(h);
 });
 
-for (const [label, cut] of [
-  ['the first 63 characters', h => h.slice(0, 63)],
-  ['the 12-character digest length', h => h.slice(0, 12)],
-  ['the hash in capitals', h => h.toUpperCase()],
-  ['the hash with a trailing space', h => `${h} `],
-]) {
-  test(`bad case: -Apply with ${label} of the hash refuses`, t => {
-    const repo = sharedRepo();
-    const h = home(t);
-    writeFileSync(configPath(h), EXAMPLE);
-    const good = dryRunHash(install(repo, h));
-    const r = install(repo, h, { apply: true, extra: ['--rendered-hash', cut(good)] });
-    refused(r);
-    assert.match(r.stdout, new RegExp(`^REFUSED: ${BINDING}`, 'm'), r.out);
-    nothingWritten(h);
-  });
-}
-
-test('bad case: -Apply with no hash refuses when a configuration applies', t => {
+test('bad case: -Apply with no hash refuses when a configuration applies', async t => {
   const repo = sharedRepo();
   const h = home(t);
   writeFileSync(configPath(h), EXAMPLE);
-  const r = install(repo, h, { apply: true });
+  const r = await installInProcess(repo, h, { apply: true });
   refused(r);
   assert.match(r.stdout, new RegExp(`^REFUSED: ${NEEDS_HASH}`, 'm'), r.out);
   nothingWritten(h);
 });
 
 // ADR 0094: a home install with no configuration renders the pact's default, so its apply carries the rendered hash.
+// Through the real bootstrap: an empty --rendered-hash must reach the runner's binding as given, not as none.
 test('bad case: -Apply with an empty hash refuses: a hash given is compared even when empty', t => {
   const repo = sharedRepo();
   const h = home(t);
@@ -354,27 +340,27 @@ test('bad case: -Apply with an empty hash refuses: a hash given is compared even
 });
 
 // #183: a dry run with no configuration renders the default, so its hash binds the default, and a file that appears after it is refused.
-test('bad case: a configuration that appears after a dry run of the pact\'s default refuses -Apply given the default\'s hash', t => {
+test('bad case: a configuration that appears after a dry run of the pact\'s default refuses -Apply given the default\'s hash', async t => {
   const repo = sharedRepo();
   const h = home(t);
-  const dry = install(repo, h);
+  const dry = await installInProcess(repo, h);
   assert.equal(dry.code, 0, dry.out);
   assert.match(dry.stdout, /^ {2}configuration: the pact's default, /m, dry.out);
   writeFileSync(configPath(h), EXAMPLE);
-  const r = install(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(dry)] });
+  const r = await installInProcess(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(dry)] });
   refused(r);
   assert.match(r.stdout, new RegExp(`^REFUSED: ${BINDING}`, 'm'), r.out);
   nothingWritten(h);
 });
 
 // #183 C1: with no configuration of the person's, the pact's default renders (ADR 0094).
-test('bad case: a configuration deleted after a configured dry run refuses -Apply given its hash', t => {
+test('bad case: a configuration deleted after a configured dry run refuses -Apply given its hash', async t => {
   const repo = sharedRepo();
   const h = home(t);
   writeFileSync(configPath(h), EXAMPLE);
-  const hash = dryRunHash(install(repo, h));
+  const hash = dryRunHash(await installInProcess(repo, h));
   rmSync(configPath(h));
-  const r = install(repo, h, { apply: true, extra: ['--rendered-hash', hash] });
+  const r = await installInProcess(repo, h, { apply: true, extra: ['--rendered-hash', hash] });
   refused(r);
   // #183 T4a: with the file gone, the pact's default renders, and its hash is not the one given.
   assert.match(r.stdout, /^render\| CONFIG default [0-9a-f]{64}\r?$/m, r.out);
@@ -382,33 +368,33 @@ test('bad case: a configuration deleted after a configured dry run refuses -Appl
   nothingWritten(h);
 });
 
-test('bad case: a configuration changed between the dry run and -Apply refuses', t => {
+test('bad case: a configuration changed between the dry run and -Apply refuses', async t => {
   const repo = sharedRepo();
   const h = home(t);
   writeFileSync(configPath(h), EXAMPLE);
-  const hash = dryRunHash(install(repo, h));
+  const hash = dryRunHash(await installInProcess(repo, h));
   writeFileSync(configPath(h), '{"schema": 1, "settings": {"usage-pause": 100}}\n');
-  const r = install(repo, h, { apply: true, extra: ['--rendered-hash', hash] });
+  const r = await installInProcess(repo, h, { apply: true, extra: ['--rendered-hash', hash] });
   refused(r);
   assert.match(r.stdout, new RegExp(`^REFUSED: ${BINDING}`, 'm'), r.out);
   nothingWritten(h);
 });
 
-test('bad case: a wrong hash refuses a dry run too', t => {
+test('bad case: a wrong hash refuses a dry run too', async t => {
   const repo = sharedRepo();
   const h = home(t);
   writeFileSync(configPath(h), EXAMPLE);
-  const r = install(repo, h, { extra: ['--rendered-hash', '0'.repeat(64)] });
+  const r = await installInProcess(repo, h, { extra: ['--rendered-hash', '0'.repeat(64)] });
   refused(r);
   assert.match(r.stdout, new RegExp(`^REFUSED: ${BINDING}`, 'm'), r.out);
 });
 
 // config-value
-test('bad case: a refused configuration changes nothing on disk under -Apply, and names only the setting', t => {
+test('bad case: a refused configuration changes nothing on disk under -Apply, and names only the setting', async t => {
   const repo = sharedRepo();
   const h = home(t);
   writeFileSync(configPath(h), '{"schema": 1, "settings": {"usage-pause": 101}}\n');
-  const r = install(repo, h, { apply: true, extra: ['--rendered-hash', 'a'.repeat(64)] });
+  const r = await installInProcess(repo, h, { apply: true, extra: ['--rendered-hash', 'a'.repeat(64)] });
   refused(r);
   assert.match(r.stdout, /^render\| FAIL config-value: \.pact\/config\.json: usage-pause must be false, or a whole number from 0 to 100\r?$/m, r.out);
   assert.match(r.stdout, /^REFUSED: the renderer failed\./m, r.out);
@@ -417,72 +403,72 @@ test('bad case: a refused configuration changes nothing on disk under -Apply, an
 
 // ------------------------------------------------------------ the reparse-attribute test, before the renderer
 
-test('bad case: a pact folder that is a link refuses before the renderer runs', t => {
+test('bad case: a pact folder that is a link refuses before the renderer runs', async t => {
   const repo = sharedRepo();
   const h = home(t);
   const elsewhere = tempDir(t);
   writeFileSync(join(elsewhere, 'config.json'), EXAMPLE);
   symlinkSync(elsewhere, join(h, '.pact'), 'junction');
-  const r = install(repo, h, { apply: true });
+  const r = await installInProcess(repo, h, { apply: true });
   refused(r);
   assert.match(r.stdout, /^REFUSED: the user configuration file, or the \.pact folder that holds it, is a link or other reparse point\./m, r.out);
   assert.doesNotMatch(r.stdout, /^render\| /m, r.out);
   nothingWritten(h);
 });
 
-test('bad case: a blocks folder that is a link refuses before the renderer runs', t => {
+test('bad case: a blocks folder that is a link refuses before the renderer runs', async t => {
   const repo = sharedRepo();
   const h = home(t);
   mkdirSync(join(h, '.pact'));
   symlinkSync(tempDir(t), join(h, '.pact', 'blocks'), 'junction');
-  const r = install(repo, h);
+  const r = await installInProcess(repo, h);
   refused(r);
   assert.match(r.stdout, /^REFUSED: the configuration blocks folder is a link or other reparse point\./m, r.out);
   assert.doesNotMatch(r.stdout, /^render\| /m, r.out);
 });
 
-test('bad case: a link deep in the blocks folder, under a hidden name, refuses before the renderer runs', t => {
+test('bad case: a link deep in the blocks folder, under a hidden name, refuses before the renderer runs', async t => {
   const repo = sharedRepo();
   const h = home(t);
   const deep = join(h, '.pact', 'blocks', 'sub', '.hidden');
   mkdirSync(deep, { recursive: true });
   if (WIN) spawnSync('attrib', ['+h', deep]);
   symlinkSync(tempDir(t), join(deep, 'link'), 'junction');
-  const r = install(repo, h);
+  const r = await installInProcess(repo, h);
   refused(r);
   assert.match(r.stdout, /^REFUSED: the configuration blocks folder holds a link or other reparse point\./m, r.out);
   assert.doesNotMatch(r.stdout, /^render\| /m, r.out);
 });
 
-test('a blocks folder of plain files and folders passes the attribute test', t => {
+test('a blocks folder of plain files and folders passes the attribute test', async t => {
   const repo = sharedRepo();
   const h = home(t);
   mkdirSync(join(h, '.pact', 'blocks', 'sub'), { recursive: true });
   writeFileSync(join(h, '.pact', 'blocks', 'sub', 'a.md'), 'Text.\n');
-  const r = install(repo, h);
+  const r = await installInProcess(repo, h);
   assert.equal(r.code, 0, r.out);
 });
 
 // ------------------------------------------------------------ protected paths
 
-test('the user file and its blocks folder are never deleted, whatever the record says', t => {
+test('the user file and its blocks folder are never deleted, whatever the record says', async t => {
   const repo = sharedRepo();
   const h = home(t);
   writeFileSync(configPath(h), EXAMPLE);
   mkdirSync(join(h, '.pact', 'blocks'));
   writeFileSync(join(h, '.pact', 'blocks', 'a.md'), 'Text.\n');
-  assert.equal(install(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(install(repo, h))] }).code, 0);
+  assert.equal((await installInProcess(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(await installInProcess(repo, h))] })).code, 0);
   const mf = join(h, '.pact', 'install.json');
   const m = JSON.parse(readFileSync(mf, 'utf8'));
   const planted = ['.pact/config.json', '.PACT/Config.JSON', '.pact/config.json.', '.pact/blocks/a.md', '.Pact/Blocks/a.md', '.pact/blocks', '.pact/presets/p.json', '.Pact/Presets/p.json', '.pact/presets'];
   for (const path of planted) m.files.push({ harness: 'pact', path, sha256: 'a'.repeat(64) });
   writeFileSync(mf, JSON.stringify(m));
-  const dry = install(repo, h);
+  const dry = await installInProcess(repo, h);
   assert.equal(dry.code, 0, dry.out);
   for (const path of planted) assert.ok(dry.stdout.includes(`WARN: protected path in the install record, skipped: ${path}`), `${path}\n${dry.out}`);
   assert.equal(total(dry, 'Delete'), 0, dry.out);
   assert.equal(total(dry, 'Drift'), 0, dry.out);
-  const r = install(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(dry)] });
+  const r = await installInProcess(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(dry)] });
   assert.equal(r.code, 0, r.out);
   assert.deepEqual(readFileSync(configPath(h)), EXAMPLE);
   assert.ok(existsSync(join(h, '.pact', 'blocks', 'a.md')));
@@ -513,7 +499,7 @@ for (const [label, withConfig, from, to, why] of [
   ['a value out of range', true, R_USER, `${R_USER}, 'VALUE usage-pause 101'`, 'the renderer printed a line the install does not read'],
   ['a digest of the wrong length', true, R_USER, R_USER.replace('`DIGEST ${digest}`', '`DIGEST ${digest}0`'), 'the renderer printed a line the install does not read'],
 ]) {
-  test(`bad case: a renderer that reports ${label} refuses`, t => {
+  test(`bad case: a renderer that reports ${label} refuses`, async t => {
     // With no configuration, the renderer is also planted to skip the pact's default, so the no-configuration lines are what it reports (#183 T4a).
     const repo = makeRepo(t, root => {
       plantRenderer(root, from, to);
@@ -521,7 +507,7 @@ for (const [label, withConfig, from, to, why] of [
     });
     const h = home(t);
     if (withConfig) writeFileSync(configPath(h), EXAMPLE);
-    const r = install(repo, h, { apply: true, extra: withConfig ? ['--rendered-hash', 'a'.repeat(64)] : [] });
+    const r = await installInProcess(repo, h, { apply: true, extra: withConfig ? ['--rendered-hash', 'a'.repeat(64)] : [] });
     refused(r);
     assert.match(r.stdout, /^render\| RESULT: pass\r?$/m, r.out);
     assert.match(r.stdout, new RegExp(`^REFUSED: ${why.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\.`, 'm'), r.out);
@@ -531,7 +517,7 @@ for (const [label, withConfig, from, to, why] of [
 
 // ------------------------------------------------------------ how the script reads its own command line
 
-test('bad case: a hash typed after -Apply without its parameter name, and no --home, refuses and installs nowhere', t => {
+test('bad case: a hash typed after -Apply without its parameter name, and no --home, refuses and installs nowhere', async t => {
   const repo = sharedRepo();
   // A throwaway home folder, so the default home folder can never be the real one.
   const fakeHome = tempDir(t, 'pact-fakehome-');
@@ -546,14 +532,14 @@ test('bad case: a hash typed after -Apply without its parameter name, and no --h
   assert.ok(!existsSync(join(fakeHome, '.claude')), out);
   assert.ok(!existsSync(join(fakeHome, '.pact')), out);
 });
-test('bad case: a relative --home refuses before anything runs, even after a change of location', t => {
+test('bad case: a relative --home refuses before anything runs, even after a change of location', async t => {
   // A relative path names a different folder for each reader, so it is
   // refused outright, wherever the process starts (S4).
   const repo = sharedRepo();
   const procAt = tempDir(t, 'pact-proccwd-');
   mkdirSync(join(procAt, 'h', '.pact', 'blocks', 'sub'), { recursive: true });
   symlinkSync(tempDir(t), join(procAt, 'h', '.pact', 'blocks', 'sub', 'link'), 'junction');
-  const r = install(repo, 'h', { cwd: procAt });
+  const r = await installInProcess(repo, 'h', { cwd: procAt });
   refused(r, /^REFUSED: --home must be a full path/m);
   assert.doesNotMatch(r.stdout, /Install from commit/, r.out);
 });
@@ -561,66 +547,66 @@ test('bad case: a relative --home refuses before anything runs, even after a cha
 // ------------------------------------------------------------ an upgrade from a slice-2 record, and the user file's edit guard
 
 // #183 C35: with no configuration of the person's, the pact's default renders (ADR 0094).
-test('a record from before configurations (no config, no digest) reads as no configuration: a new file is "new since the last install"', t => {
+test('a record from before configurations (no config, no digest) reads as no configuration: a new file is "new since the last install"', async t => {
   const repo = sharedRepo();
   const h = home(t);
-  assert.equal(applyBound(repo, h).code, 0);
+  assert.equal((await applyBoundInProcess(repo, h)).code, 0);
   const mf = join(h, '.pact', 'install.json');
   const m = JSON.parse(readFileSync(mf, 'utf8'));
   delete m.config;
   delete m.digest;
   writeFileSync(mf, JSON.stringify(m));
-  const none = install(repo, h);
+  const none = await installInProcess(repo, h);
   assert.equal(none.code, 0, none.out);
   // #183 T4a: the pact's default renders, and the record names no file of the person's to say is gone.
   assert.match(none.stdout, /^ {2}configuration: the pact's default, /m, none.out);
   assert.doesNotMatch(none.stdout, /the last install had (a|your own) configuration/, none.out);
   writeFileSync(configPath(h), EXAMPLE);
-  const r = install(repo, h);
+  const r = await installInProcess(repo, h);
   assert.equal(r.code, 0, r.out);
   assert.match(r.stdout, /^Last install: [0-9a-f]{40} with no configuration\r?$/m, r.out);
   assert.match(r.stdout, /, new since the last install\r?$/m, r.out);
   assert.doesNotMatch(r.stdout, /^Nothing to do/m, r.out);
-  const a = install(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(r)] });
+  const a = await installInProcess(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(r)] });
   assert.equal(a.code, 0, a.out);
 });
 
-test('bad case: a misspelled hash option is not dropped: after a configured dry run and a deleted configuration, -Apply refuses', t => {
+test('bad case: a misspelled hash option is not dropped: after a configured dry run and a deleted configuration, -Apply refuses', async t => {
   const repo = sharedRepo();
   const h = home(t);
   writeFileSync(configPath(h), EXAMPLE);
-  const hash = dryRunHash(install(repo, h));
+  const hash = dryRunHash(await installInProcess(repo, h));
   rmSync(configPath(h));
-  const r = install(repo, h, { apply: true, extra: ['-RenderHash', hash] });
+  const r = await installInProcess(repo, h, { apply: true, extra: ['-RenderHash', hash] });
   refused(r);
   assert.match(r.stdout, /^REFUSED: the command line holds 2 words the script does not read \(-RenderHash\)/m, r.out);
   assert.ok(!r.stdout.includes(hash), 'a value from the command line was printed');
   nothingWritten(h);
 });
 
-test('bad case: a stray word after the named options refuses, and is not printed', t => {
+test('bad case: a stray word after the named options refuses, and is not printed', async t => {
   const repo = sharedRepo();
   const h = home(t);
   const rendered = Buffer.from(withoutOpenMarks(readFileSync(join(repo, 'pact', 'rules.md'), 'utf8')));
-  const r = install(repo, h, { apply: true, extra: ['--rendered-hash', sha256(rendered), 'CANARYstray'] });
+  const r = await installInProcess(repo, h, { apply: true, extra: ['--rendered-hash', sha256(rendered), 'CANARYstray'] });
   refused(r);
   assert.match(r.stdout, /^REFUSED: the command line holds 1 word the script does not read\./m, r.out);
   assert.ok(!r.out.includes('CANARYstray'), r.out);
   nothingWritten(h);
 });
 // #501 C1, C5: a user config with the weekly limit off installs with no usage line, and the dry run warns once.
-test('a configuration with the weekly limit off: the dry run warns, -Apply installs, and the rules file holds no usage line', t => {
+test('a configuration with the weekly limit off: the dry run warns, -Apply installs, and the rules file holds no usage line', async t => {
   const repo = sharedRepo();
   const h = home(t);
   const bytes = Buffer.from('{"schema": 1, "settings": {"usage-pause": false}}\n');
   writeFileSync(configPath(h), bytes);
 
-  const dry = install(repo, h);
+  const dry = await installInProcess(repo, h);
   assert.equal(dry.code, 0, dry.out);
   assert.match(dry.stdout, /^ {2}WARN: the user configuration turns usage-pause off\.\r?$/m, dry.out);
   assert.doesNotMatch(dry.stdout, /sets usage-pause to/, dry.out);
 
-  const r = install(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(dry)] });
+  const r = await installInProcess(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(dry)] });
   assert.equal(r.code, 0, r.out);
   const text = readFileSync(join(h, '.claude', 'CLAUDE.md'), 'utf8');
   assert.ok(text.includes('Values set: usage-pause off.'));
@@ -628,7 +614,7 @@ test('a configuration with the weekly limit off: the dry run warns, -Apply insta
 });
 
 // #PACT-142 C3: user-added non-shipped config.json.workflows playbook round-trips cleanly through dry run, apply, idempotent re-run, and cleanup on removal.
-test('C3: user config with custom workflow playbook installs under .pact/workflows/, keeps builder kit unedited, and cleans up when removed', t => {
+test('C3: user config with custom workflow playbook installs under .pact/workflows/, keeps builder kit unedited, and cleans up when removed', async t => {
   const repo = sharedRepo();
   const h = home(t);
   const body = '# Newsletter\n\nWhen to use: Weekly digest.\n';
@@ -636,24 +622,24 @@ test('C3: user config with custom workflow playbook installs under .pact/workflo
   writeFileSync(join(h, '.pact', 'blocks', 'workflow-newsletter.md'), body);
   writeFileSync(configPath(h), `${JSON.stringify({ schema: 1, workflows: [{ id: 'newsletter', file: 'workflow-newsletter.md' }] })}\n`);
 
-  const dry = install(repo, h);
+  const dry = await installInProcess(repo, h);
   assert.equal(dry.code, 0, dry.out);
   assert.match(dry.stdout, /^ {2}WARN: the user configuration sets workflow playbook newsletter\.$/m, dry.out);
   assert.match(dry.stdout, /^WARN: SECURITY DEFAULTS: .* edits workflow\b/m, dry.out);
 
-  const applied = install(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(dry)] });
+  const applied = await installInProcess(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(dry)] });
   assert.equal(applied.code, 0, applied.out);
   assert.equal(readFileSync(join(h, '.pact', 'workflows', 'newsletter.md'), 'utf8'), body);
   assert.equal(existsSync(join(h, '.pact', 'builder', 'pact', 'workflows', 'newsletter.md')), false);
 
-  const second = install(repo, h);
+  const second = await installInProcess(repo, h);
   assert.equal(second.code, 0, second.out);
   assert.match(second.stdout, /^Nothing to do\.\r?$/m, second.out);
 
   writeFileSync(configPath(h), '{"schema": 1}\n');
-  const dryDrop = install(repo, h);
+  const dryDrop = await installInProcess(repo, h);
   assert.equal(dryDrop.code, 0, dryDrop.out);
-  const dropApplied = install(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(dryDrop)] });
+  const dropApplied = await installInProcess(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(dryDrop)] });
   assert.equal(dropApplied.code, 0, dropApplied.out);
   assert.equal(existsSync(join(h, '.pact', 'workflows', 'newsletter.md')), false);
 });
