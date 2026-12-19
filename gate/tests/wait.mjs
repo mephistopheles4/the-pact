@@ -16,7 +16,7 @@ const EVERY_MS = 10;
  * the deadline it fails with `what` and the last error, if there was one.
  */
 export async function until(check, what, ...more) {
-  if (more.length > 0) throw new Error(`until takes no time of its own: ${what}`);
+  if (more.length > 0) throw new Error(`until takes no time of its own: ${what}\nNEXT: drop the time; until waits for the check up to HANG_MS, which only ends a hang`);
   const end = performance.now() + HANG_MS;
   let failed;
   for (;;) {

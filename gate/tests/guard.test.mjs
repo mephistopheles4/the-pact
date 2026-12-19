@@ -217,10 +217,10 @@ const linearPass = input => {
  * runner both are slow alike, so the ratio holds where a fixed limit in ms did not. Noise only ever adds time, so a ratio at the
  * limit is measured again, up to three times, and the least time of each counts.
  */
-function againstLinear(run, input) {
+function againstLinear(run, input, tries = 3) {
   const time = f => { const started = performance.now(); f(input); return performance.now() - started; };
   let ms = Infinity, linearMs = Infinity;
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < tries; i++) {
     ms = Math.min(ms, time(run));
     linearMs = Math.min(linearMs, time(linearPass));
     if (ms / linearMs < LINEAR_LIMIT) break;
@@ -228,20 +228,29 @@ function againstLinear(run, input) {
   return { ratio: ms / linearMs, ms, linearMs };
 }
 /**
- * About 10 times the most measured, 21× (a; on a Windows workstation). A judge whose time grows with the square of a 1 MiB
- * input takes thousands of times the linear pass.
+ * About 7 times from each side, on a log scale: the guard's inputs took at most 21× (a; on a Windows workstation) and 13.2×
+ * (Linux), and a square-time loop over 64 KiB about 1000×. This catches a gross blowup only. A square-time scan built on a
+ * native search, as the guard's old heredoc scan was, took 173× on Windows and 10× on Linux, so no time ratio tells it apart
+ * on every OS; PACT-300 counts the guard's work to catch that one.
  */
-const LINEAR_LIMIT = 250;
+const LINEAR_LIMIT = 150;
+/**
+ * The guard hook's own timeout, 15 s in every harness entry the install writes: past it the harness ends the hook. The slowest
+ * single input seen on CI took 4.2 s (macOS, C11, PACT-223), so a run over this is a hook that would time out on that runner.
+ */
+const HOOK_TIMEOUT_MS = 15_000;
 /** Each ratio goes to the report, so the margin left shows in every run. */
 const assertNearLinear = (t, label, g) => {
   t.diagnostic(`${label}: ${g.ratio.toFixed(1)}× the linear pass (${g.ms.toFixed(1)} ms against ${g.linearMs.toFixed(1)} ms)`);
   assert.ok(g.ratio < LINEAR_LIMIT, `${label}: ${g.ratio.toFixed(1)}× the linear pass (${g.ms.toFixed(1)} ms against ${g.linearMs.toFixed(1)} ms), at or past ${LINEAR_LIMIT}×`);
+  assert.ok(g.ms < HOOK_TIMEOUT_MS, `${label}: ${g.ms.toFixed(0)} ms, at or past the hook's ${HOOK_TIMEOUT_MS} ms timeout`);
 };
 const fill = unit => unit.repeat(Math.floor(guard.COMMAND_MAX / unit.length));
 
 test('bad case: the check fails a judge whose time grows with the square of its input', t => {
   const square = input => { let n = 0; for (let i = 0; i < input.length; i++) for (let j = i; j < input.length; j++) n += input.charCodeAt(j) & 1; return n; };
-  assert.throws(() => assertNearLinear(t, 'square', againstLinear(square, 'ab'.repeat(32000))), /at or past 250×/);
+  // One try: noise only adds time, so more tries could only bring the ratio down.
+  assert.throws(() => assertNearLinear(t, 'square', againstLinear(square, 'ab'.repeat(32000), 1)), /at or past 150×/);
 });
 
 test('a long adversarial command is judged in time near one linear pass over it, at the largest size', t => {
