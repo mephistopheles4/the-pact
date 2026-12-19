@@ -138,13 +138,16 @@ store is locked or fails, `status` prints `key: absent` with
   - **Never asked for:** `administration`, `repository_hooks`, `environments`,
     `secrets`, `dependabot_secrets`, `codespaces_secrets`,
     `repository_advisories`, `secret_scanning_alerts`, `actions_variables`,
-    `members`, `custom_properties_for_organizations`, and any key starting
-    `organization_` or `enterprise_`. Granting one to an agent app has no
-    effect on sessions; it stays yours through your own login. A session
-    steered by text it read could otherwise use one to turn off the `main` or
-    tag rulesets, add a deploy key, collaborator or webhook that outlives the
-    token, write secrets, publish a private advisory, read leaked secret
-    values, or reach past the one repo.
+    `members`, `team_discussions`, `custom_properties_for_organizations`,
+    and any key starting `organization_` or `enterprise_`. Granting one to an
+    agent app has no effect on sessions; it stays yours through your own
+    login. A session steered by text it read could otherwise use one to turn
+    off the `main` or tag rulesets, add a deploy key, collaborator or webhook
+    that outlives the token, change deployment protection rules, write
+    secrets, publish a private advisory, read leaked secret values or Actions
+    variable values, or reach past the one repo.
+  - **Read at most:** `checks` and `statuses`. At write a session could post
+    a passing check or status that `main`'s required checks would take.
   - **New permissions pass.** The list names what is left out, so a
     permission GitHub adds later reaches sessions once you grant it, until
     the list names it.

@@ -1457,7 +1457,7 @@ test('PACT-185 C3: a read through the shim mints exactly the gh-read set for one
 const ghEntry = (w, ...args) => main(['gh', '--provider', 'claude', '-R', REPO, '--', ...args], w.io);
 const mintedPermissions = w => w.spy.fetches.filter(f => f.method === 'POST' && f.url.endsWith('/access_tokens')).map(f => f.body.permissions);
 // Every key on the never list, at a level the installation could hold.
-const NEVER_HELD = { administration: 'write', repository_hooks: 'write', environments: 'write', secrets: 'write', dependabot_secrets: 'write', codespaces_secrets: 'write', repository_advisories: 'write', secret_scanning_alerts: 'read', actions_variables: 'read', members: 'read', custom_properties_for_organizations: 'write', organization_administration: 'write', enterprise_custom_properties_for_organizations: 'write' };
+const NEVER_HELD = { administration: 'write', repository_hooks: 'write', environments: 'write', secrets: 'write', dependabot_secrets: 'write', codespaces_secrets: 'write', repository_advisories: 'write', secret_scanning_alerts: 'read', actions_variables: 'read', members: 'read', team_discussions: 'read', custom_properties_for_organizations: 'write', organization_administration: 'write', enterprise_custom_properties_for_organizations: 'write' };
 
 // PACT-301 C1: a gh-set mint asks for every installation key at its held level, through the -R entry and a shim write.
 test('PACT-301 C1: a gh-set mint asks, on one repo, for each key the installation holds at its level, through -R and a shim write', async t => {
@@ -1471,19 +1471,20 @@ test('PACT-301 C1: a gh-set mint asks, on one repo, for each key the installatio
   }
 });
 
-// PACT-301 C2: no key on the never list reaches either gh set, whatever the installation holds.
-test('PACT-301 C2: no never-list key reaches a gh or gh-read token', async t => {
+// PACT-301 C2: no key on the never list reaches either gh set, whatever the installation holds, and checks and statuses go no higher than read.
+test('PACT-301 C2: no never-list key reaches a gh or gh-read token, and checks and statuses are capped at read', async t => {
   const w = world(t);
-  w.state.installation.permissions = { contents: 'write', metadata: 'read', ...NEVER_HELD };
+  w.state.installation.permissions = { contents: 'write', metadata: 'read', checks: 'write', statuses: 'write', ...NEVER_HELD };
   assert.equal(await ghEntry(w, 'pr', 'list'), 0, printed(w).err);
   assert.equal(await shim(w, 'pr', 'list', '-R', REPO), 0, printed(w).err);
-  assert.deepEqual(mintedPermissions(w), [{ contents: 'write', metadata: 'read' }, { contents: 'read', metadata: 'read' }]);
+  const read = { contents: 'read', metadata: 'read', checks: 'read', statuses: 'read' };
+  assert.deepEqual(mintedPermissions(w), [{ ...read, contents: 'write' }, read]);
 });
 
 // PACT-301 C3: a shim read asks for exactly the installation's keys at read, less the write-only and never-list keys; the reported call gets security_events.
 test('PACT-301 C3: a shim read of code-scanning alerts asks for the installation\'s keys at read, less write-only and never-list keys', async t => {
   const w = world(t);
-  w.state.installation.permissions = { security_events: 'write', workflows: 'write', contents: 'write', administration: 'write', metadata: 'read' };
+  w.state.installation.permissions = { security_events: 'write', workflows: 'write', profile: 'write', contents: 'write', administration: 'write', metadata: 'read' };
   gitConfig(w.cwd, origin(`https://github.com/${REPO}.git`));
   assert.equal(await shim(w, 'api', `repos/${REPO}/code-scanning/alerts`), 0, printed(w).err);
   assert.deepEqual(mintedPermissions(w), [{ security_events: 'read', contents: 'read', metadata: 'read' }]);
@@ -1542,6 +1543,8 @@ const cachedFor = (w, p) => [...w.store.keys()].filter(k => k.startsWith(`the-pa
 test('PACT-301 C6: refresh revokes and deletes the provider\'s cached tokens, for each provider, and leaves the other providers\' alone', async t => {
   for (const p of PROVIDERS) {
     const { w, tokens } = await allPinned(t);
+    // A remembered "not installed" entry sits under the same prefix and goes too.
+    w.store.set(`the-pact/gh-app/${p}/token/${OWNER}/elsewhere/none`, Buffer.from('{"none":true}'));
     assert.equal(await main(['refresh', '--provider', p], w.io), 0, `${p}: ${printed(w).err}`);
     assert.deepEqual(w.state.revoked, [tokens[p]], `${p}: its token was revoked, no other`);
     assert.deepEqual(cachedFor(w, p), [], `${p}: its cache is empty`);
@@ -1552,10 +1555,13 @@ test('PACT-301 C6: refresh revokes and deletes the provider\'s cached tokens, fo
 
 // PACT-301 C7: a refresh refused before its writes, or rolled back, revokes nothing; an unconfirmed revoke is said and refresh still exits 0.
 test('PACT-301 C7: a refused or rolled-back refresh leaves the cache, and an unconfirmed revoke is said with exit 0', async t => {
-  for (const [what, setup] of [['pin check fails', w => { w.state.bot.type = 'User'; }], ['writes roll back', w => { w.state.git = () => ({ status: 0, stdout: '\n!evil\n', stderr: '' }); }]]) {
+  for (const [what, setup, wrote] of [['pin check fails', w => { w.state.bot.type = 'User'; }, false], ['writes roll back', w => { w.state.git = () => ({ status: 0, stdout: '\n!evil\n', stderr: '' }); }, true]]) {
     const { w } = await allPinned(t);
     setup(w);
     assert.equal(await main(['refresh', '--provider', 'claude'], w.io), 1, what);
+    // The rollback case reached the write and its read-back; the pin-check case stopped before them.
+    assert.equal(w.spy.spawns.some(s => s.file === 'git' && s.args[0] === 'config'), wrote, `${what}: the read-back ran`);
+    assert.equal(existsSync(gitconfigFile(w)), false, `${what}: no gitconfig is left`);
     assert.deepEqual(w.state.revoked, [], `${what}: nothing revoked`);
     assert.equal(cachedFor(w, 'claude').length, 1, `${what}: the cache is kept`);
   }

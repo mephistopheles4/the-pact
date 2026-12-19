@@ -111,8 +111,11 @@ const INSTALLATION_SETS = Object.freeze(['gh', 'gh-read']);
 // Keys no gh or gh-read token asks for, whatever the owner grants the app: each would let a session steered by outside
 // text switch off a GitHub control, leave a route out that outlives the token, read secret values, or reach past the one
 // repo (docs/agent-identity.md). A deny list: a key GitHub adds later reaches sessions once granted, until it is named here.
-const NEVER = Object.freeze(['administration', 'repository_hooks', 'environments', 'secrets', 'dependabot_secrets', 'codespaces_secrets', 'repository_advisories', 'secret_scanning_alerts', 'actions_variables', 'members', 'custom_properties_for_organizations']);
+const NEVER = Object.freeze(['administration', 'repository_hooks', 'environments', 'secrets', 'dependabot_secrets', 'codespaces_secrets', 'repository_advisories', 'secret_scanning_alerts', 'actions_variables', 'members', 'team_discussions', 'custom_properties_for_organizations']);
 const NEVER_PREFIXES = Object.freeze(['organization_', 'enterprise_']);
+// Keys a gh token asks for at read at most: at write a session could post a passing check or status that the
+// main ruleset's required checks would take.
+const READ_CAP = Object.freeze(['checks', 'statuses']);
 // Keys GitHub grants only at write: a read asks for none of them.
 const WRITE_ONLY = Object.freeze(['workflows', 'profile']);
 const PERMISSION_KEY_RE = /^[a-z][a-z0-9_]{0,63}$/;
@@ -653,7 +656,7 @@ async function repoInstallation(io, { owner, name }, jwt, app, noneTarget) {
 
 /**
  * The permissions a gh or gh-read token asks for, from the installation's own grant: every key it holds, less NEVER,
- * gh at the held level and gh-read at read less WRITE_ONLY. A key or level that isn't GitHub's shape is skipped,
+ * gh at the held level (READ_CAP keys at read) and gh-read at read less WRITE_ONLY. A key or level that isn't GitHub's shape is skipped,
  * never printed; with nothing left it asks for metadata read. A grant that isn't an object is refused as shape.
  * @param {string} set
  * @param {unknown} granted
@@ -665,7 +668,7 @@ function installationSet(set, granted) {
   for (const [key, level] of Object.entries(granted)) {
     if (!PERMISSION_KEY_RE.test(key) || !PERMISSION_LEVELS.includes(level)) continue;
     if (NEVER.includes(key) || NEVER_PREFIXES.some(p => key.startsWith(p))) continue;
-    if (set === 'gh') out[key] = level;
+    if (set === 'gh') out[key] = READ_CAP.includes(key) ? 'read' : level;
     else if (!WRITE_ONLY.includes(key)) out[key] = 'read';
   }
   return Object.keys(out).length ? out : { metadata: 'read' };
