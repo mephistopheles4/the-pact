@@ -60,13 +60,10 @@ const WRAP_RE = /^[A-Za-z0-9_-]{1,8192}$/;
 /** @typedef {{ used_pct: number, resets_at: number }} Window */
 /** @typedef {{ five_hour: Window | null, weekly: Window | null, unknown: string[] }} Figures */
 
-const home = () => resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const usageDir = () => join(home(), 'usage');
+const USAGE_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'usage');
 const now = () => Math.floor(Date.now() / 1000);
 /** @param {unknown} v @returns {number | null} */
 const num = v => (typeof v === 'number' && Number.isFinite(v) ? v : null);
-/** @param {number} v */
-const round = v => Math.round(v * 100) / 100;
 
 /**
  * A window from a share used and a reset, or null when either is missing or out of range.
@@ -76,7 +73,7 @@ const round = v => Math.round(v * 100) / 100;
  */
 function windowOf(used, resets) {
   if (used === null || resets === null || used < 0 || used > 100 || resets <= 0) return null;
-  return { used_pct: round(used), resets_at: Math.floor(resets) };
+  return { used_pct: Math.round(used * 100) / 100, resets_at: Math.floor(resets) };
 }
 
 /** @param {any} input @returns {Figures | null} */
@@ -182,7 +179,7 @@ function writeWhole(path, text) {
  * @param {Figures} got
  * @param {number} at
  */
-const writeSnapshot = (harness, got, at) => writeWhole(join(usageDir(), `${harness}.json`), `${JSON.stringify({ schema: 1, harness, at, ...got })}\n`);
+const writeSnapshot = (harness, got, at) => writeWhole(join(USAGE_DIR, `${harness}.json`), `${JSON.stringify({ schema: 1, harness, at, ...got })}\n`);
 
 /**
  * Runs the owner's wrapped status-line command with the same stdin, prints its
@@ -262,11 +259,11 @@ function hook(args) {
     }
   }
 
-  const snap = JSON.parse(readFileSync(join(usageDir(), `${harness}.json`), 'utf8'));
+  const snap = JSON.parse(readFileSync(join(USAGE_DIR, `${harness}.json`), 'utf8'));
   const t = now();
   if (num(snap.at) === null || t - snap.at > MAX_AGE) return;
 
-  const statePath = join(usageDir(), 'sessions', `${harness}-${sid}.json`);
+  const statePath = join(USAGE_DIR, 'sessions', `${harness}-${sid}.json`);
   /** @type {Record<string, number>} */
   let heard = {};
   try {
