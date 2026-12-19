@@ -162,7 +162,6 @@ export function parseArgs(argv) {
       refusals.push({ rule: 'usage/unknown-option', where: at });
       continue;
     }
-    // A switch, with no value.
     if (t.name === 'recoverable') {
       if (opts.recoverable) refusals.push({ rule: 'usage/repeated', where: at });
       opts.recoverable = true;
@@ -1121,18 +1120,7 @@ export function walkTree(root, readdir = readdirSync, real = realpathSync.native
   return { links: links.sort(), gits: gits.sort(), reparse: reparse.sort() };
 }
 
-/**
- * Whether the `.git` file at `p`, a populated submodule's, names a folder under
- * the main repository's git folder and no part of the way there is a link: a
- * pointer git can follow without leaving the repository (#442). A directory
- * `.git`, a pointer naming another place and a remote path all say no. Read
- * with no git run.
- */
-function submoduleHome(main, p, platform) {
-  return submoduleGitDir(main, p, platform) !== null;
-}
-
-/** The git folder a submodule's `.git` file at `p` names, when `submoduleHome` would say yes; else null. */
+/** The git folder a submodule's `.git` file at `p` names, when it names a folder under the main repository's git folder with no link on the way; else null. */
 function submoduleGitDir(main, p, platform) {
   try {
     const st = lstatSync(p);
@@ -1680,7 +1668,7 @@ export function readAll(git, { repo, worktrees, home, cwd, platform, recoverable
       if (walked.gits.length) {
         try {
           const gitlinks = new Set(read(git, path, ['ls-files', '--stage', '-z']).split('\0').filter(e => e.startsWith('160000 ')).map(e => e.slice(e.indexOf('\t') + 1)));
-          walked.gits = walked.gits.filter(g => !(g.endsWith('/.git') && gitlinks.has(g.slice(0, -'/.git'.length)) && submoduleHome(main, join(path, g), platform)));
+          walked.gits = walked.gits.filter(g => !(g.endsWith('/.git') && gitlinks.has(g.slice(0, -'/.git'.length)) && submoduleGitDir(main, join(path, g), platform) !== null));
         } catch {
           item.keep = READ_FAILED;
           item.keepLists = [];

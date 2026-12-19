@@ -902,7 +902,6 @@ export function readTgz(tgz, { maxBytes, want = () => true } = {}) {
   return { entries, forms: [...forms].sort() };
 }
 
-/** Reads an archive by its kind. */
 export const readArchive = (kind, buf, opts) => (kind === 'zip' ? readZip(buf, opts) : readTgz(buf, opts));
 
 // ---------------------------------------------------------------- the clef folder and the platform
@@ -935,7 +934,6 @@ export function accountHome() {
   }
 }
 
-/** The clef folder. */
 export const clefDir = home => join(home, 'pact-clef');
 
 /** The Vulkan probe: looks for a loader file, runs nothing. */
@@ -1806,7 +1804,7 @@ export function sweepOrphans({ dir, procRoot = '/proc', kill = pid => process.ki
 }
 
 /** Why the tool is not set up for the table, or null: a word and the setup. */
-function notSetUp(dir, platform, server = SERVER, models = MODELS) {
+function notSetUp(dir, server = SERVER, models = MODELS) {
   const setup = readSetup(dir);
   if (!setup) return { reason: 'missing' };
   const a = server.archives[setup.platform];
@@ -1885,7 +1883,6 @@ function checkedRequest(body) {
   return body;
 }
 
-
 function freePort() {
   return new Promise((resolveP, reject) => {
     const s = createNetServer();
@@ -1913,7 +1910,7 @@ function freePort() {
  * @param {{ dir: string, platform?: NodeJS.Platform, env?: NodeJS.ProcessEnv, server?: any, models?: any, exe?: string, exePrefix?: string[], pdeathsig?: boolean, exists?: (path: string) => boolean, idleMs?: number, checkMs?: number, startTimeoutMs?: number, pollMs?: number, scriptUrl?: string, now?: () => number, line?: string, keeperPidMs?: number, kill?: (pid: number, sig: NodeJS.Signals | number) => unknown, onKeeperOptions?: (options: object) => void, forwardScale?: number, onForward?: (req: import('node:http').ClientRequest) => void }} opts
  */
 export async function serve({ dir, platform = process.platform, env = process.env, server = SERVER, models = MODELS, exe, exePrefix = [], pdeathsig = true, exists = existsSync, idleMs = IDLE_MS, checkMs = CHECK_MS, startTimeoutMs = START_TIMEOUT_MS, pollMs = 250, scriptUrl = import.meta.url, now = Date.now, line = lifetimeLine({ platform, exists }), keeperPidMs = KEEPER_PID_MS, kill = (pid, sig) => process.kill(pid, sig), onKeeperOptions = () => {}, forwardScale = 1, onForward = () => {} }) {
-  const ready = notSetUp(dir, platform, server, models);
+  const ready = notSetUp(dir, server, models);
   if (!ready.setup) {
     writeFail(dir, 'exit', now);
     throw new Refused('clef-setup', `not set up (${ready.reason})`);
@@ -2167,7 +2164,7 @@ export async function serve({ dir, platform = process.platform, env = process.en
     throw e;
   }
   releaseLock(dir);
-  logLine(dir, `serving ready no`);
+  logLine(dir, 'serving ready no');
   const startedAt = now();
   timers.push(setInterval(async () => {
     if (isReady || stopping) return;
@@ -2219,7 +2216,7 @@ export async function ensure({ dir, wait = 0, platform = process.platform, env =
   const rp = runPaths(dir);
   const secs = Math.min(60, Math.max(0, Number.isFinite(wait) ? wait : 0));
   const deadline = Date.now() + secs * 1000;
-  const setup = notSetUp(dir, platform, server, models);
+  const setup = notSetUp(dir, server, models);
   if (!setup.setup) return { out: { state: 'not-set-up', reason: setup.reason }, code: 3 };
   const failed = () => {
     const f = readJsonFile(rp.fail);
@@ -2534,7 +2531,6 @@ export async function main(argv, { env = process.env, platform = process.platfor
     return refuse('clef-fetch', `the fetch did not finish (${quote(e.message)}); run setup again`);
   }
 }
-
 
 /** True when this file is the script node was started with, compared by real path (macOS reaches /var through /private/var). */
 const startedAsScript = () => {
