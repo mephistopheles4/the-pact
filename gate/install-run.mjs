@@ -20,7 +20,13 @@ import { findProgram } from './install-identity.mjs';
 import * as io from './install-io.mjs';
 import { FOLD_CASE } from './paths.mjs';
 
-const say = s => process.stdout.write(`${s}\n`);
+// One run's caller: its arguments, environment, output and home lookup (PACT-305). The script entry at the
+// bottom passes the process's own; the gate's tests call run() in process. The temp folder is never the caller's.
+/** @type {{ argv: string[], env: NodeJS.ProcessEnv, write: (s: string) => void, homedir: () => string }} */
+let ctx;
+let exitCode = 0;
+let running = false;
+const say = s => ctx.write(`${s}\n`);
 const live = (root, rel) => join(root, ...rel.split('/'));
 let gateLines = [];
 
@@ -118,7 +124,7 @@ function runCheck(check, argv, prefix, what) {
 }
 
 async function main() {
-  const run = core.parseRunnerArgs(process.argv.slice(2));
+  const run = core.parseRunnerArgs(ctx.argv);
   const { work, commit } = run;
   const stage = join(work, 'stage');
   try {
@@ -137,7 +143,7 @@ async function main() {
   }
   const opts = core.parseArgs(run.words, process.platform);
   named = { release: opts.release, home: opts.home };
-  const home = resolve(opts.home ?? homedir());
+  const home = resolve(opts.home ?? ctx.homedir());
   const project = opts.projectFolder !== null;
   // A release runs from the bootstrap's clone, which the apply line names by its full path.
   const releaseFrom = () => (opts.release === null ? null : { release: opts.release, script: join(home, core.NEUTRAL_REL, 'source', commit, 'gate', 'install.mjs') });
@@ -195,7 +201,7 @@ async function main() {
   const npm = deps.findNpm(process.execPath);
   if (npm.cli === null) throw new core.Refusal('deps-npm-missing', `this Node has no npm beside it; the install looked at ${npm.tried.map(core.formatPlain).join(' and ')}.`);
   const npmCli = npm.cli;
-  const npmEnv = deps.npmEnv(process.env);
+  const npmEnv = deps.npmEnv(ctx.env);
   const major = deps.npmMajor(deps.runNpm(npmCli, ['--version', ...deps.LOCAL], stageDeps, npmEnv).out);
   if (major === null || major < 10) throw new core.Refusal('deps-npm-old', `the npm beside this Node is ${major === null ? 'of a version the install could not read' : `npm ${major}`}; the install needs npm 10 or later.`);
   const registry = deps.shownRegistry(deps.runNpm(npmCli, ['config', 'get', 'registry', ...deps.LOCAL], stageDeps, npmEnv).out.split('\n')[0]);
@@ -311,7 +317,7 @@ async function main() {
   // PACT-287: the providers whose agent identity the install sets up, each taken harness's whose gh-app-auth config
   // exists, on every OS; Claude Code's config is required. The identity rows come with the switch (PACT-258).
   const configured = identitySwitch ? core.GH_ENV_PROVIDERS.filter(p => io.isFile(live(home, core.ghAppAuthConfigRel(p)))) : [];
-  let idPlan = core.identityProviders({ identityOn: identitySwitch, taken: taken.map(h => h.id), remote: process.env.CLAUDE_CODE_REMOTE, configured });
+  let idPlan = core.identityProviders({ identityOn: identitySwitch, taken: taken.map(h => h.id), remote: ctx.env.CLAUDE_CODE_REMOTE, configured });
   // The settings writer, a seam a test plants over.
   let writeSettings = (file, bytes) => io.writeReplacing(file, bytes);
   // @@TEST-GH-ENV-HOOK@@
@@ -399,7 +405,7 @@ async function main() {
     }
     if (bad) {
       say(`${bad} mismatch(es).`);
-      process.exitCode = 1;
+      exitCode = 1;
       return;
     }
     say(`Installed commit ${commit} with configuration ${pr.digest} into the project folder; all files verified.`);
@@ -510,10 +516,10 @@ async function main() {
   }
   if (ghProviders.length) {
     idLines.unshift(`  the apply installs gh-app-auth ${core.GH_APP_AUTH.tag} with gh as you, checks its sha256, reads each app from GitHub as you, then reads the helpers back`);
-    if (findProgram('gh', process.env, process.platform) === null) idLines.push('WARN: agent-identity is on, but gh (GitHub CLI) is not on PATH; the apply\'s identity step needs it and refuses without it.');
+    if (findProgram('gh', ctx.env, process.platform) === null) idLines.push('WARN: agent-identity is on, but gh (GitHub CLI) is not on PATH; the apply\'s identity step needs it and refuses without it.');
     // The owner's global git config with every file it includes, as git reads it, under the home the install writes to.
-    const git = findProgram('git', process.env, process.platform);
-    const gitEnv = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(?:GIT_|XDG_CONFIG_HOME$)/i.test(k))), HOME: home, USERPROFILE: home };
+    const git = findProgram('git', ctx.env, process.platform);
+    const gitEnv = { ...Object.fromEntries(Object.entries(ctx.env).filter(([k]) => !/^(?:GIT_|XDG_CONFIG_HOME$)/i.test(k))), HOME: home, USERPROFILE: home };
     const read = git === null ? null : spawnSync(git, ['config', '-z', '--global', '--includes', '--get-regexp', '^url\\..*\\.(push)?insteadof$'], { cwd: home, env: gitEnv, encoding: 'utf8', windowsHide: true, timeout: 60000 });
     if (read !== null && !read.error && core.githubRewritesFromGit(read.stdout ?? '') > 0) idLines.push('WARN: your global git config rewrites github.com addresses (url.*.insteadOf), so git sends those pushes another way, as you, around the app.');
   }
@@ -581,7 +587,7 @@ async function main() {
     if (appKeys.length) throw refusal('identity-env-app-key', `the agent-identity switch is on, but settings.json sets env ${appKeys.join(' and ')}, a gh-app-auth key the pact doesn't use.`);
     const claudeGuardScript = join(home, ...core.guardScriptRel('claude').split('/'));
     const claudeGuardTarget = process.platform === 'win32' ? claudeGuardScript.replace(/\.mjs$/, '.cmd') : claudeGuardScript;
-    const claudeGuardEntry = claudeGuardOn ? core.claudeGuardHookEntry({ script: claudeGuardScript, platform: process.platform, systemRoot: process.env.SystemRoot, node: null }) : null;
+    const claudeGuardEntry = claudeGuardOn ? core.claudeGuardHookEntry({ script: claudeGuardScript, platform: process.platform, systemRoot: ctx.env.SystemRoot, node: null }) : null;
     const claudeGuardKey = core.pathKey(claudeGuardTarget, process.platform);
     const claudeGuardCmd = claudeGuardEntry ? claudeGuardEntry.get('command') : (process.platform === 'win32' ? null : '/usr/bin/env');
     const claudeGuardOpts = { entry: claudeGuardEntry, key: claudeGuardKey, platform: process.platform, command: claudeGuardCmd };
@@ -658,7 +664,7 @@ async function main() {
   const usageCommand = core.usageHookCommand(usageScript, lines, process.platform);
   const usageWired = usage && usageCommand !== null ? taken.filter(h => core.builtParts(h).guard) : [];
   const hooks = core.guardPlans(guardRecorded, [
-    ...wired.map(h => ({ harness: h.id, path: h.hooks.file, format: h.hooks.format, command: core.guardCommand({ script: join(home, ...core.guardScriptRel(h.hooks.format).split('/')), platform: process.platform, systemRoot: process.env.SystemRoot }) })),
+    ...wired.map(h => ({ harness: h.id, path: h.hooks.file, format: h.hooks.format, command: core.guardCommand({ script: join(home, ...core.guardScriptRel(h.hooks.format).split('/')), platform: process.platform, systemRoot: ctx.env.SystemRoot }) })),
     ...usageWired.flatMap(h => core.usageHookKeys(h.hooks.format).map(key => ({ harness: h.id, path: h.hooks.file, format: h.hooks.format, key, command: usageCommand }))),
     // The Antigravity CLI's status line, where the CLI is: the hook gets its figures only from there.
     ...usageWired.filter(h => h.hooks.format === 'antigravity' && io.liveState(live(home, core.AG_CLI_SETTINGS.split('/').slice(0, -1).join('/'))).exists).map(h => ({ harness: h.id, path: core.AG_CLI_SETTINGS, format: 'antigravity', key: core.AG_STATUS_KEY, script: usageScript, command: '' })),
@@ -995,7 +1001,7 @@ async function main() {
   }
   if (bad) {
     say(`${bad} mismatch(es). ${core.backupKept(backup)}`);
-    process.exitCode = 1;
+    exitCode = 1;
     return;
   }
   // Old backups go only after a verified apply; an error here leaves them, and the run still passes (#272, S8).
@@ -1010,18 +1016,49 @@ async function main() {
   say('RESULT: pass');
 }
 
-try {
-  await main();
-} catch (e) {
-  for (const l of gateLines) say(l);
-  // main() sets writing; TypeScript still reads the narrowed `false` here.
-  const left = /** @type {boolean | 'project'} */ (writing) === 'project' ? core.PROJECT_LEFT : `The home folder may hold part of this install.${backup ? ` ${core.backupKept(backup)}` : ''}`;
-  // Between BACKUP STARTED and CHECKS DONE only the backup's own refusal knows what it removed (#272, S9).
-  const staged = backupStarted && !writing;
-  if (e instanceof core.Refusal) say(`REFUSED: ${e.why} ${writing ? left : staged && !e.rule.startsWith('backup-') ? core.STAGING_LEFT : e.outcome}`);
-  else say(`REFUSED: the install failed while it ran. ${writing ? left : staged ? core.STAGING_LEFT : 'Nothing was changed.'}`);
-  // PACT-209: the next step, straight after the REFUSED line. A run that began writing has one only: the owner's.
-  say(writing && left === core.PROJECT_LEFT ? core.PROJECT_PARTIAL_NEXT : writing ? core.PARTIAL_NEXT : (e instanceof core.Refusal && core.nextForRun(e.rule, named)) || core.FAILED_NEXT);
-  say('RESULT: refused');
-  process.exitCode = 1;
+/**
+ * Runs one install from the stage this file sits in and returns its exit code (PACT-305). The bootstrap
+ * never calls this: it spawns the runner as its own process, with an allow-listed environment and a clock
+ * (ADR 0032, ADR 0217). A caller other than the gate's tests keeps those controls or rebuilds them.
+ * @param {{ argv: string[], env: NodeJS.ProcessEnv, write: (s: string) => void, homedir: () => string }} caller
+ */
+export async function run(caller) {
+  if (running) throw new Error('install-run: one run at a time in a process');
+  running = true;
+  ctx = caller;
+  exitCode = 0;
+  gateLines = [];
+  writing = false;
+  backupStarted = false;
+  named = { release: null, home: null };
+  backup = null;
+  try {
+    await main();
+  } catch (e) {
+    for (const l of gateLines) say(l);
+    // main() sets writing; TypeScript still reads the narrowed `false` here.
+    const left = /** @type {boolean | 'project'} */ (writing) === 'project' ? core.PROJECT_LEFT : `The home folder may hold part of this install.${backup ? ` ${core.backupKept(backup)}` : ''}`;
+    // Between BACKUP STARTED and CHECKS DONE only the backup's own refusal knows what it removed (#272, S9).
+    const staged = backupStarted && !writing;
+    if (e instanceof core.Refusal) say(`REFUSED: ${e.why} ${writing ? left : staged && !e.rule.startsWith('backup-') ? core.STAGING_LEFT : e.outcome}`);
+    else say(`REFUSED: the install failed while it ran. ${writing ? left : staged ? core.STAGING_LEFT : 'Nothing was changed.'}`);
+    // PACT-209: the next step, straight after the REFUSED line. A run that began writing has one only: the owner's.
+    say(writing && left === core.PROJECT_LEFT ? core.PROJECT_PARTIAL_NEXT : writing ? core.PARTIAL_NEXT : (e instanceof core.Refusal && core.nextForRun(e.rule, named)) || core.FAILED_NEXT);
+    say('RESULT: refused');
+    exitCode = 1;
+  } finally {
+    running = false;
+  }
+  return exitCode;
 }
+
+// The script entry, the only shipped caller: the bootstrap spawns this file. A wrong "not main" prints no
+// RESULT line, and the bootstrap refuses on that (ADR 0032, control 4).
+const isMain = (() => {
+  try {
+    return Boolean(process.argv[1]) && realpathSync.native(fileURLToPath(import.meta.url)) === realpathSync.native(process.argv[1]);
+  } catch {
+    return false;
+  }
+})();
+if (isMain) process.exitCode = await run({ argv: process.argv.slice(2), env: process.env, write: s => process.stdout.write(s), homedir });
