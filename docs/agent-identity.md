@@ -129,8 +129,36 @@ store is locked or fails, `status` prints `key: absent` with
   or any `PACT_GH_*` variable. With no usable record (none yet, or `gh` moved
   or upgraded), they refuse: run
   `node ~/.pact/tools/gh-app.mjs refresh --provider <provider>`.
+- **What a `gh` token can do.** Your settings on each app decide. A `gh`
+  write, or any call through the `-R` entry, gets a token holding every
+  permission the app's installation holds, at the level it holds it, on one
+  repo. A read gets each of those at read, less `workflows` and `profile`,
+  which GitHub grants only at write. So a permission you grant and accept,
+  such as code scanning alerts, reaches `gh` with no change to the pact.
+  - **Never asked for:** `administration`, `repository_hooks`, `environments`,
+    `secrets`, `dependabot_secrets`, `codespaces_secrets`,
+    `repository_advisories`, `secret_scanning_alerts`, `actions_variables`,
+    `members`, `custom_properties_for_organizations`, and any key starting
+    `organization_` or `enterprise_`. Granting one to an agent app has no
+    effect on sessions; it stays yours through your own login. A session
+    steered by text it read could otherwise use one to turn off the `main` or
+    tag rulesets, add a deploy key, collaborator or webhook that outlives the
+    token, write secrets, publish a private advisory, read leaked secret
+    values, or reach past the one repo.
+  - **New permissions pass.** The list names what is left out, so a
+    permission GitHub adds later reaches sessions once you grant it, until
+    the list names it.
+  - **Every pinned app.** `--provider` picks any pinned app, so a session can
+    reach the widest of your apps' grants, less the list.
+  - **After a change.** After adding or removing a permission on an app, run
+    `node ~/.pact/tools/gh-app.mjs refresh --provider <provider>` for each
+    provider whose app changed. Refresh revokes and deletes that provider's
+    cached tokens, so the change holds at once rather than within the hour;
+    it also ends the current token of any other session using one, whose next
+    call mints anew. A revoke GitHub doesn't confirm (offline, say) is said
+    in one line, and that token lives at most an hour.
 - **`gh` mode's two entries.** `gh-app.mjs gh --provider <provider> -R <owner>/<repo> -- <gh args>`
-  runs `gh` as the app with the app's full permission set. `--shim` in place
+  runs `gh` as the app, with the token above. `--shim` in place
   of `-R` is the entry a `gh` shim calls (the gh environment, below): the repo
   comes from `-R` or `--repo`
   in the `gh` arguments, then `GH_REPO`, then, for a read only, the folder's
@@ -209,7 +237,10 @@ store is locked or fails, `status` prints `key: absent` with
     An apply that writes the gh environment runs
     `gh-app.mjs refresh --provider <harness>` itself, once for each harness
     whose gh environment it wrote, after its writes, so you don't run it by
-    hand after that apply; Codex's refresh writes `gh-app-codex.gitconfig`. The install's bootstrap
+    hand after that apply; Codex's refresh writes `gh-app-codex.gitconfig`.
+    That refresh also clears each harness's cached tokens, as above; after an
+    apply that writes no gh environment, run refresh yourself for each pinned
+    provider when the installed `gh-app.mjs` changed how tokens are minted. The install's bootstrap
     runs it with your own environment, less the gh token keys, `GH_HOST`,
     `GH_DEBUG`, `DEBUG`, `GH_CONFIG_DIR`, the `PACT_GH_` keys and
     `NODE_OPTIONS`, then sets `HOME` and `USERPROFILE` to the home the apply
@@ -455,7 +486,8 @@ rest:
   real `gh`, which holds the placeholder login. Elsewhere, for Codex and
   Antigravity, they stay a gap.
 - `gh run` and `gh workflow` writes. With the gh environment they run as the
-  app, with a token that holds `actions: write`. Without it they are exempt
+  app, with a token that holds whatever Actions permission the app's
+  installation holds. Without it they are exempt
   and go out as your own login.
 - `git pull` (excluded from guarded `git` write subcommands) and unpinned
   non-Claude providers.
@@ -587,6 +619,10 @@ In this order:
    replaces the key in the store and revokes the cached tokens. On another
    machine that kept the old key, run `forget`, or remove it
    [by hand](#where-the-key-is-kept).
+6. On each repo the app was installed on, check the deploy keys, webhooks,
+   collaborators and visibility. A key holder mints without the helper, so
+   the never list doesn't bind it, and what it set up there outlives its
+   tokens.
 
 Between steps 1 and 3, every repo answers "not installed", so git pushes go
 out with your own credentials: do steps 2 and 3 right after step 1. From step

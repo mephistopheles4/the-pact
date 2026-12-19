@@ -19,8 +19,9 @@
 // setup writes the absolute path of the Node it runs under into the gitconfig's
 // helper line; after a Node upgrade or move, run refresh under the new Node: it
 // checks the pin and rewrites that gitconfig from the pin and the stored key, and
-// makes no new key. Setup deletes the downloaded key when it succeeds, so running
-// setup again needs a new private key from the app's GitHub page.
+// makes no new key. It also revokes the provider's cached tokens, so run it after
+// changing an app's permissions. Setup deletes the downloaded key when it succeeds,
+// so running setup again needs a new private key from the app's GitHub page.
 //
 // setup and refresh also record the real gh, found on PATH, in
 // ~/.pact/gh-path.json, and print its path. Every gh this helper runs is that
@@ -29,8 +30,8 @@
 // without GH_CONFIG_DIR or any PACT_GH_* variable. After moving or upgrading gh,
 // run refresh.
 //
-// gh mode has two entries. With -R before `--`, it runs gh with the full `gh`
-// set for that repo. With --shim, the entry a `gh` shim calls (shimText), the
+// gh mode has two entries. With -R before `--`, it runs gh with the `gh` set for
+// that repo: the installation's own grant, less NEVER. With --shim, the entry a `gh` shim calls (shimText), the
 // repo comes from -R/--repo in gh's own arguments, then GH_REPO, then, for a
 // read only, the folder's origin, read from .git as plain text; a read gets the
 // read-only `gh-read` set and a write the `gh` set, and gh reads the caller's
