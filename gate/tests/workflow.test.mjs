@@ -71,6 +71,11 @@ const KEYRING = [
   'sudo apt-get update && sudo apt-get install -y --no-install-recommends libsecret-tools gnome-keyring dbus',
   { run: 'env -u NODE_OPTIONS node --test gate/tests/gh-app-store-linux.test.mjs', env: { PACT_KEYRING_TESTS: 'required' } },
 ];
+// PACT-290: every gate job installs the pact's own packages (pact/deps) before the dry run, which reads them from npm's cache, and the suite, which needs them. No script runs and no bin is linked.
+const DEPS = 'env -u NODE_OPTIONS npm ci --prefix pact/deps --ignore-scripts --no-bin-links --no-audit --no-fund';
+// PACT-290, the owner's ask: the audit gate is a job of its own, so an advisory is reported once, not once per job; it reads every lockfile and installs nothing.
+const AUDIT = 'env -u NODE_OPTIONS node gate/audit.mjs';
+const JOB_IDS = 'holds other jobs than audit, gate, gate-macos, gate-windows and gate-node26';
 // Each job's id, runner, Node version, full-tier line, dry-run step and the steps after the full tier: a run line, or { run, env }.
 const GATE_JOBS = [
   ['gate', 'ubuntu-24.04', '24', FULL, DRY_STEP, [...KEYRING, ...TYPECHECK]],
@@ -108,7 +113,19 @@ function lockdownProblems(src) {
   if (!same(w.on, { pull_request: null, push: { branches: ['main'] } })) out.push('does not run on every pull request and every push to main');
   if (!same(w.concurrency, CONCURRENCY)) out.push(CANCELS);
   const jobs = isMap(w.jobs) ? w.jobs : {};
-  if (!same(Object.keys(jobs).sort(), GATE_JOBS.map(([id]) => id).sort())) out.push('holds other jobs than gate, gate-macos, gate-windows and gate-node26');
+  if (!same(Object.keys(jobs).sort(), ['audit', ...GATE_JOBS.map(([id]) => id)].sort())) out.push(JOB_IDS);
+  if (isMap(jobs.audit)) {
+    const job = jobs.audit;
+    extras('audit', job, ['name', 'runs-on', 'timeout-minutes', 'steps']);
+    if (job.name !== 'audit') out.push("audit's check is not named audit");
+    if (job['runs-on'] !== 'ubuntu-24.04') out.push('audit does not run on ubuntu-24.04');
+    if (!/^[1-9]\d*$/.test(job['timeout-minutes'] ?? '')) out.push('audit has no time limit');
+    const raw = Array.isArray(job.steps) ? job.steps : [];
+    if (raw.length !== 3) out.push('audit holds other steps than checkout, setup-node and the audit');
+    [['uses', 'with'], ['uses', 'with'], ['name', 'run']].forEach((keys, i) => extras("audit's step " + (i + 1), raw[i], keys));
+    if (raw[1]?.with?.['node-version'] !== '24') out.push('audit runs another Node than 24');
+    if (raw[2]?.run !== AUDIT) out.push("audit's step 3 does not run " + AUDIT);
+  }
   for (const [id, runner, node, fullLine, dryStep, last] of GATE_JOBS) {
     if (!isMap(jobs[id])) continue;
     const job = jobs[id];
@@ -117,12 +134,13 @@ function lockdownProblems(src) {
     // The check's name is what the ruleset requires.
     if (job.name !== id) out.push(`${id}'s check is not named ${id}`);
     const raw = Array.isArray(job.steps) ? job.steps : [];
-    if (raw.length !== 4 + last.length) out.push(`${id} holds other steps than checkout, setup-node, the dry run, the full tier and the ${last.length} after it`);
+    if (raw.length !== 5 + last.length) out.push(`${id} holds other steps than checkout, setup-node, the packages, the dry run, the full tier and the ${last.length} after it`);
     const runKeys = ['name', 'run', ...(win ? ['shell'] : [])];
-    [['uses', 'with'], ['uses', 'with'], runKeys, runKeys, ...last.map(l => (typeof l === 'string' ? runKeys : [...runKeys, 'env']))].forEach((keys, i) => extras(`${id}'s step ${i + 1}`, raw[i], keys));
+    [['uses', 'with'], ['uses', 'with'], runKeys, runKeys, runKeys, ...last.map(l => (typeof l === 'string' ? runKeys : [...runKeys, 'env']))].forEach((keys, i) => extras(`${id}'s step ${i + 1}`, raw[i], keys));
     extras(`${id}'s step 1's with`, raw[0]?.with, ['persist-credentials']);
     extras(`${id}'s step 2's with`, raw[1]?.with, ['node-version']);
-    if (isMap(raw[2]) && raw[2].run !== dryStep) out.push(`${id}'s dry-run step runs other lines than the dry run`);
+    if (!isMap(raw[2]) || raw[2].run !== DEPS) out.push(`${id}'s step 3 does not run ${DEPS}`);
+    if (isMap(raw[3]) && raw[3].run !== dryStep) out.push(`${id}'s dry-run step runs other lines than the dry run`);
     if (job['runs-on'] !== runner) out.push(`${id} does not run on ${runner}`);
     if (!/^[1-9]\d*$/.test(job['timeout-minutes'] ?? '')) out.push(`${id} has no time limit`);
     // A matrix renames the check, so the required check would never report.
@@ -136,11 +154,11 @@ function lockdownProblems(src) {
     if (!full.length) out.push(`${id} does not run the full tier`);
     last.forEach((l, i) => {
       const want = typeof l === 'string' ? { run: l, env: null } : l;
-      const step = raw[4 + i];
-      if (!(isMap(step) && step.run === want.run && same(step.env ?? null, want.env))) out.push(`${id}'s step ${5 + i} does not run ${want.run}${want.env ? ` with ${JSON.stringify(want.env)}` : ''}`);
+      const step = raw[5 + i];
+      if (!(isMap(step) && step.run === want.run && same(step.env ?? null, want.env))) out.push(`${id}'s step ${6 + i} does not run ${want.run}${want.env ? ` with ${JSON.stringify(want.env)}` : ''}`);
     });
     // Git Bash runs the env -u lines above unchanged; pwsh, the runner's default, would not.
-    if (win && [...dryRun, ...full].some(s => s.shell !== 'bash')) out.push(`${id} does not run its steps in bash`);
+    if (win && [raw[2], ...dryRun, ...full].some(s => !isMap(s) || s.shell !== 'bash')) out.push(`${id} does not run its steps in bash`);
   }
   // F4: every other job uses the very commits of checkout and setup-node that gate uses.
   const pinned = id => (Array.isArray(jobs[id]?.steps) ? jobs[id].steps : []).map(s => (isMap(s) ? s.uses : undefined));
@@ -428,7 +446,11 @@ function releaseProblems(src) {
 }
 
 // A file allowed a load the check can't read, with why it can't load a test file.
-const UNREAD_LOADS = new Map([['gate/install-run.mjs', "loads a gate module's core from the staged copy, by names the runner holds; the install stages no test file"]]);
+const UNREAD_LOADS = new Map([
+  ['gate/install-run.mjs', "loads a gate module's core from the staged copy, by names the runner holds; the install stages no test file"],
+  // PACT-290: createRequire rooted at pact/deps/package.json, loading the yaml package by name; no relative path.
+  ['gate/seam-a-core.mjs', 'loads the yaml package from pact/deps by name, through createRequire rooted there'],
+]);
 
 /**
  * Where a file outside gate/tests/ loads a file inside it, by a static import
@@ -516,11 +538,15 @@ const SUITE_STEP = '      - name: Gate suite, full tier\n        run: ' + FULL +
 const REQUIRED = '        env:\n          PACT_KEYRING_TESTS: required\n';
 const KEYRING_STEPS = '      - name: Fetch the Secret Service programs\n        run: ' + KEYRING[0] + '\n' + "      - name: The agent app's key in a real Secret Service\n        run: " + KEYRING[1].run + '\n' + REQUIRED;
 for (const [label, plant, says] of [
-  ['drops the type check', s => s.replace(CHECK_STEP, ''), "gate's step 8 does not run " + TYPECHECK[1]],
-  ["lets the type checker's packages run install scripts", s => s.replace(' --ignore-scripts', ''), "gate's step 7 does not run " + TYPECHECK[0]],
-  ['fetches the packages before the suite', s => s.replace(SUITE_STEP + KEYRING_STEPS + FETCH_STEP, FETCH_STEP + SUITE_STEP + KEYRING_STEPS), "gate's step 5 does not run " + KEYRING[0]],
-  ['fetches the Secret Service programs before the suite', s => s.replace(SUITE_STEP + KEYRING_STEPS, KEYRING_STEPS + SUITE_STEP), "gate's step 5 does not run " + KEYRING[0]],
-  ['runs the keyring file without requiring it to run', s => s.replace(REQUIRED, ''), `gate's step 6 does not run ${KEYRING[1].run} with ${JSON.stringify(KEYRING[1].env)}`],
+  ['drops the type check', s => s.replace(CHECK_STEP, ''), "gate's step 9 does not run " + TYPECHECK[1]],
+  ["lets the type checker's packages run install scripts", s => s.replace(TYPECHECK[0], TYPECHECK[0].replace(' --ignore-scripts', '')), "gate's step 8 does not run " + TYPECHECK[0]],
+  ["lets the pact's packages run install scripts", s => s.replace(DEPS, DEPS.replace(' --ignore-scripts', '')), "gate's step 3 does not run " + DEPS],
+  ["fetches the pact's packages after the dry run", s => s.replace(/(\n {2}gate:\n[\s\S]*?)( {6}- name: Fetch the pact's packages\n {8}run: [^\n]*\n)( {6}- name: Install dry run[^\n]*\n(?: {8}[^\n]*\n)+)/, '$1$3$2'), "gate's step 3 does not run " + DEPS],
+  ['drops the audit job', s => s.replace(/\n {2}audit:\n[\s\S]*?(?=\n {2}gate:\n)/, ''), JOB_IDS],
+  ['lets the audit job pass whatever it finds', s => s.replace(AUDIT, AUDIT + ' || true'), "audit's step 3 does not run " + AUDIT],
+  ['fetches the packages before the suite', s => s.replace(SUITE_STEP + KEYRING_STEPS + FETCH_STEP, FETCH_STEP + SUITE_STEP + KEYRING_STEPS), "gate's step 6 does not run " + KEYRING[0]],
+  ['fetches the Secret Service programs before the suite', s => s.replace(SUITE_STEP + KEYRING_STEPS, KEYRING_STEPS + SUITE_STEP), "gate's step 6 does not run " + KEYRING[0]],
+  ['runs the keyring file without requiring it to run', s => s.replace(REQUIRED, ''), `gate's step 7 does not run ${KEYRING[1].run} with ${JSON.stringify(KEYRING[1].env)}`],
 ]) {
   test('bad case: the gate allow-list catches a workflow that ' + label, () => {
     const src = readFileSync(WORKFLOW, 'utf8').replace(/\r\n/g, '\n');
@@ -537,7 +563,7 @@ for (const [label, plant, says] of [
   ['runs the Node 26 job on Node 24', s => s.replace(NODE26_SETUP, "          node-version: '24'\n"), 'gate-node26 runs another Node than 26'],
   ['moves gate to Node 26', s => s.replace(/(\n {2}gate:\n[\s\S]*?node-version: )'24'/, "$1'26'"), 'gate runs another Node than 24'],
   ['pins the Node 26 job to another setup-node commit', s => s.replace(/(\n {2}gate-node26:\n[\s\S]*?setup-node@)[0-9a-f]{40}/, `$1${'0'.repeat(40)}`), "gate-node26's step 2 is not pinned to gate's commit"],
-  ['drops the Node 26 job', s => s.replace(NODE26_JOB, '\n'), 'holds other jobs than gate, gate-macos, gate-windows and gate-node26'],
+  ['drops the Node 26 job', s => s.replace(NODE26_JOB, '\n'), JOB_IDS],
 ]) {
   test('bad case: the gate allow-list catches a workflow that ' + label, () => {
     const src = readFileSync(WORKFLOW, 'utf8').replace(/\r\n/g, '\n');
@@ -727,6 +753,8 @@ test('dependabot keeps the pinned actions current, holding a release back two we
   const src = readFileSync(join(REPO, '.github', 'dependabot.yml'), 'utf8');
   assert.match(src, /package-ecosystem: github-actions/);
   assert.match(src, /default-days: 14/);
+  // PACT-290: the pact's own packages too, with the same cooldown, in one weekly pull request.
+  assert.match(src, /- package-ecosystem: npm\n {4}directory: \/pact\/deps\n {4}schedule:\n {6}interval: weekly\n {4}cooldown:\n {6}default-days: 14\n/);
 });
 
 // #311 C4: on Linux under CI a wrong environment fails the test; anywhere else it skips.

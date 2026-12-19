@@ -35,6 +35,7 @@ Claude Code session on your machine.
 - [3. Where the install keeps backups](#3-where-the-install-keeps-backups)
 - [4. Run the dry run and read it](#4-run-the-dry-run-and-read-it)
 - [5. Install with `--apply`](#5-install-with---apply)
+  - [The pact's packages](#the-pacts-packages)
 - [6. Check in a fresh session](#6-check-in-a-fresh-session)
 - [Install by prompt](#install-by-prompt)
 - [Updating later](#updating-later)
@@ -74,7 +75,9 @@ Where the dry run asks for "the owner's go-ahead", the owner is you.
 configuration (`config.json`, `blocks/`), installed workflow playbooks
 (`workflows/`), the builder file, presets, page and
 kit, the review procedure, the tools, the hook, your pins, the compaction
-hand-offs (`handoffs/`), the install record (`install.json`) and the backups.
+hand-offs (`handoffs/`), the install record (`install.json`), the backups,
+and the npm packages the pact's tools and hooks import (`deps/`; see
+[The pact's packages](#the-pacts-packages)).
 `~/.claude` holds only what Claude Code reads there. No environment variable
 moves `~/.pact`.
 
@@ -351,8 +354,9 @@ or commit that folder either.
 You need:
 
 - **Claude Code.**
-- **Node 24 or later.** The install script is a Node script, and refuses an
-  older Node.
+- **Node 24 or later, with its own npm 10 or later.** The install script is a
+  Node script, and refuses an older Node. It installs the pact's packages with
+  the npm that came with that Node, found beside it, never one on `PATH`.
 - **git.** The install reads the clone's committed files through git.
 
 See the README's [Depends on](../README.md#depends-on) for what the rules
@@ -432,6 +436,10 @@ parts:
 
 - **`Install from commit …`.** The commit it would install. Compare it with
   the commit the repository page shows.
+- **`Packages: …`.** The npm beside this Node, the registry it would fetch
+  from (its origin only, since a path can hold a token), and whether it ran from npm's cache only or with `--fetch`; then
+  whether `~/.pact/deps/node_modules` is up to date or will be installed. See
+  [The pact's packages](#the-pacts-packages).
 - **`Check: passed on commit …`.** If the check fails, the script refuses and
   installs nothing.
 - **`Not checked: what the pact's files say.`** The check covers install
@@ -832,6 +840,30 @@ through a session:
    `settings.json: unchanged`. A neighbouring rule deleted by mistake, or a
    comma left before `]`, shows here.
 
+### The pact's packages
+
+The pact's tools, hooks and checks import a few npm packages, pinned by hash in
+[`pact/deps/package-lock.json`](../pact/deps/package-lock.json). The install
+puts them in `~/.pact/deps/node_modules`, beside their manifest and lockfile.
+
+- **The dry run** installs them into its own staging folder with `npm ci`,
+  from npm's cache only, so it sends nothing off the machine. With no install
+  script run and no program linked onto `PATH`, and only packages from
+  npm's registry with a sha512 hash and no native binary. When the cache lacks
+  one, it refuses with `deps-not-cached`.
+- **`--fetch`** lets that dry run fetch what the cache lacks, from the registry
+  its `Packages:` line names. That is the one step of the install that reaches
+  the network, so read the registry line first. The apply never fetches:
+  `--fetch` with `--apply` refuses.
+- **The apply** installs them again, offline, into `~/.pact/deps/.deps-next`,
+  checks they match the ones the checks ran on, and swaps them in. When a
+  program holds a file in the old folder open (on Windows, a running hook), it
+  refuses before changing anything: close the sessions and apply again.
+- **Drift.** A tree that differs from what the lockfile makes, holds a link, or
+  is missing is installed again by the next apply.
+- **No backup.** The backups don't hold the packages: undoing an apply or
+  rolling back leaves `~/.pact/deps` as it is.
+
 ## 6. Check in a fresh session
 
 Start a new Claude Code session in a folder outside the clone, so it loads
@@ -1213,6 +1245,10 @@ Seen on its command line, agy 1.2.14, on Windows
   install apply: nothing enforces that.
 
 ## Roll back to an older version
+
+**To a commit before the pact's packages (PACT-290).** An older installer
+knows nothing of `~/.pact/deps` and leaves it. Delete that folder by hand
+after the rollback; nothing older reads it.
 
 **To a commit before the usage hook's install.** An older
 installer leaves the pact's `statusLine` and usage hook entries in

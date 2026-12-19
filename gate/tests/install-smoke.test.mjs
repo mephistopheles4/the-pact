@@ -41,7 +41,9 @@ test('--apply installs today\'s agents byte for byte, records the gate, and the 
   // The Node install's gate is the gate folder alone (#153, S9). The tracker
   // author checker (#183, T2) and the owner's release command are staged with it and never run by the install.
   assert.deepEqual(gatePaths, [
+    'gate/audit.mjs',
     'gate/contained.mjs',
+    'gate/deps.mjs',
     'gate/harness-render.mjs',
     'gate/harnesses.mjs',
     'gate/install-core.mjs',

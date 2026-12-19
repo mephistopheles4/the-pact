@@ -28,10 +28,22 @@
 # the suite before it, that file skips. The gate job ends with the type check
 # (PACT-153): npm ci fetches TypeScript and Node's types, pinned by hash in
 # typecheck/package-lock.json, with no install script run. Both fetches come
-# after the suite, so no fetched package is on disk while the dry run and the
-# suite run, and in that job alone, which is already required; neither the
+# after the suite, in that job alone, which is already required; neither the
 # keyring nor the types depend on the platform. A bad Secret Service package
 # runs as root and could fake the keyring test's and the type check's results.
+#
+# Every gate job first fetches the pact's own packages (PACT-290): npm ci in
+# pact/deps, pinned by hash in its lockfile, with no install script run and no
+# bin linked. The dry run then installs them from npm's cache, and the suite
+# imports them, so these packages are on disk while both run: a bad one could
+# fake their results, as docs/threat-model.md records.
+#
+# The audit job (PACT-290, the owner's ask) runs npm audit over every lockfile
+# in the repo at high and above (gate/audit.mjs), with
+# pact/deps/audit-ignore.json the one home for exceptions. It is a job of its
+# own, so an advisory is reported once. It is the one check whose result can
+# change without the code changing: an advisory published tomorrow turns
+# today's green commit red. It installs nothing; npm reads the lockfiles alone.
 # The file is held to an exact allow-list (#351), as codeql.yml is.
 #
 # A fourth job, gate-node26 (PACT-102), runs the dry run and the full tier on
@@ -60,6 +72,19 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  audit:
+    name: audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+      - name: Audit every lockfile
+        run: env -u NODE_OPTIONS node gate/audit.mjs
   gate:
     name: gate
     runs-on: ubuntu-24.04
@@ -71,6 +96,8 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
+      - name: Fetch the pact's packages
+        run: env -u NODE_OPTIONS npm ci --prefix pact/deps --ignore-scripts --no-bin-links --no-audit --no-fund
       - name: Install dry run against an empty home folder
         run: |
           mkdir -p "$RUNNER_TEMP/pact-home/.claude"
@@ -98,6 +125,8 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
+      - name: Fetch the pact's packages
+        run: env -u NODE_OPTIONS npm ci --prefix pact/deps --ignore-scripts --no-bin-links --no-audit --no-fund
       - name: Install dry run against an empty home folder
         run: |
           mkdir -p "$RUNNER_TEMP/pact-home/.claude"
@@ -118,6 +147,9 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
+      - name: Fetch the pact's packages
+        shell: bash
+        run: env -u NODE_OPTIONS npm ci --prefix pact/deps --ignore-scripts --no-bin-links --no-audit --no-fund
       - name: Install dry run against an empty home folder
         shell: bash
         run: |
@@ -138,6 +170,8 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '26'
+      - name: Fetch the pact's packages
+        run: env -u NODE_OPTIONS npm ci --prefix pact/deps --ignore-scripts --no-bin-links --no-audit --no-fund
       - name: Install dry run against an empty home folder
         run: |
           mkdir -p "$RUNNER_TEMP/pact-home/.claude"

@@ -68,6 +68,8 @@ const winArgs = () => ({ in: json(['--home', 'C:\\Users\\user\\.claude', '--appl
     { id: 'stream-colon', plant: rep('review out', 'review:out'), fails: ['path-chars'], why: 'a colon past the drive names a stream' },
     { id: 'review-and-project', plant: t => ({ in: json([...JSON.parse(t.in), '--project-folder', 'C:\\proj']) }), fails: ['args-review-project'], why: 'a project install writes no review output' },
     { id: 'apply-without-commit', plant: t => ({ in: json(JSON.parse(t.in).filter(w => w !== '--commit' && w !== ID('a'))) }), fails: ['args-apply-commit'], why: 'every apply is bound to a dry run the owner saw' },
+    // PACT-290: --fetch is the dry run's, the owner's checkpoint; the apply installs offline.
+    { id: 'fetch-with-apply', plant: t => ({ in: json([...JSON.parse(t.in), '--fetch']) }), fails: ['args-fetch-apply'], why: 'the apply never fetches' },
   ];
   test('command line on windows: base passes', async t => assertPasses(await run(base(), t)));
   for (const r of rows) test(`command line on windows: ${r.id}`, async t => assertFails(await run(r.plant(base()), t), r.fails, r.says));

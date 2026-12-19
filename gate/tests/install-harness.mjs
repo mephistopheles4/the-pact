@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { basename, delimiter, dirname, join } from 'node:path';
 import { COPY_DIRS, COPY_FILES, COPY_SKIP } from './copy-list.mjs';
 import { REPO } from './text.mjs';
@@ -38,8 +39,11 @@ function envWith(pathDirs, extra = {}) {
     env[k] = v;
   }
   env.PATH = pathDirs.join(delimiter);
+  // PACT-290: the install runs npm offline, from its cache. A test that hands the install another HOME keeps npm on this machine's cache, which CI's and the image's npm ci filled.
+  env.npm_config_cache ??= NPM_CACHE;
   return { ...env, ...extra };
 }
+const NPM_CACHE = process.env.npm_config_cache ?? (process.platform === 'win32' ? join(process.env.LOCALAPPDATA ?? join(homedir(), 'AppData', 'Local'), 'npm-cache') : join(homedir(), '.npm'));
 
 export function git(cwd, ...args) {
   return execFileSync('git', args, { cwd, encoding: 'utf8' });

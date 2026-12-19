@@ -2,10 +2,39 @@
   "dockerfile": "gate/tests/fixtures/linux/Dockerfile",
   "context": "gate/tests/fixtures/linux",
   "commands": {
-    "test": ["env", "-u", "NODE_OPTIONS", "node", "gate/tests/run.mjs", "full"],
-    "fast": ["env", "-u", "NODE_OPTIONS", "node", "gate/tests/run.mjs", "fast"],
+    "test": [
+      "bash",
+      "/usr/local/bin/pact-with-deps",
+      "env",
+      "-u",
+      "NODE_OPTIONS",
+      "node",
+      "gate/tests/run.mjs",
+      "full"
+    ],
+    "fast": [
+      "bash",
+      "/usr/local/bin/pact-with-deps",
+      "env",
+      "-u",
+      "NODE_OPTIONS",
+      "node",
+      "gate/tests/run.mjs",
+      "fast"
+    ],
     "changed": {
-      "argv": ["env", "-u", "NODE_OPTIONS", "node", "gate/tests/run.mjs", "changed", "--base", "origin/main"],
+      "argv": [
+        "bash",
+        "/usr/local/bin/pact-with-deps",
+        "env",
+        "-u",
+        "NODE_OPTIONS",
+        "node",
+        "gate/tests/run.mjs",
+        "changed",
+        "--base",
+        "origin/main"
+      ],
       "base": "origin/main",
       "args": true
     }

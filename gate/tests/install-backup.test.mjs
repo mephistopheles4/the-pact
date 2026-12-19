@@ -106,7 +106,9 @@ test('#272 C2: copying a backup back by its manifest returns the home folder to 
   passed(applyBound(repo, h));
   assert.notDeepEqual(files(h), before);
   copyBack(h, backups(h)[0]);
-  assert.deepEqual(files(h), before);
+  // PACT-290: the backup holds no copy of the pact's packages; the tree npm made stays, and docs/install.md says to delete it by hand.
+  assert.ok(files(h).some(f => f.startsWith('.pact/deps/node_modules/')), 'the apply installed the packages');
+  assert.deepEqual(files(h).filter(f => !f.startsWith('.pact/deps/node_modules/')), before);
 });
 
 // ADR 0094: a home install with no configuration renders the pact's default, so its apply carries the rendered hash.
@@ -196,7 +198,14 @@ test('#272 C17: a run that ends after BACKUP STARTED, other than by the backup\'
   };
   ended(applyBound(at("throw new Error('planted');"), ownHome(t)), /^REFUSED: the install failed while it ran\. /m);
   ended(applyBound(at('process.exit(3);'), ownHome(t)), /^REFUSED: the install runner did not end with a pass\. /m);
-  ended(applyBound(at('for (;;) {}', root => edit(root, 'gate/install.mjs', 'const LIMIT_MS = 300000;', 'const LIMIT_MS = 5000;')), ownHome(t)), /^REFUSED: the install's checks did not finish within 5 s\. /m);
+  // The planted limit is armed at BACKUP STARTED, so it times the planted hang alone and never
+  // the dry run before it, whose npm ci takes what time it takes (PACT-290, decision 164).
+  const armAtBackup = root => {
+    edit(root, 'gate/install.mjs', 'const LIMIT_MS = 300000;', 'const LIMIT_MS = 1000;');
+    edit(root, 'gate/install.mjs', '  const timer = setTimeout(() => {\n    timedOut = true;\n    killTree();\n  }, LIMIT_MS);', '  let timer;');
+    edit(root, 'gate/install.mjs', "    backupStarted = line === 'BACKUP STARTED' || (backupStarted && line !== 'CHECKS DONE');", "    backupStarted = line === 'BACKUP STARTED' || (backupStarted && line !== 'CHECKS DONE');\n    if (line === 'BACKUP STARTED') timer = setTimeout(() => ((timedOut = true), killTree()), LIMIT_MS);");
+  };
+  ended(applyBound(at('for (;;) {}', armAtBackup), ownHome(t)), /^REFUSED: the install's checks did not finish within 1 s\. /m);
   if (WIN) return t.diagnostic('the signal case runs on Linux only: a console signal cannot be sent to one process on Windows');
   const repo = at('for (;;) {}');
   const signalHome = ownHome(t);

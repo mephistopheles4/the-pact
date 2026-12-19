@@ -51,9 +51,12 @@ function sha256(text) {
 
 /** A copy of the gate (all but its tests), with `edit` applied, so a test can tamper with an allow-list. */
 function gateCopy(t, edit) {
-  const g = tempDir(t);
+  const root = tempDir(t);
+  const g = join(root, 'gate');
   const tests = join(GATE, 'tests');
   cpSync(GATE, g, { recursive: true, filter: src => src !== tests });
+  // PACT-290: seam A loads yaml from pact/deps beside the gate.
+  cpSync(join(GATE, '..', 'pact', 'deps'), join(root, 'pact', 'deps'), { recursive: true });
   edit(g);
   return join(g, 'seam-a.mjs');
 }

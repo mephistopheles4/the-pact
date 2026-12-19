@@ -8,12 +8,14 @@ Read this before you pick a tier beyond what `AGENTS.md` gives, wait on CI, chan
 - [Athanor](#athanor)
   - [The hook](#the-hook)
 - [The type check](#the-type-check)
+- [The audit gate](#the-audit-gate)
 - [Writing a gate test](#writing-a-gate-test)
 
 <!-- /toc -->
 
 ## Running the gate's tests
 
+- **The pact's packages first.** The gate imports packages from `pact/deps`, so the runner refuses until `pact/deps/node_modules` is installed from the lockfile as it stands: run `npm ci --prefix pact/deps --ignore-scripts --no-bin-links` at the repo root once per worktree, and again after the lockfile changes. Athanor's image does this itself, offline, from a cache it fills when it is built ([Athanor](#athanor)).
 - **The tiers.** Run them through [`gate/tests/run.mjs`](../../gate/tests/run.mjs), from the repo root, with `NODE_OPTIONS` cleared in the shell first, as for the install script.
   - **`full`** runs every top-level test file. This is "the full suite".
   - **`fast`** runs every test file that doesn't run the install script. The
@@ -100,7 +102,7 @@ runs only, never a host run of `gate/tests/run.mjs`.
   athanor's default name, which is `full`; `athanor run fast` runs `fast`;
   `athanor run changed` runs `changed`, with its base carried.
   One file or any single command runs too, so iterate there, not on the
-  host: `athanor run -- node --test gate/tests/<file>.test.mjs`. The repo's [`athanor.json`](../../athanor.json) names the image and the
+  host: `athanor run -- bash /usr/local/bin/pact-with-deps node --test gate/tests/<file>.test.mjs`, which installs the pact's packages first; Git Bash rewrites that `/usr/local/bin` path unless `MSYS_NO_PATHCONV=1` is set. The repo's [`athanor.json`](../../athanor.json) names the image and the
   commands.
 - **It needs athanor 0.2.0 or later,** the first to carry a command's
   `base`, which `changed` needs. An older copy stops with exit 125, saying
@@ -226,10 +228,18 @@ runs it before every `run_command`, `manage_task` `send_input`, and
 - **A complaint:** fix it, with a JSDoc type where TypeScript can't tell, or a cast, `/** @type {T} */ (value)`, where it reads a value wrongly. It prints every complaint of that kind in the file. Raising a count by hand, `@ts-ignore` and `@ts-nocheck` loosen the check: name each in the pull request, with why.
 - **The page script's types** that name another module, as `import('./build.mjs')`, go above its `'use strict'` line: the build starts the page there, and the page's content policy refuses `import(` anywhere in it.
 - **What it doesn't see:** `gate/tests/`, `site/`, an ordinary argument left out of a call, a property read from a value whose type TypeScript can't tell, a property read with square brackets, and a decorator, which Node refuses. A parameter with no type written is not a complaint.
-- **A new TypeScript or Node types version** is a pull request of its own, with every version it changes in the lock file at least 14 days old: change both pins by hand, run `npm install --prefix typecheck --ignore-scripts`, and fix every complaint the new version brings in the same pull request, so the baseline stays empty. `dependabot.yml` has no npm entry. If GitHub opens a security update for `typecheck/` anyway, handle it the same way. `npm audit signatures --prefix typecheck` checks the packages against npm's signatures.
+- **A new TypeScript or Node types version** is a pull request of its own, with every version it changes in the lock file at least 14 days old: change both pins by hand, run `npm install --prefix typecheck --ignore-scripts`, and fix every complaint the new version brings in the same pull request, so the baseline stays empty. `dependabot.yml`'s npm entry covers `pact/deps` alone, not `typecheck/`. If GitHub opens a security update for `typecheck/` anyway, handle it the same way. `npm audit signatures --prefix typecheck` checks the packages against npm's signatures.
 - **`main` can fail after two merges that each passed,** since a branch need not be up to date to merge. Run the check on `main`, then fix the new complaint in a pull request.
 - **npm's registry down** fails CI's `gate` job: run it again later.
-- **The cleaner** keeps a worktree that holds ignored files when run with `--recoverable`: delete `typecheck/node_modules/` first.
+- **The cleaner** keeps a worktree that holds ignored files when run with `--recoverable`: delete `typecheck/node_modules/` and `pact/deps/node_modules/` first.
+
+## The audit gate
+
+CI's `audit` job runs [`gate/audit.mjs`](../../gate/audit.mjs): `npm audit` over every lockfile the repo tracks (`pact/deps`, `typecheck`, `site`), reading the lockfiles alone, and fails on any advisory rated high or critical. A test holds its list to git's tracked lockfiles. Its result can change with no change to the code: an advisory published today turns yesterday's green commit red.
+
+- **Fix it by updating the package** in the lockfile that holds it, or by an `overrides` entry, as `site/package.json` does for `css-what`.
+- **The one home for an exception** is [`pact/deps/audit-ignore.json`](../../pact/deps/audit-ignore.json): `{ "ghsa", "reason", "added", "expires" }`, with dates as `YYYY-MM-DD` and `expires` at most 30 days after `added`. An expired exception, or one no advisory matches any more, fails the job. An exception is the owner's decision.
+- **Run it** with `node gate/audit.mjs`; it ends with `RESULT: pass` or `RESULT: fail`.
 
 ## Writing a gate test
 

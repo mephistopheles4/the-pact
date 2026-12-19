@@ -36,6 +36,13 @@ how every session in every repo behaves. So:
   agent file still parses, the text scanner, and the settings overlay. What
   the pact's files say is vetted like any skill, by the owner reading them.
   Gate tests: [gate tests](gate-tests.md).
+- **The pact's packages** (`pact/deps/`) install with Node's own npm, from its
+  cache only: the dry run into its stage, the apply into
+  `~/.pact/deps/node_modules`. A `deps-not-cached` refusal names `--fetch`,
+  which lets the dry run fetch from the registry its `Packages:` line shows.
+  `--fetch` is the one step that reaches the network, so it is a checkpoint:
+  read the registry line, and run it only on the owner's go-ahead.
+  [The pact's packages](../install.md#the-pacts-packages).
 - **`--apply` refuses** on drift or a dirty working tree, and needs `--commit`,
   the full commit id the dry run printed; it refuses if HEAD names another
   commit. The dry run prints the whole apply command; run it as printed.
