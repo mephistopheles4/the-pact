@@ -428,7 +428,7 @@ async function main() {
       writeFileSync(live(stage, rel), bytes);
       destinations.push([rel, { dest, sha256: io.sha256(bytes), harness: core.PACT_ID }]);
     };
-    make(core.GUARD_TABLE_REL, core.GUARD_TABLE_DEST, core.guardTableText(rules, identitySwitch ? { enabled: true, posterOn: toolsOn.includes('poster') } : null));
+    make(core.GUARD_TABLE_REL, core.GUARD_TABLE_DEST, core.guardTableText(rules, identitySwitch ? { enabled: true, posterOn: toolsOn.includes('poster'), providers: Object.fromEntries(ghProviders.map(p => [p, true])) } : null));
     if (process.platform === 'win32') {
       const launcherFormats = new Set([...wired.map(h => h.hooks.format), ...(claudeGuardOn ? ['claude'] : [])]);
       for (const format of launcherFormats) make(core.guardLauncherRel(format), core.guardLauncherDest(format), core.guardLauncherText(format, {}));
@@ -495,7 +495,7 @@ async function main() {
     const text = gitconfigText(p);
     const refused = text === null ? [] : core.identityOwnerLinesRefused(core.identityGitconfigSplit(text).owner);
     if (refused.length) throw refusal('identity-gitconfig-tail', `the agent gitconfig ~/${gitconfigRel(p)} holds, below its marker, ${refused.join(', ')}; the install refuses those there.`);
-    idLines.push(`  ${p}: the apply ${text === null ? 'writes' : 'rewrites the pact part of'} ~/${gitconfigRel(p)}${text === null && p !== 'antigravity' ? ' (first the helper reset alone, before the keys that name it)' : ''}${text !== null && core.oldHelperIn(text) ? ', replacing the old gh-app helper line' : ''}, and pins the app in ~/.pact/github.json`);
+    idLines.push(`  ${p}: the apply ${text === null ? 'writes' : 'rewrites the pact part of'} ~/${gitconfigRel(p)}${text === null && p !== 'antigravity' ? ' (first the helper reset alone, before the keys that name it)' : ''}${text !== null && core.oldHelperIn(text) ? ', replacing the old gh-app helper line' : ''}, pins the app in ~/.pact/github.json, and records the sha256 of the pact part and of the gh-app-auth config in ~/${core.IDENTITY_RECORD_REL}`);
   }
   // The agent gitconfigs the apply writes before any env key: the helper reset alone where none exists yet, for each
   // provider whose keys name one, and in place of an older gh-app helper line, keeping the owner's lines below the marker.
@@ -523,7 +523,7 @@ async function main() {
   } catch {}
   const wasOn = tableWasOn || Boolean(record && (Object.keys(record.identityEnv).length || Object.keys(record.codexEnv).length));
   const turningOff = !identitySwitch && wasOn;
-  const offFiles = turningOff ? ['.pact/github.json', ...core.GH_ENV_PROVIDERS.map(gitconfigRel)].filter(rel => io.present(live(home, rel)) && !linkIn(rel) && io.isFile(live(home, rel))) : [];
+  const offFiles = turningOff ? ['.pact/github.json', core.IDENTITY_RECORD_REL, ...core.GH_ENV_PROVIDERS.map(gitconfigRel)].filter(rel => io.present(live(home, rel)) && !linkIn(rel) && io.isFile(live(home, rel))) : [];
   // PACT-287 S3.D12: an older install's gh-app files go; its key folder and keys are named for the owner, never removed.
   const oldFiles = core.IDENTITY_OLD_FILES.filter(rel => io.present(live(home, rel)) && !linkIn(rel) && io.isFile(live(home, rel)));
   const identityRemovals = [...oldFiles, ...offFiles];
@@ -725,7 +725,7 @@ async function main() {
   if (policyText !== undefined && !ids.includes('codex')) say(core.SHELL_POLICY_DRY_LINE);
   if (!ids.includes('codex')) for (const l of codexBlock) say(l);
   for (const l of identityBlock) say(l);
-  if (guardOn) say(core.guardRulesLine(rules, { identity: identitySwitch, wired: wired.length > 0 }));
+  if (guardOn) say(core.guardRulesLine(rules, { identity: identitySwitch }));
   for (const w of p.warnings) say(`WARN: ${core.formatPlain(w)}`);
   // What --apply will copy first (#272, S9): the same inputs the backup takes.
   const settingsCopied = settingsWill && liveBytes !== null;

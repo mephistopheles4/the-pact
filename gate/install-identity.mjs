@@ -162,6 +162,8 @@ export function identityStep({ home, provider, env, clone = null, platform = pro
     if (platform === 'linux' && !env.DBUS_SESSION_BUS_ADDRESS) stop('identity-keyring-linux', 'this Linux session has no D-Bus session bus, so it has no Secret Service to keep the key in.');
     const cfgRel = core.ghAppAuthConfigRel(provider);
     if (!existsSync(at(home, cfgRel))) stop('identity-config-missing', `${provider}'s gh-app-auth config ~/${cfgRel} is missing.`);
+    // Its bytes as the list below reads them, recorded for the guard, which refuses a call once they change.
+    const configSha = createHash('sha256').update(readFileSync(at(home, cfgRel))).digest('hex');
     const listed = core.identityListApp(ok(ghRun(['app-auth', 'list', '--format', 'json'], appEnv(env, home, provider)), 'identity-gh', `gh-app-auth could not list ${provider}'s config.`), provider);
     if ('refusal' in listed) return stop(listed.refusal.rule, listed.refusal.why);
     const { app } = listed;
@@ -234,7 +236,10 @@ export function identityStep({ home, provider, env, clone = null, platform = pro
     }
     place(tmp, cfgFile);
     writeWhole(pinFile, pin.text);
-    say(`wrote ~/.pact/github.json and ~/.pact/gh-app-${provider}.gitconfig; git runs gh-app-auth's helper alone for https://github.com`);
+    const recordFile = at(home, core.IDENTITY_RECORD_REL);
+    const gitconfigSha = createHash('sha256').update(core.identityGitconfigSplit(text).pact).digest('hex');
+    writeWhole(recordFile, core.identityRecordNext(existsSync(recordFile) ? readFileSync(recordFile, 'utf8') : null, provider, { gitconfig: gitconfigSha, config: configSha }));
+    say(`wrote ~/.pact/github.json, ~/${core.IDENTITY_RECORD_REL} and ~/.pact/gh-app-${provider}.gitconfig; git runs gh-app-auth's helper alone for https://github.com`);
     return 0;
   } catch (e) {
     if (!(e instanceof Stop)) {
