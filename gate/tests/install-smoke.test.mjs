@@ -27,11 +27,14 @@ test('dry run on a clean tree passes and shows Node, the check and the gate', t 
 });
 
 // #261 C3
+// PACT-303: the one end-to-end install whose npm is the real one; every other repo the harness builds plants npm over.
 test('--apply installs today\'s agents byte for byte, records the gate, and the next dry run sees no gate change', t => {
-  const repo = makeRepo(t, root => writeFileSync(join(root, 'familiars', 'scout.contract.md'), contractText()));
+  const repo = makeRepo(t, root => writeFileSync(join(root, 'familiars', 'scout.contract.md'), contractText()), { npm: 'real' });
+  assert.match(readFileSync(join(repo, 'gate', 'deps.mjs'), 'utf8'), /@@TEST-NPM-HOOK@@/, 'this repo runs the real npm');
   const h = home(t);
   const r = applyBound(repo, h);
   assert.equal(r.code, 0, r.out);
+  assert.ok(existsSync(join(h, '.pact', 'deps', 'node_modules', 'yaml', 'package.json')), 'npm ci installed the packages');
   for (const f of readdirSync(join(repo, 'pact', 'agents'))) {
     assert.equal(readFileSync(join(h, '.claude', 'agents', f), 'utf8'), forClaude(readFileSync(join(repo, 'pact', 'agents', f), 'utf8')), f);
   }
