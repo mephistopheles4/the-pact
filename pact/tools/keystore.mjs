@@ -1,4 +1,4 @@
-// The pact's shared key store, lifted from gh-app.mjs:
+// The pact's shared key store:
 // one interface { kind, read, write, delete, list } over the
 // platform's secret store (Windows Credential Manager, the macOS Keychain, a
 // Secret Service on Linux and WSL) or, on Linux with setup --store file, a
@@ -6,7 +6,7 @@
 //
 // A module, not a tool: it has no main, reads no arguments and does nothing on
 // import or when run. No mode of any tool reads a value out of it for the
-// caller. Each caller has a namespace (gh-app, signet or linear-app), and makeStore
+// caller. Each caller has a namespace (signet or linear-app), and makeStore
 // refuses any target outside `the-pact/<namespace>/` before a backend runs.
 // A process running as the owner can still import it and read any target:
 // that is a speed bump, not a control.
@@ -20,7 +20,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { join } from 'node:path';
 
 /** The callers the store serves; each keeps its targets under the-pact/<namespace>/. */
-export const NAMESPACES = Object.freeze(['gh-app', 'signet', 'linear-app']);
+export const NAMESPACES = Object.freeze(['signet', 'linear-app']);
 
 /** A refusal: an id the calling tool turns into its own fixed words, never a message. */
 export class Refusal extends Error {
@@ -39,7 +39,7 @@ function guard(io, ...values) {
   for (const v of values) if (typeof v === 'string' && v.length >= 8) io.secrets.add(v);
 }
 
-// The variables that carry or redirect a GitHub credential, which no store call, and no gh or git call of gh-app's, inherits.
+// The variables that carry or redirect a GitHub credential, which no store call inherits.
 const STRIPPED_ENV = new Set(['GH_TOKEN', 'GITHUB_TOKEN', 'GH_HOST', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN', 'GH_DEBUG', 'DEBUG']);
 
 // ---------------------------------------------------------------- the runner
@@ -60,7 +60,7 @@ export function cleanEnv(env, extra = {}) {
  * a file planted in the caller's folder never runs and no program is found by
  * bare name there. Returns { ok, status, stdout, stderr }.
  */
-export function makeRun(io) {
+function makeRun(io) {
   return (file, args, { input = '', env = null, keep = false } = {}) => {
     const cwd = io.fs.mkdtempSync(join(io.tmp, 'pact-keystore-'));
     try {
@@ -157,7 +157,7 @@ export const PS_SCRIPT = PS_SOURCE;
  * refuses `store`, and no call prints or carries a store's own output. It
  * checks a target's characters, not its namespace: makeStore does that.
  */
-export function makeBackend(io, namespace) {
+function makeBackend(io, namespace) {
   if (!NAMESPACES.includes(namespace)) refuse('store');
   if (io.platform === 'win32') return credentialManager(io);
   if (io.platform === 'darwin') return keychain(io);
@@ -266,8 +266,8 @@ function keychain(io) {
 
 /**
  * A Secret Service (Linux and WSL), such as gnome-keyring, through libsecret's
- * secret-tool. Each item carries two attributes, pact-store=the-pact (gh-app)
- * or the-pact-<namespace> (any other), and pact-target=<target>, and holds the bytes as base64 text. secret-tool needs
+ * secret-tool. Each item carries two attributes, pact-store=the-pact-<namespace>
+ * and pact-target=<target>, and holds the bytes as base64 text. secret-tool needs
  * DBUS_SESSION_BUS_ADDRESS and XDG_RUNTIME_DIR, which the cleaned environment
  * keeps. Its stderr is kept to tell "nothing stored" (exit 1, no output at all)
  * from a failure, and is never printed.
@@ -275,9 +275,8 @@ function keychain(io) {
 const SECRET_TOOL = '/usr/bin/secret-tool';
 function secretService(io, namespace) {
   const run = makeRun(io);
-  // Each namespace's items carry their own pact-store value, so a list decrypts no other tool's secrets;
-  // gh-app's stays the-pact, as before the lift.
-  const STORE = namespace === 'gh-app' ? 'the-pact' : `the-pact-${namespace}`;
+  // Each namespace's items carry their own pact-store value, so a list decrypts no other tool's secrets.
+  const STORE = `the-pact-${namespace}`;
   const tool = (args, input = '') => run(SECRET_TOOL, args, { input, keep: true });
   const quiet = r => r.status === 1 && r.stdout === '' && r.stderr.trim() === '';
   const read = t => {

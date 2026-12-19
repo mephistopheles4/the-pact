@@ -66,11 +66,6 @@ const REAL_DRY_STEP = `mkdir -p "$RUNNER_TEMP/pact-home/.claude"\nmkdir -p "$HOM
 const SMOKE = 'env -u NODE_OPTIONS node .github/scripts/clef-smoke.mjs';
 // PACT-153: the type check runs in the one job that was already required, and last, so the packages it fetches are not on disk while the dry run and the suite run.
 const TYPECHECK = ['env -u NODE_OPTIONS npm ci --prefix typecheck --ignore-scripts --no-audit --no-fund', 'env -u NODE_OPTIONS node typecheck/check.mjs'];
-// PACT-37: after the suite and before the type check, the same job fetches the Secret Service programs and runs the real keyring file alone, required to run, so no fetched package is on disk while the dry run and the suite run.
-const KEYRING = [
-  'sudo apt-get update && sudo apt-get install -y --no-install-recommends libsecret-tools gnome-keyring dbus',
-  { run: 'env -u NODE_OPTIONS node --test gate/tests/gh-app-store-linux.test.mjs', env: { PACT_KEYRING_TESTS: 'required' } },
-];
 // PACT-290: every gate job installs the pact's own packages (pact/deps) before the dry run, which reads them from npm's cache, and the suite, which needs them. No script runs and no bin is linked.
 const DEPS = 'env -u NODE_OPTIONS npm ci --prefix pact/deps --ignore-scripts --no-bin-links --no-audit --no-fund';
 // PACT-290, the owner's ask: the audit gate is a job of its own, so an advisory is reported once, not once per job; it reads every lockfile and installs nothing.
@@ -78,7 +73,7 @@ const AUDIT = 'env -u NODE_OPTIONS node gate/audit.mjs';
 const JOB_IDS = 'holds other jobs than audit, gate, gate-macos, gate-windows and gate-node26';
 // Each job's id, runner, Node version, full-tier line, dry-run step and the steps after the full tier: a run line, or { run, env }.
 const GATE_JOBS = [
-  ['gate', 'ubuntu-24.04', '24', FULL, DRY_STEP, [...KEYRING, ...TYPECHECK]],
+  ['gate', 'ubuntu-24.04', '24', FULL, DRY_STEP, [...TYPECHECK]],
   // The macOS arm64 job plants the real Claude folder as Windows does, a tightening of the dry run, with its skips checked against its own committed list.
   ['gate-macos', 'macos-15', '24', `${FULL} --skips gate/tests/macos-skips.txt`, REAL_DRY_STEP, [SMOKE]],
   ['gate-windows', 'windows-2025', '24', `${FULL} --skips gate/tests/windows-skips.txt`, REAL_DRY_STEP, []],
@@ -531,22 +526,17 @@ test('the gate workflow keeps its lockdown', () => {
 });
 
 // PACT-153 C6: the required job's type check can't be dropped, let install scripts run, or move ahead of the suite.
-// PACT-37 C9: nor can the Secret Service fetch move ahead of the suite, or the keyring file run without being required to.
 const FETCH_STEP = '      - name: Fetch the type checker\n        run: ' + TYPECHECK[0] + '\n';
 const CHECK_STEP = '      - name: Type check\n        run: ' + TYPECHECK[1] + '\n';
 const SUITE_STEP = '      - name: Gate suite, full tier\n        run: ' + FULL + '\n';
-const REQUIRED = '        env:\n          PACT_KEYRING_TESTS: required\n';
-const KEYRING_STEPS = '      - name: Fetch the Secret Service programs\n        run: ' + KEYRING[0] + '\n' + "      - name: The agent app's key in a real Secret Service\n        run: " + KEYRING[1].run + '\n' + REQUIRED;
 for (const [label, plant, says] of [
-  ['drops the type check', s => s.replace(CHECK_STEP, ''), "gate's step 9 does not run " + TYPECHECK[1]],
-  ["lets the type checker's packages run install scripts", s => s.replace(TYPECHECK[0], TYPECHECK[0].replace(' --ignore-scripts', '')), "gate's step 8 does not run " + TYPECHECK[0]],
+  ['drops the type check', s => s.replace(CHECK_STEP, ''), "gate's step 7 does not run " + TYPECHECK[1]],
+  ["lets the type checker's packages run install scripts", s => s.replace(TYPECHECK[0], TYPECHECK[0].replace(' --ignore-scripts', '')), "gate's step 6 does not run " + TYPECHECK[0]],
   ["lets the pact's packages run install scripts", s => s.replace(DEPS, DEPS.replace(' --ignore-scripts', '')), "gate's step 3 does not run " + DEPS],
   ["fetches the pact's packages after the dry run", s => s.replace(/(\n {2}gate:\n[\s\S]*?)( {6}- name: Fetch the pact's packages\n {8}run: [^\n]*\n)( {6}- name: Install dry run[^\n]*\n(?: {8}[^\n]*\n)+)/, '$1$3$2'), "gate's step 3 does not run " + DEPS],
   ['drops the audit job', s => s.replace(/\n {2}audit:\n[\s\S]*?(?=\n {2}gate:\n)/, ''), JOB_IDS],
   ['lets the audit job pass whatever it finds', s => s.replace(AUDIT, AUDIT + ' || true'), "audit's step 3 does not run " + AUDIT],
-  ['fetches the packages before the suite', s => s.replace(SUITE_STEP + KEYRING_STEPS + FETCH_STEP, FETCH_STEP + SUITE_STEP + KEYRING_STEPS), "gate's step 6 does not run " + KEYRING[0]],
-  ['fetches the Secret Service programs before the suite', s => s.replace(SUITE_STEP + KEYRING_STEPS, KEYRING_STEPS + SUITE_STEP), "gate's step 6 does not run " + KEYRING[0]],
-  ['runs the keyring file without requiring it to run', s => s.replace(REQUIRED, ''), `gate's step 7 does not run ${KEYRING[1].run} with ${JSON.stringify(KEYRING[1].env)}`],
+  ['fetches the packages before the suite', s => s.replace(SUITE_STEP + FETCH_STEP, FETCH_STEP + SUITE_STEP), "gate's step 6 does not run " + TYPECHECK[0]],
 ]) {
   test('bad case: the gate allow-list catches a workflow that ' + label, () => {
     const src = readFileSync(WORKFLOW, 'utf8').replace(/\r\n/g, '\n');
