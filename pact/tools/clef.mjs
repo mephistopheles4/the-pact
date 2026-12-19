@@ -30,7 +30,7 @@
 // `ensure` prints its JSON line and exits 0 (ready or starting), 3 (not set up)
 // or 4 (failed); docs/clef.md has its states.
 //
-// Node 24 or later, ESM, node: built-ins only. Every rule is an exported
+// Node 24 or later, ESM. Every rule is an exported
 // function that takes what it needs as parameters (the transport, the origins,
 // the folder, the platform); only main reads the real values, and main runs
 // only when this file is the entry script. No flag reaches those parameters;

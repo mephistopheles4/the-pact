@@ -26,7 +26,7 @@
 // every run took one turn (a second turn means a tool was called). It prints
 // case names and field names, never a reply or a path.
 //
-// Checked against Claude Code 2.1.310. Node 24 or later, node: built-ins only.
+// Checked against Claude Code 2.1.310. Node 24 or later.
 //
 // The default render calls the gate's render core in-process. Of the controls
 // ADR 0032 lists for an in-process caller, it keeps the two-part verdict and
