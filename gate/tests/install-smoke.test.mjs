@@ -6,15 +6,17 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { applyBound, home, install, listTree, makeRepo, refused, sharedRepo, total } from './install-harness.mjs';
+import { applyBound, home, install, listTree, makeRepo, NPM_HOOK, refused, sharedRepo, total } from './install-harness.mjs';
 import { contractText, forClaude } from './text.mjs';
 
 // #261 C7
 test('dry run on a clean tree passes and shows Node, the check and the gate', t => {
   const repo = sharedRepo();
+  // PACT-303: the harness's repos plant npm over; without it every install runs the real npm and the gate triples.
+  assert.ok(!readFileSync(join(repo, 'gate', 'deps.mjs'), 'utf8').includes(NPM_HOOK), 'the shared repo plants npm over');
   const r = install(repo, home(t));
   assert.equal(r.code, 0, r.out);
-  assert.match(r.stdout, /^Node: .+ \(v\d+\.\d+\.\d+\)$/m);
+  assert.match(r.stdout, /^Node:.+ \(v\d+\.\d+\.\d+\)$/m);
   assert.doesNotMatch(r.stdout, /^Pinned check/m);
   assert.match(r.stdout, /^seam-a\| RESULT: pass$/m);
   assert.match(r.stdout, /^Check: passed on commit [0-9a-f]{40}$/m);
@@ -30,7 +32,8 @@ test('dry run on a clean tree passes and shows Node, the check and the gate', t 
 // PACT-303: the one end-to-end install whose npm is the real one; every other repo the harness builds plants npm over.
 test('--apply installs today\'s agents byte for byte, records the gate, and the next dry run sees no gate change', t => {
   const repo = makeRepo(t, root => writeFileSync(join(root, 'familiars', 'scout.contract.md'), contractText()), { npm: 'real' });
-  assert.match(readFileSync(join(repo, 'gate', 'deps.mjs'), 'utf8'), /@@TEST-NPM-HOOK@@/, 'this repo runs the real npm');
+  // The hook check makes the packages check below evidence of npm ci: the stand-in would copy the same files.
+  assert.ok(readFileSync(join(repo, 'gate', 'deps.mjs'), 'utf8').includes(NPM_HOOK), 'this repo runs the real npm');
   const h = home(t);
   const r = applyBound(repo, h);
   assert.equal(r.code, 0, r.out);

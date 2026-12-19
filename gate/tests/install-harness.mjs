@@ -129,6 +129,7 @@ function plantNpm(root) {
   const p = join(root, 'gate', 'deps.mjs');
   const s = readFileSync(p, 'utf8');
   assert.equal(s.split(NPM_HOOK).length, 2, 'deps.mjs holds the npm hook once');
+  assert.ok(existsSync(NPM_TREE), `${NPM_TREE} is missing; run npm ci --prefix pact/deps --ignore-scripts --no-bin-links at the repo root`);
   writeFileSync(p, s.replace(NPM_HOOK, () => NPM_STAND_IN));
 }
 /** Refuses a run of a bootstrap whose identity step is not planted over. */
