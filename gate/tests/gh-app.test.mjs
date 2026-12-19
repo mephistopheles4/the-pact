@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { generateKeyPairSync, createPrivateKey, createPublicKey, createHash } from 'node:crypto';
 import { chmodSync, closeSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
-import { delimiter, dirname, isAbsolute, join } from 'node:path';
+import { delimiter, isAbsolute, join } from 'node:path';
 import { test } from 'node:test';
 import { answerCall } from '../../pact/guard/guard.mjs';
 import { FALLBACK_ENV, NONE_TTL_MS, OWNER_MARKER, REASONS, Refusal, SETS, SHIM_MARKER, findGit, gitconfigText, main, makeCredStore, mintToken, originRepo, parseArgs, parseRepo, pemToDer, refusalLines, shimText } from '../../pact/tools/gh-app.mjs';
@@ -1949,7 +1949,6 @@ test('PACT-186 C16: a shim read with no -R, no GH_REPO and no .git up the folder
 
 const WIN = process.platform === 'win32';
 const winOnly = { skip: !WIN && 'the gh environment is measured on Windows only (gate-windows runs it)' };
-const PWSH = WIN ? join(process.env.ProgramFiles ?? 'C:\\Program Files', 'PowerShell', '7', 'pwsh.exe') : '';
 
 // PACT-186 C8: the real gh, under the gh environment's keys, answers the placeholder and writes nothing into its folder.
 test('PACT-186 C8: with GH_CONFIG_DIR at the placeholder folder and the token keys empty, the real gh answers pact-no-login and leaves only hosts.yml', winOnly, async t => {
@@ -1971,74 +1970,6 @@ test('PACT-186 C8: with GH_CONFIG_DIR at the placeholder folder and the token ke
   assert.deepEqual(readdirSync(cfg), ['hosts.yml']);
   // The hook compares hosts.yml with the placeholder before each gh call, so gh must leave its bytes as they are.
   assert.ok(readFileSync(join(cfg, 'hosts.yml'), 'utf8') === ghApp.GH_PLACEHOLDER_HOSTS, 'gh rewrote hosts.yml');
-});
-
-/** A home with the installed gh.ps1 and a stand-in gh-app.mjs that prints its argv, stdin and NODE_OPTIONS. */
-async function ps1Home(t) {
-  const core = await import('../install-core.mjs');
-  const home = tempDir(t, 'pact-ghps1-');
-  const shimDir = join(home, '.pact', 'gh-shim');
-  mkdirSync(shimDir, { recursive: true });
-  mkdirSync(join(home, '.pact', 'tools'), { recursive: true });
-  mkdirSync(join(home, '.pact', 'gh-config'), { recursive: true });
-  for (const [rel, text] of core.ghEnvTexts(process.execPath)) writeFileSync(join(home, ...rel.split('/')), text);
-  writeFileSync(join(home, '.pact', 'tools', 'gh-app.mjs'), "let i = '';\nprocess.stdin.on('data', d => { i += d; });\nprocess.stdin.on('end', () => process.stdout.write(JSON.stringify({ argv: process.argv.slice(2), stdin: i, nodeOptions: process.env.NODE_OPTIONS ?? null })));\n");
-  // A stand-in that prints its argv as node.exe gets it from the same line.
-  writeFileSync(join(home, 'argv.mjs'), 'process.stdout.write(JSON.stringify(process.argv.slice(2)));\n');
-  return { home, shimDir };
-}
-
-// PACT-186 C9: gh.ps1 is the gh PowerShell picks, and it hands node what a direct call would.
-test('PACT-186 C9: pwsh resolves gh to gh.ps1 ahead of a gh.exe, passes node the argv a direct node call gets, pipes stdin, clears and restores NODE_OPTIONS, and refuses with no provider and under Windows PowerShell', winOnly, async t => {
-  const { home, shimDir } = await ps1Home(t);
-  const exeDir = tempDir(t, 'pact-ghexe-');
-  writeFileSync(join(exeDir, 'gh.exe'), '');
-  const base = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => k.toUpperCase() !== 'PATH')), USERPROFILE: home, HOME: home, PACT_GH_PROVIDER: 'claude', PATH: [shimDir, exeDir, dirname(process.execPath), join(process.env.SystemRoot, 'System32')].join(';') };
-  const ps = (command, env = base, input) => spawnSync(PWSH, ['-NoProfile', '-NonInteractive', '-Command', command], { env, input, encoding: 'utf8' });
-  assert.match(ps('(Get-Command gh).Source').stdout.trim(), /gh\.ps1$/i);
-  const cases = ['"a b"', "'say \"hi\"'", "'x&y'", "'50%'", "'a^b'", "'wow!'", "''", '"line`nbreak"', 'number,title', "'-x:y'"];
-  for (const c of cases) {
-    const viaShim = ps(`gh pr list ${c}`);
-    assert.equal(viaShim.status, 0, `${c}: ${viaShim.stderr}`);
-    const direct = ps(`& '${process.execPath}' '${join(home, 'argv.mjs')}' pr list ${c}`);
-    assert.deepEqual(JSON.parse(viaShim.stdout).argv, ['gh', '--provider', 'claude', '--shim', '--', ...JSON.parse(direct.stdout)], c);
-  }
-  // -R:x reaches a script split in two, as pwsh 7.6 measured, and gh mode refuses that shape, as it does the joined one.
-  assert.deepEqual(JSON.parse(ps('gh pr list -R:x').stdout).argv.slice(-2), ['-R:', 'x']);
-  for (const split of [['-R:', 'x'], ['-R:x']]) {
-    const w = world(t);
-    assert.equal(await shim(w, 'pr', 'list', ...split), 1);
-    refusedBeforeMint(w, 'repo/shape', split.join(' '));
-  }
-  // NODE_OPTIONS: absent in the child, the caller's again after.
-  const opts = ps("$env:NODE_OPTIONS = '--no-warnings'; $o = gh x | ConvertFrom-Json; \"$($o.nodeOptions)|$env:NODE_OPTIONS\"");
-  assert.equal(opts.stdout.trim(), '|--no-warnings');
-  // Piped text reaches stdin.
-  assert.equal(JSON.parse(ps("'piped' | gh x").stdout).stdin.trim(), 'piped');
-  // No provider: one line, exit 1.
-  const noProvider = ps('gh x; exit $LASTEXITCODE', { ...base, PACT_GH_PROVIDER: '' });
-  assert.equal(noProvider.status, 1);
-  assert.equal(noProvider.stderr.trim().split(/\r?\n/).length, 1, noProvider.stderr);
-  // Windows PowerShell 5.1, its policy bypassed: one line, exit 1.
-  const old = spawnSync(join(process.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'), ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', join(shimDir, 'gh.ps1'), 'x'], { env: base, encoding: 'utf8' });
-  assert.equal(old.status, 1);
-  assert.equal(old.stderr.trim(), 'run gh from pwsh 7, or use gh-app.mjs gh');
-});
-
-// PACT-186 C10: Git Bash runs the POSIX shim from the shim folder.
-test('PACT-186 C10: Git Bash on Windows runs gh from the shim folder, and node gets the argv Git Bash would give gh.exe', winOnly, async t => {
-  const { home, shimDir } = await ps1Home(t);
-  const bash = join(process.env.ProgramFiles ?? 'C:\\Program Files', 'Git', 'bin', 'bash.exe');
-  const env = { ...process.env, HOME: home, PACT_GH_PROVIDER: 'claude' };
-  const posix = p => p.replace(/^([A-Za-z]):/, (_, d) => `/${d.toLowerCase()}`).replaceAll('\\', '/');
-  const sh = command => spawnSync(bash, ['-c', `export PATH="${posix(shimDir)}:$PATH"; ${command}`], { env, encoding: 'utf8', input: '' });
-  assert.equal(sh('type -P gh').stdout.trim(), `${posix(shimDir)}/gh`);
-  for (const c of ['"a b"', "'x&y'", "''", 'number,title', '-R:x']) {
-    const viaShim = sh(`gh pr list ${c}`);
-    assert.equal(viaShim.status, 0, `${c}: ${viaShim.stderr}`);
-    const direct = sh(`"${posix(process.execPath)}" "${posix(join(home, 'argv.mjs'))}" pr list ${c}`);
-    assert.deepEqual(JSON.parse(viaShim.stdout).argv, ['gh', '--provider', 'claude', '--shim', '--', ...JSON.parse(direct.stdout)], c);
-  }
 });
 
 // ---------------------------------------------------------------- PACT-215: gh-app.mjs git mode

@@ -7,8 +7,7 @@ import { copyFileSync, mkdirSync, readFileSync, realpathSync, writeFileSync } fr
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { OWNER_MARKER, ownerLines } from '../../pact/tools/gh-app.mjs';
-import { identityGitconfigText } from '../install-core.mjs';
+import { gitconfigText, OWNER_MARKER, ownerLines } from '../../pact/tools/gh-app.mjs';
 import { REPO } from './text.mjs';
 import { tempDir } from './tree.mjs';
 
@@ -37,7 +36,7 @@ function world(t, { helper } = {}) {
   const helperValue = path => `"${`!"${node}" "${slash(path)}"`.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"`;
   writeFileSync(join(root, 'system.gitconfig'), `[credential]\n  helper = ${helperValue(join(root, 'canary.mjs'))}\n`);
   writeFileSync(join(userHome, '.gitconfig'), '[user]\n  name = Owner Own\n  signingkey = OWNERKEY\n[alias]\n  owneralias = status\n');
-  let text = identityGitconfigText({ userHome, nodePath: process.execPath, app: APP, xdg: false });
+  let text = gitconfigText({ home: userHome, nodePath: process.execPath, app: APP, provider: 'claude', xdg: false });
   // The stub stands in for the pact helper in the tests that need a token to come out; the real one fails closed.
   if (helper === 'stub') {
     const lines = text.split('\n').map(l => (l.startsWith('  helper = ') ? `  helper = ${helperValue(join(root, 'stub.mjs'))}` : l));
