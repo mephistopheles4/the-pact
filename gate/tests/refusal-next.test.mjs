@@ -133,7 +133,9 @@ test('PACT-209: every clef refusal word has a NEXT line, and a usage refusal pri
 
 test('PACT-209: every install rule has a NEXT line, and the bootstrap prints one after its refusal', t => {
   const re = /\b(?:refuse|Refusal|refusal)\(\s*'([a-z0-9-]+)'/g;
-  const rules = [...words(source('gate/install-core.mjs'), re), ...words(source('gate/install-run.mjs'), re)];
+  const rules = [...words(source('gate/install-core.mjs'), re), ...words(source('gate/install-run.mjs'), re), ...words(source('gate/install-identity.mjs'), /\bstop\(\s*'([a-z0-9-]+)'/g), ...words(source('gate/install-core.mjs'), /\brule: '([a-z0-9-]+)'/g)];
+  // The identity step's refusals (PACT-287) are held to the same table.
+  assert.ok(words(source('gate/install-identity.mjs'), /\bstop\(\s*'([a-z0-9-]+)'/g).length > 10);
   assert.ok(rules.length > 100, String(rules.length));
   assert.deepEqual(rules.filter(r => core.nextFor(r) === null), []);
   for (const r of rules) assert.match(/** @type {string} */ (core.nextFor(r)), /^NEXT: \S/, r);

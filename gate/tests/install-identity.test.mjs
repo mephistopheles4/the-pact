@@ -1,0 +1,313 @@
+// PACT-287: the install's agent identity through gh-app-auth. The agent
+// gitconfig's text and owner lines, the read-back, the bot as author, the
+// environment keys, and the identity step against a fake gh: the pinned
+// install and its digest, the key storage, the app and installation checks.
+// No case reaches the network, a gh login or a real key: gh, gh-app-auth and
+// GitHub's answers are all the fake's, and git runs only on local files.
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import * as core from '../install-core.mjs';
+import { findProgram, identityStep, parseStepArgs, strayDataFiles } from '../install-identity.mjs';
+import { tempDir } from './tree.mjs';
+
+const WIN = process.platform === 'win32';
+const GH = WIN ? 'C:\\fake-gh\\gh.exe' : '/fake-gh/gh';
+const APP = Object.freeze({ app_id: 4242, slug: 'pact-agent', bot_login: 'pact-agent[bot]', bot_id: 9001 });
+const OWNER = Object.freeze({ login: 'Some-Owner', id: 77 });
+const FAKE_BINARY = Buffer.from('a stand-in for the gh-app-auth binary\n');
+const sha = b => createHash('sha256').update(b).digest('hex');
+const slash = p => p.replaceAll('\\', '/');
+/** The environment git runs with here: this one, less every GIT_* key, so no outside setting reaches a case. */
+const gitBase = () => Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^GIT_/i.test(k) && !/^GH_APP_/i.test(k)));
+const realGit = findProgram('git', process.env, process.platform);
+
+/** A git run over local files only, with GIT_CONFIG_GLOBAL naming `global`. */
+const git = (cwd, global, ...args) => spawnSync(realGit ?? 'git', args, { cwd, encoding: 'utf8', env: { ...gitBase(), GIT_CONFIG_GLOBAL: global, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' } });
+
+test('PACT-287 claim 4: the agent gitconfig holds the include, the bot as user, author and committer, signing off, the reset, then one helper for https://github.com by absolute path', () => {
+  const binary = WIN ? 'C:\\Users\\o\\AppData\\Local\\GitHub CLI\\extensions\\gh-app-auth\\gh-app-auth.exe' : '/home/o/.local/share/gh/extensions/gh-app-auth/gh-app-auth';
+  const text = core.identityGitconfigText({ userHome: WIN ? 'C:\\Users\\o' : '/home/o', binary, app: APP, xdg: true });
+  const h = WIN ? 'C:/Users/o' : '/home/o';
+  const bot = ['\tname = pact-agent[bot]', '\temail = 9001+pact-agent[bot]@users.noreply.github.com'];
+  assert.deepEqual(text.split('\n'), [
+    '[include]', `\tpath = ${h}/.gitconfig`, `\tpath = ${h}/.config/git/config`,
+    '[user]', ...bot, '[author]', ...bot, '[committer]', ...bot,
+    '[commit]', '\tgpgsign = false',
+    '[credential]', '\thelper =',
+    '[credential "https://github.com"]', `\thelper = "!\\"${slash(binary)}\\" git-credential"`, '\tuseHttpPath = true',
+    core.IDENTITY_OWNER_MARKER, '',
+  ]);
+  // Exactly one helper with a value, under https://github.com only, with no pattern flag.
+  assert.equal(text.match(/^\thelper = ./gm)?.length, 1);
+  assert.doesNotMatch(text, /--pattern|http:\/\//);
+  // Bad cases: a relative path, a quote, a line break.
+  for (const bad of ['gh-app-auth', '/x/"y', '/x/y\nz']) assert.throws(() => core.identityGitconfigText({ userHome: '/home/o', binary: bad, app: APP, xdg: false }), /identity-gitconfig|line break|absolute/);
+});
+
+test('PACT-287 claim 4: below the marker, credential, url, http and include sections are refused by name, and a credential section for another https host stays', () => {
+  const refused = tail => core.identityOwnerLinesRefused(tail);
+  assert.deepEqual(refused(''), []);
+  assert.deepEqual(refused('[alias]\n\tst = status\n'), []);
+  assert.deepEqual(refused('[credential "https://example.org"]\n\thelper = store\n'), []);
+  assert.deepEqual(refused('[url "git@github.com:"]\n\tinsteadOf = https://github.com/\n'), ['url']);
+  assert.deepEqual(refused('[credential "https://github.com"]\n\thelper = manager\n'), ['credential']);
+  assert.deepEqual(refused('[Credential "https://GitHub.com/"]\n\thelper = manager\n'), ['credential']);
+  assert.deepEqual(refused('[credential "https://*.com"]\n\thelper = x\n'), ['credential']);
+  assert.deepEqual(refused('[credential "https://user@example.org"]\n\thelper = x\n'), ['credential']);
+  assert.deepEqual(refused('[credential]\n\thelper = manager\n'), ['credential']);
+  assert.deepEqual(refused('[http]\n\tsslVerify = false\n[includeIf "gitdir:~/x/"]\n\tpath = y\n[include]\n\tpath = z\n'), ['http', 'include', 'includeIf']);
+  assert.deepEqual(refused('\thelper = manager\n'), ['a key before any section']);
+  // The names are all a refusal shows: no subsection, no value.
+  assert.ok(refused('[url "https://tok@github.com/"]\n\tinsteadOf = x\n').every(n => !n.includes('tok')));
+  // The split keeps the owner's lines byte for byte.
+  const whole = `${core.identityGitconfigText({ userHome: '/h', binary: '/b/gh-app-auth', app: APP, xdg: false })}[alias]\n\tst = status\n`;
+  assert.equal(core.identityGitconfigSplit(whole).owner, '[alias]\n\tst = status\n');
+});
+
+test('PACT-287 claim 4: the read-back under the agent environment finds gh-app-auth\'s helper alone for https://github.com, over the owner\'s and the system\'s helpers', { skip: realGit === null && 'no git on PATH' }, t => {
+  const home = tempDir(t, 'pact-id-readback-');
+  writeFileSync(join(home, '.gitconfig'), '[credential]\n\thelper = owner-store\n[credential "https://github.com"]\n\thelper = owner-github\n');
+  const binary = join(home, 'bin', WIN ? 'gh-app-auth.exe' : 'gh-app-auth');
+  const cfg = join(home, 'agent.gitconfig');
+  const read = () => git(home, cfg, 'config', '-z', '--get-regexp', '^credential\\..*helper$');
+  const text = core.identityGitconfigText({ userHome: home, binary, app: APP, xdg: false });
+  writeFileSync(cfg, `${text}[credential "https://example.org"]\n\thelper = other-host\n`);
+  const r = read();
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(core.identityReadBack(r.stdout, core.identityHelper(binary)), null);
+  // Bad case: with the reset gone, the owner's helpers run too.
+  writeFileSync(cfg, text.replace('[credential]\n\thelper =\n', ''));
+  assert.match(String(core.identityReadBack(read().stdout, core.identityHelper(binary))), /does not end in the empty reset|helper\(s\)/);
+  // Bad case: a second github.com helper after the reset.
+  writeFileSync(cfg, `${text}[credential "https://github.com"]\n\thelper = again\n`);
+  assert.match(String(core.identityReadBack(read().stdout, core.identityHelper(binary))), /2 helper\(s\)/);
+});
+
+test('PACT-287 claim 4: with an included file that sets author.name and commit.gpgsign = true, a commit is authored and committed by the bot, unsigned', { skip: realGit === null && 'no git on PATH' }, t => {
+  const home = tempDir(t, 'pact-id-author-');
+  writeFileSync(join(home, '.gitconfig'), '[user]\n\tname = The Owner\n\temail = owner@example.invalid\n[author]\n\tname = The Owner\n[committer]\n\tname = The Owner\n[commit]\n\tgpgsign = true\n');
+  const cfg = join(home, 'agent.gitconfig');
+  writeFileSync(cfg, core.identityGitconfigText({ userHome: home, binary: join(home, 'gh-app-auth'), app: APP, xdg: false }));
+  const repo = join(home, 'repo');
+  mkdirSync(repo);
+  assert.equal(git(repo, cfg, 'init', '-q').status, 0);
+  const c = git(repo, cfg, 'commit', '-q', '--allow-empty', '-m', 'probe');
+  assert.equal(c.status, 0, c.stderr);
+  const log = git(repo, cfg, 'log', '-1', '--format=%an|%ae|%cn|%ce|%GG');
+  assert.equal(log.stdout.trim(), 'pact-agent[bot]|9001+pact-agent[bot]@users.noreply.github.com|pact-agent[bot]|9001+pact-agent[bot]@users.noreply.github.com|');
+});
+
+test('PACT-287 claim 4: an included file that rewrites a github.com address is counted, never shown', () => {
+  assert.equal(core.githubRewrites('[url "git@github.com:"]\n\tinsteadOf = https://github.com/\n'), 1);
+  assert.equal(core.githubRewrites('[url "ssh://git@github.com/"]\n\tpushInsteadOf = https://GitHub.com/\n'), 1);
+  assert.equal(core.githubRewrites('[url "git@example.org:"]\n\tinsteadOf = https://example.org/\n[alias]\n\tinsteadOf = github.com\n'), 0);
+});
+
+test('PACT-287 claim 5: each harness environment holds exactly the switch\'s keys, with no PATH and no provider key; a stray gh-app-auth key in Codex\'s refuses by name', () => {
+  const want = ['GIT_CONFIG_GLOBAL', 'GIT_TERMINAL_PROMPT', 'GCM_INTERACTIVE', 'GH_CONFIG_DIR', 'GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN', 'GH_APP_AUTH_CONFIG'];
+  for (const p of ['claude', 'codex']) {
+    const env = core.identityEnvWanted('/h', p);
+    assert.deepEqual([...env.keys()], want);
+    assert.equal(env.get('GIT_CONFIG_GLOBAL'), `/h/.pact/gh-app-${p}.gitconfig`);
+    assert.equal(env.get('GH_APP_AUTH_CONFIG'), `/h/.pact/gh-app-auth/${p}.yml`);
+    assert.equal(env.get('GCM_INTERACTIVE'), 'never');
+    for (const k of ['GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN']) assert.equal(env.get(k), '');
+  }
+  assert.equal(core.ghAppAuthConfigPath('/h', 'antigravity'), '/h/.config/gh/extensions/gh-app-auth/config.yml');
+  assert.deepEqual(core.strayAppKeys(['GH_APP_AUTH_CONFIG', 'GH_APP_TEST_KEY', 'gh_app_auth_config', 'GH_TOKEN']), ['GH_APP_TEST_KEY', 'gh_app_auth_config']);
+  // Codex: a GH_APP_* key in its set table refuses, naming the key and never its value.
+  const toml = '[shell_environment_policy.set]\nGH_APP_TEST_KEY = "a-value-never-shown"\n';
+  const plan = core.codexEnvPlan(toml, { on: true, recorded: {}, wanted: core.identityEnvWanted('/h', 'codex') });
+  assert.equal(plan.refusal?.rule, 'identity-env-app-key');
+  assert.match(plan.refusal.why, /GH_APP_TEST_KEY/);
+  assert.doesNotMatch(plan.refusal.why, /a-value-never-shown/);
+  // An older install's PATH and provider key, still as recorded, go on the next plan.
+  const live = new Map([['env', new Map([['PATH', 'old'], ['PACT_GH_PROVIDER', 'claude']])]]);
+  const next = core.identityEnvPlan(live, true, { PATH: 'old', PACT_GH_PROVIDER: 'claude' }, core.identityEnvWanted('/h', 'claude'));
+  assert.deepEqual(next.drop.sort(), ['PACT_GH_PROVIDER', 'PATH']);
+  assert.deepEqual([...next.set.keys()], want);
+});
+
+test('PACT-287: the setup command fills the pinned owner\'s pattern, and Antigravity\'s names no variable', () => {
+  const lines = core.identitySetupLines('claude', 'Some-Owner');
+  assert.equal(lines.length, 2);
+  for (const l of lines) assert.match(l, / --patterns github\.com\/some-owner\/ --name <app slug>/);
+  assert.match(lines[0], /GH_APP_AUTH_CONFIG=~\/\.pact\/gh-app-auth\/claude\.yml gh app-auth setup /);
+  assert.match(lines[1], /\$env:GH_APP_AUTH_CONFIG = "\$HOME\/\.pact\/gh-app-auth\/claude\.yml"; gh app-auth setup .*; Remove-Item Env:GH_APP_AUTH_CONFIG$/);
+  const ag = core.identitySetupLines('antigravity', null);
+  assert.equal(ag.length, 1);
+  assert.doesNotMatch(ag[0], /GH_APP_AUTH_CONFIG/);
+  assert.match(ag[0], /github\.com\/<owner>\//);
+});
+
+/**
+ * A home, a gh data folder and a fake gh for the identity step. `opts` sets what the fake's gh, gh-app-auth and
+ * GitHub answer; `calls` records each gh call's arguments and environment.
+ */
+function world(t, opts = {}) {
+  const home = tempDir(t, 'pact-id-step-');
+  const platform = opts.platform ?? process.platform;
+  const data = join(home, 'gh-data');
+  const ext = join(data, 'extensions', 'gh-app-auth');
+  const binary = join(ext, platform === 'win32' ? 'gh-app-auth.exe' : 'gh-app-auth');
+  const provider = opts.provider ?? 'claude';
+  const cfgRel = core.ghAppAuthConfigRel(provider);
+  if (opts.config !== false) {
+    mkdirSync(join(home, ...cfgRel.split('/').slice(0, -1)), { recursive: true });
+    writeFileSync(join(home, ...cfgRel.split('/')), 'version: "1"\n');
+  }
+  const bytes = opts.bytes ?? FAKE_BINARY;
+  const putInstall = pinned => {
+    mkdirSync(ext, { recursive: true });
+    writeFileSync(binary, bytes);
+    writeFileSync(join(ext, 'manifest.yml'), `owner: AmadeusITGroup\nname: gh-app-auth\nhost: github.com\ntag: v0.2.0\nispinned: ${pinned}\npath: ${binary}\n`);
+  };
+  if (opts.installed) putInstall(opts.installed === 'pinned');
+  const app = { name: APP.slug, app_id: APP.app_id, installation_id: 0, private_key_source: opts.source ?? 'keyring', patterns: [opts.pattern ?? 'github.com/some-owner/'], priority: 5 };
+  const answers = {
+    'users/some-owner': { login: OWNER.login, id: OWNER.id, type: 'User' },
+    [`users/${encodeURIComponent(APP.bot_login)}`]: { login: APP.bot_login, id: APP.bot_id, type: 'Bot' },
+    [`apps/${APP.slug}`]: { id: APP.app_id, slug: APP.slug, owner: { id: opts.appOwner ?? OWNER.id }, events: opts.events ?? [], permissions: opts.permissions ?? { contents: 'write', pull_requests: 'write', metadata: 'read' } },
+  };
+  const calls = [];
+  const out = [];
+  const done = (stdout, status = 0) => ({ status, stdout, stderr: '' });
+  const run = (cmd, args, { env }) => {
+    if (cmd !== GH) return spawnSync(cmd, args, { env, encoding: 'utf8' });
+    calls.push({ args: [...args], env });
+    const [a, b] = args;
+    if (a === 'extension' && b === 'install') return putInstall(opts.installPins ?? true), done('');
+    if (a === 'extension' && b === 'remove') return rmSync(ext, { recursive: true, force: true }), done('');
+    if (a === 'app-auth' && b === 'list') return done(JSON.stringify({ github_apps: [app], pats: null }));
+    if (a === 'app-auth' && b === 'exec') return done(JSON.stringify({ total_count: 1, repository_selection: opts.selection ?? 'selected', repositories: [] }));
+    if (a === 'api' && Object.hasOwn(answers, b)) return done(JSON.stringify(answers[b]));
+    return done('', 1);
+  };
+  const env = { ...gitBase(), ...(opts.env ?? {}), HOME: home, USERPROFILE: home, GH_DATA_DIR: data, DBUS_SESSION_BUS_ADDRESS: 'unix:path=/fake' };
+  if (opts.noBus) delete env.DBUS_SESSION_BUS_ADDRESS;
+  const asset = core.ghAppAuthAsset(platform, process.arch);
+  const step = () => identityStep({
+    home, provider, env, platform, run,
+    find: name => (name === 'gh' ? (opts.noGh ? null : GH) : findProgram(name, process.env, process.platform)),
+    out: l => out.push(l),
+    digests: opts.digests ?? { [asset]: sha(FAKE_BINARY) },
+  });
+  return { home, ext, binary, calls, out, step, gh: (...a) => calls.filter(c => a.every((w, i) => c.args[i] === w)) };
+}
+
+/** A refusal the step printed: exit 1, its REFUSED line naming `rule`'s words, then that rule's NEXT line. */
+function refusedWith(w, code, rule, says) {
+  assert.equal(code, 1, w.out.join('\n'));
+  const at = w.out.findIndex(l => l.startsWith('REFUSED: '));
+  assert.ok(at >= 0, w.out.join('\n'));
+  if (says) assert.match(w.out[at], says, w.out.join('\n'));
+  assert.equal(w.out[at + 1], core.nextFor(rule), w.out.join('\n'));
+}
+
+test('PACT-287 claim 2: the step installs gh-app-auth pinned, checks its digest and the app, writes the pin and the gitconfig, and reads the helper back', { skip: realGit === null && 'no git on PATH' }, t => {
+  const w = world(t);
+  const code = w.step();
+  assert.equal(code, 0, w.out.join('\n'));
+  assert.deepEqual(w.gh('extension', 'install')[0].args, ['extension', 'install', 'AmadeusITGroup/gh-app-auth', '--pin', 'v0.2.0']);
+  assert.equal(w.gh('extension', 'remove').length, 0);
+  assert.deepEqual(JSON.parse(readFileSync(join(w.home, '.pact', 'github.json'), 'utf8')), { owner: OWNER, apps: { claude: APP } });
+  const cfg = readFileSync(join(w.home, '.pact', 'gh-app-claude.gitconfig'), 'utf8');
+  assert.equal(cfg, core.identityGitconfigText({ userHome: w.home, binary: w.binary, app: APP, xdg: false }));
+  // gh-app-auth runs with the provider's config and no other GH_APP_* key; the installation read finds no gh login.
+  const list = w.gh('app-auth', 'list')[0];
+  assert.equal(list.env.GH_APP_AUTH_CONFIG, core.ghAppAuthConfigPath(w.home, 'claude'));
+  const exec = w.gh('app-auth', 'exec')[0];
+  assert.deepEqual(exec.args.slice(0, 6), ['app-auth', 'exec', '--repo', 'github.com/some-owner/the-pact', '--', 'gh']);
+  assert.equal(exec.env.GH_CONFIG_DIR, core.ghConfigDir(w.home));
+  for (const k of ['GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN']) assert.equal(exec.env[k], '');
+  // A second run keeps the owner's lines below the marker, and an existing pinned install is not reinstalled.
+  writeFileSync(join(w.home, '.pact', 'gh-app-claude.gitconfig'), `${cfg}[credential "https://example.org"]\n\thelper = store\n`);
+  assert.equal(w.step(), 0, w.out.join('\n'));
+  assert.equal(w.gh('extension', 'install').length, 1);
+  assert.match(readFileSync(join(w.home, '.pact', 'gh-app-claude.gitconfig'), 'utf8'), /\[credential "https:\/\/example\.org"\]\n\thelper = store\n$/);
+});
+
+test('PACT-287 claim 2, bad cases: a wrong digest is removed and refused, an unpinned install is removed and reinstalled pinned, a missing gh refuses', t => {
+  const wrong = world(t, { bytes: Buffer.from('not the pinned release\n') });
+  refusedWith(wrong, wrong.step(), 'identity-digest', /does not match the sha256 pinned/);
+  assert.equal(wrong.gh('extension', 'remove').length, 1);
+  assert.equal(existsSync(wrong.ext), false);
+
+  const unpinned = world(t, { installed: 'unpinned', digests: {} });
+  refusedWith(unpinned, unpinned.step(), 'identity-digest-unpinned');
+  assert.deepEqual(unpinned.calls.map(c => c.args.slice(0, 2).join(' ')), ['extension remove', 'extension install']);
+  assert.match(readFileSync(join(unpinned.ext, 'manifest.yml'), 'utf8'), /^ispinned: true$/m);
+
+  const stays = world(t, { installPins: false });
+  refusedWith(stays, stays.step(), 'identity-manifest');
+
+  const noGh = world(t, { noGh: true });
+  refusedWith(noGh, noGh.step(), 'identity-gh-missing', /needs GitHub CLI \(gh\)/);
+  assert.equal(noGh.calls.length, 0);
+});
+
+test('PACT-287 claim 3: a key outside the keyring, a stray file in gh-app-auth\'s data folder, and a Linux session with no Secret Service refuse; a stray file is named, never read', t => {
+  const file = world(t, { source: 'filesystem' });
+  refusedWith(file, file.step(), 'identity-key-storage');
+
+  const stray = world(t);
+  const deep = join(stray.home, ...core.GH_APP_AUTH_DATA_REL.split('/'), 'sub', 'k.pem');
+  mkdirSync(join(deep, '..'), { recursive: true });
+  writeFileSync(deep, 'PRIVATE-CONTENT-NEVER-SHOWN');
+  writeFileSync(join(stray.home, ...core.GH_APP_AUTH_DATA_REL.split('/'), 'config.yml'), 'version: "1"\n');
+  assert.deepEqual(strayDataFiles(stray.home), [`${core.GH_APP_AUTH_DATA_REL}/sub/k.pem`]);
+  refusedWith(stray, stray.step(), 'identity-stray-file', /~\/\.config\/gh\/extensions\/gh-app-auth\/sub\/k\.pem/);
+  assert.ok(!stray.out.join('\n').includes('PRIVATE-CONTENT'));
+  assert.equal(existsSync(join(stray.home, '.pact', 'github.json')), false, 'nothing is written');
+
+  const linux = world(t, { platform: 'linux', noBus: true, digests: { [core.ghAppAuthAsset('linux', process.arch)]: sha(FAKE_BINARY) } });
+  refusedWith(linux, linux.step(), 'identity-keyring-linux');
+});
+
+test('PACT-287 claim 5: a gh-app-auth key in the apply\'s own environment warns by name, never its value, and never reaches gh-app-auth', { skip: realGit === null && 'no git on PATH' }, t => {
+  const w = world(t, { env: { GH_APP_TEST_KEY: 'value-never-shown' } });
+  assert.equal(w.step(), 0, w.out.join('\n'));
+  assert.ok(w.out.some(l => /^WARN: your environment sets GH_APP_TEST_KEY;/.test(l)), w.out.join('\n'));
+  assert.ok(!w.out.join('\n').includes('value-never-shown'));
+  for (const c of w.calls.filter(c => c.args[0] === 'app-auth')) assert.deepEqual(Object.keys(c.env).filter(k => /^GH_APP_/i.test(k)), ['GH_APP_AUTH_CONFIG']);
+});
+
+test('PACT-287 claim 19: the step refuses an app of another owner, one with an event, one asking a permission beyond the list, and an installation on all repositories', t => {
+  for (const [opts, rule, says] of [
+    [{ appOwner: 1 }, 'identity-app-owner'],
+    [{ events: ['push'] }, 'identity-app-events'],
+    [{ permissions: { contents: 'write', administration: 'write' } }, 'identity-app-permissions', /: administration\.$/],
+    [{ selection: 'all' }, 'identity-install-all'],
+    [{ pattern: 'github.com/Some-Owner/' }, 'identity-config-pattern'],
+    [{ pattern: 'github.com/some-owner/*' }, 'identity-config-pattern'],
+  ]) {
+    const w = world(t, opts);
+    refusedWith(w, w.step(), rule, says);
+    assert.equal(existsSync(join(w.home, '.pact', 'github.json')), false, rule);
+  }
+});
+
+test('PACT-287: the step refuses a missing config, owner lines below the marker it refuses, and a pin of another owner, each before it writes', t => {
+  const none = world(t, { config: false });
+  refusedWith(none, none.step(), 'identity-config-missing');
+
+  const tail = world(t);
+  mkdirSync(join(tail.home, '.pact'), { recursive: true });
+  writeFileSync(join(tail.home, '.pact', 'gh-app-claude.gitconfig'), `[user]\n${core.IDENTITY_OWNER_MARKER}\n[url "git@github.com:"]\n\tinsteadOf = https://github.com/\n`);
+  refusedWith(tail, tail.step(), 'identity-gitconfig-tail', /below its marker, url\.$/);
+  assert.equal(existsSync(join(tail.home, '.pact', 'github.json')), false);
+
+  const other = world(t);
+  mkdirSync(join(other.home, '.pact'), { recursive: true });
+  writeFileSync(join(other.home, '.pact', 'github.json'), JSON.stringify({ owner: { login: 'else', id: 5 }, apps: { codex: { ...APP } } }));
+  refusedWith(other, other.step(), 'identity-pin-owner');
+});
+
+test('PACT-287: the step reads only --home and --provider, each once', () => {
+  assert.deepEqual(parseStepArgs(['--home', '/h', '--provider', 'codex']), { home: join('/h').replace(/^\\h$/, '\\h') === '\\h' ? parseStepArgs(['--home', '/h', '--provider', 'codex']).home : '/h', provider: 'codex' });
+  for (const bad of [[], ['--home', '/h'], ['--home', '/h', '--provider', 'claude', '--x', 'y'], ['--home', '/h', '--home', '/i', '--provider', 'claude']]) assert.equal(parseStepArgs(bad), null, bad.join(' '));
+});

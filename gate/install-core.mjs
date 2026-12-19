@@ -153,42 +153,8 @@ const permissionsOf = (/** @type {readonly GuardRule[]} */ rows) => {
 };
 // A switch's rules as Claude Code's: its words and contains rows, but those anchored to a program, which the hook alone reads.
 const permissionRules = (on, decision) => permissionsOf(GUARD_RULES.filter(r => r.switch === on && r.decision === decision && (r.words || r.contains) && !r.program));
-/**
- * The harnesses whose gh environment the install writes (PACT-254 S5.1, PACT-281), on every OS.
- */
+/** The providers whose agent identity the install sets up (PACT-254 S5.1, PACT-287), on every OS: identityProviders picks them. */
 export const GH_ENV_PROVIDERS = Object.freeze(['claude', 'codex', 'antigravity']);
-/**
- * Whether a harness's hook process gets the environment its shells get, so its hook can check a holding cell live
- * (PACT-254 S4.1): only such a harness is recorded in rules.json's ghEnv, which turns its identity parser off.
- * Claude Code's settings env reaches hooks and shells alike. Codex's shell_environment_policy is held false until
- * PACT-254 C10's measurement shows its hook sees those values. Antigravity's hook injects the environment via
- * PreToolUse overwrite (`GH_ENV_REWRITE`), so its hook never inherits it. Changing this is a spec change.
- */
-export const GH_ENV_HOOK_LIVE = Object.freeze({ claude: true, codex: false, antigravity: false });
-/**
- * Harnesses whose gh environment is injected per run_command by the PreToolUse hook via overwrite (PACT-281),
- * recorded in rules.json's ghEnvRewrite rather than ghEnv or ghEnvState.
- */
-export const GH_ENV_REWRITE = Object.freeze(['antigravity']);
-/**
- * The providers whose gh environment the install writes (PACT-254 S5.1), with the agent-identity switch on: each of
- * GH_ENV_PROVIDERS that is taken, Claude Code only with CLAUDE_CODE_REMOTE unset (`remote` is its value, undefined
- * when unset) and Codex only with its app pinned (`pinned`, the providers .pact/github.json pins). `lines` are the
- * dry run's, one for each taken provider left out, each with the provider whose block shows it.
- * @param {{ identityOn: boolean, taken: string[], remote: string | undefined, pinned: string[] }} opts
- * @returns {{ providers: string[], lines: { provider: string, line: string }[] }}
- */
-export function ghEnvProviders({ identityOn, taken, remote, pinned }) {
-  if (!identityOn) return { providers: [], lines: [] };
-  const providers = [];
-  const lines = [];
-  for (const p of GH_ENV_PROVIDERS.filter(p => taken.includes(p))) {
-    if (p === 'claude' && remote !== undefined) lines.push({ provider: p, line: 'gh environment: not installed for claude (Claude Code cloud, CLAUDE_CODE_REMOTE is set)' });
-    else if (p !== 'claude' && !pinned.includes(p)) lines.push({ provider: p, line: `gh environment: not installed for ${p} (no ${p} app is pinned; node "$HOME/.pact/tools/gh-app.mjs" setup --provider ${p} pins one)` });
-    else providers.push(p);
-  }
-  return { providers, lines };
-}
 // The switches whose guard rules Claude Code gets as permission deny rules, each with the key the
 // install record keeps its rules under. The cleaner's entries carry no key of their own, as before this table, so a
 // record an older install wrote reads as it did.
@@ -375,7 +341,8 @@ const SETTINGS_NEXT = `NEXT: fix the settings file the line names so it is a str
 const LINK_NEXT = `NEXT: put a plain folder or file with the same content in place of the link the line names, ${DRY_AGAIN}`;
 const PATH_NEXT = 'NEXT: give a full path on this machine, outside any repository, with only the characters the line lists, and run again.';
 const MOVE_NEXT = `NEXT: move the file the line names out of the way (keep a copy if it is yours), ${DRY_AGAIN} For an install from before ~/.pact, docs/install.md has the one-time removal.`;
-const IDENTITY_SETUP = `NEXT: the owner runs node "$HOME/.pact/tools/gh-app.mjs" setup for the claude app, or turns agent-identity off; ${DRY_AGAIN}`;
+const IDENTITY_SETUP = `NEXT: the owner runs gh-app-auth setup with the command the dry run printed, in their own terminal, or turns agent-identity off; ${DRY_AGAIN}`;
+const IDENTITY_AGAIN = "NEXT: fix what the line names, then run the dry run again and apply with the command it prints; or the owner turns agent-identity off and applies. If it refuses the same way, stop and tell the owner.";
 const BACKUP_NEXT = `NEXT: check free space and that ~/.pact/backups is a plain folder you may write, remove what the line names, ${DRY_AGAIN}`;
 const RECORD_NEXT = `NEXT: move the install record the line names aside (keep a copy), ${DRY_AGAIN} docs/install.md says what a fresh record means.`;
 export const PROJECT_PARTIAL_NEXT = "NEXT: check the project's .claude/rules folder for what the write left and remove it, then run the project install's dry run again.";
@@ -400,15 +367,35 @@ export const NEXT_FOR = Object.freeze({
   'command-skill-clash': `NEXT: rename or remove the skill the line names from your home folder, ${DRY_AGAIN}`,
   'guard-windows-home': "NEXT: run the install with the Node of the system that home belongs to: a Windows Node for a Windows home.",
   'home-work-tree': PATH_NEXT,
-  'identity-pin': IDENTITY_SETUP,
-  'identity-gitconfig-missing': IDENTITY_SETUP,
-  'identity-node': `NEXT: run the install with a Node installed at a plain path, ${DRY_AGAIN}`,
+  'identity-config-missing': IDENTITY_SETUP,
+  'identity-config': IDENTITY_SETUP,
+  'identity-config-pattern': IDENTITY_SETUP,
+  'identity-gitconfig': IDENTITY_AGAIN,
+  'identity-gitconfig-tail': `NEXT: move the sections the line names out of the agent gitconfig below its marker (only a credential section for another https host may stay), ${DRY_AGAIN}`,
+  'identity-env-app-key': `NEXT: take the key the line names out of that harness's environment; the install sets the one gh-app-auth key it uses, ${DRY_AGAIN}`,
+  'identity-gh-missing': 'NEXT: install GitHub CLI (gh) and sign in with gh auth login in your own terminal, then run the install again.',
+  'identity-gh': IDENTITY_AGAIN,
+  'identity-manifest': `NEXT: run gh extension remove app-auth in your own terminal, then run the install again; it installs the pinned release.`,
+  'identity-digest': 'NEXT: stop and tell the owner: the gh-app-auth binary gh installed is not the pinned release, so the install removed it. Run the install again only once the owner has checked why.',
+  'identity-digest-unpinned': 'NEXT: stop and tell the owner: this commit pins no digest for this platform\'s gh-app-auth, so a pact change must add it before the switch can be on here.',
+  'identity-keyring-linux': 'NEXT: start a Secret Service (gnome-keyring or KeePassXC) in a desktop session, rerun setup so the key goes into it, then run the install again.',
+  'identity-key-storage': 'NEXT: rerun setup with the command the dry run printed, so the key goes into the keyring, delete the downloaded key file, then run the install again.',
+  'identity-stray-file': 'NEXT: delete the file the line names, rerun setup with the command the dry run printed once the keyring answers, then run the install again.',
+  'identity-read': IDENTITY_AGAIN,
+  'identity-app-id': IDENTITY_SETUP,
+  'identity-app-owner': 'NEXT: the owner sets up an app they own, with the command the dry run printed, then runs the install again.',
+  'identity-app-events': "NEXT: the owner turns off the app's webhook and every event on its GitHub page, then runs the install again.",
+  'identity-app-permissions': "NEXT: the owner takes the permissions the line names off the app on its GitHub page, then runs the install again.",
+  'identity-install-all': "NEXT: the owner sets the app's installation to selected repositories only on GitHub, then runs the install again.",
+  'identity-pin-owner': `NEXT: set up every provider's app for the same owner, or move ~/.pact/github.json aside, ${DRY_AGAIN}`,
+  'identity-readback': IDENTITY_AGAIN,
+  'identity-write': IDENTITY_AGAIN,
   'identity-env': `NEXT: take the env setting the line names out of settings.json, ${DRY_AGAIN}`,
   'codex-env': `NEXT: take the setting the line names out of ~/.codex/config.toml's [shell_environment_policy.set] table, or turn agent-identity off, ${DRY_AGAIN}`,
   'codex-env-shape': `NEXT: write shell_environment_policy as tables in ~/.codex/config.toml, with what the line names under one [shell_environment_policy.set] header, ${DRY_AGAIN}`,
   'codex-env-include': `NEXT: add the keys the line names to shell_environment_policy.include_only, or as "include" entries of shell_environment_policy.filters, in ~/.codex/config.toml, or take that list out, ${DRY_AGAIN}`,
   'codex-env-login': `NEXT: set allow_login_shell = false at the top of ~/.codex/config.toml, or take the line out and let the install write it, ${DRY_AGAIN}`,
-  'codex-env-value': `NEXT: take the PATH entry or folder holding a quote or a control character out of your PATH, or run the install with a home at a plain path, ${DRY_AGAIN}`,
+  'codex-env-value': `NEXT: run the install with a home at a plain path, with no quote or control character, ${DRY_AGAIN}`,
   'codex-env-unreadable': `NEXT: fix ~/.codex/config.toml so each string, list and table in it is closed (codex itself reads it then), ${DRY_AGAIN}`,
   'codex-env-link': `NEXT: put a plain file with the same content in place of the link at ~/.codex/config.toml, or turn agent-identity off, ${DRY_AGAIN}`,
   'temp-left': `NEXT: remove the .pact-tmp file the line names, ${DRY_AGAIN}`,
@@ -722,9 +709,9 @@ export function parseRecord(text) {
   // A deny rule a switch other than the cleaner added carries that switch's key; the cleaner's carry none.
   const denyAt = recordKey => entries.filter(e => e.key === 'permissions.deny' && typeof e.value === 'string' && e.recordKey === recordKey).map(e => e.value);
   // The two env keys the identity switch set (#603), and the auto-compact window (#482): each only in the form the install writes.
-  const identityEnv = Object.fromEntries(IDENTITY_ENV_KEYS.flatMap(k => valuesAt(`env.${k}`).slice(0, 1).map(v => [k, v])));
+  const identityEnv = Object.fromEntries(IDENTITY_ENV_KNOWN.flatMap(k => valuesAt(`env.${k}`).slice(0, 1).map(v => [k, v])));
   // PACT-254 S5.2: the keys the install wrote into Codex's config.toml, each with its value.
-  const codexEnv = Object.fromEntries([...IDENTITY_ENV_KEYS, CODEX_LOGIN_KEY].flatMap(k => entries.filter(e => e.path === CODEX_CONFIG_REL && e.key === codexKeyName(k) && typeof e.value === 'string').slice(0, 1).map(e => [k, e.value])));
+  const codexEnv = Object.fromEntries([...IDENTITY_ENV_KNOWN, CODEX_LOGIN_KEY].flatMap(k => entries.filter(e => e.path === CODEX_CONFIG_REL && e.key === codexKeyName(k) && typeof e.value === 'string').slice(0, 1).map(e => [k, e.value])));
   const recordedWindow = entries.find(e => e.key === 'autoCompactWindow')?.value;
   return {
     harnesses: harnesses.map(h => ({ ...h })),
@@ -2802,31 +2789,79 @@ export function entryDrift(entries, live) {
   return out;
 }
 
-// ------------------------------------------------------------ the agent-identity switch (#603, S7)
+// ------------------------------------------------------------ the agent-identity switch (#603, PACT-287)
 
-/** The gh environment's env keys (PACT-186 S2.5): set only while it is installed. */
-export const GH_ENV_KEYS = Object.freeze(['GH_CONFIG_DIR', 'GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN', 'PACT_GH_PROVIDER', 'PATH']);
-/** The env keys the switch owns in settings.json: the install sets them while it is on, records them in its entries, and removes only a key whose live value is the recorded one; a recorded key changed since is drift. */
-export const IDENTITY_ENV_KEYS = Object.freeze(['GIT_CONFIG_GLOBAL', 'GIT_TERMINAL_PROMPT', ...GH_ENV_KEYS]);
-const slashed = p => String(p).replaceAll('\\', '/');
-/** The gitconfig setup and refresh write for a provider's app (gh-app.mjs's gitconfigPath), in the neutral home under the home folder. */
-export const identityGitconfigPath = (home, provider = 'claude') => `${slashed(home).replace(/\/$/, '')}/.pact/gh-app-${provider}.gitconfig`;
-/** The gh config folder GH_CONFIG_DIR names, holding the placeholder login. */
-export const ghConfigDir = home => `${slashed(home).replace(/\/$/, '')}/.pact/gh-config`;
+// Agent sessions get their GitHub App identity from the gh extension gh-app-auth, which the apply installs and
+// checks (gate/install-identity.mjs). The pact uses only `exec` and the helper, configured by the install: the
+// agent gitconfig names the helper, and each harness's environment names its provider's config.
+
+/** The gh extension the switch installs: its repository, the name gh runs it by, and the release the pact pins. */
+export const GH_APP_AUTH = Object.freeze({ repo: 'AmadeusITGroup/gh-app-auth', owner: 'AmadeusITGroup', name: 'gh-app-auth', command: 'app-auth', tag: 'v0.2.0' });
 /**
- * The value the install gives each switch-owned key, a Map in key order. With
- * `gh` ({ path }), the gh environment's seven keys follow, PATH last. The
- * provider names the app: its gitconfig and PACT_GH_PROVIDER (PACT-254 S2).
+ * The sha256 of each release asset of GH_APP_AUTH.tag, by `<os>-<arch>`. Whoever bumps the tag fills this from the
+ * release's own digests and an attestation check of each asset, in the same change. An asset with no digest here is
+ * refused, never run.
+ * @type {Readonly<Record<string, string | null>>}
+ */
+export const GH_APP_AUTH_DIGESTS = Object.freeze({
+  'darwin-amd64': null,
+  'darwin-arm64': null,
+  'linux-amd64': null,
+  'linux-arm64': null,
+  'windows-amd64': null,
+  'windows-arm64': null,
+});
+/** The release asset for a Node platform and arch, as GH_APP_AUTH_DIGESTS names it, or null for one the pact doesn't pin. */
+export function ghAppAuthAsset(platform, arch) {
+  const os = { win32: 'windows', darwin: 'darwin', linux: 'linux' }[platform];
+  const cpu = { x64: 'amd64', arm64: 'arm64' }[arch];
+  return os && cpu ? `${os}-${cpu}` : null;
+}
+/** gh-app-auth's own data folder under the home folder, the same on every OS; its default config sits in it. */
+export const GH_APP_AUTH_DATA_REL = '.config/gh/extensions/gh-app-auth';
+/** The files the install expects in that folder: the default config, Antigravity's. Anything else there is refused. */
+export const GH_APP_AUTH_DATA_KNOWN = Object.freeze(['config.yml']);
+/** The permissions an agent app may hold (PACT-287 S3.D6); any other refuses. */
+export const IDENTITY_APP_PERMISSIONS = Object.freeze(['contents', 'pull_requests', 'issues', 'metadata']);
+/** The repository the installation read runs against, under the pinned owner: the pact's own. */
+export const IDENTITY_CHECK_REPO = 'the-pact';
+
+/** The gh environment's env keys (PACT-186 S2.5): the placeholder gh config folder and the four token keys, set empty. */
+export const GH_ENV_KEYS = Object.freeze(['GH_CONFIG_DIR', 'GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN']);
+/** The env keys the switch owns in settings.json and Codex's set table: set while it is on, recorded, and removed only while still as recorded. */
+export const IDENTITY_ENV_KEYS = Object.freeze(['GIT_CONFIG_GLOBAL', 'GIT_TERMINAL_PROMPT', 'GCM_INTERACTIVE', ...GH_ENV_KEYS, 'GH_APP_AUTH_CONFIG']);
+/** The keys an older install set and the switch no longer does: read from the record, and dropped on the next apply while still as recorded. */
+export const IDENTITY_ENV_RETIRED = Object.freeze(['PACT_GH_PROVIDER', 'PATH']);
+const IDENTITY_ENV_KNOWN = Object.freeze([...IDENTITY_ENV_KEYS, ...IDENTITY_ENV_RETIRED]);
+/** Every gh-app-auth key a harness environment must not carry: any `GH_APP_*` key but the config's. Names only. */
+export const strayAppKeys = (/** @type {Iterable<string>} */ keys) => [...keys].filter(k => /^GH_APP_/i.test(k) && k !== 'GH_APP_AUTH_CONFIG').sort();
+const slashed = p => String(p).replaceAll('\\', '/');
+const homeOf = home => slashed(home).replace(/\/$/, '');
+/** The agent gitconfig for a provider's app, written by the apply, in the neutral home under the home folder. */
+export const identityGitconfigPath = (home, provider = 'claude') => `${homeOf(home)}/.pact/gh-app-${provider}.gitconfig`;
+/** The gh config folder GH_CONFIG_DIR names, holding the placeholder login. */
+export const ghConfigDir = home => `${homeOf(home)}/.pact/gh-config`;
+/** A provider's gh-app-auth config: its own file for Claude Code and Codex, gh-app-auth's default for Antigravity, which has no env setting. */
+export const ghAppAuthConfigPath = (home, provider = 'claude') => (provider === 'antigravity' ? `${homeOf(home)}/${GH_APP_AUTH_DATA_REL}/config.yml` : `${homeOf(home)}/.pact/gh-app-auth/${provider}.yml`);
+/** The same, relative to the home folder. */
+export const ghAppAuthConfigRel = (provider = 'claude') => (provider === 'antigravity' ? `${GH_APP_AUTH_DATA_REL}/config.yml` : `.pact/gh-app-auth/${provider}.yml`);
+/**
+ * The value the install gives each switch-owned key for a provider, a Map in key order (PACT-287 S3.D7): the agent
+ * gitconfig, no prompts, the placeholder gh config folder, the four token keys empty, and the provider's config.
  * @param {string} home
- * @param {{ path: string } | null} [gh]
  * @param {string} [provider]
  */
-export const identityEnvWanted = (home, gh = null, provider = 'claude') => {
-  /** @type {[string, string][]} */
-  const pairs = [['GIT_CONFIG_GLOBAL', identityGitconfigPath(home, provider)], ['GIT_TERMINAL_PROMPT', '0']];
-  if (gh) pairs.push(['GH_CONFIG_DIR', ghConfigDir(home)], ['GH_TOKEN', ''], ['GITHUB_TOKEN', ''], ['GH_ENTERPRISE_TOKEN', ''], ['GITHUB_ENTERPRISE_TOKEN', ''], ['PACT_GH_PROVIDER', provider], ['PATH', gh.path]);
-  return new Map(pairs);
-};
+export const identityEnvWanted = (home, provider = 'claude') => new Map([
+  ['GIT_CONFIG_GLOBAL', identityGitconfigPath(home, provider)],
+  ['GIT_TERMINAL_PROMPT', '0'],
+  ['GCM_INTERACTIVE', 'never'],
+  ['GH_CONFIG_DIR', ghConfigDir(home)],
+  ['GH_TOKEN', ''],
+  ['GITHUB_TOKEN', ''],
+  ['GH_ENTERPRISE_TOKEN', ''],
+  ['GITHUB_ENTERPRISE_TOKEN', ''],
+  ['GH_APP_AUTH_CONFIG', ghAppAuthConfigPath(home, provider)],
+]);
 
 /**
  * The switch's env plan: `set` (key to value, only where the live value differs),
@@ -2834,13 +2869,14 @@ export const identityEnvWanted = (home, gh = null, provider = 'claude') => {
  * owner's own env already sets). On, a key is the install's own only when the
  * record lists it with the live value; any other live value, or a live key that
  * differs from it only in letter case, is the owner's and a conflict, and the
- * install never overwrites it. A recorded key no longer wanted, and off every
- * recorded key, is dropped only while its live value is still the recorded one.
+ * install never overwrites it. A recorded key no longer wanted, a retired one
+ * included, and off every recorded key, is dropped only while its live value is
+ * still the recorded one.
  */
 export function identityEnvPlan(live, on, recorded, wanted) {
   const env = isMap(live.get('env')) ? live.get('env') : new Map();
   const ours = k => Object.hasOwn(recorded, k) && env.get(k) === recorded[k];
-  const leaving = IDENTITY_ENV_KEYS.filter(k => (!on || !wanted.has(k)) && env.has(k) && ours(k));
+  const leaving = IDENTITY_ENV_KNOWN.filter(k => (!on || !wanted.has(k)) && env.has(k) && ours(k));
   if (!on) return { set: new Map(), drop: leaving, record: {}, conflicts: [] };
   const set = new Map();
   const record = {};
@@ -2857,128 +2893,101 @@ export function identityEnvPlan(live, on, recorded, wanted) {
   return { set, drop: leaving, record, conflicts };
 }
 
+/**
+ * The providers whose agent identity the install sets up (PACT-287 S3.D2), with the switch on: each of
+ * GH_ENV_PROVIDERS that is taken, Claude Code only with CLAUDE_CODE_REMOTE unset (`remote`), and Codex and
+ * Antigravity only once their gh-app-auth config exists (`configured`). Claude Code's config is required: `missing`
+ * names it when it isn't there. `lines` are the dry run's, one for each taken provider left out.
+ * @param {{ identityOn: boolean, taken: string[], remote: string | undefined, configured: string[] }} opts
+ * @returns {{ providers: string[], missing: string[], lines: { provider: string, line: string }[] }}
+ */
+export function identityProviders({ identityOn, taken, remote, configured }) {
+  if (!identityOn) return { providers: [], missing: [], lines: [] };
+  const providers = [];
+  const missing = [];
+  const lines = [];
+  for (const p of GH_ENV_PROVIDERS.filter(p => taken.includes(p))) {
+    if (p === 'claude' && remote !== undefined) lines.push({ provider: p, line: 'agent identity: not set up for claude (Claude Code cloud, CLAUDE_CODE_REMOTE is set)' });
+    else if (configured.includes(p)) providers.push(p);
+    else if (p === 'claude') missing.push(p);
+    else lines.push({ provider: p, line: `agent identity: not set up for ${p} (no gh-app-auth config at ~/${ghAppAuthConfigRel(p)}; the setup command below makes one)` });
+  }
+  return { providers, missing, lines };
+}
+
+/**
+ * The owner's setup command for a provider's app (PACT-287 S4), POSIX and PowerShell, with the pattern filled in
+ * from the pinned owner, or `<owner>` when none is pinned yet. Antigravity's has no variable.
+ * @param {string} provider @param {string | null} owner
+ */
+export function identitySetupLines(provider, owner) {
+  const args = `gh app-auth setup --app-id <app id> --key-file <key file> --patterns github.com/${owner === null ? '<owner>' : owner.toLowerCase()}/ --name <app slug>`;
+  if (provider === 'antigravity') return [`  setup for antigravity: ${args}`];
+  return [
+    `  setup for ${provider} (POSIX): GH_APP_AUTH_CONFIG=~/${ghAppAuthConfigRel(provider)} ${args}`,
+    `  setup for ${provider} (PowerShell): $env:GH_APP_AUTH_CONFIG = "$HOME/${ghAppAuthConfigRel(provider)}"; ${args}; Remove-Item Env:GH_APP_AUTH_CONFIG`,
+  ];
+}
+
 // ------------------------------------------------------------ the gh environment (PACT-186 S2.5)
 
-/** gh's config with the placeholder login, T0's text; gh-app.mjs holds the same (a test keeps them equal). */
+/** gh's config with the placeholder login; the guard holds the same (a test keeps them equal). */
 export const GH_PLACEHOLDER_HOSTS = 'github.com:\n    user: pact-no-login\n    oauth_token: pact-no-login\n    git_protocol: https\n';
-/** The marker in the shim's folder, gh-app.mjs's SHIM_MARKER. */
-export const GH_SHIM_MARKER = '.pact-gh-shim';
 /**
  * The gh environment's files: the stage path each is made at, and its home path.
  * @type {readonly (readonly [string, string])[]}
  */
-export const GH_ENV_FILES = Object.freeze(['hosts.yml', 'gh', 'gh.ps1', GH_SHIM_MARKER].map(
-  /** @returns {readonly [string, string]} */
-  name => Object.freeze([`gh-env/${name}`, `.pact/${name === 'hosts.yml' ? 'gh-config' : 'gh-shim'}/${name}`]),
-));
-/** The two folders the gh environment's files sit in; off removes each once empty. */
+export const GH_ENV_FILES = Object.freeze([Object.freeze(/** @type {const} */ (['gh-env/hosts.yml', '.pact/gh-config/hosts.yml']))]);
+/** Each gh environment file's text, keyed by its home path. */
+export const ghEnvTexts = () => new Map([['.pact/gh-config/hosts.yml', GH_PLACEHOLDER_HOSTS]]);
+/** The folders the gh environment's files sit in, and an older install's shim folder: each goes once empty, while the environment is off or gone. */
 export const GH_ENV_FOLDERS = Object.freeze(['.pact/gh-config', '.pact/gh-shim']);
-/**
- * The runner's line, right before its pass, that asks the bootstrap to run gh-app.mjs refresh once for each provider
- * it names, in order (PACT-254 S2); install.mjs reads it with the same pattern.
- * @param {string[]} providers
- */
-export const ghRefreshMark = providers => `REFRESH: ${providers.join(',')}`;
-export const GH_REFRESH_RE = /^REFRESH: ((?:claude|codex|antigravity)(?:,(?:claude|codex|antigravity))*)$/;
-/** The mode each gh environment file is written with outside Windows: the POSIX shim runs, so a PATH lookup finds it (PACT-254 S5.4). */
-export const ghEnvMode = (/** @type {string} */ dest) => (dest === '.pact/gh-shim/gh' ? 0o755 : 0o644);
 /** The files gh writes into its config folder on its own: none, per T0's measure. */
 export const GH_CONFIG_KNOWN = Object.freeze([]);
-/** The lines a dry run prints for the two values it never shows. */
-const GH_ENV_HIDDEN = Object.freeze({ GH_CONFIG_DIR: "the pact's gh config folder", PATH: 'the shim folder, then your PATH' });
-/** The identity keys whose values hold the owner's home or PATH: the dry run names them, never prints them (#603, PACT-186, PACT-260). */
-export const IDENTITY_ENV_HIDDEN = Object.freeze({ GIT_CONFIG_GLOBAL: 'the agent gitconfig', ...GH_ENV_HIDDEN });
-
-/** Whether `node` may be named in the shims and Claude Code's launcher: identityNodeOk's Node, with nothing cmd or PowerShell would read as more than a path. */
-export const ghNodeOk = node => identityNodeOk(node) && !WIN_PATH_BAD.test(node);
+/**
+ * The runner's line, right before its pass, that asks the bootstrap to run the identity step once for each provider
+ * it names, in order (PACT-287); install.mjs reads it with the same pattern.
+ * @param {string[]} providers
+ */
+export const identityStepMark = providers => `IDENTITY: ${providers.join(',')}`;
+export const IDENTITY_STEP_RE = /^IDENTITY: ((?:claude|codex|antigravity)(?:,(?:claude|codex|antigravity))*)$/;
+/** The identity keys whose values hold the owner's home: the dry run names them, never prints them (#603, PACT-186, PACT-260). */
+export const IDENTITY_ENV_HIDDEN = Object.freeze({ GIT_CONFIG_GLOBAL: 'the agent gitconfig', GH_CONFIG_DIR: "the pact's gh config folder", GH_APP_AUTH_CONFIG: "the provider's gh-app-auth config" });
 
 /**
- * gh-app.mjs's shimText, the POSIX launcher named gh, with `node` single-quoted
- * (its slashes forward, for Git Bash); a test keeps the two equal.
- * @param {{ node: string }} opts
+ * What an older install's identity left that this one removes or names (PACT-287 S3.D12): files gh-app.mjs wrote in
+ * the neutral home, and the key folder it kept on Linux, which only the owner deletes.
  */
-export function ghShimText({ node }) {
-  return [
-    '#!/bin/sh',
-    '[ -n "$PACT_GH_PROVIDER" ] || { echo "gh: PACT_GH_PROVIDER is not set, so the pact\'s gh shim cannot run" >&2; exit 1; }',
-    `exec /usr/bin/env -u NODE_OPTIONS '${node.replaceAll("'", "'\\''")}' "$HOME/.pact/tools/gh-app.mjs" gh --provider "$PACT_GH_PROVIDER" --shim -- "$@"`,
-    '',
-  ].join('\n');
-}
-
-/**
- * gh.ps1, the shim PowerShell finds for gh (S10.14). It refuses under
- * PowerShell before 7 and with no provider, each with one line; joins back with
- * a comma an argument PowerShell read as a list; runs `node` with NODE_OPTIONS
- * removed, restoring the caller's in a finally; pipes its input to node; and
- * exits with node's code.
- * @param {{ node: string }} opts
- */
-export function ghShimPs1Text({ node }) {
-  return `${[
-    "# The pact's gh shim for PowerShell: gh mode's shim entry, for the provider in PACT_GH_PROVIDER.",
-    "if ($PSVersionTable.PSVersion.Major -lt 7) { [Console]::Error.WriteLine('run gh from pwsh 7, or use gh-app.mjs gh'); exit 1 }",
-    "if (-not $env:PACT_GH_PROVIDER) { [Console]::Error.WriteLine(\"gh: PACT_GH_PROVIDER is not set, so the pact's gh shim cannot run\"); exit 1 }",
-    '$argv = @(foreach ($a in $args) { if ($a -is [array]) { $a -join \',\' } else { $a } })',
-    '$saved = $env:NODE_OPTIONS',
-    '$code = 1',
-    'try {',
-    '  $env:NODE_OPTIONS = $null',
-    `  $input | & '${node.replaceAll("'", "''")}' "$HOME\\.pact\\tools\\gh-app.mjs" gh --provider $env:PACT_GH_PROVIDER --shim -- $argv`,
-    '  $code = $LASTEXITCODE',
-    '} finally {',
-    '  $env:NODE_OPTIONS = $saved',
-    '}',
-    'exit $code',
-  ].join('\r\n')}\r\n`;
-}
-
-/** Each gh environment file's text, keyed by its home path. */
-export const ghEnvTexts = node => new Map([
-  ['.pact/gh-config/hosts.yml', GH_PLACEHOLDER_HOSTS],
-  ['.pact/gh-shim/gh', ghShimText({ node: slashed(node) })],
-  ['.pact/gh-shim/gh.ps1', ghShimPs1Text({ node })],
-  [`.pact/gh-shim/${GH_SHIM_MARKER}`, ''],
+export const IDENTITY_OLD_FILES = Object.freeze(['.pact/gh-path.json', '.pact/gh-app-calls.json']);
+export const IDENTITY_OLD_KEY_FOLDER = '.local/share/the-pact-gh-app';
+/** Whether a gitconfig's text names the old helper, gh-app.mjs. */
+export const oldHelperIn = (/** @type {string} */ text) => /^\s*helper\s*=.*gh-app\.mjs/im.test(text);
+/** The owner's steps to remove the old gh-app keys from every store, headed by when to take them. */
+export const IDENTITY_OLD_KEY_STEPS = Object.freeze([
+  'NOTE: the old gh-app keys stay in your key stores; remove them only after live checks 7 and 8 pass, and on your own sign-off (docs/agent-identity.md):',
+  '  Windows: Credential Manager, Windows Credentials, Generic Credentials: each item named the-pact/gh-app/<provider>/...',
+  '  macOS: security delete-generic-password -a the-pact -s the-pact/gh-app/<provider>/key, and the same for each the-pact/gh-app/... item Keychain Access lists',
+  '  Linux with a Secret Service: secret-tool clear pact-store the-pact',
+  `  the key folder, where it exists: delete ~/${IDENTITY_OLD_KEY_FOLDER}/`,
+  "  then delete each app's old private key on its GitHub page.",
 ]);
-
-/**
- * The PATH tail after the shim folder (S10.16): the install's own PATH, minus
- * the shim folder, empty and relative entries, and entries inside the install's
- * working folder unless that folder is home or a drive's root (signet's rule).
- * Paths compare by letter case where the platform folds it.
- * @param {{ path: string | undefined, shimDir: string, cwd: string, home: string, platform: string }} opts
- * @returns {{ tail: string, dropped: number }}
- */
-export function ghPathTail({ path, shimDir, cwd, home, platform }) {
-  const win = platform === 'win32';
-  const sep = win ? ';' : ':';
-  const fold = s => (win || platform === 'darwin' ? s.toLowerCase() : s).replaceAll('\\', '/').replace(/\/+$/, '');
-  const absolute = d => (win ? /^(?:[A-Za-z]:[\\/]|[\\/]{2}[^\\/])/.test(d) : d.startsWith('/'));
-  const here = fold(String(cwd ?? ''));
-  const root = win ? /^[a-z]:$/.test(here) || here === '' : here === '';
-  const own = here === fold(home) || root;
-  const inside = d => !own && (fold(d) === here || fold(d).startsWith(`${here}/`));
-  const entries = String(path ?? '').split(sep);
-  const kept = entries.filter(d => absolute(d) && fold(d) !== fold(shimDir) && !inside(d));
-  return { tail: kept.join(sep), dropped: entries.length - kept.length };
-}
-
-/** PATH's value: the shim folder, then the tail. */
-export const ghPathValue = ({ shimDir, tail, platform }) => (tail ? `${shimDir}${platform === 'win32' ? ';' : ':'}${tail}` : shimDir);
-
-/**
- * Whether `p` is a Node the gitconfig may name: an absolute path to a program
- * called node, with no quote or control character. The same on every platform;
- * the machine is out of the threat model's scope, so no folder is required.
- */
-export const identityNodeOk = p => typeof p === 'string' && /^(?:[A-Za-z]:[\\/]|\/)/.test(p) && /^node(?:\.exe)?$/i.test(p.split(/[\\/]/).at(-1)) && !/["\p{Cc}]/u.test(p);
+/** The owner's steps once the switch is off: the install leaves gh-app-auth, its configs and its keyring items. */
+export const IDENTITY_OFF_STEPS = Object.freeze([
+  'NOTE: agent-identity is off; gh-app-auth, its configs and its keyring items stay. To remove them yourself:',
+  '  for each config: GH_APP_AUTH_CONFIG=<config> gh app-auth remove --app-id <app id> (Antigravity: the same without the variable)',
+  '  then: gh extension remove app-auth',
+]);
 
 const PIN_PROVIDERS = Object.freeze(['claude', 'codex', 'antigravity']);
 const PIN_LOGIN_RE = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
 const PIN_SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{0,38})$/;
 
-/** A provider's app entry in github.json's text, claude's by default, or null when the file is not the pin's exact shape or holds no such app. Nothing is looked up. */
-export function identityPinApp(text, provider = 'claude') {
+/**
+ * The pin record's text read whole (`~/.pact/github.json`): `{ owner: { login, id }, apps }`, or null when it is not
+ * the pin's exact shape. Nothing is looked up.
+ * @returns {{ owner: { login: string, id: number }, apps: Record<string, { app_id: number, slug: string, bot_login: string, bot_id: number }> } | null}
+ */
+export function identityPin(text) {
   let pin;
   try {
     pin = JSON.parse(text);
@@ -2992,72 +3001,210 @@ export function identityPinApp(text, provider = 'claude') {
   for (const [p, v] of Object.entries(pin.apps)) {
     if (!PIN_PROVIDERS.includes(p) || !keys(v, ['app_id', 'slug', 'bot_login', 'bot_id']) || !isId(v.app_id) || !isId(v.bot_id) || typeof v.slug !== 'string' || !PIN_SLUG_RE.test(v.slug) || v.bot_login !== `${v.slug}[bot]`) return null;
   }
-  const a = Object.hasOwn(pin.apps, provider) ? pin.apps[provider] : null;
-  return a ? { app_id: a.app_id, slug: a.slug, bot_login: a.bot_login, bot_id: a.bot_id } : null;
+  return { owner: { login: pin.owner.login, id: pin.owner.id }, apps: Object.fromEntries(Object.entries(pin.apps).map(([p, a]) => [p, { app_id: a.app_id, slug: a.slug, bot_login: a.bot_login, bot_id: a.bot_id }])) };
 }
 
-/** One gitconfig value, as gh-app.mjs writes it: raw when plain, else quoted with " and \ escaped. */
+/** A provider's app entry in github.json's text, claude's by default, or null when the file is not the pin's exact shape or holds no such app. */
+export function identityPinApp(text, provider = 'claude') {
+  const pin = identityPin(text);
+  return pin && Object.hasOwn(pin.apps, provider) ? pin.apps[provider] : null;
+}
+
+/**
+ * github.json's next text with one provider's app pinned (PACT-287 S3.D6), the other providers kept, or a refusal
+ * ({ rule, why }) when the file already pins another owner.
+ * @param {string | null} text @param {{ login: string, id: number }} owner @param {string} provider
+ * @param {{ app_id: number, slug: string, bot_login: string, bot_id: number }} app
+ */
+export function identityPinNext(text, owner, provider, app) {
+  const was = text === null ? null : identityPin(text);
+  if (was && was.owner.id !== owner.id) return { refusal: { rule: 'identity-pin-owner', why: '.pact/github.json pins another owner than the one this config names.' } };
+  const apps = { ...(was ? was.apps : {}), [provider]: app };
+  const sorted = Object.fromEntries(PIN_PROVIDERS.filter(p => Object.hasOwn(apps, p)).map(p => [p, apps[p]]));
+  return { text: `${JSON.stringify({ owner, apps: sorted }, null, 2)}\n` };
+}
+
+/** One gitconfig value: raw when plain, else quoted with " and \ escaped. */
 function iniValue(v, force = false) {
   if (/[\r\n\0]/.test(v)) refuse('identity-gitconfig', 'the agent gitconfig would hold a line break.');
   return force || /["\\#;]|^\s|\s$/.test(v) ? `"${v.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"` : v;
 }
 
+/** The agent gitconfig's last pact line: the owner's own lines below it are kept. */
+export const IDENTITY_OWNER_MARKER = '# pact: the lines below are yours; setup and refresh keep them';
+/** Whether `p` is a helper path the agent gitconfig may name: absolute, with no quote or control character. */
+export const helperPathOk = p => typeof p === 'string' && /^(?:[A-Za-z]:[\\/]|\/)/.test(p) && !/["\p{Cc}]/u.test(p);
+/** The helper line's value: gh-app-auth's binary by absolute path, run as its credential helper. */
+export const identityHelper = binary => `!"${slashed(binary)}" git-credential`;
+
 /**
- * The text the claude app's gitconfig must hold: the install's own copy of
- * gitconfigText in pact/tools/gh-app.mjs, which a test holds equal. `userHome`
- * is the home folder; `xdg` is whether the XDG config exists.
+ * The agent gitconfig's pact part (PACT-287 S3.D3): the owner's own config included, then the bot as user, author
+ * and committer with signing off, then an empty helper that clears every helper set before it, so git never falls
+ * back to the owner, and gh-app-auth's helper for https://github.com only. `userHome` is the home folder; `xdg` is
+ * whether the XDG config exists; `binary` is gh-app-auth's absolute path.
+ * @param {{ userHome: string, binary: string, app: { bot_login: string, bot_id: number }, xdg: boolean }} opts
  */
-export function identityGitconfigText({ userHome, nodePath, app, xdg }) {
-  const h = slashed(userHome);
-  const helper = `!"${slashed(nodePath)}" "${h.replace(/\/$/, '')}/.pact/tools/gh-app.mjs" git-credential --provider claude`;
+export function identityGitconfigText({ userHome, binary, app, xdg }) {
+  const h = homeOf(userHome);
+  if (!helperPathOk(binary)) refuse('identity-gitconfig', "gh-app-auth's path is not one the agent gitconfig can name (an absolute path with no quote or control character).");
+  const bot = [`\tname = ${iniValue(app.bot_login)}`, `\temail = ${iniValue(`${app.bot_id}+${app.bot_login}@users.noreply.github.com`)}`];
   return [
     '[include]',
-    `  path = ${iniValue(`${h}/.gitconfig`)}`,
-    ...(xdg ? [`  path = ${iniValue(`${h}/.config/git/config`)}`] : []),
+    `\tpath = ${iniValue(`${h}/.gitconfig`)}`,
+    ...(xdg ? [`\tpath = ${iniValue(`${h}/.config/git/config`)}`] : []),
     '[user]',
-    `  name = ${iniValue(app.bot_login)}`,
-    `  email = ${iniValue(`${app.bot_id}+${app.bot_login}@users.noreply.github.com`)}`,
+    ...bot,
+    '[author]',
+    ...bot,
+    '[committer]',
+    ...bot,
+    '[commit]',
+    '\tgpgsign = false',
+    '[credential]',
+    '\thelper =',
     '[credential "https://github.com"]',
-    '  helper =',
-    `  helper = ${iniValue(helper, true)}`,
-    '  useHttpPath = true',
+    `\thelper = ${iniValue(identityHelper(binary), true)}`,
+    '\tuseHttpPath = true',
     IDENTITY_OWNER_MARKER,
     '',
   ].join('\n');
 }
 
-/** The gitconfig's last pact line, as OWNER_MARKER in gh-app.mjs, which a test holds equal: the owner's own lines below it are never compared. */
-export const IDENTITY_OWNER_MARKER = '# pact: the lines below are yours; setup and refresh keep them';
-
-/**
- * The verdict on the gitconfig on disk: `{ ok }`, and when not ok the parts that
- * differ, from node path, include list and other lines, never the file's lines.
- * Only the text up to the marker line is compared.
- */
-export function identityGitconfigVerdict(whole, expected) {
+/** The agent gitconfig split at its marker: the pact's part, through the marker line, and the owner's lines after it ('' with no marker). */
+export function identityGitconfigSplit(whole) {
   const end = `\n${IDENTITY_OWNER_MARKER}\n`;
   const at = whole.indexOf(end);
-  const actual = at < 0 ? whole : whole.slice(0, at + end.length);
-  // The owner's lines are not compared, but one that opens a credential, url, http or include section could put a helper back, as OWNER_LINES_REFUSED in gh-app.mjs refuses.
-  const tail = at >= 0 ? whole.slice(at + end.length) : '';
-  const firstKey = /^\s*[^\s#;[]/.test(tail.split(/\r?\n/).find(l => !/^\s*(?:[#;].*)?$/.test(l)) ?? '');
-  if (at >= 0 && (firstKey || /(?:^|\])\s*\[\s*(?:credential|url|http|include|includeif)\b/im.test(tail))) return { ok: false, parts: ['your lines below the marker set credential, url, http or include (remove them first)'] };
-  if (actual === expected) return { ok: true, parts: [] };
-  const split = text => {
-    const lines = text.split(/\r?\n/);
-    return { helper: lines.filter(l => /^ {2}helper = ./.test(l)), include: lines.filter(l => /^ {2}path = /.test(l)), other: lines.filter(l => !/^ {2}helper = ./.test(l) && !/^ {2}path = /.test(l)) };
-  };
-  const a = split(actual);
-  const e = split(expected);
-  const parts = [];
-  if (a.helper.join('\n') !== e.helper.join('\n')) parts.push('node path differs');
-  if (a.include.join('\n') !== e.include.join('\n')) parts.push('include list differs');
-  if (a.other.join('\n') !== e.other.join('\n') || !parts.length) parts.push('other lines differ');
-  return { ok: false, parts };
+  return at < 0 ? { pact: whole, owner: '', marked: false } : { pact: whole.slice(0, at + end.length), owner: whole.slice(at + end.length), marked: true };
 }
 
-/** The fixed line the dry run prints for the gitconfig check, with the verdict's parts named when it fails. */
-export const identityGitconfigLine = v => `gitconfig as expected: ${v.ok ? 'yes' : `no: ${v.parts.join(', ')}, run gh-app.mjs refresh`}`;
+/**
+ * The sections in the owner's lines below the marker that the install refuses (PACT-287 S3.D3), by section name
+ * only, never a subsection or a value: a key before any section (it would join the pact's last section), and any
+ * credential, url, http, include or includeIf section, except a credential section for https and one host other
+ * than github.com. Empty when none.
+ */
+export function identityOwnerLinesRefused(owner) {
+  const found = new Set();
+  const lines = owner.split(/\r?\n/);
+  const firstKey = lines.find(l => !/^\s*(?:[#;].*)?$/.test(l));
+  if (firstKey !== undefined && !/^\s*\[/.test(firstKey)) found.add('a key before any section');
+  for (const l of lines) {
+    for (const m of l.matchAll(/\[\s*([^\]\s"]+)\s*(?:"((?:[^"\\]|\\.)*)")?\s*\]/g)) {
+      const name = m[1].toLowerCase();
+      if (!/^(?:credential|url|http|include|includeif)(?:\.|$)/.test(name)) continue;
+      if (name === 'credential' && m[2] !== undefined && otherHttpsHost(m[2])) continue;
+      found.add(name.split('.')[0] === 'includeif' ? 'includeIf' : name.split('.')[0]);
+    }
+  }
+  return [...found].sort();
+}
+/** Whether a credential URL is https and one plain host other than github.com, with no user, port, path or wildcard. */
+const otherHttpsHost = u => {
+  const m = /^https:\/\/([A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?)\/?$/.exec(u);
+  if (!m) return false;
+  const host = m[1].toLowerCase();
+  return host !== 'github.com' && !host.endsWith('.github.com');
+};
+
+/**
+ * The read-back's verdict (PACT-287 S3.D3), from `git config -z --get-regexp ^credential\..*helper$` under the agent
+ * environment: null when the helpers git runs for https://github.com are exactly `helper` and the generic list ends
+ * in the empty reset, else the part that differs, in words that print no value.
+ * @param {string} text @param {string} helper
+ */
+export function identityReadBack(text, helper) {
+  const entries = text.split('\0').filter(e => e !== '').map(e => {
+    const nl = e.indexOf('\n');
+    return nl < 0 ? { key: e.toLowerCase(), value: '' } : { key: e.slice(0, nl).toLowerCase(), value: e.slice(nl + 1) };
+  });
+  const generic = entries.filter(e => e.key === 'credential.helper');
+  if (!generic.length || generic.at(-1)?.value !== '') return 'the generic credential helper list does not end in the empty reset';
+  // A helper scoped to another host never runs for github.com; every other one may.
+  const applies = entries.filter(e => {
+    if (e.key === 'credential.helper') return true;
+    const m = /^credential\.(.+)\.helper$/.exec(e.key);
+    return m !== null && !otherHttpsHost(m[1]);
+  });
+  const lastReset = applies.map(e => e.value).lastIndexOf('');
+  const runs = applies.slice(lastReset + 1).map(e => e.value);
+  return runs.length === 1 && runs[0] === helper ? null : `git would run ${runs.length} helper(s) for https://github.com, not gh-app-auth's alone`;
+}
+
+/** The url sections of a gitconfig's text that rewrite a github.com address (`insteadOf`, `pushInsteadOf`): a count, never a value. */
+export function githubRewrites(text) {
+  let section = '';
+  let n = 0;
+  for (const l of text.split(/\r?\n/)) {
+    const h = /^\s*\[\s*([^\]\s"]+)/.exec(l);
+    if (h) section = h[1].toLowerCase();
+    const kv = /^\s*(?:\[[^\]]*\]\s*)?(insteadof|pushinsteadof)\s*=\s*(.*)$/i.exec(l);
+    if (section === 'url' && kv && /github\.com/i.test(kv[2])) n += 1;
+  }
+  return n;
+}
+
+/**
+ * The app `gh app-auth list --format json` reports for one config (PACT-287 S3.D5), or a refusal: exactly one app,
+ * no personal access token, a numeric app id, a slug-shaped name, and one pattern.
+ * @returns {{ app: { name: string, app_id: number, patterns: string[], source: string } } | { refusal: { rule: string, why: string } }}
+ */
+export function identityListApp(text, provider) {
+  let doc;
+  try {
+    doc = JSON.parse(text);
+  } catch {
+    return { refusal: { rule: 'identity-config', why: `gh-app-auth's list for ${provider} is not the JSON it prints.` } };
+  }
+  const apps = doc?.github_apps;
+  const pats = doc?.pats;
+  if (!Array.isArray(apps) || apps.length !== 1 || (pats !== null && pats !== undefined && (!Array.isArray(pats) || pats.length > 0))) return { refusal: { rule: 'identity-config', why: `${provider}'s gh-app-auth config must hold exactly one app and nothing else.` } };
+  const a = apps[0];
+  if (!Number.isSafeInteger(a?.app_id) || a.app_id <= 0 || typeof a.name !== 'string' || !PIN_SLUG_RE.test(a.name) || !Array.isArray(a.patterns) || !a.patterns.every(p => typeof p === 'string')) return { refusal: { rule: 'identity-config', why: `${provider}'s gh-app-auth config must name the app by its slug, with its app id and its pattern.` } };
+  return { app: { name: a.name, app_id: a.app_id, patterns: [...a.patterns], source: typeof a.private_key_source === 'string' ? a.private_key_source : '' } };
+}
+
+/** The owner a config's one pattern names: `github.com/<owner>/` exactly as the setup command prints it, else null. */
+export function identityPatternOwner(patterns) {
+  if (patterns.length !== 1) return null;
+  const m = /^github\.com\/([a-z0-9](?:[a-z0-9-]{0,38}))\/$/.exec(patterns[0]);
+  return m ? m[1] : null;
+}
+
+/**
+ * The checks on a public `apps/<slug>` read (PACT-287 S3.D6): its id is the config's app id, its owner the pinned
+ * owner, it takes no webhook event, and it asks no permission beyond IDENTITY_APP_PERMISSIONS. The first that fails,
+ * as { rule, why } naming no value but the permission, or null.
+ */
+export function identityAppProblem(app, { appId, ownerId }) {
+  if (!app || typeof app !== 'object') return { rule: 'identity-read', why: "GitHub's answer for the app is not one the install reads." };
+  if (app.id !== appId) return { rule: 'identity-app-id', why: "the app GitHub names by this slug has another app id than the config's." };
+  if (app.owner?.id !== ownerId) return { rule: 'identity-app-owner', why: 'the app is owned by another account than the pinned owner.' };
+  if (!Array.isArray(app.events) || app.events.length > 0) return { rule: 'identity-app-events', why: 'the app subscribes to webhook events; an agent app takes none.' };
+  const perms = app.permissions && typeof app.permissions === 'object' ? Object.keys(app.permissions) : null;
+  const extra = perms === null ? ['(unreadable)'] : perms.filter(p => !IDENTITY_APP_PERMISSIONS.includes(p)).sort();
+  if (extra.length) return { rule: 'identity-app-permissions', why: `the app asks for permissions beyond ${IDENTITY_APP_PERMISSIONS.join(', ')}: ${extra.join(', ')}.` };
+  return null;
+}
+
+/** The check on the installation read (PACT-287 S3.D6): the app is installed on selected repositories, never all. */
+export function identityInstallProblem(doc) {
+  const sel = doc && typeof doc === 'object' ? doc.repository_selection : undefined;
+  if (sel === 'selected') return null;
+  if (sel === 'all') return { rule: 'identity-install-all', why: "the app is installed on all of the owner's repositories; an agent app is installed on selected ones." };
+  return { rule: 'identity-read', why: "GitHub's answer for the app's installation is not one the install reads." };
+}
+
+/** gh's manifest for a binary extension, its top-level `key: value` lines, or null. */
+export function ghManifest(text) {
+  const out = {};
+  for (const l of text.split(/\r?\n/)) {
+    const m = /^([a-z]+):\s*(.*?)\s*$/.exec(l);
+    if (m) out[m[1]] = m[2].replace(/^(["'])(.*)\1$/, '$2');
+  }
+  return Object.keys(out).length ? out : null;
+}
+/** Whether gh's manifest records a pinned install of GH_APP_AUTH's tag from its repository. */
+export const ghManifestPinned = m => m !== null && m.owner === GH_APP_AUTH.owner && m.name === GH_APP_AUTH.name && (m.host ?? 'github.com') === 'github.com' && m.tag === GH_APP_AUTH.tag && m.ispinned === 'true';
 
 const pathIn = (map, segs) => {
   let v = map;
@@ -3622,6 +3769,9 @@ export function codexEnvPlan(text, { on, recorded, wanted }) {
     if (otherForm.length) return refusal('codex-env-shape', `${CODEX_CONFIG_REL} sets ${CODEX_ENV_TABLE} other than under a [${CODEX_ENV_TABLE}] header (${otherForm.join(', ')}), so the install can't add its keys there.`);
     const conflicts = [...wanted.keys()].filter(k => [...entries.keys()].some(x => x !== k && x.toLowerCase() === k.toLowerCase()) || (entries.has(k) && !ours(k)));
     if (conflicts.length) return refusal('codex-env', `the agent-identity switch is on, but ${CODEX_CONFIG_REL} already sets ${CODEX_ENV_TABLE}.${conflicts.join(' and ')}; take it out first, since the install never overwrites your own.`);
+    // PACT-287 S3.D5: of gh-app-auth's keys, Codex's shells get only the config's.
+    const appKeys = strayAppKeys(entries.keys());
+    if (appKeys.length) return refusal('identity-env-app-key', `the agent-identity switch is on, but ${CODEX_CONFIG_REL} sets ${CODEX_ENV_TABLE}.${appKeys.join(' and ')}, a gh-app-auth key the pact doesn't use.`);
     const include = stmts.find(s => s.kind === 'kv' && policy(s) && s.path.length === 2 && s.path[1] === 'include_only');
     if (include) {
       const patterns = tomlStringArray(include.value);
