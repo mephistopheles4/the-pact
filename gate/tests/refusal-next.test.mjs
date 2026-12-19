@@ -5,7 +5,7 @@
 // code can print to an entry there, and drive one refusal of each through its
 // real printer to see the NEXT line come after the refusal line. The install
 // harness's `refused` checks the NEXT line of every install a test refuses;
-// poster-app.test.mjs runs the poster file itself into `as/not-app`, the refusal
+// poster-app.test.mjs drives the poster into `as/not-app`, the refusal
 // that started this. The hooks' texts are held by guard.test.mjs (PACT-202 C1)
 // and athanor-guard.test.mjs.
 import assert from 'node:assert/strict';

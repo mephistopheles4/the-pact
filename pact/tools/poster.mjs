@@ -48,10 +48,11 @@
 //
 // App mode (#599, T3, PACT-104, PACT-287): with an app pinned in
 // ~/.pact/github.json, `postAsApp` posts as the pinned app whose bot login is
-// the post's `as` (else as `claude`, when it is pinned). Its one write runs as
-// `gh app-auth exec --repo github.com/<owner>/<repo> -- gh …` with that
+// the post's `as` (else as `claude`, when it is pinned). Its one write runs
+// gh-app-auth's `exec --repo github.com/<owner>/<repo> -- gh …` with that
 // provider's gh-app-auth config, after checking the config names the pinned
-// app and owner; it reads as the owner's own gh. `post` is the owner's run,
+// app and owner; it reads as the owner's own gh. Both programs run by the
+// paths the install recorded in ~/.pact/identity.json. `post` is the owner's run,
 // unchanged and synchronous. See docs/poster.md, Posting as an agent app.
 //
 // The last line is always a RESULT line on stdout, except for `schema`, which
@@ -79,7 +80,7 @@
 
 import { spawnSync } from 'node:child_process';
 import { closeSync, existsSync, lstatSync, mkdtempSync, openSync, readSync, realpathSync, rmSync } from 'node:fs';
-import { homedir, tmpdir } from 'node:os';
+import { tmpdir, userInfo } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readArgs } from './args.mjs';
@@ -1940,6 +1941,7 @@ export const NEXT_FOR = Object.freeze({
   'owner/repo': "NEXT: the poster posts only to a repo the posting identity's owner owns. Check `repo` against the item's page; for a repo someone else owns, tell the owner, and post nothing.",
   'owner/github': "NEXT: GitHub says the repo has another owner now (a rename or a transfer). Check `repo` against the item's page and post again with the right name; if it moved to someone else, tell the owner, and post nothing.",
   'owner/head': "NEXT: a pull request's `head` names a branch in the post's own repo: drop the `<owner>:` part, or make it the repo's owner, and post again.",
+  'pin/programs': "NEXT: the install's record of where gh and gh-app-auth are is missing, or names a path that is not a regular file, so nothing was sent. Tell the owner, who runs the install's dry run and then the apply it prints; post nothing meanwhile.",
   'pin/check': "NEXT: the pinned app's gh-app-auth config doesn't match ~/.pact/github.json, or couldn't be read, so nothing was sent. Tell the owner, who runs the install's dry run and reruns setup with the command the dry run printed; post nothing meanwhile.",
 });
 
@@ -2124,6 +2126,26 @@ export const pinFile = home => join(home, '.pact', 'github.json');
 export const appConfigFile = (home, provider) => (provider === 'antigravity' ? join(home, '.config', 'gh', 'extensions', 'gh-app-auth', 'config.yml') : join(home, '.pact', 'gh-app-auth', `${provider}.yml`));
 /** The gh config folder with the placeholder login, which the install writes. */
 export const ghConfigDir = home => join(home, '.pact', 'gh-config');
+/** The install's identity record, which names the gh and gh-app-auth programs its identity step ran. */
+export const identityFile = home => join(home, '.pact', 'identity.json');
+
+const ABSOLUTE_RE = /^(?:[A-Za-z]:[\\/]|\/)[^\0-\x1f]*$/;
+/**
+ * The record's `programs`: gh's and gh-app-auth's absolute paths, as the install wrote them (PACT-287 S3.D9), or null
+ * when the record is missing or its entry is not exactly two absolute paths. The poster runs both by these paths,
+ * never by name, so a program earlier on PATH runs neither.
+ */
+export function parsePrograms(text) {
+  let doc;
+  try {
+    doc = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  const p = isObject(doc) ? doc.programs : null;
+  if (!sameKeys(p, ['gh', 'gh-app-auth']) || ![p.gh, p['gh-app-auth']].every(v => typeof v === 'string' && ABSOLUTE_RE.test(v))) return null;
+  return { gh: p.gh, appAuth: p['gh-app-auth'] };
+}
 
 const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{0,38})$/;
 const isId = v => Number.isSafeInteger(v) && v > 0;
@@ -2192,7 +2214,7 @@ export function configProblem(listed, appId, owner) {
 /** A stop before anything is sent: the rule, then the check's id, fixed words only. */
 const stoppedApp = (rule, id) => ({
   code: 2,
-  lines: [`REFUSED ${rule} pin`, `NOTE: the app check said ${id}; nothing was sent, and nothing was posted as the owner`, NEXT_FOR[/** @type {'pin/check'} */ (rule)], 'RESULT: refused 1'],
+  lines: [`REFUSED ${rule} pin`, `NOTE: the app check said ${id}; nothing was sent, and nothing was posted as the owner`, NEXT_FOR[/** @type {'pin/check' | 'pin/programs'} */ (rule)], 'RESULT: refused 1'],
 });
 
 /** The post file's `as`, or undefined when it can't be read or isn't a string; `prepare` refuses such a file on its own read (PACT-104). */
@@ -2227,9 +2249,10 @@ export function pickProvider(pin, providers, as) {
  * One run of the poster that posts as the pinned app the post's `as` names, and refuses any other post while an app is
  * pinned (S8, PACT-104, PACT-287 S3.D9). `io` is `post`'s, with `io.app`: home, the home folder; has() says whether
  * `github.json` exists; readText(path) is a file's text or null; isFile(path) says whether a path is a regular file;
- * and makeGh(env) is a runner of bare gh in exactly that environment. With no `io.app`, no pin file, or no app in the
- * pin, it is `post`. Otherwise, before anything is sent, the provider's gh-app-auth config must exist and name the
- * pinned app and owner; the write runs through gh-app-auth's exec, and the run never falls back to the owner.
+ * and makeGh(env, file) is a runner of the program at `file` in exactly that environment. With no `io.app`, no pin
+ * file, or no app in the pin, it is `post`. Otherwise, before anything is sent, the provider's gh-app-auth config must
+ * exist and name the pinned app and owner, and the install's record must name gh and gh-app-auth as regular files;
+ * the write runs through gh-app-auth's exec, the reads through that gh, and the run never falls back to the owner.
  */
 export async function postAsApp(argv, io) {
   if (!io.app || !io.app.has()) return post(argv, io);
@@ -2245,13 +2268,16 @@ export async function postAsApp(argv, io) {
     const s = prepare(argv, io, app);
     if (s.result) return s.result;
     if (!io.app.isFile(appConfigFile(home, provider))) return stoppedApp(rule, 'config/missing');
-    const env = appEnv(io.env, home, provider);
-    const run = io.app.makeGh(env);
-    const problem = configProblem(run(['app-auth', 'list', '--format', 'json']), entry.app_id, pin.owner.login);
+    const programs = parsePrograms(io.app.readText(identityFile(home)));
+    if (programs === null) return stoppedApp('pin/programs', 'programs/missing');
+    if (!io.app.isFile(programs.gh) || !io.app.isFile(programs.appAuth)) return stoppedApp('pin/programs', 'programs/file');
+    // gh-app-auth by its own path, its child gh by the recorded path: the form gh's `gh app-auth exec ... -- gh` runs.
+    const run = io.app.makeGh(appEnv(io.env, home, provider), programs.appAuth);
+    const problem = configProblem(run(['list', '--format', 'json']), entry.app_id, pin.owner.login);
     if (problem) return stoppedApp(rule, problem);
     const repo = `github.com/${s.plan.repo.owner.toLowerCase()}/${s.plan.repo.name}`;
-    const write = (args, input) => run(['app-auth', 'exec', '--repo', repo, '--', 'gh', ...args], input);
-    const read = io.app.makeGh(ownerEnv(io.env));
+    const write = (args, input) => run(['exec', '--repo', repo, '--', programs.gh, ...args], input);
+    const read = io.app.makeGh(ownerEnv(io.env), programs.gh);
     return noted(s.plan, send(s, { ...io, gh: write, read }, app));
   } catch {
     return stoppedApp(rule, 'unknown');
@@ -2269,9 +2295,12 @@ function regularFile(path) {
   }
 }
 
-/** The real parts of app mode: the files under the home folder, and a runner of bare gh in the environment given. */
-function realApp(tmp) {
-  const home = homedir();
+/**
+ * The real parts of app mode: the files under the account's own home folder, which no session variable moves, and a
+ * runner of a program by its path in exactly the environment given. `run` stands in for the process call in tests.
+ * @param {{ home?: string, tmp?: string, run?: Function }} [opts]
+ */
+export function realApp({ home = userInfo().homedir, tmp = tmpdir(), run } = {}) {
   return {
     home,
     has: () => existsSync(pinFile(home)),
@@ -2280,14 +2309,14 @@ function realApp(tmp) {
       return r.rule ? null : r.text;
     },
     isFile: regularFile,
-    makeGh: e => makeGh({ env: e, tmp, exact: true }),
+    makeGh: (e, file) => makeGh({ env: e, tmp, run, gh: file, exact: true }),
   };
 }
 
 async function main() {
   const env = { ...process.env };
   const tmp = tmpdir();
-  const r = await postAsApp(process.argv.slice(2), { gh: makeGh({ env, tmp }), env, app: realApp(tmp) });
+  const r = await postAsApp(process.argv.slice(2), { gh: makeGh({ env, tmp }), env, app: realApp({ tmp }) });
   process.stdout.write(`${r.lines.join('\n')}\n`);
   process.exitCode = r.code;
 }

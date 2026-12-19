@@ -238,7 +238,8 @@ export function identityStep({ home, provider, env, clone = null, platform = pro
     writeWhole(pinFile, pin.text);
     const recordFile = at(home, core.IDENTITY_RECORD_REL);
     const gitconfigSha = createHash('sha256').update(core.identityGitconfigSplit(text).pact).digest('hex');
-    writeWhole(recordFile, core.identityRecordNext(existsSync(recordFile) ? readFileSync(recordFile, 'utf8') : null, provider, { gitconfig: gitconfigSha, config: configSha }));
+    // The poster runs gh and gh-app-auth by these paths, never by name (PACT-287 S3.D9).
+    writeWhole(recordFile, core.identityRecordNext(existsSync(recordFile) ? readFileSync(recordFile, 'utf8') : null, provider, { gitconfig: gitconfigSha, config: configSha }, { gh, 'gh-app-auth': binary }));
     say(`wrote ~/.pact/github.json, ~/${core.IDENTITY_RECORD_REL} and ~/.pact/gh-app-${provider}.gitconfig; git runs gh-app-auth's helper alone for https://github.com`);
     return 0;
   } catch (e) {
