@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import * as core from '../install-core.mjs';
@@ -188,7 +188,7 @@ test('PACT-287 claim 2: the pin holds exactly six assets, each a 64-digit lower-
 
 /**
  * A home, a gh data folder and a fake gh for the identity step. `opts` sets what the fake's gh, gh-app-auth and
- * GitHub answer; `calls` records each gh call's arguments and environment.
+ * GitHub answer, and `opts.gh(home)` where the step finds gh; `calls` records each gh call's arguments and environment.
  */
 function world(t, opts = {}) {
   const home = tempDir(t, 'pact-id-step-');
@@ -197,6 +197,7 @@ function world(t, opts = {}) {
   const ext = join(data, 'extensions', 'gh-app-auth');
   const binary = join(ext, platform === 'win32' ? 'gh-app-auth.exe' : 'gh-app-auth');
   const provider = opts.provider ?? 'claude';
+  const gh = opts.gh?.(home) ?? GH;
   const cfgRel = core.ghAppAuthConfigRel(provider);
   if (opts.config !== false) {
     mkdirSync(join(home, ...cfgRel.split('/').slice(0, -1)), { recursive: true });
@@ -220,7 +221,7 @@ function world(t, opts = {}) {
   const done = (stdout, status = 0) => ({ status, stdout, stderr: '' });
   const run = (cmd, args, { env, cwd }) => {
     if (cmd === FAILING_GIT) return calls.push({ args: [...args], env, git: true }), done('', 1);
-    if (cmd !== GH) return spawnSync(cmd, args, { env, cwd, encoding: 'utf8' });
+    if (cmd !== gh) return spawnSync(cmd, args, { env, cwd, encoding: 'utf8' });
     calls.push({ args: [...args], env });
     const [a, b] = args;
     if (a === 'extension' && b === 'install') return putInstall(opts.installPins ?? true), done('');
@@ -235,7 +236,8 @@ function world(t, opts = {}) {
   const asset = core.ghAppAuthAsset(platform, process.arch);
   const step = () => identityStep({
     home, provider, env, platform, run, clone: opts.clone ?? null,
-    find: name => (name === 'gh' ? (opts.noGh ? null : GH) : name === 'git' && opts.gitFails ? FAILING_GIT : findProgram(name, process.env, process.platform)),
+    realpath: p => (p === GH ? p : realpathSync(p)),
+    find: name => (name === 'gh' ? (opts.noGh ? null : gh) : name === 'git' && opts.gitFails ? FAILING_GIT : findProgram(name, process.env, process.platform)),
     out: l => out.push(l),
     digests: opts.digests ?? { [asset]: sha(FAKE_BINARY) },
   });
@@ -264,10 +266,10 @@ test('PACT-287 claim 2: the step installs gh-app-auth pinned, checks its digest 
   assert.deepEqual(JSON.parse(readFileSync(join(w.home, '.pact', 'github.json'), 'utf8')), { owner: OWNER, apps: { claude: APP } });
   const cfg = readFileSync(join(w.home, '.pact', 'gh-app-claude.gitconfig'), 'utf8');
   assert.equal(cfg, core.identityGitconfigText({ userHome: w.home, binary: w.binary, app: APP, xdg: false }));
-  // The record the guard checks: the sha256 of the gitconfig's pact part and of the gh-app-auth config.
+  // The record the guard checks: the sha256 of the gitconfig's pact part and of the gh-app-auth config; and the paths of gh and gh-app-auth, which the poster runs.
   const sha = data => createHash('sha256').update(data).digest('hex');
   const recorded = { gitconfig: sha(core.identityGitconfigSplit(cfg).pact), config: sha(readFileSync(core.ghAppAuthConfigPath(w.home, 'claude'))) };
-  assert.deepEqual(JSON.parse(readFileSync(join(w.home, ...core.IDENTITY_RECORD_REL.split('/')), 'utf8')), { claude: recorded });
+  assert.deepEqual(JSON.parse(readFileSync(join(w.home, ...core.IDENTITY_RECORD_REL.split('/')), 'utf8')), { claude: recorded, programs: { gh: GH, 'gh-app-auth': w.binary } });
   // gh-app-auth runs with the provider's config and no other GH_APP_* key; the installation read finds no gh login.
   const list = w.gh('app-auth', 'list')[0];
   assert.equal(list.env.GH_APP_AUTH_CONFIG, core.ghAppAuthConfigPath(w.home, 'claude'));
@@ -281,7 +283,28 @@ test('PACT-287 claim 2: the step installs gh-app-auth pinned, checks its digest 
   assert.equal(w.gh('extension', 'install').length, 1);
   assert.match(readFileSync(join(w.home, '.pact', 'gh-app-claude.gitconfig'), 'utf8'), /\[credential "https:\/\/example\.org"\]\n\thelper = store\n$/);
   // The owner's lines are outside the pact part, so the record is the same.
-  assert.deepEqual(JSON.parse(readFileSync(join(w.home, ...core.IDENTITY_RECORD_REL.split('/')), 'utf8')), { claude: recorded });
+  assert.deepEqual(JSON.parse(readFileSync(join(w.home, ...core.IDENTITY_RECORD_REL.split('/')), 'utf8')), { claude: recorded, programs: { gh: GH, 'gh-app-auth': w.binary } });
+});
+
+// PACT-287 claim 2: the poster runs gh only as a regular file, so a gh found through a link, as a package manager installs it, is recorded as the file it leads to.
+test('PACT-287 claim 2: the step records a linked gh as the file the link leads to', { skip: realGit === null && 'no git on PATH' }, t => {
+  const target = home => join(home, 'cellar', WIN ? 'gh.exe' : 'gh');
+  const link = home => join(home, 'bin', WIN ? 'gh.exe' : 'gh');
+  const w = world(t, { gh: link });
+  mkdirSync(dirname(target(w.home)), { recursive: true });
+  mkdirSync(dirname(link(w.home)), { recursive: true });
+  writeFileSync(target(w.home), '');
+  try {
+    symlinkSync(target(w.home), link(w.home), 'file');
+  } catch (e) {
+    if (e.code === 'EPERM' || e.code === 'EACCES') return t.skip('this account may not make a link here');
+    throw e;
+  }
+  assert.equal(w.step(), 0, w.out.join('\n'));
+  assert.ok(w.gh('app-auth', 'list').length > 0, 'the step ran gh through the link');
+  const record = JSON.parse(readFileSync(join(w.home, ...core.IDENTITY_RECORD_REL.split('/')), 'utf8'));
+  assert.equal(record.programs.gh, realpathSync(target(w.home)));
+  assert.notEqual(record.programs.gh, link(w.home));
 });
 
 test('PACT-287 claim 2, bad cases: a wrong digest is removed and refused, an unpinned install is removed and reinstalled pinned, a missing gh refuses', t => {

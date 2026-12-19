@@ -56,10 +56,12 @@
 // `DEFAULT_COMMANDS` install unless named in `commandsOff`, while `commands`
 // turns on opt-in commands (such as `make-it-so`), validated from `PACT_COMMANDS`.
 // The tools list (#280) does the same for pact tools, from PACT_TOOLS, off by
-// default; gh-app is on PACT_TOOLS but the list refuses it (see checkTools).
-// A tool that is on, but gh-app and those in TOOLS_WITHOUT_PART, also fills its marked part of the rules file from
-// a fixed template (TOOL_PARTS); off, the part stays empty, so the render is
-// byte for byte what it is without the tool. No edit may target such a part.
+// default. A tool that is on, but those in TOOLS_WITHOUT_PART, also fills its
+// marked part of the rules file from a fixed template (TOOL_PARTS); off, the
+// part stays empty, so the render is byte for byte what it is without the tool.
+// The agent-identity switch fills its own part the same way (IDENTITY_PART),
+// whose mark an older rules file names tool-gh-app (MARK_ALIASES). No edit may
+// target such a part.
 // The setup offer (PACT-162) has a part of its own, filled from SETUP_OFFER by any
 // configuration, unless setup-offer is false or commandsOff names inscribe. With
 // no configuration, as in the cloud copy, it stays empty.
@@ -220,7 +222,12 @@ import { DEFAULT_COMMANDS, MARKER_RE, MAX_BYTES, PACT_COMMANDS, PACT_TOOLS, Refu
 // The open marks this version knows. Hard-coded, so no file can add one.
 // Adding a mark is a change to this list and to the pact source, a spec
 // change like any other change here.
-const OPEN_MARKS = Object.freeze(['config-notice', 'usage-pause', 'usage-pause-session', 'tool-poster', 'tool-cleaner', 'tool-gh-app', 'tool-signet', 'setup-offer', 'moves', 'tiers', 'sensitive', 'workflow', 'lenses', 'qualities', 'cost-limits']);
+const OPEN_MARKS = Object.freeze(['config-notice', 'usage-pause', 'usage-pause-session', 'tool-poster', 'tool-cleaner', 'tool-agent-identity', 'tool-signet', 'setup-offer', 'moves', 'tiers', 'sensitive', 'workflow', 'lenses', 'qualities', 'cost-limits']);
+// An open mark's older name, read as the mark it became (PACT-287 S3.D13): a saved rules file or a page that still
+// names the old mark renders the part as the new one does.
+export const MARK_ALIASES = Object.freeze({ 'tool-gh-app': 'tool-agent-identity' });
+/** An open mark's current name: its own, or the one its older name became. @param {string} name */
+const markName = name => (Object.hasOwn(MARK_ALIASES, name) ? MARK_ALIASES[/** @type {keyof typeof MARK_ALIASES} */ (name)] : name);
 // The open marks an edit may target: every open mark but the notice slot, a
 // setting's part, a tool's part and the setup offer's.
 const EDITABLE = Object.freeze(['moves', 'tiers', 'sensitive', 'workflow', 'lenses', 'qualities', 'cost-limits']);
@@ -350,7 +357,7 @@ const SETTINGS = new Map(/** @type {[string, any][]} */ ([
   ['usage-pause-session', Object.freeze({ mark: 'usage-pause-session', min: 0, max: 100, def: null, template: SESSION_TEMPLATE, tighter: 'lower', projectLine: SESSION_PROJECT_LINE })],
   // #482: the auto-compact window, in tokens. It has no part in the rules file (mark: null), so its value never changes the rules text. 0 turns it off. A project may not set it.
   ['auto-compact-window', Object.freeze({ mark: null, min: 100000, max: 1000000, step: 10000, off: 0, def: 400000, template: null, tighter: null, projectLine: null })],
-  // #603: the agent-identity switch, `true` or `false`, off by default. It has no part in the rules file (mark: null); on, the TOOLS line gains gh-app and the install owns two env keys. A project may not set it.
+  // #603: the agent-identity switch, `true` or `false`, off by default. Its part is IDENTITY_PART's, filled while it is on, so it has no mark here; on, the install owns its env keys. A project may not set it.
   ['agent-identity', Object.freeze({ kind: 'switch', mark: null, def: false, template: null, tighter: null, projectLine: null })],
   // PACT-162: the setup offer's switch, on by default. Its part is SETUP_OFFER's, which the command's own switch empties too, so it has no mark here. A project may not set it.
   ['setup-offer', Object.freeze({ kind: 'switch', mark: null, def: true, template: null, tighter: null, projectLine: null })],
@@ -413,15 +420,18 @@ const TOOL_PARTS = new Map(/** @type {Array<[string, Readonly<{ mark: string, te
     mark: 'tool-cleaner',
     template: Object.freeze(['- **Remove worktrees only through the cleaner,** `node ~/.pact/tools/cleaner.mjs show` (PowerShell: `node "$HOME/.pact/tools/cleaner.mjs" show`), then `remove` with its tags; it stops a finished session first. Each removal is a checkpoint.']),
   })],
-  ['gh-app', Object.freeze({
-    mark: 'tool-gh-app',
-    template: Object.freeze(['- **Use your pinned GitHub App:** plain `gh` failing with 401 is expected while an agent app is pinned—take the app route without asking. Run GitHub reads and PR work through `node "$HOME/.pact/tools/gh-app.mjs" gh --provider __PACT_PROVIDER__`, git writes through the app\'s credential helper (set `GIT_CONFIG_GLOBAL` to `"$env:USERPROFILE/.pact/gh-app-__PACT_PROVIDER__.gitconfig"`, POSIX `"$HOME/.pact/gh-app-__PACT_PROVIDER__.gitconfig"`, and `GIT_TERMINAL_PROMPT=0`), and posts through `"$HOME/.pact/tools/poster.mjs"` (when on).']),
-  })],
   ['signet', Object.freeze({
     mark: 'tool-signet',
     template: Object.freeze(['- **Secrets through signet.** When a task needs a secret I keep in my password manager, run `node ~/.pact/tools/signet.mjs help` (PowerShell: `node "$HOME/.pact/tools/signet.mjs" help`) and reach it only through signet\'s `run`. When it needs one I have not saved yet, ask me to save it in the password manager `signet.mjs status --provider <p>` names, in the vault kept for agents only, and reach it by its reference the same way. Never ask me to paste one, and never print, post or store a value.']),
   })],
 ]));
+
+// The agent-identity switch's part (PACT-287 S3.D13): how a session reaches GitHub as its provider's app. Filled while
+// the switch is on, as a tool's part is while the tool is; harness-render.mjs gives Antigravity its own forms.
+const IDENTITY_PART = Object.freeze({
+  mark: 'tool-agent-identity',
+  template: Object.freeze(['- **Use your pinned GitHub App:** GitHub reads and PR work run as `gh app-auth exec --repo github.com/<owner>/<repo> -- gh <args>`, and git to github.com just works, as the app. Plain `gh` failing with 401 is expected while an agent app is pinned—take the app route without asking. Posts go through the poster (when on).']),
+});
 
 // The project file, in the project folder, and the project rules file this
 // mode writes. The install script names the same constants.
@@ -612,7 +622,7 @@ const FOLD_CASE = process.platform === 'win32' || process.platform === 'darwin';
 // An open mark's name inside a comment that is not an exact open-mark line,
 // whatever its spacing or case: the line would keep the mark from the
 // renderer while a reader still takes it for one.
-const OPEN_NEAR_RE = new RegExp(`<!--\\s*pact\\s*:\\s*(?:begin|end)\\s+(?:${[...OPEN_MARKS].sort((a, b) => b.length - a.length).join('|')})(?![a-z0-9])`, 'i');
+const OPEN_NEAR_RE = new RegExp(`<!--\\s*pact\\s*:\\s*(?:begin|end)\\s+(?:${[...OPEN_MARKS, ...Object.keys(MARK_ALIASES)].sort((a, b) => b.length - a.length).join('|')})(?![a-z0-9])`, 'i');
 
 const RESERVED_RE = /^(?:con|prn|aux|nul|com[0-9]|lpt[0-9])(?:\.|$)/i;
 
@@ -622,7 +632,7 @@ const sha256 = b => createHash('sha256').update(b).digest('hex');
 function markOf(line) {
   for (const b of line) if (b > 0x7e) return null;
   const m = MARKER_RE.exec(line.toString('latin1'));
-  return m ? { kind: m[1], name: m[2], open: OPEN_MARKS.includes(m[2]) } : null;
+  return m ? { kind: m[1], name: markName(m[2]), open: OPEN_MARKS.includes(markName(m[2])) } : null;
 }
 
 /** The source's lines, as byte buffers without their line feeds. Joining them with LF gives the source back. */
@@ -852,8 +862,8 @@ function checkEdits(edits, fail) {
     const setting = [...SETTINGS.keys()].find(k => k === e.mark);
     if (setting) return bad('edit-setting', `${setting} is set only through its setting; no edit may target it`);
     if (e.mark === NOTICE_MARK) return bad('edit-notice', 'config-notice is filled by the renderer; no edit may target it');
-    const tool = [...TOOL_PARTS.values()].find(p => p.mark === e.mark);
-    if (tool) return bad('edit-mark', `${tool.mark} is filled while its tool is on; no edit may target it`);
+    const tool = [...TOOL_PARTS.values(), IDENTITY_PART].find(p => p.mark === markName(e.mark));
+    if (tool) return bad('edit-mark', `${tool.mark} is filled while its ${tool === IDENTITY_PART ? 'switch' : 'tool'} is on; no edit may target it`);
     const mark = EDITABLE.find(m => m === e.mark);
     if (!mark) return bad('edit-mark', 'an unknown mark');
     if (seen.has(mark)) return bad('edit-twice', `${mark} is edited twice`);
@@ -995,8 +1005,6 @@ function checkConfig(buf, report, shown = CONFIG_SHOWN) {
       if (retired === null) ok = false;
     }
   }
-  // #603 (S7): the agent-identity switch, and only it, adds gh-app to the tools the render turns on.
-  if (tools !== null && values.some(([k, v]) => k === 'agent-identity' && v === true)) tools = PACT_TOOLS.filter(c => c === 'gh-app' || tools.includes(c));
   return ok ? { values, retired, edits, agents, commands, commandsOff, tools, decisionModel, skills, workflows, sensitive, base, keys } : null;
 }
 
@@ -1144,14 +1152,8 @@ function checkTools(v, fail) {
     fail('config-tools', 'tools must be a list of pact tool names');
     return null;
   }
-  // #599 (r3 X-N3): the agent-identity switch adds gh-app, never this list.
-  if (v.some(n => n === 'gh-app')) {
-    fail('config-tools', 'gh-app cannot be turned on by the tools list; only the agent-identity switch installs it');
-    return null;
-  }
-  const listable = PACT_TOOLS.filter(c => c !== 'gh-app');
-  if (v.some(n => !listable.some(c => c === n))) {
-    fail('config-tools', `tools names a tool this pact does not have; only ${listable.join(', ')} can be turned on`);
+  if (v.some(n => !PACT_TOOLS.some(c => c === n))) {
+    fail('config-tools', `tools names a tool this pact does not have; only ${PACT_TOOLS.join(', ')} can be turned on`);
     return null;
   }
   if (new Set(v).size !== v.length) {
@@ -1479,13 +1481,20 @@ function swapsFor(lines, pairs, values, edits, digest, report, agents = [], tool
   }
   // A tool's part is empty in the source, and filled only while the tool is on.
   for (const name of tools) {
-    // Only these have no part: gh-app is not named in the rules file (#603), nor is clef (PACT-61 S2 pick 1). Any other tool with no TOOL_PARTS row fails the render.
+    // Only these have no part: clef is not named in the rules file (PACT-61 S2 pick 1), nor are coverage and linear-app. Any other tool with no TOOL_PARTS row fails the render.
     if (TOOLS_WITHOUT_PART.includes(name)) continue;
     const { mark, template } = TOOL_PARTS.get(name);
     const p = pairs.get(mark);
     if (!p) return fail(mark, 'the part is not in the source');
     if (p.end !== p.begin + 1) return fail(mark, 'the part is not empty in the source');
     swaps.push({ ...p, with: toLines(template) });
+  }
+  // The agent-identity switch's part, likewise empty in the source and filled only while the switch is on.
+  if (values.some(([k, v]) => k === 'agent-identity' && v === true)) {
+    const p = pairs.get(IDENTITY_PART.mark);
+    if (!p) return fail(IDENTITY_PART.mark, 'the part is not in the source');
+    if (p.end !== p.begin + 1) return fail(IDENTITY_PART.mark, 'the part is not empty in the source');
+    swaps.push({ ...p, with: toLines(IDENTITY_PART.template) });
   }
   // The setup offer's part is empty in the source, so a render with no configuration never carries it.
   if (offer) {

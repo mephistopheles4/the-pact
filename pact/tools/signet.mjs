@@ -669,7 +669,7 @@ const needPlatform = io => {
 /** setup: the owner's own step, in their own terminal. */
 async function setup(io, p, b, { store, passCli }) {
   if (!io.terminal()) refuse('tty');
-  // Which store takes the token, before any spawn or file write (as gh-app's setup).
+  // Which store takes the token, before any spawn or file write.
   let makeFolder = false;
   if (store === 'file') {
     if (io.platform !== 'linux') refuse('usage');

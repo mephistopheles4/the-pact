@@ -438,26 +438,20 @@ when no other row answers the sentence.
   never post it or edit it to get past the scan. If it ends unavailable,
   refuses for a reason no text fix clears, or refuses twice for a reason you
   can't explain, that is a heads-up: leave it unposted, tell me, and go on with the work. With an agent app pinned (one
-  in `~/.pact/github.json`; run `node ~/.pact/tools/gh-app.mjs status --provider <provider>`
-  — in PowerShell, `node "$HOME/.pact/tools/gh-app.mjs" status --provider <provider>`,
-  or in Antigravity the literal tool path from your rules file —
-  for `claude`, `codex` or `antigravity`, and count the app
-  only if it prints "pin check: pass"), write to GitHub only through the poster or
-  `gh-app.mjs gh --provider <provider>` (where `status` also prints
-  `gh environment: installed`, a plain `gh` runs through the shim as the app,
-  so it counts as one), and set each post's `as` to the app's bot login
-  (`<slug>[bot]`). Assigning runs through
-  `node ~/.pact/tools/gh-app.mjs gh --provider <provider> -R <owner>/<repo> -- issue/pr edit <n> --add-assignee <owner>`
+  in `~/.pact/github.json` for your harness's provider, `claude`, `codex` or
+  `antigravity`; `gh app-auth list` names it), write to GitHub only through the
+  poster or `gh app-auth exec --repo github.com/<owner>/<repo> -- gh <args>`, and
+  set each post's `as` to the app's bot login (`<slug>[bot]`). Assigning runs through
+  `gh app-auth exec --repo github.com/<owner>/<repo> -- gh issue/pr edit <n> -R <owner>/<repo> --add-assignee <owner>`
   (naming my login explicitly, because `@me` resolves to the app and apps can't be assigned).
   The status comment is the one your posting identity wrote; an older one
   by my account stays as it is. A tier or triage label you apply through the app
   doesn't count: my confirmation sets the tier, and you log it as a checkpoint.
 - **Stacked pull requests.** Open each one as usual, its base the branch of the
   one below. With an agent app pinned, put each command below after
-  `node ~/.pact/tools/gh-app.mjs gh --provider <provider> -R <owner>/<repo> --`
-  (in PowerShell, `node "$HOME/.pact/tools/gh-app.mjs"`, or in Antigravity the
-  literal tool path from your rules file), or after `gh -R <owner>/<repo>`
-  where `status` prints `gh environment: installed`; with none, after `gh`.
+  `gh app-auth exec --repo github.com/<owner>/<repo> -- gh`, run in the clone;
+  with none, after `gh`. In Antigravity, push each branch first with the git
+  form your rules file gives, before any `stack` command.
   - **Link** by number, bottom first: `stack link <bottom> <next>`, with
     `--base <branch>` when the bottom one's base isn't the default branch. To add
     one on top: `stack link <stack> <pr>`. Never give it a branch name, which it

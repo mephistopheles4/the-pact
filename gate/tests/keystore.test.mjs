@@ -1,14 +1,12 @@
 // The shared key store (PACT-166): its namespace check, its
 // per-namespace key folder, and that the module does nothing on import or when
-// run. gh-app's own store cases stay in gh-app*.test.mjs, which pass unchanged
-// but for their imports (C1).
+// run.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import * as fsMod from 'node:fs';
 import { mkdirSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { realIo as ghAppIo } from '../../pact/tools/gh-app.mjs';
 import { NAMESPACES, Refusal, deletePassCliKey, keyFolder, makeStore } from '../../pact/tools/keystore.mjs';
 import { REPO } from './text.mjs';
 import { tempDir } from './tree.mjs';
@@ -45,10 +43,6 @@ test('the key store refuses a target or prefix outside its namespace before any 
       }
       assert.equal(calls.length, 0, `${platform} ${namespace}: no backend ran`);
     }
-    // gh-app's real io keeps its store behind the same check.
-    const { io, calls } = countingIo(platform);
-    assert.throws(() => ghAppIo(io).credStore.read('the-pact/signet/claude/token'), isStore, `${platform} gh-app realIo`);
-    assert.equal(calls.length, 0, `${platform} gh-app realIo: no backend ran`);
   }
 });
 
@@ -62,7 +56,7 @@ test('the key store deletes pass-cli\'s session key only by its exact shape, onl
     assert.equal(calls.length, 0, `${platform}: no backend ran`);
   }
   const { io, calls } = countingIo('win32');
-  for (const target of ['the-pact/gh-app/claude/key', 'ProtonPass-PAT', `cli-local-key:${'0'.repeat(63)}.ProtonPassCLI`, `cli-local-key:${'A'.repeat(64)}.ProtonPassCLI`, `${KEY}x`, `x${KEY}`, '', null]) {
+  for (const target of ['the-pact/signet/claude/key', 'ProtonPass-PAT', `cli-local-key:${'0'.repeat(63)}.ProtonPassCLI`, `cli-local-key:${'A'.repeat(64)}.ProtonPassCLI`, `${KEY}x`, `x${KEY}`, '', null]) {
     assert.throws(() => deletePassCliKey(io, target), isStore, String(target));
   }
   assert.equal(calls.length, 0, 'no backend ran for a refused target');
@@ -82,7 +76,7 @@ test('the key store passes a target inside its namespace to the backend', () => 
 
 test('the key store refuses a namespace it does not serve', () => {
   for (const file of [false, true]) {
-    for (const namespace of [undefined, '', 'keystore', 'GH-APP', 'gh-app/', '../gh-app', '__proto__']) assert.throws(() => makeStore(countingIo('linux').io, { namespace, file }), isStore, `${namespace} file ${file}`);
+    for (const namespace of [undefined, '', 'keystore', 'gh-app', 'SIGNET', 'signet/', '../signet', '__proto__']) assert.throws(() => makeStore(countingIo('linux').io, { namespace, file }), isStore, `${namespace} file ${file}`);
   }
 });
 
@@ -93,14 +87,14 @@ test('the file store writes to its own namespace folder only', t => {
   const io = { platform: 'linux', env: {}, home, tmp: home, secrets: new Set(), fs: fsMod, spawn: () => assert.fail('no spawn') };
   makeStore(io, { namespace: 'signet', file: true }).write('the-pact/signet/claude/token', Buffer.from('a-secret-value'));
   assert.equal(readdirSync(keyFolder(home, 'signet')).length, 1);
-  assert.equal(readdirSync(keyFolder(home, 'gh-app')).length, 0);
+  assert.equal(readdirSync(keyFolder(home, 'linear-app')).length, 0);
   assert.deepEqual(makeStore(io, { namespace: 'signet', file: true }).read('the-pact/signet/claude/token'), Buffer.from('a-secret-value'));
-  assert.equal(makeStore(io, { namespace: 'gh-app', file: true }).list('the-pact/gh-app/').length, 0);
+  assert.equal(makeStore(io, { namespace: 'linear-app', file: true }).list('the-pact/linear-app/').length, 0);
 });
 
-// PACT-166 round 2 (carried to PACT-167): on a Secret Service, each namespace but gh-app keeps its items under its own pact-store value, so one tool's list decrypts no other tool's secrets; gh-app keeps `the-pact`.
+// PACT-166 round 2 (carried to PACT-167): on a Secret Service, each namespace keeps its items under its own pact-store value, so one tool's list decrypts no other tool's secrets.
 test('on a Secret Service, every call carries its own namespace pact-store value', () => {
-  for (const [namespace, value] of [['signet', 'the-pact-signet'], ['gh-app', 'the-pact']]) {
+  for (const [namespace, value] of [['signet', 'the-pact-signet'], ['linear-app', 'the-pact-linear-app']]) {
     const { io, calls } = countingIo('linux');
     const store = makeStore(io, { namespace });
     const target = `the-pact/${namespace}/claude/token`;
@@ -125,7 +119,7 @@ test('importing or running the key store writes nothing and prints nothing', t =
   // The home and temp folders point into the run's own folder, so a write to either shows up there.
   const env = { ...process.env, HOME: dir, USERPROFILE: dir, TMPDIR: dir, TEMP: dir, TMP: dir };
   const runs = [
-    spawnSync(process.execPath, [file, 'read', 'the-pact/gh-app/claude/key'], { cwd: dir, env, encoding: 'utf8' }),
+    spawnSync(process.execPath, [file, 'read', 'the-pact/signet/claude/key'], { cwd: dir, env, encoding: 'utf8' }),
     spawnSync(process.execPath, ['--input-type=module', '-e', `await import(${JSON.stringify(new URL(`file:///${file.replaceAll('\\', '/')}`).href)});`], { cwd: dir, env, encoding: 'utf8' }),
   ];
   for (const r of runs) {

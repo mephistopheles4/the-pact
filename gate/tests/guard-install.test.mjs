@@ -424,16 +424,16 @@ test('C8, C9, C12: three-harness identity apply installs all launchers and rules
 
   // Byte caps and rendered identity guidance across Claude Code, Codex and Antigravity.
   const claudeOnText = readFileSync(at(h, '.claude/CLAUDE.md'), 'utf8');
-  assert.match(claudeOnText, /plain `gh` failing with 401 is expected/);
-  assert.match(claudeOnText, /--provider claude/);
+  assert.match(claudeOnText, /Plain `gh` failing with 401 is expected/);
+  assert.ok(claudeOnText.includes('`gh app-auth exec --repo github.com/<owner>/<repo> -- gh <args>`'), 'the gh form');
   assert.doesNotMatch(claudeOffRules.toString('utf8'), /Use your pinned GitHub App|--provider/);
   assert.ok(readFileSync(at(h, '.gemini/AGENTS.md')).length <= 24000);
   assert.ok(readFileSync(at(h, '.codex/AGENTS.md')).length <= 32768);
   const cleanerPath = `${h.replaceAll('\\', '/')}/.pact/tools/cleaner.mjs`;
   const cleanerArg = cleanerPath.includes(' ') ? `'${cleanerPath}'` : cleanerPath;
-  assert.match(readFileSync(at(h, '.gemini/AGENTS.md'), 'utf8'), /gh-app\.mjs'? git --provider antigravity -- <git args>/);
+  assert.ok(readFileSync(at(h, '.gemini/AGENTS.md'), 'utf8').includes(`\`git -c "include.path=${h.replaceAll('\\', '/')}/.pact/gh-app-antigravity.gitconfig" <args>\``), 'antigravity git form');
   assert.ok(readFileSync(at(h, '.gemini/AGENTS.md'), 'utf8').includes(`- **Remove worktrees only through the cleaner,** \`node ${cleanerArg} show\``), 'antigravity literal cleaner path');
-  assert.match(readFileSync(at(h, '.codex/AGENTS.md'), 'utf8'), /--provider codex/);
+  assert.match(readFileSync(at(h, '.codex/AGENTS.md'), 'utf8'), /Plain `gh` failing with 401 is expected/);
   assert.match(readFileSync(at(h, '.codex/AGENTS.md'), 'utf8'), /Remove worktrees only through the cleaner/);
 
   const claudeSettings = json(h, CLAUDE_SETTINGS);

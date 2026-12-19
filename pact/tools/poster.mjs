@@ -46,12 +46,14 @@
 // tracker comment a quote cites (post/tracker). The scans are a backstop for
 // accidents, not a guard against a session that sets out to get past them.
 //
-// App mode (#599, T3, PACT-104): with an app pinned in ~/.pact/github.json
-// and gh-app.mjs beside this file, `postAsApp` posts as the pinned app whose bot
-// login is the post's `as` (else as `claude`, when it is pinned) on a token
-// the helper mints, checks the pin against GitHub's records first, and reads as
-// the owner's own gh. `post` is the owner's run, unchanged and synchronous. See
-// docs/poster.md, Posting as an agent app.
+// App mode (#599, T3, PACT-104, PACT-287): with an app pinned in
+// ~/.pact/github.json, `postAsApp` posts as the pinned app whose bot login is
+// the post's `as` (else as `claude`, when it is pinned). Its one write runs
+// gh-app-auth's `exec --repo github.com/<owner>/<repo> -- gh …` with that
+// provider's gh-app-auth config, after checking the config names the pinned
+// app and owner; it reads as the owner's own gh. Both programs run by the
+// paths the install recorded in ~/.pact/identity.json. `post` is the owner's run,
+// unchanged and synchronous. See docs/poster.md, Posting as an agent app.
 //
 // The last line is always a RESULT line on stdout, except for `schema`, which
 // prints the schema and nothing else:
@@ -78,7 +80,7 @@
 
 import { spawnSync } from 'node:child_process';
 import { closeSync, existsSync, lstatSync, mkdtempSync, openSync, readSync, realpathSync, rmSync } from 'node:fs';
-import { homedir, tmpdir } from 'node:os';
+import { homedir, tmpdir, userInfo } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readArgs } from './args.mjs';
@@ -984,8 +986,6 @@ function hitsIn(text, ctx) {
     for (const h of list) hits.push({ rule, index: h.index, note });
   };
   for (const [name, val] of envSecrets(ctx.env)) add(RULE.env, indexesOf(text, val).map(index => ({ index })), name);
-  // The app's installation token, in app mode: never in the environment, so named here (#599, S8).
-  for (const val of ctx.secrets ?? []) if (typeof val === 'string' && val !== '') add(RULE.env, indexesOf(text, val).map(index => ({ index })), 'app token');
   add(RULE.hidden, hiddenHits(text));
   return hits.sort((a, b) => a.index - b.index);
 }
@@ -1182,11 +1182,12 @@ function envValue(env, name) {
  * from a new, empty folder under `tmp` that is removed afterwards, so a file
  * planted in the caller's folder can't run as gh. `gh` is the file it runs,
  * bare `gh` by default. `run` stands in for the process call in tests, and
- * gets that file third. Returns { ok, stdout, stderr }.
- * @param {{ env: object, tmp: string, run?: Function, gh?: string }} opts
+ * gets that file third. With `exact`, gh gets `env` as given, not ghEnv's
+ * copy of it. Returns { ok, stdout, stderr }.
+ * @param {{ env: object, tmp: string, run?: Function, gh?: string, exact?: boolean }} opts
  */
-export function makeGh({ env, tmp, run, gh = 'gh' }) {
-  const clean = ghEnv(env);
+export function makeGh({ env, tmp, run, gh = 'gh', exact = false }) {
+  const clean = exact ? { ...env } : ghEnv(env);
   const call = run ?? ((args, opts, file) => spawnSync(file, args, opts));
   return (args, input) => {
     const cwd = mkdtempSync(join(tmp, 'pact-poster-'));
@@ -1934,14 +1935,14 @@ export const NEXT_FOR = Object.freeze({
   'text/hidden-line': "NEXT: the text opens an HTML comment, a fold or, above the owner's words, a code fence it doesn't close, which hides what follows it. Close it, or remove it.",
   // Printed once, after the other NEXT lines, by `refused`: it also covers the missing --post.
   'usage/unknown-option': OLD_OPTION_NEXT,
-  'as/not-app': "NEXT: an agent app is pinned, so a post goes out as the app alone. Set `as` to the app's bot login, `<slug>[bot]`, as `gh-app.mjs status --provider <provider>` prints it, and post again.",
+  'as/not-app': "NEXT: an agent app is pinned, so a post goes out as the app alone. Set `as` to the app's bot login, `<slug>[bot]`, as ~/.pact/github.json names it for your provider, and post again.",
   'as/missing': "NEXT: GH_TOKEN or GITHUB_TOKEN is set, so the post must name who it posts as. Set `as` to the login that token belongs to and post again, or unset the token to post as your gh login.",
   'as/differs': "NEXT: `as` must be the login gh posts as. Set `as` to that login (`gh api user` names it), or drop `as`, and post again; never switch gh's login to make it fit.",
   'owner/repo': "NEXT: the poster posts only to a repo the posting identity's owner owns. Check `repo` against the item's page; for a repo someone else owns, tell the owner, and post nothing.",
   'owner/github': "NEXT: GitHub says the repo has another owner now (a rename or a transfer). Check `repo` against the item's page and post again with the right name; if it moved to someone else, tell the owner, and post nothing.",
   'owner/head': "NEXT: a pull request's `head` names a branch in the post's own repo: drop the `<owner>:` part, or make it the repo's owner, and post again.",
-  'pin/check': "NEXT: the pinned app could not be checked, so nothing was sent. Run `gh-app.mjs status --provider <provider>` and follow its lines; if it doesn't print \"pin check: pass\", tell the owner, and post nothing.",
-  'app/token': "NEXT: no token could be made for the pinned app, so nothing was sent. Run `gh-app.mjs status --provider <provider>` and follow its lines; check that the app is installed on this repo. If that doesn't clear it, tell the owner, and post nothing.",
+  'pin/programs': "NEXT: the install's record of where gh and gh-app-auth are is missing, or names a path that is not a regular file, so nothing was sent. Tell the owner, who runs the install's dry run and then the apply it prints; post nothing meanwhile.",
+  'pin/check': "NEXT: the pinned app's gh-app-auth config doesn't match ~/.pact/github.json, or couldn't be read, so nothing was sent. Tell the owner, who runs the install's dry run and reruns setup with the command the dry run printed; post nothing meanwhile.",
 });
 
 /**
@@ -1961,7 +1962,7 @@ const refused = (refusals, surface) => {
   };
 };
 
-/** The runner for reads: the owner's own gh in app mode, where `io.gh` carries the app's token, else the one gh (#599, S1). */
+/** The runner for reads: the owner's own gh in app mode, where `io.gh` runs as the app, else the one gh (#599, S1). */
 const reader = io => io.read ?? io.gh;
 
 /** What a post with `no_block` says of itself to the session, since nothing on the page does (PACT-279). */
@@ -1969,7 +1970,7 @@ const NO_WORDS = "NOTE: posted without the owner's words";
 /** The result of a send, with that line first when the post landed without them. */
 const noted = (plan, r) => (plan.noBlock && r.code < 2 ? { ...r, lines: [NO_WORDS, ...r.lines] } : r);
 
-const DRY_APP = 'dry-run: the pin check and the token mint did not run';
+const DRY_APP = "dry-run: the app's config check did not run";
 
 /**
  * The first stage of a run: the arguments, the plan, the scans and the dry run,
@@ -2027,8 +2028,8 @@ function prepare(argv, io, app) {
 
 /**
  * The second stage: the identity checks, the reads and the one write. `io.gh`
- * is the runner that writes. In app mode `app` is { bot, owner, token }, the
- * pin's and the minted token's, and `io.read` is the owner's own gh, which does
+ * is the runner that writes. In app mode `app` is { bot, owner }, the pin's,
+ * `io.gh` runs as the app, and `io.read` is the owner's own gh, which does
  * every read; the app's login is the poster's, the pinned owner's the
  * owner's (#599, S8). Returns { code, lines }.
  */
@@ -2040,12 +2041,7 @@ function send(s, io, app) {
   let checkedLogin = null;
   let linked = false;
   try {
-    // The app's token is a secret too: nothing may carry it out in a field or a line of gh's.
-    const ctx = app ? { ...s.ctx, secrets: [app.token] } : s.ctx;
-    if (app) {
-      const again = scan(s.fields, { ...ctx, surface: plan.surface });
-      if (again.length) return refused(again);
-    }
+    const ctx = s.ctx;
     const get = reader(io);
     let login;
     let who;
@@ -2120,17 +2116,105 @@ export function post(argv, io) {
   return s.result ?? noted(s.plan, send(s, io, null));
 }
 
-// ---------------------------------------------------------------- app mode (#599, S8)
+// ---------------------------------------------------------------- app mode (#599, S8, PACT-287)
 
-/** Where the pin file sits under `home`: the helper's `pinPath`, held equal by a test, so the check that an app is pinned never reads another file than the helper does. */
+/** The providers an app can be pinned for, in the order a post's `as` is matched. */
+export const PROVIDERS = Object.freeze(['claude', 'codex', 'antigravity']);
+/** Where the pin file sits under `home`, as the install writes it. */
 export const pinFile = home => join(home, '.pact', 'github.json');
+/** A provider's gh-app-auth config, as the install sets it up (PACT-287 S3.D2): Antigravity's is gh-app-auth's default. */
+export const appConfigFile = (home, provider) => (provider === 'antigravity' ? join(home, '.config', 'gh', 'extensions', 'gh-app-auth', 'config.yml') : join(home, '.pact', 'gh-app-auth', `${provider}.yml`));
+/** The gh config folder with the placeholder login, which the install writes. */
+export const ghConfigDir = home => join(home, '.pact', 'gh-config');
+/** The install's identity record, which names the gh and gh-app-auth programs its identity step ran. */
+export const identityFile = home => join(home, '.pact', 'identity.json');
 
-/** The fixed words a helper refusal is told in: its id when it has the helper's shape, never its message. */
-const idOf = e => (typeof e?.id === 'string' && /^[a-z]{1,12}(?:\/[a-z]{1,12})?$/.test(e.id) ? e.id : 'unknown');
+const ABSOLUTE_RE = /^(?:[A-Za-z]:[\\/]|\/)[^\0-\x1f]*$/;
+/**
+ * The record's `programs`: gh's and gh-app-auth's absolute paths, as the install wrote them (PACT-287 S3.D9), or null
+ * when the record is missing or its entry is not exactly two absolute paths. The poster runs both by these paths,
+ * never by name, so a program earlier on PATH runs neither.
+ */
+export function parsePrograms(text) {
+  let doc;
+  try {
+    doc = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  const p = isObject(doc) ? doc.programs : null;
+  if (!sameKeys(p, ['gh', 'gh-app-auth']) || ![p.gh, p['gh-app-auth']].every(v => typeof v === 'string' && ABSOLUTE_RE.test(v))) return null;
+  return { gh: p.gh, appAuth: p['gh-app-auth'] };
+}
 
-const stoppedApp = (rule, e) => ({
+const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{0,38})$/;
+const isId = v => Number.isSafeInteger(v) && v > 0;
+const sameKeys = (o, keys) => isObject(o) && Object.keys(o).length === keys.length && keys.every(k => Object.hasOwn(o, k));
+
+/** The pin file's text parsed and checked, exactly the fields the install writes, or null. Nothing is looked up. */
+export function parsePin(text) {
+  let pin;
+  try {
+    pin = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (!sameKeys(pin, ['owner', 'apps']) || !sameKeys(pin.owner, ['login', 'id']) || !isLogin(pin.owner.login) || !isId(pin.owner.id) || !isObject(pin.apps)) return null;
+  for (const [p, a] of Object.entries(pin.apps)) {
+    if (!PROVIDERS.includes(p) || !sameKeys(a, ['app_id', 'slug', 'bot_login', 'bot_id'])) return null;
+    if (!isId(a.app_id) || !isId(a.bot_id) || typeof a.slug !== 'string' || !SLUG_RE.test(a.slug) || a.bot_login !== `${a.slug}[bot]`) return null;
+  }
+  return pin;
+}
+
+// What gh reads from the environment that could carry or swap a GitHub credential, or print one: none of it reaches
+// gh-app-auth or the gh it runs.
+const STRIPPED = new Set(['GH_TOKEN', 'GITHUB_TOKEN', 'GH_HOST', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN', 'GH_DEBUG', 'DEBUG', 'GH_CONFIG_DIR']);
+const stripped = k => STRIPPED.has(k.toUpperCase()) || /^(?:PACT_GH_|GH_APP_)/i.test(k);
+/** The caller's environment without the keys `stripped` names. */
+const withoutGh = env => Object.fromEntries(Object.entries(env ?? {}).filter(([k, v]) => typeof v === 'string' && !stripped(k)));
+
+/**
+ * The environment the app's gh runs in (PACT-287 S3.D9): the caller's, cleaned, then the placeholder gh config folder
+ * and the four token keys empty, so a gh that ran with no token from gh-app-auth would find no login, and the
+ * provider's gh-app-auth config named, but Antigravity's, which is gh-app-auth's default.
+ */
+export function appEnv(env, home, provider) {
+  return {
+    ...withoutGh(env),
+    GH_CONFIG_DIR: ghConfigDir(home),
+    GH_TOKEN: '',
+    GITHUB_TOKEN: '',
+    GH_ENTERPRISE_TOKEN: '',
+    GITHUB_ENTERPRISE_TOKEN: '',
+    ...(provider === 'antigravity' ? {} : { GH_APP_AUTH_CONFIG: appConfigFile(home, provider) }),
+  };
+}
+/** The environment the owner's reads run in: the caller's, cleaned, so gh finds the owner's own login. */
+export const ownerEnv = env => withoutGh(env);
+
+/**
+ * Why a provider's gh-app-auth config doesn't fit the pin (PACT-287 S3.D9), from `gh app-auth list --format json`
+ * under that config, as an id; null when it holds exactly one app, the pin's by app id, with the one pattern
+ * `github.com/<owner>/` for the pinned owner, as the setup command the dry run printed writes it.
+ * @param {{ ok: boolean, stdout: string }} listed @param {number} appId @param {string} owner
+ */
+export function configProblem(listed, appId, owner) {
+  if (!listed.ok) return 'config/list';
+  const doc = parseJson(listed.stdout);
+  const apps = doc?.github_apps;
+  const pats = doc?.pats;
+  if (!Array.isArray(apps) || apps.length !== 1 || (pats !== null && pats !== undefined && (!Array.isArray(pats) || pats.length > 0))) return 'config/apps';
+  if (apps[0]?.app_id !== appId) return 'config/app-id';
+  const patterns = apps[0]?.patterns;
+  if (!Array.isArray(patterns) || patterns.length !== 1 || patterns[0] !== `github.com/${owner.toLowerCase()}/`) return 'config/pattern';
+  return null;
+}
+
+/** A stop before anything is sent: the rule, then the check's id, fixed words only. */
+const stoppedApp = (rule, id) => ({
   code: 2,
-  lines: [`REFUSED ${rule} ${rule === 'pin/check' ? 'pin' : 'token'}`, `NOTE: gh-app said ${idOf(e)}; nothing was sent, and nothing was posted as the owner`, NEXT_FOR[/** @type {'pin/check' | 'app/token'} */ (rule)], 'RESULT: refused 1'],
+  lines: [`REFUSED ${rule} pin`, `NOTE: the app check said ${id}; nothing was sent, and nothing was posted as the owner`, NEXT_FOR[/** @type {'pin/check' | 'pin/programs'} */ (rule)], 'RESULT: refused 1'],
 });
 
 /** The post file's `as`, or undefined when it can't be read or isn't a string; `prepare` refuses such a file on its own read (PACT-104). */
@@ -2148,8 +2232,8 @@ function postedAs(argv) {
 }
 
 /**
- * The provider a post goes out as (PACT-104): the first, in the helper's provider
- * order, whose pinned bot login is `as` exactly; else `claude` when it is pinned,
+ * The provider a post goes out as (PACT-104): the first, in PROVIDERS order,
+ * whose pinned bot login is `as` exactly; else `claude` when it is pinned,
  * else the first pinned provider, whose `as/not-app` check then refuses the
  * mismatch; null, the owner's mode, only when no app is pinned. The pick binds
  * nothing: `prepare` checks `as` against the picked bot again.
@@ -2162,70 +2246,100 @@ export function pickProvider(pin, providers, as) {
 }
 
 /**
- * One run of the poster that posts as the pinned app the post's `as` names, and refuses any other post while an app is pinned (S8, PACT-104).
- * `io` is `post`'s, with `io.app`: has() says whether `github.json`, the helper
- * the install put under the home folder and the helper beside the poster all
- * exist, load() imports the helper, helperIo(mod)
- * is the helper's own io, and makeGh(env, gh) is a gh runner for that environment that runs the file gh
- * names (the helper's recorded gh, where it has a usable record) or bare gh.
- * With no `io.app`, or any file absent, or no app in the pin, it is `post`. Otherwise the pin is checked against GitHub's own records and a
- * token minted (the `pull-request` set to open one, else `post`), both before anything is sent; a pin that fails, or a
- * check that cannot run, stops the run, and the run never falls back to the
- * owner. Every await and the import sit inside the one catch, which tells only
- * the helper's refusal id.
+ * One run of the poster that posts as the pinned app the post's `as` names, and refuses any other post while an app is
+ * pinned (S8, PACT-104, PACT-287 S3.D9). `io` is `post`'s, with `io.app`: home, the home folder; has() says whether
+ * `github.json` exists there; elsewhere() says whether one exists under another home the account goes by; readText(path) is a file's text or null; isFile(path) says whether a path is a regular file;
+ * and makeGh(env, file) is a runner of the program at `file` in exactly that environment. With no `io.app`, no pin
+ * file in either place, or no app in the pin, it is `post`. A pin only under another home stops the run. Otherwise, before anything is sent, the provider's gh-app-auth config must
+ * exist and name the pinned app and owner, and the install's record must name gh and gh-app-auth as regular files;
+ * the write runs through gh-app-auth's exec, the reads through that gh, and the run never falls back to the owner.
  */
 export async function postAsApp(argv, io) {
-  if (!io.app || !io.app.has()) return post(argv, io);
-  let mod;
-  let rule = 'pin/check';
+  const rule = 'pin/check';
+  if (!io.app) return post(argv, io);
+  if (!io.app.has()) return io.app.elsewhere() ? stoppedApp(rule, 'pin/elsewhere') : post(argv, io);
   try {
-    mod = await io.app.load();
-    const hio = io.app.helperIo(mod);
-    const pin = mod.readPin(hio);
-    const provider = pickProvider(pin, mod.PROVIDERS, postedAs(argv));
+    const { home } = io.app;
+    const pin = parsePin(io.app.readText(pinFile(home)));
+    if (pin === null) return stoppedApp(rule, 'pin/shape');
+    const provider = pickProvider(pin, PROVIDERS, postedAs(argv));
     if (provider === null) return post(argv, io);
     const entry = pin.apps[provider];
     const app = { bot: entry.bot_login, owner: pin.owner };
     const s = prepare(argv, io, app);
     if (s.result) return s.result;
-    mod.checkPin(hio, pin, provider);
-    rule = 'app/token';
-    const set = s.plan.surface === 'pull-request' ? 'pull-request' : 'post';
-    const token = await mod.mintToken({ provider, repo: s.plan.repo, set }, hio);
-    if (typeof token !== 'string' || token === '') throw new TypeError('no token');
-    // The helper's recorded gh, where it has a usable record; else bare gh, as before it kept one.
-    let gh;
-    try {
-      gh = mod.recordedGh(hio);
-    } catch (e) {
-      if (!(e instanceof mod.Refusal)) throw e;
-    }
-    const write = io.app.makeGh({ ...mod.cleanEnv(io.env), GH_TOKEN: token }, gh);
-    // The reads are the owner's own, with no GH_CONFIG_DIR or PACT_GH_* to point gh at the session's placeholder login.
-    const read = io.app.makeGh(mod.ownerEnv(io.env), gh);
-    return noted(s.plan, send(s, { ...io, gh: write, read }, { ...app, token }));
-  } catch (e) {
-    return stoppedApp(rule, mod && e instanceof mod.Refusal ? e : null);
+    if (!io.app.isFile(appConfigFile(home, provider))) return stoppedApp(rule, 'config/missing');
+    const programs = parsePrograms(io.app.readText(identityFile(home)));
+    if (programs === null) return stoppedApp('pin/programs', 'programs/missing');
+    if (!io.app.isFile(programs.gh) || !io.app.isFile(programs.appAuth)) return stoppedApp('pin/programs', 'programs/file');
+    // gh-app-auth by its own path, its child gh by the recorded path: the form gh's `gh app-auth exec ... -- gh` runs.
+    const run = io.app.makeGh(appEnv(io.env, home, provider), programs.appAuth);
+    const problem = configProblem(run(['list', '--format', 'json']), entry.app_id, pin.owner.login);
+    if (problem) return stoppedApp(rule, problem);
+    const repo = `github.com/${s.plan.repo.owner.toLowerCase()}/${s.plan.repo.name}`;
+    const write = (args, input) => run(['exec', '--repo', repo, '--', programs.gh, ...args], input);
+    const read = io.app.makeGh(ownerEnv(io.env), programs.gh);
+    return noted(s.plan, send(s, { ...io, gh: write, read }, app));
+  } catch {
+    return stoppedApp(rule, 'unknown');
   }
 }
 
 // ---------------------------------------------------------------- main
 
-/** The real parts of app mode: the files beside the poster and under the home folder, the helper by dynamic import, and a runner of the real gh. App mode needs the pin and the helper the install put in the home folder (S4), so a checkout's copy, which always has a helper beside it, stays the owner's with the switch off. */
-function realApp(env, tmp) {
-  const home = homedir();
+/** Whether a path is a regular file, not a link. */
+function regularFile(path) {
+  try {
+    return lstatSync(path).isFile();
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The home folder whose `.pact` folder holds this file: the poster reads the pact folder it is installed in, the one
+ * the install wrote, never one a session variable names (PACT-287 S3.D9).
+ */
+export const ownHome = () => dirname(dirname(dirname(fileURLToPath(import.meta.url))));
+
+/** The other home folders the account goes by: the one the environment names and the account's own entry. */
+function otherHomes() {
+  const homes = [];
+  for (const get of [() => homedir(), () => userInfo().homedir]) {
+    try {
+      const h = get();
+      if (typeof h === 'string' && h !== '') homes.push(h);
+    } catch {
+      // No such home: nothing to look for there.
+    }
+  }
+  return homes;
+}
+
+/**
+ * The real parts of app mode: the files of the pact folder this file is installed in, a check for a pin under the
+ * account's other homes, and a runner of a program by its path in exactly the environment given. `run` stands in for
+ * the process call in tests.
+ * @param {{ home?: string, others?: string[], tmp?: string, run?: Function }} [opts]
+ */
+export function realApp({ home = ownHome(), others = otherHomes(), tmp = tmpdir(), run } = {}) {
   return {
-    has: () => existsSync(pinFile(home)) && existsSync(join(home, '.pact', 'tools', 'gh-app.mjs')) && existsSync(join(dirname(fileURLToPath(import.meta.url)), 'gh-app.mjs')),
-    load: () => import('./gh-app.mjs'),
-    helperIo: mod => mod.realIo({ env }),
-    makeGh: (e, gh) => makeGh({ env: e, tmp, gh }),
+    home,
+    has: () => existsSync(pinFile(home)),
+    elsewhere: () => others.some(h => existsSync(pinFile(h))),
+    readText: path => {
+      const r = readText(path);
+      return r.rule ? null : r.text;
+    },
+    isFile: regularFile,
+    makeGh: (e, file) => makeGh({ env: e, tmp, run, gh: file, exact: true }),
   };
 }
 
 async function main() {
   const env = { ...process.env };
   const tmp = tmpdir();
-  const r = await postAsApp(process.argv.slice(2), { gh: makeGh({ env, tmp }), env, app: realApp(env, tmp) });
+  const r = await postAsApp(process.argv.slice(2), { gh: makeGh({ env, tmp }), env, app: realApp({ tmp }) });
   process.stdout.write(`${r.lines.join('\n')}\n`);
   process.exitCode = r.code;
 }

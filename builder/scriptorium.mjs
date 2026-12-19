@@ -277,7 +277,7 @@ function buildFiles(state) {
   if (state.session !== null) config.settings = { ...config.settings, [PACT.session.name]: state.session };
   // #482: the window is written only when it differs from the default; Off writes 0.
   if (state.compact !== PACT.compact.def) config.settings = { ...config.settings, [PACT.compact.name]: state.compact };
-  // #603: the agent-identity switch is written only when on. gh-app never goes into the tools list: the switch alone installs it.
+  // #603: the agent-identity switch is written only when on. It never goes into the tools list.
   if (state.identity !== PACT.identitySwitch.def) config.settings = { ...config.settings, [PACT.identitySwitch.name]: state.identity };
   // PACT-162: the setup offer's switch is written only when off.
   if (state.offer !== PACT.offerSwitch.def) config.settings = { ...config.settings, [PACT.offerSwitch.name]: state.offer };
@@ -800,7 +800,7 @@ function savedConfig(state) {
 
 /** The rules file as the renderer configures it, the notice's fingerprint left to the install. */
 function configuredRules(config, files) {
-  const { templates, open } = PACT.harness;
+  const { templates, open, aliases } = PACT.harness;
   const set = config.settings || {};
   const fill = { 'config-notice': ['', NOTICE_SHOWN] };
   for (const name of [PACT.setting.name, PACT.session.name]) {
@@ -808,7 +808,7 @@ function configuredRules(config, files) {
     fill[name] = set[name] === false ? [] : templates[name].map(l => l.replace('${n}', set[name]));
   }
   for (const tool of config.tools || []) if (templates[`tool-${tool}`]) fill[`tool-${tool}`] = templates[`tool-${tool}`];
-  if (set[PACT.identitySwitch.name] === true) fill['tool-gh-app'] = templates['tool-gh-app'];
+  if (set[PACT.identitySwitch.name] === true) fill['tool-agent-identity'] = templates['tool-agent-identity'];
   if (set[PACT.offerSwitch.name] !== false && !(config.commandsOff || []).includes('inscribe')) fill['setup-offer'] = templates['setup-offer'];
   const blocks = Object.fromEntries((config.edits || []).map(e => [e.mark, files.find(f => f.path === `blocks/${e.file}`).text.slice(0, -1).split('\n')]));
   if (config.sensitive) blocks.sensitive = fillSensitive(PACT.parts.text.sensitive, config.sensitive).split('\n');
@@ -816,14 +816,16 @@ function configuredRules(config, files) {
   let skip = null;
   for (const line of PACT.harness.rules.split('\n')) {
     const m = /^( *)<!-- pact:(begin|end) ([a-z][a-z0-9-]*) -->$/.exec(line);
-    if (m && m[3] === skip && m[2] === 'end') skip = null;
+    // A mark's older name reads as the mark it became (PACT-287 S3.D13).
+    const mark = m ? (Object.hasOwn(aliases, m[3]) ? aliases[m[3]] : m[3]) : null;
+    if (m && mark === skip && m[2] === 'end') skip = null;
     else if (skip) continue;
-    else if (!m || !open.includes(m[3])) out.push(line);
+    else if (!m || !mark || !open.includes(mark)) out.push(line);
     else if (m[2] === 'begin') {
-      const made = fill[m[3]] || (blocks[m[3]] && blocks[m[3]].map(l => `${m[1]}${l}`));
+      const made = fill[mark] || (blocks[mark] && blocks[mark].map(l => `${m[1]}${l}`));
       if (made) {
         out.push(...made);
-        skip = m[3];
+        skip = mark;
       }
     }
   }
@@ -3287,7 +3289,7 @@ function boot() {
         { class: 'vl-tool-bar vl-tool-bar--stack' },
         el('h3', { class: 'section-title', text: 'Agent identity' }),
         identityRow(),
-        el('p', { class: 'vl-annot', text: `Off by default. On, the next install adds the gh-app helper to ~/.pact/tools/ and installs cross-harness identity guarding. For Claude Code, it sets GIT_CONFIG_GLOBAL and GIT_TERMINAL_PROMPT in ~/.claude/settings.json, installs the PreToolUse guard hook there, and checks gh-app.mjs setup (github.json and gh-app-claude.gitconfig) at install time, refusing if your own env already sets either key. For Codex and Antigravity, it installs ~/.pact/guard/, merges each harness's PreToolUse guard hook (~/.codex/hooks.json and ~/.gemini/config/hooks.json) to check pins lazily and block unpinned gh and git writes (with Antigravity's overwrite prompt on simple run_command git writes), and adds each provider's rule to its rendered rules file. Turning it off removes only the pact's recorded env keys, guard files and hooks. Your own terminal is unaffected. Installing is your decision, in chat.` }),
+        el('p', { class: 'vl-annot', text: `Off by default. On, the next install installs gh-app-auth with gh, pinned by version and digest, and sets each harness up to act on GitHub as its own app. For Claude Code and Codex, it sets GIT_CONFIG_GLOBAL, GH_APP_AUTH_CONFIG and the gh keys in the harness's environment, so git to github.com and gh app-auth exec run as the app; for Antigravity, the rules give the per-command forms, and its guard denies bare gh and git. The install checks each app's setup and refuses where it differs. Turning it off removes only what the install wrote; gh-app-auth, its configs and its keyring items stay for you to remove. Your own terminal is unaffected. Installing is your decision, in chat.` }),
       ),
       el(
         'section',

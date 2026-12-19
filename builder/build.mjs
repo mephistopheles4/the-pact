@@ -249,6 +249,17 @@ function listFrom(src, name, file = 'gate/render-core.mjs') {
 }
 
 /**
+ * An open mark's older names, each to the mark it became, from MARK_ALIASES in gate/render-core.mjs's text (PACT-287
+ * S3.D13): a rules file or a fill that names the older mark reads as the newer.
+ * @returns {Record<string, string>}
+ */
+function aliasesFrom(src) {
+  const m = /const MARK_ALIASES = Object\.freeze\(\{([^}]*)\}\)/.exec(src);
+  if (!m) fail('gate/render-core.mjs no longer declares MARK_ALIASES as a frozen object');
+  return Object.fromEntries([...m[1].matchAll(/'([^']*)': '([^']*)'/g)].map(x => [x[1], x[2]]));
+}
+
+/**
  * The usage-pause setting's range, default and off value (false, #501), read from gate/render-core.mjs's text.
  * @returns {{ name: string, min: number, max: number, def: number, off: boolean, text?: string }}
  */
@@ -343,12 +354,13 @@ function templateLines(renderSrc, re, name, number = 'N') {
  * stands at its place under a label saying what.
  */
 function rulesText(src, renderSrc) {
+  const aliases = aliasesFrom(renderSrc);
   // Reads a fixed-template part's lines from the renderer: a pact tool's, or the setup offer's.
   const toolLines = mark => templateLines(renderSrc, new RegExp(`mark: '${mark}',\\s*template: Object\\.freeze\\(\\[([\\s\\S]*?)\\]\\)`), mark);
   const before = {
     'tool-poster': ['[Only while the poster is on, under Settings:]', ...toolLines('tool-poster')],
     'tool-cleaner': ['[Only while the cleaner is on, under Settings:]', ...toolLines('tool-cleaner')],
-    'tool-gh-app': ['[Only while agent-identity is on, under Settings:]', ...toolLines('tool-gh-app')],
+    'tool-agent-identity': ['[Only while agent-identity is on, under Settings:]', ...toolLines('tool-agent-identity')],
     'tool-signet': ['[Only while signet is on, under Settings:]', ...toolLines('tool-signet')],
     'setup-offer': ['[Only while the setup offer (under Settings) and /pact:inscribe are both on:]', ...toolLines('setup-offer')],
     'usage-pause': ['[The percentage is yours to set or turn off, under Settings:]'],
@@ -362,8 +374,9 @@ function rulesText(src, renderSrc) {
     if (line.trim() === '<!-- pact:models -->') return ["[Each harness's own models are named here.]"];
     const m = MARK_RE.exec(line);
     if (!m) return [line];
-    if (m[2] === 'begin') return before[m[3]] ?? [];
-    return PART_MARKS.includes(m[3]) ? ['[End of the editable part.]'] : [];
+    const mark = aliases[m[3]] ?? m[3];
+    if (m[2] === 'begin') return before[mark] ?? [];
+    return PART_MARKS.includes(mark) ? ['[End of the editable part.]'] : [];
   }).join('\n');
 }
 
@@ -400,7 +413,8 @@ function harnessData(root, src, renderSrc) {
     defaultCommands: [...DEFAULT_COMMANDS],
     rules: src,
     open: listFrom(renderSrc, 'OPEN_MARKS'),
-    templates: { 'usage-pause': setting('USAGE_TEMPLATE'), 'usage-pause-session': setting('SESSION_TEMPLATE'), 'tool-poster': tool('tool-poster'), 'tool-cleaner': tool('tool-cleaner'), 'tool-gh-app': tool('tool-gh-app'), 'tool-signet': tool('tool-signet'), 'setup-offer': tool('setup-offer') },
+    aliases: aliasesFrom(renderSrc),
+    templates: { 'usage-pause': setting('USAGE_TEMPLATE'), 'usage-pause-session': setting('SESSION_TEMPLATE'), 'tool-poster': tool('tool-poster'), 'tool-cleaner': tool('tool-cleaner'), 'tool-agent-identity': tool('tool-agent-identity'), 'tool-signet': tool('tool-signet'), 'setup-offer': tool('setup-offer') },
     commands: Object.fromEntries(readdirSync(join(root, 'pact', 'commands')).filter(f => f.endsWith('.md')).sort().map(f => [f.slice(0, -3), read(`pact/commands/${f}`)])),
   };
 }
