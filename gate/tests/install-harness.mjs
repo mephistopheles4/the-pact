@@ -225,7 +225,7 @@ export function install(repo, home, { apply = false, path, env = {}, extra = [],
 // cores load fresh from that path: a planted edit is always the one that runs.
 // A dirty tree, or an option this path doesn't model, takes install()'s real
 // bootstrap. The bootstrap's own controls are tested through install(). An apply
-// that marks the identity step runs the test repo's planted stand-in here, as
+// that marks the identity step mirrors the test repo's planted stand-in here, as
 // the bootstrap would (PACT-307).
 // gate/install.mjs's KEEP and NPM_KEEP, and its staged-path filter; install-run-call.test.mjs holds them equal.
 export const BOOT_KEEP = ['PATH', 'SystemRoot', 'windir', 'HOME', 'USERPROFILE', 'TEMP', 'TMP', 'TMPDIR'];
