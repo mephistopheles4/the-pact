@@ -134,6 +134,8 @@ export const GUARD_RULES = Object.freeze([
     'git --config-env sets git config from a variable, and could take git off the app. NEXT: run git without it.', { program: 'git' }),
   identityRow('identity-git-env-set', 'envSet', ['GIT_CONFIG*', 'GIT_SSL_NO_VERIFY', 'GIT_ASKPASS', 'SSH_ASKPASS', 'GIT_SSH*'],
     'Setting or clearing a GIT_CONFIG, askpass or GIT_SSH variable, or GIT_SSL_NO_VERIFY, could take git off the app or off its checks. NEXT: run git with the environment the install wrote.'),
+  identityRow('identity-gh-env-set', 'envSet', ['GH_CONFIG_DIR', 'GH_HOST', 'GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN'],
+    `Setting or clearing GH_CONFIG_DIR, GH_HOST or a token variable could run gh as someone other than the app. NEXT: run gh as ${GH_APP_WRITE}, with the environment the install wrote.`),
   identityRow('identity-app-env', 'envSet', ['GH_APP_*'],
     `Setting or clearing a GH_APP_ variable changes how gh-app-auth runs. NEXT: run gh as ${GH_APP_WRITE}, with the environment the install wrote.`),
   identityRow('identity-app-key', 'contains', ['gh-app-auth:'],
