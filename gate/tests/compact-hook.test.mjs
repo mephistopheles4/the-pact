@@ -15,13 +15,13 @@ const SOURCE = join(REPO, 'pact', 'hooks', 'compact-handoff.mjs');
 const SID = 'abc-123';
 
 /** A temp home with the script installed in it, and a transcript whose last assistant entry holds `used` tokens of context (split across the three usage fields). */
-function setup(t, used = 0, { deps = true } = {}) {
+function setup(t, used = 0, { deps = true, loader = true } = {}) {
   const h = tempDir(t, 'pact-hook-home-');
   mkdirSync(join(h, '.pact', 'hooks'), { recursive: true });
   const script = join(h, '.pact', 'hooks', 'compact-handoff.mjs');
   cpSync(SOURCE, script);
   // PACT-297: the hook reads headings with the pact's packages, through the loader and the deps folder beside hooks/.
-  cpSync(join(REPO, 'pact', 'deps-load.mjs'), join(h, '.pact', 'deps-load.mjs'));
+  if (loader) cpSync(join(REPO, 'pact', 'deps-load.mjs'), join(h, '.pact', 'deps-load.mjs'));
   if (deps) symlinkSync(join(REPO, 'pact', 'deps'), join(h, '.pact', 'deps'), 'junction');
   const transcript = join(h, 'transcript.jsonl');
   const entry = (type, u) => JSON.stringify({ type, message: { usage: u } });
@@ -205,15 +205,22 @@ test('PACT-297: a "## " line inside a fence stays in its section, and a fenced "
   // A fenced copy of the heading is text: nothing is lifted, and the file comes back as it is.
   writeFileSync(handoff(ctx), '# Hand-off\n\n```\n## Standing yeses\n```\n');
   assert.ok(context(run(ctx, SS)).additionalContext.endsWith('\n\n# Hand-off\n\n```\n## Standing yeses\n```\n'));
+  // Only a level-2 heading whose whole text is the name is the section: not level 1, and not one with markup in it.
+  for (const head of ['# Standing yeses', '## Standing *yeses*']) {
+    writeFileSync(handoff(ctx), `${head}\n- y\n`);
+    assert.ok(context(run(ctx, SS)).additionalContext.endsWith(`\n\n${head}\n- y\n`), head);
+  }
 });
 
 // PACT-290 decision 3: a hook must not block a session, so with no packages it fails open and writes nothing.
-test('PACT-297: with no deps folder, SessionStart exits 0 and prints nothing', t => {
-  const ctx = setup(t, 10, { deps: false });
-  mkdirSync(ctx.dir, { recursive: true });
-  writeFileSync(handoff(ctx), '## Standing yeses\n- "Go."\n');
-  const r = run(ctx, { hook_event_name: 'SessionStart', source: 'compact' });
-  assert.deepEqual([r.code, r.out, r.err], [0, '', '']);
+test('PACT-297: with no deps folder, or no loader, SessionStart exits 0 and prints nothing', t => {
+  for (const opts of [{ deps: false }, { deps: false, loader: false }]) {
+    const ctx = setup(t, 10, opts);
+    mkdirSync(ctx.dir, { recursive: true });
+    writeFileSync(handoff(ctx), '## Standing yeses\n- "Go."\n');
+    const r = run(ctx, { hook_event_name: 'SessionStart', source: 'compact' });
+    assert.deepEqual([r.code, r.out, r.err], [0, '', ''], JSON.stringify(opts));
+  }
 });
 
 test('PACT-241 C2: SessionStart (compact) brings the owner\'s skills back inside the Standing yeses, and the agent\'s skills section second, word for word, from anywhere in the file, within 512 bytes; with no yeses it comes first', t => {
