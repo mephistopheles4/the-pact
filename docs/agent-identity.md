@@ -37,13 +37,15 @@ provider you use:
 1. **Make the app** on GitHub, under your own settings, Developer settings,
    GitHub Apps. Turn the webhook off and subscribe to no events. Give it
    repository permissions on contents, pull requests and issues (read and
-   write) and metadata (read), and nothing else. Keep it private.
+   write) and metadata (read): the pact's steps use those. You may grant
+   more; every token the app gets carries every permission you grant it.
+   Keep it private.
 2. **Make a fresh private key** on the app's page. GitHub downloads it as a
    `.pem` file.
 3. **Install the app** on selected repositories or on all of them. On all of
    them, you accept that a token that leaks reaches every repository the
-   installation covers, for the hour it lives, bounded by the app's
-   permissions and your rulesets.
+   installation covers, for the hour it lives, bounded by the permissions
+   you granted the app and your rulesets.
 4. **Turn the switch on and run the dry run.** Set `"agent-identity": true`
    under `settings` in `~/.pact/config.json`, or tick it in the builder's
    Settings, then run the
@@ -135,8 +137,8 @@ token, a key or a file's content.
   config, must show exactly one app, named by its slug, with one pattern,
   `github.com/<owner>/`, and its key in the keyring. Then, as you, it reads
   `users/<owner>`, `users/<slug>[bot]` and `apps/<slug>`: the app's id must be
-  the config's, its owner you, with no webhook event and no permission beyond
-  contents, pull requests, issues and metadata. Then, as the app through
+  the config's, its owner you, with no webhook event. It takes whatever
+  permissions you granted the app. Then, as the app through
   `exec`, it reads the installation on the pact clone's own repository (or
   `the-pact` under your account), and the step prints whether the installation
   covers selected repositories or all of them.
@@ -247,11 +249,12 @@ Your own login and credentials stay on the machine, and these routes stay open:
   on every repository its installation covers, for about an hour. A command
   the child runs can print it into the transcript, and from there it can reach
   a hand-off, a record, a post body, or the `gh` error line the poster prints;
-  the poster's scan doesn't see it. The named permissions, which the install
-  checks, bound what such a token can do, and the installation's repositories
-  bound where it reaches. On an installation on all repositories, you accept
-  that it reaches every repository the installation covers, for its hour,
-  bounded by the app's permissions and your rulesets.
+  the poster's scan doesn't see it. The permissions you granted the app
+  bound what such a token can do, and the installation's repositories bound
+  where it reaches. The app is yours and private, and so is the choice: you
+  accept that a token that leaks carries every permission you granted and
+  reaches every repository the installation covers, for its hour, bounded by
+  those permissions and your rulesets.
 - **A Claude Code or Codex session that loses `GH_APP_AUTH_CONFIG`** acts as
   Antigravity's app, whose config is gh-app-auth's default. The state check
   denies the next shell call.

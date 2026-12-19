@@ -5,8 +5,8 @@
 //   node gate/install-identity.mjs --home <path> --provider <claude|codex|antigravity>
 // It installs gh-app-auth with gh, pinned by tag and by digest; checks that the
 // provider's app keeps its key in the keyring, names one pattern for the
-// pinned owner, takes no event, asks no permission beyond the named list and
-// is installed on selected repositories; then writes ~/.pact/github.json and
+// pinned owner, takes no event, and reads its installation, on selected
+// repositories or all of them; then writes ~/.pact/github.json and
 // the provider's agent gitconfig, and reads the helpers back under the agent
 // environment. The pact uses only `exec` and the helper, configured by the
 // install. Every decision is a function in install-core.mjs. Each refusal is
@@ -204,7 +204,7 @@ export function identityStep({ home, provider, env, clone = null, platform = pro
     } catch {}
     const instProblem = core.identityInstallProblem(instDoc);
     if (instProblem) stop(instProblem.rule, instProblem.why);
-    say(`${botLogin} (app ${app.app_id}): key in the keyring, no events, permissions within the named list, installed on ${instDoc.repository_selection} repositories`);
+    say(`${botLogin} (app ${app.app_id}): key in the keyring, no events, installed on ${instDoc.repository_selection} repositories`);
 
     // The pin record and the agent gitconfig, each written whole, then the read-back (S3.D3, S3.D6).
     const pinFile = at(home, '.pact/github.json');

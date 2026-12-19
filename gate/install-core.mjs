@@ -405,7 +405,6 @@ export const NEXT_FOR = Object.freeze({
   'identity-app-id': IDENTITY_SETUP,
   'identity-app-owner': 'NEXT: the owner sets up an app they own, with the command the dry run printed, then runs the install again.',
   'identity-app-events': "NEXT: the owner turns off the app's webhook and every event on its GitHub page, then runs the install again.",
-  'identity-app-permissions': "NEXT: the owner takes the permissions the line names off the app on its GitHub page, then runs the install again.",
   'identity-pin-owner': `NEXT: set up every provider's app for the same owner, or move ~/.pact/github.json aside, ${DRY_AGAIN}`,
   'identity-readback': IDENTITY_AGAIN,
   'identity-write': IDENTITY_AGAIN,
@@ -2840,8 +2839,6 @@ export function ghAppAuthAsset(platform, arch) {
 export const GH_APP_AUTH_DATA_REL = '.config/gh/extensions/gh-app-auth';
 /** The files the install expects in that folder: the default config, Antigravity's. Anything else there is refused. */
 export const GH_APP_AUTH_DATA_KNOWN = Object.freeze(['config.yml']);
-/** The permissions an agent app may hold (PACT-287 S3.D6); any other refuses. */
-export const IDENTITY_APP_PERMISSIONS = Object.freeze(['contents', 'pull_requests', 'issues', 'metadata']);
 /** The repository the installation read runs against when the pact clone's origin is not under the pinned owner. */
 export const IDENTITY_CHECK_REPO = 'the-pact';
 /**
@@ -3260,17 +3257,14 @@ export function identityPatternOwner(patterns) {
 
 /**
  * The checks on a public `apps/<slug>` read (PACT-287 S3.D6): its id is the config's app id, its owner the pinned
- * owner, it takes no webhook event, and it asks no permission beyond IDENTITY_APP_PERMISSIONS. The first that fails,
- * as { rule, why } naming no value but the permission, or null.
+ * owner, and it takes no webhook event. Its permissions are the owner's to grant, so any pass (ADR 0216). The first
+ * that fails, as { rule, why } naming no value, or null.
  */
 export function identityAppProblem(app, { appId, ownerId }) {
   if (!app || typeof app !== 'object') return { rule: 'identity-read', why: "GitHub's answer for the app is not one the install reads." };
   if (app.id !== appId) return { rule: 'identity-app-id', why: "the app GitHub names by this slug has another app id than the config's." };
   if (app.owner?.id !== ownerId) return { rule: 'identity-app-owner', why: 'the app is owned by another account than the pinned owner.' };
   if (!Array.isArray(app.events) || app.events.length > 0) return { rule: 'identity-app-events', why: 'the app subscribes to webhook events; an agent app takes none.' };
-  const perms = app.permissions && typeof app.permissions === 'object' ? Object.keys(app.permissions) : null;
-  const extra = perms === null ? ['(unreadable)'] : perms.filter(p => !IDENTITY_APP_PERMISSIONS.includes(p)).sort();
-  if (extra.length) return { rule: 'identity-app-permissions', why: `the app asks for permissions beyond ${IDENTITY_APP_PERMISSIONS.join(', ')}: ${extra.join(', ')}.` };
   return null;
 }
 
