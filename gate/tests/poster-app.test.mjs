@@ -549,8 +549,11 @@ function child(t, { pin, as = null } = {}) {
 // PACT-287 C10: the real entry script reads the pin from the account's own home folder, which HOME and USERPROFILE don't move.
 test('the poster file run as a child ignores a pin under the home folder its environment names', t => {
   const bad = child(t, { pin: 'not json' });
+  // The child must have run to its result line, so the absent lines below mean something.
+  assert.match(bad.stdout.trimEnd().split('\n').at(-1) ?? '', /^RESULT: /, `status ${bad.status}: ${bad.stdout}${bad.stderr}`);
   assert.ok(!bad.stdout.includes('REFUSED pin/check'), bad.stdout + bad.stderr);
   assert.ok(!bad.stdout.includes('not json'));
   const pinned = child(t, { pin: pinText({ claude: appEntry('claude') }), as: BOT });
+  assert.match(pinned.stdout.trimEnd().split('\n').at(-1) ?? '', /^RESULT: /, `status ${pinned.status}: ${pinned.stdout}${pinned.stderr}`);
   assert.ok(!pinned.stdout.includes(DRY_APP), pinned.stdout + pinned.stderr);
 });
