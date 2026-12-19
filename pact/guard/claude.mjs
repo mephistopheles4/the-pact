@@ -13,7 +13,7 @@
 
 import { writeSync } from 'node:fs';
 
-const FAILURES = ['input', 'size', 'call', 'table', 'guard', 'pin', 'internal'];
+const FAILURES = ['input', 'size', 'call', 'table', 'guard', 'internal'];
 const INPUT_MAX = 8 * 1024 * 1024;
 const LENS_MODEL = 'A lens runs on the model its own file sets. Make the same Agent call again without `model`.';
 const TABLE = new URL('./rules.json', import.meta.url);
@@ -76,8 +76,6 @@ try {
       const met = guard.answerCall({
         command: input.tool_input.command,
         provider: 'claude',
-        cwd: Object.hasOwn(input, 'cwd') ? input.cwd : undefined,
-        canOverwrite: false,
         env: process.env,
         tableFile: TABLE,
         shell: input.tool_name === 'PowerShell' ? 'powershell' : 'bash',
