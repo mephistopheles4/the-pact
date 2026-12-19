@@ -19,19 +19,31 @@ export function rootDepsProblems(manifest) {
   return DEP_KEYS.filter(k => Object.hasOwn(manifest, k));
 }
 
+/** The only files pact/deps holds in the repo. */
+export const DEPS_FILES = Object.freeze(['audit-ignore.json', 'package-lock.json', 'package.json']);
+
+/** What a staged pact/deps holds beyond its own files, which npm would read (a shrinkwrap, an .npmrc). @param {string[]} names */
+export const extraDepsFiles = names => names.filter(f => !DEPS_FILES.includes(f));
+
 const SHA512 = /^sha512-[A-Za-z0-9+/]{86}==$/;
+const NAME_RE = /^(?:@[a-z0-9~-][a-z0-9._~-]*\/)?[a-z0-9~-][a-z0-9._~-]*$/;
+const SEMVER_RE = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
 
 /**
  * The lockfile entries taken from anywhere but their own name and version on
  * npm's registry, without a sha512 hash, with an install script, or as a link.
  * A git or file entry fails the registry match.
- * @param {{ packages?: Record<string, { version?: string, resolved?: string, integrity?: string, hasInstallScript?: boolean, link?: boolean }> }} lock
+ * @param {{ lockfileVersion?: number, dependencies?: unknown, packages?: Record<string, { version?: string, resolved?: string, integrity?: string, hasInstallScript?: boolean, link?: boolean }> }} lock
  * @returns {string[]}
  */
 export function lockProblems(lock) {
+  // npm 7's format only: an older one has a `dependencies` tree npm may read instead of `packages`.
+  if (lock.lockfileVersion !== 3 || 'dependencies' in lock) return ['(the lockfile format: npm 7 or later, lockfileVersion 3)'];
   return Object.entries(lock.packages ?? {}).flatMap(([path, e]) => {
     if (path === '') return [];
     const name = path.slice(path.lastIndexOf('node_modules/') + 'node_modules/'.length);
+    // A name and a version that can't walk the registry URL elsewhere (`..`, `/`).
+    if (!NAME_RE.test(name) || !SEMVER_RE.test(e.version ?? '')) return [path];
     const want = `https://registry.npmjs.org/${name}/-/${name.split('/').at(-1)}-${e.version}.tgz`;
     const ok = e.resolved === want && SHA512.test(e.integrity ?? '') && e.hasInstallScript !== true && e.link !== true;
     return ok ? [] : [path];
@@ -72,6 +84,9 @@ export function npmEnv(/** @type {Record<string, string | undefined>} */ env) {
 /** The keys gate/install.mjs passes the runner beyond its own allow-list, so npm can get them. */
 export const NPM_ENV_KEYS = Object.freeze([...NPM_KEEP, 'http_proxy', 'https_proxy', 'no_proxy']);
 
+/** What every npm call the install makes carries: no network, no update check, no log file. */
+export const LOCAL = Object.freeze(['--offline', '--no-update-notifier', '--logs-max=0']);
+
 // Every call: no dev packages, no script, no bin link, no log file, nothing else asked of the registry.
 const QUIET = ['--omit=dev', '--ignore-scripts', '--no-bin-links', '--logs-max=0', '--no-update-notifier', '--no-audit', '--no-fund'];
 
@@ -84,7 +99,8 @@ export function npmArgs(/** @type {string} */ command, /** @type {'offline' | 'f
 export function shownRegistry(/** @type {string} */ text) {
   try {
     const u = new URL(String(text).trim());
-    return `${u.origin}${u.pathname}`;
+    // The origin alone: some registries put a token, or a private org's name, in the path.
+    return u.pathname === '/' ? `${u.origin}/` : `${u.origin}/…`;
   } catch {
     return '(a registry npm gave in a form the install does not print)';
   }

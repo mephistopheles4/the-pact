@@ -437,7 +437,7 @@ parts:
 - **`Install from commit …`.** The commit it would install. Compare it with
   the commit the repository page shows.
 - **`Packages: …`.** The npm beside this Node, the registry it would fetch
-  from, and whether it ran from npm's cache only or with `--fetch`; then
+  from (its origin only, since a path can hold a token), and whether it ran from npm's cache only or with `--fetch`; then
   whether `~/.pact/deps/node_modules` is up to date or will be installed. See
   [The pact's packages](#the-pacts-packages).
 - **`Check: passed on commit …`.** If the check fails, the script refuses and

@@ -5,7 +5,8 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { DEPS_DIR_REL, findNpm, lockProblems, nativeFile, NPM_ENV_KEYS, npmArgs, npmEnv, npmErrorCode, rootDepsProblems, shownRegistry, treeHash, treeMatchesLock } from '../deps.mjs';
+import { DEPS_DIR_REL, DEPS_FILES, extraDepsFiles, findNpm, lockProblems, nativeFile, NPM_ENV_KEYS, npmArgs, npmEnv, npmErrorCode, rootDepsProblems, shownRegistry, treeHash, treeMatchesLock } from '../deps.mjs';
+import * as core from '../install-core.mjs';
 import * as io from '../install-io.mjs';
 import { REPO } from './text.mjs';
 import { tempDir } from './tree.mjs';
@@ -18,12 +19,17 @@ test("deps: pact/deps's lockfile takes each package from npm's registry, by hash
   assert.deepEqual(lockProblems(lock), []);
   // npm would take an npm-shrinkwrap.json over the lockfile, and another registry from an .npmrc.
   const tracked = execFileSync('git', ['ls-files', '-z', DEPS_DIR_REL], { cwd: REPO, encoding: 'utf8' }).split('\0').filter(Boolean);
-  assert.deepEqual(tracked, ['audit-ignore.json', 'package-lock.json', 'package.json'].map(f => `${DEPS_DIR_REL}/${f}`));
+  assert.deepEqual(tracked, DEPS_FILES.map(f => `${DEPS_DIR_REL}/${f}`));
 });
 
 for (const [label, plant] of [
   ['from another host', e => (e.resolved = e.resolved.replace('registry.npmjs.org', 'registry.example.org'))],
   ['under another name', e => (e.resolved = e.resolved.replaceAll('yaml', 'yarnl'))],
+  ['at another version', e => (e.version = '2.9.0')],
+  ['by a version that walks the registry URL elsewhere', e => {
+    e.version = '2.9.1/../../evil/-/evil-1.0.0';
+    e.resolved = 'https://registry.npmjs.org/yaml/-/yaml-2.9.1/../../evil/-/evil-1.0.0.tgz';
+  }],
   ['with no hash', e => delete e.integrity],
   ['with a sha1 hash only', e => (e.integrity = 'sha1-2jmj7l5rSw0yVb/vlWAYkK/YBwk=')],
   ['with an install script', e => (e.hasInstallScript = true)],
@@ -81,7 +87,8 @@ test('npmArgs: every npm ci omits dev packages, runs no script, links no bin, wr
 });
 
 test('bad case: the printed registry drops a user, a password, a query and a hash', () => {
-  assert.equal(shownRegistry('https://ann:s3cret@registry.example.org/npm/?token=abc#x\n'), 'https://registry.example.org/npm/');
+  assert.equal(shownRegistry('https://ann:s3cret@registry.example.org/npm/?token=abc#x\n'), 'https://registry.example.org/…');
+  assert.equal(shownRegistry('https://npm-proxy.fury.io/T0KEN/acme/'), 'https://npm-proxy.fury.io/…');
   assert.equal(shownRegistry('https://registry.npmjs.org/'), 'https://registry.npmjs.org/');
   assert.equal(shownRegistry('not a url :s3cret'), '(a registry npm gave in a form the install does not print)');
 });
@@ -152,6 +159,7 @@ test('bad case: the install refuses, as deps-not-cached, when npm offline finds 
   assert.ok(cli, 'this Node has its npm beside it');
   const got = io.npmCi({ dir, mode: 'offline', env: { ...npmEnv(process.env), npm_config_cache: cache }, cli });
   assert.equal(got?.rule, 'deps-not-cached', JSON.stringify(got));
+  assert.match(core.nextFor('deps-not-cached') ?? '', /--fetch/, 'its next step names --fetch');
 });
 
 test('bad case: the swap refuses a link where ~/.pact/deps/node_modules goes, and changes nothing', t => {
@@ -165,4 +173,11 @@ test('bad case: the swap refuses a link where ~/.pact/deps/node_modules goes, an
   assert.equal(got?.rule, 'deps-link');
   assert.deepEqual(readdirSync(depsHome), ['node_modules']);
   assert.deepEqual(readdirSync(elsewhere), []);
+});
+
+test('bad case: the install finds a file in pact/deps npm would read beside the lockfile, and an old-format lockfile', () => {
+  assert.deepEqual(extraDepsFiles([...DEPS_FILES, 'npm-shrinkwrap.json', '.npmrc']), ['npm-shrinkwrap.json', '.npmrc']);
+  assert.deepEqual(extraDepsFiles([...DEPS_FILES]), []);
+  assert.equal(lockProblems({ ...lockFile(), lockfileVersion: 1 }).length, 1);
+  assert.equal(lockProblems({ ...lockFile(), dependencies: {} }).length, 1);
 });

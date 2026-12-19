@@ -156,19 +156,39 @@ export function yamlReadsAsNonText(/** @type {string} */ v) {
   if (v === 'y' || v === 'n' || v === 'Y' || v === 'N' || YAML_DATE_RE.test(v)) return true;
   // A missing package throws here, before the try, so it is never read as a refused value.
   const lib = yaml();
-  const folded = v.toLowerCase().replaceAll('_', '');
-  for (const form of folded === v ? [v] : [v, folded]) {
-    for (const schema of YAML_SCHEMAS) {
-      let got;
-      try {
-        got = lib.parse(form, { schema, strict: true, prettyErrors: false });
-      } catch {
-        return true;
-      }
-      if (typeof got !== 'string') return true;
+  // As the hand-written rules did: a word in any case, and a number with its
+  // sign kept and its underscores dropped, in any case (1_000, 0X1F, .NaN).
+  const sign = v[0] === '-' || v[0] === '+' ? v[0] : '';
+  const lower = v.toLowerCase();
+  const bare = sign + lower.slice(sign.length).replaceAll('_', '');
+  return reads(lib, v, SCALAR) || reads(lib, lower, SCALAR) || (/^[0-9.]/.test(bare.slice(sign.length)) && reads(lib, bare, ['number']));
+}
+
+const SCALAR = ['object', 'boolean', 'number'];
+
+/**
+ * True when the yaml package reads `form`, as the value of a key on its own line, as one of
+ * `kinds` or a date under either schema. Null counts under the core schema only: the 1.1
+ * schema's float rule reads `.` and `e3` as null, which no loader the harness uses does.
+ * A value that isn't one scalar there is left to seam A's line rules.
+ */
+function reads(/** @type {any} */ lib, /** @type {string} */ form, /** @type {string[]} */ kinds) {
+  return YAML_SCHEMAS.some(schema => {
+    let got;
+    try {
+      got = lib.parse(`k: ${form}`, { schema, strict: true, prettyErrors: false });
+    } catch {
+      return false;
     }
-  }
-  return false;
+    if (got === null || typeof got !== 'object' || Object.keys(got).length !== 1 || !('k' in got)) return false;
+    const k = got.k;
+    if (k instanceof Date) return true;
+    if (k === null) return schema === 'core' && kinds.includes('object') && form.trim() !== '';
+    // The 1.1 float rule also takes `e3` and `.`, as NaN; a written .nan is one, and so is an
+    // empty base number such as `0x_`, which the 1.1 int rule takes.
+    if (typeof k === 'number' && Number.isNaN(k) && !/nan|^[-+]?0[xbo]/i.test(form)) return false;
+    return typeof k !== 'object' && kinds.includes(typeof k);
+  });
 }
 
 function parseQuoted(raw) {

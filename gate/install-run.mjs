@@ -7,7 +7,7 @@
 // are shown, and the bootstrap's clock stops the whole run until CHECKS DONE.
 // Every decision is a function in install-core.mjs; every read and write is
 // in install-io.mjs. No error's own text is ever printed.
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, unlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, unlinkSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -175,6 +175,9 @@ async function main() {
 
   // PACT-290: the pact's packages, installed by Node's own npm into the stage's pact/deps before any check imports one.
   const stageDeps = live(stage, 'pact/deps');
+  // npm would read an npm-shrinkwrap.json over the lockfile, and an .npmrc as its config.
+  const extra = deps.extraDepsFiles(readdirSync(stageDeps));
+  if (extra.length) throw new core.Refusal('deps-lock', `pact/deps holds ${core.formatPlain(extra[0])}, which npm would read; it holds only ${deps.DEPS_FILES.join(', ')}.`);
   const lockBytes = readFileSync(join(stageDeps, 'package-lock.json'));
   let lock;
   try {
@@ -188,9 +191,9 @@ async function main() {
   if (npm.cli === null) throw new core.Refusal('deps-npm-missing', `this Node has no npm beside it; the install looked at ${npm.tried.map(core.formatPlain).join(' and ')}.`);
   const npmCli = npm.cli;
   const npmEnv = deps.npmEnv(process.env);
-  const major = deps.npmMajor(deps.runNpm(npmCli, ['--version'], stageDeps, npmEnv).out);
+  const major = deps.npmMajor(deps.runNpm(npmCli, ['--version', ...deps.LOCAL], stageDeps, npmEnv).out);
   if (major === null || major < 10) throw new core.Refusal('deps-npm-old', `the npm beside this Node is ${major === null ? 'of a version the install could not read' : `npm ${major}`}; the install needs npm 10 or later.`);
-  const registry = deps.shownRegistry(deps.runNpm(npmCli, ['config', 'get', 'registry'], stageDeps, npmEnv).out.split('\n')[0]);
+  const registry = deps.shownRegistry(deps.runNpm(npmCli, ['config', 'get', 'registry', ...deps.LOCAL], stageDeps, npmEnv).out.split('\n')[0]);
   say(`Packages: npm ${major} beside this Node, registry ${core.formatPlain(registry)}, ${opts.fetch ? 'fetching what the cache lacks (--fetch)' : 'from the cache only'}`);
   const ciFailed = io.npmCi({ dir: stageDeps, mode: opts.fetch ? 'fetch' : 'offline', env: npmEnv, cli: npmCli });
   if (ciFailed) throw new core.Refusal(ciFailed.rule, ciFailed.why);

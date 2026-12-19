@@ -33,6 +33,7 @@ test('the audit gate passes a high advisory excepted with a reason and a current
 
 for (const [label, over, rule] of [
   ['that has expired', { expires: '2026-12-17' }, 'expired'],
+  ['that is dated after today', { added: '2029-01-01', expires: '2029-01-30' }, 'future'],
   ['that runs past 30 days', { expires: '2027-01-10' }, 'too-long'],
   ['with no reason', { reason: ' ' }, 'shape'],
   ['that is no GHSA id', { ghsa: 'CVE-2026-1' }, 'shape'],
@@ -61,6 +62,8 @@ test('the audit gate as CI runs it: a failure exits 1 with a NEXT line and a las
   assert.match(ok.stdout, /(?:^|\n)RESULT: pass\n$/);
   // The repo's own file parses and holds only well-formed exceptions.
   const own = spawnSync(process.execPath, [join(REPO, 'gate', 'audit.mjs'), '--from', join(dir, 'report.json'), '--today', TODAY], { encoding: 'utf8' });
+  assert.equal(own.status, 1, own.stdout + own.stderr);
+  assert.match(own.stdout, /\nRESULT: fail\n$/);
   assert.doesNotMatch(own.stdout, /FAIL (shape|too-long)/);
 });
 
@@ -68,4 +71,8 @@ test('the audit gate as CI runs it: a failure exits 1 with a NEXT line and a las
 test('the audit gate reads every npm lockfile the repo tracks, and no other', () => {
   const locks = execFileSync('git', ['ls-files', '-z', '*package-lock.json'], { cwd: REPO, encoding: 'utf8' }).split('\0').filter(p => p && p !== 'gate/tests/fixtures/linux/deps/package-lock.json');
   assert.deepEqual(locks.map(p => p.slice(0, -'/package-lock.json'.length)).sort(), [...LOCK_DIRS].sort());
+});
+
+test('the audit gate takes an exception on its last day', () => {
+  assert.deepEqual(auditProblems(REPORT, { exceptions: [entry({ added: '2026-12-01', expires: TODAY })] }, TODAY), []);
 });

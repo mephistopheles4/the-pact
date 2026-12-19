@@ -65,6 +65,7 @@ export function auditProblems(report, ignore, today) {
   (ignore?.exceptions ?? []).forEach((e, index) => {
     const ok = e && GHSA_RE.test(e.ghsa) && typeof e.reason === 'string' && e.reason.trim() !== '' && !Number.isNaN(day(e.added)) && !Number.isNaN(day(e.expires));
     if (!ok) return out.push({ rule: 'shape', index });
+    if (day(e.added) > day(today)) return out.push({ rule: 'future', ghsa: e.ghsa });
     if (day(e.expires) - day(e.added) > MAX_DAYS * DAY_MS) return out.push({ rule: 'too-long', ghsa: e.ghsa });
     if (day(e.expires) < day(today)) return out.push({ rule: 'expired', ghsa: e.ghsa });
     if (!found.has(e.ghsa)) return out.push({ rule: 'stale', ghsa: e.ghsa });
@@ -80,6 +81,7 @@ const NEXT = {
   advisory: 'NEXT: update the package to a fixed version in the lockfile that holds it (or override it, as site/package.json does), or add an exception with its reason to pact/deps/audit-ignore.json, expiring within 30 days.',
   shape: 'NEXT: give each exception in pact/deps/audit-ignore.json a GHSA id, a reason, and added and expires dates as YYYY-MM-DD.',
   'too-long': 'NEXT: set the exception to expire at most 30 days after it was added; renew it then with a fresh reason.',
+  future: 'NEXT: date the exception the day it is added, so its 30 days start then.',
   expired: 'NEXT: update the package if a fix is out; otherwise renew the exception with a fresh reason and dates.',
   stale: 'NEXT: delete the exception from pact/deps/audit-ignore.json: the advisory no longer applies.',
   run: 'NEXT: run this again; if npm still fails, run npm audit --prefix <folder> --package-lock-only by hand to see why.',

@@ -224,7 +224,8 @@ flowchart LR
 - messages to cloud or Remote Control sessions
 - an account whose token a session holds, and an agent app's installation token
 - anything else a session sends off the machine: a push, a fetch or search (`clef setup --yes`'s requests), or a connector call
-- an install dry run with `--fetch`: the names and versions of the pact's packages npm's cache lacks, sent to the registry its `Packages:` line names, with any credential npm's own config holds for that registry
+- an install dry run with `--fetch`: the names and versions of the pact's packages npm's cache lacks, sent to the registry its `Packages:` line names, with any credential npm's own config holds for that registry, and npm's user agent (npm's and Node's versions, the OS, whether it runs in CI); every other npm call the install makes is offline
+- `node gate/audit.mjs` run by hand: the lockfiles of `pact/deps`, `typecheck` and `site`, sent to npm's audit endpoint on the registry the owner's npm config names, with that config's credential (CI's audit job holds none)
 - a Codex or Antigravity session's context sent to OpenAI or Google (the rules, pins, private tracker text, hand-offs, private code, and any secret or personal detail it reads among them)
 - with `signet` on, for each provider set up with Proton Pass: each use's reason and the items it used, sent to Proton Pass, and each provider's agent token, sent to Proton Pass at login
 - with `signet` on, for each provider set up with 1Password: its service-account token, sent to 1Password on every `op` call, the items each `run` reads, and the device and client details `op` sends; each use's reason stays in signet's local log

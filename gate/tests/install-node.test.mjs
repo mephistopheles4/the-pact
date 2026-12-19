@@ -4,10 +4,12 @@
 // cover the bootstrap's own controls and every install-io path.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { chmodSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { applyBound, commitAll, git, home, install, listTree, makeRepo, nodeEnv, passed, refused, sharedInstall, sharedRepo, spawnNodeInstall, spawnNodeInstallAsync, WIN } from './install-harness.mjs';
+import { treeHash } from '../deps.mjs';
 import { runCore } from './gate-run.mjs';
 import { tempDir } from './tree.mjs';
 import { forClaude, skipUnlessLinuxCi } from './text.mjs';
@@ -59,6 +61,8 @@ test('node: --apply installs the files byte for byte, writes the record and the 
   assert.equal(record.commit, git(repo, 'rev-parse', 'HEAD').trim());
   // #482: the default install records the window it set (C1).
   assert.deepEqual(Object.keys(record), ['commit', 'digest', 'harnesses', 'config', 'files', 'entries', 'gate', 'deps']);
+  // PACT-290: the packages' record names the lockfile they came from and the tree on disk.
+  assert.deepEqual(record.deps, { lockfile: createHash('sha256').update(readFileSync(join(repo, 'pact', 'deps', 'package-lock.json'))).digest('hex'), tree: treeHash(join(h, '.pact', 'deps', 'node_modules')).hash });
   assert.deepEqual(record.entries.filter(e => e.key === 'autoCompactWindow').map(e => e.value), [400000]);
   const agents = record.files.filter(f => f.path.startsWith('.claude/agents/'));
   assert.equal(agents.length, readdirSync(join(repo, 'pact', 'agents')).length);

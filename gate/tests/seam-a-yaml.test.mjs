@@ -36,15 +36,11 @@ const CORPUS = ['Read', 'Glob', 'Grep', 'Bash', 'WebFetch', 'opus', 'sonnet', 'h
   '1.5', '.5', '+.5', '1.', '0.', '1e3', '1.2e+3', '1_0.5', '.inf', '-.inf', '+.inf', '.Inf', '.INF', '.NaN', '.nan',
   '12:30', '1:20:30', '190:20:30.15', '1:5', '1:05', '24:00', '1:2:3:4', '1:2.5', '+12:30', '-12:30',
   '2024-01-01', '2024-1-1', '2024-13-40', '2024-01-01T10:00:00Z', '2024-01-01 10:00', '2024-01-01 foo'];
-// What the yaml package refuses beyond the old rules: kept short, and each a value no agent file means as text.
-const ONLY_NOW = ['.', 'e3'];
+// Values the yaml package reads differently from the old rules unless seam A folds them as
+// those rules did: its 1.1 float rule (`.`, `e3`), document markers, and a stray underscore or sign.
+const EDGES = ['.', 'e3', 'E3', '.e3', '-e5', 'e+92', '+.', '-.', '+.E1', '---', '...', '-', 'NULL_', '_', '_+8', 'e_7', 'aa:', 'n:', '7:', 'a: b', 'a:b', '? a'];
 
-test('PACT-290: seam A still refuses every plain value the old YAML rules refused', () => {
-  const loosened = CORPUS.filter(v => before(v) && !yamlReadsAsNonText(v));
-  assert.deepEqual(loosened, []);
-});
-
-test('PACT-290: the values seam A now refuses beyond the old rules are the listed ones, and the plain names pass', () => {
-  assert.deepEqual([...CORPUS, ...ONLY_NOW].filter(v => !before(v) && yamlReadsAsNonText(v)), ONLY_NOW);
-  for (const v of ['Read', 'Glob', 'opus', 'sonnet', 'v1.2', '1.2.3']) assert.equal(yamlReadsAsNonText(v), false, v);
+test('PACT-290: seam A refuses a plain value exactly when the old YAML rules did', () => {
+  const differs = [...CORPUS, ...EDGES].filter(v => before(v) !== yamlReadsAsNonText(v));
+  assert.deepEqual(differs, []);
 });
