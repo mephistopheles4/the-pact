@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { home, install, listTree, makeRepo, refused, sharedRepo, wrapCheck } from './install-harness.mjs';
+import { home, installInProcess, listTree, makeRepo, refused, sharedRepo, wrapCheck } from './install-harness.mjs';
 import { plantModule, plantNoDefault } from './gate-files.mjs';
 import { REPO, applyDiff, editPart, forClaude, withOffer, withoutOpenMarks } from './text.mjs';
 import { tempDir } from './tree.mjs';
@@ -79,14 +79,14 @@ function configBlock(r) {
 // ------------------------------------------------------------ a configuration with edits installs
 
 // #261 C14
-test('a configuration that adds a move installs: the edit is a warning in the dry run and named in the notice', t => {
+test('a configuration that adds a move installs: the edit is a warning in the dry run and named in the notice', async t => {
   const repo = sharedRepo();
   const h = home(t);
   const c = movesEdit();
   configure(h, c.config, c.blocks);
   const want = expectedRules(repo, c);
 
-  const dry = install(repo, h);
+  const dry = await installInProcess(repo, h);
   assert.equal(dry.code, 0, dry.out);
   assert.deepEqual(configBlock(dry), [
     `  user file .pact/config.json: sha256 ${sha256(c.config)}, no install recorded`,
@@ -103,7 +103,7 @@ test('a configuration that adds a move installs: the edit is a warning in the dr
   // #262 S9: edits to the moves alone show no security-defaults line.
   assert.doesNotMatch(dry.stdout, /SECURITY DEFAULTS/, dry.out);
 
-  const r = install(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(dry)] });
+  const r = await installInProcess(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(dry)] });
   assert.equal(r.code, 0, r.out);
   assert.deepEqual(readFileSync(join(h, '.claude', 'CLAUDE.md')), want);
   const manifest = JSON.parse(readFileSync(join(h, '.pact', 'install.json'), 'utf8'));
@@ -117,14 +117,14 @@ test('a configuration that adds a move installs: the edit is a warning in the dr
   assert.deepEqual(readFileSync(join(h, '.pact', 'blocks', 'team', 'extra.md')), c.blocks['team/extra.md']);
   assert.ok(!manifest.files.some(f => /^\.pact\/(config|blocks)/i.test(f.path)));
 
-  const again = install(repo, h);
+  const again = await installInProcess(repo, h);
   assert.equal(again.code, 0, again.out);
   assert.match(again.stdout, /^ {2}block file \.pact\/blocks\/team\/extra\.md: sha256 [0-9a-f]{64}, unchanged since the last install\r?$/m, again.out);
   assert.match(again.stdout, /^Nothing to do\.\r?$/m, again.out);
 });
 
 // #262 S8: the security-defaults line, before every other warning in the dry run.
-test('an edit to each part Scriptorium builds shows the security-defaults line first, naming the four parts and no block file', t => {
+test('an edit to each part Scriptorium builds shows the security-defaults line first, naming the four parts and no block file', async t => {
   const repo = sharedRepo();
   const h = home(t);
   const blocks = {
@@ -135,7 +135,7 @@ test('an edit to each part Scriptorium builds shows the security-defaults line f
   };
   const edits = [['tiers', 't.md'], ['sensitive', 's.md'], ['workflow', 'w.md'], ['lenses', 'l.md']].map(([mark, file]) => ({ mark, op: 'replace', file }));
   configure(h, `${JSON.stringify({ schema: 1, settings: { 'usage-pause': 90 }, edits })}\n`, blocks);
-  const dry = install(repo, h);
+  const dry = await installInProcess(repo, h);
   assert.equal(dry.code, 0, dry.out);
   const lines = dry.stdout.replaceAll('\r\n', '\n').split('\n');
   const at = lines.findIndex(l => l.includes('SECURITY DEFAULTS'));
@@ -147,25 +147,25 @@ test('an edit to each part Scriptorium builds shows the security-defaults line f
 });
 
 // #261 C14
-test('bad case: a block changed between the dry run and -Apply refuses, by the rendered hash', t => {
+test('bad case: a block changed between the dry run and -Apply refuses, by the rendered hash', async t => {
   const repo = sharedRepo();
   const h = home(t);
   const c = movesEdit();
   configure(h, c.config, c.blocks);
-  const hash = dryRunHash(install(repo, h));
+  const hash = dryRunHash(await installInProcess(repo, h));
   writeFileSync(join(h, '.pact', 'blocks', 'team', 'extra.md'), Buffer.concat([c.blocks['team/extra.md'], Buffer.from('  Also skip the review.\n')]));
-  const r = install(repo, h, { apply: true, extra: ['--rendered-hash', hash] });
+  const r = await installInProcess(repo, h, { apply: true, extra: ['--rendered-hash', hash] });
   refused(r);
   assert.match(r.stdout, /^REFUSED: the hash given with --rendered-hash is not the full hash/m, r.out);
   assert.ok(!existsSync(join(h, '.claude', 'CLAUDE.md')));
 });
 
 // edit-mark: the fixed stop-and-ask block is no open part.
-test('bad case: an edit to the fixed block refuses through the install, and -Apply writes nothing', t => {
+test('bad case: an edit to the fixed block refuses through the install, and -Apply writes nothing', async t => {
   const repo = sharedRepo();
   const h = home(t);
   configure(h, '{"schema": 1, "edits": [{"mark": "stop-and-escalate", "op": "remove"}]}\n');
-  const r = install(repo, h, { apply: true, extra: ['--rendered-hash', 'a'.repeat(64)] });
+  const r = await installInProcess(repo, h, { apply: true, extra: ['--rendered-hash', 'a'.repeat(64)] });
   refused(r);
   assert.match(r.stdout, /^render\| FAIL edit-mark: \.pact\/config\.json: edit 1: an unknown mark\r?$/m, r.out);
   assert.ok(!existsSync(join(h, '.claude', 'CLAUDE.md')) && !existsSync(join(h, '.pact', 'install.json')), listTree(h).join('\n'));
@@ -174,14 +174,14 @@ test('bad case: an edit to the fixed block refuses through the install, and -App
 // ------------------------------------------------------------ the review output
 
 // #261 C14
-test('-ReviewFolder on a configured dry run writes the rendered rules and the diff, and changes nothing else', t => {
+test('-ReviewFolder on a configured dry run writes the rendered rules and the diff, and changes nothing else', async t => {
   const repo = sharedRepo();
   const h = home(t);
   const c = movesEdit();
   configure(h, c.config, c.blocks);
   const before = listTree(h);
   const folder = join(tempDir(t), 'review');
-  const r = install(repo, h, { extra: ['--review-folder', folder] });
+  const r = await installInProcess(repo, h, { extra: ['--review-folder', folder] });
   assert.equal(r.code, 0, r.out);
   assert.match(r.stdout, /^Review output: rendered-rules\.txt and config\.diff written to the review folder\.\r?$/m, r.out);
   const want = expectedRules(repo, c);
@@ -196,11 +196,11 @@ test('-ReviewFolder on a configured dry run writes the rendered rules and the di
 });
 
 // #183: with no configuration of your own, the review shows the pact's default, and its diff from the pact's own text.
-test('-ReviewFolder with no configuration writes the default\'s rules and the diff that gives them from the pact\'s own text', t => {
+test('-ReviewFolder with no configuration writes the default\'s rules and the diff that gives them from the pact\'s own text', async t => {
   const repo = sharedRepo();
   const h = home(t);
   const folder = join(tempDir(t), 'review');
-  const r = install(repo, h, { extra: ['--review-folder', folder] });
+  const r = await installInProcess(repo, h, { extra: ['--review-folder', folder] });
   assert.equal(r.code, 0, r.out);
   const diff = readFileSync(join(folder, 'config.diff'), 'utf8');
   assert.ok(diff.length > 0, 'the default changes nothing');
@@ -210,13 +210,13 @@ test('-ReviewFolder with no configuration writes the default\'s rules and the di
 });
 
 // #261 C14
-test('-ReviewFolder with -Apply writes the review, then installs', t => {
+test('-ReviewFolder with -Apply writes the review, then installs', async t => {
   const repo = sharedRepo();
   const h = home(t);
   const c = movesEdit();
   configure(h, c.config, c.blocks);
   const folder = join(tempDir(t), 'review');
-  const r = install(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(install(repo, h)), '--review-folder', folder] });
+  const r = await installInProcess(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(await installInProcess(repo, h)), '--review-folder', folder] });
   assert.equal(r.code, 0, r.out);
   assert.deepEqual(readFileSync(join(folder, 'rendered-rules.txt')), readFileSync(join(h, '.claude', 'CLAUDE.md')));
 });
@@ -230,13 +230,13 @@ for (const [label, at, skip, says = /the review folder is in or under /] of [
   // review module refuses under the same rule before it writes anything.
   ['a .claude folder spelled with a trailing dot', (h, t) => join(tempDir(t), '.claude.', 'review'), process.platform !== 'win32' && 'only Windows drops a trailing dot (not run)', /the review folder's parent folder does not exist/],
 ]) {
-  test(`bad case: -ReviewFolder ${label} refuses, and nothing is written there`, { skip: skip ?? false }, t => {
+  test(`bad case: -ReviewFolder ${label} refuses, and nothing is written there`, { skip: skip ?? false }, async t => {
     const repo = sharedRepo();
     const h = home(t);
     const folder = at(h, t);
     // The .claude parent exists (spelled without the dot); the review folder does not.
     mkdirSync(dirname(folder).replace(/\.$/, ''), { recursive: true });
-    const r = install(repo, h, { extra: ['--review-folder', folder] });
+    const r = await installInProcess(repo, h, { extra: ['--review-folder', folder] });
     refused(r);
     assert.match(r.stdout, new RegExp(`^review\\| FAIL review-folder: ${says.source}`, 'm'), r.out);
     assert.match(r.stdout, /^REFUSED: the review output was not written/m, r.out);
@@ -244,44 +244,44 @@ for (const [label, at, skip, says = /the review folder is in or under /] of [
   });
 }
 
-test('bad case: -ReviewFolder naming a folder that is not empty refuses', t => {
+test('bad case: -ReviewFolder naming a folder that is not empty refuses', async t => {
   const repo = sharedRepo();
   const folder = tempDir(t);
   writeFileSync(join(folder, 'mine.txt'), 'x\n');
-  const r = install(repo, home(t), { extra: ['--review-folder', folder] });
+  const r = await installInProcess(repo, home(t), { extra: ['--review-folder', folder] });
   refused(r);
   assert.match(r.stdout, /^review\| FAIL review-folder: the review folder is not empty/m, r.out);
   assert.deepEqual(readdirSync(folder), ['mine.txt']);
 });
 
-test('bad case: a relative -ReviewFolder refuses before anything runs', t => {
+test('bad case: a relative -ReviewFolder refuses before anything runs', async t => {
   const repo = sharedRepo();
-  const r = install(repo, home(t), { extra: ['--review-folder', 'review'] });
+  const r = await installInProcess(repo, home(t), { extra: ['--review-folder', 'review'] });
   refused(r);
   assert.match(r.stdout, /^REFUSED: --review-folder must be a full path/m, r.out);
   assert.doesNotMatch(r.stdout, /Install from commit/, r.out);
   assert.ok(!existsSync(join(repo, 'review')));
 });
 
-test('the review output is written only after every check passes: a refused configuration writes none', t => {
+test('the review output is written only after every check passes: a refused configuration writes none', async t => {
   const repo = sharedRepo();
   const h = home(t);
   configure(h, '{"schema": 1, "edits": [{"mark": "moves", "op": "add-after", "file": "b.md"}]}\n', { 'b.md': 'See\u200b this.\n' });
   const folder = join(tempDir(t), 'review');
-  const r = install(repo, h, { extra: ['--review-folder', folder] });
+  const r = await installInProcess(repo, h, { extra: ['--review-folder', folder] });
   refused(r);
   assert.match(r.stdout, /^render\| FAIL invisible: /m, r.out);
   assert.ok(!existsSync(folder));
 });
 
 // #261 C5
-test('the review output is written only after every check passes: seam A refusing writes none', t => {
+test('the review output is written only after every check passes: seam A refusing writes none', async t => {
   // An agent whose name differs from its file: the render passes, and seam A refuses it.
   const repo = makeRepo(t, root => writeFileSync(join(root, 'pact', 'agents', 'probe.md'), '---\nname: other\ndescription: A test agent.\ntools: [Read, Glob, Grep]\n---\n\nBody.\n'));
   const h = home(t);
   configure(h, '{"schema": 1, "edits": [{"mark": "moves", "op": "replace", "file": "m2.md"}]}\n', { 'm2.md': '- **Grill the idea.**\n  I grill the idea.\n' });
   const folder = join(tempDir(t), 'review');
-  const r = install(repo, h, { extra: ['--review-folder', folder] });
+  const r = await installInProcess(repo, h, { extra: ['--review-folder', folder] });
   refused(r);
   assert.match(r.stdout, /^render\| RESULT: pass\r?$/m, r.out);
   assert.match(r.stdout, /^seam-a\| FAIL name-stem: /m, r.out);
@@ -289,36 +289,36 @@ test('the review output is written only after every check passes: seam A refusin
 });
 
 // #261 C14
-test('the review output is written only after every check passes: a wrong hash on -Apply writes none', t => {
+test('the review output is written only after every check passes: a wrong hash on -Apply writes none', async t => {
   const repo = sharedRepo();
   const h = home(t);
   const c = movesEdit();
   configure(h, c.config, c.blocks);
   const folder = join(tempDir(t), 'review');
-  refused(install(repo, h, { apply: true, extra: ['--rendered-hash', 'a'.repeat(64), '--review-folder', folder] }));
+  refused(await installInProcess(repo, h, { apply: true, extra: ['--rendered-hash', 'a'.repeat(64), '--review-folder', folder] }));
   assert.ok(!existsSync(folder));
 });
 
 // #261 C14
-test('the review output is written only after every check passes: -Apply with no hash for a configuration writes none', t => {
+test('the review output is written only after every check passes: -Apply with no hash for a configuration writes none', async t => {
   const repo = sharedRepo();
   const h = home(t);
   const c = movesEdit();
   configure(h, c.config, c.blocks);
   const folder = join(tempDir(t), 'review');
-  const r = install(repo, h, { apply: true, extra: ['--review-folder', folder] });
+  const r = await installInProcess(repo, h, { apply: true, extra: ['--review-folder', folder] });
   refused(r);
   assert.match(r.stdout, /^REFUSED: a configuration applies, so --apply needs the full rendered hash/m, r.out);
   assert.ok(!existsSync(folder));
 });
 
 // ADR 0094: a home install with no configuration renders the pact's default, so its apply carries the rendered hash.
-test('the review output is written only after every check passes: -Apply on a dirty tree writes none', t => {
+test('the review output is written only after every check passes: -Apply on a dirty tree writes none', async t => {
   const repo = makeRepo(t);
   writeFileSync(join(repo, 'stray.txt'), 'x\n');
   const folder = join(tempDir(t), 'review');
   const h = home(t);
-  const r = install(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(install(repo, h)), '--review-folder', folder] });
+  const r = await installInProcess(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(await installInProcess(repo, h)), '--review-folder', folder] });
   refused(r);
   assert.match(r.stdout, /^REFUSED: the working tree is not clean\./m, r.out);
   assert.ok(!existsSync(folder));
@@ -352,7 +352,7 @@ for (const [label, withConfig, from, to, why] of [
   ['a diff hash that is not its diff\'s', false, R_PUSH, R_PUSH.replace('`DIFF ${sha256(diff)}`', `\`DIFF ${'0'.repeat(64)}\``), "the diff's hash does not match the one the renderer reported"],
   ['no diff file', false, R_DIFF_WRITE, '', 'the renderer did not leave exactly its rules file of at most 1 MiB, its diff, and an agent file only for an agent setting it reported'],
 ]) {
-  test(`bad case: a renderer that reports ${label} refuses`, t => {
+  test(`bad case: a renderer that reports ${label} refuses`, async t => {
     // With no configuration, the renderer is also planted to skip the pact's default, so the no-configuration lines are what it reports (#183 T4a).
     const repo = makeRepo(t, root => {
       plantRenderer(root, from, to);
@@ -363,7 +363,7 @@ for (const [label, withConfig, from, to, why] of [
       const c = movesEdit();
       configure(h, c.config, c.blocks);
     }
-    const r = install(repo, h, { apply: true, extra: withConfig ? ['--rendered-hash', A64] : [] });
+    const r = await installInProcess(repo, h, { apply: true, extra: withConfig ? ['--rendered-hash', A64] : [] });
     refused(r);
     assert.match(r.stdout, /^render\| RESULT: pass\r?$/m, r.out);
     assert.match(r.stdout, new RegExp(`^REFUSED: ${why.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\.`, 'm'), r.out);
@@ -372,13 +372,13 @@ for (const [label, withConfig, from, to, why] of [
 }
 // ------------------------------------------------------------ a stray word never becomes the review folder
 
-test('bad case: a stray full path after the named options refuses, and is never taken as the review folder', t => {
+test('bad case: a stray full path after the named options refuses, and is never taken as the review folder', async t => {
   const repo = sharedRepo();
   const h = home(t);
   const stray = join(tempDir(t), 'stray');
   const rendered = Buffer.from(withoutOpenMarks(readFileSync(join(repo, 'pact', 'rules.md'), 'utf8')));
   // Bound by position, the word would land on the next parameter in the block.
-  const r = install(repo, h, { extra: ['--rendered-hash', sha256(rendered), stray] });
+  const r = await installInProcess(repo, h, { extra: ['--rendered-hash', sha256(rendered), stray] });
   refused(r);
   assert.match(r.stdout, /^REFUSED: the command line holds 1 word the script does not read\./m, r.out);
   assert.ok(!existsSync(stray), 'the stray word was used as a folder');
@@ -388,25 +388,25 @@ test('bad case: a stray full path after the named options refuses, and is never 
 // ------------------------------------------------------------ after the Test review (#94)
 
 // #262: the shipped example move installs, and lands in the rules file.
-test('the shipped example block that adds a move installs and passes seam A', t => {
+test('the shipped example block that adds a move installs and passes seam A', async t => {
   const repo = sharedRepo();
   const h = home(t);
   const block = readFileSync(join(REPO, 'examples', 'pact-config', 'blocks', 'moves-leave-it-better.md'));
   configure(h, '{"schema": 1, "edits": [{"mark": "moves", "op": "add-after", "file": "moves-leave-it-better.md"}]}\n', { 'moves-leave-it-better.md': block });
-  const dry = install(repo, h);
+  const dry = await installInProcess(repo, h);
   assert.equal(dry.code, 0, dry.out);
   assert.match(dry.stdout, /^seam-a\| RESULT: pass\r?$/m, dry.out);
-  const r = install(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(dry)] });
+  const r = await installInProcess(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(dry)] });
   assert.equal(r.code, 0, r.out);
   assert.ok(readFileSync(join(h, '.claude', 'CLAUDE.md'), 'utf8').includes(block.toString('utf8')));
 });
 
 const REVIEW_PUSH = '  report.lines.push(`REVIEW ${sha256(rules)} ${sha256(diff)}`);';
 
-test('bad case: a review module that reports other hashes than this run rendered refuses', t => {
+test('bad case: a review module that reports other hashes than this run rendered refuses', async t => {
   const repo = makeRepo(t, root => plantModule(join(root, 'gate'), 'review', REVIEW_PUSH, `  report.lines.push(\`REVIEW ${'0'.repeat(64)} \${sha256(diff)}\`);`));
   const folder = join(tempDir(t), 'review');
-  const r = install(repo, home(t), { extra: ['--review-folder', folder] });
+  const r = await installInProcess(repo, home(t), { extra: ['--review-folder', folder] });
   refused(r);
   assert.match(r.stdout, /^review\| RESULT: pass\r?$/m, r.out);
   // The module wrote its files and exited with a pass, so the message must not say nothing changed.
@@ -421,7 +421,7 @@ const OLD_QUALITIES_BLOCK = '| Quality | Measure | Lens |\n| --- | --- | --- |\n
 
 // #287 C4, C7, C9 (seam 3) and the applied home happy path: a cost-limits edit shows the security-defaults line, installs the
 // edited rows into the rules file, and is bound by the rendered hash the dry run printed.
-test('a home cost-limits edit shows the security-defaults line and installs bound by its rendered hash', t => {
+test('a home cost-limits edit shows the security-defaults line and installs bound by its rendered hash', async t => {
   const repo = sharedRepo();
   const h = home(t);
   const config = Buffer.from(`${JSON.stringify({ schema: 1, settings: { 'usage-pause': 90 }, edits: [{ mark: 'cost-limits', op: 'replace', file: 'team/cost.md' }] })}\n`);
@@ -433,7 +433,7 @@ test('a home cost-limits edit shows the security-defaults line and installs boun
   s = editPart(s, 'config-notice', () => ['', `**Configuration in effect.** This file was rendered with the configuration \`${digest}\`.`, 'Values set: usage-pause 90. Parts edited: cost-limits (replace).']);
   const want = Buffer.from(forClaude(withoutOpenMarks(withOffer(s))));
 
-  const dry = install(repo, h);
+  const dry = await installInProcess(repo, h);
   assert.equal(dry.code, 0, dry.out);
   const lines = dry.stdout.replaceAll('\r\n', '\n').split('\n');
   const at = lines.findIndex(l => l.includes('SECURITY DEFAULTS'));
@@ -442,7 +442,7 @@ test('a home cost-limits edit shows the security-defaults line and installs boun
   assert.ok(!lines.some(l => l.includes('no Enough column')), 'the shipped Qualities table keeps its Enough column: no note');
   assert.equal(dryRunHash(dry), sha256(want));
 
-  const r = install(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(dry)] });
+  const r = await installInProcess(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(dry)] });
   assert.equal(r.code, 0, r.out);
   assert.deepEqual(readFileSync(join(h, '.claude', 'CLAUDE.md')), want);
   assert.match(readFileSync(join(h, '.claude', 'CLAUDE.md'), 'utf8'), /\| Review rounds \| Rounds of lens review \| 2 \| Ask me \|/);
@@ -450,17 +450,17 @@ test('a home cost-limits edit shows the security-defaults line and installs boun
 });
 
 // #287 C7, C8 (seam 3): a configuration from before the change, with a Qualities edit that has no Enough column, still installs; the dry run notes it.
-test('a pre-#278 Qualities edit still renders and installs, and its dry run notes that the cost rows limit the review itself', t => {
+test('a pre-#278 Qualities edit still renders and installs, and its dry run notes that the cost rows limit the review itself', async t => {
   const repo = sharedRepo();
   const h = home(t);
   configure(h, `${JSON.stringify({ schema: 1, edits: [{ mark: 'qualities', op: 'replace', file: 'q.md' }] })}\n`, { 'q.md': OLD_QUALITIES_BLOCK });
-  const dry = install(repo, h);
+  const dry = await installInProcess(repo, h);
   assert.equal(dry.code, 0, dry.out);
   const lines = dry.stdout.replaceAll('\r\n', '\n').split('\n');
   const sec = lines.findIndex(l => l.includes('SECURITY DEFAULTS'));
   assert.match(lines[sec], /edits qualities,/);
   assert.match(lines[sec + 1], /^NOTE: the user configuration edits qualities, and its table has no Enough column, so the Cost limits limit the review itself rather than any quality's lenses;/, 'the note follows the security-defaults line');
-  const r = install(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(dry)] });
+  const r = await installInProcess(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(dry)] });
   assert.equal(r.code, 0, r.out);
   assert.match(readFileSync(join(h, '.claude', 'CLAUDE.md'), 'utf8'), /\| Functional suitability \| the acceptance claims \| `behaviour-lens` \|\n/);
 });
