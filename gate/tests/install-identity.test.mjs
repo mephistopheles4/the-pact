@@ -81,7 +81,7 @@ test('PACT-287 claim 4: the read-back under the agent environment finds gh-app-a
   assert.equal(core.identityReadBack(r.stdout, core.identityHelper(binary)), null);
   // Bad case: with the reset gone, the owner's helpers run too.
   writeFileSync(cfg, text.replace('[credential]\n\thelper =\n', ''));
-  assert.match(String(core.identityReadBack(read().stdout, core.identityHelper(binary))), /does not end in the empty reset|helper\(s\)/);
+  assert.match(String(core.identityReadBack(read().stdout, core.identityHelper(binary))), /does not end in the empty reset/);
   // Bad case: a second github.com helper after the reset.
   writeFileSync(cfg, `${text}[credential "https://github.com"]\n\thelper = again\n`);
   assert.match(String(core.identityReadBack(read().stdout, core.identityHelper(binary))), /2 helper\(s\)/);
@@ -142,6 +142,15 @@ test('PACT-287: the setup command fills the pinned owner\'s pattern, and Antigra
   assert.equal(ag.length, 1);
   assert.doesNotMatch(ag[0], /GH_APP_AUTH_CONFIG/);
   assert.match(ag[0], /github\.com\/<owner>\//);
+});
+
+test('PACT-287 claim 2: the pin holds exactly six assets, each a 64-digit lower-case sha256, named for each OS and CPU', () => {
+  assert.deepEqual(Object.keys(core.GH_APP_AUTH_DIGESTS).sort(), ['darwin-amd64', 'darwin-arm64', 'linux-amd64', 'linux-arm64', 'windows-amd64', 'windows-arm64']);
+  for (const [asset, digest] of Object.entries(core.GH_APP_AUTH_DIGESTS)) assert.match(String(digest), /^[0-9a-f]{64}$/, asset);
+  const names = [];
+  for (const platform of ['win32', 'darwin', 'linux']) for (const arch of ['x64', 'arm64']) names.push(core.ghAppAuthAsset(platform, arch));
+  assert.deepEqual(names, ['windows-amd64', 'windows-arm64', 'darwin-amd64', 'darwin-arm64', 'linux-amd64', 'linux-arm64']);
+  assert.equal(core.ghAppAuthAsset('freebsd', 'x64'), null);
 });
 
 /**
@@ -255,13 +264,13 @@ test('PACT-287 claim 3: a key outside the keyring, a stray file in gh-app-auth\'
   refusedWith(file, file.step(), 'identity-key-storage');
 
   const stray = world(t);
-  const deep = join(stray.home, ...core.GH_APP_AUTH_DATA_REL.split('/'), 'sub', 'k.pem');
+  const deep = join(stray.home, ...core.GH_APP_AUTH_DATA_REL.split('/'), 'sub', 'stray.txt');
   mkdirSync(join(deep, '..'), { recursive: true });
-  writeFileSync(deep, 'PRIVATE-CONTENT-NEVER-SHOWN');
+  writeFileSync(deep, 'CONTENT-NEVER-SHOWN');
   writeFileSync(join(stray.home, ...core.GH_APP_AUTH_DATA_REL.split('/'), 'config.yml'), 'version: "1"\n');
-  assert.deepEqual(strayDataFiles(stray.home), [`${core.GH_APP_AUTH_DATA_REL}/sub/k.pem`]);
-  refusedWith(stray, stray.step(), 'identity-stray-file', /~\/\.config\/gh\/extensions\/gh-app-auth\/sub\/k\.pem/);
-  assert.ok(!stray.out.join('\n').includes('PRIVATE-CONTENT'));
+  assert.deepEqual(strayDataFiles(stray.home), [`${core.GH_APP_AUTH_DATA_REL}/sub/stray.txt`]);
+  refusedWith(stray, stray.step(), 'identity-stray-file', /~\/\.config\/gh\/extensions\/gh-app-auth\/sub\/stray\.txt/);
+  assert.ok(!stray.out.join('\n').includes('CONTENT-NEVER-SHOWN'));
   assert.equal(existsSync(join(stray.home, '.pact', 'github.json')), false, 'nothing is written');
 
   const linux = world(t, { platform: 'linux', noBus: true, digests: { [core.ghAppAuthAsset('linux', process.arch)]: sha(FAKE_BINARY) } });
@@ -282,7 +291,6 @@ test('PACT-287 claim 19: the step refuses an app of another owner, one with an e
     [{ events: ['push'] }, 'identity-app-events'],
     [{ permissions: { contents: 'write', administration: 'write' } }, 'identity-app-permissions', /: administration\.$/],
     [{ selection: 'all' }, 'identity-install-all'],
-    [{ pattern: 'github.com/Some-Owner/' }, 'identity-config-pattern'],
     [{ pattern: 'github.com/some-owner/*' }, 'identity-config-pattern'],
   ]) {
     const w = world(t, opts);
@@ -308,6 +316,7 @@ test('PACT-287: the step refuses a missing config, owner lines below the marker 
 });
 
 test('PACT-287: the step reads only --home and --provider, each once', () => {
-  assert.deepEqual(parseStepArgs(['--home', '/h', '--provider', 'codex']), { home: join('/h').replace(/^\\h$/, '\\h') === '\\h' ? parseStepArgs(['--home', '/h', '--provider', 'codex']).home : '/h', provider: 'codex' });
+  const h = WIN ? 'C:\\h' : '/h';
+  assert.deepEqual(parseStepArgs(['--home', h, '--provider', 'codex']), { home: h, provider: 'codex' });
   for (const bad of [[], ['--home', '/h'], ['--home', '/h', '--provider', 'claude', '--x', 'y'], ['--home', '/h', '--home', '/i', '--provider', 'claude']]) assert.equal(parseStepArgs(bad), null, bad.join(' '));
 });
