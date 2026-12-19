@@ -1832,15 +1832,26 @@ function appAuthWords(prog, args) {
 
 const APP_AUTH_REASON = `The pact's guard blocks this gh-app-auth call: a session runs only its exec, its list and its help. NEXT: run gh as ${GH_FORM}, or gh app-auth list to see the apps; every other gh-app-auth command is the owner's, in their own terminal.`;
 const EXEC_CHILD_REASON = `The pact's guard blocks this gh app-auth exec: it runs gh and nothing else. NEXT: run ${GH_FORM}.`;
-const GIT_ESCAPE_REASON = "The pact's guard blocks git rebase -x and --exec, --upload-pack and --receive-pack: each runs a program, and git's push, fetch and pull run outside the sandbox. NEXT: run the git command without it.";
+const GIT_ESCAPE_REASON = "The pact's guard blocks git rebase -x and --exec, --upload-pack, --receive-pack and push's --exec, in any spelling git takes: each runs a program, and git's push, fetch and pull run outside the sandbox. NEXT: run the git command without it.";
 
-/** Whether git's words take `rebase -x`/`--exec`, or `--upload-pack`/`--receive-pack`, as spelled out in full: a mistake catch. */
+/**
+ * Whether git's words take `rebase -x`/`--exec`, `--upload-pack`, `--receive-pack` or push's `--exec`:
+ * spelled out in full on any subcommand, or shortened on push, fetch, pull and rebase. A mistake catch.
+ */
 function gitEscapeAt(/** @type {string[]} */ tokens, /** @type {number} */ at) {
   if (at >= tokens.length || programName(tokens[at]) !== 'git') return false;
   const words = tokens.slice(at + 1);
-  const named = (/** @type {string} */ n) => words.some(a => a === n || a.startsWith(`${n}=`));
   const sub = words.find((w, i) => !w.startsWith('-') && !GIT_GLOBAL_VALUE_OPTS.has(words[i - 1] ?? ''));
+  // git takes any unambiguous start of a long option's name, so on these `--rece=` is `--receive-pack=`;
+  // on the rest, only the full name counts, so `git add --u` keeps meaning `--update`.
+  const short = ['push', 'fetch', 'pull', 'rebase'].includes(sub ?? '');
+  const named = (/** @type {string} */ n) => words.some(a => {
+    const opt = a.startsWith('--') ? a.slice(2).split('=')[0] : '';
+    return opt.length > 0 && (short ? n.slice(2).startsWith(opt) : opt === n.slice(2));
+  });
   if (sub === 'rebase' && (named('--exec') || words.some(a => /^-[A-Za-z]*x/.test(a)))) return true;
+  // push's --exec is another name for --receive-pack.
+  if (sub === 'push' && named('--exec')) return true;
   return named('--upload-pack') || named('--receive-pack');
 }
 
