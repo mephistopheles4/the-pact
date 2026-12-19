@@ -1,0 +1,196 @@
+// The pact's npm packages (PACT-290): what the install, the test runner and the
+// gate's tests share about pact/deps/. The lockfile's shape, finding Node's own
+// npm, npm's environment and flags, the registry as printed, npm's error code,
+// and a hash of an installed tree. Node 24, ESM, node: built-ins only, so the
+// install can load it before any package is installed.
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, lstatSync, readFileSync, readdirSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+
+/** The folder that holds the manifest, the lockfile and the audit exceptions, in the repo and under ~/.pact. */
+export const DEPS_DIR_REL = 'pact/deps';
+
+/** Keys a package.json may use to have npm install packages: the root's must hold none, or npx would install them with scripts on and no lockfile. */
+const DEP_KEYS = ['dependencies', 'optionalDependencies', 'peerDependencies', 'bundleDependencies', 'bundledDependencies'];
+
+/** The dependency keys a root package.json sets. @param {Record<string, unknown>} manifest */
+export function rootDepsProblems(manifest) {
+  return DEP_KEYS.filter(k => Object.hasOwn(manifest, k));
+}
+
+const SHA512 = /^sha512-[A-Za-z0-9+/]{86}==$/;
+
+/**
+ * The lockfile entries taken from anywhere but their own name and version on
+ * npm's registry, without a sha512 hash, with an install script, or as a link.
+ * A git or file entry fails the registry match.
+ * @param {{ packages?: Record<string, { version?: string, resolved?: string, integrity?: string, hasInstallScript?: boolean, link?: boolean }> }} lock
+ * @returns {string[]}
+ */
+export function lockProblems(lock) {
+  return Object.entries(lock.packages ?? {}).flatMap(([path, e]) => {
+    if (path === '') return [];
+    const name = path.slice(path.lastIndexOf('node_modules/') + 'node_modules/'.length);
+    const want = `https://registry.npmjs.org/${name}/-/${name.split('/').at(-1)}-${e.version}.tgz`;
+    const ok = e.resolved === want && SHA512.test(e.integrity ?? '') && e.hasInstallScript !== true && e.link !== true;
+    return ok ? [] : [path];
+  });
+}
+
+/**
+ * Node's own npm, beside the node binary that runs: never a bare name and never
+ * PATH. Windows installs put it in <dir>/node_modules; others in <prefix>/lib.
+ * @param {string} execPath
+ * @returns {{ cli: string | null, tried: string[] }}
+ */
+export function findNpm(execPath) {
+  const dir = dirname(execPath);
+  const tried = [join(dir, 'node_modules', 'npm', 'bin', 'npm-cli.js'), join(dirname(dir), 'lib', 'node_modules', 'npm', 'bin', 'npm-cli.js')];
+  for (const p of tried) {
+    try {
+      if (lstatSync(p).isFile()) return { cli: p, tried: tried.slice(0, tried.indexOf(p) + 1) };
+    } catch {}
+  }
+  return { cli: null, tried };
+}
+
+// The runner's own allow-list (gate/install.mjs KEEP), then what npm needs for its cache, config and proxy.
+const KEEP = ['PATH', 'SystemRoot', 'windir', 'HOME', 'USERPROFILE', 'TEMP', 'TMP', 'TMPDIR'];
+const NPM_KEEP = ['APPDATA', 'LOCALAPPDATA', 'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'npm_config_cache', 'npm_config_registry', 'npm_config_userconfig'];
+
+/** npm's environment: the allow-lists' keys, the proxy keys in any case, and nothing else (no NODE_OPTIONS, no other npm_config_). */
+export function npmEnv(/** @type {Record<string, string | undefined>} */ env) {
+  /** @type {Record<string, string | undefined>} */
+  const out = {};
+  for (const [k, v] of Object.entries(env)) {
+    if (KEEP.includes(k) || NPM_KEEP.includes(k) || /^(https?|no)_proxy$/i.test(k)) out[k] = v;
+  }
+  return out;
+}
+
+/** The keys gate/install.mjs passes the runner beyond its own allow-list, so npm can get them. */
+export const NPM_ENV_KEYS = Object.freeze([...NPM_KEEP, 'http_proxy', 'https_proxy', 'no_proxy']);
+
+// Every call: no dev packages, no script, no bin link, no log file, nothing else asked of the registry.
+const QUIET = ['--omit=dev', '--ignore-scripts', '--no-bin-links', '--logs-max=0', '--no-update-notifier', '--no-audit', '--no-fund'];
+
+/** npm's arguments for `ci`, offline (from the cache only) or fetching what the cache lacks. */
+export function npmArgs(/** @type {string} */ command, /** @type {'offline' | 'fetch'} */ mode) {
+  return [command, mode === 'fetch' ? '--prefer-offline' : '--offline', ...QUIET];
+}
+
+/** The registry as the install prints it: origin and path, never a user, password, query or hash. */
+export function shownRegistry(/** @type {string} */ text) {
+  try {
+    const u = new URL(String(text).trim());
+    return `${u.origin}${u.pathname}`;
+  } catch {
+    return '(a registry npm gave in a form the install does not print)';
+  }
+}
+
+/** npm's error code from its output (ECONNREFUSED, E404, EINTEGRITY, ...), or 'unknown': the only part of its output the install prints. */
+export function npmErrorCode(/** @type {string} */ text) {
+  const m = /^npm (?:error|ERR!) code (E[A-Z0-9_]{1,40})$/m.exec(String(text));
+  return m ? m[1] : 'unknown';
+}
+
+/**
+ * A hash over an installed tree: each file's path from the tree's root, then its
+ * sha256, sorted by path. `hash` is null when the folder is missing; `link`
+ * names the first link or junction met, which the caller refuses.
+ * @param {string} root
+ * @returns {{ hash: string | null, link: string | null }}
+ */
+export function treeHash(root) {
+  let top;
+  try {
+    top = lstatSync(root);
+  } catch {
+    return { hash: null, link: null };
+  }
+  if (top.isSymbolicLink()) return { hash: null, link: '.' };
+  /** @type {string[]} */
+  const lines = [];
+  /** @type {string | null} */
+  let link = null;
+  /** @param {string} rel */
+  const visit = rel => {
+    if (link) return;
+    const abs = rel ? join(root, ...rel.split('/')) : root;
+    const st = lstatSync(abs);
+    if (st.isSymbolicLink() || (!st.isDirectory() && !st.isFile())) {
+      link = rel;
+      return;
+    }
+    if (st.isDirectory()) {
+      for (const e of readdirSync(abs).sort()) visit(rel ? `${rel}/${e}` : e);
+      return;
+    }
+    lines.push(`${rel}\0${createHash('sha256').update(readFileSync(abs)).digest('hex')}\n`);
+  };
+  visit('');
+  if (link) return { hash: null, link };
+  lines.sort();
+  return { hash: createHash('sha256').update(lines.join('')).digest('hex'), link: null };
+}
+
+/** True when npm's tree under `dir` was made from the lockfile beside it: its .package-lock.json lists the same packages, versions and hashes. */
+export function treeMatchesLock(/** @type {string} */ dir) {
+  const want = join(dir, 'package-lock.json');
+  const have = join(dir, 'node_modules', '.package-lock.json');
+  if (!existsSync(want) || !existsSync(have)) return false;
+  /** @param {string} file */
+  const pick = file => {
+    /** @type {Record<string, { version?: string, integrity?: string }>} */
+    const pkgs = JSON.parse(readFileSync(file, 'utf8')).packages ?? {};
+    return JSON.stringify(Object.keys(pkgs).filter(k => k !== '').sort().map(k => [k, pkgs[k].version, pkgs[k].integrity]));
+  };
+  try {
+    return pick(want) === pick(have);
+  } catch {
+    return false;
+  }
+}
+
+/** The first native binary (.node) in a tree, by its path from the root, or null: the pact takes pure JavaScript and WebAssembly only. */
+export function nativeFile(/** @type {string} */ root) {
+  /** @type {string[]} */
+  const stack = [''];
+  while (stack.length) {
+    const rel = /** @type {string} */ (stack.pop());
+    const abs = rel ? join(root, ...rel.split('/')) : root;
+    let names;
+    try {
+      names = readdirSync(abs, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const e of names) {
+      const r = rel ? `${rel}/${e.name}` : e.name;
+      if (e.isDirectory()) stack.push(r);
+      else if (/\.node$/i.test(e.name)) return r;
+    }
+  }
+  return null;
+}
+
+/**
+ * npm, run by this Node with the environment given, in `dir`. Its output is
+ * read for the error code alone and never printed.
+ * @param {string} cli
+ * @param {string[]} args
+ * @param {string} dir
+ * @param {Record<string, string | undefined>} env
+ */
+export function runNpm(cli, args, dir, env) {
+  const r = spawnSync(process.execPath, [cli, ...args], { cwd: dir, env, encoding: 'utf8', maxBuffer: 1 << 26, windowsHide: true, timeout: 240000 });
+  return { status: r.status, out: `${r.stdout ?? ''}\n${r.stderr ?? ''}` };
+}
+
+/** npm's major version from `npm --version`, or null. */
+export function npmMajor(/** @type {string} */ text) {
+  const m = /^(\d{1,4})\.\d+\.\d+/.exec(String(text).trim());
+  return m ? Number(m[1]) : null;
+}

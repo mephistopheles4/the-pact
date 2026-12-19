@@ -106,7 +106,9 @@ test('#272 C2: copying a backup back by its manifest returns the home folder to 
   passed(applyBound(repo, h));
   assert.notDeepEqual(files(h), before);
   copyBack(h, backups(h)[0]);
-  assert.deepEqual(files(h), before);
+  // PACT-290: the backup holds no copy of the pact's packages; the tree npm made stays, and docs/install.md says to delete it by hand.
+  assert.ok(files(h).some(f => f.startsWith('.pact/deps/node_modules/')), 'the apply installed the packages');
+  assert.deepEqual(files(h).filter(f => !f.startsWith('.pact/deps/node_modules/')), before);
 });
 
 // ADR 0094: a home install with no configuration renders the pact's default, so its apply carries the rendered hash.

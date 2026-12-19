@@ -37,6 +37,7 @@ import { posix } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 import { fileURLToPath } from 'node:url';
 import { readArgs } from '../../pact/tools/args.mjs';
+import { treeMatchesLock } from '../deps.mjs';
 import { COPY_DIRS, COPY_FILES } from './copy-list.mjs';
 
 export const TIERS = Object.freeze(['changed', 'fast', 'full']);
@@ -433,6 +434,7 @@ export const NEXT_FOR = Object.freeze({
   names: 'NEXT: give each named test file a plain name ending .test.mjs, as a regular file, then run again.',
   empty: 'NEXT: nothing to run: run the fast or full tier, or a --base your change differs from.',
   record: 'NEXT: give --record a file in a folder that exists and may be written, and run again.',
+  deps: 'NEXT: run npm ci --prefix pact/deps --ignore-scripts --no-bin-links at the repo root, then run again.',
 });
 
 function usage(say, why) {
@@ -639,6 +641,14 @@ export async function main(argv) {
     for (const f of files) process.stdout.write(`gate/tests/${f.file}\t${f.reason}\n`);
     say(`RESULT: ${tier} tier, ${files.length} files, listed, not run`);
     return 0;
+  }
+
+  // PACT-290: the pact's packages, as pact/deps's lockfile pins them, before any test imports one.
+  if (!treeMatchesLock(join(REPO, 'pact', 'deps'))) {
+    say('refused: pact/deps/node_modules is missing, or was not installed from pact/deps/package-lock.json as it stands');
+    say(NEXT_FOR.deps);
+    say(`RESULT: ${tier} tier, ${files.length} files, refused (the pact's packages are not installed)`);
+    return 2;
   }
 
   const rep = reporter ?? (process.stdout.isTTY || listed ? 'spec' : null);

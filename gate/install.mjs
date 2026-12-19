@@ -27,6 +27,8 @@ const FOLD = WIN || process.platform === 'darwin';
 const GIT_REDIRECTS = ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_COMMON_DIR', 'GIT_NAMESPACE', 'GIT_CONFIG_PARAMETERS', 'GIT_CONFIG_COUNT'];
 // The only variables git and the runner get from the owner's environment.
 const KEEP = ['PATH', 'SystemRoot', 'windir', 'HOME', 'USERPROFILE', 'TEMP', 'TMP', 'TMPDIR'];
+// PACT-290: what the runner's npm needs beyond KEEP: its cache, config and proxy. The runner gets them; git never does. gate/deps.mjs's NPM_ENV_KEYS, which a test holds equal.
+const NPM_KEEP = ['APPDATA', 'LOCALAPPDATA', 'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'npm_config_cache', 'npm_config_registry', 'npm_config_userconfig', 'http_proxy', 'https_proxy', 'no_proxy'];
 const SIGNALS = WIN ? ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGBREAK'] : ['SIGINT', 'SIGTERM', 'SIGHUP'];
 // What a run that ends between the runner's BACKUP STARTED and CHECKS DONE says (#272, S9): core.STAGING_LEFT's words, which this file can't import.
 const STAGED = '.pact/backups may hold a staging folder with a copy of your settings: check it and delete it; the next dry run names it.';
@@ -68,9 +70,9 @@ function killTree() {
   } catch (e) {}
 }
 
-const allowEnv = extra => {
+const allowEnv = (extra, keys = KEEP) => {
   const env = {};
-  for (const k of KEEP) if (process.env[k] !== undefined) env[k] = process.env[k];
+  for (const k of keys) if (process.env[k] !== undefined) env[k] = process.env[k];
   return Object.assign(env, extra);
 };
 // PACT-186: the runner's gh environment gate and PATH source read whether this
@@ -231,7 +233,7 @@ function main() {
   // The runner: committed code only, with no exec options, an allow-listed
   // environment, its own process group on Unix, and the command line as typed.
   const args = [runner, work, commit, String(dirty.size), '--'].concat(process.argv.slice(2));
-  child = spawn(process.execPath, args, { cwd: stage, env: allowEnv(sessionEnv()), stdio: ['ignore', 'pipe', 'pipe'], detached: !WIN, windowsHide: true });
+  child = spawn(process.execPath, args, { cwd: stage, env: allowEnv(sessionEnv(), KEEP.concat(NPM_KEEP)), stdio: ['ignore', 'pipe', 'pipe'], detached: !WIN, windowsHide: true });
   let timedOut = false;
   let checksDone = false;
   /** @type {string | null} */

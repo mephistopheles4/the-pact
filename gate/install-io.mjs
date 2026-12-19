@@ -4,8 +4,9 @@
 // writes. It makes no decision; gate/install-core.mjs does. Nothing here runs
 // on import, and no error's text leaves here unhandled by the runner.
 import { createHash } from 'node:crypto';
-import { chmodSync, closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmdirSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, closeSync, copyFileSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
+import * as deps from './deps.mjs';
 import * as core from './install-core.mjs';
 import { FOLD_CASE, realOrResolved } from './paths.mjs';
 
@@ -497,4 +498,76 @@ export function pruneBackups(ops, { home, own }) {
     out.failed = true;
   }
   return out;
+}
+
+// ------------------------------------------------------------ the pact's packages (PACT-290)
+
+/** A folder's state for the packages' swap: 'none', 'folder', or 'link' for a link, a junction or anything not a plain folder. */
+export function depsFolderState(p) {
+  let st;
+  try {
+    st = lstatSync(p);
+  } catch (e) {
+    if (e && e.code === 'ENOENT') return 'none';
+    throw e;
+  }
+  return st.isDirectory() && !st.isSymbolicLink() ? 'folder' : 'link';
+}
+
+/**
+ * npm ci in `dir`, by Node's own npm, from the cache only or fetching what it
+ * lacks. The result is a refusal's rule and words, or null when the tree is in
+ * place. npm's output is read for its error code alone.
+ * @param {{ dir: string, mode: 'offline' | 'fetch', env: Record<string, string | undefined>, cli: string }} o
+ */
+export function npmCi({ dir, mode, env, cli }) {
+  const r = deps.runNpm(cli, deps.npmArgs('ci', mode), dir, env);
+  if (r.status === 0) return null;
+  const code = deps.npmErrorCode(r.out);
+  if (code === 'ENOTCACHED') return { rule: 'deps-not-cached', why: "npm's cache lacks a package pact/deps/package-lock.json pins, and the install ran npm offline." };
+  return { rule: 'deps-npm-failed', why: `npm ci for the pact's packages failed: exit ${r.status === null ? 'none (stopped)' : r.status}, npm code ${code}.` };
+}
+
+/**
+ * The swap (S9 of the spec): npm ci into ~/.pact/deps/.deps-next, then
+ * node_modules to .deps-old and .deps-next/node_modules to node_modules; the
+ * leftovers go. A link anywhere refuses before any write. When the first rename
+ * fails (a file held open on Windows), nothing changed; when the second fails,
+ * the first is undone. Returns a refusal's rule and words, or null.
+ * @param {{ depsHome: string, stageDeps: string, want: string, env: Record<string, string | undefined>, cli: string }} o
+ */
+export function swapDeps({ depsHome, stageDeps, want, env, cli }) {
+  const nm = join(depsHome, 'node_modules');
+  const next = join(depsHome, '.deps-next');
+  const old = join(depsHome, '.deps-old');
+  for (const [p, name] of [[depsHome, '~/.pact/deps'], [nm, '~/.pact/deps/node_modules'], [next, '~/.pact/deps/.deps-next'], [old, '~/.pact/deps/.deps-old']]) {
+    if (depsFolderState(p) === 'link') return { rule: 'deps-link', why: `${name} is a link, a junction or a file, not a plain folder.` };
+  }
+  mkdirSync(depsHome, { recursive: true });
+  // rmSync never follows a link, and none is left after the checks above.
+  rmSync(next, { recursive: true, force: true });
+  rmSync(old, { recursive: true, force: true });
+  mkdirSync(next);
+  for (const f of ['package.json', 'package-lock.json']) copyFileSync(join(stageDeps, f), join(next, f));
+  const failed = npmCi({ dir: next, mode: 'offline', env, cli });
+  if (failed) return failed;
+  const made = deps.treeHash(join(next, 'node_modules'));
+  if (made.hash !== want) return { rule: 'deps-tree', why: "the packages npm installed in ~/.pact/deps differ from the ones the checks ran on; it was left as it was." };
+  const had = depsFolderState(nm) === 'folder';
+  if (had) {
+    try {
+      renameSync(nm, old);
+    } catch {
+      return { rule: 'deps-busy', why: '~/.pact/deps/node_modules could not be moved aside: a program holds a file in it open. It was left as it was.' };
+    }
+  }
+  try {
+    renameSync(join(next, 'node_modules'), nm);
+  } catch {
+    if (had) renameSync(old, nm);
+    return { rule: 'deps-busy', why: 'the new packages could not be moved into ~/.pact/deps/node_modules; the old ones were put back.' };
+  }
+  rmSync(old, { recursive: true, force: true });
+  rmSync(next, { recursive: true, force: true });
+  return null;
 }

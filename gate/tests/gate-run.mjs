@@ -79,6 +79,8 @@ export function stageGate(root) {
   const tests = join(GATE, 'tests');
   mkdirSync(root, { recursive: true });
   cpSync(GATE, join(root, 'gate'), { recursive: true, filter: src => src !== tests });
+  // PACT-290: the pact's packages beside it, as the install's stage holds them after npm ci.
+  cpSync(join(GATE, '..', 'pact', 'deps'), join(root, 'pact', 'deps'), { recursive: true });
   return root;
 }
 

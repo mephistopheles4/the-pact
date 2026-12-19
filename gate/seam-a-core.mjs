@@ -5,7 +5,8 @@
 // never prints or exits.
 //
 // Seam A: the pact's own static check, run by the install (gate/install-run.mjs)
-// on a staged copy of what it is about to install. Zero dependencies.
+// on a staged copy of what it is about to install. One package, yaml, from
+// pact/deps (PACT-290), loaded on first use beside this file's pact/deps.
 //
 //   node seam-a.mjs <stage root> --commands <none | name,name,...> --tools <none | name,...> --compact <on | off> --usage <on | off> --harness <none | id:parts,...>
 //
@@ -55,6 +56,7 @@
 // Node 20 or later, ESM, node: built-ins and the gate's own modules only.
 
 import { createHash } from 'node:crypto';
+import { createRequire } from 'node:module';
 import { lstatSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -122,6 +124,10 @@ const SETTINGS_PATH_RE = /^[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)?$/;
 // punctuation, quote or comment sign.
 const TOOL_ITEM_RE = /^[A-Za-z][^,[\]{}#'"&!|>%@`]*$/;
 // An agent's name: letters and digits in hyphen-joined runs, as the files use.
+// The pact's npm packages (PACT-290): pact/deps/ holds exactly these files; npm's node_modules beside them is never walked.
+const DEPS_INSTALLED = ['package.json', 'package-lock.json'];
+const DEPS_KEPT = ['audit-ignore.json'];
+const DEPS_TREE = 'pact/deps/node_modules';
 const AGENT_NAME_RE = /^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*$/;
 const NAME_MAX = 64;
 
@@ -129,41 +135,40 @@ const NAME_MAX = 64;
 
 // A plain value YAML reads as null, a boolean, a number or a date (grimoire's
 // rule, which refuses the whole class rather than guess a loader's reading).
-const YAML_WORDS = new Set(['~', 'null', 'true', 'false', 'yes', 'no', 'on', 'off', 'y', 'n']);
-const YAML_NUMBER_RES = [
-  /^\.[0-9]+$/,
-  /^\.[0-9]+[eE][-+]?[0-9]+$/,
-  /^[0-9][0-9_]*$/,
-  /^[0-9][0-9_]*\.[0-9]*$/,
-  /^[0-9][0-9_]*[eE][-+]?[0-9]+$/,
-  /^[0-9][0-9_]*\.[0-9]*[eE][-+]?[0-9]+$/,
-  /^0x[0-9A-Fa-f_]+$/,
-  /^0b[01_]+$/,
-  /^0o[0-7_]+$/,
-];
-const BASE_PREFIX_UNDERSCORES_RE = /^0[xXbBoO]_+$/;
+// The yaml package reads it under YAML 1.2's core schema and 1.1's, as given and
+// lower-cased with its underscores dropped (so Off, _1 and 0o7_7 count, as
+// loaders differ on case and underscores). Two cases no yaml schema types also
+// count: y and n, which some 1.1 loaders read as booleans, and a date followed
+// by more text, which some read as a time.
 const YAML_DATE_RE = /^[0-9]{4}-[0-9]{1,2}-[0-9]{1,2}(?:$|[Tt \u{9}])/u;
-const BASE60_FIRST_RE = /^[0-9][0-9_]*$/;
-const BASE60_PART_RE = /^[0-5]?[0-9]$/;
-const BASE60_LAST_FRACTION_RE = /^[0-5]?[0-9]\.[0-9_]*$/;
+const YAML_SCHEMAS = ['core', 'yaml-1.1'];
 const PLAIN_BAD_START = '{}[]&*!|>%@`#,\'"';
 
-function yamlBase60(unsigned) {
-  const parts = unsigned.split(':');
-  if (parts.length < 2 || !BASE60_FIRST_RE.test(parts[0])) return false;
-  for (let i = 1; i < parts.length - 1; i += 1) if (!BASE60_PART_RE.test(parts[i])) return false;
-  const last = parts[parts.length - 1];
-  return BASE60_PART_RE.test(last) || BASE60_LAST_FRACTION_RE.test(last);
-}
+// PACT-290: Node's own resolution, rooted at pact/deps/package.json beside the
+// gate (the repo's, or the stage's when the install runs), and nothing more.
+const DEPS_MANIFEST = fileURLToPath(new URL('../pact/deps/package.json', import.meta.url));
+/** @type {any} */
+let yamlLib = null;
+const yaml = () => (yamlLib ??= createRequire(DEPS_MANIFEST)('yaml'));
 
-function yamlReadsAsNonText(v) {
-  if (YAML_WORDS.has(v.toLowerCase()) || YAML_DATE_RE.test(v)) return true;
-  const unsigned = v[0] === '-' || v[0] === '+' ? v.slice(1) : v;
-  if (BASE_PREFIX_UNDERSCORES_RE.test(unsigned)) return true;
-  const bare = unsigned.toLowerCase().replaceAll('_', '');
-  if (bare === '.inf' || bare === '.nan') return true;
-  if (YAML_NUMBER_RES.some(re => re.test(bare))) return true;
-  return yamlBase60(bare);
+/** True when a YAML loader may read `v` as anything but text. */
+export function yamlReadsAsNonText(/** @type {string} */ v) {
+  if (v === 'y' || v === 'n' || v === 'Y' || v === 'N' || YAML_DATE_RE.test(v)) return true;
+  // A missing package throws here, before the try, so it is never read as a refused value.
+  const lib = yaml();
+  const folded = v.toLowerCase().replaceAll('_', '');
+  for (const form of folded === v ? [v] : [v, folded]) {
+    for (const schema of YAML_SCHEMAS) {
+      let got;
+      try {
+        got = lib.parse(form, { schema, strict: true, prettyErrors: false });
+      } catch {
+        return true;
+      }
+      if (typeof got !== 'string') return true;
+    }
+  }
+  return false;
 }
 
 function parseQuoted(raw) {
@@ -538,6 +543,8 @@ function walk(root, top, report) {
     } catch {
       return;
     }
+    // npm's own tree, which the install checks by its lockfile and tree hash, never file by file.
+    if (rel === DEPS_TREE) return;
     if (st.isSymbolicLink()) return report.fail('path', rel, null, 'a link in the stage');
     if (st.isDirectory()) {
       for (const e of readdirSync(abs).sort()) visit(`${rel}/${e}`);
@@ -656,6 +663,10 @@ function classify(root, report) {
         if (seg.length !== 3) report.fail('guard-path', rel, null, 'a subfolder in pact/guard; a guard file is pact/guard/<name>.mjs');
         else if (!GUARD_SCRIPTS.some(c => c === stem)) report.fail('guard-file-name', rel, null, 'a file in pact/guard that is not part of the guard; the gate lists them');
         else guards.push({ file: rel, stem, dest: `.pact/guard/${seg[2]}` });
+      } else if (seg[1] === 'deps') {
+        // The pact's npm packages (PACT-290): the manifest and lockfile install to .pact/deps/; the audit gate's exceptions stay in the repo.
+        if (seg.length === 3 && DEPS_INSTALLED.includes(seg[2])) installs.push({ file: rel, dest: `.pact/deps/${seg[2]}` });
+        else if (seg.length !== 3 || !DEPS_KEPT.includes(seg[2])) report.fail('deps-file', rel, null, 'a file in pact/deps other than package.json, package-lock.json and audit-ignore.json');
       } else report.fail('unclassified', rel, null, 'a payload file of no known kind');
       continue;
     }

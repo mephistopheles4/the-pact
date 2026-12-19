@@ -1,0 +1,168 @@
+// The pact's npm packages (PACT-290): the lockfile's shape, finding npm, npm's
+// environment, the printed registry, npm's error code and the tree hash.
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import test from 'node:test';
+import { DEPS_DIR_REL, findNpm, lockProblems, nativeFile, NPM_ENV_KEYS, npmArgs, npmEnv, npmErrorCode, rootDepsProblems, shownRegistry, treeHash, treeMatchesLock } from '../deps.mjs';
+import * as io from '../install-io.mjs';
+import { REPO } from './text.mjs';
+import { tempDir } from './tree.mjs';
+
+const lockFile = () => JSON.parse(readFileSync(join(REPO, DEPS_DIR_REL, 'package-lock.json'), 'utf8'));
+
+test("deps: pact/deps's lockfile takes each package from npm's registry, by hash, with no script, link or native binary", () => {
+  const lock = lockFile();
+  assert.ok(lock.packages['node_modules/yaml'], 'the listing holds yaml');
+  assert.deepEqual(lockProblems(lock), []);
+  // npm would take an npm-shrinkwrap.json over the lockfile, and another registry from an .npmrc.
+  const tracked = execFileSync('git', ['ls-files', '-z', DEPS_DIR_REL], { cwd: REPO, encoding: 'utf8' }).split('\0').filter(Boolean);
+  assert.deepEqual(tracked, ['audit-ignore.json', 'package-lock.json', 'package.json'].map(f => `${DEPS_DIR_REL}/${f}`));
+});
+
+for (const [label, plant] of [
+  ['from another host', e => (e.resolved = e.resolved.replace('registry.npmjs.org', 'registry.example.org'))],
+  ['under another name', e => (e.resolved = e.resolved.replaceAll('yaml', 'yarnl'))],
+  ['with no hash', e => delete e.integrity],
+  ['with a sha1 hash only', e => (e.integrity = 'sha1-2jmj7l5rSw0yVb/vlWAYkK/YBwk=')],
+  ['with an install script', e => (e.hasInstallScript = true)],
+  ['as a link', e => (e.link = true)],
+  ['from git', e => (e.resolved = 'git+https://github.com/eemeli/yaml.git#abc')],
+  ['from a file', e => (e.resolved = 'file:../yaml')],
+]) {
+  test(`bad case: the deps lockfile check catches a package taken ${label}`, () => {
+    const lock = lockFile();
+    plant(lock.packages['node_modules/yaml']);
+    assert.deepEqual(lockProblems(lock), ['node_modules/yaml']);
+  });
+}
+
+test('bad case: the root package.json declares no dependency of any kind, so npx installs none', () => {
+  assert.deepEqual(rootDepsProblems(JSON.parse(readFileSync(join(REPO, 'package.json'), 'utf8'))), []);
+  for (const key of ['dependencies', 'optionalDependencies', 'peerDependencies', 'bundleDependencies', 'bundledDependencies']) {
+    assert.deepEqual(rootDepsProblems({ name: 'the-pact', [key]: { yaml: '2.9.1' } }), [key], key);
+  }
+});
+
+test("findNpm: Node's own npm-cli.js beside the node binary, never PATH, and the paths it tried when there is none", t => {
+  const dir = tempDir(t);
+  const win = join(dir, 'win');
+  mkdirSync(join(win, 'node_modules', 'npm', 'bin'), { recursive: true });
+  writeFileSync(join(win, 'node_modules', 'npm', 'bin', 'npm-cli.js'), '');
+  assert.deepEqual(findNpm(join(win, 'node.exe')), { cli: join(win, 'node_modules', 'npm', 'bin', 'npm-cli.js'), tried: [join(win, 'node_modules', 'npm', 'bin', 'npm-cli.js')] });
+  const unix = join(dir, 'unix');
+  mkdirSync(join(unix, 'bin'), { recursive: true });
+  mkdirSync(join(unix, 'lib', 'node_modules', 'npm', 'bin'), { recursive: true });
+  writeFileSync(join(unix, 'lib', 'node_modules', 'npm', 'bin', 'npm-cli.js'), '');
+  assert.equal(findNpm(join(unix, 'bin', 'node')).cli, join(unix, 'lib', 'node_modules', 'npm', 'bin', 'npm-cli.js'));
+  const none = findNpm(join(dir, 'empty', 'bin', 'node'));
+  assert.equal(none.cli, null);
+  assert.deepEqual(none.tried, [join(dir, 'empty', 'bin', 'node_modules', 'npm', 'bin', 'npm-cli.js'), join(dir, 'empty', 'lib', 'node_modules', 'npm', 'bin', 'npm-cli.js')]);
+});
+
+test("npmEnv: the runner's allow-list plus npm's own keys, never NODE_OPTIONS or another npm_config_", () => {
+  const env = npmEnv({
+    PATH: '/bin', HOME: '/h', APPDATA: 'a', LOCALAPPDATA: 'l', https_proxy: 'p', HTTP_PROXY: 'q', no_proxy: 'n',
+    npm_config_cache: 'c', npm_config_registry: 'r', npm_config_userconfig: 'u',
+    NODE_OPTIONS: '--require x', npm_config_ignore_scripts: 'false', npm_config_script_shell: 'sh', GH_TOKEN: 't', NPM_TOKEN: 's',
+  });
+  assert.deepEqual(Object.keys(env).sort(), ['APPDATA', 'HOME', 'HTTP_PROXY', 'LOCALAPPDATA', 'PATH', 'https_proxy', 'no_proxy', 'npm_config_cache', 'npm_config_registry', 'npm_config_userconfig'].sort());
+});
+
+test('npmArgs: every npm ci omits dev packages, runs no script, links no bin, writes no log, and asks nothing else of the registry', () => {
+  for (const mode of ['offline', 'fetch']) {
+    const a = npmArgs('ci', mode);
+    for (const f of ['--omit=dev', '--ignore-scripts', '--no-bin-links', '--logs-max=0', '--no-update-notifier', '--no-audit', '--no-fund']) assert.ok(a.includes(f), `${mode}: ${f}`);
+  }
+  assert.ok(npmArgs('ci', 'offline').includes('--offline'));
+  assert.ok(npmArgs('ci', 'fetch').includes('--prefer-offline'));
+  assert.ok(!npmArgs('ci', 'fetch').includes('--offline'));
+});
+
+test('bad case: the printed registry drops a user, a password, a query and a hash', () => {
+  assert.equal(shownRegistry('https://ann:s3cret@registry.example.org/npm/?token=abc#x\n'), 'https://registry.example.org/npm/');
+  assert.equal(shownRegistry('https://registry.npmjs.org/'), 'https://registry.npmjs.org/');
+  assert.equal(shownRegistry('not a url :s3cret'), '(a registry npm gave in a form the install does not print)');
+});
+
+test("npmErrorCode: npm's error code from its output, and nothing else of it", () => {
+  assert.equal(npmErrorCode('npm error code ECONNREFUSED\nnpm error errno ECONNREFUSED\nnpm error request to https://ann:s3cret@x failed'), 'ECONNREFUSED');
+  assert.equal(npmErrorCode('npm ERR! code EINTEGRITY\n'), 'EINTEGRITY');
+  assert.equal(npmErrorCode('something https://ann:s3cret@x'), 'unknown');
+});
+
+test('treeHash: every path and its bytes, in order; an edit, a new file or a link changes it or refuses', t => {
+  const dir = tempDir(t);
+  mkdirSync(join(dir, 'yaml', 'dist'), { recursive: true });
+  writeFileSync(join(dir, 'yaml', 'package.json'), '{}');
+  writeFileSync(join(dir, 'yaml', 'dist', 'index.js'), 'a');
+  const first = treeHash(dir);
+  assert.match(first.hash, /^[0-9a-f]{64}$/);
+  assert.equal(first.link, null);
+  assert.equal(treeHash(dir).hash, first.hash);
+  writeFileSync(join(dir, 'yaml', 'dist', 'index.js'), 'b');
+  assert.notEqual(treeHash(dir).hash, first.hash);
+  writeFileSync(join(dir, 'yaml', 'dist', 'index.js'), 'a');
+  writeFileSync(join(dir, 'yaml', 'extra.js'), '');
+  assert.notEqual(treeHash(dir).hash, first.hash);
+  symlinkSync(join(dir, 'yaml'), join(dir, 'linked'), process.platform === 'win32' ? 'junction' : 'dir');
+  assert.equal(treeHash(dir).link, 'linked');
+  assert.equal(treeHash(join(dir, 'missing')).hash, null);
+});
+
+test("bad case: treeMatchesLock, the runner's check, refuses a missing tree and one npm made from another lockfile", t => {
+  const dir = tempDir(t);
+  const lock = { name: 'x', lockfileVersion: 3, packages: { '': {}, 'node_modules/yaml': { version: '2.9.1', integrity: 'sha512-a' } } };
+  writeFileSync(join(dir, 'package-lock.json'), JSON.stringify(lock));
+  assert.equal(treeMatchesLock(dir), false, 'no node_modules');
+  mkdirSync(join(dir, 'node_modules'));
+  writeFileSync(join(dir, 'node_modules', '.package-lock.json'), JSON.stringify({ ...lock, packages: { 'node_modules/yaml': { version: '2.9.1', integrity: 'sha512-a' } } }));
+  assert.equal(treeMatchesLock(dir), true);
+  writeFileSync(join(dir, 'node_modules', '.package-lock.json'), JSON.stringify({ ...lock, packages: { 'node_modules/yaml': { version: '2.9.0', integrity: 'sha512-b' } } }));
+  assert.equal(treeMatchesLock(dir), false, 'another version');
+});
+
+test("the Linux test image's copy of pact/deps matches it, so a lockfile change rebuilds the image", () => {
+  for (const f of ['package.json', 'package-lock.json']) assert.equal(readFileSync(join(REPO, 'gate', 'tests', 'fixtures', 'linux', 'deps', f), 'utf8'), readFileSync(join(REPO, 'pact', 'deps', f), 'utf8'), f);
+});
+
+test("the bootstrap hands the runner npm's keys, the same list as NPM_ENV_KEYS", () => {
+  const src = readFileSync(join(REPO, 'gate', 'install.mjs'), 'utf8');
+  const m = /^const NPM_KEEP = (\[[^\]]*\]);$/m.exec(src);
+  assert.ok(m, 'install.mjs names NPM_KEEP on one line');
+  assert.deepEqual(JSON.parse(m[1].replaceAll("'", '"')), [...NPM_ENV_KEYS]);
+});
+
+test('bad case: nativeFile finds a native binary in an installed tree, and passes WebAssembly', t => {
+  const root = tempDir(t);
+  mkdirSync(join(root, 'pkg', 'build'), { recursive: true });
+  writeFileSync(join(root, 'pkg', 'index.js'), '');
+  writeFileSync(join(root, 'pkg', 'build', 'parser.wasm'), '');
+  assert.equal(nativeFile(root), null);
+  writeFileSync(join(root, 'pkg', 'build', 'binding.node'), '');
+  assert.equal(nativeFile(root), 'pkg/build/binding.node');
+});
+
+test('bad case: the install refuses, as deps-not-cached, when npm offline finds a package missing from its cache', t => {
+  const dir = tempDir(t);
+  for (const f of ['package.json', 'package-lock.json']) writeFileSync(join(dir, f), readFileSync(join(REPO, 'pact', 'deps', f)));
+  const cache = tempDir(t);
+  const { cli } = findNpm(process.execPath);
+  assert.ok(cli, 'this Node has its npm beside it');
+  const got = io.npmCi({ dir, mode: 'offline', env: { ...npmEnv(process.env), npm_config_cache: cache }, cli });
+  assert.equal(got?.rule, 'deps-not-cached', JSON.stringify(got));
+});
+
+test('bad case: the swap refuses a link where ~/.pact/deps/node_modules goes, and changes nothing', t => {
+  const home = tempDir(t);
+  const depsHome = join(home, '.pact', 'deps');
+  const elsewhere = join(home, 'elsewhere');
+  mkdirSync(depsHome, { recursive: true });
+  mkdirSync(elsewhere);
+  symlinkSync(elsewhere, join(depsHome, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir');
+  const got = io.swapDeps({ depsHome, stageDeps: join(REPO, 'pact', 'deps'), want: '0'.repeat(64), env: npmEnv(process.env), cli: 'unused' });
+  assert.equal(got?.rule, 'deps-link');
+  assert.deepEqual(readdirSync(depsHome), ['node_modules']);
+  assert.deepEqual(readdirSync(elsewhere), []);
+});

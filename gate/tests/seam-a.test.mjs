@@ -55,6 +55,9 @@ test('seam A passes on the repo payload, and lists every file it would install',
     '@claude/agents/scout.md',
     '@claude/agents/unstated-lens.md',
     // The review procedure file (#261), at its one fixed live path, and the diagram format file beside it.
+    // The pact's npm packages (PACT-290): the manifest and lockfile; npm's tree is never listed.
+    '.pact/deps/package-lock.json',
+    '.pact/deps/package.json',
     '.pact/review-diagrams.md',
     '.pact/review.md',
     // Shipped multi-workflow playbooks (#PACT-142 C3, PACT-160).
@@ -64,6 +67,16 @@ test('seam A passes on the repo payload, and lists every file it would install',
     '@claude/rules',
   ].sort());
   for (const l of installs) assert.match(l, /^INSTALL [0-9a-f]{64} \S+ \S+$/);
+});
+
+// PACT-290: pact/deps/ holds only the manifest, the lockfile and the audit exceptions; an .npmrc there would steer npm.
+test('bad case: seam A refuses any other file in pact/deps', t => {
+  expectFail(t, { [A]: plainAgent('probe'), 'pact/deps/.npmrc': 'registry=https://registry.example.org/\n' }, 'deps-file');
+});
+
+// PACT-290: npm's own tree beside the manifest is checked by the install's tree hash, never walked file by file.
+test('seam A never walks pact/deps/node_modules', t => {
+  expectPass(t, { [A]: plainAgent('probe'), 'pact/deps/node_modules/x/index.js': 'export {};\n' });
 });
 
 test('a minimal valid unmigrated agent passes', t => {

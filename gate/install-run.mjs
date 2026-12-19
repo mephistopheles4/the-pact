@@ -11,6 +11,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, unlin
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import * as deps from './deps.mjs';
 import * as core from './install-core.mjs';
 import * as harness from './harnesses.mjs';
 import { renderHarnesses } from './harness-render.mjs';
@@ -171,6 +172,38 @@ async function main() {
 
   // Node is this process: no lookup happens (P2).
   say(`Node: ${process.execPath} (${process.version})`);
+
+  // PACT-290: the pact's packages, installed by Node's own npm into the stage's pact/deps before any check imports one.
+  const stageDeps = live(stage, 'pact/deps');
+  const lockBytes = readFileSync(join(stageDeps, 'package-lock.json'));
+  let lock;
+  try {
+    lock = JSON.parse(lockBytes.toString('utf8'));
+  } catch {
+    throw new core.Refusal('deps-lock', 'pact/deps/package-lock.json is not JSON.');
+  }
+  const lockFaults = deps.lockProblems(lock);
+  if (lockFaults.length) throw new core.Refusal('deps-lock', `pact/deps/package-lock.json takes ${lockFaults.length} package(s) the install does not, the first ${core.formatPlain(lockFaults[0])}.`);
+  const npm = deps.findNpm(process.execPath);
+  if (npm.cli === null) throw new core.Refusal('deps-npm-missing', `this Node has no npm beside it; the install looked at ${npm.tried.map(core.formatPlain).join(' and ')}.`);
+  const npmCli = npm.cli;
+  const npmEnv = deps.npmEnv(process.env);
+  const major = deps.npmMajor(deps.runNpm(npmCli, ['--version'], stageDeps, npmEnv).out);
+  if (major === null || major < 10) throw new core.Refusal('deps-npm-old', `the npm beside this Node is ${major === null ? 'of a version the install could not read' : `npm ${major}`}; the install needs npm 10 or later.`);
+  const registry = deps.shownRegistry(deps.runNpm(npmCli, ['config', 'get', 'registry'], stageDeps, npmEnv).out.split('\n')[0]);
+  say(`Packages: npm ${major} beside this Node, registry ${core.formatPlain(registry)}, ${opts.fetch ? 'fetching what the cache lacks (--fetch)' : 'from the cache only'}`);
+  const ciFailed = io.npmCi({ dir: stageDeps, mode: opts.fetch ? 'fetch' : 'offline', env: npmEnv, cli: npmCli });
+  if (ciFailed) throw new core.Refusal(ciFailed.rule, ciFailed.why);
+  const native = deps.nativeFile(join(stageDeps, 'node_modules'));
+  if (native) throw new core.Refusal('deps-native', `pact/deps installs a native binary, node_modules/${core.formatPlain(native)}; the pact takes pure JavaScript and WebAssembly only.`);
+  const depsTree = deps.treeHash(join(stageDeps, 'node_modules')).hash;
+  if (depsTree === null) throw new core.Refusal('deps-tree', 'npm left a link, or no tree, in the stage.');
+  const depsLock = io.sha256(lockBytes);
+  // A home install keeps them in ~/.pact/deps/node_modules; a tree that differs, holds a link or is missing is installed again.
+  const depsHome = live(home, '.pact/deps');
+  const liveDeps = project ? null : deps.treeHash(join(depsHome, 'node_modules'));
+  const depsWill = liveDeps !== null && (liveDeps.link !== null || liveDeps.hash !== depsTree);
+  if (liveDeps !== null) say(depsWill ? `Packages: ~/.pact/deps/node_modules will be installed (${liveDeps.link !== null ? 'it holds a link' : liveDeps.hash === null ? 'none there' : record?.deps && record.deps.tree !== liveDeps.hash ? 'changed since the last install' : 'pact/deps changed'})` : 'Packages: ~/.pact/deps/node_modules up to date');
 
   // A project install checks the project folder before anything reads from
   // it (J1): the project module's real path is parsed, never shown, and the
@@ -758,13 +791,14 @@ async function main() {
   let codexNow = codexEntriesFor(codexRecorded);
   // Each hooks file's entries: the last install's until it is written, or at once when it needs no write.
   const hookEntries = new Map(hooks.map(f => [f.path, f.changed ? f.recorded : f.entries]));
+  let depsNow = record?.deps ?? null;
   const writeRecord = () => {
     const now = taken.map(core.targetsOf);
     // A harness of the last install stays listed while the record still names a file in its folders.
     const kept = recorded.filter(old => !now.some(t => targetsText(t) === targetsText(old)) && ([...files].some(([rel, f]) => f.harness === old.id && core.inTargets(rel, old.id, [old]) && !core.inTargets(rel, old.id, now)) || [...linksNow.values()].some(l => l.harness === old.id && !now.some(t => t.id === old.id))));
     const sorted = new Map([...files].sort(([a], [b]) => (a < b ? -1 : 1)));
     // The window stays recorded when the settings file is left untouched.
-    io.writeReplacing(recordFile, core.recordText({ commit, release: opts.release, digest: parsed.digest, harnesses: [...now, ...kept], userHash: parsed.config.kind === 'user' ? parsed.config.sha256 : null, blockHashes: parsed.config.kind === 'user' ? parsed.blockHashes : new Map(), baseHash: parsed.base, defaultBlockHashes: parsed.base ? parsed.defaultBlockHashes : new Map(), files: sorted, links: [...linksNow.values()].sort((a, b) => (a.path < b.path ? -1 : 1)), entries: [...entriesNow, ...codexNow, ...[...hookEntries.values()].flat()], gateNow }));
+    io.writeReplacing(recordFile, core.recordText({ commit, release: opts.release, digest: parsed.digest, harnesses: [...now, ...kept], userHash: parsed.config.kind === 'user' ? parsed.config.sha256 : null, blockHashes: parsed.config.kind === 'user' ? parsed.blockHashes : new Map(), baseHash: parsed.base, defaultBlockHashes: parsed.base ? parsed.defaultBlockHashes : new Map(), files: sorted, links: [...linksNow.values()].sort((a, b) => (a.path < b.path ? -1 : 1)), entries: [...entriesNow, ...codexNow, ...[...hookEntries.values()].flat()], gateNow, deps: depsNow }));
   };
   const writeHooks = f => {
     io.writeReplacing(f.file, core.settingsText(f.merged));
@@ -821,6 +855,16 @@ async function main() {
     say(`installed ${rel}`);
   };
   for (const rel of changed) put(rel, sourceOf.get(rel), repoFiles.get(rel), owner(rel));
+  // PACT-290: the packages, after their manifest and lockfile, from the cache the checks filled, offline.
+  if (depsWill) {
+    const failed = io.swapDeps({ depsHome, stageDeps, want: depsTree, env: npmEnv, cli: npmCli });
+    if (failed) throw new core.Refusal(failed.rule, failed.why);
+    say('installed ~/.pact/deps/node_modules');
+  }
+  if (liveDeps !== null) {
+    depsNow = { lockfile: depsLock, tree: depsTree };
+    writeRecord();
+  }
   // PACT-254 S5.4: outside Windows the POSIX shim runs, so a PATH lookup finds it; the marker stays a plain file.
   if (ghEnv && process.platform !== 'win32') for (const [, dest] of core.GH_ENV_FILES) if (io.present(live(home, dest))) io.setMode(live(home, dest), core.ghEnvMode(dest));
   const linked = [...links.keep];
@@ -866,6 +910,13 @@ async function main() {
   for (const rel of p.delete) {
     if (io.liveState(live(home, rel)).exists) {
       say(`MISMATCH ${rel} (should be deleted)`);
+      bad++;
+    }
+  }
+  if (liveDeps !== null) {
+    if (deps.treeHash(join(depsHome, 'node_modules')).hash === depsTree) say('OK       .pact/deps/node_modules (packages)');
+    else {
+      say('MISMATCH .pact/deps/node_modules (the packages differ from the ones the checks ran on)');
       bad++;
     }
   }

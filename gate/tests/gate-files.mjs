@@ -43,11 +43,16 @@ export function plantModule(gateDir, name, from, to) {
   return p;
 }
 
-/** A copy of every file in the gate folder outside its tests, under `dest`, as the install stages it. */
+/**
+ * A copy of every file in the gate folder outside its tests, under
+ * `<dest>/gate`, as the install stages it, with the pact's packages beside it
+ * in `<dest>/pact/deps` (PACT-290). Returns the copy's gate folder.
+ */
 export function copyGate(dest) {
   const tests = join(GATE, 'tests');
-  cpSync(GATE, dest, { recursive: true, filter: src => src !== tests });
-  return dest;
+  cpSync(GATE, join(dest, 'gate'), { recursive: true, filter: src => src !== tests });
+  cpSync(join(GATE, '..', 'pact', 'deps'), join(dest, 'pact', 'deps'), { recursive: true });
+  return join(dest, 'gate');
 }
 
 /**

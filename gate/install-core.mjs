@@ -33,6 +33,8 @@ export const PACT_TOOLS = Object.freeze(['poster', 'cleaner', 'clef', 'coverage'
 // installs to TOOLS_DEST<name>.mjs whenever a tool named for it installs, and is never a tools-list name.
 export const PACT_MODULES = Object.freeze({ keystore: Object.freeze(['gh-app', 'signet', 'linear-app']), args: Object.freeze(['poster', 'cleaner', 'coverage', 'signet', 'linear-app']) });
 const TOOLS_DEST = '.pact/tools/';
+// The pact's npm packages (PACT-290): pact/deps/<manifest> to .pact/deps/<manifest>, and npm's node_modules beside them.
+export const DEPS_DEST = '.pact/deps/';
 // The pact's hook scripts (#482), the install's own copies of PACT_HOOKS and HOOK_SWITCH in gate/seam-a-core.mjs: pact/hooks/<name>.mjs
 // installs to HOOKS_DEST<name>.mjs only while its switch is on: compact-handoff with the auto-compact window, usage-pause with a usage line.
 export const PACT_HOOKS = Object.freeze(['compact-handoff', 'usage-pause']);
@@ -410,6 +412,14 @@ export const NEXT_FOR = Object.freeze({
   'codex-env-unreadable': `NEXT: fix ~/.codex/config.toml so each string, list and table in it is closed (codex itself reads it then), ${DRY_AGAIN}`,
   'codex-env-link': `NEXT: put a plain file with the same content in place of the link at ~/.codex/config.toml, or turn agent-identity off, ${DRY_AGAIN}`,
   'temp-left': `NEXT: remove the .pact-tmp file the line names, ${DRY_AGAIN}`,
+  // PACT-290: the pact's npm packages.
+  'deps-not-cached': "NEXT: npm's cache lacks a package pact/deps pins. Read the registry line above; if it is the registry you mean to fetch from, run the dry run again with --fetch, which fetches what the cache lacks (the apply then installs from the cache, offline).",
+  'deps-npm-missing': "NEXT: install Node with its own npm (10 or later) beside it, as Node's installers do, and run the dry run again with that Node.",
+  'deps-npm-old': 'NEXT: update the npm that came with this Node to 10 or later (or install a newer Node), then run the dry run again.',
+  'deps-npm-failed': `NEXT: npm failed with the code the line names; fix what it names (a proxy, the cache folder, disk space), ${DRY_AGAIN}`,
+  'deps-link': `NEXT: put a plain folder in place of the link the line names under ~/.pact/deps, or delete it, ${DRY_AGAIN}`,
+  'deps-busy': "NEXT: close every session or program that runs a pact tool or hook (they hold ~/.pact/deps open), then run the dry run again and apply with the exact command it prints.",
+  'args-fetch-apply': 'NEXT: give --fetch to the dry run only; the apply installs from the cache the dry run filled, offline.',
   'unlisted-live': MOVE_NEXT,
   'unrecorded-target': MOVE_NEXT,
   'review-failed': `NEXT: check that the --review-folder may be written, ${DRY_AGAIN}`,
@@ -431,6 +441,7 @@ const NEXT_FAMILIES = Object.freeze([
   ['agent-', INTERNAL_NEXT],
   ['copy-set-', INTERNAL_NEXT],
   ['dest-', INTERNAL_NEXT],
+  ['deps-', INTERNAL_NEXT],
   ['overlay-', INTERNAL_NEXT],
   ['reachable-', INTERNAL_NEXT],
   ['tree-', INTERNAL_NEXT],
@@ -487,7 +498,7 @@ export const outputLines = lines => lines.join('\n').split('\n').filter(l => l !
 
 // ------------------------------------------------------------ the command line
 
-const FLAGS = new Set(['--apply']);
+const FLAGS = new Set(['--apply', '--fetch']);
 const VALUED = new Set(['--commit', '--rendered-hash', '--home', '--review-folder', '--project-folder', '--release']);
 const PATH_OPTIONS = ['--home', '--review-folder', '--project-folder'];
 const SAFE_PATH = /^[A-Za-z0-9 ._\-:\\/]+$/;
@@ -532,9 +543,11 @@ export function parseArgs(argv, platform) {
   // The bootstrap names the release it cloned, so the record holds it.
   if (given.has('--release') && !RELEASE_RE.test(given.get('--release'))) refuse('args-release', '--release takes a release tag, such as v1.1.0 or v1.2.0-beta.1.');
   if (given.has('--review-folder') && given.has('--project-folder')) refuse('args-review-project', '--review-folder is for a home install; a project install writes no review output.');
+  if (given.has('--apply') && given.has('--fetch')) refuse('args-fetch-apply', '--fetch is for the dry run: it lets npm fetch what its cache lacks.');
   if (given.has('--apply') && !given.has('--commit')) refuse('args-apply-commit', '--apply needs --commit with the full commit id the dry run printed.');
   return {
     apply: given.has('--apply'),
+    fetch: given.has('--fetch'),
     commit: given.get('--commit') ?? null,
     renderedHash: given.has('--rendered-hash') ? given.get('--rendered-hash') : null,
     home: given.get('--home') ?? null,
@@ -733,7 +746,16 @@ export function parseRecord(text) {
     files: files.map(e => ({ harness: typeof ci(e, 'harness') === 'string' ? ci(e, 'harness') : null, path: typeof ci(e, 'path') === 'string' ? ci(e, 'path') : null, sha256: psString(ci(e, 'sha256')) })),
     config,
     gate: truthy(ci(doc, 'gate')) ? asList(ci(doc, 'gate')).map(g => [psString(ci(g, 'path')), psString(ci(g, 'sha256'))]) : [],
+    deps: depsOf(ci(doc, 'deps')),
   };
+}
+
+const SHA_HEX = /^[0-9a-f]{64}$/;
+/** The pact's packages as the last install left them (PACT-290): the lockfile's hash and the tree's, or null for none recorded. */
+function depsOf(v) {
+  if (v === undefined || v === null) return null;
+  if (!isPlainObject(v) || !SHA_HEX.test(v.lockfile) || !SHA_HEX.test(v.tree)) refuse('record-not-pact', "the install record's deps entry is not a lockfile hash and a tree hash; fix or remove it.");
+  return { lockfile: v.lockfile, tree: v.tree };
 }
 
 /**
@@ -741,7 +763,7 @@ export function parseRecord(text) {
  * harnesses with their paths, config, every file with its harness and hash,
  * every settings entry, and the gate. `files` is path to { harness, sha256 }.
  */
-export function recordText({ commit, release = null, digest, harnesses, userHash, blockHashes, baseHash = null, defaultBlockHashes = new Map(), files, links = [], entries, gateNow }) {
+export function recordText({ commit, release = null, digest, harnesses, userHash, blockHashes, baseHash = null, defaultBlockHashes = new Map(), files, links = [], entries, gateNow, deps = null }) {
   const doc = {
     commit,
     // The source of the last apply: a release tag, or none for a checkout commit.
@@ -753,6 +775,8 @@ export function recordText({ commit, release = null, digest, harnesses, userHash
     ...(links.length ? { links } : {}),
     entries,
     gate: [...gateNow].map(([path, sha256]) => ({ path, sha256 })),
+    // The pact's packages in ~/.pact/deps/node_modules (PACT-290): the lockfile they came from and the tree's hash.
+    ...(deps ? { deps: { lockfile: deps.lockfile, tree: deps.tree } } : {}),
   };
   return `${JSON.stringify(doc, null, 2)}\n`;
 }
@@ -1385,6 +1409,8 @@ export function expectedCopySet(stagedRels, commands = [], tools = [], compact =
     if (kitOn && inKit(rel)) pact(rel, `${KIT_DEST}${rel}`);
     if (rel.startsWith('gate/') || rel.startsWith('harnesses/') || rel === 'AGENTS.md' || rel === OVERLAY_REL || rel === 'familiars/.gitkeep' || rel === KIT_RULES_REL) continue;
     if (/^familiars\/[^/]+\.(contract|practice-test)\.md$/.test(rel)) continue;
+    // The audit gate's exceptions (PACT-290) stay in the repo.
+    if (rel === 'pact/deps/audit-ignore.json') continue;
     // A builder or kit file goes only to the kit; one the kit doesn't list pairs with null.
     if (rel.startsWith('builder/') || KIT_EXTRA.includes(rel)) {
       if (!inKit(rel)) out.push([rel, null]);
@@ -1417,6 +1443,8 @@ export function expectedCopySet(stagedRels, commands = [], tools = [], compact =
     else if (rel === REVIEW_DIAGRAMS_REL) pact(rel, REVIEW_DIAGRAMS_DEST);
     else if (rel === RULES_REL) each(rel, 'rules', 'rules');
     else if ((m = /^pact\/agents\/([^/]+\.md)$/.exec(rel))) each(rel, 'agents', `agents/${m[1]}`);
+    // The pact's npm packages (PACT-290): the manifest and lockfile; npm installs node_modules beside them.
+    else if ((m = /^pact\/deps\/(package\.json|package-lock\.json)$/.exec(rel))) pact(rel, `${DEPS_DEST}${m[1]}`);
     else if ((m = /^pact\/workflows\/(.*)$/.exec(rel))) {
       const stem = /^([^/]+)\.md$/.exec(m[1])?.[1];
       if (stem && /^[a-z0-9][a-z0-9-]{0,63}$/.test(stem) && !WINDOWS_RESERVED_RE.test(stem)) pact(rel, `${WORKFLOWS_DEST}${m[1]}`);
