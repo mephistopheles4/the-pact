@@ -1019,7 +1019,7 @@ async function main() {
 /**
  * Runs one install from the stage this file sits in and returns its exit code (PACT-305). The bootstrap
  * never calls this: it spawns the runner as its own process, with an allow-listed environment and a clock
- * (ADR 0032, ADR 0216). A caller other than the gate's tests keeps those controls or rebuilds them.
+ * (ADR 0032, ADR 0217). A caller other than the gate's tests keeps those controls or rebuilds them.
  * @param {{ argv: string[], env: NodeJS.ProcessEnv, write: (s: string) => void, homedir: () => string }} caller
  */
 export async function run(caller) {

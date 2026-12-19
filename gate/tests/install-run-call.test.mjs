@@ -1,4 +1,4 @@
-// The install runner called as a function (PACT-305, ADR 0216). The bootstrap
+// The install runner called as a function (PACT-305, ADR 0217). The bootstrap
 // still spawns it; these tests hold that run() in a process gives what one
 // spawned runner gives, twice in a row, and that a copy outside a stage refuses.
 import assert from 'node:assert/strict';
