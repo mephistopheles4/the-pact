@@ -173,7 +173,11 @@ token, a key or a file's content.
   `~/.gemini/config/config.json`, for its gh form on a repository under your
   account and its git form with the agent gitconfig, each run outside its
   sandbox, and drops any grant naming the retired `gh-app.mjs`; your other
-  grants stay. The guard reads each call before either runs. Turning the
+  grants stay. The guard reads each call before either runs, and refuses
+  git's options and config keys that run a program or hook or write outside
+  the work tree (`rebase -x`, `apply --unsafe-paths`, `clone --template`,
+  `--upload-pack`, `-c core.hooksPath` and the like), and gh's downloads to a
+  folder or file it names. Turning the
   switch off removes the rules file and those grants.
 - **The environment.** Claude Code's `settings.json` `env`, and for Codex
   `~/.codex/config.toml`'s `[shell_environment_policy.set]` table

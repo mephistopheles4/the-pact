@@ -1832,6 +1832,44 @@ function appAuthWords(prog, args) {
 
 const APP_AUTH_REASON = `The pact's guard blocks this gh-app-auth call: a session runs only its exec, its list and its help. NEXT: run gh as ${GH_FORM}, or gh app-auth list to see the apps; every other gh-app-auth command is the owner's, in their own terminal.`;
 const EXEC_CHILD_REASON = `The pact's guard blocks this gh app-auth exec: it runs gh and nothing else. NEXT: run ${GH_FORM}.`;
+const GIT_ESCAPE_REASON = "The pact's guard blocks this git option: it runs a program, writes outside the work tree, or takes hooks from elsewhere, and git's writes can run outside the sandbox. NEXT: run the git command without it.";
+const GH_ESCAPE_REASON = "The pact's guard blocks this gh option: it writes files outside the work tree, or hands git options to a clone. NEXT: run it without the option, in the work tree.";
+
+/**
+ * Whether git's words take an option that runs a program, writes outside the work tree, or takes hooks from elsewhere:
+ * `rebase -x`/`--exec`, `apply`/`am --unsafe-paths`, `clone --template`/`-u`/`--upload-pack`/`--separate-git-dir`,
+ * `fetch`/`pull --upload-pack`, `push --receive-pack`/`--exec`, `--exec-path`, and `config --file` writing a file.
+ * `skip` is how many tokens after git the caller read as Antigravity's own form.
+ */
+function gitEscapeAt(tokens, at, skip = 0) {
+  if (at >= tokens.length || programName(tokens[at]) !== 'git') return false;
+  const has = (/** @type {string[]} */ args, /** @type {string[]} */ names) => args.some(a => names.some(n => a === n || a.startsWith(`${n}=`)));
+  let i = at + 1 + skip;
+  for (; i < tokens.length; i++) {
+    const t = tokens[i];
+    if (t === '--exec-path' || t.startsWith('--exec-path=')) return true;
+    if (GIT_GLOBAL_VALUE_OPTS.has(t)) i++;
+    else if (!t.startsWith('-')) break;
+  }
+  const sub = tokens[i] ?? '';
+  const end = tokens.indexOf('--', i + 1);
+  const args = tokens.slice(i + 1, end < 0 ? tokens.length : end);
+  if (sub === 'rebase') return has(args, ['--exec']) || args.some(a => /^-[A-Za-z]*x/.test(a) && !a.startsWith('--'));
+  if (sub === 'apply' || sub === 'am') return has(args, ['--unsafe-paths']);
+  if (sub === 'clone') return has(args, ['--template', '--upload-pack', '--separate-git-dir']) || args.includes('-u');
+  if (sub === 'fetch' || sub === 'pull') return has(args, ['--upload-pack']);
+  if (sub === 'push') return has(args, ['--receive-pack', '--exec']);
+  if (sub === 'config') return (has(args, ['--file']) || args.includes('-f')) && !args.some(a => GIT_CONFIG_READ_FLAGS.has(a)) && !['get', 'list'].includes(args.find(a => !a.startsWith('-')) ?? '');
+  return false;
+}
+
+/** Whether a child gh's words write files where they choose (`release`/`run download` with a folder or file) or pass git options to `repo clone`. */
+function ghEscape(/** @type {string[]} */ child) {
+  const w = child.slice(1);
+  if ((w[0] === 'release' || w[0] === 'run') && w[1] === 'download') return w.some(a => ['-D', '--dir', '-O', '--output', '--clobber'].includes(a) || /^--(?:dir|output)=/.test(a));
+  return w[0] === 'repo' && w[1] === 'clone' && w.includes('--');
+}
+
 const GIT_CREDENTIAL_REASON = "The pact's guard blocks git credential fill, approve and reject, and git's credential helpers run by hand, which hand out or change a stored credential. NEXT: run the git command that needs it; git asks its helper itself.";
 
 /**
@@ -2598,10 +2636,13 @@ export function answerCall({ command, provider, env = process.env, tableFile = T
             break;
           }
           tableOn(met.child, 0, 'gh', 0);
+          if (ghEscape(met.child)) identityDeny ??= { decision: 'deny', id: 'identity-gh-escape', reason: GH_ESCAPE_REASON };
           words = appAuthWords('gh', wordsAfter(met.child, 0));
         }
         // The token's reach: git hands out no stored credential.
         if (gitCredentialAt(tokens, pAt, p)) identityDeny ??= { decision: 'deny', id: 'identity-token-reach', reason: GIT_CREDENTIAL_REASON };
+        // git's writes run outside Codex's and Antigravity's sandboxes, so no option that runs or writes elsewhere.
+        if (gitEscapeAt(tokens, pAt, pAt === at && include ? 2 : 0)) identityDeny ??= { decision: 'deny', id: 'identity-git-escape', reason: GIT_ESCAPE_REASON };
       }
       // Antigravity's row: gh and git reach GitHub only in their forms.
       if (agGitconfig !== null && agMode && identityDeny === null) {

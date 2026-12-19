@@ -394,6 +394,10 @@ test('PACT-287 decision 253: for Antigravity the step sets its two grants, drops
   const doc = JSON.parse(text);
   const literal = literalHomePath(w.home, '.pact/gh-app-antigravity.gitconfig', process.platform);
   assert.deepEqual(doc.userSettings.globalPermissionGrants.allow, [...mine, ...core.antigravityIdentityGrants('some-owner', literal.isLiteral ? literal.text : null)]);
+  // The git grant runs one of git's writing subcommands right after the form, and nothing else.
+  const gitGrant = new RegExp(core.antigravityIdentityGrants('some-owner', '/h/g')[1].slice('command(unsandboxed(regex:'.length, -2));
+  assert.ok(gitGrant.test('git -c "include.path=/h/g" push origin x') && gitGrant.test('git -c "include.path=/h/g" status') === false);
+  assert.equal(gitGrant.test('git -c "include.path=/h/g" -C x push'), false);
   assert.deepEqual([doc.plugins, doc.userSettings.globalPermissionGrants.deny, doc.userSettings.other], [{ p: { v: 1 } }, ['x'], true]);
   assert.ok(!text.includes('&') && text.includes('\\u0026'), 'escaped as Antigravity writes it');
   assert.ok(w.out.some(l => /removed 2 grant\(s\) for the retired gh-app\.mjs$/.test(l)), w.out.join('\n'));

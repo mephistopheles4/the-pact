@@ -130,6 +130,8 @@ export const GUARD_RULES = Object.freeze([
   // flags holding its letter. None becomes a Claude Code deny rule: the hook holds the same rows for every harness.
   identityRow('identity-git-config', 'gitConfig', ['credential.', 'url.', 'http.', 'include', 'remote.', 'branch.', 'alias.', 'core.askpass', 'core.sshcommand'],
     'These git config keys steer credentials, remotes, URLs, includes and aliases, and could take git off the app. NEXT: run git without them; git\'s config is the owner\'s to change.'),
+  identityRow('identity-git-run-config', 'gitConfig', ['core.hookspath', 'core.fsmonitor', 'core.pager', 'core.editor', 'core.gitproxy', 'sequence.editor', 'pager.', 'gpg.', 'protocol.', 'diff.', 'filter.', 'merge.'],
+    'These git config keys name a program or hook git runs, which can run outside the sandbox where git\'s writes run. NEXT: run git without them; git\'s config is the owner\'s to change.'),
   identityRow('identity-git-config-env', 'contains', ['git', '--config-env'],
     'git --config-env sets git config from a variable, and could take git off the app. NEXT: run git without it.', { program: 'git' }),
   identityRow('identity-git-env-set', 'envSet', ['GIT_CONFIG*', 'GIT_SSL_NO_VERIFY', 'GIT_ASKPASS', 'SSH_ASKPASS', 'GIT_SSH*'],
@@ -3041,17 +3043,19 @@ export function codexIdentityRulesText() {
 export const ANTIGRAVITY_CONFIG_REL = '.gemini/config/config.json';
 const reEscape = (/** @type {string} */ s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const GRANT_TAIL = '[^;&|`$()<>\\r\\n]+$))';
+const GRANT_GIT_TAIL = `(?:${CODEX_GIT_WRITES.join('|')})(?: [^;&|\`$()<>\\r\\n]+)?$))`;
 const GRANT_GH = 'command(unsandboxed(regex:^gh app-auth exec --repo github\\.com/';
 const GRANT_GIT = 'command(unsandboxed(regex:^git -c "include\\.path=';
 /**
  * Antigravity's grants for its two forms (PACT-287 S3.D8), each run outside its sandbox with no prompt: gh through
- * exec on a repository under the pinned owner, and git with the agent gitconfig's literal path. Without a literal
+ * exec on a repository under the pinned owner, and git with the agent gitconfig's literal path followed at once by
+ * one of git's writing subcommands, as Codex's rules allow (no further option before it). Without a literal
  * path (a home folder a quoted shell word would change), the git grant is left out.
  */
 export function antigravityIdentityGrants(owner, gitconfigLiteral) {
   return [
     `${GRANT_GH}${reEscape(owner)}/[A-Za-z0-9._-]+ -- gh ${GRANT_TAIL}`,
-    ...(gitconfigLiteral ? [`${GRANT_GIT}${reEscape(gitconfigLiteral)}" ${GRANT_TAIL}`] : []),
+    ...(gitconfigLiteral ? [`${GRANT_GIT}${reEscape(gitconfigLiteral)}" ${GRANT_GIT_TAIL}`] : []),
   ];
 }
 /** Whether a grant is the pact's to replace: one of its identity grants, or one naming the retired gh-app.mjs. */
@@ -3082,7 +3086,7 @@ export function antigravityGrantsNext(text, wanted) {
   if (next.length === allow.length && next.every((g, i) => g === allow[i])) return { changed: false, removed: [] };
   doc.userSettings = { ...us, globalPermissionGrants: { ...grants, allow: next } };
   const body = JSON.stringify(doc, null, 2).replace(/[&<>]/g, c => `\\u00${c.charCodeAt(0).toString(16)}`);
-  return { changed: true, removed: removed.filter(g => !wanted.includes(g)), text: text.endsWith('\n') ? `${body}\n` : body };
+  return { changed: true, removed: removed.filter(g => !wanted.includes(g) && /gh-app\\?\.mjs/.test(g)), text: text.endsWith('\n') ? `${body}\n` : body };
 }
 export const IDENTITY_OLD_KEY_FOLDER = '.local/share/the-pact-gh-app';
 /** Whether a gitconfig's text names the old helper, gh-app.mjs. */
