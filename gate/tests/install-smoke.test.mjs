@@ -47,6 +47,7 @@ test('--apply installs today\'s agents byte for byte, records the gate, and the 
     'gate/harness-render.mjs',
     'gate/harnesses.mjs',
     'gate/install-core.mjs',
+    'gate/install-identity.mjs',
     'gate/install-io.mjs',
     'gate/install-run.mjs',
     'gate/install.mjs',

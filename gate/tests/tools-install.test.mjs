@@ -7,9 +7,9 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { test } from 'node:test';
-import { CLEANER_ASK, CLEANER_DENY, SWITCH_DENY, TERMINAL_ASK, guardRules, guardTableText, identityGitconfigText } from '../install-core.mjs';
+import { CLEANER_ASK, CLEANER_DENY, SWITCH_DENY, TERMINAL_ASK, IDENTITY_ENV_KEYS, ghAppAuthConfigRel, guardRules, guardTableText, identityGitconfigText } from '../install-core.mjs';
 import { applyBound, home, install, listTree, makeRepo, passed, refused, sharedRepo, total } from './install-harness.mjs';
 import { tempDir } from './tree.mjs';
 
@@ -44,22 +44,22 @@ function dryRunHash(r) {
   return m[1];
 }
 
-// PACT-186: the gh environment's gate shut on every platform, as under Claude Code cloud, so a test of the
-// switch's own two keys sees the same install on Windows as elsewhere (guard-install.test.mjs tests the gh environment).
-const GATE_SHUT = { CLAUDE_CODE_REMOTE: '1', CLAUDECODE: undefined };
+// Outside any Claude Code session, cloud included, so agent identity is set up for Claude Code wherever the tests run;
+// the identity step itself is the harness's stand-in.
+const NO_SESSION = { CLAUDE_CODE_REMOTE: undefined, CLAUDECODE: undefined };
 
-/** A dry run, then --apply with its hash, with the gh environment's gate shut. */
+/** A dry run, then --apply with its hash, outside any Claude Code session. */
 function installed(repo, h) {
-  const dry = install(repo, h, { env: GATE_SHUT });
+  const dry = install(repo, h, { env: NO_SESSION });
   passed(dry);
-  passed(install(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(dry)], env: GATE_SHUT }));
+  passed(install(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(dry)], env: NO_SESSION }));
   return dry;
 }
 
 /** An --apply that refused, leaving the home folder exactly as it was. */
 function refusedUnchanged(repo, h, says) {
   const before = listTree(h);
-  const r = install(repo, h, { apply: true, extra: ['--rendered-hash', 'a'.repeat(64)] });
+  const r = install(repo, h, { apply: true, extra: ['--rendered-hash', 'a'.repeat(64)], env: NO_SESSION });
   refused(r, says);
   assert.deepEqual(listTree(h), before, 'a refused install changes nothing');
   return r;
@@ -379,17 +379,22 @@ const APP = { app_id: 2000001, slug: 'example-owner-claude', bot_login: 'example
 const PIN = `${JSON.stringify({ owner: { login: 'example-owner', id: 1000001 }, apps: { claude: APP } })}\n`;
 const GH_APP_LIVE = ['.pact', 'tools', 'gh-app.mjs'];
 const KEYSTORE_LIVE = ['.pact', 'tools', 'keystore.mjs'];
-const ENV_KEYS = ['GIT_CONFIG_GLOBAL', 'GIT_TERMINAL_PROMPT'];
+const ENV_KEYS = [...IDENTITY_ENV_KEYS];
 
-/** The text setup writes for the claude app in this home folder, under the Node the install runs under. */
-const gitconfigFor = h => identityGitconfigText({ userHome: h, nodePath: process.execPath, app: APP, xdg: existsSync(join(h, '.config', 'git', 'config')) });
-/** The pact's text with `extra` put above its marker line, where the dry run still compares it; lines below the marker are the owner's. */
-const aboveMarker = (text, extra) => text.replace('# pact: the lines below', `${extra}# pact: the lines below`);
+/** The text the identity step writes for the claude app in this home folder. */
+const gitconfigFor = h => identityGitconfigText({ userHome: h, binary: join(h, 'gh-app-auth'), app: APP, xdg: existsSync(join(h, '.config', 'git', 'config')) });
 
-/** A home folder whose configuration sets the identity switch, with setup's two files as asked: `pin` and `gitconfig` are the text to write, or null to leave the file out. */
-function identityHome(t, on, { pin = PIN, gitconfig = gitconfigFor, tools = [], env } = {}) {
+/**
+ * A home folder whose configuration sets the identity switch, with the step's two files and the owner's gh-app-auth
+ * config as asked: `pin`, `gitconfig` and `config` are the text to write, or null to leave the file out.
+ */
+function identityHome(t, on, { pin = PIN, gitconfig = gitconfigFor, config = 'version: "1"\n', tools = [], env } = {}) {
   const h = home(t);
   mkdirSync(join(h, '.pact'), { recursive: true });
+  if (config !== null) {
+    mkdirSync(join(h, '.pact', 'gh-app-auth'), { recursive: true });
+    writeFileSync(join(h, ...ghAppAuthConfigRel('claude').split('/')), config);
+  }
   setIdentity(h, on, tools);
   if (pin !== null) writeFileSync(join(h, '.pact', 'github.json'), pin);
   const g = typeof gitconfig === 'function' ? gitconfig(h) : gitconfig;
@@ -404,19 +409,22 @@ function setIdentity(h, on, tools = []) {
 const liveEnv = h => JSON.parse(readFileSync(join(h, '.claude', 'settings.json'), 'utf8')).env;
 const recordOf = h => JSON.parse(readFileSync(join(h, '.pact', 'install.json'), 'utf8'));
 
-// #603 C5: on, the dry run checks the gitconfig and warns, the install copies the helper, sets and records the two env keys beside the owner's own.
-test('agent-identity on: the helper installs byte for byte, the two env keys are set and recorded beside the owner\'s, and the dry run says the gitconfig is as expected', t => {
+// #603 C5, PACT-287: on, the dry run says what the identity step does, and the install sets and records the switch's keys beside the owner's own.
+test('agent-identity on: the helper installs byte for byte, the switch\'s env keys are set and recorded beside the owner\'s, and the dry run names the identity step', t => {
   const repo = sharedRepo();
   const h = identityHome(t, true, { env: { KEEP: 'mine' } });
   const dry = installed(repo, h);
-  assert.match(dry.stdout, /^agent-identity: on\r?\n {2}gitconfig as expected: yes\r?$/m, dry.out);
+  assert.match(dry.stdout, /^Agent identity: on\r?\n {2}the apply installs gh-app-auth v0\.2\.0 with gh as you,/m, dry.out);
   assert.match(dry.stdout, /^ {2}gh-app: on \(the agent-identity switch\)\r?$/m, dry.out);
   assert.match(dry.stdout, /^ {2}WARN: the agent-identity switch turns on the pact tool gh-app; it installs to \.pact\/tools\/gh-app\.mjs and mints GitHub App tokens/m, dry.out);
   assert.match(dry.stdout, /^ {2}set env\.GIT_CONFIG_GLOBAL \(the agent gitconfig\)\r?$/m, dry.out);
   assert.match(dry.stdout, /^ {2}set env\.GIT_TERMINAL_PROMPT = 0\r?$/m, dry.out);
   assert.deepEqual(readFileSync(join(h, ...GH_APP_LIVE)), readFileSync(join(repo, 'pact', 'tools', 'gh-app.mjs')));
-  assert.deepEqual(liveEnv(h), { KEEP: 'mine', GIT_CONFIG_GLOBAL: `${h.replaceAll('\\', '/')}/.pact/gh-app-claude.gitconfig`, GIT_TERMINAL_PROMPT: '0' });
-  assert.deepEqual(recordedEnv(h), { GIT_CONFIG_GLOBAL: liveEnv(h).GIT_CONFIG_GLOBAL, GIT_TERMINAL_PROMPT: '0' });
+  const { KEEP, ...switchEnv } = liveEnv(h);
+  assert.equal(KEEP, 'mine');
+  assert.deepEqual(Object.keys(switchEnv), ENV_KEYS);
+  assert.equal(switchEnv.GIT_CONFIG_GLOBAL, `${h.replaceAll('\\', '/')}/.pact/gh-app-claude.gitconfig`);
+  assert.deepEqual(recordedEnv(h), switchEnv);
   assert.ok(recordOf(h).files.some(f => f.path === '.pact/tools/gh-app.mjs'), 'the record lists the tool');
   // PACT-166 C3: the key store gh-app imports installs beside it, byte for byte, and is recorded, with no tool line of its own.
   assert.deepEqual(readFileSync(join(h, ...KEYSTORE_LIVE)), readFileSync(join(repo, 'pact', 'tools', 'keystore.mjs')));
@@ -427,21 +435,23 @@ test('agent-identity on: the helper installs byte for byte, the two env keys are
   assert.match(again.stdout, /^Nothing to do\.\r?$/m, again.out);
 });
 
-// #603 C5, #PACT-122 #PACT-119 C8: off removes the tool, guard files, PreToolUse hook and recorded env keys, and a missing gitconfig does not block turning it off.
-test('agent-identity off: the tool and the two recorded env keys go, the owner\'s keys stay, and a missing gitconfig does not refuse', t => {
+// #603 C5, #PACT-122 #PACT-119 C8, PACT-287: off removes the tool, guard files, PreToolUse hook, recorded env keys and the pin, and a missing gitconfig does not block turning it off.
+test('agent-identity off: the tool, the recorded env keys and the pin go, the owner\'s keys stay, and a missing gitconfig does not refuse', t => {
   const repo = sharedRepo();
   const h = identityHome(t, true, { env: { KEEP: 'mine' } });
   installed(repo, h);
   setIdentity(h, false);
   rmSync(join(h, '.pact', 'gh-app-claude.gitconfig'));
   const dry = installed(repo, h);
-  assert.equal(total(dry, 'Delete'), process.platform === 'win32' ? 8 : 7, dry.out);
+  assert.equal(total(dry, 'Delete'), process.platform === 'win32' ? 9 : 8, dry.out);
   assert.match(dry.stdout, /^ {2}\.pact\/tools\/gh-app\.mjs\r?$/m, dry.out);
   assert.match(dry.stdout, /^ {2}\.pact\/tools\/keystore\.mjs\r?$/m, dry.out);
   assert.match(dry.stdout, /^ {2}\.pact\/guard\/rules\.json\r?$/m, dry.out);
   assert.match(dry.stdout, /^ {2}hook PreToolUse: removed\r?$/m, dry.out);
   assert.match(dry.stdout, /^ {2}- env\.GIT_CONFIG_GLOBAL\r?$/m, dry.out);
-  assert.ok(!dry.stdout.includes('gitconfig as expected'), 'the check is skipped');
+  assert.match(dry.stdout, /^ {2}~\/\.pact\/github\.json: would be removed\r?$/m, dry.out);
+  assert.match(dry.stdout, /^ +then: gh extension remove app-auth\r?$/m, dry.out);
+  assert.ok(!existsSync(join(h, '.pact', 'github.json')), 'the pin goes');
   assert.ok(!existsSync(join(h, ...GH_APP_LIVE)));
   assert.ok(!existsSync(join(h, ...KEYSTORE_LIVE)), 'no tool needs the key store, so it goes');
   assert.ok(!existsSync(join(h, '.pact', 'guard', 'rules.json')));
@@ -466,20 +476,21 @@ test('agent-identity off refuses as drift while the owner\'s change to a recorde
   assert.equal(total(dry, 'Drift'), 1, dry.out);
   refused(install(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(dry)] }), /^REFUSED: installed files or settings entries changed since the last install\./m);
   assert.deepEqual(readFileSync(join(h, '.claude', 'settings.json')), before);
-  assert.deepEqual(liveEnv(h), { GIT_CONFIG_GLOBAL: 'D:/mine', GIT_TERMINAL_PROMPT: '0' });
+  assert.equal(liveEnv(h).GIT_CONFIG_GLOBAL, 'D:/mine');
+  assert.deepEqual(Object.keys(liveEnv(h)), ENV_KEYS);
 });
 
 // #603 C8: unset or false, nothing of the switch lands: no tool, no env key, no record key, and no line in the dry run.
 test('agent-identity unset or false: no helper, no env key, no record key, no identity line', t => {
   const repo = sharedRepo();
   for (const on of [undefined, false]) {
-    const h = identityHome(t, on, { pin: null, gitconfig: null });
+    const h = identityHome(t, on, { pin: null, gitconfig: null, config: null });
     const dry = installed(repo, h);
     assert.ok(!existsSync(join(h, ...GH_APP_LIVE)));
     assert.ok(!existsSync(join(h, ...KEYSTORE_LIVE)), 'no key store without a tool that needs it');
     assert.ok(ENV_KEYS.every(k => !(k in (liveEnv(h) ?? {}))), 'no env key');
     assert.deepEqual(recordedEnv(h), {});
-    assert.doesNotMatch(dry.stdout, /^agent-identity:|gitconfig as expected|gh-app/m, dry.out);
+    assert.doesNotMatch(dry.stdout, /^Agent identity:|gh-app/m, dry.out);
   }
 });
 
@@ -577,51 +588,24 @@ test('signet over an install whose record holds the cleaner\'s rules under clean
   assert.deepEqual(denyUnder(h, 'signetDeny'), []);
 });
 
-// #603 C5: each way the switch's preconditions fail refuses, in the dry run and the apply, and changes nothing.
+// #603 C5, PACT-287: each way the switch's preconditions fail refuses, in the dry run and the apply, and changes nothing.
 for (const row of [
-  { id: 'no-pin', opts: { pin: null }, says: /\.pact\/github\.json holds no claude app; run gh-app\.mjs setup first/ },
-  { id: 'pin-without-claude', opts: { pin: `${JSON.stringify({ owner: { login: 'o', id: 1 }, apps: {} })}\n` }, says: /holds no claude app/ },
-  { id: 'pin-not-json', opts: { pin: '{' }, says: /holds no claude app/ },
-  { id: 'no-gitconfig', opts: { gitconfig: null }, says: /gitconfig is missing; run gh-app\.mjs setup first/ },
-  { id: 'other-node', opts: { gitconfig: h => gitconfigFor(h).replace(process.execPath.replaceAll('\\', '/'), '/usr/bin/other') }, says: /gitconfig as expected: no: node path differs, run gh-app.mjs refresh/ },
-  { id: 'extra-include', opts: { gitconfig: h => gitconfigFor(h).replace('[user]', '  path = /elsewhere/config\n[user]') }, says: /gitconfig as expected: no: include list differs, run gh-app.mjs refresh/ },
-  { id: 'other-line', opts: { gitconfig: h => aboveMarker(gitconfigFor(h), '[core]\n  hooksPath = /x\n') }, says: /gitconfig as expected: no: other lines differ, run gh-app.mjs refresh/ },
+  { id: 'no-config', opts: { config: null }, says: /Claude Code's gh-app-auth config ~\/\.pact\/gh-app-auth\/claude\.yml is missing/ },
+  { id: 'url-below-marker', opts: { gitconfig: h => `${gitconfigFor(h)}[url "git@github.com:"]\n\tinsteadOf = https://github.com/\n` }, says: /holds, below its marker, url; the install refuses those there\./ },
   { id: 'owner-config-global', opts: { env: { GIT_CONFIG_GLOBAL: 'D:/mine' } }, says: /settings\.json already sets env GIT_CONFIG_GLOBAL/ },
   { id: 'owner-terminal-prompt', opts: { env: { GIT_TERMINAL_PROMPT: '1' } }, says: /settings\.json already sets env GIT_TERMINAL_PROMPT/ },
+  { id: 'owner-app-key', opts: { env: { GH_APP_TEST_KEY: '1' } }, says: /settings\.json sets env GH_APP_TEST_KEY, a gh-app-auth key the pact doesn't use/ },
 ]) {
   test(`bad case: agent-identity on refuses with ${row.id}, in the dry run and the apply, and changes nothing`, t => {
     const repo = sharedRepo();
     const h = identityHome(t, true, row.opts);
     const before = listTree(h);
-    const dry = install(repo, h);
+    const dry = install(repo, h, { env: NO_SESSION });
     refused(dry, row.says);
     refusedUnchanged(repo, h, row.says);
     assert.deepEqual(listTree(h), before);
   });
 }
-
-// #603 C5: a git config that appears under the user's XDG folder after setup is refused as a changed include list; setup run with it there passes.
-test('agent-identity on: an XDG git config added after setup is refused, and one present at setup passes', t => {
-  const repo = sharedRepo();
-  const h = identityHome(t, true);
-  const xdg = join(h, '.config', 'git', 'config');
-  mkdirSync(dirname(xdg), { recursive: true });
-  writeFileSync(xdg, '[core]\n  autocrlf = false\n');
-  const dry = install(repo, h);
-  refused(dry, /gitconfig as expected: no: include list differs, run gh-app.mjs refresh/);
-  writeFileSync(join(h, '.pact', 'gh-app-claude.gitconfig'), gitconfigFor(h));
-  assert.match(gitconfigFor(h), /\.config\/git\/config/, 'the rewritten gitconfig includes the XDG file');
-  passed(install(repo, h));
-});
-
-// #603 C5: the refusal text names the part that differs and prints no line of the file.
-test('the gitconfig refusal prints only the fixed line, never a line of the file', t => {
-  const repo = sharedRepo();
-  const h = identityHome(t, true, { gitconfig: hh => aboveMarker(gitconfigFor(hh), '[core]\n  hooksPath = CANARY-LINE\n') });
-  const r = install(repo, h);
-  refused(r, /gitconfig as expected: no: other lines differ, run gh-app.mjs refresh/);
-  assert.ok(!r.out.includes('CANARY-LINE'));
-});
 
 // #603 C5: a settings file that is not strict JSON is left untouched, and the dry run says the env keys are not set.
 test('agent-identity on with a settings.json that is not strict JSON: the dry run warns, the apply refuses, and settings.json and the record are untouched', t => {
@@ -631,7 +615,7 @@ test('agent-identity on with a settings.json that is not strict JSON: the dry ru
   writeFileSync(join(h, '.claude', 'settings.json'), bad);
   const dry = install(repo, h);
   passed(dry);
-  assert.match(dry.stdout, /^WARN: settings\.json is left untouched, so the agent-identity switch's two env keys are not set/m, dry.out);
+  assert.match(dry.stdout, /^WARN: settings\.json is left untouched, so the agent-identity switch's env keys are not set/m, dry.out);
   // Its key store deny rule is missing too, and the dry run says so.
   assert.match(dry.stdout, /^WARN: settings\.json is left untouched, so the deny rules of agent-identity are not added;/m, dry.out);
   refused(install(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(dry)] }), /settings\.json is not a strict JSON object/);

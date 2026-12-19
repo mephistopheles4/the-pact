@@ -2691,7 +2691,9 @@ test('PACT-259 C2: where the cell holds, each harmless audit shape gets no answe
 function writtenHome(t) {
   const at = holdingHome(t, {});
   writeFileSync(at.tableFile, core.guardTableText(ROWS, { enabled: true, posterOn: true, ghEnvState: { codex: true } }));
-  const wanted = core.identityEnvWanted(at.home, { path: 'C:/shim;C:/tail' }, 'codex');
+  // The keys an install before PACT-287 wrote, which this guard still reads.
+  const slash = p => p.replaceAll('\\', '/');
+  const wanted = new Map([['GIT_CONFIG_GLOBAL', `${slash(at.home)}/.pact/gh-app-codex.gitconfig`], ['GIT_TERMINAL_PROMPT', '0'], ['GH_CONFIG_DIR', `${slash(at.home)}/.pact/gh-config`], ...['GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN'].map(k => [k, '']), ['PATH', 'C:/shim;C:/tail'], ['PACT_GH_PROVIDER', 'codex']]);
   const toml = (map, top = 'allow_login_shell = false\n') => `${top}model = "x"\n\n[shell_environment_policy.set]\n${[...map].map(([k, v]) => `${k} = ${core.tomlString(v)}\n`).join('')}\n[other]\nkey = 1\n`;
   const config = join(at.home, '.codex', 'config.toml');
   mkdirSync(dirname(config), { recursive: true });
