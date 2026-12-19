@@ -360,18 +360,23 @@ test('PACT-287 claim 5: a gh-app-auth key in the apply\'s own environment warns 
   for (const c of w.calls.filter(c => c.args[0] === 'app-auth')) assert.deepEqual(Object.keys(c.env).filter(k => /^GH_APP_/i.test(k)), ['GH_APP_AUTH_CONFIG']);
 });
 
-test('PACT-287 claim 19: the step refuses an app of another owner, one with an event, one asking a permission beyond the list, and an installation on all repositories', t => {
+test('PACT-287 claim 19: the step refuses an app of another owner, one with an event, and one asking a permission beyond the list', t => {
   for (const [opts, rule, says] of [
     [{ appOwner: 1 }, 'identity-app-owner'],
     [{ events: ['push'] }, 'identity-app-events'],
     [{ permissions: { contents: 'write', administration: 'write' } }, 'identity-app-permissions', /: administration\.$/],
-    [{ selection: 'all' }, 'identity-install-all'],
     [{ pattern: 'github.com/some-owner/*' }, 'identity-config-pattern'],
   ]) {
     const w = world(t, opts);
     refusedWith(w, w.step(), rule, says);
     assert.equal(existsSync(join(w.home, '.pact', 'github.json')), false, rule);
   }
+});
+
+test('PACT-287 claim 19: the step takes an installation on all repositories and says so', { skip: realGit === null && 'no git on PATH' }, t => {
+  const w = world(t, { selection: 'all' });
+  assert.equal(w.step(), 0, w.out.join('\n'));
+  assert.ok(w.out.some(l => /installed on all repositories$/.test(l)), w.out.join('\n'));
 });
 
 test('PACT-287 claim 19: the installation read runs on the clone\'s own repository when its origin is under the pinned owner, and its refusal names the repository', { skip: realGit === null && 'no git on PATH' }, t => {

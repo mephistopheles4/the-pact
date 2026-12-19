@@ -40,7 +40,10 @@ provider you use:
    write) and metadata (read), and nothing else. Keep it private.
 2. **Make a fresh private key** on the app's page. GitHub downloads it as a
    `.pem` file.
-3. **Install the app** on selected repositories only, never all of them.
+3. **Install the app** on selected repositories or on all of them. On all of
+   them, you accept that a token that leaks reaches every repository the
+   installation covers, for the hour it lives, bounded by the app's
+   permissions and your rulesets.
 4. **Turn the switch on and run the dry run.** Set `"agent-identity": true`
    under `settings` in `~/.pact/config.json`, or tick it in the builder's
    Settings, then run the
@@ -135,7 +138,8 @@ token, a key or a file's content.
   the config's, its owner you, with no webhook event and no permission beyond
   contents, pull requests, issues and metadata. Then, as the app through
   `exec`, it reads the installation on the pact clone's own repository (or
-  `the-pact` under your account): it must cover selected repositories, not all.
+  `the-pact` under your account), and the step prints whether the installation
+  covers selected repositories or all of them.
 - **The pin, `~/.pact/github.json`:** your login and id, and for each provider
   its app id, slug, bot login and bot id. The poster and the tracker-authors
   checker read it. Every provider's app must be under the same owner.
@@ -243,9 +247,11 @@ Your own login and credentials stay on the machine, and these routes stay open:
   on every repository its installation covers, for about an hour. A command
   the child runs can print it into the transcript, and from there it can reach
   a hand-off, a record, a post body, or the `gh` error line the poster prints;
-  the poster's scan doesn't see it. Installing
-  each app on selected repositories, with the named permissions only, bounds
-  where such a token reaches, and the install checks both.
+  the poster's scan doesn't see it. The named permissions, which the install
+  checks, bound what such a token can do, and the installation's repositories
+  bound where it reaches. On an installation on all repositories, you accept
+  that it reaches every repository the installation covers, for its hour,
+  bounded by the app's permissions and your rulesets.
 - **A Claude Code or Codex session that loses `GH_APP_AUTH_CONFIG`** acts as
   Antigravity's app, whose config is gh-app-auth's default. The state check
   denies the next shell call.
@@ -324,7 +330,7 @@ In this order:
 1. Uninstall the app on GitHub. That cuts every live token, the leaker's included.
 2. Generate a new key. GitHub needs one before the old one can go.
 3. Delete the old key on GitHub.
-4. Install the app again, on selected repositories only.
+4. Install the app again, on selected repositories or on all of them.
 5. Run setup again for that provider with the new key file, in your own
    terminal, check that `gh app-auth list --format json` shows the key in the
    keyring, delete the `.pem`, and run the dry run and apply.

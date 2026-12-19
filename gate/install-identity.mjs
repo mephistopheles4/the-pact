@@ -196,7 +196,7 @@ export function identityStep({ home, provider, env, clone = null, platform = pro
     const originRead = gitForOrigin === null ? null : run(gitForOrigin, ['-C', clone, 'config', '--get', 'remote.origin.url'], { env: owners });
     const repo = `${owner}/${core.identityCheckRepo(originRead && !originRead.error && originRead.status === 0 ? originRead.stdout ?? '' : null, owner)}`;
     const instRead = ghRun(['app-auth', 'exec', '--repo', `github.com/${repo}`, '--', 'gh', 'api', 'installation/repositories?per_page=1'], asApp);
-    if (instRead.error || instRead.status !== 0) stop('identity-install-read', `the installation read as ${botLogin} on ${repo} failed.`, `NEXT: the owner installs the app on ${repo}, with only selected repositories, then runs the install again; the app must be installed there.`);
+    if (instRead.error || instRead.status !== 0) stop('identity-install-read', `the installation read as ${botLogin} on ${repo} failed.`, `NEXT: the owner installs the app on ${repo}, then runs the install again; the app must be installed there.`);
     const inst = instRead.stdout ?? '';
     let instDoc = null;
     try {
@@ -204,7 +204,7 @@ export function identityStep({ home, provider, env, clone = null, platform = pro
     } catch {}
     const instProblem = core.identityInstallProblem(instDoc);
     if (instProblem) stop(instProblem.rule, instProblem.why);
-    say(`${botLogin} (app ${app.app_id}): key in the keyring, no events, permissions within the named list, selected repositories`);
+    say(`${botLogin} (app ${app.app_id}): key in the keyring, no events, permissions within the named list, installed on ${instDoc.repository_selection} repositories`);
 
     // The pin record and the agent gitconfig, each written whole, then the read-back (S3.D3, S3.D6).
     const pinFile = at(home, '.pact/github.json');

@@ -394,7 +394,7 @@ export const NEXT_FOR = Object.freeze({
   'identity-gh-missing': 'NEXT: install GitHub CLI (gh) and sign in with gh auth login in your own terminal, then run the install again.',
   'identity-gh': IDENTITY_AGAIN,
   'identity-manifest': `NEXT: run gh extension remove app-auth in your own terminal, then run the install again; it installs the pinned release.`,
-  'identity-install-read': "NEXT: the owner installs the app on the repository the line names, with only selected repositories, then runs the install again.",
+  'identity-install-read': "NEXT: the owner installs the app on the repository the line names, then runs the install again.",
   'identity-digest-remove': 'NEXT: run gh extension remove app-auth in your own terminal, then stop and tell the owner: the gh-app-auth binary gh installed is not the pinned release.',
   'identity-digest': 'NEXT: stop and tell the owner: the gh-app-auth binary gh installed is not the pinned release, so the install removed it. Run the install again only once the owner has checked why.',
   'identity-digest-unpinned': 'NEXT: stop and tell the owner: this commit pins no digest for this platform\'s gh-app-auth, so a pact change must add it before the switch can be on here.',
@@ -406,7 +406,6 @@ export const NEXT_FOR = Object.freeze({
   'identity-app-owner': 'NEXT: the owner sets up an app they own, with the command the dry run printed, then runs the install again.',
   'identity-app-events': "NEXT: the owner turns off the app's webhook and every event on its GitHub page, then runs the install again.",
   'identity-app-permissions': "NEXT: the owner takes the permissions the line names off the app on its GitHub page, then runs the install again.",
-  'identity-install-all': "NEXT: the owner sets the app's installation to selected repositories only on GitHub, then runs the install again.",
   'identity-pin-owner': `NEXT: set up every provider's app for the same owner, or move ~/.pact/github.json aside, ${DRY_AGAIN}`,
   'identity-readback': IDENTITY_AGAIN,
   'identity-write': IDENTITY_AGAIN,
@@ -3275,11 +3274,13 @@ export function identityAppProblem(app, { appId, ownerId }) {
   return null;
 }
 
-/** The check on the installation read (PACT-287 S3.D6): the app is installed on selected repositories, never all. */
+/**
+ * The check on the installation read (PACT-287 S3.D6): GitHub's answer names the installation's reach, `selected` or
+ * `all`. Both pass, since the owner accepts the reach of an installation on all repositories (ADR 0216).
+ */
 export function identityInstallProblem(doc) {
   const sel = doc && typeof doc === 'object' ? doc.repository_selection : undefined;
-  if (sel === 'selected') return null;
-  if (sel === 'all') return { rule: 'identity-install-all', why: "the app is installed on all of the owner's repositories; an agent app is installed on selected ones." };
+  if (sel === 'selected' || sel === 'all') return null;
   return { rule: 'identity-read', why: "GitHub's answer for the app's installation is not one the install reads." };
 }
 

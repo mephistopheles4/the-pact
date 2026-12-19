@@ -30,6 +30,7 @@ PACT-287. Supersedes [ADR 0162](0162-the-agent-identity-switch-installs-gh-app.m
 
 - gh-app-auth is code that runs with the owner's rights and reads every app's key.
 - A token `exec` hands its child can be printed by that child, into the transcript and from there into a post body or an error line.
+- The install takes an app installed on all repositories, as well as one on selected repositories; it still refuses a permission beyond the named list. The owner installs the apps on all repositories and accepts the risk: a token that leaks reaches every repository the installation covers, for its lifetime, bounded by the app's permissions and the rulesets.
 - `wsl gh` and `wsl git` run with WSL's own login and config.
 - `identity.json`, with its digests and `programs`, sits in `~/.pact`, which a process running as the owner can rewrite with the files it describes.
 - The guard doesn't read a Codex `-c` override or a profile, chosen on Codex's command line or in its own config, cmd's `set NAME=`, or a variable set inside a script file.
