@@ -230,6 +230,7 @@ export const BOOT_KEEP = ['PATH', 'SystemRoot', 'windir', 'HOME', 'USERPROFILE',
 export const BOOT_NPM_KEEP = ['APPDATA', 'LOCALAPPDATA', 'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'npm_config_cache', 'npm_config_registry', 'npm_config_userconfig', 'http_proxy', 'https_proxy', 'no_proxy'];
 export const bootStaged = rel => rel === 'AGENTS.md' || rel === 'docs/brand/scriptorium/scriptorium-mark.svg' || rel === 'examples/pact-config/builder.json' || (/^(builder|pact|familiars|gate|harnesses)\//.test(rel) && rel.indexOf('gate/tests/') !== 0);
 export const BOOT_AGAIN = 'NEXT: run the install again; if it refuses the same way, stop and tell the owner.';
+export const BOOT_STAGED = '.pact/backups may hold a staging folder with a copy of your settings: check it and delete it; the next dry run names it.';
 export const BOOT_PARTIAL = 'NEXT: stop and tell the owner: the home folder may hold part of this install. docs/install.md, "Roll back to an older version", says how to put a backup back.';
 const stages = new Map(); // `${repo}\0${commit}` -> { dir, tree, reachable }
 let gitStarts = 0;
@@ -282,7 +283,8 @@ function relayed(lines, code) {
   if (code === 0 && last === 'RESULT: pass') return { code: 0, shown };
   if (last !== 'RESULT: refused') {
     const writing = lines.includes('CHECKS DONE');
-    shown.push(writing ? 'REFUSED: the install runner failed after it began writing; the home folder may hold part of this install.' : 'REFUSED: the install runner did not end with a pass. Nothing was changed.');
+    const staged = lines.includes('BACKUP STARTED') && !writing;
+    shown.push(writing ? 'REFUSED: the install runner failed after it began writing; the home folder may hold part of this install.' : `REFUSED: the install runner did not end with a pass. ${staged ? BOOT_STAGED : 'Nothing was changed.'}`);
     shown.push(writing ? BOOT_PARTIAL : BOOT_AGAIN, 'RESULT: refused');
   }
   return { code: 1, shown };
@@ -293,9 +295,12 @@ function relayed(lines, code) {
  * promise. Falls back to install() where the real bootstrap is needed.
  */
 export async function installInProcess(repo, home, { apply = false, path, env = {}, extra = [], script, cwd = repo } = {}) {
-  const state = script === undefined ? headState(repo) : null;
+  // Options whose effect lives in the bootstrap's own process (its git lookup and GIT_* checks, its temp
+  // folder and home) take the real bootstrap.
+  const own = path !== undefined || cwd !== repo || Object.keys(env).some(k => /^(GIT_|TMPDIR$|TEMP$|TMP$|HOME$|USERPROFILE$)/i.test(k));
+  const state = script === undefined && !own ? headState(repo) : null;
   if (state === null || !state.clean) return install(repo, home, { apply, path, env, extra, script, cwd });
-  path ??= [NODE_DIR, ...basePath()];
+  path = [NODE_DIR, ...basePath()];
   const words = ['--home', home];
   if (apply) words.push('--apply', '--commit', apply === true ? state.commit : apply);
   words.push(...extra);

@@ -4,9 +4,9 @@
 // no node process for an install of a commit it has staged.
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { BOOT_AGAIN, BOOT_KEEP, BOOT_NPM_KEEP, BOOT_PARTIAL, applyBound, applyBoundInProcess, bootStaged, home, inProcessGitStarts, install, installInProcess, makeRepo, sharedRepo, starts } from './install-harness.mjs';
+import { BOOT_AGAIN, BOOT_KEEP, BOOT_NPM_KEEP, BOOT_PARTIAL, BOOT_STAGED, applyBound, applyBoundInProcess, bootStaged, home, inProcessGitStarts, install, installInProcess, makeRepo, sharedRepo, starts } from './install-harness.mjs';
 import { REPO } from './text.mjs';
 
 // The leftover-folder note counts other test files' work folders, which come and go; a backup is named by the time.
@@ -83,6 +83,16 @@ test('C3: a dirty tree, untracked or modified, takes the real bootstrap', async 
   }
 });
 
+test('C3: an option the bootstrap\'s own process acts on takes the real bootstrap, and refuses as it does', async t => {
+  const repo = sharedRepo();
+  for (const opts of [{ env: { GIT_DIR: join(repo, '.git') } }, { path: [dirname(process.execPath)] }]) {
+    const before = starts();
+    const r = await installInProcess(repo, home(t), opts);
+    assert.equal(starts(), before + 1, JSON.stringify(opts));
+    assert.equal(r.code, 1, r.out);
+  }
+});
+
 test('C5: a staged commit\'s install starts one git process and no node process', async t => {
   const repo = sharedRepo();
   await installInProcess(repo, home(t));
@@ -101,6 +111,7 @@ test('C4: the harness\'s copy of the bootstrap\'s lists, filter and next steps m
   assert.deepEqual(BOOT_NPM_KEEP, list('NPM_KEEP'));
   assert.ok(boot.includes(`const AGAIN = '${BOOT_AGAIN}';`));
   assert.ok(boot.includes(`const PARTIAL = '${BOOT_PARTIAL}';`));
+  assert.ok(boot.includes(`const STAGED = '${BOOT_STAGED}';`));
   const filter = /if \(!\((e\.rel === 'AGENTS\.md'.+)\)\) continue;/.exec(boot)[1].replaceAll('e.rel', 'rel');
   assert.ok(bootStaged.toString().includes(filter), `bootstrap filter: ${filter}`);
 });
