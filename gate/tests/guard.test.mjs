@@ -206,10 +206,46 @@ test('bad case: with signet on, a direct pass-cli call is denied by Claude Code\
   assert.ok(!plan.add.some(r => permits(r, view) || permits(r, setup)), plan.add.join('\n'));
 });
 
-test('a long adversarial command is judged well inside the hook\'s timeout', () => {
-  const started = Date.now();
-  for (const unit of ['mise x ', 'git * ', 'git ', '<< a ', '@\' ', '(', '"', 'a; ', 'env -u ', 'x && ']) guard.judge(unit.repeat(Math.floor(guard.COMMAND_MAX / unit.length)), ALL);
-  assert.ok(Date.now() - started < 12_000, `${Date.now() - started} ms for ten commands of the largest size`);
+/** One pass over the input that copies each character: work that grows in step with its length, whatever the characters. */
+const linearPass = input => {
+  const parts = [];
+  for (let i = 0; i < input.length; i++) parts.push(input[i]);
+  return parts.join('').length;
+};
+/**
+ * How many times longer `run` takes on `input` than linearPass does on the same input, in the same process (PACT-223). On a slow
+ * runner both are slow alike, so the ratio holds where a fixed limit in ms did not. Noise only ever adds time, so a ratio at the
+ * limit is measured again, up to three times, and the least time of each counts.
+ */
+function againstLinear(run, input) {
+  const time = f => { const started = performance.now(); f(input); return performance.now() - started; };
+  let ms = Infinity, linearMs = Infinity;
+  for (let i = 0; i < 3; i++) {
+    ms = Math.min(ms, time(run));
+    linearMs = Math.min(linearMs, time(linearPass));
+    if (ms / linearMs < LINEAR_LIMIT) break;
+  }
+  return { ratio: ms / linearMs, ms, linearMs };
+}
+/**
+ * About 10 times the most measured, 21× (a; on a Windows workstation). A judge whose time grows with the square of a 1 MiB
+ * input takes thousands of times the linear pass.
+ */
+const LINEAR_LIMIT = 250;
+/** Each ratio goes to the report, so the margin left shows in every run. */
+const assertNearLinear = (t, label, g) => {
+  t.diagnostic(`${label}: ${g.ratio.toFixed(1)}× the linear pass (${g.ms.toFixed(1)} ms against ${g.linearMs.toFixed(1)} ms)`);
+  assert.ok(g.ratio < LINEAR_LIMIT, `${label}: ${g.ratio.toFixed(1)}× the linear pass (${g.ms.toFixed(1)} ms against ${g.linearMs.toFixed(1)} ms), at or past ${LINEAR_LIMIT}×`);
+};
+const fill = unit => unit.repeat(Math.floor(guard.COMMAND_MAX / unit.length));
+
+test('bad case: the check fails a judge whose time grows with the square of its input', t => {
+  const square = input => { let n = 0; for (let i = 0; i < input.length; i++) for (let j = i; j < input.length; j++) n += input.charCodeAt(j) & 1; return n; };
+  assert.throws(() => assertNearLinear(t, 'square', againstLinear(square, 'ab'.repeat(32000))), /at or past 250×/);
+});
+
+test('a long adversarial command is judged in time near one linear pass over it, at the largest size', t => {
+  for (const unit of ['mise x ', 'git * ', 'git ', '<< a ', '@\' ', '(', '"', 'a; ', 'env -u ', 'x && ']) assertNearLinear(t, unit, againstLinear(c => guard.judge(c, ALL), fill(unit)));
 });
 
 test('the hook command names its script by full path: the wrapper with NODE_OPTIONS cleared, and on Windows the launcher through cmd.exe', () => {
@@ -1627,7 +1663,7 @@ test('C6: precedence (cleaner > gh > git) and Antigravity overwrite_ask vs deny 
 });
 
 // #PACT-120 #PACT-119 C11
-test('C11: zero secret/URL/command leakage in reasons and 1 MiB adversarial inputs complete under 3000 ms', t => {
+test('C11: zero secret/URL/command leakage in reasons, and 1 MiB adversarial inputs complete in time near one linear pass over them', t => {
   const SECRET_CMD = 'SECRET_CMD_XYZ';
   const SECRET_URL = 'https://github.com/OwnerLogin/SECRET_REPO_XYZ.git';
   const fx = makePinFixture(t, { owner: { login: 'OwnerLogin', id: 998877 } });
@@ -1646,28 +1682,13 @@ test('C11: zero secret/URL/command leakage in reasons and 1 MiB adversarial inpu
     }
   }
 
+  const answer = command => guard.answerCall({ command, provider: 'codex', cwd: ownerRepo.work, canOverwrite: false, env: { HOME: fx.home }, tableFile: fx.tableFile, platform: process.platform });
   for (const unit of ['git commit;', 'mise x ', 'git -c a=b ', 'gh api -p ', 'env -u X ', `@"${' '.repeat(64)}`, 'a; ', 'x && ', '<< a ', 'git * ', 'git ', '@\' ', '(', '"', 'env -u ']) {
-    const big = unit === 'git commit;' ? unit.repeat(80000) : unit.repeat(Math.floor(guard.COMMAND_MAX / unit.length));
-    const started = Date.now();
-    guard.answerCall({ command: big, provider: 'codex', cwd: ownerRepo.work, canOverwrite: false, env: { HOME: fx.home }, tableFile: fx.tableFile, platform: process.platform });
-    const elapsed = Date.now() - started;
-    assert.ok(elapsed < 3000, `${unit} took ${elapsed} ms (>= 3000 ms)`);
-  }
-  {
-    const started = Date.now();
-    const res = guard.answerCall({ command: `gh pr merge 1\n${'${'.repeat(450000)}`, provider: 'codex', cwd: ownerRepo.work, canOverwrite: false, env: { HOME: fx.home }, tableFile: fx.tableFile, platform: process.platform });
-    const elapsed = Date.now() - started;
-    assert.equal(res?.id, 'identity-gh');
-    assert.ok(elapsed < 3000, `brace pad took ${elapsed} ms (>= 3000 ms)`);
-  }
-  {
-    const started = Date.now();
-    const res = guard.answerCall({ command: `${'A'.repeat(400000)} ${'x{'.repeat(100000)}; git push`, provider: 'codex', cwd: ownerRepo.work, canOverwrite: false, env: { HOME: fx.home }, tableFile: fx.tableFile, platform: process.platform });
-    const elapsed = Date.now() - started;
-    assert.equal(res?.id, 'identity-git');
-    assert.ok(elapsed < 3000, `upper token0 brace pad took ${elapsed} ms (>= 3000 ms)`);
+    assertNearLinear(t, unit, againstLinear(answer, unit === 'git commit;' ? unit.repeat(80000) : fill(unit)));
   }
   for (const [label, command, expectedId] of [
+    ['brace pad', `gh pr merge 1\n${'${'.repeat(450000)}`, 'identity-gh'],
+    ['upper token0 brace pad', `${'A'.repeat(400000)} ${'x{'.repeat(100000)}; git push`, 'identity-git'],
     ['ps var eq DoS', '[' + 'a='.repeat(450000) + '; gh pr merge 1', 'identity-gh'],
     ['ps cast eq DoS', '[' + 'A'.repeat(400000) + '] ' + 'a='.repeat(200000) + '; git push', 'identity-git'],
     ['dot-quote command pos', 'call '.repeat(50000) + " .''".repeat(50000) + '; gh pr merge 1', 'identity-gh'],
@@ -1675,11 +1696,8 @@ test('C11: zero secret/URL/command leakage in reasons and 1 MiB adversarial inpu
     ['chained ps brackets DoS', '$x = $y' + '=['.repeat(190000) + ']'.repeat(190000) + '; git push', 'identity-git'],
     ['chained ps unclosed env brace DoS', '$x = ' + '${env:'.repeat(150000) + '=1; git push', 'identity-git'],
   ]) {
-    const started = Date.now();
-    const res = guard.answerCall({ command, provider: 'codex', cwd: ownerRepo.work, canOverwrite: false, env: { HOME: fx.home }, tableFile: fx.tableFile, platform: process.platform });
-    const elapsed = Date.now() - started;
-    assert.equal(res?.id, expectedId, label);
-    assert.ok(elapsed < 3000, `${label} took ${elapsed} ms (>= 3000 ms)`);
+    assert.equal(answer(command)?.id, expectedId, label);
+    assertNearLinear(t, label, againstLinear(answer, command));
   }
 });
 

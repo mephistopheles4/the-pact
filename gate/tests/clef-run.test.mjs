@@ -14,6 +14,7 @@ import { pathToFileURL } from 'node:url';
 import * as clef from '../../pact/tools/clef.mjs';
 import { REPO } from './text.mjs';
 import { longTmp, tempDir } from './tree.mjs';
+import { until } from './wait.mjs';
 
 const CLEF_PATH = join(REPO, 'pact', 'tools', 'clef.mjs');
 const SOURCE_TEXT = readFileSync(CLEF_PATH, 'utf8');
@@ -963,8 +964,8 @@ test('ensure: the supervisor it starts is `node <script> serve` run from runtime
   f.stoppers.push(() => stopFixture(f));
   const r = await clef.ensure({ dir: f.dir, wait: 0, scriptPath: recorder, env: { ...process.env, ...POISON, CLAUDE_CONFIG_DIR: f.cfgHome } });
   assert.deepEqual(r, { out: { state: 'starting' }, code: 0 });
-  for (let i = 0; i < 100 && !existsSync(seenFile); i++) await sleep(50);
-  const seen = JSON.parse(readFileSync(seenFile, 'utf8'));
+  // The file exists before its content does (PACT-223): it is read until it parses.
+  const seen = await until(() => JSON.parse(readFileSync(seenFile, 'utf8')), 'the started supervisor records its argv, folder and environment');
   assert.deepEqual(seen.argv, ['serve']);
   assert.ok(sameFolder(seen.cwd, f.p.runtime), 'started from runtime/<tag>/');
   const named = new Set([...NAMED_ENV, 'CLAUDE_CONFIG_DIR']);
