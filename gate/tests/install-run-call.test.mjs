@@ -69,8 +69,10 @@ test('run() twice in one process prints what one spawned runner prints (C2)', as
   const first = await call(runner, argv, h);
   again();
   const second = await call(runner, argv, h);
-  assert.deepEqual(first, { code: 0, out: spawned.stdout });
-  assert.deepEqual(second, first);
+  // Other test files' installs run alongside, so the count of other work folders the leftover note names varies.
+  const steady = r => ({ code: r.code, out: r.out.replace(/^NOTE: \d+ other pact-install-\* folder\(s\).*\n/gm, '') });
+  assert.deepEqual(steady(first), steady({ code: 0, out: spawned.stdout }));
+  assert.deepEqual(steady(second), steady(first));
 });
 
 test('run() from the repo\'s own copy refuses with its next step (C3)', async t => {
