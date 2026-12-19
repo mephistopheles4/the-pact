@@ -2307,12 +2307,13 @@ test('PACT-80 C4: a session that is anything but kind bg, idle, an 8-hex jobId o
   };
   assert.equal(cleaner.isFinished(rec()), true, 'the base record is finished');
   for (const [name, over] of Object.entries(cases)) assert.equal(cleaner.isFinished(rec(over)), false, name);
-  // One case through a whole show: the rule is the one the run applies, and an in-use worktree has no tag and no stop.
-  const dir = f.add('c-busy');
-  sessionLock(f, 'c-busy', 'claude session c-busy (pid 4242)');
-  plantSession(f, dir, cases.busy);
-  const r = f.run(['show', '--worktree', 'c-busy'], s.over);
-  assert.equal(block(r.out, 'c-busy'), '  kept: in use\n', r.out);
+  // One case through a whole show: the rule is the one the run applies to what the reader reads (kind included, which
+  // only this run reaches), and an in-use worktree has no tag and no stop.
+  const dir = f.add('c-interactive');
+  sessionLock(f, 'c-interactive', 'claude session c-interactive (pid 4242)');
+  plantSession(f, dir, cases.interactive);
+  const r = f.run(['show', '--worktree', 'c-interactive'], s.over);
+  assert.equal(block(r.out, 'c-interactive'), '  kept: in use\n', r.out);
   assert.equal(tagsOf(r.out).length, 0);
   assert.equal(s.stops().length, 0);
   // The cleaner's own cwd, with a finished session beside it.
