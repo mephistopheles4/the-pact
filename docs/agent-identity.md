@@ -176,7 +176,9 @@ token, a key or a file's content.
   stay under each harness's own sandbox and approval, which keep `.git`
   read-only, so Codex asks before a commit. The guard reads each call before
   either runs, and refuses `rebase -x`, `--upload-pack` and `--receive-pack`.
-  Turning the switch off removes the rules file and those grants.
+  Turning the switch off removes the rules file and those grants. Antigravity
+  reads its grants when a session starts, so restart open Antigravity sessions
+  after an apply that changes them.
 - **The environment.** Claude Code's `settings.json` `env`, and for Codex
   `~/.codex/config.toml`'s `[shell_environment_policy.set]` table
   ([Codex's shell environment policy](install.md#codexs-shell-environment-policy)),

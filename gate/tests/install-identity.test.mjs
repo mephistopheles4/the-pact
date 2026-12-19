@@ -414,7 +414,7 @@ test('PACT-287 decision 253: for Antigravity the step sets its two grants, drops
   for (const no of ['commit -m x', 'status', '-C x push', 'pushx']) assert.equal(gitGrant.test(`git -c "include.path=/h/g" ${no}`), false, no);
   assert.deepEqual([doc.plugins, doc.userSettings.globalPermissionGrants.deny, doc.userSettings.other], [{ p: { v: 1 } }, ['x'], true]);
   assert.ok(!text.includes('&') && text.includes('\\u0026'), 'escaped as Antigravity writes it');
-  assert.ok(w.out.some(l => /removed 2 grant\(s\) for the retired gh-app\.mjs$/.test(l)), w.out.join('\n'));
+  assert.ok(w.out.some(l => /removed 2 grant\(s\) for the retired gh-app\.mjs; Antigravity reads its grants when a session starts, so restart open Antigravity sessions$/.test(l)), w.out.join('\n'));
   assert.equal(w.step(), 0, w.out.join('\n'));
   assert.equal(readFileSync(file, 'utf8'), text, 'a second run changes nothing');
   writeFileSync(file, '{ not json');

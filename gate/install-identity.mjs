@@ -265,7 +265,7 @@ export function identityStep({ home, provider, env, clone = null, platform = pro
       if (next === null) stop('identity-antigravity-config', `Antigravity's config ~/${core.ANTIGRAVITY_CONFIG_REL} is not a JSON object the install reads.`);
       if (next.changed) writeWhole(agFile, next.text);
       const gone = next.removed.length ? `; removed ${next.removed.length} grant(s) for the retired gh-app.mjs` : '';
-      say(`Antigravity's grants in ~/${core.ANTIGRAVITY_CONFIG_REL}: its gh${literal.isLiteral ? ' and git forms run' : ' form runs'} outside its sandbox${gone}`);
+      say(`Antigravity's grants in ~/${core.ANTIGRAVITY_CONFIG_REL}: its gh${literal.isLiteral ? ' and git forms run' : ' form runs'} outside its sandbox${gone}; Antigravity reads its grants when a session starts, so restart open Antigravity sessions`);
     }
     return 0;
   } catch (e) {
