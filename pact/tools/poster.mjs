@@ -49,7 +49,7 @@
 // App mode (#599, T3, PACT-104, PACT-287): with an app pinned in
 // ~/.pact/github.json, `postAsApp` posts as the pinned app whose bot login is
 // the post's `as` (else as `claude`, when it is pinned). Its one write runs
-// gh-app-auth's `exec --repo github.com/<owner>/<repo> -- gh …` with that
+// gh-app-auth's `exec --repo github.com/<owner>/<repo> "--" gh …` with that
 // provider's gh-app-auth config, after checking the config names the pinned
 // app and owner; it reads as the owner's own gh. Both programs run by the
 // paths the install recorded in ~/.pact/identity.json. `post` is the owner's run,

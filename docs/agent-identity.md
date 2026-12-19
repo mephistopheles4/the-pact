@@ -101,12 +101,12 @@ gnome-keyring on Linux and WSL. Its item is named `gh-app-auth:<app slug>`.
 The rendered rule `Use your pinned GitHub App` tells each session how.
 
 - **Claude Code and Codex.** GitHub reads and PR work run as
-  `gh app-auth exec --repo github.com/<owner>/<repo> -- gh <args>`; gh-app-auth
+  `gh app-auth exec --repo github.com/<owner>/<repo> "--" gh <args>`; gh-app-auth
   makes a token for that one call. git to github.com over HTTPS just works, as
   the app. A plain `gh` fails with 401 on purpose: it finds a placeholder login.
 - **Antigravity**, which has no environment of the install's, uses two forms,
   the same in PowerShell and POSIX shells, each as its own command:
-  `gh app-auth exec --repo github.com/<owner>/<repo> -- gh <args>` for gh, and
+  `gh app-auth exec --repo github.com/<owner>/<repo> "--" gh <args>` for gh, and
   `git -c "include.path=<home>/.pact/gh-app-antigravity.gitconfig" <args>` for
   every git command, that `-c` first, its value one token. The rules file
   carries your home's literal path, and the dry run warns that it does. Bare
@@ -176,7 +176,9 @@ token, a key or a file's content.
   stay under each harness's own sandbox and approval, which keep `.git`
   read-only, so Codex asks before a commit. The guard reads each call before
   either runs, and refuses `rebase -x`, `--upload-pack` and `--receive-pack`.
-  Turning the switch off removes the rules file and those grants.
+  Turning the switch off removes the rules file and those grants. Antigravity
+  reads its grants when a session starts, so restart open Antigravity sessions
+  after an apply that changes them.
 - **The environment.** Claude Code's `settings.json` `env`, and for Codex
   `~/.codex/config.toml`'s `[shell_environment_policy.set]` table
   ([Codex's shell environment policy](install.md#codexs-shell-environment-policy)),

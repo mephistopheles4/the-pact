@@ -75,7 +75,7 @@ const WHY_PASS_CLI = 'A session reaches Proton Pass only through signet, which r
 const WHY_OP = 'A session reaches 1Password only through signet, which runs op as the agent\'s service account. Run node "$HOME/.pact/tools/signet.mjs" help, then use its run.';
 const WHY_SIGNET_STORE = 'Signet\'s folders and store entries hold its tokens and pin, which a session never reads or changes. Use node "$HOME/.pact/tools/signet.mjs" status --provider <provider>, or its help.';
 // The command a session runs gh with while agent-identity is on: gh-app-auth mints the app's token for that one call.
-const GH_APP_WRITE = 'gh app-auth exec --repo github.com/<owner>/<repo> -- gh <args>';
+const GH_APP_WRITE = 'gh app-auth exec --repo github.com/<owner>/<repo> "--" gh <args>';
 const WHY_GH_AUTH = `gh auth would change or print gh's login and take gh off the app. NEXT: run gh as ${GH_APP_WRITE}.`;
 const WHY_GH_EXTENSION = 'gh extension install, upgrade and remove change the gh-app-auth install the pact pins. NEXT: leave gh\'s extensions to the owner; the install keeps gh-app-auth pinned.';
 const WHY_GH_ALIAS = 'A gh alias runs any command under a gh name, past the rows that read gh. NEXT: run the command itself; gh\'s aliases are the owner\'s.';
@@ -3053,7 +3053,7 @@ const GRANT_GIT_TAIL = `(?:${IDENTITY_GIT_NETWORK.join('|')})(?: [^;&|\`$()<>\\r
  */
 export function antigravityIdentityGrants(owner, gitconfigLiteral) {
   return [
-    `${GRANT_GH}${reEscape(owner)}/[A-Za-z0-9._-]+ -- gh ${GRANT_TAIL}`,
+    `${GRANT_GH}${reEscape(owner)}/[A-Za-z0-9._-]+ (?:--|"--") gh ${GRANT_TAIL}`,
     ...(gitconfigLiteral ? [`${GRANT_GIT}${reEscape(gitconfigLiteral)}" ${GRANT_GIT_TAIL}`] : []),
   ];
 }

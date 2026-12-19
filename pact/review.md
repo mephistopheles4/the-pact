@@ -440,16 +440,16 @@ when no other row answers the sentence.
   can't explain, that is a heads-up: leave it unposted, tell me, and go on with the work. With an agent app pinned (one
   in `~/.pact/github.json` for your harness's provider, `claude`, `codex` or
   `antigravity`; `gh app-auth list` names it), write to GitHub only through the
-  poster or `gh app-auth exec --repo github.com/<owner>/<repo> -- gh <args>`, and
+  poster or `gh app-auth exec --repo github.com/<owner>/<repo> "--" gh <args>`, and
   set each post's `as` to the app's bot login (`<slug>[bot]`). Assigning runs through
-  `gh app-auth exec --repo github.com/<owner>/<repo> -- gh issue/pr edit <n> -R <owner>/<repo> --add-assignee <owner>`
+  `gh app-auth exec --repo github.com/<owner>/<repo> "--" gh issue/pr edit <n> -R <owner>/<repo> --add-assignee <owner>`
   (naming my login explicitly, because `@me` resolves to the app and apps can't be assigned).
   The status comment is the one your posting identity wrote; an older one
   by my account stays as it is. A tier or triage label you apply through the app
   doesn't count: my confirmation sets the tier, and you log it as a checkpoint.
 - **Stacked pull requests.** Open each one as usual, its base the branch of the
   one below. With an agent app pinned, put each command below after
-  `gh app-auth exec --repo github.com/<owner>/<repo> -- gh`, run in the clone;
+  `gh app-auth exec --repo github.com/<owner>/<repo> "--" gh`, run in the clone;
   with none, after `gh`. In Antigravity, push each branch first with the git
   form your rules file gives, before any `stack` command.
   - **Link** by number, bottom first: `stack link <bottom> <next>`, with

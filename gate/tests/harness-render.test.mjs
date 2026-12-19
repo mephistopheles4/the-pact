@@ -472,7 +472,7 @@ test('C9: identity rules render per provider for codex and antigravity within ca
     assert.doesNotMatch(text, /__PACT_PROVIDER__|GIT_CONFIG_GLOBAL|gh-app\.mjs|--provider/, id);
     assert.ok(text.includes('Plain `gh` failing with 401 is expected'), `${id} 401 guidance`);
     assert.ok(text.includes('take the app route without asking'), `${id} no-ask guidance`);
-    assert.ok(text.includes('`gh app-auth exec --repo github.com/<owner>/<repo> -- gh <args>`'), `${id} gh form`);
+    assert.ok(text.includes('`gh app-auth exec --repo github.com/<owner>/<repo> "--" gh <args>`'), `${id} gh form`);
     assert.ok(text.includes('git to github.com just works'), `${id} git`);
     assert.ok(text.includes('the poster'), `${id} poster`);
   }
@@ -484,7 +484,7 @@ test('C9: identity rules render per provider for codex and antigravity within ca
   assert.doesNotMatch(agText, /__PACT_PROVIDER__|GIT_CONFIG_GLOBAL|gh-app\.mjs|--provider/);
   assert.ok(agText.includes('Plain `gh` failing with 401 is expected'), 'antigravity 401 guidance');
   assert.ok(agText.includes('take the app route without asking'), 'antigravity no-ask guidance');
-  assert.ok(agText.includes('gh as `gh app-auth exec --repo github.com/<owner>/<repo> -- gh <args>`'), 'antigravity gh form');
+  assert.ok(agText.includes('gh as `gh app-auth exec --repo github.com/<owner>/<repo> "--" gh <args>`'), 'antigravity gh form');
   assert.ok(agText.includes('every git command as `git -c "include.path=<home>/.pact/gh-app-antigravity.gitconfig" <args>`, that `-c` first, with <home> your home folder\'s absolute path written with `/`'), 'antigravity git form');
   assert.ok(agText.includes('`node "$HOME/.pact/tools/poster.mjs"` (when on), as its own unchained command'), 'antigravity poster');
   assert.ok(Buffer.byteLength(agText, 'utf8') <= 24000, 'antigravity within 24000 bytes');

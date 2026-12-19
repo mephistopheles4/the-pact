@@ -425,7 +425,7 @@ test('C8, C9, C12: three-harness identity apply installs all launchers and rules
   // Byte caps and rendered identity guidance across Claude Code, Codex and Antigravity.
   const claudeOnText = readFileSync(at(h, '.claude/CLAUDE.md'), 'utf8');
   assert.match(claudeOnText, /Plain `gh` failing with 401 is expected/);
-  assert.ok(claudeOnText.includes('`gh app-auth exec --repo github.com/<owner>/<repo> -- gh <args>`'), 'the gh form');
+  assert.ok(claudeOnText.includes('`gh app-auth exec --repo github.com/<owner>/<repo> "--" gh <args>`'), 'the gh form');
   assert.doesNotMatch(claudeOffRules.toString('utf8'), /Use your pinned GitHub App|--provider/);
   assert.ok(readFileSync(at(h, '.gemini/AGENTS.md')).length <= 24000);
   assert.ok(readFileSync(at(h, '.codex/AGENTS.md')).length <= 32768);

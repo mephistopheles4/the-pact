@@ -564,7 +564,7 @@ test('the renderer declares exactly six settings', () => {
 });
 
 // #603 C8, #PACT-122 #PACT-119 C9, PACT-271, PACT-287 S3.D13: agent-identity fills its guidance in the raw render when on, and empties it when off (harness rendering adapts per provider and strips unknown providers).
-const GH_APP_LINE = '- **Use your pinned GitHub App:** GitHub reads and PR work run as `gh app-auth exec --repo github.com/<owner>/<repo> -- gh <args>`, and git to github.com just works, as the app. Plain `gh` failing with 401 is expected while an agent app is pinned—take the app route without asking. Posts go through the poster (when on).';
+const GH_APP_LINE = '- **Use your pinned GitHub App:** GitHub reads and PR work run as `gh app-auth exec --repo github.com/<owner>/<repo> "--" gh <args>`, and git to github.com just works, as the app. Plain `gh` failing with 401 is expected while an agent app is pinned—take the app route without asking. Posts go through the poster (when on).';
 test('"agent-identity": true prints VALUE agent-identity on and fills its guidance; false prints off; neither turns a tool on', t => {
   for (const [v, word] of [[true, 'on'], [false, 'off']]) {
     const bytes = Buffer.from(`{"schema": 1, "settings": {"agent-identity": ${v}}}\n`);
