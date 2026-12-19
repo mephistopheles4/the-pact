@@ -48,11 +48,12 @@ function dryRunHash(r) {
 // the identity step itself is the harness's stand-in.
 const NO_SESSION = { CLAUDE_CODE_REMOTE: undefined, CLAUDECODE: undefined };
 
-/** A dry run, then --apply with its hash, outside any Claude Code session. */
-async function installed(repo, h) {
-  const dry = await installInProcess(repo, h, { env: NO_SESSION });
+/** A dry run, then --apply with its hash, outside any Claude Code session; in this process, or with real: true through the bootstrap. */
+async function installed(repo, h, { real = false } = {}) {
+  const run = real ? install : installInProcess;
+  const dry = await run(repo, h, { env: NO_SESSION });
   passed(dry);
-  passed(await installInProcess(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(dry)], env: NO_SESSION }));
+  passed(await run(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(dry)], env: NO_SESSION }));
   return dry;
 }
 
@@ -69,7 +70,8 @@ async function refusedUnchanged(repo, h, says) {
 test('the poster on: the dry run warns, it installs at .pact/tools/poster.mjs byte for byte, and the installed copy refuses with no arguments and starts no gh', async t => {
   const repo = sharedRepo();
   const h = homeWith(t, ['poster']);
-  const dry = await installed(repo, h);
+  // The file's one install through the real bootstrap.
+  const dry = await installed(repo, h, { real: true });
   assert.match(dry.stdout, /^Tools:\r?\n {2}poster: on\r?$/m, dry.out);
   assert.match(dry.stdout, /^ {2}WARN: the user configuration turns on the pact tool poster; it installs to \.pact\/tools\/poster\.mjs and posts and edits on GitHub as your gh account\. Permission rules on gh commands don't see its calls, and its scan is a backstop, not a guarantee\.\r?$/m, dry.out);
   assert.match(dry.stdout, /^Add: \d+\r?\n(?: {2}.*\r?\n)* {2}\.pact\/tools\/poster\.mjs\r?$/m, dry.out);
