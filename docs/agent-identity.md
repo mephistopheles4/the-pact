@@ -165,6 +165,16 @@ token, a key or a file's content.
   compares before each call, and under `programs` the absolute paths of the gh
   (the file its links lead to) and the gh-app-auth the step ran, which the
   poster runs.
+- **Outside each sandbox, with no prompt.** Codex's sandbox can't reach
+  gh-app-auth and keeps `.git` read-only, so for Codex the install writes
+  `~/.codex/rules/pact-identity.rules`: `gh app-auth exec --repo …` and git's
+  subcommands that write `.git` (commit, push, fetch, checkout and the like)
+  run outside the sandbox. For Antigravity it sets two grants in
+  `~/.gemini/config/config.json`, for its gh form on a repository under your
+  account and its git form with the agent gitconfig, each run outside its
+  sandbox, and drops any grant naming the retired `gh-app.mjs`; your other
+  grants stay. The guard reads each call before either runs. Turning the
+  switch off removes the rules file and those grants.
 - **The environment.** Claude Code's `settings.json` `env`, and for Codex
   `~/.codex/config.toml`'s `[shell_environment_policy.set]` table
   ([Codex's shell environment policy](install.md#codexs-shell-environment-policy)),

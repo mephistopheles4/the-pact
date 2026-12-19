@@ -17,6 +17,7 @@ import { createHash } from 'node:crypto';
 import { accessSync, constants, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { literalHomePath } from './harness-render.mjs';
 import * as core from './install-core.mjs';
 
 const at = (home, rel) => join(home, ...rel.split('/'));
@@ -242,6 +243,22 @@ export function identityStep({ home, provider, env, clone = null, platform = pro
     // the file its links lead to (PACT-287 S3.D9).
     writeWhole(recordFile, core.identityRecordNext(existsSync(recordFile) ? readFileSync(recordFile, 'utf8') : null, provider, { gitconfig: gitconfigSha, config: configSha }, { gh: realpath(gh), 'gh-app-auth': binary }));
     say(`wrote ~/.pact/github.json, ~/${core.IDENTITY_RECORD_REL} and ~/.pact/gh-app-${provider}.gitconfig; git runs gh-app-auth's helper alone for https://github.com`);
+    // Each harness runs the app's forms outside its own sandbox, with no prompt (PACT-287 decision 253).
+    if (provider === 'codex') {
+      writeWhole(at(home, core.CODEX_IDENTITY_RULES_REL), core.codexIdentityRulesText());
+      say(`wrote ~/${core.CODEX_IDENTITY_RULES_REL}; Codex runs the app's gh form and git's writes outside its sandbox`);
+    }
+    if (provider === 'antigravity') {
+      const agFile = at(home, core.ANTIGRAVITY_CONFIG_REL);
+      const there = existsSync(agFile);
+      if (there && (lstatSync(agFile).isSymbolicLink() || !lstatSync(agFile).isFile())) stop('identity-antigravity-config', `Antigravity's config ~/${core.ANTIGRAVITY_CONFIG_REL} is not a plain file.`);
+      const literal = literalHomePath(home, '.pact/gh-app-antigravity.gitconfig', platform);
+      const next = core.antigravityGrantsNext(there ? readFileSync(agFile, 'utf8') : '{}\n', core.antigravityIdentityGrants(owner, literal.isLiteral ? literal.text : null));
+      if (next === null) stop('identity-antigravity-config', `Antigravity's config ~/${core.ANTIGRAVITY_CONFIG_REL} is not a JSON object the install reads.`);
+      if (next.changed) writeWhole(agFile, next.text);
+      const gone = next.removed.length ? `; removed ${next.removed.length} grant(s) for the retired gh-app.mjs` : '';
+      say(`Antigravity's grants in ~/${core.ANTIGRAVITY_CONFIG_REL}: its gh${literal.isLiteral ? ' and git forms run' : ' form runs'} outside its sandbox${gone}`);
+    }
     return 0;
   } catch (e) {
     if (!(e instanceof Stop)) {

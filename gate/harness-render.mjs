@@ -147,7 +147,7 @@ function literalToolPath(home, toolName, platform) {
  * A file under the home folder as a literal path with `/`, for Antigravity's git form, whose guard matches the path
  * itself; `<home>/<rel>` when `home` is null or holds a character a quoted shell word would change.
  */
-function literalHomePath(home, rel, platform) {
+export function literalHomePath(home, rel, platform) {
   if (typeof home !== 'string' || !home) return { text: `<home>/${rel}`, isLiteral: false };
   const full = `${home.replaceAll('\\', '/').replace(/\/+$/, '')}/${rel}`;
   if (!SAFE_QUOTED_TOOL_RE.test(full) || (platform === 'win32' && WIN_PATH_BAD.test(full))) return { text: `<home>/${rel}`, isLiteral: false };

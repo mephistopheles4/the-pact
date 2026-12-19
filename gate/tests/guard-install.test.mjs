@@ -953,6 +953,24 @@ test('PACT-287: a retired identity key already gone from settings.json is not dr
   assert.deepEqual(['PATH', 'PACT_GH_PROVIDER'].filter(k => Object.hasOwn(envOf(h), k)), []);
 });
 
+// PACT-287 decision 253: off takes out what the identity step wrote for Codex and Antigravity, and nothing of the owner's.
+test('PACT-287 decision 253: turning agent-identity off removes Codex\'s rules file and the pact\'s Antigravity grants, and keeps the owner\'s grants', async t => {
+  const repo = ghRepo(t, { gate: true });
+  const h = await seedIdentityHome(t);
+  passed(applyBound(repo, h, { env: NO_SESSION }));
+  put(h, core.CODEX_IDENTITY_RULES_REL, core.codexIdentityRulesText());
+  const grants = core.antigravityIdentityGrants('some-owner', '/x/.pact/gh-app-antigravity.gitconfig');
+  put(h, core.ANTIGRAVITY_CONFIG_REL, { userSettings: { globalPermissionGrants: { allow: ['read_url(github.com)', ...grants] } } });
+  config(h, IDENTITY_OFF);
+  const dry = install(repo, h, { env: NO_SESSION });
+  passed(dry);
+  assert.match(dry.stdout, removedLine(core.CODEX_IDENTITY_RULES_REL), dry.out);
+  assert.match(dry.stdout, /^ {2}~\/\.gemini\/config\/config\.json: the pact's grants would be removed\r?$/m, dry.out);
+  passed(applyBound(repo, h, { env: NO_SESSION }));
+  assert.equal(existsSync(at(h, core.CODEX_IDENTITY_RULES_REL)), false);
+  assert.deepEqual(json(h, core.ANTIGRAVITY_CONFIG_REL).userSettings.globalPermissionGrants.allow, ['read_url(github.com)']);
+});
+
 // PACT-186 C20: an apply stopped between the file and key steps never leaves GH_CONFIG_DIR naming a missing hosts.yml.
 test('PACT-186 C20: with the settings writer throwing, on and off, settings.json never names a GH_CONFIG_DIR whose hosts.yml is missing', async t => {
   const repo = ghRepo(t, { gate: true });

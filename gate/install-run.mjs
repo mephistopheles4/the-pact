@@ -505,6 +505,8 @@ async function main() {
     const refused = text === null ? [] : core.identityOwnerLinesRefused(core.identityGitconfigSplit(text).owner);
     if (refused.length) throw refusal('identity-gitconfig-tail', `the agent gitconfig ~/${gitconfigRel(p)} holds, below its marker, ${refused.join(', ')}; the install refuses those there.`);
     idLines.push(`  ${p}: the apply ${text === null ? 'writes' : 'rewrites the pact part of'} ~/${gitconfigRel(p)}${text === null && p !== 'antigravity' ? ' (first the helper reset alone, before the keys that name it)' : ''}${text !== null && core.oldHelperIn(text) ? ', replacing the old gh-app helper line' : ''}, pins the app in ~/.pact/github.json, and records the sha256 of the pact part and of the gh-app-auth config in ~/${core.IDENTITY_RECORD_REL}`);
+    if (p === 'codex') idLines.push(`  codex: the apply writes ~/${core.CODEX_IDENTITY_RULES_REL}, so Codex runs the app's gh form and git's writes outside its sandbox`);
+    if (p === 'antigravity') idLines.push(`  antigravity: the apply sets Antigravity's grants for its gh and git forms in ~/${core.ANTIGRAVITY_CONFIG_REL}, and drops any grant naming the retired gh-app.mjs`);
   }
   // The agent gitconfigs the apply writes before any env key: the helper reset alone where none exists yet, for each
   // provider whose keys name one, and in place of an older gh-app helper line, keeping the owner's lines below the marker.
@@ -532,7 +534,7 @@ async function main() {
   } catch {}
   const wasOn = tableWasOn || Boolean(record && (Object.keys(record.identityEnv).length || Object.keys(record.codexEnv).length));
   const turningOff = !identitySwitch && wasOn;
-  const offFiles = turningOff ? ['.pact/github.json', core.IDENTITY_RECORD_REL, ...core.GH_ENV_PROVIDERS.map(gitconfigRel)].filter(rel => io.present(live(home, rel)) && !linkIn(rel) && io.isFile(live(home, rel))) : [];
+  const offFiles = turningOff ? ['.pact/github.json', core.IDENTITY_RECORD_REL, core.CODEX_IDENTITY_RULES_REL, ...core.GH_ENV_PROVIDERS.map(gitconfigRel)].filter(rel => io.present(live(home, rel)) && !linkIn(rel) && io.isFile(live(home, rel))) : [];
   // PACT-287 S3.D12: an older install's gh-app files go; its key folder and keys are named for the owner, never removed.
   const oldFiles = core.IDENTITY_OLD_FILES.filter(rel => io.present(live(home, rel)) && !linkIn(rel) && io.isFile(live(home, rel)));
   const identityRemovals = [...oldFiles, ...offFiles];
@@ -540,6 +542,10 @@ async function main() {
   const recordedOld = core.IDENTITY_ENV_RETIRED.some(k => (record ? Object.hasOwn(record.identityEnv, k) || Object.hasOwn(record.codexEnv, k) : false));
   const oldHelper = core.GH_ENV_PROVIDERS.some(p => io.isFile(live(home, gitconfigRel(p))) && core.oldHelperIn(io.readOptional(live(home, gitconfigRel(p)))?.toString('utf8') ?? ''));
   for (const rel of identityRemovals) idLines.push(`  ~/${rel}: would be removed${oldFiles.includes(rel) ? " (left by gh-app)" : ''}`);
+  // Off, the pact's grants leave Antigravity's config; every other grant stays.
+  const agConfig = live(home, core.ANTIGRAVITY_CONFIG_REL);
+  const agOff = turningOff && io.present(agConfig) && !linkIn(core.ANTIGRAVITY_CONFIG_REL) && io.isFile(agConfig) ? core.antigravityGrantsNext(io.readOptional(agConfig)?.toString('utf8') ?? '', []) : null;
+  if (agOff?.changed) idLines.push(`  ~/${core.ANTIGRAVITY_CONFIG_REL}: the pact's grants would be removed`);
   if (keyFolder) idLines.push(`  ~/${core.IDENTITY_OLD_KEY_FOLDER}/: gh-app's old key folder; the install leaves it for you`);
   const identitySteps = [...(oldFiles.length || keyFolder || recordedOld || oldHelper ? core.IDENTITY_OLD_KEY_STEPS : []), ...(turningOff ? core.IDENTITY_OFF_STEPS : [])];
   let identity = { set: new Map(), drop: [], record: record ? record.identityEnv : {}, conflicts: [] };
@@ -886,6 +892,10 @@ async function main() {
   for (const rel of identityRemovals) {
     io.removeFile(live(home, rel));
     say(`removed ~/${rel}`);
+  }
+  if (agOff?.changed && agOff.text !== undefined) {
+    io.writeReplacing(agConfig, Buffer.from(agOff.text, 'utf8'));
+    say(`removed the pact's grants from ~/${core.ANTIGRAVITY_CONFIG_REL}`);
   }
   // The shim folder an older install left goes once empty, and the gh config folder with the gh environment.
   for (const rel of core.GH_ENV_FOLDERS) if (!ghEnv || rel !== '.pact/gh-config') io.removeIfEmpty(live(home, rel));

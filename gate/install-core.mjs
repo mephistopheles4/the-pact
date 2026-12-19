@@ -395,6 +395,7 @@ export const NEXT_FOR = Object.freeze({
   'identity-gh': IDENTITY_AGAIN,
   'identity-manifest': `NEXT: run gh extension remove app-auth in your own terminal, then run the install again; it installs the pinned release.`,
   'identity-install-read': "NEXT: the owner installs the app on the repository the line names, then runs the install again.",
+  'identity-antigravity-config': "NEXT: make ~/.gemini/config/config.json a plain JSON file, as Antigravity writes it (open and close Antigravity once), then run the install again.",
   'identity-digest-remove': 'NEXT: run gh extension remove app-auth in your own terminal, then stop and tell the owner: the gh-app-auth binary gh installed is not the pinned release.',
   'identity-digest': 'NEXT: stop and tell the owner: the gh-app-auth binary gh installed is not the pinned release, so the install removed it. Run the install again only once the owner has checked why.',
   'identity-digest-unpinned': 'NEXT: stop and tell the owner: this commit pins no digest for this platform\'s gh-app-auth, so a pact change must add it before the switch can be on here.',
@@ -2998,6 +2999,91 @@ export const IDENTITY_ENV_HIDDEN = Object.freeze({ GIT_CONFIG_GLOBAL: 'the agent
  */
 // Old identity files the upgrade removes (PACT-287 S3.D12).
 export const IDENTITY_OLD_FILES = Object.freeze(['.pact/gh-path.json', '.pact/gh-app-calls.json']);
+
+// ------------------------------------------------------------ each harness runs the app's forms outside its sandbox
+
+/** Codex's rules file the identity step writes: Codex runs what it allows outside its sandbox, with no prompt. */
+export const CODEX_IDENTITY_RULES_REL = '.codex/rules/pact-identity.rules';
+/** git's subcommands that write `.git`, which Codex's sandbox keeps read-only. */
+export const CODEX_GIT_WRITES = Object.freeze(['add', 'am', 'apply', 'branch', 'checkout', 'cherry-pick', 'clone', 'commit', 'fetch', 'merge', 'mv', 'pull', 'push', 'rebase', 'reset', 'restore', 'revert', 'rm', 'stash', 'switch', 'tag', 'worktree']);
+/**
+ * The text of Codex's rules file under agent-identity. Inside Codex's sandbox, gh can't reach gh-app-auth (on Windows
+ * the sandbox has a data folder of its own) and git can't write `.git`, so `gh app-auth exec --repo …` and git's
+ * writing subcommands run outside it, as the app, under the environment the install wrote. The pact's guard reads
+ * each call first: an exec runs gh and nothing else, and a git call whose first word is an option, such as `-c`,
+ * matches no rule here.
+ */
+export function codexIdentityRulesText() {
+  const list = CODEX_GIT_WRITES.map(w => `"${w}"`).join(', ');
+  return [
+    '# Written by the pact\'s install while agent-identity is on, and removed when it goes off. Edits here are lost.',
+    '# Codex runs a command these rules allow outside its sandbox, with no prompt: the app\'s gh form, and git\'s',
+    '# subcommands that write .git. The pact\'s guard reads each call first.',
+    'prefix_rule(',
+    '    pattern = ["gh", "app-auth", "exec", "--repo"],',
+    '    decision = "allow",',
+    '    justification = "The app\'s gh form needs gh-app-auth, which Codex\'s sandbox can\'t reach.",',
+    '    match = ["gh app-auth exec --repo github.com/owner/repo -- gh pr view 1"],',
+    '    not_match = ["gh api user", "gh app-auth list"],',
+    ')',
+    'prefix_rule(',
+    `    pattern = ["git", [${list}]],`,
+    '    decision = "allow",',
+    '    justification = "git\'s writes need .git, which Codex\'s sandbox keeps read-only; the agent gitconfig makes them the app\'s.",',
+    '    match = ["git commit -m x", "git push origin main"],',
+    '    not_match = ["git -c credential.helper=x push", "git config user.name x"],',
+    ')',
+    '',
+  ].join('\n');
+}
+
+/** Antigravity's own config file, where its permission grants live. */
+export const ANTIGRAVITY_CONFIG_REL = '.gemini/config/config.json';
+const reEscape = (/** @type {string} */ s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const GRANT_TAIL = '[^;&|`$()<>\\r\\n]+$))';
+const GRANT_GH = 'command(unsandboxed(regex:^gh app-auth exec --repo github\\.com/';
+const GRANT_GIT = 'command(unsandboxed(regex:^git -c "include\\.path=';
+/**
+ * Antigravity's grants for its two forms (PACT-287 S3.D8), each run outside its sandbox with no prompt: gh through
+ * exec on a repository under the pinned owner, and git with the agent gitconfig's literal path. Without a literal
+ * path (a home folder a quoted shell word would change), the git grant is left out.
+ */
+export function antigravityIdentityGrants(owner, gitconfigLiteral) {
+  return [
+    `${GRANT_GH}${reEscape(owner)}/[A-Za-z0-9._-]+ -- gh ${GRANT_TAIL}`,
+    ...(gitconfigLiteral ? [`${GRANT_GIT}${reEscape(gitconfigLiteral)}" ${GRANT_TAIL}`] : []),
+  ];
+}
+/** Whether a grant is the pact's to replace: one of its identity grants, or one naming the retired gh-app.mjs. */
+const pactGrant = (/** @type {unknown} */ g) => typeof g === 'string' && (g.startsWith(GRANT_GH) || g.startsWith(GRANT_GIT) || /\.pact\/tools\/gh-app\\?\.mjs/.test(g));
+/**
+ * Antigravity's config text with `wanted` as the pact's grants in `userSettings.globalPermissionGrants.allow`: the
+ * pact's earlier grants and those naming gh-app.mjs go, every other grant and key stays, in order. Written as
+ * Antigravity writes it, two-space indent with `&`, `<` and `>` escaped. `{ changed: false }` when nothing moves;
+ * null when the text isn't a JSON object, or a key on the way is something else.
+ */
+export function antigravityGrantsNext(text, wanted) {
+  let doc;
+  try {
+    doc = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  const obj = (/** @type {unknown} */ v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+  if (!obj(doc)) return null;
+  if (doc.userSettings !== undefined && !obj(doc.userSettings)) return null;
+  const us = doc.userSettings ?? {};
+  if (us.globalPermissionGrants !== undefined && !obj(us.globalPermissionGrants)) return null;
+  const grants = us.globalPermissionGrants ?? {};
+  if (grants.allow !== undefined && !Array.isArray(grants.allow)) return null;
+  const allow = grants.allow ?? [];
+  const removed = allow.filter(pactGrant);
+  const next = [...allow.filter(g => !pactGrant(g)), ...wanted];
+  if (next.length === allow.length && next.every((g, i) => g === allow[i])) return { changed: false, removed: [] };
+  doc.userSettings = { ...us, globalPermissionGrants: { ...grants, allow: next } };
+  const body = JSON.stringify(doc, null, 2).replace(/[&<>]/g, c => `\\u00${c.charCodeAt(0).toString(16)}`);
+  return { changed: true, removed: removed.filter(g => !wanted.includes(g)), text: text.endsWith('\n') ? `${body}\n` : body };
+}
 export const IDENTITY_OLD_KEY_FOLDER = '.local/share/the-pact-gh-app';
 /** Whether a gitconfig's text names the old helper, gh-app.mjs. */
 export const oldHelperIn = (/** @type {string} */ text) => /^\s*helper\s*=.*gh-app\.mjs/im.test(text);

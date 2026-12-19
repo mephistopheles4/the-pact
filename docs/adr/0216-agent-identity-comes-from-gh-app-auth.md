@@ -29,6 +29,7 @@ PACT-287. Supersedes [ADR 0162](0162-the-agent-identity-switch-installs-gh-app.m
 ## What it costs
 
 - gh-app-auth is code that runs with the owner's rights and reads every app's key.
+- Codex and Antigravity run the app's gh form and git's writes outside their own sandboxes with no prompt: the install writes Codex's rules file and Antigravity's two grants, and the guard reads each call first.
 - A token `exec` hands its child can be printed by that child, into the transcript and from there into a post body or an error line.
 - The install takes an app with whatever permissions the owner granted it, installed on all repositories or on selected ones; who holds that access is the owner's choice, made on the app's own page. The owner grants each app its permissions and installs it on all repositories, and accepts the risk: a token that leaks carries every permission the owner granted the app and reaches every repository the installation covers, for its lifetime, bounded by those permissions and the rulesets.
 - `wsl gh` and `wsl git` run with WSL's own login and config.
