@@ -27,7 +27,10 @@ the owner.
 2. **Code half:** unnecessary defensive checks on internal calls, and
    over-abstraction.
 
-In both halves, keep all auth, crypto, input-validation, path/symlink,
-fail-closed, and boundary checks, and secret masking and redaction, and what
-keeps personal data out of logs and output, intact unless backed by a failing test or
-explicit owner sign-off (flag those rather than deleting them).
+In both halves, keep these intact unless backed by a failing test or explicit
+owner sign-off (flag those rather than deleting them):
+
+- all auth, crypto, input-validation, path/symlink, fail-closed, and boundary
+  checks;
+- secret masking and redaction;
+- what keeps personal data out of logs and output.
