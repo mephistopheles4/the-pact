@@ -148,14 +148,42 @@ function bundleError(root, m) {
 }
 
 /**
+ * `fn` run with the bundler's environment, which is put back after, whether
+ * `fn` returns or throws. esbuild-wasm starts bare `node` from the working
+ * folder, so Node's own folder goes first on PATH and the root becomes the
+ * working folder. ESBUILD_WORKER_THREADS=0, read when the package loads, makes
+ * each build one synchronous `node` run that ends with it: no service lives on
+ * between builds to hold a file's old text or the caller's output pipes
+ * (decision 440).
+ * @template T
+ * @param {string} root
+ * @param {() => T} fn
+ * @returns {T}
+ */
+function inBundlerEnv(root, fn) {
+  const was = { PATH: process.env.PATH, ESBUILD_WORKER_THREADS: process.env.ESBUILD_WORKER_THREADS };
+  const cwd = process.cwd();
+  try {
+    process.env.PATH = [dirname(process.execPath), was.PATH].filter(Boolean).join(delimiter);
+    process.env.ESBUILD_WORKER_THREADS = '0';
+    process.chdir(root);
+    return fn();
+  } finally {
+    for (const [k, v] of Object.entries(was)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+    process.chdir(cwd);
+  }
+}
+
+/**
  * builder/scriptorium.mjs (its text in `text`) and every module it imports,
  * bundled by esbuild-wasm into one plain script with a slot where the data
  * goes. Nothing is fetched and no file is written. A module that would not
  * bundle, an export the page could not carry, an input from outside the kit's
  * folders or a slot not there exactly once is refused.
- * esbuild-wasm starts its service as bare `node` from the working folder, so
- * Node's own folder goes first on PATH and the root becomes the working
- * folder for the build; both are put back after.
+ * It runs inside inBundlerEnv.
  * @param {string} root the clone or kit to build from
  * @param {string} text the page module's text
  */
@@ -167,21 +195,10 @@ export function pageCode(root, text) {
   const key = sha256hex(`${root}\0${text}`);
   const kept = BUILT.get(key);
   if (kept && sameFiles(kept.inputs)) return kept.code;
-  // The running service may hold what it read before: when any file it read has
-  // changed since, it is stopped, so this build reads every file afresh.
-  if (!sameFiles(SERVICE_READ)) {
-    depsRequire('esbuild-wasm').stop();
-    SERVICE_READ.clear();
-  }
-  const path = process.env.PATH;
-  const cwd = process.cwd();
-  let r;
-  try {
-    process.env.PATH = [dirname(process.execPath), path].filter(Boolean).join(delimiter);
-    process.chdir(root);
+  const r = inBundlerEnv(root, () => {
     const { buildSync } = depsRequire('esbuild-wasm');
     try {
-      r = buildSync({
+      return buildSync({
         stdin: { contents: text, resolveDir: join(root, 'builder'), sourcefile: 'scriptorium.mjs' },
         absWorkingDir: root, bundle: true, format: 'esm', platform: 'browser', target: 'es2022', banner: { js: "'use strict';" },
         legalComments: 'none', charset: 'utf8', write: false, metafile: true, logLevel: 'silent', tsconfigRaw: '{}',
@@ -189,13 +206,9 @@ export function pageCode(root, text) {
       });
     } catch (e) {
       if (!Array.isArray(e?.errors)) throw e;
-      refusePage(`builder/scriptorium.mjs would not bundle: ${bundleError(root, e.errors[0])}`);
+      throw new PageRefused(`builder: builder/scriptorium.mjs would not bundle: ${bundleError(root, e.errors[0])}`);
     }
-  } finally {
-    if (path === undefined) delete process.env.PATH;
-    else process.env.PATH = path;
-    process.chdir(cwd);
-  }
+  });
   const outside = Object.keys(r.metafile.inputs).filter(k => !PAGE_INPUT_FILES.includes(k) && !PAGE_INPUT_DIRS.some(d => k.startsWith(d)));
   if (outside.length) refusePage(`the page's script took ${outside[0]}, which lies outside ${[...PAGE_INPUT_DIRS, ...PAGE_INPUT_FILES].join(', ')} in the root`);
   if (Object.values(r.metafile.outputs).some(o => o.exports.length)) refusePage('builder/scriptorium.mjs exports, which the page cannot carry');
@@ -205,15 +218,12 @@ export function pageCode(root, text) {
     const file = join(root, ...k.split('/'));
     return [file, fileHash(file)];
   }));
-  for (const [file, hash] of inputs) SERVICE_READ.set(file, hash);
   BUILT.set(key, { inputs, code });
   return code;
 }
 
 /** Page scripts built in this process: { inputs: Map(file → content hash), code }, by root and module text. */
 const BUILT = new Map();
-/** Every file the running esbuild service has read, with its content hash then. */
-const SERVICE_READ = new Map();
 const sha256hex = (/** @type {string | Buffer} */ b) => createHash('sha256').update(b).digest('hex');
 /** A file's content hash, or '' for a file that is gone. */
 function fileHash(/** @type {string} */ file) {
@@ -1253,7 +1263,8 @@ function main(argv) {
     return;
   }
   // The strict JSON reader and the renderer's diff load these (PACT-294): a kit without them stops here, with the step that installs them.
-  for (const name of ['jsonc-parser', 'diff', 'esbuild-wasm']) depsRequire(name);
+  for (const name of ['jsonc-parser', 'diff']) depsRequire(name);
+  inBundlerEnv(root, () => depsRequire('esbuild-wasm'));
   const opts = { check: false, builder: null, out: null, texts: false, overview: null };
   for (let i = 0; i < argv.length; i += 1) {
     if (argv[i] === '--check') opts.check = true;

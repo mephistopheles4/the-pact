@@ -505,7 +505,7 @@ test('bad case: a gate module edited between two builds in one process rebuilds 
 test('bad case: a planted node in the working folder and first on PATH does not run, and PATH and the working folder are restored', t => {
   const dir = tempDir(t, 'pact-planted-node-');
   const marker = join(dir, 'ran');
-  // A fresh process, since esbuild-wasm starts its service once per process. On
+  // A fresh process, so this build is the first in it. On
   // Windows the planted node.exe is no program: had it run, the build would fail
   // and the child would exit non-zero, so the exit status is the check there.
   if (WIN) writeFileSync(join(dir, 'node.exe'), 'not a program');
@@ -516,8 +516,8 @@ test('bad case: a planted node in the working folder and first on PATH does not 
     import { readFileSync } from 'node:fs';
     const root = ${JSON.stringify(REPO)};
     const text = readFileSync(root + '/builder/scriptorium.mjs', 'utf8');
-    const was = [process.env.PATH, process.cwd()];
-    const same = () => process.env.PATH === was[0] && process.cwd() === was[1];
+    const was = [process.env.PATH, process.cwd(), process.env.ESBUILD_WORKER_THREADS];
+    const same = () => process.env.PATH === was[0] && process.cwd() === was[1] && process.env.ESBUILD_WORKER_THREADS === was[2];
     const out = { built: pageCode(root, text).length > 0, after: same() };
     // A refusal from inside the build, so the restore in finally is what runs.
     try { pageCode(root, text.replace("\\n'use strict';\\n", "\\n'use strict';\\nimport { readFileSync } from 'node:fs';\\nglobalThis.r = readFileSync;\\n")); } catch { out.refused = true; }
