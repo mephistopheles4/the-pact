@@ -98,6 +98,8 @@ const ONE = {
   'signet-setup': 'node ~/.pact/tools/signet.mjs setup',
   'signet-keystore': 'node ~/.pact/tools/keystore.mjs',
   'identity-keystore': 'node ~/.pact/tools/keystore.mjs',
+  'signet-keyring': 'node -e "require(process.env.HOME+\'/.pact/deps/node_modules/@napi-rs/keyring\')"',
+  'identity-keyring': 'node -e "require(process.env.HOME+\'/.pact/deps/node_modules/@napi-rs/keyring\')"',
 };
 // The guard reads `pass-cli.exe` as the program pass-cli, and `op.exe` as op, so the plain rule meets it first; the .exe rule is Claude Code's.
 const MET_BY = { 'pass-cli-exe': 'pass-cli', 'op-exe': 'op' };
@@ -798,6 +800,7 @@ const IDENTITY_REFUSED = [
   ['gh auth status --show-token=true', 'identity-gh-auth-status-token'],
   ['gh config get oauth_token', 'identity-gh-config-oauth-token'],
   ['node ~/.pact/tools/keystore.mjs', 'identity-keystore'],
+  ['node -e "require(process.env.HOME+\'/.pact/deps/node_modules/@napi-rs/keyring\')"', 'identity-keyring'],
   // The child gh of an exec is read by the gh rows too.
   ['gh app-auth exec --repo github.com/o/r -- gh auth token', 'identity-gh-auth-token'],
   ['gh app-auth exec --repo github.com/o/r -- gh extension install x/y', 'identity-gh-extension-install'],
@@ -868,6 +871,8 @@ test('PACT-287 claim 9: the kept and new rows and checks refuse each bad case in
       for (const command of allowed) assert.equal(at.ask(command, provider, { shell }), null, `${provider} ${shell}: ${command}`);
     }
   }
+  // PACT-322: the keyring row signet adds says what to do on a NEXT: line too.
+  assert.match(core.GUARD_RULES.find(x => x.id === 'signet-keyring').why, /\. NEXT: \S/);
   // Every identity row says what to do on a NEXT: line, and none names gh-app.mjs.
   for (const r of core.GUARD_RULES.filter(x => x.switch === 'agent-identity')) {
     assert.match(r.why, /\. NEXT: \S/, r.id);
@@ -876,7 +881,7 @@ test('PACT-287 claim 9: the kept and new rows and checks refuse each bad case in
   // The rows and checks are agent-identity's: with it off, the same commands get no answer.
   const off = identityHome(t, { rules: core.guardRules(['cleaner']) });
   writeFileSync(off.tableFile, core.guardTableText(core.guardRules(['cleaner'])));
-  for (const [command] of [...IDENTITY_REFUSED.filter(([, id]) => id !== 'identity-keystore'), ...CHECK_REFUSED]) assert.equal(off.ask(command, 'antigravity'), null, command);
+  for (const [command] of [...IDENTITY_REFUSED.filter(([, id]) => id !== 'identity-keystore' && id !== 'identity-keyring'), ...CHECK_REFUSED]) assert.equal(off.ask(command, 'antigravity'), null, command);
 });
 
 test('PACT-287 claim 9: Antigravity\'s include form passes the git config rows there alone, as one whole token naming the agent gitconfig', t => {
@@ -1163,7 +1168,7 @@ test('PACT-287: the table records the set-up providers, and refuses a providers 
     assert.throws(() => guard.parseTable(JSON.stringify({ rules: [bad] })), { code: 'table' }, JSON.stringify(bad));
   }
   // judge, the table alone, skips the rows only answerCall reads.
-  for (const [command] of IDENTITY_REFUSED.filter(([, id]) => id !== 'identity-keystore')) assert.equal(guard.judge(command, ROWS), null, command);
+  for (const [command] of IDENTITY_REFUSED.filter(([, id]) => id !== 'identity-keystore' && id !== 'identity-keyring')) assert.equal(guard.judge(command, ROWS), null, command);
 });
 
 test('PACT-287: the guard\'s copies of the install\'s gitconfig marker, split, below-marker rule and placeholder login are the install\'s', () => {

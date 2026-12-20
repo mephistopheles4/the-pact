@@ -66,6 +66,8 @@ const REAL_DRY_STEP = `mkdir -p "$RUNNER_TEMP/pact-home/.claude"\nmkdir -p "$HOM
 const SMOKE = 'env -u NODE_OPTIONS node .github/scripts/clef-smoke.mjs';
 // PACT-153: the type check runs in the one job that was already required, and last, so the packages it fetches are not on disk while the dry run and the suite run.
 const TYPECHECK = ['env -u NODE_OPTIONS npm ci --prefix typecheck --ignore-scripts --no-audit --no-fund', 'env -u NODE_OPTIONS node typecheck/check.mjs'];
+// PACT-322, D8: the three required jobs end with npm's own signature and provenance check of the pact's packages.
+const SIGS = 'env -u NODE_OPTIONS npm audit signatures --prefix pact/deps';
 // PACT-316: the table-of-contents check runs after the suite, before the type check; the Markdown lint runs last, so its packages are not on disk while the dry run, the suite or the type check run. The lint never fixes.
 const MDLINT = ['env -u NODE_OPTIONS npm ci --prefix mdlint --ignore-scripts --no-bin-links --no-audit --no-fund', 'env -u NODE_OPTIONS node mdlint/check.mjs'];
 const TOC = 'env -u NODE_OPTIONS node docs/toc.mjs --check';
@@ -74,14 +76,18 @@ const DEPS = 'env -u NODE_OPTIONS npm ci --prefix pact/deps --ignore-scripts --n
 // PACT-290, the owner's ask: the audit gate is a job of its own, so an advisory is reported once, not once per job; it reads every lockfile and installs nothing.
 const AUDIT = 'env -u NODE_OPTIONS node gate/audit.mjs';
 const JOB_IDS = 'holds other jobs than audit, gate, gate-macos, gate-windows and gate-node26';
-// Each job's id, runner, Node version, full-tier line, dry-run step and the steps after the full tier: a run line, or { run, env }.
+// PACT-322: the three required jobs run the key store's real-backend tests, which PACT_KEYRING_TESTS=1 turns on; on Linux the
+// suite runs under a D-Bus session with gnome-keyring unlocked, since the runner has no desktop session.
+const KEYRING_ENV = { PACT_KEYRING_TESTS: '1' };
+const LINUX_FULL = `sudo apt-get update -qq\nsudo apt-get install -y -qq --no-install-recommends gnome-keyring libsecret-tools\ndbus-run-session -- bash -c 'printf pact-ci | gnome-keyring-daemon --replace --daemonize --unlock > /dev/null && ${FULL}'\n`;
+// Each job's id, runner, Node version, full-tier line, dry-run step, the steps after the full tier (a run line, or { run, env }) and the full tier's env.
 const GATE_JOBS = [
-  ['gate', 'ubuntu-24.04', '24', FULL, DRY_STEP, [TOC, ...TYPECHECK, ...MDLINT]],
+  ['gate', 'ubuntu-24.04', '24', LINUX_FULL, DRY_STEP, [TOC, ...TYPECHECK, ...MDLINT, SIGS], KEYRING_ENV],
   // The macOS arm64 job plants the real Claude folder as Windows does, a tightening of the dry run, with its skips checked against its own committed list.
-  ['gate-macos', 'macos-15', '24', `${FULL} --skips gate/tests/macos-skips.txt`, REAL_DRY_STEP, [SMOKE]],
-  ['gate-windows', 'windows-2025', '24', `${FULL} --skips gate/tests/windows-skips.txt`, REAL_DRY_STEP, []],
+  ['gate-macos', 'macos-15', '24', `${FULL} --skips gate/tests/macos-skips.txt`, REAL_DRY_STEP, [SMOKE, SIGS], KEYRING_ENV],
+  ['gate-windows', 'windows-2025', '24', `${FULL} --skips gate/tests/windows-skips.txt`, REAL_DRY_STEP, [SIGS], KEYRING_ENV],
   // PACT-102: one job on Node 26, on Linux, beside the three on the Node 24 floor.
-  ['gate-node26', 'ubuntu-24.04', '26', FULL, DRY_STEP, []],
+  ['gate-node26', 'ubuntu-24.04', '26', FULL, DRY_STEP, [], null],
 ];
 // Pull requests share a group per ref, so a newer push cancels the older run; each push to main has a group of its own commit.
 const CANCELS = 'does not hold the concurrency group that cancels an older run only on a pull request';
@@ -124,7 +130,7 @@ function lockdownProblems(src) {
     if (raw[1]?.with?.['node-version'] !== '24') out.push('audit runs another Node than 24');
     if (raw[2]?.run !== AUDIT) out.push("audit's step 3 does not run " + AUDIT);
   }
-  for (const [id, runner, node, fullLine, dryStep, last] of GATE_JOBS) {
+  for (const [id, runner, node, fullLine, dryStep, last, fullEnv] of GATE_JOBS) {
     if (!isMap(jobs[id])) continue;
     const job = jobs[id];
     const win = id === 'gate-windows';
@@ -134,7 +140,7 @@ function lockdownProblems(src) {
     const raw = Array.isArray(job.steps) ? job.steps : [];
     if (raw.length !== 5 + last.length) out.push(`${id} holds other steps than checkout, setup-node, the packages, the dry run, the full tier and the ${last.length} after it`);
     const runKeys = ['name', 'run', ...(win ? ['shell'] : [])];
-    [['uses', 'with'], ['uses', 'with'], runKeys, runKeys, runKeys, ...last.map(l => (typeof l === 'string' ? runKeys : [...runKeys, 'env']))].forEach((keys, i) => extras(`${id}'s step ${i + 1}`, raw[i], keys));
+    [['uses', 'with'], ['uses', 'with'], runKeys, runKeys, fullEnv ? [...runKeys, 'env'] : runKeys, ...last.map(l => (typeof l === 'string' ? runKeys : [...runKeys, 'env']))].forEach((keys, i) => extras(`${id}'s step ${i + 1}`, raw[i], keys));
     extras(`${id}'s step 1's with`, raw[0]?.with, ['persist-credentials']);
     extras(`${id}'s step 2's with`, raw[1]?.with, ['node-version']);
     if (!isMap(raw[2]) || raw[2].run !== DEPS) out.push(`${id}'s step 3 does not run ${DEPS}`);
@@ -147,7 +153,7 @@ function lockdownProblems(src) {
     if (!steps.some(s => /^actions\/checkout@/.test(s.uses ?? ''))) out.push(`${id} does not check the repo out`);
     if (!steps.some(s => /^actions\/setup-node@/.test(s.uses ?? '') && s.with?.['node-version'] === node)) out.push(`${id} runs another Node than ${node}`);
     const dryRun = steps.filter(s => typeof s.run === 'string' && s.run.split('\n').some(l => l.trim() === DRY_RUN));
-    const full = steps.filter(s => s.run === fullLine);
+    const full = steps.filter(s => s.run === fullLine && same(s.env ?? null, fullEnv));
     if (!dryRun.length) out.push(`${id} does not run the install dry run`);
     if (!full.length) out.push(`${id} does not run the full tier`);
     last.forEach((l, i) => {
@@ -156,7 +162,7 @@ function lockdownProblems(src) {
       if (!(isMap(step) && step.run === want.run && same(step.env ?? null, want.env))) out.push(`${id}'s step ${6 + i} does not run ${want.run}${want.env ? ` with ${JSON.stringify(want.env)}` : ''}`);
     });
     // Git Bash runs the env -u lines above unchanged; pwsh, the runner's default, would not.
-    if (win && [raw[2], ...dryRun, ...full].some(s => !isMap(s) || s.shell !== 'bash')) out.push(`${id} does not run its steps in bash`);
+    if (win && [raw[2], ...dryRun, ...full, ...raw.slice(5)].some(s => !isMap(s) || s.shell !== 'bash')) out.push(`${id} does not run its steps in bash`);
   }
   // F4: every other job uses the very commits of checkout and setup-node that gate uses.
   const pinned = id => (Array.isArray(jobs[id]?.steps) ? jobs[id].steps : []).map(s => (isMap(s) ? s.uses : undefined));
@@ -550,7 +556,7 @@ test('the gate workflow keeps its lockdown', () => {
 // PACT-153 C6: the required job's type check can't be dropped, let install scripts run, or move ahead of the suite.
 const FETCH_STEP = '      - name: Fetch the type checker\n        run: ' + TYPECHECK[0] + '\n';
 const CHECK_STEP = '      - name: Type check\n        run: ' + TYPECHECK[1] + '\n';
-const SUITE_STEP = '      - name: Gate suite, full tier\n        run: ' + FULL + '\n';
+const SUITE_STEP = "      - name: Gate suite, full tier\n        env:\n          PACT_KEYRING_TESTS: '1'\n        run: |\n" + LINUX_FULL.split('\n').filter(Boolean).map(l => `          ${l}\n`).join('');
 const LINT_FETCH_STEP = '      - name: Fetch the Markdown linter\n        run: ' + MDLINT[0] + '\n';
 for (const [label, plant, says] of [
   ['drops the type check', s => s.replace(CHECK_STEP, ''), "gate's step 8 does not run " + TYPECHECK[1]],
@@ -560,6 +566,8 @@ for (const [label, plant, says] of [
   ['drops the audit job', s => s.replace(/\n {2}audit:\n[\s\S]*?(?=\n {2}gate:\n)/, ''), JOB_IDS],
   ['lets the audit job pass whatever it finds', s => s.replace(AUDIT, AUDIT + ' || true'), "audit's step 3 does not run " + AUDIT],
   ['fetches the packages before the suite', s => s.replace(FETCH_STEP, '').replace(SUITE_STEP, FETCH_STEP + SUITE_STEP), "gate's step 6 does not run " + TOC],
+  ['drops the package signature check from gate-windows', s => s.replace(/( {6}- name: Package signatures and provenance\n {8}shell: bash\n {8}run: [^\n]*\n)/, ''), 'gate-windows holds other steps than checkout, setup-node, the packages, the dry run, the full tier and the 1 after it'],
+  ["runs the suite without the key store's real-backend tests", s => s.replace(/(\n {2}gate-windows:\n[\s\S]*?)\n {8}env:\n {10}PACT_KEYRING_TESTS: '1'/, '$1'), 'gate-windows does not run the full tier'],
   // PACT-316 C5: one comparison holds every step after the suite, so two cases show it: an altered lint, and the linter fetched before the suite.
   ['lets the Markdown lint fix files', s => s.replace(MDLINT[1], MDLINT[1] + ' --fix'), "gate's step 10 does not run " + MDLINT[1]],
   ['fetches the linter before the suite', s => s.replace(LINT_FETCH_STEP, '').replace(SUITE_STEP, LINT_FETCH_STEP + SUITE_STEP), "gate's step 6 does not run " + TOC],

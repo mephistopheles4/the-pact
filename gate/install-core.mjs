@@ -121,6 +121,12 @@ export const GUARD_RULES = Object.freeze([
     'The installed key store holds signet\'s tokens, which a session never reaches. Use signet\'s run for a secret; node "$HOME/.pact/tools/signet.mjs" help says how.'),
   rule('identity-keystore', 'deny', 'agent-identity', 'contains', ['.pact', 'keystore.mjs'],
     `The installed key store holds keys a session never reaches. NEXT: run gh as ${GH_APP_WRITE}, or post through the poster.`),
+  // The package the installed key store reaches its platform stores through (PACT-322, D16), under ~/.pact/deps: a speed
+  // bump against a session steered by outside text, as the two rows above are (ADR 0175).
+  rule('signet-keyring', 'deny', 'signet', 'contains', ['.pact', '@napi-rs', 'keyring'],
+    'The installed keyring package reaches signet\'s tokens, which a session never reaches. NEXT: use signet\'s run for a secret; node "$HOME/.pact/tools/signet.mjs" help says how.'),
+  rule('identity-keyring', 'deny', 'agent-identity', 'contains', ['.pact', '@napi-rs', 'keyring'],
+    `The installed keyring package reaches keys a session never reaches. NEXT: run gh as ${GH_APP_WRITE}, or post through the poster.`),
   // The identity rows (PACT-186, PACT-258, PACT-287): every harness's, while agent-identity is on. They refuse what
   // changes who gh or git acts as, or hands out a credential or the app's key. A `gitConfig` row names config key
   // prefixes, and meets `git -c`, `git clone -c` or `--config`, and a `git config` write on one, a section removed or
@@ -430,6 +436,7 @@ export const NEXT_FOR = Object.freeze({
   'deps-npm-old': 'NEXT: update the npm that came with this Node to 10 or later (or install a newer Node), then run the dry run again.',
   'deps-npm-failed': `NEXT: npm failed with the code the line names; fix what it names (a proxy, the cache folder, disk space), ${DRY_AGAIN}`,
   'deps-link': `NEXT: put a plain folder in place of the link the line names under ~/.pact/deps, or delete it, ${DRY_AGAIN}`,
+  'deps-native': `NEXT: the install takes a native binary only from an @napi-rs/keyring platform package on gate/deps.mjs's KEYRING_PLATFORMS list, at node_modules' top level; take the package the line names out of pact/deps, or add it to that list in a reviewed change, ${DRY_AGAIN}`,
   'deps-busy': "NEXT: close every session or program that runs a pact tool or hook (they hold ~/.pact/deps open), then run the dry run again and apply with the exact command it prints.",
   'args-fetch-apply': 'NEXT: give --fetch to the dry run only; the apply installs from the cache the dry run filled, offline.',
   'unlisted-live': MOVE_NEXT,

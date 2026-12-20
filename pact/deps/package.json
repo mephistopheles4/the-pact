@@ -4,6 +4,7 @@
   "description": "The packages the pact's gate, tools and hooks import at run time. The install runs npm ci --omit=dev --ignore-scripts here; see docs/install.md.",
   "dependencies": {
     "@inquirer/password": "5.3.1",
+    "@napi-rs/keyring": "2.1.3",
     "diff": "9.0.0",
     "entities": "9.0.0",
     "github-slugger": "2.0.0",

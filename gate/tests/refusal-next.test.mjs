@@ -93,7 +93,7 @@ for (const [name, mod, files] of [
 ]) {
   test(`PACT-209: every ${name} refusal id has a NEXT line, printed straight after its reason`, async () => {
     // Every id the code refuses with is in REASONS, so none falls back to the bare `refused` line.
-    const ids = files.flatMap(f => words(source(f), /\b(?:refuse|Refusal)\(\s*'([a-z]+(?:\/[a-z-]+)?)'/g));
+    const ids = files.flatMap(f => words(source(f), /\b(?:refuse|Refusal)\(\s*'([a-z]+(?:[/-][a-z-]+)?)'/g));
     assert.ok(ids.length > 10, ids.join(' '));
     assert.deepEqual(ids.filter(id => !Object.hasOwn(mod.REASONS, id)), []);
     assert.deepEqual(Object.keys(mod.NEXT).sort(), Object.keys(mod.REASONS).sort());
