@@ -1601,7 +1601,7 @@ test('PACT-254 C6: the plan refuses, naming keys only, an owner\'s key or case t
 });
 
 // PACT-315 T1: the plan reads config.toml through the TOML parser, as the guard does.
-test('PACT-315 claims 2, 7, 19: the plan reads escaped keys, multi-line strings and lists and a ] in a comment as TOML does, refuses a reserved key with its own rule, and a refusal holds no value', () => {
+test('PACT-315 claims 2, 7, 19: the plan reads escaped keys, multi-line strings and lists and a ] in a comment as TOML does, reads a __proto__ key as an ordinary key that pollutes nothing, and a refusal holds no value', () => {
   const secret = 'ghp_ownerSecretValue';
   // Claim 2: an escaped key is the key it spells, so the owner's token under it is a conflict, never overwritten.
   const escaped = codexOn(`[shell_environment_policy.set]\n"GH\\u005FTOKEN" = "${secret}"\n`);
@@ -1622,29 +1622,22 @@ test('PACT-315 claims 2, 7, 19: the plan reads escaped keys, multi-line strings 
     assert.equal(r.refusal?.rule, 'codex-env-unreadable', bad);
     assert.equal(r.refusal.why, `${core.CODEX_CONFIG_REL} holds TOML the install can't follow (an unclosed string, bracket or key), so it can't place the gh environment's keys in it.`);
   }
-  // Claim 19: a reserved key segment at any depth refuses the file, naming the key alone, with its own NEXT line.
+  // Claim 19: a key naming a prototype, at any depth, is an ordinary key: the plan places the table, and
+  // Object.prototype is left as it was.
   const protoBefore = Object.getOwnPropertyNames(Object.prototype).sort();
-  for (const [text, key] of [
-    [`__proto__.polluted = "${secret}"\n`, '__proto__.polluted'],
-    [`[__proto__]\npolluted = "${secret}"\n`, '__proto__'],
-    [`"constructor" = { prototype = { polluted = "${secret}" } }\n`, 'constructor'],
-    [`[shell_environment_policy.set]\n"prototype" = "${secret}"\n`, 'prototype'],
-  ]) {
-    for (const on of [true, false]) {
-      const r = core.codexEnvPlan(text, { on, recorded: { GH_TOKEN: '' }, wanted: on ? CODEX_WANTED : new Map() });
-      assert.equal(r.refusal?.rule, 'codex-env-reserved-key', text);
-      assert.ok(r.refusal.why.includes(key) && !r.refusal.why.includes(secret), r.refusal.why);
-    }
+  for (const text of [`__proto__.polluted = "${secret}"\n`, `[__proto__]\npolluted = "${secret}"\n`, `"constructor" = { prototype = { polluted = "${secret}" } }\n`, `[shell_environment_policy.set]\n"prototype" = "${secret}"\n`]) {
+    const r = codexOn(text);
+    assert.equal(r.refusal, null, text);
+    assert.ok(r.next.startsWith(`allow_login_shell = false\n${text}`), r.next);
   }
-  assert.ok(core.nextFor('codex-env-reserved-key').startsWith('NEXT: rename or remove the key'));
   assert.deepEqual(Object.getOwnPropertyNames(Object.prototype).sort(), protoBefore);
   assert.equal(/** @type {any} */ ({}).polluted, undefined);
 });
 
 test('PACT-315 claims 4, 8: with no pact packages, the builder, the renderers and install-core load, and the Codex plan refuses codex-env-deps', async t => {
-  // The builder, gate/ and the loader as the builder kit holds them, beside no deps folder.
+  // The builder kit's code as the install copies it, beside no deps folder.
   const root = join(tempDir(t, 'pact-nodeps-'), 'p');
-  for (const rel of ['builder/build.mjs', 'builder/parts.mjs', 'gate/shared.mjs', 'gate/install-core.mjs', 'gate/harnesses.mjs', 'gate/harness-render.mjs', 'pact/deps-load.mjs']) {
+  for (const rel of core.BUILDER_KIT.filter(r => r.endsWith('.mjs'))) {
     mkdirSync(dirname(join(root, rel)), { recursive: true });
     copyFileSync(join(REPO, rel), join(root, rel));
   }

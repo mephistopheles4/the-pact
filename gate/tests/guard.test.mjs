@@ -1057,7 +1057,7 @@ test('PACT-287 claim 18: before any call in Claude Code and Codex, a lost key or
 });
 
 // PACT-315 T1: Codex's config files read through the TOML parser, the same way the install reads them.
-test('PACT-315 claims 2, 6, 7, 19: the guard reads escaped keys, multi-line strings and lists and a ] in a comment as TOML does; a project config sets the environment at any depth; a reserved key refuses the file; a refusal holds no value', t => {
+test('PACT-315 claims 2, 6, 7, 19: the guard reads escaped keys, multi-line strings and lists and a ] in a comment as TOML does; a project config sets the environment at any depth; a __proto__ key is an ordinary key and pollutes nothing; a refusal holds no value', t => {
   const DUMMY = 'dummy-value-7q';
   const SECRET = 'ghp_plantedSecretValue';
   const at = identityHome(t);
@@ -1098,25 +1098,27 @@ test('PACT-315 claims 2, 6, 7, 19: the guard reads escaped keys, multi-line stri
     lost('config.toml', what);
     assert.equal(at.ask('ls', 'codex').reason, fixed, what);
   }
-  // Claim 19: a reserved key segment, as a dotted key, a header or a quoted key, refuses the file.
+  // Claim 19: a key naming a prototype, as a dotted key, a header or a quoted key, is an ordinary key: the file is read
+  // as it stands, and Object.prototype is left as it was.
   const protoBefore = Object.getOwnPropertyNames(Object.prototype).sort();
-  for (const tail of ['[x]\n__proto__.polluted = "x"\n', '[__proto__]\npolluted = "x"\n', '[x]\n"constructor" = { prototype = { polluted = "x" } }\n', '[shell_environment_policy.filters]\n"prototype" = "include"\n']) {
+  for (const tail of ['[x]\n__proto__.polluted = "x"\n', '[__proto__]\npolluted = "x"\n', '[x]\n"constructor" = { prototype = { polluted = "x" } }\n']) {
     writeFileSync(at.codexConfig, `${body}${tail}`);
-    lost('config.toml', tail);
+    assert.equal(at.ask('ls', 'codex'), null, tail);
   }
+  writeFileSync(at.codexConfig, `${body}[shell_environment_policy.filters]\n"__proto__" = "include"\n`);
+  lost('include_only', 'a filters include named __proto__');
   assert.deepEqual(Object.getOwnPropertyNames(Object.prototype).sort(), protoBefore);
   assert.equal(/** @type {any} */ ({}).polluted, undefined);
   writeFileSync(at.codexConfig, body);
   assert.equal(at.ask('ls', 'codex'), null);
   // Claim 6: a project config sets the environment when any key segment, at any depth and with escapes decoded, names
-  // the policy, the login shell or a reserved key; when the parser refuses it; or when it is over 64 KiB.
+  // the policy or the login shell; when the parser refuses it; or when it is over 64 KiB.
   const project = join(at.work, '.codex', 'config.toml');
   mkdirSync(dirname(project), { recursive: true });
   for (const [text, what] of [
     ['[profiles.p.shell_environment_policy]\ninherit = "all"\n', 'nested'],
     ['"shell\\u005Fenvironment_policy" = { inherit = "all" }\n', 'escaped'],
     ['[x]\nprofile = { allow_login_shell = true }\n', 'in an inline table'],
-    ['[__proto__]\nx = 1\n', 'reserved'],
     [`x = "${DUMMY}" y\n`, 'refused'],
     [`model = "x"\n${'#'.repeat(64 * 1024)}\n`, 'over 64 KiB'],
   ]) {
@@ -1125,16 +1127,16 @@ test('PACT-315 claims 2, 6, 7, 19: the guard reads escaped keys, multi-line stri
     checkDeny(r, 'identity-state', what);
     assert.ok(r.reason.includes("a project's .codex/config.toml") && !r.reason.includes(DUMMY), `${what}: ${r.reason}`);
   }
-  writeFileSync(project, `notes = "shell_environment_policy"\n# allow_login_shell\n${'#'.repeat(1024)}\n`);
+  writeFileSync(project, `[__proto__]\nnotes = "shell_environment_policy"\n# allow_login_shell\n${'#'.repeat(1024)}\n`);
   assert.equal(at.ask('ls', 'codex'), null, 'the names in a value or a comment are not keys');
 });
 
 test('PACT-315 claims 3, 4: with no pact packages, a Codex call is denied with DEPS_NEXT, never allowed, and Claude Code and Antigravity answer as before', async t => {
   const at = identityHome(t);
-  // The guard and its loader as installed, beside no deps folder: ~/.pact/guard/guard.mjs and ~/.pact/deps-load.mjs.
+  // The guard's scripts and its loader as installed, beside no deps folder: ~/.pact/guard/ and ~/.pact/deps-load.mjs.
   const bare = join(tempDir(t, 'pact-nodeps-'), 'p', 'q');
   mkdirSync(join(bare, 'guard'), { recursive: true });
-  copyFileSync(join(REPO, 'pact', 'guard', 'guard.mjs'), join(bare, 'guard', 'guard.mjs'));
+  for (const name of core.GUARD_SCRIPTS) copyFileSync(join(REPO, 'pact', 'guard', `${name}.mjs`), join(bare, 'guard', `${name}.mjs`));
   copyFileSync(join(REPO, 'pact', 'deps-load.mjs'), join(bare, 'deps-load.mjs'));
   const lone = await import(pathToFileURL(join(bare, 'guard', 'guard.mjs')).href);
   const call = (g, provider, command = 'ls') => g.answerCall({ command, provider, env: at.envOf(provider), tableFile: at.tableFile, platform: process.platform, cwd: at.work });

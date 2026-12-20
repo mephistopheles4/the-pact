@@ -2057,10 +2057,6 @@ const CODEX_CONFIG = '.codex/config.toml';
 const CODEX_CONFIG_MAX = 1024 * 1024;
 /** A project config file's limit, checked before it is parsed (PACT-315 D5a). */
 const CODEX_PROJECT_MAX = 64 * 1024;
-/** The TOML version the parser reads, pinned so a package bump can't widen what it takes (PACT-315 D1). */
-const TOML_OPTIONS = Object.freeze({ tomlVersion: '1.0.0' });
-/** Key segments that name an object's prototype: a config file holding one, at any depth, is refused (PACT-315 D1a). */
-const TOML_RESERVED_KEYS = Object.freeze(['__proto__', 'constructor', 'prototype']);
 
 /** The TOML parser that wouldn't load: `next` is the NEXT: line the deny ends with (PACT-315 D4). */
 class TomlMissing extends Error {
@@ -2069,16 +2065,17 @@ class TomlMissing extends Error {
     this.next = next;
   }
 }
-/** @type {((text: string, options: object) => any) | null} */
-let parseTOMLOnce = null;
+/** @type {((text: string) => any) | null} */
+let parseOnce = null;
 
 /**
- * The TOML parser, loaded through the pact's one loader, `deps-load.mjs` beside the guard's folder, only when a Codex
- * call's state check first needs it: Claude Code's and Antigravity's calls load neither. TomlMissing when either won't
- * load: with the loader there, its DEPS_NEXT; with no loader, the install is damaged, so the state check's own NEXT.
+ * The TOML parser, smol-toml, loaded through the pact's one loader, `deps-load.mjs` beside the guard's folder, only
+ * when a Codex call's state check first needs it: Claude Code's and Antigravity's calls load neither. TomlMissing when
+ * either won't load: with the loader there, its DEPS_NEXT; with no loader, the install is damaged, so the state
+ * check's own NEXT.
  */
 function tomlParser() {
-  if (parseTOMLOnce !== null) return parseTOMLOnce;
+  if (parseOnce !== null) return parseOnce;
   let loader;
   try {
     loader = process.getBuiltinModule('node:module').createRequire(import.meta.url)('../deps-load.mjs');
@@ -2086,135 +2083,88 @@ function tomlParser() {
     throw new TomlMissing(STATE_NEXT);
   }
   try {
-    parseTOMLOnce = loader.depsRequire('toml-eslint-parser').parseTOML;
+    parseOnce = loader.depsRequire('smol-toml').parse;
   } catch {
     throw new TomlMissing(loader.DEPS_NEXT);
   }
-  return /** @type {(text: string, options: object) => any} */ (parseTOMLOnce);
+  return /** @type {(text: string) => any} */ (parseOnce);
 }
 
 /**
- * config.toml's syntax tree under TOML 1.0, a leading byte-order mark left out; null for bytes that aren't UTF-8, text
- * holding a carriage return with no line feed after it (a line end to the parser, but not to TOML or Codex's reader,
- * which refuse both), or text the parser refuses. TomlMissing goes to the caller. The parser's message is dropped: it
+ * A config file's values as the TOML parser reads them: each table an object with no prototype, so a key such as
+ * `__proto__` is an ordinary key. Null for bytes that aren't UTF-8 or text the parser refuses (a lone carriage return
+ * included, as TOML and Codex's reader refuse it). TomlMissing goes to the caller. The parser's message is dropped: it
  * can quote the file, whose set table can hold a secret.
- * @param {Buffer} bytes
+ * @param {Buffer} bytes @returns {Record<string, any> | null}
  */
-function tomlTree(bytes) {
-  const parseTOML = tomlParser();
+function tomlValues(bytes) {
+  const parse = tomlParser();
   try {
-    const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes).replace(/^\uFEFF/, '');
-    if (/\r(?!\n)/.test(text)) return null;
-    return parseTOML(text, TOML_OPTIONS);
+    return parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
   } catch {
     return null;
   }
 }
 
-/** A key's segments, decoded. @param {any} key a TOMLKey node */
-const tomlKeySegs = key => key.keys.map((/** @type {any} */ k) => (k.type === 'TOMLBare' ? k.name : k.value));
+/** Whether a parsed TOML value is a table. @param {unknown} v @returns {v is Record<string, any>} */
+const isTable = v => typeof v === 'object' && v !== null && !Array.isArray(v) && !(v instanceof Date);
 
 /**
- * Whether any key segment in the tree, at any depth (a header, a dotted key, an inline table's key), passes `test`.
- * @param {any} ast @param {(seg: string) => boolean} test
+ * Whether any key in a parsed TOML value, at any depth (tables, inline tables, and tables in arrays), passes `test`.
+ * @param {unknown} value @param {(key: string) => boolean} test
  */
-function tomlAnyKey(ast, test) {
-  const stack = [...ast.body];
+function tomlAnyKey(value, test) {
+  const stack = [value];
   while (stack.length > 0) {
-    const n = stack.pop();
-    if (n.key?.type === 'TOMLKey' && tomlKeySegs(n.key).some(test)) return true;
-    // One push per child: spreading a long array into push passes the engine's argument limit.
-    const kids = n.type === 'TOMLTopLevelTable' || n.type === 'TOMLTable' || n.type === 'TOMLInlineTable' ? n.body : n.type === 'TOMLKeyValue' ? [n.value] : n.type === 'TOMLArray' ? n.elements : [];
-    for (const c of kids) stack.push(c);
+    const v = stack.pop();
+    if (Array.isArray(v)) for (const x of v) stack.push(x);
+    else if (isTable(v))
+      for (const [k, x] of Object.entries(v)) {
+        if (test(k)) return true;
+        stack.push(x);
+      }
   }
   return false;
-}
-
-/**
- * config.toml's values, from our own walk of its tree, never the parser's (PACT-315 D1a): each table a Map, so no key
- * reaches a prototype, and an array of tables an array of Maps. Null for a tree holding a reserved key segment, or one
- * the walk can't place.
- * @param {any} ast @returns {Map<string, any> | null}
- */
-function tomlValues(ast) {
-  if (tomlAnyKey(ast, s => TOML_RESERVED_KEYS.includes(s))) return null;
-  const root = new Map();
-  /** The table at `segs` below `table`, made as needed; an array of tables gives its last. */
-  const into = (/** @type {Map<string, any>} */ table, /** @type {string[]} */ segs) => {
-    let t = table;
-    for (const s of segs) {
-      if (!t.has(s)) t.set(s, new Map());
-      const next = t.get(s);
-      t = Array.isArray(next) ? next.at(-1) : next;
-      if (!(t instanceof Map)) throw new TypeError('not a table');
-    }
-    return t;
-  };
-  const value = (/** @type {any} */ n) => (n.type === 'TOMLValue' ? n.value : n.type === 'TOMLArray' ? n.elements.map(value) : assign(new Map(), n.body));
-  const assign = (/** @type {Map<string, any>} */ table, /** @type {any[]} */ kvs) => {
-    for (const kv of kvs) {
-      const segs = tomlKeySegs(kv.key);
-      into(table, segs.slice(0, -1)).set(segs.at(-1), value(kv.value));
-    }
-    return table;
-  };
-  try {
-    for (const n of ast.body[0].body) {
-      if (n.type === 'TOMLKeyValue') assign(root, [n]);
-      else if (n.kind === 'array') {
-        const segs = tomlKeySegs(n.key);
-        const parent = into(root, segs.slice(0, -1));
-        if (!parent.has(segs.at(-1))) parent.set(segs.at(-1), []);
-        const list = parent.get(segs.at(-1));
-        if (!Array.isArray(list)) return null;
-        list.push(assign(new Map(), n.body));
-      } else assign(into(root, tomlKeySegs(n.key)), n.body);
-    }
-  } catch {
-    return null;
-  }
-  return root;
 }
 
 /**
  * Codex's config file as its environment reads (PACT-254 S5.2, PACT-260, PACT-315 D5): the
  * `shell_environment_policy.set` table's strings (any other value as null), the root `allow_login_shell` as its value,
  * and the keys an include list or "include" filters keep; an include list or filters that aren't strings, or a policy
- * that isn't a table, leave the includes unread. Null for a file that is missing, a link, too big, unreadable, refused
- * by the parser, or holding a reserved key segment. TomlMissing goes to the caller.
+ * that isn't a table, leave the includes unread. Null for a file that is missing, a link, too big, or unreadable as
+ * TOML. TomlMissing goes to the caller.
  * @param {string} home
  */
 function codexPolicy(home) {
   const bytes = readRegular(`${home}/${CODEX_CONFIG}`, CODEX_CONFIG_MAX);
   if (bytes === null) return null;
-  const ast = tomlTree(bytes);
-  const root = ast === null ? null : tomlValues(ast);
+  const root = tomlValues(bytes);
   if (root === null) return null;
   /** @type {Map<string, string | null>} */
   const set = new Map();
   /** @type {string[]} */
   const includes = [];
   let includesUnread = false;
-  const policy = root.get('shell_environment_policy');
-  if (policy instanceof Map) {
-    const table = policy.get('set');
-    if (table instanceof Map) for (const [k, v] of table) set.set(k, typeof v === 'string' ? v : null);
-    if (policy.has('include_only')) {
-      const list = policy.get('include_only');
+  const policy = root.shell_environment_policy;
+  if (isTable(policy)) {
+    const table = policy.set;
+    if (isTable(table)) for (const [k, v] of Object.entries(table)) set.set(k, typeof v === 'string' ? v : null);
+    if (Object.hasOwn(policy, 'include_only')) {
+      const list = policy.include_only;
       if (Array.isArray(list) && list.every(p => typeof p === 'string')) includes.push(...list);
       else includesUnread = true;
     }
-    if (policy.has('filters')) {
-      const filters = policy.get('filters');
-      if (!(filters instanceof Map)) includesUnread = true;
+    if (Object.hasOwn(policy, 'filters')) {
+      const filters = policy.filters;
+      if (!isTable(filters)) includesUnread = true;
       else
-        for (const [k, v] of filters) {
+        for (const [k, v] of Object.entries(filters)) {
           if (v === 'include') includes.push(k);
           else if (v !== 'exclude') includesUnread = true;
         }
     }
   } else if (policy !== undefined) includesUnread = true;
-  return { set, login: root.get('allow_login_shell'), includes, includesUnread };
+  return { set, login: root.allow_login_shell, includes, includesUnread };
 }
 
 /**
@@ -2281,8 +2231,8 @@ const PROJECT_DEPTH_MAX = 64;
  * Whether a project config file Codex reads over the home one names the shell's environment or the login shell: each
  * `.codex/config.toml` from the call's folder up to its repository's root (the first folder holding `.git`), or to the
  * filesystem's root outside a repository, the home folder's own left out. A file counts when any key segment in it, at
- * any depth and with its escapes decoded, is one of those two or a reserved one (PACT-315 D5a); one that can't be read,
- * is over 64 KiB or that the parser refuses counts too, and so does a call with no absolute folder. TomlMissing goes to
+ * any depth and with its escapes decoded, is one of those two (PACT-315 D5a); one that can't be read, is over 64 KiB or
+ * that the parser refuses counts too, and so does a call with no absolute folder. TomlMissing goes to
  * the caller, which denies.
  * @param {string | undefined} cwd @param {string} home
  */
@@ -2299,8 +2249,8 @@ function projectPolicySet(cwd, home) {
       } catch {}
       if (st !== null) {
         const bytes = readRegular(file, CODEX_PROJECT_MAX);
-        const ast = bytes === null ? null : tomlTree(bytes);
-        if (ast === null || tomlAnyKey(ast, s => PROJECT_POLICY_KEYS.includes(s) || TOML_RESERVED_KEYS.includes(s))) return true;
+        const values = bytes === null ? null : tomlValues(bytes);
+        if (values === null || tomlAnyKey(values, k => PROJECT_POLICY_KEYS.includes(k))) return true;
       }
     }
     if (existsSync(join(dir, '.git'))) return false;

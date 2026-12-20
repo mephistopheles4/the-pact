@@ -420,8 +420,7 @@ export const NEXT_FOR = Object.freeze({
   'codex-env-login': `NEXT: set allow_login_shell = false at the top of ~/.codex/config.toml, or take the line out and let the install write it, ${DRY_AGAIN}`,
   'codex-env-value': `NEXT: run the install with a home at a plain path, with no quote or control character, ${DRY_AGAIN}`,
   'codex-env-unreadable': `NEXT: fix ~/.codex/config.toml so each string, list and table in it is closed (codex itself reads it then), ${DRY_AGAIN}`,
-  // PACT-315 D1a, D6: a key naming a prototype, and the TOML parser that wouldn't load.
-  'codex-env-reserved-key': `NEXT: rename or remove the key the line names in ~/.codex/config.toml, ${DRY_AGAIN}`,
+  // PACT-315 D6: the TOML parser that wouldn't load.
   'codex-env-deps': "NEXT: run the install again, so it puts pact/deps in place before it plans Codex's settings; if this repeats, run the dry run again with --fetch: node gate/install.mjs --fetch.",
   'codex-env-link': `NEXT: put a plain file with the same content in place of the link at ~/.codex/config.toml, or turn agent-identity off, ${DRY_AGAIN}`,
   'temp-left': `NEXT: remove the .pact-tmp file the line names, ${DRY_AGAIN}`,
@@ -3767,21 +3766,21 @@ export const tomlString = (/** @type {string} */ v) => (/["\p{Cc}]/u.test(v) ? n
 
 /** The TOML version the parser reads, pinned so a package bump can't widen what it takes (PACT-315 D1). */
 const TOML_OPTIONS = Object.freeze({ tomlVersion: '1.0.0' });
-/** Key segments that name an object's prototype: a config.toml holding one, at any depth, is refused (PACT-315 D1a). */
-const TOML_RESERVED_KEYS = Object.freeze(['__proto__', 'constructor', 'prototype']);
 /** A key node's segments, decoded. @param {any} key */
 const tomlKeySegs = key => key.keys.map((/** @type {any} */ k) => (k.type === 'TOMLBare' ? k.name : k.value));
 
 /**
- * The TOML parser, loaded through the pact's one loader only when Codex's plan runs (PACT-315 D6), so the builder kit
- * and the renderers, which import this file, never load it. Null when it won't load. This file imports nothing: the
- * loader comes in through Node's require, by path from here.
- * @returns {((text: string, options: object) => any) | null}
+ * The TOML parsers, loaded through the pact's one loader only when Codex's plan runs (PACT-315 D6), so the builder kit
+ * and the renderers, which import this file, never load them: smol-toml, which decides whether the file is TOML, as
+ * the guard reads it, and toml-eslint-parser, whose syntax tree gives each statement's lines, which parsed values
+ * don't hold and the plan needs to edit the file in place. Null when either won't load. This file imports nothing:
+ * the loader comes in through Node's require, by path from here.
+ * @returns {{ parse: (text: string) => unknown, parseTOML: (text: string, options: object) => any } | null}
  */
-function tomlParser() {
+function tomlParsers() {
   try {
     const loader = process.getBuiltinModule('node:module').createRequire(import.meta.url)('../pact/deps-load.mjs');
-    return loader.depsRequire('toml-eslint-parser').parseTOML;
+    return { parse: loader.depsRequire('smol-toml').parse, parseTOML: loader.depsRequire('toml-eslint-parser').parseTOML };
   } catch {
     return null;
   }
@@ -3790,30 +3789,20 @@ function tomlParser() {
 /**
  * config.toml read as statements through the TOML parser, enough to find Codex's shell policy (PACT-315 D6): each
  * header (`[a.b]`, `[[a.b]]`) and each key's assignment, with the lines it spans in `text`, its full dotted path
- * (table, then key, escapes decoded) and its value's node. `unreadable` for text the parser refuses, whose message is
- * dropped since it can quote a value; `reserved`, the key's path, for a key segment naming a prototype at any depth.
+ * (table, then key, escapes decoded) and its value's node. `unreadable` for text either parser refuses (smol-toml
+ * refuses a carriage return with no line feed after it, as TOML and Codex's reader do), whose message is dropped
+ * since it can quote a value.
  * @param {string} text the file's text, its byte-order mark left out, which the lines are counted in
- * @param {(text: string, options: object) => any} parseTOML
- * @returns {{ stmts: { kind: 'header' | 'array-header' | 'kv', path: string[], from: number, to: number, value: any }[] } | { unreadable: true } | { reserved: string }}
+ * @param {NonNullable<ReturnType<typeof tomlParsers>>} parsers
+ * @returns {{ stmts: { kind: 'header' | 'array-header' | 'kv', path: string[], from: number, to: number, value: any }[] } | { unreadable: true }}
  */
-function tomlStatements(text, parseTOML) {
-  // A carriage return with no line feed after it ends a line for the parser but not for TOML or Codex's reader, which
-  // refuse the file: so does the install.
-  if (/\r(?!\n)/.test(text)) return { unreadable: true };
+function tomlStatements(text, { parse, parseTOML }) {
   let ast;
   try {
+    parse(text);
     ast = parseTOML(text, TOML_OPTIONS);
   } catch {
     return { unreadable: true };
-  }
-  // Every key, at any depth: headers, dotted keys, and the keys of inline tables in values.
-  const stack = [...ast.body];
-  while (stack.length > 0) {
-    const n = stack.pop();
-    if (n.key?.type === 'TOMLKey' && tomlKeySegs(n.key).some((/** @type {string} */ seg) => TOML_RESERVED_KEYS.includes(seg))) return { reserved: tomlKeySegs(n.key).join('.') };
-    // One push per child: spreading a long array into push passes the engine's argument limit.
-    const kids = n.type === 'TOMLTopLevelTable' || n.type === 'TOMLTable' || n.type === 'TOMLInlineTable' ? n.body : n.type === 'TOMLKeyValue' ? [n.value] : n.type === 'TOMLArray' ? n.elements : [];
-    for (const c of kids) stack.push(c);
   }
   const stmts = [];
   const kv = (/** @type {any} */ n, /** @type {string[]} */ table) => ({ kind: /** @type {const} */ ('kv'), path: [...table, ...tomlKeySegs(n.key)], from: n.loc.start.line - 1, to: n.loc.end.line - 1, value: n.value });
@@ -3862,12 +3851,11 @@ export function codexEnvPlan(text, { on, recorded, wanted }) {
   const body = src.slice(bom.length);
   const lines = body.split(/(?<=\n)/).filter(l => l !== '');
   const eol = /\r\n/.test(src) ? '\r\n' : '\n';
-  const parseTOML = tomlParser();
-  if (parseTOML === null) return refusal('codex-env-deps', `the TOML parser in the pact's packages would not load, so the install can't read ${CODEX_CONFIG_REL}.`);
+  const parsers = tomlParsers();
+  if (parsers === null) return refusal('codex-env-deps', `the TOML parser in the pact's packages would not load, so the install can't read ${CODEX_CONFIG_REL}.`);
   // PACT-315 D2: the parser reads the text without its byte-order mark, and the lines it counts are that text's.
-  const read = tomlStatements(body, parseTOML);
+  const read = tomlStatements(body, parsers);
   if ('unreadable' in read) return refusal('codex-env-unreadable', `${CODEX_CONFIG_REL} holds TOML the install can't follow (an unclosed string, bracket or key), so it can't place the gh environment's keys in it.`);
-  if ('reserved' in read) return refusal('codex-env-reserved-key', `${CODEX_CONFIG_REL} holds the key ${formatPlain(read.reserved)}, whose name could reach an object's prototype, so the install doesn't read the file.`);
   const { stmts } = read;
   const policy = s => s.path[0] === 'shell_environment_policy';
   const setHeaderAt = stmts.findIndex(s => s.kind === 'header' && s.path.length === 2 && policy(s) && s.path[1] === 'set');
