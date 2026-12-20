@@ -152,19 +152,37 @@ export function treeHash(root) {
   return { hash: createHash('sha256').update(lines.join('')).digest('hex'), link: null };
 }
 
-/** True when npm's tree under `dir` was made from the lockfile beside it: its .package-lock.json lists the same packages, versions and hashes. */
-export function treeMatchesLock(/** @type {string} */ dir) {
+/** The platform the check runs on, as npm matches a package's os, cpu and libc fields. */
+export function hostPlatform() {
+  const report = process.platform === 'linux' ? /** @type {any} */ (process.report?.getReport())?.header : null;
+  return { os: process.platform, cpu: process.arch, libc: process.platform !== 'linux' ? null : report?.glibcVersionRuntime ? 'glibc' : 'musl' };
+}
+
+/** True when a lockfile field (os, cpu or libc) leaves out `value`: npm's rule, with `!name` excluding a name. */
+function excludes(/** @type {unknown} */ list, /** @type {string | null} */ value) {
+  if (!Array.isArray(list) || !list.length || value === null) return false;
+  if (list.includes(`!${value}`)) return true;
+  const plain = list.filter(x => typeof x === 'string' && !x.startsWith('!'));
+  return plain.length > 0 && !plain.includes(value);
+}
+
+/**
+ * True when npm's tree under `dir` was made from the lockfile beside it: its .package-lock.json lists the same packages,
+ * versions and hashes. Only an optional entry whose os, cpu or libc leaves out `host` may be absent (PACT-322, decision 442).
+ */
+export function treeMatchesLock(/** @type {string} */ dir, host = hostPlatform()) {
   const want = join(dir, 'package-lock.json');
   const have = join(dir, 'node_modules', '.package-lock.json');
   if (!existsSync(want) || !existsSync(have)) return false;
   /** @param {string} file */
-  /** @param {string} file @returns {Record<string, { version?: string, integrity?: string, optional?: boolean }>} */
+  /** @param {string} file @returns {Record<string, { version?: string, integrity?: string, optional?: boolean, os?: string[], cpu?: string[], libc?: string[] }>} */
   const pkgs = file => JSON.parse(readFileSync(file, 'utf8')).packages ?? {};
   try {
     const w = pkgs(want);
     const h = pkgs(have);
     // npm leaves out an optional package built for another platform, such as another OS's keyring binary: only such an entry may be absent.
-    const keys = Object.keys(w).filter(k => k !== '' && (Object.hasOwn(h, k) || w[k].optional !== true));
+    const elsewhere = (/** @type {string} */ k) => w[k].optional === true && (excludes(w[k].os, host.os) || excludes(w[k].cpu, host.cpu) || excludes(w[k].libc, host.libc));
+    const keys = Object.keys(w).filter(k => k !== '' && (Object.hasOwn(h, k) || !elsewhere(k)));
     const pick = (/** @type {typeof w} */ p, /** @type {string[]} */ ks) => JSON.stringify(ks.sort().map(k => [k, p[k]?.version, p[k]?.integrity]));
     return pick(w, keys) === pick(h, Object.keys(h).filter(k => k !== ''));
   } catch {

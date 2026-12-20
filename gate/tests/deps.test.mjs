@@ -129,13 +129,27 @@ test("bad case: treeMatchesLock, the runner's check, refuses a missing tree and 
   assert.equal(treeMatchesLock(dir), true);
   writeFileSync(join(dir, 'node_modules', '.package-lock.json'), JSON.stringify({ ...lock, packages: { 'node_modules/yaml': { version: '2.9.0', integrity: 'sha512-b' } } }));
   assert.equal(treeMatchesLock(dir), false, 'another version');
-  // An optional package built for another platform, which npm leaves out, may be absent; any other may not (PACT-322).
-  const withOptional = { ...lock, packages: { ...lock.packages, 'node_modules/@napi-rs/keyring-sunos-x64': { version: '2.1.3', integrity: 'sha512-c', optional: true } } };
+  // Decision 442: only an optional package whose os, cpu or libc leaves out the running platform may be absent; any other may not.
+  const LINUX = { os: 'linux', cpu: 'x64', libc: 'glibc' };
+  const SUNOS = 'node_modules/@napi-rs/keyring-sunos-x64';
+  const withOptional = { ...lock, packages: { ...lock.packages, [SUNOS]: { version: '2.1.3', integrity: 'sha512-c', optional: true, os: ['sunos'], cpu: ['x64'] } } };
   writeFileSync(join(dir, 'package-lock.json'), JSON.stringify(withOptional));
   writeFileSync(join(dir, 'node_modules', '.package-lock.json'), JSON.stringify({ ...lock, packages: { 'node_modules/yaml': { version: '2.9.1', integrity: 'sha512-a' } } }));
-  assert.equal(treeMatchesLock(dir), true, 'an absent optional package');
+  assert.equal(treeMatchesLock(dir, LINUX), true, 'an absent optional package for another OS');
+  assert.equal(treeMatchesLock(dir, { os: 'sunos', cpu: 'x64', libc: null }), false, 'an absent optional package for the running platform');
+  const musl = { ...lock, packages: { ...lock.packages, 'node_modules/k-musl': { version: '1', integrity: 'sha512-m', optional: true, os: ['linux'], cpu: ['x64'], libc: ['musl'] } } };
+  writeFileSync(join(dir, 'package-lock.json'), JSON.stringify(musl));
+  assert.equal(treeMatchesLock(dir, LINUX), true, 'a musl build absent on glibc');
+  assert.equal(treeMatchesLock(dir, { ...LINUX, libc: 'musl' }), false, 'a musl build absent on musl');
+  writeFileSync(join(dir, 'package-lock.json'), JSON.stringify({ ...lock, packages: { ...lock.packages, 'node_modules/k-any': { version: '1', integrity: 'sha512-n', optional: true } } }));
+  assert.equal(treeMatchesLock(dir, LINUX), false, 'an absent optional package that names no platform');
+  // A present entry for another platform is still checked in full.
+  writeFileSync(join(dir, 'package-lock.json'), JSON.stringify(withOptional));
+  writeFileSync(join(dir, 'node_modules', '.package-lock.json'), JSON.stringify({ ...lock, packages: { 'node_modules/yaml': { version: '2.9.1', integrity: 'sha512-a' }, [SUNOS]: { version: '2.1.3', integrity: 'sha512-x' } } }));
+  assert.equal(treeMatchesLock(dir, LINUX), false, 'a present package for another platform with other contents');
+  writeFileSync(join(dir, 'node_modules', '.package-lock.json'), JSON.stringify({ ...lock, packages: { 'node_modules/yaml': { version: '2.9.1', integrity: 'sha512-a' } } }));
   writeFileSync(join(dir, 'package-lock.json'), JSON.stringify({ ...withOptional, packages: { ...withOptional.packages, 'node_modules/kept': { version: '1.0.0', integrity: 'sha512-d' } } }));
-  assert.equal(treeMatchesLock(dir), false, 'an absent package that is not optional');
+  assert.equal(treeMatchesLock(dir, LINUX), false, 'an absent package that is not optional');
   writeFileSync(join(dir, 'package-lock.json'), JSON.stringify(lock));
   writeFileSync(join(dir, 'node_modules', '.package-lock.json'), JSON.stringify({ ...lock, packages: { 'node_modules/yaml': { version: '2.9.1', integrity: 'sha512-a' }, 'node_modules/extra': { version: '1.0.0', integrity: 'sha512-e' } } }));
   assert.equal(treeMatchesLock(dir), false, 'a package the lockfile does not hold');
