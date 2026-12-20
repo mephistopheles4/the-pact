@@ -132,7 +132,9 @@ export const slug = text => deps().slug(text);
 /** A heading's text as written, links reduced to their text: the table's link label. It is cut from the source, not built from the tree, because the label keeps code spans and emphasis as written, which the tree's text drops. */
 const label = (text, node) => {
   if (!node.children.length) return '';
-  const raw = text.slice(node.children[0].position.start.offset, node.children.at(-1).position.end.offset);
+  // The parser's offsets leave out a leading byte order mark; the text keeps it.
+  const bom = text.startsWith('\uFEFF') ? 1 : 0;
+  const raw = text.slice(node.children[0].position.start.offset + bom, node.children.at(-1).position.end.offset + bom);
   return raw.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1');
 };
 
