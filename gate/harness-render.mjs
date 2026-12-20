@@ -226,6 +226,12 @@ const isClaudeMcpTool = t => t === 'ToolSearch' || t.startsWith('mcp__');
 // Built-in local tools implied when an agent omits `tools:` and restricts via `disallowedTools:`.
 const INHERITED_LOCAL_TOOLS = Object.freeze(['Read', 'Glob', 'Grep', 'Bash']);
 
+// An Antigravity agent inherits the session's MCP servers, and call_mcp_tool writes whatever its
+// tools list says. inheritMcp: false takes call_mcp_tool from each agent but behaviour-lens, whose browser checks need MCP.
+const MCP_AGENTS = Object.freeze(['behaviour-lens']);
+/** @param {string} name */
+export const losesMcp = name => !MCP_AGENTS.includes(name);
+
 function antigravityAgent(name, text, model, table, warn) {
   const { values, rest } = frontmatter(text, `the agent ${name}`);
   const blocked = new Set(toolList(values.get('disallowedTools')));
@@ -239,6 +245,7 @@ function antigravityAgent(name, text, model, table, warn) {
   if (!known.length || READ_TOOLS.some(t => asked.includes(t) && !known.includes(t))) refuse('agent-tools', `the agent ${name} would reach Antigravity with no tools, or without one of ${READ_TOOLS.join(', ')}.`);
   for (const t of asked) if (!known.includes(t) && !isClaudeMcpTool(t)) warn(`${name} loses the tool ${t}, which the pact has no name for there`);
   const head = [`name: ${name}`, `description: ${values.get('description') ?? ''}`, ...(model === null ? [] : [`model: ${model}`]), `tools: [${[...new Set(known.map(t => table[t]))].join(', ')}]`];
+  if (losesMcp(name)) head.push('inheritMcp: false');
   return `---\n${head.join('\n')}\n---\n${rest}`;
 }
 

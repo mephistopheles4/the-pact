@@ -262,6 +262,20 @@ test('reader: a value YAML reads as a boolean or a number fails', t => {
   expectFail(t, { [A]: plainAgent('probe', ['effort: 0x10']) }, 'value');
 });
 
+// PACT-348: the one bare boolean seam A takes is `inheritMcp: false` in a rendered agent, a described harness's included.
+test('reader: inheritMcp: false passes in a rendered agent alone; every other bare boolean still fails', t => {
+  const AG = 'rendered/antigravity/agents/probe.md';
+  const valueFails = files => failRules(runSeamA(stage(t, files)).stdout).includes('value');
+  for (const where of [AG, 'rendered/mine/agents/probe.md']) {
+    assert.equal(valueFails({ [where]: plainAgent('probe', ['inheritMcp: false']) }), false, where);
+  }
+  for (const line of ['inheritMcp: true', 'inheritMcp: False', 'inheritMcp: no', 'inheritMcp: off', 'inheritMcp: ~', 'inheritMcp:  false', 'otherKey: false']) {
+    assert.equal(valueFails({ [AG]: plainAgent('probe', [line]) }), true, line);
+  }
+  // A source agent never carries it: only the renderer writes it.
+  assert.equal(valueFails({ [A]: plainAgent('probe', ['inheritMcp: false']) }), true, A);
+});
+
 test('reader: a colon-space inside a plain value fails', t => {
   expectFail(t, { [A]: agent(['name: probe', 'description: a: b', READ_ONLY]) }, 'value');
 });
