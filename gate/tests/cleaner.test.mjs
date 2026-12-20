@@ -2424,7 +2424,7 @@ function npmFolder(t, name = 'claude') {
 }
 
 // PACT-293 S2: on Windows npm's claude.cmd is found when no claude.exe is on PATH; an .exe on any entry comes first.
-test('PACT-293 C2: findClaude takes npm claude.cmd on Windows, after a claude.exe on any absolute entry', { skip: process.platform !== 'win32' && 'npm shims are Windows only' }, t => {
+test('PACT-293 C2: findClaude takes npm claude.cmd on Windows, after a claude.exe on any absolute entry', { timeout: 60_000, skip: process.platform !== 'win32' && 'npm shims are Windows only' }, t => {
   const good = npmFolder(t);
   assert.deepEqual(findClaude({ PATH: good.dir }), { file: join(good.dir, 'claude.cmd'), args: [] });
   const plain = tempDir(t, 'pact-cleaner-bin-');
@@ -2433,7 +2433,7 @@ test('PACT-293 C2: findClaude takes npm claude.cmd on Windows, after a claude.ex
 });
 
 // PACT-293 C2: a finished session is stopped through npm's claude.cmd, by its absolute path.
-test('PACT-293 C2: with only npm claude.cmd on PATH, remove stops a finished session through it', { skip: process.platform !== 'win32' && 'npm shims are read on Windows only' }, t => {
+test('PACT-293 C2: with only npm claude.cmd on PATH, remove stops a finished session through it', { timeout: 60_000, skip: process.platform !== 'win32' && 'npm shims are read on Windows only' }, t => {
   const f = makeRepo(t);
   const dir = finished(f, 'fin');
   const s = stopIo(t, f, { shim: npmFolder(t) });

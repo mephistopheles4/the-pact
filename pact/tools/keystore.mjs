@@ -77,7 +77,7 @@ function timed(fn) {
  * A deadline over all the work a tool does under a lease (PACT-293): every store helper call inside it, and every
  * call the tool times with timeLeft, gets only the time left. The work under a lease then ends within `ms` of taking
  * it, so a live holder's lease is never older than `ms`, whether or not its refresh got to run. Returns the call
- * that ends it.
+ * that ends it. One per process at a time: the ends restore in order, so two async flows must not overlap.
  * @param {number} ms
  * @returns {() => void}
  */

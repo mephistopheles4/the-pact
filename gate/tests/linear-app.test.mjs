@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import * as linearApp from '../../pact/tools/linear-app.mjs';
 import { HELP, MANAGERS, NEXT, OP_NEXT, OP_REASONS, REASONS, SCOPES, configFile, isRef, lockPath, main, parseArgs, realIo, tokenTarget } from '../../pact/tools/linear-app.mjs';
-import { Refusal } from '../../pact/tools/keystore.mjs';
+import { Refusal, timeLeft } from '../../pact/tools/keystore.mjs';
 import { BACKENDS } from '../../pact/tools/signet.mjs';
 import { REPO } from './text.mjs';
 import { leaseFs, tempDir } from './tree.mjs';
@@ -573,6 +573,32 @@ test('PACT-293 C3: a key store read past its time refuses store/slow before any 
   assert.equal(record(w).token, before);
 });
 
+// The key store calls under the mint lease share one 80 s deadline from the take; outside it there is none.
+test('PACT-293 C3: the key store calls under the mint lease get only the time left of 80 s', { timeout: 120_000 }, async t => {
+  const w = world(t);
+  await setUp(w);
+  const left = [];
+  const credStore = { ...w.io.credStore, read: target => (left.push(timeLeft()), w.io.credStore.read(target)) };
+  const io = { ...w.io, credStore, env: { LINEAR_APP_CLIENT_ID: CLIENT_ID, LINEAR_APP_CLIENT_SECRET: CLIENT_SECRET } };
+  assert.equal(await main(['--child-mint', '--provider', 'claude'], io), 0, w.out.join(''));
+  assert.ok(left.length > 0 && left.every(ms => ms > 60_000 && ms <= 80_000), String(left));
+  assert.equal(timeLeft(), Infinity, 'the deadline ends with the lease');
+});
+
+// A store write that ran out of time may have stored the token: it is not revoked, and the old one stays.
+test('PACT-293 C3: a key store write past its time refuses store/slow and revokes nothing', { timeout: 120_000 }, async t => {
+  const w = world(t);
+  await setUp(w);
+  const credStore = { ...w.io.credStore, write: () => {
+    throw new Refusal('store/slow');
+  } };
+  const io = { ...w.io, credStore, env: { LINEAR_APP_CLIENT_ID: CLIENT_ID, LINEAR_APP_CLIENT_SECRET: CLIENT_SECRET } };
+  assert.equal(await main(['--child-mint', '--provider', 'claude'], io), 1);
+  assert.match(w.out.join(''), /refused store\/slow/);
+  assert.equal(w.fetches.filter(f => f.url === REVOKE_URL).length, 0, 'nothing revoked');
+  assert.ok(w.fetches.length > 0, 'the token was minted');
+});
+
 // A minter whose lease another took while it waited on Linear stores nothing, revokes only the token it just
 // minted, and leaves the other's lease in place.
 test('PACT-293 C3: a lost lease stores nothing, revokes its own new token, and never removes the other minter\'s lease', { timeout: 120_000 }, async t => {
@@ -1085,7 +1111,7 @@ test('C5: forget removes the pact\'s entry only, and says so when it leaves anot
 });
 
 // PACT-293 C2: on Windows npm's .cmd for claude or codex is found and run by its absolute path, through cross-spawn.
-test('PACT-293 C2: an npm .cmd for claude or codex is run by its absolute path on Windows, and never found elsewhere', async t => {
+test('PACT-293 C2: an npm .cmd for claude or codex is run by its absolute path on Windows, and never found elsewhere', { timeout: 60_000 }, async t => {
   if (process.platform === 'win32') {
     for (const p of ['claude', 'codex']) {
       const w = world(t, { programs: [] });

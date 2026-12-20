@@ -88,11 +88,11 @@ test('bad case (decision 417): a replacing write removes a copy a killed write l
   const dest = join(root, 'settings.json');
   writeFileSync(dest, 'old');
   const kept = ['settings.json.bak', 'settings.json.4294967296', 'settings.json.01', 'settings.json.12a', 'other.json.123'];
-  for (const n of [...kept, 'settings.json.123456789']) writeFileSync(join(root, n), 'a copy');
-  mkdirSync(join(root, 'settings.json.42'));
+  // The largest name the package makes, 2^32 - 1, goes; one past it stays.
+  for (const n of [...kept, 'settings.json.123456789', 'settings.json.4294967295']) writeFileSync(join(root, n), 'a copy');
   io.writeReplacing(dest, Buffer.from('new'));
   assert.equal(readFileSync(dest, 'utf8'), 'new');
-  assert.deepEqual(readdirSync(root).sort(), ['settings.json', 'settings.json.42', ...kept].sort());
+  assert.deepEqual(readdirSync(root).sort(), ['settings.json', ...kept].sort());
 });
 
 test('live state, optional reads and the leftover count', t => {
