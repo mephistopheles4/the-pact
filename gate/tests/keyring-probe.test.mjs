@@ -66,12 +66,15 @@ test('S9 T2 probe: @napi-rs/keyring against the base names, on this OS', { skip:
     entry.setSecret(data);
     decoy.setSecret(bytes());
     assert.deepEqual(Buffer.from(entry.getSecret() ?? []), data, 'the new name reads back its bytes');
-    const found = findCredentials(SVC);
-    say(`findCredentials(service) returned ${found.length} item(s); accounts inside ${SVC}/: ${found.every(c => c.account.startsWith(`${SVC}/`))}; the probe's: ${found.some(c => c.account === t)}`);
-    assert.ok(found.some(c => c.account === t), 'findCredentials returns the probe');
-    assert.ok(found.every(c => !c.account.startsWith(decoySvc) && c.account !== 'x'), 'findCredentials leaves the decoy out');
-    // Its value is the secret: compare it, never print it.
-    assert.ok(found.filter(c => c.account === t).every(c => typeof c.password === 'string'));
+    // Reported, not asserted: upstream's Windows filter is `*.<service>` (D12, the lead decides).
+    for (const [label, args] of [['service', [SVC]], ['service and target filter', [SVC, `${SVC}/*`]]]) {
+      try {
+        const found = findCredentials(...args);
+        say(`findCredentials(${label}) returned ${found.length} item(s); the probe's: ${found.some(c => c.account === t)}; the decoy's: ${found.some(c => c.account.startsWith(decoySvc) || c.account === 'x')}`);
+      } catch {
+        say(`findCredentials(${label}) threw`);
+      }
+    }
 
     if (process.platform === 'win32') {
       // The base's item: the same TargetName, Persist 2, UserName the-pact.
