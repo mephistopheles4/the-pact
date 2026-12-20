@@ -133,15 +133,16 @@ Software Delivery (`~/.pact/workflows/software-delivery.md`) runs the same six s
 **To adopt it,** a repo:
 
 1. Copies `docs/toc.mjs` unchanged into its script folder and adds `// Source: the-pact <commit>` as line 2.
-2. Puts `toc.config.json` beside it. Both keys are optional, and one you set replaces its default whole:
+2. Copies `pact/deps/package.json` and `pact/deps/package-lock.json` into its own `pact/deps/`. The script loads `mdast-util-from-markdown`, `mdast-util-to-string` and `github-slugger` from `../pact/deps` beside its own folder, so a script in `scripts/` loads them from `pact/deps` at the repo root. Runs `npm ci --prefix pact/deps --ignore-scripts` before the script, locally and in CI. Without the packages the script exits 2 with a `REFUSED toc/deps` line and its `NEXT:` line.
+3. Puts `toc.config.json` beside it. Both keys are optional, and one you set replaces its default whole:
    - `maxUncoveredLines`: the length past which a doc gets a table, 100 by default.
    - `exclude`: repo-relative paths. One ending in `/` is a folder, one starting `**/` is that file name in any folder, and any other is one file. List here what sessions load whole (`**/CLAUDE.md`, `**/AGENTS.md`, `**/SKILL.md`, agents, commands) and `**/README.md`, so they get no table.
-3. Adds the script, never the docs, to its lint and format ignore files.
-4. Runs `node <folder>/toc.mjs --check` in its CI.
+4. Adds the script, never the docs, to its lint and format ignore files.
+5. Runs `node <folder>/toc.mjs --check` in its CI.
 
-**To update,** copy the file again and change the Source line.
+**To update,** copy the file and the two `pact/deps/` files again, and change the Source line.
 
-**Exit codes:** 1 when `--check` finds a table off, or when a run meets a table's opening marker with no closing one. 2, with nothing written, on a bad config, a copy with no config, or a folder outside a git work tree.
+**Exit codes:** 1 when `--check` finds a table off, or when a run meets a table's opening marker with no closing one. 2, with nothing written, when the packages won't load, on a bad config, a copy with no config, or a folder outside a git work tree.
 
 Nothing in this repo's own CI or tests fails on a stale table. Run `node docs/toc.mjs` after a heading change; `--check` lists what is off.
 

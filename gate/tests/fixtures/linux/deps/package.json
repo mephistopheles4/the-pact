@@ -3,7 +3,9 @@
   "private": true,
   "description": "The packages the pact's gate, tools and hooks import at run time. The install runs npm ci --omit=dev --ignore-scripts here; see docs/install.md.",
   "dependencies": {
+    "github-slugger": "2.0.0",
     "mdast-util-from-markdown": "2.1.0",
+    "mdast-util-to-string": "4.0.0",
     "yaml": "2.9.1"
   }
 }

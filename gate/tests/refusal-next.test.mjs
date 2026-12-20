@@ -1,5 +1,5 @@
 // Every refusal names its way out (PACT-209). Each refusal a pact tool, the
-// install, the release bootstrap, the builder or the test runner prints says
+// install, the release bootstrap, the builder, the test runner or docs/toc.mjs prints says
 // what failed and then, on a NEXT: line, what to do instead. Each keeps its next
 // steps in a table beside its refusals: these cases hold every refusal word its
 // code can print to an entry there, and drive one refusal of each through its
@@ -10,7 +10,7 @@
 // and athanor-guard.test.mjs.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import * as clef from '../../pact/tools/clef.mjs';
@@ -20,6 +20,7 @@ import * as poster from '../../pact/tools/poster.mjs';
 import * as signet from '../../pact/tools/signet.mjs';
 import * as linearApp from '../../pact/tools/linear-app.mjs';
 import * as builder from '../../builder/build.mjs';
+import * as toc from '../../docs/toc.mjs';
 import * as bootstrap from '../../bin/pact.mjs';
 import * as core from '../install-core.mjs';
 import * as runner from './run.mjs';
@@ -165,4 +166,15 @@ test("PACT-209: the builder's check and the test runner print a NEXT line after 
   const said = lines(ran.stdout + ran.stderr);
   assert.ok(said.some(l => l.startsWith('RESULT: refused')), said.join('\n'));
   assert.equal(said[said.findIndex(l => l.startsWith('RESULT: refused')) - 1], runner.NEXT_FOR.usage, said.join('\n'));
+});
+
+test('PACT-298: docs/toc.mjs with no packages beside it prints its NEXT line after the refusal and exits 2', t => {
+  const cwd = tempDir(t, 'pact-refusal-next-');
+  mkdirSync(join(cwd, 'docs'));
+  copyFileSync(join(REPO, 'docs', 'toc.mjs'), join(cwd, 'docs', 'toc.mjs'));
+  const r = spawnSync(process.execPath, [join(cwd, 'docs', 'toc.mjs'), '--check'], { cwd, env: childEnv(), encoding: 'utf8' });
+  assert.equal(r.status, 2, r.stdout + r.stderr);
+  const said = lines(r.stdout);
+  assert.match(said[0], /^REFUSED toc\/deps: /);
+  assert.deepEqual(said.slice(1), [toc.DEPS_NEXT]);
 });
