@@ -14,6 +14,7 @@ import * as core from '../install-core.mjs';
 import { check } from '../seam-a-core.mjs';
 import { REPO } from './text.mjs';
 import { tempDir, writeTree } from './tree.mjs';
+import { ratioToLinear } from './wait.mjs';
 
 const WIN = process.platform === 'win32';
 const { DEPS_NEXT } = await import(pathToFileURL(join(REPO, 'pact', 'deps-load.mjs')).href);
@@ -210,26 +211,6 @@ test('bad case: with signet on, a direct pass-cli call is denied by Claude Code\
   assert.ok(!plan.add.some(r => permits(r, view) || permits(r, setup)), plan.add.join('\n'));
 });
 
-/** One pass over the input that copies each character: work that grows in step with its length, whatever the characters. */
-const linearPass = input => {
-  const parts = [];
-  for (let i = 0; i < input.length; i++) parts.push(input[i]);
-  return parts.join('').length;
-};
-/**
- * How many times longer `run` takes on `input` than linearPass does on the same input, in the same process (PACT-223). On a slow
- * runner both are slow alike, so the ratio holds where a fixed limit in ms did not. Noise only ever adds time, so each side
- * counts its least time: the linear pass, which is short and so the side a stall swings most, over five passes always; `run`
- * over up to `tries`, measured again only while its ratio is at the limit.
- */
-function againstLinear(run, input, tries = 3) {
-  const time = f => { const started = performance.now(); f(input); return performance.now() - started; };
-  let linearMs = Infinity;
-  for (let i = 0; i < 5; i++) linearMs = Math.min(linearMs, time(linearPass));
-  let ms = Infinity;
-  for (let i = 0; i < tries && ms / linearMs >= LINEAR_LIMIT; i++) ms = Math.min(ms, time(run));
-  return { ratio: ms / linearMs, ms, linearMs };
-}
 /**
  * About 7 times from each side, on a log scale: the guard's inputs took at most 21× (a; on a Windows workstation) and 13.2×
  * (Linux), and a square-time loop over 64 KiB about 1000×. This catches a gross blowup only. A square-time scan built on a
@@ -255,13 +236,13 @@ test('bad case: the check fails a judge whose time grows with the square of its 
   // One try of the square loop: noise only adds to its time, so more tries could only bring the ratio down. A stall in the
   // linear pass would bring it down too, which its five passes guard against (an athanor run with 87 files at once once
   // measured one pass at 22.7 ms against the usual 2.8, and the ratio at 126.6×).
-  assert.throws(() => assertNearLinear(t, 'square', againstLinear(square, 'ab'.repeat(32000), 1)), /at or past 150×/);
+  assert.throws(() => assertNearLinear(t, 'square', ratioToLinear(square, 'ab'.repeat(32000), LINEAR_LIMIT, 1)), /at or past 150×/);
   // A run near one linear pass that still reaches the hook's timeout fails on the timeout.
   assert.throws(() => assertNearLinear(t, 'slow', { ratio: 1, ms: HOOK_TIMEOUT_MS, linearMs: HOOK_TIMEOUT_MS }), /at or past the hook's 15000 ms timeout/);
 });
 
 test('a long adversarial command is judged in time near one linear pass over it, at the largest size', t => {
-  for (const unit of ['mise x ', 'git * ', 'git ', '<< a ', '@\' ', '(', '"', 'a; ', 'env -u ', 'x && ']) assertNearLinear(t, unit, againstLinear(c => guard.judge(c, ALL), fill(unit)));
+  for (const unit of ['mise x ', 'git * ', 'git ', '<< a ', '@\' ', '(', '"', 'a; ', 'env -u ', 'x && ']) assertNearLinear(t, unit, ratioToLinear(c => guard.judge(c, ALL), fill(unit), LINEAR_LIMIT));
 });
 
 test('the hook command names its script by full path: the wrapper with NODE_OPTIONS cleared, and on Windows the launcher through cmd.exe', () => {
@@ -1224,7 +1205,7 @@ test('C11: zero secret or command leakage in reasons, and 1 MiB adversarial inpu
   }
   const timed = (command, provider = 'codex') => {
     const r = at.ask(command, provider);
-    assertNearLinear(t, JSON.stringify(command.slice(0, 20)), againstLinear(c => at.ask(c, provider), command));
+    assertNearLinear(t, JSON.stringify(command.slice(0, 20)), ratioToLinear(c => at.ask(c, provider), command, LINEAR_LIMIT));
     return r;
   };
   for (const unit of ['git commit;', 'mise x ', 'git -c a=b ', 'gh api -p ', 'env -u X ', `@"${' '.repeat(64)}`, 'a; ', 'x && ', '<< a ', 'git * ', 'git ', '@\' ', '(', '"', 'env -u ', '$env:A=1 ', 'export A ', 'Remove-Item Env: ', 'gh app-auth exec -- ']) {

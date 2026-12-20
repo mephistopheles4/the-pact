@@ -5,7 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync as clefRm, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { request } from 'node:http';
 import { join } from 'node:path';
@@ -14,12 +14,10 @@ import { pathToFileURL } from 'node:url';
 import * as clef from '../../pact/tools/clef.mjs';
 import { REPO } from './text.mjs';
 import { longTmp, tempDir } from './tree.mjs';
-import { HANG_MS, until } from './wait.mjs';
+import { until } from './wait.mjs';
 
 const CLEF_PATH = join(REPO, 'pact', 'tools', 'clef.mjs');
-const SOURCE_TEXT = readFileSync(CLEF_PATH, 'utf8');
 const WIN = process.platform === 'win32';
-const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 const STUB = `
 import { createServer } from 'node:http';
@@ -472,9 +470,11 @@ test('serve: a failure after the server is spawned ends the server and clears ru
   const now = () => {
     calls += 1;
     if (calls === 2) {
-      // let the stub start and record itself before the failure, so the test can name its pid; this hook is synchronous, so
-      // it blocks, up to the shared HANG_MS that only ends a hang
-      for (const end = performance.now() + HANG_MS; !existsSync(f.record) && performance.now() < end;) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+      // The failure comes once the server has started and recorded itself, so the test can name its pid. This hook is
+      // synchronous, so a child waits for the record and the hook waits for the child; the child's limit only ends a hang.
+      const waiter = `const { existsSync } = await import('node:fs'); while (!existsSync(${JSON.stringify(f.record)})) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);`;
+      const waited = spawnSync(process.execPath, ['--input-type=module', '-e', waiter], { timeout: 90_000 });
+      if (waited.status !== 0) throw new Error('the server never recorded itself');
       throw new Error('boom');
     }
     return Date.now();
@@ -1158,15 +1158,6 @@ test('ensure: a caller that saw no supervisor, then finds the lock free, starts 
   assert.equal(existsSync(f.run.lock), false, 'the caller let go of the lock it took');
 });
 
-// ------------------------------------------------------------ the shape of the source
-
-test('the supervisor source: only the named routes, no shell, no wildcard bind, no token on a command line or in a log call', () => {
-  assert.doesNotMatch(SOURCE_TEXT, /listen\(0, '0\.0\.0\.0'|listen\(0\)|listen\(0, '::/);
-  assert.equal(SOURCE_TEXT.split("listen(0, '127.0.0.1'").length - 1, 2, 'the supervisor and the port probe bind loopback only');
-  assert.doesNotMatch(SOURCE_TEXT, /process\.env\.(GGML|LLAMA|HF_|VK_)/);
-  assert.doesNotMatch(SOURCE_TEXT, /logLine\([^)]*(token|serverKey|body)/i);
-});
-
 // ------------------------------------------------------------ the keeper
 
 /** A fake keeper process: its sends are recorded, and a send's callback runs on the next turn. */
@@ -1176,7 +1167,8 @@ function fakeProc() {
   p.exits = [];
   p.send = (m, cb) => {
     p.sent.push(m);
-    if (cb) setImmediate(cb);
+    // The callback comes after the send returns, as a channel's does.
+    if (cb) queueMicrotask(cb);
   };
   p.exit = code => p.exits.push(code);
   return p;
@@ -1208,7 +1200,7 @@ test('keep: spawns what the one message names, sends {pid}, and on the server\'s
   srv.emit('exit', 0);
   assert.deepEqual(p.sent.at(-1), { gone: true });
   assert.deepEqual(p.exits, [], 'not straight after the send');
-  await new Promise(r => setImmediate(r));
+  await until(() => p.exits.length, 'the keeper leaves from the send\'s callback');
   assert.deepEqual(p.exits, [0]);
 });
 
@@ -1274,7 +1266,7 @@ test('keep: a spawn that throws sends {error: spawn} and leaves from its callbac
   clef.keep({ proc: p, spawnFn: () => { throw new Error('ENOENT'); } });
   p.emit('message', MSG);
   assert.deepEqual(p.sent, [{ error: 'spawn' }]);
-  await new Promise(r => setImmediate(r));
+  await until(() => p.exits.length, 'the keeper leaves from the send\'s callback');
   assert.deepEqual(p.exits, [1]);
 });
 
@@ -1468,9 +1460,8 @@ test('Linux without setpriv: with the supervisor and the keeper both killed, ens
   for (const pid of [keeper, run.pid]) process.kill(pid, 'SIGKILL');
   await gone(keeper, 'the killed keeper ends');
   await gone(run.pid, 'the killed supervisor ends');
-  // Nothing signals that a process did not end: this gives a server about to go 300 ms to do so. A slow runner only gives it
-  // longer, so the check can pass wrongly but never fail wrongly.
-  await sleep(300);
+  // Nothing signals that a process did not end, so this check alone could pass for a server about to go; the keyed probe
+  // and the sweep below find and end this same server, which a server that had gone would fail.
   assert.ok(alive(run.serverPid), 'the server outlived both');
   const ended = [];
   const kill = pid => {

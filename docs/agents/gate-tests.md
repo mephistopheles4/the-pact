@@ -9,6 +9,7 @@ Read this before you pick a tier beyond what `AGENTS.md` gives, wait on CI, chan
   - [The hook](#the-hook)
 - [The type check](#the-type-check)
 - [The Markdown lint](#the-markdown-lint)
+- [The test-hygiene lint](#the-test-hygiene-lint)
 - [The audit gate](#the-audit-gate)
 - [Writing a gate test](#writing-a-gate-test)
 
@@ -231,7 +232,7 @@ runs it before every `run_command`, `manage_task` `send_input`, and
 - **A new TypeScript or Node types version** is a pull request of its own, with every version it changes in the lock file at least 14 days old: change both pins by hand, run `npm install --prefix typecheck --ignore-scripts`, and fix every complaint the new version brings in the same pull request, so the baseline stays empty. `dependabot.yml`'s npm entry covers `pact/deps` alone, not `typecheck/`. If GitHub opens a security update for `typecheck/` anyway, handle it the same way. `npm audit signatures --prefix typecheck` checks the packages against npm's signatures.
 - **`main` can fail after two merges that each passed,** since a branch need not be up to date to merge. Run the check on `main`, then fix the new complaint in a pull request.
 - **npm's registry down** fails CI's `gate` job: run it again later.
-- **The cleaner** keeps a worktree that holds ignored files when run with `--recoverable`: delete `typecheck/node_modules/`, `mdlint/node_modules/` and `pact/deps/node_modules/` first.
+- **The cleaner** keeps a worktree that holds ignored files when run with `--recoverable`: delete `typecheck/node_modules/`, `mdlint/node_modules/`, `eslint/node_modules/` and `pact/deps/node_modules/` first.
 
 ## The Markdown lint
 
@@ -251,9 +252,25 @@ CI's `gate` job runs `docs/toc.mjs --check` after the suite, then the type check
 - **Changing the rule set** is a measurement first: count the rule's findings on the tree, then turn it on with its count and reason, and change `RULES` and `ALLOWLIST` in `mdlint/check.mjs` to match. The check refuses a config that differs from `RULES` in any key or option, long rule names and tags included.
 - **A new linter version** is a pull request of its own, as for the type checker: change the pin by hand, run `npm install --prefix mdlint --ignore-scripts --no-bin-links --before <date 14 days ago>` so every version in the lock is at least 14 days old, and fix what the new version reports. `dependabot.yml` doesn't cover `mdlint/`.
 
+## The test-hygiene lint
+
+CI's `gate` job runs [`eslint/check.mjs`](../../eslint/check.mjs) after the Markdown lint. It runs ESLint's own `no-restricted-globals`, `no-restricted-imports`, `no-restricted-properties` and `no-restricted-syntax` rules, as [`eslint/eslint.config.mjs`](../../eslint/eslint.config.mjs) sets them, over `gate/tests/`, and never fixes a file. Inline `eslint-disable` comments are off, so no comment lifts a rule. `gate/tests/wait.mjs` may name a timer, and `gate/tests/source-pins.test.mjs` may read shipped code.
+
+- **Run it** in CI; athanor has no network to fetch ESLint. On the host, only with the lead's yes:
+
+  ```sh
+  npm ci --prefix eslint --ignore-scripts --no-bin-links --no-audit --no-fund
+  node eslint/check.mjs
+  ```
+
+  It passes when it exits 0 and its last line is `eslint: pass`.
+- **The canary.** Each run first lints `eslint/canary/` and refuses unless every rule catches its planted case in `bad.mjs` and the clean cases, the shared wait and the pins file report nothing.
+- **What it doesn't see:** shipped code read into a name and matched later, a path to shipped code kept in a name before it is read, a timer reached through a name put together at run time, and whether each pin has its `// Pin:` reason. Review reads for these.
+- **A new ESLint version** is a pull request of its own, as for the Markdown linter: `npm install --prefix eslint --ignore-scripts --no-bin-links --before <date 14 days ago>`.
+
 ## The audit gate
 
-CI's `audit` job runs [`gate/audit.mjs`](../../gate/audit.mjs): `npm audit` over every lockfile the repo tracks (`pact/deps`, `typecheck`, `mdlint`, `site`), reading the lockfiles alone, and fails on any advisory rated high or critical. A test holds its list to git's tracked lockfiles. Its result can change with no change to the code: an advisory published today turns yesterday's green commit red.
+CI's `audit` job runs [`gate/audit.mjs`](../../gate/audit.mjs): `npm audit` over every lockfile the repo tracks (`pact/deps`, `typecheck`, `mdlint`, `eslint`, `site`), reading the lockfiles alone, and fails on any advisory rated high or critical. A test holds its list to git's tracked lockfiles. Its result can change with no change to the code: an advisory published today turns yesterday's green commit red.
 
 - **Fix it by updating the package** in the lockfile that holds it, or by an `overrides` entry, as `site/package.json` does for `css-what`.
 - **The one home for an exception** is [`pact/deps/audit-ignore.json`](../../pact/deps/audit-ignore.json): `{ "ghsa", "reason", "added", "expires" }`, with dates as `YYYY-MM-DD` and `expires` at most 30 days after `added`. An expired exception, or one no advisory matches any more, fails the job. An exception is the owner's decision.
@@ -326,6 +343,13 @@ CI's `audit` job runs [`gate/audit.mjs`](../../gate/audit.mjs): `npm audit` over
   repo's own specifics.
   Name a timer only in `gate/tests/wait.mjs`; its `until(check, what)` takes no
   time from the caller, and its one deadline, `HANG_MS`, only ends a hang.
+  [The test-hygiene lint](#the-test-hygiene-lint) refuses a timer, a
+  stopwatch, a clock compared, a spawn or test timeout under 60 s, a local copy
+  of `until`, `untilEnded` or `comes`, or shipped code read as text and
+  matched where it is read, anywhere else. A copy that must agree with its source goes in
+  `gate/tests/source-pins.test.mjs`, with a `// Pin:` reason the owner
+  approves; review holds each pin to its reason. The lint does not read
+  program text a test writes for a child process.
   Instead of a time, in this order:
   1. Wait for what you check, with `until`.
   2. For "nothing more comes": make something later happen on the same path,
