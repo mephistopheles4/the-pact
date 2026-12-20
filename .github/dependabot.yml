@@ -30,16 +30,3 @@ updates:
       pact-deps:
         patterns:
           - "*"
-  # The keyring provenance check's packages (PACT-322): sigstore, which CI's gate
-  # job fetches after the suite, with the same two-week cooldown, held to its
-  # lockfile check in gate/tests/provenance.test.mjs.
-  - package-ecosystem: npm
-    directory: /gate/provenance
-    schedule:
-      interval: weekly
-    cooldown:
-      default-days: 14
-    groups:
-      provenance:
-        patterns:
-          - "*"

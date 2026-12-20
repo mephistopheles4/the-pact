@@ -49,7 +49,6 @@ test('--apply installs today\'s agents byte for byte, records the gate, and the 
   assert.deepEqual(gatePaths, [
     'gate/audit.mjs',
     'gate/contained.mjs',
-    'gate/deps-provenance.mjs',
     'gate/deps.mjs',
     'gate/harness-render.mjs',
     'gate/harnesses.mjs',

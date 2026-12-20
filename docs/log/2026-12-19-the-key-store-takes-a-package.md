@@ -7,7 +7,7 @@ PACT-322, the second ticket of PACT-315. `pact/tools/keystore.mjs` had a backend
 - **The macOS Keychain** stays on `/usr/bin/security`. CI's probe found that reading through the package an item `security` had written waits on an access prompt. An item trusts the program that wrote it, and node changes with each upgrade.
 - **`list` is gone** from the key store, since nothing called it.
 - **The install's native check** lets in the binary at the root of each keyring platform package on an exact list, and nothing else.
-- **CI's `gate` job** checks each keyring binary's npm provenance with sigstore, against a pinned trust root, after the suite.
+- **CI's three required jobs** end with `npm audit signatures` on `pact/deps`, which checks each installed package's registry signature and provenance, each OS's keyring binary among them.
 - **The guard** denies a shell command that names `.pact`, `@napi-rs` and `keyring` together, with `signet` and with `agent-identity`.
 - **CI runs the real-store tests** on all three OSes, on throwaway items.
 

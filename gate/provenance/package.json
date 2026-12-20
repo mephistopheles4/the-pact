@@ -1,8 +1,0 @@
-{
-  "name": "the-pact-provenance",
-  "private": true,
-  "description": "The packages CI's gate job fetches, after the suite, to check each @napi-rs/keyring binary's npm attestation (gate/deps-provenance.mjs). Never installed for users.",
-  "devDependencies": {
-    "sigstore": "5.0.1"
-  }
-}

@@ -23,7 +23,6 @@ import * as builder from '../../builder/build.mjs';
 import * as toc from '../../docs/toc.mjs';
 import * as bootstrap from '../../bin/pact.mjs';
 import * as core from '../install-core.mjs';
-import * as provenance from '../deps-provenance.mjs';
 import * as runner from './run.mjs';
 import { childEnv } from './gate-run.mjs';
 import { REPO } from './text.mjs';
@@ -86,14 +85,6 @@ test('PACT-209: every cleaner refusal rule has a NEXT line, and a usage refusal 
   const r = cleaner.clean(['tidy'], { env: {}, home: REPO, cwd: REPO });
   assert.equal(r.code, 2, r.lines.join('\n'));
   assert.deepEqual(missingNext(r.lines), [], r.lines.join('\n'));
-});
-
-// PACT-322: every id the keyring provenance check fails with has its NEXT line.
-test('PACT-322: every deps-provenance failure id has a NEXT line', () => {
-  const ids = words(source('gate/deps-provenance.mjs'), /'(provenance-[a-z]+)'/g);
-  assert.ok(ids.length >= 9, ids.join(' '));
-  assert.deepEqual(unmapped(source('gate/deps-provenance.mjs'), /'(provenance-[a-z]+)'/g, w => Object.hasOwn(provenance.NEXT_FOR, w)), []);
-  for (const id of ids) assert.match(provenance.NEXT_FOR[id], /^NEXT: \S/, id);
 });
 
 for (const [name, mod, files] of [

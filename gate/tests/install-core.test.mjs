@@ -154,8 +154,6 @@ test('the commit tree: only the staged set is checked, and gate/tests is dropped
   const staged = core.parseTree(Buffer.from(treeBase().in));
   assert.deepEqual([...staged.keys()], ['AGENTS.md', 'pact/rules.md', 'gate/seam-a.mjs']);
   assert.ok(core.isStaged('pact/tools/poster.mjs') && !core.isStaged('claude/CLAUDE.md') && !core.isStaged('claude/tools/poster.mjs') && !core.isStaged('tools/poster.mjs') && !core.isStaged('docs/x.mjs') && !core.isStaged('gate/tests/a.mjs') && core.isStaged('gate/seam-a.mjs'));
-  // PACT-322: the provenance check's CI-only packages never reach an install.
-  assert.ok(!core.isStaged('gate/provenance/package.json') && !core.isStaged('gate/provenance/trusted_root.json'));
 });
 
 {
