@@ -32,13 +32,25 @@ import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, re
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+
+// PACT-297: the pact's one package loader, beside hooks/ (pact/ in a clone, ~/.pact/ installed). The hook
+// must never block a session, so a loader or package that won't load leaves it silent: it exits 0 and prints nothing.
+/** @type {(text: string) => any} */
+let fromMarkdown;
+try {
+  const { depsRequire } = await import('../deps-load.mjs');
+  ({ fromMarkdown } = depsRequire('mdast-util-from-markdown'));
+} catch {
+  process.exit(0);
+}
+
 const MARGIN = 80000;
 const TAIL_BYTES = 256 * 1024;
 const FILE_CAP = 8 * 1024;
 const YESES_CAP = 3 * 1024;
-const YESES_HEAD = /^## Standing yeses[ \t]*\r?$/m;
+const YESES_HEAD = 'Standing yeses';
 const AGENT_SKILLS_CAP = 512;
-const AGENT_SKILLS_HEAD = /^## Skills the agent invoked[ \t]*\r?$/m;
+const AGENT_SKILLS_HEAD = 'Skills the agent invoked';
 const SESSION_RE = /^[A-Za-z0-9-]{1,64}$/;
 const WINDOW_MIN = 100000;
 const WINDOW_MAX = 1000000;
@@ -90,17 +102,18 @@ function capBytes(text, n) {
   return { text: buf.subarray(0, n).toString('utf8').replace(/�+$/, ''), cut: true };
 }
 
-/** PACT-230: the section under `head` (its heading up to the next level-1 or level-2 heading) and the file without it; null when there is none.
+/** PACT-230, PACT-297: the section under the level-2 heading `name` (from that heading up to the next level-1 or level-2 heading) and the file without it; null when there is none.
+ * The headings come from the mdast tree, so a heading line inside a fence is text; the section is cut at the tree's positions, word for word.
  * @param {string} text
- * @param {RegExp} headRe
+ * @param {string} name
  */
-function splitSection(text, headRe) {
-  const head = headRe.exec(text);
-  if (!head) return null;
-  const from = head.index;
-  const after = from + head[0].length;
-  const next = /^#{1,2} /m.exec(text.slice(after));
-  const to = next ? after + next.index : text.length;
+function splitSection(text, name) {
+  // ATX headings only: a `---` under a line of text is a setext heading to CommonMark, but in a hand-off it is a rule, and must never cut a section short.
+  const heads = fromMarkdown(text).children.filter((/** @type {any} */ n) => n.type === 'heading' && n.depth <= 2 && text.slice(n.position.start.offset).trimStart().startsWith('#'));
+  const at = heads.findIndex((/** @type {any} */ h) => h.depth === 2 && h.children.length === 1 && h.children[0].type === 'text' && h.children[0].value === name);
+  if (at < 0) return null;
+  const from = heads[at].position.start.offset;
+  const to = heads[at + 1]?.position.start.offset ?? text.length;
   return { section: text.slice(from, to).trimEnd(), rest: `${text.slice(0, from).trimEnd()}\n\n${text.slice(to).trimStart()}`.trim() };
 }
 

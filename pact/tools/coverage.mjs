@@ -37,6 +37,7 @@ import { accessSync, appendFileSync, constants, existsSync, mkdirSync, readFileS
 import { homedir, userInfo } from 'node:os';
 import { basename, dirname, join, posix, resolve, win32 } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { DepsMissing, depsRequire } from '../deps-load.mjs';
 import { readArgs } from './args.mjs';
 
 // ---------------------------------------------------------------- limits and words
@@ -100,6 +101,7 @@ export const NEXT_FOR = Object.freeze({
   'coverage/key': 'NEXT: go on without the hint, and tell the owner TYPESAFE_API_KEY is not set in their user environment.',
   'coverage/secret': 'NEXT: take the secret the line names out of the finding text and run again; never send it.',
   'coverage/personal': 'NEXT: take the personal detail the line names out of the finding text and run again.',
+  'coverage/deps': `NEXT: run the install's dry run, then its apply line, so ~/.pact/deps/node_modules is in place (in a checkout: npm ci --prefix pact/deps --ignore-scripts), and run again.`,
   'coverage/internal': 'NEXT: go on without the hint, and tell the owner the coverage run failed.',
 });
 
@@ -117,72 +119,69 @@ const bare = (pairs = []) => {
 
 // ---------------------------------------------------------------- the draft
 
-const FENCE_RE = /^\s*(`{3,}|~{3,})/;
-const HEADING_OPEN_RE = /^ {0,3}(#{1,6})(?!\S)/;
-const ITEM_RE = /^(\s*)(?:[-*+]|\d{1,9}[.)])\s+(.*)$/;
 const CLASS_RE = /accepted threat classes|accepted risks/i;
-const plain = s => s.replace(/\*|`/g, '');
 const slug = s => s.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 48);
 
-/** A heading line's level and text, or null. No regex runs over the line's tail, so no line's length slows it. */
-function headingOf(line) {
-  const open = HEADING_OPEN_RE.exec(line);
-  if (!open) return null;
-  const rest = line.slice(open[0].length).trim();
-  let end = rest.length;
-  while (end > 0 && rest[end - 1] === '#') end -= 1;
-  // A closing run of # is dropped only when a space sets it off, or it is the whole of the rest.
-  const closes = end === 0 || /\s/.test(rest[end - 1]);
-  return { level: open[1].length, text: closes ? rest.slice(0, end).trimEnd() : rest };
+/** The mdast tree of a Markdown text; a package that won't load refuses as coverage/deps, and nothing reads the text another way. */
+function markdownTree(/** @type {string} */ text) {
+  let lib;
+  try {
+    lib = depsRequire('mdast-util-from-markdown');
+  } catch (e) {
+    if (e instanceof DepsMissing) refuse('coverage/deps', "the pact's npm packages would not load");
+    throw e;
+  }
+  return lib.fromMarkdown(text);
 }
 
 /**
- * The text of a Markdown file as blocks: headings, paragraphs and top-level
- * list items, fenced blocks left out. An item holds its continuation lines and
- * sub-bullets, a blank line between them or not.
- * @returns {{ kind: string, level?: number, text?: string, indent?: number, bullet?: boolean, lines?: string[] }[]}
+ * A node's text as a reader sees it: the words of its inline nodes, with
+ * markup, link targets and code blocks left out, and its runs of white space
+ * (line ends included) as one space.
+ * @param {any} node
+ * @returns {string}
+ */
+function textOf(node) {
+  const walk = (/** @type {any} */ n) => {
+    if (n.type === 'code') return ' ';
+    if (n.type === 'break') return ' ';
+    if (n.type === 'image' || n.type === 'imageReference') return n.alt ?? '';
+    if (typeof n.value === 'string') return n.value;
+    const parts = (n.children ?? []).map(walk);
+    // Block children are their own lines; inline children run on.
+    return n.children?.some((/** @type {any} */ c) => c.position && c.type !== 'text' && /^(?:paragraph|list|listItem|heading|blockquote|table|tableRow|tableCell)$/.test(c.type)) ? parts.join(' ') : parts.join('');
+  };
+  return walk(node).replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * The text of a Markdown file as blocks, from the mdast tree's top level:
+ * each heading with its depth and text, each item of a top-level list, and
+ * each other block (paragraph, quote, table, HTML) as one paragraph. Code
+ * blocks are left out, and so is the code inside an item.
+ * @returns {{ kind: string, level?: number, text: string, bullet?: boolean, lead?: string | null }[]}
  */
 function blocks(markdown) {
+  // A line or paragraph separator reads as a space, as it always has here.
+  const tree = markdownTree(markdown.replace(/^\uFEFF/, '').replace(/[\u2028\u2029]/g, ' '));
   const out = [];
-  let open = null;
-  let fence = null;
-  let blank = false;
-  // A line or paragraph separator reads as a space: a regex dot skips both, which let a crafted line stall a match.
-  for (const line of markdown.replace(/^\uFEFF/, '').replace(/[\u2028\u2029]/g, ' ').split(/\r\n|\r|\n/)) {
-    if (fence !== null) {
-      const close = FENCE_RE.exec(line);
-      if (close && close[1][0] === fence[0] && close[1].length >= fence.length && line.trim() === close[1]) fence = null;
-      continue;
-    }
-    const f = FENCE_RE.exec(line);
-    if (f) {
-      fence = f[1];
-      open = null;
-      continue;
-    }
-    if (line.trim() === '') {
-      blank = true;
-      if (open?.kind === 'paragraph') open = null;
-      continue;
-    }
-    const heading = headingOf(line);
-    const item = ITEM_RE.exec(line);
-    const indented = /^\s/.test(line);
-    if (heading) {
-      out.push({ kind: 'heading', ...heading });
-      open = null;
-    } else if (item && !(open?.kind === 'item' && item[1].length > open.indent)) {
-      open = { kind: 'item', indent: item[1].length, bullet: !/^\s*\d/.test(line), lines: [item[2].trim()] };
-      out.push(open);
-    } else if (open?.kind === 'item' && (indented || !blank)) {
-      open.lines.push(line.trim());
-    } else if (open?.kind === 'paragraph') {
-      open.lines.push(line.trim());
+  for (const node of tree.children) {
+    if (node.type === 'code' || node.type === 'thematicBreak' || node.type === 'definition') continue;
+    if (node.type === 'heading') out.push({ kind: 'heading', level: node.depth, text: textOf(node) });
+    else if (node.type === 'list') {
+      for (const item of node.children) {
+        // The bold lead: the item's first paragraph opens with strong text.
+        let first = item.children[0]?.type === 'paragraph' ? item.children[0].children[0] : undefined;
+        // A bold-and-italic lead (***Name.***) is emphasis around strong: the strong inside is the lead.
+        if (first?.type === 'emphasis' && first.children.length === 1) first = first.children[0];
+        const lead = first?.type === 'strong' ? textOf(first) : null;
+        const text = textOf(item);
+        if (text !== '') out.push({ kind: 'item', bullet: !node.ordered, lead, text });
+      }
     } else {
-      open = { kind: 'paragraph', lines: [line.trim()] };
-      out.push(open);
+      const text = textOf(node);
+      if (text !== '') out.push({ kind: 'paragraph', text });
     }
-    blank = false;
   }
   return out;
 }
@@ -203,16 +202,14 @@ export function draftEntries(markdown) {
   let n = 0;
   all.forEach((b, i) => {
     if (b.kind === 'heading') return;
-    const joined = b.lines.join(' ');
     if (start >= 0 && i > start && i < end) {
-      if (b.kind !== 'item' || !b.bullet || b.indent > 1) return;
-      const lead = /^(\*\*|__)(.+?)\1/.exec(joined);
-      if (!lead) refuse('coverage/draft', 'a class bullet has no bold lead');
-      add(slug(lead[2]), plain(joined));
-    } else if (/out of scope/i.test(plain(joined))) {
+      if (b.kind !== 'item' || !b.bullet) return;
+      if (b.lead === null) refuse('coverage/draft', 'a class bullet has no bold lead');
+      add(slug(b.lead), b.text);
+    } else if (/out of scope/i.test(b.text)) {
       n += 1;
-      add(`out_of_scope_${n}`, plain(joined));
-      scope[`out_${n}`] = plain(joined);
+      add(`out_of_scope_${n}`, b.text);
+      scope[`out_${n}`] = b.text;
     }
   });
   return { entries: { ...entries }, scope: { ...scope } };

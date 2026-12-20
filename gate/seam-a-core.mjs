@@ -56,10 +56,10 @@
 // Node 20 or later, ESM, node: built-ins and the gate's own modules only.
 
 import { createHash } from 'node:crypto';
-import { createRequire } from 'node:module';
 import { lstatSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { depsRequire } from '../pact/deps-load.mjs';
 import { BUILDER_KIT, PACT_COMMANDS, PACT_MODULES, PACT_TOOLS, Refused, Report, inKit, readStrictJson, safePath, scanText, shown } from './shared.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -144,12 +144,8 @@ const YAML_DATE_RE = /^[0-9]{4}-[0-9]{1,2}-[0-9]{1,2}(?:$|[Tt \u{9}])/u;
 const YAML_SCHEMAS = ['core', 'yaml-1.1'];
 const PLAIN_BAD_START = '{}[]&*!|>%@`#,\'"';
 
-// PACT-290: Node's own resolution, rooted at pact/deps/package.json beside the
-// gate (the repo's, or the stage's when the install runs), and nothing more.
-const DEPS_MANIFEST = fileURLToPath(new URL('../pact/deps/package.json', import.meta.url));
-/** @type {any} */
-let yamlLib = null;
-const yaml = () => (yamlLib ??= createRequire(DEPS_MANIFEST)('yaml'));
+// PACT-290, PACT-297: the yaml package, through the pact's one loader beside pact/deps.
+const yaml = () => depsRequire('yaml');
 
 /** True when a YAML loader may read `v` as anything but text. */
 export function yamlReadsAsNonText(/** @type {string} */ v) {
@@ -645,6 +641,9 @@ function classify(root, report) {
         installs.push({ file: rel, dest: REVIEW_DEST, review: true });
       } else if (rel === REVIEW_DIAGRAMS_FILE) {
         installs.push({ file: rel, dest: REVIEW_DIAGRAMS_DEST });
+      } else if (rel === 'pact/deps-load.mjs') {
+        // The one loader for the pact's npm packages (PACT-297): beside .pact/deps/, always installed with them.
+        installs.push({ file: rel, dest: '.pact/deps-load.mjs' });
       } else if (rel === OVERLAY) {
         overlay = true;
       } else if (seg.length === 3 && seg[1] === 'agents' && seg[2].endsWith('.md')) {

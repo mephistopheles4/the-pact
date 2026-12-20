@@ -56,6 +56,8 @@ test('seam A passes on the repo payload, and lists every file it would install',
     '@claude/agents/unstated-lens.md',
     // The review procedure file (#261), at its one fixed live path, and the diagram format file beside it.
     // The pact's npm packages (PACT-290): the manifest and lockfile; npm's tree is never listed.
+    // Their one loader (PACT-297), beside .pact/deps/.
+    '.pact/deps-load.mjs',
     '.pact/deps/package-lock.json',
     '.pact/deps/package.json',
     '.pact/review-diagrams.md',

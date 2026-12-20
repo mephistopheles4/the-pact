@@ -57,6 +57,8 @@ function gateCopy(t, edit) {
   cpSync(GATE, g, { recursive: true, filter: src => src !== tests });
   // PACT-290: seam A loads yaml from pact/deps beside the gate.
   cpSync(join(GATE, '..', 'pact', 'deps'), join(root, 'pact', 'deps'), { recursive: true });
+  // PACT-297: through the one loader beside pact/deps.
+  cpSync(join(GATE, '..', 'pact', 'deps-load.mjs'), join(root, 'pact', 'deps-load.mjs'));
   edit(g);
   return join(g, 'seam-a.mjs');
 }

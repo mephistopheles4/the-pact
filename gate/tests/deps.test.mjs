@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import test from 'node:test';
 import { DEPS_DIR_REL, DEPS_FILES, extraDepsFiles, findNpm, lockProblems, nativeFile, NPM_ENV_KEYS, npmArgs, npmEnv, npmErrorCode, rootDepsProblems, shownRegistry, treeHash, treeMatchesLock } from '../deps.mjs';
 import * as core from '../install-core.mjs';
@@ -190,4 +191,26 @@ test('bad case: the install finds a file in pact/deps npm would read beside the 
   assert.deepEqual(extraDepsFiles([...DEPS_FILES]), []);
   assert.equal(lockProblems({ ...lockFile(), lockfileVersion: 1 }).length, 1);
   assert.equal(lockProblems({ ...lockFile(), dependencies: {} }).length, 1);
+});
+
+// PACT-297: the one package loader takes a bare package name only, so the premise check's exemption for it can't load a file by path.
+test('bad case: depsRequire refuses a relative, absolute or drive path, and loads a bare name', async () => {
+  const { depsRequire, DepsMissing } = await import('../../pact/deps-load.mjs');
+  for (const bad of ['./x', '../deps/x', '/etc/x', 'C:/x', 'c:x', 'a\\b', 'yaml/../x', '', '.bin']) assert.throws(() => depsRequire(bad), TypeError, bad);
+  assert.equal(typeof depsRequire('yaml').parseDocument, 'function');
+  assert.throws(() => depsRequire('no-such-package-pact'), e => e instanceof DepsMissing && e.next.startsWith('NEXT: ') && !/[\\/]/.test(e.message.replace("pact's npm", '')));
+});
+
+// PACT-297: the builder kit's copy of the loader, at ~/.pact/builder/pact/, finds the packages in ~/.pact/deps;
+// with no deps folder at either root it throws DepsMissing, and its message names no path.
+test('bad case: the loader in the builder kit layout loads from ~/.pact/deps, and with none refuses with no path', async t => {
+  const home = tempDir(t);
+  const kit = join(home, '.pact', 'builder', 'pact');
+  mkdirSync(kit, { recursive: true });
+  writeFileSync(join(kit, 'deps-load.mjs'), readFileSync(join(REPO, 'pact', 'deps-load.mjs')));
+  const bare = await import(pathToFileURL(join(kit, 'deps-load.mjs')).href);
+  assert.throws(() => bare.depsRequire('yaml'), e => e instanceof bare.DepsMissing && !/[\\/]/.test(e.message.replace("pact's npm", '')));
+  symlinkSync(join(REPO, 'pact', 'deps'), join(home, '.pact', 'deps'), 'junction');
+  const kitLoader = await import(`${pathToFileURL(join(kit, 'deps-load.mjs')).href}?kit`);
+  assert.equal(typeof kitLoader.depsRequire('yaml').parseDocument, 'function');
 });
