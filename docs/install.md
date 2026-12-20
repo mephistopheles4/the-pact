@@ -1002,7 +1002,8 @@ anything is fetched.
 
 Every install sets Claude Code's auto-compact
 window and installs a small hook that carries a session through compaction.
-Codex and Antigravity get no such hook.
+The install puts no such hook in Codex or Antigravity, though Codex has
+`PreCompact` and `PostCompact` hook events.
 It needs Claude Code 2.1.318 or later, Node 24 or later (the
 installer's own floor) and `node` on the PATH.
 
