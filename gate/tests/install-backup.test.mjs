@@ -9,7 +9,7 @@ import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
-import { applyBound, git, home, install, makeRepo, nodeEnv, passed, refused, renderedHash, sharedRepo, spawnNodeInstallAsync, WIN } from './install-harness.mjs';
+import { applyBound, applyBoundInProcess, git, home, installInProcess, makeRepo, nodeEnv, passed, refused, renderedHash, sharedRepo, spawnNodeInstallAsync, WIN } from './install-harness.mjs';
 import { plainAgent } from './text.mjs';
 import { writeTree } from './tree.mjs';
 
@@ -61,10 +61,10 @@ function ownHome(t) {
 }
 
 // ADR 0094: a home install with no configuration renders the pact's default, so its apply carries the rendered hash.
-test('#272 C1: an apply first copies what it replaces into a dated backup, whose manifest lists each added path', t => {
+test('#272 C1: an apply first copies what it replaces into a dated backup, whose manifest lists each added path', async t => {
   const repo = makeRepo(t);
   const h = ownHome(t);
-  passed(applyBound(repo, h));
+  passed(await applyBoundInProcess(repo, h));
   const commit = git(repo, 'rev-parse', 'HEAD').trim();
   const [first] = backups(h);
   assert.equal(backups(h).length, 1);
@@ -89,7 +89,7 @@ test('#272 C1: an apply first copies what it replaces into a dated backup, whose
   git(repo, 'commit', '-qam', 'change the rules and scout');
   const scoutBefore = readFileSync(join(h, '.claude', 'agents', 'scout.md'));
   const recordBefore = readFileSync(join(h, '.pact', 'install.json'));
-  passed(applyBound(repo, h));
+  passed(await applyBoundInProcess(repo, h));
   const second = backups(h).find(n => n !== first);
   assert.deepEqual(readFileSync(join(backupsDir(h), second, '.claude', 'agents', 'scout.md')), scoutBefore);
   assert.deepEqual(readFileSync(join(backupsDir(h), second, '.pact/install.json')), recordBefore);
@@ -99,11 +99,11 @@ test('#272 C1: an apply first copies what it replaces into a dated backup, whose
 });
 
 // ADR 0094: a home install with no configuration renders the pact's default, so its apply carries the rendered hash.
-test('#272 C2: copying a backup back by its manifest returns the home folder to its files before the apply', t => {
+test('#272 C2: copying a backup back by its manifest returns the home folder to its files before the apply', async t => {
   const repo = sharedRepo();
   const h = ownHome(t);
   const before = files(h);
-  passed(applyBound(repo, h));
+  passed(await applyBoundInProcess(repo, h));
   assert.notDeepEqual(files(h), before);
   copyBack(h, backups(h)[0]);
   // PACT-290: the backup holds no copy of the pact's packages; the tree npm made stays, and docs/install.md says to delete it by hand.
@@ -112,59 +112,59 @@ test('#272 C2: copying a backup back by its manifest returns the home folder to 
 });
 
 // ADR 0094: a home install with no configuration renders the pact's default, so its apply carries the rendered hash.
-test('#272 C4: a staging folder an earlier apply left refuses --apply before any install write', t => {
+test('#272 C4: a staging folder an earlier apply left refuses --apply before any install write', async t => {
   const repo = sharedRepo();
   const h = ownHome(t);
   mkdirSync(join(backupsDir(h), '.staging-left'), { recursive: true });
   const before = files(h);
-  refused(applyBound(repo, h), /^REFUSED: \.pact\/backups holds 1 staging folder.* Nothing was changed\.$/m);
+  refused(await applyBoundInProcess(repo, h), /^REFUSED: \.pact\/backups holds 1 staging folder.* Nothing was changed\.$/m);
   assert.deepEqual(files(h), before);
   assert.deepEqual(backups(h), ['.staging-left']);
 });
 
 // ADR 0094: a home install with no configuration renders the pact's default, so its apply carries the rendered hash.
-test('#272 C9: the dry run and the apply say what the backup takes, and a refusal after the first write names it', t => {
+test('#272 C9: the dry run and the apply say what the backup takes, and a refusal after the first write names it', async t => {
   const repo = sharedRepo();
   const h = home(t);
   writeFileSync(join(h, '.claude', 'settings.json'), '{}\n');
-  const dry = install(repo, h);
+  const dry = await installInProcess(repo, h);
   passed(dry);
   assert.match(dry.stdout, /^settings\.json: would be merged\n(?:.*\n)*?Backup: 1 file\(s\) to copy into \.pact\/backups\/ before the first write \(settings\.json included\)$/m);
   const applyLine = dry.stdout.split('\n').find(l => l.includes(' --apply --commit '));
   mkdirSync(join(backupsDir(h), `.staging-x${String.fromCharCode(0x200b)}y`), { recursive: true });
-  const warned = install(repo, h);
+  const warned = await installInProcess(repo, h);
   passed(warned);
   assert.match(warned.stdout, /^WARN: \.pact\/backups holds 1 leftover staging folder\(s\) \(\.staging-x\?y\); each may hold a copy of your settings\. Check and delete them; --apply refuses while they are there\.$/m);
   assert.equal(warned.stdout.split('\n').find(l => l.includes(' --apply --commit ')), applyLine, 'the apply command does not change');
   rmSync(backupsDir(h), { recursive: true });
   // An entry the prune does not recognise is counted, and a .pact/backups that is not a folder warns and refuses.
   mkdirSync(join(backupsDir(h), 'mine'), { recursive: true });
-  assert.match(install(repo, h).stdout, /^WARN: \.pact\/backups holds 1 entry\(ies\) the install does not recognise as backups; the prune leaves them as they are, and they may hold copies of your settings\.$/m);
+  assert.match((await installInProcess(repo, h)).stdout, /^WARN: \.pact\/backups holds 1 entry\(ies\) the install does not recognise as backups; the prune leaves them as they are, and they may hold copies of your settings\.$/m);
   rmSync(backupsDir(h), { recursive: true });
   writeFileSync(backupsDir(h), 'not a folder\n');
-  const blocked = install(repo, h);
+  const blocked = await installInProcess(repo, h);
   passed(blocked);
   assert.match(blocked.stdout, /^WARN: \.pact\/backups is not a plain folder: a link, a file or another reparse point; --apply refuses until it is moved out of the way\.$/m);
-  refused(applyBound(repo, h), /^REFUSED: \.pact\/backups, on the backup's path, is a link, another reparse point or not what the backup expects; .* Nothing was changed\.$/m);
+  refused(await applyBoundInProcess(repo, h), /^REFUSED: \.pact\/backups, on the backup's path, is a link, another reparse point or not what the backup expects; .* Nothing was changed\.$/m);
   rmSync(backupsDir(h));
-  const r = applyBound(repo, h);
+  const r = await applyBoundInProcess(repo, h);
   passed(r);
   const lines = r.stdout.split('\n');
   const name = backups(h)[0];
   const at = s => lines.indexOf(s);
   assert.ok(at('BACKUP STARTED') >= 0 && at('BACKUP STARTED') < at(`backed up 1 file(s) to .pact/backups/${name}`) && at(`backed up 1 file(s) to .pact/backups/${name}`) < at('Applying.'), r.out);
   // With nothing to merge, settings.json is not copied, and the line says so by leaving the note off.
-  assert.match(install(repo, h).stdout, /^Backup: 1 file\(s\) to copy into \.pact\/backups\/ before the first write$/m);
+  assert.match((await installInProcess(repo, h)).stdout, /^Backup: 1 file\(s\) to copy into \.pact\/backups\/ before the first write$/m);
   const broken = makeRepo(t, root => edit(root, 'gate/install-run.mjs', "  say('Applying.');\n  for", "  say('Applying.');\n  throw new Error('planted');\n  for"));
   const h2 = ownHome(t);
-  const after = applyBound(broken, h2);
+  const after = await applyBoundInProcess(broken, h2);
   refused(after, new RegExp(`^REFUSED: the install failed while it ran\\. The home folder may hold part of this install\\. The files it replaced are in \\.pact/backups/${backups(h2)[0]}; see Undo an apply in docs/install\\.md\\.$`, 'm'));
   // PACT-209: a run that began writing names only the owner's step, never the rule's own.
   assert.match(after.stdout, /^REFUSED: the install failed while it ran\..*\r?\nNEXT: stop and tell the owner: the home folder may hold part of this install\./m, after.out);
 });
 
 // ADR 0094: a home install with no configuration renders the pact's default, so its apply carries the rendered hash.
-test('#272 C7: a refused apply prunes nothing, and the next verified apply prunes past the ten newest', t => {
+test('#272 C7: a refused apply prunes nothing, and the next verified apply prunes past the ten newest', async t => {
   const h = ownHome(t);
   const old = Array.from({ length: 12 }, (_, i) => `2025${String(i + 101).padStart(4, '0')}T000000000Z-bbbbbbb`);
   for (const name of old) {
@@ -172,9 +172,9 @@ test('#272 C7: a refused apply prunes nothing, and the next verified apply prune
     writeFileSync(join(backupsDir(h), name, 'manifest.json'), `${JSON.stringify({ format: 'pact-backup-2', commit: 'b'.repeat(40), created: '', entries: [{ path: '.pact/install.json', was: 'file', sha256: 'f'.repeat(64), bytes: 1 }] })}\n`);
   }
   const broken = makeRepo(t, root => edit(root, 'gate/install-run.mjs', "  say('Applying.');\n  for", "  say('Applying.');\n  throw new Error('planted');\n  for"));
-  refused(applyBound(broken, h));
+  refused(await applyBoundInProcess(broken, h));
   assert.equal(backups(h).length, 13, 'the refused apply took its backup and pruned nothing');
-  const r = applyBound(sharedRepo(), h);
+  const r = await applyBoundInProcess(sharedRepo(), h);
   passed(r);
   // Both new backups were taken with no record before them (q8); the ten newest are those two and eight of the old.
   assert.deepEqual(backups(h).filter(n => old.includes(n)), old.slice(4));
@@ -209,7 +209,7 @@ test('#272 C17: a run that ends after BACKUP STARTED, other than by the backup\'
   if (WIN) return t.diagnostic('the signal case runs on Linux only: a console signal cannot be sent to one process on Windows');
   const repo = at('for (;;) {}');
   const signalHome = ownHome(t);
-  const hash = renderedHash(install(repo, signalHome));
+  const hash = renderedHash(await installInProcess(repo, signalHome));
   const p = spawnNodeInstallAsync([join(repo, 'gate', 'install.mjs'), '--home', signalHome, '--apply', '--commit', git(repo, 'rev-parse', 'HEAD').trim(), '--rendered-hash', hash], { cwd: repo, env: nodeEnv() });
   let out = '';
   p.stdout.on('data', d => (out += d));
