@@ -38,23 +38,14 @@ record is in `posting.md`, beside this file.
   teammate, so it gets no messaging or task tool beyond its own tool list.
 - **A follow-up** round also gets the diff since the last round and the
   findings it raised then, numbered `E1`, `E2` and on.
-- **On Codex,** run each lens and each `scout` pass as its own read-only Codex
-  session, never as a subagent. Write its inputs to a new folder under the OS
-  temp folder, never in the work tree, with a prompt file holding the agent's
-  `developer_instructions` from `~/.codex/agents/<agent>.toml`, then the input
-  paths. Run this, asking my approval each time, with the model and effort from
-  the agent file, `<search>` `live` for `adversarial-lens` and `disabled` for
-  every other agent, and on Windows `-c windows.sandbox="<value>"` added, my
-  `[windows]` `sandbox` value. PowerShell has no `<`: there, pipe the prompt
-  file in with `Get-Content -Raw`.
-
-  ```sh
-  codex exec --sandbox read-only --ephemeral --ignore-rules --ignore-user-config --disable apps --disable plugins -c approval_policy="never" -m <model> -c model_reasoning_effort="<effort>" -c web_search="<search>" -o <folder>/report.md - < <prompt file>
-  ```
-
-  The report is `report.md`. If it can't run, report the pass as unable to
-  run; never fall back to a subagent. Delete the folder once the round is
-  posted.
+- **On Codex,** run each lens and each `scout` pass with
+  `node ~/.pact/tools/lens-run.mjs <agent> <input-dir>` in a POSIX shell, or
+  `node "$HOME/.pact/tools/lens-run.mjs" <agent> <input-dir>` in PowerShell,
+  never as a subagent. The input folder is a new folder under the OS temp
+  folder, never in the work tree, holding the inputs as files. It prints the
+  report. On a refusal, do what its `NEXT:` line says; if the pass can't run,
+  report it as unable to run, and never fall back to a subagent. Delete the
+  folder once the round is posted.
 
 ## The report template
 

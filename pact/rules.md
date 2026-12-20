@@ -167,8 +167,8 @@ or the read before posting.
 **Read `~/.pact/review.md` before a lens runs, `~/.pact/posting.md` before
 you post.** To research a module or trace what a piece of code leads to, use `scout`.
 <!-- pact:unless tool-limits -->
-Run each `scout` pass as its own read-only Codex session too, as
-`~/.pact/review.md`'s Running a lens says.
+Run each `scout` pass through `lens-run.mjs` too, as `~/.pact/review.md`'s
+Running a lens says.
 <!-- pact:end -->
 <!-- pact:unless subagents -->
 This harness has no subagents: run each lens in a separate session.

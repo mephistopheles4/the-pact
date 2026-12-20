@@ -14,7 +14,7 @@ Amends [ADR 0154](0154-threat-models-are-boundaries-first-and-capped.md)'s scope
 
 ## What stays
 
-Amended by `PACT-354` (2026-12-20, ticket T3 of PACT-344): the tree check is gone. Each Codex lens and `scout` pass runs as its own `codex exec` under `--sandbox read-only`, which the owner approves each time, so the operating system refuses its writes, a hostile lens's included; the tree check's lines below stand as history. What still gets past it is in the threat model.
+Amended by `PACT-354` (2026-12-20, ticket T3 of PACT-344): the tree check is gone. Each Codex lens and `scout` pass runs through `lens-run.mjs`, a wrapper that runs a read-only `codex exec` with no flag taken from the caller, on the Codex path pinned at install, under an allow rule the owner adds at Codex's prompt for exactly that command; the operating system refuses its writes, a hostile lens's included. The tree check's lines below stand as history. What still gets past it is in the threat model.
 
 Amended by `PACT-259` (2026-12-10, the PACT-254 spec's S4.4): through the shim, `gh-app` runs `gh`'s local commands (`--version`, `--help`, `help`, `completion`, `extension list`, `alias list`, `config list`, `config get` not naming `oauth_token`, and `auth status` with no `-t`) with no token on the placeholder login, and refuses every other `auth`, `extension`, `alias` and `config` command and any other leading flag. Its `-R` entry keeps the refusals below whole. `gh-app.mjs git` lets `core.editor` and `sequence.editor` through.
 
