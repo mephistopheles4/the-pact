@@ -70,6 +70,15 @@
 # on the other three alone; a beta tag (release.yml) waits on all four, since
 # it waits on this whole workflow.
 #
+# Each job's timeout-minutes is a budget, not a cap (PACT-329): 1.5 times the
+# slowest of the job's sampled runs, main and pull requests alike, rounded up
+# to a whole minute, with its source beside it. Runners vary by about 37%
+# (3cee72bd against f896b98a), so a healthy run that much slower than the
+# slowest sample still fits. A job that slows past its budget is cancelled at
+# the limit, and its check names the job, where a cap several times its run
+# time let a job slow unseen. A change that makes a job slower on purpose
+# measures it on its own pull request and moves the budget with it.
+#
 # Locked down for a public repo: a read-only token, no secrets, no
 # pull_request_target, each action pinned to a full commit SHA, and the
 # checkout's token not left in the clone for later steps. Nothing is uploaded.
@@ -93,7 +102,9 @@ jobs:
   audit:
     name: audit
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    # Budget: 2 min, the floor for a job that only sets up and runs one command; its slowest was 17 s
+    #   of the 15 successful runs of this workflow after PACT-326 merged (main and pull requests, 2026-12-20).
+    timeout-minutes: 2
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -106,7 +117,8 @@ jobs:
   gate:
     name: gate
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    # Budget: 1.5 times its slowest, 6m50s, of the 15 successful runs of this workflow after PACT-326 merged (main and pull requests, 2026-12-20), rounded up.
+    timeout-minutes: 11
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -146,7 +158,8 @@ jobs:
   gate-macos:
     name: gate-macos
     runs-on: macos-15
-    timeout-minutes: 45
+    # Budget: 1.5 times its slowest, 8m17s, of the 15 successful runs of this workflow after PACT-326 merged (main and pull requests, 2026-12-20), rounded up.
+    timeout-minutes: 13
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -172,7 +185,8 @@ jobs:
   gate-windows:
     name: gate-windows
     runs-on: windows-2025
-    timeout-minutes: 45
+    # Budget: 1.5 times its slowest, 20m28s, of the 15 successful runs of this workflow after PACT-326 merged (main and pull requests, 2026-12-20), rounded up.
+    timeout-minutes: 31
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -200,7 +214,8 @@ jobs:
   gate-node26:
     name: gate-node26
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    # Budget: 1.5 times its slowest, 4m33s, of the 15 successful runs of this workflow after PACT-326 merged (main and pull requests, 2026-12-20), rounded up.
+    timeout-minutes: 7
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
