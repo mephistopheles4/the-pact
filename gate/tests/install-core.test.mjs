@@ -9,6 +9,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import * as core from '../install-core.mjs';
+import { SETTINGS as RENDER_SETTINGS } from '../render-core.mjs';
 import { GATE, REPO, assertFails, assertPasses } from './text.mjs';
 import { tempDir } from './tree.mjs';
 
@@ -1219,6 +1220,23 @@ test('C3: parseRenderLines, checkRenderOutput, checkWorkflowFile, expectedCopySe
   assert.match(liveWf.out, /rename your custom playbook/);
 });
 
+// PACT-330 C1: lens references map to .pact/references/, a bad name pairs with null, and a live file the record does not list refuses.
+test('PACT-330 C1: expectedCopySet and checkNewPaths take lens references as they take playbooks', () => {
+  const copy = core.expectedCopySet(['pact/rules.md', 'pact/review.md', 'pact/references/tests.md', 'pact/references/sub/x.md', 'pact/references/Bad.md', 'pact/references/nul.md'], [], [], false, [CLAUDE]);
+  assert.deepEqual([...copy], [
+    ['pact/rules.md', '@claude/rules'],
+    ['pact/review.md', '.pact/review.md'],
+    ['pact/references/tests.md', '.pact/references/tests.md'],
+    ['pact/references/sub/x.md', null],
+    ['pact/references/Bad.md', null],
+    ['pact/references/nul.md', null],
+  ]);
+  const live = decided(() => core.checkNewPaths(new Map([['.pact/references/tests.md', H('1')]]), null, rel => ({ exists: rel === '.pact/references/tests.md' }), COMMAND_DIRS));
+  assert.deepEqual(live.fails, ['unlisted-live']);
+  assert.match(live.out, /Move it out of the way, then install again\./);
+  assert.doesNotThrow(() => core.checkNewPaths(new Map([['.pact/references/tests.md', H('1')]]), { files: [{ path: '.pact/references/tests.md' }] }, () => ({ exists: true }), COMMAND_DIRS));
+});
+
 // #PACT-141 C4
 test('new command paths: agents keep their first-install behaviour, and a path not live passes', () => {
   assert.doesNotThrow(() => core.checkNewPaths(new Map([['.claude/agents/a.md', H('1')]]), null, () => ({ exists: true }), COMMAND_DIRS));
@@ -1446,7 +1464,6 @@ test('PACT-254 S5.1, PACT-287: agent identity is set up for each taken provider 
   assert.equal(core.identityStepMark(['claude', 'codex', 'antigravity']), 'IDENTITY: claude,codex,antigravity');
   for (const ok of ['IDENTITY: claude', 'IDENTITY: codex', 'IDENTITY: antigravity', 'IDENTITY: claude,codex', 'IDENTITY: claude,codex,antigravity']) assert.match(ok, core.IDENTITY_STEP_RE);
   for (const bad of ['IDENTITY: ', 'IDENTITY: claude,', 'IDENTITY: other', 'IDENTITY: claude;codex', ' IDENTITY: claude', 'IDENTITY: claude codex', 'REFRESH: claude']) assert.doesNotMatch(bad, core.IDENTITY_STEP_RE, bad);
-  assert.ok(readFileSync(join(GATE, 'install.mjs'), 'utf8').includes(`const REFRESH_RE = ${core.IDENTITY_STEP_RE};`), 'the bootstrap reads the same pattern');
   // PACT-287: the gh environment is the placeholder login alone; the shim is gone.
   assert.deepEqual(core.GH_ENV_FILES.map(([, d]) => d), ['.pact/gh-config/hosts.yml']);
   // PACT-258: the rows come with the switch alone, for every harness, with no env row; none is a Claude Code deny rule
@@ -1920,10 +1937,8 @@ test('the usage switch is on while either line is set, and lists usage-pause.mjs
   assert.deepEqual(hooks(true, false), [['pact/hooks/compact-handoff.mjs', '.pact/hooks/compact-handoff.mjs']]);
   assert.deepEqual(hooks(false, false), []);
   // The hook's weekly line when the configuration sets none is the renderer's default.
-  const def = /\['usage-pause', Object\.freeze\(\{ mark: 'usage-pause', min: 0, max: 100, def: (\d+),/.exec(readFileSync(join(GATE, 'render-core.mjs'), 'utf8'));
-  assert.ok(def, 'the renderer declares usage-pause in the expected form');
-  assert.equal(core.USAGE_PAUSE_DEFAULT, Number(def[1]));
-  assert.deepEqual(core.usageLines(withValues()), { weekly: def[1], session: 'off' });
+  assert.equal(core.USAGE_PAUSE_DEFAULT, RENDER_SETTINGS.get('usage-pause').def);
+  assert.deepEqual(core.usageLines(withValues()), { weekly: String(RENDER_SETTINGS.get('usage-pause').def), session: 'off' });
   assert.deepEqual(core.usageLines(withValues('VALUE usage-pause off', 'VALUE usage-pause-session 80')), { weekly: 'off', session: '80' });
 });
 

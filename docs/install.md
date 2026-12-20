@@ -87,6 +87,8 @@ A **harness** is a program the rules install into. The pact knows three, in
 [Skills](#skill-links-and-copies) give Codex and Antigravity the commands, and
 [the guard](#the-guard-across-harnesses) adds a hook to those two, and to
 Claude Code's `settings.json` when `signet` or `agent-identity` is on.
+[`harnesses/verified.json`](../harnesses/verified.json) says when each
+harness's capabilities were last verified, and against what evidence.
 
 - **Detection.** A known harness is found when its `detect` folder exists
   (`~/.claude`, `~/.codex`, `~/.gemini/config`).

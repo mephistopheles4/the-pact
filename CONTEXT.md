@@ -56,6 +56,7 @@ rules file is [`pact/rules.md`](pact/rules.md).
 The roster below is a hypothesis: use on real work selects it.
 
 - **Lens:** a reviewer agent that asks one question from one angle. Each lens is its own agent file.
+- **Lens reference:** a file a lens may read when its condition fits: an outside standard, named with its version and link, or failures that happened here, cited by their tickets; never a checklist written from memory. The pact's own ship in `pact/references/` and install to `~/.pact/references/<topic>.md`; a lens file lists those it may read under `References`; a project names its own in its Review rules section. The session copies them into the lens's inputs; a reference adds questions and never clears a finding.
 - **Pair:** two lenses in one area that look at the same work from different angles and never see each other's output.
 - **Anchor:** the shared tag that both lenses of a pair put on each finding, so that the session can match findings.
 - **Crossing:** an anchor that both lenses of a **joining pair** report on. The two lenses ask different questions, so a crossing means two different problems meet at one place, such as an attack path that reaches sensitive data. It is a priority signal. It is never "two reviewers confirmed it": no pair asks the same question twice.

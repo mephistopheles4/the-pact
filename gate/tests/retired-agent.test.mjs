@@ -11,6 +11,7 @@ import { dirname, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import { AGENT_NAMES, RETIRED_AGENTS } from '../install-core.mjs';
+import { RETIRED_AGENTS as RENDER_RETIRED } from '../render-core.mjs';
 import { RENDER, REPO, lastLine } from './text.mjs';
 import { tempDir } from './tree.mjs';
 
@@ -92,10 +93,7 @@ test('the retired name is spelled exactly: a longer name that contains it gets t
 
 test('the install keeps no copy of the lens in its agent names, and the same retired list as the renderer', () => {
   assert.ok(!AGENT_NAMES.includes(LENS));
-  const src = readFileSync(join(REPO, 'gate', 'render-core.mjs'), 'utf8');
-  const m = /const RETIRED_AGENTS = Object\.freeze\((\[[^\]]*\])\)/.exec(src);
-  assert.ok(m, 'the renderer has no RETIRED_AGENTS list');
-  assert.deepEqual(JSON.parse(m[1].replace(/'/g, '"')), [...RETIRED_AGENTS]);
+  assert.deepEqual([...RENDER_RETIRED], [...RETIRED_AGENTS]);
 });
 
 // ------------------------------------------------------------ an edit block

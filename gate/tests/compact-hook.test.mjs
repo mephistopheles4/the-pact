@@ -8,6 +8,8 @@ import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { PACT_HOOKS as seamPactHooks } from '../seam-a-core.mjs';
+import { SETTINGS as RENDER_SETTINGS } from '../render-core.mjs';
 import { REPO } from './text.mjs';
 import { tempDir } from './tree.mjs';
 
@@ -338,17 +340,13 @@ test('#482 C8: a session_id outside [A-Za-z0-9-], a missing transcript and bad J
 // The parity test for the default and the hook names (#482): the installer's and the renderer's copies agree.
 test('#482: the default window is one number in the renderer and the install, and the hook names agree', async () => {
   const core = await import('../install-core.mjs');
-  const src = readFileSync(join(REPO, 'gate', 'render-core.mjs'), 'utf8');
-  const m = /\['auto-compact-window', Object\.freeze\(\{[^}]*min: (\d+), max: (\d+), step: (\d+), off: (\d+), def: (\d+),/.exec(src);
-  assert.ok(m, 'the renderer declares the setting in the expected form');
-  const [min, max, step, off, def] = m.slice(1).map(Number);
+  const { min, max, step, off, def } = RENDER_SETTINGS.get('auto-compact-window');
   assert.deepEqual([min, max, step, off, def], [100000, 1000000, 10000, 0, 400000]);
   assert.equal(core.AUTO_COMPACT_DEFAULT, def);
   assert.equal(core.compactWindowOk(min) && core.compactWindowOk(max) && core.compactWindowOk(off), true);
   assert.equal(core.compactWindowOk(min - step) || core.compactWindowOk(max + step) || core.compactWindowOk(min + 1), false);
   assert.deepEqual([...core.PACT_HOOKS], ['compact-handoff', 'usage-pause']);
-  const seam = readFileSync(join(REPO, 'gate', 'seam-a-core.mjs'), 'utf8');
-  assert.ok(seam.includes("const PACT_HOOKS = Object.freeze(['compact-handoff', 'usage-pause']);"));
+  assert.deepEqual([...seamPactHooks], [...core.PACT_HOOKS], 'the gate checks the same pact hooks the install writes');
   const overlay = JSON.parse(readFileSync(join(REPO, 'pact', 'settings.overlay.json'), 'utf8'));
   assert.deepEqual(Object.keys(overlay.hooks), [...core.HOOK_EVENTS]);
   assert.equal(core.HOOK_SCRIPT_REL, '.pact/hooks/compact-handoff.mjs');
