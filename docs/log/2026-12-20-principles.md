@@ -10,4 +10,4 @@ PACT-346. The owner planned to reword two of pstack's principles (backnotprop/ps
 
 ## Record
 
-- PACT-346 (Linear): the spec is the document on the item; the Design round, the spec approvals, Test round 1 and the decisions are its comments; Test round 2 follows there.
+- PACT-346 (Linear): the spec is the document on the item; the Design round, the spec approvals, the decisions and the Test rounds are its comments.
