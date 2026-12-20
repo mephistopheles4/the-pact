@@ -434,10 +434,8 @@ export async function installInProcess(repo, home, { apply = false, path, env = 
   words.push(...extra);
   const s = stageFor(repo, state.commit);
   const work = mkdtempSync(join(tmpdir(), 'pact-install-'));
-  /** @type {[string, number, number][]} */
-  let linked = [];
   try {
-    linked = linkStage(s, join(work, 'stage'));
+    const linked = linkStage(s, join(work, 'stage'));
     writeFileSync(join(work, 'tree'), s.tree);
     writeFileSync(join(work, 'reachable'), s.reachable);
     // The identity step runs as the test repo's planted stand-in for the bootstrap's stepRun; a stage without it takes install().
@@ -447,13 +445,12 @@ export async function installInProcess(repo, home, { apply = false, path, env = 
     const code = await run({ argv: [work, state.commit, '0', '--', ...words], env: runnerEnv(envWith(path, env), cwd), write: t => { text += t; }, homedir });
     const lines = text.split('\n');
     if (lines.at(-1) === '') lines.pop();
+    stageUnchanged(s, linked);
     const r = relayed(lines, code);
     if (r.code === 0) identitySteps(lines, r, envWith(path, env), resolve(home));
     const stdout = r.shown.map(l => `${l}\n`).join('');
     return { code: r.code, stdout, stderr: '', out: stdout };
   } finally {
-    // Checked whether the run returned or threw, before the work folder goes.
-    stageUnchanged(s, linked);
     rmSync(work, { recursive: true, force: true });
   }
 }
