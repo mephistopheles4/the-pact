@@ -23,7 +23,7 @@ export async function until(check, what, ...more) {
     const last = performance.now() >= end;
     try {
       const value = await check();
-      if (value) return value;
+      if (value) { const took = HANG_MS - (end - performance.now()); if (took > 500) process.stderr.write('WAIT-MS ' + Math.round(took) + ' ' + what + '\n'); return value; }
     } catch (e) {
       failed = e;
     }
