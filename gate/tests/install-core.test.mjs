@@ -4,11 +4,13 @@
 // here installs; install-node.test.mjs runs the whole script.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { copyFileSync, mkdirSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { pathToFileURL } from 'node:url';
 import * as core from '../install-core.mjs';
 import { GATE, REPO, assertFails, assertPasses } from './text.mjs';
+import { tempDir } from './tree.mjs';
 
 const sha256 = b => createHash('sha256').update(b).digest('hex');
 const H = c => c.repeat(64);
@@ -1518,6 +1520,8 @@ const TABLE_LINES = [...CODEX_WANTED].map(([k, v]) => `${k} = ${JSON.stringify(v
 const CODEX_KEYS = [...core.IDENTITY_ENV_KEYS, core.CODEX_LOGIN_KEY];
 const CODEX_RECORD = { ...Object.fromEntries(CODEX_WANTED), [core.CODEX_LOGIN_KEY]: 'false' };
 test('PACT-254 C5, PACT-260: on, the ten keys go into a new [shell_environment_policy.set] table and allow_login_shell = false goes before the first header, with every other byte kept; a second run changes nothing; off restores the file byte for byte', () => {
+  // PACT-315 D2: the BOM is left out of what the parser reads and written back. The parser reads the multi-line note's
+  // CRLF as LF where Codex's reader keeps it (TOML lets either); the plan edits by lines, so the note's bytes stay.
   const owner = '\uFEFFmodel = "x" # mine\r\n\r\n[tui]\r\nnote = """\r\n[shell_environment_policy.set]\r\nGH_TOKEN = "no"\r\n"""\r\n';
   const on = codexOn(owner);
   assert.equal(on.refusal, null);
@@ -1578,7 +1582,7 @@ test('PACT-254 C6: the plan refuses, naming keys only, an owner\'s key or case t
   const on = codexOn('');
   refused(codexOn(on.next.replace('GH_TOKEN = ""', `GH_TOKEN = "${secret}"`), on.record), 'codex-env', /set\.GH_TOKEN;/);
   refused(codexOn('[shell_environment_policy]\ninclude_only = ["PATH", "GH_*"]\n'), 'codex-env-include', /would drop GIT_CONFIG_GLOBAL and GIT_TERMINAL_PROMPT and GCM_INTERACTIVE and GIT_ASKPASS and GITHUB_TOKEN and GITHUB_ENTERPRISE_TOKEN from/);
-  refused(codexOn('shell_environment_policy.include_only = [ENV]\n'), 'codex-env-include', /not a list of plain strings/);
+  refused(codexOn('shell_environment_policy.include_only = [1]\n'), 'codex-env-include', /not a list of plain strings/);
   // PACT-260: a filters include is an include_only too; a value other than include or exclude can't be read.
   refused(codexOn('[shell_environment_policy.filters]\n"PATH" = "include"\n'), 'codex-env-include', /filters would drop GIT_CONFIG_GLOBAL and/);
   refused(codexOn('[shell_environment_policy.filters]\n"X" = "keep"\n'), 'codex-env-include', /filters is not a table of "include" and "exclude" entries/);
@@ -1594,6 +1598,64 @@ test('PACT-254 C6: the plan refuses, naming keys only, an owner\'s key or case t
   refused(codexOn('shell_environment_policy = { inherit = "all" }\n'), 'codex-env-shape', /sets shell_environment_policy as one inline table/);
   for (const bad of ['x = [1,\n', 'x = "open\n', 'x = """\nopen\n', '[tui\n', '= 1\n']) refused(codexOn(bad), 'codex-env-unreadable', /can't follow/);
   for (const v of ['/h/it"s', '/h/a\nb', '/h/\u0007']) refused(codexOn('', {}, new Map(CODEX_WANTED).set('GH_APP_AUTH_CONFIG', v)), 'codex-env-value', /value for GH_APP_AUTH_CONFIG holds a quote or a control character/);
+});
+
+// PACT-315 T1: the plan reads config.toml through the TOML parser, as the guard does.
+test('PACT-315 claims 2, 7, 19: the plan reads escaped keys, multi-line strings and lists and a ] in a comment as TOML does, refuses a reserved key with its own rule, and a refusal holds no value', () => {
+  const secret = 'ghp_ownerSecretValue';
+  // Claim 2: an escaped key is the key it spells, so the owner's token under it is a conflict, never overwritten.
+  const escaped = codexOn(`[shell_environment_policy.set]\n"GH\\u005FTOKEN" = "${secret}"\n`);
+  assert.equal(escaped.refusal?.rule, 'codex-env');
+  assert.match(escaped.refusal.why, /set\.GH_TOKEN;/);
+  // A """ string holding a fake table is a string: the plan writes the real table after it.
+  const fake = codexOn(`notes = """\n[shell_environment_policy.set]\nGH_TOKEN = "${secret}"\n"""\n`);
+  assert.equal(fake.refusal, null);
+  assert.ok(fake.next.endsWith(`"""\n\n[shell_environment_policy.set]\n${TABLE_LINES.join('\n')}\n`), fake.next);
+  // A multi-line include_only, and a ] in a comment inside or after a list, read as lists.
+  assert.equal(codexOn('[shell_environment_policy]\ninclude_only = [\n  "*", # all ]\n]\n').refusal, null);
+  assert.equal(codexOn('[shell_environment_policy]\ninclude_only = ["*"] # ]\n').refusal, null);
+  assert.equal(codexOn('[shell_environment_policy]\ninclude_only = [\n  "PATH",\n]\n').refusal?.rule, 'codex-env-include');
+  // Claim 7: a refused file's reason holds its fixed text only.
+  for (const bad of [`leak = "${secret}" x\n`, `[shell_environment_policy.set]\nGH_TOKEN = "${secret}"\nGH_TOKEN = "${secret}"\n`]) {
+    const r = codexOn(bad);
+    assert.equal(r.refusal?.rule, 'codex-env-unreadable', bad);
+    assert.ok(!r.refusal.why.includes(secret) && !r.refusal.why.includes('leak'), r.refusal.why);
+  }
+  // Claim 19: a reserved key segment at any depth refuses the file, naming the key alone, with its own NEXT line.
+  const protoBefore = Object.getOwnPropertyNames(Object.prototype).sort();
+  for (const [text, key] of [
+    [`__proto__.polluted = "${secret}"\n`, '__proto__.polluted'],
+    [`[__proto__]\npolluted = "${secret}"\n`, '__proto__'],
+    [`"constructor" = { prototype = { polluted = "${secret}" } }\n`, 'constructor'],
+    [`[shell_environment_policy.set]\n"prototype" = "${secret}"\n`, 'prototype'],
+  ]) {
+    for (const on of [true, false]) {
+      const r = core.codexEnvPlan(text, { on, recorded: { GH_TOKEN: '' }, wanted: on ? CODEX_WANTED : new Map() });
+      assert.equal(r.refusal?.rule, 'codex-env-reserved-key', text);
+      assert.ok(r.refusal.why.includes(key) && !r.refusal.why.includes(secret), r.refusal.why);
+    }
+  }
+  assert.ok(core.nextFor('codex-env-reserved-key').startsWith('NEXT: rename or remove the key'));
+  assert.deepEqual(Object.getOwnPropertyNames(Object.prototype).sort(), protoBefore);
+  assert.equal(/** @type {any} */ ({}).polluted, undefined);
+});
+
+test('PACT-315 claims 4, 8: with no pact packages, the renderers and install-core load, and the Codex plan refuses codex-env-deps', async t => {
+  // gate/ and the loader as the builder kit holds them, beside no deps folder.
+  const root = join(tempDir(t, 'pact-nodeps-'), 'p');
+  for (const rel of ['gate/install-core.mjs', 'gate/harnesses.mjs', 'gate/harness-render.mjs', 'pact/deps-load.mjs']) {
+    mkdirSync(dirname(join(root, rel)), { recursive: true });
+    copyFileSync(join(REPO, rel), join(root, rel));
+  }
+  const render = await import(pathToFileURL(join(root, 'gate', 'harness-render.mjs')).href);
+  assert.equal(typeof render.renderHarnesses, 'function');
+  const lone = await import(pathToFileURL(join(root, 'gate', 'install-core.mjs')).href);
+  // Off with nothing recorded, the plan reads nothing, so it neither loads the parser nor refuses a file Codex can't read.
+  assert.deepEqual(lone.codexEnvPlan('x = [\n', { on: false, recorded: {}, wanted: new Map() }), { next: undefined, set: [], drop: [], record: {}, refusal: null });
+  const r = lone.codexEnvPlan('model = "x"\n', { on: true, recorded: {}, wanted: CODEX_WANTED });
+  assert.equal(r.refusal?.rule, 'codex-env-deps');
+  assert.equal(r.next, undefined);
+  assert.ok(core.nextFor('codex-env-deps').startsWith('NEXT: run the install again'));
 });
 
 // PACT-254 S5.2: the record keeps Codex's entries by key, apart from Claude Code's env.

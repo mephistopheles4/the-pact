@@ -420,6 +420,9 @@ export const NEXT_FOR = Object.freeze({
   'codex-env-login': `NEXT: set allow_login_shell = false at the top of ~/.codex/config.toml, or take the line out and let the install write it, ${DRY_AGAIN}`,
   'codex-env-value': `NEXT: run the install with a home at a plain path, with no quote or control character, ${DRY_AGAIN}`,
   'codex-env-unreadable': `NEXT: fix ~/.codex/config.toml so each string, list and table in it is closed (codex itself reads it then), ${DRY_AGAIN}`,
+  // PACT-315 D1a, D6: a key naming a prototype, and the TOML parser that wouldn't load.
+  'codex-env-reserved-key': `NEXT: rename or remove the key the line names in ~/.codex/config.toml, ${DRY_AGAIN}`,
+  'codex-env-deps': "NEXT: run the install again, so it puts pact/deps in place before it plans Codex's settings; if this repeats, run the dry run again with --fetch: node gate/install.mjs --fetch.",
   'codex-env-link': `NEXT: put a plain file with the same content in place of the link at ~/.codex/config.toml, or turn agent-identity off, ${DRY_AGAIN}`,
   'temp-left': `NEXT: remove the .pact-tmp file the line names, ${DRY_AGAIN}`,
   // PACT-290: the pact's npm packages.
@@ -3762,150 +3765,75 @@ export const codexKeyName = k => (k === CODEX_LOGIN_KEY ? k : `${CODEX_ENV_TABLE
 /** A TOML basic string holding `v`, or null when `v` holds a quote or a control character, which the install refuses (S5.2). */
 export const tomlString = (/** @type {string} */ v) => (/["\p{Cc}]/u.test(v) ? null : `"${v.replaceAll('\\', '\\\\')}"`);
 
+/** The TOML version the parser reads, pinned so a package bump can't widen what it takes (PACT-315 D1). */
+const TOML_OPTIONS = Object.freeze({ tomlVersion: '1.0.0' });
+/** Key segments that name an object's prototype: a config.toml holding one, at any depth, is refused (PACT-315 D1a). */
+const TOML_RESERVED_KEYS = Object.freeze(['__proto__', 'constructor', 'prototype']);
+/** A key node's segments, decoded. @param {any} key */
+const tomlKeySegs = key => key.keys.map((/** @type {any} */ k) => (k.type === 'TOMLBare' ? k.name : k.value));
+
 /**
- * config.toml read as statements, enough to find Codex's shell policy: each header (`[a.b]`, `[[a.b]]`) and each
- * key's assignment, with the lines it spans, its full dotted path (table, then key) and its value's text. A
- * multi-line string, array or inline table is one statement. Returns null for text this reader can't follow (an
- * unclosed string, bracket or key), which the plan refuses rather than guess at.
- * @param {string[]} lines each line with its own line ending
- * @returns {{ kind: 'header' | 'array-header' | 'kv', path: string[], from: number, to: number, value: string }[] | null}
+ * The TOML parser, loaded through the pact's one loader only when Codex's plan runs (PACT-315 D6), so the builder kit
+ * and the renderers, which import this file, never load it. Null when it won't load. This file imports nothing: the
+ * loader comes in through Node's require, by path from here.
+ * @returns {((text: string, options: object) => any) | null}
  */
-function tomlStatements(lines) {
-  /** @type {{ kind: 'header' | 'array-header' | 'kv', path: string[], from: number, to: number, value: string }[]} */
-  const out = [];
-  /** @type {string[]} */
-  let table = [];
-  /**
-   * Reads a dotted key at s[i..]: its segments, and where it stops (at `=` or `]`), or null.
-   * @param {string} s @param {number} i @param {string} stop
-   * @returns {{ segs: string[], at: number } | null}
-   */
-  const readKey = (s, i, stop) => {
-    const segs = [];
-    for (;;) {
-      while (s[i] === ' ' || s[i] === '\t') i++;
-      if (s[i] === '"') {
-        let v = '';
-        i++;
-        while (i < s.length && s[i] !== '"') {
-          if (s[i] === '\\') {
-            const e = s[i + 1];
-            /** @type {Record<string, string>} */
-            const map = { b: '\b', t: '\t', n: '\n', f: '\f', r: '\r', '"': '"', '\\': '\\' };
-            if (e in map) (v += map[e]), (i += 2);
-            else if (e === 'u' || e === 'U') {
-              const n = e === 'u' ? 4 : 8;
-              const hex = s.slice(i + 2, i + 2 + n);
-              if (!/^[0-9A-Fa-f]+$/.test(hex) || hex.length !== n) return null;
-              v += String.fromCodePoint(parseInt(hex, 16));
-              i += 2 + n;
-            } else return null;
-          } else v += s[i++];
-        }
-        if (s[i] !== '"') return null;
-        segs.push(v);
-        i++;
-      } else if (s[i] === "'") {
-        const end = s.indexOf("'", i + 1);
-        if (end < 0) return null;
-        segs.push(s.slice(i + 1, end));
-        i = end + 1;
-      } else {
-        const m = /^[A-Za-z0-9_-]+/.exec(s.slice(i));
-        if (!m) return null;
-        segs.push(m[0]);
-        i += m[0].length;
-      }
-      while (s[i] === ' ' || s[i] === '\t') i++;
-      if (s[i] === '.') {
-        i++;
-        continue;
-      }
-      return s[i] === stop ? { segs, at: i } : null;
-    }
-  };
-  for (let n = 0; n < lines.length; n++) {
-    const line = lines[n];
-    const t = line.replace(/^[ \t]+/, '');
-    if (t === '' || /^\r?\n$/.test(t) || t.startsWith('#')) continue;
-    if (t.startsWith('[')) {
-      const arr = t.startsWith('[[');
-      const k = readKey(t, arr ? 2 : 1, ']');
-      if (!k || (arr && t[k.at + 1] !== ']')) return null;
-      table = k.segs;
-      out.push({ kind: arr ? 'array-header' : 'header', path: k.segs, from: n, to: n, value: '' });
-      continue;
-    }
-    const k = readKey(t, 0, '=');
-    if (!k) return null;
-    // The value: read on across lines while a string, an array or an inline table is open.
-    let text = t.slice(k.at + 1);
-    let to = n;
-    let depth = 0;
-    /** @type {string | null} */
-    let str = null;
-    let value = '';
-    for (;;) {
-      let i = 0;
-      let comment = false;
-      while (i < text.length && !comment) {
-        const c = text[i];
-        if (str === '"""' || str === "'''") {
-          if (text.startsWith(str, i)) {
-            i += 3;
-            while (text[i] === str[0]) i++;
-            str = null;
-          } else i += str === '"""' && c === '\\' ? 2 : 1;
-        } else if (str === '"') {
-          if (c === '\\') i += 2;
-          else {
-            if (c === '"') str = null;
-            i++;
-          }
-          if (str === '"' && (c === '\n' || c === '\r')) return null;
-        } else if (str === "'") {
-          if (c === "'") str = null;
-          else if (c === '\n' || c === '\r') return null;
-          i++;
-        } else if (text.startsWith('"""', i) || text.startsWith("'''", i)) {
-          str = text.slice(i, i + 3);
-          i += 3;
-        } else if (c === '"' || c === "'") {
-          str = c;
-          i++;
-        } else if (c === '[' || c === '{') {
-          depth++;
-          i++;
-        } else if (c === ']' || c === '}') {
-          depth--;
-          i++;
-        } else if (c === '#') comment = true;
-        else i++;
-      }
-      value += comment ? `${text.slice(0, i)}\n` : text;
-      if (str === null && depth <= 0) break;
-      if (++to >= lines.length) return null;
-      text = lines[to];
-    }
-    out.push({ kind: 'kv', path: [...table, ...k.segs], from: n, to, value: value.trim() });
-    n = to;
+function tomlParser() {
+  try {
+    const loader = process.getBuiltinModule('node:module').createRequire(import.meta.url)('../pact/deps-load.mjs');
+    return loader.depsRequire('toml-eslint-parser').parseTOML;
+  } catch {
+    return null;
   }
-  return out;
 }
 
-/** A TOML value that is exactly one plain string, read; null for anything else. @param {string} v */
-const tomlPlainString = v => {
-  const m = /^"((?:[^"\\\p{Cc}]|\\["\\])*)"$/u.exec(v) ?? /^'([^'\p{Cc}]*)'$/u.exec(v);
-  return m ? (v.startsWith('"') ? m[1].replace(/\\(["\\])/g, '$1') : m[1]) : null;
-};
-/** A TOML array of plain one-line strings, read; null for anything else. @param {string} v */
+/**
+ * config.toml read as statements through the TOML parser, enough to find Codex's shell policy (PACT-315 D6): each
+ * header (`[a.b]`, `[[a.b]]`) and each key's assignment, with the lines it spans in `text`, its full dotted path
+ * (table, then key, escapes decoded) and its value's node. `unreadable` for text the parser refuses, whose message is
+ * dropped since it can quote a value; `reserved`, the key's path, for a key segment naming a prototype at any depth.
+ * @param {string} text the file's text, its byte-order mark left out, which the lines are counted in
+ * @param {(text: string, options: object) => any} parseTOML
+ * @returns {{ stmts: { kind: 'header' | 'array-header' | 'kv', path: string[], from: number, to: number, value: any }[] } | { unreadable: true } | { reserved: string }}
+ */
+function tomlStatements(text, parseTOML) {
+  let ast;
+  try {
+    ast = parseTOML(text, TOML_OPTIONS);
+  } catch {
+    return { unreadable: true };
+  }
+  // Every key, at any depth: headers, dotted keys, and the keys of inline tables in values.
+  const stack = [...ast.body];
+  while (stack.length > 0) {
+    const n = stack.pop();
+    if (n.key?.type === 'TOMLKey' && tomlKeySegs(n.key).some((/** @type {string} */ seg) => TOML_RESERVED_KEYS.includes(seg))) return { reserved: tomlKeySegs(n.key).join('.') };
+    if (n.type === 'TOMLTopLevelTable' || n.type === 'TOMLTable' || n.type === 'TOMLInlineTable') stack.push(...n.body);
+    else if (n.type === 'TOMLKeyValue') stack.push(n.value);
+    else if (n.type === 'TOMLArray') stack.push(...n.elements);
+  }
+  const stmts = [];
+  const kv = (/** @type {any} */ n, /** @type {string[]} */ table) => ({ kind: /** @type {const} */ ('kv'), path: [...table, ...tomlKeySegs(n.key)], from: n.loc.start.line - 1, to: n.loc.end.line - 1, value: n.value });
+  for (const n of ast.body[0].body) {
+    if (n.type === 'TOMLKeyValue') {
+      stmts.push(kv(n, []));
+      continue;
+    }
+    const path = tomlKeySegs(n.key);
+    const at = n.loc.start.line - 1;
+    stmts.push({ kind: n.kind === 'array' ? /** @type {const} */ ('array-header') : /** @type {const} */ ('header'), path, from: at, to: at, value: null });
+    for (const k of n.body) stmts.push(kv(k, path));
+  }
+  return { stmts };
+}
+
+/** A TOML value node's string, or null for any other value. @param {any} v */
+const tomlPlainString = v => (v?.type === 'TOMLValue' && v.kind === 'string' ? v.value : null);
+/** A TOML array node's strings, or null for anything else. @param {any} v @returns {string[] | null} */
 const tomlStringArray = v => {
-  const body = v.replace(/#[^\n"']*$/gm, '').trim();
-  if (!body.startsWith('[') || !body.endsWith(']')) return null;
-  const inner = body.slice(1, -1).trim();
-  if (inner === '') return [];
-  const items = inner.replace(/,\s*$/, '').split(/\s*,\s*/).map(s => tomlPlainString(s.trim()));
-  return items.every(s => s !== null) ? items : null;
+  if (v?.type !== 'TOMLArray') return null;
+  const items = v.elements.map(tomlPlainString);
+  return items.every((/** @type {string | null} */ x) => x !== null) ? items : null;
 };
 
 /**
@@ -3924,13 +3852,20 @@ export function codexEnvPlan(text, { on, recorded, wanted }) {
   const unchanged = { next: undefined, set: [], drop: [], record: {}, refusal: null };
   /** @param {string} rule @param {string} why */
   const refusal = (rule, why) => ({ ...unchanged, record: { ...recorded }, refusal: { rule, why } });
-  if (text === null && !on) return unchanged;
+  // Off with nothing recorded, the plan has nothing to place or take out, so it reads nothing and loads no parser.
+  if (!on && (text === null || Object.keys(recorded).length === 0)) return unchanged;
   const src = text ?? '';
   const bom = src.startsWith('\uFEFF') ? '\uFEFF' : '';
-  const lines = src.slice(bom.length).split(/(?<=\n)/).filter(l => l !== '');
+  const body = src.slice(bom.length);
+  const lines = body.split(/(?<=\n)/).filter(l => l !== '');
   const eol = /\r\n/.test(src) ? '\r\n' : '\n';
-  const stmts = tomlStatements(lines);
-  if (stmts === null) return refusal('codex-env-unreadable', `${CODEX_CONFIG_REL} holds TOML the install can't follow (an unclosed string, bracket or key), so it can't place the gh environment's keys in it.`);
+  const parseTOML = tomlParser();
+  if (parseTOML === null) return refusal('codex-env-deps', `the TOML parser in the pact's packages would not load, so the install can't read ${CODEX_CONFIG_REL}.`);
+  // PACT-315 D2: the parser reads the text without its byte-order mark, and the lines it counts are that text's.
+  const read = tomlStatements(body, parseTOML);
+  if ('unreadable' in read) return refusal('codex-env-unreadable', `${CODEX_CONFIG_REL} holds TOML the install can't follow (an unclosed string, bracket or key), so it can't place the gh environment's keys in it.`);
+  if ('reserved' in read) return refusal('codex-env-reserved-key', `${CODEX_CONFIG_REL} holds the key ${formatPlain(read.reserved)}, whose name could reach an object's prototype, so the install doesn't read the file.`);
+  const { stmts } = read;
   const policy = s => s.path[0] === 'shell_environment_policy';
   const setHeaderAt = stmts.findIndex(s => s.kind === 'header' && s.path.length === 2 && policy(s) && s.path[1] === 'set');
   // The set table's entries: written under its header, or set some other way (dotted keys, an inline table, an array of tables).
@@ -3945,8 +3880,8 @@ export function codexEnvPlan(text, { on, recorded, wanted }) {
   });
   // The login switch, a root key: before any header its path is the key alone.
   const login = stmts.find(s => s.kind === 'kv' && s.path.length === 1 && s.path[0] === CODEX_LOGIN_KEY);
-  const loginValue = login ? login.value.replace(/#[^\n]*$/, '').trim() : null;
-  const loginOurs = recorded[CODEX_LOGIN_KEY] === 'false' && loginValue === 'false';
+  const loginFalse = login?.value.type === 'TOMLValue' && login.value.value === false;
+  const loginOurs = recorded[CODEX_LOGIN_KEY] === 'false' && loginFalse;
   const ours = k => (k === CODEX_LOGIN_KEY ? loginOurs : Object.hasOwn(recorded, k) && entries.has(k) && tomlPlainString(entries.get(k).value) === recorded[k]);
   const leaving = Object.keys(recorded).filter(k => (!on || (k !== CODEX_LOGIN_KEY && !wanted.has(k))) && ours(k));
   const set = [];
@@ -3984,7 +3919,7 @@ export function codexEnvPlan(text, { on, recorded, wanted }) {
     }
     // A login shell runs the owner's profile after the policy's values, so a profile could override them: Codex's
     // shells start with no login and no profile. An owner's own false stays theirs; any other value is a conflict.
-    if (login && loginValue !== 'false') return refusal('codex-env-login', `the agent-identity switch is on, but ${CODEX_CONFIG_REL} sets ${CODEX_LOGIN_KEY} to something other than false, so Codex's shells would run your profile after the gh environment, which can override it.`);
+    if (login && !loginFalse) return refusal('codex-env-login', `the agent-identity switch is on, but ${CODEX_CONFIG_REL} sets ${CODEX_LOGIN_KEY} to something other than false, so Codex's shells would run your profile after the gh environment, which can override it.`);
     if (!login) set.push(CODEX_LOGIN_KEY);
     if (!login || loginOurs) record[CODEX_LOGIN_KEY] = 'false';
   }
