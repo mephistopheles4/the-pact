@@ -735,6 +735,18 @@ async function main() {
     for (const f of hooks.filter(f => [...f.want, ...f.recorded].some(w => w.harness === id))) for (const l of core.guardLines(f, id)) say(l);
     if (id === 'codex' && policyText !== undefined) say(core.SHELL_POLICY_DRY_LINE);
     if (id === 'codex') for (const l of codexBlock) say(l);
+    if (id === 'codex') {
+      // The profile list is root-only on most hosts: unreadable counts as not read.
+      const text = file => {
+        try {
+          return io.readOptional(file)?.toString('utf8') ?? null;
+        } catch {
+          return null;
+        }
+      };
+      const warn = core.codexSandboxWarn({ platform: process.platform, sysctl: text(core.USERNS_SYSCTL), profiles: text(core.APPARMOR_PROFILES), routeFile: io.isFile(core.BWRAP_ROUTE_FILE) });
+      if (warn) say(warn);
+    }
   }
   // The line belongs to Codex's block; with Codex no longer taken or recorded there is none, so it stands alone.
   if (policyText !== undefined && !ids.includes('codex')) say(core.SHELL_POLICY_DRY_LINE);

@@ -2333,3 +2333,15 @@ test('PACT-264 C3: an Antigravity status line path with a space or an unsafe cha
   assert.equal(ok.op, 'set');
   assert.equal(ok.value.get('command'), 'node /h/.pact/hooks/usage-pause.mjs snapshot antigravity');
 });
+
+test('PACT-353: the Codex sandbox warning: only on a Linux host that restricts user namespaces with no bwrap profile loaded or in place', () => {
+  const warn = host => core.codexSandboxWarn({ platform: 'linux', sysctl: '1\n', profiles: null, routeFile: false, ...host });
+  // The bad case: Ubuntu's default, with the profile list unreadable and no profile file.
+  assert.match(warn({}), /^ {2}WARN: .*Codex's read-only sandbox can't start.*sudo apparmor_parser -r \/etc\/apparmor\.d\/bwrap-userns-restrict`\. Never turn the restriction off\.$/);
+  assert.match(warn({ profiles: 'some_other (enforce)\n' }), /WARN/);
+  assert.equal(warn({ sysctl: '0\n' }), null);
+  assert.equal(warn({ sysctl: null }), null);
+  assert.equal(warn({ routeFile: true }), null);
+  for (const name of ['bwrap', 'unpriv_bwrap', 'bwrap-userns-restrict']) assert.equal(warn({ profiles: `x (enforce)\n${name} (enforce)\n` }), null, name);
+  for (const platform of ['win32', 'darwin']) assert.equal(warn({ platform }), null, platform);
+});

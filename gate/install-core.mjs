@@ -2251,6 +2251,27 @@ const STATUS_LINES = Object.freeze({
  * cleaned and cut by eventShown; never the owner's command.
  */
 /** @param {Map<string, any>} live @param {Map<string, any>} overlay @param {Usage} usage */
+/** The kernel setting and AppArmor files the Codex sandbox warning reads (PACT-353). */
+export const USERNS_SYSCTL = '/proc/sys/kernel/apparmor_restrict_unprivileged_userns';
+export const APPARMOR_PROFILES = '/sys/kernel/security/apparmor/profiles';
+export const BWRAP_ROUTE_FILE = '/etc/apparmor.d/bwrap-userns-restrict';
+
+/**
+ * The dry run's warning for Codex on a Linux host that restricts unprivileged
+ * user namespaces with no AppArmor profile for the system bwrap (Ubuntu 24.04
+ * and later by default): Codex's read-only sandbox can't start there, so a
+ * Codex lens can't run. Null on any other host. `sysctl` and `profiles` are
+ * the files' text, or null when unreadable (the profile list is root-only on
+ * most hosts); `routeFile` says whether the profile file is in place.
+ * @param {{ platform: string, sysctl: string | null, profiles: string | null, routeFile: boolean }} host
+ */
+export function codexSandboxWarn({ platform, sysctl, profiles, routeFile }) {
+  if (platform !== 'linux' || (sysctl ?? '').trim() !== '1' || routeFile) return null;
+  const loaded = (profiles ?? '').split('\n').map(l => l.replace(/\s+\([^)]*\)\s*$/, '').trim());
+  if (loaded.some(n => n === 'bwrap' || n === 'unpriv_bwrap' || n === 'bwrap-userns-restrict')) return null;
+  return '  WARN: this host restricts unprivileged user namespaces and has no AppArmor profile for the system bwrap, so Codex\'s read-only sandbox can\'t start and a Codex lens can\'t run here. To give it a route, run once: `sudo apt-get install bubblewrap apparmor-profiles`, `sudo cp /usr/share/apparmor/extra-profiles/bwrap-userns-restrict /etc/apparmor.d/`, `sudo apparmor_parser -r /etc/apparmor.d/bwrap-userns-restrict`. Never turn the restriction off.';
+}
+
 export function usageBlock(live, overlay, usage) {
   const out = [`usage-pause: ${usage.on ? `on, weekly ${usage.weekly}, session ${usage.session}` : 'off'}`];
   const hp = hooksPlan(live, usage.on ? overlay.get('hooks') : null, usage, isUsageHook);

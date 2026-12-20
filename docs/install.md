@@ -27,6 +27,7 @@ Claude Code session on your machine.
   - [A harness description](#a-harness-description)
   - [Skill links and copies](#skill-links-and-copies)
   - [Codex's shell environment policy](#codexs-shell-environment-policy)
+  - [Codex's sandbox on restricted Linux](#codexs-sandbox-on-restricted-linux)
   - [Browser checks in behaviour-lens](#browser-checks-in-behaviour-lens)
   - [Auto mode across harnesses](#auto-mode-across-harnesses)
 - [Before the first install into `~/.pact`](#before-the-first-install-into-pact)
@@ -227,6 +228,22 @@ line first in that file, ending
 `# the pact: secret-named variables stay out of the shells Codex starts`.
 While the record marks it, the next apply removes that line alone, with a
 backup; a line you changed stays.
+
+### Codex's sandbox on restricted Linux
+
+Ubuntu 24.04 and later restrict unprivileged user namespaces
+(`kernel.apparmor_restrict_unprivileged_userns = 1`). There, Codex's
+read-only sandbox can't start unless the system's `bwrap` has an AppArmor
+profile, so a Codex lens can't run. With Codex taken, the dry run warns on
+such a host and names the three commands that give `bwrap` its profile:
+
+```sh
+sudo apt-get install bubblewrap apparmor-profiles
+sudo cp /usr/share/apparmor/extra-profiles/bwrap-userns-restrict /etc/apparmor.d/
+sudo apparmor_parser -r /etc/apparmor.d/bwrap-userns-restrict
+```
+
+The install runs none of them. Never turn the restriction off to get past it.
 
 ### Browser checks in behaviour-lens
 
