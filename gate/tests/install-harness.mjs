@@ -125,6 +125,9 @@ function plantRefresh(root) {
 // other npm call still reaches npm. The copy is made once per test file in
 // the temp folder, so each link stays on one volume and nothing an install
 // does reaches the checkout's tree; a file that will not link is copied.
+// The installs of one test file share that copy's files, so an install or a
+// test must replace a package file, never edit one in place. The path goes
+// into the planted code as hex, which no character can break out of.
 // Copying the whole tree for each install grew the gate with every package
 // (PACT-294 took the Windows job past its limit).
 export const NPM_HOOK = '// @@TEST-NPM-HOOK@@';
@@ -140,7 +143,7 @@ function npmTreeCopy() {
   }
   return npmMaster;
 }
-const npmStandIn = from => `if (args[0] === '--version') return { status: 0, out: '11.0.0\\n' }; if (args[0] === 'config') return { status: 0, out: 'https://registry.npmjs.org/\\n' }; if (args[0] === 'ci') { const fs = process.getBuiltinModule('node:fs'); const tree = (a, b) => { fs.mkdirSync(b, { recursive: true }); for (const e of fs.readdirSync(a, { withFileTypes: true })) { const x = join(a, e.name), y = join(b, e.name); if (e.isDirectory()) tree(x, y); else { try { fs.linkSync(x, y); } catch { fs.copyFileSync(x, y); } } } }; tree(${JSON.stringify(from)}, join(dir, 'node_modules')); return { status: 0, out: '' }; }`;
+const npmStandIn = from => `if (args[0] === '--version') return { status: 0, out: '11.0.0\\n' }; if (args[0] === 'config') return { status: 0, out: 'https://registry.npmjs.org/\\n' }; if (args[0] === 'ci') { const fs = process.getBuiltinModule('node:fs'); const tree = (a, b) => { fs.mkdirSync(b, { recursive: true }); for (const e of fs.readdirSync(a, { withFileTypes: true })) { const x = join(a, e.name), y = join(b, e.name); if (e.isDirectory()) tree(x, y); else { try { fs.linkSync(x, y); } catch { fs.copyFileSync(x, y); } } } }; tree(Buffer.from('${Buffer.from(from, 'utf8').toString('hex')}', 'hex').toString('utf8'), join(dir, 'node_modules')); return { status: 0, out: '' }; }`;
 function plantNpm(root) {
   const p = join(root, 'gate', 'deps.mjs');
   const s = readFileSync(p, 'utf8');
