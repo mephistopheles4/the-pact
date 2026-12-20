@@ -1317,6 +1317,7 @@ test('every run keeps, with no tag, a worktree holding a link at any depth or a 
     assert.equal(tagsOf(r.out).length, 1, `${label}: only plain is a candidate`);
     assert.doesNotMatch(r.out, /inner|file\.txt/, `${label}: nothing behind a link is listed`);
     assert.ok(!read.some(d => d.startsWith(resolve(target))), `${label}: no folder behind a link is read`);
+    assert.ok(!read.some(d => /[\\/]\.git$/i.test(d)), `${label}: no .git folder is read`);
     noPath(f, r.out);
   }
 });
