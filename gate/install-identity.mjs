@@ -20,7 +20,9 @@ import { fileURLToPath } from 'node:url';
 import { literalHomePath } from './harness-render.mjs';
 import * as core from './install-core.mjs';
 import { writeReplacing } from './install-io.mjs';
-import { findProgram as lookUp } from '../pact/tools/program.mjs';
+// Loaded here, not imported: a commit with no pact/tools must reach seam A, which refuses it, not fail to load.
+/** @type {typeof import('../pact/tools/program.mjs') | null} */
+const program = await import('../pact/tools/program.mjs').catch(() => null);
 
 const at = (home, rel) => join(home, ...rel.split('/'));
 
@@ -38,7 +40,8 @@ export function ghDataDir(env, platform, home) {
 
 /** A program from PATH's absolute entries, never the current folder (pact/tools/program.mjs), or null. */
 export function findProgram(name, env, platform) {
-  return lookUp(name, { env, platform });
+  if (!program) throw new Error('this commit holds no pact/tools/program.mjs, which finds programs on PATH');
+  return program.findProgram(name, { env, platform });
 }
 
 /** The owner's environment for gh-app-auth: every GH_APP_* key out, and the provider's config named, but Antigravity's, which is the default. */

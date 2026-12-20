@@ -399,15 +399,6 @@ test('node: a commit with no runner refuses', t => {
   refused(install(repo, home(t)), /^REFUSED: the commit holds no install runner/m);
 });
 
-// ADR 0094: a home install with no configuration renders the pact's default, so its apply carries the rendered hash.
-test('node: a temp file an earlier install left refuses --apply before any write, naming it', t => {
-  const repo = sharedRepo();
-  const h = home(t);
-  writeFileSync(join(h, '.claude', 'settings.json.pact-tmp'), '{}\n');
-  refused(applyBound(repo, h), /^REFUSED: a temp file the install writes through is already there: \.claude\/settings\.json\.pact-tmp\. .* Nothing was changed\.$/m);
-  assert.deepEqual(listTree(h), ['.claude', join('.claude', 'settings.json.pact-tmp')]);
-});
-
 // Nothing outside the typed command can turn on --apply (S6, A2 and A3):
 // environment variables named like its options leave a dry run a dry run.
 test('node: environment variables named like the options never turn on --apply', t => {

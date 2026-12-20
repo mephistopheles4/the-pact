@@ -135,8 +135,11 @@ function world(t, { env = {}, signetOn = true, platform = process.platform, prog
         const cerr = [];
         state.runEnv = opts.env;
         const childIo = { ...io, env: { ...opts.env, LINEAR_APP_CLIENT_ID: CLIENT_ID, LINEAR_APP_CLIENT_SECRET: CLIENT_SECRET }, out: s => cout.push(s), err: s => cerr.push(s), secrets: new Set(), credStore };
-        const code = await main(childArgs, childIo);
+        // Kept, so a test can wait on the child itself: its lease runs on real file system calls, which take no set number of turns.
+        state.child = main(childArgs, childIo);
+        const code = await state.child;
         state.childEnv = childIo.env;
+        state.childOut = cout.join('') + cerr.join('');
         return { status: code, stdout: cout.join(''), stderr: cerr.join('') };
       }
       // Through npm's shim (PACT-231): this Node, with the package's entry first.
@@ -1254,9 +1257,17 @@ test('C1: one retry of a read-only method on 503, none for tools/call; a redirec
 test('C4: bridge with 3 days or less left mints after the first initialize reply, and uses the new token from the next request', async t => {
   const w = await bridgeWorld(t);
   w.state.clock = NOW + 28 * DAY;
-  // The renewal runs in the background: the next line waits for it to land.
+  // The renewal runs in the background: the next line waits for its child to start and end, then for the bridge's
+  // mint to report, after which it loads the new token. Each wait counts its turns.
+  const turns = async n => {
+    for (let i = 0; i < n; i += 1) await new Promise(r => setImmediate(r));
+  };
   const settle = async () => {
-    for (let i = 0; i < 200; i += 1) await new Promise(r => setImmediate(r));
+    for (let i = 0; i < 1000 && !w.state.child; i += 1) await turns(1);
+    assert.ok(w.state.child, 'the background mint started');
+    assert.equal(await w.state.child, 0, w.state.childOut);
+    for (let i = 0; i < 1000 && !/old token revoked/.test(all(w)); i += 1) await turns(1);
+    await turns(10);
   };
   w.state.mcpLines = [init(1), settle, call(2, 'tools/list')];
   w.state.mcp = [json({ jsonrpc: '2.0', id: 1, result: { protocolVersion: '2025-06-18' } }), json({ jsonrpc: '2.0', id: 2, result: {} })];
@@ -1266,7 +1277,7 @@ test('C4: bridge with 3 days or less left mints after the first initialize reply
   const run = w.spawns.filter(s => s.args[1] === 'run');
   assert.equal(run.length, 1, 'one background mint');
   assert.equal(w.state.runEnv.LINEAR_APP_RENEW_ONLY, '1');
-  assert.equal(f.at(-1).opts.headers.Authorization, 'Bearer lin_oauth_token_2_abcdef');
+  assert.equal(f.at(-1).opts.headers.Authorization, 'Bearer lin_oauth_token_2_abcdef', all(w));
   assert.equal(outValues(w).length, 2);
   // With plenty left, no mint.
   const v = await bridgeWorld(t);
