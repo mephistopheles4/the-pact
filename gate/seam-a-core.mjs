@@ -568,7 +568,7 @@ function walk(root, top, report) {
   const relOf = (/** @type {string} */ p) => `${top}/${relative(abs, p).split(sep).join('/')}`;
   // fdir walks; its listings go through `listed`, which sees each entry's type, so a link or a
   // non-file is never entered and fails below.
-  const listed = (/** @type {string} */ dir, /** @type {any} */ opts) => {
+  const listed = (/** @type {string} */ dir, /** @type {{ withFileTypes: true }} */ opts) => {
     const list = readdirSync(dir, opts);
     for (const e of list) {
       const rel = relOf(join(dir, e.name));

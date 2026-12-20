@@ -59,7 +59,7 @@ export function strayDataFiles(home) {
   if (!existsSync(root)) return [];
   const out = [];
   // fdir walks and enters no link; its listings go through `listed`, which keeps every entry but a folder.
-  const listed = (/** @type {string} */ dir, /** @type {any} */ opts) => {
+  const listed = (/** @type {string} */ dir, /** @type {{ withFileTypes: true }} */ opts) => {
     const list = readdirSync(dir, opts);
     for (const e of list) {
       const r = relative(root, join(dir, e.name)).split(sep).join('/');

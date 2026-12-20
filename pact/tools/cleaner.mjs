@@ -1066,7 +1066,7 @@ export function walkTree(root, readdir = readdirSync, real = realpathSync.native
   const relOf = (/** @type {string} */ p) => relative(root, p).split(sep).join('/');
   // fdir walks; its listings go through `readdir`, which sees each entry's type. It enters no link, and
   // `exclude` keeps it out of every .git folder and every folder whose real path differs.
-  const listed = (/** @type {string} */ dir, /** @type {any} */ opts) => {
+  const listed = (/** @type {string} */ dir, /** @type {{ withFileTypes: true }} */ opts) => {
     const list = readdir(dir, opts);
     for (const e of list) {
       const at = relOf(join(dir, e.name));
