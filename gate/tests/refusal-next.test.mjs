@@ -19,6 +19,7 @@ import * as coverage from '../../pact/tools/coverage.mjs';
 import * as poster from '../../pact/tools/poster.mjs';
 import * as signet from '../../pact/tools/signet.mjs';
 import * as linearApp from '../../pact/tools/linear-app.mjs';
+import * as lensRun from '../../pact/tools/lens-run.mjs';
 import * as builder from '../../builder/build.mjs';
 import * as toc from '../../docs/toc.mjs';
 import * as bootstrap from '../../bin/pact.mjs';
@@ -83,6 +84,17 @@ test('PACT-209: every poster refusal rule has a NEXT line, and a usage refusal p
 test('PACT-209: every cleaner refusal rule has a NEXT line, and a usage refusal prints it', () => {
   assert.deepEqual(unmapped(source('pact/tools/cleaner.mjs'), RULE_RE, r => Object.hasOwn(cleaner.NEXT_FOR, r)), []);
   const r = cleaner.clean(['tidy'], { env: {}, home: REPO, cwd: REPO });
+  assert.equal(r.code, 2, r.lines.join('\n'));
+  assert.deepEqual(missingNext(r.lines), [], r.lines.join('\n'));
+});
+
+// PACT-344 C1: the lens launcher's refusals, each with a NEXT line that says to report the pass as unable to run.
+test('PACT-209: every lens-run refusal rule has a NEXT line, and a usage refusal prints it', async () => {
+  const rules = words(source('pact/tools/lens-run.mjs'), RULE_RE);
+  assert.ok(rules.length > 20 && rules.includes('host/userns') && rules.includes('run/time-limit'), rules.join(' '));
+  assert.deepEqual(rules.filter(r => !Object.hasOwn(lensRun.NEXT_FOR, r)), []);
+  for (const line of Object.values(lensRun.NEXT_FOR)) assert.match(line, /^NEXT: \S.*report this lens pass as unable to run; never run the lens as a Codex subagent/);
+  const r = await lensRun.lensRun(['scout'], { env: {}, home: REPO, cwd: REPO });
   assert.equal(r.code, 2, r.lines.join('\n'));
   assert.deepEqual(missingNext(r.lines), [], r.lines.join('\n'));
 });

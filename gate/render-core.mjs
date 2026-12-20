@@ -411,7 +411,7 @@ const settingRule = (name, spec) => (spec.kind === 'switch' ? `${name} must be t
 // names its command (PACT-80): a lead may run a cleaner only when the
 // user-level rules name its program.
 // The pact tools that name nothing in the rules file, so a tool being on adds no part for them.
-export const TOOLS_WITHOUT_PART = Object.freeze(['clef', 'coverage', 'linear-app']);
+export const TOOLS_WITHOUT_PART = Object.freeze(['clef', 'coverage', 'linear-app', 'lens-run']);
 // One value type for every row, so each row is checked against it rather than against the first.
 const TOOL_PARTS = new Map(/** @type {Array<[string, Readonly<{ mark: string, template: readonly string[] }>]>} */ ([
   ['poster', Object.freeze({
@@ -1483,7 +1483,7 @@ function swapsFor(lines, pairs, values, edits, digest, report, agents = [], tool
   }
   // A tool's part is empty in the source, and filled only while the tool is on.
   for (const name of tools) {
-    // Only these have no part: clef is not named in the rules file (PACT-61 S2 pick 1), nor are coverage and linear-app. Any other tool with no TOOL_PARTS row fails the render.
+    // Only these have no part: clef is not named in the rules file (PACT-61 S2 pick 1), nor are coverage, linear-app and lens-run. Any other tool with no TOOL_PARTS row fails the render.
     if (TOOLS_WITHOUT_PART.includes(name)) continue;
     const { mark, template } = TOOL_PARTS.get(name);
     const p = pairs.get(mark);
