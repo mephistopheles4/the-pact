@@ -452,9 +452,11 @@ when no other row answers the sentence.
   `gh app-auth exec --repo github.com/<owner>/<repo> "--" gh`, run in the clone;
   with none, after `gh`. In Antigravity, push each branch first with the git
   form your rules file gives, before any `stack` command.
-  - **Why stack.** Once a stack's pull requests are approved and ready, CI runs
-    on all of them in parallel, and one `stack merge` on its top lands them all,
-    in place of a merge and a wait for checks per pull request.
+  - **Stack what is approved.** Pull requests that are approved and ready to
+    merge are stacked on top of each other, whether or not their work began as a
+    stack: CI then runs on all of them in parallel, and one `stack merge` on the
+    top lands them all, in place of a merge and a wait for checks per pull
+    request.
   - **Link** by number, bottom first: `stack link <bottom> <next>`, with
     `--base <branch>` when the bottom one's base isn't the default branch. To add
     one on top: `stack link <stack> <pr>`. Never give it a branch name, which it
