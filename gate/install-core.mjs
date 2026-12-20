@@ -3797,6 +3797,9 @@ function tomlParser() {
  * @returns {{ stmts: { kind: 'header' | 'array-header' | 'kv', path: string[], from: number, to: number, value: any }[] } | { unreadable: true } | { reserved: string }}
  */
 function tomlStatements(text, parseTOML) {
+  // A carriage return with no line feed after it ends a line for the parser but not for TOML or Codex's reader, which
+  // refuse the file: so does the install.
+  if (/\r(?!\n)/.test(text)) return { unreadable: true };
   let ast;
   try {
     ast = parseTOML(text, TOML_OPTIONS);
@@ -3808,9 +3811,9 @@ function tomlStatements(text, parseTOML) {
   while (stack.length > 0) {
     const n = stack.pop();
     if (n.key?.type === 'TOMLKey' && tomlKeySegs(n.key).some((/** @type {string} */ seg) => TOML_RESERVED_KEYS.includes(seg))) return { reserved: tomlKeySegs(n.key).join('.') };
-    if (n.type === 'TOMLTopLevelTable' || n.type === 'TOMLTable' || n.type === 'TOMLInlineTable') stack.push(...n.body);
-    else if (n.type === 'TOMLKeyValue') stack.push(n.value);
-    else if (n.type === 'TOMLArray') stack.push(...n.elements);
+    // One push per child: spreading a long array into push passes the engine's argument limit.
+    const kids = n.type === 'TOMLTopLevelTable' || n.type === 'TOMLTable' || n.type === 'TOMLInlineTable' ? n.body : n.type === 'TOMLKeyValue' ? [n.value] : n.type === 'TOMLArray' ? n.elements : [];
+    for (const c of kids) stack.push(c);
   }
   const stmts = [];
   const kv = (/** @type {any} */ n, /** @type {string[]} */ table) => ({ kind: /** @type {const} */ ('kv'), path: [...table, ...tomlKeySegs(n.key)], from: n.loc.start.line - 1, to: n.loc.end.line - 1, value: n.value });

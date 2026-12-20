@@ -2094,15 +2094,18 @@ function tomlParser() {
 }
 
 /**
- * config.toml's syntax tree under TOML 1.0, a leading byte-order mark left out; null for text the parser refuses.
- * TomlMissing goes to the caller. The parser's message is dropped: it can quote the file, whose set table can hold a
- * secret.
- * @param {string} text
+ * config.toml's syntax tree under TOML 1.0, a leading byte-order mark left out; null for bytes that aren't UTF-8, text
+ * holding a carriage return with no line feed after it (a line end to the parser, but not to TOML or Codex's reader,
+ * which refuse both), or text the parser refuses. TomlMissing goes to the caller. The parser's message is dropped: it
+ * can quote the file, whose set table can hold a secret.
+ * @param {Buffer} bytes
  */
-function tomlTree(text) {
+function tomlTree(bytes) {
   const parseTOML = tomlParser();
   try {
-    return parseTOML(text.replace(/^\uFEFF/, ''), TOML_OPTIONS);
+    const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes).replace(/^\uFEFF/, '');
+    if (/\r(?!\n)/.test(text)) return null;
+    return parseTOML(text, TOML_OPTIONS);
   } catch {
     return null;
   }
@@ -2120,9 +2123,9 @@ function tomlAnyKey(ast, test) {
   while (stack.length > 0) {
     const n = stack.pop();
     if (n.key?.type === 'TOMLKey' && tomlKeySegs(n.key).some(test)) return true;
-    if (n.type === 'TOMLTopLevelTable' || n.type === 'TOMLTable' || n.type === 'TOMLInlineTable') stack.push(...n.body);
-    else if (n.type === 'TOMLKeyValue') stack.push(n.value);
-    else if (n.type === 'TOMLArray') stack.push(...n.elements);
+    // One push per child: spreading a long array into push passes the engine's argument limit.
+    const kids = n.type === 'TOMLTopLevelTable' || n.type === 'TOMLTable' || n.type === 'TOMLInlineTable' ? n.body : n.type === 'TOMLKeyValue' ? [n.value] : n.type === 'TOMLArray' ? n.elements : [];
+    for (const c of kids) stack.push(c);
   }
   return false;
 }
@@ -2184,7 +2187,7 @@ function tomlValues(ast) {
 function codexPolicy(home) {
   const bytes = readRegular(`${home}/${CODEX_CONFIG}`, CODEX_CONFIG_MAX);
   if (bytes === null) return null;
-  const ast = tomlTree(bytes.toString('utf8'));
+  const ast = tomlTree(bytes);
   const root = ast === null ? null : tomlValues(ast);
   if (root === null) return null;
   /** @type {Map<string, string | null>} */
@@ -2296,7 +2299,7 @@ function projectPolicySet(cwd, home) {
       } catch {}
       if (st !== null) {
         const bytes = readRegular(file, CODEX_PROJECT_MAX);
-        const ast = bytes === null ? null : tomlTree(bytes.toString('utf8'));
+        const ast = bytes === null ? null : tomlTree(bytes);
         if (ast === null || tomlAnyKey(ast, s => PROJECT_POLICY_KEYS.includes(s) || TOML_RESERVED_KEYS.includes(s))) return true;
       }
     }

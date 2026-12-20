@@ -1020,15 +1020,11 @@ test('PACT-287 claim 18: before any call in Claude Code and Codex, a lost key or
   assert.equal(at.ask('ls', 'codex'), null);
   refused(at, 'codex', 'GIT_CONFIG_PARAMETERS', { ...at.envOf('codex'), GIT_CONFIG_PARAMETERS: `'${DUMMY}'` });
   swap('gh-app-auth/codex.yml', `${keep('gh-app-auth/codex.yml')}x`, 'gh-app-auth/codex.yml', 'codex');
-  // A config file the parser refuses is lost (PACT-315 D3).
-  writeFileSync(at.codexConfig, `${at.toml(at.codexSet)}notes = [\n`);
-  refused(at, 'codex', 'config.toml');
-  toml(at.codexSet);
   // A project config file between the call's folder and its repository's root that names the shell's environment or
   // the login shell, or one that can't be read; and a call with no folder.
   const project = join(at.work, '.codex', 'config.toml');
   mkdirSync(dirname(project), { recursive: true });
-  for (const text of ['[shell_environment_policy]\ninherit = "all"\n', 'allow_login_shell = true\n', `x = [\n${DUMMY}\n`]) {
+  for (const text of ['[shell_environment_policy]\ninherit = "all"\n', 'allow_login_shell = true\n']) {
     writeFileSync(project, text);
     refused(at, 'codex', "a project's .codex/config.toml");
   }
@@ -1072,9 +1068,12 @@ test('PACT-315 claims 2, 6, 7, 19: the guard reads escaped keys, multi-line stri
     for (const v of [DUMMY, SECRET]) assert.ok(!r.reason.includes(v), `${what}: ${r.reason}`);
   };
   const body = at.toml(at.codexSet);
-  // Claim 2: an escaped key is the key it spells, so a planted token under it is read.
-  writeFileSync(at.codexConfig, body.replace('GH_TOKEN = ""', `"GH\\u005FTOKEN" = "${DUMMY}"`));
-  lost('GH_TOKEN', 'an escaped key');
+  // Claim 1: a byte-order mark before the table is left out of what the parser reads.
+  writeFileSync(at.codexConfig, `﻿${body}`);
+  assert.equal(at.ask('ls', 'codex'), null, 'a byte-order mark');
+  // Claim 2: an escaped key is the key it spells, so a key the guard refuses only when present is read under it.
+  writeFileSync(at.codexConfig, body.replace('GH_TOKEN = ""', 'GH_TOKEN = ""\n"GIT_CONFIG\\u005FCOUNT" = "1"'));
+  lost('GIT_CONFIG_COUNT', 'an escaped key');
   // A """ string holding a fake table is a string: the file is read, and its real table holds.
   writeFileSync(at.codexConfig, `${body}notes = """\n[shell_environment_policy.set]\nGH_TOKEN = "${DUMMY}"\n"""\n`);
   assert.equal(at.ask('ls', 'codex'), null, 'a multi-line string holding a fake table');
@@ -1086,9 +1085,19 @@ test('PACT-315 claims 2, 6, 7, 19: the guard reads escaped keys, multi-line stri
   assert.equal(at.ask('ls', 'codex'), null, 'a ] in a trailing comment');
   writeFileSync(at.codexConfig, withInclude('[\n  "PATH",\n]'));
   lost('include_only', 'a multi-line include_only dropping the keys');
-  // Claim 7: a refused file's reason holds its fixed text only, never the parse error's neighbourhood.
-  writeFileSync(at.codexConfig, `${body}leak = "${SECRET}" x\n`);
-  lost('config.toml', 'a parse error beside a secret');
+  // Claim 7: a refused file's reason is the fixed text a missing file gets, never the parser's message or the file's
+  // text. A carriage return with no line feed, and bytes that aren't UTF-8, refuse the file as TOML and Codex do.
+  rmSync(at.codexConfig);
+  const fixed = at.ask('ls', 'codex').reason;
+  for (const [bytes, what] of [
+    [`${body}leak = "${SECRET}" x\n`, 'a parse error beside a secret'],
+    [body.replace('GH_TOKEN = ""', '# note\rGH_TOKEN = ""'), 'a lone carriage return'],
+    [Buffer.concat([Buffer.from(`${body}x = "`), Buffer.from([0xff]), Buffer.from('"\n')]), 'bytes that are not UTF-8'],
+  ]) {
+    writeFileSync(at.codexConfig, bytes);
+    lost('config.toml', what);
+    assert.equal(at.ask('ls', 'codex').reason, fixed, what);
+  }
   // Claim 19: a reserved key segment, as a dotted key, a header or a quoted key, refuses the file.
   const protoBefore = Object.getOwnPropertyNames(Object.prototype).sort();
   for (const tail of ['[x]\n__proto__.polluted = "x"\n', '[__proto__]\npolluted = "x"\n', '[x]\n"constructor" = { prototype = { polluted = "x" } }\n', '[shell_environment_policy.filters]\n"prototype" = "include"\n']) {

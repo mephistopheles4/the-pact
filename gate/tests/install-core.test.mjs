@@ -1615,11 +1615,12 @@ test('PACT-315 claims 2, 7, 19: the plan reads escaped keys, multi-line strings 
   assert.equal(codexOn('[shell_environment_policy]\ninclude_only = [\n  "*", # all ]\n]\n').refusal, null);
   assert.equal(codexOn('[shell_environment_policy]\ninclude_only = ["*"] # ]\n').refusal, null);
   assert.equal(codexOn('[shell_environment_policy]\ninclude_only = [\n  "PATH",\n]\n').refusal?.rule, 'codex-env-include');
-  // Claim 7: a refused file's reason holds its fixed text only.
-  for (const bad of [`leak = "${secret}" x\n`, `[shell_environment_policy.set]\nGH_TOKEN = "${secret}"\nGH_TOKEN = "${secret}"\n`]) {
+  // Claim 7: a refused file's reason is the fixed text alone, never the parser's message or the file's text. A carriage
+  // return with no line feed refuses the file, as TOML and Codex's reader do.
+  for (const bad of [`leak = "${secret}" x\n`, `[shell_environment_policy.set]\nGH_TOKEN = "${secret}"\nGH_TOKEN = "${secret}"\n`, `[shell_environment_policy.set]\n# note\rGH_TOKEN = "${secret}"\n`]) {
     const r = codexOn(bad);
     assert.equal(r.refusal?.rule, 'codex-env-unreadable', bad);
-    assert.ok(!r.refusal.why.includes(secret) && !r.refusal.why.includes('leak'), r.refusal.why);
+    assert.equal(r.refusal.why, `${core.CODEX_CONFIG_REL} holds TOML the install can't follow (an unclosed string, bracket or key), so it can't place the gh environment's keys in it.`);
   }
   // Claim 19: a reserved key segment at any depth refuses the file, naming the key alone, with its own NEXT line.
   const protoBefore = Object.getOwnPropertyNames(Object.prototype).sort();
@@ -1640,13 +1641,15 @@ test('PACT-315 claims 2, 7, 19: the plan reads escaped keys, multi-line strings 
   assert.equal(/** @type {any} */ ({}).polluted, undefined);
 });
 
-test('PACT-315 claims 4, 8: with no pact packages, the renderers and install-core load, and the Codex plan refuses codex-env-deps', async t => {
-  // gate/ and the loader as the builder kit holds them, beside no deps folder.
+test('PACT-315 claims 4, 8: with no pact packages, the builder, the renderers and install-core load, and the Codex plan refuses codex-env-deps', async t => {
+  // The builder, gate/ and the loader as the builder kit holds them, beside no deps folder.
   const root = join(tempDir(t, 'pact-nodeps-'), 'p');
-  for (const rel of ['gate/install-core.mjs', 'gate/harnesses.mjs', 'gate/harness-render.mjs', 'pact/deps-load.mjs']) {
+  for (const rel of ['builder/build.mjs', 'builder/parts.mjs', 'gate/shared.mjs', 'gate/install-core.mjs', 'gate/harnesses.mjs', 'gate/harness-render.mjs', 'pact/deps-load.mjs']) {
     mkdirSync(dirname(join(root, rel)), { recursive: true });
     copyFileSync(join(REPO, rel), join(root, rel));
   }
+  const builder = await import(pathToFileURL(join(root, 'builder', 'build.mjs')).href);
+  assert.ok(Object.keys(builder).length > 0, 'the builder loads');
   const render = await import(pathToFileURL(join(root, 'gate', 'harness-render.mjs')).href);
   assert.equal(typeof render.renderHarnesses, 'function');
   const lone = await import(pathToFileURL(join(root, 'gate', 'install-core.mjs')).href);
