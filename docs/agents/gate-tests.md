@@ -265,7 +265,7 @@ CI's `gate` job runs [`eslint/check.mjs`](../../eslint/check.mjs) after the Mark
 
   It passes when it exits 0 and its last line is `eslint: pass`.
 - **The canary.** Each run first lints `eslint/canary/` and refuses unless every rule catches its planted case in `bad.mjs` and the clean cases, the shared wait and the pins file report nothing.
-- **What it doesn't see:** a path to shipped code kept in a name before it is read, a timer reached through a name put together at run time, and whether each pin has its `// Pin:` reason. Review reads for these.
+- **What it doesn't see:** shipped code read into a name and matched later, a path to shipped code kept in a name before it is read, a timer reached through a name put together at run time, and whether each pin has its `// Pin:` reason. Review reads for these.
 - **A new ESLint version** is a pull request of its own, as for the Markdown linter: `npm install --prefix eslint --ignore-scripts --no-bin-links --before <date 14 days ago>`.
 
 ## The audit gate
@@ -341,8 +341,8 @@ CI's `audit` job runs [`gate/audit.mjs`](../../gate/audit.mjs): `npm audit` over
   time from the caller, and its one deadline, `HANG_MS`, only ends a hang.
   [The test-hygiene lint](#the-test-hygiene-lint) refuses a timer, a
   stopwatch, a clock compared, a spawn or test timeout under 60 s, a local copy
-  of `until`, `untilEnded` or `comes`, or a read of shipped code as text,
-  anywhere else. A copy that must agree with its source goes in
+  of `until`, `untilEnded` or `comes`, or shipped code read as text and
+  matched where it is read, anywhere else. A copy that must agree with its source goes in
   `gate/tests/source-pins.test.mjs`, with a `// Pin:` reason the owner
   approves; review holds each pin to its reason. The lint does not read
   program text a test writes for a child process.

@@ -53,19 +53,23 @@ const timeoutSyntax = [
 const copySyntax = [
   { selector: ':matches(FunctionDeclaration, VariableDeclarator)[id.name=/^(until|untilEnded|comes)$/]', message: say('copy', 'a copy of the shared wait') },
 ];
-// A read of the repository's own JavaScript, rooted at REPO, GATE or this file's URL, never a test's copy of it.
+// A read of the repository's own JavaScript, rooted at REPO, GATE or this file's URL, never a test's copy of it,
+// matched where it is read: a string method called on it, or the text handed to a regular expression or an assert.
+// A read copied into a fixture is not a finding. A read kept in a name and matched later is a blind spot of selectors.
 const SHIPPED_READ = "CallExpression[callee.name='readFileSync']:has(Literal[value=/\\.m?js$/]):has(:matches(Identifier[name=/^(REPO|GATE)$/], MetaProperty)):not(:has(Literal[value='tests']))";
 const sourceSyntax = [
-  { selector: SHIPPED_READ, message: say('source', 'shipped code read as text') },
+  { selector: `CallExpression[callee.property.name=/^(match|matchAll|includes|indexOf|search|startsWith|endsWith|split)$/] > MemberExpression.callee > ${SHIPPED_READ}.object`, message: say('source', 'shipped code read as text and matched') },
+  { selector: `CallExpression[callee.property.name=/^(test|exec|match|doesNotMatch)$/] > ${SHIPPED_READ}`, message: say('source', 'shipped code read as text and matched') },
 ];
 
 // A rule given its severity alone keeps the options an earlier config object gave it, so a rule with nothing to
 // restrict here is turned off.
+// The shared wait (timers off) may name a timer, read the clock and write the wait; it keeps the timeout and source rules.
 const rules = ({ timers = true, source = true } = {}) => ({
   'no-restricted-globals': timers ? ['error', ...timerGlobals] : 'off',
   'no-restricted-imports': timers ? ['error', { paths: timerImports }] : 'off',
-  'no-restricted-properties': ['error', ...(timers ? timerProps : []), ...stopwatchProps],
-  'no-restricted-syntax': ['error', ...(timers ? [...timerSyntax, ...copySyntax] : []), ...stopwatchSyntax, ...limitSyntax, ...timeoutSyntax, ...(source ? sourceSyntax : [])],
+  'no-restricted-properties': timers ? ['error', ...timerProps, ...stopwatchProps] : 'off',
+  'no-restricted-syntax': ['error', ...(timers ? [...timerSyntax, ...copySyntax, ...stopwatchSyntax, ...limitSyntax] : []), ...timeoutSyntax, ...(source ? sourceSyntax : [])],
 });
 
 export default [

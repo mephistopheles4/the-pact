@@ -9,6 +9,6 @@ assert.ok(Date.now() - started < 2000);
 const r = spawnSync('git', ['status'], { timeout: 5000 });
 test('x', { timeout: 2_000 }, () => {});
 async function until(check) { for (;;) if (await check()) return; }
-const src = readFileSync(join(REPO, 'pact', 'tools', 'cleaner.mjs'), 'utf8');
+assert.match(readFileSync(join(REPO, 'pact', 'tools', 'cleaner.mjs'), 'utf8'), /walk/);
 // eslint-disable-next-line no-restricted-globals -- a comment lifts no rule
 setInterval(() => {}, 10);

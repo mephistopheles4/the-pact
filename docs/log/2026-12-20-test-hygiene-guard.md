@@ -8,11 +8,11 @@ PACT-319, under PACT-303. Before this, nothing stopped a test from naming a time
   - a clock read that is compared;
   - a spawn or test timeout under 60 s;
   - a local copy of `until`;
-  - shipped code read as text.
+  - shipped code read as text and matched where it is read.
 
   Each message names its `NEXT:`. `gate/tests/wait.mjs` is exempt from the timer rules, and `gate/tests/source-pins.test.mjs` from the source rule. Inline `eslint-disable` comments are off, so the count is held at zero. `eslint/check.mjs` lints a canary of planted cases first.
 - **Why ESLint.** The first build was a hand-written tokenizer and checker that ran inside the suite. The owner sent it back (decision 454): the standard tool comes first. With ESLint, the lint runs in CI only, not in a local athanor run, which has no network to fetch it.
-- **The blind spots.** Program text that a test writes for a child process is not code to ESLint. Two things the old checker caught are left to review: a path to shipped code kept in a name before it is read, and a pin with no `// Pin:` reason. ESLint's selectors see neither a name's value nor a comment.
+- **The blind spots.** Program text that a test writes for a child process is not code to ESLint. Three things the old checker caught are left to review: shipped code read into a name and matched later, a path to shipped code kept in a name before it is read, and a pin with no `// Pin:` reason. ESLint's selectors see neither a name's value nor a comment.
 - **Source pins.** `gate/tests/source-pins.test.mjs` is the one file allowed to read shipped code as text. It holds five pins:
   1. clef's server table has one row per platform key.
   2. clef forks its keeper with the right options.
