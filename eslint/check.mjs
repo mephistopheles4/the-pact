@@ -5,8 +5,8 @@
 //   node eslint/check.mjs        exits 0 when clean, 1 on anything else
 //
 // It takes no argument. It first lints the canary in eslint/canary/ and refuses unless each file reports exactly
-// what CANARY expects: each rule's planted case caught, and the clean cases, the shared wait and the pins file left
-// alone. Then it lints gate/tests/ and refuses on any finding.
+// what CANARY expects: each rule's planted case caught, a disable comment reported and not obeyed, and the clean
+// cases, the shared wait and the pins file left alone. Then it lints gate/tests/ and refuses on any finding.
 //
 // CI's gate job fetches the package after the suite, so it is never on disk while the dry run and the suite run,
 // where a bad package could fake their results; the type checker and the Markdown linter are fetched late too.
@@ -18,7 +18,7 @@ const REPO = dirname(HERE);
 
 /** What each canary file reports, as sorted "line rule" pairs; the rule is the message's test-hygiene/<rule>. */
 export const CANARY = Object.freeze({
-  'bad.mjs': ['2 timer', '3 timer', '4 timer', '5 stopwatch', '6 stopwatch', '7 stopwatch', '8 limit', '9 timeout', '10 timeout', '11 copy', '12 source', '14 timer'],
+  'bad.mjs': ['2 timer', '3 timer', '4 timer', '5 stopwatch', '6 stopwatch', '7 stopwatch', '8 limit', '9 timeout', '10 timeout', '11 copy', '12 source', '13 inline-config', '14 timer'],
   'clean.mjs': [],
   'wait.mjs': [],
   'source-pins.test.mjs': [],
@@ -36,7 +36,9 @@ export function findingsIn(/** @type {{ filePath: string, messages: { line: numb
   return results.flatMap(r => r.messages.map(m => ({
     file: r.filePath.slice(REPO.length + 1).split(/[\\/]/).join('/'),
     line: m.line,
-    rule: /^test-hygiene\/(\w+):/.exec(m.message)?.[1] ?? m.ruleId ?? 'error',
+    // ESLint puts its own words before the message of no-restricted-globals, -imports and -properties.
+    // A message with no rule is ESLint's own, such as a disable comment it ignores.
+    rule: /test-hygiene\/(\w+):/.exec(m.message)?.[1] ?? m.ruleId ?? 'inline-config',
     text: m.message,
   })));
 }

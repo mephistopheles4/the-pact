@@ -59,9 +59,11 @@ const sourceSyntax = [
   { selector: SHIPPED_READ, message: say('source', 'shipped code read as text') },
 ];
 
+// A rule given its severity alone keeps the options an earlier config object gave it, so a rule with nothing to
+// restrict here is turned off.
 const rules = ({ timers = true, source = true } = {}) => ({
-  'no-restricted-globals': ['error', ...(timers ? timerGlobals : [])],
-  'no-restricted-imports': ['error', { paths: timers ? timerImports : [] }],
+  'no-restricted-globals': timers ? ['error', ...timerGlobals] : 'off',
+  'no-restricted-imports': timers ? ['error', { paths: timerImports }] : 'off',
   'no-restricted-properties': ['error', ...(timers ? timerProps : []), ...stopwatchProps],
   'no-restricted-syntax': ['error', ...(timers ? [...timerSyntax, ...copySyntax] : []), ...stopwatchSyntax, ...limitSyntax, ...timeoutSyntax, ...(source ? sourceSyntax : [])],
 });
