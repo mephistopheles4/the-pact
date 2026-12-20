@@ -485,7 +485,7 @@ function premiseProblems(files) {
 // #356: a control character but a tab or a line feed (C0, DEL and C1, the QA pair's read), a lone carriage return and next line among them, or a Unicode line break.
 const BREAKS = /[\x00-\x08\x0b-\x1f\x7f-\x9f\u2028\u2029]/;
 // PACT-314 C4: the clef-pins workflow keeps the common lockdown and runs only on its schedule and by hand, so it never blocks a pull request.
-const CLEF_PINS_TRIGGERS = 'runs on other triggers than its schedule and workflow_dispatch';
+const CLEF_PINS_TRIGGERS = 'runs on triggers other than its schedule and workflow_dispatch';
 /** Where the clef-pins workflow breaks its rules, as plain sentences; empty when it keeps them. */
 function clefPinsProblems(src) {
   const out = commonProblems(src);
@@ -590,11 +590,11 @@ test('a CRLF line ending and a tab are not read as a stray line break', () => {
 });
 
 
-// PACT-314 C4, the family's one bad case: the clef-pins workflow with a pull_request trigger is refused.
-test('bad case: the folder check refuses a clef-pins workflow that runs on pull requests', () => {
+// PACT-314 C4, the family's one bad case: the clef-pins workflow with a push trigger is refused.
+test('bad case: the folder check refuses a clef-pins workflow that runs on push', () => {
   const files = realFolder();
   assert.deepEqual(folderProblems(files), [], 'control: the real folder passes');
-  const broken = files.get('clef-pins.yml').replace('  workflow_dispatch:\n', '  workflow_dispatch:\n  pull_request:\n');
+  const broken = files.get('clef-pins.yml').replace('  workflow_dispatch:\n', '  workflow_dispatch:\n  push:\n');
   assert.deepEqual(folderProblems(new Map([...files, ['clef-pins.yml', broken]])), [`clef-pins.yml ${CLEF_PINS_TRIGGERS}`]);
 });
 

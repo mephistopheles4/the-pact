@@ -10,7 +10,7 @@ PACT-61, PACT-82 and PACT-91. This gathers the reasons and the rejected options 
 - **Files are hashed at setup and by `verify`, not at each start.** Files at rest are the machine's own, and hashing 6.7 GB at each start is slow.
 - **The Q4_K_M model file (6.7 GB), not Q8_0 (9.7 GB).** It is smaller and faster, and the six cases measure whether its answers match.
 - **The tool reads zip and tar itself.** It starts no `tar` or `unzip`.
-- **A weekly run reports a newer llama.cpp release and updates nothing.** `.github/workflows/clef-pins.yml` asks GitHub, with no token, for llama.cpp's latest release and compares it with the pinned build. A newer one goes in the job summary only, since llama.cpp ships builds daily; the run fails only when the lookup does. ADR 0166's age check stays at the pin PR's review. The models are not looked up.
+- **A weekly run reports a newer llama.cpp build and updates nothing.** `.github/workflows/clef-pins.yml` asks GitHub, with no token, for llama.cpp's newest `b<number>` build and compares it with the pinned build. A newer one goes in the job summary only, since llama.cpp ships builds daily; the run fails only when the lookup does. ADR 0166's age check stays at the pin PR's review. The models are not looked up.
 - **The rules say "a decision model", not "Clef".** Another model can then take its place with its own pin table and runner. A new runner, model source or runtime still changes the threat model's class "What you install and CI run".
 
 ### Ending the server

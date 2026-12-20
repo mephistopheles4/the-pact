@@ -1,6 +1,8 @@
-# Reports once a week whether llama.cpp has a newer release than the build
-# clef pins, and updates nothing (ADR 0200). It asks GitHub with no token, and
-# a newer release goes in the job summary only: the bump PR picks a build at
+# Reports once a week whether llama.cpp has a newer build than the one
+# clef pins, and updates nothing (ADR 0200). It asks GitHub with no token for
+# the newest b<number> release (llama.cpp marks its builds pre-release, so
+# releases/latest never names one). A newer build goes in the job summary
+# only: the pin PR picks a build at
 # least 14 days old (ADR 0166). The run fails only when the lookup does. It
 # runs only on its schedule and by hand, so it never blocks a pull request.
 name: clef-pins
@@ -22,14 +24,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Compare the llama.cpp pin with its latest release
+      - name: Compare the llama.cpp pin with its newest build
         run: |
           pin=$(grep -A1 "repo: 'ggml-org/llama.cpp'" pact/tools/clef.mjs | grep -o "b[0-9]\+" | head -1)
-          latest=$(curl -fsS https://api.github.com/repos/ggml-org/llama.cpp/releases/latest | jq -r '.tag_name // empty')
+          latest=$(curl -fsS 'https://api.github.com/repos/ggml-org/llama.cpp/releases?per_page=30' | jq -r '[.[].tag_name | select(test("^b[0-9]+$"))] | max_by(.[1:] | tonumber) // empty' 2>/dev/null) || latest=''
           if [ -z "$pin" ] || [ -z "$latest" ]; then
-            echo "REFUSED: could not read the pin ('$pin') or the latest release ('$latest')"
+            echo "REFUSED: could not read the pin ('$pin') or the newest build ('$latest')"
             echo "NEXT: run clef-pins again by hand; if it fails again, check the SERVER pin in pact/tools/clef.mjs and GitHub's status. Never add a token (ADR 0200)."
             exit 1
           fi
-          if [ "$pin" = "$latest" ]; then line="current: ggml-org/llama.cpp $pin"; else line="NEWER: ggml-org/llama.cpp $pin -> $latest (report only: the bump PR picks a build at least 14 days old, ADR 0166)"; fi
+          if [ "$pin" = "$latest" ]; then line="current: ggml-org/llama.cpp $pin"; else line="NEWER: ggml-org/llama.cpp $pin -> $latest (report only: the pin PR picks a build at least 14 days old, ADR 0166)"; fi
           echo "$line" | tee -a "$GITHUB_STEP_SUMMARY"
