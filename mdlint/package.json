@@ -4,5 +4,8 @@
   "description": "The Markdown linter CI's gate job runs after the suite (PACT-316). Never installed on a user's machine; see mdlint/check.mjs.",
   "devDependencies": {
     "markdownlint-cli2": "0.24.2"
+  },
+  "overrides": {
+    "katex": "0.19.1"
   }
 }
