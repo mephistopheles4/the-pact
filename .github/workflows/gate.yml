@@ -71,13 +71,13 @@
 # it waits on this whole workflow.
 #
 # Each job's timeout-minutes is a budget, not a cap (PACT-329): 1.5 times the
-# slowest of the job's sampled runs on main, rounded up to a whole minute, with
-# its source beside it. Runners vary by about 37% (3cee72bd against
-# f896b98a), so a healthy run that much slower than the slowest sample still
-# fits; the median would not have held that for gate-macos or gate-windows. A job that slows past its budget is
-# cancelled at the limit, and its check names the job, where a cap several
-# times its run time let a job slow unseen. A change that makes a job slower
-# on purpose measures it on its own pull request and moves the budget with it.
+# slowest of the job's sampled runs, main and pull requests alike, rounded up
+# to a whole minute, with its source beside it. Runners vary by about 37%
+# (3cee72bd against f896b98a), so a healthy run that much slower than the
+# slowest sample still fits. A job that slows past its budget is cancelled at
+# the limit, and its check names the job, where a cap several times its run
+# time let a job slow unseen. A change that makes a job slower on purpose
+# measures it on its own pull request and moves the budget with it.
 #
 # Locked down for a public repo: a read-only token, no secrets, no
 # pull_request_target, each action pinned to a full commit SHA, and the
@@ -102,7 +102,8 @@ jobs:
   audit:
     name: audit
     runs-on: ubuntu-24.04
-    # Budget: 2 min, the floor for a job that only sets up and runs one command; it ran 7-14 s on main runs 2891e897, defafb7a, 5e067a3c (after PACT-326).
+    # Budget: 2 min, the floor for a job that only sets up and runs one command; its slowest was 17 s
+    #   of the 15 successful runs of this workflow after PACT-326 merged (main and pull requests, 2026-12-20).
     timeout-minutes: 2
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -116,9 +117,8 @@ jobs:
   gate:
     name: gate
     runs-on: ubuntu-24.04
-    # Budget: 1.5 times its slowest of 3m23s, 3m58s, 3m33s on main runs 2891e897, defafb7a, 5e067a3c (after PACT-326), 3m58s, rounded up,
-    # plus a minute: its own pull request run took 5m03s of 6 (decision 578).
-    timeout-minutes: 7
+    # Budget: 1.5 times its slowest, 6m50s, of the 15 successful runs of this workflow after PACT-326 merged (main and pull requests, 2026-12-20), rounded up.
+    timeout-minutes: 11
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -158,7 +158,7 @@ jobs:
   gate-macos:
     name: gate-macos
     runs-on: macos-15
-    # Budget: 1.5 times its slowest of 6m28s, 8m03s, 6m42s on main runs 2891e897, defafb7a, 5e067a3c (after PACT-326), 8m03s, rounded up.
+    # Budget: 1.5 times its slowest, 8m17s, of the 15 successful runs of this workflow after PACT-326 merged (main and pull requests, 2026-12-20), rounded up.
     timeout-minutes: 13
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -185,8 +185,8 @@ jobs:
   gate-windows:
     name: gate-windows
     runs-on: windows-2025
-    # Budget: 1.5 times its slowest of 16m01s, 17m08s, 18m49s on main runs 2891e897, defafb7a, 5e067a3c (after PACT-326), 18m49s, rounded up.
-    timeout-minutes: 29
+    # Budget: 1.5 times its slowest, 20m28s, of the 15 successful runs of this workflow after PACT-326 merged (main and pull requests, 2026-12-20), rounded up.
+    timeout-minutes: 31
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -214,7 +214,7 @@ jobs:
   gate-node26:
     name: gate-node26
     runs-on: ubuntu-24.04
-    # Budget: 1.5 times its slowest of 3m48s, 4m33s, 3m47s on main runs 2891e897, defafb7a, 5e067a3c (after PACT-326), 4m33s, rounded up.
+    # Budget: 1.5 times its slowest, 4m33s, of the 15 successful runs of this workflow after PACT-326 merged (main and pull requests, 2026-12-20), rounded up.
     timeout-minutes: 7
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
