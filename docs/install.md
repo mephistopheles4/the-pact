@@ -1153,8 +1153,9 @@ format, get the active rules from a `pact-guard` hook the install adds.
   `agent-identity` is on. In Claude Code the hook judges the whole table too:
   signet's rows, and the cleaner's where it is on, by the program's base name in
   lower case, past wrappers such as `env` or `timeout` and in every segment of a
-  command. A table ask row asks as Claude Code's own ask does, which
-  `bypassPermissions` skips. An identity deny wins over a table ask in every
+  command. A table ask row answers `ask`, which sends the call to
+  Claude Code's prompt; its docs don't say whether `bypassPermissions` skips a
+  hook's `ask`, though it never skips a settings ask rule. An identity deny wins over a table ask in every
   harness, so an ask row in the same command never turns it into a prompt.
 - **What it writes.** `~/.pact/guard/`: the shared guard (`guard.mjs`),
   `rules.json` (adding `"identity": { "enabled": true, "posterOn": <boolean>, "providers": { ... } }`

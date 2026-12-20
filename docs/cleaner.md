@@ -293,7 +293,7 @@ you before the command runs, even in auto mode. In Codex and Antigravity, the
 install writes the same `cleaner-override` rule into the cross-harness guard
 hook (`~/.pact/guard/rules.json`), where Antigravity prompts (`force_ask`) and
 Codex denies (telling the session to ask you to run it in a terminal). It is a
-speed bump, not a boundary: `bypassPermissions` skips it in Claude Code, an
+speed bump, not a boundary: in Claude Code an
 installed mod or permission-prompt tool can approve the call past it with no
 prompt unless managed settings or a Team or Enterprise login is in place, and a
 spelling outside its pattern gets past it.
