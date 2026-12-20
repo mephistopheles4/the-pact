@@ -65,7 +65,8 @@ A provider keeps its manager until you move it in signet (see [signet](signet.md
 ## Where things are kept
 
 - **The client id and secret:** in your password manager, read through signet at each mint. `~/.pact/linear-app.json` keeps only their references, each entry in its provider's scheme (`pass://` or `op://`).
-- **The token:** in Credential Manager on Windows, the Keychain on macOS, or a Secret Service on Linux and WSL. After `setup --store file` on Linux, it is in clear text in `~/.local/share/the-pact-linear-app/`, and in your backups.
+- **The token:** in Credential Manager on Windows, the Keychain on macOS, or a Secret Service on Linux and WSL. On Windows it is kept with Enterprise persistence, so a roaming profile, AppData folder redirection or the domain's Credential Roaming copies it off the machine; setup says so in a `NOTE:` line. After `setup --store file` on Linux, it is in clear text in `~/.local/share/the-pact-linear-app/`, and in your backups.
+- **If a call refuses `store-migrate`:** the key store could not copy a Secret Service item to its new name. The old item is untouched and still read, so keep going; if it repeats, run `status` and tell the owner.
 - **The mint lock:** `~/.pact/linear-app/<provider>.lock`, taken by every mint so two never revoke each other's token. One over 120 seconds old, or whose process is gone, is taken over. `mint` waits up to 30 seconds for it, then refuses `lock/held`.
 - **The entries:**
   - Claude Code's runs `header` as the connector's header helper;
