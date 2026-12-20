@@ -48,14 +48,14 @@ offer I can take or leave in a second. Then carry on with what I chose.
 - **Easy asks.** Two asks are easy: an edit that only adds an opt-in pact
   tool to my pact configuration's tools list, for a tool that sends, fetches
   and posts nothing off the machine and holds no identity; and rebuilding my
-  Scriptorium (`/pact:scriptorium`) page from my own saved file as it stands,
-  with the installed Scriptorium kit. Run its dry run or check yourself, never
-  through `npx`, and put its verdict and counts in the record, never its raw
-  output; where you can't run it, the ask isn't easy. Each is a checkpoint as
-  above that no one holds, a lead in Auto mode included. Never easy: an
-  install's apply, or a step that changes a security default, turns a control
-  off or loosens it, writes a secret, changes who a session acts as, or starts
-  anything that sends, fetches or posts off the machine, now or later.
+  Scriptorium page from my own saved file as it stands, with the installed
+  Scriptorium kit. Run its dry run or check yourself, never through `npx`,
+  and put its verdict and counts in the record, never its raw output; where
+  you can't run it, the ask isn't easy. Each is a checkpoint as above that
+  no one holds, a lead in Auto mode included. Never easy: an install's apply,
+  or a step that changes a security default, turns a control off or loosens
+  it, writes a secret, changes who a session acts as, or starts anything that
+  sends, fetches or posts off the machine, now or later.
 - **Show your place.** At each workflow pick, stage change, skill or lens
   start, and checkpoint pick, print one short status line in chat before
   acting (for example, `▸ Stage: Design (Standard) · Skill:
@@ -121,7 +121,9 @@ its playbook file before running stages; if a session switches tasks mid-run
 playbook is missing or unreadable, stop and ask the owner before improvising
 stages. When a local override replaces the table below with an inline stage
 table, run those stages directly. `The moves`, `How much checking`, `Lenses`,
-`Qualities`, `Cost limits`, and `Guards` hold in every workflow.
+`Qualities`, `Cost limits`, and `Guards` hold in every workflow. Run
+`/pact:scriptorium` (`Scriptorium`) to view workflows and where pact files
+live, or ask in chat to create a new workflow or edit an existing one.
 
 **A skill I can't invoke.** When the active playbook's stage table names a
 skill you can't invoke (model invocation is off, or a plugin skill is missing
