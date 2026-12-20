@@ -7,7 +7,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { plantModule } from './gate-files.mjs';
-import { applyBound, commitAll, home, install, listTree, makeRepo, refused, sharedRepo } from './install-harness.mjs';
+import { applyBound, applyBoundInProcess, commitAll, home, installInProcess, listTree, makeRepo, refused, sharedRepo } from './install-harness.mjs';
 import { OVERLAY, RETIRED_RULES, overlayWith, shown } from './settings-rules.mjs';
 import { TERMINAL_ASK } from '../install-core.mjs';
 
@@ -25,11 +25,11 @@ function readLive(h) {
 // #265 C7: an install into a home whose settings hold every retired rule
 // names each removal in the dry run, adds only the terminal ask rule (PACT-240), takes them all out on
 // --apply, keeps the owner's own rule, and the next dry run is quiet.
-test('--apply removes the retired ask rules, keeps the owner\'s own, sets auto mode, verifies it, and the next dry run is quiet', t => {
+test('--apply removes the retired ask rules, keeps the owner\'s own, sets auto mode, verifies it, and the next dry run is quiet', async t => {
   const repo = sharedRepo();
   const h = home(t);
   writeLive(h, { permissions: { ask: [...RETIRED_RULES, 'Bash(git push *)'] } });
-  const dry = install(repo, h);
+  const dry = await installInProcess(repo, h);
   assert.equal(dry.code, 0, dry.out);
   assert.match(dry.stdout, new RegExp(`^NOTE: settings\\.json holds ${RETIRED_RULES.length} of the pact's retired ask rules; --apply removes them\\.$`, 'm'), dry.out);
   const removed = dry.stdout.split('\n').filter(l => l.startsWith('  - permissions.ask: '));
@@ -41,7 +41,7 @@ test('--apply removes the retired ask rules, keeps the owner\'s own, sets auto m
   assert.deepEqual(live.permissions.ask, ['Bash(git push *)', ...TERMINAL_ASK]);
   assert.equal(live.permissions.defaultMode, 'auto');
   assert.match(r.stdout, /^OK {7}settings\.json \(auto mode, no retired ask rules\)$/m, r.out);
-  const again = install(repo, h);
+  const again = await installInProcess(repo, h);
   assert.equal(again.code, 0, again.out);
   assert.match(again.stdout, /^settings\.json: unchanged$/m, again.out);
   // The pact's default's security-defaults line shows on every dry run with no configuration of your own (#183 T4a); no other warning does.
@@ -52,7 +52,7 @@ test('--apply removes the retired ask rules, keeps the owner\'s own, sets auto m
   assert.doesNotMatch(again.stdout, /retired ask rules/m, again.out);
 });
 // #464 T2: the overlay no longer sets these keys; a live file that holds them keeps them.
-test('--apply keeps the keys #464 cut from the overlay in a live file that holds them', t => {
+test('--apply keeps the keys #464 cut from the overlay in a live file that holds them', async t => {
   const repo = sharedRepo();
   const h = home(t);
   const mine = {
@@ -66,7 +66,7 @@ test('--apply keeps the keys #464 cut from the overlay in a live file that holds
     skipWorkflowUsageWarning: false,
   };
   writeLive(h, mine);
-  const r = applyBound(repo, h);
+  const r = await applyBoundInProcess(repo, h);
   assert.equal(r.code, 0, r.out);
   const live = readLive(h);
   for (const k of Object.keys(mine)) assert.deepEqual(live[k], mine[k], k);
@@ -74,15 +74,15 @@ test('--apply keeps the keys #464 cut from the overlay in a live file that holds
   assert.equal(live.skipAutoPermissionPrompt, true);
 });
 
-test('a live file the merge cannot read draws a plain warning, and -Apply refuses before writing anything', t => {
+test('a live file the merge cannot read draws a plain warning, and -Apply refuses before writing anything', async t => {
   const repo = sharedRepo();
   const h = home(t);
   writeLive(h, '[1]\n');
-  const dry = install(repo, h);
+  const dry = await installInProcess(repo, h);
   assert.match(dry.stdout, /^WARN: settings\.json is not a strict JSON object/m, dry.out);
   // PACT-240: the terminal ask rule is not added to a file left untouched, and the dry run names it.
   assert.ok(dry.stdout.includes(`WARN: settings.json is left untouched, so the ask rule on typing into your terminal is not added: ${TERMINAL_ASK.join(', ')}`), dry.out);
-  const r = install(repo, h, { apply: true });
+  const r = await installInProcess(repo, h, { apply: true });
   refused(r);
   assert.match(r.stdout, /settings\.json/, r.out);
   assert.deepEqual(listTree(h), ['.claude', join('.claude', 'settings.json')]);
@@ -90,7 +90,7 @@ test('a live file the merge cannot read draws a plain warning, and -Apply refuse
 });
 
 // PACT-240: the terminal ask rule stays while Claude Code is in, and goes with it; the owner's own copy stays.
-test('the terminal ask rule is recorded, kept on a second install, and taken out with Claude Code; an identical rule the owner wrote stays', t => {
+test('the terminal ask rule is recorded, kept on a second install, and taken out with Claude Code; an identical rule the owner wrote stays', async t => {
   const repo = sharedRepo();
   const withCodex = ask => {
     const h = home(t);
@@ -103,33 +103,33 @@ test('the terminal ask rule is recorded, kept on a second install, and taken out
   const recordedAsk = h => JSON.parse(readFileSync(join(h, '.pact', 'install.json'), 'utf8')).entries.filter(e => e.key === 'permissions.ask').map(e => e.value);
   const h = withCodex(['Bash(mine)']);
   config(h, ['claude', 'codex']);
-  const first = applyBound(repo, h);
+  const first = await applyBoundInProcess(repo, h);
   assert.equal(first.code, 0, first.out);
   assert.deepEqual(readLive(h).permissions.ask, ['Bash(mine)', ...TERMINAL_ASK]);
   assert.deepEqual(recordedAsk(h), [...TERMINAL_ASK]);
-  const again = install(repo, h);
+  const again = await installInProcess(repo, h);
   assert.equal(again.code, 0, again.out);
   assert.doesNotMatch(again.stdout, /permissions\.ask: mcp__terminal/, again.out);
   config(h, ['codex']);
-  const out = install(repo, h);
+  const out = await installInProcess(repo, h);
   assert.ok(out.stdout.includes(`  - permissions.ask: ${TERMINAL_ASK[0]}`), out.out);
-  const off = applyBound(repo, h);
+  const off = await applyBoundInProcess(repo, h);
   assert.equal(off.code, 0, off.out);
   assert.deepEqual(readLive(h).permissions.ask, ['Bash(mine)']);
   // The bad case: a copy the owner wrote before any install is not the pact's, so taking Claude Code out leaves it.
   const own = withCodex([...TERMINAL_ASK]);
   config(own, ['claude', 'codex']);
-  const ownIn = applyBound(repo, own);
+  const ownIn = await applyBoundInProcess(repo, own);
   assert.equal(ownIn.code, 0, ownIn.out);
   assert.deepEqual(recordedAsk(own), [], 'the owner\'s copy is not recorded');
   config(own, ['codex']);
-  const ownOut = applyBound(repo, own);
+  const ownOut = await applyBoundInProcess(repo, own);
   assert.equal(ownOut.code, 0, ownOut.out);
   assert.deepEqual(readLive(own).permissions.ask, [...TERMINAL_ASK]);
 });
 
 // ADR 0094: a home install with no configuration renders the pact's default, so its apply carries the rendered hash.
-test('canary: the install never prints a live value, a live env name, a live permission entry or a live key value', t => {
+test('canary: the install never prints a live value, a live env name, a live permission entry or a live key value', async t => {
   const C = 'CANARYlive';
   const repo = sharedRepo();
   const h = home(t);
@@ -140,10 +140,10 @@ test('canary: the install never prints a live value, a live env name, a live per
     outputStyle: `${C}style`,
     theme: `${C}theme`,
   });
-  const dry = install(repo, h);
+  const dry = await installInProcess(repo, h);
   assert.equal(dry.code, 0, dry.out);
   assert.ok(!dry.out.includes(C), dry.out);
-  const r = applyBound(repo, h);
+  const r = await applyBoundInProcess(repo, h);
   assert.equal(r.code, 0, r.out);
   assert.ok(!r.out.includes(C), r.out);
 });
@@ -154,27 +154,27 @@ function plantSeamA(root, from, to) {
   plantModule(join(root, 'gate'), 'seam-a', from, to);
 }
 
-test('bad case: a seam A that reports another overlay hash refuses', t => {
+test('bad case: a seam A that reports another overlay hash refuses', async t => {
   const repo = makeRepo(t, root => plantSeamA(root, '// @@TEST-SETTINGS-HOOK@@', "settingsHash = '0'.repeat(64);"));
   const h = home(t);
-  const r = install(repo, h, { apply: true });
+  const r = await installInProcess(repo, h, { apply: true });
   refused(r);
   assert.match(r.stdout, /^REFUSED: the settings overlay's hash does not match the one the check passed\./m, r.out);
 });
 
-test('bad case: a banned key in the committed overlay refuses, and -Apply changes nothing', t => {
+test('bad case: a banned key in the committed overlay refuses, and -Apply changes nothing', async t => {
   const repo = makeRepo(t);
   writeFileSync(join(repo, OVERLAY), overlayWith(o => (o.statusLine = { type: 'command', command: 'x' })));
   commitAll(repo);
   const h = home(t);
-  const r = install(repo, h, { apply: true });
+  const r = await installInProcess(repo, h, { apply: true });
   refused(r);
   assert.match(r.stdout, /^seam-a\| FAIL settings-banned: pact\/settings\.overlay\.json: .*\(statusLine\)$/m, r.out);
   assert.throws(() => readFileSync(join(h, '.claude', 'settings.json')));
 });
 
 // ADR 0094: a home install with no configuration renders the pact's default, so its apply carries the rendered hash.
-test('bad case: an -Apply whose written settings lack the guard reports a mismatch and exits non-zero', t => {
+test('bad case: an -Apply whose written settings lack the guard reports a mismatch and exits non-zero', async t => {
   // The merge writes what settingsText returns (#153, S8); planted to write an empty object.
   const repo = makeRepo(t, root => {
     const p = join(root, 'gate', 'install-core.mjs');
@@ -185,14 +185,14 @@ test('bad case: an -Apply whose written settings lack the guard reports a mismat
   });
   const h = home(t);
   writeLive(h, { theme: 'dark' });
-  const r = applyBound(repo, h);
+  const r = await applyBoundInProcess(repo, h);
   assert.notEqual(r.code, 0, r.out);
   // #265 C6
   assert.match(r.stdout, /^MISMATCH settings\.json \(auto mode is off or a retired ask rule remains\)$/m, r.out);
 });
 
-test('the dry run no longer says the overlay is unchecked', t => {
-  const r = install(sharedRepo(), home(t));
+test('the dry run no longer says the overlay is unchecked', async t => {
+  const r = await installInProcess(sharedRepo(), home(t));
   assert.equal(r.code, 0, r.out);
   assert.doesNotMatch(r.stdout, /not checked until #34/);
 });

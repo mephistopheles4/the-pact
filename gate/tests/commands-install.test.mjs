@@ -8,7 +8,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { applyBound, WIN, home, install, listTree, makeRepo, passed, refused, wrapCheck, total } from './install-harness.mjs';
+import { applyBound, applyBoundInProcess, home, installInProcess, listTree, makeRepo, passed, refused, total, WIN, wrapCheck } from './install-harness.mjs';
 import { plantNoDefault } from './gate-files.mjs';
 
 const FINIS = ['---', 'description: Wrap this session up.', 'disable-model-invocation: true', '---', '', 'Wrap the session up, step by step.', ''].join('\n');
@@ -38,9 +38,9 @@ function dryRunHash(r) {
 }
 
 /** An --apply that refused, leaving the home folder exactly as it was. */
-function refusedUnchanged(repo, h, says) {
+async function refusedUnchanged(repo, h, says) {
   const before = listTree(h);
-  const r = install(repo, h, { apply: true, extra: ['--rendered-hash', 'a'.repeat(64)] });
+  const r = await installInProcess(repo, h, { apply: true, extra: ['--rendered-hash', 'a'.repeat(64)] });
   refused(r, says);
   assert.deepEqual(listTree(h), before, 'a refused install changes nothing');
   return r;
@@ -49,22 +49,22 @@ function refusedUnchanged(repo, h, says) {
 // ------------------------------------------------------------ the first-install line
 
 // #PACT-162 C5
-test('the first apply ends with the setup line before its result, the next does not, and neither does a first one with the offer or the command off', t => {
+test('the first apply ends with the setup line before its result, the next does not, and neither does a first one with the offer or the command off', async t => {
   const repo = repoWithFinis(t);
   const line = 'New here? Run /pact:inscribe in a project to set it up (pact-inscribe in Codex and Antigravity).';
   const lines = r => r.stdout.trimEnd().split(/\r?\n/);
   const h = home(t);
-  const first = applyBound(repo, h, { fresh: true });
+  const first = await applyBoundInProcess(repo, h, { fresh: true });
   passed(first);
   assert.deepEqual(lines(first).slice(-2), [line, 'RESULT: pass']);
   assert.equal(lines(first).filter(l => l === line).length, 1);
-  const next = applyBound(repo, h, { fresh: true });
+  const next = await applyBoundInProcess(repo, h, { fresh: true });
   passed(next);
   assert.ok(!lines(next).includes(line), next.out);
   const off = homeWith(t);
   writeFileSync(join(off, '.pact', 'config.json'), '{"schema": 1, "settings": {"setup-offer": false}}\n');
   for (const [why, quiet] of [['the offer', off], ['the command', homeWith(t, undefined, ['inscribe'])]]) {
-    const r = applyBound(repo, quiet, { fresh: true });
+    const r = await applyBoundInProcess(repo, quiet, { fresh: true });
     passed(r);
     assert.ok(!lines(r).includes(line), `${why} is off`);
   }
@@ -73,13 +73,13 @@ test('the first apply ends with the setup line before its result, the next does 
 // ------------------------------------------------------------ the happy path (C2, C3)
 
 // #PACT-141 C2, C3
-test('C2/C3: default commands install under commands/pact/, make-it-so is opt-in, commandsOff deletes a default, and legacy config gets an upgrade NOTE', t => {
+test('C2/C3: default commands install under commands/pact/, make-it-so is opt-in, commandsOff deletes a default, and legacy config gets an upgrade NOTE', async t => {
   const repo = repoWithFinis(t);
   const defaults = ['banish', 'chronicle', 'decipher', 'finis', 'help', 'inscribe', 'scriptorium', 'scry', 'trace', 'winnow'];
 
   // Fresh install with no commands key: installs all 10 defaults, omits make-it-so, and emits no upgrade NOTE.
   const hDefault = home(t);
-  const dryDefault = install(repo, hDefault);
+  const dryDefault = await installInProcess(repo, hDefault);
   passed(dryDefault);
   assert.doesNotMatch(dryDefault.stdout, /NOTE: default pact commands now install automatically/, dryDefault.out);
   passed(applyBound(repo, hDefault, { fresh: true }));
@@ -87,13 +87,13 @@ test('C2/C3: default commands install under commands/pact/, make-it-so is opt-in
 
   // Empty commands array with no commandsOff emits the upgrade NOTE.
   const hEmpty = homeWith(t, []);
-  const dryEmpty = install(repo, hEmpty);
+  const dryEmpty = await installInProcess(repo, hEmpty);
   passed(dryEmpty);
   assert.match(dryEmpty.stdout, /^ {2}NOTE: default pact commands now install automatically \([^)]*\); add any you do not want to "commandsOff" in \.pact\/config\.json\.\r?$/m, dryEmpty.out);
 
   // Opt in make-it-so beside defaults: WARN line + file under .claude/commands/pact/make-it-so.md.
   const h = homeWith(t, ['make-it-so']);
-  const dry = install(repo, h);
+  const dry = await installInProcess(repo, h);
   passed(dry);
   assert.match(dry.stdout, /^ {2}\/pact:make-it-so: on \(opt-in\)\r?$/m, dry.out);
   assert.match(dry.stdout, /^ {2}\/pact:finis: on \(default\)\r?$/m, dry.out);
@@ -101,7 +101,7 @@ test('C2/C3: default commands install under commands/pact/, make-it-so is opt-in
   assert.match(dry.stdout, /^ {2}NOTE: default pact commands now install automatically \([^)]*\); add any you do not want to "commandsOff" in \.pact\/config\.json\.\r?$/m, dry.out);
   assert.match(dry.stdout, /^ {2}WARN: the user configuration turns on the pact command \/pact:make-it-so; it installs as commands\/pact\/make-it-so\.md in each harness's commands folder, or as skill pact-make-it-so in ~\/\.pact\/skills\.\r?$/m, dry.out);
   assert.match(dry.stdout, /^Add: \d+\r?\n(?: {2}.*\r?\n)* {2}\.claude\/commands\/pact\/finis\.md\r?$/m, dry.out);
-  passed(install(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(dry)] }));
+  passed(await installInProcess(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(dry)] }));
   assert.equal(readFileSync(join(h, '.claude', 'commands', 'pact', 'finis.md'), 'utf8'), FINIS);
   assert.ok(existsSync(join(h, '.claude', 'commands', 'pact', 'make-it-so.md')), 'opt-in make-it-so installed');
   const record = JSON.parse(readFileSync(join(h, '.pact', 'install.json'), 'utf8'));
@@ -109,19 +109,19 @@ test('C2/C3: default commands install under commands/pact/, make-it-so is opt-in
 
   // Turning off finis via commandsOff and dropping make-it-so deletes both files.
   writeFileSync(join(h, '.pact', 'config.json'), `${JSON.stringify({ schema: 1, commands: [], commandsOff: ['finis'] })}\n`);
-  const dry2 = install(repo, h);
+  const dry2 = await installInProcess(repo, h);
   passed(dry2);
   assert.match(dry2.stdout, /^Delete: 2\r?\n(?: {2}\.claude\/commands\/pact\/(?:finis|make-it-so)\.md\r?\n){2}/m, dry2.out);
   assert.equal(total(dry2, 'Delete'), 2, dry2.out);
   assert.match(dry2.stdout, /^ {2}\/pact:finis: off \(disabled in commandsOff\)\r?$/m, dry2.out);
   assert.doesNotMatch(dry2.stdout, /NOTE: default pact commands now install automatically/, dry2.out);
-  passed(install(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(dry2)] }));
+  passed(await installInProcess(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(dry2)] }));
   assert.ok(!existsSync(join(h, '.claude', 'commands', 'pact', 'finis.md')), 'the disabled default command is deleted');
   assert.ok(!existsSync(join(h, '.claude', 'commands', 'pact', 'make-it-so.md')), 'the dropped opt-in command is deleted');
 });
 
 // #PACT-141 C3, C4
-test('C3/C4: legacy config ["scry", "finis"] upgrades flat recorded commands/skills to pact: namespace and deletes old flat paths', t => {
+test('C3/C4: legacy config ["scry", "finis"] upgrades flat recorded commands/skills to pact: namespace and deletes old flat paths', async t => {
   const repo = repoWithFinis(t);
   const h = homeWith(t, ['scry', 'finis']);
   mkdirSync(join(h, '.gemini', 'config'), { recursive: true });
@@ -150,10 +150,10 @@ test('C3/C4: legacy config ["scry", "finis"] upgrades flat recorded commands/ski
   };
   writeFileSync(join(h, '.pact', 'install.json'), `${JSON.stringify(seedRecord, null, 2)}\n`);
 
-  const dry = install(repo, h);
+  const dry = await installInProcess(repo, h);
   passed(dry);
   assert.match(dry.stdout, /^ {2}NOTE: default pact commands now install automatically \([^)]*\); add any you do not want to "commandsOff" in \.pact\/config\.json\.\r?$/m, dry.out);
-  passed(applyBound(repo, h, { fresh: true }));
+  passed(await applyBoundInProcess(repo, h, { fresh: true }));
 
   for (const [rel] of seedFiles) {
     assert.ok(!existsSync(join(h, ...rel.split('/'))), `old flat file deleted: ${rel}`);
@@ -175,40 +175,40 @@ test('C3/C4: legacy config ["scry", "finis"] upgrades flat recorded commands/ski
 // ------------------------------------------------------------ refusals against the live home folder (S8)
 
 // #PACT-141 C4
-test('bad case: a live file at a command path the record does not list refuses, and is left alone', t => {
+test('bad case: a live file at a command path the record does not list refuses, and is left alone', async t => {
   const repo = repoWithFinis(t);
   const h = homeWith(t, ['finis']);
   mkdirSync(join(h, '.claude', 'commands', 'pact'), { recursive: true });
   writeFileSync(join(h, '.claude', 'commands', 'pact', 'finis.md'), 'my own finis\n');
-  const dry = install(repo, h);
+  const dry = await installInProcess(repo, h);
   refused(dry, /^REFUSED: \.claude\/commands\/pact\/finis\.md already exists, and the install record does not list it, so the pact did not put it there\. Move it, or add finis to commandsOff in \.pact\/config\.json \(and remove it from commands if listed\)\./m);
-  refusedUnchanged(repo, h, /^REFUSED: \.claude\/commands\/pact\/finis\.md already exists/m);
+  await refusedUnchanged(repo, h, /^REFUSED: \.claude\/commands\/pact\/finis\.md already exists/m);
   assert.equal(readFileSync(join(h, '.claude', 'commands', 'pact', 'finis.md'), 'utf8'), 'my own finis\n');
 });
 
 // #PACT-141 C4
-test('bad case: a same-named skill folder refuses, in the dry run and on --apply, naming it home-relative', t => {
+test('bad case: a same-named skill folder refuses, in the dry run and on --apply, naming it home-relative', async t => {
   const repo = repoWithFinis(t);
   const h = homeWith(t, ['finis']);
   mkdirSync(join(h, '.claude', 'skills', 'pact-finis'), { recursive: true });
   writeFileSync(join(h, '.claude', 'skills', 'pact-finis', 'SKILL.md'), 'mine\n');
-  const dry = install(repo, h);
+  const dry = await installInProcess(repo, h);
   refused(dry, /^REFUSED: \.claude\/skills\/pact-finis exists in your home folder, and Claude Code would run that skill in place of the pact command \/pact:finis\. Rename or move it, or add finis to commandsOff in \.pact\/config\.json \(and remove it from commands if listed\)\./m);
   assert.ok(!dry.stdout.split('\n').find(l => l.startsWith('REFUSED: ')).includes(h), 'the refusal names no full path');
-  refusedUnchanged(repo, h, /^REFUSED: \.claude\/skills\/pact-finis exists/m);
+  await refusedUnchanged(repo, h, /^REFUSED: \.claude\/skills\/pact-finis exists/m);
 });
 
 // #PACT-141 C4
-test('bad case: a same-named skill that is a plain file refuses', t => {
+test('bad case: a same-named skill that is a plain file refuses', async t => {
   const repo = repoWithFinis(t);
   const h = homeWith(t, ['finis']);
   mkdirSync(join(h, '.claude', 'skills'));
   writeFileSync(join(h, '.claude', 'skills', 'pact-finis'), 'mine\n');
-  refusedUnchanged(repo, h, /^REFUSED: \.claude\/skills\/pact-finis exists in your home folder/m);
+  await refusedUnchanged(repo, h, /^REFUSED: \.claude\/skills\/pact-finis exists in your home folder/m);
 });
 
 // #PACT-141 C4
-test('bad case: a same-named skill that is a dangling link refuses, read without following it', t => {
+test('bad case: a same-named skill that is a dangling link refuses, read without following it', async t => {
   const repo = repoWithFinis(t);
   const h = homeWith(t, ['finis']);
   mkdirSync(join(h, '.claude', 'skills'));
@@ -219,23 +219,23 @@ test('bad case: a same-named skill that is a dangling link refuses, read without
     if (e.code === 'EPERM' || e.code === 'EACCES') return t.skip('this account may not make a link here');
     throw e;
   }
-  refusedUnchanged(repo, h, /^REFUSED: \.claude\/skills\/pact-finis exists in your home folder/m);
+  await refusedUnchanged(repo, h, /^REFUSED: \.claude\/skills\/pact-finis exists in your home folder/m);
 });
 
 // ------------------------------------------------------------ refusals of the list (S7, S8)
 
-test('bad case: a commands value that is not a list of pact commands refuses at the renderer', t => {
+test('bad case: a commands value that is not a list of pact commands refuses at the renderer', async t => {
   const repo = repoWithFinis(t);
   const h = homeWith(t, ['ship-it']);
-  const r = refusedUnchanged(repo, h, /^REFUSED: the renderer failed\./m);
+  const r = await refusedUnchanged(repo, h, /^REFUSED: the renderer failed\./m);
   assert.match(r.stdout, /^render\| FAIL config-commands: \.pact\/config\.json: commands names a command this pact does not have/m, r.out);
 });
 
 // #PACT-141 C2, C3
-test('bad case: a listed command that is not in this pact refuses at seam A', t => {
+test('bad case: a listed command that is not in this pact refuses at seam A', async t => {
   const repo = makeRepo(t, root => rmSync(join(root, 'pact', 'commands', 'make-it-so.md'), { force: true }));
   const h = homeWith(t, ['make-it-so']);
-  const r = refusedUnchanged(repo, h, /^REFUSED: the check failed\./m);
+  const r = await refusedUnchanged(repo, h, /^REFUSED: the check failed\./m);
   assert.match(r.stdout, /^seam-a\| FAIL commands-not-in-pact: --commands names make-it-so, but the stage holds no pact\/commands\/make-it-so\.md: it is not in this pact\r?$/m, r.out);
 });
 
@@ -251,57 +251,57 @@ const plantRunnerArgs = to => root => {
   writeFileSync(p, planted);
 };
 
-test('bad case: seam A given no --commands refuses', t => {
+test('bad case: seam A given no --commands refuses', async t => {
   const repo = repoWithFinis(t, plantRunnerArgs('[stage]'));
-  const r = refusedUnchanged(repo, homeWith(t, ['finis']), /^REFUSED: the check failed\./m);
+  const r = await refusedUnchanged(repo, homeWith(t, ['finis']), /^REFUSED: the check failed\./m);
   assert.match(r.stdout, /^seam-a\| FAIL commands-arg: no --commands/m, r.out);
 });
 
-test('bad case: seam A given --commands twice refuses', t => {
+test('bad case: seam A given --commands twice refuses', async t => {
   const repo = repoWithFinis(t, plantRunnerArgs("[stage, '--commands', 'finis', '--commands', 'finis']"));
-  const r = refusedUnchanged(repo, homeWith(t, ['finis']), /^REFUSED: the check failed\./m);
+  const r = await refusedUnchanged(repo, homeWith(t, ['finis']), /^REFUSED: the check failed\./m);
   assert.match(r.stdout, /^seam-a\| FAIL commands-arg: --commands is given more than once/m, r.out);
 });
 
-test('bad case: a render with no COMMANDS line refuses', t => {
+test('bad case: a render with no COMMANDS line refuses', async t => {
   const repo = repoWithFinis(t, root => wrapCheck(root, 'render-core', { after: "r.lines = r.lines.filter(l => !l.startsWith('COMMANDS '));" }));
-  refusedUnchanged(repo, homeWith(t, ['finis']), /^REFUSED: the renderer did not report which pact commands are on\./m);
+  await refusedUnchanged(repo, homeWith(t, ['finis']), /^REFUSED: the renderer did not report which pact commands are on\./m);
 });
 
 // #PACT-141 C3, render-commands-off-missing
-test('bad case: a render with no COMMANDS_OFF line refuses', t => {
+test('bad case: a render with no COMMANDS_OFF line refuses', async t => {
   const repo = repoWithFinis(t, root => wrapCheck(root, 'render-core', { after: "r.lines = r.lines.filter(l => !l.startsWith('COMMANDS_OFF '));" }));
-  refusedUnchanged(repo, homeWith(t, ['finis']), /^REFUSED: the renderer did not report which default pact commands are off\./m);
+  await refusedUnchanged(repo, homeWith(t, ['finis']), /^REFUSED: the renderer did not report which default pact commands are off\./m);
 });
 
-test('bad case: a render with two COMMANDS lines refuses', t => {
+test('bad case: a render with two COMMANDS lines refuses', async t => {
   const repo = repoWithFinis(t, root => wrapCheck(root, 'render-core', { after: "r.lines.splice(r.lines.length - 1, 0, 'COMMANDS finis');" }));
-  refusedUnchanged(repo, homeWith(t, ['finis']), /^REFUSED: the renderer reported two commands lines\./m);
+  await refusedUnchanged(repo, homeWith(t, ['finis']), /^REFUSED: the renderer reported two commands lines\./m);
 });
 
 // ADR 0094: a home install with no configuration renders the pact's default, so its apply carries the rendered hash.
-test('bad case: a render that names a command with CONFIG none refuses', t => {
+test('bad case: a render that names a command with CONFIG none refuses', async t => {
   // The renderer is also planted to skip the pact's default, so it reports CONFIG none (#183 T4a).
   const repo = repoWithFinis(t, root => {
     wrapCheck(root, 'render-core', { after: "r.lines = r.lines.map(l => (l === 'COMMANDS none' ? 'COMMANDS finis' : l));" });
     plantNoDefault(join(root, 'gate'));
   });
-  refusedUnchanged(repo, home(t), /^REFUSED: the renderer reported a pact command with no configuration\./m);
+  await refusedUnchanged(repo, home(t), /^REFUSED: the renderer reported a pact command with no configuration\./m);
 });
 
-test('bad case: seam A reading another list than the install refuses as a copy-set mismatch', t => {
+test('bad case: seam A reading another list than the install refuses as a copy-set mismatch', async t => {
   const repo = repoWithFinis(t, root => wrapCheck(root, 'seam-a-core', { before: "if (argv[1] === '--commands') argv[2] = 'none';" }));
-  refusedUnchanged(repo, homeWith(t, ['finis']), /^REFUSED: the check's copy set does not match the install's own reading of commit [0-9a-f]{40}\./m);
+  await refusedUnchanged(repo, homeWith(t, ['finis']), /^REFUSED: the check's copy set does not match the install's own reading of commit [0-9a-f]{40}\./m);
 });
 
-test('bad case: an extra copy-set pair refuses', t => {
+test('bad case: an extra copy-set pair refuses', async t => {
   const extra = "const h = process.getBuiltinModule('node:crypto').createHash('sha256').update(fs.readFileSync(argv[0] + '/pact/commands/finis.md')).digest('hex'); r.lines.splice(r.lines.findIndex(l => l.startsWith('SETTINGS ')), 0, 'INSTALL ' + h + ' pact/commands/finis.md @claude/commands/extra.md');";
   const repo = repoWithFinis(t, root => wrapCheck(root, 'seam-a-core', { after: extra }));
-  refusedUnchanged(repo, homeWith(t, ['finis']), /^REFUSED: the check's copy set does not match the install's own reading/m);
+  await refusedUnchanged(repo, homeWith(t, ['finis']), /^REFUSED: the check's copy set does not match the install's own reading/m);
 });
 
-test('bad case: a gate file listed for install outside the builder kit refuses', t => {
+test('bad case: a gate file listed for install outside the builder kit refuses', async t => {
   const plant = "r.lines.splice(r.lines.findIndex(l => l.startsWith('SETTINGS ')), 0, 'INSTALL ' + 'a'.repeat(64) + ' gate/seam-a-core.mjs .pact/builder/gate/seam-a-core.mjs');";
   const repo = repoWithFinis(t, root => wrapCheck(root, 'seam-a-core', { after: plant }));
-  refusedUnchanged(repo, homeWith(t, ['finis']), /^REFUSED: the check listed a gate file for install outside the builder kit: gate\/seam-a-core\.mjs\./m);
+  await refusedUnchanged(repo, homeWith(t, ['finis']), /^REFUSED: the check listed a gate file for install outside the builder kit: gate\/seam-a-core\.mjs\./m);
 });

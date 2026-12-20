@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { plantModule, plantNoDefault } from './gate-files.mjs';
 import { REPO, forClaude } from './text.mjs';
-import { home, install, listTree, makeRepo, refused, sharedRepo, total } from './install-harness.mjs';
+import { home, install, installInProcess, listTree, makeRepo, refused, sharedRepo, total } from './install-harness.mjs';
 
 const sha256 = b => createHash('sha256').update(b).digest('hex');
 const AGENT = readFileSync(join(REPO, 'pact', 'agents', 'integrity-lens.md'), 'utf8');
@@ -31,11 +31,11 @@ function dryRunHash(r) {
 }
 
 // #97, #PACT-135: overriding both lines installs and rolls back cleanly.
-test('a configured install writes the rendered integrity-lens, records its hash, and removing the setting puts the committed file back', t => {
+test('a configured install writes the rendered integrity-lens, records its hash, and removing the setting puts the committed file back', async t => {
   const repo = sharedRepo();
   const h = home(t);
   configure(h, { schema: 1, agents: { 'integrity-lens': { model: 'sonnet', effort: 'medium' } } });
-  const dry = install(repo, h);
+  const dry = await installInProcess(repo, h);
   assert.equal(dry.code, 0, dry.out);
   assert.match(dry.stdout, /^ {2}WARN: the user configuration sets integrity-lens to `sonnet`, medium effort\.\r?$/m, dry.out);
   assert.match(dry.stdout, /^seam-a\| RESULT: pass\r?$/m, dry.out);
@@ -46,30 +46,30 @@ test('a configured install writes the rendered integrity-lens, records its hash,
   const manifest = JSON.parse(readFileSync(join(h, '.pact', 'install.json'), 'utf8'));
   assert.equal(manifest.files.find(f => f.path === '.claude/agents/integrity-lens.md').sha256, sha256(want));
   assert.match(readFileSync(join(h, '.claude', 'CLAUDE.md'), 'utf8'), /^Agents set: integrity-lens \(sonnet, medium effort\)\.$/m);
-  const again = install(repo, h);
+  const again = await installInProcess(repo, h);
   assert.match(again.stdout, /^Nothing to do\.\r?$/m, again.out);
 
   // Removing the setting: the next install overwrites the live file with the committed bytes, with no drift.
   configure(h, { schema: 1, settings: { 'usage-pause': 90 } });
-  const dry2 = install(repo, h);
+  const dry2 = await installInProcess(repo, h);
   assert.equal(dry2.code, 0, dry2.out);
   assert.equal(total(dry2, 'Drift'), 0, dry2.out);
-  const r2 = install(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(dry2)] });
+  const r2 = await installInProcess(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(dry2)] });
   assert.equal(r2.code, 0, r2.out);
   assert.equal(readFileSync(join(h, '.claude', 'agents', 'integrity-lens.md'), 'utf8'), forClaude(readFileSync(join(repo, 'pact', 'agents', 'integrity-lens.md'), 'utf8')));
 });
 
 // #262: no setting is marked, in the dry run or the rules file; a person may run any agent on any model.
-test('a configured install sets a security-set lens and a shell lens: each WARN lists the setting plainly, and both files install', t => {
+test('a configured install sets a security-set lens and a shell lens: each WARN lists the setting plainly, and both files install', async t => {
   const repo = sharedRepo();
   const h = home(t);
   configure(h, { schema: 1, agents: { 'behaviour-lens': { model: 'sonnet' }, 'data-lens': { effort: 'high' }, 'integrity-lens': { effort: 'high' } } });
-  const dry = install(repo, h);
+  const dry = await installInProcess(repo, h);
   assert.equal(dry.code, 0, dry.out);
   assert.match(dry.stdout, /^ {2}WARN: the user configuration sets behaviour-lens to `sonnet`, low effort\.\r?$/m, dry.out);
   assert.match(dry.stdout, /^ {2}WARN: the user configuration sets data-lens to `planning`, high effort\.\r?$/m, dry.out);
   assert.match(dry.stdout, /^ {2}WARN: the user configuration sets integrity-lens to `planning`, high effort\.\r?$/m, dry.out);
-  const r = install(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(dry)] });
+  const r = await installInProcess(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(dry)] });
   assert.equal(r.code, 0, r.out);
   const set = (name, model, effort) => Buffer.from(readFileSync(join(repo, 'pact', 'agents', `${name}.md`), 'utf8').replace(/^model: .*$/m, `model: ${model}`).replace(/^effort: .*$/m, `effort: ${effort}`));
   assert.deepEqual(readFileSync(join(h, '.claude', 'agents', 'behaviour-lens.md')), set('behaviour-lens', 'sonnet', 'low'));
@@ -78,20 +78,20 @@ test('a configured install sets a security-set lens and a shell lens: each WARN 
   assert.match(rules, /^Agents set: behaviour-lens \(sonnet, low effort\), data-lens \(planning, high effort\), integrity-lens \(planning, high effort\)\.$/m);
   // Rollback: with the agents key gone, the next install puts back the committed files.
   configure(h, { schema: 1 });
-  const dry2 = install(repo, h);
+  const dry2 = await installInProcess(repo, h);
   assert.equal(dry2.code, 0, dry2.out);
-  const r2 = install(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(dry2)] });
+  const r2 = await installInProcess(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(dry2)] });
   assert.equal(r2.code, 0, r2.out);
   for (const a of ['behaviour-lens', 'data-lens', 'integrity-lens']) assert.equal(readFileSync(join(h, '.claude', 'agents', `${a}.md`), 'utf8'), forClaude(readFileSync(join(repo, 'pact', 'agents', `${a}.md`), 'utf8')));
 });
 
-test('bad case: an agent setting changed between the dry run and -Apply refuses by the rendered hash', t => {
+test('bad case: an agent setting changed between the dry run and -Apply refuses by the rendered hash', async t => {
   const repo = sharedRepo();
   const h = home(t);
   configure(h, { schema: 1, agents: { 'integrity-lens': { model: 'sonnet' } } });
-  const hash = dryRunHash(install(repo, h));
+  const hash = dryRunHash(await installInProcess(repo, h));
   configure(h, { schema: 1, agents: { 'integrity-lens': { model: 'opus', effort: 'low' } } });
-  const r = install(repo, h, { apply: true, extra: ['--rendered-hash', hash] });
+  const r = await installInProcess(repo, h, { apply: true, extra: ['--rendered-hash', hash] });
   refused(r);
   assert.match(r.stdout, /^REFUSED: the hash given with --rendered-hash is not the full hash/m, r.out);
   assert.ok(!existsSync(join(h, '.claude', 'agents')), 'the refused install wrote agents');
@@ -134,7 +134,7 @@ for (const [label, config, from, to, why] of [
   ['a body line changed in place of the frontmatter', SET, R_AGENT_WRITE, `  for (const a of agents) a.buf = Buffer.from(a.buf.toString('utf8').replace('# integrity-lens', 'model: sonnet'));\n${R_AGENT_WRITE}`, 'the rendered agent file differs from the committed one beyond its model and effort lines, or does not hold the reported values'],
 ]) {
   // #97, #PACT-135: a renderer output contradicting its AGENT report or committed bytes refuses.
-  test(`bad case: a renderer that reports ${label} refuses, and nothing is installed`, t => {
+  test(`bad case: a renderer that reports ${label} refuses, and nothing is installed`, async t => {
     // With no configuration, the renderer is also planted to skip the pact's default, so it reports CONFIG none (#183 T4a).
     const repo = makeRepo(t, root => {
       plantRenderer(root, from, to);
@@ -142,7 +142,7 @@ for (const [label, config, from, to, why] of [
     });
     const h = home(t);
     if (config) configure(h, config);
-    const r = install(repo, h, { apply: true, extra: config ? ['--rendered-hash', A64] : [] });
+    const r = await installInProcess(repo, h, { apply: true, extra: config ? ['--rendered-hash', A64] : [] });
     refused(r);
     assert.match(r.stdout, /^render\| RESULT: pass\r?$/m, r.out);
     assert.match(r.stdout, new RegExp(`^REFUSED: ${why.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\.`, 'm'), r.out);
