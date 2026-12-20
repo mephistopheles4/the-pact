@@ -28,5 +28,6 @@ the owner.
    over-abstraction.
 
 In both halves, keep all auth, crypto, input-validation, path/symlink,
-fail-closed, and boundary checks intact unless backed by a failing test or
+fail-closed, and boundary checks, and secret masking and redaction, and what
+keeps personal data out of logs and output, intact unless backed by a failing test or
 explicit owner sign-off (flag those rather than deleting them).
