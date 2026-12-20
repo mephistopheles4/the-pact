@@ -590,13 +590,13 @@ test('a worktree holding a session status file\'s cwd, or the cleaner\'s own, is
     });
   }
 
-  // #442 C16: the walk calls no lstat or stat (PACT-319: by behaviour, not by reading its source). The fake io has only readdir and readlink; node:fs's lstat and stat throw and count while the walk runs.
-  await t.test('C16: the walk makes no lstat or stat call, and the real-path call only on the folder it reached', st => {
+  // #442 C16: the walk calls no lstat, stat, realpath or access (PACT-319: by behaviour, not by reading its source). The fake io has only readdir and readlink; node:fs's lstat, stat, realpath and access throw and count while the walk runs, over trees that reach each of its branches.
+  await t.test('C16: the walk makes no lstat, stat, realpath or access call, and the real-path call only on the folder it reached', st => {
     const root = fresh(st);
     const fs = createRequire(import.meta.url)('node:fs');
     const calls = [];
     const saved = {};
-    for (const name of ['lstatSync', 'statSync']) {
+    for (const name of ['lstatSync', 'statSync', 'realpathSync', 'accessSync']) {
       saved[name] = fs[name];
       fs[name] = (...a) => {
         calls.push(name);
@@ -608,12 +608,17 @@ test('a worktree holding a session status file\'s cwd, or the cleaner\'s own, is
       Object.assign(fs, saved);
       syncBuiltinESMExports();
     });
-    const io = fakeIo(root, { [join(root, 'real')]: 'dir', [join(root, 'lnk')]: { link: 'real' }, [join(root, '.git')]: 'dir' });
+    const spec = { [join(root, 'real')]: 'dir', [join(root, 'lnk')]: { link: 'real' }, [join(root, 'abs')]: { link: join(root, 'real') }, [join(root, '.git')]: 'dir', [join(root, 'dev')]: 'other' };
+    const io = fakeIo(root, spec);
     const { seen, result } = spied(join(root, 'lnk', 'x'), io);
-    assert.deepEqual(calls, []);
     assert.deepEqual(seen, [join(root, 'real')]);
     assert.equal(result, join(root, 'real', 'x'));
     io.check();
+    // The other branches: a parent step, an absolute link, an entry that is no folder, a part no listing shows, a folder that cannot be listed, and a case-folded name.
+    for (const [p, platform, fail] of [[[root, 'lnk', '..', 'real', 'x'].join(sep)], [join(root, 'abs', 'x')], [join(root, 'dev', 'x')], [join(root, 'gone', 'x')], [join(root, 'real', 'x'), process.platform, { [join(root, 'real')]: 'EACCES' }], [join(root, 'REAL', 'x'), 'win32']]) {
+      spied(p, fakeIo(root, spec, { fail }), platform);
+    }
+    assert.deepEqual(calls, []);
   });
 });
 
@@ -2867,7 +2872,20 @@ test('PACT-170 C7: show over 2000 package links does work in line with the links
     ignoreModules(f);
     pnpm(f.add('big'), n);
     let count = 0;
+    // Real-path calls and git starts count too: walkTree calls node:fs's own real-path call on each folder it reaches.
+    const native = realpathSync.native;
+    realpathSync.native = (...a) => {
+      count += 1;
+      return native(...a);
+    };
+    t.after(() => {
+      realpathSync.native = native;
+    });
     const r = f.run(['show'], {
+      spawn: (file, args, opts) => {
+        count += 1;
+        return spawnSync(file, args, opts);
+      },
       readdir: (dir, opts) => {
         const list = readdirSync(dir, opts);
         count += 1 + list.length;
@@ -2882,6 +2900,7 @@ test('PACT-170 C7: show over 2000 package links does work in line with the links
         return lstatSync(p, opts);
       },
     });
+    realpathSync.native = native;
     assert.match(block(r.out, 'big'), new RegExp(`^ {2}package links: ${n + 1} inside node_modules`, 'm'), r.out);
     return count;
   };

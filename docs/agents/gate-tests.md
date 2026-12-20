@@ -301,7 +301,7 @@ CI's `audit` job runs [`gate/audit.mjs`](../../gate/audit.mjs): `npm audit` over
   payload. A helper touches no file and starts no process when imported.
 - **Wait for the event, not for a time.** A test that sleeps, times a step,
   or races a deadline of its own passes or fails by how busy the runner is.
-  Only `gate/tests/wait.mjs` names a timer; its `until(check, what)` takes no
+  Name a timer only in `gate/tests/wait.mjs`; its `until(check, what)` takes no
   time from the caller, and its one deadline, `HANG_MS`, only ends a hang.
   Instead of a time, in this order:
   1. Wait for what you check, with `until`.

@@ -3297,13 +3297,9 @@ test('PACT-143 C4: playbook switcher keeps untouched layout clean, skillStatus n
   const briefSeen = [];
   const origBriefAdd = briefCard.classList.add;
   briefCard.classList.add = function (cls) { briefSeen.push(cls); return origBriefAdd.call(this, cls); };
-  // The switched run stops at its next timer, which is due within 450 ms of the clock; until it has, a click starts nothing.
-  // The clock moves past it once and no further, so a run the switch did not stop would still be running, and this waits out HANG_MS and fails.
-  t.mock.timers.tick(450);
-  await until(() => {
-    P.button(P.ids.wf, '▶ Run it through').click();
-    return briefSeen.includes('wf-active');
-  }, 'switching playbook clears prior run state so new playbook runs cleanly');
+  // The switch stops the run it finds; a run it did not stop would leave the page running, and this click would start nothing.
+  P.button(P.ids.wf, '▶ Run it through').click();
+  assert.ok(briefSeen.includes('wf-active'), 'switching playbook clears prior run state so new playbook runs cleanly');
   pbSelect.value = 'software-delivery';
   pbSelect.listeners.change.forEach(f => f({}));
   pbSelect.value = 'social-media-post';

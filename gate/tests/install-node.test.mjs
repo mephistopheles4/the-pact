@@ -206,10 +206,10 @@ test('node: a runner past its time limit is killed with its tree, the run refuse
   assert.deepEqual(workFolders(tmp), []);
 });
 
+// #311: the signal reaches a live install with its handlers in place. The runner says it is waiting, and the bootstrap
+// relays that line; the bootstrap set its signal handlers before it started the runner.
 test('node: a signal stops the runner and removes the work folder', async t => {
   if (WIN) return t.skip('a console signal cannot be sent to one process on Windows');
-  // The runner says it is waiting, and the bootstrap relays that line: the bootstrap set its signal handlers before
-  // it started the runner, so once the line is seen the signal reaches a live install with its handlers in place (#311).
   const repo = makeRepo(t, root => edit(root, 'gate/install-run.mjs', 'async function main() {', 'async function main() {\n  setInterval(() => {}, 1000);\n  process.stdout.write("RUNNER WAITING\\n");\n  await new Promise(() => {});'));
   const tmp = tempDir(t, 'pact-tmp-');
   const p = spawnNodeInstallAsync([join(repo, 'gate', 'install.mjs'), '--home', home(t)], { cwd: repo, env: nodeEnv({ TEMP: tmp, TMP: tmp, TMPDIR: tmp }) });
