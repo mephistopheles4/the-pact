@@ -66,6 +66,8 @@ test('seam A passes on the repo payload, and lists every file it would install',
     '.pact/workflows/social-media-post.md',
     '.pact/workflows/software-delivery.md',
     '.pact/workflows/website.md',
+    // Lens references (PACT-330).
+    '.pact/references/tests.md',
     '@claude/rules',
   ].sort());
   for (const l of installs) assert.match(l, /^INSTALL [0-9a-f]{64} \S+ \S+$/);
