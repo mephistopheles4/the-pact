@@ -9,6 +9,7 @@ import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
+import { until } from './wait.mjs';
 import { applyBound, applyBoundInProcess, git, home, installInProcess, makeRepo, nodeEnv, passed, refused, renderedHash, sharedRepo, spawnNodeInstallAsync, WIN } from './install-harness.mjs';
 import { plainAgent } from './text.mjs';
 import { writeTree } from './tree.mjs';
@@ -213,8 +214,7 @@ test('#272 C17: a run that ends after BACKUP STARTED, other than by the backup\'
   const p = spawnNodeInstallAsync([join(repo, 'gate', 'install.mjs'), '--home', signalHome, '--apply', '--commit', git(repo, 'rev-parse', 'HEAD').trim(), '--rendered-hash', hash], { cwd: repo, env: nodeEnv() });
   let out = '';
   p.stdout.on('data', d => (out += d));
-  for (let i = 0; i < 1200 && !out.includes('BACKUP STARTED'); i++) await new Promise(r => setTimeout(r, 50));
-  assert.ok(out.includes('BACKUP STARTED'), out);
+  await until(() => out.includes('BACKUP STARTED'), 'the install prints BACKUP STARTED');
   const code = await new Promise(r => {
     p.on('close', r);
     p.kill('SIGTERM');
