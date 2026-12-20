@@ -4,7 +4,7 @@
 // stdin, and the report printed. Codex here is a stub that logs what it got.
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { delimiter, join } from 'node:path';
+import { delimiter, isAbsolute, join, relative } from 'node:path';
 import { test } from 'node:test';
 import * as lens from '../../pact/tools/lens-run.mjs';
 import { childEnv } from './gate-run.mjs';
@@ -54,7 +54,7 @@ function fixture(t, { pin = true } = {}) {
   env.PATH = [planted, path].join(delimiter);
   const run = (argv, more = {}) => lens.lensRun(argv, { env: { ...env, ...more }, home, cwd: REPO });
   const logged = () => (existsSync(log) ? JSON.parse(readFileSync(log, 'utf8')) : null);
-  return { home, input, run, logged };
+  return { home, input, run, logged, pinned };
 }
 
 function assertRefused(r, rule) {
@@ -79,15 +79,21 @@ test('C1, C2: a run starts the pinned codex, never the one first on PATH, with t
   assert.deepEqual(r.lines, ['REPORT line 1\nline 2']);
   const got = f.logged();
   assert.equal(got.who, 'pinned', 'the codex a session put first on PATH ran');
-  assert.deepEqual(got.args.slice(0, 3), ['exec', '--sandbox', 'read-only']);
+  assert.deepEqual(got.args, lens.codexArgs({ agent: 'scout', model: 'gpt-test-1', effort: 'low', windowsSandbox: WIN ? 'unelevated' : undefined }));
   assert.match(got.input, /^You are scout\.\n[\s\S]*- .*brief\.md\n$/);
+  assert.equal(f.run(['adversarial-lens', f.input]).code, 0);
+  assert.ok(f.logged().args.includes('web_search="live"'), 'the web agent runs without web search');
 });
 
 test('C1: a missing, relative or absent pin refuses, and nothing runs', t => {
   const f = fixture(t, { pin: false });
   assertRefused(f.run(['scout', f.input]), 'pin/codex');
-  writeFileSync(join(f.home, '.pact', 'lens-run.json'), JSON.stringify({ codex: 'codex' }));
-  assertRefused(f.run(['scout', f.input]), 'pin/codex');
+  // A relative pin that names a file that exists, so only the full-path rule refuses it. Across drives on Windows there is none.
+  const rel = relative(process.cwd(), f.pinned);
+  if (!isAbsolute(rel)) {
+    writeFileSync(join(f.home, '.pact', 'lens-run.json'), JSON.stringify({ codex: rel }));
+    assertRefused(f.run(['scout', f.input]), 'pin/codex');
+  }
   writeFileSync(join(f.home, '.pact', 'lens-run.json'), JSON.stringify({ codex: join(f.home, 'gone', 'codex') }));
   assertRefused(f.run(['scout', f.input]), 'pin/codex');
   assert.equal(f.logged(), null);
@@ -98,9 +104,17 @@ test('C1: each other refusal: arguments, NODE_OPTIONS, the agent, the Windows sa
   assertRefused(f.run(['scout']), 'usage/args');
   assertRefused(f.run(['scout', f.input, '--dangerously-bypass-approvals-and-sandbox']), 'usage/args');
   assertRefused(f.run(['scout', f.input], { NODE_OPTIONS: '--require x' }), 'env/node-options');
-  assertRefused(f.run(['../scout', f.input]), 'agent/file');
+  assertRefused(f.run(['scout', f.input], { node_options: '--require x' }), 'env/node-options');
+  // A file the name would reach exists, so only the name's pattern refuses it.
+  writeFileSync(join(f.home, '.codex', 'scout_x.toml'), "developer_instructions = 'x'\n");
+  writeFileSync(join(f.home, '.codex', 'agents', 'scout_x.toml'), "developer_instructions = 'x'\n");
+  assertRefused(f.run(['../scout_x', f.input]), 'agent/file');
+  assertRefused(f.run(['scout_x', f.input]), 'agent/file');
   assertRefused(f.run(['data-lens', f.input]), 'agent/file');
   assertRefused(f.run(['scout', join(f.input, 'none')]), 'input/folder');
+  const onlySub = join(f.home, 'only-sub');
+  mkdirSync(join(onlySub, 'sub'), { recursive: true });
+  assertRefused(f.run(['scout', onlySub]), 'input/folder');
   assert.equal(f.logged(), null);
   if (WIN) {
     writeFileSync(join(f.home, '.codex', 'config.toml'), '');
