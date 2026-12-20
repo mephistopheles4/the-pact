@@ -26,7 +26,6 @@
 // effect goes through one `io` object, so a test injects fakes. Importing this
 // file does nothing; main runs only when it is the entry script.
 
-import { randomBytes } from 'node:crypto';
 import { spawn as spawnAsync, spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import { tmpdir, userInfo } from 'node:os';
@@ -91,6 +90,8 @@ export const REASONS = Object.freeze({
   'grant/lifetime': 'Linear granted a token with under 29 days to run, so it was revoked and not kept',
   net: 'Linear could not be reached',
   'lock/held': 'another mint for this provider is running',
+  'lock/lost': 'this mint lost its lock to another mint, so it kept no token',
+  'store/slow': 'the key store took over 60 s on one step, so the step was stopped',
   'mint/failed': 'the mint did not finish',
   'header/provider': 'header serves Claude Code only: give --provider claude',
   'header/server': "the server URL or name Claude Code passed is not this provider's Linear connector",
@@ -132,6 +133,8 @@ export const NEXT = Object.freeze({
   'grant/lifetime': 'NEXT: tell the owner: Linear changed its token lifetime, so the tool needs a change; if the token could not be revoked, rotate the client secret in Linear.',
   net: `NEXT: check the network, then run ${TOOL} mint --provider <p> again.`,
   'lock/held': `NEXT: wait for the other mint to finish, then run ${TOOL} status --provider <p>; mint again only if the token is still old.`,
+  'lock/lost': `NEXT: run ${TOOL} status --provider <p>; mint again only if the token is still old.`,
+  'store/slow': 'NEXT: unlock the key store if it asks, in your own terminal, then run the same command again.',
   'mint/failed': `NEXT: run ${TOOL} mint --provider <p> in your own terminal and read its lines.`,
   'header/provider': 'NEXT: Claude Code runs header --provider claude; Codex and Antigravity reach Linear another way.',
   'header/server': `NEXT: the owner checks the Linear server entry in Claude Code against linear-app.json, or runs ${TOOL} setup --provider claude again.`,
@@ -279,7 +282,8 @@ function say(io, line, stream = 'out') {
 export const configFile = io => join(io.home, '.pact', 'linear-app.json');
 /** The lock folder, never inside the key store's own folder, whose existence would switch Linux to the file store. */
 const lockDir = io => join(io.home, '.pact', 'linear-app');
-export const lockPath = (io, p) => join(lockDir(io), `${p}.lock`);
+/** The provider's lease, a folder proper-lockfile makes; a new name, so an old tool's `<p>.lock` never meets it. */
+export const lockPath = (io, p) => join(lockDir(io), `${p}.lease`);
 export const tokenTarget = p => `the-pact/linear-app/${p}/token`;
 const signetScript = io => join(io.home, '.pact', 'tools', 'signet.mjs');
 const pactConfig = io => join(io.home, '.pact', 'config.json');
@@ -443,91 +447,70 @@ const sameSet = (a, b) => a.length === b.length && a.every((s, i) => s === b[i])
 // ---------------------------------------------------------------- the lock
 
 /**
- * Whether a lock file is held by a live minter: there, under 120 s old and not dated in the future, holding the
- * process id of a running process. One being written (empty, under 2 s old) is held; anything else is stale.
+ * The lease's options (proper-lockfile, PACT-293). A lease not refreshed for STALE_MS is abandoned; it is refreshed
+ * every 30 s, and no step under it blocks for more than the key store's STEP_MS (60 s), so a live minter's lease is
+ * never older than about 90 s and never taken.
  */
-function heldFile(io, path) {
-  let st;
+/** @type {WeakMap<object, object>} */
+const lockFsCopies = new WeakMap();
+/** io.fs as proper-lockfile takes it: an object it can note its mtime precision on, so a module namespace is copied once. */
+const lockFs = io => {
+  if (Object.isExtensible(io.fs)) return io.fs;
+  if (!lockFsCopies.has(io.fs)) lockFsCopies.set(io.fs, { ...io.fs });
+  return lockFsCopies.get(io.fs);
+};
+const leaseOptions = (io, p, extra = {}) => ({ realpath: false, lockfilePath: lockPath(io, p), stale: STALE_MS, update: 30 * 1000, fs: lockFs(io), ...extra });
+/** The key proper-lockfile files the lease under: one per provider, never read. */
+const leaseKey = (io, p) => join(lockDir(io), p);
+
+/** Whether the provider's lease is held by a live minter; an abandoned one counts as free. */
+async function lockHeld(io, p) {
   try {
-    st = io.fs.lstatSync(path);
+    return await depsRequire('proper-lockfile').check(leaseKey(io, p), leaseOptions(io, p));
   } catch {
     return false;
   }
-  const age = io.now() - st.mtimeMs;
-  if (age > STALE_MS || age < -2000) return false;
-  let text;
-  try {
-    text = io.fs.readFileSync(path, 'utf8');
-  } catch {
-    return false;
-  }
-  if (text === '') return age < 2000;
-  if (!/^[1-9][0-9]{0,9}$/.test(text)) return false;
-  return Boolean(io.alive(Number(text)));
 }
 
-/** Whether the provider's lock is held by a live minter; a stale lock counts as free. */
-const lockHeld = (io, p) => heldFile(io, lockPath(io, p));
-
-/** Wait up to `ms` for the lock to be free; true when it is. */
+/** Wait up to `ms` for the lease to be free; true when it is. */
 async function waitFree(io, p, ms) {
   const until = io.now() + ms;
-  while (lockHeld(io, p)) {
+  while (await lockHeld(io, p)) {
     if (io.now() >= until) return false;
     await io.sleep(250);
   }
   return true;
 }
 
-/** Take the provider's lock, waiting up to `ms`; a stale one is renamed away and the take tried once more. */
+/**
+ * Take the provider's lease, trying every 250 ms for up to `ms`. `lost` turns true when proper-lockfile finds the
+ * lease taken or refreshed by another; `release` never throws.
+ * @returns {Promise<{ lost: () => boolean, release: () => Promise<void> }>}
+ */
 async function takeLock(io, p, ms) {
   io.fs.mkdirSync(lockDir(io), { recursive: true, mode: 0o700 });
-  const path = lockPath(io, p);
-  const until = io.now() + ms;
-  for (;;) {
-    for (let tries = 0; tries < 2; tries += 1) {
-      try {
-        io.fs.writeFileSync(path, String(io.pid), { flag: 'wx', mode: 0o600 });
-        return;
-      } catch (e) {
-        if (e?.code !== 'EEXIST') return refuse('lock/held');
-      }
-      if (lockHeld(io, p)) break;
-      // Stale: renamed to a name of its own first, so of two minters that both saw it stale only one removes it.
-      const gone = `${path}.${randomBytes(8).toString('hex')}.stale`;
-      try {
-        io.fs.renameSync(path, gone);
-      } catch {
-        continue; // another minter moved it first
-      }
-      // What was moved may be another minter's fresh lock, taken after this one looked: it goes back, unless a newer one is there.
-      const fresh = heldFile(io, gone);
-      if (fresh) {
-        try {
-          io.fs.linkSync(gone, path);
-        } catch {
-          // a newer lock holds the name
-        }
-      }
-      try {
-        io.fs.unlinkSync(gone);
-      } catch {
-        // gone already
-      }
-      if (fresh) break;
-    }
-    if (io.now() >= until) return refuse('lock/held');
-    await io.sleep(250);
-  }
-}
-
-function dropLock(io, p) {
-  const path = lockPath(io, p);
+  let lost = false;
+  let release;
   try {
-    if (io.fs.readFileSync(path, 'utf8') === String(io.pid)) io.fs.unlinkSync(path);
+    release = await depsRequire('proper-lockfile').lock(leaseKey(io, p), leaseOptions(io, p, {
+      retries: { retries: Math.ceil(ms / 250), factor: 1, minTimeout: 250, maxTimeout: 250 },
+      onCompromised: () => {
+        lost = true;
+      },
+    }));
   } catch {
-    // gone already
+    return refuse('lock/held');
   }
+  return {
+    lost: () => lost,
+    release: async () => {
+      try {
+        await release();
+      } catch {
+        // lost, or gone already
+      }
+    },
+  };
 }
 
 // ---------------------------------------------------------------- the child: runs inside signet's run
@@ -548,9 +531,10 @@ async function childMint(io, p) {
     return 1;
   }
   guard(io, id, secret);
+  let lease;
   try {
     noTls(io);
-    await takeLock(io, p, LOCK_WAIT_MS);
+    lease = await takeLock(io, p, LOCK_WAIT_MS);
   } catch (e) {
     childSay(io, `refused ${e instanceof Refusal ? e.id : 'mint/failed'}`);
     return 1;
@@ -594,6 +578,12 @@ async function childMint(io, p) {
       return 1;
     }
     const expiresAt = new Date(io.now() + life * 1000).toISOString();
+    // A lease lost to another minter stores nothing: the token just minted, which nothing will hold, is revoked.
+    if (lease.lost()) {
+      const gone = await revoke(io, token);
+      childSay(io, `refused lock/lost revoke=${gone}`);
+      return 1;
+    }
     try {
       io.credStore.write(tokenTarget(p), Buffer.from(JSON.stringify({ token, expires_at: expiresAt, scopes: [...SCOPES].sort() })));
     } catch {
@@ -601,14 +591,15 @@ async function childMint(io, p) {
       childSay(io, `refused store revoke=${gone}`);
       return 1;
     }
-    const oldState = old && old.token !== token ? await revoke(io, old.token) : 'none';
+    // The old token is revoked only while the lease holds; once lost, another minter may be serving it, so it is left to expire.
+    const oldState = old && old.token !== token ? (lease.lost() ? 'left' : await revoke(io, old.token)) : 'none';
     childSay(io, `ok ${expiresAt} old=${oldState}`);
     return 0;
   } catch (e) {
     childSay(io, `refused ${e instanceof Refusal ? e.id : 'mint/failed'}`);
     return 1;
   } finally {
-    dropLock(io, p);
+    await lease.release();
   }
 }
 
@@ -625,7 +616,7 @@ function childEnv(io, wait) {
   return env;
 }
 
-const CHILD_OK_RE = /^linear-app-child: ok (\d{4}-\d{2}-\d{2})T[0-9:.]+Z old=(revoked|failed|none|kept)$/;
+const CHILD_OK_RE = /^linear-app-child: ok (\d{4}-\d{2}-\d{2})T[0-9:.]+Z old=(revoked|failed|none|kept|left)$/;
 const CHILD_NO_RE = /^linear-app-child: refused ([a-z]+(?:\/[a-z-]+)?)(?: (\d{3}) ([a-z_]{1,40}))?(?: revoke=(revoked|failed|none))?$/;
 
 /** The signet command line that runs the child, with references only. */
@@ -671,6 +662,7 @@ async function mint(io, p, { wait, limit = MINT_LIMIT_MS }) {
   if (r?.status === 0 && ok) {
     say(io, ok[2] === 'kept' ? `linear-app: ${p} token kept, good until ${ok[1]}` : `linear-app: ${p} token minted, good until ${ok[1]}`);
     if (ok[2] === 'revoked') say(io, 'linear-app: old token revoked');
+    if (ok[2] === 'left') say(io, 'linear-app: old token left to expire: another mint took the lock');
     if (ok[2] === 'failed') {
       say(io, 'linear-app: old token revoke failed', 'err');
       say(io, `NEXT: run linear-app.mjs mint --provider ${p} again, or rotate the client secret in Linear`, 'err');

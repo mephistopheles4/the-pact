@@ -11,7 +11,7 @@ import { join, parse } from 'node:path';
 import { test } from 'node:test';
 import { BACKENDS, FORBIDDEN_ARGS, HELP, NEXT, NODE_OPTIONS_CARRIER, OP_PIN_TARGET, PIN_TARGET, REASONS, configFile, dataDir, insideHere, logFile, main, opConfigDir, opPinFile, opTokenTarget, passCliKeyName, pinFile, readHidden, refusalLines, sessionDir, tokenTarget } from '../../pact/tools/signet.mjs';
 import { REPO } from './text.mjs';
-import { tempDir } from './tree.mjs';
+import { leaseFs, tempDir } from './tree.mjs';
 
 const SIGNET = join(REPO, 'pact', 'tools', 'signet.mjs');
 const TOKEN = 'pst_abcdefghijklmnop::KEYabcdefghijkl';
@@ -456,7 +456,7 @@ test('a login that fails refuses login, and no call sets the key provider to any
   assert.match(refusal(w), /^signet: the agent identity can't log in/);
   assert.equal(w.runs.length, 0);
   assert.ok(w.spawns.every(s => s.opts.env.PROTON_PASS_KEY_PROVIDER === 'keyring'));
-  assert.deepEqual(w.spawns.map(s => s.args[0]), ['info', 'login', 'info']);
+  assert.deepEqual(w.spawns.map(s => s.args[0]), ['info', 'info', 'login', 'info'], 'the session is checked again under the lease before the login');
 });
 
 // C6: the reason, the secrets and the command, each checked before any spawn.
@@ -516,53 +516,44 @@ test('a bad reason, secret or command refuses before any spawn, and no temp fold
   assert.deepEqual(readdirSync(w.tmp), []);
 });
 
-// C10: two logins on one provider don't run at once; a stale lock is removed.
-test('a held login lock makes a second signet wait and find the session open; a stale lock is removed', async t => {
+// PACT-293 C3: two logins on one provider don't run at once. A lease 90 s old, past the old 30 s window, is live:
+// the second signet waits, never takes it, and once the first is done finds the session open and logs in no more.
+// An abandoned lease (past 120 s) is taken. Timers are mocked and attempts counted (GRIM-527).
+test('PACT-293 C3: a live login lease is waited on, never taken, and the waiter logs in only if the session is still closed', { timeout: 120_000 }, async t => {
   const w = world(t);
   await setUp(w);
   w.state.open = false;
-  const lock = join(dataDir(w.io), 'claude', 'login.lock');
-  writeFileSync(lock, '');
-  // The other signet finishes its login while this one waits.
-  w.state.onSleep = () => {
-    w.state.open = true;
-    rmSync(lock);
-  };
-  assert.equal(await main(runArgs(), w.io), 0, refusal(w));
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: new Date() });
+  const lease = join(dataDir(w.io), 'claude', 'login.lease');
+  mkdirSync(lease);
+  const busy = (Date.now() - 90_000) / 1000;
+  utimesSync(lease, busy, busy);
+  const lf = leaseFs(fs);
+  w.io.fs = lf.fs;
+  const run = main(runArgs(), w.io);
+  await lf.refused(1);
+  assert.ok(existsSync(lease), 'the live lease is still there');
+  // The other signet logs in and lets go; the next try takes the lease and finds the session open.
+  w.state.open = true;
+  rmSync(lease, { recursive: true });
+  t.mock.timers.tick(250);
+  assert.equal(await run, 0, refusal(w));
+  assert.equal(lf.counts.eexist, 1);
+  assert.equal(lf.counts.mkdir, 2);
   assert.ok(!w.spawns.some(s => s.args[0] === 'login'), 'the waiting signet runs no login');
+  assert.equal(existsSync(lease), false, 'the lease is released');
 
   const w2 = world(t);
   await setUp(w2);
   w2.state.open = false;
-  const lock2 = join(dataDir(w2.io), 'claude', 'login.lock');
-  writeFileSync(lock2, '');
-  const old = (Date.now() - 300000) / 1000;
-  utimesSync(lock2, old, old);
+  const lease2 = join(dataDir(w2.io), 'claude', 'login.lease');
+  mkdirSync(lease2);
+  const gone = (Date.now() - 121_000) / 1000;
+  utimesSync(lease2, gone, gone);
+  w2.io.fs = leaseFs(fs).fs;
   assert.equal(await main(runArgs(), w2.io), 0, refusal(w2));
-  assert.deepEqual(w2.spawns.map(s => s.args[0]), ['info', 'login', 'info']);
-  assert.equal(existsSync(lock2), false);
-
-  // A lock seen stale but fresh once renamed is another signet's, made after this one looked: it goes back, and this one waits.
-  const w3 = world(t);
-  await setUp(w3);
-  w3.state.open = false;
-  const lock3 = join(dataDir(w3.io), 'claude', 'login.lock');
-  writeFileSync(lock3, '');
-  utimesSync(lock3, old, old);
-  w3.io.fs = { ...fs, renameSync: (from, to) => {
-    fs.renameSync(from, to);
-    const now = Date.now() / 1000;
-    if (from === lock3) fs.utimesSync(to, now, now);
-  } };
-  let held = false;
-  w3.state.onSleep = () => {
-    held = existsSync(lock3);
-    w3.state.open = true;
-    rmSync(lock3, { force: true });
-  };
-  assert.equal(await main(runArgs(), w3.io), 0, refusal(w3));
-  assert.ok(held, 'the fresh lock was back while this signet waited');
-  assert.ok(!w3.spawns.some(s => s.args[0] === 'login'), 'the waiting signet runs no login');
+  assert.deepEqual(w2.spawns.map(s => s.args[0]).slice(0, 4), ['info', 'info', 'login', 'info']);
+  assert.equal(existsSync(lease2), false);
 });
 
 // C8: list prints names only, each made plain; output it can't parse is withheld.

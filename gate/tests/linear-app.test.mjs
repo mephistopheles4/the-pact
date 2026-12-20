@@ -13,7 +13,7 @@ import * as linearApp from '../../pact/tools/linear-app.mjs';
 import { HELP, MANAGERS, NEXT, OP_NEXT, OP_REASONS, REASONS, SCOPES, configFile, isRef, lockPath, main, parseArgs, realIo, tokenTarget } from '../../pact/tools/linear-app.mjs';
 import { BACKENDS } from '../../pact/tools/signet.mjs';
 import { REPO } from './text.mjs';
-import { tempDir } from './tree.mjs';
+import { leaseFs, tempDir } from './tree.mjs';
 
 const TOOL = join(REPO, 'pact', 'tools', 'linear-app.mjs');
 // The three fixed URLs, written out: a tool that sent anywhere else would get the fake's 404.
@@ -498,66 +498,87 @@ test('C3: header refuses a server URL other than Linear\'s fixed one, or a name 
   assert.equal(refusal(w), 'header/provider');
 });
 
-test('C4: two minters: the lock lets one through, and the background mint quits when it is held', async t => {
+/** The provider's lease as another minter holds it, last refreshed `ago` ms before now. */
+function holdLease(w, ago) {
+  mkdirSync(lockPath(w.io, 'claude'), { recursive: true });
+  const at = new Date(Date.now() - ago);
+  utimesSync(lockPath(w.io, 'claude'), at, at);
+}
+
+// PACT-293 C3: a lease 90 s old, past the old 30 s window, is live: the background mint quits, a foreground one waits
+// its 30 s and refuses, and once the other minter lets go one goes through and releases its lease.
+test('PACT-293 C3: a live lease holds: the background mint quits, a foreground one waits, then goes through once it is free', { timeout: 120_000 }, async t => {
   const w = world(t);
   await setUp(w);
-  mkdirSync(join(w.home, '.pact', 'linear-app'), { recursive: true });
-  // A live lock held by another minter.
-  w.state.aliveOther = true;
-  writeFileSync(lockPath(w.io, 'claude'), '9999');
-  utimesSync(lockPath(w.io, 'claude'), new Date(NOW / 1000 * 1000), new Date(NOW));
+  holdLease(w, 90_000);
   assert.equal(await main(['mint', '--provider', 'claude', '--background'], w.io), 0);
   assert.equal(w.spawns.length, 0, 'the background mint quits before signet');
-  // A foreground mint waits up to 30 seconds, then refuses: the store keeps one token.
   assert.equal(await main(['mint', '--provider', 'claude'], w.io), 1);
   assert.equal(refusal(w), 'lock/held');
   assert.equal(w.spawns.length, 0);
   assert.equal(record(w).token, 'lin_oauth_token_1_abcdef');
-  // The holder finishes while this one waits: it goes through.
   clear(w);
-  w.state.onSleep = () => fs.rmSync(lockPath(w.io, 'claude'), { force: true });
+  w.state.onSleep = () => fs.rmSync(lockPath(w.io, 'claude'), { recursive: true, force: true });
   assert.equal(await main(['mint', '--provider', 'claude'], w.io), 0, all(w));
   assert.equal(record(w).token, 'lin_oauth_token_2_abcdef');
-  assert.equal(fs.existsSync(lockPath(w.io, 'claude')), false, 'the lock is released');
+  assert.equal(fs.existsSync(lockPath(w.io, 'claude')), false, 'the lease is released');
 });
 
-test('C4: a stale lock is taken over: older than 120 seconds, dated in the future, or its process gone', async t => {
-  for (const [mtime, alive] of [
-    [NOW - 121 * 1000, true],
-    [NOW + 60 * 1000, true],
-    [NOW, false],
-  ]) {
-    const w = world(t);
-    await setUp(w);
-    w.state.aliveOther = alive;
-    mkdirSync(join(w.home, '.pact', 'linear-app'), { recursive: true });
-    writeFileSync(lockPath(w.io, 'claude'), '9999');
-    utimesSync(lockPath(w.io, 'claude'), new Date(mtime), new Date(mtime));
-    assert.equal(await main(['mint', '--provider', 'claude'], w.io), 0, all(w));
-    assert.equal(record(w).token, 'lin_oauth_token_2_abcdef');
-    assert.deepEqual(readdirSync(join(w.home, '.pact', 'linear-app')), [], 'no lock or renamed leftover');
-  }
-});
-
-test('C4: the old token is read only once the lock is held, so two minters never revoke the same one', async t => {
+test('PACT-293 C3: a lease not refreshed for 120 s is abandoned and taken, and nothing is left beside it', { timeout: 120_000 }, async t => {
   const w = world(t);
   await setUp(w);
-  // While the child waits on the lock, another minter replaces the token: the child revokes that one, not the first.
-  mkdirSync(join(w.home, '.pact', 'linear-app'), { recursive: true });
-  const io = { ...w.io, env: { LINEAR_APP_CLIENT_ID: CLIENT_ID, LINEAR_APP_CLIENT_SECRET: CLIENT_SECRET } };
-  w.state.aliveOther = true;
-  writeFileSync(lockPath(w.io, 'claude'), '9999');
-  utimesSync(lockPath(w.io, 'claude'), new Date(NOW), new Date(NOW));
-  w.state.onSleep = () => {
-    putToken(w, 'lin_oauth_between_55555', NOW + 30 * DAY);
-    fs.rmSync(lockPath(w.io, 'claude'), { force: true });
-    w.state.onSleep = null;
-  };
-  assert.equal(await main(['--child-mint', '--provider', 'claude'], io), 0, all(w));
+  holdLease(w, 121_000);
+  assert.equal(await main(['mint', '--provider', 'claude'], w.io), 0, all(w));
+  assert.equal(record(w).token, 'lin_oauth_token_2_abcdef');
+  assert.deepEqual(readdirSync(join(w.home, '.pact', 'linear-app')), []);
+});
+
+// The child waits on the lease by proper-lockfile's own tries: timers mocked, tries counted (GRIM-527).
+test('PACT-293 C3: the old token is read only once the lease is held, so two minters never revoke the same one', { timeout: 120_000 }, async t => {
+  const w = world(t);
+  await setUp(w);
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: new Date() });
+  holdLease(w, 0);
+  const lf = leaseFs(fs);
+  const io = { ...w.io, fs: lf.fs, env: { LINEAR_APP_CLIENT_ID: CLIENT_ID, LINEAR_APP_CLIENT_SECRET: CLIENT_SECRET } };
+  const child = main(['--child-mint', '--provider', 'claude'], io);
+  await lf.refused(1);
+  // The other minter replaces the token and lets go; the next try takes the lease.
+  putToken(w, 'lin_oauth_between_55555', NOW + 30 * DAY);
+  fs.rmSync(lockPath(w.io, 'claude'), { recursive: true });
+  t.mock.timers.tick(250);
+  assert.equal(await child, 0, all(w));
+  assert.equal(lf.counts.mkdir, 2);
   const revoked = w.fetches.filter(f => f.url === REVOKE_URL).map(f => new URLSearchParams(f.body).get('token'));
   assert.deepEqual(revoked, ['lin_oauth_between_55555']);
 });
 
+// A minter whose lease another took while it waited on Linear stores nothing, revokes only the token it just
+// minted, and leaves the other's lease in place.
+test('PACT-293 C3: a lost lease stores nothing, revokes its own new token, and never removes the other minter\'s lease', { timeout: 120_000 }, async t => {
+  const w = world(t);
+  await setUp(w);
+  const before = record(w).token;
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: new Date() });
+  const lf = leaseFs(fs);
+  const fetch = w.io.fetch;
+  const io = { ...w.io, fs: lf.fs, env: { LINEAR_APP_CLIENT_ID: CLIENT_ID, LINEAR_APP_CLIENT_SECRET: CLIENT_SECRET }, fetch: async (url, opts) => {
+    if (url === TOKEN_URL) {
+      // Another minter takes the lease: its refresh time is not this one's. The next refresh finds that.
+      const theirs = new Date(Date.now() - 5_000);
+      utimesSync(lockPath(w.io, 'claude'), theirs, theirs);
+      t.mock.timers.tick(30_000);
+      await new Promise(done => setImmediate(done));
+    }
+    return fetch(url, opts);
+  } };
+  assert.equal(await main(['--child-mint', '--provider', 'claude'], io), 1);
+  assert.match(w.out.join(''), /refused lock\/lost revoke=revoked/);
+  assert.equal(record(w).token, before, 'the store keeps the old token');
+  const revoked = w.fetches.filter(f => f.url === REVOKE_URL).map(f => new URLSearchParams(f.body).get('token'));
+  assert.deepEqual(revoked, ['lin_oauth_token_2_abcdef'], 'only the token this minter made');
+  assert.ok(fs.existsSync(lockPath(w.io, 'claude')), 'the other minter\'s lease stays');
+});
 // ------------------------------------------------------------ setup (C1)
 
 test('C1: setup refuses anything but a reference in --client-id and --client-secret, before any spawn', async t => {
@@ -852,57 +873,6 @@ test('C1: the real io gives the key store a runner whose result it can read at o
   assert.equal(typeof r?.then, 'undefined', 'a synchronous result');
   assert.equal(r.status, 0);
   assert.equal(r.stdout, 'fed on stdin');
-});
-
-test('C4: a stale lock whose rename moves another minter\'s fresh lock puts it back, so only one minter holds it', async t => {
-  const w = world(t);
-  await setUp(w);
-  const lock = lockPath(w.io, 'claude');
-  mkdirSync(join(w.home, '.pact', 'linear-app'), { recursive: true });
-  writeFileSync(lock, '999');
-  utimesSync(lock, new Date(NOW - 200 * 1000), new Date(NOW - 200 * 1000));
-  // B takes the stale lock between A's look and A's rename: A's rename then moves B's fresh lock.
-  const fsA = { ...fs };
-  let once = true;
-  fsA.renameSync = (from, to) => {
-    if (once && from === lock) {
-      once = false;
-      fs.rmSync(lock);
-      fs.writeFileSync(lock, '200', { flag: 'wx' });
-      utimesSync(lock, new Date(NOW), new Date(NOW));
-    }
-    return fs.renameSync(from, to);
-  };
-  w.state.alive = pid => pid === 200;
-  const io = { ...w.io, fs: fsA, alive: pid => pid === 200, env: { LINEAR_APP_CLIENT_ID: CLIENT_ID, LINEAR_APP_CLIENT_SECRET: CLIENT_SECRET } };
-  // B finishes while A waits: A then takes the lock and mints.
-  let waitedOnB = false;
-  w.state.onSleep = () => {
-    if (readFileSync(lock, 'utf8') === '200') {
-      waitedOnB = true;
-      assert.equal(w.fetches.length, 0, 'A did not mint while B held the lock');
-      fs.rmSync(lock);
-    }
-  };
-  assert.equal(await main(['--child-mint', '--provider', 'claude'], io), 0, all(w));
-  assert.equal(w.fetches.filter(f => f.url === TOKEN_URL).length, 1);
-  assert.ok(waitedOnB, "A put B's lock back and waited for it, rather than removing it");
-});
-
-test('C4: a lock that holds no process id is stale; one being written is held', async t => {
-  const w = world(t);
-  await setUp(w);
-  mkdirSync(join(w.home, '.pact', 'linear-app'), { recursive: true });
-  w.state.aliveOther = true;
-  writeFileSync(lockPath(w.io, 'claude'), 'not a pid');
-  utimesSync(lockPath(w.io, 'claude'), new Date(NOW), new Date(NOW));
-  assert.equal(await main(['mint', '--provider', 'claude'], w.io), 0, all(w));
-  assert.equal(record(w).token, 'lin_oauth_token_2_abcdef');
-  writeFileSync(lockPath(w.io, 'claude'), '');
-  utimesSync(lockPath(w.io, 'claude'), new Date(NOW), new Date(NOW));
-  clear(w);
-  assert.equal(await main(['mint', '--provider', 'claude', '--background'], w.io), 0);
-  assert.equal(w.spawns.length, 0, 'a lock being written is held');
 });
 
 test('C4: a background renewal that finds a fresh token mints nothing and revokes nothing; a mint the owner runs always mints', async t => {

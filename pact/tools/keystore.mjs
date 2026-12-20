@@ -55,6 +55,25 @@ export function cleanEnv(env, extra = {}) {
 }
 
 /**
+ * A store operation's helper calls, together, end within STEP_MS: a tool holding a lock (linear-app's mint, signet's
+ * login) keeps every step under the lock's stale window, so no other process takes a lock still in use (PACT-293).
+ * A call past it is stopped and refuses `store/slow`.
+ */
+export const STEP_MS = 60 * 1000;
+/** @type {WeakMap<object, number>} the deadline of the store operation each io is in */
+const deadlines = new WeakMap();
+/** Runs one store operation with its deadline set. @template T @param {any} io @param {() => T} fn @returns {T} */
+function timed(io, fn) {
+  const outer = deadlines.get(io);
+  if (outer === undefined) deadlines.set(io, Date.now() + STEP_MS);
+  try {
+    return fn();
+  } finally {
+    if (outer === undefined) deadlines.delete(io);
+  }
+}
+
+/**
  * One process runner: each call runs `file` from a new, empty folder under the
  * temp folder, removed afterwards, with a cleaned environment and no shell, so
  * a file planted in the caller's folder never runs and no program is found by
@@ -62,9 +81,12 @@ export function cleanEnv(env, extra = {}) {
  */
 function makeRun(io) {
   return (file, args, { input = '', env = null, keep = false } = {}) => {
+    const left = (deadlines.get(io) ?? Date.now() + STEP_MS) - Date.now();
+    if (left <= 0) refuse('store/slow');
     const cwd = io.fs.mkdtempSync(join(io.tmp, 'pact-keystore-'));
     try {
-      const r = io.spawn(file, args, { cwd, env: env ?? cleanEnv(io.env), input, encoding: 'utf8', shell: false, maxBuffer: 16 * 1024 * 1024, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+      const r = io.spawn(file, args, { cwd, env: env ?? cleanEnv(io.env), input, encoding: 'utf8', shell: false, timeout: left, maxBuffer: 16 * 1024 * 1024, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+      if (/** @type {any} */ (r?.error)?.code === 'ETIMEDOUT') refuse('store/slow');
       const stdout = typeof r?.stdout === 'string' ? r.stdout : '';
       const stderr = typeof r?.stderr === 'string' ? r.stderr : '';
       return { ok: !r?.error && r?.status === 0, status: r?.status ?? null, stdout, stderr: keep ? stderr : '' };
@@ -184,10 +206,10 @@ export function makeStore(io, { namespace, file = false } = {}) {
   const backend = file ? fileStore(io, namespace) : makeBackend(io, namespace);
   return {
     kind: backend.kind,
-    read: t => (inside(t), backend.read(t)),
-    write: (t, bytes) => (inside(t), backend.write(t, bytes)),
-    delete: t => (inside(t), backend.delete(t)),
-    list: prefix => (inside(prefix), backend.list(prefix)),
+    read: t => (inside(t), timed(io, () => backend.read(t))),
+    write: (t, bytes) => (inside(t), timed(io, () => backend.write(t, bytes))),
+    delete: t => (inside(t), timed(io, () => backend.delete(t))),
+    list: prefix => (inside(prefix), timed(io, () => backend.list(prefix))),
   };
 }
 

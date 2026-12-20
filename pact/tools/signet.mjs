@@ -28,7 +28,7 @@
 // effect goes through one `io` object, so a test injects fakes. Importing this
 // file does nothing; main runs only when it is the entry script.
 
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { spawn as spawnAsync, spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import { constants as osConstants, tmpdir, userInfo } from 'node:os';
@@ -80,6 +80,8 @@ export const REASONS = Object.freeze({
   'pass-cli/here': 'the pass-cli found is inside the working folder: run setup from another folder, or give --pass-cli with the full path of the one you installed',
   'pass-cli/changed': 'pass-cli changed since setup: if you upgraded it, run setup again; if you did not, reinstall it from Proton first',
   login: "the agent identity can't log in; its token may have expired: renew it in Proton Pass and run setup again",
+  'login/lost': 'this login lost its lock to another signet, so it stopped',
+  'store/slow': 'the key store took over 60 s on one step, so the step was stopped',
   reason: 'a reason is required: one line, 1 to 300 printable characters, with no pass:// in it',
   secret: 'each --secret is NAME=pass://<vault>/<item>/<field>, with a name in capitals and digits not starting PROTON_PASS_, OP_, NODE_, LD_, DYLD_, OPENSSL_, LC_ or XDG_ and not one signet sets or strips, each name once',
   'secret/env': 'a variable in the environment holds pass://; unset it, and pass references with --secret only',
@@ -119,6 +121,8 @@ export const NEXT = Object.freeze({
   'pass-cli/here': 'NEXT: run setup from a folder outside every repo, or give --pass-cli with the full path of the pass-cli you installed.',
   'pass-cli/changed': 'NEXT: if the owner upgraded pass-cli, they run setup again; if not, they reinstall it from Proton before anything runs.',
   login: 'NEXT: the owner renews the agent identity\'s token in Proton Pass and runs setup again in their own terminal.',
+  'login/lost': 'NEXT: run the same command again; it finds the session the other signet opened.',
+  'store/slow': 'NEXT: unlock the key store if it asks, in your own terminal, then run the same command again.',
   reason: 'NEXT: give --reason one line saying why the secret is needed, 1 to 300 printable characters with no pass://, and run again.',
   secret: 'NEXT: write each --secret as NAME=pass://<vault>/<item>/<field>, the name in capitals and digits, not starting PROTON_PASS_, OP_, NODE_, LD_, DYLD_, OPENSSL_, LC_ or XDG_, not PATH, HOME or another name signet sets or strips, each name once.',
   'secret/env': 'NEXT: unset the variable that holds pass://, pass the reference with --secret, and run again.',
@@ -282,7 +286,8 @@ export const plain = s => String(s).replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '?')
 export const dataDir = io => (io.platform === 'win32' ? join(io.home, 'AppData', 'Local', 'the-pact-signet-data') : join(io.home, '.local', 'share', 'the-pact-signet-data'));
 const providerDir = (io, p) => join(dataDir(io), p);
 export const sessionDir = (io, p) => join(providerDir(io, p), 'session');
-const lockPath = (io, p) => join(providerDir(io, p), 'login.lock');
+/** The provider's login lease, a folder proper-lockfile makes; a new name, so an old signet's `login.lock` never meets it. */
+const lockPath = (io, p) => join(providerDir(io, p), 'login.lease');
 export const pinFile = io => join(dataDir(io), 'pass-cli.json');
 export const logFile = io => join(dataDir(io), 'uses.jsonl');
 export const tokenTarget = p => `the-pact/signet/${p}/token`;
@@ -476,62 +481,55 @@ function login(io, p, pin, reason) {
   pass(io, pin, ['login'], { ...allowEnv(io, p, reason), PROTON_PASS_PERSONAL_ACCESS_TOKEN: token });
 }
 
+/** @type {WeakMap<object, object>} */
+const lockFsCopies = new WeakMap();
+/** io.fs as proper-lockfile takes it: an object it can note its mtime precision on, so a module namespace is copied once. */
+const lockFs = io => {
+  if (Object.isExtensible(io.fs)) return io.fs;
+  if (!lockFsCopies.has(io.fs)) lockFsCopies.set(io.fs, { ...io.fs });
+  return lockFsCopies.get(io.fs);
+};
+
 /**
- * One login under the provider's lock; a held lock is waited on, a stale one removed.
+ * One login under the provider's lease (proper-lockfile, PACT-293), taken by trying every 250 ms for up to
+ * LIMIT_MS. A lease not refreshed for STALE_MS is abandoned; it is refreshed every 30 s, and the login and each key
+ * store step end within 60 s, so a live signet's lease is never taken. Under the lease the session is checked
+ * first: a signet that waited behind another's login logs in only if the session is still closed. A lease still
+ * held by another after the wait returns, and the caller checks the session again.
  * @returns {Promise<void>}
  */
 async function loginOnce(io, p, pin, reason) {
   makeDir(io, providerDir(io, p));
-  const lock = lockPath(io, p);
-  for (let tries = 0; tries < 2; tries += 1) {
-    let fd;
-    try {
-      fd = io.fs.openSync(lock, 'wx', 0o600);
-    } catch (e) {
-      if (e?.code !== 'EEXIST') return refuse('login');
-      let age = 0;
-      try {
-        age = io.now() - io.fs.lstatSync(lock).mtimeMs;
-      } catch {
-        continue;
-      }
-      if (age > STALE_MS) {
-        // Renamed to a name of its own first, so of two signets that both saw it stale only one removes it, never the other's new lock.
-        const gone = `${lock}.${randomBytes(8).toString('hex')}.stale`;
-        try {
-          io.fs.renameSync(lock, gone);
-          // A lock that turns out fresh was another signet's, made after this one looked: it goes back, unless a newer one is there.
-          if (io.now() - io.fs.lstatSync(gone).mtimeMs <= STALE_MS) {
-            try {
-              io.fs.linkSync(gone, lock);
-            } catch {
-              // a newer lock holds the name
-            }
-          }
-          io.fs.unlinkSync(gone);
-        } catch {
-          // another signet took it first
-        }
-        continue;
-      }
-      // Another signet is logging in: wait for it, then the caller checks the session again.
-      const until = io.now() + LIMIT_MS;
-      while (io.now() < until && io.fs.existsSync(lock)) await io.sleep(250);
-      return undefined;
-    }
-    try {
-      io.fs.closeSync(fd);
-      login(io, p, pin, reason);
-    } finally {
-      try {
-        io.fs.unlinkSync(lock);
-      } catch {
-        // gone already
-      }
-    }
-    return undefined;
+  let lost = false;
+  let release;
+  try {
+    release = await depsRequire('proper-lockfile').lock(join(providerDir(io, p), 'login'), {
+      realpath: false,
+      lockfilePath: lockPath(io, p),
+      stale: STALE_MS,
+      update: 30 * 1000,
+      fs: lockFs(io),
+      retries: { retries: Math.ceil(LIMIT_MS / 250), factor: 1, minTimeout: 250, maxTimeout: 250 },
+      onCompromised: () => {
+        lost = true;
+      },
+    });
+  } catch (e) {
+    if (/** @type {{ code?: string }} */ (e)?.code === 'ELOCKED') return undefined;
+    return refuse('login');
   }
-  return refuse('login');
+  try {
+    if (pass(io, pin, ['info'], allowEnv(io, p, reason)).ok) return undefined;
+    if (lost) refuse('login/lost');
+    login(io, p, pin, reason);
+  } finally {
+    try {
+      await release();
+    } catch {
+      // lost, or gone already
+    }
+  }
+  return undefined;
 }
 
 /** An open session, by `info`'s exit status, with one login if it is closed. */
