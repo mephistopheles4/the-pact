@@ -21,8 +21,11 @@ Can the tests behind the pass fail, and does each earn its place?
    - a check that cannot fail: a loop over nothing, an always-true condition, no assertion, a mock of the thing under test;
    - a test that backs nothing: no claim, no broken version caught, no reason in its own text;
    - a duplicate: another test catches all it catches;
-   - a test that pins how the work is done, not what it does: exact wording or source text, file layout, wall-clock timing, a vendor's internals, the platform's choices.
+   - a test that pins how the work is done, not what it does: exact wording or source text, file layout, wall-clock timing, a vendor's internals, the platform's choices;
+   - a test that can flake: it races a clock (a sleep, a deadline of its own, an elapsed-time bound near normal run time), or does real work a fake should do (a real process, network, clock or shared temp folder where a fake or an in-process call would check the same thing).
 
-The last three, in added or edited tests, point to a cut and never block alone.
+A test that backs nothing, a duplicate, and a test that pins how the work is done, in added or edited tests, point to a cut and never block alone.
+
+**References:** `tests.md`, when the change adds or edits a test, or cites one as evidence. Read it only then, and name in the report which references you read.
 
 **Report** in the given template, adding the red step and one row per test: what it covers, a broken version it would pass, can it fail.

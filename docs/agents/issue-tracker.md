@@ -443,10 +443,15 @@ requests in [`pact/review.md`](../../pact/review.md#posting) says: through
 pinned, through `gh` with none. `gh stack <command> --help` is the last word on the extension
 (`gh extension install github/gh-stack`).
 
+- **Stack what is approved.** Pull requests that are approved and ready to merge
+  are stacked on top of each other, whether or not their work began as a stack:
+  CI then runs on all of them in parallel, and one `stack merge` on the top
+  lands them all, in place of a merge and a wait for checks per pull request.
 - **When work is a stack.** A change needs another that has not merged, and
   each is its own pull request, bottom first. A stack is two or more pull
   requests; `stack link` wants at least two. Work that does not depend on other
-  work is its own pull request or stack.
+  work starts as its own pull request, and joins a stack once it is approved and
+  ready, as Stack what is approved says.
 - **Run it with flags, never a menu.** Never run `gh stack modify` or
   `gh stack switch`, which only open menus. Exit code 9 means stacked pull
   requests are off for the repository: tell the owner.

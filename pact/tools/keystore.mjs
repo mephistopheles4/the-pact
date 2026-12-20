@@ -1,5 +1,5 @@
 // The pact's shared key store:
-// one interface { kind, read, write, delete, list } over the
+// one interface { kind, read, write, delete } over the
 // platform's secret store (Windows Credential Manager, the macOS Keychain, a
 // Secret Service on Linux and WSL) or, on Linux with setup --store file, a
 // folder only the owner can read, ~/.local/share/the-pact-<namespace>.
@@ -11,13 +11,24 @@
 // A process running as the owner can still import it and read any target:
 // that is a speed bump, not a control.
 //
+// Windows and the Secret Service go through @napi-rs/keyring (PACT-322),
+// loaded through deps-load.mjs only when a call reaches one, so --store file
+// never loads it. The macOS Keychain stays on /usr/bin/security (see keychain).
+// On a Secret Service, items keep the names the pact gave them before (the old
+// names) and gain the package's own (the new names): service
+// `the-pact/<namespace>`, account the target, the raw bytes. While both are
+// written the old name decides, so a build without the package still reads
+// every current value; only delete removes an old-name item. Windows keeps one
+// name, the target.
+//
 // Every side effect goes through the caller's `io` object (platform, env, home,
-// tmp, spawn, fs, secrets), so a test injects fakes. Refusals carry an id,
-// `store` or `platform`, never a store's own output. Node 24 or later, ESM,
-// node: built-ins only.
+// tmp, spawn, fs, keyring), so a test injects fakes. Refusals carry an id,
+// `store`, `store-migrate` or `platform`, never a store's own output or the
+// package's error. Node 24 or later, ESM.
 
 import { createHash, randomBytes } from 'node:crypto';
 import { join } from 'node:path';
+import { depsRequire } from '../deps-load.mjs';
 
 /** The callers the store serves; each keeps its targets under the-pact/<namespace>/. */
 export const NAMESPACES = Object.freeze(['signet', 'linear-app']);
@@ -33,11 +44,6 @@ const refuse = id => {
   throw new Refusal(id);
 };
 const isObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
-
-/** Remember a value that must never be printed or written (the caller's io.secrets). */
-function guard(io, ...values) {
-  for (const v of values) if (typeof v === 'string' && v.length >= 8) io.secrets.add(v);
-}
 
 // The variables that carry or redirect a GitHub credential, which no store call inherits.
 const STRIPPED_ENV = new Set(['GH_TOKEN', 'GITHUB_TOKEN', 'GH_HOST', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN', 'GH_DEBUG', 'DEBUG']);
@@ -78,98 +84,164 @@ function makeRun(io) {
   };
 }
 
-// ---------------------------------------------------------------- the credential store (Windows Credential Manager)
+// ---------------------------------------------------------------- the platform stores, through @napi-rs/keyring
 
-// One fixed script, passed with -EncodedCommand. Its text holds no secret.
-// It reads three lines on standard input (the operation, the target and the
-// data, each base64) and answers on standard output; it touches a secret only
-// through .NET calls, never as a cmdlet parameter, a pipeline value or host
-// output, so no script-block, module or transcript log records one.
-const PS_SOURCE = String.raw`$ErrorActionPreference = 'Stop'
-Add-Type -TypeDefinition @'
-using System;
-using System.Collections.Generic;
-using System.Runtime.InteropServices;
-using System.Text;
-public static class PactCred {
-  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-  struct CREDENTIAL {
-    public uint Flags; public uint Type; public string TargetName; public string Comment;
-    public System.Runtime.InteropServices.ComTypes.FILETIME LastWritten;
-    public uint CredentialBlobSize; public IntPtr CredentialBlob; public uint Persist;
-    public uint AttributeCount; public IntPtr Attributes; public string TargetAlias; public string UserName;
+/** The package: the caller's io.keyring (a test's fake), else loaded once through deps-load. A load that fails refuses `store`. */
+function keyringOf(io) {
+  if (io.keyring) return io.keyring;
+  try {
+    io.keyring = depsRequire('@napi-rs/keyring');
+  } catch {
+    refuse('store');
   }
-  [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool CredReadW(string t, uint type, uint flags, out IntPtr p);
-  [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool CredWriteW(ref CREDENTIAL c, uint flags);
-  [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool CredDeleteW(string t, uint type, uint flags);
-  [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool CredEnumerateW(string f, uint flags, out uint count, out IntPtr p);
-  [DllImport("advapi32.dll")] static extern void CredFree(IntPtr p);
-  static string Text(string b64) { return Encoding.UTF8.GetString(Convert.FromBase64String(b64)); }
-  public static void Run() {
-    string op = Console.In.ReadLine(), target = Text(Console.In.ReadLine() ?? ""), data = Console.In.ReadLine() ?? "";
-    int err;
-    if (op == "read") {
-      IntPtr p;
-      if (!CredReadW(target, 1, 0, out p)) { err = Marshal.GetLastWin32Error(); Console.Out.Write(err == 1168 ? "NONE" : "ERR " + err); return; }
-      CREDENTIAL c = (CREDENTIAL)Marshal.PtrToStructure(p, typeof(CREDENTIAL));
-      byte[] blob = new byte[c.CredentialBlobSize];
-      if (c.CredentialBlobSize > 0) Marshal.Copy(c.CredentialBlob, blob, 0, blob.Length);
-      CredFree(p);
-      Console.Out.Write("OK " + Convert.ToBase64String(blob));
-    } else if (op == "write") {
-      byte[] blob = Convert.FromBase64String(data);
-      IntPtr buf = Marshal.AllocHGlobal(blob.Length);
-      try {
-        Marshal.Copy(blob, 0, buf, blob.Length);
-        CREDENTIAL c = new CREDENTIAL();
-        c.Type = 1; c.TargetName = target; c.UserName = "the-pact"; c.CredentialBlobSize = (uint)blob.Length; c.CredentialBlob = buf; c.Persist = 2;
-        if (!CredWriteW(ref c, 0)) { Console.Out.Write("ERR " + Marshal.GetLastWin32Error()); return; }
-      } finally { Marshal.FreeHGlobal(buf); }
-      Console.Out.Write("OK");
-    } else if (op == "delete") {
-      if (!CredDeleteW(target, 1, 0)) { err = Marshal.GetLastWin32Error(); Console.Out.Write(err == 1168 ? "OK" : "ERR " + err); return; }
-      Console.Out.Write("OK");
-    } else if (op == "list") {
-      uint n; IntPtr arr;
-      if (!CredEnumerateW(target + "*", 0, out n, out arr)) { err = Marshal.GetLastWin32Error(); Console.Out.Write(err == 1168 ? "OK" : "ERR " + err); return; }
-      StringBuilder sb = new StringBuilder("OK");
-      for (int i = 0; i < n; i++) {
-        IntPtr q = Marshal.ReadIntPtr(arr, i * IntPtr.Size);
-        CREDENTIAL c = (CREDENTIAL)Marshal.PtrToStructure(q, typeof(CREDENTIAL));
-        sb.Append("\n").Append(Convert.ToBase64String(Encoding.UTF8.GetBytes(c.TargetName)));
-      }
-      CredFree(arr);
-      Console.Out.Write(sb.ToString());
-    } else { Console.Out.Write("ERR usage"); }
+  return io.keyring;
+}
+
+/** A package call: any error it throws becomes the fixed `store` refusal, and its message, which can carry bytes, is dropped. */
+function fixed(fn) {
+  try {
+    return fn();
+  } catch (e) {
+    if (e instanceof Refusal) throw e;
+    return refuse('store');
   }
 }
-'@
-[PactCred]::Run()`;
 
-/** The encoded form of the script, as -EncodedCommand wants it: base64 of UTF-16LE. */
-export const PS_ENCODED = Buffer.from(PS_SOURCE, 'utf16le').toString('base64');
-export const PS_SCRIPT = PS_SOURCE;
+// On Linux, the Secret Service, never the kernel keyring an unset store falls back to, which doesn't survive a reboot.
+const ENTRY_OPTIONS = Object.freeze({ linux: Object.freeze({ store: 'secret-service' }) });
 
 /**
- * A namespace's backend, picked by platform: an object
- * { kind, read, write, delete, list }. read gives a Buffer, or null when
- * nothing is stored; delete succeeds when nothing is stored; any other failure
- * refuses `store`, and no call prints or carries a store's own output. It
- * checks a target's characters, not its namespace: makeStore does that.
+ * The new names (D9): service `the-pact/<namespace>`, account the target, the
+ * raw bytes. On Windows the entry is made with the target as its TargetName,
+ * the slot the old name already holds, so Windows has one name.
+ */
+function packageNames(io, namespace) {
+  const service = `the-pact/${namespace}`;
+  const entry = t => {
+    checkTarget(t);
+    const { Entry } = keyringOf(io);
+    return io.platform === 'win32' ? Entry.withTarget(t, service, t) : new Entry(service, t, ENTRY_OPTIONS);
+  };
+  return {
+    read: t =>
+      fixed(() => {
+        const v = entry(t).getSecret();
+        return v === null || v === undefined ? null : Buffer.from(v);
+      }),
+    write: (t, bytes) => fixed(() => void entry(t).setSecret(Uint8Array.from(Buffer.from(bytes)))),
+    delete: t => fixed(() => void entry(t).deleteCredential()),
+  };
+}
+
+/**
+ * The macOS Keychain, through /usr/bin/security, not the package (PACT-322
+ * S9): an item trusts the program that wrote it, and /usr/bin/security is
+ * Apple-signed and stays put, while node changes with each upgrade, so an item
+ * node wrote, or one it reads, would show an access prompt. Generic passwords
+ * under account the-pact, service <target>, the bytes as base64 text. A write
+ * goes as one command line on `security -i`'s standard input, so the key is
+ * never in an argument; -i exits 0 whatever its command did, so the write
+ * reads the item back. `io.keychain` names a throwaway keychain for the tests;
+ * a run from the command line never sets it, and no environment variable does,
+ * so the user's default keychain is used. A locked keychain fails every call.
+ */
+const SECURITY = '/usr/bin/security';
+const WORD_RE = /^[A-Za-z0-9+/=._-]+$/;
+function keychain(io) {
+  const run = makeRun(io);
+  const kc = typeof io.keychain === 'string' ? [io.keychain] : [];
+  const security = (args, input = '') => run(SECURITY, [...args, ...kc], { input });
+  const read = t => {
+    checkTarget(t);
+    const r = security(['find-generic-password', '-a', 'the-pact', '-s', t, '-w']);
+    if (r.status === 44) return null;
+    const text = r.stdout.trim();
+    if (!r.ok || !B64_TEXT_RE.test(text)) return refuse('store');
+    return Buffer.from(text, 'base64');
+  };
+  return {
+    read,
+    write(t, bytes) {
+      checkTarget(t);
+      const data = Buffer.from(bytes);
+      // security -i splits its line into words itself: each word is checked, so none can carry a quote, a space or a newline.
+      const words = ['add-generic-password', '-U', '-a', 'the-pact', '-s', t, '-w', data.toString('base64'), ...kc];
+      if (!words.every(w => WORD_RE.test(w))) refuse('store');
+      run(SECURITY, ['-i'], { input: `${words.join(' ')}\n` });
+      if (!read(t)?.equals(data)) refuse('store');
+    },
+    delete(t) {
+      checkTarget(t);
+      const r = security(['delete-generic-password', '-a', 'the-pact', '-s', t]);
+      if (!r.ok && r.status !== 44) refuse('store');
+    },
+  };
+}
+
+/**
+ * Two names for each target (D11), while the dual write lasts. The old name
+ * decides: a build without the package reads and writes only the old name, so
+ * after a rollback and a roll-forward the new name follows it. Only delete
+ * removes an old-name item.
+ */
+function dualNames(old, neu) {
+  // A copy to the new name, read back: on a failure or a mismatch the old item is left, and the call refuses store-migrate.
+  const copy = (t, v) => {
+    let back;
+    try {
+      neu.write(t, v);
+      back = neu.read(t);
+    } catch {
+      refuse('store-migrate');
+    }
+    if (!back?.equals(v)) refuse('store-migrate');
+  };
+  return {
+    read(t) {
+      const o = old.read(t);
+      const n = neu.read(t);
+      // Old there: it decides. New missing, or holding another value after a rollback rotated the old: copy it over.
+      if (o) {
+        if (!n?.equals(o)) copy(t, o);
+        return o;
+      }
+      // New there, old gone: a rollback forgot the target, or a delete stopped halfway. It stays forgotten.
+      if (n) neu.delete(t);
+      return null;
+    },
+    write(t, bytes) {
+      const data = Buffer.from(bytes);
+      old.write(t, data);
+      neu.write(t, data);
+      if (!neu.read(t)?.equals(data)) refuse('store');
+    },
+    delete(t) {
+      old.delete(t);
+      neu.delete(t);
+    },
+  };
+}
+
+/**
+ * A namespace's backend, picked by platform: an object { kind, read, write,
+ * delete }. read gives a Buffer, or null when nothing is stored; delete
+ * succeeds when nothing is stored; any other failure refuses `store`, and no
+ * call prints or carries a store's own output. It checks a target's
+ * characters, not its namespace: makeStore does that.
  */
 function makeBackend(io, namespace) {
   if (!NAMESPACES.includes(namespace)) refuse('store');
-  if (io.platform === 'win32') return credentialManager(io);
-  if (io.platform === 'darwin') return keychain(io);
-  if (io.platform === 'linux') return keyFolderInUse(io, namespace) ? fileStore(io, namespace) : secretService(io, namespace);
+  if (io.platform === 'win32') return { kind: 'credential-manager', ...packageNames(io, namespace) };
+  if (io.platform === 'darwin') return { kind: 'keychain', ...keychain(io) };
+  if (io.platform === 'linux') return keyFolderInUse(io, namespace) ? fileStore(io, namespace) : { kind: 'secret-service', ...dualNames(secretServiceNames(io, namespace), packageNames(io, namespace)) };
   const no = () => refuse('platform');
-  return { kind: null, read: no, write: no, delete: no, list: no };
+  return { kind: null, read: no, write: no, delete: no };
 }
 
 /**
  * The store a tool keeps its secrets in: its namespace's
  * backend, or with `file` the key folder whatever is there, behind a check
- * that refuses `store` for any target or list prefix outside
+ * that refuses `store` for any target outside
  * `the-pact/<namespace>/` before a backend runs.
  * @param {any} io
  * @param {{ namespace?: string, file?: boolean }} [options]
@@ -187,7 +259,6 @@ export function makeStore(io, { namespace, file = false } = {}) {
     read: t => (inside(t), backend.read(t)),
     write: (t, bytes) => (inside(t), backend.write(t, bytes)),
     delete: t => (inside(t), backend.delete(t)),
-    list: prefix => (inside(prefix), backend.list(prefix)),
   };
 }
 
@@ -199,7 +270,7 @@ export const PASS_CLI_KEY_RE = /^cli-local-key:[0-9a-f]{64}\.ProtonPassCLI$/;
 /** @param {any} io @param {unknown} target */
 export function deletePassCliKey(io, target) {
   if (io.platform !== 'win32' || typeof target !== 'string' || !PASS_CLI_KEY_RE.test(target)) refuse('store');
-  credentialManager(io).delete(/** @type {string} */ (target));
+  fixed(() => void keyringOf(io).Entry.withTarget(/** @type {string} */ (target), 'the-pact', 'the-pact').deleteCredential());
 }
 
 /** Every target is ASCII from this set; a store refuses any other. */
@@ -208,87 +279,34 @@ const checkTarget = t => {
   if (typeof t !== 'string' || !TARGET_RE.test(t)) refuse('store');
 };
 const B64_RE = /^[A-Za-z0-9+/]*={0,2}$/;
+/** An old name's stored text: base64 of at least one byte. */
+const B64_TEXT_RE = /^[A-Za-z0-9+/]+={0,2}$/;
 
 /**
- * The macOS Keychain, through /usr/bin/security: generic passwords under
- * account the-pact, service <target>, the bytes as base64 text. A write goes
- * as one command line on `security -i`'s standard input, so the key is never
- * in an argument; -i exits 0 whatever its command did, so the write reads the
- * item back. `io.keychain` names a throwaway keychain for the tests; a run
- * from the command line never sets it, and no environment variable does, so
- * the user's default keychain is used. A locked keychain fails every call.
- */
-const SECURITY = '/usr/bin/security';
-const WORD_RE = /^[A-Za-z0-9+/=._-]+$/;
-function keychain(io) {
-  const run = makeRun(io);
-  const kc = typeof io.keychain === 'string' ? [io.keychain] : [];
-  const security = (args, input = '') => run(SECURITY, [...args, ...kc], { input });
-  const read = t => {
-    checkTarget(t);
-    const r = security(['find-generic-password', '-a', 'the-pact', '-s', t, '-w']);
-    if (r.status === 44) return null;
-    const text = r.stdout.trim();
-    if (!r.ok || !/^[A-Za-z0-9+/]+={0,2}$/.test(text)) return refuse('store');
-    return Buffer.from(text, 'base64');
-  };
-  return {
-    kind: 'keychain',
-    read,
-    write(t, bytes) {
-      checkTarget(t);
-      const data = Buffer.from(bytes);
-      // security -i splits its line into words itself: each word is checked, so none can carry a quote, a space or a newline.
-      const words = ['add-generic-password', '-U', '-a', 'the-pact', '-s', t, '-w', data.toString('base64'), ...kc];
-      if (!words.every(w => WORD_RE.test(w))) refuse('store');
-      run(SECURITY, ['-i'], { input: `${words.join(' ')}\n` });
-      if (!read(t)?.equals(data)) refuse('store');
-    },
-    delete(t) {
-      checkTarget(t);
-      const r = security(['delete-generic-password', '-a', 'the-pact', '-s', t]);
-      if (!r.ok && r.status !== 44) refuse('store');
-    },
-    list(prefix) {
-      // Without -d, dump-keychain decrypts nothing: it prints each item's attributes only.
-      const r = security(['dump-keychain']);
-      if (!r.ok) return refuse('store');
-      const found = [];
-      for (const record of r.stdout.split(/^keychain: /m)) {
-        if (!/^\s*"acct"<blob>="the-pact"$/m.test(record)) continue;
-        const svce = /^\s*"svce"<blob>="([^"]*)"$/m.exec(record)?.[1];
-        if (svce !== undefined && TARGET_RE.test(svce) && svce.startsWith(prefix)) found.push(svce);
-      }
-      return [...new Set(found)];
-    },
-  };
-}
-
-/**
- * A Secret Service (Linux and WSL), such as gnome-keyring, through libsecret's
- * secret-tool. Each item carries two attributes, pact-store=the-pact-<namespace>
- * and pact-target=<target>, and holds the bytes as base64 text. secret-tool needs
- * DBUS_SESSION_BUS_ADDRESS and XDG_RUNTIME_DIR, which the cleaned environment
- * keeps. Its stderr is kept to tell "nothing stored" (exit 1, no output at all)
- * from a failure, and is never printed.
+ * The Secret Service's old names (Linux and WSL), through libsecret's
+ * secret-tool, which the package can't address: each item carries two
+ * attributes, pact-store=the-pact-<namespace> and pact-target=<target>, and
+ * holds the bytes as base64 text, written on standard input, never in an
+ * argument. secret-tool needs DBUS_SESSION_BUS_ADDRESS and XDG_RUNTIME_DIR,
+ * which the cleaned environment keeps. Its stderr is kept to tell "nothing
+ * stored" (exit 1, no output at all) from a failure, and is never printed.
+ * Kept until the dual write ends (PACT-315 S10).
  */
 const SECRET_TOOL = '/usr/bin/secret-tool';
-function secretService(io, namespace) {
+function secretServiceNames(io, namespace) {
   const run = makeRun(io);
-  // Each namespace's items carry their own pact-store value, so a list decrypts no other tool's secrets.
+  // Each namespace's items carry their own pact-store value.
   const STORE = `the-pact-${namespace}`;
   const tool = (args, input = '') => run(SECRET_TOOL, args, { input, keep: true });
-  const quiet = r => r.status === 1 && r.stdout === '' && r.stderr.trim() === '';
   const read = t => {
     checkTarget(t);
     const r = tool(['lookup', 'pact-store', STORE, 'pact-target', t]);
-    if (quiet(r)) return null;
+    if (r.status === 1 && r.stdout === '' && r.stderr.trim() === '') return null;
     const text = r.stdout.trim();
-    if (!r.ok || !/^[A-Za-z0-9+/]+={0,2}$/.test(text)) return refuse('store');
+    if (!r.ok || !B64_TEXT_RE.test(text)) return refuse('store');
     return Buffer.from(text, 'base64');
   };
   return {
-    kind: 'secret-service',
     read,
     write(t, bytes) {
       checkTarget(t);
@@ -301,19 +319,6 @@ function secretService(io, namespace) {
       checkTarget(t);
       const r = tool(['clear', 'pact-store', STORE, 'pact-target', t]);
       if (!r.ok && !(r.status === 1 && r.stderr.trim() === '')) refuse('store');
-    },
-    list(prefix) {
-      const r = tool(['search', '--all', 'pact-store', STORE]);
-      if (quiet(r)) return [];
-      if (!r.ok) return refuse('store');
-      // search prints every item's secret: each is withheld before anything prints.
-      const lines = `${r.stdout}\n${r.stderr}`.split(/\r?\n/);
-      for (const l of lines) if (l.startsWith('secret = ')) guard(io, l.slice('secret = '.length).trim());
-      // The target attributes, on whichever stream this secret-tool prints them; else the labels setup wrote.
-      const pick = re => lines.map(l => re.exec(l)?.[1]).filter(v => v !== undefined);
-      const attrs = pick(/^attribute\.pact-target = (\S+)$/);
-      const found = attrs.length ? attrs : pick(/^label = the-pact (\S+)$/);
-      return [...new Set(found)].filter(t => TARGET_RE.test(t) && t.startsWith(prefix));
     },
   };
 }
@@ -420,16 +425,6 @@ function fileStore(io, namespace) {
         if (e?.code !== 'ENOENT') refuse('store');
       }
     },
-    list(prefix) {
-      if (!present()) return [];
-      let names;
-      try {
-        names = io.fs.readdirSync(dir);
-      } catch {
-        return refuse('store');
-      }
-      return names.filter(n => ENTRY_RE.test(n)).map(n => readEntry(join(dir, n))?.target).filter(t => typeof t === 'string' && t.startsWith(prefix));
-    },
   };
 }
 
@@ -456,39 +451,4 @@ export function tidyKeyFolder(io, namespace) {
   } catch {
     return 'left';
   }
-}
-
-/** Windows Credential Manager: read, write, delete and list generic credentials, each one PowerShell call. */
-function credentialManager(io) {
-  const run = makeRun(io);
-  const root = envGet(io.env, 'SYSTEMROOT');
-  const ps = `${/^[A-Za-z]:\\[A-Za-z0-9 _.\\-]{1,120}$/.test(root ?? '') ? root : 'C:\\Windows'}\\System32\\WindowsPowerShell\\v1.0\\powershell.exe`;
-  const call = (op, target, data) => {
-    const input = `${op}\n${Buffer.from(target, 'utf8').toString('base64')}\n${data ? data.toString('base64') : ''}\n`;
-    const r = run(ps, ['-NoProfile', '-NonInteractive', '-NoLogo', '-EncodedCommand', PS_ENCODED], { input });
-    const lines = r.stdout.trim().split(/\r?\n/);
-    if (!r.ok || !lines.length) refuse('store');
-    return lines;
-  };
-  return {
-    kind: 'credential-manager',
-    read(target) {
-      const [first] = call('read', target);
-      if (first === 'NONE') return null;
-      const m = /^OK ([A-Za-z0-9+/]*={0,2})$/.exec(first);
-      if (!m) refuse('store');
-      return Buffer.from(m[1], 'base64');
-    },
-    write(target, bytes) {
-      if (call('write', target, bytes)[0] !== 'OK') refuse('store');
-    },
-    delete(target) {
-      if (call('delete', target)[0] !== 'OK') refuse('store');
-    },
-    list(prefix) {
-      const [first, ...rest] = call('list', prefix);
-      if (first !== 'OK') refuse('store');
-      return rest.filter(l => l).map(l => Buffer.from(l, 'base64').toString('utf8'));
-    },
-  };
 }

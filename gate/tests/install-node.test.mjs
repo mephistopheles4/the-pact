@@ -13,6 +13,7 @@ import { treeHash } from '../deps.mjs';
 import { runCore } from './gate-run.mjs';
 import { tempDir } from './tree.mjs';
 import { forClaude, skipUnlessLinuxCi } from './text.mjs';
+import { until } from './wait.mjs';
 
 const edit = (root, rel, from, to) => {
   const p = join(root, ...rel.split('/'));
@@ -205,17 +206,21 @@ test('node: a runner past its time limit is killed with its tree, the run refuse
   assert.deepEqual(workFolders(tmp), []);
 });
 
+// #311: the signal reaches a live install with its handlers in place. The runner says it is waiting, and the bootstrap
+// relays that line; the bootstrap set its signal handlers before it started the runner.
 test('node: a signal stops the runner and removes the work folder', async t => {
   if (WIN) return t.skip('a console signal cannot be sent to one process on Windows');
-  const repo = makeRepo(t, root => edit(root, 'gate/install-run.mjs', 'async function main() {', 'async function main() {\n  setInterval(() => {}, 1000);\n  await new Promise(() => {});'));
+  const repo = makeRepo(t, root => edit(root, 'gate/install-run.mjs', 'async function main() {', 'async function main() {\n  setInterval(() => {}, 1000);\n  process.stdout.write("RUNNER WAITING\\n");\n  await new Promise(() => {});'));
   const tmp = tempDir(t, 'pact-tmp-');
   const p = spawnNodeInstallAsync([join(repo, 'gate', 'install.mjs'), '--home', home(t)], { cwd: repo, env: nodeEnv({ TEMP: tmp, TMP: tmp, TMPDIR: tmp }) });
-  const staged = () => workFolders(tmp).some(n => existsSync(join(tmp, n, 'stage', 'gate', 'install-run.mjs')));
-  for (let i = 0; i < 200 && !staged(); i++) await new Promise(r => setTimeout(r, 50));
-  // #311: the runner was staged, so the signal reaches a live install, not one that already stopped.
-  assert.ok(staged(), 'the install staged its runner before the signal');
-  await new Promise(r => setTimeout(r, 300));
+  let out = '';
+  p.stdout.setEncoding('utf8');
+  p.stdout.on('data', c => {
+    out += c;
+  });
   const exited = new Promise(r => p.on('exit', r));
+  await until(() => out.includes('RUNNER WAITING\n'), 'the bootstrap relays the runner\'s waiting line');
+  assert.ok(workFolders(tmp).some(n => existsSync(join(tmp, n, 'stage', 'gate', 'install-run.mjs'))), 'the install staged its runner before the signal');
   p.kill('SIGTERM');
   await exited;
   assert.deepEqual(workFolders(tmp), []);

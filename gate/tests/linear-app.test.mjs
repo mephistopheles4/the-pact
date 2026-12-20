@@ -662,6 +662,14 @@ test('C1: status shows each provider with no value', async t => {
   clear(w);
   assert.equal(await main(['status', '--provider', 'claude'], w.io), 0);
   assert.match(w.out.join(''), /^claude token: unknown \(the store is not answering\)$/m);
+  // PACT-322, D18: the Enterprise-persistence NOTE comes only on Windows's Credential Manager.
+  w.state.storeDown = false;
+  for (const [platform, kind, shown] of [['win32', 'credential-manager', true], ['win32', 'file', false], ['linux', 'secret-service', false]]) {
+    [w.io.platform, w.io.credStore.kind] = [platform, kind];
+    clear(w);
+    assert.equal(await main(['status', '--provider', 'claude'], w.io), 0);
+    assert.equal(w.out.join('').includes('NOTE: on Windows the key store keeps its items with Enterprise persistence'), shown, `${platform} ${kind}`);
+  }
 });
 
 test('C3: a token with other scopes than a mint asks for now is still served, and status prints its own scopes', async t => {

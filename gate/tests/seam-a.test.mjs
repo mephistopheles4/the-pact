@@ -66,6 +66,8 @@ test('seam A passes on the repo payload, and lists every file it would install',
     '.pact/workflows/social-media-post.md',
     '.pact/workflows/software-delivery.md',
     '.pact/workflows/website.md',
+    // Lens references (PACT-330).
+    '.pact/references/tests.md',
     '@claude/rules',
   ].sort());
   for (const l of installs) assert.match(l, /^INSTALL [0-9a-f]{64} \S+ \S+$/);
@@ -399,6 +401,20 @@ test('playbook files classify cleanly and catch nested paths, invalid or reserve
   expectFail(t, { 'pact/workflows/con.md': '# Reserved\n' }, 'workflow-file-name');
   expectFail(t, { 'pact/workflows/social-media-post.md': `# Social${ZWSP}\n` }, 'invisible');
   expectFail(t, {}, 'workflow-file', root => rmSync(join(root, 'pact', 'workflows', 'software-delivery.md')));
+});
+
+// PACT-330 C1: lens references install to .pact/references/; a nested path, a bad or reserved name and a 25th file fail.
+test('PACT-330 C1: reference files list for install, and a bad path, name or count fails', t => {
+  const pass = expectPass(t, { 'pact/references/tests.md': '# Tests\n' });
+  assert.match(pass.stdout, /^INSTALL [0-9a-f]{64} pact\/references\/tests\.md \.pact\/references\/tests\.md$/m);
+  expectFail(t, { 'pact/references/sub/x.md': '# Nested\n' }, 'reference-path');
+  expectFail(t, { 'pact/references/Tests.md': '# Bad\n' }, 'reference-file-name');
+  expectFail(t, { 'pact/references/aux.md': '# Reserved\n' }, 'reference-file-name');
+  expectFail(t, { 'pact/references/notes.txt': 'x\n' }, 'reference-file-name');
+  const many = Object.fromEntries(Array.from({ length: 25 }, (_, i) => [`pact/references/r${String(i).padStart(2, '0')}.md`, `# R${i}\n`]));
+  expectFail(t, many, 'reference-count');
+  const max = Object.fromEntries(Object.entries(many).slice(0, 24));
+  expectPass(t, max);
 });
 
 // ------------------------------------------------------------ familiars
