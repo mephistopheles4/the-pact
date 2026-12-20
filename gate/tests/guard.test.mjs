@@ -219,12 +219,15 @@ test('bad case: with signet on, a direct pass-cli call is denied by Claude Code\
  */
 const LINEAR_LIMIT = 150;
 /**
- * Each ratio goes to the report, so the margin left shows in every run. No wall-clock limit: a slow runner is not a slow
- * guard (GRIM-527 lesson 27); the ratio and PACT-300's count of the guard's work are what fail.
+ * The guard hook's own timeout, 15 s in every harness entry the install writes: past it the harness ends the hook. The slowest
+ * single input seen on CI took 4.2 s (macOS, C11, PACT-223), so a run over this is a hook that would time out on that runner.
  */
+const HOOK_TIMEOUT_MS = 15_000;
+/** Each ratio goes to the report, so the margin left shows in every run. */
 const assertNearLinear = (t, label, g) => {
   t.diagnostic(`${label}: ${g.ratio.toFixed(1)}× the linear pass (${g.ms.toFixed(1)} ms against ${g.linearMs.toFixed(1)} ms)`);
   assert.ok(g.ratio < LINEAR_LIMIT, `${label}: ${g.ratio.toFixed(1)}× the linear pass (${g.ms.toFixed(1)} ms against ${g.linearMs.toFixed(1)} ms), at or past ${LINEAR_LIMIT}×`);
+  assert.ok(g.ms < HOOK_TIMEOUT_MS, `${label}: ${g.ms.toFixed(0)} ms, at or past the hook's ${HOOK_TIMEOUT_MS} ms timeout`);
 };
 const fill = unit => unit.repeat(Math.floor(guard.COMMAND_MAX / unit.length));
 
@@ -234,6 +237,8 @@ test('bad case: the check fails a judge whose time grows with the square of its 
   // linear pass would bring it down too, which its five passes guard against (an athanor run with 87 files at once once
   // measured one pass at 22.7 ms against the usual 2.8, and the ratio at 126.6×).
   assert.throws(() => assertNearLinear(t, 'square', ratioToLinear(square, 'ab'.repeat(32000), LINEAR_LIMIT, 1)), /at or past 150×/);
+  // A run near one linear pass that still reaches the hook's timeout fails on the timeout.
+  assert.throws(() => assertNearLinear(t, 'slow', { ratio: 1, ms: HOOK_TIMEOUT_MS, linearMs: HOOK_TIMEOUT_MS }), /at or past the hook's 15000 ms timeout/);
 });
 
 test('a long adversarial command is judged in time near one linear pass over it, at the largest size', t => {
@@ -1185,7 +1190,7 @@ test('PACT-287: a table deny answers before an identity check, and an identity c
 });
 
 // #PACT-120 #PACT-119 C11
-test('C11: zero secret or command leakage in reasons, and 1 MiB adversarial inputs are judged near one linear pass over them', t => {
+test('C11: zero secret or command leakage in reasons, and 1 MiB adversarial inputs complete in time near one linear pass over them', t => {
   const SECRET = 'SECRET_CMD_XYZ';
   const at = identityHome(t);
   for (const [command, provider] of [
