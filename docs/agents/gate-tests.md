@@ -320,6 +320,10 @@ CI's `audit` job runs [`gate/audit.mjs`](../../gate/audit.mjs): `npm audit` over
   payload. A helper touches no file and starts no process when imported.
 - **Wait for the event, not for a time.** A test that sleeps, times a step,
   or races a deadline of its own passes or fails by how busy the runner is.
+  The general lessons, with the failures behind them, are the pact's test
+  reference, [`pact/references/tests.md`](../../pact/references/tests.md)
+  (`~/.pact/references/tests.md` once installed); this section keeps this
+  repo's own specifics.
   Name a timer only in `gate/tests/wait.mjs`; its `until(check, what)` takes no
   time from the caller, and its one deadline, `HANG_MS`, only ends a hang.
   Instead of a time, in this order:

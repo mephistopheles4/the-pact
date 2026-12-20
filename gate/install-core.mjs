@@ -43,6 +43,8 @@ export const PACT_HOOKS = Object.freeze(['compact-handoff', 'usage-pause']);
 export const HOOK_SWITCH = Object.freeze({ 'compact-handoff': 'compact', 'usage-pause': 'usage' });
 const HOOKS_DEST = '.pact/hooks/';
 export const WORKFLOWS_DEST = '.pact/workflows/';
+// Lens references (PACT-330): pact/references/<topic>.md to .pact/references/<topic>.md, named as a playbook is.
+export const REFERENCES_DEST = '.pact/references/';
 export const HOOK_SCRIPT_REL = `${HOOKS_DEST}compact-handoff.mjs`;
 export const HOOK_EVENTS = Object.freeze(['PostToolUse', 'UserPromptSubmit', 'Stop', 'PreCompact', 'SessionStart']);
 const HOOK_SCRIPT_TOKEN = '__PACT_HOOK_SCRIPT__';
@@ -1479,6 +1481,10 @@ export function expectedCopySet(stagedRels, commands = [], tools = [], compact =
       const stem = /^([^/]+)\.md$/.exec(m[1])?.[1];
       if (stem && /^[a-z0-9][a-z0-9-]{0,63}$/.test(stem) && !WINDOWS_RESERVED_RE.test(stem)) pact(rel, `${WORKFLOWS_DEST}${m[1]}`);
       else out.push([rel, null]);
+    } else if ((m = /^pact\/references\/(.*)$/.exec(rel))) {
+      const stem = /^([^/]+)\.md$/.exec(m[1])?.[1];
+      if (stem && /^[a-z0-9][a-z0-9-]{0,63}$/.test(stem) && !WINDOWS_RESERVED_RE.test(stem)) pact(rel, `${REFERENCES_DEST}${m[1]}`);
+      else out.push([rel, null]);
     } else out.push([rel, null]);
   }
   return out;
@@ -1586,7 +1592,7 @@ export function checkSkillClash(commands, present) {
 }
 
 /**
- * A command, tool, kit or review file the install would add over a live file its
+ * A command, tool, kit, review, playbook or reference file the install would add over a live file its
  * record does not list (#203 S8, #261 S5): refused, never overwritten. Agents
  * keep today's first-install behaviour, and rules files have their own refusal
  * (unrecordedRules). `live(rel)` is the plan's live state; `commandDirs` the
@@ -1598,9 +1604,10 @@ export function checkNewPaths(repoFiles, record, live, commandDirs = []) {
     const command = commandDirs.find(d => rel.startsWith(`${d}/`));
     const always = rel === REVIEW_DEST || rel === REVIEW_DIAGRAMS_DEST || rel.startsWith(KIT_DEST) || rel.startsWith(HOOKS_DEST) || rel.startsWith(SKILLS_DEST) || rel === `${command}/pact/${KIT_COMMAND}.md`;
     const workflow = rel.startsWith(WORKFLOWS_DEST);
-    if (!(command || always || workflow || rel.startsWith(TOOLS_DEST)) || listed.has(rel)) continue;
+    const reference = rel.startsWith(REFERENCES_DEST);
+    if (!(command || always || workflow || reference || rel.startsWith(TOOLS_DEST)) || listed.has(rel)) continue;
     let next;
-    if (always) next = 'Move it out of the way, then install again.';
+    if (always || reference) next = 'Move it out of the way, then install again.';
     else if (workflow) next = 'Move it out of the way, or rename your custom playbook, then install again.';
     else if (rel.startsWith(TOOLS_DEST)) next = 'Move it, or take its name out of the tools list.';
     else {
