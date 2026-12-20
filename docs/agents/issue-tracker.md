@@ -443,6 +443,9 @@ requests in [`pact/review.md`](../../pact/review.md#posting) says: through
 pinned, through `gh` with none. `gh stack <command> --help` is the last word on the extension
 (`gh extension install github/gh-stack`).
 
+- **Why stack.** Stack approved, ready pull requests: CI runs on every pull
+  request in the stack in parallel, and one `stack merge` on its top lands them
+  all, in place of a merge and a wait for checks per pull request.
 - **When work is a stack.** A change needs another that has not merged, and
   each is its own pull request, bottom first. A stack is two or more pull
   requests; `stack link` wants at least two. Work that does not depend on other
