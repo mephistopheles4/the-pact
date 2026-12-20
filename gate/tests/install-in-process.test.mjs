@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { BOOT_AGAIN, BOOT_KEEP, BOOT_NPM_KEEP, BOOT_PARTIAL, BOOT_REFRESH_DROP, BOOT_REFRESH_RE, BOOT_STAGED, applyBound, applyBoundInProcess, bootStaged, home, inProcessGitStarts, install, installInProcess, makeRepo, sharedRepo, starts } from './install-harness.mjs';
+import { BOOT_AGAIN, BOOT_KEEP, BOOT_NPM_KEEP, BOOT_PARTIAL, BOOT_REFRESH_DROP, BOOT_REFRESH_RE, BOOT_STAGED, applyBound, applyBoundInProcess, bootStaged, home, inProcessGitStarts, install, installInProcess, makeRepo, passed, sharedRepo, starts } from './install-harness.mjs';
 import { REPO } from './text.mjs';
 
 // The leftover-folder note counts other test files' work folders, which come and go; a backup is named by the time.
@@ -70,10 +70,12 @@ test('C2: each install loads its own repo\'s runner, never one loaded before', a
   }
 });
 
-test('C3: a dirty tree, untracked or modified, takes the real bootstrap', async t => {
+// PACT-326: each repo is installed clean first, so the harness has kept its clean answer; the edit must still be seen.
+test('C3: a tree made dirty after a clean install, untracked or modified, takes the real bootstrap', async t => {
   const untracked = makeRepo(t);
-  writeFileSync(join(untracked, 'untracked.txt'), 'x');
   const modified = makeRepo(t);
+  for (const repo of [untracked, modified]) passed(await installInProcess(repo, home(t)));
+  writeFileSync(join(untracked, 'untracked.txt'), 'x');
   writeFileSync(join(modified, 'AGENTS.md'), 'changed\n', { flag: 'a' });
   for (const repo of [untracked, modified]) {
     const before = starts();
@@ -93,14 +95,14 @@ test('C3: an option the bootstrap\'s own process acts on takes the real bootstra
   }
 });
 
-test('C5: a staged commit\'s install starts one git process and no node process', async t => {
+test('C5: a staged commit\'s install, its tree unchanged, starts no git process and no node process', async t => {
   const repo = sharedRepo();
   await installInProcess(repo, home(t));
   const [git, node] = [inProcessGitStarts(), starts()];
   const r = await installInProcess(repo, home(t));
   assert.equal(r.code, 0, r.out);
   // The git count is the harness's own tally of its git calls; the node count is the starts the harness makes.
-  assert.equal(inProcessGitStarts(), git + 1);
+  assert.equal(inProcessGitStarts(), git);
   assert.equal(starts(), node);
 });
 

@@ -3,7 +3,7 @@
 // ~/.pact or ~/.claude.
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, delimiter, dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -201,6 +201,20 @@ export function sharedRepo() {
   return sharedRepoDir;
 }
 
+// PACT-326: a repo a test builds the same way each time, made once per file under `key` and shared, as sharedRepo is.
+const keyedRepos = new Map();
+/** The file's one repo made by makeRepo(t, mutate) for `key`. Never change it: a test that does makes its own. */
+export function sharedRepoFor(key, mutate) {
+  let root = keyedRepos.get(key);
+  if (root === undefined) {
+    root = join(sharedFolder(), `repo-${keyedRepos.size}`);
+    mkdirSync(root);
+    buildRepo(root, mutate);
+    keyedRepos.set(key, root);
+  }
+  return root;
+}
+
 /** The file's one passing applyBound of sharedRepo() into a home holding an empty .claude: { repo, home, r }. Never change it. */
 export function sharedInstall() {
   if (sharedApplied === null) {
@@ -255,13 +269,45 @@ export const BOOT_PARTIAL = 'NEXT: stop and tell the owner: the home folder may 
 // gate/install.mjs's identity-step mark and the environment keys it drops for the step (PACT-307).
 export const BOOT_REFRESH_RE = /^IDENTITY: ((?:claude|codex|antigravity)(?:,(?:claude|codex|antigravity))*)$/;
 export const BOOT_REFRESH_DROP = /^(GH_TOKEN|GITHUB_TOKEN|GH_HOST|GH_ENTERPRISE_TOKEN|GITHUB_ENTERPRISE_TOKEN|GH_DEBUG|DEBUG|GH_CONFIG_DIR|PACT_GH_.*|NODE_OPTIONS|HOME|USERPROFILE)$/i;
-const stages = new Map(); // `${repo}\0${commit}` -> { dir, tree, reachable }
+const stages = new Map(); // commit -> { dir, tree, reachable }
 let gitStarts = 0;
 /** The git processes installInProcess has started in this process so far. */
 export const inProcessGitStarts = () => gitStarts;
 
-/** HEAD's commit and whether the work tree is clean, from one git start; null for a detached or unborn HEAD. */
+// PACT-326: headState's answer, kept per repo with a fingerprint of every file in it, .git's HEAD, refs and index
+// included: each file's path, size and change time. While the fingerprint is the same, nothing git reads has changed,
+// so neither has its answer; any write, add, commit or checkout changes it and git runs again. The cache lives in this
+// harness only; the install's own checks are untouched.
+const headStates = new Map(); // repo -> { print, state }
+/** The fingerprint of a repo's tree: one line per file, path, size and change time in nanoseconds, objects left out. */
+function treePrint(repo) {
+  const lines = [];
+  const walk = rel => {
+    for (const e of readdirSync(join(repo, rel), { withFileTypes: true })) {
+      const r = rel ? `${rel}/${e.name}` : e.name;
+      if (r === '.git/objects' || r === '.git/logs') continue;
+      if (e.isDirectory()) walk(r);
+      else {
+        const s = statSync(join(repo, r), { bigint: true });
+        lines.push(`${r} ${s.size} ${s.mtimeNs} ${s.ctimeNs}`);
+      }
+    }
+  };
+  walk('');
+  return lines.join('\n');
+}
+
+/** HEAD's commit and whether the work tree is clean, from one git start or the harness's cache; null for a detached or unborn HEAD. */
 function headState(repo) {
+  const kept = headStates.get(repo);
+  if (kept && kept.print === treePrint(repo)) return kept.state;
+  const state = headStateFromGit(repo);
+  // Taken after git ran, since git status may refresh the index.
+  headStates.set(repo, { print: treePrint(repo), state });
+  return state;
+}
+
+function headStateFromGit(repo) {
   gitStarts += 1;
   const out = execFileSync('git', ['status', '--porcelain=v2', '--branch', '-z', '--untracked-files=normal'], { cwd: repo, encoding: 'utf8' });
   const recs = out.split('\0').filter(Boolean);
@@ -273,7 +319,8 @@ function headState(repo) {
 
 /** The staged copy of `repo`'s clean `commit`, made once per test file. */
 function stageFor(repo, commit) {
-  const key = `${repo}\0${commit}`;
+  // A commit names its tree and history, so repos built alike share one stage (PACT-326).
+  const key = commit;
   let s = stages.get(key);
   if (s) return s;
   gitStarts += 2;
