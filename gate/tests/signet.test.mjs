@@ -161,7 +161,7 @@ test('run calls pass-cli with fixed words, with the token only in the one login 
   assert.ok(!w.out.join('').includes(TOKEN) && !w.err.join('').includes(TOKEN));
   const log = readFileSync(logFile(w.io), 'utf8').trim().split('\n').map(l => JSON.parse(l));
   assert.equal(log.length, 1);
-  assert.deepEqual({ ...log[0], time: 'x' }, { time: 'x', provider: 'claude', manager: 'proton-pass', mode: 'run', reason: REASON, secrets: [{ name: 'DB_PASSWORD', ref: REF }], command: 'probe' });
+  assert.deepEqual({ ...log[0], time: 'x' }, { time: 'x', provider: 'claude', manager: 'proton-pass', mode: 'run', reason: REASON, secrets: [{ name: 'DB_PASSWORD', ref: REF }], command: PROBE });
 });
 
 // C7, C5: the environments. run's is the caller's less what would redirect or reveal pass-cli; info and login get the allow-list, with the account's home.

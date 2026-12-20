@@ -17,11 +17,15 @@ test('PACT-293 C1: a program is found in an absolute PATH entry only, never in t
   const [a, b, here] = ['a', 'b', 'here'].map(d => join(root, d));
   for (const d of [a, b, here]) mkdirSync(d);
   writeFileSync(join(here, exe('tool')), '', { mode: 0o755 });
+  // The working folder holds one, and PATH names it only by a relative entry: not found. The test leaves the
+  // folder before its cleanup removes it, which Windows refuses while it is the working folder.
   const prev = process.cwd();
   process.chdir(here);
-  t.after(() => process.chdir(prev));
-  // The working folder holds one, and PATH names it only by a relative entry: not found.
-  assert.equal(findProgram('tool', { env: { PATH: ['.', 'here', ''].join(sep) } }), null);
+  try {
+    assert.equal(findProgram('tool', { env: { PATH: ['.', 'here', ''].join(sep) } }), null);
+  } finally {
+    process.chdir(prev);
+  }
   // A file that can't run is passed over (POSIX), and the first absolute entry holding one wins.
   writeFileSync(join(a, exe('tool')), '', { mode: 0o644 });
   writeFileSync(join(b, exe('tool')), '', { mode: 0o755 });

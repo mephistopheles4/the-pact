@@ -145,7 +145,7 @@ function world(t, { env = {}, signetOn = true, platform = process.platform, prog
       // Through npm's shim (PACT-231): this Node, with the package's entry first.
       const npm = file === process.execPath && typeof args[0] === 'string' ? /node_modules[\\/]@(anthropic-ai|openai)[\\/]/.exec(args[0]) : null;
       if (npm) args = args.slice(1);
-      const prog = npm ? (npm[1] === 'openai' ? 'codex' : 'claude') : file.replace(/\\/g, '/').split('/').pop().replace(/\.exe$/, '');
+      const prog = npm ? (npm[1] === 'openai' ? 'codex' : 'claude') : file.replace(/\\/g, '/').split('/').pop().replace(/\.(?:exe|cmd)$/i, '');
       if (prog === 'claude' || prog === 'codex') {
         if (state.harnessCode !== null) return { status: state.harnessCode, stdout: '', stderr: 'failed' };
         return prog === 'claude' ? fakeClaude(home, args) : fakeCodex(state.codex, args);
