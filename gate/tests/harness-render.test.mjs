@@ -247,6 +247,19 @@ test("C9: a skill keeps its command's own disable-model-invocation where a harne
   assert.doesNotMatch(skill(render([NO_EXPLICIT])), /disable-model-invocation/);
 });
 
+// #PACT-332 C6
+test('C9: a command that leaves disable-model-invocation off gets no Codex policy file and no switch in its Antigravity skill; a locked one keeps both', () => {
+  const open = new Map([...COMMANDS, ['scry', COMMANDS.get('scry').replace('disable-model-invocation: true\n', '')]]);
+  const anti = { ...ANTI, capabilities: ['subagents', 'explicit-skills'] };
+  for (const harnesses of [[CODEX], [anti], [CODEX, anti]]) {
+    const r = render(harnesses, { commands: open });
+    assert.ok(!r.files.has('rendered/skills/pact-scry/agents/openai.yaml'), 'the unlocked command has no policy file');
+    assert.doesNotMatch(file(r, 'rendered/skills/pact-scry/SKILL.md'), /disable-model-invocation/);
+    assert.equal(file(r, 'rendered/skills/pact-finis/agents/openai.yaml'), 'policy:\n  allow_implicit_invocation: false\n');
+    assert.match(file(r, 'rendered/skills/pact-finis/SKILL.md'), /^disable-model-invocation: true$/m);
+  }
+});
+
 // #PACT-141 C2
 test('C9: commands stay commands where there is a commands folder, under commands/pact/, with the blocks resolved', () => {
   const r = render([CLAUDE]);

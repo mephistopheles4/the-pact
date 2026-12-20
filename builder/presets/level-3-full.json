@@ -326,6 +326,15 @@
         "on": true
       },
       {
+        "id": "build-banish",
+        "stage": "build",
+        "skill": "/pact:banish",
+        "mode": "used",
+        "when": "words",
+        "words": "at every tier, last, after the tests pass and before the push and draft PR: the comments-and-prose half (commands/pact/banish.md or pact-banish)",
+        "on": true
+      },
+      {
         "id": "test-browser",
         "stage": "test",
         "skill": "browser-testing-with-devtools",

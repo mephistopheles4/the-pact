@@ -279,10 +279,11 @@ function skills(commands, readers, files) {
   for (const [name, text] of commands) {
     const { values, rest } = frontmatter(blocks(text.replaceAll('\r\n', '\n'), keep, `the command ${name}`), `the command ${name}`);
     const dir = `${RENDERED_REL}skills/pact-${name}`;
-    // The command's own switch, which keeps a skill from Antigravity's model; it is added to no command that lacks it.
-    const held = explicit && values.get('disable-model-invocation') === 'true' ? '\ndisable-model-invocation: true' : '';
-    files.set(`${dir}/SKILL.md`, `---\nname: pact-${name}\ndescription: ${values.get('description') ?? ''}${held}\n---\n${rest}`);
-    if (explicit) files.set(`${dir}/agents/openai.yaml`, SKILL_POLICY);
+    // The command's own switch keeps its skill from the model: in SKILL.md for Antigravity, and as
+    // Codex's policy file. A command that leaves the switch off, such as banish, gets neither.
+    const locked = explicit && values.get('disable-model-invocation') === 'true';
+    files.set(`${dir}/SKILL.md`, `---\nname: pact-${name}\ndescription: ${values.get('description') ?? ''}${locked ? '\ndisable-model-invocation: true' : ''}\n---\n${rest}`);
+    if (locked) files.set(`${dir}/agents/openai.yaml`, SKILL_POLICY);
   }
 }
 

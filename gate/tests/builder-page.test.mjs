@@ -1546,13 +1546,14 @@ test('stub page: Add agent in the Agents panel saves agents/<name>.md, and the s
   assert.match(P.ids.output.text, /a save deletes nothing/);
 });
 
-// #203 S6: each shipped command is one only the owner starts.
-test('each shipped command is one only the owner can start', () => {
+// #203 S6: each shipped command is one only the owner starts; #PACT-332 C6: but banish, which the model may start.
+test('each shipped command but banish is one only the owner can start', () => {
   for (const name of PACT_COMMANDS) {
     const command = readFileSync(join(REPO, 'pact', 'commands', `${name}.md`), 'utf8').replace(/\r\n/g, '\n');
     const front = /^---\n([\s\S]*?)\n---\n/.exec(command);
     assert.ok(front, `${name} has no front matter`);
-    assert.match(front[1], /^disable-model-invocation: true$/m, name);
+    if (name === 'banish') assert.doesNotMatch(front[1], /^disable-model-invocation:/m, name);
+    else assert.match(front[1], /^disable-model-invocation: true$/m, name);
   }
 });
 

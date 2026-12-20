@@ -215,14 +215,17 @@ const SHIPPED = [...PACT_COMMANDS];
 const shipped = name => readFileSync(join(REPO, 'pact', 'commands', `${name}.md`), 'utf8').replace(/\r\n/g, '\n');
 
 // #PACT-141 C6
-test('C6: all shipped commands pass seam A, set disable-model-invocation, drop stale bare names, are listed in help, and are left out of scriptorium\'s material', t => {
+// #PACT-332 C6: banish is the one command the model may start, so it alone has no switch.
+const UNLOCKED = new Set(['banish']);
+test('C6: all shipped commands pass seam A, set disable-model-invocation but banish, drop stale bare names, are listed in help, and are left out of scriptorium\'s material', t => {
   const root = stage(t, Object.fromEntries(SHIPPED.map(n => [`pact/commands/${n}.md`, shipped(n)])));
   const r = runSeamA(root, undefined, { commands: SHIPPED.join(',') });
   assert.equal(r.code, 0, r.out);
   for (const n of SHIPPED) {
     assert.match(r.stdout, new RegExp(`^INSTALL [0-9a-f]{64} pact/commands/${n}\\.md @claude/commands/pact/${n}\\.md$`, 'm'), r.out);
     const body = shipped(n);
-    assert.match(body, /^disable-model-invocation:\s*true\s*$/m, `${n}: disable-model-invocation: true`);
+    if (UNLOCKED.has(n)) assert.doesNotMatch(body, /^disable-model-invocation:/m, `${n}: no disable-model-invocation`);
+    else assert.match(body, /^disable-model-invocation:\s*true\s*$/m, `${n}: disable-model-invocation: true`);
     assert.doesNotMatch(body, /(?<![a-z/])\/(?:scriptorium|scry|finis|make-it-so)\b/, `${n}: no stale bare pact command references`);
   }
   const help = shipped('help');
