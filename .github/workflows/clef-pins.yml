@@ -1,10 +1,8 @@
-# PACT-314: reports a stale clef pin once a week, and updates nothing (ADR
-# 0200). Renovate runs in lookup mode against a read-only checkout, with no
-# token and no secret, and writes only its report to the runner's temp folder;
-# .github/scripts/clef-pins-report.mjs reads that report. A model or the image
-# that has moved turns the run red until a pin pull request merges; a newer
-# llama.cpp build is listed in the summary only. It runs only on its schedule and by
-# hand, so a red run never blocks a pull request.
+# Reports once a week whether llama.cpp has a newer release than the build
+# clef pins, and updates nothing (ADR 0200). It asks GitHub with no token, and
+# a newer release goes in the job summary only: the bump PR picks a build at
+# least 14 days old (ADR 0166). The run fails only when the lookup does. It
+# runs only on its schedule and by hand, so it never blocks a pull request.
 name: clef-pins
 
 on:
@@ -19,27 +17,19 @@ jobs:
   clef-pins:
     name: clef-pins
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Look up the pins
+      - name: Compare the llama.cpp pin with its latest release
         run: |
-          mkdir -p "$RUNNER_TEMP/report"
-          chmod 777 "$RUNNER_TEMP/report"
-          docker run --rm \
-            -v "$GITHUB_WORKSPACE:/usr/src/app:ro" \
-            -v "$RUNNER_TEMP/report:/tmp/report" \
-            -w /usr/src/app \
-            -e LOG_LEVEL=info \
-            -e RENOVATE_PLATFORM=local \
-            -e RENOVATE_DRY_RUN=lookup \
-            -e RENOVATE_REPORT_TYPE=file \
-            -e RENOVATE_REPORT_PATH=/tmp/report/renovate-report.json \
-            ghcr.io/renovatebot/renovate:45.15.3@sha256:f4c70585410bf5dde200c00985dd518991257dad21d55e455e071269a0fbe726
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: '24'
-      - name: Check the pins
-        run: env -u NODE_OPTIONS node .github/scripts/clef-pins-report.mjs "$RUNNER_TEMP/report/renovate-report.json"
+          pin=$(grep -A1 "repo: 'ggml-org/llama.cpp'" pact/tools/clef.mjs | grep -o "b[0-9]\+" | head -1)
+          latest=$(curl -fsS https://api.github.com/repos/ggml-org/llama.cpp/releases/latest | jq -r '.tag_name // empty')
+          if [ -z "$pin" ] || [ -z "$latest" ]; then
+            echo "REFUSED: could not read the pin ('$pin') or the latest release ('$latest')"
+            echo "NEXT: run clef-pins again by hand; if it fails again, check the SERVER pin in pact/tools/clef.mjs and GitHub's status. Never add a token (ADR 0200)."
+            exit 1
+          fi
+          if [ "$pin" = "$latest" ]; then line="current: ggml-org/llama.cpp $pin"; else line="NEWER: ggml-org/llama.cpp $pin -> $latest (report only: the bump PR picks a build at least 14 days old, ADR 0166)"; fi
+          echo "$line" | tee -a "$GITHUB_STEP_SUMMARY"

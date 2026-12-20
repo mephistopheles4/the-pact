@@ -23,7 +23,6 @@ import * as builder from '../../builder/build.mjs';
 import * as bootstrap from '../../bin/pact.mjs';
 import * as core from '../install-core.mjs';
 import * as runner from './run.mjs';
-import * as clefPins from '../../.github/scripts/clef-pins-report.mjs';
 import { childEnv } from './gate-run.mjs';
 import { REPO } from './text.mjs';
 import { tempDir } from './tree.mjs';
@@ -126,13 +125,6 @@ test('PACT-209: every clef refusal word has a NEXT line, and a usage refusal pri
   const code = await clef.main(['bogus'], { out: l => out.push(l), err: () => {}, env: {} });
   assert.equal(code, 2, out.join('\n'));
   assert.deepEqual(missingNext(out), [], out.join('\n'));
-});
-
-test('PACT-314: every clef-pins checker refusal id has a NEXT line, printed after its reason', () => {
-  assert.deepEqual(unmapped(source('.github/scripts/clef-pins-report.mjs'), /\brefuse\('([a-z]+)'/g, w => Object.hasOwn(clefPins.NEXT_FOR, w)), []);
-  const said = clefPins.judge({}).lines;
-  assert.match(said[0], /^REFUSED: /);
-  assert.deepEqual(missingNext(said), []);
 });
 
 test('PACT-209: every install rule has a NEXT line, and the bootstrap prints one after its refusal', t => {
