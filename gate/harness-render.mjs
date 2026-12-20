@@ -312,7 +312,7 @@ export function renderHarnesses({ rules, agents, commands, harnesses, tables = T
     for (const k of Object.keys(h.agentModels ?? {})) if (k !== '*' && !agents.has(k)) warn(`agentModels names ${k}, which is no agent of the pact`);
 
     const text = rulesFor(rules, h, warn, home, platform);
-    const size = Buffer.byteLength(text);
+    const size = new TextEncoder().encode(text).length;
     const { cap, sharedCap } = h.rules;
     const limit = Math.min(cap ?? Infinity, sharedCap ?? Infinity);
     if (size > limit) refuse('rules-cap', `the rules for ${h.id} take ${size} bytes, over its cap of ${limit}.`);

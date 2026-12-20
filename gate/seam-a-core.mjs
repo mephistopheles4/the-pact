@@ -62,7 +62,8 @@ import { lstatSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { depsRequire } from '../pact/deps-load.mjs';
-import { BUILDER_KIT, PACT_COMMANDS, PACT_MODULES, PACT_TOOLS, Refused, Report, inKit, readStrictJson, safePath, scanText, shown } from './shared.mjs';
+import { BUILDER_KIT, PACT_COMMANDS, PACT_MODULES, PACT_TOOLS, Refused, Report, inKit, safePath, scanText, shown } from './shared.mjs';
+import { readStrictJson } from './strict-json.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SETTINGS_ALLOWLIST = join(HERE, 'settings-allowlist.json');

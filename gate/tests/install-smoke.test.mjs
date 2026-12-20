@@ -69,6 +69,7 @@ test('--apply installs today\'s agents byte for byte, records the gate, and the 
     'gate/seam-a.mjs',
     'gate/settings-allowlist.json',
     'gate/shared.mjs',
+    'gate/strict-json.mjs',
     'gate/tracker-authors-core.mjs',
     'gate/tracker-authors.mjs',
   ]);

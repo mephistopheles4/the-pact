@@ -10,7 +10,7 @@
 // and athanor-guard.test.mjs.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import * as clef from '../../pact/tools/clef.mjs';
@@ -166,6 +166,28 @@ test("PACT-209: the builder's check and the test runner print a NEXT line after 
   const said = lines(ran.stdout + ran.stderr);
   assert.ok(said.some(l => l.startsWith('RESULT: refused')), said.join('\n'));
   assert.equal(said[said.findIndex(l => l.startsWith('RESULT: refused')) - 1], runner.NEXT_FOR.usage, said.join('\n'));
+});
+
+// PACT-320: the page's script is bundled; a module that won't bundle, and a missing bundler, each print their NEXT line.
+test("PACT-320: the builder's bundling refusal and its missing-package refusal each print a NEXT line", t => {
+  const root = tempDir(t, 'pact-refusal-next-');
+  const deps = join('pact', 'deps', 'node_modules');
+  for (const d of ['builder', 'harnesses', 'pact', 'examples', 'familiars', join('docs', 'brand')]) cpSync(join(REPO, d), join(root, d), { recursive: true });
+  cpSync(join(REPO, 'gate'), join(root, 'gate'), { recursive: true, filter: s => !s.includes(join('gate', 'tests')) });
+  const run = () => spawnSync(process.execPath, [join(root, 'builder', 'build.mjs'), '--check'], { cwd: root, env: childEnv(), encoding: 'utf8' });
+  const mod = join(root, 'builder', 'scriptorium.mjs');
+  writeFileSync(mod, readFileSync(mod, 'utf8').replace("\n'use strict';\n", "\n'use strict';\nexport const x = 1;\n"));
+  const bundled = run();
+  assert.equal(bundled.status, 1, bundled.stdout + bundled.stderr);
+  assert.deepEqual(missingNext(lines(bundled.stdout), l => l.startsWith('REFUSE ')), [], bundled.stdout);
+  assert.ok(lines(bundled.stdout).includes(builder.NEXT_FOR.pageScript), bundled.stdout);
+  // The bundler alone gone: the strict JSON reader's packages still load, so the refusal is the bundler's.
+  rmSync(join(root, deps, 'esbuild-wasm'), { recursive: true, force: true });
+  const missing = run();
+  assert.equal(missing.status, 1, missing.stdout + missing.stderr);
+  assert.match(missing.stdout, /^REFUSE .*esbuild-wasm/m, missing.stdout);
+  assert.ok(lines(missing.stdout).includes(builder.NEXT_FOR.deps), missing.stdout);
+  assert.deepEqual(missingNext(lines(missing.stdout), l => l.startsWith('REFUSE ')), [], missing.stdout);
 });
 
 test('PACT-298: docs/toc.mjs with no packages beside it prints its NEXT line after the refusal and exits 2', t => {
