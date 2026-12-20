@@ -983,8 +983,8 @@ test('the commands on: defaults install unless in commandsOff, listed ones insta
 
 // #261 C3
 test('the copy set: contracts, practice tests, the overlay, AGENTS.md, gate files and .gitkeep never install; the review file goes to its fixed path', () => {
-  const e = copySet(['pact/rules.md', 'pact/review.md', 'pact/review-diagrams.md', 'pact/posting.md', 'pact/tree-check.md', 'pact/settings.overlay.json', 'familiars/.gitkeep', 'familiars/x.practice-test.md', 'familiars/x.contract.md', 'familiars/x.md', 'gate/a.mjs', 'AGENTS.md']);
-  assert.deepEqual([...e], [['pact/rules.md', '@claude/rules'], ['pact/review.md', '.pact/review.md'], ['pact/review-diagrams.md', '.pact/review-diagrams.md'], ['pact/posting.md', '.pact/posting.md'], ['pact/tree-check.md', '.pact/tree-check.md'], ['familiars/x.md', null]]);
+  const e = copySet(['pact/rules.md', 'pact/review.md', 'pact/review-diagrams.md', 'pact/posting.md', 'pact/settings.overlay.json', 'familiars/.gitkeep', 'familiars/x.practice-test.md', 'familiars/x.contract.md', 'familiars/x.md', 'gate/a.mjs', 'AGENTS.md']);
+  assert.deepEqual([...e], [['pact/rules.md', '@claude/rules'], ['pact/review.md', '.pact/review.md'], ['pact/review-diagrams.md', '.pact/review-diagrams.md'], ['pact/posting.md', '.pact/posting.md'], ['familiars/x.md', null]]);
 });
 
 const OVERLAY = json({ permissions: { defaultMode: 'auto', ask: ['PowerShell(x)'] } });
@@ -1067,14 +1067,14 @@ test('bad case: a record entry outside its harness\'s folders is warned and neve
 test('the plan: drift, overwrite, add, delete, yours and unchanged; a record hash in capitals is not drift; a first install deletes only the retired agents', () => {
   const liveFiles = new Map([['.claude/CLAUDE.md', H('1')], ['.pact/review.md', H('9')], ['.claude/agents/a.md', H('9')], ['.claude/agents/old.md', H('3')], ['.claude/agents/edited-old.md', H('6')], ['.claude/agents/builder.md', H('4')], ['.claude/agents/mine.md', H('5')]]);
   const live = rel => (liveFiles.has(rel) ? { exists: true, file: liveFiles.get(rel) !== null, sha256: liveFiles.get(rel) } : { exists: false, file: false, sha256: null });
-  const repoFiles = new Map([['.claude/CLAUDE.md', H('1')], ['.pact/review.md', H('2')], ['.claude/agents/a.md', H('2')], ['.claude/agents/new.md', H('5')], ['.claude/agents/mine.md', H('4')], ['.claude/agents/missing.md', H('7')], ['.pact/posting.md', H('a')], ['.pact/references/threat-model.md', H('b')], ['.pact/tree-check.md', H('c')]]);
+  const repoFiles = new Map([['.claude/CLAUDE.md', H('1')], ['.pact/review.md', H('2')], ['.claude/agents/a.md', H('2')], ['.claude/agents/new.md', H('5')], ['.claude/agents/mine.md', H('4')], ['.claude/agents/missing.md', H('7')], ['.pact/posting.md', H('a')], ['.pact/references/threat-model.md', H('b')]]);
   const record = core.parseRecord(json({ commit: 'x', files: [kept('.claude/CLAUDE.md', H('1').toUpperCase()), kept('.pact/review.md', H('8')), kept('.claude/commands/finis.md', H('7')), kept('.claude/agents/old.md', H('3')), kept('.claude/agents/edited-old.md', H('3')), kept('.claude/agents/a.md', H('8')), kept('.claude/settings.json', H('0')), kept('.claude/agents/missing.md', H('7'))] }));
   const p = core.plan(record, repoFiles, live, noLink, TARGETS);
   assert.deepEqual(p.drift, ['.pact/review.md (changed since the install)', '.claude/commands/finis.md (deleted since the install)']);
   assert.deepEqual(p.yours, ['.claude/agents/edited-old.md', '.claude/agents/a.md', '.claude/agents/mine.md']);
   assert.deepEqual(p.overwrite, ['.pact/review.md']);
   // PACT-335 C3: files an older install never had, with nothing live at their paths, are new, not drift.
-  assert.deepEqual(p.add, ['.claude/agents/new.md', '.claude/agents/missing.md', '.pact/posting.md', '.pact/references/threat-model.md', '.pact/tree-check.md']);
+  assert.deepEqual(p.add, ['.claude/agents/new.md', '.claude/agents/missing.md', '.pact/posting.md', '.pact/references/threat-model.md']);
   assert.deepEqual(p.delete, ['.claude/agents/old.md']);
   assert.deepEqual(p.warnings, ['protected path in the install record, skipped: .claude/settings.json']);
   assert.equal(p.same, 1);

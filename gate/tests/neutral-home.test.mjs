@@ -120,7 +120,7 @@ test('C17: one apply writes every harness in the list, records and backs up each
 
   passed(await applyBoundInProcess(repo, h));
   // C7, C10, C29: an own harness that names no models gets no models line, one with no subagents gets the separate-session line,
-  // and one that can't hold an agent to its tools gets the scout's tree check.
+  // and one that can't hold an agent to its tools gets the scout's own read-only session line.
   const mine = read(h, '.mine/RULES.md');
   // Each is its capability's branch in the source, read there so its wording stays the pact's.
   const unless = cap => {

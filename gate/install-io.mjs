@@ -171,6 +171,22 @@ export function present(p) {
   }
 }
 
+/**
+ * What is at `p`, read without following a link: 'link' (a symlink, or on
+ * Windows a junction), 'file', 'other' (a folder, say), or null for nothing.
+ * An error other than "does not exist" counts as 'other', so it is never removed.
+ */
+export function entryKind(p) {
+  let st;
+  try {
+    st = lstatSync(p);
+  } catch (e) {
+    return e && e.code === 'ENOENT' ? null : 'other';
+  }
+  if (st.isSymbolicLink()) return 'link';
+  return st.isFile() ? 'file' : 'other';
+}
+
 /** A folder's entries as the output checks read them: name, plain file or not, link or not, size. */
 export function folderEntries(dir) {
   return readdirSync(dir).map(name => {

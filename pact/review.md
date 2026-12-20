@@ -38,8 +38,23 @@ record is in `posting.md`, beside this file.
   teammate, so it gets no messaging or task tool beyond its own tool list.
 - **A follow-up** round also gets the diff since the last round and the
   findings it raised then, numbered `E1`, `E2` and on.
-- **The tree check:** on Codex, run `tree-check.md`, beside this file, around
-  each lens and each `scout` pass.
+- **On Codex,** run each lens and each `scout` pass as its own read-only Codex
+  session, never as a subagent. Write its inputs to a new folder under the OS
+  temp folder, never in the work tree, with a prompt file holding the agent's
+  `developer_instructions` from `~/.codex/agents/<agent>.toml`, then the input
+  paths. Run this, asking my approval each time, with the model and effort from
+  the agent file, `<search>` `live` for `adversarial-lens` and `disabled` for
+  every other agent, and on Windows `-c windows.sandbox="<value>"` added, my
+  `[windows]` `sandbox` value. PowerShell has no `<`: there, pipe the prompt
+  file in with `Get-Content -Raw`.
+
+  ```sh
+  codex exec --sandbox read-only --ephemeral --ignore-rules --ignore-user-config --disable apps --disable plugins -c approval_policy="never" -m <model> -c model_reasoning_effort="<effort>" -c web_search="<search>" -o <folder>/report.md - < <prompt file>
+  ```
+
+  The report is `report.md`. If it can't run, report the pass as unable to
+  run; never fall back to a subagent. Delete the folder once the round is
+  posted.
 
 ## The report template
 

@@ -14,6 +14,8 @@ Amends [ADR 0154](0154-threat-models-are-boundaries-first-and-capped.md)'s scope
 
 ## What stays
 
+Amended by `PACT-354` (2026-12-20, ticket T3 of PACT-344): the tree check is gone. Each Codex lens and `scout` pass runs as its own `codex exec` under `--sandbox read-only`, which the owner approves each time, so the operating system refuses its writes, a hostile lens's included; the tree check's lines below stand as history. What still gets past it is in the threat model.
+
 Amended by `PACT-259` (2026-12-10, the PACT-254 spec's S4.4): through the shim, `gh-app` runs `gh`'s local commands (`--version`, `--help`, `help`, `completion`, `extension list`, `alias list`, `config list`, `config get` not naming `oauth_token`, and `auth status` with no `-t`) with no token on the placeholder login, and refuses every other `auth`, `extension`, `alias` and `config` command and any other leading flag. Its `-R` entry keeps the refusals below whole. `gh-app.mjs git` lets `core.editor` and `sequence.editor` through.
 
 Amended by [ADR 0216](0216-agent-identity-comes-from-gh-app-auth.md) (`PACT-287`, 2026-12-18): `gh-app` and its shim are gone, and the PACT-259 amendment above with them; the guard denies `gh`'s `auth`, `extension`, `alias` and `config set` writes, and gh-app-auth subcommands but `exec`, `list` and help.

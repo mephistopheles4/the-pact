@@ -64,8 +64,6 @@ test('seam A passes on the repo payload, and lists every file it would install',
     '.pact/posting.md',
     '.pact/review-diagrams.md',
     '.pact/review.md',
-    // The tree check (PACT-335), beside the review file.
-    '.pact/tree-check.md',
     // Shipped multi-workflow playbooks (#PACT-142 C3, PACT-160).
     '.pact/workflows/social-media-post.md',
     '.pact/workflows/software-delivery.md',
@@ -408,9 +406,6 @@ test('bad case: an invisible character in the diagram format file', t => {
 });
 test('bad case: an invisible character in the posting file', t => {
   expectFail(t, { 'pact/posting.md': review(`Post it, and read${ZWSP} it first.`) }, 'invisible');
-});
-test('bad case: an invisible character in the tree check file', t => {
-  expectFail(t, { 'pact/tree-check.md': review(`Run it, and compare${ZWSP} the record.`) }, 'invisible');
 });
 test('bad case: an invisible character in a pact command', t => {
   expectFail(t, { 'pact/commands/finis.md': `---\ndescription: Wrap up.\ndisable-model-invocation: true\n---\n\nWrap${ZWSP} up.\n` }, 'invisible');

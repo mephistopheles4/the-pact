@@ -38,7 +38,7 @@ configurations. Cover these six sections:
    configuration visually in a browser, and name `/pact:scriptorium` (`pact-scriptorium`)
    to rebuild it.
 4. **Where things live.** List `~/.pact/config.json`, `~/.pact/blocks/`,
-   `~/.pact/workflows/`, `~/.pact/presets/`, `~/.pact/review.md`, `~/.pact/posting.md`, `~/.pact/tree-check.md`, `~/.pact/install.json`,
+   `~/.pact/workflows/`, `~/.pact/presets/`, `~/.pact/review.md`, `~/.pact/posting.md`, `~/.pact/install.json`,
    `~/.pact/backups/`, and the active harness's rules, commands, and skills
    folders.
 5. **Missing skills (advisory).** Check whether skills named in the active

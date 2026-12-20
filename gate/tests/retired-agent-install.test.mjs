@@ -7,10 +7,10 @@
 // renderer's side is in a fast-tier file of its own.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { applyBoundInProcess, home, install, installInProcess, sharedRepo, total } from './install-harness.mjs';
+import { applyBoundInProcess, home, install, installInProcess, passed, sharedRepo, total } from './install-harness.mjs';
 
 const LENS = 'good-enough-lens';
 const SENTINEL = 'ZZSENTINELWORD';
@@ -110,4 +110,40 @@ test('the pact\'s own recorded copy is deleted through its record and draws no l
   assert.equal(changed.code, 0, changed.out);
   assert.equal(total(changed, 'Delete'), 0, changed.out);
   assert.match(changed.stdout, /an agent the pact retired/, changed.out);
+});
+
+// PACT-354 C7: a file the pact retired goes on every apply. A plain file is removed; a link in its place is unlinked,
+// and the file it points at, outside the home folder, is left byte for byte. A local Windows run without Developer
+// Mode can't make a file link and checks the plain file alone; a CI job that can't make one fails.
+test('PACT-354 C7: the retired tree check file, a plain file or a link to a file outside, is gone after an apply, and the link\'s target is untouched', async t => {
+  const repo = sharedRepo();
+  const RETIRED = '.pact/tree-check.md';
+  const at = h => join(h, ...RETIRED.split('/'));
+  const plain = home(t);
+  mkdirSync(join(plain, '.pact'), { recursive: true });
+  writeFileSync(at(plain), 'an older install\'s copy\n');
+  const dry = await installInProcess(repo, plain);
+  passed(dry);
+  assert.match(dry.stdout, /^Retired, removed: 1\r?\n {2}\.pact\/tree-check\.md\r?$/m, dry.out);
+  passed(await applyBoundInProcess(repo, plain));
+  assert.equal(existsSync(at(plain)), false, 'the plain file is gone');
+
+  const linked = home(t);
+  const away = home(t);
+  const target = join(away, 'target.md');
+  writeFileSync(target, 'not the pact\'s\n');
+  mkdirSync(join(linked, '.pact'), { recursive: true });
+  try {
+    symlinkSync(target, at(linked), 'file');
+  } catch (e) {
+    if (process.env.CI || !['EPERM', 'EACCES', 'ENOSYS'].includes(e.code)) throw e;
+    t.diagnostic('no file link on this machine: the link case runs in CI');
+    return;
+  }
+  const dryLink = await installInProcess(repo, linked);
+  passed(dryLink);
+  assert.match(dryLink.stdout, /^ {2}\.pact\/tree-check\.md \(a link: only the link goes\)\r?$/m, dryLink.out);
+  passed(await applyBoundInProcess(repo, linked));
+  assert.throws(() => lstatSync(at(linked)), { code: 'ENOENT' }, 'the link is gone');
+  assert.equal(readFileSync(target, 'utf8'), 'not the pact\'s\n', 'the link\'s target is untouched');
 });

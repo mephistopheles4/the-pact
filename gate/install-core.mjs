@@ -260,9 +260,9 @@ export const REVIEW_DIAGRAMS_DEST = '.pact/review-diagrams.md';
 // The posting procedure (PACT-335): staged and installed beside the review file.
 export const POSTING_REL = 'pact/posting.md';
 export const POSTING_DEST = '.pact/posting.md';
-// The tree check (PACT-335), for a harness that can't hold an agent to its tools: staged and installed beside the review file.
-export const TREE_CHECK_REL = 'pact/tree-check.md';
-export const TREE_CHECK_DEST = '.pact/tree-check.md';
+// Files an older install put in the neutral home that the pact no longer ships: every apply removes each one, a plain
+// file or a link (only the link goes, never what it points at), and leaves anything else there (PACT-354).
+export const RETIRED_HOME_FILES = Object.freeze(['.pact/tree-check.md']);
 /** The folder every harness's skills are linked from. */
 export const SKILLS_DEST = '.pact/skills/';
 // Every path the install works with is relative to the home folder.
@@ -1478,7 +1478,6 @@ export function expectedCopySet(stagedRels, commands = [], tools = [], compact =
     } else if (rel === REVIEW_REL) pact(rel, REVIEW_DEST);
     else if (rel === REVIEW_DIAGRAMS_REL) pact(rel, REVIEW_DIAGRAMS_DEST);
     else if (rel === POSTING_REL) pact(rel, POSTING_DEST);
-    else if (rel === TREE_CHECK_REL) pact(rel, TREE_CHECK_DEST);
     else if (rel === RULES_REL) each(rel, 'rules', 'rules');
     else if ((m = /^pact\/agents\/([^/]+\.md)$/.exec(rel))) each(rel, 'agents', `agents/${m[1]}`);
     // The pact's npm packages (PACT-290): the manifest and lockfile; npm installs node_modules beside them.
@@ -1610,7 +1609,7 @@ export function checkNewPaths(repoFiles, record, live, commandDirs = []) {
   const listed = new Set(record ? record.files.map(e => e.path) : []);
   for (const rel of repoFiles.keys()) {
     const command = commandDirs.find(d => rel.startsWith(`${d}/`));
-    const always = rel === REVIEW_DEST || rel === REVIEW_DIAGRAMS_DEST || rel === POSTING_DEST || rel === TREE_CHECK_DEST || rel.startsWith(KIT_DEST) || rel.startsWith(HOOKS_DEST) || rel.startsWith(SKILLS_DEST) || rel === `${command}/pact/${KIT_COMMAND}.md`;
+    const always = rel === REVIEW_DEST || rel === REVIEW_DIAGRAMS_DEST || rel === POSTING_DEST || rel.startsWith(KIT_DEST) || rel.startsWith(HOOKS_DEST) || rel.startsWith(SKILLS_DEST) || rel === `${command}/pact/${KIT_COMMAND}.md`;
     const workflow = rel.startsWith(WORKFLOWS_DEST);
     const reference = rel.startsWith(REFERENCES_DEST);
     if (!(command || always || workflow || reference || rel.startsWith(TOOLS_DEST)) || listed.has(rel)) continue;

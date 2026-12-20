@@ -163,7 +163,7 @@ one name by name, and `efforts` replaces the list whole.
 | Capability | What it means |
 | --- | --- |
 | `subagents` | it can start a lens as an agent; without it, the rules say to run each lens in a separate session |
-| `tool-limits` | an agent file can take tools away; without it, the rules call for the tree check |
+| `tool-limits` | an agent file can take tools away; without it, the rules run each lens and `scout` pass as its own read-only Codex session |
 | `cleaner` | the rules carry the cleaner's line |
 | `archive` | a session can be archived, which `finis` does |
 | `explicit-skills` | a skill can be kept from the model's own use |
@@ -761,9 +761,11 @@ It installs these files in your home folder:
 - `.claude/agents/`, nine agents: the eight lenses and `scout`;
 - `.pact/review.md`, the review procedure the rules file points to before any
   lens runs, `.pact/posting.md` beside it, the posting procedure it points to
-  before any post, `.pact/tree-check.md`, the tree check it runs on Codex,
-  and `.pact/review-diagrams.md`, its diagram format. If
-  any of these files, unlisted in the install record, is already there, the install refuses and changes nothing: move your file out of the way;
+  before any post, and `.pact/review-diagrams.md`, its diagram format. If
+  any of these files, unlisted in the install record, is already there, the install refuses and changes nothing: move your file out of the way.
+  Each apply removes the files in `.pact/` the pact retired
+  (`RETIRED_HOME_FILES` in `gate/install-core.mjs`): a plain file, or a link,
+  of which only the link goes, never what it points at; the dry run lists each;
 - `.claude/commands/pact/scriptorium.md`, always, `.claude/commands/pact/<name>.md` for
   each default command not in `commandsOff` and each opt-in command in `commands`,
   and `~/.pact/skills/pact-<name>/` (linked into Codex's skills folder or copied into

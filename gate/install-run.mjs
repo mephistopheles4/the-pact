@@ -538,6 +538,11 @@ async function main() {
   // PACT-287 S3.D12: an older install's gh-app files go; its key folder and keys are named for the owner, never removed.
   const oldFiles = core.IDENTITY_OLD_FILES.filter(rel => io.present(live(home, rel)) && !linkIn(rel) && io.isFile(live(home, rel)));
   const identityRemovals = [...oldFiles, ...offFiles];
+  // PACT-354: the files the pact retired go on every apply, a plain file or a link, unless the plan already deletes
+  // one through its record. Only a link goes, never what it points at; nothing is taken through a linked folder.
+  const retiredAt = rel => (linkIn(rel.slice(0, rel.lastIndexOf('/'))) ? 'other' : io.entryKind(live(home, rel)));
+  const retired = core.RETIRED_HOME_FILES.filter(rel => !p.delete.includes(rel) && ['file', 'link'].includes(retiredAt(rel) ?? '')).map(rel => ({ rel, link: retiredAt(rel) === 'link' }));
+  const retiredLeft = core.RETIRED_HOME_FILES.filter(rel => !p.delete.includes(rel) && retiredAt(rel) === 'other');
   const keyFolder = io.present(live(home, core.IDENTITY_OLD_KEY_FOLDER));
   const recordedOld = core.IDENTITY_ENV_RETIRED.some(k => (record ? Object.hasOwn(record.identityEnv, k) || Object.hasOwn(record.codexEnv, k) : false));
   const oldHelper = core.GH_ENV_PROVIDERS.some(p => io.isFile(live(home, gitconfigRel(p))) && core.oldHelperIn(io.readOptional(live(home, gitconfigRel(p)))?.toString('utf8') ?? ''));
@@ -700,7 +705,7 @@ async function main() {
   // An agent the record lists that is now yours needs the record rewritten without it.
   const yoursListed = record ? p.yours.some(rel => record.files.some(e => e.path === rel)) : false;
   const linksWill = links.add.length || links.remove.length || (record && record.links.length !== links.keep.length);
-  const nothing = !(p.overwrite.length || p.add.length || p.delete.length || linksWill || settingsWill || hooksWill.length || policyWill || policyMarked || identityRemovals.length || placeholderFor.size || JSON.stringify(codexPlan.record) !== JSON.stringify(codexRecorded) || stale || yoursListed || !record);
+  const nothing = !(p.overwrite.length || p.add.length || p.delete.length || linksWill || settingsWill || hooksWill.length || policyWill || policyMarked || identityRemovals.length || retired.length || placeholderFor.size || JSON.stringify(codexPlan.record) !== JSON.stringify(codexRecorded) || stale || yoursListed || !record);
 
   // One block per harness, the pact's own files first.
   for (const l of harnessLines(choice)) say(l);
@@ -721,6 +726,11 @@ async function main() {
     const linking = core.linkLines(links, id);
     if (linking.length) say(`Links: ${linking.length}`);
     for (const l of linking) say(`  ${core.formatPlain(l.trim())}`);
+    if (id === 'pact' && retired.length) {
+      say(`Retired, removed: ${retired.length}`);
+      for (const r of retired) say(`  ${core.formatPlain(r.rel)}${r.link ? ' (a link: only the link goes)' : ''}`);
+    }
+    if (id === 'pact') for (const rel of retiredLeft) say(`WARN: ${core.formatPlain(rel)} is a file the pact retired, but what is there is not a plain file or a link, or sits in a linked folder; the install leaves it for you to remove.`);
     if (h && core.builtParts(h).agents) for (const l of core.retiredAgentLines(rel => liveAt(rel).exists, p.delete, h.agents.dir)) say(l);
     say(`Unchanged: ${[...repoFiles.keys()].filter(rel => mine(rel) && !changed.has(rel)).length}`);
     for (const rel of unrecorded.filter(mine)) say(`WARN: ${core.formatPlain(rel)} already exists and the install record does not list it; --apply refuses until you move it out of the way; after an install from before ~/.pact, follow the one-time removal in docs/install.md.`);
@@ -744,7 +754,7 @@ async function main() {
   for (const w of p.warnings) say(`WARN: ${core.formatPlain(w)}`);
   // What --apply will copy first (#272, S9): the same inputs the backup takes.
   const settingsCopied = settingsWill && liveBytes !== null;
-  say(core.backupLine(p.overwrite.length + p.delete.length + identityRemovals.length + (settingsCopied ? 1 : 0) + hooksWill.filter(f => f.bytes !== null).length + (policyWill ? 1 : 0) + (recordBytes !== null ? 1 : 0), settingsCopied));
+  say(core.backupLine(p.overwrite.length + p.delete.length + identityRemovals.length + retired.filter(r => !r.link).length + (settingsCopied ? 1 : 0) + hooksWill.filter(f => f.bytes !== null).length + (policyWill ? 1 : 0) + (recordBytes !== null ? 1 : 0), settingsCopied));
   const folder = io.scanBackups(home);
   if (folder.link) say(`WARN: ${core.BACKUPS_REL} is not a plain folder: a link, a file or another reparse point; --apply refuses until it is moved out of the way.`);
   if (folder.staging.length) say(core.stagingLine(folder.staging));
@@ -794,7 +804,7 @@ async function main() {
     ...hooksWill.map(f => ({ path: f.path, harness: (f.want[0] ?? f.recorded[0]).harness, sha256: f.bytes === null ? null : io.sha256(f.bytes) })),
     ...(policyWill ? [{ path: core.CODEX_CONFIG_REL, harness: 'codex', sha256: policyBytes === null ? null : io.sha256(policyBytes) }] : []),
   ];
-  const toKeep = core.backupEntries({ copy: [...p.overwrite, ...p.delete, ...identityRemovals], add: p.add, live: rel => liveAt(rel), settings: settingsBackup, record: recordBytes === null ? null : io.sha256(recordBytes), harnessOf: owner, links });
+  const toKeep = core.backupEntries({ copy: [...p.overwrite, ...p.delete, ...identityRemovals, ...retired.filter(r => !r.link).map(r => r.rel)], add: p.add, live: rel => liveAt(rel), settings: settingsBackup, record: recordBytes === null ? null : io.sha256(recordBytes), harnessOf: owner, links });
   const started = () => {
     backupStarted = true;
     say('BACKUP STARTED');
@@ -888,6 +898,13 @@ async function main() {
   for (const rel of identityRemovals) {
     io.removeFile(live(home, rel));
     say(`removed ~/${rel}`);
+  }
+  // PACT-354: a retired file is removed; a link in its place is unlinked, and what it points at is left as it was.
+  for (const r of retired) {
+    if (r.link) io.removeLink(live(home, r.rel));
+    else io.removeFile(live(home, r.rel));
+    files.delete(r.rel);
+    say(`${r.link ? 'unlinked' : 'removed'} ~/${r.rel}`);
   }
   if (agOff?.changed && agOff.text !== undefined) {
     io.writeReplacing(agConfig, Buffer.from(agOff.text, 'utf8'));
