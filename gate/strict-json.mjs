@@ -1,6 +1,6 @@
-// The gate's strict JSON reader (PACT-320), split out of gate/shared.mjs so
-// that the modules the Scriptorium page bundles load no package: this one
-// loads jsonc-parser through the pact's package loader.
+// The gate's strict JSON reader. It loads jsonc-parser through the pact's
+// package loader, so it lives apart from gate/shared.mjs, which the
+// Scriptorium page bundles and which must load no package (PACT-320).
 //
 // Nothing here runs on import, and nothing here echoes a file's content.
 // Node 24 or later, ESM.

@@ -4,7 +4,7 @@
 // into the page's script with esbuild-wasm (PACT-320), then puts the data
 // between the pact-data marks where PACT_DATA stands. Its imports must
 // resolve inside the kit and load no node: built-in, and it exports nothing;
-// the build refuses either. Edit the page's code here, then run
+// the build refuses any of these. Edit the page's code here, then run
 // node builder/build.mjs.
 //
 // Types that name another module go here, above 'use strict', since the page's
@@ -48,8 +48,6 @@
  */
 
 'use strict';
-// The build bundles this module and the modules it imports into the page's
-// script, then puts the data where PACT_DATA stands, between the pact-data marks.
 const PACT = /** @type {PactData} */ (/** @type {any} */ (globalThis).PACT_DATA);
 
 import { fillSensitive } from '../gate/shared.mjs';

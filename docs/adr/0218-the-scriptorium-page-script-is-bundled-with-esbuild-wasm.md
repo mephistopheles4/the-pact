@@ -4,12 +4,12 @@ PACT-320, from the PACT-313 experiment. `builder/build.mjs` used to build the pa
 
 ## Decision
 
-- **`esbuild-wasm`, not `esbuild`.** `esbuild` has a postinstall script, which `lockProblems` refuses. `esbuild-wasm` is one package with no dependencies and no install script, pinned exactly in `pact/deps`.
-- **ESM output with a `'use strict'` banner.** The page module exports nothing, so the output is plain top-level statements. The tests' vm reads them, and the banner keeps strict mode.
+- **`esbuild-wasm`, not `esbuild`.** `esbuild` has a postinstall script, which the lockfile check (`lockProblems` in `gate/deps.mjs`) refuses. `esbuild-wasm` is one package with no dependencies and no install script, pinned exactly in `pact/deps`.
+- **ESM output with a `'use strict'` banner.** The page module exports nothing, so the output is plain top-level statements. The gate's page tests run the script in a `node:vm` context and read those top-level names, and the banner keeps strict mode.
 - **Tree-shaking on, with `pure: ['Object.freeze']`.** This keeps unused frozen lists from `gate/install-core.mjs` out of the page without editing the gate.
 - **The data goes in after bundling.** The module reads `globalThis.PACT_DATA`, which `define` turns into a slot string. The build puts the data between the pact-data marks there, so esbuild never prints a builder file's text.
-- **The bundle takes only the kit's modules:** inputs under `builder/`, `gate/` and `harnesses/`, plus `pact/guard/env-glob.mjs`. Any other input is refused. An error from a file outside the root names only that file.
-- **The strict JSON reader is `gate/strict-json.mjs`.** It moved out of `gate/shared.mjs`, so no module the page imports loads a package or a `node:` built-in (the lead's decision 428).
+- **The page script takes only the kit's folders:** inputs under `builder/`, `gate/` and `harnesses/`, plus `pact/guard/env-glob.mjs`. Any other input is refused. An error from a file outside the root names only that file.
+- **The strict JSON reader is `gate/strict-json.mjs`.** It moved out of `gate/shared.mjs`, so no module the page imports loads a package or a `node:` built-in (decision 428 of the lead session, recorded as a spec change on PACT-320).
 - **The service's `node` is Node's own.** esbuild-wasm starts its service as bare `node` from the working folder. The build puts Node's folder first on PATH and makes the root the working folder, then restores both.
 
 ## What it costs
@@ -21,5 +21,5 @@ PACT-320, from the PACT-313 experiment. `builder/build.mjs` used to build the pa
 ## Not taken
 
 - **Minifying the page.** The page is read and diffed in review.
-- **Tree-shaking off.** All of `install-core.mjs` would reach the page, and the external-URL check would fail.
+- **Tree-shaking off.** All of `install-core.mjs` would reach the page, and the page check's `external-url` rule would fail.
 - **Root `"sideEffects": false` with `node:` imports kept external.** It is a hint for the whole repo, and it relies on no gate module having a side effect at load.

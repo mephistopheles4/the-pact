@@ -264,6 +264,17 @@ for (const [name, plant] of PIN_PLANTS) {
   });
 }
 
+// PACT-320 C2: the data goes in after bundling, escaped, so a title that would close the script stays text.
+test('a builder file whose title would close the script builds a page whose script still parses and holds the title escaped', t => {
+  const title = 'x</script><!--y';
+  const page = buildPage(REPO, PAGE, builderFile(t, { ...GOOD, title }, GOOD_BLOCKS));
+  assert.deepEqual(pageProblems(page), []);
+  const script = pageScript(page);
+  assert.ok(!/<\/script/i.test(script) && !script.includes('<!--y'), 'the title neither closes the script nor opens a comment in it');
+  assert.ok(script.includes('x\\u003c/script>\\u003c!--y'), 'the title is carried, escaped');
+  assert.equal(vm.runInContext(`${script}\n;PACT.title`, vm.createContext({ TextEncoder })), title);
+});
+
 test('a builder file holding the marks\' text does not make or break a mark: they are counted inside their own elements', t => {
   const title = `${BEGIN('bundle').trim()} ${END('behaviours')}`;
   const page = buildPage(REPO, PAGE, builderFile(t, { ...GOOD, title }, GOOD_BLOCKS));
@@ -291,7 +302,7 @@ for (const [name, plant, refusal] of SCRIPT_PLANTS) {
   });
 }
 
-// PACT-313: the build bundles the module; an export, or an import that would not bundle, is refused.
+// PACT-320 C3: the build bundles the module; an export, or an import that would not bundle, is refused.
 test('bad module: an export, or an import that does not resolve in the page, is refused by buildPage', () => {
   for (const [line, re] of [["import { x } from './x.mjs';", /would not bundle/], ["import { readFileSync } from 'node:fs';", /would not bundle/], ['export const x = 1;', /exports/]]) {
     const bad = MODULE.replace("\n'use strict';\n", `\n'use strict';\n${line}\n`);
@@ -441,16 +452,16 @@ test('bad case: the example builder file changed makes the committed page out of
   assert.notEqual(buildPage(root, PAGE), PAGE);
 });
 
-// PACT-320 C3: the bundle takes only the kit's own modules, and says nothing of a file outside the root.
+// PACT-320 C3: the page script takes only the kit's folders, and says nothing of a file outside the root.
 test("bad case: a gate module the page imports that loads a node: built-in is refused, naming where", t => {
   const root = buildRoot(t, r => {
     const p = join(r, 'gate', 'shared.mjs');
     writeFileSync(p, `import { readFileSync } from 'node:fs';\nexport const planted = readFileSync;\n${readFileSync(p, 'utf8')}`);
   });
-  assert.throws(() => buildPage(root, PAGE), e => e instanceof PageRefused && /would not bundle: Could not resolve "node:fs" at gate\/shared\.mjs:1$/.test(e.message));
+  assert.throws(() => buildPage(root, PAGE), e => e instanceof PageRefused && /would not bundle: .*node:fs.* at gate\/shared\.mjs:1$/.test(e.message));
 });
 
-test('bad case: an input from outside the kit folders is refused, naming it', t => {
+test("bad case: an input from outside the kit's folders is refused, naming it", t => {
   const root = buildRoot(t, r => {
     mkdirSync(join(r, 'docs', 'planted'), { recursive: true });
     writeFileSync(join(r, 'docs', 'planted', 'x.mjs'), 'export const x = globalThis.y;\n');
@@ -462,8 +473,12 @@ test('bad case: an input from outside the kit folders is refused, naming it', t 
 
 test("bad case: a package.json above the modules that won't parse is refused, and none of its text is shown", t => {
   const secret = 'planted-text-9f3a';
-  const root = buildRoot(t, r => writeFileSync(join(r, 'package.json'), `{ "${secret}": `));
-  assert.throws(() => buildPage(root, PAGE), e => e instanceof PageRefused && /would not bundle/.test(e.message) && !e.message.includes(secret));
+  // The root sits one folder down, so the bad package.json is above it: outside the root.
+  const outer = tempDir(t, 'pact-builder-outer-');
+  const root = join(outer, 'root');
+  cpSync(buildRoot(t, () => {}), root, { recursive: true });
+  writeFileSync(join(outer, 'package.json'), `{ "${secret}": `);
+  assert.throws(() => buildPage(root, PAGE), e => e instanceof PageRefused && e.message.endsWith('would not bundle: a file outside the root, ../package.json, would not load') && !e.message.includes(secret));
 });
 
 test('bad case: the data slot twice in the script, or once outside it, is refused', () => {
@@ -475,6 +490,9 @@ test('bad case: the data slot twice in the script, or once outside it, is refuse
 test('bad case: a planted node in the working folder and first on PATH does not run, and PATH and the working folder are restored', t => {
   const dir = tempDir(t, 'pact-planted-node-');
   const marker = join(dir, 'ran');
+  // A fresh process, since esbuild-wasm starts its service once per process. On
+  // Windows the planted node.exe is no program: had it run, the build would fail
+  // and the child would exit non-zero, so the exit status is the check there.
   if (WIN) writeFileSync(join(dir, 'node.exe'), 'not a program');
   else writeFileSync(join(dir, 'node'), `#!/bin/sh\ntouch '${marker}'\nexit 1\n`, { mode: 0o755 });
   const build = pathToFileURL(join(REPO, 'builder', 'build.mjs')).href;
@@ -486,7 +504,8 @@ test('bad case: a planted node in the working folder and first on PATH does not 
     const was = [process.env.PATH, process.cwd()];
     const same = () => process.env.PATH === was[0] && process.cwd() === was[1];
     const out = { built: pageCode(root, text).length > 0, after: same() };
-    try { pageCode(root, text.replace("\\n'use strict';\\n", "\\n'use strict';\\nexport const x = 1;\\n")); } catch { out.refused = true; }
+    // A refusal from inside the build, so the restore in finally is what runs.
+    try { pageCode(root, text.replace("\\n'use strict';\\n", "\\n'use strict';\\nimport { readFileSync } from 'node:fs';\\nglobalThis.r = readFileSync;\\n")); } catch { out.refused = true; }
     out.afterRefusal = same();
     process.stdout.write(JSON.stringify(out));
   `;

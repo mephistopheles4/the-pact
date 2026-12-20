@@ -180,7 +180,7 @@ test("PACT-320: the builder's bundling refusal and its missing-package refusal e
   const bundled = run();
   assert.equal(bundled.status, 1, bundled.stdout + bundled.stderr);
   assert.deepEqual(missingNext(lines(bundled.stdout), l => l.startsWith('REFUSE ')), [], bundled.stdout);
-  assert.ok(lines(bundled.stdout).includes(builder.NEXT_FOR.bundle), bundled.stdout);
+  assert.ok(lines(bundled.stdout).includes(builder.NEXT_FOR.pageScript), bundled.stdout);
   // The bundler alone gone: the strict JSON reader's packages still load, so the refusal is the bundler's.
   rmSync(join(root, deps, 'esbuild-wasm'), { recursive: true, force: true });
   const missing = run();

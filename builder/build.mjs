@@ -121,12 +121,12 @@ function markMarkup(root) {
 }
 
 const DATA_SLOT = '__pact_data__';
-// The folders of the root the page's script may be bundled from, and the one
-// file outside them it may take (PACT-320, the lead's decision 428).
-const BUNDLE_DIRS = Object.freeze(['builder/', 'gate/', 'harnesses/']);
-const BUNDLE_FILES = Object.freeze(['pact/guard/env-glob.mjs']);
+// The page script's inputs: the kit's folders, and the one file outside them
+// it may take (PACT-320; decision 428, on PACT-320).
+const PAGE_INPUT_DIRS = Object.freeze(['builder/', 'gate/', 'harnesses/']);
+const PAGE_INPUT_FILES = Object.freeze(['pact/guard/env-glob.mjs']);
 
-/** A refusal of the page's own script, which the command line prints with NEXT_FOR.bundle. */
+/** A refusal of the page's own script, which the command line prints with NEXT_FOR.pageScript. */
 export class PageRefused extends Error {}
 const refusePage = msg => {
   throw new PageRefused(`builder: ${msg}`);
@@ -184,8 +184,8 @@ export function pageCode(root, text) {
     else process.env.PATH = path;
     process.chdir(cwd);
   }
-  const outside = Object.keys(r.metafile.inputs).filter(k => !BUNDLE_FILES.includes(k) && !BUNDLE_DIRS.some(d => k.startsWith(d)));
-  if (outside.length) refusePage(`the page's script took ${outside[0]}, which lies outside ${[...BUNDLE_DIRS, ...BUNDLE_FILES].join(', ')} in the root`);
+  const outside = Object.keys(r.metafile.inputs).filter(k => !PAGE_INPUT_FILES.includes(k) && !PAGE_INPUT_DIRS.some(d => k.startsWith(d)));
+  if (outside.length) refusePage(`the page's script took ${outside[0]}, which lies outside ${[...PAGE_INPUT_DIRS, ...PAGE_INPUT_FILES].join(', ')} in the root`);
   if (Object.values(r.metafile.outputs).some(o => o.exports.length)) refusePage('builder/scriptorium.mjs exports, which the page cannot carry');
   const code = r.outputFiles[0].text;
   if (code.split(JSON.stringify(DATA_SLOT)).length !== 2) refusePage('the bundled page script does not hold the data slot exactly once');
@@ -977,7 +977,7 @@ export function personalPresets(root, pact, dir = personalPresetsDir(root)) {
  */
 export function buildPage(root, html, builderFile = join(root, EXAMPLE_BUILDER_REL), ownPresets = [], machine = null, code = readFileSync(join(root, 'builder', 'scriptorium.mjs'), 'utf8')) {
   if (!DATA_RE.test(html)) fail('the page has no pact-data marks');
-  // The page's own script is the one holding the data marks; the bundle takes its place whole.
+  // The page's own script is the one holding the data marks; the page script esbuild writes takes its place whole.
   const holders = [...html.matchAll(SCRIPT_RE)].filter(m => DATA_RE.test(m[1]));
   if (holders.length !== 1) fail('the page has the pact-data marks in more than one script, or outside a script');
   const [{ index, 0: whole }] = holders;
@@ -1174,7 +1174,7 @@ export const NEXT_FOR = Object.freeze({
   write: "NEXT: check that the page's folder may be written and has room, then run again.",
   node: `NEXT: install Node ${NODE_FLOOR} or later and run the builder again.`,
   deps: DEPS_NEXT,
-  bundle: 'NEXT: fix what the REFUSE line names in builder/scriptorium.mjs or a module it imports, then run the builder again.',
+  pageScript: 'NEXT: fix what the REFUSE line names in builder/scriptorium.mjs or a module it imports, then run the builder again.',
 });
 
 function printCheck(name, r) {
@@ -1316,7 +1316,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     main(process.argv.slice(2));
   } catch (e) {
     // A package the strict JSON reader needs would not load (PACT-294): say so and how to install it.
-    if (e instanceof PageRefused) process.stdout.write(`REFUSE ${e.message}\n${NEXT_FOR.bundle}\n`);
+    if (e instanceof PageRefused) process.stdout.write(`REFUSE ${e.message}\n${NEXT_FOR.pageScript}\n`);
     else if (e instanceof DepsMissing) process.stdout.write(`REFUSE ${e.message}\n${NEXT_FOR.deps}\n`);
     else throw e;
     process.exitCode = 1;
