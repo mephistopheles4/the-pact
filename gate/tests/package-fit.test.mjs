@@ -4,6 +4,7 @@
 // and passes either way, so every OS reports every row. The lines are the
 // measurement; the issue carries them.
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import { createRequire } from 'node:module';
 import { join, relative, sep } from 'node:path';
@@ -179,8 +180,8 @@ test('row 10: proper-lockfile waits for a held lock', { timeout: 120_000 }, asyn
   const dir = tempDir(t);
   const target = join(dir, 'p');
   fs.writeFileSync(target, '');
-  const first = await lockfile.lock(target, { realpath: false, stale: 10_000 });
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: new Date() });
+  const first = await lockfile.lock(target, { realpath: false, stale: 10_000 });
   const { fs: cfs, counts, firstRefusal } = countingFs();
   const second = lockfile.lock(target, { realpath: false, stale: 10_000, fs: cfs, retries: { retries: 5, minTimeout: 250, maxTimeout: 250, factor: 1, randomize: false } });
   await firstRefusal;
@@ -308,6 +309,20 @@ test('row 15: recursive readdirSync and globSync refuse an unreadable folder', {
   }
   fs.chmodSync(join(dir, 'root', 'shut'), 0o755);
   fit(t, '15.unreadable', rd.startsWith('threw') && gl.startsWith('threw'), `readdirSync ${rd}; globSync ${gl}`);
+});
+
+test('row 15: recursive readdirSync ends on a link back to an ancestor', { timeout: 120_000 }, t => {
+  const dir = tempDir(t);
+  fs.mkdirSync(join(dir, 'root', 'a'), { recursive: true });
+  fs.writeFileSync(join(dir, 'root', 'a', 'f'), '');
+  const made = tryLink(join(dir, 'root'), join(dir, 'root', 'a', 'loop'), win ? 'junction' : 'dir');
+  if (made !== true) return fit(t, '15.readdir-loop', null, `no link here: ${made}`);
+  tryLink(join(dir, 'root'), join(dir, 'root', 'a', 'loop2'), win ? 'junction' : 'dir');
+  // In a child, so a loop that never ends is stopped by the spawn's timeout.
+  const code = `const fs = require('node:fs'); try { const n = fs.readdirSync(process.argv[1], { recursive: true }).length; console.log('listed ' + n); } catch (e) { console.log('threw ' + e.code); }`;
+  const r = spawnSync(process.execPath, ['-e', code, join(dir, 'root')], { encoding: 'utf8', timeout: 60_000 });
+  const seen = r.error ? `stopped by the timeout (${r.error.code})` : String(r.stdout).trim() || `exit ${r.status} ${String(r.stderr).split('\n')[0]}`;
+  fit(t, '15.readdir-loop', /^listed [0-9]{1,2}$/.test(seen), `node ${process.version}; two links back to the root; ${seen}`);
 });
 
 test('row 15: recursive readdirSync can skip .git before descending', { timeout: 120_000 }, t => {
