@@ -28,10 +28,10 @@ export const PACT_COMMANDS = Object.freeze([...DEFAULT_COMMANDS, 'make-it-so']);
 // gate/shared.mjs. A tool installs to TOOLS_DEST<name>.mjs only when the
 // configuration's tools list names it. linear-app is on it too, and the tools
 // list turns it on.
-export const PACT_TOOLS = Object.freeze(['poster', 'cleaner', 'clef', 'coverage', 'signet', 'linear-app']);
+export const PACT_TOOLS = Object.freeze(['poster', 'cleaner', 'clef', 'coverage', 'signet', 'linear-app', 'lens-run']);
 // The modules that pact tools load: the install's own copy of PACT_MODULES in gate/shared.mjs. A module
 // installs to TOOLS_DEST<name>.mjs whenever a tool named for it installs, and is never a tools-list name.
-export const PACT_MODULES = Object.freeze({ keystore: Object.freeze(['signet', 'linear-app']), args: Object.freeze(['poster', 'cleaner', 'coverage', 'signet', 'linear-app']), program: Object.freeze(['cleaner', 'coverage', 'signet', 'linear-app']) });
+export const PACT_MODULES = Object.freeze({ keystore: Object.freeze(['signet', 'linear-app']), args: Object.freeze(['poster', 'cleaner', 'coverage', 'signet', 'linear-app']), program: Object.freeze(['cleaner', 'coverage', 'signet', 'linear-app', 'lens-run']) });
 const TOOLS_DEST = '.pact/tools/';
 // The pact's npm packages (PACT-290): pact/deps/<manifest> to .pact/deps/<manifest>, and npm's node_modules beside them.
 export const DEPS_DEST = '.pact/deps/';
@@ -57,6 +57,7 @@ const TOOL_WARNS = Object.freeze({
   coverage: ' and asks a local Clef by default; with `jev` chosen as the decision model, it sends the security findings and threat-model entries of each repo listed in ~/.pact/coverage.json to TypeSafe.',
   signet: " and runs Proton Pass's CLI or 1Password's for each provider, as you set each one up, with that provider's token in the platform's secret store, or a file you chose on Linux; it fetches secrets into one command at a time. With Proton Pass, each use's reason and the items it used go there. With 1Password, the service-account token goes to each `op` call, where a command run through signet can read it, and the reason stays in signet's local log. Its deny rules on direct pass-cli and op use are a speed bump, not a gate.",
   'linear-app': " and holds each provider's Linear token in the platform's secret store, or a file you chose on Linux, with references to the Linear client in the provider's password manager; it mints through signet, and sends the mint, the revoke of any token it replaces or refuses, and each Linear connector call to Linear. It needs signet.",
+  'lens-run': " and runs each Codex lens or scout pass as its own `codex exec` with a read-only sandbox and no rules, MCP servers, apps, plugins or user config, from a copy of its inputs under ~/.pact/lens-runs/ that it deletes after each run. It carries your [windows] sandbox, model_provider, shell_environment_policy and web_search settings from ~/.codex/config.toml.",
 });
 // The pact's guard rules as data. Claude Code's permission rules
 // below are made from this table, and so is rules.json, which the shared guard
