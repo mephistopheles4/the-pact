@@ -7,8 +7,12 @@
 // Taken before any test can mock the clock, so that the wait goes on in real time under t.mock.timers.
 const { setTimeout: realSetTimeout } = globalThis;
 
-/** The one deadline of every wait: far past anything a busy runner takes, short of CI's job limit. */
-export const HANG_MS = 90_000;
+/**
+ * The one deadline of every wait (PACT-328): a 30 s floor. The slowest wait measured on CI took 0.97 s (the install printing
+ * BACKUP STARTED, macOS, PR #938's run of all four jobs), and twice that is mostly process start, which a busy runner can
+ * stretch many times over; the floor ends a hang well inside run.mjs's TEST_TIMEOUT_MS without failing a slow start.
+ */
+export const HANG_MS = 30_000;
 const EVERY_MS = 10;
 
 /**

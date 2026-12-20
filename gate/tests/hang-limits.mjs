@@ -12,8 +12,11 @@
 
 import { createRequire, syncBuiltinESMExports } from 'node:module';
 
-/** A synchronous child's limit when its caller set none: under run.mjs's TEST_TIMEOUT_MS, so the child's own error names it first. */
-export const SPAWN_TIMEOUT_MS = Number(process.env.PACT_TEST_SPAWN_TIMEOUT_MS) || 300_000;
+/**
+ * A synchronous child's limit when its caller set none: a minute under run.mjs's TEST_TIMEOUT_MS, so the child's own error
+ * names it first, and still past the slowest whole test measured on CI (109 s), so no healthy child meets it.
+ */
+export const SPAWN_TIMEOUT_MS = Number(process.env.PACT_TEST_SPAWN_TIMEOUT_MS) || 180_000;
 
 const childProcess = createRequire(import.meta.url)('node:child_process');
 const { spawnSync, execFileSync, execSync } = childProcess;
