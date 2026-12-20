@@ -161,6 +161,18 @@ function bundleError(root, m) {
  */
 export function pageCode(root, text) {
   root = resolve(root);
+  // A page script already built from this root and text is reused only while
+  // every input file still holds the same bytes: the key is their contents,
+  // never the path or the process alone (PACT-320, decision 440).
+  const key = sha256hex(`${root}\0${text}`);
+  const kept = BUILT.get(key);
+  if (kept && sameFiles(kept.inputs)) return kept.code;
+  // The running service may hold what it read before: when any file it read has
+  // changed since, it is stopped, so this build reads every file afresh.
+  if (!sameFiles(SERVICE_READ)) {
+    depsRequire('esbuild-wasm').stop();
+    SERVICE_READ.clear();
+  }
   const path = process.env.PATH;
   const cwd = process.cwd();
   let r;
@@ -189,8 +201,30 @@ export function pageCode(root, text) {
   if (Object.values(r.metafile.outputs).some(o => o.exports.length)) refusePage('builder/scriptorium.mjs exports, which the page cannot carry');
   const code = r.outputFiles[0].text;
   if (code.split(JSON.stringify(DATA_SLOT)).length !== 2) refusePage('the bundled page script does not hold the data slot exactly once');
+  const inputs = new Map(Object.keys(r.metafile.inputs).map(k => {
+    const file = join(root, ...k.split('/'));
+    return [file, fileHash(file)];
+  }));
+  for (const [file, hash] of inputs) SERVICE_READ.set(file, hash);
+  BUILT.set(key, { inputs, code });
   return code;
 }
+
+/** Page scripts built in this process: { inputs: Map(file → content hash), code }, by root and module text. */
+const BUILT = new Map();
+/** Every file the running esbuild service has read, with its content hash then. */
+const SERVICE_READ = new Map();
+const sha256hex = (/** @type {string | Buffer} */ b) => createHash('sha256').update(b).digest('hex');
+/** A file's content hash, or '' for a file that is gone. */
+function fileHash(/** @type {string} */ file) {
+  try {
+    return sha256hex(readFileSync(file));
+  } catch {
+    return '';
+  }
+}
+/** Whether every file still hashes as it did. */
+const sameFiles = (/** @type {Map<string, string>} */ files) => [...files].every(([file, hash]) => fileHash(file) === hash);
 
 const SCRIPT_RE = /<script>([\s\S]*?)<\/script\s*>/gi;
 const STYLE_RE = /<style>([\s\S]*?)<\/style\s*>/i;

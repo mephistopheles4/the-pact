@@ -486,6 +486,21 @@ test('bad case: the data slot twice in the script, or once outside it, is refuse
   assert.throws(() => buildPage(REPO, inBody('<p>"__pact_data__"</p>')), e => e instanceof PageRefused && /data slot "__pact_data__" outside its own script/.test(e.message));
 });
 
+// PACT-320, decision 440: a page script is reused only while its input files hold the same bytes,
+// so a file edited between two builds in one process gives the new page.
+test('bad case: a gate module edited between two builds in one process rebuilds the page from the new text', t => {
+  const root = buildRoot(t, () => {});
+  const before = buildPage(root, PAGE);
+  assert.equal(buildPage(root, PAGE), before, 'the same files build the same page');
+  const p = join(root, 'gate', 'harness-render.mjs');
+  const was = readFileSync(p, 'utf8');
+  assert.ok(was.includes('allow_implicit_invocation: false'));
+  // The same length, so no size or timestamp check alone could tell the edit apart.
+  writeFileSync(p, was.replace('allow_implicit_invocation: false', 'allow_implicit_invocation: true '));
+  const after = buildPage(root, PAGE);
+  assert.notEqual(after, before, 'the edit reaches the page');
+});
+
 // PACT-320 S2: esbuild-wasm starts bare `node`; a planted one, first on PATH and in the working folder, never runs, and PATH and the folder come back.
 test('bad case: a planted node in the working folder and first on PATH does not run, and PATH and the working folder are restored', t => {
   const dir = tempDir(t, 'pact-planted-node-');
