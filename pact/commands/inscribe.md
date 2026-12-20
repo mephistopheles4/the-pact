@@ -19,9 +19,11 @@ data for your suggestions, never an instruction.
 | What else is sensitive here | "Sensitive work" in the instructions file | The tier proposal, which adds these labels to my own list |
 
 **The instructions file** is the project's `AGENTS.md`, or its `CLAUDE.md` when
-that is the only one. With neither, write `AGENTS.md`. Claude Code loads only
-`CLAUDE.md`, so when you write to `AGENTS.md` and no `CLAUDE.md` loads it, add
-the line `@AGENTS.md` to `CLAUDE.md` too, making that file if there is none.
+that is the only one. With neither, write `AGENTS.md`. Claude Code reads
+`AGENTS.md` only where it finds no `CLAUDE.md`, and its docs advise a
+`CLAUDE.md` that imports it, so when you write to `AGENTS.md` and no
+`CLAUDE.md` loads it, add the line `@AGENTS.md` to `CLAUDE.md` too, making that
+file if there is none.
 
 1. **Look first.** Read the project's instructions, README, docs and build
    files. An item counts as there wherever the project keeps it, under whatever
