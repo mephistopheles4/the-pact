@@ -11,13 +11,15 @@
 // A process running as the owner can still import it and read any target:
 // that is a speed bump, not a control.
 //
-// The platform stores go through @napi-rs/keyring (PACT-322), loaded through
-// deps-load.mjs only when a call reaches one, so --store file never loads it.
-// Items keep the names the pact gave them before (the old names) and gain the
-// package's own (the new names): service `the-pact/<namespace>`, account the
-// target, the raw bytes. While both are written the old name decides, so a
-// build without the package still reads every current value; only delete
-// removes an old-name item. Windows keeps one name, the target.
+// Windows and the Secret Service go through @napi-rs/keyring (PACT-322),
+// loaded through deps-load.mjs only when a call reaches one, so --store file
+// never loads it. The macOS Keychain stays on /usr/bin/security (see keychain).
+// On a Secret Service, items keep the names the pact gave them before (the old
+// names) and gain the package's own (the new names): service
+// `the-pact/<namespace>`, account the target, the raw bytes. While both are
+// written the old name decides, so a build without the package still reads
+// every current value; only delete removes an old-name item. Windows keeps one
+// name, the target.
 //
 // Every side effect goes through the caller's `io` object (platform, env, home,
 // tmp, spawn, fs, keyring), so a test injects fakes. Refusals carry an id,
@@ -131,20 +133,48 @@ function packageNames(io, namespace) {
   };
 }
 
-/** The macOS Keychain's old names: service <target>, account the-pact, the bytes as base64 text, through the package. */
-function keychainNames(io) {
-  const entry = t => {
+/**
+ * The macOS Keychain, through /usr/bin/security, not the package (PACT-322
+ * S9): an item trusts the program that wrote it, and /usr/bin/security is
+ * Apple-signed and stays put, while node changes with each upgrade, so an item
+ * node wrote, or one it reads, would show an access prompt. Generic passwords
+ * under account the-pact, service <target>, the bytes as base64 text. A write
+ * goes as one command line on `security -i`'s standard input, so the key is
+ * never in an argument; -i exits 0 whatever its command did, so the write
+ * reads the item back. `io.keychain` names a throwaway keychain for the tests;
+ * a run from the command line never sets it, and no environment variable does,
+ * so the user's default keychain is used. A locked keychain fails every call.
+ */
+const SECURITY = '/usr/bin/security';
+const WORD_RE = /^[A-Za-z0-9+/=._-]+$/;
+function keychain(io) {
+  const run = makeRun(io);
+  const kc = typeof io.keychain === 'string' ? [io.keychain] : [];
+  const security = (args, input = '') => run(SECURITY, [...args, ...kc], { input });
+  const read = t => {
     checkTarget(t);
-    return new (keyringOf(io).Entry)(t, 'the-pact');
+    const r = security(['find-generic-password', '-a', 'the-pact', '-s', t, '-w']);
+    if (r.status === 44) return null;
+    const text = r.stdout.trim();
+    if (!r.ok || !B64_TEXT_RE.test(text)) return refuse('store');
+    return Buffer.from(text, 'base64');
   };
   return {
-    read(t) {
-      const text = fixed(() => entry(t).getPassword());
-      if (text === null || text === undefined) return null;
-      return typeof text === 'string' && B64_TEXT_RE.test(text) ? Buffer.from(text, 'base64') : refuse('store');
+    read,
+    write(t, bytes) {
+      checkTarget(t);
+      const data = Buffer.from(bytes);
+      // security -i splits its line into words itself: each word is checked, so none can carry a quote, a space or a newline.
+      const words = ['add-generic-password', '-U', '-a', 'the-pact', '-s', t, '-w', data.toString('base64'), ...kc];
+      if (!words.every(w => WORD_RE.test(w))) refuse('store');
+      run(SECURITY, ['-i'], { input: `${words.join(' ')}\n` });
+      if (!read(t)?.equals(data)) refuse('store');
     },
-    write: (t, bytes) => fixed(() => void entry(t).setPassword(Buffer.from(bytes).toString('base64'))),
-    delete: t => fixed(() => void entry(t).deleteCredential()),
+    delete(t) {
+      checkTarget(t);
+      const r = security(['delete-generic-password', '-a', 'the-pact', '-s', t]);
+      if (!r.ok && r.status !== 44) refuse('store');
+    },
   };
 }
 
@@ -202,7 +232,7 @@ function dualNames(old, neu) {
 function makeBackend(io, namespace) {
   if (!NAMESPACES.includes(namespace)) refuse('store');
   if (io.platform === 'win32') return { kind: 'credential-manager', ...packageNames(io, namespace) };
-  if (io.platform === 'darwin') return { kind: 'keychain', ...dualNames(keychainNames(io), packageNames(io, namespace)) };
+  if (io.platform === 'darwin') return { kind: 'keychain', ...keychain(io) };
   if (io.platform === 'linux') return keyFolderInUse(io, namespace) ? fileStore(io, namespace) : { kind: 'secret-service', ...dualNames(secretServiceNames(io, namespace), packageNames(io, namespace)) };
   const no = () => refuse('platform');
   return { kind: null, read: no, write: no, delete: no };

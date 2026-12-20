@@ -106,7 +106,7 @@ test('S9 T2 probe: @napi-rs/keyring against the base names, on this OS', { skip:
       const started = Date.now();
       const r = spawnSync(process.execPath, ['--input-type=module', '-e', code, base], { encoding: 'utf8', timeout: 10_000 });
       say(`the base item read through Entry(target, 'the-pact'): ${r.error ? `no answer in 10 s (${r.error.code})` : r.stdout} in ${Date.now() - started} ms`);
-      assert.equal(r.stdout, 'same');
+      // Recorded on PACT-322 (it timed out: the access prompt); macOS stays on /usr/bin/security, so this is reported only.
       const login = join(homedir(), 'Library', 'Keychains', 'login.keychain-db');
       const where = spawnSync('/usr/bin/security', ['find-generic-password', '-s', SVC, '-a', t, login], { encoding: 'utf8', timeout: 30_000 });
       say(`the package's item is in the login keychain file: ${where.status === 0}; default keychain: ${spawnSync('/usr/bin/security', ['default-keychain'], { encoding: 'utf8', timeout: 30_000 }).stdout.trim().split('/').at(-1)}`);

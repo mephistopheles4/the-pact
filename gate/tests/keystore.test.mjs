@@ -83,10 +83,29 @@ function fakeSecretTool() {
   return { items, spawns, spawn };
 }
 
-/** An io for one platform, with the fake package, a fake secret-tool and no key folder. */
+/** A fake /usr/bin/security on a Map keyed by service, as the macOS names are; a write comes on `security -i`'s stdin. */
+function fakeSecurity() {
+  const items = new Map();
+  const spawns = [];
+  const spawn = (file, args, opts) => {
+    spawns.push([file, args, opts]);
+    assert.equal(file, '/usr/bin/security');
+    const words = args[0] === '-i' ? opts.input.trim().split(' ') : args;
+    const svc = words[words.indexOf('-s') + 1];
+    assert.equal(words[words.indexOf('-a') + 1], 'the-pact');
+    if (words[0] === 'find-generic-password') return items.has(svc) ? { status: 0, stdout: `${items.get(svc)}\n`, stderr: '' } : { status: 44, stdout: '', stderr: '' };
+    if (words[0] === 'add-generic-password') return items.set(svc, words[words.indexOf('-w') + 1]), { status: 0, stdout: '', stderr: '' };
+    if (words[0] === 'delete-generic-password') return items.delete(svc) ? { status: 0, stdout: '', stderr: '' } : { status: 44, stdout: '', stderr: '' };
+    return assert.fail(`security ${words[0]}`);
+  };
+  return { items, spawns, spawn };
+}
+
+/** An io for one platform, with the fake package, a fake secret-tool, a fake security and no key folder. */
 function world(platform) {
   const kr = fakeKeyring();
   const st = fakeSecretTool();
+  const sec = fakeSecurity();
   const io = {
     platform,
     env: {},
@@ -94,14 +113,13 @@ function world(platform) {
     tmp: '.',
     keyring: kr.keyring,
     fs: { mkdtempSync: () => 'run', rmSync: () => {}, lstatSync: () => { throw Object.assign(new Error('none'), { code: 'ENOENT' }); } },
-    spawn: st.spawn,
+    spawn: (file, ...rest) => (file === '/usr/bin/security' ? sec.spawn(file, ...rest) : st.spawn(file, ...rest)),
   };
-  return { io, kr, st, store: makeStore(io, { namespace: 'signet' }) };
+  return { io, kr, st, sec, store: makeStore(io, { namespace: 'signet' }) };
 }
 
-// The old name and the new name of T on each platform with two, as the fakes key them.
+// The old name and the new name of T on Linux, the platform with two, as the fakes key them.
 const OLD = {
-  darwin: w => ({ get: () => (w.kr.items.has(`${T}|the-pact`) ? Buffer.from(w.kr.items.get(`${T}|the-pact`).toString('utf8'), 'base64') : null), set: v => w.kr.items.set(`${T}|the-pact`, Buffer.from(v.toString('base64'))) }),
   linux: w => ({ get: () => (w.st.items.has(`the-pact-signet|${T}`) ? Buffer.from(w.st.items.get(`the-pact-signet|${T}`), 'base64') : null), set: v => w.st.items.set(`the-pact-signet|${T}`, v.toString('base64')) }),
 };
 const NEW = w => ({ get: () => w.kr.items.get(`${SVC}|${T}`) ?? null, set: v => w.kr.items.set(`${SVC}|${T}`, Buffer.from(v)) });
@@ -119,7 +137,7 @@ test('the key store refuses a target outside its namespace before any keyring ca
         assert.throws(() => store.delete(target), isStore, `${platform} ${namespace} delete ${target}`);
       }
       assert.deepEqual(w.kr.calls, [], `${platform} ${namespace}: no keyring call`);
-      assert.equal(w.st.spawns.length, 0, `${platform} ${namespace}: no spawn`);
+      assert.equal(w.st.spawns.length + w.sec.spawns.length, 0, `${platform} ${namespace}: no spawn`);
     }
   }
 });
@@ -151,7 +169,7 @@ test("the key store deletes pass-cli's session key only by its exact shape, only
 });
 
 // C9: the D9 names and the raw bytes, on each platform, and the D10 old names beside them.
-test('the key store reads, writes and deletes through the package under the D9 names, with the raw bytes', () => {
+test('the key store reads, writes and deletes through the package under the D9 names, with the raw bytes; macOS keeps /usr/bin/security', () => {
   const bytes = Buffer.from([0, 1, 2, 250, 255, 10, 13]);
   const win = world('win32');
   win.store.write(T, bytes);
@@ -162,12 +180,24 @@ test('the key store reads, writes and deletes through the package under the D9 n
   assert.equal(win.kr.items.size, 0);
   assert.equal(win.st.spawns.length, 0, 'Windows spawns nothing');
 
+  // S9: on macOS the package's reads prompt for an item another program wrote, so the Keychain stays on /usr/bin/security, one name.
   const mac = world('darwin');
   mac.store.write(T, bytes);
-  assert.deepEqual(OLD.darwin(mac).get(), bytes, 'macOS old name: service the target, account the-pact, base64 text');
-  assert.equal(mac.kr.items.get(`${T}|the-pact`).toString('utf8'), bytes.toString('base64'));
-  assert.deepEqual(NEW(mac).get(), bytes, 'macOS new name: service the-pact/signet, account the target, raw bytes');
-  assert.ok(mac.kr.calls.some(c => Array.isArray(c) && c[0] === 'new' && c[1] === SVC && c[2] === T));
+  assert.deepEqual([...mac.sec.items], [[T, bytes.toString('base64')]], 'macOS: service the target, account the-pact, base64 text');
+  const add = mac.sec.spawns.find(([, args]) => args[0] === '-i');
+  assert.ok(add && !add[1].includes(bytes.toString('base64')), 'the value goes on stdin, never in an argument');
+  assert.deepEqual(mac.store.read(T), bytes);
+  mac.store.delete(T);
+  assert.equal(mac.sec.items.size, 0);
+  mac.store.delete(T);
+  assert.equal(mac.store.read(T), null, 'nothing stored reads as null, and deleting it again succeeds');
+  assert.deepEqual(mac.kr.calls, [], 'macOS never loads the package');
+  // A failed security call, or a value that is not base64, refuses store.
+  const bad = world('darwin');
+  bad.sec.items.set(T, 'not base64!');
+  assert.throws(() => bad.store.read(T), isStore);
+  bad.io.spawn = () => ({ status: 1, stdout: '', stderr: SECRET });
+  for (const call of [() => bad.store.read(T), () => bad.store.write(T, bytes), () => bad.store.delete(T)]) assert.throws(call, e => isStore(e) && !String(e.stack).includes(SECRET));
 
   const lin = world('linux');
   lin.store.write(T, bytes);
@@ -181,7 +211,7 @@ test('the key store reads, writes and deletes through the package under the D9 n
   assert.equal(lin.kr.items.size + lin.st.items.size, 0);
 
   // An error the package throws is the fixed store refusal: its message, which here carries a secret, is dropped.
-  for (const platform of ['win32', 'darwin', 'linux']) {
+  for (const platform of ['win32', 'linux']) {
     for (const op of ['getSecret', 'setSecret', 'deleteCredential']) {
       const w = world(platform);
       w.kr.fail.add(op);
@@ -197,8 +227,8 @@ test('the key store reads, writes and deletes through the package under the D9 n
   }
 });
 
-// C11: D11's five read cases on the two platforms with two names, write and delete order, and only delete removing an old name.
-for (const platform of ['darwin', 'linux']) {
+// C11: D11's five read cases on Linux, the platform with two names, write and delete order, and only delete removing an old name.
+for (const platform of ['linux']) {
   test(`D11 on ${platform}: the old name decides, migration copies without loss, and only delete removes an old-name item`, () => {
     const a = Buffer.from('value-a');
     const b = Buffer.from('value-b');
@@ -392,8 +422,8 @@ function baseWrite(target, data) {
   assert.equal(r.status, 0, 'the base writer ran');
 }
 
-// C10: an item the base stored reads back unchanged; on macOS in a child under 10 s, so an access prompt fails rather than hangs.
-// C11's Linux case: after a write, the legacy attributes hold the new value.
+// C10: an item the base stored reads back unchanged; on macOS in a child under 10 s, so an access prompt fails rather than hangs
+// (S9: the package's own read of it timed out there). C11's Linux case: after a write, the legacy attributes hold the new value.
 test('real store: an item stored at the base reads back unchanged, migrates, and a write keeps the old name current', { skip: !REAL && 'CI and PACT_KEYRING_TESTS=1 only' }, () => {
   const t = probe();
   const data = randomBytes(31);
