@@ -33,7 +33,7 @@ With no `decision-model` key the tool asks the local Clef, whichever variant is 
 
 | Model | Leaves the machine |
 | --- | --- |
-| Clef | Nothing. Requests go to `127.0.0.1`. |
+| Clef | Nothing. Requests go straight to `127.0.0.1`, never through a proxy the environment names. |
 | Jev, for a listed repo only | The finding's headline and evidence, and the entries file's `entries` and `scope` maps, to `https://api.typesafe.ai/v1/systemone`. No diff, spec or source path, unless the finding's own text holds one. |
 
 **The repo list** is `~/.pact/coverage.json`: `{"jev_repos": ["<owner>/<name>"]}`. The tool reads the repo from `origin` in the folder it is given; a repo not on the list is refused (`coverage/not-listed`) and nothing is sent. A clone whose `origin` names a listed repo is sent as that repo, and so is a finding passed with another listed repo's folder.
