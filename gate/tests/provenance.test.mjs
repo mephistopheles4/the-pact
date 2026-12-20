@@ -64,7 +64,7 @@ for (const [label, identity, why] of [
     assert.equal(signerProblem(identity), why);
     const sha = 'sha512-' + Buffer.alloc(64, 1).toString('base64');
     const payload = Buffer.from(JSON.stringify({ subject: [{ digest: { sha512: Buffer.alloc(64, 1).toString('hex') } }] })).toString('base64');
-    const sigstore = { bundle: { bundleFromJSON: b => b }, verify: { toTrustMaterial: () => ({}), toSignedEntity: b => b, Verifier: class { verify() { return { identity }; } } } };
+    const sigstore = { specs: { TrustedRoot: { fromJSON: r => r } }, bundle: { bundleFromJSON: b => b }, verify: { toTrustMaterial: () => ({}), toSignedEntity: b => b, Verifier: class { verify() { return { identity }; } } } };
     const r = await check({ lock: { packages: { 'node_modules/@napi-rs/keyring': { version: '2.1.3', integrity: sha } } }, root: {}, sigstore, fetch: async () => ({ attestations: [{ predicateType: 'https://slsa.dev/provenance/v1', bundle: { dsseEnvelope: { payload } } }] }) });
     assert.deepEqual(r.failures.map(f => f.id), ['provenance-signer']);
   });

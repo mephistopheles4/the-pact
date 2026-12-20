@@ -85,7 +85,7 @@ class Fail extends Error {
 export function loadSigstore(dir = PROVENANCE_DIR) {
   try {
     const req = createRequire(join(dir, 'package.json'));
-    return { verify: req('@sigstore/verify'), bundle: req('@sigstore/bundle') };
+    return { verify: req('@sigstore/verify'), bundle: req('@sigstore/bundle'), specs: req('@sigstore/protobuf-specs') };
   } catch {
     throw new Fail('provenance-deps', "gate/provenance's packages are not installed.");
   }
@@ -140,7 +140,8 @@ export async function check({ lock, root, fetch, sigstore = loadSigstore() }) {
     if (!(e instanceof Fail)) throw e;
     return { ok: false, lines: [`FAIL ${e.id}: ${e.what}`], failures: [{ id: e.id, what: e.what }] };
   }
-  const material = sigstore.verify.toTrustMaterial(root);
+  // The pinned root is JSON; sigstore takes the decoded message, as its TUF client hands it over.
+  const material = sigstore.verify.toTrustMaterial(sigstore.specs.TrustedRoot.fromJSON(root));
   const verifier = new sigstore.verify.Verifier(material);
   for (const { name, version, sha512 } of entries) {
     const at = `${name}@${version}`;
