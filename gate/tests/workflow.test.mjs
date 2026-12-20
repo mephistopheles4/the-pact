@@ -70,6 +70,8 @@ const TYPECHECK = ['env -u NODE_OPTIONS npm ci --prefix typecheck --ignore-scrip
 const SIGS = 'env -u NODE_OPTIONS npm audit signatures --prefix pact/deps';
 // PACT-316: the table-of-contents check runs after the suite, before the type check; the Markdown lint runs last, so its packages are not on disk while the dry run, the suite or the type check run. The lint never fixes.
 const MDLINT = ['env -u NODE_OPTIONS npm ci --prefix mdlint --ignore-scripts --no-bin-links --no-audit --no-fund', 'env -u NODE_OPTIONS node mdlint/check.mjs'];
+// PACT-319: the test-hygiene lint runs after the Markdown lint, from its own folder, and never fixes.
+const ESLINT = ['env -u NODE_OPTIONS npm ci --prefix eslint --ignore-scripts --no-bin-links --no-audit --no-fund', 'env -u NODE_OPTIONS node eslint/check.mjs'];
 const TOC = 'env -u NODE_OPTIONS node docs/toc.mjs --check';
 // PACT-290: every gate job installs the pact's own packages (pact/deps) before the dry run, which reads them from npm's cache, and the suite, which needs them. No script runs and no bin is linked.
 const DEPS = 'env -u NODE_OPTIONS npm ci --prefix pact/deps --ignore-scripts --no-bin-links --no-audit --no-fund';
@@ -82,7 +84,7 @@ const KEYRING_ENV = { PACT_KEYRING_TESTS: '1' };
 const LINUX_FULL = `sudo apt-get update -qq\nsudo apt-get install -y -qq --no-install-recommends gnome-keyring libsecret-tools\ndbus-run-session -- bash -c 'printf pact-ci | gnome-keyring-daemon --replace --daemonize --unlock > /dev/null && ${FULL}'\n`;
 // Each job's id, runner, Node version, full-tier line, dry-run step, the steps after the full tier (a run line, or { run, env }) and the full tier's env.
 const GATE_JOBS = [
-  ['gate', 'ubuntu-24.04', '24', LINUX_FULL, DRY_STEP, [TOC, ...TYPECHECK, ...MDLINT, SIGS], KEYRING_ENV],
+  ['gate', 'ubuntu-24.04', '24', LINUX_FULL, DRY_STEP, [TOC, ...TYPECHECK, ...MDLINT, ...ESLINT, SIGS], KEYRING_ENV],
   // The macOS arm64 job plants the real Claude folder as Windows does, a tightening of the dry run, with its skips checked against its own committed list.
   ['gate-macos', 'macos-15', '24', `${FULL} --skips gate/tests/macos-skips.txt`, REAL_DRY_STEP, [SMOKE, SIGS], KEYRING_ENV],
   ['gate-windows', 'windows-2025', '24', `${FULL} --skips gate/tests/windows-skips.txt`, REAL_DRY_STEP, [SIGS], KEYRING_ENV],

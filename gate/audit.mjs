@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // The audit gate (PACT-290): known vulnerabilities in every npm lockfile in the
 // repo: pact/deps (what the pact runs), typecheck (the type checker), mdlint
-// (the Markdown linter) and site (the website).
+// (the Markdown linter), eslint (the test-hygiene linter) and site (the website).
 //
 //   node gate/audit.mjs                     run npm audit over each lockfile and judge it
 //   node gate/audit.mjs --from <report>     judge a recorded `npm audit --json` instead
@@ -24,7 +24,7 @@ const REPO = dirname(dirname(fileURLToPath(import.meta.url)));
 const IGNORE_FILE = join(REPO, ...DEPS_DIR_REL.split('/'), 'audit-ignore.json');
 const BLOCKING = ['high', 'critical'];
 /** Every folder in the repo with an npm lockfile; a test holds this to git's own listing. */
-export const LOCK_DIRS = Object.freeze([DEPS_DIR_REL, 'typecheck', 'mdlint', 'site']);
+export const LOCK_DIRS = Object.freeze([DEPS_DIR_REL, 'typecheck', 'mdlint', 'eslint', 'site']);
 const GHSA_RE = /^GHSA(?:-[23456789cfghjmpqrvwx]{4}){3}$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_DAYS = 30;

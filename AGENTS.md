@@ -127,7 +127,7 @@ this repo; [`docs/reference.md`](docs/reference.md) says what is here.
   Read every change to them closely, as for the gate's code. Settings you save
   from Claude Code for this repo go to local scope, `.claude/settings.local.json`,
   never to `.claude/settings.json`.
-- **Read closely:** `pact/tools/`, `docs/toc.mjs`, `mdlint/`,
+- **Read closely:** `pact/tools/`, `docs/toc.mjs`, `mdlint/`, `eslint/`,
   `.markdownlint-cli2.jsonc`,
   the gate's code (`gate/` but its tests),
   `.agents/`, `.claude/settings.json`, `.claude/hooks/`,
