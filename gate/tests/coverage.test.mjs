@@ -168,10 +168,11 @@ async function world(t, { files = WITH_ENTRIES, origin, model, pact, config, cle
   const tool = await import(pathToFileURL(join(tools, 'coverage.mjs')).href);
   const logFile = join(claude, 'pact-coverage', 'log.jsonl');
   const environment = cleanEnv({ CLAUDE_CONFIG_DIR: claude, ...env });
-  // One stub answers both senders unless a test names the loopback one apart.
+  // One stub answers both senders unless a test names the loopback one apart; `loopback: null` leaves the tool's own.
   const run = async (argv, { fetch = stubFetch().fetch, loopback = fetch, ...io } = {}) => {
     const out = [];
-    const code = await tool.main(argv, { env: environment, cwd: scratch, home, account: home, out: l => out.push(l), fetch, loopback, ...io });
+    const senders = loopback === null ? { fetch } : { fetch, loopback };
+    const code = await tool.main(argv, { env: environment, cwd: scratch, home, account: home, out: l => out.push(l), ...senders, ...io });
     return { code, out: out.join('\n'), lines: out };
   };
   const ask = (io, extra = []) => run(['ask', '--finding', findingFile, '--repo-dir', r.dir, '--base', 'main', ...extra], io);
@@ -760,13 +761,42 @@ test('clef: not ready, missing, an unknown variant or a url off this machine is 
 });
 
 // PACT-295
-test('clef: the local supervisor is asked through the loopback sender, never fetch; jev, through fetch alone', async t => {
+test('clef: the tool\'s own loopback sender asks the local supervisor, never fetch, with the same outcomes; jev, through fetch alone', async t => {
   const never = async () => assert.fail('the other sender was used');
-  const w = await world(t, { env: { TYPESAFE_API_KEY: KEY } });
-  const local = stubFetch();
-  const r = await w.ask({ fetch: never, loopback: local.fetch });
-  assert.equal(r.code, 0, r.out);
-  assert.ok(local.sent.length > 0 && local.sent.every(s => s.url === 'http://127.0.0.1:4567/v1/systemone'));
+  let mode = 'answer';
+  const seen = [];
+  const supervisor = createServer((q, s) => {
+    const chunks = [];
+    q.on('data', c => chunks.push(c));
+    q.on('end', () => {
+      seen.push(q.url);
+      if (mode === 'silent') return;
+      if (mode === 'redirect') return s.writeHead(302, { location: `http://127.0.0.1:${port}/elsewhere` }).end();
+      if (mode === 'error') return s.writeHead(500).end(CANARY);
+      const { questions } = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+      s.end(JSON.stringify(Object.fromEntries(Object.keys(questions).map(id => [id, { type: 'noul', noul: 0.1 }]))));
+    });
+  });
+  const port = await new Promise(ok => supervisor.listen(0, '127.0.0.1', () => ok(supervisor.address().port)));
+  t.after(() => {
+    supervisor.closeAllConnections();
+    supervisor.close();
+  });
+  const w = await world(t, { clef: { ...READY, ensure: { url: `http://127.0.0.1:${port}`, state: 'ready' } } });
+  for (const [m, code, word] of [['answer', 0, null], ['redirect', 1, 'status-302'], ['error', 1, 'status-500'], ['silent', 1, 'timeout']]) {
+    mode = m;
+    seen.length = 0;
+    const r = await w.ask({ fetch: never, loopback: null, timeoutMs: 500 });
+    assert.equal(r.code, code, `${m}: ${r.out}`);
+    if (word) assert.equal(r.lines.at(-1), `RESULT: fail ${word}`, m);
+    assert.ok(seen.length > 0 && seen.every(u => u === '/v1/systemone') && !r.out.includes(CANARY), `${m}: ${seen}`);
+  }
+  // A closed port: the supervisor is gone.
+  const closed = createServer();
+  const gone = await new Promise(ok => closed.listen(0, '127.0.0.1', () => ok(closed.address().port)));
+  await new Promise(ok => closed.close(ok));
+  const dead = await world(t, { clef: { ...READY, ensure: { url: `http://127.0.0.1:${gone}`, state: 'ready' } } });
+  assert.equal((await dead.ask({ fetch: never, loopback: null })).lines.at(-1), 'RESULT: fail network');
   const remote = stubFetch();
   const j = await (await world(t, { ...JEV, env: { TYPESAFE_API_KEY: KEY } })).ask({ fetch: remote.fetch, loopback: never });
   assert.equal(j.code, 0, j.out);
