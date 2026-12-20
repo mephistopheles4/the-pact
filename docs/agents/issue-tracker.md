@@ -22,6 +22,7 @@ Pass `-R mephistopheles4/the-pact` to every `gh` command: a clone without the `o
 - [Linear](#linear)
   - [A change's spec is a document on its item](#a-changes-spec-is-a-document-on-its-item)
 - [Stacked pull requests](#stacked-pull-requests)
+  - [The commands](#the-commands)
   - [Create it, keep it current, mark it ready](#create-it-keep-it-current-mark-it-ready)
   - [Merge it](#merge-it)
 - [When a skill says "publish to the issue tracker"](#when-a-skill-says-publish-to-the-issue-tracker)
@@ -437,10 +438,8 @@ and not a file in the repository.
 ## Stacked pull requests
 
 GitHub's [stacked pull requests](https://docs.github.com/en/pull-requests/get-started/about-stacked-prs)
-land a chain of pull requests in one merge. Run each command as Stacked pull
-requests in [`pact/review.md`](../../pact/review.md#posting) says: through
-`gh app-auth exec --repo github.com/<owner>/<repo> "--" gh` while an agent app is
-pinned, through `gh` with none. `gh stack <command> --help` is the last word on the extension
+land a chain of pull requests in one merge. Run each command as
+[The commands](#the-commands) says. `gh stack <command> --help` is the last word on the extension
 (`gh extension install github/gh-stack`).
 
 - **Stack what is approved.** Pull requests that are approved and ready to merge
@@ -455,6 +454,23 @@ pinned, through `gh` with none. `gh stack <command> --help` is the last word on 
 - **Run it with flags, never a menu.** Never run `gh stack modify` or
   `gh stack switch`, which only open menus. Exit code 9 means stacked pull
   requests are off for the repository: tell the owner.
+
+### The commands
+
+- **Stacked pull requests.** Open each one as usual, its base the branch of the
+  one below. With an agent app pinned, put each command below after
+  `gh app-auth exec --repo github.com/<owner>/<repo> "--" gh`, run in the clone;
+  with none, after `gh`. In Antigravity, push each branch first with the git
+  form your rules file gives, before any `stack` command.
+  - **Link** by number, bottom first: `stack link <bottom> <next>`, with
+    `--base <branch>` when the bottom one's base isn't the default branch. To add
+    one on top: `stack link <stack> <pr>`. Never give it a branch name, which it
+    pushes. It needs GitHub's `gh-stack` extension (tried with v0.3.0): if
+    `stack link --help` fails, tell me, and go on with unlinked pull requests.
+    To undo a wrong link, ask me: `stack unstack` is untried as the app.
+  - **Read** with `api "repos/<owner>/<repo>/stacks?pull_request=<n>"`, which
+    lists each pull request's head. `gh stack view` shows only a stack tracked in
+    your clone.
 
 ### Create it, keep it current, mark it ready
 
@@ -476,11 +492,14 @@ pinned, through `gh` with none. `gh stack <command> --help` is the last word on 
 ### Merge it
 
 - **A stack** merges with `stack merge <top> --yes --squash` on its top pull
-  request, as `pact/review.md` says. It merges that one and every open one
+  request, as [The commands](#the-commands) say. It merges that one and every open one
   below it, all or nothing. First read the stack
   (`api "repos/<owner>/<repo>/stacks?pull_request=<n>"`) and merge only when
   each is out of draft and has its checks passing. GitHub refuses
-  `gh pr merge` on a stacked pull request.
+  `gh pr merge` on a stacked pull request. Never bypass a ruleset.
+- **After a merge of only the lower ones,** GitHub rebases those above: their
+  heads are new and their checks run again. The stack's review and my approval
+  of it carry to the new heads. Merge once their checks pass.
 - **A single pull request** is not a stack. Merge it with
   `pr merge <n> --squash`.
 - **Read it back.** Read the pull request, or the stack, again until each

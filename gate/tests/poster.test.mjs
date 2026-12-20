@@ -659,7 +659,7 @@ const ISSUE_ARGV = (...labels) => ['issue', '--repo', TARGET, '--title-file', '@
 
 const ALL_SURFACES = ['issue', 'pull-request', 'issue-comment', 'pull-request-review', 'review-thread-reply', 'issue-edit', 'pull-request-edit', 'issue-comment-edit', 'review-thread-reply-edit'];
 const OLD_OPTIONS = ['repo', 'body', 'title-file', 'signed', 'reason', 'issue', 'pr', 'comment', 'head', 'base', 'draft', 'label', 'as'];
-const OLD_NEXT = 'NEXT: the poster takes a JSON post now: <surface> --post <file>. See node poster.mjs schema and the Posting section of ~/.pact/review.md; never post with plain gh.';
+const OLD_NEXT = 'NEXT: the poster takes a JSON post now: <surface> --post <file>. See node poster.mjs schema and the Posting section of ~/.pact/posting.md; never post with plain gh.';
 
 /** A poster run on raw arguments, with a gh that fails the test if it is called. */
 const raw = argv => post(argv, { gh: () => assert.fail('a usage fault calls no gh'), env: {}, ...MACHINE });

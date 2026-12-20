@@ -43,7 +43,7 @@ In this page, "a session" is the Claude Code session running the poster, and
 
 ## Running it
 
-Each shell gets its own command form, as `review.md` gives them:
+Each shell gets its own command form, as `posting.md` gives them:
 
 - **A POSIX shell** (Git Bash, Linux, macOS):
   `node ~/.pact/tools/poster.mjs <surface> --post <file> [--dry-run]`
@@ -54,7 +54,7 @@ Those two forms and `schema` (below) are the only ones. Any other option is
 refused `usage/unknown-option`, on every surface and on the edits too, with no
 window where an old form still works, and one fixed `NEXT:` line says the poster
 takes a JSON post now and points to `node poster.mjs schema` and the Posting
-section of `~/.pact/review.md`. The line holds no argument the session
+section of `~/.pact/posting.md`. The line holds no argument the session
 gave.
 
 Run it from a scratch folder outside the repo: a new, empty folder the session
@@ -77,7 +77,7 @@ the post names, `body_file`, in the post file's own folder. Write both to the
 scratch folder. A round comment runs to tens of thousands of characters, and a
 body written as one escaped JSON string is where a mistake would land, which
 is why the body is a file and only the short text (title, quote, read-back)
-is inline. As `review.md` says, delete both files once their post
+is inline. As `posting.md` says, delete both files once their post
 ends, whatever the result (verified, failed, unverified, mismatch or
 unavailable), or once you drop it: they hold the owner's exact words. After a
 failed post or edit, keep them until you have
@@ -186,7 +186,7 @@ and a `when` (a date, `YYYY-MM-DD`, no later than tomorrow in UTC):
   matched by a plain substring search, and ends `unavailable` if the read fails.
 
 A passage of any source may carry an `offer`: the agent's exact words that the
-owner's words answer, 1 to 4,000 characters. `review.md` says when one is
+owner's words answer, 1 to 4,000 characters. `posting.md` says when one is
 needed. The poster can't judge whether words stand alone, or whether an offer
 is word for word, so it checks neither. An offer is never the owner's words, so
 one that holds an owned line, a line starting `Signed:` or the words "owner
@@ -208,7 +208,7 @@ carries as `quote` and `intent_skip`, word for word.
 `pending`, `confirmed` or `corrected`. A create post takes `pending`, or
 `confirmed` only when there is a passage and every passage's source is `chat`
 (`post/status` otherwise): a relay or a goal holder's reply never confirms a
-read-back. No work waits on a pending one (`review.md`). `corrected` and
+read-back. No work waits on a pending one (`posting.md`). `corrected` and
 `intent.comment` are refused on a create post. The
 poster renders the read-back line itself:
 
@@ -247,7 +247,7 @@ edit carries what the item holds.
 ### Leaving the block out
 
 `no_block: true` on a new `issue`, `pull-request` or `spec` posts the
-`body_file` and the signature alone. `review.md` allows it only when the owner
+`body_file` and the signature alone. `posting.md` allows it only when the owner
 asks for it on that post, which the poster can't check. Beside it, `quote`,
 `intent`, `intent_skip`, `intent_none` and `start_none` are refused
 `post/field`, so no words are sent that then vanish. Every other kind, and
@@ -694,5 +694,5 @@ source; no test holds them.
   time, so a change made since, a removed line included, comes
   back. A refusal when the item changed since that read
   is #419.
-- **A home folder elsewhere.** `review.md` names `~/.pact`; an install with
+- **A home folder elsewhere.** `posting.md` names `~/.pact`; an install with
   `--home` elsewhere puts the poster where the rule doesn't point.

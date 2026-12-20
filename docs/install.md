@@ -760,8 +760,9 @@ It installs these files in your home folder:
 - `.claude/CLAUDE.md`, the rules;
 - `.claude/agents/`, nine agents: the eight lenses and `scout`;
 - `.pact/review.md`, the review procedure the rules file points to before any
-  lens runs, and `.pact/review-diagrams.md` beside it, its diagram format. If
-  either file, unlisted in the install record, is already there, the install refuses and changes nothing: move your file out of the way;
+  lens runs, `.pact/posting.md` beside it, the posting procedure it points to
+  before any post, and `.pact/review-diagrams.md`, its diagram format. If
+  any of these files, unlisted in the install record, is already there, the install refuses and changes nothing: move your file out of the way;
 - `.claude/commands/pact/scriptorium.md`, always, `.claude/commands/pact/<name>.md` for
   each default command not in `commandsOff` and each opt-in command in `commands`,
   and `~/.pact/skills/pact-<name>/` (linked into Codex's skills folder or copied into
@@ -786,7 +787,7 @@ It installs these files in your home folder:
   the pact's agents, the renderer it checks parts with, the brand mark, the
   example builder file, the pact's default configuration
   (`builder/default-config/`, which the install renders from its stage, and
-  its generator), copies of `review.md`, the pact commands and the settings
+  its generator), copies of `review.md` and `posting.md`, the pact commands and the settings
   overlay, for the page to show, and the rules as they stand before your
   configuration, as `pact/rules.source.md`. It holds no file named
   `CLAUDE.md`. The kit's builder writes a page by default to

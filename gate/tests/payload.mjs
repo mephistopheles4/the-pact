@@ -43,7 +43,7 @@ export function realWorkflows() {
 }
 
 /**
- * A stage built on the pact's real text (rules.md, the review file, AGENTS.md,
+ * A stage built on the pact's real text (rules.md, the review and posting files, AGENTS.md,
  * every agent and shipped workflow playbooks), today's overlay, and the given files.
  */
 export function stage(t, files = {}) {
@@ -51,6 +51,7 @@ export function stage(t, files = {}) {
   writeTree(root, {
     'pact/rules.md': read(join(REPO, 'pact', 'rules.md')),
     'pact/review.md': read(join(REPO, 'pact', 'review.md')),
+    'pact/posting.md': read(join(REPO, 'pact', 'posting.md')),
     'AGENTS.md': read(join(REPO, 'AGENTS.md')),
     ...realAgents(),
     ...realWorkflows(),

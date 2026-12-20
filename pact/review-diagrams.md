@@ -1,6 +1,6 @@
 # The pact's diagram format
 
-How a review diagram is written and coloured; read it beside review.md's Diagrams section.
+How a review diagram is written and coloured; read it beside posting.md's Diagrams section.
 
 - **The block.** Each diagram sits under its sentence. On GitHub, write it
   exactly as `<div align="center">`, a blank line, the `mermaid` fence, a blank

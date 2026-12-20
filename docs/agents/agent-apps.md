@@ -29,5 +29,5 @@ Reading a PR:
 ## Posting and assigning
 
 - **Writes and assigning.** A session writes to GitHub only through the poster or `gh app-auth exec --repo github.com/<owner>/<repo> "--" gh <args>`; a plain `gh` finds no login. Apps can't be assignees and `@me` resolves to the app, so the owner is assigned to each issue a session takes and each PR the app opens (and unassigned if work stops) through `gh app-auth exec --repo github.com/<owner>/<repo> "--" gh issue edit <n> -R <owner>/<repo> --add-assignee <owner>` (or `pr edit <n>`, `--remove-assignee <owner>`), naming the owner's login explicitly. It marks the owner's work, never a claim.
-- **Merges** go through `gh app-auth exec --repo github.com/<owner>/<repo> "--" gh`: a stack with `stack merge`, as Stacked pull requests in [`pact/review.md`](../../pact/review.md#posting) says, a single pull request with `pr merge`, as [Merge it](issue-tracker.md#merge-it) says.
+- **Merges** go through `gh app-auth exec --repo github.com/<owner>/<repo> "--" gh`: a stack with `stack merge`, as [The commands](issue-tracker.md#the-commands) says, a single pull request with `pr merge`, as [Merge it](issue-tracker.md#merge-it) says.
 - **The status comment** is the one the posting identity wrote. An older one by the owner's account stays as it is.

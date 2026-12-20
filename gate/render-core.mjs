@@ -406,7 +406,7 @@ function settingOk(v, spec) {
 const settingRule = (name, spec) => (spec.kind === 'switch' ? `${name} must be true or false` : spec.kind === 'choice' ? `${name} must be ${spec.choices.join(' or ')}` : spec.step === undefined ? `${name} must be ${spec.off === undefined ? 'a whole number' : `${spec.off}, or a whole number`} from ${spec.min} to ${spec.max}` : `${name} must be ${spec.off}, or a whole number from ${spec.min} to ${spec.max} in steps of ${spec.step} (${spec.def} when unset)`);
 
 // Each pact tool's part of the rules file (#280): the open mark it fills, and
-// its fixed text, one line since #464 T4: the poster's how-to is in review.md,
+// its fixed text, one line since #464 T4: the poster's how-to is in posting.md,
 // and the cleaner's how-to comes with its own output. The cleaner's line also
 // names its command (PACT-80): a lead may run a cleaner only when the
 // user-level rules name its program.
