@@ -269,12 +269,16 @@ export const inProcessGitStarts = () => gitStarts;
 
 // PACT-326: headState's answer, kept per repo with a fingerprint of every file in it, .git's HEAD, refs and index
 // included: each file's path, size and change time. While the fingerprint is the same, nothing git reads has changed,
-// so neither has its answer; any write, add, commit or checkout changes it and git runs again. The cache lives in this
-// harness only; the install's own checks are untouched.
+// so neither has its answer; any write, add, commit or checkout changes it and git runs again. A file changed at or
+// after git's index was written could be changed again within the same clock tick with no new time, git's own "racy"
+// case, so while any is, the answer is not kept. The cache lives in this harness only; the install's own checks are
+// untouched.
 const headStates = new Map(); // repo -> { print, state }
 /** The fingerprint of a repo's tree: one line per file, path, size and change time in nanoseconds, objects left out. */
 function treePrint(repo) {
   const lines = [];
+  const index = statSync(join(repo, '.git', 'index'), { bigint: true, throwIfNoEntry: false });
+  let racy = index === undefined;
   const walk = rel => {
     for (const e of readdirSync(join(repo, rel), { withFileTypes: true })) {
       const r = rel ? `${rel}/${e.name}` : e.name;
@@ -283,20 +287,26 @@ function treePrint(repo) {
       else {
         const s = statSync(join(repo, r), { bigint: true });
         lines.push(`${r} ${s.size} ${s.mtimeNs} ${s.ctimeNs}`);
+        if (!r.startsWith('.git/') && index !== undefined && s.mtimeNs >= index.mtimeNs) racy = true;
       }
     }
   };
   walk('');
-  return lines.join('\n');
+  return racy ? null : lines.join('\n');
 }
 
 /** HEAD's commit and whether the work tree is clean, from one git start or the harness's cache; null for a detached or unborn HEAD. */
 function headState(repo) {
   const kept = headStates.get(repo);
-  if (kept && kept.print === treePrint(repo)) return kept.state;
+  if (kept) {
+    const now = treePrint(repo);
+    if (now !== null && now === kept.print) return kept.state;
+  }
   const state = headStateFromGit(repo);
-  // Taken after git ran, since git status may refresh the index.
-  headStates.set(repo, { print: treePrint(repo), state });
+  // Taken after git ran, since git status may refresh the index; a racy tree is not kept.
+  const print = treePrint(repo);
+  if (print === null) headStates.delete(repo);
+  else headStates.set(repo, { print, state });
   return state;
 }
 

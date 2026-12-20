@@ -75,10 +75,15 @@ test('C2: each install loads its own repo\'s runner, never one loaded before', a
 test('C3: a tree made dirty after a clean install, untracked or modified, takes the real bootstrap', async t => {
   const untracked = makeRepo(t);
   const modified = makeRepo(t);
-  for (const repo of [untracked, modified]) passed(await installInProcess(repo, home(t)));
+  const sameSize = makeRepo(t);
+  for (const repo of [untracked, modified, sameSize]) passed(await installInProcess(repo, home(t)));
   writeFileSync(join(untracked, 'untracked.txt'), 'x');
   writeFileSync(join(modified, 'AGENTS.md'), 'changed\n', { flag: 'a' });
-  for (const repo of [untracked, modified]) {
+  // One byte flipped: the size stays, so only the change time tells the cache.
+  const agents = readFileSync(join(sameSize, 'AGENTS.md'));
+  agents[0] ^= 1;
+  writeFileSync(join(sameSize, 'AGENTS.md'), agents);
+  for (const repo of [untracked, modified, sameSize]) {
     const before = starts();
     const r = await installInProcess(repo, home(t));
     assert.equal(starts(), before + 1, repo);
@@ -145,6 +150,8 @@ test('bad case: with yaml taken out of the manifest, the stand-in installs no ya
   });
   const r = await installInProcess(repo, home(t));
   assert.equal(r.code, 1, r.out);
+  // The check that loads yaml fails as a whole; the install's line names no package.
+  assert.match(r.out, /^seam-a\| FAIL internal: the check itself failed$/m);
   assert.match(r.out, /^seam-a\| RESULT: fail$/m);
   assert.match(r.out, /^RESULT: refused$/m);
 });
