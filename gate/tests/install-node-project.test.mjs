@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { install, makeRepo, passed, refused, sharedRepo, WIN, wrapCheck } from './install-harness.mjs';
+import { install, installInProcess, makeRepo, passed, refused, sharedRepo, WIN, wrapCheck } from './install-harness.mjs';
 import { tempDir } from './tree.mjs';
 
 function layout(t) {
@@ -27,10 +27,10 @@ const untouched = homeDir => {
   assert.deepEqual(readdirSync(join(homeDir, '.claude')), [], 'nothing in the Claude home folder');
 };
 
-test('node project: a dry run shows the Project block and prints an apply line with --project-folder and the hash, and writes nothing', t => {
+test('node project: a dry run shows the Project block and prints an apply line with --project-folder and the hash, and writes nothing', async t => {
   const repo = sharedRepo();
   const { homeDir, proj } = layout(t);
-  const r = install(repo, homeDir, { extra: ['--project-folder', proj] });
+  const r = await installInProcess(repo, homeDir, { extra: ['--project-folder', proj] });
   passed(r);
   assert.match(r.stdout, /^Project install from commit [0-9a-f]{40} into the project folder /m);
   assert.match(r.stdout, /^ {2}rules file \.claude\/rules\/pact-project\.md: would be written \(new\)$/m);
@@ -42,34 +42,35 @@ test('node project: a dry run shows the Project block and prints an apply line w
   untouched(homeDir);
 });
 
-test('node project: --apply with the hash writes the rules file and its record, verifies both, and the next dry run says unchanged', t => {
+test('node project: --apply with the hash writes the rules file and its record, verifies both, and the next dry run says unchanged', async t => {
   const repo = sharedRepo();
   const { homeDir, proj } = layout(t);
-  const hash = projectHash(install(repo, homeDir, { extra: ['--project-folder', proj] }));
-  const r = install(repo, homeDir, { apply: true, extra: ['--project-folder', proj, '--rendered-hash', hash] });
+  const hash = projectHash(await installInProcess(repo, homeDir, { extra: ['--project-folder', proj] }));
+  const r = await installInProcess(repo, homeDir, { apply: true, extra: ['--project-folder', proj, '--rendered-hash', hash] });
   passed(r);
   assert.match(r.stdout, /^OK {7}\.claude\/rules\/pact-project\.md$/m);
   assert.match(r.stdout, /^OK {7}\.claude\/rules\/pact-project\.record\.json$/m);
   assert.match(readFileSync(join(rulesDir(proj), 'pact-project.md'), 'utf8'), /above 60%/);
   assert.deepEqual(JSON.parse(readFileSync(join(rulesDir(proj), 'pact-project.record.json'), 'utf8')), { file: 'pact-project.md', sha256: hash });
   untouched(homeDir);
-  const again = install(repo, homeDir, { extra: ['--project-folder', proj] });
+  const again = await installInProcess(repo, homeDir, { extra: ['--project-folder', proj] });
   passed(again);
   assert.match(again.stdout, /^ {2}rules file \.claude\/rules\/pact-project\.md: unchanged$/m);
 });
 
-test('node project: --apply refuses with no hash, with another hash, and on a dirty tree, writing nothing', t => {
+test('node project: --apply refuses with no hash, with another hash, and on a dirty tree, writing nothing', async t => {
   const repo = makeRepo(t);
   const { homeDir, proj } = layout(t);
-  const hash = projectHash(install(repo, homeDir, { extra: ['--project-folder', proj] }));
-  refused(install(repo, homeDir, { apply: true, extra: ['--project-folder', proj] }), /needs the full rendered hash/);
-  refused(install(repo, homeDir, { apply: true, extra: ['--project-folder', proj, '--rendered-hash', 'b'.repeat(64)] }), /is not the full hash of the rules this run rendered/);
+  const hash = projectHash(await installInProcess(repo, homeDir, { extra: ['--project-folder', proj] }));
+  refused(await installInProcess(repo, homeDir, { apply: true, extra: ['--project-folder', proj] }), /needs the full rendered hash/);
+  refused(await installInProcess(repo, homeDir, { apply: true, extra: ['--project-folder', proj, '--rendered-hash', 'b'.repeat(64)] }), /is not the full hash of the rules this run rendered/);
   writeFileSync(join(repo, 'stray'), 'x');
+  // The file's real-bootstrap run: the bootstrap reads the dirty tree, so this call goes through install() itself.
   refused(install(repo, homeDir, { apply: true, extra: ['--project-folder', proj, '--rendered-hash', hash] }), /the working tree is not clean/);
   assert.deepEqual(readdirSync(join(proj, '.claude')), ['pact-config.json']);
 });
 
-test('node project: a rules folder that is a link refuses, and nothing is written through it', t => {
+test('node project: a rules folder that is a link refuses, and nothing is written through it', async t => {
   const repo = sharedRepo();
   const { homeDir, proj } = layout(t);
   const elsewhere = tempDir(t, 'pact-nproj-else-');
@@ -79,29 +80,29 @@ test('node project: a rules folder that is a link refuses, and nothing is writte
     if (e.code === 'EPERM') return t.skip('this account may not make a link here');
     throw e;
   }
-  refused(install(repo, homeDir, { extra: ['--project-folder', proj] }));
+  refused(await installInProcess(repo, homeDir, { extra: ['--project-folder', proj] }));
   assert.deepEqual(readdirSync(elsewhere), []);
 });
 
 // The runner tests the project's paths for links itself, after the project
 // module has (S7, J2): a link that appears once the module has checked is
 // refused by the runner's own test, under its own rule.
-test('node project: a link that appears after the project module checked is refused by the runner', t => {
+test('node project: a link that appears after the project module checked is refused by the runner', async t => {
   const target = tempDir(t, 'pact-nproj-target-');
   const repo = makeRepo(t, root => wrapCheck(root, 'project-core', { after: `if (argv[0] === 'check') fs.symlinkSync(${JSON.stringify(target)}, argv[1] + '/.claude/rules', 'junction');` }));
   const { homeDir, proj } = layout(t);
-  const r = install(repo, homeDir, { extra: ['--project-folder', proj] });
+  const r = await installInProcess(repo, homeDir, { extra: ['--project-folder', proj] });
   refused(r, /^REFUSED: a project path is a link or other reparse point, or could not be read: \.claude\/rules\./m);
   assert.match(r.stdout, /^project\| RESULT: pass$/m, 'the project module passed first');
   assert.deepEqual(readdirSync(target), []);
 });
 
-test('node project: a project dry run counts the work folders a hard stop left', t => {
+test('node project: a project dry run counts the work folders a hard stop left', async t => {
   const repo = sharedRepo();
   const { homeDir, proj } = layout(t);
   const tmp = tempDir(t, 'pact-tmp-');
   mkdirSync(join(tmp, 'pact-install-left'));
-  const r = install(repo, homeDir, { extra: ['--project-folder', proj], env: { TEMP: tmp, TMP: tmp, TMPDIR: tmp } });
+  const r = await installInProcess(repo, homeDir, { extra: ['--project-folder', proj], env: { TEMP: tmp, TMP: tmp, TMPDIR: tmp } });
   passed(r);
   assert.match(r.stdout, /^NOTE: 1 other pact-install-\* folder\(s\) in the temp folder/m);
 });
