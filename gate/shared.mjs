@@ -1,13 +1,13 @@
 // The gate's shared pieces (#91), imported by seam-a.mjs and pact-text.mjs:
-// the strict JSON reader, the text scanner, the safe-path test, the name
+// the text scanner, the safe-path test, the name
 // filter, the report and refusal types, the structure patterns and the marker
 // parser. One copy, so every gate module reads a file the same way.
 //
+// The strict JSON reader is gate/strict-json.mjs, so this module, which the
+// Scriptorium page bundles, loads no package (PACT-320).
+//
 // Nothing here runs on import, and nothing here echoes a file's content.
-// Node 24 or later, ESM. Imports only the pact's package loader
-// (pact/deps-load.mjs, PACT-297), for jsonc-parser.
-
-import { depsRequire } from '../pact/deps-load.mjs';
+// Node 24 or later, ESM, no imports.
 
 const MAX_BYTES = 1024 * 1024;
 const CHARACTER_HITS_MAX = 20;
@@ -46,7 +46,7 @@ const CLEANER_ASK = Object.freeze([...CLEANER_ASK_PATTERNS.map(p => `Bash(${p})`
 // A reads this copy; the install keeps its own (install-core.mjs), held to
 // this one by a test. The rules source is the staged, unrendered rules file,
 // copied by the install; the agents and the presets go by pattern.
-const BUILDER_KIT = Object.freeze(['builder/build.mjs', 'builder/default-config.mjs', 'builder/parts.mjs', 'builder/scriptorium.html', 'builder/scriptorium.mjs', 'pact/rules.source.md', 'docs/brand/scriptorium/scriptorium-mark.svg', 'examples/pact-config/builder.json', 'gate/harness-render.mjs', 'gate/harnesses.mjs', 'gate/install-core.mjs', 'gate/render-core.mjs', 'gate/render.mjs', 'gate/shared.mjs', 'harnesses/known.json', 'pact/deps-load.mjs', 'pact/guard/env-glob.mjs']);
+const BUILDER_KIT = Object.freeze(['builder/build.mjs', 'builder/default-config.mjs', 'builder/parts.mjs', 'builder/scriptorium.html', 'builder/scriptorium.mjs', 'pact/rules.source.md', 'docs/brand/scriptorium/scriptorium-mark.svg', 'examples/pact-config/builder.json', 'gate/harness-render.mjs', 'gate/harnesses.mjs', 'gate/install-core.mjs', 'gate/render-core.mjs', 'gate/render.mjs', 'gate/shared.mjs', 'gate/strict-json.mjs', 'harnesses/known.json', 'pact/deps-load.mjs', 'pact/guard/env-glob.mjs']);
 const BUILDER_KIT_PATTERNS = Object.freeze([/^pact\/agents\/[^/]+\.md$/, /^pact\/commands\/[^/]+\.md$/, /^pact\/workflows\/[^/]+\.md$/, /^pact\/review\.md$/, /^pact\/settings\.overlay\.json$/, /^builder\/presets\/[^/]+\.json$/, /^builder\/default-config\/config\.json$/, /^builder\/default-config\/blocks\/[^/]+\.md$/]);
 const inKit = rel => BUILDER_KIT.includes(rel) || BUILDER_KIT_PATTERNS.some(re => re.test(rel));
 // The fixed blocks: marked parts of the rules file that no configuration edit
@@ -163,75 +163,6 @@ function scanText(buf, file, report) {
   return hits > 0 ? null : text;
 }
 
-// ---------------------------------------------------------------- the strict JSON reader
-
-/**
- * JSON read strictly, so every reader sees the same keys: no byte-order mark,
- * and no key twice in one object, compared after decoding its escapes and also
- * case-folded (PowerShell folds case; JSON.parse keeps the last). Throws
- * Refused with rule 'read' or 'duplicate'.
- */
-function readStrictJson(buf) {
-  if (buf.length > MAX_BYTES) throw new Refused('read', 'larger than 1 MiB');
-  let text;
-  try {
-    text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(buf);
-  } catch {
-    throw new Refused('read', 'not valid UTF-8');
-  }
-  if (text.charCodeAt(0) === 0xfeff) throw new Refused('read', 'a byte-order mark');
-  const notJson = () => new Refused('read', 'not valid JSON');
-  // jsonc-parser walks the text as strict JSON: no comment, no trailing comma.
-  // The walk holds the depth cap and the duplicate-key test; JSON.parse then
-  // reads the value, the last word on numbers, strings and what follows.
-  /** @type {Set<string>[]} */
-  const seen = [];
-  let depth = 0;
-  const deeper = () => {
-    if (depth > JSON_DEPTH_MAX) throw new Refused('read', 'nested too deeply');
-  };
-  depsRequire('jsonc-parser').visit(
-    text,
-    {
-      onObjectBegin: () => {
-        deeper();
-        depth += 1;
-        seen.push(new Set());
-      },
-      onObjectEnd: () => {
-        depth -= 1;
-        seen.pop();
-      },
-      onArrayBegin: () => {
-        deeper();
-        depth += 1;
-      },
-      onArrayEnd: () => {
-        depth -= 1;
-      },
-      onLiteralValue: deeper,
-      onObjectProperty: (/** @type {string} */ property) => {
-        const k = property.toLowerCase();
-        const keys = seen.at(-1);
-        if (keys.has(k)) throw new Refused('duplicate', 'a key seen twice in one object (compared exactly and case-folded)');
-        keys.add(k);
-      },
-      onComment: () => {
-        throw notJson();
-      },
-      onError: () => {
-        throw notJson();
-      },
-    },
-    { disallowComments: true, allowTrailingComma: false, allowEmptyContent: false },
-  );
-  try {
-    return JSON.parse(text);
-  } catch {
-    throw notJson();
-  }
-}
-
 // ---------------------------------------------------------------- the safe-path test
 
 function safePath(rel) {
@@ -307,7 +238,6 @@ export {
   isRefused,
   scanText,
   JSON_DEPTH_MAX,
-  readStrictJson,
   SEGMENT_RE,
   safePath,
   shown,

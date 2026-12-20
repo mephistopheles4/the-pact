@@ -8,6 +8,7 @@
     "cross-spawn": "8.0.0",
     "diff": "9.0.0",
     "entities": "9.0.0",
+    "esbuild-wasm": "0.28.2",
     "fdir": "6.5.0",
     "github-slugger": "2.0.0",
     "jsonc-parser": "3.3.1",

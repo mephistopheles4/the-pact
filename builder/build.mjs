@@ -59,12 +59,13 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { AGENT_EFFORTS, CONFIG_REL, DEFAULT_COMMANDS, DEFAULT_CONFIG_DIR, GUARD_FORMATS, HARNESS_ID_RE, NEUTRAL_REL, PACT_COMMANDS, PACT_ID, RECORD_REL, RENDERED_REL, Refusal, TOOL_TABLES, builtParts, formatPlain, parseRecord } from '../gate/install-core.mjs';
+import { CONFIG_REL, DEFAULT_COMMANDS, DEFAULT_CONFIG_DIR, PACT_COMMANDS, RECORD_REL, Refusal, parseRecord } from '../gate/install-core.mjs';
 import { KNOWN_REL, chooseHarnesses, configHarnesses, parseKnown, resolveHarnesses } from '../gate/harnesses.mjs';
 import { renderHarnesses, tierRows } from '../gate/harness-render.mjs';
-import { CLEANER_ASK, CLEANER_DENY, fillSensitive, isInvisible, isRefused, listJoin, readStrictJson, Refused, Report, scanText, wrap } from '../gate/shared.mjs';
+import { CLEANER_ASK, CLEANER_DENY, isInvisible, isRefused, Refused, Report, scanText } from '../gate/shared.mjs';
+import { readStrictJson } from '../gate/strict-json.mjs';
 import { DEPS_NEXT, DepsMissing, depsRequire } from '../pact/deps-load.mjs';
 import { DEFAULT_PARTS, PART_MARKS, acrossColumn, acrossRows, compileParts, compilePlaybook, compilePlaybooks, copyParts, modelsProblems, partsProblems, partsTexts, dropRetired, reconcileTiers, RETIRED_AGENTS, sensitiveSetting, skillsProblems, upgradeParts } from './parts.mjs';
 
@@ -94,14 +95,6 @@ export function rulesPath(root) {
 
 const MARK_RE = /^( *)<!-- pact:(begin|end) ([a-z][a-z0-9-]*) -->$/;
 const DATA_RE = /\/\* pact-data:begin \*\/[\s\S]*?\/\* pact-data:end \*\//;
-// The parts' compiler and checks, copied in from builder/parts.mjs (#262), so the page and the check share one compiler.
-const PARTS_CODE_RE = /\/\* parts-code:begin \*\/[\s\S]*?\/\* parts-code:end \*\//;
-const PARTS_FILE = join(dirname(fileURLToPath(import.meta.url)), 'parts.mjs');
-// The installer's harness descriptions and renderer, copied in from gate/,
-// so the page shows what the install would write.
-const RENDER_CODE_RE = /\/\* render-code:begin \*\/[\s\S]*?\/\* render-code:end \*\//;
-// The page's own script (PACT-153), kept as a module the type check reads and put into the page at each build.
-const PAGE_CODE_FILE = join(dirname(fileURLToPath(import.meta.url)), 'scriptorium.mjs');
 // The Scriptorium mark (#275), copied into the page's head as plain markup.
 const MARK_REL = 'docs/brand/scriptorium/scriptorium-mark.svg';
 const MARK_SLOT_RE = /(<span class="brand-mark" aria-hidden="true">)[\s\S]*?(<\/span>)/;
@@ -127,69 +120,121 @@ function markMarkup(root) {
   return svg.replace(/ width="24" height="24"/, ' width="34" height="34"');
 }
 
+const DATA_SLOT = '__pact_data__';
+// The page script's inputs: the kit's folders, and the one file outside them
+// it may take (PACT-320; decision 428, on PACT-320).
+const PAGE_INPUT_DIRS = Object.freeze(['builder/', 'gate/', 'harnesses/']);
+const PAGE_INPUT_FILES = Object.freeze(['pact/guard/env-glob.mjs']);
+
+/** A refusal of the page's own script, which the command line prints with NEXT_FOR.pageScript. */
+export class PageRefused extends Error {}
+const refusePage = msg => {
+  throw new PageRefused(`builder: ${msg}`);
+};
+
 /**
- * builder/scriptorium.mjs as the page's own script: from its 'use strict'
- * line on, so its header and the types above that line stay out of the page.
- * Its imports stand between the parts-code and render-code marks, which
- * buildPage fills; one anywhere else would reach the page, which runs it as a
- * plain script, so it is refused.
- * @param {string} text the module's text
+ * Where an esbuild message points, said without text from outside the root:
+ * the message's own text and place for a file inside the root, else a fixed
+ * sentence naming the file.
+ * @param {string} root
+ * @param {{ text?: string, location?: { file?: string, line?: number } | null } | undefined} m
  */
-function pageCode(text) {
-  const at = text.search(/^'use strict';$/m);
-  if (at < 0) fail("builder/scriptorium.mjs has no 'use strict' line, where the page's script starts");
-  const code = text.slice(at);
-  // A statement only: import( and import.meta are the content policy's to judge.
-  if (/^\s*(?:import\b(?!\s*[(.])|export\b)/m.test(code.replace(PARTS_CODE_RE, '').replace(RENDER_CODE_RE, ''))) fail('builder/scriptorium.mjs imports or exports outside its parts-code and render-code marks, which the page cannot carry');
+function bundleError(root, m) {
+  const file = m?.location?.file;
+  if (!file) return m?.text ?? 'esbuild failed';
+  const rel = relative(root, resolve(root, file)).replaceAll('\\', '/');
+  if (rel.startsWith('../') || rel === '..' || isAbsolute(rel)) return `a file outside the root, ${rel}, would not load`;
+  return `${m.text} at ${rel}:${m.location.line}`;
+}
+
+/**
+ * `fn` run with the bundler's environment, which is put back after, whether
+ * `fn` returns or throws. esbuild-wasm starts bare `node` from the working
+ * folder, so Node's own folder goes first on PATH and the root becomes the
+ * working folder. ESBUILD_WORKER_THREADS=0, read when the package loads, makes
+ * each build one synchronous `node` run that ends with it: no service lives on
+ * between builds to hold a file's old text or the caller's output pipes
+ * (decision 440).
+ * @template T
+ * @param {string} root
+ * @param {() => T} fn
+ * @returns {T}
+ */
+function inBundlerEnv(root, fn) {
+  const was = { PATH: process.env.PATH, ESBUILD_WORKER_THREADS: process.env.ESBUILD_WORKER_THREADS };
+  const cwd = process.cwd();
+  try {
+    process.env.PATH = [dirname(process.execPath), was.PATH].filter(Boolean).join(delimiter);
+    process.env.ESBUILD_WORKER_THREADS = '0';
+    process.chdir(root);
+    return fn();
+  } finally {
+    for (const [k, v] of Object.entries(was)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+    process.chdir(cwd);
+  }
+}
+
+/**
+ * builder/scriptorium.mjs (its text in `text`) and every module it imports,
+ * bundled by esbuild-wasm into one plain script with a slot where the data
+ * goes. Nothing is fetched and no file is written. A module that would not
+ * bundle, an export the page could not carry, an input from outside the kit's
+ * folders or a slot not there exactly once is refused.
+ * It runs inside inBundlerEnv.
+ * @param {string} root the clone or kit to build from
+ * @param {string} text the page module's text
+ */
+export function pageCode(root, text) {
+  root = resolve(root);
+  // A page script already built from this root and text is reused only while
+  // every input file still holds the same bytes: the key is their contents,
+  // never the path or the process alone (PACT-320, decision 440).
+  const key = sha256hex(`${root}\0${text}`);
+  const kept = BUILT.get(key);
+  if (kept && sameFiles(kept.inputs)) return kept.code;
+  const r = inBundlerEnv(root, () => {
+    const { buildSync } = depsRequire('esbuild-wasm');
+    try {
+      return buildSync({
+        stdin: { contents: text, resolveDir: join(root, 'builder'), sourcefile: 'scriptorium.mjs' },
+        absWorkingDir: root, bundle: true, format: 'esm', platform: 'browser', target: 'es2022', banner: { js: "'use strict';" },
+        legalComments: 'none', charset: 'utf8', write: false, metafile: true, logLevel: 'silent', tsconfigRaw: '{}',
+        pure: ['Object.freeze'], define: { 'globalThis.PACT_DATA': JSON.stringify(DATA_SLOT) },
+      });
+    } catch (e) {
+      if (!Array.isArray(e?.errors)) throw e;
+      throw new PageRefused(`builder: builder/scriptorium.mjs would not bundle: ${bundleError(root, e.errors[0])}`);
+    }
+  });
+  const outside = Object.keys(r.metafile.inputs).filter(k => !PAGE_INPUT_FILES.includes(k) && !PAGE_INPUT_DIRS.some(d => k.startsWith(d)));
+  if (outside.length) refusePage(`the page's script took ${outside[0]}, which lies outside ${[...PAGE_INPUT_DIRS, ...PAGE_INPUT_FILES].join(', ')} in the root`);
+  if (Object.values(r.metafile.outputs).some(o => o.exports.length)) refusePage('builder/scriptorium.mjs exports, which the page cannot carry');
+  const code = r.outputFiles[0].text;
+  if (code.split(JSON.stringify(DATA_SLOT)).length !== 2) refusePage('the bundled page script does not hold the data slot exactly once');
+  const inputs = new Map(Object.keys(r.metafile.inputs).map(k => {
+    const file = join(root, ...k.split('/'));
+    return [file, fileHash(file)];
+  }));
+  BUILT.set(key, { inputs, code });
   return code;
 }
 
-/** builder/parts.mjs as page script: its header comment, its import and every "export " taken off, and what it imports put ahead of it. */
-const partsCode = () => `${[listJoin, wrap, fillSensitive].join('\n')}\n\n${readFileSync(PARTS_FILE, 'utf8').replace(/^(?:\/\/.*\n)+\n/, '').replace(/^import .*\n\n/gm, '').replace(/^export /gm, '')}`;
-/**
- * The installer's harness code as page script: gate/harnesses.mjs and
- * gate/harness-render.mjs, each wrapped in its own function so its names stay
- * its own, with its header comment, imports and every "export " taken off. What
- * they import from the install core is handed in ahead of them, taken from that
- * module itself. The page has no Buffer, so the page's own byte count stands in for Buffer.byteLength.
- */
-function renderCode(root) {
-  const read = rel => readFileSync(join(root, ...rel.split('/')), 'utf8').replaceAll('\r\n', '\n');
-  const core = read('gate/install-core.mjs');
-  // A declaration the core keeps to itself, taken by its text.
-  const own = re => re.exec(core)?.[0] ?? fail(`gate/install-core.mjs no longer declares ${re.source} in the expected form`);
-  const wrapped = (rel, before, names) => {
-    const code = read(rel).replace(/^(?:\/\/.*\n)+\n/, '').replace(/^import .*\n/gm, '').replace(/^export /gm, '').trim();
-    if (/^\s*import\b/m.test(code)) fail(`${rel} imports in a form the page cannot carry`);
-    return [...before, code, `return { ${names} };`].join('\n');
-  };
-  return [
-    'const harnessLib = (() => {',
-    `const RENDERED_REL = ${JSON.stringify(RENDERED_REL)};`,
-    `const TOOL_TABLES = ${JSON.stringify(TOOL_TABLES)};`,
-    `const GUARD_FORMATS = ${JSON.stringify(GUARD_FORMATS)};`,
-    `const AGENT_EFFORTS = ${JSON.stringify(AGENT_EFFORTS)};`,
-    'class Refusal extends Error { constructor(rule, why) { super(why); this.rule = rule; this.why = why; } }',
-    builtParts.toString(),
-    'const described = (() => {',
-    wrapped('gate/harnesses.mjs', [
-      `const ID_RE = ${HARNESS_ID_RE};`,
-      `const NEUTRAL = ${JSON.stringify(NEUTRAL_REL)};`,
-      `const PACT_ID = ${JSON.stringify(PACT_ID)};`,
-      `const formatPlain = ${formatPlain};`,
-      own(/^const windowsName = [\s\S]*?;$/m),
-      own(/^const SECRET_STORES = .*;$/m),
-      'const isSecretStore = rel => SECRET_STORES.test(windowsName(rel));',
-    ], 'CAPABILITIES, EFFORT_SLOT, AGENT_FORMATS, HOOK_FORMATS, resolveHarnesses'),
-    '})();',
-    'const rendered = (() => {',
-    wrapped('gate/harness-render.mjs', ['const { CAPABILITIES, EFFORT_SLOT } = described;', 'const Buffer = { byteLength: s => utf8Length(s) };'], 'renderHarnesses, tierRows, clampEffort'),
-    '})();',
-    'return { ...described, ...rendered, Refusal };',
-    '})();',
-    '',
-  ].join('\n');
+/** Page scripts built in this process: { inputs: Map(file → content hash), code }, by root and module text. */
+const BUILT = new Map();
+const sha256hex = (/** @type {string | Buffer} */ b) => createHash('sha256').update(b).digest('hex');
+/** A file's content hash, or '' for a file that is gone. */
+function fileHash(/** @type {string} */ file) {
+  try {
+    return sha256hex(readFileSync(file));
+  } catch {
+    return '';
+  }
 }
+/** Whether every file still hashes as it did. */
+const sameFiles = (/** @type {Map<string, string>} */ files) => [...files].every(([file, hash]) => fileHash(file) === hash);
 
 const SCRIPT_RE = /<script>([\s\S]*?)<\/script\s*>/gi;
 const STYLE_RE = /<style>([\s\S]*?)<\/style\s*>/i;
@@ -974,24 +1019,22 @@ export function personalPresets(root, pact, dir = personalPresetsDir(root)) {
  * builder/scriptorium.mjs, its data object rebuilt from the pact and the
  * builder file, and its policy hashes recomputed.
  */
-export function buildPage(root, html, builderFile = join(root, EXAMPLE_BUILDER_REL), ownPresets = [], machine = null, code = readFileSync(PAGE_CODE_FILE, 'utf8')) {
+export function buildPage(root, html, builderFile = join(root, EXAMPLE_BUILDER_REL), ownPresets = [], machine = null, code = readFileSync(join(root, 'builder', 'scriptorium.mjs'), 'utf8')) {
   if (!DATA_RE.test(html)) fail('the page has no pact-data marks');
-  // The page's own script is the one holding the data marks; the module takes its place whole.
+  // The page's own script is the one holding the data marks; the page script esbuild writes takes its place whole.
   const holders = [...html.matchAll(SCRIPT_RE)].filter(m => DATA_RE.test(m[1]));
   if (holders.length !== 1) fail('the page has the pact-data marks in more than one script, or outside a script');
   const [{ index, 0: whole }] = holders;
-  html = `${html.slice(0, index)}<script>\n${pageCode(code)}</script>${html.slice(index + whole.length)}`;
+  const slot = JSON.stringify(DATA_SLOT);
+  if (html.slice(0, index).includes(slot) || html.slice(index + whole.length).includes(slot)) refusePage(`the page holds the data slot ${slot} outside its own script`);
+  html = `${html.slice(0, index)}<script>\n${pageCode(root, code)}</script>${html.slice(index + whole.length)}`;
   const pact = pactData(root);
   const { builder, refusals } = loadBuilder(builderFile, pact);
   if (!builder) fail(`the builder file is refused: ${refusals.join('; ')}`);
   const presets = shippedPresets(root, pact);
   // JSON inside a script: "<" is escaped, so no text can close the script or open a comment.
   const json = JSON.stringify({ ...pact, presets, ownPresets, ...builder, machine }, null, 1).replaceAll('<', ESC_LT);
-  let out = html.replace(DATA_RE, () => `/* pact-data:begin */ ${json} /* pact-data:end */`);
-  if (!PARTS_CODE_RE.test(out)) fail('the page has no parts-code marks');
-  out = out.replace(PARTS_CODE_RE, () => `/* parts-code:begin */\n${partsCode()}/* parts-code:end */`);
-  if (!RENDER_CODE_RE.test(out)) fail('the page has no render-code marks');
-  out = out.replace(RENDER_CODE_RE, () => `/* render-code:begin */\n${renderCode(root)}/* render-code:end */`);
+  let out = html.replace(slot, () => `/* pact-data:begin */ ${json} /* pact-data:end */`);
   if (!MARK_SLOT_RE.test(out)) fail('the page has no brand-mark slot');
   out = out.replace(MARK_SLOT_RE, (_, a, b) => `${a}${markMarkup(root)}${b}`);
   // The pins are read from the template `html`, before the data went in: a builder file or preset holding mark text can't make or break a mark.
@@ -1175,6 +1218,7 @@ export const NEXT_FOR = Object.freeze({
   write: "NEXT: check that the page's folder may be written and has room, then run again.",
   node: `NEXT: install Node ${NODE_FLOOR} or later and run the builder again.`,
   deps: DEPS_NEXT,
+  pageScript: 'NEXT: fix what the REFUSE line names in builder/scriptorium.mjs or a module it imports, then run the builder again.',
 });
 
 function printCheck(name, r) {
@@ -1220,6 +1264,7 @@ function main(argv) {
   }
   // The strict JSON reader and the renderer's diff load these (PACT-294): a kit without them stops here, with the step that installs them.
   for (const name of ['jsonc-parser', 'diff']) depsRequire(name);
+  inBundlerEnv(root, () => depsRequire('esbuild-wasm'));
   const opts = { check: false, builder: null, out: null, texts: false, overview: null };
   for (let i = 0; i < argv.length; i += 1) {
     if (argv[i] === '--check') opts.check = true;
@@ -1316,8 +1361,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     main(process.argv.slice(2));
   } catch (e) {
     // A package the strict JSON reader needs would not load (PACT-294): say so and how to install it.
-    if (!(e instanceof DepsMissing)) throw e;
-    process.stdout.write(`REFUSE ${e.message}\n${NEXT_FOR.deps}\n`);
+    if (e instanceof PageRefused) process.stdout.write(`REFUSE ${e.message}\n${NEXT_FOR.pageScript}\n`);
+    else if (e instanceof DepsMissing) process.stdout.write(`REFUSE ${e.message}\n${NEXT_FOR.deps}\n`);
+    else throw e;
     process.exitCode = 1;
   }
 }

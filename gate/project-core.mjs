@@ -73,7 +73,8 @@ import { homedir, userInfo } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { readContained, writeContained } from './contained.mjs';
 import { fold, realOrResolved, within } from './paths.mjs';
-import { Refused, Report, readStrictJson } from './shared.mjs';
+import { Refused, Report } from './shared.mjs';
+import { readStrictJson } from './strict-json.mjs';
 
 const RULES_NAME = 'pact-project.md';
 const RECORD_NAME = 'pact-project.record.json';
