@@ -24,7 +24,7 @@ not probed.
 | `agy-no-search` | Holds: `find_by_name` and `grep_search` are accepted and don't arrive. | probe |
 | `agy-unknown-tool` | Holds, and no longer hangs: the subagent fails to start with `unknown component: tool "…" not found in registry`. The docs still say it may hang. | probe |
 | `agy-model-aliases` | Holds. A full slug (`gemini-4-hydrogen-low`) in `model` made the agent `not found or not allowed to be invoked`. The subagents page lists `inherit`, `flash` and `pro`; the build plugins page adds `flash_lite`. | probe |
-| `agy-hook-fails-open` | **Holds now, against the 1.2.14 probe.** Exit 1, exit 2 with standard error, output that isn't JSON, an unknown `decision`, a hook that can't start and a 3-second time-out each let the call run; `deny` with exit 0 blocked it. The docs agree: only an organization-required hook fails closed. The guard already answers `deny` with exit 0, so nothing changes. | probe |
+| `agy-hook-fails-open` | **Holds; the 1.2.14 probe saw otherwise.** Exit 1, exit 2 with standard error, output that isn't JSON, an unknown `decision`, a hook that can't start and a 3-second time-out each let the call run; `deny` with exit 0 blocked it. The docs agree: only an organization-required hook fails closed. The guard already answers `deny` with exit 0, so nothing changes. | probe |
 | `agy-hook-ask` | Holds. `force_ask` was refused as a question headless mode can't show; `ask` in auto mode let the call run with nobody asked. The docs add `auto_approve` and `deny_unless_prior_grant`. | probe |
 | `agy-flat-preinvocation` | Holds: the hooks page gives events other than `PreToolUse` and `PostToolUse` a flat list of handlers, and ignores a matcher there. | docs |
 | `agy-statusline-split` | **The docs disagree** with the 1.5.28 log: they say the CLI runs the command with `sh -c`, `cmd /c` on Windows. Not settled: in a fresh home, the interactive CLI ran neither a bare nor a quoted command before it was stopped. The install's bare-path form works under either reading. | docs |
@@ -53,5 +53,9 @@ not probed.
 
 ## Record
 
-On PACT-340. The lead filed PACT-348 for the `call_mcp_tool` control
-(decision 557).
+On PACT-340, by comment:
+
+- The build and its probe summary: `5ab5d323`.
+- Test round 1, with the lens reports.
+
+PACT-348 is the `call_mcp_tool` control the lead filed (decision 557).
