@@ -34,21 +34,30 @@ function gitEnv(t) {
 
 // PACT-311: the base repository (main, one commit) is built once per test process (one per file, node:test's default) and copied into each test's folder; a
 // plain repository holds no path of its own, so each copy is the same repository at a new place.
+// PACT-327: git's automatic maintenance is off for these calls. Since git 2.47 a commit starts it detached, and it takes
+// .git/objects/maintenance.lock after the commit returns, so the copy below could meet a file that vanishes under it.
+// baseRepo is kept only once the copy has worked: a copy that failed fails one test, and the next builds afresh.
 let baseRepo = null;
 function base(t, env) {
   if (baseRepo) return baseRepo;
   const dir = tempDir(t, 'pact-cleaner-base-');
-  const git = (...args) => assert.equal(spawnSync('git', args, { cwd: dir, env, encoding: 'utf8' }).status, 0, `git ${args.join(' ')}`);
+  const git = (...args) => assert.equal(spawnSync('git', ['-c', 'maintenance.auto=false', '-c', 'gc.auto=0', ...args], { cwd: dir, env, encoding: 'utf8' }).status, 0, `git ${args.join(' ')}`);
   git('init', '-q', '-b', 'main');
   writeFileSync(join(dir, '.gitignore'), '.env\nbuild/\n');
   writeFileSync(join(dir, 'a.txt'), 'a\n');
   git('add', '.');
   git('commit', '-q', '-m', 'first');
-  baseRepo = mkdtempSync(join(dirname(dir), 'pact-cleaner-base-kept-'));
-  cpSync(dir, baseRepo, { recursive: true });
+  const kept = mkdtempSync(join(dirname(dir), 'pact-cleaner-base-kept-'));
+  try {
+    cpSync(dir, kept, { recursive: true });
+  } catch (e) {
+    rmSync(kept, { recursive: true, force: true });
+    throw e;
+  }
+  baseRepo = kept;
   process.on('exit', () => {
     try {
-      rmSync(baseRepo, { recursive: true, force: true });
+      rmSync(kept, { recursive: true, force: true });
     } catch {}
   });
   return baseRepo;
