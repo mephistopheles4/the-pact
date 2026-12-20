@@ -2281,7 +2281,8 @@ test('PACT-80 C2, C9: remove with the tag stops the session once, waits for the 
   assert.deepEqual(branches(f), ['main']);
   for (const out of [shown.out, rm.out]) {
     noPath(f, out);
-    assert.doesNotMatch(out, new RegExp(`${JOB}|7001`), out);
+    // Whole words only: the job id or pid printed on its own, not those digits inside a longer number, path or tag.
+    assert.doesNotMatch(out, new RegExp(`\\b(?:${JOB}|7001)\\b`), out);
   }
 
   // Bad case for the wait: a pid that never dies, or a sessions read that fails after the stop, leaves the worktree and its branch after 15 s.
