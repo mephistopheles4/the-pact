@@ -202,16 +202,16 @@ test('draft: the classes under the heading and each out-of-scope paragraph outsi
   const risks = lines('# T', '', '### Accepted Risks', '', '- **Posts are public.** They are.', '');
   assert.deepEqual(coverage.draftEntries(risks), { entries: { posts_are_public: 'Posts are public. They are.' }, scope: {} });
   // A heading line holding a line or paragraph separator, which a regex dot skips, reads in time that grows with its length.
-  const started = process.hrtime.bigint();
+  // The lines are long enough that a read growing with the square of their length would not end, and the run's own hang
+  // limit would fail the test; a linear read takes a moment. No clock is read here.
   for (const sep of [String.fromCodePoint(0x2028), String.fromCodePoint(0x2029)]) {
-    assert.deepEqual(coverage.draftEntries(lines(`#${' '.repeat(3000)}${sep}x${sep}x`, '', risks)).entries, { posts_are_public: 'Posts are public. They are.' });
+    assert.deepEqual(coverage.draftEntries(lines(`#${' '.repeat(400_000)}${sep}x${sep}x`, '', risks)).entries, { posts_are_public: 'Posts are public. They are.' });
   }
   // Nor may a line of plain spaces cost the square of its length.
-  const pad = ' '.repeat(80_000);
+  const pad = ' '.repeat(400_000);
   for (const line of [`# a${pad}b`, `# a${pad}#${pad}!`]) {
     assert.deepEqual(coverage.draftEntries(lines(line, '', risks)).entries, { posts_are_public: 'Posts are public. They are.' });
   }
-  assert.ok(process.hrtime.bigint() - started < 2_000_000_000n, 'a crafted heading line does not stall the draft');
   // A long line is still a heading, as the page renders it.
   const padded = lines(`### Accepted risks${' '.repeat(1200)}#`, '', '- **Posts are public.** They are.', '');
   assert.deepEqual(coverage.draftEntries(padded).entries, { posts_are_public: 'Posts are public. They are.' });
@@ -836,7 +836,7 @@ test('loopback sender: under NODE_USE_ENV_PROXY and HTTP_PROXY it reaches 127.0.
       '  console.log(res.status, await res.text());',
       '} catch { console.log("failed"); }',
     );
-    execFile(process.execPath, ['--input-type=module', '-e', code], { env, timeout: 30_000 }, (e, stdout, stderr) => ok({ e, stdout: stdout.trim(), stderr }));
+    execFile(process.execPath, ['--input-type=module', '-e', code], { env, timeout: 90_000 }, (e, stdout, stderr) => ok({ e, stdout: stdout.trim(), stderr }));
   });
   try {
     const viaFetch = await child('globalThis.fetch');

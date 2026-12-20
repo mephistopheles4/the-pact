@@ -14,6 +14,7 @@ import { HELP, MANAGERS, NEXT, OP_NEXT, OP_REASONS, REASONS, SCOPES, configFile,
 import { BACKENDS } from '../../pact/tools/signet.mjs';
 import { REPO } from './text.mjs';
 import { tempDir } from './tree.mjs';
+import { until } from './wait.mjs';
 
 const TOOL = join(REPO, 'pact', 'tools', 'linear-app.mjs');
 // The three fixed URLs, written out: a tool that sent anywhere else would get the fake's 404.
@@ -1315,10 +1316,8 @@ test('C1: one retry of a read-only method on 503, none for tools/call; a redirec
 test('C4: bridge with 3 days or less left mints after the first initialize reply, and uses the new token from the next request', async t => {
   const w = await bridgeWorld(t);
   w.state.clock = NOW + 28 * DAY;
-  // The renewal runs in the background: the next line waits for it to land.
-  const settle = async () => {
-    for (let i = 0; i < 200; i += 1) await new Promise(r => setImmediate(r));
-  };
+  // The renewal runs in the background: the next line waits for it to land, the new token stored.
+  const settle = () => until(() => record(w, 'codex').token === 'lin_oauth_token_2_abcdef', 'the renewal stores the new token');
   w.state.mcpLines = [init(1), settle, call(2, 'tools/list')];
   w.state.mcp = [json({ jsonrpc: '2.0', id: 1, result: { protocolVersion: '2025-06-18' } }), json({ jsonrpc: '2.0', id: 2, result: {} })];
   assert.equal(await main(['bridge', '--provider', 'codex'], w.io), 0, all(w));
@@ -1342,7 +1341,7 @@ test('C1: a stop signal ends the bridge after the pending request, with the DELE
   w.state.mcpLines = [init(1), () => w.state.stop(), call(2, 'tools/list')];
   w.state.mcp = [json({ jsonrpc: '2.0', id: 1, result: {} }, 200, { 'mcp-session-id': 's1' }), { status: 200 }];
   await main(['bridge', '--provider', 'codex'], w.io);
-  await new Promise(r => setImmediate(r));
+  await until(() => w.state.exited !== undefined, 'the bridge exits after the stop');
   assert.equal(w.state.exited, 0);
   const f = mcpFetches(w);
   assert.deepEqual(f.map(x => x.opts.method), ['POST', 'DELETE']);

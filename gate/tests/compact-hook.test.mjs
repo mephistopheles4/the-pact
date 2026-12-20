@@ -8,6 +8,7 @@ import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { PACT_HOOKS as seamPactHooks } from '../seam-a-core.mjs';
 import { REPO } from './text.mjs';
 import { tempDir } from './tree.mjs';
 
@@ -347,8 +348,7 @@ test('#482: the default window is one number in the renderer and the install, an
   assert.equal(core.compactWindowOk(min) && core.compactWindowOk(max) && core.compactWindowOk(off), true);
   assert.equal(core.compactWindowOk(min - step) || core.compactWindowOk(max + step) || core.compactWindowOk(min + 1), false);
   assert.deepEqual([...core.PACT_HOOKS], ['compact-handoff', 'usage-pause']);
-  const seam = readFileSync(join(REPO, 'gate', 'seam-a-core.mjs'), 'utf8');
-  assert.ok(seam.includes("const PACT_HOOKS = Object.freeze(['compact-handoff', 'usage-pause']);"));
+  assert.deepEqual([...seamPactHooks], [...core.PACT_HOOKS], 'the gate checks the same pact hooks the install writes');
   const overlay = JSON.parse(readFileSync(join(REPO, 'pact', 'settings.overlay.json'), 'utf8'));
   assert.deepEqual(Object.keys(overlay.hooks), [...core.HOOK_EVENTS]);
   assert.equal(core.HOOK_SCRIPT_REL, '.pact/hooks/compact-handoff.mjs');

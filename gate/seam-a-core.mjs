@@ -75,7 +75,7 @@ const WORKFLOW_DEFAULT_FILE = 'pact/workflows/software-delivery.md';
 const WORKFLOW_STEM_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const WINDOWS_RESERVED_RE = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/;
 // The pact's hook script (#482): exactly pact/hooks/<name>.mjs, installed to .pact/hooks/<name>.mjs only with its HOOK_SWITCH flag on.
-const PACT_HOOKS = Object.freeze(['compact-handoff', 'usage-pause']);
+export const PACT_HOOKS = Object.freeze(['compact-handoff', 'usage-pause']);
 const HOOK_SWITCH = Object.freeze({ 'compact-handoff': 'compact', 'usage-pause': 'usage' });
 // The parts a harness may take, and the form of its id.
 const HARNESS_PARTS = Object.freeze(['rules', 'agents', 'commands', 'guard']);
