@@ -27,9 +27,9 @@ test('the runner gives node the preload and a per-test limit twice the slowest C
   assert.ok(args.includes(`--test-timeout=${TEST_TIMEOUT_MS}`), args.join(' '));
   assert.ok(args.includes(`--import=${PRELOAD}`), args.join(' '));
   assert.ok(args.indexOf(`--import=${PRELOAD}`) < args.indexOf('--test'), 'the preload comes before the files are run');
-  assert.equal(TEST_TIMEOUT_MS, 240_000);
+  assert.equal(TEST_TIMEOUT_MS, 300_000);
   // This file runs with no PACT_TEST_SPAWN_TIMEOUT_MS of its own, so the preload holds its default.
-  if (!process.env.PACT_TEST_SPAWN_TIMEOUT_MS) assert.equal(SPAWN_TIMEOUT_MS, 180_000);
+  if (!process.env.PACT_TEST_SPAWN_TIMEOUT_MS) assert.equal(SPAWN_TIMEOUT_MS, 240_000);
   assert.ok(SPAWN_TIMEOUT_MS < TEST_TIMEOUT_MS, 'a hung child is named by its own error before the runner ends the test');
 });
 

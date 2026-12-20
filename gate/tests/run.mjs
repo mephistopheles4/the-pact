@@ -45,11 +45,11 @@ export const REPORTERS = Object.freeze(['spec', 'tap', 'dot', 'junit']);
 export const CAP = 4;
 /**
  * Each test's limit (PACT-280 item 4): a hung test fails and is named, where without one it held CI's job to its time limit.
- * Twice the slowest test measured on CI, rounded up to a whole minute; it only ends a hang (PACT-328). Measured: 109 s, the
- * Windows job's --apply install test, slowest of four runs after PACT-326 (main 2891e897, defafb7a, 5e067a3c; PR #938).
+ * Twice the slowest test measured on CI, rounded up to a whole minute; it only ends a hang (PACT-328). Measured: 131 s, the
+ * Windows job's --apply install test, slowest of the 15 successful gate runs after PACT-326 merged (main and pull requests).
  * A change that makes a test slower than half this measures it on CI and moves the limit with it.
  */
-export const TEST_TIMEOUT_MS = 240_000;
+export const TEST_TIMEOUT_MS = 300_000;
 /** Loaded before every test file: a synchronous child that its caller gave no timeout gets one (hang-limits.mjs). */
 const HANG_LIMITS = new URL('./hang-limits.mjs', import.meta.url).href;
 /** What node is given to run the picked test files: the preload, the per-test limit and the cap, then the reporters and files. */
