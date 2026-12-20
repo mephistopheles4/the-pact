@@ -11,7 +11,7 @@ import { basename, dirname, isAbsolute, join, relative } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import vm from 'node:vm';
-import { VELLUM_PIN, EXAMPLE_BUILDER_REL, PAGE_REL, buildPage, checkBuilder, pactData, partsThroughRenderer, personalPresets, personalPresetsDir, shippedPresets } from '../../builder/build.mjs';
+import { VELLUM_PIN, EXAMPLE_BUILDER_REL, NEXT_FOR, PAGE_REL, buildPage, checkBuilder, pactData, partsThroughRenderer, personalPresets, personalPresetsDir, shippedPresets } from '../../builder/build.mjs';
 import { DEFAULT_PARTS, MODEL_RE, agentModelOf, modelChoiceOk, PART_MARKS, compileParts, compilePlaybook, compilePlaybooks, compileWorkflowGraph, copyParts, moveSkill, partsProblems, partsTexts, upgradeParts, wireSkill } from '../../builder/parts.mjs';
 import { BUILDER_KIT, CLEANER_ASK, CLEANER_DENY, KIT_RULES_REL, PACT_COMMANDS, PACT_TOOLS, expectedCopySet, isStaged } from '../install-core.mjs';
 import { GATE, RENDER, REPO, lastLine } from './text.mjs';
@@ -2211,6 +2211,7 @@ test('the builder kit builds a page from a builder file, refuses to rebuild itse
   const kit = join(home, '.pact', 'builder');
   // The gate's own kit list, the agents and presets by their folders, so the test runs the kit that installs.
   for (const rel of [...BUILDER_KIT.filter(r => r !== KIT_RULES_REL), 'pact/agents', 'pact/commands', 'pact/workflows', 'pact/review.md', 'pact/settings.overlay.json', 'builder/presets', 'builder/default-config']) cpSync(join(REPO, rel), join(kit, rel), { recursive: true });
+  installDeps(home);
   cpSync(join(REPO, 'pact', 'rules.md'), join(kit, 'pact', 'rules.source.md'));
   const env = { ...process.env };
   delete env.NODE_OPTIONS;
@@ -2453,11 +2454,20 @@ test('taking a preset replaces only the ticked parts and agent files, and the wo
 
 // ------------------------------------------------------------ #283: a person's own presets
 
+/** The pact's packages where the install puts them, <home>/.pact/deps, beside the kit (PACT-294). */
+function installDeps(home) {
+  const deps = join(home, '.pact', 'deps');
+  mkdirSync(deps, { recursive: true });
+  for (const f of ['package.json', 'package-lock.json']) cpSync(join(REPO, 'pact', 'deps', f), join(deps, f));
+  cpSync(join(REPO, 'pact', 'deps', 'node_modules'), join(deps, 'node_modules'), { recursive: true });
+}
+
 /** The installed kit laid out in a fresh home folder; `cli` runs its build.mjs with that folder as the home. */
 function kitHome(t) {
   const home = join(tempDir(t, 'pact-own-'), 'user-home');
   const kit = join(home, '.pact', 'builder');
   for (const rel of [...BUILDER_KIT.filter(r => r !== KIT_RULES_REL), 'pact/agents', 'pact/commands', 'pact/workflows', 'pact/review.md', 'pact/settings.overlay.json', 'builder/presets', 'builder/default-config']) cpSync(join(REPO, rel), join(kit, rel), { recursive: true });
+  installDeps(home);
   cpSync(join(REPO, 'pact', 'rules.md'), join(kit, 'pact', 'rules.source.md'));
   // PACT-114: the kit's page goes to <home>/.pact by default, so every home the child could read is this temp one.
   const env = { ...process.env, CLAUDE_CONFIG_DIR: join(home, '.claude'), HOME: home, USERPROFILE: home };
@@ -2465,6 +2475,31 @@ function kitHome(t) {
   const cli = args => spawnSync(process.execPath, [join(kit, 'builder', 'build.mjs'), ...args], { encoding: 'utf8', env, cwd: dirname(home) });
   return { home, kit, presets: join(home, '.pact', 'presets'), cli };
 }
+
+// PACT-294: the kit's strict JSON reader loads jsonc-parser from ~/.pact/deps; with none there it refuses, naming the step that installs them.
+test('bad case: the builder kit with no packages in ~/.pact/deps refuses with the NEXT line that installs them', t => {
+  const { home, cli } = kitHome(t);
+  const f = builderFile(t, GOOD, GOOD_BLOCKS);
+  assert.equal(cli(['--builder', f, '--check']).status, 0, 'control: the kit with its packages checks the file');
+  rmSync(join(home, '.pact', 'deps'), { recursive: true, force: true });
+  const r = cli(['--builder', f, '--check']);
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  const out = r.stdout.trim().split(/\r?\n/);
+  assert.match(out.at(-2) ?? '', /^REFUSE the pact's npm packages are not installed/, r.stdout);
+  assert.equal(out.at(-1), NEXT_FOR.deps);
+  assert.equal(r.stderr, '');
+  // The kit's renderer, run alone, names the rule `deps`, never `internal`, and the same NEXT line.
+  const env = { ...process.env, HOME: home, USERPROFILE: home };
+  delete env.NODE_OPTIONS;
+  const kit = join(home, '.pact', 'builder');
+  // A config file, so the reader needs jsonc-parser; the output folder exists and is empty.
+  writeFileSync(join(home, '.pact', 'config.json'), readFileSync(join(REPO, 'examples', 'pact-config', 'config.json')));
+  const outDir = tempDir(t, 'pact-own-out-');
+  const rr = spawnSync(process.execPath, [join(kit, 'gate', 'render.mjs'), join(kit, KIT_RULES_REL), outDir, home], { encoding: 'utf8', env });
+  const rout = rr.stdout.trim().split(/\r?\n/);
+  assert.match(rout.at(-3) ?? '', /^FAIL deps: the pact's npm packages are not installed/, rr.stdout + rr.stderr);
+  assert.deepEqual(rout.slice(-2), [NEXT_FOR.deps, 'RESULT: fail']);
+});
 
 const ONE_TIER = [{ id: 'only', name: 'Only', fits: 'All work', plan: 'none', build: 'Sonnet, medium' }];
 const findingLines = out => out.split('\n').filter(l => l.startsWith('FINDING presets')).map(l => l.replace(/\r$/, ''));

@@ -7,7 +7,7 @@
 // or the network. A few cases run the real file as a child, with a temp home.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { NEXT_FOR, SCHEMA, appConfigFile, ghConfigDir, hasHeard, identityFile, pinFile, post, postAsApp, readText, realApp } from '../../pact/tools/poster.mjs';
@@ -559,6 +559,9 @@ function child(t, { own, named, as = null } = {}) {
   writeTree(dir, { 'body.md': 'A plain body.\n', 'post.json': JSON.stringify(doc), 'empty/.keep': '', 'named/.keep': '' });
   // The install puts the argument reader beside the poster.
   writeTree(home, { '.pact/tools/poster.mjs': readFileSync(POSTER, 'utf8'), '.pact/tools/args.mjs': readFileSync(join(REPO, 'pact', 'tools', 'args.mjs'), 'utf8') });
+  // And the pact's packages in ~/.pact/deps, which the poster loads before it reads the post (PACT-294).
+  writeTree(home, { '.pact/deps-load.mjs': readFileSync(join(REPO, 'pact', 'deps-load.mjs'), 'utf8') });
+  for (const f of ['package.json', 'package-lock.json', 'node_modules']) cpSync(join(REPO, 'pact', 'deps', f), join(home, '.pact', 'deps', f), { recursive: true });
   if (own !== undefined) writeTree(home, { '.pact/github.json': own });
   if (named !== undefined) writeTree(other, { '.pact/github.json': named });
   const env = childEnv();

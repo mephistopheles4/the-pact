@@ -672,6 +672,9 @@ test('bad case: seam A refuses a guard file it does not list, one in a subfolder
   const { 'pact/guard/codex.mjs': _, ...short } = GUARD_STAGE;
   assert.deepEqual(guardFails(seam(t, short, 'codex:guard')), ['guard-not-in-pact']);
   assert.deepEqual(guardFails(seam(t, short, 'codex:none')), []);
+  // The shared envGlob (PACT-294) is part of the guard: a stage without it is refused too.
+  const { 'pact/guard/env-glob.mjs': __, ...noGlob } = GUARD_STAGE;
+  assert.deepEqual(guardFails(seam(t, noGlob, 'codex:guard')), ['guard-not-in-pact']);
 });
 
 // ------------------------------------------------------------ PACT-287: the identity rows and checks
@@ -1142,7 +1145,7 @@ test('C11: zero secret or command leakage in reasons, and 1 MiB adversarial inpu
 // #PACT-121 #PACT-119 C7
 test('C7: GUARD_SCRIPTS includes claude while GUARD_FORMATS stays codex/antigravity and claude launcher emits PreToolUse deny', () => {
   assert.deepEqual([...core.GUARD_FORMATS], ['codex', 'antigravity']);
-  assert.deepEqual([...core.GUARD_SCRIPTS], ['guard', 'claude', 'codex', 'antigravity']);
+  assert.deepEqual([...core.GUARD_SCRIPTS], ['guard', 'env-glob', 'claude', 'codex', 'antigravity']);
   const launcher = core.guardLauncherText('claude');
   assert.match(launcher, /set "NODE_OPTIONS="/);
   assert.match(launcher, /set "NoDefaultCurrentDirectoryInExePath=1"/);
