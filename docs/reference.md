@@ -132,8 +132,8 @@ Software Delivery (`~/.pact/workflows/software-delivery.md`) runs the same six s
 
 **To adopt it,** a repo:
 
-1. Copies `docs/toc.mjs` unchanged into its script folder and adds `// Source: the-pact <commit>` as line 2.
-2. Copies `pact/deps/package.json` and `pact/deps/package-lock.json` into its own `pact/deps/`. The script loads `mdast-util-from-markdown`, `mdast-util-to-string` and `github-slugger` from `../pact/deps` beside its own folder, so a script in `scripts/` loads them from `pact/deps` at the repo root. Runs `npm ci --prefix pact/deps --ignore-scripts` before the script, locally and in CI. Without the packages the script exits 2 with a `REFUSED toc/deps` line and its `NEXT:` line.
+1. Copies `docs/toc.mjs` unchanged into its script folder, which sits directly under the repo root, and adds `// Source: the-pact <commit>` as line 2.
+2. Copies `pact/deps/package.json` and `pact/deps/package-lock.json` into its own `pact/deps/`. The script loads `mdast-util-from-markdown`, `mdast-util-to-string`, `github-slugger`, `mdast-util-frontmatter` and `micromark-extension-frontmatter` from `pact/deps` at the repo root. A YAML front matter block at the top of a doc is skipped, as GitHub does. Runs `npm ci --prefix pact/deps --ignore-scripts` before the script, locally and in CI. Without the packages the script exits 2 with a `REFUSED toc/deps` line and its `NEXT:` line.
 3. Puts `toc.config.json` beside it. Both keys are optional, and one you set replaces its default whole:
    - `maxUncoveredLines`: the length past which a doc gets a table, 100 by default.
    - `exclude`: repo-relative paths. One ending in `/` is a folder, one starting `**/` is that file name in any folder, and any other is one file. List here what sessions load whole (`**/CLAUDE.md`, `**/AGENTS.md`, `**/SKILL.md`, agents, commands) and `**/README.md`, so they get no table.

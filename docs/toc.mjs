@@ -7,8 +7,8 @@
 // A doc is covered when it is a tracked Markdown file of over maxUncoveredLines
 // lines (100 by default), its table not counted, and outside the exclude list
 // (EXCLUDED by default, below). Its table sits between the TOC_OPEN and
-// TOC_CLOSE lines, just before its first H2, and links each H2 and H3 by
-// GitHub's anchor. Run the script after a heading change.
+// TOC_CLOSE lines, just before its first top-level H2, and links each top-level
+// H2 and H3 by GitHub's anchor. Run the script after a heading change.
 //
 // The script is portable (PACT-84): another repo vendors this file
 // unchanged, and its own toc.config.json, beside the file, sets the threshold
@@ -21,11 +21,13 @@
 // lists the tracked files from there.
 //
 // Headings come from the mdast tree (mdast-util-from-markdown), so a heading
-// inside a fence, a list or a quote is read as GitHub reads it, and anchors come
-// from github-slugger, GitHub's own algorithm. The packages load from the deps
-// folder at ../pact/deps beside the script's folder: pact/deps here, and the
-// same folder in a vendoring repo, which keeps its own copy of
-// pact/deps/package.json and its lockfile. A run with no packages exits 2.
+// line inside a fence is text and a YAML front matter block is not a heading,
+// as on GitHub. Anchors come from github-slugger, which follows GitHub's anchor
+// rules and counts every heading, a nested one too. The packages load from
+// pact/deps in the folder above the script's folder: pact/deps here, and in a
+// vendoring repo, whose script folder sits directly under its root, its own
+// copy of pact/deps/package.json and its lockfile. A run with no packages
+// exits 2.
 //
 // Node 24, ESM.
 import { execFileSync } from 'node:child_process';
@@ -65,24 +67,28 @@ export class ConfigError extends Error {}
 export class DepsError extends Error {}
 
 /** The NEXT line after a DepsError. */
-export const DEPS_NEXT = 'NEXT: run npm ci --prefix pact/deps --ignore-scripts at the repo root (a vendoring repo first copies pact/deps/package.json and its lockfile from the pact), then run again.';
+export const DEPS_NEXT = 'NEXT: run npm ci --prefix pact/deps --ignore-scripts at the repo root, with the script\'s folder directly under the root (a vendoring repo first copies pact/deps/package.json and its lockfile from the pact), then run again.';
 
-/** @type {{ fromMarkdown: (text: string) => any, toString: (node: any, options?: object) => string, Slugger: any, slug: (text: string) => string } | undefined} */
+/** @type {{ tree: (text: string) => any, toString: (node: any, options?: object) => string, Slugger: any, slug: (text: string) => string } | undefined} */
 let libs;
 
-/** The three packages, loaded on first use from ../pact/deps beside this file's folder. Throws a DepsError. */
+/** The packages, loaded on first use from pact/deps in the folder above this file's folder. Throws a DepsError. */
 function deps() {
   if (libs) return libs;
   try {
     const req = createRequire(fileURLToPath(new URL('../pact/deps/package.json', import.meta.url)));
+    const { fromMarkdown } = req('mdast-util-from-markdown');
+    const { frontmatter } = req('micromark-extension-frontmatter');
+    const { frontmatterFromMarkdown } = req('mdast-util-frontmatter');
+    const yamlOnly = { extensions: [frontmatter('yaml')], mdastExtensions: [frontmatterFromMarkdown('yaml')] };
     libs = {
-      fromMarkdown: req('mdast-util-from-markdown').fromMarkdown,
+      tree: text => fromMarkdown(text, yamlOnly),
       toString: req('mdast-util-to-string').toString,
       Slugger: req('github-slugger').default,
       slug: req('github-slugger').slug,
     };
   } catch {
-    throw new DepsError('REFUSED toc/deps: its npm packages would not load from ../pact/deps beside the script\'s folder');
+    throw new DepsError('REFUSED toc/deps: its npm packages would not load from pact/deps in the folder above the script\'s folder');
   }
   return libs;
 }
@@ -99,7 +105,7 @@ function* walk(node) {
   for (const child of node.children ?? []) yield* walk(child);
 }
 
-/** Where the table sits, its markers top-level HTML blocks of their own: the open and close line indexes, or null when there is none. */
+/** Where the table sits, each marker its own top-level HTML block: the open and close line indexes, or null when there is none. */
 function tocSpan(tree) {
   const marks = tree.children.filter(n => n.type === 'html' && (n.value === TOC_OPEN || n.value === TOC_CLOSE));
   const open = marks.find(n => n.value === TOC_OPEN);
@@ -111,7 +117,7 @@ function tocSpan(tree) {
 
 /** The text with its table, and the one blank line after it, taken out. */
 export function stripToc(text) {
-  const span = tocSpan(deps().fromMarkdown(text));
+  const span = tocSpan(deps().tree(text));
   if (!span) return text;
   const eol = eolOf(text);
   const lines = linesOf(text);
@@ -123,17 +129,17 @@ export function stripToc(text) {
 /** GitHub's anchor for heading text, before the repeat suffix. */
 export const slug = text => deps().slug(text);
 
-/** A heading's text as written, links reduced to their text: the table's link label. */
+/** A heading's text as written, links reduced to their text: the table's link label. It is cut from the source, not built from the tree, because the label keeps code spans and emphasis as written, which the tree's text drops. */
 const label = (text, node) => {
   if (!node.children.length) return '';
   const raw = text.slice(node.children[0].position.start.offset, node.children.at(-1).position.end.offset);
   return raw.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1');
 };
 
-/** Each heading outside the table: level, text as written, anchor (repeats suffixed as GitHub does), and its first line's index. */
+/** Each heading outside the table: level, text as written, anchor (repeats suffixed as GitHub does), its first line's index, and `top`, true when it is a top-level block rather than inside a list or quote. */
 export function headings(text) {
-  const { fromMarkdown, toString, Slugger } = deps();
-  const tree = fromMarkdown(text);
+  const { toString, Slugger } = deps();
+  const tree = deps().tree(text);
   const span = tocSpan(tree);
   const slugger = new Slugger();
   const out = [];
@@ -148,9 +154,9 @@ export function headings(text) {
   return out;
 }
 
-/** The table's lines for this text, markers included, or null when it has no H2. */
+/** The table's lines for this text, markers included, or null when it has no top-level H2. A heading inside a list or quote gets no line. */
 export function tocBlock(text) {
-  const hs = headings(text).filter(h => h.level === 2 || h.level === 3);
+  const hs = headings(text).filter(h => h.top && (h.level === 2 || h.level === 3));
   if (!hs.some(h => h.level === 2)) return null;
   const items = hs.map(h => `${h.level === 3 ? '  ' : ''}- [${h.text}](#${h.anchor})`);
   return [TOC_OPEN, '', ...items, '', TOC_CLOSE];
@@ -162,7 +168,7 @@ export function withToc(text) {
   if (!block) return stripToc(text);
   const eol = eolOf(text);
   const lines = linesOf(text);
-  const span = tocSpan(deps().fromMarkdown(text));
+  const span = tocSpan(deps().tree(text));
   if (span) {
     lines.splice(span.open, span.close - span.open + 1, ...block);
     return lines.join(eol);
@@ -210,7 +216,7 @@ export function parseConfig(text) {
 function problem(path, text, config) {
   let has;
   try {
-    has = tocSpan(deps().fromMarkdown(text)) !== null;
+    has = tocSpan(deps().tree(text)) !== null;
   } catch (e) {
     return `${path}: ${e.message}`;
   }
