@@ -4361,6 +4361,7 @@ function boot() {
         el('div', { class: 'accs' },
           fold('The rules file', 'Installed as each harness\'s rules file (~/.claude/CLAUDE.md for Claude Code), shown as it stands before any configuration; Harnesses shows each one\'s own render. A label in square brackets marks what you can change, or what renders only when something is on.', T.rules),
           fold('The review procedure', 'Installed at ~/.pact/review.md.', T.review),
+          fold('The posting procedure', 'Installed at ~/.pact/posting.md.', T.posting),
           ...T.commands.map(c => fold(`/pact:${c.name}`, c.name === ALWAYS_COMMAND.name ? 'Always installed.' : (PACT.harness.defaultCommands || []).includes(c.name) ? 'Installed by default; turn off under Settings.' : 'Installed only when you turn it on, under Settings.', c.text)),
           fold('The settings keys', 'Merged into ~/.claude/settings.json, keeping your other keys. The hooks block is the pact\'s auto-compact hook: the installer puts its script path and your window in place of the two tokens, and merges it by key, so your own hooks stay.', T.settings),
           fold("The cleaner's deny rules", 'Added to permissions.deny in ~/.claude/settings.json and to the cross-harness guard hook in Codex and Antigravity only while the cleaner is on, under Settings.', T.cleanerDeny),

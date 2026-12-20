@@ -1,4 +1,4 @@
-// The tree check (PACT-105 C10): review.md's one command, run here as a
+// The tree check (PACT-105 C10): tree-check.md's one command, run here as a
 // session runs it, before and after an agent no harness holds to its tools.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -10,12 +10,12 @@ import { childEnv } from './gate-run.mjs';
 import { REPO } from './text.mjs';
 import { tempDir } from './tree.mjs';
 
-const REVIEW = readFileSync(join(REPO, 'pact', 'review.md'), 'utf8').replaceAll('\r\n', '\n');
+const TEXT = readFileSync(join(REPO, 'pact', 'tree-check.md'), 'utf8').replaceAll('\r\n', '\n');
 
 /** The command's script: the one fenced block that leaves for the home folder and runs `node -e` on the top folder, without its list indent. */
 function script() {
-  const blocks = [...REVIEW.matchAll(/^( *)```sh\n\1cd ~\n\1node -e '\n([\s\S]*?)\n\1' "<top folder>"\n\1```$/gm)];
-  assert.equal(blocks.length, 1, 'review.md holds one fenced node -e command');
+  const blocks = [...TEXT.matchAll(/^( *)```sh\n\1cd ~\n\1node -e '\n([\s\S]*?)\n\1' "<top folder>"\n\1```$/gm)];
+  assert.equal(blocks.length, 1, 'tree-check.md holds one fenced node -e command');
   const [, indent, body] = blocks[0];
   return body.split('\n').map(l => l.slice(indent.length)).join('\n');
 }

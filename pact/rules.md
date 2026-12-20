@@ -39,7 +39,7 @@ offer I can take or leave in a second. Then carry on with what I chose.
 
 - **Checkpoints.** What these rules keep for me, bring to me or leave to me,
   and any stop for approval in a skill's own text, is a checkpoint: take your
-  own pick, log it as review.md's Posting says, flagged, list each in the
+  own pick, log it as posting.md says, flagged, list each in the
   result, and go on; I review after. Take more care the harder a step is to
   undo. Where a pick touches a secret, say where it is, never its value. Your
   harness's own permission prompts and blocks still stop you; these rules add
@@ -60,7 +60,7 @@ offer I can take or leave in a second. Then carry on with what I chose.
   acting (for example, `▸ Stage: Design (Standard) · Skill:
   spec-driven-development` or `⚑ Checkpoint: picked Standard tier — <why>`),
   and keep going without waiting.
-- **Keep the record** in the work's record, as the Posting section of `~/.pact/review.md` says; with no record, in chat.
+- **Keep the record** in the work's record, as the Posting section of `~/.pact/posting.md` says; with no record, in chat.
 <!-- pact:begin tool-poster -->
 <!-- pact:end tool-poster -->
 <!-- pact:if cleaner -->
@@ -164,10 +164,10 @@ A repo's required lenses hold. A skill I typed in this session may run its own
 lenses unasked; that never lifts the sensitive flag, the Guards, my decisions
 or the read before posting.
 
-**Before you run a lens or post to the record, read
-`~/.pact/review.md`.** To research a module or trace what a piece of code leads to, use `scout`.
+**Read `~/.pact/review.md` before a lens runs, `~/.pact/posting.md` before
+you post.** To research a module or trace what a piece of code leads to, use `scout`.
 <!-- pact:unless tool-limits -->
-Run its tree check around each `scout` pass too.
+Run `~/.pact/tree-check.md` around each `scout` pass too.
 <!-- pact:end -->
 <!-- pact:unless subagents -->
 This harness has no subagents: run each lens in a separate session.

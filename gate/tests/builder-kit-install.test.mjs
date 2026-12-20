@@ -71,7 +71,7 @@ test('the kit holds review.md, every command and the overlay, a page from the ki
   const commands = readdirSync(join(repo, 'pact', 'commands')).sort();
   assert.ok(commands.length > 1, 'the commit holds a command that is off');
   assert.deepEqual(readdirSync(join(kit, 'pact', 'commands')).sort(), commands);
-  for (const rel of ['pact/review.md', 'pact/settings.overlay.json', ...commands.map(f => `pact/commands/${f}`)]) {
+  for (const rel of ['pact/review.md', 'pact/posting.md', 'pact/settings.overlay.json', ...commands.map(f => `pact/commands/${f}`)]) {
     assert.equal(readFileSync(join(kit, ...rel.split('/')), 'utf8'), fromRepo(rel), `${rel} is in the kit`);
   }
   const defaults = commands.filter(f => f !== 'make-it-so.md');
@@ -94,6 +94,7 @@ test('the kit holds review.md, every command and the overlay, a page from the ki
   assert.equal(ok.status, 0, ok.stdout + ok.stderr);
   const data = JSON.parse(/\/\* pact-data:begin \*\/ ([\s\S]*?) \/\* pact-data:end \*\//.exec(readFileSync(out, 'utf8'))[1]);
   assert.equal(data.pactText.review, fromRepo('pact/review.md'));
+  assert.equal(data.pactText.posting, fromRepo('pact/posting.md'));
   assert.equal(data.pactText.settings, fromRepo('pact/settings.overlay.json'));
   assert.deepEqual(data.pactText.commands.map(c => c.name), commands.map(f => f.slice(0, -3)));
 });

@@ -1483,13 +1483,13 @@ test('stub page: "The pact" shows the pact\'s text read-only, each file byte for
   assert.match(PAGE, /<dialog[^>]*\bid="pacttext"/);
   assert.equal(dialog.attrs.open, '');
   const commandNames = readdirSync(join(REPO, 'pact', 'commands')).map(f => `/pact:${f.slice(0, -3)}`).sort();
-  assert.deepEqual(P.find(dialog, n => n.tag === 'summary').map(n => n.textContent), ['The rules file', 'The review procedure', ...commandNames, 'The settings keys', "The cleaner's deny rules", "The cleaner's ask rules"]);
+  assert.deepEqual(P.find(dialog, n => n.tag === 'summary').map(n => n.textContent), ['The rules file', 'The review procedure', 'The posting procedure', ...commandNames, 'The settings keys', "The cleaner's deny rules", "The cleaner's ask rules"]);
   assert.ok(P.find(dialog, n => n.tag === 'pre').some(n => n.textContent === CLEANER_DENY.join('\n')), 'each of the cleaner\'s deny rules is shown');
   assert.ok(P.find(dialog, n => n.tag === 'pre').some(n => n.textContent === CLEANER_ASK.join('\n')), 'each of the cleaner\'s ask rules is shown');
   assert.deepEqual(P.find(dialog, n => ['input', 'textarea', 'select'].includes(n.tag)), [], 'nothing in it can be edited');
   const shown = P.find(dialog, n => n.tag === 'pre').map(n => n.textContent);
   const source = rel => readFileSync(join(REPO, ...rel.split('/')), 'utf8');
-  for (const rel of ['pact/review.md', 'pact/settings.overlay.json', ...readdirSync(join(REPO, 'pact', 'commands')).map(f => `pact/commands/${f}`)]) {
+  for (const rel of ['pact/review.md', 'pact/posting.md', 'pact/settings.overlay.json', ...readdirSync(join(REPO, 'pact', 'commands')).map(f => `pact/commands/${f}`)]) {
     assert.ok(shown.includes(source(rel)), `${rel} is shown byte for byte`);
   }
   const src = source('pact/rules.md');
@@ -2309,7 +2309,7 @@ test('the builder kit builds a page from a builder file, refuses to rebuild itse
   mkdirSync(claudeHome);
   const kit = join(home, '.pact', 'builder');
   // The gate's own kit list, the agents and presets by their folders, so the test runs the kit that installs.
-  for (const rel of [...BUILDER_KIT.filter(r => r !== KIT_RULES_REL), 'pact/agents', 'pact/commands', 'pact/workflows', 'pact/review.md', 'pact/settings.overlay.json', 'builder/presets', 'builder/default-config']) cpSync(join(REPO, rel), join(kit, rel), { recursive: true });
+  for (const rel of [...BUILDER_KIT.filter(r => r !== KIT_RULES_REL), 'pact/agents', 'pact/commands', 'pact/workflows', 'pact/review.md', 'pact/posting.md', 'pact/settings.overlay.json', 'builder/presets', 'builder/default-config']) cpSync(join(REPO, rel), join(kit, rel), { recursive: true });
   installDeps(home);
   cpSync(join(REPO, 'pact', 'rules.md'), join(kit, 'pact', 'rules.source.md'));
   const env = { ...process.env };
@@ -2565,7 +2565,7 @@ function installDeps(home) {
 function kitHome(t) {
   const home = join(tempDir(t, 'pact-own-'), 'user-home');
   const kit = join(home, '.pact', 'builder');
-  for (const rel of [...BUILDER_KIT.filter(r => r !== KIT_RULES_REL), 'pact/agents', 'pact/commands', 'pact/workflows', 'pact/review.md', 'pact/settings.overlay.json', 'builder/presets', 'builder/default-config']) cpSync(join(REPO, rel), join(kit, rel), { recursive: true });
+  for (const rel of [...BUILDER_KIT.filter(r => r !== KIT_RULES_REL), 'pact/agents', 'pact/commands', 'pact/workflows', 'pact/review.md', 'pact/posting.md', 'pact/settings.overlay.json', 'builder/presets', 'builder/default-config']) cpSync(join(REPO, rel), join(kit, rel), { recursive: true });
   installDeps(home);
   cpSync(join(REPO, 'pact', 'rules.md'), join(kit, 'pact', 'rules.source.md'));
   // PACT-114: the kit's page goes to <home>/.pact by default, so every home the child could read is this temp one.

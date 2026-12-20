@@ -78,6 +78,11 @@ test('--apply installs today\'s agents byte for byte, records the gate, and the 
   assert.deepEqual(readFileSync(join(h, '.pact', 'review.md')), readFileSync(join(repo, 'pact', 'review.md')));
   assert.ok(manifest.files.some(f => f.path === '.pact/review.md'), JSON.stringify(manifest.files));
   assert.ok(!existsSync(join(h, '.claude', 'review.md')), 'the review file is never at the top of the Claude folder');
+  // PACT-335 C3: the posting file installs beside it, byte for byte, and the manifest lists it.
+  assert.deepEqual(readFileSync(join(h, '.pact', 'posting.md')), readFileSync(join(repo, 'pact', 'posting.md')));
+  assert.ok(manifest.files.some(f => f.path === '.pact/posting.md'), JSON.stringify(manifest.files));
+  assert.deepEqual(readFileSync(join(h, '.pact', 'tree-check.md')), readFileSync(join(repo, 'pact', 'tree-check.md')));
+  assert.deepEqual(readFileSync(join(h, '.pact', 'references', 'threat-model.md')), readFileSync(join(repo, 'pact', 'references', 'threat-model.md')));
   // #280 C2: the poster is off by default, so neither its install path nor any other copy of it is in the home folder.
   assert.ok(existsSync(join(repo, 'pact', 'tools', 'poster.mjs')), 'the control: the repo holds the poster');
   assert.ok(!existsSync(join(h, '.pact', 'tools', 'poster.mjs')) && !listTree(h).some(f => /poster/.test(f)), listTree(h).join('\n'));

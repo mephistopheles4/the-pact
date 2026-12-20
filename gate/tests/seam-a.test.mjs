@@ -60,14 +60,19 @@ test('seam A passes on the repo payload, and lists every file it would install',
     '.pact/deps-load.mjs',
     '.pact/deps/package-lock.json',
     '.pact/deps/package.json',
+    // The posting procedure (PACT-335), beside the review file.
+    '.pact/posting.md',
     '.pact/review-diagrams.md',
     '.pact/review.md',
+    // The tree check (PACT-335), beside the review file.
+    '.pact/tree-check.md',
     // Shipped multi-workflow playbooks (#PACT-142 C3, PACT-160).
     '.pact/workflows/social-media-post.md',
     '.pact/workflows/software-delivery.md',
     '.pact/workflows/website.md',
     // Lens references (PACT-330).
     '.pact/references/tests.md',
+    '.pact/references/threat-model.md',
     '@claude/rules',
   ].sort());
   for (const l of installs) assert.match(l, /^INSTALL [0-9a-f]{64} \S+ \S+$/);
@@ -371,6 +376,11 @@ test('bad case: a second unknown file beside the review file is still refused', 
   expectFail(t, { 'pact/review2.md': review('More procedure.') }, 'unclassified');
 });
 
+// PACT-335 S3.1: the posting file goes in by its exact path (the full list above), and its neighbours stay out.
+test('bad case: an unknown file beside the posting file is still refused', t => {
+  expectFail(t, { 'pact/posting2.md': review('More posting.') }, 'unclassified');
+});
+
 // ADR 0069 keeps the text scanner on every installed file: a bad case for each kind beyond agents, the builder kit's included (#262 C27).
 const ZWSP = String.fromCodePoint(0x200b);
 test('bad case: an invisible character in the review file', t => {
@@ -378,6 +388,12 @@ test('bad case: an invisible character in the review file', t => {
 });
 test('bad case: an invisible character in the diagram format file', t => {
   expectFail(t, { 'pact/review-diagrams.md': review(`Draw it, and keep${ZWSP} the block.`) }, 'invisible');
+});
+test('bad case: an invisible character in the posting file', t => {
+  expectFail(t, { 'pact/posting.md': review(`Post it, and read${ZWSP} it first.`) }, 'invisible');
+});
+test('bad case: an invisible character in the tree check file', t => {
+  expectFail(t, { 'pact/tree-check.md': review(`Run it, and compare${ZWSP} the record.`) }, 'invisible');
 });
 test('bad case: an invisible character in a pact command', t => {
   expectFail(t, { 'pact/commands/finis.md': `---\ndescription: Wrap up.\ndisable-model-invocation: true\n---\n\nWrap${ZWSP} up.\n` }, 'invisible');

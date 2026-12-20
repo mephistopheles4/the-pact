@@ -433,6 +433,7 @@ function pactText(root, src, renderSrc) {
   return {
     rules: rulesText(src, renderSrc),
     review: read('pact/review.md'),
+    posting: read('pact/posting.md'),
     commands: commands.map(f => ({ name: f.slice(0, -3), text: read(`pact/commands/${f}`) })),
     settings: read('pact/settings.overlay.json'),
     cleanerDeny: CLEANER_DENY.join('\n'),

@@ -283,7 +283,7 @@ test('a project configuration may not hold decision-model', t => {
 
 // ------------------------------------------------------------ the rules file: the poster's part (C6)
 
-// #464 T4: the how-to moved into review.md's Posting section; the part is its one-line pointer.
+// #464 T4, PACT-335: the how-to is in posting.md's Posting section; the part is its one-line pointer.
 const T2 = '- **Post through the poster,** as that section says.';
 const KEEP_RECORD = "- **Keep the record** in the work's record";
 const rendered = r => readFileSync(join(r.out, 'CLAUDE.md'), 'utf8');

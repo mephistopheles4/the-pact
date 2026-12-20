@@ -10,7 +10,7 @@
    - adds text to files sessions load; or
    - writes a secret or personal detail into text sessions read.
 
-The full guide is the review procedure's Threat model section ([`~/.pact/review.md`](../pact/review.md)). [`SECURITY.md`](../SECURITY.md) says how to report a hole.
+The full guide is the threat-model lens reference ([`~/.pact/references/threat-model.md`](../pact/references/threat-model.md)). [`SECURITY.md`](../SECURITY.md) says how to report a hole.
 
 <!-- toc -->
 
@@ -219,7 +219,7 @@ flowchart LR
   - *Base trust, table check, and product secrets:* a read-only lens takes the base on trust; the table check does not pair a state word with a disposition; a product's leaked secret is no security finding by itself.
   - *Codex and Antigravity lens reach:* a Codex or Antigravity lens is read-only by instruction alone and can read and send what the owner's account can, keys included — accepted under the trusted machine with outside text held as data and no network block (what a steered lens sends out fits `Text steers a session`).
   - *Codex lens `git` reads:* a Codex lens may read with `git`, which runs a program named in a `.git` folder's config when that folder came from outside rather than from a clone the lens made (accepted in [ADR 0175](adr/0175-the-machine-is-trusted-and-guards-catch-mistakes.md)).
-  - *`review.md` tree check:* catches a lens's mistakes, not a hostile lens ([ADR 0175](adr/0175-the-machine-is-trusted-and-guards-catch-mistakes.md)). It detects changes only to the work tree and git's hooks, `info`, `HEAD`, this work tree's refs and branch, the config keys that run programs, index entries, and half-done merges — not git's objects, other branches and tags (reported, not counted, since other work trees change them), cached index trees, writes elsewhere, reads, sends, or later writes by a process the lens left running — and restores nothing. A lens that forges the second run is accepted under `Review rests on rules`.
+  - *The tree check (`tree-check.md`):* catches a lens's mistakes, not a hostile lens ([ADR 0175](adr/0175-the-machine-is-trusted-and-guards-catch-mistakes.md)). It detects changes only to the work tree and git's hooks, `info`, `HEAD`, this work tree's refs and branch, the config keys that run programs, index entries, and half-done merges — not git's objects, other branches and tags (reported, not counted, since other work trees change them), cached index trees, writes elsewhere, reads, sends, or later writes by a process the lens left running — and restores nothing. A lens that forges the second run is accepted under `Review rests on rules`.
 
 - **Also accepted under `The pact gets loosened`:**
   - A project install tightens Claude Code alone (not Codex or Antigravity), and a hand-made or old copy loads beside the pact until a person removes it.
