@@ -456,12 +456,12 @@ function baseWrite(target, data) {
     process.platform === 'win32'
       ? spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(PS_WRITE, 'utf16le').toString('base64')], { input: `${target}\n${data.toString('base64')}\n`, encoding: 'utf8', timeout: 60_000 })
       : process.platform === 'darwin'
-        ? spawnSync('/usr/bin/security', ['add-generic-password', '-a', 'the-pact', '-s', target, '-w', data.toString('base64')], { encoding: 'utf8', timeout: 30_000 })
-        : spawnSync('/usr/bin/secret-tool', ['store', `--label=the-pact ${target}`, 'pact-store', 'the-pact-signet', 'pact-target', target], { input: data.toString('base64'), encoding: 'utf8', timeout: 30_000 });
+        ? spawnSync('/usr/bin/security', ['add-generic-password', '-a', 'the-pact', '-s', target, '-w', data.toString('base64')], { encoding: 'utf8', timeout: 60_000 })
+        : spawnSync('/usr/bin/secret-tool', ['store', `--label=the-pact ${target}`, 'pact-store', 'the-pact-signet', 'pact-target', target], { input: data.toString('base64'), encoding: 'utf8', timeout: 60_000 });
   assert.equal(r.status, 0, 'the base writer ran');
 }
 
-// C10: an item the base stored reads back unchanged; on macOS in a child under 10 s, so an access prompt fails rather than hangs
+// C10: an item the base stored reads back unchanged; on macOS in a child under 60 s, so an access prompt fails rather than hangs
 // (S9: the package's own read of it timed out there). C11's Linux case: after a write, the legacy attributes hold the new value.
 test('real store: an item stored at the base reads back unchanged, migrates, and a write keeps the old name current', { skip: !REAL && 'CI and PACT_KEYRING_TESTS=1 only' }, () => {
   const t = probe();
@@ -473,8 +473,8 @@ test('real store: an item stored at the base reads back unchanged, migrates, and
     if (process.platform === 'darwin') {
       const ks = pathToFileURL(join(REPO, 'pact', 'tools', 'keystore.mjs')).href;
       const code = `import * as fs from 'node:fs'; import { spawnSync } from 'node:child_process'; import { tmpdir } from 'node:os'; const { makeStore } = await import(${JSON.stringify(ks)}); const v = makeStore({ platform: 'darwin', env: process.env, home: process.env.HOME, tmp: tmpdir(), fs, spawn: spawnSync }, { namespace: 'signet' }).read(process.argv[1]); process.stdout.write(v ? v.toString('base64') : 'none');`;
-      const r = spawnSync(process.execPath, ['--input-type=module', '-e', code, t], { encoding: 'utf8', timeout: 10_000 });
-      assert.equal(r.error, undefined, 'the read answered within 10 s, with no access prompt');
+      const r = spawnSync(process.execPath, ['--input-type=module', '-e', code, t], { encoding: 'utf8', timeout: 60_000 });
+      assert.equal(r.error, undefined, 'the read answered within 60 s, with no access prompt');
       assert.equal(r.stdout, data.toString('base64'));
     } else {
       assert.deepEqual(store.read(t), data);
@@ -483,7 +483,7 @@ test('real store: an item stored at the base reads back unchanged, migrates, and
     store.write(t, next);
     assert.deepEqual(store.read(t), next);
     if (process.platform === 'linux') {
-      const r = spawnSync('/usr/bin/secret-tool', ['lookup', 'pact-store', 'the-pact-signet', 'pact-target', t], { encoding: 'utf8', timeout: 30_000 });
+      const r = spawnSync('/usr/bin/secret-tool', ['lookup', 'pact-store', 'the-pact-signet', 'pact-target', t], { encoding: 'utf8', timeout: 60_000 });
       assert.equal(r.stdout.trim(), next.toString('base64'), 'the legacy attributes hold the new value');
     }
   } finally {

@@ -113,10 +113,11 @@ function lockProblems(lock) {
 }
 const lockFile = (dir = 'typecheck') => JSON.parse(readFileSync(join(REPO, dir, 'package-lock.json'), 'utf8'));
 
-// PACT-316: the Markdown linter's folder (mdlint/) is held the same way; each pin, and the files git tracks there.
+// PACT-316: the Markdown linter's folder (mdlint/) is held the same way, and PACT-319's ESLint folder (eslint/); each pin, and the files git tracks there.
 for (const [dir, pins, files] of [
   ['typecheck', ['typescript', '@types/node'], ['baseline.json', 'check.mjs', 'package-lock.json', 'package.json', 'tsconfig.page.json']],
   ['mdlint', ['markdownlint-cli2'], ['canary/bad.markdown', 'canary/fixable.markdown', 'canary/off.markdown', 'check.mjs', 'markdownlint-cli2.d.ts', 'package-lock.json', 'package.json']],
+  ['eslint', ['eslint'], ['canary/bad.mjs', 'canary/clean.mjs', 'canary/source-pins.test.mjs', 'canary/wait.mjs', 'check.mjs', 'eslint.config.mjs', 'eslint.d.ts', 'package-lock.json', 'package.json']],
 ]) {
   test(`${dir}: the lock file takes each package from npm's registry, by hash`, () => {
     const lock = lockFile(dir);

@@ -286,13 +286,13 @@ const CONFIGURABLE_AGENTS = Object.freeze(['adversarial-lens', 'behaviour-lens',
 // message that says so, and a block or a project qualities list naming one
 // draws a warning line. Only these constants are ever printed. The install
 // keeps its own copy, a test holds them equal, and builder/parts.mjs keeps a third for the builder page.
-const RETIRED_AGENTS = Object.freeze(['good-enough-lens']);
+export const RETIRED_AGENTS = Object.freeze(['good-enough-lens']);
 /** The retired agents `text` names as whole tokens, in RETIRED_AGENTS order: a longer name that contains one is no match. */
 const retiredIn = text => RETIRED_AGENTS.filter(a => new RegExp(`(?<![A-Za-z0-9_-])${a}(?![A-Za-z0-9_-])`).test(text));
 // Any Claude Code model: an alias (opus, sonnet, haiku, fable, inherit) or a
 // full or provider model ID. No space, '#', quote or line break can appear.
 // A model is one word: no space or line break, at most 128 characters (#262).
-const AGENT_MODEL_RE = /^\S{1,128}$/;
+export const AGENT_MODEL_RE = /^\S{1,128}$/;
 const AGENT_MODEL_SHAPE = 'one word: no space or line break, at most 128 characters';
 const AGENT_EFFORTS = Object.freeze(['low', 'medium', 'high', 'xhigh', 'max']);
 // The models the rules file's notice names as they are. Every session reads
@@ -353,7 +353,7 @@ const SESSION_PROJECT_LINE = n =>
   `- **Session usage pause.** In this project, it's a checkpoint when the 5-hour session limit is above ${n}% or above the line in my user rules, whichever is lower.`;
 // `def: null` marks a setting with no default: its part is empty in the
 // source, and a project may set it whatever the user's file says.
-const SETTINGS = new Map(/** @type {[string, any][]} */ ([
+export const SETTINGS = new Map(/** @type {[string, any][]} */ ([
   ['usage-pause', Object.freeze({ mark: 'usage-pause', min: 0, max: 100, def: 75, off: false, template: USAGE_TEMPLATE, tighter: 'lower', projectLine: USAGE_PROJECT_LINE })],
   ['usage-pause-session', Object.freeze({ mark: 'usage-pause-session', min: 0, max: 100, def: null, template: SESSION_TEMPLATE, tighter: 'lower', projectLine: SESSION_PROJECT_LINE })],
   // #482: the auto-compact window, in tokens. It has no part in the rules file (mark: null), so its value never changes the rules text. 0 turns it off. A project may not set it.

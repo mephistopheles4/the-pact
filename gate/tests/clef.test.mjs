@@ -12,13 +12,13 @@ import { test } from 'node:test';
 import { Readable } from 'node:stream';
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
+import { createRequire, syncBuiltinESMExports } from 'node:module';
 import { crc32, deflateRawSync, gzipSync } from 'node:zlib';
 import * as clef from '../../pact/tools/clef.mjs';
 import { REPO } from './text.mjs';
 import { tempDir } from './tree.mjs';
 
 const sha = b => createHash('sha256').update(b).digest('hex');
-const SOURCE_TEXT = readFileSync(join(REPO, 'pact', 'tools', 'clef.mjs'), 'utf8');
 
 // ------------------------------------------------------------ fixtures
 
@@ -160,13 +160,11 @@ test('the shipped pin table passes the shape check, and fixes both repos', () =>
   assert.deepEqual(clef.pinProblems(clef.SERVER, clef.MODELS.full, 'full'), []);
   assert.ok(Object.isFrozen(clef.MODELS) && Object.isFrozen(clef.MODELS.full));
   for (const key of ['win32-x64-cpu', 'win32-x64-vulkan', 'linux-x64-cpu', 'linux-x64-vulkan']) {
-    assert.equal(SOURCE_TEXT.split(`'${key}': Object.freeze(`).length, 2, `one row for ${key}`);
     assert.ok(clef.SERVER.archives[key].files.length > 0, `${key} names the files it keeps`);
   }
   // #PACT-91 C-U2: the three new rows (the glibc floor is held by the shape check above).
   const want = { 'linux-arm64-cpu': ['llama-b12211-bin-ubuntu-arm64.tar.gz', 'tgz'], 'win32-arm64-cpu': ['llama-b12211-bin-win-cpu-arm64.zip', 'zip'], 'darwin-x64-cpu': ['llama-b12211-bin-macos-x64.tar.gz', 'tgz'] };
   for (const [key, [asset, kind]] of Object.entries(want)) {
-    assert.equal(SOURCE_TEXT.split(`'${key}': Object.freeze(`).length, 2, `one row for ${key}`);
     assert.deepEqual([clef.SERVER.archives[key].asset, clef.SERVER.archives[key].kind], [asset, kind]);
     assert.ok(clef.SERVER.archives[key].files.length > 0, `${key} names the files it keeps`);
   }
@@ -543,24 +541,20 @@ test('the probe picks Vulkan on the loader file and CPU without it, runs nothing
   // Apple Silicon picks Metal, or CPU with --cpu.
   assert.deepEqual(clef.pickPlatform({ platform: 'darwin', arch: 'arm64', vulkan: false, cpu: false }), { key: 'darwin-arm64-metal', backend: 'metal', why: 'Apple Silicon: Metal' });
   assert.deepEqual(clef.pickPlatform({ platform: 'darwin', arch: 'arm64', vulkan: false, cpu: true }), { key: 'darwin-arm64-cpu', backend: 'cpu', why: 'CPU forced by --cpu' });
-  const probe = SOURCE_TEXT.slice(SOURCE_TEXT.indexOf('export function probeVulkan'), SOURCE_TEXT.indexOf('export function pickPlatform'));
-  assert.ok(probe.length > 100);
-  assert.doesNotMatch(probe, /spawn|exec|child_process/, 'the probe starts nothing');
-  // The one fork is the supervisor starting its keeper from this same file.
-  assert.equal(SOURCE_TEXT.split(/\bfork\(/).length - 1, 1, 'one fork');
-  assert.match(SOURCE_TEXT, /\bfork\(scriptPath, \['keep'\], keeperOptions\)/);
-  // The keeper is this file, run with no node flags and the node that runs the supervisor (no execPath).
-  assert.ok(SOURCE_TEXT.includes('const scriptPath = fileURLToPath(import.meta.url);'), 'the keeper is this file, not the watched script');
-  const options = SOURCE_TEXT.match(/const keeperOptions = \{[^\n]*\};/)?.[0] ?? '';
-  assert.match(options, /\bexecArgv: \[\]/);
-  assert.doesNotMatch(options, /execPath/);
-  assert.match(options, /env: keeperEnv,/);
-  assert.ok(SOURCE_TEXT.includes('const keeperEnv = serveEnv(env, platform, p.runtime);'), 'the keeper\'s environment starts from the named list');
-  // The only way in to child processes is the one import line.
-  assert.ok(SOURCE_TEXT.includes("import { fork, spawn } from 'node:child_process';\n"), 'the one child_process import');
-  assert.equal(SOURCE_TEXT.split('child_process').length - 1, 1, 'nothing else names child_process');
-  assert.doesNotMatch(SOURCE_TEXT, /execFile|execSync|spawnSync|shell: true/, 'no shell and no helper program');
-  assert.equal(SOURCE_TEXT.split('spawn(').length - 1, 2, 'the supervisor and the server are the only programs started');
+  // The probe starts nothing: with every process start made to throw and count, it still answers (PACT-319: by behaviour).
+  const cp = createRequire(import.meta.url)('node:child_process');
+  const names = ['spawn', 'spawnSync', 'exec', 'execSync', 'execFile', 'execFileSync', 'fork'];
+  const saved = Object.fromEntries(names.map(n => [n, cp[n]]));
+  const started = [];
+  for (const n of names) cp[n] = () => { started.push(n); throw new Error(`${n} called`); };
+  syncBuiltinESMExports();
+  try {
+    for (const platform of ['linux', 'win32', 'darwin']) clef.probeVulkan({ platform, exists: () => false });
+  } finally {
+    Object.assign(cp, saved);
+    syncBuiltinESMExports();
+  }
+  assert.deepEqual(started, [], 'the probe starts nothing');
 });
 
 // #PACT-91 C-U1: the pick on arm64, on an Intel Mac and under emulation, and the arches it refuses.

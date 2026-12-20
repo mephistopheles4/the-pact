@@ -11,6 +11,7 @@ import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import { renderStage, runCore } from './gate-run.mjs';
 import { stage } from './payload.mjs';
+import { SETTINGS as RENDER_SETTINGS } from '../render-core.mjs';
 import { RENDER, REPO, SEAM_A, applyDiff, assertFails, assertPasses, lastLine, moduleResult, withOffer, withoutOpenMarks } from './text.mjs';
 import { read, tempDir, writeTree } from './tree.mjs';
 
@@ -558,9 +559,7 @@ test('an auto-compact window of 0 still prints as a number, and the rules keep t
 
 // PACT-116 C3: the closed list of settings, so the unknown-setting refusals cover every other name.
 test('the renderer declares exactly six settings', () => {
-  const table = /const SETTINGS = new Map\(.*\[\n([\s\S]*?)\n\]\)\);/.exec(readFileSync(join(REPO, 'gate', 'render-core.mjs'), 'utf8'));
-  assert.ok(table, 'the renderer declares its settings in the expected form');
-  assert.deepEqual([...table[1].matchAll(/^  \['([a-z-]+)', /gm)].map(m => m[1]), ['usage-pause', 'usage-pause-session', 'auto-compact-window', 'agent-identity', 'setup-offer', 'password-manager']);
+  assert.deepEqual([...RENDER_SETTINGS.keys()], ['usage-pause', 'usage-pause-session', 'auto-compact-window', 'agent-identity', 'setup-offer', 'password-manager']);
 });
 
 // #603 C8, #PACT-122 #PACT-119 C9, PACT-271, PACT-287 S3.D13: agent-identity fills its guidance in the raw render when on, and empties it when off (harness rendering adapts per provider and strips unknown providers).

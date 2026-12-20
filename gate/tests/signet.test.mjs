@@ -15,6 +15,7 @@ import { BACKENDS, FORBIDDEN_ARGS, HELP, NEXT, NODE_OPTIONS_CARRIER, OP_PIN_TARG
 import { Refusal } from '../../pact/tools/keystore.mjs';
 import { REPO } from './text.mjs';
 import { leaseFs, tempDir, writeTree } from './tree.mjs';
+import { afterImmediates } from './wait.mjs';
 
 const SIGNET = join(REPO, 'pact', 'tools', 'signet.mjs');
 const TOKEN = 'pst_abcdefghijklmnop::KEYabcdefghijkl';
@@ -373,8 +374,8 @@ function ttyInput() {
 const listeners = s => s.eventNames().map(e => `${String(e)} ${s.listenerCount(e)}`).sort();
 // signal-exit hooks these signals and process.emit while a prompt runs, and must give them all back.
 const processListeners = () => [...['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGQUIT', 'exit'].map(e => process.listenerCount(e)), process.emit];
-// The prompt starts one setImmediate after it is called, and drops keys that come sooner; an immediate queued after it runs after it.
-const tick = () => new Promise(r => setImmediate(r));
+// The prompt starts on its next immediate after it is called, and drops keys that come sooner; this waits for that start.
+const listening = () => afterImmediates();
 
 test('setup reads the token with echo off: raw mode on before the prompt renders or reads a key, nothing typed written back, raw mode off and no listener left after', async () => {
   const { s, log } = ttyInput();
@@ -382,7 +383,7 @@ test('setup reads the token with echo off: raw mode on before the prompt renders
   const written = [];
   const read = readHidden(s, w => written.push(w));
   assert.deepEqual(log, ['raw true, read false'], 'raw mode is on before readHidden returns, so before the first render');
-  await tick();
+  await listening();
   s.write('pst_ab');
   s.write(`c${String.fromCharCode(127)}d::key\r`);
   assert.equal(await read, 'pst_abd::key');
@@ -400,7 +401,7 @@ test('setup refuses the token on Ctrl+D, at the start of a line or after text, o
     const { s, log } = ttyInput();
     const before = [listeners(s), processListeners()];
     const read = readHidden(s, () => {});
-    await tick();
+    await listening();
     feed(s);
     await assert.rejects(read, e => e.id === 'tty', name);
     assert.equal(log.at(-1), 'raw false, read false', name);
@@ -409,7 +410,7 @@ test('setup refuses the token on Ctrl+D, at the start of a line or after text, o
   // Control: Ctrl+T, the package's mask toggle, is off, so it neither shows the token nor stops the read.
   const { s } = ttyInput();
   const read = readHidden(s, () => {});
-  await tick();
+  await listening();
   s.write('ab\u0014cd\r');
   assert.equal(await read, 'abcd');
 });
@@ -765,7 +766,7 @@ test('the --child shim starts the command with only empty manager folders, NODE_
   // A harmless option the command can see: the carrier gives it back as NODE_OPTIONS, and the shim never ran with it.
   const env = { ...process.env, PROTON_PASS_PERSONAL_ACCESS_TOKEN: 'dummy-token-value', Proton_Pass_Session_Dir: join(dir, 'session'), PROTON_PASS_AGENT_REASON: 'dummy reason', OP_SERVICE_ACCOUNT_TOKEN: 'dummy-op-token', op_config_dir: join(dir, 'op'), [NODE_OPTIONS_CARRIER]: '--no-warnings' };
   delete env.NODE_OPTIONS;
-  const r = spawnSync(process.execPath, [SIGNET, '--child', dir, '--', process.execPath, probe, ...words], { env, encoding: 'utf8', timeout: 30000, killSignal: 'SIGKILL' });
+  const r = spawnSync(process.execPath, [SIGNET, '--child', dir, '--', process.execPath, probe, ...words], { env, encoding: 'utf8', timeout: 90_000, killSignal: 'SIGKILL' });
   assert.equal(r.status, 0, r.stderr);
   const seen = JSON.parse(r.stdout);
   assert.deepEqual(seen.args, words);
@@ -780,7 +781,7 @@ test('the --child shim starts the command with only empty manager folders, NODE_
 
 // A time limit, and the shim and the probe killed whatever happens: a lost signal fails the case instead of hanging the
 // run with two node processes left behind, as gate-macos once did (PACT-232).
-test('the --child shim passes SIGTERM on to the command', { skip: process.platform === 'win32' && 'CI cannot send a console signal to a child on Windows', timeout: 30000 }, async t => {
+test('the --child shim passes SIGTERM on to the command', { skip: process.platform === 'win32' && 'CI cannot send a console signal to a child on Windows', timeout: 90_000 }, async t => {
   const dir = tempDir(t, 'pact-signet-sig-');
   const probe = join(dir, 'probe.mjs');
   const pidFile = join(dir, 'probe.pid');

@@ -31,3 +31,43 @@ export async function until(check, what, ...more) {
     await new Promise(done => realSetTimeout(done, EVERY_MS));
   }
 }
+
+/**
+ * The timers a page or program under test runs on, read when it is called: a test that mocks the clock with t.mock.timers
+ * first hands its code the mocked ones. This module is the one place a test names a timer.
+ */
+export const timersNow = () => ({ setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout });
+
+/**
+ * Resolves after every immediate queued before it has run: an order, not a time. For code that starts on its next immediate,
+ * such as a prompt that drops keys sent sooner, this waits for that start and for nothing else.
+ */
+export const afterImmediates = () => new Promise(done => setImmediate(done));
+
+/** One pass over the input that copies each character: work that grows in step with its length, whatever the characters. */
+const linearPass = input => {
+  const parts = [];
+  for (let i = 0; i < input.length; i++) parts.push(input[i]);
+  return parts.join('').length;
+};
+
+/**
+ * How many times longer `run` takes on `input` than a linear pass does on the same input, in the same process (PACT-223),
+ * for code whose own work can't be counted from outside, such as a native regular expression, and that a product time limit
+ * bounds, such as the guard hook's timeout. On a slow runner both sides are slow alike, so the ratio holds where a fixed limit
+ * in ms did not. Noise only ever adds time, so each side counts its least time: the linear pass over five passes always, and
+ * `run` over up to `tries`, measured again only while its ratio is at `limit`. This is the one stopwatch the gate's tests
+ * use, kept here with the shared waits so the hygiene guard holds every test file to none (PACT-319).
+ */
+export function ratioToLinear(run, input, limit, tries = 3) {
+  const time = f => {
+    const started = performance.now();
+    f(input);
+    return performance.now() - started;
+  };
+  let linearMs = Infinity;
+  for (let i = 0; i < 5; i++) linearMs = Math.min(linearMs, time(linearPass));
+  let ms = Infinity;
+  for (let i = 0; i < tries && ms / linearMs >= limit; i++) ms = Math.min(ms, time(run));
+  return { ratio: ms / linearMs, ms, linearMs };
+}
