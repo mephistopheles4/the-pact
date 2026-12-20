@@ -10,7 +10,9 @@ shared under CC BY-SA 4.0. No requirement text is copied: read each
 chapter's requirements at the link.
 
 Read it after the project's threat model and `threat-model.md`, never in
-their place, when the change touches a surface a chapter covers. It adds
+their place: adversarial-lens when the change touches a surface a chapter
+covers, data-lens when its inventory holds a secret, or an item stored or
+sent past a boundary. It adds
 requirements to ask about; it never clears a finding.
 
 | Chapter | Title |

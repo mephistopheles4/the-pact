@@ -3,8 +3,10 @@
 Source: LINDDUN, by the DistriNet research unit, KU Leuven, "Privacy threat
 types", fetched 2026-12-20: <https://linddun.org/threat-types/>.
 Licence: the site states none ("Copyright © 2026 DistriNet, KU Leuven"), so
-this page quotes only the seven threat-type names as that page writes them,
-and links each type's section there for its definition.
+this page quotes only the seven threat-type names as that page's overview
+writes them, and links each type's section there for its definition. The
+sections spell three of them differently: NON-REPUDIATION, UNAWARENESS &
+UNINTERVENABILITY and NON-COMPLIANCE.
 
 Read it after the project's threat model and `threat-model.md`, never in
 their place, when the change's data includes personal data. It adds a kind
