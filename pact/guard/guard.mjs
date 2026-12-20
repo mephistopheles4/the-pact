@@ -4,7 +4,9 @@
 // rules.json and, while agent-identity is on, the identity checks, which read
 // what the install wrote: the environment, the agent gitconfig, gh-app-auth's
 // config and the record of their sha256 values. It reads them as data: it
-// spawns nothing, writes nothing, sends nothing.
+// spawns nothing, writes nothing, sends nothing. Codex's config.toml it reads
+// through the TOML parser in the pact's packages, loaded for a Codex call's
+// state check and never for another harness's call.
 //
 // Every failure is thrown as a GuardFailure with a code from the wrappers'
 // closed list, so a wrapper can answer deny with fixed text. Nothing from the
@@ -2053,92 +2055,116 @@ function wantedEnv(pactDir, provider, isWin) {
 /** Codex's config file, under the home the pact folder sits in, where the install writes its environment. */
 const CODEX_CONFIG = '.codex/config.toml';
 const CODEX_CONFIG_MAX = 1024 * 1024;
-/** One segment of a TOML key: bare, basic-quoted with no escape, or literal-quoted. */
-const TOML_KEY_SEG = /^\s*(?:"([^"\\]*)"|'([^']*)'|([A-Za-z0-9_-]+))\s*/;
+/** A project config file's limit, checked before it is parsed (PACT-315 D5a). */
+const CODEX_PROJECT_MAX = 64 * 1024;
 
-/** A dotted TOML key's segments, or null for one this reader doesn't follow. @param {string} text @returns {string[] | null} */
-function tomlKeyPath(text) {
-  const segs = [];
-  let rest = text;
-  for (;;) {
-    const m = TOML_KEY_SEG.exec(rest);
-    if (!m) return null;
-    segs.push(m[1] ?? m[2] ?? m[3]);
-    rest = rest.slice(m[0].length);
-    if (rest === '') return segs;
-    if (rest[0] !== '.') return null;
-    rest = rest.slice(1);
+/** The TOML parser that wouldn't load: `next` is the NEXT: line the deny ends with (PACT-315 D4). */
+class TomlMissing extends Error {
+  constructor(/** @type {string} */ next) {
+    super('the TOML parser would not load');
+    this.next = next;
+  }
+}
+/** @type {((text: string) => any) | null} */
+let parseOnce = null;
+
+/**
+ * The TOML parser, smol-toml, loaded through the pact's one loader, `deps-load.mjs` beside the guard's folder, only
+ * when a Codex call's state check first needs it: Claude Code's and Antigravity's calls load neither. TomlMissing when
+ * either won't load: with the loader there, its DEPS_NEXT; with no loader, the install is damaged, so the state
+ * check's own NEXT.
+ */
+function tomlParser() {
+  if (parseOnce !== null) return parseOnce;
+  let loader;
+  try {
+    loader = process.getBuiltinModule('node:module').createRequire(import.meta.url)('../deps-load.mjs');
+  } catch {
+    throw new TomlMissing(STATE_NEXT);
+  }
+  try {
+    parseOnce = loader.depsRequire('smol-toml').parse;
+  } catch {
+    throw new TomlMissing(loader.DEPS_NEXT);
+  }
+  return /** @type {(text: string) => any} */ (parseOnce);
+}
+
+/**
+ * A config file's values as the TOML parser reads them: each table an object with no prototype, so a key such as
+ * `__proto__` is an ordinary key. Null for bytes that aren't UTF-8 or text the parser refuses (a lone carriage return
+ * included, as TOML and Codex's reader refuse it). TomlMissing goes to the caller. The parser's message is dropped: it
+ * can quote the file, whose set table can hold a secret.
+ * @param {Buffer} bytes @returns {Record<string, any> | null}
+ */
+function tomlValues(bytes) {
+  const parse = tomlParser();
+  try {
+    return parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+  } catch {
+    return null;
   }
 }
 
+/** Whether a parsed TOML value is a table. @param {unknown} v @returns {v is Record<string, any>} */
+const isTable = v => typeof v === 'object' && v !== null && !Array.isArray(v) && !(v instanceof Date);
+
 /**
- * A one-line TOML string's value: a basic string, where only `\\` reads as itself (the install escapes nothing else,
- * so any other escape doesn't match), or a literal string. Null for anything else.
- * @param {string} text
+ * Whether any key in a parsed TOML value, at any depth (tables, inline tables, and tables in arrays), passes `test`.
+ * @param {unknown} value @param {(key: string) => boolean} test
  */
-function tomlLineString(text) {
-  const m = /^"((?:[^"\\]|\\.)*)"\s*(?:#.*)?$/.exec(text) ?? /^'([^']*)'\s*(?:#.*)?$/.exec(text);
-  if (!m) return null;
-  return text.startsWith('"') ? m[1].replace(/\\(.)/g, (_, c) => (c === '\\' ? '\\' : '\u0000')) : m[1];
-}
-
-/** A one-line TOML array of one-line strings, or null. @param {string} text @returns {string[] | null} */
-function tomlLineStrings(text) {
-  const m = /^\[(.*)\]\s*(?:#.*)?$/.exec(text);
-  if (!m) return null;
-  const inner = m[1].trim().replace(/,$/, '');
-  if (inner === '') return [];
-  const items = inner.split(',').map(s => tomlLineString(s.trim()));
-  return items.every(s => s !== null) ? /** @type {string[]} */ (items) : null;
+function tomlAnyKey(value, test) {
+  const stack = [value];
+  while (stack.length > 0) {
+    const v = stack.pop();
+    if (Array.isArray(v)) for (const x of v) stack.push(x);
+    else if (isTable(v))
+      for (const [k, x] of Object.entries(v)) {
+        if (test(k)) return true;
+        stack.push(x);
+      }
+  }
+  return false;
 }
 
 /**
- * Codex's config file as its environment reads (PACT-254 S5.2, PACT-260): the `[shell_environment_policy.set]`
- * table's one-line strings, the root `allow_login_shell`, and the keys an include list or "include" filters keep.
- * The reader takes the forms the install reads: quoted or bare keys, basic or literal one-line strings. Null for a
- * file that is missing, a link, too big, unreadable, or holding a multi-line string.
+ * Codex's config file as its environment reads (PACT-254 S5.2, PACT-260, PACT-315 D5): the
+ * `shell_environment_policy.set` table's strings (any other value as null), the root `allow_login_shell` as its value,
+ * and the keys an include list or "include" filters keep; an include list or filters that aren't strings, or a policy
+ * that isn't a table, leave the includes unread. Null for a file that is missing, a link, too big, or unreadable as
+ * TOML. TomlMissing goes to the caller.
  * @param {string} home
  */
 function codexPolicy(home) {
   const bytes = readRegular(`${home}/${CODEX_CONFIG}`, CODEX_CONFIG_MAX);
-  // A multi-line string can hide a line this reader would take as a key, so a file holding one isn't read.
-  if (bytes === null || /"""|'''/.test(bytes.toString('utf8'))) return null;
+  if (bytes === null) return null;
+  const root = tomlValues(bytes);
+  if (root === null) return null;
   /** @type {Map<string, string | null>} */
   const set = new Map();
-  /** @type {string[] | null} */
-  let table = [];
-  /** @type {string | null} */
-  let login = null;
   /** @type {string[]} */
   const includes = [];
   let includesUnread = false;
-  for (const raw of bytes.toString('utf8').replace(/^\uFEFF/, '').split(/\r?\n/)) {
-    const line = raw.trim();
-    if (line === '' || line.startsWith('#')) continue;
-    if (line.startsWith('[')) {
-      const end = line.indexOf(']');
-      table = line.startsWith('[[') || end < 0 ? null : tomlKeyPath(line.slice(1, end));
-      continue;
+  const policy = root.shell_environment_policy;
+  if (isTable(policy)) {
+    const table = policy.set;
+    if (isTable(table)) for (const [k, v] of Object.entries(table)) set.set(k, typeof v === 'string' ? v : null);
+    if (Object.hasOwn(policy, 'include_only')) {
+      const list = policy.include_only;
+      if (Array.isArray(list) && list.every(p => typeof p === 'string')) includes.push(...list);
+      else includesUnread = true;
     }
-    const eq = line.indexOf('=');
-    const key = table && eq > 0 ? tomlKeyPath(line.slice(0, eq)) : null;
-    if (!table || !key) continue;
-    const at = [...table, ...key];
-    const value = line.slice(eq + 1).trim();
-    const policy = at[0] === 'shell_environment_policy';
-    if (at.length === 1 && at[0] === 'allow_login_shell') login = value.replace(/\s*#.*$/, '');
-    else if (policy && at.length === 3 && at[1] === 'set' && !set.has(at[2])) set.set(at[2], tomlLineString(value));
-    else if (policy && at.length === 2 && at[1] === 'include_only') {
-      const list = tomlLineStrings(value);
-      if (list === null) includesUnread = true;
-      else includes.push(...list);
-    } else if (policy && at[1] === 'filters') {
-      const v = at.length === 3 ? tomlLineString(value) : null;
-      if (v === 'include') includes.push(at[2]);
-      else if (v !== 'exclude') includesUnread = true;
+    if (Object.hasOwn(policy, 'filters')) {
+      const filters = policy.filters;
+      if (!isTable(filters)) includesUnread = true;
+      else
+        for (const [k, v] of Object.entries(filters)) {
+          if (v === 'include') includes.push(k);
+          else if (v !== 'exclude') includesUnread = true;
+        }
     }
-  }
-  return { set, login, includes, includesUnread };
+  } else if (policy !== undefined) includesUnread = true;
+  return { set, login: root.allow_login_shell, includes, includesUnread };
 }
 
 /**
@@ -2190,20 +2216,24 @@ function identityStateLost({ provider, pactDir, env, isWin, cwd }) {
     if (typeof v !== 'string' || !ok(v)) lost.push(k);
   }
   for (const [k, v] of policy.set) if ((UNSET_GIT_KEYS.includes(k) || isOtherAppKey(k)) && v !== '') lost.push(isOtherAppKey(k) ? OTHER_APP_KEYS : k);
-  if (policy.login !== 'false') lost.push('allow_login_shell');
+  if (policy.login !== false) lost.push('allow_login_shell');
   if (policy.includesUnread || (policy.includes.length > 0 && wanted.some(([k]) => !policy.includes.some(p => envGlob(p, k))))) lost.push('include_only');
   if (projectPolicySet(cwd, home)) lost.push(PROJECT_CODEX_CONFIG);
   return [...new Set(lost)];
 }
 
 const PROJECT_CODEX_CONFIG = "a project's .codex/config.toml";
+/** The key segments that, at any depth in a project config file, set the shell's environment or the login shell (PACT-315 D5a). */
+const PROJECT_POLICY_KEYS = Object.freeze(['shell_environment_policy', 'allow_login_shell']);
 const PROJECT_DEPTH_MAX = 64;
 
 /**
  * Whether a project config file Codex reads over the home one names the shell's environment or the login shell: each
  * `.codex/config.toml` from the call's folder up to its repository's root (the first folder holding `.git`), or to the
- * filesystem's root outside a repository, the home folder's own left out. One that can't be read counts as naming them,
- * and so does a call with no absolute folder.
+ * filesystem's root outside a repository, the home folder's own left out. A file counts when any key segment in it, at
+ * any depth and with its escapes decoded, is one of those two (PACT-315 D5a); one that can't be read, is over 64 KiB or
+ * that the parser refuses counts too, and so does a call with no absolute folder. TomlMissing goes to
+ * the caller, which denies.
  * @param {string | undefined} cwd @param {string} home
  */
 function projectPolicySet(cwd, home) {
@@ -2218,8 +2248,9 @@ function projectPolicySet(cwd, home) {
         st = lstatSync(file);
       } catch {}
       if (st !== null) {
-        const bytes = readRegular(file, CODEX_CONFIG_MAX);
-        if (bytes === null || /shell_environment_policy|allow_login_shell|"""|'''/.test(bytes.toString('utf8'))) return true;
+        const bytes = readRegular(file, CODEX_PROJECT_MAX);
+        const values = bytes === null ? null : tomlValues(bytes);
+        if (values === null || tomlAnyKey(values, k => PROJECT_POLICY_KEYS.includes(k))) return true;
       }
     }
     if (existsSync(join(dir, '.git'))) return false;
@@ -2231,7 +2262,8 @@ function projectPolicySet(cwd, home) {
 }
 
 /** The fixed reason for a call refused by the state check: the keys and files, never a value. */
-const stateReason = (/** @type {string[]} */ lost, /** @type {string} */ provider) => `The pact's guard blocks this call: ${HARNESS_NAMES[/** @type {'claude'} */ (provider)]}'s agent identity is not as the install wrote it (${lost.join(', ')}). NEXT: stop and tell the owner; they run the install's dry run and then its apply in their own terminal, and restart this session.`;
+const STATE_NEXT = "NEXT: stop and tell the owner; they run the install's dry run and then its apply in their own terminal, and restart this session.";
+const stateReason = (/** @type {string[]} */ lost, /** @type {string} */ provider, next = STATE_NEXT) => `The pact's guard blocks this call: ${HARNESS_NAMES[/** @type {'claude'} */ (provider)]}'s agent identity is not as the install wrote it (${lost.join(', ')}). ${next}`;
 
 // ------------------------------------------------------------ rule table parsing
 
@@ -2637,7 +2669,14 @@ export function answerCall({ command, provider, env = process.env, tableFile = T
 
   if (bestDenyIdx < Infinity) return rowAnswer('deny', rows[bestDenyIdx]);
   if (setUp) {
-    const lost = identityStateLost({ provider, pactDir, env, isWin, cwd });
+    let lost;
+    try {
+      lost = identityStateLost({ provider, pactDir, env, isWin, cwd });
+    } catch (e) {
+      // PACT-315 D4: Codex's config file can't be read without the parser, so the state counts as lost, never allowed.
+      if (!(e instanceof TomlMissing)) throw e;
+      return { decision: 'deny', id: 'identity-state', reason: stateReason(['config.toml'], provider, e.next) };
+    }
     if (lost.length > 0) return { decision: 'deny', id: 'identity-state', reason: stateReason(lost, provider) };
   }
   if (identityDeny) return identityDeny;
