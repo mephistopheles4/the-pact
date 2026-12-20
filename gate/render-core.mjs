@@ -217,7 +217,8 @@
 import { createHash } from 'node:crypto';
 import { closeSync, constants, lstatSync, openSync, readSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { DEFAULT_COMMANDS, MARKER_RE, MAX_BYTES, PACT_COMMANDS, PACT_TOOLS, Refused, Report, SEGMENT_RE, fillSensitive, readStrictJson, scanText } from './shared.mjs';
+import { DEFAULT_COMMANDS, MARKER_RE, MAX_BYTES, PACT_COMMANDS, PACT_TOOLS, Refused, Report, SEGMENT_RE, fillSensitive, scanText } from './shared.mjs';
+import { readStrictJson } from './strict-json.mjs';
 import { DepsMissing, depsRequire } from '../pact/deps-load.mjs';
 
 // The open marks this version knows. Hard-coded, so no file can add one.

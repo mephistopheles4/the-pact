@@ -1,16 +1,21 @@
 // The shared gate module (#91): the strict JSON reader, the text scanner, the
 // safe-path test, the name filter, the report and refusal types and the marker
-// pattern live in gate/shared.mjs, and seam A and the renderer hold no copy of
+// pattern live in gate/shared.mjs, the strict JSON reader in
+// gate/strict-json.mjs (PACT-320), and seam A and the renderer hold no copy of
 // their own.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import * as shared from '../shared.mjs';
+import * as strictJson from '../strict-json.mjs';
 import { moduleFiles } from './gate-files.mjs';
 import { GATE } from './text.mjs';
 
 const SHARED = join(GATE, 'shared.mjs');
+const STRICT_JSON = join(GATE, 'strict-json.mjs');
+// What gate/strict-json.mjs holds; the rest of MOVED is gate/shared.mjs's.
+const IN_STRICT_JSON = ['readStrictJson'];
 const USERS = ['seam-a.mjs', 'render.mjs'];
 
 // Every piece that moved, by its declared name.
@@ -42,11 +47,12 @@ function ownCopies(text) {
 }
 
 test('the shared module exports every moved piece', () => {
-  for (const name of MOVED) assert.ok(Object.hasOwn(shared, name), `${name} is not exported`);
+  for (const name of MOVED) assert.ok(Object.hasOwn(IN_STRICT_JSON.includes(name) ? strictJson : shared, name), `${name} is not exported`);
 });
 
-test('the shared module declares every moved piece itself', () => {
-  assert.deepEqual(ownCopies(readFileSync(SHARED, 'utf8')), MOVED);
+test('the shared module and the strict JSON reader declare every moved piece themselves', () => {
+  assert.deepEqual(ownCopies(readFileSync(SHARED, 'utf8')), MOVED.filter(n => !IN_STRICT_JSON.includes(n)));
+  assert.deepEqual(ownCopies(readFileSync(STRICT_JSON, 'utf8')), IN_STRICT_JSON);
 });
 
 // A user's own files: the module, and its core once it has one (#155).
@@ -63,9 +69,15 @@ test('bad case: a copy planted back into seam A is caught', () => {
   assert.deepEqual(ownCopies(planted), ['MAX_BYTES', 'scanText']);
 });
 
-test("the shared module loads only node: built-ins and the pact's package loader, and nothing from the gate", () => {
-  const imports = readFileSync(SHARED, 'utf8')
-    .split('\n')
-    .filter(l => /^\s*import\b/.test(l) || /\bimport\s*\(|\brequire\s*\(/.test(l));
-  for (const line of imports) assert.match(line, /^import \{[A-Za-z0-9_, ]+\} from '(?:node:[a-z]+|\.\.\/pact\/deps-load\.mjs)';$/, line);
+const importLines = file => readFileSync(file, 'utf8')
+  .split('\n')
+  .filter(l => /^\s*import\b/.test(l) || /\bimport\s*\(|\brequire\s*\(/.test(l));
+
+// PACT-320: the Scriptorium page bundles gate/shared.mjs, so it loads nothing.
+test('the shared module loads nothing', () => {
+  assert.deepEqual(importLines(SHARED), []);
+});
+
+test("the strict JSON reader loads only the pact's package loader and the shared module", () => {
+  for (const line of importLines(STRICT_JSON)) assert.match(line, /^import \{[A-Za-z0-9_, ]+\} from '(?:\.\.\/pact\/deps-load\.mjs|\.\/shared\.mjs)';$/, line);
 });

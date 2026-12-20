@@ -64,7 +64,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { CONFIG_REL, DEFAULT_COMMANDS, DEFAULT_CONFIG_DIR, PACT_COMMANDS, RECORD_REL, Refusal, parseRecord } from '../gate/install-core.mjs';
 import { KNOWN_REL, chooseHarnesses, configHarnesses, parseKnown, resolveHarnesses } from '../gate/harnesses.mjs';
 import { renderHarnesses, tierRows } from '../gate/harness-render.mjs';
-import { CLEANER_ASK, CLEANER_DENY, isInvisible, isRefused, readStrictJson, Refused, Report, scanText } from '../gate/shared.mjs';
+import { CLEANER_ASK, CLEANER_DENY, isInvisible, isRefused, Refused, Report, scanText } from '../gate/shared.mjs';
+import { readStrictJson } from '../gate/strict-json.mjs';
 import { DEPS_NEXT, DepsMissing, depsRequire } from '../pact/deps-load.mjs';
 import { DEFAULT_PARTS, PART_MARKS, acrossColumn, acrossRows, compileParts, compilePlaybook, compilePlaybooks, copyParts, modelsProblems, partsProblems, partsTexts, dropRetired, reconcileTiers, RETIRED_AGENTS, sensitiveSetting, skillsProblems, upgradeParts } from './parts.mjs';
 
@@ -120,8 +121,10 @@ function markMarkup(root) {
 }
 
 const DATA_SLOT = '__pact_data__';
-// The folders of the root the page's script may be bundled from (PACT-320).
+// The folders of the root the page's script may be bundled from, and the one
+// file outside them it may take (PACT-320, the lead's decision 428).
 const BUNDLE_DIRS = Object.freeze(['builder/', 'gate/', 'harnesses/']);
+const BUNDLE_FILES = Object.freeze(['pact/guard/env-glob.mjs']);
 
 /** A refusal of the page's own script, which the command line prints with NEXT_FOR.bundle. */
 export class PageRefused extends Error {}
@@ -181,8 +184,8 @@ export function pageCode(root, text) {
     else process.env.PATH = path;
     process.chdir(cwd);
   }
-  const outside = Object.keys(r.metafile.inputs).filter(k => k !== 'builder/scriptorium.mjs' && !BUNDLE_DIRS.some(d => k.startsWith(d)));
-  if (outside.length) refusePage(`the page's script took ${outside[0]}, which lies outside ${BUNDLE_DIRS.join(', ')} in the root`);
+  const outside = Object.keys(r.metafile.inputs).filter(k => !BUNDLE_FILES.includes(k) && !BUNDLE_DIRS.some(d => k.startsWith(d)));
+  if (outside.length) refusePage(`the page's script took ${outside[0]}, which lies outside ${[...BUNDLE_DIRS, ...BUNDLE_FILES].join(', ')} in the root`);
   if (Object.values(r.metafile.outputs).some(o => o.exports.length)) refusePage('builder/scriptorium.mjs exports, which the page cannot carry');
   const code = r.outputFiles[0].text;
   if (code.split(JSON.stringify(DATA_SLOT)).length !== 2) refusePage('the bundled page script does not hold the data slot exactly once');
