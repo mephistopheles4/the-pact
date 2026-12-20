@@ -1785,7 +1785,7 @@ test('C8: commands and commandsOff are coupled under Leave as is and save cleanl
   s.commands = ['help', 'scry', 'finis', 'decipher', 'trace', 'banish', 'chronicle', 'inscribe', 'winnow', 'augur'];
   const allDefaultsOnly = JSON.parse(L.keepFolderKeys(L.buildFiles(s), '{"schema":1,"commands":["scry","make-it-so"],"commandsOff":["banish"]}').files[0].text);
   assert.deepEqual(allDefaultsOnly.commands, [], 'coupled keepFolderKeys drops unticked make-it-so and stale scry');
-  assert.equal(Object.hasOwn(allDefaultsOnly, 'commandsOff'), false, 'coupled keepFolderKeys drops stale commandsOff when all 9 defaults are enabled');
+  assert.equal(Object.hasOwn(allDefaultsOnly, 'commandsOff'), false, 'coupled keepFolderKeys drops stale commandsOff when all 10 defaults are enabled');
 
   s.commands = ['help', 'scry', 'decipher', 'trace', 'chronicle', 'inscribe', 'winnow', 'augur'];
   const edited = JSON.parse(L.keepFolderKeys(L.buildFiles(s), '{"schema":1,"commands":["scry","make-it-so"],"commandsOff":["help"]}').files[0].text);
