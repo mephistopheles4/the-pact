@@ -761,7 +761,8 @@ It installs these files in your home folder:
 - `.claude/agents/`, nine agents: the eight lenses and `scout`;
 - `.pact/review.md`, the review procedure the rules file points to before any
   lens runs, `.pact/posting.md` beside it, the posting procedure it points to
-  before any post, and `.pact/review-diagrams.md`, its diagram format. If
+  before any post, `.pact/tree-check.md`, the tree check it runs on Codex,
+  and `.pact/review-diagrams.md`, its diagram format. If
   any of these files, unlisted in the install record, is already there, the install refuses and changes nothing: move your file out of the way;
 - `.claude/commands/pact/scriptorium.md`, always, `.claude/commands/pact/<name>.md` for
   each default command not in `commandsOff` and each opt-in command in `commands`,

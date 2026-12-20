@@ -77,6 +77,8 @@ const REVIEW_DIAGRAMS_DEST = '.pact/review-diagrams.md';
 // The posting procedure (PACT-335): one file, by exact path, beside the review file.
 const POSTING_FILE = 'pact/posting.md';
 const POSTING_DEST = '.pact/posting.md';
+const TREE_CHECK_FILE = 'pact/tree-check.md';
+const TREE_CHECK_DEST = '.pact/tree-check.md';
 // Multi-workflow playbooks (PACT-142): pact/workflows/<id>.md installs to .pact/workflows/<id>.md.
 const WORKFLOW_DEFAULT_FILE = 'pact/workflows/software-delivery.md';
 const WORKFLOW_STEM_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
@@ -675,6 +677,8 @@ function classify(root, report) {
         installs.push({ file: rel, dest: REVIEW_DIAGRAMS_DEST });
       } else if (rel === POSTING_FILE) {
         installs.push({ file: rel, dest: POSTING_DEST });
+      } else if (rel === TREE_CHECK_FILE) {
+        installs.push({ file: rel, dest: TREE_CHECK_DEST });
       } else if (rel === 'pact/deps-load.mjs') {
         // The one loader for the pact's npm packages (PACT-297): beside .pact/deps/, always installed with them.
         installs.push({ file: rel, dest: '.pact/deps-load.mjs' });

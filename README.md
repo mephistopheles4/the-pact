@@ -102,6 +102,7 @@ Their reports go into the work's record word for word. The agent sorts the findi
 | `pact/rules.md` | The rules: the moves, how much checking, the lenses, the qualities that matter, and when to stop |
 | `pact/review.md` | The review procedure a session reads before it runs a lens |
 | `pact/posting.md` | The posting procedure a session reads before it posts to the record |
+| `pact/tree-check.md` | The tree check a Codex session runs around each lens and `scout` pass |
 | `pact/agents/` | The lenses, in pairs, and `scout`, the search helper |
 | `pact/commands/` | The pact commands (`/pact:<name>` in Claude Code, `pact-<name>` in skill harnesses): `/pact:scriptorium` is always on, ten defaults (`help`, `scry`, `finis`, `decipher`, `trace`, `banish`, `chronicle`, `inscribe`, `winnow`, `augur`) install unless listed in `commandsOff`, and `/pact:make-it-so` is opt-in via `commands` |
 | `pact/hooks/` | The auto-compact hook, installed by default (turn it off with `auto-compact-window` set to `0`): it asks a session to keep a hand-off file and puts it back after compaction. It needs Claude Code 2.1.318 or later |
