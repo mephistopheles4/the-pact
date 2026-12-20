@@ -16,6 +16,7 @@ import { DEFAULT_PARTS, MODEL_RE, agentModelOf, modelChoiceOk, PART_MARKS, compi
 import { BUILDER_KIT, CLEANER_ASK, CLEANER_DENY, KIT_RULES_REL, PACT_COMMANDS, PACT_TOOLS, expectedCopySet, isStaged } from '../install-core.mjs';
 import { GATE, RENDER, REPO, lastLine } from './text.mjs';
 import { tempDir } from './tree.mjs';
+import { until } from './wait.mjs';
 
 const WIN = process.platform === 'win32';
 const PAGE = readFileSync(join(REPO, PAGE_REL), 'utf8');
@@ -1603,7 +1604,7 @@ test('PACT-169 C9: a frozen copy of the current default is tied to it, an older 
   P.button(P.ids.actions, 'Export').click();
   assert.match(P.ids.output.text, /Differs from the pact's default: cost-limits\. A save writes these; every other part follows the default\./);
   P.button(P.ids.output, 'Save to a folder').click();
-  for (let i = 0; i < 20; i++) await new Promise(r => setTimeout(r, 0));
+  await until(() => /Saved \d+ files/.test(P.ids.output.text), 'the save ends');
   assert.equal(written['config.json.bak'], oldConfig);
   assert.equal(written['builder.json.bak'], oldBuilder);
   assert.deepEqual(JSON.parse(written['config.json']).edits, [{ mark: 'cost-limits', op: 'replace', file: 'cost-limits.md' }]);
@@ -1701,8 +1702,8 @@ test('stub page: a shared file opened in Presets starts its agent file rows unti
   const doc = { schema: 1, title: 'Shared', moves: L.PACT.parts.defaults.moves, agentFiles: { scout: '---\nname: scout\ndescription: Looks.\n---\n\nBody.\n' } };
   input.files = [{ name: 'shared.json', text: async () => JSON.stringify(doc) }];
   input.listeners.change.forEach(f => f({}));
-  for (let i = 0; i < 10; i++) await new Promise(r => setTimeout(r, 0));
   const box = label => P.find(P.ids.presets, n => n.tag === 'input' && n.attrs['aria-label'] === `Take ${label}`)[0];
+  await until(() => box('Agent file: scout'), 'the file is read and its parts offered');
   assert.equal(box('Agent file: scout').checked, false);
   assert.equal(box('The moves').checked, true);
 });
@@ -1889,8 +1890,7 @@ test('stub page: the poster row is off by default and says what it does; a share
   const input = P.find(P.ids.presets, n => n.tag === 'input' && n.attrs['aria-label'] === 'Open a builder file')[0];
   input.files = [{ name: 'shared.json', text: async () => JSON.stringify({ schema: 1, moves: L.PACT.parts.defaults.moves, tools: [] }) }];
   input.listeners.change.forEach(f => f({}));
-  for (let i = 0; i < 10; i++) await new Promise(r => setTimeout(r, 0));
-  assert.match(P.ids.presets.text, /a builder file never turns a tool on/, 'the file was read and refused');
+  await until(() => /a builder file never turns a tool on/.test(P.ids.presets.text), 'the file was read and refused');
   P.button(P.ids.actions, 'Export').click();
   assert.match(P.ids.output.text, /"tools": \[\s*"poster"\s*\]/);
 });
@@ -1907,8 +1907,7 @@ test('stub page: every checkbox under Settings and in a shared file\'s Presets s
   const input = P.find(P.ids.presets, n => n.tag === 'input' && n.attrs['aria-label'] === 'Open a builder file')[0];
   input.files = [{ name: 'shared.json', text: async () => JSON.stringify({ schema: 1, moves: L.PACT.parts.defaults.moves }) }];
   input.listeners.change.forEach(f => f({}));
-  for (let i = 0; i < 10; i++) await new Promise(r => setTimeout(r, 0));
-  assert.ok(boxes(P.ids.presets).length >= 1, 'a part to take');
+  await until(() => boxes(P.ids.presets).length >= 1, 'a part to take');
   assert.equal(labelled(P.ids.presets).length, boxes(P.ids.presets).length);
 });
 
@@ -1939,8 +1938,10 @@ test('stub page: Save to a picked folder keeps its commands list, and writes not
     const P = bootPage({ picker: true, folder });
     change(P);
     P.button(P.ids.actions, 'Export').click();
+    const before = P.ids.output.text;
     P.button(P.ids.output, 'Save to a folder').click();
-    for (let i = 0; i < 20; i++) await new Promise(r => setTimeout(r, 0));
+    // Every way the save ends sets its status line, which changes the output's text.
+    await until(() => P.ids.output.text !== before, 'the save ends');
     return folder.written;
   };
   // The page starts from Level 3 · Full, the default configuration, so an untouched save takes it as its base and sets nothing else (PACT-169).
@@ -2778,8 +2779,10 @@ test('stub page: a builder file that sets checkpoint-stops shows the note at boo
     P.button(P.ids.actions, 'Presets').click();
     const input = P.find(P.ids.presets, n => n.tag === 'input' && n.attrs['aria-label'] === 'Open a builder file')[0];
     input.files = [{ name: 'shared.json', text: async () => JSON.stringify(doc) }];
+    const before = P.ids.presets.text;
     input.listeners.change.forEach(f => f({}));
-    for (let i = 0; i < 10; i++) await new Promise(r => setTimeout(r, 0));
+    // Opened or refused, the file redraws the presets view.
+    await until(() => P.ids.presets.text !== before, 'the file is opened or refused');
     return P.ids.presets.text;
   };
   assert.match(await opened({ schema: 1, tiers: ONE_TIER, settings: { 'checkpoint-stops': false } }), note, 'the take view carries the note');
@@ -2986,8 +2989,7 @@ test('PACT-142: DEFAULT_PARTS.playbooks compiles routing index and deterministic
   const fileIn = P.find(P.ids.presets, n => n.tag === 'input' && n.attrs['aria-label'] === 'Open a builder file')[0];
   fileIn.files = [{ name: 'pb.json', text: async () => JSON.stringify({ schema: 1, playbooks: builderDoc.playbooks }) }];
   fileIn.listeners.change.forEach(f => f({}));
-  for (let i = 0; i < 10; i++) await new Promise(r => setTimeout(r, 0));
-  assert.match(P.ids.presets.text, /3 playbooks/);
+  await until(() => /3 playbooks/.test(P.ids.presets.text), 'the file is read');
   assert.match(P.ids.presets.text, /Social Media Post: Launches and threads/);
 });
 
@@ -3171,7 +3173,7 @@ test('PACT-143 C2: dismissible orientation strip with 3-step guide, chat callout
 });
 
 // PACT-143 C3: Plain-English runPreview(), skillRunKind() highlighting, and inline Table / Step-by-step toggle.
-test('PACT-143 C3: runPreview and skillRunKind resolve stageCell overrides, conditional offers, and inline Step-by-step view', async () => {
+test('PACT-143 C3: runPreview and skillRunKind resolve stageCell overrides, conditional offers, and inline Step-by-step view', async t => {
   const s = L.initialState();
   const quick = L.runPreview(s, 'software-delivery', 'quick', false);
   assert.equal(quick.playbook.id, 'software-delivery');
@@ -3218,6 +3220,8 @@ test('PACT-143 C3: runPreview and skillRunKind resolve stageCell overrides, cond
   assert.equal(smRoute.steps[0].modelText, DEFAULT_PARTS.playbooks[1].graph.stages[0].sensitiveText);
 
   // Clicking sensitive route on #wf-bar keeps single active fill cleanly on the route chip (not competing with base tier chip).
+  // The page's run waits on its own timers; the clock is mocked before the page takes setTimeout, and the test moves it (PACT-319).
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
   const P = bootPage();
   assert.equal(P.button(P.ids.wf, 'Preview'), undefined, 'redundant #wf-bar Preview button is removed');
   assert.equal(P.ids.preview, undefined, 'redundant #preview dialog is removed');
@@ -3269,7 +3273,11 @@ test('PACT-143 C3: runPreview and skillRunKind resolve stageCell overrides, cond
     };
   }
   P.button(P.ids.wf, '▶ Run it through').click();
-  await new Promise(r => setTimeout(r, 750));
+  const firedOf = (id, cls) => fired.findIndex(x => x.id === id && x.cls === cls);
+  await until(() => {
+    t.mock.timers.tick(20);
+    return firedOf('plan-grill-with-docs', 'wf-fired') >= 0 && firedOf('plan-eagle-eye', 'wf-fired-offer') >= 0;
+  }, 'the run pulses both Plan skills');
   const iGrill = fired.findIndex(x => x.id === 'plan-grill-with-docs' && x.cls === 'wf-fired');
   const iEagle = fired.findIndex(x => x.id === 'plan-eagle-eye' && x.cls === 'wf-fired-offer');
   assert.ok(iGrill >= 0, 'active used skill pulses with .wf-fired');
@@ -3292,6 +3300,7 @@ test('PACT-143 C4: playbook switcher keeps untouched layout clean, skillStatus n
   assert.equal(L.skillStatus('/ship', s, fakePact), 'installed', 'leading slash stripped when checking PACT.yours.commands');
   assert.equal(L.skillStatus('never-installed', s, fakePact), 'missing');
 
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
   const P = bootPage();
   const unscannedCard = P.find(P.ids.wf, n => cardClasses(n).includes('wf-skill') && n.dataset.id === 'plan-eagle-eye')[0];
   assert.ok(!cardClasses(unscannedCard).includes('wf-skill--missing'), 'un-scanned card carries no amber missing border');
@@ -3316,7 +3325,6 @@ test('PACT-143 C4: playbook switcher keeps untouched layout clean, skillStatus n
   const pbSelect = P.find(P.ids.wf, n => n.tag === 'select' && n.attrs['aria-label'] === 'Active playbook')[0];
   pbSelect.value = 'social-media-post';
   pbSelect.listeners.change.forEach(f => f({}));
-  await new Promise(r => setTimeout(r, 450));
   assert.match(P.ids.wf.text, /Brief & Visual|Brief & Angle/);
   assert.match(P.ids.wf.text, /Social Media Post —/);
   assert.equal(P.find(P.ids.wf, n => cardClasses(n).includes('wf-stage') && n.dataset.id === 'plan').length, 0);
@@ -3324,6 +3332,7 @@ test('PACT-143 C4: playbook switcher keeps untouched layout clean, skillStatus n
   const briefSeen = [];
   const origBriefAdd = briefCard.classList.add;
   briefCard.classList.add = function (cls) { briefSeen.push(cls); return origBriefAdd.call(this, cls); };
+  // The switch stops the run it finds; a run it did not stop would leave the page running, and this click would start nothing.
   P.button(P.ids.wf, '▶ Run it through').click();
   assert.ok(briefSeen.includes('wf-active'), 'switching playbook clears prior run state so new playbook runs cleanly');
   pbSelect.value = 'software-delivery';

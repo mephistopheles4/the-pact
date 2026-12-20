@@ -9,7 +9,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, st
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import * as core from '../install-core.mjs';
-import { applyBound, applyBoundInProcess, commitAll, home, install, installInProcess, makeRepo, passed, refused, sharedRepo } from './install-harness.mjs';
+import { applyBound, applyBoundInProcess, commitAll, home, install, installInProcess, makeRepo, passed, refused, sharedRepo, sharedRepoFor } from './install-harness.mjs';
 import { REPO } from './text.mjs';
 
 const TRUST = /^(?: )*Codex: open \/hooks and trust pact-guard; until then Codex runs unguarded\.\r?$/m;
@@ -400,7 +400,7 @@ function makeOwnerGitRepo(t) {
 
 // #PACT-122 #PACT-119 C8, C9, C12
 test('C8, C9, C12: three-harness identity apply installs all launchers and rules within caps, suppresses pin login prints, and invokes all three rendered hooks end-to-end', async t => {
-  const repo = makeRepo(t);
+  const repo = sharedRepo();
   const h = await seedIdentityHome(t, { tools: ['cleaner', 'poster'] }, { permissions: { defaultMode: 'auto' } });
   put(h, CODEX, { hooks: { PreToolUse: [MINE] } });
   put(h, AG, { mine: MY_GROUP });
@@ -548,7 +548,7 @@ test('PACT-179 C1: with signet on and agent-identity off, Claude Code gets the g
 
 // #PACT-122 #PACT-119 C8: Claude PreToolUse lifecycle stays independent of auto-compact-window, preserves user hooks, detects drift, writes before delete, and handles malformed live settings.
 test('C8: Claude PreToolUse stays independent of auto-compact-window, refuses matcher drift, merges before delete, and keeps bad settings untouched', async t => {
-  const repo = makeRepo(t);
+  const repo = sharedRepo();
   const ownerHook = { type: 'command', command: 'echo owner', timeout: 5 };
   const h = await seedIdentityHome(t, { settings: { 'agent-identity': true, 'auto-compact-window': 400000 } }, {
     permissions: { defaultMode: 'auto' },
@@ -617,13 +617,14 @@ const ghKeys = h => Object.keys(json(h, CLAUDE_SETTINGS).env ?? {}).filter(k => 
  * prints the step's line and then "stray planted" on stdout right after CHECKS
  * DONE, and the step's line on stderr right before its pass.
  */
+// Shared per file for each shape: no test changes the repo it gets (PACT-326).
 function ghRepo(t, { gate = false, stray = false } = {}) {
   const plant = [
     ...(gate ? ["if (io.present(join(home, 'gate-shut'))) idPlan = { providers: [], missing: [], lines: [] };"] : []),
     ...(stray ? [`{ const w = process.stdout.write.bind(process.stdout); process.stdout.write = s => { if (s === 'RESULT: pass\\n') process.stderr.write('IDENTITY: claude\\n'); return w(s === 'CHECKS DONE\\n' ? 'CHECKS DONE\\nIDENTITY: claude\\nstray planted\\n' : s); }; }`] : []),
     "writeSettings = (file, bytes) => { if (io.present(join(home, 'settings-throws'))) throw new Error('planted'); io.writeReplacing(file, bytes); };",
   ].join('\n  ');
-  return makeRepo(t, root => {
+  return sharedRepoFor(`gh gate=${gate} stray=${stray}`, root => {
     const p = join(root, 'gate', 'install-run.mjs');
     const s = readFileSync(p, 'utf8');
     assert.equal(s.split('// @@TEST-GH-ENV-HOOK@@').length, 2);

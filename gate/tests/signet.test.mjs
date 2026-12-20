@@ -971,6 +971,15 @@ test('with 1Password, list calls op vault list and item list with the token, and
   assert.equal(await main(['status', '--provider', 'claude'], w.io), 0, refusal(w));
   assert.deepEqual(w.out.join('').trim().split('\n').slice(0, 5), ['manager: 1password', 'token: present', 'store: fake', `op: ${w.op} 2.30.0`, 'session: open']);
   noTokenOnALine(w);
+  // PACT-322, D18: the Enterprise-persistence NOTE comes only on Windows's Credential Manager.
+  for (const [platform, kind, shown] of [['win32', 'credential-manager', true], ['win32', 'file', false], ['linux', 'secret-service', false], ['darwin', 'keychain', false]]) {
+    const was = [w.io.platform, w.credStore.kind];
+    [w.io.platform, w.credStore.kind] = [platform, kind];
+    w.out.length = 0;
+    assert.equal(await main(['status', '--provider', 'claude'], w.io), 0, refusal(w));
+    assert.equal(w.out.join('').includes('NOTE: on Windows the key store keeps its items with Enterprise persistence'), shown, `${platform} ${kind}`);
+    [w.io.platform, w.credStore.kind] = was;
+  }
   // op's forbidden words, written out, so a word dropped from the code's list is caught.
   assert.deepEqual([...BACKENDS['1password'].forbidden].sort(), ['read', 'inject', 'get', 'create', 'edit', 'delete', 'share', 'move', 'document', 'service-account', 'connect', 'signin', 'account', 'user', 'group', 'plugin', '--reveal', '--no-masking', '--debug', '--session', '--account', '--config'].sort());
   for (const word of BACKENDS['1password'].forbidden) {

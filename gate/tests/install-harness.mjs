@@ -3,7 +3,7 @@
 // ~/.pact or ~/.claude.
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, delimiter, dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -120,36 +120,29 @@ function plantRefresh(root) {
 // and each new file cost most. npm's part of the install is tested once
 // end to end (makeRepo's { npm: 'real' }, in install-smoke) and its pieces
 // in process (deps.test.mjs). Every other repo the harness builds answers
-// npm's version and registry, and for npm ci hard-links a copy of this
-// checkout's pact/deps tree, which the runner holds to the lockfile. Any
-// other npm call still reaches npm. The copy is made once per test file in
-// the temp folder, so each link stays on one volume and nothing an install
-// does reaches the checkout's tree; a file that will not link is copied.
-// The installs of one test file share that copy's files, so an install or a
-// test must replace a package file, never edit one in place. The path goes
-// into the planted code as hex, which no character can break out of.
-// Copying the whole tree for each install grew the gate with every package
-// (PACT-294 took the Windows job past its limit).
+// npm's version and registry, and for npm ci writes a stand-in tree
+// (PACT-326, the owner's call): for each package the manifest in its folder
+// names, a folder holding a package.json and an index.cjs that loads that
+// package by name from this checkout's pact/deps/node_modules, which the
+// runner holds to the lockfile. That is what an install needs to see the
+// packages as installed: its checks load them through pact/deps-load.mjs,
+// it hashes, compares and moves the tree, and refuses a link in it, and the
+// stand-in tree is plain folders and files. It is two files a package, not
+// the 1,293 files of the real tree, which each install linked before. The
+// checkout's tree is only read, through require. Any other npm call still
+// reaches npm. The path goes into the planted code as hex, which no
+// character can break out of.
 export const NPM_HOOK = '// @@TEST-NPM-HOOK@@';
 const NPM_TREE = join(REPO, 'pact', 'deps', 'node_modules');
-let npmMaster = null;
-/** The per-file copy of pact/deps/node_modules that each stand-in npm ci links from. */
-function npmTreeCopy() {
-  if (npmMaster === null) {
-    const root = mkdtempSync(join(longTmp(), 'pact-npm-tree-'));
-    process.on('exit', () => rmSync(root, { recursive: true, force: true }));
-    npmMaster = join(root, 'node_modules');
-    cpSync(NPM_TREE, npmMaster, { recursive: true });
-  }
-  return npmMaster;
-}
-const npmStandIn = from => `if (args[0] === '--version') return { status: 0, out: '11.0.0\\n' }; if (args[0] === 'config') return { status: 0, out: 'https://registry.npmjs.org/\\n' }; if (args[0] === 'ci') { const fs = process.getBuiltinModule('node:fs'); const tree = (a, b) => { fs.mkdirSync(b, { recursive: true }); for (const e of fs.readdirSync(a, { withFileTypes: true })) { const x = join(a, e.name), y = join(b, e.name); if (e.isDirectory()) tree(x, y); else { try { fs.linkSync(x, y); } catch { fs.copyFileSync(x, y); } } } }; tree(Buffer.from('${Buffer.from(from, 'utf8').toString('hex')}', 'hex').toString('utf8'), join(dir, 'node_modules')); return { status: 0, out: '' }; }`;
+// The file each stand-in package resolves its real package from: Node's require, rooted beside the real tree.
+const NPM_FROM = join(REPO, 'pact', 'deps', 'stand-in.cjs');
+const npmStandIn = from => `if (args[0] === '--version') return { status: 0, out: '11.0.0\\n' }; if (args[0] === 'config') return { status: 0, out: 'https://registry.npmjs.org/\\n' }; if (args[0] === 'ci') { const fs = process.getBuiltinModule('node:fs'); const from = Buffer.from('${Buffer.from(from, 'utf8').toString('hex')}', 'hex').toString('utf8'); for (const name of Object.keys(JSON.parse(fs.readFileSync(join(dir, 'package.json'), 'utf8')).dependencies ?? {})) { const p = join(dir, 'node_modules', ...name.split('/')); fs.mkdirSync(p, { recursive: true }); fs.writeFileSync(join(p, 'package.json'), JSON.stringify({ name, private: true, main: 'index.cjs' })); fs.writeFileSync(join(p, 'index.cjs'), 'module.exports = require("node:module").createRequire(' + JSON.stringify(from) + ')(' + JSON.stringify(name) + ');\\n'); } return { status: 0, out: '' }; }`;
 function plantNpm(root) {
   const p = join(root, 'gate', 'deps.mjs');
   const s = readFileSync(p, 'utf8');
   assert.equal(s.split(NPM_HOOK).length, 2, 'deps.mjs holds the npm hook once');
   assert.ok(existsSync(NPM_TREE), `${NPM_TREE} is missing; run npm ci --prefix pact/deps --ignore-scripts --no-bin-links at the repo root`);
-  writeFileSync(p, s.replace(NPM_HOOK, () => npmStandIn(npmTreeCopy())));
+  writeFileSync(p, s.replace(NPM_HOOK, () => npmStandIn(NPM_FROM)));
 }
 /** Refuses a run of a bootstrap whose identity step is not planted over. */
 function standInOnly(args) {
@@ -199,6 +192,20 @@ export function sharedRepo() {
     sharedRepoDir = buildRepo(root);
   }
   return sharedRepoDir;
+}
+
+// PACT-326: a repo a test builds the same way each time, made once per file under `key` and shared, as sharedRepo is.
+const keyedRepos = new Map();
+/** The file's one repo made by makeRepo(t, mutate) for `key`. Never change it: a test that does makes its own. */
+export function sharedRepoFor(key, mutate) {
+  let root = keyedRepos.get(key);
+  if (root === undefined) {
+    root = join(sharedFolder(), `repo-${keyedRepos.size}`);
+    mkdirSync(root);
+    buildRepo(root, mutate);
+    keyedRepos.set(key, root);
+  }
+  return root;
 }
 
 /** The file's one passing applyBound of sharedRepo() into a home holding an empty .claude: { repo, home, r }. Never change it. */
@@ -255,13 +262,55 @@ export const BOOT_PARTIAL = 'NEXT: stop and tell the owner: the home folder may 
 // gate/install.mjs's identity-step mark and the environment keys it drops for the step (PACT-307).
 export const BOOT_REFRESH_RE = /^IDENTITY: ((?:claude|codex|antigravity)(?:,(?:claude|codex|antigravity))*)$/;
 export const BOOT_REFRESH_DROP = /^(GH_TOKEN|GITHUB_TOKEN|GH_HOST|GH_ENTERPRISE_TOKEN|GITHUB_ENTERPRISE_TOKEN|GH_DEBUG|DEBUG|GH_CONFIG_DIR|PACT_GH_.*|NODE_OPTIONS|HOME|USERPROFILE)$/i;
-const stages = new Map(); // `${repo}\0${commit}` -> { dir, tree, reachable }
+const stages = new Map(); // commit -> { dir, tree, reachable }
 let gitStarts = 0;
 /** The git processes installInProcess has started in this process so far. */
 export const inProcessGitStarts = () => gitStarts;
 
-/** HEAD's commit and whether the work tree is clean, from one git start; null for a detached or unborn HEAD. */
+// PACT-326: headState's answer, kept per repo with a fingerprint of every file in it, .git's HEAD, refs and index
+// included: each file's path, size and change time. While the fingerprint is the same, nothing git reads has changed,
+// so neither has its answer; any write, add, commit or checkout changes it and git runs again. A file changed at or
+// after git's index was written could be changed again within the same clock tick with no new time, git's own "racy"
+// case, so while any is, the answer is not kept. The cache lives in this harness only; the install's own checks are
+// untouched.
+const headStates = new Map(); // repo -> { print, state }
+/** The fingerprint of a repo's tree: one line per file, path, size and change time in nanoseconds, objects left out. */
+function treePrint(repo) {
+  const lines = [];
+  const index = statSync(join(repo, '.git', 'index'), { bigint: true, throwIfNoEntry: false });
+  let racy = index === undefined;
+  const walk = rel => {
+    for (const e of readdirSync(join(repo, rel), { withFileTypes: true })) {
+      const r = rel ? `${rel}/${e.name}` : e.name;
+      if (r === '.git/objects' || r === '.git/logs') continue;
+      if (e.isDirectory()) walk(r);
+      else {
+        const s = statSync(join(repo, r), { bigint: true });
+        lines.push(`${r} ${s.size} ${s.mtimeNs} ${s.ctimeNs}`);
+        if (!r.startsWith('.git/') && index !== undefined && s.mtimeNs >= index.mtimeNs) racy = true;
+      }
+    }
+  };
+  walk('');
+  return racy ? null : lines.join('\n');
+}
+
+/** HEAD's commit and whether the work tree is clean, from one git start or the harness's cache; null for a detached or unborn HEAD. */
 function headState(repo) {
+  const kept = headStates.get(repo);
+  if (kept) {
+    const now = treePrint(repo);
+    if (now !== null && now === kept.print) return kept.state;
+  }
+  const state = headStateFromGit(repo);
+  // Taken after git ran, since git status may refresh the index; a racy tree is not kept.
+  const print = treePrint(repo);
+  if (print === null) headStates.delete(repo);
+  else headStates.set(repo, { print, state });
+  return state;
+}
+
+function headStateFromGit(repo) {
   gitStarts += 1;
   const out = execFileSync('git', ['status', '--porcelain=v2', '--branch', '-z', '--untracked-files=normal'], { cwd: repo, encoding: 'utf8' });
   const recs = out.split('\0').filter(Boolean);
@@ -273,7 +322,8 @@ function headState(repo) {
 
 /** The staged copy of `repo`'s clean `commit`, made once per test file. */
 function stageFor(repo, commit) {
-  const key = `${repo}\0${commit}`;
+  // A commit names its tree and history, so repos built alike share one stage (PACT-326).
+  const key = commit;
   let s = stages.get(key);
   if (s) return s;
   gitStarts += 2;

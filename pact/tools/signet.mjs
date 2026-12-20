@@ -69,6 +69,10 @@ export const OP_FORBIDDEN_ARGS = Object.freeze(['read', 'inject', 'get', 'create
 // ---------------------------------------------------------------- reasons
 
 /** The fixed words a refusal can print. A refusal carries an id from here, never a message. */
+// PACT-322, D18: setup and status say where Windows keeps the tokens.
+const ROAMING_NOTE =
+  "NOTE: on Windows the key store keeps its items with Enterprise persistence: a roaming profile, AppData folder redirection or the domain's Credential Roaming copies them off this machine, and a token set up before this pact moves there on its next write. Rotate the tokens if one of those applies.";
+
 export const REASONS = Object.freeze({
   usage: 'usage: run node signet.mjs help',
   mode: 'unknown mode: run node signet.mjs help',
@@ -96,6 +100,7 @@ export const REASONS = Object.freeze({
   list: 'pass-cli could not list',
   'list/shape': "pass-cli's list output was not the expected shape, so it is withheld",
   store: 'the key store failed',
+  'store-migrate': 'the key store could not copy an item to its new name; the item under its old name is untouched',
   'store/none': 'no secret store answers here: start a Secret Service (such as gnome-keyring), or run setup with --store file to keep the token in a file only you can read',
   'store/file': 'a key folder is in use at ~/.local/share/the-pact-signet: run setup with --store file to keep the token there, or forget every provider to move it',
   forget: 'forget did not finish: the lines above say which step failed',
@@ -138,6 +143,7 @@ export const NEXT = Object.freeze({
   list: `NEXT: run ${SIGNET} status --provider <p>; if it is ready, run list again, else the owner runs setup.`,
   'list/shape': 'NEXT: pass-cli may have changed its output. Tell the owner; name the secret by its reference with run instead.',
   store: `NEXT: run ${SIGNET} status --provider <p>; if the store still fails, tell the owner, whose own terminal may unlock it.`,
+  'store-migrate': `NEXT: keep using signet: the old item is untouched and still read. If this repeats, run ${SIGNET} status --provider <p> and tell the owner.`,
   'store/none': 'NEXT: start a Secret Service (such as gnome-keyring), or run setup with --store file, then run again.',
   'store/file': 'NEXT: run setup with --store file, or forget every provider first, then run setup again.',
   forget: 'NEXT: fix the step the lines above name, then run forget again.',
@@ -784,6 +790,8 @@ async function setup(io, p, b, { store, passCli }) {
     refuse('login');
   }
   say(io, `signet: ${p} ready`);
+  // PACT-322, D18: the package writes Windows credentials with Enterprise persistence.
+  if (io.platform === 'win32' && io.credStore.kind === 'credential-manager') say(io, ROAMING_NOTE);
 }
 
 function readOptionalText(io, path) {
@@ -958,6 +966,7 @@ function status(io, p) {
   say(io, `manager: ${b.id}`);
   say(io, 'token: present');
   say(io, `store: ${io.credStore.kind ?? 'none'}`);
+  if (io.platform === 'win32' && io.credStore.kind === 'credential-manager') say(io, ROAMING_NOTE);
   const { pin, line } = pinLine(io, b);
   say(io, line);
   say(io, `session: ${pin && b.open(io, p, pin) ? 'open' : 'closed'}`);

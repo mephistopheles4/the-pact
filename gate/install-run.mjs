@@ -209,7 +209,7 @@ async function main() {
   const ciFailed = io.npmCi({ dir: stageDeps, mode: opts.fetch ? 'fetch' : 'offline', env: npmEnv, cli: npmCli });
   if (ciFailed) throw new core.Refusal(ciFailed.rule, ciFailed.why);
   const native = deps.nativeFile(join(stageDeps, 'node_modules'));
-  if (native) throw new core.Refusal('deps-native', `pact/deps installs a native binary, node_modules/${core.formatPlain(native)}; the pact takes pure JavaScript and WebAssembly only.`);
+  if (native) throw new core.Refusal('deps-native', `pact/deps installs a native binary, node_modules/${core.formatPlain(native)}; the pact takes pure JavaScript and WebAssembly, and native binaries only from the @napi-rs/keyring platform packages on its list.`);
   const depsTree = deps.treeHash(join(stageDeps, 'node_modules')).hash;
   if (depsTree === null) throw new core.Refusal('deps-tree', 'npm left a link, or no tree, in the stage.');
   const depsLock = io.sha256(lockBytes);
