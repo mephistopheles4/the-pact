@@ -34,7 +34,7 @@ export const NEXT_FOR = Object.freeze({
   usage: 'NEXT: run it as `node .github/scripts/clef-pins-report.mjs <report.json>`.',
   report: 'NEXT: run the workflow again by hand; if it fails again, read the "Look up the pins" step\'s log for Renovate\'s own error.',
   deps: 'NEXT: fix renovate.json\'s matchStrings so each pin in pact/tools/clef.mjs and the image in .github/workflows/clef-pins.yml matches once, then run the workflow again.',
-  lookup: 'NEXT: run the workflow again by hand; if it repeats, check the datasource the line names. Never add a token or secret to the workflow (PACT-314 spec S7).',
+  lookup: 'NEXT: run the workflow again by hand; if it repeats, check the datasource the line names. Never add a token or secret to the workflow (ADR 0200).',
 });
 
 const STALE_NEXT = Object.freeze({

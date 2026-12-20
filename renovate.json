@@ -7,7 +7,7 @@
   "customManagers": [
     {
       "customType": "regex",
-      "description": "clef pinned llama-server build (report only: llama.cpp ships daily; ADR 0166 age held at review)",
+      "description": "clef pinned llama-server build (report only: llama.cpp ships daily; ADR 0166 age checked at review)",
       "managerFilePatterns": [
         "/^pact/tools/clef\\.mjs$/"
       ],
@@ -45,7 +45,8 @@
   ],
   "packageRules": [
     {
-      "description": "ADR 0166: a pin is at least 14 days old. Only the image registry gives dates; git-tags and git-refs do not, so their age is held at the bump PR review.",
+      "description": "ADR 0166: a pin is at least 14 days old. Only the image registry gives dates; git-tags and git-refs do not, so their age is checked at the bump PR's review. The strict filter offers the newest release that is old enough, not only the newest.",
+      "internalChecksFilter": "strict",
       "matchDatasources": [
         "docker"
       ],
