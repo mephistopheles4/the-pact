@@ -371,25 +371,29 @@ test('PACT-293 C3: a key store step past 60 s is stopped and refuses store/slow'
   t.mock.timers.enable({ apis: ['Date'], now: 0 });
   const isSlow = e => e instanceof Refusal && e.id === 'store/slow';
   const target = 'the-pact/signet/claude/token';
-  // The store call takes 50 s: the read-back gets the 10 s left, and runs out.
-  const { io, calls } = countingIo('linux');
+  // The Keychain is the store that still runs a helper. Its write takes 50 s: the read-back gets the 10 s left, and runs out.
+  const mac = () => {
+    const { io } = world('darwin');
+    return { io, calls: [] };
+  };
+  const { io, calls } = mac();
   io.spawn = (file, args, opts) => {
     calls.push([file, args, opts]);
-    if (args[0] === 'store') {
+    if (args[0] === '-i') {
       t.mock.timers.tick(50_000);
       return { status: 0, stdout: '', stderr: '' };
     }
     return { status: null, stdout: '', stderr: '', error: Object.assign(new Error('timed out'), { code: 'ETIMEDOUT' }) };
   };
   assert.throws(() => makeStore(io, { namespace: 'signet' }).write(target, Buffer.from('v')), isSlow);
-  assert.deepEqual(calls.map(([, args, opts]) => [args[0], opts.timeout]), [['store', 60_000], ['lookup', 10_000]]);
-  // A store call that takes the whole 60 s leaves nothing: the read-back is never started.
-  const slow = countingIo('linux');
+  assert.deepEqual(calls.map(([, args, opts]) => [args[0], opts.timeout]), [['-i', 60_000], ['find-generic-password', 10_000]]);
+  // A write that takes the whole 60 s leaves nothing: the read-back is never started.
+  const slow = mac();
   slow.io.spawn = (file, args, opts) => (slow.calls.push([file, args, opts]), t.mock.timers.tick(60_000), { status: 0, stdout: '', stderr: '' });
   assert.throws(() => makeStore(slow.io, { namespace: 'signet' }).write(target, Buffer.from('v')), isSlow);
   assert.equal(slow.calls.length, 1);
   // The next operation has its own 60 s.
-  slow.io.spawn = (file, args, opts) => (slow.calls.push([file, args, opts]), { status: 1, stdout: '', stderr: '' });
+  slow.io.spawn = (file, args, opts) => (slow.calls.push([file, args, opts]), { status: 44, stdout: '', stderr: '' });
   assert.equal(makeStore(slow.io, { namespace: 'signet' }).read(target), null);
   assert.equal(slow.calls.at(-1)[2].timeout, 60_000);
 });
