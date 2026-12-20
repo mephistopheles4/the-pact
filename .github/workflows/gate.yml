@@ -116,8 +116,9 @@ jobs:
   gate:
     name: gate
     runs-on: ubuntu-24.04
-    # Budget: 1.5 times its slowest of 3m23s, 3m58s, 3m33s on main runs 2891e897, defafb7a, 5e067a3c (after PACT-326), 3m58s, rounded up.
-    timeout-minutes: 6
+    # Budget: 1.5 times its slowest of 3m23s, 3m58s, 3m33s on main runs 2891e897, defafb7a, 5e067a3c (after PACT-326), 3m58s, rounded up,
+    # plus a minute: its own pull request run took 5m03s of 6 (decision 578).
+    timeout-minutes: 7
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
