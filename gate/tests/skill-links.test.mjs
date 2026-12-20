@@ -251,6 +251,6 @@ test('C6: applying over an install made while banish was locked removes its Code
   passed(await applyBoundInProcess(repo, h));
   assert.equal(kind(h, policy('banish')), 'absent');
   assert.doesNotMatch(read(h, '.pact/skills/pact-banish/SKILL.md'), /disable-model-invocation/);
-  for (const n of ['finis', 'scry', 'help']) assert.equal(read(h, policy(n)), 'policy:\n  allow_implicit_invocation: false\n', n);
+  for (const n of ['finis', 'scry', 'help', 'augur']) assert.equal(read(h, policy(n)), 'policy:\n  allow_implicit_invocation: false\n', n);
   assert.ok(!record(h).files.some(f => f.path === policy('banish')), 'the record no longer lists it');
 });
