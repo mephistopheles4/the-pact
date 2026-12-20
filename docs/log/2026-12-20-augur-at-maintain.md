@@ -13,4 +13,5 @@ PACT-343. The owner asked for a command of our own, placed the way banish is (a 
 
 - PACT-343 (Linear): the spec is the document on the issue; the lead approved it as decision 528.
 - PACT-343, comment "Design: spec round 1 (spec pair), and Build done: draft PR #933" (8869a312), with the spec pair's reports word for word.
+- PACT-343, comment "Test round 1 on dcce8d42, fixes on 047a3434 (final)" (575699d8), with the QA and standards pairs' reports word for word and CI run 50648107185.
 - PACT-342 (Linear): the trial report and its addendum, the evidence for the design.
