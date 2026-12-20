@@ -392,6 +392,9 @@ test('bad case: an invisible character in the diagram format file', t => {
 test('bad case: an invisible character in the posting file', t => {
   expectFail(t, { 'pact/posting.md': review(`Post it, and read${ZWSP} it first.`) }, 'invisible');
 });
+test('bad case: an invisible character in the tree check file', t => {
+  expectFail(t, { 'pact/tree-check.md': review(`Run it, and compare${ZWSP} the record.`) }, 'invisible');
+});
 test('bad case: an invisible character in a pact command', t => {
   expectFail(t, { 'pact/commands/finis.md': `---\ndescription: Wrap up.\ndisable-model-invocation: true\n---\n\nWrap${ZWSP} up.\n` }, 'invisible');
 });
