@@ -61,7 +61,34 @@ export function commitAll(root, msg = 'test') {
  * an agent-file change doesn't pick every install test.
  */
 export function makeRepo(t, mutate, { npm = 'planted' } = {}) {
-  return buildRepo(tempDir(t, 'pact-repo-'), mutate, npm);
+  return repoFrom(tempDir(t, 'pact-repo-'), mutate, npm);
+}
+
+// PACT-326: each test file builds one base repo per npm mode, with git's objects packed, and every repo after it is a
+// copy of that folder, .git included, with the files' times kept so git's index still matches them. A repo no
+// `mutate` touches starts no git process; one that `mutate` changes gets that change as one more commit. Before, each
+// repo copied the tree and ran git init, three git config calls, git add and git commit.
+const bases = new Map(); // npm mode -> base repo folder
+function baseRepo(npm) {
+  let base = bases.get(npm);
+  if (base === undefined) {
+    base = join(sharedFolder(), `base-${npm}`);
+    mkdirSync(base);
+    buildRepo(base, undefined, npm);
+    git(base, 'gc', '-q');
+    bases.set(npm, base);
+  }
+  return base;
+}
+
+/** A repo at `root`: a copy of the file's base repo, with `mutate`'s change committed on top. */
+function repoFrom(root, mutate, npm = 'planted') {
+  cpSync(baseRepo(npm), root, { recursive: true, preserveTimestamps: true });
+  if (mutate) {
+    mutate(root);
+    commitAll(root);
+  }
+  return root;
 }
 
 function buildRepo(root, mutate, npm = 'planted') {
@@ -187,9 +214,7 @@ function sharedFolder() {
 /** The file's one unmodified repo, as makeRepo(t) builds it. Never change it. */
 export function sharedRepo() {
   if (sharedRepoDir === null) {
-    const root = join(sharedFolder(), 'repo');
-    mkdirSync(root);
-    sharedRepoDir = buildRepo(root);
+    sharedRepoDir = repoFrom(join(sharedFolder(), 'repo'));
   }
   return sharedRepoDir;
 }
@@ -201,8 +226,7 @@ export function sharedRepoFor(key, mutate) {
   let root = keyedRepos.get(key);
   if (root === undefined) {
     root = join(sharedFolder(), `repo-${keyedRepos.size}`);
-    mkdirSync(root);
-    buildRepo(root, mutate);
+    repoFrom(root, mutate);
     keyedRepos.set(key, root);
   }
   return root;
