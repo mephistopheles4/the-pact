@@ -70,6 +70,14 @@
 # on the other three alone; a beta tag (release.yml) waits on all four, since
 # it waits on this whole workflow.
 #
+# Each job's timeout-minutes is a budget, not a cap (PACT-329): 1.5 times the
+# job's median time on main, rounded up to a whole minute, with its source
+# beside it. Runners vary by about 37% (3cee72bd against f896b98a), so 1.5
+# leaves room for that and little more. A job that slows past its budget is
+# cancelled at the limit, and its check names the job, where a cap several
+# times its run time let a job slow unseen. A change that makes a job slower
+# on purpose measures it on its own pull request and moves the budget with it.
+#
 # Locked down for a public repo: a read-only token, no secrets, no
 # pull_request_target, each action pinned to a full commit SHA, and the
 # checkout's token not left in the clone for later steps. Nothing is uploaded.
@@ -93,7 +101,8 @@ jobs:
   audit:
     name: audit
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    # Budget: 2 min, the floor for a job that only sets up and runs one command; it ran 7-14 s on main runs 2891e897, defafb7a, 5e067a3c (after PACT-326).
+    timeout-minutes: 2
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -106,7 +115,8 @@ jobs:
   gate:
     name: gate
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    # Budget: 1.5 times its median of 3m33s on main runs 2891e897, defafb7a, 5e067a3c (after PACT-326), rounded up.
+    timeout-minutes: 6
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -146,7 +156,8 @@ jobs:
   gate-macos:
     name: gate-macos
     runs-on: macos-15
-    timeout-minutes: 45
+    # Budget: 1.5 times its median of 6m42s on main runs 2891e897, defafb7a, 5e067a3c (after PACT-326), rounded up.
+    timeout-minutes: 11
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -172,7 +183,8 @@ jobs:
   gate-windows:
     name: gate-windows
     runs-on: windows-2025
-    timeout-minutes: 45
+    # Budget: 1.5 times its median of 17m08s on main runs 2891e897, defafb7a, 5e067a3c (after PACT-326), rounded up.
+    timeout-minutes: 26
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -200,7 +212,8 @@ jobs:
   gate-node26:
     name: gate-node26
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    # Budget: 1.5 times its median of 3m48s on main runs 2891e897, defafb7a, 5e067a3c (after PACT-326), rounded up.
+    timeout-minutes: 6
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
