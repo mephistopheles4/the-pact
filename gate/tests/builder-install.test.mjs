@@ -124,11 +124,11 @@ test('the auto-compact window the page saves installs: a set value reaches the s
 test('a commands list the page saves installs /pact:make-it-so when ticked and omits a disabled default', async t => {
   const s = L.initialState();
   s.usage = 90;
-  s.commands = ['help', 'scry', 'decipher', 'trace', 'banish', 'chronicle', 'inscribe', 'winnow', 'make-it-so'];
+  s.commands = ['help', 'scry', 'decipher', 'trace', 'banish', 'chronicle', 'inscribe', 'winnow', 'augur', 'make-it-so'];
   const { h } = await installSaved(t, s);
   assert.deepEqual(
     readdirSync(join(h, '.claude', 'commands', 'pact')).sort(),
-    ['banish.md', 'chronicle.md', 'decipher.md', 'help.md', 'inscribe.md', 'make-it-so.md', 'scriptorium.md', 'scry.md', 'trace.md', 'winnow.md'],
+    ['augur.md', 'banish.md', 'chronicle.md', 'decipher.md', 'help.md', 'inscribe.md', 'make-it-so.md', 'scriptorium.md', 'scry.md', 'trace.md', 'winnow.md'],
   );
 });
 

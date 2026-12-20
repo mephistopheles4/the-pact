@@ -408,6 +408,15 @@
           "thorough"
         ],
         "on": true
+      },
+      {
+        "id": "maintain-augur",
+        "stage": "maintain",
+        "skill": "/pact:augur",
+        "mode": "offered",
+        "when": "words",
+        "words": "after a change ships, for you to type: finds repeated mistake classes and files at most two as Plan items (commands/pact/augur.md or pact-augur)",
+        "on": true
       }
     ]
   },

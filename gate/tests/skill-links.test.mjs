@@ -49,7 +49,7 @@ test('C19: one apply links each skill and records the link; a command turned off
     assert.equal(kind(h, `${SKILLS}/${n}`), 'link', n);
     pointsAt(h, `${SKILLS}/${n}`, `.pact/skills/${n}`);
   }
-  assert.deepEqual(links(h), ['banish', 'chronicle', 'decipher', 'finis', 'help', 'inscribe', 'scriptorium', 'scry', 'trace', 'winnow'].map(n => ['codex', `${SKILLS}/pact-${n}`, `.pact/skills/pact-${n}`]));
+  assert.deepEqual(links(h), ['augur', 'banish', 'chronicle', 'decipher', 'finis', 'help', 'inscribe', 'scriptorium', 'scry', 'trace', 'winnow'].map(n => ['codex', `${SKILLS}/pact-${n}`, `.pact/skills/pact-${n}`]));
   const again = await installInProcess(repo, h);
   passed(again);
   assert.match(again.stdout, /^Nothing to do\.\r?$/m, again.out);

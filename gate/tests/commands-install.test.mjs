@@ -75,7 +75,7 @@ test('the first apply ends with the setup line before its result, the next does 
 // #PACT-141 C2, C3
 test('C2/C3: default commands install under commands/pact/, make-it-so is opt-in, commandsOff deletes a default, and legacy config gets an upgrade NOTE', async t => {
   const repo = repoWithFinis(t);
-  const defaults = ['banish', 'chronicle', 'decipher', 'finis', 'help', 'inscribe', 'scriptorium', 'scry', 'trace', 'winnow'];
+  const defaults = ['augur', 'banish', 'chronicle', 'decipher', 'finis', 'help', 'inscribe', 'scriptorium', 'scry', 'trace', 'winnow'];
 
   // Fresh install with no commands key: installs all 10 defaults, omits make-it-so, and emits no upgrade NOTE.
   const hDefault = home(t);

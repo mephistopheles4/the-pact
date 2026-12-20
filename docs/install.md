@@ -596,9 +596,9 @@ parts:
   any other key is: accepted threat classes live only in a threat model.
 - **`Commands:`.** The pact's commands, `/pact:help`, `/pact:scriptorium`,
   `/pact:scry`, `/pact:finis`, `/pact:decipher`, `/pact:trace`, `/pact:banish`,
-  `/pact:chronicle`, `/pact:inscribe`, `/pact:winnow`, and `/pact:make-it-so`, each `on`, `off`, or `(not in this commit)`.
+  `/pact:chronicle`, `/pact:inscribe`, `/pact:winnow`, `/pact:augur`, and `/pact:make-it-so`, each `on`, `off`, or `(not in this commit)`.
   `/pact:scriptorium` reads `on, always: part of the pact, with the builder kit under .pact/builder/`:
-  it builds your own Scriptorium page and always installs. The other nine default
+  it builds your own Scriptorium page and always installs. The other ten default
   commands install automatically (`on (default)`) unless listed in `commandsOff`
   in `~/.pact/config.json` (for example `"commandsOff": ["banish"]`). `/pact:make-it-so`
   stays off unless listed in `commands` (`"commands": ["make-it-so"]`), and gets
