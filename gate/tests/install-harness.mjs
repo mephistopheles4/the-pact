@@ -120,36 +120,29 @@ function plantRefresh(root) {
 // and each new file cost most. npm's part of the install is tested once
 // end to end (makeRepo's { npm: 'real' }, in install-smoke) and its pieces
 // in process (deps.test.mjs). Every other repo the harness builds answers
-// npm's version and registry, and for npm ci hard-links a copy of this
-// checkout's pact/deps tree, which the runner holds to the lockfile. Any
-// other npm call still reaches npm. The copy is made once per test file in
-// the temp folder, so each link stays on one volume and nothing an install
-// does reaches the checkout's tree; a file that will not link is copied.
-// The installs of one test file share that copy's files, so an install or a
-// test must replace a package file, never edit one in place. The path goes
-// into the planted code as hex, which no character can break out of.
-// Copying the whole tree for each install grew the gate with every package
-// (PACT-294 took the Windows job past its limit).
+// npm's version and registry, and for npm ci writes a stand-in tree
+// (PACT-326, the owner's call): for each package the manifest in its folder
+// names, a folder holding a package.json and an index.cjs that loads that
+// package by name from this checkout's pact/deps/node_modules, which the
+// runner holds to the lockfile. That is what an install needs to see the
+// packages as installed: its checks load them through pact/deps-load.mjs,
+// it hashes, compares and moves the tree, and refuses a link in it, and the
+// stand-in tree is plain folders and files. It is two files a package, not
+// the 1,293 files of the real tree, which each install linked before. The
+// checkout's tree is only read, through require. Any other npm call still
+// reaches npm. The path goes into the planted code as hex, which no
+// character can break out of.
 export const NPM_HOOK = '// @@TEST-NPM-HOOK@@';
 const NPM_TREE = join(REPO, 'pact', 'deps', 'node_modules');
-let npmMaster = null;
-/** The per-file copy of pact/deps/node_modules that each stand-in npm ci links from. */
-function npmTreeCopy() {
-  if (npmMaster === null) {
-    const root = mkdtempSync(join(longTmp(), 'pact-npm-tree-'));
-    process.on('exit', () => rmSync(root, { recursive: true, force: true }));
-    npmMaster = join(root, 'node_modules');
-    cpSync(NPM_TREE, npmMaster, { recursive: true });
-  }
-  return npmMaster;
-}
-const npmStandIn = from => `if (args[0] === '--version') return { status: 0, out: '11.0.0\\n' }; if (args[0] === 'config') return { status: 0, out: 'https://registry.npmjs.org/\\n' }; if (args[0] === 'ci') { const fs = process.getBuiltinModule('node:fs'); const tree = (a, b) => { fs.mkdirSync(b, { recursive: true }); for (const e of fs.readdirSync(a, { withFileTypes: true })) { const x = join(a, e.name), y = join(b, e.name); if (e.isDirectory()) tree(x, y); else { try { fs.linkSync(x, y); } catch { fs.copyFileSync(x, y); } } } }; tree(Buffer.from('${Buffer.from(from, 'utf8').toString('hex')}', 'hex').toString('utf8'), join(dir, 'node_modules')); return { status: 0, out: '' }; }`;
+// The file each stand-in package resolves its real package from: Node's require, rooted beside the real tree.
+const NPM_FROM = join(REPO, 'pact', 'deps', 'stand-in.cjs');
+const npmStandIn = from => `if (args[0] === '--version') return { status: 0, out: '11.0.0\\n' }; if (args[0] === 'config') return { status: 0, out: 'https://registry.npmjs.org/\\n' }; if (args[0] === 'ci') { const fs = process.getBuiltinModule('node:fs'); const from = Buffer.from('${Buffer.from(from, 'utf8').toString('hex')}', 'hex').toString('utf8'); for (const name of Object.keys(JSON.parse(fs.readFileSync(join(dir, 'package.json'), 'utf8')).dependencies ?? {})) { const p = join(dir, 'node_modules', ...name.split('/')); fs.mkdirSync(p, { recursive: true }); fs.writeFileSync(join(p, 'package.json'), JSON.stringify({ name, private: true, main: 'index.cjs' })); fs.writeFileSync(join(p, 'index.cjs'), 'module.exports = require("node:module").createRequire(' + JSON.stringify(from) + ')(' + JSON.stringify(name) + ');\\n'); } return { status: 0, out: '' }; }`;
 function plantNpm(root) {
   const p = join(root, 'gate', 'deps.mjs');
   const s = readFileSync(p, 'utf8');
   assert.equal(s.split(NPM_HOOK).length, 2, 'deps.mjs holds the npm hook once');
   assert.ok(existsSync(NPM_TREE), `${NPM_TREE} is missing; run npm ci --prefix pact/deps --ignore-scripts --no-bin-links at the repo root`);
-  writeFileSync(p, s.replace(NPM_HOOK, () => npmStandIn(npmTreeCopy())));
+  writeFileSync(p, s.replace(NPM_HOOK, () => npmStandIn(NPM_FROM)));
 }
 /** Refuses a run of a bootstrap whose identity step is not planted over. */
 function standInOnly(args) {
