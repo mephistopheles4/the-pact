@@ -71,16 +71,18 @@ function fakeKeyring() {
 function fakeSecretTool() {
   const items = new Map();
   const spawns = [];
+  const fail = new Set();
   const spawn = (file, args, opts) => {
     spawns.push([file, args, opts]);
     assert.equal(file, '/usr/bin/secret-tool');
+    if (fail.has(args[0])) return { status: 2, stdout: '', stderr: 'secret-tool failed' };
     const key = `${args[args.indexOf('pact-store') + 1]}|${args[args.indexOf('pact-target') + 1]}`;
     if (args[0] === 'lookup') return items.has(key) ? { status: 0, stdout: `${items.get(key)}\n`, stderr: '' } : { status: 1, stdout: '', stderr: '' };
     if (args[0] === 'store') return items.set(key, opts.input), { status: 0, stdout: '', stderr: '' };
     if (args[0] === 'clear') return items.delete(key), { status: 0, stdout: '', stderr: '' };
     return assert.fail(`secret-tool ${args[0]}`);
   };
-  return { items, spawns, spawn };
+  return { items, spawns, spawn, fail };
 }
 
 /** A fake /usr/bin/security on a Map keyed by service, as the macOS names are; a write comes on `security -i`'s stdin. */
@@ -212,17 +214,12 @@ test('the key store reads, writes and deletes through the package under the D9 n
 
   // An error the package throws is the fixed store refusal: its message, which here carries a secret, is dropped.
   for (const platform of ['win32', 'linux']) {
-    for (const op of ['getSecret', 'setSecret', 'deleteCredential']) {
+    // Each failing call is paired with the store call that reaches it, on a stored item, so a swallowed error fails the test.
+    for (const [op, call] of [['getSecret', s => s.read(T)], ['setSecret', s => s.write(T, bytes)], ['deleteCredential', s => s.delete(T)]]) {
       const w = world(platform);
+      w.store.write(T, bytes);
       w.kr.fail.add(op);
-      for (const call of [() => w.store.read(T), () => w.store.write(T, bytes), () => w.store.delete(T)]) {
-        try {
-          call();
-        } catch (e) {
-          assert.ok(isStore(e), `${platform} ${op}: ${e?.id}`);
-          assert.ok(!String(e.stack).includes(SECRET), `${platform} ${op}: the package's message never surfaces`);
-        }
-      }
+      assert.throws(() => call(w.store), e => isStore(e) && !String(e.stack).includes(SECRET), `${platform} ${op}`);
     }
   }
 });
@@ -298,6 +295,15 @@ for (const platform of ['linux']) {
       NEW(w).set(a);
       w.kr.fail.add(op);
       assert.throws(() => call(w.store), isStore, op);
+    }
+    // The old half fails: store refuses, and the new name is untouched, since the old name goes first.
+    for (const [op, call] of [['store', s => s.write(T, b)], ['clear', s => s.delete(T)]]) {
+      w = world(platform);
+      OLD[platform](w).set(a);
+      NEW(w).set(a);
+      w.st.fail.add(op);
+      assert.throws(() => call(w.store), isStore, `secret-tool ${op}`);
+      assert.deepEqual(NEW(w).get(), a, `secret-tool ${op}: the new name is not reached`);
     }
 
     // Only delete removes an old-name item: no read or write leaves the old name empty.

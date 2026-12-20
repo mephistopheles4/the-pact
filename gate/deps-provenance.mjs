@@ -65,7 +65,7 @@ export const NEXT_FOR = Object.freeze({
   'provenance-deps': "NEXT: fetch the check's packages first: npm ci --prefix gate/provenance --ignore-scripts --no-audit --no-fund, then run it again.",
   'provenance-ci': "NEXT: this check fetches from npm's registry and runs only in CI's gate job; push the branch and read that job's result.",
   'provenance-network': 'NEXT: the registry did not answer; re-run the gate job. If it repeats, check https://status.npmjs.org.',
-  'provenance-lock': 'NEXT: pact/deps/package-lock.json must name each @napi-rs/keyring package with a version and a sha512 integrity; run npm install --package-lock-only in pact/deps and review the change.',
+  'provenance-lock': 'NEXT: pact/deps/package-lock.json must name each @napi-rs/keyring package with a version and a sha512 integrity; run npm install --package-lock-only in pact/deps and review the change. If gate/provenance/trusted_root.json is what would not read, restore it from git.',
   'provenance-missing': 'NEXT: npm holds no SLSA provenance for the package the line names; do not take that version. Pin one keyring-node published with provenance.',
   'provenance-signature':
     "NEXT: the attestation did not verify against the pinned trust root. If every entry fails this way, gate/provenance/trusted_root.json may be stale: refresh it from Sigstore's TUF repository in a reviewed change. Otherwise do not take that version.",

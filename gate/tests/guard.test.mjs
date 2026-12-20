@@ -871,6 +871,8 @@ test('PACT-287 claim 9: the kept and new rows and checks refuse each bad case in
       for (const command of allowed) assert.equal(at.ask(command, provider, { shell }), null, `${provider} ${shell}: ${command}`);
     }
   }
+  // PACT-322: the keyring row signet adds says what to do on a NEXT: line too.
+  assert.match(core.GUARD_RULES.find(x => x.id === 'signet-keyring').why, /\. NEXT: \S/);
   // Every identity row says what to do on a NEXT: line, and none names gh-app.mjs.
   for (const r of core.GUARD_RULES.filter(x => x.switch === 'agent-identity')) {
     assert.match(r.why, /\. NEXT: \S/, r.id);

@@ -124,7 +124,7 @@ export const GUARD_RULES = Object.freeze([
   // The package the installed key store reaches its platform stores through (PACT-322, D16), under ~/.pact/deps: a speed
   // bump against a session steered by outside text, as the two rows above are (ADR 0175).
   rule('signet-keyring', 'deny', 'signet', 'contains', ['.pact', '@napi-rs', 'keyring'],
-    'The installed keyring package reaches signet\'s tokens, which a session never reaches. Use signet\'s run for a secret; node "$HOME/.pact/tools/signet.mjs" help says how.'),
+    'The installed keyring package reaches signet\'s tokens, which a session never reaches. NEXT: use signet\'s run for a secret; node "$HOME/.pact/tools/signet.mjs" help says how.'),
   rule('identity-keyring', 'deny', 'agent-identity', 'contains', ['.pact', '@napi-rs', 'keyring'],
     `The installed keyring package reaches keys a session never reaches. NEXT: run gh as ${GH_APP_WRITE}, or post through the poster.`),
   // The identity rows (PACT-186, PACT-258, PACT-287): every harness's, while agent-identity is on. They refuse what

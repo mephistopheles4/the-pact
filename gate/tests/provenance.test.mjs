@@ -48,6 +48,7 @@ test('provenance: outside CI the real fetch refuses provenance-ci; a registry th
     }
     globalThis.fetch = async () => new Response('', { status: 404 });
     assert.equal(await registryFetch({ CI: 'true' })('@napi-rs/keyring', '2.1.3'), null, 'a 404 is no attestation, not a network error');
+    await assert.rejects(async () => registryFetch({})('@napi-rs/keyring', '2.1.3'), e => e.id === 'provenance-ci', 'the fetch itself refuses outside CI');
   } finally {
     globalThis.fetch = real;
   }
