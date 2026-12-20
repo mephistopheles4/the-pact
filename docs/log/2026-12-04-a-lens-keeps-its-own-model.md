@@ -7,6 +7,6 @@ Claude Code lets an `Agent` call's `model` override the one in the agent's file.
 - **Not taken.** A `permissions.deny` rule such as `Agent(model:*)` matches one parameter, so it would stop every agent's model choice. Dropping `model` through the hook's `updatedInput` can be denied in auto mode, or needs `allow`, which skips the permission prompt.
 - **Not covered.** A lens started another way, such as by a workflow script that names a model.
 
-### Record
+## Record
 
 - `PACT-139`

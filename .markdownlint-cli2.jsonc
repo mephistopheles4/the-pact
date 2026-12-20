@@ -1,0 +1,68 @@
+// The Markdown lint (PACT-316): which rules CI's gate job holds the repo's
+// Markdown to. mdlint/check.mjs runs it after the suite; it never fixes.
+//
+// An allowlist: "default": false turns every rule off, and only the ten named
+// "true" below run. With defaults on, rules nobody measured stay live; the
+// stacks repo found a default --fix pass turning issue references into H1s
+// and changing code spans with every test green. mdlint/check.mjs pins this
+// file key for key (RULES and TOP_KEYS there), so change both together.
+//
+// Each rule, on or off, carries its count over this tree's 482 tracked .md
+// files at 8d3ebec9 (markdownlint 0.42.2, in markdownlint-cli2 0.24.2). Turn
+// one on only after measuring it here, with its count and reason beside it.
+{
+  "config": {
+    "default": false,
+
+    // 6 findings, all dated logs going from H1 to H3; fixed to H2.
+    "MD001": true,
+    // 1 finding (two blank lines in a row); fixed.
+    "MD012": true,
+    // 8 findings, headings with no blank line around them; fixed.
+    "MD022": true,
+    // 327 findings with the option off, all in docs/log/older.md, whose
+    // entries repeat the same sub-headings under different parents; 0 with
+    // siblings_only. Two same-named siblings would share one anchor.
+    "MD024": { "siblings_only": true },
+    // 48 findings in 14 files, lists with no blank line before them; fixed.
+    "MD032": true,
+    // 24 findings: 19 are the README's and the brand page's own HTML,
+    // allowed below; 5 were placeholders such as <n> that GitHub swallowed
+    // as tags, now in code spans.
+    "MD033": { "allowed_elements": ["p", "img", "b", "details", "summary"] },
+    // 6 findings, fences with no language; fixed.
+    "MD040": true,
+    // 2 findings, files with no final newline; fixed.
+    "MD047": true,
+    // 0 findings. Nothing else checks an in-file #anchor link.
+    "MD051": true,
+    // 0 findings. gate/harness-render.mjs reads the rules' tables and
+    // refuses no malformed one.
+    "MD056": true,
+
+    // Off, each on a measurement.
+    // 7,087 findings, no fix possible; a table row can't wrap.
+    "MD013": false,
+    // 82 findings, all paragraphs opening with an issue reference (#466 ...).
+    // Its fix turns them into H1s.
+    "MD018": false,
+    // 297 findings, all bare URLs in dated logs.
+    "MD034": false,
+    // 23 findings, bold lines used as sub-headings: house style.
+    "MD036": false,
+    // 13 findings, spaces inside code spans that are meant (a separator, a
+    // prefix the poster matches).
+    "MD038": false,
+    // 69 findings: config blocks, templates and graders that open without a
+    // heading by design.
+    "MD041": false,
+    // 4 findings, _emphasis_ against *emphasis*; nothing reads the style.
+    "MD049": false,
+    // 39 findings across 4 files at its default style (52 at "compact"),
+    // table pipe spacing; no code here reads table rows by exact spacing.
+    "MD060": false
+  },
+  "globs": ["**/*.md"],
+  "gitignore": true,
+  "fix": false
+}

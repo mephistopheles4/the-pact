@@ -8,6 +8,20 @@ It keeps each provider's Linear token in the platform's secret store, the same s
 
 The commands here are for a POSIX shell. In PowerShell, write the script's path in quotes from `$HOME`: `node "$HOME/.pact/tools/linear-app.mjs" help`.
 
+<!-- toc -->
+
+- [Turning it on](#turning-it-on)
+- [How the connector gets its token](#how-the-connector-gets-its-token)
+- [Switching managers](#switching-managers)
+- [Where things are kept](#where-things-are-kept)
+- [What a session can and can't do](#what-a-session-can-and-cant-do)
+- [A leaked token or secret](#a-leaked-token-or-secret)
+- [Moving over from your own scripts](#moving-over-from-your-own-scripts)
+- [Rolling back](#rolling-back)
+- [Turning it off](#turning-it-off)
+
+<!-- /toc -->
+
 ## Turning it on
 
 1. **Set signet up** for each provider you use (see [signet](signet.md)).
@@ -63,6 +77,7 @@ A provider keeps its manager until you move it in signet (see [signet](signet.md
 A session may run any of linear-app's modes, `setup` and `mint` included; no guard or deny rule stands in front of them. The tool's help asks a session to run `setup`, `mint` and `forget` only on the owner's word. Who reaches Linear is controlled in Linear: to take an app's access away, remove it there.
 
 What it doesn't stop:
+
 - Any process running as you can read the tokens at rest.
 - A token reaches every public team in the workspace.
 - Whoever holds a provider's client secret mints tokens as that provider's app until you rotate the secret in Linear. A minted token stays good for up to 30 days, or until the rotation.
@@ -78,6 +93,7 @@ For either: rotate the client secret in Linear, save the new one in its password
 ## Moving over from your own scripts
 
 In order:
+
 1. Set signet up for each provider if it isn't.
 2. Put each Linear client item where the provider agents' grants reach it.
 3. **Rotate each app's client secret in Linear,** and save the new one in its password manager item. This cuts off every old token, those your scripts stored included. **Linear is down in every harness from here to step 7,** your own connector included. If step 6 fails, rolling back brings it back.
