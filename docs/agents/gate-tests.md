@@ -235,7 +235,7 @@ runs it before every `run_command`, `manage_task` `send_input`, and
 
 ## The Markdown lint
 
-CI's `gate` job, after the suite and before the type check, runs [`mdlint/check.mjs`](../../mdlint/check.mjs) and then `docs/toc.mjs --check`. The lint holds every tracked `.md` file to the allowlist in [`.markdownlint-cli2.jsonc`](../../.markdownlint-cli2.jsonc). Every default rule is off and ten named rules are on, each with its measured count and reason beside it. It never fixes a file.
+CI's `gate` job runs `docs/toc.mjs --check` after the suite, then the type check, then [`mdlint/check.mjs`](../../mdlint/check.mjs) last, so the linter's packages can fake no step but its own. The lint holds every `.md` file git doesn't ignore (in CI, the tracked ones) to the allowlist in [`.markdownlint-cli2.jsonc`](../../.markdownlint-cli2.jsonc). Every default rule is off and ten named rules are on, each with its measured count and reason beside it. It never fixes a file. A `.markdownlint*` file in a subfolder or a `markdownlint-disable` comment can still turn a rule off in its folder or file: read either one closely in review.
 
 - **Run it** from the repo root, on the host, as with the type check:
 
@@ -248,8 +248,8 @@ CI's `gate` job, after the suite and before the type check, runs [`mdlint/check.
   The first line is needed once in a worktree. The lint passes when it exits 0 and its last line is `mdlint: pass`.
 - **A finding:** fix it by hand. A placeholder such as `<n>` outside a code span is swallowed by GitHub as a tag, so put it in backticks. No fix script ships, and none runs in CI.
 - **The canary.** Each run first lints `mdlint/canary/` and refuses unless MD056 and MD051 are caught there, the defaults stay off, and no file changes. A refusal there after a package bump means a rule changed: read the changelog.
-- **Changing the rule set** is a measurement first: count the rule's findings on the tree, then turn it on with its count and reason, and change `ALLOWLIST` in `mdlint/check.mjs` to match. The check refuses a config whose enabled set differs from it.
-- **A new linter version** is a pull request of its own, as for the type checker: change the pin by hand, run `npm install --prefix mdlint --ignore-scripts`, and fix what the new version reports. `dependabot.yml` doesn't cover `mdlint/`.
+- **Changing the rule set** is a measurement first: count the rule's findings on the tree, then turn it on with its count and reason, and change `RULES` and `ALLOWLIST` in `mdlint/check.mjs` to match. The check refuses a config that differs from `RULES` in any key or option, long rule names and tags included.
+- **A new linter version** is a pull request of its own, as for the type checker: change the pin by hand, run `npm install --prefix mdlint --ignore-scripts --no-bin-links --before <date 14 days ago>` so every version in the lock is at least 14 days old, and fix what the new version reports. `dependabot.yml` doesn't cover `mdlint/`.
 
 ## The audit gate
 

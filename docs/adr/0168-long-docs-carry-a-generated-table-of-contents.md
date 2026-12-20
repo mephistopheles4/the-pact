@@ -1,6 +1,6 @@
 # Long reference docs carry a generated table of contents
 
-**No longer true below:** `gate/tests/toc.test.mjs` was cut in PACT-114, so no test here catches a missing or stale table, or a broken anchor.
+**No longer true below:** `gate/tests/toc.test.mjs` was cut in PACT-114, so no gate test catches a missing or stale table, or a broken anchor. Since PACT-316, CI's `gate` job runs `docs/toc.mjs --check` and the Markdown lint's MD051, which catch both.
 
 PACT-78, standard tier. It amends [0153](0153-the-agent-facing-docs-keep-no-history-and-a-word-budget.md): a doc's word budget now counts the doc without its table of contents.
 

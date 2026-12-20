@@ -22,15 +22,16 @@
 # it could cancel one; a run on main that was cancelled is re-run before an
 # install or a rollback reads it.
 #
-# The gate job ends with the type check (PACT-153): npm ci fetches
-# TypeScript and Node's types, pinned by hash in typecheck/package-lock.json,
-# with no install script run. The fetch comes after the suite, in that job
-# alone, which is already required; the types don't depend on the platform.
-# Before it, after the suite for the same reason, the gate job fetches the
-# Markdown linter (PACT-316: mdlint/, pinned by hash in its lockfile, no
-# install script run, no bin linked), lints the tracked Markdown against the
-# allowlist in .markdownlint-cli2.jsonc without ever fixing a file, and runs
-# docs/toc.mjs --check, which fails on a missing or stale table of contents.
+# After the suite, the gate job runs docs/toc.mjs --check, which fails on a
+# missing or stale table of contents, then the type check (PACT-153): npm ci
+# fetches TypeScript and Node's types, pinned by hash in
+# typecheck/package-lock.json, with no install script run. The fetch comes
+# after the suite, in that job alone, which is already required; the types
+# don't depend on the platform. It ends with the Markdown lint (PACT-316),
+# fetched last for the same reason and so its larger package tree can fake no
+# step but its own: mdlint/, pinned by hash in its lockfile, no install script
+# run, no bin linked, linting the Markdown git does not ignore against the
+# allowlist in .markdownlint-cli2.jsonc without ever fixing a file.
 #
 # Every gate job first fetches the pact's own packages (PACT-290): npm ci in
 # pact/deps, pinned by hash in its lockfile, with no install script run and no
@@ -104,16 +105,16 @@ jobs:
           env -u NODE_OPTIONS node gate/install.mjs --home "$RUNNER_TEMP/pact-home"
       - name: Gate suite, full tier
         run: env -u NODE_OPTIONS node gate/tests/run.mjs full
-      - name: Fetch the Markdown linter
-        run: env -u NODE_OPTIONS npm ci --prefix mdlint --ignore-scripts --no-bin-links --no-audit --no-fund
-      - name: Markdown lint
-        run: env -u NODE_OPTIONS node mdlint/check.mjs
       - name: Table-of-contents check
         run: env -u NODE_OPTIONS node docs/toc.mjs --check
       - name: Fetch the type checker
         run: env -u NODE_OPTIONS npm ci --prefix typecheck --ignore-scripts --no-audit --no-fund
       - name: Type check
         run: env -u NODE_OPTIONS node typecheck/check.mjs
+      - name: Fetch the Markdown linter
+        run: env -u NODE_OPTIONS npm ci --prefix mdlint --ignore-scripts --no-bin-links --no-audit --no-fund
+      - name: Markdown lint
+        run: env -u NODE_OPTIONS node mdlint/check.mjs
   gate-macos:
     name: gate-macos
     runs-on: macos-15

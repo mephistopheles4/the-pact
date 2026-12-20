@@ -2,8 +2,8 @@
 // figure's source in docs/img/src/ to a single light cotton-vellum SVG. These
 // tests fail when a committed SVG is stale, when a dark variant still sits in
 // docs/img/, and when a figure's text line would overflow its box. Nothing here
-// checks that the README points only at images that exist. They don't check the figures'
-// words against the rules: the "Keep the README in step with the rules" rule
+// checks that the README points only at images that exist. These tests don't
+// check the figures' words against the rules: the "Keep the README in step with the rules" rule
 // does that (owner decision on #202).
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';

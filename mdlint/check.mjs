@@ -8,14 +8,16 @@
 //   1. lints the canary files in mdlint/canary/ and refuses unless each reports
 //      exactly what CANARY expects: the bad case it is seen to catch, on every
 //      run, and the proof that the defaults stay off;
-//   2. refuses unless the config enables exactly the rules in ALLOWLIST;
+//   2. refuses unless the config file is RULES and TOP_KEYS key for key, and
+//      so enables exactly the rules in ALLOWLIST;
 //   3. lints the repo's Markdown with the config's own globs.
 // Every run goes through markdownlint-cli2's main with fix forced off and no
 // config module imported, and the canary's bytes are compared before and
 // after, so no run writes a file.
 //
 // CI's gate job fetches the package after the suite, so it is never on disk
-// while the dry run and the suite run (the type checker's reason).
+// while the dry run and the suite run, where a bad package could fake their
+// results; the type checker is fetched late for the same reason.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -27,6 +29,22 @@ const CANARY_DIR = 'mdlint/canary';
 
 /** The rules the config enables, exactly. */
 export const ALLOWLIST = Object.freeze(['MD001', 'MD012', 'MD022', 'MD024', 'MD032', 'MD033', 'MD040', 'MD047', 'MD051', 'MD056']);
+/**
+ * The config, key for key, options included. markdownlint also takes a rule's
+ * long name ("heading-increment") or a tag ("headings") as a key, and a rule's
+ * options can loosen it, so the check compares the whole object, not only the
+ * MDnnn keys.
+ */
+export const RULES = Object.freeze({
+  default: false,
+  MD001: true, MD012: true, MD022: true, MD024: { siblings_only: true }, MD032: true,
+  MD033: { allowed_elements: ['p', 'img', 'b', 'details', 'summary'] }, MD040: true, MD047: true, MD051: true, MD056: true,
+  MD013: false, MD018: false, MD034: false, MD036: false, MD038: false, MD041: false, MD049: false, MD060: false,
+});
+/** The config file's top-level keys, exactly. */
+export const TOP_KEYS = Object.freeze(['config', 'fix', 'gitignore', 'globs']);
+/** The files the repo run lints; a narrower glob would let it pass on nothing. */
+export const GLOBS = Object.freeze(['**/*.md']);
 /** What each canary file reports, as sorted "line rule" pairs. */
 export const CANARY = Object.freeze({
   'bad.markdown': ['5 MD056', '7 MD051'],
@@ -38,7 +56,7 @@ const NEXT = {
   missing: 'NEXT: fetch the linter first: npm ci --prefix mdlint --ignore-scripts --no-bin-links --no-audit --no-fund',
   argument: 'NEXT: run node mdlint/check.mjs with no argument; it never fixes, so fix each finding by hand.',
   canary: 'NEXT: a rule no longer reports what mdlint/canary expects (a package bump changes rules). Read the canary lines above and the package changelog; change CANARY only for a change you mean.',
-  config: `NEXT: enable exactly the rules in ALLOWLIST in ${CONFIG}; turn a rule on only after measuring it on this tree, with its count and reason beside it.`,
+  config: `NEXT: make ${CONFIG} match RULES, TOP_KEYS and ALLOWLIST in mdlint/check.mjs, changing both together; turn a rule on only after measuring it on this tree, with its count and reason beside it.`,
   findings: `NEXT: fix each finding above by hand; each rule's reason is beside it in ${CONFIG}. Widen or narrow the list only on a measurement.`,
   failed: 'NEXT: the linter itself failed (exit 2); read its message above and run it again.',
 };
@@ -54,6 +72,23 @@ export function findingsIn(/** @type {string[]} */ lines) {
 /** The rules a config object turns on, sorted. */
 export function enabledRules(/** @type {Record<string, unknown>} */ config) {
   return Object.keys(config).filter(k => /^MD\d{3}$/.test(k) && config[k] !== false).sort();
+}
+
+/** Where a parsed config file differs from TOP_KEYS, RULES and ALLOWLIST: one line each. */
+export function configProblems(/** @type {Record<string, any>} */ file) {
+  const out = [];
+  const top = Object.keys(file).sort();
+  if (JSON.stringify(top) !== JSON.stringify(TOP_KEYS)) out.push(`top-level keys are [${top.join(', ')}], not [${TOP_KEYS.join(', ')}]`);
+  if (file.fix !== false) out.push('"fix" is not false');
+  if (file.gitignore !== true) out.push('"gitignore" is not true');
+  if (JSON.stringify(file.globs) !== JSON.stringify(GLOBS)) out.push(`"globs" is ${JSON.stringify(file.globs)}, not ${JSON.stringify(GLOBS)}`);
+  const config = file.config ?? {};
+  for (const k of new Set([...Object.keys(config), ...Object.keys(RULES)])) {
+    if (JSON.stringify(config[k]) !== JSON.stringify(/** @type {Record<string, unknown>} */ (RULES)[k])) out.push(`"${k}" is ${JSON.stringify(config[k])}, not ${JSON.stringify(/** @type {Record<string, unknown>} */ (RULES)[k])}`);
+  }
+  const enabled = enabledRules(config);
+  if (JSON.stringify(enabled) !== JSON.stringify(ALLOWLIST)) out.push(`it enables [${enabled.join(', ')}], not [${ALLOWLIST.join(', ')}]`);
+  return out;
 }
 
 /** Where the canary's findings differ from CANARY: one line per file that differs. */
@@ -100,8 +135,8 @@ export async function check(/** @type {string[]} */ args) {
   if (canary.code === 2) return fail([...canary.lines, 'REFUSED mdlint/failed: the canary run failed'], 'failed');
   if (problems.length) return fail([...problems, 'REFUSED mdlint/canary: the canary did not report what it should'], 'canary');
 
-  const enabled = enabledRules(pkg.parse(readFileSync(join(REPO, CONFIG), 'utf8')).config ?? {});
-  if (JSON.stringify(enabled) !== JSON.stringify(ALLOWLIST)) return fail([`REFUSED mdlint/config: ${CONFIG} enables [${enabled.join(', ')}], not [${ALLOWLIST.join(', ')}]`], 'config');
+  const drift = configProblems(pkg.parse(readFileSync(join(REPO, CONFIG), 'utf8')));
+  if (drift.length) return fail([...drift.map(d => `${CONFIG}: ${d}`), `REFUSED mdlint/config: ${CONFIG} is not the config check.mjs pins`], 'config');
 
   const repo = await run(pkg.main, [], false);
   if (repo.code === 0) return { ok: true, out: ['mdlint: pass'] };

@@ -70,8 +70,9 @@ this repo; [`docs/reference.md`](docs/reference.md) says what is here.
 - **Packages go in `pact/deps`,** locked, installed with
   `npm ci --ignore-scripts` and audited in CI. A CI-only tool's packages go in
   a folder of their own, fetched after the suite, as `typecheck/` and
-  `mdlint/` do. The root `package.json` stays free of dependencies, because
-  `npx` ignores its lockfile.
+  `mdlint/` do; each new one widens the threat model, which the owner takes.
+  The root `package.json` stays free of dependencies, because `npx` ignores
+  its lockfile.
 - **The bootstrap,** `bin/pact.mjs` and `gate/install.mjs`, runs before
   anything is installed and imports only `node:` built-ins.
 - Don't write "node: built-ins only" or "zero dependencies" in a file's

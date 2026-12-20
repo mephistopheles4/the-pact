@@ -4,8 +4,8 @@
 // An allowlist: "default": false turns every rule off, and only the ten named
 // "true" below run. With defaults on, rules nobody measured stay live; the
 // stacks repo found a default --fix pass turning issue references into H1s
-// and changing code spans with every test green. mdlint/check.mjs refuses a
-// config whose enabled set is not exactly these ten.
+// and changing code spans with every test green. mdlint/check.mjs pins this
+// file key for key (RULES and TOP_KEYS there), so change both together.
 //
 // Each rule, on or off, carries its count over this tree's 482 tracked .md
 // files at 8d3ebec9 (markdownlint 0.42.2, in markdownlint-cli2 0.24.2). Turn
@@ -58,8 +58,8 @@
     "MD041": false,
     // 4 findings, _emphasis_ against *emphasis*; nothing reads the style.
     "MD049": false,
-    // 39 to 52 findings across 4 files, table pipe spacing; no code here reads
-    // table rows by exact spacing.
+    // 39 findings across 4 files at its default style (52 at "compact"),
+    // table pipe spacing; no code here reads table rows by exact spacing.
     "MD060": false
   },
   "globs": ["**/*.md"],
