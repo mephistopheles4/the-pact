@@ -51,6 +51,13 @@
         "docker"
       ],
       "minimumReleaseAge": "14 days"
+    },
+    {
+      "description": "Each llama.cpp build number reads as a major version, so the default 500-major limit hid every build past pin + 500. 0 lifts the limit.",
+      "matchDepNames": [
+        "ggml-org/llama.cpp"
+      ],
+      "maxMajorIncrement": 0
     }
   ]
 }
