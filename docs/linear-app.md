@@ -42,7 +42,7 @@ The commands here are for a POSIX shell. In PowerShell, write the script's path 
 
    It never replaces an entry that isn't linear-app's without `--replace`, and refuses in a cloud session. An entry is linear-app's when it runs the installed `linear-app.mjs` in the right mode for that provider. Any Node counts, so a Node upgrade keeps it. With `--replace`, setup prints the old entry's key names and its command's base name only.
 
-   On Windows it runs the harness's `.exe`, or the npm package behind its `.cmd`, never a `.cmd` or `.bat` itself. It refuses `program/cmd` when a `.cmd` leads to no package.
+   On Windows it runs the harness's `.exe` from any absolute PATH entry first, else npm's `.cmd`, by its absolute path through cmd.exe; it never looks in the working folder.
 5. **Check it:** `node ~/.pact/tools/linear-app.mjs status`. It shows each provider's token, when it expires and its entry, with no value. Then reconnect the harness's Linear connector.
 
 A token lasts 30 days. With 3 days or less left, the next connect replaces it and revokes the old one, with no step of yours. `mint --provider <p>` replaces it by hand.
@@ -67,7 +67,7 @@ A provider keeps its manager until you move it in signet (see [signet](signet.md
 - **The client id and secret:** in your password manager, read through signet at each mint. `~/.pact/linear-app.json` keeps only their references, each entry in its provider's scheme (`pass://` or `op://`).
 - **The token:** in Credential Manager on Windows, the Keychain on macOS, or a Secret Service on Linux and WSL. On Windows it is kept with Enterprise persistence, so a roaming profile, AppData folder redirection or the domain's Credential Roaming copies it off the machine; setup and `status` say so in a `NOTE:` line. A token set up before this change moves there on its next write (for linear-app, its next mint). After `setup --store file` on Linux, it is in clear text in `~/.local/share/the-pact-linear-app/`, and in your backups.
 - **If a call refuses `store-migrate`:** the key store could not copy a Secret Service item to its new name. The old item is untouched and still read, so keep going; if it repeats, run `status` and tell the owner.
-- **The mint lock:** `~/.pact/linear-app/<provider>.lock`, taken by every mint so two never revoke each other's token. One over 120 seconds old, or whose process is gone, is taken over. `mint` waits up to 30 seconds for it, then refuses `lock/held`.
+- **The mint lock:** `~/.pact/linear-app/<provider>.lease`, a folder `proper-lockfile` makes, taken by every mint so two never revoke each other's token. The holder refreshes it every 30 seconds, and one not refreshed for 120 seconds is taken over; the key store calls under it share one 80-second deadline from the take, so a live minter's lock is never taken. `mint` waits up to 30 seconds for it, then refuses `lock/held`. A mint that finds its lock taken stores nothing, revokes the token it just minted, and refuses `lock/lost`. A key store step past 60 seconds refuses `store/slow`.
 - **The entries:**
   - Claude Code's runs `header` as the connector's header helper;
   - Codex's and Antigravity's run `bridge` as the connector.

@@ -6,6 +6,7 @@
 import { createHash } from 'node:crypto';
 import { chmodSync, closeSync, copyFileSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
+import { depsRequire } from '../pact/deps-load.mjs';
 import * as deps from './deps.mjs';
 import * as core from './install-core.mjs';
 import { FOLD_CASE, realOrResolved } from './paths.mjs';
@@ -178,41 +179,61 @@ export function folderEntries(dir) {
   });
 }
 
-/** The temp file a write to `dest` goes through: the runner checks none is left before it writes. */
-export const tempName = dest => join(dirname(dest), `${basename(dest)}.pact-tmp`);
+/**
+ * Writes `bytes` over `dest` atomically (write-file-atomic, PACT-293): a temp
+ * file beside it, then a rename. The file keeps `dest`'s current mode, when
+ * there is one and no `mode` is given; a hard link at `dest` loses only its own name, and a symlink
+ * at `dest` is written through, so a dotfiles link stays a link. Then any
+ * copy an earlier write left when it was killed goes (strayCopies).
+ * @param {string} dest
+ * @param {string | Uint8Array} bytes
+ * @param {number} [mode]
+ */
+export function writeReplacing(dest, bytes, mode) {
+  mkdirSync(dirname(dest), { recursive: true });
+  depsRequire('write-file-atomic').sync(dest, bytes, mode === undefined ? {} : { mode });
+  for (const p of strayCopies(dest)) {
+    try {
+      rmSync(p);
+    } catch {
+      // a copy that can't be removed now is tried again on the next write
+    }
+  }
+}
 
 /**
- * Writes `bytes` over `dest` through an exclusive temp file in the same
- * folder, then a rename (S6, X4 and X5): a hard link at `dest` loses only its
- * own name. The temp file takes `dest`'s current mode, when there is one.
- * Once created, it is deleted on any failure, the write
- * included; one already there refuses and is left alone.
+ * The temp files write-file-atomic leaves beside `dest`'s real path when a
+ * write is killed: `<name>.<n>`, `n` its MurmurHash3 result, a 32-bit
+ * unsigned number in decimal. Plain files only; any other name, a link or a
+ * folder is never matched (decision 417).
+ * @param {string} dest
+ * @returns {string[]}
  */
-export function writeReplacing(dest, bytes) {
-  mkdirSync(dirname(dest), { recursive: true });
-  let mode;
+export function strayCopies(dest) {
+  let real;
   try {
-    mode = statSync(dest).mode & 0o777;
-  } catch {}
-  const tmp = tempName(dest);
-  let fd = openSync(tmp, 'wx', mode ?? 0o666);
-  try {
-    writeFileSync(fd, bytes);
-    closeSync(fd);
-    fd = null;
-    if (mode !== undefined && process.platform !== 'win32') chmodSync(tmp, mode);
-    renameSync(tmp, dest);
-  } catch (e) {
-    if (fd !== null) {
-      try {
-        closeSync(fd);
-      } catch {}
-    }
-    try {
-      unlinkSync(tmp);
-    } catch {}
-    throw e;
+    real = realpathSync(dest);
+  } catch {
+    return [];
   }
+  const dir = dirname(real);
+  const name = basename(real);
+  let names;
+  try {
+    names = readdirSync(dir);
+  } catch {
+    return [];
+  }
+  return names
+    .filter(n => n.startsWith(`${name}.`) && /^(?:0|[1-9]\d{0,9})$/.test(n.slice(name.length + 1)) && Number(n.slice(name.length + 1)) <= 0xffffffff)
+    .map(n => join(dir, n))
+    .filter(p => {
+      try {
+        return lstatSync(p).isFile();
+      } catch {
+        return false;
+      }
+    });
 }
 
 /** Sets a plain file's permission bits to `mode` where they differ; a link is left alone (PACT-254 S5.4). */

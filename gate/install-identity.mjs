@@ -14,11 +14,17 @@
 // file's content.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { accessSync, constants, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { delimiter, dirname, join, resolve } from 'node:path';
+import * as nodeFs from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { delimiter, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { depsRequire } from '../pact/deps-load.mjs';
 import { literalHomePath } from './harness-render.mjs';
 import * as core from './install-core.mjs';
+import { writeReplacing } from './install-io.mjs';
+// Loaded here, not imported: a commit with no pact/tools must reach seam A, which refuses it, not fail to load.
+/** @type {typeof import('../pact/tools/program.mjs') | null} */
+const program = await import('../pact/tools/program.mjs').catch(() => null);
 
 const at = (home, rel) => join(home, ...rel.split('/'));
 
@@ -34,18 +40,10 @@ export function ghDataDir(env, platform, home) {
   return join(home, '.local', 'share', 'gh');
 }
 
-/** A program found by walking PATH's full entries, never a bare name, which Windows looks up in the current folder first. */
+/** A program from PATH's absolute entries, never the current folder (pact/tools/program.mjs), or null. */
 export function findProgram(name, env, platform) {
-  const win = platform === 'win32';
-  for (const raw of String(env.PATH ?? env.Path ?? '').split(win ? ';' : ':')) {
-    const dir = raw.replace(/^"(.*)"$/, '$1');
-    if (!(win ? /^[A-Za-z]:[\\/]/.test(dir) : dir.startsWith('/'))) continue;
-    const p = join(dir, win ? `${name}.exe` : name);
-    try {
-      if (statSync(p).isFile() && (win || accessSync(p, constants.X_OK) === undefined)) return p;
-    } catch {}
-  }
-  return null;
+  if (!program) throw new Error('this commit holds no pact/tools/program.mjs, which finds programs on PATH');
+  return program.findProgram(name, { env, platform });
 }
 
 /** The owner's environment for gh-app-auth: every GH_APP_* key out, and the provider's config named, but Antigravity's, which is the default. */
@@ -60,14 +58,17 @@ export function strayDataFiles(home) {
   const root = at(home, core.GH_APP_AUTH_DATA_REL);
   if (!existsSync(root)) return [];
   const out = [];
-  const walk = (dir, rel) => {
-    for (const e of readdirSync(dir, { withFileTypes: true })) {
-      const r = rel ? `${rel}/${e.name}` : e.name;
-      if (e.isDirectory() && !lstatSync(join(dir, e.name)).isSymbolicLink()) walk(join(dir, e.name), r);
-      else if (!(rel === '' && core.GH_APP_AUTH_DATA_KNOWN.includes(e.name) && e.isFile())) out.push(`${core.GH_APP_AUTH_DATA_REL}/${r}`);
+  // fdir walks and enters no link; its listings go through `listed`, which keeps every entry but a folder.
+  const listed = (/** @type {string} */ dir, /** @type {{ withFileTypes: true }} */ opts) => {
+    const list = readdirSync(dir, opts);
+    for (const e of list) {
+      const r = relative(root, join(dir, e.name)).split(sep).join('/');
+      if (!e.isDirectory() && !(!r.includes('/') && core.GH_APP_AUTH_DATA_KNOWN.includes(e.name) && e.isFile())) out.push(`${core.GH_APP_AUTH_DATA_REL}/${r}`);
     }
+    return list;
   };
-  walk(root, '');
+  const { fdir } = depsRequire('fdir');
+  new fdir({ fs: { ...nodeFs, readdirSync: listed } }).withErrors().crawl(root).sync();
   return out.sort();
 }
 
@@ -107,7 +108,14 @@ function place(tmp, file) {
     stop('identity-write', `the install could not write ${file}.`);
   }
 }
-const writeWhole = (file, body) => place(writeTemp(file, body), file);
+/** A whole file written atomically, owner-only, through the install's replacing write. */
+const writeWhole = (file, body) => {
+  try {
+    writeReplacing(file, body, 0o600);
+  } catch {
+    stop('identity-write', `the install could not write ${file}.`);
+  }
+};
 
 /** Whether two paths name the same file as written: separators alike, and on Windows, case alike. */
 export const samePath = (/** @type {string} */ a, /** @type {string} */ b, /** @type {string} */ platform) => {

@@ -11,10 +11,11 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import * as linearApp from '../../pact/tools/linear-app.mjs';
 import { HELP, MANAGERS, NEXT, OP_NEXT, OP_REASONS, REASONS, SCOPES, configFile, isRef, lockPath, main, parseArgs, realIo, tokenTarget } from '../../pact/tools/linear-app.mjs';
+import { Refusal, timeLeft } from '../../pact/tools/keystore.mjs';
 import { BACKENDS } from '../../pact/tools/signet.mjs';
 import { REPO } from './text.mjs';
-import { tempDir } from './tree.mjs';
-import { until } from './wait.mjs';
+import { leaseFs, tempDir } from './tree.mjs';
+import { afterImmediates, until } from './wait.mjs';
 
 const TOOL = join(REPO, 'pact', 'tools', 'linear-app.mjs');
 // The three fixed URLs, written out: a tool that sent anywhere else would get the fake's 404.
@@ -41,7 +42,7 @@ function world(t, { env = {}, signetOn = true, platform = process.platform, prog
   const bin = join(root, 'bin');
   for (const d of [home, tmp, cwd, bin, join(home, '.pact')]) mkdirSync(d, { recursive: true });
   // The harness programs on PATH: empty files, found by name; the fake runner answers for them.
-  for (const name of programs ?? ['claude', 'codex']) writeFileSync(join(bin, platform === 'win32' ? `${name}.exe` : name), '');
+  for (const name of programs ?? ['claude', 'codex']) writeFileSync(join(bin, platform === 'win32' ? `${name}.exe` : name), '', { mode: 0o755 });
   writeFileSync(join(home, '.pact', 'config.json'), JSON.stringify({ tools: signetOn ? ['signet', 'linear-app'] : ['linear-app'] }));
   const store = new Map();
   const state = {
@@ -135,14 +136,17 @@ function world(t, { env = {}, signetOn = true, platform = process.platform, prog
         const cerr = [];
         state.runEnv = opts.env;
         const childIo = { ...io, env: { ...opts.env, LINEAR_APP_CLIENT_ID: CLIENT_ID, LINEAR_APP_CLIENT_SECRET: CLIENT_SECRET }, out: s => cout.push(s), err: s => cerr.push(s), secrets: new Set(), credStore };
-        const code = await main(childArgs, childIo);
+        // Kept, so a test can wait on the child itself: its lease runs on real file system calls, which take no set number of turns.
+        state.child = main(childArgs, childIo);
+        const code = await state.child;
         state.childEnv = childIo.env;
+        state.childOut = cout.join('') + cerr.join('');
         return { status: code, stdout: cout.join(''), stderr: cerr.join('') };
       }
       // Through npm's shim (PACT-231): this Node, with the package's entry first.
       const npm = file === process.execPath && typeof args[0] === 'string' ? /node_modules[\\/]@(anthropic-ai|openai)[\\/]/.exec(args[0]) : null;
       if (npm) args = args.slice(1);
-      const prog = npm ? (npm[1] === 'openai' ? 'codex' : 'claude') : file.replace(/\\/g, '/').split('/').pop().replace(/\.exe$/, '');
+      const prog = npm ? (npm[1] === 'openai' ? 'codex' : 'claude') : file.replace(/\\/g, '/').split('/').pop().replace(/\.(?:exe|cmd)$/i, '');
       if (prog === 'claude' || prog === 'codex') {
         if (state.harnessCode !== null) return { status: state.harnessCode, stdout: '', stderr: 'failed' };
         return prog === 'claude' ? fakeClaude(home, args) : fakeCodex(state.codex, args);
@@ -499,66 +503,128 @@ test('C3: header refuses a server URL other than Linear\'s fixed one, or a name 
   assert.equal(refusal(w), 'header/provider');
 });
 
-test('C4: two minters: the lock lets one through, and the background mint quits when it is held', async t => {
+/** The provider's lease as another minter holds it, last refreshed at `at`. */
+function holdLease(w, at) {
+  mkdirSync(lockPath(w.io, 'claude'), { recursive: true });
+  utimesSync(lockPath(w.io, 'claude'), at, at);
+}
+
+// PACT-293 C3: a lease 90 s old, past the old 30 s window, is live: the background mint quits, a foreground one waits
+// its 30 s and refuses, and once the other minter lets go one goes through and releases its lease.
+test('PACT-293 C3: a live lease holds: the background mint quits, a foreground one waits, then goes through once it is free', { timeout: 120_000 }, async t => {
   const w = world(t);
   await setUp(w);
-  mkdirSync(join(w.home, '.pact', 'linear-app'), { recursive: true });
-  // A live lock held by another minter.
-  w.state.aliveOther = true;
-  writeFileSync(lockPath(w.io, 'claude'), '9999');
-  utimesSync(lockPath(w.io, 'claude'), new Date(NOW / 1000 * 1000), new Date(NOW));
+  holdLease(w, new Date(Date.now() - 90_000));
   assert.equal(await main(['mint', '--provider', 'claude', '--background'], w.io), 0);
   assert.equal(w.spawns.length, 0, 'the background mint quits before signet');
-  // A foreground mint waits up to 30 seconds, then refuses: the store keeps one token.
   assert.equal(await main(['mint', '--provider', 'claude'], w.io), 1);
   assert.equal(refusal(w), 'lock/held');
   assert.equal(w.spawns.length, 0);
   assert.equal(record(w).token, 'lin_oauth_token_1_abcdef');
-  // The holder finishes while this one waits: it goes through.
   clear(w);
-  w.state.onSleep = () => fs.rmSync(lockPath(w.io, 'claude'), { force: true });
+  w.state.onSleep = () => fs.rmSync(lockPath(w.io, 'claude'), { recursive: true, force: true });
   assert.equal(await main(['mint', '--provider', 'claude'], w.io), 0, all(w));
   assert.equal(record(w).token, 'lin_oauth_token_2_abcdef');
-  assert.equal(fs.existsSync(lockPath(w.io, 'claude')), false, 'the lock is released');
+  assert.equal(fs.existsSync(lockPath(w.io, 'claude')), false, 'the lease is released');
 });
 
-test('C4: a stale lock is taken over: older than 120 seconds, dated in the future, or its process gone', async t => {
-  for (const [mtime, alive] of [
-    [NOW - 121 * 1000, true],
-    [NOW + 60 * 1000, true],
-    [NOW, false],
-  ]) {
-    const w = world(t);
-    await setUp(w);
-    w.state.aliveOther = alive;
-    mkdirSync(join(w.home, '.pact', 'linear-app'), { recursive: true });
-    writeFileSync(lockPath(w.io, 'claude'), '9999');
-    utimesSync(lockPath(w.io, 'claude'), new Date(mtime), new Date(mtime));
-    assert.equal(await main(['mint', '--provider', 'claude'], w.io), 0, all(w));
-    assert.equal(record(w).token, 'lin_oauth_token_2_abcdef');
-    assert.deepEqual(readdirSync(join(w.home, '.pact', 'linear-app')), [], 'no lock or renamed leftover');
-  }
-});
-
-test('C4: the old token is read only once the lock is held, so two minters never revoke the same one', async t => {
+test('PACT-293 C3: a lease not refreshed for 120 s is abandoned and taken, and nothing is left beside it', { timeout: 120_000 }, async t => {
   const w = world(t);
   await setUp(w);
-  // While the child waits on the lock, another minter replaces the token: the child revokes that one, not the first.
-  mkdirSync(join(w.home, '.pact', 'linear-app'), { recursive: true });
-  const io = { ...w.io, env: { LINEAR_APP_CLIENT_ID: CLIENT_ID, LINEAR_APP_CLIENT_SECRET: CLIENT_SECRET } };
-  w.state.aliveOther = true;
-  writeFileSync(lockPath(w.io, 'claude'), '9999');
-  utimesSync(lockPath(w.io, 'claude'), new Date(NOW), new Date(NOW));
-  w.state.onSleep = () => {
-    putToken(w, 'lin_oauth_between_55555', NOW + 30 * DAY);
-    fs.rmSync(lockPath(w.io, 'claude'), { force: true });
-    w.state.onSleep = null;
-  };
-  assert.equal(await main(['--child-mint', '--provider', 'claude'], io), 0, all(w));
+  holdLease(w, new Date(Date.now() - 121_000));
+  assert.equal(await main(['mint', '--provider', 'claude'], w.io), 0, all(w));
+  assert.equal(record(w).token, 'lin_oauth_token_2_abcdef');
+  assert.deepEqual(readdirSync(join(w.home, '.pact', 'linear-app')), []);
+});
+
+// The child waits on the lease by proper-lockfile's own tries: timers mocked, tries counted (GRIM-527).
+test('PACT-293 C3: the old token is read only once the lease is held, so two minters never revoke the same one', { timeout: 120_000 }, async t => {
+  const w = world(t);
+  await setUp(w);
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: new Date() });
+  holdLease(w, new Date());
+  const lf = leaseFs(fs);
+  const io = { ...w.io, fs: lf.fs, env: { LINEAR_APP_CLIENT_ID: CLIENT_ID, LINEAR_APP_CLIENT_SECRET: CLIENT_SECRET } };
+  const child = main(['--child-mint', '--provider', 'claude'], io);
+  await lf.refused(1);
+  // The other minter replaces the token and lets go; the next try takes the lease.
+  putToken(w, 'lin_oauth_between_55555', NOW + 30 * DAY);
+  fs.rmSync(lockPath(w.io, 'claude'), { recursive: true });
+  t.mock.timers.tick(250);
+  assert.equal(await child, 0, all(w));
+  assert.equal(lf.counts.mkdir, 2);
   const revoked = w.fetches.filter(f => f.url === REVOKE_URL).map(f => new URLSearchParams(f.body).get('token'));
   assert.deepEqual(revoked, ['lin_oauth_between_55555']);
 });
 
+// A key store read that runs out of time under the lease is no "no token": the child mints nothing, so a token
+// the owner is replacing is never left unrevoked.
+test('PACT-293 C3: a key store read past its time refuses store/slow before any mint', { timeout: 120_000 }, async t => {
+  const w = world(t);
+  await setUp(w);
+  const before = record(w).token;
+  const credStore = { ...w.io.credStore, read: () => {
+    throw new Refusal('store/slow');
+  } };
+  const io = { ...w.io, credStore, env: { LINEAR_APP_CLIENT_ID: CLIENT_ID, LINEAR_APP_CLIENT_SECRET: CLIENT_SECRET } };
+  assert.equal(await main(['--child-mint', '--provider', 'claude'], io), 1);
+  assert.match(w.out.join(''), /refused store\/slow/);
+  assert.equal(w.fetches.length, 0, 'nothing minted, nothing revoked');
+  assert.equal(record(w).token, before);
+});
+
+// The key store calls under the mint lease share one 80 s deadline from the take; outside it there is none.
+test('PACT-293 C3: the key store calls under the mint lease get only the time left of 80 s', { timeout: 120_000 }, async t => {
+  const w = world(t);
+  await setUp(w);
+  const left = [];
+  const credStore = { ...w.io.credStore, read: target => (left.push(timeLeft()), w.io.credStore.read(target)) };
+  const io = { ...w.io, credStore, env: { LINEAR_APP_CLIENT_ID: CLIENT_ID, LINEAR_APP_CLIENT_SECRET: CLIENT_SECRET } };
+  assert.equal(await main(['--child-mint', '--provider', 'claude'], io), 0, w.out.join(''));
+  assert.ok(left.length > 0 && left.every(ms => ms > 60_000 && ms <= 80_000), String(left));
+  assert.equal(timeLeft(), Infinity, 'the deadline ends with the lease');
+});
+
+// A store write that ran out of time may have stored the token: it is not revoked, and the old one stays.
+test('PACT-293 C3: a key store write past its time refuses store/slow and revokes nothing', { timeout: 120_000 }, async t => {
+  const w = world(t);
+  await setUp(w);
+  const credStore = { ...w.io.credStore, write: () => {
+    throw new Refusal('store/slow');
+  } };
+  const io = { ...w.io, credStore, env: { LINEAR_APP_CLIENT_ID: CLIENT_ID, LINEAR_APP_CLIENT_SECRET: CLIENT_SECRET } };
+  assert.equal(await main(['--child-mint', '--provider', 'claude'], io), 1);
+  assert.match(w.out.join(''), /refused store\/slow/);
+  assert.equal(w.fetches.filter(f => f.url === REVOKE_URL).length, 0, 'nothing revoked');
+  assert.ok(w.fetches.length > 0, 'the token was minted');
+});
+
+// A minter whose lease another took while it waited on Linear stores nothing, revokes only the token it just
+// minted, and leaves the other's lease in place.
+test('PACT-293 C3: a lost lease stores nothing, revokes its own new token, and never removes the other minter\'s lease', { timeout: 120_000 }, async t => {
+  const w = world(t);
+  await setUp(w);
+  const before = record(w).token;
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: new Date() });
+  const lf = leaseFs(fs);
+  const fetch = w.io.fetch;
+  const io = { ...w.io, fs: lf.fs, env: { LINEAR_APP_CLIENT_ID: CLIENT_ID, LINEAR_APP_CLIENT_SECRET: CLIENT_SECRET }, fetch: async (url, opts) => {
+    if (url === TOKEN_URL) {
+      // Another minter takes the lease: its refresh time is not this one's. The next refresh finds that.
+      const theirs = new Date(Date.now() - 5_000);
+      utimesSync(lockPath(w.io, 'claude'), theirs, theirs);
+      t.mock.timers.tick(30_000);
+      await afterImmediates();
+    }
+    return fetch(url, opts);
+  } };
+  assert.equal(await main(['--child-mint', '--provider', 'claude'], io), 1);
+  assert.match(w.out.join(''), /refused lock\/lost revoke=revoked/);
+  assert.equal(record(w).token, before, 'the store keeps the old token');
+  const revoked = w.fetches.filter(f => f.url === REVOKE_URL).map(f => new URLSearchParams(f.body).get('token'));
+  assert.deepEqual(revoked, ['lin_oauth_token_2_abcdef'], 'only the token this minter made');
+  assert.ok(fs.existsSync(lockPath(w.io, 'claude')), 'the other minter\'s lease stays');
+});
 // ------------------------------------------------------------ setup (C1)
 
 test('C1: setup refuses anything but a reference in --client-id and --client-secret, before any spawn', async t => {
@@ -863,57 +929,6 @@ test('C1: the real io gives the key store a runner whose result it can read at o
   assert.equal(r.stdout, 'fed on stdin');
 });
 
-test('C4: a stale lock whose rename moves another minter\'s fresh lock puts it back, so only one minter holds it', async t => {
-  const w = world(t);
-  await setUp(w);
-  const lock = lockPath(w.io, 'claude');
-  mkdirSync(join(w.home, '.pact', 'linear-app'), { recursive: true });
-  writeFileSync(lock, '999');
-  utimesSync(lock, new Date(NOW - 200 * 1000), new Date(NOW - 200 * 1000));
-  // B takes the stale lock between A's look and A's rename: A's rename then moves B's fresh lock.
-  const fsA = { ...fs };
-  let once = true;
-  fsA.renameSync = (from, to) => {
-    if (once && from === lock) {
-      once = false;
-      fs.rmSync(lock);
-      fs.writeFileSync(lock, '200', { flag: 'wx' });
-      utimesSync(lock, new Date(NOW), new Date(NOW));
-    }
-    return fs.renameSync(from, to);
-  };
-  w.state.alive = pid => pid === 200;
-  const io = { ...w.io, fs: fsA, alive: pid => pid === 200, env: { LINEAR_APP_CLIENT_ID: CLIENT_ID, LINEAR_APP_CLIENT_SECRET: CLIENT_SECRET } };
-  // B finishes while A waits: A then takes the lock and mints.
-  let waitedOnB = false;
-  w.state.onSleep = () => {
-    if (readFileSync(lock, 'utf8') === '200') {
-      waitedOnB = true;
-      assert.equal(w.fetches.length, 0, 'A did not mint while B held the lock');
-      fs.rmSync(lock);
-    }
-  };
-  assert.equal(await main(['--child-mint', '--provider', 'claude'], io), 0, all(w));
-  assert.equal(w.fetches.filter(f => f.url === TOKEN_URL).length, 1);
-  assert.ok(waitedOnB, "A put B's lock back and waited for it, rather than removing it");
-});
-
-test('C4: a lock that holds no process id is stale; one being written is held', async t => {
-  const w = world(t);
-  await setUp(w);
-  mkdirSync(join(w.home, '.pact', 'linear-app'), { recursive: true });
-  w.state.aliveOther = true;
-  writeFileSync(lockPath(w.io, 'claude'), 'not a pid');
-  utimesSync(lockPath(w.io, 'claude'), new Date(NOW), new Date(NOW));
-  assert.equal(await main(['mint', '--provider', 'claude'], w.io), 0, all(w));
-  assert.equal(record(w).token, 'lin_oauth_token_2_abcdef');
-  writeFileSync(lockPath(w.io, 'claude'), '');
-  utimesSync(lockPath(w.io, 'claude'), new Date(NOW), new Date(NOW));
-  clear(w);
-  assert.equal(await main(['mint', '--provider', 'claude', '--background'], w.io), 0);
-  assert.equal(w.spawns.length, 0, 'a lock being written is held');
-});
-
 test('C4: a background renewal that finds a fresh token mints nothing and revokes nothing; a mint the owner runs always mints', async t => {
   const w = world(t);
   await setUp(w);
@@ -1103,73 +1118,25 @@ test('C5: forget removes the pact\'s entry only, and says so when it leaves anot
   assert.ok(!w.spawns.some(s => s.args[1] === 'remove'), 'no remove ran');
 });
 
-/** npm's global layout in `bin`: `<name>.cmd`, and `node_modules/<pkg>` with its package.json and entry files. */
-function npmIn(bin, name, pkg, meta, files) {
-  writeFileSync(join(bin, `${name}.cmd`), '@ECHO off\r\n');
-  const root = join(bin, 'node_modules', ...pkg.split('/'));
-  mkdirSync(root, { recursive: true });
-  writeFileSync(join(root, 'package.json'), JSON.stringify(meta));
-  for (const f of files) {
-    mkdirSync(join(root, f, '..'), { recursive: true });
-    writeFileSync(join(root, f), '');
+// PACT-293 C2: on Windows npm's .cmd for claude or codex is found and run by its absolute path, through cross-spawn.
+test('PACT-293 C2: an npm .cmd for claude or codex is run by its absolute path on Windows, and never found elsewhere', { timeout: 60_000 }, async t => {
+  if (process.platform === 'win32') {
+    for (const p of ['claude', 'codex']) {
+      const w = world(t, { programs: [] });
+      writeFileSync(join(w.bin, `${p}.cmd`), '@ECHO off\r\n');
+      assert.equal(await main(setupArgs(p), w.io), 0, all(w));
+      assert.ok(w.spawns.some(s => s.file === join(w.bin, `${p}.cmd`)), JSON.stringify(w.spawns.map(s => s.file)));
+    }
+    return;
   }
-  return fs.realpathSync(root);
-}
-
-// PACT-231 C1: on Windows, npm's .cmd for claude or codex runs as this Node and the package's entry; the .cmd never runs.
-test('PACT-231 C1: an npm .cmd for claude or codex is run through its package entry; a .cmd that leads to none is refused with its NEXT', async t => {
-  const cases = [
-    ['claude', '@anthropic-ai/claude-code', 'cli.js'],
-    ['codex', '@openai/codex', 'bin/codex.js'],
-  ];
-  for (const [p, pkg, entry] of cases) {
-    const w = world(t, { platform: 'win32', programs: [] });
-    const root = npmIn(w.bin, p, pkg, { name: pkg, bin: { [p]: entry } }, [entry]);
-    assert.equal(await main(setupArgs(p), w.io), 0, all(w));
-    const through = w.spawns.filter(s => s.file === process.execPath && s.args[0] === join(root, ...entry.split('/')));
-    assert.ok(through.length > 0, JSON.stringify(w.spawns.map(s => [s.file, s.args[0]])));
-    assert.ok(w.spawns.every(s => !/\.(?:cmd|bat)$/i.test(s.file) && !s.opts?.shell), 'the shim never runs, and no shell');
-    if (p === 'codex') assert.ok(w.state.codex.has('linear-homunculus'));
-    else assert.ok(Object.hasOwn(JSON.parse(readFileSync(join(w.home, '.claude.json'), 'utf8')).mcpServers, 'linear-homunculus'));
-  }
-  // A package that bundles its own .exe runs it as itself.
-  const x = world(t, { platform: 'win32', programs: [] });
-  const xr = npmIn(x.bin, 'codex', '@openai/codex', { name: '@openai/codex', bin: { codex: 'bin/codex.exe' } }, ['bin/codex.exe']);
-  assert.equal(await main(setupArgs('codex'), x.io), 0, all(x));
-  assert.ok(x.spawns.some(s => s.file === join(xr, 'bin', 'codex.exe')));
-  // On Windows, a .cmd that leads to no package entry is refused with its NEXT.
-  const bad = [
-    ['another package', { name: 'codex', bin: { codex: 'bin/codex.js' } }],
-    ['an entry that climbs out', { name: '@openai/codex', bin: { codex: '../../../work/evil.js' } }],
-    ['an entry of another kind', { name: '@openai/codex', bin: { codex: 'bin/codex.ps1' } }],
-    ['a missing entry', { name: '@openai/codex', bin: { codex: 'bin/gone.js' } }],
-    ['a bin string', { name: '@openai/codex', bin: 'bin/codex.js' }],
-    ['an entry through a link out of the package', { name: '@openai/codex', bin: { codex: 'out/evil.js' } }],
-  ];
-  for (const [why, meta] of bad) {
-    const v = world(t, { platform: 'win32', programs: [] });
-    const root = npmIn(v.bin, 'codex', '@openai/codex', meta, ['bin/codex.js', 'bin/codex.ps1']);
-    writeFileSync(join(v.cwd, 'evil.js'), '');
-    if (why.includes('link')) fs.symlinkSync(v.cwd, join(root, 'out'), process.platform === 'win32' ? 'junction' : 'dir');
-    assert.equal(await main(setupArgs('codex'), v.io), 1, why);
-    assert.equal(refusal(v), 'program/cmd', why);
-    assert.match(all(v), /^NEXT: .*npm.*\.exe/m, why);
-    assert.equal(v.fetches.length, 0, why);
-  }
-  // Off Windows a .cmd is never read.
-  const l = world(t, { platform: 'linux', programs: [] });
-  npmIn(l.bin, 'codex', '@openai/codex', { name: '@openai/codex', bin: { codex: 'bin/codex.js' } }, ['bin/codex.js']);
+  const l = world(t, { programs: [] });
+  writeFileSync(join(l.bin, 'codex.cmd'), '', { mode: 0o755 });
   assert.equal(await main(setupArgs('codex'), l.io), 1);
   assert.equal(refusal(l), 'program/missing');
 });
 
-test('C5: a .cmd program that leads to no npm package entry, a missing program and a Node inside the working folder are refused before any mint', async t => {
-  const w = world(t, { platform: 'win32', programs: [] });
-  writeFileSync(join(w.bin, 'codex.cmd'), '');
-  assert.equal(await main(setupArgs('codex'), w.io), 1);
-  assert.equal(refusal(w), 'program/cmd');
-  fs.rmSync(join(w.bin, 'codex.cmd'));
-  clear(w);
+test('C5: a missing program and a Node inside the working folder are refused before any mint', async t => {
+  const w = world(t, { programs: [] });
   assert.equal(await main(setupArgs('codex'), w.io), 1);
   assert.equal(refusal(w), 'program/missing');
   const v = world(t);
@@ -1184,7 +1151,7 @@ test('C5: a .cmd program that leads to no npm package entry, a missing program a
   assert.equal(x.fetches.length, 0);
   // A relative PATH entry, the working folder by another name, is never searched: run from the folder that holds one.
   const u = world(t, { programs: [] });
-  writeFileSync(join(u.cwd, process.platform === 'win32' ? 'codex.exe' : 'codex'), '');
+  writeFileSync(join(u.cwd, process.platform === 'win32' ? 'codex.exe' : 'codex'), '', { mode: 0o755 });
   u.io.env.PATH = '.';
   const here = process.cwd();
   process.chdir(u.cwd);
@@ -1324,8 +1291,10 @@ test('C1: one retry of a read-only method on 503, none for tools/call; a redirec
 test('C4: bridge with 3 days or less left mints after the first initialize reply, and uses the new token from the next request', async t => {
   const w = await bridgeWorld(t);
   w.state.clock = NOW + 28 * DAY;
-  // The renewal runs in the background: the next line waits for it to land, the new token stored.
-  const settle = () => until(() => record(w, 'codex').token === 'lin_oauth_token_2_abcdef', 'the renewal stores the new token');
+  // The renewal runs in the background: the next line waits for the bridge's mint to report the new token stored and the
+  // old one revoked; the bridge loads the new token as that mint returns, before the wait's next check.
+  const settle = () =>
+    until(() => record(w, 'codex').token === 'lin_oauth_token_2_abcdef' && /old token revoked/.test(all(w)), 'the renewal stores the new token and reports');
   w.state.mcpLines = [init(1), settle, call(2, 'tools/list')];
   w.state.mcp = [json({ jsonrpc: '2.0', id: 1, result: { protocolVersion: '2025-06-18' } }), json({ jsonrpc: '2.0', id: 2, result: {} })];
   assert.equal(await main(['bridge', '--provider', 'codex'], w.io), 0, all(w));
@@ -1334,7 +1303,7 @@ test('C4: bridge with 3 days or less left mints after the first initialize reply
   const run = w.spawns.filter(s => s.args[1] === 'run');
   assert.equal(run.length, 1, 'one background mint');
   assert.equal(w.state.runEnv.LINEAR_APP_RENEW_ONLY, '1');
-  assert.equal(f.at(-1).opts.headers.Authorization, 'Bearer lin_oauth_token_2_abcdef');
+  assert.equal(f.at(-1).opts.headers.Authorization, 'Bearer lin_oauth_token_2_abcdef', all(w));
   assert.equal(outValues(w).length, 2);
   // With plenty left, no mint.
   const v = await bridgeWorld(t);

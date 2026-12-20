@@ -31,7 +31,7 @@ export const PACT_COMMANDS = Object.freeze([...DEFAULT_COMMANDS, 'make-it-so']);
 export const PACT_TOOLS = Object.freeze(['poster', 'cleaner', 'clef', 'coverage', 'signet', 'linear-app']);
 // The modules that pact tools load: the install's own copy of PACT_MODULES in gate/shared.mjs. A module
 // installs to TOOLS_DEST<name>.mjs whenever a tool named for it installs, and is never a tools-list name.
-export const PACT_MODULES = Object.freeze({ keystore: Object.freeze(['signet', 'linear-app']), args: Object.freeze(['poster', 'cleaner', 'coverage', 'signet', 'linear-app']) });
+export const PACT_MODULES = Object.freeze({ keystore: Object.freeze(['signet', 'linear-app']), args: Object.freeze(['poster', 'cleaner', 'coverage', 'signet', 'linear-app']), program: Object.freeze(['cleaner', 'coverage', 'signet', 'linear-app']) });
 const TOOLS_DEST = '.pact/tools/';
 // The pact's npm packages (PACT-290): pact/deps/<manifest> to .pact/deps/<manifest>, and npm's node_modules beside them.
 export const DEPS_DEST = '.pact/deps/';
@@ -431,7 +431,6 @@ export const NEXT_FOR = Object.freeze({
   // PACT-315 D6: the TOML parser that wouldn't load.
   'codex-env-deps': "NEXT: run the install again, so it puts pact/deps in place before it plans Codex's settings; if this repeats, run the dry run again with --fetch: node gate/install.mjs --fetch.",
   'codex-env-link': `NEXT: put a plain file with the same content in place of the link at ~/.codex/config.toml, or turn agent-identity off, ${DRY_AGAIN}`,
-  'temp-left': `NEXT: remove the .pact-tmp file the line names, ${DRY_AGAIN}`,
   // PACT-290: the pact's npm packages.
   'deps-not-cached': "NEXT: npm's cache lacks a package pact/deps pins. Read the registry line above; if it is the registry you mean to fetch from, run the dry run again with --fetch, which fetches what the cache lacks (the apply then installs from the cache, offline).",
   'deps-npm-missing': "NEXT: install Node with its own npm (10 or later) beside it, as Node's installers do, and run the dry run again with that Node.",
@@ -4224,7 +4223,6 @@ export const stops = Object.freeze({
   reviewFailed: () => refuse('review-failed', 'the review output was not written, or not as this run rendered it.', REVIEW_LEFT),
   hooksNotObject: rel => refuse('hooks-not-object', `${formatPlain(rel)} is not a strict JSON object, so the pact's guard hook cannot be merged into it; fix the file first.`),
   hooksPath: (rel, why) => refuse('hooks-path', `${why} for a hooks file: ${formatPlain(rel)}.`),
-  tempLeft: rel => refuse('temp-left', `a temp file the install writes through is already there: ${formatPlain(rel)}.pact-tmp. An earlier install stopped mid-write, and the file may hold a copy of your settings; check it, delete it, and run the install again.`),
 });
 
 // ------------------------------------------------------------ the backup (#272, S7 to S9)

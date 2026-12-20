@@ -335,6 +335,26 @@ test('PACT-287 claim 2, bad cases: a wrong digest is removed and refused, an unp
   assert.equal(noGh.calls.length, 0);
 });
 
+test('PACT-293: strayDataFiles reports a link in the data folder, a link at a known name included, and never enters a folder link', { timeout: 60_000 }, t => {
+  const home = tempDir(t);
+  const data = join(home, ...core.GH_APP_AUTH_DATA_REL.split('/'));
+  const outside = join(home, 'outside');
+  mkdirSync(data, { recursive: true });
+  mkdirSync(outside);
+  writeFileSync(join(outside, 'inner.txt'), '');
+  // A junction needs no privilege on Windows; a file link may, so it is checked where it can be made.
+  symlinkSync(outside, join(data, 'dirlink'), process.platform === 'win32' ? 'junction' : 'dir');
+  let fileLink = true;
+  try {
+    symlinkSync(join(outside, 'inner.txt'), join(data, 'config.yml'), 'file');
+  } catch (e) {
+    if (process.platform !== 'win32' || e.code !== 'EPERM') throw e;
+    fileLink = false;
+  }
+  const want = [...(fileLink ? [`${core.GH_APP_AUTH_DATA_REL}/config.yml`] : []), `${core.GH_APP_AUTH_DATA_REL}/dirlink`];
+  assert.deepEqual(strayDataFiles(home), want);
+});
+
 test('PACT-287 claim 3: a key outside the keyring, a stray file in gh-app-auth\'s data folder, and a Linux session with no Secret Service refuse; a stray file is named, never read', t => {
   const file = world(t, { source: 'filesystem' });
   refusedWith(file, file.step(), 'identity-key-storage');

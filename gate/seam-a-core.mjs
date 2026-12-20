@@ -55,11 +55,12 @@
 // The strict JSON reader, the text scanner, the safe-path test, the name
 // filter and the report and refusal types live in shared.mjs (#91).
 //
-// Node 20 or later, ESM, node: built-ins and the gate's own modules only.
+// Node 20 or later, ESM; packages load through pact/deps-load.mjs.
 
 import { createHash } from 'node:crypto';
+import * as nodeFs from 'node:fs';
 import { lstatSync, readFileSync, readdirSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { depsRequire } from '../pact/deps-load.mjs';
 import { BUILDER_KIT, PACT_COMMANDS, PACT_MODULES, PACT_TOOLS, Refused, Report, inKit, safePath, scanText, shown } from './shared.mjs';
@@ -555,26 +556,49 @@ function checkSettings(root, present, allow, report) {
 
 /** Every entry under root/<top>, as '/'-joined paths. Links and other non-files fail. */
 function walk(root, top, report) {
-  const files = [];
-  const visit = rel => {
-    const abs = join(root, ...rel.split('/'));
-    let st;
-    try {
-      st = lstatSync(abs);
-    } catch {
-      return;
+  const abs = join(root, ...top.split('/'));
+  let st;
+  try {
+    st = lstatSync(abs);
+  } catch {
+    return [];
+  }
+  // npm's own tree, which the install checks by its lockfile and tree hash, never file by file.
+  if (top === DEPS_TREE) return [];
+  if (st.isSymbolicLink()) return (report.fail('path', top, null, 'a link in the stage'), []);
+  if (st.isFile()) return [top];
+  if (!st.isDirectory()) return (report.fail('path', top, null, 'not a regular file'), []);
+  /** @type {{ rel: string, why: string | null }[]} */
+  const seen = [];
+  const relOf = (/** @type {string} */ p) => `${top}/${relative(abs, p).split(sep).join('/')}`;
+  // fdir walks; its listings go through `listed`, which sees each entry's type, so a link or a
+  // non-file is never entered and fails below.
+  const listed = (/** @type {string} */ dir, /** @type {{ withFileTypes: true }} */ opts) => {
+    const list = readdirSync(dir, opts);
+    for (const e of list) {
+      const rel = relOf(join(dir, e.name));
+      // npm's tree is skipped whatever it is, before its type is looked at, as it always was.
+      if (rel === DEPS_TREE) continue;
+      if (e.isSymbolicLink()) seen.push({ rel, why: 'a link in the stage' });
+      else if (e.isFile()) seen.push({ rel, why: null });
+      else if (!e.isDirectory()) seen.push({ rel, why: 'not a regular file' });
     }
-    // npm's own tree, which the install checks by its lockfile and tree hash, never file by file.
-    if (rel === DEPS_TREE) return;
-    if (st.isSymbolicLink()) return report.fail('path', rel, null, 'a link in the stage');
-    if (st.isDirectory()) {
-      for (const e of readdirSync(abs).sort()) visit(`${rel}/${e}`);
-      return;
-    }
-    if (!st.isFile()) return report.fail('path', rel, null, 'not a regular file');
-    files.push(rel);
+    return list;
   };
-  visit(top);
+  const { fdir } = depsRequire('fdir');
+  new fdir({ fs: { ...nodeFs, readdirSync: listed } }).withErrors().exclude((_, dir) => relOf(dir) === DEPS_TREE).crawl(abs).sync();
+  // Depth first with each folder's names sorted, the order the files and failures have always come in.
+  const byPart = (/** @type {{ rel: string }} */ a, /** @type {{ rel: string }} */ b) => {
+    const x = a.rel.split('/');
+    const y = b.rel.split('/');
+    for (let i = 0; i < Math.min(x.length, y.length); i++) if (x[i] !== y[i]) return x[i] < y[i] ? -1 : 1;
+    return x.length - y.length;
+  };
+  const files = [];
+  for (const { rel, why } of seen.sort(byPart)) {
+    if (why) report.fail('path', rel, null, why);
+    else files.push(rel);
+  }
   return files;
 }
 
