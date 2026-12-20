@@ -83,14 +83,16 @@ test('a replacing write keeps the destination\'s mode, breaks a hard link', t =>
   if (!WIN) assert.equal(statSync(dest).mode & 0o777, 0o640);
 });
 
-test('bad case: a replacing write refuses when its temp file already exists, and leaves the destination as it was', t => {
+test('bad case (decision 417): a replacing write removes a copy a killed write left, and only a name in write-file-atomic\'s pattern', t => {
   const root = tempDir(t, 'pact-io-');
   const dest = join(root, 'settings.json');
   writeFileSync(dest, 'old');
-  writeFileSync(`${dest}.pact-tmp`, 'planted');
-  assert.throws(() => io.writeReplacing(dest, Buffer.from('new')), { code: 'EEXIST' });
-  assert.equal(readFileSync(dest, 'utf8'), 'old');
-  assert.equal(readFileSync(`${dest}.pact-tmp`, 'utf8'), 'planted');
+  const kept = ['settings.json.bak', 'settings.json.4294967296', 'settings.json.01', 'settings.json.12a', 'other.json.123'];
+  // The largest name the package makes, 2^32 - 1, goes; one past it stays.
+  for (const n of [...kept, 'settings.json.123456789', 'settings.json.4294967295']) writeFileSync(join(root, n), 'a copy');
+  io.writeReplacing(dest, Buffer.from('new'));
+  assert.equal(readFileSync(dest, 'utf8'), 'new');
+  assert.deepEqual(readdirSync(root).sort(), ['settings.json', ...kept].sort());
 });
 
 test('live state, optional reads and the leftover count', t => {

@@ -1,15 +1,12 @@
 // The project install's one write function, and the read it and the verify
-// use. A library: nothing here runs on import, so the tests call the write
-// function directly with a temp name they choose. The shipped call
-// (gate/project-core.mjs) always passes randomTempName(); no switch ships.
+// use. A library: nothing here runs on import.
 //
-// writeContained(dir, tempName, finalName, bytes) writes `bytes` into `dir`
-// under `finalName`: the temp file is created exclusively under `tempName` (a
-// plain name with a non-.md suffix, because Claude Code loads .md files in a
-// rules folder), written and flushed, and renamed over the target. A rename
-// replaces a link at the target; it does not follow it. A temp file this call
-// created is removed again on a later failure. Any failure throws Refused with
-// rule 'project-write'.
+// writeContained(dir, finalName, bytes) writes `bytes` into `dir` under
+// `finalName` through write-file-atomic, whose temp file sits beside the
+// target as `<finalName>.<n>`, which no .md rule loads. A link, or anything
+// but a regular file, at the target refuses first: a cloned repo can commit
+// one, and write-file-atomic would write through it to the file outside. Any
+// failure throws Refused with rule 'project-write'.
 //
 // readContained(dir, name, cap) reads one file in `dir`: null when it does not
 // exist; else it must be a regular file that is not a link, and is read with
@@ -20,54 +17,29 @@
 // Messages name only the caller's fixed file names, never a path or content.
 // Node 20 or later, ESM.
 
-import { randomBytes } from 'node:crypto';
-import { closeSync, constants, fsyncSync, lstatSync, openSync, readSync, renameSync, unlinkSync, writeSync } from 'node:fs';
+import { closeSync, constants, lstatSync, openSync, readSync } from 'node:fs';
 import { join } from 'node:path';
+import { depsRequire } from '../pact/deps-load.mjs';
 import { Refused, SEGMENT_RE } from './shared.mjs';
-
-const TEMP_SUFFIX = '.pact-tmp';
-
-/** A random temp name in the folder: ".pact-<24 hex>.pact-tmp". */
-function randomTempName() {
-  return `.pact-${randomBytes(12).toString('hex')}${TEMP_SUFFIX}`;
-}
 
 const plainName = n => typeof n === 'string' && SEGMENT_RE.test(n) && n !== '.' && n !== '..' && !n.endsWith('.');
 
-function writeContained(dir, tempName, finalName, bytes) {
+function writeContained(dir, finalName, bytes) {
   const refuse = reason => new Refused('project-write', reason);
-  if (!plainName(tempName) || !plainName(finalName) || tempName === finalName) throw refuse('the temp or final name is not a plain file name');
-  if (tempName.toLowerCase().endsWith('.md')) throw refuse('the temp name ends in .md, which Claude Code would load as rules');
-  const temp = join(dir, tempName);
+  if (!plainName(finalName)) throw refuse('the final name is not a plain file name');
   const target = join(dir, finalName);
-  let fd;
+  let st = null;
   try {
-    fd = openSync(temp, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL, 0o644);
-  } catch {
-    throw refuse(`the temp file for ${finalName} could not be created as a new file`);
+    st = lstatSync(target);
+  } catch (e) {
+    if (e?.code !== 'ENOENT') throw refuse(`${finalName} could not be checked`);
   }
+  if (st && (st.isSymbolicLink() || !st.isFile())) throw refuse(`${finalName} is a link or not a regular file`);
   try {
-    let off = 0;
-    while (off < bytes.length) off += writeSync(fd, bytes, off, bytes.length - off);
-    fsyncSync(fd);
+    depsRequire('write-file-atomic').sync(target, bytes, { mode: 0o644 });
   } catch {
-    closeSync(fd);
-    removeQuietly(temp);
-    throw refuse(`the temp file for ${finalName} could not be written`);
-  }
-  closeSync(fd);
-  try {
-    renameSync(temp, target);
-  } catch {
-    removeQuietly(temp);
     throw refuse(`${finalName} could not be put in place`);
   }
-}
-
-function removeQuietly(p) {
-  try {
-    unlinkSync(p);
-  } catch {}
 }
 
 function readContained(dir, name, cap) {
@@ -106,4 +78,4 @@ function readContained(dir, name, cap) {
   }
 }
 
-export { TEMP_SUFFIX, randomTempName, writeContained, readContained };
+export { writeContained, readContained };

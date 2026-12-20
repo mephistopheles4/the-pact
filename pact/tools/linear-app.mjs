@@ -26,15 +26,16 @@
 // effect goes through one `io` object, so a test injects fakes. Importing this
 // file does nothing; main runs only when it is the entry script.
 
-import { randomBytes } from 'node:crypto';
 import { spawn as spawnAsync, spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import { tmpdir, userInfo } from 'node:os';
-import { basename, delimiter, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { basename, isAbsolute, join, relative } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
-import { Refusal, cleanEnv, envGet, keyFolder, keyFolderInUse, makeStore, tidyKeyFolder } from './keystore.mjs';
+import { Refusal, cleanEnv, envGet, keyFolder, keyFolderInUse, makeStore, startDeadline, tidyKeyFolder } from './keystore.mjs';
+import { depsRequire } from '../deps-load.mjs';
 import { readArgs } from './args.mjs';
+import { findProgram as lookUp, startProgram } from './program.mjs';
 
 export const PROVIDERS = Object.freeze(['claude', 'codex', 'antigravity']);
 const NS = 'linear-app';
@@ -50,6 +51,8 @@ const RENEW_MS = 3 * DAY_MS;
 const REQUEST_MS = 15 * 1000;
 const LOCK_WAIT_MS = 30 * 1000;
 const STALE_MS = 120 * 1000;
+/** The time the key store calls under a lease may take, together: under STALE_MS less the 30 s refresh, with room to spare. */
+const LEASE_WORK_MS = 80 * 1000;
 const HEADER_BUDGET_MS = 8 * 1000;
 // How long a mint's signet run may take before it is stopped: signet's login, the grant, the revoke and the lock wait.
 const MINT_LIMIT_MS = 120 * 1000;
@@ -93,6 +96,8 @@ export const REASONS = Object.freeze({
   'grant/lifetime': 'Linear granted a token with under 29 days to run, so it was revoked and not kept',
   net: 'Linear could not be reached',
   'lock/held': 'another mint for this provider is running',
+  'lock/lost': 'this mint lost its lock to another mint, so it kept no token',
+  'store/slow': 'the key store took over 60 s on one step, so the step was stopped',
   'mint/failed': 'the mint did not finish',
   'header/provider': 'header serves Claude Code only: give --provider claude',
   'header/server': "the server URL or name Claude Code passed is not this provider's Linear connector",
@@ -103,7 +108,6 @@ export const REASONS = Object.freeze({
   'store/file': 'a key folder is in use at ~/.local/share/the-pact-linear-app: run setup with --store file to keep the token there, or forget every provider to move it',
   forget: 'forget did not finish: the lines above say which step failed',
   'program/missing': "this provider's harness program (claude or codex) is not on PATH",
-  'program/cmd': "this provider's harness program on PATH is a .cmd or .bat file that leads to no npm package entry linear-app can run, and linear-app never runs the file itself",
   'node/cwd': 'the running Node is inside the working folder, so a harness entry would name a program a project placed',
   'entry/other': "a server entry of that name is there and is not linear-app's, so setup left it alone",
   'entry/file': "Antigravity's mcp_config.json is not a JSON object with an mcpServers object, so setup left it alone",
@@ -136,6 +140,8 @@ export const NEXT = Object.freeze({
   'grant/lifetime': 'NEXT: tell the owner: Linear changed its token lifetime, so the tool needs a change; if the token could not be revoked, rotate the client secret in Linear.',
   net: `NEXT: check the network, then run ${TOOL} mint --provider <p> again.`,
   'lock/held': `NEXT: wait for the other mint to finish, then run ${TOOL} status --provider <p>; mint again only if the token is still old.`,
+  'lock/lost': `NEXT: run ${TOOL} status --provider <p>; mint again only if the token is still old.`,
+  'store/slow': 'NEXT: unlock the key store if it asks, in your own terminal, then run the same command again.',
   'mint/failed': `NEXT: run ${TOOL} mint --provider <p> in your own terminal and read its lines.`,
   'header/provider': 'NEXT: Claude Code runs header --provider claude; Codex and Antigravity reach Linear another way.',
   'header/server': `NEXT: the owner checks the Linear server entry in Claude Code against linear-app.json, or runs ${TOOL} setup --provider claude again.`,
@@ -146,7 +152,6 @@ export const NEXT = Object.freeze({
   'store/file': 'NEXT: run setup with --store file, or forget every provider first, then run setup again.',
   forget: 'NEXT: fix the step the lines above name, then run forget again.',
   'program/missing': 'NEXT: install the harness, or put the folder that holds its program on PATH, then run setup again.',
-  'program/cmd': "NEXT: reinstall with npm install -g @anthropic-ai/claude-code or @openai/codex, so the package beside the .cmd names a .js or .exe entry inside itself, or use the harness's native installer, or put the program's own .exe on PATH; then run setup again.",
   'node/cwd': 'NEXT: make a new empty folder, change to it, and run linear-app again: the folder you ran from holds the Node it runs on.',
   'entry/other': `NEXT: run setup again with another --name, or with --replace to replace that entry; ${TOOL} status shows what is there.`,
   'entry/file': 'NEXT: fix ~/.gemini/antigravity/mcp_config.json so it parses, or move it aside, then run setup again.',
@@ -191,7 +196,7 @@ function runCaptured(file, args, opts) {
   return new Promise(resolve => {
     let child;
     try {
-      child = spawnAsync(file, args, { ...opts, shell: false, windowsHide: true });
+      child = (isAbsolute(file) ? startProgram : spawnAsync)(file, args, { ...opts, shell: false, windowsHide: true });
     } catch {
       resolve({ status: 127, stdout: '', stderr: '' });
       return;
@@ -285,25 +290,15 @@ function say(io, line, stream = 'out') {
 export const configFile = io => join(io.home, '.pact', 'linear-app.json');
 /** The lock folder, never inside the key store's own folder, whose existence would switch Linux to the file store. */
 const lockDir = io => join(io.home, '.pact', 'linear-app');
-export const lockPath = (io, p) => join(lockDir(io), `${p}.lock`);
+/** The provider's lease, a folder proper-lockfile makes; a new name, so an old tool's `<p>.lock` never meets it. */
+export const lockPath = (io, p) => join(lockDir(io), `${p}.lease`);
 export const tokenTarget = p => `the-pact/linear-app/${p}/token`;
 const signetScript = io => join(io.home, '.pact', 'tools', 'signet.mjs');
 const pactConfig = io => join(io.home, '.pact', 'config.json');
 
-/** Atomic text write: a sibling temp file, then a rename. */
+/** Atomic text write, owner-only (write-file-atomic). */
 function writeText(io, path, text) {
-  const temp = `${path}.${randomBytes(8).toString('hex')}.tmp`;
-  io.fs.writeFileSync(temp, text, { mode: 0o600, flag: 'wx' });
-  try {
-    io.fs.renameSync(temp, path);
-  } catch (e) {
-    try {
-      io.fs.unlinkSync(temp);
-    } catch {
-      // never made, or gone
-    }
-    throw e;
-  }
+  depsRequire('write-file-atomic').sync(path, text, { mode: 0o600 });
 }
 
 // ---------------------------------------------------------------- references and the config file
@@ -460,91 +455,70 @@ const sameSet = (a, b) => a.length === b.length && a.every((s, i) => s === b[i])
 // ---------------------------------------------------------------- the lock
 
 /**
- * Whether a lock file is held by a live minter: there, under 120 s old and not dated in the future, holding the
- * process id of a running process. One being written (empty, under 2 s old) is held; anything else is stale.
+ * The lease's options (proper-lockfile, PACT-293). A lease not refreshed for STALE_MS is abandoned; it is refreshed
+ * every 30 s, and no step under it blocks for more than the key store's STEP_MS (60 s), so a live minter's lease is
+ * never older than about 90 s and never taken.
  */
-function heldFile(io, path) {
-  let st;
+/** @type {WeakMap<object, object>} */
+const lockFsCopies = new WeakMap();
+/** io.fs as proper-lockfile takes it: an object it can note its mtime precision on, so a module namespace is copied once. */
+const lockFs = io => {
+  if (Object.isExtensible(io.fs)) return io.fs;
+  if (!lockFsCopies.has(io.fs)) lockFsCopies.set(io.fs, { ...io.fs });
+  return lockFsCopies.get(io.fs);
+};
+const leaseOptions = (io, p, extra = {}) => ({ realpath: false, lockfilePath: lockPath(io, p), stale: STALE_MS, update: 30 * 1000, fs: lockFs(io), ...extra });
+/** The key proper-lockfile files the lease under: one per provider, never read. */
+const leaseKey = (io, p) => join(lockDir(io), p);
+
+/** Whether the provider's lease is held by a live minter; an abandoned one counts as free. */
+async function lockHeld(io, p) {
   try {
-    st = io.fs.lstatSync(path);
+    return await depsRequire('proper-lockfile').check(leaseKey(io, p), leaseOptions(io, p));
   } catch {
     return false;
   }
-  const age = io.now() - st.mtimeMs;
-  if (age > STALE_MS || age < -2000) return false;
-  let text;
-  try {
-    text = io.fs.readFileSync(path, 'utf8');
-  } catch {
-    return false;
-  }
-  if (text === '') return age < 2000;
-  if (!/^[1-9][0-9]{0,9}$/.test(text)) return false;
-  return Boolean(io.alive(Number(text)));
 }
 
-/** Whether the provider's lock is held by a live minter; a stale lock counts as free. */
-const lockHeld = (io, p) => heldFile(io, lockPath(io, p));
-
-/** Wait up to `ms` for the lock to be free; true when it is. */
+/** Wait up to `ms` for the lease to be free; true when it is. */
 async function waitFree(io, p, ms) {
   const until = io.now() + ms;
-  while (lockHeld(io, p)) {
+  while (await lockHeld(io, p)) {
     if (io.now() >= until) return false;
     await io.sleep(250);
   }
   return true;
 }
 
-/** Take the provider's lock, waiting up to `ms`; a stale one is renamed away and the take tried once more. */
+/**
+ * Take the provider's lease, trying every 250 ms for up to `ms`. `lost` turns true when proper-lockfile finds the
+ * lease taken or refreshed by another; `release` never throws.
+ * @returns {Promise<{ lost: () => boolean, release: () => Promise<void> }>}
+ */
 async function takeLock(io, p, ms) {
   io.fs.mkdirSync(lockDir(io), { recursive: true, mode: 0o700 });
-  const path = lockPath(io, p);
-  const until = io.now() + ms;
-  for (;;) {
-    for (let tries = 0; tries < 2; tries += 1) {
-      try {
-        io.fs.writeFileSync(path, String(io.pid), { flag: 'wx', mode: 0o600 });
-        return;
-      } catch (e) {
-        if (e?.code !== 'EEXIST') return refuse('lock/held');
-      }
-      if (lockHeld(io, p)) break;
-      // Stale: renamed to a name of its own first, so of two minters that both saw it stale only one removes it.
-      const gone = `${path}.${randomBytes(8).toString('hex')}.stale`;
-      try {
-        io.fs.renameSync(path, gone);
-      } catch {
-        continue; // another minter moved it first
-      }
-      // What was moved may be another minter's fresh lock, taken after this one looked: it goes back, unless a newer one is there.
-      const fresh = heldFile(io, gone);
-      if (fresh) {
-        try {
-          io.fs.linkSync(gone, path);
-        } catch {
-          // a newer lock holds the name
-        }
-      }
-      try {
-        io.fs.unlinkSync(gone);
-      } catch {
-        // gone already
-      }
-      if (fresh) break;
-    }
-    if (io.now() >= until) return refuse('lock/held');
-    await io.sleep(250);
-  }
-}
-
-function dropLock(io, p) {
-  const path = lockPath(io, p);
+  let lost = false;
+  let release;
   try {
-    if (io.fs.readFileSync(path, 'utf8') === String(io.pid)) io.fs.unlinkSync(path);
+    release = await depsRequire('proper-lockfile').lock(leaseKey(io, p), leaseOptions(io, p, {
+      retries: { retries: Math.ceil(ms / 250), factor: 1, minTimeout: 250, maxTimeout: 250 },
+      onCompromised: () => {
+        lost = true;
+      },
+    }));
   } catch {
-    // gone already
+    return refuse('lock/held');
   }
+  return {
+    lost: () => lost,
+    release: async () => {
+      try {
+        await release();
+      } catch {
+        // lost, or gone already
+      }
+    },
+  };
 }
 
 // ---------------------------------------------------------------- the child: runs inside signet's run
@@ -565,19 +539,24 @@ async function childMint(io, p) {
     return 1;
   }
   guard(io, id, secret);
+  let lease;
   try {
     noTls(io);
-    await takeLock(io, p, LOCK_WAIT_MS);
+    lease = await takeLock(io, p, LOCK_WAIT_MS);
   } catch (e) {
     childSay(io, `refused ${e instanceof Refusal ? e.id : 'mint/failed'}`);
     return 1;
   }
+  // Every key store call under the lease ends within LEASE_WORK_MS of the take: those calls block the refresh.
+  const done = startDeadline(LEASE_WORK_MS);
   try {
-    // The token to replace is read only now, with the lock held.
+    // The token to replace is read only now, with the lock held. A read that ran out of time is no "no token":
+    // the mint stops before it starts, so a token the owner is replacing is never left unrevoked.
     let old = null;
     try {
       old = readRecord(io, p);
-    } catch {
+    } catch (e) {
+      if (e instanceof Refusal && e.id === 'store/slow') throw e;
       old = null;
     }
     // A background renewal that queued behind another mint finds a fresh token: it mints nothing, so the token
@@ -611,21 +590,35 @@ async function childMint(io, p) {
       return 1;
     }
     const expiresAt = new Date(io.now() + life * 1000).toISOString();
+    // A lease lost to another minter stores nothing: the token just minted, which nothing will hold, is revoked.
+    if (lease.lost()) {
+      const gone = await revoke(io, token);
+      childSay(io, `refused lock/lost revoke=${gone}`);
+      return 1;
+    }
     try {
       io.credStore.write(tokenTarget(p), Buffer.from(JSON.stringify({ token, expires_at: expiresAt, scopes: [...SCOPES].sort() })));
-    } catch {
+    } catch (e) {
+      // A write that ran out of time may have stored the token before its read-back: it is not revoked, since the
+      // store may be serving it; the next mint or status settles it.
+      if (e instanceof Refusal && e.id === 'store/slow') {
+        childSay(io, 'refused store/slow');
+        return 1;
+      }
       const gone = await revoke(io, token);
       childSay(io, `refused store revoke=${gone}`);
       return 1;
     }
-    const oldState = old && old.token !== token ? await revoke(io, old.token) : 'none';
+    // The old token is revoked only while the lease holds; once lost, another minter may be serving it, so it is left to expire.
+    const oldState = old && old.token !== token ? (lease.lost() ? 'left' : await revoke(io, old.token)) : 'none';
     childSay(io, `ok ${expiresAt} old=${oldState}`);
     return 0;
   } catch (e) {
     childSay(io, `refused ${e instanceof Refusal ? e.id : 'mint/failed'}`);
     return 1;
   } finally {
-    dropLock(io, p);
+    done();
+    await lease.release();
   }
 }
 
@@ -642,7 +635,7 @@ function childEnv(io, wait) {
   return env;
 }
 
-const CHILD_OK_RE = /^linear-app-child: ok (\d{4}-\d{2}-\d{2})T[0-9:.]+Z old=(revoked|failed|none|kept)$/;
+const CHILD_OK_RE = /^linear-app-child: ok (\d{4}-\d{2}-\d{2})T[0-9:.]+Z old=(revoked|failed|none|kept|left)$/;
 const CHILD_NO_RE = /^linear-app-child: refused ([a-z]+(?:\/[a-z-]+)?)(?: (\d{3}) ([a-z_]{1,40}))?(?: revoke=(revoked|failed|none))?$/;
 
 /** The signet command line that runs the child, with references only. */
@@ -688,6 +681,7 @@ async function mint(io, p, { wait, limit = MINT_LIMIT_MS }) {
   if (r?.status === 0 && ok) {
     say(io, ok[2] === 'kept' ? `linear-app: ${p} token kept, good until ${ok[1]}` : `linear-app: ${p} token minted, good until ${ok[1]}`);
     if (ok[2] === 'revoked') say(io, 'linear-app: old token revoked');
+    if (ok[2] === 'left') say(io, 'linear-app: old token left to expire: another mint took the lock');
     if (ok[2] === 'failed') {
       say(io, 'linear-app: old token revoke failed', 'err');
       say(io, `NEXT: run linear-app.mjs mint --provider ${p} again, or rotate the client secret in Linear`, 'err');
@@ -717,67 +711,14 @@ const claudeJson = io => join(envGet(io.env, 'CLAUDE_CONFIG_DIR') || io.home, '.
 export const agConfig = io => join(io.home, '.gemini', 'antigravity', 'mcp_config.json');
 const AG_BACKUP = '.bak-linear-app';
 
-const isFile = (io, path) => {
-  try {
-    return io.fs.statSync(path).isFile();
-  } catch {
-    return false;
-  }
-};
-
-/** Each harness's npm package, whose `.cmd` shim findProgram reads on Windows (PACT-231). */
-/** @type {Record<string, string>} */
-const NPM_PACKAGES = { claude: '@anthropic-ai/claude-code', codex: '@openai/codex' };
-
 /**
- * On Windows, npm's `<name>.cmd` in `dir`, resolved to what it would start without running it (PACT-231), as cleaner's
- * npmShim reads one: the entry `bin.<name>` of `dir/node_modules/<pkg>`, a file inside the package's real folder. A
- * .js, .cjs or .mjs entry runs as `<node> <entry>`, run by this Node, a .exe as itself; anything else is null. A change
- * to one is made in both.
- * @param {any} io
- * @param {string} dir
- * @param {string} name
- * @returns {{ file: string, args: string[] } | null}
- */
-function npmShim(io, dir, name) {
-  const pkg = NPM_PACKAGES[name];
-  try {
-    if (!pkg || !isFile(io, join(dir, `${name}.cmd`))) return null;
-    const root = join(dir, 'node_modules', ...pkg.split('/'));
-    const meta = JSON.parse(io.fs.readFileSync(join(root, 'package.json'), 'utf8'));
-    const bin = meta?.name === pkg && meta.bin !== null && typeof meta.bin === 'object' ? meta.bin[name] : undefined;
-    if (typeof bin !== 'string' || bin === '' || isAbsolute(bin)) return null;
-    const real = io.fs.realpathSync(root);
-    const entry = io.fs.realpathSync(resolve(root, bin));
-    const rel = relative(real, entry);
-    if (!rel || rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel) || !isFile(io, entry)) return null;
-    const ext = extname(entry).toLowerCase();
-    if (ext === '.exe') return { file: entry, args: [] };
-    if (ext === '.js' || ext === '.cjs' || ext === '.mjs') return { file: io.execPath, args: [entry] };
-  } catch {
-    // no package here, or one that doesn't read
-  }
-  return null;
-}
-
-/**
- * A harness program on PATH, as cleaner's findClaude finds claude: absolute PATH entries only, never the working
- * folder; `<name>.exe` on Windows, on any entry, first. Then, on Windows, the first npm `.cmd` that resolves (npmShim);
- * a .cmd or .bat that resolves to no package entry is refused. The file to run, and the arguments that go first.
+ * A harness program from PATH's absolute entries, never the working folder (program.mjs): `<name>.exe` on Windows on
+ * any entry first, then npm's `<name>.cmd`, which startProgram runs through cmd.exe. The file to run, and the
+ * arguments that go first.
  */
 function findProgram(io, name) {
-  const win = io.platform === 'win32';
-  const dirs = String(envGet(io.env, 'PATH') ?? '').split(win ? ';' : delimiter).filter(dir => dir && isAbsolute(dir));
-  for (const dir of dirs) {
-    const file = join(dir, win ? `${name}.exe` : name);
-    if (isFile(io, file)) return { file, args: [] };
-  }
-  if (!win) return refuse('program/missing');
-  for (const dir of dirs) {
-    const found = npmShim(io, dir, name);
-    if (found) return found;
-  }
-  return refuse(dirs.some(dir => isFile(io, join(dir, `${name}.cmd`)) || isFile(io, join(dir, `${name}.bat`))) ? 'program/cmd' : 'program/missing');
+  const file = lookUp(name, { env: io.env, platform: io.platform, exts: ['.EXE', '.CMD'] });
+  return file ? { file, args: [] } : refuse('program/missing');
 }
 
 /** The running Node, which every entry names, is never inside the working folder. */
@@ -863,19 +804,7 @@ function editAgConfig(io, change) {
         if (e?.code !== 'EEXIST') throw e;
       }
     }
-    const temp = `${path}.${randomBytes(8).toString('hex')}.tmp`;
-    io.fs.writeFileSync(temp, `${JSON.stringify(next, null, 2)}\n`, { mode, flag: 'wx' });
-    try {
-      io.fs.chmodSync(temp, mode);
-      io.fs.renameSync(temp, path);
-    } catch (e) {
-      try {
-        io.fs.unlinkSync(temp);
-      } catch {
-        // never made, or gone
-      }
-      throw e;
-    }
+    depsRequire('write-file-atomic').sync(path, `${JSON.stringify(next, null, 2)}\n`, { mode });
   } catch {
     refuse('entry/write');
   }
@@ -1272,7 +1201,7 @@ async function entryLine(io, p, name) {
     return e.kind === 'ours' ? `linear-app's (${name})` : e.kind === 'other' ? `${name} is there and is not linear-app's` : 'absent';
   } catch (e) {
     const id = e instanceof Refusal ? e.id : '';
-    return id === 'program/missing' || id === 'program/cmd' ? `unknown (${REASONS[id]})` : 'unknown (it could not be read)';
+    return id === 'program/missing' ? `unknown (${REASONS[id]})` : 'unknown (it could not be read)';
   }
 }
 

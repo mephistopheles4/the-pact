@@ -153,7 +153,7 @@ async function world(t, { files = WITH_ENTRIES, origin, model, pact, config, cle
   mkdirSync(tools);
   symlinkSync(join(REPO, 'pact', 'deps'), join(kit, 'deps'), 'junction');
   copyFileSync(join(REPO, 'pact', 'deps-load.mjs'), join(kit, 'deps-load.mjs'));
-  for (const f of ['coverage.mjs', 'args.mjs']) copyFileSync(join(REPO, 'pact', 'tools', f), join(tools, f));
+  for (const f of ['coverage.mjs', 'args.mjs', 'program.mjs']) copyFileSync(join(REPO, 'pact', 'tools', f), join(tools, f));
   if (clef !== null) {
     writeFileSync(join(tools, 'clef.mjs'), STUB_CLEF);
     writeFileSync(join(tools, 'plan.json'), JSON.stringify(clef));
@@ -237,7 +237,7 @@ test('draft: sibling class bullets at a ragged indent are each an entry', () => 
 test('bad case: coverage with no deps folder refuses as coverage/deps', t => {
   const dir = tempDir(t, 'pact-coverage-nodeps-');
   mkdirSync(join(dir, 'tools'));
-  for (const f of ['coverage.mjs', 'args.mjs']) copyFileSync(join(REPO, 'pact', 'tools', f), join(dir, 'tools', f));
+  for (const f of ['coverage.mjs', 'args.mjs', 'program.mjs']) copyFileSync(join(REPO, 'pact', 'tools', f), join(dir, 'tools', f));
   copyFileSync(join(REPO, 'pact', 'deps-load.mjs'), join(dir, 'deps-load.mjs'));
   writeFileSync(join(dir, 'model.md'), '# T\n');
   const r = spawnSync(process.execPath, [join(dir, 'tools', 'coverage.mjs'), 'entries', join(dir, 'model.md')], { cwd: dir, encoding: 'utf8', env: { PATH: process.env.PATH ?? '' } });

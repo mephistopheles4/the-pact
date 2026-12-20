@@ -59,7 +59,7 @@
 // folder's real path. It reads the rendered file once (at most 1 MiB) and
 // refuses unless its hash is the one given. It makes .claude/rules if needed,
 // then writes the rules file and the record, each through writeContained
-// with a random temp name. Then it verifies both: the same read as any other
+// (write-file-atomic, after a check that refuses a link). Then it verifies both: the same read as any other
 // here, then the hash.
 // It prints "WROTE <sha256 of the rules file> <sha256 of the record>".
 //
@@ -71,7 +71,7 @@ import { createHash } from 'node:crypto';
 import { lstatSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir, userInfo } from 'node:os';
 import { isAbsolute, join } from 'node:path';
-import { randomTempName, readContained, writeContained } from './contained.mjs';
+import { readContained, writeContained } from './contained.mjs';
 import { fold, realOrResolved, within } from './paths.mjs';
 import { Refused, Report } from './shared.mjs';
 import { readStrictJson } from './strict-json.mjs';
@@ -198,8 +198,8 @@ function write(args, report) {
     if (!plainFolder(at.rulesDir, "the project's .claude/rules folder")) refuse('project-folder', "the project's .claude/rules folder could not be made");
   }
   const record = Buffer.from(`${JSON.stringify({ file: RULES_NAME, sha256: want }, null, 2)}\n`, 'utf8');
-  writeContained(at.rulesDir, randomTempName(), RULES_NAME, bytes);
-  writeContained(at.rulesDir, randomTempName(), RECORD_NAME, record);
+  writeContained(at.rulesDir, RULES_NAME, bytes);
+  writeContained(at.rulesDir, RECORD_NAME, record);
   // The verify: the same lstat and open checks as any read here, then the hash.
   const wroteRules = readContained(at.rulesDir, RULES_NAME, RULES_MAX);
   const wroteRecord = readContained(at.rulesDir, RECORD_NAME, RECORD_MAX);

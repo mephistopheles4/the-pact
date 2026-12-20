@@ -749,7 +749,6 @@ async function main() {
   if (folder.link) say(`WARN: ${core.BACKUPS_REL} is not a plain folder: a link, a file or another reparse point; --apply refuses until it is moved out of the way.`);
   if (folder.staging.length) say(core.stagingLine(folder.staging));
   if (folder.others) say(core.othersLine(folder.others));
-  const ownFiles = [...(settingsRel === null ? [] : [[settingsRel, settingsFile]]), ...hooks.map(f => [f.path, f.file]), ...(policyWill ? [[core.CODEX_CONFIG_REL, policyFile]] : []), [core.RECORD_REL, recordFile]];
   say('Configuration:');
   for (const l of core.configBlock(parsed, boundHash, record, renders.rules.map(r => r.id).sort())) say(l);
   for (const l of core.commandsBlock(on, staged.keys(), parsed.commands, parsed.commandsOff)) say(l);
@@ -787,9 +786,6 @@ async function main() {
   core.checkApply({ configApplies, hashGiven: opts.renderedHash !== null, drift: drift.length > 0, dirty: run.dirty > 0, settingsObject: settingsRel === null || liveSettings !== null, unrecorded });
 
   // Apply (X2 to X5): the review last, then the writes.
-  // A temp file a hard stop left would stop the writes midway, so refuse before any (X5).
-  for (const rel of [...p.overwrite, ...p.add]) if (io.exists(io.tempName(live(home, rel)))) core.stops.tempLeft(rel);
-  for (const [rel, file] of ownFiles) if (io.exists(io.tempName(file))) core.stops.tempLeft(rel);
   await writeReview();
   // @@TEST-BACKUP-HOOK@@
   // The backup, after every check and before CHECKS DONE, so a backup that fails still changed nothing (#272, S7).

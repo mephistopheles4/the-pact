@@ -14,7 +14,7 @@ import { test } from 'node:test';
 import { BACKENDS, FORBIDDEN_ARGS, HELP, NEXT, NODE_OPTIONS_CARRIER, OP_PIN_TARGET, PIN_TARGET, REASONS, configFile, dataDir, insideHere, logFile, main, opConfigDir, opPinFile, opTokenTarget, passCliKeyName, pinFile, readHidden, refusalLines, sessionDir, tokenTarget } from '../../pact/tools/signet.mjs';
 import { Refusal } from '../../pact/tools/keystore.mjs';
 import { REPO } from './text.mjs';
-import { tempDir, writeTree } from './tree.mjs';
+import { leaseFs, tempDir, writeTree } from './tree.mjs';
 import { afterImmediates } from './wait.mjs';
 
 const SIGNET = join(REPO, 'pact', 'tools', 'signet.mjs');
@@ -22,6 +22,8 @@ const TOKEN = 'pst_abcdefghijklmnop::KEYabcdefghijkl';
 const REF = 'pass://Work/Database/password';
 const REASON = 'PACT-9: migrate the test database';
 const NAME = process.platform === 'win32' ? 'pass-cli.exe' : 'pass-cli';
+// The command a run starts: an executable file on PATH, as `which` finds one (with its .exe on Windows).
+const PROBE = process.platform === 'win32' ? 'probe.exe' : 'probe';
 
 /**
  * A world: home, tmp and bin folders under one temp root; pass-cli and a probe
@@ -36,8 +38,8 @@ function world(t, { env = {} } = {}) {
   const cwd = join(root, 'work');
   for (const d of [home, tmp, bin, cwd]) mkdirSync(d, { recursive: true });
   const passCli = join(bin, NAME);
-  writeFileSync(passCli, 'pass-cli v1');
-  writeFileSync(join(bin, 'probe'), 'probe');
+  writeFileSync(passCli, 'pass-cli v1', { mode: 0o755 });
+  writeFileSync(join(bin, PROBE), 'probe', { mode: 0o755 });
   const store = new Map();
   const state = { open: false, loginOk: true, runStatus: 0, listOut: '[]', storeCalls: 0 };
   const spawns = [];
@@ -137,7 +139,7 @@ test('run calls pass-cli with fixed words, with the token only in the one login 
   const [r] = w.runs;
   assert.equal(r.file, w.passCli);
   // No env file. The reference is in the run call's environment, and no file or folder is left.
-  assert.deepEqual(r.args, ['run', '--', process.execPath, SIGNET, '--child', w.cwd, '--', join(w.bin, 'probe'), '--flag', 'x']);
+  assert.deepEqual(r.args, ['run', '--', process.execPath, SIGNET, '--child', w.cwd, '--', join(w.bin, PROBE), '--flag', 'x']);
   assert.equal(r.opts.env.DB_PASSWORD, REF);
   assert.deepEqual(readdirSync(w.tmp), [], 'no temp file or folder is left');
   assert.equal(r.opts.timeout, undefined, 'run has no time limit');
@@ -160,7 +162,7 @@ test('run calls pass-cli with fixed words, with the token only in the one login 
   assert.ok(!w.out.join('').includes(TOKEN) && !w.err.join('').includes(TOKEN));
   const log = readFileSync(logFile(w.io), 'utf8').trim().split('\n').map(l => JSON.parse(l));
   assert.equal(log.length, 1);
-  assert.deepEqual({ ...log[0], time: 'x' }, { time: 'x', provider: 'claude', manager: 'proton-pass', mode: 'run', reason: REASON, secrets: [{ name: 'DB_PASSWORD', ref: REF }], command: 'probe' });
+  assert.deepEqual({ ...log[0], time: 'x' }, { time: 'x', provider: 'claude', manager: 'proton-pass', mode: 'run', reason: REASON, secrets: [{ name: 'DB_PASSWORD', ref: REF }], command: PROBE });
 });
 
 // C7, C5: the environments. run's is the caller's less what would redirect or reveal pass-cli; info and login get the allow-list, with the account's home.
@@ -244,11 +246,11 @@ test('a pinned pass-cli whose bytes or path changed since setup refuses pass-cli
     const w = world(t);
     await setUp(w);
     w.state.open = false;
-    if (change === 'bytes') writeFileSync(w.passCli, 'pass-cli v2');
+    if (change === 'bytes') writeFileSync(w.passCli, 'pass-cli v2', { mode: 0o755 });
     else {
       const moved = join(w.bin, 'other', NAME);
       mkdirSync(join(w.bin, 'other'));
-      writeFileSync(moved, 'pass-cli v1');
+      writeFileSync(moved, 'pass-cli v1', { mode: 0o755 });
       writeFileSync(pinFile(w.io), JSON.stringify({ path: moved, version: '1.4.2' }));
     }
     assert.equal(await main(runArgs(), w.io), 125);
@@ -297,8 +299,8 @@ test('a missing pin refuses pass-cli/missing, and setup refuses a program not na
   const w2 = world(t);
   const clone = join(w2.cwd, 'node_modules', '.bin');
   mkdirSync(clone, { recursive: true });
-  writeFileSync(join(clone, NAME), 'planted');
-  writeFileSync(join(w2.cwd, NAME), 'planted');
+  writeFileSync(join(clone, NAME), 'planted', { mode: 0o755 });
+  writeFileSync(join(w2.cwd, NAME), 'planted', { mode: 0o755 });
   const upper = process.platform === 'win32' ? w2.cwd.toUpperCase() : w2.cwd;
   w2.io.env = { ...w2.io.env, PATH: [clone, upper].join(sep) };
   assert.equal(await main(['setup', '--provider', 'claude'], w2.io), 1);
@@ -313,7 +315,7 @@ test('a missing pin refuses pass-cli/missing, and setup refuses a program not na
   const wh = world(t);
   const local = join(wh.home, '.local', 'bin');
   mkdirSync(local, { recursive: true });
-  writeFileSync(join(local, NAME), 'pass-cli v1');
+  writeFileSync(join(local, NAME), 'pass-cli v1', { mode: 0o755 });
   Object.assign(wh.io, { cwd: wh.home, env: { ...wh.io.env, PATH: local } });
   assert.equal(await main(['setup', '--provider', 'claude'], wh.io), 0, refusal(wh));
   assert.equal(JSON.parse(readFileSync(pinFile(wh.io), 'utf8')).path, join(local, NAME));
@@ -422,7 +424,7 @@ test('setup loads the prompt package before it prints a line, and refuses with t
   assert.ok(!w.err.some(l => l.includes('paste the')), 'no prompt is printed');
   // A signet with no packages beside it refuses so, for real.
   const tools = join(tempDir(t, 'pact-signet-deps-'), 'tools');
-  writeTree(tools, { ...Object.fromEntries(['signet.mjs', 'args.mjs', 'keystore.mjs'].map(f => [f, readFileSync(join(REPO, 'pact', 'tools', f), 'utf8')])), '../deps-load.mjs': readFileSync(join(REPO, 'pact', 'deps-load.mjs'), 'utf8') });
+  writeTree(tools, { ...Object.fromEntries(['signet.mjs', 'args.mjs', 'keystore.mjs', 'program.mjs'].map(f => [f, readFileSync(join(REPO, 'pact', 'tools', f), 'utf8')])), '../deps-load.mjs': readFileSync(join(REPO, 'pact', 'deps-load.mjs'), 'utf8') });
   const copy = await import(pathToFileURL(join(tools, 'signet.mjs')).href);
   assert.throws(() => copy.loadPrompt(), e => e.id === 'deps');
   // Control: with the package there, setup's own prompt is still the one on stderr, after the load.
@@ -492,7 +494,7 @@ test('setup refuses cloud before any store call or spawn, refuses with no termin
   await setUp(w6, 'codex');
   const pinText = readFileSync(pinFile(w6.io), 'utf8');
   const pinRecord = Buffer.from(w6.store.get(PIN_TARGET));
-  writeFileSync(w6.passCli, 'pass-cli v2');
+  writeFileSync(w6.passCli, 'pass-cli v2', { mode: 0o755 });
   w6.credStore.write = (tg, b) => {
     if (tg === tokenTarget('claude')) throw new Error('store down');
     w6.store.set(tg, Buffer.from(b));
@@ -512,7 +514,7 @@ test('a login that fails refuses login, and no call sets the key provider to any
   assert.match(refusal(w), /^signet: the agent identity can't log in/);
   assert.equal(w.runs.length, 0);
   assert.ok(w.spawns.every(s => s.opts.env.PROTON_PASS_KEY_PROVIDER === 'keyring'));
-  assert.deepEqual(w.spawns.map(s => s.args[0]), ['info', 'login', 'info']);
+  assert.deepEqual(w.spawns.map(s => s.args[0]), ['info', 'info', 'login', 'info'], 'the session is checked again under the lease before the login');
 });
 
 // C6: the reason, the secrets and the command, each checked before any spawn.
@@ -540,7 +542,7 @@ test('a bad reason, secret or command refuses before any spawn, and no temp fold
   await run(withCommand(['pass-cli']), 'the command was not found');
   await run(withCommand([w.passCli]), 'the command was not found');
   // 1Password's op refuses as a command with Proton Pass chosen.
-  writeFileSync(join(w.bin, process.platform === 'win32' ? 'op.exe' : 'op'), 'x');
+  writeFileSync(join(w.bin, process.platform === 'win32' ? 'op.exe' : 'op'), 'x', { mode: 0o755 });
   await run(withCommand(['op']), 'the command was not found');
   // On Windows a .cmd or .bat needs a shell: refused, with the hint; the PATHEXT name is found before the bare one.
   // A PATH entry that is the working folder, written in full, supplies no command either.
@@ -572,53 +574,69 @@ test('a bad reason, secret or command refuses before any spawn, and no temp fold
   assert.deepEqual(readdirSync(w.tmp), []);
 });
 
-// C10: two logins on one provider don't run at once; a stale lock is removed.
-test('a held login lock makes a second signet wait and find the session open; a stale lock is removed', async t => {
+// PACT-293 C3: two logins on one provider don't run at once. A lease 90 s old, past the old 30 s window, is live:
+// the second signet waits, never takes it, and once the first is done finds the session open and logs in no more.
+// An abandoned lease (past 120 s) is taken. Timers are mocked and attempts counted (GRIM-527).
+test('PACT-293 C3: a live login lease is waited on, never taken, and the waiter logs in only if the session is still closed', { timeout: 120_000 }, async t => {
   const w = world(t);
   await setUp(w);
   w.state.open = false;
-  const lock = join(dataDir(w.io), 'claude', 'login.lock');
-  writeFileSync(lock, '');
-  // The other signet finishes its login while this one waits.
-  w.state.onSleep = () => {
-    w.state.open = true;
-    rmSync(lock);
-  };
-  assert.equal(await main(runArgs(), w.io), 0, refusal(w));
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: new Date() });
+  const lease = join(dataDir(w.io), 'claude', 'login.lease');
+  mkdirSync(lease);
+  const busy = (Date.now() - 90_000) / 1000;
+  utimesSync(lease, busy, busy);
+  const lf = leaseFs(fs);
+  w.io.fs = lf.fs;
+  const run = main(runArgs(), w.io);
+  await lf.refused(1);
+  assert.ok(existsSync(lease), 'the live lease is still there');
+  // The other signet logs in and lets go; the next try takes the lease and finds the session open.
+  w.state.open = true;
+  rmSync(lease, { recursive: true });
+  t.mock.timers.tick(250);
+  assert.equal(await run, 0, refusal(w));
+  assert.equal(lf.counts.eexist, 1);
+  assert.equal(lf.counts.mkdir, 2);
   assert.ok(!w.spawns.some(s => s.args[0] === 'login'), 'the waiting signet runs no login');
+  assert.equal(existsSync(lease), false, 'the lease is released');
 
   const w2 = world(t);
   await setUp(w2);
   w2.state.open = false;
-  const lock2 = join(dataDir(w2.io), 'claude', 'login.lock');
-  writeFileSync(lock2, '');
-  const old = (Date.now() - 300000) / 1000;
-  utimesSync(lock2, old, old);
+  const lease2 = join(dataDir(w2.io), 'claude', 'login.lease');
+  mkdirSync(lease2);
+  const gone = (Date.now() - 121_000) / 1000;
+  utimesSync(lease2, gone, gone);
+  w2.io.fs = leaseFs(fs).fs;
   assert.equal(await main(runArgs(), w2.io), 0, refusal(w2));
-  assert.deepEqual(w2.spawns.map(s => s.args[0]), ['info', 'login', 'info']);
-  assert.equal(existsSync(lock2), false);
+  assert.deepEqual(w2.spawns.map(s => s.args[0]).slice(0, 4), ['info', 'info', 'login', 'info']);
+  assert.equal(existsSync(lease2), false);
+});
 
-  // A lock seen stale but fresh once renamed is another signet's, made after this one looked: it goes back, and this one waits.
-  const w3 = world(t);
-  await setUp(w3);
-  w3.state.open = false;
-  const lock3 = join(dataDir(w3.io), 'claude', 'login.lock');
-  writeFileSync(lock3, '');
-  utimesSync(lock3, old, old);
-  w3.io.fs = { ...fs, renameSync: (from, to) => {
-    fs.renameSync(from, to);
-    const now = Date.now() / 1000;
-    if (from === lock3) fs.utimesSync(to, now, now);
-  } };
-  let held = false;
-  w3.state.onSleep = () => {
-    held = existsSync(lock3);
-    w3.state.open = true;
-    rmSync(lock3, { force: true });
+// PACT-293 C3: the session check and the login under the lease share one 80 s deadline, so the lease can't go stale
+// while its signet lives: the login gets only the time the check left, and one that runs out refuses login/slow.
+test('PACT-293 C3: the work under the login lease ends within 80 s, and past it refuses login/slow', { timeout: 120_000 }, async t => {
+  const w = world(t);
+  await setUp(w);
+  w.state.open = false;
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: new Date() });
+  w.io.fs = leaseFs(fs).fs;
+  const spawn = w.io.spawn;
+  const limits = [];
+  let infos = 0;
+  w.io.spawn = (file, args, opts) => {
+    if (file !== w.passCli) return spawn(file, args, opts);
+    limits.push([args[0], opts.timeout]);
+    // The check under the lease (the second info) takes 50 s; the login then has 30 s, and runs out.
+    if (args[0] === 'info' && ++infos === 2) t.mock.timers.tick(50_000);
+    if (args[0] === 'login') return { status: null, stdout: '', stderr: '', error: Object.assign(new Error('timed out'), { code: 'ETIMEDOUT' }) };
+    return spawn(file, args, opts);
   };
-  assert.equal(await main(runArgs(), w3.io), 0, refusal(w3));
-  assert.ok(held, 'the fresh lock was back while this signet waited');
-  assert.ok(!w3.spawns.some(s => s.args[0] === 'login'), 'the waiting signet runs no login');
+  assert.equal(await main(runArgs(), w.io), 125);
+  assert.match(refusal(w), /^signet: the login and its checks ran past their 80 s/);
+  assert.deepEqual(limits.slice(0, 3), [['info', 60_000], ['info', 60_000], ['login', 30_000]]);
+  assert.equal(existsSync(join(dataDir(w.io), 'claude', 'login.lease')), false, 'the lease is released');
 });
 
 // C8: list prints names only, each made plain; output it can't parse is withheld.
@@ -864,7 +882,7 @@ const OPREF = 'op://Agents/Database/password';
 function opWorld(t, { env = {} } = {}) {
   const w = world(t, { env });
   w.op = join(w.bin, OPNAME);
-  writeFileSync(w.op, 'op v1');
+  writeFileSync(w.op, 'op v1', { mode: 0o755 });
   setManager(w, '1password');
   Object.assign(w.state, { opVersion: '2.30.0', whoamiOk: true, token: OPTOKEN });
   const proton = w.io.spawn;
@@ -902,7 +920,7 @@ test('with 1Password, run checks whoami, then calls op run with the token, its c
   assert.equal(w.runs.length, 1);
   const { file, args, opts } = w.runs[0];
   assert.equal(file, w.op);
-  assert.deepEqual(args, ['run', '--', process.execPath, SIGNET, '--child', w.cwd, '--', join(w.bin, 'probe'), '--flag', 'x']);
+  assert.deepEqual(args, ['run', '--', process.execPath, SIGNET, '--child', w.cwd, '--', join(w.bin, PROBE), '--flag', 'x']);
   assert.ok(!args.includes('--env-file'));
   const e = opts.env;
   assert.equal(e.OP_SERVICE_ACCOUNT_TOKEN, OPTOKEN);

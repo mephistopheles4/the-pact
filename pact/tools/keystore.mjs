@@ -61,6 +61,43 @@ export function cleanEnv(env, extra = {}) {
 }
 
 /**
+ * A store operation's helper calls, together, end within STEP_MS: a tool holding a lock (linear-app's mint, signet's
+ * login) keeps every step under the lock's stale window, so no other process takes a lock still in use (PACT-293).
+ * A call past it is stopped and refuses `store/slow`.
+ */
+export const STEP_MS = 60 * 1000;
+/** @type {number | undefined} the deadline of the store operation, or of the work under a lease, this process is in */
+let deadline;
+/** Runs one store operation with its deadline set; inside a lease's deadline, that one holds. @template T @param {() => T} fn @returns {T} */
+function timed(fn) {
+  const outer = deadline;
+  if (outer === undefined) deadline = Date.now() + STEP_MS;
+  try {
+    return fn();
+  } finally {
+    deadline = outer;
+  }
+}
+
+/**
+ * A deadline over all the work a tool does under a lease (PACT-293): every store helper call inside it, and every
+ * call the tool times with timeLeft, gets only the time left. The work under a lease then ends within `ms` of taking
+ * it, so a live holder's lease is never older than `ms`, whether or not its refresh got to run. Returns the call
+ * that ends it. One per process at a time: the ends restore in order, so two async flows must not overlap.
+ * @param {number} ms
+ * @returns {() => void}
+ */
+export function startDeadline(ms) {
+  const outer = deadline;
+  deadline = Math.min(outer ?? Infinity, Date.now() + ms);
+  return () => {
+    deadline = outer;
+  };
+}
+/** The time left before the deadline this process is in, in ms; Infinity outside one. */
+export const timeLeft = () => (deadline ?? Infinity) - Date.now();
+
+/**
  * One process runner: each call runs `file` from a new, empty folder under the
  * temp folder, removed afterwards, with a cleaned environment and no shell, so
  * a file planted in the caller's folder never runs and no program is found by
@@ -68,9 +105,12 @@ export function cleanEnv(env, extra = {}) {
  */
 function makeRun(io) {
   return (file, args, { input = '', env = null, keep = false } = {}) => {
+    const left = Math.min(STEP_MS, timeLeft());
+    if (left <= 0) refuse('store/slow');
     const cwd = io.fs.mkdtempSync(join(io.tmp, 'pact-keystore-'));
     try {
-      const r = io.spawn(file, args, { cwd, env: env ?? cleanEnv(io.env), input, encoding: 'utf8', shell: false, maxBuffer: 16 * 1024 * 1024, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+      const r = io.spawn(file, args, { cwd, env: env ?? cleanEnv(io.env), input, encoding: 'utf8', shell: false, timeout: left, maxBuffer: 16 * 1024 * 1024, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+      if (/** @type {any} */ (r?.error)?.code === 'ETIMEDOUT') refuse('store/slow');
       const stdout = typeof r?.stdout === 'string' ? r.stdout : '';
       const stderr = typeof r?.stderr === 'string' ? r.stderr : '';
       return { ok: !r?.error && r?.status === 0, status: r?.status ?? null, stdout, stderr: keep ? stderr : '' };
@@ -256,9 +296,9 @@ export function makeStore(io, { namespace, file = false } = {}) {
   const backend = file ? fileStore(io, namespace) : makeBackend(io, namespace);
   return {
     kind: backend.kind,
-    read: t => (inside(t), backend.read(t)),
-    write: (t, bytes) => (inside(t), backend.write(t, bytes)),
-    delete: t => (inside(t), backend.delete(t)),
+    read: t => (inside(t), timed(() => backend.read(t))),
+    write: (t, bytes) => (inside(t), timed(() => backend.write(t, bytes))),
+    delete: t => (inside(t), timed(() => backend.delete(t))),
   };
 }
 

@@ -34,13 +34,14 @@
 
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { accessSync, appendFileSync, constants, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync } from 'node:fs';
 import { request as httpRequest } from 'node:http';
 import { homedir, userInfo } from 'node:os';
 import { basename, dirname, join, posix, resolve, win32 } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DepsMissing, depsRequire } from '../deps-load.mjs';
 import { readArgs } from './args.mjs';
+import { findProgram } from './program.mjs';
 
 // ---------------------------------------------------------------- limits and words
 
@@ -275,23 +276,14 @@ export function gitEnv(env) {
   return { ...out, GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: 'none' };
 }
 
-/** git's absolute path, found by walking PATH's full entries: never a bare name, which Windows looks up in the current folder first. */
+/** git's absolute path from PATH's absolute entries, never the current folder (program.mjs), or null. */
 export function findGit(env, platform = process.platform) {
-  const win = platform === 'win32';
-  const path = Object.entries(env ?? {}).find(([k]) => k.toUpperCase() === 'PATH')?.[1] ?? '';
-  for (const raw of path.split(win ? ';' : ':')) {
-    const dir = raw.replace(/^"(.*)"$/, '$1');
-    if (!(win ? /^[A-Za-z]:[\\/]/.test(dir) : dir.startsWith('/'))) continue;
-    const file = join(dir, win ? 'git.exe' : 'git');
-    try {
-      if (!statSync(file).isFile()) continue;
-      if (!win) accessSync(file, constants.X_OK);
-      return file;
-    } catch {
-      // not here
-    }
+  try {
+    return findProgram('git', { env, platform });
+  } catch (e) {
+    if (e instanceof DepsMissing) refuse('coverage/deps', "the pact's npm packages would not load");
+    throw e;
   }
-  return null;
 }
 
 /**

@@ -101,12 +101,15 @@
 // script.
 
 import { createHash } from 'node:crypto';
+import * as nodeFs from 'node:fs';
 import { spawnSync } from 'node:child_process';
-import { lstatSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { lstatSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { homedir, hostname } from 'node:os';
-import { basename, delimiter, dirname, isAbsolute, join, parse, relative, resolve, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, parse, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readArgs } from './args.mjs';
+import { findProgram, runProgram } from './program.mjs';
+import { depsRequire } from '../deps-load.mjs';
 
 // Letters and digits in any script, combining marks after the first character (macOS gives names decomposed), and
 // `. _ - + @` (PACT-231). No space, separator, control, format or other punctuation, so a name can't pass for the cleaner's own output.
@@ -220,78 +223,18 @@ if (!BIDI.every(ch => esc(ch) !== ch)) throw new Error('the escape table misses 
 
 // ---------------------------------------------------------------- git
 
-/** The value of `name` in `env`, matched without regard to case, as Windows reads it; '' when unset. */
-function envValue(env, name) {
-  for (const [k, v] of Object.entries(env ?? {})) if (k.toUpperCase() === name && typeof v === 'string' && v !== '') return v;
-  return '';
-}
-
-/** git's absolute path from PATH, relative entries skipped, or null. */
+/** git's absolute path from PATH's absolute entries, never the current folder (program.mjs), or null. */
 export function findGit(env, platform = process.platform) {
-  const file = platform === 'win32' ? 'git.exe' : 'git';
-  for (const dir of envValue(env, 'PATH').split(delimiter)) {
-    if (!dir || !isAbsolute(dir)) continue;
-    try {
-      if (statSync(join(dir, file)).isFile()) return join(dir, file);
-    } catch {
-      // not here
-    }
-  }
-  return null;
+  return findProgram('git', { env, platform });
 }
 
 /**
- * On Windows, npm's `<name>.cmd` in `dir`, resolved to what it would start without running it (PACT-231): the entry
- * `bin.<name>` of `dir/node_modules/<pkg>`, a file inside the package's real folder. A .js, .cjs or .mjs entry runs
- * as `<node> <entry>`, run by this Node, a .exe as itself; anything else is null. linear-app's npmShim is the same
- * function: a change to one is made in both.
- * @param {string} dir
- * @param {string} name
- * @param {string} pkg
- * @param {string} execPath
- * @returns {{ file: string, args: string[] } | null}
+ * claude from PATH's absolute entries, as the file to run and the arguments that go first; or null. On Windows a
+ * claude.exe on any entry comes first, then npm's claude.cmd, which runProgram runs through cmd.exe.
  */
-export function npmShim(dir, name, pkg, execPath) {
-  try {
-    if (!statSync(join(dir, `${name}.cmd`)).isFile()) return null;
-    const root = join(dir, 'node_modules', ...pkg.split('/'));
-    const meta = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
-    const bin = meta?.name === pkg && meta.bin !== null && typeof meta.bin === 'object' ? meta.bin[name] : undefined;
-    if (typeof bin !== 'string' || bin === '' || isAbsolute(bin)) return null;
-    const real = realpathSync(root);
-    const entry = realpathSync(resolve(root, bin));
-    const rel = relative(real, entry);
-    if (!rel || rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel) || !statSync(entry).isFile()) return null;
-    const ext = parse(entry).ext.toLowerCase();
-    if (ext === '.exe') return { file: entry, args: [] };
-    if (ext === '.js' || ext === '.cjs' || ext === '.mjs') return { file: execPath, args: [entry] };
-  } catch {
-    // no package here, or one that doesn't read
-  }
-  return null;
-}
-
-/**
- * claude from PATH, found as findGit finds git, as the file to run and the arguments that go first; or null. With no
- * claude.exe on any absolute entry, Windows takes the first entry whose npm claude.cmd resolves (npmShim), run by this
- * Node; the shim itself, and a .ps1, are never run.
- */
-export function findClaude(env, platform = process.platform, execPath = process.execPath) {
-  const file = platform === 'win32' ? 'claude.exe' : 'claude';
-  const dirs = envValue(env, 'PATH').split(delimiter).filter(dir => dir && isAbsolute(dir));
-  for (const dir of dirs) {
-    try {
-      if (statSync(join(dir, file)).isFile()) return { file: join(dir, file), args: [] };
-    } catch {
-      // not here
-    }
-  }
-  if (platform !== 'win32') return null;
-  for (const dir of dirs) {
-    const found = npmShim(dir, 'claude', '@anthropic-ai/claude-code', execPath);
-    if (found) return found;
-  }
-  return null;
+export function findClaude(env, platform = process.platform) {
+  const file = findProgram('claude', { env, platform, exts: ['.EXE', '.CMD'] });
+  return file ? { file, args: [] } : null;
 }
 
 /** The environment git runs with: the caller's, without the four variables that point git elsewhere. */
@@ -1117,25 +1060,31 @@ export function walkTree(root, readdir = readdirSync, real = realpathSync.native
   const gits = [];
   // The links found only by the real-path test, never by the listing (PACT-170).
   const reparse = [];
-  const stack = [''];
   const realRoot = real(root);
   // A root swapped for a link after the caller's link check would be read through, so it is a failed read.
   if (fold(realRoot, platform) !== fold(root, platform)) throw new Error('the root is a link');
-  while (stack.length) {
-    const rel = stack.pop();
-    for (const e of readdir(rel ? join(root, rel) : root, { withFileTypes: true })) {
-      const at = rel ? `${rel}/${e.name}` : e.name;
+  const relOf = (/** @type {string} */ p) => relative(root, p).split(sep).join('/');
+  // fdir walks; its listings go through `readdir`, which sees each entry's type. It enters no link, and
+  // `exclude` keeps it out of every .git folder and every folder whose real path differs.
+  const listed = (/** @type {string} */ dir, /** @type {{ withFileTypes: true }} */ opts) => {
+    const list = readdir(dir, opts);
+    for (const e of list) {
+      const at = relOf(join(dir, e.name));
       if (e.isSymbolicLink()) links.push(at);
-      else if (e.name.toLowerCase() === '.git') {
-        if (rel) gits.push(at);
-      } else if (e.isDirectory()) {
-        if (fold(real(join(root, at)), platform) !== fold(join(realRoot, at), platform)) {
-          links.push(at);
-          reparse.push(at);
-        } else stack.push(at);
-      }
+      else if (e.name.toLowerCase() === '.git' && at.includes('/')) gits.push(at);
     }
-  }
+    return list;
+  };
+  const exclude = (/** @type {string} */ name, /** @type {string} */ dir) => {
+    if (name.toLowerCase() === '.git') return true;
+    const at = relOf(dir);
+    if (fold(real(join(root, at)), platform) === fold(join(realRoot, at), platform)) return false;
+    links.push(at);
+    reparse.push(at);
+    return true;
+  };
+  const { fdir } = depsRequire('fdir');
+  new fdir({ fs: { ...nodeFs, readdirSync: listed } }).withErrors().exclude(exclude).crawl(root).sync();
   return { links: links.sort(), gits: gits.sort(), reparse: reparse.sort() };
 }
 
@@ -2312,7 +2261,7 @@ function cleanRun(opts, io) {
     removing = true;
     // The last read of one folder, as the run's own read made it and reusing nothing from it (#523).
     const again = name => readAll(run, { ...readWith, worktrees: [name] }).find(i => i.name === name && !i.orphan && !i.stranded);
-    const stopper = { claude: readWith.claude, spawn: io.spawn ?? spawnSync, cwd, env: io.env, cwds: () => sessionCwds(io.home, platform, gone).map(r => r.cwd), alive, sleep: io.sleep ?? sleepMs, now: io.now ?? Date.now, unlink: io.unlink ?? unlinkSync };
+    const stopper = { claude: readWith.claude, spawn: io.spawn ?? runProgram, cwd, env: io.env, cwds: () => sessionCwds(io.home, platform, gone).map(r => r.cwd), alive, sleep: io.sleep ?? sleepMs, now: io.now ?? Date.now, unlink: io.unlink ?? unlinkSync };
     const shown = readShowList(listFile);
     const allowedYes = opts.yes ? opts.yes.filter(t => shown.yes.has(t)) : null;
     const unshownYes = opts.yes ? opts.yes.length - allowedYes.length : 0;
