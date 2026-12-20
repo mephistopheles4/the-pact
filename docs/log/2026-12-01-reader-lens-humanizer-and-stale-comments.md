@@ -7,7 +7,7 @@ Refined `claude/agents/reader-lens.md` from spec `0016` while keeping its read-o
 - **Preserved lens boundaries.** Left `conventions-lens`, `integrity-lens`, `behaviour-lens`, `/pact:banish`, and `claude/CLAUDE.md` unchanged; amended `docs/adr/0044-the-standards-pair-judges-written-rules-and-named-tells.md` and `docs/adr/README.md`.
 - **Regression evals, gate tests, and generated outputs.** Added `evals/cases/lens-reader-prose` and `evals/cases/lens-reader-comments`, updated `gate/tests/evals.test.mjs` (`CASES.length === 24` plus case/grader checks) and `gate/tests/neutral-home.test.mjs` (`neutralReader` transform from `claude-bytes`), refreshed `builder/scriptorium.html` and `cloud-sessions/`, and folded `docs/log/2026-10-31-*` into `docs/log/older.md`.
 
-### Record
+## Record
 
 - `PACT-144` (`docs/spec/0016-reader-lens-humanizer-and-stale-comments.md`)
 - Plan & Spec rev 1 (`8d51a63b`)

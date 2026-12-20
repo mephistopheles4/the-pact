@@ -70,6 +70,7 @@ flowchart LR
 ### Text into a session
 
 **Crosses:**
+
 - tracker text (GitHub issues; the owner's pinned private tracker text in a local session is inside the root of trust and doesn't cross, as `docs/agents/issue-tracker.md` says, and a cloud session reads it as data)
 - outside pull requests read as text
 - a cloned repo's files
@@ -128,9 +129,10 @@ flowchart LR
 ### Code that runs
 
 **Crosses:**
+
 - plugins and skills
 - this repo's publisher
-- CI actions and dependencies, the type checker's npm packages among them
+- CI actions and dependencies, the type checker's and the Markdown linter's npm packages among them
 - the pact's own npm packages (`pact/deps`, today `yaml`, `mdast-util-from-markdown`, `jsonc-parser`, `diff`, `entities` and `@inquirer/password`): run by the install's check in its stage, by the gate's tests in CI and athanor, and from `~/.pact/deps` by any installed tool or hook that imports one and by the builder kit (`~/.pact/builder/gate/`), which reads JSON and writes its diff through them; the poster's outbound scan decodes HTML5's named references that hide a character with `entities`; signet's setup reads the agent identity's token through `@inquirer/password` and the ten packages it pulls in, so their code runs while the owner pastes it
 - `mise` configs
 - a program a clone or version pin supplies that runs by bare name
@@ -155,6 +157,7 @@ flowchart LR
   - *Automated beta tagging (`.github/workflows/release.yml`) and owner stable promotion (`gate/release-promote.mjs`):* `release.yml` tags only this repo's `main` tip as a beta after `gate` passes a push there while `PACT_RELEASES` is `on`. A stable tag comes only from the repository admin running `node gate/release-promote.mjs` under their own account and naming a beta on `main`.
   - *The pact's packages (`pact/deps/`):* the lockfile pins each package to npm's registry, its own name and version, and a sha512 hash, with no install script, link, git or file entry (`gate/deps.mjs`, held by `deps.test.mjs`). Every `npm ci` is Node's own npm, found beside the Node that runs, with an allow-listed environment, `--ignore-scripts` and `--no-bin-links`; the install also refuses a native `.node` binary in the tree. The install runs it offline unless the owner's dry run has `--fetch`, and the apply checks the tree it swaps in matches the one the checks ran on. Dependabot proposes updates with a 14-day cooldown, and CI's `audit` job fails on a high or critical advisory in any lockfile, with `pact/deps/audit-ignore.json` the one home for a dated exception.
   - *Type checker packages (`typecheck/`):* `npm ci` takes only the versions and hashes in `typecheck/package-lock.json` and runs no install script, and a gate test holds each entry there to its own name and version on npm's registry, and the folder to its four files, so no second lock file or npm setting comes with it. The test holds only while it is itself unchanged, and not for a local run before CI. In CI they are fetched last in the `gate` job, after the dry run and the suite, on a read-only token with no secret; `workflow.test.mjs` holds those lines and their place. The 14-day age of a new pin is a rule only.
+  - *Markdown linter packages (`mdlint/`):* held as the type checker's are: `npm ci --ignore-scripts` from `mdlint/package-lock.json`, each entry held to npm's registry and the folder to its own files by the same gate test, and fetched last in the `gate` job, after the suite and the type check, so it can fake no step but its own. `mdlint/check.mjs` runs it with no config module imported and `fix` forced off, and refuses a config that is not the one it pins.
   - *gh-app-auth's pin (`gate/install-identity.mjs`):* the apply installs only the pinned tag through `gh`, checks that `gh` records a pinned install, and hashes the binary against the sha256 the pact pins for each OS and architecture, removing it and refusing on a mismatch. Whoever bumps the pin fills the table from the release's per-asset digests, cross-checked by an attestation check of each asset, in the same change. The pin is checked at the apply.
   - *The athanor image:* it takes `git`, `libsecret-tools`, `gnome-keyring` and `dbus` from Debian's archive when it is built, for local runs only.
   - *Workflow test limits:* `workflow.test.mjs` refuses `#`-line expressions, `secrets`, and deployment environments, though a read split across lines or an oddly spelled job token can pass. It holds only while the test itself is unchanged; a change to it is read like any change.
@@ -180,6 +183,7 @@ flowchart LR
   - *Upstream pins, plugins, and unscanned tests:* pinned plugins send what they send by design; the gate's test files are not scanned; the code-scanning token can read and dismiss alerts on `main`.
   - *The pact's packages:* a bad release that passes the cooldown, review and the audit runs with the owner's rights in the install's check and wherever a tool or hook imports it. The gate's tests run with it on disk, so it could fake their results. The audit covers published advisories only.
   - *Type checker packages:* TypeScript is a prebuilt program no one here reads as source. A bad release that passes the age rule and review can fake the type check's own result in CI, and runs with the owner's rights where a session runs the check on the owner's machine.
+  - *Markdown linter packages:* the same holds for markdownlint-cli2 and its dependencies: a bad release can fake the lint's own result in CI, the last step of the job, and runs with the owner's rights in a host run.
   - *gh-app-auth:* a release that passes the digest pin and review runs with the owner's rights, reads every app's key from the keyring, and mints tokens with every permission each app holds.
   - *Local decision model binary and weights:* a bad build or model that passes the age rule and review runs with the owner's rights, and a crafted model could exploit a parser bug.
 
@@ -189,6 +193,7 @@ flowchart LR
 ### Merges and installs
 
 **Crosses:**
+
 - changes merged to `main`
 - the pact installed into `~/.pact`, `~/.claude`, `~/.codex`, `~/.gemini`, `~/.agents/skills`, and a described harness's paths
 
@@ -215,12 +220,13 @@ flowchart LR
 ### What leaves the machine
 
 **Crosses:**
+
 - posts, pull requests, and comments on the tracker
 - messages to cloud or Remote Control sessions
 - an account whose token a session holds, and an agent app's installation token
 - anything else a session sends off the machine: a push, a fetch or search (`clef setup --yes`'s requests), or a connector call
 - an install dry run with `--fetch`: the names and versions of the pact's packages npm's cache lacks, sent to the registry its `Packages:` line names, with any credential npm's own config holds for that registry, and npm's user agent (npm's and Node's versions, the OS, whether it runs in CI); every other npm call the install makes is offline
-- `node gate/audit.mjs` run by hand: the lockfiles of `pact/deps`, `typecheck` and `site`, sent to npm's audit endpoint on the registry the owner's npm config names, with that config's credential (CI's audit job holds none)
+- `node gate/audit.mjs` run by hand: the lockfiles of `pact/deps`, `typecheck`, `mdlint` and `site`, sent to npm's audit endpoint on the registry the owner's npm config names, with that config's credential (CI's audit job holds none)
 - a Codex or Antigravity session's context sent to OpenAI or Google (the rules, pins, private tracker text, hand-offs, private code, and any secret or personal detail it reads among them)
 - with `signet` on, for each provider set up with Proton Pass: each use's reason and the items it used, sent to Proton Pass, and each provider's agent token, sent to Proton Pass at login
 - with `signet` on, for each provider set up with 1Password: its service-account token, sent to 1Password on every `op` call, the items each `run` reads, and the device and client details `op` sends; each use's reason stays in signet's local log
@@ -338,7 +344,7 @@ Each "Also accepted" item above details what the class it names covers; it is no
 
 - **Text steers a session.** Any text a session or lens reads can move it, in auto mode before the owner sees it, to take a step the rules keep for the owner, raw `gh` posts past the poster included, or steer its checkpoint picks (A session takes checkpoints alone).
 - **A session takes checkpoints alone.** A session takes each checkpoint, a call the rules keep for the owner, as its own logged pick, open security picks included, on words from any prompt or replies it can't tell from its starter's, and nothing waits except the cleaner's override rule.
-- **What you install and CI run.** Plugins and skills, this repo's publisher, bootstrap and release job's token, a trusted mise config, a program a clone supplies by bare name, the pinned llama.cpp build, a decision model of one of two pinned variants, the type checker's pinned npm packages, gh-app-auth at its pinned release, and the gate's unscanned test files run with the owner's rights or a write token.
+- **What you install and CI run.** Plugins and skills, this repo's publisher, bootstrap and release job's token, a trusted mise config, a program a clone supplies by bare name, the pinned llama.cpp build, a decision model of one of two pinned variants, the type checker's and the Markdown linter's pinned npm packages, gh-app-auth at its pinned release, and the gate's unscanned test files run with the owner's rights or a write token.
 - **Pinned design-system code.** The owner's design system is inlined into Scriptorium at a pinned commit and runs with the page's powers, a folder the owner grants included, and a re-pin is reviewed like any change, with no security pair of its own.
 - **The pact gets loosened.** A steered session can leave a foothold that later sessions or installs load, or install a commit unprompted, and a configuration, a project's lists or a builder file can rewrite the security defaults or add agents.
 - **Review rests on rules.** No test runs a lens, the gate's tests are ordinary code, and work that publishes or handles credentials can run below the thorough tier.
@@ -353,4 +359,5 @@ Each "Also accepted" item above details what the class it names covers; it is no
 - The poster's edit checks read the source text, not GitHub's rendered page.
 - `~/.pact` is outside Claude Code's protected paths, and no ask rule covers it. It holds the pin, the identity record (`identity.json`) and the agent gitconfigs.
 - Not yet the owner's: the type checker's packages, as a widening of `What you install and CI run` (PACT-153, [ADR 0184](adr/0184-the-type-check-holds-todays-complaints-as-a-baseline.md)).
+- Not yet the owner's: the Markdown linter's packages, the same widening (PACT-316).
 - Not yet the owner's: PACT-105's other class widenings and placements; treat each as open ([ADR 0173](adr/0173-the-threat-model-takes-codex-and-antigravity.md)).

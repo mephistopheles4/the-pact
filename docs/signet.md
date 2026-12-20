@@ -3,6 +3,7 @@
 `signet` is an opt-in pact tool. It lets a session use a password or API key you keep in your password manager without seeing it. It runs the manager's CLI, Proton Pass's `pass-cli` or 1Password's `op`, as an agent identity of its own for each provider (`claude`, `codex`, `antigravity`, or a name you pick), and puts the secrets a command names into that one command's environment. [ADR 0205](adr/0205-sessions-reach-secrets-through-signet-by-reference.md) has the reasons.
 
 **What leaves the machine.** signet fetches secrets from your password manager.
+
 - With Proton Pass, each use's reason, and which items it used, go there with it. `pass-cli`'s own telemetry is not documented.
 - With 1Password, each provider's service-account token goes to 1Password on every `op` call, with the items each `run` reads and the device and client details `op` sends. The reason stays on this machine. `op`'s own telemetry is not documented.
 
@@ -70,6 +71,7 @@ An `op` upgrade changes its SHA-256 as `pass-cli`'s does: run setup again after 
 **What it won't run.** `pass-cli` and `op` refuse as the command. On Windows a `.cmd` or `.bat` refuses `command/shell`: name the shell.
 
 **What the command doesn't get.** signet strips these from the command's environment, in any letter case:
+
 - your shell's proxy variables (`HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`, `NO_PROXY`), `SSL_CERT_FILE`, `SSL_CERT_DIR` and `SSLKEYLOGFILE`. signet has no proxy option;
 - `PASS_LOG_LEVEL`, `RUST_LOG`, `RUST_BACKTRACE`, `GODEBUG`, `GOTRACEBACK` and `NODE_DEBUG`;
 - every `PROTON_PASS_*` and `OP_*` variable. signet then sets two of its own ([below](#what-a-session-can-and-cant-do)).
@@ -77,6 +79,7 @@ An `op` upgrade changes its SHA-256 as `pass-cli`'s does: run setup again after 
 Your `NODE_OPTIONS` is kept from the manager and signet's helper, and given back to the command.
 
 A reference takes the scheme of the provider's manager; the other scheme refuses `secret`. Either scheme, in any letter case, refuses anywhere but in `--secret`: in the reason, in a word of the command, and in any variable of your shell.
+
 - **Proton Pass:** `pass://<vault>/<item>/<field>`. A part may hold any character but `/` and a control or format character, may not start with `-`, and may not be empty or only spaces.
 - **1Password:** `op://<vault>/<item>/[<section>/]<field>`. A part holds only letters, digits, spaces, `.`, `_` and `-`, and may not start with `-` or be only spaces. **A name with any other character needs an ID:** give that vault, item, section or field by its ID instead. `list` prints each item's ID.
 
@@ -109,6 +112,7 @@ Grant agents no vault other users write to: `list` brings those names into a ses
 ## Forgetting and revoking
 
 `forget --provider <p>` clears that provider's state for both managers, whatever the setting.
+
 - **Proton Pass:** it logs out, deletes the session folder, deletes `pass-cli`'s own keyring entry for it on Windows, and deletes the token. On macOS and Linux that `pass-cli` entry stays: its name there is not yet known. Revoking the agent is yours, in Proton Pass.
 - **1Password:** it deletes the provider's `op` config folder and the token, and the `op` pin once no provider holds a 1Password token. Revoking the service account is yours, in 1Password.
 

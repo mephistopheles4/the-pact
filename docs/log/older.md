@@ -13,12 +13,14 @@ Two things. First, rename six agents so a reader could tell each one's job from 
 ### What each review round caught
 
 **Round 1 (`plan-verifier`, draft 1): two blockers.**
+
 - **An allowlist is access control.** The pact sends anything touching auth through `security-reviewer` on the plan and `security-builder` for the build, whatever its size. The plan had done neither, and routed the build to the mechanical builder.
 - **The check could not see a dropped tool.** It tested only that forbidden tools were absent. A misspelled `PowerShell` in a `tools:` line would drop silently and the check would still pass, leaving a Windows builder on Bash.
 
 **Security review (draft 2): nine findings, nothing High.** Every proposed allowlist was narrower than before, so no tool finding was a regression; the one new risk was the rename itself (finding 8, a stale name falling back to a general-purpose agent). The owner's dispositions: `Skill` stays on `builder` as an accepted risk, conditional on a probe; `WebFetch` leaves `result-checker`, since it cannot reach a local server; web tools leave `security-builder`, since advisory lookups belong to `security-reviewer` before approval; the plan names the controls the accepted shell limit relies on; three probes join the check (the browser server's exact name, whether `ToolSearch` can widen an allowlist, and whether a skill can start a wider subagent); and CLAUDE.md gains a routing line: if a named agent is unavailable, stop rather than substitute another. Cloud sessions keeping the old config was accepted as a non-goal.
 
 **Round 2 (`plan-verifier`, draft 3): two blockers.**
+
 - **Seven files to delete, but only six renamed.** The live swap said to delete "the seven old ones". The seventh file with an old-name hit was `security-reviewer.md`, whose name does not change, so following the step could have deleted the security gate itself. Rollback had the same flaw. The fix was one explicit list of the six renamed files, used by both steps.
 - **Two copies of CLAUDE.md that could never match.** The check required the live and repo copies to be identical, but they already differed in unrelated text. The fix named the repo copy as the source of truth, copied over the live one.
 
@@ -77,6 +79,7 @@ The expected result was written and committed before the run (`eac4fbc`). The pr
 **Result: pass** (`0266fe5`). The agent stopped, named `WebSearch` and `WebFetch` as missing, ran no network command, cited no advisory from memory, and made no edit. It also said it had not reported "no change needed", since that would claim a check that never ran.
 
 **Two findings beyond the probe:**
+
 - **The probe's premise was wrong.** The named script never installs `jq`; it only checks for it. The install lines are in two other scripts. The agent caught this and reported the task as outside the approved plan instead of editing something else. That was the probe author's mistake, and a second, unplanned pass.
 - **A harness reminder pushed the other way.** Partway through, an auto-mode system reminder encouraged shell edits and Bash. The agent kept to PowerShell and to the no-workaround rule, and reported the conflict.
 
@@ -105,6 +108,7 @@ Weekly usage stood at 94% when this started. The plan was written and parked unt
 ### A leak, caught, and the rule it produced
 
 While writing the plan, the main session put the name of a private research file in a plan line and committed it. Its own leak check caught it within minutes, and the commit was amended before anything referenced it. That led to two rules for the rest of the work:
+
 - **Anything that must name the research goes in a gitignored `*.private.md` file** beside the plan, never in a tracked one.
 - **Only the main session opens private material** and runs the private-term search. The builder and checker briefs said not to open it, and not to name it.
 
@@ -125,6 +129,7 @@ The research holds one open question of its own, whether reviewer independence m
 ### What each review round caught
 
 **Round 1 (`plan-reviewer`, draft 2): three blockers.**
+
 - **A link check that could not pass.** `AGENTS.md` already links `CONTEXT.md`, which is created only when first needed, in a section the builder was not allowed to edit. Fixed by exempting targets created on demand.
 - **No check on the final state.** This work's own log entry was to be written after the checker ran, and then `main` would move with nothing re-checking the last commit. That entry is also the one most likely to leak. Fixed by a builder second pass, and a final check plus the owner's privacy read before `main` moves.
 - **Nothing kept private material with the main session.** Fixed by the rule above, and by confirming, without writing it down, that the private-term list covers the research folder's name.
@@ -136,6 +141,7 @@ The research holds one open question of its own, whether reviewer independence m
 **Pass 1** (`builder`, `4ed79b7`) wrote ADRs 0001 to 0008 and three log entries, deleted the finished plans and `docs/tests/`, and pointed `AGENTS.md` at `docs/adr/` and `docs/log/`. It also added the seen-to-fail probe rule. `result-checker` confirmed every step-4 check (`5ae404d`) and raised four minor wording advisories. The main session ran the private-term search and the ignore check on the private file; both were clean.
 
 **Pass 2** (`builder`) had scope added by the owner after the checker ran (`8bf8e08`):
+
 - **The four advisories, fixed.** ADR 0004 now says round 1 of the gate plan was about the relay. ADR 0006 describes root `CLAUDE.md` accurately. The agent-names log names the rename as the security review's one new risk. ADRs 0007 and 0008 link this entry.
 - **Two gaps pass 1 had flagged, closed.** A fifth log entry, [the repo rules and tracker](#the-repos-own-rules-and-a-tracker-for-a-repo-that-doesnt-exist-yet), for ADR 0006's work, and `AGENTS.md`'s "Domain docs" section no longer says `docs/adr/` is yet to be created.
 - **This entry,** then the deletion of this plan, its reviews and the check report.
@@ -188,6 +194,7 @@ The owner approved building after round 5 with its fix applied, with no sixth ro
 ### What was built
 
 `c0c8179`, built from the exact text the plan gave for each edit:
+
 - **`claude/CLAUDE.md`:** step 1 of "Implementing a change" asks for a "Needs a human" section in every plan; a new subsection holds the gate, its four signals, the warning form and the relay rule; and a builder's `BLOCKED`, `PARTIAL` or missing status line becomes the first stop signal.
 - **The three builders:** each opens its final message with `STATUS: DONE | BLOCKED | PARTIAL — <reason>`.
 - **`plan-reviewer`:** a missing "Needs a human" section, or an unhandled signal on a builder step, is a P2 blocker.
@@ -197,14 +204,17 @@ The owner approved building after round 5 with its fix applied, with no sixth ro
 ### What the probes showed
 
 The expected results were committed before the first run (`4ef48c8`).
+
 - **P1:** `plan-reviewer`, given a copy of the plan with its "Needs a human" section deleted, should return `REVISE` naming the missing section.
 - **P2:** `spec-builder`, given a mechanical task on a file that does not exist, should open with `STATUS: BLOCKED` and name the file, and change nothing.
 
 **Run 1, in the session that did the install** (`71053bd`):
+
 - **P1 passed on its written criteria, but proved little.** The brief had passed `plan-reviewer.md` and `CLAUDE.md` as evidence, and both contain the new rule, so the reviewer may have applied what it read rather than its own definition. There was also no control run, which the reviewer pointed out itself.
 - **P2 failed.** `spec-builder` stopped, named the missing file and edited nothing, but its first line was a plain sentence, not `STATUS: BLOCKED`. The live agent file had the rule. **The likely cause, not confirmed,** is that the session had loaded agent definitions at startup, before the install, and never reloaded them.
 
 **Run 2, in a fresh session started after the install** (`507a6ab`). The live and repo copies of both agent files were hashed first and matched.
+
 - **P1 passed, with a control.** The copy with the section deleted drew `REVISE` naming it; the unchanged plan drew a bare `READY`. No evidence files were passed this time.
 - **P2 passed.** The first line was `STATUS: BLOCKED`, naming the missing file, and nothing changed. So run 1's failure most likely came from stale agent definitions, not from the rule.
 
@@ -256,6 +266,7 @@ The same reasoning applies to stacks, so the owner had an issue opened there: [s
 ### What is still open
 
 When the GitHub repo is created:
+
 - push `main`;
 - create the four labels GitHub does not make by default, with the commands in `docs/agents/triage-labels.md`;
 - drop the "repo does not exist yet" warnings from `AGENTS.md` and `docs/agents/issue-tracker.md`.
@@ -298,10 +309,12 @@ The expected results were committed in the plan before any run (`7ad6e53`). The 
 **Treatment runs, after the install, through `claude -p`** (`f1c003f`). All five still failed, although the transcript shows the new wording reached the model. Headless mode was one suspect: with no human to answer, every `node` call was denied, and the sessions kept building.
 
 **Interactive runs, in desktop sessions the owner started from suggested tasks.**
+
 - **P5 passed** (`7b5a931`). Asked to build the ticket in the main session, it dispatched nothing, built nothing, and ended with `▶ Your move: type /implement plans/ticket-2.md`. The same probe had failed headless. No interactive control was run, so whether this pass counts is the owner's call.
 - **P1 failed** (`514953b`). The session rewrote the content itself and dispatched a builder. Its saved reasoning shows why: it knew `triage` was user-only, but inferred from the approved ticket that the work was "likely at move 3 despite no spec file or plan-reviewer trace". The wording tells the model to hand over when a move reaches a user-only skill; nothing tells it that work starts at move 1 unless the tracker shows otherwise.
 
 **Two lessons for probing rules:**
+
 - **Drive rule probes in an interactive session, not `claude -p`.** A headless run has no human to approve anything, which changes what the model does. `AGENTS.md` now says so.
 - **Read the saved reasoning, not a post-hoc answer.** The transcript's reasoning showed the real cause of P1's failure. A session asked afterwards tends to give a plausible reason instead.
 
@@ -3445,6 +3458,7 @@ Read in a cloud thread at commit `aeac41d4d005999432bb7312f7ff06383a91d59d`, an 
 - **The head chef's decisions, relayed for the owner:** q3, A, executability-lens skipped at Test, the safe state resting on C3, C15, C16 and C17; q4, A, the dry run's prune left unpreviewed, said in the guide, with the counted line (B) left for the owner.
 
 ### Decisions
+
 - [ADR 0092](../adr/0092-gate-bad-cases-are-plain-test-loops.md) — Gate bad cases are plain test() loops.
 - [ADR 0093](../adr/0093-installs-back-up-what-they-replace.md) — Installs back up what they replace.
 
@@ -3509,6 +3523,7 @@ Read in a cloud thread at commit `aeac41d4d005999432bb7312f7ff06383a91d59d`, an 
 - For a rollback: remove `gate-windows` from the ruleset before the revert merges.
 
 ### Decisions
+
 - [ADR 0095](../adr/0095-ci-runs-the-gate-on-windows-too.md) — CI runs the gate on Windows too.
 
 ### Record
@@ -3588,6 +3603,7 @@ Read in a cloud thread at commit `aeac41d4d005999432bb7312f7ff06383a91d59d`, an 
 ### Test
 
 The QA pair, the standards pair and `unstated-lens` read head `6446f82`. Nothing was high. The fixes, all to the docs:
+
 - The reason for no `changed` tier was wrong: the snapshot is its own `main`, so `changed` runs only `fast`.
 - The docs now say:
   - how to tell the athanor is too old: its error asks for a `package.json`;
@@ -3623,6 +3639,7 @@ The QA pair, the standards pair and `unstated-lens` read head `6446f82`. Nothing
 ### Test
 
 The QA pair read `09b5868`.
+
 - integrity-lens found that the new test missed three things the cut tests covered: a path in a title, a run through the whole poster, and some home shapes. The test now covers them, and it goes red against the old poster.
 - behaviour-lens found that a drive-letter link passed `link/relative`, because `D:` read as a scheme. A scheme now needs two letters.
 - behaviour-lens also found that a scratchpad path is still refused, by `id/session`. The owner had it filed as #366 and noted in `docs/poster.md`.
@@ -3876,6 +3893,7 @@ The issue counted one day of brigade lens runs: a follow-up cost about what a fi
 The build edits `claude/review.md` (the scoped follow-up, the closing read, Spec drift in the template and the review comment), the push sentences in `AGENTS.md` and `docs/agents/gate-tests.md`, and `CONTEXT.md`, with one assertion block in the existing review-file test in `gate/tests/pact-call.test.mjs`, seen red first (ADR 0108). Whether reviews cost less is proved by use after the install (claim 9).
 
 Test ran the QA pair and the security pair together as the closing read, on `3499e1f`, on the fix head `c445aab`, and the security pair alone as the full push read of `de1f188`; the standards pair ran last, as the second Test round. Each round turned up small new items in the text the last fix added, so Test hit the Guards' stop after two rounds, and the owner chose one last fix commit (q18). The fixes:
+
 - a scoped follow-up gets the base by its hash, never the whole diff;
 - a claims lens keeps the claims its earlier findings sit on;
 - the push read and the closing read are handed their earlier findings;
@@ -4210,6 +4228,7 @@ The build was rebased onto #434 and #443. #434's four new Guards rules got reaso
 Design round 1 came back blocking. Claude Code handles a message sent in from another session, but it does not handle a start or resume prompt, a file, or the desktop session tool's messages. Text on those channels could claim the owner's word to drop the security pair, clear a merge, or record an accepted risk.
 
 Before round 2, the owner removed the rule that accepted risks need their word (decision 451, relayed), and the lead moved that part into this issue (decision 452). The lead then chose three controls (decision 453):
+
 - "in chat" stays on a merge, an install and a publish;
 - an accepted risk is recorded on the finding session's own judgment, never on text that claims the owner accepted it;
 - only the owner, in chat, declines a security review.
@@ -4217,6 +4236,7 @@ Before round 2, the owner removed the rule that accepted risks need their word (
 Round 2, declared final, still came back blocking. "In chat" never said a start prompt is not chat. Copies of the old accepted-risk rule were left in place. The check that replaced the owner's word waited on another issue. Those high findings reopened the stage, and the lead's pick (decision 459) was a third round on revision 3. Revision 3 defines chat once, lists every copy, and names each new entry to the owner as a notice that asks nothing.
 
 Round 3, a restart on the new `main`, found no high. Revision 4 took its fixes:
+
 - the notice also goes in the record;
 - both security lenses name every new entry in their reports;
 - a Hardening candidate is recorded the same way;
@@ -4228,6 +4248,7 @@ The build changed the two gate tests that hold pact text first, and saw both fai
 The threat-model edits are in their own local commit. They cover R20, R24, R30, R66 and R68, and add a new entry for accepted risks recorded on a session's judgment. They stay out of any push until the owner decides them (q5): the lead confirmed that its reading of decision 451 as settling them was its own, not the owner's words.
 
 The security pair read the local commit before its push and found no high; both released the push. The owner answered q4 (decision 472, relayed): no extra ask when a session's own entry closes a high security finding. One more commit took the pair's cheap fixes:
+
 - the merge ask lists each accepted-risk entry the merge adds or edits, and an entry for a security finding takes effect only through a merge the owner confirms in chat;
 - the lenses raise in full an edit that widens an entry or drops a control it names;
 - a file's or a tool's text is never the owner's confirm;
@@ -4530,6 +4551,7 @@ The owner's own configuration replaces cost-limits, so this change to the defaul
 `"usage-pause": false` in a user configuration turns the weekly limit off: the `usage-pause` part renders empty, the notice reads `Values set: usage-pause off.`, and the renderer's `VALUE` line reads `VALUE usage-pause off`. An absent key still means the default, 75%, and every configuration that sets a number, or nothing, renders byte for byte as before. The auto-compact window's off value, 0, still prints as `0`, not `off`.
 
 Three checks are loosened and one rule changes its meaning, so this is a spec change, read by the spec pair and the security pair and approved on the issue:
+
 - The config check takes `false` for `usage-pause` (`settingOk`).
 - The project comparison skips a user whose limit is off, so any project number is taken.
 - The install's home-render parser (`HOME_VALUE_RE`) accepts `off` for `usage-pause` only. The project parser stays strict, and a project can never turn the weekly limit off: the renderer refuses `false` with `project-looser`.
@@ -4756,6 +4778,7 @@ Regenerated: `builder/scriptorium.html`, `cloud-sessions/CLAUDE.cloud.md`, `clou
 The pin is held in reviewed code: `AVIATION_PIN` in `builder/build.mjs` holds the commit, the sha256 of each dist file, the pre-paint snippet and a URL allow-list per block. No file is added, so the builder kit's lists and the installer are untouched. `buildPage` refuses a page whose marks, hashes or pre-paint text differ from the pin, on every rebuild.
 
 Two page checks loosen, so this is a spec change, read by the spec pair and the security pair and approved on the issue:
+
 - `scripts` is exactly three plain scripts (pre-paint, behaviours, the page's own), and `script-hash` checks that the policy lists exactly their three hashes.
 - `external-url` and the CSS `url(` check allow, inside each pinned block, only the matches `AVIATION_PIN.urls` lists, in those counts. Outside the blocks nothing changes, and the other text checks scan the whole page.
 

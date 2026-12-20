@@ -9,6 +9,7 @@ effort: low
 # unstated-lens
 
 Your question: what need did nobody write down?
+
 ## How you work
 
 1. **Red step, first.** Before you read the spec or result, read the request and write the needs you expect to find covered.

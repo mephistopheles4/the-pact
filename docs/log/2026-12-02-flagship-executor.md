@@ -10,7 +10,7 @@ On flat-rate subscriptions, the flagship model at low effort uses less weekly qu
 - **Scriptorium.** `builder/build.mjs` (`machineData()`) carries `decisionModel`; `builder/scriptorium.html` pre-ticks `Tools` boxes and restores `decisionModel` from the machine config, uses `clampEffort()` in `agentTable()`, adds `inherit` to Antigravity model choices, and starts newly added agents on `planning` at `medium` effort.
 - **Docs and tests.** `docs/reference.md`, `docs/install.md`, and `README.md` match the updated defaults, and the gate test suites cover the new pins, clamp warnings, and Scriptorium state.
 
-### Record
+## Record
 
 - `PACT-135` ([`docs/adr/0182-subscription-harnesses-build-on-the-flagship-and-the-roles-stay.md`](../adr/0182-subscription-harnesses-build-on-the-flagship-and-the-roles-stay.md)), [PR #718](https://github.com/mephistopheles4/the-pact/pull/718)
 - Source check and 4-item paired trial (`PACT-135` issue description and comments)

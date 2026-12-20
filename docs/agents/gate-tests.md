@@ -8,6 +8,7 @@ Read this before you pick a tier beyond what `AGENTS.md` gives, wait on CI, chan
 - [Athanor](#athanor)
   - [The hook](#the-hook)
 - [The type check](#the-type-check)
+- [The Markdown lint](#the-markdown-lint)
 - [The audit gate](#the-audit-gate)
 - [Writing a gate test](#writing-a-gate-test)
 
@@ -230,11 +231,29 @@ runs it before every `run_command`, `manage_task` `send_input`, and
 - **A new TypeScript or Node types version** is a pull request of its own, with every version it changes in the lock file at least 14 days old: change both pins by hand, run `npm install --prefix typecheck --ignore-scripts`, and fix every complaint the new version brings in the same pull request, so the baseline stays empty. `dependabot.yml`'s npm entry covers `pact/deps` alone, not `typecheck/`. If GitHub opens a security update for `typecheck/` anyway, handle it the same way. `npm audit signatures --prefix typecheck` checks the packages against npm's signatures.
 - **`main` can fail after two merges that each passed,** since a branch need not be up to date to merge. Run the check on `main`, then fix the new complaint in a pull request.
 - **npm's registry down** fails CI's `gate` job: run it again later.
-- **The cleaner** keeps a worktree that holds ignored files when run with `--recoverable`: delete `typecheck/node_modules/` and `pact/deps/node_modules/` first.
+- **The cleaner** keeps a worktree that holds ignored files when run with `--recoverable`: delete `typecheck/node_modules/`, `mdlint/node_modules/` and `pact/deps/node_modules/` first.
+
+## The Markdown lint
+
+CI's `gate` job runs `docs/toc.mjs --check` after the suite, then the type check, then [`mdlint/check.mjs`](../../mdlint/check.mjs) last, so the linter's packages can fake no step but its own. The lint holds every `.md` file git doesn't ignore (in CI, the tracked ones) to the allowlist in [`.markdownlint-cli2.jsonc`](../../.markdownlint-cli2.jsonc). Every default rule is off and ten named rules are on, each with its measured count and reason beside it. It never fixes a file. A `.markdownlint*` file in a subfolder or a `markdownlint-disable` comment can still turn a rule off in its folder or file: read either one closely in review.
+
+- **Run it** from the repo root, on the host, as with the type check:
+
+  ```sh
+  npm ci --prefix mdlint --ignore-scripts --no-bin-links --no-audit --no-fund
+  node mdlint/check.mjs
+  node docs/toc.mjs --check
+  ```
+
+  The first line is needed once in a worktree. The lint passes when it exits 0 and its last line is `mdlint: pass`.
+- **A finding:** fix it by hand. A placeholder such as `<n>` outside a code span is swallowed by GitHub as a tag, so put it in backticks. No fix script ships, and none runs in CI.
+- **The canary.** Each run first lints `mdlint/canary/` and refuses unless MD056 and MD051 are caught there, the defaults stay off, and no file changes. A refusal there after a package bump means a rule changed: read the changelog.
+- **Changing the rule set** is a measurement first: count the rule's findings on the tree, then turn it on with its count and reason, and change `RULES` and `ALLOWLIST` in `mdlint/check.mjs` to match. The check refuses a config that differs from `RULES` in any key or option, long rule names and tags included.
+- **A new linter version** is a pull request of its own, as for the type checker: change the pin by hand, run `npm install --prefix mdlint --ignore-scripts --no-bin-links --before <date 14 days ago>` so every version in the lock is at least 14 days old, and fix what the new version reports. `dependabot.yml` doesn't cover `mdlint/`.
 
 ## The audit gate
 
-CI's `audit` job runs [`gate/audit.mjs`](../../gate/audit.mjs): `npm audit` over every lockfile the repo tracks (`pact/deps`, `typecheck`, `site`), reading the lockfiles alone, and fails on any advisory rated high or critical. A test holds its list to git's tracked lockfiles. Its result can change with no change to the code: an advisory published today turns yesterday's green commit red.
+CI's `audit` job runs [`gate/audit.mjs`](../../gate/audit.mjs): `npm audit` over every lockfile the repo tracks (`pact/deps`, `typecheck`, `mdlint`, `site`), reading the lockfiles alone, and fails on any advisory rated high or critical. A test holds its list to git's tracked lockfiles. Its result can change with no change to the code: an advisory published today turns yesterday's green commit red.
 
 - **Fix it by updating the package** in the lockfile that holds it, or by an `overrides` entry, as `site/package.json` does for `css-what`.
 - **The one home for an exception** is [`pact/deps/audit-ignore.json`](../../pact/deps/audit-ignore.json): `{ "ghsa", "reason", "added", "expires" }`, with dates as `YYYY-MM-DD` and `expires` at most 30 days after `added`. An expired exception, or one no advisory matches any more, fails the job. An exception is the owner's decision.

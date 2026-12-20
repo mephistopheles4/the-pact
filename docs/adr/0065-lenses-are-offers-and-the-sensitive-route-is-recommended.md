@@ -32,10 +32,12 @@ The rules file no longer runs any lens by default. A session offers each lens wi
 ## Why
 
 The owner's decisions on #262:
+
 - Lenses should be offers, not a fixed sequence a session runs.
 - The pact should name no auto mode of its own.
 
 On sensitive work the owner's concern was two-sided:
+
 - Claude classifies sensitive work badly, and forcing the thorough route on every match frustrates people who want the work to run on.
 - Dropping the route lets sensitive changes slip.
 
@@ -46,6 +48,7 @@ The head chef's third way, with the owner's option B, rides the flag on a decisi
 Protected items 2 and 3 are loosened. No lens runs without the owner's yes, unless a repo rule requires it or a skill the owner typed runs it.
 
 A sensitive change can now run with no security read in three cases:
+
 - the owner declines twice, at the tier proposal and at Test;
 - both offers go unanswered, and the open flag reaches the owner's acceptance;
 - the work is sensitive only "otherwise", off the list, and the session misses it.
@@ -53,6 +56,7 @@ A sensitive change can now run with no security read in three cases:
 Personal data the list doesn't name gets no backstop at Test, and the one-line exception can cover it. The owner accepted that to keep the stop rare.
 
 What covers it:
+
 - the list kept as what a session looks for;
 - the flag a match obliges;
 - the backstop at Test;

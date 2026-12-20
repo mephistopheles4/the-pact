@@ -111,16 +111,22 @@ function lockProblems(lock) {
     return resolved === want && /^sha512-[A-Za-z0-9+/]{86}==$/.test(integrity ?? '') ? [] : [path];
   });
 }
-const lockFile = () => JSON.parse(readFileSync(join(REPO, 'typecheck', 'package-lock.json'), 'utf8'));
+const lockFile = (dir = 'typecheck') => JSON.parse(readFileSync(join(REPO, dir, 'package-lock.json'), 'utf8'));
 
-test("typecheck: the lock file takes each package from npm's registry, by hash", () => {
-  const lock = lockFile();
-  assert.ok(lock.packages['node_modules/typescript'] && lock.packages['node_modules/@types/node'], 'the listing holds both pins');
-  assert.deepEqual(lockProblems(lock), []);
-  // npm would take an npm-shrinkwrap.json over this lock file, and another registry from an .npmrc.
-  const tracked = execFileSync('git', ['ls-files', '-z', 'typecheck'], { cwd: REPO, encoding: 'utf8' }).split('\0').filter(Boolean);
-  assert.deepEqual(tracked, ['baseline.json', 'check.mjs', 'package-lock.json', 'package.json', 'tsconfig.page.json'].map(f => `typecheck/${f}`));
-});
+// PACT-316: the Markdown linter's folder (mdlint/) is held the same way; each pin, and the files git tracks there.
+for (const [dir, pins, files] of [
+  ['typecheck', ['typescript', '@types/node'], ['baseline.json', 'check.mjs', 'package-lock.json', 'package.json', 'tsconfig.page.json']],
+  ['mdlint', ['markdownlint-cli2'], ['canary/bad.markdown', 'canary/fixable.markdown', 'canary/off.markdown', 'check.mjs', 'markdownlint-cli2.d.ts', 'package-lock.json', 'package.json']],
+]) {
+  test(`${dir}: the lock file takes each package from npm's registry, by hash`, () => {
+    const lock = lockFile(dir);
+    for (const pin of pins) assert.ok(lock.packages[`node_modules/${pin}`], `the listing holds ${pin}`);
+    assert.deepEqual(lockProblems(lock), []);
+    // npm would take an npm-shrinkwrap.json over this lock file, and another registry from an .npmrc.
+    const tracked = execFileSync('git', ['ls-files', '-z', dir], { cwd: REPO, encoding: 'utf8' }).split('\0').filter(Boolean);
+    assert.deepEqual(tracked, files.map(f => `${dir}/${f}`));
+  });
+}
 
 for (const [label, plant] of [
   ['from another host', e => (e.resolved = e.resolved.replace('registry.npmjs.org', 'registry.example.org'))],
