@@ -503,10 +503,9 @@ test('C3: header refuses a server URL other than Linear\'s fixed one, or a name 
   assert.equal(refusal(w), 'header/provider');
 });
 
-/** The provider's lease as another minter holds it, last refreshed `ago` ms before now. */
-function holdLease(w, ago) {
+/** The provider's lease as another minter holds it, last refreshed at `at`. */
+function holdLease(w, at) {
   mkdirSync(lockPath(w.io, 'claude'), { recursive: true });
-  const at = new Date(Date.now() - ago);
   utimesSync(lockPath(w.io, 'claude'), at, at);
 }
 
@@ -515,7 +514,7 @@ function holdLease(w, ago) {
 test('PACT-293 C3: a live lease holds: the background mint quits, a foreground one waits, then goes through once it is free', { timeout: 120_000 }, async t => {
   const w = world(t);
   await setUp(w);
-  holdLease(w, 90_000);
+  holdLease(w, new Date(Date.now() - 90_000));
   assert.equal(await main(['mint', '--provider', 'claude', '--background'], w.io), 0);
   assert.equal(w.spawns.length, 0, 'the background mint quits before signet');
   assert.equal(await main(['mint', '--provider', 'claude'], w.io), 1);
@@ -532,7 +531,7 @@ test('PACT-293 C3: a live lease holds: the background mint quits, a foreground o
 test('PACT-293 C3: a lease not refreshed for 120 s is abandoned and taken, and nothing is left beside it', { timeout: 120_000 }, async t => {
   const w = world(t);
   await setUp(w);
-  holdLease(w, 121_000);
+  holdLease(w, new Date(Date.now() - 121_000));
   assert.equal(await main(['mint', '--provider', 'claude'], w.io), 0, all(w));
   assert.equal(record(w).token, 'lin_oauth_token_2_abcdef');
   assert.deepEqual(readdirSync(join(w.home, '.pact', 'linear-app')), []);
@@ -543,7 +542,7 @@ test('PACT-293 C3: the old token is read only once the lease is held, so two min
   const w = world(t);
   await setUp(w);
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: new Date() });
-  holdLease(w, 0);
+  holdLease(w, new Date());
   const lf = leaseFs(fs);
   const io = { ...w.io, fs: lf.fs, env: { LINEAR_APP_CLIENT_ID: CLIENT_ID, LINEAR_APP_CLIENT_SECRET: CLIENT_SECRET } };
   const child = main(['--child-mint', '--provider', 'claude'], io);
