@@ -6,8 +6,8 @@ PACT-335. The owner said the review file "is supposed to be how we communicate b
 - **`pact/posting.md`** is new and installs to `~/.pact/posting.md`, beside the review file. It holds the coverage hint, the review and status comments, Diagrams, and all of Posting. The rules file's pointers to the Posting section, and the line that says what to read before you post, now name it. One sentence of The poster was dropped: the one about how to edit the status comment, which the poster's `edit/unsigned` refusal already enforces.
 - **`pact/references/threat-model.md`** holds the threat-model section, now a lens reference that `adversarial-lens` and `data-lens` always get. If it is missing, the security pair stops instead of running without it. The session reads it before it sorts a finding as security.
 - **Stacking** moved to `docs/agents/issue-tracker.md` as The commands, because the owner called it a repo convention. The lines that guide already held were dropped. The rest moved: Never bypass a ruleset, and that approval carries to the rebased heads.
-- **`AGENTS.md`** gains a line that holds later additions to review.md to its first line. Probe 1 now names the posting procedure.
+- **`AGENTS.md`** gains a line that holds later additions to review.md to the purpose its opening sentence states. Probe 1 now names the posting procedure.
 
 ## Record
 
-- PACT-335 (Linear): the spec is the document on the item, and the Design rounds and decisions 538 and 539 are its comments.
+- PACT-335 (Linear): the spec is the document on the item, and its comments hold the Design rounds and the owner's and oracle's rulings on the table (lead decisions 538 and 539).

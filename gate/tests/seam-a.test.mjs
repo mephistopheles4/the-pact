@@ -374,13 +374,7 @@ test('bad case: a second unknown file beside the review file is still refused', 
   expectFail(t, { 'pact/review2.md': review('More procedure.') }, 'unclassified');
 });
 
-// PACT-335 S3.1: the posting file goes in by its exact path, and its neighbours stay out.
-test('the posting file installs to .pact/posting.md and nowhere else', t => {
-  const r = expectPass(t, {});
-  const lines = r.stdout.split('\n').filter(l => l.includes(' pact/posting.md '));
-  assert.equal(lines.length, 1, r.out);
-  assert.match(lines[0], /^INSTALL [0-9a-f]{64} pact\/posting\.md \.pact\/posting\.md$/);
-});
+// PACT-335 S3.1: the posting file goes in by its exact path (the full list above), and its neighbours stay out.
 test('bad case: an unknown file beside the posting file is still refused', t => {
   expectFail(t, { 'pact/posting2.md': review('More posting.') }, 'unclassified');
 });

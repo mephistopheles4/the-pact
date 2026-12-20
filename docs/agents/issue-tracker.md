@@ -457,7 +457,7 @@ land a chain of pull requests in one merge. Run each command as
 
 ### The commands
 
-- **Stacked pull requests.** Open each one as usual, its base the branch of the
+- Open each one as usual, its base the branch of the
   one below. With an agent app pinned, put each command below after
   `gh app-auth exec --repo github.com/<owner>/<repo> "--" gh`, run in the clone;
   with none, after `gh`. In Antigravity, push each branch first with the git
@@ -466,8 +466,8 @@ land a chain of pull requests in one merge. Run each command as
     `--base <branch>` when the bottom one's base isn't the default branch. To add
     one on top: `stack link <stack> <pr>`. Never give it a branch name, which it
     pushes. It needs GitHub's `gh-stack` extension (tried with v0.3.0): if
-    `stack link --help` fails, tell me, and go on with unlinked pull requests.
-    To undo a wrong link, ask me: `stack unstack` is untried as the app.
+    `stack link --help` fails, tell the owner, and go on with unlinked pull requests.
+    To undo a wrong link, ask the owner: `stack unstack` is untried as the app.
   - **Read** with `api "repos/<owner>/<repo>/stacks?pull_request=<n>"`, which
     lists each pull request's head. `gh stack view` shows only a stack tracked in
     your clone.
@@ -492,14 +492,14 @@ land a chain of pull requests in one merge. Run each command as
 ### Merge it
 
 - **A stack** merges with `stack merge <top> --yes --squash` on its top pull
-  request, as [The commands](#the-commands) say. It merges that one and every open one
+  request, as [The commands](#the-commands) says. It merges that one and every open one
   below it, all or nothing. First read the stack
   (`api "repos/<owner>/<repo>/stacks?pull_request=<n>"`) and merge only when
   each is out of draft and has its checks passing. GitHub refuses
   `gh pr merge` on a stacked pull request. Never bypass a ruleset.
 - **After a merge of only the lower ones,** GitHub rebases those above: their
-  heads are new and their checks run again. The stack's review and my approval
-  of it carry to the new heads. Merge once their checks pass.
+  heads are new and their checks run again. The stack's review and the owner's
+  approval of it carry to the new heads. Merge once their checks pass.
 - **A single pull request** is not a stack. Merge it with
   `pr merge <n> --squash`.
 - **Read it back.** Read the pull request, or the stack, again until each

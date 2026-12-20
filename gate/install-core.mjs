@@ -256,7 +256,7 @@ export const REVIEW_DEST = '.pact/review.md';
 // The diagram format file review.md points to: staged and installed beside it.
 export const REVIEW_DIAGRAMS_REL = 'pact/review-diagrams.md';
 export const REVIEW_DIAGRAMS_DEST = '.pact/review-diagrams.md';
-// The posting procedure (PACT-335), split from review.md: staged and installed beside it.
+// The posting procedure (PACT-335): staged and installed beside the review file.
 export const POSTING_REL = 'pact/posting.md';
 export const POSTING_DEST = '.pact/posting.md';
 /** The folder every harness's skills are linked from. */

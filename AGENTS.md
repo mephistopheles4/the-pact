@@ -127,8 +127,8 @@ this repo; [`docs/reference.md`](docs/reference.md) says what is here.
   Read every change to them closely, as for the gate's code. Settings you save
   from Claude Code for this repo go to local scope, `.claude/settings.local.json`,
   never to `.claude/settings.json`.
-- **`pact/review.md` keeps to its first line.** A change that adds to it
-  passes that line's test: a lens reads it, or the session uses it to brief a
+- **`pact/review.md` keeps to the purpose its opening sentence states.** A
+  change that adds to it passes that test: a lens reads it, or the session uses it to brief a
   lens or settle what a lens sent back. Anything else goes to
   `pact/posting.md` or this repo's own guide.
 - **Read closely:** `pact/tools/`, `docs/toc.mjs`, `mdlint/`, `eslint/`,
