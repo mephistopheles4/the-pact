@@ -48,9 +48,10 @@
  */
 
 'use strict';
-const PACT = /** @type {PactData} */ (/* pact-data:begin */ {} /* pact-data:end */);
+// The build bundles this module and the modules it imports into the page's
+// script, then puts the data where PACT_DATA stands, between the pact-data marks.
+const PACT = /** @type {PactData} */ (/** @type {any} */ (globalThis).PACT_DATA);
 
-/* parts-code:begin */
 import { fillSensitive } from '../gate/shared.mjs';
 import {
   COMMAND_RE, EFFORTS, MODEL_NAMES, PARTS_CAPS, QUALITY_NAMES, RETIRED_AGENTS, STAGE_MODELS, TIERS_MAX,
@@ -58,15 +59,10 @@ import {
   enoughCell, isObj, linkText, modelsProblems, moveSkill, offerText, partsProblems, reconcileTiers, rosterPairs,
   sensitiveSetting, skillPlace, skillText, skillsProblems, stageCell, stagesInOrder, tiersWords, upgradeParts, wireSkill,
 } from './parts.mjs';
-/* parts-code:end */
-
-/* render-code:begin */
 import * as described from '../gate/harnesses.mjs';
 import * as rendered from '../gate/harness-render.mjs';
 import { Refusal } from '../gate/install-core.mjs';
-// What renderCode() builds: the two modules' exports and the install core's refusal.
 const harnessLib = { ...described, ...rendered, Refusal };
-/* render-code:end */
 
 // The block rules, mirrored from gate/render-core.mjs for usability only: the
 // size cap and the characters. What a block says is the owner's to judge. The
@@ -376,14 +372,6 @@ function tiedSections(existing, own) {
   const had = [...(Array.isArray(doc.edits) ? doc.edits.map(e => e && e.mark) : []), ...(Object.hasOwn(doc, 'sensitive') ? ['sensitive'] : []), ...(Array.isArray(doc.workflows) ? doc.workflows.map(w => w && `playbook ${w.id}`) : [])];
   const now = sectionNames(own);
   return [...new Set(had.filter(n => typeof n === 'string' && !now.includes(n)))];
-}
-
-/** The parts Scriptorium builds whose compiled text differs from the pact's: { mark: text }. */
-function partsChanged(state) {
-  const compiled = compileParts(state.parts, PACT.parts.text.sensitive);
-  const out = {};
-  for (const m of PACT.parts.marks) if (compiled[m] !== PACT.parts.text[m]) out[m] = compiled[m];
-  return out;
 }
 
 /** Playbooks whose compiled markdown differs from or extends shipped pact/workflows/*.md: [{ id, file, text }]. */
@@ -928,11 +916,6 @@ const DECISION_MODELS = Object.freeze([
 const JEV_NOTICE = 'Jev runs at TypeSafe, not on this machine. Set TYPESAFE_API_KEY in your environment, and list each repo Jev may be sent in ~/.pact/coverage.json: for a listed repo, the coverage hint sends security findings and threat-model entries to TypeSafe. Read docs/coverage.md for its terms first.';
 // #262 addendum 3: a save writes agent files and never deletes one, and every file in agents/ installs.
 const AGENTS_NOTE = 'An agent file a save writes is yours: an install never writes over it, and a save deletes nothing.';
-
-/** Whether every value, part and agent setting is at its default. */
-function atDefaults(state) {
-  return JSON.stringify(state) === JSON.stringify(initialState());
-}
 
 // The preset the page starts from when the builder file brings no parts of its own; Reset comes back to it.
 const LANDING_PRESET = 'level-3-full';

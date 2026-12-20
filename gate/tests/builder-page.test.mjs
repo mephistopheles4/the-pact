@@ -290,12 +290,12 @@ for (const [name, plant, refusal] of SCRIPT_PLANTS) {
   });
 }
 
-// PACT-153 step 3, claim 7: the module's imports are for the type check alone; one outside the marks the build fills would reach the page.
-test('bad module: an import or export outside the parts-code and render-code marks is refused by buildPage', () => {
-  for (const line of ["import { x } from './x.mjs';", 'export const x = 1;']) {
+// PACT-313: the build bundles the module; an export, or an import that would not bundle, is refused.
+test('bad module: an export, or an import that does not resolve in the page, is refused by buildPage', () => {
+  for (const [line, re] of [["import { x } from './x.mjs';", /would not bundle/], ["import { readFileSync } from 'node:fs';", /would not bundle/], ['export const x = 1;', /exports/]]) {
     const bad = MODULE.replace("\n'use strict';\n", `\n'use strict';\n${line}\n`);
     assert.notEqual(bad, MODULE, 'the plant changed nothing');
-    assert.throws(() => buildPage(REPO, PAGE, undefined, [], null, bad), /imports or exports outside/, line);
+    assert.throws(() => buildPage(REPO, PAGE, undefined, [], null, bad), re, line);
   }
 });
 
@@ -780,7 +780,8 @@ test('a builder file\'s parts load into its page; the page saves only the parts 
   assert.deepEqual(saved.map(f => f.path), ['config.json'], 'no block file');
   assert.deepEqual(JSON.parse(saved[0].text), { schema: 1, base: 'default', sensitive: { items: ['auth', 'payments'], tier: 'Thorough', plan: 'planning model, high', build: 'executor model, medium', stage: 'Test' } });
   // The plain pact text changes no part against itself.
-  assert.deepEqual(L.partsChanged(L.initialState()), {});
+  const plain = compileParts(L.initialState().parts, L.PACT.parts.text.sensitive);
+  assert.deepEqual(L.PACT.parts.marks.filter(m => plain[m] !== L.PACT.parts.text[m]), []);
   // PACT-169 S4: builder.json takes the default as its base and holds only the part that differs from it.
   const s = L.startState();
   s.parts.lenses[2].asks = 'Who needs what, unsaid?';
@@ -818,7 +819,7 @@ test('bad builder file: agent files with a bad name, no text, or a web address a
 // #262: Reset comes back to where the page started, Level 3 · Full, not the plain pact.
 test('reset puts the usage value, every part and every agent back to where the page started, Level 3 · Full, and undo puts it all back', () => {
   const s = L.initialState();
-  assert.equal(L.atDefaults(s), true);
+  assert.equal(atDefaults(s), true);
   assert.equal(L.atStart(s), false, 'the plain pact is not where the page starts');
   assert.equal(L.buildFiles(L.startState()).length, 1, 'the page as it opens saves config.json alone');
   assert.deepEqual(L.buildFiles(s).map(f => f.path), ['config.json', 'blocks/tiers.md', 'blocks/cost-limits.md', 'blocks/workflow-software-delivery.md'], 'the plain pact text saves, as that text, each part the default edits');
@@ -828,7 +829,7 @@ test('reset puts the usage value, every part and every agent back to where the p
   for (const a of Object.keys(s.agents)) s.agents[a].model = s.agents[a].model === 'opus' ? 'sonnet' : 'opus';
   assert.equal(Object.keys(s.agents).length, 9);
   s.models.push('claude-opus-5-5');
-  assert.equal(L.atDefaults(s), false);
+  assert.equal(atDefaults(s), false);
   const changed = JSON.stringify(s);
   const before = L.resetAll(s);
   assert.equal(before, changed);
@@ -1538,7 +1539,7 @@ test('the command line writes a page from a builder file, and refuses to write o
 function pageLogic(page = PAGE) {
   const script = pageScript(page);
   const ctx = vm.createContext({});
-  const got = vm.runInContext(`${script}\n;({ PACT, initialState, problems, buildFiles, blockProblems, atDefaults, atStart, resetAll, restoreAll, keepFolderKeys, OPT_COMMANDS, OPT_TOOLS, startState, partsChanged, builderWith, addAgent, resetPrompt, ownProblems, AGENT_TEMPLATE, fileTools, withTools, presetFromText, fileLabel, presetPicks, takePreset, startPicks, takeNote, runPreview, skillRunKind, skillStatus, inventoryKnown, rendering });`, ctx);
+  const got = vm.runInContext(`${script}\n;({ PACT, initialState, problems, buildFiles, blockProblems, atStart, resetAll, restoreAll, keepFolderKeys, OPT_COMMANDS, OPT_TOOLS, startState, builderWith, addAgent, resetPrompt, ownProblems, AGENT_TEMPLATE, fileTools, withTools, presetFromText, fileLabel, presetPicks, takePreset, startPicks, takeNote, runPreview, skillRunKind, skillStatus, inventoryKnown, rendering });`, ctx);
   const clone = v => (v === null || typeof v !== 'object' ? v : structuredClone(v));
   const out = { PACT: clone(got.PACT), OPT_COMMANDS: clone(got.OPT_COMMANDS), OPT_TOOLS: clone(got.OPT_TOOLS) };
   for (const [k, f] of Object.entries(got)) if (typeof f === 'function') out[k] = (...a) => clone(f(...a));
@@ -1546,6 +1547,8 @@ function pageLogic(page = PAGE) {
 }
 
 const L = pageLogic();
+/** Whether every value, part and agent setting is at its default. */
+const atDefaults = s => JSON.stringify(s) === JSON.stringify(L.initialState());
 
 // PACT-169 C7: the page as it opens is at the default configuration, so it saves the default as its base and sets nothing else.
 test('with nothing changed, the page saves a configuration that sets nothing', () => {
@@ -2049,7 +2052,7 @@ test('Add agent starts a new agent from the template, and refuses a taken or mal
   // Removing a new agent drops its file and its picker.
   L.resetPrompt(s, 'my-reviewer');
   assert.equal(s.agents['my-reviewer'], undefined);
-  assert.equal(L.atDefaults(s), true);
+  assert.equal(atDefaults(s), true);
 });
 
 // #262 C13: scout is set like any lens.
