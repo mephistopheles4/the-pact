@@ -48,7 +48,8 @@ not probed.
   runs in Antigravity's terminal sandbox. In a fresh home that sandbox refused
   to start `node.exe` from `~/.mise`. The pact's tools run as `node …` in
   Antigravity sessions; whether the owner's own settings let them run there
-  was not checked. Reported to the lead, not filed.
+  was not checked. The lead filed it as its own item; this change leaves it
+  alone.
 
 ## Record
 
