@@ -3,11 +3,10 @@
 // that turns data into each part's text, and the builder's checks on it.
 //
 // build.mjs imports it to check a builder file and to run the compiled parts
-// through the installer's renderer, and copies its source into the builder
-// page, between the parts-code marks, with each "export " taken off. So the
-// page and the check compile with the same code. It imports only the
-// text helpers it shares with the renderer, which build.mjs copies in ahead of
-// it, and touches nothing: plain functions over plain data, safe in the page.
+// through the installer's renderer, and bundles it into the builder page with
+// builder/scriptorium.mjs (PACT-320). So the page and the check compile with
+// the same code. It imports only the text helpers it shares with the renderer,
+// and touches nothing: plain functions over plain data, safe in the page.
 //
 // The data, in a builder file (and in the page's state):
 //   tiers:         [{ id, name, fits, plan, build }]        1 to 6, lightest first; plan may be 'none'

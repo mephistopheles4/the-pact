@@ -9,9 +9,10 @@ import { createHash } from 'node:crypto';
 import { cpSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative } from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
 import { test } from 'node:test';
 import vm from 'node:vm';
-import { VELLUM_PIN, EXAMPLE_BUILDER_REL, NEXT_FOR, PAGE_REL, buildPage, checkBuilder, pactData, partsThroughRenderer, personalPresets, personalPresetsDir, shippedPresets } from '../../builder/build.mjs';
+import { VELLUM_PIN, EXAMPLE_BUILDER_REL, NEXT_FOR, PAGE_REL, PageRefused, buildPage, checkBuilder, pactData, partsThroughRenderer, personalPresets, personalPresetsDir, shippedPresets } from '../../builder/build.mjs';
 import { DEFAULT_PARTS, MODEL_RE, agentModelOf, modelChoiceOk, PART_MARKS, compileParts, compilePlaybook, compilePlaybooks, compileWorkflowGraph, copyParts, moveSkill, partsProblems, partsTexts, upgradeParts, wireSkill } from '../../builder/parts.mjs';
 import { BUILDER_KIT, CLEANER_ASK, CLEANER_DENY, KIT_RULES_REL, PACT_COMMANDS, PACT_TOOLS, expectedCopySet, isStaged } from '../install-core.mjs';
 import { GATE, RENDER, REPO, lastLine } from './text.mjs';
@@ -166,13 +167,13 @@ test('the page passes every check: no external URL, no fetch(, no import(, no in
 });
 
 const BAD_PAGES = [
-  ['a script string holding an external URL', () => inScript("const u = 'https://example.invalid/x.json';"), 'external-url'],
-  ['a protocol-relative URL', () => inScript("const u = '//example.invalid/x';"), 'external-url'],
+  ['a script string holding an external URL', () => inScript("globalThis.u = 'https://example.invalid/x.json';"), 'external-url'],
+  ['a protocol-relative URL', () => inScript("globalThis.u = '//example.invalid/x';"), 'external-url'],
   ['an image tag loading a URL', () => inBody('<img src="https://example.invalid/x.png" alt="">'), 'external-url'],
   ['a stylesheet link to a relative file', () => inBody('<link rel="stylesheet" href="x.css">'), 'external-url'],
   ['a CSS url() outside the bundle block', () => rehash(PAGE.replace(END('bundle'), `${END('bundle')}\nbody { background: url(x.png); }`)), 'external-url'],
   ['a fetch( call', () => inScript("fetch('x.json');"), 'fetch'],
-  ['an import( call', () => inScript("import('./x.mjs');"), 'import'],
+  ['an import( call', () => inScript('import(globalThis.v);'), 'import'],
   ['an innerHTML write', () => inScript("document.body.innerHTML = '';"), 'innerHTML'],
   ['another HTML-writing call', () => inScript("document.body.insertAdjacentHTML('beforeend', '');"), 'html-sink'],
   ['a network API', () => inScript('const x = new XMLHttpRequest();'), 'network-api'],
@@ -207,7 +208,7 @@ for (const [name, make, code] of BAD_PAGES) {
 test('bad pages planted in the script fail only their own check, so each check is shown on its own', () => {
   for (const [code, line] of [
     ['fetch', "fetch('x.json');"],
-    ['import', "import('./x.mjs');"],
+    ['import', 'import(globalThis.v);'],
     ['innerHTML', "document.body.innerHTML = '';"],
   ]) {
     assert.deepEqual(pageProblems(inScript(line)), [code]);
@@ -383,7 +384,7 @@ test('#427 claim 5: no local copy of a replaced component remains', () => {
   assert.doesNotMatch(markup, /localStorage/, 'the page keeps nothing in storage itself');
   // .wf-chip stays on the tag chips (`wf-chip tag`) and on the one list of sensitive-work chips (a bare `wf-chip`);
   // the action chips, zoom, undo and redo are the design system's.
-  const chips = [...markup.matchAll(/class: '([^']*\bwf-chip\b[^']*)'/g)].map(m => m[1]);
+  const chips = [...markup.matchAll(/class: "([^"]*\bwf-chip\b[^"]*)"/g)].map(m => m[1]);
   assert.deepEqual(chips.filter(c => c !== 'wf-chip tag'), ['wf-chip'], JSON.stringify(chips));
   assert.ok(chips.length >= 3, 'the tag chips are there');
   // The old dialog fade, backdrop and combobox list are gone; the page's own CSS (after the bundle) holds no copy of them.
@@ -413,7 +414,7 @@ test('the page carries what builder/build.mjs builds from the repo now: the part
 /** A throwaway root holding the files builder/build.mjs reads, with `mutate` applied. */
 function buildRoot(t, mutate) {
   const root = tempDir(t, 'pact-builder-root-');
-  for (const d of ['pact', 'examples', 'familiars', 'harnesses', join('docs', 'brand'), join('builder', 'presets'), join('builder', 'default-config')]) cpSync(join(REPO, d), join(root, d), { recursive: true });
+  for (const d of ['pact', 'examples', 'familiars', 'harnesses', join('docs', 'brand'), 'builder']) cpSync(join(REPO, d), join(root, d), { recursive: true });
   // The renderer and what it reads: build.mjs runs it for the agents' classes.
   cpSync(join(REPO, 'gate'), join(root, 'gate'), { recursive: true, filter: s => !s.includes(`${join('gate', 'tests')}`) });
   mutate(root);
@@ -438,6 +439,65 @@ test('bad case: a pinned block changed in the pact source makes the committed pa
 test('bad case: the example builder file changed makes the committed page out of date', t => {
   const root = buildRoot(t, r => writeFileSync(join(r, ...EXAMPLE_BUILDER_REL.split('/')), '{ "schema": 1, "title": "Another builder" }\n'));
   assert.notEqual(buildPage(root, PAGE), PAGE);
+});
+
+// PACT-320 C3: the bundle takes only the kit's own modules, and says nothing of a file outside the root.
+test("bad case: a gate module the page imports that loads a node: built-in is refused, naming where", t => {
+  const root = buildRoot(t, r => {
+    const p = join(r, 'gate', 'shared.mjs');
+    writeFileSync(p, `import { readFileSync } from 'node:fs';\nexport const planted = readFileSync;\n${readFileSync(p, 'utf8')}`);
+  });
+  assert.throws(() => buildPage(root, PAGE), e => e instanceof PageRefused && /would not bundle: Could not resolve "node:fs" at gate\/shared\.mjs:1$/.test(e.message));
+});
+
+test('bad case: an input from outside the kit folders is refused, naming it', t => {
+  const root = buildRoot(t, r => {
+    mkdirSync(join(r, 'docs', 'planted'), { recursive: true });
+    writeFileSync(join(r, 'docs', 'planted', 'x.mjs'), 'export const x = globalThis.y;\n');
+    const p = join(r, 'builder', 'scriptorium.mjs');
+    writeFileSync(p, readFileSync(p, 'utf8').replace("\n'use strict';\n", "\n'use strict';\nimport { x } from '../docs/planted/x.mjs';\nglobalThis.z = x;\n"));
+  });
+  assert.throws(() => buildPage(root, PAGE), e => e instanceof PageRefused && /took docs\/planted\/x\.mjs, which lies outside/.test(e.message));
+});
+
+test("bad case: a package.json above the modules that won't parse is refused, and none of its text is shown", t => {
+  const secret = 'planted-text-9f3a';
+  const root = buildRoot(t, r => writeFileSync(join(r, 'package.json'), `{ "${secret}": `));
+  assert.throws(() => buildPage(root, PAGE), e => e instanceof PageRefused && /would not bundle/.test(e.message) && !e.message.includes(secret));
+});
+
+test('bad case: the data slot twice in the script, or once outside it, is refused', () => {
+  assert.throws(() => inScript('globalThis.w = "__pact_data__";'), e => e instanceof PageRefused && /data slot exactly once/.test(e.message));
+  assert.throws(() => buildPage(REPO, inBody('<p>"__pact_data__"</p>')), e => e instanceof PageRefused && /data slot "__pact_data__" outside its own script/.test(e.message));
+});
+
+// PACT-320 S2: esbuild-wasm starts bare `node`; a planted one, first on PATH and in the working folder, never runs, and PATH and the folder come back.
+test('bad case: a planted node in the working folder and first on PATH does not run, and PATH and the working folder are restored', t => {
+  const dir = tempDir(t, 'pact-planted-node-');
+  const marker = join(dir, 'ran');
+  if (WIN) writeFileSync(join(dir, 'node.exe'), 'not a program');
+  else writeFileSync(join(dir, 'node'), `#!/bin/sh\ntouch '${marker}'\nexit 1\n`, { mode: 0o755 });
+  const build = pathToFileURL(join(REPO, 'builder', 'build.mjs')).href;
+  const code = `
+    import { pageCode } from ${JSON.stringify(build)};
+    import { readFileSync } from 'node:fs';
+    const root = ${JSON.stringify(REPO)};
+    const text = readFileSync(root + '/builder/scriptorium.mjs', 'utf8');
+    const was = [process.env.PATH, process.cwd()];
+    const same = () => process.env.PATH === was[0] && process.cwd() === was[1];
+    const out = { built: pageCode(root, text).length > 0, after: same() };
+    try { pageCode(root, text.replace("\\n'use strict';\\n", "\\n'use strict';\\nexport const x = 1;\\n")); } catch { out.refused = true; }
+    out.afterRefusal = same();
+    process.stdout.write(JSON.stringify(out));
+  `;
+  const env = { ...process.env };
+  const key = Object.keys(env).find(k => k.toUpperCase() === 'PATH') ?? 'PATH';
+  env[key] = `${dir}${WIN ? ';' : ':'}${env[key] ?? ''}`;
+  delete env.NODE_OPTIONS;
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', code], { cwd: dir, env, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.deepEqual(JSON.parse(r.stdout), { built: true, after: true, refused: true, afterRefusal: true });
+  assert.ok(!readdirSync(dir).includes('ran'), 'the planted node ran');
 });
 
 // ------------------------------------------------------------ builder files: the check, and pages from them
@@ -877,7 +937,7 @@ function bootPage({ picker = false, folder = null, page = PAGE, measure = null }
   const ids = {};
   const document = { createElement: t => new N(t), createTextNode: t => Object.assign(new N('#text'), { textContent: t }), getElementById: id => (ids[id] ||= new N('div')), documentElement: new N('html'), body: new N('body'), addEventListener() {} };
   const window = { localStorage: { getItem: () => null, setItem() {} }, scrollTo() {}, addEventListener() {}, isSecureContext: picker, ...(picker ? { showDirectoryPicker: async () => { if (folder) return folder; throw Object.assign(new Error('x'), { name: 'AbortError' }); } } : {}) };
-  vm.runInContext(script, vm.createContext({ document, window, Node: N, URL, Blob: class {}, setTimeout, clearTimeout, performance: { now: () => 0 }, requestAnimationFrame: measure ? f => queue.push(f) : () => 0 }));
+  vm.runInContext(script, vm.createContext({ TextEncoder, document, window, Node: N, URL, Blob: class {}, setTimeout, clearTimeout, performance: { now: () => 0 }, requestAnimationFrame: measure ? f => queue.push(f) : () => 0 }));
   const find = (n, pred, out = []) => { if (pred(n)) out.push(n); n.children.forEach(c => find(c, pred, out)); return out; };
   const button = (root, label) => find(root, n => n.tag === 'button' && n.text.startsWith(label))[0];
   const flush = () => queue.splice(0).forEach(f => f(1e6));
@@ -1987,7 +2047,8 @@ test('the auto-compact window starts on at 400000, saves nothing at the default,
 
 // #482 C9: the control sits beside the usage limits, a range and a number with an On/Off chip.
 test('the settings section draws the auto-compact window right after the weekly limit, as a range, a number and an Off chip', () => {
-  const src = readFileSync(join(REPO, PAGE_REL), 'utf8');
+  // The page module's own text: the bundled page prints it in the bundler's formatting.
+  const src = MODULE;
   const weekly = src.indexOf("limit('Weekly limit'");
   const compact = src.indexOf("limit('Auto-compact window'");
   assert.ok(weekly > 0 && compact > weekly);
@@ -3387,7 +3448,7 @@ test('PACT-143 C4: playbook switcher keeps untouched layout clean, skillStatus n
   assert.match(P2.find(P2.ids.wf, n => n.attrs.id === 'wf-tabpanel-inspect')[0].text, /Local statusMissing|Missing.*Install locally/);
   assert.ok(PAGE.includes('.wf-skill.wf-fired-offer'));
   assert.ok(PAGE.includes('@keyframes wf-fire-offer'));
-  assert.ok(PAGE.includes("if (e.kind === 'check' || e.kind === 'use') return curve(portPos(e.from, 'down'), portPos(e.to, 'top'));"), 'check/use links use direct vertical curves');
+  assert.ok(MODULE.includes("if (e.kind === 'check' || e.kind === 'use') return curve(portPos(e.from, 'down'), portPos(e.to, 'top'));"), 'check/use links use direct vertical curves');
 
   // CSS precedence: .wf-skill--missing before .wf-skill.wf-pass and .wf-skill.wf-bad.wf-skill--missing; .wf-skill .wf-q b uses neutral ink.
   const idxMissing = PAGE.indexOf('.wf-skill.wf-skill--missing');

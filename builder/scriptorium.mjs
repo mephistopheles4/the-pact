@@ -1,11 +1,11 @@
 // @ts-check
-// Scriptorium's own page script (PACT-153). builder/build.mjs puts it into the
-// page's script that holds the pact-data marks, from its 'use strict' line on,
-// and fills the marks: the data, builder/parts.mjs, and the installer's harness
-// code. The imports between the parts-code and render-code marks stand in for
-// that code, so the type check (typecheck/tsconfig.page.json) knows its types;
-// the build replaces them, and refuses an import or export anywhere else, so
-// the page holds none. Edit the page's code here, then run node builder/build.mjs.
+// Scriptorium's own page script (PACT-153). builder/build.mjs bundles it, with
+// the modules it imports (builder/parts.mjs and the installer's harness code),
+// into the page's script with esbuild-wasm (PACT-320), then puts the data
+// between the pact-data marks where PACT_DATA stands. Its imports must
+// resolve inside the kit and load no node: built-in, and it exports nothing;
+// the build refuses either. Edit the page's code here, then run
+// node builder/build.mjs.
 //
 // Types that name another module go here, above 'use strict', since the page's
 // content policy refuses the text import( anywhere in the page.

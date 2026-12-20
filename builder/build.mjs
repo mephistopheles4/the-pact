@@ -170,7 +170,7 @@ export function pageCode(root, text) {
     const { buildSync } = depsRequire('esbuild-wasm');
     try {
       r = buildSync({
-        stdin: { contents: text, resolveDir: join(root, 'builder'), sourcefile: 'builder/scriptorium.mjs' },
+        stdin: { contents: text, resolveDir: join(root, 'builder'), sourcefile: 'scriptorium.mjs' },
         absWorkingDir: root, bundle: true, format: 'esm', platform: 'browser', target: 'es2022', banner: { js: "'use strict';" },
         legalComments: 'none', charset: 'utf8', write: false, metafile: true, logLevel: 'silent', tsconfigRaw: '{}',
         pure: ['Object.freeze'], define: { 'globalThis.PACT_DATA': JSON.stringify(DATA_SLOT) },
