@@ -226,6 +226,11 @@ test('PACT-297: with no deps folder, or no loader, SessionStart exits 0 and prin
   }
 });
 
+test("PACT-297, lead's decision 360: only SessionStart loads the package, so with no loader and no deps the nudge still comes", t => {
+  const past = setup(t, 320000, { deps: false, loader: false });
+  assert.equal(context(run(past, UPS)).additionalContext, nudgeText(past));
+});
+
 test('PACT-241 C2: SessionStart (compact) brings the owner\'s skills back inside the Standing yeses, and the agent\'s skills section second, word for word, from anywhere in the file, within 512 bytes; with no yeses it comes first', t => {
   const ctx = setup(t, 10);
   const SS = { hook_event_name: 'SessionStart', source: 'compact' };
