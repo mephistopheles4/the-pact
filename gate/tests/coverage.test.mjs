@@ -2,9 +2,10 @@
 // argument, over a fixture home and a fixture Claude home, with an environment
 // built here, so no test reaches a model and none reads the caller's key.
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { execFile, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
@@ -167,9 +168,11 @@ async function world(t, { files = WITH_ENTRIES, origin, model, pact, config, cle
   const tool = await import(pathToFileURL(join(tools, 'coverage.mjs')).href);
   const logFile = join(claude, 'pact-coverage', 'log.jsonl');
   const environment = cleanEnv({ CLAUDE_CONFIG_DIR: claude, ...env });
-  const run = async (argv, io = {}) => {
+  // One stub answers both senders unless a test names the loopback one apart; `loopback: null` leaves the tool's own.
+  const run = async (argv, { fetch = stubFetch().fetch, loopback = fetch, ...io } = {}) => {
     const out = [];
-    const code = await tool.main(argv, { env: environment, cwd: scratch, home, account: home, out: l => out.push(l), fetch: stubFetch().fetch, ...io });
+    const senders = loopback === null ? { fetch } : { fetch, loopback };
+    const code = await tool.main(argv, { env: environment, cwd: scratch, home, account: home, out: l => out.push(l), ...senders, ...io });
     return { code, out: out.join('\n'), lines: out };
   };
   const ask = (io, extra = []) => run(['ask', '--finding', findingFile, '--repo-dir', r.dir, '--base', 'main', ...extra], io);
@@ -754,6 +757,96 @@ test('clef: not ready, missing, an unknown variant or a url off this machine is 
     const r = await w.ask({ fetch: f.fetch });
     assert.deepEqual([r.code, r.lines], [1, [`> Coverage hint: unavailable (${word}).`, `RESULT: fail ${word}`]], `${name}: ${r.out}`);
     assert.equal(f.sent.length, 0, name);
+  }
+});
+
+// PACT-295
+test('clef: the tool\'s own loopback sender asks the local supervisor, never fetch, with the same outcomes; jev, through fetch alone', async t => {
+  const never = async () => assert.fail('the other sender was used');
+  let mode = 'answer';
+  const seen = [];
+  const supervisor = createServer((q, s) => {
+    const chunks = [];
+    q.on('data', c => chunks.push(c));
+    q.on('end', () => {
+      seen.push(q.url);
+      if (mode === 'silent') return;
+      if (mode === 'redirect') return s.writeHead(302, { location: `http://127.0.0.1:${port}/elsewhere` }).end();
+      if (mode === 'error') return s.writeHead(500).end(CANARY);
+      const { questions } = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+      s.end(JSON.stringify(Object.fromEntries(Object.keys(questions).map(id => [id, { type: 'noul', noul: 0.1 }]))));
+    });
+  });
+  const port = await new Promise(ok => supervisor.listen(0, '127.0.0.1', () => ok(supervisor.address().port)));
+  t.after(() => {
+    supervisor.closeAllConnections();
+    supervisor.close();
+  });
+  const w = await world(t, { clef: { ...READY, ensure: { url: `http://127.0.0.1:${port}`, state: 'ready' } } });
+  for (const [m, code, word] of [['answer', 0, null], ['redirect', 1, 'status-302'], ['error', 1, 'status-500'], ['silent', 1, 'timeout']]) {
+    mode = m;
+    seen.length = 0;
+    const r = await w.ask({ fetch: never, loopback: null, timeoutMs: 500 });
+    assert.equal(r.code, code, `${m}: ${r.out}`);
+    if (word) assert.equal(r.lines.at(-1), `RESULT: fail ${word}`, m);
+    assert.ok(seen.length > 0 && seen.every(u => u === '/v1/systemone') && !r.out.includes(CANARY), `${m}: ${seen}`);
+  }
+  // A closed port: the supervisor is gone.
+  const closed = createServer();
+  const gone = await new Promise(ok => closed.listen(0, '127.0.0.1', () => ok(closed.address().port)));
+  await new Promise(ok => closed.close(ok));
+  const dead = await world(t, { clef: { ...READY, ensure: { url: `http://127.0.0.1:${gone}`, state: 'ready' } } });
+  assert.equal((await dead.ask({ fetch: never, loopback: null })).lines.at(-1), 'RESULT: fail network');
+  const remote = stubFetch();
+  const j = await (await world(t, { ...JEV, env: { TYPESAFE_API_KEY: KEY } })).ask({ fetch: remote.fetch, loopback: never });
+  assert.equal(j.code, 0, j.out);
+  assert.ok(remote.sent.length > 0);
+});
+
+// PACT-295
+test('loopback sender: under NODE_USE_ENV_PROXY and HTTP_PROXY it reaches 127.0.0.1 itself, where fetch goes to the proxy', async () => {
+  const hits = { proxy: 0, target: [] };
+  const listen = s => new Promise(ok => s.listen(0, '127.0.0.1', () => ok(s.address().port)));
+  // Node 26's fetch sends the request to the proxy, Node 24's tunnels with CONNECT: either is a hit.
+  // A CONNECT is refused with a 403; a dropped one, Node 24's fetch tries again without end.
+  const proxy = createServer((q, s) => {
+    hits.proxy++;
+    s.end('{}');
+  });
+  proxy.on('connect', (q, socket) => {
+    hits.proxy++;
+    socket.end('HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n');
+  });
+  const target = createServer((q, s) => {
+    const chunks = [];
+    q.on('data', c => chunks.push(c));
+    q.on('end', () => {
+      hits.target.push({ method: q.method, url: q.url, type: q.headers['content-type'], body: Buffer.concat(chunks).toString('utf8') });
+      s.end('{"a":1}');
+    });
+  });
+  const [pp, tp] = [await listen(proxy), await listen(target)];
+  const env = { ...cleanEnv(), NODE_USE_ENV_PROXY: '1', HTTP_PROXY: `http://127.0.0.1:${pp}`, http_proxy: `http://127.0.0.1:${pp}` };
+  const child = sender => new Promise(ok => {
+    const code = lines(
+      `const { loopbackFetch } = await import(${JSON.stringify(pathToFileURL(join(REPO, 'pact', 'tools', 'coverage.mjs')).href)});`,
+      `const send = ${sender};`,
+      'try {',
+      `  const res = await send('http://127.0.0.1:${tp}/v1/systemone', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"q":2}', redirect: 'manual', signal: AbortSignal.timeout(10000) });`,
+      '  console.log(res.status, await res.text());',
+      '} catch { console.log("failed"); }',
+    );
+    execFile(process.execPath, ['--input-type=module', '-e', code], { env, timeout: 30_000 }, (e, stdout, stderr) => ok({ e, stdout: stdout.trim(), stderr }));
+  });
+  try {
+    const viaFetch = await child('globalThis.fetch');
+    assert.deepEqual([hits.proxy, hits.target.length], [1, 0], `the control: this node's fetch follows the env proxy\n${viaFetch.stdout}\n${viaFetch.stderr}`);
+    const direct = await child('loopbackFetch');
+    assert.equal(direct.stdout, '200 {"a":1}', direct.stderr);
+    assert.deepEqual([hits.proxy, hits.target], [1, [{ method: 'POST', url: '/v1/systemone', type: 'application/json', body: '{"q":2}' }]]);
+  } finally {
+    proxy.close();
+    target.close();
   }
 });
 
