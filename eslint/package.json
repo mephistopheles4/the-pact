@@ -1,0 +1,8 @@
+{
+  "name": "the-pact-eslint",
+  "private": true,
+  "description": "The gate tests' hygiene lint CI's gate job runs after the suite (PACT-319). Never installed on a user's machine; see eslint/check.mjs.",
+  "devDependencies": {
+    "eslint": "10.16.0"
+  }
+}

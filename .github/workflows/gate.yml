@@ -31,7 +31,11 @@
 # fetched last for the same reason and so its larger package tree can fake no
 # step but its own: mdlint/, pinned by hash in its lockfile, no install script
 # run, no bin linked, linting the Markdown git does not ignore against the
-# allowlist in .markdownlint-cli2.jsonc without ever fixing a file.
+# allowlist in .markdownlint-cli2.jsonc without ever fixing a file. Then the
+# test-hygiene lint (PACT-319): ESLint from eslint/, pinned and fetched the
+# same way, holding gate/tests to eslint/eslint.config.mjs's restricted-syntax
+# rules (no timer, stopwatch, short timeout or shipped code read as text), and
+# never fixing a file.
 #
 # Every gate job first fetches the pact's own packages (PACT-290): npm ci in
 # pact/deps, pinned by hash in its lockfile, with no install script run and no
@@ -115,6 +119,10 @@ jobs:
         run: env -u NODE_OPTIONS npm ci --prefix mdlint --ignore-scripts --no-bin-links --no-audit --no-fund
       - name: Markdown lint
         run: env -u NODE_OPTIONS node mdlint/check.mjs
+      - name: Fetch the test-hygiene linter
+        run: env -u NODE_OPTIONS npm ci --prefix eslint --ignore-scripts --no-bin-links --no-audit --no-fund
+      - name: Test-hygiene lint
+        run: env -u NODE_OPTIONS node eslint/check.mjs
   gate-macos:
     name: gate-macos
     runs-on: macos-15

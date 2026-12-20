@@ -68,6 +68,8 @@ const SMOKE = 'env -u NODE_OPTIONS node .github/scripts/clef-smoke.mjs';
 const TYPECHECK = ['env -u NODE_OPTIONS npm ci --prefix typecheck --ignore-scripts --no-audit --no-fund', 'env -u NODE_OPTIONS node typecheck/check.mjs'];
 // PACT-316: the table-of-contents check runs after the suite, before the type check; the Markdown lint runs last, so its packages are not on disk while the dry run, the suite or the type check run. The lint never fixes.
 const MDLINT = ['env -u NODE_OPTIONS npm ci --prefix mdlint --ignore-scripts --no-bin-links --no-audit --no-fund', 'env -u NODE_OPTIONS node mdlint/check.mjs'];
+// PACT-319: the test-hygiene lint runs after the Markdown lint, from its own folder, and never fixes.
+const ESLINT = ['env -u NODE_OPTIONS npm ci --prefix eslint --ignore-scripts --no-bin-links --no-audit --no-fund', 'env -u NODE_OPTIONS node eslint/check.mjs'];
 const TOC = 'env -u NODE_OPTIONS node docs/toc.mjs --check';
 // PACT-290: every gate job installs the pact's own packages (pact/deps) before the dry run, which reads them from npm's cache, and the suite, which needs them. No script runs and no bin is linked.
 const DEPS = 'env -u NODE_OPTIONS npm ci --prefix pact/deps --ignore-scripts --no-bin-links --no-audit --no-fund';
@@ -76,7 +78,7 @@ const AUDIT = 'env -u NODE_OPTIONS node gate/audit.mjs';
 const JOB_IDS = 'holds other jobs than audit, gate, gate-macos, gate-windows and gate-node26';
 // Each job's id, runner, Node version, full-tier line, dry-run step and the steps after the full tier: a run line, or { run, env }.
 const GATE_JOBS = [
-  ['gate', 'ubuntu-24.04', '24', FULL, DRY_STEP, [TOC, ...TYPECHECK, ...MDLINT]],
+  ['gate', 'ubuntu-24.04', '24', FULL, DRY_STEP, [TOC, ...TYPECHECK, ...MDLINT, ...ESLINT]],
   // The macOS arm64 job plants the real Claude folder as Windows does, a tightening of the dry run, with its skips checked against its own committed list.
   ['gate-macos', 'macos-15', '24', `${FULL} --skips gate/tests/macos-skips.txt`, REAL_DRY_STEP, [SMOKE]],
   ['gate-windows', 'windows-2025', '24', `${FULL} --skips gate/tests/windows-skips.txt`, REAL_DRY_STEP, []],
