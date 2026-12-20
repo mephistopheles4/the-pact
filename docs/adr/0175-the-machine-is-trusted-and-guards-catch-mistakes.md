@@ -31,3 +31,5 @@ PACT-105 and PACT-256. [The spec](https://github.com/mephistopheles4/the-pact/bl
 
 - **The tree check detects and restores nothing.** What other work trees change in the git record they share is reported, not counted.
 - **Accepted by the owner:** a Codex lens can read and send, and it may read with `git`, which runs a program a planted `.git` config names.
+
+Amended by `PACT-337` (2026-12-20, the PACT-336 spec's S3): the tree check runs on standard git and sees only what a commit would take: tracked, staged and untracked files, `HEAD`, the branch and a half-done merge or rebase. It no longer sees ignored files, git's hooks, `info`, config or other refs, keeps no shared record, and blocks no fetch: a lens's mistake doesn't reach those, and they guarded only against a hostile agent. Its reach is unchanged.
