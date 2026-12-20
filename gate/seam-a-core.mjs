@@ -284,6 +284,11 @@ function readAgent(buf, file, report) {
   return readFrontmatter(text, file, report);
 }
 
+// The one bare boolean an agent file may hold: `inheritMcp: false` in a rendered
+// Antigravity agent, which cuts it off from the session's MCP servers (PACT-348).
+// Antigravity reads it as the boolean; a quoted "false" was never probed.
+const ANTIGRAVITY_AGENT_RE = /^rendered\/antigravity\/agents\/[^/]+\.md$/;
+
 /** The frontmatter of scanned `text`, as readAgent reads it. */
 function readFrontmatter(text, file, report) {
   const lines = text.split('\n');
@@ -394,6 +399,10 @@ function readFrontmatter(text, file, report) {
     }
     if (rest[0] !== ' ') {
       bad('syntax', ln, 'a key not followed by ": "');
+      continue;
+    }
+    if (key === 'inheritMcp' && rest === ' false' && ANTIGRAVITY_AGENT_RE.test(file)) {
+      top.set(key, { line: ln, kind: 'false' });
       continue;
     }
     try {

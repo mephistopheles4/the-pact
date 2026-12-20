@@ -262,6 +262,19 @@ test('reader: a value YAML reads as a boolean or a number fails', t => {
   expectFail(t, { [A]: plainAgent('probe', ['effort: 0x10']) }, 'value');
 });
 
+// PACT-348: the one bare boolean seam A takes is `inheritMcp: false` in a rendered Antigravity agent.
+test('reader: inheritMcp: false passes in a rendered Antigravity agent alone; every other bare boolean still fails', t => {
+  const AG = 'rendered/antigravity/agents/probe.md';
+  const valueFails = files => failRules(runSeamA(stage(t, files)).stdout).includes('value');
+  assert.equal(valueFails({ [AG]: plainAgent('probe', ['inheritMcp: false']) }), false, 'the exception');
+  for (const line of ['inheritMcp: true', 'inheritMcp: False', 'inheritMcp: no', 'inheritMcp: off', 'inheritMcp: ~', 'inheritMcp:  false', 'otherKey: false']) {
+    assert.equal(valueFails({ [AG]: plainAgent('probe', [line]) }), true, line);
+  }
+  for (const where of [A, 'rendered/claude/agents/probe.md', 'rendered/codex/agents/probe.md']) {
+    assert.equal(valueFails({ [where]: plainAgent('probe', ['inheritMcp: false']) }), true, where);
+  }
+});
+
 test('reader: a colon-space inside a plain value fails', t => {
   expectFail(t, { [A]: agent(['name: probe', 'description: a: b', READ_ONLY]) }, 'value');
 });

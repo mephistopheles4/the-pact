@@ -20,6 +20,13 @@ The change:
   `antigravity.tool-limits` and install.md's "What Antigravity doesn't do"
   say the control holds (done on top of PACT-340's #939, which rewrites them).
 
+Spec change (lead's decision 579, flagged for the owner): seam A refused
+every bare YAML boolean, so `gate/seam-a-core.mjs` now takes exactly
+`inheritMcp: false` in `rendered/antigravity/agents/*.md`. A quoted "false"
+was never probed, and Antigravity might read it as true. A seam A test shows
+the exception passes there, and that any other bare boolean, key, spacing or
+place still fails. With the exception widened to every file, the test failed.
+
 Other harnesses: a Claude Code agent with a `tools:` allowlist gets no MCP tool
 it doesn't list, so each lens but behaviour-lens (which inherits through
 `disallowedTools`) has none. Codex is PACT-344's.
