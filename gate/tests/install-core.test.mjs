@@ -1450,11 +1450,11 @@ test('PACT-254 S5.1, PACT-287: agent identity is set up for each taken provider 
   // PACT-287: the gh environment is the placeholder login alone; the shim is gone.
   assert.deepEqual(core.GH_ENV_FILES.map(([, d]) => d), ['.pact/gh-config/hosts.yml']);
   // PACT-258: the rows come with the switch alone, for every harness, with no env row; none is a Claude Code deny rule
-  // but identity-keystore's, and an old install's gh auth and --config-env rules are dropped, live and recorded.
+  // but identity-keystore's and identity-keyring's, and an old install's gh auth and --config-env rules are dropped, live and recorded.
   const rows = core.guardRules(['agent-identity']).filter(r => r.id.startsWith('identity-'));
   assert.ok(rows.length > 0 && rows.every(r => !Object.hasOwn(r, 'harness') && !r.id.startsWith('identity-env-') && r.switch === 'agent-identity'));
   assert.deepEqual(core.guardRules(['cleaner']).filter(r => r.switch === 'agent-identity'), [], 'the switch off');
-  assert.ok(core.SWITCH_DENY['agent-identity'].every(r => r.includes('keystore.mjs')), JSON.stringify(core.SWITCH_DENY['agent-identity']));
+  assert.ok(core.SWITCH_DENY['agent-identity'].every(r => r.includes('keystore.mjs') || r.includes('@napi-rs*keyring')), JSON.stringify(core.SWITCH_DENY['agent-identity']));
   const plan = core.switchDenyPlan(core.readSettings('{}'), ['agent-identity'], {});
   assert.deepEqual(plan.add, [...core.SWITCH_DENY['agent-identity']]);
   const old = core.RETIRED_DENY.filter(r => r.includes('gh auth') || r.includes('--config-env'));
