@@ -10,6 +10,7 @@ PACT-61, PACT-82 and PACT-91. This gathers the reasons and the rejected options 
 - **Files are hashed at setup and by `verify`, not at each start.** Files at rest are the machine's own, and hashing 6.7 GB at each start is slow.
 - **The Q4_K_M model file (6.7 GB), not Q8_0 (9.7 GB).** It is smaller and faster, and the six cases measure whether its answers match.
 - **The tool reads zip and tar itself.** It starts no `tar` or `unzip`.
+- **A weekly lookup reports a stale pin and updates nothing** (PACT-314). `.github/workflows/clef-pins.yml` runs Renovate in lookup mode with no token. A model or the Renovate image that has moved turns the run red until a pin PR merges. The server is report only: llama.cpp ships builds daily, and Renovate looks up its releases only with a token, so it reads the tags, which carry no date. ADR 0166's age check stays at the pin PR's review.
 - **The rules say "a decision model", not "Clef".** Another model can then take its place with its own pin table and runner. A new runner, model source or runtime still changes the threat model's class "What you install and CI run".
 
 ### Ending the server
@@ -30,5 +31,5 @@ PACT-61, PACT-82 and PACT-91. This gathers the reasons and the rejected options 
 ## Left out
 
 - **Builds:** CUDA, ROCm, SYCL, OpenVINO and OpenCL (hundreds of MB each, no machine to run them on, and Vulkan covers NVIDIA, AMD and Intel), musl, s390x, Android and Snapdragon.
-- **Features:** the image file, automatic pin updates, a hook that calls Clef on every tool call, and one server shared between users.
+- **Features:** the image file, automatic pin updates (detection is in: PACT-314), a hook that calls Clef on every tool call, and one server shared between users.
 - **Known gaps, not built:** the keeper runs any command its channel names. `run.server` is written after the server starts. The Mach-O check doesn't flag `LC_LOAD_UPWARD_DYLIB`, `LC_DYLD_ENVIRONMENT`, a `..` after an allowed prefix, or a `/System/` path outside `/System/Library/`.

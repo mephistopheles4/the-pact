@@ -485,11 +485,31 @@ function premiseProblems(files) {
 // #356: a control character but a tab or a line feed (C0, DEL and C1, the QA pair's read), a lone carriage return and next line among them, or a Unicode line break.
 const BREAKS = /[\x00-\x08\x0b-\x1f\x7f-\x9f\u2028\u2029]/;
 /** Where the workflow folder breaks the lockdown: the gate workflow's own, the CodeQL and release workflows' allow-lists, every other file's common lockdown, no review workflow, and no other job named after a gate job. */
+// PACT-314 C4: the clef-pins workflow keeps the common lockdown, runs only on its schedule and by hand, so a red run blocks no pull request, and runs Renovate pinned by digest in local lookup mode, which writes nothing.
+const RENOVATE_IMAGE = /ghcr\.io\/renovatebot\/renovate(\S*)/g;
+const CLEF_PINS_TRIGGERS = 'runs on other triggers than its schedule and workflow_dispatch';
+/** Where the clef-pins workflow breaks its rules, as plain sentences; empty when it keeps them. */
+function clefPinsProblems(src) {
+  const code = codeOf(src);
+  const out = commonProblems(src);
+  let w;
+  try {
+    w = readYaml(code);
+  } catch (e) {
+    return [...out, `is not in the YAML the check reads: ${e.message}`];
+  }
+  if (!isMap(w.on) || !same(Object.keys(w.on).sort(), ['schedule', 'workflow_dispatch'])) out.push(CLEF_PINS_TRIGGERS);
+  const images = [...code.matchAll(RENOVATE_IMAGE)];
+  if (!images.length || images.some(m => !/^:[0-9.]+@sha256:[0-9a-f]{64}$/.test(m[1]))) out.push('runs a Renovate image not pinned by tag and digest');
+  if (!/-e RENOVATE_PLATFORM=local\b/.test(code) || !/-e RENOVATE_DRY_RUN=lookup\b/.test(code)) out.push('runs Renovate outside local lookup mode');
+  return out;
+}
+
 function folderProblems(files) {
   const out = [];
   if (!files.has('gate.yml')) out.push('has no gate.yml');
   for (const [name, src] of files) {
-    const problems = name === 'gate.yml' ? lockdownProblems(src) : name === 'codeql.yml' ? codeqlProblems(src, files.get('gate.yml') ?? '') : name === 'release.yml' ? releaseProblems(src) : commonProblems(src);
+    const problems = name === 'gate.yml' ? lockdownProblems(src) : name === 'codeql.yml' ? codeqlProblems(src, files.get('gate.yml') ?? '') : name === 'release.yml' ? releaseProblems(src) : name === 'clef-pins.yml' ? clefPinsProblems(src) : commonProblems(src);
     out.push(...problems.map(p => `${name} ${p}`));
     if (isReviewFile(name)) out.push(`${name} ${REVIEW_GONE}`);
     // #356: the reader splits lines on a line feed alone, so any other break, or a control character but a tab, could hide a key from it.
@@ -574,6 +594,15 @@ test('a CRLF line ending and a tab are not read as a stray line break', () => {
   assert.ok(!folderProblems(files).includes('other.yml holds a line break or control character other than a line feed'), folderProblems(files).join('\n'));
 });
 
+
+// PACT-314 C4, the family's one bad case: the clef-pins workflow with a pull_request trigger, an unpinned image or a writing mode is refused.
+test('bad case: the folder check refuses a clef-pins workflow that runs on pull requests, runs an unpinned image, or leaves lookup mode', () => {
+  const files = realFolder();
+  const real = files.get('clef-pins.yml');
+  assert.deepEqual(folderProblems(files), [], 'control: the real folder passes');
+  const broken = real.replace('  workflow_dispatch:\n', '  workflow_dispatch:\n  pull_request:\n').replace(/renovate:[0-9.]+@sha256:[0-9a-f]{64}/, 'renovate:latest').replace('RENOVATE_DRY_RUN=lookup', 'RENOVATE_DRY_RUN=full');
+  assert.deepEqual(folderProblems(new Map([...files, ['clef-pins.yml', broken]])), [`clef-pins.yml ${CLEF_PINS_TRIGGERS}`, 'clef-pins.yml runs a Renovate image not pinned by tag and digest', 'clef-pins.yml runs Renovate outside local lookup mode']);
+});
 
 // PACT-102 C4: another workflow file can't take the Node 26 job's name.
 test('bad case: the folder check catches a second workflow file with a job named gate-node26', () => {

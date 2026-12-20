@@ -1,20 +1,16 @@
 # PACT-314: reports a stale clef pin once a week, and updates nothing (ADR
 # 0200). Renovate runs in lookup mode against a read-only checkout, with no
 # token and no secret, and writes only its report to the runner's temp folder;
-# .github/scripts/clef-pins-report.mjs reads that report. A stale pin turns the
-# run red until a pin pull request merges. It runs only on its schedule and by
+# .github/scripts/clef-pins-report.mjs reads that report. A model or the image
+# that has moved turns the run red until a pin pull request merges; a newer
+# llama.cpp build is listed in the summary only. It runs only on its schedule and by
 # hand, so a red run never blocks a pull request.
-#
-# STEP 1 ONLY (PACT-314 spec S4 step 1): the pull_request trigger and the
-# report step are temporary, to see Renovate's real report on the draft pull
-# request. They are removed before review.
 name: clef-pins
 
 on:
   schedule:
     - cron: '41 5 * * 1'
   workflow_dispatch:
-  pull_request:
 
 permissions:
   contents: read
@@ -42,8 +38,6 @@ jobs:
             -e RENOVATE_REPORT_TYPE=file \
             -e RENOVATE_REPORT_PATH=/tmp/report/renovate-report.json \
             ghcr.io/renovatebot/renovate:45.15.3@sha256:f4c70585410bf5dde200c00985dd518991257dad21d55e455e071269a0fbe726
-      - name: Show the report (step 1 only)
-        run: cat "$RUNNER_TEMP/report/renovate-report.json"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
