@@ -36,7 +36,7 @@ jobs:
             -v "$GITHUB_WORKSPACE:/usr/src/app:ro" \
             -v "$RUNNER_TEMP/report:/tmp/report" \
             -w /usr/src/app \
-            -e LOG_LEVEL=debug \
+            -e LOG_LEVEL=info \
             -e RENOVATE_PLATFORM=local \
             -e RENOVATE_DRY_RUN=lookup \
             -e RENOVATE_REPORT_TYPE=file \
@@ -44,3 +44,8 @@ jobs:
             ghcr.io/renovatebot/renovate:45.15.3@sha256:f4c70585410bf5dde200c00985dd518991257dad21d55e455e071269a0fbe726
       - name: Show the report (step 1 only)
         run: cat "$RUNNER_TEMP/report/renovate-report.json"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+      - name: Check the pins
+        run: env -u NODE_OPTIONS node .github/scripts/clef-pins-report.mjs "$RUNNER_TEMP/report/renovate-report.json"
