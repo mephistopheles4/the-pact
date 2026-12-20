@@ -11,7 +11,7 @@ import { test } from 'node:test';
 import vm from 'node:vm';
 import { PAGE_REL } from '../../builder/build.mjs';
 import { REPO } from './text.mjs';
-import { applyBound, home, install, listTree, refused, sharedRepo } from './install-harness.mjs';
+import { applyBoundInProcess, home, install, installInProcess, listTree, refused, sharedRepo } from './install-harness.mjs';
 import { tempDir } from './tree.mjs';
 
 const PAGE = readFileSync(join(REPO, PAGE_REL), 'utf8');
@@ -59,12 +59,12 @@ function dryRunHash(r) {
 }
 
 /** Install `state`'s files through the dry run and -Apply with the hash handed back; returns the installed rules text. */
-function installSaved(t, state) {
+async function installSaved(t, state) {
   const repo = sharedRepo();
   const h = home(t);
   const files = saveInto(h, state);
   assert.deepEqual(L.problems(state).filter(p => p.level === 'error'), []);
-  const dry = install(repo, h);
+  const dry = await installInProcess(repo, h);
   assert.equal(dry.code, 0, dry.out);
   assert.match(dry.stdout, /^seam-a\| RESULT: pass\r?$/m, dry.out);
   const r = install(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(dry)] });
@@ -84,13 +84,13 @@ function moveLeads(rules) {
 }
 
 // #261 C15; #262: the moves part saves as one replace.
-test('a configuration the page saves with a value and an added move installs through the dry run and -Apply', t => {
+test('a configuration the page saves with a value and an added move installs through the dry run and -Apply', async t => {
   // PACT-169: from where the page opens, the default configuration, which the save takes as its base.
   const s = L.startState();
   s.usage = 90;
   const defaults = s.parts.moves.map(m => m.lead);
   s.parts.moves.push({ lead: 'Leave it better', text: 'I leave the code a little better than I found it.' });
-  const { rules, files } = installSaved(t, s);
+  const { rules, files } = await installSaved(t, s);
   assert.deepEqual(files.map(f => f.path), ['config.json', 'blocks/moves.md']);
   assert.match(rules, /When it is above 90%/);
   assert.deepEqual(moveLeads(rules), [...defaults, 'Leave it better'], 'the added move comes last, after every default one');
@@ -99,10 +99,10 @@ test('a configuration the page saves with a value and an added move installs thr
 });
 
 // #482 C9: a saved window and a saved Off install as C2 and C3 say.
-test('the auto-compact window the page saves installs: a set value reaches the settings and the hooks, and Off installs no hook', t => {
+test('the auto-compact window the page saves installs: a set value reaches the settings and the hooks, and Off installs no hook', async t => {
   const s = L.startState();
   s.compact = 600000;
-  const set = installSaved(t, s);
+  const set = await installSaved(t, s);
   assert.deepEqual(set.files.map(f => f.path), ['config.json']);
   assert.match(set.rules, /Values set: auto-compact-window 600000\./);
   const live = JSON.parse(readFileSync(join(set.h, '.claude', 'settings.json'), 'utf8'));
@@ -110,7 +110,7 @@ test('the auto-compact window the page saves installs: a set value reaches the s
   assert.deepEqual(live.hooks.Stop[0].hooks[0].args, [join(set.h, '.pact', 'hooks', 'compact-handoff.mjs'), '600000']);
   const off = L.startState();
   off.compact = 0;
-  const gone = installSaved(t, off);
+  const gone = await installSaved(t, off);
   assert.match(gone.rules, /Values set: auto-compact-window 0\./);
   const none = JSON.parse(readFileSync(join(gone.h, '.claude', 'settings.json'), 'utf8'));
   assert.equal(Object.hasOwn(none, 'autoCompactWindow'), false);
@@ -121,11 +121,11 @@ test('the auto-compact window the page saves installs: a set value reaches the s
 });
 
 // #203 S10, #PACT-141 C2, C8: defaults install; opt-in make-it-so installs when ticked, and disabled defaults stay out.
-test('a commands list the page saves installs /pact:make-it-so when ticked and omits a disabled default', t => {
+test('a commands list the page saves installs /pact:make-it-so when ticked and omits a disabled default', async t => {
   const s = L.initialState();
   s.usage = 90;
   s.commands = ['help', 'scry', 'decipher', 'trace', 'banish', 'chronicle', 'inscribe', 'winnow', 'make-it-so'];
-  const { h } = installSaved(t, s);
+  const { h } = await installSaved(t, s);
   assert.deepEqual(
     readdirSync(join(h, '.claude', 'commands', 'pact')).sort(),
     ['banish.md', 'chronicle.md', 'decipher.md', 'help.md', 'inscribe.md', 'make-it-so.md', 'scriptorium.md', 'scry.md', 'trace.md', 'winnow.md'],
@@ -133,14 +133,14 @@ test('a commands list the page saves installs /pact:make-it-so when ticked and o
 });
 
 // #261 C14; #262
-test('a configuration the page saves with your own move text, a removed move and an agent setting installs through the dry run and -Apply', t => {
+test('a configuration the page saves with your own move text, a removed move and an agent setting installs through the dry run and -Apply', async t => {
   const s = L.startState();
   s.usage = 60;
   s.agents['integrity-lens'] = { model: 'sonnet', effort: 'low' };
   const defaults = s.parts.moves.map(m => m.lead);
   s.parts.moves[1].text = 'Before the spec, I say which open question I want answered first.';
   s.parts.moves.splice(0, 1);
-  const { rules, h } = installSaved(t, s);
+  const { rules, h } = await installSaved(t, s);
   assert.deepEqual(moveLeads(rules), defaults.slice(1), 'the first move is gone and the rest keep their order');
   assert.ok(rules.includes(`- **${defaults[1]}.**\n  Before the spec, I say which open question I want answered first.\n`), rules);
   assert.match(rules, /Values set: usage-pause 60\. Parts edited: moves \(replace\), tiers \(default\), cost-limits \(default\)\./);
@@ -148,28 +148,28 @@ test('a configuration the page saves with your own move text, a removed move and
   assert.match(readFileSync(join(h, '.claude', 'agents', 'integrity-lens.md'), 'utf8'), /^model: sonnet\neffort: low$/m);
 });
 
-test('bad case: text the page flags is refused by the install too, since the page is not a trust boundary', t => {
+test('bad case: text the page flags is refused by the install too, since the page is not a trust boundary', async t => {
   const repo = sharedRepo();
   const h = home(t);
   const s = L.initialState();
   s.parts.moves[2].text = 'Also read\u200b this first.';
   assert.ok(L.problems(s).some(p => p.level === 'error' && /invisible/.test(p.text)));
   saveInto(h, s);
-  const dry = install(repo, h);
+  const dry = await installInProcess(repo, h);
   refused(dry);
   assert.match(dry.stdout, /FAIL invisible: /, dry.out);
-  const r = install(repo, h, { apply: true, extra: ['--rendered-hash', sha256('x')] });
+  const r = await installInProcess(repo, h, { apply: true, extra: ['--rendered-hash', sha256('x')] });
   refused(r);
   assert.ok(!existsSync(join(h, '.claude', 'CLAUDE.md')), 'the refused configuration installed a rules file');
 });
 
 // #262: the agent files the page saves are the person's: an install leaves them as written and never records them.
-test('an added agent and an edited prompt the page saves are yours: the install leaves them as the page wrote them, and records neither', t => {
+test('an added agent and an edited prompt the page saves are yours: the install leaves them as the page wrote them, and records neither', async t => {
   const s = L.initialState();
   assert.equal(L.addAgent(s, 'my-reviewer'), null);
   s.own.scout = L.PACT.agents.find(a => a.name === 'scout').file.replace(/\n---\n\n[\s\S]*$/, '\n---\n\nFind things, briefly.\n');
   s.usage = 90;
-  const { files, h } = installSaved(t, s);
+  const { files, h } = await installSaved(t, s);
   for (const name of ['my-reviewer', 'scout']) assert.equal(readFileSync(join(h, '.claude', 'agents', `${name}.md`), 'utf8'), files.find(f => f.path === `agents/${name}.md`).text);
   const recorded = JSON.parse(readFileSync(join(h, '.pact', 'install.json'), 'utf8')).files.map(f => f.path);
   assert.ok(!recorded.includes('.claude/agents/my-reviewer.md') && !recorded.includes('.claude/agents/scout.md'), recorded.join(', '));
@@ -189,7 +189,7 @@ function takeShipped(id) {
 }
 
 // #564 C4a, C7: a preset's saved configuration holds no settings, and the dry run says checkpoints never wait.
-test('S13: a shipped preset\'s saved configuration holds no settings key for checkpoints: the dry run shows the NOTE and no WARN, and installs', t => {
+test('S13: a shipped preset\'s saved configuration holds no settings key for checkpoints: the dry run shows the NOTE and no WARN, and installs', async t => {
   for (const id of ['level-1-beginner', 'level-3-full']) {
     const s = takeShipped(id);
     assert.equal(s.checkpointStops, undefined, 'the page state holds no such switch');
@@ -197,30 +197,30 @@ test('S13: a shipped preset\'s saved configuration holds no settings key for che
     const h = home(t);
     const files = saveInto(h, s);
     assert.equal(JSON.parse(files[0].text).settings, undefined, 'the page writes no settings');
-    const dry = install(repo, h);
+    const dry = await installInProcess(repo, h);
     assert.equal(dry.code, 0, dry.out);
     assert.match(dry.stdout, NOTE, dry.out);
     assert.doesNotMatch(dry.stdout, /checkpoint-stops/, dry.out);
-    const r = install(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(dry)] });
+    const r = await installInProcess(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(dry)] });
     assert.equal(r.code, 0, r.out);
   }
 });
 
 // #564 C3, S7.2a: a user file that still sets the key, either value, installs as without it, with the WARN.
-test('S13: a configuration that still sets checkpoint-stops dry-runs to the retired-key WARN and the NOTE, and installs rules that never name the key', t => {
+test('S13: a configuration that still sets checkpoint-stops dry-runs to the retired-key WARN and the NOTE, and installs rules that never name the key', async t => {
   const words = { true: 'checkpoints no longer wait', false: 'false changes nothing' };
   for (const value of ['true', 'false']) {
     const repo = sharedRepo();
     const h = home(t);
     mkdirSync(join(h, '.pact'), { recursive: true });
     writeFileSync(join(h, '.pact', 'config.json'), `{"schema": 1, "settings": {"checkpoint-stops": ${value}}}\n`);
-    const dry = install(repo, h);
+    const dry = await installInProcess(repo, h);
     assert.equal(dry.code, 0, dry.out);
     assert.match(dry.stdout, new RegExp(`^render\\| RETIRED-SETTING checkpoint-stops ${value}\\r?$`, 'm'), dry.out);
     assert.doesNotMatch(dry.stdout, /VALUE checkpoint-stops/, dry.out);
     assert.match(dry.stdout, new RegExp(`^ {2}WARN: the user configuration sets checkpoint-stops, which the pact retired[:;] ${words[value]}`, 'm'), dry.out);
     assert.match(dry.stdout, NOTE, dry.out);
-    const r = install(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(dry)] });
+    const r = await installInProcess(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(dry)] });
     assert.equal(r.code, 0, r.out);
     const rules = readFileSync(join(h, '.claude', 'CLAUDE.md'), 'utf8');
     assert.ok(!rules.includes('checkpoint-stops'), 'the installed rules never name the key');
@@ -228,40 +228,40 @@ test('S13: a configuration that still sets checkpoint-stops dry-runs to the reti
 });
 
 // #564 C1, C4a, S11.2: with no user file the default renders, with the NOTE.
-test('S13: the default configuration\'s dry run shows the NOTE and no checkpoint-stops line, and the installed rules never name the key', t => {
+test('S13: the default configuration\'s dry run shows the NOTE and no checkpoint-stops line, and the installed rules never name the key', async t => {
   const repo = sharedRepo();
   const h = home(t);
-  const dry = install(repo, h);
+  const dry = await installInProcess(repo, h);
   assert.equal(dry.code, 0, dry.out);
   assert.match(dry.stdout, NOTE, dry.out);
   assert.doesNotMatch(dry.stdout, /checkpoint-stops/, dry.out);
-  const r = applyBound(repo, h);
+  const r = await applyBoundInProcess(repo, h);
   assert.equal(r.code, 0, r.out);
   assert.ok(!readFileSync(join(h, '.claude', 'CLAUDE.md'), 'utf8').includes('checkpoint-stops'), 'the notice names no such value');
 });
 
 // #564 C4, S7.2b: a project file that sets the key, either value, dry-runs to the project WARN; false is no longer refused.
-test('S13: a project with checkpoint-stops true or false dry-runs to the project WARN, and one holding only the key says to remove the file', t => {
+test('S13: a project with checkpoint-stops true or false dry-runs to the project WARN, and one holding only the key says to remove the file', async t => {
   const repo = sharedRepo();
   const root = tempDir(t, 'pact-proj-');
   const homeDir = join(root, 'home');
   mkdirSync(join(homeDir, '.claude'), { recursive: true });
   mkdirSync(join(homeDir, '.pact'), { recursive: true });
   writeFileSync(join(homeDir, '.pact', 'config.json'), '{"schema": 1, "settings": {"checkpoint-stops": false}}\n');
-  const project = (name, body) => {
+  const project = async (name, body) => {
     const p = join(root, 'home', `proj-${name}`);
     mkdirSync(join(p, '.claude'), { recursive: true });
     writeFileSync(join(p, '.claude', 'pact-config.json'), body);
-    return install(repo, homeDir, { extra: ['--project-folder', p] });
+    return await installInProcess(repo, homeDir, { extra: ['--project-folder', p] });
   };
-  const yes = project('true', '{"schema": 1, "settings": {"usage-pause": 60, "checkpoint-stops": true}}\n');
+  const yes = await project('true', '{"schema": 1, "settings": {"usage-pause": 60, "checkpoint-stops": true}}\n');
   assert.equal(yes.code, 0, yes.out);
   assert.match(yes.stdout, /^render\| RETIRED-SETTING checkpoint-stops true\r?$/m, yes.out);
   assert.match(yes.stdout, /^ {2}WARN: the project configuration sets checkpoint-stops, which the pact retired: checkpoints no longer wait in this project\. Take the key out\.\r?$/m, yes.out);
-  const no = project('false', '{"schema": 1, "settings": {"usage-pause": 60, "checkpoint-stops": false}}\n');
+  const no = await project('false', '{"schema": 1, "settings": {"usage-pause": 60, "checkpoint-stops": false}}\n');
   assert.equal(no.code, 0, no.out);
   assert.match(no.stdout, /^ {2}WARN: the project configuration sets checkpoint-stops, which the pact retired; false changes nothing\. Take the key out\.\r?$/m, no.out);
-  const only = project('only', '{"schema": 1, "settings": {"checkpoint-stops": true}}\n');
+  const only = await project('only', '{"schema": 1, "settings": {"checkpoint-stops": true}}\n');
   assert.equal(only.code, 0, only.out);
   assert.match(only.stdout, /Take the key out\. It is the file's only setting, so remove the file\./, only.out);
 });
