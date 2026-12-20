@@ -11,6 +11,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import * as linearApp from '../../pact/tools/linear-app.mjs';
 import { HELP, MANAGERS, NEXT, OP_NEXT, OP_REASONS, REASONS, SCOPES, configFile, isRef, lockPath, main, parseArgs, realIo, tokenTarget } from '../../pact/tools/linear-app.mjs';
+import { Refusal } from '../../pact/tools/keystore.mjs';
 import { BACKENDS } from '../../pact/tools/signet.mjs';
 import { REPO } from './text.mjs';
 import { leaseFs, tempDir } from './tree.mjs';
@@ -551,6 +552,22 @@ test('PACT-293 C3: the old token is read only once the lease is held, so two min
   assert.equal(lf.counts.mkdir, 2);
   const revoked = w.fetches.filter(f => f.url === REVOKE_URL).map(f => new URLSearchParams(f.body).get('token'));
   assert.deepEqual(revoked, ['lin_oauth_between_55555']);
+});
+
+// A key store read that runs out of time under the lease is no "no token": the child mints nothing, so a token
+// the owner is replacing is never left unrevoked.
+test('PACT-293 C3: a key store read past its time refuses store/slow before any mint', { timeout: 120_000 }, async t => {
+  const w = world(t);
+  await setUp(w);
+  const before = record(w).token;
+  const credStore = { ...w.io.credStore, read: () => {
+    throw new Refusal('store/slow');
+  } };
+  const io = { ...w.io, credStore, env: { LINEAR_APP_CLIENT_ID: CLIENT_ID, LINEAR_APP_CLIENT_SECRET: CLIENT_SECRET } };
+  assert.equal(await main(['--child-mint', '--provider', 'claude'], io), 1);
+  assert.match(w.out.join(''), /refused store\/slow/);
+  assert.equal(w.fetches.length, 0, 'nothing minted, nothing revoked');
+  assert.equal(record(w).token, before);
 });
 
 // A minter whose lease another took while it waited on Linear stores nothing, revokes only the token it just

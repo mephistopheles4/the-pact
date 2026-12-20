@@ -37,7 +37,7 @@ import { fileURLToPath } from 'node:url';
 import { depsRequire } from '../deps-load.mjs';
 import { readArgs } from './args.mjs';
 import { absoluteEntries, findProgram as lookUp } from './program.mjs';
-import { Refusal, deletePassCliKey, envGet, keyFolder, keyFolderInUse, makeStore, tidyKeyFolder } from './keystore.mjs';
+import { Refusal, deletePassCliKey, envGet, keyFolder, keyFolderInUse, makeStore, startDeadline, tidyKeyFolder, timeLeft } from './keystore.mjs';
 
 // The harness names. A provider may also take any name the rule below takes.
 export const PROVIDERS = Object.freeze(['claude', 'codex', 'antigravity']);
@@ -55,6 +55,8 @@ const OP_NAMES = Object.freeze(['op', 'op.exe']);
 const OP_MIN = Object.freeze([2, 18, 0]);
 const LIMIT_MS = 60 * 1000;
 const STALE_MS = 120 * 1000;
+/** The time all the work under a lease may take: under STALE_MS less the 30 s refresh, with room to spare. */
+const LEASE_WORK_MS = 80 * 1000;
 /** @type {readonly NodeJS.Signals[]} */
 const SIGNALS = Object.freeze(['SIGINT', 'SIGTERM', 'SIGHUP']);
 // Words no signet call ever gives pass-cli before a `--`: each could print a value or the token, or change the vault.
@@ -80,7 +82,7 @@ export const REASONS = Object.freeze({
   'pass-cli/here': 'the pass-cli found is inside the working folder: run setup from another folder, or give --pass-cli with the full path of the one you installed',
   'pass-cli/changed': 'pass-cli changed since setup: if you upgraded it, run setup again; if you did not, reinstall it from Proton first',
   login: "the agent identity can't log in; its token may have expired: renew it in Proton Pass and run setup again",
-  'login/lost': 'this login lost its lock to another signet, so it stopped',
+  'login/slow': 'the login and its checks ran past their 80 s under the login lock, so they were stopped',
   'store/slow': 'the key store took over 60 s on one step, so the step was stopped',
   reason: 'a reason is required: one line, 1 to 300 printable characters, with no pass:// in it',
   secret: 'each --secret is NAME=pass://<vault>/<item>/<field>, with a name in capitals and digits not starting PROTON_PASS_, OP_, NODE_, LD_, DYLD_, OPENSSL_, LC_ or XDG_ and not one signet sets or strips, each name once',
@@ -121,7 +123,7 @@ export const NEXT = Object.freeze({
   'pass-cli/here': 'NEXT: run setup from a folder outside every repo, or give --pass-cli with the full path of the pass-cli you installed.',
   'pass-cli/changed': 'NEXT: if the owner upgraded pass-cli, they run setup again; if not, they reinstall it from Proton before anything runs.',
   login: 'NEXT: the owner renews the agent identity\'s token in Proton Pass and runs setup again in their own terminal.',
-  'login/lost': 'NEXT: run the same command again; it finds the session the other signet opened.',
+  'login/slow': 'NEXT: run the same command again; if the password manager or the key store is slow to answer, wait for it first.',
   'store/slow': 'NEXT: unlock the key store if it asks, in your own terminal, then run the same command again.',
   reason: 'NEXT: give --reason one line saying why the secret is needed, 1 to 300 printable characters with no pass://, and run again.',
   secret: 'NEXT: write each --secret as NAME=pass://<vault>/<item>/<field>, the name in capitals and digits, not starting PROTON_PASS_, OP_, NODE_, LD_, DYLD_, OPENSSL_, LC_ or XDG_, not PATH, HOME or another name signet sets or strips, each name once.',
@@ -414,11 +416,17 @@ function opCall(io, pin, args, env, { keepOut = false } = {}) {
   return spawnIn(io, pin, args, env, keepOut);
 }
 
-/** The program by its pinned path, in a fresh empty folder with no shell and standard input closed, for 60 seconds. */
+/**
+ * The program by its pinned path, in a fresh empty folder with no shell and standard input closed, for 60 seconds,
+ * or the time left under the login lease when that is less; with none left, or run out, it refuses `login/slow`.
+ */
 function spawnIn(io, pin, args, env, keepOut) {
+  const left = Math.min(LIMIT_MS, timeLeft());
+  if (left <= 0) refuse('login/slow');
   const cwd = io.fs.mkdtempSync(join(io.tmp, 'pact-signet-'));
   try {
-    const r = io.spawn(pin.path, args, { cwd, env, input: '', encoding: 'utf8', shell: false, timeout: LIMIT_MS, windowsHide: true, maxBuffer: 16 * 1024 * 1024, stdio: ['pipe', 'pipe', 'pipe'] });
+    const r = io.spawn(pin.path, args, { cwd, env, input: '', encoding: 'utf8', shell: false, timeout: left, windowsHide: true, maxBuffer: 16 * 1024 * 1024, stdio: ['pipe', 'pipe', 'pipe'] });
+    if (left < LIMIT_MS && /** @type {any} */ (r?.error)?.code === 'ETIMEDOUT') refuse('login/slow');
     return { ok: !r?.error && r?.status === 0, stdout: keepOut && typeof r?.stdout === 'string' ? r.stdout : '' };
   } finally {
     removeTree(io, cwd);
@@ -492,15 +500,15 @@ const lockFs = io => {
 
 /**
  * One login under the provider's lease (proper-lockfile, PACT-293), taken by trying every 250 ms for up to
- * LIMIT_MS. A lease not refreshed for STALE_MS is abandoned; it is refreshed every 30 s, and the login and each key
- * store step end within 60 s, so a live signet's lease is never taken. Under the lease the session is checked
+ * LIMIT_MS. A lease not refreshed for STALE_MS is abandoned. Everything done under it (the session check, the token
+ * and pin reads, the login) shares one LEASE_WORK_MS deadline from the take, refusing `login/slow` past it: these
+ * calls block the refresh, so the lease is never older than that while its signet lives, and is never taken. Under the lease the session is checked
  * first: a signet that waited behind another's login logs in only if the session is still closed. A lease still
  * held by another after the wait returns, and the caller checks the session again.
  * @returns {Promise<void>}
  */
 async function loginOnce(io, p, pin, reason) {
   makeDir(io, providerDir(io, p));
-  let lost = false;
   let release;
   try {
     release = await depsRequire('proper-lockfile').lock(join(providerDir(io, p), 'login'), {
@@ -510,19 +518,19 @@ async function loginOnce(io, p, pin, reason) {
       update: 30 * 1000,
       fs: lockFs(io),
       retries: { retries: Math.ceil(LIMIT_MS / 250), factor: 1, minTimeout: 250, maxTimeout: 250 },
-      onCompromised: () => {
-        lost = true;
-      },
+      // A lost lease can't be seen in time here: the work under it is all synchronous. The deadline keeps it from being lost.
+      onCompromised: () => {},
     });
   } catch (e) {
     if (/** @type {{ code?: string }} */ (e)?.code === 'ELOCKED') return undefined;
     return refuse('login');
   }
+  const done = startDeadline(LEASE_WORK_MS);
   try {
     if (pass(io, pin, ['info'], allowEnv(io, p, reason)).ok) return undefined;
-    if (lost) refuse('login/lost');
     login(io, p, pin, reason);
   } finally {
+    done();
     try {
       await release();
     } catch {

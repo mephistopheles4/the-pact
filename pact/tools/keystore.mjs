@@ -60,18 +60,36 @@ export function cleanEnv(env, extra = {}) {
  * A call past it is stopped and refuses `store/slow`.
  */
 export const STEP_MS = 60 * 1000;
-/** @type {WeakMap<object, number>} the deadline of the store operation each io is in */
-const deadlines = new WeakMap();
-/** Runs one store operation with its deadline set. @template T @param {any} io @param {() => T} fn @returns {T} */
-function timed(io, fn) {
-  const outer = deadlines.get(io);
-  if (outer === undefined) deadlines.set(io, Date.now() + STEP_MS);
+/** @type {number | undefined} the deadline of the store operation, or of the work under a lease, this process is in */
+let deadline;
+/** Runs one store operation with its deadline set; inside a lease's deadline, that one holds. @template T @param {() => T} fn @returns {T} */
+function timed(fn) {
+  const outer = deadline;
+  if (outer === undefined) deadline = Date.now() + STEP_MS;
   try {
     return fn();
   } finally {
-    if (outer === undefined) deadlines.delete(io);
+    deadline = outer;
   }
 }
+
+/**
+ * A deadline over all the work a tool does under a lease (PACT-293): every store helper call inside it, and every
+ * call the tool times with timeLeft, gets only the time left. The work under a lease then ends within `ms` of taking
+ * it, so a live holder's lease is never older than `ms`, whether or not its refresh got to run. Returns the call
+ * that ends it.
+ * @param {number} ms
+ * @returns {() => void}
+ */
+export function startDeadline(ms) {
+  const outer = deadline;
+  deadline = Math.min(outer ?? Infinity, Date.now() + ms);
+  return () => {
+    deadline = outer;
+  };
+}
+/** The time left before the deadline this process is in, in ms; Infinity outside one. */
+export const timeLeft = () => (deadline ?? Infinity) - Date.now();
 
 /**
  * One process runner: each call runs `file` from a new, empty folder under the
@@ -81,7 +99,7 @@ function timed(io, fn) {
  */
 function makeRun(io) {
   return (file, args, { input = '', env = null, keep = false } = {}) => {
-    const left = (deadlines.get(io) ?? Date.now() + STEP_MS) - Date.now();
+    const left = Math.min(STEP_MS, timeLeft());
     if (left <= 0) refuse('store/slow');
     const cwd = io.fs.mkdtempSync(join(io.tmp, 'pact-keystore-'));
     try {
@@ -206,10 +224,10 @@ export function makeStore(io, { namespace, file = false } = {}) {
   const backend = file ? fileStore(io, namespace) : makeBackend(io, namespace);
   return {
     kind: backend.kind,
-    read: t => (inside(t), timed(io, () => backend.read(t))),
-    write: (t, bytes) => (inside(t), timed(io, () => backend.write(t, bytes))),
-    delete: t => (inside(t), timed(io, () => backend.delete(t))),
-    list: prefix => (inside(prefix), timed(io, () => backend.list(prefix))),
+    read: t => (inside(t), timed(() => backend.read(t))),
+    write: (t, bytes) => (inside(t), timed(() => backend.write(t, bytes))),
+    delete: t => (inside(t), timed(() => backend.delete(t))),
+    list: prefix => (inside(prefix), timed(() => backend.list(prefix))),
   };
 }
 

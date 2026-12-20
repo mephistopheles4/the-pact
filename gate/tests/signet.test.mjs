@@ -556,6 +556,31 @@ test('PACT-293 C3: a live login lease is waited on, never taken, and the waiter 
   assert.equal(existsSync(lease2), false);
 });
 
+// PACT-293 C3: the session check and the login under the lease share one 80 s deadline, so the lease can't go stale
+// while its signet lives: the login gets only the time the check left, and one that runs out refuses login/slow.
+test('PACT-293 C3: the work under the login lease ends within 80 s, and past it refuses login/slow', { timeout: 120_000 }, async t => {
+  const w = world(t);
+  await setUp(w);
+  w.state.open = false;
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: new Date() });
+  w.io.fs = leaseFs(fs).fs;
+  const spawn = w.io.spawn;
+  const limits = [];
+  let infos = 0;
+  w.io.spawn = (file, args, opts) => {
+    if (file !== w.passCli) return spawn(file, args, opts);
+    limits.push([args[0], opts.timeout]);
+    // The check under the lease (the second info) takes 50 s; the login then has 30 s, and runs out.
+    if (args[0] === 'info' && ++infos === 2) t.mock.timers.tick(50_000);
+    if (args[0] === 'login') return { status: null, stdout: '', stderr: '', error: Object.assign(new Error('timed out'), { code: 'ETIMEDOUT' }) };
+    return spawn(file, args, opts);
+  };
+  assert.equal(await main(runArgs(), w.io), 125);
+  assert.match(refusal(w), /^signet: the login and its checks ran past their 80 s/);
+  assert.deepEqual(limits.slice(0, 3), [['info', 60_000], ['info', 60_000], ['login', 30_000]]);
+  assert.equal(existsSync(join(dataDir(w.io), 'claude', 'login.lease')), false, 'the lease is released');
+});
+
 // C8: list prints names only, each made plain; output it can't parse is withheld.
 test('list prints vault names or item titles only, with control and format characters as ?, and withholds output of another shape', async t => {
   const w = world(t);

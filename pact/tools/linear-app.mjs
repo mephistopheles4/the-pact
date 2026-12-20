@@ -32,7 +32,7 @@ import { tmpdir, userInfo } from 'node:os';
 import { basename, isAbsolute, join, relative } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
-import { Refusal, cleanEnv, envGet, keyFolder, keyFolderInUse, makeStore, tidyKeyFolder } from './keystore.mjs';
+import { Refusal, cleanEnv, envGet, keyFolder, keyFolderInUse, makeStore, startDeadline, tidyKeyFolder } from './keystore.mjs';
 import { depsRequire } from '../deps-load.mjs';
 import { readArgs } from './args.mjs';
 import { findProgram as lookUp, startProgram } from './program.mjs';
@@ -51,6 +51,8 @@ const RENEW_MS = 3 * DAY_MS;
 const REQUEST_MS = 15 * 1000;
 const LOCK_WAIT_MS = 30 * 1000;
 const STALE_MS = 120 * 1000;
+/** The time the key store calls under a lease may take, together: under STALE_MS less the 30 s refresh, with room to spare. */
+const LEASE_WORK_MS = 80 * 1000;
 const HEADER_BUDGET_MS = 8 * 1000;
 // How long a mint's signet run may take before it is stopped: signet's login, the grant, the revoke and the lock wait.
 const MINT_LIMIT_MS = 120 * 1000;
@@ -539,12 +541,16 @@ async function childMint(io, p) {
     childSay(io, `refused ${e instanceof Refusal ? e.id : 'mint/failed'}`);
     return 1;
   }
+  // Every key store call under the lease ends within LEASE_WORK_MS of the take: those calls block the refresh.
+  const done = startDeadline(LEASE_WORK_MS);
   try {
-    // The token to replace is read only now, with the lock held.
+    // The token to replace is read only now, with the lock held. A read that ran out of time is no "no token":
+    // the mint stops before it starts, so a token the owner is replacing is never left unrevoked.
     let old = null;
     try {
       old = readRecord(io, p);
-    } catch {
+    } catch (e) {
+      if (e instanceof Refusal && e.id === 'store/slow') throw e;
       old = null;
     }
     // A background renewal that queued behind another mint finds a fresh token: it mints nothing, so the token
@@ -586,7 +592,13 @@ async function childMint(io, p) {
     }
     try {
       io.credStore.write(tokenTarget(p), Buffer.from(JSON.stringify({ token, expires_at: expiresAt, scopes: [...SCOPES].sort() })));
-    } catch {
+    } catch (e) {
+      // A write that ran out of time may have stored the token before its read-back: it is not revoked, since the
+      // store may be serving it; the next mint or status settles it.
+      if (e instanceof Refusal && e.id === 'store/slow') {
+        childSay(io, 'refused store/slow');
+        return 1;
+      }
       const gone = await revoke(io, token);
       childSay(io, `refused store revoke=${gone}`);
       return 1;
@@ -599,6 +611,7 @@ async function childMint(io, p) {
     childSay(io, `refused ${e instanceof Refusal ? e.id : 'mint/failed'}`);
     return 1;
   } finally {
+    done();
     await lease.release();
   }
 }
