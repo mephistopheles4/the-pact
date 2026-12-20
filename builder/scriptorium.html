@@ -2,7 +2,7 @@
 <html lang="en" data-vl-theme="sheet">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-rGJgcQj3dFN+1wF5ngNtcfVAV7AGsKwR4SGJhdVK06c='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-egahmw5pHchF9FaIKTERwl2iMuJ/NMbbyPjLcez1lU4='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
 <script>try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.setAttribute('data-vl-scheme','dark')}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Scriptorium</title>
@@ -9095,6 +9095,15 @@ var PACT = (
        "mode": "used",
        "when": "words",
        "words": "at every tier; read ~/.pact/references/tests.md before writing a test",
+       "on": true
+      },
+      {
+       "id": "build-banish",
+       "stage": "build",
+       "skill": "/pact:banish",
+       "mode": "used",
+       "when": "words",
+       "words": "at every tier, last, after the tests pass and before the push and draft PR: the comments-and-prose half (commands/pact/banish.md or pact-banish)",
        "on": true
       },
       {
