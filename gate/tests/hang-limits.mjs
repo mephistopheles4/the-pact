@@ -7,13 +7,15 @@
 // misread; one that runs out of its caller's own timeout returns its result as before, for the caller to handle. The
 // gate's own code that a test calls in-process is held the same way, as it uses the same module.
 //
-// Both limits only end a hang and claim nothing. They are about 10 times the slowest test measured on CI, 35 s on the Windows
-// job (run 50348198660, main at 864255b1).
+// Both limits only end a hang and claim nothing. Each states beside it what it was measured from (PACT-328).
 
 import { createRequire, syncBuiltinESMExports } from 'node:module';
 
-/** A synchronous child's limit when its caller set none: under run.mjs's TEST_TIMEOUT_MS, so the child's own error names it first. */
-export const SPAWN_TIMEOUT_MS = Number(process.env.PACT_TEST_SPAWN_TIMEOUT_MS) || 300_000;
+/**
+ * A synchronous child's limit when its caller set none: a minute under run.mjs's TEST_TIMEOUT_MS, so the child's own error
+ * names it first, and still past the slowest whole test measured on CI (131 s), so no healthy child meets it.
+ */
+export const SPAWN_TIMEOUT_MS = Number(process.env.PACT_TEST_SPAWN_TIMEOUT_MS) || 240_000;
 
 const childProcess = createRequire(import.meta.url)('node:child_process');
 const { spawnSync, execFileSync, execSync } = childProcess;
