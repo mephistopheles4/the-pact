@@ -226,9 +226,20 @@ test('PACT-297: with no deps folder, or no loader, SessionStart exits 0 and prin
   }
 });
 
-test("PACT-297, lead's decision 360: only SessionStart loads the package, so with no loader and no deps the nudge still comes", t => {
+test("PACT-297, lead's decision 360: only SessionStart with a hand-off file imports the loader; every other event works without it", t => {
   const past = setup(t, 320000, { deps: false, loader: false });
+  // A stub loader that leaves a mark when imported, and exports nothing.
+  const mark = join(past.h, '.pact', 'loaded');
+  writeFileSync(join(past.h, '.pact', 'deps-load.mjs'), `import { writeFileSync } from 'node:fs';\nwriteFileSync(${JSON.stringify(mark)}, 'x');\n`);
+  const SS = { hook_event_name: 'SessionStart', source: 'compact' };
+  assert.deepEqual(run(past, SS), { code: 0, out: '', err: '' }, 'SessionStart with no hand-off file');
   assert.equal(context(run(past, UPS)).additionalContext, nudgeText(past));
+  for (const e of [PTU, STOP, { hook_event_name: 'PreCompact', trigger: 'auto' }]) assert.equal(run(past, e).code, 0, e.hook_event_name);
+  assert.equal(existsSync(mark), false, 'no event but SessionStart with a hand-off file imports the loader');
+  // The check can fail: SessionStart with a hand-off file imports it, and with nothing exported the hook stays silent.
+  writeFileSync(handoff(past), '## Standing yeses\n- "Go."\n');
+  assert.deepEqual(run(past, SS), { code: 0, out: '', err: '' });
+  assert.equal(existsSync(mark), true);
 });
 
 test('PACT-241 C2: SessionStart (compact) brings the owner\'s skills back inside the Standing yeses, and the agent\'s skills section second, word for word, from anywhere in the file, within 512 bytes; with no yeses it comes first', t => {
