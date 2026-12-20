@@ -7,6 +7,8 @@ found that an Antigravity agent file's `tools:` list does not remove
 `manage_task`; `tools: []` leaves them too. Through `call_mcp_tool` a lens with
 data-lens's tool list wrote a file. `inheritMcp: false` removed `call_mcp_tool`,
 and the write failed; `excludeDefaultComponents: true` changed nothing.
+Whether `inheritMcp: false` also removes `list_resources` and `read_resource`
+was not checked, and the control was seen on Windows and the CLI alone.
 
 The change:
 
@@ -22,10 +24,13 @@ The change:
 
 Spec change (lead's decision 579, flagged for the owner): seam A refused
 every bare YAML boolean, so `gate/seam-a-core.mjs` now takes exactly
-`inheritMcp: false` in `rendered/antigravity/agents/*.md`. A quoted "false"
-was never probed, and Antigravity might read it as true. A seam A test shows
-the exception passes there, and that any other bare boolean, key, spacing or
-place still fails. With the exception widened to every file, the test failed.
+`inheritMcp: false` in `rendered/<harness>/agents/*.md`. Any harness folder is
+allowed, because a harness the owner describes in the antigravity-md format
+renders under its own id (adversarial-lens F1). A quoted "false" was never
+probed, and Antigravity might read it as true. A seam A test shows the
+exception passes there, and that any other bare boolean, key or spacing, and
+the line in a source agent, still fail. With the exception widened to every
+file, the test failed.
 
 Other harnesses: a Claude Code agent with a `tools:` allowlist gets no MCP tool
 it doesn't list, so each lens but behaviour-lens (which inherits through

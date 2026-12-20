@@ -1247,14 +1247,16 @@ and re-checked on agy 1.6.1 ([the re-check](log/2026-12-20-antigravity-limits-re
 - **Lenses can't search.** An agent gets fewer built-in tools than its file
   lists: the searching and web page tools don't arrive, so a lens reads only
   files it can name. Every agent also gets `send_message`, `manage_task`,
-  `list_resources`, `read_resource` and `call_mcp_tool` (inheriting MCP
+  `list_resources` and `read_resource`, and every agent the install doesn't
+  render with `inheritMcp: false` gets `call_mcp_tool` (inheriting MCP
   servers configured in the session, seen on agy 1.5.31 and 1.6.1); a lens's
   `manage_task` was refused its session's program.
 - **behaviour-lens can write through an MCP server.** Through `call_mcp_tool`,
   an agent calls any tool of any MCP server the session has, one that writes
   included (seen on agy 1.6.1). The install renders `inheritMcp: false` into
-  every other agent, which takes that tool away; behaviour-lens keeps it for
-  its browser checks.
+  every other agent, which takes that tool away (seen on agy 1.6.1, Windows;
+  whether it also takes `list_resources` and `read_resource` wasn't
+  checked); behaviour-lens keeps it for its browser checks.
 - **A session can still start your commands,** by reading the skill's file with
   a shell command. Don't take what it starts as your word for an
   install apply: nothing enforces that.

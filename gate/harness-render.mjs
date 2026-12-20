@@ -227,7 +227,7 @@ const isClaudeMcpTool = t => t === 'ToolSearch' || t.startsWith('mcp__');
 const INHERITED_LOCAL_TOOLS = Object.freeze(['Read', 'Glob', 'Grep', 'Bash']);
 
 // An Antigravity agent inherits the session's MCP servers, and call_mcp_tool writes whatever its
-// tools list says. Each agent is cut off from them but behaviour-lens, whose browser checks need MCP.
+// tools list says. inheritMcp: false takes call_mcp_tool from each agent but behaviour-lens, whose browser checks need MCP.
 const MCP_AGENTS = Object.freeze(['behaviour-lens']);
 /** @param {string} name */
 export const losesMcp = name => !MCP_AGENTS.includes(name);
