@@ -66,6 +66,10 @@ export const OP_FORBIDDEN_ARGS = Object.freeze(['read', 'inject', 'get', 'create
 // ---------------------------------------------------------------- reasons
 
 /** The fixed words a refusal can print. A refusal carries an id from here, never a message. */
+// PACT-322, D18: setup and status say where Windows keeps the tokens.
+const ROAMING_NOTE =
+  "NOTE: on Windows the key store keeps its items with Enterprise persistence: a roaming profile, AppData folder redirection or the domain's Credential Roaming copies them off this machine, and a token set up before this pact moves there on its next write. Rotate the tokens if one of those applies.";
+
 export const REASONS = Object.freeze({
   usage: 'usage: run node signet.mjs help',
   mode: 'unknown mode: run node signet.mjs help',
@@ -782,7 +786,7 @@ async function setup(io, p, b, { store, passCli }) {
   }
   say(io, `signet: ${p} ready`);
   // PACT-322, D18: the package writes Windows credentials with Enterprise persistence.
-  if (io.platform === 'win32' && io.credStore.kind === 'credential-manager') say(io, "NOTE: on Windows the key store keeps its items with Enterprise persistence: a roaming profile, AppData folder redirection or the domain's Credential Roaming copies them off this machine. Rotate the tokens if one of those applies.");
+  if (io.platform === 'win32' && io.credStore.kind === 'credential-manager') say(io, ROAMING_NOTE);
 }
 
 function readOptionalText(io, path) {
@@ -957,6 +961,7 @@ function status(io, p) {
   say(io, `manager: ${b.id}`);
   say(io, 'token: present');
   say(io, `store: ${io.credStore.kind ?? 'none'}`);
+  if (io.platform === 'win32' && io.credStore.kind === 'credential-manager') say(io, ROAMING_NOTE);
   const { pin, line } = pinLine(io, b);
   say(io, line);
   say(io, `session: ${pin && b.open(io, p, pin) ? 'open' : 'closed'}`);

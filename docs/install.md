@@ -1368,7 +1368,7 @@ column, remove it first.
 
 **The `coverage` tool and the `decision-model` key.** A pact from before them refuses both. Take `coverage` off the list and apply at the newer commit, then take `decision-model` out of the configuration and roll back. Its log folder, `pact-coverage/`, stays unless you delete it.
 
-**The key store's package (`signet`, `linear-app`).** A pact from before `@napi-rs/keyring` reads and writes the store as before: on Windows and macOS it uses the same items, and on Linux it uses the old-name items, which this pact keeps current. The new-name items stay in the Secret Service until a newer pact's `forget` removes them; they hold no value the old names don't. A token you rotate under the older pact is picked up when you roll forward again, since the old name decides.
+**The key store's package (`signet`, `linear-app`).** A pact from before `@napi-rs/keyring` reads and writes the store as before: on Windows and macOS it uses the same items, and on Linux it uses the old-name items, which this pact keeps current. The new-name items stay in the Secret Service unseen. After a `forget` or a rotation under the older pact, the new-name item still holds the old token until a newer pact reads or forgets that target; to remove them while rolled back, run `secret-tool clear service the-pact/<namespace>` (`signet` or `linear-app`) until none is left. A token you rotate under the older pact is picked up when you roll forward again, since the old name decides.
 
 Three settings leave rules or files that an older installer can't remove. For
 each, turn it off and apply at the newer commit first, then take its key out

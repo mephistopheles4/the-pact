@@ -9,9 +9,9 @@
 // For each entry it fetches the SLSA provenance bundle from npm's registry and
 // verifies it with sigstore against the pinned trust root,
 // gate/provenance/trusted_root.json, never one fetched over TUF: the signature,
-// the certificate chain, the transparency log entry, and the signer, which
-// sigstore reads from the certificate (issuer, the full workflow identity with
-// its ref, and the runner environment). From the signed statement only the
+// the certificate chain and the transparency log entry. The signer comes from
+// the verified certificate and is compared here exactly (signerProblem): the
+// issuer, the full workflow identity with its ref, and the runner environment. From the signed statement only the
 // subject's sha512 digest is read, and it must equal the lockfile's integrity.
 // No repository, workflow or ref is ever read from the payload.
 //
@@ -33,11 +33,28 @@ const DEFAULT_ROOT = join(PROVENANCE_DIR, 'trusted_root.json');
 
 /** Who may have signed a keyring binary: keyring-node's CI.yml on refs/heads/main, on a GitHub-hosted runner. */
 export const SIGNER = Object.freeze({
-  certificateIssuer: 'https://token.actions.githubusercontent.com',
-  certificateIdentityURI: 'https://github.com/Brooooooklyn/keyring-node/.github/workflows/CI.yml@refs/heads/main',
-  // Fulcio's Runner Environment extension.
-  certificateOIDs: Object.freeze({ '1.3.6.1.4.1.57264.1.11': 'github-hosted' }),
+  issuer: 'https://token.actions.githubusercontent.com',
+  san: 'https://github.com/Brooooooklyn/keyring-node/.github/workflows/CI.yml@refs/heads/main',
+  runner: 'github-hosted',
 });
+// Fulcio's Runner Environment extension, whose value is a DER UTF8String.
+const RUNNER_OID = '1.3.6.1.4.1.57264.1.11';
+
+/**
+ * Why a verified signer is not keyring-node's CI on main, or null. Compared
+ * here, exactly: sigstore's own policy matches the SAN as an unanchored
+ * regular expression, and compares an extension's raw DER bytes.
+ * @param {any} identity sigstore's signer identity, read from the certificate
+ */
+export function signerProblem(identity) {
+  if (identity?.extensions?.issuer !== SIGNER.issuer) return 'issuer';
+  if (identity?.subjectAlternativeName !== SIGNER.san) return 'identity';
+  const runner = (identity?.oids ?? []).filter(o => Array.isArray(o?.oid?.id) && o.oid.id.join('.') === RUNNER_OID);
+  const want = Buffer.from(SIGNER.runner, 'utf8');
+  const der = Buffer.concat([Buffer.from([0x0c, want.length]), want]);
+  if (runner.length !== 1 || !Buffer.isBuffer(runner[0].value) || !runner[0].value.equals(der)) return 'runner';
+  return null;
+}
 const SLSA = 'https://slsa.dev/provenance/v1';
 const ENTRY_RE = /^node_modules\/(@napi-rs\/keyring(?:-[a-z0-9-]+)?)$/;
 const SHA512 = /^sha512-([A-Za-z0-9+/]{86}==)$/;
@@ -68,7 +85,7 @@ class Fail extends Error {
 export function loadSigstore(dir = PROVENANCE_DIR) {
   try {
     const req = createRequire(join(dir, 'package.json'));
-    return { config: req('sigstore/dist/config.js'), verify: req('@sigstore/verify'), bundle: req('@sigstore/bundle') };
+    return { verify: req('@sigstore/verify'), bundle: req('@sigstore/bundle') };
   } catch {
     throw new Fail('provenance-deps', "gate/provenance's packages are not installed.");
   }
@@ -125,7 +142,6 @@ export async function check({ lock, root, fetch, sigstore = loadSigstore() }) {
   }
   const material = sigstore.verify.toTrustMaterial(root);
   const verifier = new sigstore.verify.Verifier(material);
-  const policy = sigstore.config.createVerificationPolicy(SIGNER);
   for (const { name, version, sha512 } of entries) {
     const at = `${name}@${version}`;
     try {
@@ -146,11 +162,8 @@ export async function check({ lock, root, fetch, sigstore = loadSigstore() }) {
       } catch {
         throw new Fail('provenance-signature', `${at}'s attestation did not verify against the pinned trust root.`);
       }
-      try {
-        verifier.verifyPolicy(policy, signer?.identity ?? {});
-      } catch {
-        throw new Fail('provenance-signer', `${at}'s attestation was signed by another identity.`);
-      }
+      const wrong = signerProblem(signer?.identity);
+      if (wrong) throw new Fail('provenance-signer', `${at}'s attestation was signed by another ${wrong}.`);
       // Only now, from a verified envelope: the subject digests, nothing else.
       let subjects;
       try {

@@ -84,14 +84,36 @@ test('S9 T2 probe: @napi-rs/keyring against the base names, on this OS', { skip:
       const baseEntry = Entry.withTarget(base, SVC, base);
       made.push(baseEntry);
       assert.deepEqual(Buffer.from(baseEntry.getSecret() ?? []), baseData, 'withTarget reads the base-written item');
-      const listed = spawnSync('cmdkey', [`/list:${t}`], { encoding: 'utf8', timeout: 30_000 });
-      const persist = /(Local machine|Enterprise|logon) persistence|Saved for this logon only/i.exec(listed.stdout)?.[0] ?? '(none shown)';
-      say(`cmdkey shows the package's write as: ${persist}`);
-      assert.match(persist, /Enterprise/i);
-      // The package rewrites the base item: what persistence then?
+      // CredReadW's Persist field: 2 local machine, 3 enterprise (cmdkey prints no persistence for generic items).
+      const PS_PERSIST = String.raw`$ErrorActionPreference = 'Stop'
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class ProbeCred {
+  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+  struct CREDENTIAL {
+    public uint Flags; public uint Type; public string TargetName; public string Comment;
+    public System.Runtime.InteropServices.ComTypes.FILETIME LastWritten;
+    public uint CredentialBlobSize; public IntPtr CredentialBlob; public uint Persist;
+    public uint AttributeCount; public IntPtr Attributes; public string TargetAlias; public string UserName;
+  }
+  [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool CredReadW(string t, uint type, uint flags, out IntPtr c);
+  [DllImport("advapi32.dll")] static extern void CredFree(IntPtr c);
+  public static uint Persist(string target) {
+    IntPtr p;
+    if (!CredReadW(target, 1, 0, out p)) return 0;
+    try { return ((CREDENTIAL)Marshal.PtrToStructure(p, typeof(CREDENTIAL))).Persist; } finally { CredFree(p); }
+  }
+}
+'@
+[ProbeCred]::Persist([Console]::In.ReadLine())`;
+      const persistOf = target => spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(PS_PERSIST, 'utf16le').toString('base64')], { input: `${target}\n`, encoding: 'utf8', timeout: 60_000 }).stdout.trim();
+      const persist = persistOf(t);
+      say(`the package's write has Persist ${persist} (2 local machine, 3 enterprise)`);
+      say(`the base fixture has Persist ${persistOf(base)} before the package rewrites it`);
       baseEntry.setSecret(baseData);
-      const rewritten = spawnSync('cmdkey', [`/list:${base}`], { encoding: 'utf8', timeout: 30_000 });
-      say(`a base item rewritten by the package: ${/(Local machine|Enterprise) persistence/i.exec(rewritten.stdout)?.[0] ?? '(none shown)'}`);
+      say(`a base item rewritten by the package has Persist ${persistOf(base)}`);
+      assert.equal(persist, '3');
     }
 
     if (process.platform === 'darwin') {

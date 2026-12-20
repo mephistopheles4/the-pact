@@ -70,6 +70,10 @@ const HARNESS_MS = 30 * 1000;
 // ---------------------------------------------------------------- reasons
 
 /** The fixed words a refusal can print. A refusal carries an id from here, never a message. */
+// PACT-322, D18: setup and status say where Windows keeps the tokens.
+const ROAMING_NOTE =
+  "NOTE: on Windows the key store keeps its items with Enterprise persistence: a roaming profile, AppData folder redirection or the domain's Credential Roaming copies them off this machine, and a token set up before this pact moves there on its next write. Rotate the tokens if one of those applies.";
+
 export const REASONS = Object.freeze({
   usage: 'usage: run node linear-app.mjs help',
   mode: 'unknown mode: run node linear-app.mjs help',
@@ -1218,7 +1222,7 @@ async function setup(io, p, { name, idRef, secretRef, store, replace }) {
   if (copied) say(io, `linear-app: the original ${basename(agConfig(io))} was copied to ${basename(agConfig(io))}${AG_BACKUP} first`);
   say(io, `linear-app: ${p} set up`);
   // PACT-322, D18: the package writes Windows credentials with Enterprise persistence.
-  if (io.platform === 'win32' && io.credStore.kind === 'credential-manager') say(io, "NOTE: on Windows the key store keeps its items with Enterprise persistence: a roaming profile, AppData folder redirection or the domain's Credential Roaming copies them off this machine. Rotate the tokens if one of those applies.");
+  if (io.platform === 'win32' && io.credStore.kind === 'credential-manager') say(io, ROAMING_NOTE);
 }
 
 /** header: exactly one line, the header, on standard output; renewal starts on its own. */
@@ -1296,6 +1300,7 @@ async function status(io, only) {
     if (cfg[p]) say(io, `${p} entry: ${await entryLine(io, p, cfg[p].name)}`);
   }
   say(io, `store: ${io.credStore.kind ?? 'none'}`);
+  if (io.platform === 'win32' && io.credStore.kind === 'credential-manager') say(io, ROAMING_NOTE);
 }
 
 // ---------------------------------------------------------------- guide (PACT-233)

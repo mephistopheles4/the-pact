@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { lockProblems } from '../deps.mjs';
-import { keyringEntries, main, NEXT_FOR, registryFetch } from '../deps-provenance.mjs';
+import { check, keyringEntries, main, NEXT_FOR, registryFetch, SIGNER, signerProblem } from '../deps-provenance.mjs';
 import { REPO } from './text.mjs';
 
 const lockFile = () => JSON.parse(readFileSync(join(REPO, 'gate', 'provenance', 'package-lock.json'), 'utf8'));
@@ -52,3 +52,20 @@ test('provenance: outside CI the real fetch refuses provenance-ci; a registry th
     globalThis.fetch = real;
   }
 });
+
+// D8 (the wrong-ref case, and the runner): the signer is compared exactly, as read from the verified certificate; a fake sigstore stands in, so this runs offline.
+const RUNNER = { oid: { id: [1, 3, 6, 1, 4, 1, 57264, 1, 11] }, value: Buffer.from([0x0c, 13, ...Buffer.from('github-hosted')]) };
+const ID = { extensions: { issuer: SIGNER.issuer }, subjectAlternativeName: SIGNER.san, oids: [RUNNER] };
+for (const [label, identity, why] of [
+  ['a branch whose name starts with main', { ...ID, subjectAlternativeName: `${SIGNER.san}-x` }, 'identity'],
+  ['a self-hosted runner', { ...ID, oids: [{ ...RUNNER, value: Buffer.from([0x0c, 11, ...Buffer.from('self-hosted')]) }] }, 'runner'],
+]) {
+  test(`bad case: provenance refuses a signer with ${label}`, async () => {
+    assert.equal(signerProblem(identity), why);
+    const sha = 'sha512-' + Buffer.alloc(64, 1).toString('base64');
+    const payload = Buffer.from(JSON.stringify({ subject: [{ digest: { sha512: Buffer.alloc(64, 1).toString('hex') } }] })).toString('base64');
+    const sigstore = { bundle: { bundleFromJSON: b => b }, verify: { toTrustMaterial: () => ({}), toSignedEntity: b => b, Verifier: class { verify() { return { identity }; } } } };
+    const r = await check({ lock: { packages: { 'node_modules/@napi-rs/keyring': { version: '2.1.3', integrity: sha } } }, root: {}, sigstore, fetch: async () => ({ attestations: [{ predicateType: 'https://slsa.dev/provenance/v1', bundle: { dsseEnvelope: { payload } } }] }) });
+    assert.deepEqual(r.failures.map(f => f.id), ['provenance-signer']);
+  });
+}
