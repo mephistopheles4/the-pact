@@ -23,10 +23,14 @@ const GIT_KEEP = 'holds a .git entry below its root, which git does not see';
 const SUBMODULE_KEEP = 'holds a submodule, which git will not remove without --force';
 const linkKind = process.platform === 'win32' ? 'junction' : 'dir';
 
-/** git's environment for the fixtures and the cleaner alike: no global or system config, a fixed author. */
+/**
+ * git's environment for the fixtures and the cleaner alike: no system config, a fixed author, and a global config that
+ * turns automatic maintenance off (PACT-327). Since git 2.47 a commit starts it detached, and it changes .git/objects
+ * after the commit returns, under the base fixture's copy and under each test's cleanup.
+ */
 function gitEnv(t) {
   const cfg = join(tempDir(t, 'pact-cleaner-cfg-'), 'gitconfig');
-  writeFileSync(cfg, '');
+  writeFileSync(cfg, '[maintenance]\n\tauto = false\n[gc]\n\tauto = 0\n');
   const env = { ...process.env, GIT_CONFIG_GLOBAL: cfg, GIT_CONFIG_NOSYSTEM: '1', GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.invalid', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.invalid' };
   for (const k of Object.keys(env)) if (/^GIT_(DIR|WORK_TREE|INDEX_FILE|COMMON_DIR)$/i.test(k)) delete env[k];
   return env;
@@ -34,6 +38,8 @@ function gitEnv(t) {
 
 // PACT-311: the base repository (main, one commit) is built once per test process (one per file, node:test's default) and copied into each test's folder; a
 // plain repository holds no path of its own, so each copy is the same repository at a new place.
+// PACT-327: gitEnv turns git's automatic maintenance off, so nothing changes .git/objects under the copy below.
+// baseRepo is kept only once the copy has worked: a copy that failed fails one test, and the next builds afresh.
 let baseRepo = null;
 function base(t, env) {
   if (baseRepo) return baseRepo;
@@ -44,11 +50,17 @@ function base(t, env) {
   writeFileSync(join(dir, 'a.txt'), 'a\n');
   git('add', '.');
   git('commit', '-q', '-m', 'first');
-  baseRepo = mkdtempSync(join(dirname(dir), 'pact-cleaner-base-kept-'));
-  cpSync(dir, baseRepo, { recursive: true });
+  const kept = mkdtempSync(join(dirname(dir), 'pact-cleaner-base-kept-'));
+  try {
+    cpSync(dir, kept, { recursive: true });
+  } catch (e) {
+    rmSync(kept, { recursive: true, force: true });
+    throw e;
+  }
+  baseRepo = kept;
   process.on('exit', () => {
     try {
-      rmSync(baseRepo, { recursive: true, force: true });
+      rmSync(kept, { recursive: true, force: true });
     } catch {}
   });
   return baseRepo;

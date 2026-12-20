@@ -490,12 +490,27 @@ function premiseProblems(files) {
 
 // #356: a control character but a tab or a line feed (C0, DEL and C1, the QA pair's read), a lone carriage return and next line among them, or a Unicode line break.
 const BREAKS = /[\x00-\x08\x0b-\x1f\x7f-\x9f\u2028\u2029]/;
-/** Where the workflow folder breaks the lockdown: the gate workflow's own, the CodeQL and release workflows' allow-lists, every other file's common lockdown, no review workflow, and no other job named after a gate job. */
+// PACT-314 C4: the clef-pins workflow keeps the common lockdown and runs only on its schedule and by hand, so it never blocks a pull request.
+const CLEF_PINS_TRIGGERS = 'runs on triggers other than its schedule and workflow_dispatch';
+/** Where the clef-pins workflow breaks its rules, as plain sentences; empty when it keeps them. */
+function clefPinsProblems(src) {
+  const out = commonProblems(src);
+  let w;
+  try {
+    w = readYaml(codeOf(src));
+  } catch (e) {
+    return [...out, `is not in the YAML the check reads: ${e.message}`];
+  }
+  if (!isMap(w.on) || !same(Object.keys(w.on).sort(), ['schedule', 'workflow_dispatch'])) out.push(CLEF_PINS_TRIGGERS);
+  return out;
+}
+
+/** Where the workflow folder breaks the lockdown: the gate workflow's own, the CodeQL and release workflows' allow-lists, the clef-pins workflow's schedule-only rule, every other file's common lockdown, no review workflow, and no other job named after a gate job. */
 function folderProblems(files) {
   const out = [];
   if (!files.has('gate.yml')) out.push('has no gate.yml');
   for (const [name, src] of files) {
-    const problems = name === 'gate.yml' ? lockdownProblems(src) : name === 'codeql.yml' ? codeqlProblems(src, files.get('gate.yml') ?? '') : name === 'release.yml' ? releaseProblems(src) : commonProblems(src);
+    const problems = name === 'gate.yml' ? lockdownProblems(src) : name === 'codeql.yml' ? codeqlProblems(src, files.get('gate.yml') ?? '') : name === 'release.yml' ? releaseProblems(src) : name === 'clef-pins.yml' ? clefPinsProblems(src) : commonProblems(src);
     out.push(...problems.map(p => `${name} ${p}`));
     if (isReviewFile(name)) out.push(`${name} ${REVIEW_GONE}`);
     // #356: the reader splits lines on a line feed alone, so any other break, or a control character but a tab, could hide a key from it.
@@ -584,6 +599,14 @@ test('a CRLF line ending and a tab are not read as a stray line break', () => {
   assert.ok(!folderProblems(files).includes('other.yml holds a line break or control character other than a line feed'), folderProblems(files).join('\n'));
 });
 
+
+// PACT-314 C4, the family's one bad case: the clef-pins workflow with a push trigger is refused.
+test('bad case: the folder check refuses a clef-pins workflow that runs on push', () => {
+  const files = realFolder();
+  assert.deepEqual(folderProblems(files), [], 'control: the real folder passes');
+  const broken = files.get('clef-pins.yml').replace('  workflow_dispatch:\n', '  workflow_dispatch:\n  push:\n');
+  assert.deepEqual(folderProblems(new Map([...files, ['clef-pins.yml', broken]])), [`clef-pins.yml ${CLEF_PINS_TRIGGERS}`]);
+});
 
 // PACT-102 C4: another workflow file can't take the Node 26 job's name.
 test('bad case: the folder check catches a second workflow file with a job named gate-node26', () => {
