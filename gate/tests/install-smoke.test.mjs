@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { applyBound, home, install, listTree, makeRepo, NPM_HOOK, refused, sharedRepo, total } from './install-harness.mjs';
 import { parseKnown } from '../harnesses.mjs';
-import { contractText, forClaude, lowestRulesCap, REPO } from './text.mjs';
+import { contractText, forClaude, lowestRulesCap, REPO, underRulesCap } from './text.mjs';
 
 // #261 C7
 test('dry run on a clean tree passes and shows Node, the check and the gate', t => {
@@ -133,7 +133,7 @@ test('C1, C3: fresh default-config home install writes workflows/software-delive
   assert.equal(applyBound(repo, h).code, 0);
   const rulesText = readFileSync(join(h, '.claude', 'CLAUDE.md'), 'utf8');
   const limit = lowestRulesCap(parseKnown(readFileSync(join(REPO, 'harnesses', 'known.json'), 'utf8')));
-  assert.ok(Buffer.byteLength(rulesText, 'utf8') < limit, `rules too large: ${Buffer.byteLength(rulesText, 'utf8')} of ${limit}`);
+  assert.ok(underRulesCap(rulesText, limit), `rules too large: ${Buffer.byteLength(rulesText, 'utf8')} of ${limit}`);
   assert.match(rulesText, /\| Software Delivery \(default\) \|/);
   assert.match(rulesText, /`~\/\.pact\/workflows\/software-delivery\.md`/);
   assert.match(rulesText, /`~\/\.pact\/workflows\/social-media-post\.md`/);
