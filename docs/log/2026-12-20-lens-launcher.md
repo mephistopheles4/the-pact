@@ -14,3 +14,4 @@ PACT-352, ticket T1 of PACT-344. On Codex, a lens ran as a subagent of the sessi
   - carrying `shell_environment_policy` and `model_provider`;
   - the process-tree kill, since `spawnSync`'s `timeout` ends Codex at 30 minutes.
 - **Opt-in for now.** The launcher is registered with the other pact tools, which are all opt-in. T2 makes the install put it in place whenever Codex is a harness (the lead's decision 588).
+- **The allow rule is the owner's.** The install writes none (decision 622). The first time a session runs the launcher, Codex asks, and the owner can allow `node <home>/.pact/tools/lens-run.mjs` there. Because the launcher takes no flag of the caller's, a rule on that prefix stays narrow. A session can still set environment before the allowed command, which is noted on PACT-352.
