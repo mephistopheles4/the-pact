@@ -116,7 +116,7 @@ this repo; [`docs/reference.md`](docs/reference.md) says what is here.
   sit between them. A hook's deny reason, which the harness shows as one text,
   says both in it. A new refusal comes with its next step, or the refusal test
   fails. `gate/tests/refusal-next.test.mjs` holds the tools', the install's,
-  the bootstrap's, the builder's and the test runner's refusals to their
+  the bootstrap's, the builder's, the test runner's and `docs/toc.mjs`'s refusals to their
   `NEXT` tables; `guard.test.mjs` and `athanor-guard.test.mjs` hold the
   hooks'.
 - **`.claude/settings.json` and `.claude/hooks/` run in every Claude Code
