@@ -99,6 +99,32 @@ test('#272 C1: an apply first copies what it replaces into a dated backup, whose
   assert.ok(!manifestOf(h, second).entries.some(e => e.path === '.claude/settings.json'), 'settings.json is copied only when the apply writes it');
 });
 
+// PACT-330 C1: lens references install, record, and on a later apply back up a changed one and remove, with a backup, one the commit no longer ships.
+test('PACT-330 C1: references install to .pact/references, and a later apply backs up what it replaces or removes', async t => {
+  const repo = makeRepo(t, root => writeTree(root, { 'pact/references/extra.md': '# Extra\n' }));
+  const h = home(t);
+  const dry = await installInProcess(repo, h);
+  passed(dry);
+  for (const f of ['tests.md', 'extra.md']) assert.match(dry.stdout, new RegExp(`^ {2}\\.pact/references/${f.replace('.', '\\.')}$`, 'm'));
+  passed(await applyBoundInProcess(repo, h));
+  const live = f => join(h, '.pact', 'references', f);
+  for (const f of ['tests.md', 'extra.md']) assert.deepEqual(readFileSync(live(f)), readFileSync(join(repo, 'pact', 'references', f)), f);
+  const recorded = JSON.parse(readFileSync(join(h, '.pact', 'install.json'), 'utf8')).files.map(e => e.path);
+  assert.ok(recorded.includes('.pact/references/tests.md') && recorded.includes('.pact/references/extra.md'), recorded.join('\n'));
+  const testsBefore = readFileSync(live('tests.md'));
+  const first = backups(h);
+  writeFileSync(join(repo, 'pact', 'references', 'tests.md'), `${testsBefore}A changed line.\n`);
+  git(repo, 'rm', '-q', 'pact/references/extra.md');
+  git(repo, 'commit', '-qam', 'change one reference and drop another');
+  passed(await applyBoundInProcess(repo, h));
+  const second = backups(h).find(n => !first.includes(n));
+  assert.ok(second, backups(h).join(' '));
+  assert.equal(readFileSync(live('tests.md'), 'utf8'), `${testsBefore}A changed line.\n`);
+  assert.ok(!existsSync(live('extra.md')), 'the reference the commit no longer ships is removed');
+  assert.deepEqual(readFileSync(join(backupsDir(h), second, '.pact', 'references', 'tests.md')), testsBefore);
+  assert.equal(readFileSync(join(backupsDir(h), second, '.pact', 'references', 'extra.md'), 'utf8'), '# Extra\n');
+});
+
 // ADR 0094: a home install with no configuration renders the pact's default, so its apply carries the rendered hash.
 test('#272 C2: copying a backup back by its manifest returns the home folder to its files before the apply', async t => {
   const repo = sharedRepo();

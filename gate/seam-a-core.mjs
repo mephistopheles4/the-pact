@@ -42,6 +42,8 @@
 // --compact, usage-pause --usage. With its flag on it is listed for install at
 // .pact/hooks/<name>.mjs and must be in the stage; with it off it is not
 // listed.
+// A lens reference is exactly pact/references/<topic>.md (PACT-330), listed
+// for install at .pact/references/<topic>.md; more than REFERENCES_MAX fail.
 // It also holds the settings overlay to gate/settings-allowlist.json, and
 // prints its hash as one SETTINGS line, which the install's merge must match.
 //
@@ -74,6 +76,8 @@ const REVIEW_DIAGRAMS_DEST = '.pact/review-diagrams.md';
 const WORKFLOW_DEFAULT_FILE = 'pact/workflows/software-delivery.md';
 const WORKFLOW_STEM_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const WINDOWS_RESERVED_RE = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/;
+// Lens references (PACT-330).
+const REFERENCES_MAX = 24;
 // The pact's hook script (#482): exactly pact/hooks/<name>.mjs, installed to .pact/hooks/<name>.mjs only with its HOOK_SWITCH flag on.
 const PACT_HOOKS = Object.freeze(['compact-handoff', 'usage-pause']);
 const HOOK_SWITCH = Object.freeze({ 'compact-handoff': 'compact', 'usage-pause': 'usage' });
@@ -576,7 +580,7 @@ function walk(root, top, report) {
 /**
  * One staged file: where it comes from (`file`) and where it installs (`dest`),
  * with what classify() and the agent check learn of it.
- * @typedef {{ file: string, dest: string, part?: string, stem?: string, harness?: string, review?: boolean, workflow?: string, name?: string }} StagedFile
+ * @typedef {{ file: string, dest: string, part?: string, stem?: string, harness?: string, review?: boolean, workflow?: string, reference?: boolean, name?: string }} StagedFile
  */
 
 /**
@@ -662,6 +666,12 @@ function classify(root, report) {
         if (seg.length !== 3) report.fail('workflow-path', rel, null, 'a subfolder in pact/workflows; a playbook is pact/workflows/<id>.md');
         else if (stem === null || !WORKFLOW_STEM_RE.test(stem) || WINDOWS_RESERVED_RE.test(stem)) report.fail('workflow-file-name', rel, null, 'a playbook filename outside lowercase letters, digits and hyphens, 1-64 long, or a reserved Windows device name');
         else installs.push({ file: rel, stem, dest: `.pact/workflows/${seg[2]}`, workflow: stem });
+      } else if (seg[1] === 'references') {
+        const stem = seg.length === 3 && seg[2].endsWith('.md') ? seg[2].slice(0, -3) : null;
+        if (seg.length !== 3) report.fail('reference-path', rel, null, 'a subfolder in pact/references; a reference is pact/references/<topic>.md');
+        else if (stem === null || !WORKFLOW_STEM_RE.test(stem) || WINDOWS_RESERVED_RE.test(stem)) report.fail('reference-file-name', rel, null, 'a reference filename outside lowercase letters, digits and hyphens, 1-64 long, or a reserved Windows device name');
+        else if (installs.filter(i => i.reference).length >= REFERENCES_MAX) report.fail('reference-count', rel, null, `more than ${REFERENCES_MAX} files in pact/references`);
+        else installs.push({ file: rel, dest: `.pact/references/${seg[2]}`, reference: true });
       } else if (seg[1] === 'tools') {
         // A pact tool (#280): exactly pact/tools/<name>.mjs, the name on PACT_TOOLS.
         const stem = seg.length === 3 && seg[2].endsWith('.mjs') ? seg[2].slice(0, -4) : null;

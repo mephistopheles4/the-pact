@@ -1219,6 +1219,23 @@ test('C3: parseRenderLines, checkRenderOutput, checkWorkflowFile, expectedCopySe
   assert.match(liveWf.out, /rename your custom playbook/);
 });
 
+// PACT-330 C1: lens references map to .pact/references/, a bad name pairs with null, and a live file the record does not list refuses.
+test('PACT-330 C1: expectedCopySet and checkNewPaths take lens references as they take playbooks', () => {
+  const copy = core.expectedCopySet(['pact/rules.md', 'pact/review.md', 'pact/references/tests.md', 'pact/references/sub/x.md', 'pact/references/Bad.md', 'pact/references/nul.md'], [], [], false, [CLAUDE]);
+  assert.deepEqual([...copy], [
+    ['pact/rules.md', '@claude/rules'],
+    ['pact/review.md', '.pact/review.md'],
+    ['pact/references/tests.md', '.pact/references/tests.md'],
+    ['pact/references/sub/x.md', null],
+    ['pact/references/Bad.md', null],
+    ['pact/references/nul.md', null],
+  ]);
+  const live = decided(() => core.checkNewPaths(new Map([['.pact/references/tests.md', H('1')]]), null, rel => ({ exists: rel === '.pact/references/tests.md' }), COMMAND_DIRS));
+  assert.deepEqual(live.fails, ['unlisted-live']);
+  assert.match(live.out, /Move it out of the way, then install again\./);
+  assert.doesNotThrow(() => core.checkNewPaths(new Map([['.pact/references/tests.md', H('1')]]), { files: [{ path: '.pact/references/tests.md' }] }, () => ({ exists: true }), COMMAND_DIRS));
+});
+
 // #PACT-141 C4
 test('new command paths: agents keep their first-install behaviour, and a path not live passes', () => {
   assert.doesNotThrow(() => core.checkNewPaths(new Map([['.claude/agents/a.md', H('1')]]), null, () => ({ exists: true }), COMMAND_DIRS));
