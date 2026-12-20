@@ -7,7 +7,7 @@ Moved the neutral multi-harness payload out of `claude/` into `pact/` (`git mv c
 - **Builder, cloud sessions, evals, CI, and `docs/toc.mjs`:** Updated `builder/build.mjs`, `builder/parts.mjs`, `cloud-sessions/gen.mjs` (adding `pact/rules.source.md` refusal in `listPayload`), `cloud-sessions/` shell drivers/templates, `evals/`, `.github/scripts/clef-smoke.mjs` (`import` + `WATCHED`), and `docs/toc.mjs` (`EXCLUDED`). Regenerated `builder/default-config/`, `builder/scriptorium.html`, `cloud-sessions/`, figure SVGs, and doc TOCs.
 - **Docs and gate tests:** Updated active contributor/user docs (`AGENTS.md`, `CLAUDE.md`, `CONTEXT.md`, `README.md`, `docs/reference.md`, `docs/threat-model.md`, `docs/agent-identity.md`, `docs/cleaner.md`, `docs/agents/*`, `docs/install.md` including the `claude/` rollback empty-folder note) and `gate/tests/` (including `copy-list.mjs`, `payload.mjs`, `gate-run.mjs`, `evals.test.mjs`, `workflow.test.mjs`, `guard.test.mjs`), plus `#PACT-147` tests for `kitFolders`, upgrade/rollback, `/scriptorium`-off upgrades, and committed `rules.source.md` refusal.
 
-### Record
+## Record
 
 - `PACT-147` (`docs/spec/0018-move-payload-to-pact.md`)
 - Plan (`7f5f9cc3`)

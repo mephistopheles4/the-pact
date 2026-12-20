@@ -12,6 +12,7 @@
 ## Record
 
 On `PACT-215`, by comment id:
+
 - Plan & Design checkpoints: `c7d331fc`
 - Design round 1: `b12c26b1`
 - Design round 2 (final): `e22fea88`

@@ -8,7 +8,7 @@ Added visual guidance, Everyday/Advanced navigation grouping, a compact dismissi
 - **Playbook switcher, status dots, canvas polish, contrast, and non-occluding legend:** Fixed `#wf-bar` `.av-select` wrapping to one row, stepped down overridden base tier chips when `on the sensitive route` is active, replaced boxy skill pill badges on cards with `.wf-dot` icons beside skill names + `PACT-99` order prefixes (`1 · skill · …`) and neutral `.wf-skill .wf-q b` headings, kept direct vertical bezier `check`/`use` routing, removed raw backticks from `#wf-table` (`<code>`), fixed WCAG AA text/heading contrast and `<button class="wf-x">` keyboard reachability, eliminated `skipped-heading` (`<h1>` -> `<h3>`), and placed `.wf-legend` below `.wf-canvas` so it never covers nodes. Sibling Aviation design system token polish is tracked in Linear `MEPH-30`.
 - **Verification tests (`gate/tests/builder-page.test.mjs`):** Added 4 acceptance tests backing `C1`–`C4` and exported `{ runPreview, skillRunKind, skillStatus, inventoryKnown }` in `pageLogic()`.
 
-### Record
+## Record
 
 - `PACT-143` ([`docs/spec/0021-scriptorium-visual-guidance.md`](https://github.com/mephistopheles4/the-pact/blob/ea956b7ee75e31d6252c3f13e44441d1aee31fb9/docs/spec/0021-scriptorium-visual-guidance.md)), [PR #730](https://github.com/mephistopheles4/the-pact/pull/730) (stacked on PR #729 / `pact-142-multi-workflow-playbook`)
 - Plan (`PACT-143` issue ask)

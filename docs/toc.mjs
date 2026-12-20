@@ -8,8 +8,7 @@
 // lines (100 by default), its table not counted, and outside the exclude list
 // (EXCLUDED by default, below). Its table sits between the TOC_OPEN and
 // TOC_CLOSE lines, just before its first H2, and links each H2 and H3 by
-// GitHub's anchor. In the pact no test or CI job runs --check: run the script
-// after a heading change.
+// GitHub's anchor. Run the script after a heading change.
 //
 // The script is portable (PACT-84): another repo vendors this file
 // unchanged, and its own toc.config.json, beside the file, sets the threshold

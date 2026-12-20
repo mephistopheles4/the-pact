@@ -70,6 +70,7 @@ flowchart LR
 ### Text into a session
 
 **Crosses:**
+
 - tracker text (GitHub issues; the owner's pinned private tracker text in a local session is inside the root of trust and doesn't cross, as `docs/agents/issue-tracker.md` says, and a cloud session reads it as data)
 - outside pull requests read as text
 - a cloned repo's files
@@ -128,6 +129,7 @@ flowchart LR
 ### Code that runs
 
 **Crosses:**
+
 - plugins and skills
 - this repo's publisher
 - CI actions and dependencies, the type checker's npm packages among them
@@ -189,6 +191,7 @@ flowchart LR
 ### Merges and installs
 
 **Crosses:**
+
 - changes merged to `main`
 - the pact installed into `~/.pact`, `~/.claude`, `~/.codex`, `~/.gemini`, `~/.agents/skills`, and a described harness's paths
 
@@ -215,6 +218,7 @@ flowchart LR
 ### What leaves the machine
 
 **Crosses:**
+
 - posts, pull requests, and comments on the tracker
 - messages to cloud or Remote Control sessions
 - an account whose token a session holds, and an agent app's installation token

@@ -7,7 +7,7 @@ Replaced the single-inline workflow stage table in `pact/rules.md` with a multi-
 - **Gate validation and clean kit separation (`gate/`):** Added `/^pact\/workflows\/[^/]+\.md$/` to `BUILDER_KIT_PATTERNS` (`gate/shared.mjs`, `gate/install-core.mjs`); classified `pact/workflows/<id>.md` in `gate/seam-a-core.mjs` (`workflow-path`, `workflow-file-name`, `workflow-file`); added strict `config.json.workflows` schema/block validation, `DIGEST` integration, `workflow-<id>.md` flat render output, and `WORKFLOW` lines in `gate/render-core.mjs`; updated `parseRenderLines`, `checkRenderOutput`, `checkWorkflowFile`, `expectedCopySet`, `checkNewPaths`, `configBlock`, and `securityDefaultsLine` in `gate/install-core.mjs`; preserved untouched repo playbooks in `.pact/builder/pact/workflows/*.md` while installing rendered overrides to `.pact/workflows/<id>.md` in `gate/install-run.mjs`.
 - **Commands, cloud setup, and documentation:** Updated `pact/commands/help.md`, `pact/commands/scriptorium.md`, `cloud-sessions/`, `docs/rule-reasons.md`, `docs/reference.md`, `docs/install.md`, `docs/threat-model.md`, and `CONTEXT.md`.
 
-### Record
+## Record
 
 - `PACT-142` ([`docs/spec/0020-multi-workflow-playbook.md`](https://github.com/mephistopheles4/the-pact/blob/ea956b7ee75e31d6252c3f13e44441d1aee31fb9/docs/spec/0020-multi-workflow-playbook.md)), [PR #729](https://github.com/mephistopheles4/the-pact/pull/729)
 - Plan (`PACT-142` issue description)

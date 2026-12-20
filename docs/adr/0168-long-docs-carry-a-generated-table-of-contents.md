@@ -22,7 +22,7 @@ This is this repo's own choice. It sets no rule for other repos, and the pact te
 ## What it constrains
 
 - A heading change in a covered doc needs `node docs/toc.mjs` in the same change.
-- Anchors follow GitHub's rules as `docs/toc.mjs` computes them. The test checks every in-repo anchor link into a covered doc against them.
+- Anchors follow GitHub's rules as `docs/toc.mjs` computes them. CI's `gate` job runs `docs/toc.mjs --check` on each covered doc's own table, and the Markdown lint's MD051 checks each in-file `#anchor` link (PACT-316). Links into another file's anchors are not checked.
 
 ## What was weighed
 

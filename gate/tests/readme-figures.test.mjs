@@ -1,8 +1,8 @@
 // The README's figures (#202, PACT-158): docs/img/build.mjs renders each
 // figure's source in docs/img/src/ to a single light cotton-vellum SVG. These
 // tests fail when a committed SVG is stale, when a dark variant still sits in
-// docs/img/, when the README points at an image that isn't there, and when a
-// figure's text line would overflow its box. They don't check the figures'
+// docs/img/, and when a figure's text line would overflow its box. Nothing here
+// checks that the README points only at images that exist. They don't check the figures'
 // words against the rules: the "Keep the README in step with the rules" rule
 // does that (owner decision on #202).
 import assert from 'node:assert/strict';

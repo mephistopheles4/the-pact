@@ -86,6 +86,7 @@ only while the tool is on.
 | `linear-app` | Lets each provider's sessions write to Linear as that provider's own Linear app. `mint` reads the app's client id and secret from the provider's password manager, the one signet set it up with, through signet's `run`, by reference, asks Linear's client-credentials grant for the four fixed scopes, checks the scopes and a lifetime of at least 29 days, keeps the token in the platform's secret store through `keystore.mjs`, and revokes the token it replaced. `header` is Claude Code's header helper for the Linear connector: its one line is the header, and it starts a new mint when the token has 3 days or less left. `bridge` is Codex's and Antigravity's Linear connector: it relays JSON-RPC lines to Linear's MCP server with the token, read in-process. `setup` writes each harness's server entry (through `claude mcp`, `codex mcp`, or Antigravity's `mcp_config.json`) and never replaces one that isn't linear-app's without `--replace`; `forget` removes only linear-app's own. `guide` shows, for each provider, what is done and the next step: the Linear app's settings, the item and field names in that manager, and the setup command with the references it found through signet's `list`; it runs no setup itself. `guide`, `status` and `forget` print no value. It needs `signet` on. A session may run any of its modes, since access is controlled in Linear; the help asks it to run `setup`, `mint` and `forget` only on the owner's word. [linear-app.md](linear-app.md) |
 
 **The key store and the argument reader are modules, not tools.** `pact/tools/keystore.mjs` and `pact/tools/args.mjs` have no command and do nothing when imported, and the `tools` list never names them. `args.mjs` reads a command line through `node:util` `parseArgs`; the test runner loads it from the repo too.
+
 - **Who gets them:** `PACT_MODULES`, in `gate/install-core.mjs` and again in `gate/shared.mjs`, names the tools that load each. The install copies and removes it with them. A new tool needs a row there and in `NAMESPACES`.
 - **Namespaces:** a tool can name only targets under `the-pact/<its namespace>/`; any other refuses `store`. The one exception is deleting `pass-cli`'s own session key, by its exact name, on Windows.
 - **A backend** offers `read`, `write`, `delete` and `list`. `read` answers "nothing stored" only when the store says so, and any other failure refuses. A secret goes through standard input or output, never an argument, and nothing the store's program prints is shown. Keychain and Secret Service writes are read back, since `security -i` exits 0 whatever its command did.
@@ -143,7 +144,7 @@ Software Delivery (`~/.pact/workflows/software-delivery.md`) runs the same six s
 
 **Exit codes:** 1 when `--check` finds a table off, or when a run meets a table's opening marker with no closing one. 2, with nothing written, on a bad config, a copy with no config, or a folder outside a git work tree.
 
-Nothing in this repo's own CI or tests fails on a stale table. Run `node docs/toc.mjs` after a heading change; `--check` lists what is off.
+In this repo, CI's `gate` job runs `--check` and fails on a stale or missing table. Run `node docs/toc.mjs` after a heading change; `--check` lists what is off.
 
 ## What never goes in here
 
