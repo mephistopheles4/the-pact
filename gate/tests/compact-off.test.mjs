@@ -5,7 +5,7 @@ import { readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { config, files, live, windowCfg, withoutNotice, writeLive } from './compact-harness.mjs';
-import { applyBound, home, install, makeRepo, sharedRepo } from './install-harness.mjs';
+import { applyBound, applyBoundInProcess, home, installInProcess, makeRepo, sharedRepo } from './install-harness.mjs';
 
 // C3: Off against a repo with no hooks feature at all (the payload as it was: no compact-handoff script, an overlay without the hooks block), installed with the same Off.
 // usage-pause.mjs stays in the payload: it follows its own switch, which windowCfg turns off.
@@ -14,7 +14,7 @@ for (const [name, ownerLive] of [
   ['a live file with no hooks', { permissions: { allow: ['Read'] }, theme: 'dark' }],
   ['a live file with owner hooks, one on an event of its own and an empty list', { hooks: { PostToolUse: [{ hooks: [{ type: 'command', command: 'echo', args: ['mine'] }] }, { hooks: [{ type: 'command', command: 'node', args: ['/elsewhere/compact-handoff.mjs', '400000'], timeout: 15 }] }], Notification: [] } }],
 ]) {
-  test(`#482 C3: Off installs what the pact installed without the feature, and on then off restores it (${name})`, t => {
+  test(`#482 C3: Off installs what the pact installed without the feature, and on then off restores it (${name})`, async t => {
     const repo = sharedRepo();
     const base = makeRepo(t, root => {
       const p = join(root, 'pact', 'settings.overlay.json');
@@ -34,11 +34,11 @@ for (const [name, ownerLive] of [
     const onRules = readFileSync(join(a, '.claude', 'CLAUDE.md'), 'utf8');
     config(a, windowCfg(0));
     // The Off dry run names what it removes.
-    const dry = install(repo, a);
+    const dry = await installInProcess(repo, a);
     assert.match(dry.stdout, /^ {2}- autoCompactWindow$/m, dry.out);
     for (const e of ['PostToolUse', 'UserPromptSubmit', 'Stop', 'PreCompact', 'SessionStart']) assert.match(dry.stdout, new RegExp(`^ {2}hook ${e}: removed$`, 'm'), dry.out);
     assert.doesNotMatch(dry.stdout, /yours, not checked\): [^\n]*autoCompactWindow/, dry.out);
-    const off = applyBound(repo, a);
+    const off = await applyBoundInProcess(repo, a);
     assert.equal(off.code, 0, off.out);
     // The owner's hooks stand as they were written, an empty list included, whatever the other side did.
     if (ownerLive.hooks) assert.deepEqual(live(a).hooks, ownerLive.hooks);
@@ -48,7 +48,7 @@ for (const [name, ownerLive] of [
     assert.notEqual(offRules, onRules);
     assert.equal(withoutNotice(offRules), withoutNotice(onRules));
     config(b, windowCfg(0));
-    assert.equal(applyBound(base, b).code, 0);
+    assert.equal((await applyBoundInProcess(base, b)).code, 0);
     assert.equal(readFileSync(join(a, '.claude', 'settings.json'), 'utf8'), readFileSync(join(b, '.claude', 'settings.json'), 'utf8'));
     assert.deepEqual(files(a), files(b));
     for (const p of files(a)) assert.deepEqual(readFileSync(join(a, p)), readFileSync(join(b, p)), p);
@@ -58,30 +58,30 @@ for (const [name, ownerLive] of [
 }
 
 // C4
-test('#482 C4: a window off the range or its step, and a value that is no number, are refused at render and at install', t => {
+test('#482 C4: a window off the range or its step, and a value that is no number, are refused at render and at install', async t => {
   const repo = sharedRepo();
   for (const bad of [99999, 50000, 1000001, 1100000, 410001, 400000.5, -1, '400000', true, null]) {
     const h = home(t);
     config(h, windowCfg(bad));
-    const r = install(repo, h);
+    const r = await installInProcess(repo, h);
     assert.notEqual(r.code, 0, `${JSON.stringify(bad)}\n${r.out}`);
     assert.match(r.stdout, /FAIL config-value: .*auto-compact-window must be 0, or a whole number from 100000 to 1000000 in steps of 10000 \(400000 when unset\)/, `${JSON.stringify(bad)}\n${r.out}`);
   }
   for (const ok of [0, 100000, 400000, 410000, 1000000]) {
     const h = home(t);
     config(h, windowCfg(ok));
-    const r = install(repo, h);
+    const r = await installInProcess(repo, h);
     assert.equal(r.code, 0, `${ok}\n${r.out}`);
   }
 });
 
 // C11
-test('#482 C11: the dry run warns once per event for a hook the pact did not install, and names the window only when the configuration sets it', t => {
+test('#482 C11: the dry run warns once per event for a hook the pact did not install, and names the window only when the configuration sets it', async t => {
   const repo = sharedRepo();
   const h = home(t);
   const owner = { hooks: [{ type: 'command', command: 'echo' }] };
   writeLive(h, { hooks: { Stop: [owner, owner], PostToolUse: [owner] } });
-  const dry = install(repo, h);
+  const dry = await installInProcess(repo, h);
   assert.equal(dry.code, 0, dry.out);
   const warns = dry.stdout.split('\n').filter(l => l.includes('hook the pact did not install'));
   assert.deepEqual(warns.map(l => l.trim()).sort(), ['WARN: settings.json holds a hook the pact did not install: PostToolUse', 'WARN: settings.json holds a hook the pact did not install: Stop']);
@@ -90,15 +90,15 @@ test('#482 C11: the dry run warns once per event for a hook the pact did not ins
   assert.doesNotMatch(dry.stdout, /yours, not checked\): [^\n]*\bhooks\b/, 'hooks is not one of the yours');
   // A user configuration that leaves the key unset names it no more than none does.
   config(h, {});
-  const unset = install(repo, h);
+  const unset = await installInProcess(repo, h);
   assert.equal(unset.code, 0, unset.out);
   assert.doesNotMatch(unset.stdout, /sets auto-compact-window/, unset.out);
   config(h, windowCfg(500000));
-  const set = install(repo, h);
+  const set = await installInProcess(repo, h);
   assert.match(set.stdout, /^ {2}WARN: the user configuration sets auto-compact-window to 500000\.$/m, set.out);
   // The pact's own hooks, once installed, draw no warning.
-  assert.equal(applyBound(repo, h).code, 0);
-  const last = install(repo, h);
+  assert.equal((await applyBoundInProcess(repo, h)).code, 0);
+  const last = await installInProcess(repo, h);
   assert.equal(last.code, 0, last.out);
   assert.doesNotMatch(last.stdout, /did not install: (UserPromptSubmit|PreCompact|SessionStart)/, last.out);
 });

@@ -24,7 +24,8 @@
 // command's status otherwise; the other modes exit 2 for a usage fault and 1
 // for any other refusal.
 //
-// Node 24 or later, ESM. Every side
+// Node 24 or later, ESM. setup reads the token through @inquirer/password,
+// one of the pact's npm packages (pact/deps). Every side
 // effect goes through one `io` object, so a test injects fakes. Importing this
 // file does nothing; main runs only when it is the entry script.
 
@@ -33,7 +34,9 @@ import { spawn as spawnAsync, spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import { constants as osConstants, tmpdir, userInfo } from 'node:os';
 import { isAbsolute, join, parse, resolve } from 'node:path';
+import { PassThrough, Writable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
+import { DEPS_NEXT, depsRequire } from '../deps-load.mjs';
 import { readArgs } from './args.mjs';
 import { Refusal, deletePassCliKey, envGet, keyFolder, keyFolderInUse, makeStore, tidyKeyFolder } from './keystore.mjs';
 
@@ -71,6 +74,7 @@ export const REASONS = Object.freeze({
   cloud: 'a cloud session keeps no Proton Pass token',
   'node-debug': 'NODE_DEBUG is set: Node would print the login\'s environment, with the token, to stderr',
   tty: 'setup reads the token from a terminal only: run it in your own terminal',
+  deps: "setup's prompt package, @inquirer/password, would not load from the pact's npm packages",
   'token/shape': 'that is not a Proton Pass access token (pst_<token>::<key>)',
   'token/missing': 'this provider has no token: run setup in your own terminal',
   'pass-cli/missing': 'pass-cli is not where setup found it, or setup has not run: run setup again',
@@ -110,6 +114,7 @@ export const NEXT = Object.freeze({
   cloud: "NEXT: a cloud session gets no secret through signet. Hand the step that needs it back to the owner's local session.",
   'node-debug': 'NEXT: unset NODE_DEBUG in the shell that runs signet, then run it again.',
   tty: 'NEXT: the owner runs setup in their own terminal; a session never pastes or pipes the token.',
+  deps: DEPS_NEXT,
   'token/shape': "NEXT: copy the agent identity's access token from Proton Pass again, whole, and paste it at setup's prompt.",
   'token/missing': `NEXT: the owner runs ${SIGNET} setup --provider <p> in their own terminal; then run again.`,
   'pass-cli/missing': `NEXT: the owner runs ${SIGNET} setup --provider <p> again, with --pass-cli <path> if pass-cli is not on PATH.`,
@@ -187,46 +192,71 @@ function runThrough(file, args, { cwd, env, onSignal }) {
   });
 }
 
+// The prompt package, through the pact's one loader (pact/deps in a clone, ~/.pact/deps installed).
+/** @type {any} */
+let password = null;
+
+/** Loads @inquirer/password now. setup calls it before it prints anything, so a missing package never refuses with the prompt already up. */
+export function loadPrompt() {
+  if (password !== null) return;
+  try {
+    password = depsRequire('@inquirer/password').default;
+  } catch {
+    throw new Refusal('deps');
+  }
+}
+
 /**
- * Read one line from the terminal with echo off: raw mode, and nothing typed is written back.
+ * Read one line from the terminal with echo off, through @inquirer/password.
+ * The prompt reads a stream of signet's own, which passes the terminal's
+ * input on, so signet adds and removes every listener the terminal gets, and
+ * readline's keypress decoder never stays on it. readline turns raw mode on
+ * through it when the prompt starts, before the first render and before the
+ * terminal is read; what the prompt renders goes to a sink, so nothing typed,
+ * masked or not, reaches the screen, and setup's own prompt on stderr is the
+ * only one. Its mask toggle (Ctrl+T) is off. Ctrl+C, Ctrl+D or Ctrl+Z anywhere
+ * in the line, and the end of input refuse.
  * @param {any} [input]
  * @param {(s: string) => any} [write]
  * @returns {Promise<string>}
  */
-export function readHidden(input = process.stdin, write = s => process.stderr.write(s)) {
-  return new Promise((resolve, reject) => {
-    let text = '';
-    const finish = ok => {
-      input.off('data', onData);
-      try {
-        input.setRawMode(false);
-      } catch {
-        // not a terminal any more
-      }
-      input.pause();
-      write('\n');
-      if (ok) resolve(text);
-      else reject(new Refusal('tty'));
-    };
-    const onData = chunk => {
-      for (const ch of String(chunk)) {
-        if (ch === '\r' || ch === '\n') return finish(true);
-        if (ch === '\u0003' || ch === '\u0004') return finish(false);
-        if (ch === '\u007f' || ch === '\b') text = text.slice(0, -1);
-        else text += ch;
-      }
-      return undefined;
-    };
-    try {
-      input.setRawMode(true);
-    } catch {
-      reject(new Refusal('tty'));
-      return;
-    }
+export async function readHidden(input = process.stdin, write = s => process.stderr.write(s)) {
+  loadPrompt();
+  /** @type {any} */
+  const relay = Object.assign(new PassThrough(), { isTTY: true, isRaw: false });
+  relay.setRawMode = (/** @type {boolean} */ on) => {
+    input.setRawMode(on);
+    relay.isRaw = on;
+    return relay;
+  };
+  const sink = new Writable({ write: (_chunk, _enc, done) => done() });
+  const onData = (/** @type {any} */ chunk) => {
+    const text = String(chunk);
+    // Ctrl+D ends the read anywhere in the line; so does Ctrl+Z, which readline would take as a suspend and never resume from.
+    if (/[\u0004\u001a]/.test(text)) relay.end();
+    else relay.write(text);
+  };
+  const onEnd = () => relay.end();
+  try {
+    const answer = password({ message: '', mask: false, toggleMask: false }, { input: relay, output: sink });
     input.setEncoding('utf8');
     input.on('data', onData);
+    input.on('end', onEnd);
     input.resume();
-  });
+    return await answer;
+  } catch {
+    throw new Refusal('tty');
+  } finally {
+    input.off('data', onData);
+    input.off('end', onEnd);
+    input.pause();
+    try {
+      input.setRawMode(false);
+    } catch {
+      // not a terminal any more
+    }
+    write('\n');
+  }
 }
 
 /**
@@ -251,6 +281,7 @@ export function realIo(overrides = {}) {
     fs,
     terminal: () => Boolean(process.stdin.isTTY && process.stderr.isTTY),
     readHidden,
+    loadPrompt,
     out: s => process.stdout.write(s),
     err: s => process.stderr.write(s),
     ...overrides,
@@ -669,6 +700,8 @@ const needPlatform = io => {
 /** setup: the owner's own step, in their own terminal. */
 async function setup(io, p, b, { store, passCli }) {
   if (!io.terminal()) refuse('tty');
+  // The prompt package loads before any line is printed (PACT-294).
+  io.loadPrompt();
   // Which store takes the token, before any spawn or file write.
   let makeFolder = false;
   if (store === 'file') {

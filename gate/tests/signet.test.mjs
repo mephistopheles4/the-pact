@@ -7,11 +7,14 @@ import { spawn, spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
+import { pathToFileURL } from 'node:url';
 import { join, parse } from 'node:path';
+import { PassThrough } from 'node:stream';
 import { test } from 'node:test';
 import { BACKENDS, FORBIDDEN_ARGS, HELP, NEXT, NODE_OPTIONS_CARRIER, OP_PIN_TARGET, PIN_TARGET, REASONS, configFile, dataDir, insideHere, logFile, main, opConfigDir, opPinFile, opTokenTarget, passCliKeyName, pinFile, readHidden, refusalLines, sessionDir, tokenTarget } from '../../pact/tools/signet.mjs';
+import { Refusal } from '../../pact/tools/keystore.mjs';
 import { REPO } from './text.mjs';
-import { tempDir } from './tree.mjs';
+import { tempDir, writeTree } from './tree.mjs';
 
 const SIGNET = join(REPO, 'pact', 'tools', 'signet.mjs');
 const TOKEN = 'pst_abcdefghijklmnop::KEYabcdefghijkl';
@@ -59,6 +62,11 @@ function world(t, { env = {} } = {}) {
     sleep: async () => state.onSleep?.(),
     terminal: () => true,
     readHidden: async () => state.token ?? TOKEN,
+    // The lines setup had printed when it loaded the prompt package.
+    loadPrompt: () => {
+      state.loadedAfter = err.length;
+      if (state.noPrompt) throw new Refusal('deps');
+    },
     out: s => out.push(s),
     err: s => err.push(s),
     credStore,
@@ -352,27 +360,76 @@ test('a missing pin refuses pass-cli/missing, and setup refuses a program not na
   assert.equal(w5.spawns.length, 0);
 });
 
-// C4: the token is read in raw mode, and nothing typed is written back.
-test('setup reads the token with echo off: raw mode on before any key, nothing typed written back, raw mode off after', async () => {
-  const calls = [];
-  let onData = null;
-  const input = {
-    setRawMode: on => calls.push(`raw ${on}`),
-    setEncoding: () => {},
-    on: (event, f) => (calls.push(`on ${event}`), (onData = f)),
-    off: () => calls.push('off'),
-    resume: () => calls.push('resume'),
-    pause: () => calls.push('pause'),
-  };
+// C4, PACT-294 row 18: the token is read through @inquirer/password, in raw mode, and nothing typed is written back.
+/** A terminal's input: a stream that says it is a TTY and logs each raw-mode change with whether anything was reading it yet. */
+function ttyInput() {
+  const s = new PassThrough();
+  const log = [];
+  Object.assign(s, { isTTY: true, setRawMode: on => (log.push(`raw ${on}, read ${s.listenerCount('data') > 0}`), s) });
+  return { s, log };
+}
+const listeners = s => s.eventNames().map(e => `${String(e)} ${s.listenerCount(e)}`).sort();
+// signal-exit hooks these signals and process.emit while a prompt runs, and must give them all back.
+const processListeners = () => [...['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGQUIT', 'exit'].map(e => process.listenerCount(e)), process.emit];
+// The prompt starts one setImmediate after it is called, and drops keys that come sooner; an immediate queued after it runs after it.
+const tick = () => new Promise(r => setImmediate(r));
+
+test('setup reads the token with echo off: raw mode on before the prompt renders or reads a key, nothing typed written back, raw mode off and no listener left after', async () => {
+  const { s, log } = ttyInput();
+  const before = [listeners(s), processListeners()];
   const written = [];
-  const read = readHidden(input, s => written.push(s));
-  onData('pst_ab');
-  onData(`c${String.fromCharCode(127)}d::key\r`);
+  const read = readHidden(s, w => written.push(w));
+  assert.deepEqual(log, ['raw true, read false'], 'raw mode is on before readHidden returns, so before the first render');
+  await tick();
+  s.write('pst_ab');
+  s.write(`c${String.fromCharCode(127)}d::key\r`);
   assert.equal(await read, 'pst_abd::key');
-  assert.deepEqual(calls, ['raw true', 'on data', 'resume', 'off', 'raw false', 'pause']);
+  assert.equal(log.at(-1), 'raw false, read false');
   assert.deepEqual(written, ['\n'], 'nothing typed is echoed');
-  const refused = readHidden({ ...input, setRawMode: () => { throw new Error('not a terminal'); } }, () => {});
-  await assert.rejects(refused, e => e.id === 'tty');
+  assert.deepEqual([listeners(s), processListeners()], before, 'no listener is left on the input or the process');
+  const notTty = ttyInput().s;
+  notTty.setRawMode = () => { throw new Error('not a terminal'); };
+  await assert.rejects(readHidden(notTty, () => {}), e => e.id === 'tty');
+});
+
+test('setup refuses the token on Ctrl+D, at the start of a line or after text, on the end of input, on Ctrl+C and on Ctrl+Z, leaving no listener', async () => {
+  const cases = [['Ctrl+D', s => s.write('\u0004')], ['Ctrl+D after text', s => s.write('pst_a\u0004')], ['the end of input', s => s.end()], ['Ctrl+C', s => s.write('\u0003')], ['Ctrl+Z', s => s.write('pst_a\u001a')]];
+  for (const [name, feed] of cases) {
+    const { s, log } = ttyInput();
+    const before = [listeners(s), processListeners()];
+    const read = readHidden(s, () => {});
+    await tick();
+    feed(s);
+    await assert.rejects(read, e => e.id === 'tty', name);
+    assert.equal(log.at(-1), 'raw false, read false', name);
+    assert.deepEqual([listeners(s), processListeners()], before, name);
+  }
+  // Control: Ctrl+T, the package's mask toggle, is off, so it neither shows the token nor stops the read.
+  const { s } = ttyInput();
+  const read = readHidden(s, () => {});
+  await tick();
+  s.write('ab\u0014cd\r');
+  assert.equal(await read, 'abcd');
+});
+
+test('setup loads the prompt package before it prints a line, and refuses with the NEXT line that installs it when it will not load', async t => {
+  const w = world(t);
+  w.state.noPrompt = true;
+  assert.equal(await main(['setup', '--provider', 'claude'], w.io), 1);
+  assert.equal(w.state.loadedAfter, 0, 'nothing was printed before the load');
+  assert.equal(refusal(w), `signet: ${REASONS.deps}`);
+  assert.ok(!w.err.some(l => l.includes('paste the')), 'no prompt is printed');
+  // A signet with no packages beside it refuses so, for real.
+  const tools = join(tempDir(t, 'pact-signet-deps-'), 'tools');
+  writeTree(tools, { ...Object.fromEntries(['signet.mjs', 'args.mjs', 'keystore.mjs'].map(f => [f, readFileSync(join(REPO, 'pact', 'tools', f), 'utf8')])), '../deps-load.mjs': readFileSync(join(REPO, 'pact', 'deps-load.mjs'), 'utf8') });
+  const copy = await import(pathToFileURL(join(tools, 'signet.mjs')).href);
+  assert.throws(() => copy.loadPrompt(), e => e.id === 'deps');
+  // Control: with the package there, setup's own prompt is still the one on stderr, after the load.
+  w.state.noPrompt = false;
+  w.err.length = 0;
+  assert.equal(await main(['setup', '--provider', 'claude'], w.io), 0, w.err.join(''));
+  assert.equal(w.state.loadedAfter, 0);
+  assert.ok(w.err.some(l => l.includes('paste the Proton Pass token for claude')), w.err.join(''));
 });
 
 // NODE_DEBUG in signet's own environment would print the login's token, so every mode but

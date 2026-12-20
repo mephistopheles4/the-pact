@@ -469,6 +469,14 @@ const READER = [
   ['text after the value', 'settings-read', json => `${json} x`],
   ['a byte-order mark', 'settings-read', json => `﻿${json}`],
   ['a single-quoted string', 'settings-read', json => json.replace('{', "{'q': 1,")],
+  // PACT-294: jsonc-parser reads comments unless told not to; the reader refuses them. The cap is 64 deep, a value's depth counted as before.
+  ['a line comment', 'settings-read', json => json.replace('{', '{ // x\n')],
+  ['a block comment', 'settings-read', json => json.replace('{', '{ /* x */')],
+  ['an empty list 64 deep (passes the reader)', null, json => json.replace('{', `{"deep": ${'['.repeat(64)}${']'.repeat(64)},`)],
+  ['an empty list 65 deep', 'settings-read', json => json.replace('{', `{"deep": ${'['.repeat(65)}${']'.repeat(65)},`)],
+  ['a number 64 deep (passes the reader)', null, json => json.replace('{', `{"deep": ${'['.repeat(63)}1${']'.repeat(63)},`)],
+  ['a number 65 deep', 'settings-read', json => json.replace('{', `{"deep": ${'['.repeat(64)}1${']'.repeat(64)},`)],
+  ['one key in two sibling objects (passes the reader)', null, json => json.replace('{', '{"sib": [{"k": 1}, {"k": 2}],')],
 ];
 
 for (const [name, rule, defect] of READER) {
