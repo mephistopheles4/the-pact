@@ -15,6 +15,7 @@ import { createHash } from 'node:crypto';
 import { closeSync, existsSync, lstatSync, openSync, readFileSync, readSync, readdirSync } from 'node:fs';
 import { dirname, isAbsolute, join, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { envGlob } from './env-glob.mjs';
 
 /** The longest command the guard reads; a longer one is refused, so a huge command can't outrun the hook's timeout. */
 export const COMMAND_MAX = 1024 * 1024;
@@ -2090,9 +2091,6 @@ function tomlLineStrings(text) {
   const items = inner.split(',').map(s => tomlLineString(s.trim()));
   return items.every(s => s !== null) ? /** @type {string[]} */ (items) : null;
 }
-
-/** Codex's include test: a glob with `*` and `?`. */
-const envGlob = (/** @type {string} */ pattern, /** @type {string} */ key) => new RegExp(`^${pattern.split('').map(c => (c === '*' ? '.*' : c === '?' ? '.' : c.replace(/[.+^${}()|[\]\\]/g, '\\$&'))).join('')}$`, 'i').test(key);
 
 /**
  * Codex's config file as its environment reads (PACT-254 S5.2, PACT-260): the `[shell_environment_policy.set]`

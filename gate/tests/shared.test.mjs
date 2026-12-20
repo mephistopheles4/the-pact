@@ -23,7 +23,6 @@ const MOVED = [
   'isRefused',
   'scanText',
   // the strict JSON reader
-  'JSON_SCALAR_RE',
   'JSON_DEPTH_MAX',
   'readStrictJson',
   // the safe-path test and the name filter
@@ -64,9 +63,9 @@ test('bad case: a copy planted back into seam A is caught', () => {
   assert.deepEqual(ownCopies(planted), ['MAX_BYTES', 'scanText']);
 });
 
-test('the shared module loads only node: built-ins, and nothing from the gate', () => {
+test("the shared module loads only node: built-ins and the pact's package loader, and nothing from the gate", () => {
   const imports = readFileSync(SHARED, 'utf8')
     .split('\n')
     .filter(l => /^\s*import\b/.test(l) || /\bimport\s*\(|\brequire\s*\(/.test(l));
-  for (const line of imports) assert.match(line, /^import \{[A-Za-z0-9_, ]+\} from 'node:[a-z]+';$/, line);
+  for (const line of imports) assert.match(line, /^import \{[A-Za-z0-9_, ]+\} from '(?:node:[a-z]+|\.\.\/pact\/deps-load\.mjs)';$/, line);
 });

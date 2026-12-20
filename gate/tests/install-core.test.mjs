@@ -2148,9 +2148,9 @@ test('harness guard flags, guard copy set, guard table payload, and summary line
   assert.equal(core.harnessArg([CLAUDE, codex], { guard: true, claudeGuard: true }), 'claude:rules+agents+commands+guard,codex:rules+guard');
   assert.equal(core.harnessArg([CLAUDE, codex], { guard: true, claudeGuard: false }), 'claude:rules+agents+commands,codex:rules+guard');
 
-  const guardStaged = ['pact/rules.md', 'pact/guard/guard.mjs', 'pact/guard/claude.mjs', 'pact/guard/codex.mjs', 'pact/guard/antigravity.mjs'];
+  const guardStaged = ['pact/rules.md', 'pact/guard/guard.mjs', 'pact/guard/env-glob.mjs', 'pact/guard/claude.mjs', 'pact/guard/codex.mjs', 'pact/guard/antigravity.mjs'];
   assert.equal(core.expectedCopySet(guardStaged, [], [], false, [CLAUDE], false, false).some(([rel]) => rel.startsWith('pact/guard/')), false);
-  assert.equal(core.expectedCopySet(guardStaged, [], [], false, [CLAUDE], false, true).filter(([rel]) => rel.startsWith('pact/guard/')).length, 4);
+  assert.equal(core.expectedCopySet(guardStaged, [], [], false, [CLAUDE], false, true).filter(([rel]) => rel.startsWith('pact/guard/')).length, 5);
 
   const tableOff = JSON.parse(core.guardTableText([{ id: 'r', decision: 'deny' }], null));
   assert.deepEqual(tableOff, { rules: [{ id: 'r', decision: 'deny' }] });

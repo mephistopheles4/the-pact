@@ -5,10 +5,11 @@
 // built at runtime from pieces, so this source holds no credential shape.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, readdirSync, symlinkSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { NEXT_FOR, makeGh, post, scan } from '../../pact/tools/poster.mjs';
+import { pathToFileURL } from 'node:url';
+import { NEXT_FOR, makeGh, normalise, post, scan } from '../../pact/tools/poster.mjs';
 import { postDoc, postOld, sent, sentWithAsk } from './poster-post.mjs';
 import { childEnv } from './gate-run.mjs';
 import { REPO, assertFails, assertPasses } from './text.mjs';
@@ -784,6 +785,15 @@ const pageOnly = text => inBody('<!-- x\n\n' + text + '\n\n-->');
     { id: '394-C6-form-feed', plant: inBody(GH_TOKEN_SHAPE.slice(0, 10) + '&#12;' + GH_TOKEN_SHAPE.slice(10)), fails: ['secret/env'], why: 'a control character the page drops' },
     { id: '394-C9-mark-fold', plant: inBody(GH_TOKEN_SHAPE.slice(0, 10) + '**' + GH_TOKEN_SHAPE.slice(10, 20) + '**' + GH_TOKEN_SHAPE.slice(20)), fails: ['secret/env'], why: 'bold marks inside the shape' },
     { id: '394-C26-html-block-nbsp', plant: tree => ({ ...tree, 'body.md': 'A plain body.\n\n<div>\n' + GH_TOKEN_SHAPE.slice(0, 10) + '&ZeroWidthSpace;' + GH_TOKEN_SHAPE.slice(10, 20) + '<b c' + String.fromCharCode(0xa0) + '="x">' + GH_TOKEN_SHAPE.slice(20) + '\n</div>\n' }), fails: ['secret/env'], why: 'a tag with a no-break space before =, which the HTML parser reads in an HTML block' },
+    // PACT-294: the HTML5 names come from the entities package; the numbers and the floor's folds stay the scan's own, in every copy.
+    { id: '294-no-semicolon-and-bold', plant: tree => ({ ...tree, 'body.md': 'A plain body.\n\n<div>\n' + GH_TOKEN_SHAPE.slice(0, 10) + '&#8203' + '**' + GH_TOKEN_SHAPE.slice(10, 20) + '**' + GH_TOKEN_SHAPE.slice(20) + '\n</div>\n' }), fails: ['secret/env'], why: 'a number with no semicolon, which an HTML block decodes, beside bold marks' },
+    // A name whose value shows on the page builds no tag or link in the scan's copy: only names that hide a character are decoded beyond the floor.
+    { id: '294-name-closes-a-tag', plant: inBody('<b x ' + GH_TOKEN_SHAPE.slice(0, 10) + '**' + GH_TOKEN_SHAPE.slice(10, 20) + '**' + GH_TOKEN_SHAPE.slice(20) + '&nvgt; a < b'), fails: ['secret/env'], why: 'HTML5 decodes &nvgt; to > and a mark, which would close a tag around the secret in the scan only; the < after it keeps the tag from closing on a later > in the body' },
+    { id: '294-name-folds-to-a-tag', plant: inBody('&lt;&bopf; x ' + GH_TOKEN_SHAPE.slice(0, 10) + '&ZeroWidthSpace;' + GH_TOKEN_SHAPE.slice(10) + '&gt;'), fails: ['secret/env'], why: 'NFKC folds the decoded &bopf; to b, which would make a tag around the secret in the scan only' },
+    { id: '294-names-make-a-link', plant: inBody('&lbrack;x&rbrack;&lpar;' + GH_TOKEN_SHAPE.slice(0, 10) + '**' + GH_TOKEN_SHAPE.slice(10, 20) + '**' + GH_TOKEN_SHAPE.slice(20) + '&rpar;'), fails: ['secret/env'], why: 'decoded brackets and parentheses would make a link whose address the scan drops' },
+    { id: '294-zero-padded-number', plant: tree => ({ ...tree, 'body.md': 'A plain body.\n\n<div>\n' + GH_TOKEN_SHAPE.slice(0, 10) + '&#00008203;' + GH_TOKEN_SHAPE.slice(10) + '\n</div>\n' }), fails: ['secret/env'], why: 'an HTML block reads any number of leading zeros' },
+    { id: '294-legacy-shy', plant: tree => ({ ...tree, 'body.md': 'A plain body.\n\n<div>\n' + GH_TOKEN_SHAPE.slice(0, 10) + '&shy' + GH_TOKEN_SHAPE.slice(10) + '\n</div>\n' }), fails: ['secret/env'], why: 'an HTML block decodes the legacy &shy with no semicolon' },
+    { id: '294-c1-control-number', plant: inBody(GH_TOKEN_SHAPE.slice(0, 10) + '&#128;' + GH_TOKEN_SHAPE.slice(10)), fails: ['secret/env'], why: 'a number in U+0080 to U+009F stays a control character the strip removes, never the Windows-1252 character HTML5 maps it to' },
     { id: 'in-a-fence', plant: inBody('\n```\n' + ENV_SECRET + '\n```\n'), fails: ['secret/env'], why: 'a secret in a code block is still a secret' },
   ];
   test('poster scan: base passes', async t => assertPasses(await run(base(), t)));
@@ -794,6 +804,7 @@ const pageOnly = text => inBody('<!-- x\n\n' + text + '\n\n-->');
       await everyRow(res, t);
     });
   }
+  test("poster scan: the floor's dash fold comes before HTML5's U+2010", () => assert.equal(normalise('a&dash;b'), 'a-b'));
   test('poster scan: base passes after the rows', async t => assertPasses(await run(base(), t)));
 }
 
@@ -842,8 +853,6 @@ test('C4: a secret split by a hidden name, a link or a control character in a ta
     '394-C22-filtered-tag-name': inBody('<Title x="' + GH_TOKEN_SHAPE.slice(0, 10) + '<i></i>' + GH_TOKEN_SHAPE.slice(10) + '">'),
     // A tag shape with a no-break space, which the grammar rejects.
     '394-C23-non-ascii-tag-space': inBody('<b y="1"' + String.fromCharCode(0xa0) + 'x="' + GH_TOKEN_SHAPE.slice(0, 10) + '<i></i>' + GH_TOKEN_SHAPE.slice(10) + '">'),
-    // A legacy name with no semicolon, in an HTML block.
-    '394-C21-legacy-no-semicolon': tree => ({ ...tree, 'body.md': 'A plain body.\n\n<div>\n' + GH_TOKEN_SHAPE.slice(0, 10) + '&shy' + GH_TOKEN_SHAPE.slice(10) + '\n</div>\n' }),
     // Raw HTML the page hides, as its grammar reads it.
     '394-C17-raw-html-grammar': pageOnly(GH_TOKEN_SHAPE.slice(0, 8) + '<span title="x>y"></span>' + GH_TOKEN_SHAPE.slice(8, 16) + '<?x y?>' + GH_TOKEN_SHAPE.slice(16, 24) + '<!X y>' + GH_TOKEN_SHAPE.slice(24, 30) + '<![CDATA[z]]>' + GH_TOKEN_SHAPE.slice(30)),
     // A tag shape the grammar rejects, shown as text.
@@ -978,4 +987,21 @@ test('the file run as a child ends with its result line, gh absent from PATH: a 
   assert.equal(s.status, 0, s.stdout + s.stderr);
   assert.equal(JSON.parse(s.stdout).additionalProperties, false);
   assert.equal(s.stderr, '');
+});
+
+// PACT-294: the poster loads the entities package from deps/ beside tools/; a copy with none there refuses the scan with the NEXT line that installs it, and sends nothing.
+test('bad case: a poster with no packages beside it refuses an HTML5 name with the NEXT line that installs them', async t => {
+  const tools = join(tempDir(t, 'pact-poster-deps-'), 'tools');
+  writeTree(tools, { 'poster.mjs': readFileSync(join(REPO, 'pact', 'tools', 'poster.mjs'), 'utf8'), 'args.mjs': readFileSync(join(REPO, 'pact', 'tools', 'args.mjs'), 'utf8'), '../deps-load.mjs': readFileSync(join(REPO, 'pact', 'deps-load.mjs'), 'utf8') });
+  const copy = await import(pathToFileURL(join(tools, 'poster.mjs')).href);
+  assert.equal(copy.normalise('a&amp;b'), 'a&b', "control: the floor's names need no package");
+  assert.throws(() => copy.normalise('a&ZeroWidthSpace;b'), e => e instanceof copy.DepsMissing && /^the pact's npm packages are not installed/.test(e.message) && /^NEXT: .*npm ci --prefix pact\/deps/.test(e.next));
+  // Run as the entry script, it loads the package first: it exits 4 with the message, no path, and the NEXT line, before it reads the post or calls gh.
+  const r = spawnSync(process.execPath, [join(tools, 'poster.mjs'), 'issue-comment', '--post', join(tools, 'no-such-post.json')], { encoding: 'utf8' });
+  assert.equal(r.status, 4, r.stdout + r.stderr);
+  const lines = r.stdout.trimEnd().split('\n');
+  assert.deepEqual([lines.length, lines[2]], [3, 'RESULT: unavailable'], r.stdout);
+  assert.match(lines[0], /^the pact's npm packages are not installed/);
+  assert.ok(!lines[0].includes(tools), 'the message names no path');
+  assert.match(lines[1], /^NEXT: .*npm ci --prefix pact\/deps/);
 });
