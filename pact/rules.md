@@ -121,9 +121,7 @@ its playbook file before running stages; if a session switches tasks mid-run
 playbook is missing or unreadable, stop and ask the owner before improvising
 stages. When a local override replaces the table below with an inline stage
 table, run those stages directly. `The moves`, `How much checking`, `Lenses`,
-`Qualities`, `Cost limits`, and `Guards` hold in every workflow. Run
-`/pact:scriptorium` (`Scriptorium`) to view workflows and where pact files
-live, or ask in chat to create a new workflow or edit an existing one.
+`Qualities`, `Cost limits`, and `Guards` hold in every workflow.
 
 **A skill I can't invoke.** When the active playbook's stage table names a
 skill you can't invoke (model invocation is off, or a plugin skill is missing
