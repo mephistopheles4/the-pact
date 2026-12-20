@@ -572,6 +572,8 @@ function walk(root, top, report) {
     const list = readdirSync(dir, opts);
     for (const e of list) {
       const rel = relOf(join(dir, e.name));
+      // npm's tree is skipped whatever it is, before its type is looked at, as it always was.
+      if (rel === DEPS_TREE) continue;
       if (e.isSymbolicLink()) seen.push({ rel, why: 'a link in the stage' });
       else if (e.isFile()) seen.push({ rel, why: null });
       else if (!e.isDirectory()) seen.push({ rel, why: 'not a regular file' });
