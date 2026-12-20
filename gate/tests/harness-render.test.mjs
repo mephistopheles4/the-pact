@@ -145,7 +145,7 @@ test('C5: a codex-toml agent maps role and effort, drops tools, and every agent 
 
 test('C5: an antigravity-md agent maps its tools, drops effort, and warns on each tool it has no name for', () => {
   const r = render([ANTI]);
-  assert.equal(file(r, 'rendered/antigravity/agents/data-lens.md'), agent(['name: data-lens', 'description: Reads for leaks. Not for "style".', 'model: pro', 'tools: [view_file, find_by_name, grep_search]'], '# data-lens\n\nRead.\n'));
+  assert.equal(file(r, 'rendered/antigravity/agents/data-lens.md'), agent(['name: data-lens', 'description: Reads for leaks. Not for "style".', 'model: pro', 'tools: [view_file, find_by_name, grep_search]', 'inheritMcp: false'], '# data-lens\n\nRead.\n'));
   assert.match(r.warnings.join('\n'), /^antigravity: data-lens loses the tool WebFetch/m);
 });
 
@@ -183,7 +183,8 @@ test("C5: the pact's own table gives each of its six tool names Antigravity's na
 });
 
 // A shell is a tool an agent has only when its source lists one: the table never turns a reader into a runner.
-test("C5: each of the pact's agents renders for Antigravity, with a shell only where its source has one", () => {
+// PACT-348: each agent but behaviour-lens is cut off from the session's MCP servers, through which it could write.
+test("C5, PACT-348: each of the pact's agents renders for Antigravity, with a shell only where its source has one, and each but behaviour-lens without MCP", () => {
   const sources = new Map(Object.entries(realAgents()).map(([path, text]) => [path.slice('pact/agents/'.length, -'.md'.length), text.replaceAll('\r\n', '\n')]));
   const r = render([ANTI], { agents: sources, tables: undefined });
   assert.ok(sources.size >= 9, `${sources.size} agents`);
@@ -194,7 +195,10 @@ test("C5: each of the pact's agents renders for Antigravity, with a shell only w
     const wantsShell = /^tools:.*\bBash\b/m.test(source) || (!/^tools:/m.test(source) && /^disallowedTools:/m.test(source) && !/^disallowedTools:.*\bBash\b/m.test(source));
     assert.equal(tools.includes('run_command'), wantsShell, name);
     assert.match(out, /^model: (?:pro|flash)$/m, name);
+    const cut = name !== 'behaviour-lens';
+    assert.equal(/^---\n[^]*?^inheritMcp: false$[^]*?^---$/m.test(out), cut, `${name} inheritMcp`);
   }
+  assert.ok(sources.has('behaviour-lens') && sources.has('data-lens') && sources.has('scout'), 'both sides of the MCP cut are checked');
 });
 
 // #PACT-282 C2

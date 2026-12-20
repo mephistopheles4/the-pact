@@ -1250,10 +1250,11 @@ and re-checked on agy 1.6.1 ([the re-check](log/2026-12-20-antigravity-limits-re
   `list_resources`, `read_resource` and `call_mcp_tool` (inheriting MCP
   servers configured in the session, seen on agy 1.5.31 and 1.6.1); a lens's
   `manage_task` was refused its session's program.
-- **A lens can write through an MCP server.** Through `call_mcp_tool`, a lens
-  calls any tool of any MCP server the session has, one that writes included
-  (seen on agy 1.6.1). That holds until PACT-348 takes it away from the
-  lenses.
+- **behaviour-lens can write through an MCP server.** Through `call_mcp_tool`,
+  an agent calls any tool of any MCP server the session has, one that writes
+  included (seen on agy 1.6.1). The install renders `inheritMcp: false` into
+  every other agent, which takes that tool away; behaviour-lens keeps it for
+  its browser checks.
 - **A session can still start your commands,** by reading the skill's file with
   a shell command. Don't take what it starts as your word for an
   install apply: nothing enforces that.

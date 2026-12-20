@@ -2,7 +2,7 @@
 <html lang="en" data-vl-theme="sheet">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-eeTYNpttqIA7r36VMquvyYL8hjw2UmoVEkKEVmYJo78='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-3Vw9QP7RLZ5PXU+e5/eXJrfOLo9SECSRYDbbcWX6i6M='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
 <script>try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.setAttribute('data-vl-scheme','dark')}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Scriptorium</title>
@@ -4801,6 +4801,7 @@ __export(harness_render_exports, {
   ROLES: () => ROLES,
   clampEffort: () => clampEffort,
   literalHomePath: () => literalHomePath,
+  losesMcp: () => losesMcp,
   renderHarnesses: () => renderHarnesses,
   tierRows: () => tierRows
 });
@@ -4971,6 +4972,8 @@ ${body}'''`);
 }
 var isClaudeMcpTool = (t) => t === "ToolSearch" || t.startsWith("mcp__");
 var INHERITED_LOCAL_TOOLS = /* @__PURE__ */ Object.freeze(["Read", "Glob", "Grep", "Bash"]);
+var MCP_AGENTS = /* @__PURE__ */ Object.freeze(["behaviour-lens"]);
+var losesMcp = (name) => !MCP_AGENTS.includes(name);
 function antigravityAgent(name, text, model, table, warn) {
   const { values, rest } = frontmatter(text, `the agent ${name}`);
   const blocked = new Set(toolList(values.get("disallowedTools")));
@@ -4979,6 +4982,7 @@ function antigravityAgent(name, text, model, table, warn) {
   if (!known.length || READ_TOOLS.some((t) => asked.includes(t) && !known.includes(t))) refuse2("agent-tools", `the agent ${name} would reach Antigravity with no tools, or without one of ${READ_TOOLS.join(", ")}.`);
   for (const t of asked) if (!known.includes(t) && !isClaudeMcpTool(t)) warn(`${name} loses the tool ${t}, which the pact has no name for there`);
   const head = [`name: ${name}`, `description: ${values.get("description") ?? ""}`, ...model === null ? [] : [`model: ${model}`], `tools: [${[...new Set(known.map((t) => table[t]))].join(", ")}]`];
+  if (losesMcp(name)) head.push("inheritMcp: false");
   return `---
 ${head.join("\n")}
 ---

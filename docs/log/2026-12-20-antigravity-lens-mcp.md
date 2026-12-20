@@ -1,0 +1,25 @@
+# 2026-12-20: Antigravity lenses lose MCP (PACT-348)
+
+PACT-340's probe (`docs/log/2026-12-20-antigravity-limits-re-verified.md`,
+row agy-tool-limits; agy 1.6.1, Windows, a throwaway home and a local MCP server)
+found that an Antigravity agent file's `tools:` list does not remove
+`call_mcp_tool`, `list_resources`, `read_resource`, `send_message` or
+`manage_task`; `tools: []` leaves them too. Through `call_mcp_tool` a lens with
+data-lens's tool list wrote a file. `inheritMcp: false` removed `call_mcp_tool`,
+and the write failed; `excludeDefaultComponents: true` changed nothing.
+
+The change:
+
+- `gate/harness-render.mjs` adds `inheritMcp: false` to the frontmatter of every
+  Antigravity agent but behaviour-lens, whose browser checks run through MCP
+  (PACT-282). scout, read-only by design, loses it too (lead's decision 569).
+- `gate/tests/harness-render.test.mjs` checks each real agent: every one but
+  behaviour-lens carries the line, behaviour-lens does not. With the
+  line's render turned off, that test and the exact data-lens render fail.
+- The threat model's lens-reach entry, `harnesses/verified.json`'s
+  `antigravity.tool-limits` and install.md's "What Antigravity doesn't do"
+  say the control holds (done on top of PACT-340's #939, which rewrites them).
+
+Other harnesses: a Claude Code agent with a `tools:` allowlist gets no MCP tool
+it doesn't list, so each lens but behaviour-lens (which inherits through
+`disallowedTools`) has none. Codex is PACT-344's.
