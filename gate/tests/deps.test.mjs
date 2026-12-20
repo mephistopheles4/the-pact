@@ -6,7 +6,7 @@ import { mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import test from 'node:test';
-import { DEPS_DIR_REL, DEPS_FILES, extraDepsFiles, findNpm, lockProblems, nativeFile, NPM_ENV_KEYS, npmArgs, npmEnv, npmErrorCode, rootDepsProblems, shownRegistry, treeHash, treeMatchesLock } from '../deps.mjs';
+import { DEPS_DIR_REL, DEPS_FILES, extraDepsFiles, findNpm, KEYRING_PLATFORMS, lockProblems, nativeFile, NPM_ENV_KEYS, npmArgs, npmEnv, npmErrorCode, rootDepsProblems, shownRegistry, treeHash, treeMatchesLock } from '../deps.mjs';
 import * as core from '../install-core.mjs';
 import * as io from '../install-io.mjs';
 import { REPO } from './text.mjs';
@@ -129,6 +129,16 @@ test("bad case: treeMatchesLock, the runner's check, refuses a missing tree and 
   assert.equal(treeMatchesLock(dir), true);
   writeFileSync(join(dir, 'node_modules', '.package-lock.json'), JSON.stringify({ ...lock, packages: { 'node_modules/yaml': { version: '2.9.0', integrity: 'sha512-b' } } }));
   assert.equal(treeMatchesLock(dir), false, 'another version');
+  // An optional package built for another platform, which npm leaves out, may be absent; any other may not (PACT-322).
+  const withOptional = { ...lock, packages: { ...lock.packages, 'node_modules/@napi-rs/keyring-sunos-x64': { version: '2.1.3', integrity: 'sha512-c', optional: true } } };
+  writeFileSync(join(dir, 'package-lock.json'), JSON.stringify(withOptional));
+  writeFileSync(join(dir, 'node_modules', '.package-lock.json'), JSON.stringify({ ...lock, packages: { 'node_modules/yaml': { version: '2.9.1', integrity: 'sha512-a' } } }));
+  assert.equal(treeMatchesLock(dir), true, 'an absent optional package');
+  writeFileSync(join(dir, 'package-lock.json'), JSON.stringify({ ...withOptional, packages: { ...withOptional.packages, 'node_modules/kept': { version: '1.0.0', integrity: 'sha512-d' } } }));
+  assert.equal(treeMatchesLock(dir), false, 'an absent package that is not optional');
+  writeFileSync(join(dir, 'package-lock.json'), JSON.stringify(lock));
+  writeFileSync(join(dir, 'node_modules', '.package-lock.json'), JSON.stringify({ ...lock, packages: { 'node_modules/yaml': { version: '2.9.1', integrity: 'sha512-a' }, 'node_modules/extra': { version: '1.0.0', integrity: 'sha512-e' } } }));
+  assert.equal(treeMatchesLock(dir), false, 'a package the lockfile does not hold');
 });
 
 test("the Linux test image's copy of pact/deps matches it, so a lockfile change rebuilds the image", () => {
@@ -142,14 +152,41 @@ test("the bootstrap hands the runner npm's keys, the same list as NPM_ENV_KEYS",
   assert.deepEqual(JSON.parse(m[1].replaceAll("'", '"')), [...NPM_ENV_KEYS]);
 });
 
-test('bad case: nativeFile finds a native binary in an installed tree, and passes WebAssembly', t => {
-  const root = tempDir(t);
-  mkdirSync(join(root, 'pkg', 'build'), { recursive: true });
-  writeFileSync(join(root, 'pkg', 'index.js'), '');
-  writeFileSync(join(root, 'pkg', 'build', 'parser.wasm'), '');
-  assert.equal(nativeFile(root), null);
-  writeFileSync(join(root, 'pkg', 'build', 'binding.node'), '');
-  assert.equal(nativeFile(root), 'pkg/build/binding.node');
+test('bad case: nativeFile finds a native binary in an installed tree, and passes WebAssembly and the listed keyring binaries (PACT-322, D17)', t => {
+  const fresh = () => {
+    const root = tempDir(t);
+    mkdirSync(join(root, 'pkg', 'build'), { recursive: true });
+    writeFileSync(join(root, 'pkg', 'index.js'), '');
+    writeFileSync(join(root, 'pkg', 'build', 'parser.wasm'), '');
+    return root;
+  };
+  const plant = (/** @type {string} */ root, /** @type {string} */ rel) => {
+    mkdirSync(join(root, ...rel.split('/').slice(0, -1)), { recursive: true });
+    writeFileSync(join(root, ...rel.split('/')), '');
+  };
+  const allowed = '@napi-rs/keyring-win32-x64-msvc/keyring.win32-x64-msvc.node';
+  const ok = fresh();
+  assert.equal(nativeFile(ok), null);
+  for (const p of KEYRING_PLATFORMS) plant(ok, `@napi-rs/keyring-${p}/keyring.${p}.node`);
+  assert.equal(nativeFile(ok), null, 'every listed platform binary passes');
+  // The list is the one @napi-rs/keyring's own manifest names, and the lockfile pins.
+  const lock = lockFile();
+  assert.deepEqual(Object.keys(lock.packages['node_modules/@napi-rs/keyring'].optionalDependencies).sort(), KEYRING_PLATFORMS.map(p => `@napi-rs/keyring-${p}`).sort());
+  for (const [label, rel] of [
+    ['in any other package', 'pkg/build/binding.node'],
+    ['nested below a keyring package root', '@napi-rs/keyring-win32-x64-msvc/sub/keyring.node'],
+    ['in a keyring package not on the list', '@napi-rs/keyring-sunos-x64/keyring.sunos-x64.node'],
+    ['in a keyring platform package nested under another package', 'pkg/node_modules/@napi-rs/keyring-win32-x64-msvc/keyring.win32-x64-msvc.node'],
+  ]) {
+    const root = fresh();
+    plant(root, rel);
+    assert.equal(nativeFile(root), rel, label);
+  }
+  // An allowed binary beside an unlisted one in the same tree: the unlisted one is found.
+  const both = fresh();
+  plant(both, allowed);
+  plant(both, 'pkg/build/binding.node');
+  assert.equal(nativeFile(both), 'pkg/build/binding.node', 'an allowed binary beside an unlisted one');
 });
 
 test('bad case: the install refuses, as deps-not-cached, when npm offline finds a package missing from its cache', t => {

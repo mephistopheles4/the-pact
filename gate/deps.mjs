@@ -158,19 +158,33 @@ export function treeMatchesLock(/** @type {string} */ dir) {
   const have = join(dir, 'node_modules', '.package-lock.json');
   if (!existsSync(want) || !existsSync(have)) return false;
   /** @param {string} file */
-  const pick = file => {
-    /** @type {Record<string, { version?: string, integrity?: string }>} */
-    const pkgs = JSON.parse(readFileSync(file, 'utf8')).packages ?? {};
-    return JSON.stringify(Object.keys(pkgs).filter(k => k !== '').sort().map(k => [k, pkgs[k].version, pkgs[k].integrity]));
-  };
+  /** @param {string} file @returns {Record<string, { version?: string, integrity?: string, optional?: boolean }>} */
+  const pkgs = file => JSON.parse(readFileSync(file, 'utf8')).packages ?? {};
   try {
-    return pick(want) === pick(have);
+    const w = pkgs(want);
+    const h = pkgs(have);
+    // npm leaves out an optional package built for another platform, such as another OS's keyring binary: only such an entry may be absent.
+    const keys = Object.keys(w).filter(k => k !== '' && (Object.hasOwn(h, k) || w[k].optional !== true));
+    const pick = (/** @type {typeof w} */ p, /** @type {string[]} */ ks) => JSON.stringify(ks.sort().map(k => [k, p[k]?.version, p[k]?.integrity]));
+    return pick(w, keys) === pick(h, Object.keys(h).filter(k => k !== ''));
   } catch {
     return false;
   }
 }
 
-/** The first native binary (.node) in a tree, by its path from the root, or null: the pact takes pure JavaScript and WebAssembly only. */
+/**
+ * The platform packages of @napi-rs/keyring 2.1.3, as its optionalDependencies
+ * name them (PACT-322, D17): the only packages whose native binary the install
+ * takes. A bump that adds one fails until this list is changed in review.
+ */
+export const KEYRING_PLATFORMS = Object.freeze(['darwin-arm64', 'darwin-x64', 'freebsd-x64', 'linux-arm-gnueabihf', 'linux-arm64-gnu', 'linux-arm64-musl', 'linux-riscv64-gnu', 'linux-x64-gnu', 'linux-x64-musl', 'win32-arm64-msvc', 'win32-ia32-msvc', 'win32-x64-msvc']);
+/** A native binary the install takes: a .node file at the root of a listed keyring platform package, at node_modules' top level. */
+const ALLOWED_NATIVE_RE = new RegExp(`^@napi-rs/keyring-(?:${KEYRING_PLATFORMS.join('|')})/[^/]+\\.node$`);
+
+/**
+ * The first native binary (.node) in a tree, by its path from the root (node_modules), or null.
+ * The pact takes pure JavaScript and WebAssembly, and the keyring binaries on KEYRING_PLATFORMS' exact list.
+ */
 export function nativeFile(/** @type {string} */ root) {
   /** @type {string[]} */
   const stack = [''];
@@ -186,7 +200,7 @@ export function nativeFile(/** @type {string} */ root) {
     for (const e of names) {
       const r = rel ? `${rel}/${e.name}` : e.name;
       if (e.isDirectory()) stack.push(r);
-      else if (/\.node$/i.test(e.name)) return r;
+      else if (/\.node$/i.test(e.name) && !ALLOWED_NATIVE_RE.test(r)) return r;
     }
   }
   return null;
