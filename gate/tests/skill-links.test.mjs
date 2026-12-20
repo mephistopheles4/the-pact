@@ -6,6 +6,7 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSy
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { applyBound, applyBoundInProcess, commitAll, home, installInProcess, makeRepo, passed, refused, sharedRepo } from './install-harness.mjs';
+import { REPO } from './text.mjs';
 
 const at = (h, rel) => join(h, ...rel.split('/'));
 const read = (h, rel) => readFileSync(at(h, rel), 'utf8');
@@ -232,4 +233,24 @@ test('C19: a harness that does not discover a linked skill gets copies, beside a
   config(h, [], ['codex']);
   passed(await applyBoundInProcess(repo, h));
   assert.equal(kind(h, `${AG}/pact-finis`), 'absent');
+});
+
+// #PACT-332 C6
+test('C6: applying over an install made while banish was locked removes its Codex policy file and keeps every other command\'s', async t => {
+  const BANISH = 'pact/commands/banish.md';
+  const shipped = readFileSync(join(REPO, ...BANISH.split('/')), 'utf8');
+  assert.doesNotMatch(shipped, /^disable-model-invocation:/m, 'banish ships unlocked');
+  const repo = makeRepo(t, root => writeFileSync(join(root, ...BANISH.split('/')), shipped.replace(/\n---\n/, '\ndisable-model-invocation: true\n---\n')));
+  const h = codexHome(t);
+  config(h, []);
+  passed(await applyBoundInProcess(repo, h, { fresh: true }));
+  const policy = n => `.pact/skills/pact-${n}/agents/openai.yaml`;
+  assert.equal(kind(h, policy('banish')), 'file', 'control: the locked banish had a policy file');
+  writeFileSync(join(repo, ...BANISH.split('/')), shipped);
+  commitAll(repo, 'banish unlocked');
+  passed(await applyBoundInProcess(repo, h));
+  assert.equal(kind(h, policy('banish')), 'absent');
+  assert.doesNotMatch(read(h, '.pact/skills/pact-banish/SKILL.md'), /disable-model-invocation/);
+  for (const n of ['finis', 'scry', 'help']) assert.equal(read(h, policy(n)), 'policy:\n  allow_implicit_invocation: false\n', n);
+  assert.ok(!record(h).files.some(f => f.path === policy('banish')), 'the record no longer lists it');
 });

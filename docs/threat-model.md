@@ -125,6 +125,7 @@ flowchart LR
   - *Starter relay and usage limits:* what a session's rules would tell the owner reaches them through its starter. Usage holds only as a rule, and only while a limit is set.
   - *Prompts, goals, and compaction:* Claude Code permissions may read a start prompt as the owner's ask. A session started under a goal acts on its starter's reply, its start prompt's word, hand-off notes after a compaction, or a reply it cannot tell from its starter's.
   - *Antigravity command self-invocation:* an Antigravity session can start an owner-typed command itself (past the skill's `disable-model-invocation` switch) via a read tool, a shell read, or a child `agy` run. As a result, the record can show `make-it-so`'s yes (open security picks included) that the owner never gave, or end work with `finis`. No rule or control stops that passing for the owner's word.
+  - *banish, model-startable by design:* `banish` alone ships without `disable-model-invocation`, so on every harness a session can start it, and Build's last step does. A run the owner's own words in the session did not ask for edits comments and prose only and lists the code half's candidates; it changes no code logic. A steered session that runs the code half anyway fits `Text steers a session`, and the command's keep list (auth, crypto, input-validation, path/symlink, fail-closed and boundary checks) still holds on every run.
 
 ### Code that runs
 
