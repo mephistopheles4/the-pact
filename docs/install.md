@@ -1202,8 +1202,8 @@ format, get the active rules from a `pact-guard` hook the install adds.
   run.` (in Claude Code, as a `PreToolUse` `deny` JSON).
 - **How a refusal reaches the harness.** In Codex it is exit 2 with the reason on
   standard error; with an empty one, Codex lets the call run. In Antigravity it is
-  a JSON answer with exit 0, since its documentation says a non-zero exit lets the
-  call through.
+  a JSON answer with exit 0, since a non-zero exit lets the call through: its
+  documentation says so, and agy 1.6.1 did so.
 - **Which state it reads.** The guard reads the identity record, the agent
   gitconfigs and the gh config folder from the folder above its `rules.json`,
   so an install made with `--home` reads that home's. A harness of your own
@@ -1240,13 +1240,19 @@ format, get the active rules from a `pact-guard` hook the install adds.
 
 Seen on its command line, agy 1.2.14, on Windows
 ([the probe](log/2026-11-25-antigravity.md)), and updated for agy 1.5.31
-([the browser probe](log/2026-12-18-behaviour-lens-browser-and-auto-mode.md)):
+([the browser probe](log/2026-12-18-behaviour-lens-browser-and-auto-mode.md)),
+and re-checked on agy 1.6.1 ([the re-check](log/2026-12-20-antigravity-limits-re-verified.md)):
 
 - **Lenses can't search.** An agent gets fewer built-in tools than its file
   lists: the searching and web page tools don't arrive, so a lens reads only
-  files it can name. Every agent also gets `send_message`, `manage_task`, and
-  `call_mcp_tool` (inheriting MCP servers configured in the session, seen on
-  agy 1.5.31); a lens's `manage_task` was refused its session's program.
+  files it can name. Every agent also gets `send_message`, `manage_task`,
+  `list_resources`, `read_resource` and `call_mcp_tool` (inheriting MCP
+  servers configured in the session, seen on agy 1.5.31 and 1.6.1); a lens's
+  `manage_task` was refused its session's program.
+- **A lens can write through an MCP server.** Through `call_mcp_tool`, a lens
+  calls any tool of any MCP server the session has, one that writes included
+  (seen on agy 1.6.1). That holds until PACT-348 takes it away from the
+  lenses.
 - **A session can still start your commands,** by reading the skill's file with
   a shell command. Don't take what it starts as your word for an
   install apply: nothing enforces that.
