@@ -5,7 +5,8 @@
 // on import, and no error's text leaves here unhandled by the runner.
 import { createHash } from 'node:crypto';
 import { chmodSync, closeSync, copyFileSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
+import { depsRequire } from '../pact/deps-load.mjs';
 import * as deps from './deps.mjs';
 import * as core from './install-core.mjs';
 import { FOLD_CASE, realOrResolved } from './paths.mjs';
@@ -178,41 +179,15 @@ export function folderEntries(dir) {
   });
 }
 
-/** The temp file a write to `dest` goes through: the runner checks none is left before it writes. */
-export const tempName = dest => join(dirname(dest), `${basename(dest)}.pact-tmp`);
-
 /**
- * Writes `bytes` over `dest` through an exclusive temp file in the same
- * folder, then a rename (S6, X4 and X5): a hard link at `dest` loses only its
- * own name. The temp file takes `dest`'s current mode, when there is one.
- * Once created, it is deleted on any failure, the write
- * included; one already there refuses and is left alone.
+ * Writes `bytes` over `dest` atomically (write-file-atomic, PACT-293): a temp
+ * file beside it, then a rename. The file keeps `dest`'s current mode, when
+ * there is one; a hard link at `dest` loses only its own name, and a symlink
+ * at `dest` is written through, so a dotfiles link stays a link.
  */
 export function writeReplacing(dest, bytes) {
   mkdirSync(dirname(dest), { recursive: true });
-  let mode;
-  try {
-    mode = statSync(dest).mode & 0o777;
-  } catch {}
-  const tmp = tempName(dest);
-  let fd = openSync(tmp, 'wx', mode ?? 0o666);
-  try {
-    writeFileSync(fd, bytes);
-    closeSync(fd);
-    fd = null;
-    if (mode !== undefined && process.platform !== 'win32') chmodSync(tmp, mode);
-    renameSync(tmp, dest);
-  } catch (e) {
-    if (fd !== null) {
-      try {
-        closeSync(fd);
-      } catch {}
-    }
-    try {
-      unlinkSync(tmp);
-    } catch {}
-    throw e;
-  }
+  depsRequire('write-file-atomic').sync(dest, bytes);
 }
 
 /** Sets a plain file's permission bits to `mode` where they differ; a link is left alone (PACT-254 S5.4). */

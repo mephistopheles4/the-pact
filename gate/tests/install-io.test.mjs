@@ -83,16 +83,6 @@ test('a replacing write keeps the destination\'s mode, breaks a hard link', t =>
   if (!WIN) assert.equal(statSync(dest).mode & 0o777, 0o640);
 });
 
-test('bad case: a replacing write refuses when its temp file already exists, and leaves the destination as it was', t => {
-  const root = tempDir(t, 'pact-io-');
-  const dest = join(root, 'settings.json');
-  writeFileSync(dest, 'old');
-  writeFileSync(`${dest}.pact-tmp`, 'planted');
-  assert.throws(() => io.writeReplacing(dest, Buffer.from('new')), { code: 'EEXIST' });
-  assert.equal(readFileSync(dest, 'utf8'), 'old');
-  assert.equal(readFileSync(`${dest}.pact-tmp`, 'utf8'), 'planted');
-});
-
 test('live state, optional reads and the leftover count', t => {
   const root = tempDir(t, 'pact-io-');
   mkdirSync(join(root, 'dir'));

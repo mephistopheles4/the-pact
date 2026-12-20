@@ -18,6 +18,8 @@ const TOKEN = 'pst_abcdefghijklmnop::KEYabcdefghijkl';
 const REF = 'pass://Work/Database/password';
 const REASON = 'PACT-9: migrate the test database';
 const NAME = process.platform === 'win32' ? 'pass-cli.exe' : 'pass-cli';
+// The command a run starts: an executable file on PATH, as `which` finds one (with its .exe on Windows).
+const PROBE = process.platform === 'win32' ? 'probe.exe' : 'probe';
 
 /**
  * A world: home, tmp and bin folders under one temp root; pass-cli and a probe
@@ -32,8 +34,8 @@ function world(t, { env = {} } = {}) {
   const cwd = join(root, 'work');
   for (const d of [home, tmp, bin, cwd]) mkdirSync(d, { recursive: true });
   const passCli = join(bin, NAME);
-  writeFileSync(passCli, 'pass-cli v1');
-  writeFileSync(join(bin, 'probe'), 'probe');
+  writeFileSync(passCli, 'pass-cli v1', { mode: 0o755 });
+  writeFileSync(join(bin, PROBE), 'probe', { mode: 0o755 });
   const store = new Map();
   const state = { open: false, loginOk: true, runStatus: 0, listOut: '[]', storeCalls: 0 };
   const spawns = [];
@@ -128,7 +130,7 @@ test('run calls pass-cli with fixed words, with the token only in the one login 
   const [r] = w.runs;
   assert.equal(r.file, w.passCli);
   // No env file. The reference is in the run call's environment, and no file or folder is left.
-  assert.deepEqual(r.args, ['run', '--', process.execPath, SIGNET, '--child', w.cwd, '--', join(w.bin, 'probe'), '--flag', 'x']);
+  assert.deepEqual(r.args, ['run', '--', process.execPath, SIGNET, '--child', w.cwd, '--', join(w.bin, PROBE), '--flag', 'x']);
   assert.equal(r.opts.env.DB_PASSWORD, REF);
   assert.deepEqual(readdirSync(w.tmp), [], 'no temp file or folder is left');
   assert.equal(r.opts.timeout, undefined, 'run has no time limit');
@@ -235,11 +237,11 @@ test('a pinned pass-cli whose bytes or path changed since setup refuses pass-cli
     const w = world(t);
     await setUp(w);
     w.state.open = false;
-    if (change === 'bytes') writeFileSync(w.passCli, 'pass-cli v2');
+    if (change === 'bytes') writeFileSync(w.passCli, 'pass-cli v2', { mode: 0o755 });
     else {
       const moved = join(w.bin, 'other', NAME);
       mkdirSync(join(w.bin, 'other'));
-      writeFileSync(moved, 'pass-cli v1');
+      writeFileSync(moved, 'pass-cli v1', { mode: 0o755 });
       writeFileSync(pinFile(w.io), JSON.stringify({ path: moved, version: '1.4.2' }));
     }
     assert.equal(await main(runArgs(), w.io), 125);
@@ -288,8 +290,8 @@ test('a missing pin refuses pass-cli/missing, and setup refuses a program not na
   const w2 = world(t);
   const clone = join(w2.cwd, 'node_modules', '.bin');
   mkdirSync(clone, { recursive: true });
-  writeFileSync(join(clone, NAME), 'planted');
-  writeFileSync(join(w2.cwd, NAME), 'planted');
+  writeFileSync(join(clone, NAME), 'planted', { mode: 0o755 });
+  writeFileSync(join(w2.cwd, NAME), 'planted', { mode: 0o755 });
   const upper = process.platform === 'win32' ? w2.cwd.toUpperCase() : w2.cwd;
   w2.io.env = { ...w2.io.env, PATH: [clone, upper].join(sep) };
   assert.equal(await main(['setup', '--provider', 'claude'], w2.io), 1);
@@ -304,7 +306,7 @@ test('a missing pin refuses pass-cli/missing, and setup refuses a program not na
   const wh = world(t);
   const local = join(wh.home, '.local', 'bin');
   mkdirSync(local, { recursive: true });
-  writeFileSync(join(local, NAME), 'pass-cli v1');
+  writeFileSync(join(local, NAME), 'pass-cli v1', { mode: 0o755 });
   Object.assign(wh.io, { cwd: wh.home, env: { ...wh.io.env, PATH: local } });
   assert.equal(await main(['setup', '--provider', 'claude'], wh.io), 0, refusal(wh));
   assert.equal(JSON.parse(readFileSync(pinFile(wh.io), 'utf8')).path, join(local, NAME));
@@ -434,7 +436,7 @@ test('setup refuses cloud before any store call or spawn, refuses with no termin
   await setUp(w6, 'codex');
   const pinText = readFileSync(pinFile(w6.io), 'utf8');
   const pinRecord = Buffer.from(w6.store.get(PIN_TARGET));
-  writeFileSync(w6.passCli, 'pass-cli v2');
+  writeFileSync(w6.passCli, 'pass-cli v2', { mode: 0o755 });
   w6.credStore.write = (tg, b) => {
     if (tg === tokenTarget('claude')) throw new Error('store down');
     w6.store.set(tg, Buffer.from(b));
@@ -482,7 +484,7 @@ test('a bad reason, secret or command refuses before any spawn, and no temp fold
   await run(withCommand(['pass-cli']), 'the command was not found');
   await run(withCommand([w.passCli]), 'the command was not found');
   // 1Password's op refuses as a command with Proton Pass chosen.
-  writeFileSync(join(w.bin, process.platform === 'win32' ? 'op.exe' : 'op'), 'x');
+  writeFileSync(join(w.bin, process.platform === 'win32' ? 'op.exe' : 'op'), 'x', { mode: 0o755 });
   await run(withCommand(['op']), 'the command was not found');
   // On Windows a .cmd or .bat needs a shell: refused, with the hint; the PATHEXT name is found before the bare one.
   // A PATH entry that is the working folder, written in full, supplies no command either.
@@ -806,7 +808,7 @@ const OPREF = 'op://Agents/Database/password';
 function opWorld(t, { env = {} } = {}) {
   const w = world(t, { env });
   w.op = join(w.bin, OPNAME);
-  writeFileSync(w.op, 'op v1');
+  writeFileSync(w.op, 'op v1', { mode: 0o755 });
   setManager(w, '1password');
   Object.assign(w.state, { opVersion: '2.30.0', whoamiOk: true, token: OPTOKEN });
   const proton = w.io.spawn;
@@ -844,7 +846,7 @@ test('with 1Password, run checks whoami, then calls op run with the token, its c
   assert.equal(w.runs.length, 1);
   const { file, args, opts } = w.runs[0];
   assert.equal(file, w.op);
-  assert.deepEqual(args, ['run', '--', process.execPath, SIGNET, '--child', w.cwd, '--', join(w.bin, 'probe'), '--flag', 'x']);
+  assert.deepEqual(args, ['run', '--', process.execPath, SIGNET, '--child', w.cwd, '--', join(w.bin, PROBE), '--flag', 'x']);
   assert.ok(!args.includes('--env-file'));
   const e = opts.env;
   assert.equal(e.OP_SERVICE_ACCOUNT_TOKEN, OPTOKEN);

@@ -34,7 +34,9 @@ import * as fs from 'node:fs';
 import { constants as osConstants, tmpdir, userInfo } from 'node:os';
 import { isAbsolute, join, parse, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { depsRequire } from '../deps-load.mjs';
 import { readArgs } from './args.mjs';
+import { absoluteEntries, findProgram as lookUp } from './program.mjs';
 import { Refusal, deletePassCliKey, envGet, keyFolder, keyFolderInUse, makeStore, tidyKeyFolder } from './keystore.mjs';
 
 // The harness names. A provider may also take any name the rule below takes.
@@ -307,11 +309,9 @@ const baseOf = p => p.split(/[\\/]/).at(-1);
 const pinName = (io, p) => (io.platform === 'win32' ? baseOf(p).toLowerCase() === 'pass-cli.exe' : baseOf(p) === 'pass-cli');
 const opPinName = (io, p) => (io.platform === 'win32' ? baseOf(p).toLowerCase() === 'op.exe' : baseOf(p) === 'op');
 
-/** Atomic text write: a sibling temp file, then a rename. */
+/** Atomic text write, owner-only (write-file-atomic). */
 function writeText(io, path, text) {
-  const temp = `${path}.${randomBytes(8).toString('hex')}.tmp`;
-  io.fs.writeFileSync(temp, text, { mode: 0o600, flag: 'wx' });
-  io.fs.renameSync(temp, path);
+  depsRequire('write-file-atomic').sync(path, text, { mode: 0o600 });
 }
 
 // ---------------------------------------------------------------- environments
@@ -625,22 +625,22 @@ export function insideHere(io, dir) {
   return d === here || (d.startsWith(here) && /^[\\/]/.test(d.slice(here.length)));
 }
 
-/** A program on PATH (with PATHEXT on Windows), never in the working folder; a name with a separator is taken as given. */
+/**
+ * A program on PATH (with PATHEXT on Windows, in the shell's order), never in the working folder or its tree
+ * (program.mjs, then insideHere); a name with a separator is taken as given.
+ */
 export function findProgram(io, name) {
-  const exists = p => {
+  if (/[\\/]/.test(name)) {
     try {
-      return io.fs.statSync(p).isFile();
+      return io.fs.statSync(name).isFile() ? name : null;
     } catch {
-      return false;
+      return null;
     }
-  };
-  if (/[\\/]/.test(name)) return exists(name) ? name : null;
-  // On Windows the PATHEXT names come first, as the shell finds a program; the bare name last.
-  const exts = io.platform === 'win32' ? [...(envGet(io.env, 'PATHEXT') ?? '.COM;.EXE;.BAT;.CMD').split(';').filter(Boolean), ''] : [''];
-  const dirs = (envGet(io.env, 'PATH') ?? '').split(io.platform === 'win32' ? ';' : ':').filter(d => d !== '' && fullPath(io, d) && !insideHere(io, d));
-  // The extension in lower case, as a program is named on disk, whatever case PATHEXT gives it.
-  for (const d of dirs) for (const e of exts.map(x => x.toLowerCase())) if (exists(join(d, name + e))) return join(d, name + e);
-  return null;
+  }
+  const win = io.platform === 'win32';
+  const dirs = absoluteEntries(io.env, io.platform).filter(d => fullPath(io, d) && !insideHere(io, d));
+  const exts = [envGet(io.env, 'PATHEXT') ?? '.COM;.EXE;.BAT;.CMD'];
+  return lookUp(name, { env: { PATH: dirs.join(win ? ';' : ':') }, platform: io.platform, exts });
 }
 
 // ---------------------------------------------------------------- the use log

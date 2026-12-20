@@ -14,11 +14,13 @@
 // file's content.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { accessSync, constants, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { literalHomePath } from './harness-render.mjs';
 import * as core from './install-core.mjs';
+import { depsRequire } from '../pact/deps-load.mjs';
+import { findProgram as lookUp } from '../pact/tools/program.mjs';
 
 const at = (home, rel) => join(home, ...rel.split('/'));
 
@@ -34,18 +36,9 @@ export function ghDataDir(env, platform, home) {
   return join(home, '.local', 'share', 'gh');
 }
 
-/** A program found by walking PATH's full entries, never a bare name, which Windows looks up in the current folder first. */
+/** A program from PATH's absolute entries, never the current folder (pact/tools/program.mjs), or null. */
 export function findProgram(name, env, platform) {
-  const win = platform === 'win32';
-  for (const raw of String(env.PATH ?? env.Path ?? '').split(win ? ';' : ':')) {
-    const dir = raw.replace(/^"(.*)"$/, '$1');
-    if (!(win ? /^[A-Za-z]:[\\/]/.test(dir) : dir.startsWith('/'))) continue;
-    const p = join(dir, win ? `${name}.exe` : name);
-    try {
-      if (statSync(p).isFile() && (win || accessSync(p, constants.X_OK) === undefined)) return p;
-    } catch {}
-  }
-  return null;
+  return lookUp(name, { env, platform });
 }
 
 /** The owner's environment for gh-app-auth: every GH_APP_* key out, and the provider's config named, but Antigravity's, which is the default. */
@@ -107,7 +100,15 @@ function place(tmp, file) {
     stop('identity-write', `the install could not write ${file}.`);
   }
 }
-const writeWhole = (file, body) => place(writeTemp(file, body), file);
+/** A whole file written atomically, owner-only (write-file-atomic). */
+const writeWhole = (file, body) => {
+  try {
+    mkdirSync(dirname(file), { recursive: true });
+    depsRequire('write-file-atomic').sync(file, body, { mode: 0o600 });
+  } catch {
+    stop('identity-write', `the install could not write ${file}.`);
+  }
+};
 
 /** Whether two paths name the same file as written: separators alike, and on Windows, case alike. */
 export const samePath = (/** @type {string} */ a, /** @type {string} */ b, /** @type {string} */ platform) => {

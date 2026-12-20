@@ -809,9 +809,9 @@ the file's mode, and a new file is readable only by you (`600`). On Windows
 the new file takes its folder's access list, so a stricter list set on the
 file alone is lost: restrict the `~/.claude` folder, not the file.
 
-If an apply refuses because a `.pact-tmp` file is already there, an earlier
-install stopped mid-write. The file may hold a copy of your settings. Check
-it, delete it, and run the dry run again.
+If an install is killed mid-write, a file named like `settings.json.1234567`
+can be left beside the one it was writing. It may hold a copy of your
+settings. Delete it; the install neither reads nor needs it.
 
 Run the dry run again if you like. It should print `Nothing to do.`
 

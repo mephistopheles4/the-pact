@@ -28,7 +28,7 @@ const PACT_TOOLS = Object.freeze(['poster', 'cleaner', 'clef', 'coverage', 'sign
 // that is never a tools-list name: it installs to .pact/tools/<name>.mjs
 // whenever a tool named for it installs. The install keeps its own copy
 // (install-core.mjs), held to this one by a test.
-const PACT_MODULES = Object.freeze({ keystore: Object.freeze(['signet', 'linear-app']), args: Object.freeze(['poster', 'cleaner', 'coverage', 'signet', 'linear-app']) });
+const PACT_MODULES = Object.freeze({ keystore: Object.freeze(['signet', 'linear-app']), args: Object.freeze(['poster', 'cleaner', 'coverage', 'signet', 'linear-app']), program: Object.freeze(['cleaner', 'coverage', 'signet', 'linear-app']) });
 // The cleaner's deny rules (#438 S2.3), for the builder page to show (#464 T8).
 // The install keeps its own copy (install-core.mjs), which it acts on, held to
 // this one by a test.

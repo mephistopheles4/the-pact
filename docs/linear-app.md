@@ -28,7 +28,7 @@ The commands here are for a POSIX shell. In PowerShell, write the script's path 
 
    It never replaces an entry that isn't linear-app's without `--replace`, and refuses in a cloud session. An entry is linear-app's when it runs the installed `linear-app.mjs` in the right mode for that provider. Any Node counts, so a Node upgrade keeps it. With `--replace`, setup prints the old entry's key names and its command's base name only.
 
-   On Windows it runs the harness's `.exe`, or the npm package behind its `.cmd`, never a `.cmd` or `.bat` itself. It refuses `program/cmd` when a `.cmd` leads to no package.
+   On Windows it runs the harness's `.exe` from any absolute PATH entry first, else npm's `.cmd`, by its absolute path through cmd.exe; it never looks in the working folder.
 5. **Check it:** `node ~/.pact/tools/linear-app.mjs status`. It shows each provider's token, when it expires and its entry, with no value. Then reconnect the harness's Linear connector.
 
 A token lasts 30 days. With 3 days or less left, the next connect replaces it and revokes the old one, with no step of yours. `mint --provider <p>` replaces it by hand.
