@@ -31,6 +31,17 @@ export function withOffer(text) {
   return text.replace(OFFER_SLOT, () => `${OFFER}\n`);
 }
 
+/**
+ * The limit the gate holds the rendered rules under (PACT-358): the lowest
+ * `rules.cap` or `rules.sharedCap` of any harness in `known`, the parsed
+ * `harnesses/known.json`. It throws when no harness sets one.
+ */
+export function lowestRulesCap(known) {
+  const caps = known.flatMap(h => [h.rules?.cap, h.rules?.sharedCap]).filter(n => Number.isInteger(n) && n > 0);
+  if (!caps.length) throw new Error('no known harness sets a rules cap');
+  return Math.min(...caps);
+}
+
 /** The no-configuration render, computed independently: `text` with its open-mark lines removed. */
 export function withoutOpenMarks(text) {
   return text

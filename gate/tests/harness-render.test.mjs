@@ -9,7 +9,7 @@ import { renderHarnesses } from '../harness-render.mjs';
 import { parseKnown, resolveHarnesses } from '../harnesses.mjs';
 import { runCore } from './gate-run.mjs';
 import { realAgents } from './payload.mjs';
-import { OFFER, REPO, agent, assertPasses, moduleResult, withoutOpenMarks } from './text.mjs';
+import { OFFER, REPO, agent, assertPasses, lowestRulesCap, moduleResult, withoutOpenMarks } from './text.mjs';
 import { tempDir } from './tree.mjs';
 
 const h = (id, over = {}) => ({
@@ -285,7 +285,17 @@ test('C7, C9: the one shared skill folder counts a capability only when every ha
   assert.match(mixed, /\nNothing is outstanding; close this session\.\n$/);
 });
 
-// #PACT-141 C7; #PACT-142 C1
+// PACT-358: the limit below is the lowest cap any known harness sets, so a harness with a lower one lowers it.
+test('PACT-358: the rules limit is the lowest rules cap or shared cap of any known harness; a text at it fails, and a list with no cap is refused', () => {
+  const list = [{ id: 'a', rules: { cap: 30000 } }, { id: 'b', rules: { sharedCap: 20000 } }, { id: 'c', rules: { cap: 25000, sharedCap: 22000 } }, { id: 'd' }];
+  const limit = lowestRulesCap(list);
+  assert.equal(limit, 20000);
+  assert.ok(!(Buffer.byteLength('x'.repeat(limit)) < limit), 'a text at the lowest cap is not under it');
+  assert.throws(() => lowestRulesCap([{ id: 'a', rules: {} }]), /no known harness sets a rules cap/);
+  assert.equal(lowestRulesCap(parseKnown(readFileSync(join(REPO, 'harnesses', 'known.json'), 'utf8'))), 24000, 'today: Antigravity\'s 24000 bytes');
+});
+
+// #PACT-141 C7; #PACT-142 C1; PACT-358 (the limit from harnesses/known.json)
 test('C7: rendered rules across Claude, Codex, and Antigravity stay within harness caps, configured or not', t => {
   const out = tempDir(t, 'pact-c7-out-');
   const made = runCore('render', [join(REPO, 'pact', 'rules.md'), out, tempDir(t, 'pact-c7-home-'), join(REPO, 'builder', 'default-config')]);
@@ -293,16 +303,17 @@ test('C7: rendered rules across Claude, Codex, and Antigravity stay within harne
   const configured = readFileSync(join(out, 'CLAUDE.md'), 'utf8');
   const harnesses = ['claude', 'codex', 'antigravity'].map(known);
   const r = render(harnesses, { rules: configured, agents: new Map(), commands: new Map() });
+  const limit = lowestRulesCap(parseKnown(readFileSync(join(REPO, 'harnesses', 'known.json'), 'utf8')));
   for (const h of harnesses) {
     const text = rulesOf(r, h.id);
-    assert.ok(Buffer.byteLength(text) < 14000, `${h.id}: configured ${Buffer.byteLength(text)} < 14000`);
+    assert.ok(Buffer.byteLength(text) < limit, `${h.id}: configured ${Buffer.byteLength(text)} < ${limit}`);
     if (h.rules.cap) assert.ok(Buffer.byteLength(text) <= h.rules.cap, `${h.id}: ${Buffer.byteLength(text)} <= ${h.rules.cap}`);
   }
   const bareRules = withoutOpenMarks(readFileSync(join(REPO, 'pact', 'rules.md'), 'utf8'));
   const br = render(harnesses, { rules: bareRules, agents: new Map(), commands: new Map() });
   for (const h of harnesses) {
     const text = rulesOf(br, h.id);
-    assert.ok(Buffer.byteLength(text) < 14000, `${h.id}: unconfigured ${Buffer.byteLength(text)} < 14000`);
+    assert.ok(Buffer.byteLength(text) < limit, `${h.id}: unconfigured ${Buffer.byteLength(text)} < ${limit}`);
   }
 });
 
