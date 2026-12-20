@@ -19,7 +19,7 @@ import { delimiter, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { literalHomePath } from './harness-render.mjs';
 import * as core from './install-core.mjs';
-import { depsRequire } from '../pact/deps-load.mjs';
+import { writeReplacing } from './install-io.mjs';
 import { findProgram as lookUp } from '../pact/tools/program.mjs';
 
 const at = (home, rel) => join(home, ...rel.split('/'));
@@ -100,11 +100,10 @@ function place(tmp, file) {
     stop('identity-write', `the install could not write ${file}.`);
   }
 }
-/** A whole file written atomically, owner-only (write-file-atomic). */
+/** A whole file written atomically, owner-only, through the install's replacing write. */
 const writeWhole = (file, body) => {
   try {
-    mkdirSync(dirname(file), { recursive: true });
-    depsRequire('write-file-atomic').sync(file, body, { mode: 0o600 });
+    writeReplacing(file, body, 0o600);
   } catch {
     stop('identity-write', `the install could not write ${file}.`);
   }

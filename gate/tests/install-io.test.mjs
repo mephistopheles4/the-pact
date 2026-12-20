@@ -83,6 +83,18 @@ test('a replacing write keeps the destination\'s mode, breaks a hard link', t =>
   if (!WIN) assert.equal(statSync(dest).mode & 0o777, 0o640);
 });
 
+test('bad case (decision 417): a replacing write removes a copy a killed write left, and only a name in write-file-atomic\'s pattern', t => {
+  const root = tempDir(t, 'pact-io-');
+  const dest = join(root, 'settings.json');
+  writeFileSync(dest, 'old');
+  const kept = ['settings.json.bak', 'settings.json.4294967296', 'settings.json.01', 'settings.json.12a', 'other.json.123'];
+  for (const n of [...kept, 'settings.json.123456789']) writeFileSync(join(root, n), 'a copy');
+  mkdirSync(join(root, 'settings.json.42'));
+  io.writeReplacing(dest, Buffer.from('new'));
+  assert.equal(readFileSync(dest, 'utf8'), 'new');
+  assert.deepEqual(readdirSync(root).sort(), ['settings.json', 'settings.json.42', ...kept].sort());
+});
+
 test('live state, optional reads and the leftover count', t => {
   const root = tempDir(t, 'pact-io-');
   mkdirSync(join(root, 'dir'));
