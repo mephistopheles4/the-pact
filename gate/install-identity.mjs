@@ -14,9 +14,11 @@
 // file's content.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import * as nodeFs from 'node:fs';
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { delimiter, dirname, join, resolve } from 'node:path';
+import { delimiter, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { depsRequire } from '../pact/deps-load.mjs';
 import { literalHomePath } from './harness-render.mjs';
 import * as core from './install-core.mjs';
 import { writeReplacing } from './install-io.mjs';
@@ -56,14 +58,17 @@ export function strayDataFiles(home) {
   const root = at(home, core.GH_APP_AUTH_DATA_REL);
   if (!existsSync(root)) return [];
   const out = [];
-  const walk = (dir, rel) => {
-    for (const e of readdirSync(dir, { withFileTypes: true })) {
-      const r = rel ? `${rel}/${e.name}` : e.name;
-      if (e.isDirectory() && !lstatSync(join(dir, e.name)).isSymbolicLink()) walk(join(dir, e.name), r);
-      else if (!(rel === '' && core.GH_APP_AUTH_DATA_KNOWN.includes(e.name) && e.isFile())) out.push(`${core.GH_APP_AUTH_DATA_REL}/${r}`);
+  // fdir walks and enters no link; its listings go through `listed`, which keeps every entry but a folder.
+  const listed = (/** @type {string} */ dir, /** @type {any} */ opts) => {
+    const list = readdirSync(dir, opts);
+    for (const e of list) {
+      const r = relative(root, join(dir, e.name)).split(sep).join('/');
+      if (!e.isDirectory() && !(!r.includes('/') && core.GH_APP_AUTH_DATA_KNOWN.includes(e.name) && e.isFile())) out.push(`${core.GH_APP_AUTH_DATA_REL}/${r}`);
     }
+    return list;
   };
-  walk(root, '');
+  const { fdir } = depsRequire('fdir');
+  new fdir({ fs: { ...nodeFs, readdirSync: listed } }).withErrors().crawl(root).sync();
   return out.sort();
 }
 

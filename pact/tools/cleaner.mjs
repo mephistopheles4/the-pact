@@ -101,6 +101,7 @@
 // script.
 
 import { createHash } from 'node:crypto';
+import * as nodeFs from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { lstatSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { homedir, hostname } from 'node:os';
@@ -108,6 +109,7 @@ import { basename, dirname, isAbsolute, join, parse, relative, resolve, sep } fr
 import { fileURLToPath } from 'node:url';
 import { readArgs } from './args.mjs';
 import { findProgram, runProgram } from './program.mjs';
+import { depsRequire } from '../deps-load.mjs';
 
 // Letters and digits in any script, combining marks after the first character (macOS gives names decomposed), and
 // `. _ - + @` (PACT-231). No space, separator, control, format or other punctuation, so a name can't pass for the cleaner's own output.
@@ -1058,25 +1060,31 @@ export function walkTree(root, readdir = readdirSync, real = realpathSync.native
   const gits = [];
   // The links found only by the real-path test, never by the listing (PACT-170).
   const reparse = [];
-  const stack = [''];
   const realRoot = real(root);
   // A root swapped for a link after the caller's link check would be read through, so it is a failed read.
   if (fold(realRoot, platform) !== fold(root, platform)) throw new Error('the root is a link');
-  while (stack.length) {
-    const rel = stack.pop();
-    for (const e of readdir(rel ? join(root, rel) : root, { withFileTypes: true })) {
-      const at = rel ? `${rel}/${e.name}` : e.name;
+  const relOf = (/** @type {string} */ p) => relative(root, p).split(sep).join('/');
+  // fdir walks; its listings go through `readdir`, which sees each entry's type. It enters no link, and
+  // `exclude` keeps it out of every .git folder and every folder whose real path differs.
+  const listed = (/** @type {string} */ dir, /** @type {any} */ opts) => {
+    const list = readdir(dir, opts);
+    for (const e of list) {
+      const at = relOf(join(dir, e.name));
       if (e.isSymbolicLink()) links.push(at);
-      else if (e.name.toLowerCase() === '.git') {
-        if (rel) gits.push(at);
-      } else if (e.isDirectory()) {
-        if (fold(real(join(root, at)), platform) !== fold(join(realRoot, at), platform)) {
-          links.push(at);
-          reparse.push(at);
-        } else stack.push(at);
-      }
+      else if (e.name.toLowerCase() === '.git' && at.includes('/')) gits.push(at);
     }
-  }
+    return list;
+  };
+  const exclude = (/** @type {string} */ name, /** @type {string} */ dir) => {
+    if (name.toLowerCase() === '.git') return true;
+    const at = relOf(dir);
+    if (fold(real(join(root, at)), platform) === fold(join(realRoot, at), platform)) return false;
+    links.push(at);
+    reparse.push(at);
+    return true;
+  };
+  const { fdir } = depsRequire('fdir');
+  new fdir({ fs: { ...nodeFs, readdirSync: listed } }).withErrors().exclude(exclude).crawl(root).sync();
   return { links: links.sort(), gits: gits.sort(), reparse: reparse.sort() };
 }
 

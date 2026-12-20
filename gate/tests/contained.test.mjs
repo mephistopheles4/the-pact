@@ -1,14 +1,10 @@
-// The project install's write function (#95), called directly with a temp
-// name the test chooses: gate/contained.mjs. No switch ships; the tests pick
-// the name the shipped call would pick at random.
+// The project install's write function (#95) and its read: gate/contained.mjs.
 import assert from 'node:assert/strict';
-import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { lstatSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { readContained, randomTempName, writeContained } from '../contained.mjs';
+import { readContained, writeContained } from '../contained.mjs';
 import { tempDir } from './tree.mjs';
-
-const TEMP = '.pact-chosen.pact-tmp';
 
 /** A folder to write into and a folder outside it, each new. */
 function folders(t) {
@@ -44,49 +40,30 @@ function fileLink(t, target, at) {
 
 test('the write function writes the bytes under the final name and leaves no temp file', t => {
   const { dir } = folders(t);
-  writeContained(dir, TEMP, 'pact-project.md', Buffer.from('one\n'));
+  writeContained(dir, 'pact-project.md', Buffer.from('one\n'));
   assert.equal(readFileSync(join(dir, 'pact-project.md'), 'utf8'), 'one\n');
   assert.deepEqual(readdirSync(dir), ['pact-project.md']);
   assert.ok(lstatSync(join(dir, 'pact-project.md')).isFile());
 });
 
-test('the shipped temp name is random, ends in .pact-tmp and never in .md', () => {
-  const a = randomTempName();
-  const b = randomTempName();
-  assert.notEqual(a, b);
-  assert.match(a, /^\.pact-[0-9a-f]{24}\.pact-tmp$/);
-});
-
-test('bad case: a temp name ending in .md, or holding a separator, refuses before anything is created', t => {
+test('bad case: a final name holding a separator, or a dot name, refuses before anything is created', t => {
   const { dir } = folders(t);
-  for (const name of ['.pact-x.md', '.pact-x.MD', 'sub/x.pact-tmp', 'sub\\x.pact-tmp', '..', 'pact-project.md']) {
-    assert.ok(refusal(() => writeContained(dir, name, 'pact-project.md', Buffer.from('x\n'))), name);
+  for (const name of ['sub/x.md', 'sub\\x.md', '..', '.', 'x.']) {
+    assert.ok(refusal(() => writeContained(dir, name, Buffer.from('x\n'))), name);
   }
   assert.deepEqual(readdirSync(dir), []);
 });
 
-test('bad case: a file link planted at the temp name refuses, and the file it names is unchanged', t => {
-  const { dir, outside } = folders(t);
-  const target = join(outside, 'victim.txt');
-  writeFileSync(target, 'theirs\n');
-  if (!fileLink(t, target, join(dir, TEMP))) return;
-  assert.ok(refusal(() => writeContained(dir, TEMP, 'pact-project.md', Buffer.from('ours\n'))));
-  assert.equal(readFileSync(target, 'utf8'), 'theirs\n');
-  assert.deepEqual(readdirSync(outside), ['victim.txt']);
-  assert.ok(lstatSync(join(dir, TEMP)).isSymbolicLink(), 'the planted link is untouched');
-  assert.ok(!existsSync(join(dir, 'pact-project.md')));
-});
-
-test('a target that is already a link is replaced by the rename, never followed', t => {
+test('bad case: a target that is already a link refuses, and the file it names is unchanged', t => {
   const { dir, outside } = folders(t);
   const target = join(outside, 'victim.txt');
   writeFileSync(target, 'theirs\n');
   if (!fileLink(t, target, join(dir, 'pact-project.md'))) return;
-  writeContained(dir, TEMP, 'pact-project.md', Buffer.from('ours\n'));
+  assert.match(refusal(() => writeContained(dir, 'pact-project.md', Buffer.from('ours\n'))) ?? 'wrote', /is a link/);
   assert.equal(readFileSync(target, 'utf8'), 'theirs\n');
-  const st = lstatSync(join(dir, 'pact-project.md'));
-  assert.ok(st.isFile() && !st.isSymbolicLink());
-  assert.equal(readFileSync(join(dir, 'pact-project.md'), 'utf8'), 'ours\n');
+  assert.deepEqual(readdirSync(outside), ['victim.txt']);
+  assert.ok(lstatSync(join(dir, 'pact-project.md')).isSymbolicLink(), 'the link is untouched');
+  assert.deepEqual(readdirSync(dir), ['pact-project.md'], 'no temp file left');
 });
 
 test('readContained reads a plain file once, and refuses a link', t => {
