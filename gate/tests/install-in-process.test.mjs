@@ -3,10 +3,11 @@
 // falls back to the bootstrap for a dirty tree, and starts one git process and
 // no node process for an install of a commit it has staged.
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { BOOT_AGAIN, BOOT_KEEP, BOOT_NPM_KEEP, BOOT_PARTIAL, BOOT_REFRESH_DROP, BOOT_REFRESH_RE, BOOT_STAGED, applyBound, applyBoundInProcess, bootStaged, home, inProcessGitStarts, install, installInProcess, makeRepo, passed, sharedRepo, starts } from './install-harness.mjs';
+import { BOOT_AGAIN, BOOT_KEEP, BOOT_NPM_KEEP, BOOT_PARTIAL, BOOT_REFRESH_DROP, BOOT_REFRESH_RE, BOOT_STAGED, applyBound, applyBoundInProcess, bootStaged, home, inProcessGitStarts, install, installInProcess, linkStage, makeRepo, passed, sharedRepo, stageUnchanged, starts } from './install-harness.mjs';
 import { REPO } from './text.mjs';
 
 // The leftover-folder note counts other test files' work folders, which come and go; a backup is named by the time.
@@ -151,4 +152,22 @@ test('bad case: with yaml taken out of the manifest, the stand-in installs no ya
   assert.match(r.out, /^seam-a\| FAIL internal: the check itself failed$/m);
   assert.match(r.out, /^seam-a\| RESULT: fail$/m);
   assert.match(r.out, /^RESULT: refused$/m);
+});
+
+// PACT-326: a work folder's stage hard-links the shared stage's files, all but the ones the runner rewrites.
+// Bad case: a write into a linked file is a write into the shared stage, and the check after each install names it.
+test('bad case: a write into a hard-linked stage file is caught and named', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'pact-stage-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  mkdirSync(join(dir, 'shared', 'pact'), { recursive: true });
+  writeFileSync(join(dir, 'shared', 'pact', 'rules.md'), 'rules\n');
+  writeFileSync(join(dir, 'shared', 'pact', 'other.md'), 'other\n');
+  const s = { dir: join(dir, 'shared'), files: ['pact/rules.md', 'pact/other.md'] };
+  const ok = linkStage(s, join(dir, 'w1'));
+  writeFileSync(join(dir, 'w1', 'pact', 'rules.md'), 'rendered\n');
+  stageUnchanged(s, ok);
+  assert.equal(readFileSync(join(dir, 'shared', 'pact', 'rules.md'), 'utf8'), 'rules\n', 'the rewritten file is the work folder\'s own copy');
+  const bad = linkStage(s, join(dir, 'w2'));
+  writeFileSync(join(dir, 'w2', 'pact', 'other.md'), 'changed!\n');
+  assert.throws(() => stageUnchanged(s, bad), /wrote into pact\/other\.md/);
 });

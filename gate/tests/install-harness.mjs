@@ -3,7 +3,7 @@
 // ~/.pact or ~/.claude.
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, cpSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, delimiter, dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -358,7 +358,16 @@ function stageFor(repo, commit) {
     const rel = rec.split('\t')[1];
     if (rel && bootStaged(rel)) cpSync(join(repo, ...rel.split('/')), join(dir, ...rel.split('/')));
   }
-  s = { dir, tree, reachable };
+  const files = [];
+  const walk = rel => {
+    for (const e of readdirSync(join(dir, rel), { withFileTypes: true })) {
+      const r = rel ? `${rel}/${e.name}` : e.name;
+      if (e.isDirectory()) walk(r);
+      else files.push(r);
+    }
+  };
+  walk('');
+  s = { dir, tree, reachable, files };
   stages.set(key, s);
   return s;
 }
@@ -426,7 +435,7 @@ export async function installInProcess(repo, home, { apply = false, path, env = 
   const s = stageFor(repo, state.commit);
   const work = mkdtempSync(join(tmpdir(), 'pact-install-'));
   try {
-    cpSync(s.dir, join(work, 'stage'), { recursive: true });
+    const linked = linkStage(s, join(work, 'stage'));
     writeFileSync(join(work, 'tree'), s.tree);
     writeFileSync(join(work, 'reachable'), s.reachable);
     // The identity step runs as the test repo's planted stand-in for the bootstrap's stepRun; a stage without it takes install().
@@ -436,12 +445,43 @@ export async function installInProcess(repo, home, { apply = false, path, env = 
     const code = await run({ argv: [work, state.commit, '0', '--', ...words], env: runnerEnv(envWith(path, env), cwd), write: t => { text += t; }, homedir });
     const lines = text.split('\n');
     if (lines.at(-1) === '') lines.pop();
+    stageUnchanged(s, linked);
     const r = relayed(lines, code);
     if (r.code === 0) identitySteps(lines, r, envWith(path, env), resolve(home));
     const stdout = r.shown.map(l => `${l}\n`).join('');
     return { code: r.code, stdout, stderr: '', out: stdout };
   } finally {
     rmSync(work, { recursive: true, force: true });
+  }
+}
+
+// PACT-326: the runner rewrites these stage files in place (the rendered rules and agents); each work folder gets
+// its own copy of them. Every other stage file is a hard link to the shared stage, which the runner only reads.
+export const STAGE_REWRITTEN = /^pact\/(rules\.md|agents\/.+)$/;
+
+/** Builds a work folder's stage at `to` from the shared stage `s`; returns the linked files with their size and mtime. */
+export function linkStage(s, to, rewritten = STAGE_REWRITTEN) {
+  /** @type {[string, number, number][]} */
+  const linked = [];
+  for (const rel of s.files) {
+    const from = join(s.dir, ...rel.split('/'));
+    const dest = join(to, ...rel.split('/'));
+    mkdirSync(dirname(dest), { recursive: true });
+    if (rewritten.test(rel)) cpSync(from, dest);
+    else {
+      linkSync(from, dest);
+      const st = statSync(from);
+      linked.push([rel, st.size, st.mtimeMs]);
+    }
+  }
+  return linked;
+}
+
+/** Throws when a run wrote into a file it shares with the stage, which would change every later install's stage. */
+export function stageUnchanged(s, linked) {
+  for (const [rel, size, mtime] of linked) {
+    const st = statSync(join(s.dir, ...rel.split('/')));
+    if (st.size !== size || st.mtimeMs !== mtime) throw new Error(`the install wrote into ${rel}, a file every work folder shares with the stage; add it to STAGE_REWRITTEN so each install copies it`);
   }
 }
 
