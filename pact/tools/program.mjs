@@ -59,14 +59,20 @@ export function findProgram(name, { env, platform = process.platform, exts = ['.
 
 /**
  * Runs `file`, an absolute path findProgram gave, as spawnSync does; an npm
- * `.cmd` on Windows runs through cmd.exe, its arguments escaped.
+ * `.cmd` on Windows runs through cmd.exe, its arguments escaped. A path or argument cmd.exe can't take
+ * safely (a line break, or ^ or % in the path) comes back as the result's `error`, as a failed spawn does.
  * @param {string} file
  * @param {string[]} args
  * @param {import('node:child_process').SpawnSyncOptions} opts
  */
 export function runProgram(file, args, opts) {
   if (!isAbsolute(file)) throw new TypeError('runProgram takes the absolute path findProgram gave');
-  return depsRequire('cross-spawn').spawnSync(file, args, opts);
+  try {
+    return depsRequire('cross-spawn').spawnSync(file, args, opts);
+  } catch (error) {
+    if (/** @type {{ code?: string }} */ (error)?.code !== 'ERR_INVALID_ARG_VALUE') throw error;
+    return { pid: 0, output: [], stdout: '', stderr: '', status: null, signal: null, error: /** @type {Error} */ (error) };
+  }
 }
 
 /**
