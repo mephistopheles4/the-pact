@@ -120,18 +120,33 @@ function plantRefresh(root) {
 // and each new file cost most. npm's part of the install is tested once
 // end to end (makeRepo's { npm: 'real' }, in install-smoke) and its pieces
 // in process (deps.test.mjs). Every other repo the harness builds answers
-// npm's version and registry, and copies this checkout's pact/deps tree,
-// which the runner holds to the lockfile, for npm ci. Any other npm call
-// still reaches npm.
+// npm's version and registry, and for npm ci hard-links a copy of this
+// checkout's pact/deps tree, which the runner holds to the lockfile. Any
+// other npm call still reaches npm. The copy is made once per test file in
+// the temp folder, so each link stays on one volume and nothing an install
+// does reaches the checkout's tree; a file that will not link is copied.
+// Copying the whole tree for each install grew the gate with every package
+// (PACT-294 took the Windows job past its limit).
 export const NPM_HOOK = '// @@TEST-NPM-HOOK@@';
 const NPM_TREE = join(REPO, 'pact', 'deps', 'node_modules');
-const NPM_STAND_IN = `if (args[0] === '--version') return { status: 0, out: '11.0.0\\n' }; if (args[0] === 'config') return { status: 0, out: 'https://registry.npmjs.org/\\n' }; if (args[0] === 'ci') { process.getBuiltinModule('node:fs').cpSync(${JSON.stringify(NPM_TREE)}, join(dir, 'node_modules'), { recursive: true }); return { status: 0, out: '' }; }`;
+let npmMaster = null;
+/** The per-file copy of pact/deps/node_modules that each stand-in npm ci links from. */
+function npmTreeCopy() {
+  if (npmMaster === null) {
+    const root = mkdtempSync(join(longTmp(), 'pact-npm-tree-'));
+    process.on('exit', () => rmSync(root, { recursive: true, force: true }));
+    npmMaster = join(root, 'node_modules');
+    cpSync(NPM_TREE, npmMaster, { recursive: true });
+  }
+  return npmMaster;
+}
+const npmStandIn = from => `if (args[0] === '--version') return { status: 0, out: '11.0.0\\n' }; if (args[0] === 'config') return { status: 0, out: 'https://registry.npmjs.org/\\n' }; if (args[0] === 'ci') { const fs = process.getBuiltinModule('node:fs'); const tree = (a, b) => { fs.mkdirSync(b, { recursive: true }); for (const e of fs.readdirSync(a, { withFileTypes: true })) { const x = join(a, e.name), y = join(b, e.name); if (e.isDirectory()) tree(x, y); else { try { fs.linkSync(x, y); } catch { fs.copyFileSync(x, y); } } } }; tree(${JSON.stringify(from)}, join(dir, 'node_modules')); return { status: 0, out: '' }; }`;
 function plantNpm(root) {
   const p = join(root, 'gate', 'deps.mjs');
   const s = readFileSync(p, 'utf8');
   assert.equal(s.split(NPM_HOOK).length, 2, 'deps.mjs holds the npm hook once');
   assert.ok(existsSync(NPM_TREE), `${NPM_TREE} is missing; run npm ci --prefix pact/deps --ignore-scripts --no-bin-links at the repo root`);
-  writeFileSync(p, s.replace(NPM_HOOK, () => NPM_STAND_IN));
+  writeFileSync(p, s.replace(NPM_HOOK, () => npmStandIn(npmTreeCopy())));
 }
 /** Refuses a run of a bootstrap whose identity step is not planted over. */
 function standInOnly(args) {
