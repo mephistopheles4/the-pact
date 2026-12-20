@@ -41,9 +41,10 @@ desktop and agent view. Cloud sessions were not run.
 
 - `claude-hook-on-failure`: a hook can be set to block on failure or time-out
   (`"onFailure": "block"`). The guard doesn't set it, so a guard that fails or
-  runs past 15 seconds lets the call through.
+  runs past 15 seconds lets the call through. PACT-356 is to set it.
 - `claude-jobs-unstable`: the docs name `claude agents --json` as the way to
-  read session state, not the files under `~/.claude/jobs/`.
+  read session state, not the files under `~/.claude/jobs/`, which the cleaner
+  reads. PACT-357 is to move the cleaner to it.
 
 ## Record
 
