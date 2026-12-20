@@ -4,7 +4,6 @@
 // no node process for an install of a commit it has staged.
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { BOOT_AGAIN, BOOT_KEEP, BOOT_NPM_KEEP, BOOT_PARTIAL, BOOT_REFRESH_DROP, BOOT_REFRESH_RE, BOOT_STAGED, applyBound, applyBoundInProcess, bootStaged, home, inProcessGitStarts, install, installInProcess, makeRepo, passed, sharedRepo, starts } from './install-harness.mjs';
@@ -127,16 +126,14 @@ test('C4: the harness\'s copy of the bootstrap\'s lists, filter and next steps m
 });
 
 // PACT-326: the npm stand-in writes, for each package pact/deps/package.json names, a folder that loads it by name
-// from this checkout's tree. An installed home holds exactly those packages, and they load and run.
-test('the npm stand-in installs one folder per package the manifest names, each loading the real package', async t => {
+// from this checkout's tree. An installed home holds exactly those packages; every install's checks load them.
+test('the npm stand-in installs one folder per package the manifest names, and no other', async t => {
   const h = home(t);
   passed(await applyBoundInProcess(sharedRepo(), h));
   const manifest = JSON.parse(readFileSync(join(REPO, 'pact', 'deps', 'package.json'), 'utf8'));
   const tree = join(h, '.pact', 'deps', 'node_modules');
   const names = readdirSync(tree).flatMap(n => (n.startsWith('@') ? readdirSync(join(tree, n)).map(m => `${n}/${m}`) : [n]));
   assert.deepEqual(names.sort(), Object.keys(manifest.dependencies).sort());
-  const yaml = createRequire(join(h, '.pact', 'deps', 'package.json'))('yaml');
-  assert.deepEqual(yaml.parse('a: [1, 2]'), { a: [1, 2] });
 });
 
 // Bad case: the stand-in writes only what the manifest names, so with a package taken out of it the install's
