@@ -14,6 +14,7 @@ import vm from 'node:vm';
 import { VELLUM_PIN, EXAMPLE_BUILDER_REL, NEXT_FOR, PAGE_REL, buildPage, checkBuilder, pactData, partsThroughRenderer, personalPresets, personalPresetsDir, shippedPresets } from '../../builder/build.mjs';
 import { DEFAULT_PARTS, MODEL_RE, agentModelOf, modelChoiceOk, PART_MARKS, compileParts, compilePlaybook, compilePlaybooks, compileWorkflowGraph, copyParts, moveSkill, partsProblems, partsTexts, upgradeParts, wireSkill } from '../../builder/parts.mjs';
 import { BUILDER_KIT, CLEANER_ASK, CLEANER_DENY, KIT_RULES_REL, PACT_COMMANDS, PACT_TOOLS, expectedCopySet, isStaged } from '../install-core.mjs';
+import { AGENT_MODEL_RE } from '../render-core.mjs';
 import { GATE, RENDER, REPO, lastLine } from './text.mjs';
 import { tempDir } from './tree.mjs';
 import { timersNow, until } from './wait.mjs';
@@ -2095,8 +2096,7 @@ test('the Models list feeds the agents and the tiers: a model ID reaches config.
 
 // #262 S19: the builder's model shape is the renderer's.
 test('the builder takes the renderer\'s model shape', () => {
-  const render = readFileSync(join(GATE, 'render-core.mjs'), 'utf8');
-  assert.equal(/const AGENT_MODEL_RE = (.*);/.exec(render)[1], String(MODEL_RE));
+  assert.equal(String(AGENT_MODEL_RE), String(MODEL_RE));
 });
 
 test('the page takes each lens\'s class from the renderer: five security-set, two of them egress, integrity-lens plain', () => {

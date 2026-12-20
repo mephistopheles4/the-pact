@@ -180,15 +180,20 @@ export function findings(name, src) {
     if (ms < LONGEST_SHORT_MS && CALLS_WITH_TIMEOUT.test(enclosingCall(code, m.index))) out.push({ line: lineOf(code, m.index), rule: 'timeout', what: `timeout: ${m[1]}` });
   }
   // A read of shipped JavaScript, kept in a name and then matched, or matched where it is read; the pins file alone may.
+  // A path kept in a name first (const CLEF_PATH = join(REPO, ...)) is read as the expression it holds.
+  const paths = new Map();
+  for (const m of code.matchAll(/(?:const|let|var)\s+([\w$]+)\s*=\s*([^;\n]*)/g)) paths.set(m[1], src.slice(m.index, m.index + m[0].length));
   for (const m of code.matchAll(/(?:(?:const|let|var)\s+([\w$]+)\s*=\s*)?readFileSync\(([^;\n]*?)\)/g)) {
     const [, held] = m;
-    const args = src.slice(m.index, m.index + m[0].length);
+    const raw = src.slice(m.index, m.index + m[0].length);
+    const first = /readFileSync\(\s*([\w$]+)\s*[,)]/.exec(raw)?.[1];
+    const args = first && paths.has(first) ? `${raw} ${paths.get(first)}` : raw;
     // Shipped code is the repository's own: a read rooted at REPO or at this file's URL, not at a test's copy of it.
-    if (!/['"`][^'"`]*\.m?js['"`]/.test(args) || !/\b(?:pact|gate|bin|builder)\b/.test(args) || /\btests\b/.test(args) || !/\bREPO\b|import\.meta|new URL\(/.test(args)) continue;
+    if (!/['"`][^'"`]*\.m?js['"`]/.test(args) || !/\b(?:pact|gate|bin|builder|GATE)\b/.test(args) || /\btests\b/.test(args) || !/\b(?:REPO|GATE)\b|import\.meta|new URL\(/.test(args)) continue;
     const rest = code.slice(m.index);
     const matched = held
-      ? new RegExp(`\\b${held}\\s*\\.\\s*(?:match|matchAll|includes|indexOf|search|startsWith|endsWith)\\s*\\(|\\.test\\(\\s*${held}\\b|assert\\s*\\.\\s*(?:match|doesNotMatch)\\(\\s*${held}\\b`).test(rest)
-      : /^[^;\n]*\)\s*\.\s*(?:match|matchAll|includes|indexOf|search)\s*\(/.test(rest);
+      ? new RegExp(`\\b${held}\\s*\\.\\s*(?:match|matchAll|includes|indexOf|search|startsWith|endsWith|split)\\s*\\(|\\.(?:test|exec)\\(\\s*${held}\\b|assert\\s*\\.\\s*(?:match|doesNotMatch)\\(\\s*${held}\\b`).test(rest)
+      : /^[^;\n]*\)\s*\.\s*(?:match|matchAll|includes|indexOf|search|split)\s*\(/.test(rest) || /\.\s*(?:exec|test)\s*\(\s*$/.test(code.slice(Math.max(0, m.index - 40), m.index));
     if (matched && name !== SOURCE_PINS) out.push({ line: lineOf(src, m.index), rule: 'source', what: `shipped code read as text${held ? ` into ${held}` : ''}` });
   }
   // Each pin says why it is one, on the line just above it.
@@ -227,6 +232,7 @@ test('test hygiene: each rule refuses its planted case, names the line, and give
     ['timeout', "test('x', { timeout: 2_000 }, () => {});"],
     ['copy', 'async function until(check) { for (;;) if (await check()) return; }'],
     ['source', "const src = readFileSync(join(REPO, 'pact', 'tools', 'cleaner.mjs'), 'utf8');\nassert.match(src, /walk/);"],
+    ['source', "const P = join(REPO, 'pact', 'tools', 'clef.mjs'); const text = readFileSync(P, 'utf8'); assert.equal(text.split('x').length, 2);"],
   ];
   for (const [rule, text] of plants) {
     const src = `const a = 1;\n${text}\n`;

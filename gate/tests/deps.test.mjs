@@ -135,13 +135,6 @@ test("the Linux test image's copy of pact/deps matches it, so a lockfile change 
   for (const f of ['package.json', 'package-lock.json']) assert.equal(readFileSync(join(REPO, 'gate', 'tests', 'fixtures', 'linux', 'deps', f), 'utf8'), readFileSync(join(REPO, 'pact', 'deps', f), 'utf8'), f);
 });
 
-test("the bootstrap hands the runner npm's keys, the same list as NPM_ENV_KEYS", () => {
-  const src = readFileSync(join(REPO, 'gate', 'install.mjs'), 'utf8');
-  const m = /^const NPM_KEEP = (\[[^\]]*\]);$/m.exec(src);
-  assert.ok(m, 'install.mjs names NPM_KEEP on one line');
-  assert.deepEqual(JSON.parse(m[1].replaceAll("'", '"')), [...NPM_ENV_KEYS]);
-});
-
 test('bad case: nativeFile finds a native binary in an installed tree, and passes WebAssembly', t => {
   const root = tempDir(t);
   mkdirSync(join(root, 'pkg', 'build'), { recursive: true });

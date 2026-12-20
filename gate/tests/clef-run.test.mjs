@@ -17,7 +17,6 @@ import { longTmp, tempDir } from './tree.mjs';
 import { until } from './wait.mjs';
 
 const CLEF_PATH = join(REPO, 'pact', 'tools', 'clef.mjs');
-const SOURCE_TEXT = readFileSync(CLEF_PATH, 'utf8');
 const WIN = process.platform === 'win32';
 
 const STUB = `
@@ -474,7 +473,8 @@ test('serve: a failure after the server is spawned ends the server and clears ru
       // The failure comes once the server has started and recorded itself, so the test can name its pid. This hook is
       // synchronous, so a child waits for the record and the hook waits for the child; the child's limit only ends a hang.
       const waiter = `const { existsSync } = await import('node:fs'); while (!existsSync(${JSON.stringify(f.record)})) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);`;
-      spawnSync(process.execPath, ['--input-type=module', '-e', waiter], { timeout: 90_000 });
+      const waited = spawnSync(process.execPath, ['--input-type=module', '-e', waiter], { timeout: 90_000 });
+      if (waited.status !== 0) throw new Error('the server never recorded itself');
       throw new Error('boom');
     }
     return Date.now();
@@ -1156,15 +1156,6 @@ test('ensure: a caller that saw no supervisor, then finds the lock free, starts 
   assert.equal(r.out.state, 'ready');
   assert.equal(readFileSync(f.run.run, 'utf8'), before, 'the live run.json was not removed');
   assert.equal(existsSync(f.run.lock), false, 'the caller let go of the lock it took');
-});
-
-// ------------------------------------------------------------ the shape of the source
-
-test('the supervisor source: only the named routes, no shell, no wildcard bind, no token on a command line or in a log call', () => {
-  assert.doesNotMatch(SOURCE_TEXT, /listen\(0, '0\.0\.0\.0'|listen\(0\)|listen\(0, '::/);
-  assert.equal(SOURCE_TEXT.split("listen(0, '127.0.0.1'").length - 1, 2, 'the supervisor and the port probe bind loopback only');
-  assert.doesNotMatch(SOURCE_TEXT, /process\.env\.(GGML|LLAMA|HF_|VK_)/);
-  assert.doesNotMatch(SOURCE_TEXT, /logLine\([^)]*(token|serverKey|body)/i);
 });
 
 // ------------------------------------------------------------ the keeper

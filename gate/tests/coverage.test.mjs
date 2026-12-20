@@ -13,6 +13,7 @@ import * as coverage from '../../pact/tools/coverage.mjs';
 import { envSecrets, scan as posterScan } from '../../pact/tools/poster.mjs';
 import { REPO } from './text.mjs';
 import { tempDir } from './tree.mjs';
+import { ratioToLinear } from './wait.mjs';
 
 const lines = (...a) => a.join('\n');
 const sha = s => createHash('sha256').update(s).digest('hex');
@@ -201,16 +202,17 @@ test('draft: the classes under the heading and each out-of-scope paragraph outsi
   });
   const risks = lines('# T', '', '### Accepted Risks', '', '- **Posts are public.** They are.', '');
   assert.deepEqual(coverage.draftEntries(risks), { entries: { posts_are_public: 'Posts are public. They are.' }, scope: {} });
-  // A heading line holding a line or paragraph separator, which a regex dot skips, reads in time that grows with its length.
-  // The lines are long enough that a read growing with the square of their length would not end, and the run's own hang
-  // limit would fail the test; a linear read takes a moment. No clock is read here.
-  for (const sep of [String.fromCodePoint(0x2028), String.fromCodePoint(0x2029)]) {
-    assert.deepEqual(coverage.draftEntries(lines(`#${' '.repeat(400_000)}${sep}x${sep}x`, '', risks)).entries, { posts_are_public: 'Posts are public. They are.' });
-  }
-  // Nor may a line of plain spaces cost the square of its length.
-  const pad = ' '.repeat(400_000);
-  for (const line of [`# a${pad}b`, `# a${pad}#${pad}!`]) {
-    assert.deepEqual(coverage.draftEntries(lines(line, '', risks)).entries, { posts_are_public: 'Posts are public. They are.' });
+  // A heading line holding a line or paragraph separator, which a regex dot skips, or a line of plain spaces, is read in
+  // time that grows in step with its length: under 150 times one linear pass over it (ratioToLinear, as the guard's own
+  // checks use), where a read growing with the square of its length is thousands of times over.
+  const want = { posts_are_public: 'Posts are public. They are.' };
+  const pad = ' '.repeat(80_000);
+  const sep = [String.fromCodePoint(0x2028), String.fromCodePoint(0x2029)];
+  for (const line of [...sep.map(c => `#${pad}${c}x${c}x`), `# a${pad}b`, `# a${pad}#${pad}!`]) {
+    const md = lines(line, '', risks);
+    assert.deepEqual(coverage.draftEntries(md).entries, want);
+    const { ratio } = ratioToLinear(m => coverage.draftEntries(m), md, 150);
+    assert.ok(ratio < 150, `a crafted heading line is read in linear time: ${Math.round(ratio)} times a linear pass`);
   }
   // A long line is still a heading, as the page renders it.
   const padded = lines(`### Accepted risks${' '.repeat(1200)}#`, '', '- **Posts are public.** They are.', '');

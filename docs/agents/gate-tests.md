@@ -323,8 +323,9 @@ CI's `audit` job runs [`gate/audit.mjs`](../../gate/audit.mjs): `npm audit` over
   Name a timer only in `gate/tests/wait.mjs`; its `until(check, what)` takes no
   time from the caller, and its one deadline, `HANG_MS`, only ends a hang.
   `gate/tests/test-hygiene.test.mjs` refuses a timer, a stopwatch, a clock
-  compared, a spawn or test timeout under 60 s, a local copy of `until`, or
-  shipped code read as text anywhere else. A copy that must agree with its
+  compared, a spawn or test timeout under 60 s, a local copy of `until`,
+  `untilEnded` or `comes`, or shipped code read as text and then matched or
+  split, anywhere else. A copy that must agree with its
   source goes in `gate/tests/source-pins.test.mjs`, with a `// Pin:` reason the
   owner approves. The guard does not read program text a test writes for a
   child process.

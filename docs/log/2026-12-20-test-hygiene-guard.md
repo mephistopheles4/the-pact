@@ -10,13 +10,14 @@ PACT-319, under PACT-303. Before this, nothing stopped a test from naming a time
   - a local copy of `until`;
   - shipped code read as text.
 
-  Each refusal names its `NEXT:`. Only `gate/tests/wait.mjs` is exempt. The count is held at zero, with no exceptions.
+  Each refusal names its `NEXT:`. `gate/tests/wait.mjs` is exempt from the timer rules, and `gate/tests/source-pins.test.mjs` from the source rule. The count is held at zero, with no other exceptions.
 - **The blind spot.** Program text that a test writes for a child process is not scanned, and the guard's header says so.
-- **The masker.** The guard blanks comments, strings, template text and regex literals by hand. No JavaScript parser is in `pact/deps`, which ships into every install.
-- **Source pins.** `gate/tests/source-pins.test.mjs` is the one file allowed to read shipped code as text. It holds three pins:
+- **The masker.** The guard blanks comments, strings, template text and regex literals by hand. The requirement no package meets: the guard runs inside the suite, on every OS and in every local run, so a parser would have to sit in `pact/deps`, which ships into every install; a CI-only folder such as `typecheck/` is fetched only after the suite, too late for a test.
+- **Source pins.** `gate/tests/source-pins.test.mjs` is the one file allowed to read shipped code as text. It holds four pins:
   1. clef's server table has one row per platform key.
   2. clef forks its keeper with the right options.
-  3. The in-process harness's copy of the bootstrap's constants.
+  3. clef's supervisor binds loopback only, reads no model environment, and logs no token.
+  4. The in-process harness's copy of the bootstrap's constants.
 
   Each pin needs a `// Pin:` reason just above it, or the guard refuses it. The owner approves each pin.
 - **`wait.mjs`.** It gains three helpers:
