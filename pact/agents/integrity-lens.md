@@ -24,8 +24,8 @@ Can the tests behind the pass fail, and does each earn its place?
    - a test that pins how the work is done, not what it does: exact wording or source text, file layout, wall-clock timing, a vendor's internals, the platform's choices;
    - a test that can flake: it races a clock (a sleep, a deadline of its own, an elapsed-time bound near normal run time), or does real work a fake should do (a real process, network, clock or shared temp folder where a fake or an in-process call would check the same thing).
 
-The three before the last, in added or edited tests, point to a cut and never block alone.
+A test that backs nothing, a duplicate, and a test that pins how the work is done, in added or edited tests, point to a cut and never block alone.
 
-**References:** `tests.md`, when the change adds or edits a test, or cites one as evidence. Read it only then, and say in the report whether you read it.
+**References:** `tests.md`, when the change adds or edits a test, or cites one as evidence. Read it only then, and name in the report which references you read.
 
 **Report** in the given template, adding the red step and one row per test: what it covers, a broken version it would pass, can it fail.

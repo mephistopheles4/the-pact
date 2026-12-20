@@ -1232,6 +1232,7 @@ test('PACT-330 C1: expectedCopySet and checkNewPaths take lens references as the
   ]);
   const live = decided(() => core.checkNewPaths(new Map([['.pact/references/tests.md', H('1')]]), null, rel => ({ exists: rel === '.pact/references/tests.md' }), COMMAND_DIRS));
   assert.deepEqual(live.fails, ['unlisted-live']);
+  assert.match(live.out, /Move it out of the way, then install again\./);
   assert.doesNotThrow(() => core.checkNewPaths(new Map([['.pact/references/tests.md', H('1')]]), { files: [{ path: '.pact/references/tests.md' }] }, () => ({ exists: true }), COMMAND_DIRS));
 });
 

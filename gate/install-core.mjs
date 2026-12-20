@@ -43,7 +43,7 @@ export const PACT_HOOKS = Object.freeze(['compact-handoff', 'usage-pause']);
 export const HOOK_SWITCH = Object.freeze({ 'compact-handoff': 'compact', 'usage-pause': 'usage' });
 const HOOKS_DEST = '.pact/hooks/';
 export const WORKFLOWS_DEST = '.pact/workflows/';
-// Lens references (PACT-330): pact/references/<topic>.md to .pact/references/<topic>.md, named as a playbook is.
+// Lens references (PACT-330).
 export const REFERENCES_DEST = '.pact/references/';
 export const HOOK_SCRIPT_REL = `${HOOKS_DEST}compact-handoff.mjs`;
 export const HOOK_EVENTS = Object.freeze(['PostToolUse', 'UserPromptSubmit', 'Stop', 'PreCompact', 'SessionStart']);

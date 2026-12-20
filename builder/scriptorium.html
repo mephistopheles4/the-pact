@@ -2,7 +2,7 @@
 <html lang="en" data-vl-theme="sheet">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-EhpBhSY6L1ts2VjxZzGzuXm11LXRcSWnB2Jq3N4s9K8='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-8qvJ4SksSow/h7Y/3osoxsQMWWF7BXpaDamNBBJQUkA='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
 <script>try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.setAttribute('data-vl-scheme','dark')}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Scriptorium</title>
@@ -4520,7 +4520,7 @@ const PACT = /** @type {PactData} */ (/* pact-data:begin */ {
     }
    ],
    "configurable": true,
-   "file": "---\nname: integrity-lens\ndescription: Reviews whether the tests behind a claimed pass can fail, and whether each earns its place. Read-only. Not for whether the code is correct, a spec review, or style.\ntools: [Read, Glob, Grep]\nmodel: planning\neffort: low\n---\n\n# integrity-lens\n\nCan the tests behind the pass fail, and does each earn its place?\n\n1. **Red step, first.** For each claim, write broken versions of the code its tests ought to catch. Assume a test hollow until you see it fail.\n2. **Pick** the tests the change adds, edits or deletes, and those cited as evidence.\n3. **Probe each.** Give its mutation result, only from a fresh output file you were handed; or a broken version it would pass; or \"none found\".\n4. **Report each kind:**\n   - a loosened assertion;\n   - a test skipped or deleted beside its code, no cover named;\n   - a named cover that misses a broken version of the deleted test;\n   - a changed expected value the plan doesn't explain. Never call the new value wrong;\n   - a check that cannot fail: a loop over nothing, an always-true condition, no assertion, a mock of the thing under test;\n   - a test that backs nothing: no claim, no broken version caught, no reason in its own text;\n   - a duplicate: another test catches all it catches;\n   - a test that pins how the work is done, not what it does: exact wording or source text, file layout, wall-clock timing, a vendor's internals, the platform's choices;\n   - a test that can flake: it races a clock (a sleep, a deadline of its own, an elapsed-time bound near normal run time), or does real work a fake should do (a real process, network, clock or shared temp folder where a fake or an in-process call would check the same thing).\n\nThe three before the last, in added or edited tests, point to a cut and never block alone.\n\n**References:** `tests.md`, when the change adds or edits a test, or cites one as evidence. Read it only then, and say in the report whether you read it.\n\n**Report** in the given template, adding the red step and one row per test: what it covers, a broken version it would pass, can it fail.\n",
+   "file": "---\nname: integrity-lens\ndescription: Reviews whether the tests behind a claimed pass can fail, and whether each earns its place. Read-only. Not for whether the code is correct, a spec review, or style.\ntools: [Read, Glob, Grep]\nmodel: planning\neffort: low\n---\n\n# integrity-lens\n\nCan the tests behind the pass fail, and does each earn its place?\n\n1. **Red step, first.** For each claim, write broken versions of the code its tests ought to catch. Assume a test hollow until you see it fail.\n2. **Pick** the tests the change adds, edits or deletes, and those cited as evidence.\n3. **Probe each.** Give its mutation result, only from a fresh output file you were handed; or a broken version it would pass; or \"none found\".\n4. **Report each kind:**\n   - a loosened assertion;\n   - a test skipped or deleted beside its code, no cover named;\n   - a named cover that misses a broken version of the deleted test;\n   - a changed expected value the plan doesn't explain. Never call the new value wrong;\n   - a check that cannot fail: a loop over nothing, an always-true condition, no assertion, a mock of the thing under test;\n   - a test that backs nothing: no claim, no broken version caught, no reason in its own text;\n   - a duplicate: another test catches all it catches;\n   - a test that pins how the work is done, not what it does: exact wording or source text, file layout, wall-clock timing, a vendor's internals, the platform's choices;\n   - a test that can flake: it races a clock (a sleep, a deadline of its own, an elapsed-time bound near normal run time), or does real work a fake should do (a real process, network, clock or shared temp folder where a fake or an in-process call would check the same thing).\n\nA test that backs nothing, a duplicate, and a test that pins how the work is done, in added or edited tests, point to a cut and never block alone.\n\n**References:** `tests.md`, when the change adds or edits a test, or cites one as evidence. Read it only then, and name in the report which references you read.\n\n**Report** in the given template, adding the red step and one row per test: what it covers, a broken version it would pass, can it fail.\n",
    "security": false,
    "egress": false
   },
@@ -7325,13 +7325,8 @@ const PACT = /** @type {PactData} */ (/* pact-data:begin */ {
        "stage": "build",
        "skill": "tdd",
        "mode": "used",
-       "when": "tiers",
-       "words": "",
-       "tiers": [
-        "quick",
-        "standard",
-        "thorough"
-       ],
+       "when": "words",
+       "words": "at every tier; read ~/.pact/references/tests.md before writing a test",
        "on": true
       },
       {

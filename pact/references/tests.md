@@ -2,12 +2,13 @@
 
 Source: failures that happened in grimoire, a project built under the pact,
 over about 25 flaky-test tickets and four sweeps, gathered on GRIM-527. Each
-lesson names the tickets it comes from. A test here is one that passes or
-fails on how busy the machine is, not on what the code does.
+lesson names the tickets it comes from, where the source names any. A flaky
+test is one that passes or fails on how busy the machine is, not on what the
+code does.
 
 Read it when you write or edit a test, or weigh one as evidence. A project's
 own guide keeps its specifics: its runner, its shared wait helper, its skip
-lists. Names in a language or a tool appear only as marked examples.
+lists. A name from one language's library appears only as a marked example.
 
 <!-- toc -->
 
@@ -86,7 +87,7 @@ Node, `node --test` has no default timeout) (GRIM-334, GRIM-331).
    Size one suite-wide hang limit to the slowest platform, instead of raising
    limits one at a time. Find out first whether the time is CPU work or a
    real timer. (GRIM-459, GRIM-312)
-6. **Install what the tests need in CI and the container.** A test skipped
+6. **Install what the tests need in CI and in any dev container.** A test skipped
    for a missing tool (a browser) hid a hang. (GRIM-334)
 7. **Keep socket paths short:** macOS caps them at 104 bytes, and its
    default temp folder is long.
@@ -102,10 +103,10 @@ Node, `node --test` has no default timeout) (GRIM-334, GRIM-331).
 4. **Clear the losing timer of a race between a result and a timeout, and
    bound every wait on close or exit.** (GRIM-83, GRIM-334)
 5. **Serialise git work that shares a repository, and keep a failing tool's
-   error output where a person can read it.** Two `git worktree add` at once
-   in one repository, one refused under load; it never repeated locally
-   (0 of 100), so the fix queued the repository's git work rather than guess
-   the lock. (GRIM-524, GRIM-470)
+   error output where a person can read it.** When two `git worktree add` runs
+   hit one repository at once, one was refused under load. It never repeated
+   locally (0 of 100), so the fix queued the repository's git work rather than
+   guess the lock. (GRIM-524, GRIM-470)
 6. **Assert the specific field, never a substring of a serialized object.** A
    timestamp or a process id contained the number the test looked for.
    (GRIM-262)
