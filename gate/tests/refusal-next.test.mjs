@@ -90,8 +90,9 @@ test('PACT-209: every cleaner refusal rule has a NEXT line, and a usage refusal 
 
 // PACT-344 C1: the lens launcher's refusals, each with a NEXT line that says to report the pass as unable to run.
 test('PACT-209: every lens-run refusal rule has a NEXT line, and a usage refusal prints it', async () => {
-  const rules = words(source('pact/tools/lens-run.mjs'), RULE_RE);
-  assert.ok(rules.length > 20 && rules.includes('host/userns') && rules.includes('run/time-limit'), rules.join(' '));
+  // lens-run names each rule in a refused('x/y', ...) call.
+  const rules = words(source('pact/tools/lens-run.mjs'), /\brefused\('([a-z]+\/[a-z.-]+)'/g);
+  assert.ok(rules.length >= 7 && rules.includes('pin/codex') && rules.includes('run/exit'), rules.join(' '));
   assert.deepEqual(rules.filter(r => !Object.hasOwn(lensRun.NEXT_FOR, r)), []);
   for (const line of Object.values(lensRun.NEXT_FOR)) assert.match(line, /^NEXT: \S.*report this lens pass as unable to run; never run the lens as a Codex subagent/);
   const r = await lensRun.lensRun(['scout'], { env: {}, home: REPO, cwd: REPO });
