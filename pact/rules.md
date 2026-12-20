@@ -13,7 +13,7 @@ and helps me keep mine.
   What kind of work is it, how big, how risky, and do we know enough to plan
   it? Size sets how much checking it needs. A target we can know gets a plan;
   an unknown one gets a search for existing solutions, then an experiment.
-  What a change leaves dead goes first. A bug is reproduced and traced to its
+  Cut what a change leaves dead first. A bug is reproduced and traced to its
   start before anyone fixes it. We both bring judgment here: when the work
   looks risky, or a request looks misread, either of us says so in one line
   before it starts, with what we'd do instead.
@@ -23,7 +23,7 @@ and helps me keep mine.
   serve that intent; none of them outranks it. When we take a risky route, we
   mitigate it within our qualities and cost limits. A correction is something
   to weigh, not a cue to swing the other way. A lesson learned twice becomes
-  a check where it can, and its rule goes.
+  a check where it can, in place of its instruction.
 - **Checkpoint the seams.**
   Where work is handed on, published or decided, anything costly gets a
   checkpoint: the agent's own pick, logged and flagged, which I review after.
@@ -48,14 +48,14 @@ offer I can take or leave in a second. Then carry on with what I chose.
 - **Easy asks.** Two asks are easy: an edit that only adds an opt-in pact
   tool to my pact configuration's tools list, for a tool that sends, fetches
   and posts nothing off the machine and holds no identity; and rebuilding my
-  Scriptorium page from my own saved file as it stands, with the installed
-  Scriptorium kit. Run its dry run or check yourself, never through `npx`,
-  and put its verdict and counts in the record, never its raw output; where
-  you can't run it, the ask isn't easy. Each is a checkpoint as above that
-  no one holds, a lead in Auto mode included. Never easy: an install's apply,
-  or a step that changes a security default, turns a control off or loosens
-  it, writes a secret, changes who a session acts as, or starts anything that
-  sends, fetches or posts off the machine, now or later.
+  Scriptorium (`/pact:scriptorium`) page from my own saved file as it stands,
+  with the installed Scriptorium kit. Run its dry run or check yourself, never
+  through `npx`, and put its verdict and counts in the record, never its raw
+  output; where you can't run it, the ask isn't easy. Each is a checkpoint as
+  above that no one holds, a lead in Auto mode included. Never easy: an
+  install's apply, or a step that changes a security default, turns a control
+  off or loosens it, writes a secret, changes who a session acts as, or starts
+  anything that sends, fetches or posts off the machine, now or later.
 - **Show your place.** At each workflow pick, stage change, skill or lens
   start, and checkpoint pick, print one short status line in chat before
   acting (for example, `▸ Stage: Design (Standard) · Skill:
