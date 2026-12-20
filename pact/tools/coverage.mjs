@@ -29,11 +29,13 @@
 // Node 24 or later, ESM. Every rule is an exported
 // function that takes what it needs as parameters; only main reads the real
 // values, and main runs only when this file is the entry script. No flag, file
-// or variable reaches the `fetch` it sends with.
+// or variable reaches the `fetch` it sends to jev with, and the local Clef is
+// reached on `node:http`, which reads no proxy from the environment.
 
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync } from 'node:fs';
+import { request as httpRequest } from 'node:http';
 import { homedir, userInfo } from 'node:os';
 import { basename, dirname, join, posix, resolve, win32 } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -556,6 +558,32 @@ export function checkAnswers(questions, answers) {
   }));
 }
 
+/**
+ * The sender for the local supervisor: `fetch`'s shape, on `node:http` with an
+ * agent of its own, as clef.mjs calls it. `fetch` follows HTTP_PROXY under
+ * NODE_USE_ENV_PROXY even to 127.0.0.1, so a project's settings env could send
+ * the state to a proxy; a fresh agent reads no proxy from the environment.
+ * No redirect is followed.
+ * @param {string} url
+ * @param {{ method: string, headers: Record<string, string>, body: string, signal: AbortSignal }} init
+ */
+export function loopbackFetch(url, { method, headers, body, signal }) {
+  return new Promise((ok, no) => {
+    const data = Buffer.from(body);
+    const req = httpRequest(url, { method, headers: { ...headers, 'Content-Length': String(data.length) }, agent: false, signal }, res => {
+      const chunks = [];
+      res.on('data', c => chunks.push(c));
+      res.on('error', no);
+      res.on('end', () => {
+        const text = Buffer.concat(chunks).toString('utf8');
+        ok({ status: res.statusCode ?? 0, body: null, text: async () => text });
+      });
+    });
+    req.on('error', no);
+    req.end(data);
+  });
+}
+
 /** The local Clef adapter: `(state, questions)` to answers, through the supervisor at `url`. */
 export function clefAdapter({ url, fetch, timeoutMs = TIMEOUT_MS }) {
   return async (state, questions) => ({ answers: checkAnswers(questions, await post(fetch, `${url}/v1/systemone`, { 'Content-Type': 'application/json' }, { state, questions }, timeoutMs)) });
@@ -748,7 +776,7 @@ async function ask({ options }, io, entry) {
     backend = clef.backend;
     entry.backend = backend;
     entry.model = clef.model;
-    send = clefAdapter({ url: clef.url, fetch: io.fetch, timeoutMs: io.timeoutMs });
+    send = clefAdapter({ url: clef.url, fetch: io.loopback, timeoutMs: io.timeoutMs });
   }
 
   const answers = { q1: bare(), q2: bare(), scope: bare() };
@@ -844,8 +872,8 @@ const userNameOf = () => {
 };
 
 /** Runs one mode and returns the exit code. Every input is a parameter, so a test hands in its own. */
-export async function main(argv, { env = process.env, cwd = process.cwd(), platform = process.platform, execPath = process.execPath, out = l => process.stdout.write(`${l}\n`), fetch = globalThis.fetch, spawn = spawnSync, account = accountHome(), homeDir = homedir(), userName = userNameOf(), timeoutMs = TIMEOUT_MS } = {}) {
-  const io = { env, cwd, platform, execPath, out, fetch, spawn, account, homeDir, userName, timeoutMs };
+export async function main(argv, { env = process.env, cwd = process.cwd(), platform = process.platform, execPath = process.execPath, out = l => process.stdout.write(`${l}\n`), fetch = globalThis.fetch, loopback = loopbackFetch, spawn = spawnSync, account = accountHome(), homeDir = homedir(), userName = userNameOf(), timeoutMs = TIMEOUT_MS } = {}) {
+  const io = { env, cwd, platform, execPath, out, fetch, loopback, spawn, account, homeDir, userName, timeoutMs };
   try {
     const args = parseArgs(argv);
     if (args.mode === 'ask') return await askMode(args, io);

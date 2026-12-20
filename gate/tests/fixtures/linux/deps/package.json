@@ -4,7 +4,11 @@
   "description": "The packages the pact's gate, tools and hooks import at run time. The install runs npm ci --omit=dev --ignore-scripts here; see docs/install.md.",
   "dependencies": {
     "cross-spawn": "8.0.0",
+    "github-slugger": "2.0.0",
     "mdast-util-from-markdown": "2.1.0",
+    "mdast-util-frontmatter": "2.0.1",
+    "mdast-util-to-string": "4.0.0",
+    "micromark-extension-frontmatter": "2.0.0",
     "proper-lockfile": "4.1.2",
     "which": "5.0.0",
     "write-file-atomic": "6.0.0",
