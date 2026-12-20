@@ -156,17 +156,22 @@ test('bad case: with yaml taken out of the manifest, the stand-in installs no ya
 
 // PACT-326: a work folder's stage hard-links the shared stage's files, all but the ones the runner rewrites.
 // Bad case: a write into a linked file is a write into the shared stage, and the check after each install names it.
+// This calls the check directly; installInProcess runs it in its finally, after every run, whether it returned or threw.
 test('bad case: a write into a hard-linked stage file is caught and named', t => {
   const dir = mkdtempSync(join(tmpdir(), 'pact-stage-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   mkdirSync(join(dir, 'shared', 'pact'), { recursive: true });
   writeFileSync(join(dir, 'shared', 'pact', 'rules.md'), 'rules\n');
   writeFileSync(join(dir, 'shared', 'pact', 'other.md'), 'other\n');
-  const s = { dir: join(dir, 'shared'), files: ['pact/rules.md', 'pact/other.md'] };
+  mkdirSync(join(dir, 'shared', 'pact', 'agents'));
+  writeFileSync(join(dir, 'shared', 'pact', 'agents', 'x.md'), 'agent\n');
+  const s = { dir: join(dir, 'shared'), files: ['pact/rules.md', 'pact/other.md', 'pact/agents/x.md'] };
   const ok = linkStage(s, join(dir, 'w1'));
   writeFileSync(join(dir, 'w1', 'pact', 'rules.md'), 'rendered\n');
+  writeFileSync(join(dir, 'w1', 'pact', 'agents', 'x.md'), 'rendered agent\n');
   stageUnchanged(s, ok);
   assert.equal(readFileSync(join(dir, 'shared', 'pact', 'rules.md'), 'utf8'), 'rules\n', 'the rewritten file is the work folder\'s own copy');
+  assert.equal(readFileSync(join(dir, 'shared', 'pact', 'agents', 'x.md'), 'utf8'), 'agent\n', 'so is a rewritten agent file');
   const bad = linkStage(s, join(dir, 'w2'));
   writeFileSync(join(dir, 'w2', 'pact', 'other.md'), 'changed!\n');
   assert.throws(() => stageUnchanged(s, bad), /wrote into pact\/other\.md/);
