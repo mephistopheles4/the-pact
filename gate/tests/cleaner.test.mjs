@@ -5,6 +5,7 @@
 // or stand in for it.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { createRequire, syncBuiltinESMExports } from 'node:module';
 import { closeSync, cpSync, existsSync, ftruncateSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, utimesSync, writeFileSync, writeSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, delimiter, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
@@ -589,13 +590,30 @@ test('a worktree holding a session status file\'s cwd, or the cleaner\'s own, is
     });
   }
 
-  // #442 C16: the walk calls no lstat, stat, realpath, exists or access. The fake io has only readdir and readlink, so this pins the source.
-  await t.test('C16: the walk\'s code names no lstat, stat, realpath, exists or access call', () => {
-    const src = readFileSync(new URL('../../pact/tools/cleaner.mjs', import.meta.url), 'utf8');
-    const start = src.indexOf('\nfunction walk(');
-    const body = src.slice(start, src.indexOf('\n}\n', start));
-    assert.ok(start > 0 && body.length > 400, 'the walk was not found');
-    assert.doesNotMatch(body, /\b(?:lstat|stat|realpath|exists|access)(?:Sync)?\b|\.native\b/);
+  // #442 C16: the walk calls no lstat or stat (PACT-319: by behaviour, not by reading its source). The fake io has only readdir and readlink; node:fs's lstat and stat throw and count while the walk runs.
+  await t.test('C16: the walk makes no lstat or stat call, and the real-path call only on the folder it reached', st => {
+    const root = fresh(st);
+    const fs = createRequire(import.meta.url)('node:fs');
+    const calls = [];
+    const saved = {};
+    for (const name of ['lstatSync', 'statSync']) {
+      saved[name] = fs[name];
+      fs[name] = (...a) => {
+        calls.push(name);
+        throw new Error(`${name} called`);
+      };
+    }
+    syncBuiltinESMExports();
+    st.after(() => {
+      Object.assign(fs, saved);
+      syncBuiltinESMExports();
+    });
+    const io = fakeIo(root, { [join(root, 'real')]: 'dir', [join(root, 'lnk')]: { link: 'real' }, [join(root, '.git')]: 'dir' });
+    const { seen, result } = spied(join(root, 'lnk', 'x'), io);
+    assert.deepEqual(calls, []);
+    assert.deepEqual(seen, [join(root, 'real')]);
+    assert.equal(result, join(root, 'real', 'x'));
+    io.check();
   });
 });
 
@@ -889,8 +907,8 @@ test('PACT-52: each usage refusal prints a NEXT line that says what to do, above
   assert.equal(twice.lines.filter(l => l.startsWith('NEXT: ')).length, 1, twice.out);
   assert.equal(twice.lines.at(-1), 'RESULT: refused 2');
   assert.ok(!twice.out.includes('zz'), twice.out);
-  // The cases cover every usage rule the parser can name.
-  const named = new Set([...readFileSync(new URL('../../pact/tools/cleaner.mjs', import.meta.url), 'utf8').matchAll(/rule: '(usage\/[a-z-]+)'/g)].map(m => m[1]));
+  // The cases cover every usage rule the cleaner names a next step for (PACT-319: compared as values, not read from its source).
+  const named = new Set(Object.keys(cleaner.NEXT_FOR).filter(k => k.startsWith('usage/')));
   assert.deepEqual([...seen].sort(), [...named].sort());
 });
 
@@ -2840,16 +2858,40 @@ test('PACT-170 C4: a refused unlock prints git\'s line; a refused removal after 
   assert.match(rm.out, /^ {2}git said: "fatal: y"\n {2}its package links were deleted; a package install puts them back$/m, rm.out);
 });
 
-// PACT-170 C7
-test('PACT-170 C7: show over 2000 package links finishes in under 10 seconds', t => {
-  const f = makeRepo(t);
-  ignoreModules(f);
-  pnpm(f.add('big'), 2000);
-  const start = Date.now();
-  const r = f.run(['show']);
-  const took = Date.now() - start;
-  assert.match(block(r.out, 'big'), /^ {2}package links: 2001 inside node_modules/m, r.out);
-  assert.ok(took < 10000, `show took ${took} ms`);
+// PACT-170 C7 (PACT-319: the work counted, not timed). Each folder entry show lists, link it reads and entry it
+// stats is counted; the count over 2000 links stays on the line the 100- and 200-link runs draw, so a walk that
+// lists a folder again for each link, whose work grows with the square of the links, fails here.
+test('PACT-170 C7: show over 2000 package links does work in line with the links, not their square', t => {
+  const work = n => {
+    const f = makeRepo(t);
+    ignoreModules(f);
+    pnpm(f.add('big'), n);
+    let count = 0;
+    const r = f.run(['show'], {
+      readdir: (dir, opts) => {
+        const list = readdirSync(dir, opts);
+        count += 1 + list.length;
+        return list;
+      },
+      readlink: p => {
+        count += 1;
+        return readlinkSync(p);
+      },
+      lstat: (p, opts) => {
+        count += 1;
+        return lstatSync(p, opts);
+      },
+    });
+    assert.match(block(r.out, 'big'), new RegExp(`^ {2}package links: ${n + 1} inside node_modules`, 'm'), r.out);
+    return count;
+  };
+  const small = work(100);
+  const mid = work(200);
+  const perLink = (mid - small) / 100;
+  assert.ok(perLink > 0, `the count grows with the links: ${small} then ${mid}`);
+  const big = work(2000);
+  const line = mid + perLink * 1800;
+  assert.ok(big <= line * 1.1, `2000 links cost ${big}, the line says ${line}`);
 });
 
 // PACT-36: the cleaner takes a removed worktree's background session off the list. claude is a stubbed process call

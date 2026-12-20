@@ -299,6 +299,27 @@ CI's `audit` job runs [`gate/audit.mjs`](../../gate/audit.mjs): `npm audit` over
   `install-harness.mjs` runs the install. A test that imports `payload.mjs`
   is picked for every agent-file change, so import it only to read the
   payload. A helper touches no file and starts no process when imported.
+- **Wait for the event, not for a time.** A test that sleeps, times a step,
+  or races a deadline of its own passes or fails by how busy the runner is.
+  Only `gate/tests/wait.mjs` names a timer; its `until(check, what)` takes no
+  time from the caller, and its one deadline, `HANG_MS`, only ends a hang.
+  Instead of a time, in this order:
+  1. Wait for what you check, with `until`.
+  2. For "nothing more comes": make something later happen on the same path,
+     and see it arrive with nothing before it.
+  3. For "it does not wait": hold the slow part back, and check the answer
+     comes first.
+  4. For the product's own times: a mocked clock, `t.mock.timers` with
+     `setTimeout` and `Date` both, enabled before the code under test takes
+     its timers, and moved on by the test.
+  5. For a product limit on something that never comes: hand the product a
+     shorter limit through its own setting, and wait for its refusal.
+  6. For "it is fast": count the work (entries read, calls, parses), not the
+     time.
+  7. If none of these fits: name the test to the owner, with what you tried.
+
+  A test checks what the code does, never how its source is worded: it does
+  not read shipped code as text to match it.
 - **A test that skips on Windows or macOS** goes, by file and name, into `gate/tests/windows-skips.txt` or `gate/tests/macos-skips.txt`. The job fails on a skip its list lacks, and on a listed skip that ran.
 - **Cutting an install case.** Cut an end-to-end install case only when an
   in-process row already checks its decision, and name that row on the issue.
