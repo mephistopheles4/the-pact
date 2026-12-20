@@ -9,6 +9,18 @@ Read it when you write or edit a test, or weigh one as evidence. A project's
 own guide keeps its specifics: its runner, its shared wait helper, its skip
 lists. Names in a language or a tool appear only as marked examples.
 
+<!-- toc -->
+
+- [Wait for the event, not for a time](#wait-for-the-event-not-for-a-time)
+- [Timing and clocks](#timing-and-clocks)
+- [Processes and platforms](#processes-and-platforms)
+- [Concurrency and shared state](#concurrency-and-shared-state)
+- [How guards were dodged, and what a text scan cannot see](#how-guards-were-dodged-and-what-a-text-scan-cannot-see)
+- [Test design](#test-design)
+- [Bringing these to a project](#bringing-these-to-a-project)
+
+<!-- /toc -->
+
 ## Wait for the event, not for a time
 
 What to do instead of a sleep or a deadline of the test's own, in this order:
