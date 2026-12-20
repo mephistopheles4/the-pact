@@ -30,7 +30,7 @@ jobs:
           persist-credentials: false
       - name: Probe the datasources the image holds (step 1 only)
         run: |
-          docker run --rm --entrypoint sh ghcr.io/renovatebot/renovate:45.15.3@sha256:f4c70585410bf5dde200c00985dd518991257dad21d55e455e071269a0fbe726 -c 'd=$(find / -type d -path "*/lib/modules/datasource" 2>/dev/null | head -1); echo "$d"; ls "$d"'
+          docker run --rm --entrypoint sh ghcr.io/renovatebot/renovate:45.15.3@sha256:f4c70585410bf5dde200c00985dd518991257dad21d55e455e071269a0fbe726 -c 'b=$(readlink -f "$(command -v renovate)"); echo "$b"; r=$(dirname "$(dirname "$b")"); echo "$r"; find "$r" -maxdepth 4 -type d -name datasource; grep -rhoiE "huggingface[a-z-]*" "$r" --include=*.js 2>/dev/null | sort | uniq -c | head -20; true'
       - name: Look up the pins
         run: |
           mkdir -p "$RUNNER_TEMP/report"
