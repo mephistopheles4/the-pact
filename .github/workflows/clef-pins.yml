@@ -5,8 +5,8 @@
 # run red until a pin pull request merges. It runs only on its schedule and by
 # hand, so a red run never blocks a pull request.
 #
-# STEP 1 ONLY (PACT-314 spec S4 step 1): the pull_request trigger and the two
-# probe steps are temporary, to see Renovate's real report on the draft pull
+# STEP 1 ONLY (PACT-314 spec S4 step 1): the pull_request trigger and the
+# report step are temporary, to see Renovate's real report on the draft pull
 # request. They are removed before review.
 name: clef-pins
 
@@ -28,9 +28,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Probe the datasources the image holds (step 1 only)
-        run: |
-          docker run --rm --entrypoint sh ghcr.io/renovatebot/renovate:45.15.3@sha256:f4c70585410bf5dde200c00985dd518991257dad21d55e455e071269a0fbe726 -c 'b=$(readlink -f "$(command -v renovate)"); echo "$b"; r=$(dirname "$(dirname "$b")"); echo "$r"; find "$r" -maxdepth 4 -type d -name datasource; grep -rhoiE "huggingface[a-z-]*" "$r" --include=*.js 2>/dev/null | sort | uniq -c | head -20; true'
       - name: Look up the pins
         run: |
           mkdir -p "$RUNNER_TEMP/report"

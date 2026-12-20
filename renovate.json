@@ -1,21 +1,32 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "description": "PACT-314: detection only. .github/workflows/clef-pins.yml runs Renovate in lookup mode to report a stale clef pin; nothing here opens a branch or pull request. Dependabot keeps npm and Actions.",
-  "enabledManagers": ["custom.regex"],
+  "enabledManagers": [
+    "custom.regex"
+  ],
   "customManagers": [
     {
       "customType": "regex",
-      "description": "clef's pinned llama-server build",
-      "managerFilePatterns": ["/^pact/tools/clef\\.mjs$/"],
-      "matchStrings": ["repo: '(?<depName>ggml-org/llama\\.cpp)',\\s*tag: '(?<currentValue>b\\d+)'"],
-      "datasourceTemplate": "github-releases",
-      "versioningTemplate": "regex:^b(?<major>\\d+)$"
+      "description": "clef pinned llama-server build (report only: llama.cpp ships daily; ADR 0166 age held at review)",
+      "managerFilePatterns": [
+        "/^pact/tools/clef\\.mjs$/"
+      ],
+      "matchStrings": [
+        "repo: '(?<depName>ggml-org/llama\\.cpp)',\\s*tag: '(?<currentValue>b\\d+)'"
+      ],
+      "datasourceTemplate": "git-tags",
+      "versioningTemplate": "regex:^b(?<major>\\d+)$",
+      "packageNameTemplate": "https://github.com/ggml-org/llama.cpp"
     },
     {
       "customType": "regex",
       "description": "clef's pinned models, each at a full commit on main",
-      "managerFilePatterns": ["/^pact/tools/clef\\.mjs$/"],
-      "matchStrings": ["repo: '(?<depName>ggml-org/Clef(?:-Flash)?-GGUF)',\\s*commit: '(?<currentDigest>[0-9a-f]{40})'"],
+      "managerFilePatterns": [
+        "/^pact/tools/clef\\.mjs$/"
+      ],
+      "matchStrings": [
+        "repo: '(?<depName>ggml-org/Clef(?:-Flash)?-GGUF)',\\s*commit: '(?<currentDigest>[0-9a-f]{40})'"
+      ],
       "datasourceTemplate": "git-refs",
       "packageNameTemplate": "https://huggingface.co/{{{depName}}}",
       "currentValueTemplate": "main"
@@ -23,15 +34,21 @@
     {
       "customType": "regex",
       "description": "the Renovate image clef-pins.yml runs",
-      "managerFilePatterns": ["/^\\.github/workflows/clef-pins\\.yml$/"],
-      "matchStrings": ["(?<depName>ghcr\\.io/renovatebot/renovate):(?<currentValue>[0-9.]+)@(?<currentDigest>sha256:[0-9a-f]{64})"],
+      "managerFilePatterns": [
+        "/^\\.github/workflows/clef-pins\\.yml$/"
+      ],
+      "matchStrings": [
+        "(?<depName>ghcr\\.io/renovatebot/renovate):(?<currentValue>[0-9.]+)@(?<currentDigest>sha256:[0-9a-f]{64})"
+      ],
       "datasourceTemplate": "docker"
     }
   ],
   "packageRules": [
     {
-      "description": "ADR 0166: a pin is at least 14 days old",
-      "matchManagers": ["custom.regex"],
+      "description": "ADR 0166: a pin is at least 14 days old. Only the image registry gives dates; git-tags and git-refs do not, so their age is held at the bump PR review.",
+      "matchDatasources": [
+        "docker"
+      ],
       "minimumReleaseAge": "14 days"
     }
   ]
