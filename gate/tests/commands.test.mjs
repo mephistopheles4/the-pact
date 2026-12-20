@@ -93,7 +93,7 @@ function seamWith(t, tree, argv) {
 
 // #PACT-141 C1
 test('C1: the pact command and default lists are frozen and equal in shared.mjs and install-core.mjs', () => {
-  const wantDefaults = ['help', 'scriptorium', 'scry', 'finis', 'decipher', 'trace', 'banish', 'chronicle', 'inscribe', 'winnow'];
+  const wantDefaults = ['help', 'scriptorium', 'scry', 'finis', 'decipher', 'trace', 'banish', 'chronicle', 'inscribe', 'winnow', 'augur'];
   const wantAll = [...wantDefaults, 'make-it-so'];
   assert.deepEqual([...INSTALL_DEFAULTS], [...DEFAULT_COMMANDS]);
   assert.deepEqual([...DEFAULT_COMMANDS], wantDefaults);

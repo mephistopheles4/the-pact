@@ -7,6 +7,7 @@ const sections = [
   ['catch-up', 'Orientation and catch-up'],
   ['understand', 'Understanding and cleanup'],
   ['project', 'Project setup and audit'],
+  ['maintain', 'Maintain'],
   ['wrap-up', 'Wrap-up'],
   ['switch', 'Turn one on or off'],
 ];
@@ -26,6 +27,9 @@ const groups = [
     ['/pact:inscribe', 'Sets a project up: asks about six things, such as what matters most and its threat model, and writes short files from your answers.', 'Yes, each shown to you first, and it notes the project in ~/.pact/projects.txt'],
     ['/pact:winnow [path]', 'A security audit: lists the guards in the project that stop no attacker its threat model names, so you can choose which to cut.', 'No, and posts nothing'],
   ]],
+  ['maintain', 'Maintain', [
+    ['/pact:augur [since]', 'Finds the mistakes agents keep repeating here, says for each the highest level that would make it impossible, and files at most two as Plan items.', 'No, but it files up to two items where the project records work'],
+  ]],
   ['wrap-up', 'Wrap-up', [
     ['/pact:finis', 'We’re done: checks whether anything is outstanding, such as work not committed or pushed, and says what. If nothing is, it archives the session.', 'No'],
     ['/pact:make-it-so', 'Off until you turn it on. Accepts every recommendation in the agent’s last message, and carries them out.', 'As the recommendations do'],
@@ -35,10 +39,10 @@ const groups = [
 <Doc
   sections={sections}
   title="The pact’s commands · the pact"
-  description="The eleven commands the pact installs into Claude Code, what each does, whether it changes files, and how to turn one off."
+  description="The twelve commands the pact installs into Claude Code, what each does, whether it changes files, and how to turn one off."
 >
   <h1 class="vl-h1">Commands</h1>
-  <p class="vl-lead">The pact installs eleven commands into Claude Code, ten of them on by default. Type one in a session. Some take an argument, shown in brackets, that points them at a file, a diff or a topic.</p>
+  <p class="vl-lead">The pact installs twelve commands into Claude Code, eleven of them on by default. Type one in a session. Some take an argument, shown in brackets, that points them at a file, a diff or a topic.</p>
 
   <section class="step one" id="yours">
     <div>

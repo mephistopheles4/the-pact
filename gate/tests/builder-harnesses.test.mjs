@@ -162,7 +162,7 @@ function installerRenders(t, state) {
   const { files: rendered } = renderHarnesses({ rules: readFileSync(join(out, 'CLAUDE.md'), 'utf8'), agents, commands: texts('commands'), harnesses });
   const cfg = JSON.parse(files[0].text);
   const off = new Set(cfg.commandsOff ?? []);
-  const on = ['help', 'scriptorium', 'scry', 'finis', 'decipher', 'trace', 'banish', 'chronicle', 'inscribe', 'winnow'].filter(c => !off.has(c));
+  const on = ['help', 'scriptorium', 'scry', 'finis', 'decipher', 'trace', 'banish', 'chronicle', 'inscribe', 'winnow', 'augur'].filter(c => !off.has(c));
   return { harnesses, rendered, listed: new Set([...on, ...(cfg.commands ?? []), 'scriptorium']) };
 }
 
@@ -333,7 +333,7 @@ test('C24: the page at its fixed path lists the harnesses the dry run would see,
   const claude = P.receives(s, 'claude').files.map(f => f.path);
   assert.deepEqual(
     claude.filter(p => p.includes('/commands/')).sort(),
-    ['chronicle', 'decipher', 'finis', 'help', 'inscribe', 'make-it-so', 'scriptorium', 'scry', 'trace', 'winnow'].map(n => `~/.claude/commands/pact/${n}.md`),
+    ['augur', 'chronicle', 'decipher', 'finis', 'help', 'inscribe', 'make-it-so', 'scriptorium', 'scry', 'trace', 'winnow'].map(n => `~/.claude/commands/pact/${n}.md`),
   );
   assert.match(P.receives(s, 'claude').files[0].text, /Remove worktrees only through the cleaner/);
   assert.match(P.receives(s, 'codex').files[0].text, /Remove worktrees only through the cleaner/);
