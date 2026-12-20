@@ -361,7 +361,7 @@ when no other row answers the sentence.
   holds your read-back and its status, and `Signed: <label>` is the last line.
   The poster writes all of it but the text. Where no tool does, as on Linear,
   write it yourself in that order, with "No owner words started the intent:
-  <why>" (or "the task") for a quote there is none of.
+  `<why>`" (or "the task") for a quote there is none of.
 - **A post without my words.** Use `no_block` only when I ask for it on that
   post, never as your own pick. Put my words in the work's record instead, and
   log it there.
@@ -421,7 +421,7 @@ when no other row answers the sentence.
   comment's old `Edited:` lines. On any other item, old `Edited:` lines go at
   the end of your `body_file`: the poster doesn't carry them. A pull request body
   posted unsigned can't be edited through the poster: write only the changed
-  line to a file, run an `issue-comment` post of kind `note` on <the issue it works on> with that
+  line to a file, run an `issue-comment` post of kind `note` on `<the issue it works on>` with that
   file as its `body_file` and `--dry-run`
   after the read before posting, and give me the line in chat to type
   on GitHub myself; never put a fix in the squash message, and never edit the
@@ -492,6 +492,7 @@ a colon, as `new 🔴 high: the finding`. A `skipped` row needs none.
 
 The Disposition cell starts with one of these words, in lower case and with no
 markup:
+
 - `fixed`
 - `taken`
 - `dismissed`

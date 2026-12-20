@@ -17,6 +17,7 @@ PACT-166, PACT-232 and PACT-242. This gathers the reasons and the rejected optio
 ## What was weighed
 
 **Use**
+
 - **An ask rule on each `run`.** Not taken: it works in Claude Code only and costs the unattended use.
 - **On by default with agent identity.** Not taken: an opt-in tool is cheaper to reverse.
 - **Passing the manager's own options through.** Not taken: some print a value, and others change the vault.
@@ -25,10 +26,12 @@ PACT-166, PACT-232 and PACT-242. This gathers the reasons and the rejected optio
 - **A guard rule on Node's preload options near `signet.mjs`.** Not taken: a speed bump. Look again when a token is seen used outside signet.
 
 **References**
+
 - **An env file.** Not taken: references go in the run call's environment, so no parser limits a Proton Pass name.
 - **One rule for both managers.** Not taken: it would refuse valid Proton Pass names, or pass 1Password names `op` can't resolve. `op://` takes no `$`, since `op` would expand it and the reference used could differ from the one logged.
 
 **Managers and providers**
+
 - **A map of providers in the configuration, or the setting read on every run.** Not taken: a session can edit it, and so switch managers.
 - **A list of allowed provider names.** Not taken: it bounds nothing a session can't edit.
 - **Binding a session to its provider.** Not taken: a harness is told only by variables a session sets, so it would read as a gate and be a speed bump.

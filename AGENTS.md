@@ -68,8 +68,11 @@ this repo; [`docs/reference.md`](docs/reference.md) says what is here.
 - **Not reasons against one:** being the first dependency, "safety" with no
   named attack, or star counts.
 - **Packages go in `pact/deps`,** locked, installed with
-  `npm ci --ignore-scripts` and audited in CI. The root `package.json` stays
-  free of dependencies, because `npx` ignores its lockfile.
+  `npm ci --ignore-scripts` and audited in CI. A CI-only tool's packages go in
+  a folder of their own, fetched after the suite, as `typecheck/` and
+  `mdlint/` do; each new one widens the threat model, which the owner takes.
+  The root `package.json` stays free of dependencies, because `npx` ignores
+  its lockfile.
 - **The bootstrap,** `bin/pact.mjs` and `gate/install.mjs`, runs before
   anything is installed and imports only `node:` built-ins.
 - Don't write "node: built-ins only" or "zero dependencies" in a file's
@@ -124,7 +127,8 @@ this repo; [`docs/reference.md`](docs/reference.md) says what is here.
   Read every change to them closely, as for the gate's code. Settings you save
   from Claude Code for this repo go to local scope, `.claude/settings.local.json`,
   never to `.claude/settings.json`.
-- **Read closely:** `pact/tools/`, `docs/toc.mjs`,
+- **Read closely:** `pact/tools/`, `docs/toc.mjs`, `mdlint/`,
+  `.markdownlint-cli2.jsonc`,
   the gate's code (`gate/` but its tests),
   `.agents/`, `.claude/settings.json`, `.claude/hooks/`,
   `docs/agents/issue-tracker.md` (whose text counts),
@@ -196,9 +200,14 @@ this repo; [`docs/reference.md`](docs/reference.md) says what is here.
 ## Agent skills
 
 ### Issue tracker
+
 Linear and GitHub (`gh`): [issue tracker](docs/agents/issue-tracker.md).
+
 ### Triage labels
+
 The five canonical roles: [triage labels](docs/agents/triage-labels.md).
+
 ### Domain docs
+
 Single-context, [`CONTEXT.md`](CONTEXT.md) and [`docs/adr/`](docs/adr/):
 [domain](docs/agents/domain.md).

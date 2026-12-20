@@ -955,7 +955,7 @@ Releases need the owner's switch, and the command is safe only once the
 owner's two tag rulesets exist: only the owner creates a tag but a beta,
 and no tag is ever updated or deleted. Run it from your home folder, or an empty folder outside every project: npm first reads the settings of a project around it. It replaces the clone and dry run:
 
-```
+```sh
 npx github:mephistopheles4/the-pact#semver:^1
 ```
 

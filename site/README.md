@@ -2,7 +2,7 @@
 
 Plain static pages, built with [Astro](https://astro.build). `PRODUCT.md` says what the site is for and what it must never claim.
 
-```
+```sh
 cd site
 npm ci --ignore-scripts
 npm run dev      # work on it
