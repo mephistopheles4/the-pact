@@ -144,7 +144,7 @@ a third line, a checkpoint, says who may pass it.
   that the listing showed as a link, and whose target, read as text and by
   the cleaner's own link walk (listings and link reads only, never a stat or
   a real-path call), leads to a place inside the worktree other than its
-  root. When every link is one, the block says "package links: <n> inside
+  root. When every link is one, the block says "package links: `<n>` inside
   node_modules; remove deletes each link itself, never what it points to",
   and `remove` deletes each link with one unlink before git runs. One link
   that is not, a `node_modules` folder that is itself a link, or
@@ -631,7 +631,7 @@ rules an older pact added, where its record lists them.
 - **"git refused: ..."**, followed by `git said:` and git's own reason: git
   would not remove the worktree. If package links were deleted first, the
   report says so; `pnpm install` makes them again.
-- **"a package link did not come off (<code>)"**: one unlink failed, so git
+- **"a package link did not come off (`<code>`)"**: one unlink failed, so git
   was never asked. Remove that link itself, never with a recursive delete:
   from the worktree, `rmdir "<link>"` in Command Prompt, `rm "<link>"`
   elsewhere; then run `show` again.

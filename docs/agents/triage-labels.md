@@ -45,4 +45,3 @@ gh label create tier:quick --description "Quick tier: build, then verify, in one
 gh label create tier:standard --description "Standard tier: short spec on the issue, then one build session" --color fbca04
 gh label create tier:thorough --description "Thorough tier: full spec, review, tickets, one build session each" --color d93f0b
 ```
-

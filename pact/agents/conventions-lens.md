@@ -9,6 +9,7 @@ effort: low
 # conventions-lens
 
 Your question: does the change keep the repo's written rules? A rule counts only when it is written down. Taste, or a habit the code merely shows, is no finding.
+
 1. **Red step, first.** Find the rules files: `AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md`, `docs/agents/`, a style guide, a linter's or formatter's config, and any file those point to, one step at most. From the request alone, write which rules you expect the change to touch. With no written rules, say you could not review it.
 2. **Rules that apply.** List each: quoted, where it is written, the lines it applies to, kept or not.
 3. **Rules the change edits.** Give each edit its own row, and check the rest of the change against the rule as it stood before.

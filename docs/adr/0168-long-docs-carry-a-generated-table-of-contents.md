@@ -1,6 +1,6 @@
 # Long reference docs carry a generated table of contents
 
-**No longer true below:** `gate/tests/toc.test.mjs` was cut in PACT-114, so no test here catches a missing or stale table, or a broken anchor.
+**No longer true below:** `gate/tests/toc.test.mjs` was cut in PACT-114, so no gate test catches a missing or stale table, or a broken anchor. Since PACT-316, CI's `gate` job runs `docs/toc.mjs --check` and the Markdown lint's MD051, which catch both.
 
 PACT-78, standard tier. It amends [0153](0153-the-agent-facing-docs-keep-no-history-and-a-word-budget.md): a doc's word budget now counts the doc without its table of contents.
 
@@ -22,7 +22,7 @@ This is this repo's own choice. It sets no rule for other repos, and the pact te
 ## What it constrains
 
 - A heading change in a covered doc needs `node docs/toc.mjs` in the same change.
-- Anchors follow GitHub's rules as `docs/toc.mjs` computes them. The test checks every in-repo anchor link into a covered doc against them.
+- Anchors follow GitHub's rules as `docs/toc.mjs` computes them. CI's `gate` job runs `docs/toc.mjs --check` on each covered doc's own table, and the Markdown lint's MD051 checks each in-file `#anchor` link (PACT-316). Links into another file's anchors are not checked.
 
 ## What was weighed
 

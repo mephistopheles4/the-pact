@@ -9,6 +9,7 @@ effort: low
 # reader-lens
 
 Does the change fit together so the next reader (person or agent) acts on it? No tell, no finding.
+
 1. **Red step, first.** Name reader and task.
 2. **Walkthrough.** List actions, places, and first stall with tell.
 3. **The tells:**

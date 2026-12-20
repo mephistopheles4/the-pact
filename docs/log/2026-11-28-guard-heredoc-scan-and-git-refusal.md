@@ -1,6 +1,7 @@
 # The guard's heredoc scan runs in linear time, and its git refusal names a prefix that passes
 
 **2026-11-28.** PACT-130 asked about three problems the identity guard showed after PR 692:
+
 - the timing test failed on slow runners;
 - the prefix the `identity-git` refusal names was itself refused;
 - `gh run rerun` was refused, although the docs exempt it.
