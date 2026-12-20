@@ -6,7 +6,7 @@ import { mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import test from 'node:test';
-import { DEPS_DIR_REL, DEPS_FILES, extraDepsFiles, findNpm, lockProblems, nativeFile, NPM_ENV_KEYS, npmArgs, npmEnv, npmErrorCode, rootDepsProblems, shownRegistry, treeHash, treeMatchesLock } from '../deps.mjs';
+import { DEPS_DIR_REL, DEPS_FILES, extraDepsFiles, findNpm, KEYRING_PLATFORMS, lockProblems, nativeFile, NPM_ENV_KEYS, npmArgs, npmEnv, npmErrorCode, rootDepsProblems, shownRegistry, treeHash, treeMatchesLock } from '../deps.mjs';
 import * as core from '../install-core.mjs';
 import * as io from '../install-io.mjs';
 import { REPO } from './text.mjs';
@@ -129,20 +129,78 @@ test("bad case: treeMatchesLock, the runner's check, refuses a missing tree and 
   assert.equal(treeMatchesLock(dir), true);
   writeFileSync(join(dir, 'node_modules', '.package-lock.json'), JSON.stringify({ ...lock, packages: { 'node_modules/yaml': { version: '2.9.0', integrity: 'sha512-b' } } }));
   assert.equal(treeMatchesLock(dir), false, 'another version');
+  // Decision 442: only an optional package whose os, cpu or libc leaves out the running platform may be absent; any other may not.
+  const LINUX = { os: 'linux', cpu: 'x64', libc: 'glibc' };
+  const SUNOS = 'node_modules/@napi-rs/keyring-sunos-x64';
+  const withOptional = { ...lock, packages: { ...lock.packages, [SUNOS]: { version: '2.1.3', integrity: 'sha512-c', optional: true, os: ['sunos'], cpu: ['x64'] } } };
+  writeFileSync(join(dir, 'package-lock.json'), JSON.stringify(withOptional));
+  writeFileSync(join(dir, 'node_modules', '.package-lock.json'), JSON.stringify({ ...lock, packages: { 'node_modules/yaml': { version: '2.9.1', integrity: 'sha512-a' } } }));
+  assert.equal(treeMatchesLock(dir, LINUX), true, 'an absent optional package for another OS');
+  assert.equal(treeMatchesLock(dir, { os: 'sunos', cpu: 'x64', libc: null }), false, 'an absent optional package for the running platform');
+  const musl = { ...lock, packages: { ...lock.packages, 'node_modules/k-musl': { version: '1', integrity: 'sha512-m', optional: true, os: ['linux'], cpu: ['x64'], libc: ['musl'] } } };
+  writeFileSync(join(dir, 'package-lock.json'), JSON.stringify(musl));
+  assert.equal(treeMatchesLock(dir, LINUX), true, 'a musl build absent on glibc');
+  assert.equal(treeMatchesLock(dir, { ...LINUX, libc: 'musl' }), false, 'a musl build absent on musl');
+  writeFileSync(join(dir, 'package-lock.json'), JSON.stringify({ ...lock, packages: { ...lock.packages, 'node_modules/k-any': { version: '1', integrity: 'sha512-n', optional: true } } }));
+  assert.equal(treeMatchesLock(dir, LINUX), false, 'an absent optional package that names no platform');
+  // A present entry for another platform is still checked in full.
+  writeFileSync(join(dir, 'package-lock.json'), JSON.stringify(withOptional));
+  writeFileSync(join(dir, 'node_modules', '.package-lock.json'), JSON.stringify({ ...lock, packages: { 'node_modules/yaml': { version: '2.9.1', integrity: 'sha512-a' }, [SUNOS]: { version: '2.1.3', integrity: 'sha512-x' } } }));
+  assert.equal(treeMatchesLock(dir, LINUX), false, 'a present package for another platform with other contents');
+  writeFileSync(join(dir, 'node_modules', '.package-lock.json'), JSON.stringify({ ...lock, packages: { 'node_modules/yaml': { version: '2.9.1', integrity: 'sha512-a' } } }));
+  writeFileSync(join(dir, 'package-lock.json'), JSON.stringify({ ...withOptional, packages: { ...withOptional.packages, 'node_modules/kept': { version: '1.0.0', integrity: 'sha512-d' } } }));
+  assert.equal(treeMatchesLock(dir, LINUX), false, 'an absent package that is not optional');
+  writeFileSync(join(dir, 'package-lock.json'), JSON.stringify(lock));
+  writeFileSync(join(dir, 'node_modules', '.package-lock.json'), JSON.stringify({ ...lock, packages: { 'node_modules/yaml': { version: '2.9.1', integrity: 'sha512-a' }, 'node_modules/extra': { version: '1.0.0', integrity: 'sha512-e' } } }));
+  assert.equal(treeMatchesLock(dir), false, 'a package the lockfile does not hold');
 });
 
 test("the Linux test image's copy of pact/deps matches it, so a lockfile change rebuilds the image", () => {
   for (const f of ['package.json', 'package-lock.json']) assert.equal(readFileSync(join(REPO, 'gate', 'tests', 'fixtures', 'linux', 'deps', f), 'utf8'), readFileSync(join(REPO, 'pact', 'deps', f), 'utf8'), f);
 });
 
-test('bad case: nativeFile finds a native binary in an installed tree, and passes WebAssembly', t => {
-  const root = tempDir(t);
-  mkdirSync(join(root, 'pkg', 'build'), { recursive: true });
-  writeFileSync(join(root, 'pkg', 'index.js'), '');
-  writeFileSync(join(root, 'pkg', 'build', 'parser.wasm'), '');
-  assert.equal(nativeFile(root), null);
-  writeFileSync(join(root, 'pkg', 'build', 'binding.node'), '');
-  assert.equal(nativeFile(root), 'pkg/build/binding.node');
+test("the bootstrap hands the runner npm's keys, the same list as NPM_ENV_KEYS", () => {
+  const src = readFileSync(join(REPO, 'gate', 'install.mjs'), 'utf8');
+  const m = /^const NPM_KEEP = (\[[^\]]*\]);$/m.exec(src);
+  assert.ok(m, 'install.mjs names NPM_KEEP on one line');
+  assert.deepEqual(JSON.parse(m[1].replaceAll("'", '"')), [...NPM_ENV_KEYS]);
+});
+
+test('bad case: nativeFile finds a native binary in an installed tree, and passes WebAssembly and the listed keyring binaries (PACT-322, D17)', t => {
+  const fresh = () => {
+    const root = tempDir(t);
+    mkdirSync(join(root, 'pkg', 'build'), { recursive: true });
+    writeFileSync(join(root, 'pkg', 'index.js'), '');
+    writeFileSync(join(root, 'pkg', 'build', 'parser.wasm'), '');
+    return root;
+  };
+  const plant = (/** @type {string} */ root, /** @type {string} */ rel) => {
+    mkdirSync(join(root, ...rel.split('/').slice(0, -1)), { recursive: true });
+    writeFileSync(join(root, ...rel.split('/')), '');
+  };
+  const allowed = '@napi-rs/keyring-win32-x64-msvc/keyring.win32-x64-msvc.node';
+  const ok = fresh();
+  assert.equal(nativeFile(ok), null);
+  for (const p of KEYRING_PLATFORMS) plant(ok, `@napi-rs/keyring-${p}/keyring.${p}.node`);
+  assert.equal(nativeFile(ok), null, 'every listed platform binary passes');
+  // The list is the one @napi-rs/keyring's own manifest names, and the lockfile pins.
+  const lock = lockFile();
+  assert.deepEqual(Object.keys(lock.packages['node_modules/@napi-rs/keyring'].optionalDependencies).sort(), KEYRING_PLATFORMS.map(p => `@napi-rs/keyring-${p}`).sort());
+  for (const [label, rel] of [
+    ['in any other package', 'pkg/build/binding.node'],
+    ['nested below a keyring package root', '@napi-rs/keyring-win32-x64-msvc/sub/keyring.node'],
+    ['in a keyring package not on the list', '@napi-rs/keyring-sunos-x64/keyring.sunos-x64.node'],
+    ['in a keyring platform package nested under another package', 'pkg/node_modules/@napi-rs/keyring-win32-x64-msvc/keyring.win32-x64-msvc.node'],
+  ]) {
+    const root = fresh();
+    plant(root, rel);
+    assert.equal(nativeFile(root), rel, label);
+  }
+  // An allowed binary beside an unlisted one in the same tree: the unlisted one is found.
+  const both = fresh();
+  plant(both, allowed);
+  plant(both, 'pkg/build/binding.node');
+  assert.equal(nativeFile(both), 'pkg/build/binding.node', 'an allowed binary beside an unlisted one');
 });
 
 test('bad case: the install refuses, as deps-not-cached, when npm offline finds a package missing from its cache', t => {

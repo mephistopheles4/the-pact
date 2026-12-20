@@ -70,6 +70,10 @@ const HARNESS_MS = 30 * 1000;
 // ---------------------------------------------------------------- reasons
 
 /** The fixed words a refusal can print. A refusal carries an id from here, never a message. */
+// PACT-322, D18: setup and status say where Windows keeps the tokens.
+const ROAMING_NOTE =
+  "NOTE: on Windows the key store keeps its items with Enterprise persistence: a roaming profile, AppData folder redirection or the domain's Credential Roaming copies them off this machine, and a token set up before this pact moves there on its next write. Rotate the tokens if one of those applies.";
+
 export const REASONS = Object.freeze({
   usage: 'usage: run node linear-app.mjs help',
   mode: 'unknown mode: run node linear-app.mjs help',
@@ -94,6 +98,7 @@ export const REASONS = Object.freeze({
   'header/server': "the server URL or name Claude Code passed is not this provider's Linear connector",
   'header/none': 'there is no valid Linear token, and none could be minted in time',
   store: 'the key store failed',
+  'store-migrate': 'the key store could not copy an item to its new name; the item under its old name is untouched',
   'store/none': 'no secret store answers here: start a Secret Service (such as gnome-keyring), or run setup with --store file to keep the token in a file only you can read',
   'store/file': 'a key folder is in use at ~/.local/share/the-pact-linear-app: run setup with --store file to keep the token there, or forget every provider to move it',
   forget: 'forget did not finish: the lines above say which step failed',
@@ -136,6 +141,7 @@ export const NEXT = Object.freeze({
   'header/server': `NEXT: the owner checks the Linear server entry in Claude Code against linear-app.json, or runs ${TOOL} setup --provider claude again.`,
   'header/none': 'NEXT: run linear-app.mjs mint --provider claude in your own terminal',
   store: `NEXT: run ${TOOL} status --provider <p>; if the store still fails, tell the owner, whose own terminal may unlock it.`,
+  'store-migrate': `NEXT: keep using linear-app: the old item is untouched and still read. If this repeats, run ${TOOL} status --provider <p> and tell the owner.`,
   'store/none': 'NEXT: start a Secret Service (such as gnome-keyring), or run setup with --store file, then run again.',
   'store/file': 'NEXT: run setup with --store file, or forget every provider first, then run setup again.',
   forget: 'NEXT: fix the step the lines above name, then run forget again.',
@@ -1215,6 +1221,8 @@ async function setup(io, p, { name, idRef, secretRef, store, replace }) {
   say(io, `linear-app: ${HARNESS[p]} entry ${name} written`);
   if (copied) say(io, `linear-app: the original ${basename(agConfig(io))} was copied to ${basename(agConfig(io))}${AG_BACKUP} first`);
   say(io, `linear-app: ${p} set up`);
+  // PACT-322, D18: the package writes Windows credentials with Enterprise persistence.
+  if (io.platform === 'win32' && io.credStore.kind === 'credential-manager') say(io, ROAMING_NOTE);
 }
 
 /** header: exactly one line, the header, on standard output; renewal starts on its own. */
@@ -1292,6 +1300,7 @@ async function status(io, only) {
     if (cfg[p]) say(io, `${p} entry: ${await entryLine(io, p, cfg[p].name)}`);
   }
   say(io, `store: ${io.credStore.kind ?? 'none'}`);
+  if (io.platform === 'win32' && io.credStore.kind === 'credential-manager') say(io, ROAMING_NOTE);
 }
 
 // ---------------------------------------------------------------- guide (PACT-233)

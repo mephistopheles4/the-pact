@@ -289,13 +289,8 @@
         "stage": "build",
         "skill": "test-driven-development",
         "mode": "used",
-        "when": "tiers",
-        "words": "",
-        "tiers": [
-          "quick",
-          "standard",
-          "thorough"
-        ],
+        "when": "words",
+        "words": "at every tier; read ~/.pact/references/tests.md before writing a test",
         "on": true
       },
       {

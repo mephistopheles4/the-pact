@@ -17,6 +17,7 @@ import { tempDir, writeTree } from './tree.mjs';
 import { ratioToLinear } from './wait.mjs';
 
 const WIN = process.platform === 'win32';
+const { DEPS_NEXT } = await import(pathToFileURL(join(REPO, 'pact', 'deps-load.mjs')).href);
 const guard = await import(pathToFileURL(join(REPO, 'pact', 'guard', 'guard.mjs')).href);
 const ALL = core.guardRules(['cleaner']);
 
@@ -98,6 +99,8 @@ const ONE = {
   'signet-setup': 'node ~/.pact/tools/signet.mjs setup',
   'signet-keystore': 'node ~/.pact/tools/keystore.mjs',
   'identity-keystore': 'node ~/.pact/tools/keystore.mjs',
+  'signet-keyring': 'node -e "require(process.env.HOME+\'/.pact/deps/node_modules/@napi-rs/keyring\')"',
+  'identity-keyring': 'node -e "require(process.env.HOME+\'/.pact/deps/node_modules/@napi-rs/keyring\')"',
 };
 // The guard reads `pass-cli.exe` as the program pass-cli, and `op.exe` as op, so the plain rule meets it first; the .exe rule is Claude Code's.
 const MET_BY = { 'pass-cli-exe': 'pass-cli', 'op-exe': 'op' };
@@ -778,6 +781,7 @@ const IDENTITY_REFUSED = [
   ['gh auth status --show-token=true', 'identity-gh-auth-status-token'],
   ['gh config get oauth_token', 'identity-gh-config-oauth-token'],
   ['node ~/.pact/tools/keystore.mjs', 'identity-keystore'],
+  ['node -e "require(process.env.HOME+\'/.pact/deps/node_modules/@napi-rs/keyring\')"', 'identity-keyring'],
   // The child gh of an exec is read by the gh rows too.
   ['gh app-auth exec --repo github.com/o/r -- gh auth token', 'identity-gh-auth-token'],
   ['gh app-auth exec --repo github.com/o/r -- gh extension install x/y', 'identity-gh-extension-install'],
@@ -848,6 +852,8 @@ test('PACT-287 claim 9: the kept and new rows and checks refuse each bad case in
       for (const command of allowed) assert.equal(at.ask(command, provider, { shell }), null, `${provider} ${shell}: ${command}`);
     }
   }
+  // PACT-322: the keyring row signet adds says what to do on a NEXT: line too.
+  assert.match(core.GUARD_RULES.find(x => x.id === 'signet-keyring').why, /\. NEXT: \S/);
   // Every identity row says what to do on a NEXT: line, and none names gh-app.mjs.
   for (const r of core.GUARD_RULES.filter(x => x.switch === 'agent-identity')) {
     assert.match(r.why, /\. NEXT: \S/, r.id);
@@ -856,7 +862,7 @@ test('PACT-287 claim 9: the kept and new rows and checks refuse each bad case in
   // The rows and checks are agent-identity's: with it off, the same commands get no answer.
   const off = identityHome(t, { rules: core.guardRules(['cleaner']) });
   writeFileSync(off.tableFile, core.guardTableText(core.guardRules(['cleaner'])));
-  for (const [command] of [...IDENTITY_REFUSED.filter(([, id]) => id !== 'identity-keystore'), ...CHECK_REFUSED]) assert.equal(off.ask(command, 'antigravity'), null, command);
+  for (const [command] of [...IDENTITY_REFUSED.filter(([, id]) => id !== 'identity-keystore' && id !== 'identity-keyring'), ...CHECK_REFUSED]) assert.equal(off.ask(command, 'antigravity'), null, command);
 });
 
 test('PACT-287 claim 9: Antigravity\'s include form passes the git config rows there alone, as one whole token naming the agent gitconfig', t => {
@@ -1000,15 +1006,11 @@ test('PACT-287 claim 18: before any call in Claude Code and Codex, a lost key or
   assert.equal(at.ask('ls', 'codex'), null);
   refused(at, 'codex', 'GIT_CONFIG_PARAMETERS', { ...at.envOf('codex'), GIT_CONFIG_PARAMETERS: `'${DUMMY}'` });
   swap('gh-app-auth/codex.yml', `${keep('gh-app-auth/codex.yml')}x`, 'gh-app-auth/codex.yml', 'codex');
-  // A multi-line string in Codex's config file leaves it unread.
-  writeFileSync(at.codexConfig, `${at.toml(at.codexSet)}notes = """\n[shell_environment_policy.set]\n"""\n`);
-  refused(at, 'codex', 'config.toml');
-  toml(at.codexSet);
   // A project config file between the call's folder and its repository's root that names the shell's environment or
   // the login shell, or one that can't be read; and a call with no folder.
   const project = join(at.work, '.codex', 'config.toml');
   mkdirSync(dirname(project), { recursive: true });
-  for (const text of ['[shell_environment_policy]\ninherit = "all"\n', 'allow_login_shell = true\n', `x = '''\n${DUMMY}\n'''\n`]) {
+  for (const text of ['[shell_environment_policy]\ninherit = "all"\n', 'allow_login_shell = true\n']) {
     writeFileSync(project, text);
     refused(at, 'codex', "a project's .codex/config.toml");
   }
@@ -1040,6 +1042,99 @@ test('PACT-287 claim 18: before any call in Claude Code and Codex, a lost key or
   for (const provider of ['claude', 'codex', 'antigravity']) assert.equal(none.ask('ls', provider, { env: {} }), null, provider);
 });
 
+// PACT-315 T1: Codex's config files read through the TOML parser, the same way the install reads them.
+test('PACT-315 claims 2, 6, 7, 19: the guard reads escaped keys, multi-line strings and lists and a ] in a comment as TOML does; a project config sets the environment at any depth; a __proto__ key is an ordinary key and pollutes nothing; a refusal holds no value', t => {
+  const DUMMY = 'dummy-value-7q';
+  const SECRET = 'ghp_plantedSecretValue';
+  const at = identityHome(t);
+  const lost = (name, what) => {
+    const r = at.ask('ls', 'codex');
+    checkDeny(r, 'identity-state', what);
+    assert.ok(r.reason.includes(name), `${what}: ${name} in ${r.reason}`);
+    for (const v of [DUMMY, SECRET]) assert.ok(!r.reason.includes(v), `${what}: ${r.reason}`);
+  };
+  const body = at.toml(at.codexSet);
+  // Claim 1: a byte-order mark before the table is left out of what the parser reads.
+  writeFileSync(at.codexConfig, `﻿${body}`);
+  assert.equal(at.ask('ls', 'codex'), null, 'a byte-order mark');
+  // Claim 2: an escaped key is the key it spells, so a key the guard refuses only when present is read under it.
+  writeFileSync(at.codexConfig, body.replace('GH_TOKEN = ""', 'GH_TOKEN = ""\n"GIT_CONFIG\\u005FCOUNT" = "1"'));
+  lost('GIT_CONFIG_COUNT', 'an escaped key');
+  // A """ string holding a fake table is a string: the file is read, and its real table holds.
+  writeFileSync(at.codexConfig, `${body}notes = """\n[shell_environment_policy.set]\nGH_TOKEN = "${DUMMY}"\n"""\n`);
+  assert.equal(at.ask('ls', 'codex'), null, 'a multi-line string holding a fake table');
+  // A multi-line include_only and a ] in a comment read as lists.
+  const withInclude = list => body.replace('[shell_environment_policy.set]', `[shell_environment_policy]\ninclude_only = ${list}\n\n[shell_environment_policy.set]`);
+  writeFileSync(at.codexConfig, withInclude('[\n  "*", # all ]\n]'));
+  assert.equal(at.ask('ls', 'codex'), null, 'a multi-line include_only keeping every key');
+  writeFileSync(at.codexConfig, withInclude('["*"] # ]'));
+  assert.equal(at.ask('ls', 'codex'), null, 'a ] in a trailing comment');
+  writeFileSync(at.codexConfig, withInclude('[\n  "PATH",\n]'));
+  lost('include_only', 'a multi-line include_only dropping the keys');
+  // Claim 7: a refused file's reason is the fixed text a missing file gets, never the parser's message or the file's
+  // text. A carriage return with no line feed, and bytes that aren't UTF-8, refuse the file as TOML and Codex do.
+  rmSync(at.codexConfig);
+  const fixed = at.ask('ls', 'codex').reason;
+  for (const [bytes, what] of [
+    [`${body}leak = "${SECRET}" x\n`, 'a parse error beside a secret'],
+    [body.replace('GH_TOKEN = ""', '# note\rGH_TOKEN = ""'), 'a lone carriage return'],
+    [Buffer.concat([Buffer.from(`${body}x = "`), Buffer.from([0xff]), Buffer.from('"\n')]), 'bytes that are not UTF-8'],
+  ]) {
+    writeFileSync(at.codexConfig, bytes);
+    lost('config.toml', what);
+    assert.equal(at.ask('ls', 'codex').reason, fixed, what);
+  }
+  // Claim 19: a key naming a prototype, as a dotted key, a header or a quoted key, is an ordinary key: the file is read
+  // as it stands, and Object.prototype is left as it was.
+  const protoBefore = Object.getOwnPropertyNames(Object.prototype).sort();
+  for (const tail of ['[x]\n__proto__.polluted = "x"\n', '[__proto__]\npolluted = "x"\n', '[x]\n"constructor" = { prototype = { polluted = "x" } }\n']) {
+    writeFileSync(at.codexConfig, `${body}${tail}`);
+    assert.equal(at.ask('ls', 'codex'), null, tail);
+  }
+  writeFileSync(at.codexConfig, `${body}[shell_environment_policy.filters]\n"__proto__" = "include"\n`);
+  lost('include_only', 'a filters include named __proto__');
+  assert.deepEqual(Object.getOwnPropertyNames(Object.prototype).sort(), protoBefore);
+  assert.equal(/** @type {any} */ ({}).polluted, undefined);
+  writeFileSync(at.codexConfig, body);
+  assert.equal(at.ask('ls', 'codex'), null);
+  // Claim 6: a project config sets the environment when any key segment, at any depth and with escapes decoded, names
+  // the policy or the login shell; when the parser refuses it; or when it is over 64 KiB.
+  const project = join(at.work, '.codex', 'config.toml');
+  mkdirSync(dirname(project), { recursive: true });
+  for (const [text, what] of [
+    ['[profiles.p.shell_environment_policy]\ninherit = "all"\n', 'nested'],
+    ['"shell\\u005Fenvironment_policy" = { inherit = "all" }\n', 'escaped'],
+    ['[x]\nprofile = { allow_login_shell = true }\n', 'in an inline table'],
+    [`x = "${DUMMY}" y\n`, 'refused'],
+    [`model = "x"\n${'#'.repeat(64 * 1024)}\n`, 'over 64 KiB'],
+  ]) {
+    writeFileSync(project, text);
+    const r = at.ask('ls', 'codex');
+    checkDeny(r, 'identity-state', what);
+    assert.ok(r.reason.includes("a project's .codex/config.toml") && !r.reason.includes(DUMMY), `${what}: ${r.reason}`);
+  }
+  writeFileSync(project, `[__proto__]\nnotes = "shell_environment_policy"\n# allow_login_shell\n${'#'.repeat(1024)}\n`);
+  assert.equal(at.ask('ls', 'codex'), null, 'the names in a value or a comment are not keys');
+});
+
+test('PACT-315 claims 3, 4: with no pact packages, a Codex call is denied with DEPS_NEXT, never allowed, and Claude Code and Antigravity answer as before', async t => {
+  const at = identityHome(t);
+  // The guard's scripts and its loader as installed, beside no deps folder: ~/.pact/guard/ and ~/.pact/deps-load.mjs.
+  const bare = join(tempDir(t, 'pact-nodeps-'), 'p', 'q');
+  mkdirSync(join(bare, 'guard'), { recursive: true });
+  for (const name of core.GUARD_SCRIPTS) copyFileSync(join(REPO, 'pact', 'guard', `${name}.mjs`), join(bare, 'guard', `${name}.mjs`));
+  copyFileSync(join(REPO, 'pact', 'deps-load.mjs'), join(bare, 'deps-load.mjs'));
+  const lone = await import(pathToFileURL(join(bare, 'guard', 'guard.mjs')).href);
+  const call = (g, provider, command = 'ls') => g.answerCall({ command, provider, env: at.envOf(provider), tableFile: at.tableFile, platform: process.platform, cwd: at.work });
+  for (const provider of ['claude', 'antigravity']) {
+    for (const command of ['ls', 'git push', 'git worktree remove w']) assert.deepEqual(call(lone, provider, command), call(guard, provider, command), `${provider}: ${command}`);
+  }
+  assert.equal(call(guard, 'codex'), null, 'with its packages, the Codex call passes');
+  const r = call(lone, 'codex');
+  checkDeny(r, 'identity-state', 'codex with no packages');
+  assert.ok(r.reason.includes('config.toml') && r.reason.endsWith(DEPS_NEXT), r.reason);
+});
+
 test('PACT-287: the table records the set-up providers, and refuses a providers block or a row of any other shape', () => {
   const text = core.guardTableText(ROWS, { enabled: true, posterOn: false, providers: { codex: true, claude: true, antigravity: false } });
   assert.deepEqual(JSON.parse(text).identity, { enabled: true, posterOn: false, providers: { claude: true, codex: true } });
@@ -1054,7 +1149,7 @@ test('PACT-287: the table records the set-up providers, and refuses a providers 
     assert.throws(() => guard.parseTable(JSON.stringify({ rules: [bad] })), { code: 'table' }, JSON.stringify(bad));
   }
   // judge, the table alone, skips the rows only answerCall reads.
-  for (const [command] of IDENTITY_REFUSED.filter(([, id]) => id !== 'identity-keystore')) assert.equal(guard.judge(command, ROWS), null, command);
+  for (const [command] of IDENTITY_REFUSED.filter(([, id]) => id !== 'identity-keystore' && id !== 'identity-keyring')) assert.equal(guard.judge(command, ROWS), null, command);
 });
 
 test('PACT-287: the guard\'s copies of the install\'s gitconfig marker, split, below-marker rule and placeholder login are the install\'s', () => {
@@ -1159,6 +1254,9 @@ function identityInstalled(t, opts) {
   const dir = dirname(at.tableFile);
   for (const name of core.GUARD_SCRIPTS) copyFileSync(join(REPO, 'pact', 'guard', `${name}.mjs`), join(dir, `${name}.mjs`));
   if (WIN) for (const format of ['claude', ...core.GUARD_FORMATS]) writeFileSync(join(dir, `${format}.cmd`), core.guardLauncherText(format));
+  // The pact's loader and packages beside the guard folder, as the install leaves them, for Codex's TOML parser (PACT-315).
+  copyFileSync(join(REPO, 'pact', 'deps-load.mjs'), join(at.pactDir, 'deps-load.mjs'));
+  symlinkSync(join(REPO, 'pact', 'deps'), join(at.pactDir, 'deps'), 'junction');
   return { ...at, dir, cwd: at.work };
 }
 

@@ -22,6 +22,14 @@
 # it could cancel one; a run on main that was cancelled is re-run before an
 # install or a rollback reads it.
 #
+# The key store's real-backend tests (PACT-322) run in gate, gate-macos and
+# gate-windows, where PACT_KEYRING_TESTS=1 is set on the suite step: they write
+# and delete only probe items under the-pact/signet/probe-<random>. On Linux the
+# suite step installs gnome-keyring and secret-tool from the runner's Ubuntu
+# mirror, and runs the suite under dbus-run-session with a throwaway keyring
+# made and unlocked by gnome-keyring-daemon, since the runner has no desktop
+# session; its password, pact-ci, guards nothing but probe items.
+#
 # After the suite, the gate job runs docs/toc.mjs --check, which fails on a
 # missing or stale table of contents, then the type check (PACT-153): npm ci
 # fetches TypeScript and Node's types, pinned by hash in
@@ -36,6 +44,11 @@
 # same way, holding gate/tests to eslint/eslint.config.mjs's restricted-syntax
 # rules (no timer, stopwatch, short timeout or shipped code read as text), and
 # never fixing a file.
+#
+# The gate, gate-macos and gate-windows jobs end with npm audit signatures on
+# pact/deps (PACT-322, D8): npm's own check of each installed package's registry
+# signature and, where the package has one, its provenance attestation, which
+# covers each job's own @napi-rs/keyring binary.
 #
 # Every gate job first fetches the pact's own packages (PACT-290): npm ci in
 # pact/deps, pinned by hash in its lockfile, with no install script run and no
@@ -108,7 +121,12 @@ jobs:
           mkdir -p "$RUNNER_TEMP/pact-home/.claude"
           env -u NODE_OPTIONS node gate/install.mjs --home "$RUNNER_TEMP/pact-home"
       - name: Gate suite, full tier
-        run: env -u NODE_OPTIONS node gate/tests/run.mjs full
+        env:
+          PACT_KEYRING_TESTS: '1'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends gnome-keyring libsecret-tools
+          dbus-run-session -- bash -c 'printf pact-ci | gnome-keyring-daemon --replace --daemonize --unlock > /dev/null && env -u NODE_OPTIONS node gate/tests/run.mjs full'
       - name: Table-of-contents check
         run: env -u NODE_OPTIONS node docs/toc.mjs --check
       - name: Fetch the type checker
@@ -123,6 +141,8 @@ jobs:
         run: env -u NODE_OPTIONS npm ci --prefix eslint --ignore-scripts --no-bin-links --no-audit --no-fund
       - name: Test-hygiene lint
         run: env -u NODE_OPTIONS node eslint/check.mjs
+      - name: Package signatures and provenance
+        run: env -u NODE_OPTIONS npm audit signatures --prefix pact/deps
   gate-macos:
     name: gate-macos
     runs-on: macos-15
@@ -142,9 +162,13 @@ jobs:
           mkdir -p "$HOME/.claude/agents"
           env -u NODE_OPTIONS node gate/install.mjs --home "$RUNNER_TEMP/pact-home"
       - name: Gate suite, full tier
+        env:
+          PACT_KEYRING_TESTS: '1'
         run: env -u NODE_OPTIONS node gate/tests/run.mjs full --skips gate/tests/macos-skips.txt
       - name: Pinned macOS server smoke run
         run: env -u NODE_OPTIONS node .github/scripts/clef-smoke.mjs
+      - name: Package signatures and provenance
+        run: env -u NODE_OPTIONS npm audit signatures --prefix pact/deps
   gate-windows:
     name: gate-windows
     runs-on: windows-2025
@@ -167,7 +191,12 @@ jobs:
           env -u NODE_OPTIONS node gate/install.mjs --home "$RUNNER_TEMP/pact-home"
       - name: Gate suite, full tier
         shell: bash
+        env:
+          PACT_KEYRING_TESTS: '1'
         run: env -u NODE_OPTIONS node gate/tests/run.mjs full --skips gate/tests/windows-skips.txt
+      - name: Package signatures and provenance
+        shell: bash
+        run: env -u NODE_OPTIONS npm audit signatures --prefix pact/deps
   gate-node26:
     name: gate-node26
     runs-on: ubuntu-24.04
