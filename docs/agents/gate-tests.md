@@ -66,9 +66,11 @@ Read this before you pick a tier beyond what `AGENTS.md` gives, wait on CI, chan
   GitHub shows it, which must be the head it cites. No local `full` at Test is
   kept as evidence, and a `changed` run never is.
 - **The macOS smoke step.** `gate-macos` ends by starting the pinned macOS Clef server once with `--version`, through [`.github/scripts/clef-smoke.mjs`](../../.github/scripts/clef-smoke.mjs). It downloads the real archive with clef's own fetch and loads no model. It runs only when the change touches `pact/tools/clef.mjs` or that script, or when the changed files can't be told.
-- **Waiting on CI:** check once every few minutes. If you watch instead, use
-  `gh pr checks <n> --watch --interval 60` or
-  `gh run watch <run-id> --interval 60`, never the default interval. Before
+- **Waiting on CI:** find the `gate` run on the commit you pushed, by its full
+  hash, with `gh run list --commit <sha>`, then watch it with
+  `gh run watch <id> --exit-status --interval 60`, never the default interval.
+  With an agent app pinned, run each `gh` command here through the app, as
+  [agent apps](agent-apps.md#posting-and-assigning) says. Before
   CI-heavy work, such as repeated CI rounds or several sessions waiting at
   once, run `gh api rate_limit --jq .resources.core`; with `remaining` below
   500, start no watch and no CI-heavy work until its `reset` time.
