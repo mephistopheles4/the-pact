@@ -286,6 +286,7 @@ CI's `audit` job runs [`gate/audit.mjs`](../../gate/audit.mjs): `npm audit` over
 
 - **Fix it by updating the package** in the lockfile that holds it, or by an `overrides` entry, as `site/package.json` does for `css-what`.
 - **The one home for an exception** is [`pact/deps/audit-ignore.json`](../../pact/deps/audit-ignore.json): `{ "ghsa", "reason", "added", "expires" }`, with dates as `YYYY-MM-DD` and `expires` at most 30 days after `added`. An expired exception, or one no advisory matches any more, fails the job. An exception is the owner's decision.
+- **It also runs once a week on `main`,** and by hand, as [`audit-weekly.yml`](../../.github/workflows/audit-weekly.yml). When that run ends as anything but a success, it opens a GitHub issue assigned to the owner that links the run and names no package or advisory, unless one it opened is still open. Close the issue once the audit passes, or a later failure opens none.
 - **Run it** with `node gate/audit.mjs`; it ends with `RESULT: pass` or `RESULT: fail`.
 
 ## Writing a gate test
