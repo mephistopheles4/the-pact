@@ -407,6 +407,11 @@ test('PACT-287 decision 253: for Codex the step writes its rules file, which run
   const w = world(t, { provider: 'codex' });
   assert.equal(w.step(), 0, w.out.join('\n'));
   assert.equal(readFileSync(join(w.home, ...core.CODEX_IDENTITY_RULES_REL.split('/')), 'utf8'), core.codexIdentityRulesText());
+  // Every program a rule allows is held to its plain name.
+  const lines = core.codexIdentityRulesText().split('\n');
+  const programs = lines.flatMap(l => /^ {4}pattern = \["([^"]+)"/.exec(l)?.[1] ?? []);
+  assert.deepEqual(programs, ['gh', 'git']);
+  for (const p of programs) assert.ok(lines.includes(`host_executable(name = "${p}", paths = [])`), p);
   assert.ok(w.out.some(l => l.includes(`: wrote ~/${core.CODEX_IDENTITY_RULES_REL};`)), w.out.join('\n'));
   assert.equal(existsSync(join(world(t).home, ...core.CODEX_IDENTITY_RULES_REL.split('/'))), false, 'not for another provider');
 });

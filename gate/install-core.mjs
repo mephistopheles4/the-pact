@@ -3085,7 +3085,9 @@ export const IDENTITY_GIT_NETWORK = Object.freeze(['fetch', 'pull', 'push']);
  * and git's push, fetch and pull run outside it, as the app, under the environment the install wrote. Everything
  * else, commits included, stays under Codex's own sandbox and approval, which keep `.git` read-only. The pact's guard
  * reads each call first: an exec runs gh and nothing else, and a git call whose first word is an option, such as
- * `-c`, matches no rule here.
+ * `-c`, matches no rule here. The two `host_executable` lines, with no path in them, keep the rules to the plain names
+ * `git` and `gh`, so nothing here goes stale when either program moves. They hold for every rule on those names, the
+ * owner's included; a rule whose pattern gives a full path still matches that path.
  */
 export function codexIdentityRulesText() {
   const list = IDENTITY_GIT_NETWORK.map(w => `"${w}"`).join(', ');
@@ -3093,6 +3095,9 @@ export function codexIdentityRulesText() {
     '# Written by the pact\'s install while agent-identity is on, and removed when it goes off. Edits here are lost.',
     '# Codex runs a command these rules allow outside its sandbox, with no prompt: the app\'s gh form, and git\'s',
     '# push, fetch and pull. Commits and the rest stay under Codex\'s sandbox. The pact\'s guard reads each call first.',
+    '# Rules on git and gh, yours included, match the plain names only; a rule of yours can give a full path instead.',
+    'host_executable(name = "git", paths = [])',
+    'host_executable(name = "gh", paths = [])',
     'prefix_rule(',
     '    pattern = ["gh", "app-auth", "exec", "--repo"],',
     '    decision = "allow",',
