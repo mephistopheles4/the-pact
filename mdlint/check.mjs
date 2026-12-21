@@ -38,7 +38,7 @@ export const ALLOWLIST = Object.freeze(['MD001', 'MD012', 'MD022', 'MD024', 'MD0
 export const RULES = Object.freeze({
   default: false,
   MD001: true, MD012: true, MD022: true, MD024: { siblings_only: true }, MD032: true,
-  MD033: { allowed_elements: ['p', 'img', 'b', 'details', 'summary', 'h1', 'i', 'a'] }, MD040: true, MD047: true, MD051: true, MD056: true,
+  MD033: { allowed_elements: ['p', 'img', 'b', 'details', 'summary', 'div'] }, MD040: true, MD047: true, MD051: true, MD056: true,
   MD013: false, MD018: false, MD034: false, MD036: false, MD038: false, MD041: false, MD049: false, MD060: false,
 });
 /** The config file's top-level keys, exactly. */
