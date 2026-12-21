@@ -7,14 +7,14 @@
       "name": "Quick",
       "fits": "Small, one session, no plan needed",
       "plan": "planning model, low",
-      "build": "executor model, low"
+      "build": "executor model, medium"
     },
     {
       "id": "standard",
       "name": "Standard",
       "fits": "Needs a short spec",
       "plan": "planning model, medium",
-      "build": "executor model, low"
+      "build": "executor model, medium"
     },
     {
       "id": "thorough",

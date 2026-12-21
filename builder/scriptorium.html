@@ -2,7 +2,7 @@
 <html lang="en" data-vl-theme="sheet">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-YiXBD6d+DFXTXu73ywCQCqyJmB9RHfksoHtskpwGBHA='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-eMIs3eTVpzd6kwPHCpmxwjDpUVc5whZUj9947nsdhrE='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
 <script>try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.setAttribute('data-vl-scheme','dark')}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Scriptorium</title>
@@ -6406,7 +6406,7 @@ var PACT = (
     },
     "models": {
      "planning": "opus",
-     "executor": "opus",
+     "executor": "sonnet",
      "light": "haiku"
     },
     "capabilities": [
@@ -6468,8 +6468,8 @@ var PACT = (
     },
     "models": {
      "planning": "gemini-4-neon-\u003ceffort>",
-     "executor": "gemini-4-neon-\u003ceffort>",
-     "light": "gemini-4-hydrogen-low"
+     "executor": "gemini-helium-\u003ceffort>",
+     "light": "gemini-helium-low"
     },
     "agentModels": {
      "*": "inherit",
@@ -6589,12 +6589,12 @@ var PACT = (
  },
  "defaultConfig": {
   "blocks": {
-   "tiers": "| Tier | Fits | Plan | Build |\n| --- | --- | --- | --- |\n| **Quick** | Small, one session, no plan needed | planning model, low | executor model, low |\n| **Standard** | Needs a short spec | planning model, medium | executor model, low |\n| **Thorough** | Too big for one session, or risky; cut into tickets, each its own session | planning model, high | executor model, medium |",
+   "tiers": "| Tier | Fits | Plan | Build |\n| --- | --- | --- | --- |\n| **Quick** | Small, one session, no plan needed | planning model, low | executor model, medium |\n| **Standard** | Needs a short spec | planning model, medium | executor model, medium |\n| **Thorough** | Too big for one session, or risky; cut into tickets, each its own session | planning model, high | executor model, medium |",
    "cost-limits": "| Cost | Counted as | Limit | At the limit |\n| --- | --- | --- | --- |\n| Tests added | Tests that back no acceptance claim, and tests that duplicate one that already backs a claim | 0 | Each one becomes a trade-off for me: the test, what it adds beyond the claim's own test, and its upkeep |\n| Hardening | Guards the rule \"A guard names its attacker\" leaves out | 0 | Reported as a note; never built unasked |\n| Follow-up issues | Issues filed from one review | 2 | The rest listed as notes in the review's record; I pick which to file |\n| Lens pairs | Lens pairs run in one review round; a lens offered alone counts as a pair | 2 | The next pair becomes a trade-off for me: which pair it would replace, and what it would check |\n| Review rounds | Review rounds at one stage, a spec or Test, follow-ups and closing reads included; a ticket cut from an approved spec gets no spec round of its own | 2, the second declared final | A new low is noted in the review's record or filed; a new medium becomes a trade-off for me; a high security finding is an offer to me to reopen the stage |"
   },
   "sensitive": null,
   "workflows": {
-   "software-delivery": "# Software Delivery\n\nWhen to use: Code changes, specs, fixes, refactors, docs, or tests.\n\n> Shared rules hold across every workflow: `The moves`, `How much checking`, `Lenses`, `Qualities`, `Cost limits`, and `Guards` in the loaded rules file. Follow `A skill I can't invoke.` and `Skill order.` for every skill below.\n\n## Stages\n\n- **Plan**: Kind, size and risk; a tier proposed.\n- **Design**: The spec: intent, unhappy paths, decisions.\n- **Build**: Test-first; tests and gates decide.\n- **Test**: Each claim checked against the ask.\n- **Deploy**: I accept and ship; nothing promotes itself.\n- **Maintain**: What escaped, and what to change.\n\n| Stage | Quick | Standard | Thorough | Sensitive route | Lenses offered, and when | Skills, and when | Other ways out |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n| Plan | planning model, low | planning model, medium | planning model, high | planning model, high | none | `grill-with-docs`: used, standard and above; `grimoire:eagle-eye`: offered, during grilling, when questions are linked; `impeccable`'s `shape` command: offered, when a change has a UI: a hand of directions to choose from; `diagnosing-bugs`: offered, when a bug comes in; `arena`: offered, when we need to compare solutions | |\n| Design | skipped | planning model, medium | planning model, high | planning model, high | `executability-lens`, `unstated-lens`: standard and above; `adversarial-lens`, `data-lens`: on the sensitive route | `spec-driven-development`: used, standard and above; `planning-and-task-breakdown`: used, thorough only | |\n| Build | executor model, low | executor model, low | executor model, medium | executor model, medium | none | `test-driven-development`: used, at every tier; read ~/.pact/references/tests.md before writing a test; `incremental-implementation`: used, standard and above; `impeccable`: used, when a change has a UI: builds the planned UI from its brief; `impeccable`'s `audit` command: used, when a change has a UI; `/pact:banish`: used, at every tier, last, after the tests pass and before the push and draft PR: the comments-and-prose half (commands/pact/banish.md or pact-banish) | |\n| Test | executor model, low | executor model, low | executor model, medium | executor model, medium | `behaviour-lens`, `integrity-lens`: every build; `conventions-lens`, `reader-lens`: standard and above; `adversarial-lens`, `data-lens`: on the sensitive route; `adversarial-lens`, `data-lens`: once, when the change matches the list and the sensitive route wasn't taken | `browser-testing-with-devtools`: offered, when a change runs in a browser; `impeccable`'s `critique` command: offered, when a change has a UI, run by a subagent; `impeccable`'s `audit` command: used, when a change has a UI | back to Build when a claim fails; back to Design when the intent has changed |\n| Deploy | I decide | I decide | I decide | I decide | none | `pr`: used, at every tier; `shipping-and-launch`: offered, when a release reaches users | |\n| Maintain | planning model, low | planning model, medium | planning model, high | planning model, high | none | `impeccable`'s `document` command: offered, after a UI change ships, so its DESIGN.md records the approved look; `documentation-and-adrs`: offered, standard and above; `/pact:augur`: offered, after a change ships, for you to type: finds repeated mistake classes and files at most two as Plan items (commands/pact/augur.md or pact-augur) | back to Plan when a new change starts |\n"
+   "software-delivery": "# Software Delivery\n\nWhen to use: Code changes, specs, fixes, refactors, docs, or tests.\n\n> Shared rules hold across every workflow: `The moves`, `How much checking`, `Lenses`, `Qualities`, `Cost limits`, and `Guards` in the loaded rules file. Follow `A skill I can't invoke.` and `Skill order.` for every skill below.\n\n## Stages\n\n- **Plan**: Kind, size and risk; a tier proposed.\n- **Design**: The spec: intent, unhappy paths, decisions.\n- **Build**: Test-first; tests and gates decide.\n- **Test**: Each claim checked against the ask.\n- **Deploy**: I accept and ship; nothing promotes itself.\n- **Maintain**: What escaped, and what to change.\n\n| Stage | Quick | Standard | Thorough | Sensitive route | Lenses offered, and when | Skills, and when | Other ways out |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n| Plan | planning model, low | planning model, medium | planning model, high | planning model, high | none | `grill-with-docs`: used, standard and above; `grimoire:eagle-eye`: offered, during grilling, when questions are linked; `impeccable`'s `shape` command: offered, when a change has a UI: a hand of directions to choose from; `diagnosing-bugs`: offered, when a bug comes in; `arena`: offered, when we need to compare solutions | |\n| Design | skipped | planning model, medium | planning model, high | planning model, high | `executability-lens`, `unstated-lens`: standard and above; `adversarial-lens`, `data-lens`: on the sensitive route | `spec-driven-development`: used, standard and above; `planning-and-task-breakdown`: used, thorough only | |\n| Build | executor model, medium | executor model, medium | executor model, medium | executor model, medium | none | `test-driven-development`: used, at every tier; read ~/.pact/references/tests.md before writing a test; `incremental-implementation`: used, standard and above; `impeccable`: used, when a change has a UI: builds the planned UI from its brief; `impeccable`'s `audit` command: used, when a change has a UI; `/pact:banish`: used, at every tier, last, after the tests pass and before the push and draft PR: the comments-and-prose half (commands/pact/banish.md or pact-banish) | |\n| Test | executor model, medium | executor model, medium | executor model, medium | executor model, medium | `behaviour-lens`, `integrity-lens`: every build; `conventions-lens`, `reader-lens`: standard and above; `adversarial-lens`, `data-lens`: on the sensitive route; `adversarial-lens`, `data-lens`: once, when the change matches the list and the sensitive route wasn't taken | `browser-testing-with-devtools`: offered, when a change runs in a browser; `impeccable`'s `critique` command: offered, when a change has a UI, run by a subagent; `impeccable`'s `audit` command: used, when a change has a UI | back to Build when a claim fails; back to Design when the intent has changed |\n| Deploy | I decide | I decide | I decide | I decide | none | `pr`: used, at every tier; `shipping-and-launch`: offered, when a release reaches users | |\n| Maintain | planning model, low | planning model, medium | planning model, high | planning model, high | none | `impeccable`'s `document` command: offered, after a UI change ships, so its DESIGN.md records the approved look; `documentation-and-adrs`: offered, standard and above; `/pact:augur`: offered, after a change ships, for you to type: finds repeated mistake classes and files at most two as Plan items (commands/pact/augur.md or pact-augur) | back to Plan when a new change starts |\n"
   },
   "parts": {
    "moves": [
@@ -6621,14 +6621,14 @@ var PACT = (
      "name": "Quick",
      "fits": "Small, one session, no plan needed",
      "plan": "planning model, low",
-     "build": "executor model, low"
+     "build": "executor model, medium"
     },
     {
      "id": "standard",
      "name": "Standard",
      "fits": "Needs a short spec",
      "plan": "planning model, medium",
-     "build": "executor model, low"
+     "build": "executor model, medium"
     },
     {
      "id": "thorough",
@@ -8420,14 +8420,14 @@ var PACT = (
       "name": "Quick",
       "fits": "Small, one session, no plan needed",
       "plan": "planning model, low",
-      "build": "executor model, low"
+      "build": "executor model, medium"
      },
      {
       "id": "standard",
       "name": "Standard",
       "fits": "Needs a short spec",
       "plan": "planning model, medium",
-      "build": "executor model, low"
+      "build": "executor model, medium"
      },
      {
       "id": "thorough",
