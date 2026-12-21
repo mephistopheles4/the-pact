@@ -25,7 +25,7 @@
 // the review workflow's refusal, a check family #686 added, and the release
 // allow-list and the secret, environment and #-line rules PACT-105 added.
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { test } from 'node:test';
@@ -132,6 +132,8 @@ function lockdownProblems(src) {
     const raw = Array.isArray(job.steps) ? job.steps : [];
     if (raw.length !== 3) out.push('audit holds other steps than checkout, setup-node and the audit');
     [['uses', 'with'], ['uses', 'with'], ['name', 'run']].forEach((keys, i) => extras("audit's step " + (i + 1), raw[i], keys));
+    extras("audit's step 1's with", raw[0]?.with, ['persist-credentials']);
+    extras("audit's step 2's with", raw[1]?.with, ['node-version']);
     if (raw[1]?.with?.['node-version'] !== '24') out.push('audit runs another Node than 24');
     if (raw[2]?.run !== AUDIT) out.push("audit's step 3 does not run " + AUDIT);
   }
@@ -670,6 +672,32 @@ test('bad case: the folder check refuses a weekly audit that never tells the own
   assert.notEqual(broken, src, 'the plant changed the file');
   assert.deepEqual(folderProblems(new Map([...files, ['audit-weekly.yml', broken]])), [`audit-weekly.yml ${WEEKLY_AUDIT}`]);
 });
+
+// PACT-363 C3: what the alert's script does, run as GitHub runs it (bash -e) with a stand-in for gh.
+const gitBash = () => join(execFileSync('git', ['--exec-path'], { encoding: 'utf8' }).trim(), '..', '..', '..', 'bin', 'bash.exe');
+const BASH = process.platform === 'win32' ? gitBash() : 'bash';
+const FAKE_GH = `gh() {
+  if [ "$1" = api ]; then
+    case "$FAKE" in open) echo https://github.com/o/r/issues/1 ;; broken) return 1 ;; esac
+  else
+    printf '%s\\n' "$@"
+  fi
+}
+`;
+const CREATED = 'issue\ncreate\n--repo\no/r\n--assignee\no\n--title\nThe weekly dependency audit failed\n--body\nThe run: https://github.com/o/r/actions/runs/7\n';
+for (const [label, fake, prints] of [
+  ['opens one issue assigned to the owner when none is open', 'none', CREATED],
+  ['opens no second issue while one is open', 'open', 'already open: https://github.com/o/r/issues/1\n'],
+  ['opens the issue anyway when the look-up fails', 'broken', CREATED],
+]) {
+  test('the weekly audit alert ' + label, () => {
+    const script = readYaml(codeOf(realFolder().get('audit-weekly.yml'))).jobs['tell-owner'].steps[0].run;
+    const env = { ...process.env, FAKE: fake, GITHUB_REPOSITORY: 'o/r', GITHUB_REPOSITORY_OWNER: 'o', GITHUB_SERVER_URL: 'https://github.com', GITHUB_RUN_ID: '7' };
+    const r = spawnSync(BASH, ['-e', '-c', FAKE_GH + script], { encoding: 'utf8', env });
+    assert.equal(r.status, 0, `${r.error ?? ''}${r.stderr}`);
+    assert.equal(r.stdout, prints);
+  });
+}
 
 // PACT-102 C4: another workflow file can't take the Node 26 job's name.
 test('bad case: the folder check catches a second workflow file with a job named gate-node26', () => {
