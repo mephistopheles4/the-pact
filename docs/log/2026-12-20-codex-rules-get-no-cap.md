@@ -1,6 +1,6 @@
 # Codex's rules get no cap
 
-PACT-349. `harnesses/known.json` gave Codex's rules `sharedCap: 32768`, so the install refused rules over 32,768 bytes and warned above half that project files share the rest. Neither is true of Codex: its 32 KiB budget (`project_doc_max_bytes`) covers project `AGENTS.md` files only, and the pact's rules go in the global `~/.codex/AGENTS.md`. This loosens a bound, so it is a spec change; the lead approved the spec, revision 2, in decision 635.
+PACT-349. `harnesses/known.json` gave Codex's rules `sharedCap: 32768`, so the install refused rules over 32,768 bytes and, above half of that, warned that project files share the rest. Codex has no such limit: its 32 KiB budget (`project_doc_max_bytes`) covers project `AGENTS.md` files only, and the pact's rules go in the global `~/.codex/AGENTS.md`. This loosens a bound, so it is a spec change; the lead approved the spec, revision 2, in decision 635, recorded on PACT-349.
 
 - **No cap for Codex.** Its entry sets neither `cap` nor `sharedCap`, as Claude Code's doesn't. Codex enforces no limit on the global file, so a number of our own would have no source to check it against.
 - **`sharedCap` stays** for harnesses people describe themselves, with its refusal and its warning. No harness in `harnesses/known.json` sets it now.

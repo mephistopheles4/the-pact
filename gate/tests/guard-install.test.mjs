@@ -399,7 +399,7 @@ function makeOwnerGitRepo(t) {
 }
 
 // #PACT-122 #PACT-119 C8, C9, C12
-test('C8, C9, C12: three-harness identity apply installs all launchers and rules within caps, suppresses pin login prints, and invokes all three rendered hooks end-to-end', async t => {
+test('C8, C9, C12: three-harness identity apply installs all launchers and rules, antigravity within its cap, suppresses pin login prints, and invokes all three rendered hooks end-to-end', async t => {
   const repo = sharedRepo();
   const h = await seedIdentityHome(t, { tools: ['cleaner', 'poster'] }, { permissions: { defaultMode: 'auto' } });
   put(h, CODEX, { hooks: { PreToolUse: [MINE] } });
@@ -422,7 +422,7 @@ test('C8, C9, C12: three-harness identity apply installs all launchers and rules
   assert.doesNotMatch(applied.stdout, /example-owner-claude|example-owner-codex|example-owner-antigravity/, applied.out);
   assert.deepEqual(guardFiles(h), ALL_GUARD_FILES);
 
-  // Byte caps and rendered identity guidance across Claude Code, Codex and Antigravity.
+  // Antigravity's byte cap, and rendered identity guidance across Claude Code, Codex and Antigravity.
   const claudeOnText = readFileSync(at(h, '.claude/CLAUDE.md'), 'utf8');
   assert.match(claudeOnText, /Plain `gh` failing with 401 is expected/);
   assert.ok(claudeOnText.includes('`gh app-auth exec --repo github.com/<owner>/<repo> "--" gh <args>`'), 'the gh form');

@@ -56,9 +56,9 @@ test('known.json describes claude, codex and antigravity exactly as tabled here'
 });
 
 test('an own harness is described from the pact\'s formats, its paths turned home-relative', () => {
-  const mine = byId(resolve([{ ...OWN, rules: { path: '/home/user/.mine/RULES.md', cap: 100 } }]), 'mine');
+  const mine = byId(resolve([{ ...OWN, rules: { path: '/home/user/.mine/RULES.md', cap: 100, sharedCap: 200 } }]), 'mine');
   assert.equal(mine.own, true);
-  assert.deepEqual(mine.rules, { path: '.mine/RULES.md', cap: 100, sharedCap: null });
+  assert.deepEqual(mine.rules, { path: '.mine/RULES.md', cap: 100, sharedCap: 200 });
   assert.deepEqual(mine.agents, { dir: '.mine/agents', format: 'claude-md' });
   assert.equal(mine.hooks, null);
 });

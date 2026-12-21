@@ -118,6 +118,7 @@ test('C6: rules over a harness cap refuse; above half a shared cap the dry run w
   refuses(() => shared(own - 1), 'rules-cap');
 });
 
+// #PACT-349 C2
 test('PACT-349: Codex rules over 32768 bytes render, with no shared-bytes warning', () => {
   const r = render([known('codex')], { rules: `${RULES}${'x'.repeat(32768)}\n` });
   assert.ok(Buffer.byteLength(file(r, 'rendered/codex/rules.md')) > 32768);
@@ -472,7 +473,7 @@ test('the setup offer is in all three apps\' rules by default, and in none with 
 });
 
 // #PACT-122 #PACT-119 C9
-test('C9: identity rules render per provider for codex and antigravity within caps, strip for settings-env and custom own harnesses, and leave default render unchanged', t => {
+test('C9: identity rules render per provider for codex and antigravity, antigravity within its cap, strip for settings-env and custom own harnesses, and leave default render unchanged', t => {
   const renderWithIdentity = on => {
     const hm = tempDir(t, 'pact-id-render-home-');
     const out = tempDir(t, 'pact-id-render-out-');
