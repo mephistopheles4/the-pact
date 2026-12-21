@@ -418,6 +418,7 @@ export const NEXT_FOR = Object.freeze({
   'identity-manifest': `NEXT: run gh extension remove app-auth in your own terminal, then run the install again; it installs the pinned release.`,
   'identity-install-read': "NEXT: the owner installs the app on the repository the line names, then runs the install again.",
   'identity-antigravity-config': "NEXT: make ~/.gemini/config/config.json a plain JSON file, as Antigravity writes it (open and close Antigravity once), then run the install again.",
+  'antigravity-acl': "NEXT: grant read-and-execute (RX) or traverse (X) for ALL APPLICATION PACKAGES (*S-1-15-2-1) to the target the line names, or run the install from a shell with permission to update ACLs, then run the dry run again: node gate/install.mjs.",
   'identity-digest-remove': 'NEXT: run gh extension remove app-auth in your own terminal, then stop and tell the owner: the gh-app-auth binary gh installed is not the pinned release.',
   'identity-digest': 'NEXT: stop and tell the owner: the gh-app-auth binary gh installed is not the pinned release, so the install removed it. Run the install again only once the owner has checked why.',
   'identity-digest-unpinned': 'NEXT: stop and tell the owner: this commit pins no digest for this platform\'s gh-app-auth, so a pact change must add it before the switch can be on here.',
@@ -3148,6 +3149,10 @@ export function codexCleanerRulesText(path, node) {
 
 /** Antigravity's own config file, where its permission grants live. */
 export const ANTIGRAVITY_CONFIG_REL = '.gemini/config/config.json';
+/** The Windows AppContainer SID granted read-only/traverse ACLs for Antigravity's terminal sandbox (PACT-351 S2). */
+export const APP_CONTAINER_SID = '*S-1-15-2-1';
+export const APP_CONTAINER_SID_RAW = 'S-1-15-2-1';
+export const APP_CONTAINER_NAME = 'ALL APPLICATION PACKAGES';
 const reEscape = (/** @type {string} */ s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const GRANT_TAIL = '[^;&|`$()<>\\r\\n]+$))';
 const GRANT_GH = 'command(unsandboxed(regex:^gh app-auth exec --repo github\\.com/';
@@ -3165,15 +3170,181 @@ export function antigravityIdentityGrants(owner, gitconfigLiteral) {
     ...(gitconfigLiteral ? [`${GRANT_GIT}${reEscape(gitconfigLiteral)}" ${GRANT_GIT_TAIL}`] : []),
   ];
 }
-/** Whether a grant is the pact's to replace: one of its identity grants, or one naming the retired gh-app.mjs. */
-const pactGrant = (/** @type {unknown} */ g) => typeof g === 'string' && (g.startsWith(GRANT_GH) || g.startsWith(GRANT_GIT) || /\.pact\/tools\/gh-app\\?\.mjs/.test(g));
 /**
- * Antigravity's config text with `wanted` as the pact's grants in `userSettings.globalPermissionGrants.allow`: the
- * pact's earlier grants and those naming gh-app.mjs go, every other grant and key stays, in order. Written as
- * Antigravity writes it, two-space indent with `&`, `<` and `>` escaped. `{ changed: false }` when nothing moves;
- * null when the text isn't a JSON object, or a key on the way is something else.
+ * Whether a grant is the pact's to replace under agent-identity: one of its identity grants, or one naming the retired gh-app.mjs.
+ * @param {unknown} g
  */
-export function antigravityGrantsNext(text, wanted) {
+export const isIdentityGrant = g => typeof g === 'string' && (g.startsWith(GRANT_GH) || g.startsWith(GRANT_GIT) || /\.pact\/tools\/gh-app\\?\.mjs/.test(g));
+
+/** Normalizes slashes and drops trailing separators (preserving root `/` and drive root `C:/`). @param {string} p @param {string} platform */
+function normDir(p, platform) {
+  let s = String(p).replaceAll('\\', '/');
+  if (platform === 'win32') {
+    if (/^[A-Za-z]:$/.test(s)) return `${s}/`;
+    if (/^[A-Za-z]:\/+$/.test(s)) return `${s.slice(0, 2)}/`;
+    return s.replace(/\/+$/, '');
+  }
+  return s === '/' ? '/' : s.replace(/\/+$/, '') || '/';
+}
+
+/** Whether `dir` is a path safe to grant read/RX access on for node (PACT-351 S2). @param {string} dir @param {string} home @param {string} platform */
+export function isUnsafeNodeDir(dir, home, platform) {
+  const win = platform === 'win32';
+  const fold = (/** @type {string} */ s) => (win ? s.toLowerCase() : s);
+  const d = fold(normDir(dir, platform));
+  const h = fold(normDir(home, platform));
+  if (!d || d === '/' || (win && /^[a-z]:\/?$/.test(d))) return true;
+  if (d === h) return true;
+  const prefix = d.endsWith('/') ? d : `${d}/`;
+  for (const rel of ['.pact', '.ssh', '.config']) {
+    const target = `${h}/${rel}`;
+    if (target === d || target.startsWith(prefix)) return true;
+  }
+  for (const bin of ['.local/bin', 'bin']) {
+    if (d === `${h}/${bin}`) return true;
+  }
+  return false;
+}
+
+/** Whether a POSIX node directory is already mounted read-only by Antigravity's sandbox defaults. @param {string} dir */
+export const isSystemNodeDir = dir => /^\/(?:usr|bin|opt\/homebrew)(?:\/|$)/.test(normDir(dir, 'linux'));
+
+/** Redacts a leading home path prefix to `~` and cleans control characters for output (PACT-351 S2). @param {string} target @param {string} home */
+export function redactHomePath(target, home) {
+  const t = String(target).replaceAll('\\', '/');
+  const h = String(home).replaceAll('\\', '/').replace(/\/+$/, '');
+  if (h && t.toLowerCase() === h.toLowerCase()) return '~';
+  if (h && t.toLowerCase().startsWith(`${h.toLowerCase()}/`)) return `~${t.slice(h.length)}`;
+  return formatPlain(t);
+}
+
+/** Parent folder of a path string without importing `node:path`. @param {string} p */
+function parentPath(p) {
+  const win = /^[A-Za-z]:[\\/]/.test(p);
+  const s = normDir(p, win ? 'win32' : 'linux');
+  const i = s.lastIndexOf('/');
+  if (i <= 0) return win && /^[A-Za-z]:/.test(s) ? `${s.slice(0, 2)}\\` : '/';
+  const out = s.slice(0, i);
+  if (win && /^[A-Za-z]:$/.test(out)) return `${out}\\`;
+  return win ? out.replaceAll('/', '\\') : out;
+}
+
+/** Intermediate directories strictly between `home` and `dir` (only when `dir` is strictly inside `home`). @param {string} home @param {string} dir */
+function intermediateWinDirs(home, dir) {
+  const h = normDir(home, 'win32');
+  const d = normDir(dir, 'win32');
+  if (!d.toLowerCase().startsWith(`${h.toLowerCase()}/`)) return [];
+  const parts = d.slice(h.length + 1).split('/').filter(Boolean);
+  const out = [];
+  let cur = h;
+  for (let i = 0; i < parts.length - 1; i++) {
+    cur = `${cur}/${parts[i]}`;
+    out.push(cur.replaceAll('/', '\\'));
+  }
+  return out;
+}
+
+/**
+ * Planned Windows AppContainer ACL targets for Antigravity auto mode (PACT-351 S2):
+ * RX-only on `.pact/tools`, `.pact/deps`, `dirname(nodeReal)` (or `nodeReal` alone when unsafe),
+ * non-inheritable `(RX)` on `.pact/deps-load.mjs`, and traverse-only `(X)` on `.pact` and
+ * intermediate directories between `<H>` and `nodeReal`'s folder.
+ * @param {{ home: string, nodeReal: string }} opts
+ * @returns {{ targets: { path: string, grant: string, required: 'RX' | 'X', kind: 'traverse' | 'dir' | 'file' | 'node-dir' | 'node-file' }[], warnings: string[] }}
+ */
+export function antigravityWindowsAclTargets({ home, nodeReal }) {
+  const h = normDir(home, 'win32').replaceAll('/', '\\');
+  const byKey = new Map();
+  const warnings = [];
+  const add = (/** @type {string} */ path, /** @type {string} */ grant, /** @type {'RX' | 'X'} */ required, /** @type {'traverse' | 'dir' | 'file' | 'node-dir' | 'node-file'} */ kind) => {
+    const key = path.toLowerCase();
+    const prev = byKey.get(key);
+    if (prev && (prev.required === 'RX' || required === 'X')) return;
+    byKey.set(key, { path, grant, required, kind });
+  };
+  add(`${h}\\.pact`, '(X)', 'X', 'traverse');
+  add(`${h}\\.pact\\tools`, '(OI)(CI)(RX)', 'RX', 'dir');
+  add(`${h}\\.pact\\deps`, '(OI)(CI)(RX)', 'RX', 'dir');
+  add(`${h}\\.pact\\deps-load.mjs`, '(RX)', 'RX', 'file');
+  const nodeDir = parentPath(nodeReal);
+  const unsafe = isUnsafeNodeDir(nodeDir, home, 'win32');
+  for (const mid of intermediateWinDirs(home, nodeDir)) add(mid, '(X)', 'X', 'traverse');
+  if (unsafe) {
+    add(nodeReal, '(RX)', 'RX', 'node-file');
+    warnings.push(`node sits in ${redactHomePath(nodeDir, home)}, which is too broad for an AppContainer folder ACL; granting (RX) on ${redactHomePath(nodeReal, home)} alone.`);
+  } else {
+    add(nodeDir, '(OI)(CI)(RX)', 'RX', 'node-dir');
+  }
+  return { targets: [...byKey.values()], warnings };
+}
+
+/**
+ * Locale-independent check whether `icacls.exe <path>` output grants ALL APPLICATION PACKAGES
+ * (`*S-1-15-2-1`) the required right (`RX` or `X`), including inherited `(I)` ACEs.
+ * @param {string} output @param {'RX' | 'X'} [required]
+ */
+export function icaclsHasAppContainer(output, required = 'RX') {
+  const skip = new Set(['I', 'OI', 'CI', 'IO', 'NP', 'ID', 'S']);
+  for (const line of String(output).split(/\r?\n/)) {
+    const m = /(?:^|\s)(?:APPLICATION PACKAGE AUTHORITY\\)?(?:\*?S-1-15-2-1|ALL APPLICATION PACKAGES):([^\s]+)/i.exec(line);
+    if (!m) continue;
+    const tokens = new Set();
+    for (const g of m[1].matchAll(/\(([^)]+)\)/g)) {
+      for (const tok of g[1].toUpperCase().split(',')) {
+        const t = tok.trim();
+        if (t && !skip.has(t)) tokens.add(t);
+      }
+    }
+    if (tokens.has('F') || tokens.has('M') || tokens.has('RX')) return true;
+    if (required === 'X' && (tokens.has('X') || tokens.has('GE'))) return true;
+    if (required === 'RX' && (tokens.has('R') || tokens.has('GR')) && (tokens.has('X') || tokens.has('GE'))) return true;
+  }
+  return false;
+}
+
+/**
+ * Linux/macOS sandbox read-only `read_file(...)` grant plan for Antigravity auto mode (PACT-351 S2).
+ * Returns the desired entries, any safety-guard warning (with `NEXT:`), and a predicate matching
+ * only S2's managed entries so identity grants and owner-written grants are never clobbered.
+ * @param {{ home: string, nodeDir: string | null, platform: string }} opts
+ * @returns {{ wanted: string[], warnings: string[], isOurs: (g: unknown) => boolean }}
+ */
+export function antigravitySandboxReadPlan({ home, nodeDir, platform }) {
+  const h = normDir(home, platform).replace(/\/+$/, '');
+  const pactWanted = [
+    `read_file(${h}/.pact/tools/)`,
+    `read_file(${h}/.pact/deps/)`,
+    `read_file(${h}/.pact/deps-load.mjs)`,
+  ];
+  const wanted = [...pactWanted];
+  const warnings = [];
+  if (nodeDir) {
+    const nd = normDir(nodeDir, platform);
+    if (!isSystemNodeDir(nd)) {
+      if (isUnsafeNodeDir(nd, home, platform)) {
+        warnings.push(`node sits in ${redactHomePath(nd, home)}, which is too broad for a sandbox read_file grant; skipping it so personal files stay protected. NEXT: install node under a version manager folder (such as ~/.mise or ~/.nvm) so Antigravity can mount it read-only.`);
+      } else {
+        wanted.push(`read_file(${nd.endsWith('/') ? nd : `${nd}/`})`);
+      }
+    }
+  }
+  const managed = new Set(wanted);
+  const pactSet = new Set(pactWanted);
+  const isOurs = (/** @type {unknown} */ g) => typeof g === 'string' && (pactSet.has(g) || managed.has(g));
+  return { wanted, warnings, isOurs };
+}
+
+/** Whether `g` is one of S2's managed sandbox `read_file(...)` entries for `home` (and optional `nodeDir`). @param {unknown} g @param {string} home @param {string | null} [nodeDir] @param {string} [platform] */
+export const isSandboxReadGrant = (g, home, nodeDir = null, platform = 'linux') => antigravitySandboxReadPlan({ home, nodeDir, platform }).isOurs(g);
+
+/**
+ * Antigravity's config text with `wanted` replacing only the grants matched by `isOurs` (defaulting to
+ * `isIdentityGrant`) in `userSettings.globalPermissionGrants.allow`. Every other grant and key stays in order.
+ * Written as Antigravity writes it, two-space indent with `&`, `<` and `>` escaped.
+ * `{ changed: false }` when nothing moves; null when the text isn't a JSON object, or a key on the way is something else.
+ * @param {string} text @param {string[]} wanted @param {(g: unknown) => boolean} [isOurs]
+ */
+export function antigravityGrantsNext(text, wanted, isOurs = isIdentityGrant) {
   let doc;
   try {
     doc = JSON.parse(text);
@@ -3188,12 +3359,12 @@ export function antigravityGrantsNext(text, wanted) {
   const grants = us.globalPermissionGrants ?? {};
   if (grants.allow !== undefined && !Array.isArray(grants.allow)) return null;
   const allow = grants.allow ?? [];
-  const removed = allow.filter(pactGrant);
-  const next = [...allow.filter(g => !pactGrant(g)), ...wanted];
+  const removed = allow.filter(isOurs);
+  const next = [...allow.filter(g => !isOurs(g)), ...wanted];
   if (next.length === allow.length && next.every((g, i) => g === allow[i])) return { changed: false, removed: [] };
   doc.userSettings = { ...us, globalPermissionGrants: { ...grants, allow: next } };
   const body = JSON.stringify(doc, null, 2).replace(/[&<>]/g, c => `\\u00${c.charCodeAt(0).toString(16)}`);
-  return { changed: true, removed: removed.filter(g => !wanted.includes(g) && /gh-app\\?\.mjs/.test(g)), text: text.endsWith('\n') ? `${body}\n` : body };
+  return { changed: true, removed: removed.filter(g => !wanted.includes(g)), text: text.endsWith('\n') ? `${body}\n` : body };
 }
 export const IDENTITY_OLD_KEY_FOLDER = '.local/share/the-pact-gh-app';
 /** Whether a gitconfig's text names the old helper, gh-app.mjs. */

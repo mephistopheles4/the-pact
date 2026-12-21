@@ -3,6 +3,7 @@
 // that replaces the reparse-attribute test (S7), live file states and the
 // writes. It makes no decision; gate/install-core.mjs does. Nothing here runs
 // on import, and no error's text leaves here unhandled by the runner.
+import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { chmodSync, closeSync, copyFileSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -591,4 +592,29 @@ export function swapDeps({ depsHome, stageDeps, want, env, cli }) {
   rmSync(old, { recursive: true, force: true });
   rmSync(next, { recursive: true, force: true });
   return null;
+}
+
+// ------------------------------------------------------------ Windows AppContainer ACLs (PACT-351 S2)
+
+/** Path to icacls.exe under SystemRoot (never resolved from PATH). @param {NodeJS.ProcessEnv} env */
+export const icaclsExePath = env => join(env.SystemRoot || 'C:\\Windows', 'System32', 'icacls.exe');
+
+/**
+ * Reads `target`'s ACL via `%SystemRoot%\System32\icacls.exe` without a shell.
+ * @param {string} target @param {NodeJS.ProcessEnv} env
+ * @returns {{ ok: boolean, stdout: string, status: number | null }}
+ */
+export function readWindowsAcl(target, env) {
+  const r = spawnSync(icaclsExePath(env), [target], { encoding: 'utf8', shell: false, windowsHide: true, timeout: 15000 });
+  return { ok: !r.error && r.status === 0, stdout: r.stdout ?? '', status: r.status };
+}
+
+/**
+ * Grants `*S-1-15-2-1:<grant>` (RX or X only) on `target` via `%SystemRoot%\System32\icacls.exe` without a shell.
+ * @param {string} target @param {string} grant @param {NodeJS.ProcessEnv} env
+ * @returns {{ ok: boolean, status: number | null }}
+ */
+export function grantWindowsAcl(target, grant, env) {
+  const r = spawnSync(icaclsExePath(env), [target, '/grant', `${core.APP_CONTAINER_SID}:${grant}`], { encoding: 'utf8', shell: false, windowsHide: true, timeout: 15000 });
+  return { ok: !r.error && r.status === 0, status: r.status };
 }

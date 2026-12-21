@@ -306,6 +306,15 @@ Antigravity leave approval and execution mode to you:
   - *App:* choose **Auto** (or `proceed-in-sandbox` under Tool Execution
     Policy) in **Settings** (global or per-project). Avoid `always-proceed`
     unless you want no safety prompts.
+  - *Terminal sandbox access for `node` and pact tools:* when Antigravity is
+    taken, the install keeps the terminal sandbox on with read-only access: on
+    Windows it grants `*S-1-15-2-1` RX-only ACLs on `~/.pact/tools`,
+    `~/.pact/deps`, `~/.pact/deps-load.mjs`, and `node`'s resolved install
+    folder (or `node.exe` alone when its folder is unsafe), with traverse-only
+    `(X)` on `~/.pact` and intermediate folders; on Linux and macOS it writes
+    scoped `read_file(...)` entries into `~/.gemini/config/config.json` (and
+    removes them when Antigravity is removed from taken harnesses). No
+    unsandboxed grant is added, and `signet.mjs run` stays inside the sandbox.
 
 Automatic approval modes (`auto`, `auto_review`, `proceed-in-sandbox`) carry
 the same residual risk as Claude Code's auto mode: a steered session can act
