@@ -516,9 +516,14 @@ function clefPinsProblems(src) {
   return out;
 }
 
-// PACT-363: the weekly audit's one write permission, issues: write, sits on a job that runs no repo code, so the whole file is held to this one value.
+// PACT-363: the alert opens one issue at a time, names no package or advisory (the repo is public), and counts only its own bot's issues.
+// The weekly audit's one write permission, issues: write, sits on a job that runs no repo code, so the whole file is held to this one value.
 const WEEKLY_AUDIT = 'is not exactly the weekly audit and the job that tells the owner';
-const TELL_OWNER = `gh issue create --repo "$GITHUB_REPOSITORY" --assignee "$GITHUB_REPOSITORY_OWNER" --title 'The weekly dependency audit did not pass' --body "The run and its reason: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"\n`;
+const TELL_OWNER = String.raw`title='The weekly dependency audit failed'
+open=$(gh api "repos/$GITHUB_REPOSITORY/issues?state=open&creator=github-actions%5Bbot%5D&per_page=100" --jq ".[] | select(.title == \"$title\") | .html_url") || open=''
+if [ -n "$open" ]; then echo "already open: $open"; exit 0; fi
+gh issue create --repo "$GITHUB_REPOSITORY" --assignee "$GITHUB_REPOSITORY_OWNER" --title "$title" --body "The run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+`;
 /** Where the weekly audit breaks its rules, as plain sentences; empty when it keeps them. Its audit runs the very steps of the gate workflow's audit job. */
 function weeklyAuditProblems(src, gateSrc) {
   const out = HIDDEN.test(src) ? [HIDES] : [];
