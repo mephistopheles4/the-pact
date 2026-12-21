@@ -72,7 +72,9 @@ waits on CI. Every session on one `gh` login shares its hourly REST quota,
 spent no session on that login can read CI runs, jobs or logs until it resets.
 An agent app's installation has a quota of its own, which every session on
 that app shares. Nothing paces a watch, and nothing checks the quota before a
-call.
+call. The step finds the run by commit because gh's own wait can't tell "no run
+yet" from "no run ever", and GitHub starts no `pull_request` run on a conflicted
+PR, so a missing run gives no signal unless the session looks for it.
 
 ## What no read looks for
 
