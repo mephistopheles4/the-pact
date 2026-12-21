@@ -37,13 +37,13 @@ const figs = [
   <section class="step one" id="three">
     <div>
       <h2>Three tiers</h2>
-      <p>These are the pact’s defaults. In Claude Code the planning model and the executor model are both Opus, unless you change them; “low”, “medium” and “high” are how much effort it is asked to spend.</p>
+      <p>These are the pact’s defaults. In Claude Code the planning model is Opus and the executor model is Sonnet, unless you change them; “low”, “medium” and “high” are how much effort the model is asked to spend.</p>
       <div class="wide">
         <table>
           <thead><tr><th scope="col">Tier</th><th scope="col">Fits</th><th scope="col">Plan</th><th scope="col">Build</th></tr></thead>
           <tbody>
-            <tr><th scope="row">Quick</th><td data-label="Fits">Small, one session, no plan needed</td><td data-label="Plan">planning model, low</td><td data-label="Build">executor model, low</td></tr>
-            <tr><th scope="row">Standard</th><td data-label="Fits">Needs a short spec</td><td data-label="Plan">planning model, medium</td><td data-label="Build">executor model, low</td></tr>
+            <tr><th scope="row">Quick</th><td data-label="Fits">Small, one session, no plan needed</td><td data-label="Plan">planning model, low</td><td data-label="Build">executor model, medium</td></tr>
+            <tr><th scope="row">Standard</th><td data-label="Fits">Needs a short spec</td><td data-label="Plan">planning model, medium</td><td data-label="Build">executor model, medium</td></tr>
             <tr><th scope="row">Thorough</th><td data-label="Fits">Too big for one session, or risky; cut into tickets, each its own session</td><td data-label="Plan">planning model, high</td><td data-label="Build">executor model, medium</td></tr>
           </tbody>
         </table>
@@ -58,7 +58,7 @@ const figs = [
       <ul class="look">
         <li><strong>Quick</strong> skips the written spec. At Test, the work’s claims are checked by the two lenses every build gets.</li>
         <li><strong>Standard</strong> writes a short spec first, and offers two more <a href="/lenses/">lens pairs</a>: one on the spec, one on the finished change.</li>
-        <li><strong>Thorough</strong> plans and builds with more effort, and cuts the work into tickets, each in its own session.</li>
+        <li><strong>Thorough</strong> plans with more effort, and cuts the work into tickets, each in its own session.</li>
       </ul>
       <p>The <a href="/scriptorium/">example Scriptorium</a> shows each stage at each tier.</p>
     </div>
