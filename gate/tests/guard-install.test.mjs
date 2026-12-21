@@ -399,7 +399,7 @@ function makeOwnerGitRepo(t) {
 }
 
 // #PACT-122 #PACT-119 C8, C9, C12
-test('C8, C9, C12: three-harness identity apply installs all launchers and rules within caps, suppresses pin login prints, and invokes all three rendered hooks end-to-end', async t => {
+test('C8, C9, C12: three-harness identity apply installs all launchers and rules, antigravity within its cap, suppresses pin login prints, and invokes all three rendered hooks end-to-end', async t => {
   const repo = sharedRepo();
   const h = await seedIdentityHome(t, { tools: ['cleaner', 'poster'] }, { permissions: { defaultMode: 'auto' } });
   put(h, CODEX, { hooks: { PreToolUse: [MINE] } });
@@ -422,13 +422,12 @@ test('C8, C9, C12: three-harness identity apply installs all launchers and rules
   assert.doesNotMatch(applied.stdout, /example-owner-claude|example-owner-codex|example-owner-antigravity/, applied.out);
   assert.deepEqual(guardFiles(h), ALL_GUARD_FILES);
 
-  // Byte caps and rendered identity guidance across Claude Code, Codex and Antigravity.
+  // Antigravity's byte cap, and rendered identity guidance across Claude Code, Codex and Antigravity.
   const claudeOnText = readFileSync(at(h, '.claude/CLAUDE.md'), 'utf8');
   assert.match(claudeOnText, /Plain `gh` failing with 401 is expected/);
   assert.ok(claudeOnText.includes('`gh app-auth exec --repo github.com/<owner>/<repo> "--" gh <args>`'), 'the gh form');
   assert.doesNotMatch(claudeOffRules.toString('utf8'), /Use your pinned GitHub App|--provider/);
   assert.ok(readFileSync(at(h, '.gemini/AGENTS.md')).length <= 24000);
-  assert.ok(readFileSync(at(h, '.codex/AGENTS.md')).length <= 32768);
   const cleanerPath = `${h.replaceAll('\\', '/')}/.pact/tools/cleaner.mjs`;
   const cleanerArg = cleanerPath.includes(' ') ? `'${cleanerPath}'` : cleanerPath;
   assert.ok(readFileSync(at(h, '.gemini/AGENTS.md'), 'utf8').includes(`\`git -c "include.path=${h.replaceAll('\\', '/')}/.pact/gh-app-antigravity.gitconfig" <args>\``), 'antigravity git form');

@@ -42,7 +42,7 @@ test('known.json describes claude, codex and antigravity exactly as tabled here'
   assert.deepEqual(claude.capabilities, ['subagents', 'tool-limits', 'cleaner', 'archive', 'native-rules', 'settings-env']);
   assert.equal(claude.defaultInstall, true);
   const codex = byId(list, 'codex');
-  assert.deepEqual([codex.detect, codex.rules, codex.agents, codex.skills, codex.hooks], ['.codex', { path: '.codex/AGENTS.md', cap: null, sharedCap: 32768 }, { dir: '.codex/agents', format: 'codex-toml' }, { dir: '.agents/skills' }, { file: '.codex/hooks.json', format: 'codex' }]);
+  assert.deepEqual([codex.detect, codex.rules, codex.agents, codex.skills, codex.hooks], ['.codex', { path: '.codex/AGENTS.md', cap: null, sharedCap: null }, { dir: '.codex/agents', format: 'codex-toml' }, { dir: '.agents/skills' }, { file: '.codex/hooks.json', format: 'codex' }]);
   assert.deepEqual(codex.models, { planning: 'gpt-6.2-sol', executor: 'gpt-6.2-sol', light: null });
   assert.deepEqual(codex.capabilities, ['subagents', 'cleaner', 'hook-trust', 'explicit-skills']);
   assert.equal(codex.commands, null);
@@ -56,9 +56,9 @@ test('known.json describes claude, codex and antigravity exactly as tabled here'
 });
 
 test('an own harness is described from the pact\'s formats, its paths turned home-relative', () => {
-  const mine = byId(resolve([{ ...OWN, rules: { path: '/home/user/.mine/RULES.md', cap: 100 } }]), 'mine');
+  const mine = byId(resolve([{ ...OWN, rules: { path: '/home/user/.mine/RULES.md', cap: 100, sharedCap: 200 } }]), 'mine');
   assert.equal(mine.own, true);
-  assert.deepEqual(mine.rules, { path: '.mine/RULES.md', cap: 100, sharedCap: null });
+  assert.deepEqual(mine.rules, { path: '.mine/RULES.md', cap: 100, sharedCap: 200 });
   assert.deepEqual(mine.agents, { dir: '.mine/agents', format: 'claude-md' });
   assert.equal(mine.hooks, null);
 });
