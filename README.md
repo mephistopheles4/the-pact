@@ -12,7 +12,7 @@ Your words are the source code. An agent ships exactly what you said.
 
 <p align="center"><b>He meant the repo.</b></p>
 
-Faust signed a pact with no way out. This one has escape clauses written in: the human decides at every seam, and the agent stops and asks when it should. The skills live in [grimoire](https://github.com/mephistopheles4/grimoire), the spellbook, which has [its own website](https://grimoire.aymandiab.com). This repo holds the terms, and the familiars, its agents, bound by them.
+Faust signed a pact with no way out. This one has escape clauses written in: the human decides at every seam, and the agent stops and asks when it should. The skills live in [grimoire](https://github.com/mephistopheles4/grimoire), the spellbook. This repo holds the terms, and the familiars, its agents, bound by them.
 
 ## Words are code
 
