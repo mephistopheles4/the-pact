@@ -498,11 +498,11 @@ test('PACT-111 C9: an agent the configuration gives a model shows it, locked, in
 // PACT-111 C9; PACT-135.
 test('PACT-111 C9: each harness’s model dropdowns offer its known models, and Antigravity’s also its four aliases', () => {
   const s = L.initialState();
-  assert.deepEqual(L.knownModels(s, 'claude'), ['opus', 'haiku']);
-  assert.deepEqual(L.knownModels(s, 'antigravity'), ['gemini-4-hydrogen-low', 'inherit', 'pro', 'flash', 'flash_lite']);
-  assert.deepEqual(cellOf(s, 'data-lens', 'antigravity').roles.map(o => o.model), ['gemini-4-neon-medium', 'gemini-4-neon-medium', 'gemini-4-hydrogen-low']);
+  assert.deepEqual(L.knownModels(s, 'claude'), ['opus', 'sonnet', 'haiku']);
+  assert.deepEqual(L.knownModels(s, 'antigravity'), ['gemini-helium-low', 'inherit', 'pro', 'flash', 'flash_lite']);
+  assert.deepEqual(cellOf(s, 'data-lens', 'antigravity').roles.map(o => o.model), ['gemini-4-neon-medium', 'gemini-helium-medium', 'gemini-helium-low']);
   s.agents['data-lens'].effort = 'max';
-  assert.deepEqual(cellOf(s, 'data-lens', 'antigravity').roles.map(o => o.model), ['gemini-4-neon-xhigh', 'gemini-4-neon-xhigh', 'gemini-4-hydrogen-low']);
+  assert.deepEqual(cellOf(s, 'data-lens', 'antigravity').roles.map(o => o.model), ['gemini-4-neon-xhigh', 'gemini-helium-xhigh', 'gemini-helium-low']);
   // Below-minimum effort clamps up to the lowest effort the harness supports.
   assert.equal(L.addHarness(s, { ...OWN, models: { planning: 'mine-<effort>', executor: 'mine-<effort>' }, efforts: ['medium', 'high'] }), null);
   s.agents['data-lens'].effort = 'low';
@@ -640,7 +640,7 @@ test('PACT-111 C10: with no config.json, --overview shows the pact’s default c
   const out = join(tempDir(t, 'pact-overview-'), 'overview.html');
   const r = m.cli(['--overview', out]);
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.deepEqual(byLabel(overviewTable(readFileSync(out, 'utf8')))['Standard, Build'], { claude: 'executor model, low', codex: 'executor model, low', antigravity: 'executor model, low' });
+  assert.deepEqual(byLabel(overviewTable(readFileSync(out, 'utf8')))['Standard, Build'], { claude: 'executor model, medium', codex: 'executor model, medium', antigravity: 'executor model, medium' });
 });
 
 // PACT-111 C10.

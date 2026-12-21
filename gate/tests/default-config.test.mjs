@@ -127,8 +127,8 @@ test('the preset passes the builder check, holds no skills key, and the default 
 // PACT-96 S1, C1: the owner's tiers.
 test('the default config\'s tiers set each tier\'s plan and build', () => {
   const block = name => readFileSync(join(REPO, DEFAULT_DIR_REL, 'blocks', `${name}.md`), 'utf8');
-  assert.match(block('tiers'), /\| \*\*Standard\*\* \| Needs a short spec \| planning model, medium \| executor model, low \|/);
-  assert.match(block('tiers'), /\| \*\*Quick\*\* \| [^|]+ \| planning model, low \| executor model, low \|/);
+  assert.match(block('tiers'), /\| \*\*Standard\*\* \| Needs a short spec \| planning model, medium \| executor model, medium \|/);
+  assert.match(block('tiers'), /\| \*\*Quick\*\* \| [^|]+ \| planning model, low \| executor model, medium \|/);
   assert.match(block('tiers'), /\| \*\*Thorough\*\* \| [^|]+ \| planning model, high \| executor model, medium \|/);
 });
 
