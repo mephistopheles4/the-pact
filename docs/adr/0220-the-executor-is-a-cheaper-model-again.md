@@ -25,3 +25,4 @@ These figures are as PACT-366 records them; this change did not check them again
 
 - A Quick or Standard build spends more at `medium` than at `low`, in Codex and Antigravity too, where no figure for the gain was taken.
 - `scout` runs on a different model from the other light work on Antigravity.
+- On Antigravity a lens inherits its session's model. ADR 0182 chose that so lenses ran on Neon, which planner and builder then shared. Now a lens started from a session on Helium runs on Helium, the security pair included. An agent file can't name Neon; start the lenses from a Neon session to keep them on the planning model.

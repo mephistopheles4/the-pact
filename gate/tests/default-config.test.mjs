@@ -130,6 +130,8 @@ test('the default config\'s tiers set each tier\'s plan and build', () => {
   assert.match(block('tiers'), /\| \*\*Standard\*\* \| Needs a short spec \| planning model, medium \| executor model, medium \|/);
   assert.match(block('tiers'), /\| \*\*Quick\*\* \| [^|]+ \| planning model, low \| executor model, medium \|/);
   assert.match(block('tiers'), /\| \*\*Thorough\*\* \| [^|]+ \| planning model, high \| executor model, medium \|/);
+  // #PACT-366 C2: a stage's own cell can override the tier's effort in the workflow.
+  assert.match(block('workflow-software-delivery'), /^\| Build \|(?: executor model, medium \|){4}/m);
 });
 
 // #183 T4a C1, PACT-96: the default's workflow carries each stage skill in its Skills column.

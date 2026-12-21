@@ -26,7 +26,7 @@ function rule(fn) {
 }
 const OWN = Object.freeze({ id: 'mine', name: 'Mine', detect: '~/.mine', rules: { path: '~/.mine/RULES.md' }, agents: { dir: '~/.mine/agents', format: 'claude-md' } });
 
-// #PACT-135 C1, C2: known harness descriptions set flagship executors and Antigravity agent aliases.
+// #PACT-366 C1, ADR 0220: known harness descriptions set each role's model and Antigravity's agent aliases.
 test('known.json describes claude, codex and antigravity exactly as tabled here', () => {
   const list = resolve();
   assert.deepEqual(list.map(x => x.id), ['claude', 'codex', 'antigravity']);
