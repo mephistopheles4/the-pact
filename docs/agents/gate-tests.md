@@ -80,7 +80,7 @@ Read this before you pick a tier beyond what `AGENTS.md` gives, wait on CI, chan
   job's annotations
   (`gh api repos/<owner>/<repo>/check-runs/<job-id>/annotations`, the job ids
   from `gh run view <run-id> --json jobs`). A concurrency cancel reads
-  "Canceling since a higher priority waiting request for `gate-<ref>`
+  "Canceling since a higher priority waiting request for `gate-<sha>`
   exists". Any other cancel of a job that ran its full `timeout-minutes`
   is a budget cancel, a slowdown: before the re-run, file it on the tracker
   with the run's link, the job, its budget and how long it ran. A green
