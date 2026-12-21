@@ -65,8 +65,10 @@ test('#482 C2: a set window reaches autoCompactWindow and every hook argument; t
     { ...pactHook, args: [...pactHook.args, '--extra'] },
     { ...pactHook, args: [runScript(h), '--handoff', 'abc'] },
     { ...pactHook, args: [runScript(h)] },
+    { ...pactHook, args: [runScript(h), '--weekly', '75', '--session', 'off', '--extra'] },
     { ...old, args: [script(h), 'abc'] },
     { ...old, command: pactHook.command },
+    { ...old, args: [usageScript(h), 'hook', '--weekly', '75', '--session', 'off', '--extra'] },
   ].map(x => ({ hooks: [x] }));
   first.hooks.Elsewhere = lookalikes;
   writeLive(h, first);

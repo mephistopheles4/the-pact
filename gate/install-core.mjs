@@ -46,7 +46,7 @@ export const HOOKS_DEST = '.pact/hooks/';
 export const WORKFLOWS_DEST = '.pact/workflows/';
 // Lens references (PACT-330).
 export const REFERENCES_DEST = '.pact/references/';
-export const HOOK_SCRIPT_REL = `${HOOKS_DEST}compact-handoff.mjs`;
+export const HANDOFF_SCRIPT_REL = `${HOOKS_DEST}compact-handoff.mjs`;
 export const HOOK_EVENTS = Object.freeze(['PostToolUse', 'UserPromptSubmit', 'Stop', 'PreCompact', 'SessionStart']);
 /** The script every hook entry starts (PACT-361). */
 export const RUN_SCRIPT_REL = `${HOOKS_DEST}run.mjs`;
@@ -2477,7 +2477,8 @@ export function installNode({ path, execPath, version, platform, realpath, isFil
 
 /**
  * The Node paths the last install's hook entries start that are no longer
- * there, each once (PACT-361): the hooks stop with them.
+ * there, each once (PACT-361): the hooks stop with them. A hooks file spells
+ * the same path with forward slashes.
  * @param {{ key: string, value: any }[]} entries @param {(p: string) => boolean} isFile
  */
 export function missingHookNodes(entries, isFile) {
@@ -2487,7 +2488,7 @@ export function missingHookNodes(entries, isFile) {
     const command = String(value?.command ?? value?.hooks?.[0]?.command);
     return /[\\/]run\.mjs" /.test(command) ? [command.split(' ')[0]] : [];
   });
-  return [...new Set(named)].filter(p => p !== 'node' && !isFile(p));
+  return [...new Map(named.toReversed().map(p => [p.replaceAll('\\', '/'), p])).values()].filter(p => p !== 'node' && !isFile(p));
 }
 
 /** The dry run's two lines for a Node the last install recorded that is gone. @param {string} path */

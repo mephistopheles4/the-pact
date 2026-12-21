@@ -39,7 +39,7 @@
 // --compact (#482) and --usage are each on or off, also exactly
 // once. A pact hook script is exactly pact/hooks/<name>.mjs for a name on
 // PACT_HOOKS, and HOOK_SWITCH names the flags it follows: compact-handoff
-// --compact, usage-pause --usage, and run, which starts both, either. With a flag of its own on it is listed for install at
+// --compact, usage-pause --usage, and run, which starts whichever is on, either. With a flag of its own on it is listed for install at
 // .pact/hooks/<name>.mjs and must be in the stage; with it off it is not
 // listed.
 // A lens reference is exactly pact/references/<topic>.md (PACT-330), listed

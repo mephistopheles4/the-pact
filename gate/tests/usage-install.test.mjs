@@ -5,12 +5,12 @@
 // settings.test.mjs.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { HOOK_NODE, config, live, pactGroup, runScript, usageScript, writeLive } from './compact-harness.mjs';
-import { bareNode } from '../install-core.mjs';
-import { applyBound, applyBoundInProcess, home, installInProcess, sharedRepo } from './install-harness.mjs';
+import { config, hookNode, live, pactGroup, runScript, usageScript, writeLive } from './compact-harness.mjs';
+import { HOOK_NODE_NOTE, bareNode } from '../install-core.mjs';
+import { applyBound, applyBoundInProcess, home, installInProcess, nodeEnv, sharedRepo } from './install-harness.mjs';
 
 const compactScript = h => join(h, '.pact', 'hooks', 'compact-handoff.mjs');
 const settings = values => ({ settings: values });
@@ -155,7 +155,7 @@ test('the usage hook goes into the Codex and Antigravity hooks files with its li
   assert.match(dry.stdout, /^\.gemini\/config\/hooks\.json: would be merged\r?\n {2}pact-usage hook: added\r?$/m, dry.out);
   passed(await applyBoundInProcess(repo, h));
   const quoted = process.platform === 'win32' ? runScript(h).replaceAll('\\', '/') : runScript(h);
-  const command = `${bareNode(HOOK_NODE, process.platform)} "${quoted}" --weekly 90 --session 80`;
+  const command = `${bareNode(hookNode(), process.platform)} "${quoted}" --weekly 90 --session 80`;
   const codex = hooksFile(h, CODEX);
   assert.deepEqual(codex.hooks.UserPromptSubmit, [mine, { hooks: [{ type: 'command', command, timeout: 15, statusMessage: 'pact-usage' }] }], "the person's group stays first");
   assert.deepEqual(codex.hooks.PostToolUse, [{ hooks: [{ type: 'command', command, timeout: 15, statusMessage: 'pact-usage' }] }]);
@@ -207,6 +207,32 @@ test('the usage hook goes into the Codex and Antigravity hooks files with its li
   assert.deepEqual(after.UserPromptSubmit, [mine]);
   assert.equal(after.PostToolUse, undefined);
   assert.equal(after.PreToolUse.length, 1, "the guard's group stays");
+});
+
+// PACT-361 C7, C10, C11: the PATH's first node is a link under a folder with a space, so each file shows which of the Node's paths it took.
+test("PACT-361: Claude Code's entry takes the PATH's link, Codex's rules file the real path, and a hooks file plain node, said in the dry run", t => {
+  const repo = sharedRepo();
+  const h = home(t);
+  mkdirSync(join(h, '.codex'));
+  config(h, { tools: ['cleaner'], harnesses: { install: ['claude', 'codex'] } });
+  const win = process.platform === 'win32';
+  const dir = join(h, 'my node');
+  // Windows takes no link from the PATH, so there the entry is the one every other test sees.
+  if (win) symlinkSync(dirname(process.execPath), dir, 'junction');
+  else {
+    mkdirSync(dir);
+    symlinkSync(process.execPath, join(dir, 'node'));
+  }
+  const r = applyBound(repo, h, { path: [dir, ...nodeEnv().PATH.split(delimiter)] });
+  passed(r);
+  const stable = win ? hookNode() : join(realpathSync(dir), 'node');
+  assert.equal(live(h).hooks.PostToolUse[0].hooks[0].command, stable);
+  const rules = readFileSync(join(h, '.codex', 'rules', 'pact-cleaner.rules'), 'utf8');
+  assert.deepEqual([...rules.matchAll(/^host_executable\(name = "node", paths = (.+)\)$/gm)].map(m => JSON.parse(m[1])), [[realpathSync(process.execPath)]]);
+  const bare = bareNode(stable, process.platform);
+  if (!win) assert.equal(bare, 'node');
+  assert.ok(hooksFile(h, CODEX).hooks.PostToolUse[0].hooks[0].command.startsWith(`${bare} "`));
+  assert.equal(r.stdout.includes(HOOK_NODE_NOTE), bare === 'node', r.out);
 });
 
 // PACT-152 C13: the Antigravity CLI's status line, stacked below its own; an owner's command wrapped and put back.

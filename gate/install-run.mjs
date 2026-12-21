@@ -343,7 +343,7 @@ async function main() {
   const overlayBytes = readFileSync(live(stage, core.OVERLAY_REL));
   const checkedOverlay = core.checkOverlay(seamLines, io.sha256(overlayBytes), staged.get(core.OVERLAY_REL), overlayBytes.toString('utf8'));
   // After the hash check, and only then: the Node, the script, the window and the lines replace the overlay's tokens.
-  const hookScripts = { run: join(home, ...core.RUN_SCRIPT_REL.split('/')), handoff: join(home, ...core.HOOK_SCRIPT_REL.split('/')), usage: join(home, ...core.USAGE_SCRIPT_REL.split('/')) };
+  const hookScripts = { run: join(home, ...core.RUN_SCRIPT_REL.split('/')), handoff: join(home, ...core.HANDOFF_SCRIPT_REL.split('/')), usage: join(home, ...core.USAGE_SCRIPT_REL.split('/')) };
   const usageScript = hookScripts.usage;
   const lines = core.usageLines(parsed);
   // PACT-361: the Node this install runs under, by the paths the hooks and Codex's rules file take; statusLine's token is the usage plan's.

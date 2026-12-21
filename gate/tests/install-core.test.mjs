@@ -1926,7 +1926,7 @@ test('the Enough note: a Qualities edit with no Enough column shows it; the ship
 
 // ------------------------------------------------------------ the usage-pause switch (PACT-152 C12)
 
-// PACT-152 C12: the hook installs while either usage line is set, and only its own script follows the switch.
+// PACT-152 C12: the hook installs while either usage line is set, and its own script and run.mjs follow the switch.
 test('the usage switch is on while either line is set, and lists usage-pause.mjs with run.mjs', () => {
   const parse = text => core.parseRenderLines(text.split('\n'), { project: false, hash: sha256 });
   const withValues = (...lines) => parse(renderBase().in.replace(/^VALUE usage-pause[^\n]*\n/gm, '').replace('RESULT', `${lines.map(l => `${l}\n`).join('')}RESULT`));
@@ -2352,6 +2352,8 @@ test('PACT-361 C10: the hooks take a name that outlives a Node upgrade when one 
     assert.equal(pick({}), real, 'no link: the versioned path');
     assert.equal(pick({ [at('26')]: real }), at('26'));
     assert.equal(pick({ [at('26')]: real, [at('latest')]: real, [at('current')]: real, [at('global')]: real }), at('global'), 'the owner\'s own choice first');
+    assert.equal(pick({ [at('26')]: real, [at('latest')]: real, [at('current')]: real }), at('current'));
+    assert.equal(pick({ [at('26')]: real, [at('latest')]: real }), at('latest'));
     assert.equal(pick({ [at('global')]: at('24.0.0'), [at('26')]: real }), at('26'), 'a link that leads elsewhere is passed over');
     // Node started through the link: the real path is still the real one.
     assert.deepEqual(node({ [real]: real, [at('global')]: real }, { execPath: at('global'), platform }), { real, stable: at('global') });
@@ -2371,4 +2373,17 @@ test('PACT-361 C7: a Codex or Antigravity command names the Node bare with forwa
     assert.equal(core.bareNode(`C:\\${bad}\\node.exe`, 'win32'), 'node', bad);
     assert.equal(core.bareNode(`/${bad}/node`, 'linux'), 'node', bad);
   }
+});
+
+// PACT-361 C6: the recorded Node is read out of each harness's own entry shape, and one path spelled two ways is named once.
+test('PACT-361 C6: a Node that is gone is found in the Claude Code, Codex and Antigravity entries', () => {
+  const command = 'C:/m/node.exe "C:/h/.pact/hooks/run.mjs" --weekly 75 --session off';
+  const claude = { key: 'hooks.PostToolUse', value: { command: 'C:\\m\\node.exe', args: ['C:\\h\\.pact\\hooks\\run.mjs', '--weekly', '75', '--session', 'off'] } };
+  const codex = { key: 'usage.codex.PostToolUse', value: { hooks: [{ command }] } };
+  const antigravity = { key: 'usage.antigravity.PreInvocation', value: { command } };
+  const gone = (...entries) => core.missingHookNodes(entries, () => false);
+  assert.deepEqual(gone(codex), ['C:/m/node.exe']);
+  assert.deepEqual(gone(antigravity), ['C:/m/node.exe']);
+  assert.deepEqual(gone(claude, codex, antigravity), ['C:\\m\\node.exe']);
+  assert.deepEqual(core.missingHookNodes([claude, codex, antigravity], () => true), []);
 });

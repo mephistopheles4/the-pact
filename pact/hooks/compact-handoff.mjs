@@ -4,7 +4,6 @@
 // window as its one argument (node compact-handoff.mjs <window>), it does the
 // same: a session still holding an older install's entry calls it so.
 //
-//
 //   PostToolUse, UserPromptSubmit  past the line (window minus 80000 tokens),
 //                                  once per turn, ask the session to update its
 //                                  hand-off file, one current state within 8 KB

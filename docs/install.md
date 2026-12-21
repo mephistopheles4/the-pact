@@ -329,8 +329,7 @@ session running:
 3. In `~/.claude/settings.json`, take out the pact's entries: each rule the old
    record, `~/.claude/.pact-install.json`, lists under a key ending
    `Deny` or `Ask`, the `env` keys under `identityEnv`,
-   `autoCompactWindow`, the hooks that call `pact/hooks/compact-handoff.mjs` or
-   `pact/hooks/run.mjs`,
+   `autoCompactWindow`, the hooks that call `pact/hooks/compact-handoff.mjs`,
    `permissions.defaultMode` and `skipAutoPermissionPrompt` (the next install
    sets the last two again, and records them). Then delete each file the record
    lists under `~/.claude`, and the record itself.
@@ -524,10 +523,11 @@ parts:
     a rule you want back must differ from the listed text. The install's apply, a `gh` command on rulesets or branch
     protection, and a dry run that writes to a review folder never prompt
     you;
-  - sets `autoCompactWindow` and merges the pact's five hook entries by key,
-    while `auto-compact-window` is on. Their lines print in the
-    `auto-compact-window:` block under this one, with each hook event added,
-    updated or removed (see the next section).
+  - sets `autoCompactWindow` while `auto-compact-window` is on, and merges the
+    pact's hook entries by key: five with the window on, two with only a usage
+    line set. The `auto-compact-window:` and `usage-pause:` blocks print under
+    this one, then a line for each hook event added, updated or removed (see
+    the next section).
 - **`Backup: <n> file(s) to copy into .pact/backups/ before the first write`.**
   What `--apply` copies first (step 3), ending `(settings.json included)` when
   the merge writes your settings. The dry run doesn't preview the prune: it
@@ -1087,12 +1087,14 @@ installer's own floor).
   beside the version folder (`global`, `current`, `latest` or the major
   version). With none it records the path with the version number.
 - **After you upgrade or move Node, run a dry run once.** If the recorded Node is
-  gone, the pact's hooks stop, and nothing else tells you: the dry run prints a
+  gone, this hook and the usage hook stop, and nothing else tells you: the dry run prints a
   `WARN:` with the path, and an `--apply` with the Node you use now records that
   one.
-- **Off.** `0` takes this hook's arguments out of the pact's entries, and an
-  entry (then an event or `hooks`) left with none, the script, and an `autoCompactWindow` the pact set; a value
-  you set by hand stays, with a note.
+- **Off.** `0` takes this hook's arguments out of the pact's entries. An entry
+  left with no arguments goes, then an event or `hooks` left empty.
+  `compact-handoff.mjs` and an `autoCompactWindow` the pact set go too, and
+  `run.mjs` goes when the usage hook is also off. A value you set by hand
+  stays, with a note.
 - **Hand-offs stay.** The pact never deletes a hand-off, archive or `.turn`
   file in `~/.pact/handoffs/`, and nothing limits an archive's size; clear
   them yourself when you like. They are
@@ -1115,7 +1117,9 @@ share used, the line and the reset. It never stops a turn
 - **In Claude Code.** The pact's entries in `settings.json` on `PostToolUse`
   and `UserPromptSubmit`, the ones [the window's
   hook](#the-auto-compact-window-and-its-hooks) shares, carry your two lines
-  as `--weekly` and `--session`. Claude Code gives quota figures only
+  as `--weekly` and `--session`. They start your Node by its full path, so
+  [run a dry run after you upgrade or move Node](#the-auto-compact-window-and-its-hooks).
+  Claude Code gives quota figures only
   to a status line command, so the install also sets `statusLine` to the
   pact's snapshot command, `node "~/.pact/hooks/usage-pause.mjs" snapshot claude`
   with your home's path in full. If you have a status line command of your
@@ -1420,7 +1424,7 @@ column, remove it first.
 
 **The key store's package (`signet`, `linear-app`).** A pact from before `@napi-rs/keyring` reads and writes the store as before: on Windows and macOS it uses the same items, and on Linux it uses the old-name items, which this pact keeps current. The new-name items stay in the Secret Service unseen. After a `forget` or a rotation under the older pact, the new-name item still holds the old token until a newer pact reads or forgets that target; to remove them while rolled back, run `secret-tool clear service the-pact/<namespace>` (`signet` or `linear-app`) until none is left. A token you rotate under the older pact is picked up when you roll forward again, since the old name decides.
 
-Three settings leave rules or files that an older installer can't remove. For
+These settings leave rules or files that an older installer can't remove. For
 each, turn it off and apply at the newer commit first, then take its key out
 of the configuration:
 
@@ -1438,12 +1442,13 @@ of the configuration:
 - **The auto-compact window and the usage hook** (set `auto-compact-window` to
   `0` and `usage-pause` to `false`, and take `usage-pause-session` out, then
   apply at the newer commit first): an older
-  installer doesn't recognise the pact's one hook entry, so it keeps it and
-  deletes the script it calls, and every session would call a missing file.
-  Turn them back on once the older commit is installed. Stop if
-  `settings.json` still holds a hook that calls `pact/hooks/run.mjs` or
-  `pact/hooks/compact-handoff.mjs` after that apply; the older installer's own warning about any `hooks` key
-  is not that.
+  installer doesn't recognise the pact's hook entries, so it keeps them and
+  deletes the script they call, and every session would call a missing file.
+  Stop if `settings.json` still holds a hook that calls
+  `pact/hooks/run.mjs` or `pact/hooks/compact-handoff.mjs` after that apply;
+  the older installer's own warning about any `hooks` key is not that. With
+  their keys taken out, both hooks are on by default at an older commit that
+  has them; set your own values again after that install.
 
 With no configuration of yours, a pact from before the default configuration
 renders the pact's plain text again in place of the default. Its dry run names

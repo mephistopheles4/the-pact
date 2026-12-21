@@ -2,7 +2,7 @@
 <html lang="en" data-vl-theme="sheet">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-5bRzj+A/KlqajXWM9STLMurL1l0Sq8TETisUiMeYyCI='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-YiXBD6d+DFXTXu73ywCQCqyJmB9RHfksoHtskpwGBHA='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
 <script>try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.setAttribute('data-vl-scheme','dark')}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Scriptorium</title>
@@ -4249,7 +4249,7 @@ var AGENT_EFFORTS = /* @__PURE__ */ Object.freeze(["low", "medium", "high", "xhi
 var DEFAULT_COMMANDS2 = /* @__PURE__ */ Object.freeze(["help", "scriptorium", "scry", "finis", "decipher", "trace", "banish", "chronicle", "inscribe", "winnow", "augur"]);
 var PACT_COMMANDS2 = /* @__PURE__ */ Object.freeze([...DEFAULT_COMMANDS2, "make-it-so"]);
 var HOOKS_DEST = ".pact/hooks/";
-var HOOK_SCRIPT_REL = `${HOOKS_DEST}compact-handoff.mjs`;
+var HANDOFF_SCRIPT_REL = `${HOOKS_DEST}compact-handoff.mjs`;
 var RUN_SCRIPT_REL = `${HOOKS_DEST}run.mjs`;
 var rule2 = (id, decision, on, key, list, why) => /* @__PURE__ */ Object.freeze({ id, decision, switch: on, [key]: /* @__PURE__ */ Object.freeze(list), why });
 var deny = (id, on, words, why) => rule2(id, "deny", on, "words", words.split(" "), why);

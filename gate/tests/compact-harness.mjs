@@ -5,6 +5,7 @@ import { mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFile
 import { join } from 'node:path';
 import { installNode } from '../install-core.mjs';
 import { isFile } from '../install-io.mjs';
+import { nodeEnv } from './install-harness.mjs';
 
 export const EVENTS = ['PostToolUse', 'UserPromptSubmit', 'Stop', 'PreCompact', 'SessionStart'];
 
@@ -20,15 +21,15 @@ export const writeLive = (h, doc) => writeFileSync(join(h, '.claude', 'settings.
 export const script = h => join(h, '.pact', 'hooks', 'compact-handoff.mjs');
 export const usageScript = h => join(h, '.pact', 'hooks', 'usage-pause.mjs');
 export const runScript = h => join(h, '.pact', 'hooks', 'run.mjs');
-/** The Node the install names in the entries here. */
-export const HOOK_NODE = installNode({ path: process.env.PATH ?? '', execPath: process.execPath, version: process.version, platform: process.platform, realpath: realpathSync, isFile }).stable;
+/** The Node the install names in the entries here, on the PATH the install tests give it. */
+export const hookNode = () => installNode({ path: nodeEnv().PATH, execPath: process.execPath, version: process.version, platform: process.platform, realpath: realpathSync, isFile }).stable;
 const onUsageEvent = event => event === 'PostToolUse' || event === 'UserPromptSubmit';
 
 /** The group the install writes for `event` with window `w` (0: off) and the usage hook's `lines` ([weekly, session], or null: off); null when neither hook takes the event. */
 export function pactGroup(h, w, event, lines = null) {
   const args = [...(w > 0 ? ['--handoff', String(w)] : []), ...(lines !== null && onUsageEvent(event) ? ['--weekly', lines[0], '--session', lines[1]] : [])];
   if (!args.length) return null;
-  const group = { hooks: [{ type: 'command', command: HOOK_NODE, args: [runScript(h), ...args], timeout: 15 }] };
+  const group = { hooks: [{ type: 'command', command: hookNode(), args: [runScript(h), ...args], timeout: 15 }] };
   return event === 'SessionStart' ? { matcher: 'compact', ...group } : group;
 }
 

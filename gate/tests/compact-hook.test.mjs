@@ -339,7 +339,7 @@ test('#482 C8: a session_id outside [A-Za-z0-9-], a missing transcript and bad J
     { id: 'window-negative', run: () => parse(lines('-1')), fails: 'render-unknown-line', why: 'no sign' },
     { id: 'window-with-no-configuration', run: () => parse(['RENDERED ' + hash('r'), 'DIFF ' + hash('d'), 'CONFIG none', 'VALUE auto-compact-window 600000', 'COMMANDS none', 'COMMANDS_OFF none', 'TOOLS none', 'RESULT: pass']), fails: 'render-none-extras', why: 'a value needs a configuration to come from' },
     { id: 'window-in-a-project-render', run: () => core.parseProjectRenderLines(projectLines, hash), fails: 'project-render-unknown-line', why: 'a project render never reports the window' },
-    { id: 'hook-script-already-there', run: () => core.checkNewPaths(new Map([[core.HOOK_SCRIPT_REL, hash('x')]]), { files: [] }, () => ({ exists: true })), fails: 'unlisted-live', why: 'a file the pact did not write is never laid over' },
+    { id: 'hook-script-already-there', run: () => core.checkNewPaths(new Map([[core.HANDOFF_SCRIPT_REL, hash('x')]]), { files: [] }, () => ({ exists: true })), fails: 'unlisted-live', why: 'a file the pact did not write is never laid over' },
   ];
   test('the install\'s checks for the window and the hook script: base passes', () => {
     const filled = core.fillHooks(overlay, home, fill(inside), 'linux');
@@ -349,7 +349,7 @@ test('#482 C8: a session_id outside [A-Za-z0-9-], a missing transcript and bad J
     assert.equal(parse(lines('600000')).values.get('auto-compact-window'), '600000');
     assert.equal(core.compactWindow(parse(lines(null))), 400000);
     assert.equal(core.compactWindow(parse(lines('0'))), 0);
-    core.checkNewPaths(new Map([[core.HOOK_SCRIPT_REL, hash('x')]]), { files: [{ path: core.HOOK_SCRIPT_REL }] }, () => ({ exists: true }));
+    core.checkNewPaths(new Map([[core.HANDOFF_SCRIPT_REL, hash('x')]]), { files: [{ path: core.HANDOFF_SCRIPT_REL }] }, () => ({ exists: true }));
   });
   for (const r of rows) {
     test(`the install's checks for the window and the hook script: ${r.id}`, () => {
@@ -370,5 +370,5 @@ test('#482: the default window is one number in the renderer and the install, an
   assert.deepEqual([...seamPactHooks], [...core.PACT_HOOKS], 'the gate checks the same pact hooks the install writes');
   const overlay = JSON.parse(readFileSync(join(REPO, 'pact', 'settings.overlay.json'), 'utf8'));
   assert.deepEqual(Object.keys(overlay.hooks), [...core.HOOK_EVENTS]);
-  assert.equal(core.HOOK_SCRIPT_REL, '.pact/hooks/compact-handoff.mjs');
+  assert.equal(core.HANDOFF_SCRIPT_REL, '.pact/hooks/compact-handoff.mjs');
 });
