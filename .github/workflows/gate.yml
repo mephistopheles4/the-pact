@@ -20,7 +20,9 @@
 # to main is grouped by its own commit, so no run of this workflow cancels
 # another on main. The group is repo-wide, so a run of another workflow naming
 # it could cancel one; a run on main that was cancelled is re-run before an
-# install or a rollback reads it.
+# install or a rollback reads it. A job cancelled at its time budget (below)
+# is a slowdown, filed before that re-run, so a green re-run can't hide it:
+# docs/agents/gate-tests.md says how to tell the two cancels apart.
 #
 # The key store's real-backend tests (PACT-322) run in gate, gate-macos and
 # gate-windows, where PACT_KEYRING_TESTS=1 is set on the suite step: they write
