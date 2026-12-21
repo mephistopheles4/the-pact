@@ -23,7 +23,8 @@
 //                      and any other id is listed under `unknown`
 //
 //   node usage-pause.mjs hook [--weekly <line>] [--session <line>]
-//       Run as a hook: Claude Code's and Codex's UserPromptSubmit and
+//       Run as a hook, through run.mjs (PACT-361), which imports `hook` below,
+//       or directly, as an older install's entry does: Claude Code's and Codex's UserPromptSubmit and
 //       PostToolUse, the Antigravity CLI's PreInvocation. The harness is told
 //       by the input's shape: Antigravity's camelCase fields, Codex's own
 //       turn_id. On Codex the hook first reads the last 256 KB of the
@@ -39,10 +40,10 @@
 // hook acts only in a main session (a Claude Code subagent's input carries
 // agent_id; a Codex subagent's hooks carry its parent's session id), makes no network call, and on any error exits 0 with no output.
 //
-// Node 24 or later, ESM.
+// Node 24 or later, ESM. Importing it does nothing.
 
 import { spawnSync } from 'node:child_process';
-import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, renameSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -226,30 +227,35 @@ function line(text) {
   return /^(0|[1-9][0-9]?|100)$/.test(text) ? Number(text) : NaN;
 }
 
-/** @param {string[]} args */
-function hook(args) {
+/**
+ * The hook on one parsed input: what to print, and `done`, which writes down
+ * what the session has now heard and runs after the print; null for nothing.
+ * @param {any} input
+ * @param {string[]} args
+ * @returns {{ out: any, done: () => void } | null}
+ */
+export function hook(input, args) {
   /** @type {Record<'weekly' | 'five_hour', number | null>} */
   const lines = { weekly: null, five_hour: null };
   for (let i = 0; i < args.length; i += 2) {
     const v = line(args[i + 1]);
-    if (Number.isNaN(v)) return;
+    if (Number.isNaN(v)) return null;
     if (args[i] === '--weekly') lines.weekly = v;
     else if (args[i] === '--session') lines.five_hour = v;
-    else return;
+    else return null;
   }
-  const input = JSON.parse(readFileSync(0, 'utf8'));
   let harness, sid, event;
   if (typeof input.hookEventName === 'string') {
     [harness, sid, event] = ['antigravity', input.conversationId, input.hookEventName];
-    if (event !== 'PreInvocation') return;
+    if (event !== 'PreInvocation') return null;
   } else {
     const codex = typeof input.turn_id === 'string';
     [harness, sid, event] = [codex ? 'codex' : 'claude', input.session_id, input.hook_event_name];
-    if (input.agent_id !== undefined && input.agent_id !== null) return;
-    if (event !== 'UserPromptSubmit' && event !== 'PostToolUse') return;
+    if (input.agent_id !== undefined && input.agent_id !== null) return null;
+    if (event !== 'UserPromptSubmit' && event !== 'PostToolUse') return null;
   }
-  if (typeof sid !== 'string' || !SESSION_RE.test(sid)) return;
-  if (lines.weekly === null && lines.five_hour === null) return;
+  if (typeof sid !== 'string' || !SESSION_RE.test(sid)) return null;
+  if (lines.weekly === null && lines.five_hour === null) return null;
   if (harness === 'codex') {
     try {
       const got = fromCodexTranscript(input.transcript_path);
@@ -261,7 +267,7 @@ function hook(args) {
 
   const snap = JSON.parse(readFileSync(join(USAGE_DIR, `${harness}.json`), 'utf8'));
   const t = now();
-  if (num(snap.at) === null || t - snap.at > MAX_AGE) return;
+  if (num(snap.at) === null || t - snap.at > MAX_AGE) return null;
 
   const statePath = join(USAGE_DIR, 'sessions', `${harness}-${sid}.json`);
   /** @type {Record<string, number>} */
@@ -280,19 +286,35 @@ function hook(args) {
     next[kind] = w.resets_at;
     said.push(`Your ${name} usage is at ${Math.floor(w.used_pct)}% used, past the pact's pause line of ${limit}%; it resets at ${new Date(w.resets_at * 1000).toISOString()}.`);
   }
-  if (said.length === 0) return;
-  writeWhole(statePath, `${JSON.stringify(next)}\n`);
+  if (said.length === 0) return null;
   const text = `${said.join(' ')} The pact's Usage guard holds: work is parked cleanly before a line is passed, with a commit and the state in the record, and the owner hears the figure. The call to cut or stop work over usage is the owner's. These figures come from the harness's own ${harness === 'codex' ? 'session transcript' : 'status line'}.`;
   const out = harness === 'antigravity' ? { injectSteps: [{ systemMessage: { systemMessage: text } }] } : { hookSpecificOutput: { hookEventName: event, additionalContext: text } };
-  process.stdout.write(`${JSON.stringify(out)}\n`);
+  return { out, done: () => writeWhole(statePath, `${JSON.stringify(next)}\n`) };
 }
 
-try {
-  const [mode, ...rest] = process.argv.slice(2);
-  if (mode === 'snapshot') snapshot(rest);
-  else if (mode === 'hook') hook(rest);
-} catch {
-  // Never block, never print an error: a session goes on without the hook.
+/** Whether this file is the program Node was started with, through a link or not. */
+const isMain = () => {
+  try {
+    return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+};
+
+if (isMain()) {
+  try {
+    const [mode, ...rest] = process.argv.slice(2);
+    if (mode === 'snapshot') snapshot(rest);
+    else if (mode === 'hook') {
+      const answer = hook(JSON.parse(readFileSync(0, 'utf8')), rest);
+      if (answer !== null) {
+        process.stdout.write(`${JSON.stringify(answer.out)}\n`);
+        answer.done();
+      }
+    }
+  } catch {
+    // Never block, never print an error: a session goes on without the hook.
+  }
+  // Only a wrapped status-line command sets the exit status; every other path exits 0.
+  process.exitCode ??= 0;
 }
-// Only a wrapped status-line command sets the exit status; every other path exits 0.
-process.exitCode ??= 0;

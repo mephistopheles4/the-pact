@@ -38,16 +38,20 @@ export const DEPS_DEST = '.pact/deps/';
 export const DEPS_LOADER_REL = 'pact/deps-load.mjs';
 export const DEPS_LOADER_DEST = '.pact/deps-load.mjs';
 // The pact's hook scripts (#482), the install's own copies of PACT_HOOKS and HOOK_SWITCH in gate/seam-a-core.mjs: pact/hooks/<name>.mjs
-// installs to HOOKS_DEST<name>.mjs only while its switch is on: compact-handoff with the auto-compact window, usage-pause with a usage line.
-export const PACT_HOOKS = Object.freeze(['compact-handoff', 'usage-pause']);
-export const HOOK_SWITCH = Object.freeze({ 'compact-handoff': 'compact', 'usage-pause': 'usage' });
-const HOOKS_DEST = '.pact/hooks/';
+// installs to HOOKS_DEST<name>.mjs only while a switch of its own is on: compact-handoff with the auto-compact window, usage-pause with a
+// usage line, and run, the one script the entries start (PACT-361), with either.
+export const PACT_HOOKS = Object.freeze(['compact-handoff', 'usage-pause', 'run']);
+export const HOOK_SWITCH = Object.freeze({ 'compact-handoff': ['compact'], 'usage-pause': ['usage'], run: ['compact', 'usage'] });
+export const HOOKS_DEST = '.pact/hooks/';
 export const WORKFLOWS_DEST = '.pact/workflows/';
 // Lens references (PACT-330).
 export const REFERENCES_DEST = '.pact/references/';
 export const HOOK_SCRIPT_REL = `${HOOKS_DEST}compact-handoff.mjs`;
 export const HOOK_EVENTS = Object.freeze(['PostToolUse', 'UserPromptSubmit', 'Stop', 'PreCompact', 'SessionStart']);
-const HOOK_SCRIPT_TOKEN = '__PACT_HOOK_SCRIPT__';
+/** The script every hook entry starts (PACT-361). */
+export const RUN_SCRIPT_REL = `${HOOKS_DEST}run.mjs`;
+const RUN_SCRIPT_TOKEN = '__PACT_RUN_SCRIPT__';
+const HOOK_NODE_TOKEN = '__PACT_NODE__';
 const HOOK_WINDOW_TOKEN = '__PACT_WINDOW__';
 // What each tool does, said in its dry run WARN line after where it installs.
 const TOOL_WARNS = Object.freeze({
@@ -1464,10 +1468,10 @@ export function expectedCopySet(stagedRels, commands = [], tools = [], compact =
         if (PACT_MODULES[name].some(t => tools.includes(t))) pact(rel, `${TOOLS_DEST}${name}.mjs`);
       } else if (!PACT_TOOLS.includes(name)) out.push([rel, null]);
     } else if ((m = /^pact\/hooks\/(.*)$/.exec(rel))) {
-      // The pact's hooks (#482): pact/hooks/<name>.mjs to .pact/hooks/<name>.mjs, only while its switch is on.
+      // The pact's hooks (#482): pact/hooks/<name>.mjs to .pact/hooks/<name>.mjs, only while a switch of its own is on.
       const name = /^([^/]+)\.mjs$/.exec(m[1])?.[1];
       const switchOn = { compact, usage };
-      if (PACT_HOOKS.includes(name) && switchOn[HOOK_SWITCH[name]]) pact(rel, `${HOOKS_DEST}${name}.mjs`);
+      if (PACT_HOOKS.includes(name) && HOOK_SWITCH[name].some(s => switchOn[s])) pact(rel, `${HOOKS_DEST}${name}.mjs`);
       else if (!PACT_HOOKS.includes(name)) out.push([rel, null]);
     } else if ((m = /^pact\/guard\/(.*)$/.exec(rel))) {
       // The shared guard: pact/guard/<name>.mjs to .pact/guard/<name>.mjs, only while a guard hook installs.
@@ -1832,19 +1836,16 @@ export function mergeSettings(live, overlay, deny = NO_DENY, compact = NO_COMPAC
   const m = mergeDeep(live, plain);
   // With no overlay, the merge shares the live permissions map; every change below is made on a copy.
   if (isMap(m.get('permissions'))) m.set('permissions', new Map(m.get('permissions')));
-  if (compact.script !== null) {
-    const hp = hooksPlan(live, compact.window > 0 ? overlay.get('hooks') : null, compact);
+  if (compact.scripts !== null) {
+    const hp = hooksPlan(live, overlay.get('hooks') ?? null, compact);
     if (hp.hooks === undefined) m.delete('hooks');
     else m.set('hooks', hp.hooks);
     const had = live.get('autoCompactWindow');
     if (compact.window > 0) m.set('autoCompactWindow', new Num(String(compact.window)));
     else if (compact.recorded !== null && had instanceof Num && had.raw === String(compact.recorded)) m.delete('autoCompactWindow');
   }
-  // The usage hook's groups, merged by key as the window's are, and its statusLine.
+  // The usage hook's statusLine; its hook is in the one entry above.
   if (usage.script !== null) {
-    const up = hooksPlan(m, usage.on ? overlay.get('hooks') : null, usage, isUsageHook);
-    if (up.hooks === undefined) m.delete('hooks');
-    else m.set('hooks', up.hooks);
     const sp = statusLinePlan(live, overlay, usage);
     if (sp.value === undefined) m.delete('statusLine');
     else m.set('statusLine', sp.value);
@@ -1926,13 +1927,15 @@ export function overlayKeysPlan(live, overlay, recorded) {
 
 // ------------------------------------------------------------ the pact's hooks (#482)
 
+/** The hook scripts' installed paths: `run`, which the entries start, and the two an older install's entries started. @typedef {{ run: string, handoff: string, usage: string }} HookScripts */
+
 /**
  * What the hooks and the window need from the install: `window` (0 is off),
- * `script` (the installed script's absolute path, or null for no hook handling),
+ * `scripts` (the installed scripts' absolute paths, or null for no hook handling),
  * `recorded` (the window the last install set, or null) and `platform`.
- * @type {Readonly<{ window: number, script: string | null, recorded: number | null, platform: NodeJS.Platform }>}
+ * @type {Readonly<{ window: number, scripts: HookScripts | null, recorded: number | null, platform: NodeJS.Platform }>}
  */
-const NO_COMPACT = Object.freeze({ window: 0, script: null, recorded: null, platform: 'linux' });
+const NO_COMPACT = Object.freeze({ window: 0, scripts: null, recorded: null, platform: 'linux' });
 
 /** A path as the key compares it: forward slashes, doubled ones joined, and case folded on Windows. */
 export const pathKey = (p, platform) => {
@@ -1940,53 +1943,71 @@ export const pathKey = (p, platform) => {
   return platform === 'win32' ? s.toLowerCase() : s;
 };
 
-/** The overlay with the hook script's path and the window put in place of the overlay's two tokens, after its hash check. The script must sit under the home folder. */
-export function fillHooks(overlay, home, script, window, platform = 'linux') {
+/**
+ * The overlay with its hook entries filled, after its hash check (PACT-361):
+ * the Node, run.mjs's path, the window and the two usage lines take the
+ * tokens' places. A hook that is off (`window` 0, or `lines` null) loses its
+ * arguments, and an entry left with none goes, with its event. The script must
+ * sit under the home folder.
+ * @param {Map<string, any>} overlay
+ * @param {string} home
+ * @param {{ script: string, node: string, window: number, lines: { weekly: string, session: string } | null }} fill
+ * @param {NodeJS.Platform} [platform]
+ */
+export function fillHooks(overlay, home, { script, node, window, lines }, platform = 'linux') {
   const root = pathKey(home, platform).replace(/\/$/, '');
   if (!pathKey(script, platform).startsWith(`${root}/`)) refuse('hook-script-path', "the hook script's install path is not under the home folder.");
-  const fill = v => {
-    if (Array.isArray(v)) return v.map(fill);
-    if (isMap(v)) return new Map([...v].map(([k, x]) => [k, fill(x)]));
-    return v === HOOK_SCRIPT_TOKEN ? script : v === HOOK_WINDOW_TOKEN ? String(window) : v;
-  };
+  const values = new Map([[RUN_SCRIPT_TOKEN, script], [HOOK_WINDOW_TOKEN, window > 0 ? String(window) : null], [USAGE_WEEKLY_TOKEN, lines?.weekly ?? null], [USAGE_SESSION_TOKEN, lines?.session ?? null]]);
+  // The script, then flag and value pairs: a pair whose value is off goes whole.
+  const argsOf = (/** @type {string[]} */ [first, ...pairs]) => [values.get(first) ?? first, ...pairs.flatMap((flag, i) => (i % 2 ? [] : values.get(pairs[i + 1]) === null ? [] : [flag, values.get(pairs[i + 1]) ?? pairs[i + 1]]))];
   const out = new Map(overlay);
-  if (overlay.has('hooks')) out.set('hooks', fill(overlay.get('hooks')));
+  if (!overlay.has('hooks')) return out;
+  const hooks = new Map();
+  for (const [event, groups] of overlay.get('hooks')) {
+    const kept = groups.map((/** @type {any} */ g) => new Map(g).set('hooks', g.get('hooks').map((/** @type {any} */ h) => new Map(h).set('command', h.get('command') === HOOK_NODE_TOKEN ? node : h.get('command')).set('args', argsOf(h.get('args')))).filter((/** @type {any} */ h) => h.get('args').length > 1))).filter((/** @type {any} */ g) => g.get('hooks').length);
+    if (kept.length) hooks.set(event, kept);
+  }
+  out.set('hooks', hooks);
   return out;
 }
 
 const innerHooks = group => (isMap(group) && Array.isArray(group.get('hooks')) ? group.get('hooks') : []);
-/**
- * The pact's own inner hook (#482, round 1): exactly the overlay's entry, its
- * one variable being the window, a decimal string. A hook that carries the
- * script's path but differs in its command, type, timeout or arguments, or has
- * another key, is not the pact's: it is left alone and draws the dry run's
- * warning.
- */
-const isPactHook = (h, key, platform) => {
-  if (!isMap(h) || h.size !== 4 || h.get('type') !== 'command' || h.get('command') !== 'node') return false;
-  const t = h.get('timeout');
-  const a = h.get('args');
-  return t instanceof Num && t.raw === '15' && Array.isArray(a) && a.length === 2 && typeof a[0] === 'string' && pathKey(a[0], platform) === key && typeof a[1] === 'string' && /^[0-9]{6,7}$/.test(a[1]);
-};
-/**
- * The usage-pause hook's own inner hook: exactly the overlay's
- * entry, its two variables being the lines, each 0 to 100 or off.
- */
 const USAGE_LINE_RE = /^(?:0|[1-9][0-9]?|100|off)$/;
-const isUsageHook = (h, key, platform) => {
-  if (!isMap(h) || h.size !== 4 || h.get('type') !== 'command' || h.get('command') !== 'node') return false;
+const WINDOW_ARG_RE = /^[0-9]{6,7}$/;
+/** A Node an entry may name: plain `node`, or an absolute path to a program called node, with no control character. @param {unknown} v @param {NodeJS.Platform} platform */
+const isHookNode = (v, platform) => v === 'node' || (typeof v === 'string' && nodePathOk(v, platform));
+/**
+ * The pact's own inner hook: exactly an entry the overlay fills to, its
+ * variables being the Node, the window and the two lines (PACT-361); or one of
+ * the two an older install wrote, plain `node` on the hand-off script with its
+ * window (#482) or on the usage script with its lines (PACT-152). A hook that
+ * carries a script's path but differs in its command, type, timeout or
+ * arguments, or has another key, is not the pact's: it is left alone and draws
+ * the dry run's warning.
+ * @param {any} h @param {HookScripts} scripts @param {NodeJS.Platform} platform
+ */
+function isPactHook(h, scripts, platform) {
+  if (!isMap(h) || h.size !== 4 || h.get('type') !== 'command') return false;
   const t = h.get('timeout');
   const a = h.get('args');
-  return t instanceof Num && t.raw === '15' && Array.isArray(a) && a.length === 6 && a.every(x => typeof x === 'string') && pathKey(a[0], platform) === key && a[1] === 'hook' && a[2] === '--weekly' && USAGE_LINE_RE.test(a[3]) && a[4] === '--session' && USAGE_LINE_RE.test(a[5]);
-};
-/** @typedef {(h: any, key: string, platform: NodeJS.Platform) => boolean} OwnHook */
-/** @param {any} group @param {string} key @param {NodeJS.Platform} platform @param {OwnHook} [own] */
-const holdsPact = (group, key, platform, own = isPactHook) => innerHooks(group).some(h => own(h, key, platform));
+  if (!(t instanceof Num) || t.raw !== '15' || !Array.isArray(a) || !a.every(x => typeof x === 'string') || a.length < 2) return false;
+  const key = pathKey(a[0], platform);
+  const linesAt = (/** @type {number} */ i) => a.length === i + 4 && a[i] === '--weekly' && USAGE_LINE_RE.test(a[i + 1]) && a[i + 2] === '--session' && USAGE_LINE_RE.test(a[i + 3]);
+  if (key === pathKey(scripts.run, platform)) {
+    if (!isHookNode(h.get('command'), platform)) return false;
+    return a[1] === '--handoff' ? WINDOW_ARG_RE.test(a[2] ?? '') && (a.length === 3 || linesAt(3)) : linesAt(1);
+  }
+  if (h.get('command') !== 'node') return false;
+  if (key === pathKey(scripts.handoff, platform)) return a.length === 2 && WINDOW_ARG_RE.test(a[1]);
+  return key === pathKey(scripts.usage, platform) && a[1] === 'hook' && linesAt(2);
+}
+/** @param {any} group @param {HookScripts} scripts @param {NodeJS.Platform} platform */
+const holdsPact = (group, scripts, platform) => innerHooks(group).some((/** @type {any} */ h) => isPactHook(h, scripts, platform));
 
 /** `group` with the pact's inner hooks taken out; null when that leaves it no inner hook. Other fields and hooks stay. */
-/** @param {any} group @param {string} key @param {NodeJS.Platform} platform @param {OwnHook} [own] */
-function stripPact(group, key, platform, own = isPactHook) {
-  const rest = innerHooks(group).filter(h => !own(h, key, platform));
+/** @param {any} group @param {HookScripts} scripts @param {NodeJS.Platform} platform */
+function stripPact(group, scripts, platform) {
+  const rest = innerHooks(group).filter((/** @type {any} */ h) => !isPactHook(h, scripts, platform));
   if (!rest.length) return null;
   const g = new Map(group);
   g.set('hooks', rest);
@@ -1994,86 +2015,69 @@ function stripPact(group, key, platform, own = isPactHook) {
 }
 
 /** The first group that holds a pact hook, brought up to the overlay's `want`: replaced whole when it holds nothing else, else only its first pact hook is replaced and its other pact hooks go. */
-/** @param {any} group @param {any} want @param {string} key @param {NodeJS.Platform} platform @param {OwnHook} [own] */
-function updatePact(group, want, key, platform, own = isPactHook) {
+/** @param {any} group @param {any} want @param {HookScripts} scripts @param {NodeJS.Platform} platform */
+function updatePact(group, want, scripts, platform) {
   const inner = innerHooks(group);
-  if (inner.every(h => own(h, key, platform))) return want;
-  const at = inner.findIndex(h => own(h, key, platform));
+  const own = (/** @type {any} */ h) => isPactHook(h, scripts, platform);
+  if (inner.every(own)) return want;
+  const at = inner.findIndex(own);
   const g = new Map(group);
-  g.set('hooks', inner.flatMap((/** @type {any} */ h, /** @type {number} */ i) => (i === at ? [want.get('hooks')[0]] : own(h, key, platform) ? [] : [h])));
+  g.set('hooks', inner.flatMap((/** @type {any} */ h, /** @type {number} */ i) => (i === at ? [want.get('hooks')[0]] : own(h) ? [] : [h])));
   return g;
 }
 
-/** The overlay's hooks that belong to one script: each event's groups whose every inner hook is that script's own; an event left with none goes. */
-/** @param {any} overlayHooks @param {string} key @param {NodeJS.Platform} platform @param {OwnHook} [own] */
-export function hooksFor(overlayHooks, key, platform, own = isPactHook) {
-  if (!isMap(overlayHooks)) return null;
-  const out = new Map();
-  for (const [event, groups] of overlayHooks) {
-    const mine = listOf(groups).filter(g => innerHooks(g).length > 0 && innerHooks(g).every((/** @type {any} */ h) => own(h, key, platform)));
-    if (mine.length) out.set(event, mine);
-  }
-  return out;
-}
-
 /**
- * The keyed merge of the pact's hooks (#482 S4, round 1). A pact entry is an
- * inner hook equal to the overlay's for the event, its window aside (see
- * isPactHook). With `overlayHooks` (on): the first group holding a pact entry
- * is updated in place (only that inner hook, when the group holds others), a
- * missing one is appended after the event's other groups, and a second pact
- * entry elsewhere is taken out. With null (off): every pact inner hook is
- * removed, a group left empty goes, then an event the removal left with no
- * group, then `hooks` if the removal emptied it. Every other group, inner
- * hook and field stays as it was, in order. Returns { hooks, events, skipped }: `hooks` is
- * undefined when the key should be absent, `events` the [event, op] pairs
- * the merge makes, `skipped` the events whose live value is not a list.
+ * The keyed merge of the pact's hooks (#482 S4, round 1; one entry an event
+ * since PACT-361). `overlayHooks` holds the filled entries, null or empty when
+ * both hooks are off. For each event in it, the first group holding a pact
+ * entry (isPactHook, an older install's two included) is updated in place
+ * (only that inner hook, when the group holds others), a missing one is
+ * appended after the event's other groups, and any other pact entry is taken
+ * out. From every other event each pact inner hook is removed: a group left
+ * empty goes, then an event the removal left with no group, then `hooks` if
+ * the removal emptied it. Every other group, inner hook and field stays as it
+ * was, in order. Returns { hooks, events, skipped }: `hooks` is undefined when
+ * the key should be absent, `events` the [event, op] pairs the merge makes,
+ * `skipped` the events whose live value is not a list.
  */
-export function hooksPlan(live, overlayHooks, compact, own = isPactHook) {
-  const key = pathKey(compact.script, compact.platform);
-  // The overlay carries two scripts' hooks; only `own`'s are this plan's.
-  overlayHooks = overlayHooks ? hooksFor(overlayHooks, key, compact.platform, own) : null;
+export function hooksPlan(live, overlayHooks, compact) {
+  const { scripts, platform } = compact;
+  const wanted = overlayHooks ?? new Map();
   const liveHooks = live.get('hooks');
   const events = [];
   const skipped = [];
-  if (liveHooks !== undefined && !isMap(liveHooks)) return { hooks: liveHooks, events, skipped: overlayHooks ? [...HOOK_EVENTS] : [] };
+  if (liveHooks !== undefined && !isMap(liveHooks)) return { hooks: liveHooks, events, skipped: [...wanted.keys()] };
   const out = new Map(liveHooks ?? []);
-  if (overlayHooks) {
-    for (const [event, groups] of overlayHooks) {
-      for (const group of groups) {
-        const list = out.get(event);
-        if (list === undefined) {
-          out.set(event, [group]);
-          events.push([event, 'added']);
-        } else if (!Array.isArray(list)) skipped.push(event);
-        else {
-          const at = list.findIndex(g => holdsPact(g, key, compact.platform, own));
-          if (at < 0) {
-            out.set(event, [...list, group]);
-            events.push([event, 'added']);
-          } else {
-            // The first group holding a pact hook is updated in place; the pact hooks in any later group are taken out, a group they leave empty going with them.
-            const next = list.flatMap((g, i) => (i < at || !holdsPact(g, key, compact.platform, own) ? [g] : i === at ? [updatePact(g, group, key, compact.platform, own)] : stripPact(g, key, compact.platform, own) ?? []));
-            if (canonical(next) !== canonical(list)) {
-              out.set(event, next);
-              events.push([event, 'updated']);
-            }
-          }
-        }
+  for (const [event, [group]] of wanted) {
+    const list = out.get(event);
+    if (list === undefined) {
+      out.set(event, [group]);
+      events.push([event, 'added']);
+    } else if (!Array.isArray(list)) skipped.push(event);
+    else {
+      const at = list.findIndex(g => holdsPact(g, scripts, platform));
+      if (at < 0) {
+        out.set(event, [...list, group]);
+        events.push([event, 'added']);
+        continue;
+      }
+      const next = list.flatMap((g, i) => (i < at || !holdsPact(g, scripts, platform) ? [g] : i === at ? [updatePact(g, group, scripts, platform)] : stripPact(g, scripts, platform) ?? []));
+      if (canonical(next) !== canonical(list)) {
+        out.set(event, next);
+        events.push([event, 'updated']);
       }
     }
-    return { hooks: out, events, skipped };
   }
   for (const [event, list] of [...out]) {
-    if (!Array.isArray(list)) continue;
+    if (wanted.has(event) || !Array.isArray(list)) continue;
     // Only the pact's inner hooks go; a group left with none goes too, and every other group, hook and field stays.
-    const kept = list.flatMap(g => (holdsPact(g, key, compact.platform, own) ? stripPact(g, key, compact.platform, own) ?? [] : [g]));
+    const kept = list.flatMap(g => (holdsPact(g, scripts, platform) ? stripPact(g, scripts, platform) ?? [] : [g]));
     if (canonical(kept) === canonical(list)) continue;
     events.push([event, 'removed']);
     if (kept.length) out.set(event, kept);
     else out.delete(event);
   }
-  return { hooks: events.length && out.size === 0 ? undefined : liveHooks === undefined ? undefined : out, events, skipped };
+  return { hooks: out.size === 0 && (events.length || liveHooks === undefined) ? undefined : out, events, skipped };
 }
 
 /** A live event's name as a dry-run line shows it: cleaned and cut, like the other live keys. */
@@ -2083,12 +2087,10 @@ const eventShown = event => {
 };
 
 /**
- * The dry run's block for the window and its hooks: a header line, the
- * autoCompactWindow change, and each pact hook event added, updated or
- * removed. Names constants, the window's number and, for a hook removed or
- * not addable, the live event, cleaned and cut by eventShown.
+ * The dry run's block for the window: a header line and the autoCompactWindow
+ * change. Names constants and the window's number.
  */
-export function compactLines(live, overlay, compact) {
+export function compactLines(live, compact) {
   const on = compact.window > 0;
   const out = [`auto-compact-window: ${on ? `on, ${compact.window} tokens` : 'off'}`];
   const had = live.get('autoCompactWindow');
@@ -2098,10 +2100,19 @@ export function compactLines(live, overlay, compact) {
     if (compact.recorded !== null && had instanceof Num && had.raw === String(compact.recorded)) out.push('  - autoCompactWindow');
     else out.push('  NOTE: settings.json holds an autoCompactWindow the pact did not set; it is left as it is.');
   }
-  const hp = hooksPlan(live, on ? overlay.get('hooks') : null, compact);
-  for (const [event, op] of hp.events) out.push(`  hook ${eventShown(event)}: ${op}`);
-  for (const event of hp.skipped) out.push(`  WARN: settings.json hooks.${eventShown(event)} is not a list; the pact's hook was not added there.`);
   return out;
+}
+
+/**
+ * The dry run's lines for the hook entries: each pact hook event added, updated
+ * or removed, the live event cleaned and cut by eventShown.
+ */
+export function hookLines(live, overlay, compact) {
+  const hp = hooksPlan(live, overlay.get('hooks') ?? null, compact);
+  return [
+    ...hp.events.map(([event, op]) => `  hook ${eventShown(event)}: ${op}`),
+    ...hp.skipped.map(event => `  WARN: settings.json hooks.${eventShown(event)} is not a list; the pact's hook was not added there.`),
+  ];
 }
 
 // ------------------------------------------------------------ the usage-pause hook
@@ -2137,26 +2148,6 @@ export const NO_USAGE = Object.freeze({ on: false, script: null, platform: /** @
 
 /** The two lines the hook checks, as its arguments: usage-pause's value, else its default; usage-pause-session's, else off. @param {{ values: Map<string, string> }} parsed */
 export const usageLines = parsed => ({ weekly: parsed.values.get('usage-pause') ?? String(USAGE_PAUSE_DEFAULT), session: parsed.values.get('usage-pause-session') ?? 'off' });
-
-/** The overlay with the usage hook's script path and lines put in place of its three tokens, after its hash check. The script must sit under the home folder. */
-/** @param {Map<string, any>} overlay @param {string} home @param {string} script @param {{ weekly: string, session: string }} lines @param {NodeJS.Platform} [platform] */
-export function fillUsage(overlay, home, script, lines, platform = 'linux') {
-  const root = pathKey(home, platform).replace(/\/$/, '');
-  if (!pathKey(script, platform).startsWith(`${root}/`)) refuse('hook-script-path', "the hook script's install path is not under the home folder.");
-  const tokens = new Map([[USAGE_SCRIPT_TOKEN, script], [USAGE_WEEKLY_TOKEN, lines.weekly], [USAGE_SESSION_TOKEN, lines.session]]);
-  /** @param {any} v @returns {any} */
-  const fill = v => {
-    if (Array.isArray(v)) return v.map(fill);
-    if (isMap(v)) return new Map([...v].map(([k, x]) => [k, fill(x)]));
-    return tokens.has(v) ? tokens.get(v) : v;
-  };
-  const out = new Map(overlay);
-  if (overlay.has('hooks')) out.set('hooks', fill(overlay.get('hooks')));
-  return out;
-}
-
-/** The overlay's usage hook groups for this script, filled. @param {any} overlayHooks @param {string} script @param {NodeJS.Platform} platform */
-export const usageHooksFor = (overlayHooks, script, platform) => hooksFor(overlayHooks, pathKey(script, platform), platform, isUsageHook);
 
 /**
  * The script's path as the status line's command names it, forward slashes on
@@ -2246,16 +2237,12 @@ const STATUS_LINES = Object.freeze({
 
 /**
  * The dry run's block for the usage hook: a header line with the two lines,
- * each hook event added, updated or removed, and what happens to statusLine.
- * Names constants, the lines' values and, for a hook event, the live event,
- * cleaned and cut by eventShown; never the owner's command.
+ * and what happens to statusLine. Names constants and the lines' values,
+ * never the owner's command.
  */
 /** @param {Map<string, any>} live @param {Map<string, any>} overlay @param {Usage} usage */
 export function usageBlock(live, overlay, usage) {
   const out = [`usage-pause: ${usage.on ? `on, weekly ${usage.weekly}, session ${usage.session}` : 'off'}`];
-  const hp = hooksPlan(live, usage.on ? overlay.get('hooks') : null, usage, isUsageHook);
-  for (const [event, op] of hp.events) out.push(`  hook ${eventShown(event)}: ${op}`);
-  for (const event of hp.skipped) out.push(`  WARN: settings.json hooks.${eventShown(event)} is not a list; the pact's hook was not added there.`);
   out.push(...(STATUS_LINES[statusLinePlan(live, overlay, usage).op] ?? []));
   return out;
 }
@@ -2440,28 +2427,76 @@ export function guardCommand({ script, platform, systemRoot }) {
 /** A Node the POSIX hook may name by full path: absolute, a program called node, no control character. */
 const POSIX_HOOK_NODE_RE = /^\/[^\p{Cc}]*\/node$/u;
 
+/** Whether a hook entry may name `p` as its Node: absolute, a program called node, no control character. @param {string} p @param {NodeJS.Platform} platform */
+const nodePathOk = (p, platform) => (platform === 'win32' ? /^[A-Za-z]:[\\/](?:[^\p{Cc}]*[\\/])?node\.exe$/iu : POSIX_HOOK_NODE_RE).test(p);
+
 /**
- * PACT-260: the Node the POSIX hook names. The first `node` on the PATH the gh environment writes, as that PATH names it
- * (its link unresolved, so a version manager's upgrade behind `/opt/homebrew/bin/node` or a shims folder keeps it), when
- * it is the install's own Node; else the install's Node itself. `process.execPath` resolves links, so naming it would tie
- * the hook to a versioned folder an upgrade deletes.
- * @param {{ path: string, execPath: string, realpath: (p: string) => string, isFile: (p: string) => boolean }} opts
+ * The Node that runs this install, by the two paths the pact writes (PACT-361).
+ * `real`, its links resolved, is what Codex's rules file takes, since Codex
+ * compares paths as text. `stable` is what the hook entries take: a name that
+ * outlives a Node upgrade where there is one, so the first of these that leads
+ * to `real` now:
+ *   1. off Windows, the PATH's first `node`, its folder resolved and the file
+ *      not (PACT-260): Homebrew's /opt/homebrew/bin/node stays as the PATH
+ *      names it, while a folder link made per shell (fnm's), which a reboot
+ *      clears, goes;
+ *   2. a link beside the version folder: `global`, the version its owner chose,
+ *      as plain `node` runs it, then `current`, `latest` and the major version;
+ *   3. `real`; or plain `node`, where the program isn't called node.
+ * @param {{ path: string, execPath: string, version: string, platform: NodeJS.Platform, realpath: (p: string) => string, isFile: (p: string) => boolean }} opts
+ * @returns {{ real: string, stable: string }}
  */
-export function hookNodeOnPath({ path, execPath, realpath, isFile }) {
-  for (const dir of path.split(':')) {
-    if (!dir.startsWith('/')) continue;
-    if (!isFile(`${dir.replace(/\/+$/, '')}/node`)) continue;
+export function installNode({ path, execPath, version, platform, realpath, isFile }) {
+  const resolved = (/** @type {string} */ p) => {
     try {
-      // The folder resolved, the file not: a folder link made per shell (fnm's, under a runtime folder a reboot clears)
-      // goes, while a file link such as Homebrew's /opt/homebrew/bin/node stays as the PATH names it.
-      const candidate = `${realpath(dir).replace(/\/+$/, '')}/node`;
-      return realpath(candidate) === realpath(execPath) && POSIX_HOOK_NODE_RE.test(candidate) ? candidate : execPath;
+      return realpath(p);
     } catch {
-      return execPath;
+      return null;
     }
+  };
+  const real = resolved(execPath) ?? execPath;
+  const win = platform === 'win32';
+  // No node:path here: the builder's page bundles this file.
+  const sep = win ? '\\' : '/';
+  const parent = (/** @type {string} */ p) => p.replace(/[\\/][^\\/]*$/, '');
+  const program = real.slice(parent(real).length + 1);
+  const names = [];
+  if (!win) {
+    const first = path.split(':').find(dir => dir.startsWith('/') && isFile(`${dir.replace(/\/+$/, '')}/node`));
+    const folder = first === undefined ? null : resolved(first.replace(/\/+$/, '') || '/');
+    if (folder !== null) names.push(`${folder.replace(/\/+$/, '')}/node`);
   }
-  return execPath;
+  if (win || parent(real).endsWith('/bin')) {
+    const versionFolder = win ? parent(real) : parent(parent(real));
+    const tail = win ? program : `bin/${program}`;
+    for (const name of ['global', 'current', 'latest', version.replace(/^v/, '').split('.')[0]]) names.push([parent(versionFolder), name, tail].join(sep));
+  }
+  const stable = [...names, real].find(p => nodePathOk(p, platform) && (p === real || resolved(p) === real));
+  return { real, stable: stable ?? 'node' };
 }
+
+/**
+ * The Node paths the last install's hook entries start that are no longer
+ * there, each once (PACT-361): the hooks stop with them.
+ * @param {{ key: string, value: any }[]} entries @param {(p: string) => boolean} isFile
+ */
+export function missingHookNodes(entries, isFile) {
+  const named = entries.flatMap(({ key, value }) => {
+    if (key.startsWith('hooks.')) return /[\\/]run\.mjs$/.test(String(value?.args?.[0])) ? [value.command] : [];
+    if (!key.startsWith('usage.') || key === AG_STATUS_KEY) return [];
+    const command = String(value?.command ?? value?.hooks?.[0]?.command);
+    return /[\\/]run\.mjs" /.test(command) ? [command.split(' ')[0]] : [];
+  });
+  return [...new Set(named)].filter(p => p !== 'node' && !isFile(p));
+}
+
+/** The dry run's two lines for a Node the last install recorded that is gone. @param {string} path */
+export const hookNodeGoneLines = path => [
+  `WARN: the pact's hooks start ${formatPlain(path)}, which is gone, so no usage warning and no hand-off reminder shows.`,
+  "NEXT: run this install's --apply with the Node you use now; it writes that Node's path into the hooks.",
+];
+/** Said for Codex and Antigravity when the Node's path can't go bare in a shell line. */
+export const HOOK_NODE_NOTE = "NOTE: your Node's path holds a character a shell could misread, so the pact-usage hook here starts plain node, looked up on the PATH each time.";
 
 /**
  * The hardened Claude Code PreToolUse hook entry for `claude.cmd` (win32) or `claude.mjs` (POSIX).
@@ -2575,9 +2610,9 @@ const shape = (/** @type {HookShape} */ o) => Object.freeze({ ...o, path: Object
 const HOOK_SHAPES = Object.freeze({
   'guard.codex': shape({ format: 'codex', path: ['hooks', 'PreToolUse'], matcher: '^Bash$', more: [['statusMessage', 'pact-guard']], name: 'pact-guard', script: 'codex.mjs' }),
   'guard.antigravity': shape({ format: 'antigravity', path: ['pact-guard', 'PreToolUse'], matcher: 'run_command|manage_task|send_command_input', more: [], name: 'pact-guard', script: 'antigravity.mjs' }),
-  'usage.codex.UserPromptSubmit': shape({ format: 'codex', path: ['hooks', 'UserPromptSubmit'], matcher: null, more: [['statusMessage', 'pact-usage']], name: 'pact-usage', script: 'usage-pause.mjs' }),
-  'usage.codex.PostToolUse': shape({ format: 'codex', path: ['hooks', 'PostToolUse'], matcher: null, more: [['statusMessage', 'pact-usage']], name: 'pact-usage', script: 'usage-pause.mjs' }),
-  'usage.antigravity.PreInvocation': shape({ format: 'antigravity', path: ['pact-usage', 'PreInvocation'], matcher: null, more: [], name: 'pact-usage', script: 'usage-pause.mjs', flat: true }),
+  'usage.codex.UserPromptSubmit': shape({ format: 'codex', path: ['hooks', 'UserPromptSubmit'], matcher: null, more: [['statusMessage', 'pact-usage']], name: 'pact-usage', script: 'run.mjs' }),
+  'usage.codex.PostToolUse': shape({ format: 'codex', path: ['hooks', 'PostToolUse'], matcher: null, more: [['statusMessage', 'pact-usage']], name: 'pact-usage', script: 'run.mjs' }),
+  'usage.antigravity.PreInvocation': shape({ format: 'antigravity', path: ['pact-usage', 'PreInvocation'], matcher: null, more: [], name: 'pact-usage', script: 'run.mjs', flat: true }),
   'usage.antigravity.statusLine': shape({ format: 'antigravity', path: ['statusLine'], matcher: null, more: [], name: 'pact-statusline', script: 'usage-pause.mjs', kind: 'statusLine' }),
 });
 
@@ -2599,14 +2634,20 @@ export const guardGroup = (format, command) => hookGroup(guardKey(format), comma
 
 /**
  * The usage hook's command in a hooks file the harness runs through a shell:
- * node, the script in double quotes, and the two lines; null
- * when the path holds a character a shell reads inside the quotes.
- * @param {string} script @param {{ weekly: string, session: string }} lines @param {NodeJS.Platform} platform
+ * the Node, run.mjs in double quotes, and the two lines; null when the
+ * script's path holds a character a shell reads inside the quotes. The Node
+ * goes bare, with forward slashes, since PowerShell takes a quoted first word
+ * as text; where its path holds a character a shell could misread, plain
+ * `node` stands in (PACT-361).
+ * @param {string} script @param {{ weekly: string, session: string }} lines @param {NodeJS.Platform} platform @param {string} node
  */
-export function usageHookCommand(script, lines, platform) {
+export function usageHookCommand(script, lines, platform, node) {
   const quoted = shellPath(script, platform);
-  return quoted === null ? null : `node ${quoted} hook --weekly ${lines.weekly} --session ${lines.session}`;
+  return quoted === null ? null : `${bareNode(node, platform)} ${quoted} --weekly ${lines.weekly} --session ${lines.session}`;
 }
+
+/** A Node path as a shell line may name it bare, or plain `node`. @param {string} node @param {NodeJS.Platform} platform */
+export const bareNode = (node, platform) => shellPath(node, platform, 'antigravity') ?? 'node';
 
 /** A recorded entry's value, a group, as settings maps; null when it is not one. */
 const recordedGroup = value => readSettings(JSON.stringify({ group: value }))?.get('group') ?? null;
@@ -2804,12 +2845,11 @@ export function settingsEntries({ harness, path, merged, deny, keyedDeny = {}, a
   for (const [k, v] of Object.entries(identityEnv)) add(`env.${k}`, v);
   if (window > 0) {
     add('autoCompactWindow', new Num(String(window)));
-    for (const [event, groups] of hooks ?? []) for (const g of groups) for (const h of innerHooks(g)) add(`hooks.${event}`, h);
   }
+  for (const [event, groups] of hooks ?? []) for (const g of groups) for (const h of innerHooks(g)) add(`hooks.${event}`, h);
   if (claudeGuard !== null) add('hooks.PreToolUse', claudeGuard);
-  // The usage hook's inner hooks, and the statusLine the pact left, while it is on.
+  // The statusLine the pact left, while the usage hook is on.
   if (usage !== null) {
-    for (const [event, groups] of usage.hooks ?? []) for (const g of groups) for (const h of innerHooks(g)) add(`hooks.${event}`, h);
     if (merged.has('statusLine') && ownStatusLine(merged.get('statusLine'), usage.key, usage.platform)) add('statusLine', merged.get('statusLine'));
   }
   return out.filter(e => !entryDrift([e], merged).length);
@@ -3461,7 +3501,7 @@ const pathIn = (map, segs) => {
 export function settingsChanges(live, overlay, deny = NO_DENY, ask = NO_DENY, identity = NO_IDENTITY) {
   const paths = [];
   for (const [top, v] of overlay) {
-    // The hooks block merges by key and prints its own lines (compactLines, #482); statusLine prints in the usage block.
+    // The hooks block merges by key and prints its own lines (hookLines, #482); statusLine prints in the usage block.
     if (top === 'hooks' || top === 'statusLine') continue;
     if ((top === 'env' || top === 'permissions') && isMap(v)) for (const k of v.keys()) paths.push([top, k]);
     else paths.push([top]);
@@ -3523,9 +3563,8 @@ export function liveSettingsLines(live, overlay, compact = NO_COMPACT, claudeGua
   for (const k of bannedKeys(live)) if (!LIVE_OWN_SETTINGS.includes(k) && !(k === 'statusLine' && statusTold)) out.push(`WARN: settings.json holds ${k}, a command-running setting the pact never sets.`);
   // #482: a hook the pact did not install, once per event; the pact's own, matched by key, draw nothing.
   const lh = live.get('hooks');
-  if (isMap(lh) && (compact.script !== null || claudeGuard !== null || usageKey !== null)) {
-    const key = compact.script === null ? null : pathKey(compact.script, compact.platform);
-    const ours = (event, h) => (key !== null && isPactHook(h, key, compact.platform)) || (usageKey !== null && isUsageHook(h, usageKey, usage.platform)) || (event === 'PreToolUse' && claudeGuard !== null && isClaudeGuardHook(h, claudeGuard.key, claudeGuard.platform, claudeGuard.command));
+  if (isMap(lh) && (compact.scripts !== null || claudeGuard !== null)) {
+    const ours = (event, h) => (compact.scripts !== null && isPactHook(h, compact.scripts, compact.platform)) || (event === 'PreToolUse' && claudeGuard !== null && isClaudeGuardHook(h, claudeGuard.key, claudeGuard.platform, claudeGuard.command));
     for (const [event, groups] of lh) {
       if (Array.isArray(groups) && groups.some(g => innerHooks(g).some(h => !ours(event, h)))) out.push(`WARN: settings.json holds a hook the pact did not install: ${eventShown(event)}`);
     }

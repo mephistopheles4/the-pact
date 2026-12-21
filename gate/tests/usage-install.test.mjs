@@ -8,15 +8,15 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { config, live, writeLive } from './compact-harness.mjs';
+import { HOOK_NODE, config, live, pactGroup, runScript, usageScript, writeLive } from './compact-harness.mjs';
+import { bareNode } from '../install-core.mjs';
 import { applyBound, applyBoundInProcess, home, installInProcess, sharedRepo } from './install-harness.mjs';
 
-const usageScript = h => join(h, '.pact', 'hooks', 'usage-pause.mjs');
 const compactScript = h => join(h, '.pact', 'hooks', 'compact-handoff.mjs');
 const settings = values => ({ settings: values });
 const usageOff = settings({ 'usage-pause': false });
-/** The usage hook's inner hooks in the live settings, by event. */
-const usageHooks = h => Object.fromEntries(Object.entries(live(h).hooks ?? {}).map(([e, gs]) => [e, gs.flatMap(g => g.hooks).filter(x => x.args?.[0] === usageScript(h))]).filter(([, hs]) => hs.length));
+/** The inner hooks in the live settings that run the usage hook, by event. */
+const usageHooks = h => Object.fromEntries(Object.entries(live(h).hooks ?? {}).map(([e, gs]) => [e, gs.flatMap(g => g.hooks).filter(x => x.args?.[0] === runScript(h) && x.args.includes('--weekly'))]).filter(([, hs]) => hs.length));
 const passed = r => assert.equal(r.code, 0, r.out);
 /** Both lines are in the output, `first` before `then`. */
 const before = (r, first, then) => {
@@ -52,8 +52,7 @@ test("the hook groups carry the configuration's lines, the pact's status line is
   assert.match(dry.stdout, /^usage-pause: on, weekly 90, session 80$/m, dry.out);
   assert.match(dry.stdout, /^ {2}set statusLine \(the pact's snapshot command\)$/m, dry.out);
   passed(await applyBoundInProcess(repo, h));
-  const args = [usageScript(h), 'hook', '--weekly', '90', '--session', '80'];
-  assert.deepEqual(usageHooks(h), Object.fromEntries(['PostToolUse', 'UserPromptSubmit'].map(e => [e, [{ type: 'command', command: 'node', args, timeout: 15 }]])));
+  assert.deepEqual(usageHooks(h), Object.fromEntries(['PostToolUse', 'UserPromptSubmit'].map(e => [e, pactGroup(h, 400000, e, ['90', '80']).hooks])));
   const quoted = process.platform === 'win32' ? usageScript(h).replaceAll('\\', '/') : usageScript(h);
   assert.deepEqual(live(h).statusLine, { type: 'command', command: `node "${quoted}" snapshot claude` });
   // A second install changes nothing.
@@ -155,8 +154,8 @@ test('the usage hook goes into the Codex and Antigravity hooks files with its li
   assert.doesNotMatch(dry.stdout, /trust pact-guard/, 'no guard, so no guard trust step');
   assert.match(dry.stdout, /^\.gemini\/config\/hooks\.json: would be merged\r?\n {2}pact-usage hook: added\r?$/m, dry.out);
   passed(await applyBoundInProcess(repo, h));
-  const quoted = process.platform === 'win32' ? usageScript(h).replaceAll('\\', '/') : usageScript(h);
-  const command = `node "${quoted}" hook --weekly 90 --session 80`;
+  const quoted = process.platform === 'win32' ? runScript(h).replaceAll('\\', '/') : runScript(h);
+  const command = `${bareNode(HOOK_NODE, process.platform)} "${quoted}" --weekly 90 --session 80`;
   const codex = hooksFile(h, CODEX);
   assert.deepEqual(codex.hooks.UserPromptSubmit, [mine, { hooks: [{ type: 'command', command, timeout: 15, statusMessage: 'pact-usage' }] }], "the person's group stays first");
   assert.deepEqual(codex.hooks.PostToolUse, [{ hooks: [{ type: 'command', command, timeout: 15, statusMessage: 'pact-usage' }] }]);
@@ -164,10 +163,19 @@ test('the usage hook goes into the Codex and Antigravity hooks files with its li
   assert.deepEqual(ag, { mine: { PreToolUse: [mine] }, 'pact-usage': { PreInvocation: [{ type: 'command', command, timeout: 15 }] } });
   const keys = JSON.parse(readFileSync(join(h, '.pact', 'install.json'), 'utf8')).entries.map(e => e.key).filter(k => k.startsWith('usage.')).sort();
   assert.deepEqual(keys, ['usage.antigravity.PreInvocation', 'usage.codex.PostToolUse', 'usage.codex.UserPromptSubmit']);
-  // The command, run through a shell as the harness runs it, reads the input and exits quietly under the lines.
-  const ran = spawnSync(command, { shell: true, input: JSON.stringify({ hookEventName: 'PreInvocation', conversationId: 'c', invocationNum: 1 }), encoding: 'utf8' });
-  assert.equal(ran.status, 0, ran.stderr);
-  assert.equal(ran.stdout, '');
+  // PACT-361 C7: the command, run through each shell a harness may use, tells the session past its line.
+  const shells = process.platform === 'win32'
+    ? [c => ['powershell.exe', ['-NoProfile', '-Command', c]], c => [process.env.ComSpec ?? 'cmd.exe', ['/d', '/s', '/c', `"${c}"`], { windowsVerbatimArguments: true }]]
+    : [c => ['/bin/sh', ['-c', c]]];
+  const now = Math.floor(Date.now() / 1000);
+  mkdirSync(join(h, '.pact', 'usage'), { recursive: true });
+  writeFileSync(join(h, '.pact', 'usage', 'antigravity.json'), JSON.stringify({ schema: 1, harness: 'antigravity', at: now, five_hour: null, weekly: { used_pct: 95, resets_at: now + 86400 }, unknown: [] }));
+  for (const [i, shell] of shells.entries()) {
+    const [file, args, opts = {}] = shell(command);
+    const ran = spawnSync(file, args, { ...opts, input: JSON.stringify({ hookEventName: 'PreInvocation', conversationId: `c${i}`, invocationNum: 1 }), encoding: 'utf8' });
+    assert.equal(ran.status, 0, ran.stderr);
+    assert.match(JSON.parse(ran.stdout).injectSteps[0].systemMessage.systemMessage, /^Your weekly usage is at 95% used/);
+  }
   // A second install changes nothing.
   const again = await installInProcess(repo, h);
   passed(again);
