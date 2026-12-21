@@ -229,6 +229,64 @@ test('PACT-152 C10: a null, relative or missing transcript, or one with no known
   assert.equal(existsSync(ctx.dir), false);
 });
 
+// ---------------------------------------------------------------- figures the hook can't see (PACT-364)
+
+const AFTER_REPLY = { claude: () => PTU('u'), codex: () => CODEX('u', null, 'PostToolUse'), antigravity: () => ({ ...PRE('u'), invocationNum: 2 }) };
+const BEFORE_REPLY = { claude: () => UPS('u'), codex: () => CODEX('u', null), antigravity: () => PRE('u') };
+const WEEKLY = ['hook', '--weekly', '95'];
+const textOf = r => {
+  const out = JSON.parse(r.out);
+  return out.hookSpecificOutput?.additionalContext ?? out.injectSteps[0].systemMessage.systemMessage;
+};
+// Moves the start of the session's wait back, in place of waiting it out.
+function ageWait(ctx, harness) {
+  const p = join(ctx.dir, 'sessions', `${harness}-u.json`);
+  const s = JSON.parse(readFileSync(p, 'utf8'));
+  writeFileSync(p, JSON.stringify({ ...s, unseen_since: s.unseen_since - 60 }));
+}
+
+const MISSING = ['missing', null];
+const OTHER_WAYS = [['over an hour old', () => fresh(99, { at: NOW() - 3700 })], ['without the window a line is set for', () => fresh(0, { weekly: null })]];
+for (const harness of ['claude', 'codex', 'antigravity']) {
+  for (const [name, doc] of harness === 'claude' ? [MISSING, ...OTHER_WAYS] : [MISSING]) {
+    test(`PACT-364 C1: on ${harness}, figures ${name} are told once, a minute after the first reply, and a line passed later is still heard`, t => {
+      const ctx = setup(t);
+      if (doc) writeSnap(ctx, harness, doc());
+      const event = AFTER_REPLY[harness]();
+      assert.deepEqual(run(ctx, WEEKLY, event), QUIET, 'the wait starts');
+      assert.deepEqual(run(ctx, WEEKLY, event), QUIET, 'the wait is not over');
+      ageWait(ctx, harness);
+      assert.match(textOf(run(ctx, WEEKLY, event)), /can't see your usage.*pause line \(weekly 95%\)/);
+      assert.deepEqual(run(ctx, WEEKLY, event), QUIET, 'told once');
+      writeSnap(ctx, harness, fresh(99));
+      assert.match(textOf(run(ctx, WEEKLY, event)), /weekly usage is at 99% used/);
+    });
+  }
+
+  test(`PACT-364 C2: on ${harness}, an event before the first reply starts no wait`, t => {
+    const ctx = setup(t);
+    assert.deepEqual(run(ctx, WEEKLY, BEFORE_REPLY[harness]()), QUIET);
+    assert.equal(existsSync(ctx.dir), false);
+  });
+}
+
+test('PACT-364 C2: figures written since the wait started, even if old by now, start it again', t => {
+  const ctx = setup(t);
+  run(ctx, WEEKLY, PTU('u'));
+  ageWait(ctx, 'claude');
+  writeSnap(ctx, 'claude', fresh(10, { at: NOW() - 3700 }));
+  assert.deepEqual(run(ctx, WEEKLY, PTU('u')), QUIET);
+  ageWait(ctx, 'claude');
+  assert.match(textOf(run(ctx, WEEKLY, PTU('u'))), /can't see your usage/);
+});
+
+test('PACT-364 C3: a subagent, or a session with no line set, starts no wait', t => {
+  const ctx = setup(t);
+  assert.deepEqual(run(ctx, WEEKLY, { ...PTU('u'), agent_id: 'a' }), QUIET);
+  assert.deepEqual(run(ctx, ['hook', '--weekly', 'off', '--session', 'off'], PTU('u')), QUIET);
+  assert.equal(existsSync(ctx.dir), false);
+});
+
 // ---------------------------------------------------------------- the status-line wrap (T3)
 
 // The owner's own status line, stood in for by a script that echoes the stdin it was given and exits 3.

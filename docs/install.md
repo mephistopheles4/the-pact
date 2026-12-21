@@ -1160,12 +1160,18 @@ share used, the line and the reset. It never stops a turn
   and the pact's `statusLine`, and puts your own status line command back
   exactly as it was. It reads your command back from the wrapped one, so a
   status line you changed by hand since the install stays as you left it.
+- **When it can't see your usage.** Claude Code runs its status line only in
+  terminal and background sessions, never in the desktop app, in `-p` runs or in
+  sessions another program starts, and gives figures only on a subscription.
+  Antigravity's app, its IDE extension and `-p` runs have none of their own
+  either. Such a session uses figures another session wrote within the hour.
+  With none, the hook tells it once that the pact can't see your usage, so no
+  line will be called there: check your usage in the harness itself. It says so
+  a minute after the session's first tool result (in Antigravity, a later model
+  call) that finds no figures, so a session that uses no tools isn't told.
 - **When it stays quiet.** A figure more than an hour old, or past its reset, is
-  never used. Claude Code gives figures only on a subscription, after the first
-  reply, and a Claude Code subagent is never told. Antigravity's app, its IDE
-  extension and `-p` runs get a figure only while a command-line session wrote
-  one within the hour. The script makes no network call, and any error ends it
-  with no output.
+  never used, and a Claude Code subagent is never told. The script makes no
+  network call, and any error ends it with no output.
 - **Limits.** Your wrapped command has no time limit of its own, as an
   unwrapped status line has none. On Windows, the snapshot command runs your
   command through the shell `SHELL` names only when that is a Windows path;

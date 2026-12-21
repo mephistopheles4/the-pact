@@ -34,6 +34,11 @@
 //       unreadable transcript, or a shape it does not know, adds nothing. Past a line, on a snapshot written within the hour and before
 //       that window's reset, it tells the session once per window, and never
 //       stops the turn. A line is 0 to 100; absent or `off` checks nothing.
+//       With no figures to check against a line, it tells the session once that
+//       usage can't be seen (PACT-364), a minute after the first tool result
+//       (on Antigravity, a later model call) that finds none. A status line
+//       first has figures after a reply, so a prompt never starts that minute,
+//       and a snapshot written since starts it again.
 //
 // <pact home> is the folder above this script's own (<pact home>/hooks/). The
 // snapshot holds figures and bucket ids only, never the account's email. The
@@ -53,6 +58,7 @@ const BUCKET_RE = /^[A-Za-z0-9._-]{1,64}$/;
 const WEEKLY_RE = /week|7d|seven/i;
 const FIVE_HOUR_RE = /5h|five|hour/i;
 const MAX_AGE = 3600;
+const UNSEEN_WAIT = 60;
 const MAX_UNKNOWN = 16;
 const TAIL = 256 * 1024;
 const CODEX_WINDOWS = /** @type {const} */ ({ 300: 'five_hour', 10080: 'weekly' });
@@ -61,6 +67,7 @@ const WRAP_RE = /^[A-Za-z0-9_-]{1,8192}$/;
 /** @typedef {{ used_pct: number, resets_at: number }} Window */
 /** @typedef {{ five_hour: Window | null, weekly: Window | null, unknown: string[] }} Figures */
 
+const NAMES = { claude: 'Claude Code', codex: 'Codex', antigravity: 'Antigravity' };
 const USAGE_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'usage');
 const now = () => Math.floor(Date.now() / 1000);
 /** @param {unknown} v @returns {number | null} */
@@ -228,8 +235,9 @@ function line(text) {
 }
 
 /**
- * The hook on one parsed input: what to print, and `done`, which writes down
- * what the session has now heard and runs after the print; null for nothing.
+ * The hook on one parsed input: what to print (null for nothing), and `done`,
+ * which writes down what the session has now heard and runs after the print;
+ * null when there is neither.
  * @param {any} input
  * @param {string[]} args
  * @returns {{ out: any, done: () => void } | null}
@@ -244,7 +252,9 @@ export function hook(input, args) {
     else if (args[i] === '--session') lines.five_hour = v;
     else return null;
   }
-  let harness, sid, event;
+  /** @type {keyof typeof NAMES} */
+  let harness;
+  let sid, event;
   if (typeof input.hookEventName === 'string') {
     [harness, sid, event] = ['antigravity', input.conversationId, input.hookEventName];
     if (event !== 'PreInvocation') return null;
@@ -265,9 +275,13 @@ export function hook(input, args) {
     }
   }
 
-  const snap = JSON.parse(readFileSync(join(USAGE_DIR, `${harness}.json`), 'utf8'));
+  /** @type {any} */
+  let snap = null;
+  try {
+    snap = JSON.parse(readFileSync(join(USAGE_DIR, `${harness}.json`), 'utf8'));
+  } catch {}
   const t = now();
-  if (num(snap.at) === null || t - snap.at > MAX_AGE) return null;
+  const at = num(snap?.at);
 
   const statePath = join(USAGE_DIR, 'sessions', `${harness}-${sid}.json`);
   /** @type {Record<string, number>} */
@@ -275,6 +289,22 @@ export function hook(input, args) {
   try {
     heard = JSON.parse(readFileSync(statePath, 'utf8')) ?? {};
   } catch {}
+  /** @param {string} text */
+  const say = text => (harness === 'antigravity' ? { injectSteps: [{ systemMessage: { systemMessage: text } }] } : { hookSpecificOutput: { hookEventName: event, additionalContext: text } });
+  /** @param {Record<string, number>} state */
+  const write = state => writeWhole(statePath, `${JSON.stringify(state)}\n`);
+
+  const seen = at !== null && t - at <= MAX_AGE && ((lines.weekly !== null && snap.weekly) || (lines.five_hour !== null && snap.five_hour));
+  if (!seen) {
+    const afterReply = harness === 'antigravity' ? input.invocationNum > 1 : event === 'PostToolUse';
+    if (!afterReply || heard.unseen_told) return null;
+    if (heard.unseen_since === undefined || heard.unseen_at !== (at ?? 0)) return { out: null, done: () => write({ ...heard, unseen_since: t, unseen_at: at ?? 0 }) };
+    if (t - heard.unseen_since < UNSEEN_WAIT) return null;
+    const set = [lines.weekly === null ? '' : `weekly ${lines.weekly}%`, lines.five_hour === null ? '' : `5-hour ${lines.five_hour}%`].filter(Boolean).join(', ');
+    const text = `The pact can't see your usage: ${NAMES[harness]} has given it no current figures, so it can't tell you when you pass the pact's pause line (${set}). Before anything expensive, tell the owner that the pact can't see usage here, and that they can check it in ${NAMES[harness]}. This stops nothing, and is said once in a session.`;
+    return { out: say(text), done: () => write({ ...heard, unseen_told: t }) };
+  }
+
   const said = [];
   const next = { ...heard };
   for (const [kind, name] of /** @type {const} */ ([['five_hour', '5-hour'], ['weekly', 'weekly']])) {
@@ -288,8 +318,7 @@ export function hook(input, args) {
   }
   if (said.length === 0) return null;
   const text = `${said.join(' ')} The pact's Usage guard holds: work is parked cleanly before a line is passed, with a commit and the state in the record, and the owner hears the figure. The call to cut or stop work over usage is the owner's. These figures come from the harness's own ${harness === 'codex' ? 'session transcript' : 'status line'}.`;
-  const out = harness === 'antigravity' ? { injectSteps: [{ systemMessage: { systemMessage: text } }] } : { hookSpecificOutput: { hookEventName: event, additionalContext: text } };
-  return { out, done: () => writeWhole(statePath, `${JSON.stringify(next)}\n`) };
+  return { out: say(text), done: () => write(next) };
 }
 
 /** Whether this file is the program Node was started with, through a link or not. */
@@ -308,7 +337,7 @@ if (isMain()) {
     else if (mode === 'hook') {
       const answer = hook(JSON.parse(readFileSync(0, 'utf8')), rest);
       if (answer !== null) {
-        process.stdout.write(`${JSON.stringify(answer.out)}\n`);
+        if (answer.out !== null) process.stdout.write(`${JSON.stringify(answer.out)}\n`);
         answer.done();
       }
     }
