@@ -775,7 +775,13 @@ It installs these files in your home folder:
   list deletes it at the next install;
 - `.pact/tools/cleaner.mjs`, only while your `tools` list turns the cleaner
   on, with its deny rules and two ask rules in Claude Code's `settings.json`
-  and in the cross-harness guard hook for Codex and Antigravity. Taking it out
+  and in the cross-harness guard hook for Codex and Antigravity, and, for Codex,
+  `.codex/rules/pact-cleaner.rules` ([cleaner.md](cleaner.md#use)). That file
+  names the Node that ran the install, as the only `node` Codex takes by its
+  full path, for every Codex rule on `node`. After a Node upgrade, run the
+  install again to refresh it. Until then, Codex asks before a command that
+  gives the new Node by its full path; plain `node`, as the pact's own command
+  has it, is unchanged. Taking it out
   of the list deletes it and the rules it added at the next install;
 - `.pact/github.json`, `.pact/identity.json`, the agent gitconfigs
   `.pact/gh-app-<provider>.gitconfig`, the gh config folder `.pact/gh-config/`,
@@ -1398,7 +1404,7 @@ of the configuration:
 - **The cleaner** (take `cleaner` out of `tools`): an older installer never
   removes its deny rules or its two
   ask rules, so they would stay in `settings.json`, where they look like your
-  own.
+  own. Nor does it remove `~/.codex/rules/pact-cleaner.rules`.
 - **`agent-identity`** (set it to `false` and apply at the newer commit first):
   an older installer doesn't know this one's `env` keys, its gitconfig, its
   record or its guard rows, so turning it off at the newer commit removes the

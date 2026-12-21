@@ -591,6 +591,15 @@ test('PACT-245 C2, C3: cleaner renders in Claude Code, Codex and Antigravity; An
   assert.ok(rulesOf(badOut, 'antigravity').includes('`node "$HOME/.pact/tools/cleaner.mjs" show`'));
   assert.ok(!badOut.warnings.some(w => w.includes('literal home path')));
 
+  // PACT-350: Codex's rules match no word holding ~ or $, so its line names the cleaner by its literal path, in the one form its rule allows; a home it can't quote keeps the shared line.
+  const codexAt = home => renderHarnesses({ rules: cleanerRules, agents: new Map(), commands: new Map(), harnesses: [known('codex')], home, platform: 'win32' });
+  const cxOut = codexAt('C:\\Users\\Alice Smith');
+  assert.ok(rulesOf(cxOut, 'codex').includes("- **Remove worktrees only through the cleaner,** `node 'C:/Users/Alice Smith/.pact/tools/cleaner.mjs' show`, then `remove` with its tags;"), rulesOf(cxOut, 'codex'));
+  assert.equal(cxOut.warnings.filter(w => w.includes('literal home path')).length, 1, JSON.stringify(cxOut.warnings));
+  const cxBad = codexAt("C:\\Users\\o'connor");
+  assert.match(rulesOf(cxBad, 'codex'), /`node ~\/\.pact\/tools\/cleaner\.mjs show` \(PowerShell:/);
+  assert.ok(!cxBad.warnings.some(w => w.includes('literal home path')));
+
   // Both agent-identity and cleaner on emit the literal-home-path warning exactly once.
   const bothOut = renderHarnesses({ rules: bothRules, agents: new Map(), commands: new Map(), harnesses: [known('antigravity')], home: 'C:\\Users\\alice', platform: 'win32' });
   const bothText = rulesOf(bothOut, 'antigravity');

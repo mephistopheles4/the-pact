@@ -2,7 +2,7 @@
 <html lang="en" data-vl-theme="sheet">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-ztdTrHAfR3c8CnfYgeZ/6rdNWewYkTrjuerTvxloDww='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-KTCbKArCSelIE5fxr4EKmH/a7HkI+taQ60GJVl9nw20='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
 <script>try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.setAttribute('data-vl-scheme','dark')}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Scriptorium</title>
@@ -4935,6 +4935,14 @@ function rulesFor(rules, h, warn, home = null, platform = DEFAULT_PLATFORM) {
     const next = `- **Remove worktrees only through the cleaner,** \`node ${cleaner.text} show\`, then \`remove\` with its tags; it stops a finished session first. Each removal is a checkpoint.`;
     blockText = blockText.replace(/^- \*\*Remove worktrees only through the cleaner,\*\* .*$/m, next);
     if (cleaner.isLiteral) warnedLiteral = true;
+  }
+  if (h.id === "codex" && /^- \*\*Remove worktrees only through the cleaner,\*\* .*$/m.test(blockText)) {
+    const cleaner = literalToolPath(home, "cleaner.mjs", platform);
+    if (cleaner.isLiteral) {
+      const next = `- **Remove worktrees only through the cleaner,** \`node ${cleaner.text} show\`, then \`remove\` with its tags; it stops a finished session first. Each removal is a checkpoint.`;
+      blockText = blockText.replace(/^- \*\*Remove worktrees only through the cleaner,\*\* .*$/m, () => next);
+      warnedLiteral = true;
+    }
   }
   if (warnedLiteral) {
     warn("its rules hold your literal home path for prefix-matched tool commands; sessions read that file and may quote it.");

@@ -3067,6 +3067,36 @@ export function codexIdentityRulesText() {
   ].join('\n');
 }
 
+/** Codex's rules file for the cleaner (PACT-350), written while the cleaner is on and Codex is in, and removed otherwise. */
+export const CODEX_CLEANER_RULES_REL = '.codex/rules/pact-cleaner.rules';
+/**
+ * The text of that file. The cleaner makes its run folders and writes its show list in the home folder, which Codex's
+ * sandbox keeps read-only, so `show` runs outside it. `remove` isn't allowed, so Codex still asks. `path` is the
+ * cleaner's literal path, as Codex's rules line gives it: Codex's shell parser reads no word holding ~ or $, so a rule
+ * with either never matches. Codex also takes a path to any file named `node` as node, so the `host_executable` line
+ * leaves only `node`, the absolute path of the Node that ran the install: a program a session plants under that name
+ * doesn't match. The line holds for every rule on `node`, the owner's included.
+ * @param {string} path
+ * @param {string} node
+ */
+export function codexCleanerRulesText(path, node) {
+  return [
+    '# Written by the pact\'s install while the cleaner is on, and removed when it goes off. Edits here are lost.',
+    '# Codex runs the cleaner\'s show outside its sandbox, with no prompt: it writes its list to the home folder.',
+    '# Its remove stays under Codex\'s sandbox and approval.',
+    '# A node given by its path counts as node only at the path below; the next install refreshes it.',
+    `host_executable(name = "node", paths = ${JSON.stringify(/^node(?:\.exe)?$/i.test(node.split(/[\\/]/).at(-1) ?? '') ? [node] : [])})`,
+    'prefix_rule(',
+    `    pattern = ${JSON.stringify(['node', path, 'show'])},`,
+    '    decision = "allow",',
+    '    justification = "The cleaner writes its show list to the home folder, which Codex\'s sandbox keeps read-only.",',
+    `    match = [${JSON.stringify(['node', path, 'show', '--worktree', 'a'])}],`,
+    `    not_match = [${JSON.stringify(['node', path, 'remove', '--yes', 'x'])}],`,
+    ')',
+    '',
+  ].join('\n');
+}
+
 /** Antigravity's own config file, where its permission grants live. */
 export const ANTIGRAVITY_CONFIG_REL = '.gemini/config/config.json';
 const reEscape = (/** @type {string} */ s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
