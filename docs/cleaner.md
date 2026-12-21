@@ -51,7 +51,9 @@ the rule and the rendered rules file both name the cleaner by its literal path,
 with the same dry-run warning. A home path the install can't quote, or a rules
 file that is a link, gets no rule: the dry run warns, and Codex asks before
 `show` too. Run `show` as its own command: chained to one no rule allows, it
-stays in the sandbox.
+stays in the sandbox. `show` can start a program a repository's own config
+names, such as a filter, so there that program runs outside the sandbox too
+([threat model](threat-model.md)).
 
 The ask rule on the override matches any text that holds `cleaner.mjs`,
 `remove` and `--override` in that order, unsplit (see
