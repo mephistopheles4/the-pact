@@ -10,6 +10,9 @@
 // The release workflow alone may run on workflow_run; it is
 // held to an exact allow-list of its own.
 //
+// The weekly audit (PACT-363) holds issues: write in the one job that tells
+// the owner, and is held to one exact value.
+//
 // The CodeQL workflow (#239, #244) may ask for more: it uploads code-scanning
 // results, so its one job holds security-events: write. The Claude
 // workflow may too: its job holds id-token: write, to trade
@@ -513,12 +516,47 @@ function clefPinsProblems(src) {
   return out;
 }
 
-/** Where the workflow folder breaks the lockdown: the gate workflow's own, the CodeQL and release workflows' allow-lists, the clef-pins workflow's schedule-only rule, every other file's common lockdown, no review workflow, and no other job named after a gate job. */
+// PACT-363: the weekly audit's one write permission, issues: write, sits on a job that runs no repo code, so the whole file is held to this one value.
+const WEEKLY_AUDIT = 'is not exactly the weekly audit and the job that tells the owner';
+const TELL_OWNER = `gh issue create --repo "$GITHUB_REPOSITORY" --assignee "$GITHUB_REPOSITORY_OWNER" --title 'The weekly dependency audit did not pass' --body "The run and its reason: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"\n`;
+/** Where the weekly audit breaks its rules, as plain sentences; empty when it keeps them. Its audit runs the very steps of the gate workflow's audit job. */
+function weeklyAuditProblems(src, gateSrc) {
+  const out = HIDDEN.test(src) ? [HIDES] : [];
+  let w;
+  let gate;
+  try {
+    w = readYaml(codeOf(src));
+    gate = readYaml(codeOf(gateSrc));
+  } catch (e) {
+    return [...out, `is not in the YAML the check reads: ${e.message}`];
+  }
+  const want = {
+    name: 'audit-weekly',
+    on: { schedule: [{ cron: '11 6 * * 1' }], workflow_dispatch: null },
+    permissions: { contents: 'read' },
+    jobs: {
+      'audit-weekly': { name: 'audit-weekly', 'runs-on': 'ubuntu-24.04', 'timeout-minutes': '2', steps: gate.jobs?.audit?.steps },
+      'tell-owner': {
+        name: 'tell-owner',
+        needs: 'audit-weekly',
+        if: "always() && needs.audit-weekly.result != 'success'",
+        'runs-on': 'ubuntu-24.04',
+        'timeout-minutes': '2',
+        permissions: { issues: 'write' },
+        steps: [{ name: 'Open an issue assigned to the owner', env: { GH_TOKEN: '${{ github.token }}' }, run: TELL_OWNER }],
+      },
+    },
+  };
+  if (!sameSet(w, want)) out.push(WEEKLY_AUDIT);
+  return out;
+}
+
+/** Where the workflow folder breaks the lockdown: the gate workflow's own, the CodeQL and release workflows' allow-lists, the clef-pins workflow's schedule-only rule, the weekly audit's exact value, every other file's common lockdown, no review workflow, and no other job named after a gate job. */
 function folderProblems(files) {
   const out = [];
   if (!files.has('gate.yml')) out.push('has no gate.yml');
   for (const [name, src] of files) {
-    const problems = name === 'gate.yml' ? lockdownProblems(src) : name === 'codeql.yml' ? codeqlProblems(src, files.get('gate.yml') ?? '') : name === 'release.yml' ? releaseProblems(src) : name === 'clef-pins.yml' ? clefPinsProblems(src) : commonProblems(src);
+    const problems = name === 'gate.yml' ? lockdownProblems(src) : name === 'codeql.yml' ? codeqlProblems(src, files.get('gate.yml') ?? '') : name === 'release.yml' ? releaseProblems(src) : name === 'clef-pins.yml' ? clefPinsProblems(src) : name === 'audit-weekly.yml' ? weeklyAuditProblems(src, files.get('gate.yml') ?? '') : commonProblems(src);
     out.push(...problems.map(p => `${name} ${p}`));
     if (isReviewFile(name)) out.push(`${name} ${REVIEW_GONE}`);
     // #356: the reader splits lines on a line feed alone, so any other break, or a control character but a tab, could hide a key from it.
@@ -616,6 +654,16 @@ test('bad case: the folder check refuses a clef-pins workflow that runs on push'
   assert.deepEqual(folderProblems(files), [], 'control: the real folder passes');
   const broken = files.get('clef-pins.yml').replace('  workflow_dispatch:\n', '  workflow_dispatch:\n  push:\n');
   assert.deepEqual(folderProblems(new Map([...files, ['clef-pins.yml', broken]])), [`clef-pins.yml ${CLEF_PINS_TRIGGERS}`]);
+});
+
+// PACT-363, the family's one bad case: the weekly audit is there, and one whose alert can't fire is refused.
+test('bad case: the folder check refuses a weekly audit that never tells the owner', () => {
+  const files = realFolder();
+  assert.deepEqual(folderProblems(files), [], 'control: the real folder passes');
+  const src = files.get('audit-weekly.yml') ?? '';
+  const broken = src.replace("always() && needs.audit-weekly.result != 'success'", 'false');
+  assert.notEqual(broken, src, 'the plant changed the file');
+  assert.deepEqual(folderProblems(new Map([...files, ['audit-weekly.yml', broken]])), [`audit-weekly.yml ${WEEKLY_AUDIT}`]);
 });
 
 // PACT-102 C4: another workflow file can't take the Node 26 job's name.
