@@ -26,6 +26,11 @@ test('bad case: the audit gate fails on a high advisory nobody excepted, and nam
   assert.deepEqual(auditProblems(REPORT, { exceptions: [] }, TODAY), [{ rule: 'advisory', ghsa: GHSA, pkg: 'yaml', severity: 'high' }]);
 });
 
+test('bad case: the audit gate fails on a critical advisory', () => {
+  const critical = JSON.parse(JSON.stringify(REPORT).replaceAll('"high"', '"critical"'));
+  assert.deepEqual(auditProblems(critical, { exceptions: [] }, TODAY), [{ rule: 'advisory', ghsa: GHSA, pkg: 'yaml', severity: 'critical' }]);
+});
+
 test('the audit gate passes a high advisory excepted with a reason and a current date, and ignores a moderate one', () => {
   assert.deepEqual(auditProblems(REPORT, { exceptions: [entry()] }, TODAY), []);
   assert.deepEqual(auditProblems({ vulnerabilities: {} }, { exceptions: [] }, TODAY), []);
