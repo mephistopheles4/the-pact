@@ -994,6 +994,34 @@ test('PACT-287 decision 253: turning agent-identity off removes Codex\'s rules f
   assert.deepEqual(json(h, core.ANTIGRAVITY_CONFIG_REL).userSettings.globalPermissionGrants.allow, ['read_url(github.com)']);
 });
 
+// PACT-350 C1, C2: Codex runs the cleaner's show, and nothing else of it, outside its sandbox while the cleaner is on.
+test('PACT-350: with the cleaner on and Codex in, the apply writes a rules file that allows show alone, in the form Codex\'s rules give; with Codex out or the cleaner off, it goes', async t => {
+  const repo = makeRepo(t);
+  const h = three(t);
+  const rel = core.CODEX_CLEANER_RULES_REL;
+  const dry = await installInProcess(repo, h);
+  passed(dry);
+  assert.match(dry.stdout, /^ {2}~\/\.codex\/rules\/pact-cleaner\.rules: would be written/m, dry.out);
+  assert.equal(existsSync(at(h, rel)), false, 'a dry run writes nothing');
+  passed(await applyBoundInProcess(repo, h));
+  const text = readFileSync(at(h, rel), 'utf8');
+  const path = `${h.replaceAll('\\', '/')}/.pact/tools/cleaner.mjs`;
+  assert.deepEqual([...text.matchAll(/^ {4}pattern = (.+),$/gm)].map(m => JSON.parse(m[1])), [['node', path, 'show']]);
+  const rules = readFileSync(at(h, '.codex/AGENTS.md'), 'utf8');
+  assert.ok([path, `'${path}'`].some(p => rules.includes(`node ${p} show`)), 'the rules line gives the form the rule allows');
+  const again = await installInProcess(repo, h);
+  assert.match(again.stdout, /^Nothing to do\.\r?$/m, again.out);
+
+  config(h, { ...ON, harnesses: { install: ['claude', 'antigravity'] } });
+  const out = await installInProcess(repo, h);
+  assert.match(out.stdout, removedLine(rel), out.out);
+  config(h, OFF);
+  const off = await installInProcess(repo, h);
+  assert.match(off.stdout, removedLine(rel), off.out);
+  passed(await applyBoundInProcess(repo, h));
+  assert.equal(existsSync(at(h, rel)), false);
+});
+
 // PACT-186 C20: an apply stopped between the file and key steps never leaves GH_CONFIG_DIR naming a missing hosts.yml.
 test('PACT-186 C20: with the settings writer throwing, on and off, settings.json never names a GH_CONFIG_DIR whose hosts.yml is missing', async t => {
   const repo = ghRepo(t, { gate: true });

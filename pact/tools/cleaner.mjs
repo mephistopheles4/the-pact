@@ -90,7 +90,9 @@
 //                                  of fixed words for each rule refused
 //   4  RESULT: unavailable         git missing or too old (2.36, or 2.45 with
 //                                  --recoverable), a linked folder, the
-//                                  sessions check failed or a read failed
+//                                  sessions check failed, a read failed, or a
+//                                  home folder it can't write, as in Codex's
+//                                  sandbox (with a NEXT: line)
 //
 // show ends, when it has tags, with how to use them (HOW_TO), which the rules
 // file left to this output (#464 T4).
@@ -2120,6 +2122,7 @@ export const NEXT_FOR = Object.freeze({
   'usage/worktree-name': 'NEXT: `--worktree` takes a plain folder name under .claude/worktrees, as show prints it: letters and digits in any script, combining marks, dot, underscore, dash, plus and at, starting with a letter, digit or underscore, with no slash. Copy the name from a show block and run again.',
   'usage/tag': 'NEXT: `--yes` takes show\'s 10-character tags, comma between; `--override` takes `<folder>=<tag>` pairs with 16-character override tags. Copy them from the show blocks as printed.',
   'usage/override-name': 'NEXT: each `--override` pair is `<folder>=<tag>`, the folder a plain name as show prints it: letters and digits in any script, combining marks, dot, underscore, dash, plus and at, starting with a letter, digit or underscore, with no slash. Copy the pair from the show block and run again.',
+  'home/unwritable': 'NEXT: run the same command outside your harness\'s sandbox, which keeps the home folder read-only. In Codex, ask to run it with escalated permissions; `show`, in the form your rules file gives, needs no asking once the pact is installed with the cleaner on.',
   'usage/yes-missing': 'NEXT: `remove` needs `--yes <tags>`, `--override <folder>=<tag>`, or both, from a show run just before. Run show, then remove with its tags.',
 });
 
@@ -2127,7 +2130,8 @@ const refused = refusals => ({
   code: 2,
   lines: [...refusals.map(r => `REFUSED ${r.rule} ${r.where}`), ...new Set(refusals.map(r => NEXT_FOR[r.rule]).filter(Boolean)), `RESULT: refused ${refusals.length}`],
 });
-const unavailable = why => ({ code: 4, lines: [`the cleaner is unavailable: ${why}`, 'RESULT: unavailable'] });
+/** @param {string} why @param {string[]} [next] */
+const unavailable = (why, next = []) => ({ code: 4, lines: [`the cleaner is unavailable: ${why}`, ...next, 'RESULT: unavailable'] });
 
 /**
  * One run: `argv` after the script's name, and `io` holding env, home, cwd,
@@ -2231,7 +2235,12 @@ function cleanRun(opts, io) {
   const made = [];
   let removing = false;
   try {
-    const cwd = mkdtempSync(join(io.home, '.pact-cleaner-run-'));
+    let cwd;
+    try {
+      cwd = mkdtempSync(join(io.home, '.pact-cleaner-run-'));
+    } catch {
+      return unavailable('its run folder could not be made in the home folder', [NEXT_FOR['home/unwritable']]);
+    }
     made.push(cwd);
     const hooks = mkdtempSync(join(io.home, '.pact-cleaner-hooks-'));
     made.push(hooks);

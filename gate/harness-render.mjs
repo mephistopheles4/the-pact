@@ -182,6 +182,16 @@ function rulesFor(rules, h, warn, home = null, platform = DEFAULT_PLATFORM) {
     blockText = blockText.replace(/^- \*\*Remove worktrees only through the cleaner,\*\* .*$/m, next);
     if (cleaner.isLiteral) warnedLiteral = true;
   }
+  // PACT-350: Codex's rules file allows this one form outside its sandbox (install-core.mjs's codexCleanerRulesText). Codex's
+  // shell parser reads no word holding ~ or $, so the path is literal; one it can't quote keeps the shared line, and Codex asks.
+  if (h.id === 'codex' && /^- \*\*Remove worktrees only through the cleaner,\*\* .*$/m.test(blockText)) {
+    const cleaner = literalToolPath(home, 'cleaner.mjs', platform);
+    if (cleaner.isLiteral) {
+      const next = `- **Remove worktrees only through the cleaner,** \`node ${cleaner.text} show\`, then \`remove\` with its tags; it stops a finished session first. Each removal is a checkpoint.`;
+      blockText = blockText.replace(/^- \*\*Remove worktrees only through the cleaner,\*\* .*$/m, () => next);
+      warnedLiteral = true;
+    }
+  }
   if (warnedLiteral) {
     warn('its rules hold your literal home path for prefix-matched tool commands; sessions read that file and may quote it.');
   }

@@ -893,6 +893,16 @@ test('a usage fault refuses with nothing run; no git, or one older than 2.36, is
   noPath(f, `${none.out}\n${old.out}\n${held.out}`);
 });
 
+// PACT-350 C3: a home folder the cleaner can't write, as inside Codex's sandbox, names the way out.
+test('PACT-350: a home folder that cannot be written makes show unavailable, with a NEXT line above the RESULT line', t => {
+  const f = makeRepo(t);
+  const r = f.run(['show'], { home: join(f.home, 'missing') });
+  assert.equal(r.code, 4, r.out);
+  assert.equal(r.lines.at(-1), 'RESULT: unavailable');
+  assert.match(r.lines.at(-2), /^NEXT: .*outside .*sandbox/, r.out);
+  noPath(f, r.out);
+});
+
 // PACT-52 C2, C4: each usage refusal names its next step in one NEXT: line of fixed words, straight above the RESULT line, whatever was typed
 test('PACT-52: each usage refusal prints a NEXT line that says what to do, above the RESULT line, with no argument echoed', t => {
   const f = makeRepo(t);

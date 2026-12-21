@@ -40,6 +40,19 @@ without `$HOME` expansion. The dry run warns once that the rules file then holds
 your literal home path, however many tools it names. A home path with characters
 the install can't quote falls back to `"$HOME/.pact/tools/cleaner.mjs"`, which
 Antigravity can't match by prefix.
+
+**In Codex,** `show` can't run inside the sandbox, which keeps your home folder
+read-only: the cleaner makes its run folders and writes its show list there. So
+while the cleaner is on and Codex is installed to, the install writes
+`~/.codex/rules/pact-cleaner.rules`, which lets Codex run `show`, with any
+options after it, outside its sandbox with no prompt. `remove` has no rule, so
+Codex asks first. Codex's rules match no path written with `~` or `$HOME`, so
+the rule and the rendered rules file both name the cleaner by its literal path,
+with the same dry-run warning. A home path the install can't quote, or a rules
+file that is a link, gets no rule: the dry run warns, and Codex asks before
+`show` too. Run `show` as its own command: chained to one no rule allows, it
+stays in the sandbox.
+
 The ask rule on the override matches any text that holds `cleaner.mjs`,
 `remove` and `--override` in that order, unsplit (see
 [Overriding a keep](#overriding-a-keep)).
@@ -584,7 +597,7 @@ never to a record.
 | 0 | `RESULT: shown <n> <tags>` or `RESULT: removed <r> left 0 changed 0` | done |
 | 1 | `RESULT: removed <r> left <l> changed <c>`, a worktree or stranded branch each counting one | something named in `--yes` or `--override` was left, or changed or gone since the name-back |
 | 2 | `RESULT: refused <count>` | a usage fault; nothing ran. A `NEXT:` line of fixed words, above the result, says what to do instead, once for each rule refused |
-| 4 | `RESULT: unavailable` | git missing or older than 2.36 (2.45 with `--recoverable`), `.claude` or `.claude/worktrees` a link, the sessions check failed (including the sessions folder or a status file being a link or the wrong kind), or a read failed |
+| 4 | `RESULT: unavailable` | git missing or older than 2.36 (2.45 with `--recoverable`), `.claude` or `.claude/worktrees` a link, the sessions check failed (including the sessions folder or a status file being a link or the wrong kind), a read failed, or the home folder can't be written, as inside Codex's sandbox: a `NEXT:` line above the result then says to run it outside |
 
 After `remove`, a `SESSIONS: taken off <t> stayed <s>` line sits above
 `RESULT:` when any session matched ([The session](#the-session)); it never
@@ -667,5 +680,5 @@ rules an older pact added, where its record lists them.
 
 Turn the cleaner off and apply first: that removes its recorded deny rules and
 ask rules from `settings.json`, its rules from the cross-harness guard hook,
-and the tool. An older installer refuses a
-configuration that names `cleaner`, and would leave the rules in place.
+the tool and Codex's `~/.codex/rules/pact-cleaner.rules`. An older installer refuses a
+configuration that names `cleaner`, and would leave the rules in place, that file included.

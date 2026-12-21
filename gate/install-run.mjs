@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 import * as deps from './deps.mjs';
 import * as core from './install-core.mjs';
 import * as harness from './harnesses.mjs';
-import { renderHarnesses } from './harness-render.mjs';
+import { literalHomePath, renderHarnesses } from './harness-render.mjs';
 import { findProgram } from './install-identity.mjs';
 import * as io from './install-io.mjs';
 import { FOLD_CASE } from './paths.mjs';
@@ -538,6 +538,21 @@ async function main() {
   // PACT-287 S3.D12: an older install's gh-app files go; its key folder and keys are named for the owner, never removed.
   const oldFiles = core.IDENTITY_OLD_FILES.filter(rel => io.present(live(home, rel)) && !linkIn(rel) && io.isFile(live(home, rel)));
   const identityRemovals = [...oldFiles, ...offFiles];
+  // PACT-350: Codex's rules file for the cleaner, by the cleaner's literal path, which Codex's rules line gives too.
+  const cleanerRel = core.CODEX_CLEANER_RULES_REL;
+  const cleanerPath = literalHomePath(home, '.pact/tools/cleaner.mjs', process.platform);
+  const cleanerWanted = toolsOn.includes('cleaner') && taken.some(h => h.id === 'codex');
+  const cleanerPlain = !linkIn(cleanerRel) && (!io.present(live(home, cleanerRel)) || io.isFile(live(home, cleanerRel)));
+  const cleanerText = cleanerWanted && cleanerPath.isLiteral && cleanerPlain ? core.codexCleanerRulesText(cleanerPath.text) : null;
+  const cleanerNow = cleanerPlain ? io.readOptional(live(home, cleanerRel))?.toString('utf8') ?? null : null;
+  const cleanerWill = cleanerText !== null && cleanerText !== cleanerNow;
+  const cleanerOff = cleanerText === null && cleanerNow !== null ? [cleanerRel] : [];
+  const removals = [...identityRemovals, ...cleanerOff];
+  const cleanerLines = [
+    ...(cleanerWill ? [`  ~/${cleanerRel}: would be written, so Codex runs the cleaner's show outside its sandbox with no prompt`] : []),
+    ...cleanerOff.map(rel => `  ~/${rel}: would be removed`),
+    ...(cleanerWanted && cleanerText === null ? [`WARN: ~/${cleanerRel} is not written, since ${cleanerPlain ? 'your home path holds a character the install can\'t quote' : 'it is, or goes through, a link, or is not a file'}; Codex asks before the cleaner runs outside its sandbox.`] : []),
+  ];
   const keyFolder = io.present(live(home, core.IDENTITY_OLD_KEY_FOLDER));
   const recordedOld = core.IDENTITY_ENV_RETIRED.some(k => (record ? Object.hasOwn(record.identityEnv, k) || Object.hasOwn(record.codexEnv, k) : false));
   const oldHelper = core.GH_ENV_PROVIDERS.some(p => io.isFile(live(home, gitconfigRel(p))) && core.oldHelperIn(io.readOptional(live(home, gitconfigRel(p)))?.toString('utf8') ?? ''));
@@ -700,7 +715,7 @@ async function main() {
   // An agent the record lists that is now yours needs the record rewritten without it.
   const yoursListed = record ? p.yours.some(rel => record.files.some(e => e.path === rel)) : false;
   const linksWill = links.add.length || links.remove.length || (record && record.links.length !== links.keep.length);
-  const nothing = !(p.overwrite.length || p.add.length || p.delete.length || linksWill || settingsWill || hooksWill.length || policyWill || policyMarked || identityRemovals.length || placeholderFor.size || JSON.stringify(codexPlan.record) !== JSON.stringify(codexRecorded) || stale || yoursListed || !record);
+  const nothing = !(p.overwrite.length || p.add.length || p.delete.length || linksWill || settingsWill || hooksWill.length || policyWill || policyMarked || removals.length || cleanerWill || placeholderFor.size || JSON.stringify(codexPlan.record) !== JSON.stringify(codexRecorded) || stale || yoursListed || !record);
 
   // One block per harness, the pact's own files first.
   for (const l of harnessLines(choice)) say(l);
@@ -740,11 +755,13 @@ async function main() {
   if (policyText !== undefined && !ids.includes('codex')) say(core.SHELL_POLICY_DRY_LINE);
   if (!ids.includes('codex')) for (const l of codexBlock) say(l);
   for (const l of identityBlock) say(l);
+  if (cleanerLines.length) say('Codex and the cleaner:');
+  for (const l of cleanerLines) say(l);
   if (guardOn) say(core.guardRulesLine(rules, { identity: identitySwitch }));
   for (const w of p.warnings) say(`WARN: ${core.formatPlain(w)}`);
   // What --apply will copy first (#272, S9): the same inputs the backup takes.
   const settingsCopied = settingsWill && liveBytes !== null;
-  say(core.backupLine(p.overwrite.length + p.delete.length + identityRemovals.length + (settingsCopied ? 1 : 0) + hooksWill.filter(f => f.bytes !== null).length + (policyWill ? 1 : 0) + (recordBytes !== null ? 1 : 0), settingsCopied));
+  say(core.backupLine(p.overwrite.length + p.delete.length + removals.length + (cleanerWill && cleanerNow !== null ? 1 : 0) + (settingsCopied ? 1 : 0) + hooksWill.filter(f => f.bytes !== null).length + (policyWill ? 1 : 0) + (recordBytes !== null ? 1 : 0), settingsCopied));
   const folder = io.scanBackups(home);
   if (folder.link) say(`WARN: ${core.BACKUPS_REL} is not a plain folder: a link, a file or another reparse point; --apply refuses until it is moved out of the way.`);
   if (folder.staging.length) say(core.stagingLine(folder.staging));
@@ -794,7 +811,7 @@ async function main() {
     ...hooksWill.map(f => ({ path: f.path, harness: (f.want[0] ?? f.recorded[0]).harness, sha256: f.bytes === null ? null : io.sha256(f.bytes) })),
     ...(policyWill ? [{ path: core.CODEX_CONFIG_REL, harness: 'codex', sha256: policyBytes === null ? null : io.sha256(policyBytes) }] : []),
   ];
-  const toKeep = core.backupEntries({ copy: [...p.overwrite, ...p.delete, ...identityRemovals], add: p.add, live: rel => liveAt(rel), settings: settingsBackup, record: recordBytes === null ? null : io.sha256(recordBytes), harnessOf: owner, links });
+  const toKeep = core.backupEntries({ copy: [...p.overwrite, ...p.delete, ...removals, ...(cleanerWill && cleanerNow !== null ? [cleanerRel] : [])], add: [...p.add, ...(cleanerWill && cleanerNow === null ? [cleanerRel] : [])], live: rel => liveAt(rel), settings: settingsBackup, record: recordBytes === null ? null : io.sha256(recordBytes), harnessOf: owner, links });
   const started = () => {
     backupStarted = true;
     say('BACKUP STARTED');
@@ -885,7 +902,7 @@ async function main() {
   for (const rel of core.skillFolders(p.delete, targets)) io.removeIfEmpty(live(home, rel));
   for (const rel of core.kitFolders(p.delete)) io.removeIfEmpty(live(home, rel));
   // PACT-287 S3.D12: what an older gh-app left, and off, what the switch wrote, after the keys that name it.
-  for (const rel of identityRemovals) {
+  for (const rel of removals) {
     io.removeFile(live(home, rel));
     say(`removed ~/${rel}`);
   }
@@ -912,6 +929,11 @@ async function main() {
   if (liveDeps !== null) {
     depsNow = { lockfile: depsLock, tree: depsTree };
     writeRecord();
+  }
+  // PACT-350: after the cleaner's own files, so no rule names a missing one.
+  if (cleanerWill && cleanerText !== null) {
+    io.writeReplacing(live(home, cleanerRel), Buffer.from(cleanerText, 'utf8'));
+    say(`wrote ~/${cleanerRel}`);
   }
   const linked = [...links.keep];
   for (const l of links.add) {
