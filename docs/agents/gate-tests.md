@@ -66,36 +66,14 @@ Read this before you pick a tier beyond what `AGENTS.md` gives, wait on CI, chan
   GitHub shows it, which must be the head it cites. No local `full` at Test is
   kept as evidence, and a `changed` run never is.
 - **The macOS smoke step.** `gate-macos` ends by starting the pinned macOS Clef server once with `--version`, through [`.github/scripts/clef-smoke.mjs`](../../.github/scripts/clef-smoke.mjs). It downloads the real archive with clef's own fetch and loads no model. It runs only when the change touches `pact/tools/clef.mjs` or that script, or when the changed files can't be told.
-- **Waiting on CI** means waiting on the runs for the head you pushed, never on
-  a run you happened to find. With an agent app pinned, run each `gh` command
-  here through the app, as [agent apps](agent-apps.md#posting-and-assigning) says:
-  1. **Find the run.** With `<sha>` the full hash of the commit you pushed
-     (`git rev-parse HEAD` after the push), run
-     `gh run list --repo mephistopheles4/the-pact --commit <sha> --json databaseId,status,workflowName,event`
-     once a minute, for at most 5 minutes, until it lists a run.
-  2. **No run after 5 minutes:** run
-     `gh pr view <n> --repo mephistopheles4/the-pact --json headRefOid,mergeable`.
-     - If `headRefOid` isn't `<sha>`, the push didn't land, or someone pushed
-       over it. Wait on their head only if it's the one you meant.
-     - Otherwise report `no CI run on <short sha> after 5 min` to your lead, or
-       in the record if you have no lead. When `mergeable` is `CONFLICTING`,
-       name the cause: `PR <n> conflicts with <base>, and GitHub starts no
-       pull_request run on a conflicted PR`. Merge or rebase the base in, push,
-       and start again at step 1 with the new head. When it is `UNKNOWN`,
-       GitHub is still working it out: read it again after a minute. With no
-       conflict, open the PR's Checks tab once, then tell your lead what it
-       shows.
-  3. **Watch it:**
-     `gh run watch <id> --repo mephistopheles4/the-pact --exit-status --interval 60`
-     for each run step 1 listed, the `gate` workflow first. Never use the
-     default interval. A non-zero exit means that run failed.
-  4. **Mind the rate limit.** Before CI-heavy work, such as repeated CI rounds
-     or several sessions waiting at once, run
-     `gh api rate_limit --jq .resources.core`; with `remaining` below 500, start
-     no watch and no CI-heavy work until its `reset` time.
-
-  Never read `no checks reported` from `gh pr checks <n>` as "CI running". Use
-  `gh pr checks` only to look at a head whose runs step 1 has already found.
+- **Waiting on CI:** find the `gate` run on the commit you pushed, by its full
+  hash, with `gh run list --commit <sha>`, then watch it with
+  `gh run watch <id> --exit-status --interval 60`, never the default interval.
+  With an agent app pinned, run each `gh` command here through the app, as
+  [agent apps](agent-apps.md#posting-and-assigning) says. Before
+  CI-heavy work, such as repeated CI rounds or several sessions waiting at
+  once, run `gh api rate_limit --jq .resources.core`; with `remaining` below
+  500, start no watch and no CI-heavy work until its `reset` time.
 - **A cancelled run on `main`** is re-run before an install or a rollback
   reads its result. No run of the gate workflow cancels another on `main`,
   but a run of another workflow that named the same concurrency group could.
