@@ -779,6 +779,8 @@ export function parseRecord(text) {
     identityDeny: denyAt('identityDeny'),
     identityEnv,
     codexEnv,
+    // PACT-351 S2: POSIX read_file(...) entries previously written into Antigravity's config.
+    antigravityRead: entries.filter(e => isAntigravityReadEntry(e) && typeof e.value === 'string').map(e => e.value),
     // Every ask rule the pact recorded, the cleaner's and the terminal rule (PACT-240); each plan filters it by its own list.
     cleanerAsk: valuesAt('permissions.ask'),
     autoCompactWindow: typeof recordedWindow === 'number' && compactWindowOk(recordedWindow) && recordedWindow > 0 ? recordedWindow : null,
@@ -3149,10 +3151,12 @@ export function codexCleanerRulesText(path, node) {
 
 /** Antigravity's own config file, where its permission grants live. */
 export const ANTIGRAVITY_CONFIG_REL = '.gemini/config/config.json';
+/** The record key for Antigravity's managed POSIX `read_file(...)` entries (PACT-351 S2). */
+export const ANTIGRAVITY_READ_KEY = 'sandbox.read_file';
+/** Whether a record entry is one of Antigravity's managed POSIX `read_file(...)` entries. @param {{ path: string, key: string }} e */
+export const isAntigravityReadEntry = e => e.path === ANTIGRAVITY_CONFIG_REL && e.key === ANTIGRAVITY_READ_KEY;
 /** The Windows AppContainer SID granted read-only/traverse ACLs for Antigravity's terminal sandbox (PACT-351 S2). */
 export const APP_CONTAINER_SID = '*S-1-15-2-1';
-export const APP_CONTAINER_SID_RAW = 'S-1-15-2-1';
-export const APP_CONTAINER_NAME = 'ALL APPLICATION PACKAGES';
 const reEscape = (/** @type {string} */ s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const GRANT_TAIL = '[^;&|`$()<>\\r\\n]+$))';
 const GRANT_GH = 'command(unsandboxed(regex:^gh app-auth exec --repo github\\.com/';
@@ -3305,11 +3309,12 @@ export function icaclsHasAppContainer(output, required = 'RX') {
 /**
  * Linux/macOS sandbox read-only `read_file(...)` grant plan for Antigravity auto mode (PACT-351 S2).
  * Returns the desired entries, any safety-guard warning (with `NEXT:`), and a predicate matching
- * only S2's managed entries so identity grants and owner-written grants are never clobbered.
- * @param {{ home: string, nodeDir: string | null, platform: string }} opts
+ * only S2's managed entries (fixed pact paths, current wanted, and any `recorded` earlier entries)
+ * so identity grants and owner-written grants are never clobbered.
+ * @param {{ home: string, nodeDir: string | null, platform: string, recorded?: readonly string[] }} opts
  * @returns {{ wanted: string[], warnings: string[], isOurs: (g: unknown) => boolean }}
  */
-export function antigravitySandboxReadPlan({ home, nodeDir, platform }) {
+export function antigravitySandboxReadPlan({ home, nodeDir, platform, recorded = [] }) {
   const h = normDir(home, platform).replace(/\/+$/, '');
   const pactWanted = [
     `read_file(${h}/.pact/tools/)`,
@@ -3328,14 +3333,25 @@ export function antigravitySandboxReadPlan({ home, nodeDir, platform }) {
       }
     }
   }
-  const managed = new Set(wanted);
-  const pactSet = new Set(pactWanted);
-  const isOurs = (/** @type {unknown} */ g) => typeof g === 'string' && (pactSet.has(g) || managed.has(g));
+  const managed = new Set([...pactWanted, ...wanted, ...recorded]);
+  const isOurs = (/** @type {unknown} */ g) => typeof g === 'string' && managed.has(g);
   return { wanted, warnings, isOurs };
 }
 
-/** Whether `g` is one of S2's managed sandbox `read_file(...)` entries for `home` (and optional `nodeDir`). @param {unknown} g @param {string} home @param {string | null} [nodeDir] @param {string} [platform] */
-export const isSandboxReadGrant = (g, home, nodeDir = null, platform = 'linux') => antigravitySandboxReadPlan({ home, nodeDir, platform }).isOurs(g);
+/**
+ * Applies pending Windows AppContainer ACL grants via callbacks, throwing `Refusal('antigravity-acl', ...)`
+ * with the target path redacted to `~` if any grant fails (PACT-351 S2).
+ * @param {readonly { path: string, grant: string }[]} pending
+ * @param {{ present: (p: string) => boolean, grant: (p: string, g: string) => { ok: boolean, status: number | null }, home: string, say: (line: string) => void }} ops
+ */
+export function applyAntigravityWindowsAcls(pending, { present, grant, home, say }) {
+  for (const t of pending) {
+    if (!present(t.path)) continue;
+    const res = grant(t.path, t.grant);
+    if (!res.ok) refuse('antigravity-acl', `icacls could not grant ${t.grant} for ${APP_CONTAINER_SID} on ${redactHomePath(t.path, home)} (exit ${res.status ?? 'none'}).`);
+    say(`granted ${t.grant} for ${APP_CONTAINER_SID} on ${redactHomePath(t.path, home)}`);
+  }
+}
 
 /**
  * Antigravity's config text with `wanted` replacing only the grants matched by `isOurs` (defaulting to

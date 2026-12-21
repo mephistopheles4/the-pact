@@ -1,8 +1,11 @@
 // Phase 1 (S2) of PACT-351: Antigravity auto-mode terminal sandbox access for node and pact tools.
 // Pure planning/parsing/safety-guard tests run on all three OSes; refusal-next.test.mjs holds antigravity-acl.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import * as core from '../install-core.mjs';
+import { REPO } from './text.mjs';
 
 test('PACT-351 S2: isUnsafeNodeDir blocks home, root, drive roots, ancestors of sensitive folders, and shared user bin dirs', () => {
   const winHome = 'C:\\Users\\alice';
@@ -160,4 +163,66 @@ test('PACT-351 S2: antigravityGrantsNext partitions identity grants and sandbox 
 test('PACT-351 S2: antigravity-acl refusal has a NEXT line in core.nextFor', () => {
   const next = core.nextFor('antigravity-acl');
   assert.ok(typeof next === 'string' && next.startsWith('NEXT: '), String(next));
+});
+
+test('PACT-351 S2: recorded POSIX node read_file entries are replaced on node upgrade and removed when Antigravity leaves, without touching owner grants', () => {
+  const home = '/home/alice';
+  const ownerRead = 'read_file(/home/alice/notes/)';
+  const oldNode = 'read_file(/home/alice/.mise/installs/node/24.0.0/bin/)';
+  const newNodeDir = '/home/alice/.mise/installs/node/26.15.0/bin';
+  const recorded = [
+    `read_file(${home}/.pact/tools/)`,
+    `read_file(${home}/.pact/deps/)`,
+    `read_file(${home}/.pact/deps-load.mjs)`,
+    oldNode,
+  ];
+  const recordJson = JSON.stringify({
+    commit: '0123456789abcdef0123456789abcdef01234567',
+    files: [],
+    entries: recorded.map(value => ({ harness: 'antigravity', path: core.ANTIGRAVITY_CONFIG_REL, key: core.ANTIGRAVITY_READ_KEY, value, sha256: '0'.repeat(64) })),
+  });
+  const parsed = core.parseRecord(recordJson);
+  assert.deepEqual(parsed.antigravityRead, recorded);
+  assert.deepEqual(core.parseRecord(JSON.stringify({ commit: '0'.repeat(40), files: [] })).antigravityRead, []);
+
+  // Node upgrade: old recorded node entry is replaced by the new one; owner read_file stays.
+  const upgraded = core.antigravitySandboxReadPlan({ home, nodeDir: newNodeDir, platform: 'linux', recorded: parsed.antigravityRead });
+  const before = JSON.stringify({ userSettings: { globalPermissionGrants: { allow: [ownerRead, ...recorded] } } }, null, 2);
+  const afterUpgrade = core.antigravityGrantsNext(before, upgraded.wanted, upgraded.isOurs);
+  assert.equal(afterUpgrade?.changed, true);
+  assert.deepEqual(JSON.parse(afterUpgrade.text).userSettings.globalPermissionGrants.allow, [ownerRead, ...upgraded.wanted]);
+
+  // Antigravity removed: recorded node entry and pact entries go; owner read_file stays.
+  const afterRemove = core.antigravityGrantsNext(afterUpgrade.text, [], core.antigravitySandboxReadPlan({ home, nodeDir: newNodeDir, platform: 'linux', recorded: upgraded.wanted }).isOurs);
+  // Passing empty wanted removes all managed entries including the node folder.
+  const afterRemoveAll = core.antigravityGrantsNext(afterUpgrade.text, [], core.antigravitySandboxReadPlan({ home, nodeDir: null, platform: 'linux', recorded: upgraded.wanted }).isOurs);
+  assert.equal(afterRemove?.changed, true);
+  assert.equal(afterRemoveAll?.changed, true);
+  assert.deepEqual(JSON.parse(afterRemoveAll.text).userSettings.globalPermissionGrants.allow, [ownerRead]);
+});
+
+test('PACT-351 S2: applyAntigravityWindowsAcls refuses with antigravity-acl and redacted home path, and runs after settings, hooks, and Codex config writes', () => {
+  const home = 'C:\\Users\\alice';
+  const target = 'C:\\Users\\alice\\.pact\\tools';
+  const said = [];
+  assert.throws(
+    () => core.applyAntigravityWindowsAcls(
+      [{ path: target, grant: '(OI)(CI)(RX)' }],
+      { present: () => true, grant: () => ({ ok: false, status: 5 }), home, say: l => said.push(l) },
+    ),
+    err => err instanceof core.Refusal && err.rule === 'antigravity-acl' && err.why.includes('~/.pact/tools') && !err.why.toLowerCase().includes('alice'),
+  );
+  assert.deepEqual(said, []);
+
+  const runSrc = readFileSync(join(REPO, 'gate', 'install-run.mjs'), 'utf8');
+  const writeHooksAt = runSrc.lastIndexOf('writeHooks(f)');
+  const writeSettingsAt = runSrc.lastIndexOf('writeSettings(settingsFile,');
+  const writeConfigAt = runSrc.lastIndexOf('writeConfig();');
+  const aclAt = runSrc.indexOf('core.applyAntigravityWindowsAcls(');
+  const verifyAt = runSrc.indexOf('// Verify: live against the checked bytes');
+  assert.ok(writeHooksAt > 0 && writeSettingsAt > 0 && writeConfigAt > 0 && aclAt > 0 && verifyAt > 0);
+  assert.ok(aclAt > writeSettingsAt, 'ACL step must run after settings.json write');
+  assert.ok(aclAt > writeHooksAt, 'ACL step must run after hook writes');
+  assert.ok(aclAt > writeConfigAt, 'ACL step must run after Codex config write');
+  assert.ok(aclAt < verifyAt, 'ACL step must run before verify');
 });
