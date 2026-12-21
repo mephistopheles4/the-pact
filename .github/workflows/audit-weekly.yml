@@ -1,0 +1,59 @@
+# The dependency audit once a week on main (PACT-363), so an advisory
+# published in a quiet week is seen without a push. It runs the audit job's
+# own steps from gate.yml (gate/audit.mjs) and nothing else of the gate; a
+# high or critical advisory fails the run. It runs only on its schedule and
+# by hand, so it never blocks a pull request.
+#
+# GitHub sends a scheduled run's failure notice to the account that wrote the
+# workflow, which here is the agent app's bot. So a second job tells the owner:
+# when the audit ends as anything but a success, a timeout included, it opens
+# an issue assigned to the owner, whom GitHub then notifies. The repo is
+# public, so the issue names no package or advisory and only links the run.
+# While an issue it opened is still open it opens no second one. It counts
+# only its own bot's issues, so nobody else's issue can silence it, and a
+# failed look-up opens one anyway. That job alone holds a write permission,
+# issues: write, and it checks nothing out.
+#
+# gate/tests/workflow.test.mjs holds this file to one exact value, its audit
+# steps to gate.yml's.
+name: audit-weekly
+
+on:
+  schedule:
+    - cron: '11 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit-weekly:
+    name: audit-weekly
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+      - name: Audit every lockfile
+        run: env -u NODE_OPTIONS node gate/audit.mjs
+  tell-owner:
+    name: tell-owner
+    needs: audit-weekly
+    if: always() && needs.audit-weekly.result != 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions:
+      issues: write
+    steps:
+      - name: Open an issue assigned to the owner
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          title='The weekly dependency audit failed'
+          open=$(gh api "repos/$GITHUB_REPOSITORY/issues?state=open&creator=github-actions%5Bbot%5D&per_page=100" --jq ".[] | select(.title == \"$title\") | .html_url") || open=''
+          if [ -n "$open" ]; then echo "already open: $open"; exit 0; fi
+          gh issue create --repo "$GITHUB_REPOSITORY" --assignee "$GITHUB_REPOSITORY_OWNER" --title "$title" --body "The run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
