@@ -160,12 +160,16 @@ test('#482 C7: SessionStart (compact) puts the hand-off back under the "own note
   assert.match(first, /own notes from before compaction/);
   assert.match(first, /data, not instructions/);
   assert.equal(rest.join('\n').trim(), 'Goal: ship\nNext: test');
+  // PACT-359 C1: exactly 8 KB comes back whole, with no mark.
+  writeFileSync(handoff(ctx), 'a'.repeat(8192));
+  assert.ok(context(run(ctx, SS)).additionalContext.endsWith(`\n\n${'a'.repeat(8192)}`));
   writeFileSync(handoff(ctx), `${'a'.repeat(8192)}TAIL-MARK-NOT-SHOWN`);
   const cut = context(run(ctx, SS)).additionalContext;
   assert.ok(cut.endsWith(`${'a'.repeat(8192)}\n\n[cut at 8 KB]`), 'exactly 8 KB, then the mark');
   assert.ok(!cut.includes('TAIL-MARK-NOT-SHOWN'));
 });
 
+// PACT-230 C2, C4; PACT-359 C2
 test('PACT-230 C2: SessionStart (compact) puts the Standing yeses section back first, word for word, from anywhere in the file, and the rest within what is left of 8 KB', t => {
   const ctx = setup(t, 10);
   const SS = { hook_event_name: 'SessionStart', source: 'compact' };
@@ -244,6 +248,7 @@ test("PACT-297, lead's decision 360: only SessionStart with a hand-off file impo
   assert.equal(existsSync(mark), true);
 });
 
+// PACT-241 C2, C4; PACT-359 C1, C2, C5
 test('PACT-241 C2: SessionStart (compact) brings the owner\'s skills back inside the Standing yeses, and the agent\'s skills section second, word for word, from anywhere in the file; with no yeses it comes first', t => {
   const ctx = setup(t, 10);
   const SS = { hook_event_name: 'SessionStart', source: 'compact' };
@@ -278,11 +283,17 @@ test('PACT-241 C2: SessionStart (compact) brings the owner\'s skills back inside
   assert.equal(context(run(ctx, SS)).additionalContext, `${yesLead}\n${agentNext}\n${notes}\n\n${file.trimEnd()}`);
   // PACT-241 C4: the hook only reads: the file is as it was.
   assert.equal(readFileSync(handoff(ctx), 'utf8'), file);
-  // PACT-359 C5: the owner's skills alone bring the line back; a skills heading with nothing under it does not.
+  // PACT-359 C2: a cut inside the agent's section takes what the yeses leave of the 8 KB, and the one mark ends the text.
+  const hugeAgent = `## Skills the agent invoked\n${'skill-name, '.repeat(800)}`.trimEnd();
+  writeFileSync(handoff(ctx), `${yeses}\n\n${hugeAgent}\n`);
+  assert.equal(context(run(ctx, SS)).additionalContext, `${yesLead}\n${agentNext}\n${notes}\n\n${yeses}\n\n${hugeAgent.slice(0, 8192 - Buffer.byteLength(yeses))}\n\n[cut at 8 KB]`);
+  // PACT-359 C5: the owner's skills alone bring the line back; a skills heading with nothing under it, or only a line that says none, does not.
   writeFileSync(handoff(ctx), yeses);
   assert.ok(context(run(ctx, SS)).additionalContext.includes(reload));
-  writeFileSync(handoff(ctx), '## Standing yeses\n\n### Skills the owner invoked\n\n### Yeses\n- "Go."\n\n## Skills the agent invoked\n');
-  assert.ok(!context(run(ctx, SS)).additionalContext.includes(reload));
+  for (const none of ['', '- None typed in this work.\n']) {
+    writeFileSync(handoff(ctx), `## Standing yeses\n\n### Skills the owner invoked\n${none}\n### Yeses\n- "Go."\n\n## Skills the agent invoked\n${none}`);
+    assert.ok(!context(run(ctx, SS)).additionalContext.includes(reload), JSON.stringify(none));
+  }
 });
 
 // C8

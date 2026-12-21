@@ -1,5 +1,7 @@
 # The hand-off keeps the skills invoked
 
+Amended by [ADR 0219](0219-8-kb-is-the-hand-offs-only-cap.md): 8 KB is the only cap.
+
 Amends [ADR 0193](0193-the-hand-off-keeps-the-owners-standing-yeses-first.md).
 
 ## Decision

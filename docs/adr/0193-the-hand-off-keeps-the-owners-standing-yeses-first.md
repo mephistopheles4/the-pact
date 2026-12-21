@@ -1,5 +1,7 @@
 # The hand-off keeps the owner's standing yeses first
 
+Amended by [ADR 0219](0219-8-kb-is-the-hand-offs-only-cap.md): 8 KB is the only cap.
+
 Amends [ADR 0140](0140-a-session-keeps-its-place-through-auto-compaction.md).
 
 ## Decision

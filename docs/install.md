@@ -1056,10 +1056,11 @@ installer's own floor) and `node` on the PATH.
   waits on one. Your skills come back first inside it. The `## Skills the agent
   invoked` section comes back next, or first with no Standing yeses, from
   wherever it sits, and the rest of the file last. 8 KB is the only cap: a file
-  within it comes back whole, and past it the end is cut, so the rest goes
-  first and the Standing yeses last, with one mark where the cut is. When the
-  skills that come back list any, a line says they are not loaded and asks the
-  session to load one again before it goes on with work that skill serves. The hook
+  within it comes back whole. Past it, the hook cuts the rest of the file first,
+  then the agent's skills, and the Standing yeses last, and puts one mark where
+  the cut is. When what comes back names any skill, a line says those skills are
+  not loaded and asks the session to load one again before it goes on with work
+  that skill serves. The hook
   acts only in a main session, never blocks, and on any error does nothing.
   `CLAUDE_CODE_AUTO_COMPACT_WINDOW`, when set, replaces the window the hook
   reads. The `--autocompact` flag overrides the setting and the hook can't see

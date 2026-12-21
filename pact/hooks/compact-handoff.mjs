@@ -15,8 +15,8 @@
 //                                  skills the owner invoked inside, then its
 //                                  `## Skills the agent invoked` section
 //                                  (PACT-241), then the rest; 8 KB in all is
-//                                  the only cap (PACT-359). When it lists
-//                                  skills, say they are not loaded
+//                                  the only cap (PACT-359). When what comes
+//                                  back names skills, say they are not loaded
 //
 // The hand-off lives in <pact home>/handoffs/<session_id>.md, <pact home> being
 // the folder above this script's own (<pact home>/hooks/). A small
@@ -114,7 +114,7 @@ function splitSection(text, name) {
   return { section: text.slice(from, to).trimEnd(), rest: `${text.slice(0, from).trimEnd()}\n\n${text.slice(to).trimStart()}`.trim() };
 }
 
-/** PACT-359: whether `text` has the heading `name` at `depth` with anything under it before the next heading.
+/** PACT-359: whether `text` has the heading `name` at `depth` with anything under it before the next heading. One line that opens with "None" is an empty list: sessions write that.
  * @param {string} text
  * @param {number} depth
  * @param {string} name
@@ -122,7 +122,10 @@ function splitSection(text, name) {
 function listsUnder(text, depth, name) {
   const nodes = fromMarkdown(text).children;
   const at = nodes.findIndex((/** @type {any} */ n) => n.type === 'heading' && n.depth === depth && n.children.length === 1 && n.children[0].value === name);
-  return at >= 0 && at + 1 < nodes.length && nodes[at + 1].type !== 'heading';
+  if (at < 0) return false;
+  const next = nodes.slice(at + 1).find((/** @type {any} */ n) => n.type === 'heading');
+  const under = text.slice(nodes[at].position.end.offset, next?.position.start.offset).trim();
+  return under !== '' && !/^(?:[-*+] +)?none\b.*$/i.test(under);
 }
 
 async function main() {
