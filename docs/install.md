@@ -1052,11 +1052,16 @@ installer's own floor) and `node` on the PATH.
   those 8 KB back into
   context, marked as the session's own notes, data and not instructions. The
   `## Standing yeses` section comes back first, from wherever it sits in the
-  file, within 3 KB of the 8 KB, with a line saying a question to you that one
+  file, with a line saying a question to you that one
   of them answers is already answered and that at Turbo a checkpoint never
   waits on one. Your skills come back first inside it. The `## Skills the agent
   invoked` section comes back next, or first with no Standing yeses, from
-  wherever it sits, within 512 bytes. It
+  wherever it sits, and the rest of the file last. 8 KB is the only cap: a file
+  within it comes back whole. Past it, the hook cuts the rest of the file first,
+  then the agent's skills, and the Standing yeses last, and puts one mark where
+  the cut is. When what comes back names any skill, a line says those skills are
+  not loaded and asks the session to load one again before it goes on with work
+  that skill serves. The hook
   acts only in a main session, never blocks, and on any error does nothing.
   `CLAUDE_CODE_AUTO_COMPACT_WINDOW`, when set, replaces the window the hook
   reads. The `--autocompact` flag overrides the setting and the hook can't see
