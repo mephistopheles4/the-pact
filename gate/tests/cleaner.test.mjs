@@ -798,10 +798,10 @@ test('every git call names git by an absolute path with the fixed flags and an e
   const removals = [];
   let reads = 0;
   for (const { args, opts } of rec.calls) {
-    // #523: the three pins sit on every call, after the hooks path and before -C.
+    // #523: the three pins sit on every call, after the hooks path, then the bare repository setting (PACT-350), then -C.
     const [lock, c1, v1, c2, v2, c3, v3, ...after] = args;
-    const [p1, pv1, p2, pv2, p3, pv3, cDir, dir, ...rest] = after;
-    assert.deepEqual([lock, c1, v1, c2, v2, c3, p1, pv1, p2, pv2, p3, pv3, cDir], ['--no-optional-locks', '-c', 'core.fsmonitor=false', '-c', 'log.showSignature=false', '-c', '-c', 'status.showUntrackedFiles=normal', '-c', 'core.checkStat=default', '-c', 'core.trustctime=true', '-C']);
+    const [p1, pv1, p2, pv2, p3, pv3, p4, pv4, cDir, dir, ...rest] = after;
+    assert.deepEqual([lock, c1, v1, c2, v2, c3, p1, pv1, p2, pv2, p3, pv3, p4, pv4, cDir], ['--no-optional-locks', '-c', 'core.fsmonitor=false', '-c', 'log.showSignature=false', '-c', '-c', 'status.showUntrackedFiles=normal', '-c', 'core.checkStat=default', '-c', 'core.trustctime=true', '-c', 'safe.bareRepository=explicit', '-C']);
     assert.match(v3, /^core\.hooksPath=/);
     assert.ok(v3.slice('core.hooksPath='.length).startsWith(f.home) && opts.cwd.startsWith(f.home), 'the run folders are under the home folder');
     assert.equal(opts.shell, undefined);
@@ -936,6 +936,62 @@ test('PACT-350: a repository on a network path, or one whose .git file, commondi
   writeFileSync(join(admin, 'commondir'), common);
   overwrite(join(w, '.git'), `gitdir: ${share}/.git\n`);
   refused(f, ['show', '--repo', w], 'a .git file');
+
+  // Layouts git reads its own way: a git folder with no objects of its own, a .git git passes over, and a link.
+  const bad = (label, make) => {
+    const dir = realpathSync.native(tempDir(t, 'pact-cleaner-layout-'));
+    const rec = nothing();
+    const r = f.run(['show', '--repo', make(dir)], { spawn: rec.spawn });
+    assert.equal(rec.calls.length, 0, `${label}: no git call`);
+    assert.equal(r.code, 4, `${label}: ${r.out}`);
+    assert.match(r.lines.at(-2), /^NEXT: /, label);
+  };
+  bad('HEAD and commondir alone', d => {
+    writeFileSync(join(d, 'HEAD'), 'ref: refs/heads/main\n');
+    writeFileSync(join(d, 'commondir'), `${share}\n`);
+    return d;
+  });
+  bad('an empty .git below a .git file', d => {
+    writeFileSync(join(d, '.git'), `gitdir: ${share}/.git\n`);
+    mkdirSync(join(d, 'in', '.git'), { recursive: true });
+    return join(d, 'in');
+  });
+  bad('a link into such a repository', d => {
+    mkdirSync(join(d, 'evil', 'sub'), { recursive: true });
+    writeFileSync(join(d, 'evil', '.git'), `gitdir: ${share}/.git\n`);
+    symlinkSync(join(d, 'evil', 'sub'), join(d, 'link'), linkKind);
+    return join(d, 'link');
+  });
+});
+
+// PACT-350: a clone can carry a whole bare repository in a subfolder, config and all, which a .git folder never arrives with.
+test('PACT-350: show refuses a bare repository a clone carries in a subfolder, and no program its config names runs', t => {
+  const f = makeRepo(t);
+  f.add('w');
+  const mark = join(tempDir(t, 'pact-cleaner-bare-'), 'ran');
+  const sub = join(f.root, 'vendor', 'x');
+  cpSync(join(f.root, '.git'), sub, { recursive: true });
+  const program = `echo ran > '${mark.replaceAll('\\', '/')}'; cat`;
+  writeFileSync(join(sub, 'config'), `[core]\n\trepositoryformatversion = 0\n\tbare = false\n\tworktree = ../..\n\tfsmonitor = "${program}"\n[filter "x"]\n\tclean = "${program}"\n`);
+  mkdirSync(join(sub, 'deep'));
+  for (const p of [sub, join(sub, 'deep')]) {
+    const rec = recording();
+    const r = f.run(['show', '--repo', p], { spawn: rec.spawn });
+    assert.equal(rec.calls.length, 0, r.out);
+    assert.equal(r.code, 4, r.out);
+    assert.equal(r.lines.at(-2), cleaner.NEXT_FOR['repo/search'], r.out);
+  }
+  assert.equal(existsSync(mark), false);
+  // Every git call is told to take no such folder, and to look no higher than the one it is run in.
+  const rec = recording();
+  assert.equal(f.run(['show'], { spawn: rec.spawn }).code, 0);
+  for (const { args, opts } of rec.calls) {
+    assert.ok(args.includes('safe.bareRepository=explicit'), args.join(' '));
+    assert.equal(opts.env.GIT_CEILING_DIRECTORIES, dirname(args[args.indexOf('-C') + 1]));
+  }
+  // A folder deep inside an ordinary repository still finds it.
+  mkdirSync(join(f.root, 'a', 'b'), { recursive: true });
+  assert.equal(f.run(['show', '--repo', join(f.root, 'a', 'b')]).out, f.run(['show']).out);
 });
 
 // PACT-350: git fetches a partial clone's missing object by itself, on terms the repository's own config sets.
@@ -2012,8 +2068,8 @@ test('#523 C13: the argv of every call in an override run: the pins everywhere, 
   let forced = 0;
   for (const { args } of rec.calls) {
     const cAt = args.indexOf('-C');
-    const pins = args.slice(cAt - 6, cAt);
-    assert.deepEqual(pins, ['-c', 'status.showUntrackedFiles=normal', '-c', 'core.checkStat=default', '-c', 'core.trustctime=true']);
+    const pins = args.slice(cAt - 8, cAt);
+    assert.deepEqual(pins, ['-c', 'status.showUntrackedFiles=normal', '-c', 'core.checkStat=default', '-c', 'core.trustctime=true', '-c', 'safe.bareRepository=explicit']);
     const rest = args.slice(cAt + 2);
     for (const bad of ['-f', '-D', '--delete', 'push', 'prune']) assert.ok(!rest.includes(bad), rest.join(' '));
     // The one stash call is the read of the list.

@@ -92,8 +92,9 @@
 //                                  --recoverable), a linked folder, the
 //                                  sessions check failed, a read failed, or a
 //                                  home folder it can't write, as in Codex's
-//                                  sandbox, or a repository that opens a
-//                                  network path (both with a NEXT: line)
+//                                  sandbox, a repository that opens a
+//                                  network path, or a git folder that is no
+//                                  whole .git (each with a NEXT: line)
 //
 // show ends, when it has tags, with how to use them (HOW_TO), which the rules
 // file left to this output (#464 T4).
@@ -108,7 +109,7 @@ import * as nodeFs from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { lstatSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { homedir, hostname } from 'node:os';
-import { basename, dirname, isAbsolute, join, parse, relative, resolve, sep } from 'node:path';
+import { basename, delimiter, dirname, isAbsolute, join, parse, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readArgs } from './args.mjs';
 import { findProgram, runProgram } from './program.mjs';
@@ -261,7 +262,13 @@ export function makeGit({ git, env, cwd, hooks, spawn = spawnSync }) {
   // cleaner or from git's own check, or makes an edited file read as clean.
   const pins = ['-c', 'status.showUntrackedFiles=normal', '-c', 'core.checkStat=default', '-c', 'core.trustctime=true'];
   return (dir, args) => {
-    const r = spawn(git, ['--no-optional-locks', '-c', 'core.fsmonitor=false', '-c', 'log.showSignature=false', '-c', `core.hooksPath=${hooks}`, ...pins, '-C', dir, ...args], { cwd, env: clean, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, windowsHide: true });
+    // git looks for a repository in `dir` alone: no higher, and never one not named .git (git 2.38), which a clone can
+    // carry (PACT-350). A folder name holding the list's separator can't be given as a limit. No clone carries a path
+    // through a .git folder, and a submodule's git folder there is one git would refuse too.
+    const bare = dir.split(/[\\/]/).includes('.git') ? [] : ['-c', 'safe.bareRepository=explicit'];
+    const above = dirname(dir);
+    const here = above.includes(delimiter) ? clean : { ...clean, GIT_CEILING_DIRECTORIES: above };
+    const r = spawn(git, ['--no-optional-locks', '-c', 'core.fsmonitor=false', '-c', 'log.showSignature=false', '-c', `core.hooksPath=${hooks}`, ...pins, ...bare, '-C', dir, ...args], { cwd, env: here, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, windowsHide: true });
     return { ok: !r.error && r.status === 0, stdout: typeof r.stdout === 'string' ? r.stdout : '', stderr: typeof r.stderr === 'string' ? r.stderr : '' };
   };
 }
@@ -468,63 +475,98 @@ export function realOf(p, rp = realpathSync.native, platform = process.platform,
 }
 
 /**
- * Whether `p` opens a network path, by its text or through a link, found without touching the host (PACT-350). With
- * `strict`, a path the walk can't follow to its end counts too on Windows, where a short name can hide a link to a share.
- * @param {string} p @param {string} platform @param {boolean} [strict]
+ * Whether `p` opens a network path, by its text or through a link, found without touching the host (PACT-350). A path
+ * the walk can't tell counts too where names fold, since another spelling can hide a link: a doubt, or on Windows a
+ * part no listing shows that looks like a short name or ends in a dot or a space. With `whole`, on Windows, so does
+ * any path not there to its end.
+ * @param {string} p @param {string} platform @param {boolean} [whole]
  */
-function reachesShare(p, platform, strict = false) {
+function reachesShare(p, platform, whole = false) {
   if (remote(p, platform) || remote(resolve(local(p)), platform)) return true;
   const start = local(p);
   const w = walk(isAbsolute(start) ? start : `${process.cwd()}${sep}${start}`, platform, { readdir: readdirSync, readlink: readlinkSync });
   if (w === REMOTE) return true;
-  return strict && platform === 'win32' && (w === DOUBT || w.rest.length > 0);
+  if (w === DOUBT) return FOLDS(platform);
+  return platform === 'win32' && (whole ? w.rest.length > 0 : w.rest.some(part => /~\d|[. ]$/.test(part)));
 }
 
+const ON_SHARE = 'repo/network';
+const UNSETTLED = 'repo/search';
+const POINTER_BYTES = 2 ** 20;
+
 /**
- * Whether git's first calls in `repo` would open a network path (PACT-350), read as plain files before any git runs:
- * the nearest `.git` at or above it, the folder a `.git` file names, that folder's `commondir`, and the folder each
- * worktree record names, which `git worktree list` probes. On Windows, opening a share sends its host the owner's
- * sign-in. A pointer file over 1 MiB counts as one naming a share. A config include or an alternates file that
- * names a share isn't read here: a repository's own config can already run a program (docs/threat-model.md).
- * @param {string} repo @param {string} platform
+ * The repository git would find from `start`, found once, here, from plain files and with no git run (PACT-350), so no
+ * file sends git to a network path: on Windows, opening one sends its host the owner's sign-in. The search goes up from
+ * the real folder to the first `.git`, and git is then run from that folder alone and told to look no higher
+ * (`makeGit`). Whatever git might read another way is refused, not worked out: a `.git` that is no whole repository,
+ * which git passes over, and a git folder not named `.git`, which a clone can carry with its own config. `GIT_DIR`
+ * would skip the search too, but with it set git no longer refuses a repository another user owns.
+ * A config include, an alternates file or a link inside the git folder that names a share isn't looked for
+ * (docs/threat-model.md).
+ * Returns the folder, or why there is none: a key of NEXT_FOR, or null when no repository is there.
+ * @param {string} start @param {string} platform
+ * @returns {{ top: string } | { why: string | null }}
  */
-function repoOnShare(repo, platform) {
-  const LONG = Symbol('long');
-  /** The first line's text of a pointer file, null when there is none, or LONG. */
-  const pointer = file => {
-    const st = statSync(file, { throwIfNoEntry: false });
-    if (!st?.isFile()) return null;
-    return st.size > 2 ** 20 ? LONG : readFileSync(file, 'utf8').replace(/\s+$/, '');
+function findRepo(start, platform) {
+  /** The entry `name` of `dir` by a listing alone, since an lstat on a junction can follow it; `odd` when names clash. */
+  const entry = (dir, name) => {
+    const same = readdirSync(dir, { withFileTypes: true }).filter(e => (FOLDS(platform) ? e.name.toLowerCase() === name.toLowerCase() : e.name === name));
+    return same.length ? { e: same[0], odd: same.length > 1 || same[0].name !== name } : null;
   };
-  let gitDir = null;
-  for (let dir = repo; ; dir = dirname(dir)) {
-    const dot = join(dir, '.git');
-    if (reachesShare(dot, platform)) return true;
-    if (statSync(dot, { throwIfNoEntry: false })) {
-      const text = pointer(dot);
-      if (text === LONG) return true;
-      gitDir = text === null ? dot : resolve(dir, text.replace(/^gitdir: /, ''));
-      if (text !== null && remote(text.replace(/^gitdir: /, ''), platform)) return true;
-      break;
-    }
-    if (present(join(dir, 'HEAD')) && present(join(dir, 'objects'))) {
-      gitDir = dir;
-      break;
-    }
-    if (dirname(dir) === dir) return false;
+  /** A pointer file's one line; null when there is none, undefined when it can't be settled. */
+  const line = (dir, name) => {
+    const at = entry(dir, name);
+    if (!at) return null;
+    if (at.odd || !at.e.isFile() || lstatSync(join(dir, name)).size > POINTER_BYTES) return undefined;
+    const text = readFileSync(join(dir, name), 'utf8').replace(/[\r\n]+$/, '');
+    return text === '' || /[\r\n\0]/.test(text) ? undefined : text;
+  };
+  let dir;
+  try {
+    dir = realpathSync.native(start);
+  } catch {
+    return { why: null };
   }
-  /** Whether the path `file` holds, taken from the folder `from`, opens a share, or reading `file` itself would. */
-  const names = (file, from) => {
-    if (reachesShare(file, platform)) return true;
-    const text = pointer(file);
-    return text === LONG || (typeof text === 'string' && (remote(text, platform) || reachesShare(resolve(from, text), platform)));
-  };
-  if (reachesShare(gitDir, platform) || names(join(gitDir, 'commondir'), gitDir)) return true;
-  const common = pointer(join(gitDir, 'commondir'));
-  const records = join(typeof common === 'string' ? resolve(gitDir, common) : gitDir, 'worktrees');
-  if (reachesShare(records, platform)) return true;
-  if (!statSync(records, { throwIfNoEntry: false })?.isDirectory()) return false;
-  return readdirSync(records).some(n => names(join(records, n, 'gitdir'), join(records, n)));
+  if (remote(dir, platform)) return { why: ON_SHARE };
+  try {
+    for (; ; dir = dirname(dir)) {
+      const dot = entry(dir, '.git');
+      if (dot) {
+        if (dot.odd) return { why: UNSETTLED };
+        let gitDir = join(dir, '.git');
+        if (dot.e.isFile()) {
+          const text = line(dir, '.git');
+          if (!text?.startsWith('gitdir: ')) return { why: UNSETTLED };
+          const target = text.slice('gitdir: '.length);
+          if (remote(target, platform)) return { why: ON_SHARE };
+          gitDir = resolve(dir, target);
+        }
+        if (reachesShare(gitDir, platform, true)) return { why: ON_SHARE };
+        const shared = line(gitDir, 'commondir');
+        if (shared === undefined) return { why: UNSETTLED };
+        if (shared !== null && (remote(shared, platform) || reachesShare(resolve(gitDir, shared), platform, true))) return { why: ON_SHARE };
+        const common = shared === null ? gitDir : resolve(gitDir, shared);
+        // What git asks of a git folder before it takes it; without all three it goes on up.
+        if (!entry(gitDir, 'HEAD') || !entry(common, 'objects') || !entry(common, 'refs')) return { why: UNSETTLED };
+        const records = entry(common, 'worktrees');
+        if (records && !records.odd && records.e.isDirectory()) {
+          for (const r of readdirSync(join(common, 'worktrees'), { withFileTypes: true })) {
+            if (r.isSymbolicLink()) return { why: UNSETTLED };
+            if (!r.isDirectory()) continue;
+            const admin = join(common, 'worktrees', r.name);
+            const back = line(admin, 'gitdir');
+            if (back === undefined) return { why: UNSETTLED };
+            if (back !== null && (remote(back, platform) || reachesShare(resolve(admin, back), platform))) return { why: ON_SHARE };
+          }
+        } else if (records) return { why: UNSETTLED };
+        return { top: dir };
+      }
+      if (entry(dir, 'HEAD') && (entry(dir, 'objects') || entry(dir, 'commondir'))) return { why: UNSETTLED };
+      if (dirname(dir) === dir) return { why: null };
+    }
+  } catch {
+    return { why: UNSETTLED };
+  }
 }
 
 /** Every form a path is known by: as given, and its real path. */
@@ -2193,6 +2235,7 @@ export const NEXT_FOR = Object.freeze({
   'usage/override-name': 'NEXT: each `--override` pair is `<folder>=<tag>`, the folder a plain name as show prints it: letters and digits in any script, combining marks, dot, underscore, dash, plus and at, starting with a letter, digit or underscore, with no slash. Copy the pair from the show block and run again.',
   'home/unwritable': 'NEXT: run the same command outside your harness\'s sandbox, which keeps the home folder read-only. In Codex, ask to run it with escalated permissions; `show`, in the form your rules file gives, needs no asking once the pact is installed with the cleaner on.',
   'repo/network': 'NEXT: opening a network path can send your Windows sign-in to its host, so the cleaner opens none. Run it on the machine that holds the repository, or inside WSL for one kept there, and give `--repo` a full local path. If a worktree record names the share, `git worktree list` shows it, but opens the share too: run it only for a share you trust, then move or remove that worktree by hand.',
+  'repo/search': 'NEXT: run the cleaner from the main worktree\'s top folder, or give it as `--repo`. The nearest git folder at or above the one given is not a whole `.git`: a bare repository, an empty or broken `.git`, or one the cleaner can\'t read. git may run programs such a folder names, so look at its config before you use git there.',
   'usage/yes-missing': 'NEXT: `remove` needs `--yes <tags>`, `--override <folder>=<tag>`, or both, from a show run just before. Run show, then remove with its tags.',
 });
 
@@ -2317,10 +2360,13 @@ function cleanRun(opts, io) {
     const { recoverable } = opts;
     const run = makeGit({ git, env: io.env, cwd, hooks, spawn: io.spawn });
     const platform = io.platform ?? process.platform;
-    const repo = resolve(io.cwd, opts.repo ?? '.');
-    if ((opts.repo !== null && (remote(opts.repo, platform) || reachesShare(repo, platform, true))) || remote(repo, platform) || repoOnShare(repo, platform)) {
-      return unavailable('the repository, or a worktree it lists, is on a network path', [NEXT_FOR['repo/network']]);
-    }
+    const asked = resolve(io.cwd, opts.repo ?? '.');
+    const shared = remote(asked, platform) || (opts.repo !== null && (remote(opts.repo, platform) || reachesShare(asked, platform, true)));
+    const found = shared ? { why: ON_SHARE } : findRepo(asked, platform);
+    if (!('top' in found) && found.why === ON_SHARE) return unavailable('the repository, or a worktree it lists, is on a network path', [NEXT_FOR['repo/network']]);
+    if (!('top' in found) && found.why) return unavailable('the folder holds a git folder the cleaner does not run in', [NEXT_FOR['repo/search']]);
+    // With no repository there, git still says whether it is missing or too old.
+    const repo = 'top' in found ? found.top : cwd;
     const v = /^git version (\d+)\.(\d+)/.exec(read(run, repo, ['version']));
     const [major, minor] = recoverable ? RECOVERABLE_FLOOR : GIT_FLOOR;
     if (!v || Number(v[1]) * 1000 + Number(v[2]) < major * 1000 + minor) return unavailable(`git is missing or older than ${major}.${minor}`);
