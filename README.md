@@ -4,13 +4,15 @@
 
 Your words are the source code. An agent ships exactly what you said.
 
+**Website:** [pact.aymandiab.com](https://pact.aymandiab.com) walks through one task from your ask to your sign-off, and shows how to install the pact.
+
 <p align="center">
   <img src="docs/img/hero.jpg" alt="Pencil illustration of an emptied software office. A developer with a coffee stands frozen in the doorway beside his own sticky note: 'pls clean up the repo before standup'. A smiling robot carries the last potted plant toward a dumpster labelled 'ARCHIVED'. A wall screen reads 'CLEANUP COMPLETE: 4,312 FILES, 9 DESKS, 1 INTERN (ARCHIVED, RECOVERABLE)'." width="800">
 </p>
 
 <p align="center"><b>He meant the repo.</b></p>
 
-Faust signed a pact with no way out. This one has escape clauses written in: the human decides at every seam, and the agent stops and asks when it should. The skills live in [grimoire](https://github.com/mephistopheles4/grimoire), the spellbook. This repo holds the terms, and the familiars, its agents, bound by them.
+Faust signed a pact with no way out. This one has escape clauses written in: the human decides at every seam, and the agent stops and asks when it should. The skills live in [grimoire](https://github.com/mephistopheles4/grimoire), the spellbook, which has [its own website](https://grimoire.aymandiab.com). This repo holds the terms, and the familiars, its agents, bound by them.
 
 ## Words are code
 
