@@ -1310,9 +1310,10 @@ after the rollback; nothing older reads it.
 **To a commit before the usage hook's install.** An older
 installer leaves the pact's `statusLine` and usage hook entries in
 `settings.json`, calling a script it takes out. First set
-`"usage-pause": false`, take `usage-pause-session` out, and apply at the newer
-commit: that removes them and puts your own status line command back. Then
-roll back.
+`"usage-pause": false` and `"auto-compact-window": 0`, since the two hooks share
+their entries, take `usage-pause-session` out, and apply at the newer commit:
+that removes them and puts your own status line command back. Then take both
+keys out of the configuration and roll back.
 
 **To a commit before gh-app-auth.** Turn `agent-identity` off and apply at the
 newer commit first, keep the old gh-app keys until the app has worked in every
