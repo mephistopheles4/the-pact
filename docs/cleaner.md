@@ -51,7 +51,8 @@ the rule and the rendered rules file both name the cleaner by its literal path,
 with the same dry-run warning. A home path the install can't quote, or a rules
 file that is a link, gets no rule: the dry run warns, and Codex asks before
 `show` too. Run `show` as its own command: chained to one no rule allows, it
-stays in the sandbox. `show` can start a program a repository's own config
+stays in the sandbox. The rules file also names the Node that ran the install
+as the only one Codex takes by its path ([install.md](install.md)). `show` can start a program a repository's own config
 names, such as a filter, so there that program runs outside the sandbox too
 ([threat model](threat-model.md)).
 
@@ -568,9 +569,9 @@ name-back didn't name with the same facts. It runs `claude rm` only on one
 sure match, only once the folder is gone (removed by git in that run, or
 already gone for a gone-worktree block), its branch is gone, and nothing is
 there again. It
-asks no remote for anything, but
-in a partial clone a read without `--recoverable` could make git fetch a
-missing object. It never stops a live session. It unlocks a session lock, and lifts any other lock only for an
+asks no remote for anything, and
+lets git fetch nothing: in a partial clone, a worktree whose read needs a
+missing object is kept, "a read failed, so it is kept". It never stops a live session. It unlocks a session lock, and lifts any other lock only for an
 override. Without an override, git's refusal to remove a worktree stands: one with
 changed or untracked files, another lock or a submodule that isn't settled is
 left. A branch git refuses goes only as [The branch](#the-branch) says. Without
@@ -599,7 +600,7 @@ never to a record.
 | 0 | `RESULT: shown <n> <tags>` or `RESULT: removed <r> left 0 changed 0` | done |
 | 1 | `RESULT: removed <r> left <l> changed <c>`, a worktree or stranded branch each counting one | something named in `--yes` or `--override` was left, or changed or gone since the name-back |
 | 2 | `RESULT: refused <count>` | a usage fault; nothing ran. A `NEXT:` line of fixed words, above the result, says what to do instead, once for each rule refused |
-| 4 | `RESULT: unavailable` | git missing or older than 2.36 (2.45 with `--recoverable`), `.claude` or `.claude/worktrees` a link, the sessions check failed (including the sessions folder or a status file being a link or the wrong kind), a read failed, or the home folder can't be written, as inside Codex's sandbox: a `NEXT:` line above the result then says to run it outside |
+| 4 | `RESULT: unavailable` | git missing or older than 2.36 (2.45 with `--recoverable`), `.claude` or `.claude/worktrees` a link, the sessions check failed (including the sessions folder or a status file being a link or the wrong kind), a read failed, or the home folder can't be written, as inside Codex's sandbox: a `NEXT:` line above the result then says to run it outside. Also a repository on a network path, or whose `.git` file, `commondir` or worktree records name one: refused before git runs, with its own `NEXT:` line |
 
 After `remove`, a `SESSIONS: taken off <t> stayed <s>` line sits above
 `RESULT:` when any session matched ([The session](#the-session)); it never

@@ -1007,10 +1007,18 @@ test('PACT-350: with the cleaner on and Codex in, the apply writes a rules file 
   const text = readFileSync(at(h, rel), 'utf8');
   const path = `${h.replaceAll('\\', '/')}/.pact/tools/cleaner.mjs`;
   assert.deepEqual([...text.matchAll(/^ {4}pattern = (.+),$/gm)].map(m => JSON.parse(m[1])), [['node', path, 'show']]);
+  assert.deepEqual([...text.matchAll(/^ {4}decision = (.+),$/gm)].map(m => JSON.parse(m[1])), ['allow']);
+  // Codex reads a path to any file named node as node, unless the file says which paths count.
+  assert.deepEqual([...text.matchAll(/^host_executable\(name = "node", paths = (.+)\)$/gm)].map(m => JSON.parse(m[1])), [[process.execPath]]);
   const rules = readFileSync(at(h, '.codex/AGENTS.md'), 'utf8');
   assert.ok([path, `'${path}'`].some(p => rules.includes(`node ${p} show`)), 'the rules line gives the form the rule allows');
   const again = await installInProcess(repo, h);
   assert.match(again.stdout, /^Nothing to do\.\r?$/m, again.out);
+  writeFileSync(at(h, rel), text.replace('"show"]', '"remove"]'));
+  const edited = await installInProcess(repo, h);
+  assert.match(edited.stdout, /^ {2}~\/\.codex\/rules\/pact-cleaner\.rules: would be written/m, edited.out);
+  assert.doesNotMatch(edited.stdout, /^Nothing to do\./m, edited.out);
+  writeFileSync(at(h, rel), text);
 
   config(h, { ...ON, harnesses: { install: ['claude', 'antigravity'] } });
   const out = await installInProcess(repo, h);
@@ -1020,6 +1028,28 @@ test('PACT-350: with the cleaner on and Codex in, the apply writes a rules file 
   assert.match(off.stdout, removedLine(rel), off.out);
   passed(await applyBoundInProcess(repo, h));
   assert.equal(existsSync(at(h, rel)), false);
+});
+
+// PACT-350: a rules folder that is a link is neither written through nor removed through, and the install says so both ways.
+test('PACT-350: with Codex\'s rules folder a link, the cleaner\'s rules file is not written, and one left there is named when the cleaner goes off', async t => {
+  const repo = makeRepo(t);
+  const h = three(t);
+  const rel = core.CODEX_CLEANER_RULES_REL;
+  const elsewhere = join(h, 'elsewhere');
+  mkdirSync(elsewhere);
+  mkdirSync(at(h, '.codex'), { recursive: true });
+  symlinkSync(elsewhere, at(h, '.codex/rules'), process.platform === 'win32' ? 'junction' : 'dir');
+  const on = await applyBoundInProcess(repo, h);
+  passed(on);
+  assert.match(on.stdout, /^WARN: ~\/\.codex\/rules\/pact-cleaner\.rules is not written/m, on.out);
+  assert.equal(existsSync(join(elsewhere, 'pact-cleaner.rules')), false);
+
+  writeFileSync(join(elsewhere, 'pact-cleaner.rules'), 'left\n');
+  config(h, OFF);
+  const off = await applyBoundInProcess(repo, h);
+  passed(off);
+  assert.match(off.stdout, /^WARN: ~\/\.codex\/rules\/pact-cleaner\.rules is not removed.*delete it by hand/m, off.out);
+  assert.equal(readFileSync(join(elsewhere, 'pact-cleaner.rules'), 'utf8'), 'left\n');
 });
 
 // PACT-186 C20: an apply stopped between the file and key steps never leaves GH_CONFIG_DIR naming a missing hosts.yml.

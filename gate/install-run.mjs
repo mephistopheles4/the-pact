@@ -543,7 +543,7 @@ async function main() {
   const cleanerPath = literalHomePath(home, '.pact/tools/cleaner.mjs', process.platform);
   const cleanerWanted = toolsOn.includes('cleaner') && taken.some(h => h.id === 'codex');
   const cleanerPlain = !linkIn(cleanerRel) && (!io.present(live(home, cleanerRel)) || io.isFile(live(home, cleanerRel)));
-  const cleanerText = cleanerWanted && cleanerPath.isLiteral && cleanerPlain ? core.codexCleanerRulesText(cleanerPath.text) : null;
+  const cleanerText = cleanerWanted && cleanerPath.isLiteral && cleanerPlain ? core.codexCleanerRulesText(cleanerPath.text, process.execPath) : null;
   const cleanerNow = cleanerPlain ? io.readOptional(live(home, cleanerRel))?.toString('utf8') ?? null : null;
   const cleanerWill = cleanerText !== null && cleanerText !== cleanerNow;
   const cleanerOff = cleanerText === null && cleanerNow !== null ? [cleanerRel] : [];
@@ -552,6 +552,7 @@ async function main() {
     ...(cleanerWill ? [`  ~/${cleanerRel}: would be written, so Codex runs the cleaner's show outside its sandbox with no prompt`] : []),
     ...cleanerOff.map(rel => `  ~/${rel}: would be removed`),
     ...(cleanerWanted && cleanerText === null ? [`WARN: ~/${cleanerRel} is not written, since ${cleanerPlain ? 'your home path holds a character the install can\'t quote' : 'it is, or goes through, a link, or is not a file'}; Codex asks before the cleaner runs outside its sandbox.`] : []),
+    ...(!cleanerWanted && !cleanerPlain && io.present(live(home, cleanerRel)) ? [`WARN: ~/${cleanerRel} is not removed, since it is, or goes through, a link, or is not a file; delete it by hand, or Codex keeps running the cleaner's show outside its sandbox.`] : []),
   ];
   const keyFolder = io.present(live(home, core.IDENTITY_OLD_KEY_FOLDER));
   const recordedOld = core.IDENTITY_ENV_RETIRED.some(k => (record ? Object.hasOwn(record.identityEnv, k) || Object.hasOwn(record.codexEnv, k) : false));

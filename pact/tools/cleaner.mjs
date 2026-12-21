@@ -92,7 +92,8 @@
 //                                  --recoverable), a linked folder, the
 //                                  sessions check failed, a read failed, or a
 //                                  home folder it can't write, as in Codex's
-//                                  sandbox (with a NEXT: line)
+//                                  sandbox, or a repository that opens a
+//                                  network path (both with a NEXT: line)
 //
 // show ends, when it has tags, with how to use them (HOW_TO), which the rules
 // file left to this output (#464 T4).
@@ -105,7 +106,7 @@
 import { createHash } from 'node:crypto';
 import * as nodeFs from 'node:fs';
 import { spawnSync } from 'node:child_process';
-import { lstatSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { lstatSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { homedir, hostname } from 'node:os';
 import { basename, dirname, isAbsolute, join, parse, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -247,13 +248,15 @@ export function gitEnv(env) {
 /**
  * A git runner: git by its absolute path, no shell, from an empty folder,
  * with the fixed flags, an empty hooks folder and, on every call, the pins
- * that keep a setting from hiding an untracked file or an edit. With
- * `recoverable`, every call also fetches no missing object (git 2.45).
+ * that keep a setting from hiding an untracked file or an edit. No call
+ * fetches a missing object (PACT-350): the cleaner asks no remote for
+ * anything, so git 2.45 is told not to, and any git may use no transport.
  * `spawn` stands in for the process call in tests. Returns
  * { ok, stdout }; git's stderr is dropped.
  */
-export function makeGit({ git, env, cwd, hooks, recoverable = false, spawn = spawnSync }) {
-  const clean = recoverable ? { ...gitEnv(env), GIT_NO_LAZY_FETCH: '1' } : gitEnv(env);
+export function makeGit({ git, env, cwd, hooks, spawn = spawnSync }) {
+  // `none` is no transport's name, so the list allows none.
+  const clean = { ...gitEnv(env), GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: 'none' };
   // Untracked files and stat trust are pinned on every call (#523), so no setting hides an untracked file from the
   // cleaner or from git's own check, or makes an edited file read as clean.
   const pins = ['-c', 'status.showUntrackedFiles=normal', '-c', 'core.checkStat=default', '-c', 'core.trustctime=true'];
@@ -370,6 +373,8 @@ export function plainTarget(t, platform) {
 
 // What the walk returns for a remote path and for any doubt alike: compare the path as written.
 const REMOTE = 'remote';
+// The walk's other doubts: a folder that can't be listed, a name two entries share, too many links or steps.
+const DOUBT = 'doubt';
 const MAX_HOPS = 40;
 const MAX_STEPS = 4096;
 const FOLDS = platform => platform === 'win32' || platform === 'darwin';
@@ -383,9 +388,10 @@ const FOLDS = platform => platform === 'win32' || platform === 'darwin';
  * ENOENT on Windows, as a failed lookup would, #442 C15). So the walk's own
  * code calls no lstat, stat, realpath or access (Node may lstat, on POSIX, an
  * entry whose type comes back unknown): `io.readdir` lists a folder and
- * `io.readlink` reads a link the listing showed. Returns REMOTE, or
- * `{ real, rest }`: the folder reached, and the parts left unwalked. Every
- * doubt ends REMOTE, and the path is then compared as written.
+ * `io.readlink` reads a link the listing showed. Returns REMOTE for a path
+ * that reaches another host, DOUBT for one it can't tell, or
+ * `{ real, rest }`: the folder reached, and the parts left unwalked. After
+ * REMOTE or DOUBT a path is compared as written.
  */
 function walk(p, platform, io) {
   const split = s => s.split(platform === 'win32' ? /[\\/]/ : '/').filter(Boolean);
@@ -394,7 +400,7 @@ function walk(p, platform, io) {
   let cur = root;
   let hops = 0;
   for (let steps = 0; todo.length; ) {
-    if (++steps > MAX_STEPS) return REMOTE;
+    if (++steps > MAX_STEPS) return DOUBT;
     const part = todo.shift();
     if (part === '.') continue;
     if (part === '..') {
@@ -407,22 +413,22 @@ function walk(p, platform, io) {
     try {
       list = io.readdir(cur, { withFileTypes: true });
     } catch (e) {
-      return e?.code === 'ENOENT' || e?.code === 'ENOTDIR' ? unwalked : REMOTE;
+      return e?.code === 'ENOENT' || e?.code === 'ENOTDIR' ? unwalked : DOUBT;
     }
     let entry = list.find(e => e.name === part);
     if (!entry && FOLDS(platform)) {
       const same = list.filter(e => e.name.toLowerCase() === part.toLowerCase());
-      if (same.length > 1 || same[0]?.isSymbolicLink()) return REMOTE;
+      if (same.length > 1 || same[0]?.isSymbolicLink()) return DOUBT;
       entry = same[0];
     }
     if (!entry) return unwalked; // nothing touches the unshown name
     if (entry.isSymbolicLink()) {
-      if (++hops > MAX_HOPS) return REMOTE;
+      if (++hops > MAX_HOPS) return DOUBT;
       let target;
       try {
         target = io.readlink(join(cur, entry.name));
       } catch {
-        return REMOTE;
+        return DOUBT;
       }
       if (!plainTarget(target, platform) || remote(target, platform)) return REMOTE;
       const t = local(target);
@@ -453,12 +459,72 @@ export function realOf(p, rp = realpathSync.native, platform = process.platform,
   // The walk takes the path as written, so a `..` after a link is its physical parent.
   const start = local(p);
   const w = walk(isAbsolute(start) ? start : `${process.cwd()}${sep}${start}`, platform, io);
-  if (w === REMOTE) return given;
+  if (w === REMOTE || w === DOUBT) return given;
   try {
     return join(rp(w.real), ...w.rest);
   } catch {
     return given;
   }
+}
+
+/**
+ * Whether `p` opens a network path, by its text or through a link, found without touching the host (PACT-350). With
+ * `strict`, a path the walk can't follow to its end counts too on Windows, where a short name can hide a link to a share.
+ * @param {string} p @param {string} platform @param {boolean} [strict]
+ */
+function reachesShare(p, platform, strict = false) {
+  if (remote(p, platform) || remote(resolve(local(p)), platform)) return true;
+  const start = local(p);
+  const w = walk(isAbsolute(start) ? start : `${process.cwd()}${sep}${start}`, platform, { readdir: readdirSync, readlink: readlinkSync });
+  if (w === REMOTE) return true;
+  return strict && platform === 'win32' && (w === DOUBT || w.rest.length > 0);
+}
+
+/**
+ * Whether git's first calls in `repo` would open a network path (PACT-350), read as plain files before any git runs:
+ * the nearest `.git` at or above it, the folder a `.git` file names, that folder's `commondir`, and the folder each
+ * worktree record names, which `git worktree list` probes. On Windows, opening a share sends its host the owner's
+ * sign-in. A pointer file over 1 MiB counts as one naming a share. A config include or an alternates file that
+ * names a share isn't read here: a repository's own config can already run a program (docs/threat-model.md).
+ * @param {string} repo @param {string} platform
+ */
+function repoOnShare(repo, platform) {
+  const LONG = Symbol('long');
+  /** The first line's text of a pointer file, null when there is none, or LONG. */
+  const pointer = file => {
+    const st = statSync(file, { throwIfNoEntry: false });
+    if (!st?.isFile()) return null;
+    return st.size > 2 ** 20 ? LONG : readFileSync(file, 'utf8').replace(/\s+$/, '');
+  };
+  let gitDir = null;
+  for (let dir = repo; ; dir = dirname(dir)) {
+    const dot = join(dir, '.git');
+    if (reachesShare(dot, platform)) return true;
+    if (statSync(dot, { throwIfNoEntry: false })) {
+      const text = pointer(dot);
+      if (text === LONG) return true;
+      gitDir = text === null ? dot : resolve(dir, text.replace(/^gitdir: /, ''));
+      if (text !== null && remote(text.replace(/^gitdir: /, ''), platform)) return true;
+      break;
+    }
+    if (present(join(dir, 'HEAD')) && present(join(dir, 'objects'))) {
+      gitDir = dir;
+      break;
+    }
+    if (dirname(dir) === dir) return false;
+  }
+  /** Whether the path `file` holds, taken from the folder `from`, opens a share, or reading `file` itself would. */
+  const names = (file, from) => {
+    if (reachesShare(file, platform)) return true;
+    const text = pointer(file);
+    return text === LONG || (typeof text === 'string' && (remote(text, platform) || reachesShare(resolve(from, text), platform)));
+  };
+  if (reachesShare(gitDir, platform) || names(join(gitDir, 'commondir'), gitDir)) return true;
+  const common = pointer(join(gitDir, 'commondir'));
+  const records = join(typeof common === 'string' ? resolve(gitDir, common) : gitDir, 'worktrees');
+  if (reachesShare(records, platform)) return true;
+  if (!statSync(records, { throwIfNoEntry: false })?.isDirectory()) return false;
+  return readdirSync(records).some(n => names(join(records, n, 'gitdir'), join(records, n)));
 }
 
 /** Every form a path is known by: as given, and its real path. */
@@ -1519,6 +1585,8 @@ export function readAll(git, { repo, worktrees, home, cwd, platform, recoverable
   const mainHeld = mainKeep ? { keep: mainKeep, lists: [] } : null;
   /** @type {{ repo?: { ok: boolean, stdout: string } }} */
   const repoConfig = {};
+  /** Whether the repository is a partial clone, which can lack objects by design; asked only after a read failed. */
+  const partial = () => git(main, ['config', '--get-regexp', '^(extensions\\.partialclone|remote\\..*\\.promisor)$']).ok;
   /** @type {Item[]} */
   const items = [];
   for (const rec of records.slice(1)) {
@@ -1716,7 +1784,7 @@ export function readAll(git, { repo, worktrees, home, cwd, platform, recoverable
         // --ignore-submodules=none: a submodule's changed or untracked files, or a HEAD the index doesn't record, show
         // as a change whatever .gitmodules or a setting says (PACT-175). Only a gitlink is affected.
         const r = git(path, [...(subs ? SUB_PINS : []), 'status', '--porcelain=v1', '-z', '--ignored', '--no-renames', '--ignore-submodules=none']);
-        if (!r.ok && recoverable) {
+        if (!r.ok && (recoverable || partial())) {
           item.keep = READ_FAILED;
           continue;
         }
@@ -1777,8 +1845,9 @@ export function readAll(git, { repo, worktrees, home, cwd, platform, recoverable
       item.tag = unpushed ? null : tagOf(item.facts);
       item.overrideTag = overrideTagOf(item);
     } catch (e) {
-      // With the flag, one worktree's failing read keeps that worktree alone.
-      if (!recoverable) throw e;
+      // With the flag, or in a partial clone, where no call fetches a missing object (PACT-350), one worktree's failing
+      // read keeps that worktree alone.
+      if (!recoverable && !partial()) throw e;
       item.keep = READ_FAILED;
       item.keepLists = [];
       delete item.facts;
@@ -2123,6 +2192,7 @@ export const NEXT_FOR = Object.freeze({
   'usage/tag': 'NEXT: `--yes` takes show\'s 10-character tags, comma between; `--override` takes `<folder>=<tag>` pairs with 16-character override tags. Copy them from the show blocks as printed.',
   'usage/override-name': 'NEXT: each `--override` pair is `<folder>=<tag>`, the folder a plain name as show prints it: letters and digits in any script, combining marks, dot, underscore, dash, plus and at, starting with a letter, digit or underscore, with no slash. Copy the pair from the show block and run again.',
   'home/unwritable': 'NEXT: run the same command outside your harness\'s sandbox, which keeps the home folder read-only. In Codex, ask to run it with escalated permissions; `show`, in the form your rules file gives, needs no asking once the pact is installed with the cleaner on.',
+  'repo/network': 'NEXT: opening a network path can send your Windows sign-in to its host, so the cleaner opens none. Run it on the machine that holds the repository, or inside WSL for one kept there, and give `--repo` a full local path. If a worktree record names the share, `git worktree list` shows it, but opens the share too: run it only for a share you trust, then move or remove that worktree by hand.',
   'usage/yes-missing': 'NEXT: `remove` needs `--yes <tags>`, `--override <folder>=<tag>`, or both, from a show run just before. Run show, then remove with its tags.',
 });
 
@@ -2245,12 +2315,15 @@ function cleanRun(opts, io) {
     const hooks = mkdtempSync(join(io.home, '.pact-cleaner-hooks-'));
     made.push(hooks);
     const { recoverable } = opts;
-    const run = makeGit({ git, env: io.env, cwd, hooks, recoverable, spawn: io.spawn });
+    const run = makeGit({ git, env: io.env, cwd, hooks, spawn: io.spawn });
+    const platform = io.platform ?? process.platform;
     const repo = resolve(io.cwd, opts.repo ?? '.');
+    if ((opts.repo !== null && (remote(opts.repo, platform) || reachesShare(repo, platform, true))) || remote(repo, platform) || repoOnShare(repo, platform)) {
+      return unavailable('the repository, or a worktree it lists, is on a network path', [NEXT_FOR['repo/network']]);
+    }
     const v = /^git version (\d+)\.(\d+)/.exec(read(run, repo, ['version']));
     const [major, minor] = recoverable ? RECOVERABLE_FLOOR : GIT_FLOOR;
     if (!v || Number(v[1]) * 1000 + Number(v[2]) < major * 1000 + minor) return unavailable(`git is missing or older than ${major}.${minor}`);
-    const platform = io.platform ?? process.platform;
     const alive = io.alive ?? isAlive;
     const domain = io.pidDomain === undefined ? pidDomain(platform) : io.pidDomain;
     const gone = /** @param {any} r */ r => isGone(r, domain, alive);

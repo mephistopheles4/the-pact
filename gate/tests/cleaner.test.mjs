@@ -893,7 +893,8 @@ test('a usage fault refuses with nothing run; no git, or one older than 2.36, is
   noPath(f, `${none.out}\n${old.out}\n${held.out}`);
 });
 
-// PACT-350 C3: a home folder the cleaner can't write, as inside Codex's sandbox, names the way out.
+// PACT-350 C3: a home folder the cleaner can't write, as inside Codex's sandbox, names the way out. A missing home stands
+// in for a read-only one, which a root or Windows run could still write.
 test('PACT-350: a home folder that cannot be written makes show unavailable, with a NEXT line above the RESULT line', t => {
   const f = makeRepo(t);
   const r = f.run(['show'], { home: join(f.home, 'missing') });
@@ -901,6 +902,68 @@ test('PACT-350: a home folder that cannot be written makes show unavailable, wit
   assert.equal(r.lines.at(-1), 'RESULT: unavailable');
   assert.match(r.lines.at(-2), /^NEXT: .*outside .*sandbox/, r.out);
   noPath(f, r.out);
+});
+
+// PACT-350: a steered session could point show at a share, which sends the Windows sign-in there. The process call is a
+// stand-in that runs nothing, so no host is contacted, with or without the check.
+test('PACT-350: a repository on a network path, or one whose .git file, commondir or worktree list names one, is refused before git runs, with a NEXT line', t => {
+  const share = '//nohost.invalid/s';
+  const nothing = () => recording(() => ({ status: 1, stdout: '', stderr: '' }));
+  const refused = (f, argv, label) => {
+    const rec = nothing();
+    const r = f.run(argv, { spawn: rec.spawn });
+    assert.equal(rec.calls.length, 0, `${label}: no git call`);
+    assert.equal(r.code, 4, `${label}: ${r.out}`);
+    assert.equal(r.lines.at(-2), cleaner.NEXT_FOR['repo/network'], label);
+    assert.doesNotMatch(r.out, /nohost/, label);
+  };
+  const f = makeRepo(t);
+  for (const p of [share, '\\\\nohost.invalid\\s', '\\\\?\\UNC\\nohost.invalid\\s', '\\??\\UNC\\nohost.invalid\\s']) refused(f, ['show', '--repo', p], p);
+  refused(f, ['remove', '--yes', '0123456789', '--repo', share], 'remove');
+
+  // The worktree list: git probes the folder each record names.
+  const w = f.add('w');
+  const admin = join(f.root, '.git', 'worktrees', 'w');
+  const back = readFileSync(join(admin, 'gitdir'), 'utf8');
+  writeFileSync(join(admin, 'gitdir'), `${share}/w/.git\n`);
+  refused(f, ['show'], 'a worktree record');
+  refused(f, ['show', '--repo', join(f.root, '.claude')], 'a worktree record, from a folder inside');
+  writeFileSync(join(admin, 'gitdir'), back);
+  assert.equal(f.run(['show']).code, 0, 'the same repository reads once the record is local');
+  const common = readFileSync(join(admin, 'commondir'), 'utf8');
+  writeFileSync(join(admin, 'commondir'), `${share}/.git\n`);
+  refused(f, ['show', '--repo', w], 'a commondir');
+  writeFileSync(join(admin, 'commondir'), common);
+  overwrite(join(w, '.git'), `gitdir: ${share}/.git\n`);
+  refused(f, ['show', '--repo', w], 'a .git file');
+});
+
+// PACT-350: git fetches a partial clone's missing object by itself, on terms the repository's own config sets.
+test('PACT-350: show fetches no missing object, runs no ssh command for one, and keeps that worktree alone', t => {
+  const f = makeRepo(t);
+  const w = f.add('w');
+  f.add('fine');
+  writeFileSync(join(w, 'b.txt'), 'b\n');
+  f.git(w, 'add', 'b.txt');
+  f.git(w, 'commit', '-q', '-m', 'second');
+  const tree = f.git(w, 'rev-parse', 'HEAD^{tree}');
+  f.git(f.root, 'merge', '-q', '--ff-only', 'w');
+  f.git(f.root, 'reset', '-q', '--hard', 'HEAD~1');
+  const mark = join(tempDir(t, 'pact-cleaner-ssh-'), 'ran');
+  f.git(f.root, 'config', 'core.repositoryformatversion', '1');
+  f.git(f.root, 'config', 'extensions.partialClone', 'origin');
+  f.git(f.root, 'config', 'remote.origin.promisor', 'true');
+  f.git(f.root, 'config', 'remote.origin.url', 'ssh://nohost.invalid/r');
+  f.git(f.root, 'config', 'core.sshCommand', `echo ran > '${mark.replaceAll('\\', '/')}'; false`);
+  const object = join(f.root, '.git', 'objects', tree.slice(0, 2), tree.slice(2));
+  rmSync(object, { force: true });
+  const rec = recording();
+  const r = f.run(['show'], { spawn: rec.spawn });
+  assert.equal(existsSync(mark), false, 'the ssh command ran');
+  assert.ok(rec.calls.length > 0 && rec.calls.every(c => c.opts.env.GIT_NO_LAZY_FETCH === '1' && c.opts.env.GIT_ALLOW_PROTOCOL === 'none'), 'every git call carries both settings');
+  assert.equal(r.code, 0, r.out);
+  assert.equal(block(r.out, 'w'), '  kept: a read failed, so it is kept\n', r.out);
+  assert.match(block(r.out, 'fine'), /^ {2}tag [0-9a-f]{10}$/m, r.out);
 });
 
 // PACT-52 C2, C4: each usage refusal names its next step in one NEXT: line of fixed words, straight above the RESULT line, whatever was typed
@@ -1074,7 +1137,7 @@ test('--recoverable: a system-scope LFS filter keeps nothing; a local showUntrac
   const ok = f.run(['remove', '--recoverable', '--yes', fresh.join(',')], { spawn: rec.spawn });
   assert.equal(ok.lines.at(-1), 'RESULT: removed 1 left 0 changed 0', ok.out);
   assert.ok(!existsSync(plain));
-  // Every git call of both runs carries the pins and the lazy-fetch switch; a run without the flag carries the pins alone (#523).
+  // Every git call carries the pins and the lazy-fetch switch, with the flag or without it (#523, PACT-350).
   assert.ok(rec.calls.length > 0);
   for (const { args, opts } of rec.calls) {
     assert.ok(carries(args), args.join(' '));
@@ -1083,7 +1146,7 @@ test('--recoverable: a system-scope LFS filter keeps nothing; a local showUntrac
   const bare = recording();
   f.add('again');
   f.run(['show'], { spawn: bare.spawn });
-  assert.ok(bare.calls.length > 0 && bare.calls.every(c => carries(c.args) && c.opts.env.GIT_NO_LAZY_FETCH === undefined));
+  assert.ok(bare.calls.length > 0 && bare.calls.every(c => carries(c.args) && c.opts.env.GIT_NO_LAZY_FETCH === '1'));
 
   // The git floor: 2.44 is unavailable with the flag and runs without it; 2.45 runs.
   const v = ver => recording((file, args) => (args.at(-1) === 'version' ? { status: 0, stdout: `git version ${ver}\n`, stderr: '' } : null)).spawn;
