@@ -75,8 +75,18 @@ Read this before you pick a tier beyond what `AGENTS.md` gives, wait on CI, chan
   once, run `gh api rate_limit --jq .resources.core`; with `remaining` below
   500, start no watch and no CI-heavy work until its `reset` time.
 - **A cancelled run on `main`** is re-run before an install or a rollback
-  reads its result. No run of the gate workflow cancels another on `main`,
-  but a run of another workflow that named the same concurrency group could.
+  reads its result, once each cancelled job's cause is known. No run of the
+  gate workflow cancels another on `main`, but a run of another workflow
+  that named the same concurrency group could; a job also stops at its time
+  budget, its `timeout-minutes`. To tell them apart, read each cancelled
+  job's annotations
+  (`gh api repos/<owner>/<repo>/check-runs/<job-id>/annotations`, the job ids
+  from `gh run view <run-id> --json jobs`). A concurrency cancel reads
+  "Canceling since a higher priority waiting request for `gate-<sha>`
+  exists". Any other cancel of a job that ran its full `timeout-minutes`
+  is a budget cancel, a slowdown: before the re-run, file it on the tracker
+  with the run's link, the job, its budget and how long it ran. A green
+  re-run doesn't close that issue; a fix or a measured budget change does.
 - **When `gate-windows` fails on code a change doesn't touch, or never
   reports** (a flaky test, an outage, a retired image label), the session
   re-runs it once at most, then stops and brings the owner the choice:
