@@ -1168,7 +1168,10 @@ share used, the line and the reset. It never stops a turn
   With none, the hook tells it once that the pact can't see your usage, so no
   line will be called there: check your usage in the harness itself. It says so
   a minute after the session's first tool result (in Antigravity, a later model
-  call) that finds no figures, so a session that uses no tools isn't told.
+  call) that finds no figures, so a session that is done with its tools by then,
+  or uses none, isn't told. With both lines set and figures for only one, that
+  one is checked and nothing is said of the other. A terminal session can be told
+  wrongly when tools side by side run past the hour and end over a minute apart.
 - **When it stays quiet.** A figure more than an hour old, or past its reset, is
   never used, and a Claude Code subagent is never told. The script makes no
   network call, and any error ends it with no output.

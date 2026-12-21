@@ -38,7 +38,8 @@
 //       usage can't be seen (PACT-364), a minute after the first tool result
 //       (on Antigravity, a later model call) that finds none. A status line
 //       first has figures after a reply, so a prompt never starts that minute,
-//       and a snapshot written since starts it again.
+//       and a snapshot written since starts it again, unless it is recent and
+//       only lacks the window.
 //
 // <pact home> is the folder above this script's own (<pact home>/hooks/). The
 // snapshot holds figures and bucket ids only, never the account's email. The
@@ -294,14 +295,16 @@ export function hook(input, args) {
   /** @param {Record<string, number>} state */
   const write = state => writeWhole(statePath, `${JSON.stringify(state)}\n`);
 
-  const seen = at !== null && t - at <= MAX_AGE && ((lines.weekly !== null && snap.weekly) || (lines.five_hour !== null && snap.five_hour));
+  const recent = at !== null && t - at <= MAX_AGE;
+  const seen = recent && ((lines.weekly !== null && snap.weekly) || (lines.five_hour !== null && snap.five_hour));
   if (!seen) {
     const afterReply = harness === 'antigravity' ? input.invocationNum > 1 : event === 'PostToolUse';
     if (!afterReply || heard.unseen_told) return null;
-    if (heard.unseen_since === undefined || heard.unseen_at !== (at ?? 0)) return { out: null, done: () => write({ ...heard, unseen_since: t, unseen_at: at ?? 0 }) };
+    // Recent figures without the window are still none, however often they are written.
+    if (heard.unseen_since === undefined || (!recent && heard.unseen_at !== (at ?? 0))) return { out: null, done: () => write({ ...heard, unseen_since: t, unseen_at: at ?? 0 }) };
     if (t - heard.unseen_since < UNSEEN_WAIT) return null;
     const set = [lines.weekly === null ? '' : `weekly ${lines.weekly}%`, lines.five_hour === null ? '' : `5-hour ${lines.five_hour}%`].filter(Boolean).join(', ');
-    const text = `The pact can't see your usage: ${NAMES[harness]} has given it no current figures, so it can't tell you when you pass the pact's pause line (${set}). Before anything expensive, tell the owner that the pact can't see usage here, and that they can check it in ${NAMES[harness]}. This stops nothing, and is said once in a session.`;
+    const text = `The pact can't see your usage: ${NAMES[harness]} has given it no current figures for the pact's pause line (${set}), so it can't tell you when you pass it. Before anything expensive, tell the owner that the pact can't see usage here, and that they can check it in ${NAMES[harness]}. This stops nothing, and is said once in a session.`;
     return { out: say(text), done: () => write({ ...heard, unseen_told: t }) };
   }
 
