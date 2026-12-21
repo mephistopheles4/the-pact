@@ -454,8 +454,8 @@ parts:
   `Backup:` on print once. A harness you described with hooks
   gets `guards unverified for <id>`. Refusals here:
   - `rules-cap`: the rendered rules are larger than the harness takes
-    (Antigravity 24,000 bytes; Codex 32,768, shared with your project files, with
-    a warning above half of it).
+    (Antigravity 24,000 bytes, or the cap you gave a harness you described; a
+    `sharedCap` also warns above half of it).
   - `harness-unknown`: `harnesses.install` names a harness nothing describes.
   - `harness-gone`: the last install's record lists a harness your configuration
     no longer describes. Describe it again, or write an install list that leaves

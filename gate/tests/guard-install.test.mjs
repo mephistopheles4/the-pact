@@ -428,7 +428,6 @@ test('C8, C9, C12: three-harness identity apply installs all launchers and rules
   assert.ok(claudeOnText.includes('`gh app-auth exec --repo github.com/<owner>/<repo> "--" gh <args>`'), 'the gh form');
   assert.doesNotMatch(claudeOffRules.toString('utf8'), /Use your pinned GitHub App|--provider/);
   assert.ok(readFileSync(at(h, '.gemini/AGENTS.md')).length <= 24000);
-  assert.ok(readFileSync(at(h, '.codex/AGENTS.md')).length <= 32768);
   const cleanerPath = `${h.replaceAll('\\', '/')}/.pact/tools/cleaner.mjs`;
   const cleanerArg = cleanerPath.includes(' ') ? `'${cleanerPath}'` : cleanerPath;
   assert.ok(readFileSync(at(h, '.gemini/AGENTS.md'), 'utf8').includes(`\`git -c "include.path=${h.replaceAll('\\', '/')}/.pact/gh-app-antigravity.gitconfig" <args>\``), 'antigravity git form');

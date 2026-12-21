@@ -118,6 +118,12 @@ test('C6: rules over a harness cap refuse; above half a shared cap the dry run w
   refuses(() => shared(own - 1), 'rules-cap');
 });
 
+test('PACT-349: Codex rules over 32768 bytes render, with no shared-bytes warning', () => {
+  const r = render([known('codex')], { rules: `${RULES}${'x'.repeat(32768)}\n` });
+  assert.ok(Buffer.byteLength(file(r, 'rendered/codex/rules.md')) > 32768);
+  assert.doesNotMatch(r.warnings.join('\n'), /share the rest/);
+});
+
 test('C5: a claude-md agent keeps its bytes but for the model its role names', () => {
   const r = render([CLAUDE]);
   assert.equal(file(r, 'rendered/claude/agents/data-lens.md'), LENS.replace('model: planning', 'model: opus'));
@@ -503,7 +509,6 @@ test('C9: identity rules render per provider for codex and antigravity within ca
     assert.ok(text.includes('git to github.com just works'), `${id} git`);
     assert.ok(text.includes('the poster'), `${id} poster`);
   }
-  assert.ok(Buffer.byteLength(rulesOf(onOut, 'codex'), 'utf8') <= 32768, 'codex within 32768 bytes');
   assert.doesNotMatch(rulesOf(onOut, 'mine'), /__PACT_PROVIDER__|Use your pinned GitHub App/);
 
   // PACT-287 S3.D8: Antigravity gets the two literal per-command forms; with no home, the path is named, not filled.
@@ -565,7 +570,6 @@ test('PACT-245 C2, C3: cleaner renders in Claude Code, Codex and Antigravity; An
   assert.match(rulesOf(onOut, 'claude'), /Remove worktrees only through the cleaner,\*\* `node ~\/\.pact\/tools\/cleaner\.mjs show`/);
   const codexText = rulesOf(onOut, 'codex');
   assert.match(codexText, /Remove worktrees only through the cleaner,\*\* `node ~\/\.pact\/tools\/cleaner\.mjs show` \(PowerShell: `node "\$HOME\/\.pact\/tools\/cleaner\.mjs" show`\)/);
-  assert.ok(Buffer.byteLength(codexText, 'utf8') <= 32768, 'codex within 32768 bytes');
   const agNull = rulesOf(onOut, 'antigravity');
   assert.ok(agNull.includes('- **Remove worktrees only through the cleaner,** `node "$HOME/.pact/tools/cleaner.mjs" show`, then `remove` with its tags; it stops a finished session first. Each removal is a checkpoint.'), agNull);
   assert.ok(Buffer.byteLength(agNull, 'utf8') <= 24000, 'antigravity within 24000 bytes');

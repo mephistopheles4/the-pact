@@ -14,7 +14,7 @@
     "id": "codex",
     "name": "Codex",
     "detect": "~/.codex",
-    "rules": { "path": "~/.codex/AGENTS.md", "sharedCap": 32768 },
+    "rules": { "path": "~/.codex/AGENTS.md" },
     "agents": { "dir": "~/.codex/agents", "format": "codex-toml" },
     "skills": { "dir": "~/.agents/skills" },
     "hooks": { "file": "~/.codex/hooks.json", "format": "codex" },
