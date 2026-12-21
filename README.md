@@ -1,8 +1,14 @@
+<div align="center">
+
 # the-pact
 
 *The terms I work with AI agents under.*
 
 Your words are the source code. An agent ships exactly what you said.
+
+[pact.aymandiab.com](https://pact.aymandiab.com)
+
+</div>
 
 <p align="center">
   <img src="docs/img/hero.jpg" alt="Pencil illustration of an emptied software office. A developer with a coffee stands frozen in the doorway beside his own sticky note: 'pls clean up the repo before standup'. A smiling robot carries the last potted plant toward a dumpster labelled 'ARCHIVED'. A wall screen reads 'CLEANUP COMPLETE: 4,312 FILES, 9 DESKS, 1 INTERN (ARCHIVED, RECOVERABLE)'." width="800">
