@@ -105,8 +105,9 @@ how every session in every repo behaves. So:
   weekly `usage-pause`; unset, the rules file has no session line.
   `usage-pause` also takes `false`, which renders no weekly line. While either
   line is set, seam A gets `--usage on` and `.pact/hooks/usage-pause.mjs`
-  installs; `compact-handoff.mjs` follows `--compact` alone. In Claude Code
-  the merge adds the usage hook's two entries and sets `statusLine`, wrapping
+  installs; `compact-handoff.mjs` follows `--compact` alone, and `run.mjs`, the one
+  script the hook entries start, either flag. In Claude Code
+  the merge gives the pact's entries on two events the usage lines and sets `statusLine`, wrapping
   an owner's command (base64url after `--wrap`); off, or with Claude Code taken
   out, it unwraps the command and puts the owner's `statusLine` back. Codex and
   Antigravity get `pact-usage` entries in their hooks files, and the
@@ -288,11 +289,12 @@ An older pact installs with that commit's own installer.
   section's numbered steps: an empty install list applied, the record checked
   empty, then the configuration and hand copies moved back.
 - **Then, at the current commit, take out what the older pact doesn't know,** as that section lists:
-  keys it refuses, and the three settings (the cleaner,
-  `agent-identity`, the auto-compact window) to turn off and apply before the rollback. After
+  keys it refuses, and the settings (the cleaner,
+  `agent-identity`, the auto-compact window, both usage lines) to turn off and apply before the rollback. After
   those numbered steps, apply nothing more at the current commit. Stop and
   ask when `settings.json` still holds a hook that calls
-  `.pact/hooks/compact-handoff.mjs` after the apply that turned the window off
+  `.pact/hooks/run.mjs` or `.pact/hooks/compact-handoff.mjs` after the apply that
+  turned the window and the usage lines off
   (the older installer's own warning about any `hooks` key is not that), or
   when a field check above fails.
 - **Then check out** exactly that id and run only `gate/install.mjs`, dry run

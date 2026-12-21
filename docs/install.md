@@ -329,7 +329,8 @@ session running:
 3. In `~/.claude/settings.json`, take out the pact's entries: each rule the old
    record, `~/.claude/.pact-install.json`, lists under a key ending
    `Deny` or `Ask`, the `env` keys under `identityEnv`,
-   `autoCompactWindow`, the hooks that call `pact/hooks/compact-handoff.mjs`,
+   `autoCompactWindow`, the hooks that call `pact/hooks/compact-handoff.mjs` or
+   `pact/hooks/run.mjs`,
    `permissions.defaultMode` and `skipAutoPermissionPrompt` (the next install
    sets the last two again, and records them). Then delete each file the record
    lists under `~/.claude`, and the record itself.
@@ -1011,8 +1012,8 @@ Every install sets Claude Code's auto-compact
 window and installs a small hook that carries a session through compaction.
 The install puts no such hook in Codex or Antigravity, though Codex has
 `PreCompact` and `PostCompact` hook events.
-It needs Claude Code 2.1.318 or later, Node 24 or later (the
-installer's own floor) and `node` on the PATH.
+It needs Claude Code 2.1.318 or later and Node 24 or later (the
+installer's own floor).
 
 - **The setting.** `auto-compact-window` in `~/.pact/config.json` is
   a number of tokens, 100000 to 1000000 in steps of 10000, or `0` for off. It
@@ -1021,11 +1022,16 @@ installer's own floor) and `node` on the PATH.
   The install writes it to `autoCompactWindow` in `settings.json`; Claude Code
   then compacts a little below it, near 365000 to 370000 for 400000.
 - **What installs when it is on.** `~/.pact/hooks/compact-handoff.mjs`,
-  and five hook entries in `settings.json` that call it with `node`: on
+  and five hook entries in `settings.json`: on
   `PostToolUse`, `UserPromptSubmit`, `Stop`, `PreCompact` and `SessionStart`
-  (matcher `compact`). Your own hooks, and other tools' hooks, stay as they
+  (matcher `compact`). Each starts `~/.pact/hooks/run.mjs`, which runs this
+  hook and [the usage hook](#the-usage-hook) in one process; the entry carries
+  the arguments of the hooks that are on, `--handoff` and the window for this
+  one. When both have something to say, the session gets one message with both
+  texts. They share the entry's 15-second limit. Your own hooks, and other tools' hooks, stay as they
   were: a pact entry is a hook exactly like the one the
-  overlay carries (its window aside) that calls the installed script. It is
+  overlay carries (its Node, window and usage lines aside) that calls the
+  installed script, or one of the two an older install wrote. It is
   updated in place, and only it: a command of yours in the same entry stays. A
   missing one is added after the event's other entries, and a second copy is
   taken out. The dry run warns once per event that holds a hook the pact did
@@ -1074,8 +1080,18 @@ installer's own floor) and `node` on the PATH.
   it. The nudge line assumes the window you set: a model whose own context cap
   is lower, or an override the hook can't see, can compact a session before
   the nudge comes.
-- **Off.** `0` removes the pact's hook entries (and an event or `hooks` they
-  leave empty), the script, and an `autoCompactWindow` the pact set; a value
+- **The Node it starts.** Each entry names your Node by its full path, so no
+  call looks `node` up on your PATH; the PATH itself is not changed. The
+  install records a name that outlives a Node upgrade when one leads to the Node
+  it runs under: the PATH's own link off Windows, such as Homebrew's, or a link
+  beside the version folder (`global`, `current`, `latest` or the major
+  version). With none it records the path with the version number.
+- **After you upgrade or move Node, run a dry run once.** If the recorded Node is
+  gone, the pact's hooks stop, and nothing else tells you: the dry run prints a
+  `WARN:` with the path, and an `--apply` with the Node you use now records that
+  one.
+- **Off.** `0` takes this hook's arguments out of the pact's entries, and an
+  entry (then an event or `hooks`) left with none, the script, and an `autoCompactWindow` the pact set; a value
   you set by hand stays, with a note.
 - **Hand-offs stay.** The pact never deletes a hand-off, archive or `.turn`
   file in `~/.pact/handoffs/`, and nothing limits an archive's size; clear
@@ -1096,9 +1112,10 @@ share used, the line and the reset. It never stops a turn
   (the weekly line is on at 75 by default), apart from `auto-compact-window`.
   The script is `~/.pact/hooks/usage-pause.mjs`; its figures and the windows
   it has told a session about go in `~/.pact/usage/`.
-- **In Claude Code.** Two hook entries in `settings.json`, on `PostToolUse`
-  and `UserPromptSubmit`, call the script with `node` and your two lines,
-  merged by key as the window's hooks are. Claude Code gives quota figures only
+- **In Claude Code.** The pact's entries in `settings.json` on `PostToolUse`
+  and `UserPromptSubmit`, the ones [the window's
+  hook](#the-auto-compact-window-and-its-hooks) shares, carry your two lines
+  as `--weekly` and `--session`. Claude Code gives quota figures only
   to a status line command, so the install also sets `statusLine` to the
   pact's snapshot command, `node "~/.pact/hooks/usage-pause.mjs" snapshot claude`
   with your home's path in full. If you have a status line command of your
@@ -1113,7 +1130,12 @@ share used, the line and the reset. It never stops a turn
   `~/.codex/hooks.json` it goes on `UserPromptSubmit` and `PostToolUse`, named
   `pact-usage`. Codex runs it only once you trust it in `/hooks`, and the dry
   run says so. In `~/.gemini/config/hooks.json` it is the `pact-usage` group
-  on `PreInvocation`. Antigravity gives quota figures only to the CLI's
+  on `PreInvocation`. Both start `~/.pact/hooks/run.mjs` by your Node's full path,
+  chosen as in Claude Code. The harness reads the entry as one shell line, so the
+  path goes unquoted: with a space, or any character but letters, digits and
+  `_ . / : ~ + -`, the entry starts plain `node` and the dry run says so.
+  Codex asks you to trust the hook again when the recorded path changes.
+  Antigravity gives quota figures only to the CLI's
   status line, so where `~/.gemini/antigravity-cli/` exists the install also
   sets `statusLine` in its `settings.json` to the pact's snapshot command,
   stacked below the CLI's own line (`stack_with_default`). A status line
@@ -1129,7 +1151,8 @@ share used, the line and the reset. It never stops a turn
   and weekly windows. OpenAI doesn't promise that file's format. When the path
   is missing or the file can't be read, only an earlier figure less than an hour
   old can still count.
-- **Off, or Claude Code taken out.** The install takes out the hook entries
+- **Off, or Claude Code taken out.** The install takes out the two lines, with an
+  entry they leave empty,
   and the pact's `statusLine`, and puts your own status line command back
   exactly as it was. It reads your command back from the wrapped one, so a
   status line you changed by hand since the install stays as you left it.
@@ -1412,11 +1435,14 @@ of the configuration:
   Code's `PreToolUse` hook entry, the guard's identity rows and the rules
   file's line cleanly before checkout. gh-app-auth and its keyring items stay;
   the older pact never calls them. [Steps](agent-identity.md#rolling-back).
-- **The auto-compact window** (set `auto-compact-window` to `0`): an older
-  installer keeps your live hook entries but deletes the hook script it
-  doesn't know, so every session would call a missing file. Stop if
-  `settings.json` still holds a hook that calls `pact/hooks/compact-handoff.mjs`
-  after that apply; the older installer's own warning about any `hooks` key
+- **The auto-compact window and the usage hook** (set `auto-compact-window` to
+  `0` and `usage-pause` to `false`, and take `usage-pause-session` out, then
+  apply at the newer commit first): an older
+  installer doesn't recognise the pact's one hook entry, so it keeps it and
+  deletes the script it calls, and every session would call a missing file.
+  Turn them back on once the older commit is installed. Stop if
+  `settings.json` still holds a hook that calls `pact/hooks/run.mjs` or
+  `pact/hooks/compact-handoff.mjs` after that apply; the older installer's own warning about any `hooks` key
   is not that.
 
 With no configuration of yours, a pact from before the default configuration
@@ -1548,7 +1574,8 @@ back your own copies of your rules file, settings and agents. With no copy of
 `settings.json`, edit it instead: remove the keys the dry run listed under
 `settings.json:` and the lines of the `auto-compact-window:` block, or set them
 back, `permissions.defaultMode` above all, and take out the hook entries that
-call `.pact/hooks/compact-handoff.mjs` and `autoCompactWindow`. Then
+call `.pact/hooks/run.mjs` or `.pact/hooks/compact-handoff.mjs`, and
+`autoCompactWindow`. Then
 remove what your record lists, as for a full uninstall, but no file you just put
 back.
 
