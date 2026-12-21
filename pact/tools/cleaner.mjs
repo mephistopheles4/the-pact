@@ -495,14 +495,15 @@ const UNSETTLED = 'repo/search';
 const POINTER_BYTES = 2 ** 20;
 
 /**
- * The repository git would find from `start`, found once, here, from plain files and with no git run (PACT-350), so no
- * file sends git to a network path: on Windows, opening one sends its host the owner's sign-in. The search goes up from
+ * The repository git would find from `start`, found once, here, from plain files and with no git run (PACT-350), so the
+ * plain forms of a network path in those files never reach git: on Windows, opening one sends its host the owner's sign-in. The search goes up from
  * the real folder to the first `.git`, and git is then run from that folder alone and told to look no higher
  * (`makeGit`). Whatever git might read another way is refused, not worked out: a `.git` that is no whole repository,
  * which git passes over, and a git folder not named `.git`, which a clone can carry with its own config. `GIT_DIR`
  * would skip the search too, but with it set git no longer refuses a repository another user owns.
- * A config include, an alternates file or a link inside the git folder that names a share isn't looked for
- * (docs/threat-model.md).
+ * It holds for no hand-made or damaged git folder: a config include, an alternates file, a link inside it, a record's
+ * own `commondir`, the main worktree's own files when the search starts in a linked one, and a HEAD git would reject
+ * aren't checked (docs/threat-model.md).
  * Returns the folder, or why there is none: a key of NEXT_FOR, or null when no repository is there.
  * @param {string} start @param {string} platform
  * @returns {{ top: string } | { why: string | null }}
