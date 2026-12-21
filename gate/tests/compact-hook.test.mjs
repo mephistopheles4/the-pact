@@ -287,11 +287,11 @@ test('PACT-241 C2: SessionStart (compact) brings the owner\'s skills back inside
   const hugeAgent = `## Skills the agent invoked\n${'skill-name, '.repeat(800)}`.trimEnd();
   writeFileSync(handoff(ctx), `${yeses}\n\n${hugeAgent}\n`);
   assert.equal(context(run(ctx, SS)).additionalContext, `${yesLead}\n${agentNext}\n${notes}\n\n${yeses}\n\n${hugeAgent.slice(0, 8192 - Buffer.byteLength(yeses))}\n\n[cut at 8 KB]`);
-  // PACT-359 C5: the owner's skills alone bring the line back; a skills heading with nothing under it, or only a line that says none, does not.
+  // PACT-359 C5: the owner's skills alone bring the line back; a skills heading with nothing under it, or a list that opens with none, the yeses straight below it, does not.
   writeFileSync(handoff(ctx), yeses);
   assert.ok(context(run(ctx, SS)).additionalContext.includes(reload));
-  for (const none of ['', '- None typed in this work.\n']) {
-    writeFileSync(handoff(ctx), `## Standing yeses\n\n### Skills the owner invoked\n${none}\n### Yeses\n- "Go."\n\n## Skills the agent invoked\n${none}`);
+  for (const none of ['\n### Yeses\n', 'None.\n\n', '- (none typed in this work)\n\n']) {
+    writeFileSync(handoff(ctx), `## Standing yeses\n\n### Skills the owner invoked\n${none}- "Go."\n\n## Skills the agent invoked\n${none.replace('### Yeses', '')}`);
     assert.ok(!context(run(ctx, SS)).additionalContext.includes(reload), JSON.stringify(none));
   }
 });

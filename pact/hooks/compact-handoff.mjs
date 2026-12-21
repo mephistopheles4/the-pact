@@ -114,7 +114,7 @@ function splitSection(text, name) {
   return { section: text.slice(from, to).trimEnd(), rest: `${text.slice(0, from).trimEnd()}\n\n${text.slice(to).trimStart()}`.trim() };
 }
 
-/** PACT-359: whether `text` has the heading `name` at `depth` with anything under it before the next heading. One line that opens with "None" is an empty list: sessions write that.
+/** PACT-359: whether `text` has the heading `name` at `depth` with anything under it before the next heading. A list that opens with "None" is empty: sessions write that, often with the yeses straight below it and no heading between.
  * @param {string} text
  * @param {number} depth
  * @param {string} name
@@ -125,7 +125,7 @@ function listsUnder(text, depth, name) {
   if (at < 0) return false;
   const next = nodes.slice(at + 1).find((/** @type {any} */ n) => n.type === 'heading');
   const under = text.slice(nodes[at].position.end.offset, next?.position.start.offset).trim();
-  return under !== '' && !/^(?:[-*+] +)?none\b.*$/i.test(under);
+  return under !== '' && !/^(?:[-*+] +)?[(_*]*none\b/i.test(under);
 }
 
 async function main() {

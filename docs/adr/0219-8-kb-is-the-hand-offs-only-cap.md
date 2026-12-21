@@ -6,7 +6,7 @@ Amends [ADR 0193](0193-the-hand-off-keeps-the-owners-standing-yeses-first.md), [
 
 - **One cap.** After compaction, a hand-off file of 8 KB or less comes back whole. The 3 KB cap on the Standing yeses and the 512-byte cap on the agent's skills are gone, with their cut marks.
 - **The order decides what a cut takes.** The Standing yeses, the agent's skills and the rest of the file fill the 8 KB in that order. Past 8 KB, the rest is cut first, then the agent's skills, and the yeses last. One mark, `[cut at 8 KB]`, ends the text, and nothing comes after it.
-- **Skills are named, not loaded.** When what comes back names any skill, the hook adds a line: those skills are not loaded, load one again before going on with work it serves, and don't repeat steps already done. A list that only says "None" doesn't count.
+- **Skills are named, not loaded.** When what comes back names any skill, the hook adds a line: those skills are not loaded, load one again before going on with work it serves, and don't repeat steps already done. A list that opens with "None" doesn't count.
 - Unchanged: what the sections hold, the full rewrite past 6 KB, the size warning past 8 KB, and that the hook only reads the file.
 
 ## Why
