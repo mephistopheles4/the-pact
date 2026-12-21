@@ -38,8 +38,8 @@
 // rendered/skills/<command>/, install to .pact/skills/ with their command.
 // --compact (#482) and --usage are each on or off, also exactly
 // once. A pact hook script is exactly pact/hooks/<name>.mjs for a name on
-// PACT_HOOKS, and HOOK_SWITCH names the flag it follows: compact-handoff
-// --compact, usage-pause --usage. With its flag on it is listed for install at
+// PACT_HOOKS, and HOOK_SWITCH names the flags it follows: compact-handoff
+// --compact, usage-pause --usage, and run, which starts whichever is on, either. With a flag of its own on it is listed for install at
 // .pact/hooks/<name>.mjs and must be in the stage; with it off it is not
 // listed.
 // A lens reference is exactly pact/references/<topic>.md (PACT-330), listed
@@ -85,9 +85,9 @@ const WORKFLOW_STEM_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const WINDOWS_RESERVED_RE = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/;
 // Lens references (PACT-330).
 const REFERENCES_MAX = 24;
-// The pact's hook script (#482): exactly pact/hooks/<name>.mjs, installed to .pact/hooks/<name>.mjs only with its HOOK_SWITCH flag on.
-export const PACT_HOOKS = Object.freeze(['compact-handoff', 'usage-pause']);
-const HOOK_SWITCH = Object.freeze({ 'compact-handoff': 'compact', 'usage-pause': 'usage' });
+// The pact's hook scripts (#482): exactly pact/hooks/<name>.mjs, installed to .pact/hooks/<name>.mjs only with one of its HOOK_SWITCH flags on.
+export const PACT_HOOKS = Object.freeze(['compact-handoff', 'usage-pause', 'run']);
+const HOOK_SWITCH = Object.freeze({ 'compact-handoff': ['compact'], 'usage-pause': ['usage'], run: ['compact', 'usage'] });
 // The parts a harness may take, and the form of its id.
 const HARNESS_PARTS = Object.freeze(['rules', 'agents', 'commands', 'guard']);
 // The shared guard: exactly pact/guard/<name>.mjs, installed to .pact/guard/<name>.mjs only when a harness takes the guard part.
@@ -795,10 +795,10 @@ function run(root, listed, listedTools, switches, harnesses, report) {
   for (const c of tools) if (listedTools.includes(c.stem)) installs.push(c);
   // A module installs whenever a tool that imports it does.
   for (const m of modules) if (PACT_MODULES[m.stem].some(t => listedTools.includes(t))) installs.push(m);
-  // Each hook script installs only with its flag on (#482).
+  // Each hook script installs only with a flag of its own on (#482).
   for (const name of PACT_HOOKS) {
-    const flag = HOOK_SWITCH[name];
-    if (!switches[flag]) continue;
+    const flag = HOOK_SWITCH[name].find(f => switches[f]);
+    if (flag === undefined) continue;
     const h = hooks.find(x => x.stem === name);
     if (h) installs.push(h);
     else report.fail('hooks-not-in-pact', null, null, `--${flag} on, but the stage holds no pact/hooks/${name}.mjs: it is not in this pact`);

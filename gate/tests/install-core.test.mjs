@@ -1926,18 +1926,19 @@ test('the Enough note: a Qualities edit with no Enough column shows it; the ship
 
 // ------------------------------------------------------------ the usage-pause switch (PACT-152 C12)
 
-// PACT-152 C12: the hook installs while either usage line is set, and only its own script follows the switch.
-test('the usage switch is on while either line is set, and lists usage-pause.mjs alone', () => {
+// PACT-152 C12: the hook installs while either usage line is set, and its own script and run.mjs follow the switch.
+test('the usage switch is on while either line is set, and lists usage-pause.mjs with run.mjs', () => {
   const parse = text => core.parseRenderLines(text.split('\n'), { project: false, hash: sha256 });
   const withValues = (...lines) => parse(renderBase().in.replace(/^VALUE usage-pause[^\n]*\n/gm, '').replace('RESULT', `${lines.map(l => `${l}\n`).join('')}RESULT`));
   assert.equal(core.usageOn(withValues()), true, 'no line: usage-pause keeps its default');
   assert.equal(core.usageOn(withValues('VALUE usage-pause 90')), true);
   assert.equal(core.usageOn(withValues('VALUE usage-pause off')), false, 'the weekly line off, no session line');
   assert.equal(core.usageOn(withValues('VALUE usage-pause off', 'VALUE usage-pause-session 80')), true, 'the session line alone');
-  const staged = ['pact/rules.md', 'pact/hooks/compact-handoff.mjs', 'pact/hooks/usage-pause.mjs'];
+  const staged = ['pact/rules.md', 'pact/hooks/compact-handoff.mjs', 'pact/hooks/run.mjs', 'pact/hooks/usage-pause.mjs'];
+  const run = ['pact/hooks/run.mjs', '.pact/hooks/run.mjs'];
   const hooks = (compact, usage) => core.expectedCopySet(staged, [], [], compact, [CLAUDE], false, false, usage).filter(([rel]) => rel.startsWith('pact/hooks/'));
-  assert.deepEqual(hooks(false, true), [['pact/hooks/usage-pause.mjs', '.pact/hooks/usage-pause.mjs']]);
-  assert.deepEqual(hooks(true, false), [['pact/hooks/compact-handoff.mjs', '.pact/hooks/compact-handoff.mjs']]);
+  assert.deepEqual(hooks(false, true), [run, ['pact/hooks/usage-pause.mjs', '.pact/hooks/usage-pause.mjs']]);
+  assert.deepEqual(hooks(true, false), [['pact/hooks/compact-handoff.mjs', '.pact/hooks/compact-handoff.mjs'], run]);
   assert.deepEqual(hooks(false, false), []);
   // The hook's weekly line when the configuration sets none is the renderer's default.
   assert.equal(core.USAGE_PAUSE_DEFAULT, RENDER_SETTINGS.get('usage-pause').def);
@@ -2143,15 +2144,6 @@ test('hardened hook entry shapes, planner transitions, and live settings checks 
   const toNamed = core.claudeGuardPlan(core.readSettings(json({ hooks: { PreToolUse: [{ matcher: core.CLAUDE_GUARD_MATCHER, hooks: [JSON.parse(core.settingsText(posix))] }] } })), named, { key: posixKey, platform: 'linux' });
   assert.equal(toNamed.op, 'updated');
   assert.equal(core.isClaudeGuardHook(core.readSettings(json({ type: 'command', command: '/usr/bin/env', args: ['-u', 'NODE_OPTIONS', '/usr/bin/python', posixKey], timeout: 15 })), posixKey, 'linux'), false, 'a program other than node');
-  // The Node it names: the first node on the PATH as the PATH names it, when that is the install's own; else the install's.
-  const real = { '/opt/homebrew/bin/node': '/opt/homebrew/Cellar/node/22/bin/node', '/opt/homebrew/Cellar/node/22/bin/node': '/opt/homebrew/Cellar/node/22/bin/node', '/usr/bin/node': '/usr/bin/node' };
-  const pick = (path, execPath = '/opt/homebrew/Cellar/node/22/bin/node') => core.hookNodeOnPath({ path, execPath, realpath: p => real[p] ?? p, isFile: p => Object.hasOwn(real, p) });
-  assert.equal(pick('rel:/opt/homebrew/bin/:/usr/bin'), '/opt/homebrew/bin/node', 'a link that survives an upgrade');
-  assert.equal(pick('/usr/bin:/opt/homebrew/bin'), '/opt/homebrew/Cellar/node/22/bin/node', 'the first node is another Node');
-  assert.equal(pick('/nowhere'), '/opt/homebrew/Cellar/node/22/bin/node', 'no node on the PATH');
-  // A folder link made per shell (fnm's) is resolved, so a reboot that clears it can't stop the hook.
-  const fnm = { '/run/user/1/fnm_multishells/9_1/bin': '/home/u/.fnm/node-versions/v22/installation/bin', '/run/user/1/fnm_multishells/9_1/bin/node': '/home/u/.fnm/node-versions/v22/installation/bin/node', '/home/u/.fnm/node-versions/v22/installation/bin/node': '/home/u/.fnm/node-versions/v22/installation/bin/node' };
-  assert.equal(core.hookNodeOnPath({ path: '/run/user/1/fnm_multishells/9_1/bin', execPath: '/home/u/.fnm/node-versions/v22/installation/bin/node', realpath: p => fnm[p] ?? p, isFile: p => Object.hasOwn(fnm, p) }), '/home/u/.fnm/node-versions/v22/installation/bin/node');
   assert.deepEqual(JSON.parse(core.settingsText(toNamed.hooks)).PreToolUse, [{ matcher: core.CLAUDE_GUARD_MATCHER, hooks: [JSON.parse(core.settingsText(named))] }]);
 
   const userHook = { type: 'command', command: 'echo mine', timeout: 5 };
@@ -2197,7 +2189,7 @@ test('hardened hook entry shapes, planner transitions, and live settings checks 
   const overlay = core.readSettings(json({ permissions: { defaultMode: 'auto' } }));
   const claudeGroup = core.readSettings(json({ matcher: 'Bash|PowerShell|Agent', hooks: [JSON.parse(core.settingsText(posix))] }));
   const guardOpts = { entry: posix, key: posixKey, platform: 'linux', command: '/usr/bin/env' };
-  const mergedNoCompact = core.mergeSettings(new Map(), overlay, undefined, { window: 0, script: '/h/c.mjs', recorded: null, platform: 'linux' }, undefined, undefined, [], guardOpts);
+  const mergedNoCompact = core.mergeSettings(new Map(), overlay, undefined, { window: 0, scripts: { run: '/h/run.mjs', handoff: '/h/c.mjs', usage: '/h/u.mjs' }, recorded: null, platform: 'linux' }, undefined, undefined, [], guardOpts);
   assert.equal(mergedNoCompact.has('autoCompactWindow'), false);
   assert.equal(mergedNoCompact.get('hooks').get('PreToolUse').length, 1);
 
@@ -2211,9 +2203,9 @@ test('hardened hook entry shapes, planner transitions, and live settings checks 
   const wrongMatcherLive = core.readSettings(json({ hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [JSON.parse(core.settingsText(posix))] }] } }));
   assert.equal(core.entryDrift(entries, wrongMatcherLive).length, 1);
 
-  assert.equal(core.liveSettingsLines(mergedNoCompact, overlay, { window: 0, script: '/h/c.mjs', recorded: null, platform: 'linux' }, { key: posixKey, platform: 'linux', command: '/usr/bin/env' }).some(l => l.includes('did not install')), false);
-  assert.equal(core.liveSettingsLines(mergedNoCompact, overlay, { window: 0, script: '/h/c.mjs', recorded: null, platform: 'linux' }, null).some(l => l.includes('did not install: PreToolUse')), true);
-  assert.equal(core.liveSettingsLines(withSibling, overlay, { window: 0, script: '/h/c.mjs', recorded: null, platform: 'linux' }, { key: posixKey, platform: 'linux', command: '/usr/bin/env' }).some(l => l.includes('did not install: PreToolUse')), true);
+  assert.equal(core.liveSettingsLines(mergedNoCompact, overlay, { window: 0, scripts: { run: '/h/run.mjs', handoff: '/h/c.mjs', usage: '/h/u.mjs' }, recorded: null, platform: 'linux' }, { key: posixKey, platform: 'linux', command: '/usr/bin/env' }).some(l => l.includes('did not install')), false);
+  assert.equal(core.liveSettingsLines(mergedNoCompact, overlay, { window: 0, scripts: { run: '/h/run.mjs', handoff: '/h/c.mjs', usage: '/h/u.mjs' }, recorded: null, platform: 'linux' }, null).some(l => l.includes('did not install: PreToolUse')), true);
+  assert.equal(core.liveSettingsLines(withSibling, overlay, { window: 0, scripts: { run: '/h/run.mjs', handoff: '/h/c.mjs', usage: '/h/u.mjs' }, recorded: null, platform: 'linux' }, { key: posixKey, platform: 'linux', command: '/usr/bin/env' }).some(l => l.includes('did not install: PreToolUse')), true);
 });
 
 // #PACT-122 #PACT-119 C8: harness selection flags, copy set guard inclusion, rules table shape, and guard summary formatting.
@@ -2332,4 +2324,66 @@ test('PACT-264 C3: an Antigravity status line path with a space or an unsafe cha
   const ok = plan('/h/.pact/hooks/usage-pause.mjs');
   assert.equal(ok.op, 'set');
   assert.equal(ok.value.get('command'), 'node /h/.pact/hooks/usage-pause.mjs snapshot antigravity');
+});
+
+// PACT-361 C10: the two paths of the installing Node, over a table of what each path resolves to.
+test('PACT-361 C10: the hooks take a name that outlives a Node upgrade when one leads to the installing Node, and its real path otherwise', () => {
+  const node = (links, { execPath, path = '', platform = /** @type {NodeJS.Platform} */ ('linux') }) => core.installNode({
+    path, execPath, version: 'v26.1.0', platform,
+    realpath: p => { if (!Object.hasOwn(links, p)) throw new Error('ENOENT'); return links[p]; },
+    isFile: p => Object.hasOwn(links, p),
+  });
+  // Homebrew: the PATH's own link comes first, and another Node first on the PATH is passed over.
+  const cellar = '/opt/homebrew/Cellar/node/26/bin/node';
+  const brew = { [cellar]: cellar, '/opt/homebrew/bin': '/opt/homebrew/bin', '/opt/homebrew/bin/node': cellar, '/usr/bin': '/usr/bin', '/usr/bin/node': '/usr/bin/node' };
+  assert.deepEqual(node(brew, { execPath: cellar, path: 'rel:/opt/homebrew/bin/:/usr/bin' }), { real: cellar, stable: '/opt/homebrew/bin/node' }, 'a link that survives an upgrade');
+  assert.equal(node(brew, { execPath: cellar, path: '/usr/bin:/opt/homebrew/bin' }).stable, cellar, 'the first node is another Node');
+  assert.equal(node(brew, { execPath: cellar, path: '/nowhere' }).stable, cellar, 'no node on the PATH');
+  // fnm: a folder link made per shell is resolved, so a reboot that clears it can't stop the hook.
+  const fnmBin = '/home/u/.fnm/node-versions/v26/installation/bin';
+  const fnm = { '/run/user/1/fnm_multishells/9_1/bin': fnmBin, '/run/user/1/fnm_multishells/9_1/bin/node': `${fnmBin}/node`, [`${fnmBin}/node`]: `${fnmBin}/node` };
+  assert.equal(node(fnm, { execPath: `${fnmBin}/node`, path: '/run/user/1/fnm_multishells/9_1/bin' }).stable, `${fnmBin}/node`);
+  // Links beside the version folder, on Windows and elsewhere.
+  const winAt = name => `C:\\m\\node\\${name}\\node.exe`;
+  const posixAt = name => `/m/node/${name}/bin/node`;
+  for (const [platform, at] of /** @type {[NodeJS.Platform, (name: string) => string][]} */ ([['win32', winAt], ['linux', posixAt], ['darwin', posixAt]])) {
+    const real = at('26.1.0');
+    const pick = links => node({ [real]: real, ...links }, { execPath: real, platform }).stable;
+    assert.equal(pick({}), real, 'no link: the versioned path');
+    assert.equal(pick({ [at('26')]: real }), at('26'));
+    assert.equal(pick({ [at('26')]: real, [at('latest')]: real, [at('current')]: real, [at('global')]: real }), at('global'), 'the owner\'s own choice first');
+    assert.equal(pick({ [at('26')]: real, [at('latest')]: real, [at('current')]: real }), at('current'));
+    assert.equal(pick({ [at('26')]: real, [at('latest')]: real }), at('latest'));
+    assert.equal(pick({ [at('global')]: at('24.0.0'), [at('26')]: real }), at('26'), 'a link that leads elsewhere is passed over');
+    // Node started through the link: the real path is still the real one.
+    assert.deepEqual(node({ [real]: real, [at('global')]: real }, { execPath: at('global'), platform }), { real, stable: at('global') });
+    // An upgrade moves the link: the entry, and so Codex's trust, stays as it was.
+    const next = at('26.2.0');
+    assert.equal(node({ [next]: next, [at('global')]: next }, { execPath: next, platform }).stable, at('global'));
+  }
+  assert.equal(node({ '/m/bun': '/m/bun' }, { execPath: '/m/bun' }).stable, 'node', 'a program of another name is never recorded');
+});
+
+// PACT-361 C7: the hooks-file command's Node.
+test('PACT-361 C7: a Codex or Antigravity command names the Node bare with forward slashes, or plain node when a shell could misread its path', () => {
+  const lines = { weekly: '75', session: 'off' };
+  assert.equal(core.usageHookCommand('C:\\h\\run.mjs', lines, 'win32', 'C:\\m\\node\\global\\node.exe'), 'C:/m/node/global/node.exe "C:/h/run.mjs" --weekly 75 --session off');
+  assert.equal(core.usageHookCommand('/h/run.mjs', lines, 'linux', '/m/bin/node'), '/m/bin/node "/h/run.mjs" --weekly 75 --session off');
+  for (const bad of ['a b', 'a&b', 'a(b', 'é']) {
+    assert.equal(core.bareNode(`C:\\${bad}\\node.exe`, 'win32'), 'node', bad);
+    assert.equal(core.bareNode(`/${bad}/node`, 'linux'), 'node', bad);
+  }
+});
+
+// PACT-361 C6: the recorded Node is read out of each harness's own entry shape, and one path spelled two ways is named once.
+test('PACT-361 C6: a Node that is gone is found in the Claude Code, Codex and Antigravity entries', () => {
+  const command = 'C:/m/node.exe "C:/h/.pact/hooks/run.mjs" --weekly 75 --session off';
+  const claude = { key: 'hooks.PostToolUse', value: { command: 'C:\\m\\node.exe', args: ['C:\\h\\.pact\\hooks\\run.mjs', '--weekly', '75', '--session', 'off'] } };
+  const codex = { key: 'usage.codex.PostToolUse', value: { hooks: [{ command }] } };
+  const antigravity = { key: 'usage.antigravity.PreInvocation', value: { command } };
+  const gone = (...entries) => core.missingHookNodes(entries, () => false);
+  assert.deepEqual(gone(codex), ['C:/m/node.exe']);
+  assert.deepEqual(gone(antigravity), ['C:/m/node.exe']);
+  assert.deepEqual(gone(claude, codex, antigravity), ['C:\\m\\node.exe']);
+  assert.deepEqual(core.missingHookNodes([claude, codex, antigravity], () => true), []);
 });

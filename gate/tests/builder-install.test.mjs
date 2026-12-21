@@ -107,16 +107,17 @@ test('the auto-compact window the page saves installs: a set value reaches the s
   assert.match(set.rules, /Values set: auto-compact-window 600000\./);
   const live = JSON.parse(readFileSync(join(set.h, '.claude', 'settings.json'), 'utf8'));
   assert.equal(live.autoCompactWindow, 600000);
-  assert.deepEqual(live.hooks.Stop[0].hooks[0].args, [join(set.h, '.pact', 'hooks', 'compact-handoff.mjs'), '600000']);
+  assert.deepEqual(live.hooks.Stop[0].hooks[0].args, [join(set.h, '.pact', 'hooks', 'run.mjs'), '--handoff', '600000']);
   const off = L.startState();
   off.compact = 0;
   const gone = await installSaved(t, off);
   assert.match(gone.rules, /Values set: auto-compact-window 0\./);
   const none = JSON.parse(readFileSync(join(gone.h, '.claude', 'settings.json'), 'utf8'));
   assert.equal(Object.hasOwn(none, 'autoCompactWindow'), false);
-  // The usage hook keeps its own switch, on by default: no hook left calls the window's script.
-  const calls = Object.values(none.hooks ?? {}).flat().flatMap(g => g.hooks).map(h => h.args?.[0]);
-  assert.equal(calls.some(a => a === join(gone.h, '.pact', 'hooks', 'compact-handoff.mjs')), false, JSON.stringify(none.hooks));
+  // The usage hook keeps its own switch, on by default: no hook left carries the window's arguments.
+  const calls = Object.values(none.hooks ?? {}).flat().flatMap(g => g.hooks).map(h => h.args ?? []);
+  assert.ok(calls.some(a => a.includes('--weekly')), 'the usage hook is there');
+  assert.equal(calls.some(a => a.includes('--handoff')), false, JSON.stringify(none.hooks));
   assert.equal(existsSync(join(gone.h, '.pact', 'hooks', 'compact-handoff.mjs')), false);
 });
 

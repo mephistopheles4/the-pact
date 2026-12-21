@@ -590,6 +590,8 @@ test('PACT-247: Antigravity flat PreInvocation hook installs flat, migrates lega
   const lookalike = { type: 'command', command: `${cmd} --extra`, timeout: 15 };
   const near = core.guardMerge(read(JSON.stringify({ 'pact-usage': { PreInvocation: [lookalike] } })), { want: [wantFlat()] });
   assert.match(near.warnings.join('\n'), /another hook there names the pact's usage-pause\.mjs/);
+  const nearRun = core.guardMerge(read(JSON.stringify({ 'pact-usage': { PreInvocation: [{ ...lookalike, command: 'node "/h/.pact/hooks/run.mjs" --weekly 75 --session off --extra' }] } })), { want: [wantFlat()] });
+  assert.match(nearRun.warnings.join('\n'), /another hook there names the pact's/);
   for (const bad of ['{"pact-usage": []}', '{"pact-usage": {"PreInvocation": {}}}']) {
     assert.throws(() => core.guardMerge(read(bad), { want: [wantFlat()] }), { rule: 'hooks-shape' }, bad);
   }

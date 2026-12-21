@@ -342,13 +342,13 @@ async function main() {
   const checked = core.matchCopySet(seamLines, core.expectedCopySet(staged.keys(), on, toolsOn, window > 0, taken, wired.length > 0, claudeGuardOn, usage), staged, commit);
   const overlayBytes = readFileSync(live(stage, core.OVERLAY_REL));
   const checkedOverlay = core.checkOverlay(seamLines, io.sha256(overlayBytes), staged.get(core.OVERLAY_REL), overlayBytes.toString('utf8'));
-  // After the hash check, and only then: the hook script's path and the window replace the overlay's two tokens.
-  const hookScript = join(home, ...core.HOOK_SCRIPT_REL.split('/'));
-  const usageScript = join(home, ...core.USAGE_SCRIPT_REL.split('/'));
+  // After the hash check, and only then: the Node, the script, the window and the lines replace the overlay's tokens.
+  const hookScripts = { run: join(home, ...core.RUN_SCRIPT_REL.split('/')), handoff: join(home, ...core.HANDOFF_SCRIPT_REL.split('/')), usage: join(home, ...core.USAGE_SCRIPT_REL.split('/')) };
+  const usageScript = hookScripts.usage;
   const lines = core.usageLines(parsed);
-  // The usage hook's path and lines replace its three tokens, in the same place; statusLine's token is the usage plan's.
-  const hooked = window > 0 ? core.fillHooks(checkedOverlay, home, hookScript, window, process.platform) : checkedOverlay;
-  const overlay = usage ? core.fillUsage(hooked, home, usageScript, lines, process.platform) : hooked;
+  // PACT-361: the Node this install runs under, by the paths the hooks and Codex's rules file take; statusLine's token is the usage plan's.
+  const node = core.installNode({ path: ctx.env.PATH ?? '', execPath: process.execPath, version: process.version, platform: process.platform, realpath: realpathSync, isFile: io.isFile });
+  const overlay = core.fillHooks(checkedOverlay, home, { script: hookScripts.run, node: node.stable, window, lines: usage ? lines : null }, process.platform);
   say(`Check: passed on commit ${commit}`);
   say("Not checked: what the pact's files say. The gate checks install mechanics only; vet the pact as you would any skill.");
   // Before every other warning (#262, S8). A project install never edits a part.
@@ -543,7 +543,7 @@ async function main() {
   const cleanerPath = literalHomePath(home, '.pact/tools/cleaner.mjs', process.platform);
   const cleanerWanted = toolsOn.includes('cleaner') && taken.some(h => h.id === 'codex');
   const cleanerPlain = !linkIn(cleanerRel) && (!io.present(live(home, cleanerRel)) || io.isFile(live(home, cleanerRel)));
-  const cleanerText = cleanerWanted && cleanerPath.isLiteral && cleanerPlain ? core.codexCleanerRulesText(cleanerPath.text, process.execPath) : null;
+  const cleanerText = cleanerWanted && cleanerPath.isLiteral && cleanerPlain ? core.codexCleanerRulesText(cleanerPath.text, node.real) : null;
   const cleanerNow = cleanerPlain ? io.readOptional(live(home, cleanerRel))?.toString('utf8') ?? null : null;
   const cleanerWill = cleanerText !== null && cleanerText !== cleanerNow;
   const cleanerOff = cleanerText === null && cleanerNow !== null ? [cleanerRel] : [];
@@ -574,11 +574,12 @@ async function main() {
   let changes = [];
   let notes = [];
   // #482: the hooks and the window, merged by key.
-  const compact = { window, script: hookScript, recorded: record ? record.autoCompactWindow : null, platform: process.platform };
+  const compact = { window, scripts: hookScripts, recorded: record ? record.autoCompactWindow : null, platform: process.platform };
   let compactBlock = claude ? [`auto-compact-window: ${window > 0 ? `on, ${window} tokens` : 'off'}`] : [];
   // The usage hook, on Claude Code only while it is in; with it taken out, the pact's hooks and statusLine go.
   const usagePlan = { on: usage && Boolean(claude), script: usageScript, platform: process.platform, ...lines };
   let usageLinesOut = [];
+  let hookLinesOut = [];
   let claudeGuardOp = null;
   let claudeGuardGroup = null;
   const mergeTools = claude ? toolsOn : [];
@@ -624,8 +625,9 @@ async function main() {
       if (claude) notes = core.liveSettingsLines(liveSettings, overlay, compact, claudeGuardOn ? { key: claudeGuardKey, platform: process.platform, command: claudeGuardCmd } : null, usagePlan);
     }
     changes = [...core.settingsChanges(liveSettings, applied, deny, askPlan, identity), ...plain.drop.map(k => `  - ${k}`)];
-    compactBlock = core.compactLines(liveSettings, applied, compact);
+    compactBlock = core.compactLines(liveSettings, compact);
     usageLinesOut = core.usageBlock(liveSettings, applied, usagePlan);
+    hookLinesOut = core.hookLines(liveSettings, applied, compact);
   }
   const settingsWill = settings !== null && settings.startsWith('would');
   // Codex's config.toml: an older install's shell policy line goes (a one-time cleanup), and Codex's gh environment
@@ -679,11 +681,11 @@ async function main() {
   const lastEntries = claudeRecorded.filter(e => e.path === settingsRel);
   const entries = settingsRel === null || liveSettings === null
     ? claudeRecorded
-    : claude ? core.settingsEntries({ harness: claude.id, path: settingsRel, merged, deny: deny.record.cleanerDeny, keyedDeny: Object.fromEntries(Object.entries(deny.record).filter(([k]) => k !== 'cleanerDeny')), ask: askPlan.record, identityEnv: identity.record, window, hooks: core.hooksFor(overlay.get('hooks'), core.pathKey(hookScript, process.platform), process.platform), hash: io.sha256, overlayKeys: plain.record, claudeGuard: claudeGuardGroup, usage: usagePlan.on ? { hooks: core.usageHooksFor(overlay.get('hooks'), usageScript, process.platform), key: core.pathKey(usageScript, process.platform), platform: process.platform } : null }) : [];
+    : claude ? core.settingsEntries({ harness: claude.id, path: settingsRel, merged, deny: deny.record.cleanerDeny, keyedDeny: Object.fromEntries(Object.entries(deny.record).filter(([k]) => k !== 'cleanerDeny')), ask: askPlan.record, identityEnv: identity.record, window, hooks: overlay.get('hooks'), hash: io.sha256, overlayKeys: plain.record, claudeGuard: claudeGuardGroup, usage: usagePlan.on ? { key: core.pathKey(usageScript, process.platform), platform: process.platform } : null }) : [];
   const settingsDrift = liveSettings === null ? [] : core.entryDrift(lastEntries.filter(e => !core.OVERLAY_KEYS.includes(e.key) && !core.retiredEntryGone(e, liveSettings)), liveSettings);
   // The guard's hook, one keyed merge per hooks file.
   // The usage hook beside it in each hooks file of a harness that is in, while usage-pause is on.
-  const usageCommand = core.usageHookCommand(usageScript, lines, process.platform);
+  const usageCommand = core.usageHookCommand(hookScripts.run, lines, process.platform, node.stable);
   const usageWired = usage && usageCommand !== null ? taken.filter(h => core.builtParts(h).guard) : [];
   const hooks = core.guardPlans(guardRecorded, [
     ...wired.map(h => ({ harness: h.id, path: h.hooks.file, format: h.hooks.format, command: core.guardCommand({ script: join(home, ...core.guardScriptRel(h.hooks.format).split('/')), platform: process.platform, systemRoot: ctx.env.SystemRoot }) })),
@@ -709,6 +711,9 @@ async function main() {
   }
   core.checkLinks(links);
   const hooksWill = hooks.filter(f => f.changed);
+  // PACT-361: a hooks file's command names the Node bare, or plain node where a shell could misread its path.
+  const nodeUnquotable = node.stable !== 'node' && core.bareNode(node.stable, process.platform) === 'node';
+  const nodesGone = core.missingHookNodes(record ? record.entries : [], io.isFile);
   const drift = [...p.drift, ...links.drift.map(d => d.line), ...settingsDrift, ...hooks.flatMap(f => f.drifted.map(d => d.line))];
   const lastConfig = record ? record.config : new Map();
   const targetsText = list => JSON.stringify(list);
@@ -745,9 +750,11 @@ async function main() {
       if (settingsWill) for (const l of changes) say(l);
       for (const l of compactBlock) say(l);
       for (const l of usageLinesOut) say(l);
+      for (const l of hookLinesOut) say(l);
       if (claudeGuardOp) say(`  hook PreToolUse: ${claudeGuardOp}`);
       for (const l of notes) say(l);
     }
+    if (nodeUnquotable && usageWired.some(w => w.id === id)) say(core.HOOK_NODE_NOTE);
     for (const f of hooks.filter(f => [...f.want, ...f.recorded].some(w => w.harness === id))) for (const l of core.guardLines(f, id)) say(l);
     if (id === 'codex' && policyText !== undefined) say(core.SHELL_POLICY_DRY_LINE);
     if (id === 'codex') for (const l of codexBlock) say(l);
@@ -756,6 +763,7 @@ async function main() {
   if (policyText !== undefined && !ids.includes('codex')) say(core.SHELL_POLICY_DRY_LINE);
   if (!ids.includes('codex')) for (const l of codexBlock) say(l);
   for (const l of identityBlock) say(l);
+  for (const gone of nodesGone) for (const l of core.hookNodeGoneLines(gone)) say(l);
   if (cleanerLines.length) say('Codex and the cleaner:');
   for (const l of cleanerLines) say(l);
   if (guardOn) say(core.guardRulesLine(rules, { identity: identitySwitch }));
@@ -867,9 +875,19 @@ async function main() {
   const hooksEarly = hooksWill.filter(f => !f.want.length || !f.addedKeys.length);
   for (const f of hooksEarly) writeHooks(f);
   // PACT-186: the gh environment's keys go before its files, so GH_CONFIG_DIR never names a missing folder.
-  // The usage hook's entries and statusLine go before usage-pause.mjs; off, its block lists nothing but what goes.
-  const usageLeaving = !usagePlan.on && usageLinesOut.length > 1;
+  // The usage hook's arguments and statusLine go before usage-pause.mjs; off, its block lists nothing but what goes.
+  const usageLeaving = !usagePlan.on && (usageLinesOut.length > 1 || p.delete.includes(core.USAGE_SCRIPT_REL));
   const settingsEarly = settingsWill && (claudeGuardOp === 'removed' || ghLeaving || usageLeaving);
+  const put = (rel, source, sha256, harnessId) => {
+    const bytes = renderedWorkflows.has(rel) ? renderedWorkflows.get(rel).buf : readFileSync(live(stage, source));
+    io.writeReplacing(live(home, rel), bytes);
+    files.set(rel, { harness: harnessId, sha256 });
+    writeRecord();
+    say(`installed ${rel}`);
+  };
+  // The scripts the entries start are written before settings that name them (PACT-361).
+  const placed = settingsEarly ? [...changed].filter(rel => rel.startsWith(core.HOOKS_DEST)) : [];
+  for (const rel of placed) put(rel, sourceOf.get(rel), repoFiles.get(rel), owner(rel));
   if (settingsEarly) {
     writeSettings(settingsFile, core.settingsText(merged));
     entriesNow = ghLeaving || usageLeaving ? entries : entriesNow.filter(e => e.key !== 'hooks.PreToolUse');
@@ -913,14 +931,7 @@ async function main() {
   }
   // The shim folder an older install left goes once empty, and the gh config folder with the gh environment.
   for (const rel of core.GH_ENV_FOLDERS) if (!ghEnv || rel !== '.pact/gh-config') io.removeIfEmpty(live(home, rel));
-  const put =(rel, source, sha256, harnessId) => {
-    const bytes = renderedWorkflows.has(rel) ? renderedWorkflows.get(rel).buf : readFileSync(live(stage, source));
-    io.writeReplacing(live(home, rel), bytes);
-    files.set(rel, { harness: harnessId, sha256 });
-    writeRecord();
-    say(`installed ${rel}`);
-  };
-  for (const rel of changed) put(rel, sourceOf.get(rel), repoFiles.get(rel), owner(rel));
+  for (const rel of changed) if (!placed.includes(rel)) put(rel, sourceOf.get(rel), repoFiles.get(rel), owner(rel));
   // PACT-290: the packages, after their manifest and lockfile, from the cache the checks filled, offline.
   if (depsWill) {
     const failed = io.swapDeps({ depsHome, stageDeps, want: depsTree, env: npmEnv, cli: npmCli });

@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import * as core from '../install-core.mjs';
@@ -1009,7 +1009,7 @@ test('PACT-350: with the cleaner on and Codex in, the apply writes a rules file 
   assert.deepEqual([...text.matchAll(/^ {4}pattern = (.+),$/gm)].map(m => JSON.parse(m[1])), [['node', path, 'show']]);
   assert.deepEqual([...text.matchAll(/^ {4}decision = (.+),$/gm)].map(m => JSON.parse(m[1])), ['allow']);
   // Codex reads a path to any file named node as node, unless the file says which paths count.
-  assert.deepEqual([...text.matchAll(/^host_executable\(name = "node", paths = (.+)\)$/gm)].map(m => JSON.parse(m[1])), [[process.execPath]]);
+  assert.deepEqual([...text.matchAll(/^host_executable\(name = "node", paths = (.+)\)$/gm)].map(m => JSON.parse(m[1])), [[realpathSync(process.execPath)]]);
   const rules = readFileSync(at(h, '.codex/AGENTS.md'), 'utf8');
   assert.ok([path, `'${path}'`].some(p => rules.includes(`node ${p} show`)), 'the rules line gives the form the rule allows');
   const again = await installInProcess(repo, h);

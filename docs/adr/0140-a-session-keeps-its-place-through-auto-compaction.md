@@ -1,5 +1,7 @@
 # A session keeps its place through auto-compaction
 
+> Superseded in part, 2026-12-21 (`PACT-361`): the hook entries start Node by its full path, not bare `node`, and one entry an event runs this hook and the usage hook ([log](../log/2026-12-21-one-direct-node-start-runs-both-hooks.md)).
+
 Every install and every cloud session now sets Claude Code's auto-compact window to 400000 tokens and installs one hook script, `pact/hooks/compact-handoff.mjs`, called from five hook entries in `settings.json` (#482). The `auto-compact-window` setting moves the window or, at `0`, turns all of it off; the cloud has no Off. The settings overlay carries the hooks block, and `hooks` is no longer a banned key in seam A or the install.
 
 This reverses the part of #34 (2026-10-01, "Hold the settings overlay to an exact allow-list") that banned `hooks` in the overlay so that no change to the overlay could make every session run a command. It also records two choices the owner made for this change.

@@ -319,7 +319,8 @@ test('#482 C8: a session_id outside [A-Za-z0-9-], a missing transcript and bad J
   const { createHash } = await import('node:crypto');
   const overlay = core.readSettings(readFileSync(join(REPO, 'pact', 'settings.overlay.json'), 'utf8'));
   const home = join('/', 'tmp', 'claude-home');
-  const inside = join(home, '.pact', 'hooks', 'compact-handoff.mjs');
+  const inside = join(home, '.pact', 'hooks', 'run.mjs');
+  const fill = script => ({ script, node: '/opt/n/bin/node', window: 500000, lines: null });
   const hash = b => createHash('sha256').update(b).digest('hex');
   const cfg = hash('cfg');
   const digest = hash(Buffer.from(`user ${cfg}\n`, 'ascii')).slice(0, 12);
@@ -328,9 +329,9 @@ test('#482 C8: a session_id outside [A-Za-z0-9-], a missing transcript and bad J
   const projectLines = ['RENDERED ' + hash('r'), 'CONFIG none', 'PROJECT ' + hash('p'), `DIGEST ${digest}`, 'VALUE auto-compact-window 300000', 'RESULT: pass'];
   const elsewhere = join('/', 'tmp', 'elsewhere', 'compact-handoff.mjs');
   const rows = [
-    { id: 'script-outside-the-home', run: () => core.fillHooks(overlay, home, elsewhere, 500000, 'linux'), fails: 'hook-script-path', why: 'the script path is checked to sit under the home folder' },
-    { id: 'script-in-a-sibling-folder', run: () => core.fillHooks(overlay, home, join('/', 'tmp', 'claude-home-evil', 'x.mjs'), 500000, 'linux'), fails: 'hook-script-path', why: 'a folder whose name starts with the home\'s is not under it' },
-    { id: 'script-is-the-home-itself', run: () => core.fillHooks(overlay, home, home, 500000, 'linux'), fails: 'hook-script-path', why: 'under the home, not the home' },
+    { id: 'script-outside-the-home', run: () => core.fillHooks(overlay, home, fill(elsewhere), 'linux'), fails: 'hook-script-path', why: 'the script path is checked to sit under the home folder' },
+    { id: 'script-in-a-sibling-folder', run: () => core.fillHooks(overlay, home, fill(join('/', 'tmp', 'claude-home-evil', 'x.mjs')), 'linux'), fails: 'hook-script-path', why: 'a folder whose name starts with the home\'s is not under it' },
+    { id: 'script-is-the-home-itself', run: () => core.fillHooks(overlay, home, fill(home), 'linux'), fails: 'hook-script-path', why: 'under the home, not the home' },
     { id: 'window-below-the-range', run: () => parse(lines('99999')), fails: 'render-unknown-line', why: 'the renderer reports only windows the install takes' },
     { id: 'window-above-the-range', run: () => parse(lines('1000001')), fails: 'render-unknown-line', why: 'one step past the top' },
     { id: 'window-off-the-step', run: () => parse(lines('410001')), fails: 'render-unknown-line', why: 'steps of 10000 from 100000' },
@@ -338,17 +339,17 @@ test('#482 C8: a session_id outside [A-Za-z0-9-], a missing transcript and bad J
     { id: 'window-negative', run: () => parse(lines('-1')), fails: 'render-unknown-line', why: 'no sign' },
     { id: 'window-with-no-configuration', run: () => parse(['RENDERED ' + hash('r'), 'DIFF ' + hash('d'), 'CONFIG none', 'VALUE auto-compact-window 600000', 'COMMANDS none', 'COMMANDS_OFF none', 'TOOLS none', 'RESULT: pass']), fails: 'render-none-extras', why: 'a value needs a configuration to come from' },
     { id: 'window-in-a-project-render', run: () => core.parseProjectRenderLines(projectLines, hash), fails: 'project-render-unknown-line', why: 'a project render never reports the window' },
-    { id: 'hook-script-already-there', run: () => core.checkNewPaths(new Map([[core.HOOK_SCRIPT_REL, hash('x')]]), { files: [] }, () => ({ exists: true })), fails: 'unlisted-live', why: 'a file the pact did not write is never laid over' },
+    { id: 'hook-script-already-there', run: () => core.checkNewPaths(new Map([[core.HANDOFF_SCRIPT_REL, hash('x')]]), { files: [] }, () => ({ exists: true })), fails: 'unlisted-live', why: 'a file the pact did not write is never laid over' },
   ];
   test('the install\'s checks for the window and the hook script: base passes', () => {
-    const filled = core.fillHooks(overlay, home, inside, 500000, 'linux');
+    const filled = core.fillHooks(overlay, home, fill(inside), 'linux');
     const hook = filled.get('hooks').get('Stop')[0].get('hooks')[0];
-    assert.deepEqual(hook.get('args'), [inside, '500000']);
-    assert.equal(hook.get('command'), 'node');
+    assert.deepEqual(hook.get('args'), [inside, '--handoff', '500000']);
+    assert.equal(hook.get('command'), '/opt/n/bin/node');
     assert.equal(parse(lines('600000')).values.get('auto-compact-window'), '600000');
     assert.equal(core.compactWindow(parse(lines(null))), 400000);
     assert.equal(core.compactWindow(parse(lines('0'))), 0);
-    core.checkNewPaths(new Map([[core.HOOK_SCRIPT_REL, hash('x')]]), { files: [{ path: core.HOOK_SCRIPT_REL }] }, () => ({ exists: true }));
+    core.checkNewPaths(new Map([[core.HANDOFF_SCRIPT_REL, hash('x')]]), { files: [{ path: core.HANDOFF_SCRIPT_REL }] }, () => ({ exists: true }));
   });
   for (const r of rows) {
     test(`the install's checks for the window and the hook script: ${r.id}`, () => {
@@ -365,9 +366,9 @@ test('#482: the default window is one number in the renderer and the install, an
   assert.equal(core.AUTO_COMPACT_DEFAULT, def);
   assert.equal(core.compactWindowOk(min) && core.compactWindowOk(max) && core.compactWindowOk(off), true);
   assert.equal(core.compactWindowOk(min - step) || core.compactWindowOk(max + step) || core.compactWindowOk(min + 1), false);
-  assert.deepEqual([...core.PACT_HOOKS], ['compact-handoff', 'usage-pause']);
+  assert.deepEqual([...core.PACT_HOOKS], ['compact-handoff', 'usage-pause', 'run']);
   assert.deepEqual([...seamPactHooks], [...core.PACT_HOOKS], 'the gate checks the same pact hooks the install writes');
   const overlay = JSON.parse(readFileSync(join(REPO, 'pact', 'settings.overlay.json'), 'utf8'));
   assert.deepEqual(Object.keys(overlay.hooks), [...core.HOOK_EVENTS]);
-  assert.equal(core.HOOK_SCRIPT_REL, '.pact/hooks/compact-handoff.mjs');
+  assert.equal(core.HANDOFF_SCRIPT_REL, '.pact/hooks/compact-handoff.mjs');
 });

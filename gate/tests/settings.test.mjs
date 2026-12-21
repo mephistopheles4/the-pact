@@ -379,7 +379,8 @@ test("the install's retired ask rules are the pact's old rules, exactly", () => 
 // The hook script and --compact: seam A's core on a rendered stage, with the given arguments after the stage root.
 const HOOK = 'pact/hooks/compact-handoff.mjs';
 const USAGE_HOOK = 'pact/hooks/usage-pause.mjs';
-const withHook = extra => ({ [HOOK]: realHook(), [USAGE_HOOK]: realHook('usage-pause'), ...extra });
+const RUN_HOOK = 'pact/hooks/run.mjs';
+const withHook = extra => ({ [HOOK]: realHook(), [USAGE_HOOK]: realHook('usage-pause'), [RUN_HOOK]: realHook('run'), ...extra });
 const NONE = ['--commands', 'none', '--tools', 'none', '--usage', 'off', '--harness', 'claude:rules+agents+commands'];
 {
   const run = ({ files, argv }, t) => {
@@ -419,17 +420,20 @@ const NONE = ['--commands', 'none', '--tools', 'none', '--usage', 'off', '--harn
   };
   const compactLine = new RegExp(`^INSTALL [0-9a-f]{64} ${HOOK.replaceAll('.', '\\.')} \\.pact/hooks/compact-handoff\\.mjs$`, 'm');
   const usageLine = new RegExp(`^INSTALL [0-9a-f]{64} ${USAGE_HOOK.replaceAll('.', '\\.')} \\.pact/hooks/usage-pause\\.mjs$`, 'm');
-  test('--compact on lists only compact-handoff for install at .pact/hooks', t => {
+  const runLine = /^INSTALL [0-9a-f]{64} pact\/hooks\/run\.mjs \.pact\/hooks\/run\.mjs$/m;
+  test('--compact on lists compact-handoff and run, not usage-pause, for install at .pact/hooks', t => {
     const out = listed(t, 'on', 'off');
     assert.match(out, compactLine);
+    assert.match(out, runLine);
     assert.doesNotMatch(out, /usage-pause/);
   });
-  test('--usage on lists only usage-pause for install at .pact/hooks', t => {
+  test('--usage on lists usage-pause and run, not compact-handoff, for install at .pact/hooks', t => {
     const out = listed(t, 'off', 'on');
     assert.match(out, usageLine);
+    assert.match(out, runLine);
     assert.doesNotMatch(out, /compact-handoff/);
   });
-  test('both flags off stage nothing of either script', t => assert.doesNotMatch(listed(t, 'off', 'off'), /compact-handoff|usage-pause/));
+  test('both flags off stage nothing of any script', t => assert.doesNotMatch(listed(t, 'off', 'off'), /pact\/hooks/));
 }
 
 // PACT-152 C12: --usage, its argument and its script.
@@ -443,7 +447,7 @@ const NONE = ['--commands', 'none', '--tools', 'none', '--usage', 'off', '--harn
   const ARGS = ['--commands', 'none', '--tools', 'none', '--compact', 'off', '--harness', 'claude:rules+agents+commands'];
   const base = () => ({ files: withHook(), argv: [...ARGS, '--usage', 'on'] });
   const rows = [
-    { id: 'no-script', plant: b => ({ ...b, files: { [HOOK]: realHook() } }), fails: ['hooks-not-in-pact'], says: /--usage on, but the stage holds no pact\/hooks\/usage-pause\.mjs/, why: '--usage on needs its script in the stage' },
+    { id: 'no-script', plant: b => ({ ...b, files: { [HOOK]: realHook(), [RUN_HOOK]: realHook('run') } }), fails: ['hooks-not-in-pact'], says: /--usage on, but the stage holds no pact\/hooks\/usage-pause\.mjs/, why: '--usage on needs its script in the stage' },
     { id: 'usage-missing', plant: b => ({ ...b, argv: ARGS }), fails: ['usage-arg'], why: 'the flag never defaults' },
     { id: 'usage-twice', plant: b => ({ ...b, argv: [...b.argv, '--usage', 'on'] }), fails: ['usage-arg'], why: 'given twice, even the same' },
     { id: 'usage-other-value', plant: b => ({ ...b, argv: [...ARGS, '--usage', 'yes'] }), fails: ['usage-arg'], why: 'on or off' },
