@@ -83,15 +83,14 @@ test('PACT-361 C5: one hook throwing, or its file gone, leaves the other\'s outp
   }
 });
 
-test('PACT-361 C5: what a hook told is written down only after the output', async t => {
+test('PACT-361 C5: what a hook told is written down only after the output', t => {
   const ctx = setup(t);
-  // A state write that hangs: the text is already out when the harness stops the process.
-  writeFileSync(join(ctx.hooks, 'compact-handoff.mjs'), "import { writeFileSync } from 'node:fs';\nexport const hook = () => ({ out: null, done: () => { writeFileSync(new URL('./done', import.meta.url), ''); for (;;); } });\n");
-  const env = { ...process.env };
-  delete env.NODE_OPTIONS;
-  const r = spawnSync(process.execPath, [join(ctx.hooks, 'run.mjs'), ...HANDOFF, ...USAGE], { input: payload(ctx, 'PostToolUse'), encoding: 'utf8', env, timeout: 5000, killSignal: 'SIGKILL' });
+  // Stopped inside the first state write, as a harness stops a hook past its timeout: the text must be out already.
+  writeFileSync(join(ctx.hooks, 'compact-handoff.mjs'), "import { writeFileSync } from 'node:fs';\nexport const hook = () => ({ out: null, done: () => { writeFileSync(new URL('./done', import.meta.url), ''); process.kill(process.pid, 'SIGKILL'); } });\n");
+  const r = start(ctx, 'run.mjs', [...HANDOFF, ...USAGE]);
+  assert.notEqual(r.code, 0, 'the process was stopped');
   assert.ok(existsSync(join(ctx.hooks, 'done')), 'the state write started');
-  assert.match(context({ out: r.stdout }).additionalContext, /^Your weekly usage/);
+  assert.match(context(r).additionalContext, /^Your weekly usage/);
   assert.equal(existsSync(ctx.heard), false, 'the usage hook has not written that it told');
 });
 

@@ -2729,7 +2729,10 @@ export function guardMerge(live, { drop = [], want = [] }, platform = /** @type 
     }
     if (wanted) {
       if (!held) kept.splice(place < 0 ? kept.length : place, 0, wanted.group);
-      if (kept.some(g => g !== wanted.group && hooksOf(g).some(h => isMap(h) && !ours.has(canonical(h)) && typeof h.get('command') === 'string' && h.get('command').includes('.pact') && h.get('command').includes(script)))) warnings.push(`another hook there names the pact's ${script} and differs from the pact's; it is left as it is.`);
+      // An older install's usage entry named usage-pause.mjs itself (before PACT-361).
+      const scripts = name === 'pact-usage' ? [script, 'usage-pause.mjs'] : [script];
+      const others = kept.filter(g => g !== wanted.group).flatMap(hooksOf).filter(h => isMap(h) && !ours.has(canonical(h)) && typeof h.get('command') === 'string' && h.get('command').includes('.pact')).map(h => h.get('command'));
+      for (const s of scripts) if (others.some(c => c.includes(s))) warnings.push(`another hook there names the pact's ${s} and differs from the pact's; it is left as it is.`);
       if (format === 'antigravity' && isMap(holder) && holder.get('enabled') === false) warnings.push(name === 'pact-usage' ? `${top} is switched off there ("enabled": false), so the usage hook doesn't run; the pact leaves that setting as it is.` : `${top} is switched off there ("enabled": false), so the harness runs unguarded; the pact leaves that setting as it is.`);
       if (!held) {
         if (!added.includes(format)) added.push(format);
