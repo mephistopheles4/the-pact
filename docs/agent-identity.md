@@ -168,7 +168,10 @@ token, a key or a file's content.
 - **Outside each sandbox, with no prompt.** Inside Codex's sandbox gh and
   git's credential helper can't reach gh-app-auth, so for Codex the install
   writes `~/.codex/rules/pact-identity.rules`: `gh app-auth exec --repo …` and
-  `git push`, `git fetch` and `git pull` run outside the sandbox. For
+  `git push`, `git fetch` and `git pull` run outside the sandbox. The file
+  also keeps Codex's rules on `git` and `gh`, yours included, to the plain
+  names. If you have a rule of your own that must cover a call by full path,
+  a `forbidden` one included, give that path in its pattern. For
   Antigravity it sets two grants in `~/.gemini/config/config.json`, for its gh
   form on a repository under your account and for push, fetch and pull in its
   git form, each run outside its sandbox, and drops any grant naming the
