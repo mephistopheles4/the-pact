@@ -29,7 +29,9 @@
     // 24 findings: 19 are the README's and the brand page's own HTML,
     // allowed below; 5 were placeholders such as <n> that GitHub swallowed
     // as tags, now in code spans.
-    "MD033": { "allowed_elements": ["p", "img", "b", "details", "summary"] },
+    // h1, i and a are for the README's centred top (PACT-367): Markdown
+    // can't be centred on GitHub. 3 findings without them, all there.
+    "MD033": { "allowed_elements": ["p", "img", "b", "details", "summary", "h1", "i", "a"] },
     // 6 findings, fences with no language; fixed.
     "MD040": true,
     // 2 findings, files with no final newline; fixed.
