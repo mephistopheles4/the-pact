@@ -7,7 +7,7 @@ PACT-371 asked which of the gate's slow tests each earn their time. The owner ap
 - **The harness keeps a dry run's hash,** by commit, so the apply after it needs no second dry run. A stale hash still refuses.
 - **Only one test starts the real `icacls`,** in `antigravity-sandbox.test.mjs`, on Windows. Every other install test gets a stand-in's answer.
 - **The smoke install runs the real `npm ci` three times,** not four. The last dry run keeps the real npm, because only that shows the installed packages read as unchanged.
-- **The project install tests call the installer in process,** but for two that check what git and Node are pointed at.
+- **The project install tests call the installer in process,** all but four, which start the real bootstrap: two check what git and Node are pointed at, one applies from a dirty tree, and one changes the temp folder.
 
 ## What it saved
 
