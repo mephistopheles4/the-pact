@@ -80,7 +80,8 @@ To change a playbook the pact ships, do steps 1, 2 and 4 with that playbook's ow
 - **The Sensitive route column** in Social Media Post says what to check before
   publishing. In Website it sends that part to Software Delivery. A playbook of your own with that column gets the
   [sensitive-work list](install.md#updating-later) above its stage table when it
-  installs; leave the list out of the block. It offers the security pair only where
+  installs; leave the list out of the block, and never copy an installed
+  file back as one. It offers the security pair only where
   its own table says so.
 
 ## Sensitive work as settings

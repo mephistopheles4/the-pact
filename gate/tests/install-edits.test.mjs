@@ -155,7 +155,7 @@ test('the sensitive key installs its list into every shipped workflow file, and 
   configure(h, `${JSON.stringify({ schema: 1, base: 'default', sensitive: { items: ['auth', 'payments'], tier: 'Thorough', plan: 'my-model, high', build: 'executor model, medium', stage: 'Test' } })}\n`);
   const dry = await installInProcess(repo, h);
   assert.equal(dry.code, 0, dry.out);
-  assert.match(dry.stdout, /^ {2}the sensitive work list changes the shipped workflow playbook website: sha256 [0-9a-f]{64}\r?$/m, dry.out);
+  assert.match(dry.stdout, /^ {2}the sensitive-work list changes the shipped workflow playbook website: sha256 [0-9a-f]{64}\r?$/m, dry.out);
   // The default's own Software Delivery copy is not the person's, so the route is said to be unshown.
   assert.match(dry.stdout, /^ {2}WARN: the sensitive key sets a plan, build or stage .*\r?\n {2}NEXT: /m, dry.out);
   const r = await installInProcess(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(dry)] });
@@ -165,14 +165,17 @@ test('the sensitive key installs its list into every shipped workflow file, and 
   assert.match(again.stdout, /^Nothing to do\.\r?$/m, again.out);
 });
 
-// PACT-374 C7: a renderer that read another workflow file than the commit's is stopped, with the way out.
-test('bad case: a shipped workflow file changed from other bytes than the commit\'s refuses, and -Apply writes nothing', async t => {
-  const repo = makeRepo(t, root => plantRenderer(root, '`SHIPPED-WORKFLOW ${w.id} ${w.blockHash} ', `\`SHIPPED-WORKFLOW \${w.id} ${'0'.repeat(64)} `));
+// PACT-374 C7: a filled workflow file that is not what the renderer reported, or that it filled from other bytes than the commit's.
+for (const [what, from, to, says] of [
+  ['filled from other bytes than the commit\'s', '${w.blockHash} ${w.renderedHash}`));\n  // One SKILL', '${"0".repeat(64)} ${w.renderedHash}`));\n  // One SKILL', "a shipped workflow playbook the renderer changed is not the commit's"],
+  ['whose bytes are not the reported ones', '${w.blockHash} ${w.renderedHash}`));\n  // One SKILL', '${w.blockHash} ${"0".repeat(64)}`));\n  // One SKILL', "the rendered workflow playbook's hash does not match the one the renderer reported"],
+]) test(`bad case: a shipped workflow file ${what} refuses, and -Apply writes nothing`, async t => {
+  const repo = makeRepo(t, root => plantRenderer(root, from, to));
   const h = home(t);
   configure(h, `${JSON.stringify({ schema: 1, sensitive: { items: ['auth'], tier: 'Thorough', plan: 'planning model, high', build: 'executor model, medium' } })}\n`);
   const r = await installInProcess(repo, h, { apply: true, extra: ['--rendered-hash', 'a'.repeat(64)] });
   refused(r);
-  assert.match(r.stdout, /^REFUSED: a shipped workflow playbook the renderer changed is not the commit's\. Nothing was changed\.\r?\nNEXT: /m, r.out);
+  assert.match(r.stdout, new RegExp(`^REFUSED: ${says}\\. Nothing was changed\\.\\r?\\nNEXT: `, 'm'), r.out);
   assert.ok(!existsSync(join(h, '.pact', 'workflows')));
 });
 

@@ -886,6 +886,14 @@ test('a builder file\'s parts load into its page; the page saves only the parts 
   assert.deepEqual([kept.title, kept.lenses[2].asks, Object.keys(kept).sort()], ['Mine', 'Who needs what, unsaid?', ['base', 'lenses', 'schema', 'title', 'yours']]);
 });
 
+// PACT-374 C8: the Results section shows each workflow file with the list in it, as the install writes it.
+test('stub page: Results shows each workflow file with the sensitive-work list', () => {
+  const P = bootPage();
+  const shown = P.find(openSettings(P), n => n.tag === 'pre').map(n => n.textContent);
+  const list = compileParts(DEFAULT_PARTS).sensitive;
+  assert.deepEqual(shown.filter(text => text.includes(`\n\n${list}\n\n| Stage |`)).map(text => text.split('\n')[0]), ['# Software Delivery', '# Social Media Post', '# Website']);
+});
+
 // PACT-374 C3: one label changed on the page is saved as the key, with no workflow copy; with a stage changed too the copy holds no
 // list, so a later label change still reaches the installed file.
 test('a label change saves the sensitive key and no workflow copy; a stage change saves a copy without the list, which the next label change still reaches', () => {
@@ -3023,6 +3031,11 @@ test('PACT-142: DEFAULT_PARTS.playbooks compiles routing index and deterministic
     'pbakaus/impeccable',
     '| Stage | Quick | Standard | Thorough | Sensitive route | Lenses offered, and when | Skills, and when | Other ways out |',
   ]) assert.ok(social.includes(needle), `missing ${needle}`);
+
+  // PACT-374 C9: when each playbook offers the security pair.
+  const pairs = i => DEFAULT_PARTS.playbooks[i].graph.offers.filter(o => o.on && ['adversarial-lens', 'data-lens'].every(a => o.agents.includes(a))).map(o => `${o.stage}: ${o.when}`);
+  assert.deepEqual(pairs(1), ['polish-and-check: sensitive', 'polish-and-check: sensitive-declined']);
+  assert.deepEqual(pairs(2), ['check: sensitive-declined']);
 
   // skipAt precedes cells overrides cleanly.
   const skipped = copyParts(DEFAULT_PARTS);

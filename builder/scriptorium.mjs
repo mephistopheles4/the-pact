@@ -370,13 +370,13 @@ function tiedSections(existing, own) {
   return [...new Set(had.filter(n => typeof n === 'string' && !now.includes(n)))];
 }
 
-/** Whether a compiled playbook is the pact's own: the shipped file holds the sensitive work list, a compiled one never does (PACT-374). */
+/** Whether a compiled playbook is the pact's own: the shipped file holds the sensitive-work list, a compiled one never does (PACT-374). */
 const isShipped = b => (PACT.workflows || {})[b.id] === installedPlaybook(b.text, PACT.parts.defaults);
 
-/** Each workflow file as the install writes it, the sensitive work list in it, with what a save does with it. */
+/** Each workflow file as the install writes it, the sensitive-work list in it, with what a save does with it. */
 function shownPlaybooks(state) {
   syncPlaybooks(state.parts);
-  const note = b => (!isShipped(b) ? `edited: saved via blocks/workflow-${b.id}.md` : sensitiveChanged(state.parts) ? 'the default, with your sensitive work list: saved as settings' : 'the default');
+  const note = b => (!isShipped(b) ? `edited: saved via blocks/workflow-${b.id}.md` : sensitiveChanged(state.parts) ? 'the default, with your sensitive-work list: saved as settings' : 'the default');
   return compilePlaybooks(state.parts).map(b => ({ id: b.id, text: installedPlaybook(b.text, state.parts), note: note(b) }));
 }
 
@@ -2762,7 +2762,7 @@ function workflowEditor(host, state, changed, opts = {}) {
     const books = shownPlaybooks(state);
     const out = compileParts(state.parts);
     return [
-      el('p', { class: 'vl-annot', text: 'The text each part becomes in your rules file, and the playbooks in ~/.pact/workflows/. The sensitive work list goes into each playbook that has the sensitive route.' }),
+      el('p', { class: 'vl-annot', text: 'The text each part becomes in your rules file, and the playbooks in ~/.pact/workflows/. The sensitive-work list goes into each playbook that has the sensitive route.' }),
       ...PACT.parts.marks.filter(m => m !== 'sensitive').flatMap(m => [el('div', { class: 'file-head' }, el('span', { class: 'section-title', text: m }), el('span', { class: 'vl-annot', text: out[m] === PACT.parts.text[m] ? 'the default' : 'edited: saved as a replace edit' })), el('pre', { class: 'vl-tool-code', text: out[m] })]),
       ...books.flatMap(b => [el('div', { class: 'file-head' }, el('span', { class: 'section-title', text: `workflows/${b.id}.md` }), el('span', { class: 'vl-annot', text: b.note })), el('pre', { class: 'vl-tool-code', text: b.text })]),
       el('h2', { text: 'What compiles to nothing' }),

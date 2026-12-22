@@ -69,7 +69,7 @@
 // The sensitive key (PACT-155) reaches no rules text but the notice. Its labels and tier fill the
 // sensitive work paragraph of every workflow with a Sensitive route column (PACT-374, fillSensitive in
 // shared.mjs): the shipped ones, read from the workflows/ folder beside the source, the configuration's,
-// and a stage table a workflow edit puts inline. The stage table shows its models and stage. An edit of
+// and a stage table a workflow edit puts inline. Software Delivery's stage table shows its models and stage. An edit of
 // `sensitive` applies to that paragraph; one that replaces or removes it beside the key is refused.
 // Any other edit applies to an open part only: the notice slot, a setting's part and a tool's part are refused by name.
 // Block text is re-indented to the part's mark line, so text inside a move
@@ -119,7 +119,7 @@
 // removed and every other byte unchanged. A line that is not an open-mark line
 // passes through as it is.
 //
-// It writes two files into the output folder (a third per agent setting, see below), which must be an empty folder
+// It writes two files into the output folder, plus one per agent setting and one per workflow file it changes or adds, which must be an empty folder
 // that is not a link: OUTPUT_NAME, the rendered rules file, and DIFF_NAME, a
 // unified diff from the no-configuration render to this render (empty when no
 // configuration applies). The diff is built from the parts the render changed,
@@ -143,7 +143,8 @@
 //                                          BASE default <sha256 of the default file>   (with a base)
 //                                          An EDIT or WORKFLOW line ends in " default" when the base gave it.
 //                                          SENSITIVE-ROUTE unshown   (the key's plan, build or stage is not the
-//                                          pact's own, and the file has no software-delivery workflow to show it)
+//                                          pact's own, and the file has no software-delivery workflow and no
+//                                          inline stage table with the route to show it)
 //                                          SENSITIVE-KEPT inline | workflow <id>   (one per paragraph the owner
 //                                          typed, which the key or edit in effect left as it is)
 //   COMMANDS none, empty, or the configuration's commands list, comma-joined, in PACT_COMMANDS order
@@ -1867,7 +1868,7 @@ function run(argv, report) {
     // The person's sections first, then the default's for the rest; the digest and the lines keep this order.
     const allEdits = base ? [...own, ...base.edits] : own;
     const sensitive = checked.sensitive ?? base?.sensitive ?? null;
-    // PACT-374: the sensitive work list goes into each workflow with the route, wherever its text comes from.
+    // PACT-374: the sensitive-work list goes into each workflow with the route, wherever its text comes from.
     const sensitiveEdit = allEdits.find(e => e.mark === 'sensitive') ?? null;
     const kept = [];
     const fill = (text, name) => {
@@ -1902,7 +1903,9 @@ function run(argv, report) {
     const retiredLines = edits.flatMap(e => (e.retired ?? []).map(a => `RETIRED-NAME block ${e.mark} ${a}`));
     head.push(`CONFIG user ${hash}`, `DIGEST ${digest}`, ...values.map(([k, v]) => `VALUE ${k} ${valueText(v)}`), ...editLines, ...retiredLines, ...same.map(m => `SAME-AS-DEFAULT ${m}`));
     if (sensitive) head.push(checked.sensitive ? 'SENSITIVE set' : 'SENSITIVE set default');
-    if (checked.sensitive && routeDiffers(checked.sensitive) && !ownWorkflows.some(w => w.id === 'software-delivery')) head.push('SENSITIVE-ROUTE unshown');
+    // The person's own stage table is theirs to match to the key.
+    const ownTable = ownWorkflows.some(w => w.id === 'software-delivery') || own.some(e => e.mark === 'workflow' && e.lines?.some(l => /\|\s*sensitive route\s*\|/i.test(l)));
+    if (checked.sensitive && routeDiffers(checked.sensitive) && !ownTable) head.push('SENSITIVE-ROUTE unshown');
     head.push(...kept.map(k => `SENSITIVE-KEPT ${k}`));
     if (base) head.push(`BASE default ${base.hash}`);
     // A retired setting's line follows the VALUE lines (#564). It is put in after the push, which the gate tests plant faults by anchoring on.

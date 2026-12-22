@@ -151,12 +151,13 @@ This section covers installing the pact itself, not other packages or tools.
      or the read before posting; and the posting procedure read before any
      post. A lens offer and the tier are checkpoints.
   2. **The sensitive-work default:** the list (auth, crypto and data
-     migrations) in the paragraph above each shipped workflow file's stage
-     table, for work directly on a label, not work that only touches it; the
-     label and why said in the tier proposal whenever work matches, and the
-     sensitive route recommended there; and the security pair the stage tables
-     offer, once more when I don't take the route: at Test in Software
-     Delivery, at Polish & Check in Social Media Post and at Check in Website.
+     migrations) stands above each shipped workflow file's stage table, and
+     covers work directly on a label, not work that only touches it. When work
+     matches, the tier proposal says which label and why, and recommends the
+     sensitive route. Software Delivery and Social Media Post offer the
+     security pair on the route. When I don't take the route, the pair is
+     offered once: at Test in Software Delivery, at Polish & Check in Social
+     Media Post and at Check in Website.
      The route and that offer are checkpoints. A session's own pick on a list
      match takes both. Labels under "Sensitive work" in a project's
      instructions are added to the list there; a project never takes one away.

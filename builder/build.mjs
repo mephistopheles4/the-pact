@@ -583,7 +583,8 @@ export function pactData(root) {
   }
   const compiled = compileParts(DEFAULT_PARTS);
   partText.sensitive = compiled.sensitive;
-  for (const m of PART_MARKS) if (compiled[m] !== partText[m]) fail(`builder/parts.mjs's default ${m} no longer compiles to the ${m} part in pact/rules.md`);
+  // The playbook check below holds the sensitive one.
+  for (const m of PART_MARKS) if (m !== 'sensitive' && compiled[m] !== partText[m]) fail(`builder/parts.mjs's default ${m} no longer compiles to the ${m} part in pact/rules.md`);
   const wfDir = join(root, 'pact', 'workflows');
   const workflows = {};
   if (existsSync(wfDir)) {

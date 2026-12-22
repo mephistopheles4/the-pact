@@ -177,11 +177,12 @@ test('C5, C8, C9, C29: one apply writes each harness its own render, binds every
   assert.doesNotMatch(dry.stdout, /does not build Antigravity/);
   passed(await applyBoundInProcess(repo, h, { fresh: true }));
 
-  // PACT-155 C4: the labels and the route reach every harness's rules file.
+  // PACT-374 C1, C3: no harness's rules file holds the list; the workflow files, which every harness reads, hold the labels.
   for (const f of ['.claude/CLAUDE.md', '.codex/AGENTS.md', '.gemini/AGENTS.md']) {
     const flat = lf(read(h, f)).replace(/\s+/g, ' ');
-    assert.ok(flat.includes('auth and payments') && !flat.includes('crypto'), f);
+    assert.ok(!/payments|data migrations|Labels under "Sensitive work"/.test(flat), f);
   }
+  for (const id of ['software-delivery', 'social-media-post', 'website']) assert.match(lf(read(h, `.pact/workflows/${id}.md`)), /^\*\*Sensitive work:\*\* auth and payments, and any label/m, id);
   const rules = read(h, '.codex/AGENTS.md');
   assert.match(rules, /^Here the planning model is `gpt-6\.2-sol`, the executor model `gpt-6\.2-sol` and the light model `gpt-6\.2-sol`\.$/m);
   assert.doesNotMatch(rules, /\b(?:Opus|Sonnet|Haiku)\b|<!-- pact:(?:if|unless|end -->|models)/);

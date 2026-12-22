@@ -573,7 +573,7 @@ parts:
   default's later changes don't reach it until you save from the
   Scriptorium, which drops it so the part follows the default. A project install never takes the
   default. The default's workflow names skills on the stages only, and it
-  leaves the sensitive-work list and its route to the pact's own. It names no skill sources, so the dry run shows
+  leaves the sensitive-work list and its route to the pact's own text. It names no skill sources, so the dry run shows
   no `skills:` block and nothing is fetched. A session uses a skill only if
   you installed it, or if a repo you work in carries one of that name.
 - **`WARN: SECURITY DEFAULTS:`.** Shown before every other warning when your
@@ -589,7 +589,7 @@ parts:
   guard that the rule "A guard names its attacker" leaves out.
   The `sensitive` key counts as an edit to that part. The line names the parts you edit and says whether your configuration
   changed since the last install. Read those parts in the rendered rules file,
-  and the workflow files' changes, the sensitive-work list among them, in
+  and the sensitive-work list and the other workflow changes in
   `config.diff` (`--review-folder` writes both out), before you install. Only your home
   configuration may edit them; a project's `.claude/pact-config.json` may
   edit no part. A project may hold its own `qualities` list, which takes the
@@ -961,16 +961,19 @@ The `sensitive` key holds your labels
 (`items`), the route's `tier`, `plan` and `build`, and the `stage` that offers
 the security pair once more (Test when left out). `items` holds 1 to 20 labels,
 each one line of at most 60 characters with no comma, colon or bar; `plan` and
-`build` are each a model and an effort, such as `planning model, high`. The install
-writes the labels and the tier into the `Sensitive work` paragraph above the stage
-table of every workflow with a `Sensitive route` column, yours and the pact's. It
-names each shipped file it changes. The pact's own wording goes
-around them, so a change to it reaches you at the next install. The stage
-table shows the models and the stage, so when the key sets those by hand and you
-have no Software Delivery copy, the dry run warns that no session sees them. A
-paragraph you typed into a workflow yourself stays, and the dry run warns that the
-key doesn't reach it. A project can't set the key: it adds
+`build` are each a model and an effort, such as `planning model, high`. A project can't set the key: it adds
 labels under "Sensitive work" in its instructions.
+
+The install writes the labels and the tier into the `Sensitive work` paragraph
+above the stage table of every workflow with a `Sensitive route` column, yours and
+the pact's. The pact's own wording goes around them, so a change to it reaches you
+at the next install. The dry run names each shipped file it changes, and warns in
+two cases:
+
+- **You set a plan, build or stage by hand,** and you have no stage table of your
+  own. The pact's table doesn't show them, so no session sees them.
+- **You typed a `Sensitive work` paragraph into a workflow yourself.** It stays, and
+  the key doesn't reach it.
 
 An edit of the `sensitive` part applies to that paragraph. Text
 added after it (`add-after`) can stand beside the key; an edit

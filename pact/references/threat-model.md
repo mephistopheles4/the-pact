@@ -8,7 +8,8 @@ change, before you sort a finding as security, write a guard, or bring me a
 security ruling.
 
 1. **Read the threat model first,** its boundaries before its classes. With
-   none, the workflow's sensitive-work list decides and steps 2 to 5 don't apply. With
+   none, the workflow's sensitive-work list (above the stage table in
+   `~/.pact/workflows/<id>.md`) decides and steps 2 to 5 don't apply. With
    no list of boundaries, use its scope's in-scope lines as the boundaries
    and the controls it names.
 2. **Place the finding on a boundary:** where something comes in from

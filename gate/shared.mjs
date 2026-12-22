@@ -173,7 +173,7 @@ function safePath(rel) {
 
 const MARKER_RE = /^ *<!-- pact:(begin|end) ([a-z][a-z0-9-]*) -->$/;
 
-// ---------------------------------------------------------------- the sensitive work list
+// ---------------------------------------------------------------- the sensitive-work list
 
 /** "a", "a and b", "a, b and c". */
 function listJoin(xs) {
@@ -202,19 +202,21 @@ const SENSITIVE_PROJECT_LINE = 'Labels under "Sensitive work" in the project\'s 
 
 /**
  * The sensitive work paragraph a workflow file carries above its stage table
- * (PACT-374): one line, and the one home of its wording. The route's models
- * and stage are the table's to show.
+ * (PACT-374): one line, and the one home of its wording. Software Delivery's
+ * table shows the route's models and the stage of the later offer.
  * @param {{ items: readonly string[], tier: string }} setting
  */
 function sensitiveParagraph(setting) {
   return `${SENSITIVE_LEAD} ${listJoin(setting.items)}, and any label under "Sensitive work" in the project's instructions. It means work directly on them, not work that only touches them. When the work matches, say which label and why in the tier proposal, and recommend the sensitive route, at the ${setting.tier} tier; I take it or not.`;
 }
 
+// The owner's own paragraph may be a list item, or hold its colon outside the bold.
+const SENSITIVE_LEAD_RE = /^\s*(?:[-*+]\s+)?\*\*Sensitive work(?::\*\*|\*\*:)/;
 const TABLE_RULE_RE = /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/;
 
 /**
  * A workflow's text with the sensitive work paragraph above its stage table:
- * the first table with a `Sensitive route` column. Without one, the text is
+ * the first table with a `Sensitive route` column, outside a code fence. Without one, the text is
  * returned as it is. The pact's own paragraph is filled with `setting`, a
  * missing one is added, and one the owner typed stays: `kept` says so.
  * `edit` is a saved edit of the `sensitive` part, which applies to the
@@ -225,9 +227,15 @@ const TABLE_RULE_RE = /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/;
  */
 function fillSensitive(text, setting = null, edit = null) {
   const lines = text.split('\n');
-  const table = lines.findIndex((l, i) => l.split('|').some(c => c.trim().toLowerCase() === 'sensitive route') && l.includes('|') && TABLE_RULE_RE.test(lines[i + 1] ?? ''));
+  const fenced = new Set();
+  let open = false;
+  lines.forEach((l, i) => {
+    if (/^\s*(?:```|~~~)/.test(l)) open = !open;
+    else if (open) fenced.add(i);
+  });
+  const table = lines.findIndex((l, i) => !fenced.has(i) && l.split('|').some(c => c.trim().toLowerCase() === 'sensitive route') && l.includes('|') && TABLE_RULE_RE.test(lines[i + 1] ?? ''));
   if (table < 0) return { text, kept: false };
-  const at = lines.findIndex(l => l.startsWith(SENSITIVE_LEAD));
+  const at = lines.findIndex((l, i) => !fenced.has(i) && SENSITIVE_LEAD_RE.test(l));
   if (at >= 0 && lines[at] !== sensitiveParagraph(SENSITIVE_OWN)) return { text, kept: true };
   const paragraph = sensitiveParagraph(setting ?? SENSITIVE_OWN);
   const block = edit?.lines ?? [];

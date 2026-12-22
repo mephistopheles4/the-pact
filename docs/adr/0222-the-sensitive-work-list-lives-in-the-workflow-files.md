@@ -4,7 +4,7 @@ PACT-374. Amends [0065](0065-lenses-are-offers-and-the-sensitive-route-is-recomm
 
 ## Decision
 
-The sensitive-work section and the line on a project's labels leave [`pact/rules.md`](../../pact/rules.md). Each workflow whose stage table has a `Sensitive route` column carries one paragraph above that table: the labels, the project's labels, and the tier the route counts as. The table shows the route's models, its lenses and the later offer.
+The sensitive-work section and the line on a project's labels leave [`pact/rules.md`](../../pact/rules.md). Each workflow whose stage table has a `Sensitive route` column carries one paragraph above that table: the labels, the project's labels, and the tier the route counts as. Each table shows its own lenses and later offer; Software Delivery's shows the route's models.
 
 - **The install fills it in.** `config.json` keeps the `sensitive` key, with the same fields and limits. The renderer writes the key's labels and tier into every workflow with the column: the shipped files, the person's own, and a stage table an edit puts in the rules file. A saved workflow copy never holds the paragraph.
 - **A saved edit of the `sensitive` part follows it.** `replace`, `add-after` and `remove` apply to the paragraph. After a `replace` or a `remove`, one sentence keeps the project's labels.

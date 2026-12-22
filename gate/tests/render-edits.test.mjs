@@ -14,6 +14,7 @@ import { stage } from './payload.mjs';
 import { GATE, OFFER, RENDER, REPO, applyDiff, assertFails, assertPasses, editPart, failRules, lastLine, moduleResult, plainAgent, withOffer, withoutOpenMarks } from './text.mjs';
 import { read, tempDir, writeTree } from './tree.mjs';
 import { renderStage, runCore, runSeamA } from './gate-run.mjs';
+import { fillSensitive } from '../shared.mjs';
 
 const WIN = process.platform === 'win32';
 const SOURCE = join(REPO, 'pact', 'rules.md');
@@ -55,7 +56,7 @@ function render(t, home, src = SOURCE, { fault, faultFile } = {}) {
     Object.assign(env, { PACT_FAULT: fault, PACT_FAULT_LOG: log, PACT_FAULT_FILE: faultFile ?? 'block' });
     pre.push('--import', pathToFileURL(join(REPO, 'gate', 'tests', 'fixtures', 'render-faults.mjs')).href);
   }
-  const r = spawnSync(process.execPath, [...pre, RENDER, src, dir, home], { encoding: 'utf8', env });
+  const r = spawnSync(process.execPath, [...pre, RENDER, src, dir, home], { encoding: 'utf8', env, timeout: 60_000 });
   const get = n => {
     try {
       return readFileSync(join(dir, n));
@@ -624,7 +625,7 @@ test('a block\'s text never reaches the renderer\'s output lines on a pass', t =
   assert.ok(r.bytes.toString('utf8').includes(`\n${C} text.`));
 });
 
-// ------------------------------------------------------------ the sensitive work list (PACT-155, PACT-374)
+// ------------------------------------------------------------ the sensitive-work list (PACT-155, PACT-374)
 
 const SENSITIVE = { items: ['auth', 'payments', 'personal data'], tier: 'Thorough', plan: 'planning model, high', build: 'executor model, medium', stage: 'Test' };
 const sensitiveHome = (t, over = {}, edits = [], blocks = {}, more = {}) => homeWith(t, { schema: 1, sensitive: { ...SENSITIVE, ...over }, edits, ...more }, blocks);
@@ -651,12 +652,14 @@ test('the sensitive key fills its labels and tier into every shipped workflow fi
     const want = shipped(id).replace(OWN_LIST, () => listed('auth, payments and personal data', 'Standard'));
     assert.equal(workflowOut(r, id), want, id);
     assert.ok(r.stdout.split('\n').includes(`SHIPPED-WORKFLOW ${id} ${sha256(shipped(id))} ${sha256(want)}`), r.stdout);
+    assert.ok(r.diff.toString('utf8').includes(`+++ configured/workflow: ${id}\n`), id);
   }
   assert.doesNotMatch(r.bytes.toString('utf8'), /payments/);
   const diff = r.diff.toString('utf8');
   assert.ok(diff.includes(`\n-${OWN_LIST}\n+${listed('auth, payments and personal data', 'Standard')}\n`), diff);
 });
 
+// No claim: the dry run must not name a file as changed when its bytes are the shipped ones.
 test('a key that sets the pact\'s own list changes and reports no shipped file', t => {
   const r = render(t, sensitiveHome(t, { items: ['auth', 'crypto', 'data migrations'] }));
   assert.equal(r.code, 0, r.out);
@@ -677,6 +680,7 @@ for (const [op, want] of [
   for (const id of SHIPPED) assert.equal(workflowOut(r, id), shipped(id).replace(OWN_LIST, () => want), id);
 });
 
+// PACT-374 C5
 test('the sensitive key takes an add-after edit beside it: the filled list, then the added text', t => {
   const r = render(t, sensitiveHome(t, {}, [{ mark: 'sensitive', op: 'add-after', file: 'more.md' }], { 'more.md': 'Payments also need a second look.\n' }));
   assert.equal(r.code, 0, r.out);
@@ -696,8 +700,12 @@ test('a person\'s workflow with a Sensitive route column gets the list once; one
   assert.match(r.stdout, new RegExp(`^WORKFLOW routed routed\\.md ${sha256(routed)} ${sha256(filled)}$`, 'm'));
   const again = render(t, homeWith(t, { schema: 1, workflows }, { 'plain.md': plain, 'routed.md': filled }));
   assert.equal(workflowOut(again, 'routed'), filled);
+  // A table inside a code fence is an example, not the stage table.
+  const fence = `\`\`\`\n${ROUTE_TABLE}\n\`\`\`\n\n`;
+  assert.equal(fillSensitive(`${fence}${ROUTE_TABLE}\n`).text, `${fence}${OWN_LIST}\n\n${ROUTE_TABLE}\n`);
 });
 
+// PACT-374 C4
 test('an inline stage table in a workflow edit gets the list, with the key\'s labels', t => {
   const r = render(t, sensitiveHome(t, {}, [{ mark: 'workflow', op: 'replace', file: 'w.md' }], { 'w.md': `${ROUTE_TABLE}\n` }));
   assert.equal(r.code, 0, r.out);
@@ -713,19 +721,37 @@ test('a list typed by hand stays, and is reported when a key or an edit would ha
   assert.equal(workflowOut(r, 'mine'), typed);
   assert.match(r.stdout, /^SENSITIVE-KEPT inline$/m);
   assert.match(r.stdout, /^SENSITIVE-KEPT workflow mine$/m);
+  for (const lead of ['**Sensitive work**: ', '- **Sensitive work:** ']) assert.equal(fillSensitive(typed.replace('**Sensitive work:** ', lead), SENSITIVE).kept, true, lead);
   const quiet = render(t, homeWith(t, { schema: 1, ...more }, { 'mine.md': typed }));
   assert.equal(quiet.code, 0, quiet.out);
   assert.doesNotMatch(quiet.stdout, /SENSITIVE-KEPT/);
 });
 
-test('a key whose route the stage table does not show is reported, unless the person has a Software Delivery copy', t => {
+// PACT-374 C6
+test('a key whose route the stage table does not show is reported, unless the person has a stage table of their own', t => {
   const copy = { workflows: [{ id: 'software-delivery', file: 'sd.md' }] };
   for (const over of [{ plan: 'my-plan, low' }, { build: 'my-model, medium' }, { stage: 'Build' }]) {
     const r = render(t, sensitiveHome(t, over));
     assert.match(r.stdout, /^SENSITIVE-ROUTE unshown$/m, JSON.stringify(over));
     assert.doesNotMatch(render(t, sensitiveHome(t, over, [], { 'sd.md': `${ROUTE_TABLE}\n` }, copy)).stdout, /SENSITIVE-ROUTE/);
   }
-  assert.doesNotMatch(render(t, sensitiveHome(t)).stdout, /SENSITIVE-ROUTE/);
+  // The pact's own route is quiet, with the stage left out too; so is an inline stage table, which is the person's.
+  assert.doesNotMatch(render(t, sensitiveHome(t, { stage: undefined })).stdout, /SENSITIVE-ROUTE/);
+  const inline = render(t, sensitiveHome(t, { plan: 'my-plan, low' }, [{ mark: 'workflow', op: 'replace', file: 'w.md' }], { 'w.md': `${ROUTE_TABLE}\n` }));
+  assert.equal(inline.code, 0, inline.out);
+  assert.doesNotMatch(inline.stdout, /SENSITIVE-ROUTE/);
+});
+
+// PACT-374 C3: the shipped files are read as strictly as any other input.
+test('bad case: a shipped workflow file with a hidden character refuses a sensitive key', t => {
+  const root = tempDir(t);
+  mkdirSync(join(root, 'workflows'));
+  writeFileSync(join(root, 'rules.md'), readFileSync(SOURCE));
+  writeFileSync(join(root, 'workflows', 'website.md'), `# Web\u200bsite\n\n${ROUTE_TABLE}\n`);
+  const r = render(t, sensitiveHome(t), join(root, 'rules.md'));
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.stdout, /^FAIL [a-z-]+: pact\/workflows\/website\.md/m);
+  assert.equal(r.bytes, null);
 });
 
 // PACT-155 C5, one bad case per family: the shape, a label, the route's words, and the key beside an edit that takes the part away.

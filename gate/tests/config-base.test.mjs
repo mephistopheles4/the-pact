@@ -62,7 +62,7 @@ test('with base and no edits, each section is the default\'s, read from the defa
   assert.ok(r.text.includes(defBlock('cost-limits.md').toString('utf8').split('\n')[2]), 'the default\'s cost-limits row is in the render');
   assert.match(r.text, /Parts edited: tiers \(default\), cost-limits \(default\)\./);
   assert.match(r.text, /with the pact's default as its base/);
-  // The default's own copy never holds the sensitive work list; the render adds it (PACT-374).
+  // The default's own copy never holds the sensitive-work list; the render adds it (PACT-374).
   const block = defBlock('workflow-software-delivery.md').toString('utf8');
   assert.doesNotMatch(block, /\*\*Sensitive work:/);
   const [before, list] = r.workflows.get('workflow-software-delivery.md').split(/^(\*\*Sensitive work:.*\n\n)/m);

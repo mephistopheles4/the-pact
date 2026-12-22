@@ -7,6 +7,7 @@ PACT-374. The owner asked why the rules file has a sensitive section when Script
 - `gate/shared.mjs`: `sensitiveParagraph` holds the wording, and `fillSensitive` puts it into a workflow's text. The renderer, the builder and the page share both.
 - `gate/render-core.mjs`, `gate/install-core.mjs`, `gate/install-run.mjs`: the `sensitive` key and a saved edit of that part reach the workflow files. New lines: `SHIPPED-WORKFLOW`, `SENSITIVE-KEPT` and `SENSITIVE-ROUTE`. New refusals: `render-sensitive` and `workflow-source-hash`. The dry run warns when a paragraph typed by hand keeps the key out, and when the key sets a model or stage no table shows.
 - `builder/`: a save writes the key and never the paragraph; the page shows the workflow files as the install writes them.
+- `pact/review.md`: the lens brief carries the list, which a lens can no longer find in the rules file.
 - `evals/cases/auth`: the case reads the Software Delivery file, and no longer allows for the repeated offer. It has not been run since.
 - [ADR 0222](../adr/0222-the-sensitive-work-list-lives-in-the-workflow-files.md) records the choice and its cost.
 

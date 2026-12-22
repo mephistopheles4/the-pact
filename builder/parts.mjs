@@ -511,7 +511,7 @@ export function sensitiveSetting(p) {
 /** Whether `p` sets a sensitive list or route other than the pact's own, which a save writes as the `sensitive` key. */
 export const sensitiveChanged = p => JSON.stringify(sensitiveSetting(p)) !== JSON.stringify(SENSITIVE_OWN);
 
-/** A compiled playbook as the install writes it: with the sensitive work list of `p` in it (PACT-374). */
+/** A compiled playbook as the install writes it: with the sensitive-work list of `p` in it (PACT-374). */
 export const installedPlaybook = (text, p) => fillSensitive(text, sensitiveSetting(p)).text;
 
 /** The stages in the order the work takes them: along the default ways on from the first, then any not reached, in list order. */
@@ -612,7 +612,7 @@ export function compileWorkflowGraph(g, p) {
 
 /**
  * Compile one playbook entry into its standalone markdown playbook file, ending in a line feed.
- * This is the saved form: it never holds the sensitive work list, which the install adds (installedPlaybook).
+ * This is the saved form: it never holds the sensitive-work list, which the install adds (installedPlaybook).
  */
 export function compilePlaybook(pb, p) {
   const whenLine = String(pb.when || '').trim().replace(/\.+$/, '');

@@ -1131,7 +1131,7 @@ export function parseRenderLines(lines, { project, hash }) {
   if (commandsOffAt !== commandsAt + 1 || toolsAt !== commandsOffAt + 1) refuse('render-unknown-line', "the renderer's COMMANDS_OFF and TOOLS lines do not follow its COMMANDS line in order.");
   if (commands.some(c => commandsOff.includes(c))) refuse('render-unknown-line', 'the renderer printed a line the install does not read.');
   if (skills.length > SKILL_PATHS_MAX) refuse('render-skill-count', `the renderer reported more than ${SKILL_PATHS_MAX} skill paths.`);
-  if ((shippedWorkflows.length || sensitiveKept.length || sensitiveRouteUnshown) && !sensitive && !edits.has('sensitive')) refuse('render-sensitive', 'the renderer reported a change to the sensitive work list that no key and no edit asks for.');
+  if ((shippedWorkflows.length || sensitiveKept.length || sensitiveRouteUnshown) && !sensitive && !edits.has('sensitive')) refuse('render-sensitive', 'the renderer reported a change to the sensitive-work list that no key and no edit asks for.');
   const config = configs[0];
   if (project && config.kind !== 'none') refuse('render-project-config', "the stage's render on a project install read a configuration.");
   if (config.kind === 'none') {
@@ -4766,7 +4766,12 @@ export const SECURITY_PARTS = Object.freeze(['tiers', 'sensitive', 'workflow', '
 export function securityDefaultsLine(parsed, record) {
   const parts = SECURITY_PARTS.filter(p => parsed.edits.has(p) || (p === 'workflow' && parsed.workflows.length > 0) || (p === 'sensitive' && parsed.sensitive));
   if (!parts.length) return null;
-  const read = `read those parts in the rendered rules file${parts.includes('sensitive') || parts.includes('workflow') ? ', and the workflow files\' changes in config.diff,' : ''} before you install`;
+  // The sensitive-work list stands in the workflow files, not in the rules file (PACT-374).
+  const where = [
+    ...(parts.some(p => p !== 'sensitive') ? ['those parts in the rendered rules file'] : []),
+    ...(parts.includes('sensitive') || parts.includes('workflow') ? ["the workflow files' changes in config.diff"] : []),
+  ];
+  const read = `read ${where.join(', and ')}${where.length > 1 ? ',' : ''} before you install`;
   if (parsed.config.kind === 'default') {
     // The record holds the default's digest, and no configuration file, when the last install rendered the default.
     const lastDefault = record && record.digest && !record.config.size;
@@ -4844,15 +4849,15 @@ export function configBlock(parsed, rulesHash, record, ids = []) {
   if (parsed.sensitive) out.push(`  WARN: ${by(parsed.sensitive === 'default' ? 'default' : 'user')} sets the sensitive list and route.`);
   if (parsed.edits.get('sensitive')?.op === 'replace') out.push("  WARN: the sensitive part is your own copy of its text, so a change to the pact's wording doesn't reach it; build your Scriptorium page again and save from it to keep your list and route as settings instead.");
   for (const w of parsed.workflows) out.push(`  WARN: ${by(w.source)} sets workflow playbook ${w.id}.`);
-  for (const w of parsed.shippedWorkflows) out.push(`  the sensitive work list changes the shipped workflow playbook ${w.id}: sha256 ${w.renderedSha256}`);
+  for (const w of parsed.shippedWorkflows) out.push(`  the sensitive-work list changes the shipped workflow playbook ${w.id}: sha256 ${w.renderedSha256}`);
   if (parsed.sensitiveKept.length) {
     const kept = parsed.sensitiveKept.map(id => (id === null ? 'the inline stage table' : `workflow playbook ${id}`));
-    out.push(`  WARN: your sensitive work list doesn't reach ${kept.join(', ')}: the text there holds a "Sensitive work:" paragraph of its own.`);
-    out.push('  NEXT: to let your list in, take that paragraph out of the block file; to keep it, do nothing.');
+    out.push(`  WARN: your sensitive-work settings don't reach ${kept.join(', ')}: the text there holds a "Sensitive work:" paragraph of its own.`);
+    out.push('  NEXT: to let them in, take that paragraph out of the block file; to keep it, do nothing.');
   }
   if (parsed.sensitiveRouteUnshown) {
     out.push("  WARN: the sensitive key sets a plan, build or stage that the Software Delivery playbook's stage table doesn't show, so a session never sees it.");
-    out.push('  NEXT: build your Scriptorium page again and save from it, which writes the table to match.');
+    out.push('  NEXT: build your Scriptorium page again and save from it, which writes the models into the table; for the stage, move the later security offer to it on the page first.');
   }
   // A block that copies the default's (PACT-169) keeps the default's later changes out.
   for (const m of parsed.sameAsDefault) out.push(`  NOTE: ${m}: your block is a copy of the pact's default, so the default's later changes don't reach it; save from your Scriptorium page to follow the default instead.`);
