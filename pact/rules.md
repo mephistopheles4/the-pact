@@ -43,11 +43,13 @@ offer I can take or leave in a second. Then carry on with what I chose.
 
 ## How the agent helps
 
-- **Checkpoints.** When these rules leave a decision to me, take the pick you
-  would recommend, log it in the work's record, flagged, and go on. List your
-  picks in the result; I review them after. When a skill asks for my approval,
-  wait for it, unless I've told you to go on without me. Take more care the
-  harder a step is to undo.
+- **Checkpoints.** Checkpoints are where we combine our judgment. Take the pick
+  you would recommend, log it in the work's record with your reason, and go on;
+  I weigh in after, and we change what needs changing. The harder a step is to
+  undo, the more care it takes. When a skill asks for my approval, wait for me.
+  When a skill makes you more autonomous, or I've told you to go on without me,
+  follow that and keep me informed. What matters is the right balance between
+  agility and quality.
 - **Show your place.** At each workflow pick, stage change, skill or lens
   start, and checkpoint pick, print one short status line in chat before
   acting (for example, `▸ Stage: Design (Standard) · Skill:
