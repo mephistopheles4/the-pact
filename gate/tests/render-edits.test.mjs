@@ -11,7 +11,7 @@ import { pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import { stage } from './payload.mjs';
-import { GATE, OFFER, RENDER, REPO, applyDiff, assertFails, assertPasses, editPart, failRules, lastLine, moduleResult, plainAgent, withOffer, withoutOpenMarks } from './text.mjs';
+import { GATE, RENDER, REPO, applyDiff, assertFails, assertPasses, editPart, failRules, lastLine, moduleResult, plainAgent, withoutOpenMarks } from './text.mjs';
 import { read, tempDir, writeTree } from './tree.mjs';
 import { renderStage, runCore, runSeamA } from './gate-run.mjs';
 import { fillSensitive } from '../shared.mjs';
@@ -108,7 +108,7 @@ function expected(src, { digest, value, edits }) {
     `**Configuration in effect.** This file was rendered with the configuration \`${digest}\`.`,
     `Values set: ${value === undefined ? 'none' : `usage-pause ${value}`}. Parts edited: ${parts}.`,
   ]);
-  return withoutOpenMarks(withOffer(s));
+  return withoutOpenMarks(s);
 }
 
 /** The digest, from the user file and each block in edit order. */
@@ -204,7 +204,7 @@ test('a block in a sub-folder of the blocks folder is read', t => {
 });
 
 // #261 C10
-test('with no configuration the diff is empty, and with a values-only one it shows only the value, the notice and the setup offer', t => {
+test('with no configuration the diff is empty, and with a values-only one it shows only the value and the notice', t => {
   const none = render(t, tempDir(t));
   assert.equal(none.code, 0, none.out);
   assert.equal(none.diff.length, 0);
@@ -212,10 +212,8 @@ test('with no configuration the diff is empty, and with a values-only one it sho
   const r = render(t, homeWith(t, config));
   assert.equal(r.code, 0, r.out);
   const d = r.diff.toString('utf8');
-  const offer = OFFER.split('\n').map(l => `+${l}\n`).join('');
-  assert.equal(d.split(offer).length, 2, 'the diff adds the offer once');
   assert.deepEqual(
-    d.replace(offer, '').split('\n').filter(l => /^[-+][^-+]/.test(l) || /^[-+]$/.test(l)),
+    d.split('\n').filter(l => /^[-+][^-+]/.test(l) || /^[-+]$/.test(l)),
     // The notice's blank line sits after it: jsdiff reads the slot's blank line as context (PACT-294).
     [
       `+**Configuration in effect.** This file was rendered with the configuration \`${sha256(`user ${sha256(Buffer.from(config))}\n`).slice(0, 12)}\`.`,
@@ -485,8 +483,6 @@ test('bad case: a render that blocks push past 1 MiB refuses, though every block
   const parts = [
     '<!-- pact:begin config-notice -->',
     '<!-- pact:end config-notice -->',
-    '<!-- pact:begin setup-offer -->',
-    '<!-- pact:end setup-offer -->',
     '<!-- pact:begin moves -->',
     '<!-- pact:end moves -->',
     '',

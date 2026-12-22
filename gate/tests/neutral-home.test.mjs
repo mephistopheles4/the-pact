@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, 
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { applyBound, applyBoundInProcess, commitAll, git, home, installInProcess, makeRepo, passed, refused, sharedRepo } from './install-harness.mjs';
-import { REPO, forClaude, withOffer, withoutOpenMarks } from './text.mjs';
+import { REPO, forClaude, withoutOpenMarks } from './text.mjs';
 import { tempDir } from './tree.mjs';
 
 const MINE = Object.freeze({
@@ -64,7 +64,7 @@ test('C3: the rules, commands and settings written for Claude Code are the sourc
   passed(applyBound(repo, h));
 
   const rules = lf(read(h, '.claude/CLAUDE.md'));
-  assert.equal(rules.replace(/\n\*\*Configuration in effect\.\*\*[^\n]*\nValues set: [^\n]*\n/, ''), forClaude(withoutOpenMarks(withOffer(source('rules.md')))));
+  assert.equal(rules.replace(/\n\*\*Configuration in effect\.\*\*[^\n]*\nValues set: [^\n]*\n/, ''), forClaude(withoutOpenMarks(source('rules.md'))));
 
   const claudeCmd = s => s.replace(/<!-- pact:unless archive -->\n[\s\S]*?<!-- pact:end -->\n/g, '').replace(/<!-- pact:if archive -->\n|<!-- pact:end -->\n/g, '');
   const wantCommands = readdirSync(join(REPO, 'pact', 'commands')).sort();

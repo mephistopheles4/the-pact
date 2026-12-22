@@ -62,9 +62,6 @@
 // The agent-identity switch fills its own part the same way (IDENTITY_PART),
 // whose mark an older rules file names tool-gh-app (MARK_ALIASES). No edit may
 // target such a part.
-// The setup offer (PACT-162) has a part of its own, filled from SETUP_OFFER by any
-// configuration, unless setup-offer is false or commandsOff names inscribe. With
-// no configuration, as in the cloud copy, it stays empty.
 // A setting fills its open part from a fixed template with the checked number.
 // The sensitive key (PACT-155) reaches no rules text but the notice. Its labels and tier fill the
 // sensitive work paragraph of every workflow with a Sensitive route column (PACT-374, fillSensitive in
@@ -233,14 +230,14 @@ import { DepsMissing, depsRequire } from '../pact/deps-load.mjs';
 // The open marks this version knows. Hard-coded, so no file can add one.
 // Adding a mark is a change to this list and to the pact source, a spec
 // change like any other change here.
-const OPEN_MARKS = Object.freeze(['config-notice', 'usage-pause', 'usage-pause-session', 'tool-poster', 'tool-cleaner', 'tool-agent-identity', 'tool-signet', 'setup-offer', 'moves', 'tiers', 'workflow', 'lenses', 'qualities', 'cost-limits']);
+const OPEN_MARKS = Object.freeze(['config-notice', 'usage-pause', 'usage-pause-session', 'tool-poster', 'tool-cleaner', 'tool-agent-identity', 'tool-signet', 'moves', 'tiers', 'workflow', 'lenses', 'qualities', 'cost-limits']);
 // An open mark's older name, read as the mark it became (PACT-287 S3.D13): a saved rules file or a page that still
 // names the old mark renders the part as the new one does.
 export const MARK_ALIASES = Object.freeze({ 'tool-gh-app': 'tool-agent-identity' });
 /** An open mark's current name: its own, or the one its older name became. @param {string} name */
 const markName = name => (Object.hasOwn(MARK_ALIASES, name) ? MARK_ALIASES[/** @type {keyof typeof MARK_ALIASES} */ (name)] : name);
 // The open marks an edit may target: every open mark but the notice slot, a
-// setting's part, a tool's part and the setup offer's. `sensitive` has no mark in
+// setting's part and a tool's part. `sensitive` has no mark in
 // the rules file: an edit of it reaches the workflow files (PACT-374).
 const EDITABLE = Object.freeze(['moves', 'tiers', 'sensitive', 'workflow', 'lenses', 'qualities', 'cost-limits']);
 const OPS = Object.freeze(['replace', 'remove', 'add-after']);
@@ -371,8 +368,6 @@ export const SETTINGS = new Map(/** @type {[string, any][]} */ ([
   ['auto-compact-window', Object.freeze({ mark: null, min: 100000, max: 1000000, step: 10000, off: 0, def: 400000, template: null, tighter: null, projectLine: null })],
   // #603: the agent-identity switch, `true` or `false`, off by default. Its part is IDENTITY_PART's, filled while it is on, so it has no mark here; on, the install owns its env keys. A project may not set it.
   ['agent-identity', Object.freeze({ kind: 'switch', mark: null, def: false, template: null, tighter: null, projectLine: null })],
-  // PACT-162: the setup offer's switch, on by default. Its part is SETUP_OFFER's, which the command's own switch empties too, so it has no mark here. A project may not set it.
-  ['setup-offer', Object.freeze({ kind: 'switch', mark: null, def: true, template: null, tighter: null, projectLine: null })],
   // The manager signet's setup uses when the owner names none, a choice. It has no part of
   // its own (mark: null) and fills none: the rules render the same either way. A project may not set it.
   ['password-manager', Object.freeze({ kind: 'choice', choices: Object.freeze(['proton-pass', '1password']), mark: null, def: 'proton-pass', template: null, tighter: null, projectLine: null })],
@@ -380,31 +375,12 @@ export const SETTINGS = new Map(/** @type {[string, any][]} */ ([
 // Each password manager's label, for the setting's control on the Scriptorium page, which parses it from this line. The
 // rules text names no manager: a provider's manager is the one whose token it holds.
 const MANAGER_LABELS = Object.freeze({ 'proton-pass': 'Proton Pass', '1password': '1Password' });
-// The one-time offer to run /pact:inscribe (PACT-162): the open mark it fills, and its fixed text. How it names a repository is pact/commands/inscribe.md's rule, so both write the same name.
-const SETUP_OFFER = Object.freeze({
-  mark: 'setup-offer',
-  template: Object.freeze([
-    '- **Offer setup once,** in a session I started, in a git repository with no',
-    '  threat model file and no "Business drivers". Its key is the `origin`',
-    '  address as `host/owner/name`, lower case, no sign-in, port or `.git`; with',
-    '  no `origin`, its git folder path. If no line in `~/.pact/projects.txt` has',
-    '  the key, add `offered <key>` and tell me in one line that `/pact:inscribe`',
-    '  sets this project up. If adding the line needs my permission, do neither.',
-    '  If I say no, add `never <key>`.',
-  ]),
-});
-/**
- * Whether the rules carry the offer: the switch is not off, and the command it names is on.
- * @param {any[][]} values
- * @param {string[] | null} commandsOff
- */
-const offerOn = (values, commandsOff) => !values.some(([k, v]) => k === 'setup-offer' && v === false) && !(commandsOff ?? []).includes('inscribe');
 // The settings the pact retired (#564). A key naming one, in a user or a project
 // file, is ignored, never refused: it has no value line, no part and no project
 // line, and the render prints one RETIRED-SETTING line for it. Any value but
 // true or false is refused. Only these constants are ever printed. The install
 // keeps its own copy of the names, a test holds them equal, and the builder reads this list for its page.
-const RETIRED_SETTINGS = Object.freeze(['checkpoint-stops']);
+const RETIRED_SETTINGS = Object.freeze(['checkpoint-stops', 'setup-offer']);
 
 /** Whether `v` is a value the setting takes: `true` or `false` for a switch; else a whole number in its range (on its step, if it has one), or its off value. */
 function settingOk(v, spec) {
@@ -1480,7 +1456,7 @@ const toLines = texts => texts.map(s => Buffer.from(s, 'utf8'));
  * lines strictly between an open part's two mark lines; or null after
  * recording a refusal.
  */
-function swapsFor(lines, pairs, values, edits, digest, report, agents = [], tools = [], pactDefault = false, sensitive = null, offer = false, base = false) {
+function swapsFor(lines, pairs, values, edits, digest, report, agents = [], tools = [], pactDefault = false, sensitive = null, base = false) {
   const fail = (name, reason) => {
     report.fail('render', 'pact/rules.md', null, `${name}: ${reason}`);
     return null;
@@ -1524,13 +1500,6 @@ function swapsFor(lines, pairs, values, edits, digest, report, agents = [], tool
     if (!p) return fail(IDENTITY_PART.mark, 'the part is not in the source');
     if (p.end !== p.begin + 1) return fail(IDENTITY_PART.mark, 'the part is not empty in the source');
     swaps.push({ ...p, with: toLines(IDENTITY_PART.template) });
-  }
-  // The setup offer's part is empty in the source, so a render with no configuration never carries it.
-  if (offer) {
-    const p = pairs.get(SETUP_OFFER.mark);
-    if (!p) return fail(SETUP_OFFER.mark, 'the part is not in the source');
-    if (p.end !== p.begin + 1) return fail(SETUP_OFFER.mark, 'the part is not empty in the source');
-    swaps.push({ ...p, with: toLines(SETUP_OFFER.template) });
   }
   const n = pairs.get(NOTICE_MARK);
   if (!n) return fail(NOTICE_MARK, 'the slot is not in the source');
@@ -1896,7 +1865,7 @@ function run(argv, report) {
     const hash = sha256(config.buf);
     const part = (es, ws) => `${es.filter(e => e.path).map(e => `block ${e.path} ${e.hash}\n`).join('')}${ws.map(w => `workflow ${w.id} ${w.file} ${w.blockHash}\n`).join('')}`;
     const digest = sha256(`${kind} ${hash}\n${part(own, ownWorkflows)}${base ? `default ${base.hash}\n${part(base.edits, base.workflows)}` : ''}`).slice(0, 12);
-    swaps = swapsFor(lines, pairs, values, edits, digest, report, agents, checked.tools, kind === 'default', sensitive, offerOn(values, checked.commandsOff), base !== null);
+    swaps = swapsFor(lines, pairs, values, edits, digest, report, agents, checked.tools, kind === 'default', sensitive, base !== null);
     if (swaps === null) return;
     const from = e => (e.source === 'default' ? ' default' : '');
     const editLines = edits.map(e => (e.path ? `EDIT ${e.mark} ${e.op} ${e.hash} ${e.path}${from(e)}` : `EDIT ${e.mark} ${e.op}${from(e)}`));

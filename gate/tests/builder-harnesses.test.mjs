@@ -228,10 +228,6 @@ const SHOWN_STATES = [
     s.usage = false;
     s.tools = ['cleaner'];
   }],
-  // #PACT-162 C4
-  ['the setup offer off', s => {
-    s.offer = false;
-  }],
   ['the setup command off', s => {
     s.commands = ['help'];
   }],

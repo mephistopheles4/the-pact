@@ -139,7 +139,7 @@ function initialState() {
   // but a page that looked at the machine starts tools at its config's list, so its boxes show ticked, with the clef row's model to match.
   const { tools, decisionModel } = startingTools(PACT.machine);
   // #183 T4a: skills holds the skill sources, which nothing fetches, as the builder file gives them; a save writes them into config.json.
-  return { usage: /** @type {number | false} */ (PACT.setting.def), session: null, compact: PACT.compact.def, identity: PACT.identitySwitch.def, offer: PACT.offerSwitch.def, manager: PACT.managerChoice.def, agents, agentsAt: JSON.parse(JSON.stringify(agents)), own, parts: copyParts(PACT.ownParts || PACT.parts.defaults), models: [...(PACT.ownModels || MODEL_NAMES)], commands: null, tools, decisionModel, harnesses: { take: {}, models: {}, add: {}, remove: [], agentModels: {} }, skills: JSON.parse(JSON.stringify(PACT.ownSkills || [])) };
+  return { usage: /** @type {number | false} */ (PACT.setting.def), session: null, compact: PACT.compact.def, identity: PACT.identitySwitch.def, manager: PACT.managerChoice.def, agents, agentsAt: JSON.parse(JSON.stringify(agents)), own, parts: copyParts(PACT.ownParts || PACT.parts.defaults), models: [...(PACT.ownModels || MODEL_NAMES)], commands: null, tools, decisionModel, harnesses: { take: {}, models: {}, add: {}, remove: [], agentModels: {} }, skills: JSON.parse(JSON.stringify(PACT.ownSkills || [])) };
 }
 
 /** Each agent's fields the person changed on this page, by agent name. */
@@ -272,8 +272,6 @@ function buildFiles(state) {
   if (state.compact !== PACT.compact.def) config.settings = { ...config.settings, [PACT.compact.name]: state.compact };
   // #603: the agent-identity switch is written only when on. It never goes into the tools list.
   if (state.identity !== PACT.identitySwitch.def) config.settings = { ...config.settings, [PACT.identitySwitch.name]: state.identity };
-  // PACT-162: the setup offer's switch is written only when off.
-  if (state.offer !== PACT.offerSwitch.def) config.settings = { ...config.settings, [PACT.offerSwitch.name]: state.offer };
   // The password manager is written only when it is not the default.
   if (state.manager !== PACT.managerChoice.def) config.settings = { ...config.settings, [PACT.managerChoice.name]: state.manager };
   // Only the fields that differ from the agent file's own are written.
@@ -802,7 +800,6 @@ function configuredRules(config, files) {
   }
   for (const tool of config.tools || []) if (templates[`tool-${tool}`]) fill[`tool-${tool}`] = templates[`tool-${tool}`];
   if (set[PACT.identitySwitch.name] === true) fill['tool-agent-identity'] = templates['tool-agent-identity'];
-  if (set[PACT.offerSwitch.name] !== false && !(config.commandsOff || []).includes('inscribe')) fill['setup-offer'] = templates['setup-offer'];
   const blocks = Object.fromEntries((config.edits || []).map(e => [e.mark, files.find(f => f.path === `blocks/${e.file}`).text.slice(0, -1).split('\n')]));
   const out = [];
   let skip = null;
@@ -1021,17 +1018,17 @@ function presetFromText(text, title = 'A shared file') {
     if (k.length) return { refuse: k[0] };
     if (doc.skills.length) preset.skills = JSON.parse(JSON.stringify(doc.skills));
   }
-  // #564: the retired setting, as a boolean, is dropped with a note on the preset; any other settings content is refused.
+  // #564: a retired setting, as a boolean, is dropped with a note on the preset that names it; any other settings content is refused.
   const retiredNames = PACT.retiredSettings.join(', ');
   if (Object.hasOwn(doc, 'settings')) {
     if (!doc.settings || typeof doc.settings !== 'object' || Array.isArray(doc.settings) || Object.keys(doc.settings).some(k => !PACT.retiredSettings.includes(k))) return { refuse: `settings may hold only ${retiredNames}, which the pact retired` };
     for (const name of PACT.retiredSettings) {
       if (!Object.hasOwn(doc.settings, name)) continue;
       if (typeof doc.settings[name] !== 'boolean') return { refuse: `settings ${name} must be true or false` };
-      preset.droppedRetiredSetting = true;
+      preset.droppedRetiredSetting = [preset.droppedRetiredSetting, name].filter(Boolean).join(', ');
     }
   }
-  if (!Object.keys(preset.parts).length && !preset.models && !preset.agentFiles && !preset.skills) return { refuse: preset.droppedRetiredSetting ? `it gives no part, models, agent files or skill sources; its only content was ${retiredNames}, which the pact retired` : 'it gives no part, models, agent files or skill sources' };
+  if (!Object.keys(preset.parts).length && !preset.models && !preset.agentFiles && !preset.skills) return { refuse: preset.droppedRetiredSetting ? `it gives no part, models, agent files or skill sources; its only content was ${preset.droppedRetiredSetting}, which the pact retired` : 'it gives no part, models, agent files or skill sources' };
   return { preset };
 }
 
@@ -3284,13 +3281,6 @@ function boot() {
         managerRow(),
         el('p', { class: 'vl-annot', text: 'The manager signet\'s setup uses when you don\'t name one: Proton Pass by default. Each provider keeps the manager it was set up with until you forget it, and linear-app\'s references take that manager\'s scheme. Only your own configuration sets it (docs/signet.md).' }),
       ),
-      el(
-        'section',
-        { class: 'vl-tool-bar vl-tool-bar--stack' },
-        el('h3', { class: 'section-title', text: 'Project setup' }),
-        offerRow(),
-        el('p', { class: 'vl-annot', text: 'On by default. In a project with no threat model and no Business drivers, the first session you start says in one line that /pact:inscribe can set it up, and notes that in ~/.pact/projects.txt, so it is said once per project. Off, or with /pact:inscribe off under Pact commands, no session says it. The command works either way while it is on.' }),
-      ),
       el('section', { class: 'vl-tool-bar vl-tool-bar--stack' }, el('div', { class: 'accs' }, section('commands', 'Pact commands', commandsSection()), section('tools', 'Pact tools', toolsSection()), section('moves', 'Moves', movesTab()), section('models', 'Models', modelsTab()), box)),
     ));
   }
@@ -3363,17 +3353,6 @@ function boot() {
       renderOutput();
     });
     return el('label', { class: 'command-row' }, el('code', { text: PACT.managerChoice.name }), pick);
-  }
-  /** The setup offer's switch (PACT-162): one checkbox, on by default; off, a save writes setup-offer false. */
-  function offerRow() {
-    const box = el('input', { type: 'checkbox', 'aria-label': 'Offer project setup once per project' });
-    box.checked = state.offer === true;
-    box.addEventListener('change', () => {
-      state.offer = box.checked;
-      renderSettings();
-      renderOutput();
-    });
-    return el('label', { class: 'command-row vl-check' }, box, el('code', { text: PACT.offerSwitch.name }), el('span', { class: 'vl-annot', text: 'Offer project setup once per project' }));
   }
   /** The newest drawing of the decision model's box and menu. */
   let modelControls;
@@ -4004,7 +3983,7 @@ function boot() {
     };
     const kept = Object.keys(PRESET_PARTS).filter(k => !Object.hasOwn(chosen.parts, k)).map(k => PRESET_PARTS[k]);
     $('presets').replaceChildren(el('div', { class: 'vl-tool-sheet' },
-      head(`Take from ${chosen.title}. Each ticked section replaces yours; open one to see what it holds, and read its agent files before you save.${takeNote(chosen)}${chosen.droppedRetired ? ' Note: this file named an agent the pact retired, and the page took the name out. Check its lens offers, lens rows, qualities and agent files.' : ''}${chosen.droppedRetiredSetting ? ` Note: this file set ${PACT.retiredSettings.join(', ')}, which the pact retired; the page dropped it.` : ''}`),
+      head(`Take from ${chosen.title}. Each ticked section replaces yours; open one to see what it holds, and read its agent files before you save.${takeNote(chosen)}${chosen.droppedRetired ? ' Note: this file named an agent the pact retired, and the page took the name out. Check its lens offers, lens rows, qualities and agent files.' : ''}${chosen.droppedRetiredSetting ? ` Note: this file set ${chosen.droppedRetiredSetting}, which the pact retired; the page dropped it.` : ''}`),
       el('section', { class: 'vl-tool-bar vl-tool-bar--stack' },
         el('div', { class: 'accs' },
           ...Object.keys(chosen.parts).map(k => {
@@ -4510,8 +4489,8 @@ function boot() {
   {
     const notes = [];
     if (PACT.droppedRetired) notes.push('The saved file named an agent the pact retired, and the page took the name out of its lens offers, lens rows, qualities and agent files. Check them before you save.');
-    // #564: a saved file that still sets the retired checkpoint-stops key loses it, and a save never writes it.
-    if (PACT.droppedRetiredSetting) notes.push(`The saved file sets ${PACT.retiredSettings.join(', ')}, which the pact retired; the page dropped it, and a save does not write it.`);
+    // #564: a saved file that still sets a retired key loses it, and a save never writes it.
+    if (PACT.droppedRetiredSetting) notes.push(`The saved file sets ${PACT.droppedRetiredSetting}, which the pact retired; the page dropped it, and a save does not write it.`);
     if (notes.length) setStatus(notes.join(' '), '');
   }
   // The canvas is the page; Settings and Export open from the head.

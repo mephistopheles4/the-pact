@@ -1198,7 +1198,7 @@ async function main() {
   for (const l of core.pruneLines(io.pruneBackups(io.FS_OPS, { home, own: backup }))) say(l);
   if (ghChanged && restartNames.length) say(`restart open ${restartNames.join(' and ')} sessions; they keep the environment they started with`);
   say(`Installed commit ${commit} with ${parsed.config.kind === 'default' ? `the pact's default configuration ${parsed.digest}` : parsed.digest ? `configuration ${parsed.digest}` : 'no configuration'}; all files verified.`);
-  const welcome = core.firstInstallLine(record, parsed, on);
+  const welcome = core.firstInstallLine(record, on);
   if (welcome) say(welcome);
   // PACT-287: the bootstrap runs the identity step once for each provider, with the owner's own environment this
   // runner never gets; it reads this line only right before the pass.

@@ -897,10 +897,12 @@ const SAME_AS_DEFAULT_RE = /^SAME-AS-DEFAULT (moves|tiers|sensitive|workflow|len
 const AGENT_RE = /^AGENT ([a-z-]+) (\S+) (\S+) ([0-9a-f]{64}) (plain|security-set) (default|override) (local|egress)$/;
 const VALUE_RE = /^VALUE (usage-pause|usage-pause-session) (0|[1-9][0-9]?|100)$/;
 // #482: a home render may also report the auto-compact window; a project render never does.
-const HOME_VALUE_RE = /^VALUE (?:(usage-pause|usage-pause-session) (0|[1-9][0-9]?|100)|(usage-pause) (off)|(auto-compact-window) (0|[1-9][0-9]{5,6})|(agent-identity|setup-offer) (on|off)|(password-manager) (proton-pass|1password))$/;
+const HOME_VALUE_RE = /^VALUE (?:(usage-pause|usage-pause-session) (0|[1-9][0-9]?|100)|(usage-pause) (off)|(auto-compact-window) (0|[1-9][0-9]{5,6})|(agent-identity) (on|off)|(password-manager) (proton-pass|1password))$/;
 // The settings the pact retired (#564): the install's own copy of RETIRED_SETTINGS in gate/render-core.mjs, as it keeps AGENT_NAMES. Each copy is pinned to the same value by its own test (install-core and builder-page).
 // The render reports each one a file sets as `RETIRED-SETTING <name> <true|false>`, at most once; the line changes nothing in the rules file.
-export const RETIRED_SETTINGS = Object.freeze(['checkpoint-stops']);
+export const RETIRED_SETTINGS = Object.freeze(['checkpoint-stops', 'setup-offer']);
+// What a file that set one to true no longer gets, for its WARN.
+const RETIRED_TAILS = Object.freeze({ 'checkpoint-stops': 'checkpoints no longer wait', 'setup-offer': 'sessions no longer offer project setup' });
 const RETIRED_SETTING_RE = /^RETIRED-SETTING ([a-z-]+) (true|false)$/;
 /** The retired setting `l` reports, as [name, 'true'|'false'], or null when `l` is no such line: an unknown name is refused by the caller. */
 function retiredSettingOf(l) {
@@ -922,7 +924,7 @@ export const compactWindow = parsed => (parsed.values.has('auto-compact-window')
 const CHECKPOINTS_NOTE = "NOTE: checkpoints never wait; each is the session's own logged pick (ADR 0157).";
 /** The WARN a retired setting draws in a dry run: `where` is "the user configuration", "the pact's default configuration" or "the project configuration"; fixed words only, since the value is `true` or `false`. */
 function retiredSettingWarn(name, value, where, project) {
-  const tail = value === 'true' ? `: checkpoints no longer wait${project ? ' in this project' : ''}` : '; false changes nothing';
+  const tail = value === 'true' ? `: ${RETIRED_TAILS[/** @type {keyof typeof RETIRED_TAILS} */ (name)]}${project ? ' in this project' : ''}` : '; false changes nothing';
   return `  WARN: ${where} sets ${name}, which the pact retired${tail}. Take the key out.`;
 }
 /**
@@ -936,12 +938,11 @@ export const identitySwitchOn = parsed => parsed.values.get('agent-identity') ==
 // A first install's closing line (PACT-162).
 const FIRST_INSTALL_LINE = 'New here? Run /pact:inscribe in a project to set it up (pact-inscribe in Codex and Antigravity).';
 /**
- * The line a first apply ends with, or null: there was an earlier record, the setup offer is off, or the command is not among those that install (`on`).
+ * The line a first apply ends with, or null: there was an earlier record, or the command is not among those that install (`on`).
  * @param {object | null} record
- * @param {{ values: Map<string, string> }} parsed
  * @param {string[]} on
  */
-export const firstInstallLine = (record, parsed, on) => (record === null && parsed.values.get('setup-offer') !== 'off' && on.includes('inscribe') ? FIRST_INSTALL_LINE : null);
+export const firstInstallLine = (record, on) => (record === null && on.includes('inscribe') ? FIRST_INSTALL_LINE : null);
 const COMMANDS_RE = /^COMMANDS (none|empty|[a-z-]+(?:,[a-z-]+)*)$/;
 const COMMANDS_OFF_RE = /^COMMANDS_OFF (none|empty|[a-z-]+(?:,[a-z-]+)*)$/;
 const TOOLS_RE = /^TOOLS (none|[a-z-]+(?:,[a-z-]+)*)$/;

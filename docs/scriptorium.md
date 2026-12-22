@@ -112,8 +112,8 @@ writes nothing when it can't read the `config.json` there.
 
 **A save does not keep these:**
 
-- **`settings`:** the usage lines, the auto-compact window, agent identity, the
-  password manager and the setup offer. The page starts each at the pact's default,
+- **`settings`:** the usage lines, the auto-compact window, agent identity and the
+  password manager. The page starts each at the pact's default,
   not at yours. Set them again under Settings before you save, or copy them back from
   `config.json.bak`.
 - **`edits` and `workflows` you wrote by hand** since the page was built. Build the

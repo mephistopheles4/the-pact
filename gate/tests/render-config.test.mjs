@@ -12,7 +12,7 @@ import { test } from 'node:test';
 import { renderStage, runCore } from './gate-run.mjs';
 import { stage } from './payload.mjs';
 import { SETTINGS as RENDER_SETTINGS } from '../render-core.mjs';
-import { RENDER, REPO, SEAM_A, applyDiff, assertFails, assertPasses, lastLine, moduleResult, withOffer, withoutOpenMarks } from './text.mjs';
+import { RENDER, REPO, SEAM_A, applyDiff, assertFails, assertPasses, lastLine, moduleResult, withoutOpenMarks } from './text.mjs';
 import { read, tempDir, writeTree } from './tree.mjs';
 
 const WIN = process.platform === 'win32';
@@ -73,7 +73,7 @@ function expected(srcText, digest, value) {
     `Values set: ${value === undefined ? 'none' : `usage-pause ${value}`}. Parts edited: none.`,
   ];
   s = s.replace(slot, `<!-- pact:begin config-notice -->\n${notice.join('\n')}\n<!-- pact:end config-notice -->\n`);
-  return withoutOpenMarks(withOffer(s));
+  return withoutOpenMarks(s);
 }
 
 // ------------------------------------------------------------ a configuration that applies
@@ -451,8 +451,6 @@ test('bad case: a render larger than 1 MiB refuses, though its source is within 
   const parts = [
     '<!-- pact:begin config-notice -->',
     '<!-- pact:end config-notice -->',
-    '<!-- pact:begin setup-offer -->',
-    '<!-- pact:end setup-offer -->',
     '<!-- pact:begin usage-pause -->',
     '- **Usage.** Before anything expensive, check my weekly usage if you can,',
     "  and tell me the figure and a rough cost. When it is above 75%, it's a",
@@ -558,8 +556,8 @@ test('an auto-compact window of 0 still prints as a number, and the rules keep t
 });
 
 // PACT-116 C3: the closed list of settings, so the unknown-setting refusals cover every other name.
-test('the renderer declares exactly six settings', () => {
-  assert.deepEqual([...RENDER_SETTINGS.keys()], ['usage-pause', 'usage-pause-session', 'auto-compact-window', 'agent-identity', 'setup-offer', 'password-manager']);
+test('the renderer declares exactly five settings', () => {
+  assert.deepEqual([...RENDER_SETTINGS.keys()], ['usage-pause', 'usage-pause-session', 'auto-compact-window', 'agent-identity', 'password-manager']);
 });
 
 // #603 C8, #PACT-122 #PACT-119 C9, PACT-271, PACT-287 S3.D13: agent-identity fills its guidance in the raw render when on, and empties it when off (harness rendering adapts per provider and strips unknown providers).
@@ -597,34 +595,28 @@ test('bad case: agent-identity takes no value but true or false', t => {
   }
 });
 
-// #PACT-162 C4: the offer's switch takes only true or false.
-test('bad case: setup-offer takes no value but true or false', t => {
-  refusedWith(render(t, homeWith(t, Buffer.from('{"schema": 1, "settings": {"setup-offer": "off"}}\n'))), 'config-value', /setup-offer must be true or false/);
-});
-
 // config-value
 test('bad case: the session limit takes no false', t => {
   refusedWith(render(t, homeWith(t, Buffer.from('{"schema": 1, "settings": {"usage-pause-session": false}}\n'))), 'config-value', /usage-pause-session must be a whole number from 0 to 100/);
 });
 
-// ------------------------------------------------------------ checkpoint-stops: a retired setting (#564)
+// ------------------------------------------------------------ checkpoint-stops (#564) and setup-offer (PACT-375): retired settings
 
-const stopsBytes = v => Buffer.from(`{"schema": 1, "settings": {"usage-pause": 90, "checkpoint-stops": ${v}}}\n`);
+const stopsBytes = (v, name = 'checkpoint-stops') => Buffer.from(`{"schema": 1, "settings": {"usage-pause": 90, "${name}": ${v}}}\n`);
 const WITHOUT = Buffer.from('{"schema": 1, "settings": {"usage-pause": 90}}\n');
 const maskDigest = (text, bytes) => text.replaceAll(digestOf(bytes), 'DIGEST');
 
 // #564 C3, S7.2a: true and false are ignored; the file the render writes is the render of the same configuration without the key.
-for (const v of ['true', 'false']) {
-  test(`"checkpoint-stops": ${v} is ignored: a RETIRED-SETTING line, no VALUE line, and the rules file of the configuration without the key`, t => {
-    const bytes = stopsBytes(v);
+for (const [name, v] of [['checkpoint-stops', 'true'], ['checkpoint-stops', 'false'], ['setup-offer', 'true'], ['setup-offer', 'false']]) {
+  test(`"${name}": ${v} is ignored: a RETIRED-SETTING line, no VALUE line, and the rules file of the configuration without the key`, t => {
+    const bytes = stopsBytes(v, name);
     const r = render(t, homeWith(t, bytes));
     assert.equal(r.code, 0, r.out);
     const lines = r.stdout.split('\n');
-    assert.deepEqual(lines.filter(l => /checkpoint-stops/.test(l)), [`RETIRED-SETTING checkpoint-stops ${v}`]);
-    assert.equal(lines.indexOf(`RETIRED-SETTING checkpoint-stops ${v}`), lines.indexOf('VALUE usage-pause 90') + 1, 'the line follows the VALUE lines');
-    assert.doesNotMatch(r.stdout, /^VALUE checkpoint-stops/m, r.out);
+    assert.deepEqual(lines.filter(l => l.includes(name)), [`RETIRED-SETTING ${name} ${v}`]);
+    assert.equal(lines.indexOf(`RETIRED-SETTING ${name} ${v}`), lines.indexOf('VALUE usage-pause 90') + 1, 'the line follows the VALUE lines');
     const text = r.bytes.toString('utf8');
-    assert.ok(!text.includes('checkpoint-stops'), 'the rules file never names the key');
+    assert.ok(!text.includes(name), 'the rules file never names the key');
     const plain = render(t, homeWith(t, WITHOUT));
     assert.equal(maskDigest(text, bytes), maskDigest(plain.bytes.toString('utf8'), WITHOUT));
     assert.equal(maskDigest(r.diff.toString('utf8'), bytes), maskDigest(plain.diff.toString('utf8'), WITHOUT));

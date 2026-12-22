@@ -41,8 +41,8 @@
 //     "skills": [ { "repo", "commit", "paths" } ]: the skill sources, which
 //       nothing fetches, each repo at a full commit, optional (#183 T4a); a save
 //       writes them into config.json as they stand,
-//     "settings": { "checkpoint-stops": <true or false> }: the one retired setting a
-//       file may still hold (#564); it is dropped when the file loads, with a note,
+//     "settings": { <a retired setting>: <true or false> }: the only settings a file
+//       may still hold (#564); each is dropped when the file loads, with a note,
 //       and a save never writes it }
 // A builder file is also a preset: a saved result, shipped in builder/presets/
 // or shared, that the page loads after the person ticks what to take.
@@ -329,7 +329,7 @@ function compactFrom(renderSrc) {
   return { name: 'auto-compact-window', min: Number(m[1]), max: Number(m[2]), step: Number(m[3]), off: Number(m[4]), def: Number(m[5]) };
 }
 
-/** A switch's name and default (agent-identity #603, setup-offer PACT-162), read from gate/render-core.mjs's text. */
+/** A switch's name and default (agent-identity #603), read from gate/render-core.mjs's text. */
 function switchFrom(renderSrc, name) {
   const m = new RegExp(`\\['(${name})', Object\\.freeze\\(\\{ kind: 'switch', mark: null, def: (true|false),`).exec(renderSrc);
   if (!m) fail(`gate/render-core.mjs no longer declares the ${name} setting in the expected form`);
@@ -401,14 +401,13 @@ function templateLines(renderSrc, re, name, number = 'N') {
  */
 function rulesText(src, renderSrc) {
   const aliases = aliasesFrom(renderSrc);
-  // Reads a fixed-template part's lines from the renderer: a pact tool's, or the setup offer's.
+  // Reads a fixed-template part's lines from the renderer: a pact tool's.
   const toolLines = mark => templateLines(renderSrc, new RegExp(`mark: '${mark}',\\s*template: Object\\.freeze\\(\\[([\\s\\S]*?)\\]\\)`), mark);
   const before = {
     'tool-poster': ['[Only while the poster is on, under Settings:]', ...toolLines('tool-poster')],
     'tool-cleaner': ['[Only while the cleaner is on, under Settings:]', ...toolLines('tool-cleaner')],
     'tool-agent-identity': ['[Only while agent-identity is on, under Settings:]', ...toolLines('tool-agent-identity')],
     'tool-signet': ['[Only while signet is on, under Settings:]', ...toolLines('tool-signet')],
-    'setup-offer': ['[Only while the setup offer (under Settings) and /pact:inscribe are both on:]', ...toolLines('setup-offer')],
     'usage-pause': ['[The percentage is yours to set or turn off, under Settings:]'],
     'usage-pause-session': ['[Only when you set this line, under Settings:]', ...templateLines(renderSrc, /const SESSION_TEMPLATE = n => \[([\s\S]*?)\];/, 'SESSION_TEMPLATE')],
   };
@@ -461,7 +460,7 @@ function harnessData(root, src, renderSrc) {
     rules: src,
     open: listFrom(renderSrc, 'OPEN_MARKS'),
     aliases: aliasesFrom(renderSrc),
-    templates: { 'usage-pause': setting('USAGE_TEMPLATE'), 'usage-pause-session': setting('SESSION_TEMPLATE'), 'tool-poster': tool('tool-poster'), 'tool-cleaner': tool('tool-cleaner'), 'tool-agent-identity': tool('tool-agent-identity'), 'tool-signet': tool('tool-signet'), 'setup-offer': tool('setup-offer') },
+    templates: { 'usage-pause': setting('USAGE_TEMPLATE'), 'usage-pause-session': setting('SESSION_TEMPLATE'), 'tool-poster': tool('tool-poster'), 'tool-cleaner': tool('tool-cleaner'), 'tool-agent-identity': tool('tool-agent-identity'), 'tool-signet': tool('tool-signet') },
     commands: Object.fromEntries(readdirSync(join(root, 'pact', 'commands')).filter(f => f.endsWith('.md')).sort().map(f => [f.slice(0, -3), read(`pact/commands/${f}`)])),
   };
 }
@@ -630,10 +629,9 @@ export function pactData(root) {
   const session = sessionFrom(renderSrc);
   const compact = compactFrom(renderSrc);
   const identitySwitch = switchFrom(renderSrc, 'agent-identity');
-  const offerSwitch = switchFrom(renderSrc, 'setup-offer');
   const managerChoice = choiceFrom(renderSrc, 'password-manager');
   const retiredSettings = retiredSettingsFrom(renderSrc);
-  const data = { always, editable, setting, session, compact, identitySwitch, offerSwitch, managerChoice, retiredSettings, workflows, parts: { marks: [...PART_MARKS], text: partText, defaults: DEFAULT_PARTS }, agents: agentInfo, agentChoices, pactText: pactText(root, src, renderSrc), harness: harnessData(root, src, renderSrc) };
+  const data = { always, editable, setting, session, compact, identitySwitch, managerChoice, retiredSettings, workflows, parts: { marks: [...PART_MARKS], text: partText, defaults: DEFAULT_PARTS }, agents: agentInfo, agentChoices, pactText: pactText(root, src, renderSrc), harness: harnessData(root, src, renderSrc) };
   // PACT-169: the page saves against the pact's default configuration, and a builder file with base fills its parts from it.
   return { ...data, defaultConfig: defaultConfigData(root, data) };
 }
@@ -789,17 +787,17 @@ export function loadBuilder(file, pact) {
   const skills = Object.hasOwn(doc, 'skills') ? doc.skills : null;
   if (skills !== null) for (const p of skillsProblems(skills)) refusals.push(p);
 
-  // The settings (#564): the retired setting, as a boolean, is dropped with a finding and a page note; any other key or value is refused.
-  let droppedRetiredSetting = false;
+  // The settings (#564): a retired setting, as a boolean, is dropped with a finding and a page note that name it; any other key or value is refused.
+  let droppedRetiredSetting = '';
   if (Object.hasOwn(doc, 'settings')) {
     const retiredList = pact.retiredSettings.join(', ');
     if (!isObject(doc.settings) || !keysOnly(doc.settings, pact.retiredSettings)) refuse(`settings may hold only ${retiredList}, which the pact retired`);
     else for (const name of pact.retiredSettings) {
       if (!Object.hasOwn(doc.settings, name)) continue;
       if (typeof doc.settings[name] !== 'boolean') refuse(`settings ${name} must be true or false`);
-      else droppedRetiredSetting = true;
+      else droppedRetiredSetting += `${droppedRetiredSetting && ', '}${name}`;
     }
-    if (droppedRetiredSetting) findings.push(`sets ${retiredList}, which the pact retired; the page drops it and says so`);
+    if (droppedRetiredSetting) findings.push(`sets ${droppedRetiredSetting}, which the pact retired; the page drops it and says so`);
   }
 
   // The agent files (#262 addendum 4): by name, each the whole file as text.
@@ -835,7 +833,7 @@ export function loadBuilder(file, pact) {
   if (!listed) findings.push(YOURS_NONE);
 
   if (refusals.length) return { builder: null, refusals, findings, givenParts };
-  return { givenParts, builder: { title: typeof doc.title === 'string' ? doc.title : '', yours, ...(parts ? { ownParts: parts } : {}), ...(models ? { ownModels: [...models] } : {}), ...(agentFiles ? { ownAgentFiles: { ...agentFiles } } : {}), ...(skills ? { ownSkills: structuredClone(skills) } : {}), ...(droppedRetired ? { droppedRetired: true } : {}), ...(droppedRetiredSetting ? { droppedRetiredSetting: true } : {}) }, refusals, findings };
+  return { givenParts, builder: { title: typeof doc.title === 'string' ? doc.title : '', yours, ...(parts ? { ownParts: parts } : {}), ...(models ? { ownModels: [...models] } : {}), ...(agentFiles ? { ownAgentFiles: { ...agentFiles } } : {}), ...(skills ? { ownSkills: structuredClone(skills) } : {}), ...(droppedRetired ? { droppedRetired: true } : {}), ...(droppedRetiredSetting ? { droppedRetiredSetting } : {}) }, refusals, findings };
 }
 
 /**
@@ -954,7 +952,7 @@ export function shippedPresets(root, pact, dir = join(root, PRESETS_REL)) {
     const { builder, refusals, givenParts } = loadBuilder(file, pact);
     if (!builder) fail(`the preset ${name} is refused: ${refusals.join('; ')}`);
     const parts = Object.fromEntries(givenParts.map(k => [k, builder.ownParts[k]]));
-    return { id: name.slice(0, -'.json'.length), title: builder.title || name, parts, ...(builder.droppedRetiredSetting ? { droppedRetiredSetting: true } : {}), ...(builder.ownModels ? { models: builder.ownModels } : {}), ...(builder.ownAgentFiles ? { agentFiles: builder.ownAgentFiles } : {}), ...(builder.ownSkills ? { skills: builder.ownSkills } : {}) };
+    return { id: name.slice(0, -'.json'.length), title: builder.title || name, parts, ...(builder.droppedRetiredSetting ? { droppedRetiredSetting: builder.droppedRetiredSetting } : {}), ...(builder.ownModels ? { models: builder.ownModels } : {}), ...(builder.ownAgentFiles ? { agentFiles: builder.ownAgentFiles } : {}), ...(builder.ownSkills ? { skills: builder.ownSkills } : {}) };
   });
 }
 
@@ -1005,12 +1003,12 @@ export function personalPresets(root, pact, dir = personalPresetsDir(root)) {
     }
     const b = r.builder;
     if (!r.givenParts.length && !b.ownModels && !b.ownAgentFiles && !b.ownSkills) {
-      findings.push(`${at}: left out: it gives no part, models, agent files or skill sources${b.droppedRetiredSetting ? ` (its only content was ${pact.retiredSettings.join(', ')}, which the pact retired)` : ''}`);
+      findings.push(`${at}: left out: it gives no part, models, agent files or skill sources${b.droppedRetiredSetting ? ` (its only content was ${b.droppedRetiredSetting}, which the pact retired)` : ''}`);
       continue;
     }
     for (const f of r.findings) if (f !== YOURS_NONE) findings.push(`${at}: ${f}`);
     const id = name.slice(0, -'.json'.length);
-    presets.push({ id, title: b.title || id, parts: Object.fromEntries(r.givenParts.map(k => [k, b.ownParts[k]])), ...(b.droppedRetiredSetting ? { droppedRetiredSetting: true } : {}), ...(b.ownModels ? { models: b.ownModels } : {}), ...(b.ownAgentFiles ? { agentFiles: b.ownAgentFiles } : {}), ...(b.ownSkills ? { skills: b.ownSkills } : {}), ...(b.droppedRetired ? { droppedRetired: true } : {}) });
+    presets.push({ id, title: b.title || id, parts: Object.fromEntries(r.givenParts.map(k => [k, b.ownParts[k]])), ...(b.droppedRetiredSetting ? { droppedRetiredSetting: b.droppedRetiredSetting } : {}), ...(b.ownModels ? { models: b.ownModels } : {}), ...(b.ownAgentFiles ? { agentFiles: b.ownAgentFiles } : {}), ...(b.ownSkills ? { skills: b.ownSkills } : {}), ...(b.droppedRetired ? { droppedRetired: true } : {}) });
   }
   const past = fit.length - OWN_PRESETS_MAX;
   if (past > 0) findings.push(`presets: ${past} more file${past === 1 ? '' : 's'} in your presets folder ${past === 1 ? 'is' : 'are'} past the limit of ${OWN_PRESETS_MAX} and ${past === 1 ? 'is' : 'are'} left out`);

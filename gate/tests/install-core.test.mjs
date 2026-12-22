@@ -483,7 +483,7 @@ test('the renderer lines: RETIRED-SETTING checkpoint-stops true and false parse 
     assert.equal(proj.values.get('usage-pause'), '60');
   }
   assert.equal(home(renderBase().in).retiredSettings.size, 0);
-  assert.deepEqual([...core.RETIRED_SETTINGS], ['checkpoint-stops']);
+  assert.deepEqual([...core.RETIRED_SETTINGS], ['checkpoint-stops', 'setup-offer']);
 });
 
 // #564 C4, S3.3: a project render holding only the retired setting still counts as content.
@@ -516,6 +516,8 @@ test('the dry run: a retired checkpoint-stops draws the WARN in the spec\'s word
   assert.deepEqual(warns(core.configBlock(parse(withRetired(renderBase().in, 'true')), H('a'), null)), ['  WARN: the user configuration sets checkpoint-stops, which the pact retired: checkpoints no longer wait. Take the key out.']);
   assert.deepEqual(warns(core.configBlock(parse(withRetired(renderBase().in, 'false')), H('a'), null)), ['  WARN: the user configuration sets checkpoint-stops, which the pact retired; false changes nothing. Take the key out.']);
   assert.deepEqual(warns(core.configBlock(parse(asDefault(withRetired(renderBase().in, 'true'))), H('a'), null)), ["  WARN: the pact's default configuration sets checkpoint-stops, which the pact retired: checkpoints no longer wait. Take the key out."]);
+  // PACT-375: a retired setup-offer says what it did, not what checkpoints do.
+  assert.ok(core.configBlock(parse(withRetired(renderBase().in, 'true').replace('checkpoint-stops', 'setup-offer')), H('a'), null).includes('  WARN: the user configuration sets setup-offer, which the pact retired: sessions no longer offer project setup. Take the key out.'));
   const proj = word => core.parseProjectRenderLines(withRetired(projRenderBase().in, word).split('\n'), sha256);
   assert.deepEqual(warns(core.projectBlock({ kind: 'new' }, proj('true'))), ['  WARN: the project configuration sets checkpoint-stops, which the pact retired: checkpoints no longer wait in this project. Take the key out.']);
   assert.deepEqual(warns(core.projectBlock({ kind: 'new' }, proj('false'))), ['  WARN: the project configuration sets checkpoint-stops, which the pact retired; false changes nothing. Take the key out.']);
