@@ -23,6 +23,7 @@
 // environment and #-line rules PACT-105 added.
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { test } from 'node:test';
@@ -587,7 +588,104 @@ function prTitleProblems(src, gateSrc) {
   return out;
 }
 
-/** Where the workflow folder breaks the lockdown: the gate workflow's own, the CodeQL workflow's allow-list, the clef-pins workflow's schedule-only rule, the weekly audit's exact value, the release-please and pr-title allow-lists, every other file's common lockdown, no review workflow, and no other job named after a gate job or pr-title. */
+// PACT-238 C4: the staged OIDC release workflow runs only on stable vX.Y.Z tags by the owner, packs once, and stages behind the protected npm environment.
+const RELEASE_ALLOW = 'is not exactly the release workflow';
+const RELEASE_IF = "github.ref_type == 'tag' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner";
+const UPLOAD_ACTION = 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9';
+const DOWNLOAD_ACTION = 'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333';
+const sha256Of = text => createHash('sha256').update(text).digest('hex');
+const RELEASE_STEP_HASHES = Object.freeze({
+  guard: 'a9df8868f4e065f43f232ea8fb2800992726fa5da8019a2b0220004b1f23aff0',
+  npmVersion: 'f35b3ade198ac9b6d9415356a1d7b7fd3af0de1ed2f0a44c558b82b2fd3081f7',
+  pack: 'cb6efef5bc24e353f12d3090be816db3d44df0817c66a60c17f17ed006d6b925',
+  verify: 'c54346f3ac8fa44ee8632634eddd7e9365faaef15c866302f1f4a6f047c67ea0',
+  stage: '3c5b41a72608b71919b0ea068550d51febbee0c89f6ee8f21b7e3903fff5c35f',
+});
+function releaseProblems(src, gateSrc) {
+  const code = codeOf(src);
+  const out = HIDDEN.test(src) ? [HIDES] : [];
+  if (/pull_request_target|workflow_run/.test(code)) out.push('runs on a trigger that holds secrets or a write token');
+  if (/\bsecrets\b/i.test(code)) out.push('reads a secret');
+  let w;
+  let gate;
+  try {
+    w = readYaml(code);
+    gate = readYaml(codeOf(gateSrc));
+  } catch (e) {
+    return [...out, `is not in the YAML the check reads: ${e.message}`];
+  }
+  const gateSteps = Array.isArray(gate.jobs?.gate?.steps) ? gate.jobs.gate.steps : [];
+  const checkoutUse = gateSteps[0]?.uses;
+  const setupNodeUse = gateSteps[1]?.uses;
+  const ok = [];
+  const fail = msg => ok.push(msg);
+  const exactKeys = (obj, keys, label) => {
+    if (!isMap(obj) || !sameSet(Object.keys(obj).sort(), [...keys].sort())) fail(label);
+  };
+  const exactRunHash = (step, wantHash, label) => {
+    if (typeof step?.run !== 'string' || step.run.includes('${{') || sha256Of(step.run) !== wantHash) fail(label);
+  };
+
+  if (w.name !== 'release') fail('wrong name');
+  exactKeys(w, ['concurrency', 'jobs', 'name', 'on', 'permissions'], 'unexpected top-level keys');
+  if (!sameSet(w.on, { push: { tags: ['v*'] } })) fail('wrong trigger');
+  if (!sameSet(w.permissions, {})) fail('top-level permissions not empty');
+  if (!sameSet(w.concurrency, { group: 'release', 'cancel-in-progress': 'false' })) fail('wrong concurrency');
+  exactKeys(w.jobs, ['check', 'publish'], 'wrong jobs');
+
+  const check = isMap(w.jobs?.check) ? w.jobs.check : {};
+  const pub = isMap(w.jobs?.publish) ? w.jobs.publish : {};
+  exactKeys(check, ['if', 'name', 'outputs', 'permissions', 'runs-on', 'steps', 'timeout-minutes'], 'check keys');
+  if (check.name !== 'check' || check.if !== RELEASE_IF || check['runs-on'] !== 'ubuntu-24.04' || !/^[1-9]\d*$/.test(check['timeout-minutes'] ?? '')) fail('check metadata');
+  if (!sameSet(check.permissions, { contents: 'read', actions: 'read' })) fail('check permissions');
+  if (!sameSet(check.outputs, { tarball_sha256: '${{ steps.pack.outputs.tarball_sha256 }}' })) fail('check outputs');
+  const cSteps = Array.isArray(check.steps) ? check.steps : [];
+  if (cSteps.length !== 7) fail('check step count');
+  exactKeys(cSteps[0], ['name', 'env', 'run'], 'check guard keys');
+  if (cSteps[0]?.name !== 'Guard tag and owner actor') fail('check guard name');
+  if (!sameSet(cSteps[0]?.env, { REF_TYPE: '${{ github.ref_type }}', REF_NAME: '${{ github.ref_name }}', ACTOR: '${{ github.actor }}', TRIGGERING_ACTOR: '${{ github.triggering_actor }}', OWNER: '${{ github.repository_owner }}' })) fail('check guard env');
+  exactRunHash(cSteps[0], RELEASE_STEP_HASHES.guard, 'check guard run');
+  exactKeys(cSteps[1], ['uses', 'with'], 'check checkout keys');
+  if (cSteps[1]?.uses !== checkoutUse || !sameSet(cSteps[1]?.with, { 'persist-credentials': 'false' })) fail('check checkout');
+  exactKeys(cSteps[2], ['uses', 'with'], 'check setup-node keys');
+  if (cSteps[2]?.uses !== setupNodeUse || !sameSet(cSteps[2]?.with, { 'node-version': '24.22.3', 'package-manager-cache': 'false' })) fail('check setup-node');
+  exactKeys(cSteps[3], ['name', 'run'], 'check npm version keys');
+  if (cSteps[3]?.name !== 'Check npm version') fail('check npm version name');
+  exactRunHash(cSteps[3], RELEASE_STEP_HASHES.npmVersion, 'check npm version run');
+  exactKeys(cSteps[4], ['name', 'env', 'run'], 'check release-ref keys');
+  if (cSteps[4]?.name !== 'Check release ref, gate status, and npm version' || cSteps[4]?.run !== 'env -u NODE_OPTIONS node .github/scripts/check-release-ref.mjs' || !sameSet(cSteps[4]?.env, { GITHUB_TOKEN: '${{ github.token }}', OWNER_ID: '${{ github.repository_owner_id }}', ACTOR_ID: '${{ github.actor_id }}', TRIGGERING_ACTOR_ID: '${{ github.triggering_actor_id }}', REF_NAME: '${{ github.ref_name }}', RELEASE_SHA: '${{ github.sha }}' })) fail('check release-ref step');
+  exactKeys(cSteps[5], ['name', 'id', 'run'], 'check pack keys');
+  if (cSteps[5]?.name !== 'Pack and verify tarball' || cSteps[5]?.id !== 'pack') fail('check pack metadata');
+  exactRunHash(cSteps[5], RELEASE_STEP_HASHES.pack, 'check pack run');
+  exactKeys(cSteps[6], ['uses', 'with'], 'check upload-artifact keys');
+  if (cSteps[6]?.uses !== UPLOAD_ACTION || !sameSet(cSteps[6]?.with, { name: 'package', path: '${{ runner.temp }}/release/mephistopheles4-the-pact-*.tgz', 'if-no-files-found': 'error', 'retention-days': '3', 'compression-level': '0' })) fail('check upload-artifact');
+
+  exactKeys(pub, ['environment', 'if', 'name', 'needs', 'permissions', 'runs-on', 'steps', 'timeout-minutes'], 'publish keys');
+  if (pub.name !== 'publish' || pub.needs !== 'check' || pub.if !== RELEASE_IF || pub['runs-on'] !== 'ubuntu-24.04' || !/^[1-9]\d*$/.test(pub['timeout-minutes'] ?? '')) fail('publish metadata');
+  if (pub.environment !== 'npm') fail('publish environment');
+  if (!sameSet(pub.permissions, { contents: 'read', 'id-token': 'write' })) fail('publish permissions');
+  const pSteps = Array.isArray(pub.steps) ? pub.steps : [];
+  if (pSteps.length !== 5) fail('publish step count');
+  if (pSteps.some(s => /^actions\/checkout@/.test(s?.uses ?? ''))) fail('publish checkout');
+  exactKeys(pSteps[0], ['uses', 'with'], 'publish download-artifact keys');
+  if (pSteps[0]?.uses !== DOWNLOAD_ACTION || !sameSet(pSteps[0]?.with, { name: 'package', path: '${{ runner.temp }}/release' })) fail('publish download-artifact');
+  exactKeys(pSteps[1], ['uses', 'with'], 'publish setup-node keys');
+  if (pSteps[1]?.uses !== setupNodeUse || !sameSet(pSteps[1]?.with, { 'node-version': '24.22.3', 'package-manager-cache': 'false' })) fail('publish setup-node');
+  exactKeys(pSteps[2], ['name', 'run'], 'publish npm version keys');
+  if (pSteps[2]?.name !== 'Check npm version') fail('publish npm version name');
+  exactRunHash(pSteps[2], RELEASE_STEP_HASHES.npmVersion, 'publish npm version run');
+  exactKeys(pSteps[3], ['name', 'working-directory', 'env', 'run'], 'publish verify keys');
+  if (pSteps[3]?.name !== 'Verify artifact and manifest' || pSteps[3]?.['working-directory'] !== '${{ runner.temp }}/release' || !sameSet(pSteps[3]?.env, { EXPECTED_SHA256: '${{ needs.check.outputs.tarball_sha256 }}', REF_NAME: '${{ github.ref_name }}' })) fail('publish verify metadata');
+  exactRunHash(pSteps[3], RELEASE_STEP_HASHES.verify, 'publish verify run');
+  exactKeys(pSteps[4], ['name', 'working-directory', 'env', 'run'], 'publish stage keys');
+  if (pSteps[4]?.name !== 'Stage the tarball' || pSteps[4]?.['working-directory'] !== '${{ runner.temp }}/release' || !sameSet(pSteps[4]?.env, { REF_NAME: '${{ github.ref_name }}' })) fail('publish stage metadata');
+  exactRunHash(pSteps[4], RELEASE_STEP_HASHES.stage, 'publish stage run');
+
+  if (ok.length > 0) out.push(RELEASE_ALLOW);
+  return out;
+}
+
+/** Where the workflow folder breaks the lockdown: the gate workflow's own, the CodeQL workflow's allow-list, the clef-pins workflow's schedule-only rule, the weekly audit's exact value, the release-please, pr-title, and release allow-lists, every other file's common lockdown, no review workflow, and no other job named after a gate job or pr-title. */
 function folderProblems(files) {
   const out = [];
   if (!files.has('gate.yml')) out.push('has no gate.yml');
@@ -604,7 +702,9 @@ function folderProblems(files) {
               ? releasePleaseProblems(src)
               : name === 'pr-title.yml'
                 ? prTitleProblems(src, files.get('gate.yml') ?? '')
-                : commonProblems(src);
+                : name === 'release.yml'
+                  ? releaseProblems(src, files.get('gate.yml') ?? '')
+                  : commonProblems(src);
     out.push(...problems.map(p => `${name} ${p}`));
     if (isReviewFile(name)) out.push(`${name} ${REVIEW_GONE}`);
     // #356: the reader splits lines on a line feed alone, so any other break, or a control character but a tab, could hide a key from it.
@@ -838,6 +938,22 @@ test('bad case: pr-title.yml checking out head.sha is refused', () => {
   assert.notEqual(broken, src, 'the plant changed the file');
   assert.ok(folderProblems(new Map([...files, ['pr-title.yml', broken]])).includes(`pr-title.yml ${PR_TITLE_ALLOW}`));
 });
+
+// PACT-238 C4: the release workflow exact allow-list catches weakened steps, missing guards, and extra keys.
+for (const [label, plant] of [
+  ['drops environment: npm', s => s.replace('    environment: npm\n', '')],
+  ['adds continue-on-error to publish verify step', s => s.replace('      - name: Verify artifact and manifest\n', '      - name: Verify artifact and manifest\n        continue-on-error: true\n')],
+  ['guts publish verify script', s => s.replace('if [ "$got_sha" != "$EXPECTED_SHA256" ]; then', 'if false; then')],
+  ['puts an expression in publish run', s => s.replace('version=${REF_NAME#v}', 'version=${{ github.ref_name }}')],
+]) {
+  test('bad case: the release workflow allow-list catches a workflow that ' + label, () => {
+    const files = realFolder();
+    const src = files.get('release.yml');
+    const broken = plant(src);
+    assert.notEqual(broken, src, 'the plant changed the file');
+    assert.ok(folderProblems(new Map([...files, ['release.yml', broken]])).includes(`release.yml ${RELEASE_ALLOW}`));
+  });
+}
 
 test('dependabot keeps the pinned actions current, holding a release back two weeks', () => {
   const src = readFileSync(join(REPO, '.github', 'dependabot.yml'), 'utf8');
