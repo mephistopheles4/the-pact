@@ -1285,6 +1285,9 @@ test('the tools block lists every pact tool, on or off, says which this commit l
   ]);
   assert.deepEqual(core.toolsBlock([], ['pact/tools/poster.mjs']).slice(1), ['  poster: off', '  cleaner: off (not in this commit)', '  clef: off (not in this commit)', '  coverage: off (not in this commit)', '  signet: off (not in this commit)', '  linear-app: off (not in this commit)', '  To turn one on, list its name in .pact/config.json, for example: "tools": ["poster"]']);
   assert.deepEqual(core.toolsBlock([], []).slice(1), ['  poster: off (not in this commit)', '  cleaner: off (not in this commit)', '  clef: off (not in this commit)', '  coverage: off (not in this commit)', '  signet: off (not in this commit)', '  linear-app: off (not in this commit)', '  No pact tool that can be turned on is in this commit.']);
+  // PACT-168: the agent-identity switch on with signet off gives one INFO line; signet on, or the switch off, gives none.
+  const infos = (on, identity) => core.toolsBlock(on, ['pact/tools/signet.mjs'], null, identity).filter(l => /^ {2}INFO: signet, /.test(l)).length;
+  assert.deepEqual([infos([], true), infos(['signet'], true), infos([], false)], [1, 0, 0]);
   // PACT-61 S4: clef's WARN line, word for word.
   const clefOn = core.toolsBlock(['clef'], ['pact/tools/clef.mjs']);
   assert.deepEqual(clefOn.at(-2), '  WARN: the user configuration turns on the pact tool clef; it installs to .pact/tools/clef.mjs and, when you run its setup, downloads a llama.cpp server build (about 12–38 MB) and a Clef model (about 6.7 GB, or about 19.5 GB for the full variant) from GitHub and Hugging Face, then runs them on this machine, listening on 127.0.0.1 only.');

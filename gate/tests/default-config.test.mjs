@@ -94,7 +94,8 @@ test('bad case: a stale copy of the default fails the generator\'s --check, and 
 // #183 T4a C4; PACT-169 C7: the page, set to the preset taken whole, is at the default configuration: it saves the default as its base
 // and its skill sources, and nothing else, and the default it compares with is what the generator writes.
 test('the page saves for the default preset the default as its base alone, and compares with the files the generator writes, with and without skills', t => {
-  for (const r of [REPO, root(t, withPresetSkills(SKILLS))]) {
+  const withSkills = root(t, withPresetSkills(SKILLS));
+  for (const r of [REPO, withSkills]) {
     const page = buildPage(r, PAGE);
     const saved = onPage(page, `(() => { const s = initialState(); const p = PACT.presets.find(p => p.id === 'level-3-full'); takePreset(s, p, presetPicks(p)); return buildFiles(s); })()`);
     const files = defaultFiles(r);
@@ -108,7 +109,7 @@ test('the page saves for the default preset the default as its base alone, and c
     for (const w of config.workflows) assert.equal(d.workflows[w.id], files.find(f => f.path === `blocks/${w.file}`).text);
     assert.deepEqual(d.sensitive, config.sensitive ?? null);
   }
-  assert.deepEqual(JSON.parse(defaultFiles(root(t, withPresetSkills(SKILLS)))[0].text).skills, SKILLS);
+  assert.deepEqual(JSON.parse(defaultFiles(withSkills)[0].text).skills, SKILLS);
 });
 
 // PACT-96 C1, C2, C3: the preset is accepted whole; it carries no skill sources, and the default edits tiers, workflow and cost-limits and lists no skills.
@@ -206,9 +207,7 @@ test('with a person\'s configuration, the render is the same whether or not the 
     const r = render(t, homeWith(t, doc));
     const page = skillsProblems(doc.skills);
     const renderer = r.lines.filter(l => l.startsWith('FAIL config-skills: ')).map(l => l.replace(/^FAIL config-skills: \.pact\/config\.json: /, ''));
-    const builder = checkBuilder(REPO, builderWith(t, doc.skills)).refusals.filter(m => /^skills/.test(m));
     assert.deepEqual(renderer, page, "the renderer's words differ from the page's checker");
-    assert.deepEqual(builder, page, "the builder's words differ from the page's checker");
     return moduleResult(r.code, r.stdout);
   };
   const rows = [
@@ -238,6 +237,13 @@ test('with a person\'s configuration, the render is the same whether or not the 
   test('skills checks: base passes', t => assertPasses(run(base(), t)));
   for (const r of rows) test(`skills checks: ${r.id}`, t => assertFails(run(r.plant(base()), t), r.fails, r.says));
   test('skills checks: base passes after the rows', t => assertPasses(run(base(), t)));
+  // The builder calls the page's checker, so one bad case shows the call.
+  test("bad case: the builder refuses a bad skills list in the page checker's words", t => {
+    const bad = [entry({ commit: 'main' })];
+    const page = skillsProblems(bad);
+    assert.equal(page.length, 1);
+    assert.deepEqual(checkBuilder(REPO, builderWith(t, bad)).refusals.filter(m => /^skills/.test(m)), page);
+  });
 }
 
 // #183 T4a C7

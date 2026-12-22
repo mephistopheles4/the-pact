@@ -9,7 +9,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { home, install, installInProcess, listTree, makeRepo, refused, sharedRepo, wrapCheck } from './install-harness.mjs';
 import { plantModule, plantNoDefault } from './gate-files.mjs';
-import { REPO, applyDiff, editPart, forClaude, withOffer, withoutOpenMarks } from './text.mjs';
+import { applyDiff, editPart, forClaude, withOffer, withoutOpenMarks } from './text.mjs';
 import { tempDir } from './tree.mjs';
 
 const sha256 = b => createHash('sha256').update(b).digest('hex');
@@ -387,20 +387,6 @@ test('bad case: a stray full path after the named options refuses, and is never 
 });
 
 // ------------------------------------------------------------ after the Test review (#94)
-
-// #262: the shipped example move installs, and lands in the rules file.
-test('the shipped example block that adds a move installs and passes seam A', async t => {
-  const repo = sharedRepo();
-  const h = home(t);
-  const block = readFileSync(join(REPO, 'examples', 'pact-config', 'blocks', 'moves-leave-it-better.md'));
-  configure(h, '{"schema": 1, "edits": [{"mark": "moves", "op": "add-after", "file": "moves-leave-it-better.md"}]}\n', { 'moves-leave-it-better.md': block });
-  const dry = await installInProcess(repo, h);
-  assert.equal(dry.code, 0, dry.out);
-  assert.match(dry.stdout, /^seam-a\| RESULT: pass\r?$/m, dry.out);
-  const r = await installInProcess(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(dry)] });
-  assert.equal(r.code, 0, r.out);
-  assert.ok(readFileSync(join(h, '.claude', 'CLAUDE.md'), 'utf8').includes(block.toString('utf8')));
-});
 
 const REVIEW_PUSH = '  report.lines.push(`REVIEW ${sha256(rules)} ${sha256(diff)}`);';
 

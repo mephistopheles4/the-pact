@@ -10,7 +10,7 @@ import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { homedir } from 'node:os';
 import { join, sep } from 'node:path';
 import { test } from 'node:test';
-import { git, install, makeRepo, refused, sharedRepo, WIN, wrapCheck } from './install-harness.mjs';
+import { git, install, installInProcess, makeRepo, passed, refused, sharedRepo, WIN, wrapCheck } from './install-harness.mjs';
 import { skipUnlessLinuxCi } from './text.mjs';
 import { longTmp, tempDir } from './tree.mjs';
 
@@ -114,11 +114,15 @@ test('a project nested under the throwaway home installs: only its rules file an
   assert.match(dry.stdout, /^ {2}rules file \.claude\/rules\/pact-project\.md: would be written \(new\)\r?$/m, dry.out);
   assert.match(dry.stdout, /^Check: passed on commit /m, dry.out);
   assert.deepEqual(snapshot(proj), projBefore, 'a dry run writes nothing');
+  assert.doesNotMatch(dry.stdout, /^project\| ROOT /m, 'the real path is never shown');
   const hash = projectHash(dry);
+  const line = dry.stdout.split(/\r?\n/).find(l => l.includes(' --apply --commit '));
+  assert.ok(line.includes(`--project-folder '${proj}'`) && line.endsWith(`--rendered-hash ${hash}`), dry.out);
 
   const r = projInstall(repo, homeDir, proj, { apply: true, extra: ['--rendered-hash', hash] });
   assert.equal(r.code, 0, r.out);
   assert.match(r.stdout, /^Installed commit [0-9a-f]{40} with configuration [0-9a-f]{12} into the project folder; all files verified\.\r?$/m, r.out);
+  for (const rel of [RULES, RECORD]) assert.ok(r.stdout.split(/\r?\n/).includes(`OK       ${rel.join('/')}`), r.out);
   const rules = readFileSync(join(proj, ...RULES));
   assert.equal(rules.toString('utf8'), expectedRules(80));
   assert.equal(sha256(rules), hash);
@@ -250,6 +254,26 @@ test('bad case: -Apply on a project install with no hash, a wrong hash or a cut-
   assert.deepEqual(snapshot(proj), before);
 });
 
+test('bad case: -Apply on a project install from a dirty tree refuses, with nothing written', t => {
+  const repo = makeRepo(t);
+  const { homeDir } = layout(t);
+  const proj = projectAt(join(homeDir, 'proj'));
+  const hash = projectHash(projInstall(repo, homeDir, proj));
+  const before = snapshot(proj);
+  writeFileSync(join(repo, 'stray'), 'x');
+  refused(projInstall(repo, homeDir, proj, { apply: true, extra: ['--rendered-hash', hash] }), /the working tree is not clean/);
+  assert.deepEqual(snapshot(proj), before);
+});
+
+test('a project dry run counts the work folders a hard stop left', t => {
+  const { homeDir } = layout(t);
+  const tmp = tempDir(t, 'pact-tmp-');
+  mkdirSync(join(tmp, 'pact-install-left'));
+  const r = projInstall(sharedRepo(), homeDir, projectAt(join(homeDir, 'proj')), { env: { TEMP: tmp, TMP: tmp, TMPDIR: tmp } });
+  passed(r);
+  assert.match(r.stdout, /^NOTE: 1 other pact-install-\* folder\(s\) in the temp folder/m);
+});
+
 test('bad case: a project configuration changed after the dry run refuses, with nothing written', t => {
   const repo = sharedRepo();
   const { homeDir } = layout(t);
@@ -280,6 +304,19 @@ function containment(t, plant, why) {
 
 test('bad case: a linked rules folder refuses, with nothing written outside the project', t => {
   containment(t, (proj, outside) => symlinkSync(outside, join(proj, '.claude', 'rules'), 'junction'), /project\| FAIL project-link: the project's \.claude\/rules folder is a link/);
+});
+
+// The runner tests the project's paths for links itself, after the project
+// module has (S7, J2): a link that appears once the module has checked is
+// refused by the runner's own test, under its own rule.
+test('bad case: a link that appears after the project module checked is refused by the runner', async t => {
+  const target = tempDir(t, 'pact-proj-target-');
+  const repo = makeRepo(t, root => wrapCheck(root, 'project-core', { after: `if (argv[0] === 'check') fs.symlinkSync(${JSON.stringify(target)}, argv[1] + '/.claude/rules', 'junction');` }));
+  const { homeDir } = layout(t);
+  const r = await installInProcess(repo, homeDir, { extra: ['--project-folder', projectAt(join(homeDir, 'proj'))] });
+  refused(r, /^REFUSED: a project path is a link or other reparse point, or could not be read: \.claude\/rules\./m);
+  assert.match(r.stdout, /^project\| RESULT: pass$/m, 'the project module passed first');
+  assert.deepEqual(readdirSync(target), []);
 });
 
 test('bad case: a linked .claude folder refuses', t => {

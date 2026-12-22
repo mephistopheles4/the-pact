@@ -240,6 +240,17 @@ test('an added move lands at the end of the part, after the line under the moves
 
 // ------------------------------------------------------------ seam A on a rendered stage (seam 2)
 
+// #262: the shipped example move lands in the rules, and the rendered copy passes seam A.
+test('the shipped example block that adds a move renders into the rules and passes seam A', t => {
+  const root = stage(t, {});
+  const file = 'moves-leave-it-better.md';
+  const block = exampleBlocks()[file].toString('utf8');
+  renderStage(root, homeWith(t, cfg([{ mark: 'moves', op: 'add-after', file }]), { [file]: block }));
+  assert.ok(read(join(root, 'pact', 'rules.md')).includes(block));
+  const r = runSeamA(root);
+  assert.equal(r.code, 0, r.out);
+});
+
 test('seam A: a block naming the user\'s own agent, not on the roster and not installed, passes', t => {
   const root = stage(t, {});
   renderStage(root, homeWith(t, cfg([{ mark: 'moves', op: 'add-after', file: 'own.md' }]), { 'own.md': 'Then run `my-reviewer`, my own agent, on the diff.\n' }));
