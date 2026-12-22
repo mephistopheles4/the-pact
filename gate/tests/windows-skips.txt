@@ -31,3 +31,9 @@ clef-run.test.mjs Linux without setpriv: a sweep leaves a live supervisor's serv
 clef-run.test.mjs Linux without setpriv: with the keeper sent SIGKILL, the supervisor ends the server, records run.fail and stops
 clef-run.test.mjs Linux without setpriv: with the supervisor and the keeper both killed, ensure under another's lock leaves the orphan, the keyed probe finds it, and the next ensure ends it through the /proc sweep
 signet.test.mjs the --child shim passes SIGTERM on to the command
+install-project-old1.test.mjs [old1] bad case: a special-file configuration refuses
+install-project-old1.test.mjs [old1] bad case: a special-file record refuses
+install-project-new2.test.mjs [new2] bad case: a special-file configuration refuses
+install-project-new2.test.mjs [new2] bad case: a special-file record refuses
+install-project-old2.test.mjs [old2] bad case: a special-file configuration refuses
+install-project-old2.test.mjs [old2] bad case: a special-file record refuses
