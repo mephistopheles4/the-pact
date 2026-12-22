@@ -1873,10 +1873,10 @@ test('stub page: the review step warns that a downloaded config.json holds no co
 test('stub page: Settings holds these sections and switches only, and a default save writes no settings key', () => {
   const P = bootPage();
   openSettings(P);
-  assert.deepEqual(P.find(P.ids.settings, n => n.tag === 'h3').map(n => n.textContent), ['Usage limits', 'Agent identity', 'Password manager', 'Project setup']);
+  assert.deepEqual(P.find(P.ids.settings, n => n.tag === 'h3').map(n => n.textContent), ['Usage limits', 'Agent identity', 'Password manager']);
   const rows = new Set([...[...L.OPT_TOOLS].map(c => c.label ?? c.name), ...readdirSync(join(REPO, 'pact', 'commands')).map(f => `/pact:${f.slice(0, -3)}`)]);
   const others = P.find(P.ids.settings, n => n.tag === 'input' && n.attrs.type === 'checkbox').map(n => n.attrs['aria-label']).filter(l => !rows.has(l));
-  assert.deepEqual(others, ['Sessions act as their own GitHub App', 'Offer project setup once per project']);
+  assert.deepEqual(others, ['Sessions act as their own GitHub App']);
   assert.equal(Object.hasOwn(JSON.parse(L.buildFiles(L.initialState())[0].text), 'settings'), false);
 });
 
@@ -1967,15 +1967,6 @@ test('the identity switch is off by default, and a save writes agent-identity tr
   s.identity = true;
   assert.deepEqual(config(s).settings, { 'agent-identity': true });
   assert.equal(Object.hasOwn(config(s), 'tools'), false, 'no tool is listed');
-});
-
-// #PACT-162 C4: the offer is on by default, and a save writes its switch only when off.
-test('the setup offer is on by default, and a save writes setup-offer false when it is off', () => {
-  const s = L.startState();
-  assert.equal(s.offer, true);
-  assert.equal(Object.hasOwn(JSON.parse(L.buildFiles(s)[0].text), 'settings'), false, 'on writes nothing');
-  s.offer = false;
-  assert.deepEqual(JSON.parse(L.buildFiles(s)[0].text).settings, { 'setup-offer': false });
 });
 
 // The password manager is Proton Pass by default and saves nothing; 1Password saves the setting.
@@ -2841,11 +2832,11 @@ test('stub page: the Weekly limit chip turns it Off (inputs disabled, summary Of
 // ------------------------------------------------------------ checkpoint-stops, retired (#564)
 
 const RETIRED_FINDING = 'sets checkpoint-stops, which the pact retired; the page drops it and says so';
-const RETIRED_ONLY = 'settings may hold only checkpoint-stops, which the pact retired';
+const RETIRED_ONLY = 'settings may hold only checkpoint-stops, setup-offer, which the pact retired';
 
 // #564 C7: the page holds no switch: no state, no write, no check, and the retired name comes from the renderer.
 test('the page holds no checkpoint-stops switch: no state, no setting written, no problem; the retired name is a datum read from the renderer', () => {
-  assert.deepEqual(L.PACT.retiredSettings, ['checkpoint-stops']);
+  assert.deepEqual(L.PACT.retiredSettings, ['checkpoint-stops', 'setup-offer']);
   assert.equal(L.PACT.checkpointStops, undefined);
   const s = L.initialState();
   assert.equal(s.checkpointStops, undefined);
@@ -2855,7 +2846,7 @@ test('the page holds no checkpoint-stops switch: no state, no setting written, n
 
 // #564 S5.1a: the build reads the retired name from RETIRED_SETTINGS, and refuses a renderer that declares it another way.
 test('bad case: the page data reads the retired settings from the renderer, and a renderer that declares them another way stops the build', t => {
-  assert.deepEqual(pactData(REPO).retiredSettings, ['checkpoint-stops']);
+  assert.deepEqual(pactData(REPO).retiredSettings, ['checkpoint-stops', 'setup-offer']);
   const root = buildRoot(t, r => {
     const p = join(r, 'gate', 'render-core.mjs');
     const was = readFileSync(p, 'utf8');
@@ -2885,9 +2876,15 @@ test('a builder file with settings checkpoint-stops true or false loads with the
     assert.deepEqual(checked.refusals, []);
     assert.ok(checked.findings.includes(RETIRED_FINDING), checked.findings.join(' / '));
     const got = JSON.parse(vm.runInContext(`${pageScript(buildPage(REPO, PAGE, file))}\n;JSON.stringify({ flag: PACT.droppedRetiredSetting, own: PACT.ownSettings, state: initialState(), files: buildFiles(initialState()) })`, vm.createContext({})));
-    assert.equal(got.flag, true);
+    assert.equal(got.flag, 'checkpoint-stops');
     assert.equal(got.own, undefined);
     assert.ok(!JSON.stringify(got.state).includes('checkpoint-stops') && !got.files[0].text.includes('checkpoint-stops'));
+  }
+  // PACT-375: the finding names each setting the file sets, and no other.
+  for (const names of [['setup-offer'], ['checkpoint-stops', 'setup-offer']]) {
+    const settings = Object.fromEntries(names.map(n => [n, false]));
+    assert.ok(checkBuilder(REPO, builderFile(t, { schema: 1, tiers: ONE_TIER, settings })).findings.includes(RETIRED_FINDING.replace('checkpoint-stops', names.join(', '))), names.join());
+    assert.equal(L.presetFromText(JSON.stringify({ schema: 1, tiers: ONE_TIER, settings })).preset.droppedRetiredSetting, names.join(', '));
   }
   // A file with no settings carries no note flag.
   const clean = vm.runInContext(`${pageScript(buildPage(REPO, PAGE, builderFile(t, { schema: 1, tiers: ONE_TIER })))}\n;JSON.stringify(PACT.droppedRetiredSetting)`, vm.createContext({}));
@@ -2899,7 +2896,8 @@ test('stub page: a builder file that sets checkpoint-stops shows the note at boo
   const note = /which the pact retired; the page dropped it/;
   const withKey = bootPage({ page: buildPage(REPO, PAGE, builderFile(t, { schema: 1, tiers: ONE_TIER, settings: { 'checkpoint-stops': true } })) });
   assert.match(withKey.ids.output.text, note, 'the boot status carries the note');
-  assert.match(withKey.ids.output.text, /checkpoint-stops/);
+  // PACT-375: each note names only the settings its file sets.
+  assert.match(withKey.ids.output.text, /The saved file sets checkpoint-stops, which the pact retired/);
   const without = bootPage({ page: buildPage(REPO, PAGE, builderFile(t, { schema: 1, tiers: ONE_TIER })) });
   assert.doesNotMatch(without.ids.output.text, note);
   const opened = async doc => {
@@ -2913,7 +2911,7 @@ test('stub page: a builder file that sets checkpoint-stops shows the note at boo
     await until(() => P.ids.presets.text !== before, 'the file is opened or refused');
     return P.ids.presets.text;
   };
-  assert.match(await opened({ schema: 1, tiers: ONE_TIER, settings: { 'checkpoint-stops': false } }), note, 'the take view carries the note');
+  assert.match(await opened({ schema: 1, tiers: ONE_TIER, settings: { 'setup-offer': false } }), /this file set setup-offer, which the pact retired; the page dropped it/, 'the take view carries the note');
   const clean = await opened({ schema: 1, tiers: ONE_TIER });
   assert.match(clean, /Take from/, 'the take view opened');
   assert.doesNotMatch(clean, note);
@@ -2940,7 +2938,7 @@ test('bad case: a builder file or a shared file whose settings hold another key,
 test('a shared file that sets checkpoint-stops loads with the note and no setting row; one holding only the key is refused, naming it', () => {
   const r = L.presetFromText(JSON.stringify({ schema: 1, tiers: ONE_TIER, settings: { 'checkpoint-stops': false } }));
   assert.equal(r.refuse, undefined, r.refuse);
-  assert.equal(r.preset.droppedRetiredSetting, true);
+  assert.equal(r.preset.droppedRetiredSetting, 'checkpoint-stops');
   assert.equal(r.preset.settings, undefined);
   assert.deepEqual(L.presetPicks(r.preset), ['part:tiers']);
   const only = L.presetFromText('{"schema": 1, "settings": {"checkpoint-stops": false}}');
@@ -2961,9 +2959,9 @@ test('shippedPresets and personalPresets carry no settings, flag a dropped key, 
   writeFileSync(join(dir, 'empty.json'), JSON.stringify({ schema: 1, title: 'Empty', settings: {} }));
   writeFileSync(join(dir, 'plain.json'), JSON.stringify({ schema: 1, title: 'Plain', tiers: ONE_TIER }));
   const shipped = shippedPresets(REPO, pactData(REPO), dir);
-  assert.deepEqual(shipped.map(p => [p.id, p.settings, p.droppedRetiredSetting]), [['empty', undefined, undefined], ['on', undefined, true], ['only', undefined, true], ['plain', undefined, undefined]]);
+  assert.deepEqual(shipped.map(p => [p.id, p.settings, p.droppedRetiredSetting]), [['empty', undefined, undefined], ['on', undefined, 'checkpoint-stops'], ['only', undefined, 'checkpoint-stops'], ['plain', undefined, undefined]]);
   const own = personalPresets(REPO, pactData(REPO), dir);
-  assert.deepEqual(own.presets.map(p => [p.id, p.settings, p.droppedRetiredSetting]), [['on', undefined, true], ['plain', undefined, undefined]]);
+  assert.deepEqual(own.presets.map(p => [p.id, p.settings, p.droppedRetiredSetting]), [['on', undefined, 'checkpoint-stops'], ['plain', undefined, undefined]]);
   assert.deepEqual(own.findings, [
     'presets/empty.json: left out: it gives no part, models, agent files or skill sources',
     'presets/on.json: ' + RETIRED_FINDING,
@@ -3159,7 +3157,7 @@ test('PACT-143 C1: Everyday vs Advanced grouping, Inspect-only panel, Skills dia
   assert.equal(P.ids.settings.attrs.open, '');
   assert.equal(summaryOpen(P.ids.settings, 'Pact commands').open, true, 'Commands deep-jump opens Pact commands');
   P.button(P.ids.actions, 'Settings').click();
-  assert.deepEqual(P.find(P.ids.settings, n => n.tag === 'h3').map(n => n.text), ['Usage limits', 'Agent identity', 'Password manager', 'Project setup']);
+  assert.deepEqual(P.find(P.ids.settings, n => n.tag === 'h3').map(n => n.text), ['Usage limits', 'Agent identity', 'Password manager']);
 
   // #wf-panel keeps a static non-interactive Inspect header (no fake single tab; Preview and Skills live in dialogs).
   assert.equal(

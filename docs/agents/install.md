@@ -156,7 +156,7 @@ how every session in every repo behaves. So:
   owner and as each app. The gh-app-auth setup the dry run prints, and the key
   steps it prints, are the owner's to run in their own terminal; the guard
   denies setup in a session.
-- **The retired checkpoints key.** `checkpoint-stops` set to `true` or `false` in a configuration, a project file or a builder file is ignored, with a dry-run WARN or a page note. Any other value is refused.
+- **The retired keys.** `checkpoint-stops` or `setup-offer` set to `true` or `false` in a configuration, a project file or a builder file is ignored, with a dry-run WARN or a page note. Any other value is refused.
 - **The auto-compact field checks,** run by the owner in the first sessions after an
   install; a session reports them and does not run them for the owner.
   *Compaction point:* on Windows CLI, a session compacts near 365000 to 370000

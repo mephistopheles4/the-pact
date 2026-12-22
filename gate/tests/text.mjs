@@ -12,24 +12,8 @@ export const RENDER = join(GATE, 'render.mjs');
 
 // The open marks the pact source carries (#53), written out here rather than
 // read from gate/render.mjs, so the tests' expected render is their own.
-export const OPEN_MARKS = Object.freeze(['config-notice', 'usage-pause', 'usage-pause-session', 'tool-poster', 'tool-cleaner', 'tool-agent-identity', 'tool-signet', 'setup-offer', 'moves', 'tiers', 'workflow', 'lenses', 'qualities', 'cost-limits']);
+export const OPEN_MARKS = Object.freeze(['config-notice', 'usage-pause', 'usage-pause-session', 'tool-poster', 'tool-cleaner', 'tool-agent-identity', 'tool-signet', 'moves', 'tiers', 'workflow', 'lenses', 'qualities', 'cost-limits']);
 const OPEN_MARK_LINE_RE = new RegExp(`^ *<!-- pact:(?:begin|end) (?:${OPEN_MARKS.join('|')}) -->$`);
-
-// The one-time setup offer (PACT-162), written out here too: every configured render holds it until it or the command is off.
-export const OFFER = `- **Offer setup once,** in a session I started, in a git repository with no
-  threat model file and no "Business drivers". Its key is the \`origin\`
-  address as \`host/owner/name\`, lower case, no sign-in, port or \`.git\`; with
-  no \`origin\`, its git folder path. If no line in \`~/.pact/projects.txt\` has
-  the key, add \`offered <key>\` and tell me in one line that \`/pact:inscribe\`
-  sets this project up. If adding the line needs my permission, do neither.
-  If I say no, add \`never <key>\`.`;
-const OFFER_SLOT = '<!-- pact:begin setup-offer -->\n<!-- pact:end setup-offer -->\n';
-
-/** The source with the setup offer in its slot, as a configured render has it. */
-export function withOffer(text) {
-  assert.equal(text.split(OFFER_SLOT).length, 2, 'the source no longer holds the empty offer slot once');
-  return text.replace(OFFER_SLOT, () => `${OFFER}\n`);
-}
 
 /**
  * The limit the gate holds the rendered rules under (PACT-358): the lowest

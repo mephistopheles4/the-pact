@@ -48,8 +48,8 @@ async function refusedUnchanged(repo, h, says) {
 
 // ------------------------------------------------------------ the first-install line
 
-// #PACT-162 C5
-test('the first apply ends with the setup line before its result, the next does not, and neither does a first one with the offer or the command off', async t => {
+// #PACT-162 C5, PACT-375 C1: a saved setup-offer is ignored, so it neither stops the install nor hides the line.
+test('the first apply ends with the setup line before its result, a retired setup-offer false included; the next does not, and neither does a first one with the command off', async t => {
   const repo = repoWithFinis(t);
   const line = 'New here? Run /pact:inscribe in a project to set it up (pact-inscribe in Codex and Antigravity).';
   const lines = r => r.stdout.trimEnd().split(/\r?\n/);
@@ -63,11 +63,12 @@ test('the first apply ends with the setup line before its result, the next does 
   assert.ok(!lines(next).includes(line), next.out);
   const off = homeWith(t);
   writeFileSync(join(off, '.pact', 'config.json'), '{"schema": 1, "settings": {"setup-offer": false}}\n');
-  for (const [why, quiet] of [['the offer', off], ['the command', homeWith(t, undefined, ['inscribe'])]]) {
-    const r = await applyBoundInProcess(repo, quiet, { fresh: true });
-    passed(r);
-    assert.ok(!lines(r).includes(line), `${why} is off`);
-  }
+  const retired = await applyBoundInProcess(repo, off, { fresh: true });
+  passed(retired);
+  assert.deepEqual(lines(retired).slice(-2), [line, 'RESULT: pass']);
+  const quiet = await applyBoundInProcess(repo, homeWith(t, undefined, ['inscribe']), { fresh: true });
+  passed(quiet);
+  assert.ok(!lines(quiet).includes(line), 'the command is off');
 });
 
 // ------------------------------------------------------------ the happy path (C2, C3)

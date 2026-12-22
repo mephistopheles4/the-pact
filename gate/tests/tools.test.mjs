@@ -13,7 +13,7 @@ import { TOOLS_WITHOUT_PART } from '../render-core.mjs';
 import { pactData } from '../../builder/build.mjs';
 import { renderStage, runCore, runSeamA } from './gate-run.mjs';
 import { stage } from './payload.mjs';
-import { REPO, assertFails, assertPasses, moduleResult, withOffer, withoutOpenMarks } from './text.mjs';
+import { REPO, assertFails, assertPasses, moduleResult, withoutOpenMarks } from './text.mjs';
 import { tempDir } from './tree.mjs';
 
 const TOOL = 'pact/tools/poster.mjs';
@@ -289,9 +289,8 @@ const KEEP_RECORD = "- **Keep the record** in the work's record";
 const rendered = r => readFileSync(join(r.out, 'CLAUDE.md'), 'utf8');
 
 // #280 C6, C7
-test('with the poster off, the rules file is the no-configuration render and the setup offer, byte for byte; on, it gains T2 text after the record bullet', t => {
-  // PACT-162: any configuration also adds the setup offer, so it is put into the no-configuration render too.
-  const none = withoutOpenMarks(withOffer(readFileSync(SOURCE, 'utf8')));
+test('with the poster off, the rules file is the no-configuration render, byte for byte; on, it gains T2 text after the record bullet', t => {
+  const none = withoutOpenMarks(readFileSync(SOURCE, 'utf8'));
   const off = rendered(renderWith(t, '{"schema": 1, "tools": []}'));
   const on = renderWith(t, '{"schema": 1, "tools": ["poster"]}');
   assert.equal(on.code, 0, on.out);
@@ -330,8 +329,8 @@ test('with the poster off, the rules file is the no-configuration render and the
 const CLEANER_PART = '- **Remove worktrees only through the cleaner,** `node ~/.pact/tools/cleaner.mjs show` (PowerShell: `node "$HOME/.pact/tools/cleaner.mjs" show`), then `remove` with its tags; it stops a finished session first. Each removal is a checkpoint.';
 
 // #438 C14
-test('with the cleaner on, the rules file holds its part after the poster\'s; off, it is the no-configuration render and the setup offer', t => {
-  const none = withoutOpenMarks(withOffer(readFileSync(SOURCE, 'utf8')));
+test('with the cleaner on, the rules file holds its part after the poster\'s; off, it is the no-configuration render', t => {
+  const none = withoutOpenMarks(readFileSync(SOURCE, 'utf8'));
   const noNotice = s => s.replace(/\n\*\*Configuration in effect\.\*\*[^\n]*\n[^\n]*\n/, '');
   const on = renderWith(t, '{"schema": 1, "tools": ["poster", "cleaner"]}');
   assert.equal(on.code, 0, on.out);
