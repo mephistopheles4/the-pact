@@ -119,10 +119,11 @@
 // removed and every other byte unchanged. A line that is not an open-mark line
 // passes through as it is.
 //
-// It writes two files into the output folder, plus one per agent setting and one per workflow file it changes or adds, which must be an empty folder
-// that is not a link: OUTPUT_NAME, the rendered rules file, and DIFF_NAME, a
-// unified diff from the no-configuration render to this render (empty when no
-// configuration applies). The diff is built from the parts the render changed,
+// It writes into the output folder, which must be an empty folder that is not
+// a link. Two files always: OUTPUT_NAME, the rendered rules file, and
+// DIFF_NAME, a unified diff from the no-configuration render to this render
+// (empty when no configuration applies). Then one per agent setting and one
+// per workflow file it changes or adds. The diff is built from the parts the render changed,
 // never by a general diff. After it come the workflow files the render changed or added. It prints, one per line:
 //
 //   RENDERED <sha256 of the output file>
@@ -225,7 +226,7 @@
 import { createHash } from 'node:crypto';
 import { closeSync, constants, lstatSync, openSync, readSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { DEFAULT_COMMANDS, MARKER_RE, MAX_BYTES, PACT_COMMANDS, PACT_TOOLS, Refused, Report, SEGMENT_RE, SENSITIVE_OWN, fillSensitive, scanText } from './shared.mjs';
+import { DEFAULT_COMMANDS, MARKER_RE, MAX_BYTES, PACT_COMMANDS, PACT_TOOLS, Refused, Report, SEGMENT_RE, SENSITIVE_OWN, fillSensitive, routeTableAt, scanText } from './shared.mjs';
 import { readStrictJson } from './strict-json.mjs';
 import { DepsMissing, depsRequire } from '../pact/deps-load.mjs';
 
@@ -1904,7 +1905,7 @@ function run(argv, report) {
     head.push(`CONFIG user ${hash}`, `DIGEST ${digest}`, ...values.map(([k, v]) => `VALUE ${k} ${valueText(v)}`), ...editLines, ...retiredLines, ...same.map(m => `SAME-AS-DEFAULT ${m}`));
     if (sensitive) head.push(checked.sensitive ? 'SENSITIVE set' : 'SENSITIVE set default');
     // The person's own stage table is theirs to match to the key.
-    const ownTable = ownWorkflows.some(w => w.id === 'software-delivery') || own.some(e => e.mark === 'workflow' && e.lines?.some(l => /\|\s*sensitive route\s*\|/i.test(l)));
+    const ownTable = ownWorkflows.some(w => w.id === 'software-delivery') || own.some(e => e.mark === 'workflow' && e.lines && routeTableAt(e.lines) >= 0);
     if (checked.sensitive && routeDiffers(checked.sensitive) && !ownTable) head.push('SENSITIVE-ROUTE unshown');
     head.push(...kept.map(k => `SENSITIVE-KEPT ${k}`));
     if (base) head.push(`BASE default ${base.hash}`);

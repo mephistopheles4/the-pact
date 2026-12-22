@@ -701,8 +701,11 @@ test('a person\'s workflow with a Sensitive route column gets the list once; one
   const again = render(t, homeWith(t, { schema: 1, workflows }, { 'plain.md': plain, 'routed.md': filled }));
   assert.equal(workflowOut(again, 'routed'), filled);
   // A table inside a code fence is an example, not the stage table.
-  const fence = `\`\`\`\n${ROUTE_TABLE}\n\`\`\`\n\n`;
-  assert.equal(fillSensitive(`${fence}${ROUTE_TABLE}\n`).text, `${fence}${OWN_LIST}\n\n${ROUTE_TABLE}\n`);
+  // Its own paragraph is one too, and no code above the real table hides it.
+  const inCode = `**Sensitive work:** an example.\n\n${ROUTE_TABLE}`;
+  for (const code of [`\`\`\`\n${inCode}\n\`\`\``, `\`\`\`\`md\n\`\`\`\n${inCode}\n\`\`\`\``, `~~~\n\`\`\`\n${inCode}\n~~~`, '```npm test``` runs it.', '```\nnever closed']) {
+    assert.equal(fillSensitive(`${code}\n\n${ROUTE_TABLE}\n`).text, `${code}\n\n${OWN_LIST}\n\n${ROUTE_TABLE}\n`, code);
+  }
 });
 
 // PACT-374 C4
@@ -733,13 +736,19 @@ test('a key whose route the stage table does not show is reported, unless the pe
   for (const over of [{ plan: 'my-plan, low' }, { build: 'my-model, medium' }, { stage: 'Build' }]) {
     const r = render(t, sensitiveHome(t, over));
     assert.match(r.stdout, /^SENSITIVE-ROUTE unshown$/m, JSON.stringify(over));
-    assert.doesNotMatch(render(t, sensitiveHome(t, over, [], { 'sd.md': `${ROUTE_TABLE}\n` }, copy)).stdout, /SENSITIVE-ROUTE/);
+    const own = render(t, sensitiveHome(t, over, [], { 'sd.md': `${ROUTE_TABLE}\n` }, copy));
+    assert.equal(own.code, 0, own.out);
+    assert.doesNotMatch(own.stdout, /SENSITIVE-ROUTE/);
   }
   // The pact's own route is quiet, with the stage left out too; so is an inline stage table, which is the person's.
-  assert.doesNotMatch(render(t, sensitiveHome(t, { stage: undefined })).stdout, /SENSITIVE-ROUTE/);
-  const inline = render(t, sensitiveHome(t, { plan: 'my-plan, low' }, [{ mark: 'workflow', op: 'replace', file: 'w.md' }], { 'w.md': `${ROUTE_TABLE}\n` }));
-  assert.equal(inline.code, 0, inline.out);
-  assert.doesNotMatch(inline.stdout, /SENSITIVE-ROUTE/);
+  const quiet = render(t, sensitiveHome(t, { stage: undefined }));
+  assert.equal(quiet.code, 0, quiet.out);
+  assert.doesNotMatch(quiet.stdout, /SENSITIVE-ROUTE/);
+  for (const table of [ROUTE_TABLE, ROUTE_TABLE.replace(/^\| | \|$/gm, '')]) {
+    const inline = render(t, sensitiveHome(t, { plan: 'my-plan, low' }, [{ mark: 'workflow', op: 'replace', file: 'w.md' }], { 'w.md': `${table}\n` }));
+    assert.equal(inline.code, 0, inline.out);
+    assert.doesNotMatch(inline.stdout, /SENSITIVE-ROUTE/);
+  }
 });
 
 // PACT-374 C3: the shipped files are read as strictly as any other input.
@@ -750,7 +759,7 @@ test('bad case: a shipped workflow file with a hidden character refuses a sensit
   writeFileSync(join(root, 'workflows', 'website.md'), `# Web\u200bsite\n\n${ROUTE_TABLE}\n`);
   const r = render(t, sensitiveHome(t), join(root, 'rules.md'));
   assert.equal(r.code, 1, r.out);
-  assert.match(r.stdout, /^FAIL [a-z-]+: pact\/workflows\/website\.md/m);
+  assert.match(r.stdout, /^FAIL invisible: pact\/workflows\/website\.md/m);
   assert.equal(r.bytes, null);
 });
 

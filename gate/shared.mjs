@@ -214,11 +214,30 @@ function sensitiveParagraph(setting) {
 const SENSITIVE_LEAD_RE = /^\s*(?:[-*+]\s+)?\*\*Sensitive work(?::\*\*|\*\*:)/;
 const TABLE_RULE_RE = /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/;
 
+/** The numbers of the lines in a closed code fence. An unclosed fence hides nothing, so it can't cost a file its list. */
+function fencedLines(lines) {
+  const fenced = new Set();
+  for (let i = 0; i < lines.length; i++) {
+    const mark = /^\s*(`{3,}(?=[^`]*$)|~{3,})/.exec(lines[i])?.[1];
+    if (!mark) continue;
+    const end = lines.findIndex((l, j) => j > i && l.trim().length >= mark.length && [...l.trim()].every(c => c === mark[0]));
+    if (end < 0) continue;
+    for (; i < end; i++) fenced.add(i);
+    fenced.add(end);
+  }
+  return fenced;
+}
+
+/** Where the stage table starts: the first table with a `Sensitive route` column, outside a code fence; -1 without one. */
+function routeTableAt(lines, fenced = fencedLines(lines)) {
+  return lines.findIndex((l, i) => !fenced.has(i) && l.includes('|') && l.split('|').some(c => c.trim().toLowerCase() === 'sensitive route') && TABLE_RULE_RE.test(lines[i + 1] ?? ''));
+}
+
 /**
- * A workflow's text with the sensitive work paragraph above its stage table:
- * the first table with a `Sensitive route` column, outside a code fence. Without one, the text is
- * returned as it is. The pact's own paragraph is filled with `setting`, a
- * missing one is added, and one the owner typed stays: `kept` says so.
+ * A workflow's text with the sensitive work paragraph above its stage table
+ * (`routeTableAt`). Without one, the text is returned as it is. The pact's own
+ * paragraph is filled with `setting`, a missing one is added, and one the owner
+ * typed stays: `kept` says so.
  * `edit` is a saved edit of the `sensitive` part, which applies to the
  * paragraph. The renderer, the builder and its page share this.
  * @param {string} text
@@ -227,13 +246,8 @@ const TABLE_RULE_RE = /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/;
  */
 function fillSensitive(text, setting = null, edit = null) {
   const lines = text.split('\n');
-  const fenced = new Set();
-  let open = false;
-  lines.forEach((l, i) => {
-    if (/^\s*(?:```|~~~)/.test(l)) open = !open;
-    else if (open) fenced.add(i);
-  });
-  const table = lines.findIndex((l, i) => !fenced.has(i) && l.split('|').some(c => c.trim().toLowerCase() === 'sensitive route') && l.includes('|') && TABLE_RULE_RE.test(lines[i + 1] ?? ''));
+  const fenced = fencedLines(lines);
+  const table = routeTableAt(lines, fenced);
   if (table < 0) return { text, kept: false };
   const at = lines.findIndex((l, i) => !fenced.has(i) && SENSITIVE_LEAD_RE.test(l));
   if (at >= 0 && lines[at] !== sensitiveParagraph(SENSITIVE_OWN)) return { text, kept: true };
@@ -248,6 +262,7 @@ function fillSensitive(text, setting = null, edit = null) {
 export {
   SENSITIVE_OWN,
   fillSensitive,
+  routeTableAt,
   sensitiveParagraph,
   listJoin,
   wrap,

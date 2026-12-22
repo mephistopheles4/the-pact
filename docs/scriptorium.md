@@ -81,8 +81,8 @@ To change a playbook the pact ships, do steps 1, 2 and 4 with that playbook's ow
   publishing. In Website it sends that part to Software Delivery. A playbook of your own with that column gets the
   [sensitive-work list](install.md#updating-later) above its stage table when it
   installs; leave the list out of the block, and never copy an installed
-  file back as one. It offers the security pair only where
-  its own table says so.
+  file back as one, or a saved edit of the list can land in it twice. The
+  playbook offers the security pair only where its own table says so.
 
 ## Sensitive work as settings
 

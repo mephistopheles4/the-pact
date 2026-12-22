@@ -22,7 +22,7 @@ record is in `posting.md`, beside this file.
   the commit the work started from, by its short hash. For a diff, hand the
   diff from the base. Tell each lens which other lenses ran.
 - **With them,** hand the report template below, the rules file's Qualities
-  and Cost limits rows, and the project's "Review rules" section, if it has
+  and Cost limits rows, the project's "Review rules" section, if it has
   one, the sensitive-work list of the workflow you run (the paragraph above
   the stage table in `~/.pact/workflows/<id>.md`), and, to the security pair,
   the threat-model reference as it stood at the base.

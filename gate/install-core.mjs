@@ -4857,7 +4857,7 @@ export function configBlock(parsed, rulesHash, record, ids = []) {
   }
   if (parsed.sensitiveRouteUnshown) {
     out.push("  WARN: the sensitive key sets a plan, build or stage that the Software Delivery playbook's stage table doesn't show, so a session never sees it.");
-    out.push('  NEXT: build your Scriptorium page again and save from it, which writes the models into the table; for the stage, move the later security offer to it on the page first.');
+    out.push('  NEXT: build your Scriptorium page again; if you set a stage, move the later security offer to that stage; then save, which writes the table to match.');
   }
   // A block that copies the default's (PACT-169) keeps the default's later changes out.
   for (const m of parsed.sameAsDefault) out.push(`  NOTE: ${m}: your block is a copy of the pact's default, so the default's later changes don't reach it; save from your Scriptorium page to follow the default instead.`);
