@@ -1012,7 +1012,7 @@ test('PACT-370: poster rule writes to both files, keeps owner athanor rules, rem
   const athanor1 = 'command(regex:^athanor run(?: --untracked)?(?: (?:changed|check|fast|brigade|validate|plugin-test|scan))?(?: --untracked)?$)';
   const athanor2 = 'command(regex:^athanor run (?:--|\'--\'|"--") node --test [A-Za-z0-9_/-]+\\.test\\.mjs$)';
   put(h, core.AG_CLI_SETTINGS, { permissions: { allow: [athanor1, athanor2] } });
-  config(h, { ...OFF, tools: ['poster'], settings: { 'usage-pause': true, 'auto-compact-window': 0 } });
+  config(h, { ...OFF, tools: ['poster'], settings: { 'usage-pause': 95, 'auto-compact-window': 0 } });
   passed(await applyBoundInProcess(repo, h, { env: NO_SESSION }));
   const posterPath = `${h.replaceAll('\\', '/')}/.pact/tools/poster.mjs`;
   const [posterCli] = core.antigravityPosterGrant(posterPath);
@@ -1026,7 +1026,7 @@ test('PACT-370: poster rule writes to both files, keeps owner athanor rules, rem
   passed(second);
   assert.match(second.stdout, /^Nothing to do\.\r?$/m, second.out);
   // Turning poster off removes the poster rule from both files while keeping owner athanor rules.
-  config(h, { ...OFF, tools: [], settings: { 'usage-pause': true, 'auto-compact-window': 0 } });
+  config(h, { ...OFF, tools: [], settings: { 'usage-pause': 95, 'auto-compact-window': 0 } });
   passed(await applyBoundInProcess(repo, h, { env: NO_SESSION }));
   assert.deepEqual(json(h, core.ANTIGRAVITY_CONFIG_REL).userSettings.globalPermissionGrants.allow, process.platform === 'win32' ? [] : s2.wanted);
   assert.deepEqual(json(h, core.AG_CLI_SETTINGS).permissions.allow, [athanor1, athanor2, ...(process.platform === 'win32' ? [] : s2.wanted)]);
