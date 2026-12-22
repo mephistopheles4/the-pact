@@ -214,7 +214,7 @@ function sensitiveParagraph(setting) {
 const SENSITIVE_LEAD_RE = /^\s*(?:[-*+]\s+)?\*\*Sensitive work(?::\*\*|\*\*:)/;
 const TABLE_RULE_RE = /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/;
 
-/** The numbers of the lines in a closed code fence. An unclosed fence hides nothing, so it can't cost a file its list. */
+/** The numbers of the lines in a closed code fence. An approximation: a fence on a list marker's own line is missed. */
 function fencedLines(lines) {
   const fenced = new Set();
   for (let i = 0; i < lines.length; i++) {
@@ -228,9 +228,15 @@ function fencedLines(lines) {
   return fenced;
 }
 
-/** Where the stage table starts: the first table with a `Sensitive route` column, outside a code fence; -1 without one. */
+/**
+ * Where the stage table starts: the first table with a `Sensitive route`
+ * column, one outside a code fence before any other; -1 without one. A fenced
+ * table still counts when it is all there is, so a misread fence never costs a
+ * file its list.
+ */
 function routeTableAt(lines, fenced = fencedLines(lines)) {
-  return lines.findIndex((l, i) => !fenced.has(i) && l.includes('|') && l.split('|').some(c => c.trim().toLowerCase() === 'sensitive route') && TABLE_RULE_RE.test(lines[i + 1] ?? ''));
+  const tables = [...lines.keys()].filter(i => lines[i].includes('|') && lines[i].split('|').some(c => c.trim().toLowerCase() === 'sensitive route') && TABLE_RULE_RE.test(lines[i + 1] ?? ''));
+  return tables.find(i => !fenced.has(i)) ?? tables[0] ?? -1;
 }
 
 /**
