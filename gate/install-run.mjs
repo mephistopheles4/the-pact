@@ -586,9 +586,9 @@ async function main() {
     ...(agAclPending.length || (agAclPlan?.warnings.length ?? 0) ? [`Antigravity Windows sandbox ACLs (RX-only, ${core.APP_CONTAINER_SID}):`] : []),
     ...(agAclPlan?.warnings ?? []).map(w => `  WARN: ${core.formatPlain(w)}`),
     ...agAclPending.map(t => `  grant ${t.grant} on ${core.redactHomePath(t.path, home)}${io.present(t.path) ? '' : ' (after install creates it)'}`),
-    ...(agSandboxNext?.changed || (agSandboxPlan?.warnings.length ?? 0) || (agTaken && process.platform !== 'win32' && agSandboxNext === null) ? [`Antigravity sandbox read grants (~/${core.ANTIGRAVITY_CONFIG_REL}):`] : []),
+    ...(agSandboxNext?.changed || (agSandboxPlan?.warnings.length ?? 0) || (process.platform !== 'win32' && agSandboxPlan !== null && agSandboxNext === null) ? [`Antigravity sandbox read grants (~/${core.ANTIGRAVITY_CONFIG_REL}):`] : []),
     ...(agSandboxPlan?.warnings ?? []).map(w => `  WARN: ${core.formatPlain(w)}`),
-    ...(agTaken && process.platform !== 'win32' && agSandboxNext === null ? [`  WARN: ~/${core.ANTIGRAVITY_CONFIG_REL} is not a plain JSON object the install reads (a link, folder, or invalid JSON); leaving it untouched.`] : []),
+    ...(process.platform !== 'win32' && agSandboxPlan !== null && agSandboxNext === null ? [`  WARN: ~/${core.ANTIGRAVITY_CONFIG_REL} is not a plain JSON object the install reads (a link, folder, or invalid JSON); leaving it untouched.`] : []),
     ...(agSandboxNext?.changed ? [agTaken ? '  scoped read_file(...) entries would be updated' : '  scoped read_file(...) entries would be removed'] : []),
   ];
   if (keyFolder) idLines.push(`  ~/${core.IDENTITY_OLD_KEY_FOLDER}/: gh-app's old key folder; the install leaves it for you`);

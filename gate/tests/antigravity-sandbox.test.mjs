@@ -114,7 +114,7 @@ test('PACT-351 S2: icaclsHasAppContainer parses locale-independent SID and name 
   assert.equal(core.icaclsHasAppContainer('C:\\x *S-1-15-2-1:(OI)(CI)(IO)(RX)\n', 'RX'), false);
   assert.equal(core.icaclsHasAppContainer('C:\\x *S-1-15-2-1:(OI)(CI)(IO)(X)\n', 'X'), false);
   assert.equal(core.icaclsHasAppContainer('C:\\x *S-1-15-2-1:(DENY)(RX)\n', 'RX'), false);
-  assert.equal(core.icaclsHasAppContainer('C:\\x *S-1-15-2-1:(N)\n', 'X'), false);
+  assert.equal(core.icaclsHasAppContainer('C:\\x *S-1-15-2-1:(N)(RX)\n', 'RX'), false);
   // Read-only (R) without execute is insufficient for RX or X; similar SID prefixes must not match.
   assert.equal(core.icaclsHasAppContainer('C:\\x *S-1-15-2-1:(R)\n', 'RX'), false);
   assert.equal(core.icaclsHasAppContainer('C:\\x *S-1-15-2-1:(R)\n', 'X'), false);
