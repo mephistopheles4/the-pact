@@ -1,0 +1,14 @@
+{
+  "maxUncoveredLines": 100,
+  "exclude": [
+    "docs/log/",
+    "docs/adr/",
+    "gate/tests/fixtures/",
+    "pact/rules.md",
+    "pact/agents/",
+    "pact/commands/",
+    "AGENTS.md",
+    "README.md",
+    "CHANGELOG.md"
+  ]
+}

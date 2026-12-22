@@ -398,7 +398,7 @@ Holds for every session that can reach this repo's project on Linear. "That work
 
 - **In a local session, everything in that workspace counts,** whoever wrote it: the owner controls who is in it, so no author, editor or label check runs there. It is the owner's private record; secrets and others' weaknesses stay out.
 - **Read and post through your harness's Linear connector,** in a local session as your provider's own Linear app, as new comments, issues and spec documents, never an edit by `id` but the assignee, the delegate, the workflow `state` and a spec's document; a status is a new comment each round. Each provider posts through its own connector, which the owner sets up with `linear-app` ([linear-app](../linear-app.md)). Without the connector, post nothing to Linear. The token stays where `linear-app` keeps it, in the platform's secret store or the file the owner chose on Linux; it goes in no repo, record, chat, hand-off, start prompt, command line, file a session reads or cloud environment.
-- **Names.** An item is `<KEY>-<n>`, team key and number. Sign a PR `pr-<KEY>-<n>` and title it `<KEY>-<n>: ...`; sign a status `status-<KEY>-<n>`. Public text cites the id with no link.
+- **Names.** An item is `<KEY>-<n>`, team key and number. Sign a PR `pr-<KEY>-<n>` and title it `<type>(<KEY>-<n>): <subject>` (for example, `feat(PACT-238): ...`); sign a status `status-<KEY>-<n>`. Public text cites the id with no link.
 - **A session sets its own Linear app as the delegate of each item it takes,**
   in the same `save_issue` call that assigns the owner: `delegate` is the user
   id the connector's `whoami` gives. Linear then shows which agent holds the

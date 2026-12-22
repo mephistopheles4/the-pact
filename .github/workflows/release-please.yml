@@ -1,0 +1,32 @@
+# Periodic release pull requests (PACT-238): opens and updates one release
+# pull request on main without creating a tag or GitHub release on merge
+# (skip-github-release: true in both this workflow and release-please-config.json).
+# Uses only the built-in github.token, with no checkout, no secret and no
+# ruleset bypass. Gate tests hold this file to an exact allow-list.
+name: release-please
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: release-please
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    steps:
+      - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+        with:
+          token: ${{ github.token }}
+          skip-github-release: 'true'
