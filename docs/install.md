@@ -1245,7 +1245,9 @@ format, get the active rules from a `pact-guard` hook the install adds.
   Under `agent-identity`, the identity rows deny in every harness, and for
   each provider the install set up, the hook checks the identity state the
   install wrote before every call, and in Antigravity denies a `gh` or `git`
-  call not in its form ([what it does](agent-identity.md#what-it-does)). Each
+  call not in its form ([what it does](agent-identity.md#what-it-does)) or a
+  chained `poster.mjs`, `gh` form, or `git fetch`, `pull` or `push` in the
+  `git` form. Each
   of those refusals carries its own reason and `NEXT:` step. Any other command gets no answer, so
   the harness's own permissions decide. A guard that fails refuses every call
   its hook matches with `The pact's guard failed (<code>); run the pact's dry

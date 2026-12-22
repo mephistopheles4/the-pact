@@ -244,7 +244,9 @@ token, a key or a file's content.
   `GH_APP_AUTH_CONFIG` unset. A difference denies every call, naming the key
   or file, never a value, until you run the dry run and apply in your own
   terminal and restart the session. In Antigravity the hook also denies a gh
-  or git call not in its form.
+  or git call not in its form, and a chained call holding `poster.mjs`, the gh
+  form, or `git fetch`, `pull` or `push` in the git form (with a `NEXT:` line),
+  while leaving local git (`status`, `add`, `commit`) in a chain alone.
 - **The upgrade from gh-app.** An install from before this one kept its own
   helper, `gh-app.mjs`. The apply removes `~/.pact/tools/gh-app.mjs`,
   `~/.pact/gh-path.json`, `~/.pact/gh-app-calls.json`, the shim folder
