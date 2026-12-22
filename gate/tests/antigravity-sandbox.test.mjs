@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import * as core from '../install-core.mjs';
-import { applyBoundInProcess, home, refused, sharedRepoFor } from './install-harness.mjs';
+import { applyBoundInProcess, home, installInProcess, makeRepo, passed, refused, sharedRepoFor, WIN } from './install-harness.mjs';
 
 test('PACT-351 S2: isUnsafeNodeDir blocks home, root, drive roots, ancestors of sensitive folders, and shared user bin dirs', () => {
   const winHome = 'C:\\Users\\alice';
@@ -263,6 +263,22 @@ test('PACT-351 S2: a failing ACL grant during apply still leaves settings.json a
   assert.equal(existsSync(join(h, '.gemini', 'config', 'hooks.json')), true, 'Antigravity hooks must be written before ACL step fails');
   assert.equal(existsSync(join(h, '.codex', 'hooks.json')), true, 'Codex hooks must be written before ACL step fails');
   assert.ok(!/^OK\s+/m.test(res.stdout), 'verify step must not run after ACL refusal');
+});
+
+// PACT-371: every other install test answers for icacls, so this one runs the real program: what the apply grants, the next dry run reads back.
+test('an apply with Antigravity in grants its Windows ACLs with the real icacls, and the next dry run has none left to grant', async t => {
+  const repo = makeRepo(t, undefined, { acl: 'real' });
+  const h = home(t);
+  for (const d of ['.gemini/config', '.pact']) mkdirSync(join(h, d), { recursive: true });
+  writeFileSync(join(h, '.pact', 'config.json'), JSON.stringify({ schema: 1, tools: ['cleaner'] }));
+  const grantsTools = /^ {2}grant \(OI\)\(CI\)\(RX\) on .*\.pact\\tools/m;
+  const dry = await installInProcess(repo, h);
+  passed(dry);
+  assert.equal(grantsTools.test(dry.stdout), WIN, dry.out);
+  passed(await applyBoundInProcess(repo, h));
+  const again = await installInProcess(repo, h);
+  passed(again);
+  assert.doesNotMatch(again.stdout, /^ {2}grant /m, again.out);
 });
 
 test('PACT-351 S2: absent Windows ACL target is pending only when this run plans to create it', () => {
