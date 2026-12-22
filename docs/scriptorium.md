@@ -78,13 +78,17 @@ To change a playbook the pact ships, do steps 1, 2 and 4 with that playbook's ow
   default, offering half a lens pair draws no warning.
 - **Skill packs** a playbook lists are names only. The install never fetches them.
 - **The Sensitive route column** in Social Media Post says what to check before
-  publishing. In Website it sends that part to Software Delivery. Neither adds to the
-  [sensitive-work list](install.md#updating-later).
+  publishing. In Website it sends that part to Software Delivery. A playbook of your own with that column gets the
+  [sensitive-work list](install.md#updating-later) above its stage table when it
+  installs; leave the list out of the block. It offers the security pair only where
+  its own table says so.
 
 ## Sensitive work as settings
 
 The page saves your labels and their route as data, in the `sensitive` key, and
-the pact's wording goes around them. The key's fields and limits are in
+the pact's wording goes around them. The install writes them above the stage table of
+every playbook with a `Sensitive route` column. A saved playbook never holds the list,
+so a label you change later still reaches it. The key's fields and limits are in
 [Updating later](install.md#updating-later).
 
 ## Saving

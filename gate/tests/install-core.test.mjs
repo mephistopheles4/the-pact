@@ -569,7 +569,7 @@ test('with a base, the record and the change check take the default, and the dry
   assert.match(core.securityDefaultsLine(moved, record), / The configuration CHANGED since the last install\.$/);
   assert.equal(
     core.securityDefaultsLine(p, null),
-    `WARN: SECURITY DEFAULTS: the user configuration, with the pact's default (${core.DEFAULT_CONFIG_NAME}) as its base, edits tiers (default), sensitive (default), workflow (default), which changes the pact's security defaults; read those parts in the rendered rules file before you install. No install is recorded to compare with.`,
+    `WARN: SECURITY DEFAULTS: the user configuration, with the pact's default (${core.DEFAULT_CONFIG_NAME}) as its base, edits tiers (default), sensitive (default), workflow (default), which changes the pact's security defaults; read those parts in the rendered rules file, and the workflow files' changes in config.diff, before you install. No install is recorded to compare with.`,
   );
   const block = core.configBlock(p, H('9'), record);
   assert.ok(block.includes(`  base: the pact's default, ${core.DEFAULT_CONFIG_NAME}: sha256 ${DB}, unchanged since the last install`), block.join('\n'));
@@ -1898,6 +1898,28 @@ test('the security-defaults line: each part Scriptorium builds alone shows it, a
   const changed = core.parseRecord(json({ commit: 'x', files: ['f'], config: [{ kind: 'user', sha256: U }, { kind: 'block', path: 'a.md', sha256: H('9') }] }));
   assert.match(core.securityDefaultsLine(p, same), / The configuration is unchanged since the last install\.$/);
   assert.match(core.securityDefaultsLine(p, changed), / The configuration CHANGED since the last install\.$/);
+});
+
+// PACT-374 C6, C7: the lines on the sensitive work list, one bad case per family, and what the dry run says of them.
+test('the sensitive work list: its lines need the key or an edit, a file is reported once and from the commit, and each warning names its way out', () => {
+  const S = [`SHIPPED-WORKFLOW website ${H('1')} ${H('2')}`, 'SENSITIVE-KEPT inline', 'SENSITIVE-KEPT workflow mine', 'SENSITIVE-ROUTE unshown'];
+  const text = ({ key = 'SENSITIVE set\n', shipped = S[0], rest = S.slice(1).join('\n') } = {}) =>
+    renderBase().in.replace('COMMANDS ', `${key}${rest}\nCOMMANDS `).replace('RESULT', `${shipped}\nRESULT`);
+  const fails = over => decided(() => core.parseRenderLines(text(over).split('\n'), { project: false, hash: sha256 })).fails;
+  const p = core.parseRenderLines(text().split('\n'), { project: false, hash: sha256 });
+  assert.deepEqual(p.shippedWorkflows, [{ id: 'website', sourceSha256: H('1'), renderedSha256: H('2') }]);
+  assert.deepEqual(fails({ key: '' }), ['render-sensitive']);
+  assert.deepEqual(fails({ shipped: `${S[0]}\n${S[0]}` }), ['render-workflow-twice']);
+  assert.doesNotThrow(() => core.checkShippedWorkflow(p.shippedWorkflows[0], H('1')));
+  for (const committed of [H('3'), undefined]) assert.deepEqual(decided(() => core.checkShippedWorkflow(p.shippedWorkflows[0], committed)).fails, ['workflow-source-hash']);
+
+  const block = core.configBlock(p, H('9'), null);
+  assert.ok(block.includes(`  the sensitive work list changes the shipped workflow playbook website: sha256 ${H('2')}`), block.join('\n'));
+  for (const warn of [/doesn't reach the inline stage table, workflow playbook mine:/, /sets a plan, build or stage that the Software Delivery playbook's stage table doesn't show/]) {
+    const at = block.findIndex(l => /^ {2}WARN: /.test(l) && warn.test(l));
+    assert.ok(at >= 0, block.join('\n'));
+    assert.match(block[at + 1], /^ {2}NEXT: /);
+  }
 });
 
 // #262: an agent setting never shows the security-defaults line; a person may run any agent on any model.

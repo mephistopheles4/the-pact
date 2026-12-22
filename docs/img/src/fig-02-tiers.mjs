@@ -1,5 +1,5 @@
 // FIG. 02: how much checking. What each tier fits, its models, and the
-// sensitive route. Words from pact/rules.md's "How much checking".
+// sensitive route. Words from pact/rules.md's "How much checking" and pact/workflows/software-delivery.md.
 import { LEFT, PAD, RIGHT, block, label, notched, sheet } from './draw.mjs';
 
 const COLS = [112, 336, 132, 132];
@@ -19,8 +19,7 @@ const FLOOR = [
 const ROUTE = [
   'The agent recommends the route, with its why, in its tier proposal,',
   "and I take it or not. If I don't, the security pair is offered once",
-  "more at Test on a list match, and an offer I haven't answered stays",
-  'open in the result.',
+  'more at Test on a list match.',
 ];
 const MODELS = [
   ['Plans', 'Planning model'],

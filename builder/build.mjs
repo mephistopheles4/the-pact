@@ -67,7 +67,7 @@ import { renderHarnesses, tierRows } from '../gate/harness-render.mjs';
 import { CLEANER_ASK, CLEANER_DENY, isInvisible, isRefused, Refused, Report, scanText } from '../gate/shared.mjs';
 import { readStrictJson } from '../gate/strict-json.mjs';
 import { DEPS_NEXT, DepsMissing, depsRequire } from '../pact/deps-load.mjs';
-import { DEFAULT_PARTS, PART_MARKS, acrossColumn, acrossRows, compileParts, compilePlaybook, compilePlaybooks, copyParts, modelsProblems, partsProblems, partsTexts, dropRetired, reconcileTiers, RETIRED_AGENTS, sensitiveSetting, skillsProblems, upgradeParts } from './parts.mjs';
+import { DEFAULT_PARTS, PART_MARKS, acrossColumn, acrossRows, compileParts, compilePlaybook, compilePlaybooks, copyParts, installedPlaybook, modelsProblems, partsProblems, partsTexts, dropRetired, reconcileTiers, RETIRED_AGENTS, sensitiveChanged, sensitiveSetting, skillsProblems, upgradeParts } from './parts.mjs';
 
 export const PAGE_REL = 'builder/scriptorium.html';
 export const EXAMPLE_BUILDER_REL = 'examples/pact-config/builder.json';
@@ -577,10 +577,12 @@ export function pactData(root) {
   /** @type {Record<string, string>} */
   const partText = {};
   for (const m of PART_MARKS) {
+    if (m === 'sensitive') continue; // in the workflow files, below
     if (!editable.includes(m) || parts.get(m) === undefined) fail(`pact/rules.md has no editable ${m} part`);
     partText[m] = parts.get(m);
   }
-  const compiled = compileParts(DEFAULT_PARTS, partText.sensitive);
+  const compiled = compileParts(DEFAULT_PARTS);
+  partText.sensitive = compiled.sensitive;
   for (const m of PART_MARKS) if (compiled[m] !== partText[m]) fail(`builder/parts.mjs's default ${m} no longer compiles to the ${m} part in pact/rules.md`);
   const wfDir = join(root, 'pact', 'workflows');
   const workflows = {};
@@ -588,7 +590,7 @@ export function pactData(root) {
     for (const f of readdirSync(wfDir).filter(n => n.endsWith('.md')).sort()) workflows[f.slice(0, -3)] = readFileSync(join(wfDir, f), 'utf8');
   }
   for (const pb of DEFAULT_PARTS.playbooks) {
-    if (workflows[pb.id] !== compilePlaybook(pb, DEFAULT_PARTS)) fail(`builder/parts.mjs's default playbook ${pb.id} no longer compiles to pact/workflows/${pb.id}.md`);
+    if (workflows[pb.id] !== installedPlaybook(compilePlaybook(pb, DEFAULT_PARTS), DEFAULT_PARTS)) fail(`builder/parts.mjs's default playbook ${pb.id} no longer compiles to pact/workflows/${pb.id}.md`);
   }
 
   for (const s of seq) if (s.mark && !open.includes(s.mark) && !gated.includes(s.mark)) fail(`${s.mark} is neither an open nor a fixed mark`);
@@ -851,9 +853,8 @@ export function partsThroughRenderer(root, parts) {
 export function changedParts(root, parts) {
   if (!parts) return [];
   const pact = readFileSync(rulesPath(root), 'utf8');
-  const own = /<!-- pact:begin sensitive -->\n([\s\S]*?)\n<!-- pact:end sensitive -->/.exec(pact);
-  const compiled = compileParts(parts, own[1]);
-  return PART_MARKS.filter(m => !pact.includes(`<!-- pact:begin ${m} -->\n${compiled[m]}\n<!-- pact:end ${m} -->`)).map(m => [m, compiled[m]]);
+  const compiled = compileParts(parts);
+  return PART_MARKS.filter(m => m === 'sensitive' ? sensitiveChanged(parts) : !pact.includes(`<!-- pact:begin ${m} -->\n${compiled[m]}\n<!-- pact:end ${m} -->`)).map(m => [m, compiled[m]]);
 }
 
 /** Each playbook `parts` changes or adds relative to `pact/workflows/*.md`, as [{ id, file, text }]. */
@@ -865,7 +866,7 @@ export function changedPlaybooks(root, parts) {
     for (const f of readdirSync(dir).filter(n => n.endsWith('.md')).sort()) shipped.set(f.slice(0, -3), readFileSync(join(dir, f), 'utf8'));
   }
   return compilePlaybooks(parts)
-    .filter(b => shipped.get(b.id) !== b.text)
+    .filter(b => shipped.get(b.id) !== installedPlaybook(b.text, DEFAULT_PARTS))
     .map(b => ({ id: b.id, file: `workflow-${b.id}.md`, text: b.text }));
 }
 

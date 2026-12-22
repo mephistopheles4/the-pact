@@ -26,9 +26,11 @@
 // 'sensitive' runs on the sensitive route, once I take it.
 //
 // The compiled default of each part is the text between its marks in
-// pact/rules.md, byte for byte; a builder test holds them together.
+// pact/rules.md, byte for byte; a builder test holds them together. The
+// sensitive part has no mark there: it is the paragraph every workflow with
+// the route carries (PACT-374).
 
-import { fillSensitive, listJoin, wrap } from '../gate/shared.mjs';
+import { SENSITIVE_OWN, fillSensitive, listJoin, sensitiveParagraph, wrap } from '../gate/shared.mjs';
 
 export const PART_MARKS = Object.freeze(['moves', 'tiers', 'sensitive', 'workflow', 'lenses', 'qualities', 'cost-limits']);
 // The tiers (#262): any number from 1 to TIERS_MAX, lightest first, each with
@@ -171,6 +173,8 @@ const SOCIAL_MEDIA_GRAPH = {
   ],
   offers: [
     { id: 'polish-reader', stage: 'polish-and-check', when: 'words', words: 'every post, when prose, hooks, or captions need a clear read', agents: ['reader-lens'], on: true },
+    { id: 'polish-security-pair', stage: 'polish-and-check', when: 'sensitive', words: '', agents: ['adversarial-lens', 'data-lens'], on: true },
+    { id: 'polish-security-backstop', stage: 'polish-and-check', when: 'sensitive-declined', words: '', agents: ['adversarial-lens', 'data-lens'], on: true },
   ],
   links: [
     { from: 'brief-and-angle', to: 'draft-and-visual', when: '', on: true },
@@ -234,6 +238,7 @@ const WEBSITE_GRAPH = {
   offers: [
     { id: 'check-behaviour', stage: 'check', when: 'every-build', words: '', agents: ['behaviour-lens'], on: true },
     { id: 'check-integrity', stage: 'check', when: 'tiers', tiers: ['standard', 'thorough'], words: '', agents: ['integrity-lens'], on: true },
+    { id: 'check-security-backstop', stage: 'check', when: 'sensitive-declined', words: '', agents: ['adversarial-lens', 'data-lens'], on: true },
   ],
   links: [
     { from: 'design', to: 'build', when: '', on: true },
@@ -273,7 +278,7 @@ export const DEFAULT_PARTS = Object.freeze({
     { id: 'standard', name: 'Standard', fits: 'Needs a short spec', plan: 'planning model, medium', build: 'executor model, medium' },
     { id: 'thorough', name: 'Thorough', fits: 'Too big for one session, or risky; cut into tickets, each its own session', plan: 'planning model, high', build: 'executor model, medium' },
   ],
-  sensitive: { items: ['auth', 'crypto', 'data migrations'], tier: 'thorough', plan: 'planning model, high', build: 'executor model, medium' },
+  sensitive: { items: [...SENSITIVE_OWN.items], tier: 'thorough', plan: SENSITIVE_OWN.plan, build: SENSITIVE_OWN.build },
   workflowGraph: DEFAULT_WORKFLOW_GRAPH,
   playbooks: [
     {
@@ -503,6 +508,12 @@ export function sensitiveSetting(p) {
   return { items: [...s.items], tier: (p.tiers.find(t => t.id === s.tier) || { name: s.tier }).name, plan: s.plan, build: s.build, stage: backstopStage(p) };
 }
 
+/** Whether `p` sets a sensitive list or route other than the pact's own, which a save writes as the `sensitive` key. */
+export const sensitiveChanged = p => JSON.stringify(sensitiveSetting(p)) !== JSON.stringify(SENSITIVE_OWN);
+
+/** A compiled playbook as the install writes it: with the sensitive work list of `p` in it (PACT-374). */
+export const installedPlaybook = (text, p) => fillSensitive(text, sensitiveSetting(p)).text;
+
 /** The stages in the order the work takes them: along the default ways on from the first, then any not reached, in list order. */
 export function stagesInOrder(g) {
   const byId = new Map(g.stages.map(s => [s.id, s]));
@@ -599,7 +610,10 @@ export function compileWorkflowGraph(g, p) {
   return [head, rule(p.tiers.length + 4 + (skills.length ? 1 : 0)), ...rows].join('\n');
 }
 
-/** Compile one playbook entry into its standalone markdown playbook file, ending in a line feed. */
+/**
+ * Compile one playbook entry into its standalone markdown playbook file, ending in a line feed.
+ * This is the saved form: it never holds the sensitive work list, which the install adds (installedPlaybook).
+ */
 export function compilePlaybook(pb, p) {
   const whenLine = String(pb.when || '').trim().replace(/\.+$/, '');
   const order = stagesInOrder(pb.graph);
@@ -662,11 +676,10 @@ export function compileCostLimits(p) {
 
 /**
  * Each part's text: { moves, tiers, sensitive, workflow, lenses, qualities, 'cost-limits' }.
- * `sensitiveText` is the pact's own sensitive part: that wording lives only in
- * pact/rules.md, and the person's choices are filled into it (PACT-155).
+ * `sensitive` is the workflow files' paragraph; the rest go in the rules file.
  */
-export function compileParts(p, sensitiveText) {
-  return { moves: compileMoves(p), tiers: compileTiers(p), sensitive: fillSensitive(sensitiveText, sensitiveSetting(p)), workflow: compileWorkflow(p), lenses: compileLenses(p), qualities: compileQualities(p), 'cost-limits': compileCostLimits(p) };
+export function compileParts(p) {
+  return { moves: compileMoves(p), tiers: compileTiers(p), sensitive: sensitiveParagraph(sensitiveSetting(p)), workflow: compileWorkflow(p), lenses: compileLenses(p), qualities: compileQualities(p), 'cost-limits': compileCostLimits(p) };
 }
 
 // ------------------------------------------------------------ the builder's checks

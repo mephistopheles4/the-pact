@@ -96,6 +96,8 @@ function expected(src, { digest, value, edits }) {
   for (const e of edits) {
     s = editPart(s, e.mark, (now, indent) => {
       const block = e.bytes ? blockLines(e.bytes).map(l => `${indent}${l}`) : [];
+      // An inline stage table with the route gets the pact's own list above it (PACT-374).
+      if (e.mark === 'workflow' && block[0]?.includes('| Sensitive route |')) block.unshift(OWN_LIST, '');
       return e.op === 'replace' ? block : e.op === 'remove' ? [] : [...now, ...block];
     });
   }
@@ -622,43 +624,111 @@ test('a block\'s text never reaches the renderer\'s output lines on a pass', t =
   assert.ok(r.bytes.toString('utf8').includes(`\n${C} text.`));
 });
 
-// ------------------------------------------------------------ the sensitive key (PACT-155)
+// ------------------------------------------------------------ the sensitive work list (PACT-155, PACT-374)
 
-const SENSITIVE = { items: ['auth', 'payments', 'personal data'], tier: 'Thorough', plan: 'planning model, high', build: 'my-model, medium', stage: 'Build' };
-const sensitiveHome = (t, over = {}, edits = [], blocks = {}) => homeWith(t, { schema: 1, sensitive: { ...SENSITIVE, ...over }, edits }, blocks);
+const SENSITIVE = { items: ['auth', 'payments', 'personal data'], tier: 'Thorough', plan: 'planning model, high', build: 'executor model, medium', stage: 'Test' };
+const sensitiveHome = (t, over = {}, edits = [], blocks = {}, more = {}) => homeWith(t, { schema: 1, sensitive: { ...SENSITIVE, ...over }, edits, ...more }, blocks);
+const SHIPPED = ['social-media-post', 'software-delivery', 'website'];
+const shipped = id => read(join(REPO, 'pact', 'workflows', `${id}.md`));
+const OWN_LIST = '**Sensitive work:** auth, crypto and data migrations, and any label under "Sensitive work" in the project\'s instructions. It means work directly on them, not work that only touches them. When the work matches, say which label and why in the tier proposal, and recommend the sensitive route, at the Thorough tier; I take it or not.';
+const listed = (labels, tier = 'Thorough') => OWN_LIST.replace('auth, crypto and data migrations', labels).replace('at the Thorough', `at the ${tier}`);
+const PROJECT_LABELS = 'Labels under "Sensitive work" in the project\'s instructions count as sensitive work.';
+const workflowOut = (r, id) => readFileSync(join(r.dir, `workflow-${id}.md`), 'utf8');
+const ROUTE_TABLE = '| Stage | Quick | Sensitive route |\n| --- | --- | --- |\n| Do | one | two |';
 
-// PACT-155 C3: the person's choices sit in the pact's wording, so a change to that wording reaches them.
-test('the sensitive key fills the list, the route and the stage into the pact\'s own text, and a reworded policy sentence reaches it', t => {
-  // Values unlike the source's own, so a render that ignored one would show it.
-  const r = render(t, sensitiveHome(t, { tier: 'Standard', plan: 'my-plan, low' }));
-  assert.equal(r.code, 0, r.out);
-  const prose = b => b.toString('utf8').replace(/\s+/g, ' ');
-  // The values only: the words around them are the pact's to change.
-  for (const v of ['auth, payments and personal data', 'standard', 'my-plan at low', 'my-model at medium', ' at Build ']) assert.ok(prose(r.bytes).includes(v), v);
-  assert.doesNotMatch(prose(r.bytes), /crypto/);
-  assert.equal(applyDiff(withoutOpenMarks(read(SOURCE)), r.diff.toString('utf8')), r.bytes.toString('utf8'));
-  const reworded = read(SOURCE).replace(/That is\s+the sensitive route\./, 'That is the route I call sensitive.');
-  assert.notEqual(reworded, read(SOURCE), 'the plant\'s target sentence is in the source');
-  assert.match(prose(render(t, sensitiveHome(t, { tier: 'Standard', plan: 'my-plan, low' }), sourceFile(t, reworded)).bytes), /auth, payments and personal data: standard,.* That is the route I call sensitive\./);
+// PACT-374 C1, C2: the rules file says nothing of the list, and each shipped workflow file holds it straight above its stage table.
+test('the rules source holds no sensitive work section, and the three shipped workflow files hold the pact\'s own list above the stage table', () => {
+  assert.doesNotMatch(read(SOURCE), /data migrations|pact:begin sensitive|Labels under "Sensitive work"/);
+  assert.deepEqual(readdirSync(join(REPO, 'pact', 'workflows')).map(f => f.slice(0, -3)).sort(), SHIPPED);
+  for (const id of SHIPPED) assert.equal(shipped(id).split(`\n\n${OWN_LIST}\n\n| Stage |`).length, 2, id);
 });
 
-// PACT-155 C2: a configuration saved before the key renders the person's own text, as it did.
-test('an edit that replaces the sensitive part, with no key, renders its block word for word', t => {
-  const bytes = Buffer.from('By my own words, sensitive work is auth and payments.\nSay so.\n');
-  const edits = [{ mark: 'sensitive', op: 'replace', path: 's.md', bytes }];
-  const config = JSON.stringify(cfg([{ mark: 'sensitive', op: 'replace', file: 's.md' }]));
-  const r = render(t, homeWith(t, config, { 's.md': bytes }));
+// PACT-374 C3, C6: the key alone reaches every shipped file, each reported with its two hashes, and config.diff shows the change.
+test('the sensitive key fills its labels and tier into every shipped workflow file, reports each, and shows them in config.diff', t => {
+  const r = render(t, sensitiveHome(t, { tier: 'Standard' }));
   assert.equal(r.code, 0, r.out);
-  assert.equal(r.bytes.toString('utf8'), expected(read(SOURCE), { digest: digestOf(Buffer.from(config), edits), edits }));
+  for (const id of SHIPPED) {
+    const want = shipped(id).replace(OWN_LIST, () => listed('auth, payments and personal data', 'Standard'));
+    assert.equal(workflowOut(r, id), want, id);
+    assert.ok(r.stdout.split('\n').includes(`SHIPPED-WORKFLOW ${id} ${sha256(shipped(id))} ${sha256(want)}`), r.stdout);
+  }
+  assert.doesNotMatch(r.bytes.toString('utf8'), /payments/);
+  const diff = r.diff.toString('utf8');
+  assert.ok(diff.includes(`\n-${OWN_LIST}\n+${listed('auth, payments and personal data', 'Standard')}\n`), diff);
 });
 
-test('the sensitive key takes an add-after edit beside it: the filled part, then the added text', t => {
+test('a key that sets the pact\'s own list changes and reports no shipped file', t => {
+  const r = render(t, sensitiveHome(t, { items: ['auth', 'crypto', 'data migrations'] }));
+  assert.equal(r.code, 0, r.out);
+  assert.doesNotMatch(r.stdout, /^SHIPPED-WORKFLOW /m);
+  assert.deepEqual(readdirSync(r.dir).sort(), ['CLAUDE.md', 'config.diff']);
+});
+
+// PACT-374 C5: a configuration saved before the change, one for each op; the project-labels rule outlives a replace and a remove.
+for (const [op, want] of [
+  ['replace', `By my own words.\nSay so.\n\n${PROJECT_LABELS}`],
+  ['add-after', `${OWN_LIST}\n\nBy my own words.\nSay so.`],
+  ['remove', PROJECT_LABELS],
+]) test(`a saved ${op} edit of the sensitive part lands in the shipped workflow files`, t => {
+  const block = op === 'remove' ? {} : { 's.md': 'By my own words.\nSay so.\n' };
+  const r = render(t, homeWith(t, cfg([{ mark: 'sensitive', op, ...(op === 'remove' ? {} : { file: 's.md' }) }]), block));
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.stdout, new RegExp(`^EDIT sensitive ${op}`, 'm'));
+  for (const id of SHIPPED) assert.equal(workflowOut(r, id), shipped(id).replace(OWN_LIST, () => want), id);
+});
+
+test('the sensitive key takes an add-after edit beside it: the filled list, then the added text', t => {
   const r = render(t, sensitiveHome(t, {}, [{ mark: 'sensitive', op: 'add-after', file: 'more.md' }], { 'more.md': 'Payments also need a second look.\n' }));
   assert.equal(r.code, 0, r.out);
-  assert.match(r.bytes.toString('utf8'), /auth, payments and personal data[^\n]*\n(?:[^\n]+\n)*Payments also need a second look\.\n/, 'the added text follows the filled part, with no blank line between');
+  assert.ok(workflowOut(r, 'website').includes(`${listed('auth, payments and personal data')}\n\nPayments also need a second look.\n\n| Stage |`));
 });
 
-// PACT-155 C5, one bad case per family: the shape, a label, the route's words, the key beside an edit that takes the part away, and a source that no longer holds the pact's own choices.
+// PACT-374 C4: a person's own workflow gets the list only for the route, and a filled one, saved back, stays as it is.
+test('a person\'s workflow with a Sensitive route column gets the list once; one without the column is byte for byte its block', t => {
+  const plain = '# Plain\n\n| Stage | Quick |\n| --- | --- |\n| Do | one |\n';
+  const routed = `# Routed\n\nIntro.\n${ROUTE_TABLE}\n`;
+  const workflows = [{ id: 'plain', file: 'plain.md' }, { id: 'routed', file: 'routed.md' }];
+  const r = render(t, homeWith(t, { schema: 1, workflows }, { 'plain.md': plain, 'routed.md': routed }));
+  assert.equal(r.code, 0, r.out);
+  assert.equal(workflowOut(r, 'plain'), plain);
+  const filled = `# Routed\n\nIntro.\n\n${OWN_LIST}\n\n${ROUTE_TABLE}\n`;
+  assert.equal(workflowOut(r, 'routed'), filled);
+  assert.match(r.stdout, new RegExp(`^WORKFLOW routed routed\\.md ${sha256(routed)} ${sha256(filled)}$`, 'm'));
+  const again = render(t, homeWith(t, { schema: 1, workflows }, { 'plain.md': plain, 'routed.md': filled }));
+  assert.equal(workflowOut(again, 'routed'), filled);
+});
+
+test('an inline stage table in a workflow edit gets the list, with the key\'s labels', t => {
+  const r = render(t, sensitiveHome(t, {}, [{ mark: 'workflow', op: 'replace', file: 'w.md' }], { 'w.md': `${ROUTE_TABLE}\n` }));
+  assert.equal(r.code, 0, r.out);
+  assert.ok(r.bytes.toString('utf8').includes(`\n\n${listed('auth, payments and personal data')}\n\n${ROUTE_TABLE}\n`), r.bytes.toString('utf8'));
+});
+
+// PACT-374 C6, the renderer's half: what the key can't reach is reported.
+test('a list typed by hand stays, and is reported when a key or an edit would have changed it', t => {
+  const typed = `# Mine\n\n**Sensitive work:** whatever I say.\n\n${ROUTE_TABLE}\n`;
+  const more = { workflows: [{ id: 'mine', file: 'mine.md' }] };
+  const r = render(t, sensitiveHome(t, {}, [{ mark: 'workflow', op: 'replace', file: 'mine.md' }], { 'mine.md': typed }, more));
+  assert.equal(r.code, 0, r.out);
+  assert.equal(workflowOut(r, 'mine'), typed);
+  assert.match(r.stdout, /^SENSITIVE-KEPT inline$/m);
+  assert.match(r.stdout, /^SENSITIVE-KEPT workflow mine$/m);
+  const quiet = render(t, homeWith(t, { schema: 1, ...more }, { 'mine.md': typed }));
+  assert.equal(quiet.code, 0, quiet.out);
+  assert.doesNotMatch(quiet.stdout, /SENSITIVE-KEPT/);
+});
+
+test('a key whose route the stage table does not show is reported, unless the person has a Software Delivery copy', t => {
+  const copy = { workflows: [{ id: 'software-delivery', file: 'sd.md' }] };
+  for (const over of [{ plan: 'my-plan, low' }, { build: 'my-model, medium' }, { stage: 'Build' }]) {
+    const r = render(t, sensitiveHome(t, over));
+    assert.match(r.stdout, /^SENSITIVE-ROUTE unshown$/m, JSON.stringify(over));
+    assert.doesNotMatch(render(t, sensitiveHome(t, over, [], { 'sd.md': `${ROUTE_TABLE}\n` }, copy)).stdout, /SENSITIVE-ROUTE/);
+  }
+  assert.doesNotMatch(render(t, sensitiveHome(t)).stdout, /SENSITIVE-ROUTE/);
+});
+
+// PACT-155 C5, one bad case per family: the shape, a label, the route's words, and the key beside an edit that takes the part away.
 for (const [what, over, reason] of [
   ['an unknown field', { extra: 1 }, /must be an object of items, tier, plan, build/],
   ['a label over 60 characters', { items: ['a'.repeat(61)] }, /sensitive items must list 1 to 20 labels/],
@@ -669,8 +739,4 @@ for (const [what, over, reason] of [
 
 test('bad case: the sensitive key beside an edit that replaces the part refuses', t => {
   refusedWith(render(t, sensitiveHome(t, {}, [{ mark: 'sensitive', op: 'replace', file: 's.md' }], { 's.md': 'My own words.\n' })), 'config-sensitive', /cannot both be set; keep one/);
-});
-
-test('bad case: a source that no longer words the pact\'s own list refuses a sensitive key', t => {
-  refusedWith(render(t, sensitiveHome(t), sourceFile(t, read(SOURCE).replace('work is auth, crypto and', 'work is auth and'))), 'render', /the pact's own list and route no longer match the source/);
 });

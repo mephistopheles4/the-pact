@@ -173,7 +173,7 @@ function safePath(rel) {
 
 const MARKER_RE = /^ *<!-- pact:(begin|end) ([a-z][a-z0-9-]*) -->$/;
 
-// ---------------------------------------------------------------- the sensitive part
+// ---------------------------------------------------------------- the sensitive work list
 
 /** "a", "a and b", "a, b and c". */
 function listJoin(xs) {
@@ -194,31 +194,53 @@ function wrap(text, width = 77) {
   return out.join('\n');
 }
 
+/** The pact's own sensitive list and route, as config.json's `sensitive` key holds them (PACT-155). */
+const SENSITIVE_OWN = Object.freeze({ items: Object.freeze(['auth', 'crypto', 'data migrations']), tier: 'Thorough', plan: 'planning model, high', build: 'executor model, medium', stage: 'Test' });
+const SENSITIVE_LEAD = '**Sensitive work:**';
+// Stays under a saved edit that replaces or removes the paragraph, so none drops a project's labels.
+const SENSITIVE_PROJECT_LINE = 'Labels under "Sensitive work" in the project\'s instructions count as sensitive work.';
+
 /**
- * The sensitive part's text with a person's choices in it (PACT-155), or null
- * when `text` no longer holds the pact's own choices exactly once each.
- * `setting` is config.json's `sensitive` key: { items, tier, plan, build, stage? }.
- * The renderer, the builder and its page all fill the part with this;
- * build.mjs copies it and the two helpers above into the page by their source.
+ * The sensitive work paragraph a workflow file carries above its stage table
+ * (PACT-374): one line, and the one home of its wording. The route's models
+ * and stage are the table's to show.
+ * @param {{ items: readonly string[], tier: string }} setting
  */
-function fillSensitive(text, setting) {
-  // "planning model, high" reads as "the planning model at high"; "my-model, high" as "my-model at high".
-  const on = m => `${/^(?:planning|executor|light) model, /.test(m) ? 'the ' : ''}${m.replace(', ', ' at ')}`;
-  const phrases = s => [
-    `once more at ${s.stage ?? 'Test'}`,
-    `${listJoin(s.items)}: ${s.tier.toLowerCase()}, ${s.plan === s.build ? `planned and built on ${on(s.plan)}` : `planned on ${on(s.plan)} and built on ${on(s.build)}`}`,
-  ];
-  // The choices pact/rules.md itself words.
-  const own = phrases({ items: ['auth', 'crypto', 'data migrations'], tier: 'Thorough', plan: 'planning model, high', build: 'executor model, medium' });
-  const mine = phrases(setting);
-  let prose = text.split('\n').join(' ');
-  if (own.some(o => prose.split(o).length !== 2)) return null;
-  own.forEach((o, i) => (prose = prose.split(o).join(mine[i])));
-  return wrap(prose);
+function sensitiveParagraph(setting) {
+  return `${SENSITIVE_LEAD} ${listJoin(setting.items)}, and any label under "Sensitive work" in the project's instructions. It means work directly on them, not work that only touches them. When the work matches, say which label and why in the tier proposal, and recommend the sensitive route, at the ${setting.tier} tier; I take it or not.`;
+}
+
+const TABLE_RULE_RE = /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/;
+
+/**
+ * A workflow's text with the sensitive work paragraph above its stage table:
+ * the first table with a `Sensitive route` column. Without one, the text is
+ * returned as it is. The pact's own paragraph is filled with `setting`, a
+ * missing one is added, and one the owner typed stays: `kept` says so.
+ * `edit` is a saved edit of the `sensitive` part, which applies to the
+ * paragraph. The renderer, the builder and its page share this.
+ * @param {string} text
+ * @param {{ items: readonly string[], tier: string } | null} [setting]
+ * @param {{ op: string, lines?: string[] } | null} [edit]
+ */
+function fillSensitive(text, setting = null, edit = null) {
+  const lines = text.split('\n');
+  const table = lines.findIndex((l, i) => l.split('|').some(c => c.trim().toLowerCase() === 'sensitive route') && l.includes('|') && TABLE_RULE_RE.test(lines[i + 1] ?? ''));
+  if (table < 0) return { text, kept: false };
+  const at = lines.findIndex(l => l.startsWith(SENSITIVE_LEAD));
+  if (at >= 0 && lines[at] !== sensitiveParagraph(SENSITIVE_OWN)) return { text, kept: true };
+  const paragraph = sensitiveParagraph(setting ?? SENSITIVE_OWN);
+  const block = edit?.lines ?? [];
+  const want = !edit ? [paragraph] : edit.op === 'add-after' ? [paragraph, '', ...block] : edit.op === 'replace' ? [...block, '', SENSITIVE_PROJECT_LINE] : [SENSITIVE_PROJECT_LINE];
+  if (at >= 0) lines.splice(at, 1, ...want);
+  else lines.splice(table, 0, ...(table > 0 && lines[table - 1].trim() ? [''] : []), ...want, '');
+  return { text: lines.join('\n'), kept: false };
 }
 
 export {
+  SENSITIVE_OWN,
   fillSensitive,
+  sensitiveParagraph,
   listJoin,
   wrap,
   DEFAULT_COMMANDS,

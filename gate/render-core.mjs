@@ -66,12 +66,12 @@
 // configuration, unless setup-offer is false or commandsOff names inscribe. With
 // no configuration, as in the cloud copy, it stays empty.
 // A setting fills its open part from a fixed template with the checked number.
-// The sensitive key (PACT-155) is the one text from the user file itself that
-// reaches the rules file: its labels, tier, models and stage take the place of
-// the pact's own in the sensitive part (fillSensitive in shared.mjs), and every
-// other word of that part stays the pact's. An edit may add after the filled
-// part; one that replaces or removes it beside the key is refused. An edit applies to an open part
-// only: the notice slot, a setting's part and a tool's part are refused by name.
+// The sensitive key (PACT-155) reaches no rules text but the notice. Its labels and tier fill the
+// sensitive work paragraph of every workflow with a Sensitive route column (PACT-374, fillSensitive in
+// shared.mjs): the shipped ones, read from the workflows/ folder beside the source, the configuration's,
+// and a stage table a workflow edit puts inline. The stage table shows its models and stage. An edit of
+// `sensitive` applies to that paragraph; one that replaces or removes it beside the key is refused.
+// Any other edit applies to an open part only: the notice slot, a setting's part and a tool's part are refused by name.
 // Block text is re-indented to the part's mark line, so text inside a move
 // stays inside it. When a configuration applies, the config-notice slot is
 // filled with a fixed notice naming its digest, its values and its edited
@@ -123,7 +123,7 @@
 // that is not a link: OUTPUT_NAME, the rendered rules file, and DIFF_NAME, a
 // unified diff from the no-configuration render to this render (empty when no
 // configuration applies). The diff is built from the parts the render changed,
-// never by a general diff. It prints, one per line:
+// never by a general diff. After it come the workflow files the render changed or added. It prints, one per line:
 //
 //   RENDERED <sha256 of the output file>
 //   DIFF <sha256 of the diff file>
@@ -142,10 +142,17 @@
 //                                          SENSITIVE set default when the base gave it)
 //                                          BASE default <sha256 of the default file>   (with a base)
 //                                          An EDIT or WORKFLOW line ends in " default" when the base gave it.
+//                                          SENSITIVE-ROUTE unshown   (the key's plan, build or stage is not the
+//                                          pact's own, and the file has no software-delivery workflow to show it)
+//                                          SENSITIVE-KEPT inline | workflow <id>   (one per paragraph the owner
+//                                          typed, which the key or edit in effect left as it is)
 //   COMMANDS none, empty, or the configuration's commands list, comma-joined, in PACT_COMMANDS order
 //   COMMANDS_OFF none, empty, or the configuration's commandsOff list, comma-joined, in PACT_COMMANDS order
 //   TOOLS none, or the tools the configuration turns on, comma-joined, in PACT_TOOLS order
 //   DECISION-MODEL <clef-flash|clef-full|jev>   (only when the configuration names one)
+//   WORKFLOW <id> <file> <sha256 of the block> <sha256 of the output>   (one per workflow of the configuration)
+//   SHIPPED-WORKFLOW <id> <sha256 of the source> <sha256 of the output>   (one per shipped workflow the key or
+//                                          an edit changes; its output file is workflow-<id>.md too)
 //   SKILL <repo> <commit> <path>   (one per skill path, in list order; none with no configuration)
 //   RESULT: pass
 //
@@ -217,21 +224,22 @@
 import { createHash } from 'node:crypto';
 import { closeSync, constants, lstatSync, openSync, readSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { DEFAULT_COMMANDS, MARKER_RE, MAX_BYTES, PACT_COMMANDS, PACT_TOOLS, Refused, Report, SEGMENT_RE, fillSensitive, scanText } from './shared.mjs';
+import { DEFAULT_COMMANDS, MARKER_RE, MAX_BYTES, PACT_COMMANDS, PACT_TOOLS, Refused, Report, SEGMENT_RE, SENSITIVE_OWN, fillSensitive, scanText } from './shared.mjs';
 import { readStrictJson } from './strict-json.mjs';
 import { DepsMissing, depsRequire } from '../pact/deps-load.mjs';
 
 // The open marks this version knows. Hard-coded, so no file can add one.
 // Adding a mark is a change to this list and to the pact source, a spec
 // change like any other change here.
-const OPEN_MARKS = Object.freeze(['config-notice', 'usage-pause', 'usage-pause-session', 'tool-poster', 'tool-cleaner', 'tool-agent-identity', 'tool-signet', 'setup-offer', 'moves', 'tiers', 'sensitive', 'workflow', 'lenses', 'qualities', 'cost-limits']);
+const OPEN_MARKS = Object.freeze(['config-notice', 'usage-pause', 'usage-pause-session', 'tool-poster', 'tool-cleaner', 'tool-agent-identity', 'tool-signet', 'setup-offer', 'moves', 'tiers', 'workflow', 'lenses', 'qualities', 'cost-limits']);
 // An open mark's older name, read as the mark it became (PACT-287 S3.D13): a saved rules file or a page that still
 // names the old mark renders the part as the new one does.
 export const MARK_ALIASES = Object.freeze({ 'tool-gh-app': 'tool-agent-identity' });
 /** An open mark's current name: its own, or the one its older name became. @param {string} name */
 const markName = name => (Object.hasOwn(MARK_ALIASES, name) ? MARK_ALIASES[/** @type {keyof typeof MARK_ALIASES} */ (name)] : name);
 // The open marks an edit may target: every open mark but the notice slot, a
-// setting's part, a tool's part and the setup offer's.
+// setting's part, a tool's part and the setup offer's. `sensitive` has no mark in
+// the rules file: an edit of it reaches the workflow files (PACT-374).
 const EDITABLE = Object.freeze(['moves', 'tiers', 'sensitive', 'workflow', 'lenses', 'qualities', 'cost-limits']);
 const OPS = Object.freeze(['replace', 'remove', 'add-after']);
 const EDIT_KEYS = Object.freeze(['mark', 'op', 'file']);
@@ -481,8 +489,8 @@ trade-off.
   of proportion to the risk it closes, and I see both.
 - **A guard names its attacker.** Add a guard only against an attacker the
   project's threat model places in scope, and say which. With no threat model,
-  add one only for work on the sensitive-work list. Any other is left out and
-  noted, unless I ask for it.
+  add one only for work on the workflow's sensitive-work list. Any other is left
+  out and noted, unless I ask for it.
 - **An empty limit** is my judgment: a finding that spends that cost comes to
   me as a trade-off.`;
 
@@ -1410,7 +1418,7 @@ function readBlocks(home, edits, report, where = { rel: BLOCKS_REL, shown: '.pac
 
 /**
  * Each workflow's block file under blocks/, read and checked through readUnder and
- * checkBlock, with buf, blockHash, and renderedHash added, or null on refusal.
+ * checkBlock, with buf and blockHash added, or null on refusal.
  */
 function readWorkflowBlocks(home, workflows, report, where = { rel: BLOCKS_REL, shown: '.pact/blocks', names: ['the .pact folder', 'the blocks folder'] }) {
   let ok = true;
@@ -1433,10 +1441,34 @@ function readWorkflowBlocks(home, workflows, report, where = { rel: BLOCKS_REL, 
       continue;
     }
     const blockHash = sha256(r.buf);
-    out.push({ ...w, buf: r.buf, blockHash, renderedHash: blockHash });
+    out.push({ ...w, buf: r.buf, blockHash });
   }
   return ok ? out : null;
 }
+
+/** The shipped workflow files beside the source rules file, but those in `taken`, by id: [{ id, buf, blockHash }], none when there is no such folder; or null on refusal. */
+function readShippedWorkflows(source, taken, report) {
+  const root = dirname(source);
+  let names;
+  try {
+    names = readdirSync(join(root, 'workflows'));
+  } catch (e) {
+    if (e && e.code === 'ENOENT') return [];
+    throw e;
+  }
+  const out = [];
+  for (const name of names.filter(n => WORKFLOW_BLOCK_FILE_RE.test(n) && !taken.has(n.slice(0, -3))).sort()) {
+    const shownFile = `pact/workflows/${name}`;
+    const r = readUnder(root, ['workflows', name], ['the workflows folder', 'the workflow file'], { cap: MAX_BYTES, shownFile, rule: 'workflow-file', size: { rule: 'size', reason: 'larger than 1 MiB' }, rootLabel: "the source rules file's folder" }, report);
+    if (r === MISSING) report.fail('workflow-file', shownFile, null, 'the workflow file went missing while it was read');
+    if (r === null || r === MISSING || scanText(r.buf, shownFile, report) === null) return null;
+    out.push({ id: name.slice(0, -3), buf: r.buf, blockHash: sha256(r.buf) });
+  }
+  return out;
+}
+
+/** Whether the sensitive key sets a route the shipped stage tables do not show. */
+const routeDiffers = s => s.plan !== SENSITIVE_OWN.plan || s.build !== SENSITIVE_OWN.build || (s.stage ?? SENSITIVE_OWN.stage) !== SENSITIVE_OWN.stage;
 
 /** Lines of text as byte buffers. */
 const toLines = texts => texts.map(s => Buffer.from(s, 'utf8'));
@@ -1462,23 +1494,16 @@ function swapsFor(lines, pairs, values, edits, digest, report, agents = [], tool
     if (now.length !== def.length || now.some((l, i) => !l.equals(def[i]))) return fail(spec.mark, 'the template at its default no longer matches the source');
     swaps.push({ ...p, with: value === spec.off ? [] : toLines(spec.template(value)) });
   }
-  let filled = null;
-  if (sensitive !== null) {
-    const p = pairs.get('sensitive');
-    if (!p) return fail('sensitive', 'the part is not in the source');
-    const text = fillSensitive(lines.slice(p.begin + 1, p.end).map(l => l.toString('utf8')).join('\n'), sensitive);
-    if (text === null) return fail('sensitive', "the pact's own list and route no longer match the source");
-    filled = toLines(text.split('\n'));
-    if (!edits.some(e => e.mark === 'sensitive')) swaps.push({ ...p, with: filled });
-  }
   for (const e of edits) {
+    // Its text goes into the workflow files, not here.
+    if (e.mark === 'sensitive') continue;
     const p = pairs.get(e.mark);
     if (!p) return fail(e.mark, 'the part is not in the source');
     // The part's indentation is its mark line's: a move's parts sit at the
     // move's continuation indent, so block text stays inside the move.
     const indent = /^ */.exec(lines[p.begin].toString('latin1'))[0];
     const block = e.lines ? toLines(e.lines.map(l => `${indent}${l}`)) : [];
-    const now = e.mark === 'sensitive' && filled ? filled : lines.slice(p.begin + 1, p.end);
+    const now = lines.slice(p.begin + 1, p.end);
     swaps.push({ ...p, with: e.op === 'replace' ? block : e.op === 'remove' ? [] : [...now, ...block] });
   }
   // A tool's part is empty in the source, and filled only while the tool is on.
@@ -1545,14 +1570,15 @@ const CONTEXT = 3;
  * at end of file" lines are left out, as this diff never marked one.
  * @param {Buffer} defBuf
  * @param {Buffer} cfgBuf
+ * @param {string} [name] what the two sides are of
  */
-function unifiedDiff(defBuf, cfgBuf) {
+function unifiedDiff(defBuf, cfgBuf, name = 'CLAUDE.md') {
   if (defBuf.equals(cfgBuf)) return Buffer.alloc(0);
-  const patch = depsRequire('diff').structuredPatch('default/CLAUDE.md', 'configured/CLAUDE.md', defBuf.toString('utf8'), cfgBuf.toString('utf8'), undefined, undefined, { context: CONTEXT });
+  const patch = depsRequire('diff').structuredPatch(`default/${name}`, `configured/${name}`, defBuf.toString('utf8'), cfgBuf.toString('utf8'), undefined, undefined, { context: CONTEXT });
   if (!patch.hunks.length) return Buffer.alloc(0);
   // An empty side starts before line 1, as `diff -u` writes it.
   const from = (/** @type {number} */ start, /** @type {number} */ len) => `${len ? start : start - 1},${len}`;
-  const out = ['--- default/CLAUDE.md\n+++ configured/CLAUDE.md\n'];
+  const out = [`--- default/${name}\n+++ configured/${name}\n`];
   for (const h of patch.hunks) {
     out.push(`@@ -${from(h.oldStart, h.oldLines)} +${from(h.newStart, h.newLines)} @@\n`);
     for (const l of h.lines) if (!l.startsWith('\\')) out.push(`${l}\n`);
@@ -1818,6 +1844,7 @@ function run(argv, report) {
   let decisionModel = null;
   let skills = [];
   let wfEntries = [];
+  let shippedChanged = [];
   if (config === NONE) head.push('CONFIG none');
   else {
     const checked = checkConfig(config.buf, report, shown);
@@ -1838,9 +1865,28 @@ function run(argv, report) {
     const ownWorkflows = readWorkflowBlocks(blocksRoot, checked.workflows, report, blocksWhere);
     if (ownWorkflows === null) return;
     // The person's sections first, then the default's for the rest; the digest and the lines keep this order.
-    const edits = base ? [...own, ...base.edits] : own;
-    wfEntries = base ? [...ownWorkflows, ...base.workflows] : ownWorkflows;
+    const allEdits = base ? [...own, ...base.edits] : own;
     const sensitive = checked.sensitive ?? base?.sensitive ?? null;
+    // PACT-374: the sensitive work list goes into each workflow with the route, wherever its text comes from.
+    const sensitiveEdit = allEdits.find(e => e.mark === 'sensitive') ?? null;
+    const kept = [];
+    const fill = (text, name) => {
+      const f = fillSensitive(text, sensitive, sensitiveEdit);
+      if (f.kept && (sensitive || sensitiveEdit)) kept.push(name);
+      return f.text;
+    };
+    const edits = allEdits.map(e => (e.mark === 'workflow' && e.lines ? { ...e, lines: fill(e.lines.join('\n'), 'inline').split('\n') } : e));
+    const filled = w => {
+      const out = Buffer.from(fill(w.buf.toString('utf8'), `workflow ${w.id}`), 'utf8');
+      return { ...w, out, renderedHash: sha256(out) };
+    };
+    wfEntries = (base ? [...ownWorkflows, ...base.workflows] : ownWorkflows).map(filled);
+    // With neither, the shipped files stand: they hold the pact's own list.
+    if (sensitive || sensitiveEdit) {
+      const shipped = readShippedWorkflows(source, new Set(wfEntries.map(w => w.id)), report);
+      if (shipped === null) return;
+      shippedChanged = shipped.map(filled).filter(w => w.renderedHash !== w.blockHash);
+    }
     const same = kind === 'user' && defaultDir !== null ? sameAsDefault(defaultDir, edits) : [];
     // An agent file is read only when a setting names its agent.
     agents = checked.agents.map(a => renderAgent(source, a, report));
@@ -1856,6 +1902,8 @@ function run(argv, report) {
     const retiredLines = edits.flatMap(e => (e.retired ?? []).map(a => `RETIRED-NAME block ${e.mark} ${a}`));
     head.push(`CONFIG user ${hash}`, `DIGEST ${digest}`, ...values.map(([k, v]) => `VALUE ${k} ${valueText(v)}`), ...editLines, ...retiredLines, ...same.map(m => `SAME-AS-DEFAULT ${m}`));
     if (sensitive) head.push(checked.sensitive ? 'SENSITIVE set' : 'SENSITIVE set default');
+    if (checked.sensitive && routeDiffers(checked.sensitive) && !ownWorkflows.some(w => w.id === 'software-delivery')) head.push('SENSITIVE-ROUTE unshown');
+    head.push(...kept.map(k => `SENSITIVE-KEPT ${k}`));
     if (base) head.push(`BASE default ${base.hash}`);
     // A retired setting's line follows the VALUE lines (#564). It is put in after the push, which the gate tests plant faults by anchoring on.
     head.splice(2 + values.length, 0, ...retiredSettingLines(retired));
@@ -1876,6 +1924,7 @@ function run(argv, report) {
   if (decisionModel !== null) head.push(`DECISION-MODEL ${decisionModel}`);
   // One WORKFLOW line per custom workflow playbook (PACT-142), strictly before SKILL lines.
   head.push(...wfEntries.map(w => `WORKFLOW ${w.id} ${w.file} ${w.blockHash} ${w.renderedHash}${w.source === 'default' ? ' default' : ''}`));
+  head.push(...shippedChanged.map(w => `SHIPPED-WORKFLOW ${w.id} ${w.blockHash} ${w.renderedHash}`));
   // One SKILL line per skill path, in list order, after the TOOLS line (#183 T4a). Each field passed its pattern.
   head.push(...skills.map(k => `SKILL ${k.repo} ${k.commit} ${k.path}`));
 
@@ -1888,18 +1937,18 @@ function run(argv, report) {
     ? Buffer.from(
         wfEntries
           .map(w => {
-            const wLines = w.buf.toString('utf8').slice(0, -1).split('\n');
+            const wLines = w.out.toString('utf8').slice(0, -1).split('\n');
             return `--- default/workflow: ${w.id} (blocks/${w.file})\n+++ configured/workflow: ${w.id}\n@@ -0,0 +1,${wLines.length} @@\n${wLines.map(l => `+${l}`).join('\n')}\n`;
           })
           .join(''),
         'utf8',
       )
     : Buffer.alloc(0);
-  const diff = wfDiff.length ? Buffer.concat([baseDiff, wfDiff]) : baseDiff;
+  const diff = Buffer.concat([baseDiff, wfDiff, ...shippedChanged.map(w => unifiedDiff(w.buf, w.out, `workflow: ${w.id}`))]);
   writeFileSync(join(out, OUTPUT_NAME), rendered, { flag: 'wx' });
   writeFileSync(join(out, DIFF_NAME), diff, { flag: 'wx' });
   for (const a of agents) writeFileSync(join(out, `${AGENT_OUTPUT_PREFIX}${a.name}.md`), a.buf, { flag: 'wx' });
-  for (const w of wfEntries) writeFileSync(join(out, `${WORKFLOW_OUTPUT_PREFIX}${w.id}.md`), w.buf, { flag: 'wx' });
+  for (const w of [...wfEntries, ...shippedChanged]) writeFileSync(join(out, `${WORKFLOW_OUTPUT_PREFIX}${w.id}.md`), w.out, { flag: 'wx' });
   report.lines.push(`RENDERED ${sha256(rendered)}`, `DIFF ${sha256(diff)}`, ...head);
   for (const a of agents) report.lines.push(`AGENT ${a.name} ${a.model} ${a.effort} ${sha256(a.buf)} ${a.security ? 'security-set' : 'plain'} ${a.override ? 'override' : 'default'} ${a.egress ? 'egress' : 'local'}`);
 }

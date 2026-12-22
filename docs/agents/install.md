@@ -91,11 +91,15 @@ how every session in every repo behaves. So:
   handed back as `--rendered-hash <hash>`, and refuses if it does not match this
   run's render.
 - **Sensitive work is data.** The `sensitive` key holds the labels, the route
-  and the stage of its one later offer, and the renderer fills them into the
-  pact's own sentence. The wording lives only in `pact/rules.md`: when you
-  reword the list, the route or the stage there, change `fillSensitive` in
-  `gate/shared.mjs` with it, or the render refuses.
-- **The parts Scriptorium builds.** Seven open parts, `moves`, `tiers`,
+  and the stage of its one later offer. The renderer fills the labels and the
+  tier into the paragraph above the stage table of each workflow with a
+  `Sensitive route` column: the shipped files, the configuration's own, and a
+  stage table an edit puts in the rules file. The wording lives in
+  `sensitiveParagraph` in `gate/shared.mjs`, and a test holds the shipped
+  files in `pact/workflows/` to it, so change them together. The dry run names
+  each shipped file the key or an edit changes. The install checks each one's
+  source against the commit and its output against the reported hash.
+- **The parts Scriptorium builds.** Seven parts, `moves`, `tiers`,
   `sensitive`, `workflow`, `lenses`, `qualities` and `cost-limits`, can be
   edited in the home configuration only; a project configuration may edit no
   part. An edit to any of the six but `moves` gets
