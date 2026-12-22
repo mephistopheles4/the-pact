@@ -22,10 +22,10 @@ const put = (h, rel, doc) => {
   writeFileSync(at(h, rel), typeof doc === 'string' ? doc : `${JSON.stringify(doc, null, 2)}\n`);
 };
 const config = (h, doc) => put(h, '.pact/config.json', { schema: 1, ...doc });
+// The usage and hand-off hooks are off where a test checks the guard alone.
+const NO_USAGE = { settings: { 'usage-pause': false, 'auto-compact-window': 0 } };
 // No command, so no skill is asked on: the table holds the switches' rules alone.
-const ON = { tools: ['cleaner'], commands: [] };
-// The usage hook is off where a test checks the guard alone; C15 has both on.
-const NO_USAGE = { settings: { 'usage-pause': false } };
+const ON = { tools: ['cleaner'], commands: [], ...NO_USAGE };
 const OFF = { tools: [], commands: [], ...NO_USAGE };
 const COMMAND_MATCHER = 'run_command|manage_task|send_command_input';
 const MINE = { matcher: '^Bash$', hooks: [{ type: 'command', command: 'echo mine', timeout: 5 }] };

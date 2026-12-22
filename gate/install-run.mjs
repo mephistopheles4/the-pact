@@ -306,8 +306,8 @@ async function main() {
   core.checkKit(on, staged.keys());
   // The tools that install: the renderer's TOOLS line alone, off by default (#280). They reach seam A as its --tools.
   const toolsOn = project ? [] : parsed.tools;
-  // The auto-compact window (#482): the renderer's VALUE line, else the default; 0 is off, and a project install is always off. It reaches seam A as --compact.
-  const window = claude ? core.compactWindow(parsed) : 0;
+  // The auto-compact window (#482, PACT-360): the renderer's VALUE line, else the default; 0 is off, and a project install is always off. It reaches seam A as --compact.
+  const window = !project && taken.some(h => core.builtParts(h).settings || core.builtParts(h).guard) ? core.compactWindow(parsed) : 0;
   // The usage-pause hook: while a usage line is set and a harness is in; a project install never. It reaches seam A as --usage.
   const usage = !project && taken.length > 0 && core.usageOn(parsed);
   // The guard: its command rules follow the switches, whichever harnesses are in. Its files and hooks
@@ -418,7 +418,7 @@ async function main() {
   const targets = [...taken.map(core.targetsOf), ...recorded];
   // A hooks file's entries, the guard's and the usage hook's, and the rest, Claude Code's settings.
   const guardRecorded = (record ? record.entries : []).filter(e => core.hookKeyOf(e) !== null);
-  const claudeRecorded = (record ? record.entries : []).filter(e => core.hookKeyOf(e) === null && !core.isCodexEnvEntry(e) && !core.isAntigravityReadEntry(e));
+  const claudeRecorded = (record ? record.entries : []).filter(e => core.hookKeyOf(e) === null && !core.isCodexEnvEntry(e) && !core.isCodexHandoffsEntry(e) && !core.isAntigravityReadEntry(e));
   const mergedFiles = [...choice.rows.flatMap(r => (r.harness?.hooks ? [r.harness.hooks.file] : [])), ...recorded.flatMap(h => (h.settings ? [h.settings] : [])), ...guardRecorded.map(e => e.path), core.CODEX_CONFIG_REL];
   const linkIn = rel => io.throughHomeLink(home, rel);
   const destinations = core.resolveDestinations(checked, taken);
@@ -717,27 +717,41 @@ async function main() {
     hookLinesOut = core.hookLines(liveSettings, applied, compact);
   }
   const settingsWill = settings !== null && settings.startsWith('would');
-  // Codex's config.toml: an older install's shell policy line goes (a one-time cleanup), and Codex's gh environment
-  // comes and goes in its [shell_environment_policy.set] table (PACT-254 S5.2), each from the record.
+  // Codex's config.toml: an older install's shell policy line goes (a one-time cleanup), Codex's gh environment
+  // comes and goes in [shell_environment_policy.set] (PACT-254 S5.2), and ~/.pact/handoffs comes and goes in
+  // [sandbox_workspace_write].writable_roots (PACT-360, H5), each from the record.
   const policyMarked = record?.shellPolicy === true;
   const policyFile = live(home, core.CODEX_CONFIG_REL);
   const codexEnvOn = ghProviders.includes('codex');
   const codexRecorded = record ? record.codexEnv : {};
+  const codexTaken = taken.some(h => h.id === 'codex');
+  const codexHandoffsOn = codexTaken && window > 0;
+  const codexHandoffsRecorded = record ? record.codexHandoffs : null;
+  const codexHandoffsCreatedTable = record ? record.codexHandoffsCreatedTable : false;
+  const handoffsDir = join(home, core.NEUTRAL_REL, 'handoffs');
   const configState = io.liveState(policyFile);
   if (codexEnvOn && (linkIn(core.CODEX_CONFIG_REL) || (configState.exists && !configState.file))) throw refusal('codex-env-link', `${core.CODEX_CONFIG_REL} is not a plain file (a link, or a folder), so the install can't write Codex's gh environment into it.`);
-  const policyBytes = (policyMarked || codexEnvOn || Object.keys(codexRecorded).length > 0) && !linkIn(core.CODEX_CONFIG_REL) && configState.file ? io.readOptional(policyFile) : null;
+  if (codexHandoffsOn && (linkIn(core.CODEX_CONFIG_REL) || (configState.exists && !configState.file))) throw refusal('codex-handoffs-link', `${core.CODEX_CONFIG_REL} is not a plain file (a link, or a folder), so the install can't add ~/.pact/handoffs to its writable_roots.`);
+  const policyBytes = (policyMarked || codexEnvOn || Object.keys(codexRecorded).length > 0 || codexHandoffsOn || codexHandoffsRecorded !== null) && !linkIn(core.CODEX_CONFIG_REL) && configState.file ? io.readOptional(policyFile) : null;
   let configText = null;
   try {
     configText = policyBytes === null ? null : new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(policyBytes);
   } catch {
     if (codexEnvOn) throw refusal('codex-env-unreadable', `${core.CODEX_CONFIG_REL} is not UTF-8 text, so the install can't place the gh environment's keys in it.`);
+    if (codexHandoffsOn) throw refusal('codex-handoffs-unreadable', `${core.CODEX_CONFIG_REL} is not UTF-8 text, so the install can't add ~/.pact/handoffs to its writable_roots.`);
   }
   const policyText = policyMarked && policyBytes !== null ? core.withoutShellPolicy(policyBytes) : undefined;
   const codexPlan = core.codexEnvPlan(policyText ?? configText, { on: codexEnvOn, recorded: codexRecorded, wanted: codexEnvOn ? core.identityEnvWanted(home, 'codex') : new Map() });
   if (codexPlan.refusal) throw refusal(codexPlan.refusal.rule, codexPlan.refusal.why);
-  const policyNext = codexPlan.next ?? policyText;
+  const handoffsPlan = core.codexHandoffsPlan(codexPlan.next ?? policyText ?? configText, { on: codexHandoffsOn, recorded: codexHandoffsRecorded, path: handoffsDir, createdTable: codexHandoffsCreatedTable });
+  if (handoffsPlan.refusal) throw refusal(handoffsPlan.refusal.rule, handoffsPlan.refusal.why);
+  const policyNext = handoffsPlan.next ?? codexPlan.next ?? policyText;
   const policyWill = policyNext !== undefined;
-  const codexEntriesFor = rec => Object.entries(rec).map(([k, v]) => ({ harness: 'codex', path: core.CODEX_CONFIG_REL, key: core.codexKeyName(k), value: v, sha256: io.sha256(core.canonical(v)) }));
+  const codexEntriesFor = (rec, handoffsRec, createdTable) => [
+    ...Object.entries(rec).map(([k, v]) => ({ harness: 'codex', path: core.CODEX_CONFIG_REL, key: core.codexKeyName(k), value: v, sha256: io.sha256(core.canonical(v)) })),
+    ...(handoffsRec !== null ? [{ harness: 'codex', path: core.CODEX_CONFIG_REL, key: core.CODEX_HANDOFFS_KEY, value: handoffsRec, sha256: io.sha256(core.canonical(handoffsRec)) }] : []),
+    ...(handoffsRec !== null && createdTable ? [{ harness: 'codex', path: core.CODEX_CONFIG_REL, key: core.CODEX_HANDOFFS_TABLE_KEY, value: true, sha256: io.sha256(core.canonical(true)) }] : []),
+  ];
   // PACT-186 S2.5: what the gh environment's keys and files do in this run.
   const ghKey = k => core.GH_ENV_KEYS.includes(k);
   const ghDests = core.GH_ENV_FILES.map(([, dest]) => dest);
@@ -760,6 +774,8 @@ async function main() {
     ...(codexChanged ? [`${core.CODEX_CONFIG_REL}: gh environment ${codexEnvOn ? 'would be written' : 'would be removed'}`] : []),
     ...codexPlan.set.map(k => `  set ${core.codexKeyName(k)}${k === core.CODEX_LOGIN_KEY ? ' = false (no login shell, so no profile runs after these keys)' : hiddenValue(k) ? ` (${hiddenValue(k)})` : ` = ${JSON.stringify(codexPlan.record[k])}`}`),
     ...codexPlan.drop.map(k => `  - ${core.codexKeyName(k)}`),
+    ...(handoffsPlan.action === 'added' ? [`${core.CODEX_CONFIG_REL}: ~/${core.NEUTRAL_REL}/handoffs would be added to [${core.CODEX_HANDOFFS_TABLE}].writable_roots`] : []),
+    ...(handoffsPlan.action === 'removed' ? [`${core.CODEX_CONFIG_REL}: ~/${core.NEUTRAL_REL}/handoffs would be removed from [${core.CODEX_HANDOFFS_TABLE}].writable_roots`] : []),
   ];
   // The agent identity's own block: what the apply and its identity step do, and the owner's steps.
   const identityBlock = idLines.length || identitySteps.length ? [`Agent identity: ${identitySwitch ? 'on' : 'off'}`, ...idLines, ...identitySteps] : [];
@@ -771,12 +787,15 @@ async function main() {
     : claude ? core.settingsEntries({ harness: claude.id, path: settingsRel, merged, deny: deny.record.cleanerDeny, keyedDeny: Object.fromEntries(Object.entries(deny.record).filter(([k]) => k !== 'cleanerDeny')), ask: askPlan.record, identityEnv: identity.record, window, hooks: overlay.get('hooks'), hash: io.sha256, overlayKeys: plain.record, claudeGuard: claudeGuardGroup, usage: usagePlan.on ? { key: core.pathKey(usageScript, process.platform), platform: process.platform } : null }) : [];
   const settingsDrift = liveSettings === null ? [] : core.entryDrift(lastEntries.filter(e => !core.OVERLAY_KEYS.includes(e.key) && !core.retiredEntryGone(e, liveSettings)), liveSettings);
   // The guard's hook, one keyed merge per hooks file.
-  // The usage hook beside it in each hooks file of a harness that is in, while usage-pause is on.
-  const usageCommand = core.usageHookCommand(hookScripts.run, lines, process.platform, node.stable);
-  const usageWired = usage && usageCommand !== null ? taken.filter(h => core.builtParts(h).guard) : [];
+  // The session hooks (hand-off and usage) share one run.mjs entry per event in each taken harness's hooks file.
+  const sessionCommand = core.hooksFileCommand(hookScripts.run, { window, lines: usage ? lines : null }, process.platform, node.stable);
+  const handoffOnlyCommand = core.hooksFileCommand(hookScripts.run, { window, lines: null }, process.platform, node.stable);
+  const sessionWired = (window > 0 || usage) && sessionCommand !== null ? taken.filter(h => core.builtParts(h).guard) : [];
+  const usageWired = usage && sessionCommand !== null ? taken.filter(h => core.builtParts(h).guard) : [];
+  const commandForKey = key => (key.endsWith('.Stop') || key.endsWith('.SessionStart') ? handoffOnlyCommand : sessionCommand);
   const hooks = core.guardPlans(guardRecorded, [
     ...wired.map(h => ({ harness: h.id, path: h.hooks.file, format: h.hooks.format, command: core.guardCommand({ script: join(home, ...core.guardScriptRel(h.hooks.format).split('/')), platform: process.platform, systemRoot: ctx.env.SystemRoot }) })),
-    ...usageWired.flatMap(h => core.usageHookKeys(h.hooks.format).map(key => ({ harness: h.id, path: h.hooks.file, format: h.hooks.format, key, command: usageCommand }))),
+    ...sessionWired.flatMap(h => core.sessionHookKeys(h.hooks.format, { window, usage }).map(key => ({ harness: h.id, path: h.hooks.file, format: h.hooks.format, key, command: commandForKey(key) }))),
     // The Antigravity CLI's status line, where the CLI is: the hook gets its figures only from there.
     ...usageWired.filter(h => h.hooks.format === 'antigravity' && io.liveState(live(home, core.AG_CLI_SETTINGS.split('/').slice(0, -1).join('/'))).exists).map(h => ({ harness: h.id, path: core.AG_CLI_SETTINGS, format: 'antigravity', key: core.AG_STATUS_KEY, script: usageScript, command: '' })),
   ]);
@@ -794,7 +813,7 @@ async function main() {
     f.entries = core.guardEntries(f, io.sha256);
     // The trust step goes to each harness whose entry is new or changed.
     f.trust = f.addedKeys.includes('guard.codex');
-    f.usageTrust = f.addedKeys.some(k => k.startsWith('usage.codex.'));
+    f.sessionTrust = f.addedKeys.some(k => k.startsWith('session.codex.'));
   }
   core.checkLinks(links);
   const hooksWill = hooks.filter(f => f.changed);
@@ -808,7 +827,7 @@ async function main() {
   // An agent the record lists that is now yours needs the record rewritten without it.
   const yoursListed = record ? p.yours.some(rel => record.files.some(e => e.path === rel)) : false;
   const linksWill = links.add.length || links.remove.length || (record && record.links.length !== links.keep.length);
-  const nothing = !(p.overwrite.length || p.add.length || p.delete.length || linksWill || settingsWill || hooksWill.length || policyWill || policyMarked || removals.length || cleanerWill || agConfigWill || agCliWill || agAclPending.length > 0 || placeholderFor.size || JSON.stringify(codexPlan.record) !== JSON.stringify(codexRecorded) || stale || yoursListed || !record);
+  const nothing = !(p.overwrite.length || p.add.length || p.delete.length || linksWill || settingsWill || hooksWill.length || policyWill || policyMarked || removals.length || cleanerWill || agConfigWill || agCliWill || agAclPending.length > 0 || placeholderFor.size || JSON.stringify(codexPlan.record) !== JSON.stringify(codexRecorded) || handoffsPlan.record !== codexHandoffsRecorded || handoffsPlan.createdTable !== codexHandoffsCreatedTable || stale || yoursListed || !record);
 
   // One block per harness, the pact's own files first.
   for (const l of harnessLines(choice)) say(l);
@@ -841,7 +860,7 @@ async function main() {
       if (claudeGuardOp) say(`  hook PreToolUse: ${claudeGuardOp}`);
       for (const l of notes) say(l);
     }
-    if (nodeUnquotable && usageWired.some(w => w.id === id)) say(core.HOOK_NODE_NOTE);
+    if (nodeUnquotable && sessionWired.some(w => w.id === id)) say(core.HOOK_NODE_NOTE);
     for (const f of hooks.filter(f => [...f.want, ...f.recorded].some(w => w.harness === id))) for (const l of core.guardLines(f, id)) say(l);
     if (id === 'codex' && policyText !== undefined) say(core.SHELL_POLICY_DRY_LINE);
     if (id === 'codex') for (const l of codexBlock) say(l);
@@ -936,8 +955,8 @@ async function main() {
   const linkOf = l => [l.path, { harness: l.harness, path: l.path, target: l.target }];
   const linksNow = new Map([...links.keep, ...links.remove].map(linkOf));
   let entriesNow = claudeRecorded;
-  // Codex's gh environment entries: the last install's until config.toml is written.
-  let codexNow = codexEntriesFor(codexRecorded);
+  // Codex's gh environment entries and ~/.pact/handoffs writable root: the last install's until config.toml is written.
+  let codexNow = codexEntriesFor(codexRecorded, codexHandoffsRecorded, codexHandoffsCreatedTable);
   // Each hooks file's entries: the last install's until it is written, or at once when it needs no write.
   const hookEntries = new Map(hooks.map(f => [f.path, f.changed ? f.recorded : f.entries]));
   // Antigravity's POSIX read_file entries: keep the last install's when config.json is skipped or until it is written.
@@ -964,9 +983,9 @@ async function main() {
     say(`wrote ~/${gitconfigRel(p)} (the helper reset alone, until the identity step writes it)`);
   }
   // A hook goes before the files it runs are deleted, and comes after the files it runs are written, so no entry names a missing wrapper.
-  // A file that only loses hooks (the usage hook's off, with the guard kept) is written early too.
-  const hooksEarly = hooksWill.filter(f => !f.want.length || !f.addedKeys.length);
-  for (const f of hooksEarly) writeHooks(f);
+  // A file that only loses hooks, or drops a deleted hook script without adding a guard wrapper, is written early too.
+  const scriptDeleting = p.delete.includes(core.HANDOFF_SCRIPT_REL) || p.delete.includes(core.USAGE_SCRIPT_REL);
+  const hooksEarly = hooksWill.filter(f => !f.want.length || !f.addedKeys.length || (scriptDeleting && !f.addedKeys.some(k => k.startsWith('guard.'))));
   // PACT-186: the gh environment's keys go before its files, so GH_CONFIG_DIR never names a missing folder.
   // The usage hook's arguments and statusLine go before usage-pause.mjs; off, its block lists nothing but what goes.
   const usageLeaving = !usagePlan.on && (usageLinesOut.length > 1 || p.delete.includes(core.USAGE_SCRIPT_REL));
@@ -978,9 +997,10 @@ async function main() {
     writeRecord();
     say(`installed ${rel}`);
   };
-  // The scripts the entries start are written before settings that name them (PACT-361).
-  const placed = settingsEarly ? [...changed].filter(rel => rel.startsWith(core.HOOKS_DEST)) : [];
+  // The scripts the entries start are written before settings or early hooks files that name them (PACT-361, PACT-360).
+  const placed = settingsEarly || hooksEarly.length > 0 ? [...changed].filter(rel => rel.startsWith(core.HOOKS_DEST)) : [];
   for (const rel of placed) put(rel, sourceOf.get(rel), repoFiles.get(rel), owner(rel));
+  for (const f of hooksEarly) writeHooks(f);
   if (settingsEarly) {
     writeSettings(settingsFile, core.settingsText(merged));
     entriesNow = ghLeaving || usageLeaving ? entries : entriesNow.filter(e => e.key !== 'hooks.PreToolUse');
@@ -990,12 +1010,13 @@ async function main() {
   // PACT-254 S5.2: Codex's config.toml, written once: before the files when its gh environment only leaves, so
   // GH_CONFIG_DIR never names a missing folder, and after them otherwise.
   const writeConfig = () => {
+    if (codexHandoffsOn) mkdirSync(handoffsDir, { recursive: true });
     io.writeReplacing(policyFile, policyNext);
-    codexNow = codexEntriesFor(codexPlan.record);
+    codexNow = codexEntriesFor(codexPlan.record, handoffsPlan.record, handoffsPlan.createdTable);
     writeRecord();
     say(policyText !== undefined ? core.SHELL_POLICY_APPLY_LINE : `merged ${core.CODEX_CONFIG_REL}`);
   };
-  const configEarly = policyWill && codexPlan.drop.length > 0 && codexPlan.set.length === 0;
+  const configEarly = policyWill && codexPlan.drop.length > 0 && codexPlan.set.length === 0 && handoffsPlan.action !== 'added';
   if (configEarly) writeConfig();
   const stands = l => io.linkState(live(home, l.path), live(home, l.target)) === 'ours';
   // A link goes before the files it points at are deleted, and comes after they are written.
@@ -1075,10 +1096,11 @@ async function main() {
     }
   }
   for (const f of hooks.filter(f => f.trust)) say(core.CODEX_TRUST_LINE);
-  for (const f of hooks.filter(f => f.usageTrust)) say(core.CODEX_USAGE_TRUST_LINE);
+  for (const f of hooks.filter(f => f.sessionTrust)) say(core.CODEX_HOOKS_TRUST_LINE);
   if (policyWill && !configEarly) writeConfig();
   else if (!policyWill) {
-    codexNow = codexEntriesFor(codexPlan.record);
+    if (codexHandoffsOn) mkdirSync(handoffsDir, { recursive: true });
+    codexNow = codexEntriesFor(codexPlan.record, handoffsPlan.record, handoffsPlan.createdTable);
     writeRecord();
   }
   // PACT-351 S2: grant Windows AppContainer RX/X ACLs after settings, hooks, and Codex config are written

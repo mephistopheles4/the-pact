@@ -442,6 +442,11 @@ export const NEXT_FOR = Object.freeze({
   // PACT-315 D6: the TOML parser that wouldn't load.
   'codex-env-deps': "NEXT: run the install again, so it puts pact/deps in place before it plans Codex's settings; if this repeats, run the dry run again with --fetch: node gate/install.mjs --fetch.",
   'codex-env-link': `NEXT: put a plain file with the same content in place of the link at ~/.codex/config.toml, or turn agent-identity off, ${DRY_AGAIN}`,
+  'codex-handoffs-shape': `NEXT: write sandbox_workspace_write as a table header [sandbox_workspace_write] with writable_roots as a list of plain strings in ~/.codex/config.toml, ${DRY_AGAIN}`,
+  'codex-handoffs-link': `NEXT: put a plain file with the same content in place of the link at ~/.codex/config.toml, or set auto-compact-window to 0, ${DRY_AGAIN}`,
+  'codex-handoffs-value': `NEXT: run the install with a home at a plain path, with no quote or control character, ${DRY_AGAIN}`,
+  'codex-handoffs-unreadable': `NEXT: fix ~/.codex/config.toml so each string, list and table in it is closed (codex itself reads it then), ${DRY_AGAIN}`,
+  'codex-handoffs-deps': "NEXT: run the install again, so it puts pact/deps in place before it plans Codex's settings; if this repeats, run the dry run again with --fetch: node gate/install.mjs --fetch.",
   // PACT-290: the pact's npm packages.
   'deps-not-cached': "NEXT: npm's cache lacks a package pact/deps pins. Read the registry line above; if it is the registry you mean to fetch from, run the dry run again with --fetch, which fetches what the cache lacks (the apply then installs from the cache, offline).",
   'deps-npm-missing': "NEXT: install Node with its own npm (10 or later) beside it, as Node's installers do, and run the dry run again with that Node.",
@@ -767,6 +772,9 @@ export function parseRecord(text) {
   const identityEnv = Object.fromEntries(IDENTITY_ENV_KNOWN.flatMap(k => valuesAt(`env.${k}`).slice(0, 1).map(v => [k, v])));
   // PACT-254 S5.2: the keys the install wrote into Codex's config.toml, each with its value.
   const codexEnv = Object.fromEntries([...IDENTITY_ENV_KNOWN, CODEX_LOGIN_KEY].flatMap(k => entries.filter(e => e.path === CODEX_CONFIG_REL && e.key === codexKeyName(k) && typeof e.value === 'string').slice(0, 1).map(e => [k, e.value])));
+  // PACT-360 (H5): the ~/.pact/handoffs path the install added to Codex's writable_roots, if any.
+  const codexHandoffs = entries.find((/** @type {{ path: string, key: string, value: unknown }} */ e) => e.path === CODEX_CONFIG_REL && e.key === CODEX_HANDOFFS_KEY && typeof e.value === 'string')?.value ?? null;
+  const codexHandoffsCreatedTable = entries.some((/** @type {{ path: string, key: string, value: unknown }} */ e) => e.path === CODEX_CONFIG_REL && e.key === CODEX_HANDOFFS_TABLE_KEY && e.value === true);
   const recordedWindow = entries.find(e => e.key === 'autoCompactWindow')?.value;
   return {
     harnesses: harnesses.map(h => ({ ...h })),
@@ -779,6 +787,8 @@ export function parseRecord(text) {
     identityDeny: denyAt('identityDeny'),
     identityEnv,
     codexEnv,
+    codexHandoffs,
+    codexHandoffsCreatedTable,
     // PACT-351 S2: POSIX read_file(...) entries previously written into Antigravity's config.
     antigravityRead: entries.filter(e => isAntigravityReadEntry(e) && typeof e.value === 'string').map(e => e.value),
     // Every ask rule the pact recorded, the cleaner's and the terminal rule (PACT-240); each plan filters it by its own list.
@@ -2337,8 +2347,8 @@ export function guardRulesLine(rules, { identity = false } = {}) {
 
 /** The line the dry run and the apply print when a Codex hook entry is new or changed (C15). */
 export const CODEX_TRUST_LINE = 'Codex: open /hooks and trust pact-guard; until then Codex runs unguarded.';
-/** The trust step for the usage hook's Codex entries, which Codex runs only once trusted too. */
-export const CODEX_USAGE_TRUST_LINE = "Codex: open /hooks and trust pact-usage; until then Codex doesn't tell a session it has passed a usage line.";
+/** The trust step for the session hooks' Codex entries, which Codex runs only once trusted too. */
+export const CODEX_HOOKS_TRUST_LINE = "Codex: open /hooks and trust pact-hooks and pact-handoff; until then Codex doesn't run the pact's session hooks.";
 
 /**
  * Refuses a guard hook a node that is not Windows's would write into a Windows
@@ -2487,7 +2497,7 @@ export function installNode({ path, execPath, version, platform, realpath, isFil
 export function missingHookNodes(entries, isFile) {
   const named = entries.flatMap(({ key, value }) => {
     if (key.startsWith('hooks.')) return /[\\/]run\.mjs$/.test(String(value?.args?.[0])) ? [value.command] : [];
-    if (!key.startsWith('usage.') || key === AG_STATUS_KEY) return [];
+    if (!(key.startsWith('usage.') || key.startsWith('session.')) || key === AG_STATUS_KEY) return [];
     const command = String(value?.command ?? value?.hooks?.[0]?.command);
     return /[\\/]run\.mjs" /.test(command) ? [command.split(' ')[0]] : [];
   });
@@ -2500,7 +2510,7 @@ export const hookNodeGoneLines = path => [
   "NEXT: run this install's --apply with the Node you use now; it writes that Node's path into the hooks.",
 ];
 /** Said for Codex and Antigravity when the Node's path can't go bare in a shell line. */
-export const HOOK_NODE_NOTE = "NOTE: your Node's path holds a character a shell could misread, so the pact-usage hook here starts plain node, looked up on the PATH each time.";
+export const HOOK_NODE_NOTE = "NOTE: your Node's path holds a character a shell could misread, so the pact's hooks here start plain node, looked up on the PATH each time.";
 
 /**
  * The hardened Claude Code PreToolUse hook entry for `claude.cmd` (win32) or `claude.mjs` (POSIX).
@@ -2614,14 +2624,31 @@ const shape = (/** @type {HookShape} */ o) => Object.freeze({ ...o, path: Object
 const HOOK_SHAPES = Object.freeze({
   'guard.codex': shape({ format: 'codex', path: ['hooks', 'PreToolUse'], matcher: '^Bash$', more: [['statusMessage', 'pact-guard']], name: 'pact-guard', script: 'codex.mjs' }),
   'guard.antigravity': shape({ format: 'antigravity', path: ['pact-guard', 'PreToolUse'], matcher: 'run_command|manage_task|send_command_input', more: [], name: 'pact-guard', script: 'antigravity.mjs' }),
+  // Legacy drop-only usage.* entries MUST stay ahead of session.* so guardMerge drops them before checking `others`.
   'usage.codex.UserPromptSubmit': shape({ format: 'codex', path: ['hooks', 'UserPromptSubmit'], matcher: null, more: [['statusMessage', 'pact-usage']], name: 'pact-usage', script: 'run.mjs' }),
   'usage.codex.PostToolUse': shape({ format: 'codex', path: ['hooks', 'PostToolUse'], matcher: null, more: [['statusMessage', 'pact-usage']], name: 'pact-usage', script: 'run.mjs' }),
   'usage.antigravity.PreInvocation': shape({ format: 'antigravity', path: ['pact-usage', 'PreInvocation'], matcher: null, more: [], name: 'pact-usage', script: 'run.mjs', flat: true }),
+  'session.codex.UserPromptSubmit': shape({ format: 'codex', path: ['hooks', 'UserPromptSubmit'], matcher: null, more: [['statusMessage', 'pact-hooks']], name: 'pact-hooks', script: 'run.mjs' }),
+  'session.codex.PostToolUse': shape({ format: 'codex', path: ['hooks', 'PostToolUse'], matcher: null, more: [['statusMessage', 'pact-hooks']], name: 'pact-hooks', script: 'run.mjs' }),
+  'session.codex.Stop': shape({ format: 'codex', path: ['hooks', 'Stop'], matcher: null, more: [['statusMessage', 'pact-handoff']], name: 'pact-handoff', script: 'run.mjs' }),
+  'session.codex.SessionStart': shape({ format: 'codex', path: ['hooks', 'SessionStart'], matcher: 'compact', more: [['statusMessage', 'pact-handoff']], name: 'pact-handoff', script: 'run.mjs' }),
+  'session.antigravity.PreInvocation': shape({ format: 'antigravity', path: ['pact-hooks', 'PreInvocation'], matcher: null, more: [], name: 'pact-hooks', script: 'run.mjs', flat: true }),
+  'session.antigravity.Stop': shape({ format: 'antigravity', path: ['pact-hooks', 'Stop'], matcher: null, more: [], name: 'pact-hooks', script: 'run.mjs', flat: true }),
   'usage.antigravity.statusLine': shape({ format: 'antigravity', path: ['statusLine'], matcher: null, more: [], name: 'pact-statusline', script: 'usage-pause.mjs', kind: 'statusLine' }),
 });
 
-/** The usage hook's record keys in a format's hooks file. @param {string} format */
-export const usageHookKeys = format => Object.keys(HOOK_SHAPES).filter(k => k.startsWith(`usage.${format}.`) && HOOK_SHAPES[k].kind === undefined);
+/** The session hooks' record keys in a format's hooks file for the active switches. @param {string} format @param {{ window?: number, usage?: boolean }} [opts] */
+export function sessionHookKeys(format, { window = 0, usage = false } = {}) {
+  const keys = [];
+  if (format === 'codex') {
+    if (window > 0 || usage) keys.push('session.codex.UserPromptSubmit', 'session.codex.PostToolUse');
+    if (window > 0) keys.push('session.codex.Stop', 'session.codex.SessionStart');
+  } else if (format === 'antigravity') {
+    if (window > 0 || usage) keys.push('session.antigravity.PreInvocation');
+    if (window > 0) keys.push('session.antigravity.Stop');
+  }
+  return keys;
+}
 /** The key of the Antigravity CLI's status line entry. */
 export const AG_STATUS_KEY = 'usage.antigravity.statusLine';
 
@@ -2637,17 +2664,22 @@ export function hookGroup(key, command) {
 export const guardGroup = (format, command) => hookGroup(guardKey(format), command);
 
 /**
- * The usage hook's command in a hooks file the harness runs through a shell:
- * the Node, run.mjs in double quotes, and the two lines; null when the
- * script's path holds a character a shell reads inside the quotes. The Node
- * goes bare, with forward slashes, since PowerShell takes a quoted first word
- * as text; where its path holds a character a shell could misread, plain
- * `node` stands in (PACT-361).
- * @param {string} script @param {{ weekly: string, session: string }} lines @param {NodeJS.Platform} platform @param {string} node
+ * The session hooks' command in a hooks file the harness runs through a shell:
+ * the Node, run.mjs in double quotes, `--handoff <window>` when window > 0, and
+ * `--weekly <w> --session <s>` when lines is non-null; null when the script's
+ * path holds a character a shell reads inside the quotes. The Node goes bare,
+ * with forward slashes, since PowerShell takes a quoted first word as text;
+ * where its path holds a character a shell could misread, plain `node` stands
+ * in (PACT-361).
+ * @param {string} script @param {{ window?: number, lines?: { weekly: string, session: string } | null }} opts @param {NodeJS.Platform} platform @param {string} node
  */
-export function usageHookCommand(script, lines, platform, node) {
+export function hooksFileCommand(script, { window = 0, lines = null }, platform, node) {
   const quoted = shellPath(script, platform);
-  return quoted === null ? null : `${bareNode(node, platform)} ${quoted} --weekly ${lines.weekly} --session ${lines.session}`;
+  if (quoted === null) return null;
+  const parts = [bareNode(node, platform), quoted];
+  if (window > 0) parts.push('--handoff', String(window));
+  if (lines !== null) parts.push('--weekly', lines.weekly, '--session', lines.session);
+  return parts.join(' ');
 }
 
 /** A Node path as a shell line may name it bare, or plain `node`. @param {string} node @param {NodeJS.Platform} platform */
@@ -2679,7 +2711,8 @@ export function guardMerge(live, { drop = [], want = [] }, platform = /** @type 
   const addedKeys = [];
   const statusOps = [];
   for (const key of Object.keys(HOOK_SHAPES)) {
-    const { format, path, script, name, kind, flat } = HOOK_SHAPES[key];
+    const { format, path, script, kind, flat } = HOOK_SHAPES[key];
+    const isSession = key.startsWith('session.') || key.startsWith('usage.');
     const keyOf = (/** @type {{ key?: string, format: string }} */ d) => d.key ?? guardKey(d.format);
     const wanted = want.find(w => keyOf(w) === key) ?? null;
     if (kind === 'statusLine') {
@@ -2708,7 +2741,7 @@ export function guardMerge(live, { drop = [], want = [] }, platform = /** @type 
     const holder = merged.get(top);
     const list = isMap(holder) ? holder.get(event) : undefined;
     if ((holder !== undefined && !isMap(holder)) || (list !== undefined && !Array.isArray(list))) {
-      if (wanted) refuse('hooks-shape', `a hooks file's ${top}.${event} is not the list the harness reads, so the pact's ${name === 'pact-usage' ? 'usage hook' : 'guard'} cannot be added; fix the file first.`);
+      if (wanted) refuse('hooks-shape', `a hooks file's ${top}.${event} is not the list the harness reads, so the pact's ${isSession ? 'hooks' : 'guard'} cannot be added; fix the file first.`);
       continue;
     }
     // The pact's hook is already there, once, in its target shape (flat for flat events, or under its matcher):
@@ -2734,10 +2767,10 @@ export function guardMerge(live, { drop = [], want = [] }, platform = /** @type 
     if (wanted) {
       if (!held) kept.splice(place < 0 ? kept.length : place, 0, wanted.group);
       // An older install's usage entry named usage-pause.mjs itself (before PACT-361).
-      const scripts = name === 'pact-usage' ? [script, 'usage-pause.mjs'] : [script];
+      const scripts = isSession ? [script, 'usage-pause.mjs', 'compact-handoff.mjs'] : [script];
       const others = kept.filter(g => g !== wanted.group).flatMap(hooksOf).filter(h => isMap(h) && !ours.has(canonical(h)) && typeof h.get('command') === 'string' && h.get('command').includes('.pact')).map(h => h.get('command'));
       for (const s of scripts) if (others.some(c => c.includes(s))) warnings.push(`another hook there names the pact's ${s} and differs from the pact's; it is left as it is.`);
-      if (format === 'antigravity' && isMap(holder) && holder.get('enabled') === false) warnings.push(name === 'pact-usage' ? `${top} is switched off there ("enabled": false), so the usage hook doesn't run; the pact leaves that setting as it is.` : `${top} is switched off there ("enabled": false), so the harness runs unguarded; the pact leaves that setting as it is.`);
+      if (format === 'antigravity' && isMap(holder) && holder.get('enabled') === false) warnings.push(isSession ? `${top} is switched off there ("enabled": false), so the pact's hooks don't run; the pact leaves that setting as it is.` : `${top} is switched off there ("enabled": false), so the harness runs unguarded; the pact leaves that setting as it is.`);
       if (!held) {
         if (!added.includes(format)) added.push(format);
         addedKeys.push(key);
@@ -2795,27 +2828,31 @@ export function guardDrift(plan, live) {
       return !(Array.isArray(list) && list.some(g => isMap(g) && !Array.isArray(g.get('hooks')) && canonical(g) === canonical(group)));
     }
     return !(isMap(group) && Array.isArray(list) && list.some(g => isMap(g) && canonical(g.get('matcher') ?? null) === canonical(group.get('matcher') ?? null) && innerHooks(group).every(h => innerHooks(g).some(x => canonical(x) === canonical(h)))));
-  }).map(e => ({ harness: e.harness, line: `${formatPlain(e.path)} (${HOOK_SHAPES[e.key].kind === 'statusLine' ? "the pact's statusLine" : `the pact's ${HOOK_SHAPES[e.key].name === 'pact-usage' ? 'usage' : 'guard'} hook`} changed since the install)` }));
+  }).map(e => ({ harness: e.harness, line: `${formatPlain(e.path)} (${HOOK_SHAPES[e.key].kind === 'statusLine' ? "the pact's statusLine" : `the pact's ${HOOK_SHAPES[e.key].name === 'pact-guard' ? 'guard' : HOOK_SHAPES[e.key].name} hook`} changed since the install)` }));
 }
 
 /** The dry run's lines for one hooks file, in one harness's block. */
 export function guardLines(plan, id) {
-  const isUsage = (/** @type {{ key?: string }} */ x) => x.key !== undefined && HOOK_SHAPES[x.key]?.name === 'pact-usage';
-  const guardWant = plan.want.filter(w => !w.key?.startsWith('usage.'));
-  const guardRec = plan.recorded.filter(e => !e.key?.startsWith('usage.'));
+  const isGuard = (/** @type {{ key?: string }} */ x) => x.key === undefined || x.key.startsWith('guard.');
+  const isSession = (/** @type {{ key?: string }} */ x) => x.key !== undefined && x.key.startsWith('session.');
+  const isLegacyUsage = (/** @type {{ key?: string }} */ x) => x.key !== undefined && x.key.startsWith('usage.') && HOOK_SHAPES[x.key]?.kind === undefined;
+  const guardWant = plan.want.filter(isGuard);
+  const guardRec = plan.recorded.filter(isGuard);
   const wants = guardWant.some(w => w.harness === id);
   const file = formatPlain(plan.path);
   const out = [`${file}: ${!plan.changed ? 'unchanged' : plan.bytes === null ? 'would be created' : 'would be merged'}`];
-  const guardMoved = guardWant.length ? (plan.addedKeys ?? []).some(k => !k.startsWith('usage.')) : guardRec.length > 0;
+  const guardMoved = guardWant.length ? (plan.addedKeys ?? []).some(k => k.startsWith('guard.')) : guardRec.length > 0;
   if (plan.changed && guardMoved) out.push(`  pact-guard hook: ${!wants && !guardWant.length ? 'removed' : guardRec.length ? 'updated' : 'added'}`);
-  const usageWant = plan.want.filter(isUsage);
-  const usageRec = plan.recorded.filter(isUsage);
-  const usageMoved = usageWant.length ? (plan.addedKeys ?? []).some(k => k.startsWith('usage.')) : usageRec.length > 0;
-  if (plan.changed && usageMoved) out.push(`  pact-usage hook: ${!usageWant.length ? 'removed' : usageRec.length ? 'updated' : 'added'}`);
+  const sessionWant = plan.want.filter(isSession);
+  const sessionRec = plan.recorded.filter(isSession);
+  const legacyRec = plan.recorded.filter(isLegacyUsage);
+  const sessionMoved = sessionWant.length ? (plan.addedKeys ?? []).some(k => k.startsWith('session.')) : sessionRec.length > 0;
+  if (plan.changed && sessionMoved) out.push(`  pact-hooks: ${!sessionWant.length ? 'removed' : sessionRec.length || legacyRec.length ? 'updated' : 'added'}`);
+  else if (plan.changed && !sessionWant.length && legacyRec.length > 0) out.push('  pact-usage hook: removed');
   for (const op of plan.statusOps ?? []) out.push(...(STATUS_LINES[op] ?? []));
   for (const w of plan.warnings) out.push(`WARN: ${file}: ${w}`);
   if (plan.trust && wants) out.push(CODEX_TRUST_LINE);
-  if (plan.usageTrust && usageWant.some(w => w.harness === id)) out.push(CODEX_USAGE_TRUST_LINE);
+  if (plan.sessionTrust && sessionWant.some(w => w.harness === id)) out.push(CODEX_HOOKS_TRUST_LINE);
   return out;
 }
 
@@ -4349,6 +4386,228 @@ export function codexEnvPlan(text, { on, recorded, wanted }) {
     }
   }
   return { next: bom + out.flat().join('') + tail, set, drop: leaving, record: on ? record : {}, refusal: null };
+}
+
+/** The table and record keys for Codex's `~/.pact/handoffs` writable root (PACT-360, H5). */
+export const CODEX_HANDOFFS_TABLE = 'sandbox_workspace_write';
+export const CODEX_HANDOFFS_KEY = `${CODEX_HANDOFFS_TABLE}.writable_roots`;
+export const CODEX_HANDOFFS_TABLE_KEY = `${CODEX_HANDOFFS_TABLE}.created`;
+/** Whether a record entry is the pact's Codex writable root (or its created-table marker) for `~/.pact/handoffs`. @param {{ path: string, key: string }} e */
+export const isCodexHandoffsEntry = e => e.path === CODEX_CONFIG_REL && (e.key === CODEX_HANDOFFS_KEY || e.key === CODEX_HANDOFFS_TABLE_KEY);
+
+/** Insert a TOML string item into an existing `TOMLArray` node using character ranges, preserving every other byte (quotes, comments, formatting).
+ * @param {string} body @param {any} arrayNode @param {string} itemLiteral @param {string} eol
+ */
+function insertIntoTomlArray(body, arrayNode, itemLiteral, eol) {
+  const [start, end] = arrayNode.range;
+  const elements = arrayNode.elements;
+  if (elements.length === 0) {
+    const inner = body.slice(start + 1, end - 1);
+    if (inner.trim() === '') return body.slice(0, start + 1) + itemLiteral + body.slice(end - 1);
+    const eolIdx = body.lastIndexOf('\n', end - 1);
+    const indent = eolIdx >= 0 ? (body.slice(eolIdx + 1, end - 1).match(/^[ \t]*/) ?? [''])[0] : '';
+    return body.slice(0, end - 1) + `${indent}  ${itemLiteral},${eol}` + body.slice(end - 1);
+  }
+  const lastEl = elements[elements.length - 1];
+  const isMultiLine = body.slice(start, end).includes('\n');
+  if (!isMultiLine) {
+    const between = body.slice(lastEl.range[1], end - 1);
+    const commaAt = between.indexOf(',');
+    if (commaAt >= 0) {
+      const at = lastEl.range[1] + commaAt + 1;
+      return body.slice(0, at) + ` ${itemLiteral}` + body.slice(at);
+    }
+    return body.slice(0, lastEl.range[1]) + `, ${itemLiteral}` + body.slice(lastEl.range[1]);
+  }
+  const lineStart = body.lastIndexOf('\n', lastEl.range[0] - 1) + 1;
+  const indent = (body.slice(lineStart, lastEl.range[0]).match(/^[ \t]*/) ?? [''])[0];
+  const eolIdx = body.indexOf('\n', lastEl.range[1]);
+  if (eolIdx < 0 || eolIdx > end - 1) {
+    const between = body.slice(lastEl.range[1], end - 1);
+    const commaAt = between.indexOf(',');
+    if (commaAt >= 0) {
+      const at = lastEl.range[1] + commaAt + 1;
+      return body.slice(0, at) + ` ${itemLiteral}` + body.slice(at);
+    }
+    return body.slice(0, lastEl.range[1]) + `, ${itemLiteral}` + body.slice(lastEl.range[1]);
+  }
+  const lineAfterEl = body.slice(lastEl.range[1], eolIdx);
+  const codeAfterEl = lineAfterEl.split('#')[0];
+  const needsComma = !codeAfterEl.includes(',');
+  let result = body;
+  const insertLineAt = eolIdx + 1;
+  result = result.slice(0, insertLineAt) + `${indent}${itemLiteral},${eol}` + result.slice(insertLineAt);
+  if (needsComma) {
+    result = result.slice(0, lastEl.range[1]) + ',' + result.slice(lastEl.range[1]);
+  }
+  return result;
+}
+
+/** Remove the element matching `value` from an existing `TOMLArray` node using character ranges, preserving every other byte.
+ * @param {string} body @param {any} arrayNode @param {string} value
+ */
+function removeFromTomlArray(body, arrayNode, value) {
+  const elements = arrayNode.elements;
+  const idx = elements.findIndex((/** @type {any} */ el) => tomlPlainString(el) === value);
+  if (idx < 0 || elements.length <= 1) return null;
+  const el = elements[idx];
+  const lineStart = body.lastIndexOf('\n', el.range[0] - 1) + 1;
+  const eolIdx = body.indexOf('\n', el.range[1]);
+  const lineEnd = eolIdx >= 0 ? eolIdx + 1 : body.length;
+  const sharesLine = elements.some((/** @type {any} */ other, /** @type {number} */ i) => i !== idx && other.range[0] < lineEnd && other.range[1] > lineStart);
+  if (!sharesLine && body.slice(lineStart, el.range[0]).trim() === '' && body.slice(el.range[1], lineEnd).split('#')[0].replace(',', '').trim() === '') {
+    return body.slice(0, lineStart) + body.slice(lineEnd);
+  }
+  if (idx < elements.length - 1) {
+    return body.slice(0, el.range[0]) + body.slice(elements[idx + 1].range[0]);
+  }
+  return body.slice(0, elements[idx - 1].range[1]) + body.slice(el.range[1]);
+}
+
+/**
+ * The plan for `~/.pact/handoffs` in Codex's `[sandbox_workspace_write].writable_roots` (PACT-360, Option (a)):
+ * `next` (new file text or undefined), `action` ('added' | 'removed' | null), `record` (the path string the pact
+ * added, or null), `createdTable` (true only when the pact created the `[sandbox_workspace_write]` header), and
+ * `refusal` ({ rule, why } | null). Preserves every existing user entry (including single-quoted entries holding
+ * double quotes) and every other byte (comments, formatting, line endings). Validates the planned text by parsing it
+ * back as TOML before returning.
+ * @param {string | null} text config.toml's text, null when there is none
+ * @param {{ on: boolean, recorded: string | null, path: string, createdTable?: boolean }} opts
+ */
+export function codexHandoffsPlan(text, { on, recorded, path, createdTable = false }) {
+  /** @type {{ next: string | undefined, action: 'added' | 'removed' | null, record: string | null, createdTable: boolean, refusal: { rule: string, why: string } | null }} */
+  const unchanged = { next: undefined, action: null, record: null, createdTable: false, refusal: null };
+  /** @param {string} rule @param {string} why */
+  const refusal = (rule, why) => ({ ...unchanged, record: recorded, createdTable, refusal: { rule, why } });
+  if (!on && (text === null || recorded === null)) return unchanged;
+  const src = text ?? '';
+  const bom = src.startsWith('\uFEFF') ? '\uFEFF' : '';
+  const body = src.slice(bom.length);
+  const eol = /\r\n/.test(src) ? '\r\n' : '\n';
+  const parsers = tomlParsers();
+  if (parsers === null) return refusal('codex-handoffs-deps', `the TOML parser in the pact's packages would not load, so the install can't read ${CODEX_CONFIG_REL}.`);
+  const read = tomlStatements(body, parsers);
+  if ('unreadable' in read) return refusal('codex-handoffs-unreadable', `${CODEX_CONFIG_REL} holds TOML the install can't follow (an unclosed string, bracket or key), so it can't update ${CODEX_HANDOFFS_KEY}.`);
+  const { stmts } = read;
+  const isTable = s => s.path[0] === CODEX_HANDOFFS_TABLE;
+  const tableHeaderAt = stmts.findIndex(s => s.kind === 'header' && s.path.length === 1 && isTable(s));
+  const otherForm = [];
+  /** @type {{ kind: 'header' | 'array-header' | 'kv', path: string[], from: number, to: number, value: any } | null} */
+  let rootsStmt = null;
+  stmts.forEach((s, i) => {
+    if (!isTable(s)) return;
+    if (s.kind === 'kv' && s.path.length === 1) return void otherForm.push(CODEX_HANDOFFS_TABLE);
+    if (tableHeaderAt < 0 && s.kind === 'kv' && s.path.length >= 2) return void otherForm.push(s.path.join('.'));
+    if (s.path[1] !== 'writable_roots') return;
+    if (s.kind === 'kv' && s.path.length === 2 && tableHeaderAt >= 0 && i > tableHeaderAt && !stmts.slice(tableHeaderAt + 1, i).some(x => x.kind !== 'kv')) rootsStmt = s;
+    else otherForm.push(CODEX_HANDOFFS_KEY);
+  });
+  if (on && otherForm.length) {
+    return refusal('codex-handoffs-shape', `${CODEX_CONFIG_REL} sets ${otherForm[0]} other than under a [${CODEX_HANDOFFS_TABLE}] table header, so the install can't add the hand-offs folder there.`);
+  }
+  const existing = rootsStmt ? tomlStringArray(rootsStmt.value) : [];
+  if (rootsStmt && existing === null) {
+    if (on) return refusal('codex-handoffs-shape', `${CODEX_CONFIG_REL}'s ${CODEX_HANDOFFS_KEY} is not a list of plain strings, so the install can't add the hand-offs folder there.`);
+    return unchanged;
+  }
+  const currentList = existing ?? [];
+
+  /** Verify planned TOML parses cleanly and holds the exact expected list of roots.
+   * @param {string} nextBody @param {string[]} expected @param {string | null} forbidden
+   */
+  const verifyPlanned = (nextBody, expected, forbidden) => {
+    const reparsed = tomlStatements(nextBody, parsers);
+    if ('unreadable' in reparsed) return refusal('codex-handoffs-unreadable', `${CODEX_CONFIG_REL} would become invalid TOML after updating ${CODEX_HANDOFFS_KEY}.`);
+    const hdr = reparsed.stmts.findIndex(s => s.kind === 'header' && s.path.length === 1 && s.path[0] === CODEX_HANDOFFS_TABLE);
+    const kv = reparsed.stmts.find((s, i) => s.kind === 'kv' && s.path.length === 2 && s.path[0] === CODEX_HANDOFFS_TABLE && s.path[1] === 'writable_roots' && hdr >= 0 && i > hdr && !reparsed.stmts.slice(hdr + 1, i).some(x => x.kind !== 'kv'));
+    const got = kv ? tomlStringArray(kv.value) : [];
+    if (got === null) return refusal('codex-handoffs-shape', `${CODEX_CONFIG_REL}'s ${CODEX_HANDOFFS_KEY} would not read back as a list of plain strings.`);
+    if (expected.some(item => !got.includes(item))) return refusal('codex-handoffs-shape', `${CODEX_CONFIG_REL}'s ${CODEX_HANDOFFS_KEY} would not contain all expected entries after the edit.`);
+    if (forbidden !== null && got.includes(forbidden)) return refusal('codex-handoffs-shape', `${CODEX_CONFIG_REL}'s ${CODEX_HANDOFFS_KEY} would still contain the removed entry.`);
+    return null;
+  };
+
+  if (on) {
+    const itemLiteral = tomlString(path);
+    if (itemLiteral === null) return refusal('codex-handoffs-value', `the hand-offs path holds a quote or a control character, so it can't be written into ${CODEX_CONFIG_REL}.`);
+    const alreadyHas = currentList.includes(path);
+    const hasOldRecorded = recorded !== null && recorded !== path && currentList.includes(recorded);
+    if (alreadyHas && !hasOldRecorded) {
+      return { next: undefined, action: null, record: recorded === path ? path : null, createdTable: recorded === path ? createdTable : false, refusal: null };
+    }
+    let nextBody = body;
+    let nextCreatedTable = createdTable;
+    let curStmts = stmts;
+    let curTableHeaderAt = tableHeaderAt;
+    if (hasOldRecorded && rootsStmt) {
+      const removed = removeFromTomlArray(nextBody, rootsStmt.value, /** @type {string} */ (recorded));
+      if (removed !== null) nextBody = removed;
+      else {
+        const lines = nextBody.split(/(?<=\n)/).filter(l => l !== '');
+        const out = lines.map(l => [l]);
+        for (let i = rootsStmt.from; i <= rootsStmt.to; i++) out[i] = [];
+        nextBody = out.flat().join('');
+      }
+      if (!alreadyHas) {
+        const reRead = tomlStatements(nextBody, parsers);
+        if ('unreadable' in reRead) return refusal('codex-handoffs-unreadable', `${CODEX_CONFIG_REL} became unreadable while replacing ${CODEX_HANDOFFS_KEY}.`);
+        curStmts = reRead.stmts;
+        curTableHeaderAt = curStmts.findIndex(s => s.kind === 'header' && s.path.length === 1 && s.path[0] === CODEX_HANDOFFS_TABLE);
+        rootsStmt = curStmts.find((s, i) => s.kind === 'kv' && s.path.length === 2 && s.path[0] === CODEX_HANDOFFS_TABLE && s.path[1] === 'writable_roots' && curTableHeaderAt >= 0 && i > curTableHeaderAt && !curStmts.slice(curTableHeaderAt + 1, i).some(x => x.kind !== 'kv')) ?? null;
+      }
+    }
+    if (!alreadyHas) {
+      if (rootsStmt) {
+        nextBody = insertIntoTomlArray(nextBody, rootsStmt.value, itemLiteral, eol);
+      } else if (curTableHeaderAt >= 0) {
+        const lines = nextBody.split(/(?<=\n)/).filter(l => l !== '');
+        const out = lines.map(l => [l]);
+        const header = curStmts[curTableHeaderAt];
+        const next = curStmts.slice(curTableHeaderAt + 1).find(s => s.kind !== 'kv');
+        const last = [...curStmts.slice(curTableHeaderAt + 1, next ? curStmts.indexOf(next) : curStmts.length)].pop() ?? header;
+        const at = last.to;
+        if (!/\n$/.test(lines[at])) out[at] = [...out[at].slice(0, -1), `${out[at].at(-1) ?? ''}${eol}`];
+        out[at] = [...out[at], `writable_roots = [${itemLiteral}]${eol}`];
+        nextBody = out.flat().join('');
+        nextCreatedTable = false;
+      } else {
+        nextBody = `${nextBody}${nextBody === '' || /\n$/.test(nextBody) ? '' : eol}${nextBody.trim() === '' ? '' : eol}[${CODEX_HANDOFFS_TABLE}]${eol}writable_roots = [${itemLiteral}]${eol}`;
+        nextCreatedTable = true;
+      }
+    }
+    const expected = [...currentList.filter(v => !(hasOldRecorded && v === recorded))];
+    if (!expected.includes(path)) expected.push(path);
+    const bad = verifyPlanned(nextBody, expected, hasOldRecorded ? recorded : null);
+    if (bad) return bad;
+    return { next: bom + nextBody, action: 'added', record: path, createdTable: nextCreatedTable, refusal: null };
+  }
+
+  if (!rootsStmt || recorded === null || !currentList.includes(recorded)) return unchanged;
+  let nextBody = body;
+  if (currentList.length > 1) {
+    const removed = removeFromTomlArray(nextBody, rootsStmt.value, recorded);
+    nextBody = removed ?? nextBody;
+  } else {
+    const lines = nextBody.split(/(?<=\n)/).filter(l => l !== '');
+    const out = lines.map(l => [l]);
+    for (let i = rootsStmt.from; i <= rootsStmt.to; i++) out[i] = [];
+    if (createdTable && tableHeaderAt >= 0) {
+      const header = stmts[tableHeaderAt];
+      const next = stmts.slice(tableHeaderAt + 1).find(s => s.kind !== 'kv');
+      const end = next ? next.from : lines.length;
+      const rest = out.slice(header.to + 1, end).flat().join('');
+      if (rest.trim() === '') {
+        let from = header.from;
+        while (from > 0 && out[from - 1].join('').trim() === '' && out[from - 1].length) from--;
+        for (let i = from; i < end; i++) out[i] = [];
+      }
+    }
+    nextBody = out.flat().join('');
+  }
+  const expected = currentList.filter(v => v !== recorded);
+  const bad = verifyPlanned(nextBody, expected, recorded);
+  if (bad) return bad;
+  return { next: bom + nextBody, action: 'removed', record: null, createdTable: false, refusal: null };
 }
 
 /** The old builder agents' paths in Claude Code's agents folder, which a first install deletes (#262). */

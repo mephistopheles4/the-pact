@@ -149,20 +149,28 @@ test('the usage hook goes into the Codex and Antigravity hooks files with its li
   config(h, settings({ 'usage-pause': 90, 'usage-pause-session': 80 }));
   const dry = await installInProcess(repo, h);
   passed(dry);
-  assert.match(dry.stdout, /^\.codex\/hooks\.json: would be merged\r?\n {2}pact-usage hook: added\r?$/m, dry.out);
-  assert.match(dry.stdout, /^ *Codex: open \/hooks and trust pact-usage; /m, dry.out);
+  assert.match(dry.stdout, /^\.codex\/hooks\.json: would be merged\r?\n {2}pact-hooks: added\r?$/m, dry.out);
+  assert.match(dry.stdout, /^ *Codex: open \/hooks and trust pact-hooks and pact-handoff; /m, dry.out);
   assert.doesNotMatch(dry.stdout, /trust pact-guard/, 'no guard, so no guard trust step');
-  assert.match(dry.stdout, /^\.gemini\/config\/hooks\.json: would be merged\r?\n {2}pact-usage hook: added\r?$/m, dry.out);
+  assert.match(dry.stdout, /^\.gemini\/config\/hooks\.json: would be merged\r?\n {2}pact-hooks: added\r?$/m, dry.out);
   passed(await applyBoundInProcess(repo, h));
   const quoted = process.platform === 'win32' ? runScript(h).replaceAll('\\', '/') : runScript(h);
-  const command = `${bareNode(hookNode(), process.platform)} "${quoted}" --weekly 90 --session 80`;
+  const command = `${bareNode(hookNode(), process.platform)} "${quoted}" --handoff 400000 --weekly 90 --session 80`;
+  const handoffCommand = `${bareNode(hookNode(), process.platform)} "${quoted}" --handoff 400000`;
   const codex = hooksFile(h, CODEX);
-  assert.deepEqual(codex.hooks.UserPromptSubmit, [mine, { hooks: [{ type: 'command', command, timeout: 15, statusMessage: 'pact-usage' }] }], "the person's group stays first");
-  assert.deepEqual(codex.hooks.PostToolUse, [{ hooks: [{ type: 'command', command, timeout: 15, statusMessage: 'pact-usage' }] }]);
+  assert.deepEqual(codex.hooks.UserPromptSubmit, [mine, { hooks: [{ type: 'command', command, timeout: 15, statusMessage: 'pact-hooks' }] }], "the person's group stays first");
+  assert.deepEqual(codex.hooks.PostToolUse, [{ hooks: [{ type: 'command', command, timeout: 15, statusMessage: 'pact-hooks' }] }]);
+  assert.deepEqual(codex.hooks.Stop, [{ hooks: [{ type: 'command', command: handoffCommand, timeout: 15, statusMessage: 'pact-handoff' }] }]);
+  assert.deepEqual(codex.hooks.SessionStart, [{ matcher: 'compact', hooks: [{ type: 'command', command: handoffCommand, timeout: 15, statusMessage: 'pact-handoff' }] }]);
   const ag = hooksFile(h, AG);
-  assert.deepEqual(ag, { mine: { PreToolUse: [mine] }, 'pact-usage': { PreInvocation: [{ type: 'command', command, timeout: 15 }] } });
-  const keys = JSON.parse(readFileSync(join(h, '.pact', 'install.json'), 'utf8')).entries.map(e => e.key).filter(k => k.startsWith('usage.')).sort();
-  assert.deepEqual(keys, ['usage.antigravity.PreInvocation', 'usage.codex.PostToolUse', 'usage.codex.UserPromptSubmit']);
+  assert.deepEqual(ag, { mine: { PreToolUse: [mine] }, 'pact-hooks': { PreInvocation: [{ type: 'command', command, timeout: 15 }], Stop: [{ type: 'command', command: handoffCommand, timeout: 15 }] } });
+  const keys = JSON.parse(readFileSync(join(h, '.pact', 'install.json'), 'utf8')).entries.map(e => e.key).filter(k => k.startsWith('session.')).sort();
+  assert.deepEqual(keys, ['session.antigravity.PreInvocation', 'session.antigravity.Stop', 'session.codex.PostToolUse', 'session.codex.SessionStart', 'session.codex.Stop', 'session.codex.UserPromptSubmit']);
+  // PACT-360 (H5): Codex writable_roots holds only the exact ~/.pact/handoffs path (never ~/.pact), and the folder exists after apply.
+  const codexConfig = readFileSync(join(h, '.codex', 'config.toml'), 'utf8');
+  const expectedHandoffs = join(h, '.pact', 'handoffs');
+  assert.equal(codexConfig, `[sandbox_workspace_write]\nwritable_roots = ["${expectedHandoffs.replaceAll('\\', '\\\\')}"]\n`, codexConfig);
+  assert.ok(existsSync(expectedHandoffs), '~/.pact/handoffs created on apply');
   // PACT-361 C7: the command, run through each shell a harness may use, tells the session past its line.
   const shells = process.platform === 'win32'
     ? [c => ['powershell.exe', ['-NoProfile', '-Command', c]], c => [process.env.ComSpec ?? 'cmd.exe', ['/d', '/s', '/c', `"${c}"`], { windowsVerbatimArguments: true }]]
@@ -179,8 +187,8 @@ test('the usage hook goes into the Codex and Antigravity hooks files with its li
   // A second install changes nothing.
   const again = await installInProcess(repo, h);
   passed(again);
-  assert.doesNotMatch(again.stdout, /pact-usage hook|trust pact-usage/, again.out);
-  // Antigravity taken out: only its usage group goes.
+  assert.doesNotMatch(again.stdout, /pact-hooks|trust pact-hooks/, again.out);
+  // Antigravity taken out: only its session hooks group goes.
   writeFileSync(join(h, '.pact', 'config.json'), `${JSON.stringify({ schema: 1, settings: { 'usage-pause': 90, 'usage-pause-session': 80 }, harnesses: { install: ['claude', 'codex'] } })}\n`);
   passed(await applyBoundInProcess(repo, h));
   assert.deepEqual(hooksFile(h, AG), { mine: { PreToolUse: [mine] } });
@@ -189,16 +197,16 @@ test('the usage hook goes into the Codex and Antigravity hooks files with its li
   const on = settings({ 'usage-pause': 90, 'usage-pause-session': 80 });
   config(h, { ...on, tools: ['cleaner'], harnesses: { install: ['claude', 'codex'] } });
   passed(await applyBoundInProcess(repo, h));
-  // The guard off with usage on: the guard's group goes, the usage hook's stay.
+  // The guard off with usage on: the guard's group goes, the session hooks stay.
   config(h, { ...on, tools: [], harnesses: { install: ['claude', 'codex'] } });
   passed(await applyBoundInProcess(repo, h));
   assert.equal(hooksFile(h, CODEX).hooks.PreToolUse, undefined, "the guard's group goes");
-  assert.equal(hooksFile(h, CODEX).hooks.PostToolUse.length, 1, "the usage hook's stays");
+  assert.equal(hooksFile(h, CODEX).hooks.PostToolUse.length, 1, "the session hooks stay");
   config(h, { ...on, tools: ['cleaner'], harnesses: { install: ['claude', 'codex'] } });
   passed(await applyBoundInProcess(repo, h));
-  config(h, { ...usageOff, tools: ['cleaner'], harnesses: { install: ['claude', 'codex'] } });
+  config(h, { settings: { 'usage-pause': false, 'auto-compact-window': 0 }, tools: ['cleaner'], harnesses: { install: ['claude', 'codex'] } });
   const offDry = await installInProcess(repo, h);
-  assert.match(offDry.stdout, /^ {2}pact-usage hook: removed\r?$/m, offDry.out);
+  assert.match(offDry.stdout, /^ {2}pact-hooks: removed\r?$/m, offDry.out);
   assert.doesNotMatch(offDry.stdout, /pact-guard hook/, offDry.out);
   const off = await applyBoundInProcess(repo, h);
   passed(off);
@@ -206,7 +214,10 @@ test('the usage hook goes into the Codex and Antigravity hooks files with its li
   const after = hooksFile(h, CODEX).hooks;
   assert.deepEqual(after.UserPromptSubmit, [mine]);
   assert.equal(after.PostToolUse, undefined);
+  assert.equal(after.Stop, undefined);
+  assert.equal(after.SessionStart, undefined);
   assert.equal(after.PreToolUse.length, 1, "the guard's group stays");
+  assert.equal(readFileSync(join(h, '.codex', 'config.toml'), 'utf8'), '', 'writable_roots removed on auto-compact-window: 0');
 });
 
 // PACT-361 C7, C10, C11: the PATH's first node is a link under a folder with a space, so each file shows which of the Node's paths it took.

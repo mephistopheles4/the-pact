@@ -103,3 +103,22 @@ test('PACT-361 C4: importing a hook prints nothing and leaves stdin unread', t =
   }
   assert.equal(existsSync(ctx.turn) || existsSync(ctx.heard), false);
 });
+
+test('PACT-360 C5: Antigravity dual-hook merge combines injectSteps with hand-off text first', t => {
+  const h = tempDir(t, 'pact-run-ag-');
+  const hooks = join(h, '.pact', 'hooks');
+  cpSync(join(REPO, 'pact', 'hooks'), hooks, { recursive: true });
+  const transcript = join(h, 'transcript.jsonl');
+  writeFileSync(transcript, `${JSON.stringify({ type: 'PLANNER_RESPONSE', input_tokens: 350000, cache_read_tokens: 10000 })}\n`);
+  mkdirSync(join(h, '.pact', 'usage'));
+  const now = Math.floor(Date.now() / 1000);
+  writeFileSync(join(h, '.pact', 'usage', 'antigravity.json'), JSON.stringify({ schema: 1, harness: 'antigravity', at: now, five_hour: null, weekly: { used_pct: 80, resets_at: now + 86400 }, unknown: [] }));
+  const input = JSON.stringify({ hookEventName: 'PreInvocation', conversationId: SID, rootConversationId: SID, transcriptPath: transcript, invocationNum: 1 });
+  const r = node([join(hooks, 'run.mjs'), ...HANDOFF, ...USAGE], input);
+  assert.deepEqual([r.code, r.err], [0, '']);
+  const parsed = JSON.parse(r.out);
+  assert.equal(parsed.injectSteps.length, 1);
+  const msg = parsed.injectSteps[0].systemMessage.systemMessage;
+  assert.match(msg, /^Your context is nearing/);
+  assert.match(msg, /\n\nYour weekly usage is at 80% used/);
+});
