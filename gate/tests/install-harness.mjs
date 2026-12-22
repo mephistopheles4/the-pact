@@ -60,30 +60,31 @@ export function commitAll(root, msg = 'test') {
  * before the commit. The harness never reads the pact's agent list (#151), so
  * an agent-file change doesn't pick every install test.
  */
-export function makeRepo(t, mutate, { npm = 'planted' } = {}) {
-  return repoFrom(tempDir(t, 'pact-repo-'), mutate, npm);
+export function makeRepo(t, mutate, { npm = 'planted', acl = 'planted' } = {}) {
+  return repoFrom(tempDir(t, 'pact-repo-'), mutate, npm, acl);
 }
 
-// PACT-326: each test file builds one base repo per npm mode, with git's objects packed, and every repo after it is a
+// PACT-326: each test file builds one base repo per npm and ACL mode, with git's objects packed, and every repo after it is a
 // copy of that folder, .git included, with the files' times kept so git's index still matches them. A repo no
 // `mutate` touches starts no git process; one that `mutate` changes gets that change as one more commit. Before, each
 // repo copied the tree and ran git init, three git config calls, git add and git commit.
-const bases = new Map(); // npm mode -> base repo folder
-function baseRepo(npm) {
-  let base = bases.get(npm);
+const bases = new Map(); // npm and ACL mode -> base repo folder
+function baseRepo(npm, acl) {
+  const key = `${npm}-${acl}`;
+  let base = bases.get(key);
   if (base === undefined) {
-    base = join(sharedFolder(), `base-${npm}`);
+    base = join(sharedFolder(), `base-${key}`);
     mkdirSync(base);
-    buildRepo(base, undefined, npm);
+    buildRepo(base, npm, acl);
     git(base, 'gc', '-q');
-    bases.set(npm, base);
+    bases.set(key, base);
   }
   return base;
 }
 
 /** A repo at `root`: a copy of the file's base repo, with `mutate`'s change committed on top. */
-function repoFrom(root, mutate, npm = 'planted') {
-  cpSync(baseRepo(npm), root, { recursive: true, preserveTimestamps: true });
+function repoFrom(root, mutate, npm = 'planted', acl = 'planted') {
+  cpSync(baseRepo(npm, acl), root, { recursive: true, preserveTimestamps: true });
   if (mutate) {
     mutate(root);
     commitAll(root);
@@ -91,7 +92,7 @@ function repoFrom(root, mutate, npm = 'planted') {
   return root;
 }
 
-function buildRepo(root, mutate, npm = 'planted') {
+function buildRepo(root, npm, acl) {
   // The install drops gate/tests before any check, so the copy leaves it out.
   const skip = new Set(COPY_SKIP.map(rel => join(REPO, ...rel.split('/'))));
   for (const d of COPY_DIRS) {
@@ -105,7 +106,7 @@ function buildRepo(root, mutate, npm = 'planted') {
   writeFileSync(join(root, '.gitignore'), 'settings.json\n');
   plantRefresh(root);
   if (npm === 'planted') plantNpm(root);
-  if (mutate) mutate(root);
+  if (acl === 'planted') plantAcl(root);
   git(root, 'init', '-q', '-b', 'main');
   git(root, 'config', 'user.email', 'test@example.invalid');
   git(root, 'config', 'user.name', 'gate test');
@@ -171,6 +172,24 @@ function plantNpm(root) {
   assert.ok(existsSync(NPM_TREE), `${NPM_TREE} is missing; run npm ci --prefix pact/deps --ignore-scripts --no-bin-links at the repo root`);
   writeFileSync(p, s.replace(NPM_HOOK, () => npmStandIn(NPM_FROM)));
 }
+
+// PACT-371: on Windows an install that finds Antigravity starts icacls once for each folder it reads or grants. Every
+// repo but one built with { acl: 'real' } answers that each folder there already has its grant, and that a grant
+// worked. antigravity-sandbox.test.mjs runs the real program.
+const ACL_CALLS = [
+  ["const r = spawnSync(icaclsExePath(env), [target], { encoding: 'utf8', shell: false, windowsHide: true, timeout: 15000 });", "const r = { error: undefined, status: 0, stdout: `${core.APP_CONTAINER_SID}:(OI)(CI)(RX)` };"],
+  ["const r = spawnSync(icaclsExePath(env), [target, '/grant', `${core.APP_CONTAINER_SID}:${grant}`], { encoding: 'utf8', shell: false, windowsHide: true, timeout: 15000 });", 'const r = { error: undefined, status: 0 };'],
+];
+function plantAcl(root) {
+  const p = join(root, 'gate', 'install-io.mjs');
+  let s = readFileSync(p, 'utf8');
+  for (const [from, to] of ACL_CALLS) {
+    assert.equal(s.split(from).length, 2, 'install-io.mjs holds each icacls call once');
+    s = s.replace(from, () => to);
+  }
+  writeFileSync(p, s);
+}
+
 /** Refuses a run of a bootstrap whose identity step is not planted over. */
 function standInOnly(args) {
   for (const a of args.map(String).filter(a => /(^|[\\/])install\.mjs$/i.test(a))) {
@@ -439,6 +458,9 @@ export async function installInProcess(repo, home, { apply = false, path, env = 
     const r = relayed(lines, code);
     if (r.code === 0) identitySteps(lines, r, envWith(path, env), resolve(home));
     const stdout = r.shown.map(l => `${l}\n`).join('');
+    // A dry run that passed shows the hash its apply needs, so applyBoundInProcess need not run it again (PACT-371).
+    const shown = !apply && r.code === 0 ? RENDERED_RE.exec(stdout) : null;
+    if (shown) seenHashes.set(hashKey(repo, home, state.commit), shown[1]);
     return { code: r.code, stdout, stderr: '', out: stdout };
   } finally {
     rmSync(work, { recursive: true, force: true });
@@ -447,7 +469,7 @@ export async function installInProcess(repo, home, { apply = false, path, env = 
 
 /** applyBound() through installInProcess. */
 export async function applyBoundInProcess(repo, home, { fresh = false, ...opts } = {}) {
-  const key = hashKey(repo, home);
+  const key = hashKey(repo, home, headState(repo)?.commit);
   const apply = hash => installInProcess(repo, home, { apply: true, ...opts, extra: [...(opts.extra ?? []), '--rendered-hash', hash] });
   const kept = fresh ? undefined : seenHashes.get(key);
   if (kept !== undefined) {
@@ -459,29 +481,30 @@ export async function applyBoundInProcess(repo, home, { fresh = false, ...opts }
   return apply(hash);
 }
 
+const RENDERED_RE = /^ {2}rendered rules (?:file|of [a-z0-9, -]+, one hash over them all): sha256 ([0-9a-f]{64})\r?$/m;
 /** The full rendered hash a dry run's Configuration block shows. */
 export function renderedHash(r) {
-  const m = /^ {2}rendered rules (?:file|of [a-z0-9, -]+, one hash over them all): sha256 ([0-9a-f]{64})\r?$/m.exec(r.stdout);
+  const m = RENDERED_RE.exec(r.stdout);
   assert.ok(m, r.out);
   return m[1];
 }
 
-// The rendered hash applyBound last saw, per key, in this test file's process.
+// The rendered hash a dry run last showed, per key, in this test file's process.
 const seenHashes = new Map();
 let detectRels = null;
 
 /**
- * What decides which hash is likely: the repo, and in the home the
+ * What decides which hash is likely: the commit (the repo's path, with none), and in the home the
  * configuration, the blocks, the harnesses found and the ones recorded. It only
  * picks a hash to try: the install checks it, so a wrong pick costs a start.
  */
-function hashKey(repo, home) {
+function hashKey(repo, home, commit = repo) {
   detectRels ??= JSON.parse(readFileSync(join(REPO, 'harnesses', 'known.json'), 'utf8')).map(h => h.detect.replace(/^~\//, ''));
   const at = rel => join(home, ...rel.split('/'));
   const config = at('.pact/config.json');
   const record = at('.pact/install.json');
   return JSON.stringify([
-    repo,
+    commit,
     existsSync(config) ? readFileSync(config, 'base64') : null,
     listTree(at('.pact/blocks')),
     detectRels.map(rel => existsSync(at(rel))),
@@ -499,7 +522,7 @@ function hashKey(repo, home) {
  * test of that binding.
  */
 export function applyBound(repo, home, { fresh = false, ...opts } = {}) {
-  const key = hashKey(repo, home);
+  const key = hashKey(repo, home, headState(repo)?.commit);
   const apply = hash => install(repo, home, { apply: true, ...opts, extra: [...(opts.extra ?? []), '--rendered-hash', hash] });
   const kept = fresh ? undefined : seenHashes.get(key);
   if (kept !== undefined) {

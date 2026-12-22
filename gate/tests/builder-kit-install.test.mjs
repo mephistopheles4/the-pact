@@ -52,17 +52,19 @@ test('the builder kit installs with no commands list, holds the unrendered rules
   const out = join(work, 'page.html');
   const ok = run(['--builder', builder, '--out', out]);
   assert.equal(ok.status, 0, ok.stdout + ok.stderr);
-  assert.match(readFileSync(out, 'utf8'), /<title>Scriptorium<\/title>/);
-  const self = run([]);
-  assert.equal(self.status, 1, self.stdout);
-  assert.match(self.stdout, /never rebuilds its own page/);
-  const inHome = run(['--builder', builder, '--out', join(h, '.claude', 'page.html')]);
-  assert.equal(inHome.status, 1, inHome.stdout);
-  assert.match(inHome.stdout, /outside the Claude home folder/);
+  const page = readFileSync(out, 'utf8');
+  assert.match(page, /<title>Scriptorium<\/title>/);
+  // #464 T8 C5: the page shows the kit's own text.
+  const { pactText } = JSON.parse(/\/\* pact-data:begin \*\/ ([\s\S]*?) \/\* pact-data:end \*\//.exec(page)[1]);
+  const fromRepo = rel => readFileSync(join(repo, ...rel.split('/')), 'utf8');
+  assert.equal(pactText.review, fromRepo('pact/review.md'));
+  assert.equal(pactText.posting, fromRepo('pact/posting.md'));
+  assert.equal(pactText.settings, fromRepo('pact/settings.overlay.json'));
+  assert.deepEqual(pactText.commands.map(c => c.name), readdirSync(join(repo, 'pact', 'commands')).sort().map(f => f.slice(0, -3)));
 });
 
 // #464 T8 C5, C6: the kit holds the text the page shows, and the live install is what it was.
-test('the kit holds review.md, every command and the overlay, a page from the kit shows them, and none of them goes live any new way', t => {
+test('the kit holds review.md, every command and the overlay, and none of them goes live any new way', t => {
   const repo = repoWithKit(t);
   const h = home(t);
   passed(applyBound(repo, h));
@@ -82,21 +84,6 @@ test('the kit holds review.md, every command and the overlay, a page from the ki
   const merged = JSON.parse(readFileSync(join(h, '.claude', 'settings.json'), 'utf8'));
   assert.equal(merged.permissions.defaultMode, overlay.permissions.defaultMode, 'the overlay is still merged');
   assert.equal(merged.skipAutoPermissionPrompt, overlay.skipAutoPermissionPrompt, 'the overlay is still merged');
-
-  const env = { ...process.env };
-  delete env.NODE_OPTIONS;
-  delete env.CLAUDE_CONFIG_DIR;
-  const work = tempDir(t, 'pact-kit-text-');
-  const builder = join(work, 'builder.json');
-  writeFileSync(builder, `${JSON.stringify({ schema: 1 })}\n`);
-  const out = join(work, 'page.html');
-  const ok = spawnSync(process.execPath, [join(kit, 'builder', 'build.mjs'), '--builder', builder, '--out', out], { encoding: 'utf8', env, cwd: work });
-  assert.equal(ok.status, 0, ok.stdout + ok.stderr);
-  const data = JSON.parse(/\/\* pact-data:begin \*\/ ([\s\S]*?) \/\* pact-data:end \*\//.exec(readFileSync(out, 'utf8'))[1]);
-  assert.equal(data.pactText.review, fromRepo('pact/review.md'));
-  assert.equal(data.pactText.posting, fromRepo('pact/posting.md'));
-  assert.equal(data.pactText.settings, fromRepo('pact/settings.overlay.json'));
-  assert.deepEqual(data.pactText.commands.map(c => c.name), commands.map(f => f.slice(0, -3)));
 });
 
 // rules-source-in-tree: the rules source is the install's own copy, never a file a commit brings.

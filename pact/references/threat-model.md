@@ -8,7 +8,8 @@ change, before you sort a finding as security, write a guard, or bring me a
 security ruling.
 
 1. **Read the threat model first,** its boundaries before its classes. With
-   none, the sensitive-work list decides and steps 2 to 5 don't apply. With
+   none, the workflow's sensitive-work list (above the stage table in
+   `~/.pact/workflows/<id>.md`) decides and steps 2 to 5 don't apply. With
    no list of boundaries, use its scope's in-scope lines as the boundaries
    and the controls it names.
 2. **Place the finding on a boundary:** where something comes in from
@@ -24,7 +25,7 @@ security ruling.
    anything on the machine makes from outside input. What starts and ends
    on the machine (a program, process, account, file or memory made there)
    is the machine's, and no finding, unless the project's threat model holds
-   it in scope, or it touches the rules file's sensitive-work list, read
+   it in scope, or it touches the workflow's sensitive-work list, read
    narrowly as written there. Then make the placement call: is the
    finding on an inbound or outbound boundary, or only on the owner's machine?
    The decision model is the one a pact tool on the tools list serves on this
@@ -54,7 +55,7 @@ security ruling.
    `high` `security?` row, or any finding sorted as security or still unsure
    after steps 2 to 4 (above `low`, or with an open path); a sorting session
    that places a `security?` finding purely on the owner's machine (off any
-   threat-model boundary, out of scope, and outside the rules file's
+   threat-model boundary, out of scope, and outside the workflow's
    sensitive-work list read narrowly as written there) or clearly held by an
    existing control clears its
    `security?` mark as non-security without counting it in `N`. A change to

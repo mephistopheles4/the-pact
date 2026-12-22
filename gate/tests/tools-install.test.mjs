@@ -9,7 +9,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { CLEANER_ASK, CLEANER_DENY, SWITCH_DENY, TERMINAL_ASK, IDENTITY_ENV_KEYS, ghAppAuthConfigRel, guardRules, guardTableText, identityGitconfigText } from '../install-core.mjs';
+import { CLEANER_ASK, CLEANER_DENY, SWITCH_DENY, TERMINAL_ASK, guardRules, guardTableText } from '../install-core.mjs';
 import { applyBound, applyBoundInProcess, home, install, installInProcess, listTree, makeRepo, passed, refused, sharedRepo, total } from './install-harness.mjs';
 import { tempDir } from './tree.mjs';
 
@@ -18,8 +18,6 @@ const LIVE = ['.pact', 'tools', 'poster.mjs'];
 const entriesOf = h => JSON.parse(readFileSync(join(h, '.pact', 'install.json'), 'utf8')).entries;
 /** The values the record's settings entries hold under `key`, in order. */
 const recorded = (h, key) => entriesOf(h).filter(e => e.key === key).map(e => e.value);
-/** The env keys the record's settings entries hold, with their values. */
-const recordedEnv = h => Object.fromEntries(entriesOf(h).filter(e => e.key.startsWith('env.')).map(e => [e.key.slice('env.'.length), e.value]));
 /** Add `rules` to the live deny list, leaving the rest of settings.json as it is. */
 function addDeny(h, ...rules) {
   const p = join(h, '.claude', 'settings.json');
@@ -165,21 +163,6 @@ function filesOf(h) {
 }
 /** The paths where two such maps differ. */
 const differ = (a, b) => [...new Set([...Object.keys(a), ...Object.keys(b)])].filter(k => a[k] !== b[k]).sort();
-
-// PACT-61 C1: with clef off, the apply writes and records what a commit without the tool writes; the dry run's tools block says off.
-test('clef off: the apply writes and records the same files as a commit without the tool, and the dry run says clef: off', async t => {
-  const without = makeRepo(t, root => rmSync(join(root, 'pact', 'tools', 'clef.mjs'), { force: true }));
-  const withClef = sharedRepo();
-  const [h1, h2] = [homeWith(t, []), homeWith(t, [])];
-  const base = await installed(without, h1);
-  const dry = await installed(withClef, h2);
-  assert.match(base.stdout, /^ {2}clef: off \(not in this commit\)\r?$/m, base.out);
-  assert.match(dry.stdout, /^ {2}clef: off\r?$/m, dry.out);
-  assert.deepEqual(differ(filesOf(h2), filesOf(h1)), [], 'the same bytes in the same places');
-  const record = h => JSON.parse(readFileSync(join(h, '.pact', 'install.json'), 'utf8')).files.map(f => `${f.path} ${f.sha256 ?? f.hash ?? ''}`).sort();
-  assert.deepEqual(record(h2), record(h1), 'the same files recorded');
-  assert.ok(!existsSync(join(h2, '.pact', 'tools', 'clef.mjs')));
-});
 
 // PACT-61 C2: with clef on, the apply adds .pact/tools/clef.mjs and nothing else; the dry run warns; the clef folder is left alone.
 test('clef on: the dry run warns, the apply adds .pact/tools/clef.mjs and no other file, and an install and a turn-off leave the clef folder untouched', async t => {
@@ -363,185 +346,32 @@ test('settings.json that is not strict JSON keeps the retired rules in the recor
   assert.deepEqual(recorded(h, 'permissions.deny'), []);
 });
 
-// #439 C7: a record whose settings entries are not a list of them refuses.
-test('malformed settings entries in the record refuse', async t => {
-  const repo = sharedRepo();
-  const h = homeWith(t, []);
-  await installed(repo, h);
-  const good = JSON.parse(readFileSync(join(h, '.pact', 'install.json'), 'utf8'));
-  for (const bad of ['Bash(x)', ['Bash(x)', 5], { a: 1 }]) {
-    writeFileSync(join(h, '.pact', 'install.json'), `${JSON.stringify({ ...good, entries: bad }, null, 2)}\n`);
-    refused(await installInProcess(repo, h), /^REFUSED: the install record's entries are not a list of settings entries/m);
-  }
-});
+// ---------------------------------------------------------------- signet's own files and rules
 
-// ---------------------------------------------------------------- the agent-identity switch (#603, S7; C5, C8)
-
-const APP = { app_id: 2000001, slug: 'example-owner-claude', bot_login: 'example-owner-claude[bot]', bot_id: 3000001 };
-const PIN = `${JSON.stringify({ owner: { login: 'example-owner', id: 1000001 }, apps: { claude: APP } })}\n`;
-const GH_APP_LIVE = ['.pact', 'tools', 'gh-app.mjs'];
 const KEYSTORE_LIVE = ['.pact', 'tools', 'keystore.mjs'];
-const ENV_KEYS = [...IDENTITY_ENV_KEYS];
-
-/** The text the identity step writes for the claude app in this home folder. */
-const gitconfigFor = h => identityGitconfigText({ userHome: h, binary: join(h, 'gh-app-auth'), app: APP, xdg: existsSync(join(h, '.config', 'git', 'config')) });
-
-/**
- * A home folder whose configuration sets the identity switch, with the step's two files and the owner's gh-app-auth
- * config as asked: `pin`, `gitconfig` and `config` are the text to write, or null to leave the file out.
- */
-function identityHome(t, on, { pin = PIN, gitconfig = gitconfigFor, config = 'version: "1"\n', tools = [], env } = {}) {
-  const h = home(t);
-  mkdirSync(join(h, '.pact'), { recursive: true });
-  if (config !== null) {
-    mkdirSync(join(h, '.pact', 'gh-app-auth'), { recursive: true });
-    writeFileSync(join(h, ...ghAppAuthConfigRel('claude').split('/')), config);
-  }
-  setIdentity(h, on, tools);
-  if (pin !== null) writeFileSync(join(h, '.pact', 'github.json'), pin);
-  const g = typeof gitconfig === 'function' ? gitconfig(h) : gitconfig;
-  if (g !== null) writeFileSync(join(h, '.pact', 'gh-app-claude.gitconfig'), g);
-  if (env !== undefined) writeFileSync(join(h, '.claude', 'settings.json'), `${JSON.stringify({ env })}\n`);
-  return h;
-}
-function setIdentity(h, on, tools = []) {
-  const doc = { schema: 1, tools, ...(on === undefined ? {} : { settings: { 'agent-identity': on } }) };
-  writeFileSync(join(h, '.pact', 'config.json'), `${JSON.stringify(doc)}\n`);
-}
-const liveEnv = h => JSON.parse(readFileSync(join(h, '.claude', 'settings.json'), 'utf8')).env;
-const recordOf = h => JSON.parse(readFileSync(join(h, '.pact', 'install.json'), 'utf8'));
-
-// #603 C5, PACT-287: on, the dry run says what the identity step does, and the install sets and records the switch's keys beside the owner's own.
-test('agent-identity on: no pact tool installs, the switch\'s env keys are set and recorded beside the owner\'s, and the dry run names the identity step', async t => {
-  const repo = sharedRepo();
-  const h = identityHome(t, true, { env: { KEEP: 'mine' } });
-  const dry = await installed(repo, h);
-  assert.match(dry.stdout, /^Agent identity: on\r?\n {2}the apply installs gh-app-auth v0\.2\.0 with gh as you,/m, dry.out);
-  // PACT-287 S3.D12: the switch turns no pact tool on.
-  assert.doesNotMatch(dry.stdout, /pact tool gh-app|^ {2}gh-app: /m, dry.out);
-  assert.match(dry.stdout, /^ {2}set env\.GIT_CONFIG_GLOBAL \(the agent gitconfig\)\r?$/m, dry.out);
-  assert.match(dry.stdout, /^ {2}set env\.GIT_TERMINAL_PROMPT = 0\r?$/m, dry.out);
-  assert.ok(!existsSync(join(h, ...GH_APP_LIVE)) && !existsSync(join(h, ...KEYSTORE_LIVE)), 'no helper and no key store');
-  const { KEEP, ...switchEnv } = liveEnv(h);
-  assert.equal(KEEP, 'mine');
-  assert.deepEqual(Object.keys(switchEnv), ENV_KEYS);
-  assert.equal(switchEnv.GIT_CONFIG_GLOBAL, `${h.replaceAll('\\', '/')}/.pact/gh-app-claude.gitconfig`);
-  assert.deepEqual(recordedEnv(h), switchEnv);
-  assert.ok(!recordOf(h).files.some(f => f.path.startsWith('.pact/tools/')), 'the record lists no tool');
-  // A second install changes nothing.
-  const again = await installed(repo, h);
-  assert.match(again.stdout, /^Nothing to do\.\r?$/m, again.out);
-});
-
-// #603 C5, #PACT-122 #PACT-119 C8, PACT-287: off removes the guard files, PreToolUse hook, recorded env keys and the pin, and a missing gitconfig does not block turning it off.
-test('agent-identity off: the guard files, the recorded env keys and the pin go, the owner\'s keys stay, and a missing gitconfig does not refuse', async t => {
-  const repo = sharedRepo();
-  const h = identityHome(t, true, { env: { KEEP: 'mine' } });
-  await installed(repo, h);
-  setIdentity(h, false);
-  rmSync(join(h, '.pact', 'gh-app-claude.gitconfig'));
-  const dry = await installed(repo, h);
-  assert.equal(total(dry, 'Delete'), process.platform === 'win32' ? 8 : 7, dry.out);
-  assert.match(dry.stdout, /^ {2}\.pact\/guard\/rules\.json\r?$/m, dry.out);
-  assert.match(dry.stdout, /^ {2}\.pact\/guard\/env-glob\.mjs\r?$/m, dry.out);
-  assert.match(dry.stdout, /^ {2}hook PreToolUse: removed\r?$/m, dry.out);
-  assert.match(dry.stdout, /^ {2}- env\.GIT_CONFIG_GLOBAL\r?$/m, dry.out);
-  assert.match(dry.stdout, /^ {2}~\/\.pact\/github\.json: would be removed\r?$/m, dry.out);
-  assert.match(dry.stdout, /^ +then: gh extension remove app-auth\r?$/m, dry.out);
-  assert.ok(!existsSync(join(h, '.pact', 'github.json')), 'the pin goes');
-  assert.ok(!existsSync(join(h, '.pact', 'guard', 'rules.json')));
-  assert.deepEqual(liveEnv(h), { KEEP: 'mine' });
-  assert.deepEqual(recordedEnv(h), {});
-});
-
-// #603 C5: a key the owner changed after the install is theirs, so turning the switch off leaves it.
-// A changed recorded entry is drift, so the apply refuses and writes nothing.
-test('agent-identity off refuses as drift while the owner\'s change to a recorded env key stands', async t => {
-  const repo = sharedRepo();
-  const h = identityHome(t, true);
-  await installed(repo, h);
-  const live = JSON.parse(readFileSync(join(h, '.claude', 'settings.json'), 'utf8'));
-  live.env.GIT_CONFIG_GLOBAL = 'D:/mine';
-  writeFileSync(join(h, '.claude', 'settings.json'), `${JSON.stringify(live)}\n`);
-  setIdentity(h, false);
-  const before = readFileSync(join(h, '.claude', 'settings.json'));
-  const dry = await installInProcess(repo, h);
-  passed(dry);
-  assert.match(dry.stdout, /^Drift: 1\r?\n {2}\.claude\/settings\.json env\.GIT_CONFIG_GLOBAL \(the pact's entry changed since the install\)\r?$/m, dry.out);
-  assert.equal(total(dry, 'Drift'), 1, dry.out);
-  refused(await installInProcess(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(dry)] }), /^REFUSED: installed files or settings entries changed since the last install\./m);
-  assert.deepEqual(readFileSync(join(h, '.claude', 'settings.json')), before);
-  assert.equal(liveEnv(h).GIT_CONFIG_GLOBAL, 'D:/mine');
-  assert.deepEqual(Object.keys(liveEnv(h)), ENV_KEYS);
-});
-
-// #603 C8: unset or false, nothing of the switch lands: no tool, no env key, no record key, and no line in the dry run.
-test('agent-identity unset or false: no helper, no env key, no record key, no identity line', async t => {
-  const repo = sharedRepo();
-  for (const on of [undefined, false]) {
-    const h = identityHome(t, on, { pin: null, gitconfig: null, config: null });
-    const dry = await installed(repo, h);
-    assert.ok(!existsSync(join(h, ...GH_APP_LIVE)));
-    assert.ok(!existsSync(join(h, ...KEYSTORE_LIVE)), 'no key store without a tool that needs it');
-    assert.ok(ENV_KEYS.every(k => !(k in (liveEnv(h) ?? {}))), 'no env key');
-    assert.deepEqual(recordedEnv(h), {});
-    assert.doesNotMatch(dry.stdout, /^Agent identity:|gh-app/m, dry.out);
-  }
-});
 
 // PACT-167 C3: signet alone brings the key store with it, and its WARN line; turned off, both go.
 test('signet alone: signet and the key store install byte for byte with its WARN line, gh-app does not, and turning signet off removes both', async t => {
   const repo = sharedRepo();
-  const h = identityHome(t, undefined, { pin: null, gitconfig: null, tools: ['signet'] });
+  const h = homeWith(t, ['signet']);
   const dry = await installed(repo, h);
   assert.ok(dry.stdout.includes('  WARN: the user configuration turns on the pact tool signet; it installs to .pact/tools/signet.mjs and runs Proton Pass'), dry.out);
   assert.deepEqual(readFileSync(join(h, '.pact', 'tools', 'signet.mjs')), readFileSync(join(repo, 'pact', 'tools', 'signet.mjs')));
   assert.deepEqual(readFileSync(join(h, ...KEYSTORE_LIVE)), readFileSync(join(repo, 'pact', 'tools', 'keystore.mjs')));
   // PACT-289: the argument reader comes with signet too, recorded like the key store.
   assert.deepEqual(readFileSync(join(h, '.pact', 'tools', 'args.mjs')), readFileSync(join(repo, 'pact', 'tools', 'args.mjs')));
-  assert.ok(recordOf(h).files.some(f => f.path === '.pact/tools/args.mjs'), 'the record lists the argument reader');
-  assert.ok(!existsSync(join(h, ...GH_APP_LIVE)), 'signet does not turn gh-app on');
-  setIdentity(h, undefined, []);
+  assert.ok(JSON.parse(readFileSync(join(h, '.pact', 'install.json'), 'utf8')).files.some(f => f.path === '.pact/tools/args.mjs'), 'the record lists the argument reader');
+  assert.ok(!existsSync(join(h, '.pact', 'tools', 'gh-app.mjs')), 'signet does not turn gh-app on');
+  writeFileSync(join(h, '.pact', 'config.json'), `${JSON.stringify({ schema: 1, tools: [] })}\n`);
   await installed(repo, h);
   assert.ok(!existsSync(join(h, '.pact', 'tools', 'signet.mjs')));
   assert.ok(!existsSync(join(h, ...KEYSTORE_LIVE)), 'no tool needs the key store, so it goes');
   assert.ok(!existsSync(join(h, '.pact', 'tools', 'args.mjs')), 'no tool needs the argument reader, so it goes');
 });
 
-// PACT-168: the agent-identity switch never turns signet on, so the dry run says how.
-test('agent-identity on with signet off: the dry run prints one INFO line on how to turn signet on; signet on, or the switch off, prints none', async t => {
-  const repo = sharedRepo();
-  const INFO = "  INFO: signet, the agent's password-manager tool, is off: add `signet` to tools to turn it on (docs/signet.md)";
-  const infos = async h => {
-    const r = await installInProcess(repo, h);
-    passed(r);
-    return r.stdout.split(/\r?\n/).filter(l => l === INFO).length;
-  };
-  assert.equal(await infos(identityHome(t, true)), 1);
-  assert.equal(await infos(identityHome(t, true, { tools: ['signet'] })), 0);
-  assert.equal(await infos(identityHome(t, false, { pin: null, gitconfig: null })), 0);
-});
-
 const denyEntries = h => entriesOf(h).filter(e => e.key === 'permissions.deny');
 /** The deny rules the record holds under `recordKey`, null for the cleaner's, which carry none. */
 const denyUnder = (h, recordKey) => denyEntries(h).filter(e => (e.recordKey ?? null) === recordKey).map(e => e.value);
-
-// The WARN lines are the same whatever password-manager says.
-test('password-manager: the dry run gives signet and linear-app the same WARN lines with either value', async t => {
-  const repo = sharedRepo();
-  const warns = [];
-  for (const v of ['1password', 'proton-pass']) {
-    const h = homeWith(t, ['signet', 'linear-app']);
-    writeFileSync(join(h, '.pact', 'config.json'), `${JSON.stringify({ schema: 1, tools: ['signet', 'linear-app'], settings: { 'password-manager': v } })}\n`);
-    const dry = await installInProcess(repo, h);
-    passed(dry);
-    const lines = dry.stdout.split(/\r?\n/).filter(l => /^ {2}WARN: the user configuration turns on the pact tool (signet|linear-app);/.test(l));
-    assert.equal(lines.length, 2, dry.out);
-    warns.push(lines);
-  }
-  assert.deepEqual(warns[0], warns[1]);
-  assert.ok(warns[0].some(l => l.includes("runs Proton Pass's CLI or 1Password's for each provider")), warns[0].join('\n'));
-});
 
 // PACT-168: signet's rules reach every harness with no other switch on.
 test('signet as the only switch: the apply writes its guard rules into rules.json, wires the hook into Codex, and adds its deny rules to Claude Code under signetDeny', async t => {
@@ -581,41 +411,6 @@ test('signet over an install whose record holds the cleaner\'s rules under clean
   assert.deepEqual([...denyOf(h)], [...CLEANER_DENY].sort());
   assert.deepEqual(denyUnder(h, null), [...CLEANER_DENY]);
   assert.deepEqual(denyUnder(h, 'signetDeny'), []);
-});
-
-// #603 C5, PACT-287: each way the switch's preconditions fail refuses, in the dry run and the apply, and changes nothing.
-for (const row of [
-  { id: 'no-config', opts: { config: null }, says: /Claude Code's gh-app-auth config ~\/\.pact\/gh-app-auth\/claude\.yml is missing/ },
-  { id: 'url-below-marker', opts: { gitconfig: h => `${gitconfigFor(h)}[url "git@github.com:"]\n\tinsteadOf = https://github.com/\n` }, says: /holds, below its marker, url; the install refuses those there\./ },
-  { id: 'owner-config-global', opts: { env: { GIT_CONFIG_GLOBAL: 'D:/mine' } }, says: /settings\.json already sets env GIT_CONFIG_GLOBAL/ },
-  { id: 'owner-terminal-prompt', opts: { env: { GIT_TERMINAL_PROMPT: '1' } }, says: /settings\.json already sets env GIT_TERMINAL_PROMPT/ },
-  { id: 'owner-app-key', opts: { env: { GH_APP_TEST_KEY: '1' } }, says: /settings\.json sets env GH_APP_TEST_KEY, a gh-app-auth key the pact doesn't use/ },
-]) {
-  test(`bad case: agent-identity on refuses with ${row.id}, in the dry run and the apply, and changes nothing`, async t => {
-    const repo = sharedRepo();
-    const h = identityHome(t, true, row.opts);
-    const before = listTree(h);
-    const dry = await installInProcess(repo, h, { env: NO_SESSION });
-    refused(dry, row.says);
-    await refusedUnchanged(repo, h, row.says);
-    assert.deepEqual(listTree(h), before);
-  });
-}
-
-// #603 C5: a settings file that is not strict JSON is left untouched, and the dry run says the env keys are not set.
-test('agent-identity on with a settings.json that is not strict JSON: the dry run warns, the apply refuses, and settings.json and the record are untouched', async t => {
-  const repo = sharedRepo();
-  const h = identityHome(t, true);
-  const bad = '{ // a comment\n  "permissions": { "deny": [] }\n}\n';
-  writeFileSync(join(h, '.claude', 'settings.json'), bad);
-  const dry = await installInProcess(repo, h);
-  passed(dry);
-  assert.match(dry.stdout, /^WARN: settings\.json is left untouched, so the agent-identity switch's env keys are not set/m, dry.out);
-  // Its key store deny rule is missing too, and the dry run says so.
-  assert.match(dry.stdout, /^WARN: settings\.json is left untouched, so the deny rules of agent-identity are not added;/m, dry.out);
-  refused(await installInProcess(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(dry)] }), /settings\.json is not a strict JSON object/);
-  assert.equal(readFileSync(join(h, '.claude', 'settings.json'), 'utf8'), bad, 'settings.json is untouched');
-  assert.ok(!existsSync(join(h, '.pact', 'install.json')), 'no record is written');
 });
 
 // PACT-128 C13

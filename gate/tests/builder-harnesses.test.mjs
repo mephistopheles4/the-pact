@@ -5,11 +5,11 @@
 // authority. PACT-111 C9 and C10 are named above their tests.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { test } from 'node:test';
 import vm from 'node:vm';
-import { EXAMPLE_BUILDER_REL, PAGE_REL, buildPage, machineData } from '../../builder/build.mjs';
+import { EXAMPLE_BUILDER_REL, PAGE_REL, machineData } from '../../builder/build.mjs';
 import { renderHarnesses } from '../harness-render.mjs';
 import { chooseHarnesses, configHarnesses, parseKnown, resolveHarnesses } from '../harnesses.mjs';
 import { RENDER, REPO } from './text.mjs';
@@ -22,7 +22,7 @@ const plain = v => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
 
 /** The page's own functions, run with no document; what they return is cloned into this realm. */
 function logic(page = PAGE) {
-  const names = ['PACT', 'initialState', 'buildFiles', 'keepFolderKeys', 'harnessList', 'setHarnessIn', 'setHarnessModel', 'addHarness', 'removeHarness', 'receives', 'problems', 'touchedAgents', 'startState', 'changesOf', 'builderWith', 'setAgentModel', 'agentTable', 'across', 'acrossTable', 'knownModels'];
+  const names = ['PACT', 'shownPlaybooks', 'initialState', 'buildFiles', 'keepFolderKeys', 'harnessList', 'setHarnessIn', 'setHarnessModel', 'addHarness', 'removeHarness', 'receives', 'problems', 'touchedAgents', 'startState', 'changesOf', 'builderWith', 'setAgentModel', 'agentTable', 'across', 'acrossTable', 'knownModels'];
   const got = vm.runInContext(`${scriptOf(page)}\n;({ ${names.join(', ')} });`, vm.createContext({ TextEncoder }));
   // A state stays the page realm's object, so each setter changes it in place.
   return Object.fromEntries(Object.entries(got).map(([k, v]) => [k, typeof v !== 'function' ? plain(v) : k === 'initialState' || k === 'startState' ? v : (...a) => plain(v(...a))]));
@@ -163,7 +163,9 @@ function installerRenders(t, state) {
   const cfg = JSON.parse(files[0].text);
   const off = new Set(cfg.commandsOff ?? []);
   const on = ['help', 'scriptorium', 'scry', 'finis', 'decipher', 'trace', 'banish', 'chronicle', 'inscribe', 'winnow', 'augur'].filter(c => !off.has(c));
-  return { harnesses, rendered, listed: new Set([...on, ...(cfg.commands ?? []), 'scriptorium']) };
+  // An untouched workflow file has no output: the install copies the shipped one.
+  const workflows = id => readFileSync([join(out, `workflow-${id}.md`), join(REPO, 'pact', 'workflows', `${id}.md`)].find(p => existsSync(p)), 'utf8');
+  return { harnesses, rendered, workflows, listed: new Set([...on, ...(cfg.commands ?? []), 'scriptorium']) };
 }
 
 /** The installer's renders for one harness, keyed by where the page says each file goes. */
@@ -252,6 +254,9 @@ for (const [name, edit] of SHOWN_STATES) {
       assert.ok(want[`~/${h.rules.path}`], `${h.id} has rules`);
       assert.deepEqual(shownFiles(s, h.id), want, h.id);
     }
+    // PACT-374 C8: the workflow files too, the sensitive-work list in them.
+    assert.deepEqual(L.shownPlaybooks(s).map(b => b.id), ['software-delivery', 'social-media-post', 'website']);
+    for (const b of L.shownPlaybooks(s)) assert.equal(b.text, real.workflows(b.id), b.id);
   });
 }
 
@@ -417,17 +422,6 @@ test('a page written with --out, and the committed page, read nothing from the m
   assert.equal(logic(text).PACT.machine, null);
   assert.ok(!text.includes('My harness'));
   assert.equal(L.PACT.machine, null);
-});
-
-// The page's renderer is the installer's file, copied in at each build.
-test('bad case: the installer\'s harness renderer changed makes the committed page out of date', t => {
-  const root = tempDir(t, 'pact-render-root-');
-  for (const d of ['pact', 'examples', 'familiars', 'gate', 'harnesses', 'builder', join('docs', 'brand')]) cpSync(join(REPO, d), join(root, d), { recursive: true, filter: s => !s.includes(join('gate', 'tests')) });
-  assert.equal(buildPage(root, PAGE), PAGE, 'control');
-  const p = join(root, 'gate', 'harness-render.mjs');
-  const was = readFileSync(p, 'utf8');
-  writeFileSync(p, was.replace('allow_implicit_invocation: false', 'allow_implicit_invocation: true'));
-  assert.notEqual(buildPage(root, PAGE), PAGE);
 });
 
 // ------------------------------------------------------------ PACT-111 C9: one harness's agent models

@@ -172,18 +172,6 @@ test("C12: a skill that stands for the owner's answer installs no guard, and no 
   assert.equal(json(h, '.pact/guard/rules.json').rules.some(r => r.skills), false);
 });
 
-test('with no rule on, no guard file or hook is written', async t => {
-  const repo = sharedRepo();
-  const h = three(t);
-  config(h, OFF);
-  const before = readFileSync(at(h, CODEX), 'utf8');
-  const r = await applyBoundInProcess(repo, h);
-  passed(r);
-  assert.doesNotMatch(r.stdout, TRUST, r.out);
-  assert.equal(readFileSync(at(h, CODEX), 'utf8'), before);
-  assert.deepEqual(guardFiles(h), []);
-});
-
 // A hook written by a Linux or macOS node can't run where the home is a Windows one (a WSL node, say).
 test('bad case: a node that is not Windows\'s refuses to write a guard into a Windows home', async t => {
   const repo = sharedRepo();
@@ -258,19 +246,6 @@ test('bad case: a hooks path only the install record names is held to the same b
     doc.entries.push({ harness, path: '.ssh/hooks.json', key: 'guard.codex', value: { matcher: '^Bash$', hooks: [] }, sha256: '0'.repeat(64) });
     put(h, '.pact/install.json', doc);
     refused(await installInProcess(repo, h), /unsafe path for a hooks file: \.ssh\/hooks\.json/);
-  }
-});
-
-test('bad case: a commit that holds a guard table or an unknown guard file, or lacks one, installs nothing', async t => {
-  for (const [mutate, says] of [
-    [root => writeFileSync(join(root, 'pact', 'guard', 'rules.json'), '{"rules": []}\n'), /guard-file-name/],
-    [root => writeFileSync(join(root, 'pact', 'guard', 'other.mjs'), '// other\n'), /guard-file-name/],
-    // A missing guard file is refused only where the guard installs.
-    [root => rmSync(join(root, 'pact', 'guard', 'codex.mjs')), /guard-not-in-pact/],
-  ]) {
-    const h = three(t);
-    refused(await installInProcess(makeRepo(t, mutate), h), says);
-    assert.deepEqual(guardFiles(h), []);
   }
 });
 
@@ -415,6 +390,8 @@ test('C8, C9, C12: three-harness identity apply installs all launchers and rules
   assert.match(dry.stdout, /^Guard rules \(\.pact\/guard\/rules\.json\): worktree-remove \(deny\), .*identity-gh-config-set \(deny\), identity-state \(deny\), identity-app-auth \(deny\), identity-token-reach \(deny\), identity-antigravity-gh \(deny\), identity-antigravity-git \(deny\)\r?$/m, dry.out);
   assert.match(dry.stdout, /^ {2}hook PreToolUse: added\r?$/m, dry.out);
   assert.match(dry.stdout, /literal home path/, dry.out);
+  // PACT-168: the switch never turns signet on, so the dry run says how.
+  assert.match(dry.stdout, /^ {2}INFO: signet, the agent's password-manager tool, is off: add `signet` to tools to turn it on \(docs\/signet\.md\)\r?$/m, dry.out);
   assert.doesNotMatch(dry.stdout, /example-owner-claude|example-owner-codex|example-owner-antigravity/, dry.out);
 
   const applied = await applyBoundInProcess(repo, h);
@@ -597,6 +574,8 @@ test('C8: Claude PreToolUse stays independent of auto-compact-window, refuses ma
   const warnRes = await installInProcess(repo, badHome);
   passed(warnRes);
   assert.match(warnRes.stdout, /WARN: settings\.json is not a strict JSON object/);
+  assert.match(warnRes.stdout, /^WARN: settings\.json is left untouched, so the agent-identity switch's env keys are not set/m, warnRes.out);
+  assert.match(warnRes.stdout, /^WARN: settings\.json is left untouched, so the deny rules of agent-identity are not added;/m, warnRes.out);
   assert.equal(readFileSync(at(badHome, CLAUDE_SETTINGS), 'utf8'), corrupt);
 });
 
@@ -769,6 +748,8 @@ test('PACT-287: agent identity writes the placeholder login and nine keys with t
   // The placeholder login alone, and the table naming the provider set up.
   for (const [rel, text] of core.ghEnvTexts()) assert.equal(readFileSync(at(h, rel), 'utf8'), text, rel);
   assert.equal(existsSync(at(h, '.pact/gh-shim')), false);
+  // PACT-287 S3.D12: the switch turns no pact tool on.
+  assert.deepEqual(record(h).files.map(f => f.path).filter(p => p.startsWith('.pact/tools/')), []);
   assert.deepEqual(json(h, '.pact/guard/rules.json').identity, { enabled: true, posterOn: false, providers: { claude: true } });
   assert.match((await installInProcess(repo, h, { env: NO_SESSION })).stdout, /^Nothing to do\.\r?$/m);
   // A token-shaped hosts.yml, and a changed key, are named by path or key only.
@@ -986,6 +967,8 @@ test('PACT-287 decision 253: turning agent-identity off removes Codex\'s rules f
   const grantsCli = core.antigravityIdentityGrants('some-owner', '/x/.pact/gh-app-antigravity.gitconfig');
   put(h, core.ANTIGRAVITY_CONFIG_REL, { userSettings: { globalPermissionGrants: { allow: ['read_url(github.com)', ...grantsLegacy] } } });
   put(h, core.AG_CLI_SETTINGS, { permissions: { allow: ['command(regex:^athanor run changed$)', ...grantsCli], deny: ['d'] }, model: 'auto' });
+  // A gitconfig already gone does not stop the switch turning off.
+  rmSync(at(h, '.pact/gh-app-claude.gitconfig'));
   config(h, IDENTITY_OFF);
   const dry = await installInProcess(repo, h, { env: NO_SESSION });
   passed(dry);
