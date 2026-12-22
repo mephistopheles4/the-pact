@@ -43,10 +43,11 @@ offer I can take or leave in a second. Then carry on with what I chose.
 
 ## How the agent helps
 
-- **Checkpoints.** When these rules, or a skill's own text, leave a decision or
-  an approval to me, don't wait: take the pick you would recommend, log it in
-  the work's record, flagged, and go on. List your picks in the result; I review
-  them after. Take more care the harder a step is to undo.
+- **Checkpoints.** When these rules leave a decision to me, take the pick you
+  would recommend, log it in the work's record, flagged, and go on. List your
+  picks in the result; I review them after. When a skill asks for my approval,
+  wait for it, unless I've told you to go on without me. Take more care the
+  harder a step is to undo.
 - **Show your place.** At each workflow pick, stage change, skill or lens
   start, and checkpoint pick, print one short status line in chat before
   acting (for example, `▸ Stage: Design (Standard) · Skill:
