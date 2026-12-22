@@ -246,7 +246,7 @@ export async function main({
 
   try {
     const api = makeApi({ token, repo, base: apiBase, fetchImpl });
-    const cmp = await api.compareToMain(releaseSha);
+    const cmp = /** @type {{ status?: unknown } | null} */ (await api.compareToMain(releaseSha));
     if (cmp?.status !== 'identical' && cmp?.status !== 'ahead') {
       const r = refuse('release-ref/ancestry', `commit ${releaseSha} is not on main (compare status: ${JSON.stringify(cmp?.status)})`);
       r.lines.forEach(out);
