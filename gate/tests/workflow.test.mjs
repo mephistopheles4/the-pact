@@ -587,7 +587,71 @@ function prTitleProblems(src, gateSrc) {
   return out;
 }
 
-/** Where the workflow folder breaks the lockdown: the gate workflow's own, the CodeQL workflow's allow-list, the clef-pins workflow's schedule-only rule, the weekly audit's exact value, the release-please and pr-title allow-lists, every other file's common lockdown, no review workflow, and no other job named after a gate job or pr-title. */
+// PACT-238 C4: the staged OIDC release workflow runs only on stable vX.Y.Z tags by the owner, packs once, and stages behind the protected npm environment.
+const RELEASE_ALLOW = 'is not exactly the release workflow';
+const RELEASE_IF = "github.ref_type == 'tag' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner";
+const UPLOAD_ACTION = 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9';
+const DOWNLOAD_ACTION = 'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333';
+function releaseProblems(src, gateSrc) {
+  const code = codeOf(src);
+  const out = HIDDEN.test(src) ? [HIDES] : [];
+  if (/pull_request_target|workflow_run/.test(code)) out.push('runs on a trigger that holds secrets or a write token');
+  if (/\bsecrets\b/i.test(code)) out.push('reads a secret');
+  let w;
+  let gate;
+  try {
+    w = readYaml(code);
+    gate = readYaml(codeOf(gateSrc));
+  } catch (e) {
+    return [...out, `is not in the YAML the check reads: ${e.message}`];
+  }
+  const gateSteps = Array.isArray(gate.jobs?.gate?.steps) ? gate.jobs.gate.steps : [];
+  const checkoutUse = gateSteps[0]?.uses;
+  const setupNodeUse = gateSteps[1]?.uses;
+  const ok = [];
+  const fail = msg => ok.push(msg);
+
+  if (w.name !== 'release') fail('wrong name');
+  if (!sameSet(Object.keys(w).sort(), ['concurrency', 'jobs', 'name', 'on', 'permissions'])) fail('unexpected top-level keys');
+  if (!sameSet(w.on, { push: { tags: ['v*'] } })) fail('wrong trigger');
+  if (!sameSet(w.permissions, {})) fail('top-level permissions not empty');
+  if (!sameSet(w.concurrency, { group: 'release', 'cancel-in-progress': 'false' })) fail('wrong concurrency');
+  if (!isMap(w.jobs) || !sameSet(Object.keys(w.jobs).sort(), ['check', 'publish'])) fail('wrong jobs');
+
+  const check = isMap(w.jobs?.check) ? w.jobs.check : {};
+  const pub = isMap(w.jobs?.publish) ? w.jobs.publish : {};
+  if (!sameSet(Object.keys(check).sort(), ['if', 'name', 'outputs', 'permissions', 'runs-on', 'steps', 'timeout-minutes'])) fail('check keys');
+  if (check.name !== 'check' || check.if !== RELEASE_IF || check['runs-on'] !== 'ubuntu-24.04' || !/^[1-9]\d*$/.test(check['timeout-minutes'] ?? '')) fail('check metadata');
+  if (!sameSet(check.permissions, { contents: 'read', actions: 'read' })) fail('check permissions');
+  if (!sameSet(check.outputs, { tarball_sha256: '${{ steps.pack.outputs.tarball_sha256 }}' })) fail('check outputs');
+  const cSteps = Array.isArray(check.steps) ? check.steps : [];
+  if (cSteps.length !== 7) fail('check step count');
+  if (cSteps.some(s => typeof s?.run === 'string' && s.run.includes('${{'))) fail('check run uses expression');
+  if (!sameSet(cSteps[0]?.env, { REF_TYPE: '${{ github.ref_type }}', REF_NAME: '${{ github.ref_name }}', ACTOR: '${{ github.actor }}', TRIGGERING_ACTOR: '${{ github.triggering_actor }}', OWNER: '${{ github.repository_owner }}' })) fail('check guard env');
+  if (cSteps[1]?.uses !== checkoutUse || !sameSet(cSteps[1]?.with, { 'persist-credentials': 'false' })) fail('check checkout');
+  if (cSteps[2]?.uses !== setupNodeUse || !sameSet(cSteps[2]?.with, { 'node-version': '24.22.3', 'package-manager-cache': 'false' })) fail('check setup-node');
+  if (cSteps[4]?.run !== 'env -u NODE_OPTIONS node .github/scripts/check-release-ref.mjs' || !sameSet(cSteps[4]?.env, { GITHUB_TOKEN: '${{ github.token }}', OWNER_ID: '${{ github.repository_owner_id }}', ACTOR_ID: '${{ github.actor_id }}', REF_NAME: '${{ github.ref_name }}', RELEASE_SHA: '${{ github.sha }}' })) fail('check release-ref step');
+  if (cSteps[5]?.id !== 'pack' || !String(cSteps[5]?.run ?? '').includes('npm pack --ignore-scripts')) fail('check pack step');
+  if (cSteps[6]?.uses !== UPLOAD_ACTION || !sameSet(cSteps[6]?.with, { name: 'package', path: '${{ runner.temp }}/release/mephistopheles4-the-pact-*.tgz', 'if-no-files-found': 'error', 'retention-days': '3', 'compression-level': '0' })) fail('check upload-artifact');
+
+  if (!sameSet(Object.keys(pub).sort(), ['environment', 'if', 'name', 'needs', 'permissions', 'runs-on', 'steps', 'timeout-minutes'])) fail('publish keys');
+  if (pub.name !== 'publish' || pub.needs !== 'check' || pub.if !== RELEASE_IF || pub['runs-on'] !== 'ubuntu-24.04' || !/^[1-9]\d*$/.test(pub['timeout-minutes'] ?? '')) fail('publish metadata');
+  if (pub.environment !== 'npm') fail('publish environment');
+  if (!sameSet(pub.permissions, { contents: 'read', 'id-token': 'write' })) fail('publish permissions');
+  const pSteps = Array.isArray(pub.steps) ? pub.steps : [];
+  if (pSteps.length !== 5) fail('publish step count');
+  if (pSteps.some(s => /^actions\/checkout@/.test(s?.uses ?? ''))) fail('publish checkout');
+  if (pSteps.some(s => typeof s?.run === 'string' && s.run.includes('${{'))) fail('publish run uses expression');
+  if (pSteps[0]?.uses !== DOWNLOAD_ACTION || !sameSet(pSteps[0]?.with, { name: 'package', path: '${{ runner.temp }}/release' })) fail('publish download-artifact');
+  if (pSteps[1]?.uses !== setupNodeUse || !sameSet(pSteps[1]?.with, { 'node-version': '24.22.3', 'package-manager-cache': 'false' })) fail('publish setup-node');
+  if (pSteps[3]?.['working-directory'] !== '${{ runner.temp }}/release' || !sameSet(pSteps[3]?.env, { EXPECTED_SHA256: '${{ needs.check.outputs.tarball_sha256 }}', REF_NAME: '${{ github.ref_name }}' })) fail('publish verify step');
+  if (pSteps[4]?.['working-directory'] !== '${{ runner.temp }}/release' || !sameSet(pSteps[4]?.env, { REF_NAME: '${{ github.ref_name }}' }) || !String(pSteps[4]?.run ?? '').includes('npm stage publish "./$tgz" --provenance --access public --ignore-scripts --json > "$RUNNER_TEMP/stage.json"') || !String(pSteps[4]?.run ?? '').includes("trap 'rm -f \"$RUNNER_TEMP/stage.json\"' EXIT")) fail('publish stage step');
+
+  if (ok.length > 0) out.push(RELEASE_ALLOW);
+  return out;
+}
+
+/** Where the workflow folder breaks the lockdown: the gate workflow's own, the CodeQL workflow's allow-list, the clef-pins workflow's schedule-only rule, the weekly audit's exact value, the release-please, pr-title, and release allow-lists, every other file's common lockdown, no review workflow, and no other job named after a gate job or pr-title. */
 function folderProblems(files) {
   const out = [];
   if (!files.has('gate.yml')) out.push('has no gate.yml');
@@ -604,7 +668,9 @@ function folderProblems(files) {
               ? releasePleaseProblems(src)
               : name === 'pr-title.yml'
                 ? prTitleProblems(src, files.get('gate.yml') ?? '')
-                : commonProblems(src);
+                : name === 'release.yml'
+                  ? releaseProblems(src, files.get('gate.yml') ?? '')
+                  : commonProblems(src);
     out.push(...problems.map(p => `${name} ${p}`));
     if (isReviewFile(name)) out.push(`${name} ${REVIEW_GONE}`);
     // #356: the reader splits lines on a line feed alone, so any other break, or a control character but a tab, could hide a key from it.
@@ -838,6 +904,22 @@ test('bad case: pr-title.yml checking out head.sha is refused', () => {
   assert.notEqual(broken, src, 'the plant changed the file');
   assert.ok(folderProblems(new Map([...files, ['pr-title.yml', broken]])).includes(`pr-title.yml ${PR_TITLE_ALLOW}`));
 });
+
+// PACT-238 C4: release.yml exact allow-list catches missing environment, checkout in publish, and expression inside run.
+for (const [label, plant] of [
+  ['drops environment: npm', s => s.replace('    environment: npm\n', '')],
+  ['drops --provenance', s => s.replace(' --provenance', '')],
+  ['drops stage.json trap', s => s.replace('          trap \'rm -f "$RUNNER_TEMP/stage.json"\' EXIT\n', '')],
+  ['puts an expression in publish run', s => s.replace('version=${REF_NAME#v}', 'version=${{ github.ref_name }}')],
+]) {
+  test('bad case: release.yml allow-list catches a workflow that ' + label, () => {
+    const files = realFolder();
+    const src = files.get('release.yml');
+    const broken = plant(src);
+    assert.notEqual(broken, src, 'the plant changed the file');
+    assert.ok(folderProblems(new Map([...files, ['release.yml', broken]])).includes(`release.yml ${RELEASE_ALLOW}`));
+  });
+}
 
 test('dependabot keeps the pinned actions current, holding a release back two weeks', () => {
   const src = readFileSync(join(REPO, '.github', 'dependabot.yml'), 'utf8');

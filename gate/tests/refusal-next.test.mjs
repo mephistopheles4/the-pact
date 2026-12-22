@@ -23,6 +23,7 @@ import * as builder from '../../builder/build.mjs';
 import * as toc from '../../docs/toc.mjs';
 import * as bootstrap from '../../bin/pact.mjs';
 import * as prTitle from '../../.github/scripts/check-pr-title.mjs';
+import * as releaseRef from '../../.github/scripts/check-release-ref.mjs';
 import * as core from '../install-core.mjs';
 import * as runner from './run.mjs';
 import { childEnv } from './gate-run.mjs';
@@ -209,4 +210,13 @@ test('PACT-238 C15: every pr-title refusal rule has a NEXT line, and missing env
   assert.equal(code, 1, out.join('\n'));
   assert.deepEqual(missingNext(out), [], out.join('\n'));
   assert.equal(out.at(-1), prTitle.NEXT_FOR['pr-title/env']);
+});
+
+test('PACT-238 C15: every release-ref refusal rule has a NEXT line, and missing env prints it', async () => {
+  assert.deepEqual(unmapped(source('.github/scripts/check-release-ref.mjs'), /\brefuse\(\s*'(release-ref\/[a-z-]+)'/g, r => Object.hasOwn(releaseRef.NEXT_FOR, r)), []);
+  const out = [];
+  const code = await releaseRef.main({ env: {}, out: l => out.push(l) });
+  assert.equal(code, 1, out.join('\n'));
+  assert.deepEqual(missingNext(out), [], out.join('\n'));
+  assert.equal(out.at(-1), releaseRef.NEXT_FOR['release-ref/env']);
 });
