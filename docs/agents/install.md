@@ -274,7 +274,8 @@ the reasons.
 - **A session never** runs `npm publish`, `npm stage`, `git tag` or a tag
   deletion, and never moves the version in `package.json` or
   `.release-please-manifest.json`; `pr-title` refuses that move.
-- **The pull request title decides the version,** so write it as
+- **The pull request title decides the version**
+  ([how](../releasing.md#how-a-version-is-chosen)); write its shape as
   [the tracker doc](issue-tracker.md#linear) says.
 
 ## Rolling back

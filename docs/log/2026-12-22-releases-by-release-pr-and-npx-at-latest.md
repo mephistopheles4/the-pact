@@ -12,4 +12,4 @@ The first version, 1.1.0, is published by hand, since npm sets a trusted publish
 
 ## Record
 
-PACT-238: the spec (V1, rev 5, a document on the item), its Design rounds, the lead's approval, decision 863, and the Test round comments for 964, 965, 971, 973 and the documents' pull request.
+- PACT-238: the spec (V1, rev 5, a document on the item), its Design rounds, the lead's approval, decision 863, and the Test round comments for 964, 965, 971, 973 and the documents' pull request.

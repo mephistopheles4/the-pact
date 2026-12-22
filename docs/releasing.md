@@ -6,8 +6,9 @@ tag and the npm package of the same version. Merging to `main` makes neither.
 The package is only the [bootstrap](install.md#install-from-a-release): the
 pact itself is cloned from the tag.
 
-No session, test or workflow runs `npm publish`, `npm stage`, `git tag` or a
-tag deletion on its own. Each is your step.
+No session runs `npm publish`, `npm stage`, `git tag` or a tag deletion.
+`release.yml` only stages, after you push the tag and approve the `npm`
+environment. Every other step is yours.
 
 <!-- toc -->
 
@@ -19,6 +20,7 @@ tag deletion on its own. Each is your step.
 - [Tag the release](#tag-the-release)
 - [Finish the release](#finish-the-release)
 - [If a run fails](#if-a-run-fails)
+- [Remove the trusted publisher](#remove-the-trusted-publisher)
 - [If a bad version is live](#if-a-bad-version-is-live)
 - [Turn releases off](#turn-releases-off)
 
@@ -49,6 +51,10 @@ a breaking change with `!` or edit `release-please-config.json`, and only the
 release pull request moves the version. It tags nothing and publishes no
 GitHub release.
 
+Since the last release, a `fix` or `deps` title moves the patch number, a
+`feat` title the minor, and a `!` the major. Other types alone, such as `docs`
+or `chore`, open no release.
+
 ## Keep npm clean
 
 For every `npm` command that signs in:
@@ -65,7 +71,8 @@ first version is published from your machine, without provenance. It can't be
 taken back after npm's unpublish window, and your npm account's name and email
 become public registry metadata.
 
-1. Check the settings above, but for the trusted publisher.
+1. Check the settings above, but for the npm package's row, and that your npm
+   account's email is one you mean to make public.
 2. Review the release pull request. Close and reopen it yourself: a pull
    request the workflow's token opens starts no checks. Merge it when green.
 3. Clone at the merge commit, with line endings untouched, and pack:
@@ -116,10 +123,15 @@ when you are ready to release.
    ```
 
    Check that the download's SHA-256 is the run's `tarball_sha256` and that its
-   files match your local pack's. Then `npm stage approve <stage id>`, or
+   files match your local pack's: unpack both, or install each into its own
+   empty folder with
+   `npm install --ignore-scripts --allow-git=none --allow-remote=none <tarball>`
+   and compare. On the first staged release, also check that the stage id alone,
+   signed out, approves and downloads nothing. Then `npm stage approve <stage id>`, or
    `npm stage reject <stage id>`, and log out.
-6. After the first release from the workflow, run `npm audit signatures`
-   where the package is installed, to see its provenance.
+6. After the first release from the workflow, check its provenance: in an empty
+   folder, `npm install --ignore-scripts @mephistopheles4/the-pact@X.Y.Z`, then
+   `npm audit signatures`.
 7. [Publish the GitHub release and flip the label](#finish-the-release).
 
 Each staging run writes to Sigstore's public log for good, even if you then
@@ -140,6 +152,7 @@ No tag can be moved or deleted afterwards.
 
 ```sh
 gh release create vX.Y.Z --verify-tag --title vX.Y.Z --notes "<the version's CHANGELOG.md section>"
+gh label create "autorelease: tagged" -R mephistopheles4/the-pact  # once, if the repository lacks it
 gh pr edit <release pr> -R mephistopheles4/the-pact --remove-label "autorelease: pending" --add-label "autorelease: tagged"
 ```
 
@@ -151,12 +164,26 @@ missed it, flip it, then run the `release-please` workflow by hand.
 - **`check` refused.** Nothing was staged. Follow its `NEXT:` line, then
   re-run all jobs on the same tag. If the fix needs a commit, it goes out as a
   new version with a new tag.
+- **`publish` failed before `npm stage publish`.** Nothing was staged: follow
+  its `NEXT:` line and re-run all jobs on the same tag. The tarball is kept
+  three days, so approve the environment within them.
 - **`publish` failed after it reached `npm stage publish`, the staged entry
   expired, or your comparison did not match.** Never re-run that tag. Signed
   in, run `npm stage list @mephistopheles4/the-pact`, reject the entry, log
   out, and release a new version.
-- **A staged entry you did not expect.** Reject it, and run
-  `npm trust revoke @mephistopheles4/the-pact`.
+- **A staged entry you did not expect.** Signed in, reject it, then
+  [remove the trusted publisher](#remove-the-trusted-publisher) and log out.
+
+## Remove the trusted publisher
+
+[Signed in](#keep-npm-clean):
+
+```sh
+npm trust list @mephistopheles4/the-pact
+npm trust revoke @mephistopheles4/the-pact --id <trust id>
+```
+
+Then log out.
 
 ## If a bad version is live
 
@@ -168,8 +195,9 @@ allows, and log out. Then release a fix as a new version. The tag stays.
 1. To revert the `pr-title` workflow, first take `pr-title` out of the `main`
    ruleset's required checks, or nothing can merge, and turn off Actions'
    permission to create pull requests.
-2. To stop publishing from the workflow, `npm trust revoke` the trusted
-   publisher and remove the `npm` environment.
+2. To stop publishing from the workflow,
+   [remove the trusted publisher](#remove-the-trusted-publisher) and the `npm`
+   environment.
 
 A clone install and [rollback](install.md#roll-back-to-an-older-version) need
 neither.

@@ -45,6 +45,7 @@ Claude Code session on your machine.
 - [The guard across harnesses](#the-guard-across-harnesses)
 - [What Antigravity doesn't do](#what-antigravity-doesnt-do)
 - [Roll back to an older version](#roll-back-to-an-older-version)
+  - [Roll back to a release](#roll-back-to-a-release)
 - [Known limits](#known-limits)
 - [Undo an apply](#undo-an-apply)
 
@@ -1007,15 +1008,17 @@ run. What you type before the question appears may count as the answer. An
 apply that stops without a result says `bootstrap-apply-interrupted`: check
 [rollback](#roll-back-to-an-older-version) before you run it again.
 
-It asks nothing, and prints the apply line for you to type yourself, when:
+It asks nothing and leaves you the printed apply line to type, when:
 
-- it has no terminal;
-- a file or settings entry has drifted;
+- it has no terminal (pass `--default` there, or it refuses to choose);
 - the release is behind the last install, or that install came from a commit
-  the release clone can't place;
-- `--apply` would refuse;
-- `agent-identity` is on under Linux with no session bus
-  (`DBUS_SESSION_BUS_ADDRESS`).
+  the release clone can't place.
+
+It also asks nothing when `--apply` would refuse, so fix what the dry run names
+and run the command again rather than type the line: a file or settings entry
+that has drifted, for one. With `agent-identity` on under Linux, that includes
+having no session bus (`DBUS_SESSION_BUS_ADDRESS`): run it from a session that
+has one.
 
 With nothing to do, it asks nothing and there is nothing to type. No option
 applies without the question: `--apply`, `--yes` and `-y` are refused. The
@@ -1363,6 +1366,10 @@ and re-checked on agy 1.6.1 ([the re-check](log/2026-12-20-antigravity-limits-re
 
 ## Roll back to an older version
 
+To go back to a release, 1.1.0 or later, you need no checkout and none of the
+four commit checks below: [run that release](#roll-back-to-a-release). The
+rest of this section is for rolling back to a commit.
+
 **To a commit before the pact's packages (PACT-290).** An older installer
 knows nothing of `~/.pact/deps` and leaves it. Delete that folder by hand
 after the rollback; nothing older reads it.
@@ -1524,12 +1531,7 @@ the last install's configuration digest, then says no configuration, lists
 `CLAUDE.md` under Overwrite and the default's kit files under Delete, and
 prints no line naming the `workflow` part.
 
-**A release, 1.1.0 or later, needs no checkout.** Take out what it doesn't
-know, as above, then run `npx @mephistopheles4/the-pact@X.Y.Z` from your home
-folder. It is behind your last install, so it asks nothing: read its dry run,
-then type the apply line it prints.
-
-**Then check out.** Check out exactly that id and run only `gate/install.mjs`,
+**For a commit, then check out.** Check out exactly that id and run only `gate/install.mjs`,
 dry run first.
 
 **Backups.** A rollback to a commit from before backups existed takes no
@@ -1543,6 +1545,13 @@ can follow a newer one. An older commit's install adds back to your
 `settings.json` any ask rules it held. When you return to the newer pact, its
 install takes out the 56 it knows. After returning from an older commit that added them,
 also repeat the removal by hand in step 5.
+
+### Roll back to a release
+
+Take out of your configuration what the older pact doesn't know, as above, then
+run `npx @mephistopheles4/the-pact@X.Y.Z` from your home folder. It is behind
+your last install, so it asks nothing: read its dry run, then type the apply
+line it prints.
 
 ## Known limits
 
