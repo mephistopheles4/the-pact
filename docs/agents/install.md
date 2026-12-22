@@ -264,17 +264,18 @@ how every session in every repo behaves. So:
 
 ## Releases
 
-[Install from a release](../install.md#install-from-a-release) is the owner's how-to, and [ADR 0208](../adr/0208-releases-are-tags-and-the-owner-makes-the-stable-ones.md) has the reasons.
+[Install from a release](../install.md#install-from-a-release) is how a person
+installs one, [release the pact](../releasing.md) is the owner's how-to, and
+[ADR 0223](../adr/0223-releases-by-release-pr-and-staged-npm-publish.md) has
+the reasons.
 
-- **How the job numbers a tag.** On a green push, while the repository
-  variable `PACT_RELEASES` is `on`, the release job tags `main`'s tip as a
-  beta of the next minor after the highest stable release, one past that
-  minor's highest beta. It tags nothing when `main` has moved on, or when a
-  release tag already points at the commit. It never makes a stable, `-rc` or
-  major tag.
-- **A beta that blocks the job.** Anyone who can write to the repo can make a
-  beta, and one with a huge last number can stop the numbering. The owner then
-  lifts the rule against deleting tags, deletes that tag and puts the rule back.
+- **A merge makes no release.** `release-please` keeps one release pull
+  request open; the owner merges it, tags it and publishes it.
+- **A session never** runs `npm publish`, `npm stage`, `git tag` or a tag
+  deletion, and never moves the version in `package.json` or
+  `.release-please-manifest.json`; `pr-title` refuses that move.
+- **The pull request title decides the version,** so write it as
+  [the tracker doc](issue-tracker.md#linear) says.
 
 ## Rolling back
 

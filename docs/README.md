@@ -20,6 +20,7 @@ Where each doc is and when to read it.
 | Doc | Read it when |
 | --- | --- |
 | [install.md](install.md) | You install, back up or roll back the pact by hand. |
+| [releasing.md](releasing.md) | You cut a release or publish it to npm, or a release run fails. |
 | [scriptorium.md](scriptorium.md) | You edit your configuration on the Scriptorium page, or add a playbook of your own. |
 | [reference.md](reference.md) | You need to know what is in the repo and where each part installs. |
 | [agent-identity.md](agent-identity.md), [poster.md](poster.md), [poster-app.md](poster-app.md), [cleaner.md](cleaner.md), [clef.md](clef.md), [coverage.md](coverage.md) | You use the agent identity switch, the poster, the cleaner, Clef or the coverage hint. |
