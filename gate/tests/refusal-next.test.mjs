@@ -22,6 +22,7 @@ import * as linearApp from '../../pact/tools/linear-app.mjs';
 import * as builder from '../../builder/build.mjs';
 import * as toc from '../../docs/toc.mjs';
 import * as bootstrap from '../../bin/pact.mjs';
+import * as prTitle from '../../.github/scripts/check-pr-title.mjs';
 import * as core from '../install-core.mjs';
 import * as runner from './run.mjs';
 import { childEnv } from './gate-run.mjs';
@@ -199,4 +200,13 @@ test('PACT-298: docs/toc.mjs with no packages beside it prints its NEXT line aft
   const said = lines(r.stdout);
   assert.match(said[0], /^REFUSED toc\/deps: /);
   assert.deepEqual(said.slice(1), [toc.DEPS_NEXT]);
+});
+
+test('PACT-238 C15: every pr-title refusal rule has a NEXT line, and missing env prints it', async () => {
+  assert.deepEqual(unmapped(source('.github/scripts/check-pr-title.mjs'), /\brefuse\(\s*'(pr-title\/[a-z-]+)'/g, r => Object.hasOwn(prTitle.NEXT_FOR, r)), []);
+  const out = [];
+  const code = await prTitle.main({ env: {}, out: l => out.push(l) });
+  assert.equal(code, 1, out.join('\n'));
+  assert.deepEqual(missingNext(out), [], out.join('\n'));
+  assert.equal(out.at(-1), prTitle.NEXT_FOR['pr-title/env']);
 });

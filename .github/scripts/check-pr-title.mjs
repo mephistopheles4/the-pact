@@ -1,0 +1,315 @@
+// Pull request title and version-move check (PACT-238).
+// Runs in .github/workflows/pr-title.yml against base.sha with read-only API access.
+import { fileURLToPath } from 'node:url';
+
+const API_BASE = 'https://api.github.com';
+const WEB_FLOW_ID = 19864447;
+const RELEASE_BOT_LOGIN = 'github-actions[bot]';
+const CONFIG_FILE = 'release-please-config.json';
+const MANIFEST_FILE = '.release-please-manifest.json';
+const PACKAGE_FILE = 'package.json';
+const PER_PAGE = 100;
+const MAX_PAGES = 20;
+
+const TITLE_RE = /^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([A-Za-z0-9_./-]+\))?(!)?: \S/;
+const RELEASE_TITLE_RE = /^chore\(main\): release ((?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*))$/;
+const SEMVER_RE = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
+const BREAKING_FOOTER_RE = /(?:^|\n)\s*BREAKING[ -]CHANGE(?::|\s+#)/i;
+const FORCING_MARKER_RE = /(?:^|\n)\s*(?:Release-As\s*:|BEGIN_COMMIT_OVERRIDE\b|END_COMMIT_OVERRIDE\b)/i;
+
+/** Next steps for every refusal rule this script can print. */
+export const NEXT_FOR = Object.freeze({
+  'pr-title/env': 'NEXT: run this check from .github/workflows/pr-title.yml with GITHUB_TOKEN, GITHUB_REPOSITORY, OWNER_ID, ACTOR_ID and PR_NUMBER set.',
+  'pr-title/api': 'NEXT: check the GitHub API error above and re-run the pr-title workflow.',
+  'pr-title/incomplete': 'NEXT: split the pull request so its files, commits and events fit within the check limits, then re-run.',
+  'pr-title/format': 'NEXT: retitle the pull request as <type>(<scope>): <subject> (for example, feat(PACT-238): describe the change).',
+  'pr-title/breaking-owner': 'NEXT: remove "!" from the title, or have the repository owner apply the breaking change title.',
+  'pr-title/forcing-footer': 'NEXT: remove BREAKING CHANGE footers, Release-As lines and commit-override markers, then re-run.',
+  'pr-title/config-owner': 'NEXT: revert edits or renames of release-please-config.json, or have the repository owner make and run the change.',
+  'pr-title/version-not-release': 'NEXT: revert version edits in package.json and .release-please-manifest.json; only a verified release-please pull request may bump versions.',
+  'pr-title/version-commit': 'NEXT: do not push unverified or non-release commits onto a release-please branch; close and recreate the release pull request instead.',
+  'pr-title/version-step': 'NEXT: adjust the release pull request so it moves package.json and .release-please-manifest.json by exactly one patch, minor or major step matching the title.',
+});
+
+const refuse = (rule, message) => ({
+  ok: false,
+  rule,
+  lines: [`REFUSED ${rule}: ${message}`, NEXT_FOR[rule]],
+});
+
+const parseSemver = v => {
+  if (typeof v !== 'string') return null;
+  const m = SEMVER_RE.exec(v);
+  return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+};
+
+const isSingleStep = (from, to) => {
+  if (!from || !to) return false;
+  const [a, b, c] = from;
+  const [x, y, z] = to;
+  return (x === a && y === b && z === c + 1)
+    || (x === a && y === b + 1 && z === 0)
+    || (x === a + 1 && y === 0 && z === 0);
+};
+
+const parseNextLink = header => {
+  if (!header) return null;
+  for (const part of header.split(',')) {
+    const m = /<([^>]+)>\s*;\s*rel="next"/.exec(part.trim());
+    if (m) return m[1];
+  }
+  return null;
+};
+
+/**
+ * Creates a read-only GitHub REST API client pinned to `base` (defaulting to
+ * https://api.github.com) with redirect: 'error' and pagination.
+ */
+export function makeApi({ token, repo, base = API_BASE, fetchImpl = fetch }) {
+  const origin = new URL(base).origin;
+  const headers = {
+    Accept: 'application/vnd.github+json',
+    Authorization: `Bearer ${token}`,
+    'X-GitHub-Api-Version': '2022-11-28',
+    'User-Agent': 'the-pact-pr-title-check',
+  };
+
+  async function requestJson(url) {
+    const parsed = new URL(url);
+    if (parsed.origin !== origin) {
+      throw new Error(`refused cross-origin request to ${parsed.origin}`);
+    }
+    const res = await fetchImpl(parsed.toString(), { headers, redirect: 'error' });
+    if (!res.ok) {
+      throw new Error(`GitHub API ${res.status} on ${parsed.pathname}`);
+    }
+    const data = await res.json();
+    return { data, next: parseNextLink(res.headers.get('link')) };
+  }
+
+  async function listPaged(path, expectedCount = null) {
+    const out = [];
+    let url = `${base}${path}${path.includes('?') ? '&' : '?'}per_page=${PER_PAGE}`;
+    let pages = 0;
+    while (url) {
+      if (pages >= MAX_PAGES) {
+        return { incomplete: true, reason: `${path} exceeded ${MAX_PAGES} pages`, items: out };
+      }
+      pages += 1;
+      const { data, next } = await requestJson(url);
+      if (!Array.isArray(data)) {
+        throw new Error(`expected array from ${path}`);
+      }
+      out.push(...data);
+      url = next;
+    }
+    if (expectedCount !== null && out.length < expectedCount) {
+      return { incomplete: true, reason: `${path} returned ${out.length} items, expected at least ${expectedCount}`, items: out };
+    }
+    return { incomplete: false, items: out };
+  }
+
+  async function getFileText(path, ref) {
+    const url = `${base}/repos/${repo}/contents/${path.split('/').map(encodeURIComponent).join('/')}?ref=${encodeURIComponent(ref)}`;
+    const parsed = new URL(url);
+    if (parsed.origin !== origin) {
+      throw new Error(`refused cross-origin request to ${parsed.origin}`);
+    }
+    const res = await fetchImpl(parsed.toString(), { headers, redirect: 'error' });
+    if (res.status === 404) return null;
+    if (!res.ok) throw new Error(`GitHub API ${res.status} on ${parsed.pathname}`);
+    const data = await res.json();
+    if (data?.encoding !== 'base64' || typeof data.content !== 'string') {
+      throw new Error(`unexpected contents payload for ${path} at ${ref}`);
+    }
+    return Buffer.from(data.content, 'base64').toString('utf8');
+  }
+
+  return {
+    getPull: async number => (await requestJson(`${base}/repos/${repo}/pulls/${number}`)).data,
+    listFiles: async (number, expected) => listPaged(`/repos/${repo}/pulls/${number}/files`, expected),
+    listCommits: async (number, expected) => listPaged(`/repos/${repo}/pulls/${number}/commits`, expected),
+    listEvents: async number => listPaged(`/repos/${repo}/issues/${number}/events`, null),
+    getFileText,
+  };
+}
+
+const fileTouched = (files, target) => files.some(f => f.filename === target || f.previous_filename === target);
+
+const parseJsonVersion = (text, file) => {
+  if (text === null) return null;
+  let obj;
+  try {
+    obj = JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+  if (file === PACKAGE_FILE) return typeof obj?.version === 'string' ? obj.version : null;
+  if (file === MANIFEST_FILE) return typeof obj?.['.'] === 'string' ? obj['.'] : null;
+  return null;
+};
+
+const isVerifiedReleaseCommit = (commit, botId, ownerId) => {
+  const verified = commit?.commit?.verification?.verified === true;
+  const authorId = commit?.author?.id;
+  const committerId = commit?.committer?.id;
+  const authorOk = authorId === botId || authorId === ownerId;
+  const committerOk = committerId === WEB_FLOW_ID || committerId === ownerId;
+  return verified && authorOk && committerOk;
+};
+
+/**
+ * Evaluates a pull request against title, breaking-change, config-ownership
+ * and version-move rules.
+ */
+export function judge({
+  pull,
+  files,
+  commits,
+  events = [],
+  ownerId,
+  actorId,
+  baseVersions = {},
+  headVersions = {},
+}) {
+  const title = typeof pull?.title === 'string' ? pull.title : '';
+  const m = TITLE_RE.exec(title);
+  if (!m) {
+    return refuse('pr-title/format', `pull request title "${title}" is not a Conventional Commit title`);
+  }
+
+  const releaseMatch = RELEASE_TITLE_RE.exec(title);
+  const isReleaseBranch = typeof pull?.head?.ref === 'string' && pull.head.ref.startsWith('release-please--');
+  const isReleaseBot = pull?.user?.login === RELEASE_BOT_LOGIN;
+  const isReleaseCandidate = Boolean(releaseMatch && isReleaseBranch && isReleaseBot);
+  const commitsVerified = commits.length > 0 && commits.every(c => isVerifiedReleaseCommit(c, pull.user?.id, ownerId));
+  const isVerifiedReleasePr = isReleaseCandidate && commitsVerified;
+
+  // Owner-only breaking '!' in title, checking the author, triggering actor, and latest rename event.
+  if (m[3] === '!') {
+    const renameEvents = events.filter(e => e?.event === 'renamed');
+    const lastRenamerId = renameEvents.length ? renameEvents[renameEvents.length - 1]?.actor?.id : pull?.user?.id;
+    if (pull?.user?.id !== ownerId || actorId !== ownerId || lastRenamerId !== ownerId) {
+      return refuse('pr-title/breaking-owner', 'only the repository owner may use "!" in a pull request title');
+    }
+  }
+
+  // Footer-anchored BREAKING CHANGE and forcing markers across commits (and PR body unless verified release-please PR).
+  const body = typeof pull?.body === 'string' ? pull.body : '';
+  if (!isVerifiedReleasePr && (BREAKING_FOOTER_RE.test(body) || FORCING_MARKER_RE.test(body))) {
+    return refuse('pr-title/forcing-footer', 'pull request body contains a BREAKING CHANGE footer or release forcing marker');
+  }
+  for (const c of commits) {
+    const msg = typeof c?.commit?.message === 'string' ? c.commit.message : '';
+    if (BREAKING_FOOTER_RE.test(msg) || FORCING_MARKER_RE.test(msg)) {
+      return refuse('pr-title/forcing-footer', `commit ${c.sha ?? ''} contains a BREAKING CHANGE footer or release forcing marker`);
+    }
+  }
+
+  // Owner-only edits or renames of release-please-config.json.
+  if (fileTouched(files, CONFIG_FILE)) {
+    if (pull?.user?.id !== ownerId || actorId !== ownerId) {
+      return refuse('pr-title/config-owner', `only the repository owner may edit or rename ${CONFIG_FILE}`);
+    }
+  }
+
+  // Version-move checks on package.json and .release-please-manifest.json.
+  const versionFiles = [PACKAGE_FILE, MANIFEST_FILE].filter(f => fileTouched(files, f));
+  const changedVersions = versionFiles.filter(f => {
+    const b = baseVersions[f] ?? null;
+    const h = headVersions[f] ?? null;
+    return b !== h || h === undefined || b === undefined;
+  });
+
+  if (changedVersions.length > 0) {
+    if (!isReleaseCandidate) {
+      return refuse('pr-title/version-not-release', `only a release-please pull request may change versions (${changedVersions.join(', ')})`);
+    }
+    if (!commitsVerified) {
+      return refuse('pr-title/version-commit', 'every commit on a release-please pull request must be verified and authored/committed by the bot, web-flow, or owner');
+    }
+    const targetVersion = releaseMatch[1];
+    const targetParts = parseSemver(targetVersion);
+    for (const f of changedVersions) {
+      const from = baseVersions[f];
+      const to = headVersions[f];
+      if (from === undefined || to === undefined || to !== targetVersion) {
+        return refuse('pr-title/version-step', `${f} version (${String(to)}) does not match release title ${targetVersion}`);
+      }
+      if (from !== null && !isSingleStep(parseSemver(from), targetParts)) {
+        return refuse('pr-title/version-step', `${f} version move ${from} -> ${to} is not a single patch, minor or major step`);
+      }
+    }
+  }
+
+  return { ok: true, lines: [`pr-title: pass (${title})`] };
+}
+
+/** CLI entry point for .github/workflows/pr-title.yml. */
+export async function main({ env = process.env, fetchImpl = fetch, out = s => console.log(s) } = {}) {
+  const token = env.GITHUB_TOKEN;
+  const repo = env.GITHUB_REPOSITORY;
+  const ownerId = Number(env.OWNER_ID);
+  const actorId = Number(env.ACTOR_ID);
+  const prNumber = Number(env.PR_NUMBER);
+  if (!token || !repo || !Number.isInteger(ownerId) || !Number.isInteger(actorId) || !Number.isInteger(prNumber) || prNumber < 1) {
+    const r = refuse('pr-title/env', 'missing required workflow environment variables');
+    r.lines.forEach(out);
+    return 1;
+  }
+
+  const api = makeApi({ token, repo, base: API_BASE, fetchImpl });
+  let pull;
+  let filesRes;
+  let commitsRes;
+  let eventsRes;
+  try {
+    pull = await api.getPull(prNumber);
+    filesRes = await api.listFiles(prNumber, pull.changed_files ?? null);
+    commitsRes = await api.listCommits(prNumber, pull.commits ?? null);
+    eventsRes = await api.listEvents(prNumber);
+  } catch (e) {
+    const r = refuse('pr-title/api', e instanceof Error ? e.message : String(e));
+    r.lines.forEach(out);
+    return 1;
+  }
+
+  if (filesRes.incomplete || commitsRes.incomplete || eventsRes.incomplete) {
+    const why = [filesRes, commitsRes, eventsRes].filter(x => x.incomplete).map(x => x.reason).join('; ');
+    const r = refuse('pr-title/incomplete', why);
+    r.lines.forEach(out);
+    return 1;
+  }
+
+  const baseVersions = {};
+  const headVersions = {};
+  try {
+    for (const f of [PACKAGE_FILE, MANIFEST_FILE]) {
+      if (fileTouched(filesRes.items, f)) {
+        baseVersions[f] = parseJsonVersion(await api.getFileText(f, pull.base.sha), f);
+        headVersions[f] = parseJsonVersion(await api.getFileText(f, pull.head.sha), f);
+      }
+    }
+  } catch (e) {
+    const r = refuse('pr-title/api', e instanceof Error ? e.message : String(e));
+    r.lines.forEach(out);
+    return 1;
+  }
+
+  const result = judge({
+    pull,
+    files: filesRes.items,
+    commits: commitsRes.items,
+    events: eventsRes.items,
+    ownerId,
+    actorId,
+    baseVersions,
+    headVersions,
+  });
+  result.lines.forEach(out);
+  return result.ok ? 0 : 1;
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  process.exitCode = await main();
+}

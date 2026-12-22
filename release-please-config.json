@@ -1,0 +1,13 @@
+{
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
+  "bootstrap-sha": "b24efcd3f5eac83a3ef8e731772186e3a0b556d8",
+  "include-component-in-tag": false,
+  "skip-github-release": true,
+  "packages": {
+    ".": {
+      "release-type": "node",
+      "package-name": "@mephistopheles4/the-pact",
+      "changelog-path": "CHANGELOG.md"
+    }
+  }
+}

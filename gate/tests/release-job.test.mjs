@@ -7,6 +7,7 @@ import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { tokenFor } from '../release-promote.mjs';
+import { judge, makeApi } from '../../.github/scripts/check-pr-title.mjs';
 import { REPO } from './text.mjs';
 
 const PROMOTE = join(REPO, 'gate', 'release-promote.mjs');
@@ -164,4 +165,149 @@ test('promote command: the token is GH_TOKEN when set, else what gh auth token p
   assert.throws(() => tokenFor({ GH_TOKEN: '' }, gh('from-gh\n')), /No token/);
   assert.throws(() => tokenFor({}, gh('\n')), /No token/);
   assert.throws(() => tokenFor({}, gh(new Error('not signed in'))), /No token/);
+});
+
+// PACT-238 C3: check-pr-title.mjs rules and pagination.
+const OWNER_ID = 100;
+const BOT_ID = 200;
+const OTHER_ID = 300;
+const WEB_FLOW_ID = 19864447;
+const verifiedCommit = (authorId = BOT_ID, committerId = WEB_FLOW_ID, message = 'chore(main): release 1.1.0') => ({
+  sha: sha('1'),
+  author: { id: authorId },
+  committer: { id: committerId },
+  commit: { message, verification: { verified: true } },
+});
+
+test('check-pr-title: accepts Conventional Commit titles and rejects non-conventional ones', () => {
+  const ok = judge({
+    pull: { title: 'feat(PACT-238): add release-please', body: '', user: { id: OTHER_ID, login: 'dev' }, head: { ref: 'feat' } },
+    files: [{ filename: 'README.md' }],
+    commits: [verifiedCommit(OTHER_ID, WEB_FLOW_ID, 'feat(PACT-238): add release-please')],
+    ownerId: OWNER_ID,
+    actorId: OTHER_ID,
+  });
+  assert.equal(ok.ok, true);
+  const bad = judge({
+    pull: { title: 'PACT-238: old format', body: '', user: { id: OWNER_ID, login: 'owner' }, head: { ref: 'feat' } },
+    files: [],
+    commits: [],
+    ownerId: OWNER_ID,
+    actorId: OWNER_ID,
+  });
+  assert.equal(bad.ok, false);
+  assert.equal(bad.rule, 'pr-title/format');
+  assert.match(bad.lines[1], /^NEXT: /);
+});
+
+test('check-pr-title: restricts "!" titles and release-please-config.json edits/renames to the owner', () => {
+  const nonOwnerBang = judge({
+    pull: { title: 'feat(PACT-238)!: breaking', body: '', user: { id: OTHER_ID, login: 'dev' }, head: { ref: 'feat' } },
+    files: [],
+    commits: [],
+    ownerId: OWNER_ID,
+    actorId: OTHER_ID,
+  });
+  assert.equal(nonOwnerBang.rule, 'pr-title/breaking-owner');
+  const ownerBang = judge({
+    pull: { title: 'feat(PACT-238)!: breaking', body: '', user: { id: OWNER_ID, login: 'owner' }, head: { ref: 'feat' } },
+    files: [],
+    commits: [],
+    events: [{ event: 'renamed', actor: { id: OWNER_ID } }],
+    ownerId: OWNER_ID,
+    actorId: OWNER_ID,
+  });
+  assert.equal(ownerBang.ok, true);
+  const renameCfg = judge({
+    pull: { title: 'chore(PACT-238): move config', body: '', user: { id: OTHER_ID, login: 'dev' }, head: { ref: 'feat' } },
+    files: [{ filename: 'other.json', previous_filename: 'release-please-config.json' }],
+    commits: [],
+    ownerId: OWNER_ID,
+    actorId: OTHER_ID,
+  });
+  assert.equal(renameCfg.rule, 'pr-title/config-owner');
+});
+
+test('check-pr-title: blocks forcing footers except verified release-please PR body', () => {
+  const bodyFooter = judge({
+    pull: { title: 'feat(PACT-238): change', body: 'Notes\n\nBREAKING CHANGE: drops flag', user: { id: OWNER_ID, login: 'owner' }, head: { ref: 'feat' } },
+    files: [],
+    commits: [],
+    ownerId: OWNER_ID,
+    actorId: OWNER_ID,
+  });
+  assert.equal(bodyFooter.rule, 'pr-title/forcing-footer');
+  const rpBody = judge({
+    pull: {
+      title: 'chore(main): release 2.0.0',
+      body: '## 2.0.0\n\nBREAKING CHANGE: prior change',
+      user: { id: BOT_ID, login: 'github-actions[bot]' },
+      head: { ref: 'release-please--branches--main' },
+    },
+    files: [{ filename: 'package.json' }, { filename: '.release-please-manifest.json' }],
+    commits: [verifiedCommit(BOT_ID, WEB_FLOW_ID, 'chore(main): release 2.0.0')],
+    ownerId: OWNER_ID,
+    actorId: BOT_ID,
+    baseVersions: { 'package.json': '1.1.0', '.release-please-manifest.json': '1.1.0' },
+    headVersions: { 'package.json': '2.0.0', '.release-please-manifest.json': '2.0.0' },
+  });
+  assert.equal(rpBody.ok, true);
+});
+
+test('check-pr-title: allows single-step verified release-please version bumps and rejects all others', () => {
+  const nonRelease = judge({
+    pull: { title: 'feat(PACT-238): bump', body: '', user: { id: OWNER_ID, login: 'owner' }, head: { ref: 'feat' } },
+    files: [{ filename: 'package.json' }],
+    commits: [verifiedCommit(OWNER_ID, OWNER_ID, 'feat(PACT-238): bump')],
+    ownerId: OWNER_ID,
+    actorId: OWNER_ID,
+    baseVersions: { 'package.json': '1.0.0' },
+    headVersions: { 'package.json': '1.0.1' },
+  });
+  assert.equal(nonRelease.rule, 'pr-title/version-not-release');
+  const badCommit = judge({
+    pull: { title: 'chore(main): release 1.1.0', body: '', user: { id: BOT_ID, login: 'github-actions[bot]' }, head: { ref: 'release-please--branches--main' } },
+    files: [{ filename: 'package.json' }],
+    commits: [verifiedCommit(OTHER_ID, OTHER_ID, 'chore(main): release 1.1.0')],
+    ownerId: OWNER_ID,
+    actorId: BOT_ID,
+    baseVersions: { 'package.json': '1.0.0' },
+    headVersions: { 'package.json': '1.1.0' },
+  });
+  assert.equal(badCommit.rule, 'pr-title/version-commit');
+  const badStep = judge({
+    pull: { title: 'chore(main): release 1.2.0', body: '', user: { id: BOT_ID, login: 'github-actions[bot]' }, head: { ref: 'release-please--branches--main' } },
+    files: [{ filename: 'package.json' }],
+    commits: [verifiedCommit(BOT_ID, WEB_FLOW_ID, 'chore(main): release 1.2.0')],
+    ownerId: OWNER_ID,
+    actorId: BOT_ID,
+    baseVersions: { 'package.json': '1.0.0' },
+    headVersions: { 'package.json': '1.2.0' },
+  });
+  assert.equal(badStep.rule, 'pr-title/version-step');
+});
+
+test('check-pr-title makeApi: follows pagination and flags short lists incomplete', async t => {
+  const server = createServer((req, res) => {
+    const base = `http://127.0.0.1:${server.address().port}`;
+    if (req.url === '/repos/o/r/pulls/1/files?per_page=100') {
+      res.writeHead(200, { 'content-type': 'application/json', link: `<${base}/repos/o/r/pulls/1/files?page=2>; rel="next"` });
+      res.end(JSON.stringify([{ filename: 'a' }]));
+      return;
+    }
+    if (req.url === '/repos/o/r/pulls/1/files?page=2') {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify([{ filename: 'b' }]));
+      return;
+    }
+    res.writeHead(404).end();
+  });
+  await new Promise(done => server.listen(0, '127.0.0.1', done));
+  t.after(() => server.close());
+  const api = makeApi({ token: 't', repo: 'o/r', base: `http://127.0.0.1:${server.address().port}` });
+  const ok = await api.listFiles(1, 2);
+  assert.equal(ok.incomplete, false);
+  assert.equal(ok.items.length, 2);
+  const short = await api.listFiles(1, 3);
+  assert.equal(short.incomplete, true);
 });

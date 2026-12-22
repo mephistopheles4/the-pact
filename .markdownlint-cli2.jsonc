@@ -64,7 +64,7 @@
     // table pipe spacing; no code here reads table rows by exact spacing.
     "MD060": false
   },
-  "globs": ["**/*.md"],
+  "globs": ["**/*.md", "!CHANGELOG.md"],
   "gitignore": true,
   "fix": false
 }

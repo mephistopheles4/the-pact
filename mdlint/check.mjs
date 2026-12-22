@@ -44,7 +44,7 @@ export const RULES = Object.freeze({
 /** The config file's top-level keys, exactly. */
 export const TOP_KEYS = Object.freeze(['config', 'fix', 'gitignore', 'globs']);
 /** The files the repo run lints; a narrower glob would let it pass on nothing. */
-export const GLOBS = Object.freeze(['**/*.md']);
+export const GLOBS = Object.freeze(['**/*.md', '!CHANGELOG.md']);
 /** What each canary file reports, as sorted "line rule" pairs. */
 export const CANARY = Object.freeze({
   'bad.markdown': ['5 MD056', '7 MD051'],

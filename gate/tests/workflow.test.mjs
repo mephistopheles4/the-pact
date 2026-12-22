@@ -226,6 +226,7 @@ function readYaml(src) {
     return s;
   };
   const value = (s, at) => {
+    if (s === '{}') return {};
     if (!s.startsWith('[')) return scalar(s, at);
     if (!s.endsWith(']')) throw new Error(`a flow list the check can't read at line ${at}`);
     const inner = s.slice(1, -1).trim();
@@ -488,12 +489,122 @@ function weeklyAuditProblems(src, gateSrc) {
   return out;
 }
 
-/** Where the workflow folder breaks the lockdown: the gate workflow's own, the CodeQL workflow's allow-list, the clef-pins workflow's schedule-only rule, the weekly audit's exact value, every other file's common lockdown, no review workflow, and no other job named after a gate job. */
+// PACT-238 C2: the release-please workflow holds write permissions only to open/update one release PR with github.token.
+const RELEASE_PLEASE_ACTION = 'googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7';
+const RELEASE_PLEASE_ALLOW = 'is not exactly the release-please workflow';
+function releasePleaseProblems(src) {
+  const code = codeOf(src);
+  const out = HIDDEN.test(src) ? [HIDES] : [];
+  if (/pull_request_target|workflow_run/.test(code)) out.push('runs on a trigger that holds secrets or a write token');
+  if (/\bsecrets\b/i.test(code)) out.push('reads a secret');
+  if (/(?:^\s*(?:- )?|[{,]\s*)['"]?environment['"]?\s*:/im.test(code)) out.push('names a deployment environment');
+  if (/^\s*(?:-\s+)?run:/m.test(code)) out.push('runs a shell command');
+  if (/actions\/checkout/.test(code)) out.push('checks out the repo');
+  let w;
+  try {
+    w = readYaml(code);
+  } catch (e) {
+    return [...out, `is not in the YAML the check reads: ${e.message}`];
+  }
+  const job = w.jobs?.['release-please'];
+  const timeout = isMap(job) ? job['timeout-minutes'] : '';
+  const want = {
+    name: 'release-please',
+    on: { push: { branches: ['main'] }, workflow_dispatch: null },
+    permissions: {},
+    concurrency: { group: 'release-please', 'cancel-in-progress': 'false' },
+    jobs: {
+      'release-please': {
+        if: "github.ref == 'refs/heads/main'",
+        'runs-on': 'ubuntu-24.04',
+        'timeout-minutes': timeout,
+        permissions: { contents: 'write', 'pull-requests': 'write', issues: 'write' },
+        steps: [
+          {
+            uses: RELEASE_PLEASE_ACTION,
+            with: { token: '${{ github.token }}', 'skip-github-release': 'true' },
+          },
+        ],
+      },
+    },
+  };
+  if (!/^[1-9]\d*$/.test(timeout ?? '') || !sameSet(w, want)) out.push(RELEASE_PLEASE_ALLOW);
+  return out;
+}
+
+// PACT-238 C3: the pr-title workflow runs read-only against base.sha and checks PR titles and version moves.
+const PR_TITLE_ALLOW = 'is not exactly the pr-title workflow';
+const PR_TITLE_RUN = 'env -u NODE_OPTIONS node .github/scripts/check-pr-title.mjs';
+function prTitleProblems(src, gateSrc) {
+  const code = codeOf(src);
+  const out = HIDDEN.test(src) ? [HIDES] : [];
+  if (/pull_request_target|workflow_run/.test(code)) out.push('runs on a trigger that holds secrets or a write token');
+  if (/\bsecrets\b/i.test(code)) out.push('reads a secret');
+  if (/(?:^\s*(?:- )?|[{,]\s*)['"]?environment['"]?\s*:/im.test(code)) out.push('names a deployment environment');
+  let w;
+  let gate;
+  try {
+    w = readYaml(code);
+    gate = readYaml(codeOf(gateSrc));
+  } catch (e) {
+    return [...out, `is not in the YAML the check reads: ${e.message}`];
+  }
+  const gateSteps = Array.isArray(gate.jobs?.gate?.steps) ? gate.jobs.gate.steps : [];
+  const checkoutUse = gateSteps[0]?.uses;
+  const setupNodeUse = gateSteps[1]?.uses;
+  const job = w.jobs?.['pr-title'];
+  const timeout = isMap(job) ? job['timeout-minutes'] : '';
+  const want = {
+    name: 'pr-title',
+    on: { pull_request: { types: ['opened', 'edited', 'synchronize', 'reopened'] } },
+    permissions: {},
+    concurrency: { group: 'pr-title-${{ github.event.pull_request.number || github.sha }}', 'cancel-in-progress': 'true' },
+    jobs: {
+      'pr-title': {
+        name: 'pr-title',
+        'runs-on': 'ubuntu-24.04',
+        'timeout-minutes': timeout,
+        permissions: { contents: 'read', 'pull-requests': 'read', issues: 'read' },
+        steps: [
+          { uses: checkoutUse, with: { ref: '${{ github.event.pull_request.base.sha }}', 'persist-credentials': 'false' } },
+          { uses: setupNodeUse, with: { 'node-version': '24' } },
+          {
+            name: 'Check pull request title and version moves',
+            env: {
+              GITHUB_TOKEN: '${{ github.token }}',
+              OWNER_ID: '${{ github.repository_owner_id }}',
+              ACTOR_ID: '${{ github.actor_id }}',
+              PR_NUMBER: '${{ github.event.pull_request.number }}',
+              DISPATCH_SHA: '${{ github.event.pull_request.head.sha }}',
+            },
+            run: PR_TITLE_RUN,
+          },
+        ],
+      },
+    },
+  };
+  if (!/^[1-9]\d*$/.test(timeout ?? '') || !sameSet(w, want)) out.push(PR_TITLE_ALLOW);
+  return out;
+}
+
+/** Where the workflow folder breaks the lockdown: the gate workflow's own, the CodeQL workflow's allow-list, the clef-pins workflow's schedule-only rule, the weekly audit's exact value, the release-please and pr-title allow-lists, every other file's common lockdown, no review workflow, and no other job named after a gate job or pr-title. */
 function folderProblems(files) {
   const out = [];
   if (!files.has('gate.yml')) out.push('has no gate.yml');
   for (const [name, src] of files) {
-    const problems = name === 'gate.yml' ? lockdownProblems(src) : name === 'codeql.yml' ? codeqlProblems(src, files.get('gate.yml') ?? '') : name === 'clef-pins.yml' ? clefPinsProblems(src) : name === 'audit-weekly.yml' ? weeklyAuditProblems(src, files.get('gate.yml') ?? '') : commonProblems(src);
+    const problems = name === 'gate.yml'
+      ? lockdownProblems(src)
+      : name === 'codeql.yml'
+        ? codeqlProblems(src, files.get('gate.yml') ?? '')
+        : name === 'clef-pins.yml'
+          ? clefPinsProblems(src)
+          : name === 'audit-weekly.yml'
+            ? weeklyAuditProblems(src, files.get('gate.yml') ?? '')
+            : name === 'release-please.yml'
+              ? releasePleaseProblems(src)
+              : name === 'pr-title.yml'
+                ? prTitleProblems(src, files.get('gate.yml') ?? '')
+                : commonProblems(src);
     out.push(...problems.map(p => `${name} ${p}`));
     if (isReviewFile(name)) out.push(`${name} ${REVIEW_GONE}`);
     // #356: the reader splits lines on a line feed alone, so any other break, or a control character but a tab, could hide a key from it.
@@ -506,16 +617,17 @@ function folderProblems(files) {
     } catch {
       out.push(`${name} can't be read by the check`);
     }
+    const reserved = name === 'pr-title.yml' ? GATE_JOBS.map(([g]) => g) : [...GATE_JOBS.map(([g]) => g), 'pr-title'];
     for (const [id, job] of Object.entries(isMap(w?.jobs) ? w.jobs : {})) {
       // The security pair's F1 and H1: a block scalar keeps its line break, and GitHub may match a check's name in any case.
       const named = isMap(job) && typeof job.name === 'string' ? job.name.trim().toLowerCase() : null;
-      const gate = GATE_JOBS.find(([g]) => g === id.toLowerCase() || g === named);
-      if (gate) out.push(`${name} defines a job or check named ${gate[0]}`);
+      const hit = reserved.find(g => g === id.toLowerCase() || g === named);
+      if (hit) out.push(`${name} defines a job or check named ${hit}`);
       if (named?.includes('${{')) out.push(`${name} names a job with an expression`);
     }
     // #351: gate-windows is the second required check's name. Trailing comments are cut and a key may be quoted (the first read's F4).
     const code = codeOf(src).split('\n').map(uncommented).join('\n');
-    for (const [id] of GATE_JOBS) {
+    for (const id of reserved) {
       if (new RegExp(`^ {2}['"]?${id}['"]?:\\s*$|^\\s+(?:- )?['"]?name['"]?:\\s*['"]?${id}['"]?\\s*$`, 'm').test(code)) out.push(`${name} defines a job or check named ${id}`);
     }
   }
@@ -700,12 +812,38 @@ for (const [label, other, says] of [
   });
 }
 
+// PACT-238 C2/C3: readYaml accepts empty {} and still rejects non-empty flow mappings; pr-title is reserved; release-please and pr-title allow-lists catch planted regressions.
+test('readYaml accepts empty {} and refuses a non-empty flow mapping', () => {
+  assert.deepEqual(readYaml('permissions: {}\n'), { permissions: {} });
+  assert.throws(() => readYaml('permissions: {contents: read}\n'), /can't read/);
+});
+
+test('bad case: the folder check refuses another workflow defining a job named pr-title', () => {
+  const files = new Map([...realFolder(), ['other.yml', OTHER.replace('  lint:', '  pr-title:')]]);
+  assert.ok(folderProblems(files).includes('other.yml defines a job or check named pr-title'), folderProblems(files).join('\n'));
+});
+
+test('bad case: release-please.yml without skip-github-release is refused', () => {
+  const files = realFolder();
+  const broken = files.get('release-please.yml').replace("          skip-github-release: 'true'\n", '');
+  assert.ok(folderProblems(new Map([...files, ['release-please.yml', broken]])).includes(`release-please.yml ${RELEASE_PLEASE_ALLOW}`));
+});
+
+test('bad case: pr-title.yml checking out head.sha is refused', () => {
+  const files = realFolder();
+  const src = files.get('pr-title.yml');
+  const broken = src.replace('github.event.pull_request.base.sha', 'github.event.pull_request.head.sha');
+  assert.notEqual(broken, src, 'the plant changed the file');
+  assert.ok(folderProblems(new Map([...files, ['pr-title.yml', broken]])).includes(`pr-title.yml ${PR_TITLE_ALLOW}`));
+});
+
 test('dependabot keeps the pinned actions current, holding a release back two weeks', () => {
   const src = readFileSync(join(REPO, '.github', 'dependabot.yml'), 'utf8');
   assert.match(src, /package-ecosystem: github-actions/);
   assert.match(src, /default-days: 14/);
   // PACT-290: the pact's own packages too, with the same cooldown, in one weekly pull request.
-  assert.match(src, /- package-ecosystem: npm\n {4}directory: \/pact\/deps\n {4}schedule:\n {6}interval: weekly\n {4}cooldown:\n {6}default-days: 14\n/);
+  assert.match(src, /- package-ecosystem: npm\n {4}directory: \/pact\/deps\n {4}schedule:\n {6}interval: weekly\n {4}cooldown:\n {6}default-days: 14\n {4}commit-message:\n {6}prefix: "chore\(deps\)"\n/);
+  assert.match(src, /package-ecosystem: github-actions\n {4}directory: \/\n {4}schedule:\n {6}interval: weekly\n {4}cooldown:\n {6}default-days: 14\n {4}commit-message:\n {6}prefix: "chore\(deps\)"\n/);
 });
 
 // #311 C4: on Linux under CI a wrong environment fails the test; anywhere else it skips.
