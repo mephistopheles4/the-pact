@@ -4,6 +4,7 @@
 # on any listed skip that ran, so a change here is a reviewed change to what
 # macOS CI checks. Each line names its reason in the record of the change
 # that adds it.
+antigravity-sandbox.test.mjs an apply with Antigravity in grants its Windows ACLs with the real icacls, and the next dry run has none left to grant
 cleaner.test.mjs on Windows an ignored junction to an empty folder keeps its worktree in both modes, and the files behind a junction are never named
 cleaner.test.mjs PACT-293 C2: findClaude takes npm claude.cmd on Windows, after a claude.exe on any absolute entry
 cleaner.test.mjs PACT-293 C2: with only npm claude.cmd on PATH, remove stops a finished session through it

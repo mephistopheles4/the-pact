@@ -748,6 +748,8 @@ test('PACT-287: agent identity writes the placeholder login and nine keys with t
   // The placeholder login alone, and the table naming the provider set up.
   for (const [rel, text] of core.ghEnvTexts()) assert.equal(readFileSync(at(h, rel), 'utf8'), text, rel);
   assert.equal(existsSync(at(h, '.pact/gh-shim')), false);
+  // PACT-287 S3.D12: the switch turns no pact tool on.
+  for (const tool of ['keystore', 'gh-app']) assert.equal(existsSync(at(h, `.pact/tools/${tool}.mjs`)), false, tool);
   assert.deepEqual(json(h, '.pact/guard/rules.json').identity, { enabled: true, posterOn: false, providers: { claude: true } });
   assert.match((await installInProcess(repo, h, { env: NO_SESSION })).stdout, /^Nothing to do\.\r?$/m);
   // A token-shaped hosts.yml, and a changed key, are named by path or key only.
@@ -965,6 +967,8 @@ test('PACT-287 decision 253: turning agent-identity off removes Codex\'s rules f
   const grantsCli = core.antigravityIdentityGrants('some-owner', '/x/.pact/gh-app-antigravity.gitconfig');
   put(h, core.ANTIGRAVITY_CONFIG_REL, { userSettings: { globalPermissionGrants: { allow: ['read_url(github.com)', ...grantsLegacy] } } });
   put(h, core.AG_CLI_SETTINGS, { permissions: { allow: ['command(regex:^athanor run changed$)', ...grantsCli], deny: ['d'] }, model: 'auto' });
+  // A gitconfig already gone does not stop the switch turning off.
+  rmSync(at(h, '.pact/gh-app-claude.gitconfig'));
   config(h, IDENTITY_OFF);
   const dry = await installInProcess(repo, h, { env: NO_SESSION });
   passed(dry);

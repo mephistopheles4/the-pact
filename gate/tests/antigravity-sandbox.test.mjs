@@ -266,7 +266,7 @@ test('PACT-351 S2: a failing ACL grant during apply still leaves settings.json a
 });
 
 // PACT-371: every other install test answers for icacls, so this one runs the real program: what the apply grants, the next dry run reads back.
-test('an apply with Antigravity in grants its Windows ACLs with the real icacls, and the next dry run has none left to grant', async t => {
+test('an apply with Antigravity in grants its Windows ACLs with the real icacls, and the next dry run has none left to grant', { skip: !WIN && 'icacls is a Windows program' }, async t => {
   const repo = makeRepo(t, undefined, { acl: 'real' });
   const h = home(t);
   for (const d of ['.gemini/config', '.pact']) mkdirSync(join(h, d), { recursive: true });
@@ -274,7 +274,7 @@ test('an apply with Antigravity in grants its Windows ACLs with the real icacls,
   const grantsTools = /^ {2}grant \(OI\)\(CI\)\(RX\) on ~\/\.pact\/tools/m;
   const dry = await installInProcess(repo, h);
   passed(dry);
-  assert.equal(grantsTools.test(dry.stdout), WIN, dry.out);
+  assert.match(dry.stdout, grantsTools, dry.out);
   passed(await applyBoundInProcess(repo, h));
   const again = await installInProcess(repo, h);
   passed(again);
