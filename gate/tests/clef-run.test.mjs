@@ -1424,7 +1424,13 @@ async function startWithoutSetpriv(t) {
   f.stoppers.push(() => stopFixture(f));
   assert.equal((await ensure(f, { wait: 20, line, supervisorCommand })).out.state, 'ready');
   const run = JSON.parse(readFileSync(f.run.run, 'utf8'));
-  f.stoppers.push(() => alive(run.serverPid) && process.kill(run.serverPid, 'SIGKILL'));
+  f.stoppers.push(() => {
+    try {
+      process.kill(run.serverPid, 'SIGKILL');
+    } catch (e) {
+      if (e.code !== 'ESRCH') throw e; // already gone
+    }
+  });
   const keeper = parentOf(run.serverPid);
   assert.notEqual(keeper, run.pid, 'a keeper stands between the supervisor and its server');
   assert.equal(parentOf(keeper), run.pid, 'the supervisor is the server\'s grandparent');

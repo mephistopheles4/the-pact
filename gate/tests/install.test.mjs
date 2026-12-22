@@ -67,16 +67,19 @@ test('the owner\'s own live agent is never deleted, and an old manifest deletes 
 
 // PACT-126 C3: applyBound's kept hash only picks a likely one, so a stale pick costs a start and changes nothing else.
 test('applyBound with a stale kept hash falls back to a dry run, and installs what a fresh apply installs', t => {
-  const repo = makeRepo(t);
-  passed(applyBound(repo, home(t)));
-  const md = join(repo, 'pact', 'rules.md');
-  writeFileSync(md, `${readFileSync(md, 'utf8')}A changed line.\n`);
-  commitAll(repo);
-  const kept = home(t);
+  const repo = sharedRepo();
+  // The kept hash is picked by a block's name and not its text, so a home with the same names and another text gets a stale one.
+  const homeOf = text => {
+    const h = home(t);
+    writeTree(h, { '.pact/config.json': '{"schema": 1, "edits": [{"mark": "moves", "op": "add-after", "file": "extra.md"}]}\n', '.pact/blocks/extra.md': `- **Extra.** ${text}\n` });
+    return h;
+  };
+  passed(applyBound(repo, homeOf('One text.')));
+  const kept = homeOf('Another text.');
   const before = starts();
   passed(applyBound(repo, kept));
   assert.equal(starts() - before, 3, 'the stale apply, the dry run and the apply');
-  const fresh = home(t);
+  const fresh = homeOf('Another text.');
   const beforeFresh = starts();
   passed(applyBound(repo, fresh, { fresh: true }));
   assert.equal(starts() - beforeFresh, 2, 'fresh: the dry run and the apply, past the kept hash');
