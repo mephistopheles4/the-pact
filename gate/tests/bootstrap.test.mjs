@@ -1,4 +1,4 @@
-// PACT-105 C22, C25 and C28, and PACT-117 C1, C5 and C6: the release bootstrap. A throwaway local repo
+// PACT-105 C22, C25 and C28, and PACT-238 C6: the release bootstrap. A throwaway local repo
 // stands in for the pact's own, holding a stub install and a stub builder that
 // record how they were run; no test here runs the install or reaches the network.
 import assert from 'node:assert/strict';
@@ -14,10 +14,20 @@ const BOOT = join(REPO, 'bin', 'pact.mjs');
 const boot = () => import(pathToFileURL(BOOT).href);
 const WIN = process.platform === 'win32';
 
-const STUB = "import { writeFileSync } from 'node:fs';\nwriteFileSync(process.env.STUB_OUT, JSON.stringify({ argv: process.argv.slice(1), cwd: process.cwd(), path: process.env.PATH ?? process.env.Path, nodeOptions: process.env.NODE_OPTIONS ?? null, home: process.platform === 'win32' ? process.env.USERPROFILE : process.env.HOME }));\nprocess.exitCode = Number(process.env.STUB_EXIT ?? 0);\n";
+const STUB = [
+  "import { appendFileSync } from 'node:fs';",
+  'const argv = process.argv.slice(1);',
+  "const isApply = argv.includes('--apply');",
+  "const record = { argv, cwd: process.cwd(), path: process.env.PATH ?? process.env.Path, nodeOptions: process.env.NODE_OPTIONS ?? null, home: process.platform === 'win32' ? process.env.USERPROFILE : process.env.HOME };",
+  "appendFileSync(process.env.STUB_OUT, JSON.stringify(record) + '\\n');",
+  'if (isApply && process.env.STUB_KILL_APPLY) { process.kill(process.pid, process.env.STUB_KILL_APPLY); }',
+  'const out = isApply ? (process.env.STUB_APPLY_OUT ?? \'RESULT: pass\') : (process.env.STUB_DRY_OUT ?? \'RESULT: pass\');',
+  "if (out) process.stdout.write(out + '\\n');",
+  'process.exitCode = Number(isApply ? (process.env.STUB_APPLY_EXIT ?? 0) : (process.env.STUB_EXIT ?? 0));',
+  '',
+].join('\n');
 
-// The builder's stub records beside the install's, so each is seen to run or not.
-const BUILDER_STUB = STUB.replace('process.env.STUB_OUT,', "process.env.STUB_OUT + '.builder',");
+const BUILDER_STUB = "import { writeFileSync } from 'node:fs';\nwriteFileSync(process.env.STUB_OUT + '.builder', JSON.stringify({ argv: process.argv.slice(1), cwd: process.cwd(), path: process.env.PATH ?? process.env.Path, nodeOptions: process.env.NODE_OPTIONS ?? null, home: process.platform === 'win32' ? process.env.USERPROFILE : process.env.HOME }));\nprocess.exitCode = Number(process.env.STUB_EXIT ?? 0);\n";
 
 const git = (cwd, ...args) => {
   const r = spawnSync('git', args, { cwd, encoding: 'utf8' });
@@ -45,60 +55,119 @@ function remote(t) {
   return { dir, url: pathToFileURL(dir).href, release };
 }
 
-/** One bootstrap run in-process: its code, its lines, and what the stub install and builder recorded (null when one never ran). */
-async function run(t, url, { argv = ['--default'], home = tempDir(t, 'pact-home-'), env, tty = false, answer } = {}) {
+function makePkg(t, version = '1.1.0') {
+  const file = join(tempDir(t, 'pact-pkg-'), 'package.json');
+  writeFileSync(file, JSON.stringify({ version }));
+  return file;
+}
+
+/** One bootstrap run in-process: its code, its lines, recorded runs, prompts, and home. */
+async function run(t, url, { argv = ['--default'], home = tempDir(t, 'pact-home-'), env, tty = false, answer, answers, pkgPath } = {}) {
   const { main } = await boot();
-  const stubOut = join(tempDir(t, 'pact-stub-'), 'ran.json');
+  const stubOut = join(tempDir(t, 'pact-stub-'), 'ran.jsonl');
   const lines = [];
-  const code = await main({ argv: [...argv, '--home', home], env: { ...(env ?? process.env), STUB_OUT: stubOut }, url, tty, ask: async () => answer, say: l => lines.push(l), stdio: 'ignore' });
-  const read = file => (existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null);
-  return { code, out: lines.join('\n'), ran: read(stubOut), built: read(`${stubOut}.builder`), home };
+  const prompts = [];
+  const queue = answers ? [...answers] : [answer];
+  const code = await main({
+    argv: [...argv, '--home', home],
+    env: { ...(env ?? process.env), STUB_OUT: stubOut },
+    url,
+    tty,
+    pkgPath: pkgPath ?? makePkg(t, '1.1.0'),
+    ask: async prompt => {
+      prompts.push(prompt);
+      return queue.shift();
+    },
+    say: l => lines.push(l),
+    stdio: 'ignore',
+  });
+  const runs = existsSync(stubOut)
+    ? readFileSync(stubOut, 'utf8')
+        .split('\n')
+        .filter(Boolean)
+        .map(l => JSON.parse(l))
+    : [];
+  const built = existsSync(`${stubOut}.builder`) ? JSON.parse(readFileSync(`${stubOut}.builder`, 'utf8')) : null;
+  return { code, out: lines.join('\n'), ran: runs[0] ?? null, runs, built, prompts, home };
 }
 
 const source = home => join(home, '.pact', 'source');
 const clones = home => (existsSync(source(home)) ? readdirSync(source(home)).filter(n => n !== 'clones.json').sort() : []);
+const tagOf = out => /^Release: (\S+) /m.exec(out)?.[1] ?? null;
+const HASH = 'a'.repeat(64);
+const dryOutput = (tag, sha, { promptLine = 'Prompt: ready (warnings: 0, security-defaults: no, identity: no)', hash = HASH, drift = 'Drift: 0', workingTree = 'Working tree: clean', extra = [] } = {}) => [
+  `Check: passed on commit ${sha}`,
+  drift,
+  ...extra,
+  workingTree,
+  ...(promptLine ? [promptLine] : []),
+  "Dry run only. After the owner's go-ahead, run:",
+  `  env -u NODE_OPTIONS node '/home/x/.pact/source/${sha}/gate/install.mjs' --release ${tag} --apply --commit ${sha}${hash ? ` --rendered-hash ${hash}` : ''}`,
+  'RESULT: pass',
+].join('\n');
 
-test('bootstrap: takes the highest tag named exactly v1.<n>.0, prints it, and ignores every other name', async t => {
+// PACT-238 C6
+test('bootstrap: defaults to the tag matching its own package version and refuses a 0-tag repo cleanly', async t => {
   const r = remote(t);
+  const sha110 = r.release('v1.1.0', { annotated: true });
   r.release('v1.2.0');
-  const sha = r.release('v1.10.0', { annotated: true });
-  for (const name of ['v1.99.1', 'v2.0.0', 'v1.011.0', 'evil-1.50.0', 'v1.60.0-rc1', 'xv1.70.0']) r.release(name);
-  const got = await run(t, r.url);
+  const got = await run(t, r.url, { pkgPath: makePkg(t, '1.1.0') });
   assert.equal(got.code, 0, got.out);
-  assert.match(got.out, new RegExp(`^Release: v1\\.10\\.0 \\(commit ${sha}\\)$`, 'm'));
-  assert.deepEqual(clones(got.home), [sha]);
+  assert.match(got.out, new RegExp(`^Release: v1\\.1\\.0 \\(commit ${sha110}\\)$`, 'm'));
+  assert.deepEqual(clones(got.home), [sha110]);
+
+  const empty = remote(t);
+  const none = await run(t, empty.url, { pkgPath: makePkg(t, '1.1.0') });
+  assert.equal(none.code, 1, none.out);
+  assert.match(none.out, /\[release-none\]/);
+  assert.equal(existsSync(join(none.home, '.pact')), false);
 });
 
-test('bootstrap: refuses when no release tag exists, and writes nothing', async t => {
-  const r = remote(t);
-  r.release('v2.0.0');
-  const got = await run(t, r.url);
+// PACT-238 C6
+test('bootstrap: refuses an unreadable or invalid package version before cloning or writing', async t => {
+  const bad = join(tempDir(t, 'pact-pkg-'), 'package.json');
+  writeFileSync(bad, '{"version": "0.1.0"}');
+  const got = await run(t, 'file:///nowhere-at-all', { pkgPath: bad });
   assert.equal(got.code, 1, got.out);
-  assert.match(got.out, /\[release-none\]/);
+  assert.match(got.out, /\[bootstrap-version\]/);
   assert.equal(existsSync(join(got.home, '.pact')), false);
+  const missing = await run(t, 'file:///nowhere-at-all', { pkgPath: join(tempDir(t, 'pact-pkg-'), 'missing.json') });
+  assert.equal(missing.code, 1, missing.out);
+  assert.match(missing.out, /\[bootstrap-version\]/);
 });
 
-test('bootstrap: runs the clone\'s install by its full path as a dry run, never with --apply, from the home folder', async t => {
+// PACT-238 C6
+test('bootstrap: runs the clone\'s install by its full path as a dry run, from the home folder, and refuses --channel/--apply/--yes/-y', async t => {
   const r = remote(t);
   const sha = r.release('v1.1.0');
-  // The bootstrap hands the install no NODE_OPTIONS.
   const got = await run(t, r.url, { env: { ...process.env, NODE_OPTIONS: '--no-warnings' } });
   assert.equal(got.ran.nodeOptions, null);
   assert.deepEqual(got.ran.argv, [join(source(got.home), sha, 'gate', 'install.mjs'), '--release', 'v1.1.0', '--home', got.home]);
   assert.equal(realpathSync.native(got.ran.cwd), realpathSync.native(got.home));
-  const refusedApply = await run(t, r.url, { argv: ['--default', '--apply'] });
-  assert.match(refusedApply.out, /\[bootstrap-args\]/);
-  assert.equal(refusedApply.ran, null);
+  for (const argv of [['--default', '--channel', 'beta'], ['--default', '--channel', 'stable'], ['--default', '--apply'], ['--default', '--yes'], ['--default', '-y']]) {
+    const refused = await run(t, r.url, { argv });
+    assert.equal(refused.code, 1, argv.join(' '));
+    assert.match(refused.out, /\[bootstrap-args\]/, argv.join(' '));
+    assert.equal(refused.ran, null);
+  }
 });
 
-test('PACT-302: --fetch is passed to the clone\'s dry run on the default choice, and refused twice or with --apply', async t => {
+// PACT-302, PACT-238 C6
+test('bootstrap: --fetch is passed to the dry run only, never to apply, and refused twice or with --apply', async t => {
   const r = remote(t);
   const sha = r.release('v1.1.0');
-  const got = await run(t, r.url, { argv: ['--default', '--fetch'] });
+  const got = await run(t, r.url, {
+    argv: ['--default', '--fetch'],
+    tty: true,
+    answer: 'yes',
+    env: { ...process.env, STUB_DRY_OUT: dryOutput('v1.1.0', sha), STUB_APPLY_OUT: 'RESULT: pass' },
+  });
   assert.equal(got.code, 0, got.out);
-  assert.deepEqual(got.ran.argv, [join(source(got.home), sha, 'gate', 'install.mjs'), '--release', 'v1.1.0', '--fetch', '--home', got.home]);
-  const plain = await run(t, r.url);
-  assert.equal(plain.ran.argv.includes('--fetch'), false);
+  assert.equal(got.runs.length, 2);
+  assert.equal(got.runs[0].argv.includes('--fetch'), true);
+  assert.equal(got.runs[1].argv.includes('--fetch'), false);
+  assert.equal(got.runs[1].argv.includes('--apply'), true);
+  assert.equal(got.runs[1].argv.includes('--rendered-hash'), true);
   for (const argv of [['--default', '--fetch', '--fetch'], ['--default', '--fetch', '--apply']]) {
     const bad = await run(t, r.url, { argv });
     assert.match(bad.out, /\[bootstrap-args\]/, argv.join(' '));
@@ -117,7 +186,6 @@ test('bootstrap: refuses a clone whose head is not the tag\'s commit, and delete
   assert.match(got.out, /\[release-head\]/);
   assert.equal(got.ran, null);
   assert.equal(existsSync(clone), false);
-  // A fresh clone too: a branch of the tag's name is what git clones, so the head is not the tag's commit.
   writeFileSync(join(r.dir, 'moved'), 'moved\n');
   git(r.dir, 'add', '-A');
   git(r.dir, 'commit', '-q', '-m', 'moved');
@@ -138,7 +206,7 @@ test('bootstrap: with no terminal and neither flag it refuses before it fetches 
 test('bootstrap: on a terminal with neither flag it asks, and runs the dry run on the default answer only', async t => {
   const r = remote(t);
   r.release('v1.1.0');
-  assert.notEqual((await run(t, r.url, { argv: [], tty: true, answer: '1' })).ran, null);
+  assert.notEqual((await run(t, r.url, { argv: [], tty: true, answers: ['1', 'no'] })).ran, null);
   for (const answer of ['', 'yes', '3']) {
     const got = await run(t, r.url, { argv: [], tty: true, answer });
     assert.match(got.out, /\[bootstrap-choice\]/, answer);
@@ -146,20 +214,20 @@ test('bootstrap: on a terminal with neither flag it asks, and runs the dry run o
   }
 });
 
-// PACT-105 C25: the builder choice runs the clone's builder and no install.
-test('bootstrap: the builder choice, asked or flagged, runs the clone\'s builder for the home folder on the example builder file, and never the install', async t => {
+// PACT-105 C25, PACT-238 C6: the builder choice runs the clone's builder and never prompts to apply.
+test('bootstrap: the builder choice, asked or flagged, runs the clone\'s builder and never prompts to apply', async t => {
   const r = remote(t);
   const sha = r.release('v1.1.0');
-  for (const how of [{ argv: [], tty: true, answer: '2' }, { argv: ['--builder'] }]) {
+  for (const how of [{ argv: [], tty: true, answer: '2' }, { argv: ['--builder'], tty: true, answer: 'yes' }]) {
     const got = await run(t, r.url, how);
     assert.equal(got.code, 0, got.out);
     const clone = join(source(got.home), sha);
     assert.equal(got.ran, null, 'no install ran');
     assert.deepEqual(got.built.argv, [join(clone, 'builder', 'build.mjs'), '--builder', join(clone, 'examples', 'pact-config', 'builder.json')]);
-    // The builder writes to the home folder it is told of, so --home reaches it as the home folder.
     assert.equal(got.built.home, got.home);
     assert.equal(got.built.nodeOptions, null);
     assert.match(got.out, /Nothing is installed yet/);
+    assert.equal(got.prompts.some(p => p.includes('Type y or yes to apply')), false);
   }
 });
 
@@ -199,8 +267,9 @@ test('bootstrap: keeps the last three clones it made, and no other folder is del
   mkdirSync(join(source(home), other), { recursive: true });
   const made = [];
   for (const n of [1, 2, 3, 4, 5]) {
-    made.push(r.release(`v1.${n}.0`));
-    assert.equal((await run(t, r.url, { home })).code, 0);
+    const tag = `v1.${n}.0`;
+    made.push(r.release(tag));
+    assert.equal((await run(t, r.url, { home, pkgPath: makePkg(t, `1.${n}.0`) })).code, 0);
   }
   assert.deepEqual(clones(home), [...made.slice(2), other].sort());
 });
@@ -220,7 +289,6 @@ test('bootstrap: a git planted in the folder it runs from, or on a package-folde
   const cwd = tempDir(t, 'pact-cwd-');
   const bin = join(cwd, 'node_modules', '.bin');
   mkdirSync(bin, { recursive: true });
-  // The planted program fails or leaves a mark: either shows it ran.
   const mark = join(cwd, 'planted-ran');
   for (const dir of [cwd, bin]) {
     if (WIN) copyFileSync(process.execPath, join(dir, 'git.exe'));
@@ -231,7 +299,6 @@ test('bootstrap: a git planted in the folder it runs from, or on a package-folde
   }
   const path = [bin, '.', '', process.env.PATH ?? process.env.Path].join(delimiter);
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^path$/i.test(k)));
-  // The test process stands in the planted folder, as the bootstrap does under npx, so a relative entry would find it.
   const was = process.cwd();
   process.chdir(cwd);
   let got;
@@ -255,104 +322,28 @@ test('bootstrap: run through a link to it, as a package\'s bin is, it still runs
   assert.match(r.stdout, /\[bootstrap-args\]/);
 });
 
-// PACT-105 decision 167 and PACT-117: beta releases, the stable default, the beta channel and an exact tag.
-const tagOf = out => /^Release: (\S+) /m.exec(out)?.[1] ?? null;
-
-test('bootstrap: by default it takes the highest stable release and never a beta, under either name', async t => {
+// PACT-238 C6: --release takes only stable semver tags vX.Y.Z with major >= 1.
+test('bootstrap: --release installs exactly the stable semver tag named and refuses beta/rc/malformed tags', async t => {
   const r = remote(t);
-  const stable = r.release('v1.2.0');
-  r.release('v1.3.0-rc.1');
-  r.release('v1.3.0-beta.1');
-  const got = await run(t, r.url);
-  assert.equal(got.code, 0, got.out);
-  assert.equal(tagOf(got.out), 'v1.2.0');
-  assert.deepEqual(clones(got.home), [stable]);
-  // Bad case: with only betas the default finds no release rather than taking one.
-  const only = remote(t);
-  only.release('v1.1.0-rc.1');
-  only.release('v1.1.0-beta.1');
-  const none = await run(t, only.url);
-  assert.match(none.out, /\[release-none\]/);
-  assert.equal(none.ran, null);
-  assert.equal(existsSync(join(none.home, '.pact')), false);
-});
-
-// The pact's own order within a minor, not semver's: every -rc, then every -beta, then the stable release.
-const ORDER = ['v1.1.0-rc.1', 'v1.1.0-rc.3', 'v1.1.0-beta.1', 'v1.1.0-beta.2', 'v1.1.0', 'v1.2.0-rc.9', 'v1.2.0-beta.1'];
-
-// PACT-117 C1
-test('bootstrap: ranks -rc below -beta below the stable release, by minor first, in any listing order', async () => {
-  const { pickRelease } = await boot();
-  const line = tag => `${String(ORDER.indexOf(tag)).repeat(40)}\trefs/tags/${tag}`;
-  const pick = tags => pickRelease(tags.map(line).join('\n'), { channel: 'beta', release: null })?.tag;
-  for (const [i, lower] of ORDER.entries()) {
-    for (const higher of ORDER.slice(i + 1)) for (const pair of [[lower, higher], [higher, lower]]) assert.equal(pick(pair), higher, pair.join(' then '));
-  }
-});
-
-test('bootstrap: --channel beta takes the newest release, by number, and a stable release outranks its own betas', async t => {
-  const r = remote(t);
-  r.release('v1.2.0');
-  r.release('v1.3.0-beta.2');
-  const beta10 = r.release('v1.3.0-beta.10', { annotated: true });
-  const beta = ['--default', '--channel', 'beta'];
-  const first = await run(t, r.url, { argv: beta });
-  assert.equal(tagOf(first.out), 'v1.3.0-beta.10');
-  assert.deepEqual(clones(first.home), [beta10]);
-  const stable = r.release('v1.3.0');
-  const second = await run(t, r.url, { argv: beta });
-  assert.equal(tagOf(second.out), 'v1.3.0');
-  assert.deepEqual(clones(second.home), [stable]);
-  // Bad case: a newer beta beats an older stable on beta, and the stable channel still ignores it.
-  r.release('v1.4.0-beta.1');
-  assert.equal(tagOf((await run(t, r.url, { argv: beta })).out), 'v1.4.0-beta.1');
-  assert.equal(tagOf((await run(t, r.url, { argv: ['--default', '--channel', 'stable'] })).out), 'v1.3.0');
-});
-
-test('bootstrap: --release installs exactly the tag named, stable, beta or legacy -rc, and never a higher one', async t => {
-  const r = remote(t);
-  const old = r.release('v1.2.0');
-  const rc = r.release('v1.3.0-rc.1');
-  const beta = r.release('v1.3.0-beta.1');
+  const old = r.release('v1.2.1');
   r.release('v1.4.0');
-  const exact = await run(t, r.url, { argv: ['--default', '--release', 'v1.2.0'] });
-  assert.equal(tagOf(exact.out), 'v1.2.0');
-  assert.deepEqual(exact.ran.argv.slice(1, 3), ['--release', 'v1.2.0']);
+  const exact = await run(t, r.url, { argv: ['--default', '--release', 'v1.2.1'], pkgPath: makePkg(t, '1.4.0') });
+  assert.equal(tagOf(exact.out), 'v1.2.1');
+  assert.deepEqual(exact.ran.argv.slice(1, 3), ['--release', 'v1.2.1']);
   assert.deepEqual(clones(exact.home), [old]);
-  for (const [tag, commit] of [['v1.3.0-rc.1', rc], ['v1.3.0-beta.1', beta]]) {
-    const got = await run(t, r.url, { argv: ['--default', '--release', tag] });
-    assert.equal(tagOf(got.out), tag);
-    assert.deepEqual(got.ran.argv.slice(1, 3), ['--release', tag]);
-    assert.deepEqual(clones(got.home), [commit]);
-  }
-  // Bad case: a tag that does not exist is refused, though higher releases exist, and nothing is written.
-  for (const missing of ['v1.9.0', 'v1.3.0-beta.2', 'v1.3.0']) {
-    const got = await run(t, r.url, { argv: ['--default', '--release', missing] });
-    assert.equal(got.code, 1, missing);
-    assert.match(got.out, /\[release-none\]/, missing);
-    assert.equal(got.ran, null);
-    assert.equal(existsSync(join(got.home, '.pact')), false);
-  }
-});
 
-test('bootstrap: refuses a bad channel, a bad or major tag, both together, or a repeat, before it fetches or writes anything', async t => {
+  const missing = await run(t, r.url, { argv: ['--default', '--release', 'v2.0.0'] });
+  assert.equal(missing.code, 1);
+  assert.match(missing.out, /\[release-none\]/);
+
   for (const argv of [
-    ['--default', '--channel', 'gamma'],
-    ['--default', '--channel'],
-    ['--default', '--channel', 'beta', '--channel', 'beta'],
-    ['--default', '--release', 'v2.0.0'],
-    ['--default', '--release', 'v2.1.0-rc.1'],
+    ['--default', '--release', 'v0.1.0'],
     ['--default', '--release', 'v1.2'],
-    ['--default', '--release', 'v1.2.1'],
-    ['--default', '--release', 'v1.2.0-rc1'],
-    ['--default', '--release', 'v1.2.0-rc.0'],
-    ['--default', '--release', 'v2.1.0-beta.1'],
-    ['--default', '--release', 'v1.2.0-beta1'],
-    ['--default', '--release', 'v1.2.0-beta.0'],
+    ['--default', '--release', 'v1.2.0-rc.1'],
+    ['--default', '--release', 'v1.2.0-beta.1'],
     ['--default', '--release', 'v1.2.0-alpha.1'],
     ['--default', '--release', 'main'],
     ['--default', '--release'],
-    ['--default', '--channel', 'beta', '--release', 'v1.1.0'],
     ['--default', '--release', 'v1.1.0', '--release', 'v1.1.0'],
   ]) {
     const got = await run(t, 'file:///nowhere-at-all', { argv });
@@ -363,13 +354,113 @@ test('bootstrap: refuses a bad channel, a bad or major tag, both together, or a 
   }
 });
 
-test('bootstrap: a major release is never taken, by default, on the beta channel or by name', async t => {
+// PACT-238 C6: planInteractiveApply fails closed on every non-ready condition.
+test('planInteractiveApply: accepts exact ready tail and fails closed on every stop, mismatch, or missing Linux D-Bus', async () => {
+  const { planInteractiveApply } = await boot();
+  const sha = 'b'.repeat(40);
+  const rel = { tag: 'v1.1.0', commit: sha };
+  assert.deepEqual(
+    planInteractiveApply(dryOutput('v1.1.0', sha, { promptLine: 'Prompt: ready (warnings: 2, security-defaults: yes, identity: no)' }), rel),
+    { eligible: true, renderedHash: HASH, warnings: 2, securityDefaults: true, identity: false },
+  );
+  assert.deepEqual(
+    planInteractiveApply(dryOutput('v1.1.0', sha, { promptLine: 'Prompt: ready (warnings: 1, security-defaults: no, identity: yes)' }), rel, { platform: 'linux', env: { DBUS_SESSION_BUS_ADDRESS: 'unix:path=/tmp/bus' } }),
+    { eligible: true, renderedHash: HASH, warnings: 1, securityDefaults: false, identity: true },
+  );
+  assert.deepEqual(
+    planInteractiveApply(dryOutput('v1.1.0', sha, { promptLine: 'Prompt: ready (warnings: 1, security-defaults: no, identity: yes)' }), rel, { platform: 'linux', env: {} }),
+    { eligible: false },
+  );
+  for (const [label, out] of [
+    ['missing Prompt line', dryOutput('v1.1.0', sha, { promptLine: null })],
+    ['Prompt skip', dryOutput('v1.1.0', sha, { promptLine: 'Prompt: skip (drift; warnings: 0, security-defaults: no, identity: no)' })],
+    ['wrong tag in apply line', dryOutput('v1.2.0', sha)],
+    ['wrong commit in apply line', dryOutput('v1.1.0', 'c'.repeat(40))],
+    ['drift nonzero', dryOutput('v1.1.0', sha, { drift: 'Drift: 1' })],
+    ['dirty tree', dryOutput('v1.1.0', sha, { workingTree: 'Working tree: DIRTY (1 path(s))' })],
+    ['nothing to do', dryOutput('v1.1.0', sha, { extra: ['Nothing to do.'] })],
+    ['refused line', dryOutput('v1.1.0', sha, { extra: ['REFUSED: something'] })],
+    ['trailing text on apply line', `${dryOutput('v1.1.0', sha).replace('RESULT: pass', '')}extra\nRESULT: pass`],
+  ]) {
+    assert.deepEqual(planInteractiveApply(out, rel), { eligible: false }, label);
+  }
+});
+
+// PACT-238 C6: interactive prompt wording, y/yes gate (case-insensitive, trimmed), and non-TTY/skip fallbacks.
+test('bootstrap: prompts once naming warnings, SECURITY DEFAULTS, and agent-identity; applies on y or yes in any case', async t => {
   const r = remote(t);
-  const one = r.release('v1.1.0');
-  r.release('v2.0.0');
-  r.release('v2.1.0-rc.1');
-  r.release('v2.1.0-beta.1');
-  const beta = await run(t, r.url, { argv: ['--default', '--channel', 'beta'] });
-  assert.equal(tagOf(beta.out), 'v1.1.0');
-  assert.deepEqual(clones(beta.home), [one]);
+  const sha = r.release('v1.1.0');
+  const warnRun = await run(t, r.url, {
+    tty: true,
+    answer: 'yes',
+    env: { ...process.env, DBUS_SESSION_BUS_ADDRESS: 'unix:path=/tmp/bus', STUB_DRY_OUT: dryOutput('v1.1.0', sha, { promptLine: 'Prompt: ready (warnings: 2, security-defaults: yes, identity: yes)' }), STUB_APPLY_OUT: 'RESULT: pass' },
+  });
+  assert.equal(warnRun.code, 0, warnRun.out);
+  assert.equal(warnRun.prompts.length, 1);
+  assert.match(warnRun.prompts[0], /2 warnings shown above, including SECURITY DEFAULTS; apply also runs the agent-identity step using your gh login/);
+  assert.match(warnRun.out, /^Running dry run for v1\.1\.0; this can take a few minutes\.\.\.$/m);
+  assert.match(warnRun.out, /^Applying v1\.1\.0 \(commit [0-9a-f]{40}\); this can take a few minutes\.\.\.$/m);
+  assert.equal(warnRun.runs.length, 2);
+
+  for (const ans of ['y', 'Y', 'YES', ' yes ']) {
+    const accepted = await run(t, r.url, {
+      tty: true,
+      answer: ans,
+      env: { ...process.env, STUB_DRY_OUT: dryOutput('v1.1.0', sha), STUB_APPLY_OUT: 'RESULT: pass' },
+    });
+    assert.equal(accepted.code, 0, accepted.out);
+    assert.equal(accepted.runs.length, 2, `answer=${ans}`);
+  }
+
+  for (const ans of ['', 'no', 'n', 'yeah', 'yes please']) {
+    const declined = await run(t, r.url, {
+      tty: true,
+      answer: ans,
+      env: { ...process.env, STUB_DRY_OUT: dryOutput('v1.1.0', sha), STUB_APPLY_OUT: 'RESULT: pass' },
+    });
+    assert.equal(declined.code, 0, declined.out);
+    assert.equal(declined.runs.length, 1, `answer=${ans}`);
+    assert.match(declined.out, /Dry run only\. Nothing was changed\./);
+  }
+
+  const nonTty = await run(t, r.url, {
+    tty: false,
+    answer: 'yes',
+    env: { ...process.env, STUB_DRY_OUT: dryOutput('v1.1.0', sha) },
+  });
+  assert.equal(nonTty.code, 0, nonTty.out);
+  assert.equal(nonTty.prompts.length, 0);
+  assert.equal(nonTty.runs.length, 1);
+
+  const skipped = await run(t, r.url, {
+    tty: true,
+    answer: 'yes',
+    env: { ...process.env, STUB_DRY_OUT: dryOutput('v1.1.0', sha, { promptLine: 'Prompt: skip (behind; warnings: 1, security-defaults: no, identity: no)' }) },
+  });
+  assert.equal(skipped.code, 0, skipped.out);
+  assert.equal(skipped.prompts.length, 0);
+  assert.equal(skipped.runs.length, 1);
+});
+
+// PACT-238 C6: interrupted apply prints bootstrap-apply-interrupted on all OSes; RESULT: refused stays as printed.
+test('bootstrap: an interrupted apply prints bootstrap-apply-interrupted and exits 1, while RESULT: refused is kept', async t => {
+  const r = remote(t);
+  const sha = r.release('v1.1.0');
+  const killed = await run(t, r.url, {
+    tty: true,
+    answer: 'yes',
+    env: { ...process.env, STUB_DRY_OUT: dryOutput('v1.1.0', sha), STUB_KILL_APPLY: 'SIGTERM' },
+  });
+  assert.equal(killed.code, 1, killed.out);
+  assert.match(killed.out, /\[bootstrap-apply-interrupted\]/);
+  assert.match(killed.out, /^NEXT: /m);
+
+  const refused = await run(t, r.url, {
+    tty: true,
+    answer: 'yes',
+    env: { ...process.env, STUB_DRY_OUT: dryOutput('v1.1.0', sha), STUB_APPLY_OUT: 'REFUSED: drift\nNEXT: fix drift\nRESULT: refused', STUB_APPLY_EXIT: '1' },
+  });
+  assert.equal(refused.code, 1, refused.out);
+  assert.doesNotMatch(refused.out, /\[bootstrap-apply-interrupted\]/);
+  assert.match(refused.out, /REFUSED: drift/);
 });

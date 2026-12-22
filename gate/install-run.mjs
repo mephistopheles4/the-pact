@@ -26,7 +26,11 @@ import { FOLD_CASE } from './paths.mjs';
 let ctx;
 let exitCode = 0;
 let running = false;
-const say = s => ctx.write(`${s}\n`);
+let warnCount = 0;
+const say = s => {
+  if (/^\s*WARN:/.test(s)) warnCount += 1;
+  ctx.write(`${s}\n`);
+};
 const live = (root, rel) => join(root, ...rel.split('/'));
 let gateLines = [];
 
@@ -912,6 +916,20 @@ async function main() {
 
   if (!opts.apply) {
     await writeReview();
+    if (opts.release !== null) {
+      const stops = [
+        ...(drift.length > 0 ? ['drift'] : []),
+        ...(behind !== null ? ['behind'] : []),
+        ...(unrecorded.length > 0 ? ['unrecorded'] : []),
+        ...(run.dirty > 0 ? ['dirty'] : []),
+        ...(settingsRel !== null && liveSettings === null ? ['settings'] : []),
+        ...(folder.link ? ['backups-link'] : []),
+        ...(folder.staging.length > 0 ? ['backups-staging'] : []),
+        ...(ghProviders.length > 0 && findProgram('gh', ctx.env, process.platform) === null ? ['identity-gh'] : []),
+        ...(nothing ? ['nothing'] : []),
+      ];
+      say(core.dryRunPromptLine({ stops, warnings: warnCount, securityDefaults: securityLine !== null, identity: ghProviders.length > 0 }));
+    }
     say("Dry run only. After the owner's go-ahead, run:");
     say(`  ${core.applyLine(opts.paths, commit, configApplies ? boundHash : null, process.platform, releaseFrom())}`);
     say('RESULT: pass');
@@ -1198,6 +1216,7 @@ export async function run(caller) {
   running = true;
   ctx = caller;
   exitCode = 0;
+  warnCount = 0;
   gateLines = [];
   writing = false;
   backupStarted = false;

@@ -506,7 +506,7 @@ export function nextFor(rule) {
  */
 export function nextForRun(rule, { release, home }) {
   if (rule !== 'deps-not-cached' || release === null) return nextFor(rule);
-  return `NEXT: npm's cache lacks a package pact/deps pins. Read the registry line above; if it is the registry you mean to fetch from, run the command again with --fetch, from your home folder: npx github:mephistopheles4/the-pact#semver:^1 --default --fetch --release ${release}${home === null ? '' : ` --home '${home}'`}`;
+  return `NEXT: npm's cache lacks a package pact/deps pins. Read the registry line above; if it is the registry you mean to fetch from, run the command again with --fetch, from your home folder: npx @mephistopheles4/the-pact@${release.slice(1)} --default --fetch${home === null ? '' : ` --home '${home}'`}`;
 }
 
 /** The NEXT line for a failure that is no refusal of the install's own: the install's code failed while it ran. */
@@ -549,8 +549,10 @@ const FLAGS = new Set(['--apply', '--fetch']);
 const VALUED = new Set(['--commit', '--rendered-hash', '--home', '--review-folder', '--project-folder', '--release']);
 const PATH_OPTIONS = ['--home', '--review-folder', '--project-folder'];
 const SAFE_PATH = /^[A-Za-z0-9 ._\-:\\/]+$/;
-// A release tag, named exactly v1.<n>.0 (stable), v1.<n>.0-beta.<k> (beta) or the legacy v1.<n>.0-rc.<k>.
-const RELEASE_RE = /^v1\.(0|[1-9]\d{0,8})\.0(?:-(beta|rc)\.([1-9]\d{0,8}))?$/;
+// A stable release tag (vX.Y.Z, major >= 1) accepted by --release, and the wider record pattern
+// kept read-only so existing ~/.pact/install.json records from legacy v1.<n>.0-(beta|rc).<k> installs still load.
+const STABLE_RELEASE_RE = /^v([1-9]\d{0,8})\.(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})$/;
+const RECORD_RELEASE_RE = /^v([1-9]\d{0,8})\.(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})(?:-(beta|rc)\.([1-9]\d{0,8}))?$/;
 
 /**
  * The command line, strictly (S4): known options only, spelled exactly, each
@@ -588,7 +590,7 @@ export function parseArgs(argv, platform) {
     if (!SAFE_PATH.test(v) || (win && v.indexOf(':', 2) >= 0)) refuse('path-chars', `${opt} holds a character the install does not take in a path: only letters, digits, spaces and . _ - : \\ / are taken. Use a folder whose full path holds only those.`);
   }
   // The bootstrap names the release it cloned, so the record holds it.
-  if (given.has('--release') && !RELEASE_RE.test(given.get('--release'))) refuse('args-release', '--release takes a release tag, such as v1.1.0 or v1.2.0-beta.1.');
+  if (given.has('--release') && !STABLE_RELEASE_RE.test(given.get('--release'))) refuse('args-release', '--release takes a stable release tag, such as v1.1.0.');
   if (given.has('--review-folder') && given.has('--project-folder')) refuse('args-review-project', '--review-folder is for a home install; a project install writes no review output.');
   if (given.has('--apply') && given.has('--fetch')) refuse('args-fetch-apply', '--fetch is for the dry run: it lets npm fetch what its cache lacks.');
   if (given.has('--apply') && !given.has('--commit')) refuse('args-apply-commit', '--apply needs --commit with the full commit id the dry run printed.');
@@ -672,6 +674,19 @@ export function parseReachable(bytes, commit) {
 }
 
 /**
+ * The fixed machine-readable line a home release dry run prints right before the
+ * "Dry run only." footer, so the bootstrap knows whether to offer an
+ * interactive TTY apply prompt without scraping human-readable warning text.
+ * @param {{ stops: string[], warnings: number, securityDefaults: boolean, identity: boolean }} info
+ * @returns {string}
+ */
+export function dryRunPromptLine({ stops, warnings, securityDefaults, identity }) {
+  const sorted = [...new Set(stops)].sort();
+  const tail = `warnings: ${warnings}, security-defaults: ${securityDefaults ? 'yes' : 'no'}, identity: ${identity ? 'yes' : 'no'}`;
+  return sorted.length === 0 ? `Prompt: ready (${tail})` : `Prompt: skip (${sorted.join(', ')}; ${tail})`;
+}
+
+/**
  * The warning that this install is behind the last one, or null.
  * A checkout (`release` null) is checked against the last install's
  * commit: none with no record, at that commit, or when it is in this commit's
@@ -684,10 +699,10 @@ export function behindLine(recordCommit, commit, reachable, release = null, reco
   if (recordCommit === null) return null;
   const last = recordCommit.toLowerCase();
   if (release !== null && recordRelease !== null) {
-    // By number: the minor, then every -rc below every -beta below the stable release, then k.
+    // By number: major, minor, patch, then every -rc below every -beta below the stable release, then k.
     const rank = tag => {
-      const m = RELEASE_RE.exec(tag);
-      return [Number(m[1]), { rc: 0, beta: 1 }[m[2]] ?? 2, Number(m[3] ?? 0)];
+      const m = RECORD_RELEASE_RE.exec(tag);
+      return [Number(m[1]), Number(m[2]), Number(m[3]), { rc: 0, beta: 1 }[m[4]] ?? 2, Number(m[5] ?? 0)];
     };
     const [a, b] = [rank(release), rank(recordRelease)];
     const i = a.findIndex((v, at) => v !== b[at]);
@@ -796,7 +811,7 @@ export function parseRecord(text) {
     autoCompactWindow: typeof recordedWindow === 'number' && compactWindowOk(recordedWindow) && recordedWindow > 0 ? recordedWindow : null,
     commit: psString(commit),
     digest: typeof digest === 'string' && /^[0-9a-f]{12}$/.test(digest) ? digest : null,
-    release: typeof release === 'string' && RELEASE_RE.test(release) ? release : null,
+    release: typeof release === 'string' && RECORD_RELEASE_RE.test(release) ? release : null,
     files: files.map(e => ({ harness: typeof ci(e, 'harness') === 'string' ? ci(e, 'harness') : null, path: typeof ci(e, 'path') === 'string' ? ci(e, 'path') : null, sha256: psString(ci(e, 'sha256')) })),
     config,
     gate: truthy(ci(doc, 'gate')) ? asList(ci(doc, 'gate')).map(g => [psString(ci(g, 'path')), psString(ci(g, 'sha256'))]) : [],
