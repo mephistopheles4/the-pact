@@ -1,43 +1,27 @@
-// PACT-105 C23 and PACT-117 C2 to C4: what the release job's one script does,
-// run as the workflow writes it, and what the owner's promote command does,
-// both against a local stand-in for GitHub's API.
+// PACT-117 C2 to C4: what the owner's promote command does against a local
+// stand-in for GitHub's API. Beta-tagger tests were removed with the beta
+// workflow in PACT-238 T1; promote tests stay until T3.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { tokenFor } from '../release-promote.mjs';
 import { REPO } from './text.mjs';
-import { tempDir } from './tree.mjs';
 
-const WORKFLOW = join(REPO, '.github', 'workflows', 'release.yml');
 const PROMOTE = join(REPO, 'gate', 'release-promote.mjs');
 const sha = c => c.repeat(40);
 
-/** The script of the workflow's one run block. */
-function script() {
-  const src = readFileSync(WORKFLOW, 'utf8').replace(/\r\n/g, '\n');
-  const parts = src.split('\n        run: |\n');
-  assert.equal(parts.length, 2, 'one run block, in the one job');
-  // The block ends at the first line indented less than the script.
-  const lines = parts[1].split('\n');
-  const end = lines.findIndex(l => l.trim() !== '' && !l.startsWith(' '.repeat(10)));
-  return (end < 0 ? lines : lines.slice(0, end)).map(l => l.slice(10)).join('\n');
-}
-
 /**
- * One run of the workflow's script, or with `job: 'promote'` of the owner's
- * command, `node gate/release-promote.mjs <beta>`. `tips` are main's tip at each read, the last one
- * repeating; `refs` maps a tag name to its object; `tags` an annotated tag
- * object's id to the commit it names. Returns the code, the output, every tag
- * the script created and the tokens it sent.
+ * One run of the owner's command, `node gate/release-promote.mjs <beta>`.
+ * `refs` maps a tag name to its object; `tags` an annotated tag object's id to
+ * the commit it names. Returns the code, the output, every tag the script
+ * created and the tokens it sent.
  */
-async function release(t, { tips = [sha('a')], refs = {}, tags = {}, head = sha('a'), token = 'test-token', fail = null, job = 'beta', beta = '', compare = 'ahead' } = {}) {
+async function promote(t, beta, { refs = {}, tags = {}, token = 'test-token', fail = null, compare = 'ahead' } = {}) {
   const created = [];
   const requests = [];
   const sent = new Set();
-  let reads = 0;
   const server = createServer((req, res) => {
     let body = '';
     req.on('data', d => (body += d));
@@ -47,7 +31,6 @@ async function release(t, { tips = [sha('a')], refs = {}, tags = {}, head = sha(
       requests.push(`${req.method} ${path}`);
       const answer = (status, doc) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(doc));
       if (fail && path.startsWith(fail)) return answer(500, {});
-      if (req.method === 'GET' && path === 'git/ref/heads/main') return answer(200, { object: { type: 'commit', sha: tips[Math.min(reads++, tips.length - 1)] } });
       if (req.method === 'GET' && path === 'git/matching-refs/tags/v1.') return answer(200, Object.entries(refs).map(([name, object]) => ({ ref: `refs/tags/${name}`, object })));
       // The comparison of a beta's commit with main answers the status the test gives.
       if (req.method === 'GET' && /^compare\/[0-9a-f]{40}\.\.\.main$/.test(path)) return answer(200, { status: compare });
@@ -66,19 +49,10 @@ async function release(t, { tips = [sha('a')], refs = {}, tags = {}, head = sha(
   const api = { GITHUB_API_URL: `http://127.0.0.1:${server.address().port}`, GITHUB_REPOSITORY: 'o/r' };
   const env = { ...process.env, ...api };
   delete env.NODE_OPTIONS;
-  let args;
-  if (job === 'promote') {
-    // The owner's command reads the token from GH_TOKEN, and never from the workflow's variables.
-    delete env.TOKEN;
-    env.GH_TOKEN = token;
-    args = [PROMOTE, beta];
-  } else {
-    const file = join(tempDir(t, 'pact-release-'), 'step');
-    writeFileSync(file, script());
-    Object.assign(env, { TOKEN: token, HEAD_SHA: head });
-    args = [file];
-  }
-  const child = spawn(process.execPath, args, { env, timeout: 60_000 });
+  // The owner's command reads the token from GH_TOKEN, and never from the workflow's variables.
+  delete env.TOKEN;
+  env.GH_TOKEN = token;
+  const child = spawn(process.execPath, [PROMOTE, beta], { env, timeout: 60_000 });
   let out = '';
   for (const s of [child.stdout, child.stderr]) s.on('data', d => (out += d));
   const code = await new Promise(done => child.on('close', done));
@@ -86,64 +60,6 @@ async function release(t, { tips = [sha('a')], refs = {}, tags = {}, head = sha(
 }
 
 const commit = c => ({ type: 'commit', sha: sha(c) });
-const BETA_ONLY = /^refs\/tags\/v1\.\d+\.0-beta\.\d+$/;
-
-test('release job: on a push with no stable release or beta yet it tags main\'s tip v1.1.0-beta.1, with the token it was handed', async t => {
-  const got = await release(t);
-  assert.equal(got.code, 0, got.out);
-  assert.deepEqual(got.created, [{ ref: 'refs/tags/v1.1.0-beta.1', sha: sha('a') }]);
-  assert.deepEqual(got.sent, ['Bearer test-token']);
-  // A legacy -rc does not count toward the beta's number.
-  const legacy = await release(t, { refs: { 'v1.1.0-rc.1': commit('b'), 'v1.1.0-rc.3': commit('c') } });
-  assert.deepEqual(legacy.created, [{ ref: 'refs/tags/v1.1.0-beta.1', sha: sha('a') }], legacy.out);
-});
-
-test('release job: a push numbers the next minor after the highest stable release, and counts betas of that minor, ignoring other names', async t => {
-  const refs = { 'v1.2.0': commit('b'), 'v1.10.0': commit('c'), 'v1.12.0-beta.9': commit('b'), 'v1.11.0-beta.1': commit('b'), 'v1.11.0-beta.3': commit('c'), 'v1.11.0-rc.7': commit('c'), 'v1.99.1': commit('d'), 'v1.011.0': commit('d'), 'v1.50.0-beta1': commit('d'), 'v1.11.0-beta.03': commit('d') };
-  const got = await release(t, { refs });
-  assert.deepEqual(got.created, [{ ref: 'refs/tags/v1.11.0-beta.4', sha: sha('a') }], got.out);
-  // Bad case: betas of a minor already released do not count toward the next one.
-  const next = await release(t, { refs: { 'v1.3.0': commit('b'), 'v1.3.0-beta.7': commit('c') } });
-  assert.deepEqual(next.created, [{ ref: 'refs/tags/v1.4.0-beta.1', sha: sha('a') }], next.out);
-});
-
-test('release job: a push never makes a stable tag, an -rc or a major, whatever the tags hold', async t => {
-  for (const refs of [{}, { 'v1.1.0': commit('b') }, { 'v1.1.0-rc.1': commit('b') }, { 'v1.1.0-beta.1': commit('b') }, { 'v2.0.0': commit('b'), 'v1.4.0-rc.2': commit('c') }]) {
-    const got = await release(t, { refs });
-    assert.equal(got.created.length, 1, got.out);
-    assert.match(got.created[0].ref, BETA_ONLY, JSON.stringify(refs));
-  }
-});
-
-test('release job: tags nothing when the run\'s commit is not main\'s tip', async t => {
-  const got = await release(t, { head: sha('b') });
-  assert.equal(got.code, 0, got.out);
-  assert.deepEqual(got.created, []);
-});
-
-test('release job: tags nothing when main moves between its first read and the tag', async t => {
-  const got = await release(t, { tips: [sha('a'), sha('b')] });
-  assert.equal(got.code, 0, got.out);
-  assert.deepEqual(got.created, []);
-});
-
-test('release job: tags nothing when a release or beta already points at the commit, an annotated one included', async t => {
-  assert.deepEqual((await release(t, { refs: { 'v1.1.0': commit('a') } })).created, []);
-  assert.deepEqual((await release(t, { refs: { 'v1.2.0-beta.1': commit('a') } })).created, []);
-  assert.deepEqual((await release(t, { refs: { 'v1.2.0-rc.1': commit('a') } })).created, []);
-  assert.deepEqual((await release(t, { refs: { 'v1.1.0': { type: 'tag', sha: sha('e') } }, tags: { [sha('e')]: sha('a') } })).created, []);
-});
-
-test('release job: fails and tags nothing with no token, a malformed commit or a failed read', async t => {
-  for (const plant of [{ token: '' }, { head: 'main' },{ fail: 'git/matching-refs' }, { fail: 'git/ref/heads/main' }]) {
-    const got = await release(t, plant);
-    assert.equal(got.code, 1, `${JSON.stringify(plant)} ${got.out}`);
-    assert.deepEqual(got.created, []);
-    assert.doesNotMatch(got.out, /test-token/);
-  }
-});
-
-const promote = (t, beta, more = {}) => release(t, { job: 'promote', beta, ...more });
 
 test('promote command: tags the named beta\'s commit with its stable release, an annotated or legacy -rc one included, with the token it was given', async t => {
   const refs = { 'v1.1.0': commit('b'), 'v1.2.0-beta.1': commit('c'), 'v1.2.0-beta.2': commit('d') };
