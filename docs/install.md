@@ -645,10 +645,7 @@ parts:
   is off unless you turn it on: list its name in the `tools` key of
   `~/.pact/config.json`, as `"tools": ["poster"]`, or tick it under
   Pact tools in the builder's Settings. A preset or a shared builder file
-  never turns one on. Of the opt-in tools only `cleaner` can be turned on as an
-  [easy ask](adr/0212-easy-asks-are-a-closed-list.md): each of the others can send
-  or fetch off the machine, or holds an identity. A change to any other
-  configuration key is never one. Each tool that is on gets a `WARN` line, word for word:
+  never turns one on. Each tool that is on gets a `WARN` line, word for word:
 
   ```text
     WARN: the user configuration turns on the pact tool poster; it installs to .pact/tools/poster.mjs and posts and edits on GitHub as your gh account. Permission rules on gh commands don't see its calls, and its scan is a backstop, not a guarantee.
@@ -658,7 +655,7 @@ parts:
 
   The `password-manager` setting in `settings` is the manager signet's setup uses when you don't name one: `proton-pass`, the default, or `1password`. It is the machine's only: a project file that sets it is refused, and any other value refuses the dry run with `config-value`. signet's line is the same either way, since each provider uses the manager it was set up with.
 
-  `signet` installs the key store, `.pact/tools/keystore.mjs`, beside it. It fetches from your password manager and holds an identity per provider, so turning it on is never an easy ask. After the apply, run its `setup` yourself, in your own terminal, for each provider you use ([signet.md](signet.md)). With `agent-identity` on and `signet` not in `tools`, the dry run prints one `INFO` line saying how to turn it on.
+  `signet` installs the key store, `.pact/tools/keystore.mjs`, beside it. It fetches from your password manager and holds an identity per provider, so turn it on yourself. After the apply, run its `setup` yourself, in your own terminal, for each provider you use ([signet.md](signet.md)). With `agent-identity` on and `signet` not in `tools`, the dry run prints one `INFO` line saying how to turn it on.
 
   `agent-identity` in `settings` is a switch, not a tool. While it is on, or
   while an apply turns it off, the dry run prints an `Agent identity:` block:
