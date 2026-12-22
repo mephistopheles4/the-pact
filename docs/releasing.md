@@ -30,7 +30,7 @@ Check these before a release. None is in the repository's files.
 
 | Setting | Value |
 | --- | --- |
-| Merging pull requests | squash only, titled from the pull request (`PR_TITLE`) |
+| Merging pull requests | a squash merge takes the pull request's title (`PR_TITLE`) |
 | Ruleset `main` | requires a pull request with code owner review, and the `gate`, `gate-windows` and `pr-title` checks |
 | Ruleset `tags: only the owner creates` | every tag, nothing excluded |
 | Ruleset `tags: never move or delete` | every tag, no bypass |
