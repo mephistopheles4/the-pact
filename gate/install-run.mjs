@@ -604,9 +604,15 @@ async function main() {
   try {
     lstatSync(agCli);
     agCliExists = true;
-    agCliPlain = statSync(agCli).isFile();
   } catch (e) {
     if (/** @type {NodeJS.ErrnoException} */ (e).code !== 'ENOENT') agCliPlain = false;
+  }
+  if (agCliExists && agCliPlain) {
+    try {
+      agCliPlain = statSync(agCli).isFile();
+    } catch {
+      agCliPlain = false;
+    }
   }
   const agCliBytes = agCliPlain && agCliExists ? io.readOptional(agCli) : null;
   /** @type {Array<[string[], (g: unknown) => boolean]>} */

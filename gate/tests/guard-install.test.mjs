@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import * as core from '../install-core.mjs';
@@ -1035,6 +1035,31 @@ test('PACT-370: poster rule writes to both files, keeps owner athanor rules, rem
   passed(badDry);
   assert.match(badDry.stdout, /WARN: .*antigravity-cli\/settings\.json is not a valid JSON object/, badDry.out);
   assert.equal(readFileSync(at(h, core.AG_CLI_SETTINGS), 'utf8'), '{ not json');
+});
+
+// PACT-370 (decision 805): a dangling symlink at settings.json must warn and stay untouched on dry run and apply.
+test('PACT-370: a dangling symlink at settings.json warns and stays untouched on dry run and apply', async t => {
+  const repo = ghRepo(t, { gate: true });
+  const h = await seedIdentityHome(t);
+  const cliDir = join(h, '.gemini', 'antigravity-cli');
+  const cliPath = at(h, core.AG_CLI_SETTINGS);
+  mkdirSync(cliDir, { recursive: true });
+  let linked = false;
+  try {
+    symlinkSync(join(h, 'does-not-exist.json'), cliPath);
+    linked = true;
+  } catch {
+    linked = false;
+  }
+  if (!linked) return t.skip('symlinks are not permitted on this host');
+  config(h, { tools: ['poster'] });
+  const dry = await installInProcess(repo, h, { env: NO_SESSION });
+  passed(dry);
+  assert.match(dry.stdout, /WARN: .*antigravity-cli\/settings\.json is not a valid JSON object/, dry.out);
+  assert.equal(lstatSync(cliPath).isSymbolicLink(), true, 'dangling symlink kept after dry run');
+  passed(await applyBoundInProcess(repo, h, { env: NO_SESSION }));
+  assert.equal(lstatSync(cliPath).isSymbolicLink(), true, 'dangling symlink kept after apply');
+  assert.equal(existsSync(join(h, 'does-not-exist.json')), false, 'dangling target not created');
 });
 
 // PACT-350 C1, C2: Codex runs the cleaner's show, and nothing else of it, outside its sandbox while the cleaner is on.

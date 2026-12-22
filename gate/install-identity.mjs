@@ -288,9 +288,15 @@ export function identityStep({ home, provider, env, clone = null, platform = pro
         try {
           lstatSync(agCliFile);
           cliExists = true;
-          cliPlain = statSync(agCliFile).isFile();
         } catch (e) {
           if (/** @type {NodeJS.ErrnoException} */ (e).code !== 'ENOENT') cliPlain = false;
+        }
+        if (cliExists && cliPlain) {
+          try {
+            cliPlain = statSync(agCliFile).isFile();
+          } catch {
+            cliPlain = false;
+          }
         }
         if (!cliPlain) {
           say(`WARN: ~/${core.AG_CLI_SETTINGS} is not a regular file; leaving it untouched.`);
