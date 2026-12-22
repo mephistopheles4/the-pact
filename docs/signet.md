@@ -7,7 +7,7 @@
 - With Proton Pass, each use's reason, and which items it used, go there with it. `pass-cli`'s own telemetry is not documented.
 - With 1Password, each provider's service-account token goes to 1Password on every `op` call, with the items each `run` reads and the device and client details `op` sends. The reason stays on this machine. `op`'s own telemetry is not documented.
 
-Each provider has an identity in your own account. What a session sees goes to its model provider (Anthropic, OpenAI or Google) with the rest of the session: the references it names, the vault and item names `list` prints, and any value that gets past masking. So turning it on is never an easy ask: you turn it on yourself.
+Each provider has an identity in your own account. What a session sees goes to its model provider (Anthropic, OpenAI or Google) with the rest of the session: the references it names, the vault and item names `list` prints, and any value that gets past masking. So turn it on yourself.
 
 The commands here are for a POSIX shell. In PowerShell, write the script's path in quotes from `$HOME`: `node "$HOME/.pact/tools/signet.mjs" help`.
 

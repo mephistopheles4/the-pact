@@ -6,16 +6,20 @@ and govern every project. `pact/` is a payload: once installed, an edit
 there changes every session in every repo. This file governs only changes to
 this repo; [`docs/reference.md`](docs/reference.md) says what is here.
 
-## Installing
+## Installing the pact
+
+This section covers installing the pact itself, not other packages or tools.
 
 - **Edit the repo copy, never the live file** in `~/.claude/` or `~/.pact/`,
   and never copy files there by hand.
-- **Dry run first,** as [install](docs/agents/install.md) says: show the owner
-  the dry run; on drift, or the warning that the checkout is behind the last
-  install, stop and ask.
-- **Apply only on the owner's go-ahead** (a checkpoint), with the apply command
-  the dry run printed, and check that it
-  exits zero.
+- **Asking for a pact install is the go-ahead.** Run the dry run
+  ([install](docs/agents/install.md)); when it is clean, apply with the
+  command it printed, check that it exits zero, and report. `--fetch` runs
+  without a second yes when the owner asked for the install; say which
+  registry it used.
+- **Still stop and ask** on drift, or when the checkout is behind the last
+  install. A session that decides on its own that a pact install is due still
+  asks first.
 - **Before rolling back,** run the four checks in
   [Roll back to an older version](docs/install.md#roll-back-to-an-older-version), before any checkout;
   if one fails, never run its installer: stop and ask. Configuration, tools,
