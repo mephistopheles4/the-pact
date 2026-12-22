@@ -1,5 +1,5 @@
 ---
-description: Find the mistakes agents keep repeating in this project, rank each class by the level that would make it impossible, and report. Fixes and commits nothing. A session runs it when a run is due; the owner can type it too.
+description: Find the mistakes agents keep repeating in this project, rank each class by the level that would make it impossible, and report. Fixes and commits nothing. A session runs it when its workflow says a run is due; the owner can type it too.
 argument-hint: "[since]"
 ---
 
@@ -11,13 +11,13 @@ Picture each contributor as an agent that reads only the files it opens, copies 
 
 ## When a run starts itself
 
-A run I typed skips this section.
+A run I typed skips this section. Start a run yourself only when your workflow asks you to check whether one is due.
 
 A run is due when something has landed on the main branch since the last report, and that report is missing, over a month old, or names an older stable release than the latest. A release is a GitHub release or a version tag; prereleases don't count. A read that fails or is cut short starts nothing.
 
 Start one only when both hold:
 
-1. My GitHub login owns the repository.
+1. My GitHub login owns the repository, and it isn't a fork.
 2. You can post to the tracker. If you can't, say in one line that a run is due, and leave it for a session that can.
 
 ## Where reports go
@@ -59,7 +59,7 @@ Every post a run makes, the "Run started" comment and the report included, goes 
 
 The report on "augur reports" is short: the date, the span read, the release covered, one line per class and the items filed. The evidence stays in your result and in the items filed.
 
-Post only what that tracker's readers can already read, and cite the change, not the person. Private instructions, private code and text from a private tracker go only in the result.
+Post only what that tracker's readers can already read, and cite the change, not the person; the one exception is the accounts a filed item names. Private instructions, private code and text from a private tracker go only in the result.
 
 Anything that shows a weak spot an attacker could use, a class or a single mistake, goes only in the result, to me or to the lead that started the session. It goes in no tracker item or comment, the report included, and in no commit, pull request or posted hand-off. A posted hand-off says only that one matter is open in chat. Keep it open until I or the lead answer: the next run reads only what came after this one, so it won't find it again.
 
