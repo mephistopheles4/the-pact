@@ -271,7 +271,7 @@ test('an apply with Antigravity in grants its Windows ACLs with the real icacls,
   const h = home(t);
   for (const d of ['.gemini/config', '.pact']) mkdirSync(join(h, d), { recursive: true });
   writeFileSync(join(h, '.pact', 'config.json'), JSON.stringify({ schema: 1, tools: ['cleaner'] }));
-  const grantsTools = /^ {2}grant \(OI\)\(CI\)\(RX\) on .*\.pact\\tools/m;
+  const grantsTools = /^ {2}grant \(OI\)\(CI\)\(RX\) on ~\/\.pact\/tools/m;
   const dry = await installInProcess(repo, h);
   passed(dry);
   assert.equal(grantsTools.test(dry.stdout), WIN, dry.out);
