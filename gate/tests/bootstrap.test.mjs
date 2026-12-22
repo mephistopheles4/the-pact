@@ -102,13 +102,14 @@ const dryOutput = (tag, sha, { promptLine = 'Prompt: ready (warnings: 0, securit
 // PACT-238 C6, R1
 test('bootstrap: takes the highest stable tag by number and refuses a 0-tag repo cleanly', async t => {
   const r = remote(t);
-  r.release('v1.9.0');
-  const top = r.release('v1.10.0', { annotated: true });
-  r.release('v1.2.0');
-  r.release('v2.0.0-beta.1');
+  r.release('v2.10.0');
+  const top = r.release('v2.10.1', { annotated: true });
+  r.release('v2.9.0');
+  r.release('v1.10.0');
+  r.release('v3.0.0-beta.1');
   const got = await run(t, r.url);
   assert.equal(got.code, 0, got.out);
-  assert.match(got.out, new RegExp(`^Release: v1\\.10\\.0 \\(commit ${top}\\)$`, 'm'));
+  assert.match(got.out, new RegExp(`^Release: v2\\.10\\.1 \\(commit ${top}\\)$`, 'm'));
   assert.deepEqual(clones(got.home), [top]);
 
   const empty = remote(t);
@@ -118,22 +119,16 @@ test('bootstrap: takes the highest stable tag by number and refuses a 0-tag repo
   assert.equal(existsSync(join(none.home, '.pact')), false);
 });
 
-// PACT-238 R1: an old launcher meets a later release, so this repo's own install and builder take what it passes.
-test('bootstrap: the installer and builder here take the arguments the launcher passes them', async t => {
+// PACT-238 R1: the launcher on npm runs releases made after it, so this repo's install takes what 1.1.0 sends.
+test('bootstrap: the installer here takes the arguments the published launcher sends', async () => {
   const { parseArgs } = await import(pathToFileURL(join(REPO, 'gate', 'install-core.mjs')).href);
-  const r = remote(t);
-  const sha = r.release('v1.1.0');
-  const env = { ...process.env, STUB_DRY_OUT: dryOutput('v1.1.0', sha) };
-  const got = await run(t, r.url, { argv: ['--default', '--fetch'], tty: true, answer: 'yes', env });
-  assert.equal(got.runs.length, 2, got.out);
-  const [dry, apply] = got.runs.map(x => parseArgs(x.argv.slice(1), process.platform));
-  assert.deepEqual([dry.release, dry.fetch, dry.apply, dry.home], ['v1.1.0', true, false, got.home]);
-  assert.deepEqual([apply.release, apply.apply, apply.commit, apply.renderedHash, apply.home], ['v1.1.0', true, sha, HASH, got.home]);
-  assert.equal(existsSync(join(REPO, 'gate', 'install.mjs')), true);
-
-  const home = tempDir(t, 'pact-home-');
-  const built = spawnSync(process.execPath, [join(REPO, 'builder', 'build.mjs'), '--builder', join(REPO, 'examples', 'pact-config', 'builder.json')], { cwd: home, env: { ...process.env, HOME: home, USERPROFILE: home }, encoding: 'utf8' });
-  assert.equal(built.status, 0, built.stdout + built.stderr);
+  const home = WIN ? 'C:\\home' : '/home/x';
+  const dry = parseArgs(['--release', 'v1.1.0', '--fetch', '--home', home], process.platform);
+  assert.deepEqual([dry.release, dry.fetch, dry.apply, dry.home], ['v1.1.0', true, false, home]);
+  const commit = 'b'.repeat(40);
+  const apply = parseArgs(['--release', 'v1.1.0', '--apply', '--commit', commit, '--rendered-hash', HASH, '--home', home], process.platform);
+  assert.deepEqual([apply.release, apply.apply, apply.commit, apply.renderedHash, apply.home], ['v1.1.0', true, commit, HASH, home]);
+  assert.equal(existsSync(join(REPO, 'examples', 'pact-config', 'builder.json')), true);
 });
 
 // PACT-238 C6

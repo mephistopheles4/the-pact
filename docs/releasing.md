@@ -65,8 +65,8 @@ or `chore`, open no release.
 
 `npx` installs the new release from then on. The `release-please` run that the
 publish starts moves the release pull request's label to
-`autorelease: tagged`; without it, no next release pull request opens. If that
-run failed, re-run it.
+`autorelease: tagged`; without it, no next release pull request opens. Check
+that the label moved, and re-run that run if it failed.
 
 No tag can be moved or deleted, so a release cannot be withdrawn.
 
@@ -79,7 +79,10 @@ Before merging:
 1. Check that your GitHub account signs in with a passkey or security key, and
    that you keep its recovery codes offline.
 2. On the repository's page, choose **Watch**, **Custom**, **Releases**, so a
-   release you did not make sends you an alert.
+   release you did not make sends you an alert. It does not cover a tag pushed
+   without a release, which `npx` takes too, so look at the tags page as well.
+   It may not alert you to a release made from your own account unless your
+   notification settings include your own updates.
 3. Check the [settings](#the-settings-a-release-relies-on), but for the npm
    package's row, and that your npm account's email is one you mean to make
    public.
@@ -101,11 +104,13 @@ Then, in this order:
 The first publish can't be taken back after npm's unpublish window, and your
 npm account's name and email become public registry metadata.
 
-1. Clone at the release tag, with line endings untouched, and pack:
+1. Clone, check out the release's commit by its full id (a branch can carry a
+   tag's name), with line endings untouched, and pack:
 
    ```sh
-   git clone -c core.autocrlf=false --branch vX.Y.Z https://github.com/mephistopheles4/the-pact.git
+   git clone -c core.autocrlf=false https://github.com/mephistopheles4/the-pact.git
    cd the-pact
+   git checkout --detach <full id of the release's commit>
    npm pack --ignore-scripts
    ```
 
@@ -147,7 +152,9 @@ list and never change it. A gate test holds it.
 ## If a bad release is out
 
 Release a fix as a higher version: `npx` takes the highest tag, and deleting
-the GitHub release leaves the tag. If the launcher on npm is the bad part,
+the GitHub release leaves the tag. If no higher version is possible, turn off
+the `tags: never move or delete` ruleset, delete the tag, and turn it on
+again. If the launcher on npm is the bad part,
 sign in and `npm deprecate` it, or `npm unpublish` it while npm's window
 allows, then log out.
 
