@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync,
 import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { config, hookNode, live, pactGroup, runScript, usageScript, writeLive } from './compact-harness.mjs';
-import { HOOK_NODE_NOTE, bareNode } from '../install-core.mjs';
+import { HOOK_NODE_NOTE, antigravitySandboxReadPlan, bareNode } from '../install-core.mjs';
 import { applyBound, applyBoundInProcess, home, installInProcess, nodeEnv, sharedRepo } from './install-harness.mjs';
 
 const compactScript = h => join(h, '.pact', 'hooks', 'compact-handoff.mjs');
@@ -258,8 +258,10 @@ test("PACT-152 C13: the Antigravity CLI's status line is the pact's, stacked; an
   assert.match(dry.stdout, /^\.gemini\/antigravity-cli\/settings\.json: would be merged\r?\n {2}set statusLine \(the pact's snapshot command\)\r?$/m, dry.out);
   passed(await applyBoundInProcess(repo, h));
   // PACT-264: the path goes bare, since the CLI splits the line on spaces and runs it with no shell.
+  // PACT-370: on POSIX, scoped read_file(...) entries are mirrored into permissions.allow alongside statusLine.
   const bare = process.platform === 'win32' ? usageScript(h).replaceAll('\\', '/') : usageScript(h);
-  assert.deepEqual(hooksFile(h, AG_CLI), { theme: 'dark', statusLine: { type: 'command', command: `node ${bare} snapshot antigravity`, stack_with_default: true } });
+  const posixRead = process.platform === 'win32' ? null : antigravitySandboxReadPlan({ home: h, nodeDir: dirname(realpathSync(process.execPath)), platform: process.platform }).wanted;
+  assert.deepEqual(hooksFile(h, AG_CLI), { theme: 'dark', statusLine: { type: 'command', command: `node ${bare} snapshot antigravity`, stack_with_default: true }, ...(posixRead?.length ? { permissions: { allow: posixRead } } : {}) });
   const payload = JSON.stringify({ quota: { 'gemini-weekly': { remaining_fraction: 0.6, reset_in_seconds: 86400 } } });
   const asCli = agyRun(hooksFile(h, AG_CLI).statusLine.command, payload);
   assert.equal(asCli.status, 0, asCli.stderr);
@@ -278,10 +280,10 @@ test("PACT-152 C13: the Antigravity CLI's status line is the pact's, stacked; an
   assert.equal(hooksFile(h, AG_CLI).statusLine.command, `node ${bare} snapshot antigravity`);
   const entry = JSON.parse(readFileSync(join(h, '.pact', 'install.json'), 'utf8')).entries.find(e => e.key === 'usage.antigravity.statusLine');
   assert.deepEqual([entry?.harness, entry?.path, entry?.value], ['antigravity', '.gemini/antigravity-cli/settings.json', hooksFile(h, AG_CLI).statusLine]);
-  // Off takes it out.
+  // Off takes it out (POSIX read_file(...) stays while Antigravity is taken).
   config(h, usageOff);
   passed(await applyBoundInProcess(repo, h));
-  assert.deepEqual(hooksFile(h, AG_CLI), { theme: 'dark' });
+  assert.deepEqual(hooksFile(h, AG_CLI), { theme: 'dark', ...(posixRead?.length ? { permissions: { allow: posixRead } } : {}) });
   // An owner's line, with no type (the CLI's default) and a field of its own: wrapped, run, and put back when Antigravity goes.
   const owner = { command: 'node -e "process.stdout.write(\'mine\')"', padding: 1 };
   writeFileSync(join(h, ...AG_CLI), JSON.stringify({ theme: 'dark', statusLine: owner }));

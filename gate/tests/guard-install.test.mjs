@@ -976,7 +976,7 @@ test('PACT-287: a retired identity key already gone from settings.json is not dr
   assert.deepEqual(['PATH', 'PACT_GH_PROVIDER'].filter(k => Object.hasOwn(envOf(h), k)), []);
 });
 
-// PACT-287 decision 253: off takes out what the identity step wrote for Codex and Antigravity, and nothing of the owner's.
+// PACT-287 decision 253, PACT-370: off takes out what the identity step wrote for Codex and Antigravity (in both config.json and settings.json), and nothing of the owner's.
 test('PACT-287 decision 253: turning agent-identity off removes Codex\'s rules file and the pact\'s Antigravity grants, and keeps the owner\'s grants', async t => {
   const repo = ghRepo(t, { gate: true });
   const h = await seedIdentityHome(t);
@@ -984,15 +984,21 @@ test('PACT-287 decision 253: turning agent-identity off removes Codex\'s rules f
   put(h, core.CODEX_IDENTITY_RULES_REL, core.codexIdentityRulesText());
   const grants = core.antigravityIdentityGrants('some-owner', '/x/.pact/gh-app-antigravity.gitconfig');
   put(h, core.ANTIGRAVITY_CONFIG_REL, { userSettings: { globalPermissionGrants: { allow: ['read_url(github.com)', ...grants] } } });
+  put(h, core.AG_CLI_SETTINGS, { permissions: { allow: ['command(regex:^athanor run changed$)', ...grants], deny: ['d'] }, model: 'auto' });
   config(h, IDENTITY_OFF);
   const dry = await installInProcess(repo, h, { env: NO_SESSION });
   passed(dry);
   assert.match(dry.stdout, removedLine(core.CODEX_IDENTITY_RULES_REL), dry.out);
   assert.match(dry.stdout, /^ {2}~\/\.gemini\/config\/config\.json: the pact's grants would be removed\r?$/m, dry.out);
+  assert.match(dry.stdout, /^ {2}~\/\.gemini\/antigravity-cli\/settings\.json: the pact's grants would be removed\r?$/m, dry.out);
   passed(await applyBoundInProcess(repo, h, { env: NO_SESSION }));
   assert.equal(existsSync(at(h, core.CODEX_IDENTITY_RULES_REL)), false);
   const s2 = core.antigravitySandboxReadPlan({ home: h, nodeDir: dirname(realpathSync(process.execPath)), platform: process.platform });
   assert.deepEqual(json(h, core.ANTIGRAVITY_CONFIG_REL).userSettings.globalPermissionGrants.allow, process.platform === 'win32' ? ['read_url(github.com)'] : ['read_url(github.com)', ...s2.wanted]);
+  const cli = json(h, core.AG_CLI_SETTINGS);
+  assert.deepEqual(cli.permissions.allow, process.platform === 'win32' ? ['command(regex:^athanor run changed$)'] : ['command(regex:^athanor run changed$)', ...s2.wanted]);
+  assert.deepEqual(cli.permissions.deny, ['d']);
+  assert.equal(cli.model, 'auto');
 });
 
 // PACT-350 C1, C2: Codex runs the cleaner's show, and nothing else of it, outside its sandbox while the cleaner is on.

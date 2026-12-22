@@ -312,7 +312,8 @@ Antigravity leave approval and execution mode to you:
     `~/.pact/deps`, `~/.pact/deps-load.mjs`, and `node`'s resolved install
     folder (or `node.exe` alone when its folder is unsafe), with traverse-only
     `(X)` on `~/.pact` and intermediate folders; on Linux and macOS it writes
-    scoped `read_file(...)` entries into `~/.gemini/config/config.json` (and
+    scoped `read_file(...)` entries into `~/.gemini/config/config.json` and
+    `~/.gemini/antigravity-cli/settings.json` (and
     removes them when Antigravity is removed from taken harnesses). No
     unsandboxed grant is added, and `signet.mjs run` stays inside the sandbox.
 
