@@ -1452,3 +1452,60 @@ test('PACT-246 C1–C3: Antigravity denies chained poster.mjs calls, allows sing
   assert.equal(call(`node ${posterRef} pull-request --post p.json; git worktree remove ../wt`)?.id, 'worktree-remove');
   assert.equal(call(`node ${posterRef} pull-request --post p.json; ${ONE['cleaner-override']}`)?.id, 'antigravity-chained-tool');
 });
+
+// #PACT-369: compound gh app-auth exec and git fetch/pull/push include-form calls are denied in Antigravity with a NEXT line,
+// while single calls, local git in a chain, and other harnesses pass.
+test('PACT-369: Antigravity denies chained gh form and git fetch/pull/push include-form calls, allows single calls, local git chains, and other harnesses', t => {
+  const at = identityHome(t);
+  const ghForm = 'gh app-auth exec --repo github.com/o/r "--" gh pr list';
+  const gitForm = `git -c "include.path=${at.gitconfig('antigravity')}"`;
+  const gitWinForm = `git -c "include.path=${at.gitconfig('antigravity').replaceAll('/', '\\')}"`;
+  const ask = (command, extra = {}) => at.ask(command, 'antigravity', { platform: 'win32', shell: 'powershell', ...extra });
+  for (const chained of [
+    `Set-Location "C:/scratch"; ${ghForm}`,
+    `${ghForm} | cat`,
+    `(${ghForm})`,
+    `${ghForm}\necho next`,
+    `${gitForm} fetch origin; echo done`,
+    `${gitForm} pull --ff-only; echo done`,
+    `${gitForm} push origin main; echo done`,
+    `${gitWinForm} push origin main; echo done`,
+    `Set-Location "C:/scratch"; ${gitForm} -C sub fetch origin`,
+  ]) {
+    const res = ask(chained);
+    assert.equal(res?.id, 'antigravity-chained-tool', chained);
+    assert.match(res.reason, /NEXT: /);
+    assert.doesNotMatch(res.reason, /gh-app\.mjs/);
+  }
+  for (const chained of [
+    `cd /tmp/scratch && ${ghForm}`,
+    `cd /tmp/scratch && ${gitForm} fetch origin`,
+    `cd /tmp/scratch && ${gitForm} pull --ff-only`,
+    `cd /tmp/scratch && ${gitForm} push origin main`,
+  ]) {
+    const res = ask(chained, { shell: 'bash', platform: 'linux' });
+    assert.equal(res?.id, 'antigravity-chained-tool', chained);
+    assert.match(res.reason, /NEXT: /);
+  }
+  for (const allowed of [
+    ghForm,
+    `${gitForm} fetch origin`,
+    `${gitForm} pull --ff-only`,
+    `${gitForm} push origin main`,
+    `${gitForm} status; echo done`,
+    `${gitForm} add . && ${gitForm} commit -m "ok"`,
+    `echo hi && gh --version`,
+  ]) {
+    assert.equal(ask(allowed), null, allowed);
+    assert.equal(ask(allowed, { shell: 'bash', platform: 'linux' }), null, `bash: ${allowed}`);
+  }
+  for (const provider of ['claude', 'codex']) {
+    for (const command of [`cd /tmp && ${ghForm}`, `cd /tmp && git fetch origin`, `cd /tmp && git push origin main`]) {
+      assert.equal(at.ask(command, provider, { shell: 'bash', platform: 'linux' }), null, `${provider}: ${command}`);
+    }
+  }
+  // Precedence: table deny and identity deny win; chained deny beats a table ask.
+  assert.equal(ask(`${ghForm}; git worktree remove ../wt`)?.id, 'worktree-remove');
+  assert.equal(ask(`${ghForm}; git push`)?.id, 'identity-antigravity-git');
+  assert.equal(ask(`${gitForm} push origin main; ${ONE['cleaner-override']}`)?.id, 'antigravity-chained-tool');
+});

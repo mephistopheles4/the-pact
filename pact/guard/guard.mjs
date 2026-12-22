@@ -2496,8 +2496,10 @@ const normComparePath = (p, isWin) => {
 /** A table row's answer: its decision and id, and its why when it has one (PACT-202). */
 const rowAnswer = (decision, row) => (Object.hasOwn(row, 'why') ? { decision, id: row.id, why: row.why } : { decision, id: row.id });
 
-// PACT-246: Antigravity's single-command allow rules reject compound operators, so a compound call to the poster is denied with a NEXT: nudge.
+// PACT-246, PACT-369: Antigravity's single-command allow rules reject compound operators, so a compound call to
+// poster.mjs, the gh app-auth exec form, or git fetch/pull/push in its include form is denied with a NEXT: nudge.
 const ANTIGRAVITY_UNCHAINED_TOOLS = new Set(['poster.mjs']);
+const ANTIGRAVITY_UNCHAINED_GIT_SUBS = new Set(['fetch', 'pull', 'push']);
 const NODE_VALUE_FLAGS = new Set(['-r', '--require', '--import', '-C', '--conditions', '--loader', '--experimental-loader', '--env-file', '--env-file-if-exists', '--redirect-warnings', '--title', '--input-type']);
 const NODE_INLINE_FLAGS = new Set(['-e', '--eval', '-p', '--print']);
 /**
@@ -2519,7 +2521,7 @@ function nodeScriptBase(tokens, at) {
   }
   return '';
 }
-const CHAINED_TOOL_REASON = "The pact's guard blocks a chained poster.mjs call in Antigravity so each command matches single-command allow rules without prompting. NEXT: run each poster.mjs call as its own unchained command (no ;, &&, ||, |, &, subshell, or newline), and pass the full scratch path directly to --post <file> with no cd or Set-Location.";
+const CHAINED_TOOL_REASON = "The pact's guard blocks a chained poster.mjs, gh app-auth exec, or git fetch/pull/push call in Antigravity so each command matches single-command allow rules without prompting. NEXT: run each call as its own unchained command (no ;, &&, ||, |, &, subshell, or newline); for poster.mjs, pass the full scratch path directly to --post <file> with no cd or Set-Location.";
 
 /**
  * Evaluate one hook call against the rule table and, while agent-identity is on, the identity checks (PACT-287
@@ -2619,8 +2621,12 @@ export function answerCall({ command, provider, env = process.env, tableFile = T
       const tokens = seg.tokens;
       const at = programAt(tokens);
       const prog = at < tokens.length ? programName(tokens[at]) : '';
-      if (provider === 'antigravity' && agMode && prog === 'node' && ANTIGRAVITY_UNCHAINED_TOOLS.has(nodeScriptBase(tokens, at))) sawChainedTool = true;
       const include = agGitconfig !== null && prog === 'git' && startsWithIncludeForm(tokens, at, agGitconfig, isWin, modeInfo === bashMode && shell === 'powershell');
+      if (provider === 'antigravity' && agMode && (
+        (prog === 'node' && ANTIGRAVITY_UNCHAINED_TOOLS.has(nodeScriptBase(tokens, at))) ||
+        (prog === 'gh' && isGhForm(wordsAfter(tokens, at))) ||
+        (include && ANTIGRAVITY_UNCHAINED_GIT_SUBS.has(tokens[gitSubAt(tokens, at)] ?? ''))
+      )) sawChainedTool = true;
       tableOn(tokens, at, prog, include ? 2 : 0);
       // Past a wrapper or shell the guard doesn't read, the first git, gh or gh-app-auth word gets the git config and
       // variable rows and the identity checks as if it ran there.
