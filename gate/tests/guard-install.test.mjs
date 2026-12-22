@@ -1030,13 +1030,15 @@ test('PACT-370: poster rule writes to both files, keeps owner athanor rules, rem
   passed(await applyBoundInProcess(repo, h, { env: NO_SESSION }));
   assert.deepEqual(json(h, core.ANTIGRAVITY_CONFIG_REL).userSettings.globalPermissionGrants.allow, process.platform === 'win32' ? [] : s2.wanted);
   assert.deepEqual(json(h, core.AG_CLI_SETTINGS).permissions.allow, [athanor1, athanor2, ...(process.platform === 'win32' ? [] : s2.wanted)]);
-  // Invalid JSON in settings.json during main install (with usage-pause off so hooks doesn't refuse first) warns and leaves it untouched.
-  config(h, { ...OFF, tools: [], settings: { 'usage-pause': false, 'auto-compact-window': 0 } });
-  writeFileSync(at(h, core.AG_CLI_SETTINGS), '{ not json');
-  const badDry = await installInProcess(repo, h, { env: NO_SESSION });
+  // Invalid JSON in settings.json during main install (with usage-pause never recorded on this file) warns and leaves it untouched.
+  const hBad = await seedIdentityHome(t);
+  mkdirSync(join(hBad, '.gemini', 'config'), { recursive: true });
+  config(hBad, { ...OFF, tools: ['poster'], settings: { 'usage-pause': false, 'auto-compact-window': 0 } });
+  put(hBad, core.AG_CLI_SETTINGS, '{ not json');
+  const badDry = await installInProcess(repo, hBad, { env: NO_SESSION });
   passed(badDry);
   assert.match(badDry.stdout, /WARN: .*antigravity-cli\/settings\.json is not a valid JSON object/, badDry.out);
-  assert.equal(readFileSync(at(h, core.AG_CLI_SETTINGS), 'utf8'), '{ not json');
+  assert.equal(readFileSync(at(hBad, core.AG_CLI_SETTINGS), 'utf8'), '{ not json');
 });
 
 // PACT-370 (decision 805): a dangling symlink at settings.json must warn and stay untouched on dry run and apply.
