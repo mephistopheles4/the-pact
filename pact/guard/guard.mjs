@@ -1665,13 +1665,19 @@ const gitWordText = (/** @type {string} */ text) => text.toLowerCase().replaceAl
 
 const GIT_CONFIG_READ_FLAGS = new Set(['--get', '--get-all', '--get-regexp', '--get-urlmatch', '--list', '-l']);
 
-/** The index of git's subcommand in a segment that runs git at `at`, past git's global options; the segment's length when there is none. */
+/** The index of git's subcommand in a segment that runs git at `at`, past git's global options and redirections; the segment's length when there is none. */
 function gitSubAt(tokens, at) {
   let i = at + 1;
-  for (; i < tokens.length; i++) {
+  for (; i < tokens.length;) {
+    const next = scanLeadingRedir(tokens, i);
+    if (next > i) {
+      i = next;
+      continue;
+    }
     const t = tokens[i];
-    if (t === '-c' || GIT_GLOBAL_VALUE_OPTS.has(t)) i++;
+    if (t === '-c' || GIT_GLOBAL_VALUE_OPTS.has(t)) i += 2;
     else if (!t.startsWith('-')) break;
+    else i++;
   }
   return i;
 }
@@ -2527,7 +2533,7 @@ const CHAINED_TOOL_REASON = "The pact's guard blocks a chained poster.mjs, gh ap
  * Evaluate one hook call against the rule table and, while agent-identity is on, the identity checks (PACT-287
  * S3.D11). A table deny answers first; then the state check, for a provider the install set up; then the checks that
  * read the command: gh-app-auth's allow-list, the token's reach, and in Antigravity the forms gh and git run as; then
- * Antigravity's chained poster call; then the table's ask.
+ * Antigravity's chained poster, gh app-auth exec, and git fetch/pull/push calls; then the table's ask.
  * `cwd` is the call's folder, which Codex's state check reads project config files from.
  * @param {{ command?: string, provider?: string, env?: NodeJS.ProcessEnv, tableFile?: URL | string, platform?: NodeJS.Platform, shell?: string, cwd?: string }} [call]
  * @returns {GuardAnswer | null}

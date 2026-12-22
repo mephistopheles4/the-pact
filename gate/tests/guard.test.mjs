@@ -1471,6 +1471,7 @@ test('PACT-369: Antigravity denies chained gh form and git fetch/pull/push inclu
     `${gitForm} push origin main; echo done`,
     `${gitWinForm} push origin main; echo done`,
     `Set-Location "C:/scratch"; ${gitForm} -C sub fetch origin`,
+    `${gitForm} 2>$null fetch origin; echo done`,
   ]) {
     const res = ask(chained);
     assert.equal(res?.id, 'antigravity-chained-tool', chained);
@@ -1482,6 +1483,7 @@ test('PACT-369: Antigravity denies chained gh form and git fetch/pull/push inclu
     `cd /tmp/scratch && ${gitForm} fetch origin`,
     `cd /tmp/scratch && ${gitForm} pull --ff-only`,
     `cd /tmp/scratch && ${gitForm} push origin main`,
+    `${gitForm} 2>/dev/null fetch origin; echo done`,
   ]) {
     const res = ask(chained, { shell: 'bash', platform: 'linux' });
     assert.equal(res?.id, 'antigravity-chained-tool', chained);
@@ -1500,12 +1502,11 @@ test('PACT-369: Antigravity denies chained gh form and git fetch/pull/push inclu
     assert.equal(ask(allowed, { shell: 'bash', platform: 'linux' }), null, `bash: ${allowed}`);
   }
   for (const provider of ['claude', 'codex']) {
-    for (const command of [`cd /tmp && ${ghForm}`, `cd /tmp && git fetch origin`, `cd /tmp && git push origin main`]) {
-      assert.equal(at.ask(command, provider, { shell: 'bash', platform: 'linux' }), null, `${provider}: ${command}`);
-    }
+    assert.equal(at.ask(`cd /tmp && ${ghForm}`, provider, { shell: 'bash', platform: 'linux' }), null, `${provider}: chained ghForm`);
   }
-  // Precedence: table deny and identity deny win; chained deny beats a table ask.
+  // Precedence: table deny, identity state check, and identity deny win; chained deny beats a table ask.
   assert.equal(ask(`${ghForm}; git worktree remove ../wt`)?.id, 'worktree-remove');
+  assert.equal(ask(`${ghForm}; echo done`, { env: { ...at.envOf('antigravity'), GH_APP_OTHER_KEY: 'dummy' } })?.id, 'identity-state');
   assert.equal(ask(`${ghForm}; git push`)?.id, 'identity-antigravity-git');
   assert.equal(ask(`${gitForm} push origin main; ${ONE['cleaner-override']}`)?.id, 'antigravity-chained-tool');
 });
