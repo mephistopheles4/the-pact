@@ -135,7 +135,7 @@ The quickest way is the latest release, with Node 24 or later and git. Run it fr
 npx @mephistopheles4/the-pact@latest
 ```
 
-It asks which configuration you want, clones that release, does a dry run, and in a terminal asks once before applying it. On a first install it may stop and give you the same command with `--fetch`, which lets it download the pact's packages: check the registry it names, then run that. [Install from a release](docs/install.md#install-from-a-release) says when it asks and what you trust.
+It asks which configuration you want, clones the newest release, does a dry run, and in a terminal asks once before applying it. On a first install it may stop and give you the same command with `--fetch`, which lets it download the pact's packages: check the registry it names, then run that. [Install from a release](docs/install.md#install-from-a-release) says when it asks and what you trust.
 
 To install from a clone instead, run the install script from the repo root. With no switch it is a dry run: it shows what it would change, and installs nothing until you pass `--apply`.
 

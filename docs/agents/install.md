@@ -266,13 +266,14 @@ how every session in every repo behaves. So:
 
 [Install from a release](../install.md#install-from-a-release) is how a person
 installs one, [release the pact](../releasing.md) is the owner's how-to, and
-[ADR 0223](../adr/0223-releases-by-release-pr-and-staged-npm-publish.md) has
+[ADR 0223](../adr/0223-releases-by-release-pr-and-a-launcher-published-once.md) has
 the reasons.
 
 - **A merge makes no release.** `release-please` keeps one release pull
-  request open; the owner merges it, tags it and publishes it.
-- **A session never** runs `npm publish`, `npm stage`, `git tag` or a tag
-  deletion, and never moves the version in `package.json` or
+  request open; the owner merges it and publishes the GitHub release, which
+  creates the tag.
+- **A session never** runs `npm publish`, `git tag`, `gh release create`
+  or a tag deletion, and never moves the version in `package.json` or
   `.release-please-manifest.json`; `pr-title` refuses that move.
 - **The pull request title decides the version**
   ([how](../releasing.md#how-a-version-is-chosen)); write its shape as

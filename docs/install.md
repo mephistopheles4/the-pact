@@ -984,7 +984,7 @@ npx @mephistopheles4/the-pact@latest
 ```
 
 npm serves only the bootstrap, [`bin/pact.mjs`](../bin/pact.mjs). It takes the
-tag of its own version, `vX.Y.Z`, clones it into `~/.pact/source/<commit>` (it
+highest stable release tag, `vX.Y.Z`, clones it into `~/.pact/source/<commit>` (it
 keeps its last three), checks the clone's head, and runs that clone's dry run,
 so every check of a clone install applies. Choose the default configuration
 when it asks, or pass `--default`; an existing `~/.pact/config.json` is kept
@@ -1028,12 +1028,12 @@ steered into driving a terminal ([threat model](threat-model.md)).
 `--release vX.Y.Z` takes exactly that tag, and refuses when it isn't there.
 `--home <path>` installs under another home folder.
 
-**What you trust.** npm picks the bootstrap that runs, and `npx` checks no
-provenance before it runs it. Versions that
-[`release.yml`](releasing.md) publishes carry provenance, which npmjs.com
-shows and `npm audit signatures` checks; 1.1.0, published by hand, has none.
-The tag the bootstrap clones is one only the owner can create, and none can be
-moved or deleted.
+**What you trust.** The same as for a clone install: the owner's GitHub
+account, and release tags only the owner can create and nobody can move or
+delete. npm adds the bootstrap, published once and changed rarely; `npx`
+checks no provenance before it runs it. The new release's own code runs during
+the dry run, before the question, so the question does not protect you from a
+bad release.
 
 An install record that names an older `-beta.<k>` or `-rc.<k>` tag still
 reads, and ranks below the stable release of the same number.
@@ -1549,7 +1549,7 @@ also repeat the removal by hand in step 5.
 ### Roll back to a release
 
 Take out of your configuration what the older pact doesn't know, as above, then
-run `npx @mephistopheles4/the-pact@X.Y.Z` from your home folder. It is behind
+run `npx @mephistopheles4/the-pact@latest --release vX.Y.Z` from your home folder. It is behind
 your last install, so it asks nothing: read its dry run, then type the apply
 line it prints.
 
