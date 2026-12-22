@@ -1008,10 +1008,11 @@ test('PACT-287 decision 253: turning agent-identity off removes Codex\'s rules f
 test('PACT-370: poster rule writes to both files, keeps owner athanor rules, removes cleanly, preserves statusLine, warns on bad JSON, and a second install prints Nothing to do.', async t => {
   const repo = ghRepo(t, { gate: true });
   const h = await seedIdentityHome(t);
+  mkdirSync(join(h, '.gemini', 'config'), { recursive: true });
   const athanor1 = 'command(regex:^athanor run(?: --untracked)?(?: (?:changed|check|fast|brigade|validate|plugin-test|scan))?(?: --untracked)?$)';
   const athanor2 = 'command(regex:^athanor run (?:--|\'--\'|"--") node --test [A-Za-z0-9_/-]+\\.test\\.mjs$)';
   put(h, core.AG_CLI_SETTINGS, { permissions: { allow: [athanor1, athanor2] } });
-  config(h, { tools: ['poster'] });
+  config(h, { ...OFF, tools: ['poster'], settings: { 'usage-pause': true, 'auto-compact-window': 0 } });
   passed(await applyBoundInProcess(repo, h, { env: NO_SESSION }));
   const posterPath = `${h.replaceAll('\\', '/')}/.pact/tools/poster.mjs`;
   const [posterCli] = core.antigravityPosterGrant(posterPath);
@@ -1025,11 +1026,12 @@ test('PACT-370: poster rule writes to both files, keeps owner athanor rules, rem
   passed(second);
   assert.match(second.stdout, /^Nothing to do\.\r?$/m, second.out);
   // Turning poster off removes the poster rule from both files while keeping owner athanor rules.
-  config(h, { tools: [] });
+  config(h, { ...OFF, tools: [], settings: { 'usage-pause': true, 'auto-compact-window': 0 } });
   passed(await applyBoundInProcess(repo, h, { env: NO_SESSION }));
   assert.deepEqual(json(h, core.ANTIGRAVITY_CONFIG_REL).userSettings.globalPermissionGrants.allow, process.platform === 'win32' ? [] : s2.wanted);
   assert.deepEqual(json(h, core.AG_CLI_SETTINGS).permissions.allow, [athanor1, athanor2, ...(process.platform === 'win32' ? [] : s2.wanted)]);
-  // Invalid JSON in settings.json during main install warns and leaves it untouched.
+  // Invalid JSON in settings.json during main install (with usage-pause off so hooks doesn't refuse first) warns and leaves it untouched.
+  config(h, { ...OFF, tools: [], settings: { 'usage-pause': false, 'auto-compact-window': 0 } });
   writeFileSync(at(h, core.AG_CLI_SETTINGS), '{ not json');
   const badDry = await installInProcess(repo, h, { env: NO_SESSION });
   passed(badDry);
@@ -1041,6 +1043,7 @@ test('PACT-370: poster rule writes to both files, keeps owner athanor rules, rem
 test('PACT-370: a dangling symlink at settings.json warns and stays untouched on dry run and apply', async t => {
   const repo = ghRepo(t, { gate: true });
   const h = await seedIdentityHome(t);
+  mkdirSync(join(h, '.gemini', 'config'), { recursive: true });
   const cliDir = join(h, '.gemini', 'antigravity-cli');
   const cliPath = at(h, core.AG_CLI_SETTINGS);
   mkdirSync(cliDir, { recursive: true });
@@ -1052,7 +1055,7 @@ test('PACT-370: a dangling symlink at settings.json warns and stays untouched on
     linked = false;
   }
   if (!linked) return t.skip('symlinks are not permitted on this host');
-  config(h, { tools: ['poster'] });
+  config(h, { ...OFF, tools: ['poster'], settings: { 'usage-pause': false, 'auto-compact-window': 0 } });
   const dry = await installInProcess(repo, h, { env: NO_SESSION });
   passed(dry);
   assert.match(dry.stdout, /WARN: .*antigravity-cli\/settings\.json is not a valid JSON object/, dry.out);
