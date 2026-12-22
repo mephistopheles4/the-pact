@@ -568,7 +568,7 @@ async function main() {
   if (agOff?.changed) idLines.push(`  ~/${core.ANTIGRAVITY_CONFIG_REL}: the pact's grants would be removed`);
   // PACT-351 S2: keep Antigravity's terminal sandbox on (Windows AppContainer RX/X ACLs; POSIX scoped read_file grants).
   const agRecordedRead = record ? record.antigravityRead : [];
-  const agSandboxPlan = process.platform !== 'win32' && (agTaken || agRemoving || agRecordedRead.length > 0) ? core.antigravitySandboxReadPlan({ home, nodeDir: dirname(node.real), platform: process.platform, recorded: agRecordedRead }) : null;
+  const agSandboxPlan = process.platform !== 'win32' && (agTaken || agRemoving || agRecordedRead.length > 0) ? core.antigravitySandboxReadPlan({ home, nodeDir: agTaken ? dirname(node.real) : null, platform: process.platform, recorded: agRecordedRead }) : null;
   const agReadWanted = process.platform !== 'win32' && agTaken && agSandboxPlan ? agSandboxPlan.wanted : [];
   const agReadEntryFor = v => ({ harness: 'antigravity', path: core.ANTIGRAVITY_CONFIG_REL, key: core.ANTIGRAVITY_READ_KEY, value: v, sha256: io.sha256(core.canonical(v)) });
   const agReadEntries = agReadWanted.map(agReadEntryFor);
@@ -586,8 +586,9 @@ async function main() {
     ...(agAclPending.length || (agAclPlan?.warnings.length ?? 0) ? [`Antigravity Windows sandbox ACLs (RX-only, ${core.APP_CONTAINER_SID}):`] : []),
     ...(agAclPlan?.warnings ?? []).map(w => `  WARN: ${core.formatPlain(w)}`),
     ...agAclPending.map(t => `  grant ${t.grant} on ${core.redactHomePath(t.path, home)}${io.present(t.path) ? '' : ' (after install creates it)'}`),
-    ...(agSandboxNext?.changed || (agSandboxPlan?.warnings.length ?? 0) ? [`Antigravity sandbox read grants (~/${core.ANTIGRAVITY_CONFIG_REL}):`] : []),
+    ...(agSandboxNext?.changed || (agSandboxPlan?.warnings.length ?? 0) || (agTaken && process.platform !== 'win32' && agSandboxNext === null) ? [`Antigravity sandbox read grants (~/${core.ANTIGRAVITY_CONFIG_REL}):`] : []),
     ...(agSandboxPlan?.warnings ?? []).map(w => `  WARN: ${core.formatPlain(w)}`),
+    ...(agTaken && process.platform !== 'win32' && agSandboxNext === null ? [`  WARN: ~/${core.ANTIGRAVITY_CONFIG_REL} is not a plain JSON object the install reads (a link, folder, or invalid JSON); leaving it untouched.`] : []),
     ...(agSandboxNext?.changed ? [agTaken ? '  scoped read_file(...) entries would be updated' : '  scoped read_file(...) entries would be removed'] : []),
   ];
   if (keyFolder) idLines.push(`  ~/${core.IDENTITY_OLD_KEY_FOLDER}/: gh-app's old key folder; the install leaves it for you`);
@@ -879,8 +880,8 @@ async function main() {
   let codexNow = codexEntriesFor(codexRecorded);
   // Each hooks file's entries: the last install's until it is written, or at once when it needs no write.
   const hookEntries = new Map(hooks.map(f => [f.path, f.changed ? f.recorded : f.entries]));
-  // Antigravity's POSIX read_file entries: the last install's until config.json is written.
-  let agReadNow = agSandboxNext?.changed ? agRecordedRead.map(agReadEntryFor) : agReadEntries;
+  // Antigravity's POSIX read_file entries: keep the last install's when config.json is skipped or until it is written.
+  let agReadNow = agSandboxNext === null || agSandboxNext.changed ? agRecordedRead.map(agReadEntryFor) : agReadEntries;
   let depsNow = record?.deps ?? null;
   const writeRecord = () => {
     const now = taken.map(core.targetsOf);
@@ -1013,7 +1014,9 @@ async function main() {
   }
   // PACT-351 S2: grant Windows AppContainer RX/X ACLs after settings, hooks, and Codex config are written
   // (before verify), so a failed icacls never leaves a half-finished install without its guard hooks.
-  core.applyAntigravityWindowsAcls(agAclPending, { present: io.present, grant: (target, grant) => io.grantWindowsAcl(target, grant, ctx.env), home, say });
+  let grantAcl = (target, grant) => io.grantWindowsAcl(target, grant, ctx.env);
+  // @@TEST-ACL-HOOK@@
+  core.applyAntigravityWindowsAcls(agAclPending, { present: io.present, grant: grantAcl, home, say });
 
   // Verify: live against the checked bytes, and the guard in the settings Claude Code reads (X7).
   let bad = 0;

@@ -3288,17 +3288,20 @@ export function antigravityWindowsAclTargets({ home, nodeReal }) {
  * @param {string} output @param {'RX' | 'X'} [required]
  */
 export function icaclsHasAppContainer(output, required = 'RX') {
-  const skip = new Set(['I', 'OI', 'CI', 'IO', 'NP', 'ID', 'S']);
+  const skip = new Set(['I', 'OI', 'CI', 'NP', 'ID', 'S']);
   for (const line of String(output).split(/\r?\n/)) {
     const m = /(?:^|\s)(?:APPLICATION PACKAGE AUTHORITY\\)?(?:\*?S-1-15-2-1|ALL APPLICATION PACKAGES):([^\s]+)/i.exec(line);
     if (!m) continue;
     const tokens = new Set();
+    let ignore = false;
     for (const g of m[1].matchAll(/\(([^)]+)\)/g)) {
       for (const tok of g[1].toUpperCase().split(',')) {
         const t = tok.trim();
-        if (t && !skip.has(t)) tokens.add(t);
+        if (t === 'IO' || t === 'DENY' || t === 'N') ignore = true;
+        else if (t && !skip.has(t)) tokens.add(t);
       }
     }
+    if (ignore) continue;
     if (tokens.has('F') || tokens.has('M') || tokens.has('RX')) return true;
     if (required === 'X' && (tokens.has('X') || tokens.has('GE'))) return true;
     if (required === 'RX' && (tokens.has('R') || tokens.has('GR')) && (tokens.has('X') || tokens.has('GE'))) return true;

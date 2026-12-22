@@ -1,11 +1,11 @@
 // Phase 1 (S2) of PACT-351: Antigravity auto-mode terminal sandbox access for node and pact tools.
 // Pure planning/parsing/safety-guard tests run on all three OSes; refusal-next.test.mjs holds antigravity-acl.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import * as core from '../install-core.mjs';
-import { REPO } from './text.mjs';
+import { applyBoundInProcess, home, refused, sharedRepoFor } from './install-harness.mjs';
 
 test('PACT-351 S2: isUnsafeNodeDir blocks home, root, drive roots, ancestors of sensitive folders, and shared user bin dirs', () => {
   const winHome = 'C:\\Users\\alice';
@@ -14,6 +14,9 @@ test('PACT-351 S2: isUnsafeNodeDir blocks home, root, drive roots, ancestors of 
     'C:',
     'C:\\Users',
     'C:\\Users\\alice',
+    'C:\\Users\\alice\\.pact',
+    'C:\\Users\\alice\\.ssh',
+    'C:\\Users\\alice\\.config',
     'C:\\Users\\alice\\.local\\bin',
     'C:\\Users\\alice\\bin',
     'c:\\users\\alice\\.local\\bin\\',
@@ -54,10 +57,15 @@ test('PACT-351 S2: Windows ACL targets grant RX-only on tools/deps/node, RX on d
   assert.equal(plan.warnings.length, 0);
   const byPath = new Map(plan.targets.map(t => [t.path.toLowerCase(), t]));
   assert.equal(byPath.get('c:\\users\\alice\\.pact')?.grant, '(X)');
+  assert.equal(byPath.get('c:\\users\\alice\\.pact')?.required, 'X');
   assert.equal(byPath.get('c:\\users\\alice\\.pact\\tools')?.grant, '(OI)(CI)(RX)');
+  assert.equal(byPath.get('c:\\users\\alice\\.pact\\tools')?.required, 'RX');
   assert.equal(byPath.get('c:\\users\\alice\\.pact\\deps')?.grant, '(OI)(CI)(RX)');
+  assert.equal(byPath.get('c:\\users\\alice\\.pact\\deps')?.required, 'RX');
   assert.equal(byPath.get('c:\\users\\alice\\.pact\\deps-load.mjs')?.grant, '(RX)');
+  assert.equal(byPath.get('c:\\users\\alice\\.pact\\deps-load.mjs')?.required, 'RX');
   assert.equal(byPath.get('c:\\users\\alice\\.mise')?.grant, '(X)');
+  assert.equal(byPath.get('c:\\users\\alice\\.mise')?.required, 'X');
   assert.equal(byPath.get('c:\\users\\alice\\.mise\\installs')?.grant, '(X)');
   assert.equal(byPath.get('c:\\users\\alice\\.mise\\installs\\node')?.grant, '(X)');
   assert.equal(byPath.get('c:\\users\\alice\\.mise\\installs\\node\\26.15.0')?.grant, '(OI)(CI)(RX)');
@@ -77,11 +85,13 @@ test('PACT-351 S2: Windows ACL targets fall back to node.exe alone when node sit
   assert.equal(byPath.get('c:\\users\\alice\\.local\\bin\\node.exe')?.grant, '(RX)');
   assert.equal(byPath.get('c:\\users\\alice\\.local')?.grant, '(X)');
   assert.ok(plan.warnings.length >= 1);
+  assert.ok(!plan.warnings[0].toLowerCase().includes('alice'), plan.warnings[0]);
 
   const driveRootPlan = core.antigravityWindowsAclTargets({ home, nodeReal: 'C:\\node.exe' });
   const driveByPath = new Map(driveRootPlan.targets.map(t => [t.path.toLowerCase(), t]));
   assert.equal(driveByPath.has('c:\\'), false, 'must never grant on drive root');
   assert.equal(driveByPath.get('c:\\node.exe')?.grant, '(RX)');
+  assert.ok(driveRootPlan.warnings.length >= 1);
 });
 
 test('PACT-351 S2: icaclsHasAppContainer parses locale-independent SID and name masks for RX and X', () => {
@@ -99,6 +109,17 @@ test('PACT-351 S2: icaclsHasAppContainer parses locale-independent SID and name 
   const otherOnly = 'C:\\x BUILTIN\\Administrators:(F)\n';
   assert.equal(core.icaclsHasAppContainer(otherOnly, 'X'), false);
   assert.equal(core.icaclsHasAppContainer(otherOnly, 'RX'), false);
+
+  // Inherit-only (IO) and DENY/N ACEs must never count as granting access on the target itself.
+  assert.equal(core.icaclsHasAppContainer('C:\\x *S-1-15-2-1:(OI)(CI)(IO)(RX)\n', 'RX'), false);
+  assert.equal(core.icaclsHasAppContainer('C:\\x *S-1-15-2-1:(OI)(CI)(IO)(X)\n', 'X'), false);
+  assert.equal(core.icaclsHasAppContainer('C:\\x *S-1-15-2-1:(DENY)(RX)\n', 'RX'), false);
+  assert.equal(core.icaclsHasAppContainer('C:\\x *S-1-15-2-1:(N)\n', 'X'), false);
+  // Read-only (R) without execute is insufficient for RX or X; similar SID prefixes must not match.
+  assert.equal(core.icaclsHasAppContainer('C:\\x *S-1-15-2-1:(R)\n', 'RX'), false);
+  assert.equal(core.icaclsHasAppContainer('C:\\x *S-1-15-2-1:(R)\n', 'X'), false);
+  assert.equal(core.icaclsHasAppContainer('C:\\x *S-1-15-2-2:(RX)\n', 'RX'), false);
+  assert.equal(core.icaclsHasAppContainer('C:\\x *S-1-15-2-10:(RX)\n', 'RX'), false);
 });
 
 test('PACT-351 S2: redactHomePath replaces home prefix with ~ without leaking username', () => {
@@ -160,69 +181,86 @@ test('PACT-351 S2: antigravityGrantsNext partitions identity grants and sandbox 
   assert.deepEqual(doc3.userSettings.globalPermissionGrants.allow, [ownerGrant, ownerRead]);
 });
 
-test('PACT-351 S2: antigravity-acl refusal has a NEXT line in core.nextFor', () => {
-  const next = core.nextFor('antigravity-acl');
-  assert.ok(typeof next === 'string' && next.startsWith('NEXT: '), String(next));
-});
-
 test('PACT-351 S2: recorded POSIX node read_file entries are replaced on node upgrade and removed when Antigravity leaves, without touching owner grants', () => {
-  const home = '/home/alice';
+  const homeDir = '/home/alice';
   const ownerRead = 'read_file(/home/alice/notes/)';
   const oldNode = 'read_file(/home/alice/.mise/installs/node/24.0.0/bin/)';
   const newNodeDir = '/home/alice/.mise/installs/node/26.15.0/bin';
   const recorded = [
-    `read_file(${home}/.pact/tools/)`,
-    `read_file(${home}/.pact/deps/)`,
-    `read_file(${home}/.pact/deps-load.mjs)`,
+    `read_file(${homeDir}/.pact/tools/)`,
+    `read_file(${homeDir}/.pact/deps/)`,
+    `read_file(${homeDir}/.pact/deps-load.mjs)`,
     oldNode,
   ];
+  const unrelatedEntry = { harness: 'antigravity', path: '.gemini/config/hooks.json', key: 'guard.antigravity', value: 'x', sha256: '1'.repeat(64) };
   const recordJson = JSON.stringify({
     commit: '0123456789abcdef0123456789abcdef01234567',
     files: [],
-    entries: recorded.map(value => ({ harness: 'antigravity', path: core.ANTIGRAVITY_CONFIG_REL, key: core.ANTIGRAVITY_READ_KEY, value, sha256: '0'.repeat(64) })),
+    entries: [
+      unrelatedEntry,
+      ...recorded.map(value => ({ harness: 'antigravity', path: core.ANTIGRAVITY_CONFIG_REL, key: core.ANTIGRAVITY_READ_KEY, value, sha256: '0'.repeat(64) })),
+    ],
   });
   const parsed = core.parseRecord(recordJson);
   assert.deepEqual(parsed.antigravityRead, recorded);
   assert.deepEqual(core.parseRecord(JSON.stringify({ commit: '0'.repeat(40), files: [] })).antigravityRead, []);
 
   // Node upgrade: old recorded node entry is replaced by the new one; owner read_file stays.
-  const upgraded = core.antigravitySandboxReadPlan({ home, nodeDir: newNodeDir, platform: 'linux', recorded: parsed.antigravityRead });
+  const upgraded = core.antigravitySandboxReadPlan({ home: homeDir, nodeDir: newNodeDir, platform: 'linux', recorded: parsed.antigravityRead });
   const before = JSON.stringify({ userSettings: { globalPermissionGrants: { allow: [ownerRead, ...recorded] } } }, null, 2);
   const afterUpgrade = core.antigravityGrantsNext(before, upgraded.wanted, upgraded.isOurs);
   assert.equal(afterUpgrade?.changed, true);
   assert.deepEqual(JSON.parse(afterUpgrade.text).userSettings.globalPermissionGrants.allow, [ownerRead, ...upgraded.wanted]);
 
   // Antigravity removed: recorded node entry and pact entries go; owner read_file stays.
-  const afterRemove = core.antigravityGrantsNext(afterUpgrade.text, [], core.antigravitySandboxReadPlan({ home, nodeDir: newNodeDir, platform: 'linux', recorded: upgraded.wanted }).isOurs);
-  // Passing empty wanted removes all managed entries including the node folder.
-  const afterRemoveAll = core.antigravityGrantsNext(afterUpgrade.text, [], core.antigravitySandboxReadPlan({ home, nodeDir: null, platform: 'linux', recorded: upgraded.wanted }).isOurs);
+  const afterRemove = core.antigravityGrantsNext(afterUpgrade.text, [], core.antigravitySandboxReadPlan({ home: homeDir, nodeDir: null, platform: 'linux', recorded: upgraded.wanted }).isOurs);
   assert.equal(afterRemove?.changed, true);
-  assert.equal(afterRemoveAll?.changed, true);
-  assert.deepEqual(JSON.parse(afterRemoveAll.text).userSettings.globalPermissionGrants.allow, [ownerRead]);
+  assert.deepEqual(JSON.parse(afterRemove.text).userSettings.globalPermissionGrants.allow, [ownerRead]);
 });
 
-test('PACT-351 S2: applyAntigravityWindowsAcls refuses with antigravity-acl and redacted home path, and runs after settings, hooks, and Codex config writes', () => {
-  const home = 'C:\\Users\\alice';
-  const target = 'C:\\Users\\alice\\.pact\\tools';
+test('PACT-351 S2: applyAntigravityWindowsAcls skips absent targets, logs redacted success, stops on first failure, and refuses with antigravity-acl', () => {
+  const homeDir = 'C:\\Users\\alice';
+  const absent = 'C:\\Users\\alice\\.pact\\missing';
+  const tools = 'C:\\Users\\alice\\.pact\\tools';
+  const deps = 'C:\\Users\\alice\\.pact\\deps';
+  const calls = [];
   const said = [];
+  core.applyAntigravityWindowsAcls(
+    [{ path: absent, grant: '(RX)' }, { path: tools, grant: '(OI)(CI)(RX)' }],
+    { present: p => p !== absent, grant: (p, g) => { calls.push([p, g]); return { ok: true, status: 0 }; }, home: homeDir, say: l => said.push(l) },
+  );
+  assert.deepEqual(calls, [[tools, '(OI)(CI)(RX)']]);
+  assert.deepEqual(said, [`granted (OI)(CI)(RX) for ${core.APP_CONTAINER_SID} on ~/.pact/tools`]);
+
+  const failCalls = [];
+  const failSaid = [];
   assert.throws(
     () => core.applyAntigravityWindowsAcls(
-      [{ path: target, grant: '(OI)(CI)(RX)' }],
-      { present: () => true, grant: () => ({ ok: false, status: 5 }), home, say: l => said.push(l) },
+      [{ path: tools, grant: '(OI)(CI)(RX)' }, { path: deps, grant: '(OI)(CI)(RX)' }],
+      { present: () => true, grant: (p, g) => { failCalls.push([p, g]); return { ok: false, status: 5 }; }, home: homeDir, say: l => failSaid.push(l) },
     ),
     err => err instanceof core.Refusal && err.rule === 'antigravity-acl' && err.why.includes('~/.pact/tools') && !err.why.toLowerCase().includes('alice'),
   );
-  assert.deepEqual(said, []);
+  assert.deepEqual(failCalls, [[tools, '(OI)(CI)(RX)']], 'must stop on first failure');
+  assert.deepEqual(failSaid, []);
+});
 
-  const runSrc = readFileSync(join(REPO, 'gate', 'install-run.mjs'), 'utf8');
-  const writeHooksAt = runSrc.lastIndexOf('writeHooks(f)');
-  const writeSettingsAt = runSrc.lastIndexOf('writeSettings(settingsFile,');
-  const writeConfigAt = runSrc.lastIndexOf('writeConfig();');
-  const aclAt = runSrc.indexOf('core.applyAntigravityWindowsAcls(');
-  const verifyAt = runSrc.indexOf('// Verify: live against the checked bytes');
-  assert.ok(writeHooksAt > 0 && writeSettingsAt > 0 && writeConfigAt > 0 && aclAt > 0 && verifyAt > 0);
-  assert.ok(aclAt > writeSettingsAt, 'ACL step must run after settings.json write');
-  assert.ok(aclAt > writeHooksAt, 'ACL step must run after hook writes');
-  assert.ok(aclAt > writeConfigAt, 'ACL step must run after Codex config write');
-  assert.ok(aclAt < verifyAt, 'ACL step must run before verify');
+test('PACT-351 S2: a failing ACL grant during apply still leaves settings.json and hooks written before verify', async t => {
+  const repo = sharedRepoFor('acl-fail', root => {
+    const p = join(root, 'gate', 'install-run.mjs');
+    const s = readFileSync(p, 'utf8');
+    assert.equal(s.split('// @@TEST-ACL-HOOK@@').length, 2);
+    const plant = "if (!agAclPending.length) agAclPending.push({ path: join(home, '.pact', 'tools'), grant: '(OI)(CI)(RX)' });\n  grantAcl = () => ({ ok: false, status: 5 });";
+    writeFileSync(p, s.replace('// @@TEST-ACL-HOOK@@', () => plant));
+  });
+  const h = home(t);
+  for (const d of ['.claude', '.codex', '.gemini/config', '.pact']) mkdirSync(join(h, d), { recursive: true });
+  writeFileSync(join(h, '.pact', 'config.json'), JSON.stringify({ schema: 1, tools: ['cleaner'] }));
+  const res = await applyBoundInProcess(repo, h);
+  refused(res, /icacls could not grant/);
+  assert.ok(res.stdout.includes(core.PARTIAL_NEXT), 'must print partial-install NEXT line after writes start');
+  assert.equal(existsSync(join(h, '.claude', 'settings.json')), true, 'settings.json must be written before ACL step fails');
+  assert.equal(existsSync(join(h, '.gemini', 'config', 'hooks.json')), true, 'Antigravity hooks must be written before ACL step fails');
+  assert.equal(existsSync(join(h, '.codex', 'hooks.json')), true, 'Codex hooks must be written before ACL step fails');
+  assert.ok(!/^OK\s+/m.test(res.stdout), 'verify step must not run after ACL refusal');
 });
