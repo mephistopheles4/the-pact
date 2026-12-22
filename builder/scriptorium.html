@@ -2,7 +2,7 @@
 <html lang="en" data-vl-theme="sheet">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-S72TdAwG6x6FnTkMeow4S9aFNWL0uoBJvh1HUO1OZBI='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-2gD0UFi79Ox8qkQcdfh5iute5kB58e4UhLAaSLcsM9E='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
 <script>try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.setAttribute('data-vl-scheme','dark')}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Scriptorium</title>
@@ -4549,6 +4549,11 @@ var NEXT_FOR = /* @__PURE__ */ Object.freeze({
   // PACT-315 D6: the TOML parser that wouldn't load.
   "codex-env-deps": "NEXT: run the install again, so it puts pact/deps in place before it plans Codex's settings; if this repeats, run the dry run again with --fetch: node gate/install.mjs --fetch.",
   "codex-env-link": `NEXT: put a plain file with the same content in place of the link at ~/.codex/config.toml, or turn agent-identity off, ${DRY_AGAIN}`,
+  "codex-handoffs-shape": `NEXT: write sandbox_workspace_write as a table header [sandbox_workspace_write] with writable_roots as a list of plain strings in ~/.codex/config.toml, ${DRY_AGAIN}`,
+  "codex-handoffs-link": `NEXT: put a plain file with the same content in place of the link at ~/.codex/config.toml, or set auto-compact-window to 0, ${DRY_AGAIN}`,
+  "codex-handoffs-value": `NEXT: run the install with a home at a plain path, with no quote or control character, ${DRY_AGAIN}`,
+  "codex-handoffs-unreadable": `NEXT: fix ~/.codex/config.toml so each string, list and table in it is closed (codex itself reads it then), ${DRY_AGAIN}`,
+  "codex-handoffs-deps": "NEXT: run the install again, so it puts pact/deps in place before it plans Codex's settings; if this repeats, run the dry run again with --fetch: node gate/install.mjs --fetch.",
   // PACT-290: the pact's npm packages.
   "deps-not-cached": "NEXT: npm's cache lacks a package pact/deps pins. Read the registry line above; if it is the registry you mean to fetch from, run the dry run again with --fetch, which fetches what the cache lacks (the apply then installs from the cache, offline).",
   "deps-npm-missing": "NEXT: install Node with its own npm (10 or later) beside it, as Node's installers do, and run the dry run again with that Node.",
@@ -4587,9 +4592,16 @@ var shape = (o) => /* @__PURE__ */ Object.freeze({ ...o, path: /* @__PURE__ */ O
 var HOOK_SHAPES = /* @__PURE__ */ Object.freeze({
   "guard.codex": shape({ format: "codex", path: ["hooks", "PreToolUse"], matcher: "^Bash$", more: [["statusMessage", "pact-guard"]], name: "pact-guard", script: "codex.mjs" }),
   "guard.antigravity": shape({ format: "antigravity", path: ["pact-guard", "PreToolUse"], matcher: "run_command|manage_task|send_command_input", more: [], name: "pact-guard", script: "antigravity.mjs" }),
+  // Legacy drop-only usage.* entries MUST stay ahead of session.* so guardMerge drops them before checking `others`.
   "usage.codex.UserPromptSubmit": shape({ format: "codex", path: ["hooks", "UserPromptSubmit"], matcher: null, more: [["statusMessage", "pact-usage"]], name: "pact-usage", script: "run.mjs" }),
   "usage.codex.PostToolUse": shape({ format: "codex", path: ["hooks", "PostToolUse"], matcher: null, more: [["statusMessage", "pact-usage"]], name: "pact-usage", script: "run.mjs" }),
   "usage.antigravity.PreInvocation": shape({ format: "antigravity", path: ["pact-usage", "PreInvocation"], matcher: null, more: [], name: "pact-usage", script: "run.mjs", flat: true }),
+  "session.codex.UserPromptSubmit": shape({ format: "codex", path: ["hooks", "UserPromptSubmit"], matcher: null, more: [["statusMessage", "pact-hooks"]], name: "pact-hooks", script: "run.mjs" }),
+  "session.codex.PostToolUse": shape({ format: "codex", path: ["hooks", "PostToolUse"], matcher: null, more: [["statusMessage", "pact-hooks"]], name: "pact-hooks", script: "run.mjs" }),
+  "session.codex.Stop": shape({ format: "codex", path: ["hooks", "Stop"], matcher: null, more: [["statusMessage", "pact-handoff"]], name: "pact-handoff", script: "run.mjs" }),
+  "session.codex.SessionStart": shape({ format: "codex", path: ["hooks", "SessionStart"], matcher: "compact", more: [["statusMessage", "pact-handoff"]], name: "pact-handoff", script: "run.mjs" }),
+  "session.antigravity.PreInvocation": shape({ format: "antigravity", path: ["pact-hooks", "PreInvocation"], matcher: null, more: [], name: "pact-hooks", script: "run.mjs", flat: true }),
+  "session.antigravity.Stop": shape({ format: "antigravity", path: ["pact-hooks", "Stop"], matcher: null, more: [], name: "pact-hooks", script: "run.mjs", flat: true }),
   "usage.antigravity.statusLine": shape({ format: "antigravity", path: ["statusLine"], matcher: null, more: [], name: "pact-statusline", script: "usage-pause.mjs", kind: "statusLine" })
 });
 var GH_ENV_KEYS = /* @__PURE__ */ Object.freeze(["GH_CONFIG_DIR", "GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN"]);
@@ -4619,6 +4631,8 @@ var SECRET_STORES = /^(\.ssh|\.aws|\.gnupg|\.config\/gh)(\/|$)|^(\.claude\.json|
 var isSecretStore = (rel) => SECRET_STORES.test(windowsName(rel));
 var CODEX_CONFIG_REL = ".codex/config.toml";
 var SHELL_POLICY_APPLY_LINE = `removed the pact's shell-policy line from ${CODEX_CONFIG_REL}`;
+var CODEX_HANDOFFS_TABLE = "sandbox_workspace_write";
+var CODEX_HANDOFFS_KEY = `${CODEX_HANDOFFS_TABLE}.writable_roots`;
 var MANIFEST_CAP = 1024 * 1024;
 
 // gate/harnesses.mjs

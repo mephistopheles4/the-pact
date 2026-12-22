@@ -372,3 +372,90 @@ test('#482: the default window is one number in the renderer and the install, an
   assert.deepEqual(Object.keys(overlay.hooks), [...core.HOOK_EVENTS]);
   assert.equal(core.HANDOFF_SCRIPT_REL, '.pact/hooks/compact-handoff.mjs');
 });
+
+// PACT-360 (C1, C2, C3, C4, C7): Codex and Antigravity harness behavior.
+test('PACT-360 C1/C7: Codex detects on turn_id alone, reads token_count (including input_tokens: 0 trap and model_context_window clamp), ignores CLAUDE_CODE_AUTO_COMPACT_WINDOW, skips subagents, and resets on Stop', t => {
+  const ctx = setup(t, 0);
+  const cxTranscript = join(ctx.h, 'codex.jsonl');
+  const writeToken = (inputTokens, totalTokens, mcw) => {
+    writeFileSync(cxTranscript, `${JSON.stringify({ payload: { type: 'token_count', info: { last_token_usage: { input_tokens: inputTokens, total_tokens: totalTokens }, model_context_window: mcw } } })}\n`);
+  };
+  const cxPath = process.platform === 'win32' && !cxTranscript.startsWith('\\\\?\\') ? `\\\\?\\${cxTranscript}` : cxTranscript;
+
+  // model_context_window 200000 -> effectiveWindow = min(400000, 180000) = 180000; threshold = 100000.
+  writeToken(105000, 105500, 200000);
+  const r1 = run(ctx, { hook_event_name: 'UserPromptSubmit', turn_id: 't1', transcript_path: cxPath }, { window: '400000', env: { CLAUDE_CODE_AUTO_COMPACT_WINDOW: '1000000' } });
+  assert.deepEqual([r1.code, r1.err], [0, '']);
+  assert.equal(context(r1).hookEventName, 'UserPromptSubmit');
+  assert.match(context(r1).additionalContext, /^Your context is nearing/);
+  assert.equal(readFileSync(turnFile(ctx), 'utf8').trim(), 'nudged');
+
+  // Once per turn on PostToolUse, then Stop resets.
+  assert.deepEqual(run(ctx, { hook_event_name: 'PostToolUse', turn_id: 't1', transcript_path: cxPath }), { code: 0, out: '', err: '' });
+  assert.deepEqual(run(ctx, { hook_event_name: 'Stop', turn_id: 't1', transcript_path: cxPath }), { code: 0, out: '', err: '' });
+  assert.equal(readFileSync(turnFile(ctx), 'utf8').trim(), 'open');
+
+  // P3 post-compaction trap: input_tokens === 0 falls back to total_tokens.
+  writeToken(0, 120000, 200000);
+  const trap = run(ctx, { hook_event_name: 'PostToolUse', turn_id: 't2', transcript_path: cxPath });
+  assert.match(context(trap).additionalContext, /^Your context is nearing/);
+
+  // Below threshold does not nudge.
+  writeToken(0, 20806, 200000);
+  assert.deepEqual(run(ctx, { hook_event_name: 'UserPromptSubmit', turn_id: 't3', transcript_path: cxPath }), { code: 0, out: '', err: '' });
+  assert.equal(readFileSync(turnFile(ctx), 'utf8').trim(), 'open');
+
+  // Subagent (agent_id set) gets no output.
+  writeToken(150000, 150000, 200000);
+  assert.deepEqual(run(ctx, { hook_event_name: 'UserPromptSubmit', turn_id: 't4', transcript_path: cxPath, agent_id: 'sub-1' }), { code: 0, out: '', err: '' });
+
+  // Codex SessionStart (compact) without turn_id restores hand-off file via hookSpecificOutput.
+  mkdirSync(ctx.dir, { recursive: true });
+  writeFileSync(handoff(ctx), '## Standing yeses\n- "Keep it simple."\n');
+  const ss = run(ctx, { hook_event_name: 'SessionStart', source: 'compact', transcript_path: cxPath });
+  assert.equal(context(ss).hookEventName, 'SessionStart');
+  assert.ok(context(ss).additionalContext.includes('Keep it simple.'));
+});
+
+test('PACT-360 C3/C4/C7: Antigravity nudges via injectSteps, skips subagents, ignores CLAUDE_CODE_AUTO_COMPACT_WINDOW, resets on Stop, and restores once per CHECKPOINT step', t => {
+  const ctx = setup(t, 0);
+  const agTranscript = join(ctx.h, 'ag.jsonl');
+  const agRun = (input, opts = {}) => run(ctx, JSON.stringify({ conversationId: SID, rootConversationId: SID, transcriptPath: agTranscript, ...input }), opts);
+
+  // Under threshold -> silent.
+  writeFileSync(agTranscript, `${JSON.stringify({ type: 'PLANNER_RESPONSE', input_tokens: 100000, cache_read_tokens: 100000 })}\n`);
+  assert.deepEqual(agRun({ hookEventName: 'PreInvocation' }), { code: 0, out: '', err: '' });
+
+  // Past threshold (window 400000 -> 320000) -> injectSteps nudge once per turn; CLAUDE_CODE_AUTO_COMPACT_WINDOW ignored.
+  writeFileSync(agTranscript, `${JSON.stringify({ type: 'PLANNER_RESPONSE', input_tokens: 300000, cache_read_tokens: 25000 })}\n`);
+  const nudge = agRun({ hookEventName: 'PreInvocation' }, { window: '400000', env: { CLAUDE_CODE_AUTO_COMPACT_WINDOW: '1000000' } });
+  assert.deepEqual([nudge.code, nudge.err], [0, '']);
+  assert.match(JSON.parse(nudge.out).injectSteps[0].systemMessage.systemMessage, /^Your context is nearing/);
+  assert.deepEqual(agRun({ hookEventName: 'PreInvocation' }), { code: 0, out: '', err: '' }, 'nudged only once per turn');
+
+  // Subagent skipped (rootConversationId !== conversationId).
+  assert.deepEqual(agRun({ hookEventName: 'PreInvocation', rootConversationId: 'parent-1' }), { code: 0, out: '', err: '' });
+
+  // Stop resets .turn to open.
+  assert.deepEqual(agRun({ hookEventName: 'Stop' }), { code: 0, out: '', err: '' });
+  assert.equal(readFileSync(turnFile(ctx), 'utf8').trim(), 'open');
+
+  // New SYSTEM CHECKPOINT step restores hand-off once, skips nudge on that turn, and writes <sid>.restored.
+  mkdirSync(ctx.dir, { recursive: true });
+  writeFileSync(handoff(ctx), '## Standing yeses\n- "Ship it."\n\n## Next\nverify\n');
+  writeFileSync(turnFile(ctx), 'nudged\n');
+  writeFileSync(agTranscript, [
+    JSON.stringify({ type: 'PLANNER_RESPONSE', input_tokens: 350000, cache_read_tokens: 10000 }),
+    JSON.stringify({ step_index: 4, source: 'SYSTEM', type: 'CHECKPOINT', status: 'DONE' }),
+  ].join('\n') + '\n');
+  const restore = agRun({ hookEventName: 'PreInvocation' });
+  const msg = JSON.parse(restore.out).injectSteps[0].systemMessage.systemMessage;
+  assert.ok(msg.includes('Ship it.'), msg);
+  assert.ok(!msg.includes('Your context is nearing'), 'skips nudge on restore turn');
+  assert.equal(readFileSync(join(ctx.dir, `${SID}.restored`), 'utf8').trim(), '4');
+  assert.equal(readFileSync(turnFile(ctx), 'utf8').trim(), 'open');
+
+  // Same CHECKPOINT step does not restore a second time.
+  const second = agRun({ hookEventName: 'PreInvocation' });
+  assert.match(JSON.parse(second.out).injectSteps[0].systemMessage.systemMessage, /^Your context is nearing/);
+});

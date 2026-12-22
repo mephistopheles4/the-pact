@@ -295,7 +295,10 @@ Antigravity leave approval and execution mode to you:
   `writable_roots`. Scope `writable_roots` only to a dedicated scratch or
   worktrees folder — never add `~`, `~/.pact`, `~/.codex`, `~/.claude`, or
   `~/.gemini`, which would let a steered session change pact guards or harness
-  settings without prompting.
+  settings without prompting. When `auto-compact-window` is on and Codex is
+  taken, the install adds only `~/.pact/handoffs` (never `~/.pact`) to
+  `[sandbox_workspace_write].writable_roots` so sandboxed sessions can update
+  their hand-off notes without prompting.
 - **Antigravity:** not set by the install.
   - *CLI (`agy`):* set `"agentMode": "auto"` in
     `~/.gemini/antigravity-cli/settings.json`, pass `--mode=auto`, or switch
@@ -1018,35 +1021,54 @@ anything is fetched.
 
 ## The auto-compact window and its hooks
 
-Every install sets Claude Code's auto-compact
-window and installs a small hook that carries a session through compaction.
-The install puts no such hook in Codex or Antigravity, though Codex has
-`PreCompact` and `PostCompact` hook events.
-It needs Claude Code 2.1.318 or later and Node 24 or later (the
-installer's own floor).
+Every install installs a small hook that carries a session through compaction
+across Claude Code, Codex, and Antigravity, and sets Claude Code's
+auto-compact window. It needs Claude Code 2.1.318 or later, Codex CLI 0.173.0
+or later, Antigravity 1.6.1 or later, and Node 24 or later (the installer's own
+floor).
 
 - **The setting.** `auto-compact-window` in `~/.pact/config.json` is
   a number of tokens, 100000 to 1000000 in steps of 10000, or `0` for off. It
   is on at 400000 when the key is unset, and the builder's Settings dialog
   shows it beside the usage limits. A project configuration may not set it.
-  The install writes it to `autoCompactWindow` in `settings.json`; Claude Code
-  then compacts a little below it, near 365000 to 370000 for 400000.
-- **What installs when it is on.** `~/.pact/hooks/compact-handoff.mjs`,
-  and five hook entries in `settings.json`: on
-  `PostToolUse`, `UserPromptSubmit`, `Stop`, `PreCompact` and `SessionStart`
-  (matcher `compact`). Each starts `~/.pact/hooks/run.mjs`, which runs this
-  hook and [the usage hook](#the-usage-hook) in one process; the entry carries
-  the arguments of the hooks that are on, `--handoff` and the window for this
-  one. When both have something to say, the session gets one message with both
-  texts. They share the entry's 15-second limit. Your own hooks, and other tools' hooks, stay as they
-  were: a pact entry is a hook exactly like the one the
-  overlay carries (its Node, window and usage lines aside) that calls the
-  installed script, or one of the two an older install wrote. It is
-  updated in place, and only it: a command of yours in the same entry stays. A
-  missing one is added after the event's other entries, and a second copy is
-  taken out. The dry run warns once per event that holds a hook the pact did
-  not install, one that names the script but is not the pact's entry
-  included, and lists each pact event it adds, updates or removes.
+  The install writes it to `autoCompactWindow` in Claude Code's `settings.json`;
+  Claude Code then compacts a little below it, near 365000 to 370000 for 400000.
+  On Codex, the install does not set `model_auto_compact_token_limit`; instead
+  the hook clamps the threshold to `min(window, 0.9 * model_context_window)`
+  from the transcript's `token_count` event. On Antigravity, no auto-compact
+  window setting exists, so the hook compares `PLANNER_RESPONSE` token counts
+  against `window`.
+- **What installs when it is on.** `~/.pact/hooks/compact-handoff.mjs` and
+  `~/.pact/hooks/run.mjs`, plus:
+  - *Claude Code (`~/.claude/settings.json`):* five hook entries on
+    `PostToolUse`, `UserPromptSubmit`, `Stop`, `PreCompact` and `SessionStart`
+    (matcher `compact`). Each starts `~/.pact/hooks/run.mjs`, which runs this
+    hook and [the usage hook](#the-usage-hook) in one process; the entry carries
+    the arguments of the hooks that are on, `--handoff` and the window for this
+    one. When both have something to say, the session gets one message with both
+    texts. They share the entry's 15-second limit.
+  - *Codex (`~/.codex/hooks.json` and `~/.codex/config.toml`):* `UserPromptSubmit`
+    and `PostToolUse` (named `pact-hooks`, shared with the usage hook), plus
+    `Stop` and `SessionStart` (matcher `compact`, named `pact-handoff`).
+    Neither `PreCompact` nor `PostCompact` is wired because Codex drops
+    `additionalContext` from both. Codex runs the hooks only after you trust
+    `pact-hooks` and `pact-handoff` in `/hooks`; the dry run says so. The
+    install also adds only `~/.pact/handoffs` (never `~/.pact`) to
+    `[sandbox_workspace_write].writable_roots` in `~/.codex/config.toml` so
+    sandboxed Codex sessions can write their hand-off notes.
+  - *Antigravity (`~/.gemini/config/hooks.json`):* `PreInvocation` (named
+    `pact-hooks`, flat handler, shared with the usage hook) and `Stop` (flat
+    handler). Antigravity has no `PreCompact`/`PostCompact` events; instead the
+    hook detects a new `SYSTEM` `CHECKPOINT` step in `transcript.jsonl` on
+    `PreInvocation` and restores the hand-off once for that step.
+  Your own hooks, and other tools' hooks, stay as they were: a pact entry is a
+  hook exactly like the one the overlay carries (its Node, window and usage
+  lines aside) that calls the installed script, or one of the two an older
+  install wrote. It is updated in place, and only it: a command of yours in the
+  same entry stays. A missing one is added after the event's other entries, and
+  a second copy is taken out. The dry run warns once per event that holds a hook
+  the pact did not install, one that names the script but is not the pact's
+  entry included, and lists each pact event it adds, updates or removes.
 - **What the hook does.** Past the window minus 80000 tokens, it tells the
   session once per turn, until compaction, as a plain statement, that its
   hand-off file, `~/.pact/handoffs/<session id>.md`, is due an update.
@@ -1139,12 +1161,13 @@ share used, the line and the reset. It never stops a turn
   run warns when it wraps one and never prints your command. A status line
   that isn't a command is left as it is, with a warning, and the hook then
   gets no figures from Claude Code.
-- **In Codex and Antigravity.** The hooks file the guard uses gets the usage
-  hook beside the guard and your own hooks, merged by key the same way. In
-  `~/.codex/hooks.json` it goes on `UserPromptSubmit` and `PostToolUse`, named
-  `pact-usage`. Codex runs it only once you trust it in `/hooks`, and the dry
-  run says so. In `~/.gemini/config/hooks.json` it is the `pact-usage` group
-  on `PreInvocation`. Both start `~/.pact/hooks/run.mjs` by your Node's full path,
+- **In Codex and Antigravity.** The hooks file the guard uses gets the session
+  hooks beside the guard and your own hooks, merged by key the same way. In
+  `~/.codex/hooks.json` `UserPromptSubmit` and `PostToolUse` are named
+  `pact-hooks` (sharing one `run.mjs` entry with the hand-off hook when both are
+  on). Codex runs them only once you trust them in `/hooks`, and the dry run
+  says so. In `~/.gemini/config/hooks.json` it is the `pact-hooks` entry on
+  `PreInvocation`. Both start `~/.pact/hooks/run.mjs` by your Node's full path,
   chosen as in Claude Code. The harness reads the entry as one shell line, so the
   path goes unquoted: with a space, or any character but letters, digits and
   `_ . / : ~ + -`, the entry starts plain `node` and the dry run says so.
@@ -1327,6 +1350,13 @@ and re-checked on agy 1.6.1 ([the re-check](log/2026-12-20-antigravity-limits-re
 **To a commit before the pact's packages (PACT-290).** An older installer
 knows nothing of `~/.pact/deps` and leaves it. Delete that folder by hand
 after the rollback; nothing older reads it.
+
+**To a commit before Codex and Antigravity hand-off hooks (PACT-360).** Set
+`"auto-compact-window": 0` and apply at the newer commit first: that removes
+the `session.*` hand-off hook entries and the pact's `~/.pact/handoffs` entry
+from `[sandbox_workspace_write].writable_roots` in `~/.codex/config.toml`
+(leaving any entry you added yourself). Then restore your
+`auto-compact-window` value if you want it on Claude Code and roll back.
 
 **To a commit before the usage hook's install.** An older
 installer leaves the pact's `statusLine` and usage hook entries in

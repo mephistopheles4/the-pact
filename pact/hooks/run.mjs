@@ -47,7 +47,11 @@ try {
   const outs = answers.map(a => a.out).filter(o => o !== null);
   if (outs.length) {
     let [out] = outs;
-    if (outs.length > 1) out = { hookSpecificOutput: { ...out.hookSpecificOutput, additionalContext: outs.map(o => o.hookSpecificOutput.additionalContext).join('\n\n') } };
+    if (outs.length > 1) {
+      out = Array.isArray(out.injectSteps)
+        ? { injectSteps: [{ systemMessage: { systemMessage: outs.map(o => o.injectSteps[0].systemMessage.systemMessage).join('\n\n') } }] }
+        : { hookSpecificOutput: { ...out.hookSpecificOutput, additionalContext: outs.map(o => o.hookSpecificOutput.additionalContext).join('\n\n') } };
+    }
     const text = typeof out === 'string' ? out : `${JSON.stringify(out)}\n`;
     // Waited for: a pipe write is asynchronous on some systems.
     await new Promise(resolve => process.stdout.write(text, resolve));

@@ -628,6 +628,24 @@ test('PACT-247: Antigravity flat PreInvocation hook installs flat, migrates lega
   assert.deepEqual(shown(pruneAll.merged), {});
 });
 
+test('PACT-360 C6: upgrading from legacy usage.* entries to session.* drops legacy entries first with zero duplicate-script warnings', () => {
+  const legacyCmd = 'node "/h/.pact/hooks/run.mjs" --weekly 75 --session off';
+  const sessionCmd = 'node "/h/.pact/hooks/run.mjs" --handoff 400000 --weekly 75 --session off';
+  const legacyCodex = { key: 'usage.codex.PostToolUse', format: 'codex', group: core.hookGroup('usage.codex.PostToolUse', legacyCmd) };
+  const wantCodex = { key: 'session.codex.PostToolUse', format: 'codex', group: core.hookGroup('session.codex.PostToolUse', sessionCmd) };
+  const liveCodex = read(JSON.stringify({ hooks: { PostToolUse: [shown(legacyCodex.group)] } }));
+  const upgradedCodex = core.guardMerge(liveCodex, { drop: [legacyCodex], want: [wantCodex] });
+  assert.deepEqual(upgradedCodex.warnings, []);
+  assert.deepEqual(shown(upgradedCodex.merged), { hooks: { PostToolUse: [shown(wantCodex.group)] } });
+
+  const legacyAg = { key: 'usage.antigravity.PreInvocation', format: 'antigravity', group: core.hookGroup('usage.antigravity.PreInvocation', legacyCmd) };
+  const wantAg = { key: 'session.antigravity.PreInvocation', format: 'antigravity', group: core.hookGroup('session.antigravity.PreInvocation', sessionCmd) };
+  const liveAg = read(JSON.stringify({ 'pact-usage': { PreInvocation: [shown(legacyAg.group)] } }));
+  const upgradedAg = core.guardMerge(liveAg, { drop: [legacyAg], want: [wantAg] });
+  assert.deepEqual(upgradedAg.warnings, []);
+  assert.deepEqual(shown(upgradedAg.merged), { 'pact-hooks': { PreInvocation: [shown(wantAg.group)] } });
+});
+
 test('bad case: the install writes a hooks file only at a plain path outside the neutral home, through no link', () => {
   const none = () => false;
   assert.equal(core.guardPathReason('.codex/hooks.json', none), null);

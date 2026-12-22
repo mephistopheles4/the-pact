@@ -2364,26 +2364,63 @@ test('PACT-361 C10: the hooks take a name that outlives a Node upgrade when one 
   assert.equal(node({ '/m/bun': '/m/bun' }, { execPath: '/m/bun' }).stable, 'node', 'a program of another name is never recorded');
 });
 
-// PACT-361 C7: the hooks-file command's Node.
+// PACT-361 C7, PACT-360 C6: the hooks-file command's Node and switch arguments.
 test('PACT-361 C7: a Codex or Antigravity command names the Node bare with forward slashes, or plain node when a shell could misread its path', () => {
   const lines = { weekly: '75', session: 'off' };
-  assert.equal(core.usageHookCommand('C:\\h\\run.mjs', lines, 'win32', 'C:\\m\\node\\global\\node.exe'), 'C:/m/node/global/node.exe "C:/h/run.mjs" --weekly 75 --session off');
-  assert.equal(core.usageHookCommand('/h/run.mjs', lines, 'linux', '/m/bin/node'), '/m/bin/node "/h/run.mjs" --weekly 75 --session off');
+  assert.equal(core.hooksFileCommand('C:\\h\\run.mjs', { window: 0, lines }, 'win32', 'C:\\m\\node\\global\\node.exe'), 'C:/m/node/global/node.exe "C:/h/run.mjs" --weekly 75 --session off');
+  assert.equal(core.hooksFileCommand('/h/run.mjs', { window: 400000, lines }, 'linux', '/m/bin/node'), '/m/bin/node "/h/run.mjs" --handoff 400000 --weekly 75 --session off');
+  assert.equal(core.hooksFileCommand('/h/run.mjs', { window: 400000, lines: null }, 'linux', '/m/bin/node'), '/m/bin/node "/h/run.mjs" --handoff 400000');
   for (const bad of ['a b', 'a&b', 'a(b', 'é']) {
     assert.equal(core.bareNode(`C:\\${bad}\\node.exe`, 'win32'), 'node', bad);
     assert.equal(core.bareNode(`/${bad}/node`, 'linux'), 'node', bad);
   }
 });
 
-// PACT-361 C6: the recorded Node is read out of each harness's own entry shape, and one path spelled two ways is named once.
+// PACT-361 C6, PACT-360 C6: the recorded Node is read out of each harness's own entry shape, and one path spelled two ways is named once.
 test('PACT-361 C6: a Node that is gone is found in the Claude Code, Codex and Antigravity entries', () => {
-  const command = 'C:/m/node.exe "C:/h/.pact/hooks/run.mjs" --weekly 75 --session off';
+  const command = 'C:/m/node.exe "C:/h/.pact/hooks/run.mjs" --handoff 400000 --weekly 75 --session off';
   const claude = { key: 'hooks.PostToolUse', value: { command: 'C:\\m\\node.exe', args: ['C:\\h\\.pact\\hooks\\run.mjs', '--weekly', '75', '--session', 'off'] } };
-  const codex = { key: 'usage.codex.PostToolUse', value: { hooks: [{ command }] } };
-  const antigravity = { key: 'usage.antigravity.PreInvocation', value: { command } };
+  const codex = { key: 'session.codex.PostToolUse', value: { hooks: [{ command }] } };
+  const antigravity = { key: 'session.antigravity.PreInvocation', value: { command } };
   const gone = (...entries) => core.missingHookNodes(entries, () => false);
   assert.deepEqual(gone(codex), ['C:/m/node.exe']);
   assert.deepEqual(gone(antigravity), ['C:/m/node.exe']);
   assert.deepEqual(gone(claude, codex, antigravity), ['C:\\m\\node.exe']);
   assert.deepEqual(core.missingHookNodes([claude, codex, antigravity], () => true), []);
+});
+
+// PACT-360 (H5, C6): Codex writable_roots planner adds ~/.pact/handoffs, preserves user entries, avoids clobbering, removes cleanly, and refuses bad shapes.
+test('PACT-360 C6: codexHandoffsPlan adds, preserves, removes, and refuses unsupported TOML shapes', () => {
+  const path = '/home/u/.pact/handoffs';
+  const fresh = core.codexHandoffsPlan('model = "gpt-5"\n', { on: true, recorded: null, path });
+  assert.equal(fresh.action, 'added');
+  assert.equal(fresh.record, path);
+  assert.equal(fresh.next, `model = "gpt-5"\n\n[sandbox_workspace_write]\nwritable_roots = ["${path}"]\n`);
+
+  // Preserves existing user entry and removes only the pact's recorded entry.
+  const withUser = '[sandbox_workspace_write]\nwritable_roots = ["/tmp/scratch"]\n';
+  const merged = core.codexHandoffsPlan(withUser, { on: true, recorded: null, path });
+  assert.equal(merged.action, 'added');
+  assert.equal(merged.next, `[sandbox_workspace_write]\nwritable_roots = ["/tmp/scratch", "${path}"]\n`);
+  const removed = core.codexHandoffsPlan(merged.next, { on: false, recorded: path, path });
+  assert.equal(removed.action, 'removed');
+  assert.equal(removed.record, null);
+  assert.equal(removed.next, withUser);
+
+  // User already listed ~/.pact/handoffs: leave it alone and record null so uninstall never removes it.
+  const ownerHas = `[sandbox_workspace_write]\nwritable_roots = ["${path}"]\n`;
+  const untouched = core.codexHandoffsPlan(ownerHas, { on: true, recorded: null, path });
+  assert.deepEqual([untouched.action, untouched.record, untouched.next], [null, null, undefined]);
+
+  // Empty table created by the pact is removed cleanly on off.
+  const emptyTable = core.codexHandoffsPlan(fresh.next, { on: false, recorded: path, path });
+  assert.equal(emptyTable.action, 'removed');
+  assert.equal(emptyTable.next, 'model = "gpt-5"\n');
+
+  // Unsupported TOML shapes refuse with a rule that has a NEXT: line.
+  for (const bad of ['sandbox_workspace_write = { writable_roots = [] }\n', 'sandbox_workspace_write.writable_roots = []\n', '[sandbox_workspace_write]\nwritable_roots = "not-a-list"\n']) {
+    const res = core.codexHandoffsPlan(bad, { on: true, recorded: null, path });
+    assert.equal(res.refusal?.rule, 'codex-handoffs-shape', bad);
+    assert.ok(core.nextFor(res.refusal.rule)?.startsWith('NEXT: '), res.refusal.rule);
+  }
 });
