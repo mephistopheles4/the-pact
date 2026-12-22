@@ -418,7 +418,7 @@ async function main() {
   const targets = [...taken.map(core.targetsOf), ...recorded];
   // A hooks file's entries, the guard's and the usage hook's, and the rest, Claude Code's settings.
   const guardRecorded = (record ? record.entries : []).filter(e => core.hookKeyOf(e) !== null);
-  const claudeRecorded = (record ? record.entries : []).filter(e => core.hookKeyOf(e) === null && !core.isCodexEnvEntry(e));
+  const claudeRecorded = (record ? record.entries : []).filter(e => core.hookKeyOf(e) === null && !core.isCodexEnvEntry(e) && !core.isAntigravityReadEntry(e));
   const mergedFiles = [...choice.rows.flatMap(r => (r.harness?.hooks ? [r.harness.hooks.file] : [])), ...recorded.flatMap(h => (h.settings ? [h.settings] : [])), ...guardRecorded.map(e => e.path), core.CODEX_CONFIG_REL];
   const linkIn = rel => io.throughHomeLink(home, rel);
   const destinations = core.resolveDestinations(checked, taken);
@@ -559,9 +559,39 @@ async function main() {
   const oldHelper = core.GH_ENV_PROVIDERS.some(p => io.isFile(live(home, gitconfigRel(p))) && core.oldHelperIn(io.readOptional(live(home, gitconfigRel(p)))?.toString('utf8') ?? ''));
   for (const rel of identityRemovals) idLines.push(`  ~/${rel}: would be removed${oldFiles.includes(rel) ? " (left by gh-app)" : ''}`);
   // Off, the pact's grants leave Antigravity's config; every other grant stays.
+  const agTaken = taken.some(h => h.id === 'antigravity');
+  const agRemoving = !agTaken && recorded.some(h => h.id === 'antigravity');
   const agConfig = live(home, core.ANTIGRAVITY_CONFIG_REL);
-  const agOff = turningOff && io.present(agConfig) && !linkIn(core.ANTIGRAVITY_CONFIG_REL) && io.isFile(agConfig) ? core.antigravityGrantsNext(io.readOptional(agConfig)?.toString('utf8') ?? '', []) : null;
+  const agConfigPlain = !linkIn(core.ANTIGRAVITY_CONFIG_REL) && (!io.present(agConfig) || io.isFile(agConfig));
+  const agConfigBytes = agConfigPlain ? io.readOptional(agConfig) : null;
+  const agOff = turningOff && agConfigBytes !== null ? core.antigravityGrantsNext(agConfigBytes.toString('utf8'), [], core.isIdentityGrant) : null;
   if (agOff?.changed) idLines.push(`  ~/${core.ANTIGRAVITY_CONFIG_REL}: the pact's grants would be removed`);
+  // PACT-351 S2: keep Antigravity's terminal sandbox on (Windows AppContainer RX/X ACLs; POSIX scoped read_file grants).
+  const agRecordedRead = record ? record.antigravityRead : [];
+  const agSandboxPlan = process.platform !== 'win32' && (agTaken || agRemoving || agRecordedRead.length > 0) ? core.antigravitySandboxReadPlan({ home, nodeDir: agTaken ? dirname(node.real) : null, platform: process.platform, recorded: agRecordedRead }) : null;
+  const agReadWanted = process.platform !== 'win32' && agTaken && agSandboxPlan ? agSandboxPlan.wanted : [];
+  const agReadEntryFor = v => ({ harness: 'antigravity', path: core.ANTIGRAVITY_CONFIG_REL, key: core.ANTIGRAVITY_READ_KEY, value: v, sha256: io.sha256(core.canonical(v)) });
+  const agReadEntries = agReadWanted.map(agReadEntryFor);
+  const agBaseText = agOff?.changed && agOff.text !== undefined ? agOff.text : (agConfigBytes !== null ? agConfigBytes.toString('utf8') : (agTaken ? '{}\n' : null));
+  const agSandboxNext = agSandboxPlan && agConfigPlain && agBaseText !== null ? core.antigravityGrantsNext(agBaseText, agTaken ? agSandboxPlan.wanted : [], agSandboxPlan.isOurs) : null;
+  const agConfigWriteText = agSandboxNext?.changed ? agSandboxNext.text : (agOff?.changed ? agOff.text : undefined);
+  const agConfigWill = agConfigWriteText !== undefined;
+  const agAclPlan = process.platform === 'win32' && agTaken ? core.antigravityWindowsAclTargets({ home, nodeReal: node.real }) : null;
+  const agPlannedRels = [...p.add, ...p.overwrite];
+  const agAclPending = agAclPlan ? agAclPlan.targets.filter(t => {
+    if (!io.present(t.path)) return core.aclTargetPlanned(t.path, home, agPlannedRels, depsWill);
+    const res = io.readWindowsAcl(t.path, ctx.env);
+    return !(res.ok && core.icaclsHasAppContainer(res.stdout, t.required));
+  }) : [];
+  const agSandboxLines = [
+    ...(agAclPending.length || (agAclPlan?.warnings.length ?? 0) ? [`Antigravity Windows sandbox ACLs (RX-only, ${core.APP_CONTAINER_SID}):`] : []),
+    ...(agAclPlan?.warnings ?? []).map(w => `  WARN: ${core.formatPlain(w)}`),
+    ...agAclPending.map(t => `  grant ${t.grant} on ${core.redactHomePath(t.path, home)}${io.present(t.path) ? '' : ' (after install creates it)'}`),
+    ...(agSandboxNext?.changed || (agSandboxPlan?.warnings.length ?? 0) || (process.platform !== 'win32' && agSandboxPlan !== null && agSandboxNext === null) ? [`Antigravity sandbox read grants (~/${core.ANTIGRAVITY_CONFIG_REL}):`] : []),
+    ...(agSandboxPlan?.warnings ?? []).map(w => `  WARN: ${core.formatPlain(w)}`),
+    ...(process.platform !== 'win32' && agSandboxPlan !== null && agSandboxNext === null ? [`  WARN: ~/${core.ANTIGRAVITY_CONFIG_REL} is not a plain JSON object the install reads (a link, folder, or invalid JSON); leaving it untouched.`] : []),
+    ...(agSandboxNext?.changed ? [agTaken ? '  scoped read_file(...) entries would be updated' : '  scoped read_file(...) entries would be removed'] : []),
+  ];
   if (keyFolder) idLines.push(`  ~/${core.IDENTITY_OLD_KEY_FOLDER}/: gh-app's old key folder; the install leaves it for you`);
   const identitySteps = [...(oldFiles.length || keyFolder || recordedOld || oldHelper ? core.IDENTITY_OLD_KEY_STEPS : []), ...(turningOff ? core.IDENTITY_OFF_STEPS : [])];
   let identity = { set: new Map(), drop: [], record: record ? record.identityEnv : {}, conflicts: [] };
@@ -721,7 +751,7 @@ async function main() {
   // An agent the record lists that is now yours needs the record rewritten without it.
   const yoursListed = record ? p.yours.some(rel => record.files.some(e => e.path === rel)) : false;
   const linksWill = links.add.length || links.remove.length || (record && record.links.length !== links.keep.length);
-  const nothing = !(p.overwrite.length || p.add.length || p.delete.length || linksWill || settingsWill || hooksWill.length || policyWill || policyMarked || removals.length || cleanerWill || placeholderFor.size || JSON.stringify(codexPlan.record) !== JSON.stringify(codexRecorded) || stale || yoursListed || !record);
+  const nothing = !(p.overwrite.length || p.add.length || p.delete.length || linksWill || settingsWill || hooksWill.length || policyWill || policyMarked || removals.length || cleanerWill || agConfigWill || agAclPending.length > 0 || placeholderFor.size || JSON.stringify(codexPlan.record) !== JSON.stringify(codexRecorded) || stale || yoursListed || !record);
 
   // One block per harness, the pact's own files first.
   for (const l of harnessLines(choice)) say(l);
@@ -763,6 +793,7 @@ async function main() {
   if (policyText !== undefined && !ids.includes('codex')) say(core.SHELL_POLICY_DRY_LINE);
   if (!ids.includes('codex')) for (const l of codexBlock) say(l);
   for (const l of identityBlock) say(l);
+  for (const l of agSandboxLines) say(l);
   for (const gone of nodesGone) for (const l of core.hookNodeGoneLines(gone)) say(l);
   if (cleanerLines.length) say('Codex and the cleaner:');
   for (const l of cleanerLines) say(l);
@@ -770,7 +801,7 @@ async function main() {
   for (const w of p.warnings) say(`WARN: ${core.formatPlain(w)}`);
   // What --apply will copy first (#272, S9): the same inputs the backup takes.
   const settingsCopied = settingsWill && liveBytes !== null;
-  say(core.backupLine(p.overwrite.length + p.delete.length + removals.length + (cleanerWill && cleanerNow !== null ? 1 : 0) + (settingsCopied ? 1 : 0) + hooksWill.filter(f => f.bytes !== null).length + (policyWill ? 1 : 0) + (recordBytes !== null ? 1 : 0), settingsCopied));
+  say(core.backupLine(p.overwrite.length + p.delete.length + removals.length + (cleanerWill && cleanerNow !== null ? 1 : 0) + (agConfigWill && agConfigBytes !== null ? 1 : 0) + (settingsCopied ? 1 : 0) + hooksWill.filter(f => f.bytes !== null).length + (policyWill ? 1 : 0) + (recordBytes !== null ? 1 : 0), settingsCopied));
   const folder = io.scanBackups(home);
   if (folder.link) say(`WARN: ${core.BACKUPS_REL} is not a plain folder: a link, a file or another reparse point; --apply refuses until it is moved out of the way.`);
   if (folder.staging.length) say(core.stagingLine(folder.staging));
@@ -819,6 +850,7 @@ async function main() {
     ...(settingsWill ? [{ path: settingsRel, harness: 'claude', sha256: liveBytes === null ? null : io.sha256(liveBytes) }] : []),
     ...hooksWill.map(f => ({ path: f.path, harness: (f.want[0] ?? f.recorded[0]).harness, sha256: f.bytes === null ? null : io.sha256(f.bytes) })),
     ...(policyWill ? [{ path: core.CODEX_CONFIG_REL, harness: 'codex', sha256: policyBytes === null ? null : io.sha256(policyBytes) }] : []),
+    ...(agConfigWill ? [{ path: core.ANTIGRAVITY_CONFIG_REL, harness: 'antigravity', sha256: agConfigBytes === null ? null : io.sha256(agConfigBytes) }] : []),
   ];
   const toKeep = core.backupEntries({ copy: [...p.overwrite, ...p.delete, ...removals, ...(cleanerWill && cleanerNow !== null ? [cleanerRel] : [])], add: [...p.add, ...(cleanerWill && cleanerNow === null ? [cleanerRel] : [])], live: rel => liveAt(rel), settings: settingsBackup, record: recordBytes === null ? null : io.sha256(recordBytes), harnessOf: owner, links });
   const started = () => {
@@ -849,6 +881,8 @@ async function main() {
   let codexNow = codexEntriesFor(codexRecorded);
   // Each hooks file's entries: the last install's until it is written, or at once when it needs no write.
   const hookEntries = new Map(hooks.map(f => [f.path, f.changed ? f.recorded : f.entries]));
+  // Antigravity's POSIX read_file entries: keep the last install's when config.json is skipped or until it is written.
+  let agReadNow = agSandboxNext === null || agSandboxNext.changed ? agRecordedRead.map(agReadEntryFor) : agReadEntries;
   let depsNow = record?.deps ?? null;
   const writeRecord = () => {
     const now = taken.map(core.targetsOf);
@@ -856,7 +890,7 @@ async function main() {
     const kept = recorded.filter(old => !now.some(t => targetsText(t) === targetsText(old)) && ([...files].some(([rel, f]) => f.harness === old.id && core.inTargets(rel, old.id, [old]) && !core.inTargets(rel, old.id, now)) || [...linksNow.values()].some(l => l.harness === old.id && !now.some(t => t.id === old.id))));
     const sorted = new Map([...files].sort(([a], [b]) => (a < b ? -1 : 1)));
     // The window stays recorded when the settings file is left untouched.
-    io.writeReplacing(recordFile, core.recordText({ commit, release: opts.release, digest: parsed.digest, harnesses: [...now, ...kept], userHash: parsed.config.kind === 'user' ? parsed.config.sha256 : null, blockHashes: parsed.config.kind === 'user' ? parsed.blockHashes : new Map(), baseHash: parsed.base, defaultBlockHashes: parsed.base ? parsed.defaultBlockHashes : new Map(), files: sorted, links: [...linksNow.values()].sort((a, b) => (a.path < b.path ? -1 : 1)), entries: [...entriesNow, ...codexNow, ...[...hookEntries.values()].flat()], gateNow, deps: depsNow }));
+    io.writeReplacing(recordFile, core.recordText({ commit, release: opts.release, digest: parsed.digest, harnesses: [...now, ...kept], userHash: parsed.config.kind === 'user' ? parsed.config.sha256 : null, blockHashes: parsed.config.kind === 'user' ? parsed.blockHashes : new Map(), baseHash: parsed.base, defaultBlockHashes: parsed.base ? parsed.defaultBlockHashes : new Map(), files: sorted, links: [...linksNow.values()].sort((a, b) => (a.path < b.path ? -1 : 1)), entries: [...entriesNow, ...codexNow, ...agReadNow, ...[...hookEntries.values()].flat()], gateNow, deps: depsNow }));
   };
   const writeHooks = f => {
     io.writeReplacing(f.file, core.settingsText(f.merged));
@@ -925,9 +959,11 @@ async function main() {
     io.removeFile(live(home, rel));
     say(`removed ~/${rel}`);
   }
-  if (agOff?.changed && agOff.text !== undefined) {
-    io.writeReplacing(agConfig, Buffer.from(agOff.text, 'utf8'));
-    say(`removed the pact's grants from ~/${core.ANTIGRAVITY_CONFIG_REL}`);
+  if (agConfigWill && agConfigWriteText !== undefined) {
+    io.writeReplacing(agConfig, Buffer.from(agConfigWriteText, 'utf8'));
+    agReadNow = agReadEntries;
+    writeRecord();
+    say(agSandboxNext?.changed ? `updated ~/${core.ANTIGRAVITY_CONFIG_REL} (Antigravity sandbox read grants)` : `removed the pact's grants from ~/${core.ANTIGRAVITY_CONFIG_REL}`);
   }
   // The shim folder an older install left goes once empty, and the gh config folder with the gh environment.
   for (const rel of core.GH_ENV_FOLDERS) if (!ghEnv || rel !== '.pact/gh-config') io.removeIfEmpty(live(home, rel));
@@ -977,6 +1013,11 @@ async function main() {
     codexNow = codexEntriesFor(codexPlan.record);
     writeRecord();
   }
+  // PACT-351 S2: grant Windows AppContainer RX/X ACLs after settings, hooks, and Codex config are written
+  // (before verify), so a failed icacls never leaves a half-finished install without its guard hooks.
+  let grantAcl = (target, grant) => io.grantWindowsAcl(target, grant, ctx.env);
+  // @@TEST-ACL-HOOK@@
+  core.applyAntigravityWindowsAcls(agAclPending, { present: io.present, grant: grantAcl, home, say });
 
   // Verify: live against the checked bytes, and the guard in the settings Claude Code reads (X7).
   let bad = 0;
