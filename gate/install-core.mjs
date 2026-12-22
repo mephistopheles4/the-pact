@@ -4419,6 +4419,7 @@ export function codexHandoffsPlan(text, { on, recorded, path }) {
   const isTable = s => s.path[0] === CODEX_HANDOFFS_TABLE;
   const tableHeaderAt = stmts.findIndex(s => s.kind === 'header' && s.path.length === 1 && isTable(s));
   const otherForm = [];
+  /** @type {{ kind: 'header' | 'array-header' | 'kv', path: string[], from: number, to: number, value: any } | null} */
   let rootsStmt = null;
   stmts.forEach((s, i) => {
     if (!isTable(s)) return;
