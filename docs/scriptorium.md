@@ -78,7 +78,8 @@ To change a playbook the pact ships, do steps 1, 2 and 4 with that playbook's ow
   default, offering half a lens pair draws no warning.
 - **Skill packs** a playbook lists are names only. The install never fetches them.
 - **The Sensitive route column** in Social Media Post says what to check before
-  publishing. In Website it sends that part to Software Delivery. A playbook of your own with that column gets the
+  publishing. In Website it sends that part to Software Delivery. A playbook of your own with that column,
+  its header in plain text, gets the
   [sensitive-work list](install.md#updating-later) above its stage table when it
   installs; leave the list out of the block, and never copy an installed
   file back as one, or a saved edit of the list can land in it twice. The

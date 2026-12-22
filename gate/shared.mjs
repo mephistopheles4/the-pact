@@ -255,7 +255,8 @@ function fillSensitive(text, setting = null, edit = null) {
   const fenced = fencedLines(lines);
   const table = routeTableAt(lines, fenced);
   if (table < 0) return { text, kept: false };
-  const at = lines.findIndex((l, i) => !fenced.has(i) && SENSITIVE_LEAD_RE.test(l));
+  // Beside a table that looks fenced, the paragraph may look fenced too.
+  const at = lines.findIndex((l, i) => (fenced.has(table) || !fenced.has(i)) && SENSITIVE_LEAD_RE.test(l));
   if (at >= 0 && lines[at] !== sensitiveParagraph(SENSITIVE_OWN)) return { text, kept: true };
   const paragraph = sensitiveParagraph(setting ?? SENSITIVE_OWN);
   const block = edit?.lines ?? [];

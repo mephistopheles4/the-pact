@@ -2,7 +2,7 @@
 <html lang="en" data-vl-theme="sheet">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-nLMP/bHNRL+facE1pvdt5dpwtSW+HGY9Gx1KWysKxGg='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-T5eGjKfwiuwNUN1y6IziXZyXLjI7s9uh9IAJrFPUu6I='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
 <script>try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.setAttribute('data-vl-scheme','dark')}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Scriptorium</title>
@@ -3394,7 +3394,7 @@ function fillSensitive(text, setting = null, edit = null) {
   const fenced = fencedLines(lines);
   const table = routeTableAt(lines, fenced);
   if (table < 0) return { text, kept: false };
-  const at = lines.findIndex((l, i) => !fenced.has(i) && SENSITIVE_LEAD_RE.test(l));
+  const at = lines.findIndex((l, i) => (fenced.has(table) || !fenced.has(i)) && SENSITIVE_LEAD_RE.test(l));
   if (at >= 0 && lines[at] !== sensitiveParagraph(SENSITIVE_OWN)) return { text, kept: true };
   const paragraph = sensitiveParagraph(setting ?? SENSITIVE_OWN);
   const block = edit?.lines ?? [];

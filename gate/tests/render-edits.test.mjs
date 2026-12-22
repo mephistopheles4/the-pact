@@ -706,10 +706,12 @@ test('a person\'s workflow with a Sensitive route column gets the list once; one
   for (const code of [`\`\`\`\n${inCode}\n\`\`\``, `\`\`\`\`md\n\`\`\`\n${inCode}\n\`\`\`\``, `~~~\n\`\`\`\n${inCode}\n~~~`, `\`\`\`\n\`\`\`js\n${inCode}\n\`\`\``, '```npm test``` runs it.', '```\nnever closed']) {
     assert.equal(fillSensitive(`${code}\n\n${ROUTE_TABLE}\n`).text, `${code}\n\n${OWN_LIST}\n\n${ROUTE_TABLE}\n`, code);
   }
-  // A fence read wrongly, here one on a list marker's own line with another below the table, never costs a file its list.
+  // A fence read wrongly, here one on a list marker's own line with another below the table, never costs a file its list, or adds a second.
   const after = '\n\n```sh\nrun\n```\n';
   for (const code of ['- ```sh\n  npm test\n  ```', '1. ```sh\n   npm test\n   ```', '```\nnever closed']) {
-    assert.equal(fillSensitive(`${code}\n\n${ROUTE_TABLE}${after}`).text, `${code}\n\n${OWN_LIST}\n\n${ROUTE_TABLE}${after}`, code);
+    const once = `${code}\n\n${OWN_LIST}\n\n${ROUTE_TABLE}${after}`;
+    assert.equal(fillSensitive(`${code}\n\n${ROUTE_TABLE}${after}`).text, once, code);
+    assert.equal(fillSensitive(once).text, once, `${code}, filled again`);
   }
 });
 
