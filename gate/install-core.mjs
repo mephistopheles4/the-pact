@@ -3342,6 +3342,24 @@ export function antigravitySandboxReadPlan({ home, nodeDir, platform, recorded =
 }
 
 /**
+ * Whether an absent Windows AppContainer ACL target will be created by this run's plan (PACT-351 S2).
+ * Matches any planned file path at or strictly under `target` (case-insensitive, normalized slashes),
+ * including `<home>/.pact/deps` when `depsWill` is true (packages install).
+ * @param {string} target @param {string} home @param {Iterable<string>} plannedRels @param {boolean} [depsWill]
+ */
+export function aclTargetPlanned(target, home, plannedRels, depsWill = false) {
+  const t = normDir(target, 'win32').toLowerCase();
+  const h = normDir(home, 'win32').toLowerCase();
+  const depsPath = `${h}/.pact/deps`;
+  if (depsWill && (depsPath === t || depsPath.startsWith(`${t}/`))) return true;
+  for (const rel of plannedRels) {
+    const p = normDir(`${h}/${rel}`, 'win32').toLowerCase();
+    if (p === t || p.startsWith(`${t}/`)) return true;
+  }
+  return false;
+}
+
+/**
  * Applies pending Windows AppContainer ACL grants via callbacks, throwing `Refusal('antigravity-acl', ...)`
  * with the target path redacted to `~` if any grant fails (PACT-351 S2).
  * @param {readonly { path: string, grant: string }[]} pending

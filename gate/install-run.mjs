@@ -577,8 +577,9 @@ async function main() {
   const agConfigWriteText = agSandboxNext?.changed ? agSandboxNext.text : (agOff?.changed ? agOff.text : undefined);
   const agConfigWill = agConfigWriteText !== undefined;
   const agAclPlan = process.platform === 'win32' && agTaken ? core.antigravityWindowsAclTargets({ home, nodeReal: node.real }) : null;
+  const agPlannedRels = [...p.add, ...p.overwrite];
   const agAclPending = agAclPlan ? agAclPlan.targets.filter(t => {
-    if (!io.present(t.path)) return true;
+    if (!io.present(t.path)) return core.aclTargetPlanned(t.path, home, agPlannedRels, depsWill);
     const res = io.readWindowsAcl(t.path, ctx.env);
     return !(res.ok && core.icaclsHasAppContainer(res.stdout, t.required));
   }) : [];

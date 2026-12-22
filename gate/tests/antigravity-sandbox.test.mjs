@@ -264,3 +264,19 @@ test('PACT-351 S2: a failing ACL grant during apply still leaves settings.json a
   assert.equal(existsSync(join(h, '.codex', 'hooks.json')), true, 'Codex hooks must be written before ACL step fails');
   assert.ok(!/^OK\s+/m.test(res.stdout), 'verify step must not run after ACL refusal');
 });
+
+test('PACT-351 S2: absent Windows ACL target is pending only when this run plans to create it', () => {
+  const h = 'C:\\Users\\alice';
+  const tools = 'C:\\Users\\alice\\.pact\\tools';
+  const deps = 'C:\\Users\\alice\\.pact\\deps';
+  const loader = 'C:\\Users\\alice\\.pact\\deps-load.mjs';
+  // Absent and not planned (no tools, no deps install, only unrelated prefix): not pending.
+  assert.equal(core.aclTargetPlanned(tools, h, ['.pact/tools-extra/x.mjs'], false), false);
+  assert.equal(core.aclTargetPlanned(deps, h, ['.pact/guard/rules.json'], false), false);
+  assert.equal(core.aclTargetPlanned(loader, h, [], false), false);
+  // Absent and planned (file at/under target, or depsWill): pending.
+  assert.equal(core.aclTargetPlanned(tools, h, ['.pact/tools/cleaner.mjs'], false), true);
+  assert.equal(core.aclTargetPlanned('C:\\Users\\alice\\.pact', h, [], true), true);
+  assert.equal(core.aclTargetPlanned(deps, h, [], true), true);
+  assert.equal(core.aclTargetPlanned(loader, h, ['.pact/deps-load.mjs'], false), true);
+});
