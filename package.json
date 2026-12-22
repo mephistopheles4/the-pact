@@ -1,6 +1,12 @@
 {
-  "name": "the-pact",
+  "name": "@mephistopheles4/the-pact",
   "version": "1.0.0",
+  "description": "The terms I work with AI agents under.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mephistopheles4/the-pact.git"
+  },
   "bin": {
     "pact": "bin/pact.mjs"
   },
@@ -9,5 +15,8 @@
   },
   "files": [
     "bin/pact.mjs"
-  ]
+  ],
+  "publishConfig": {
+    "access": "public"
+  }
 }
