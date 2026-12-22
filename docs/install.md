@@ -45,6 +45,7 @@ Claude Code session on your machine.
 - [The guard across harnesses](#the-guard-across-harnesses)
 - [What Antigravity doesn't do](#what-antigravity-doesnt-do)
 - [Roll back to an older version](#roll-back-to-an-older-version)
+  - [Roll back to a release](#roll-back-to-a-release)
 - [Known limits](#known-limits)
 - [Undo an apply](#undo-an-apply)
 
@@ -985,48 +986,71 @@ session.
 
 ## Install from a release
 
-Releases need the owner's switch, and the command is safe only once the
-owner's two tag rulesets exist: only the owner creates a tag but a beta,
-and no tag is ever updated or deleted. Run it from your home folder, or an empty folder outside every project: npm first reads the settings of a project around it. It replaces the clone and dry run:
+One command installs the latest release, with no clone of your own. It needs
+Node 24 or later and git. Run it from your home folder, or an empty folder
+outside every project: npm first reads the settings of a project around it,
+and those can point it at another registry.
 
 ```sh
-npx github:mephistopheles4/the-pact#semver:^1
+npx @mephistopheles4/the-pact@latest
 ```
 
-It takes the highest stable tag, named `v1.<n>.0`, clones it into
-`~/.pact/source/<commit>` (it keeps its last three), checks the clone's head,
-and runs that clone's dry run. Choose the default configuration when it asks,
-or pass `--default`; an existing `~/.pact/config.json` is kept and used.
-To build your own configuration first, choose Scriptorium, or pass
+npm serves only the bootstrap, [`bin/pact.mjs`](../bin/pact.mjs). It takes the
+highest stable release tag, `vX.Y.Z`, clones it into `~/.pact/source/<commit>` (it
+keeps its last three), checks the clone's head, and runs that clone's dry run,
+so every check of a clone install applies. Choose the default configuration
+when it asks, or pass `--default`; an existing `~/.pact/config.json` is kept
+and used. To build your own configuration first, choose Scriptorium, or pass
 `--builder`: it runs the clone's builder, on `~/.pact/builder.json` when you
 have one, writes the page to `~/.pact/scriptorium.html`, prints its path and
 installs nothing. Save from the page into `~/.pact`, run the command again and
-choose the default: it uses what you saved. On a machine whose npm cache lacks
-the [pact's packages](#the-pacts-packages), the dry run refuses with
-`deps-not-cached` and names the same command with `--fetch`, which the
-bootstrap passes to the dry run so it may fetch them from the registry its
-`Packages:` line names; read that line first. It never applies: read the dry run,
-then type the apply line it prints, which runs from any folder. A release lower than the last one installed is called behind it. npm
-picks which copy of the command runs from the repo's tags, so each tag is code
-you run.
+choose the default: it uses what you saved.
 
-Each passing change on `main` is first a beta, `v1.<n>.0-beta.<k>`; the owner
-promotes one to `v1.<n>.0`, from a checkout of `main` under their own account,
-with `node gate/release-promote.mjs v1.<n>.0-beta.<k>`. A legacy
-`v1.<n>.0-rc.<k>` tag is a beta too: it still installs, and ranks below every
-`-beta` of its minor. Make the first stable release from a `-beta`, never from
-an `-rc`: an `-rc` commit's bootstrap can't read `-beta` tags, and npx's default
-runs the bootstrap of the highest stable release, so it would hide every beta.
-Add an option after the command to take another tag:
+On a machine whose npm cache lacks the [pact's packages](#the-pacts-packages),
+the dry run refuses with `deps-not-cached` and names the same command with
+`--fetch`, which the bootstrap passes to the dry run so it may fetch them from
+the registry its `Packages:` line names; read that line first.
 
-- `--channel beta` takes the newest tag, a beta included; a stable `v1.<n>.0`
-  outranks its own betas. Anyone who can write to the repo can make a beta, on
-  any commit.
-- `--release <tag>` takes exactly that tag, stable or beta, such as
-  `--release v1.4.0-beta.2`, and refuses when it isn't there.
+**The question.** Read the dry run. In a terminal, the bootstrap then asks
+once whether to apply that release and commit. It names how many warnings the
+dry run printed, `SECURITY DEFAULTS` if one of them is that, and the
+[agent identity](agent-identity.md) step if apply would run it with your `gh`
+login. Type `y` or `yes`, in any case, to apply; anything else keeps it a dry
+run. What you type before the question appears may count as the answer. An
+apply that stops without a result says `bootstrap-apply-interrupted`: check
+[rollback](#roll-back-to-an-older-version) before you run it again.
 
-A bad value, a major other than 1, or both options together is refused before
-anything is fetched.
+It asks nothing and leaves you the printed apply line to type, when:
+
+- it has no terminal (pass `--default` there, or it refuses to choose);
+- the home folder holds no harness folder, such as `.claude`, so nothing
+  installs;
+- the release is behind the last install, or that install came from a commit
+  the release clone can't place.
+
+It also asks nothing when `--apply` would refuse, so fix what the dry run names
+and run the command again rather than type the line: a file or settings entry
+that has drifted, for one. With `agent-identity` on under Linux, that includes
+having no session bus (`DBUS_SESSION_BUS_ADDRESS`): run it from a session that
+has one.
+
+With nothing to do, it asks nothing and there is nothing to type. No option
+applies without the question: `--apply`, `--yes` and `-y` are refused. The
+terminal requirement stops an accident; it does not stop a session that was
+steered into driving a terminal ([threat model](threat-model.md)).
+
+`--release vX.Y.Z` takes exactly that tag, and refuses when it isn't there.
+`--home <path>` installs under another home folder.
+
+**What you trust.** The same as for a clone install: the owner's GitHub
+account, and release tags only the owner can create and nobody can move or
+delete. npm adds the bootstrap, published once and changed rarely; `npx`
+checks no provenance before it runs it. The new release's own code runs during
+the dry run, before the question, so the question does not protect you from a
+bad release.
+
+An install record that names an older `-beta.<k>` or `-rc.<k>` tag still
+reads, and ranks below the stable release of the same number.
 
 ## The auto-compact window and its hooks
 
@@ -1356,6 +1380,10 @@ and re-checked on agy 1.6.1 ([the re-check](log/2026-12-20-antigravity-limits-re
 
 ## Roll back to an older version
 
+To go back to a release, 1.1.0 or later, you need no checkout and none of the
+four commit checks below: [run that release](#roll-back-to-a-release). The
+rest of this section is for rolling back to a commit.
+
 **To a commit before the pact's packages (PACT-290).** An older installer
 knows nothing of `~/.pact/deps` and leaves it. Delete that folder by hand
 after the rollback; nothing older reads it.
@@ -1517,7 +1545,7 @@ the last install's configuration digest, then says no configuration, lists
 `CLAUDE.md` under Overwrite and the default's kit files under Delete, and
 prints no line naming the `workflow` part.
 
-**Then check out.** Check out exactly that id and run only `gate/install.mjs`,
+**For a commit, then check out.** Check out exactly that id and run only `gate/install.mjs`,
 dry run first.
 
 **Backups.** A rollback to a commit from before backups existed takes no
@@ -1531,6 +1559,13 @@ can follow a newer one. An older commit's install adds back to your
 `settings.json` any ask rules it held. When you return to the newer pact, its
 install takes out the 56 it knows. After returning from an older commit that added them,
 also repeat the removal by hand in step 5.
+
+### Roll back to a release
+
+Take out of your configuration what the older pact doesn't know, as above, then
+run `npx @mephistopheles4/the-pact@latest --release vX.Y.Z` from your home folder. It is behind
+your last install, so it asks nothing: read its dry run, then type the apply
+line it prints.
 
 ## Known limits
 
