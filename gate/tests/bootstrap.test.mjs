@@ -227,7 +227,7 @@ test('bootstrap: the builder choice, asked or flagged, runs the clone\'s builder
     assert.equal(got.built.home, got.home);
     assert.equal(got.built.nodeOptions, null);
     assert.match(got.out, /Nothing is installed yet/);
-    assert.equal(got.prompts.some(p => p.includes('Type yes to apply')), false);
+    assert.equal(got.prompts.some(p => p.includes('Type y or yes to apply')), false);
   }
 });
 
@@ -386,8 +386,8 @@ test('planInteractiveApply: accepts exact ready tail and fails closed on every s
   }
 });
 
-// PACT-238 C6: interactive prompt wording, exact 'yes' gate, and non-TTY/skip fallbacks.
-test('bootstrap: prompts once naming warnings, SECURITY DEFAULTS, and agent-identity; applies only on exact yes', async t => {
+// PACT-238 C6: interactive prompt wording, y/yes gate (case-insensitive, trimmed), and non-TTY/skip fallbacks.
+test('bootstrap: prompts once naming warnings, SECURITY DEFAULTS, and agent-identity; applies on y or yes in any case', async t => {
   const r = remote(t);
   const sha = r.release('v1.1.0');
   const warnRun = await run(t, r.url, {
@@ -398,9 +398,21 @@ test('bootstrap: prompts once naming warnings, SECURITY DEFAULTS, and agent-iden
   assert.equal(warnRun.code, 0, warnRun.out);
   assert.equal(warnRun.prompts.length, 1);
   assert.match(warnRun.prompts[0], /2 warnings shown above, including SECURITY DEFAULTS; apply also runs the agent-identity step using your gh login/);
+  assert.match(warnRun.out, /^Running dry run for v1\.1\.0; this can take a few minutes\.\.\.$/m);
+  assert.match(warnRun.out, /^Applying v1\.1\.0 \(commit [0-9a-f]{40}\); this can take a few minutes\.\.\.$/m);
   assert.equal(warnRun.runs.length, 2);
 
-  for (const ans of ['', 'y', 'Y', 'YES', 'no']) {
+  for (const ans of ['y', 'Y', 'YES', ' yes ']) {
+    const accepted = await run(t, r.url, {
+      tty: true,
+      answer: ans,
+      env: { ...process.env, STUB_DRY_OUT: dryOutput('v1.1.0', sha), STUB_APPLY_OUT: 'RESULT: pass' },
+    });
+    assert.equal(accepted.code, 0, accepted.out);
+    assert.equal(accepted.runs.length, 2, `answer=${ans}`);
+  }
+
+  for (const ans of ['', 'no', 'n', 'yeah', 'yes please']) {
     const declined = await run(t, r.url, {
       tty: true,
       answer: ans,
@@ -430,17 +442,25 @@ test('bootstrap: prompts once naming warnings, SECURITY DEFAULTS, and agent-iden
   assert.equal(skipped.runs.length, 1);
 });
 
-// PACT-238 C6: interrupted apply prints [bootstrap-apply-interrupted] and its NEXT line.
-test('bootstrap: an interrupted apply prints bootstrap-apply-interrupted and exits 1', async t => {
-  if (WIN) return;
+// PACT-238 C6: interrupted apply prints bootstrap-apply-interrupted on all OSes; RESULT: refused stays as printed.
+test('bootstrap: an interrupted apply prints bootstrap-apply-interrupted and exits 1, while RESULT: refused is kept', async t => {
   const r = remote(t);
   const sha = r.release('v1.1.0');
-  const got = await run(t, r.url, {
+  const killed = await run(t, r.url, {
     tty: true,
     answer: 'yes',
     env: { ...process.env, STUB_DRY_OUT: dryOutput('v1.1.0', sha), STUB_KILL_APPLY: 'SIGTERM' },
   });
-  assert.equal(got.code, 1, got.out);
-  assert.match(got.out, /\[bootstrap-apply-interrupted\]/);
-  assert.match(got.out, /^NEXT: /m);
+  assert.equal(killed.code, 1, killed.out);
+  assert.match(killed.out, /\[bootstrap-apply-interrupted\]/);
+  assert.match(killed.out, /^NEXT: /m);
+
+  const refused = await run(t, r.url, {
+    tty: true,
+    answer: 'yes',
+    env: { ...process.env, STUB_DRY_OUT: dryOutput('v1.1.0', sha), STUB_APPLY_OUT: 'REFUSED: drift\nNEXT: fix drift\nRESULT: refused', STUB_APPLY_EXIT: '1' },
+  });
+  assert.equal(refused.code, 1, refused.out);
+  assert.doesNotMatch(refused.out, /\[bootstrap-apply-interrupted\]/);
+  assert.match(refused.out, /REFUSED: drift/);
 });

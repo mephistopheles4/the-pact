@@ -7,9 +7,9 @@
 // install as a dry run, or, on the builder choice, only the clone's builder,
 // which writes Scriptorium to ~/.pact/scriptorium.html. On a home release dry
 // run in an interactive terminal whose fixed Prompt: line reports ready, it
-// drains pre-buffered input, asks once (naming the warning count, SECURITY
-// DEFAULTS when present, and agent-identity when on), and on exact typed yes
-// applies that exact reviewed commit and rendered hash. --fetch is passed to
+// asks once (naming the warning count, SECURITY DEFAULTS when present, and
+// agent-identity when on), and on y or yes applies that exact reviewed commit
+// and rendered hash. --fetch is passed to
 // the dry run only, never to apply. Node's built-ins and git only. git is
 // found by walking PATH's full entries, never by bare name and never in a
 // package folder npx put on PATH, and runs from the home folder, so a git
@@ -184,18 +184,8 @@ function applyPromptText(release, plan) {
   if (plan.identity) parts.push('apply also runs the agent-identity step using your gh login');
   const note = parts.join('; ');
   return note
-    ? `Apply release ${release.tag} (commit ${release.commit}) now? (${note}.) Type yes to apply (anything else keeps this a dry run): `
-    : `Apply release ${release.tag} (commit ${release.commit}) now? Type yes to apply (anything else keeps this a dry run): `;
-}
-
-/** Discards any immediately buffered stdin bytes before prompting on a real TTY. */
-function drainStdin() {
-  if (!process.stdin.isTTY) return;
-  try {
-    while (process.stdin.readableLength > 0 && process.stdin.read() !== null) {
-      // discard pre-buffered input
-    }
-  } catch {}
+    ? `Apply release ${release.tag} (commit ${release.commit}) now? (${note}.) Type y or yes to apply (anything else keeps this a dry run): `
+    : `Apply release ${release.tag} (commit ${release.commit}) now? Type y or yes to apply (anything else keeps this a dry run): `;
 }
 
 /** The clones this bootstrap made, oldest first, as the list beside them holds them. */
@@ -249,11 +239,14 @@ function cloneRelease(git, home, url, { tag, commit }) {
   return dest;
 }
 
-/** @param {string} prompt */
-async function askTerminal(prompt) {
-  const rl = createInterface({ input: process.stdin, output: process.stdout });
+/** @param {string} prompt @param {import('node:stream').Readable} input @param {import('node:stream').Writable} output */
+async function askTerminal(prompt, input, output) {
+  if (input.readableEnded || input.destroyed) return '';
+  const rl = createInterface({ input, output });
   try {
     return await rl.question(prompt);
+  } catch {
+    return '';
   } finally {
     rl.close();
   }
@@ -278,11 +271,12 @@ export async function main({
   env = process.env,
   url = REPO_URL,
   tty = Boolean(process.stdin.isTTY && process.stdout.isTTY),
-  ask = askTerminal,
+  ask = prompt => askTerminal(prompt, process.stdin, process.stdout),
   say = line => process.stdout.write(`${line}\n`),
   stdio = 'inherit',
   pkgPath = DEFAULT_PKG,
 } = {}) {
+  const promptUser = ask;
   try {
     const opts = parseArgs(argv);
     const noChoice = () => refuse('bootstrap-choice', 'choose what to install: run again with --default or --builder, or on a terminal answer 1 or 2.');
@@ -302,7 +296,7 @@ export async function main({
     if (!release) refuse('release-none', `the repository holds no release tag ${targetRelease}.`);
     say(`Release: ${release.tag} (commit ${release.commit})`);
     const clone = cloneRelease(git, home, url, release);
-    const choice = opts.choice ?? { 1: 'default', 2: 'builder' }[((await ask(CHOICE_PROMPT)) ?? '').trim()] ?? noChoice();
+    const choice = opts.choice ?? { 1: 'default', 2: 'builder' }[((await promptUser(CHOICE_PROMPT)) ?? '').trim()] ?? noChoice();
     // Scriptorium before any install. The builder writes the page under the home folder it runs with.
     if (choice === 'builder') {
       const own = join(home, '.pact', 'builder.json');
@@ -316,6 +310,7 @@ export async function main({
     }
     // The default is only the dry run's input: the install keeps an existing ~/.pact/config.json and uses it.
     // Omit timeout so gate/install.mjs owns its own CHECKS DONE timer.
+    say(`Running dry run for ${release.tag}; this can take a few minutes...`);
     const dryArgs = [join(clone, 'gate', 'install.mjs'), '--release', release.tag, ...(opts.fetch ? ['--fetch'] : []), ...(opts.home === null ? [] : ['--home', opts.home])];
     const dry = spawnSync(process.execPath, dryArgs, { cwd: home, env: run, stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8', maxBuffer: 1 << 24, windowsHide: true, shell: false });
     relayStdout(dry.stdout, say);
@@ -332,13 +327,13 @@ export async function main({
     if (!tty) return 0;
     const plan = planInteractiveApply(dry.stdout, release, { platform: process.platform, env: run });
     if (!plan.eligible) return 0;
-    if (ask === askTerminal) drainStdin();
-    const answer = await ask(applyPromptText(release, plan));
-    if (typeof answer !== 'string' || answer.trim() !== 'yes') {
+    const answer = await promptUser(applyPromptText(release, plan));
+    if (typeof answer !== 'string' || !/^(?:y|yes)$/i.test(answer.trim())) {
       say('Dry run only. Nothing was changed.');
       return 0;
     }
     // Pinned offline apply: always omits --fetch and never runs through a shell or overriding timeout.
+    say(`Applying ${release.tag} (commit ${release.commit}); this can take a few minutes...`);
     const applyArgs = [
       join(clone, 'gate', 'install.mjs'),
       '--release',
@@ -351,14 +346,15 @@ export async function main({
     ];
     const applied = spawnSync(process.execPath, applyArgs, { cwd: home, env: run, stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8', maxBuffer: 1 << 24, windowsHide: true, shell: false });
     relayStdout(applied.stdout, say);
-    if (applied.error || applied.signal) {
+    const applyLines = nonEmptyLines(applied.stdout);
+    const applyLast = applyLines[applyLines.length - 1];
+    if (applied.error || applied.signal || (applyLast !== 'RESULT: pass' && applyLast !== 'RESULT: refused')) {
       say('REFUSED: the install apply was interrupted. [bootstrap-apply-interrupted]');
       say(NEXT_FOR['bootstrap-apply-interrupted']);
       say('RESULT: refused');
       return 1;
     }
-    const applyLines = nonEmptyLines(applied.stdout);
-    return applied.status === 0 && applyLines[applyLines.length - 1] === 'RESULT: pass' ? 0 : 1;
+    return applied.status === 0 && applyLast === 'RESULT: pass' ? 0 : 1;
   } catch (e) {
     say(`REFUSED: ${e instanceof Refusal ? `${e.message} [${e.rule}]` : 'the bootstrap failed.'}`);
     say((e instanceof Refusal && NEXT_FOR[/** @type {keyof typeof NEXT_FOR} */ (e.rule)]) || AGAIN);
