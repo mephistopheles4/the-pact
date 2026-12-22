@@ -2462,10 +2462,30 @@ test('PACT-360 C6: codexHandoffsPlan adds, preserves, removes, and refuses unsup
   const removedCommented = core.codexHandoffsPlan(addedCommented.next, { on: false, recorded: path, path, createdTable: false });
   assert.equal(removedCommented.refusal, null);
   assert.equal(removedCommented.action, 'removed');
-  assert.ok(removedCommented.next.includes('# keep scratch'), removedCommented.next);
-  assert.ok(removedCommented.next.includes('# literal with quote'), removedCommented.next);
-  assert.ok(removedCommented.next.includes('] # end of list'), removedCommented.next);
-  assert.ok(!removedCommented.next.includes(path), removedCommented.next);
+  assert.equal(removedCommented.next, [
+    '[sandbox_workspace_write]',
+    'writable_roots = [',
+    '  "/tmp/scratch", # keep scratch',
+    '  \'/we"ird\', # literal with quote',
+    '] # end of list',
+    '',
+  ].join('\n'));
+
+  // Replacing a sole recorded entry (with and without sibling keys) refreshes the parse and does not crash.
+  const replacedSole = core.codexHandoffsPlan('[sandbox_workspace_write]\nwritable_roots = ["/old/.pact/handoffs"]\nnetwork_access = true\n', { on: true, recorded: '/old/.pact/handoffs', path, createdTable: false });
+  assert.equal(replacedSole.refusal, null);
+  assert.equal(replacedSole.action, 'added');
+  assert.equal(replacedSole.next, `[sandbox_workspace_write]\nnetwork_access = true\nwritable_roots = ["${path}"]\n`);
+
+  // Empty writable_roots = [] inserts cleanly.
+  const fromEmpty = core.codexHandoffsPlan('[sandbox_workspace_write]\nwritable_roots = []\n', { on: true, recorded: null, path });
+  assert.equal(fromEmpty.refusal, null);
+  assert.equal(fromEmpty.next, `[sandbox_workspace_write]\nwritable_roots = ["${path}"]\n`);
+
+  // Multi-line writable_roots with no newline before closing bracket inserts inline before ']'.
+  const noCloseNl = core.codexHandoffsPlan('[sandbox_workspace_write]\nwritable_roots = [\n  "/a"]\n', { on: true, recorded: null, path });
+  assert.equal(noCloseNl.refusal, null);
+  assert.equal(noCloseNl.next, `[sandbox_workspace_write]\nwritable_roots = [\n  "/a", "${path}"]\n`);
 
   // Unsupported TOML shapes (including dotted keys at top level) refuse with a rule that has a NEXT: line.
   for (const bad of [

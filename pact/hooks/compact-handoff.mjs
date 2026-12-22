@@ -306,7 +306,8 @@ export async function hook(input, windowArg) {
       if (step !== null) {
         let lastStep = -1;
         try {
-          const parsed = Number(readFileSync(restored, 'utf8').trim());
+          const raw = readFileSync(restored, 'utf8').trim();
+          const parsed = raw === '' ? NaN : Number(raw);
           if (Number.isFinite(parsed)) lastStep = parsed;
         } catch {}
         if (step > lastStep) {

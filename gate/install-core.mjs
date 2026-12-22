@@ -4422,11 +4422,20 @@ function insertIntoTomlArray(body, arrayNode, itemLiteral, eol) {
   const lineStart = body.lastIndexOf('\n', lastEl.range[0] - 1) + 1;
   const indent = (body.slice(lineStart, lastEl.range[0]).match(/^[ \t]*/) ?? [''])[0];
   const eolIdx = body.indexOf('\n', lastEl.range[1]);
-  const lineAfterEl = body.slice(lastEl.range[1], eolIdx >= 0 ? eolIdx : end - 1);
+  if (eolIdx < 0 || eolIdx > end - 1) {
+    const between = body.slice(lastEl.range[1], end - 1);
+    const commaAt = between.indexOf(',');
+    if (commaAt >= 0) {
+      const at = lastEl.range[1] + commaAt + 1;
+      return body.slice(0, at) + ` ${itemLiteral}` + body.slice(at);
+    }
+    return body.slice(0, lastEl.range[1]) + `, ${itemLiteral}` + body.slice(lastEl.range[1]);
+  }
+  const lineAfterEl = body.slice(lastEl.range[1], eolIdx);
   const codeAfterEl = lineAfterEl.split('#')[0];
   const needsComma = !codeAfterEl.includes(',');
   let result = body;
-  const insertLineAt = eolIdx >= 0 ? eolIdx + 1 : end - 1;
+  const insertLineAt = eolIdx + 1;
   result = result.slice(0, insertLineAt) + `${indent}${itemLiteral},${eol}` + result.slice(insertLineAt);
   if (needsComma) {
     result = result.slice(0, lastEl.range[1]) + ',' + result.slice(lastEl.range[1]);
@@ -4528,6 +4537,8 @@ export function codexHandoffsPlan(text, { on, recorded, path, createdTable = fal
     }
     let nextBody = body;
     let nextCreatedTable = createdTable;
+    let curStmts = stmts;
+    let curTableHeaderAt = tableHeaderAt;
     if (hasOldRecorded && rootsStmt) {
       const removed = removeFromTomlArray(nextBody, rootsStmt.value, /** @type {string} */ (recorded));
       if (removed !== null) nextBody = removed;
@@ -4536,24 +4547,24 @@ export function codexHandoffsPlan(text, { on, recorded, path, createdTable = fal
         const out = lines.map(l => [l]);
         for (let i = rootsStmt.from; i <= rootsStmt.to; i++) out[i] = [];
         nextBody = out.flat().join('');
-        rootsStmt = null;
       }
-      if (!alreadyHas && rootsStmt !== null) {
+      if (!alreadyHas) {
         const reRead = tomlStatements(nextBody, parsers);
         if ('unreadable' in reRead) return refusal('codex-handoffs-unreadable', `${CODEX_CONFIG_REL} became unreadable while replacing ${CODEX_HANDOFFS_KEY}.`);
-        const hdr = reRead.stmts.findIndex(s => s.kind === 'header' && s.path.length === 1 && s.path[0] === CODEX_HANDOFFS_TABLE);
-        rootsStmt = reRead.stmts.find((s, i) => s.kind === 'kv' && s.path.length === 2 && s.path[0] === CODEX_HANDOFFS_TABLE && s.path[1] === 'writable_roots' && hdr >= 0 && i > hdr && !reRead.stmts.slice(hdr + 1, i).some(x => x.kind !== 'kv')) ?? null;
+        curStmts = reRead.stmts;
+        curTableHeaderAt = curStmts.findIndex(s => s.kind === 'header' && s.path.length === 1 && s.path[0] === CODEX_HANDOFFS_TABLE);
+        rootsStmt = curStmts.find((s, i) => s.kind === 'kv' && s.path.length === 2 && s.path[0] === CODEX_HANDOFFS_TABLE && s.path[1] === 'writable_roots' && curTableHeaderAt >= 0 && i > curTableHeaderAt && !curStmts.slice(curTableHeaderAt + 1, i).some(x => x.kind !== 'kv')) ?? null;
       }
     }
     if (!alreadyHas) {
       if (rootsStmt) {
         nextBody = insertIntoTomlArray(nextBody, rootsStmt.value, itemLiteral, eol);
-      } else if (tableHeaderAt >= 0) {
+      } else if (curTableHeaderAt >= 0) {
         const lines = nextBody.split(/(?<=\n)/).filter(l => l !== '');
         const out = lines.map(l => [l]);
-        const header = stmts[tableHeaderAt];
-        const next = stmts.slice(tableHeaderAt + 1).find(s => s.kind !== 'kv');
-        const last = [...stmts.slice(tableHeaderAt + 1, next ? stmts.indexOf(next) : stmts.length)].pop() ?? header;
+        const header = curStmts[curTableHeaderAt];
+        const next = curStmts.slice(curTableHeaderAt + 1).find(s => s.kind !== 'kv');
+        const last = [...curStmts.slice(curTableHeaderAt + 1, next ? curStmts.indexOf(next) : curStmts.length)].pop() ?? header;
         const at = last.to;
         if (!/\n$/.test(lines[at])) out[at] = [...out[at].slice(0, -1), `${out[at].at(-1) ?? ''}${eol}`];
         out[at] = [...out[at], `writable_roots = [${itemLiteral}]${eol}`];

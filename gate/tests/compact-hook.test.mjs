@@ -415,6 +415,11 @@ test('PACT-360 C1/C7: Codex detects on turn_id alone, reads token_count (includi
   const ss = run(ctx, { hook_event_name: 'SessionStart', source: 'compact', transcript_path: cxPath });
   assert.equal(context(ss).hookEventName, 'SessionStart');
   assert.ok(context(ss).additionalContext.includes('Keep it simple.'));
+
+  // Claude Code PreCompact carrying trigger (no turn_id) still emits plain-text summary guidance.
+  const pc = run(ctx, { hook_event_name: 'PreCompact', trigger: 'auto', transcript_path: cxPath });
+  assert.equal(pc.code, 0);
+  assert.match(pc.out, /^When you summarise, name the hand-off file /);
 });
 
 test('PACT-360 C3/C4/C7: Antigravity nudges via injectSteps, skips subagents, ignores CLAUDE_CODE_AUTO_COMPACT_WINDOW, resets on Stop, and restores once per CHECKPOINT step', t => {
@@ -433,11 +438,12 @@ test('PACT-360 C3/C4/C7: Antigravity nudges via injectSteps, skips subagents, ig
   assert.match(JSON.parse(nudge.out).injectSteps[0].systemMessage.systemMessage, /^Your context is nearing/);
   assert.deepEqual(agRun({ hookEventName: 'PreInvocation' }), { code: 0, out: '', err: '' }, 'nudged only once per turn');
 
-  // Subagent skipped (rootConversationId !== conversationId).
-  assert.deepEqual(agRun({ hookEventName: 'PreInvocation', rootConversationId: 'parent-1' }), { code: 0, out: '', err: '' });
-
   // Stop resets .turn to open.
   assert.deepEqual(agRun({ hookEventName: 'Stop' }), { code: 0, out: '', err: '' });
+  assert.equal(readFileSync(turnFile(ctx), 'utf8').trim(), 'open');
+
+  // Subagent skipped (rootConversationId !== conversationId) while .turn is open.
+  assert.deepEqual(agRun({ hookEventName: 'PreInvocation', rootConversationId: 'parent-1' }), { code: 0, out: '', err: '' });
   assert.equal(readFileSync(turnFile(ctx), 'utf8').trim(), 'open');
 
   // New SYSTEM CHECKPOINT step restores hand-off once, skips nudge on that turn, and writes <sid>.restored.

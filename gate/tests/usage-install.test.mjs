@@ -166,11 +166,11 @@ test('the usage hook goes into the Codex and Antigravity hooks files with its li
   assert.deepEqual(ag, { mine: { PreToolUse: [mine] }, 'pact-hooks': { PreInvocation: [{ type: 'command', command, timeout: 15 }], Stop: [{ type: 'command', command: handoffCommand, timeout: 15 }] } });
   const keys = JSON.parse(readFileSync(join(h, '.pact', 'install.json'), 'utf8')).entries.map(e => e.key).filter(k => k.startsWith('session.')).sort();
   assert.deepEqual(keys, ['session.antigravity.PreInvocation', 'session.antigravity.Stop', 'session.codex.PostToolUse', 'session.codex.SessionStart', 'session.codex.Stop', 'session.codex.UserPromptSubmit']);
-  // PACT-360 (H5): Codex writable_roots holds ~/.pact/handoffs (never ~/.pact).
+  // PACT-360 (H5): Codex writable_roots holds only the exact ~/.pact/handoffs path (never ~/.pact), and the folder exists after apply.
   const codexConfig = readFileSync(join(h, '.codex', 'config.toml'), 'utf8');
-  assert.ok(codexConfig.includes('[sandbox_workspace_write]'), codexConfig);
-  assert.ok(codexConfig.includes('writable_roots = ['), codexConfig);
-  assert.ok(codexConfig.includes('handoffs'), codexConfig);
+  const expectedHandoffs = join(h, '.pact', 'handoffs');
+  assert.equal(codexConfig, `[sandbox_workspace_write]\nwritable_roots = ["${expectedHandoffs.replaceAll('\\', '\\\\')}"]\n`, codexConfig);
+  assert.ok(existsSync(expectedHandoffs), '~/.pact/handoffs created on apply');
   // PACT-361 C7: the command, run through each shell a harness may use, tells the session past its line.
   const shells = process.platform === 'win32'
     ? [c => ['powershell.exe', ['-NoProfile', '-Command', c]], c => [process.env.ComSpec ?? 'cmd.exe', ['/d', '/s', '/c', `"${c}"`], { windowsVerbatimArguments: true }]]
