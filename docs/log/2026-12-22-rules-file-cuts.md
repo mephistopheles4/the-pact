@@ -7,7 +7,7 @@ PACT-375, first pull request. The lead showed the owner four spots in the rules 
 - `builder/`: the Project setup switch is gone from Settings. A builder file's note names only the retired settings that file sets.
 - `pact/commands/inscribe.md`: setup no longer writes `~/.pact/projects.txt`. A file already there stays.
 - Checked before the shared-rules line left: the three shipped playbooks open with it, and so does every playbook Scriptorium compiles.
-- [ADR 0223](../adr/0223-the-pact-no-longer-offers-project-setup.md) supersedes ADR 0210.
+- [ADR 0224](../adr/0224-the-pact-no-longer-offers-project-setup.md) supersedes ADR 0210.
 
 ## Record
 
