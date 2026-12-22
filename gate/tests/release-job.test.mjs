@@ -10,7 +10,8 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { gzipSync } from 'node:zlib';
 import { judge, main as prTitleMain, makeApi } from '../../.github/scripts/check-pr-title.mjs';
-import { checkNpmVersion, main as releaseRefMain, verifyManifests } from '../../.github/scripts/check-release-ref.mjs';
+import { checkNpmVersion, main as releaseRefMain, makeApi as releaseRefMakeApi, NEXT_FOR as RELEASE_REF_NEXT, verifyManifests } from '../../.github/scripts/check-release-ref.mjs';
+import { REPO } from './text.mjs';
 
 const sha = c => c.repeat(40);
 
@@ -308,35 +309,70 @@ test('check-release-ref verifyManifests: accepts matching zero-dep package and r
   const okPkg = { name: '@mephistopheles4/the-pact', version: '1.1.0' };
   const okManifest = { '.': '1.1.0' };
   assert.equal(verifyManifests({ version: '1.1.0', pkg: okPkg, manifest: okManifest }).ok, true);
+  assert.equal(verifyManifests({ version: '1.1.0', pkg: null, manifest: okManifest }).rule, 'release-ref/package');
   assert.equal(verifyManifests({ version: '1.1.0', pkg: { ...okPkg, name: 'other' }, manifest: okManifest }).rule, 'release-ref/package');
-  assert.equal(verifyManifests({ version: '1.1.0', pkg: { ...okPkg, scripts: { postinstall: 'x' } }, manifest: okManifest }).rule, 'release-ref/package');
-  assert.equal(verifyManifests({ version: '1.1.0', pkg: { ...okPkg, dependencies: { x: '1.0.0' } }, manifest: okManifest }).rule, 'release-ref/package');
+  for (const key of ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies', 'bundleDependencies', 'bundledDependencies', 'workspaces', 'scripts']) {
+    assert.equal(verifyManifests({ version: '1.1.0', pkg: { ...okPkg, [key]: {} }, manifest: okManifest }).rule, 'release-ref/package', key);
+  }
   assert.equal(verifyManifests({ version: '1.1.0', pkg: { ...okPkg, version: '1.0.0' }, manifest: okManifest }).rule, 'release-ref/version');
   assert.equal(verifyManifests({ version: '1.1.0', pkg: okPkg, manifest: { '.': '1.0.0' } }).rule, 'release-ref/version');
 });
 
-test('check-release-ref checkNpmVersion: handles new, existing, missing, and bad HTTP responses', async () => {
-  const makeFetch = (status, body) => async () => ({ ok: status >= 200 && status < 300, status, json: async () => body });
-  assert.equal((await checkNpmVersion({ version: '1.1.1', fetchImpl: makeFetch(200, { versions: { '1.1.0': {} } }) })).ok, true);
-  assert.equal((await checkNpmVersion({ version: '1.1.0', fetchImpl: makeFetch(200, { versions: { '1.1.0': {} } }) })).rule, 'release-ref/npm-exists');
-  assert.equal((await checkNpmVersion({ version: '1.1.0', fetchImpl: makeFetch(404, {}) })).rule, 'release-ref/npm-missing');
-  assert.equal((await checkNpmVersion({ version: '1.1.0', fetchImpl: makeFetch(500, {}) })).rule, 'release-ref/npm-api');
+test('check-release-ref makeApi: enforces https, repo format, redirect error, and JSON handling', async () => {
+  assert.throws(() => releaseRefMakeApi({ token: 't', repo: 'bad/repo/extra' }), /invalid repository/);
+  assert.throws(() => releaseRefMakeApi({ token: 't', repo: 'o/r', base: 'http://evil.example' }), /non-https/);
+  let seenRedirect = null;
+  const api = releaseRefMakeApi({
+    token: 't',
+    repo: 'o/r',
+    fetchImpl: async (_url, opts) => {
+      seenRedirect = opts.redirect;
+      return { ok: true, status: 200, json: async () => ({ status: 'ahead' }) };
+    },
+  });
+  assert.equal((await api.compareToMain(sha('1'))).status, 'ahead');
+  assert.equal(seenRedirect, 'error');
+  const badJsonApi = releaseRefMakeApi({
+    token: 't',
+    repo: 'o/r',
+    fetchImpl: async () => ({ ok: true, status: 200, json: async () => { throw new Error('boom'); } }),
+  });
+  await assert.rejects(() => badJsonApi.compareToMain(sha('1')), /invalid JSON/);
 });
 
-test('check-release-ref main: passes valid owner tag on main with green gate and refuses bad actor, ancestry, or gate', async t => {
+test('check-release-ref checkNpmVersion: handles new, existing, missing, malformed docs, and bad HTTP responses', async () => {
+  const pkgName = '@mephistopheles4/the-pact';
+  let seenRedirect = null;
+  const makeFetch = (status, body) => async (_url, opts) => {
+    seenRedirect = opts.redirect;
+    return { ok: status >= 200 && status < 300, status, json: async () => body };
+  };
+  assert.equal((await checkNpmVersion({ version: '1.1.1', fetchImpl: makeFetch(200, { name: pkgName, versions: { '1.1.0': {} } }) })).ok, true);
+  assert.equal(seenRedirect, 'error');
+  assert.equal((await checkNpmVersion({ version: '1.1.0', fetchImpl: makeFetch(200, { name: pkgName, versions: { '1.1.0': {} } }) })).rule, 'release-ref/npm-exists');
+  assert.equal((await checkNpmVersion({ version: '1.1.0', fetchImpl: makeFetch(404, {}) })).rule, 'release-ref/npm-missing');
+  assert.equal((await checkNpmVersion({ version: '1.1.0', fetchImpl: makeFetch(500, {}) })).rule, 'release-ref/npm-api');
+  assert.equal((await checkNpmVersion({ version: '1.1.0', fetchImpl: makeFetch(200, {}) })).rule, 'release-ref/npm-api');
+  assert.equal((await checkNpmVersion({ version: '1.1.0', fetchImpl: makeFetch(200, { name: 'other', versions: {} }) })).rule, 'release-ref/npm-api');
+  assert.equal((await checkNpmVersion({ version: '1.1.0', base: 'http://evil.example' })).rule, 'release-ref/npm-api');
+});
+
+test('check-release-ref main: passes valid owner tag on main with green gate and refuses bad actor, ordering, ancestry, or gate', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'pact-release-ref-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: '@mephistopheles4/the-pact', version: '1.1.1' }));
   writeFileSync(join(dir, '.release-please-manifest.json'), JSON.stringify({ '.': '1.1.1' }));
   const releaseSha = sha('d');
-  const makeFetch = ({ compareStatus = 'ahead', gateStatus = 'completed', gateConclusion = 'success', npmVersions = { '1.1.0': {} } } = {}) => async url => {
+  const makeFetch = ({
+    compareStatus = 'ahead',
+    runs = [{ head_sha: releaseSha, event: 'push', head_branch: 'main', run_number: 10, id: 1, status: 'completed', conclusion: 'success' }],
+    npmVersions = { '1.1.0': {} },
+  } = {}) => async url => {
     const u = new URL(url);
     const json = (status, body) => ({ ok: status >= 200 && status < 300, status, json: async () => body });
     if (u.pathname.includes('/compare/')) return json(200, { status: compareStatus });
-    if (u.pathname.includes('/actions/workflows/gate.yml/runs')) {
-      return json(200, { workflow_runs: gateStatus === null ? [] : [{ status: gateStatus, conclusion: gateConclusion }] });
-    }
-    if (u.hostname === 'registry.npmjs.org') return json(200, { versions: npmVersions });
+    if (u.pathname.includes('/actions/workflows/gate.yml/runs')) return json(200, { workflow_runs: runs });
+    if (u.hostname === 'registry.npmjs.org') return json(200, { name: '@mephistopheles4/the-pact', versions: npmVersions });
     return json(404, {});
   };
   const baseEnv = {
@@ -344,50 +380,75 @@ test('check-release-ref main: passes valid owner tag on main with green gate and
     GITHUB_REPOSITORY: 'o/r',
     OWNER_ID: '100',
     ACTOR_ID: '100',
+    TRIGGERING_ACTOR_ID: '100',
     REF_NAME: 'v1.1.1',
     RELEASE_SHA: releaseSha,
   };
   const okOut = [];
   assert.equal(await releaseRefMain({ env: baseEnv, cwd: dir, fetchImpl: makeFetch(), out: l => okOut.push(l) }), 0, okOut.join('\n'));
-  const actorOut = [];
-  assert.equal(await releaseRefMain({ env: { ...baseEnv, ACTOR_ID: '200' }, cwd: dir, fetchImpl: makeFetch(), out: l => actorOut.push(l) }), 1);
-  assert.match(actorOut[0], /^REFUSED release-ref\/actor:/);
-  const tagOut = [];
-  assert.equal(await releaseRefMain({ env: { ...baseEnv, REF_NAME: 'v1.1.1-beta.1' }, cwd: dir, fetchImpl: makeFetch(), out: l => tagOut.push(l) }), 1);
-  assert.match(tagOut[0], /^REFUSED release-ref\/tag:/);
+  const identicalOut = [];
+  assert.equal(await releaseRefMain({ env: baseEnv, cwd: dir, fetchImpl: makeFetch({ compareStatus: 'identical' }), out: l => identicalOut.push(l) }), 0, identicalOut.join('\n'));
+  for (const [envPatch, rule] of [
+    [{ ACTOR_ID: '200' }, 'release-ref/actor'],
+    [{ TRIGGERING_ACTOR_ID: '200' }, 'release-ref/actor'],
+    [{ OWNER_ID: '0x64' }, 'release-ref/env'],
+    [{ REF_NAME: 'v1.1.1-beta.1' }, 'release-ref/tag'],
+  ]) {
+    const out = [];
+    assert.equal(await releaseRefMain({ env: { ...baseEnv, ...envPatch }, cwd: dir, fetchImpl: makeFetch(), out: l => out.push(l) }), 1);
+    assert.match(out[0], new RegExp(`^REFUSED ${rule}:`));
+    assert.equal(out.at(-1), RELEASE_REF_NEXT[rule]);
+  }
   const ancOut = [];
   assert.equal(await releaseRefMain({ env: baseEnv, cwd: dir, fetchImpl: makeFetch({ compareStatus: 'diverged' }), out: l => ancOut.push(l) }), 1);
   assert.match(ancOut[0], /^REFUSED release-ref\/ancestry:/);
+  assert.equal(ancOut.at(-1), RELEASE_REF_NEXT['release-ref/ancestry']);
+  const emptyRunsOut = [];
+  assert.equal(await releaseRefMain({ env: baseEnv, cwd: dir, fetchImpl: makeFetch({ runs: [] }), out: l => emptyRunsOut.push(l) }), 1);
+  assert.match(emptyRunsOut[0], /^REFUSED release-ref\/gate:/);
+  const outOfOrderRuns = [
+    { head_sha: releaseSha, event: 'push', head_branch: 'main', run_number: 10, id: 1, status: 'completed', conclusion: 'success' },
+    { head_sha: releaseSha, event: 'push', head_branch: 'main', run_number: 11, id: 2, status: 'completed', conclusion: 'failure' },
+  ];
   const gateOut = [];
-  assert.equal(await releaseRefMain({ env: baseEnv, cwd: dir, fetchImpl: makeFetch({ gateConclusion: 'failure' }), out: l => gateOut.push(l) }), 1);
+  assert.equal(await releaseRefMain({ env: baseEnv, cwd: dir, fetchImpl: makeFetch({ runs: outOfOrderRuns }), out: l => gateOut.push(l) }), 1);
   assert.match(gateOut[0], /^REFUSED release-ref\/gate:/);
+  assert.equal(gateOut.at(-1), RELEASE_REF_NEXT['release-ref/gate']);
 });
 
-const makeTarGz = entries => {
+const makeTarGz = (entries, { zeroBlocks = 2, trailing = null, sizeOverride = null, badChecksum = false, truncate = false } = {}) => {
   const blocks = [];
-  for (const { name, content = '', type = '0' } of entries) {
+  for (let idx = 0; idx < entries.length; idx += 1) {
+    const { name, content = '', type = '0' } = entries[idx];
     const data = Buffer.isBuffer(content) ? content : Buffer.from(content, 'utf8');
     const hdr = Buffer.alloc(512, 0);
     hdr.write(name, 0, Math.min(100, Buffer.byteLength(name)), 'utf8');
-    hdr.write(data.length.toString(8).padStart(11, '0'), 124, 11, 'ascii');
+    const sizeText = sizeOverride && idx === 0 ? sizeOverride : data.length.toString(8).padStart(11, '0');
+    hdr.write(sizeText, 124, Math.min(11, sizeText.length), 'ascii');
     hdr.write(type, 156, 1, 'ascii');
+    hdr.fill(0x20, 148, 156);
+    let sum = 0;
+    for (let i = 0; i < 512; i += 1) sum += hdr[i];
+    if (badChecksum && idx === 0) sum += 1;
+    hdr.write(sum.toString(8).padStart(6, '0') + '\0 ', 148, 8, 'ascii');
     blocks.push(hdr);
     if (data.length > 0) {
       const pad = Math.ceil(data.length / 512) * 512;
       const body = Buffer.alloc(pad, 0);
       data.copy(body);
-      blocks.push(body);
+      blocks.push(truncate && idx === 0 ? body.subarray(0, 10) : body);
     }
   }
-  blocks.push(Buffer.alloc(1024, 0));
+  blocks.push(Buffer.alloc(512 * zeroBlocks, 0));
+  if (trailing) blocks.push(trailing);
   return gzipSync(Buffer.concat(blocks));
 };
 
-test('release.yml publish tar/manifest check: accepts valid 4-file tarball and rejects extra, symlink, hash, and dep cases', t => {
-  const wf = readFileSync(join(process.cwd(), '.github', 'workflows', 'release.yml'), 'utf8').replace(/\r\n/g, '\n');
+test('release workflow publish tar/manifest check: accepts valid 4-file tarball and refuses planted bad cases', t => {
+  const wf = readFileSync(join(REPO, '.github', 'workflows', 'release.yml'), 'utf8').replace(/\r\n/g, '\n');
   const pubSection = wf.slice(wf.indexOf('name: Verify artifact and manifest'));
   const m = /env -u NODE_OPTIONS node -e '([\s\S]*?)' "\$names"/.exec(pubSection);
-  assert.ok(m, 'inline verify script found in release.yml');
+  assert.ok(m, 'inline verify script found in workflow');
   const script = m[1];
   const dir = mkdtempSync(join(tmpdir(), 'pact-tar-check-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
@@ -397,21 +458,37 @@ test('release.yml publish tar/manifest check: accepts valid 4-file tarball and r
     { name: 'package/bin/pact.mjs', content: '#!/usr/bin/env node\n' },
     { name: 'package/package.json', content: JSON.stringify({ name: '@mephistopheles4/the-pact', version: '1.1.0' }) },
   ];
-  const runVerify = (entries, { ref = 'v1.1.0', overrideSha = null } = {}) => {
-    const file = 'mephistopheles4-the-pact-1.1.0.tgz';
-    const raw = makeTarGz(entries);
+  const runVerify = (entries, { file = 'mephistopheles4-the-pact-1.1.0.tgz', ref = 'v1.1.0', overrideSha = null, tarOpts = {} } = {}) => {
+    const raw = makeTarGz(entries, tarOpts);
     writeFileSync(join(dir, file), raw);
     const sha256 = overrideSha ?? createHash('sha256').update(raw).digest('hex');
     return spawnSync(process.execPath, ['-e', script, file], {
       cwd: dir,
-      env: { ...process.env, EXPECTED_SHA256: sha256, REF_NAME: ref },
+      env: { EXPECTED_SHA256: sha256, REF_NAME: ref },
       encoding: 'utf8',
+      timeout: 60000,
     });
   };
   const validRes = runVerify(validEntries);
   assert.equal(validRes.status, 0, validRes.stdout + validRes.stderr);
-  assert.notEqual(runVerify(validEntries, { overrideSha: '0'.repeat(64) }).status, 0);
-  assert.notEqual(runVerify([...validEntries, { name: 'package/extra.txt', content: 'x' }]).status, 0);
-  assert.notEqual(runVerify([...validEntries.slice(0, 3), { name: 'package/package.json', content: JSON.stringify({ name: '@mephistopheles4/the-pact', version: '1.1.0', dependencies: { a: '1.0.0' } }) }]).status, 0);
-  assert.notEqual(runVerify([validEntries[0], validEntries[1], { name: 'package/bin/pact.mjs', type: '2' }, validEntries[3]]).status, 0);
+  const trailingBlock = Buffer.alloc(512, 0x41);
+  for (const [label, entries, opts, wantErr] of [
+    ['hash mismatch', validEntries, { overrideSha: '0'.repeat(64) }, /tarball_sha256 mismatch/],
+    ['wrong filename', validEntries, { file: 'other-1.1.0.tgz' }, /unexpected tarball filename/],
+    ['extra file', [...validEntries, { name: 'package/extra.txt', content: 'x' }], {}, /tarball members mismatch/],
+    ['duplicate entry', [...validEntries, validEntries[0]], {}, /duplicate tarball entry/],
+    ['symlink', [validEntries[0], validEntries[1], { name: 'package/bin/pact.mjs', type: '2' }, validEntries[3]], {}, /non-regular entry/],
+    ['invalid size', validEntries, { tarOpts: { sizeOverride: '0000000003x' } }, /invalid size/],
+    ['bad checksum', validEntries, { tarOpts: { badChecksum: true } }, /checksum mismatch/],
+    ['truncated entry', validEntries, { tarOpts: { truncate: true } }, /truncated|invalid checksum|invalid end-of-archive/],
+    ['trailing data', validEntries, { tarOpts: { trailing: trailingBlock } }, /trailing data/],
+    ['missing end zero block', validEntries, { tarOpts: { zeroBlocks: 1 } }, /end-of-archive padding/],
+    ['version mismatch', [...validEntries.slice(0, 3), { name: 'package/package.json', content: JSON.stringify({ name: '@mephistopheles4/the-pact', version: '1.2.0' }) }], {}, /invalid package\/package\.json/],
+    ['scripts key', [...validEntries.slice(0, 3), { name: 'package/package.json', content: JSON.stringify({ name: '@mephistopheles4/the-pact', version: '1.1.0', scripts: { postinstall: 'x' } }) }], {}, /invalid package\/package\.json/],
+    ['dependencies key', [...validEntries.slice(0, 3), { name: 'package/package.json', content: JSON.stringify({ name: '@mephistopheles4/the-pact', version: '1.1.0', dependencies: { a: '1.0.0' } }) }], {}, /invalid package\/package\.json/],
+  ]) {
+    const r = runVerify(entries, opts);
+    assert.notEqual(r.status, 0, label);
+    assert.match(r.stderr, wantErr, label);
+  }
 });

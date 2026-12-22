@@ -214,6 +214,7 @@ test('PACT-238 C15: every pr-title refusal rule has a NEXT line, and missing env
 
 test('PACT-238 C15: every release-ref refusal rule has a NEXT line, and missing env prints it', async () => {
   assert.deepEqual(unmapped(source('.github/scripts/check-release-ref.mjs'), /\brefuse\(\s*'(release-ref\/[a-z-]+)'/g, r => Object.hasOwn(releaseRef.NEXT_FOR, r)), []);
+  for (const [k, v] of Object.entries(releaseRef.NEXT_FOR)) assert.match(v, /^NEXT: \S/, k);
   const out = [];
   const code = await releaseRef.main({ env: {}, out: l => out.push(l) });
   assert.equal(code, 1, out.join('\n'));
