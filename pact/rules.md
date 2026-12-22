@@ -57,8 +57,8 @@ offer I can take or leave in a second. Then carry on with what I chose.
   Scriptorium kit. Run its dry run or check yourself, never through `npx`,
   and put its verdict and counts in the record, never its raw output; where
   you can't run it, the ask isn't easy. Each is a checkpoint as above that
-  no one holds, a lead in Auto mode included. Never easy: an install's apply,
-  or a step that changes a security default, turns a control off or loosens
+  no one holds, a lead in Auto mode included. Never easy: a step that changes
+  a security default, turns a control off or loosens
   it, writes a secret, changes who a session acts as, or starts anything that
   sends, fetches or posts off the machine, now or later.
 - **Show your place.** At each workflow pick, stage change, skill or lens

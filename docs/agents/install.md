@@ -1,6 +1,6 @@
 # Installing, and changing what installs
 
-Read this before you install, roll back, change configuration, tools or a project install, or touch the builder page. `AGENTS.md`'s "Installing" gives the go-ahead and dry-run-first rules; [install](../install.md) is the owner's how-to; this adds what a session needs.
+Read this before you install, roll back, change configuration, tools or a project install, or touch the builder page. `AGENTS.md`'s "Installing the pact" gives the go-ahead and dry-run-first rules; [install](../install.md) is the owner's how-to; this adds what a session needs.
 
 <!-- toc -->
 
@@ -40,8 +40,10 @@ how every session in every repo behaves. So:
   cache only: the dry run into its stage, the apply into
   `~/.pact/deps/node_modules`. A `deps-not-cached` refusal names `--fetch`,
   which lets the dry run fetch from the registry its `Packages:` line shows.
-  `--fetch` is the one step that reaches the network, so it is a checkpoint:
-  read the registry line, and run it only on the owner's go-ahead. Through a
+  `--fetch` is the one step that reaches the network: when the owner asked for
+  the pact install, it runs without a second yes, and the session says which
+  registry the `Packages:` line showed. A session that decides on its own that
+  an install is due still asks first. Through a
   release, the refusal names the `npx` command with `--fetch`, which the
   bootstrap passes to the clone's dry run.
   [The pact's packages](../install.md#the-pacts-packages).
