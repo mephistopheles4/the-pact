@@ -487,7 +487,7 @@ test('release workflow tar/manifest checks: accepts valid 4-file tarball and ref
     writeFileSync(output, '');
     const res = spawnSync(BASH, ['-c', checkScript], {
       cwd: root,
-      env: { ...process.env, RUNNER_TEMP: root, GITHUB_SHA: sha('1'), GITHUB_STEP_SUMMARY: summary, GITHUB_OUTPUT: output },
+      env: { ...process.env, RUNNER_TEMP: '.', GITHUB_SHA: sha('1'), GITHUB_STEP_SUMMARY: 'summary', GITHUB_OUTPUT: 'output' },
       encoding: 'utf8',
       timeout: 60000,
     });
@@ -500,7 +500,7 @@ test('release workflow tar/manifest checks: accepts valid 4-file tarball and ref
     const sha256 = overrideSha ?? createHash('sha256').update(raw).digest('hex');
     return spawnSync(BASH, ['-c', verifyScript], {
       cwd: releaseDir,
-      env: { ...process.env, EXPECTED_SHA256: sha256, REF_NAME: 'v1.1.0', GITHUB_STEP_SUMMARY: summary },
+      env: { ...process.env, EXPECTED_SHA256: sha256, REF_NAME: 'v1.1.0', GITHUB_STEP_SUMMARY: '../summary' },
       encoding: 'utf8',
       timeout: 60000,
     });
