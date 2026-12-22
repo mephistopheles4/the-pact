@@ -10,7 +10,7 @@ The `Offer setup once` text leaves the rules file, with its Scriptorium switch. 
 - **The install's closing line stays.** A first install still names `/pact:inscribe`, unless that command is off. A saved `setup-offer: false` no longer hides it.
 - **`~/.pact/projects.txt` is left alone.** Nothing reads or writes it, and the install doesn't delete it.
 
-Two more sentences leave "Pick a playbook": the pointer to `/pact:scriptorium`, which `/pact:help` covers, and the line saying which sections hold in every workflow, which opens each shipped playbook and each one Scriptorium compiles.
+Two more sentences leave "Pick a playbook": the pointer to `/pact:scriptorium`, which `/pact:help` covers, and the line saying which sections hold in every workflow, which opens each shipped playbook and each one Scriptorium compiles; `/pact:help` has a playbook made in chat copy it.
 
 ## Why
 

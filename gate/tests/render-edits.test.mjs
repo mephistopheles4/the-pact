@@ -649,6 +649,8 @@ test('the rules source holds no sensitive work section, and the three shipped wo
   assert.doesNotMatch(read(SOURCE), /data migrations|pact:begin sensitive|Labels under "Sensitive work"/);
   assert.deepEqual(readdirSync(join(REPO, 'pact', 'workflows')).map(f => f.slice(0, -3)).sort(), SHIPPED);
   for (const id of SHIPPED) assert.equal(shipped(id).split(`\n\n${OWN_LIST}\n\n| Stage |`).length, 2, id);
+  // PACT-375 C5: the rules file no longer says which of its sections hold in every workflow, so each file does.
+  for (const id of SHIPPED) assert.match(shipped(id), /^> Shared rules hold .*`The moves`, `How much checking`, `Lenses`, `Qualities`, `Cost limits`, and `Guards`/m, id);
 });
 
 // PACT-374 C3, C6: the key alone reaches every shipped file, each reported with its two hashes, and config.diff shows the change.

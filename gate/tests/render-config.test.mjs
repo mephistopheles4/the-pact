@@ -632,11 +632,12 @@ test('bad case: checkpoint-stops takes no value but true or false, and the value
   }
 });
 
-// #564 C1: no render of the source holds the retired mark.
-test('no render of the source holds the checkpoint-stops mark', t => {
+// #564 C1, PACT-375 C2: no render of the source holds the retired mark, or the setup offer.
+test('no render of the source holds the checkpoint-stops mark or the setup offer', t => {
   const none = render(t, tempDir(t, 'pact-render-nohome-'));
   assert.ok(!none.bytes.toString('utf8').includes('checkpoint-stops'));
   assert.ok(!read(SOURCE).includes('checkpoint-stops'));
+  assert.doesNotMatch(read(SOURCE), /setup-offer|Offer setup once|projects\.txt/);
 });
 
 // #564 S3.5: an edit may not target the retired mark.

@@ -228,9 +228,6 @@ const SHOWN_STATES = [
     s.usage = false;
     s.tools = ['cleaner'];
   }],
-  ['the setup command off', s => {
-    s.commands = ['help'];
-  }],
   // #PACT-122 #PACT-119 C9
   ['agent-identity on across known and own harnesses', s => {
     s.identity = true;

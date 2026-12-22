@@ -2880,8 +2880,12 @@ test('a builder file with settings checkpoint-stops true or false loads with the
     assert.equal(got.own, undefined);
     assert.ok(!JSON.stringify(got.state).includes('checkpoint-stops') && !got.files[0].text.includes('checkpoint-stops'));
   }
-  // PACT-375: the finding names only the settings the file sets.
-  assert.ok(checkBuilder(REPO, builderFile(t, { schema: 1, tiers: ONE_TIER, settings: { 'setup-offer': false } })).findings.includes(RETIRED_FINDING.replace('checkpoint-stops', 'setup-offer')));
+  // PACT-375: the finding names each setting the file sets, and no other.
+  for (const names of [['setup-offer'], ['checkpoint-stops', 'setup-offer']]) {
+    const settings = Object.fromEntries(names.map(n => [n, false]));
+    assert.ok(checkBuilder(REPO, builderFile(t, { schema: 1, tiers: ONE_TIER, settings })).findings.includes(RETIRED_FINDING.replace('checkpoint-stops', names.join(', '))), names.join());
+    assert.equal(L.presetFromText(JSON.stringify({ schema: 1, tiers: ONE_TIER, settings })).preset.droppedRetiredSetting, names.join(', '));
+  }
   // A file with no settings carries no note flag.
   const clean = vm.runInContext(`${pageScript(buildPage(REPO, PAGE, builderFile(t, { schema: 1, tiers: ONE_TIER })))}\n;JSON.stringify(PACT.droppedRetiredSetting)`, vm.createContext({}));
   assert.equal(clean, undefined);
@@ -2892,7 +2896,8 @@ test('stub page: a builder file that sets checkpoint-stops shows the note at boo
   const note = /which the pact retired; the page dropped it/;
   const withKey = bootPage({ page: buildPage(REPO, PAGE, builderFile(t, { schema: 1, tiers: ONE_TIER, settings: { 'checkpoint-stops': true } })) });
   assert.match(withKey.ids.output.text, note, 'the boot status carries the note');
-  assert.match(withKey.ids.output.text, /checkpoint-stops/);
+  // PACT-375: each note names only the settings its file sets.
+  assert.match(withKey.ids.output.text, /The saved file sets checkpoint-stops, which the pact retired/);
   const without = bootPage({ page: buildPage(REPO, PAGE, builderFile(t, { schema: 1, tiers: ONE_TIER })) });
   assert.doesNotMatch(without.ids.output.text, note);
   const opened = async doc => {
@@ -2906,7 +2911,7 @@ test('stub page: a builder file that sets checkpoint-stops shows the note at boo
     await until(() => P.ids.presets.text !== before, 'the file is opened or refused');
     return P.ids.presets.text;
   };
-  assert.match(await opened({ schema: 1, tiers: ONE_TIER, settings: { 'checkpoint-stops': false } }), note, 'the take view carries the note');
+  assert.match(await opened({ schema: 1, tiers: ONE_TIER, settings: { 'setup-offer': false } }), /this file set setup-offer, which the pact retired; the page dropped it/, 'the take view carries the note');
   const clean = await opened({ schema: 1, tiers: ONE_TIER });
   assert.match(clean, /Take from/, 'the take view opened');
   assert.doesNotMatch(clean, note);
