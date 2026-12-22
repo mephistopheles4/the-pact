@@ -572,10 +572,17 @@ test('PACT-372: antigravity allow rules accept quoted parentheses, reject unquot
   const gitPrefix = `git -c "include.path=${gitconfigPath}" push `;
   const posterPrefix = `node ${posterPath} `;
 
-  // Accepted: parentheses inside matching ASCII double or single quotes, and quoted Windows paths.
+  // Accepted: parentheses inside matching ASCII double or single quotes (with the other quote kind
+  // allowed inside), quoted Windows paths, and prior no-parenthesis titles.
   const okArgs = [
     'pr create --base main --head branch --title "feat(GRIM-585): show live now line" --body-file "C:\\Users\\alice\\pr-body.md"',
     "pr create --title 'fix(PACT-372): handle quoted parens'",
+    'pr create --title "fix(X): don\'t prompt"',
+    'pr create --title "it\'s (ok)"',
+    "pr create --title 'say \"hi (ok)\"'",
+    'pr create --title "fix: don\'t prompt"',
+    'pr create --title "it\u2019s fine"',
+    'pr create --title "say \\"hi\\""',
     'pr create --title ""',
     'issue view 1 --json title',
     'origin "refs/heads/feat(1)"',
@@ -590,8 +597,8 @@ test('PACT-372: antigravity allow rules accept quoted parentheses, reject unquot
     assert.equal(posterLegRe.test(posterPrefix + a), true, `poster legacy ok: ${a}`);
   }
 
-  // Rejected: unquoted parens, forbidden chars (inside quotes too), escaped quotes, unclosed quotes,
-  // cross-kind quotes inside, and PowerShell curly quotes (U+2018-U+201B, U+201C-U+201F).
+  // Rejected: unquoted parens, forbidden chars (inside quotes too), escaped quotes with parens,
+  // unclosed quotes with parens, and PowerShell curly quotes (U+2018-U+201B, U+201C-U+201F).
   const badArgs = [
     'x (command)',
     'pr create --title "ok" (evil)',
@@ -607,19 +614,21 @@ test('PACT-372: antigravity allow rules accept quoted parentheses, reject unquot
     'pr create --title "a(b)>c"',
     'pr create --title "a(b)\nc"',
     'pr create --title "a(b)\rc"',
+    'pr create --title "a\\" (b)"',
+    'pr create --title "a" (b)',
     'pr create --title "foo\\"(bar)"',
     'pr create --title \\"foo(bar)\\"',
     'pr create --title "foo\\\\"(bar)',
     'pr create --title "feat(GRIM-585): oops',
     "pr create --title 'feat(GRIM-585): oops",
-    'pr create --title "it\'s (bad)"',
-    "pr create --title 'say \"hi (bad)\"'",
+    'pr create --title "a\' (b)',
+    "pr create --title 'it\"s' (b)",
     'pr create --title \u201Cfoo(bar)\u201D',
     'pr create --title \u2018foo(bar)\u2019',
     'pr create --title \u201Efoo(bar)\u201F',
     'pr create --title \u201Afoo(bar)\u201B',
-    'pr create --title "foo\u201D (bar)"',
-    "pr create --title 'foo\u2019 (bar)'",
+    'pr create --title "a\u201D (b)"',
+    "pr create --title 'a\u2019 (b)'",
   ];
   for (const a of badArgs) {
     assert.equal(ghRe.test(ghPrefix + a), false, `gh bad: ${JSON.stringify(a)}`);
