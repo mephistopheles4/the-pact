@@ -50,7 +50,8 @@ it can show one you have as Missing. A pact command's status follows your Comman
 
 Ask in chat for a new workflow or a change to one, or write it yourself:
 
-1. Put its text in `~/.pact/blocks/`, as `workflow-<id>.md`.
+1. Put its text in `~/.pact/blocks/`, as `workflow-<id>.md`. Open it with the
+   "Shared rules" line, copied from a shipped playbook.
 2. Add `{ "id": "<id>", "file": "workflow-<id>.md" }` to `workflows` in
    `~/.pact/config.json`.
    With no such file yet, start it as `{ "schema": 1, "base": "default" }`.
@@ -78,13 +79,19 @@ To change a playbook the pact ships, do steps 1, 2 and 4 with that playbook's ow
   default, offering half a lens pair draws no warning.
 - **Skill packs** a playbook lists are names only. The install never fetches them.
 - **The Sensitive route column** in Social Media Post says what to check before
-  publishing. In Website it sends that part to Software Delivery. Neither adds to the
-  [sensitive-work list](install.md#updating-later).
+  publishing. In Website it sends that part to Software Delivery. A playbook of your own with that column,
+  its header in plain text, gets the
+  [sensitive-work list](install.md#updating-later) above its stage table when it
+  installs; leave the list out of the block, and never copy an installed
+  file back as one, or a saved edit of the list can land in it twice. The
+  playbook offers the security pair only where its own table says so.
 
 ## Sensitive work as settings
 
 The page saves your labels and their route as data, in the `sensitive` key, and
-the pact's wording goes around them. The key's fields and limits are in
+the pact's wording goes around them. The install writes them above the stage table of
+every playbook with a `Sensitive route` column. A saved playbook never holds the list,
+so a label you change later still reaches it. The key's fields and limits are in
 [Updating later](install.md#updating-later).
 
 ## Saving
@@ -106,8 +113,8 @@ writes nothing when it can't read the `config.json` there.
 
 **A save does not keep these:**
 
-- **`settings`:** the usage lines, the auto-compact window, agent identity, the
-  password manager and the setup offer. The page starts each at the pact's default,
+- **`settings`:** the usage lines, the auto-compact window, agent identity and the
+  password manager. The page starts each at the pact's default,
   not at yours. Set them again under Settings before you save, or copy them back from
   `config.json.bak`.
 - **`edits` and `workflows` you wrote by hand** since the page was built. Build the

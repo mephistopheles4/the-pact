@@ -2,15 +2,12 @@
 // Promote tests were removed with the deleted promote helper in PACT-238 T3.
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { gzipSync } from 'node:zlib';
 import { judge, main as prTitleMain, makeApi } from '../../.github/scripts/check-pr-title.mjs';
-import { checkNpmVersion, main as releaseRefMain, makeApi as releaseRefMakeApi, NEXT_FOR as RELEASE_REF_NEXT, verifyManifests } from '../../.github/scripts/check-release-ref.mjs';
 import { REPO } from './text.mjs';
 
 const sha = c => c.repeat(40);
@@ -304,146 +301,8 @@ test('check-pr-title makeApi: follows pagination, refuses cross-origin links, re
   assert.equal(await api.getFileText('missing.json', 'abc'), null);
 });
 
-// PACT-238 C4: release ref, owner, ancestry, gate status, manifest, and npm checks.
-test('check-release-ref verifyManifests: accepts matching zero-dep package and rejects mismatches or deps', () => {
-  const okPkg = { name: '@mephistopheles4/the-pact', version: '1.1.0' };
-  const okManifest = { '.': '1.1.0' };
-  assert.equal(verifyManifests({ version: '1.1.0', pkg: okPkg, manifest: okManifest }).ok, true);
-  assert.equal(verifyManifests({ version: '1.1.0', pkg: null, manifest: okManifest }).rule, 'release-ref/package');
-  assert.equal(verifyManifests({ version: '1.1.0', pkg: { ...okPkg, name: 'other' }, manifest: okManifest }).rule, 'release-ref/package');
-  for (const key of ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies', 'bundleDependencies', 'bundledDependencies', 'workspaces', 'scripts']) {
-    assert.equal(verifyManifests({ version: '1.1.0', pkg: { ...okPkg, [key]: {} }, manifest: okManifest }).rule, 'release-ref/package', key);
-  }
-  assert.equal(verifyManifests({ version: '1.1.0', pkg: { ...okPkg, version: '1.0.0' }, manifest: okManifest }).rule, 'release-ref/version');
-  assert.equal(verifyManifests({ version: '1.1.0', pkg: okPkg, manifest: { '.': '1.0.0' } }).rule, 'release-ref/version');
-});
-
-test('check-release-ref makeApi: enforces https, repo format, redirect error, and JSON handling', async () => {
-  assert.throws(() => releaseRefMakeApi({ token: 't', repo: 'bad/repo/extra' }), /invalid repository/);
-  assert.throws(() => releaseRefMakeApi({ token: 't', repo: 'o/r', base: 'http://evil.example' }), /non-https/);
-  let seenRedirect = null;
-  const api = releaseRefMakeApi({
-    token: 't',
-    repo: 'o/r',
-    fetchImpl: async (_url, opts) => {
-      seenRedirect = opts.redirect;
-      return { ok: true, status: 200, json: async () => ({ status: 'ahead' }) };
-    },
-  });
-  assert.equal((await api.compareToMain(sha('1'))).status, 'ahead');
-  assert.equal(seenRedirect, 'error');
-  const badJsonApi = releaseRefMakeApi({
-    token: 't',
-    repo: 'o/r',
-    fetchImpl: async () => ({ ok: true, status: 200, json: async () => { throw new Error('boom'); } }),
-  });
-  await assert.rejects(() => badJsonApi.compareToMain(sha('1')), /invalid JSON/);
-});
-
-test('check-release-ref checkNpmVersion: handles new, existing, missing, malformed docs, and bad HTTP responses', async () => {
-  const pkgName = '@mephistopheles4/the-pact';
-  let seenRedirect = null;
-  const makeFetch = (status, body) => async (_url, opts) => {
-    seenRedirect = opts.redirect;
-    return { ok: status >= 200 && status < 300, status, json: async () => body };
-  };
-  assert.equal((await checkNpmVersion({ version: '1.1.1', fetchImpl: makeFetch(200, { name: pkgName, versions: { '1.1.0': {} } }) })).ok, true);
-  assert.equal(seenRedirect, 'error');
-  assert.equal((await checkNpmVersion({ version: '1.1.0', fetchImpl: makeFetch(200, { name: pkgName, versions: { '1.1.0': {} } }) })).rule, 'release-ref/npm-exists');
-  assert.equal((await checkNpmVersion({ version: '1.1.0', fetchImpl: makeFetch(404, {}) })).rule, 'release-ref/npm-missing');
-  assert.equal((await checkNpmVersion({ version: '1.1.0', fetchImpl: makeFetch(500, {}) })).rule, 'release-ref/npm-api');
-  assert.equal((await checkNpmVersion({ version: '1.1.0', fetchImpl: makeFetch(200, {}) })).rule, 'release-ref/npm-api');
-  assert.equal((await checkNpmVersion({ version: '1.1.0', fetchImpl: makeFetch(200, { name: 'other', versions: {} }) })).rule, 'release-ref/npm-api');
-  assert.equal((await checkNpmVersion({ version: '1.1.0', base: 'http://evil.example' })).rule, 'release-ref/npm-api');
-});
-
-test('check-release-ref main: passes valid owner tag on main with green gate and refuses bad actor, ordering, ancestry, or gate', async t => {
-  const dir = mkdtempSync(join(tmpdir(), 'pact-release-ref-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: '@mephistopheles4/the-pact', version: '1.1.1' }));
-  writeFileSync(join(dir, '.release-please-manifest.json'), JSON.stringify({ '.': '1.1.1' }));
-  const releaseSha = sha('d');
-  const makeFetch = ({
-    compareStatus = 'ahead',
-    runs = [{ head_sha: releaseSha, event: 'push', head_branch: 'main', run_number: 10, id: 1, status: 'completed', conclusion: 'success' }],
-    npmVersions = { '1.1.0': {} },
-  } = {}) => async url => {
-    const u = new URL(url);
-    const json = (status, body) => ({ ok: status >= 200 && status < 300, status, json: async () => body });
-    if (u.pathname.includes('/compare/')) return json(200, { status: compareStatus });
-    if (u.pathname.includes('/actions/workflows/gate.yml/runs')) return json(200, { workflow_runs: runs });
-    if (u.hostname === 'registry.npmjs.org') return json(200, { name: '@mephistopheles4/the-pact', versions: npmVersions });
-    return json(404, {});
-  };
-  const baseEnv = {
-    GITHUB_TOKEN: 't',
-    GITHUB_REPOSITORY: 'o/r',
-    OWNER_ID: '100',
-    ACTOR_ID: '100',
-    TRIGGERING_ACTOR_ID: '100',
-    REF_NAME: 'v1.1.1',
-    RELEASE_SHA: releaseSha,
-  };
-  const okOut = [];
-  assert.equal(await releaseRefMain({ env: baseEnv, cwd: dir, fetchImpl: makeFetch(), out: l => okOut.push(l) }), 0, okOut.join('\n'));
-  const identicalOut = [];
-  assert.equal(await releaseRefMain({ env: baseEnv, cwd: dir, fetchImpl: makeFetch({ compareStatus: 'identical' }), out: l => identicalOut.push(l) }), 0, identicalOut.join('\n'));
-  for (const [envPatch, rule] of [
-    [{ ACTOR_ID: '200' }, 'release-ref/actor'],
-    [{ TRIGGERING_ACTOR_ID: '200' }, 'release-ref/actor'],
-    [{ OWNER_ID: '0x64' }, 'release-ref/env'],
-    [{ REF_NAME: 'v1.1.1-beta.1' }, 'release-ref/tag'],
-  ]) {
-    const out = [];
-    assert.equal(await releaseRefMain({ env: { ...baseEnv, ...envPatch }, cwd: dir, fetchImpl: makeFetch(), out: l => out.push(l) }), 1);
-    assert.match(out[0], new RegExp(`^REFUSED ${rule}:`));
-    assert.equal(out.at(-1), RELEASE_REF_NEXT[rule]);
-  }
-  const ancOut = [];
-  assert.equal(await releaseRefMain({ env: baseEnv, cwd: dir, fetchImpl: makeFetch({ compareStatus: 'diverged' }), out: l => ancOut.push(l) }), 1);
-  assert.match(ancOut[0], /^REFUSED release-ref\/ancestry:/);
-  assert.equal(ancOut.at(-1), RELEASE_REF_NEXT['release-ref/ancestry']);
-  const emptyRunsOut = [];
-  assert.equal(await releaseRefMain({ env: baseEnv, cwd: dir, fetchImpl: makeFetch({ runs: [] }), out: l => emptyRunsOut.push(l) }), 1);
-  assert.match(emptyRunsOut[0], /^REFUSED release-ref\/gate:/);
-  const outOfOrderRuns = [
-    { head_sha: releaseSha, event: 'push', head_branch: 'main', run_number: 10, id: 1, status: 'completed', conclusion: 'success' },
-    { head_sha: releaseSha, event: 'push', head_branch: 'main', run_number: 11, id: 2, status: 'completed', conclusion: 'failure' },
-  ];
-  const gateOut = [];
-  assert.equal(await releaseRefMain({ env: baseEnv, cwd: dir, fetchImpl: makeFetch({ runs: outOfOrderRuns }), out: l => gateOut.push(l) }), 1);
-  assert.match(gateOut[0], /^REFUSED release-ref\/gate:/);
-  assert.equal(gateOut.at(-1), RELEASE_REF_NEXT['release-ref/gate']);
-});
-
 const gitBash = () => join(execFileSync('git', ['--exec-path'], { encoding: 'utf8' }).trim(), '..', '..', '..', 'bin', 'bash.exe');
 const BASH = process.platform === 'win32' ? gitBash() : 'bash';
-
-const makeTarGz = entries => {
-  const blocks = [];
-  for (const { name, content = '', type = '0', linkname = '' } of entries) {
-    const data = Buffer.isBuffer(content) ? content : Buffer.from(content, 'utf8');
-    const hdr = Buffer.alloc(512, 0);
-    hdr.write(name, 0, Math.min(100, Buffer.byteLength(name)), 'utf8');
-    hdr.write('0000644\0', 100, 8, 'ascii');
-    hdr.write(data.length.toString(8).padStart(11, '0'), 124, 11, 'ascii');
-    hdr.write(type, 156, 1, 'ascii');
-    if (linkname) hdr.write(linkname, 157, Math.min(100, Buffer.byteLength(linkname)), 'utf8');
-    hdr.fill(0x20, 148, 156);
-    let sum = 0;
-    for (let i = 0; i < 512; i += 1) sum += hdr[i];
-    hdr.write(sum.toString(8).padStart(6, '0') + '\0 ', 148, 8, 'ascii');
-    blocks.push(hdr);
-    if (data.length > 0) {
-      const pad = Math.ceil(data.length / 512) * 512;
-      const body = Buffer.alloc(pad, 0);
-      data.copy(body);
-      blocks.push(body);
-    }
-  }
-  blocks.push(Buffer.alloc(1024, 0));
-  return gzipSync(Buffer.concat(blocks));
-};
 
 const stepRun = (wf, stepName) => {
   const lines = wf.split('\n');
@@ -462,68 +321,28 @@ const stepRun = (wf, stepName) => {
   return body.map(l => l.slice(cut)).join('\n') + '\n';
 };
 
-test('release workflow tar/manifest checks: accepts valid 4-file tarball and refuses extra member, link, wrong hash, and wrong manifest', t => {
-  const wf = readFileSync(join(REPO, '.github', 'workflows', 'release.yml'), 'utf8').replace(/\r\n/g, '\n');
-  const checkScript = stepRun(wf, 'Pack and verify tarball')
-    .replace('env -u NODE_OPTIONS npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP/release"', ':');
-  const verifyScript = stepRun(wf, 'Verify artifact and manifest');
-  const root = mkdtempSync(join(tmpdir(), 'pact-tar-check-'));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
-  const releaseDir = join(root, 'release');
-  mkdirSync(releaseDir);
-  const file = 'mephistopheles4-the-pact-1.1.0.tgz';
-  const summary = join(root, 'summary');
-  const output = join(root, 'output');
-  const validEntries = [
-    { name: 'package/LICENSE', content: 'MIT' },
-    { name: 'package/README.md', content: '# pact' },
-    { name: 'package/bin/pact.mjs', content: '#!/usr/bin/env node\n' },
-    { name: 'package/package.json', content: JSON.stringify({ name: '@mephistopheles4/the-pact', version: '1.1.0' }) },
-  ];
-  const runCheck = entries => {
-    const raw = makeTarGz(entries);
-    writeFileSync(join(releaseDir, file), raw);
-    writeFileSync(summary, '');
-    writeFileSync(output, '');
-    const res = spawnSync(BASH, ['-c', checkScript], {
-      cwd: root,
-      env: { ...process.env, RUNNER_TEMP: '.', GITHUB_SHA: sha('1'), GITHUB_STEP_SUMMARY: 'summary', GITHUB_OUTPUT: 'output' },
-      encoding: 'utf8',
-      timeout: 60000,
-    });
-    return { res, sha256: createHash('sha256').update(raw).digest('hex') };
+// A stand-in gh: it records each call, and its pull request list answers with 967 when the query names the 1.1.0 title.
+const FAKE_GH = `gh() {
+  printf '%s ' "$@" >> "$GH_LOG"; printf '\\n' >> "$GH_LOG"
+  if [ "$1 $2" = 'pr list' ]; then
+    case "$*" in *'"chore(main): release 1.1.0"'*) echo 967 ;; esac
+  fi
+}
+`;
+
+// PACT-238 R3: publishing a GitHub release moves that release pull request's label.
+test('release-please workflow: publishing vX.Y.Z relabels its release pull request, and another tag relabels none', t => {
+  const script = stepRun(readFileSync(join(REPO, '.github', 'workflows', 'release-please.yml'), 'utf8').replace(/\r\n/g, '\n'), 'Mark the published release pull request as tagged');
+  const dir = mkdtempSync(join(tmpdir(), 'pact-label-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const calls = (tag, name) => {
+    const log = join(dir, name);
+    writeFileSync(log, '');
+    const r = spawnSync(BASH, ['-e', '-c', FAKE_GH + script], { env: { ...process.env, TAG: tag, GH_LOG: log.replaceAll('\\', '/') }, encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    return readFileSync(log, 'utf8');
   };
-  const runVerify = (entries, { overrideSha = null } = {}) => {
-    const raw = makeTarGz(entries);
-    writeFileSync(join(releaseDir, file), raw);
-    writeFileSync(summary, '');
-    const sha256 = overrideSha ?? createHash('sha256').update(raw).digest('hex');
-    return spawnSync(BASH, ['-c', verifyScript], {
-      cwd: releaseDir,
-      env: { ...process.env, EXPECTED_SHA256: sha256, REF_NAME: 'v1.1.0', GITHUB_STEP_SUMMARY: '../summary' },
-      encoding: 'utf8',
-      timeout: 60000,
-    });
-  };
-  const okCheck = runCheck(validEntries);
-  assert.equal(okCheck.res.status, 0, okCheck.res.stdout + okCheck.res.stderr);
-  assert.match(readFileSync(output, 'utf8'), new RegExp(`tarball_sha256=${okCheck.sha256}`));
-  const okVerify = runVerify(validEntries);
-  assert.equal(okVerify.status, 0, okVerify.stdout + okVerify.stderr);
-
-  const extra = runCheck([...validEntries, { name: 'package/extra.txt', content: 'x' }]);
-  assert.notEqual(extra.res.status, 0);
-  assert.match(extra.res.stderr, /tarball members mismatch/);
-
-  const link = runCheck([validEntries[0], validEntries[1], { name: 'package/bin/pact.mjs', type: '2', linkname: 'LICENSE' }, validEntries[3]]);
-  assert.notEqual(link.res.status, 0);
-  assert.match(link.res.stderr, /non-regular entry/);
-
-  const badHash = runVerify(validEntries, { overrideSha: '0'.repeat(64) });
-  assert.notEqual(badHash.status, 0);
-  assert.match(badHash.stderr, /tarball_sha256 mismatch/);
-
-  const badManifest = runVerify([...validEntries.slice(0, 3), { name: 'package/package.json', content: JSON.stringify({ name: '@mephistopheles4/the-pact', version: '1.1.0', scripts: { postinstall: 'x' } }) }]);
-  assert.notEqual(badManifest.status, 0);
-  assert.match(badManifest.stderr, /invalid package\/package\.json/);
+  assert.match(calls('v1.1.0', 'a'), /^pr edit 967 --remove-label autorelease: pending --add-label autorelease: tagged $/m);
+  assert.doesNotMatch(calls('v1.2.0', 'b'), /^pr edit/m);
+  assert.equal(calls('v1.1.0"', 'c'), '');
 });

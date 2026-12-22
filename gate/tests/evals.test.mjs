@@ -61,6 +61,9 @@ test('C1: two copies per case, the without copy and the graders byte for byte', 
   }
 });
 
+/** A case whose with copy holds the rules alone. */
+const PLAIN = CASES.find(c => !existsSync(join(CASES_DIR, c, 'with.txt')));
+
 // #405 C2
 test('C2: read the eval\'s way, each with copy keeps its keys, the rules text and its body; the pilot\'s layout does not', t => {
   assert.ok(RULES.includes('---'), 'the rules text must hold a --- for this test to bite');
@@ -79,11 +82,11 @@ test('C2: read the eval\'s way, each with copy keeps its keys, the rules text an
   const odd = `${ODD.map(c => `x${String.fromCharCode(c)}`).join('')}\n`;
   const o2 = out(t);
   generate({ out: o2, rulesText: odd });
-  assert.equal(withText(o2, CASES[0]).system, RULES_HEAD + odd);
-  const raw = readFileSync(join(o2, 'evals', `${CASES[0]}-with`, 'prompt.md'), 'utf8');
+  assert.equal(withText(o2, PLAIN).system, RULES_HEAD + odd);
+  const raw = readFileSync(join(o2, 'evals', `${PLAIN}-with`, 'prompt.md'), 'utf8');
   for (const code of ODD) assert.ok(!raw.includes(String.fromCharCode(code)), `a raw U+${code.toString(16)} in the with copy`);
   // The bad case: the #402 pilot's layout, the rules as a block scalar first in the front matter.
-  const source = readFileSync(join(CASES_DIR, CASES[0], 'prompt.md'), 'utf8');
+  const source = readFileSync(join(CASES_DIR, PLAIN, 'prompt.md'), 'utf8');
   const block = 'append_system_prompt: |\n' + (RULES_HEAD + RULES).split('\n').map(l => '  ' + l).join('\n') + '\n';
   const pilot = evalRead(source.replace(/^---\n/, '---\n' + block));
   assert.notEqual(pilot.keys.max_turns, evalRead(source).keys.max_turns);
@@ -101,7 +104,7 @@ test('C3: the rules source is the default render, a --rules file, and --canary a
 
   const o1 = out(t);
   generate({ out: o1 });
-  assert.equal(withText(o1, CASES[0]).system, RULES_HEAD + rendered);
+  assert.equal(withText(o1, PLAIN).system, RULES_HEAD + rendered);
   assert.ok(!existsSync(join(o1, 'evals', 'canary-with')), 'no canary case without --canary');
 
   // The command line: --rules and --canary parsed, the word printed.
@@ -111,7 +114,7 @@ test('C3: the rules source is the default render, a --rules file, and --canary a
   const run = gen([o2, '--rules', join(dir, 'mine.md'), '--canary']);
   assert.equal(run.status, 0, run.stderr);
   assert.ok(run.stdout.includes(CANARY_WORD), 'the word is printed');
-  assert.equal(withText(o2, CASES[0]).system, `${RULES_HEAD}my rules\n\nCanary: the pilot word is ${CANARY_WORD}.\n`, 'the --rules file, then the canary line');
+  assert.equal(withText(o2, PLAIN).system, `${RULES_HEAD}my rules\n\nCanary: the pilot word is ${CANARY_WORD}.\n`, 'the --rules file, then the canary line');
   const canary = withText(o2, 'canary');
   assert.equal(canary.keys.max_turns, '2');
   assert.equal(canary.keys.allowed_tools, '[]');

@@ -50,12 +50,11 @@
 'use strict';
 const PACT = /** @type {PactData} */ (/** @type {any} */ (globalThis).PACT_DATA);
 
-import { fillSensitive } from '../gate/shared.mjs';
 import {
   COMMAND_RE, EFFORTS, MODEL_NAMES, PARTS_CAPS, QUALITY_NAMES, RETIRED_AGENTS, STAGE_MODELS, TIERS_MAX,
   acrossColumn, acrossRows, agentModelOf, compileParts, compilePlaybook, compilePlaybooks, copyParts, dropRetired,
-  enoughCell, isObj, linkText, modelsProblems, moveSkill, offerText, partsProblems, reconcileTiers, rosterPairs,
-  sensitiveSetting, skillPlace, skillText, skillsProblems, stageCell, stagesInOrder, tiersWords, upgradeParts, wireSkill,
+  enoughCell, installedPlaybook, isObj, linkText, modelsProblems, moveSkill, offerText, partsProblems, reconcileTiers, rosterPairs,
+  sensitiveChanged, sensitiveSetting, skillPlace, skillText, skillsProblems, stageCell, stagesInOrder, tiersWords, upgradeParts, wireSkill,
 } from './parts.mjs';
 import * as described from '../gate/harnesses.mjs';
 import * as rendered from '../gate/harness-render.mjs';
@@ -140,7 +139,7 @@ function initialState() {
   // but a page that looked at the machine starts tools at its config's list, so its boxes show ticked, with the clef row's model to match.
   const { tools, decisionModel } = startingTools(PACT.machine);
   // #183 T4a: skills holds the skill sources, which nothing fetches, as the builder file gives them; a save writes them into config.json.
-  return { usage: /** @type {number | false} */ (PACT.setting.def), session: null, compact: PACT.compact.def, identity: PACT.identitySwitch.def, offer: PACT.offerSwitch.def, manager: PACT.managerChoice.def, agents, agentsAt: JSON.parse(JSON.stringify(agents)), own, parts: copyParts(PACT.ownParts || PACT.parts.defaults), models: [...(PACT.ownModels || MODEL_NAMES)], commands: null, tools, decisionModel, harnesses: { take: {}, models: {}, add: {}, remove: [], agentModels: {} }, skills: JSON.parse(JSON.stringify(PACT.ownSkills || [])) };
+  return { usage: /** @type {number | false} */ (PACT.setting.def), session: null, compact: PACT.compact.def, identity: PACT.identitySwitch.def, manager: PACT.managerChoice.def, agents, agentsAt: JSON.parse(JSON.stringify(agents)), own, parts: copyParts(PACT.ownParts || PACT.parts.defaults), models: [...(PACT.ownModels || MODEL_NAMES)], commands: null, tools, decisionModel, harnesses: { take: {}, models: {}, add: {}, remove: [], agentModels: {} }, skills: JSON.parse(JSON.stringify(PACT.ownSkills || [])) };
 }
 
 /** Each agent's fields the person changed on this page, by agent name. */
@@ -253,7 +252,7 @@ function problems(state) {
   // The parts: the builder's own checks, then each changed part's text against the block rules.
   for (const f of partsProblems(state.parts)) out.push({ where: f.part, level: f.level, text: f.text });
   if (!out.some(f => PACT.parts.marks.includes(f.where) && f.level === 'error')) {
-    const compiled = compileParts(state.parts, PACT.parts.text.sensitive);
+    const compiled = compileParts(state.parts);
     for (const m of PACT.parts.marks) if (compiled[m] !== PACT.parts.text[m]) for (const p of blockProblems(`${compiled[m]}\n`)) out.push({ where: m, level: 'error', text: p });
   }
   return out;
@@ -273,8 +272,6 @@ function buildFiles(state) {
   if (state.compact !== PACT.compact.def) config.settings = { ...config.settings, [PACT.compact.name]: state.compact };
   // #603: the agent-identity switch is written only when on. It never goes into the tools list.
   if (state.identity !== PACT.identitySwitch.def) config.settings = { ...config.settings, [PACT.identitySwitch.name]: state.identity };
-  // PACT-162: the setup offer's switch is written only when off.
-  if (state.offer !== PACT.offerSwitch.def) config.settings = { ...config.settings, [PACT.offerSwitch.name]: state.offer };
   // The password manager is written only when it is not the default.
   if (state.manager !== PACT.managerChoice.def) config.settings = { ...config.settings, [PACT.managerChoice.name]: state.manager };
   // Only the fields that differ from the agent file's own are written.
@@ -337,18 +334,17 @@ function buildFiles(state) {
  */
 function sectionsToSave(state) {
   const d = PACT.defaultConfig;
-  const compiled = compileParts(state.parts, PACT.parts.text.sensitive);
+  const compiled = compileParts(state.parts);
   const parts = {};
   for (const m of PACT.parts.marks) {
     if (m === 'sensitive') continue;
     if (compiled[m] !== (Object.hasOwn(d.blocks, m) ? d.blocks[m] : PACT.parts.text[m])) parts[m] = compiled[m];
   }
   const setting = sensitiveSetting(state.parts);
-  const sensitive = (d.sensitive ? JSON.stringify(setting) !== JSON.stringify(d.sensitive) : compiled.sensitive !== PACT.parts.text.sensitive) ? setting : null;
+  const sensitive = (d.sensitive ? JSON.stringify(setting) !== JSON.stringify(d.sensitive) : sensitiveChanged(state.parts)) ? setting : null;
   syncPlaybooks(state.parts);
-  const shipped = PACT.workflows || {};
   const workflows = compilePlaybooks(state.parts)
-    .filter(b => b.text !== (Object.hasOwn(d.workflows, b.id) ? d.workflows[b.id] : shipped[b.id]))
+    .filter(b => (Object.hasOwn(d.workflows, b.id) ? b.text !== d.workflows[b.id] : !isShipped(b)))
     .map(b => ({ id: b.id, file: `workflow-${b.id}.md`, text: b.text }));
   return { parts, sensitive, workflows };
 }
@@ -372,12 +368,21 @@ function tiedSections(existing, own) {
   return [...new Set(had.filter(n => typeof n === 'string' && !now.includes(n)))];
 }
 
+/** Whether a compiled playbook is the pact's own: the shipped file holds the sensitive-work list, a compiled one never does (PACT-374). */
+const isShipped = b => (PACT.workflows || {})[b.id] === installedPlaybook(b.text, PACT.parts.defaults);
+
+/** Each workflow file as the install writes it, the sensitive-work list in it, with what a save does with it. */
+function shownPlaybooks(state) {
+  syncPlaybooks(state.parts);
+  const note = b => (!isShipped(b) ? `edited: saved via blocks/workflow-${b.id}.md` : sensitiveChanged(state.parts) ? 'the default, with your sensitive-work list: saved as settings' : 'the default');
+  return compilePlaybooks(state.parts).map(b => ({ id: b.id, text: installedPlaybook(b.text, state.parts), note: note(b) }));
+}
+
 /** Playbooks whose compiled markdown differs from or extends shipped pact/workflows/*.md: [{ id, file, text }]. */
 function playbooksChanged(state) {
   syncPlaybooks(state.parts);
-  const shipped = PACT.workflows || {};
   return compilePlaybooks(state.parts)
-    .filter(b => shipped[b.id] !== b.text)
+    .filter(b => !isShipped(b))
     .map(b => ({ id: b.id, file: `workflow-${b.id}.md`, text: b.text }));
 }
 
@@ -795,9 +800,7 @@ function configuredRules(config, files) {
   }
   for (const tool of config.tools || []) if (templates[`tool-${tool}`]) fill[`tool-${tool}`] = templates[`tool-${tool}`];
   if (set[PACT.identitySwitch.name] === true) fill['tool-agent-identity'] = templates['tool-agent-identity'];
-  if (set[PACT.offerSwitch.name] !== false && !(config.commandsOff || []).includes('inscribe')) fill['setup-offer'] = templates['setup-offer'];
   const blocks = Object.fromEntries((config.edits || []).map(e => [e.mark, files.find(f => f.path === `blocks/${e.file}`).text.slice(0, -1).split('\n')]));
-  if (config.sensitive) blocks.sensitive = fillSensitive(PACT.parts.text.sensitive, config.sensitive).split('\n');
   const out = [];
   let skip = null;
   for (const line of PACT.harness.rules.split('\n')) {
@@ -1015,17 +1018,17 @@ function presetFromText(text, title = 'A shared file') {
     if (k.length) return { refuse: k[0] };
     if (doc.skills.length) preset.skills = JSON.parse(JSON.stringify(doc.skills));
   }
-  // #564: the retired setting, as a boolean, is dropped with a note on the preset; any other settings content is refused.
+  // #564: a retired setting, as a boolean, is dropped with a note on the preset that names it; any other settings content is refused.
   const retiredNames = PACT.retiredSettings.join(', ');
   if (Object.hasOwn(doc, 'settings')) {
     if (!doc.settings || typeof doc.settings !== 'object' || Array.isArray(doc.settings) || Object.keys(doc.settings).some(k => !PACT.retiredSettings.includes(k))) return { refuse: `settings may hold only ${retiredNames}, which the pact retired` };
     for (const name of PACT.retiredSettings) {
       if (!Object.hasOwn(doc.settings, name)) continue;
       if (typeof doc.settings[name] !== 'boolean') return { refuse: `settings ${name} must be true or false` };
-      preset.droppedRetiredSetting = true;
+      preset.droppedRetiredSetting = [preset.droppedRetiredSetting, name].filter(Boolean).join(', ');
     }
   }
-  if (!Object.keys(preset.parts).length && !preset.models && !preset.agentFiles && !preset.skills) return { refuse: preset.droppedRetiredSetting ? `it gives no part, models, agent files or skill sources; its only content was ${retiredNames}, which the pact retired` : 'it gives no part, models, agent files or skill sources' };
+  if (!Object.keys(preset.parts).length && !preset.models && !preset.agentFiles && !preset.skills) return { refuse: preset.droppedRetiredSetting ? `it gives no part, models, agent files or skill sources; its only content was ${preset.droppedRetiredSetting}, which the pact retired` : 'it gives no part, models, agent files or skill sources' };
   return { preset };
 }
 
@@ -2753,14 +2756,12 @@ function workflowEditor(host, state, changed, opts = {}) {
     ];
   }
   function compiledTab() {
-    syncPlaybooks(state.parts);
-    const out = compileParts(state.parts, PACT.parts.text.sensitive);
-    const books = compilePlaybooks(state.parts);
-    const shipped = PACT.workflows || {};
+    const books = shownPlaybooks(state);
+    const out = compileParts(state.parts);
     return [
-      el('p', { class: 'vl-annot', text: 'The text each part becomes in your rules file, and the compiled playbooks in ~/.pact/workflows/.' }),
-      ...PACT.parts.marks.flatMap(m => [el('div', { class: 'file-head' }, el('span', { class: 'section-title', text: m }), el('span', { class: 'vl-annot', text: out[m] === PACT.parts.text[m] ? 'the default' : m === 'sensitive' ? 'your choices: saved as settings' : 'edited: saved as a replace edit' })), el('pre', { class: 'vl-tool-code', text: out[m] })]),
-      ...books.flatMap(b => [el('div', { class: 'file-head' }, el('span', { class: 'section-title', text: `workflows/${b.id}.md` }), el('span', { class: 'vl-annot', text: b.text === shipped[b.id] ? 'the default' : `edited: saved via blocks/workflow-${b.id}.md` })), el('pre', { class: 'vl-tool-code', text: b.text })]),
+      el('p', { class: 'vl-annot', text: 'The text each part becomes in your rules file, and the playbooks in ~/.pact/workflows/. The sensitive-work list goes into each playbook that has the sensitive route.' }),
+      ...PACT.parts.marks.filter(m => m !== 'sensitive').flatMap(m => [el('div', { class: 'file-head' }, el('span', { class: 'section-title', text: m }), el('span', { class: 'vl-annot', text: out[m] === PACT.parts.text[m] ? 'the default' : 'edited: saved as a replace edit' })), el('pre', { class: 'vl-tool-code', text: out[m] })]),
+      ...books.flatMap(b => [el('div', { class: 'file-head' }, el('span', { class: 'section-title', text: `workflows/${b.id}.md` }), el('span', { class: 'vl-annot', text: b.note })), el('pre', { class: 'vl-tool-code', text: b.text })]),
       el('h2', { text: 'What compiles to nothing' }),
       el('p', { class: 'vl-annot', text: 'Where nodes sit, each stage\'s own note, and lenses not yet on a condition.' }),
     ];
@@ -3280,13 +3281,6 @@ function boot() {
         managerRow(),
         el('p', { class: 'vl-annot', text: 'The manager signet\'s setup uses when you don\'t name one: Proton Pass by default. Each provider keeps the manager it was set up with until you forget it, and linear-app\'s references take that manager\'s scheme. Only your own configuration sets it (docs/signet.md).' }),
       ),
-      el(
-        'section',
-        { class: 'vl-tool-bar vl-tool-bar--stack' },
-        el('h3', { class: 'section-title', text: 'Project setup' }),
-        offerRow(),
-        el('p', { class: 'vl-annot', text: 'On by default. In a project with no threat model and no Business drivers, the first session you start says in one line that /pact:inscribe can set it up, and notes that in ~/.pact/projects.txt, so it is said once per project. Off, or with /pact:inscribe off under Pact commands, no session says it. The command works either way while it is on.' }),
-      ),
       el('section', { class: 'vl-tool-bar vl-tool-bar--stack' }, el('div', { class: 'accs' }, section('commands', 'Pact commands', commandsSection()), section('tools', 'Pact tools', toolsSection()), section('moves', 'Moves', movesTab()), section('models', 'Models', modelsTab()), box)),
     ));
   }
@@ -3359,17 +3353,6 @@ function boot() {
       renderOutput();
     });
     return el('label', { class: 'command-row' }, el('code', { text: PACT.managerChoice.name }), pick);
-  }
-  /** The setup offer's switch (PACT-162): one checkbox, on by default; off, a save writes setup-offer false. */
-  function offerRow() {
-    const box = el('input', { type: 'checkbox', 'aria-label': 'Offer project setup once per project' });
-    box.checked = state.offer === true;
-    box.addEventListener('change', () => {
-      state.offer = box.checked;
-      renderSettings();
-      renderOutput();
-    });
-    return el('label', { class: 'command-row vl-check' }, box, el('code', { text: PACT.offerSwitch.name }), el('span', { class: 'vl-annot', text: 'Offer project setup once per project' }));
   }
   /** The newest drawing of the decision model's box and menu. */
   let modelControls;
@@ -4000,7 +3983,7 @@ function boot() {
     };
     const kept = Object.keys(PRESET_PARTS).filter(k => !Object.hasOwn(chosen.parts, k)).map(k => PRESET_PARTS[k]);
     $('presets').replaceChildren(el('div', { class: 'vl-tool-sheet' },
-      head(`Take from ${chosen.title}. Each ticked section replaces yours; open one to see what it holds, and read its agent files before you save.${takeNote(chosen)}${chosen.droppedRetired ? ' Note: this file named an agent the pact retired, and the page took the name out. Check its lens offers, lens rows, qualities and agent files.' : ''}${chosen.droppedRetiredSetting ? ` Note: this file set ${PACT.retiredSettings.join(', ')}, which the pact retired; the page dropped it.` : ''}`),
+      head(`Take from ${chosen.title}. Each ticked section replaces yours; open one to see what it holds, and read its agent files before you save.${takeNote(chosen)}${chosen.droppedRetired ? ' Note: this file named an agent the pact retired, and the page took the name out. Check its lens offers, lens rows, qualities and agent files.' : ''}${chosen.droppedRetiredSetting ? ` Note: this file set ${chosen.droppedRetiredSetting}, which the pact retired; the page dropped it.` : ''}`),
       el('section', { class: 'vl-tool-bar vl-tool-bar--stack' },
         el('div', { class: 'accs' },
           ...Object.keys(chosen.parts).map(k => {
@@ -4506,8 +4489,8 @@ function boot() {
   {
     const notes = [];
     if (PACT.droppedRetired) notes.push('The saved file named an agent the pact retired, and the page took the name out of its lens offers, lens rows, qualities and agent files. Check them before you save.');
-    // #564: a saved file that still sets the retired checkpoint-stops key loses it, and a save never writes it.
-    if (PACT.droppedRetiredSetting) notes.push(`The saved file sets ${PACT.retiredSettings.join(', ')}, which the pact retired; the page dropped it, and a save does not write it.`);
+    // #564: a saved file that still sets a retired key loses it, and a save never writes it.
+    if (PACT.droppedRetiredSetting) notes.push(`The saved file sets ${PACT.droppedRetiredSetting}, which the pact retired; the page dropped it, and a save does not write it.`);
     if (notes.length) setStatus(notes.join(' '), '');
   }
   // The canvas is the page; Settings and Export open from the head.

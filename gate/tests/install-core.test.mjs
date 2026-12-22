@@ -483,7 +483,7 @@ test('the renderer lines: RETIRED-SETTING checkpoint-stops true and false parse 
     assert.equal(proj.values.get('usage-pause'), '60');
   }
   assert.equal(home(renderBase().in).retiredSettings.size, 0);
-  assert.deepEqual([...core.RETIRED_SETTINGS], ['checkpoint-stops']);
+  assert.deepEqual([...core.RETIRED_SETTINGS], ['checkpoint-stops', 'setup-offer']);
 });
 
 // #564 C4, S3.3: a project render holding only the retired setting still counts as content.
@@ -516,6 +516,8 @@ test('the dry run: a retired checkpoint-stops draws the WARN in the spec\'s word
   assert.deepEqual(warns(core.configBlock(parse(withRetired(renderBase().in, 'true')), H('a'), null)), ['  WARN: the user configuration sets checkpoint-stops, which the pact retired: checkpoints no longer wait. Take the key out.']);
   assert.deepEqual(warns(core.configBlock(parse(withRetired(renderBase().in, 'false')), H('a'), null)), ['  WARN: the user configuration sets checkpoint-stops, which the pact retired; false changes nothing. Take the key out.']);
   assert.deepEqual(warns(core.configBlock(parse(asDefault(withRetired(renderBase().in, 'true'))), H('a'), null)), ["  WARN: the pact's default configuration sets checkpoint-stops, which the pact retired: checkpoints no longer wait. Take the key out."]);
+  // PACT-375: a retired setup-offer says what it did, not what checkpoints do.
+  assert.ok(core.configBlock(parse(withRetired(renderBase().in, 'true').replace('checkpoint-stops', 'setup-offer')), H('a'), null).includes('  WARN: the user configuration sets setup-offer, which the pact retired: sessions no longer offer project setup. Take the key out.'));
   const proj = word => core.parseProjectRenderLines(withRetired(projRenderBase().in, word).split('\n'), sha256);
   assert.deepEqual(warns(core.projectBlock({ kind: 'new' }, proj('true'))), ['  WARN: the project configuration sets checkpoint-stops, which the pact retired: checkpoints no longer wait in this project. Take the key out.']);
   assert.deepEqual(warns(core.projectBlock({ kind: 'new' }, proj('false'))), ['  WARN: the project configuration sets checkpoint-stops, which the pact retired; false changes nothing. Take the key out.']);
@@ -569,7 +571,7 @@ test('with a base, the record and the change check take the default, and the dry
   assert.match(core.securityDefaultsLine(moved, record), / The configuration CHANGED since the last install\.$/);
   assert.equal(
     core.securityDefaultsLine(p, null),
-    `WARN: SECURITY DEFAULTS: the user configuration, with the pact's default (${core.DEFAULT_CONFIG_NAME}) as its base, edits tiers (default), sensitive (default), workflow (default), which changes the pact's security defaults; read those parts in the rendered rules file before you install. No install is recorded to compare with.`,
+    `WARN: SECURITY DEFAULTS: the user configuration, with the pact's default (${core.DEFAULT_CONFIG_NAME}) as its base, edits tiers (default), sensitive (default), workflow (default), which changes the pact's security defaults; read those parts in the rendered rules file, and the workflow files' changes in config.diff, before you install. No install is recorded to compare with.`,
   );
   const block = core.configBlock(p, H('9'), record);
   assert.ok(block.includes(`  base: the pact's default, ${core.DEFAULT_CONFIG_NAME}: sha256 ${DB}, unchanged since the last install`), block.join('\n'));
@@ -1895,12 +1897,34 @@ test('the security-defaults line: each part Scriptorium builds alone shows it, a
   assert.equal(core.securityDefaultsLine(withEdit('moves'), null), null);
   // PACT-155 C5: the sensitive key shows it as an edit to the part does.
   const set = core.parseRenderLines(renderBase().in.replace('COMMANDS ', 'SENSITIVE set\nCOMMANDS ').split('\n'), { project: false, hash: sha256 });
-  assert.match(core.securityDefaultsLine(set, null), /^WARN: SECURITY DEFAULTS: the user configuration edits sensitive, which/);
+  assert.match(core.securityDefaultsLine(set, null), /^WARN: SECURITY DEFAULTS: the user configuration edits sensitive, which changes the pact's security defaults; read the workflow files' changes in config\.diff before you install\./);
   const p = withEdit('lenses');
   const same = core.parseRecord(json({ commit: 'x', files: ['f'], config: [{ kind: 'user', sha256: U }, { kind: 'block', path: 'a.md', sha256: H('e') }] }));
   const changed = core.parseRecord(json({ commit: 'x', files: ['f'], config: [{ kind: 'user', sha256: U }, { kind: 'block', path: 'a.md', sha256: H('9') }] }));
   assert.match(core.securityDefaultsLine(p, same), / The configuration is unchanged since the last install\.$/);
   assert.match(core.securityDefaultsLine(p, changed), / The configuration CHANGED since the last install\.$/);
+});
+
+// PACT-374 C6, C7: the lines on the sensitive-work list, one bad case per family, and what the dry run says of them.
+test('the sensitive-work list: its lines need the key or an edit, a file is reported once and from the commit, and each warning names its way out', () => {
+  const S = [`SHIPPED-WORKFLOW website ${H('1')} ${H('2')}`, 'SENSITIVE-KEPT inline', 'SENSITIVE-KEPT workflow mine', 'SENSITIVE-ROUTE unshown'];
+  const text = ({ key = 'SENSITIVE set\n', shipped = S[0], rest = S.slice(1).join('\n') } = {}) =>
+    renderBase().in.replace('COMMANDS ', `${key}${rest}\nCOMMANDS `).replace('RESULT', `${shipped}\nRESULT`);
+  const fails = over => decided(() => core.parseRenderLines(text(over).split('\n'), { project: false, hash: sha256 })).fails;
+  const p = core.parseRenderLines(text().split('\n'), { project: false, hash: sha256 });
+  assert.deepEqual(p.shippedWorkflows, [{ id: 'website', sourceSha256: H('1'), renderedSha256: H('2') }]);
+  assert.deepEqual(fails({ key: '' }), ['render-sensitive']);
+  assert.deepEqual(fails({ shipped: `${S[0]}\n${S[0]}` }), ['render-workflow-twice']);
+  assert.doesNotThrow(() => core.checkShippedWorkflow(p.shippedWorkflows[0], H('1')));
+  for (const committed of [H('3'), undefined]) assert.deepEqual(decided(() => core.checkShippedWorkflow(p.shippedWorkflows[0], committed)).fails, ['workflow-source-hash']);
+
+  const block = core.configBlock(p, H('9'), null);
+  assert.ok(block.includes(`  the sensitive-work list changes the shipped workflow playbook website: sha256 ${H('2')}`), block.join('\n'));
+  for (const warn of [/don't reach the inline stage table, workflow playbook mine:/, /sets a plan, build or stage that the Software Delivery playbook's stage table doesn't show/]) {
+    const at = block.findIndex(l => /^ {2}WARN: /.test(l) && warn.test(l));
+    assert.ok(at >= 0, block.join('\n'));
+    assert.match(block[at + 1], /^ {2}NEXT: /);
+  }
 });
 
 // #262: an agent setting never shows the security-defaults line; a person may run any agent on any model.

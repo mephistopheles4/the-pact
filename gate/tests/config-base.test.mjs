@@ -62,7 +62,13 @@ test('with base and no edits, each section is the default\'s, read from the defa
   assert.ok(r.text.includes(defBlock('cost-limits.md').toString('utf8').split('\n')[2]), 'the default\'s cost-limits row is in the render');
   assert.match(r.text, /Parts edited: tiers \(default\), cost-limits \(default\)\./);
   assert.match(r.text, /with the pact's default as its base/);
-  assert.equal(r.workflows.get('workflow-software-delivery.md'), defBlock('workflow-software-delivery.md').toString('utf8'));
+  // The default's own copy never holds the sensitive-work list; the render adds it (PACT-374).
+  const block = defBlock('workflow-software-delivery.md').toString('utf8');
+  assert.doesNotMatch(block, /\*\*Sensitive work:/);
+  const [before, list] = r.workflows.get('workflow-software-delivery.md').split(/^(\*\*Sensitive work:.*\n\n)/m);
+  assert.match(list, /auth, crypto and data migrations,/);
+  assert.equal(r.workflows.get('workflow-software-delivery.md').replace(list, ''), block);
+  assert.ok(block.startsWith(`${before}| Stage |`), 'straight above the stage table');
   // The same render as the default alone, but for the notice.
   const alone = render(t, tempDir(t, 'pact-base-none-'), DEF);
   const body = s => s.replace(/\*\*Configuration in effect\.\*\*[^\n]*\n[^\n]*\n/, '');
@@ -80,7 +86,7 @@ test('with base and no edits, each section is the default\'s, read from the defa
   const keyed = render(t, home, withKey);
   assert.equal(keyed.failed, false, keyed.all);
   assert.match(keyed.all, /^SENSITIVE set default$/m);
-  assert.match(keyed.text.replace(/\s+/g, ' '), /sensitive work is auth and payments: thorough,/);
+  assert.match(keyed.workflows.get('workflow-software-delivery.md'), /^\*\*Sensitive work:\*\* auth and payments, and any label/m);
 });
 
 // C2: the person's edits for a mark replace all the default's for it, whatever their op; sensitive and a workflow id do the same.
@@ -93,9 +99,8 @@ test('with base, the person\'s own edit, sensitive key and workflow win over the
   assert.match(r.all, /^EDIT tiers remove$/m);
   assert.match(r.all, /^EDIT cost-limits replace [0-9a-f]{64} cost-limits\.md default$/m);
   assert.match(r.all, /^SENSITIVE set$/m);
-  // The person's list renders, not the default's: only the default's names crypto and data migrations.
-  assert.match(r.text, /work is auth\b/);
-  assert.doesNotMatch(r.text, /data migrations/);
+  // The person's list renders, not the pact's own.
+  assert.match(r.workflows.get('workflow-website.md'), /^\*\*Sensitive work:\*\* auth, and any label/m);
   assert.match(r.all, /^WORKFLOW software-delivery mine\.md [0-9a-f]{64} [0-9a-f]{64}$/m);
   assert.equal(r.workflows.get('workflow-software-delivery.md'), mine.toString('utf8'));
   assert.match(r.text, /Parts edited: tiers \(remove\), cost-limits \(default\)\./);

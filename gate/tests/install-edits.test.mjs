@@ -9,7 +9,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { home, install, installInProcess, listTree, makeRepo, refused, sharedRepo, wrapCheck } from './install-harness.mjs';
 import { plantModule, plantNoDefault } from './gate-files.mjs';
-import { applyDiff, editPart, forClaude, withOffer, withoutOpenMarks } from './text.mjs';
+import { applyDiff, editPart, forClaude, withoutOpenMarks } from './text.mjs';
 import { tempDir } from './tree.mjs';
 
 const sha256 = b => createHash('sha256').update(b).digest('hex');
@@ -58,7 +58,7 @@ function expectedRules(repo, c) {
     `**Configuration in effect.** This file was rendered with the configuration \`${digestOf(c)}\`.`,
     'Values set: usage-pause 90. Parts edited: moves (add-after).',
   ]);
-  return Buffer.from(forClaude(withoutOpenMarks(withOffer(s))));
+  return Buffer.from(forClaude(withoutOpenMarks(s)));
 }
 
 function dryRunHash(r) {
@@ -139,11 +139,44 @@ test('an edit to each part Scriptorium builds shows the security-defaults line f
   assert.equal(dry.code, 0, dry.out);
   const lines = dry.stdout.replaceAll('\r\n', '\n').split('\n');
   const at = lines.findIndex(l => l.includes('SECURITY DEFAULTS'));
-  assert.equal(lines[at], "WARN: SECURITY DEFAULTS: the user configuration edits tiers, sensitive, workflow, lenses, which changes the pact's security defaults; read those parts in the rendered rules file before you install. No install is recorded to compare with.", dry.out);
+  assert.equal(lines[at], "WARN: SECURITY DEFAULTS: the user configuration edits tiers, sensitive, workflow, lenses, which changes the pact's security defaults; read those parts in the rendered rules file, and the workflow files' changes in config.diff, before you install. No install is recorded to compare with.", dry.out);
   assert.equal(lines.findIndex(l => l.includes('WARN')), at, 'no warning comes before it');
   assert.ok(!/blocks\//.test(lines[at]));
   // PACT-155 C2: a sensitive block saved before the key keeps working, and the dry run says its wording is frozen.
   assert.ok(lines.some(l => l.startsWith('  WARN: the sensitive part is your own copy of its text, so a change to the pact\'s wording doesn\'t reach it;')), dry.out);
+});
+
+// PACT-374 C3, C6: the sensitive key alone reaches the installed workflow files, and the dry run names each file and the route no table shows.
+test('the sensitive key installs its list into every shipped workflow file, and a second run finds nothing to do', async t => {
+  const repo = sharedRepo();
+  const h = home(t);
+  const shipped = readdirSync(join(repo, 'pact', 'workflows'));
+  assert.ok(shipped.includes('website.md'));
+  configure(h, `${JSON.stringify({ schema: 1, base: 'default', sensitive: { items: ['auth', 'payments'], tier: 'Thorough', plan: 'my-model, high', build: 'executor model, medium', stage: 'Test' } })}\n`);
+  const dry = await installInProcess(repo, h);
+  assert.equal(dry.code, 0, dry.out);
+  assert.match(dry.stdout, /^ {2}the sensitive-work list changes the shipped workflow playbook website: sha256 [0-9a-f]{64}\r?$/m, dry.out);
+  // The default's own Software Delivery copy is not the person's, so the route is said to be unshown.
+  assert.match(dry.stdout, /^ {2}WARN: the sensitive key sets a plan, build or stage .*\r?\n {2}NEXT: /m, dry.out);
+  const r = await installInProcess(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(dry)] });
+  assert.equal(r.code, 0, r.out);
+  for (const f of shipped) assert.match(readFileSync(join(h, '.pact', 'workflows', f), 'utf8'), /^\*\*Sensitive work:\*\* auth and payments, and any label/m, f);
+  const again = await installInProcess(repo, h);
+  assert.match(again.stdout, /^Nothing to do\.\r?$/m, again.out);
+});
+
+// PACT-374 C7: a filled workflow file that is not what the renderer reported, or that it filled from other bytes than the commit's.
+for (const [what, from, to, says] of [
+  ['filled from other bytes than the commit\'s', '${w.blockHash} ${w.renderedHash}`));\n  // One SKILL', '${"0".repeat(64)} ${w.renderedHash}`));\n  // One SKILL', "a shipped workflow playbook the renderer changed is not the commit's"],
+  ['whose bytes are not the reported ones', '${w.blockHash} ${w.renderedHash}`));\n  // One SKILL', '${w.blockHash} ${"0".repeat(64)}`));\n  // One SKILL', "the rendered workflow playbook's hash does not match the one the renderer reported"],
+]) test(`bad case: a shipped workflow file ${what} refuses, and -Apply writes nothing`, async t => {
+  const repo = makeRepo(t, root => plantRenderer(root, from, to));
+  const h = home(t);
+  configure(h, `${JSON.stringify({ schema: 1, sensitive: { items: ['auth'], tier: 'Thorough', plan: 'planning model, high', build: 'executor model, medium' } })}\n`);
+  const r = await installInProcess(repo, h, { apply: true, extra: ['--rendered-hash', 'a'.repeat(64)] });
+  refused(r);
+  assert.match(r.stdout, new RegExp(`^REFUSED: ${says}\\. Nothing was changed\\.\\r?\\nNEXT: `, 'm'), r.out);
+  assert.ok(!existsSync(join(h, '.pact', 'workflows')));
 });
 
 // #261 C14
@@ -418,7 +451,7 @@ test('a home cost-limits edit shows the security-defaults line and installs boun
   let s = readFileSync(join(repo, 'pact', 'rules.md'), 'utf8').replace('When it is above 75%,', 'When it is above 90%,');
   s = editPart(s, 'cost-limits', () => COST_BLOCK.slice(0, -1).split('\n'));
   s = editPart(s, 'config-notice', () => ['', `**Configuration in effect.** This file was rendered with the configuration \`${digest}\`.`, 'Values set: usage-pause 90. Parts edited: cost-limits (replace).']);
-  const want = Buffer.from(forClaude(withoutOpenMarks(withOffer(s))));
+  const want = Buffer.from(forClaude(withoutOpenMarks(s)));
 
   const dry = await installInProcess(repo, h);
   assert.equal(dry.code, 0, dry.out);

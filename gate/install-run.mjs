@@ -265,13 +265,14 @@ async function main() {
   // A home install with no user file renders the pact's default from the stage (#183 T4a); a project install never does.
   const { lines: renderLines } = runCheck(render, [rulesStaged, renderOut, renderHome, ...(project ? [] : [live(stage, core.DEFAULT_CONFIG_DIR)])], 'render', 'the renderer');
   const parsed = core.parseRenderLines(renderLines, { project, hash: io.sha256 });
-  core.checkRenderOutput(io.folderEntries(renderOut), parsed.agentSets.keys(), parsed.workflows.map(w => w.id));
+  core.checkRenderOutput(io.folderEntries(renderOut), parsed.agentSets.keys(), [...parsed.workflows, ...parsed.shippedWorkflows].map(w => w.id));
   const rendered = readFileSync(join(renderOut, 'CLAUDE.md'));
   const rulesHash = io.sha256(rendered);
   const diffFile = join(renderOut, 'config.diff');
   core.checkRenderedHashes({ rules: rulesHash, diff: io.fileSha256(diffFile) }, parsed);
   const renderedWorkflows = new Map();
-  for (const w of parsed.workflows) {
+  for (const w of parsed.shippedWorkflows) core.checkShippedWorkflow(w, staged.get(`pact/workflows/${w.id}.md`));
+  for (const w of [...parsed.workflows, ...parsed.shippedWorkflows]) {
     const out = join(renderOut, `workflow-${w.id}.md`);
     const bytes = readFileSync(out);
     core.checkWorkflowFile(w, bytes, io.sha256(bytes));
@@ -1197,7 +1198,7 @@ async function main() {
   for (const l of core.pruneLines(io.pruneBackups(io.FS_OPS, { home, own: backup }))) say(l);
   if (ghChanged && restartNames.length) say(`restart open ${restartNames.join(' and ')} sessions; they keep the environment they started with`);
   say(`Installed commit ${commit} with ${parsed.config.kind === 'default' ? `the pact's default configuration ${parsed.digest}` : parsed.digest ? `configuration ${parsed.digest}` : 'no configuration'}; all files verified.`);
-  const welcome = core.firstInstallLine(record, parsed, on);
+  const welcome = core.firstInstallLine(record, on);
   if (welcome) say(welcome);
   // PACT-287: the bootstrap runs the identity step once for each provider, with the owner's own environment this
   // runner never gets; it reads this line only right before the pass.

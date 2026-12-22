@@ -13,6 +13,8 @@ When to use: Code changes, specs, fixes, refactors, docs, or tests.
 - **Deploy**: I accept and ship; nothing promotes itself.
 - **Maintain**: What escaped, and what to change.
 
+**Sensitive work:** auth, crypto and data migrations, and any label under "Sensitive work" in the project's instructions. It means work directly on them, not work that only touches them. When the work matches, say which label and why in the tier proposal, and recommend the sensitive route, at the Thorough tier; I take it or not.
+
 | Stage | Quick | Standard | Thorough | Sensitive route | Lenses offered, and when | Other ways out |
 | --- | --- | --- | --- | --- | --- | --- |
 | Plan | in the session, no plan | planning model, medium | planning model, high | planning model, high | none | |

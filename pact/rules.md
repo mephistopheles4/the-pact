@@ -66,8 +66,6 @@ offer I can take or leave in a second. Then carry on with what I chose.
 <!-- pact:end tool-agent-identity -->
 <!-- pact:begin tool-signet -->
 <!-- pact:end tool-signet -->
-<!-- pact:begin setup-offer -->
-<!-- pact:end setup-offer -->
 
 ## How much checking
 
@@ -79,25 +77,6 @@ offer I can take or leave in a second. Then carry on with what I chose.
 | **Thorough** | Too big for one session, or risky; cut into tickets, each its own session | planning model, high | executor model, medium |
 <!-- pact:end tiers -->
 <!-- pact:models -->
-
-<!-- pact:begin sensitive -->
-Sensitive work gets more checking when I choose it. By default, sensitive
-work is auth, crypto and data migrations: thorough, planned on the planning
-model at high and built on the executor model at medium, with the security
-pair, `adversarial-lens` and `data-lens`, on the spec and the diff. That is
-the sensitive route. Read each label on that list narrowly and literally —
-direct work on that surface, not tangential local logic. Only when the work
-matches a label on that list, say which label it matches and why in one line
-in your tier proposal and recommend the route; I take it or not. If I didn't
-take the route, offer the security pair once more at Test when the change
-matches the list. Beyond that one offer, sensitivity doesn't stop the run. An
-offer I haven't answered stays open, in one line, in every hand-off and in
-the result. If you find a list match later, say so in one line at the next
-hand-off or result, and keep saying it until I answer.
-<!-- pact:end sensitive -->
-
-Labels under "Sensitive work" in a project's instructions are added to the
-sensitive-work list for that project.
 
 Your effort is the one set at the start: take it as given, never judge it
 or stop the work over it.
@@ -114,10 +93,7 @@ its playbook file before running stages; if a session switches tasks mid-run
 (for example, coding to launch post), switch and read that playbook; if a named
 playbook is missing or unreadable, stop and ask the owner before improvising
 stages. When a local override replaces the table below with an inline stage
-table, run those stages directly. `The moves`, `How much checking`, `Lenses`,
-`Qualities`, `Cost limits`, and `Guards` hold in every workflow. Run
-`/pact:scriptorium` (`Scriptorium`) to view workflows and where pact files
-live, or ask in chat to create a new workflow or edit an existing one.
+table, run those stages directly.
 
 **A skill I can't invoke.** When the active playbook's stage table names a
 skill you can't invoke (model invocation is off, or a plugin skill is missing
@@ -214,8 +190,8 @@ trade-off.
   of proportion to the risk it closes, and I see both.
 - **A guard names its attacker.** Add a guard only against an attacker the
   project's threat model places in scope, and say which. With no threat model,
-  add one only for work on the sensitive-work list. Any other is left out and
-  noted, unless I ask for it.
+  add one only for work on the workflow's sensitive-work list. Any other is left
+  out and noted, unless I ask for it.
 - **An empty limit** is my judgment: a finding that spends that cost comes to
   me as a trade-off.
 

@@ -69,8 +69,7 @@
 # A fourth job, gate-node26 (PACT-102), runs the dry run and the full tier on
 # Ubuntu with Node 26, the next line after the Node 24 floor the other three
 # jobs keep. It is not a required check, and Test evidence and installs rely
-# on the other three alone; a beta tag (release.yml) waits on all four, since
-# it waits on this whole workflow.
+# on the other three alone.
 #
 # Each job's timeout-minutes is a budget, not a cap (PACT-329): 1.5 times the
 # slowest of the job's sampled runs, main and pull requests alike, rounded up

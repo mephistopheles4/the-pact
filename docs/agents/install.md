@@ -91,11 +91,15 @@ how every session in every repo behaves. So:
   handed back as `--rendered-hash <hash>`, and refuses if it does not match this
   run's render.
 - **Sensitive work is data.** The `sensitive` key holds the labels, the route
-  and the stage of its one later offer, and the renderer fills them into the
-  pact's own sentence. The wording lives only in `pact/rules.md`: when you
-  reword the list, the route or the stage there, change `fillSensitive` in
-  `gate/shared.mjs` with it, or the render refuses.
-- **The parts Scriptorium builds.** Seven open parts, `moves`, `tiers`,
+  and the stage of its one later offer. The renderer fills the labels and the
+  tier into the paragraph above the stage table of each workflow with a
+  `Sensitive route` column: the shipped files, the configuration's own, and a
+  stage table an edit puts in the rules file. The wording lives in
+  `sensitiveParagraph` in `gate/shared.mjs`, and a test holds the shipped
+  files in `pact/workflows/` to it, so change them together. The dry run names
+  each shipped file the key or an edit changes. The install checks each one's
+  source against the commit and its output against the reported hash.
+- **The parts Scriptorium builds.** Seven parts, `moves`, `tiers`,
   `sensitive`, `workflow`, `lenses`, `qualities` and `cost-limits`, can be
   edited in the home configuration only; a project configuration may edit no
   part. An edit to any of the six but `moves` gets
@@ -152,7 +156,7 @@ how every session in every repo behaves. So:
   owner and as each app. The gh-app-auth setup the dry run prints, and the key
   steps it prints, are the owner's to run in their own terminal; the guard
   denies setup in a session.
-- **The retired checkpoints key.** `checkpoint-stops` set to `true` or `false` in a configuration, a project file or a builder file is ignored, with a dry-run WARN or a page note. Any other value is refused.
+- **The retired keys.** `checkpoint-stops` or `setup-offer` set to `true` or `false` in a configuration, a project file or a builder file is ignored, with a dry-run WARN or a page note. Any other value is refused.
 - **The auto-compact field checks,** run by the owner in the first sessions after an
   install; a session reports them and does not run them for the owner.
   *Compaction point:* on Windows CLI, a session compacts near 365000 to 370000
@@ -264,17 +268,20 @@ how every session in every repo behaves. So:
 
 ## Releases
 
-[Install from a release](../install.md#install-from-a-release) is the owner's how-to, and [ADR 0208](../adr/0208-releases-are-tags-and-the-owner-makes-the-stable-ones.md) has the reasons.
+[Install from a release](../install.md#install-from-a-release) is how a person
+installs one, [release the pact](../releasing.md) is the owner's how-to, and
+[ADR 0223](../adr/0223-releases-by-release-pr-and-a-launcher-published-once.md) has
+the reasons.
 
-- **How the job numbers a tag.** On a green push, while the repository
-  variable `PACT_RELEASES` is `on`, the release job tags `main`'s tip as a
-  beta of the next minor after the highest stable release, one past that
-  minor's highest beta. It tags nothing when `main` has moved on, or when a
-  release tag already points at the commit. It never makes a stable, `-rc` or
-  major tag.
-- **A beta that blocks the job.** Anyone who can write to the repo can make a
-  beta, and one with a huge last number can stop the numbering. The owner then
-  lifts the rule against deleting tags, deletes that tag and puts the rule back.
+- **A merge makes no release.** `release-please` keeps one release pull
+  request open; the owner merges it and publishes the GitHub release, which
+  creates the tag.
+- **A session never** runs `npm publish`, `git tag`, `gh release create`
+  or a tag deletion, and never moves the version in `package.json` or
+  `.release-please-manifest.json`; `pr-title` refuses that move.
+- **The pull request title decides the version**
+  ([how](../releasing.md#how-a-version-is-chosen)); write its shape as
+  [the tracker doc](issue-tracker.md#linear) says.
 
 ## Rolling back
 

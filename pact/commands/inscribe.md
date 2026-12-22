@@ -36,20 +36,13 @@ file if there is none.
 2. **Ask** one plain question per missing item, one at a time, each with a
    suggested answer drawn from what you read. I can skip any of them, and "skip
    the rest" ends the questions. If all six are there, say so and ask nothing;
-   with no link or heading to add either, go to step 5.
+   with no link or heading to add either, stop there.
 3. **Show, then write.** Show me the full text of each new file and the exact
    change to each file that exists, then write them all after one yes. Only add
    to a file that exists: never reword, move or remove what is there. Commit
    nothing. If I say no, write none of them.
 4. **Say what was made:** one line per file, with what it is for and who reads
    it.
-5. **Note that setup ran.** In a git repository, add the line
-   `done <repository>` at the end of `~/.pact/projects.txt`, making the file if
-   there is none, even if I skipped every question or said no in step 3. Never
-   change its other lines. `<repository>` is the address of the remote `origin` as
-   `host/owner/name`, in lower case, with no sign-in part, port or `.git`, so
-   the SSH and HTTPS forms read the same. With no `origin`, it is the path that
-   `git rev-parse --path-format=absolute --git-common-dir` prints.
 
 **Keep it short.** Add at most 20 lines to the instructions file. A new threat
 model has at most 40 lines, and a new `CONTEXT.md` at most 10 terms, one line

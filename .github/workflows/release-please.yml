@@ -1,6 +1,9 @@
 # Periodic release pull requests (PACT-238): opens and updates one release
 # pull request on main without creating a tag or GitHub release on merge
 # (skip-github-release: true in both this workflow and release-please-config.json).
+# The owner publishes the GitHub release; that run moves the merged release pull
+# request's label to `autorelease: tagged`, without which release-please opens
+# no next one.
 # Uses only the built-in github.token, with no checkout, no secret and no
 # ruleset bypass. Gate tests hold this file to an exact allow-list.
 name: release-please
@@ -8,6 +11,8 @@ name: release-please
 on:
   push:
     branches: [main]
+  release:
+    types: [published]
   workflow_dispatch:
 
 permissions: {}
@@ -18,7 +23,7 @@ concurrency:
 
 jobs:
   release-please:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || github.event_name == 'release'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -26,6 +31,20 @@ jobs:
       pull-requests: write
       issues: write
     steps:
+      - name: Mark the published release pull request as tagged
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          version=${TAG#v}
+          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 0
+          numbers=$(gh pr list --state merged --base main --label 'autorelease: pending' --json number,title,headRefName,isCrossRepository --jq ".[] | select(.title == \"chore(main): release $version\" and (.headRefName | startswith(\"release-please--branches--main\")) and (.isCrossRepository | not)) | .number")
+          for n in $numbers; do
+            gh label create 'autorelease: tagged' --force
+            gh pr edit "$n" --remove-label 'autorelease: pending' --add-label 'autorelease: tagged'
+          done
       - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
         with:
           token: ${{ github.token }}
