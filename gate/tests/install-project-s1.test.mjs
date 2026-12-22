@@ -48,10 +48,7 @@ function userFile(homeDir, n) {
   writeFileSync(join(homeDir, '.pact', 'config.json'), `{"schema": 1, "settings": {"usage-pause": ${n}}}\n`);
 }
 
-const projOptions = (proj, { apply = false, extra = [], ...rest } = {}) => ({ apply, extra: ['--project-folder', proj, ...extra], ...rest });
-const projInstall = (repo, homeDir, proj, opts) => installInProcess(repo, homeDir, projOptions(proj, opts));
-/** projInstall through the real bootstrap. */
-const projInstallSpawned = (repo, homeDir, proj, opts) => install(repo, homeDir, projOptions(proj, opts));
+const projInstall = (repo, homeDir, proj, { apply = false, extra = [], ...rest } = {}) => install(repo, homeDir, { apply, extra: ['--project-folder', proj, ...extra], ...rest });
 
 function projectHash(r) {
   const m = /^ {2}rendered project rules file: sha256 ([0-9a-f]{64})\r?$/m.exec(r.stdout);
@@ -104,7 +101,7 @@ function fileLink(t, target, at) {
 
 // ------------------------------------------------------------ projects that install
 
-test('[new2] a project nested under the throwaway home installs: only its rules file and record, the home untouched', async t => {
+test('[s1] a project nested under the throwaway home installs: only its rules file and record, the home untouched', t => {
   const repo = sharedRepo();
   const { homeDir } = layout(t);
   userFile(homeDir, 90);
@@ -112,7 +109,7 @@ test('[new2] a project nested under the throwaway home installs: only its rules 
   const homeBefore = snapshot(homeDir).filter(e => !e.includes(`${sep}proj`));
   const projBefore = snapshot(proj);
 
-  const dry = await projInstall(repo, homeDir, proj);
+  const dry = projInstall(repo, homeDir, proj);
   assert.equal(dry.code, 0, dry.out);
   assert.match(dry.stdout, /^ {2}rules file \.claude\/rules\/pact-project\.md: would be written \(new\)\r?$/m, dry.out);
   assert.match(dry.stdout, /^Check: passed on commit /m, dry.out);
@@ -122,7 +119,7 @@ test('[new2] a project nested under the throwaway home installs: only its rules 
   const line = dry.stdout.split(/\r?\n/).find(l => l.includes(' --apply --commit '));
   assert.ok(line.includes(`--project-folder '${proj}'`) && line.endsWith(`--rendered-hash ${hash}`), dry.out);
 
-  const r = await projInstall(repo, homeDir, proj, { apply: true, extra: ['--rendered-hash', hash] });
+  const r = projInstall(repo, homeDir, proj, { apply: true, extra: ['--rendered-hash', hash] });
   assert.equal(r.code, 0, r.out);
   assert.match(r.stdout, /^Installed commit [0-9a-f]{40} with configuration [0-9a-f]{12} into the project folder; all files verified\.\r?$/m, r.out);
   for (const rel of [RULES, RECORD]) assert.ok(r.stdout.split(/\r?\n/).includes(`OK       ${rel.join('/')}`), r.out);
@@ -142,31 +139,31 @@ test('[new2] a project nested under the throwaway home installs: only its rules 
   assert.deepEqual(snapshot(homeDir).filter(e => !e.includes(`${sep}proj`)), homeBefore, 'nothing is installed in the home folder');
 
   // Again: the recorded file may be replaced, and a same render reads unchanged.
-  const again = await projInstall(repo, homeDir, proj);
+  const again = projInstall(repo, homeDir, proj);
   assert.equal(again.code, 0, again.out);
   assert.match(again.stdout, /^ {2}rules file \.claude\/rules\/pact-project\.md: unchanged\r?$/m, again.out);
   writeFileSync(join(proj, '.claude', 'pact-config.json'), projectJson(70));
-  const next = await projInstall(repo, homeDir, proj);
+  const next = projInstall(repo, homeDir, proj);
   assert.match(next.stdout, /would replace the existing file its record names .*not proof the pact wrote it/, next.out);
-  const r2 = await projInstall(repo, homeDir, proj, { apply: true, extra: ['--rendered-hash', projectHash(next)] });
+  const r2 = projInstall(repo, homeDir, proj, { apply: true, extra: ['--rendered-hash', projectHash(next)] });
   assert.equal(r2.code, 0, r2.out);
   assert.equal(readFileSync(join(proj, ...RULES), 'utf8'), expectedRules(70));
 });
 
 // #262 C21, C22: a project's own qualities list installs, and its dry run leads with the security-defaults line.
-test('[new2] a project with only a qualities list installs its table, and the dry run names it before every other warning', async t => {
+test('[s1] a project with only a qualities list installs its table, and the dry run names it before every other warning', t => {
   const repo = sharedRepo();
   const { homeDir } = layout(t);
   const proj = join(homeDir, 'proj');
   mkdirSync(join(proj, '.claude'), { recursive: true });
   writeFileSync(join(proj, '.claude', 'pact-config.json'), `${JSON.stringify({ schema: 1, qualities: [{ quality: 'Security', measure: 'ASVS 5.0 level 2', lenses: ['adversarial-lens', 'data-lens'] }] })}\n`);
-  const dry = await projInstall(repo, homeDir, proj);
+  const dry = projInstall(repo, homeDir, proj);
   assert.equal(dry.code, 0, dry.out);
   const lines = dry.stdout.replaceAll('\r\n', '\n').split('\n');
   const at = lines.findIndex(l => l.includes('SECURITY DEFAULTS'));
   assert.equal(lines[at], "WARN: SECURITY DEFAULTS: the project configuration sets its own qualities list (1 row), which takes the place of yours in this project; read its rows in the project's .claude/pact-config.json before you install.", dry.out);
   assert.equal(lines.findIndex(l => l.includes('WARN')), at, 'no warning comes before it');
-  const r = await projInstall(repo, homeDir, proj, { apply: true, extra: ['--rendered-hash', projectHash(dry)] });
+  const r = projInstall(repo, homeDir, proj, { apply: true, extra: ['--rendered-hash', projectHash(dry)] });
   assert.equal(r.code, 0, r.out);
   assert.match(readFileSync(join(proj, ...RULES), 'utf8'), /^\| Security \| ASVS 5\.0 level 2 \| `adversarial-lens`, `data-lens` \|$/m);
   // #288 C11: with its own qualities and no costLimits, the home Cost limits bind none of them there; the dry run says so, once.
@@ -175,7 +172,7 @@ test('[new2] a project with only a qualities list installs its table, and the dr
 });
 
 // #288 C10, C13: a project with its own Cost limits installs end to end; the dry run names them with their row count and has no note.
-test('[new2] a project with a qualities list and costLimits installs both tables, and the dry run names the Cost limits with their row count', async t => {
+test('[s1] a project with a qualities list and costLimits installs both tables, and the dry run names the Cost limits with their row count', t => {
   const repo = sharedRepo();
   const { homeDir } = layout(t);
   const proj = join(homeDir, 'proj');
@@ -188,7 +185,7 @@ test('[new2] a project with a qualities list and costLimits installs both tables
   };
   // Not a template: the changed tier's string-literal scan (#151) loses its place after a multi-line one here, and stops tying this file to the agents.
   writeFileSync(join(proj, '.claude', 'pact-config.json'), JSON.stringify(config) + '\n');
-  const dry = await projInstall(repo, homeDir, proj);
+  const dry = projInstall(repo, homeDir, proj);
   assert.equal(dry.code, 0, dry.out);
   const lines = dry.stdout.replaceAll('\r\n', '\n').split('\n');
   const at = lines.findIndex(l => l.includes('SECURITY DEFAULTS'));
@@ -200,11 +197,11 @@ test('[new2] a project with a qualities list and costLimits installs both tables
   assert.deepEqual(unnamed, ["  NOTE: the project configuration's Cost limits rows 2, 3, 4, 5, 6, 7, 8 and 9 are named by no quality's enoughCosts, so they limit the review itself in this project; to hold back a quality's lenses instead, name each in that quality's enoughCosts in the project's .claude/pact-config.json."], dry.out);
   const named = { ...config, qualities: [{ ...config.qualities[0], enoughCosts: config.costLimits.map(c => c.cost) }] };
   writeFileSync(join(proj, '.claude', 'pact-config.json'), JSON.stringify(named) + '\n');
-  const allNamed = await projInstall(repo, homeDir, proj);
+  const allNamed = projInstall(repo, homeDir, proj);
   assert.equal(allNamed.code, 0, allNamed.out);
   assert.ok(!allNamed.stdout.includes('named by no quality'), 'every row named: no note');
   writeFileSync(join(proj, '.claude', 'pact-config.json'), JSON.stringify(config) + '\n');
-  const r = await projInstall(repo, homeDir, proj, { apply: true, extra: ['--rendered-hash', projectHash(dry)] });
+  const r = projInstall(repo, homeDir, proj, { apply: true, extra: ['--rendered-hash', projectHash(dry)] });
   assert.equal(r.code, 0, r.out);
   const rules = readFileSync(join(proj, ...RULES), 'utf8');
   assert.match(rules, /^\| Security \| ASVS 5\.0 level 1 \| `adversarial-lens` \| ASVS L1 · Hardening \|$/m);
@@ -213,42 +210,42 @@ test('[new2] a project with a qualities list and costLimits installs both tables
   assert.equal(sha256(Buffer.from(rules)), projectHash(dry));
 });
 
-test('[new2] siblings whose names share a prefix with the Claude folder install', async t => {
+test('[s1] siblings whose names share a prefix with the Claude folder install', t => {
   const repo = sharedRepo();
   const { root, homeDir } = layout(t);
   const dotClaude2 = projectAt(join(homeDir, '.claude2'));
-  const r = await projInstall(repo, homeDir, dotClaude2, { apply: true, extra: ['--rendered-hash', projectHash(await projInstall(repo, homeDir, dotClaude2))] });
+  const r = projInstall(repo, homeDir, dotClaude2, { apply: true, extra: ['--rendered-hash', projectHash(projInstall(repo, homeDir, dotClaude2))] });
   assert.equal(r.code, 0, r.out);
   assert.ok(existsSync(join(dotClaude2, ...RULES)));
   // A home folder <tmp>/kh beside a project <tmp>/kh2.
   const kh = join(root, 'kh');
   mkdirSync(kh);
   const kh2 = projectAt(join(root, 'kh2'));
-  const r2 = await projInstall(repo, kh, kh2);
+  const r2 = projInstall(repo, kh, kh2);
   assert.equal(r2.code, 0, r2.out);
 });
 
 // ------------------------------------------------------------ refusals with nothing written
 
-test('[new2] bad case: a project install with no project file refuses, saying there is no project configuration', async t => {
+test('[s1] bad case: a project install with no project file refuses, saying there is no project configuration', t => {
   const repo = sharedRepo();
   const { homeDir } = layout(t);
   const proj = join(homeDir, 'proj');
   mkdirSync(join(proj, '.claude'), { recursive: true });
-  const r = await projInstall(repo, homeDir, proj, { apply: true, extra: ['--rendered-hash', 'a'.repeat(64)] });
+  const r = projInstall(repo, homeDir, proj, { apply: true, extra: ['--rendered-hash', 'a'.repeat(64)] });
   refused(r);
   assert.match(r.stdout, /there is no project configuration/, r.out);
   assert.deepEqual(snapshot(proj), [`dir ${sep}.claude`]);
 });
 
-test('[new2] bad case: -Apply on a project install with no hash, a wrong hash or a cut-short hash refuses, with nothing written', async t => {
+test('[s1] bad case: -Apply on a project install with no hash, a wrong hash or a cut-short hash refuses, with nothing written', t => {
   const repo = sharedRepo();
   const { homeDir } = layout(t);
   const proj = projectAt(join(homeDir, 'proj'));
-  const hash = projectHash(await projInstall(repo, homeDir, proj));
+  const hash = projectHash(projInstall(repo, homeDir, proj));
   const before = snapshot(proj);
   for (const extra of [[], ['--rendered-hash', 'b'.repeat(64)], ['--rendered-hash', hash.slice(0, 12)]]) {
-    const r = await projInstall(repo, homeDir, proj, { apply: true, extra });
+    const r = projInstall(repo, homeDir, proj, { apply: true, extra });
     refused(r);
     // The Node install words this refusal as a home install does; the run's first line shows it was the project branch.
     assert.match(r.stdout, /^Project install from commit /m, r.out);
@@ -257,33 +254,33 @@ test('[new2] bad case: -Apply on a project install with no hash, a wrong hash or
   assert.deepEqual(snapshot(proj), before);
 });
 
-test('[new2] bad case: -Apply on a project install from a dirty tree refuses, with nothing written', async t => {
+test('[s1] bad case: -Apply on a project install from a dirty tree refuses, with nothing written', t => {
   const repo = makeRepo(t);
   const { homeDir } = layout(t);
   const proj = projectAt(join(homeDir, 'proj'));
-  const hash = projectHash(await projInstall(repo, homeDir, proj));
+  const hash = projectHash(projInstall(repo, homeDir, proj));
   const before = snapshot(proj);
   writeFileSync(join(repo, 'stray'), 'x');
-  refused(await projInstall(repo, homeDir, proj, { apply: true, extra: ['--rendered-hash', hash] }), /the working tree is not clean/);
+  refused(projInstall(repo, homeDir, proj, { apply: true, extra: ['--rendered-hash', hash] }), /the working tree is not clean/);
   assert.deepEqual(snapshot(proj), before);
 });
 
-test('[new2] a project dry run counts the work folders a hard stop left', async t => {
+test('[s1] a project dry run counts the work folders a hard stop left', t => {
   const { homeDir } = layout(t);
   const tmp = tempDir(t, 'pact-tmp-');
   mkdirSync(join(tmp, 'pact-install-left'));
-  const r = await projInstall(sharedRepo(), homeDir, projectAt(join(homeDir, 'proj')), { env: { TEMP: tmp, TMP: tmp, TMPDIR: tmp } });
+  const r = projInstall(sharedRepo(), homeDir, projectAt(join(homeDir, 'proj')), { env: { TEMP: tmp, TMP: tmp, TMPDIR: tmp } });
   passed(r);
   assert.match(r.stdout, /^NOTE: 1 other pact-install-\* folder\(s\) in the temp folder/m);
 });
 
-test('[new2] bad case: a project configuration changed after the dry run refuses, with nothing written', async t => {
+test('[s1] bad case: a project configuration changed after the dry run refuses, with nothing written', t => {
   const repo = sharedRepo();
   const { homeDir } = layout(t);
   const proj = projectAt(join(homeDir, 'proj'), 60);
-  const hash = projectHash(await projInstall(repo, homeDir, proj));
+  const hash = projectHash(projInstall(repo, homeDir, proj));
   writeFileSync(join(proj, '.claude', 'pact-config.json'), projectJson(50));
-  const r = await projInstall(repo, homeDir, proj, { apply: true, extra: ['--rendered-hash', hash] });
+  const r = projInstall(repo, homeDir, proj, { apply: true, extra: ['--rendered-hash', hash] });
   refused(r);
   assert.ok(!existsSync(join(proj, '.claude', 'rules')));
 });
@@ -291,7 +288,7 @@ test('[new2] bad case: a project configuration changed after the dry run refuses
 // ------------------------------------------------------------ containment
 
 /** Run a containment case: plant, then -Apply; refused, the project and the outside folder unchanged. */
-async function containment(t, plant, why) {
+function containment(t, plant, why) {
   const repo = sharedRepo();
   const { root, homeDir } = layout(t);
   const proj = projectAt(join(homeDir, 'proj'));
@@ -299,20 +296,20 @@ async function containment(t, plant, why) {
   mkdirSync(outside);
   if (plant(proj, outside) === false) return;
   const before = [snapshot(proj), snapshot(outside)];
-  const r = await projInstall(repo, homeDir, proj, { apply: true, extra: ['--rendered-hash', 'a'.repeat(64)] });
+  const r = projInstall(repo, homeDir, proj, { apply: true, extra: ['--rendered-hash', 'a'.repeat(64)] });
   refused(r);
   if (why) assert.match(r.stdout, why, r.out);
   assert.deepEqual([snapshot(proj), snapshot(outside)], before, 'nothing was written');
 }
 
-test('[new2] bad case: a linked rules folder refuses, with nothing written outside the project', async t => {
-  await containment(t, (proj, outside) => symlinkSync(outside, join(proj, '.claude', 'rules'), 'junction'), /project\| FAIL project-link: the project's \.claude\/rules folder is a link/);
+test('[s1] bad case: a linked rules folder refuses, with nothing written outside the project', t => {
+  containment(t, (proj, outside) => symlinkSync(outside, join(proj, '.claude', 'rules'), 'junction'), /project\| FAIL project-link: the project's \.claude\/rules folder is a link/);
 });
 
 // The runner tests the project's paths for links itself, after the project
 // module has (S7, J2): a link that appears once the module has checked is
 // refused by the runner's own test, under its own rule.
-test('[new2] bad case: a link that appears after the project module checked is refused by the runner', async t => {
+test('[s1] bad case: a link that appears after the project module checked is refused by the runner', async t => {
   const target = tempDir(t, 'pact-proj-target-');
   const repo = makeRepo(t, root => wrapCheck(root, 'project-core', { after: `if (argv[0] === 'check') fs.symlinkSync(${JSON.stringify(target)}, argv[1] + '/.claude/rules', 'junction');` }));
   const { homeDir } = layout(t);
@@ -322,47 +319,47 @@ test('[new2] bad case: a link that appears after the project module checked is r
   assert.deepEqual(readdirSync(target), []);
 });
 
-test('[new2] bad case: a linked .claude folder refuses', async t => {
-  await containment(t, (proj, outside) => {
+test('[s1] bad case: a linked .claude folder refuses', t => {
+  containment(t, (proj, outside) => {
     rmSync(join(proj, '.claude'), { recursive: true });
     projectAt(outside);
     symlinkSync(join(outside, '.claude'), join(proj, '.claude'), 'junction');
   }, /FAIL project-link: the project's \.claude folder is a link/);
 });
 
-test('[new2] bad case: a linked rules file refuses', async t => {
-  await containment(t, (proj, outside) => {
+test('[s1] bad case: a linked rules file refuses', t => {
+  containment(t, (proj, outside) => {
     mkdirSync(join(proj, '.claude', 'rules'));
     writeFileSync(join(outside, 'victim.md'), 'theirs\n');
     return fileLink(t, join(outside, 'victim.md'), join(proj, ...RULES));
   }, /pact-project\.md is a link/);
 });
 
-test('[new2] bad case: a pre-existing rules file with no record refuses', async t => {
-  await containment(t, proj => {
+test('[s1] bad case: a pre-existing rules file with no record refuses', t => {
+  containment(t, proj => {
     mkdirSync(join(proj, '.claude', 'rules'));
     writeFileSync(join(proj, ...RULES), 'the repo\'s own rules\n');
   }, /FAIL project-unrecorded: /);
 });
 
-test('[new2] bad case: a pre-existing rules file whose record names another file refuses', async t => {
-  await containment(t, proj => {
+test('[s1] bad case: a pre-existing rules file whose record names another file refuses', t => {
+  containment(t, proj => {
     mkdirSync(join(proj, '.claude', 'rules'));
     writeFileSync(join(proj, ...RULES), 'x\n');
     writeFileSync(join(proj, ...RECORD), JSON.stringify({ file: '../../CLAUDE.md', sha256: sha256('x\n') }));
   }, /FAIL project-record: /);
 });
 
-test('[new2] bad case: a linked configuration file refuses', async t => {
-  await containment(t, (proj, outside) => {
+test('[s1] bad case: a linked configuration file refuses', t => {
+  containment(t, (proj, outside) => {
     writeFileSync(join(outside, 'pact-config.json'), projectJson(60));
     rmSync(join(proj, '.claude', 'pact-config.json'));
     return fileLink(t, join(outside, 'pact-config.json'), join(proj, '.claude', 'pact-config.json'));
   }, /FAIL project-link: the project configuration file is a link/);
 });
 
-test('[new2] bad case: a linked record refuses', async t => {
-  await containment(t, (proj, outside) => {
+test('[s1] bad case: a linked record refuses', t => {
+  containment(t, (proj, outside) => {
     mkdirSync(join(proj, '.claude', 'rules'));
     writeFileSync(join(outside, 'record.json'), '{}\n');
     return fileLink(t, join(outside, 'record.json'), join(proj, ...RECORD));
@@ -373,8 +370,8 @@ for (const [which, why] of [
   ['configuration', /FAIL project-file: \.claude\/pact-config\.json: the project configuration file is not a regular file/],
   ['record', /FAIL project-file: pact-project\.record\.json is not a regular file/],
 ]) {
-  test(`[new2] bad case: a special-file ${which} refuses`, { skip: WIN && 'Windows has no named pipes in the file system to plant (not run)' }, async t => {
-    await containment(t, proj => {
+  test(`[s1] bad case: a special-file ${which} refuses`, { skip: WIN && 'Windows has no named pipes in the file system to plant (not run)' }, t => {
+    containment(t, proj => {
       const at = which === 'record' ? join(proj, ...RECORD) : join(proj, '.claude', 'pact-config.json');
       if (which === 'record') mkdirSync(join(proj, '.claude', 'rules'));
       else rmSync(at);
@@ -388,8 +385,8 @@ for (const [which, why] of [
   });
 }
 
-test('[new2] bad case: a rules file that no longer matches its record refuses, saying how to recover', async t => {
-  await containment(t, proj => {
+test('[s1] bad case: a rules file that no longer matches its record refuses, saying how to recover', t => {
+  containment(t, proj => {
     mkdirSync(join(proj, '.claude', 'rules'));
     writeFileSync(join(proj, ...RULES), 'edited\n');
     writeFileSync(join(proj, ...RECORD), JSON.stringify({ file: 'pact-project.md', sha256: sha256('written\n') }));
@@ -399,10 +396,10 @@ test('[new2] bad case: a rules file that no longer matches its record refuses, s
 // ------------------------------------------------------------ home-folder relations
 
 /** -Apply on the project `proj` (and its trailing-separator spelling); each refuses with the home-folder rule and nothing written under `watch`. */
-async function relation(t, repo, homeDir, proj, watch, why) {
+function relation(t, repo, homeDir, proj, watch, why) {
   for (const spelled of [proj, `${proj}${sep}`]) {
     const before = snapshot(watch);
-    const r = await projInstall(repo, homeDir, spelled, { apply: true, extra: ['--rendered-hash', 'a'.repeat(64)] });
+    const r = projInstall(repo, homeDir, spelled, { apply: true, extra: ['--rendered-hash', 'a'.repeat(64)] });
     refused(r);
     assert.match(r.stdout, why, r.out);
     assert.deepEqual(snapshot(watch), before, 'nothing was written');
@@ -412,25 +409,25 @@ async function relation(t, repo, homeDir, proj, watch, why) {
 const NAMED_CLAUDE = /FAIL project-home: the project folder is the Claude folder in the home folder named for this install, holds it, or is inside it/;
 const NAMED_HOME = /FAIL project-home: the project folder is the home folder named for this install, or holds it/;
 
-test('[new2] bad case: a project equal to the Claude folder refuses', async t => {
+test('[s1] bad case: a project equal to the Claude folder refuses', t => {
   const repo = sharedRepo();
   const { root, homeDir, ch } = layout(t);
   projectAt(ch);
-  await relation(t, repo, homeDir, ch, root, NAMED_CLAUDE);
+  relation(t, repo, homeDir, ch, root, NAMED_CLAUDE);
 });
 
-test('[new2] bad case: a project holding the Claude folder refuses', async t => {
+test('[s1] bad case: a project holding the Claude folder refuses', t => {
   const repo = sharedRepo();
   const { root, homeDir } = layout(t);
   projectAt(homeDir);
-  await relation(t, repo, homeDir, homeDir, root, NAMED_HOME);
+  relation(t, repo, homeDir, homeDir, root, NAMED_HOME);
 });
 
-test('[new2] bad case: a project inside the Claude folder refuses', async t => {
+test('[s1] bad case: a project inside the Claude folder refuses', t => {
   const repo = sharedRepo();
   const { root, homeDir, ch } = layout(t);
   const proj = projectAt(join(ch, 'proj'));
-  await relation(t, repo, homeDir, proj, root, NAMED_CLAUDE);
+  relation(t, repo, homeDir, proj, root, NAMED_CLAUDE);
 });
 
 /** A new folder outside the real home folder: under the temp folder when that is outside it, else under ProgramData on Windows; null when neither can be made. */
@@ -446,7 +443,7 @@ function outsideHome(t) {
   return null;
 }
 
-test('[new2] bad case: a project holding the home folder named with --home, outside your own home folder, refuses', async t => {
+test('[s1] bad case: a project holding the home folder named with --home, outside your own home folder, refuses', t => {
   const root = outsideHome(t);
   if (!root) {
     t.skip('no folder outside the home folder can be made here (not run)');
@@ -457,12 +454,12 @@ test('[new2] bad case: a project holding the home folder named with --home, outs
   mkdirSync(join(homeDir, '.claude'), { recursive: true });
   projectAt(homeDir);
   assert.ok(!under(homeDir, homedir()));
-  await relation(t, repo, homeDir, homeDir, root, NAMED_HOME);
+  relation(t, repo, homeDir, homeDir, root, NAMED_HOME);
 });
 
 // ------------------------------------------------------------ git and Node stay out of the project
 
-test('[new2] git is never pointed at the project folder', t => {
+test('[s1] git is never pointed at the project folder', t => {
   const repo = sharedRepo();
   const { root, homeDir } = layout(t);
   const proj = projectAt(join(homeDir, 'proj'));
@@ -475,12 +472,12 @@ test('[new2] git is never pointed at the project folder', t => {
   spawnSync('git', ['-C', proj, 'status'], { encoding: 'utf8' });
   assert.ok(existsSync(marker), 'control: the fsmonitor hook runs when git is pointed at the project');
   rmSync(marker);
-  const r = projInstallSpawned(repo, homeDir, proj, { apply: true, extra: ['--rendered-hash', projectHash(projInstallSpawned(repo, homeDir, proj))] });
+  const r = projInstall(repo, homeDir, proj, { apply: true, extra: ['--rendered-hash', projectHash(projInstall(repo, homeDir, proj))] });
   assert.equal(r.code, 0, r.out);
   assert.ok(!existsSync(marker), 'git ran against the project folder');
 });
 
-test('[new2] Node never runs with the project folder as its working folder', t => {
+test('[s1] Node never runs with the project folder as its working folder', t => {
   const { root, homeDir } = layout(t);
   // The checks run in-process in the install's runner (S3), so each logs the runner's working folder.
   const log = join(root, 'cwd.log');
@@ -488,7 +485,7 @@ test('[new2] Node never runs with the project folder as its working folder', t =
     for (const core of ['render-core', 'project-core', 'seam-a-core']) wrapCheck(r, core, { before: `fs.appendFileSync(${JSON.stringify(log)}, process.cwd() + '\\n');` });
   });
   const proj = projectAt(join(homeDir, 'proj'));
-  const r = projInstallSpawned(repo, homeDir, proj, { apply: true, extra: ['--rendered-hash', projectHash(projInstallSpawned(repo, homeDir, proj))] });
+  const r = projInstall(repo, homeDir, proj, { apply: true, extra: ['--rendered-hash', projectHash(projInstall(repo, homeDir, proj))] });
   assert.equal(r.code, 0, r.out);
   const cwds = readFileSync(log, 'utf8').trim().split('\n');
   // Two renders, the project check and its write, and seam A.
