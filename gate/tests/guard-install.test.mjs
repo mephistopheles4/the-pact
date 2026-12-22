@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import * as core from '../install-core.mjs';
@@ -976,23 +976,95 @@ test('PACT-287: a retired identity key already gone from settings.json is not dr
   assert.deepEqual(['PATH', 'PACT_GH_PROVIDER'].filter(k => Object.hasOwn(envOf(h), k)), []);
 });
 
-// PACT-287 decision 253: off takes out what the identity step wrote for Codex and Antigravity, and nothing of the owner's.
+// PACT-287 decision 253, PACT-370: off takes out what the identity step wrote for Codex and Antigravity (in both config.json and settings.json), and nothing of the owner's.
 test('PACT-287 decision 253: turning agent-identity off removes Codex\'s rules file and the pact\'s Antigravity grants, and keeps the owner\'s grants', async t => {
   const repo = ghRepo(t, { gate: true });
   const h = await seedIdentityHome(t);
   passed(await applyBoundInProcess(repo, h, { env: NO_SESSION }));
   put(h, core.CODEX_IDENTITY_RULES_REL, core.codexIdentityRulesText());
-  const grants = core.antigravityIdentityGrants('some-owner', '/x/.pact/gh-app-antigravity.gitconfig');
-  put(h, core.ANTIGRAVITY_CONFIG_REL, { userSettings: { globalPermissionGrants: { allow: ['read_url(github.com)', ...grants] } } });
+  const grantsLegacy = core.antigravityIdentityGrants('some-owner', '/x/.pact/gh-app-antigravity.gitconfig', { legacy: true });
+  const grantsCli = core.antigravityIdentityGrants('some-owner', '/x/.pact/gh-app-antigravity.gitconfig');
+  put(h, core.ANTIGRAVITY_CONFIG_REL, { userSettings: { globalPermissionGrants: { allow: ['read_url(github.com)', ...grantsLegacy] } } });
+  put(h, core.AG_CLI_SETTINGS, { permissions: { allow: ['command(regex:^athanor run changed$)', ...grantsCli], deny: ['d'] }, model: 'auto' });
   config(h, IDENTITY_OFF);
   const dry = await installInProcess(repo, h, { env: NO_SESSION });
   passed(dry);
   assert.match(dry.stdout, removedLine(core.CODEX_IDENTITY_RULES_REL), dry.out);
   assert.match(dry.stdout, /^ {2}~\/\.gemini\/config\/config\.json: the pact's grants would be removed\r?$/m, dry.out);
+  assert.match(dry.stdout, /^ {2}~\/\.gemini\/antigravity-cli\/settings\.json: the pact's grants would be removed\r?$/m, dry.out);
   passed(await applyBoundInProcess(repo, h, { env: NO_SESSION }));
   assert.equal(existsSync(at(h, core.CODEX_IDENTITY_RULES_REL)), false);
   const s2 = core.antigravitySandboxReadPlan({ home: h, nodeDir: dirname(realpathSync(process.execPath)), platform: process.platform });
   assert.deepEqual(json(h, core.ANTIGRAVITY_CONFIG_REL).userSettings.globalPermissionGrants.allow, process.platform === 'win32' ? ['read_url(github.com)'] : ['read_url(github.com)', ...s2.wanted]);
+  const cli = json(h, core.AG_CLI_SETTINGS);
+  assert.deepEqual(cli.permissions.allow, process.platform === 'win32' ? ['command(regex:^athanor run changed$)'] : ['command(regex:^athanor run changed$)', ...s2.wanted]);
+  assert.deepEqual(cli.permissions.deny, ['d']);
+  assert.equal(cli.model, 'auto');
+});
+
+// PACT-370: with Antigravity allow rules and the owner's two athanor rules in settings.json,
+// a second install prints "Nothing to do.", poster off removes only the poster rule from both files,
+// statusLine coexists with poster, and invalid JSON in settings.json warns and leaves the file untouched.
+test('PACT-370: poster rule writes to both files, keeps owner athanor rules, removes cleanly, preserves statusLine, warns on bad JSON, and a second install prints Nothing to do.', async t => {
+  const repo = ghRepo(t, { gate: true });
+  const h = await seedIdentityHome(t);
+  mkdirSync(join(h, '.gemini', 'config'), { recursive: true });
+  const athanor1 = 'command(regex:^athanor run(?: --untracked)?(?: (?:changed|check|fast|brigade|validate|plugin-test|scan))?(?: --untracked)?$)';
+  const athanor2 = 'command(regex:^athanor run (?:--|\'--\'|"--") node --test [A-Za-z0-9_/-]+\\.test\\.mjs$)';
+  put(h, core.AG_CLI_SETTINGS, { permissions: { allow: [athanor1, athanor2] } });
+  config(h, { ...OFF, tools: ['poster'], settings: { 'usage-pause': 95, 'auto-compact-window': 0 } });
+  passed(await applyBoundInProcess(repo, h, { env: NO_SESSION }));
+  const posterPath = `${h.replaceAll('\\', '/')}/.pact/tools/poster.mjs`;
+  const [posterCli] = core.antigravityPosterGrant(posterPath);
+  const [posterLegacy] = core.antigravityPosterGrant(posterPath, { legacy: true });
+  const s2 = core.antigravitySandboxReadPlan({ home: h, nodeDir: dirname(realpathSync(process.execPath)), platform: process.platform });
+  assert.deepEqual(json(h, core.ANTIGRAVITY_CONFIG_REL).userSettings.globalPermissionGrants.allow, [posterLegacy, ...(process.platform === 'win32' ? [] : s2.wanted)]);
+  const cliAfter = json(h, core.AG_CLI_SETTINGS);
+  assert.deepEqual(cliAfter.permissions.allow, [athanor1, athanor2, posterCli, ...(process.platform === 'win32' ? [] : s2.wanted)]);
+  assert.ok(cliAfter.statusLine, 'statusLine preserved alongside poster rule');
+  const second = await installInProcess(repo, h, { env: NO_SESSION });
+  passed(second);
+  assert.match(second.stdout, /^Nothing to do\.\r?$/m, second.out);
+  // Turning poster off removes the poster rule from both files while keeping owner athanor rules.
+  config(h, { ...OFF, tools: [], settings: { 'usage-pause': 95, 'auto-compact-window': 0 } });
+  passed(await applyBoundInProcess(repo, h, { env: NO_SESSION }));
+  assert.deepEqual(json(h, core.ANTIGRAVITY_CONFIG_REL).userSettings.globalPermissionGrants.allow, process.platform === 'win32' ? [] : s2.wanted);
+  assert.deepEqual(json(h, core.AG_CLI_SETTINGS).permissions.allow, [athanor1, athanor2, ...(process.platform === 'win32' ? [] : s2.wanted)]);
+  // Invalid JSON in settings.json during main install (with usage-pause never recorded on this file) warns and leaves it untouched.
+  const hBad = await seedIdentityHome(t);
+  mkdirSync(join(hBad, '.gemini', 'config'), { recursive: true });
+  config(hBad, { ...OFF, tools: ['poster'], settings: { 'usage-pause': false, 'auto-compact-window': 0 } });
+  put(hBad, core.AG_CLI_SETTINGS, '{ not json');
+  const badDry = await installInProcess(repo, hBad, { env: NO_SESSION });
+  passed(badDry);
+  assert.match(badDry.stdout, /WARN: .*antigravity-cli\/settings\.json is not a valid JSON object/, badDry.out);
+  assert.equal(readFileSync(at(hBad, core.AG_CLI_SETTINGS), 'utf8'), '{ not json');
+});
+
+// PACT-370 (decision 805): a dangling symlink at settings.json must warn and stay untouched on dry run and apply.
+test('PACT-370: a dangling symlink at settings.json warns and stays untouched on dry run and apply', async t => {
+  const repo = ghRepo(t, { gate: true });
+  const h = await seedIdentityHome(t);
+  mkdirSync(join(h, '.gemini', 'config'), { recursive: true });
+  const cliDir = join(h, '.gemini', 'antigravity-cli');
+  const cliPath = at(h, core.AG_CLI_SETTINGS);
+  mkdirSync(cliDir, { recursive: true });
+  let linked = false;
+  try {
+    symlinkSync(join(h, 'does-not-exist.json'), cliPath);
+    linked = true;
+  } catch {
+    linked = false;
+  }
+  if (!linked) return t.skip('symlinks are not permitted on this host');
+  config(h, { ...OFF, tools: ['poster'], settings: { 'usage-pause': false, 'auto-compact-window': 0 } });
+  const dry = await installInProcess(repo, h, { env: NO_SESSION });
+  passed(dry);
+  assert.match(dry.stdout, /WARN: .*antigravity-cli\/settings\.json is not a valid JSON object/, dry.out);
+  assert.equal(lstatSync(cliPath).isSymbolicLink(), true, 'dangling symlink kept after dry run');
+  passed(await applyBoundInProcess(repo, h, { env: NO_SESSION }));
+  assert.equal(lstatSync(cliPath).isSymbolicLink(), true, 'dangling symlink kept after apply');
+  assert.equal(existsSync(join(h, 'does-not-exist.json')), false, 'dangling target not created');
 });
 
 // PACT-350 C1, C2: Codex runs the cleaner's show, and nothing else of it, outside its sandbox while the cleaner is on.

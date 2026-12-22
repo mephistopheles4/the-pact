@@ -2,7 +2,7 @@
 <html lang="en" data-vl-theme="sheet">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-+IHnmPNaCmuTaH28TrgBX64UX9z0VvE7fcJkD4dVvL4='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-S72TdAwG6x6FnTkMeow4S9aFNWL0uoBJvh1HUO1OZBI='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
 <script>try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.setAttribute('data-vl-scheme','dark')}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Scriptorium</title>
@@ -4597,7 +4597,14 @@ var IDENTITY_ENV_KEYS = /* @__PURE__ */ Object.freeze(["GIT_CONFIG_GLOBAL", "GIT
 var IDENTITY_ENV_RETIRED = /* @__PURE__ */ Object.freeze(["PACT_GH_PROVIDER", "PATH"]);
 var IDENTITY_ENV_KNOWN = /* @__PURE__ */ Object.freeze([...IDENTITY_ENV_KEYS, ...IDENTITY_ENV_RETIRED]);
 var IDENTITY_GIT_NETWORK = /* @__PURE__ */ Object.freeze(["fetch", "pull", "push"]);
-var GRANT_GIT_TAIL = `(?:${IDENTITY_GIT_NETWORK.join("|")})(?: [^;&|\`$()<>\\r\\n]+)?$))`;
+var GRANT_PREFIX = "command(regex:^";
+var GRANT_OLD_PREFIX = "command(unsandboxed(regex:^";
+var GRANT_GH = `${GRANT_PREFIX}gh app-auth exec --repo github\\.com/`;
+var GRANT_OLD_GH = `${GRANT_OLD_PREFIX}gh app-auth exec --repo github\\.com/`;
+var GRANT_GIT = `${GRANT_PREFIX}git -c "include\\.path=`;
+var GRANT_OLD_GIT = `${GRANT_OLD_PREFIX}git -c "include\\.path=`;
+var GRANT_GIT_TAIL = `(?:${IDENTITY_GIT_NETWORK.join("|")})(?: [^;&|\`$()<>\\r\\n]+)?$)`;
+var GRANT_OLD_GIT_TAIL = `(?:${IDENTITY_GIT_NETWORK.join("|")})(?: [^;&|\`$()<>\\r\\n]+)?$))`;
 var IDENTITY_OLD_KEY_FOLDER = ".local/share/the-pact-gh-app";
 var IDENTITY_OLD_KEY_STEPS = /* @__PURE__ */ Object.freeze([
   "NOTE: the old gh-app keys stay in your key stores; remove them only after an agent push and a PR have worked as the app in every harness, and on your own sign-off (docs/agent-identity.md):",

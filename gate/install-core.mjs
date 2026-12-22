@@ -3158,27 +3158,56 @@ export const isAntigravityReadEntry = e => e.path === ANTIGRAVITY_CONFIG_REL && 
 /** The Windows AppContainer SID granted read-only/traverse ACLs for Antigravity's terminal sandbox (PACT-351 S2). */
 export const APP_CONTAINER_SID = '*S-1-15-2-1';
 const reEscape = (/** @type {string} */ s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const GRANT_TAIL = '[^;&|`$()<>\\r\\n]+$))';
-const GRANT_GH = 'command(unsandboxed(regex:^gh app-auth exec --repo github\\.com/';
-const GRANT_GIT = 'command(unsandboxed(regex:^git -c "include\\.path=';
-const GRANT_GIT_TAIL = `(?:${IDENTITY_GIT_NETWORK.join('|')})(?: [^;&|\`$()<>\\r\\n]+)?$))`;
+const GRANT_PREFIX = 'command(regex:^';
+const GRANT_OLD_PREFIX = 'command(unsandboxed(regex:^';
+const GRANT_TAIL = '[^;&|`$()<>\\r\\n]+$)';
+const GRANT_OLD_TAIL = '[^;&|`$()<>\\r\\n]+$))';
+const GRANT_GH = `${GRANT_PREFIX}gh app-auth exec --repo github\\.com/`;
+const GRANT_OLD_GH = `${GRANT_OLD_PREFIX}gh app-auth exec --repo github\\.com/`;
+const GRANT_GIT = `${GRANT_PREFIX}git -c "include\\.path=`;
+const GRANT_OLD_GIT = `${GRANT_OLD_PREFIX}git -c "include\\.path=`;
+const GRANT_GIT_TAIL = `(?:${IDENTITY_GIT_NETWORK.join('|')})(?: [^;&|\`$()<>\\r\\n]+)?$)`;
+const GRANT_OLD_GIT_TAIL = `(?:${IDENTITY_GIT_NETWORK.join('|')})(?: [^;&|\`$()<>\\r\\n]+)?$))`;
+const GRANT_GH_RE = /^(?:command\()?(?:unsandboxed\()?regex:\^?gh app-auth exec --repo github\\\.com\//;
+const GRANT_GIT_RE = /^(?:command\()?(?:unsandboxed\()?regex:\^?git -c "include\\\.path=/;
+const GRANT_POSTER_RE = /^(?:command\()?(?:unsandboxed\()?regex:\^?node [^\r\n]*(?:\/|\\\\)\\?\.pact(?:\/|\\\\)tools(?:\/|\\\\)poster\\?\.mjs\s/;
 /**
- * Antigravity's grants for its two forms (PACT-287 S3.D8), each run outside its sandbox with no prompt: gh through
- * exec on a repository under the pinned owner, and git's push, fetch or pull with the agent gitconfig's literal path
- * (no other option between them). Commits and the rest stay in Antigravity's sandbox. Without a literal
- * path (a home folder a quoted shell word would change), the git grant is left out.
+ * Antigravity's grants for its two identity forms (PACT-287 S3.D8, PACT-370): `command(regex:^...$)` for
+ * `~/.gemini/antigravity-cli/settings.json` (`agy acp`), or `{ legacy: true }` for `command(unsandboxed(regex:^...$))`
+ * in `~/.gemini/config/config.json` (while whether `config.json` honors `command(regex:^...$)` is unproved).
+ * @param {string} owner @param {string | null} gitconfigLiteral @param {{ legacy?: boolean }} [opts]
  */
-export function antigravityIdentityGrants(owner, gitconfigLiteral) {
+export function antigravityIdentityGrants(owner, gitconfigLiteral, { legacy = false } = {}) {
+  const ghPre = legacy ? GRANT_OLD_GH : GRANT_GH;
+  const gitPre = legacy ? GRANT_OLD_GIT : GRANT_GIT;
+  const tail = legacy ? GRANT_OLD_TAIL : GRANT_TAIL;
+  const gitTail = legacy ? GRANT_OLD_GIT_TAIL : GRANT_GIT_TAIL;
   return [
-    `${GRANT_GH}${reEscape(owner)}/[A-Za-z0-9._-]+ (?:--|"--") gh ${GRANT_TAIL}`,
-    ...(gitconfigLiteral ? [`${GRANT_GIT}${reEscape(gitconfigLiteral)}" ${GRANT_GIT_TAIL}`] : []),
+    `${ghPre}${reEscape(owner)}/[A-Za-z0-9._-]+ (?:--|"--") gh ${tail}`,
+    ...(gitconfigLiteral ? [`${gitPre}${reEscape(gitconfigLiteral)}" ${gitTail}`] : []),
   ];
 }
 /**
- * Whether a grant is the pact's to replace under agent-identity: one of its identity grants, or one naming the retired gh-app.mjs.
+ * Antigravity's anchored grant for `poster.mjs` (PACT-370). Without a literal path, none.
+ * @param {string | null} posterLiteral @param {{ legacy?: boolean }} [opts]
+ */
+export function antigravityPosterGrant(posterLiteral, { legacy = false } = {}) {
+  const pre = legacy ? GRANT_OLD_PREFIX : GRANT_PREFIX;
+  const tail = legacy ? GRANT_OLD_TAIL : GRANT_TAIL;
+  return posterLiteral ? [`${pre}node ${reEscape(posterLiteral)} ${tail}`] : [];
+}
+/**
+ * Whether a grant is the pact's to replace under agent-identity: one of its identity grants (current `command(regex:...)`
+ * or prior `unsandboxed(regex:...)` form), or one naming the retired gh-app.mjs.
  * @param {unknown} g
  */
-export const isIdentityGrant = g => typeof g === 'string' && (g.startsWith(GRANT_GH) || g.startsWith(GRANT_GIT) || /\.pact\/tools\/gh-app\\?\.mjs/.test(g));
+export const isIdentityGrant = g => typeof g === 'string' && (GRANT_GH_RE.test(g) || GRANT_GIT_RE.test(g) || /\.pact\/tools\/gh-app\\?\.mjs/.test(g));
+/**
+ * Whether a grant is a pact-managed regex grant for `poster.mjs` (canonical or prior/hand-copied variant).
+ * Plain non-regex user rules are left alone.
+ * @param {unknown} g
+ */
+export const isPosterGrant = g => typeof g === 'string' && GRANT_POSTER_RE.test(g);
 
 /** Normalizes slashes and drops trailing separators (preserving root `/` and drive root `C:/`). @param {string} p @param {string} platform */
 function normDir(p, platform) {
@@ -3375,16 +3404,33 @@ export function applyAntigravityWindowsAcls(pending, { present, grant, home, say
 }
 
 /**
+ * Replaces grants matched by `isOurs` with `wanted` while keeping every other grant in order.
+ * If the entries matching `isOurs` already match `wanted` exactly in order (e.g. canonical hand-copied rules),
+ * returns `{ changed: false, removed: [], next: allow }` so nothing moves unnecessarily.
+ * @param {unknown[]} allow @param {string[]} wanted @param {(g: unknown) => boolean} isOurs
+ */
+function replaceAllowGrants(allow, wanted, isOurs) {
+  const existing = allow.filter(isOurs);
+  if (existing.length === wanted.length && existing.every((g, i) => g === wanted[i])) {
+    return { changed: false, removed: [], next: allow };
+  }
+  const next = [...allow.filter(g => !isOurs(g)), ...wanted];
+  const removed = existing.filter((/** @type {unknown} */ g) => typeof g !== 'string' || !wanted.includes(g));
+  return { changed: next.length !== allow.length || next.some((g, i) => g !== allow[i]), removed, next };
+}
+
+/**
  * Antigravity's config text with `wanted` replacing only the grants matched by `isOurs` (defaulting to
  * `isIdentityGrant`) in `userSettings.globalPermissionGrants.allow`. Every other grant and key stays in order.
- * Written as Antigravity writes it, two-space indent with `&`, `<` and `>` escaped.
+ * Strips a leading UTF-8 BOM on read. Written as Antigravity writes it, two-space indent with `&`, `<` and `>` escaped.
  * `{ changed: false }` when nothing moves; null when the text isn't a JSON object, or a key on the way is something else.
  * @param {string} text @param {string[]} wanted @param {(g: unknown) => boolean} [isOurs]
  */
 export function antigravityGrantsNext(text, wanted, isOurs = isIdentityGrant) {
+  const clean = text.startsWith('\uFEFF') ? text.slice(1) : text;
   let doc;
   try {
-    doc = JSON.parse(text);
+    doc = JSON.parse(clean);
   } catch {
     return null;
   }
@@ -3396,12 +3442,46 @@ export function antigravityGrantsNext(text, wanted, isOurs = isIdentityGrant) {
   const grants = us.globalPermissionGrants ?? {};
   if (grants.allow !== undefined && !Array.isArray(grants.allow)) return null;
   const allow = grants.allow ?? [];
-  const removed = allow.filter(isOurs);
-  const next = [...allow.filter(g => !isOurs(g)), ...wanted];
-  if (next.length === allow.length && next.every((g, i) => g === allow[i])) return { changed: false, removed: [] };
+  const { changed, removed, next } = replaceAllowGrants(allow, wanted, isOurs);
+  if (!changed) return { changed: false, removed: /** @type {unknown[]} */ ([]) };
   doc.userSettings = { ...us, globalPermissionGrants: { ...grants, allow: next } };
   const body = JSON.stringify(doc, null, 2).replace(/[&<>]/g, c => `\\u00${c.charCodeAt(0).toString(16)}`);
-  return { changed: true, removed: removed.filter(g => !wanted.includes(g)), text: text.endsWith('\n') ? `${body}\n` : body };
+  return { changed: true, removed, text: clean.endsWith('\n') ? `${body}\n` : body };
+}
+
+/**
+ * Antigravity CLI/ACP `settings.json` text with `wanted` replacing only the entries matched by `isOurs`
+ * in `permissions.allow` (PACT-370). Strips a leading UTF-8 BOM on read, preserves all other keys and entries
+ * (`deny`, `ask`, unknown fields), deletes empty `allow` (and empty `permissions` if no other keys remain),
+ * and never deletes the file. Returns `{ changed: false }` when nothing moves, or `null` when invalid JSON.
+ * @param {string} text @param {string[]} wanted @param {(g: unknown) => boolean} isOurs
+ */
+export function antigravitySettingsAllowNext(text, wanted, isOurs) {
+  const clean = text.startsWith('\uFEFF') ? text.slice(1) : text;
+  let doc;
+  try {
+    doc = JSON.parse(clean);
+  } catch {
+    return null;
+  }
+  const obj = (/** @type {unknown} */ v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+  if (!obj(doc)) return null;
+  if (doc.permissions !== undefined && !obj(doc.permissions)) return null;
+  const perms = doc.permissions ?? {};
+  if (perms.allow !== undefined && !Array.isArray(perms.allow)) return null;
+  const allow = perms.allow ?? [];
+  const { changed, removed, next } = replaceAllowGrants(allow, wanted, isOurs);
+  if (!changed) return { changed: false, removed: /** @type {unknown[]} */ ([]) };
+  if (next.length === 0) {
+    const rest = { ...perms };
+    delete rest.allow;
+    if (Object.keys(rest).length === 0) delete doc.permissions;
+    else doc.permissions = rest;
+  } else {
+    doc.permissions = { ...perms, allow: next };
+  }
+  const body = JSON.stringify(doc, null, 2);
+  return { changed: true, removed, text: clean.endsWith('\n') ? `${body}\n` : body };
 }
 export const IDENTITY_OLD_KEY_FOLDER = '.local/share/the-pact-gh-app';
 /** Whether a gitconfig's text names the old helper, gh-app.mjs. */

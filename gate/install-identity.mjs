@@ -15,7 +15,7 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import * as nodeFs from 'node:fs';
-import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { depsRequire } from '../pact/deps-load.mjs';
@@ -269,12 +269,48 @@ export function identityStep({ home, provider, env, clone = null, platform = pro
       const there = existsSync(agFile);
       if (there && (lstatSync(agFile).isSymbolicLink() || !lstatSync(agFile).isFile())) stop('identity-antigravity-config', `Antigravity's config ~/${core.ANTIGRAVITY_CONFIG_REL} is not a plain file.`);
       const literal = literalHomePath(home, '.pact/gh-app-antigravity.gitconfig', platform);
-      const next = core.antigravityGrantsNext(there ? readFileSync(agFile, 'utf8') : '{}\n', core.antigravityIdentityGrants(owner, literal.isLiteral ? literal.text : null));
+      // config.json keeps the legacy unsandboxed(regex:^...$) form until command(regex:^...$) there is live-proved.
+      const legacyWanted = core.antigravityIdentityGrants(owner, literal.isLiteral ? literal.text : null, { legacy: true });
+      const cliWanted = core.antigravityIdentityGrants(owner, literal.isLiteral ? literal.text : null);
+      const next = core.antigravityGrantsNext(there ? readFileSync(agFile, 'utf8') : '{}\n', legacyWanted);
       if (next === null) stop('identity-antigravity-config', `Antigravity's config ~/${core.ANTIGRAVITY_CONFIG_REL} is not a JSON object the install reads.`);
       if (next.changed) writeWhole(agFile, next.text);
       const retired = next.removed.filter((/** @type {unknown} */ g) => typeof g === 'string' && /gh-app\\?\.mjs/.test(g));
       const gone = retired.length ? `; removed ${retired.length} grant(s) for the retired gh-app.mjs` : '';
-      say(`Antigravity's grants in ~/${core.ANTIGRAVITY_CONFIG_REL}: its gh${literal.isLiteral ? ' and git forms run' : ' form runs'} outside its sandbox${gone}; Antigravity reads its grants when a session starts, so restart open Antigravity sessions`);
+      // PACT-370: agy acp reads permissions.allow in ~/.gemini/antigravity-cli/settings.json.
+      // Only write there when ~/.gemini/antigravity-cli already exists (matching install-run.mjs).
+      // Invalid JSON, a dangling symlink, or a non-file target leaves it untouched with a warning.
+      const agCliFile = at(home, core.AG_CLI_SETTINGS);
+      let cliNote = '';
+      if (existsSync(dirname(agCliFile))) {
+        let cliExists = false;
+        let cliPlain = true;
+        try {
+          lstatSync(agCliFile);
+          cliExists = true;
+        } catch (e) {
+          if (/** @type {NodeJS.ErrnoException} */ (e).code !== 'ENOENT') cliPlain = false;
+        }
+        if (cliExists && cliPlain) {
+          try {
+            cliPlain = statSync(agCliFile).isFile();
+          } catch {
+            cliPlain = false;
+          }
+        }
+        if (!cliPlain) {
+          say(`WARN: ~/${core.AG_CLI_SETTINGS} is not a regular file; leaving it untouched.`);
+        } else {
+          const cliText = cliExists ? readFileSync(agCliFile, 'utf8') : '{}\n';
+          const cliNext = core.antigravitySettingsAllowNext(cliText, cliWanted, core.isIdentityGrant);
+          if (cliNext === null) say(`WARN: ~/${core.AG_CLI_SETTINGS} is not a valid JSON object; leaving it untouched.`);
+          else {
+            if (cliNext.changed) writeReplacing(agCliFile, Buffer.from(cliNext.text, 'utf8'));
+            cliNote = ` and ~/${core.AG_CLI_SETTINGS}`;
+          }
+        }
+      }
+      say(`Antigravity's grants in ~/${core.ANTIGRAVITY_CONFIG_REL}${cliNote}: its gh${literal.isLiteral ? ' and git forms run' : ' form runs'} outside its sandbox${gone}; Antigravity reads its grants when a session starts, so restart open Antigravity sessions`);
     }
     return 0;
   } catch (e) {

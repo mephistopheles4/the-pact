@@ -8,7 +8,7 @@
 // Every decision is a function in install-core.mjs; every read and write is
 // in install-io.mjs. No error's own text is ever printed.
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, unlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -506,7 +506,7 @@ async function main() {
     if (refused.length) throw refusal('identity-gitconfig-tail', `the agent gitconfig ~/${gitconfigRel(p)} holds, below its marker, ${refused.join(', ')}; the install refuses those there.`);
     idLines.push(`  ${p}: the apply ${text === null ? 'writes' : 'rewrites the pact part of'} ~/${gitconfigRel(p)}${text === null && p !== 'antigravity' ? ' (first the helper reset alone, before the keys that name it)' : ''}${text !== null && core.oldHelperIn(text) ? ', replacing the old gh-app helper line' : ''}, pins the app in ~/.pact/github.json, and records the sha256 of the pact part and of the gh-app-auth config in ~/${core.IDENTITY_RECORD_REL}`);
     if (p === 'codex') idLines.push(`  codex: the apply writes ~/${core.CODEX_IDENTITY_RULES_REL}, so Codex runs the app's gh form and git's push, fetch and pull outside its sandbox, and every Codex rule on git or gh, yours included, matches the plain name only`);
-    if (p === 'antigravity') idLines.push(`  antigravity: the apply sets Antigravity's grants for its gh form and git's push, fetch and pull in ~/${core.ANTIGRAVITY_CONFIG_REL}, and drops any grant naming the retired gh-app.mjs; open Antigravity sessions keep their old grants until restarted`);
+    if (p === 'antigravity') idLines.push(`  antigravity: the apply sets Antigravity's grants for its gh form and git's push, fetch and pull in ~/${core.ANTIGRAVITY_CONFIG_REL} and ~/${core.AG_CLI_SETTINGS}, and drops any grant naming the retired gh-app.mjs; open Antigravity sessions keep their old grants until restarted`);
   }
   // The agent gitconfigs the apply writes before any env key: the helper reset alone where none exists yet, for each
   // provider whose keys name one, and in place of an older gh-app helper line, keeping the owner's lines below the marker.
@@ -558,9 +558,26 @@ async function main() {
   const recordedOld = core.IDENTITY_ENV_RETIRED.some(k => (record ? Object.hasOwn(record.identityEnv, k) || Object.hasOwn(record.codexEnv, k) : false));
   const oldHelper = core.GH_ENV_PROVIDERS.some(p => io.isFile(live(home, gitconfigRel(p))) && core.oldHelperIn(io.readOptional(live(home, gitconfigRel(p)))?.toString('utf8') ?? ''));
   for (const rel of identityRemovals) idLines.push(`  ~/${rel}: would be removed${oldFiles.includes(rel) ? " (left by gh-app)" : ''}`);
-  // Off, the pact's grants leave Antigravity's config; every other grant stays.
+  // Off, the pact's grants leave Antigravity's config and CLI settings; every other grant stays.
   const agTaken = taken.some(h => h.id === 'antigravity');
   const agRemoving = !agTaken && recorded.some(h => h.id === 'antigravity');
+  const agPosterPath = agTaken && toolsOn.includes('poster') ? literalHomePath(home, '.pact/tools/poster.mjs', process.platform) : null;
+  const agPosterLegacyWanted = agPosterPath?.isLiteral ? core.antigravityPosterGrant(agPosterPath.text, { legacy: true }) : [];
+  const agPosterWanted = agPosterPath?.isLiteral ? core.antigravityPosterGrant(agPosterPath.text) : [];
+  /** @param {string} base @param {(text: string, wanted: string[], isOurs: (g: unknown) => boolean) => { changed: boolean, removed: unknown[], text?: string } | null} fn @param {Array<[string[], (g: unknown) => boolean]>} steps */
+  const applyGrantSteps = (base, fn, steps) => {
+    let cur = base;
+    let changed = false;
+    for (const [wanted, isOurs] of steps) {
+      const res = fn(cur, wanted, isOurs);
+      if (res === null) return null;
+      if (res.changed && res.text !== undefined) {
+        cur = res.text;
+        changed = true;
+      }
+    }
+    return { changed, text: cur };
+  };
   const agConfig = live(home, core.ANTIGRAVITY_CONFIG_REL);
   const agConfigPlain = !linkIn(core.ANTIGRAVITY_CONFIG_REL) && (!io.present(agConfig) || io.isFile(agConfig));
   const agConfigBytes = agConfigPlain ? io.readOptional(agConfig) : null;
@@ -572,10 +589,47 @@ async function main() {
   const agReadWanted = process.platform !== 'win32' && agTaken && agSandboxPlan ? agSandboxPlan.wanted : [];
   const agReadEntryFor = v => ({ harness: 'antigravity', path: core.ANTIGRAVITY_CONFIG_REL, key: core.ANTIGRAVITY_READ_KEY, value: v, sha256: io.sha256(core.canonical(v)) });
   const agReadEntries = agReadWanted.map(agReadEntryFor);
-  const agBaseText = agOff?.changed && agOff.text !== undefined ? agOff.text : (agConfigBytes !== null ? agConfigBytes.toString('utf8') : (agTaken ? '{}\n' : null));
-  const agSandboxNext = agSandboxPlan && agConfigPlain && agBaseText !== null ? core.antigravityGrantsNext(agBaseText, agTaken ? agSandboxPlan.wanted : [], agSandboxPlan.isOurs) : null;
-  const agConfigWriteText = agSandboxNext?.changed ? agSandboxNext.text : (agOff?.changed ? agOff.text : undefined);
-  const agConfigWill = agConfigWriteText !== undefined;
+  const agBaseText = agOff?.changed && agOff.text !== undefined ? agOff.text : (agConfigBytes !== null ? agConfigBytes.toString('utf8') : (agTaken && (agPosterLegacyWanted.length > 0 || agReadWanted.length > 0) ? '{}\n' : null));
+  const agPosterRes = agConfigPlain && agBaseText !== null ? core.antigravityGrantsNext(agBaseText, agPosterLegacyWanted, core.isPosterGrant) : null;
+  const agAfterPoster = agPosterRes?.changed && agPosterRes.text !== undefined ? agPosterRes.text : agBaseText;
+  const agSandboxNext = agSandboxPlan && agConfigPlain && agAfterPoster !== null ? core.antigravityGrantsNext(agAfterPoster, agTaken ? agSandboxPlan.wanted : [], agSandboxPlan.isOurs) : null;
+  const agConfigFinalText = agSandboxNext?.changed && agSandboxNext.text !== undefined ? agSandboxNext.text : (agPosterRes?.changed && agPosterRes.text !== undefined ? agPosterRes.text : (agOff?.changed && agOff.text !== undefined ? agOff.text : undefined));
+  const agConfigWill = agConfigFinalText !== undefined;
+  const agConfigWriteText = agConfigFinalText;
+  // PACT-370: mirror the pact's command rules (and POSIX read_file rules) into ~/.gemini/antigravity-cli/settings.json.
+  // Invalid JSON or a non-file target leaves it untouched with a warning.
+  const agCli = live(home, core.AG_CLI_SETTINGS);
+  let agCliExists = false;
+  let agCliPlain = true;
+  try {
+    lstatSync(agCli);
+    agCliExists = true;
+  } catch (e) {
+    if (/** @type {NodeJS.ErrnoException} */ (e).code !== 'ENOENT') agCliPlain = false;
+  }
+  if (agCliExists && agCliPlain) {
+    try {
+      agCliPlain = statSync(agCli).isFile();
+    } catch {
+      agCliPlain = false;
+    }
+  }
+  const agCliBytes = agCliPlain && agCliExists ? io.readOptional(agCli) : null;
+  /** @type {Array<[string[], (g: unknown) => boolean]>} */
+  const agCliSteps = [
+    ...(turningOff ? [/** @type {[string[], (g: unknown) => boolean]} */ ([[], core.isIdentityGrant])] : []),
+    /** @type {[string[], (g: unknown) => boolean]} */ ([agPosterWanted, core.isPosterGrant]),
+    ...(agSandboxPlan ? [/** @type {[string[], (g: unknown) => boolean]} */ ([agTaken ? agSandboxPlan.wanted : [], agSandboxPlan.isOurs])] : []),
+  ];
+  const agCliDirExists = io.liveState(live(home, core.AG_CLI_SETTINGS.split('/').slice(0, -1).join('/'))).exists;
+  const agCliWantCreate = agTaken && agCliDirExists && (agPosterWanted.length > 0 || agReadWanted.length > 0);
+  const agCliBaseText = agCliBytes !== null ? agCliBytes.toString('utf8') : (agCliWantCreate ? '{}\n' : null);
+  const agCliRes = agCliPlain && agCliBaseText !== null ? applyGrantSteps(agCliBaseText, core.antigravitySettingsAllowNext, agCliSteps) : null;
+  const agCliOffChanged = turningOff && agCliBytes !== null && Boolean(core.antigravitySettingsAllowNext(agCliBytes.toString('utf8'), [], core.isIdentityGrant)?.changed);
+  if (agCliOffChanged) idLines.push(`  ~/${core.AG_CLI_SETTINGS}: the pact's grants would be removed`);
+  const agCliWill = Boolean(agCliRes?.changed);
+  const agCliBad = !agCliPlain || (agCliBaseText !== null && agCliRes === null);
+  const agCliWarnLines = agCliBad && (agTaken || agRemoving || turningOff || agCliBytes !== null) ? [`WARN: ~/${core.AG_CLI_SETTINGS} is not a valid JSON object the install reads; leaving it untouched.`] : [];
   const agAclPlan = process.platform === 'win32' && agTaken ? core.antigravityWindowsAclTargets({ home, nodeReal: node.real }) : null;
   const agPlannedRels = [...p.add, ...p.overwrite];
   const agAclPending = agAclPlan ? agAclPlan.targets.filter(t => {
@@ -591,6 +645,9 @@ async function main() {
     ...(agSandboxPlan?.warnings ?? []).map(w => `  WARN: ${core.formatPlain(w)}`),
     ...(process.platform !== 'win32' && agSandboxPlan !== null && agSandboxNext === null ? [`  WARN: ~/${core.ANTIGRAVITY_CONFIG_REL} is not a plain JSON object the install reads (a link, folder, or invalid JSON); leaving it untouched.`] : []),
     ...(agSandboxNext?.changed ? [agTaken ? '  scoped read_file(...) entries would be updated' : '  scoped read_file(...) entries would be removed'] : []),
+    ...(agPosterRes?.changed ? [`  ~/${core.ANTIGRAVITY_CONFIG_REL}: poster grant would be ${agPosterWanted.length ? 'updated' : 'removed'}`] : []),
+    ...(agCliWill ? [`  ~/${core.AG_CLI_SETTINGS}: allow rules would be updated`] : []),
+    ...agCliWarnLines.map(w => `  ${w}`),
   ];
   if (keyFolder) idLines.push(`  ~/${core.IDENTITY_OLD_KEY_FOLDER}/: gh-app's old key folder; the install leaves it for you`);
   const identitySteps = [...(oldFiles.length || keyFolder || recordedOld || oldHelper ? core.IDENTITY_OLD_KEY_STEPS : []), ...(turningOff ? core.IDENTITY_OFF_STEPS : [])];
@@ -751,7 +808,7 @@ async function main() {
   // An agent the record lists that is now yours needs the record rewritten without it.
   const yoursListed = record ? p.yours.some(rel => record.files.some(e => e.path === rel)) : false;
   const linksWill = links.add.length || links.remove.length || (record && record.links.length !== links.keep.length);
-  const nothing = !(p.overwrite.length || p.add.length || p.delete.length || linksWill || settingsWill || hooksWill.length || policyWill || policyMarked || removals.length || cleanerWill || agConfigWill || agAclPending.length > 0 || placeholderFor.size || JSON.stringify(codexPlan.record) !== JSON.stringify(codexRecorded) || stale || yoursListed || !record);
+  const nothing = !(p.overwrite.length || p.add.length || p.delete.length || linksWill || settingsWill || hooksWill.length || policyWill || policyMarked || removals.length || cleanerWill || agConfigWill || agCliWill || agAclPending.length > 0 || placeholderFor.size || JSON.stringify(codexPlan.record) !== JSON.stringify(codexRecorded) || stale || yoursListed || !record);
 
   // One block per harness, the pact's own files first.
   for (const l of harnessLines(choice)) say(l);
@@ -801,7 +858,8 @@ async function main() {
   for (const w of p.warnings) say(`WARN: ${core.formatPlain(w)}`);
   // What --apply will copy first (#272, S9): the same inputs the backup takes.
   const settingsCopied = settingsWill && liveBytes !== null;
-  say(core.backupLine(p.overwrite.length + p.delete.length + removals.length + (cleanerWill && cleanerNow !== null ? 1 : 0) + (agConfigWill && agConfigBytes !== null ? 1 : 0) + (settingsCopied ? 1 : 0) + hooksWill.filter(f => f.bytes !== null).length + (policyWill ? 1 : 0) + (recordBytes !== null ? 1 : 0), settingsCopied));
+  const agCliHookWill = hooksWill.some(f => f.path === core.AG_CLI_SETTINGS);
+  say(core.backupLine(p.overwrite.length + p.delete.length + removals.length + (cleanerWill && cleanerNow !== null ? 1 : 0) + (agConfigWill && agConfigBytes !== null ? 1 : 0) + (agCliWill && agCliBytes !== null && !agCliHookWill ? 1 : 0) + (settingsCopied ? 1 : 0) + hooksWill.filter(f => f.bytes !== null).length + (policyWill ? 1 : 0) + (recordBytes !== null ? 1 : 0), settingsCopied));
   const folder = io.scanBackups(home);
   if (folder.link) say(`WARN: ${core.BACKUPS_REL} is not a plain folder: a link, a file or another reparse point; --apply refuses until it is moved out of the way.`);
   if (folder.staging.length) say(core.stagingLine(folder.staging));
@@ -851,6 +909,7 @@ async function main() {
     ...hooksWill.map(f => ({ path: f.path, harness: (f.want[0] ?? f.recorded[0]).harness, sha256: f.bytes === null ? null : io.sha256(f.bytes) })),
     ...(policyWill ? [{ path: core.CODEX_CONFIG_REL, harness: 'codex', sha256: policyBytes === null ? null : io.sha256(policyBytes) }] : []),
     ...(agConfigWill ? [{ path: core.ANTIGRAVITY_CONFIG_REL, harness: 'antigravity', sha256: agConfigBytes === null ? null : io.sha256(agConfigBytes) }] : []),
+    ...(agCliWill && !agCliHookWill ? [{ path: core.AG_CLI_SETTINGS, harness: 'antigravity', sha256: agCliBytes === null ? null : io.sha256(agCliBytes) }] : []),
   ];
   const toKeep = core.backupEntries({ copy: [...p.overwrite, ...p.delete, ...removals, ...(cleanerWill && cleanerNow !== null ? [cleanerRel] : [])], add: [...p.add, ...(cleanerWill && cleanerNow === null ? [cleanerRel] : [])], live: rel => liveAt(rel), settings: settingsBackup, record: recordBytes === null ? null : io.sha256(recordBytes), harnessOf: owner, links });
   const started = () => {
@@ -1006,6 +1065,15 @@ async function main() {
   entriesNow = entries;
   writeRecord();
   for (const f of hooksWill.filter(f => !hooksEarly.includes(f))) writeHooks(f);
+  // PACT-370: update Antigravity CLI/ACP permissions.allow after hooksWill so any statusLine write is preserved.
+  if (agCliWill) {
+    const curCli = existsSync(agCli) ? readFileSync(agCli, 'utf8') : '{}\n';
+    const freshCli = applyGrantSteps(curCli, core.antigravitySettingsAllowNext, agCliSteps);
+    if (freshCli?.changed) {
+      io.writeReplacing(agCli, Buffer.from(freshCli.text, 'utf8'));
+      say(`updated ~/${core.AG_CLI_SETTINGS} (Antigravity allow rules)`);
+    }
+  }
   for (const f of hooks.filter(f => f.trust)) say(core.CODEX_TRUST_LINE);
   for (const f of hooks.filter(f => f.usageTrust)) say(core.CODEX_USAGE_TRUST_LINE);
   if (policyWill && !configEarly) writeConfig();
