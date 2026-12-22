@@ -15,7 +15,7 @@ PACT-371 asked which of the gate's slow tests each earn their time. The owner ap
 - The converted project file saves about 7 to 9 s on Windows, measured on one run, where its share of the estimate was 13 to 25 s. On Linux and macOS it takes about half the time.
 - The rest of step 4, and steps 5 and 6, are not built. If this is reopened, measure the page builder's repeated renderer starts first: they have the largest single estimate, 110 to 130 s.
 
-Windows runners differ so much that raw seconds mislead: one converted run looked 30 s faster because its runner was fast. Compare a file with tests the change can't touch, in the same run.
+Windows runners differ so much that raw seconds mislead: the converted run looked about 26 s faster than usual, mostly because its runner was fast. Compare a file with tests the change can't touch, in the same run.
 
 ## Record
 
