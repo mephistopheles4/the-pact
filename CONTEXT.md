@@ -48,7 +48,9 @@ rules file is [`pact/rules.md`](pact/rules.md).
 - **Light model:** the model a harness runs scout on; empty means the executor model.
 - **The rule table:** `~/.pact/guard/rules.json`, the pact's deny and ask rules as data, from which every harness's guards are made.
 - **The guard:** `~/.pact/guard/guard.mjs`, the one script that answers a shell call against the rule table, and its thin wrapper per harness.
-- **Release tag:** a tag named exactly `v1.<n>.0`, `v1.<n>.0-beta.<k>` or `v1.<n>.0-rc.<k>`. A **stable release**, `v1.<n>.0`, is made by the owner with `gate/release-promote.mjs`; the highest `<n>` is the current release. A **beta**, `-beta.<k>`, is made by the release job on `main`'s tip once `gate.yml` passed on the push. A **legacy beta**, `-rc.<k>`, is still read, and no new one is made.
+- **Release tag:** a tag named exactly `v<major>.<minor>.<patch>`, which only the owner creates. An install record may still name an older `-beta.<k>` or `-rc.<k>` tag; it reads, and ranks below the stable tag of the same number.
+- **Release pull request:** the one pull request `release-please` keeps open, which moves the version and `CHANGELOG.md`. Merging it releases nothing until the owner publishes its GitHub release.
+- **Release bootstrap:** `bin/pact.mjs`, the whole of the npm package `@mephistopheles4/the-pact`: it clones the newest release tag and runs that clone's install.
 
 ## The review lenses
 

@@ -10,8 +10,15 @@ Your words are the source code. An agent ships exactly what you said.
 
 </div>
 
+```sh
+npx @mephistopheles4/the-pact@latest
+```
+
+It shows what it would install, and in a terminal asks before it changes
+anything. Run it from your home folder, and read [Install](#install) first.
+
 <p align="center">
-  <img src="docs/img/hero.jpg" alt="Pencil illustration of an emptied software office. A developer with a coffee stands frozen in the doorway beside his own sticky note: 'pls clean up the repo before standup'. A smiling robot carries the last potted plant toward a dumpster labelled 'ARCHIVED'. A wall screen reads 'CLEANUP COMPLETE: 4,312 FILES, 9 DESKS, 1 INTERN (ARCHIVED, RECOVERABLE)'." width="800">
+  <img src="https://raw.githubusercontent.com/mephistopheles4/the-pact/main/docs/img/hero.jpg" alt="Pencil illustration of an emptied software office. A developer with a coffee stands frozen in the doorway beside his own sticky note: 'pls clean up the repo before standup'. A smiling robot carries the last potted plant toward a dumpster labelled 'ARCHIVED'. A wall screen reads 'CLEANUP COMPLETE: 4,312 FILES, 9 DESKS, 1 INTERN (ARCHIVED, RECOVERABLE)'." width="800">
 </p>
 
 <p align="center"><b>He meant the repo.</b></p>
@@ -29,7 +36,7 @@ When you build something that matters, what you say to an agent deserves the car
 The pact is a small, runnable version of my [engineering playbook](https://aymandiab.com/work/engineering-workflow-playbook): how humans and AI agents build software together, with the human as the architect of intent and the agent as the executor. Four moves govern it. They are my practices, with or without AI, and I take each up as the work needs it. An agent working with me uses its own judgment in them, and helps me keep mine. The agent follows my lead, and when a move seems to drop, it nudges once, lightly. In the first two moves we both bring judgment: work that looks risky, or a request that looks misread, gets one line from either of us before it starts. Two guards sit under the moves: when the work goes round twice or leaves the plan, name the options and take a logged pick; and take a logged pick before expensive work when weekly usage is high. Under a standing goal I set, the session keeps going on its judgment, logs each decision for me to review, and parks the work before usage runs out. A session the goal's holder starts for it holds no goal: it takes its own logged pick on each checkpoint; my words in any chat narrow the goal.
 
 <p align="center">
-  <img src="docs/img/fig-01-moves.svg" alt="FIG. 01, four moves, one owner. At each move I decide and the agent carries it out: I sense the work, think before doing, checkpoint the seams and stay the owner, each as the work needs it." width="800">
+  <img src="https://raw.githubusercontent.com/mephistopheles4/the-pact/main/docs/img/fig-01-moves.svg" alt="FIG. 01, four moves, one owner. At each move I decide and the agent carries it out: I sense the work, think before doing, checkpoint the seams and stay the owner, each as the work needs it." width="800">
 </p>
 
 <details>
@@ -53,7 +60,7 @@ The moves name no skills. You put your own skills and commands on the stages of 
 Not every change needs a spec. Each piece of work gets a tier (quick, standard or thorough), and the tier says how much checking it needs. Sensitive work, by default auth, crypto and data migrations (work directly on them, not work that only touches them), gets more when I choose it. (The default configuration a home install renders with none of your own lists the same three labels and the same route.) The list stands in each workflow file, above its stage table. When the work matches a label, the agent says which one and why in its tier proposal and recommends the sensitive route: thorough, planned on the planning model at high and built on the executor model at medium, with the security pair on the spec and the diff. The rules name roles, the planning model and the executor model, and each harness's rules say which of its own models those are: in Claude Code, Opus plans and Sonnet builds (with Haiku as the light model). If I don't take it, the security pair is offered once more at Test in Software Delivery when the change matches the list. Each workflow file's stage table says what each tier sets at each stage, from Plan to Maintain, and which lenses to offer there.
 
 <p align="center">
-  <img src="docs/img/fig-02-tiers.svg" alt="FIG. 02, rigour follows risk. What quick, standard and thorough work each fits, and the models that plan and build it. By default, auth, crypto and data migrations (narrowly read) are sensitive work; the agent recommends the sensitive route, thorough, planned on the planning model at high and built on the executor model at medium, and I take it or not." width="800">
+  <img src="https://raw.githubusercontent.com/mephistopheles4/the-pact/main/docs/img/fig-02-tiers.svg" alt="FIG. 02, rigour follows risk. What quick, standard and thorough work each fits, and the models that plan and build it. By default, auth, crypto and data migrations (narrowly read) are sensitive work; the agent recommends the sensitive route, thorough, planned on the planning model at high and built on the executor model at medium, and I take it or not." width="800">
 </p>
 
 <details>
@@ -76,7 +83,7 @@ Not every change needs a spec. Each piece of work gets a tier (quick, standard o
 A lens is a reviewer agent that asks one question from one angle. Lenses are tools that help you through a stage faster, and they are offers: when the work calls for one, the agent says why in one line and offers it, and I answer. The security pair comes with the sensitive route, and is offered once more at Test in Software Delivery on a list match if I didn't take the route. On a change of about one line that matches nothing sensitive on the list, the agent may judge that no lens is needed, and says so. A skill I typed runs its own lenses without asking again. Each lens starts fresh and never sees its partner's report. They read and report, and none of them builds anything.
 
 <p align="center">
-  <img src="docs/img/fig-03-lenses.svg" alt="FIG. 03, lenses advise, I decide. Four pairs of review lenses each ask one question, and each pair is offered with a one-line why, at most two pairs a review round; the security pair comes with the sensitive route, and once more at Test in Software Delivery on a list match if I didn't take the route. Their reports are crossed by a template and posted in the work's record, and I decide." width="800">
+  <img src="https://raw.githubusercontent.com/mephistopheles4/the-pact/main/docs/img/fig-03-lenses.svg" alt="FIG. 03, lenses advise, I decide. Four pairs of review lenses each ask one question, and each pair is offered with a one-line why, at most two pairs a review round; the security pair comes with the sensitive route, and once more at Test in Software Delivery on a list match if I didn't take the route. Their reports are crossed by a template and posted in the work's record, and I decide." width="800">
 </p>
 
 <details>
@@ -122,7 +129,15 @@ The full table, with every agent and where each file installs, is in [docs/refer
 
 ## Install
 
-Run the install script from the repo root with Node 24 or later. With no switch it is a dry run: it shows what it would change, and installs nothing until you pass `--apply`.
+The quickest way is the latest release, with Node 24 or later and git. Run it from your home folder, or an empty folder outside every project:
+
+```sh
+npx @mephistopheles4/the-pact@latest
+```
+
+It asks which configuration you want, clones the newest release, does a dry run, and in a terminal asks once before applying it. On a first install it may stop and give you the same command with `--fetch`, which lets it download the pact's packages: check the registry it names, then run that. [Install from a release](docs/install.md#install-from-a-release) says when it asks and what you trust.
+
+To install from a clone instead, run the install script from the repo root. With no switch it is a dry run: it shows what it would change, and installs nothing until you pass `--apply`.
 
 ```sh
 node gate/install.mjs

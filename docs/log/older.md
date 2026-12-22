@@ -5124,3 +5124,113 @@ The rule was first written with an authorship read and later cut to the line abo
 - The ticket: https://github.com/mephistopheles4/the-pact/issues/578
 - The spec, revision 4: https://github.com/mephistopheles4/the-pact/issues/574#issuecomment-7009608463; the pointer line and the later direction: revision 7, https://github.com/mephistopheles4/the-pact/issues/574#issuecomment-7066540744
 - The review rounds and checkpoints: https://github.com/mephistopheles4/the-pact/issues/578#issuecomment-7025542469 and https://github.com/mephistopheles4/the-pact/issues/578#issuecomment-7067439476
+
+## An agent app's text is data and its PRs count
+
+**2026-11-21**
+
+#605, T4 of #599. ADR 0163 records the decision.
+
+With an agent app pinned, the pact's rules change in four places. The owner's account is the pin's owner, and an app's comments, labels and PR text are data, so a tier label a session sets through the app doesn't count. A PR counts as insiders' code when the owner's account or a pinned app opened it from a branch in the repo and every commit is theirs. The merge hard stop in `claude/CLAUDE.md` names "my agent app", so an agent's own PR doesn't trip "a pull request I didn't open". `claude/review.md`'s Posting says a session writes through the poster or `gh-app.mjs gh` while an app is pinned, with assigning excepted.
+
+The rules for the tracker are in a new doc, `docs/agents/agent-apps.md`, with its own word budget. The tracker doc holds one pointer line and its budget rose by 50; `docs/rule-reasons.md` rose by 50 for the hard stop's reason. The spec's `claude/tracker.md` edit has nothing to land on: that file left the payload with #611.
+
+The tracker author checker reads the pin only when `github.json` exists and the helper is installed. It checks the file's shape and GitHub's own records for the app, its bot and the owner, strips the token variables from `gh`, and stops on a `/user` that isn't the pin's owner. An app whose record doesn't match is left out with a `NOTE` line. It keeps a copy of the helper's permission list, which a test holds equal.
+
+The threat model gains each pinned app's key in its root of trust, the installation token in what crosses, the controls with when each doesn't hold, the routes that still write as the owner (a global git write included), and the key at rest. Its class "Who counts as you" is widened, which makes the merge a hard stop for the owner's own words.
+
+Nothing takes effect in live sessions until the owner applies the install. With no app pinned, every rule reads as before.
+
+**Rolling back:** turn `agent-identity` off as `docs/agent-identity.md` says, then merge a revert of this change to `main`, then run the four checks in [Roll back to an older version](../install.md#roll-back-to-an-older-version), rerun the regens and reinstall from the dry run.
+
+### Record
+
+- The ticket: https://github.com/mephistopheles4/the-pact/issues/605
+- The spec, revision 5: https://github.com/mephistopheles4/the-pact/issues/599#issuecomment-7067672460
+- The plan: https://github.com/mephistopheles4/the-pact/issues/599#issuecomment-7071766914
+
+## Linear is the owner's private record
+
+**2026-11-21**
+
+#579, T3 of #574. ADR 0160 records the decision and reverses the last sentence of 0159's decision.
+
+`claude/review.md`'s Posting says Linear is the owner's private record (as PR 595 wrote it); its "a record anyone but me can read counts as public" gains "except my Linear workspace, the one `~/.claude/tracker.md` pins". `docs/threat-model.md` gains four short edits and names no tracker product: text on the owner's private issue tracker, in the workspace `claude/tracker.md` pins and in a local session, is inside the root of trust and doesn't cross, and GitHub issue text is outside text once the repo's lock ticket closes its issues; whose-text-counts is named for pull request text, and for issue text until then; the private issue tracker's account joins the root of trust, so whoever controls it, and whoever and whatever the owner admits to it, counts as the owner; and the Posts are public class excepts that tracker. `cloud-sessions/` and `builder/scriptorium.html` are regenerated; `builder/default-config/` is checked.
+
+On the owner's words, relayed by the lead on 2026-11-21: "I count linear as trusted private record, I invite people in there manually", "everything on linear counts, no checks on linear", "the model is about how the pact works" and "the threat model shouldn't mention linear at all". This loosens a control, and nothing takes effect in live sessions until the owner applies the install.
+
+**Rolling back:** revert the merge, rerun the regens and reinstall from the dry run.
+
+### Record
+
+- The ticket: https://github.com/mephistopheles4/the-pact/issues/579
+- The Test rounds: https://github.com/mephistopheles4/the-pact/issues/579#issuecomment-7067734625 and https://github.com/mephistopheles4/the-pact/issues/579#issuecomment-7067798744
+- The spec, revision 3 and its amendments: https://github.com/mephistopheles4/the-pact/issues/579#issuecomment-7066803329, https://github.com/mephistopheles4/the-pact/issues/579#issuecomment-7066845748, https://github.com/mephistopheles4/the-pact/issues/579#issuecomment-7067124125 and https://github.com/mephistopheles4/the-pact/issues/579#issuecomment-7067136570
+
+## The agent identity switch
+
+**2026-11-21**
+
+#603, T2 of #599.
+
+A new user setting, `agent-identity`, off by default, wires local sessions to the GitHub App helper that T1 (#602) added. While it is on, the renderer adds `gh-app` to the `TOOLS` line (the `tools` list still refuses it), so the install copies `~/.claude/pact/tools/gh-app.mjs`, and the install sets two keys in `env` in `settings.json`, `GIT_CONFIG_GLOBAL` (the claude app's gitconfig) and `GIT_TERMINAL_PROMPT` (`0`). The gitconfig includes the owner's own global config, sets the bot as `user.name` and `user.email` (the owner's own `author.*` settings still win), and drops Git Credential Manager, so a failed mint fails an HTTPS push. An askpass program, an SSH remote and a global git write still go around it; `docs/agent-identity.md` lists them. The builder's Settings dialog shows the switch; no preset or builder file turns it on.
+
+The install records the two keys under `identityEnv`, as the stop switch records its rules, and drops only a key whose live value is still the recorded one. It refuses to turn the switch on when `pact/github.json` holds no claude app, when the gitconfig is missing or differs from the text setup writes (the install keeps its own copy of that text, and a test holds it equal to `gh-app.mjs`'s), and when the owner's own `env` already sets either key. The dry run says only `gitconfig as expected: yes`, or `no` with which part differs, never a line of the file. A switch-off dry run skips the check.
+
+No gate check is loosened. `GIT_CONFIG_GLOBAL` is not among the install gate's `GIT_REDIRECTS`, and the gate's git calls get only `KEEP` variables, so the variable never reaches them. The first check of the spec (S7), on Git for Windows against temporary configs and a stub helper returning a canary, passed, and a gate test repeats it on both CI jobs: the include loads, the empty `helper =` drops the stub, a fill never returns the canary, a repository's own `user.name` wins, and a refused mint fails the fill with no prompt.
+
+The app names are the owner's to choose and nothing in the code names one; the docs use the owner's picks as examples.
+
+**Rolling back:** turn the switch off first, dry run, and apply on the owner's go-ahead; then take the key out of the configuration and revert the merge. An older installer refuses the key and ignores `identityEnv`, so reverting first would leave the two `env` keys in `settings.json`. `docs/agent-identity.md` has the order, the retire-an-app steps and the leaked-key steps.
+
+**The Node rule.** On Windows the install refuses a Node that is not `C:\Program Files\nodejs\node.exe` (S7); elsewhere only the absolute-path-to-`node` rule holds, since the helper cannot run there. The folder is fixed in the code, not read from `SystemRoot` or `ProgramFiles`: the security closing read showed a caller can set those to a drive a user may write, and the install's own copy of the rule would then accept a Node there. The rule guards the Node program only; `setup` writes any Node and the next dry run is what refuses it, which the docs say. A test cannot move the folder, so the end-to-end tests plant the rule off in a throwaway copy of the repo, and the rule has its own unit test and a Windows-only end-to-end test that runs unplanted.
+
+**Not built.** Marking the agent gitconfig read-only, so a session's `git config --global` could not rewrite it, was tried first: on Windows git replaces a read-only file anyway, so it stops nothing. The docs say instead that the next dry run refuses a rewritten gitconfig. The decision, with the switch's other limits, is [ADR 0162](../adr/0162-the-agent-identity-switch-installs-gh-app.md).
+
+### Record
+
+- The ticket: https://github.com/mephistopheles4/the-pact/issues/603
+- The spec, revision 5: https://github.com/mephistopheles4/the-pact/issues/599#issuecomment-7067672460
+- The plan: https://github.com/mephistopheles4/the-pact/issues/603#issuecomment-7071036217
+- Test round 1: https://github.com/mephistopheles4/the-pact/issues/603#issuecomment-7071442672
+- Test round 2 (final): https://github.com/mephistopheles4/the-pact/issues/603#issuecomment-7071675321
+
+## The GitHub App helper
+
+**2026-11-21**
+
+#602, T1 of #599.
+
+`claude/tools/gh-app.mjs` is a Windows-only helper that lets a session post to GitHub as the owner's own GitHub App instead of the owner. It keeps the app's private key in Windows Credential Manager and mints an installation token, narrowed to one repo, on demand. It has five modes: `setup` pins one app and stores its key, `git-credential` answers git for an https github.com repo path, `gh` runs `gh` with a minted token, `status` says what git would do, and `forget` revokes and removes. No mode prints a token; `mintToken` is a module export only. Every GitHub request carries the pin check: the app's public record, owner, permissions and bot are compared with `~/.claude/pact/github.json` when a token is not already cached.
+
+The gate change is small. `gh-app` joins `PACT_TOOLS` in `gate/shared.mjs` and its copy in `gate/install-core.mjs`, so seam A takes the file. The renderer refuses it in the `tools` list, with a bad case each for `gh-app` alone and with another tool, so nothing installs it in T1: only the agent-identity switch, a later ticket of #599, will. `docs/reference.md` says so. The helper's tests run on fakes (a fake GitHub, Credential Manager, `gh` and `git`); no key, token or app exists in the tree.
+
+The owner picked, through the lead, that the machine is trusted: the node-path allow-list, the second-repo-flag refusal in `gh` mode and `forget`'s settings-file checks were removed, and hardening beyond real leaks (keys, transcripts, the network) was not built. Those removals wait for the owner's own confirmation. The threat-model edit that spec section S10 names must land no later than the switch that installs the helper.
+
+**Rolling back:** revert the merge. Nothing installs the helper, so nothing on a machine changes until the switch exists.
+
+### Record
+
+- The ticket: https://github.com/mephistopheles4/the-pact/issues/602
+- The spec, revision 5: https://github.com/mephistopheles4/the-pact/issues/599#issuecomment-7067672460
+- The Test rounds, one and two: https://github.com/mephistopheles4/the-pact/issues/602#issuecomment-7068230636 and https://github.com/mephistopheles4/the-pact/issues/602#issuecomment-7068335393; the standards pair's read: https://github.com/mephistopheles4/the-pact/issues/602#issuecomment-7069256236
+- The status comment: https://github.com/mephistopheles4/the-pact/issues/602#issuecomment-7068233607
+- The CodeRabbit review and the replies: https://github.com/mephistopheles4/the-pact/pull/609
+
+## The tracker rule moves to the repo
+
+#574. ADR 0161 records the decision.
+
+On the owner's words, relayed by the lead on 2026-11-21: "I never asked for tracker md, where did that come from", "the repo already has issue tracker file for agents, it's a per repo doc" and "nothing from linear should be on the pact beyond issue tracker folder".
+
+`claude/tracker.md` is gone from the payload, with its install destination, its seam A check, its doc budget and the tests that planted it. `claude/review.md` and `docs/poster.md` name no tracker product. The rule's content moved into `docs/agents/issue-tracker.md`, cut to fit its budget. The threat model's two pointers to the removed file now name that doc. `cloud-sessions/`, `builder/scriptorium.html` and `builder/default-config/` are regenerated. A follow-up cut from `claude/review.md` its private-record exception, its keyed signer example and "The poster is for GitHub only"; the threat model's "Posts are public" line now points at the tracker doc.
+
+Nothing takes effect in live sessions until the owner applies the install, which deletes `~/.claude/tracker.md`. This removes a seam A check along with the file it checked.
+
+The owner's words above name the removal, which includes the seam A requirement and the install refusal that guarded only that file; the merge is the owner's to confirm.
+
+**Rolling back:** merge a revert of this change to `main`; at that commit, run the four checks in [Roll back to an older version](../install.md#roll-back-to-an-older-version), then rerun the regens and reinstall from the dry run.
+
+### Record
+
+- The ticket: https://github.com/mephistopheles4/the-pact/issues/574

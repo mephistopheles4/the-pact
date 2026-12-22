@@ -1,7 +1,8 @@
 // PACT-105 C32 and C22, and PACT-238 C6 and C7: through the bootstrap, a release installs
 // with the printed apply line or via the interactive TTY prompt, and a lower release or
 // an older checkout warns that it is behind the last install. A throwaway local repo
-// stands in for the pact's own.
+// stands in for the pact's own. These also hold the launcher's reading of this repo's
+// real install output, which a later release must keep (PACT-238 R1).
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -13,14 +14,8 @@ import { tempDir } from './tree.mjs';
 
 const { main } = await import(pathToFileURL(join(REPO, 'bin', 'pact.mjs')).href);
 
-function makePkg(t, version) {
-  const file = join(tempDir(t, 'pact-pkg-'), 'package.json');
-  writeFileSync(file, JSON.stringify({ version }));
-  return file;
-}
-
 /** The bootstrap run against `repo`, as { code, out, prompts }. */
-async function bootstrap(t, repo, dir, { version = '1.1.0', tty = false, answer = 'no' } = {}) {
+async function bootstrap(t, repo, dir, { tty = false, answer = 'no' } = {}) {
   const lines = [];
   const prompts = [];
   const env = { ...process.env };
@@ -29,7 +24,6 @@ async function bootstrap(t, repo, dir, { version = '1.1.0', tty = false, answer 
     argv: ['--default', '--home', dir],
     env,
     url: pathToFileURL(repo).href,
-    pkgPath: makePkg(t, version),
     tty,
     ask: async prompt => {
       prompts.push(prompt);
@@ -64,7 +58,7 @@ test('release install: the printed line applies from another folder, and only an
   writeFileSync(join(dir, '.pact', 'config.json'), config);
   const record = () => JSON.parse(readFileSync(join(dir, '.pact', 'install.json'), 'utf8'));
 
-  const first = await bootstrap(t, repo, dir, { version: '1.1.0' });
+  const first = await bootstrap(t, repo, dir);
   assert.equal(first.code, 0, first.out);
   assert.doesNotMatch(first.out, BEHIND);
   assert.match(first.out, /^Prompt: ready \(warnings: 0, security-defaults: no, identity: no\)$/m);
@@ -76,7 +70,7 @@ test('release install: the printed line applies from another folder, and only an
   writeFileSync(join(repo, 'note.md'), 'two\n');
   commitAll(repo, 'two');
   git(repo, 'tag', 'v1.2.0');
-  const higher = await bootstrap(t, repo, dir, { version: '1.2.0', tty: true, answer: 'yes' });
+  const higher = await bootstrap(t, repo, dir, { tty: true, answer: 'yes' });
   assert.equal(higher.code, 0, higher.out);
   assert.doesNotMatch(higher.out, /behind the last install|can't tell/);
   assert.equal(higher.prompts.length, 1);
@@ -84,7 +78,7 @@ test('release install: the printed line applies from another folder, and only an
   assert.equal(record().release, 'v1.2.0');
 
   git(repo, 'tag', '-d', 'v1.2.0');
-  const lower = await bootstrap(t, repo, dir, { version: '1.1.0', tty: true, answer: 'yes' });
+  const lower = await bootstrap(t, repo, dir, { tty: true, answer: 'yes' });
   assert.equal(lower.code, 0, lower.out);
   assert.match(lower.out, /^WARN: the release v1\.1\.0 is lower than the last install's v1\.2\.0: this install is behind the last install/m);
   assert.match(lower.out, /^Prompt: skip \(behind; /m);
@@ -104,7 +98,7 @@ test('release install: default-config TTY install names SECURITY DEFAULTS in pro
   git(repo, 'config', 'tag.gpgsign', 'false');
   git(repo, 'tag', 'v1.1.0');
   const dir = home(t);
-  const got = await bootstrap(t, repo, dir, { version: '1.1.0', tty: true, answer: 'yes' });
+  const got = await bootstrap(t, repo, dir, { tty: true, answer: 'yes' });
   assert.equal(got.code, 0, got.out);
   assert.match(got.out, /^Prompt: ready \(warnings: [1-9]\d*, security-defaults: yes, identity: no\)$/m);
   assert.equal(got.prompts.length, 1);
