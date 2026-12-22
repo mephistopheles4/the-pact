@@ -50,7 +50,8 @@ it can show one you have as Missing. A pact command's status follows your Comman
 
 Ask in chat for a new workflow or a change to one, or write it yourself:
 
-1. Put its text in `~/.pact/blocks/`, as `workflow-<id>.md`.
+1. Put its text in `~/.pact/blocks/`, as `workflow-<id>.md`. Open it with the
+   "Shared rules" line, copied from a shipped playbook.
 2. Add `{ "id": "<id>", "file": "workflow-<id>.md" }` to `workflows` in
    `~/.pact/config.json`.
    With no such file yet, start it as `{ "schema": 1, "base": "default" }`.
