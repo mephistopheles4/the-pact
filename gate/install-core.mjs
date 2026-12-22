@@ -950,6 +950,9 @@ const DECISION_MODEL_RE = /^DECISION-MODEL (clef-flash|clef-full|jev)$/;
 const SKILL_LINE_RE = /^SKILL ([A-Za-z0-9][A-Za-z0-9-]*\/(?!\.+ )(?![A-Za-z0-9._-]*\.[Gg][Ii][Tt] )[A-Za-z0-9._-]+) ([0-9a-f]{40}) ([A-Za-z0-9._][A-Za-z0-9._-]*(?:\/[A-Za-z0-9._][A-Za-z0-9._-]*)*)$/;
 const SKILL_PATHS_MAX = 100;
 const WORKFLOW_LINE_RE = /^WORKFLOW ([a-z0-9][a-z0-9-]{0,63}) ([a-z0-9][a-z0-9-]{0,63}\.md) ([0-9a-f]{64}) ([0-9a-f]{64})( default)?$/;
+// A shipped workflow file the sensitive key or an edit of `sensitive` changes (PACT-374): its hash in the commit, then the output's.
+const SHIPPED_WORKFLOW_RE = /^SHIPPED-WORKFLOW ([a-z0-9][a-z0-9-]{0,63}) ([0-9a-f]{64}) ([0-9a-f]{64})$/;
+const SENSITIVE_KEPT_RE = /^SENSITIVE-KEPT (?:(inline)|workflow ([a-z0-9][a-z0-9-]{0,63}))$/;
 const WINDOWS_RESERVED_RE = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i;
 const WORKFLOWS_MAX = 12;
 // The pact's default configuration (#183 T4a): the stage folder the renderer
@@ -975,7 +978,9 @@ export const DEFAULT_CONFIG_NAME = 'Level 3 · Full';
  * With a base (PACT-169), one BASE line in a user configuration only; an EDIT,
  * WORKFLOW or SENSITIVE line the base gave ends in default, and needs the
  * BASE line; the digest takes the default's lines after the user's. A
- * SAME-AS-DEFAULT line names a part the user replaces, once.
+ * SAME-AS-DEFAULT line names a part the user replaces, once. SHIPPED-WORKFLOW,
+ * SENSITIVE-KEPT and SENSITIVE-ROUTE lines come only with a sensitive key or an
+ * edit of `sensitive` (PACT-374).
  * `hash` is sha256 over bytes, as hex.
  */
 export function parseRenderLines(lines, { project, hash }) {
@@ -1001,6 +1006,11 @@ export function parseRenderLines(lines, { project, hash }) {
   let decisionModel = null;
   /** @type {boolean | 'default'} The base gave it when 'default' (PACT-169). */
   let sensitive = false;
+  let sensitiveRouteUnshown = false;
+  /** @type {(string | null)[]} The workflows whose own paragraph stayed, null for an inline stage table. */
+  const sensitiveKept = [];
+  /** @type {{ id: string, sourceSha256: string, renderedSha256: string }[]} */
+  const shippedWorkflows = [];
   let commandsAt = -1;
   let commandsOffAt = -1;
   let toolsAt = -1;
@@ -1035,7 +1045,14 @@ export function parseRenderLines(lines, { project, hash }) {
       if (retiredNames.some(r => r.mark === m[1] && r.agent === retired)) refuse('render-retired-twice', 'the renderer reported one retired name twice.');
       retiredNames.push({ mark: m[1], agent: retired });
     } else if ((l === 'SENSITIVE set' || l === 'SENSITIVE set default') && !sensitive) sensitive = l === 'SENSITIVE set' ? true : 'default';
-    else if ((m = BASE_RE.exec(l))) {
+    else if (l === 'SENSITIVE-ROUTE unshown' && !sensitiveRouteUnshown) sensitiveRouteUnshown = true;
+    else if ((m = SENSITIVE_KEPT_RE.exec(l)) && !sensitiveKept.includes(m[2] ?? null)) sensitiveKept.push(m[2] ?? null);
+    else if ((m = SHIPPED_WORKFLOW_RE.exec(l))) {
+      const id = m[1];
+      if (toolsAt < 0 || skillAt >= 0) refuse('render-unknown-line', 'the renderer printed a line the install does not read.');
+      if ([...workflows, ...shippedWorkflows].some(w => w.id === id)) refuse('render-workflow-twice', 'the renderer reported one workflow playbook twice.');
+      shippedWorkflows.push({ id, sourceSha256: m[2], renderedSha256: m[3] });
+    } else if ((m = BASE_RE.exec(l))) {
       if (base) refuse('render-base', 'the renderer reported two bases.');
       base = m[1];
     } else if ((m = SAME_AS_DEFAULT_RE.exec(l))) {
@@ -1053,7 +1070,7 @@ export function parseRenderLines(lines, { project, hash }) {
       skills.push({ repo: m[1], commit: m[2], path: m[3], name: last });
     } else if ((m = WORKFLOW_LINE_RE.exec(l))) {
       if (toolsAt < 0 || skillAt >= 0 || WINDOWS_RESERVED_RE.test(m[1]) || WINDOWS_RESERVED_RE.test(m[2])) refuse('render-unknown-line', 'the renderer printed a line the install does not read.');
-      if (workflows.some(w => w.id === m[1])) refuse('render-workflow-twice', 'the renderer reported one workflow playbook twice.');
+      if ([...workflows, ...shippedWorkflows].some(w => w.id === m[1])) refuse('render-workflow-twice', 'the renderer reported one workflow playbook twice.');
       if (workflows.length >= WORKFLOWS_MAX) refuse('render-workflow-count', `the renderer reported more than ${WORKFLOWS_MAX} workflow playbooks.`);
       const source = m[5] ? 'default' : 'user';
       const hashes = source === 'default' ? defaultBlockHashes : blockHashes;
@@ -1114,6 +1131,7 @@ export function parseRenderLines(lines, { project, hash }) {
   if (commandsOffAt !== commandsAt + 1 || toolsAt !== commandsOffAt + 1) refuse('render-unknown-line', "the renderer's COMMANDS_OFF and TOOLS lines do not follow its COMMANDS line in order.");
   if (commands.some(c => commandsOff.includes(c))) refuse('render-unknown-line', 'the renderer printed a line the install does not read.');
   if (skills.length > SKILL_PATHS_MAX) refuse('render-skill-count', `the renderer reported more than ${SKILL_PATHS_MAX} skill paths.`);
+  if ((shippedWorkflows.length || sensitiveKept.length || sensitiveRouteUnshown) && !sensitive && !edits.has('sensitive')) refuse('render-sensitive', 'the renderer reported a change to the sensitive-work list that no key and no edit asks for.');
   const config = configs[0];
   if (project && config.kind !== 'none') refuse('render-project-config', "the stage's render on a project install read a configuration.");
   if (config.kind === 'none') {
@@ -1137,12 +1155,12 @@ export function parseRenderLines(lines, { project, hash }) {
     const text = `${config.kind} ${config.sha256}\n${part('user')}${base ? `default ${base}\n${part('default')}` : ''}`;
     if (digest !== hash(Buffer.from(text, 'ascii')).slice(0, 12)) refuse('render-digest', "the renderer's configuration digest is missing or does not match the configuration hashes it reported.");
   }
-  return { renderHash, diffHash, config, digest, values, edits, blockHashes, base, defaultBlockHashes, sameAsDefault, retiredNames, retiredSettings, agentSets, commands, commandsKeyPresent, commandsOff, commandsOffKeyPresent, tools, decisionModel, sensitive, workflows, skills };
+  return { renderHash, diffHash, config, digest, values, edits, blockHashes, base, defaultBlockHashes, sameAsDefault, retiredNames, retiredSettings, agentSets, commands, commandsKeyPresent, commandsOff, commandsOffKeyPresent, tools, decisionModel, sensitive, sensitiveKept, sensitiveRouteUnshown, workflows, shippedWorkflows, skills };
 }
 
 /**
  * The renderer's output folder (S6, R9): exactly its rules file and its diff,
- * plus one agent file per AGENT line and one workflow file per WORKFLOW line,
+ * plus one agent file per AGENT line and one workflow file per WORKFLOW or SHIPPED-WORKFLOW line,
  * each a plain file within its cap. `entries` are { name, file, link, size }.
  */
 export function checkRenderOutput(entries, agentNames, workflowIds = []) {
@@ -1157,6 +1175,11 @@ export function checkRenderOutput(entries, agentNames, workflowIds = []) {
 export function checkWorkflowFile(wf, rendered, renderedHash) {
   if (rendered.length > RULES_CAP) refuse('workflow-too-big', 'the rendered workflow playbook is larger than 1 MiB.');
   if (renderedHash !== wf.renderedSha256) refuse('workflow-hash', "the rendered workflow playbook's hash does not match the one the renderer reported.");
+}
+
+/** A shipped workflow file's hash in the commit against the one the renderer read (PACT-374); `committed` is undefined when the commit holds none. */
+export function checkShippedWorkflow(wf, committed) {
+  if (committed !== wf.sourceSha256) refuse('workflow-source-hash', "a shipped workflow playbook the renderer changed is not the commit's.");
 }
 
 /** The hashes the renderer reported against the bytes it left (R9, R10). */
@@ -4743,18 +4766,24 @@ export const SECURITY_PARTS = Object.freeze(['tiers', 'sensitive', 'workflow', '
 export function securityDefaultsLine(parsed, record) {
   const parts = SECURITY_PARTS.filter(p => parsed.edits.has(p) || (p === 'workflow' && parsed.workflows.length > 0) || (p === 'sensitive' && parsed.sensitive));
   if (!parts.length) return null;
+  // The sensitive-work list stands in the workflow files, not in the rules file (PACT-374).
+  const where = [
+    ...(parts.some(p => p !== 'sensitive') ? ['those parts in the rendered rules file'] : []),
+    ...(parts.includes('sensitive') || parts.includes('workflow') ? ["the workflow files' changes in config.diff"] : []),
+  ];
+  const read = `read ${where.join(', and ')}${where.length > 1 ? ',' : ''} before you install`;
   if (parsed.config.kind === 'default') {
     // The record holds the default's digest, and no configuration file, when the last install rendered the default.
     const lastDefault = record && record.digest && !record.config.size;
     const was = !record ? 'No install is recorded to compare with' : !lastDefault ? 'The last install did not render the pact\'s default' : record.digest === parsed.digest ? 'The default is unchanged since the last install' : 'The default CHANGED since the last install';
-    return `WARN: SECURITY DEFAULTS: you have no configuration of your own, so the pact's default configuration (${DEFAULT_CONFIG_NAME}) renders; it edits ${parts.join(', ')}, which changes the pact's security defaults; read those parts in the rendered rules file before you install. ${was}.`;
+    return `WARN: SECURITY DEFAULTS: you have no configuration of your own, so the pact's default configuration (${DEFAULT_CONFIG_NAME}) renders; it edits ${parts.join(', ')}, which changes the pact's security defaults; ${read}. ${was}.`;
   }
   const since = !record ? 'no install is recorded to compare with' : configStale(configNow(parsed), record.config) ? 'the configuration CHANGED since the last install' : 'the configuration is unchanged since the last install';
   // With a base (PACT-169), each part names where it comes from.
   const fromDefault = p => (p === 'workflow' ? parsed.workflows.length > 0 && parsed.workflows.every(w => w.source === 'default') && !parsed.edits.has(p) : p === 'sensitive' && !parsed.edits.has(p) ? parsed.sensitive === 'default' : parsed.edits.get(p)?.source === 'default');
   const named = parsed.base ? parts.map(p => (fromDefault(p) ? `${p} (default)` : p)) : parts;
   const who = parsed.base ? `the user configuration, with the pact's default (${DEFAULT_CONFIG_NAME}) as its base,` : 'the user configuration';
-  return `WARN: SECURITY DEFAULTS: ${who} edits ${named.join(', ')}, which changes the pact's security defaults; read those parts in the rendered rules file before you install. ${since[0].toUpperCase()}${since.slice(1)}.`;
+  return `WARN: SECURITY DEFAULTS: ${who} edits ${named.join(', ')}, which changes the pact's security defaults; ${read}. ${since[0].toUpperCase()}${since.slice(1)}.`;
 }
 
 /**
@@ -4820,6 +4849,16 @@ export function configBlock(parsed, rulesHash, record, ids = []) {
   if (parsed.sensitive) out.push(`  WARN: ${by(parsed.sensitive === 'default' ? 'default' : 'user')} sets the sensitive list and route.`);
   if (parsed.edits.get('sensitive')?.op === 'replace') out.push("  WARN: the sensitive part is your own copy of its text, so a change to the pact's wording doesn't reach it; build your Scriptorium page again and save from it to keep your list and route as settings instead.");
   for (const w of parsed.workflows) out.push(`  WARN: ${by(w.source)} sets workflow playbook ${w.id}.`);
+  for (const w of parsed.shippedWorkflows) out.push(`  the sensitive-work list changes the shipped workflow playbook ${w.id}: sha256 ${w.renderedSha256}`);
+  if (parsed.sensitiveKept.length) {
+    const kept = parsed.sensitiveKept.map(id => (id === null ? 'the inline stage table' : `workflow playbook ${id}`));
+    out.push(`  WARN: your sensitive-work settings don't reach ${kept.join(', ')}: the text there holds a "Sensitive work:" paragraph of its own.`);
+    out.push('  NEXT: to let them in, take that paragraph out of the block file; to keep it, do nothing.');
+  }
+  if (parsed.sensitiveRouteUnshown) {
+    out.push("  WARN: the sensitive key sets a plan, build or stage that the Software Delivery playbook's stage table doesn't show, so a session never sees it.");
+    out.push('  NEXT: build your Scriptorium page again; if you set a stage, move the later security offer to that stage; then save, which writes the table to match.');
+  }
   // A block that copies the default's (PACT-169) keeps the default's later changes out.
   for (const m of parsed.sameAsDefault) out.push(`  NOTE: ${m}: your block is a copy of the pact's default, so the default's later changes don't reach it; save from your Scriptorium page to follow the default instead.`);
   for (const [name, a] of parsed.agentSets) out.push(`  WARN: the user configuration sets ${name} to \`${a.model}\`, ${a.effort} effort.`);

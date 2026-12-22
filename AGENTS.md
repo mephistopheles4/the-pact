@@ -151,17 +151,16 @@ This section covers installing the pact itself, not other packages or tools.
      or the read before posting; and the posting procedure read before any
      post. A lens offer and the tier are checkpoints.
   2. **The sensitive-work default:** the list (auth, crypto and data
-     migrations), read narrowly and literally — direct work on that surface,
-     not tangential local logic — that Claude looks for only by label match,
-     and the sensitive route it must recommend, with a one-line why, in its
-     tier proposal whenever work matches, and, if I don't take it, the
-     security pair offered once more at Test on a list match; an offer I
-     haven't answered stays open in every hand-off and in the result, and a
-     list match found later is said at the next hand-off and never dropped
-     until I answer. The route and that offer are checkpoints. A session's own
-     pick on a list match takes the route and the offer at Test. Labels under "Sensitive work"
-     in a project's instructions are added to the list there; a project never
-     takes one away.
+     migrations) stands above each shipped workflow file's stage table, and
+     covers work directly on a label, not work that only touches it. When work
+     matches, the tier proposal says which label and why, and recommends the
+     sensitive route. Software Delivery and Social Media Post offer the
+     security pair on the route. When I don't take the route, the pair is
+     offered once: at Test in Software Delivery, at Polish & Check in Social
+     Media Post and at Check in Website.
+     The route and that offer are checkpoints. A session's own pick on a list
+     match takes both. Labels under "Sensitive work" in a project's
+     instructions are added to the list there; a project never takes one away.
 - **A rule added to or changed in the rules file carries its reason** in
   [`docs/rule-reasons.md`](docs/rule-reasons.md): the gap no other guardrail
   covers (Claude Code, the threat model, the poster, the cleaner, the gate,

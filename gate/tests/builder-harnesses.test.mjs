@@ -22,7 +22,7 @@ const plain = v => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
 
 /** The page's own functions, run with no document; what they return is cloned into this realm. */
 function logic(page = PAGE) {
-  const names = ['PACT', 'initialState', 'buildFiles', 'keepFolderKeys', 'harnessList', 'setHarnessIn', 'setHarnessModel', 'addHarness', 'removeHarness', 'receives', 'problems', 'touchedAgents', 'startState', 'changesOf', 'builderWith', 'setAgentModel', 'agentTable', 'across', 'acrossTable', 'knownModels'];
+  const names = ['PACT', 'shownPlaybooks', 'initialState', 'buildFiles', 'keepFolderKeys', 'harnessList', 'setHarnessIn', 'setHarnessModel', 'addHarness', 'removeHarness', 'receives', 'problems', 'touchedAgents', 'startState', 'changesOf', 'builderWith', 'setAgentModel', 'agentTable', 'across', 'acrossTable', 'knownModels'];
   const got = vm.runInContext(`${scriptOf(page)}\n;({ ${names.join(', ')} });`, vm.createContext({ TextEncoder }));
   // A state stays the page realm's object, so each setter changes it in place.
   return Object.fromEntries(Object.entries(got).map(([k, v]) => [k, typeof v !== 'function' ? plain(v) : k === 'initialState' || k === 'startState' ? v : (...a) => plain(v(...a))]));
@@ -163,7 +163,9 @@ function installerRenders(t, state) {
   const cfg = JSON.parse(files[0].text);
   const off = new Set(cfg.commandsOff ?? []);
   const on = ['help', 'scriptorium', 'scry', 'finis', 'decipher', 'trace', 'banish', 'chronicle', 'inscribe', 'winnow', 'augur'].filter(c => !off.has(c));
-  return { harnesses, rendered, listed: new Set([...on, ...(cfg.commands ?? []), 'scriptorium']) };
+  // An untouched workflow file has no output: the install copies the shipped one.
+  const workflows = id => readFileSync([join(out, `workflow-${id}.md`), join(REPO, 'pact', 'workflows', `${id}.md`)].find(p => existsSync(p)), 'utf8');
+  return { harnesses, rendered, workflows, listed: new Set([...on, ...(cfg.commands ?? []), 'scriptorium']) };
 }
 
 /** The installer's renders for one harness, keyed by where the page says each file goes. */
@@ -252,6 +254,9 @@ for (const [name, edit] of SHOWN_STATES) {
       assert.ok(want[`~/${h.rules.path}`], `${h.id} has rules`);
       assert.deepEqual(shownFiles(s, h.id), want, h.id);
     }
+    // PACT-374 C8: the workflow files too, the sensitive-work list in them.
+    assert.deepEqual(L.shownPlaybooks(s).map(b => b.id), ['software-delivery', 'social-media-post', 'website']);
+    for (const b of L.shownPlaybooks(s)) assert.equal(b.text, real.workflows(b.id), b.id);
   });
 }
 
