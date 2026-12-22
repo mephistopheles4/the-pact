@@ -773,7 +773,8 @@ export function parseRecord(text) {
   // PACT-254 S5.2: the keys the install wrote into Codex's config.toml, each with its value.
   const codexEnv = Object.fromEntries([...IDENTITY_ENV_KNOWN, CODEX_LOGIN_KEY].flatMap(k => entries.filter(e => e.path === CODEX_CONFIG_REL && e.key === codexKeyName(k) && typeof e.value === 'string').slice(0, 1).map(e => [k, e.value])));
   // PACT-360 (H5): the ~/.pact/handoffs path the install added to Codex's writable_roots, if any.
-  const codexHandoffs = entries.find((/** @type {{ path: string, key: string, value: unknown }} */ e) => isCodexHandoffsEntry(e) && typeof e.value === 'string')?.value ?? null;
+  const codexHandoffs = entries.find((/** @type {{ path: string, key: string, value: unknown }} */ e) => e.path === CODEX_CONFIG_REL && e.key === CODEX_HANDOFFS_KEY && typeof e.value === 'string')?.value ?? null;
+  const codexHandoffsCreatedTable = entries.some((/** @type {{ path: string, key: string, value: unknown }} */ e) => e.path === CODEX_CONFIG_REL && e.key === CODEX_HANDOFFS_TABLE_KEY && e.value === true);
   const recordedWindow = entries.find(e => e.key === 'autoCompactWindow')?.value;
   return {
     harnesses: harnesses.map(h => ({ ...h })),
@@ -787,6 +788,7 @@ export function parseRecord(text) {
     identityEnv,
     codexEnv,
     codexHandoffs,
+    codexHandoffsCreatedTable,
     // PACT-351 S2: POSIX read_file(...) entries previously written into Antigravity's config.
     antigravityRead: entries.filter(e => isAntigravityReadEntry(e) && typeof e.value === 'string').map(e => e.value),
     // Every ask rule the pact recorded, the cleaner's and the terminal rule (PACT-240); each plan filters it by its own list.
@@ -4386,30 +4388,92 @@ export function codexEnvPlan(text, { on, recorded, wanted }) {
   return { next: bom + out.flat().join('') + tail, set, drop: leaving, record: on ? record : {}, refusal: null };
 }
 
-/** The table and record key for Codex's `~/.pact/handoffs` writable root (PACT-360, H5). */
+/** The table and record keys for Codex's `~/.pact/handoffs` writable root (PACT-360, H5). */
 export const CODEX_HANDOFFS_TABLE = 'sandbox_workspace_write';
 export const CODEX_HANDOFFS_KEY = `${CODEX_HANDOFFS_TABLE}.writable_roots`;
-/** Whether a record entry is the pact's Codex writable root for `~/.pact/handoffs`. @param {{ path: string, key: string }} e */
-export const isCodexHandoffsEntry = e => e.path === CODEX_CONFIG_REL && e.key === CODEX_HANDOFFS_KEY;
+export const CODEX_HANDOFFS_TABLE_KEY = `${CODEX_HANDOFFS_TABLE}.created`;
+/** Whether a record entry is the pact's Codex writable root (or its created-table marker) for `~/.pact/handoffs`. @param {{ path: string, key: string }} e */
+export const isCodexHandoffsEntry = e => e.path === CODEX_CONFIG_REL && (e.key === CODEX_HANDOFFS_KEY || e.key === CODEX_HANDOFFS_TABLE_KEY);
+
+/** Insert a TOML string item into an existing `TOMLArray` node using character ranges, preserving every other byte (quotes, comments, formatting).
+ * @param {string} body @param {any} arrayNode @param {string} itemLiteral @param {string} eol
+ */
+function insertIntoTomlArray(body, arrayNode, itemLiteral, eol) {
+  const [start, end] = arrayNode.range;
+  const elements = arrayNode.elements;
+  if (elements.length === 0) {
+    const inner = body.slice(start + 1, end - 1);
+    if (inner.trim() === '') return body.slice(0, start + 1) + itemLiteral + body.slice(end - 1);
+    const eolIdx = body.lastIndexOf('\n', end - 1);
+    const indent = eolIdx >= 0 ? (body.slice(eolIdx + 1, end - 1).match(/^[ \t]*/) ?? [''])[0] : '';
+    return body.slice(0, end - 1) + `${indent}  ${itemLiteral},${eol}` + body.slice(end - 1);
+  }
+  const lastEl = elements[elements.length - 1];
+  const isMultiLine = body.slice(start, end).includes('\n');
+  if (!isMultiLine) {
+    const between = body.slice(lastEl.range[1], end - 1);
+    const commaAt = between.indexOf(',');
+    if (commaAt >= 0) {
+      const at = lastEl.range[1] + commaAt + 1;
+      return body.slice(0, at) + ` ${itemLiteral}` + body.slice(at);
+    }
+    return body.slice(0, lastEl.range[1]) + `, ${itemLiteral}` + body.slice(lastEl.range[1]);
+  }
+  const lineStart = body.lastIndexOf('\n', lastEl.range[0] - 1) + 1;
+  const indent = (body.slice(lineStart, lastEl.range[0]).match(/^[ \t]*/) ?? [''])[0];
+  const eolIdx = body.indexOf('\n', lastEl.range[1]);
+  const lineAfterEl = body.slice(lastEl.range[1], eolIdx >= 0 ? eolIdx : end - 1);
+  const codeAfterEl = lineAfterEl.split('#')[0];
+  const needsComma = !codeAfterEl.includes(',');
+  let result = body;
+  const insertLineAt = eolIdx >= 0 ? eolIdx + 1 : end - 1;
+  result = result.slice(0, insertLineAt) + `${indent}${itemLiteral},${eol}` + result.slice(insertLineAt);
+  if (needsComma) {
+    result = result.slice(0, lastEl.range[1]) + ',' + result.slice(lastEl.range[1]);
+  }
+  return result;
+}
+
+/** Remove the element matching `value` from an existing `TOMLArray` node using character ranges, preserving every other byte.
+ * @param {string} body @param {any} arrayNode @param {string} value
+ */
+function removeFromTomlArray(body, arrayNode, value) {
+  const elements = arrayNode.elements;
+  const idx = elements.findIndex((/** @type {any} */ el) => tomlPlainString(el) === value);
+  if (idx < 0 || elements.length <= 1) return null;
+  const el = elements[idx];
+  const lineStart = body.lastIndexOf('\n', el.range[0] - 1) + 1;
+  const eolIdx = body.indexOf('\n', el.range[1]);
+  const lineEnd = eolIdx >= 0 ? eolIdx + 1 : body.length;
+  const sharesLine = elements.some((/** @type {any} */ other, /** @type {number} */ i) => i !== idx && other.range[0] < lineEnd && other.range[1] > lineStart);
+  if (!sharesLine && body.slice(lineStart, el.range[0]).trim() === '' && body.slice(el.range[1], lineEnd).split('#')[0].replace(',', '').trim() === '') {
+    return body.slice(0, lineStart) + body.slice(lineEnd);
+  }
+  if (idx < elements.length - 1) {
+    return body.slice(0, el.range[0]) + body.slice(elements[idx + 1].range[0]);
+  }
+  return body.slice(0, elements[idx - 1].range[1]) + body.slice(el.range[1]);
+}
 
 /**
  * The plan for `~/.pact/handoffs` in Codex's `[sandbox_workspace_write].writable_roots` (PACT-360, Option (a)):
  * `next` (new file text or undefined), `action` ('added' | 'removed' | null), `record` (the path string the pact
- * added, or null), and `refusal` ({ rule, why } | null). Preserves every existing user entry and every other byte.
- * If the user already listed `path` themselves, leaves it alone and records null so uninstall never removes it.
+ * added, or null), `createdTable` (true only when the pact created the `[sandbox_workspace_write]` header), and
+ * `refusal` ({ rule, why } | null). Preserves every existing user entry (including single-quoted entries holding
+ * double quotes) and every other byte (comments, formatting, line endings). Validates the planned text by parsing it
+ * back as TOML before returning.
  * @param {string | null} text config.toml's text, null when there is none
- * @param {{ on: boolean, recorded: string | null, path: string }} opts
+ * @param {{ on: boolean, recorded: string | null, path: string, createdTable?: boolean }} opts
  */
-export function codexHandoffsPlan(text, { on, recorded, path }) {
-  /** @type {{ next: string | undefined, action: 'added' | 'removed' | null, record: string | null, refusal: { rule: string, why: string } | null }} */
-  const unchanged = { next: undefined, action: null, record: null, refusal: null };
+export function codexHandoffsPlan(text, { on, recorded, path, createdTable = false }) {
+  /** @type {{ next: string | undefined, action: 'added' | 'removed' | null, record: string | null, createdTable: boolean, refusal: { rule: string, why: string } | null }} */
+  const unchanged = { next: undefined, action: null, record: null, createdTable: false, refusal: null };
   /** @param {string} rule @param {string} why */
-  const refusal = (rule, why) => ({ ...unchanged, record: recorded, refusal: { rule, why } });
+  const refusal = (rule, why) => ({ ...unchanged, record: recorded, createdTable, refusal: { rule, why } });
   if (!on && (text === null || recorded === null)) return unchanged;
   const src = text ?? '';
   const bom = src.startsWith('\uFEFF') ? '\uFEFF' : '';
   const body = src.slice(bom.length);
-  const lines = body.split(/(?<=\n)/).filter(l => l !== '');
   const eol = /\r\n/.test(src) ? '\r\n' : '\n';
   const parsers = tomlParsers();
   if (parsers === null) return refusal('codex-handoffs-deps', `the TOML parser in the pact's packages would not load, so the install can't read ${CODEX_CONFIG_REL}.`);
@@ -4424,12 +4488,13 @@ export function codexHandoffsPlan(text, { on, recorded, path }) {
   stmts.forEach((s, i) => {
     if (!isTable(s)) return;
     if (s.kind === 'kv' && s.path.length === 1) return void otherForm.push(CODEX_HANDOFFS_TABLE);
+    if (tableHeaderAt < 0 && s.kind === 'kv' && s.path.length >= 2) return void otherForm.push(s.path.join('.'));
     if (s.path[1] !== 'writable_roots') return;
     if (s.kind === 'kv' && s.path.length === 2 && tableHeaderAt >= 0 && i > tableHeaderAt && !stmts.slice(tableHeaderAt + 1, i).some(x => x.kind !== 'kv')) rootsStmt = s;
     else otherForm.push(CODEX_HANDOFFS_KEY);
   });
   if (on && otherForm.length) {
-    return refusal('codex-handoffs-shape', `${CODEX_CONFIG_REL} sets ${otherForm[0]} other than as a writable_roots list under [${CODEX_HANDOFFS_TABLE}], so the install can't add the hand-offs folder there.`);
+    return refusal('codex-handoffs-shape', `${CODEX_CONFIG_REL} sets ${otherForm[0]} other than under a [${CODEX_HANDOFFS_TABLE}] table header, so the install can't add the hand-offs folder there.`);
   }
   const existing = rootsStmt ? tomlStringArray(rootsStmt.value) : [];
   if (rootsStmt && existing === null) {
@@ -4437,42 +4502,85 @@ export function codexHandoffsPlan(text, { on, recorded, path }) {
     return unchanged;
   }
   const currentList = existing ?? [];
-  const formatArray = arr => `writable_roots = [${arr.map(v => tomlString(v)).join(', ')}]${eol}`;
-  const out = lines.map(l => [l]);
+
+  /** Verify planned TOML parses cleanly and holds the exact expected list of roots.
+   * @param {string} nextBody @param {string[]} expected @param {string | null} forbidden
+   */
+  const verifyPlanned = (nextBody, expected, forbidden) => {
+    const reparsed = tomlStatements(nextBody, parsers);
+    if ('unreadable' in reparsed) return refusal('codex-handoffs-unreadable', `${CODEX_CONFIG_REL} would become invalid TOML after updating ${CODEX_HANDOFFS_KEY}.`);
+    const hdr = reparsed.stmts.findIndex(s => s.kind === 'header' && s.path.length === 1 && s.path[0] === CODEX_HANDOFFS_TABLE);
+    const kv = reparsed.stmts.find((s, i) => s.kind === 'kv' && s.path.length === 2 && s.path[0] === CODEX_HANDOFFS_TABLE && s.path[1] === 'writable_roots' && hdr >= 0 && i > hdr && !reparsed.stmts.slice(hdr + 1, i).some(x => x.kind !== 'kv'));
+    const got = kv ? tomlStringArray(kv.value) : [];
+    if (got === null) return refusal('codex-handoffs-shape', `${CODEX_CONFIG_REL}'s ${CODEX_HANDOFFS_KEY} would not read back as a list of plain strings.`);
+    if (expected.some(item => !got.includes(item))) return refusal('codex-handoffs-shape', `${CODEX_CONFIG_REL}'s ${CODEX_HANDOFFS_KEY} would not contain all expected entries after the edit.`);
+    if (forbidden !== null && got.includes(forbidden)) return refusal('codex-handoffs-shape', `${CODEX_CONFIG_REL}'s ${CODEX_HANDOFFS_KEY} would still contain the removed entry.`);
+    return null;
+  };
+
   if (on) {
-    if (tomlString(path) === null) return refusal('codex-handoffs-value', `the hand-offs path holds a quote or a control character, so it can't be written into ${CODEX_CONFIG_REL}.`);
+    const itemLiteral = tomlString(path);
+    if (itemLiteral === null) return refusal('codex-handoffs-value', `the hand-offs path holds a quote or a control character, so it can't be written into ${CODEX_CONFIG_REL}.`);
     const alreadyHas = currentList.includes(path);
     const hasOldRecorded = recorded !== null && recorded !== path && currentList.includes(recorded);
     if (alreadyHas && !hasOldRecorded) {
-      return { next: undefined, action: null, record: recorded === path ? path : null, refusal: null };
+      return { next: undefined, action: null, record: recorded === path ? path : null, createdTable: recorded === path ? createdTable : false, refusal: null };
     }
-    const nextList = [...currentList.filter(v => !(hasOldRecorded && v === recorded))];
-    if (!alreadyHas) nextList.push(path);
-    let tail = '';
-    if (rootsStmt) {
-      out[rootsStmt.from] = [formatArray(nextList)];
-      for (let i = rootsStmt.from + 1; i <= rootsStmt.to; i++) out[i] = [];
-    } else if (tableHeaderAt >= 0) {
-      const header = stmts[tableHeaderAt];
-      const next = stmts.slice(tableHeaderAt + 1).find(s => s.kind !== 'kv');
-      const last = [...stmts.slice(tableHeaderAt + 1, next ? stmts.indexOf(next) : stmts.length)].pop() ?? header;
-      const at = last.to;
-      if (!/\n$/.test(lines[at])) out[at] = [...out[at].slice(0, -1), `${out[at].at(-1) ?? ''}${eol}`];
-      out[at] = [...out[at], formatArray(nextList)];
-    } else {
-      const rawBody = lines.join('');
-      tail = `${rawBody === '' || /\n$/.test(rawBody) ? '' : eol}${rawBody.trim() === '' ? '' : eol}[${CODEX_HANDOFFS_TABLE}]${eol}${formatArray(nextList)}`;
+    let nextBody = body;
+    let nextCreatedTable = createdTable;
+    if (hasOldRecorded && rootsStmt) {
+      const removed = removeFromTomlArray(nextBody, rootsStmt.value, /** @type {string} */ (recorded));
+      if (removed !== null) nextBody = removed;
+      else {
+        const lines = nextBody.split(/(?<=\n)/).filter(l => l !== '');
+        const out = lines.map(l => [l]);
+        for (let i = rootsStmt.from; i <= rootsStmt.to; i++) out[i] = [];
+        nextBody = out.flat().join('');
+        rootsStmt = null;
+      }
+      if (!alreadyHas && rootsStmt !== null) {
+        const reRead = tomlStatements(nextBody, parsers);
+        if ('unreadable' in reRead) return refusal('codex-handoffs-unreadable', `${CODEX_CONFIG_REL} became unreadable while replacing ${CODEX_HANDOFFS_KEY}.`);
+        const hdr = reRead.stmts.findIndex(s => s.kind === 'header' && s.path.length === 1 && s.path[0] === CODEX_HANDOFFS_TABLE);
+        rootsStmt = reRead.stmts.find((s, i) => s.kind === 'kv' && s.path.length === 2 && s.path[0] === CODEX_HANDOFFS_TABLE && s.path[1] === 'writable_roots' && hdr >= 0 && i > hdr && !reRead.stmts.slice(hdr + 1, i).some(x => x.kind !== 'kv')) ?? null;
+      }
     }
-    return { next: bom + out.flat().join('') + tail, action: 'added', record: path, refusal: null };
+    if (!alreadyHas) {
+      if (rootsStmt) {
+        nextBody = insertIntoTomlArray(nextBody, rootsStmt.value, itemLiteral, eol);
+      } else if (tableHeaderAt >= 0) {
+        const lines = nextBody.split(/(?<=\n)/).filter(l => l !== '');
+        const out = lines.map(l => [l]);
+        const header = stmts[tableHeaderAt];
+        const next = stmts.slice(tableHeaderAt + 1).find(s => s.kind !== 'kv');
+        const last = [...stmts.slice(tableHeaderAt + 1, next ? stmts.indexOf(next) : stmts.length)].pop() ?? header;
+        const at = last.to;
+        if (!/\n$/.test(lines[at])) out[at] = [...out[at].slice(0, -1), `${out[at].at(-1) ?? ''}${eol}`];
+        out[at] = [...out[at], `writable_roots = [${itemLiteral}]${eol}`];
+        nextBody = out.flat().join('');
+        nextCreatedTable = false;
+      } else {
+        nextBody = `${nextBody}${nextBody === '' || /\n$/.test(nextBody) ? '' : eol}${nextBody.trim() === '' ? '' : eol}[${CODEX_HANDOFFS_TABLE}]${eol}writable_roots = [${itemLiteral}]${eol}`;
+        nextCreatedTable = true;
+      }
+    }
+    const expected = [...currentList.filter(v => !(hasOldRecorded && v === recorded))];
+    if (!expected.includes(path)) expected.push(path);
+    const bad = verifyPlanned(nextBody, expected, hasOldRecorded ? recorded : null);
+    if (bad) return bad;
+    return { next: bom + nextBody, action: 'added', record: path, createdTable: nextCreatedTable, refusal: null };
   }
-  if (!rootsStmt || recorded === null || !currentList.includes(recorded)) return { next: undefined, action: null, record: null, refusal: null };
-  const nextList = currentList.filter(v => v !== recorded);
-  if (nextList.length) {
-    out[rootsStmt.from] = [formatArray(nextList)];
-    for (let i = rootsStmt.from + 1; i <= rootsStmt.to; i++) out[i] = [];
+
+  if (!rootsStmt || recorded === null || !currentList.includes(recorded)) return unchanged;
+  let nextBody = body;
+  if (currentList.length > 1) {
+    const removed = removeFromTomlArray(nextBody, rootsStmt.value, recorded);
+    nextBody = removed ?? nextBody;
   } else {
+    const lines = nextBody.split(/(?<=\n)/).filter(l => l !== '');
+    const out = lines.map(l => [l]);
     for (let i = rootsStmt.from; i <= rootsStmt.to; i++) out[i] = [];
-    if (tableHeaderAt >= 0) {
+    if (createdTable && tableHeaderAt >= 0) {
       const header = stmts[tableHeaderAt];
       const next = stmts.slice(tableHeaderAt + 1).find(s => s.kind !== 'kv');
       const end = next ? next.from : lines.length;
@@ -4483,8 +4591,12 @@ export function codexHandoffsPlan(text, { on, recorded, path }) {
         for (let i = from; i < end; i++) out[i] = [];
       }
     }
+    nextBody = out.flat().join('');
   }
-  return { next: bom + out.flat().join(''), action: 'removed', record: null, refusal: null };
+  const expected = currentList.filter(v => v !== recorded);
+  const bad = verifyPlanned(nextBody, expected, recorded);
+  if (bad) return bad;
+  return { next: bom + nextBody, action: 'removed', record: null, createdTable: false, refusal: null };
 }
 
 /** The old builder agents' paths in Claude Code's agents folder, which a first install deletes (#262). */

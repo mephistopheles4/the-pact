@@ -727,6 +727,7 @@ async function main() {
   const codexTaken = taken.some(h => h.id === 'codex');
   const codexHandoffsOn = codexTaken && window > 0;
   const codexHandoffsRecorded = record ? record.codexHandoffs : null;
+  const codexHandoffsCreatedTable = record ? record.codexHandoffsCreatedTable : false;
   const handoffsDir = join(home, core.NEUTRAL_REL, 'handoffs');
   const configState = io.liveState(policyFile);
   if (codexEnvOn && (linkIn(core.CODEX_CONFIG_REL) || (configState.exists && !configState.file))) throw refusal('codex-env-link', `${core.CODEX_CONFIG_REL} is not a plain file (a link, or a folder), so the install can't write Codex's gh environment into it.`);
@@ -742,13 +743,14 @@ async function main() {
   const policyText = policyMarked && policyBytes !== null ? core.withoutShellPolicy(policyBytes) : undefined;
   const codexPlan = core.codexEnvPlan(policyText ?? configText, { on: codexEnvOn, recorded: codexRecorded, wanted: codexEnvOn ? core.identityEnvWanted(home, 'codex') : new Map() });
   if (codexPlan.refusal) throw refusal(codexPlan.refusal.rule, codexPlan.refusal.why);
-  const handoffsPlan = core.codexHandoffsPlan(codexPlan.next ?? policyText ?? configText, { on: codexHandoffsOn, recorded: codexHandoffsRecorded, path: handoffsDir });
+  const handoffsPlan = core.codexHandoffsPlan(codexPlan.next ?? policyText ?? configText, { on: codexHandoffsOn, recorded: codexHandoffsRecorded, path: handoffsDir, createdTable: codexHandoffsCreatedTable });
   if (handoffsPlan.refusal) throw refusal(handoffsPlan.refusal.rule, handoffsPlan.refusal.why);
   const policyNext = handoffsPlan.next ?? codexPlan.next ?? policyText;
   const policyWill = policyNext !== undefined;
-  const codexEntriesFor = (rec, handoffsRec) => [
+  const codexEntriesFor = (rec, handoffsRec, createdTable) => [
     ...Object.entries(rec).map(([k, v]) => ({ harness: 'codex', path: core.CODEX_CONFIG_REL, key: core.codexKeyName(k), value: v, sha256: io.sha256(core.canonical(v)) })),
     ...(handoffsRec !== null ? [{ harness: 'codex', path: core.CODEX_CONFIG_REL, key: core.CODEX_HANDOFFS_KEY, value: handoffsRec, sha256: io.sha256(core.canonical(handoffsRec)) }] : []),
+    ...(handoffsRec !== null && createdTable ? [{ harness: 'codex', path: core.CODEX_CONFIG_REL, key: core.CODEX_HANDOFFS_TABLE_KEY, value: true, sha256: io.sha256(core.canonical(true)) }] : []),
   ];
   // PACT-186 S2.5: what the gh environment's keys and files do in this run.
   const ghKey = k => core.GH_ENV_KEYS.includes(k);
@@ -825,7 +827,7 @@ async function main() {
   // An agent the record lists that is now yours needs the record rewritten without it.
   const yoursListed = record ? p.yours.some(rel => record.files.some(e => e.path === rel)) : false;
   const linksWill = links.add.length || links.remove.length || (record && record.links.length !== links.keep.length);
-  const nothing = !(p.overwrite.length || p.add.length || p.delete.length || linksWill || settingsWill || hooksWill.length || policyWill || policyMarked || removals.length || cleanerWill || agConfigWill || agCliWill || agAclPending.length > 0 || placeholderFor.size || JSON.stringify(codexPlan.record) !== JSON.stringify(codexRecorded) || handoffsPlan.record !== codexHandoffsRecorded || stale || yoursListed || !record);
+  const nothing = !(p.overwrite.length || p.add.length || p.delete.length || linksWill || settingsWill || hooksWill.length || policyWill || policyMarked || removals.length || cleanerWill || agConfigWill || agCliWill || agAclPending.length > 0 || placeholderFor.size || JSON.stringify(codexPlan.record) !== JSON.stringify(codexRecorded) || handoffsPlan.record !== codexHandoffsRecorded || handoffsPlan.createdTable !== codexHandoffsCreatedTable || stale || yoursListed || !record);
 
   // One block per harness, the pact's own files first.
   for (const l of harnessLines(choice)) say(l);
@@ -954,7 +956,7 @@ async function main() {
   const linksNow = new Map([...links.keep, ...links.remove].map(linkOf));
   let entriesNow = claudeRecorded;
   // Codex's gh environment entries and ~/.pact/handoffs writable root: the last install's until config.toml is written.
-  let codexNow = codexEntriesFor(codexRecorded, codexHandoffsRecorded);
+  let codexNow = codexEntriesFor(codexRecorded, codexHandoffsRecorded, codexHandoffsCreatedTable);
   // Each hooks file's entries: the last install's until it is written, or at once when it needs no write.
   const hookEntries = new Map(hooks.map(f => [f.path, f.changed ? f.recorded : f.entries]));
   // Antigravity's POSIX read_file entries: keep the last install's when config.json is skipped or until it is written.
@@ -1008,8 +1010,9 @@ async function main() {
   // PACT-254 S5.2: Codex's config.toml, written once: before the files when its gh environment only leaves, so
   // GH_CONFIG_DIR never names a missing folder, and after them otherwise.
   const writeConfig = () => {
+    if (codexHandoffsOn) mkdirSync(handoffsDir, { recursive: true });
     io.writeReplacing(policyFile, policyNext);
-    codexNow = codexEntriesFor(codexPlan.record, handoffsPlan.record);
+    codexNow = codexEntriesFor(codexPlan.record, handoffsPlan.record, handoffsPlan.createdTable);
     writeRecord();
     say(policyText !== undefined ? core.SHELL_POLICY_APPLY_LINE : `merged ${core.CODEX_CONFIG_REL}`);
   };
@@ -1096,7 +1099,8 @@ async function main() {
   for (const f of hooks.filter(f => f.sessionTrust)) say(core.CODEX_HOOKS_TRUST_LINE);
   if (policyWill && !configEarly) writeConfig();
   else if (!policyWill) {
-    codexNow = codexEntriesFor(codexPlan.record, handoffsPlan.record);
+    if (codexHandoffsOn) mkdirSync(handoffsDir, { recursive: true });
+    codexNow = codexEntriesFor(codexPlan.record, handoffsPlan.record, handoffsPlan.createdTable);
     writeRecord();
   }
   // PACT-351 S2: grant Windows AppContainer RX/X ACLs after settings, hooks, and Codex config are written

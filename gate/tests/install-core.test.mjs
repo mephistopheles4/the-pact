@@ -2413,12 +2413,67 @@ test('PACT-360 C6: codexHandoffsPlan adds, preserves, removes, and refuses unsup
   assert.deepEqual([untouched.action, untouched.record, untouched.next], [null, null, undefined]);
 
   // Empty table created by the pact is removed cleanly on off.
-  const emptyTable = core.codexHandoffsPlan(fresh.next, { on: false, recorded: path, path });
+  assert.equal(fresh.createdTable, true);
+  const emptyTable = core.codexHandoffsPlan(fresh.next, { on: false, recorded: path, path, createdTable: true });
   assert.equal(emptyTable.action, 'removed');
   assert.equal(emptyTable.next, 'model = "gpt-5"\n');
+  assert.equal(emptyTable.createdTable, false);
 
-  // Unsupported TOML shapes refuse with a rule that has a NEXT: line.
-  for (const bad of ['sandbox_workspace_write = { writable_roots = [] }\n', 'sandbox_workspace_write.writable_roots = []\n', '[sandbox_workspace_write]\nwritable_roots = "not-a-list"\n']) {
+  // Pre-existing empty [sandbox_workspace_write] header owned by the user is kept on removal.
+  const userEmpty = 'model = "gpt-5"\n\n[sandbox_workspace_write]\n';
+  const addedIntoUserEmpty = core.codexHandoffsPlan(userEmpty, { on: true, recorded: null, path });
+  assert.equal(addedIntoUserEmpty.action, 'added');
+  assert.equal(addedIntoUserEmpty.createdTable, false);
+  const removedFromUserEmpty = core.codexHandoffsPlan(addedIntoUserEmpty.next, { on: false, recorded: path, path, createdTable: false });
+  assert.equal(removedFromUserEmpty.action, 'removed');
+  assert.equal(removedFromUserEmpty.next, userEmpty);
+
+  // User entry holding a double quote (single-quoted literal TOML string) is preserved verbatim.
+  const quotedUser = `[sandbox_workspace_write]\nwritable_roots = ['/we"ird']\n`;
+  const withQuoted = core.codexHandoffsPlan(quotedUser, { on: true, recorded: null, path });
+  assert.equal(withQuoted.refusal, null);
+  assert.equal(withQuoted.action, 'added');
+  assert.equal(withQuoted.next, `[sandbox_workspace_write]\nwritable_roots = ['/we"ird', "${path}"]\n`);
+  const withoutQuoted = core.codexHandoffsPlan(withQuoted.next, { on: false, recorded: path, path, createdTable: false });
+  assert.equal(withoutQuoted.refusal, null);
+  assert.equal(withoutQuoted.next, quotedUser);
+
+  // Multi-line array with comments after entries and after closing bracket preserves every other byte.
+  const commented = [
+    '[sandbox_workspace_write]',
+    'writable_roots = [',
+    '  "/tmp/scratch", # keep scratch',
+    '  \'/we"ird\' # literal with quote',
+    '] # end of list',
+    '',
+  ].join('\n');
+  const addedCommented = core.codexHandoffsPlan(commented, { on: true, recorded: null, path });
+  assert.equal(addedCommented.refusal, null);
+  assert.equal(addedCommented.action, 'added');
+  assert.equal(addedCommented.next, [
+    '[sandbox_workspace_write]',
+    'writable_roots = [',
+    '  "/tmp/scratch", # keep scratch',
+    '  \'/we"ird\', # literal with quote',
+    `  "${path}",`,
+    '] # end of list',
+    '',
+  ].join('\n'));
+  const removedCommented = core.codexHandoffsPlan(addedCommented.next, { on: false, recorded: path, path, createdTable: false });
+  assert.equal(removedCommented.refusal, null);
+  assert.equal(removedCommented.action, 'removed');
+  assert.ok(removedCommented.next.includes('# keep scratch'), removedCommented.next);
+  assert.ok(removedCommented.next.includes('# literal with quote'), removedCommented.next);
+  assert.ok(removedCommented.next.includes('] # end of list'), removedCommented.next);
+  assert.ok(!removedCommented.next.includes(path), removedCommented.next);
+
+  // Unsupported TOML shapes (including dotted keys at top level) refuse with a rule that has a NEXT: line.
+  for (const bad of [
+    'sandbox_workspace_write = { writable_roots = [] }\n',
+    'sandbox_workspace_write.writable_roots = []\n',
+    'sandbox_workspace_write.network_access = true\n',
+    '[sandbox_workspace_write]\nwritable_roots = "not-a-list"\n',
+  ]) {
     const res = core.codexHandoffsPlan(bad, { on: true, recorded: null, path });
     assert.equal(res.refusal?.rule, 'codex-handoffs-shape', bad);
     assert.ok(core.nextFor(res.refusal.rule)?.startsWith('NEXT: '), res.refusal.rule);
