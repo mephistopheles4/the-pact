@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import * as core from '../install-core.mjs';
@@ -441,11 +441,32 @@ test('PACT-287 decision 253: for Antigravity the step sets its two grants, drops
   assert.ok(!text.includes('&') && text.includes('\\u0026'), 'escaped as Antigravity writes it');
   assert.ok(w.out.some(l => /removed 2 grant\(s\) for the retired gh-app\.mjs; Antigravity reads its grants when a session starts, so restart open Antigravity sessions$/.test(l)), w.out.join('\n'));
   const cliFile = join(w.home, ...core.AG_CLI_SETTINGS.split('/'));
+  assert.equal(existsSync(cliFile), false, 'does not create settings.json when ~/.gemini/antigravity-cli is absent');
+  mkdirSync(dirname(cliFile), { recursive: true });
+  assert.equal(w.step(), 0, w.out.join('\n'));
   const cliText1 = readFileSync(cliFile, 'utf8');
   assert.deepEqual(JSON.parse(cliText1).permissions.allow, core.antigravityIdentityGrants('some-owner', literal.isLiteral ? literal.text : null));
   assert.equal(w.step(), 0, w.out.join('\n'));
   assert.equal(readFileSync(file, 'utf8'), text, 'a second run changes nothing');
   assert.equal(readFileSync(cliFile, 'utf8'), cliText1, 'a second run keeps settings.json stable');
+  // Symlink preservation: writing through a symlink updates the target and keeps the link.
+  const targetFile = join(w.home, 'real-ag-settings.json');
+  rmSync(cliFile);
+  writeFileSync(targetFile, JSON.stringify({ model: 'keep' }));
+  let linked = false;
+  try {
+    symlinkSync(targetFile, cliFile);
+    linked = true;
+  } catch {
+    linked = false;
+  }
+  if (linked) {
+    assert.equal(w.step(), 0, w.out.join('\n'));
+    assert.equal(lstatSync(cliFile).isSymbolicLink(), true, 'symlink preserved');
+    assert.equal(JSON.parse(readFileSync(targetFile, 'utf8')).model, 'keep');
+    assert.deepEqual(JSON.parse(readFileSync(targetFile, 'utf8')).permissions.allow, core.antigravityIdentityGrants('some-owner', literal.isLiteral ? literal.text : null));
+    rmSync(cliFile);
+  }
   // Invalid JSON in settings.json leaves it untouched with a warning.
   writeFileSync(cliFile, '{ not json');
   assert.equal(w.step(), 0, w.out.join('\n'));
@@ -485,13 +506,20 @@ test('PACT-370: antigravitySettingsAllowNext and antigravityGrantsNext take over
 
   const [ghLegacy, gitLegacy] = core.antigravityIdentityGrants('some-owner', gitconfigPath, { legacy: true });
   const [posterLegacy] = core.antigravityPosterGrant(posterPath, { legacy: true });
-  // Old/duplicate variants in config.json are normalized to the legacy unsandboxed(regex:^...$) form with no duplicates.
-  const messyConfig = `\uFEFF${JSON.stringify({ userSettings: { globalPermissionGrants: { allow: [ownerPlain, oldUnsandboxedGh, oldUnsandboxedGit, oldPosterVariant1, oldPosterVariant2] } } }, null, 2)}\n`;
+  // Non-tautological literal prefix/suffix assertions for legacy config.json form.
+  for (const r of [ghLegacy, gitLegacy, posterLegacy]) {
+    assert.ok(r.startsWith('command(unsandboxed(regex:^') && r.endsWith('$))'), r);
+  }
+  // Old/duplicate variants (including backslash poster path & duplicate gh) are normalized with no duplicates; plain owner rules stay.
+  const ownerPlainGh = 'command(gh pr list)';
+  const dupGh = 'command(regex:^gh app-auth exec --repo github\\.com/some-owner/[A-Za-z0-9._-]+ (?:--|"--") gh [^;&|`$()<>\\r\\n]+$)';
+  const backslashPoster = 'command(regex:^node C:\\\\Users\\\\alice\\\\.pact\\\\tools\\\\poster\\.mjs [^;&|`$()<>\\r\\n]+$)';
+  const messyConfig = `\uFEFF${JSON.stringify({ userSettings: { globalPermissionGrants: { allow: [ownerPlain, ownerPlainGh, oldUnsandboxedGh, dupGh, oldUnsandboxedGit, oldPosterVariant1, oldPosterVariant2, backslashPoster] } } }, null, 2)}\n`;
   const c1 = core.antigravityGrantsNext(messyConfig, [ghLegacy, gitLegacy], core.isIdentityGrant);
   assert.equal(c1?.changed, true);
   const c2 = core.antigravityGrantsNext(c1.text, [posterLegacy], core.isPosterGrant);
   assert.equal(c2?.changed, true);
-  assert.deepEqual(JSON.parse(c2.text).userSettings.globalPermissionGrants.allow, [ownerPlain, ghLegacy, gitLegacy, posterLegacy]);
+  assert.deepEqual(JSON.parse(c2.text).userSettings.globalPermissionGrants.allow, [ownerPlain, ownerPlainGh, ghLegacy, gitLegacy, posterLegacy]);
 
   // Removing all pact rules leaves only owner rules and other keys intact.
   const r1 = core.antigravitySettingsAllowNext(exactCli, [], core.isIdentityGrant);
@@ -499,6 +527,12 @@ test('PACT-370: antigravitySettingsAllowNext and antigravityGrantsNext take over
   const r2 = core.antigravitySettingsAllowNext(r1.text, [], core.isPosterGrant);
   assert.equal(r2?.changed, true);
   assert.deepEqual(JSON.parse(r2.text), { model: 'x', permissions: { allow: [ownerAthanor], deny: ['d'], ask: ['a'] } });
+
+  // Removing the last allow rule while deny remains deletes allow but keeps permissions.deny.
+  const withDeny = JSON.stringify({ model: 'x', permissions: { allow: [posterRule], deny: ['d'] } }, null, 2);
+  const rDeny = core.antigravitySettingsAllowNext(withDeny, [], core.isPosterGrant);
+  assert.equal(rDeny?.changed, true);
+  assert.deepEqual(JSON.parse(rDeny.text), { model: 'x', permissions: { deny: ['d'] } });
 
   // Removing the last rule deletes empty allow and empty permissions, keeping other top-level keys.
   const onlyPact = JSON.stringify({ model: 'x', permissions: { allow: [posterRule] } }, null, 2);

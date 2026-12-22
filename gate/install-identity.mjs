@@ -278,24 +278,30 @@ export function identityStep({ home, provider, env, clone = null, platform = pro
       const retired = next.removed.filter((/** @type {unknown} */ g) => typeof g === 'string' && /gh-app\\?\.mjs/.test(g));
       const gone = retired.length ? `; removed ${retired.length} grant(s) for the retired gh-app.mjs` : '';
       // PACT-370: agy acp reads permissions.allow in ~/.gemini/antigravity-cli/settings.json.
-      // Invalid JSON or a non-file target leaves it untouched with a warning.
+      // Only write there when ~/.gemini/antigravity-cli already exists (matching install-run.mjs).
+      // Invalid JSON, a dangling symlink, or a non-file target leaves it untouched with a warning.
       const agCliFile = at(home, core.AG_CLI_SETTINGS);
       let cliNote = '';
-      let cliPlain = true;
-      try {
-        if (existsSync(agCliFile)) cliPlain = statSync(agCliFile).isFile();
-      } catch {
-        cliPlain = false;
-      }
-      if (!cliPlain) {
-        say(`WARN: ~/${core.AG_CLI_SETTINGS} is not a regular file; leaving it untouched.`);
-      } else {
-        const cliText = existsSync(agCliFile) ? readFileSync(agCliFile, 'utf8') : '{}\n';
-        const cliNext = core.antigravitySettingsAllowNext(cliText, cliWanted, core.isIdentityGrant);
-        if (cliNext === null) say(`WARN: ~/${core.AG_CLI_SETTINGS} is not a valid JSON object; leaving it untouched.`);
-        else {
-          if (cliNext.changed) writeReplacing(agCliFile, Buffer.from(cliNext.text, 'utf8'));
-          cliNote = ` and ~/${core.AG_CLI_SETTINGS}`;
+      if (existsSync(dirname(agCliFile))) {
+        let cliExists = false;
+        let cliPlain = true;
+        try {
+          lstatSync(agCliFile);
+          cliExists = true;
+          cliPlain = statSync(agCliFile).isFile();
+        } catch (e) {
+          if (/** @type {NodeJS.ErrnoException} */ (e).code !== 'ENOENT') cliPlain = false;
+        }
+        if (!cliPlain) {
+          say(`WARN: ~/${core.AG_CLI_SETTINGS} is not a regular file; leaving it untouched.`);
+        } else {
+          const cliText = cliExists ? readFileSync(agCliFile, 'utf8') : '{}\n';
+          const cliNext = core.antigravitySettingsAllowNext(cliText, cliWanted, core.isIdentityGrant);
+          if (cliNext === null) say(`WARN: ~/${core.AG_CLI_SETTINGS} is not a valid JSON object; leaving it untouched.`);
+          else {
+            if (cliNext.changed) writeReplacing(agCliFile, Buffer.from(cliNext.text, 'utf8'));
+            cliNote = ` and ~/${core.AG_CLI_SETTINGS}`;
+          }
         }
       }
       say(`Antigravity's grants in ~/${core.ANTIGRAVITY_CONFIG_REL}${cliNote}: its gh${literal.isLiteral ? ' and git forms run' : ' form runs'} outside its sandbox${gone}; Antigravity reads its grants when a session starts, so restart open Antigravity sessions`);

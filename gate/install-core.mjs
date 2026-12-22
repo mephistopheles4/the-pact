@@ -3170,7 +3170,7 @@ const GRANT_GIT_TAIL = `(?:${IDENTITY_GIT_NETWORK.join('|')})(?: [^;&|\`$()<>\\r
 const GRANT_OLD_GIT_TAIL = `(?:${IDENTITY_GIT_NETWORK.join('|')})(?: [^;&|\`$()<>\\r\\n]+)?$))`;
 const GRANT_GH_RE = /^(?:command\()?(?:unsandboxed\()?regex:\^?gh app-auth exec --repo github\\\.com\//;
 const GRANT_GIT_RE = /^(?:command\()?(?:unsandboxed\()?regex:\^?git -c "include\\\.path=/;
-const GRANT_POSTER_RE = /^(?:command\()?(?:unsandboxed\()?regex:\^?node [^\r\n]*\/\\?\.pact\/tools\/poster\\?\.mjs\s/;
+const GRANT_POSTER_RE = /^(?:command\()?(?:unsandboxed\()?regex:\^?node [^\r\n]*(?:\/|\\\\)\\?\.pact(?:\/|\\\\)tools(?:\/|\\\\)poster\\?\.mjs\s/;
 /**
  * Antigravity's grants for its two identity forms (PACT-287 S3.D8, PACT-370): `command(regex:^...$)` for
  * `~/.gemini/antigravity-cli/settings.json` (`agy acp`), or `{ legacy: true }` for `command(unsandboxed(regex:^...$))`

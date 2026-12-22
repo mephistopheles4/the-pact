@@ -982,9 +982,10 @@ test('PACT-287 decision 253: turning agent-identity off removes Codex\'s rules f
   const h = await seedIdentityHome(t);
   passed(await applyBoundInProcess(repo, h, { env: NO_SESSION }));
   put(h, core.CODEX_IDENTITY_RULES_REL, core.codexIdentityRulesText());
-  const grants = core.antigravityIdentityGrants('some-owner', '/x/.pact/gh-app-antigravity.gitconfig');
-  put(h, core.ANTIGRAVITY_CONFIG_REL, { userSettings: { globalPermissionGrants: { allow: ['read_url(github.com)', ...grants] } } });
-  put(h, core.AG_CLI_SETTINGS, { permissions: { allow: ['command(regex:^athanor run changed$)', ...grants], deny: ['d'] }, model: 'auto' });
+  const grantsLegacy = core.antigravityIdentityGrants('some-owner', '/x/.pact/gh-app-antigravity.gitconfig', { legacy: true });
+  const grantsCli = core.antigravityIdentityGrants('some-owner', '/x/.pact/gh-app-antigravity.gitconfig');
+  put(h, core.ANTIGRAVITY_CONFIG_REL, { userSettings: { globalPermissionGrants: { allow: ['read_url(github.com)', ...grantsLegacy] } } });
+  put(h, core.AG_CLI_SETTINGS, { permissions: { allow: ['command(regex:^athanor run changed$)', ...grantsCli], deny: ['d'] }, model: 'auto' });
   config(h, IDENTITY_OFF);
   const dry = await installInProcess(repo, h, { env: NO_SESSION });
   passed(dry);
@@ -1002,8 +1003,9 @@ test('PACT-287 decision 253: turning agent-identity off removes Codex\'s rules f
 });
 
 // PACT-370: with Antigravity allow rules and the owner's two athanor rules in settings.json,
-// a second install prints "Nothing to do." and keeps the owner's athanor rules untouched.
-test('PACT-370: poster rule writes to both files, keeps owner athanor rules, and a second install prints Nothing to do.', async t => {
+// a second install prints "Nothing to do.", poster off removes only the poster rule from both files,
+// statusLine coexists with poster, and invalid JSON in settings.json warns and leaves the file untouched.
+test('PACT-370: poster rule writes to both files, keeps owner athanor rules, removes cleanly, preserves statusLine, warns on bad JSON, and a second install prints Nothing to do.', async t => {
   const repo = ghRepo(t, { gate: true });
   const h = await seedIdentityHome(t);
   const athanor1 = 'command(regex:^athanor run(?: --untracked)?(?: (?:changed|check|fast|brigade|validate|plugin-test|scan))?(?: --untracked)?$)';
@@ -1016,10 +1018,23 @@ test('PACT-370: poster rule writes to both files, keeps owner athanor rules, and
   const [posterLegacy] = core.antigravityPosterGrant(posterPath, { legacy: true });
   const s2 = core.antigravitySandboxReadPlan({ home: h, nodeDir: dirname(realpathSync(process.execPath)), platform: process.platform });
   assert.deepEqual(json(h, core.ANTIGRAVITY_CONFIG_REL).userSettings.globalPermissionGrants.allow, [posterLegacy, ...(process.platform === 'win32' ? [] : s2.wanted)]);
-  assert.deepEqual(json(h, core.AG_CLI_SETTINGS).permissions.allow, [athanor1, athanor2, posterCli, ...(process.platform === 'win32' ? [] : s2.wanted)]);
+  const cliAfter = json(h, core.AG_CLI_SETTINGS);
+  assert.deepEqual(cliAfter.permissions.allow, [athanor1, athanor2, posterCli, ...(process.platform === 'win32' ? [] : s2.wanted)]);
+  assert.ok(cliAfter.statusLine, 'statusLine preserved alongside poster rule');
   const second = await installInProcess(repo, h, { env: NO_SESSION });
   passed(second);
   assert.match(second.stdout, /^Nothing to do\.\r?$/m, second.out);
+  // Turning poster off removes the poster rule from both files while keeping owner athanor rules.
+  config(h, { tools: [] });
+  passed(await applyBoundInProcess(repo, h, { env: NO_SESSION }));
+  assert.deepEqual(json(h, core.ANTIGRAVITY_CONFIG_REL).userSettings.globalPermissionGrants.allow, process.platform === 'win32' ? [] : s2.wanted);
+  assert.deepEqual(json(h, core.AG_CLI_SETTINGS).permissions.allow, [athanor1, athanor2, ...(process.platform === 'win32' ? [] : s2.wanted)]);
+  // Invalid JSON in settings.json during main install warns and leaves it untouched.
+  writeFileSync(at(h, core.AG_CLI_SETTINGS), '{ not json');
+  const badDry = await installInProcess(repo, h, { env: NO_SESSION });
+  passed(badDry);
+  assert.match(badDry.stdout, /WARN: .*antigravity-cli\/settings\.json is not a valid JSON object/, badDry.out);
+  assert.equal(readFileSync(at(h, core.AG_CLI_SETTINGS), 'utf8'), '{ not json');
 });
 
 // PACT-350 C1, C2: Codex runs the cleaner's show, and nothing else of it, outside its sandbox while the cleaner is on.

@@ -8,7 +8,7 @@
 // Every decision is a function in install-core.mjs; every read and write is
 // in install-io.mjs. No error's own text is ever printed.
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -599,13 +599,16 @@ async function main() {
   // PACT-370: mirror the pact's command rules (and POSIX read_file rules) into ~/.gemini/antigravity-cli/settings.json.
   // Invalid JSON or a non-file target leaves it untouched with a warning.
   const agCli = live(home, core.AG_CLI_SETTINGS);
+  let agCliExists = false;
   let agCliPlain = true;
   try {
-    if (existsSync(agCli)) agCliPlain = statSync(agCli).isFile();
-  } catch {
-    agCliPlain = false;
+    lstatSync(agCli);
+    agCliExists = true;
+    agCliPlain = statSync(agCli).isFile();
+  } catch (e) {
+    if (/** @type {NodeJS.ErrnoException} */ (e).code !== 'ENOENT') agCliPlain = false;
   }
-  const agCliBytes = agCliPlain && existsSync(agCli) ? io.readOptional(agCli) : null;
+  const agCliBytes = agCliPlain && agCliExists ? io.readOptional(agCli) : null;
   /** @type {Array<[string[], (g: unknown) => boolean]>} */
   const agCliSteps = [
     ...(turningOff ? [/** @type {[string[], (g: unknown) => boolean]} */ ([[], core.isIdentityGrant])] : []),
