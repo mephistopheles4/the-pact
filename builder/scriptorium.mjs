@@ -890,7 +890,7 @@ const OPT_COMMANDS = Object.freeze([
   { name: 'chronicle', defaultOn: true, what: '"Catch me up": concise summary of current workflow, stage, tier, checkpoints taken, key changes, and what is next.' },
   { name: 'inscribe', defaultOn: true, what: 'Project setup: asks a few questions, each of which you can skip, and writes the project\'s key files, such as its threat model, after showing them.' },
   { name: 'winnow', defaultOn: true, what: 'Security audit: lists the project\'s guards and which of them stop no attacker in its threat model, for you to pick what to cut. Changes nothing.' },
-  { name: 'augur', defaultOn: true, what: '"What do agents keep getting wrong here?": groups repeated mistakes into classes, ranks each by the level that would make it impossible, and files at most two as Plan items. Changes and commits nothing.' },
+  { name: 'augur', defaultOn: true, what: '"What do agents keep getting wrong here?": groups repeated mistakes into classes, ranks each by the level that would make it impossible, and files at most two as Plan items. A session runs it when due. Changes and commits nothing.' },
   { name: 'make-it-so', defaultOn: false, what: '"Accept all recommendations": carries out every recommendation in the last message except a /pact:scry ask already answered.' },
 ]);
 const ALWAYS_COMMAND = { name: 'scriptorium', what: 'Always installed: the builder is part of the pact.' };
@@ -2622,7 +2622,7 @@ function workflowEditor(host, state, changed, opts = {}) {
       return [
         el('h2', { text: 'Stage' }),
         field('Name', input(st.name, v => (st.name = v))),
-        field('What happens here (compiles to nothing)', input(st.text, v => (st.text = v))),
+        field('What happens here', input(st.text, v => (st.text = v))),
         field('Model and effort', pickList(Object.entries(WF_STAGE_MODELS), st.model, v => (st.model = v), 'model')),
         ...(st.model === 'owner' ? [] : [
           el('p', { class: 'vl-annot', text: [...state.parts.tiers.map((t, i) => `${t.name}: ${stageCell(state.parts, st, i)}`), `Sensitive route: ${stageCell(state.parts, st, null)}`].join(' · ') }),
@@ -2763,7 +2763,7 @@ function workflowEditor(host, state, changed, opts = {}) {
       ...PACT.parts.marks.filter(m => m !== 'sensitive').flatMap(m => [el('div', { class: 'file-head' }, el('span', { class: 'section-title', text: m }), el('span', { class: 'vl-annot', text: out[m] === PACT.parts.text[m] ? 'the default' : 'edited: saved as a replace edit' })), el('pre', { class: 'vl-tool-code', text: out[m] })]),
       ...books.flatMap(b => [el('div', { class: 'file-head' }, el('span', { class: 'section-title', text: `workflows/${b.id}.md` }), el('span', { class: 'vl-annot', text: b.note })), el('pre', { class: 'vl-tool-code', text: b.text })]),
       el('h2', { text: 'What compiles to nothing' }),
-      el('p', { class: 'vl-annot', text: 'Where nodes sit, each stage\'s own note, and lenses not yet on a condition.' }),
+      el('p', { class: 'vl-annot', text: 'Where nodes sit, and lenses not yet on a condition.' }),
     ];
   }
   function missingCount() {

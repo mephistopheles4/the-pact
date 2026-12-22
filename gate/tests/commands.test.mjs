@@ -5,9 +5,10 @@
 // checked at the end. Nothing here installs; commands-install.test.mjs runs
 // the install script.
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { DEFAULT_PARTS } from '../../builder/parts.mjs';
 import { BUILDER_KIT as INSTALL_KIT, BUILDER_KIT_PATTERNS as INSTALL_KIT_PATTERNS, DEFAULT_COMMANDS as INSTALL_DEFAULTS, PACT_COMMANDS as INSTALL_COMMANDS } from '../install-core.mjs';
 import { BUILDER_KIT, BUILDER_KIT_PATTERNS, DEFAULT_COMMANDS, PACT_COMMANDS } from '../shared.mjs';
 import { renderStage, runCore, runSeamA } from './gate-run.mjs';
@@ -215,9 +216,9 @@ const SHIPPED = [...PACT_COMMANDS];
 const shipped = name => readFileSync(join(REPO, 'pact', 'commands', `${name}.md`), 'utf8').replace(/\r\n/g, '\n');
 
 // #PACT-141 C6
-// #PACT-332 C6: banish is the one command the model may start, so it alone has no switch.
-const UNLOCKED = new Set(['banish']);
-test('C6: all shipped commands pass seam A, set disable-model-invocation but banish, drop stale bare names, are listed in help, and are left out of scriptorium\'s material', t => {
+// #PACT-332 C6, PACT-377 S4: banish and augur are the commands the model may start, so they have no switch.
+const UNLOCKED = new Set(['banish', 'augur']);
+test('C6: all shipped commands pass seam A, set disable-model-invocation but banish and augur, drop stale bare names, are listed in help, and are left out of scriptorium\'s material', t => {
   const root = stage(t, Object.fromEntries(SHIPPED.map(n => [`pact/commands/${n}.md`, shipped(n)])));
   const r = runSeamA(root, undefined, { commands: SHIPPED.join(',') });
   assert.equal(r.code, 0, r.out);
@@ -239,3 +240,22 @@ test('C6: all shipped commands pass seam A, set disable-model-invocation but ban
   for (const c of SHIPPED) assert.ok(scriptorium.includes(`\`${c}\``), `scriptorium names ${c}`);
 });
 
+
+// PACT-377 C4: a stage is work the agent carries out, so no shipped stage may name a command it can't start.
+test('no shipped preset or playbook has a stage naming a pact command the agent cannot start', () => {
+  const locked = SHIPPED.filter(n => /^disable-model-invocation:\s*true\s*$/m.test(shipped(n)));
+  const presets = join(REPO, 'builder', 'presets');
+  const graphs = [
+    ...readdirSync(presets).map(f => [f, JSON.parse(readFileSync(join(presets, f), 'utf8')).workflowGraph]),
+    ...DEFAULT_PARTS.playbooks.map(b => [b.id, b.graph]),
+  ];
+  const named = [];
+  for (const [from, g] of graphs) {
+    for (const st of g.stages) {
+      const own = list => (list ?? []).filter(x => (x.stage ?? x.from) === st.id);
+      const texts = JSON.stringify([st, own(g.skills), own(g.offers), own(g.links)]);
+      for (const n of locked) if (new RegExp(`(?:/pact:|\\bpact-|commands/pact/)${n}(?![\\w-])`).test(texts)) named.push(`${from}, stage ${st.id}: ${n}`);
+    }
+  }
+  assert.deepEqual(named, []);
+});

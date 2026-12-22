@@ -102,13 +102,16 @@ export const PLAYBOOK_CAPS = Object.freeze({ playbooks: 12, skillPacks: 12, cell
 const WINDOWS_RESERVED_RE = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
 
 
+// An owner stage: the agent's part around the go-ahead, said once for every table cell.
+const OWNER_CELL = 'you prepare and carry it out; the go-ahead is mine';
+
 const DEFAULT_WORKFLOW_GRAPH = {
   stages: [
     { id: 'plan', name: 'Plan', text: 'Kind, size and risk; a tier proposed.', model: 'plan', skipAt: [] },
     { id: 'design', name: 'Design', text: 'The spec: intent, unhappy paths, decisions.', model: 'plan', skipAt: ['quick'] },
     { id: 'build', name: 'Build', text: 'Test-first; tests and gates decide.', model: 'build', skipAt: [] },
     { id: 'test', name: 'Test', text: 'Each claim checked against the ask.', model: 'build', skipAt: [] },
-    { id: 'deploy', name: 'Deploy', text: 'I accept and ship; nothing promotes itself.', model: 'owner', skipAt: [] },
+    { id: 'deploy', name: 'Deploy', text: 'Get it ready: checks green, what changed, and how to undo it. The go-ahead is mine. Then you ship it, as far as the project lets a session, and check that it landed.', model: 'owner', skipAt: [] },
     { id: 'maintain', name: 'Maintain', text: 'What escaped, and what to change.', model: 'plan', skipAt: [] },
   ],
   offers: [
@@ -164,11 +167,11 @@ const SOCIAL_MEDIA_GRAPH = {
     {
       id: 'publish',
       name: 'Publish',
-      text: 'Owner decides final copy, visual asset, and posting or scheduling.',
+      text: 'Bring me the final copy, the visual and a time to post. The go-ahead is mine. Then you post or schedule it if you have a tool for that; if not, hand it to me ready to paste.',
       model: 'owner',
       skipAt: [],
-      cells: { quick: 'I decide', standard: 'I decide', thorough: 'I decide, with follow-up metrics checklist' },
-      sensitiveText: 'I decide, with final disclosure & privacy check',
+      cells: { quick: OWNER_CELL, standard: OWNER_CELL, thorough: `${OWNER_CELL}, with follow-up metrics checklist` },
+      sensitiveText: `${OWNER_CELL}, with final disclosure & privacy check`,
     },
   ],
   offers: [
@@ -228,10 +231,10 @@ const WEBSITE_GRAPH = {
     {
       id: 'ship',
       name: 'Ship',
-      text: 'I accept and ship; then look at the live site.',
+      text: 'Get it ready: checks green, a preview to look at, and how to undo it. The go-ahead is mine. Then you ship it and look at the live site.',
       model: 'owner',
       skipAt: [],
-      cells: { quick: 'I decide', standard: 'I decide', thorough: 'I decide' },
+      cells: { quick: OWNER_CELL, standard: OWNER_CELL, thorough: OWNER_CELL },
       sensitiveText: 'use Software Delivery for that part',
     },
   ],
@@ -256,11 +259,11 @@ const WEBSITE_GRAPH = {
     { id: 'build-impeccable', stage: 'build', skill: 'impeccable', mode: 'used', when: 'words', words: 'at every tier', on: true },
     { id: 'build-humanizer', stage: 'build', skill: 'humanizer', mode: 'used', when: 'words', words: 'on changed copy', on: true },
     { id: 'build-seo', stage: 'build', skill: 'seo-audit', mode: 'offered', when: 'words', words: 'when titles, descriptions or addresses change', on: true },
+    { id: 'build-document', stage: 'build', skill: 'impeccable', command: 'document', mode: 'offered', when: 'words', words: 'after the look changes', on: true },
     { id: 'check-critique', stage: 'check', skill: 'impeccable', command: 'critique', mode: 'used', when: 'words', words: 'standard and above, run by a subagent', on: true },
     { id: 'check-audit', stage: 'check', skill: 'impeccable', command: 'audit', mode: 'used', when: 'words', words: 'at every tier', on: true },
     { id: 'check-browser', stage: 'check', skill: 'browser-testing-with-devtools', mode: 'offered', when: 'words', words: 'when a check needs a real browser', on: true },
     { id: 'ship-pr', stage: 'ship', skill: 'pr', mode: 'used', when: 'words', words: 'when the site ships by pull request', on: true },
-    { id: 'ship-document', stage: 'ship', skill: 'impeccable', command: 'document', mode: 'offered', when: 'words', words: 'after the look changes', on: true },
   ],
   layout: {},
 };
@@ -532,11 +535,11 @@ export function stagesInOrder(g) {
 
 /** What a tier, or the sensitive route, sets at a stage. */
 export function stageCell(p, st, tierIndex) {
-  if (tierIndex === null) return st.sensitiveText || (st.model === 'owner' ? 'I decide' : p.sensitive[st.model]);
+  if (tierIndex === null) return st.sensitiveText || (st.model === 'owner' ? OWNER_CELL : p.sensitive[st.model]);
   const tierId = p.tiers[tierIndex].id;
   if (st.skipAt.includes(tierId)) return 'skipped';
   if (isObj(st.cells) && Object.hasOwn(st.cells, tierId)) return st.cells[tierId];
-  if (st.model === 'owner') return 'I decide';
+  if (st.model === 'owner') return OWNER_CELL;
   const v = p.tiers[tierIndex][st.model];
   return v === 'none' ? 'in the session, no plan' : v;
 }

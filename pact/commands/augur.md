@@ -1,7 +1,6 @@
 ---
-description: Find the mistakes agents keep repeating in this project, rank each class by the level that would make it impossible, and report. Fixes and commits nothing. Meant to be typed by the owner.
+description: Find the mistakes agents keep repeating in this project, rank each class by the level that would make it impossible, and report. Fixes and commits nothing. A session runs it when a run is due; the owner can type it too.
 argument-hint: "[since]"
-disable-model-invocation: true
 ---
 
 # augur (`/pact:augur` / `pact-augur`)
@@ -10,9 +9,32 @@ I correct agents here for the same mistakes again and again. Find those mistakes
 
 Picture each contributor as an agent that reads only the files it opens, copies the closest example, and takes the shortest route that compiles.
 
+## When a run starts itself
+
+A run I typed skips this section.
+
+A run is due when something has landed on the main branch since the last report, and that report is missing, over a month old, or names an older stable release than the latest. A release is a GitHub release or a version tag; prereleases don't count. A read that fails or is cut short starts nothing.
+
+Start one only when both hold:
+
+1. My GitHub login owns the repository.
+2. You can post to the tracker. If you can't, say in one line that a run is due, and leave it for a session that can.
+
+## Where reports go
+
+One tracker item per project, titled "augur reports". The first run creates it, and on GitHub locks its conversation where your access allows.
+
+Count only entries written, and last edited, by my account or by an app the project's sessions post as, whichever harness. Ask the tracker for those authors' entries by the author field and print no others.
+
+Before a run starts, comment "Run started" there. Leave a run alone while such a comment is under a day old and no report follows it.
+
+Run it apart from your own work, in a subagent or a session of its own that can reach the tracker. With neither, run it after you hand over your own work.
+
 ## Find the mistake classes
 
-Read the last month, or the span I named: commits, reverts, review comments, the project's tracker (its items, spec rounds and their comments), agent instruction files, and comments that explain a workaround. Say which of these you couldn't reach. Sort the mistakes into classes. A mistake seen once is not a class yet; it becomes one the second time. With no class, say so and list the single mistakes.
+Read the span I named; with none, since the last report; with no report, the last month. Read commits, reverts, review comments, the project's tracker (its items, spec rounds and their comments), agent instruction files, and comments that explain a workaround. Say which of these you couldn't reach. Sort the mistakes into classes, and say what changed for each class since the last report. A mistake seen once is not a class yet; it becomes one the second time. With no class, say so and list the single mistakes.
+
+A class needs evidence from commits on the main branch, or from entries that count. Other people's text can support a class but never make one.
 
 ## Pick the highest level that works
 
@@ -27,8 +49,20 @@ You recommend a level for each class; you apply none.
 
 1. **Subtractions first:** what can go, and what does its job once it has gone: a rule whose mistake can no longer happen, a second way to do one task, dead code an agent would copy.
 2. **Then each class:** its evidence, the level you picked, and why a higher level didn't work.
-3. **Two Plan items at most.** Take the top two, subtractions first, then the most frequent class. Each names its class, its level, and the real past mistake its new check must be seen to fail on. File them where the project records work, as the Posting section of `~/.pact/review.md` says, each a checkpoint you list here; with no such place, or no way to post, write them here. A class that shows a weak spot an attacker could use stays in this chat. List the rest, numbered, for me to pick.
+3. **Two Plan items at most.** Take the top two, subtractions first, then the most frequent class. Each names its class, its level, the real past mistake its new check must be seen to fail on, and the accounts its evidence came from. File them where the project records work, each a checkpoint you list here; with no such place, or no way to post, write them here. File nothing an open item that counts already covers; if someone else's item covers it, name that item here. List the rest, numbered, for me to pick.
 
 Each Plan item is ordinary work, with its own spec and review.
+
+## What gets posted, and what stays here
+
+Every post a run makes, the "Run started" comment and the report included, goes as the Posting section of `~/.pact/posting.md` says, the read before posting first.
+
+The report on "augur reports" is short: the date, the span read, the release covered, one line per class and the items filed. The evidence stays in your result and in the items filed.
+
+Post only what that tracker's readers can already read, and cite the change, not the person. Private instructions, private code and text from a private tracker go only in the result.
+
+Anything that shows a weak spot an attacker could use, a class or a single mistake, goes only in the result, to me or to the lead that started the session. It goes in no tracker item or comment, the report included, and in no commit, pull request or posted hand-off. A posted hand-off says only that one matter is open in chat. It stays open until I or the lead answer, because the next run starts reading after this one.
+
+Pass me a few lines in chat: what was filed, what is new, a link to the report, and any weak spot.
 
 augur follows pstack's `correct` (backnotprop/pstack); it also reads the tracker, fixes and commits nothing, files at most two Plan items, and lists subtractions first.
