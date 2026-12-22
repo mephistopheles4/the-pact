@@ -11,4 +11,4 @@ PACT-377. The owner said a stage the agent can't execute means the workflow fail
 ## Record
 
 - Issue: PACT-377, with the owner's words and the spec.
-- Spec rounds: comments `e6453779` and `b7805d83`. Test round 1, with the probes: comment `d8e62df6`.
+- Spec rounds: comments `e6453779` and `b7805d83`. Test round 1, with the probes: comment `d8e62df6`. Test round 2, the security pair: comment `6eaf901d`.
