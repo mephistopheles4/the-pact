@@ -749,7 +749,7 @@ test('PACT-287: agent identity writes the placeholder login and nine keys with t
   for (const [rel, text] of core.ghEnvTexts()) assert.equal(readFileSync(at(h, rel), 'utf8'), text, rel);
   assert.equal(existsSync(at(h, '.pact/gh-shim')), false);
   // PACT-287 S3.D12: the switch turns no pact tool on.
-  for (const tool of ['keystore', 'gh-app']) assert.equal(existsSync(at(h, `.pact/tools/${tool}.mjs`)), false, tool);
+  assert.deepEqual(record(h).files.map(f => f.path).filter(p => p.startsWith('.pact/tools/')), []);
   assert.deepEqual(json(h, '.pact/guard/rules.json').identity, { enabled: true, posterOn: false, providers: { claude: true } });
   assert.match((await installInProcess(repo, h, { env: NO_SESSION })).stdout, /^Nothing to do\.\r?$/m);
   // A token-shaped hosts.yml, and a changed key, are named by path or key only.
