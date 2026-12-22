@@ -81,79 +81,20 @@ jobs:
           count=$(ls -A "$RUNNER_TEMP/release" | wc -l | tr -d ' ')
           test "$count" -eq 1 || { echo "REFUSED: expected exactly one tarball in release folder."; echo "NEXT: investigate npm pack output and re-run."; exit 1; }
           tgz=$(ls "$RUNNER_TEMP"/release/mephistopheles4-the-pact-*.tgz)
-          sha256=$(env -u NODE_OPTIONS node -e '
-            const fs = require("node:fs");
-            const crypto = require("node:crypto");
-            const zlib = require("node:zlib");
-            const raw = fs.readFileSync(process.argv[1]);
-            const buf = zlib.gunzipSync(raw, { maxOutputLength: 1024 * 1024 });
-            const names = [];
-            let off = 0;
-            let zeroBlocks = 0;
-            while (off + 512 <= buf.length) {
-              const hdr = buf.subarray(off, off + 512);
-              if (hdr.every(b => b === 0)) {
-                zeroBlocks += 1;
-                off += 512;
-                continue;
-              }
-              if (zeroBlocks > 0) {
-                console.error("REFUSED: tarball has trailing data after zero block.");
-                console.error("NEXT: re-run npm pack and verify the archive.");
-                process.exit(1);
-              }
-              const chkStr = hdr.subarray(148, 156).toString("ascii").replace(/\0.*$/, "").trim();
-              if (!/^[0-7]+$/.test(chkStr)) {
-                console.error("REFUSED: tarball header has invalid checksum.");
-                console.error("NEXT: re-run npm pack and verify the archive.");
-                process.exit(1);
-              }
-              let sum = 0;
-              for (let i = 0; i < 512; i += 1) sum += (i >= 148 && i < 156) ? 32 : hdr[i];
-              if (parseInt(chkStr, 8) !== sum) {
-                console.error("REFUSED: tarball header checksum mismatch.");
-                console.error("NEXT: re-run npm pack and verify the archive.");
-                process.exit(1);
-              }
-              const name = hdr.subarray(0, 100).toString("utf8").replace(/\0.*$/, "");
-              const prefix = hdr.subarray(345, 500).toString("utf8").replace(/\0.*$/, "");
-              const full = prefix ? prefix + "/" + name : name;
-              const type = hdr[156];
-              const sizeStr = hdr.subarray(124, 136).toString("ascii").replace(/\0.*$/, "").trim();
-              if (!/^[0-7]*$/.test(sizeStr)) {
-                console.error("REFUSED: tarball entry has invalid size: " + full);
-                console.error("NEXT: re-run npm pack and verify the archive.");
-                process.exit(1);
-              }
-              const size = sizeStr ? parseInt(sizeStr, 8) : 0;
-              if (type !== 0x30 && type !== 0) {
-                console.error("REFUSED: tarball contains non-regular entry: " + full);
-                console.error("NEXT: check package.json files and .npmignore, then re-run.");
-                process.exit(1);
-              }
-              const padded = Math.ceil(size / 512) * 512;
-              if (off + 512 + padded > buf.length) {
-                console.error("REFUSED: tarball entry is truncated: " + full);
-                console.error("NEXT: re-run npm pack and verify the archive.");
-                process.exit(1);
-              }
-              names.push(full);
-              off += 512 + padded;
-            }
-            if (zeroBlocks < 2 || off !== buf.length) {
-              console.error("REFUSED: tarball has invalid end-of-archive padding.");
-              console.error("NEXT: re-run npm pack and verify the archive.");
-              process.exit(1);
-            }
-            const expected = ["package/LICENSE", "package/README.md", "package/bin/pact.mjs", "package/package.json"];
-            names.sort();
-            if (JSON.stringify(names) !== JSON.stringify(expected)) {
-              console.error("REFUSED: tarball members mismatch: " + names.join(", "));
-              console.error("NEXT: ensure tarball contains only LICENSE, README.md, bin/pact.mjs, and package.json.");
-              process.exit(1);
-            }
-            console.log(crypto.createHash("sha256").update(raw).digest("hex"));
-          ' "$tgz")
+          expected=$(printf '%s\n' package/LICENSE package/README.md package/bin/pact.mjs package/package.json)
+          members=$(tar -tzf "$tgz" | LC_ALL=C sort)
+          if [ "$members" != "$expected" ]; then
+            echo "REFUSED: tarball members mismatch." >&2
+            echo "NEXT: ensure tarball contains only LICENSE, README.md, bin/pact.mjs, and package.json." >&2
+            exit 1
+          fi
+          nonreg=$(tar -tzvf "$tgz" | grep -Ev '^-' || true)
+          if [ -n "$nonreg" ]; then
+            echo "REFUSED: tarball contains non-regular entry." >&2
+            echo "NEXT: check package.json files and .npmignore, then re-run." >&2
+            exit 1
+          fi
+          sha256=$(sha256sum "$tgz" | awk '{print $1}')
           echo "tarball_sha256=$sha256" >> "$GITHUB_OUTPUT"
           {
             echo "tarball: $(basename "$tgz")"
@@ -208,112 +149,34 @@ jobs:
         run: |
           set -e
           names=$(ls -A)
-          test -n "$names" || { echo "REFUSED: the artifact holds no file."; echo "NEXT: re-run the release workflow."; exit 1; }
-          test "$(printf '%s\n' "$names" | wc -l | tr -d ' ')" -eq 1 || { echo "REFUSED: the artifact holds more than one file."; echo "NEXT: investigate the artifact and re-run."; exit 1; }
-          env -u NODE_OPTIONS node -e '
+          test -n "$names" || { echo "REFUSED: the artifact holds no file." >&2; echo "NEXT: re-run the release workflow." >&2; exit 1; }
+          test "$(printf '%s\n' "$names" | wc -l | tr -d ' ')" -eq 1 || { echo "REFUSED: the artifact holds more than one file." >&2; echo "NEXT: investigate the artifact and re-run." >&2; exit 1; }
+          version=${REF_NAME#v}
+          printf '%s\n' "$REF_NAME" | grep -Eqx 'v[1-9][0-9]{0,8}\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})' || { echo "REFUSED: invalid release tag." >&2; echo "NEXT: push a stable vX.Y.Z tag." >&2; exit 1; }
+          if [ "$names" != "mephistopheles4-the-pact-${version}.tgz" ]; then
+            echo "REFUSED: unexpected tarball filename." >&2
+            echo "NEXT: re-run the release workflow." >&2
+            exit 1
+          fi
+          got_sha=$(sha256sum "$names" | awk '{print $1}')
+          printf '%s\n' "$EXPECTED_SHA256" | grep -Eqx '[0-9a-f]{64}' || { echo "REFUSED: invalid expected sha256." >&2; echo "NEXT: do not approve staging; investigate and re-run." >&2; exit 1; }
+          if [ "$got_sha" != "$EXPECTED_SHA256" ]; then
+            echo "REFUSED: tarball_sha256 mismatch." >&2
+            echo "NEXT: do not approve staging; investigate and re-run." >&2
+            exit 1
+          fi
+          tar -xzOf "$names" package/package.json | env -u NODE_OPTIONS node -e '
             const fs = require("node:fs");
-            const crypto = require("node:crypto");
-            const zlib = require("node:zlib");
-            const file = process.argv[1];
-            const wantSha = process.env.EXPECTED_SHA256 || "";
-            const refName = process.env.REF_NAME || "";
-            const m = /^v([1-9]\d{0,8}\.(?:0|[1-9]\d{0,8})\.(?:0|[1-9]\d{0,8}))$/.exec(refName);
-            if (!m) { console.error("REFUSED: invalid release tag."); console.error("NEXT: push a stable vX.Y.Z tag."); process.exit(1); }
-            const version = m[1];
-            if (file !== "mephistopheles4-the-pact-" + version + ".tgz") {
-              console.error("REFUSED: unexpected tarball filename " + JSON.stringify(file));
-              console.error("NEXT: re-run the release workflow.");
-              process.exit(1);
-            }
-            const raw = fs.readFileSync(file);
-            const gotSha = crypto.createHash("sha256").update(raw).digest("hex");
-            if (!/^[0-9a-f]{64}$/.test(wantSha) || gotSha !== wantSha) {
-              console.error("REFUSED: tarball_sha256 mismatch.");
-              console.error("NEXT: do not approve staging; investigate and re-run.");
-              process.exit(1);
-            }
-            const buf = zlib.gunzipSync(raw, { maxOutputLength: 1024 * 1024 });
-            const members = new Map();
-            let off = 0;
-            let zeroBlocks = 0;
-            while (off + 512 <= buf.length) {
-              const hdr = buf.subarray(off, off + 512);
-              if (hdr.every(b => b === 0)) {
-                zeroBlocks += 1;
-                off += 512;
-                continue;
-              }
-              if (zeroBlocks > 0) {
-                console.error("REFUSED: tarball has trailing data after zero block.");
-                console.error("NEXT: re-run the release workflow.");
-                process.exit(1);
-              }
-              const chkStr = hdr.subarray(148, 156).toString("ascii").replace(/\0.*$/, "").trim();
-              if (!/^[0-7]+$/.test(chkStr)) {
-                console.error("REFUSED: tarball header has invalid checksum.");
-                console.error("NEXT: re-run the release workflow.");
-                process.exit(1);
-              }
-              let sum = 0;
-              for (let i = 0; i < 512; i += 1) sum += (i >= 148 && i < 156) ? 32 : hdr[i];
-              if (parseInt(chkStr, 8) !== sum) {
-                console.error("REFUSED: tarball header checksum mismatch.");
-                console.error("NEXT: re-run the release workflow.");
-                process.exit(1);
-              }
-              const name = hdr.subarray(0, 100).toString("utf8").replace(/\0.*$/, "");
-              const prefix = hdr.subarray(345, 500).toString("utf8").replace(/\0.*$/, "");
-              const full = prefix ? prefix + "/" + name : name;
-              const type = hdr[156];
-              const sizeStr = hdr.subarray(124, 136).toString("ascii").replace(/\0.*$/, "").trim();
-              if (!/^[0-7]*$/.test(sizeStr)) {
-                console.error("REFUSED: tarball entry has invalid size: " + full);
-                console.error("NEXT: re-run the release workflow.");
-                process.exit(1);
-              }
-              const size = sizeStr ? parseInt(sizeStr, 8) : 0;
-              if (type !== 0x30 && type !== 0) {
-                console.error("REFUSED: tarball contains non-regular entry: " + full);
-                console.error("NEXT: check package.json files and .npmignore.");
-                process.exit(1);
-              }
-              const padded = Math.ceil(size / 512) * 512;
-              if (off + 512 + padded > buf.length) {
-                console.error("REFUSED: tarball entry is truncated: " + full);
-                console.error("NEXT: re-run the release workflow.");
-                process.exit(1);
-              }
-              if (members.has(full)) {
-                console.error("REFUSED: duplicate tarball entry: " + full);
-                console.error("NEXT: re-run the release workflow.");
-                process.exit(1);
-              }
-              off += 512;
-              members.set(full, buf.subarray(off, off + size));
-              off += padded;
-            }
-            if (zeroBlocks < 2 || off !== buf.length) {
-              console.error("REFUSED: tarball has invalid end-of-archive padding.");
-              console.error("NEXT: re-run the release workflow.");
-              process.exit(1);
-            }
-            const expected = ["package/LICENSE", "package/README.md", "package/bin/pact.mjs", "package/package.json"];
-            const got = [...members.keys()].sort();
-            if (JSON.stringify(got) !== JSON.stringify(expected)) {
-              console.error("REFUSED: tarball members mismatch: " + got.join(", "));
-              console.error("NEXT: ensure tarball contains only LICENSE, README.md, bin/pact.mjs, and package.json.");
-              process.exit(1);
-            }
-            const pkg = JSON.parse(members.get("package/package.json").toString("utf8"));
+            const version = process.argv[1];
+            const pkg = JSON.parse(fs.readFileSync(0, "utf8"));
             const badKeys = ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies", "bundleDependencies", "bundledDependencies", "workspaces", "scripts"];
             if (pkg.name !== "@mephistopheles4/the-pact" || pkg.version !== version || badKeys.some(k => Object.hasOwn(pkg, k))) {
               console.error("REFUSED: invalid package/package.json in tarball.");
               console.error("NEXT: fix root package.json and start a new release.");
               process.exit(1);
             }
-            console.log("tarball_sha256: " + gotSha);
-          ' "$names"
-          echo "tarball_sha256 verified: $EXPECTED_SHA256" >> "$GITHUB_STEP_SUMMARY"
+          ' "$version"
+          echo "tarball_sha256 verified: $got_sha" >> "$GITHUB_STEP_SUMMARY"
       - name: Stage the tarball
         working-directory: ${{ runner.temp }}/release
         env:

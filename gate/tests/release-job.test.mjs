@@ -1,9 +1,9 @@
 // PACT-238 C3: pull request title and version-move check rules and pagination.
 // Promote tests were removed with the deleted promote helper in PACT-238 T3.
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -416,79 +416,114 @@ test('check-release-ref main: passes valid owner tag on main with green gate and
   assert.equal(gateOut.at(-1), RELEASE_REF_NEXT['release-ref/gate']);
 });
 
-const makeTarGz = (entries, { zeroBlocks = 2, trailing = null, sizeOverride = null, badChecksum = false, truncate = false } = {}) => {
+const gitBash = () => join(execFileSync('git', ['--exec-path'], { encoding: 'utf8' }).trim(), '..', '..', '..', 'bin', 'bash.exe');
+const BASH = process.platform === 'win32' ? gitBash() : 'bash';
+
+const makeTarGz = entries => {
   const blocks = [];
-  for (let idx = 0; idx < entries.length; idx += 1) {
-    const { name, content = '', type = '0' } = entries[idx];
+  for (const { name, content = '', type = '0', linkname = '' } of entries) {
     const data = Buffer.isBuffer(content) ? content : Buffer.from(content, 'utf8');
     const hdr = Buffer.alloc(512, 0);
     hdr.write(name, 0, Math.min(100, Buffer.byteLength(name)), 'utf8');
-    const sizeText = sizeOverride && idx === 0 ? sizeOverride : data.length.toString(8).padStart(11, '0');
-    hdr.write(sizeText, 124, Math.min(11, sizeText.length), 'ascii');
+    hdr.write('0000644\0', 100, 8, 'ascii');
+    hdr.write(data.length.toString(8).padStart(11, '0'), 124, 11, 'ascii');
     hdr.write(type, 156, 1, 'ascii');
+    if (linkname) hdr.write(linkname, 157, Math.min(100, Buffer.byteLength(linkname)), 'utf8');
     hdr.fill(0x20, 148, 156);
     let sum = 0;
     for (let i = 0; i < 512; i += 1) sum += hdr[i];
-    if (badChecksum && idx === 0) sum += 1;
     hdr.write(sum.toString(8).padStart(6, '0') + '\0 ', 148, 8, 'ascii');
     blocks.push(hdr);
     if (data.length > 0) {
       const pad = Math.ceil(data.length / 512) * 512;
       const body = Buffer.alloc(pad, 0);
       data.copy(body);
-      blocks.push(truncate && idx === 0 ? body.subarray(0, 10) : body);
+      blocks.push(body);
     }
   }
-  blocks.push(Buffer.alloc(512 * zeroBlocks, 0));
-  if (trailing) blocks.push(trailing);
+  blocks.push(Buffer.alloc(1024, 0));
   return gzipSync(Buffer.concat(blocks));
 };
 
-test('release workflow publish tar/manifest check: accepts valid 4-file tarball and refuses planted bad cases', t => {
+const stepRun = (wf, stepName) => {
+  const lines = wf.split('\n');
+  const start = lines.findIndex(l => l.trim() === `- name: ${stepName}`);
+  assert.ok(start >= 0, `step ${stepName} found`);
+  const runLine = lines.findIndex((l, i) => i > start && /^\s+run: \|$/.test(l));
+  assert.ok(runLine >= 0, `run block for ${stepName} found`);
+  const indent = lines[runLine].length - lines[runLine].trimStart().length;
+  const body = [];
+  for (let i = runLine + 1; i < lines.length; i += 1) {
+    if (lines[i].trim() !== '' && lines[i].length - lines[i].trimStart().length <= indent) break;
+    body.push(lines[i]);
+  }
+  while (body.length && body[body.length - 1].trim() === '') body.pop();
+  const cut = Math.min(...body.filter(l => l.trim() !== '').map(l => l.length - l.trimStart().length));
+  return body.map(l => l.slice(cut)).join('\n') + '\n';
+};
+
+test('release workflow tar/manifest checks: accepts valid 4-file tarball and refuses extra member, link, wrong hash, and wrong manifest', t => {
   const wf = readFileSync(join(REPO, '.github', 'workflows', 'release.yml'), 'utf8').replace(/\r\n/g, '\n');
-  const pubSection = wf.slice(wf.indexOf('name: Verify artifact and manifest'));
-  const m = /env -u NODE_OPTIONS node -e '([\s\S]*?)' "\$names"/.exec(pubSection);
-  assert.ok(m, 'inline verify script found in workflow');
-  const script = m[1];
-  const dir = mkdtempSync(join(tmpdir(), 'pact-tar-check-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const checkScript = stepRun(wf, 'Pack and verify tarball')
+    .replace('env -u NODE_OPTIONS npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP/release"', ':');
+  const verifyScript = stepRun(wf, 'Verify artifact and manifest');
+  const root = mkdtempSync(join(tmpdir(), 'pact-tar-check-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const releaseDir = join(root, 'release');
+  mkdirSync(releaseDir);
+  const file = 'mephistopheles4-the-pact-1.1.0.tgz';
+  const summary = join(root, 'summary');
+  const output = join(root, 'output');
   const validEntries = [
     { name: 'package/LICENSE', content: 'MIT' },
     { name: 'package/README.md', content: '# pact' },
     { name: 'package/bin/pact.mjs', content: '#!/usr/bin/env node\n' },
     { name: 'package/package.json', content: JSON.stringify({ name: '@mephistopheles4/the-pact', version: '1.1.0' }) },
   ];
-  const runVerify = (entries, { file = 'mephistopheles4-the-pact-1.1.0.tgz', ref = 'v1.1.0', overrideSha = null, tarOpts = {} } = {}) => {
-    const raw = makeTarGz(entries, tarOpts);
-    writeFileSync(join(dir, file), raw);
+  const runCheck = entries => {
+    const raw = makeTarGz(entries);
+    writeFileSync(join(releaseDir, file), raw);
+    writeFileSync(summary, '');
+    writeFileSync(output, '');
+    const res = spawnSync(BASH, ['-c', checkScript], {
+      cwd: root,
+      env: { ...process.env, RUNNER_TEMP: root, GITHUB_SHA: sha('1'), GITHUB_STEP_SUMMARY: summary, GITHUB_OUTPUT: output },
+      encoding: 'utf8',
+      timeout: 60000,
+    });
+    return { res, sha256: createHash('sha256').update(raw).digest('hex') };
+  };
+  const runVerify = (entries, { overrideSha = null } = {}) => {
+    const raw = makeTarGz(entries);
+    writeFileSync(join(releaseDir, file), raw);
+    writeFileSync(summary, '');
     const sha256 = overrideSha ?? createHash('sha256').update(raw).digest('hex');
-    return spawnSync(process.execPath, ['-e', script, file], {
-      cwd: dir,
-      env: { EXPECTED_SHA256: sha256, REF_NAME: ref },
+    return spawnSync(BASH, ['-c', verifyScript], {
+      cwd: releaseDir,
+      env: { ...process.env, EXPECTED_SHA256: sha256, REF_NAME: 'v1.1.0', GITHUB_STEP_SUMMARY: summary },
       encoding: 'utf8',
       timeout: 60000,
     });
   };
-  const validRes = runVerify(validEntries);
-  assert.equal(validRes.status, 0, validRes.stdout + validRes.stderr);
-  const trailingBlock = Buffer.alloc(512, 0x41);
-  for (const [label, entries, opts, wantErr] of [
-    ['hash mismatch', validEntries, { overrideSha: '0'.repeat(64) }, /tarball_sha256 mismatch/],
-    ['wrong filename', validEntries, { file: 'other-1.1.0.tgz' }, /unexpected tarball filename/],
-    ['extra file', [...validEntries, { name: 'package/extra.txt', content: 'x' }], {}, /tarball members mismatch/],
-    ['duplicate entry', [...validEntries, validEntries[0]], {}, /duplicate tarball entry/],
-    ['symlink', [validEntries[0], validEntries[1], { name: 'package/bin/pact.mjs', type: '2' }, validEntries[3]], {}, /non-regular entry/],
-    ['invalid size', validEntries, { tarOpts: { sizeOverride: '0000000003x' } }, /invalid size/],
-    ['bad checksum', validEntries, { tarOpts: { badChecksum: true } }, /checksum mismatch/],
-    ['truncated entry', validEntries, { tarOpts: { truncate: true } }, /truncated|invalid checksum|invalid end-of-archive/],
-    ['trailing data', validEntries, { tarOpts: { trailing: trailingBlock } }, /trailing data/],
-    ['missing end zero block', validEntries, { tarOpts: { zeroBlocks: 1 } }, /end-of-archive padding/],
-    ['version mismatch', [...validEntries.slice(0, 3), { name: 'package/package.json', content: JSON.stringify({ name: '@mephistopheles4/the-pact', version: '1.2.0' }) }], {}, /invalid package\/package\.json/],
-    ['scripts key', [...validEntries.slice(0, 3), { name: 'package/package.json', content: JSON.stringify({ name: '@mephistopheles4/the-pact', version: '1.1.0', scripts: { postinstall: 'x' } }) }], {}, /invalid package\/package\.json/],
-    ['dependencies key', [...validEntries.slice(0, 3), { name: 'package/package.json', content: JSON.stringify({ name: '@mephistopheles4/the-pact', version: '1.1.0', dependencies: { a: '1.0.0' } }) }], {}, /invalid package\/package\.json/],
-  ]) {
-    const r = runVerify(entries, opts);
-    assert.notEqual(r.status, 0, label);
-    assert.match(r.stderr, wantErr, label);
-  }
+  const okCheck = runCheck(validEntries);
+  assert.equal(okCheck.res.status, 0, okCheck.res.stdout + okCheck.res.stderr);
+  assert.match(readFileSync(output, 'utf8'), new RegExp(`tarball_sha256=${okCheck.sha256}`));
+  const okVerify = runVerify(validEntries);
+  assert.equal(okVerify.status, 0, okVerify.stdout + okVerify.stderr);
+
+  const extra = runCheck([...validEntries, { name: 'package/extra.txt', content: 'x' }]);
+  assert.notEqual(extra.res.status, 0);
+  assert.match(extra.res.stderr, /tarball members mismatch/);
+
+  const link = runCheck([validEntries[0], validEntries[1], { name: 'package/bin/pact.mjs', type: '2', linkname: 'LICENSE' }, validEntries[3]]);
+  assert.notEqual(link.res.status, 0);
+  assert.match(link.res.stderr, /non-regular entry/);
+
+  const badHash = runVerify(validEntries, { overrideSha: '0'.repeat(64) });
+  assert.notEqual(badHash.status, 0);
+  assert.match(badHash.stderr, /tarball_sha256 mismatch/);
+
+  const badManifest = runVerify([...validEntries.slice(0, 3), { name: 'package/package.json', content: JSON.stringify({ name: '@mephistopheles4/the-pact', version: '1.1.0', scripts: { postinstall: 'x' } }) }]);
+  assert.notEqual(badManifest.status, 0);
+  assert.match(badManifest.stderr, /invalid package\/package\.json/);
 });

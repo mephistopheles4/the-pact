@@ -597,8 +597,8 @@ const sha256Of = text => createHash('sha256').update(text).digest('hex');
 const RELEASE_STEP_HASHES = Object.freeze({
   guard: 'a9df8868f4e065f43f232ea8fb2800992726fa5da8019a2b0220004b1f23aff0',
   npmVersion: 'f35b3ade198ac9b6d9415356a1d7b7fd3af0de1ed2f0a44c558b82b2fd3081f7',
-  pack: '4e2d454042e9c52d6832bd78a7d1c44d890cff737969230a23898e31c7353776',
-  verify: 'a8cae9d20962444361974dd678e411fc6c910fd521de3f6dc6156a5c21c939f2',
+  pack: 'cb6efef5bc24e353f12d3090be816db3d44df0817c66a60c17f17ed006d6b925',
+  verify: 'c54346f3ac8fa44ee8632634eddd7e9365faaef15c866302f1f4a6f047c67ea0',
   stage: '3c5b41a72608b71919b0ea068550d51febbee0c89f6ee8f21b7e3903fff5c35f',
 });
 function releaseProblems(src, gateSrc) {
@@ -943,7 +943,7 @@ test('bad case: pr-title.yml checking out head.sha is refused', () => {
 for (const [label, plant] of [
   ['drops environment: npm', s => s.replace('    environment: npm\n', '')],
   ['adds continue-on-error to publish verify step', s => s.replace('      - name: Verify artifact and manifest\n', '      - name: Verify artifact and manifest\n        continue-on-error: true\n')],
-  ['guts publish verify script', s => s.replace('const gotSha = crypto.createHash("sha256").update(raw).digest("hex");', 'const gotSha = wantSha;')],
+  ['guts publish verify script', s => s.replace('if [ "$got_sha" != "$EXPECTED_SHA256" ]; then', 'if false; then')],
   ['puts an expression in publish run', s => s.replace('version=${REF_NAME#v}', 'version=${{ github.ref_name }}')],
 ]) {
   test('bad case: the release workflow allow-list catches a workflow that ' + label, () => {
