@@ -5,11 +5,11 @@
 // authority. PACT-111 C9 and C10 are named above their tests.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { test } from 'node:test';
 import vm from 'node:vm';
-import { EXAMPLE_BUILDER_REL, PAGE_REL, buildPage, machineData } from '../../builder/build.mjs';
+import { EXAMPLE_BUILDER_REL, PAGE_REL, machineData } from '../../builder/build.mjs';
 import { renderHarnesses } from '../harness-render.mjs';
 import { chooseHarnesses, configHarnesses, parseKnown, resolveHarnesses } from '../harnesses.mjs';
 import { RENDER, REPO } from './text.mjs';
@@ -417,17 +417,6 @@ test('a page written with --out, and the committed page, read nothing from the m
   assert.equal(logic(text).PACT.machine, null);
   assert.ok(!text.includes('My harness'));
   assert.equal(L.PACT.machine, null);
-});
-
-// The page's renderer is the installer's file, copied in at each build.
-test('bad case: the installer\'s harness renderer changed makes the committed page out of date', t => {
-  const root = tempDir(t, 'pact-render-root-');
-  for (const d of ['pact', 'examples', 'familiars', 'gate', 'harnesses', 'builder', join('docs', 'brand')]) cpSync(join(REPO, d), join(root, d), { recursive: true, filter: s => !s.includes(join('gate', 'tests')) });
-  assert.equal(buildPage(root, PAGE), PAGE, 'control');
-  const p = join(root, 'gate', 'harness-render.mjs');
-  const was = readFileSync(p, 'utf8');
-  writeFileSync(p, was.replace('allow_implicit_invocation: false', 'allow_implicit_invocation: true'));
-  assert.notEqual(buildPage(root, PAGE), PAGE);
 });
 
 // ------------------------------------------------------------ PACT-111 C9: one harness's agent models

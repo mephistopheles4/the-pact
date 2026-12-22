@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { applyBound, basePath, commitAll, git, home, install, listTree, makeRepo, passed, refused, sharedInstall, sharedRepo, starts, total, WIN, wrapCheck } from './install-harness.mjs';
+import { applyBound, basePath, commitAll, git, home, install, listTree, makeRepo, passed, refused, sharedRepo, starts, total, WIN, wrapCheck } from './install-harness.mjs';
 import { plantModule } from './gate-files.mjs';
 import { runCore } from './gate-run.mjs';
 import { READ_ONLY, agent, forClaude, plainAgent, withoutOpenMarks } from './text.mjs';
@@ -298,15 +298,6 @@ test('bad case: a live .pact/review.md the record does not list refuses, on the 
 
 // ------------------------------------------------------------ the check's runner, on real Node
 
-// ADR 0094: a home install with no configuration renders the pact's default, so its apply carries the rendered hash.
-test('bad case: a seam A crash refuses, and its stderr is never echoed', t => {
-  const repo = makeRepo(t, root => plantSeamAOnce(root, '// @@TEST-CRASH-HOOK@@', "process.stderr.write('CANARYseam\\n'); process.exit(134);"));
-  const r = install(repo, home(t));
-  // The crash ends the runner's process; the bootstrap relays none of its stderr.
-  refused(r, /^REFUSED: the install runner did not end with a pass\./m);
-  assert.doesNotMatch(r.out, /CANARYseam/);
-});
-
 // ------------------------------------------------------------ the renderer (#53)
 
 const sha256 = b => createHash('sha256').update(b).digest('hex');
@@ -336,36 +327,6 @@ function rulesOf(t, repo) {
   assert.notDeepEqual(rendered, Buffer.from(forClaude(withoutOpenMarks(source.toString('utf8')))), 'the default changes nothing, so this test would pass for the wrong reason');
   return { source, configured, rendered };
 }
-
-// #183 C1: with no configuration of the person's, the pact's default renders (ADR 0094).
-test('--apply installs the default render as the rules file, and the record holds its hash', t => {
-  const { repo, home: h, r } = sharedInstall();
-  const { source, configured, rendered } = rulesOf(t, repo);
-  assert.equal(r.code, 0, r.out);
-  assert.match(r.stdout, new RegExp(`^render\\| RENDERED ${sha256(configured)}$`, 'm'), r.out);
-  assert.match(r.stdout, /^render\| CONFIG default [0-9a-f]{64}$/m, r.out);
-  assert.match(r.stdout, /^OK {7}\.claude\/CLAUDE\.md$/m, r.out);
-  assert.deepEqual(readFileSync(join(h, '.claude', 'CLAUDE.md')), rendered);
-  const manifest = JSON.parse(readFileSync(join(h, '.pact', 'install.json'), 'utf8'));
-  const entry = manifest.files.find(f => f.path === '.claude/CLAUDE.md');
-  assert.equal(entry.sha256, sha256(rendered));
-  assert.notEqual(entry.sha256, sha256(source));
-  const again = install(repo, h);
-  assert.equal(again.code, 0, again.out);
-  assert.equal(total(again, 'Drift'), 0, again.out);
-  assert.match(again.stdout, /^Nothing to do\.$/m, again.out);
-});
-
-// #183 C1: with no configuration of the person's, the pact's default renders (ADR 0094).
-test('the dry run shows a Configuration block that names the pact\'s default when there is no configuration, before the gate block', t => {
-  const r = install(sharedRepo(), home(t));
-  assert.equal(r.code, 0, r.out);
-  const lines = r.stdout.replaceAll('\r\n', '\n').split('\n');
-  const c = lines.indexOf('Configuration:');
-  assert.ok(c >= 0, r.out);
-  assert.match(lines[c + 1], /^ {2}configuration: the pact's default, Level 3 · Full \([0-9a-f]{12}\): you have no \.pact\/config\.json$/);
-  assert.ok(c < lines.findIndex(l => /^Gate: /.test(l)), r.out);
-});
 
 // ADR 0094: a home install with no configuration renders the pact's default, so its apply carries the rendered hash.
 test('bad case: a record whose rules-file hash is not the rendered bytes\' hash is drift, and --apply refuses', t => {

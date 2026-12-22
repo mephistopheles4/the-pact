@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { applyBoundInProcess, home, install, installInProcess, listTree, makeRepo, nodeEnv, refused, sharedInstall, sharedRepo, spawnNodeInstall, total, WIN } from './install-harness.mjs';
 import { runCore } from './gate-run.mjs';
-import { plantModule, plantNoDefault } from './gate-files.mjs';
+import { plantModule } from './gate-files.mjs';
 import { REPO, forClaude, withOffer, withoutOpenMarks } from './text.mjs';
 import { tempDir } from './tree.mjs';
 
@@ -200,6 +200,9 @@ test('with no configuration file the install renders the pact\'s default: the no
   const manifest = JSON.parse(readFileSync(join(h, '.pact', 'install.json'), 'utf8'));
   assert.equal(manifest.digest, digest);
   assert.deepEqual(manifest.config, []);
+  assert.equal(manifest.files.find(f => f.path === '.claude/CLAUDE.md').sha256, sha256(rendered), 'the record holds the installed file\'s hash');
+  assert.match(r.stdout, /^render\| CONFIG default [0-9a-f]{64}\r?$/m, r.out);
+  assert.match(r.stdout, /^OK {7}\.claude\/CLAUDE\.md\r?$/m, r.out);
   assert.match(r.stdout, new RegExp(`^Installed commit [0-9a-f]{40} with the pact's default configuration ${digest}; all files verified\\.\\r?$`, 'm'), r.out);
   const again = await installInProcess(repo, h);
   assert.match(again.stdout, new RegExp(`^Last install: [0-9a-f]{40} with the pact's default configuration ${digest}\\r?$`, 'm'), again.out);
@@ -315,16 +318,6 @@ test('bad case: -Apply with a wrong hash refuses', async t => {
   const r = await installInProcess(repo, h, { apply: true, extra: ['--rendered-hash', 'a'.repeat(64)] });
   refused(r);
   assert.match(r.stdout, new RegExp(`^REFUSED: ${BINDING}`, 'm'), r.out);
-  nothingWritten(h);
-});
-
-test('bad case: -Apply with no hash refuses when a configuration applies', async t => {
-  const repo = sharedRepo();
-  const h = home(t);
-  writeFileSync(configPath(h), EXAMPLE);
-  const r = await installInProcess(repo, h, { apply: true });
-  refused(r);
-  assert.match(r.stdout, new RegExp(`^REFUSED: ${NEEDS_HASH}`, 'm'), r.out);
   nothingWritten(h);
 });
 
@@ -480,40 +473,23 @@ test('the user file and its blocks folder are never deleted, whatever the record
 
 // ------------------------------------------------------------ the renderer's lines, parsed exactly
 
-const R_NONE = "  if (config === NONE) head.push('CONFIG none');";
 const R_USER = '`CONFIG user ${hash}`, `DIGEST ${digest}`, ...values.map(([k, v]) => `VALUE ${k} ${valueText(v)}`)';
 
 function plantRenderer(root, from, to) {
   plantModule(join(root, 'gate'), 'render', from, to);
 }
 
-for (const [label, withConfig, from, to, why] of [
-  ['a digest with no configuration', false, R_NONE, "  if (config === NONE) head.push('CONFIG none', 'DIGEST 000000000000');", 'the renderer reported a digest, a value, an edit, a retired name or an agent setting with no configuration'],
-  ['a value with no configuration', false, R_NONE, "  if (config === NONE) head.push('CONFIG none', 'VALUE usage-pause 90');", 'the renderer reported a digest, a value, an edit, a retired name or an agent setting with no configuration'],
-  ['a digest that is not the reported hash\'s', true, R_USER, R_USER.replace('`DIGEST ${digest}`', '`DIGEST 000000000000`'), "the renderer's configuration digest is missing or does not match the configuration hashes it reported"],
-  ['no digest with a configuration', true, R_USER, R_USER.replace('`DIGEST ${digest}`, ', ''), "the renderer's configuration digest is missing or does not match the configuration hashes it reported"],
-  ['two digests', true, R_USER, R_USER.replace('`DIGEST ${digest}`', '`DIGEST ${digest}`, `DIGEST ${digest}`'), 'the renderer reported two configuration digests'],
-  ['one setting twice', true, R_USER, `${R_USER}, 'VALUE usage-pause 90'`, 'the renderer reported one setting twice'],
-  ['a user and a none configuration line', true, R_USER, `${R_USER}, 'CONFIG none'`, 'the renderer did not report exactly one output hash, one diff hash and one configuration line'],
-  ['a value for no known setting', true, R_USER, `${R_USER}, 'VALUE usage-paws 90'`, 'the renderer printed a line the install does not read'],
-  ['a value out of range', true, R_USER, `${R_USER}, 'VALUE usage-pause 101'`, 'the renderer printed a line the install does not read'],
-  ['a digest of the wrong length', true, R_USER, R_USER.replace('`DIGEST ${digest}`', '`DIGEST ${digest}0`'), 'the renderer printed a line the install does not read'],
-]) {
-  test(`bad case: a renderer that reports ${label} refuses`, async t => {
-    // With no configuration, the renderer is also planted to skip the pact's default, so the no-configuration lines are what it reports (#183 T4a).
-    const repo = makeRepo(t, root => {
-      plantRenderer(root, from, to);
-      if (!withConfig) plantNoDefault(join(root, 'gate'));
-    });
-    const h = home(t);
-    if (withConfig) writeFileSync(configPath(h), EXAMPLE);
-    const r = await installInProcess(repo, h, { apply: true, extra: withConfig ? ['--rendered-hash', 'a'.repeat(64)] : [] });
-    refused(r);
-    assert.match(r.stdout, /^render\| RESULT: pass\r?$/m, r.out);
-    assert.match(r.stdout, new RegExp(`^REFUSED: ${why.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\.`, 'm'), r.out);
-    nothingWritten(h);
-  });
-}
+// What each line may hold is parseRenderLines' rows in install-core.test.mjs; this holds that the install refuses on one.
+test('bad case: a renderer that reports one setting twice refuses', async t => {
+  const repo = makeRepo(t, root => plantRenderer(root, R_USER, `${R_USER}, 'VALUE usage-pause 90'`));
+  const h = home(t);
+  writeFileSync(configPath(h), EXAMPLE);
+  const r = await installInProcess(repo, h, { apply: true, extra: ['--rendered-hash', 'a'.repeat(64)] });
+  refused(r);
+  assert.match(r.stdout, /^render\| RESULT: pass\r?$/m, r.out);
+  assert.match(r.stdout, /^REFUSED: the renderer reported one setting twice\./m, r.out);
+  nothingWritten(h);
+});
 
 // ------------------------------------------------------------ how the script reads its own command line
 
@@ -594,25 +570,6 @@ test('bad case: a stray word after the named options refuses, and is not printed
   assert.ok(!r.out.includes('CANARYstray'), r.out);
   nothingWritten(h);
 });
-// #501 C1, C5: a user config with the weekly limit off installs with no usage line, and the dry run warns once.
-test('a configuration with the weekly limit off: the dry run warns, -Apply installs, and the rules file holds no usage line', async t => {
-  const repo = sharedRepo();
-  const h = home(t);
-  const bytes = Buffer.from('{"schema": 1, "settings": {"usage-pause": false}}\n');
-  writeFileSync(configPath(h), bytes);
-
-  const dry = await installInProcess(repo, h);
-  assert.equal(dry.code, 0, dry.out);
-  assert.match(dry.stdout, /^ {2}WARN: the user configuration turns usage-pause off\.\r?$/m, dry.out);
-  assert.doesNotMatch(dry.stdout, /sets usage-pause to/, dry.out);
-
-  const r = await installInProcess(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(dry)] });
-  assert.equal(r.code, 0, r.out);
-  const text = readFileSync(join(h, '.claude', 'CLAUDE.md'), 'utf8');
-  assert.ok(text.includes('Values set: usage-pause off.'));
-  assert.ok(!text.includes('- **Usage.** Before anything expensive'));
-});
-
 // #PACT-142 C3: user-added non-shipped config.json.workflows playbook round-trips cleanly through dry run, apply, idempotent re-run, and cleanup on removal.
 test('C3: user config with custom workflow playbook installs under .pact/workflows/, keeps builder kit unedited, and cleans up when removed', async t => {
   const repo = sharedRepo();

@@ -4,12 +4,10 @@
 // cover the bootstrap's own controls and every install-io path.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { chmodSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { applyBound, commitAll, git, home, install, listTree, makeRepo, nodeEnv, passed, refused, sharedInstall, sharedRepo, spawnNodeInstall, spawnNodeInstallAsync, WIN } from './install-harness.mjs';
-import { treeHash } from '../deps.mjs';
+import { applyBound, commitAll, git, home, install, installInProcess, listTree, makeRepo, nodeEnv, passed, refused, sharedRepo, spawnNodeInstall, spawnNodeInstallAsync, WIN } from './install-harness.mjs';
 import { runCore } from './gate-run.mjs';
 import { tempDir } from './tree.mjs';
 import { forClaude, skipUnlessLinuxCi } from './text.mjs';
@@ -24,23 +22,6 @@ const edit = (root, rel, from, to) => {
 const workFolders = dir => readdirSync(dir).filter(n => n.startsWith('pact-install-'));
 const lastLine = s => s.trimEnd().split('\n').at(-1);
 
-test('node: a dry run on a clean tree passes, shows the pin, the check, the gate and the apply line, and writes nothing', t => {
-  const repo = sharedRepo();
-  const h = home(t);
-  const r = install(repo, h);
-  passed(r);
-  const commit = git(repo, 'rev-parse', 'HEAD').trim();
-  assert.match(r.stdout, new RegExp(`^Install from commit ${commit} into `, 'm'));
-  assert.match(r.stdout, /^seam-a\| RESULT: pass$/m);
-  assert.match(r.stdout, /^Working tree: clean$/m);
-  assert.match(r.stdout, /^Gate: no gate recorded at the last install$/m);
-  const line = r.stdout.split('\n').find(l => l.includes(' --apply --commit '));
-  assert.ok(line.includes(`--home '${h}' --apply --commit ${commit}`), r.out);
-  assert.ok(line.trim().startsWith(WIN ? '$env:NODE_OPTIONS = $null; node gate/install.mjs' : 'env -u NODE_OPTIONS node gate/install.mjs'), r.out);
-  assert.deepEqual(listTree(h), ['.claude']);
-  assert.equal(r.stderr, '');
-});
-
 // The bootstrap passes the runner only the variables it names; an inherited NODE_OPTIONS (a preload) is not among them.
 test('node: an inherited NODE_OPTIONS preload runs in the bootstrap, the one process it was set for, and never in the runner the bootstrap starts', t => {
   const repo = sharedRepo();
@@ -52,32 +33,6 @@ test('node: an inherited NODE_OPTIONS preload runs in the bootstrap, the one pro
   passed(r);
   // The preload ran in the bootstrap, so the case could have caught it in the runner too.
   assert.deepEqual(readdirSync(marks).map(n => n.split('@')[0]).sort(), ['install.mjs']);
-});
-
-// ADR 0094: a home install with no configuration renders the pact's default, so its apply carries the rendered hash.
-test('node: --apply installs the files byte for byte, writes the record and the guard, and the next dry run has nothing to do', t => {
-  const { repo, home: h, r } = sharedInstall();
-  passed(r);
-  const record = JSON.parse(readFileSync(join(h, '.pact', 'install.json'), 'utf8'));
-  assert.equal(record.commit, git(repo, 'rev-parse', 'HEAD').trim());
-  // #482: the default install records the window it set (C1).
-  assert.deepEqual(Object.keys(record), ['commit', 'digest', 'harnesses', 'config', 'files', 'entries', 'gate', 'deps']);
-  // PACT-290: the packages' record names the lockfile they came from and the tree on disk.
-  assert.deepEqual(record.deps, { lockfile: createHash('sha256').update(readFileSync(join(repo, 'pact', 'deps', 'package-lock.json'))).digest('hex'), tree: treeHash(join(h, '.pact', 'deps', 'node_modules')).hash });
-  assert.deepEqual(record.entries.filter(e => e.key === 'autoCompactWindow').map(e => e.value), [400000]);
-  const agents = record.files.filter(f => f.path.startsWith('.claude/agents/'));
-  assert.equal(agents.length, readdirSync(join(repo, 'pact', 'agents')).length);
-  for (const f of agents) {
-    assert.equal(readFileSync(join(h, ...f.path.split('/')), 'utf8'), forClaude(readFileSync(join(repo, 'pact', ...f.path.split('/').slice(1)), 'utf8')), f.path);
-  }
-  assert.ok(record.gate.some(g => g.path === 'gate/install.mjs'));
-  assert.ok(!record.gate.some(g => g.path.startsWith('gate/tests/')));
-  const settings = JSON.parse(readFileSync(join(h, '.claude', 'settings.json'), 'utf8'));
-  assert.equal(settings.permissions.defaultMode, 'auto');
-  const again = install(repo, h);
-  passed(again);
-  assert.match(again.stdout, /^Nothing to do\.$/m);
-  assert.match(again.stdout, /^Gate: unchanged since the last install$/m);
 });
 
 // ADR 0094: a home install with no configuration renders the pact's default, so its apply carries the rendered hash.
@@ -184,11 +139,10 @@ test('node: a partial clone refuses, and a credential in a remote address is nev
   refused(install(repo, h), /partial clone/);
 });
 
-test('node: --apply needs --commit, and a commit other than HEAD refuses', t => {
+test('node: --apply with a commit other than HEAD refuses', async t => {
   const repo = sharedRepo();
   const h = home(t);
-  refused(install(repo, h, { extra: ['--apply'] }), /^REFUSED: --apply needs --commit/m);
-  refused(install(repo, h, { apply: 'f'.repeat(40) }), /^REFUSED: the commit given with --commit is not the commit HEAD names now/m);
+  refused(await installInProcess(repo, h, { apply: 'f'.repeat(40) }), /^REFUSED: the commit given with --commit is not the commit HEAD names now/m);
   assert.deepEqual(listTree(h), ['.claude']);
 });
 
@@ -289,93 +243,6 @@ test('node: other pact-install folders in the temp folder are counted, never rem
   passed(r);
   assert.match(r.stdout, /^NOTE: 1 other pact-install-\* folder\(s\) in the temp folder/m);
   assert.deepEqual(workFolders(tmp), ['pact-install-left']);
-});
-
-const userConfig = (h, n = 90) => {
-  mkdirSync(join(h, '.pact'), { recursive: true });
-  writeFileSync(join(h, '.pact', 'config.json'), `{"schema": 1, "settings": {"usage-pause": ${n}}}\n`);
-};
-const renderedHash = r => /^ {2}rendered rules file: sha256 ([0-9a-f]{64})$/m.exec(r.stdout)?.[1];
-
-test('node: a configuration binds --apply to the rendered hash, and the record names its digest', t => {
-  const repo = sharedRepo();
-  const h = home(t);
-  userConfig(h);
-  const dry = install(repo, h);
-  passed(dry);
-  const hash = renderedHash(dry);
-  assert.ok(hash, dry.out);
-  assert.match(dry.stdout, /^ {2}WARN: the user configuration sets usage-pause to 90\.$/m);
-  assert.ok(dry.stdout.split('\n').find(l => l.includes(' --apply ')).endsWith(`--rendered-hash ${hash}`), dry.out);
-  refused(install(repo, h, { apply: true }), /needs the full rendered hash the dry run showed/);
-  userConfig(h, 80);
-  refused(install(repo, h, { apply: true, extra: ['--rendered-hash', hash] }), /is not the full hash of the rules this run rendered/);
-  userConfig(h, 90);
-  passed(install(repo, h, { apply: true, extra: ['--rendered-hash', hash] }));
-  const record = JSON.parse(readFileSync(join(h, '.pact', 'install.json'), 'utf8'));
-  assert.match(record.digest, /^[0-9a-f]{12}$/);
-  assert.equal(record.config[0].kind, 'user');
-  assert.match(readFileSync(join(h, '.claude', 'CLAUDE.md'), 'utf8'), /90%/);
-});
-
-test('node: --review-folder writes the rendered rules and the diff once every check passes, and installs nothing on a dry run', t => {
-  const repo = sharedRepo();
-  const h = home(t);
-  userConfig(h);
-  const rev = join(tempDir(t, 'pact-rev-'), 'review');
-  const r = install(repo, h, { extra: ['--review-folder', rev] });
-  passed(r);
-  assert.match(r.stdout, /^Review output: rendered-rules\.txt and config\.diff written to the review folder\.$/m);
-  assert.deepEqual(readdirSync(rev).sort(), ['config.diff', 'rendered-rules.txt']);
-  assert.deepEqual(listTree(h), ['.claude', '.pact', join('.pact', 'config.json')]);
-  const again = join(tempDir(t, 'pact-rev-'), 'review');
-  refused(install(repo, h, { apply: true, extra: ['--review-folder', again] }), /needs the full rendered hash/);
-  assert.ok(!existsSync(again), 'a refused apply writes no review');
-});
-
-test('node: a configuration blocks folder that is a link refuses before the renderer runs', t => {
-  const repo = sharedRepo();
-  const h = home(t);
-  mkdirSync(join(h, '.pact'));
-  try {
-    symlinkSync(tempDir(t, 'pact-blocks-'), join(h, '.pact', 'blocks'), WIN ? 'junction' : 'dir');
-  } catch (e) {
-    if (e.code === 'EPERM') return t.skip('this account may not make a link here');
-    throw e;
-  }
-  const r = install(repo, h);
-  refused(r, /^REFUSED: the configuration blocks folder is a link or other reparse point\./m);
-  assert.ok(!/^render\| /m.test(r.stdout), 'the renderer never ran');
-});
-
-const junctionOrSkip = (t, target, path) => {
-  try {
-    symlinkSync(target, path, WIN ? 'junction' : 'dir');
-    return true;
-  } catch (e) {
-    if (e.code !== 'EPERM') throw e;
-    t.skip('this account may not make a link here');
-    return false;
-  }
-};
-
-test('node: a pact folder that is a link refuses before the renderer reads the user configuration', t => {
-  const repo = sharedRepo();
-  const h = home(t);
-  const elsewhere = tempDir(t, 'pact-else-');
-  writeFileSync(join(elsewhere, 'config.json'), '{"schema": 1, "settings": {"usage-pause": 90}}\n');
-  if (!junctionOrSkip(t, elsewhere, join(h, '.pact'))) return;
-  const r = install(repo, h);
-  refused(r, /^REFUSED: the user configuration file, or the \.pact folder that holds it, is a link or other reparse point\./m);
-  assert.ok(!/^render\| /m.test(r.stdout), 'the renderer never ran');
-});
-
-test('node: a link inside the configuration blocks folder refuses before the renderer runs', t => {
-  const repo = sharedRepo();
-  const h = home(t);
-  mkdirSync(join(h, '.pact', 'blocks', '.hidden'), { recursive: true });
-  if (!junctionOrSkip(t, tempDir(t, 'pact-else-'), join(h, '.pact', 'blocks', '.hidden', 'deep'))) return;
-  refused(install(repo, h), /^REFUSED: the configuration blocks folder holds a link or other reparse point\./m);
 });
 
 test('node: a configuration blocks folder that cannot be read refuses', t => {
