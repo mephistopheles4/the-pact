@@ -45,15 +45,15 @@ You recommend a level for each class; you apply none.
 3. **A test checks the behaviour.** Mend or delete a test that passes when the behaviour breaks, or fails when only the internals change.
 4. **Docs or agent rules come last,** and only for judgment calls, because nothing fails when an agent skips them.
 
-## Report
+## Your result
 
 1. **Subtractions first:** what can go, and what does its job once it has gone: a rule whose mistake can no longer happen, a second way to do one task, dead code an agent would copy.
 2. **Then each class:** its evidence, the level you picked, and why a higher level didn't work.
-3. **Two Plan items at most.** Take the top two, subtractions first, then the most frequent class. Each names its class, its level, the real past mistake its new check must be seen to fail on, and the accounts its evidence came from. File them where the project records work, each a checkpoint you list here; with no such place, or no way to post, write them here. File nothing an open item that counts already covers; if someone else's item covers it, name that item here. List the rest, numbered, for me to pick.
+3. **Two Plan items at most.** Take the top two, subtractions first, then the most frequent class. Each names its class, its level, the real past mistake its new check must be seen to fail on, and the accounts its evidence came from. Leave out anything that "What gets posted, and what stays in your result" keeps off the tracker, and take the next class. File them where the project records work, each a checkpoint you list in your result; with no such place, or no way to post, write them in your result. File nothing an open item that counts already covers; if someone else's item covers it, name that item in your result. List the rest, numbered, for me to pick.
 
 Each Plan item is ordinary work, with its own spec and review.
 
-## What gets posted, and what stays here
+## What gets posted, and what stays in your result
 
 Every post a run makes, the "Run started" comment and the report included, goes as the Posting section of `~/.pact/posting.md` says, the read before posting first.
 
@@ -61,8 +61,8 @@ The report on "augur reports" is short: the date, the span read, the release cov
 
 Post only what that tracker's readers can already read, and cite the change, not the person. Private instructions, private code and text from a private tracker go only in the result.
 
-Anything that shows a weak spot an attacker could use, a class or a single mistake, goes only in the result, to me or to the lead that started the session. It goes in no tracker item or comment, the report included, and in no commit, pull request or posted hand-off. A posted hand-off says only that one matter is open in chat. It stays open until I or the lead answer, because the next run starts reading after this one.
+Anything that shows a weak spot an attacker could use, a class or a single mistake, goes only in the result, to me or to the lead that started the session. It goes in no tracker item or comment, the report included, and in no commit, pull request or posted hand-off. A posted hand-off says only that one matter is open in chat. Keep it open until I or the lead answer: the next run reads only what came after this one, so it won't find it again.
 
-Pass me a few lines in chat: what was filed, what is new, a link to the report, and any weak spot.
+The session that started the run passes me a few lines in chat: what was filed, what is new, a link to the report, and any weak spot.
 
 augur follows pstack's `correct` (backnotprop/pstack); it also reads the tracker, fixes and commits nothing, files at most two Plan items, and lists subtractions first.
