@@ -428,7 +428,7 @@ test('PACT-287 decision 253: for Antigravity the step sets its two grants, drops
   const text = readFileSync(file, 'utf8');
   const doc = JSON.parse(text);
   const literal = literalHomePath(w.home, '.pact/gh-app-antigravity.gitconfig', process.platform);
-  assert.deepEqual(doc.userSettings.globalPermissionGrants.allow, [...mine, ...core.antigravityIdentityGrants('some-owner', literal.isLiteral ? literal.text : null)]);
+  assert.deepEqual(doc.userSettings.globalPermissionGrants.allow, [...mine, ...core.antigravityIdentityGrants('some-owner', literal.isLiteral ? literal.text : null, { legacy: true })]);
   // The git grant runs push, fetch or pull right after the form, and nothing else.
   // The gh grant takes the form with `--` bare or double-quoted, the way Codex on Windows needs it.
   const ghGrant = new RegExp(core.antigravityIdentityGrants('some-owner', null)[0].slice('command(regex:'.length, -1));
@@ -441,10 +441,11 @@ test('PACT-287 decision 253: for Antigravity the step sets its two grants, drops
   assert.ok(!text.includes('&') && text.includes('\\u0026'), 'escaped as Antigravity writes it');
   assert.ok(w.out.some(l => /removed 2 grant\(s\) for the retired gh-app\.mjs; Antigravity reads its grants when a session starts, so restart open Antigravity sessions$/.test(l)), w.out.join('\n'));
   const cliFile = join(w.home, ...core.AG_CLI_SETTINGS.split('/'));
-  assert.deepEqual(JSON.parse(readFileSync(cliFile, 'utf8')).permissions.allow, core.antigravityIdentityGrants('some-owner', literal.isLiteral ? literal.text : null));
+  const cliText1 = readFileSync(cliFile, 'utf8');
+  assert.deepEqual(JSON.parse(cliText1).permissions.allow, core.antigravityIdentityGrants('some-owner', literal.isLiteral ? literal.text : null));
   assert.equal(w.step(), 0, w.out.join('\n'));
   assert.equal(readFileSync(file, 'utf8'), text, 'a second run changes nothing');
-  assert.equal(readFileSync(cliFile, 'utf8'), readFileSync(cliFile, 'utf8'), 'a second run keeps settings.json stable');
+  assert.equal(readFileSync(cliFile, 'utf8'), cliText1, 'a second run keeps settings.json stable');
   // Invalid JSON in settings.json leaves it untouched with a warning.
   writeFileSync(cliFile, '{ not json');
   assert.equal(w.step(), 0, w.out.join('\n'));
@@ -482,13 +483,15 @@ test('PACT-370: antigravitySettingsAllowNext and antigravityGrantsNext take over
   assert.equal(core.antigravitySettingsAllowNext(exactCli, [ghRule, gitRule], core.isIdentityGrant)?.changed, false);
   assert.equal(core.antigravitySettingsAllowNext(exactCli, [posterRule], core.isPosterGrant)?.changed, false);
 
-  // Old/duplicate variants in config.json are normalized to the canonical command(regex:^...$) form with no duplicates.
+  const [ghLegacy, gitLegacy] = core.antigravityIdentityGrants('some-owner', gitconfigPath, { legacy: true });
+  const [posterLegacy] = core.antigravityPosterGrant(posterPath, { legacy: true });
+  // Old/duplicate variants in config.json are normalized to the legacy unsandboxed(regex:^...$) form with no duplicates.
   const messyConfig = `\uFEFF${JSON.stringify({ userSettings: { globalPermissionGrants: { allow: [ownerPlain, oldUnsandboxedGh, oldUnsandboxedGit, oldPosterVariant1, oldPosterVariant2] } } }, null, 2)}\n`;
-  const c1 = core.antigravityGrantsNext(messyConfig, [ghRule, gitRule], core.isIdentityGrant);
+  const c1 = core.antigravityGrantsNext(messyConfig, [ghLegacy, gitLegacy], core.isIdentityGrant);
   assert.equal(c1?.changed, true);
-  const c2 = core.antigravityGrantsNext(c1.text, [posterRule], core.isPosterGrant);
+  const c2 = core.antigravityGrantsNext(c1.text, [posterLegacy], core.isPosterGrant);
   assert.equal(c2?.changed, true);
-  assert.deepEqual(JSON.parse(c2.text).userSettings.globalPermissionGrants.allow, [ownerPlain, ghRule, gitRule, posterRule]);
+  assert.deepEqual(JSON.parse(c2.text).userSettings.globalPermissionGrants.allow, [ownerPlain, ghLegacy, gitLegacy, posterLegacy]);
 
   // Removing all pact rules leaves only owner rules and other keys intact.
   const r1 = core.antigravitySettingsAllowNext(exactCli, [], core.isIdentityGrant);

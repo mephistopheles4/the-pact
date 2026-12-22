@@ -269,8 +269,10 @@ export function identityStep({ home, provider, env, clone = null, platform = pro
       const there = existsSync(agFile);
       if (there && (lstatSync(agFile).isSymbolicLink() || !lstatSync(agFile).isFile())) stop('identity-antigravity-config', `Antigravity's config ~/${core.ANTIGRAVITY_CONFIG_REL} is not a plain file.`);
       const literal = literalHomePath(home, '.pact/gh-app-antigravity.gitconfig', platform);
-      const wanted = core.antigravityIdentityGrants(owner, literal.isLiteral ? literal.text : null);
-      const next = core.antigravityGrantsNext(there ? readFileSync(agFile, 'utf8') : '{}\n', wanted);
+      // config.json keeps the legacy unsandboxed(regex:^...$) form until command(regex:^...$) there is live-proved.
+      const legacyWanted = core.antigravityIdentityGrants(owner, literal.isLiteral ? literal.text : null, { legacy: true });
+      const cliWanted = core.antigravityIdentityGrants(owner, literal.isLiteral ? literal.text : null);
+      const next = core.antigravityGrantsNext(there ? readFileSync(agFile, 'utf8') : '{}\n', legacyWanted);
       if (next === null) stop('identity-antigravity-config', `Antigravity's config ~/${core.ANTIGRAVITY_CONFIG_REL} is not a JSON object the install reads.`);
       if (next.changed) writeWhole(agFile, next.text);
       const retired = next.removed.filter((/** @type {unknown} */ g) => typeof g === 'string' && /gh-app\\?\.mjs/.test(g));
@@ -289,7 +291,7 @@ export function identityStep({ home, provider, env, clone = null, platform = pro
         say(`WARN: ~/${core.AG_CLI_SETTINGS} is not a regular file; leaving it untouched.`);
       } else {
         const cliText = existsSync(agCliFile) ? readFileSync(agCliFile, 'utf8') : '{}\n';
-        const cliNext = core.antigravitySettingsAllowNext(cliText, wanted, core.isIdentityGrant);
+        const cliNext = core.antigravitySettingsAllowNext(cliText, cliWanted, core.isIdentityGrant);
         if (cliNext === null) say(`WARN: ~/${core.AG_CLI_SETTINGS} is not a valid JSON object; leaving it untouched.`);
         else {
           if (cliNext.changed) writeReplacing(agCliFile, Buffer.from(cliNext.text, 'utf8'));

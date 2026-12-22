@@ -174,15 +174,17 @@ token, a key or a file's content.
   cover a path to it, `./git` or `git.exe`: add a pattern for each spelling it
   must cover, on Windows with each slash. A copy of the program elsewhere still
   isn't covered. For
-  Antigravity it sets two grants in `~/.gemini/config/config.json` and
-  `~/.gemini/antigravity-cli/settings.json` (`permissions.allow`), as
-  `command(regex:^...$)`, for its gh form on a repository under your account
-  and for push, fetch and pull in its git form (plus the anchored `poster.mjs`
-  grant when the poster tool is on), normalizing prior `unsandboxed(regex:...)`
-  and hand-copied variants without duplicates, and drops any grant naming the
-  retired `gh-app.mjs`; your other grants and keys stay. A `settings.json` that
-  is not valid JSON is left untouched with a warning. Commits and the rest of
-  git stay under each harness's own sandbox and approval, which keep `.git`
+  Antigravity it sets two grants in `~/.gemini/antigravity-cli/settings.json`
+  (`permissions.allow`, as `command(regex:^...$)`) and in
+  `~/.gemini/config/config.json` (in the legacy `command(unsandboxed(regex:^...$))`
+  form, since `command(regex:^...$)` there is unproved), for its gh form on a
+  repository under your account and for push, fetch and pull in its git form
+  (plus the anchored `poster.mjs` grant when the poster tool is on),
+  normalizing prior and hand-copied variants without duplicates, and drops any
+  grant naming the retired `gh-app.mjs`; your other grants and keys stay. A
+  `settings.json` that is not valid JSON is left untouched with a warning.
+  Commits and the rest of git stay under each harness's own sandbox and approval,
+  which keep `.git`
   read-only, so Codex asks before a commit. The guard reads each call before
   either runs, and refuses `rebase -x`, `--upload-pack` and `--receive-pack`.
   Turning the switch off removes the rules file and those grants. Antigravity

@@ -3159,31 +3159,42 @@ export const isAntigravityReadEntry = e => e.path === ANTIGRAVITY_CONFIG_REL && 
 export const APP_CONTAINER_SID = '*S-1-15-2-1';
 const reEscape = (/** @type {string} */ s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const GRANT_PREFIX = 'command(regex:^';
+const GRANT_OLD_PREFIX = 'command(unsandboxed(regex:^';
 const GRANT_TAIL = '[^;&|`$()<>\\r\\n]+$)';
+const GRANT_OLD_TAIL = '[^;&|`$()<>\\r\\n]+$))';
 const GRANT_GH = `${GRANT_PREFIX}gh app-auth exec --repo github\\.com/`;
+const GRANT_OLD_GH = `${GRANT_OLD_PREFIX}gh app-auth exec --repo github\\.com/`;
 const GRANT_GIT = `${GRANT_PREFIX}git -c "include\\.path=`;
+const GRANT_OLD_GIT = `${GRANT_OLD_PREFIX}git -c "include\\.path=`;
 const GRANT_GIT_TAIL = `(?:${IDENTITY_GIT_NETWORK.join('|')})(?: [^;&|\`$()<>\\r\\n]+)?$)`;
+const GRANT_OLD_GIT_TAIL = `(?:${IDENTITY_GIT_NETWORK.join('|')})(?: [^;&|\`$()<>\\r\\n]+)?$))`;
 const GRANT_GH_RE = /^(?:command\()?(?:unsandboxed\()?regex:\^?gh app-auth exec --repo github\\\.com\//;
 const GRANT_GIT_RE = /^(?:command\()?(?:unsandboxed\()?regex:\^?git -c "include\\\.path=/;
 const GRANT_POSTER_RE = /^(?:command\()?(?:unsandboxed\()?regex:\^?node [^\r\n]*\/\\?\.pact\/tools\/poster\\?\.mjs\s/;
 /**
- * Antigravity's grants for its two identity forms (PACT-287 S3.D8, PACT-370), in the `command(regex:^...$)` form
- * `agy acp` and CLI honor: gh through exec on a repository under the pinned owner, and git's push, fetch or pull with
- * the agent gitconfig's literal path (no other option between them). Without a literal path (a home folder a quoted
- * shell word would change), the git grant is left out.
+ * Antigravity's grants for its two identity forms (PACT-287 S3.D8, PACT-370): `command(regex:^...$)` for
+ * `~/.gemini/antigravity-cli/settings.json` (`agy acp`), or `{ legacy: true }` for `command(unsandboxed(regex:^...$))`
+ * in `~/.gemini/config/config.json` (while whether `config.json` honors `command(regex:^...$)` is unproved).
+ * @param {string} owner @param {string | null} gitconfigLiteral @param {{ legacy?: boolean }} [opts]
  */
-export function antigravityIdentityGrants(owner, gitconfigLiteral) {
+export function antigravityIdentityGrants(owner, gitconfigLiteral, { legacy = false } = {}) {
+  const ghPre = legacy ? GRANT_OLD_GH : GRANT_GH;
+  const gitPre = legacy ? GRANT_OLD_GIT : GRANT_GIT;
+  const tail = legacy ? GRANT_OLD_TAIL : GRANT_TAIL;
+  const gitTail = legacy ? GRANT_OLD_GIT_TAIL : GRANT_GIT_TAIL;
   return [
-    `${GRANT_GH}${reEscape(owner)}/[A-Za-z0-9._-]+ (?:--|"--") gh ${GRANT_TAIL}`,
-    ...(gitconfigLiteral ? [`${GRANT_GIT}${reEscape(gitconfigLiteral)}" ${GRANT_GIT_TAIL}`] : []),
+    `${ghPre}${reEscape(owner)}/[A-Za-z0-9._-]+ (?:--|"--") gh ${tail}`,
+    ...(gitconfigLiteral ? [`${gitPre}${reEscape(gitconfigLiteral)}" ${gitTail}`] : []),
   ];
 }
 /**
- * Antigravity's anchored `command(regex:^...$)` grant for `poster.mjs` (PACT-370). Without a literal path, none.
- * @param {string | null} posterLiteral
+ * Antigravity's anchored grant for `poster.mjs` (PACT-370). Without a literal path, none.
+ * @param {string | null} posterLiteral @param {{ legacy?: boolean }} [opts]
  */
-export function antigravityPosterGrant(posterLiteral) {
-  return posterLiteral ? [`${GRANT_PREFIX}node ${reEscape(posterLiteral)} ${GRANT_TAIL}`] : [];
+export function antigravityPosterGrant(posterLiteral, { legacy = false } = {}) {
+  const pre = legacy ? GRANT_OLD_PREFIX : GRANT_PREFIX;
+  const tail = legacy ? GRANT_OLD_TAIL : GRANT_TAIL;
+  return posterLiteral ? [`${pre}node ${reEscape(posterLiteral)} ${tail}`] : [];
 }
 /**
  * Whether a grant is the pact's to replace under agent-identity: one of its identity grants (current `command(regex:...)`

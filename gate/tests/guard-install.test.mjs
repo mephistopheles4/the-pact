@@ -1001,6 +1001,27 @@ test('PACT-287 decision 253: turning agent-identity off removes Codex\'s rules f
   assert.equal(cli.model, 'auto');
 });
 
+// PACT-370: with Antigravity allow rules and the owner's two athanor rules in settings.json,
+// a second install prints "Nothing to do." and keeps the owner's athanor rules untouched.
+test('PACT-370: poster rule writes to both files, keeps owner athanor rules, and a second install prints Nothing to do.', async t => {
+  const repo = ghRepo(t, { gate: true });
+  const h = await seedIdentityHome(t);
+  const athanor1 = 'command(regex:^athanor run(?: --untracked)?(?: (?:changed|check|fast|brigade|validate|plugin-test|scan))?(?: --untracked)?$)';
+  const athanor2 = 'command(regex:^athanor run (?:--|\'--\'|"--") node --test [A-Za-z0-9_/-]+\\.test\\.mjs$)';
+  put(h, core.AG_CLI_SETTINGS, { permissions: { allow: [athanor1, athanor2] } });
+  config(h, { tools: ['poster'] });
+  passed(await applyBoundInProcess(repo, h, { env: NO_SESSION }));
+  const posterPath = `${h.replaceAll('\\', '/')}/.pact/tools/poster.mjs`;
+  const [posterCli] = core.antigravityPosterGrant(posterPath);
+  const [posterLegacy] = core.antigravityPosterGrant(posterPath, { legacy: true });
+  const s2 = core.antigravitySandboxReadPlan({ home: h, nodeDir: dirname(realpathSync(process.execPath)), platform: process.platform });
+  assert.deepEqual(json(h, core.ANTIGRAVITY_CONFIG_REL).userSettings.globalPermissionGrants.allow, [posterLegacy, ...(process.platform === 'win32' ? [] : s2.wanted)]);
+  assert.deepEqual(json(h, core.AG_CLI_SETTINGS).permissions.allow, [athanor1, athanor2, posterCli, ...(process.platform === 'win32' ? [] : s2.wanted)]);
+  const second = await installInProcess(repo, h, { env: NO_SESSION });
+  passed(second);
+  assert.match(second.stdout, /^Nothing to do\.\r?$/m, second.out);
+});
+
 // PACT-350 C1, C2: Codex runs the cleaner's show, and nothing else of it, outside its sandbox while the cleaner is on.
 test('PACT-350: with the cleaner on and Codex in, the apply writes a rules file that allows show alone, in the form Codex\'s rules give; with Codex out or the cleaner off, it goes', async t => {
   const repo = makeRepo(t);

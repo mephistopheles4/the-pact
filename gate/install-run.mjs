@@ -562,6 +562,7 @@ async function main() {
   const agTaken = taken.some(h => h.id === 'antigravity');
   const agRemoving = !agTaken && recorded.some(h => h.id === 'antigravity');
   const agPosterPath = agTaken && toolsOn.includes('poster') ? literalHomePath(home, '.pact/tools/poster.mjs', process.platform) : null;
+  const agPosterLegacyWanted = agPosterPath?.isLiteral ? core.antigravityPosterGrant(agPosterPath.text, { legacy: true }) : [];
   const agPosterWanted = agPosterPath?.isLiteral ? core.antigravityPosterGrant(agPosterPath.text) : [];
   /** @param {string} base @param {(text: string, wanted: string[], isOurs: (g: unknown) => boolean) => { changed: boolean, removed: unknown[], text?: string } | null} fn @param {Array<[string[], (g: unknown) => boolean]>} steps */
   const applyGrantSteps = (base, fn, steps) => {
@@ -588,8 +589,8 @@ async function main() {
   const agReadWanted = process.platform !== 'win32' && agTaken && agSandboxPlan ? agSandboxPlan.wanted : [];
   const agReadEntryFor = v => ({ harness: 'antigravity', path: core.ANTIGRAVITY_CONFIG_REL, key: core.ANTIGRAVITY_READ_KEY, value: v, sha256: io.sha256(core.canonical(v)) });
   const agReadEntries = agReadWanted.map(agReadEntryFor);
-  const agBaseText = agOff?.changed && agOff.text !== undefined ? agOff.text : (agConfigBytes !== null ? agConfigBytes.toString('utf8') : (agTaken && (agPosterWanted.length > 0 || agReadWanted.length > 0) ? '{}\n' : null));
-  const agPosterRes = agConfigPlain && agBaseText !== null ? core.antigravityGrantsNext(agBaseText, agPosterWanted, core.isPosterGrant) : null;
+  const agBaseText = agOff?.changed && agOff.text !== undefined ? agOff.text : (agConfigBytes !== null ? agConfigBytes.toString('utf8') : (agTaken && (agPosterLegacyWanted.length > 0 || agReadWanted.length > 0) ? '{}\n' : null));
+  const agPosterRes = agConfigPlain && agBaseText !== null ? core.antigravityGrantsNext(agBaseText, agPosterLegacyWanted, core.isPosterGrant) : null;
   const agAfterPoster = agPosterRes?.changed && agPosterRes.text !== undefined ? agPosterRes.text : agBaseText;
   const agSandboxNext = agSandboxPlan && agConfigPlain && agAfterPoster !== null ? core.antigravityGrantsNext(agAfterPoster, agTaken ? agSandboxPlan.wanted : [], agSandboxPlan.isOurs) : null;
   const agConfigFinalText = agSandboxNext?.changed && agSandboxNext.text !== undefined ? agSandboxNext.text : (agPosterRes?.changed && agPosterRes.text !== undefined ? agPosterRes.text : (agOff?.changed && agOff.text !== undefined ? agOff.text : undefined));
