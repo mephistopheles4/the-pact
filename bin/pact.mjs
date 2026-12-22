@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // The release bootstrap, which npx fetches and runs:
 //   pact [--default | --builder] [--fetch] [--home <path>] [--release vX.Y.Z]
-// It defaults to the tag matching its own package.json version (vX.Y.Z), or
-// with --release exactly the stable tag named, clones it under
+// It takes the highest stable tag vX.Y.Z, by number, or with --release exactly
+// the stable tag named, clones it under
 // ~/.pact/source/<commit>, checks the clone's head, and runs the clone's
 // install as a dry run, or, on the builder choice, only the clone's builder,
 // which writes Scriptorium to ~/.pact/scriptorium.html. On a home release dry
@@ -14,6 +14,14 @@
 // found by walking PATH's full entries, never by bare name and never in a
 // package folder npx put on PATH, and runs from the home folder, so a git
 // planted in the folder npx ran from never runs.
+//
+// This file is published to npm once and changes rarely, so every later release
+// must keep what an old copy relies on; a release may add to it, never change it:
+// gate/install.mjs takes --release, --fetch, --home, --apply, --commit and
+// --rendered-hash; builder/build.mjs takes --builder, and
+// examples/pact-config/builder.json exists; a dry run ends in `RESULT: pass`, an
+// apply in `RESULT: pass` or `RESULT: refused`; and the question is asked only
+// on the lines planInteractiveApply reads, so any other output stays a dry run.
 import { spawnSync } from 'node:child_process';
 import { accessSync, constants, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -25,13 +33,11 @@ const REPO_URL = 'https://github.com/mephistopheles4/the-pact.git';
 const KEEP_CLONES = 3;
 const LIMIT_MS = 300000;
 const STABLE_TAG = /^v([1-9]\d{0,8})\.(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})$/;
-const SEMVER = /^([1-9]\d{0,8})\.(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})$/;
 const TAG_LINE = /^([0-9a-f]{40})\trefs\/tags\/(v[1-9]\d{0,8}\.(?:0|[1-9]\d{0,8})\.(?:0|[1-9]\d{0,8}))(\^\{\})?$/;
 const PROMPT_READY_RE = /^Prompt: ready \(warnings: (0|[1-9]\d*), security-defaults: (yes|no), identity: (yes|no)\)$/;
 const APPLY_LINE_RE = /\s--release (v[1-9]\d{0,8}\.(?:0|[1-9]\d{0,8})\.(?:0|[1-9]\d{0,8})) --apply --commit ([0-9a-f]{40})(?: --rendered-hash ([0-9a-f]{64}))?$/;
 const COMMIT = /^[0-9a-f]{40}$/;
 const WIN = process.platform === 'win32';
-const DEFAULT_PKG = new URL('../package.json', import.meta.url);
 
 class Refusal extends Error {
   constructor(rule, why) {
@@ -47,7 +53,6 @@ const refuse = (rule, why) => {
 const AGAIN = 'NEXT: run the command again; if it refuses the same way, tell the owner.';
 export const NEXT_FOR = Object.freeze({
   'bootstrap-args': 'NEXT: fix the command line as the line above says (docs/install.md lists the options) and run it again.',
-  'bootstrap-version': "NEXT: reinstall or run a published release of @mephistopheles4/the-pact; this copy's package.json holds no readable version.",
   'bootstrap-apply-interrupted': 'NEXT: stop and tell the owner: the install apply was interrupted; check docs/install.md ("Roll back to an older version") before running the dry run again.',
   'bootstrap-git': 'NEXT: install git, or put its folder on PATH as a full path, and run the command again.',
   'bootstrap-choice': 'NEXT: run the command again with --default or --builder.',
@@ -56,7 +61,7 @@ export const NEXT_FOR = Object.freeze({
   'release-head': AGAIN,
   'release-clone': 'NEXT: check that GitHub answers and the folder ~/.pact/source may be written, then run the command again.',
   'release-list': 'NEXT: check that GitHub answers, then run the command again.',
-  'release-none': 'NEXT: name a release tag that exists (see the releases page), or drop --release, and run the command again.',
+  'release-none': 'NEXT: check the releases page for the tags that exist; drop --release, or name one of them, and run the command again.',
 });
 
 function parseArgs(argv) {
@@ -71,15 +76,6 @@ function parseArgs(argv) {
     else usage();
   }
   return out;
-}
-
-/** Reads and validates this package's semver version from pkgPath. */
-function readOwnVersion(pkgPath) {
-  try {
-    const pkg = JSON.parse(readFileSync(pkgPath, 'utf8'));
-    if (pkg && typeof pkg === 'object' && typeof pkg.version === 'string' && SEMVER.test(pkg.version)) return pkg.version;
-  } catch {}
-  return refuse('bootstrap-version', "this copy's package.json holds no readable version.");
 }
 
 /**
@@ -114,8 +110,9 @@ function findGit(path) {
 }
 
 /**
- * The release matching `release` among `ls-remote --tags` lines, as { tag, commit },
- * or null. Prefers the peeled line `^{}` for an annotated tag.
+ * The release among `ls-remote --tags` lines, as { tag, commit }, or null: the
+ * tag `release` names, or with none the highest stable tag by number. Prefers
+ * the peeled line `^{}` for an annotated tag.
  */
 export function pickRelease(listing, { release }) {
   const found = new Map();
@@ -123,7 +120,13 @@ export function pickRelease(listing, { release }) {
     const m = TAG_LINE.exec(line.replace(/\r$/, ''));
     if (m && (m[3] || !found.has(m[2]))) found.set(m[2], m[1]);
   }
-  return release !== null && found.has(release) ? { tag: release, commit: found.get(release) } : null;
+  const numbers = tag => tag.slice(1).split('.').map(Number);
+  const higherFirst = (a, b) => {
+    const [x, y] = [numbers(a), numbers(b)];
+    return y[0] - x[0] || y[1] - x[1] || y[2] - x[2];
+  };
+  const tag = release ?? [...found.keys()].sort(higherFirst)[0];
+  return tag !== undefined && found.has(tag) ? { tag, commit: found.get(tag) } : null;
 }
 
 /**
@@ -264,7 +267,7 @@ function relayStdout(stdout, say) {
 
 /**
  * One run. Returns the exit code. The options are the command's own; a test hands in the rest.
- * @param {{ argv?: string[], env?: NodeJS.ProcessEnv, url?: string, tty?: boolean, ask?: (prompt: string) => Promise<string>, say?: (line: string) => void, stdio?: import('node:child_process').StdioOptions, pkgPath?: string | URL }} [opts]
+ * @param {{ argv?: string[], env?: NodeJS.ProcessEnv, url?: string, tty?: boolean, ask?: (prompt: string) => Promise<string>, say?: (line: string) => void, stdio?: import('node:child_process').StdioOptions }} [opts]
  */
 export async function main({
   argv = process.argv.slice(2),
@@ -274,14 +277,12 @@ export async function main({
   ask = prompt => askTerminal(prompt, process.stdin, process.stdout),
   say = line => process.stdout.write(`${line}\n`),
   stdio = 'inherit',
-  pkgPath = DEFAULT_PKG,
 } = {}) {
   const promptUser = ask;
   try {
     const opts = parseArgs(argv);
     const noChoice = () => refuse('bootstrap-choice', 'choose what to install: run again with --default or --builder, or on a terminal answer 1 or 2.');
     if (opts.choice === null && !tty) noChoice();
-    const version = readOwnVersion(pkgPath);
     const home = opts.home ?? homedir();
     if (!isAbsolute(home) || /^[\\/]{2}/.test(home)) refuse('home-path', '--home must be a full path on this machine.');
     if (!existsSync(home) || !statSync(home).isDirectory()) refuse('home-path', 'the home folder does not exist.');
@@ -291,9 +292,8 @@ export async function main({
     if (opts.home !== null && git(['rev-parse', '--is-inside-work-tree']).stdout?.trim() === 'true') refuse('home-work-tree', '--home is inside a git work tree; give a folder outside any repository.');
     const listed = git(['ls-remote', '--tags', url]);
     if (listed.status !== 0) refuse('release-list', "the pact's release tags could not be read.");
-    const targetRelease = opts.release ?? `v${version}`;
-    const release = pickRelease(listed.stdout, { release: targetRelease });
-    if (!release) refuse('release-none', `the repository holds no release tag ${targetRelease}.`);
+    const release = pickRelease(listed.stdout, { release: opts.release });
+    if (!release) refuse('release-none', `the repository holds no release tag ${opts.release ?? 'vX.Y.Z'}.`);
     say(`Release: ${release.tag} (commit ${release.commit})`);
     const clone = cloneRelease(git, home, url, release);
     const choice = opts.choice ?? { 1: 'default', 2: 'builder' }[((await promptUser(CHOICE_PROMPT)) ?? '').trim()] ?? noChoice();

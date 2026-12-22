@@ -55,14 +55,8 @@ function remote(t) {
   return { dir, url: pathToFileURL(dir).href, release };
 }
 
-function makePkg(t, version = '1.1.0') {
-  const file = join(tempDir(t, 'pact-pkg-'), 'package.json');
-  writeFileSync(file, JSON.stringify({ version }));
-  return file;
-}
-
 /** One bootstrap run in-process: its code, its lines, recorded runs, prompts, and home. */
-async function run(t, url, { argv = ['--default'], home = tempDir(t, 'pact-home-'), env, tty = false, answer, answers, pkgPath } = {}) {
+async function run(t, url, { argv = ['--default'], home = tempDir(t, 'pact-home-'), env, tty = false, answer, answers } = {}) {
   const { main } = await boot();
   const stubOut = join(tempDir(t, 'pact-stub-'), 'ran.jsonl');
   const lines = [];
@@ -73,7 +67,6 @@ async function run(t, url, { argv = ['--default'], home = tempDir(t, 'pact-home-
     env: { ...(env ?? process.env), STUB_OUT: stubOut },
     url,
     tty,
-    pkgPath: pkgPath ?? makePkg(t, '1.1.0'),
     ask: async prompt => {
       prompts.push(prompt);
       return queue.shift();
@@ -106,34 +99,41 @@ const dryOutput = (tag, sha, { promptLine = 'Prompt: ready (warnings: 0, securit
   'RESULT: pass',
 ].join('\n');
 
-// PACT-238 C6
-test('bootstrap: defaults to the tag matching its own package version and refuses a 0-tag repo cleanly', async t => {
+// PACT-238 C6, R1
+test('bootstrap: takes the highest stable tag by number and refuses a 0-tag repo cleanly', async t => {
   const r = remote(t);
-  const sha110 = r.release('v1.1.0', { annotated: true });
+  r.release('v1.9.0');
+  const top = r.release('v1.10.0', { annotated: true });
   r.release('v1.2.0');
-  const got = await run(t, r.url, { pkgPath: makePkg(t, '1.1.0') });
+  r.release('v2.0.0-beta.1');
+  const got = await run(t, r.url);
   assert.equal(got.code, 0, got.out);
-  assert.match(got.out, new RegExp(`^Release: v1\\.1\\.0 \\(commit ${sha110}\\)$`, 'm'));
-  assert.deepEqual(clones(got.home), [sha110]);
+  assert.match(got.out, new RegExp(`^Release: v1\\.10\\.0 \\(commit ${top}\\)$`, 'm'));
+  assert.deepEqual(clones(got.home), [top]);
 
   const empty = remote(t);
-  const none = await run(t, empty.url, { pkgPath: makePkg(t, '1.1.0') });
+  const none = await run(t, empty.url);
   assert.equal(none.code, 1, none.out);
   assert.match(none.out, /\[release-none\]/);
   assert.equal(existsSync(join(none.home, '.pact')), false);
 });
 
-// PACT-238 C6
-test('bootstrap: refuses an unreadable or invalid package version before cloning or writing', async t => {
-  const bad = join(tempDir(t, 'pact-pkg-'), 'package.json');
-  writeFileSync(bad, '{"version": "0.1.0"}');
-  const got = await run(t, 'file:///nowhere-at-all', { pkgPath: bad });
-  assert.equal(got.code, 1, got.out);
-  assert.match(got.out, /\[bootstrap-version\]/);
-  assert.equal(existsSync(join(got.home, '.pact')), false);
-  const missing = await run(t, 'file:///nowhere-at-all', { pkgPath: join(tempDir(t, 'pact-pkg-'), 'missing.json') });
-  assert.equal(missing.code, 1, missing.out);
-  assert.match(missing.out, /\[bootstrap-version\]/);
+// PACT-238 R1: an old launcher meets a later release, so this repo's own install and builder take what it passes.
+test('bootstrap: the installer and builder here take the arguments the launcher passes them', async t => {
+  const { parseArgs } = await import(pathToFileURL(join(REPO, 'gate', 'install-core.mjs')).href);
+  const r = remote(t);
+  const sha = r.release('v1.1.0');
+  const env = { ...process.env, STUB_DRY_OUT: dryOutput('v1.1.0', sha) };
+  const got = await run(t, r.url, { argv: ['--default', '--fetch'], tty: true, answer: 'yes', env });
+  assert.equal(got.runs.length, 2, got.out);
+  const [dry, apply] = got.runs.map(x => parseArgs(x.argv.slice(1), process.platform));
+  assert.deepEqual([dry.release, dry.fetch, dry.apply, dry.home], ['v1.1.0', true, false, got.home]);
+  assert.deepEqual([apply.release, apply.apply, apply.commit, apply.renderedHash, apply.home], ['v1.1.0', true, sha, HASH, got.home]);
+  assert.equal(existsSync(join(REPO, 'gate', 'install.mjs')), true);
+
+  const home = tempDir(t, 'pact-home-');
+  const built = spawnSync(process.execPath, [join(REPO, 'builder', 'build.mjs'), '--builder', join(REPO, 'examples', 'pact-config', 'builder.json')], { cwd: home, env: { ...process.env, HOME: home, USERPROFILE: home }, encoding: 'utf8' });
+  assert.equal(built.status, 0, built.stdout + built.stderr);
 });
 
 // PACT-238 C6
@@ -269,7 +269,7 @@ test('bootstrap: keeps the last three clones it made, and no other folder is del
   for (const n of [1, 2, 3, 4, 5]) {
     const tag = `v1.${n}.0`;
     made.push(r.release(tag));
-    assert.equal((await run(t, r.url, { home, pkgPath: makePkg(t, `1.${n}.0`) })).code, 0);
+    assert.equal((await run(t, r.url, { home })).code, 0);
   }
   assert.deepEqual(clones(home), [...made.slice(2), other].sort());
 });
@@ -327,7 +327,7 @@ test('bootstrap: --release installs exactly the stable semver tag named and refu
   const r = remote(t);
   const old = r.release('v1.2.1');
   r.release('v1.4.0');
-  const exact = await run(t, r.url, { argv: ['--default', '--release', 'v1.2.1'], pkgPath: makePkg(t, '1.4.0') });
+  const exact = await run(t, r.url, { argv: ['--default', '--release', 'v1.2.1'] });
   assert.equal(tagOf(exact.out), 'v1.2.1');
   assert.deepEqual(exact.ran.argv.slice(1, 3), ['--release', 'v1.2.1']);
   assert.deepEqual(clones(exact.home), [old]);
