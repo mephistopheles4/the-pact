@@ -545,6 +545,122 @@ test('PACT-370: antigravitySettingsAllowNext and antigravityGrantsNext take over
   assert.equal(core.antigravityGrantsNext('{ bad json', [posterRule], core.isPosterGrant), null);
 });
 
+// PACT-372: gh, git and poster allow rules accept parentheses only inside matching straight quotes,
+// keep forbidden shell characters and pseudo-quoting rejected, stay RE2-safe (no lookahead or \u escapes),
+// replace prior rules in both config files without duplicates, and remove cleanly.
+test('PACT-372: antigravity allow rules accept quoted parentheses, reject unquoted/pseudo-quoted ones and forbidden chars, and replace old rules', () => {
+  const gitconfigPath = 'C:/Users/alice/.pact/gh-app-antigravity.gitconfig';
+  const posterPath = 'C:/Users/alice/.pact/tools/poster.mjs';
+  const [ghRule, gitRule] = core.antigravityIdentityGrants('some-owner', gitconfigPath);
+  const [posterRule] = core.antigravityPosterGrant(posterPath);
+  const [ghLegacy, gitLegacy] = core.antigravityIdentityGrants('some-owner', gitconfigPath, { legacy: true });
+  const [posterLegacy] = core.antigravityPosterGrant(posterPath, { legacy: true });
+
+  for (const r of [ghRule, gitRule, posterRule, ghLegacy, gitLegacy, posterLegacy]) {
+    // Go RE2 rejects \uXXXX escapes and lookahead/lookbehind.
+    assert.equal(/\\u[0-9a-fA-F]{4}|\(\?[=!<]/.test(r), false, r);
+  }
+
+  const ghRe = new RegExp(ghRule.slice('command(regex:'.length, -1));
+  const gitRe = new RegExp(gitRule.slice('command(regex:'.length, -1));
+  const posterRe = new RegExp(posterRule.slice('command(regex:'.length, -1));
+  const ghLegRe = new RegExp(ghLegacy.slice('command(unsandboxed(regex:'.length, -2));
+  const gitLegRe = new RegExp(gitLegacy.slice('command(unsandboxed(regex:'.length, -2));
+  const posterLegRe = new RegExp(posterLegacy.slice('command(unsandboxed(regex:'.length, -2));
+
+  const ghPrefix = 'gh app-auth exec --repo github.com/some-owner/repo "--" gh ';
+  const gitPrefix = `git -c "include.path=${gitconfigPath}" push `;
+  const posterPrefix = `node ${posterPath} `;
+
+  // Accepted: parentheses inside matching ASCII double or single quotes, and quoted Windows paths.
+  const okArgs = [
+    'pr create --base main --head branch --title "feat(GRIM-585): show live now line" --body-file "C:\\Users\\alice\\pr-body.md"',
+    "pr create --title 'fix(PACT-372): handle quoted parens'",
+    'pr create --title ""',
+    'issue view 1 --json title',
+    'origin "refs/heads/feat(1)"',
+    'pr create --body-file "\\\\server\\share\\body(1).md"',
+  ];
+  for (const a of okArgs) {
+    assert.equal(ghRe.test(ghPrefix + a), true, `gh ok: ${a}`);
+    assert.equal(ghLegRe.test(ghPrefix + a), true, `gh legacy ok: ${a}`);
+    assert.equal(gitRe.test(gitPrefix + a), true, `git ok: ${a}`);
+    assert.equal(gitLegRe.test(gitPrefix + a), true, `git legacy ok: ${a}`);
+    assert.equal(posterRe.test(posterPrefix + a), true, `poster ok: ${a}`);
+    assert.equal(posterLegRe.test(posterPrefix + a), true, `poster legacy ok: ${a}`);
+  }
+
+  // Rejected: unquoted parens, forbidden chars (inside quotes too), escaped quotes, unclosed quotes,
+  // cross-kind quotes inside, and PowerShell curly quotes (U+2018-U+201B, U+201C-U+201F).
+  const badArgs = [
+    'x (command)',
+    'pr create --title "ok" (evil)',
+    'pr create (evil) --title "ok"',
+    'pr create --title "a"(b)',
+    'pr create --title (b)"a"',
+    'pr create --title "a(b);c"',
+    'pr create --title "a(b)&c"',
+    'pr create --title "a(b)|c"',
+    'pr create --title "a(b)`c"',
+    'pr create --title "a(b)$c"',
+    'pr create --title "a(b)<c"',
+    'pr create --title "a(b)>c"',
+    'pr create --title "a(b)\nc"',
+    'pr create --title "a(b)\rc"',
+    'pr create --title "foo\\"(bar)"',
+    'pr create --title \\"foo(bar)\\"',
+    'pr create --title "foo\\\\"(bar)',
+    'pr create --title "feat(GRIM-585): oops',
+    "pr create --title 'feat(GRIM-585): oops",
+    'pr create --title "it\'s (bad)"',
+    "pr create --title 'say \"hi (bad)\"'",
+    'pr create --title \u201Cfoo(bar)\u201D',
+    'pr create --title \u2018foo(bar)\u2019',
+    'pr create --title \u201Efoo(bar)\u201F',
+    'pr create --title \u201Afoo(bar)\u201B',
+    'pr create --title "foo\u201D (bar)"',
+    "pr create --title 'foo\u2019 (bar)'",
+  ];
+  for (const a of badArgs) {
+    assert.equal(ghRe.test(ghPrefix + a), false, `gh bad: ${JSON.stringify(a)}`);
+    assert.equal(ghLegRe.test(ghPrefix + a), false, `gh legacy bad: ${JSON.stringify(a)}`);
+    assert.equal(gitRe.test(gitPrefix + a), false, `git bad: ${JSON.stringify(a)}`);
+    assert.equal(gitLegRe.test(gitPrefix + a), false, `git legacy bad: ${JSON.stringify(a)}`);
+    assert.equal(posterRe.test(posterPrefix + a), false, `poster bad: ${JSON.stringify(a)}`);
+    assert.equal(posterLegRe.test(posterPrefix + a), false, `poster legacy bad: ${JSON.stringify(a)}`);
+  }
+
+  // Old PACT-370 rules are replaced with the new rules in both files, leaving no copy of the old ones.
+  const oldGhCli = 'command(regex:^gh app-auth exec --repo github\\.com/some-owner/[A-Za-z0-9._-]+ (?:--|"--") gh [^;&|`$()<>\\r\\n]+$)';
+  const oldGitCli = 'command(regex:^git -c "include\\.path=C:/Users/alice/\\.pact/gh-app-antigravity\\.gitconfig" (?:fetch|pull|push)(?: [^;&|`$()<>\\r\\n]+)?$)';
+  const oldPosterCli = 'command(regex:^node C:/Users/alice/\\.pact/tools/poster\\.mjs [^;&|`$()<>\\r\\n]+$)';
+  const oldGhLeg = 'command(unsandboxed(regex:^gh app-auth exec --repo github\\.com/some-owner/[A-Za-z0-9._-]+ (?:--|"--") gh [^;&|`$()<>\\r\\n]+$))';
+  const oldGitLeg = 'command(unsandboxed(regex:^git -c "include\\.path=C:/Users/alice/\\.pact/gh-app-antigravity\\.gitconfig" (?:fetch|pull|push)(?: [^;&|`$()<>\\r\\n]+)?$))';
+  const oldPosterLeg = 'command(unsandboxed(regex:^node C:/Users/alice/\\.pact/tools/poster\\.mjs [^;&|`$()<>\\r\\n]+$))';
+
+  const cliBefore = JSON.stringify({ permissions: { allow: [oldGhCli, oldGitCli, oldPosterCli] } });
+  const cli1 = core.antigravitySettingsAllowNext(cliBefore, [ghRule, gitRule], core.isIdentityGrant);
+  assert.equal(cli1?.changed, true);
+  const cli2 = core.antigravitySettingsAllowNext(cli1.text, [posterRule], core.isPosterGrant);
+  assert.equal(cli2?.changed, true);
+  assert.deepEqual(JSON.parse(cli2.text).permissions.allow, [ghRule, gitRule, posterRule]);
+
+  const cfgBefore = JSON.stringify({ userSettings: { globalPermissionGrants: { allow: [oldGhLeg, oldGitLeg, oldPosterLeg] } } });
+  const cfg1 = core.antigravityGrantsNext(cfgBefore, [ghLegacy, gitLegacy], core.isIdentityGrant);
+  assert.equal(cfg1?.changed, true);
+  const cfg2 = core.antigravityGrantsNext(cfg1.text, [posterLegacy], core.isPosterGrant);
+  assert.equal(cfg2?.changed, true);
+  assert.deepEqual(JSON.parse(cfg2.text).userSettings.globalPermissionGrants.allow, [ghLegacy, gitLegacy, posterLegacy]);
+
+  // Removing removes the new rules from both files.
+  const cliRm1 = core.antigravitySettingsAllowNext(cli2.text, [], core.isIdentityGrant);
+  const cliRm2 = core.antigravitySettingsAllowNext(cliRm1.text, [], core.isPosterGrant);
+  assert.deepEqual(JSON.parse(cliRm2.text), {});
+  const cfgRm1 = core.antigravityGrantsNext(cfg2.text, [], core.isIdentityGrant);
+  const cfgRm2 = core.antigravityGrantsNext(cfgRm1.text, [], core.isPosterGrant);
+  assert.deepEqual(JSON.parse(cfgRm2.text).userSettings.globalPermissionGrants.allow, []);
+});
+
 test('PACT-287 claim 19: the step takes an app with any permission the owner granted, and an installation on all repositories, and says which', { skip: realGit === null && 'no git on PATH' }, t => {
   for (const opts of [{ permissions: { contents: 'write', administration: 'write', workflows: 'write' } }, { selection: 'all' }]) {
     const w = world(t, opts);

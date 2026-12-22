@@ -180,6 +180,9 @@ token, a key or a file's content.
   form, since `command(regex:^...$)` there is unproved), for its gh form on a
   repository under your account and for push, fetch and pull in its git form
   (plus the anchored `poster.mjs` grant when the poster tool is on),
+  allowing parentheses only inside matching straight quotes (never `;`, `&`,
+  `|`, `` ` ``, `$`, `<`, `>`, line breaks, escaped quotes, quotes of the
+  other kind inside, or PowerShell's curly quotes),
   normalizing prior and hand-copied variants without duplicates, and drops any
   grant naming the retired `gh-app.mjs`; your other grants and keys stay. A
   `settings.json` that is not valid JSON is left untouched with a warning.

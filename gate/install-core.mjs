@@ -3197,14 +3197,22 @@ export const APP_CONTAINER_SID = '*S-1-15-2-1';
 const reEscape = (/** @type {string} */ s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const GRANT_PREFIX = 'command(regex:^';
 const GRANT_OLD_PREFIX = 'command(unsandboxed(regex:^';
-const GRANT_TAIL = '[^;&|`$()<>\\r\\n]+$)';
-const GRANT_OLD_TAIL = '[^;&|`$()<>\\r\\n]+$))';
+// PowerShell reads U+2018-U+201B and U+201C-U+201F as quotes too, while POSIX shells do not;
+// literal UTF-8 characters keep the rule valid in Go's RE2 (which rejects \uXXXX).
+const GRANT_QUOTE_CHARS = '"\'\u2018-\u201B\u201C-\u201F';
+const GRANT_SAFE_UNQUOTED = `[^;&|\`$()<>\\r\\n${GRANT_QUOTE_CHARS}\\\\]`;
+const GRANT_SAFE_QUOTED = `[^;&|\`$<>\\r\\n${GRANT_QUOTE_CHARS}\\\\]`;
+// Plain LL(1) alternation (no lookahead, for RE2): parentheses are accepted only inside matching ASCII quotes
+// with no escaped quotes, nested/other-kind quotes, curly quotes, or forbidden shell characters.
+const GRANT_ARG_BODY = `(?:${GRANT_SAFE_UNQUOTED}|\\\\(?:\\\\|${GRANT_SAFE_UNQUOTED})|"(?:${GRANT_SAFE_QUOTED}|\\\\(?:\\\\|${GRANT_SAFE_QUOTED}))*"|'(?:${GRANT_SAFE_QUOTED}|\\\\(?:\\\\|${GRANT_SAFE_QUOTED}))*')+`;
+const GRANT_TAIL = `${GRANT_ARG_BODY}$)`;
+const GRANT_OLD_TAIL = `${GRANT_ARG_BODY}$))`;
 const GRANT_GH = `${GRANT_PREFIX}gh app-auth exec --repo github\\.com/`;
 const GRANT_OLD_GH = `${GRANT_OLD_PREFIX}gh app-auth exec --repo github\\.com/`;
 const GRANT_GIT = `${GRANT_PREFIX}git -c "include\\.path=`;
 const GRANT_OLD_GIT = `${GRANT_OLD_PREFIX}git -c "include\\.path=`;
-const GRANT_GIT_TAIL = `(?:${IDENTITY_GIT_NETWORK.join('|')})(?: [^;&|\`$()<>\\r\\n]+)?$)`;
-const GRANT_OLD_GIT_TAIL = `(?:${IDENTITY_GIT_NETWORK.join('|')})(?: [^;&|\`$()<>\\r\\n]+)?$))`;
+const GRANT_GIT_TAIL = `(?:${IDENTITY_GIT_NETWORK.join('|')})(?: ${GRANT_ARG_BODY})?$)`;
+const GRANT_OLD_GIT_TAIL = `(?:${IDENTITY_GIT_NETWORK.join('|')})(?: ${GRANT_ARG_BODY})?$))`;
 const GRANT_GH_RE = /^(?:command\()?(?:unsandboxed\()?regex:\^?gh app-auth exec --repo github\\\.com\//;
 const GRANT_GIT_RE = /^(?:command\()?(?:unsandboxed\()?regex:\^?git -c "include\\\.path=/;
 const GRANT_POSTER_RE = /^(?:command\()?(?:unsandboxed\()?regex:\^?node [^\r\n]*(?:\/|\\\\)\\?\.pact(?:\/|\\\\)tools(?:\/|\\\\)poster\\?\.mjs\s/;
