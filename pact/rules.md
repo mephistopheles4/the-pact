@@ -46,9 +46,7 @@ offer I can take or leave in a second. Then carry on with what I chose.
 - **Checkpoints.** When these rules, or a skill's own text, leave a decision or
   an approval to me, don't wait: take the pick you would recommend, log it in
   the work's record, flagged, and go on. List your picks in the result; I review
-  them after. Take more care the harder a step is to undo. Your harness's own
-  permission prompts and blocks still stop you; these rules add no stop of
-  their own.
+  them after. Take more care the harder a step is to undo.
 - **Show your place.** At each workflow pick, stage change, skill or lens
   start, and checkpoint pick, print one short status line in chat before
   acting (for example, `▸ Stage: Design (Standard) · Skill:

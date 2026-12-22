@@ -13,4 +13,4 @@ The rules file installs into every repo and every kind of work (development, mar
 ## What was weighed
 
 - **Keeping a shorter `Easy asks` list.** Not taken: the rules file is for any kind of work, and pact-maintenance rules belong in this repo's docs, not in the global payload.
-- **Rewriting `Easy asks` as general tests.** Not taken: ADR 0212 already showed open tests let risky steps through, and `Checkpoints` already says the pact adds no stop of its own.
+- **Rewriting `Easy asks` as general tests.** Not taken: ADR 0212 already showed open tests let risky steps through, and `Checkpoints` already says not to wait.
