@@ -95,8 +95,10 @@ Then, in this order:
 4. Right after, on npmjs.com, open the package's settings and set
    **Publishing access** to **Require two-factor authentication and disallow
    tokens**.
-5. From an empty folder, in a terminal, check
-   `npx @mephistopheles4/the-pact@latest --default --home <empty folder>`: a
+5. Make a folder that holds only an empty `.claude` folder; with no harness
+   folder there is nothing to install, so no question. From an empty folder,
+   in a terminal, check
+   `npx @mephistopheles4/the-pact@latest --default --home <that folder>`: a
    `v1.1.0` dry run, then the question. Answer no.
 
 ## Publish the launcher

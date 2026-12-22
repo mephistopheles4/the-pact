@@ -1011,6 +1011,8 @@ apply that stops without a result says `bootstrap-apply-interrupted`: check
 It asks nothing and leaves you the printed apply line to type, when:
 
 - it has no terminal (pass `--default` there, or it refuses to choose);
+- the home folder holds no harness folder, such as `.claude`, so nothing
+  installs;
 - the release is behind the last install, or that install came from a commit
   the release clone can't place.
 
