@@ -825,7 +825,9 @@ test('bad case: the folder check refuses another workflow defining a job named p
 
 test('bad case: release-please.yml without skip-github-release is refused', () => {
   const files = realFolder();
-  const broken = files.get('release-please.yml').replace("          skip-github-release: 'true'\n", '');
+  const src = files.get('release-please.yml');
+  const broken = src.replace("          skip-github-release: 'true'\n", '');
+  assert.notEqual(broken, src, 'the plant changed the file');
   assert.ok(folderProblems(new Map([...files, ['release-please.yml', broken]])).includes(`release-please.yml ${RELEASE_PLEASE_ALLOW}`));
 });
 

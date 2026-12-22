@@ -19,9 +19,10 @@ const FORCING_MARKER_RE = /(?:^|\n)\s*(?:Release-As\s*:|BEGIN_COMMIT_OVERRIDE\b|
 
 /** Next steps for every refusal rule this script can print. */
 export const NEXT_FOR = Object.freeze({
-  'pr-title/env': 'NEXT: run this check from .github/workflows/pr-title.yml with GITHUB_TOKEN, GITHUB_REPOSITORY, OWNER_ID, ACTOR_ID and PR_NUMBER set.',
+  'pr-title/env': 'NEXT: run this check from .github/workflows/pr-title.yml with GITHUB_TOKEN, GITHUB_REPOSITORY, OWNER_ID, ACTOR_ID, PR_NUMBER and DISPATCH_SHA set.',
   'pr-title/api': 'NEXT: check the GitHub API error above and re-run the pr-title workflow.',
   'pr-title/incomplete': 'NEXT: split the pull request so its files, commits and events fit within the check limits, then re-run.',
+  'pr-title/head-moved': 'NEXT: wait for the pull request check on the latest head commit to run instead of re-running an older commit.',
   'pr-title/format': 'NEXT: retitle the pull request as <type>(<scope>): <subject> (for example, feat(PACT-238): describe the change).',
   'pr-title/breaking-owner': 'NEXT: remove "!" from the title, or have the repository owner apply the breaking change title.',
   'pr-title/forcing-footer': 'NEXT: remove BREAKING CHANGE footers, Release-As lines and commit-override markers, then re-run.',
@@ -61,18 +62,32 @@ const parseNextLink = header => {
   return null;
 };
 
+const SHA_RE = /^[0-9a-f]{40}$/;
+
 /**
  * Creates a read-only GitHub REST API client pinned to `base` (defaulting to
  * https://api.github.com) with redirect: 'error' and pagination.
  */
 export function makeApi({ token, repo, base = API_BASE, fetchImpl = fetch }) {
-  const origin = new URL(base).origin;
+  const baseUrl = new URL(base);
+  if (baseUrl.protocol !== 'https:' && baseUrl.hostname !== '127.0.0.1') {
+    throw new Error(`refused non-https API base ${baseUrl.origin}`);
+  }
+  const origin = baseUrl.origin;
   const headers = {
     Accept: 'application/vnd.github+json',
     Authorization: `Bearer ${token}`,
     'X-GitHub-Api-Version': '2022-11-28',
     'User-Agent': 'the-pact-pr-title-check',
   };
+
+  async function readJson(res, pathname) {
+    try {
+      return await res.json();
+    } catch {
+      throw new Error(`GitHub API invalid JSON on ${pathname}`);
+    }
+  }
 
   async function requestJson(url) {
     const parsed = new URL(url);
@@ -83,7 +98,7 @@ export function makeApi({ token, repo, base = API_BASE, fetchImpl = fetch }) {
     if (!res.ok) {
       throw new Error(`GitHub API ${res.status} on ${parsed.pathname}`);
     }
-    const data = await res.json();
+    const data = await readJson(res, parsed.pathname);
     return { data, next: parseNextLink(res.headers.get('link')) };
   }
 
@@ -118,7 +133,7 @@ export function makeApi({ token, repo, base = API_BASE, fetchImpl = fetch }) {
     const res = await fetchImpl(parsed.toString(), { headers, redirect: 'error' });
     if (res.status === 404) return null;
     if (!res.ok) throw new Error(`GitHub API ${res.status} on ${parsed.pathname}`);
-    const data = await res.json();
+    const data = await readJson(res, parsed.pathname);
     if (data?.encoding !== 'base64' || typeof data.content !== 'string') {
       throw new Error(`unexpected contents payload for ${path} at ${ref}`);
     }
@@ -153,6 +168,9 @@ const isVerifiedReleaseCommit = (commit, botId, ownerId) => {
   const verified = commit?.commit?.verification?.verified === true;
   const authorId = commit?.author?.id;
   const committerId = commit?.committer?.id;
+  if (!Number.isInteger(botId) || !Number.isInteger(ownerId) || !Number.isInteger(authorId) || !Number.isInteger(committerId)) {
+    return false;
+  }
   const authorOk = authorId === botId || authorId === ownerId;
   const committerOk = committerId === WEB_FLOW_ID || committerId === ownerId;
   return verified && authorOk && committerOk;
@@ -175,7 +193,7 @@ export function judge({
   const title = typeof pull?.title === 'string' ? pull.title : '';
   const m = TITLE_RE.exec(title);
   if (!m) {
-    return refuse('pr-title/format', `pull request title "${title}" is not a Conventional Commit title`);
+    return refuse('pr-title/format', `pull request title ${JSON.stringify(title)} is not a Conventional Commit title`);
   }
 
   const releaseMatch = RELEASE_TITLE_RE.exec(title);
@@ -230,9 +248,16 @@ export function judge({
     }
     const targetVersion = releaseMatch[1];
     const targetParts = parseSemver(targetVersion);
-    for (const f of changedVersions) {
+    for (const f of [PACKAGE_FILE, MANIFEST_FILE]) {
+      const hasHead = Object.hasOwn(headVersions, f);
       const from = baseVersions[f];
       const to = headVersions[f];
+      if (!changedVersions.includes(f)) {
+        if (hasHead && to !== null && to !== targetVersion) {
+          return refuse('pr-title/version-step', `${f} version (${String(to)}) does not match release title ${targetVersion}`);
+        }
+        continue;
+      }
       if (from === undefined || to === undefined || to !== targetVersion) {
         return refuse('pr-title/version-step', `${f} version (${String(to)}) does not match release title ${targetVersion}`);
       }
@@ -242,18 +267,29 @@ export function judge({
     }
   }
 
-  return { ok: true, lines: [`pr-title: pass (${title})`] };
+  return { ok: true, lines: [`pr-title: pass (${JSON.stringify(title)})`] };
 }
 
 /** CLI entry point for .github/workflows/pr-title.yml. */
 export async function main({ env = process.env, fetchImpl = fetch, out = s => console.log(s) } = {}) {
   const token = env.GITHUB_TOKEN;
   const repo = env.GITHUB_REPOSITORY;
-  const ownerId = Number(env.OWNER_ID);
-  const actorId = Number(env.ACTOR_ID);
-  const prNumber = Number(env.PR_NUMBER);
-  if (!token || !repo || !Number.isInteger(ownerId) || !Number.isInteger(actorId) || !Number.isInteger(prNumber) || prNumber < 1) {
-    const r = refuse('pr-title/env', 'missing required workflow environment variables');
+  const ownerRaw = env.OWNER_ID;
+  const actorRaw = env.ACTOR_ID;
+  const prRaw = env.PR_NUMBER;
+  const dispatchSha = env.DISPATCH_SHA;
+  const ownerId = ownerRaw ? Number(ownerRaw) : NaN;
+  const actorId = actorRaw ? Number(actorRaw) : NaN;
+  const prNumber = prRaw ? Number(prRaw) : NaN;
+  if (
+    !token
+    || !repo
+    || !Number.isInteger(ownerId) || ownerId < 1
+    || !Number.isInteger(actorId) || actorId < 1
+    || !Number.isInteger(prNumber) || prNumber < 1
+    || typeof dispatchSha !== 'string' || !SHA_RE.test(dispatchSha)
+  ) {
+    const r = refuse('pr-title/env', 'missing or invalid required workflow environment variables');
     r.lines.forEach(out);
     return 1;
   }
@@ -265,9 +301,20 @@ export async function main({ env = process.env, fetchImpl = fetch, out = s => co
   let eventsRes;
   try {
     pull = await api.getPull(prNumber);
+    if (pull?.head?.sha !== dispatchSha) {
+      const r = refuse('pr-title/head-moved', `pull request head ${String(pull?.head?.sha)} does not match dispatched commit ${dispatchSha}`);
+      r.lines.forEach(out);
+      return 1;
+    }
     filesRes = await api.listFiles(prNumber, pull.changed_files ?? null);
     commitsRes = await api.listCommits(prNumber, pull.commits ?? null);
     eventsRes = await api.listEvents(prNumber);
+    const afterPull = await api.getPull(prNumber);
+    if (afterPull?.head?.sha !== dispatchSha) {
+      const r = refuse('pr-title/head-moved', `pull request head moved to ${String(afterPull?.head?.sha)} during check of ${dispatchSha}`);
+      r.lines.forEach(out);
+      return 1;
+    }
   } catch (e) {
     const r = refuse('pr-title/api', e instanceof Error ? e.message : String(e));
     r.lines.forEach(out);
@@ -284,8 +331,9 @@ export async function main({ env = process.env, fetchImpl = fetch, out = s => co
   const baseVersions = {};
   const headVersions = {};
   try {
-    for (const f of [PACKAGE_FILE, MANIFEST_FILE]) {
-      if (fileTouched(filesRes.items, f)) {
+    const anyVersionTouched = [PACKAGE_FILE, MANIFEST_FILE].some(f => fileTouched(filesRes.items, f));
+    if (anyVersionTouched) {
+      for (const f of [PACKAGE_FILE, MANIFEST_FILE]) {
         baseVersions[f] = parseJsonVersion(await api.getFileText(f, pull.base.sha), f);
         headVersions[f] = parseJsonVersion(await api.getFileText(f, pull.head.sha), f);
       }
