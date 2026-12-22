@@ -10,6 +10,18 @@ No session, test or workflow runs `npm publish`, `npm stage`, `git tag` or a
 tag deletion on its own. Each is your step.
 
 <!-- toc -->
+
+- [The settings a release relies on](#the-settings-a-release-relies-on)
+- [How a version is chosen](#how-a-version-is-chosen)
+- [Keep npm clean](#keep-npm-clean)
+- [The first release, 1.1.0, by hand](#the-first-release-110-by-hand)
+- [Each later release](#each-later-release)
+- [Tag the release](#tag-the-release)
+- [Finish the release](#finish-the-release)
+- [If a run fails](#if-a-run-fails)
+- [If a bad version is live](#if-a-bad-version-is-live)
+- [Turn releases off](#turn-releases-off)
+
 <!-- /toc -->
 
 ## The settings a release relies on
