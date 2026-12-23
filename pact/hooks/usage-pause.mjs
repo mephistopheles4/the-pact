@@ -4,7 +4,9 @@
 //
 // No harness puts quota in a hook's input. Claude Code and the Antigravity CLI
 // put it only in the JSON they pipe to a status-line command; Codex writes it
-// to the session transcript. So the script has two roles:
+// to the session transcript. The desktop apps and IDE
+// extensions run no status line, so Claude Code's and Antigravity's own usage
+// commands fill in there. The script has three roles:
 //
 //   node usage-pause.mjs snapshot <harness> [--wrap <command>]
 //       Run as the status-line command. Reads the payload on stdin and writes
@@ -41,16 +43,30 @@
 //       and a snapshot written since starts it again, unless it is recent and
 //       only lacks the window.
 //
+//   node usage-pause.mjs refresh <harness>
+//       Started by the hook on Claude Code and Antigravity, in the background,
+//       when the figures are over 30 minutes old, or over 5 once one is past
+//       80%. Runs the harness's own usage command and writes the same snapshot:
+//         claude       claude -p /usage, for the usage_report beside its text;
+//                      in safe mode, so it runs none of the user's hooks, and
+//                      with no transcript kept
+//         antigravity  agy usage --json, which starts no conversation
+//       Neither calls a model. All sessions share one check: at most one starts
+//       for each harness in those 30 or 5 minutes, and it is over within a
+//       minute, so two never run side by side. An answer without figures
+//       writes nothing.
+//
 // <pact home> is the folder above this script's own (<pact home>/hooks/). The
 // snapshot holds figures and bucket ids only, never the account's email. The
 // hook acts only in a main session (a Claude Code subagent's input carries
-// agent_id; a Codex subagent's hooks carry its parent's session id), makes no network call, and on any error exits 0 with no output.
+// agent_id; a Codex subagent's hooks carry its parent's session id), makes no network call of its own (the usage commands make theirs), and on any error exits 0 with no output.
 //
 // Node 24 or later, ESM. Importing it does nothing.
 
-import { spawnSync } from 'node:child_process';
-import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
-import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { spawn, spawnSync } from 'node:child_process';
+import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HARNESSES = ['claude', 'antigravity'];
@@ -61,6 +77,14 @@ const FIVE_HOUR_RE = /5h|five|hour/i;
 const MAX_AGE = 3600;
 const UNSEEN_WAIT = 60;
 const MAX_UNKNOWN = 16;
+// The owner's pace: seconds between checks, and between them once a figure is past HOT.
+const REFRESH_EVERY = 1800;
+const REFRESH_EVERY_HOT = 300;
+const HOT = 80;
+// Set for what a refresh starts, so a hook in there never starts another.
+const REFRESH_MARK = 'PACT_USAGE_REFRESH';
+// A refresh stops itself before this many seconds, however many copies it tries.
+const REFRESH_LIMIT = 50;
 const TAIL = 256 * 1024;
 const CODEX_WINDOWS = /** @type {const} */ ({ 300: 'five_hour', 10080: 'weekly' });
 const WRAP_RE = /^[A-Za-z0-9_-]{1,8192}$/;
@@ -204,6 +228,114 @@ function runWrapped(command, stdin) {
   process.exitCode = typeof r.status === 'number' ? r.status : 1;
 }
 
+/**
+ * The harnesses with a usage command: where its program can be, the first
+ * version with the command (an older one could take it for a prompt), its
+ * arguments, and its answer as figures.
+ * @type {Record<string, { places: (win: boolean) => (string | undefined)[], file: string, version: RegExp, since: number[], args: string[], read: (out: string) => Figures | null }>}
+ */
+const COMMANDS = {
+  claude: {
+    // The session's own program first: the desktop app and the IDE extension bring one.
+    places: () => [process.env.CLAUDE_CODE_EXECPATH, join(homedir(), '.local', 'bin', 'claude')],
+    file: 'claude',
+    version: /^(\d+)\.(\d+)\.(\d+) \(Claude Code\)/,
+    since: [2, 1, 273],
+    args: ['-p', '/usage', '--output-format', 'stream-json', '--verbose', '--no-session-persistence', '--safe-mode', '--strict-mcp-config', '--tools', '', '--no-chrome'],
+    read: out => {
+      const report = out.split('\n').filter(l => l.includes('"usage_report"')).map(l => JSON.parse(l).usage_report).find(Boolean);
+      /** @param {string} kind */
+      const w = kind => {
+        const row = report.rate_limits.limits.find((/** @type {any} */ l) => l.kind === kind);
+        const at = Date.parse(row?.resets_at) / 1000;
+        return windowOf(num(row?.percent), Number.isFinite(at) ? at : null);
+      };
+      return { five_hour: w('session'), weekly: w('weekly_all'), unknown: [] };
+    },
+  },
+  antigravity: {
+    places: win => [
+      win ? join(process.env.LOCALAPPDATA ?? join(homedir(), 'AppData', 'Local'), 'agy', 'bin', 'agy') : join(homedir(), '.local', 'bin', 'agy'),
+      // The IDE extension's own copy.
+      join(homedir(), '.gemini', 'bin', 'agy'),
+    ],
+    file: 'agy',
+    version: /^\D*(\d+)\.(\d+)\.(\d+)/,
+    since: [1, 5, 28],
+    args: ['usage', '--json'],
+    read: out => {
+      const buckets = JSON.parse(out).command.data.groups.flatMap((/** @type {any} */ g) => g.buckets);
+      return fromAntigravity({ quota: Object.fromEntries(buckets.map((/** @type {any} */ b) => [b.id, b])) });
+    },
+  },
+};
+
+/**
+ * Each copy of a harness's program on this machine, by full path: a bare name
+ * would let Windows look in the session's folder first.
+ * @param {string} harness
+ */
+function programs(harness) {
+  const { places, file } = COMMANDS[harness];
+  const win = process.platform === 'win32';
+  const onPath = (process.env.PATH ?? '').split(delimiter).map(d => join(d, file));
+  const all = [...places(win), ...onPath].filter(p => p !== undefined && isAbsolute(p)).map(p => (win && !/\.exe$/i.test(/** @type {string} */ (p)) ? `${p}.exe` : /** @type {string} */ (p)));
+  return [...new Set(all)].filter(p => statSync(p, { throwIfNoEntry: false })?.isFile());
+}
+
+/**
+ * Starts one background refresh of a harness's figures, unless one started in
+ * the last minute or in this slot of `every` seconds. The slot's file, made
+ * only when it isn't there, settles which of several sessions starts it.
+ * @param {string} harness
+ * @param {number} t
+ * @param {number} every
+ */
+function startRefresh(harness, t, every) {
+  if (programs(harness).length === 0) return;
+  const dir = join(USAGE_DIR, 'refresh');
+  mkdirSync(dir, { recursive: true });
+  const earlier = readdirSync(dir).filter(f => f.startsWith(`${harness}-`)).map(f => join(dir, f));
+  if (earlier.some(f => Math.abs(t - statSync(f).mtimeMs / 1000) < 60)) return;
+  const slot = join(dir, `${harness}-${every}-${Math.floor(t / every)}`);
+  writeFileSync(slot, '', { flag: 'wx' });
+  for (const f of earlier) rmSync(f, { force: true });
+  spawn(process.execPath, [fileURLToPath(import.meta.url), 'refresh', harness], { cwd: USAGE_DIR, detached: true, stdio: 'ignore', windowsHide: true })
+    .on('error', () => {})
+    .unref();
+}
+
+/**
+ * Runs a harness's usage command, on each copy of its program in turn until one gives figures.
+ * @param {string | undefined} harness
+ */
+function refresh(harness) {
+  if (harness === undefined || !Object.hasOwn(COMMANDS, harness)) return;
+  const { version, since, args, read } = COMMANDS[harness];
+  const end = Date.now() + REFRESH_LIMIT * 1000;
+  // Without what ties a program to the Claude Code session around it; how the user signs in stays.
+  const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^CLAUDE_CODE_(CHILD|MESSAGING|SESSION|SDK|EMIT)/.test(k))), [REFRESH_MARK]: '1' };
+  for (const exe of programs(harness)) {
+    /** @param {string[]} a */
+    const ask = a => {
+      const left = end - Date.now();
+      if (left <= 0) return '';
+      const r = spawnSync(exe, a, { cwd: USAGE_DIR, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: Math.min(left, 30000), killSignal: 'SIGKILL', maxBuffer: 4 * 1024 * 1024, windowsHide: true });
+      return r.status === 0 ? r.stdout : '';
+    };
+    try {
+      const v = version.exec(ask(['--version']))?.slice(1).map(Number);
+      if (!v || (v[0] - since[0] || v[1] - since[1] || v[2] - since[2]) < 0) continue;
+      const got = read(ask(args));
+      if (got === null || (got.five_hour === null && got.weekly === null)) continue;
+      writeSnapshot(harness, got, now());
+      return;
+    } catch {
+      // The next copy may answer.
+    }
+  }
+}
+
 /** @param {string[]} args */
 function snapshot(args) {
   const [harness, flag, encoded, ...extra] = args;
@@ -244,6 +376,7 @@ function line(text) {
  * @returns {{ out: any, done: () => void } | null}
  */
 export function hook(input, args) {
+  if (process.env[REFRESH_MARK]) return null;
   /** @type {Record<'weekly' | 'five_hour', number | null>} */
   const lines = { weekly: null, five_hour: null };
   for (let i = 0; i < args.length; i += 2) {
@@ -283,6 +416,15 @@ export function hook(input, args) {
   } catch {}
   const t = now();
   const at = num(snap?.at);
+  const hot = [snap?.five_hour, snap?.weekly].some(w => w?.used_pct > HOT && w.resets_at > t);
+  const every = hot ? REFRESH_EVERY_HOT : REFRESH_EVERY;
+  if (Object.hasOwn(COMMANDS, harness) && (at === null || t - at > every)) {
+    try {
+      startRefresh(harness, t, every);
+    } catch {
+      // Another session started it, or it can't start: the figures there are still count.
+    }
+  }
 
   const statePath = join(USAGE_DIR, 'sessions', `${harness}-${sid}.json`);
   /** @type {Record<string, number>} */
@@ -320,7 +462,7 @@ export function hook(input, args) {
     said.push(`Your ${name} usage is at ${Math.floor(w.used_pct)}% used, past the pact's pause line of ${limit}%; it resets at ${new Date(w.resets_at * 1000).toISOString()}.`);
   }
   if (said.length === 0) return null;
-  const text = `${said.join(' ')} The pact's Usage guard holds: work is parked cleanly before a line is passed, with a commit and the state in the record, and the owner hears the figure. These figures come from the harness's own ${harness === 'codex' ? 'session transcript' : 'status line'}.`;
+  const text = `${said.join(' ')} The pact's Usage guard holds: work is parked cleanly before a line is passed, with a commit and the state in the record, and the owner hears the figure. These figures come from the harness's own ${harness === 'codex' ? 'session transcript' : 'status line or usage command'}.`;
   return { out: say(text), done: () => write(next) };
 }
 
@@ -337,6 +479,7 @@ if (isMain()) {
   try {
     const [mode, ...rest] = process.argv.slice(2);
     if (mode === 'snapshot') snapshot(rest);
+    else if (mode === 'refresh') refresh(rest[0]);
     else if (mode === 'hook') {
       const answer = hook(JSON.parse(readFileSync(0, 'utf8')), rest);
       if (answer !== null) {
